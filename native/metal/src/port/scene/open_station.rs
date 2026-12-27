@@ -3441,7 +3441,11 @@ pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, h
     // Goksan, Unjeong and Cheongnyangni have a pair of escalators instead
     // (5774, 20626, 42003).
     if let Some(pair) = escalator_pair(&b.course.line.code, &st.stop.code) {
-        return escalators(b, x, f, labels.exit, roof, base, top, climb, pair);
+        escalators(b, x, f, labels.exit, roof, base, top, climb, pair);
+        if st.stop.code == "P157-1" {
+            stair_house(b, st, x, f, base, climb * 14.4, roof);
+        }
+        return;
     }
     if !WEB_LOOK && b.course.line.code == "Ke" && st.stop.code == "A071" {
         flanks(b, x, f, base, top, climb);

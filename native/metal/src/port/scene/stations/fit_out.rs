@@ -290,6 +290,9 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
     let dir = b.course.dir;
     let Style { bank, lane, mixed, .. } = *style;
     let (route, id) = (&*b.course.line.code, &*st.stop.code);
+    // Stairs with an escalator by the wall: Singeomdan Jungang (6602), Gyeongin National Univ. of
+    // Education (34848), Dongsu (6095), Bupyeong-samgeori and Songdo Moonlight Festival Park.
+    let mixed = mixed || !crate::material::WEB_LOOK && route == "Ka" && matches!(id, "I108" | "I115" | "I121" | "I122" | "I139");
     let survey = station_survey(route, id);
     let line = Along::new(st.d, dir);
     let at = |t: f64| line.at(t);

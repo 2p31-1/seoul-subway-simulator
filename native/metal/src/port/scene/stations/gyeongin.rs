@@ -28,6 +28,8 @@ use super::hall_front::{
     arcade, arch_front, barrel_stair, bowed_front, brow, bugae_porch, byeongjeom_front, curved_end, disc_sign, dongam_front, floating_roof,
     front_block, front_mouth, hall_front, hall_roof, jiksan_front, juan_bulge, juan_front, lift_tower, oriel, rising_end, swept_roof,
 };
+use super::escalators::escalators;
+use super::moving_stairs::Side;
 use super::hoegi_stair::{hoegi_piers, hoegi_stair};
 use super::neighbour::hoegi_beside;
 use super::line1_halls::{SILL, end_windows};
@@ -156,7 +158,7 @@ impl Section {
 
 /// Their arms rise straight from the girder, without struts from the posts.
 fn plain_arms(code: &str) -> bool {
-    matches!(code, "137" | "145" | "146" | "147" | "151" | "P174")
+    matches!(code, "111" | "113" | "137" | "145" | "146" | "147" | "151" | "P170" | "P171" | "P174" | "P177")
 }
 
 type Span = [f64; 2];
@@ -168,23 +170,51 @@ const LEAN_EDGE: f64 = 5.5;
 // one row of posts near the doors. Only its two outer platforms have them.
 const DAEBANG_WALL: f64 = 4.62;
 const DAEBANG_POST: f64 = 1.65;
-fn lean(b: &Batch, [a, z]: Span, x: f64, w: f64, s: f64, look: &Look) {
+// Nokcheon (#26746, #37156, #37157): green steel on one row of posts in the middle of the
+// platform, open over the tracks. Heights estimated.
+const NOKCHEON_WALL: f64 = 4.35;
+/// Height at the wall and the rise to the edge.
+fn lean_levels(code: &str) -> [f64; 2] {
+    match code {
+        "137" => [DAEBANG_WALL, 0.8],
+        "117" => [NOKCHEON_WALL, 1.2],
+        _ => [LEAN_WALL, LEAN_EDGE - LEAN_WALL],
+    }
+}
+/// `holes` are left open for the heads of people on the stairs in the middle.
+fn lean(b: &Batch, [a, z]: Span, x: f64, w: f64, s: f64, look: &Look, holes: &[Span]) {
     let wall = x + s * (w / 2. + 0.02);
     let edge = x - s * (w / 2. + 0.42);
     let run = w + 0.44;
     let daebang = b.course.nearest((a + z) / 2.).stop.code == "137";
-    let (low, rise) = if daebang { (DAEBANG_WALL, 0.8) } else { (LEAN_WALL, LEAN_EDGE - LEAN_WALL) };
+    let nokcheon = b.course.nearest((a + z) / 2.).stop.code == "117";
+    let [low, rise] = lean_levels(&b.course.nearest((a + z) / 2.).stop.code);
     let y = |u: f64| low + rise * js::abs(u - wall) / run;
     let beams = if daebang {
         [(x - s * (w / 2. - DAEBANG_POST), 0.34), (x - s * 0.4 + s * 1.6, 0.12), (x - s * 1.9 + s * 1.7, 0.12)]
+    } else if nokcheon {
+        // Clear of the opening over the stairs.
+        [(x + s * (BESIDE + 0.1), 0.2), (x - s * (BESIDE + 0.1), 0.2), (wall - s * 0.3, 0.12)]
     } else {
         [(wall - s * 0.95, 0.34), (x - s * 0.4, 0.12), (x - s * 1.9, 0.12)]
     };
     let steel = look.beam.unwrap_or(0x706b73);
     let ends = if s < 0. { [wall, edge] } else { [edge, wall] };
     let sweep = |key: Mat, points: &[ProfilePoint], color: u32| b.sweep(key, a, z, points, color, 1., 6.);
-    b.sweep(ROOF_DECK, a, z, &ends.map(|u| P3(u, y(u) + 0.05, 2.2)), look.ceiling.unwrap_or(0x5d5a60), 0.8, 6.);
-    sweep(open_concrete::roof(b), &ends.map(|u| P(u, y(u) + 0.14)), 0x8b9094);
+    let sheets = |p: f64, q: f64, ends: [f64; 2]| {
+        b.sweep(ROOF_DECK, p, q, &ends.map(|u| P3(u, y(u) + 0.05, 2.2)), look.ceiling.unwrap_or(0x5d5a60), 0.8, 6.);
+        b.sweep(open_concrete::roof(b), p, q, &ends.map(|u| P(u, y(u) + 0.14)), 0x8b9094, 1., 6.);
+    };
+    for [p, q] in clear([a, z], holes) {
+        sheets(p, q, ends);
+    }
+    for &[p, q] in holes {
+        let (p, q) = (js::max(a, p), js::min(z, q));
+        if q - p > 0.1 {
+            sheets(p, q, [ends[0], x - BESIDE]);
+            sheets(p, q, [x + BESIDE, ends[1]]);
+        }
+    }
     for (u, h) in beams {
         sweep(Mat::PAINT, &[P(u - 0.06, y(u) + 0.03), P(u - 0.06, y(u) - h), P(u + 0.06, y(u) - h), P(u + 0.06, y(u) + 0.03)], steel);
     }
@@ -212,7 +242,20 @@ fn lean(b: &Batch, [a, z]: Span, x: f64, w: f64, s: f64, look: &Look) {
         } else {
             a + i * (z - a) / n
         };
-        b.rod(Mat::PAINT, b.coord(d, wall, y(wall) - 0.14), b.coord(d, edge, y(edge) - 0.14), 0.05, steel, 0.28);
+        let rafter = |u: f64, v: f64| b.rod(Mat::PAINT, b.coord(d, u, y(u) - 0.14), b.coord(d, v, y(v) - 0.14), 0.05, steel, 0.28);
+        if holes.iter().any(|&[p, q]| d > p && d < q) {
+            rafter(wall, x + s * BESIDE);
+            rafter(x - s * BESIDE, edge);
+        } else {
+            rafter(wall, edge);
+        }
+        // Every second frame goes on over the tracks and meets the one of the other platform
+        // in a ridge (#26746, #5283). The distance between them is estimated.
+        if nokcheon && i % 2. == 1. {
+            let middle = gap_at(&b.course, d) / 2.;
+            let ridge = y(edge) + 0.2 * js::abs(middle - edge);
+            b.rod(Mat::PAINT, b.coord(d, edge, y(edge) - 0.14), b.coord(d, middle, ridge - 0.14), 0.05, steel, 0.24);
+        }
     }
     let tube = x - s * 0.9;
     let level = y(tube) - 0.36;
@@ -282,6 +325,34 @@ const RISER: f64 = 0.163;
 /// posts, and the share of the climb that needs it.
 const BESIDE: f64 = 1.4;
 const OPEN: f64 = 0.9;
+/// What stands over a flight up to the concourse.
+#[derive(Clone, Copy, PartialEq)]
+enum Cover {
+    Flat,
+    /// Panes bent over hoops.
+    Barrel(u32),
+    None,
+}
+/// Where the hoops of a barrel spring from.
+const SPRING: f64 = 1.75;
+impl Cover {
+    /// `up` is above 0 where one climbs towards Incheon.
+    fn of(code: &str, up: f64) -> Self {
+        match code {
+            _ if WEB_LOOK => Self::Flat,
+            // Onsu (#26754) and Bucheon (#29191): broad open stairs. Their width is not
+            // carried over.
+            "145" | "148" => Self::None,
+            // Bugae (#45606, #4329). The other end has escalators.
+            "151" if up > 0. => Self::Barrel(0x8fa3a6),
+            // Baegun (#25516), Ganseok (#20488) and Jemulpo (#18746).
+            "153" => Self::Barrel(0x7fc4a4),
+            "155" => Self::Barrel(0xb9d8c4),
+            "158" => Self::Barrel(0x6fbf9c),
+            _ => Self::Flat,
+        }
+    }
+}
 // Up to the concourse. The last tread meets the wall of the hall, and the
 // glazed cover begins where the climb would reach the gable.
 /// `start`: where along the climb the cover begins.
@@ -301,11 +372,15 @@ fn hall_stairs(b: &Batch, x: f64, f: f64, at: f64, s: f64, start: f64, labels: &
         b.box_(Mat::STEEL, d - s * pitch * 0.41, x, f + h, w, 0.018, 0.057, 0xcdc9bf);
     }
     let point = |t: f64, q: f64, h: f64| b.coord(foot + s * FLIGHT * t, x + q, f + (top - f) * t + h);
-    let lift = 2.56;
+    let cover = Cover::of(&b.course.nearest(at).stop.code, s * b.course.dir);
+    let lift = if matches!(cover, Cover::Barrel(_)) { SPRING } else { 2.56 };
     for k in [-1., 1.] {
         let q = k * (w / 2. + 0.09);
         b.rod(Mat::STEEL, point(0., q - k * 0.09, 0.93), point(1., q - k * 0.09, 0.93), 0.034, 0xc7c9c5, 0.);
         b.quad(Mat::BASE, point(0., q, 0.), point(1., q, 0.), point(1., q, 0.62), point(0., q, 0.62), 0xd3cdbf, 1.2);
+        if cover == Cover::None {
+            continue;
+        }
         b.quad(Mat::GLASS, point(start, q, 0.62), point(1., q, 0.62), point(1., q, lift), point(start, q, lift), 0x9fd0c6, 1.);
         b.rod(Mat::PAINT, point(start, q, lift), point(1., q, lift), 0.06, paint, 0.13);
         for i in [0., 1., 2., 3., 4.] {
@@ -317,8 +392,25 @@ fn hall_stairs(b: &Batch, x: f64, f: f64, at: f64, s: f64, start: f64, labels: &
         stair_cladding(b, [foot, x, f], s, w / 2. + 0.09, top);
     }
     let e = w / 2. + 0.24;
-    let cover = lift + 0.1;
-    b.quad(Mat::BASE, point(start, -e, cover), point(1., -e, cover), point(1., e, cover), point(start, e, cover), 0x7f8c90, 1.);
+    match cover {
+        Cover::Flat => {
+            let cover = lift + 0.1;
+            b.quad(Mat::BASE, point(start, -e, cover), point(1., -e, cover), point(1., e, cover), point(start, e, cover), 0x7f8c90, 1.);
+        }
+        Cover::Barrel(pane) => {
+            let e = w / 2. + 0.09;
+            let ring = |i: f64| [e * js::cos(PI * i / 10.), lift + e * js::sin(PI * i / 10.)];
+            for i in js::range(0., 10.) {
+                let ([q, h], [u, v]) = (ring(i), ring(i + 1.));
+                b.quad(Mat::GLASS, point(start, q, h), point(1., q, h), point(1., u, v), point(start, u, v), pane, 1.);
+                for j in js::through(0., 6., 1.) {
+                    let t = start + (1. - start) * j / 6.;
+                    b.rod(Mat::PAINT, point(t, q, h), point(t, u, v), 0.035, paint, 0.);
+                }
+            }
+        }
+        Cover::None => {}
+    }
     b.box_(Mat::BASE, foot - s * 0.62, x, f + 2.41, 2.35, 0.601, 0.174, 0x162434);
     b.face(labels.exit, foot - s * 0.72, x, f + 2.41, 2.29, 0.55, if s == 1. { 0. } else { PI }, WHITE, 0.);
     for k in [-1., 1.] {
@@ -767,6 +859,9 @@ fn girth(code: &str) -> Option<f64> {
         "134" => 0.3,
         // Beside a name plate and a bench (#33433, #5963).
         "P167" if !WEB_LOOK => 0.21,
+        // Seoksu (#29745, #42740) and Myeonghak (#282, #29736), estimated.
+        "P145" if !WEB_LOOK => 0.35,
+        "P148" if !WEB_LOOK => 0.25,
         _ => return None,
     })
 }
@@ -811,12 +906,13 @@ fn well_tiles(code: &str) -> Option<u32> {
     }
 }
 /// H-shaped steel with the flanges towards the tracks. The hollow shows in #742,
-/// #788, #4171, #503, #274, #7151, #29188, #29185, #4329, #7087, #4320, #27875,
+/// #788, #4171, #503, #274, #7151, #37525, #37515, #33334, #31887, #29188, #29185, #4329, #7087, #4320, #27875,
 /// #4315, #3166, #279, #800, #33449, #29654, #29652, #285, #286, #33435, #29242.
 fn flanged(code: &str) -> bool {
     matches!(
         code,
-        "111" | "117"
+        "111" | "115"
+            | "117"
             | "119"
             | "145"
             | "146"
@@ -829,7 +925,10 @@ fn flanged(code: &str) -> bool {
             | "157"
             | "P142"
             | "P144"
+            | "P152"
             | "P157"
+            | "P158"
+            | "P159"
             | "P161"
             | "P162"
             | "P163"
@@ -994,7 +1093,7 @@ fn splayed(b: &Batch, d: f64, x: f64, f: f64, roof: f64, look: &Look) {
 #[allow(clippy::too_many_arguments)]
 fn edge(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f64, f: f64, look: &Look, form: &Form) {
     let roof = if form.roof == Roof::Lean {
-        LEAN_WALL
+        lean_levels(&st.stop.code)[0]
     } else if st.stop.code == "137" {
         DAEBANG_WALL
     } else if form.covers() {
@@ -1874,6 +1973,10 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
             } else if st.stop.code == "121" {
                 // Sinimun (#26742): the columns stand at the outer wall.
                 tiled_post(b, d, m + js::sign(m - x) * (w / 2. - 0.52), f, SLAB - 0.3, hall);
+            } else if st.stop.code == "158" && !WEB_LOOK {
+                // Jemulpo (#2041, #7363, #24540): nearer to the express trains. The distance
+                // is estimated.
+                tiled_post(b, d, m - js::sign(m - x) * js::max(0., js::min(1.5, w / 2. - 1.2)), f, SLAB - 0.3, hall);
             } else if w > 7.2 {
                 let row = w / 2. - 2.15;
                 tiled_post(b, d, m - row, f, SLAB - 0.3, hall);
@@ -2116,7 +2219,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     let bridge = hall.is_none() && !under;
     let single = matches!(shape.roof, Roof::Wing | Roof::Gull);
     // The ridge of the dished sheets at Yeoncheon hangs as low as a single row.
-    let long = single || shape.roof == Roof::Dish;
+    let long = single || shape.roof == Roof::Dish || !WEB_LOOK && id == "117";
     let opening = FLIGHT * if long { OPEN } else { 0.72 };
     let mut holes: Vec<Span> = flights.iter().map(|&(d, s)| span(d, d - s * opening)).collect();
     if bridge {
@@ -2195,7 +2298,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         paving_pattern(b, &st.stop.code, left, right, a, z, f, st.d);
         if leaning {
             for &span in &roofs {
-                lean(b, span, x, w, outer, &look);
+                lean(b, span, x, w, outer, &look, if id == "117" { &holes[..] } else { &[] });
             }
         } else if !whole {
             for &span in &roofs {
@@ -2211,7 +2314,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 if whole {
                     shed::levels(id)[0]
                 } else if leaning {
-                    LEAN_WALL - 0.3
+                    if id == "117" { NOKCHEON_WALL - 0.3 } else { LEAN_WALL - 0.3 }
                 } else {
                     section.height(u - x) - 0.1
                 }
@@ -2220,19 +2323,21 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         for &(d, s) in &flights {
             #[cfg(test)]
             crate::scene::props::placing::platform::clear::flight([d - s * FLIGHT, d], x, 0.55 + 0.33 / 2.);
+            // Bugae (#45597, #45598): the way up on the side of Incheon is a pair of escalators
+            // beside green panes. Track 1 lies on the left there and on the right in #4329.
+            if id == "151" && s * c.dir < 0. && !WEB_LOOK {
+                escalators(b, x, f, labels.exit, VALLEY, d - s * FLIGHT, SLAB + 1.16, s, Side::Steel(0x7f8587));
+                for k in [-1., 1.] {
+                    let pane = |t: f64, h: f64| b.coord(d - s * FLIGHT * (1. - t), x + k * 1.25, f + (SLAB + 1.16 - f) * t + h);
+                    b.quad(Mat::GLASS, pane(0., 0.1), pane(1., 0.1), pane(1., 2.5), pane(0., 2.5), 0x4fae94, 1.);
+                }
+                continue;
+            }
             hall_stairs(b, x, f, d, s, if long { 1. - OPEN } else { 0.3 }, labels, look.beam.unwrap_or(0x5c7f78));
         }
         if below {
             let x = if WEB_LOOK { x } else { well_centre(c, st, left, right) };
             stairs(b, st, x, f, labels, false, VALLEY + 0.4, st.d);
-            if id == "P157-1" && !WEB_LOOK {
-                // The pair stands between white walls that reach the roof (#803).
-                let run = [st.d - 7.2, st.d + 7.6];
-                for s in [-1., 1.] {
-                    b.box_(Mat::BASE, (run[0] + run[1]) / 2., x + s * 1.25, (f + VALLEY) / 2., 0.1, VALLEY - f, run[1] - run[0], 0xe3e2dc);
-                    b.box_(Mat::BASE, (run[0] + run[1]) / 2., x + s * 1.3, f + 0.1, 0.03, 0.2, run[1] - run[0], 0x77797a);
-                }
-            }
             if let Some(tiles) = well_tiles(id) {
                 let square = platform_finish::Wall::Square;
                 for s in [-1., 1.] {
@@ -2306,15 +2411,16 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                     continue;
                 }
                 if whole {
-                    let u = x + if x < gap_at(c, st.d) / 2. { -1. } else { 1. }
-                        * wall_posts(id).map_or(if stair { w / 2. - 0.7 } else { 0. }, |inset| w / 2. - inset);
                     let u = match id {
                         // One row along the whole platform, on the near side of the stairs
                         // (#29673, #20624).
                         "108" if !WEB_LOOK => x - outer * 0.36,
-                        // The same beside the escalators (#29637).
-                        "P172" if !WEB_LOOK => x,
-                        _ => u,
+                        // By the rail away from the doors (#290, #29637). The distance is estimated.
+                        "P172" if fence != 0. && !WEB_LOOK => x + js::sign(fence) * js::max(w / 2. - 1.2, 1.6),
+                        _ => {
+                            x + if x < gap_at(c, st.d) / 2. { -1. } else { 1. }
+                                * wall_posts(id).map_or(if stair { w / 2. - 0.7 } else { 0. }, |inset| w / 2. - inset)
+                        }
                     };
                     post(b, d, u, f, shed::levels(id)[0] + 0.5, &look, labels, flat, false);
                     if !stair {
@@ -2328,6 +2434,16 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                         post(b, d, u, f, DAEBANG_WALL + 0.25, &look, labels, flat, false);
                         if !stair {
                             posts.add(Column { d, x: u, r: 0.2, floor: f });
+                        }
+                    } else if id == "117" {
+                        // The row stays in the middle, a pair of posts beside the stairs.
+                        for o in if stair { &[-1.52, 1.52][..] } else { &[0.] } {
+                            let [low, rise] = lean_levels(id);
+                            let top = low + rise * (w / 2. - outer * o) / w - 0.25;
+                            post(b, d, x + o, f, top, &look, labels, flat, false);
+                        }
+                        if !stair {
+                            posts.add(Column { d, x, r: 0.2, floor: f });
                         }
                     } else {
                         let u = x + outer * (w / 2. - 0.93);

@@ -2423,7 +2423,17 @@ impl Room<'_> {
                 };
                 if (track - x) * b.layout_sign(d) > 0. { [right, left] } else { [left, right] }
             }
-            _ => super::kh_survey::ways(b, self.st, labels, label, d, x),
+            _ => {
+                let near = label == labels.platform;
+                let boards = labels.hubs_at(near).filter(|_| near || Some(label) == labels.far_platform);
+                match boards {
+                    Some([left, right]) => {
+                        let track = if near { 0. } else { gap_at(&b.course, self.st.d) };
+                        if (track - x) * b.layout_sign(d) > 0. { [right, left] } else { [left, right] }
+                    }
+                    None => super::kh_survey::ways(b, self.st, labels, label, d, x),
+                }
+            }
         };
         b.face(front, d - 0.069, x, level, w, h, 0., WHITE, 0.);
         b.face(back, d + 0.069, x, level, w, h, PI, WHITE, 0.);

@@ -154,7 +154,8 @@ struct Across {
     near_led: SignKey,
     pole: SignKey,
 }
-/// Boards that name the hubs ahead on Lines 3 and 4.
+/// Boards that name the hubs ahead on Lines 3 and 4, the Suin-Bundang and
+/// Shinbundang Lines and GTX-A.
 #[derive(Clone, Copy, Debug)]
 pub struct Hubs {
     /// The train is on the left on the first and on the right on the second, as
@@ -215,7 +216,7 @@ pub struct Signs {
     /// The other platform of the maglev names the other end of the line.
     pub back_platform: Option<SignKey>,
     pub far_back_platform: Option<SignKey>,
-    /// Boards of Lines 3 and 4, on the side of the train and over the track beyond.
+    /// Boards with an arrow to the train, on its side and over the track beyond.
     pub hubs: Option<Hubs>,
     /// The boards of the far side, where both directions share the station.
     across: Option<Across>,
@@ -1345,6 +1346,23 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let hubs = hub_pair(["hub-near-1", "hub-near1"], c.dir, &art.number).map(|near| Hubs {
         near,
         far: if st.outside && !oksu3 && !butterfly_stop(line, st) { None } else { hub_pair(["hub-far-1", "hub-far1"], -c.dir, if art.number == "1" { "2" } else { "1" }) },
+    });
+    let hubs = hubs.or_else(|| {
+        let arrows = !crate::material::WEB_LOOK && matches!(route, "Kd" | "Kg" | "Ko" | "KoS");
+        let mut pair = |ids: [&'static str; 2], near: bool| {
+            let light = board_light(route, code, (c.dir > 0.) == near);
+            [(ids[0], -1.), (ids[1], 1.)].map(|(id, to)| {
+                m.make(id, (1280, 256), light, move |a, p| {
+                    if near {
+                        a.ko.way_board(p, &a.number, a.next.as_ref(), &a.last, a.course.dir, to);
+                    } else {
+                        let number = if a.number == "1" { "2" } else { "1" };
+                        a.ko.way_board(p, number, a.prev.as_ref(), &a.course.stations[0].stop, -a.course.dir, to);
+                    }
+                })
+            })
+        };
+        arrows.then(|| Hubs { near: pair(["way-near-1", "way-near1"], true), far: Some(pair(["way-far-1", "way-far1"], false)) })
     });
     // Lines whose fit-out hangs signs over the platform of the other track.
     let across = matches!(route, "Kd" | "Kg" | "Kh" | "Ko" | "KoS") && !st.outside || route == "Kk";
