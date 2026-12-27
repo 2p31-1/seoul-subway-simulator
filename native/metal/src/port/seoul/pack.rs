@@ -271,7 +271,7 @@ mod tests {
         // 차로는 자료를 푼 뒤에 고친다.
         let packed = RoadMap::open();
         let raw = packed.raw();
-        assert_eq!(roads.len(), 418688);
+        assert_eq!(roads.len(), 418709);
         assert_eq!(roads.len(), packed.len());
         let cells: HashMap<Cell, _> = roads.cells().map(|c| (c, roads.range(c))).collect();
         assert_eq!(cells, packed.cells().map(|c| (c, packed.range(c))).collect());

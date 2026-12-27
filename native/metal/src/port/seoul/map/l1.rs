@@ -1067,8 +1067,9 @@ pub fn north_end(c: &Course) -> Option<([f64; 2], [f64; 2], f64)> {
 }
 /// 그 끝에서 서울역 쪽으로 `t`만큼 간 자리의 경부 본선의 높이. 거기를 달리는 서울 급행의 것과 같다.
 pub fn north_end_level(c: &Course, t: f64) -> Option<f64> {
+    let ([_, z], [_, dz], _) = north_end(c)?;
     let c = trunk_of(c)?;
-    Some(main_levels(c, north_ends(c)?[0] + 1. - t)?[0])
+    Some(level_to_seoul(c, c.stations.iter().find(|s| s.stop.code == "134")?.d, z + t * dz))
 }
 /// 그 끝을 이어받는 배경 선로의 한 칸. 끝에 걸친 칸은 거기서 자르고, 본선에 닿는 끝은 본선의 축에 맞춘다. 본선의
 /// 여유 안에 있어도 그려야 하는 칸만 돌려준다. 본선 위에서 시작하는 X자 건넘선은 자르지 않고 통째로 둔다. 서울 급행은
@@ -1096,11 +1097,21 @@ pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
     let ends = [to(row[0], row[1]), to(row[2], row[3])];
     let (near, far) = if ends[0][0] < ends[1][0] { (0, 1) } else { (1, 0) };
     let ([t, q], [u, v]) = (ends[near], ends[far]);
-    let snap = |at: [f64; 2]| [-half, half].into_iter().find(|a| js::abs(a - at[1]) < 0.8).map_or(at, |a| [at[0], a]);
+    // 본선은 여기서 조금 굽는다. 건넘선의 끝은 그 자리의 본선에 맞춘다.
+    let snap = |x0: f64, z0: f64| -> Option<[f64; 2]> {
+        let trunk = trunk_of(c)?;
+        let d = along(trunk, [x0, z0], north_ends(trunk)?[0] + 1. - t);
+        let on = |x: f64| {
+            let p = trunk.place(d, x * trunk.layout_sign(d), 0.);
+            [p.x, p.z]
+        };
+        north_mains(trunk, d)?.map(on).into_iter().find(|p| js::hypot(&[p[0] - x0, p[1] - z0]) < 0.8)
+    };
     let crosses = js::abs(v - q) > 0.03 * (u - t) && t > SCISSORS - PORTAL - 2. && t < 0.;
     if crosses && js::abs(q) < half + 0.8 && js::abs(v) < half + 0.8 {
         let mut out = [from(ends[0]), from(ends[1])];
-        out[near] = from(snap(ends[near]));
+        let [x0, z0] = out[near];
+        out[near] = snap(x0, z0).unwrap_or([x0, z0]);
         if rides && u > 0. {
             out[far] = from([0., mix(q, v, -t / (u - t))]);
         }
@@ -1362,13 +1373,9 @@ fn main_levels(c: &Course, d: f64) -> Option<Pair> {
     // 서울역(지상)에서 남영까지 내려온다. 두 역 사이의 높이는 추정이다.
     let namyeong = at("134")?;
     if d < namyeong {
-        // 1호선의 서울역은 지하이고 300 m 북쪽이다. 지상의 승강장 옆에서 잰다.
-        struct Stop(f64);
-        let seoul = c.memo.peek(|| Stop(along(c, [toward_seoul(BAY_STOP), BAY_STOP], namyeong - (NAMYEONG_Z - BAY_STOP)))).0;
-        let level = c.frame(namyeong).y;
-        // 서울역의 승강장은 평평하다. 서울 급행의 높이표(network.rs)와 같은 반길이를 둔다.
-        let flat = c.half_train + 9.;
-        return Some([elevation(&[[seoul, SEOUL_LEVEL, flat], [namyeong - LEVEL_NORTH, level, 0.], [namyeong, level, 0.]], d); 2]);
+        // 굴로 내려가는 1호선은 급행과 다른 길이로 달린다. 이 단면에서 하행 본선이 지나는 자리의 z로 옮겨 읽는다.
+        let z = c.place(d, down_to_seoul(c, d, 0.) * c.layout_sign(d), 0.).z;
+        return Some([level_to_seoul(c, namyeong, z); 2]);
     }
     let from = noryangjin + 460.;
     if d <= from || d >= singil {
@@ -1378,6 +1385,37 @@ fn main_levels(c: &Course, d: f64) -> Option<Pair> {
     let level = |d: f64| c.frame(d).y;
     let profile = [[from, level(from), 0.], [mouth, UNDERPASS_LEVEL, 0.], [daebang, UNDERPASS_LEVEL, 0.], [singil, level(singil), 0.]];
     Some([elevation(&profile, d); 2])
+}
+
+/// 남영에서 서울역(지상)까지, 급행의 선로가 `z`에서 지나는 높이. 어느 장면에서나 급행이 달리는 길이로 재야 비탈이 같다.
+/// 서울역의 승강장은 평평하고, 서울 급행의 높이표(network.rs)와 같은 반길이를 둔다.
+fn level_to_seoul(c: &Course, namyeong: f64, z: f64) -> f64 {
+    let level = c.frame(namyeong).y;
+    // 본선이 끝나는 PORTAL까지는 줄기의 거리가 급행의 거리와 같고, 거기서는 선로가 거의 남북으로 곧다.
+    let knee = bay_run(c.frame(namyeong - PORTAL).z - (LEVEL_NORTH - PORTAL));
+    elevation(&[[0., SEOUL_LEVEL, c.half_train + 9.], [knee, level, 0.], [knee + LEVEL_NORTH, level, 0.]], bay_run(z))
+}
+/// 승강장의 가운데에서 `z`까지 그 선로를 따라 잰 길이. 북쪽은 음수다.
+fn bay_run(z: f64) -> f64 {
+    const PIECE: f64 = 5.;
+    static RUN: std::sync::LazyLock<Vec<f64>> = std::sync::LazyLock::new(|| {
+        let mut out = vec![0.];
+        let mut from = BAY_STOP;
+        while from < BAY[BAY.len() - 1][0] {
+            out.push(out[out.len() - 1] + js::hypot(&[toward_seoul(from + PIECE) - toward_seoul(from), PIECE]));
+            from += PIECE;
+        }
+        out
+    });
+    let t = (z - BAY_STOP) / PIECE;
+    let last = RUN.len() - 1;
+    if t <= 0. {
+        return t * PIECE;
+    }
+    if t >= last as f64 {
+        return RUN[last] + (t - last as f64) * PIECE;
+    }
+    mix(RUN[t as usize], RUN[t as usize + 1], t.fract())
 }
 
 /// 이 선형에서 점에 가장 가까운 거리. `d`는 어림한 자리다.

@@ -491,10 +491,13 @@ pub fn guro_roads(c: &Course, d: f64) -> Vec<(f64, [f64; 2])> {
 pub fn guro_beyond(c: &Course, d: f64) -> Vec<[f64; 2]> {
     let Some(j) = guro_bounds(c) else { return vec![] };
     let t = (d - j.start) * c.dir;
-    if t < 1100. || t >= if c.line.shared { 1628. } else { 2200. } {
+    // 선로마다 길이가 달라, 이 단면의 거리가 1100 m가 되기 전에 이미 이어지는 토막에 든 선로가 있다.
+    if t < 1050. || t >= if c.line.shared { 1628. } else { 2200. } {
         return vec![];
     }
-    cuts(c, d, layout(c, &j).beyond.iter()).into_iter().map(|(_, q)| q).collect()
+    let plan = layout(c, &j);
+    let late = plan.roads.iter().filter(|r| t >= 1100. && t < 1150. && r.id != j.player && plan.beyond.iter().any(|b| b.id == 100. + r.id));
+    cuts(c, d, plan.beyond.iter().chain(late)).into_iter().map(|(_, q)| q).collect()
 }
 fn cuts<'a>(c: &Course, d: f64, roads: impl Iterator<Item = &'a Road>) -> Vec<(f64, [f64; 2])> {
     let p = c.frame(d);
