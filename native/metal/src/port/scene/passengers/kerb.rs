@@ -33,13 +33,15 @@ pub struct Kerb {
     local: bool,
 }
 impl Kerb {
-    /// Nothing where the station has no platform to wait on. An express can go past
-    /// platforms of the local trains where its own road has none.
+    /// Nothing where the station has no platform to wait on.
     pub fn new(train: &Arc<Course>, st: &Platform) -> Option<Self> {
+        if st.absent {
+            return None;
+        }
         // The same choice as that of the doors and signs in `Station`.
         let stand = on_map(train, st);
         let local = stand.as_ref().filter(|s| s.guest).and_then(|s| s.local());
-        let past = stand.is_some_and(|s| s.passes(train, st)) || !calls(train, st) || st.absent;
+        let past = stand.is_some_and(|s| s.passes(train, st)) || !calls(train, st);
         let own = |past| Self { train: train.clone(), stop: st.index, course: train.clone(), st: st.clone(), past, local: false };
         if !past {
             return Some(own(false));
@@ -61,7 +63,7 @@ impl Kerb {
         let there = local.into_iter().chain(more).filter(|(_, there)| !there.absent);
         match there.min_by(|a, b| off(a).total_cmp(&off(b))) {
             Some((course, there)) => Some(Self { course, st: there, local: true, ..own(true) }),
-            None => Some(own(true)).filter(|_| !st.absent),
+            None => Some(own(true)),
         }
     }
     /// Whether this is still the kerb of that station for that train.

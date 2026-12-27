@@ -416,7 +416,9 @@ impl Passengers {
         let c = s.course;
         let st = c.nearest(s.position);
         let hour = s.clock / 3600.;
-        let near = (st.d - s.position).abs() < st.half + c.half_train + 85.;
+        // The Seoul express bypasses all nine Guro platform faces.
+        let bypass = st.stop.code == "141" && c.track.han.as_ref().is_some_and(|h| h.road == "main") || st.absent;
+        let near = !bypass && (st.d - s.position).abs() < st.half + c.half_train + 85.;
         if near && !self.kerb.as_ref().is_some_and(|k| k.serves(c, st)) {
             self.kerb = kerb::Kerb::new(c, st);
         }
