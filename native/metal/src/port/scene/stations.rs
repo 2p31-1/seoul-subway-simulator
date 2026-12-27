@@ -209,6 +209,7 @@ pub mod tower_cooler;
 pub mod exit_form;
 pub mod express_plaques;
 pub mod fitout;
+pub mod floor_print;
 pub mod metro_pillar;
 pub mod metro_storey;
 pub mod onyang;
