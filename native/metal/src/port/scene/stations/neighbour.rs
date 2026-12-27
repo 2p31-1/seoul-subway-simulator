@@ -800,7 +800,7 @@ pub fn neighbours(b: &Batch, st: &Platform, f: f64) {
         for s in [-1., 1.] {
             let x = mid + s * half;
             let mark = x - s * 0.72;
-            let pads = [P(mark - 0.152, f + 0.014), P(mark + 0.152, f + 0.014)];
+            let pads = [P(mark - 0.152, f + 0.0105), P(mark + 0.152, f + 0.0105)];
             b.sweep_with(open_concrete::tactile(b, Mat::BUMPS, true), a, z, &pads, 0xffffff, 0.304, 2., along());
             if row.doors { screens(b, a, z, x - s * 0.2, s, f, &shift) } else { rail(b, a, z, x - s * 0.32, f) }
         }

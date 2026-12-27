@@ -1295,7 +1295,7 @@ impl Side<'_> {
         for k in [-1., 1.] {
             for j in [-1., 1.] {
                 let t = k * (bank + j * 13.4 + if j > 0. { 0.7 } else { 0. });
-                b.box_(Mat::BUMPS, at(t), x((inner + width) / 2.), f + 0.013, width - inner - 0.2, 0.025, 0.3, WHITE);
+                b.box_(Mat::BUMPS, at(t), x((inner + width) / 2.), f + 0.0105, width - inner - 0.2, 0.025, 0.3, WHITE);
             }
         }
     }

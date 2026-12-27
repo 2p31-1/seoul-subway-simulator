@@ -308,7 +308,7 @@ fn hall_stairs(b: &Batch, x: f64, f: f64, at: f64, s: f64, start: f64, labels: &
     for k in [-1., 1.] {
         b.box_(Mat::STEEL, foot - s * 0.62, x + k * 0.8, (VALLEY + f + 2.71) / 2., 0.048, VALLEY - f - 2.71, 0.048, 0x899393);
     }
-    b.box_(Mat::BUMPS, foot - s * 0.55, x, f + 0.011, w, 0.024, 0.33, WHITE);
+    b.box_(Mat::BUMPS, foot - s * 0.55, x, f + 0.0105, w, 0.024, 0.33, WHITE);
 }
 
 /// Boards below the parapets of a flight and a panelled wall with the door of a

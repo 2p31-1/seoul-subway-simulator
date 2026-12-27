@@ -543,7 +543,7 @@ pub fn reversed(p: &[ProfilePoint]) -> Vec<ProfilePoint> {
 /// down the way `foot`.
 #[allow(clippy::too_many_arguments)]
 pub fn u_line_marks(b: &Batch, doors: &[f64], edge: f64, s: f64, f: f64, width: f64, well: Option<f64>, foot: f64) {
-    let h = f + 0.018;
+    let h = f + 0.012;
     let near = edge + s * 0.95;
     let far = edge + s * 1.25;
     let tip = edge + s * 0.79;
@@ -559,7 +559,7 @@ pub fn u_line_marks(b: &Batch, doors: &[f64], edge: f64, s: f64, f: f64, width: 
         Mat::STEEL,
         from,
         to,
-        &[P(drain - 0.05, f + 0.013), P(drain + 0.05, f + 0.013)],
+        &[P(drain - 0.05, f + 0.009), P(drain + 0.05, f + 0.009)],
         0x8d9194,
         1.,
         6.4,
@@ -568,7 +568,7 @@ pub fn u_line_marks(b: &Batch, doors: &[f64], edge: f64, s: f64, f: f64, width: 
     // (photographs 34633, 36518, 36423 and 29351).
     let strip = |d: f64, u: f64, v: f64, color: u32| {
         let (u, v) = if s > 0. { (u, v) } else { (v, u) };
-        let at = |d: f64, w: f64| b.coord(d, edge + s * w, f + 0.012);
+        let at = |d: f64, w: f64| b.coord(d, edge + s * w, f + 0.0075);
         b.quad(
             Mat::BASE,
             at(d - 0.075, u),

@@ -1603,11 +1603,11 @@ impl Core {
                         let ends = st.stop.code == "113";
                         let runs = if ends { vec![[a, a + 7.], [z - 7., z]] } else { vec![[a, z]] };
                         for [p, q] in runs {
-                            b.sweep(studs, p, q, &[P(mark - 0.152, f + 0.014), P(mark + 0.152, f + 0.014)], 0xdba951, 0.304, 2.);
+                            b.sweep(studs, p, q, &[P(mark - 0.152, f + 0.0105), P(mark + 0.152, f + 0.0105)], 0xdba951, 0.304, 2.);
                         }
                         if ends && s < 0. {
                             for d in [a + 2.4, z - 2.4] {
-                                b.sweep(studs, d - 0.152, d + 0.152, &[P(left + 0.8, f + 0.014), P(right - 0.8, f + 0.014)], 0xdba951, 0.304, 2.);
+                                b.sweep(studs, d - 0.152, d + 0.152, &[P(left + 0.8, f + 0.0105), P(right - 0.8, f + 0.0105)], 0xdba951, 0.304, 2.);
                             }
                         }
                     } else {
@@ -1615,7 +1615,7 @@ impl Core {
                         tactile_paving(b, Mat::BUMPS, self.outdoor),
                         a,
                         z,
-                        &[P(mark - 0.152, f + 0.014), P(mark + 0.152, f + 0.014)],
+                        &[P(mark - 0.152, f + 0.0105), P(mark + 0.152, f + 0.0105)],
                         tactile,
                         0.304,
                         2.,
@@ -1627,7 +1627,7 @@ impl Core {
                         tactile_paving(b, Mat::RIBS, self.outdoor),
                         a,
                         z,
-                        &[P(x2 - 0.068, f + 0.011), P(x2 + 0.068, f + 0.011)],
+                        &[P(x2 - 0.068, f + 0.009), P(x2 + 0.068, f + 0.009)],
                         tactile,
                         0.29,
                         2.,
@@ -1665,7 +1665,7 @@ impl Core {
                 gleam(lit, z, shine);
                 if !self.turning(x) {
                     for d in js::upto(a + 0.3, z - 0.3, 0.75) {
-                        b.box_(Mat::RUBBER, d, x - s * 0.13, f + 0.012, 0.18, 0.012, 0.055, 0x292f31);
+                        b.box_(Mat::RUBBER, d, x - s * 0.13, f + 0.005, 0.18, 0.012, 0.055, 0x292f31);
                     }
                 }
             }
@@ -2674,9 +2674,9 @@ impl Core {
                 if self.fit.is_none() && forest {
                     for &d in positions {
                         b.sweep(Mat::BUMPS, d - width / 2., d + width / 2.,
-                            &[P(edge_x + s * 0.46, f + 0.014), P(edge_x + s * 0.764, f + 0.014)], self.yellow(), 0.304, 2.);
+                            &[P(edge_x + s * 0.46, f + 0.0105), P(edge_x + s * 0.764, f + 0.0105)], self.yellow(), 0.304, 2.);
                         for u in [d - width * 0.38, d + width * 0.38] {
-                            let p = |v: f64, w: f64| b.coord(u + v, edge_x + s * w, f + 0.017);
+                            let p = |v: f64, w: f64| b.coord(u + v, edge_x + s * w, f + 0.012);
                             b.quad(Mat::BASE, p(-0.113, 0.758), p(-0.008, 0.581), p(0.008, 0.581), p(0.113, 0.758), 0x292827, 1.);
                         }
                     }
@@ -3655,7 +3655,7 @@ impl Core {
                     twin_bench(b, d + 3.1, x, f, color);
                 }
                 if let Some(pad) = self.form.and_then(|p| p.pad) {
-                    b.sweep(platform_finish::PAVING, d - 1., d + 1., &[P(x - 1., f + 0.012), P(x + 1., f + 0.012)], pad, platform_finish::PAVING_PITCH, 1.55);
+                    b.sweep(platform_finish::PAVING, d - 1., d + 1., &[P(x - 1., f + 0.0095), P(x + 1., f + 0.0095)], pad, platform_finish::PAVING_PITCH, 1.55);
                 }
                 super::stations::line2_rest::column(b, &st.stop.code, i, [d, x, f], radius, x + delta * (js::abs(line) - e), [self.a, self.z]);
                 if round {

@@ -987,14 +987,14 @@ fn pavement(b: &Batch, plan: &Plan, x: Lateral, width: f64, f: f64, line: &Along
     if !plan.single {
         let u = if plan.posts.is_none() { 2.4 } else { 1.9 };
         let (lo, hi) = line.run(-end + 1.2, end - 1.2);
-        b.sweep(Mat::RIBS, lo, hi, &[P(x(u - 0.15), f + 0.013), P(x(u + 0.15), f + 0.013)], 0xf6ecdc, 0.3, 3.2);
+        b.sweep(Mat::RIBS, lo, hi, &[P(x(u - 0.15), f + 0.0105), P(x(u + 0.15), f + 0.0105)], 0xf6ecdc, 0.3, 3.2);
         for k in [-1., 1.] {
-            b.box_(Mat::BUMPS, at(k * (FOOT + 1.3)), x((0.8 + u + 0.3) / 2.), f + 0.013, u - 0.5, 0.027, 0.3, WHITE);
+            b.box_(Mat::BUMPS, at(k * (FOOT + 1.3)), x((0.8 + u + 0.3) / 2.), f + 0.0105, u - 0.5, 0.027, 0.3, WHITE);
         }
     }
     // Tactile lines ahead of the first treads.
     for k in [-1., 1.] {
         let t = k * (FOOT + 1.15 + if k * (at(1.) - at(0.)) > 0. { 0.7 } else { 0. });
-        b.box_(Mat::BUMPS, at(t), x((AISLE + width) / 2.), f + 0.013, width - AISLE - 0.2, 0.025, 0.3, WHITE);
+        b.box_(Mat::BUMPS, at(t), x((AISLE + width) / 2.), f + 0.0105, width - AISLE - 0.2, 0.025, 0.3, WHITE);
     }
 }

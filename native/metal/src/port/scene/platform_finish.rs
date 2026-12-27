@@ -2119,7 +2119,7 @@ pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, wi
             Doors::Pads => 1.05,
             Doors::Studs | Doors::Line | Doors::Arrows => 0.792,
         };
-    let h = f + 0.018;
+    let h = f + 0.012;
     let [beside, half] = outer.unwrap_or_else(|| {
         let half = width / 2. + if pads { 0.2 } else { 0. };
         [half - 0.14, half]
@@ -2128,7 +2128,7 @@ pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, wi
     let (key, color, tile) = if pads { (bumps, tone, 0.3) } else { (tactile(b, mat("door-studs"), open), geom::color(studs.unwrap_or(0xb9626b)), 0.304) };
     // Broad end on one edge of the studs, point towards the other.
     let arrow = |at: f64, base: f64, tip: f64, span: f64, color: u32| {
-        let p = |v: f64, x: f64| b.coord(at + v, x, h + 0.003);
+        let p = |v: f64, x: f64| b.coord(at + v, x, h + 0.0015);
         b.quad(Mat::BASE, p(-span, base), p(-0.004, tip), p(0.004, tip), p(span, base), color, 1.);
     };
     for (i, &d) in positions.iter().enumerate() {
@@ -2179,7 +2179,7 @@ pub fn toned_way(b: &Batch, doors: &[f64], from: f64, x: f64, to: f64, f: f64, t
     if !door.is_finite() || js::abs(x - from) < 0.4 {
         return None;
     }
-    let (h, turn) = (f + 0.018, x - js::sign(x - from) * 0.15);
+    let (h, turn) = (f + 0.012, x - js::sign(x - from) * 0.15);
     let p = |d: f64, x: f64| b.coord(d, x, h);
     b.floor_quad(Mat::RIBS, [p(door - 0.15, from), p(door + 0.15, from), p(door + 0.15, turn), p(door - 0.15, turn)], tone, 0.3);
     let strip = [P(x - 0.15, h), P(x + 0.15, h)];

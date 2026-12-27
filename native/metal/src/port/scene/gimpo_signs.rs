@@ -9,6 +9,7 @@
 //! translations. Sizes are read against the columns, 1.4 m thick.
 use super::geometry::*;
 use super::gimpo_banks::{BANKS, Place};
+use super::stations::ceiling_props::exit_lamp;
 use super::stations::moving_stairs::facing;
 use crate::canvas::{Align, Baseline, Font, Pen, Stack, canvas_map, css};
 use crate::js;
@@ -466,6 +467,11 @@ pub fn signs(p: &Place, upper: bool, ceiling: f64) {
     for foot in BANKS.iter().filter_map(|b| b.foot(true)) {
         let east = column_before(foot);
         long(p, east + clear, heights, 1., [Half::Change, Half::Seoul]);
+        // Two green lamps hang from it.
+        for side in [-1., 1.] {
+            let d = p.at(east + clear);
+            exit_lamp(p.b, d, (p.x)(p.mid + side * 1.75), p.floor + heights[0] - 0.4, p.floor + heights[0] - 0.2);
+        }
         bend(p, east, 1., 1., Sheet::Lines);
         for sheet in [Sheet::Floor, Sheet::List, Sheet::Rules] {
             bend(p, east, -1., 1., sheet);

@@ -115,7 +115,7 @@ pub fn transfer_stairs(b: &Batch, pit: &Pit, f: f64, y: f64, board: Option<Mat>,
     }
     // Warning studs before the first step and the board above it.
     let (u, v) = (at(-0.75), at(-0.45));
-    b.sweep(Mat::BUMPS, js::min(u, v), js::max(u, v), &[P(x - half, f + 0.014), P(x + half, f + 0.014)], 0xffffff, 0.304, 2.);
+    b.sweep(Mat::BUMPS, js::min(u, v), js::max(u, v), &[P(x - half, f + 0.0105), P(x + half, f + 0.0105)], 0xffffff, 0.304, 2.);
     let Some(board) = board else { return };
     b.box_(Mat::RUBBER, at(-0.3), x, f + 2.62, 2.96, 0.52, 0.14, 0x22252a);
     for k in [-1., 1.] {

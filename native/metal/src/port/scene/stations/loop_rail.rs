@@ -40,5 +40,5 @@ pub fn loop_rail(b: &Batch, a: f64, z: f64, edge: f64, s: f64, floor: f64) {
             }
         }
     }
-    b.sweep(open_concrete::tactile(b, Mat::BUMPS, true), a, z, &[P(edge + s * 0.72, floor + 0.014), P(edge + s * 1.02, floor + 0.014)], 0xe0c4e6, 0.304, 2.);
+    b.sweep(open_concrete::tactile(b, Mat::BUMPS, true), a, z, &[P(edge + s * 0.72, floor + 0.0105), P(edge + s * 1.02, floor + 0.0105)], 0xe0c4e6, 0.304, 2.);
 }

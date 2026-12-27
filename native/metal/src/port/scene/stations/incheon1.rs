@@ -587,7 +587,7 @@ pub fn climb(b: &Batch, base: f64, x: f64, f: f64, dir: f64) {
             b.box_(Mat::STEEL, base + dir * 14.4 * i / 12., q, f + 0.5 + i / 12. * (top - f), 0.045, 0.96, 0.045, 0xb0b4b4);
         }
     }
-    b.box_(Mat::BUMPS, base - dir * 0.5, x, f + 0.013, w, 0.025, 0.4, WHITE);
+    b.box_(Mat::BUMPS, base - dir * 0.5, x, f + 0.0105, w, 0.025, 0.4, WHITE);
 }
 
 const FRAME: u32 = 0xe4e3dc;

@@ -277,7 +277,7 @@ fn rise(b: &Batch, st: &Platform, x: f64, s: f64, f: f64, labels: &Signs) {
     for q in [-0.8, 0.8] {
         b.pole(Mat::STEEL, sign, x + q, f + 3.2, 0.024, 0.7, 0x8b8f90);
     }
-    b.box_(Mat::BUMPS, d(start - 0.6), x, f + 0.013, 2.3, 0.026, 0.4, WHITE);
+    b.box_(Mat::BUMPS, d(start - 0.6), x, f + 0.0105, 2.3, 0.026, 0.4, WHITE);
 }
 
 fn building(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64) {
@@ -308,7 +308,7 @@ fn building(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64) 
         // Dark bands across the floor, as under the canopies.
         for u in js::upto(FROM + 1.5, TO, 2.95) {
             let (aside, less) = if u < FROM + 10. { (s * 1.05, 4.9) } else { (0., 2.7) };
-            b.box_(Mat::GRANITE, d(u), mid - aside, f + 0.004, right - left - less, 0.016, 0.6, 0x626365);
+            b.box_(Mat::GRANITE, d(u), mid - aside, f + 0.0013, right - left - less, 0.016, 0.6, 0x626365);
         }
     }
     for u in js::upto(FROM + 2., TO, 4.) {

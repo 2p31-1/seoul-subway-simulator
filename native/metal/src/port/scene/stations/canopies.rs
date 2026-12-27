@@ -752,7 +752,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                     b.box_(Mat::PAINT, d, x + s * o, (f + 2.9 + row.h) / 2., 0.44, row.h - f - 2.9, 0.44, pipes);
                 }
                 if let Some(mat) = row.mat.filter(|_| !stair) {
-                    b.box_(Mat::BASE, d, x + s * o, f + 0.007, 1.25, 0.014, 1.25, mat);
+                    b.box_(Mat::BASE, d, x + s * o, f + 0.001, 1.25, 0.014, 1.25, mat);
                 }
                 if row.cladding && !stair {
                     b.pole(Mat::BASE, d, x + s * o, f + 1.45, 0.37, 2.9, row.casing.or(post_color).unwrap_or(0xc0bec1));

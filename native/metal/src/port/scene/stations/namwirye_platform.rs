@@ -123,7 +123,7 @@ pub fn stone_benches(b: &Batch, d: f64, x: f64, f: f64) {
 pub fn panel_column(b: &Batch, d: f64, u: f64, f: f64, top: f64, plate: Option<(Mat, f64)>) {
     b.box_(Mat::PAINT, d, u, (f + top) / 2., 0.62, top - f, 0.62, IVORY);
     b.box_(mat("paving"), d, u, f + 0.09, 0.65, 0.18, 0.65, 0x8b8782);
-    b.box_(Mat::BASE, d, u, f + 0.006, 1.3, 0.012, 1.3, 0x3f4144);
+    b.box_(Mat::BASE, d, u, f + 0.002, 1.3, 0.012, 1.3, 0x3f4144);
     for h in js::upto(f + 0.98, top - 0.2, 0.8) {
         b.box_(Mat::BASE, d, u, h, 0.626, 0.014, 0.626, 0x77756f);
     }

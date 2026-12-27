@@ -169,7 +169,7 @@ pub fn sangbong_island(b: &Batch, st: &Platform, x: f64, f: f64, roof: f64, exit
         for h in [1.16, 2.28] {
             b.box_(Mat::PAINT, foot, x, f + h, 2. * half + 0.24, 0.06, 0.06, 0xe4e5e2);
         }
-        b.box_(Mat::BUMPS, d - dir * 7.45, x, f + 0.013, 2. * half, 0.025, 0.4, WHITE);
+        b.box_(Mat::BUMPS, d - dir * 7.45, x, f + 0.0105, 2. * half, 0.025, 0.4, WHITE);
         let mouth = d - dir * 7.3;
         b.box_(Mat::RUBBER, mouth, x, f + 2.62, 3.1, 0.52, 0.17, 0x1d4f9f);
         for o in [-1., 1.] {

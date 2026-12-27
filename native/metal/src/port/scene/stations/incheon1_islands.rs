@@ -233,7 +233,7 @@ impl Shut<'_> {
         b.sweep(Mat::CEMENT, a, z, &base, 0x6d6c67, 2., 3.2);
         b.sweep(Mat::GRANITE, a, z, &[P(l, f - 0.16), P(l, f), P(r, f), P(r, f - 0.16)], floor, 2.12, 1.55);
         for u in [near + q * 0.79, far - q * 0.79] {
-            b.sweep(Mat::BUMPS, a, z, &[P(u - 0.152, f + 0.014), P(u + 0.152, f + 0.014)], tint(0xcdb573, 0.42), 0.304, 2.);
+            b.sweep(Mat::BUMPS, a, z, &[P(u - 0.152, f + 0.0105), P(u + 0.152, f + 0.0105)], tint(0xcdb573, 0.42), 0.304, 2.);
         }
         b.sweep(Mat::LIGHT, a, z, &[P(l, roof), P(r, roof)], tint(0xb9bcb2, 0.16), 1., 2.1);
         for u in [l, r] {

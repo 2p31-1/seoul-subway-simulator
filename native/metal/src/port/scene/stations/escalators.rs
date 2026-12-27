@@ -63,5 +63,5 @@ pub fn escalators(b: &Batch, x: f64, f: f64, exit: Mat, roof: f64, base: f64, to
     }
     b.box_(Mat::BASE, at(-2.1), x, f + 2.41, 2.35, 0.601, 0.174, 0x162434);
     b.face(exit, at(-2.2), x, f + 2.41, 2.29, 0.55, if climb == 1. { 0. } else { PI }, WHITE, 0.);
-    b.box_(Mat::BUMPS, at(-2.35), x, f + 0.011, 1.9, 0.024, 0.6, WHITE);
+    b.box_(Mat::BUMPS, at(-2.35), x, f + 0.0105, 1.9, 0.024, 0.6, WHITE);
 }

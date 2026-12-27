@@ -196,7 +196,7 @@ fn stair(b: &Batch, d: f64, x: f64, dir: f64, f: f64, labels: &Signs) {
         b.box_(Mat::BASE, d + dir * 5.91, q, f + 1.54, 0.16, 3.07, 5.19, 0xb1b2ac);
         b.box_(Mat::STEEL, d + dir * 5.91, q, f + 0.115, 0.176, 0.223, 5.19, 0x797a72);
     }
-    b.box_(Mat::BUMPS, d - dir * 0.17, x, f + 0.025, 1.57, 0.018, 0.31, WHITE);
+    b.box_(Mat::BUMPS, d - dir * 0.17, x, f + 0.0105, 1.57, 0.018, 0.31, WHITE);
     let sign = d - dir * 0.97;
     b.box_(Mat::BASE, sign, x, f + 2.64, 3.49, 0.436, 0.123, SLATE);
     b.face(labels.exit, sign - dir * 0.065, x, f + 2.64, 3.45, 0.383, if dir > 0. { 0. } else { PI }, WHITE, 0.);
@@ -404,17 +404,17 @@ pub fn gayang_station(
             1.5,
             Sweep { lum: Some(&|d, _, _| 0.86 + 0.11 * js::cos((d - st.d) * 2.09)), ..Default::default() },
         );
-        b.sweep(Mat::RIBS, a, z, &[P(guide - 0.15, f + 0.022), P(guide + 0.15, f + 0.022)], 0xffffff, 0.301, 3.2);
+        b.sweep(Mat::RIBS, a, z, &[P(guide - 0.15, f + 0.0105), P(guide + 0.15, f + 0.0105)], 0xffffff, 0.301, 3.2);
         for i in (-81..=81).map(f64::from) {
             let d = st.d + i;
-            b.box_(Mat::BASE, d, x, f + 0.009, right - left, 0.005, 0.008, 0x989890);
+            b.box_(Mat::BASE, d, x, f + 0.0045, right - left, 0.005, 0.008, 0x989890);
             if i % 10. == 0. {
-                b.box_(Mat::BASE, d, x, f + 0.013, 2.21, 0.006, 0.182, 0x595d5c);
+                b.box_(Mat::BASE, d, x, f + 0.006, 2.21, 0.006, 0.182, 0x595d5c);
             }
         }
         for k in (-4..=4).map(f64::from) {
             let q = x + k * 0.611;
-            b.sweep(Mat::BASE, a, z, &[P(q - 0.004, f + 0.01), P(q + 0.004, f + 0.01)], 0xacaca4, 1., 3.2);
+            b.sweep(Mat::BASE, a, z, &[P(q - 0.004, f + 0.008), P(q + 0.004, f + 0.008)], 0xacaca4, 1., 3.2);
         }
         let t = &b.course.line.train;
         let mut crossings = vec![];
@@ -422,12 +422,12 @@ pub fn gayang_station(
             for &dz in &t.doors {
                 let d = car - dz;
                 for e in [left + 0.626, right - 0.626] {
-                    b.box_(Mat::BUMPS, d, e, f + 0.016, 0.297, 0.014, 1.82, WHITE);
+                    b.box_(Mat::BUMPS, d, e, f + 0.0105, 0.297, 0.014, 1.82, WHITE);
                 }
                 // A single crossing per car keeps the guidance path out of lifts.
                 if dz == t.doors[1] && js::abs(d - st.d) > 5. && js::abs((d - st.d) * b.course.dir - 29.) > 6. {
                     crossings.push((d - st.d) * b.course.dir);
-                    b.box_r(Mat::RIBS, d, x, f + 0.015, 0.301, 0.013, right - left - 1.55, 0xffffff, HALF, 0., 0.);
+                    b.box_r(Mat::RIBS, d, x, f + 0.005, 0.301, 0.011, right - left - 1.55, 0xffffff, HALF, 0., 0.);
                 }
             }
         }

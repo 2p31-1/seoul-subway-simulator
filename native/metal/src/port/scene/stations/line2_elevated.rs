@@ -379,7 +379,7 @@ fn stairs(b: &Batch, look: &Elevated, labels: &Signs, d: f64, x: &dyn Fn(f64) ->
     let centre = stair_axis(left, right, s);
     let inner = STAIR_OFFSET + STAIR_HALF + 0.09;
     underpass_steps(b, d, centre, f);
-    b.box_(Mat::BUMPS, d - 7.34, centre, f + 0.014, 2.16, 0.025, 0.4, WHITE);
+    b.box_(Mat::BUMPS, d - 7.34, centre, f + 0.0105, 2.16, 0.025, 0.4, WHITE);
     // Solid tiled parapets with a granite coping, open at the top step only.
     let wall = |p: f64, q: f64, from: f64, to: f64| {
         let u = (from + to) / 2.;

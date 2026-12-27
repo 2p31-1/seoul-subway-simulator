@@ -89,7 +89,7 @@ pub fn gyeyang_access(b: &Batch, st: &Platform, labels: &Signs, x: f64, s: f64, 
     for y in [0.94, 1.1] {
         b.box_(Mat::CHROME, d + 7., u(middle), f + y, width + 0.12, 0.05, 0.05, RAIL);
     }
-    b.box_(Mat::BUMPS, d - 7.62, u(middle), f + 0.013, width, 0.025, 0.4, WHITE);
+    b.box_(Mat::BUMPS, d - 7.62, u(middle), f + 0.0105, width, 0.025, 0.4, WHITE);
 
     let q = u(middle - 0.3);
     b.box_(Mat::RUBBER, d - 7.6, q, f + 2.62, 2.4, 0.52, 0.16, 0x24262a);
