@@ -946,13 +946,17 @@ pub(super) fn seoul_expresses() -> Vec<Arc<Course>> {
     use seoul_port::seoul::service::{Booking, read_runs, runs_file};
     LazyLock::force(&FILES);
     let runs = read_runs(&seoul_port::seoul::city::read(&format!("data/{}", runs_file("K1S", 0.))).unwrap(), "K1S").unwrap();
-    let course = |dir: f64| {
-        let run = runs.iter().find(|r| r.key == "K1S" && r.type_ == "서울 급행" && r.dir == dir).unwrap();
+    // 영등포에 서는 상행은 본선이 아닌 5번으로 들어가 선형이 따로다. 그 열차의 장면도 본다.
+    let stops = &FILES.net.iter().find(|l| l.code == "K1S").unwrap().stops;
+    let calls = |r: &seoul_port::seoul::service::Run| r.calls.iter().any(|c| c.arr != 0. && stops.get(c.station as usize).is_some_and(|s| s.name == "영등포"));
+    let course = |(dir, calling): (f64, Option<bool>)| {
+        let run = runs.iter().find(|r| r.key == "K1S" && r.type_ == "서울 급행" && r.dir == dir && calling.is_none_or(|want| calls(r) == want)).unwrap();
+        println!("서울 급행 {dir:+}: 열차 {}, 영등포에 섬 {}", run.number, calls(run));
         let booking = Booking { run: run.clone(), day: 0., at: 0, runs: runs.clone() };
         let (plan, tracks) = departure(&db(), "K1S", run.calls[0].station as usize, dir, Some(&booking), None);
         Arc::new(Course::new(&plan.line, dir, &tracks))
     };
-    [1., -1.].map(course).to_vec()
+    [(1., None), (-1., Some(false)), (-1., Some(true))].map(course).to_vec()
 }
 /// 선로가 끝나는 데(서울역)에서 남영을 지난 데까지.
 fn from_the_bay(c: &Course) -> [f64; 2] {

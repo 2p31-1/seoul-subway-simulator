@@ -139,7 +139,7 @@ fn no_rail_ends_between_the_sleepers_north_of_namyeong() {
         let ground = super::land_of(&c);
         let inside = |d: f64| {
             let p = c.frame(d);
-            (1780. ..2020.).contains(&p.z) && p.x.abs() < 1000.
+            (1700. ..2120.).contains(&p.z) && p.x.abs() < 1000.
         };
         let at: Vec<f64> = (0..(c.length / BY) as usize).map(|i| i as f64 * BY + 0.05).filter(|d| inside(*d)).collect();
         let (from, to) = (at[0], at[at.len() - 1]);
@@ -163,6 +163,7 @@ fn no_rail_ends_between_the_sleepers_north_of_namyeong() {
             all
         };
         let rows: Vec<Vec<(f64, usize)>> = at.iter().map(|d| rails(*d)).collect();
+        println!("== 서울 급행 {:+}, 길이 {:.1} m", c.dir, c.length);
         for (d, row) in at.iter().zip(&rows).step_by(10) {
             let text: Vec<String> = row.iter().map(|(x, i)| format!("{x:+.2}{}", if parts.len() - *i <= models.len() - ((to / SECTION) as usize - (from / SECTION) as usize + 1) { "b" } else { "" })).collect();
             println!("{:+} z {:.1}: {}", c.dir, c.frame(*d).z, text.join(" "));
@@ -179,7 +180,7 @@ fn no_rail_ends_between_the_sleepers_north_of_namyeong() {
                     let touches = one.iter().enumerate().any(|(i, (y, _))| i != j && (x - y).abs() < TOUCH);
                     if !goes_on && !touches {
                         let p = c.frame(d);
-                        found.push(format!("서울 급행 {:+}: z {:.1}, 옆 {x:+.2} m에서 {what}", c.dir, p.z));
+                        found.push(format!("서울 급행 {:+}(길이 {:.1} m): z {:.1}, 옆 {x:+.2} m에서 {what}", c.dir, c.length, p.z));
                     }
                 }
             }
