@@ -1,10 +1,12 @@
 //! 승강장 밑 계단과 대합실을 위해 땅에 낸 구멍이 하늘에서 보이지 않는지 본다. 계단의
 //! 구멍은 선로의 노반이나 승강장 밑에만 있고, 대합실 위에는 지붕 높이로 땅이 덮여 있어야 한다.
-use super::{land, lines};
+use super::{FILES, land, lines};
 use seoul_port::course::{Course, Platform};
+use seoul_port::material::{Material, Surfaces};
 use seoul_port::scene::land::Surface;
 use seoul_port::scene::lane_station::on_map;
 use seoul_port::scene::pits::{pits, platforms};
+use seoul_port::scene::station::Station;
 use seoul_port::scene::stations::bridge_hall::under_hall;
 use seoul_port::scene::turnout::platform_access;
 use seoul_port::scene::way::outer_axis;
@@ -146,6 +148,35 @@ fn a_dug_hall_is_shown() {
     }
     assert!(seen > 0, "땅을 판 대합실이 없습니다");
     assert!(empty.is_empty(), "땅만 파고 대합실이 없는 역 {empty:?}");
+}
+
+/// 지하역의 대합실은 모두 땅에 묻혀 있어야 그려진다. 땅의 표고만 낮추고 역의 높이를 그대로 두면
+/// 대합실이 말없이 사라진다. 9호선 여의도가 그랬다.
+#[test]
+fn every_underground_hall_is_shown() {
+    let (mut hidden, mut seen) = (std::collections::BTreeSet::new(), 0);
+    let every: Vec<String> = FILES.net.iter().map(|l| l.code.to_string()).collect();
+    let keys = lines(&every.iter().map(String::as_str).collect::<Vec<_>>());
+    for (key, dir) in keys.iter().flat_map(|key| [(key, 1.), (key, -1.)]) {
+        let (c, land) = land(key, dir);
+        let kit = Surfaces::open();
+        kit.set("Seoul foliage", Material::standard());
+        for st in c.stations.iter().filter(|st| !st.outside && !st.absent) {
+            let station = Station::new(&c, &kit, st, &FILES.net);
+            let Some(upstairs) = &station.upstairs else { continue };
+            seen += 1;
+            if !upstairs.hall.buried(&c, |x, z| land.ground(x, z)) {
+                let f = c.frame(st.d);
+                hidden.insert(format!("{key} {dir} {}: 레일 {:.1}, 땅 {:.1}, 대합실 바닥 {:.1}", st.stop.name, f.y, land.ground(f.x, f.z), f.y + upstairs.hall.y));
+            }
+        }
+    }
+    println!("대합실 {seen}곳");
+    for line in &hidden {
+        println!("숨은 대합실 {line}");
+    }
+    assert!(seen > 0, "지하 대합실이 없습니다");
+    assert!(hidden.is_empty(), "그려지지 않는 지하 대합실 {}", hidden.len());
 }
 
 /// 구멍을 낸 역의 치수를 적는다.
