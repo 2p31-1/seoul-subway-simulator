@@ -1068,6 +1068,7 @@ fn wall_details(m: &CoachMesh, stock: &Stock, car: Coach, s: f64, [start, end]: 
     trace(m, STEEL, RIM, &at, &door_path(stock, surround, door), 0.014, 0.004);
     // 문 여닫는 단추
     let z = door + out * 0.735;
+    shell::entry_trim(m, &at, s, car, z);
     plate(m, RUBBERY, BLACK, &at, z, [1.94, 0.050, 0.17, 0.012], 0.004);
     for (y, c) in [(2.055, rgb(0x5bbf72)), (1.975, rgb(0xd0573a))] {
         plate(m, STEEL, SILVER, &at, z, [y, 0.027, 0.027, 0.026], 0.008);
@@ -1077,10 +1078,6 @@ fn wall_details(m: &CoachMesh, stock: &Stock, car: Coach, s: f64, [start, end]: 
     plate(m, STEEL, SILVER, &at, z, [1.859, 0.031, 0.056, 0.008], 0.008);
     plate(m, RUBBERY, BLACK, &at, z, [1.862, 0.022, 0.038, 0.006], 0.010);
     trace(m, STEEL, FRAMES, &at, &[[z - 0.026, 1.871], [z + 0.026, 1.871]], 0.014, 0.013);
-    // 발판이 든 상자의 뚜껑
-    frame(m, RUBBERY, SEAM, &at, door, [0.86, 0.55, 0.115, 0.02], 0.010, 0.004);
-    plate(m, RUBBERY, BLACK, &at, door, [0.60, 0.36, 0.030, 0.01], 0.004);
-    trace(m, RUBBERY, SEAM, &at, &[[door - 0.52, 0.945], [door + 0.52, 0.945]], 0.012, 0.004);
     // 행선 표시기의 틀
     let z = door - out * 1.92;
     plate(m, GLOSS, BLACK, &at, z, [2.40, 0.255, 0.130, 0.012], 0.003);
@@ -1817,8 +1814,7 @@ fn guide(car: Coach, fit: impl FnOnce(&[super::guide::Panel], &super::guide::Wal
     // 좌석을 걷어 낸 쪽의 창까지 넣어 객실의 양 끝을 고른다.
     let all: Vec<f64> = car.windows().into_iter().chain(car.spare()).collect();
     let ends = vec![all.iter().copied().fold(f64::INFINITY, f64::min), all.iter().copied().fold(f64::NEG_INFINITY, f64::max)];
-    let at = |y: f64| INNER - 0.05 * js::max(0., y - 2.6);
-    fit(&list, &super::guide::Wall { at: &at, windows: ends, y: 2.835, hammer: [1.472, 2.60], caption: [0.; 2], pale: true });
+    fit(&list, &super::guide::Wall { at: &saloon::lining, windows: ends, y: 2.835, hammer: [1.472, 2.60], caption: [0.; 2], pale: true });
 }
 fn cabin(m: &CoachMesh, text: &CoachMesh, seating: &CoachMesh, stock: &Stock, car: Coach, index: usize) {
     let [z0, z1] = car.room();
@@ -1855,17 +1851,23 @@ fn cabin(m: &CoachMesh, text: &CoachMesh, seating: &CoachMesh, stock: &Stock, ca
         floor(carpet, 0.42, y, 0.38);
     }
     let wall = decor.material(FinishSkin::Wall, lit);
+    let half_light = if stock.dragon { 0.37 } else { saloon::half_light(superior) };
     let along = |s: f64, c: f64, f: Finish, a: UV, b: UV, z: [f64; 2]| m.quad(f, c, [s * a[0], a[1], z[0]], [s * a[0], a[1], z[1]], [s * b[0], b[1], z[1]], [s * b[0], b[1], z[0]], None, None, None);
     for s in SIDES {
         // 창이 뚫린 벽
-        let at = |z: f64, y: f64| [s * (INNER - 0.05 * js::max(0., y - 2.6)), y, z];
-        let ys = sorted([FLOOR, 1.62, 1.66, 2.05, 2.92].into_iter().chain(heights(RECESS, 3)).chain([RECESS[0]]).collect());
+        let at = |z: f64, y: f64| [s * saloon::lining(y), y, z];
+        let ys = sorted([FLOOR, 1.62, 1.66, 2.05, 2.60].into_iter().chain(heights(RECESS, 3)).chain([RECESS[0]]).collect());
         let paint = |y: f64| if y < 1.62 { if superior && stock.dragon { rgb(0x7c2a34) } else { PLINTH } } else if y < 1.66 { SILVER } else { IVORY };
-        let inward = |z: f64, y: f64, h: f64| { let p = at(z, y); [p[0] - s * h, p[1], p[2]] };
         let strip = |a: f64, b: f64, hole_at: Option<f64>| {
             for k in ys.windows(2) {
                 let c = paint((k[0] + k[1]) / 2.);
-                let quad = |z: [f64; 4]| m.quad(wall, c, at(z[0], k[0]), at(z[1], k[0]), at(z[2], k[1]), at(z[3], k[1]), None, None, None);
+                let quad = |z: [f64; 4]| {
+                    let mut p = [at(z[0], k[0]), at(z[1], k[0]), at(z[2], k[1]), at(z[3], k[1])];
+                    if s < 0. {
+                        p.reverse();
+                    }
+                    m.quad(wall, c, p[0], p[1], p[2], p[3], None, None, None);
+                };
                 match hole_at {
                     None => quad([a, b, b, a]),
                     Some(c) => {
@@ -1890,11 +1892,8 @@ fn cabin(m: &CoachMesh, text: &CoachMesh, seating: &CoachMesh, stock: &Stock, ca
             cursor = z + 0.42;
         }
         strip(cursor, z1, None);
-        for (i, z) in sorted_windows.iter().enumerate() {
-            if i % 2 == 0 {
-                let e = z - 0.49;
-                m.quad(lit, rgb(0x8f8b81), inward(e - 0.002, 1.66, 0.002), inward(e + 0.002, 1.66, 0.002), inward(e + 0.002, 2.915, 0.002), inward(e - 0.002, 2.915, 0.002), None, None, None);
-            }
+        saloon::window_headers(m, wall, s, [z0, z1], &sorted_windows, half_light);
+        for z in &sorted_windows {
             // 창틀의 깊이와 가리개
             let (wide, deep) = (outline(RECESS, *z, 3.), outline(SALOON_PANE, *z, 3.));
             for (k, q) in wide.windows(2).zip(deep.windows(2)) {
@@ -1907,9 +1906,7 @@ fn cabin(m: &CoachMesh, text: &CoachMesh, seating: &CoachMesh, stock: &Stock, ca
                 let p = |[z, y]: [f64; 2]| [s * 1.522, y, z];
                 m.quad(indoor(0.2), rgb(0x1b1c1e), p(k[0]), p(k[1]), p(q[1]), p(q[0]), None, None, None);
             }
-            // 창마다 따로 켜지는 등과, 한 칸 걸러 있는 벽판의 이음
-            // 이음 우등실 창 위의 선등은 우등 창 간격 1.06 m의 약 2/3로 추정.
-            let half_light = if stock.dragon { 0.37 } else { saloon::half_light(superior) };
+            // 창마다 따로 켜지는 등. 이음 우등실의 길이는 창 간격 1.06 m의 약 2/3로 추정.
             along(s, rgb(0xfff1d8), indoor(3.0), [1.408, 2.920], [1.332, 2.930], [z - half_light, z + half_light]);
             let drop = chance();
             if drop > 0.62 {
@@ -1917,14 +1914,14 @@ fn cabin(m: &CoachMesh, text: &CoachMesh, seating: &CoachMesh, stock: &Stock, ca
                 m.quad(indoor(0.42), rgb(0xcac6ba), [s * 1.48, 2.68, z - 0.285], [s * 1.48, 2.68, z + 0.285], [s * 1.48, y, z + 0.285], [s * 1.48, y, z - 0.285], None, None, None);
                 m.box_(indoor(0.36), SILVER, [s * 1.48, y, *z], [0.014, 0.020, 0.57]);
             }
-            // 창 사이의 옷걸이, 콘센트
-            m.box_(indoor(0.44), rgb(0xeeeae0), inward(z + 0.47, 2.60, 0.012), [0.022, 0.09, 0.022]);
-            m.box_(indoor(0.30), rgb(0x2a2c2e), inward(z + 0.47, 1.74, 0.006), [0.012, 0.07, 0.11]);
+            saloon::window_fittings(m, s, *z);
+            m.box_(indoor(0.30), rgb(0x2a2c2e), [s * (INNER - 0.006), 1.74, z + 0.47], [0.012, 0.07, 0.11]);
         }
         // 창 위의 등, 선반의 옆면과 밑, 비치는 푸른 유리, 선반 위의 벽과 등
         let shaded = |skin, c, f, [x, y]: UV, [u, v]: UV| {
             decor.panel(m, skin, f, c, [[s * x, y, z0], [s * x, y, z1], [s * u, v, z1], [s * u, v, z0]]);
         };
+        along(s, rgb(0xd8d3c6), indoor(0.62), [saloon::lining(2.920), 2.920], [1.41, 2.925], [z0, z1]);
         along(s, rgb(0xd8d3c6), indoor(0.62), [1.41, 2.925], [1.33, 2.935], [z0, z1]);
         shaded(FinishSkin::Shelf, rgb(0xa49f93), indoor(0.42), [1.33, 2.935], [1.02, 3.045]);
         // 유리는 뒤에서 빛을 받아 창 쪽에서 안으로 서서히 옅어지는 초록이고, 짙은 틀이 양옆을 문다.
@@ -1934,8 +1931,8 @@ fn cabin(m: &CoachMesh, text: &CoachMesh, seating: &CoachMesh, stock: &Stock, ca
         }
         along(s, rgb(0x585b54), indoor(0.36), [1.025, 3.0415], [1.005, 3.0442], [z0, z1]);
         along(s, rgb(0x585b54), indoor(0.36), [0.822, 3.0691], [0.80, 3.0721], [z0, z1]);
-        for k in 1..js::floor((z1 - z0) / 1.96) as usize {
-            let z = z0 + 1.96 * k as f64;
+        for z in saloon::joints(&sorted_windows) {
+            along(s, rgb(0x6c6a65), indoor(0.39), [1.33, 2.933], [1.02, 3.043], [z - 0.002, z + 0.002]);
             along(s, rgb(0x5e625a), indoor(0.38), [1.02, 3.0435], [0.80, 3.0735], [z - 0.012, z + 0.012]);
         }
         along(s, rgb(0xe2ded2), decor.material(FinishSkin::Trim, indoor(0.52)), [0.80, 3.062], [0.785, 3.085], [z0, z1]);
@@ -1943,7 +1940,7 @@ fn cabin(m: &CoachMesh, text: &CoachMesh, seating: &CoachMesh, stock: &Stock, ca
         along(s, rgb(0xa9c0b3), indoor(0.50), [0.80, 3.105], [1.25, 3.10], [z0, z1]);
         along(s, rgb(0xfaf0dc), indoor(1.75), [1.27, 3.09], [1.02, 3.42], [z0, z1]);
         along(s, rgb(0xefe9dc), indoor(1.10), [1.02, 3.42], [0.80, 3.46], [z0, z1]);
-        shaded(FinishSkin::Ceiling, rgb(0xe6e2d7), indoor(0.80), [0.80, 3.46], [0.50, 3.505]);
+        saloon::ceiling(m, decor, s, [z0, z1], stock.dragon);
         along(s, rgb(0x3a3b3b), indoor(0.30), [0.50, 3.505], [0.485, 3.507], [z0, z1]);
         // 가운데의 가로 홈이 난 판
         along(s, rgb(0xd3d2ca), decor.material(FinishSkin::Ceiling, indoor(0.56)), [0.485, 3.507], [0., 3.52], [z0, z1]);
@@ -1974,9 +1971,6 @@ fn cabin(m: &CoachMesh, text: &CoachMesh, seating: &CoachMesh, stock: &Stock, ca
                 disc(0.025, 0.012, indoor(1.6), rgb(0xfff4e0));
                 m.sheet(indoor(0.45), IVORY, &panel(0.009), -0.050, k * 0.064 - 0.019, -0.033, k * 0.064 + 0.019, None);
             }
-        }
-        for k in 0..6 {
-            m.box_(indoor(2.2), rgb(0xfff6e6), [s * 0.64, 3.478, mix(z0 + 1., z1 - 1., k as f64 / 5.)], [0.09, 0.012, 0.09]);
         }
     }
     // 객실 앞뒤의 벽: 유리문, 검은 안내판, 화면 셋

@@ -710,8 +710,20 @@ mod tests {
             let list = emergency(kind, car);
             assert_eq!(list.len() * 2, if car == 6 { 6 } else { 4 });
             assert!(list.iter().all(|z| *z - 0.6 > a && *z + 0.6 < b));
-            for v in &signs(kind, car, false).take().body.vertices {
-                assert!(f64::from(v.position[0].abs()) < 1.462 && f64::from(v.position[1]) < 3.09);
+            for srt in [false, true] {
+                let g = signs(kind, car, srt).take().body;
+                let mut cards = 0;
+                for v in &g.vertices {
+                    let [x, y, z] = v.position.map(f64::from);
+                    assert!(x.abs() < 1.462 && y < 3.09);
+                    if (x.abs() - (WALL - 0.003)).abs() < 1e-5 {
+                        // 창틀 위, 창마다 끊기는 벽등(SRT) 또는 독서등함(산천) 아래.
+                        assert!(y > 2.555 && y < if srt { 2.680 } else { 2.734 });
+                        assert!(list.iter().any(|centre| (z - centre).abs() < 0.14));
+                        cards += 1;
+                    }
+                }
+                assert_eq!(cards, 2 * list.len() * 2 * 4);
             }
         }
     }
@@ -724,6 +736,11 @@ mod tests {
             for ([x, y, _], _, [w, h]) in list {
                 assert!(x.abs() + w / 2. + 0.026 < WALL);
                 assert!(y - h / 2. > FLOOR + if x == 0. { 1.75 } else { 0.90 });
+                if x == 0. {
+                    // 화면의 바깥 테까지 천장 가운데 판 아래에 있다.
+                    let ceiling = if srt { mix(3.280, 3.273, (w / 2. + 0.025) / 0.447) } else { 3.225 };
+                    assert!(y + h / 2. + 0.025 < ceiling);
+                }
             }
         }
     }

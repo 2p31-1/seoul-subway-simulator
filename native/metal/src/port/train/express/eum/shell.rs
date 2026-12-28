@@ -12,6 +12,48 @@ pub(super) fn lock_offset(stock: &Stock) -> f64 {
     if stock.dragon { 0.29 } else { 0.28 }
 }
 
+/// eum-005·006과 chr-g1의 고정 문설주. 여닫는 단추판의 검은 면은
+/// 4 mm, 단추는 8 mm부터다. 두 면 사이 은테의 폭과 돌출량은 추정이다.
+pub(super) fn entry_trim(m: &CoachMesh, side: Skin, s: f64, car: Coach, button: f64) {
+    let rim = |border: f64, height: f64| {
+        let shape = [1.94, 0.050 + border, 0.17 + border, 0.012 + border];
+        let mut p = outline(shape, button, 2.);
+        if s > 0. {
+            p.reverse();
+        }
+        p.into_iter().map(|[z, y]| raise(facing(side, z, y), height)).collect::<Vec<_>>()
+    };
+    let top = rim(0.005, 0.006);
+    m.loft(STEEL, RIM, &rim(0.008, -0.002), &top, false);
+    m.loft(STEEL, SILVER, &top, &rim(-0.001, 0.005), false);
+
+    // eum-005의 210 px 폭 점검판. 제어차는 가까운 대차의 둥근 아치를
+    // 피해서 패널과 그 아래 어두운 틈을 차체 끝 쪽으로 옮긴다.
+    let door = car.door();
+    let (center, half, slot, width) = if car.cab {
+        (door + 0.125, 0.425, door + 0.18, 0.35)
+    } else {
+        (door, 0.55, door, 0.36)
+    };
+    frame(m, RUBBERY, SEAM, side, center, [0.86, half, 0.115, 0.02], 0.010, 0.004);
+    plate(m, RUBBERY, BLACK, side, slot, [0.60, width, 0.030, 0.01], 0.004);
+    trace(
+        m,
+        RUBBERY,
+        SEAM,
+        side,
+        &[[center - half + 0.03, 0.945], [center + half - 0.03, 0.945]],
+        0.012,
+        0.004,
+    );
+
+    // 한 곳은 흐려 좌우 대칭으로 추정했다. 청룡도 이음과 같은 수로 둔다.
+    for i in -2..=2 {
+        let p = facing(side, center + 0.42 * half * f64::from(i), 0.832);
+        m.rod(STEEL, RIM, raise(p, -0.005), raise(p, 0.004), 0.012, 6., 0.009, true);
+    }
+}
+
 pub(super) fn finish_for(stock: &Stock, base: Finish, paint: f64) -> Finish {
     // 앞머리의 검은 유광 띠가 승무원문과 승강문을 지나서도 이어진다.
     if paint == NIGHT {
@@ -229,6 +271,38 @@ pub(super) fn check_wipers(model: &Model, car: &Car, stock: &Stock) {
 mod tests {
     use super::super::super::cheongryong::LONG;
     use super::*;
+
+    #[test]
+    fn entry_trim_stays_on_the_skin_above_the_bogie_cutout() {
+        for stock in [&EUM, &LONG] {
+            for &car in stock.cars {
+                let door = car.door();
+                let button = door + if car.cab { 0.735 } else { -0.735 };
+                for side in SIDES {
+                    let m = mesh();
+                    entry_trim(&m, &plain(stock, side), side, car, button);
+                    let g = m.take().body;
+                    let mut studs = Vec::new();
+                    for v in &g.vertices {
+                        let [x, y, z] = v.position.map(f64::from);
+                        assert!((1.46..1.59).contains(&(x * side)));
+                        assert!(z.abs() < car.end());
+                        if y > 1. {
+                            assert!((z - button).abs() < 0.059 && (z - door).abs() > 0.67);
+                            assert!((1.76..2.12).contains(&y));
+                        } else {
+                            assert!(y > hem_at(car, z) + 0.020, "{y} at {z}");
+                            if (0.81..0.85).contains(&y) {
+                                studs.push(z);
+                            }
+                        }
+                    }
+                    studs.sort_by(f64::total_cmp);
+                    assert_eq!(studs.windows(2).filter(|w| w[1] - w[0] > 0.10).count(), 4);
+                }
+            }
+        }
+    }
 
     #[test]
     fn lock_is_on_the_cabin_side_of_both_leaves() {

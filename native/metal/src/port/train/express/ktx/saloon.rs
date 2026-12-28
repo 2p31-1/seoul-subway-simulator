@@ -233,8 +233,209 @@ pub(super) fn table(m: &CoachMesh, s: f64, z: f64) {
     }
 }
 
+/// rts-025의 천장. 선반에서 등까지 이어지는 무광판 세 면과 중앙의 반사판을 구분한다.
+#[derive(Clone, Copy)]
+pub(super) enum Headliner {
+    Slope,
+    Shoulder,
+    Cove,
+    Crown,
+}
+
+impl Headliner {
+    pub(super) fn draw(self, m: &CoachMesh, decor: Decor, old: Finish, color: f64, [a, b, c, d]: [V; 4]) {
+        // 각 면의 시작과 끝이 같은 노출로 만나게 한다. 중앙판은 등으로 갈수록 좁게 빛난다.
+        let (levels, roughness) = match self {
+            Self::Slope => ([0.36, 0.41, 0.45, 0.49, 0.54], [0.84, 0.81, 0.79, 0.77]),
+            Self::Shoulder => ([0.54, 0.60, 0.71, 0.87, 1.12], [0.76, 0.75, 0.73, 0.72]),
+            Self::Cove => ([1.12, 1.23, 1.34, 1.47, 1.60], [0.71, 0.70, 0.68, 0.65]),
+            Self::Crown => ([1.12, 0.99, 0.92, 0.97, 1.02], [0.41, 0.39, 0.37, 0.35]),
+        };
+        let mut base = decor.material(Skin::Ceiling, old);
+        if !matches!(self, Self::Crown) {
+            // 객실의 거리별 잔결 처리를 공유하되 광택은 펠트와 다르게 둔다.
+            base.v[3] = 27.;
+        }
+        // 가로 이음 가까이만 반사가 약해진다. 긴 등 바로 옆에는 이음이 없다.
+        let lip = (0.018 / (b[2] - a[2]).abs()).min(0.20);
+        let cuts = [0., lip, 1. - lip, 1.];
+        let dark = |i| match self {
+            Self::Cove => 1.,
+            Self::Shoulder if i == 4 => 1.,
+            Self::Crown => 0.93,
+            _ => 0.87,
+        };
+        let section = |i: usize| {
+            let u = i as f64 * 0.25;
+            let (l, r) = (along(a, d, u), along(b, c, u));
+            cuts.map(|t| along(l, r, t))
+        };
+        let mut low = section(0);
+        for i in 0..4 {
+            let high = section(i + 1);
+            let edge = |j| {
+                let factor = |k| if j == 0 || j == 3 { dark(k) } else { 1. };
+                [levels[i] * factor(i), levels[i + 1] * factor(i + 1)]
+            };
+            for j in 0..3 {
+                let mut f = base;
+                let joint = j != 1 && !matches!(self, Self::Cove);
+                f.v[0] = roughness[i] + if joint { 0.08 } else { 0. };
+                let [p, q] = edge(j);
+                let [r, t] = edge(j + 1);
+                m.quad(f, color, low[j], low[j + 1], high[j + 1], high[j], None, None, Some(&[p, r, t, q]));
+            }
+            low = high;
+        }
+    }
+}
+
+/// 끝판은 내부 폭을 다 채운다. KTX-I first 01·02의 창 옆 세로 마감은 선반에서 끊긴다.
+pub(super) fn end_wall(m: &CoachMesh, z: f64) {
+    // 옆 마개가 내벽과 같은 면에서 깜빡이지 않도록 벽 속으로 2 mm씩 물린다.
+    m.box_(indoor(0.34), rgb(0x8fa7a1), [0., 2.08, z + 0.05], [2. * (WALL + 0.002), 2.04, 0.04]);
+    for s in SIDES {
+        let at = |out: f64, h| [s * (WALL - out), h, z + 0.010 + out];
+        for (lo, hi) in [(1.78, 2.62), (SHELF, 2.964)] {
+            let a = at(0., lo);
+            let b = at(0.020, lo);
+            let c = at(0.020, hi);
+            let d = at(0., hi);
+            panel(m, indoor(0.39), rgb(0xb2b5a9), [a, b, c, d], s);
+        }
+    }
+}
+
+/// 창 사이의 세로 덮개와 고정구 셋은 rtb-039, 전구색 등 아래의 밝은 띠는 rts-025.
+/// 창을 자르는 분류와 판의 외곽은 유지하고 덮개 자리만큼 벽을 비운다.
+pub(super) fn wall(m: &CoachMesh, s: f64, [near, end]: UV, bays: &[UV; 9], kind: Kind, decor: Decor) {
+    let lining = finish(0.6, 0.02, 0.50, 20. + kind.code());
+    let pale = rgb(0xd8d3c6);
+    let at = side_at(s * WALL);
+    let base = decor.material(Skin::Wall, lining);
+    let mut start = near;
+    for (i, &[a, b]) in bays.iter().enumerate() {
+        let joint = bays.get(i + 1).map(|next| (b + next[0]) * 0.5);
+        let stop = joint.map_or(end, |z| z - 0.012);
+        // 창 위와 옷걸이 아래의 명암 차이. 등에서 먼 쪽은 더 거칠고 빛이 적게 닿는다.
+        let (p, q) = if s > 0. { (stop, start) } else { (start, stop) };
+        let mut y = 2.50;
+        let mut light = 1.14;
+        for (bottom, shade, rough) in [(2.32, 1.01, -0.05), (2.15, 0.90, 0.), (1.77, 0.82, 0.04), (0.85, 0.75, 0.08)] {
+            let mut film = base;
+            film.v[0] += rough;
+            m.sheet(film, pale, &at, p, y, q, bottom, Some(&[light, light, shade, shade]));
+            (y, light) = (bottom, shade);
+        }
+        let [left, right] = lamp_span(a, b);
+        let spill = |lo, hi, l, r| {
+            let (p, q, u, v) = if s > 0. { (hi, lo, r, l) } else { (lo, hi, l, r) };
+            m.sheet(base, pale, &at, p, 2.62, q, 2.50, Some(&[u, v, 1.14, 1.14]));
+        };
+        let lit = 1.40;
+        spill(start, left, 0.96, lit);
+        if let Some([u, v]) = lamp_divider(kind, a, b) {
+            let mid = (a + b) * 0.5;
+            spill(left, u, lit, lit);
+            spill(u, mid, lit, 0.93);
+            spill(mid, v, 0.93, lit);
+            spill(v, right, lit, lit);
+        } else {
+            spill(left, right, lit, lit);
+        }
+        spill(right, stop, lit, 0.96);
+        let Some(z) = joint else { break };
+        let face = side_at(s * (WALL - 0.002));
+        let strip = |d, y| face(z + d, y);
+        decor.panel(
+            m,
+            Skin::Wall,
+            lining,
+            rgb(0xcecabe),
+            [strip(s * 0.009, 2.62), strip(-s * 0.009, 2.62), strip(-s * 0.009, 0.85), strip(s * 0.009, 0.85)],
+        );
+        for d in SIDES {
+            let edge = z + d * 0.012;
+            let lip = d * 0.009;
+            panel(m, lining, rgb(0x9d988d), [at(edge, 2.62), strip(lip, 2.62), strip(lip, 0.85), at(edge, 0.85)], s * d);
+        }
+        start = z + 0.012;
+        if kind == Kind::First {
+            continue;
+        }
+        for y in [1.808, 1.975, 2.107] {
+            let head = side_at(s * (WALL - 0.003));
+            m.sheet(indoor(0.36), SILVER, &head, z - s * 0.005, y - 0.005, z + s * 0.005, y + 0.005, Some(&[0.5, 0.6, 1.2, 1.1]));
+            m.sheet(indoor(0.25), DARK, &side_at(s * (WALL - 0.004)), z - s * 0.002, y - 0.002, z + s * 0.002, y + 0.002, None);
+        }
+    }
+}
+
+/// rtb-038에는 세로 덮개 양옆으로 옷걸이 판이 한 장씩, 판마다 걸쇠가 두 개다.
+pub(super) fn hooks(m: &CoachMesh, s: f64, z: f64, kind: Kind) {
+    for d in SIDES {
+        if kind == Kind::First {
+            let at = |out: f64, y: f64| [s * (WALL - out), y, z + d * 0.05];
+            m.rod(indoor(0.42), rgb(0xb4b6b2), at(0.0, 2.27), at(0.008, 2.27), 0.016, 10., 0.014, true);
+            m.tube(indoor(0.42), rgb(0xb4b6b2), &[at(0.004, 2.27), at(0.034, 2.262), at(0.046, 2.285)], 0.005, 6., false);
+            continue;
+        }
+        let mid = z + d * 0.082;
+        let coat = indoor(0.44);
+        // 판의 아래 모서리를 좌석 덮개보다 4 mm 위에 두고 걸쇠도 판 중심에서 잰다.
+        let y = 2.276;
+        m.box_(coat, rgb(0xcac6ba), [s * (WALL - 0.003), y, mid], [0.006, 0.035, 0.098]);
+        for side in SIDES {
+            let at = |out: f64, h: f64, w: f64| [s * (WALL - out), y + h, mid + 0.033 * side + s * w];
+            let ring = |u, v, a, b| [at(u, v, -0.010), at(a, b, -0.010), at(a, b, 0.010), at(u, v, 0.010)];
+            let root = ring(0.005, 0.004, 0.005, -0.007);
+            let bend = ring(0.030, -0.006, 0.036, -0.015);
+            let tip = ring(0.038, 0.015, 0.047, 0.013);
+            m.loft(coat, rgb(0xd1cdc4), &root, &bend, true);
+            m.loft(coat, rgb(0xdfdcd1), &bend, &tip, true);
+            panel(m, coat, SILVER, tip, 1.);
+        }
+    }
+}
+
+/// rts-025의 화면 앞 원형 살. 폭은 중앙판의 약 1/4로, 두 번째 위치는 대칭으로 추정했다.
+pub(super) fn ceiling_grilles(m: &CoachMesh, bays: &[UV; 9]) {
+    for [a, b] in [bays[2], bays[6]] {
+        let z = (a + b) * 0.5;
+        let rim = |radius: f64, y| {
+            std::array::from_fn::<_, 16, _>(|i| {
+                let angle = TAU * i as f64 / 16.;
+                [radius * js::cos(angle), y, z + radius * js::sin(angle)]
+            })
+        };
+        let face = rim(0.071, 3.072);
+        let back = rim(0.071, 3.076);
+        m.loft(indoor(0.54), rgb(0xb4afa6), &rim(0.082, 3.079), &face, true);
+        m.loft(indoor(0.34), rgb(0x7a7870), &face, &back, true);
+        for k in 1..15 {
+            m.tri(indoor(0.25), DARK, back[0], back[k], back[k + 1]);
+        }
+        for k in -4..=4 {
+            let x = k as f64 * 0.014;
+            let tip = |u: f64, d: f64| [u, 3.073, z + d * js::sqrt(0.0715 * 0.0715 - u * u)];
+            let (l, r) = (x - 0.003, x + 0.003);
+            panel(m, indoor(0.50), rgb(0xc9c4b8), [tip(l, -1.), tip(r, -1.), tip(r, 1.), tip(l, 1.)], 1.);
+        }
+    }
+}
+
+fn lamp_span(a: f64, b: f64) -> UV {
+    let inset = (b - a) * 0.14;
+    [a + inset, b - inset]
+}
+
+// 25편성 특실 양쪽 모두 큰 창 위에 등이 두 곳으로 갈린다. 간격은 창 너비의 1/5로 추정했다.
+fn lamp_divider(kind: Kind, a: f64, b: f64) -> Option<UV> {
+    (kind == Kind::First && b - a > 1.).then(|| [mix(a, b, 0.40), mix(a, b, 0.60)])
+}
+
 /// 선반의 유리빛 테와 창 위 짧은 전구색 등. 기존 발광판과 독서등은 유지한다.
-pub(super) fn shelf(m: &CoachMesh, s: f64, [z0, z1]: UV, bays: &[UV]) {
+pub(super) fn shelf(m: &CoachMesh, s: f64, [z0, z1]: UV, bays: &[UV], kind: Kind) {
     let face = |z, h| [s * 0.842, h, z];
     panel(m, STEEL, SILVER, [face(z0, 2.691), face(z1, 2.691), face(z1, 2.702), face(z0, 2.702)], s);
     let cap = |a, b| {
@@ -249,9 +450,12 @@ pub(super) fn shelf(m: &CoachMesh, s: f64, [z0, z1]: UV, bays: &[UV]) {
     };
     let mut last = z0;
     for &[a, b] in bays {
-        let inset = (b - a) * 0.14;
-        cap(last, a + inset);
-        last = b - inset;
+        let [left, right] = lamp_span(a, b);
+        cap(last, left);
+        if let Some([start, end]) = lamp_divider(kind, a, b) {
+            cap(start, end);
+        }
+        last = right;
     }
     cap(last, z1);
 }
@@ -307,6 +511,74 @@ mod tests {
 
     fn empty() -> CoachMesh {
         CoachMesh::new(false, false, false)
+    }
+
+    #[test]
+    fn light_falls_on_the_lining_and_the_fixings_stay_between_windows() {
+        for kind in [Kind::End, Kind::Middle, Kind::First] {
+            let bays = window_bays(kind);
+            let first = kind == Kind::First;
+            let near = if kind == Kind::End { -7. } else { -kind.stop() + 0.05 };
+            for s in SIDES {
+                let m = empty();
+                wall(&m, s, [near, kind.stop() - 0.02], &bays, kind, Decor::Ktx(first));
+                let g = m.take().body;
+                assert_eq!(g.indices.len() / 3, if first { 270 } else { 318 });
+                let code = (20. + kind.code()) as u8;
+                for v in &g.vertices {
+                    let [x, _, z] = v.position.map(f64::from);
+                    if v.finish[3] == code {
+                        assert!(v.normal[0] as f64 * s < 0.);
+                        assert_eq!(v.finish[2], 16);
+                    } else {
+                        assert!(!first && s * x < WALL - 0.002);
+                        assert!(bays.windows(2).any(|pair| pair[0][1] < z && z < pair[1][0]));
+                    }
+                }
+                for &[a, b] in &bays {
+                    for edge in lamp_span(a, b) {
+                        let mut lit = g.vertices.iter().filter(|v| (f64::from(v.position[2]) - edge).abs() < 1e-5);
+                        let bright = lit.clone().find(|v| v.position[1] == 2.62).unwrap();
+                        let shade = lit.find(|v| v.position[1] == 2.50).unwrap();
+                        assert!(bright.color[0] > shade.color[0] && bright.color[1] > shade.color[1]);
+                        assert!(bright.color[..3].iter().all(|&c| c < 255));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn paired_hooks_clear_the_trim_and_the_nearest_seat() {
+        for s in SIDES {
+            let m = empty();
+            hooks(&m, s, 0., Kind::Middle);
+            let g = m.take().body;
+            assert_eq!(g.indices.len() / 3, 96);
+            for v in &g.vertices {
+                let [x, y, z] = v.position.map(f64::from);
+                assert!(s * x >= WALL - 0.048 && s * x <= WALL + 1e-5);
+                assert!(y > FLOOR + CREST[4][0] + CLOTH_THICKNESS);
+                assert!((0.012..0.14).contains(&z.abs()));
+            }
+        }
+    }
+
+    #[test]
+    fn ceiling_grilles_stay_on_the_centre_panels_away_from_the_screens() {
+        for kind in [Kind::Middle, Kind::End] {
+            let bays = window_bays(kind);
+            let m = empty();
+            ceiling_grilles(&m, &bays);
+            let g = m.take().body;
+            assert_eq!(g.indices.len() / 3, 192);
+            for v in &g.vertices {
+                let [x, y, z] = v.position.map(f64::from);
+                assert!(x.abs() < 0.09 && (3.071..3.080).contains(&y));
+                assert!(hung(kind).iter().all(|&d| (d - z).abs() > 1.));
+                assert!(bays.windows(2).all(|p| (z - (p[0][1] + p[1][0]) / 2.).abs() > 0.1));
+            }
+        }
     }
 
     #[test]
