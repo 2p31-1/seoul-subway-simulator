@@ -378,7 +378,7 @@ impl PlayerTrain {
     fn light_feed(&self, kit: &Surfaces) {
         if let Some(feed) = &self.feed {
             let state = &self.train.coatings.state;
-            let light = state.power[0] * (0.3 + 0.7 * state.cab[0]);
+            let light = state.power[0] * (0.2 + 0.8 * state.cab[0]);
             kit.edit(feed.material, false, |m| m.color = crate::geom::rgb(light, light, light));
         }
     }

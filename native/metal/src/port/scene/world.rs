@@ -1053,7 +1053,7 @@ impl RailWorld {
     /// the trip has ended. The first one waits for the surroundings, and
     /// with `whole` every one leaves nothing for later, as for a capture.
     /// The light in the cab follows its lamp and the places it runs through without a
-    /// jump. The lamp shows in the windscreen where it is dark outside.
+    /// jump. The lamp shows in the windscreen where it is dark outside, and little at a lit platform.
     fn light_cab(&mut self, lamp: bool, now: f64, settle: bool) {
         let [daylight, bulb, then] = self.cab_light;
         let to = [self.lighting.cab(self.day, self.view.eye.position), f64::from(lamp)];
@@ -1063,7 +1063,7 @@ impl RailWorld {
         self.cab_light = [daylight, bulb, now];
         // Rounded, so that a settled cab leaves its materials alone.
         let fine = |v: f64| (v * 500.).round() / 500.;
-        self.player.light_cab(&self.kit, [fine(daylight.max(bulb)), fine(bulb * (1. - daylight))]);
+        self.player.light_cab(&self.kit, [fine(daylight.max(bulb)), fine(bulb * (1. - daylight) * (1. - 0.8 * self.lighting.station))]);
     }
     pub fn render(&mut self, sim: &Simulation, prefs: &Preferences, now: f64, unloading: f64, whole: bool, sink: &mut dyn SceneSink) {
         let course = self.course.clone();

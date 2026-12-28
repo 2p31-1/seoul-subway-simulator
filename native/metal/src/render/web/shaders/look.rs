@@ -291,7 +291,7 @@ fn cab_prints(text: &Arc<str>) -> String {
   vec3 seenFrom=vCar+vCarEye;
   if(vCar.z<railCab.y&&railCab.x<1.0&&abs(seenFrom.x)<railSize.x&&seenFrom.z>-railSize.z){{
     float desk=(1.0-smoothstep(1.35,1.5,vCar.y-railSize.y))*(1.0-smoothstep(1.3,1.6,vCar.z+railSize.z));
-    outgoingLight*=mix(lumen>1.15?.42:mix(.05,.3,desk),1.0,railCab.x);
+    outgoingLight*=mix(lumen>1.15?.34:mix(.05,.3,desk),1.0,railCab.x);
   }}"
         ),
     )
@@ -328,9 +328,11 @@ fn frost(text: &Arc<str>) -> String {
     if(roof<min(back,wall)){
       vec2 tube=abs(vec2(hit.x,vCar.z+roof*r.z-railCab.y+.75))-vec2(.3,.07);
       room+=vec3(2.2)*(1.0-smoothstep(.0,.05,max(tube.x,tube.y)));
-    }else if(wall<back)room*=.86;
-    room*=smoothstep(.72,1.0,hit.z);
-    float veil=railCab.z*(.21+.3*graze);
+    }else if(wall<back)room*=.62*mix(.55,1.0,smoothstep(.0,.4,back-wall));
+    else room*=mix(.45,1.0,smoothstep(.0,.3,min(railSize.x-.12-abs(hit.x),2.12-hit.z)));
+    // 천장의 등에 가까울수록 밝다. 고른 회색 막으로 보이지 않게 한다.
+    room*=mix(.35,1.25,smoothstep(.8,2.1,hit.z))*smoothstep(.72,1.0,hit.z);
+    float veil=railCab.z*(.17+.3*graze);
     outgoingLight=mix(outgoingLight*diffuseColor.a,room,veil)/max(.01,diffuseColor.a+veil*(1.0-diffuseColor.a));
     diffuseColor.a+=veil*(1.0-diffuseColor.a);
   }
