@@ -2724,6 +2724,8 @@ impl Interface {
             Choice::Preset => self.requests.push(Request::Names(Ask::Preset(i))),
             Choice::Quality => {
                 self.prefs.quality = QUALITIES[i].0.into();
+                // The new quality decides anew.
+                (self.prefs.shade, self.prefs.soft_shadows) = (None, None);
                 self.requests.push(Request::Prefs);
             }
             Choice::Turn => {

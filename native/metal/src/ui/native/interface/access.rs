@@ -97,6 +97,8 @@ impl Act {
             Self::StartLive => "현재 시각과 지정 시각 전환",
             Self::Forget => "저장한 운행 지우기",
             Self::Toggle(Toggle::Captions) => "차내와 승강장의 안내방송을 글로도 보여 줍니다",
+            Self::Toggle(Toggle::Shade) => "벽과 바닥이 만나는 구석과 좁은 틈을 어둡게 그립니다. 느려질 수 있습니다",
+            Self::Toggle(Toggle::SoftShadows) => "물체에서 멀어질수록 해의 그림자 가장자리가 흐려집니다. 느려질 수 있습니다",
             Self::Toggle(Toggle::Wipers) => "비나 눈이 오면 와이퍼가 저절로 움직입니다. 직접 돌리면 그 운행 동안은 손으로 조작합니다",
             Self::Toggle(Toggle::Trains) => "시간표로 달릴 때 앞뒤 열차에 맞춰 신호와 허용 속도가 바뀝니다",
             Self::Toggle(Toggle::Radio) => "관제의 지시를 받고 복창합니다. 꺼도 신호와 규칙은 그대로입니다",

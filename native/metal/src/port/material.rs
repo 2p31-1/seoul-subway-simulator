@@ -202,6 +202,8 @@ pub struct Material {
     pub env_map_intensity: f64,
     /// How clearly the surroundings show in the surface, 0 to 1. See polish.rs.
     pub polish: f64,
+    /// Lengths and strength of the faint stains of a wide surface. See stain.rs.
+    pub stain: [f64; 3],
     pub flat_shading: bool,
     /// Of points.
     pub size: f64,
@@ -252,6 +254,7 @@ impl Material {
             ao_map_intensity: 1.,
             env_map_intensity: 1.,
             polish: 0.,
+            stain: [0.; 3],
             flat_shading: false,
             size: 1.,
             size_attenuation: true,
@@ -424,6 +427,7 @@ impl Surfaces {
         if material.polish == 0. {
             material.polish = crate::polish::polish(name);
         }
+        material.stain = crate::stain::stain(name);
         let key = mat(name);
         let mut items = self.items.write().unwrap();
         let entry = items.entry(key).or_default();

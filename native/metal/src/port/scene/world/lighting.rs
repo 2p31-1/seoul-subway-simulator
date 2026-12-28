@@ -71,6 +71,11 @@ static PALETTE: LazyLock<Palette> = LazyLock::new(|| {
     }
 });
 
+/// 장면에서 해가 있는 쪽. x는 동쪽, z는 남쪽이다. 낮 하늘 사진(kloofendal_38d)에서 가장 밝은 곳의 높이 38도와
+/// 가로 0.600에서 셈했고, 그림에서도 하늘의 해가 이쪽에 보인다. 해 질 녘 하늘의 밝은 쪽도 2도 안에서 같다.
+/// 웹에서는 빛이 북서쪽에서 와, 하늘의 해와 그림자가 거의 반대쪽이었다.
+pub const SUNWARD: [f64; 3] = [0.6375, 0.6157, 0.4632];
+
 /// The one hemisphere light.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Ambient {
@@ -124,6 +129,8 @@ pub enum Backdrop {
     #[default]
     None,
     Day,
+    /// A clear sky just after sunset.
+    Dusk,
     Dark,
 }
 /// Where reflections come from.
@@ -134,6 +141,8 @@ pub enum Reflection {
     Hall,
     /// The panorama of a clear day.
     Day,
+    /// The panorama of a clear sky just after sunset.
+    Dusk,
     /// A probe taken in station `index`, over the hall panorama turned by
     /// `yaw`. `weight` is the share of the probe.
     Probe { index: usize, weight: f64, yaw: f64 },
@@ -324,13 +333,19 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         Backdrop::None
     } else if day == LightMode::Day {
         Backdrop::Day
+    } else if dusk && !WEB_LOOK {
+        Backdrop::Dusk
     } else {
         Backdrop::Dark
     };
     let mut backdrop_intensity = pick(0.022, 0.72, 0.64) * sky;
     let surface = seoul && (!underground || open > 0.5);
     let surface = seoul && !underground && closed < 0.5;
-    let reflection = if surface && !night { Reflection::Day } else { Reflection::Hall };
+    let reflection = match day {
+        LightMode::Dusk if surface && !WEB_LOOK => Reflection::Dusk,
+        LightMode::Day | LightMode::Dusk if surface => Reflection::Day,
+        _ => Reflection::Hall,
+    };
     let exterior_light = (outside + 0.52 * atrium * (1. - open)) * sun;
     // Overhead station fixtures illuminate the platform, not the whole city.
     // Only the enclosed part of the camera's portal blend needs global fill.
@@ -348,11 +363,16 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     // floor (medians 0.49 and 0.53). The hall is wide and its fittings shine down,
     // so less light comes back up than on a platform.
     let returned = if WEB_LOOK || !korea { 0. } else { 0.38 * inside };
+    // The sun stands at 38 degrees, where the picture of the sky has it, so the ground takes a
+    // fifth less of its light than from the higher sun of the web. Part of that comes back from
+    // the sun and part from the sky. 287 frames filmed from the fronts of trains by day have
+    // medians of 47, 117 and 183 at a tenth, half and three quarters; this gave 39, 108 and 172.
+    let (high, wide) = if surface && day == LightMode::Day && !WEB_LOOK { (1.12, 1.16) } else { (1., 1.) };
     let ambient = Ambient {
         sky: palette.sky_light,
         ground: *palette.ground_light.clone().lerp(palette.pale_floor, js::max(fittings, room)).multiply_scalar(1. - returned),
         intensity: mix(
-            0.091 + mix(0.58, scattered, fittings) * interior + if surface { 1.15 } else { 0.99 } * exterior_light * (1. - 0.44 * roof),
+            0.091 + mix(0.58, scattered, fittings) * interior + if surface { 1.15 * wide } else { 0.99 } * exterior_light * (1. - 0.44 * roof),
             1.25,
             room,
         ),
@@ -373,8 +393,14 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     let slant = mix(12., 2.6, fittings) * scale;
     let direct = Sun {
         color: *palette.overhead.clone().lerp(sunlight, outside),
-        intensity: (0.05 + mix(1.42, overhead, fittings) * interior + if surface { 1.97 } else { 2.46 } * exterior_light) * (1. - 0.94 * roof),
-        position: v3(dx - slant, pt.y + 22. * scale, dz - slant),
+        intensity: (0.05 + mix(1.42, overhead, fittings) * interior + if surface { 1.97 * high } else { 2.46 } * exterior_light) * (1. - 0.94 * roof),
+        position: if surface && !WEB_LOOK {
+            // 그림자 지도의 깊이가 그대로 맞게 웹의 빛과 같은 거리에 둔다.
+            let far = js::hypot(&[slant, 22. * scale, slant]);
+            v3(dx + SUNWARD[0] * far, pt.y + SUNWARD[1] * far, dz + SUNWARD[2] * far)
+        } else {
+            v3(dx - slant, pt.y + 22. * scale, dz - slant)
+        },
         target: v3(dx, pt.y, dz),
         extent: if surface { 38. } else { 16. },
         far: if surface { 166. } else { 64. },

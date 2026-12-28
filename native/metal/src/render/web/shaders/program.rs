@@ -54,6 +54,7 @@ pub static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
     let mut library: Library = serde_json::from_str(include_str!("three.json")).expect("three.js shaders");
     super::look::chunks(&mut library.chunks);
     super::lean::chunks(&mut library.chunks);
+    library.sky = super::look::sky(library.sky);
     library
 });
 
@@ -564,6 +565,17 @@ mod tests {
     fn build(p: &Params, s: &Source) -> super::super::glsl::Program {
         let (v, f) = assemble(p, s).unwrap();
         translate(&v, &f).unwrap_or_else(|e| panic!("{}: {e}", p.kind))
+    }
+
+    /// 화질 낮음은 해의 그림자가 없는 변형을 쓴다. 넓은 면의 얼룩도 거기서 빠진다.
+    #[test]
+    fn stains_go_with_the_shadow_of_the_sun() {
+        let source = &LIBRARY.library["MeshStandardMaterial"];
+        let has = |p: &Params| build(p, source).blocks.iter().any(|b| b.slots.contains_key("groundStain"));
+        let mut p = standard();
+        assert!(has(&p));
+        p.lights.directional_shadows = 0;
+        assert!(!has(&p));
     }
 
     #[test]

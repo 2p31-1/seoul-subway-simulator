@@ -58,12 +58,13 @@ pub(super) const HALL: u32 = NATIVE;
 pub(super) const DAY: u32 = NATIVE + 1;
 const DARK: u32 = NATIVE + 2;
 /// 배경이 되는 하늘. 보이는 쪽만 큐브로 둔다.
-pub(super) const SKIES: [u32; 2] = [DAY, DARK];
+pub(super) const SKIES: [u32; 3] = [DAY, DUSK, DARK];
 const CUBE: u32 = NATIVE + 3;
 const STATION: u32 = NATIVE + 4;
 const BLEND: u32 = NATIVE + 5;
 const MIRROR: u32 = NATIVE + 6;
 const FEED: u32 = NATIVE + 7;
+const DUSK: u32 = NATIVE + 8;
 /// 예약한 번호의 수.
 pub(super) const RESERVED: u32 = 16;
 
@@ -71,9 +72,11 @@ pub(super) const RESERVED: u32 = 16;
 const LIGHTS: u32 = NATIVE;
 
 /// `Surfaces.load`가 읽는 파노라마.
-pub(super) const PANORAMAS: [(u32, &str); 3] = [
+pub(super) const PANORAMAS: [(u32, &str); 4] = [
     (HALL, "materials/dresden_station_night.hdr"),
     (DAY, "materials/kloofendal_38d_partly_cloudy_puresky.hdr"),
+    // scripts/sky/dusk.py로 만든다.
+    (DUSK, "materials/dusk_clear_sky.hdr"),
     (DARK, "materials/qwantani_dusk_1_puresky.hdr"),
 ];
 
@@ -133,6 +136,12 @@ fn perspective(fov: f64, aspect: f64, near: f64, far: f64) -> DMat4 {
     DMat4::perspective_rh_gl(fov.to_radians(), aspect, near, far)
 }
 
+/// 하늘에서 보이는 해의 반지름. 각으로 0.267도다.
+const SUN_DISC: f64 = 0.00465;
+/// 가까운 물체의 그림자가 번지는 반지름. 그림자 지도의 화소 수이고, 한 변 76 m의 지도에서 약 5 cm다.
+/// 해의 원반으로는 11 m 떨어진 물체의 폭이다. 이보다 좁히면 지도의 칸이 드러난다(어림).
+const NEAR_EDGE: f64 = 1.4;
+
 /// 바깥에서 해의 그림자가 덮는 범위를 고친다. 웹은 한 변 76 m를 보아서, 드론으로 보면 건물과
 /// 지붕의 그림자가 중간에서 잘린다. 시점이 멀수록 넓히고, 해 쪽으로는 높은 건물까지 담는다.
 fn widen(sun: &mut Light, eye: DVec3) {
@@ -152,6 +161,26 @@ fn widen(sun: &mut Light, eye: DVec3) {
     // 편차는 깊이 범위에 대한 비율이라 넓어진 만큼 줄이고, 화소가 커진 만큼 늘린다.
     s.bias *= scale * old / (s.camera.far - s.camera.near);
     s.normal_bias *= scale;
+    s.disc = SUN_DISC;
+}
+
+/// 그림자 지도를 그 화소의 칸에 맞춰 옮긴다. 지도는 시점과 보는 쪽을 따라다니므로, 칸의 몇 분의 일씩 밀리면
+/// 전주와 전선처럼 가는 그림자가 프레임마다 다른 화소에 걸려 떨린다.
+fn steady(sun: &mut Light) {
+    let Some(s) = &sun.shadow else { return };
+    let (Some(right), Some(top)) = (s.camera.right, s.camera.top) else { return };
+    // `scene.rs`의 `shadow_view`가 지도를 놓는 축과 같다.
+    let back = (sun.position - sun.target).normalize_or_zero();
+    let across = DVec3::Y.cross(back).normalize_or_zero();
+    let up = back.cross(across);
+    let slip = |axis: DVec3, half: f64, size: u32| {
+        let cell = 2. * half / f64::from(size);
+        let at = sun.target.dot(axis);
+        axis * ((at / cell).round() * cell - at)
+    };
+    let slip = slip(across, right, s.size[0]) + slip(up, top, s.size[1]);
+    sun.position += slip;
+    sun.target += slip;
 }
 
 /// 웹에서 장면에 넣은 순서대로의 조명. `lit`이 거짓이면 열차를 따라다니는 등을 끈다.
@@ -191,6 +220,7 @@ fn lights(l: &Lighting, shadows: bool, lit: bool) -> Vec<Light> {
             bias: l.sun.bias,
             normal_bias: l.sun.normal_bias,
             radius: l.sun.radius,
+            disc: 0.,
             camera: ShadowCamera {
                 left: Some(-l.sun.extent),
                 right: Some(l.sun.extent),
@@ -208,6 +238,7 @@ fn lights(l: &Lighting, shadows: bool, lit: bool) -> Vec<Light> {
             bias: -0.00026,
             normal_bias: 0.021,
             radius: 2.1,
+            disc: 0.,
             camera: ShadowCamera {
                 left: None,
                 right: None,
@@ -236,7 +267,7 @@ impl Renderer {
         for (id, path) in PANORAMAS {
             self.load_panorama(id, path);
         }
-        for id in [HALL, DAY] {
+        for id in [HALL, DAY, DUSK] {
             self.set_probe(scn::Probe {
                 id,
                 kind: "equirect".into(),
@@ -269,9 +300,11 @@ impl Renderer {
     pub fn frame(&mut self, f: &Frame, output: [u32; 2]) -> Stats {
         self.weather(f);
         self.grade = f.grade;
+        self.set_plain(f.low);
         let l = f.lighting;
         let background = match l.backdrop {
             Backdrop::Day => Background::Texture { texture: DAY },
+            Backdrop::Dusk => Background::Texture { texture: DUSK },
             Backdrop::Dark => Background::Texture { texture: DARK },
             Backdrop::None => Background::Color {
                 color: rgb(l.backdrop_color).to_array(),
@@ -281,6 +314,7 @@ impl Renderer {
         let mut turn = l.reflection_yaw;
         let environment = match l.reflection {
             Reflection::Day => DAY,
+            Reflection::Dusk => DUSK,
             Reflection::Hall => HALL,
             Reflection::Probe { index, weight, yaw } => {
                 let taken = self.memory.station == Some((index, f.settings));
@@ -328,7 +362,15 @@ impl Renderer {
             list.iter_mut().filter(|l| l.kind == "directional").for_each(|l| widen(l, vector(f.eye.position)));
             for s in list.iter_mut().filter_map(|l| l.shadow.as_mut()) {
                 s.size = s.size.map(|v| f.grade.shadow(v));
+                // 끄거나 느려져 그림자를 줄인 단계에서는 가장자리도 전처럼 다섯 번만 읽는다.
+                if f.grade.shadows > 0 || f.grade.soft > 0 {
+                    // 음수는 흐리지 않는다는 뜻이다. 면의 기울기를 묶는 데 크기는 그대로 쓴다.
+                    s.disc = -s.disc;
+                } else if s.disc > 0. {
+                    s.radius = NEAR_EDGE;
+                }
             }
+            list.iter_mut().filter(|l| l.kind == "directional").for_each(steady);
             list
         };
         let pass = |name: &str, target: Option<PassTarget>, camera: Camera| Pass {
@@ -423,6 +465,7 @@ impl Renderer {
                 daylight: l.daylight,
                 contrast: l.contrast,
                 high: !f.low,
+                flat: f.grade.shade > 0,
                 size: f.size,
                 quality: if f.low { "low" } else { "high" }.into(),
             },
@@ -546,6 +589,55 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 시점이 조금씩 움직여도 땅의 한 점은 그림자 지도의 화소 안에서 늘 같은 자리에 온다.
+    #[test]
+    fn the_shadow_map_moves_by_whole_cells() {
+        let (extent, size) = (38., 2048.);
+        let part = |k: f64| {
+            let mut l = Lighting::default();
+            let target = v3(-3058.3 + 0.0173 * k, 41.8, 21495.7 - 0.0291 * k);
+            l.sun.extent = extent;
+            l.sun.far = 166.;
+            l.sun.target = target;
+            l.sun.position = v3(target.x - 32.4, target.y + 59.4, target.z - 32.4);
+            let mut sun = lights(&l, true, true).into_iter().find(|l| l.kind == "directional").unwrap();
+            let before = sun.target;
+            steady(&mut sun);
+            // 반 칸이 넘게 밀리지 않는다.
+            assert!((sun.target - before).length() < 2. * extent / size);
+            let view = DMat4::look_at_rh(sun.position, sun.target, DVec3::Y);
+            let at = view.transform_point3(DVec3::new(-3050., 41., 21500.));
+            [at.x, at.y].map(|v| (v / (2. * extent / size)).rem_euclid(1.))
+        };
+        let first = part(0.);
+        for k in 1..60 {
+            for (a, b) in first.iter().zip(part(f64::from(k))) {
+                let off = (a - b).abs();
+                assert!(off.min(1. - off) < 1e-3, "{k}: {a} {b}");
+            }
+        }
+    }
+
+    /// 해의 그림자만, 바깥에서만 거리에 따라 흐려진다.
+    #[test]
+    fn only_the_sun_outside_softens_with_distance() {
+        for (extent, disc) in [(38., SUN_DISC), (16., 0.)] {
+            let mut l = Lighting::default();
+            l.sun.extent = extent;
+            l.sun.far = 166.;
+            l.sun.position = v3(0., 80., 0.);
+            for mut light in lights(&l, true, true) {
+                let sun = light.kind == "directional";
+                if sun {
+                    widen(&mut light, DVec3::new(0., 30., 0.));
+                }
+                if let Some(s) = light.shadow {
+                    assert_eq!(s.disc, if sun { disc } else { 0. }, "{} {extent}", light.kind);
+                }
+            }
+        }
+    }
 
     #[test]
     fn lights_keep_the_order_and_count_of_the_web() {

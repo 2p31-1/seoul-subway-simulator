@@ -52,6 +52,12 @@ pub struct Prefs {
     pub wet_told: bool,
     /// auto, high or low
     pub quality: String,
+    /// Shade in the gaps and shadows which blur with distance. Until they are
+    /// chosen they go by the quality.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shade: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub soft_shadows: Option<bool>,
     /// auto, landscape or portrait: how a phone or a tablet turns the screen.
     pub turn: String,
     /// real, day, dusk or night
@@ -113,6 +119,8 @@ impl Default for Prefs {
             flight_speed: 40.,
             wet_told: false,
             quality: "auto".into(),
+            shade: None,
+            soft_shadows: None,
             turn: TURNS[0].0.into(),
             light: "real".into(),
             assist: false,
@@ -156,7 +164,7 @@ pub const MANUAL: usize = LIGHTS.len() - 1;
 /// Ways of the lever: off and on for [`Prefs::pull_power`].
 pub const NOTCH_WAYS: [&str; 2] = ["기본", "반대"];
 pub const TURNS: [(&str, &str); 3] = [("auto", "자동"), ("landscape", "가로"), ("portrait", "세로")];
-pub const QUALITIES: [(&str, &str); 3] = [("auto", "자동"), ("high", "높음"), ("low", "낮음")];
+pub const QUALITIES: [(&str, &str); 4] = [("auto", "자동"), ("high", "높음"), ("medium", "보통"), ("low", "낮음")];
 
 pub fn valid_time(s: &str) -> bool {
     let b = s.as_bytes();
@@ -268,6 +276,8 @@ impl Prefs {
     pub fn toggle(&mut self, t: Toggle, voiced: bool) {
         let v = match t {
             Toggle::Captions => self.captions.get_or_insert(!voiced),
+            Toggle::Shade => self.shade.get_or_insert(true),
+            Toggle::SoftShadows => self.soft_shadows.get_or_insert(self.quality != "medium"),
             Toggle::Terrain => &mut self.terrain,
             Toggle::Roads => &mut self.roads,
             Toggle::Cars => &mut self.cars,
@@ -293,6 +303,8 @@ impl Prefs {
     }
     pub fn on(&self, voiced: bool) -> Vec<Toggle> {
         let all = [
+            (Toggle::Shade, self.shade.unwrap_or(true)),
+            (Toggle::SoftShadows, self.soft_shadows.unwrap_or(self.quality != "medium")),
             (Toggle::Terrain, self.terrain),
             (Toggle::Roads, self.roads),
             (Toggle::Cars, self.cars),
@@ -323,6 +335,17 @@ impl Prefs {
 mod tests {
     use super::*;
 
+    #[test]
+    fn effects_go_by_the_quality_until_they_are_chosen() {
+        let has = |p: &Prefs| [Toggle::Shade, Toggle::SoftShadows].map(|t| p.on(true).contains(&t));
+        let mut p = Prefs { quality: "medium".into(), ..Prefs::default() };
+        assert_eq!(has(&p), [true, false]);
+        p.toggle(Toggle::SoftShadows, true);
+        assert_eq!(has(&Prefs::read(&p.write())), [true, true]);
+        p.toggle(Toggle::Shade, true);
+        assert_eq!(has(&p), [false, true]);
+        assert_eq!(has(&Prefs::default()), [true, true]);
+    }
     #[test]
     fn keeps_the_web_format() {
         let p = Prefs::read(r#"{"muted":true,"volume":0.5,"mouseLook":true,"time":"25:00","weather":"storm","light":"dusk","new":1}"#);

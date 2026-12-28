@@ -8,8 +8,9 @@ export const screens=['select','help','settings','pause','stops','schedule','sea
 const weathers=['clear','cloudy','rain','snow','fog']
 const keys=new Set(['id','tags','note','route','dir','station','offset','view','yaw','pitch','fov','spot','world','orbit',
   'time','date','weather','fall','trains','intercity','speed','notch','doors','hud','screen','size','elapsed','metal','headlight','foglight','vehicle','prefs','service','train','then','derail','car','seated','lap'])
-const settings={quality:['high','low'],terrain:[true,false],roads:[true,false],cars:[true,false],passengers:[true,false]}
+const settings={quality:['high','medium','low'],terrain:[true,false],roads:[true,false],cars:[true,false],passengers:[true,false]}
 settings.wipers=[true,false]
+settings.shade=settings.soft=[true,false]
 /** Cars of Line 1 which can be chosen, as in native/metal/src/port/train/fleet.rs. */
 const lineOneCars=['312025','311047','5111','312014']
 /** The express of Line 9 has the stops of the line without the first one and

@@ -149,11 +149,12 @@ impl Filters {
         }
     }
 
-    /// 배경에 쓰는 선명한 하늘 큐브. 면 크기는 파노라마의 높이와 같다.
-    pub fn sky(&mut self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, panorama: &g::TextureView, height: u32) -> g::TextureView {
+    /// 배경에 쓰는 선명한 하늘 큐브. 면 크기는 파노라마의 높이와 같다. `bright`면 낮의 밝은 쪽을 누른다
+    /// (`shaders/look.rs`의 `sky`).
+    pub fn sky(&mut self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, panorama: &g::TextureView, height: u32, bright: bool) -> g::TextureView {
         let cube = Self::cube(&gpu.device, height, 1);
         let textures = [("tEquirect", panorama, &self.panorama)];
-        Self::faces(gpu, encoder, &cube, 0, "CubemapFromEquirect", &LIBRARY.sky, &[], &textures, 0..6);
+        Self::faces(gpu, encoder, &cube, 0, "CubemapFromEquirect", &LIBRARY.sky, &[("bright", bright as u8 as f64)], &textures, 0..6);
         Self::view(&cube)
     }
 

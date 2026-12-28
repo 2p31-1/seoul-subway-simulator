@@ -201,6 +201,10 @@ pub enum Toggle {
     Assist,
     Lefty,
     OldChime,
+    /// Shade in the corners and gaps.
+    Shade,
+    /// Shadows of the sun blur with distance.
+    SoftShadows,
     /// The wipers follow the rain.
     Wipers,
     Captions,

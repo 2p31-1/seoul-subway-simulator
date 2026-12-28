@@ -16,7 +16,7 @@ use super::{
 use glam::{DMat4, DVec3};
 use seoul_port::{
     geom::{self, Extra, ExtraData, Matrix4, Sphere},
-    material::{Change, Mat, Surfaces},
+    material::{Change, Mat, Surfaces, mat},
     model::{CoachGeometry, CoachVertex, Instance, LateTextures, Model, ModelId, Range, SceneSink, Shape, Topology},
     texture as port,
 };
@@ -159,6 +159,30 @@ pub struct Native {
     pub late: Option<Arc<dyn LateTextures>>,
     /// 셰이더 이름마다 가져온 원문의 번호와 정의.
     programs: HashMap<(String, String), (u32, Defines)>,
+    /// 화질 낮음. [`DETAILED`]의 줄눈 맵을 빼고 전처럼 그린다.
+    plain: bool,
+}
+
+/// 줄눈과 홈을 노멀맵과 거칠기 맵으로도 나타낸 재질.
+const DETAILED: [Mat; 8] = [
+    mat("paving"),
+    mat("paving-worn"),
+    mat("paving-soft"),
+    mat("paving-matt"),
+    mat("wall-square"),
+    mat("wall-mosaic"),
+    mat("acoustic-slots"),
+    mat("acoustic-folds"),
+];
+
+/// 재질표의 재질을 화질에 맞춰 읽는다.
+fn surface(kit: &Surfaces, key: (Mat, bool), plain: bool) -> Arc<seoul_port::material::Material> {
+    let mut source = if key.1 { kit.vertex_material(key.0) } else { kit.material(key.0) };
+    if plain && DETAILED.contains(&key.0) {
+        let m = Arc::make_mut(&mut source);
+        (m.normal_map, m.roughness_map) = (None, None);
+    }
+    source
 }
 
 fn matrix(m: &Matrix4) -> DMat4 {
@@ -625,7 +649,7 @@ impl Renderer {
     /// 재질표에서 재질을 읽어 쓰는 자료로 바꾼다.
     fn load_surface(&mut self, key: (Mat, bool)) -> u32 {
         let kit = self.native.kit.clone().expect("재질표를 먼저 이어야 합니다.");
-        let source = if key.1 { kit.vertex_material(key.0) } else { kit.material(key.0) };
+        let source = surface(&kit, key, self.native.plain);
         // 웹 재질의 번호는 모두 이보다 작다. 순번은 모델을 넣는 순서대로 매겨진다.
         let rank = self.native.ranks.get(&key.0).copied().unwrap_or(NATIVE as u64 + kit.made(key.0, key.1));
         let name = program_key(&source);
@@ -694,6 +718,16 @@ impl Renderer {
         gone.into_iter().flat_map(|s| s.textures).for_each(|t| self.release_texture(t));
     }
 
+    /// 화질 낮음과 나머지를 오갈 때 줄눈 맵이 있는 재질을 다시 올린다.
+    pub(super) fn set_plain(&mut self, plain: bool) {
+        if std::mem::replace(&mut self.native.plain, plain) != plain && self.native.kit.is_some() {
+            let keys: Vec<_> = self.native.materials.keys().filter(|k| DETAILED.contains(&k.0)).copied().collect();
+            for key in keys {
+                self.load_surface(key);
+            }
+        }
+    }
+
     /// 재질표의 변경을 옮긴다. 값만 바뀐 재질은 유니폼만 다시 쓴다.
     pub(super) fn sync_surfaces(&mut self) {
         let Some(kit) = self.native.kit.clone() else {
@@ -717,7 +751,7 @@ impl Renderer {
                     self.load_surface(key);
                     continue;
                 }
-                let source = if key.1 { kit.vertex_material(mat) } else { kit.material(mat) };
+                let source = surface(&kit, key, self.native.plain);
                 let textures = &self.native.textures;
                 let values = Material::native(&source, 0, None, BTreeMap::new(), |t| textures[&t.id].id).values;
                 self.set_values(id, values);

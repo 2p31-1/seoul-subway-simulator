@@ -43,6 +43,11 @@ void main(){
   vec3 hdr=texture2D(frame,tc).rgb;
   vec3 glow=texture2D(halo,tc).rgb;
   float ao=fx>.5?filterAO(tc):1.;
+  // The shade between things takes away the light of the sky, not that of the sun or of a lamp.
+  // What is still bright in the picture has such a light on it, or glows by itself.
+  // Sunlit concrete lies near .15 to .35 out of doors (an estimate), where contrast is on. Halls keep the shade.
+  vec2 lit=mix(vec2(.45,1.5),vec2(.10,.32),clamp(contrast,0.,1.));
+  ao=mix(ao,1.,.75*smoothstep(lit.x,lit.y,dot(hdr,vec3(.2126,.7152,.0722))*exposure));
   hdr=hdr*ao+glow*.201;
   hdr*=exposure*(1.04-mix(.76,.14,daylight)*dot(v,v));
   hdr*=vec3(1.,1.008,1.025);

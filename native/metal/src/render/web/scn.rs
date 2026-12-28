@@ -285,6 +285,9 @@ pub struct Shadow {
     pub bias: f64,
     pub normal_bias: f64,
     pub radius: f64,
+    /// 빛을 내는 원반의 반지름을 거리로 나눈 값. 0이면 가장자리의 폭이 어디서나 같다.
+    #[serde(default)]
+    pub disc: f64,
     pub camera: ShadowCamera,
 }
 
@@ -409,6 +412,8 @@ pub struct Frame {
     /// 바깥의 낮을 카메라로 찍은 대비로 바꾸는 정도. 0이면 그대로다.
     pub contrast: f64,
     pub high: bool,
+    /// 높은 화질에서도 틈의 그늘을 뺀다.
+    pub flat: bool,
     /// 웹 렌더러가 그리는 크기. 화질과 자동 해상도에 따라 화면보다 작을 수 있다.
     pub size: [u32; 2],
     pub quality: String,

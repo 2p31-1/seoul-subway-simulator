@@ -66,7 +66,26 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
 \t\t\t\tvec2 rim = min( shadowCoord.xy, 1.0 - shadowCoord.xy );
 \t\t\t\tshadow = mix( 1.0, shadow, smoothstep( 0.0, 0.08, min( rim.x, rim.y ) ) );",
     );
-    at(chunks, "roughnessmap_pars_fragment", "#ifdef USE_ROUGHNESSMAP", "uniform float polish;\n#ifdef USE_ROUGHNESSMAP");
+    // 해의 그림자는 막는 물체가 멀수록 가장자리가 흐리다.
+    for name in ["shadowmap_pars_vertex", "shadowmap_pars_fragment"] {
+        at(
+            chunks,
+            name,
+            "struct DirectionalLightShadow {",
+            "struct DirectionalLightShadow {\n\t\t\tfloat shadowSpread;",
+        );
+    }
+    let sun = "\t#if NUM_SUN_LIGHT_SHADOWS > 0\n\t\tfloat getSunShadow(";
+    at(chunks, "shadowmap_pars_fragment", sun, &format!("{SOFT}{sun}"));
+    at(chunks, "lights_fragment_begin", "getShadow( directionalShadowMap[ i ]", "getSoftShadow( directionalShadowMap[ i ]");
+    at(
+        chunks,
+        "lights_fragment_begin",
+        "directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ]",
+        "directionalLightShadow.shadowRadius, directionalLightShadow.shadowSpread, vDirectionalShadowCoord[ i ]",
+    );
+    at(chunks, "roughnessmap_pars_fragment", "#ifdef USE_ROUGHNESSMAP", &format!("uniform float polish;\n{STAIN}#ifdef USE_ROUGHNESSMAP"));
+    at(chunks, "roughnessmap_fragment", "float roughnessFactor = roughness;", STAINED);
     at(
         chunks,
         "opaque_fragment",
@@ -81,6 +100,108 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
 #endif",
     );
 }
+
+/// 낮 하늘에서 해 둘레와 지평선이 넓게 하얗게 날아가지 않도록 밝은 쪽을 누른다. 어두운 파란 하늘과 해
+/// 자체는 그대로다. 배경에만 쓰고, 반사와 빛은 원래 파노라마를 읽는다. 열차 앞에서 찍은 낮의 영상 287장에서
+/// 밝은 쪽 10%의 경계는 216인데 앱은 240을 넘었다. 값은 톤 곡선으로 셈한 어림이다.
+pub fn sky(source: Source) -> Source {
+    let fragment = swap(&source.fragment, "uniform sampler2D tEquirect;", "uniform sampler2D tEquirect;\n\t\t\t\tuniform float bright;");
+    let fragment = swap(
+        &fragment,
+        "gl_FragColor = texture2D( tEquirect, sampleUV );",
+        "gl_FragColor = texture2D( tEquirect, sampleUV );
+\t\t\t\t\tfloat light = dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+\t\t\t\t\tif ( bright > 0.5 && light > 0.15 ) {
+\t\t\t\t\t\tfloat held = 0.15 + ( light - 0.15 ) / ( 1.0 + ( light - 0.15 ) / 0.3 );
+\t\t\t\t\t\tfloat disc = clamp( ( light - 60.0 ) / 1940.0, 0.0, 1.0 );
+\t\t\t\t\t\tgl_FragColor.rgb *= mix( held, light, disc * disc ) / light;
+\t\t\t\t\t}",
+    );
+    Source { fragment: fragment.into(), ..source }
+}
+
+/// 넓은 면의 옅은 얼룩. 길이와 세기는 `seoul-port`의 `stain.rs`가 정한다. 자리는 카메라가 아니라 땅에
+/// 고정된다. 높이를 비스듬히 더해 벽에서도 줄로 늘어나지 않고, 위아래로 겹친 바닥의 무늬도 다르다.
+/// 화질 낮음은 해의 그림자가 없는 변형을 쓰므로 이 셈도 함께 빠진다.
+const STAIN: &str = "#if defined( STANDARD ) && NUM_DIR_LIGHT_SHADOWS > 0
+uniform vec3 groundStain;
+float stainHash( vec2 p ) {
+\tvec3 q = fract( p.xyx * vec3( 0.1031, 0.1030, 0.0973 ) );
+\tq += dot( q, q.yzx + 33.33 );
+\treturn fract( ( q.x + q.y ) * q.z );
+}
+float stainCloud( vec2 p ) {
+\tvec2 cell = floor( p );
+\tvec2 f = p - cell;
+\tf = f * f * ( 3.0 - 2.0 * f );
+\treturn 2.0 * mix( mix( stainHash( cell ), stainHash( cell + vec2( 1.0, 0.0 ) ), f.x ), mix( stainHash( cell + vec2( 0.0, 1.0 ) ), stainHash( cell + 1.0 ), f.x ), f.y ) - 1.0;
+}
+#endif
+";
+/// 색에 한 번만 곱한다. 거칠기와 투명도, 스스로 내는 빛은 그대로다.
+const STAINED: &str = "float roughnessFactor = roughness;
+#if defined( STANDARD ) && NUM_DIR_LIGHT_SHADOWS > 0
+\tif ( groundStain.z > 0.0 ) {
+\t\tvec3 stained = cameraPosition - vViewPosition * mat3( viewMatrix );
+\t\tvec2 at = stained.xz + stained.y * vec2( 0.83, 0.56 );
+\t\tdiffuseColor.rgb *= 1.0 + groundStain.z * ( 0.61 * stainCloud( at / groundStain.x ) + 0.39 * stainCloud( at.yx / groundStain.y + 19.7 ) );
+\t}
+#endif";
+
+/// 막는 물체를 받는 면에서 떨어진 거리로 세 층으로 나누고, 층마다 해의 원반이 번지는 만큼 흐린다.
+/// 지도에는 해에 가장 가까운 면만 있으므로, 비교하는 깊이를 해 쪽으로 옮기면 그보다 먼 물체만 남는다.
+/// 층의 경계와 반지름은 원래 반지름의 배수다. 한 변 76 m의 지도에서 경계는 약 18 m와 45 m다.
+/// 먼 층은 멀리 떨어진 것만 비교하므로, 넓게 읽어도 비탈진 면이 스스로를 가리지 않는다. 가까운 층은 면의
+/// 기울기를 따라 비교하고, 그 기울기는 해가 비스듬히 스치는 면에서 2.5를 넘지 않게 묶는다.
+/// `shadowSpread`가 음수이면 거리에 따라 흐리지 않고 다섯 번만 읽되, 기울기는 똑같이 따른다. 0이면 실내다.
+const SOFT: &str = "\t#if defined( SHADOWMAP_TYPE_PCF ) && NUM_DIR_LIGHT_SHADOWS > 0
+\t\tfloat getSoftShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, float shadowSpread, vec4 shadowCoord ) {
+\t\t\tif ( shadowSpread == 0.0 ) return getShadow( shadowMap, shadowMapSize, shadowIntensity, shadowBias, shadowRadius, shadowCoord );
+\t\t\tvec3 at = shadowCoord.xyz / shadowCoord.w;
+\t\t\t// 받는 면의 기울기. 비스듬한 면을 넓게 읽어도 제 몸에 걸리지 않게 비교하는 깊이를 면을 따라 옮긴다.
+\t\t\tvec3 across = dFdx( at );
+\t\t\tvec3 down = dFdy( at );
+\t\t\tfloat area = across.x * down.y - across.y * down.x;
+\t\t\tvec2 slope = vec2( 0.0 );
+\t\t\tif ( abs( area ) > 1e-14 ) slope = vec2( down.y * across.z - across.y * down.z, across.x * down.z - down.x * across.z ) / area;
+\t\t\tslope *= min( 1.0, 0.0116 / ( abs( shadowSpread ) * max( length( slope ), 1e-9 ) ) );
+\t\t\tat.z += shadowBias - 0.75 * length( slope ) / shadowMapSize.x;
+\t\t\tvec2 rim = min( at.xy, 1.0 - at.xy );
+\t\t\tfloat edge = min( rim.x, rim.y );
+\t\t\tif ( edge <= 0.0 || at.z > 1.0 ) return 1.0;
+\t\t\tvec2 radius = shadowRadius / shadowMapSize;
+\t\t\tfloat reach = radius.x / shadowSpread;
+\t\t\tfloat noise = interleavedGradientNoise( gl_FragCoord.xy );
+\t\t\tfloat phi = noise * PI2;
+\t\t\tfloat shade = 0.0;
+\t\t\tif ( shadowSpread < 0.0 ) {
+\t\t\t\tfor ( int i = 0; i < 5; i ++ ) {
+\t\t\t\t\tvec2 aside = vogelDiskSample( i, 5, phi ) * radius;
+\t\t\t\t\tshade += 0.2 - 0.2 * texture( shadowMap, vec3( at.xy + aside, at.z + dot( slope, aside ) ) );
+\t\t\t\t}
+\t\t\t\treturn mix( 1.0, 1.0 - shade * smoothstep( 0.0, 0.08, edge ), shadowIntensity );
+\t\t\t}
+\t\t\tfor ( int i = 0; i < 5; i ++ ) {
+\t\t\t\t// 층의 경계를 표본마다 흩어 놓는다. 한 자리에 두면 그늘 속에 밝은 줄이 생긴다.
+\t\t\t\tfloat part = 0.7 + 0.6 * fract( noise + 0.2 * float( i ) );
+\t\t\t\tfloat middle = at.z - 1.6 * part * reach;
+\t\t\t\tfloat distant = at.z - 4.0 * part * reach;
+\t\t\t\tvec2 aside = vogelDiskSample( i, 5, phi ) * radius;
+\t\t\t\tvec2 spot = at.xy + aside;
+\t\t\t\tshade += 0.2 * ( texture( shadowMap, vec3( spot, middle ) ) - texture( shadowMap, vec3( spot, at.z + dot( slope, aside ) ) ) );
+\t\t\t\tspot = at.xy + vogelDiskSample( i, 5, phi + 1.3 ) * radius * 2.6;
+\t\t\t\tshade += 0.2 * ( texture( shadowMap, vec3( spot, distant ) ) - texture( shadowMap, vec3( spot, middle ) ) );
+\t\t\t}
+\t\t\tfor ( int i = 0; i < 8; i ++ ) {
+\t\t\t\tfloat distant = at.z - 4.0 * ( 0.7 + 0.6 * fract( noise + 0.125 * float( i ) ) ) * reach;
+\t\t\t\tvec2 spot = at.xy + vogelDiskSample( i, 8, phi + 2.6 ) * radius * 6.0;
+\t\t\t\tshade += 0.125 * ( 1.0 - texture( shadowMap, vec3( spot, distant ) ) );
+\t\t\t}
+\t\t\tfloat shadow = 1.0 - clamp( shade, 0.0, 1.0 ) * smoothstep( 0.0, 0.08, edge );
+\t\t\treturn mix( 1.0, shadow, shadowIntensity );
+\t\t}
+\t#endif
+";
 
 /// 앱에만 있는 재질. three.js의 원문에서 만든다.
 pub fn own(kind: &str, name: &str) -> Option<Source> {
