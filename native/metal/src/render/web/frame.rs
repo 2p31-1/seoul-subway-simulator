@@ -58,12 +58,13 @@ pub(super) const HALL: u32 = NATIVE;
 pub(super) const DAY: u32 = NATIVE + 1;
 const DARK: u32 = NATIVE + 2;
 /// 배경이 되는 하늘. 보이는 쪽만 큐브로 둔다.
-pub(super) const SKIES: [u32; 2] = [DAY, DARK];
+pub(super) const SKIES: [u32; 3] = [DAY, DUSK, DARK];
 const CUBE: u32 = NATIVE + 3;
 const STATION: u32 = NATIVE + 4;
 const BLEND: u32 = NATIVE + 5;
 const MIRROR: u32 = NATIVE + 6;
 const FEED: u32 = NATIVE + 7;
+const DUSK: u32 = NATIVE + 8;
 /// 예약한 번호의 수.
 pub(super) const RESERVED: u32 = 16;
 
@@ -71,9 +72,11 @@ pub(super) const RESERVED: u32 = 16;
 const LIGHTS: u32 = NATIVE;
 
 /// `Surfaces.load`가 읽는 파노라마.
-pub(super) const PANORAMAS: [(u32, &str); 3] = [
+pub(super) const PANORAMAS: [(u32, &str); 4] = [
     (HALL, "materials/dresden_station_night.hdr"),
     (DAY, "materials/kloofendal_38d_partly_cloudy_puresky.hdr"),
+    // scripts/sky/dusk.py로 만든다.
+    (DUSK, "materials/dusk_clear_sky.hdr"),
     (DARK, "materials/qwantani_dusk_1_puresky.hdr"),
 ];
 
@@ -264,7 +267,7 @@ impl Renderer {
         for (id, path) in PANORAMAS {
             self.load_panorama(id, path);
         }
-        for id in [HALL, DAY] {
+        for id in [HALL, DAY, DUSK] {
             self.set_probe(scn::Probe {
                 id,
                 kind: "equirect".into(),
@@ -300,6 +303,7 @@ impl Renderer {
         let l = f.lighting;
         let background = match l.backdrop {
             Backdrop::Day => Background::Texture { texture: DAY },
+            Backdrop::Dusk => Background::Texture { texture: DUSK },
             Backdrop::Dark => Background::Texture { texture: DARK },
             Backdrop::None => Background::Color {
                 color: rgb(l.backdrop_color).to_array(),
@@ -309,6 +313,7 @@ impl Renderer {
         let mut turn = l.reflection_yaw;
         let environment = match l.reflection {
             Reflection::Day => DAY,
+            Reflection::Dusk => DUSK,
             Reflection::Hall => HALL,
             Reflection::Probe { index, weight, yaw } => {
                 let taken = self.memory.station == Some((index, f.settings));

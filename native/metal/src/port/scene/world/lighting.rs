@@ -129,6 +129,8 @@ pub enum Backdrop {
     #[default]
     None,
     Day,
+    /// A clear sky just after sunset.
+    Dusk,
     Dark,
 }
 /// Where reflections come from.
@@ -139,6 +141,8 @@ pub enum Reflection {
     Hall,
     /// The panorama of a clear day.
     Day,
+    /// The panorama of a clear sky just after sunset.
+    Dusk,
     /// A probe taken in station `index`, over the hall panorama turned by
     /// `yaw`. `weight` is the share of the probe.
     Probe { index: usize, weight: f64, yaw: f64 },
@@ -329,13 +333,19 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         Backdrop::None
     } else if day == LightMode::Day {
         Backdrop::Day
+    } else if dusk && !WEB_LOOK {
+        Backdrop::Dusk
     } else {
         Backdrop::Dark
     };
     let mut backdrop_intensity = pick(0.022, 0.72, 0.64) * sky;
     let surface = seoul && (!underground || open > 0.5);
     let surface = seoul && !underground && closed < 0.5;
-    let reflection = if surface && !night { Reflection::Day } else { Reflection::Hall };
+    let reflection = match day {
+        LightMode::Dusk if surface && !WEB_LOOK => Reflection::Dusk,
+        LightMode::Day | LightMode::Dusk if surface => Reflection::Day,
+        _ => Reflection::Hall,
+    };
     let exterior_light = (outside + 0.52 * atrium * (1. - open)) * sun;
     // Overhead station fixtures illuminate the platform, not the whole city.
     // Only the enclosed part of the camera's portal blend needs global fill.
