@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::f32::consts::TAU;
 
 /// 단계마다 잎가지의 수와 목질부로 남길 가지의 가장 가는 밑동 굵기(m), 관을 이루는 면의 수.
-pub const LEVELS: [(usize, f32, usize); 3] = [(2300, 0.011, 8), (760, 0.030, 5), (240, 0.060, 4)];
+pub const LEVELS: [(usize, f32, usize); 3] = [(2400, 0.013, 8), (760, 0.030, 5), (240, 0.060, 4)];
 
 pub struct Level {
     pub wood: Mesh,
@@ -146,7 +146,11 @@ pub fn build(tree: &Tree, s: &Species, seed: u64) -> Grown {
     // 잎가지의 크기, 가지에서 벌어지는 정도, 위(+)나 아래(-)로 쏠리는 몫.
     let (twig, loose, lift) = (s.number("twig", 0.8) as f32, s.number("loose", 0.7) as f32, s.number("lift", 0.3) as f32);
     let limbs = pruned(tree, s);
-    let all = tips(&limbs);
+    let mut all = tips(&limbs);
+    let tall = all.iter().map(|t| t.at[1]).fold(0., f32::max) + 0.35 * twig;
+    // 보도 위로 늘어진 가지는 친다. `foot`은 가장 낮은 잎의 높이를 나무의 높이로 나눈 값이다.
+    let foot = s.number("foot", 0.) as f32 * tall;
+    all.retain(|t| t.at[1] >= foot);
     let mut dice = Dice::new(9000 + seed);
     let h = all.iter().map(|t| t.at[1]).fold(0., f32::max) + 0.35 * twig;
     let low = all.iter().map(|t| t.at[1]).fold(f32::MAX, f32::min);
@@ -173,14 +177,16 @@ pub fn build(tree: &Tree, s: &Species, seed: u64) -> Grown {
         let mut leaves = Mesh { picture: Some(0), thin: 0.55, ..Mesh::default() };
         let mut twigs = Mesh { picture: Some(0), thin: 0., ..Mesh::default() };
         // 가지가 많은 나무는 남길 굵기를 올려 삼각형 수를 지킨다.
-        let most = [7000, 1500, 260][i];
+        let most = [1600, 1500, 260][i];
         let mut thick = thick;
         while 2 * sides.min(4) * limbs.iter().filter(|l| l.points[0].1 >= thick).map(|l| l.points.len().min(8)).sum::<usize>() > most * 2 {
             thick *= 1.12;
         }
         for limb in &limbs {
             let r = limb.points[0].1;
-            if r < thick {
+            // 잎을 친 높이로 늘어진 가지도 함께 친다. 줄기는 땅에서 시작한다.
+            let hangs = limb.parent.is_some() && limb.points.last().unwrap().0[1] < foot;
+            if r < thick || hangs {
                 continue;
             }
             let sides = if r > 0.09 { sides } else if r > 0.03 { sides.min(5) } else { 3 };
@@ -192,11 +198,13 @@ pub fn build(tree: &Tree, s: &Species, seed: u64) -> Grown {
         }
         let (spots, side) = thinned(&all, count);
         // 묶은 만큼 판을 키워 수관이 성기지 않게 한다.
-        let size = twig.max(side * [1.9, 1.75, 1.7][i]);
+        let size = (twig * [0.8, 1., 1.][i]).max(side * [if matches!(sort, Sort::Fringe | Sort::Cherry | Sort::Zelkova) { 1.35 } else { 1.5 }, 1.75, 1.7][i]);
         for (n, t) in spots.iter().enumerate() {
             let round = unit([t.at[0] - middle[0], (t.at[1] - middle[1]) * 0.8 + 0.25 * h * 0.3, t.at[2] - middle[2]]);
             let any = [dice.any(-1., 1.), dice.any(-1., 1.), dice.any(-1., 1.)];
             let ahead = unit(add(add(t.ahead, mul(any, loose)), add(mul(round, 0.35), [0., lift, 0.])));
+            // 맨 아래의 잎가지는 처지지 않고 옆으로 뻗는다.
+            let ahead = if t.at[1] < foot + size && ahead[1] < 0.1 { unit([ahead[0], 0.1, ahead[2]]) } else { ahead };
             let across = unit(cross(ahead, if ahead[1].abs() < 0.9 { [0., 1., 0.] } else { [1., 0., 0.] }));
             let other = cross(ahead, across);
             // 위에서 본 잎가지는 넓은 쪽을 하늘로 둔다. 조금씩만 돌린다.
@@ -206,23 +214,37 @@ pub fn build(tree: &Tree, s: &Species, seed: u64) -> Grown {
             let normal = turn(unit(add(mul(round, 0.9), mul(any, 0.25))));
             let light = open(t.at);
             let high = ((t.at[1] - low) / (h - low)).clamp(0., 1.);
-            let shade = (0.46 + 0.50 * light + 0.16 * high) * dice.any(0.84, 1.16);
+            let shade = (0.60 + 0.38 * light + 0.16 * high) * dice.any(0.84, 1.16);
             let flip = dice.next() < 0.5;
-            let put = |mesh: &mut Mesh, cell: usize, tone: V3| {
+            let fold = dice.any(0.07, 0.15) * if dice.next() < 0.5 { 1. } else { -1. };
+            let put = |mesh: &mut Mesh, cell: usize, tone: V3, folded: bool| {
                 let start = mesh.corners.len() as u32;
                 // 그림의 양옆은 비어 있어 판에 넣지 않는다.
                 const TRIM: f32 = 0.13;
-                for (u, v) in [(TRIM, 0.), (1. - TRIM, 0.), (1. - TRIM, 1.), (TRIM, 1.)] {
-                    let at = add(t.at, add(mul(wide, (u - 0.5) * size), mul(ahead, (v - 0.12) * size)));
+                // 가까운 판은 가운데 가지를 따라 접고 끝을 숙여 옆에서도 납작하지 않게 한다.
+                let face = cross(wide, ahead);
+                let rows = if folded {
+                    vec![(TRIM, 0.), (0.5, 0.), (1. - TRIM, 0.), (TRIM, 1.), (0.5, 1.), (1. - TRIM, 1.)]
+                } else {
+                    vec![(TRIM, 0.), (1. - TRIM, 0.), (1. - TRIM, 1.), (TRIM, 1.)]
+                };
+                for (u, v) in rows {
+                    let bend = if folded { add(mul(face, if u == 0.5 { fold } else { -fold } * size), [0., -0.10 * v * size, 0.]) } else { [0.; 3] };
+                    let mut at = add(add(t.at, bend), add(mul(wide, (u - 0.5) * size), mul(ahead, (v - 0.12) * size)));
+                    at[1] = at[1].max(foot);
                     mesh.corners.push(Corner { at: fit(at), normal, uv: uv(cell, if flip { 1. - u } else { u }, 1. - v), tone });
                 }
-                mesh.faces.extend([[start, start + 1, start + 2], [start, start + 2, start + 3]]);
+                if folded {
+                    mesh.faces.extend([[0, 1, 4], [0, 4, 3], [1, 2, 5], [1, 5, 4]].map(|f: [u32; 3]| f.map(|k| k + start)));
+                } else {
+                    mesh.faces.extend([[start, start + 1, start + 2], [start, start + 2, start + 3]]);
+                }
             };
             let vary = [dice.any(0.94, 1.07), 1., 1.];
-            put(&mut leaves, sort.leafed()[usize::from(dice.next() < 0.5)], [0, 1, 2].map(|k| green[k] * shade * vary[k]));
+            put(&mut leaves, sort.leafed()[usize::from(dice.next() < 0.5)], [0, 1, 2].map(|k| green[k] * shade * vary[k]), i == 0);
             // 잎이 지면 겨울의 수관은 여름보다 성기다.
             if n % 5 < 4 {
-                put(&mut twigs, sort.bare(), [0.62 + 0.3 * shade; 3]);
+                put(&mut twigs, sort.bare(), [0.62 + 0.3 * shade; 3], false);
             }
         }
         wood.corners.iter_mut().for_each(|c| (c.at, c.normal) = (fit(c.at), turn(c.normal)));

@@ -402,6 +402,18 @@ impl Native {
         }
         used
     }
+    /// Little memory is left: let go of what no picture needs now.
+    pub fn spare(&mut self) {
+        // While a scene is opened there is no renderer here, and nothing
+        // which has been passed.
+        if let Some(world) = &mut self.world {
+            world.spare();
+        }
+        if let Some(renderer) = &mut self.renderer {
+            renderer.spare();
+        }
+        crate::pages::relieve();
+    }
     /// Whether the mouse was last seen over the interface.
     pub fn over(&self) -> bool {
         self.over

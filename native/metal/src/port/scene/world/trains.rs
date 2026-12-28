@@ -128,8 +128,14 @@ struct Guest {
 struct Stand {
     model: Model,
     shells: Arc<[Shell]>,
+    /// The two closer levels of one set are 25 to 60 MB, so they are made when a train of the
+    /// kind turns up, half a kilometre away, and go some time after the last one has.
     detail: Option<Detail>,
+    /// When one was last about.
+    seen: f64,
 }
+/// Seconds for which the closer levels outlast the trains that show them.
+const LINGER: f64 = 15.;
 pub(in crate::scene) struct Shell {
     pub turn: Matrix4,
     pub bounds: Option<Bounds>,
@@ -153,10 +159,13 @@ enum Stock {
     /// On a road of `Across`.
     Across(usize),
     Intercity(IntercityKind),
+    /// The closer levels of one.
+    Closer(IntercityKind),
 }
 enum Made {
     Train(Box<Train>),
     Intercity(Box<Stand>),
+    Closer(Box<Detail>),
 }
 pub struct OtherTrains {
     pub traffic: Traffic,
@@ -198,7 +207,13 @@ impl OtherTrains {
             Stock::Intercity(kind) => {
                 let (model, lengths) = make_intercity(&shared, stock(kind));
                 let shells = shells(&model, &lengths);
-                Made::Intercity(Box::new(Stand { model, shells, detail: make_detail(&shared, stock(kind)) }))
+                shared.draw_maps(&model);
+                Made::Intercity(Box::new(Stand { model, shells, detail: None, seen: 0. }))
+            }
+            Stock::Closer(kind) => {
+                let detail = make_detail(&shared, stock(kind)).expect("closer levels of every kind");
+                shared.draw_maps(&detail.model);
+                Made::Closer(Box::new(detail))
             }
         });
         let intercity = IntercityTraffic::new(c);
@@ -239,6 +254,7 @@ impl OtherTrains {
             (Stock::Same(id), Made::Train(train)) => drop(self.same.insert(id, Consist::new(*train, sink))),
             (Stock::Across(i), Made::Train(train)) => drop(self.beyond.insert(i, Consist::new(*train, sink))),
             (Stock::Intercity(kind), Made::Intercity(stand)) => drop(self.stock.insert(kind, *stand)),
+            (Stock::Closer(kind), Made::Closer(detail)) => self.stock.get_mut(&kind).expect("the kind itself comes first").detail = Some(*detail),
             _ => unreachable!("stock of another kind"),
         }
     }
@@ -290,7 +306,16 @@ impl OtherTrains {
             while !self.stock.contains_key(&kind) && let Some(made) = self.works.wait() {
                 self.receive(made, sink);
             }
+            let stand = self.stock.get_mut(&kind).expect("a set of every kind");
+            stand.seen = elapsed;
+            if stand.detail.is_none() {
+                self.works.request(Stock::Closer(kind), 0, None);
+            }
         }
+        for stand in self.stock.values_mut().filter(|s| (elapsed - s.seen).abs() > LINGER) {
+            stand.detail = None;
+        }
+        self.close_up(sink, eye);
         let trains = self.intercity.as_ref().map_or(&[][..], |list| list.trains());
         self.guests.retain(|id, guest| {
             let stays = trains.iter().any(|t| t.id == *id);
@@ -302,7 +327,7 @@ impl OtherTrains {
             stays
         });
         for t in trains {
-            let Stand { model, shells, detail } = &self.stock[&t.kind];
+            let Stand { model, shells, detail, .. } = &self.stock[&t.kind];
             let guest = self.guests.entry(t.id).or_insert_with(|| {
                 let hidden = |s: &Shell| Coach { visible: false, anchor: Matrix4::new(), body: s.turn, shell: s.bounds };
                 let cars: Vec<Coach> = shells.iter().map(hidden).collect();
@@ -352,6 +377,25 @@ impl OtherTrains {
                 && guest.levels.contains(&Level::Near)
             {
                 screen.update(kit, path, intercity_clock(sim), at, elapsed);
+            }
+        }
+    }
+    /// Drop the closer levels of the trains that are not about.
+    pub fn spare(&mut self) {
+        let about: Vec<IntercityKind> = self.guests().iter().map(|t| t.kind).collect();
+        self.stock.iter_mut().filter(|(kind, _)| !about.contains(kind)).for_each(|(_, stand)| stand.detail = None);
+    }
+    /// The closer levels are here before a train is near enough for them.
+    fn close_up(&mut self, sink: &mut dyn SceneSink, eye: Vector3) {
+        let trains = self.intercity.as_ref().map_or(&[][..], |list| list.trains());
+        let near = |t: &crate::scene::intercity::Train| {
+            let gap = |p: &crate::scene::intercity::CarPose| v3(p.position[0], p.position[1] + 1.8, p.position[2]).distance_to(eye) - t.kind.lengths()[p.car] / 2.;
+            t.cars.iter().any(|p| Level::at(gap(p), Level::Middle) != Level::Far)
+        };
+        let kinds: Vec<IntercityKind> = trains.iter().filter(|t| near(t)).map(|t| t.kind).collect();
+        for kind in kinds {
+            while self.stock[&kind].detail.is_none() && let Some(made) = self.works.wait() {
+                self.receive(made, sink);
             }
         }
     }

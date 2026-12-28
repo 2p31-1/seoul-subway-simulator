@@ -19,6 +19,8 @@ pub mod cli {
 }
 #[cfg(target_vendor = "apple")]
 mod host;
+#[cfg(test)]
+mod names;
 mod pages;
 mod render;
 mod sim;

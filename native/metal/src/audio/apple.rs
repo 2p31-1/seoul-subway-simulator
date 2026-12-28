@@ -42,6 +42,12 @@ pub(crate) fn main_thread() -> bool {
     unsafe { pthread_main_np() != 0 }
 }
 
+/// For what the system calls: a panic must not leave a C function, where it
+/// would end the whole app. The hook of `ios_fault` has noted it by then.
+pub(crate) fn contain(work: impl FnOnce()) -> bool {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).is_ok()
+}
+
 /// Do this on the main thread: at once if this is it, otherwise soon and in
 /// the order of the calls.
 pub(crate) fn on_main(work: impl FnOnce() + Send + 'static) {
@@ -55,7 +61,7 @@ pub(crate) fn on_main(work: impl FnOnce() + Send + 'static) {
     extern "C" fn run(context: *mut c_void) {
         // SAFETY: the box made below, which comes here once.
         let work = unsafe { Box::from_raw(context.cast::<Work>()) };
-        pool(*work);
+        contain(|| pool(*work));
     }
     if main_thread() {
         return work();

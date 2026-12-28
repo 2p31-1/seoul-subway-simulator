@@ -143,6 +143,11 @@ impl RoadMap {
         let packed = self.packed.as_ref().expect("the packed map");
         (0..self.count.div_ceil(BLOCK)).flat_map(|i| packed.block(i)).collect()
     }
+    /// The same map before anybody looked at it. What was unpacked goes with the old one.
+    pub fn fresh(&self) -> Self {
+        let blocks = if self.packed.is_some() { vec![OnceLock::new(); self.blocks.len()] } else { self.blocks.clone() };
+        Self { blocks, packed: self.packed.clone(), count: self.count, cells: self.cells.clone(), surveyed: self.surveyed.clone() }
+    }
     pub fn len(&self) -> usize {
         self.count
     }
@@ -258,6 +263,12 @@ impl RoadNetwork {
         if changed {
             self.set_cell(cell, after);
         }
+    }
+    /// The same roads over a fresh map: for reading the whole city once without
+    /// keeping it, or for letting go of what was read.
+    pub fn fresh(&self) -> Self {
+        let Self { map, added, changed, surveyed } = self;
+        Self { map: Arc::new(map.fresh()), added: added.clone(), changed: changed.clone(), surveyed: surveyed.clone() }
     }
     /// Apply the survey. Call once, after the overlays.
     pub fn finish(mut self) -> Arc<Self> {
@@ -426,4 +437,15 @@ pub(crate) mod tests {
         ]
     }
 
+
+    #[test]
+    fn a_fresh_map_has_the_same_roads_and_keeps_none() {
+        let seen = RoadMap::open();
+        let ids = [0, 63, 64, seen.len() as RoadId / 2, seen.len() as RoadId - 1];
+        let before = ids.map(|i| format!("{:?}", seen[i]));
+        let fresh = seen.fresh();
+        assert!(fresh.blocks.iter().all(|b| b.get().is_none()) && seen.blocks.iter().any(|b| b.get().is_some()));
+        assert_eq!((fresh.len(), fresh.surveyed.len()), (seen.len(), seen.surveyed.len()));
+        assert_eq!(ids.map(|i| format!("{:?}", fresh[i])), before);
+    }
 }

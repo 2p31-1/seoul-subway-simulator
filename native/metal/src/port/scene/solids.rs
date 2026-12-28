@@ -3,9 +3,10 @@
 //! stair or a doorway needs no second model.
 use crate::geom::{Geometry, Matrix4, Sphere};
 use crate::js;
-use crate::material::{Mat, mat};
+use crate::material::{KeyMap, Mat, mat};
 use crate::model::{Instance, Model, Shape, Topology};
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, Weak};
 
 /// Painted light and leaves. Nobody stands on them.
 const AIRY: [Mat; 13] = [
@@ -32,10 +33,77 @@ enum Places {
     /// The first three rows of the columns of each matrix.
     Many(Arc<[[[f32; 3]; 4]]>),
 }
+/// The corners of the triangles of a mesh, each place once. What the
+/// renderer needs besides goes with the model: a ride keeps the meshes of all
+/// the track and stations around it, whether or not somebody walks there.
+#[derive(Debug)]
+struct Hull {
+    corners: Box<[[f32; 3]]>,
+    /// Three for each triangle.
+    triangles: Numbers,
+}
+#[derive(Debug)]
+enum Numbers {
+    Short(Box<[u16]>),
+    Long(Box<[u32]>),
+}
+impl Hull {
+    fn new(g: &Geometry) -> Self {
+        let mut found: KeyMap<(u64, u64), u32> = KeyMap::default();
+        let mut corners = vec![];
+        let numbers: Vec<u32> = g
+            .vertices
+            .iter()
+            .map(|v| {
+                let [x, y, z] = v.position.map(|p| u64::from(p.to_bits()));
+                *found.entry((x << 32 | y, z)).or_insert_with(|| {
+                    corners.push(v.position);
+                    corners.len() as u32 - 1
+                })
+            })
+            .collect();
+        let whole = |n: usize| n / 3 * 3;
+        let list: Vec<u32> = if g.indices.is_empty() {
+            numbers[..whole(numbers.len())].to_vec()
+        } else {
+            g.indices[..whole(g.indices.len())].iter().map(|i| numbers[*i as usize]).collect()
+        };
+        let short = corners.len() <= 1 << 16;
+        let triangles = if short { Numbers::Short(list.iter().map(|i| *i as u16).collect()) } else { Numbers::Long(list.into()) };
+        Self { corners: corners.into(), triangles }
+    }
+    /// Many models show the same mesh.
+    fn of(g: &Arc<Geometry>) -> Arc<Self> {
+        /// The first of each pair keeps the address of the mesh from being used again.
+        type Kept = HashMap<usize, (Weak<Geometry>, Weak<Hull>)>;
+        static KEPT: Mutex<Option<(Kept, usize)>> = Mutex::new(None);
+        let key = Arc::as_ptr(g) as usize;
+        let lock = || KEPT.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(hull) = lock().as_ref().and_then(|k| k.0.get(&key)?.1.upgrade()) {
+            return hull;
+        }
+        let hull = Arc::new(Self::new(g));
+        let mut kept = lock();
+        let (list, full) = kept.get_or_insert_with(|| (HashMap::new(), 1024));
+        if list.len() >= *full {
+            list.retain(|_, (_, hull)| hull.strong_count() > 0);
+            *full = (list.len() * 2).max(1024);
+        }
+        list.insert(key, (Arc::downgrade(g), Arc::downgrade(&hull)));
+        hull
+    }
+    fn each(&self, mut call: impl FnMut([[f32; 3]; 3])) {
+        let at = |i: usize| self.corners[i];
+        match &self.triangles {
+            Numbers::Short(list) => list.chunks_exact(3).for_each(|t| call([t[0], t[1], t[2]].map(|i| at(i.into())))),
+            Numbers::Long(list) => list.chunks_exact(3).for_each(|t| call([t[0], t[1], t[2]].map(|i| at(i as usize)))),
+        }
+    }
+}
 /// One mesh and where its copies stand.
 #[derive(Clone, Debug)]
 pub struct Shell {
-    geometry: Arc<Geometry>,
+    hull: Arc<Hull>,
     places: Places,
     sphere: Sphere,
 }
@@ -59,7 +127,7 @@ pub fn shells(model: &Model) -> Vec<Shell> {
             };
             Places::Many(d.instances.iter().map(place).collect())
         };
-        out.push(Shell { geometry: geometry.clone(), places, sphere: geometry.sphere.unwrap_or_else(|| geometry.bounding_sphere()) });
+        out.push(Shell { hull: Hull::of(geometry), places, sphere: geometry.sphere.unwrap_or_else(|| geometry.bounding_sphere()) });
     }
     out
 }
@@ -118,7 +186,7 @@ impl Solids {
         (x - self.x).abs() < REACH + r && (z - self.z).abs() < REACH + r && y + r > self.y - BELOW && y - r < self.y + ABOVE
     }
     pub fn add(&mut self, shell: &Shell) {
-        let (g, c, radius) = (&*shell.geometry, shell.sphere.center, shell.sphere.radius);
+        let (g, c, radius) = (&*shell.hull, shell.sphere.center, shell.sphere.radius);
         match &shell.places {
             Places::World => {
                 if self.near(c.x, c.y, c.z, radius) {
@@ -136,7 +204,7 @@ impl Solids {
             }
         }
     }
-    fn copy(&mut self, g: &Geometry, m: [[f64; 3]; 4], [cx, cy, cz, radius]: [f64; 4]) {
+    fn copy(&mut self, g: &Hull, m: [[f64; 3]; 4], [cx, cy, cz, radius]: [f64; 4]) {
         let [[a, b, c], [d, e, f], [g0, h, i], [u, v, w]] = m;
         let scale = js::max(js::max(a * a + b * b + c * c, d * d + e * e + f * f), g0 * g0 + h * h + i * i).sqrt();
         let to = |[x, y, z]: [f64; 3]| [a * x + d * y + g0 * z + u, b * x + e * y + h * z + v, c * x + f * y + i * z + w];
@@ -145,17 +213,8 @@ impl Solids {
             self.mesh(g, to);
         }
     }
-    fn mesh(&mut self, g: &Geometry, to: impl Fn([f64; 3]) -> [f64; 3]) {
-        let corner = |i: usize| to(g.vertices[i].position.map(f64::from));
-        if g.indices.is_empty() {
-            for i in (0..g.vertices.len() / 3 * 3).step_by(3) {
-                self.triangle([corner(i), corner(i + 1), corner(i + 2)]);
-            }
-        } else {
-            for t in g.indices.chunks_exact(3) {
-                self.triangle([corner(t[0] as usize), corner(t[1] as usize), corner(t[2] as usize)]);
-            }
-        }
+    fn mesh(&mut self, g: &Hull, to: impl Fn([f64; 3]) -> [f64; 3]) {
+        g.each(|t| self.triangle(t.map(|p| to(p.map(f64::from)))));
     }
     fn triangle(&mut self, [[a, b, c], [d, e, f], [g, h, i]]: [[f64; 3]; 3]) {
         let max = |a, b, c| js::max(js::max(a, b), c);
@@ -304,4 +363,26 @@ impl Solids {
         }
         hit.map(|(bx, bz)| (best.sqrt(), x + bx, z + bz))
     }
+}
+
+/// Nobody walks differently for it: the same triangles in the same order.
+#[test]
+fn a_hull_has_the_triangles_of_its_mesh() {
+    use crate::geom::{BoxGeometry, SphereGeometry};
+    let mut loose = SphereGeometry(&[2., 40., 30.]);
+    let corner = |g: &Geometry, i: usize| g.vertices[i].position.map(f32::to_bits);
+    loose.vertices = loose.indices.iter().map(|i| loose.vertices[*i as usize]).collect();
+    loose.indices.clear();
+    // One corner is left over.
+    loose.vertices.push(loose.vertices[7]);
+    for g in [BoxGeometry(&[1., 2., 3.]), SphereGeometry(&[1., 300., 260.]), loose] {
+        let order: Vec<usize> = if g.indices.is_empty() { (0..g.vertices.len() / 3 * 3).collect() } else { g.indices.iter().map(|i| *i as usize).collect() };
+        let mut here = vec![];
+        let g = Arc::new(g);
+        let hull = Hull::of(&g);
+        hull.each(|t| here.extend(t.map(|p| p.map(f32::to_bits))));
+        assert_eq!(here, order.iter().map(|i| corner(&g, *i)).collect::<Vec<_>>());
+        assert!(hull.corners.len() < g.vertices.len() && Arc::ptr_eq(&hull, &Hull::of(&g)));
+    }
+    assert_eq!(Hull::new(&BoxGeometry(&[])).corners.len(), 8);
 }

@@ -351,7 +351,7 @@ pub fn mesh(hat: usize) -> Geometry {
 
 #[cfg(test)]
 mod tests {
-    use super::super::portrait::{Layer, heads, whole};
+    use super::super::portrait::{Layer, heads, modelled, whole};
     use super::*;
 
     /// From in front, the sides, behind and above, what one sees where the
@@ -387,7 +387,7 @@ mod tests {
             let (a, b) = (&heads()[head], &heads()[faces::BARE + i]);
             assert_eq!((a.woman, a.senior), (b.woman, b.senior));
             let g = mesh(i);
-            let eye = Shell::new(b, HATS[i].1).eye as f32;
+            let eye = Shell::new(&modelled()[faces::BARE + i], HATS[i].1).eye as f32;
             assert!(g.vertices.iter().all(|v| v.position.iter().all(|x| x.is_finite())));
             // It leaves the eyes free and is no higher than hats are.
             let low = g.vertices.iter().filter(|v| v.position[2] > 0.09).map(|v| v.position[1]).fold(9., f32::min);

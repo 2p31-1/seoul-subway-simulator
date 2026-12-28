@@ -24,12 +24,12 @@ const TACTILE: [u32; 2] = [0xecbb32, 0xd5a536];
 
 type Triangle = [[f64; 3]; 3];
 #[derive(Default)]
-struct Faces(HashMap<(i32, i32), Vec<Triangle>>);
+pub(super) struct Faces(HashMap<(i32, i32), Vec<Triangle>>);
 fn bin(v: f64) -> i32 {
     (v / 8.).floor() as i32
 }
 impl Faces {
-    fn add(&mut self, built: Built) {
+    pub(super) fn add(&mut self, built: Built) {
         for t in built.0 {
             let t = t.map(|p| p.map(f64::from));
             let range = |k: usize| {
@@ -44,7 +44,7 @@ impl Faces {
         }
     }
     /// 이 점의 0.5 m 안쪽 높이에 면이 있는가.
-    fn under(&self, x: f64, y: f64, z: f64) -> bool {
+    pub(super) fn under(&self, x: f64, y: f64, z: f64) -> bool {
         self.0.get(&(bin(x), bin(z))).into_iter().flatten().any(|[a, b, c]| {
             let area = (b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]);
             if area.abs() < 1e-6 {

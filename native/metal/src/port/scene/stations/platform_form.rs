@@ -3185,6 +3185,10 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                     // Tubes climb the slope, end to end, between the ribs.
                     lamps(2.8, &|d| {
                         for (u, v) in [(0.12, 0.45), (0.53, 0.86)] {
+                            // None in the way of somebody on the stairs.
+                            if !WEB_LOOK && in_well(d + 1.4, e + (mid - e) * (u + v) / 2., 0.3) {
+                                continue;
+                            }
                             let at = |t: f64| b.coord(d + 1.4, e + (mid - e) * t, h + 0.22 + rise * t - 0.07);
                             b.rod(Mat::LAMP, at(u), at(v), 0.03, 0xeef2ff, 0.17);
                         }

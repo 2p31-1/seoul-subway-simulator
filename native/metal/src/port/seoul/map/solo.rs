@@ -828,6 +828,24 @@ mod tests {
             assert!(open > 4000, "{open}");
         }
     }
+    /// 여주의 섬 옆에서 두 선로의 간격은 승강장의 두 끝까지 같고, 그 앞에서는 지도(80 m 13.2, 200 m 11.3, 320 m 9.3 m)처럼
+    /// 천천히 모인다.
+    #[test]
+    fn the_roads_of_yeoju_close_up_slowly() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
+        let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        let [c, _] = db.trunk("Kh");
+        let s = c.stations.iter().find(|s| s.stop.name == "여주").unwrap();
+        let gap = |t: f64| gap_at(&c, s.d - t);
+        let reach = platform_reach(&c, s, -1.);
+        for t in js::through(0., reach, 5.) {
+            assert!((gap(t) - gap(0.)).abs() < 0.02, "{t}: {} {}", gap(t), gap(0.));
+        }
+        for (t, want) in [(200., 11.3), (320., 9.3), (520., 4.)] {
+            // 앱의 정차점은 지도의 끝점과 몇십 m 다를 수 있다.
+            assert!((gap(t) - want).abs() < 1.5, "{t}: {} {want}", gap(t));
+        }
+    }
     /// 용인선, 의정부선, 경강선의 두 선로는 상대식 승강장 사이에서도 한 간격이다. 섬식 승강장과 단선, 굴의 둘레는 뺀다.
     #[test]
     fn the_even_lines_keep_one_spacing() {
@@ -838,7 +856,8 @@ mod tests {
                 let mut seen = 0;
                 let island = |d: f64| {
                     let s = c.nearest(d);
-                    s.layout.as_deref() != Some("side") && (d - s.d).abs() < s.half + 140.
+                    // 여주의 두 선로는 480 m에 걸쳐 모인다.
+                    s.layout.as_deref() != Some("side") && (d - s.d).abs() < if key == "Kh" { 490. } else { s.half + 140. }
                 };
                 let single = |d: f64| c.track.sections.iter().flatten().filter_map(|s| s.single).any(|[a, z]| d > a - 300. && d < z + 300.);
                 for d in (200..c.length as usize - 200).map(|d| d as f64) {

@@ -294,6 +294,11 @@ impl Material {
         self.params = params;
         self
     }
+    fn maps(&self) -> impl Iterator<Item = &Arc<Texture>> {
+        let own = [&self.map, &self.normal_map, &self.roughness_map, &self.metalness_map, &self.emissive_map, &self.alpha_map, &self.ao_map, &self.bump_map];
+        let more = self.params.iter().filter_map(|(_, p)| if let Param::Texture(t) = p { Some(t) } else { None });
+        own.into_iter().flatten().chain(more)
+    }
     /// `material.clone()`, which keeps the maps but not a patched shader.
     pub fn plain_copy(&self) -> Self {
         let mut out = self.clone();
@@ -397,6 +402,9 @@ pub struct Surfaces {
     /// A batch that found a sign with `has` can own it later.
     building: AtomicUsize,
     unused: Mutex<Vec<Mat>>,
+    /// How often something was removed. The models go first and their signs
+    /// then, so the renderer has to look once more.
+    removals: AtomicU64,
     /// For `WeakMap<Surfaces, …>`.
     pub memo: crate::memo::Memo,
 }
@@ -445,6 +453,18 @@ impl Surfaces {
     pub fn sign(&self, name: &str, texture: &Arc<Texture>, brightness: f64) -> Mat {
         let color = rgb(brightness, brightness, brightness);
         self.set(name, Material { map: Some(texture.clone()), color, ..Material::basic() })
+    }
+    /// Draw the maps of everything in a model that are not drawn yet. The threads that build
+    /// models do it, or the renderer would when it first shows them, within a frame.
+    pub fn draw_maps(&self, model: &crate::model::Model) {
+        let keys: std::collections::HashSet<Mat> = model.draws.iter().flat_map(|d| [Some(d.material), d.depth]).flatten().collect();
+        for key in keys {
+            for map in self.material(key).maps() {
+                if let crate::texture::Image::Canvas(c) = &map.image {
+                    c.pixels();
+                }
+            }
+        }
     }
     pub fn material(&self, key: Mat) -> Arc<Material> {
         let find = || self.items.read().unwrap().get(&key).and_then(|e| e.material.clone());
@@ -560,7 +580,10 @@ impl Surfaces {
         if let Some(entry) = items.get_mut(&key) {
             match entry.users {
                 0 => {}
-                1 if self.building.load(Ordering::SeqCst) == 0 => drop(items.remove(&key)),
+                1 if self.building.load(Ordering::SeqCst) == 0 => {
+                    items.remove(&key);
+                    self.removals.fetch_add(1, Ordering::Release);
+                }
                 1 => {
                     entry.users = 0;
                     self.unused.lock().unwrap().push(key);
@@ -579,6 +602,10 @@ impl Surfaces {
         for key in keys {
             items.remove(key);
         }
+        self.removals.fetch_add(1, Ordering::Release);
+    }
+    pub fn removals(&self) -> u64 {
+        self.removals.load(Ordering::Acquire)
     }
 }
 /// Held by a batch while it is filled.
@@ -596,6 +623,7 @@ impl Drop for Building {
             for key in kit.unused.lock().unwrap().drain(..) {
                 if items.get(&key).is_some_and(|e| e.users == 0) {
                     items.remove(&key);
+                    kit.removals.fetch_add(1, Ordering::Release);
                 }
             }
         }
@@ -615,8 +643,9 @@ fn a_sign_found_by_a_batch_stays() {
     assert!(kit.has(key));
     let batch = kit.build();
     kit.drop_sign(key);
+    let before = kit.removals();
     drop(batch);
-    assert!(!kit.has(key));
+    assert!(!kit.has(key) && kit.removals() > before);
 }
 
 #[test]

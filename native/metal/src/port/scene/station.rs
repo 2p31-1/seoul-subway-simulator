@@ -622,7 +622,9 @@ impl Station {
         }
         // The two escalators of Namwirye leave no way up between them.
         let twin_belts = c.line.code == "K8" && st.stop.code == "821";
-        let exits = register_exits(c, st, &boxes, core.gap, &core.aprons.borrow(), core.batch.far, core.middle_rail() || twin_belts, core.moving_only());
+        // A handrail stands in the middle of the four flights at Oksu, on the platforms of the Jungang Line.
+        let railed = !WEB_LOOK && c.line.code.starts_with("Kc") && st.stop.code == "K114";
+        let exits = register_exits(c, st, &boxes, core.gap, &core.aprons.borrow(), core.batch.far, core.middle_rail() || twin_belts || railed, core.moving_only());
         if let Some(stand) = &shared {
             turn_exits(&stand.home, rider, stop_at, &exits);
         } else {
@@ -2615,10 +2617,14 @@ impl Core {
         self.gap_steps();
         js::sort_by(&mut positions, |a, b| a - b);
         let (side, edge) = (self.side, self.edge);
-        let doors_of = |x: f64| if x > gap / 2. && !beside.is_empty() { &beside } else { &positions };
+        // The other roads of Line 1 have lengths of their own.
+        let doors_of = |x: f64, s: f64| {
+            let own = if x > gap / 2. && !beside.is_empty() { &beside } else { &positions };
+            super::road_doors::along_the_road(&self.c, st, x, s).unwrap_or_else(|| own.clone())
+        };
         let strip = self.palette[1];
         let draw = |edge_x: f64, s: f64, animated: bool, leaves: Option<[&Batch; 2]>| {
-            let positions = doors_of(edge_x);
+            let positions = &doors_of(edge_x, s);
             // Trains turn back from one edge at Jipyeong. The other has a railing.
             if !animated && self.c.line.code == "Kc" && st.stop.code == "K138" && !self.c.line.shared {
                 return;
@@ -2896,7 +2902,7 @@ impl Core {
             }
             let gates = Gates::new(b);
             draw(edge_x, s, false, Some(gates.both()));
-            gates.keep(b, doors_of(edge_x), edge_x, f);
+            gates.keep(b, &doors_of(edge_x, s), edge_x, f);
         };
         if st.stop.code == "139" && self.c.line.code.starts_with("K1") {
             if self.labels.both() {
@@ -2926,7 +2932,7 @@ impl Core {
                 let q = x + s * 0.62;
                 b.sweep(tactile_paving(b, Mat::RIBS, self.outdoor), self.a, self.z, &[P(q - 0.15, f + 0.009), P(q + 0.15, f + 0.009)], TACTILE_TINT, 0.3, 3.2);
             }
-            let doors: Vec<f64> = extensions.iter().flat_map(|(_, _, doors)| doors).chain(doors_of(x)).copied().collect();
+            let doors: Vec<f64> = extensions.iter().flat_map(|(_, _, doors)| doors).copied().chain(doors_of(x, s)).collect();
             through_rail(b, &doors, self.a, self.z, x, s, f, width, kind);
         };
         let studs = |x: f64, s: f64| {
@@ -3002,7 +3008,7 @@ impl Core {
             if self.c.line.code != "Kd" || st.stop.code != "K267" {
                 if idle_outer(&self.c.line.code, st) {
                     for (x, s) in [(extra + edge, 1.), (gap - extra - edge, -1.)] {
-                        idle_edge(b, doors_of(x), x, s, f, width, self.a, self.z);
+                        idle_edge(b, &doors_of(x, s), x, s, f, width, self.a, self.z);
                     }
                 } else if let Some(rail) = rail {
                     idle(extra + edge, 1., rail);

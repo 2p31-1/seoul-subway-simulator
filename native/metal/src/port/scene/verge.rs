@@ -315,15 +315,18 @@ fn fronts_at(c: &Course, [a, z]: [f64; 2], side: f64, x: f64) -> impl Iterator<I
     let near = move |f: &&Front| js::abs(foot_line(c, f.run.style, d, side, outer_axis(c, d, side), f.offset) - x) < SAME;
     fronts(c).iter().filter(on).filter(near).filter(move |_| !pair_beyond(c, d, side))
 }
-/// Whether a wall of the tables stands at `d` in the place of a retaining wall at `x`.
+/// Whether a wall of the tables stands at `d` in the place of a retaining wall at `x`, or the
+/// place is left open for a door.
 pub(super) fn in_tables(c: &Course, d: f64, side: f64, x: f64) -> bool {
-    fronts_at(c, [d - 1e-6, d + 1e-6], side, x).next().is_some()
+    let at = [d - 1e-6, d + 1e-6];
+    fronts_at(c, at, side, x).next().is_some() || super::wall_ends::open_between(c, at, side).next().is_some()
 }
-/// The parts between `a` and `z` without such a wall.
+/// The parts between `a` and `z` without such a wall or opening.
 pub(super) fn free_of_tables(c: &Course, a: f64, z: f64, side: f64, x: f64) -> Vec<(f64, f64)> {
     let mut out = vec![(a, z)];
-    for f in fronts_at(c, [a, z], side, x) {
-        let rest = |(u, v): (f64, f64)| [(u, js::min(v, f.run.a)), (js::max(u, f.run.z), v)];
+    let walls = fronts_at(c, [a, z], side, x).map(|f| [f.run.a, f.run.z]);
+    for [lo, hi] in walls.chain(super::wall_ends::open_between(c, [a, z], side)) {
+        let rest = |(u, v): (f64, f64)| [(u, js::min(v, lo)), (js::max(u, hi), v)];
         out = out.into_iter().flat_map(rest).filter(|(u, v)| v - u > 0.05).collect();
     }
     out

@@ -14,12 +14,15 @@ use super::stations::moving_stairs::facing;
 use crate::canvas::{Align, Baseline, Font, Pen, Stack, canvas_map, css};
 use crate::js;
 use crate::material::{Mat, mat};
+use crate::operators::{self, Operator};
 use std::sync::Arc;
 
 const SANS: Stack = &["sans-serif"];
 const BAY: f64 = 7.5;
-/// Columns from the middle of the island, and the sheets on them.
-const COLUMN: f64 = 4.51;
+/// The two rows of columns from the middle of the Line 9 road. The island is not
+/// even about them: its middle lies nearer to the row of the airport railroad.
+pub const ROWS: [f64; 2] = [5.94, 14.96];
+/// The sheets on the columns, 1.4 m thick.
 const SKIN: f64 = 0.71;
 const PURPLE: &str = "#6b3fa0";
 const NINE: &str = "#a48a52";
@@ -143,7 +146,7 @@ fn draw_half(p: &Pen, w: f64, h: f64, half: Half) {
             row(330., low, hanam);
             exits(p, 1130., h);
             way_out(p, 1370., h);
-            badge(p, [1900., mid], 74., "#a5793f", "골드라인", WHITE_INK);
+            badge(p, [1900., mid], 74., "#a5793f", operators::badge(Operator::Gimpo), WHITE_INK);
             badge(p, [2060., mid], 74., GREEN, "서해선", WHITE_INK);
             arrow(p, [2210., mid], 68., 0., WHITE_INK);
         }
@@ -198,7 +201,7 @@ fn draw_half(p: &Pen, w: f64, h: f64, half: Half) {
             row(330., low, banghwa);
             bar(1130.);
             way_out(p, 1170., h);
-            badge(p, [1760., mid], 74., "#a5793f", "골드라인", WHITE_INK);
+            badge(p, [1760., mid], 74., "#a5793f", operators::badge(Operator::Gimpo), WHITE_INK);
             badge(p, [1930., mid], 74., GREEN, "서해선", WHITE_INK);
             arrow(p, [2160., mid], 74., 1., WHITE_INK);
         }
@@ -249,7 +252,7 @@ fn draw_sheet(p: &Pen, w: f64, h: f64, sheet: Sheet, b4: bool) {
         Sheet::Lines => {
             for (y, tall, color, name, rows) in [
                 (0., 268., "#33276e", "5", [("하남검단산 방면", false), ("방화 · 개화산 방면", true)]),
-                (268., 186., GOLD, "골드라인", [("김포 양촌 방면", true), ("", false)]),
+                (268., 186., GOLD, operators::badge(Operator::Gimpo), [("김포 양촌 방면", true), ("", false)]),
                 (454., 184., GREEN, "서해선", [("대곡 · 원시 방면", true), ("", false)]),
             ] {
                 rect(p, color, [0., y, w, tall]);
@@ -297,7 +300,7 @@ fn draw_sheet(p: &Pen, w: f64, h: f64, sheet: Sheet, b4: bool) {
             line(300.);
             stairs(p, [150., 346.], 32., true, WHITE_INK);
             left(p, "갈아타는 곳", [230., 338.], 42., 260., WHITE_INK);
-            for (y, color, name, way) in [(412., "#a5793f", "골드라인", "양촌 | 사우"), (484., GREEN, "서해선", "대곡 | 원시")] {
+            for (y, color, name, way) in [(412., "#a5793f", operators::badge(Operator::Gimpo), "양촌 | 사우"), (484., GREEN, "서해선", "대곡 | 원시")] {
                 badge(p, [150., y], 33., color, name, WHITE_INK);
                 left(p, way, [230., y], 34., 260., WHITE_INK);
             }
@@ -407,6 +410,10 @@ fn right(p: &Place, east: f64, out: f64) -> f64 {
     let (o, t, q) = (at(0., 0.), at(-out, 0.), at(0., 1.));
     js::sign(-(t.z - o.z) * (q.x - o.x) + (t.x - o.x) * (q.z - o.z))
 }
+/// From the middle of the island to the columns on the side `side`.
+fn column(mid: f64, side: f64) -> f64 {
+    (ROWS[usize::from(side > 0.)] - mid) * side
+}
 /// A sheet on the column at `east` on the side `side` that faces `out`.
 fn bend(p: &Place, east: f64, side: f64, out: f64, sheet: Sheet) {
     let b4 = matches!(sheet, Sheet::Low);
@@ -414,9 +421,10 @@ fn bend(p: &Place, east: f64, side: f64, out: f64, sheet: Sheet) {
     let name = if b4 { format!("{name} B4") } else { name.to_string() };
     let key = print(p, &name, size, 0.8, |g, w, h| draw_sheet(g, w, h, sheet, b4));
     let turn = right(p, east, out) * side;
+    let column = column(p.mid, side);
     let at = |s: f64, r: f64, y: f64| {
         let a = middle + turn * s * arc / 2.;
-        p.b.coord(p.at(east + out * js::cos(a) * r), (p.x)(p.mid + side * (COLUMN + js::sin(a) * r)), p.floor + y)
+        p.b.coord(p.at(east + out * js::cos(a) * r), (p.x)(p.mid + side * (column + js::sin(a) * r)), p.floor + y)
     };
     let n = 10;
     for i in 0..n {
@@ -478,8 +486,9 @@ pub fn signs(p: &Place, upper: bool, ceiling: f64) {
         }
         // From the posts to the columns.
         for side in [-1., 1.] {
+            let column = column(p.mid, side);
             let at = |t: f64, y: f64| {
-                let (e, u) = (foot + t * (east - foot - 0.42), side * (3.68 + t * (COLUMN - 0.56 - 3.68)));
+                let (e, u) = (foot + t * (east - foot - 0.42), side * (3.68 + t * (column - 0.56 - 3.68)));
                 p.b.coord(p.at(e), (p.x)(p.mid + u), p.floor + y)
             };
             for (y, r) in [(0.86, 0.02), (0.17, 0.016)] {

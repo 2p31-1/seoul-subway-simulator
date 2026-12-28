@@ -39,7 +39,12 @@ struct Mask {
     pad: i32,
     /// With the last colour, and whether the mask was inverted.
     tinted: Option<(Color, bool, Image)>,
+    /// It was drawn, and not only made for later.
+    shown: bool,
 }
+/// Bytes of shadows from which on those out of sight are dropped. That of a
+/// large panel takes 10 MB on a phone, and as long as a frame to make.
+const SHADOWS: usize = 8 << 20;
 
 /// Changed pixels of the interface, for the renderer.
 #[derive(Clone, Debug)]
@@ -193,6 +198,7 @@ impl Painter {
         for d in &dirty {
             self.redraw(*d, surface);
         }
+        self.trim(SHADOWS);
         // The writer lists a panel with each backdrop.
         let veils = self.ops.iter().filter(|op| matches!(op.draw, Draw::Backdrop(..)));
         for (g, op) in self.glass.iter_mut().zip(veils) {
@@ -215,6 +221,21 @@ impl Painter {
         if self.coming.as_ref().is_some_and(|c| c.is_finished() || self.ops.iter().any(new)) {
             self.masks.extend(self.coming.take().and_then(|c| c.join().ok()).into_iter().flatten());
         }
+    }
+    /// Drop the shadows of what is no longer there when all of them take more
+    /// than this.
+    fn trim(&mut self, limit: usize) {
+        let bytes = |m: &Mask| m.coverage.len() * if m.tinted.is_some() { 5 } else { 1 };
+        if self.masks.values().map(bytes).sum::<usize>() <= limit {
+            return;
+        }
+        let key = |op: &Op| match &op.draw {
+            Draw::Shadow(r, q, sh) if sh.blur != 0. => Some(cast(r, q, sh)),
+            Draw::Inset(r, q, sh) if sh.blur != 0. => Some(hole(r, q, sh)),
+            _ => None,
+        };
+        let used: HashSet<[i32; 6]> = self.ops.iter().filter_map(key).map(|(r, q, sigma)| place(&r, &q, sigma)).collect();
+        self.masks.retain(|k, m| !m.shown || used.contains(k));
     }
     fn redraw(&mut self, dirty: [i32; 4], surface: &mut Surface) {
         surface.save();
@@ -325,18 +346,14 @@ fn draw(masks: &mut Masks, tiles: &mut Tiles, prints: &mut Prints, op: &Op, s: &
             s.save();
             s.set_matrix(m);
             s.clip(&outline(r, q), false);
-            let g = f64::from(sh.spread);
-            let mut hole = inside(*r, [g; 4]);
-            hole.x += f64::from(sh.x);
-            hole.y += f64::from(sh.y);
-            let q = shrunk(*q, [g; 4]);
+            let (hole, q, sigma) = hole(r, q, sh);
             if sh.blur == 0. {
                 let mut p = Path::default();
                 p.rect(Matrix::ONE, inside(*r, [-100.; 4]));
                 p.add(&outline(&hole, &q), Matrix::ONE);
                 s.fill(&p, &Paint::Solid(sh.color), true);
             } else {
-                soft(masks, s, hole, q, f64::from(sh.blur) / 2., sh.color, true);
+                soft(masks, s, hole, q, sigma, sh.color, true);
             }
             s.restore();
         }
@@ -512,6 +529,14 @@ fn cast(r: &Rect, q: &Radii, sh: &super::style::Shadow) -> (Rect, Radii, f64) {
     b.y += f64::from(sh.y);
     (b, q.map(|v| v.map(|v| if v > 0. { (v + g).max(0.) } else { 0. })), f64::from(sh.blur) / 2.)
 }
+/// The same for the light which a shadow inside a box leaves.
+fn hole(r: &Rect, q: &Radii, sh: &super::style::Shadow) -> (Rect, Radii, f64) {
+    let g = f64::from(sh.spread);
+    let mut b = inside(*r, [g; 4]);
+    b.x += f64::from(sh.x);
+    b.y += f64::from(sh.y);
+    (b, shrunk(*q, [g; 4]), f64::from(sh.blur) / 2.)
+}
 /// The key of a mask.
 fn place(r: &Rect, q: &Radii, sigma: f64) -> [i32; 6] {
     [r.x - r.x.floor(), r.y - r.y.floor(), r.w, r.h, q[0][0], sigma].map(|v| (v * 64.).round() as i32)
@@ -519,7 +544,7 @@ fn place(r: &Rect, q: &Radii, sigma: f64) -> [i32; 6] {
 impl Mask {
     fn new(r: Rect, q: Radii, sigma: f64) -> Self {
         let (coverage, width, height) = spread(Rect { x: r.x - r.x.floor(), y: r.y - r.y.floor(), ..r }, q, sigma, true);
-        Mask { coverage, width, height, pad: (sigma * 3.).ceil() as i32 + 1, tinted: None }
+        Mask { coverage, width, height, pad: (sigma * 3.).ceil() as i32 + 1, tinted: None, shown: false }
     }
     fn tint(&mut self, c: Color, inverse: bool) -> &Image {
         if self.tinted.as_ref().is_none_or(|t| t.0 != c || t.1 != inverse) {
@@ -540,6 +565,7 @@ fn soft(masks: &mut Masks, s: &mut Surface, r: Rect, q: Radii, sigma: f64, c: Co
         masks.clear();
     }
     let mask = masks.entry(place(&r, &q, sigma)).or_insert_with(|| Mask::new(r, q, sigma));
+    mask.shown = true;
     let (x, y) = (r.x.floor() as i32 - mask.pad, r.y.floor() as i32 - mask.pad);
     s.stamp(mask.tint(c, inverse), x, y);
 }
@@ -774,6 +800,34 @@ mod tests {
                 assert!(all.0 == quick.0, "{w}x{h} {sigma}");
             }
         }
+    }
+
+    /// One is on the screen, one was, and one is made for later.
+    #[test]
+    fn shadows_out_of_sight_are_dropped() {
+        use super::super::style::Shadow;
+        let square = [[0.; 2]; 4];
+        let shadow = Shadow { blur: 8., y: 3., color: Color::BLACK, ..Shadow::NONE };
+        let mut painter = Painter::default();
+        let mut s = Surface::new(300, 300);
+        for (side, shown, seen) in [(100., true, true), (110., true, false), (120., false, false)] {
+            let r = Rect { x: 20., y: 20., w: side, h: side };
+            let (b, q, sigma) = cast(&r, &square, &shadow);
+            if shown {
+                soft(&mut painter.masks, &mut s, b, q, sigma, shadow.color, false);
+            } else {
+                painter.masks.insert(place(&b, &q, sigma), Mask::new(b, q, sigma));
+            }
+            if seen {
+                painter.ops.push(Op { draw: Draw::Shadow(r, square, shadow), bounds: [0, 0, 300, 300], matrix: Matrix::ONE, key: 1, below: 0 });
+            }
+        }
+        painter.trim(1 << 20);
+        assert_eq!(painter.masks.len(), 3, "a few small ones stay");
+        painter.trim(0);
+        let mut left: Vec<i32> = painter.masks.keys().map(|k| k[2] / 64).collect();
+        left.sort();
+        assert_eq!(left, [100, 120]);
     }
 
     #[test]

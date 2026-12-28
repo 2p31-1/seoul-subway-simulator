@@ -11,6 +11,7 @@ struct File {
 pub struct Words {
     pub title: String,
     pub version: String,
+    pub memory: String,
     pub unofficial: String,
     pub privacy: String,
 }

@@ -2,6 +2,7 @@
 use super::geometry::{Batch, P, ProfilePoint, Sweep, random};
 use super::guro_junction::guro_beside;
 use super::guro_yard::guro_layout;
+use super::off_tracks::on_siding;
 use super::pine::pine;
 use super::seoul_facades::tree;
 use super::stations::neighbour::bush_beside;
@@ -92,9 +93,10 @@ fn locate(c: &Course, coarse: &[[f64; 3]], x: f64, z: f64) -> Option<Pin> {
 }
 
 type Saved = (Option<Arc<VergeLand>>, Arc<Vec<Wall>>);
-/// The walls of a course and the land they were set on.
+/// The walls of a course and the land they were set on. The second is for tests, with the side
+/// tracks left out.
 #[derive(Default)]
-struct Cache(Mutex<Option<Saved>>);
+struct Cache([Mutex<Option<Saved>>; 2]);
 
 pub fn lineside_walls(c: &Course) -> Arc<Vec<Wall>> {
     if !line_one(c) {
@@ -102,7 +104,11 @@ pub fn lineside_walls(c: &Course) -> Arc<Vec<Wall>> {
     }
     let land = verge_land(c);
     let cache = c.memo.get(Cache::default);
-    let mut saved = cache.0.lock().unwrap();
+    #[cfg(test)]
+    let blind = usize::from(super::off_tracks::BLIND.get());
+    #[cfg(not(test))]
+    let blind = 0;
+    let mut saved = cache.0[blind].lock().unwrap();
     if let Some((at, walls)) = &*saved {
         if at.as_ref().map(Arc::as_ptr) == land.as_ref().map(Arc::as_ptr) {
             return walls.clone();
@@ -206,7 +212,20 @@ fn find(c: &Course, land: Option<&VergeLand>, again: bool) -> Vec<Wall> {
                 // They stand on the formation, or higher where the ground does. The
                 // footing reaches down the bank.
                 let rise = land.and_then(|l| l.ground.as_ref()).map_or(-0.6, |ground| ground(x, z) - y);
-                pins.push([d, right, js::or(bank, js::max(-0.6, js::min(2.4, rise)))]);
+                let pin = [d, right, js::or(bank, js::max(-0.6, js::min(2.4, rise)))];
+                // It is open where a side track of the map runs along or through it.
+                if again {
+                    let from = pins.last().copied().unwrap_or(pin);
+                    let steps = js::max(1., js::ceil(js::abs(d - from[0])));
+                    let taken = |k: f64| on_siding(c, from[0] + (d - from[0]) * k / steps, from[1] + (right - from[1]) * k / steps);
+                    if js::range_to(0., steps).any(taken) {
+                        flush(&mut pins, earth);
+                        if on_siding(c, d, right) {
+                            continue;
+                        }
+                    }
+                }
+                pins.push(pin);
             }
         }
         flush(&mut pins, earth);

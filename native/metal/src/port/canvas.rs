@@ -32,3 +32,15 @@ pub fn canvas_map(w: f64, h: f64, draw: impl FnOnce(&Pen, f64, f64)) -> Texture 
     out.anisotropy = 8.;
     out
 }
+/// `canvas_map` for a table of which a trip shows only a few: nothing is drawn, and no
+/// pixels are kept, before a model uses the map.
+pub fn canvas_map_later(w: f64, h: f64, draw: impl FnOnce(&Pen, f64, f64) + Send + 'static) -> Texture {
+    let mut out = Texture::later(w as usize, h as usize, move || {
+        let pen = Pen::new(w, h);
+        guarded(|| draw(&pen, w, h));
+        pen.finish()
+    });
+    out.srgb = true;
+    out.anisotropy = 8.;
+    out
+}

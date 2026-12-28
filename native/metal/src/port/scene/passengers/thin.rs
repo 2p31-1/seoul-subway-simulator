@@ -409,8 +409,8 @@ pub fn piece(p: Piece, lod: usize) -> Geometry {
 pub struct Rack {
     pub mesh: Arc<Geometry>,
     /// The first mesh, and where the triangles of each are.
-    first: usize,
-    lists: Vec<[[u32; 2]; LODS]>,
+    pub(super) first: usize,
+    pub(super) lists: Vec<[[u32; 2]; LODS]>,
 }
 impl Rack {
     /// Meshes that follow each other in the file, `step` apart. A layer that a

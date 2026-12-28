@@ -816,7 +816,7 @@ impl Session {
     }
 
     /// Where the player is, for the report of a problem.
-    fn facts(&self) -> Facts {
+    pub fn facts(&self) -> Facts {
         let (words, prefs) = (report::words(), &self.ui.prefs);
         let sound = if prefs.muted { words.muted.clone() } else { format!("{} {}%", words.volume, (prefs.volume * 100.).round()) };
         if let Some(ride) = &self.ride {

@@ -111,7 +111,13 @@ pub(crate) fn note(c: &Arc<Course>, st: &Platform, boxes: &[BoxCall], floors: &[
 }
 /// The model drawn last, once.
 pub(crate) fn drawn() -> Option<Drawn> {
-    // Those of the platforms beside it came after its own.
+    // Those of the platforms beside it came after its own. Left there, they would be taken for
+    // things of the station that is drawn next.
+    ISLANDS.take();
+    ENDS.take();
+    POSTS.take();
+    STRIPS.take();
+    LOOKS.take();
     ACROSS.take();
     FLIGHTS.take();
     DRAWN.take()
@@ -228,9 +234,7 @@ fn the_things_of_the_platforms_have_room() {
                     continue;
                 }
                 PLACED.with_borrow_mut(Vec::clear);
-                DRAWN.set(None);
-                ISLANDS.take();
-                ENDS.take();
+                drop(drawn());
                 drop(Station::new(&c, &kit, st, &net));
                 // From here on `c` and `st` are those of the model.
                 let Drawn { c, st, boxes, things, spans, ends, .. } = DRAWN.take().unwrap_or_else(|| panic!("{line} {code} gave no boxes"));

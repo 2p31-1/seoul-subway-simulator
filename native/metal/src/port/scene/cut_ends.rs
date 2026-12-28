@@ -200,20 +200,16 @@ mod tests {
         count(&["K1S"]);
     }
     #[test]
-    fn cut_ends_of_line_1_to_seodongtan_have_posts() {
-        count(&["K1D"]);
+    fn cut_ends_of_line_1_to_seodongtan_and_gwangmyeong_have_posts() {
+        // No side track opens the fence along the shuttle since it runs on the rails of Line 1,
+        // where the trains to Sinchang have no such end between Yeongdeungpo and
+        // Geumcheon-gu Office either. By itself it had nothing to count.
+        count(&["K1D", "K1G"]);
     }
     #[test]
-    fn cut_ends_of_the_shuttle_to_gwangmyeong_have_posts() {
-        count(&["K1G"]);
-    }
-    #[test]
-    fn cut_ends_of_the_suin_bundang_line_have_posts() {
-        count(&["Kd"]);
-    }
-    #[test]
-    fn cut_ends_of_the_jungang_line_have_posts() {
-        count(&["Kc", "KcS"]);
+    fn cut_ends_of_the_jungang_and_suin_bundang_lines_have_posts() {
+        // On the Suin-Bundang Line the only opening leaves a stub that goes, and no post.
+        count(&["Kc", "KcS", "Kd"]);
     }
     #[test]
     fn cut_ends_of_the_gyeongchun_line_have_posts() {

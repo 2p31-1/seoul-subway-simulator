@@ -90,6 +90,10 @@ pub trait Land: Surface {
     fn paving(&self, _x: f64, _z: f64) -> f64 {
         f64::NEG_INFINITY
     }
+    /// 둥근 모퉁이의 차도나 연석 위인가. 출구의 바닥은 여기까지 나오지 않는다.
+    fn rounded_off(&self, _x: f64, _z: f64) -> bool {
+        false
+    }
     /// The top of the yards, lawns and squares laid on the terrain of a
     /// quarter, -∞ where there are none and before the city is there.
     fn covering(&self, _x: f64, _z: f64) -> f64 {

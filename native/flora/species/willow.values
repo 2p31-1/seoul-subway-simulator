@@ -6,3 +6,4 @@ bark = 6e6354
 loose = 0.25
 lift = -0.8
 clear = 0.2
+foot = 0.24

@@ -2,6 +2,7 @@
 use crate::js;
 use crate::lines::{Dir, Line, Point, Stop, clamp, mix, segment, smoothstep};
 use crate::memo::Memo;
+use crate::samples::Samples;
 use crate::seoul::rail_curves::ease_rail_curves;
 use crate::seoul::service::Service;
 use crate::seoul::track_spacing::RunningSection;
@@ -88,7 +89,7 @@ pub struct Track {
     pub service: Option<Arc<Service>>,
     pub opposite: Option<Dir>,
     pub change_at: Option<f64>,
-    pub path: Vec<Point>,
+    pub path: Samples<Point>,
     pub stops: Vec<TrackStop>,
     /// Distance, tunnel (0 or 1) and km/h.
     pub zones: Vec<[f64; 3]>,
@@ -107,13 +108,13 @@ pub struct Track {
     pub lane: Option<Arc<crate::seoul::lanes::Lane>>,
     /// Rails of the opposite road above those of this one, per sample of the
     /// reference course.
-    pub rise: Option<Arc<[f64]>>,
+    pub rise: Option<Samples<f64>>,
     /// Metres along the rails of the opposite road, by the samples of the
     /// train that runs there (seoul/lanes.rs).
-    pub beside_run: Option<Arc<[f64]>>,
+    pub beside_run: Option<Samples<f64>>,
     /// The mapped distance to the opposite road and how far it applies, from 0
     /// to 1, per sample of the reference course (seoul/lanes.rs).
-    pub spread: Option<Arc<[[f64; 2]]>>,
+    pub spread: Option<Samples<[f64; 2]>>,
     /// The course of the trains on the opposite road, where they share this one.
     pub facing: Option<crate::seoul::lanes::Facing>,
     /// Where this reference course runs over that of another line (seoul/trunk.rs).
@@ -229,18 +230,18 @@ pub struct Course {
     pub length_of_car: f64,
     /// For `WeakMap<Course, …>`.
     pub memo: Memo,
-    x: Vec<f64>,
-    z: Vec<f64>,
-    y: Vec<f32>,
-    heading: Vec<f64>,
-    bank: Vec<f32>,
-    curves: Vec<f32>,
-    speed: Vec<f32>,
-    advisory: Vec<f32>,
-    tunnels: Vec<u8>,
+    x: Samples<f64>,
+    z: Samples<f64>,
+    y: Samples<f32>,
+    heading: Samples<f64>,
+    bank: Samples<f32>,
+    curves: Samples<f32>,
+    speed: Samples<f32>,
+    advisory: Samples<f32>,
+    tunnels: Samples<u8>,
     /// Metres along the rails up to each sample, where distances are those
     /// of a reference course beside this road.
-    run: Vec<f64>,
+    run: Samples<f64>,
 }
 impl Course {
     pub fn new(line: &Arc<Line>, dir: Dir, tracks: &Tracks) -> Self {
@@ -265,7 +266,7 @@ impl Course {
         let looped = line.code == "K2" && line.stops[0].code == line.stops.last().unwrap().code && length > 2. * MARGIN;
         let padded;
         let rails = if looped {
-            padded = Track { path: loop_path(&data.path, length), stops: data.stops.clone(), ..Track::default() };
+            padded = Track { path: loop_path(&data.path, length).into(), stops: data.stops.clone(), ..Track::default() };
             &padded
         } else {
             data.as_ref()
@@ -308,9 +309,9 @@ impl Course {
         }
         let seoul = line.code.starts_with('K');
         if let Some(lane) = &data.lane {
-            for (i, &[x, z, y, _]) in lane.points.iter().enumerate() {
-                (xx[i], zz[i], yy[i]) = (x, z, y as f32);
-            }
+            let [x, z, y, _] = &lane.points;
+            (xx, zz) = (x.to_vec(), z.to_vec());
+            yy = y.iter().map(|y| *y as f32).collect();
         } else if smooth_curves && seoul {
             ease_rail_curves(&mut xx, &mut zz, &tt, line, rails, &half_platform, STEP, MARGIN);
             crate::seoul::map::l1::hold_bay(line, &data, &mut xx, &zz);
@@ -459,7 +460,7 @@ impl Course {
         let mut run = vec![];
         if let Some(lane) = &data.lane {
             // Offsets are measured across the reference course.
-            hh = lane.points.iter().map(|p| p[3]).collect();
+            hh = lane.points[3].to_vec();
         }
         for i in 0..n {
             if let Some((on, d, w)) = on_trunk(i) {
@@ -488,16 +489,16 @@ impl Course {
             half_train,
             length_of_car: line.train.length,
             memo: Memo::default(),
-            x: xx,
-            z: zz,
-            y: yy,
-            heading: hh,
-            bank,
-            curves: cc,
-            speed: vv,
-            advisory: signs,
-            tunnels: tt,
-            run,
+            x: xx.into(),
+            z: zz.into(),
+            y: yy.into(),
+            heading: hh.into(),
+            bank: bank.into(),
+            curves: cc.into(),
+            speed: vv.into(),
+            advisory: signs.into(),
+            tunnels: tt.into(),
+            run: run.into(),
         };
         course.stations = data
             .stops

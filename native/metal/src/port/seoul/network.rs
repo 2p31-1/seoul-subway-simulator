@@ -1510,7 +1510,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         (distances[crossing] + distances[crossing.wrapping_add_signed(dir as isize)]) / 2.
     });
     Track {
-        path,
+        path: path.into(),
         stops,
         zones,
         profile,
@@ -1567,7 +1567,7 @@ fn guro_shuttle(db: &Database, base: &Route, legs: &Legs, back: bool) -> Legs {
     }
 }
 /// 경부 본선을 달리는 서울 급행의 하행 선형. 자리만 읽으므로 시각은 뜻이 없다.
-fn seoul_express(db: &Arc<Database>, dir: Dir) -> Arc<Course> {
+pub(crate) fn seoul_express(db: &Arc<Database>, dir: Dir) -> Arc<Course> {
     express(db, "K1S", "서울 급행", &["서울역", "영등포", "안양", "수원", "천안"], dir)
 }
 /// The express to Dongincheon at the stations where it has a platform of its own.

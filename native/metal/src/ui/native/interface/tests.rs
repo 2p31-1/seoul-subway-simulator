@@ -1388,6 +1388,33 @@ fn the_privacy_policy_opens_from_the_settings() {
     }
 }
 
+/// Only after a run which ran out of memory, whole and above the policy.
+#[test]
+fn the_settings_tell_where_memory_ran_out() {
+    let line = "12-27 20:05 · 0.1.0 (50.1) · 1호선 서울역 · 3300 MB · 남음 120 MB";
+    for (width, height, touch) in [(320., 568., true), (568., 320., true), (393., 852., true), (1440., 900., false)] {
+        for kept in ["", line] {
+            let mut ui = interface();
+            ui.resize(Window { width, height, scale: 2. }, touch, [0.; 4]);
+            ui.low_memory = kept.into();
+            ui.settings();
+            frame(&mut ui);
+            ui.show(Act::Privacy.id());
+            frame(&mut ui);
+            frame(&mut ui);
+            let told = ui.all_elements().into_iter().filter(|e| e.label.contains("메모리 부족 기록")).map(|e| e.label).collect::<Vec<_>>();
+            if kept.is_empty() {
+                assert!(told.is_empty(), "{width}x{height}: {told:?}");
+            } else {
+                assert!(matches!(&told[..], [t] if t.contains(line)), "{width}x{height}: {told:?}");
+            }
+            let area = |a| ui.tree.nodes.iter().find(|n| n.action == Some(a)).unwrap().area();
+            let ([_, y, _, h], done) = (area(Act::Privacy), area(Act::Done));
+            assert!(y > 0. && y + h <= done[1], "{width}x{height}: {y} {h} {done:?}");
+        }
+    }
+}
+
 /// Both are in the pause as well, below the line which says that all can read
 /// it.
 #[test]

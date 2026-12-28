@@ -396,6 +396,12 @@ impl Map {
         }
         self.image.clone()
     }
+    /// Nobody sees the map for a while: keep none of its pictures. The next
+    /// one is drawn anew and looks the same.
+    pub fn rest(&mut self) {
+        (self.base, self.image) = (None, None);
+        self.tags = HashMap::new();
+    }
     /// Routes from the lowest to the topmost: the chosen one last, its line
     /// before it.
     fn order(&self, catalog: &Catalog) -> Vec<usize> {

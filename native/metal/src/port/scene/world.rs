@@ -79,6 +79,8 @@ use super::wayside::{Lamps, Sight};
 use super::weather::{Cover, GroundCover, WeatherEffects, WeatherFrame, bridge_cover};
 use super::windscreen::{Drops, Shower, Windscreen};
 use crate::course::{Course, Platform};
+use crate::js;
+use crate::scene::lane_station::prepare;
 use crate::drive::wiper::Speed;
 use crate::geom::{Color, Vector3, v3};
 use crate::lines::{Network, smoothstep};
@@ -240,7 +242,12 @@ pub struct RailWorld {
     /// Since the last frame.
     strolled: bool,
     loaded: bool,
+    /// Stations up to here along the way have been prepared, by the thread that may still be at it.
+    prepared: (f64, Option<std::thread::JoinHandle<()>>),
 }
+
+/// How far ahead `prepare` looks: some minutes, so that no station has to wait for it.
+const PREPARED: f64 = 6000.;
 
 /// Threads that build. The rest of the machine draws and plays.
 fn threads() -> usize {
@@ -360,12 +367,18 @@ impl RailWorld {
             strolled: false,
             beside: None,
             loaded: false,
+            prepared: (f64::NEG_INFINITY, None),
             course,
             kit,
         };
         out.others.across = across;
         out.switch_to(sim, mode, sink);
         Ok(out)
+    }
+    /// Memory has run short: let go of what is out of sight, and keep less of it from now on.
+    pub fn spare(&mut self) {
+        self.stream.shorten();
+        self.others.spare();
     }
     pub fn switch_to(&mut self, sim: &Simulation, mode: Mode, sink: &mut dyn SceneSink) {
         if mode.flight().is_some() || self.view.flying() {
@@ -715,8 +728,8 @@ impl RailWorld {
             return self.seam.keep(key, piece);
         }
         match (key, piece) {
-            (Key::Section(i), Piece::Section(Section { mut model, mut lamps, crossing, tongues })) => {
-                self.air.2.section(i, Some(&model));
+            (Key::Section(i), Piece::Section(Section { mut model, shells, mut lamps, crossing, tongues })) => {
+                self.air.2.section(i, Some(shells));
                 if let Some(lamps) = &mut lamps {
                     lamps.add_far(&mut model);
                     if let Some(old) = self.track.get(&i).and_then(|t| t.lamps.as_ref()) {
@@ -727,14 +740,14 @@ impl RailWorld {
                     old.shown.remove(&self.kit, sink);
                 }
             }
-            (Key::Station(i), Piece::Station(mut station)) => {
-                let solid = station.models().skip(usize::from(station.shaft.is_some()));
-                self.air.2.station(i, solid, station.shaft.as_ref());
+            (Key::Station(i), Piece::Station(built)) => {
+                let (mut station, [body, shaft]) = *built;
+                self.air.2.station(i, body, shaft, station.shaft.is_none());
                 let rows = station.rows.iter().map(|r| r.leaves.each_ref().map(|l| sink.insert(l.model.clone()))).collect();
                 let shaft = station.shaft.take().map(|m| Shown::new(m, sink));
                 let body = Shown::new(std::mem::take(&mut station.model), sink);
                 let slides = [&station.slide_a, &station.slide_b, &station.steps].map(|s| sink.insert(s.model.clone()));
-                self.stations.insert(i, Stop { station, rows, shaft, body, slides, hall: None, open: false });
+                self.stations.insert(i, Stop { station: Box::new(station), rows, shaft, body, slides, hall: None, open: false });
             }
             (Key::Hall(i), Piece::Hall(hall)) => {
                 let (mut model, shells) = *hall;
@@ -943,6 +956,14 @@ impl RailWorld {
         }
         self.rivers.light(&self.kit, sim.elapsed, self.day, prefs.weather);
 
+        // The first station with trains of another line takes seconds to work out.
+        if self.loaded && d + PREPARED / 2. > self.prepared.0 && self.prepared.1.as_ref().is_none_or(|t| t.is_finished()) {
+            let from = js::max(self.prepared.0, d);
+            let near = move |st: &&Platform| st.d > from && st.d <= d + PREPARED;
+            let list: Vec<Platform> = c.stations.iter().filter(near).cloned().collect();
+            let course = course.clone();
+            self.prepared = (d + PREPARED, Some(std::thread::spawn(move || list.iter().for_each(|st| prepare(&course, st)))));
+        }
         // A station must be there when the train is about to enter it.
         let late = self.stream.stations().iter().any(|&i| self.work.waits_for(Key::Station(i)) && urgent(&c.stations[i], d, true));
         self.collect(until.or(late.then_some(Rank::Station)), sink);

@@ -10,6 +10,7 @@ use super::rail_map::{BACK, rail_section, road_rise};
 use super::track_spacing::loop_station;
 use super::trunk::{trunk_edge, trunk_rise};
 use crate::js;
+use crate::samples::Samples;
 use crate::course::{Course, MARGIN, Platform, STEP, Track, TrackStop, elevation};
 use crate::lines::{Line, clamp, mix, smoothstep};
 use crate::scene::turnout::platform_reach;
@@ -21,12 +22,12 @@ use std::sync::Arc;
 pub struct Lane {
     /// 기준 선형.
     pub course: Arc<Course>,
-    /// 상행 `Course`의 표본마다 `[x, z, 레일 높이, 방위각]`.
-    pub points: Vec<[f64; 4]>,
+    /// 상행 `Course`의 표본마다 x, z, 레일 높이, 방위각. 따로 두어 그 `Course`의 표본과 한 벌을 나눠 쓴다.
+    pub points: [Samples<f64>; 4],
 }
 impl std::fmt::Debug for Lane {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "Lane({} {})", self.course.line.code, self.points.len())
+        write!(f, "Lane({} {})", self.course.line.code, self.points[0].len())
     }
 }
 impl PartialEq for Lane {
@@ -205,14 +206,22 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
         let main = matches!(s.siding.as_deref(), None | Some("flank")) && s.stop.code != "211";
         s.outside && s.side > 0. && main && s.layout.as_deref() == Some("island") && !single(s.d)
     };
+    // 경강선의 승강장은 열차보다 길다. 그 끝까지 간격이 같아야 가장자리가 곧다.
+    let kh = c.line.code == "Kh";
+    let long = |s: &Platform| if kh { js::max(platform_reach(c, s, -1.), platform_reach(c, s, 1.)) } else { s.half };
     let steady = super::map::steady_gap(c);
+    // 여주의 섬 앞에서는 두 선로가 13 m에서 천천히 모여 440~480 m에서야 한 간격이 된다(OSM).
+    let alike = |d: f64| {
+        let isles = c.stations.iter().filter(|s| kh && open_island(s));
+        isles.map(|s| smoothstep(380., 480., js::abs(d - s.d))).fold(1., js::min)
+    };
     let halls: Vec<(f64, f64, f64)> = c
         .stations
         .iter()
         .filter(|s| open_pair(s) || open_island(s))
         .filter_map(|s| {
             if open_island(s) && !south {
-                return Some((s.d, s.half + 10., gap_at(c, s.d)));
+                return Some((s.d, long(s) + 10., gap_at(c, s.d)));
             }
             let mut own: Vec<f64> = (0..n).filter(|&i| from(at(i), s.d) < s.half).filter_map(|i| mapped[i]).collect();
             own.sort_by(f64::total_cmp);
@@ -221,10 +230,8 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
                 let near = (0..n).filter(|&i| from(at(i), s.d) < s.half + EASE);
                 near.filter_map(|i| mapped[i].map(|x| (from(at(i), s.d), x))).min_by(|a, b| a.0.total_cmp(&b.0)).map(|v| v.1)
             };
-            // 경강선의 승강장은 열차보다 길다. 그 끝까지 간격이 같아야 가장자리가 곧다.
-            let reach = if c.line.code == "Kh" { js::max(platform_reach(c, s, -1.), platform_reach(c, s, 1.)) } else { s.half };
             let even = steady.filter(|s| s.1).map(|s| s.0);
-            even.or_else(|| own.get(own.len() / 2).copied()).or_else(beyond).map(|x| (s.d, reach + 10., clamp(x, limits[0], limits[1])))
+            even.or_else(|| own.get(own.len() / 2).copied()).or_else(beyond).map(|x| (s.d, long(s) + 10., clamp(x, limits[0], limits[1])))
         })
         .collect();
     // 아직 쓸 수 없는 자리까지의 거리를 앞뒤로 훑어 잰다.
@@ -260,7 +267,7 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
             let (sum, count) = part.iter().flatten().fold((0., 0.), |(s, k), x| (s + x, k + 1.));
             let over = if throat { left(at(i)) } else { 0. };
             let gap = if count > 0. { clamp(sum / count - over, least, limits[1]) } else { 0. };
-            let gap = steady.filter(|_| count > 0.).map_or(gap, |s| s.0);
+            let gap = steady.filter(|_| count > 0.).map_or(gap, |s| mix(gap, s.0, alike(at(i))));
             let open = if throat { 1. } else if room[i].is_finite() { smoothstep(0., EASE, room[i]) } else { 1. };
             // 굴 입구가 바로 앞에 있어도 승강장 사이는 곧다.
             let hall = halls.iter().map(|(d, half, own)| (js::abs(at(i) - d) - half, *own)).min_by(|a, b| a.0.total_cmp(&b.0));
@@ -295,7 +302,8 @@ fn opposite(course: Arc<Course>) -> Lane {
         let p = c.place(d, side, c.beside(d));
         [p.x, p.z, p.y, p.yaw + std::f64::consts::PI]
     };
-    let points = (0..c.samples()).map(point).collect();
+    let rows: Vec<[f64; 4]> = (0..c.samples()).map(point).collect();
+    let points = std::array::from_fn(|k| rows.iter().map(|p| p[k]).collect());
     Lane { course, points }
 }
 
@@ -348,12 +356,18 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
         let spread = spreads(&rough, up, old).into();
         rough = build(1., Track { spread: Some(spread), ..down.clone() });
     }
-    let rise: Arc<[f64]> = rises(&rough, |d| elevation(&up.profile, old(d))).into();
+    let rise: Samples<f64> = rises(&rough, |d| elevation(&up.profile, old(d))).into();
     // 두 선로를 지나는 차체가 모두 닿지 않는 승강장 끝선을 두 방향이 함께 쓴다.
     let mut shared = Track { rise: Some(rise.clone()), spread: rough.track.spread.clone(), ..down.clone() };
     // 더 긴 열차가 서는 승강장에서 짧은 열차가 서는 자리. 그 자리에서도 끝선에 닿지 않아야 한다.
     let mut up = up.clone();
     super::berths::berth(&rough, &mut shared.stops, &mut up.stops);
+    // 두 승강장이 어긋난 종점에서는 마주 오는 열차가 이 열차의 정차점 맞은편이 아니라 제 정차점에 선다.
+    for (a, b) in shared.stops.iter_mut().zip(up.stops.iter_mut().rev()) {
+        let apart = super::map::set_back(line, a.i);
+        a.ahead[1] += apart;
+        b.ahead[1] += apart;
+    }
     let up = &up;
     let front = build(1., shared.clone());
     let back = build(-1., mirrored(up, &shared, opposite(front.clone())));
@@ -363,12 +377,13 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
     }
     let lane = opposite(build(1., shared.clone()));
     let mut length = 0.;
-    let step = |(i, p): (usize, &[f64; 4])| {
-        let q = lane.points[i.saturating_sub(1)];
-        length += js::hypot(&[p[0] - q[0], p[1] - q[1]]);
+    let [x, z, ..] = &lane.points;
+    let step = |i: usize| {
+        let k = i.saturating_sub(1);
+        length += js::hypot(&[x[i] - x[k], z[i] - z[k]]);
         length
     };
-    shared.beside_run = Some(lane.points.iter().enumerate().map(step).collect());
+    shared.beside_run = Some((0..x.len()).map(step).collect());
     // 상행이 타는 역도 기준 선형에 지으므로, 그 기준 선형에서도 건너편 열차를 알아야 한다.
     // 서로를 붙잡아 지워지지 않는 고리가 되지 않게, 그 건너편은 한 겹에서 끝난다.
     let points = lane.points;
@@ -407,7 +422,7 @@ fn mirrored(up: &Track, down: &Track, lane: Lane) -> Track {
         .collect();
     let skip = (MARGIN / STEP) as usize;
     let count = (length / STEP).ceil() as usize + 1;
-    let path = lane.points[skip..skip + count].iter().enumerate().map(|(i, p)| [p[0], p[1], i as f64 * STEP]).collect();
+    let path = (0..count).map(|i| [lane.points[0][skip + i], lane.points[1][skip + i], i as f64 * STEP]).collect();
     let zones = down.zones.iter().enumerate().rev().map(|(i, z)| {
         let from = down.zones.get(i + 1).map_or(0., |next| to(next[0]));
         [from, z[1], z[2]]

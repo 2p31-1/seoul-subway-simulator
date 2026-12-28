@@ -471,6 +471,10 @@ fn switch_of(join: &Join, road: &dyn Fn(f64) -> f64) -> Option<[f64; 2]> {
 }
 /// 지도의 측선이 까는 자갈 윗면의 반너비(sidetrack_support.rs `STONE_WIDTH`).
 const BROAD: f64 = super::sidetrack_support::STONE_WIDTH / 2.;
+/// 그 모서리의 높이.
+const RAISED: f64 = -0.253;
+/// 이음의 자갈색. `ballast`의 바탕(0xe0e0e0)을 곱하면 측선과 본선의 `BED_TONE`이 된다.
+const STONE: u32 = 0xc1b6a7;
 /// 이음의 자갈이 `d`에서 그 너비에 다다른 몫. 이어지는 끝에서 1이고 3 m 앞에서 0이다. 길이는 추정이다.
 fn broadened(j: &Join, d: f64) -> f64 {
     const EASE: f64 = 3.;
@@ -526,9 +530,12 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
         }
         let along = || Sweep { shift: Some(&x), height: Some(&height), ..Sweep::default() };
         // 지도의 측선은 자갈의 윗면이 더 넓다. 거기에 이어지는 끝에서는 어깨를 그 모서리까지 올려, 측선의 노반이
-        // 잘린 단면으로 드러나지 않게 한다.
+        // 잘린 단면으로 드러나지 않게 한다. 자갈의 무늬는 점들의 사이로 세므로, 점을 올린 자리에 적고 나머지에서
+        // 내린다. 낮은 자리에 적으면 2 cm로 센 무늬가 0.2 m의 옆면에서 세로로 늘어난다.
+        let slope = |x: f64| -0.56 + (2.13 - x) / (2.13 - 1.41) * (0.56 - 0.258);
+        let (under, brink) = (slope(BROAD + 0.02), slope(BROAD));
         let stone = |d: f64, x: f64, y: f64| {
-            let full = if js::abs(js::abs(x) - BROAD) < 1e-6 { mix(y, -0.253, broadened(&join, d)) } else { y };
+            let full = if js::abs(js::abs(x) - BROAD) < 1e-6 { mix(brink, y, broadened(&join, d)) } else { y };
             height(d, x, full) - if d < first || d > last { 0.015 } else { 0. }
         };
         // 이음은 달리는 선로에, 측선의 노반은 제 방향에 직각으로 끝난다. 비스듬한 만큼 바깥 모서리가 벌어지므로
@@ -539,17 +546,15 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
         let past = |lean: f64| 0.05 + BROAD * js::abs(lean);
         let start = if join.meets[0] && from <= first { from - past(head) } else { from };
         let end = if join.meets[1] && to >= last { to + past(tail) } else { to };
-        let slope = |x: f64| -0.56 + (2.13 - x) / (2.13 - 1.41) * (0.56 - 0.258);
-        let (under, brink) = (slope(BROAD + 0.02), slope(BROAD));
         let profile = [
-            P(-2.13, -0.56), P(-BROAD - 0.02, under), P(-BROAD, brink), P(-1.41, -0.258),
-            P(1.41, -0.258), P(BROAD, brink), P(BROAD + 0.02, under), P(2.13, -0.56),
+            P(-2.13, -0.56), P(-BROAD - 0.02, under), P(-BROAD, RAISED), P(-1.41, -0.258),
+            P(1.41, -0.258), P(BROAD, RAISED), P(BROAD + 0.02, under), P(2.13, -0.56),
         ];
         let form = || Sweep { shift: Some(&run), height: Some(&stone), ..Sweep::default() };
         // 넘친 몫은 따로 놓아, 이음의 끝에서 윗면이 꺾인다.
         for [u, v] in [[start, from], [from, to], [to, end]] {
             if v - u > 0.001 {
-                b.sweep_with(ballast(&b.kit), u, v, &profile, 0xaba08f, 1.8, 1.28, form());
+                b.sweep_with(ballast(&b.kit), u, v, &profile, STONE, 1.8, 1.28, form());
             }
         }
         for q in [-g, g] {

@@ -96,6 +96,9 @@ fn choweol_is_covered_and_its_line_stops_between_the_outer_sidings() {
     }
 }
 
+/// A tenth of a millimetre. A line that rides on the trunk of another finds its place there by
+/// steps, which leaves a few micrometres.
+const NOISE: f64 = 1e-4;
 fn geumjeong(key: &str) -> &'static str {
     if key == "K4" { "443" } else { "P149" }
 }
@@ -161,7 +164,7 @@ fn trains_stop_at_the_islands_of_geumjeong_clear_of_the_opposite_track() {
             if fourth {
                 assert!((gap - 36.57).abs() < 0.05, "{gap}");
             } else {
-                assert!((gap - 13.9).abs() < 1e-6);
+                assert!((gap - 13.9).abs() < NOISE, "{gap}");
             }
             // Opposing cars take their heading from six metres before and
             // after. Their corners stay clear beside the platform and
@@ -175,10 +178,16 @@ fn trains_stop_at_the_islands_of_geumjeong_clear_of_the_opposite_track() {
                     assert!((g - gap).abs() < 0.05, "{dir} {run} {g}");
                 }
                 if !fourth && run.abs() <= 135 {
-                    assert_eq!(g, gap);
+                    assert!((g - gap).abs() < NOISE, "{key} {dir} {run} {g}");
                 }
                 if !fourth && run.abs() >= 460 {
-                    assert!((g - spacing(&c, d)).abs() < 1e-6);
+                    if seoul_port::seoul::map::on(key) {
+                        // On the one map the Gyeongbu mains stay between the local tracks from Myeonghak to
+                        // Gunpo. OSM has the two local tracks 12.3 to 17.1 m apart here (data/line1-spread.txt).
+                        assert!((12. ..17.4).contains(&g), "{key} {dir} {run} {g}");
+                    } else {
+                        assert!((g - spacing(&c, d)).abs() < NOISE, "{key} {dir} {run} {g}");
+                    }
                 }
                 let (a, b, p) = (axis(d - 6.), axis(d + 6.), axis(d));
                 let length = (b.x - a.x).hypot(b.z - a.z);
@@ -237,7 +246,7 @@ fn only_the_seoul_express_passes_geumjeong_outside_the_islands() {
                     assert_ne!(st.layout.as_deref(), Some("twin"));
                     // 한 지도에서는 완행 사이의 본선 두 선로를 달린다.
                     let gap = if seoul_port::seoul::map::on(&run.key) { 13.9 / 3. } else { spacing(&c, st.d) };
-                    assert!((gap_at(&c, st.d) - gap).abs() < 1e-6, "{}", gap_at(&c, st.d));
+                    assert!((gap_at(&c, st.d) - gap).abs() < NOISE, "{}", gap_at(&c, st.d));
                 } else {
                     assert_eq!(st.layout.as_deref(), Some("twin"));
                     assert_eq!(c.door_side(st), if run.key == "K4" { 1. } else { -1. });

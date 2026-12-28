@@ -277,6 +277,9 @@ impl CoachMesh {
         let [body, glass, atlas, screen] = [0, 1, 2, 3].map(|k| {
             let mut part = self.data[k].take();
             part.sphere = sphere(&part.vertices);
+            // Pushing one by one leaves up to half of the room empty.
+            part.vertices.shrink_to_fit();
+            part.indices.shrink_to_fit();
             part
         });
         CoachBuffers { body, glass, atlas, screen }

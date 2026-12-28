@@ -61,7 +61,7 @@ native/metal/scripts/check-names.py                      # 저장소의 자료
 native/metal/scripts/check-names.py '서울 지하철.app'    # 만든 앱
 ```
 
-코드의 글은 시험 `no_real_name_or_telephone_is_written_out`이 모두 훑는다. 실제 이름과 함께 전화번호도 적지 못하게 한다. 지어낸 번호도 누군가의 번호일 수 있어 넣지 않는다.
+코드의 글은 시험 `no_real_name_or_telephone_is_written_out`이, 묶어 넣는 자료는 `no_real_name_is_in_the_data`가 훑는다. 둘 다 `native/metal/src/names.rs`에 있고 앱의 시험과 함께 돈다. 실제 이름과 함께 전화번호도 적지 못하게 한다. 지어낸 번호도 누군가의 번호일 수 있어 넣지 않는다.
 
 실행 파일은 기호를 뗀 뒤 UTF-8과 UTF-16으로 찾고, 묶인 gzip은 풀어서 본다. 남은 이름이 있으면 실패한다. 출처와 이용 조건을 적은 문서는 회사 이름을 밝혀야 하므로 보지 않는다.
 

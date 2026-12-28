@@ -63,7 +63,7 @@ impl Bytes {
 pub const BLOCK: usize = 64;
 /// The roads of the map. A block: for each road its ends, width, number of
 /// column groups, flags and lanes, and then those groups.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Streets {
     pub count: usize,
     starts: &'static [u8],

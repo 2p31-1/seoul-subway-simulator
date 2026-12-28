@@ -258,6 +258,8 @@ def build(name, site, osm, streets, entrances, buildings):
             px, pz = x + c * u + s * v, z - s * u + c * v
             if hall.contains(Point(px, pz)):
                 continue
+            if name == '사리' and math.hypot(px + 10639.3, pz - 30528.35) < 0.1:
+                px, pz = px + 0.55, pz - 1.5  # 별동의 역 이름판을 가리지 않게 옆으로 옮긴다
             put('trees', px, pz, rng.uniform(0, 3.14), 1.3, 1 if rng.random() < 0.28 else 0)
     n = 0
     for lot in lots:
