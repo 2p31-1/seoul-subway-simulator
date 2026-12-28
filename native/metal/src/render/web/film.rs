@@ -288,7 +288,8 @@ impl Film {
                 HDR,
             );
         }
-        if frame.high {
+        let shaded = frame.high && !frame.flat;
+        if shaded {
             run(
                 gpu,
                 encoder,
@@ -308,7 +309,7 @@ impl Film {
                 ("exposure", &[frame.exposure]),
                 ("daylight", &[frame.daylight]),
                 ("contrast", &[frame.contrast]),
-                ("fx", &[frame.high as u8 as f64]),
+                ("fx", &[shaded as u8 as f64]),
             ],
             &[
                 ("frame", scene, &self.linear),

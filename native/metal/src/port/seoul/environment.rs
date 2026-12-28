@@ -31,11 +31,12 @@ pub enum Quality {
     #[default]
     Auto,
     High,
+    Medium,
     Low,
 }
 impl Quality {
     pub fn key(self) -> &'static str {
-        ["auto", "high", "low"][self as usize]
+        ["auto", "high", "medium", "low"][self as usize]
     }
 }
 
@@ -45,6 +46,10 @@ pub struct Preferences {
     pub muted: bool,
     pub volume: f64,
     pub quality: Quality,
+    /// Shade in the corners and gaps, and shadows of the sun which blur with
+    /// distance. None goes by the quality.
+    pub shade: Option<bool>,
+    pub soft_shadows: Option<bool>,
     /// `None` follows the clock.
     pub light: Option<LightMode>,
     pub assist: bool,
@@ -84,12 +89,26 @@ pub struct Preferences {
     /// of `scene::person`.
     pub flight: f64,
 }
+impl Preferences {
+    /// Whether gaps are shaded and shadows blur with distance. The low quality
+    /// stays as fast as it was and draws neither.
+    pub fn effects(&self) -> [bool; 2] {
+        let (shade, soft) = match self.quality {
+            Quality::Low => return [false; 2],
+            Quality::Medium => (true, false),
+            Quality::High | Quality::Auto => (true, true),
+        };
+        [self.shade.unwrap_or(shade), self.soft_shadows.unwrap_or(soft)]
+    }
+}
 impl Default for Preferences {
     fn default() -> Self {
         Self {
             muted: false,
             volume: 0.74,
             quality: Quality::Auto,
+            shade: None,
+            soft_shadows: None,
             light: None,
             assist: false,
             shake: true,

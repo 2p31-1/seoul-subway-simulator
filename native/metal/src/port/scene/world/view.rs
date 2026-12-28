@@ -769,7 +769,7 @@ pub fn buffer_size(w: f64, h: f64, pixel_ratio: f64, quality: crate::seoul::envi
     let (most, cap) = match quality {
         Quality::High => (2., 4200000.),
         Quality::Low => (1., 960000.),
-        Quality::Auto => (1.55, 2500000.),
+        Quality::Auto | Quality::Medium => (1.55, 2500000.),
     };
     let ratio = js::min(most, js::or(pixel_ratio, 1.));
     let m = scale * js::min(ratio, (cap / (w * h)).sqrt());

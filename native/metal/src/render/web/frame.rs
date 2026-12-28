@@ -356,8 +356,8 @@ impl Renderer {
             list.iter_mut().filter(|l| l.kind == "directional").for_each(|l| widen(l, vector(f.eye.position)));
             for s in list.iter_mut().filter_map(|l| l.shadow.as_mut()) {
                 s.size = s.size.map(|v| f.grade.shadow(v));
-                // 느려져 그림자를 줄인 단계에서는 가장자리도 전처럼 다섯 번만 읽는다.
-                if f.grade.shadows > 0 {
+                // 끄거나 느려져 그림자를 줄인 단계에서는 가장자리도 전처럼 다섯 번만 읽는다.
+                if f.grade.shadows > 0 || f.grade.soft > 0 {
                     s.disc = 0.;
                 } else if s.disc > 0. {
                     s.radius = NEAR_EDGE;
@@ -458,6 +458,7 @@ impl Renderer {
                 daylight: l.daylight,
                 contrast: l.contrast,
                 high: !f.low,
+                flat: f.grade.shade > 0,
                 size: f.size,
                 quality: if f.low { "low" } else { "high" }.into(),
             },
