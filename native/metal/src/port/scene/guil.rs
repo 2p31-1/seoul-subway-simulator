@@ -254,7 +254,29 @@ pub fn guil_track(b: &Batch, a: f64, z: f64, g: &Guil) {
             }
         }
         let suspended = upper - lower > 7.;
-        if suspended && t < -105. {
+        if suspended && c.line.shared && (t + 105.).abs() < 1e-6 {
+            // 구일 구로 쪽 첫 교각 아래로 급행선이 지난다. 승강장 끝의 기둥·전주와
+            // 겹치지 않게 윗선 받침만 구로 쪽 3 m에 둔다(모형의 이격 추정).
+            let at = d - 3. * c.dir;
+            let p = b.frame(at);
+            let axes = [0., 1., 2., 3.].map(|i| guil_axis(c, g, at, i));
+            // 배치 순서와 실제 좌우가 다른 건넘부다. 네 축을 땅에 한 번만 옮긴 뒤
+            // 기둥과 횡보는 월드 좌표로 놓는다.
+            let roads = axes.map(|q| p.onto(q.x * b.layout_sign(at)));
+            let lo = js::min_of(roads) - 3.85;
+            let hi = js::max_of(roads) + 3.85;
+            let top = p.y + axes[0].y;
+            let h = top - 1.92 - 6.2;
+            let block = |key, x: f64, y, w, height, depth, color: u32| {
+                b.block(key, p.x - p.dz * x, y, p.z + p.dx * x, w, height, depth, color, p.yaw);
+            };
+            for x in [lo, hi] {
+                block(Mat::CEMENT, x, top - 2.1, 2.31, 0.74, 2.46, 0xb4b2a8);
+                block(Mat::COLUMN, x, 6.2 + h / 2., 1.36, h, 1.7, 0xa9a9a0);
+                block(Mat::CEMENT, x, 6.2 + 2.96, 2.11, 1.15, 2.43, 0x6c706b);
+            }
+            block(Mat::CEMENT, (lo + hi) / 2., top - 2.04, hi - lo + 0.9, 0.71, 1.88, 0xb3b1a9);
+        } else if suspended && t < -105. {
             let lo = js::min_of(tracks.map(|q| q.x)) - 3.85;
             let hi = js::max_of(tracks.map(|q| q.x)) + 3.85;
             for x in [lo, hi] {
