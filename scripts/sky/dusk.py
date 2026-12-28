@@ -45,7 +45,9 @@ BACK = [inverse(k) for k in range(3)]
 def light(c):
     out = []
     for k, v in enumerate(c):
-        i = min(int(v), 254)
+        # 흰색에 가까운 끝에서는 화면의 색이 거의 같은데 밝기만 몇 배로 뛴다. 그대로 두면 번짐이 붉게 물든다.
+        v = min(v, 249.99)
+        i = int(v)
         out.append(BACK[k][i] + (BACK[k][i + 1] - BACK[k][i]) * (v - i))
     return out
 
