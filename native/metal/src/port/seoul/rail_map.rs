@@ -159,7 +159,7 @@ fn beside(c: &Course, name: &str, a: f64, z: f64) -> Beside {
         }
         let t = u / (u - v);
         let (px, pz) = (mix(q[0], r[0], t), mix(q[1], r[1], t));
-        x[i] = ((pz - p.z) * p.dx - (px - p.x) * p.dz) * c.layout_sign(d);
+        x[i] = p.flat((pz - p.z) * p.dx - (px - p.x) * p.dz) * c.layout_sign(d);
         y[i] = mix(q[2], r[2], t) - p.y;
     }
     Beside { first, x, y }

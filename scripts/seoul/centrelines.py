@@ -284,20 +284,41 @@ def off(p, _, t, q):
     return best
 
 
-def poses(p):
-    """점마다 거리, 자리, 방위, 곡률."""
+def slopes(p):
+    """점들을 고른 간격으로 지나는 3차 스플라인의 기울기. 두 끝에서는 굽음이 바뀌지 않는다."""
     n = len(p)
-    out, s = [], 0.
-    for i in range(n):
-        j = min(max(i, 1), n - 2)
-        (ax, az), (bx, bz), (cx, cz) = p[j - 1:j + 2]
-        u, w = (cx - ax) / 2, (cz - az) / 2
-        x2, z2 = cx - 2 * bx + ax, cz - 2 * bz + az
-        k = (u * z2 - w * x2) / math.hypot(u, w) ** 3
-        h = math.atan2(w, u) + (i - j) * k * H
+    out = []
+    for k in (0, 1):
+        q = [v[k] for v in p]
+        low, mid, top = [1.] * n, [4.] * n, [1.] * n
+        r = [0.] + [3 * (q[i + 1] - q[i - 1]) for i in range(1, n - 1)] + [0.]
+        mid[0], top[0], r[0] = 1., 1., 2 * (q[1] - q[0])
+        low[-1], mid[-1], r[-1] = 1., 1., 2 * (q[-1] - q[-2])
+        for i in range(1, n):
+            f = low[i] / mid[i - 1]
+            mid[i] -= f * top[i - 1]
+            r[i] -= f * r[i - 1]
+        v = [0.] * n
+        v[-1] = r[-1] / mid[-1]
+        for i in range(n - 2, -1, -1):
+            v[i] = (r[i] - top[i] * v[i + 1]) / mid[i]
+        out.append(v)
+    return list(zip(*out))
+
+
+def poses(p):
+    """점마다 거리, 자리, 방위, 곡률. 방위와 곡률을 한 스플라인에서 읽어 서로 맞는다."""
+    out, s, v = [], 0., slopes(p)
+    for i, (u, w) in enumerate(v):
+        j = min(i, len(p) - 2)
+        a, b = [6 * (p[j + 1][k] - p[j][k]) - (4 * v[j][k] + 2 * v[j + 1][k] if i == j else 0) for k in (0, 1)]
+        if i != j:
+            a, b = [2 * v[j][k] + 4 * v[i][k] - 6 * (p[i][k] - p[j][k]) for k in (0, 1)]
+        long = math.hypot(u, w)
+        k = (u * b - w * a) / long ** 3
         if i:
             s += math.dist(p[i - 1], p[i]) * (1 + (k * H) ** 2 / 24)
-        out.append((s, *p[i], h, k))
+        out.append((s, *p[i], math.atan2(w, u), k))
     return out
 
 
@@ -444,7 +465,7 @@ def written(job):
     far.sort()
     note = (f'{line} {road}: {rows[-1][0]:.0f} m, 지도의 점 {len(points)}개까지 가운데 {far[len(far) // 2]:.2f} m, 가장 먼 곳 {far[-1]:.2f} m, '
             f'0.3 m 넘는 점 {sum(f > .3 for f in far)}, 적은 줄 {len(kept)}, 굽는 쪽이 바뀌는 곳 {sum(a != b for a, b in zip(side, side[1:]))}')
-    return note, [f'@ {line} {road}'] + [f'{s:.2f} {x:.3f} {z:.3f} {h:.6f} {k:.3e}' for s, x, z, h, k in kept]
+    return note, [f'@ {line} {road}'] + [f'{s:.2f} {x:.4f} {z:.4f} {h:.7f} {k:.4e}' for s, x, z, h, k in kept]
 
 
 def main():
@@ -455,7 +476,7 @@ def main():
     lists = read_list(listed)
     fixes = {k: v for k, v in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'track-fixes.json'))).items()
              if k != 'note'}
-    fixes['old'] = {(line, road): [q[:2] for q in chain(ways, lists[line, road])] for line in fixes for road in fixes[line]}
+    fixes['old'] = {(line, road): [q[:2] for q in chain(ways, lists[line, road])] for line in fixes for road in fixes[line] if (line, road) in lists}
     jobs = [(line, road, corrected(line, road, chain(ways, ids), fixes)) for (line, road), ids in lists.items()
             if not only or f'{line}/{road}' in only]
     head = ['# 자료 © OpenStreetMap contributors, ODbL. scripts/seoul/centrelines.py가 만든다.', '# 거리 x z 방위 곡률']

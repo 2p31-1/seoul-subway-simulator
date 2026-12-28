@@ -137,7 +137,7 @@ pub fn lawn(c: &Course, ground: impl Fn(f64, f64) -> f64, x: f64, z: f64) -> Opt
         return None;
     }
     let p = c.frame(d);
-    let q = ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d);
+    let q = p.flat((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d);
     let gap = gap_at(c, d);
     let (s, off) = if q > gap / 2. { (1., q - gap) } else { (-1., -q) };
     let top = cut_top(u);
@@ -152,7 +152,7 @@ pub fn lawn(c: &Course, ground: impl Fn(f64, f64) -> f64, x: f64, z: f64) -> Opt
         return None;
     }
     let r = (if s > 0. { gap + toe } else { -toe }) * c.layout_sign(d);
-    let low = js::min(top, ground(p.x - p.dz * r, p.z + p.dx * r) - p.y + 0.05);
+    let low = js::min(top, ground(p.x - p.dz * p.onto(r), p.z + p.dx * p.onto(r)) - p.y + 0.05);
     let t = js::max(0., (off - level) / (toe - level));
     Some(p.y + top + 0.05 + (low - top) * t)
 }

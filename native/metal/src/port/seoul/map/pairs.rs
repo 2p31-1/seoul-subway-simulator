@@ -16,8 +16,8 @@ const EASE: [f64; 2] = [20., 220.];
 const APART: f64 = 1.5;
 /// 상행의 배치가 이보다 멀리 있으면 다른 선로를 가리키는 것이다.
 const FAR: f64 = 6.;
-/// 표본마다 옮길 거리에, 쓰지 못하는 자리(None)에서 떨어진 만큼의 몫을 곱한다.
-fn eased(raw: &[Option<f64>]) -> Vec<f64> {
+/// 표본마다 옮길 거리에, 쓰지 못하는 자리(None)에서 떨어진 만큼의 몫을 곱한다. `ease`는 옮기기 시작하는 거리와 온전히 옮기는 거리다.
+pub fn eased(raw: &[Option<f64>], ease: [f64; 2]) -> Vec<f64> {
     let mut away = vec![f64::INFINITY; raw.len()];
     let mut far = f64::INFINITY;
     for (i, x) in raw.iter().enumerate() {
@@ -29,7 +29,7 @@ fn eased(raw: &[Option<f64>]) -> Vec<f64> {
         far = if x.is_none() { 0. } else { far + STEP };
         away[i] = js::min(away[i], far);
     }
-    raw.iter().zip(away).map(|(x, d)| x.map_or(0., |x| x * smoothstep(EASE[0], EASE[1], d))).collect()
+    raw.iter().zip(away).map(|(x, d)| x.map_or(0., |x| x * smoothstep(ease[0], ease[1], d))).collect()
 }
 /// 다듬은 하행을 제 중심선에 놓는다.
 pub fn hold(line: &Line, tunnels: &[u8], x: &mut [f64], z: &mut [f64]) {
@@ -53,7 +53,7 @@ pub fn hold(line: &Line, tunnels: &[u8], x: &mut [f64], z: &mut [f64]) {
             found.map(|(_, off)| off).filter(|off| tunnels[i] == 0 && js::abs(*off) < APART)
         })
         .collect();
-    for (i, by) in eased(&raw).into_iter().enumerate() {
+    for (i, by) in eased(&raw, EASE).into_iter().enumerate() {
         x[i] -= ways[i][1] * by;
         z[i] += ways[i][0] * by;
     }
@@ -91,7 +91,7 @@ pub fn places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
             (js::abs(by) < FAR).then_some(by)
         };
         let weight = |i: usize| sure(i).then_some(1.);
-        Shift(eased(&(0..c.samples()).map(raw).collect::<Vec<_>>()), eased(&(0..c.samples()).map(weight).collect::<Vec<_>>()))
+        Shift(eased(&(0..c.samples()).map(raw).collect::<Vec<_>>(), EASE), eased(&(0..c.samples()).map(weight).collect::<Vec<_>>(), EASE))
     };
     let shift: &Shift = c.memo.peek(make);
     let i = js::round((d + MARGIN) / STEP) as usize;
@@ -165,6 +165,11 @@ mod tests {
                         let (x, main) = if up { (far_siding_at(&c, d), gap_at(&c, d)) } else { (siding_at(&c, d), 0.) };
                         let near = js::through(d - 220., d + 220., 20.).any(|d| c.tunnel(d));
                         if near || js::abs(x - main) < PART[1] {
+                            continue;
+                        }
+                        // 다른 노선의 줄기를 타는 역은 그 줄기의 옮김을 따른다.
+                        if crate::seoul::trunk::shares(&c, d) {
+                            println!("{key} {} {}: 줄기를 탐", st.stop.name, road_name(up));
                             continue;
                         }
                         let sign = c.layout_sign(d);

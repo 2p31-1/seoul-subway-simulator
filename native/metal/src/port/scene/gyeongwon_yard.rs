@@ -205,7 +205,7 @@ fn across_yard(c: &Course, d: f64, x: f64) -> Option<(&Course, f64, f64, f64)> {
         u += (at.x - p.x) * p.dx + (at.z - p.z) * p.dz;
     }
     let p = o.frame(u);
-    let q = local(o, u, ((at.z - p.z) * p.dx - (at.x - p.x) * p.dz) * o.layout_sign(u));
+    let q = local(o, u, p.flat((at.z - p.z) * p.dx - (at.x - p.x) * p.dz) * o.layout_sign(u));
     Some((o, u, (u - st.d) * o.dir, q))
 }
 /// Whether the wall of `c` at `x` would stand on a spur of the yard at Wangsimni.
@@ -393,7 +393,7 @@ pub fn gyeongwon_mapped(c: &Course, x: f64, z: f64) -> bool {
         return false;
     }
     let p = c.frame(d);
-    let q = local(c, d, (z - p.z) * p.dx - (x - p.x) * p.dz);
+    let q = local(c, d, p.flat((z - p.z) * p.dx - (x - p.x) * p.dz));
     if western { q >= -12.81 && q <= 35. } else { q >= -9.9 && q <= 39.6 }
 }
 

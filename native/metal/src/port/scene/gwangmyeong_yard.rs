@@ -201,7 +201,7 @@ pub fn offset(c: &Course, i: usize, d: f64) -> Option<f64> {
         at += ((p.x - q[0]) * p.dx + (p.z - q[1]) * p.dz) * c.dir;
     }
     let q = place(i, at);
-    Some(((q[1] - p.z) * p.dx - (q[0] - p.x) * p.dz) * c.layout_sign(d))
+    Some(p.flat((q[1] - p.z) * p.dx - (q[0] - p.x) * p.dz) * c.layout_sign(d))
 }
 /// World coordinates of a road.
 pub fn place(i: usize, t: f64) -> [f64; 2] {

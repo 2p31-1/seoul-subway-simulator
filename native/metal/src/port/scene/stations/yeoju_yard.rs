@@ -64,7 +64,7 @@ pub fn yeoju_mapped(c: &Course, x: f64, z: f64) -> bool {
     }
     let p = c.frame(d);
     let side = -c.dir;
-    let q = ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d);
+    let q = p.flat((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d);
     let w = yeoju_side(c, d, side);
     let t = (d - m) * c.dir;
     if side < 0. {

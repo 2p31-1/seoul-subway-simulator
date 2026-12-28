@@ -189,7 +189,7 @@ pub fn across(road: &Centre, mut s: f64, p: [f64; 2], way: [f64; 2]) -> Option<(
 mod tests {
     use super::*;
     use crate::scene::way::{far_siding_at, gap_at, siding_at};
-    use super::super::l1::{fast, passing_mains, suwon_yard};
+    use super::super::l1::{fast, four, laid_beside, passing_mains, suwon_yard};
     use crate::seoul::network::Database;
 
     /// 줄기를 짓는 동안 옆 노선을 물으면 그 노선이 다시 이 줄기를 지어 스택이 넘친다. 노선마다 처음부터 지어 본다.
@@ -238,7 +238,8 @@ mod tests {
             let mut count = 0;
             for d in js::through(0., c.length, 23.) {
                 let Some(x) = beside.at(d) else { continue };
-                let p = c.place(d, x * c.layout_sign(d), 0.);
+                // 땅에서 잰 거리라 배치의 좌표로 되돌려 놓는다.
+                let p = c.place(d, c.frame(d).flat(x * c.layout_sign(d)), 0.);
                 let (_, off) = across(road, road.nearest([p.x, p.z]), [p.x, p.z], [p.dx, p.dz]).expect("beside the road");
                 assert!(off.abs() < 0.03, "{name} {d}: {off}");
                 count += 1;
@@ -262,56 +263,80 @@ mod tests {
             "P155" => vec![("main2-down", |_, _| 0.), ("main1-down", |c, d| suwon_yard(c, d).unwrap()[1]), ("main1-up", |c, d| suwon_yard(c, d).unwrap()[2]), up],
             // 완행은 1번에 서고 급행이 2번의 본선에 선다.
             "P157" => vec![("byeongjeom-1", |_, _| 0.), ("main1-down", |c, d| passing_mains(c, d).unwrap()[0]), ("main1-up", |c, d| passing_mains(c, d).unwrap()[1]), up],
-            _ => vec![("main2-down", |_, _| 0.), ("main1-down", siding_at), ("main1-up", far_siding_at), up],
+            _ => vec![("main2-down", |_, _| 0.), ("main1-down", |c, d| laid_beside(c, d)[0]), ("main1-up", |c, d| laid_beside(c, d)[1]), up],
         }
     }
-    /// 한 역의 앞뒤에서 장면의 선로가 제 중심선에서 벗어난 거리(m)와 방향의 차이(도) 가운데 가장 큰 것.
-    fn strays(c: &Course, st: &crate::course::Platform, name: &str, lateral: fn(&Course, f64) -> f64, reach: f64) -> [f64; 2] {
-        let road = ALL.iter().find(|c| c.road == name).expect("no centre line");
+    /// 한 역의 앞뒤에서 장면의 선로가 제 중심선에서 벗어난 거리(m)와 방향의 차이(도) 가운데 가장 큰 것과 그 자리, 잰 점의 수.
+    /// 중심선이 끝난 뒤는 세지 않는다.
+    fn strays(c: &Course, st: &crate::course::Platform, name: &str, lateral: fn(&Course, f64) -> f64, reach: f64) -> ([[f64; 2]; 2], usize) {
+        let line = match (c.line.code.as_str(), name) {
+            ("K1", "down" | "up") => "gyeongwon",
+            ("K1", _) => "gyeongin",
+            _ => "gyeongbu",
+        };
+        let road = centre(line, name);
         let spot = |d: f64| {
             let p = c.place(d, lateral(c, d) * c.layout_sign(d), 0.);
             [p.x, p.z]
         };
-        let mut worst = [0f64; 2];
+        let (mut worst, mut count) = ([[0f64; 2]; 2], 0);
         for d in js::through(st.d - reach, st.d + reach, 5.) {
             let ([a, b], [x, z]) = ([spot(d - 5.), spot(d + 5.)], spot(d));
             let run = js::hypot(&[b[0] - a[0], b[1] - a[1]]);
             let way = [(b[0] - a[0]) / run, (b[1] - a[1]) / run];
-            let (s, off) = across(road, road.nearest([x, z]), [x, z], way).expect("beside the road");
+            let Some((s, off)) = across(road, road.nearest([x, z]), [x, z], way) else { continue };
+            count += 1;
             let q = road.at(s);
             let turn = js::abs(way[0] * q.dz - way[1] * q.dx).to_degrees();
-            worst = [worst[0].max(js::abs(off)), worst[1].max(turn)];
+            for (w, v) in worst.iter_mut().zip([js::abs(off), turn]) {
+                if v > w[0] {
+                    *w = [v, d - st.d];
+                }
+            }
         }
-        worst
+        (worst, count)
     }
     /// 네 선로 역의 승강장 옆과 앞뒤 200 m에서 급행 두 선로와 상행이 제 중심선을 달린다. 방향이 0.2도 안으로 같으면
     /// 지도에 없는 S자도 없다.
     #[test]
     fn the_roads_beside_a_platform_keep_to_their_own_lines() {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
-        let [c, _] = db.trunk("K1S");
         let mut bad = vec![];
-        // 용산~구로는 구내의 시험이 본다.
-        for (key, least) in [("K1S", 15), ("K1", 42)] {
+        let mut look = |key: &str, c: &Course, st: &crate::course::Platform, name: &str, lateral, reach: f64| {
+            let ([[off, at], [turn, there]], count) = strays(c, st, name, lateral, reach);
+            let told = format!("{key} {} {name}: {off:.2} m ({at:+.0}), {turn:.2}도 ({there:+.0}), {count}점", st.stop.name);
+            println!("{told}");
+            if off > 0.3 || turn > 0.2 || count == 0 {
+                bad.push(told);
+            }
+        };
+        // 용산~구로는 구내의 시험이 본다. 경부선의 중심선은 천안에서 끝난다.
+        for (key, least) in [("K1S", 20), ("K1", 40)] {
             let [c, _] = db.trunk(key);
-            let yard = |s: &crate::course::Platform| key == "K1" && matches!(s.stop.code.as_str(), "134" | "135" | "136" | "137" | "138" | "139" | "140" | "141");
+            let elsewhere = |s: &crate::course::Platform| {
+                let code = s.stop.code.as_str();
+                if key == "K1" { c.tunnel(s.d) || matches!(code, "134" | "135" | "136" | "137" | "138" | "139" | "140" | "141" | "161") } else { four(&c, s.d).is_none() && code != "P157" }
+            };
             let mut seen = 0;
-            for st in c.stations.iter().filter(|s| !yard(s) && super::super::l1::own_places(&c, s.d).is_some()) {
+            for st in c.stations.iter().filter(|s| !elsewhere(s) && crate::seoul::trunk::beside_view(&c, s.d).is_none()) {
+                let roads = laid(key, &st.stop.code);
+                // 소요산의 북쪽과 천안의 남쪽에는 중심선이 없다.
+                let (name, lateral) = *roads.last().expect("a station without roads");
+                if strays(&c, st, name, lateral, 0.).1 == 0 {
+                    println!("{key} {}: 중심선이 없음", st.stop.name);
+                    continue;
+                }
                 seen += 1;
-                for (name, lateral) in laid(key, &st.stop.code) {
-                    let [off, turn] = strays(&c, st, name, lateral, 200.);
-                    println!("{key} {} {name}: {off:.2} m {turn:.2}도", st.stop.name);
-                    if off > 0.3 || turn > 0.2 {
-                        bad.push(format!("{key} {} {name}: {off:.2} m {turn:.2}도", st.stop.name));
-                    }
+                for (name, lateral) in roads {
+                    look(key, &c, st, name, lateral, 200.);
                 }
             }
             assert!(seen >= least, "{key} {seen}");
+            // 급행이 서는 병점의 2번도 본선이다.
+            if let Some(st) = c.stations.iter().find(|s| s.stop.code == "P157") {
+                look(key, &c, st, "main2-down", siding_at, 100.);
+            }
         }
-        // 급행이 서는 병점의 2번도 본선이다.
-        let st = c.stations.iter().find(|s| s.stop.code == "P157").unwrap();
-        let [off, turn] = strays(&c, st, "main2-down", siding_at, 100.);
-        assert!(off < 0.3 && turn < 0.2, "병점 2번: {off:.2} m {turn:.2}도");
         assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
     }
     /// 용산~구로의 구내에서도 여섯 선로가 제 중심선에 있다. 구내의 두 끝 100 m는 옆 모형에서 옮겨 오는 자리다.
@@ -331,9 +356,14 @@ mod tests {
             ("main1-down", |c, d| main_line(c, d)[0]),
             ("main1-up", |c, d| main_line(c, d)[1]),
         ] {
-            let road = centre("gyeongbu", name);
             let (mut count, mut last) = (0, f64::NEG_INFINITY);
             for d in js::through(from, to, 5.) {
+                // 급행은 구로 앞에서 경인선의 선로로 간다. 경부3선의 상행은 6번에서 온 선로다.
+                let road = match name {
+                    "main3-down" if d > at("141") - 510. => centre("gyeongin", "fast-down"),
+                    "main3-up" if d > at("141") - 510. => centre("gyeongin", "fast-up"),
+                    _ => centre("gyeongbu", name),
+                };
                 let p = c.place(d, lateral(&c, d) * c.layout_sign(d), 0.);
                 // 급행 선로는 용산의 승강장에서 끝난다.
                 let Some((_, off)) = across(road, road.nearest([p.x, p.z]), [p.x, p.z], [p.dx, p.dz]) else { continue };
@@ -363,7 +393,10 @@ mod tests {
                     for x in [0., siding_at(&c, d), far_siding_at(&c, d), gap_at(&c, d)] {
                         let p = c.place(d, x * c.layout_sign(d), 0.);
                         let q = back.place(there, (gap_at(&c, d) - x) * back.layout_sign(there), 0.);
-                        let off = js::hypot(&[p.x - q.x, p.z - q.z]);
+                        // 두 선로가 벌어지는 곳에서는 상행의 수직선이 기울어, 같은 선로의 조금 앞뒤를 잰다. 선로를 가로질러 견준다.
+                        let r = c.place(d + 1., x * c.layout_sign(d), 0.);
+                        let run = js::hypot(&[r.x - p.x, r.z - p.z]);
+                        let off = js::abs((q.z - p.z) * (r.x - p.x) - (q.x - p.x) * (r.z - p.z)) / run;
                         if off > worst.0 {
                             worst = (off, format!("{key} {} {:+.0} m {x:.1}", st.stop.name, d - st.d));
                         }

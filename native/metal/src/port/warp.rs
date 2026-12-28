@@ -8,7 +8,7 @@ use crate::js;
 use crate::lines::{mix, smoothstep};
 
 /// 한 단면에서 옮길 수 있는 선로의 수.
-pub const ROADS: usize = 8;
+pub const ROADS: usize = 9;
 /// 선로에서 이 안에 있는 것은 모양 그대로 옮긴다. 승강장 끝, 안전선, 안전문이 들어간다.
 const HOLD: f64 = 2.6;
 /// 두 선로가 가까우면 사이의 이만큼까지만.

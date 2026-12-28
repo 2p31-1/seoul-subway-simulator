@@ -77,7 +77,7 @@ fn place(k: &Course, stop: f64, x: f64, z: f64) -> Option<(f64, f64)> {
         }
     }
     let p = k.frame(d);
-    let side = ((z - p.z) * p.dx - (x - p.x) * p.dz) * k.layout_sign(d);
+    let side = p.flat((z - p.z) * p.dx - (x - p.x) * p.dz) * k.layout_sign(d);
     let t = (d - stop) * k.dir;
     (t > DIVE[0] && t < DIVE[1]).then_some((t, side - gap_at(k, d)))
 }

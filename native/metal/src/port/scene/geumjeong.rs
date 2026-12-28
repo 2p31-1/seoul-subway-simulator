@@ -103,7 +103,7 @@ fn project(c: &Course, mut d: f64, x: f64, z: f64) -> (f64, f64, f64) {
         d += (x - p.x) * p.dx + (z - p.z) * p.dz;
     }
     let p = c.frame(d);
-    (d, (z - p.z) * p.dx - (x - p.x) * p.dz, p.y)
+    (d, p.flat((z - p.z) * p.dx - (x - p.x) * p.dz), p.y)
 }
 
 pub fn geumjeong_level(c: &Course, x: f64, z: f64, y: f64) -> f64 {
