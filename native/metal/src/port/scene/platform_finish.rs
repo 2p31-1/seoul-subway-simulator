@@ -56,7 +56,7 @@ pub enum Wall {
     Pilaster,
 }
 impl Wall {
-    pub const fn material(self) -> Mat {
+    pub fn material(self) -> Mat {
         match self {
             Wall::Square => mat("wall-square"),
             Wall::Mosaic => mat("wall-mosaic"),
@@ -142,31 +142,6 @@ pub const PLANK_PAVING: Mat = mat("paving-plank");
 /// Charcoal slate with a split face, slabs of 0.6 by 0.3 m in running bond, in the halls of the
 /// airport railway in town and of the Gyeongui Line above it (25880, 24863, 26762).
 pub const SLATE_PAVING: Mat = mat("paving-slate");
-
-/// Long changes in the tone of a floor or wall. The maps already supply the
-/// individual specks and joints. Keep the variation lowest on mirror-polished stone.
-#[cfg(test)]
-pub(super) fn wear_amount(key: Mat) -> f64 {
-    const TILES: [Mat; 9] = [
-        Wall::Square.material(),
-        Wall::Mosaic.material(),
-        Wall::Hex.material(),
-        Wall::Brick.material(),
-        Wall::Slim.material(),
-        Wall::Course.material(),
-        Wall::Upright.material(),
-        Wall::Stave.material(),
-        Wall::Wide.material(),
-    ];
-    match key {
-        PAVING | WORN_PAVING | SOFT_PAVING | MATT_PAVING | OPEN_PAVING | BLOCK_PAVING => 0.040,
-        GLOSS_PAVING => 0.026,
-        GRAIN_PAVING | FLECK_PAVING | FLECK_BOND | PLANK_PAVING | SLATE_PAVING => 0.035,
-        _ if TILES.contains(&key) => 0.030,
-        _ => 0.,
-    }
-}
-
 pub const CEILING: Mat = mat("ceiling-panel");
 /// Share of the ceiling factors of Lines 5 to 8 that is still wanted. They
 /// were set when a face that looks down had half of its present light.
@@ -2466,23 +2441,6 @@ pub fn floor_finish(route: &str, id: &str, outdoor: bool) -> Mat {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn wear_leaves_guide_tiles_lights_and_reflections_alone() {
-        for key in [
-            Mat::BUMPS, Mat::RIBS, Mat::LAMP, Mat::PAINT, Mat::GLASS, Mat::REFLECTION, Mat::TILE, Mat::GRANITE,
-            CANOPY_LAMP, Wall::Sheet.material(), Wall::Panel.material(), mat("door-studs"), mat("glint"), mat("guide-lamp"),
-        ] {
-            assert_eq!(wear_amount(key), 0., "{key:?}");
-        }
-        for key in [GLOSS_PAVING, FLECK_BOND, OPEN_PAVING, BLOCK_PAVING, Wall::Mosaic.material(), Wall::Brick.material()] {
-            let amount = wear_amount(key);
-            assert!(amount > 0. && amount <= 0.04, "{key:?}");
-        }
-        assert!(wear_amount(GLOSS_PAVING) < wear_amount(PAVING));
-        assert_eq!(wear_amount(PAVING), wear_amount(WORN_PAVING));
-        assert_eq!(wear_amount(FLECK_PAVING), wear_amount(FLECK_BOND));
-    }
 
     #[test]
     fn orange_rows_by_station() {

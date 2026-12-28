@@ -8,10 +8,6 @@ use crate::scene::geometry::random;
 use crate::texture::Texture;
 use std::sync::Arc;
 
-// Reference for the renderer until the effective quality is wired through.
-#[cfg(test)]
-mod detail;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LightMode {
     Day,

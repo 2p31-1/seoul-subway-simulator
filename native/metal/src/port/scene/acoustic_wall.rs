@@ -24,17 +24,6 @@ const FOLDS: Mat = mat("acoustic-folds");
 const ASHLAR: Mat = mat("acoustic-ashlar");
 const DUSTY: Mat = mat("acoustic-dusty");
 
-/// Bound for the additional change in linear brightness on opaque sheets.
-/// The cast relief, slots and folds have their own keys. The absorber also
-/// carries the mural, and paint and plain concrete serve many other surfaces.
-#[cfg(test)]
-pub(crate) fn wear_amount(key: Mat) -> f64 {
-    match key {
-        ASHLAR | SLOTS | FOLDS => 0.04,
-        _ => 0.,
-    }
-}
-
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Kind {
     /// Perforated aluminium in level folds.
@@ -727,19 +716,6 @@ fn post(b: &Batch, look: &Look, d: f64, s: f64, x: f64, rise: f64, sill: f64, hi
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn wear_is_limited_to_dedicated_opaque_faces() {
-        use crate::scene::open_concrete::OPEN;
-        use crate::seoul::noise::{ABSORBER, SMOKE};
-
-        for key in [ASHLAR, SLOTS, FOLDS] {
-            assert_eq!(wear_amount(key), 0.04);
-        }
-        for key in [ACRYLIC, DUSTY, SMOKE, Mat::GLASS, Mat::STEEL, Mat::PAINT, Mat::CEMENT, OPEN, ABSORBER, Mat::CAST_PANEL, Mat::SEOUL_PIER] {
-            assert_eq!(wear_amount(key), 0.);
-        }
-    }
 
     /// The picture between Jungnang and Sangbong has all of its colours within the length of the
     /// wall, and the greens lie below the sky.
