@@ -93,9 +93,16 @@ pub fn own(kind: &str, name: &str) -> Option<Source> {
         "seoul-leaves" => Some(super::season::leaves(plain)),
         "seoul-twigs" => Some(super::season::twigs(plain)),
         "seoul-lawn" => Some(super::season::lawn(plain)),
-        "seoul-yard-ballast" => Some(yard_ballast(plain)),
+        "seoul-yard-ballast" => Some(yard_ballast(plain).crevices()),
+        "seoul-floor-ballast" => Some(floor_ballast(plain).crevices()),
         _ => None,
     }
+}
+
+/// 선로 사이와 구내의 넓은 자갈 바닥. 색은 부르는 쪽이 정하고 돌 틈의 그늘만 본선과 같다.
+fn floor_ballast(plain: Source) -> Source {
+    let fragment = swap(&plain.fragment, "#include <map_fragment>", "#include <map_fragment>\n  float grain=sampledDiffuseColor.g;");
+    Source { fragment: fragment.into(), ..plain }
 }
 
 /// 굴의 벽등. 멀리서 한 화소보다 가늘어지면 화면에서 사라지지만, 운전실 영상에서는 밝은 점으로
@@ -151,9 +158,33 @@ fn yard_ballast(plain: Source) -> Source {
     Source { vertex: vertex.into(), fragment: fragment.into(), ..plain }
 }
 
+/// 자갈 사진은 그늘까지 밝아 고운 모래처럼 보인다. 돌 틈을 어둡게 하고 돌마다의 밝기를 벌린다. 한 화소에 돌이 여럿
+/// 드는 먼 곳에서는 사진이 평균색으로 뭉개지므로, 더 큰 얼룩을 같은 사진에서 얻어 거칠기를 이어 간다. 사진의 초록
+/// 값은 가운데가 0.39, 열에 여덟이 0.20~0.62다. 세기는 추정이다.
+const CREVICES: &str = "float grain=sampledDiffuseColor.g;
+    {
+      float stonePixel=max(fwidth(vMapUv.x),fwidth(vMapUv.y))*4.15;
+      float near=1.-smoothstep(.02,.09,stonePixel);
+      float deep=mix(.42,1.22,smoothstep(.17,.50,grain));
+      diffuseColor.rgb*=mix(1.,deep,near);
+      vec2 wide=vec2(vMapUv.x*.31+vMapUv.y*.17,vMapUv.y*.29-vMapUv.x*.19);
+      vec2 wider=vec2(vMapUv.y*.071-vMapUv.x*.043,vMapUv.x*.067+vMapUv.y*.037);
+      float heap=texture2D(map,wide).g-.40,stretch=texture2D(map,wider).g-.40;
+      diffuseColor.rgb*=1.+(.55-.25*near)*heap+.40*stretch;
+    }";
+trait Crevices {
+    fn crevices(self) -> Self;
+}
+impl Crevices for Source {
+    fn crevices(self) -> Self {
+        Self { fragment: swap(&self.fragment, "float grain=sampledDiffuseColor.g;", CREVICES).into(), ..self }
+    }
+}
+
 /// 이름으로 찾는 원문을 고친다.
 pub fn source(name: &str, source: Source) -> Source {
     match name {
+        "seoul-ballast" => source.crevices(),
         // 기지의 자갈도 본선의 사진이다. 한 장이 4.15 m만 한 땅이다.
         "depot ballast" => Source { vertex: swap(&source.vertex, "*0.58;", "/4.15;").into(), ..source },
         "floor-mirror-v2" => Source {
@@ -464,6 +495,23 @@ mod tests {
             let source = patched(kind, name).unwrap();
             assert!(source.vertex.contains(seen) && source.fragment.contains(seen), "{name}");
             translate(&p, name, &source).unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
+        // 자갈의 바닥. 마른 때와 비 올 때 모두 옮겨진다.
+        for name in ["seoul-ballast", "seoul-floor-ballast"] {
+            let p = Params {
+                kind: "MeshStandardMaterial".into(),
+                colors: true,
+                normals: true,
+                fog: true,
+                opaque: true,
+                maps: vec![("map".into(), 0), ("normalMap".into(), 0)],
+                lights: Lights { hemisphere: 1, ..Lights::default() },
+                ..Params::default()
+            };
+            let dry = patched("MeshStandardMaterial", name).unwrap();
+            for source in [super::super::program::COVER.patch(&dry, 0.8), dry] {
+                translate(&p, name, &source).unwrap_or_else(|e| panic!("{name}: {e}"));
+            }
         }
         // 멀리서도 남는 벽등.
         let p = Params { kind: "MeshBasicMaterial".into(), instancing: true, instance_color: true, normals: true, fog: true, ..Params::default() };

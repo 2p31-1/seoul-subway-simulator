@@ -8,8 +8,12 @@ use crate::js;
 use crate::material::{Mat, Material, Program, Surfaces, WEB_LOOK, mat};
 use crate::model::{Draw, Instance, Model, Range, Reach};
 use crate::texture::Texture;
+use crate::scene::rail_signals::places::rails;
+use heap::{AWAY, HEAP, KINDS, NEAR, heap_stone};
 use std::cell::OnceCell;
 use std::sync::{Arc, LazyLock};
+
+mod heap;
 
 // A common PC sleeper and spring clip, based on the Korea National Railway
 // track materials gallery (https://www.kr.or.kr/sub/info.do?m=05040301).
@@ -104,19 +108,15 @@ struct Shapes {
     seat: Arc<Geometry>,
     spring: Arc<Geometry>,
     distant_spring: Arc<Geometry>,
-    stone: Arc<Geometry>,
-    crushed: Arc<Geometry>,
-    /// Around `seat`, `distant_spring`, `spring`, `stone` and `crushed`.
-    around: [Sphere; 5],
+    /// Around `seat`, `distant_spring` and `spring`.
+    around: [Sphere; 3],
     /// Linear colours of the loose parts, which come by the thousand.
     iron: Color,
     painted: Color,
-    stones: [Color; 3],
 }
 static SHAPES: LazyLock<Shapes> = LazyLock::new(|| {
     let [seat, distant_spring, spring] = [clip_seat(), spring(8, 3), spring(16, 5)].map(Arc::new);
-    let [stone, crushed] = [OctahedronGeometry(1., 0), IcosahedronGeometry(1., 0)].map(|g| Arc::new(g.bound()));
-    let around = [&seat, &distant_spring, &spring, &stone, &crushed].map(|g| g.sphere.unwrap_or_else(|| g.bounding_sphere()));
+    let around = [&seat, &distant_spring, &spring].map(|g| g.sphere.unwrap_or_else(|| g.bounding_sphere()));
     Shapes {
         around,
         tie: Arc::new(concrete_mould()),
@@ -124,11 +124,8 @@ static SHAPES: LazyLock<Shapes> = LazyLock::new(|| {
         seat,
         spring,
         distant_spring,
-        stone,
-        crushed,
         iron: color(0x674533),
         painted: color(0x385341),
-        stones: [color(0x796454), color(0x908e89), color(0x635e58)],
     }
 });
 /// `concreteTie`.
@@ -227,58 +224,36 @@ fn fastenings(b: &Batch, a: f64, z: f64, player: bool, mut each: impl FnMut(&Fas
 fn sleepers(a: f64, z: f64) -> std::ops::Range<i64> {
     (a / TIE_PITCH).ceil() as i64..((z - 1e-5) / TIE_PITCH).ceil() as i64
 }
-/// A loose fragment, all but its place.
+/// 침목 한 칸의 돌무더기 하나. 자리는 선로마다 다르다.
 #[derive(Clone, Copy)]
-struct Stone {
+struct Heap {
     spot: Spot,
-    /// Offset from the axis, and the part of it the cant takes back.
-    x: f64,
-    lean: f64,
-    y: f64,
-    part: Instance,
-    reach: Reach,
+    /// 침목의 번호.
+    i: i64,
+    color: Color,
+    flip: bool,
 }
-fn stones(b: &Batch, a: f64, z: f64, dense: bool, pale: f64, dim: f64, mut each: impl FnMut(&Stone)) {
-    let [count, in_crib, between_rails] = if dense { DENSE } else { SPARSE };
-    for i in (a / TIE_PITCH).floor() as i64..(z / TIE_PITCH).ceil() as i64 {
+fn heaps(b: &Batch, a: f64, z: f64, tone: Color, mut each: impl FnMut(&Heap)) {
+    for i in (a / TIE_PITCH - 0.5).ceil() as i64..(z / TIE_PITCH - 0.5).ceil() as i64 {
+        let d = (i as f64 + 0.5) * TIE_PITCH;
         let seed = random(js::imul(i as i32, 3176891) as f64);
-        let centre = i as f64 * TIE_PITCH;
-        for j in 0..count {
-            let side = if seed.next() < 0.5 { -1. } else { 1. };
-            let crib = j < in_crib;
-            let x = side
-                * if j < between_rails {
-                    seed.next() * 0.57
-                } else if crib {
-                    0.91 + seed.next() * 0.31
-                } else {
-                    1.27 + seed.next() * 0.36
-                };
-            let d = centre + if crib { 0.163 + seed.next() * 0.299 } else { seed.next() * TIE_PITCH };
-            // Approximate the 22.4–63 mm grading in KRCS A015 07. Bias the
-            // visible layer towards mid-sized chips, with part of each buried.
-            let radius = 0.0112 + 0.0101 * (seed.next() + seed.next());
-            let color = if seed.next() < 0.16 {
-                SHAPES.stones[0]
-            } else if seed.next() < 0.43 {
-                SHAPES.stones[1]
-            } else {
-                SHAPES.stones[2]
-            };
-            let light = dim * (0.77 + seed.next() * 0.57) * (1. + pale * 0.48);
-            let turn = Euler::new(seed.next() * 0.7, seed.next() * PI, seed.next() * 0.8);
-            if d < a || d >= z {
-                continue;
-            }
-            let p = b.frame(d);
-            let spot = Spot::new(b, d, &p, p.roll * b.course.layout_sign(d));
-            let y = surface_height(x.abs()) - radius * 0.23;
-            let q = *Quaternion::default().set_from_euler(turn);
-            let m = *Matrix4::new().compose(v3(0., 0., 0.), q, v3(radius, radius * 0.72, radius * 0.86));
-            let part = Instance::new(&m, tint(color, light).to_array());
-            let reach = Reach::new(SHAPES.around[3 + dense as usize], &part);
-            each(&Stone { spot, x: x * spot.cos, lean: y * spot.sin, y: y * spot.cos + x * spot.sin, part, reach });
-        }
+        let light = 0.91 + 0.18 * seed.next();
+        let p = b.frame(d);
+        let spot = Spot::new(b, d, &p, p.roll * b.course.layout_sign(d));
+        each(&Heap { spot, i, color: *tone.clone().multiply_scalar(light * (1. - 0.16 * stopped(&b.course, d))), flip: seed.next() < 0.5 });
+    }
+}
+impl Heap {
+    /// `side`가 1이면 모형의 x가 선로의 오른쪽, -1이면 왼쪽을 본다.
+    fn placed(&self, center: Vector3, position: f64, side: f64) -> Instance {
+        let Spot { sign, sin, cos, along: [dx, dz], .. } = self.spot;
+        let across = v3(-dz * sign * cos * side, sin * side, dx * sign * cos * side);
+        let up = v3(dz * sign * sin, cos, -dx * sign * sin);
+        let along = *v3(0., 0., 0.).cross_vectors(across, up);
+        let column = |v: Vector3| [v.x as f32, v.y as f32, v.z as f32];
+        let mut out = Instance::new(&Matrix4::new(), self.color.to_array());
+        out.columns = [column(across), column(up), column(along), self.spot.seen(center, position, 0.)];
+        out
     }
 }
 /// Small parts placed relative to a centre and drawn only near it.
@@ -302,6 +277,15 @@ impl Layer {
         let draw = Draw { instances, sphere: Some(sphere), ..Draw::new(shape.clone(), Mat::BASE) };
         self.model.push(Draw { node: 1, vertex_colors, receive_shadow: true, range: Some(range), ..draw });
     }
+    /// 돌무더기. `near`와 `far`는 이 조각의 가운데에서 잰다.
+    fn heap(&mut self, shape: &Arc<Geometry>, instances: Vec<Instance>, near: f64, far: f64) {
+        if instances.is_empty() {
+            return;
+        }
+        let range = Range { center: self.center, near, far, hysteresis: 0. };
+        let draw = Draw::instanced(shape, HEAP, instances);
+        self.model.push(Draw { node: 1, vertex_colors: true, receive_shadow: true, range: Some(range), ..draw });
+    }
 }
 
 pub(super) const BALLAST: Mat = mat("ballast");
@@ -314,8 +298,16 @@ pub fn ballast(kit: &Surfaces) -> Mat {
         // 부르는 쪽의 색은 본선의 `BED_TONE`보다 밝다. 그만큼 어둡게 한다.
         let color = Color::of(0xe0e0e0);
         kit.set("ballast", Material { map: wide(stone.map.clone()), normal_map: wide(stone.normal_map.clone()), color, ..stone });
+        crevices(kit, BALLAST);
     }
     BALLAST
+}
+
+/// 돌 틈의 그늘을 셰이더에서 넣는다. 정점의 색을 쓰는 사본은 셰이더를 물려받지 않아 따로 고친다.
+fn crevices(kit: &Surfaces, key: Mat) {
+    for vertex in [false, true] {
+        kit.edit(key, vertex, |m| m.program = Some(Program("seoul-floor-ballast")));
+    }
 }
 
 /// 본선의 어깨와 둑 윗면의 자갈과 그 색. 바탕 그림 `stone`은 붉은 갈색이라, 회색 노반의 양옆에 갈색 띠가
@@ -326,6 +318,7 @@ pub fn shoulder_stone(kit: &Surfaces, before: u32) -> (Mat, u32) {
     }
     if !kit.has(SHOULDER) {
         kit.set("rail-shoulder", kit.material(ballast(kit)).plain_copy());
+        crevices(kit, SHOULDER);
     }
     (SHOULDER, 0xb9b2a4)
 }
@@ -340,7 +333,7 @@ pub fn slope_stone(kit: &Surfaces) -> Mat {
     SLOPE
 }
 /// 비와 눈이 덮는 몫. `weather.rs`의 표와 같은 차례다.
-pub const COVER: [(Mat, bool, f64, [f64; 2]); 2] = [(SHOULDER, true, 0.79, [1., 1.]), (SLOPE, false, 0.8, [1., 1.])];
+pub const COVER: [(Mat, bool, f64, [f64; 2]); 3] = [(SHOULDER, true, 0.79, [1., 1.]), (SLOPE, false, 0.8, [1., 1.]), (HEAP, true, 0.8, [1., 1.])];
 
 /// 옆 선로의 노반. 선로를 따라 늘인 상자다. 본선과 같은 자갈 사진을 지도의 미터로 깔아, 돌의
 /// 크기가 본선과 같고 상자가 맞닿는 곳에서 무늬가 끊기지 않는다.
@@ -355,14 +348,111 @@ pub fn yard_stone(kit: &Surfaces) -> Mat {
 // Main track, in metres. The grain size is independent of the rail batch
 // length. Darken the ballast next to sleeper ends and under the rail feet,
 // leaving the less contaminated stone on the shoulders a little lighter.
+//
+// 자갈은 침목 윗면(레일 자리 -0.161, 끝 -0.179, 가운데 -0.193 m)의 바로 밑까지 찬다. 세마(52853)와 의왕(52898),
+// 청평(18913)에서 침목은 윗면만 보인다. 이 단면은 분기기처럼 옆에 다른 선로가 붙은 곳의 것이고, 다른 곳에서는
+// 침목 끝의 바깥에 `HEAP_PROFILE`의 둔덕이 선다. 치수는 모두 사진에서 읽은 추정이다.
 #[rustfmt::skip]
-const BED_PROFILE: [ProfilePoint; 19] = [
-    P3(-1.93, -0.414, 0.46), P3(-1.67, -0.343, 0.84), P3(-1.43, -0.233, 1.08), P3(-1.26, -0.206, 1.12),
-    P3(-1.08, -0.209, 0.94), P3(-0.89, -0.219, 0.78), P3(-0.75, -0.236, 0.54), P3(-0.59, -0.217, 0.77),
-    P3(-0.36, -0.213, 0.95), P3(0., -0.21, 0.89), P3(0.36, -0.213, 0.95), P3(0.59, -0.217, 0.77),
-    P3(0.75, -0.236, 0.54), P3(0.89, -0.219, 0.78), P3(1.08, -0.209, 0.94), P3(1.26, -0.206, 1.12),
-    P3(1.43, -0.233, 1.08), P3(1.67, -0.343, 0.84), P3(1.93, -0.414, 0.46),
+const BED_PROFILE: [ProfilePoint; 23] = [
+    P3(-1.93, -0.414, 0.50), P3(-1.76, -0.362, 0.78), P3(-1.60, -0.290, 0.98), P3(-1.46, -0.226, 1.08), P3(-1.34, -0.194, 1.10),
+    P3(-1.24, -0.182, 1.04), P3(-1.08, -0.189, 0.94), P3(-0.89, -0.202, 0.78), P3(-0.75, -0.218, 0.54), P3(-0.59, -0.204, 0.77),
+    P3(-0.36, -0.198, 0.95), P3(0., -0.198, 0.89), P3(0.36, -0.198, 0.95),
+    P3(0.59, -0.204, 0.77), P3(0.75, -0.218, 0.54), P3(0.89, -0.202, 0.78), P3(1.08, -0.189, 0.94), P3(1.24, -0.182, 1.04),
+    P3(1.34, -0.194, 1.10), P3(1.46, -0.226, 1.08), P3(1.60, -0.290, 0.98), P3(1.76, -0.362, 0.78), P3(1.93, -0.414, 0.50),
 ];
+/// 침목 끝 바깥의 둔덕과 비탈: 레일 가운데에서의 거리, 높이, 옆 선로까지 이어진 자갈의 높이.
+const HEAP_PROFILE: [[f64; 3]; 7] = [
+    [1.24, -0.180, -0.180],
+    [1.34, -0.142, -0.145],
+    [1.46, -0.122, -0.128],
+    [1.60, -0.140, -0.126],
+    [1.76, -0.262, -0.128],
+    [1.93, -0.414, -0.134],
+    [JOINED, -0.414, -0.165],
+];
+/// 옆 선로까지 이어진 자갈이 닿는 거리. 두 선로의 것이 가운데에서 엇갈려 겹친다.
+const JOINED: f64 = 2.36;
+/// 둔덕이 `share`만큼 선 곳의 높이.
+fn heap_height(x: f64, share: f64, joined: bool) -> f64 {
+    let x = x.abs();
+    let low = surface_height(x);
+    if x <= HEAP_PROFILE[0][0] {
+        return low;
+    }
+    let k = 1 + joined as usize;
+    let i = HEAP_PROFILE.iter().position(|p| p[0] >= x).unwrap_or(HEAP_PROFILE.len() - 1);
+    let (p, q) = (HEAP_PROFILE[i - 1], HEAP_PROFILE[i]);
+    let t = js::min(1., (x - p[0]) / (q[0] - p[0]));
+    low + (p[k] + (q[k] - p[k]) * t - low) * share
+}
+/// 선로 한쪽의 어깨. 옆 선로가 가까우면 둔덕을 눕혀 긴 침목과 그 레일을 덮지 않고, 나란한 두 선로 사이는 메운다.
+#[derive(Clone)]
+struct Shoulder {
+    a: f64,
+    step: f64,
+    /// 둔덕이 선 몫.
+    share: Vec<f64>,
+    joined: bool,
+}
+impl Shoulder {
+    /// 옆 선로의 침목이 어깨에 드는 거리와, 둔덕이 다 서는 거리.
+    const CLOSE: [f64; 2] = [3., 3.4];
+    /// 한 자갈로 메우는 두 선로의 가운데 사이. 이보다 넓으면 배수로나 승강장이 있다.
+    const PAIR: f64 = 4.7;
+    /// 왼쪽과 오른쪽.
+    fn both(b: &Batch, a: f64, z: f64, axis: Axis) -> [Self; 2] {
+        let c = &*b.course;
+        let n = js::max(1., js::ceil((z - a) / 2.5));
+        let step = (z - a) / n;
+        let gaps: Vec<[f64; 2]> = (0..=n as usize)
+            .map(|i| {
+                let d = a + i as f64 * step;
+                let own = axis(d);
+                let mut out = [f64::INFINITY; 2];
+                for x in rails(c, d) {
+                    let gap = x - own;
+                    if gap.abs() > 0.05 {
+                        let side = (gap > 0.) as usize;
+                        out[side] = js::min(out[side], gap.abs());
+                    }
+                }
+                out
+            })
+            .collect();
+        // 맞은편 선로가 다른 높이로 지나면 메우지 않는다.
+        let level = [a, z].iter().all(|d| c.beside(*d).abs() < 0.05);
+        [0, 1].map(|side| Self {
+            a,
+            step,
+            share: gaps.iter().map(|g| smoothstep(g[side], Self::CLOSE[0], Self::CLOSE[1])).collect(),
+            joined: level && gaps.iter().all(|g| g[side] > Self::CLOSE[1] && g[side] < Self::PAIR),
+        })
+    }
+    fn at(&self, d: f64) -> f64 {
+        let t = ((d - self.a) / self.step).clamp(0., (self.share.len() - 1) as f64);
+        let i = (t as usize).min(self.share.len() - 2);
+        self.share[i] + (self.share[i + 1] - self.share[i]) * (t - i as f64)
+    }
+}
+/// 열차가 서는 자리인 몫. 기름과 쇳가루로 어둡다. 얼마나 어두운지는 추정이다.
+fn stopped(c: &Course, d: f64) -> f64 {
+    if c.stations.is_empty() {
+        return 0.;
+    }
+    let st = c.nearest(d);
+    1. - smoothstep((d - st.d).abs(), js::max(0., st.half - 12.), st.half + 25.)
+}
+/// 노선의 돌. 1호선과 3호선은 회색에 붉은 갈색이 섞이고(52853, 52898, 55385), 경춘선은 푸른 기가 도는 회색이다(18913).
+/// 경강선은 여주역 앞의 사진(60997, 60999)에서도 회색이다. 나머지 노선은 앞의 값 그대로다.
+fn line_tone(c: &Course) -> Color {
+    Color::of(match c.line.code.get(..2).unwrap_or("") {
+        "K1" | "K3" => 0xa79f97,
+        "Kf" | "Kh" => 0x9e9fa2,
+        _ => BED_TONE,
+    })
+}
+/// 자갈 사진의 평균색. 돌의 모형이 멀리서 바닥과 같은 색이 되게 한다.
+const PICTURE: [f64; 3] = [0.424, 0.402, 0.347];
 // Keep UVs local even 100 km into a run. At a reset the shader has
 // completed exactly 25 texture repeats and 166 sleeper intervals.
 const WEATHER_PERIOD: f64 = 166. * TIE_PITCH;
@@ -404,31 +494,29 @@ fn surface_height(x: f64) -> f64 {
     BED_PROFILE[BED_PROFILE.len() - 1][1]
 }
 
-/// Fragments of one sleeper interval: all, between the sleepers, and of
-/// those between the rails.
-const DENSE: [usize; 3] = [24, 14, 8];
-const SPARSE: [usize; 3] = [9, 5, 3];
+/// 침목 사이의 무더기를 한 묶음으로 놓는 칸의 수. 묶음마다 거리를 재어 가까운 꼴과 먼 꼴을 바꾼다.
+const BUNCH: i64 = 10;
+/// 가까운 꼴과 먼 꼴이 바뀌는 거리와, 바닥의 그림만 남는 거리.
+const CLOSE: f64 = 14.;
+const AWAY_FAR: f64 = 52.;
+/// 옆 선로는 먼 꼴만 쓴다. 거리는 조각의 가운데에서 잰다.
+const BESIDE_FAR: f64 = 54.;
 
-// A sparse layer of angular fragments breaks the straight edge of the
-// textured shoulder. All fragments in a streamed batch share one mesh.
+// Real stones lie over the swept bed near the eye. All of a streamed batch share a few meshes.
 pub fn track_bed(b: &Batch, a: f64, z: f64, axis: Axis, player: bool, dim: f64) {
-    let pale = bed_surface(b, a, z, axis, dim, if player { own_bed(&b.course, a, z) } else { mate_bed(&b.course, a, z, axis) });
+    let ground = bed_surface(b, a, z, axis, dim, if player { own_bed(&b.course, a, z) } else { mate_bed(&b.course, a, z, axis) });
     let detail = b.course.line.train.gauge > 0.;
     if !player && !detail || a == z {
         return;
     }
-    // Nearby parallel roads retain the same stone palette and rail hardware.
-    // Only the number of loose fragments and viewing distance change.
-    let dense = player && detail;
-    let mut road = Road::new(b, a, z, axis, player);
-    road.chips.reserve_exact((((z - a) / TIE_PITCH) as usize + 2) * if dense { DENSE } else { SPARSE }[0]);
-    stones(b, a, z, dense, pale, dim, |s| road.stone(s, axis(s.spot.d)));
+    let mut road = Road::new(b, a, z, axis, player, &ground);
+    heaps(b, a, z, ground.stone, |h| road.heap(h, axis(h.spot.d)));
     if detail {
         road.clips.reserve_exact(sleepers(a, z).count() * 4);
         road.seats.reserve_exact(sleepers(a, z).count() * 4);
         fastenings(b, a, z, player, |f| road.fasten(f, axis(f.spot.d)));
     }
-    b.append(road.finish(dense));
+    b.append(road.finish(b));
 }
 /// Several roads over the same stretch. Their loose parts differ only in
 /// where they lie, so they are drawn by lot once. `R` is the position of
@@ -439,7 +527,7 @@ pub struct TrackBeds<'a, R> {
     z: f64,
     dim: f64,
     roads: &'a dyn Fn(f64) -> R,
-    parts: OnceCell<(Vec<(Stone, R)>, Vec<(Fastening, R)>)>,
+    parts: OnceCell<(Vec<(Heap, R)>, Vec<(Fastening, R)>)>,
 }
 impl<'a, R> TrackBeds<'a, R> {
     pub fn new(batch: &'a Batch, a: f64, z: f64, dim: f64, roads: &'a dyn Fn(f64) -> R) -> Self {
@@ -449,25 +537,24 @@ impl<'a, R> TrackBeds<'a, R> {
     /// out of all the roads.
     pub fn lay(&self, axis: Axis, one: impl Fn(&R) -> f64) {
         let Self { batch: b, a, z, dim, roads, .. } = *self;
-        let pale = bed_surface(b, a, z, axis, dim, None);
+        let ground = bed_surface(b, a, z, axis, dim, None);
         if b.course.line.train.gauge <= 0. || a == z {
             return;
         }
         let (loose, fixed) = self.parts.get_or_init(|| {
             let ties = ((z - a) / TIE_PITCH) as usize + 2;
-            let mut loose = Vec::with_capacity(ties * SPARSE[0]);
+            let mut loose = Vec::with_capacity(ties);
             let mut fixed = Vec::with_capacity(ties);
-            stones(b, a, z, false, pale, dim, |s| loose.push((*s, roads(s.spot.d))));
+            heaps(b, a, z, ground.stone, |h| loose.push((*h, roads(h.spot.d))));
             fastenings(b, a, z, false, |f| fixed.push((*f, roads(f.spot.d))));
             (loose, fixed)
         });
-        let mut road = Road::new(b, a, z, axis, false);
-        road.chips.reserve_exact(loose.len());
+        let mut road = Road::new(b, a, z, axis, false, &ground);
         road.clips.reserve_exact(fixed.len() * 4);
         road.seats.reserve_exact(fixed.len() * 4);
-        loose.iter().for_each(|(s, at)| road.stone(s, one(at)));
+        loose.iter().for_each(|(h, at)| road.heap(h, one(at)));
         fixed.iter().for_each(|(f, at)| road.fasten(f, one(at)));
-        b.append(road.finish(false));
+        b.append(road.finish(b));
     }
 }
 /// The loose parts beside one road.
@@ -475,31 +562,51 @@ struct Road {
     player: bool,
     rail: f64,
     layer: Layer,
-    chips: Vec<Instance>,
+    /// 침목 사이의 무더기, 왼쪽과 오른쪽 어깨의 무더기.
+    cribs: Vec<(Heap, f64)>,
+    sides: [Vec<(Heap, f64)>; 2],
+    shoulders: [Shoulder; 2],
+    /// 자갈이 닿을 수 있는 폭.
+    reach: Option<[f64; 2]>,
     clips: Vec<Instance>,
     seats: Vec<Instance>,
-    /// Around the chips, clips and seats.
-    spheres: [Sphere; 3],
+    /// Around the clips and seats.
+    spheres: [Sphere; 2],
 }
 impl Road {
-    fn new(b: &Batch, a: f64, z: f64, axis: Axis, player: bool) -> Self {
+    fn new(b: &Batch, a: f64, z: f64, axis: Axis, player: bool, ground: &Ground) -> Self {
         let center = b.coord((a + z) / 2., axis((a + z) / 2.), 0.);
         let layer = Layer::new(center, if player { 82. } else { 54. });
         let rail = rail_centre(b.course.line.train.gauge);
-        Self { player, rail, layer, chips: vec![], clips: vec![], seats: vec![], spheres: [Sphere::default(); 3] }
+        Self {
+            player,
+            rail,
+            layer,
+            cribs: vec![],
+            sides: [vec![], vec![]],
+            shoulders: ground.shoulders.clone(),
+            reach: ground.reach,
+            clips: vec![],
+            seats: vec![],
+            spheres: [Sphere::default(); 2],
+        }
     }
     /// The player's own road already has the parts there.
     fn taken(&self, position: f64) -> bool {
         !self.player && position.abs() < 2.47
     }
-    fn stone(&mut self, s: &Stone, position: f64) {
+    fn heap(&mut self, h: &Heap, position: f64) {
         if self.taken(position) {
             return;
         }
-        let mut part = s.part;
-        part.columns[3] = s.spot.seen(self.layer.center, position + s.x - s.lean, s.y);
-        s.reach.cover(&mut self.spheres[0], &part.columns[3]);
-        self.chips.push(part);
+        self.cribs.push((*h, position));
+        for side in 0..2 {
+            // 벽이나 낮은 옆 선로 앞에서 잘리는 어깨에는 돌을 놓지 않는다.
+            let room = self.reach.is_none_or(|r| r[side] > 1.95);
+            if room && self.shoulders[side].at(h.spot.d) > 0.9 {
+                self.sides[side].push((*h, position));
+            }
+        }
     }
     fn fasten(&mut self, f: &Fastening, position: f64) {
         let shared = self.taken(position);
@@ -516,42 +623,99 @@ impl Road {
                 continue;
             }
             let [seat_reach, clip_reach] = &f.reach[k % 2];
-            clip_reach.cover(&mut self.spheres[1], &at);
-            seat_reach.cover(&mut self.spheres[2], &at);
+            clip_reach.cover(&mut self.spheres[0], &at);
+            seat_reach.cover(&mut self.spheres[1], &at);
             self.seats.push(seat);
             self.clips.push(clip);
         }
     }
-    fn finish(self, dense: bool) -> Model {
-        let Self { mut layer, player, chips, clips, seats, spheres, .. } = self;
-        layer.add(if dense { &SHAPES.crushed } else { &SHAPES.stone }, chips, spheres[0], false);
+    fn finish(self, b: &Batch) -> Model {
+        let Self { mut layer, player, cribs, sides, shoulders, clips, seats, spheres, .. } = self;
+        heap_stone(&b.kit);
+        let shape = |heaps: &'static heap::Heaps, side: usize| if shoulders[side].joined { &heaps.joined } else { &heaps.shoulder };
+        let place = |center: Vector3, list: &[(Heap, f64)], side: Option<f64>| -> Vec<Instance> {
+            list.iter().map(|(h, x)| h.placed(center, *x, side.unwrap_or(if h.flip { -1. } else { 1. }))).collect()
+        };
+        if !player {
+            layer.heap(&AWAY.crib, place(layer.center, &cribs, None), 0., BESIDE_FAR);
+            for side in 0..2 {
+                layer.heap(shape(&AWAY, side), place(layer.center, &sides[side], Some([-1., 1.][side])), 0., BESIDE_FAR);
+            }
+        }
+        let mut bunches = vec![];
+        for bunch in cribs.chunk_by(|p, q| p.0.i.div_euclid(BUNCH) == q.0.i.div_euclid(BUNCH)).filter(|_| player) {
+            let h = &bunch[bunch.len() / 2].0;
+            let id = h.i.div_euclid(BUNCH);
+            let at = h.spot.at;
+            let mut part = Layer::new(v3(at[0], at[1], at[2]), AWAY_FAR);
+            let near = &NEAR[id.rem_euclid(KINDS as i64) as usize];
+            for (heaps, from, to) in [(near, 0., CLOSE), (&*AWAY, CLOSE, AWAY_FAR)] {
+                part.heap(&heaps.crib, place(part.center, bunch, None), from, to);
+                for side in 0..2 {
+                    let own: Vec<_> = sides[side].iter().filter(|p| p.0.i.div_euclid(BUNCH) == id).copied().collect();
+                    part.heap(shape(heaps, side), place(part.center, &own, Some([-1., 1.][side])), from, to);
+                }
+            }
+            bunches.push(part.model);
+        }
         // The thin loops disappear into the cast shoulders at a distance. Keep
         // them in the same near-field LOD as the loose stones, out of shadow maps.
-        layer.add(if player { &SHAPES.spring } else { &SHAPES.distant_spring }, clips, spheres[1], false);
-        layer.add(&SHAPES.seat, seats, spheres[2], true);
-        layer.model
+        layer.add(if player { &SHAPES.spring } else { &SHAPES.distant_spring }, clips, spheres[0], false);
+        layer.add(&SHAPES.seat, seats, spheres[1], true);
+        let mut out = layer.model;
+        for part in bunches {
+            out.append(0, part);
+        }
+        out
     }
 }
 /// 본선 노반의 색. 자갈 사진에 곱한다.
 pub const BED_TONE: u32 = 0xa99f92;
-/// The swept bed under one road. Returns how pale its stone is.
-fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f64; 2]>) -> f64 {
+/// 한 선로의 바닥을 깐 결과. 그 위에 놓을 돌이 쓴다.
+struct Ground {
+    /// 돌 모형의 바탕색.
+    stone: Color,
+    shoulders: [Shoulder; 2],
+    reach: Option<[f64; 2]>,
+}
+/// The swept bed under one road.
+fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f64; 2]>) -> Ground {
     let origin = (a / WEATHER_PERIOD).floor() * WEATHER_PERIOD;
     let pale = pale_stone(&b.course, (a + z) / 2.);
-    // The Gyeongin four-track section (vVKWyFbRGKY, 2155–2405 s) has a
-    // common dusty grey-brown fill. Reserve lighter stone for the north.
-    let tone = *Color::of(BED_TONE).lerp(Color::of(0xc3bfb8), pale);
-    let profile = if js::truthy(pale) {
-        BED_PROFILE.map(|[x, y, k]| [x, y, k * (1. + pale * (0.08 + 0.30 * smoothstep(x.abs(), 0.87, 1.31)))])
-    } else {
-        BED_PROFILE
-    };
+    let tone = *line_tone(&b.course).lerp(Color::of(0xc3bfb8), pale);
+    let mut shoulders = Shoulder::both(b, a, z, axis);
+    if reach.is_some() {
+        shoulders.iter_mut().for_each(|s| s.joined = false);
+    }
+    let profile = BED_PROFILE.map(|[x, y, k]| [x, y, k * (1. + pale * (0.08 + 0.30 * smoothstep(x.abs(), 0.87, 1.31)))]);
     let profile = reach.map_or(profile, |[left, right]| {
         profile.map(|[x, y, k]| {
             let end = js::max(-left, js::min(right, x));
             if end == x { [x, y, k] } else { [end, surface_height(end.abs()), k] }
         })
     });
+    // 이어진 쪽은 옆 선로의 자갈과 엇갈리는 데까지 편다.
+    let mut profile = profile.to_vec();
+    if shoulders[0].joined {
+        profile.insert(0, P3(-JOINED, -0.414, 1.));
+        profile[1][2] = 1.05;
+    }
+    if shoulders[1].joined {
+        profile.last_mut().unwrap()[2] = 1.05;
+        profile.push(P3(JOINED, -0.414, 1.));
+    }
+    let height = |d: f64, x: f64, y: f64| {
+        if x.abs() <= HEAP_PROFILE[0][0] {
+            return y;
+        }
+        let side = &shoulders[(x > 0.) as usize];
+        // 흙과 만나는 가장자리는 들쭉날쭉하다.
+        let edge = if side.joined { 0. } else { smoothstep(x.abs(), 1.5, 1.9) * 0.035 * (js::sin(d * 1.9 + x) + js::sin(d * 0.73 + 2. * x)) };
+        heap_height(x, side.at(d), side.joined) + edge
+    };
+    // 역에 선 열차의 밑은 가운데가 기름에 젖어 어둡다.
+    let oiled = [a, z].iter().any(|d| stopped(&b.course, *d) > 0.);
+    let lum = |d: f64, _: f64, _: f64| dim * if oiled { 1. - 0.16 * stopped(&b.course, d) } else { 1. };
     b.sweep_with(
         track_stone(&b.kit),
         a,
@@ -560,9 +724,18 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
         tone,
         TILE,
         1.65,
-        Sweep { shift: Some(axis), lum: Some(&|_, _, _| dim), banked: true, uv_origin: origin, ..Sweep::default() },
+        // 이어진 왼쪽이 넓어진 만큼 무늬와 침목 그늘의 자리를 되돌린다.
+        Sweep {
+            shift: Some(axis),
+            height: Some(&height),
+            lum: Some(&lum),
+            banked: true,
+            uv_origin: origin,
+            u_start: ACROSS - run_to_middle(&profile),
+            ..Sweep::default()
+        },
     );
-    if !WEB_LOOK && z > a {
+    if z > a {
         let bed = Bed::new(a, z, axis, &|d| b.frame(d).y, *tone.clone().multiply_scalar(dim * (1. + 0.08 * pale)), origin);
         let before = b.beds.borrow().clone();
         for other in &before {
@@ -571,7 +744,15 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
         }
         b.beds.borrow_mut().push(bed);
     }
-    pale
+    let mut stone = *tone.clone().multiply_scalar(dim * (1. + 0.30 * pale));
+    (stone.r, stone.g, stone.b) = (stone.r * PICTURE[0], stone.g * PICTURE[1], stone.b * PICTURE[2]);
+    Ground { stone, shoulders, reach }
+}
+/// 셰이더가 선로의 가운데로 보는 무늬의 자리(m).
+const ACROSS: f64 = 1.96815;
+/// 단면의 왼쪽 끝에서 가운데까지 단면을 따라 잰 길이.
+fn run_to_middle(profile: &[ProfilePoint]) -> f64 {
+    profile.windows(2).filter(|w| w[1][0] <= 1e-6).map(|w| js::hypot(&[w[1][0] - w[0][0], w[1][1] - w[0][1]])).sum()
 }
 
 /// Where the ballast of one road lies.
@@ -651,7 +832,7 @@ impl Bed {
                     self.tone,
                     TILE,
                     STEP,
-                    Sweep { shift: Some(&shift), height: Some(&height), banked: true, uv_origin: self.origin, u_start: 1.96815 + s * RAIL - 0.36, ..Sweep::default() },
+                    Sweep { shift: Some(&shift), height: Some(&height), banked: true, uv_origin: self.origin, u_start: ACROSS + s * RAIL - 0.36, ..Sweep::default() },
                 );
             }
         }

@@ -438,7 +438,10 @@ impl Batch {
     /// `box` with the angles `ry, rx, rz`.
     pub fn box_r<'a>(&self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, c: impl Into<Shade<'a>>, ry: f64, rx: f64, rz: f64) {
         let c = Color::of(c);
-        self.place_r(&UNITS.unit_box, key, d, x, y, w, h, l, c, ry, rx, rz);
+        // 옆 선로의 콘크리트 침목도 본선과 같은 꼴이다. 네모난 상자로 놓던 것을 여기서 한 번에 바꾼다.
+        let sleeper = !crate::material::WEB_LOOK && key == Mat::SLEEPER && h == 0.18 && js::abs(w - 2.47) < 0.03;
+        let shape = if sleeper { super::ballast::concrete_tie() } else { &UNITS.unit_box };
+        self.place_r(shape, key, d, x, y, w, h, l, c, ry, rx, rz);
         if h < 0.16 && ry == 0. && rx == 0. && rz == 0. {
             self.light(key, c, Lamp { d, x, y: y - h / 2., w, l });
         }
