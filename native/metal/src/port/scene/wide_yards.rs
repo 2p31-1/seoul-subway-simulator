@@ -42,6 +42,24 @@ const BYEONGJEOM: &[&[f64]] = &[
     &[-182.5, 13.4, 18.], &[-132.5, 14.5, 19.2], &[-82.5, 15.2, 19.9], &[-32.5, 15.2, 20.], &[17.5, 15.1, 20.], &[67.5, 15., 20.],
     &[117.5, 14.2, 19.3],
 ];
+/// 두정의 섬 사이에서 하행 쪽 대피선과 경부 본선 사이를 달리는 측선(OSM 624334366). 양옆과 3.3~5.3 m 떨어져 본선의
+/// 여유 안이지만 실제로 있는 선로라, 지도의 자리에 그대로 놓는다. 두 끝은 대피선에 붙는다.
+const DUJEONG_MIDDLE: [P2; 8] = [
+    [15070., 80713.1], [15075.4, 80773.1], [15086.5, 80872.], [15097.9, 81004.], [15103.8, 81096.4], [15112.6, 81214.4], [15129., 81449.6],
+    [15140.1, 81625.6],
+];
+/// 대피선에서 3 m 넘게 떨어진 두 끝의 z. 그 너머는 분기기라 갈라지는 선로가 그린다.
+const DUJEONG_APART: P2 = [80748., 81592.];
+type P2 = [f64; 2];
+fn on_dujeong_middle([x, z, u, v]: [f64; 4]) -> bool {
+    let on = |x: f64, z: f64| {
+        z > DUJEONG_APART[0] - 0.1 && z < DUJEONG_APART[1] + 0.1 && DUJEONG_MIDDLE.windows(2).any(|w| {
+            let t = (z - w[0][1]) / (w[1][1] - w[0][1]);
+            (0. ..=1.).contains(&t) && js::abs(w[0][0] + (w[1][0] - w[0][0]) * t - x) < 0.3
+        })
+    };
+    on(x, z) && on(u, v)
+}
 struct Plan {
     roads: &'static [&'static [f64]],
     // Outer roads: the open-line spacing, the station's, and where it changes.
@@ -361,6 +379,9 @@ pub fn wide_row(c: &Course, row: [f64; 4]) -> Option<([f64; 4], bool)> {
         return four_row(c, row, plan, &at);
     }
     let plan = at.plan?;
+    if at.st.stop.code == "P168" && on_dujeong_middle(row) {
+        return Some((row, true));
+    }
     if at.st.stop.code == "P155" && at.t > LAST && at.t < JOINED {
         let inner = siding_at(c, at.d);
         let (near, far) = (at.x - inner, far_siding_at(c, at.d) - at.x);
@@ -624,6 +645,24 @@ mod low_tests {
             }
         }
         assert!(seen >= 16, "{seen}");
+    }
+
+    /// 두정의 가운데 측선은 구내의 표가 끝나는 자리에서 끊기지 않고 두 끝의 분기기까지 이어진다.
+    #[test]
+    fn the_middle_siding_of_dujeong_runs_from_end_to_end() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let yards = crate::seoul::pack::yards();
+        let rows: Vec<[f64; 4]> = yards.values().flat_map(|r| r.iter()).copied().filter(|r| on_dujeong_middle(*r)).collect();
+        let (low, high) = rows.iter().fold((f64::INFINITY, 0.), |(l, h), r| (js::min(l, js::min(r[1], r[3])), js::max(h, js::max(r[1], r[3]))));
+        let long: f64 = rows.iter().map(|r| js::hypot(&[r[2] - r[0], r[3] - r[1]])).sum();
+        println!("{} 칸, z {low}~{high}, {long:.1} m", rows.len());
+        assert!(low < DUJEONG_APART[0] + 20. && high > DUJEONG_APART[1] - 20., "{low} {high}");
+        assert!(js::abs(long - js::hypot(&[high - low, 60.])) < 12., "빠지거나 겹친 칸: {long}");
+        for c in db.trunk("K1S") {
+            for row in &rows {
+                assert_eq!(wide_row(&c, *row), Some((*row, true)), "{}", c.dir);
+            }
+        }
     }
 
     /// 천안의 낮은 섬 한가운데는 섬 위이고, 섬 옆의 선로와 두 끝 너머는 아니다.
