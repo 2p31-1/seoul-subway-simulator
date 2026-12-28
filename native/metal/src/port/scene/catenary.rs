@@ -221,15 +221,17 @@ fn attachment(c: &Course, d: f64, axis: f64) -> Attachment {
         _ => 0.51,
     };
     // 높은 빔 위의 틀에 매달린 급전선. 빔 윗면에서 0.8 m쯤이라는 것은 사진에서 어림했다(26717).
-    let height = if (kind == SupportType::Crossbeam || kind == SupportType::Low && frames_at_platform(c, d)) && tall_beams(c, d) {
+    let [tall, low] = [frames_at_platform(c, d) && tall_beams(c, d), low_frames(c, d)].map(|on| on && kind == SupportType::Low);
+    let height = if tall || kind == SupportType::Crossbeam && tall_beams(c, d) {
         8.6
-    } else if kind == SupportType::Low && low_frames(c, d) {
+    } else if low {
         feeder_height(SupportType::Tube)
     } else {
         feeder_height(kind)
     };
     // 외기둥에서는 전주 쪽에, 빔 위의 틀에서는 선로 위나 두 선로의 가운데에 걸린다.
-    let offset = if height > beam_level(c, d, kind) && !own_masts(c, d, kind) { on_the_beam(c, d, axis) } else { side * reach };
+    let framed = tall || low || height > beam_level(c, d, kind) && !own_masts(c, d, kind);
+    let offset = if framed { on_the_beam(c, d, axis) } else { side * reach };
     Attachment { offset, height, return_offset: 0. }
 }
 /// 승강장 옆에서도 급전선이 빔 위의 틀에 걸리는 역: 세류(53648), 송탄(19089), 평택지제(20280), 평택(25519). 빔은 지붕보다 높다.
