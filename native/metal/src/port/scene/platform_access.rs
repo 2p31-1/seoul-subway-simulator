@@ -419,64 +419,69 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
     let side = st.side;
     // The edge the train stops at, and the way from it onto the platform.
     let face = far.unwrap_or(Face { x: side * st.edge, s: side });
-    let mut routes: Vec<PlatformExit> = vec![];
-    let mut treads: Vec<Tread> = boxes.iter().filter_map(|call| tread(call, if moving { 0.93 } else { 0.97 })).collect();
     let ground = ground_gate(c, st).filter(|gate| side == gate.town);
-    if ground.is_some() {
-        treads.clear();
-    }
-    treads.retain(|t| {
-        let behind = match far {
-            Some(Face { x, s }) => s * (t.x - x) >= t.w / 2. - 0.14,
-            None => side * t.x >= st.edge + t.w / 2. - 0.14,
-        };
-        behind && js::abs(t.d - st.d) < st.half + 30.
-    });
-    for &start in &treads {
-        if js::abs(start.y - f) > 0.24 || start.l > 0.6 {
-            continue;
+    // Ways up on steps at least this wide.
+    let flights = |least: f64| {
+        let mut routes: Vec<PlatformExit> = vec![];
+        if ground.is_some() {
+            return routes;
         }
-        for dir in [-1., 1.] {
-            let (mut last, mut steps, mut slope) = (start, 1., 0.);
-            while steps < 80. {
-                let prev = last;
-                let next = treads.iter().find(|t| {
-                    let delta = t.y - prev.y;
-                    js::abs((t.d - prev.d) * dir - (prev.l + t.l) / 2.) < 0.047
-                        && js::abs(t.x - prev.x) < 0.065
-                        && js::abs(t.w - prev.w) < 0.045
-                        && js::abs(delta) > 0.07
-                        && js::abs(delta) < 0.23
-                        && (!js::truthy(slope) || js::abs(delta - slope) < 0.018)
-                });
-                let Some(&next) = next else { break };
-                slope = next.y - last.y;
-                last = next;
-                steps += 1.;
+        let mut treads: Vec<Tread> = boxes.iter().filter_map(|call| tread(call, least)).collect();
+        treads.retain(|t| {
+            let behind = match far {
+                Some(Face { x, s }) => s * (t.x - x) >= t.w / 2. - 0.14,
+                None => side * t.x >= st.edge + t.w / 2. - 0.14,
+            };
+            behind && js::abs(t.d - st.d) < st.half + 30.
+        });
+        for &start in &treads {
+            if js::abs(start.y - f) > 0.24 || start.l > 0.6 {
+                continue;
             }
-            if steps >= 6. && js::abs(last.y - f) > 0.8 {
-                let dir = js::sign(last.d - start.d);
-                let d = start.d - dir * start.l * 0.5;
-                let end_d = last.d + dir * last.l * 0.5;
-                if routes
-                    .iter()
-                    .any(|r| js::abs(r.d - d) < 1. && js::abs(r.x - start.x * c.layout_sign(d)) < 0.6)
-                {
-                    continue;
+            for dir in [-1., 1.] {
+                let (mut last, mut steps, mut slope) = (start, 1., 0.);
+                while steps < 80. {
+                    let prev = last;
+                    let next = treads.iter().find(|t| {
+                        let delta = t.y - prev.y;
+                        js::abs((t.d - prev.d) * dir - (prev.l + t.l) / 2.) < 0.047
+                            && js::abs(t.x - prev.x) < 0.065
+                            && js::abs(t.w - prev.w) < 0.045
+                            && js::abs(delta) > 0.07
+                            && js::abs(delta) < 0.23
+                            && (!js::truthy(slope) || js::abs(delta - slope) < 0.018)
+                    });
+                    let Some(&next) = next else { break };
+                    slope = next.y - last.y;
+                    last = next;
+                    steps += 1.;
                 }
-                routes.push(PlatformExit {
-                    d,
-                    x: start.x * c.layout_sign(d),
-                    y: f,
-                    end_d,
-                    end_x: last.x * c.layout_sign(end_d),
-                    end_y: last.y,
-                    width: start.w,
-                    steps,
-                });
+                if steps >= 6. && js::abs(last.y - f) > 0.8 {
+                    let dir = js::sign(last.d - start.d);
+                    let d = start.d - dir * start.l * 0.5;
+                    let end_d = last.d + dir * last.l * 0.5;
+                    if routes
+                        .iter()
+                        .any(|r| js::abs(r.d - d) < 1. && js::abs(r.x - start.x * c.layout_sign(d)) < 0.6)
+                    {
+                        continue;
+                    }
+                    routes.push(PlatformExit {
+                        d,
+                        x: start.x * c.layout_sign(d),
+                        y: f,
+                        end_d,
+                        end_x: last.x * c.layout_sign(end_d),
+                        end_y: last.y,
+                        width: start.w,
+                        steps,
+                    });
+                }
             }
         }
-    }
+        routes
+    };
+    let mut routes = flights(if moving { 0.93 } else { 0.97 });
     if routes.is_empty() && st.siding.as_deref() != Some("bypass") {
         // Terminal hall behind Incheon's staggered buffer stops, the west
         // elevator lobby at Guil, and the flat Namwirye ticket hall.
@@ -587,6 +592,11 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
             _ => {}
         }
         }
+    }
+    // Where nothing else leads away, narrow escalators do: four side by side at Dangsan, the pairs
+    // of the airport maglev, Jinjeop.
+    if routes.is_empty() && !WEB_LOOK {
+        routes = flights(0.6);
     }
     // Keep the face next to the running track, excluding the opposite
     // platform and parallel islands in the same station batch.

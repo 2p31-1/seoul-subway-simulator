@@ -14,6 +14,8 @@ use crate::material::Mat;
 // Hanyang Univ. at Ansan. OSM 504324535 (brick hall), 842930002
 // (platform link), 498614226 (plaza stairs) and 700446438 (road crossing).
 // Heights, stairs and cladding are estimated from exterior photographs.
+/// Half the length of the passage over the tracks, along the line.
+pub const PASSAGE: f64 = 7.9;
 /// Depth of the house over the foot of the stairs.
 const HOUSE: f64 = 6.;
 /// Height of the eaves of the house at Hanyang University at Ansan.

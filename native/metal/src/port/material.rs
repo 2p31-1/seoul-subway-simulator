@@ -402,6 +402,9 @@ pub struct Surfaces {
     /// A batch that found a sign with `has` can own it later.
     building: AtomicUsize,
     unused: Mutex<Vec<Mat>>,
+    /// How often something was removed. The models go first and their signs
+    /// then, so the renderer has to look once more.
+    removals: AtomicU64,
     /// For `WeakMap<Surfaces, …>`.
     pub memo: crate::memo::Memo,
 }
@@ -577,7 +580,10 @@ impl Surfaces {
         if let Some(entry) = items.get_mut(&key) {
             match entry.users {
                 0 => {}
-                1 if self.building.load(Ordering::SeqCst) == 0 => drop(items.remove(&key)),
+                1 if self.building.load(Ordering::SeqCst) == 0 => {
+                    items.remove(&key);
+                    self.removals.fetch_add(1, Ordering::Release);
+                }
                 1 => {
                     entry.users = 0;
                     self.unused.lock().unwrap().push(key);
@@ -596,6 +602,10 @@ impl Surfaces {
         for key in keys {
             items.remove(key);
         }
+        self.removals.fetch_add(1, Ordering::Release);
+    }
+    pub fn removals(&self) -> u64 {
+        self.removals.load(Ordering::Acquire)
     }
 }
 /// Held by a batch while it is filled.
@@ -613,6 +623,7 @@ impl Drop for Building {
             for key in kit.unused.lock().unwrap().drain(..) {
                 if items.get(&key).is_some_and(|e| e.users == 0) {
                     items.remove(&key);
+                    kit.removals.fetch_add(1, Ordering::Release);
                 }
             }
         }
@@ -632,8 +643,9 @@ fn a_sign_found_by_a_batch_stays() {
     assert!(kit.has(key));
     let batch = kit.build();
     kit.drop_sign(key);
+    let before = kit.removals();
     drop(batch);
-    assert!(!kit.has(key));
+    assert!(!kit.has(key) && kit.removals() > before);
 }
 
 #[test]

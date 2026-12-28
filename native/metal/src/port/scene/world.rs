@@ -79,6 +79,8 @@ use super::wayside::{Lamps, Sight};
 use super::weather::{Cover, GroundCover, WeatherEffects, WeatherFrame, bridge_cover};
 use super::windscreen::{Drops, Shower, Windscreen};
 use crate::course::{Course, Platform};
+use crate::js;
+use crate::scene::lane_station::prepare;
 use crate::drive::wiper::Speed;
 use crate::geom::{Color, Vector3, v3};
 use crate::lines::{Network, smoothstep};
@@ -240,7 +242,12 @@ pub struct RailWorld {
     /// Since the last frame.
     strolled: bool,
     loaded: bool,
+    /// Stations up to here along the way have been prepared, by the thread that may still be at it.
+    prepared: (f64, Option<std::thread::JoinHandle<()>>),
 }
+
+/// How far ahead `prepare` looks: some minutes, so that no station has to wait for it.
+const PREPARED: f64 = 6000.;
 
 /// Threads that build. The rest of the machine draws and plays.
 fn threads() -> usize {
@@ -360,6 +367,7 @@ impl RailWorld {
             strolled: false,
             beside: None,
             loaded: false,
+            prepared: (f64::NEG_INFINITY, None),
             course,
             kit,
         };
@@ -948,6 +956,14 @@ impl RailWorld {
         }
         self.rivers.light(&self.kit, sim.elapsed, self.day, prefs.weather);
 
+        // The first station with trains of another line takes seconds to work out.
+        if self.loaded && d + PREPARED / 2. > self.prepared.0 && self.prepared.1.as_ref().is_none_or(|t| t.is_finished()) {
+            let from = js::max(self.prepared.0, d);
+            let near = move |st: &&Platform| st.d > from && st.d <= d + PREPARED;
+            let list: Vec<Platform> = c.stations.iter().filter(near).cloned().collect();
+            let course = course.clone();
+            self.prepared = (d + PREPARED, Some(std::thread::spawn(move || list.iter().for_each(|st| prepare(&course, st)))));
+        }
         // A station must be there when the train is about to enter it.
         let late = self.stream.stations().iter().any(|&i| self.work.waits_for(Key::Station(i)) && urgent(&c.stations[i], d, true));
         self.collect(until.or(late.then_some(Rank::Station)), sink);

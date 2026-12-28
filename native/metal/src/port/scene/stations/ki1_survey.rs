@@ -122,10 +122,14 @@ fn smoke_curtain(side: &Side) {
     /// From the edge of the opening, and the camera from the glass.
     const OUT: f64 = 0.3;
     const AWAY: f64 = 0.9;
+    /// From the ends of the opening. Any closer, and somebody on the way down meets
+    /// the foot of the glass with the head.
+    const END: f64 = 1.1;
     let &Side { b, line, x, width, roof, bank, inner, .. } = side;
     let u = inner - OUT;
     for k in [-1., 1.] {
-        let (from, to) = (k * bank - MOUTH - OUT, k * bank + MOUTH + OUT);
+        let end = MOUTH + if WEB_LOOK { OUT } else { END };
+        let (from, to) = (k * bank - end, k * bank + end);
         let (d, long) = (line.at((from + to) / 2.), to - from);
         b.box_(Mat::GLASS, d, x(u), roof - DEEP / 2., 0.012, DEEP - 0.04, long, 0xc6d2d1);
         for h in [0.025, DEEP] {

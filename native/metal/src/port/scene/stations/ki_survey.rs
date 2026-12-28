@@ -214,7 +214,8 @@ pub fn platform(side: &Side, id: &str) {
             write(p, "7", 868., 107., 62., 60., "#ffffff", 700);
             arrow(p, 966., 104., 54., 0., "#ffffff");
         });
-        for t in [-37.4, -13.6, 13.6, 37.4] {
+        // Any further over the stairs, and somebody on the way down meets them with the head.
+        for t in [-38.6, -12.4, 12.4, 38.6] {
             hang_deep(b, at(t), side.x, roof, [width - 0.92, 1.7, f + 2.75, 0.345], [key; 2], 0x2b2a26, 0.15);
         }
     }
