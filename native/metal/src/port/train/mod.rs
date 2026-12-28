@@ -13,6 +13,7 @@ pub mod carriage_map;
 pub mod carriage_signs;
 pub mod cctv;
 pub mod coatings;
+pub(crate) mod collector;
 pub mod conventional;
 pub mod crew_window;
 pub mod cushion_data;

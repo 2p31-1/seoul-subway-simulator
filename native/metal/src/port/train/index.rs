@@ -3,7 +3,8 @@
 use super::automated::{automated_end, open_end};
 use super::cab::{cab_position, driver_cab, master_handle, master_position, rotary_handle, rotary_position};
 use super::coatings::{Canvases, Coatings, make_coatings};
-use super::equipment::{equipment, pantograph};
+use super::collector;
+use super::equipment::{equipment, pantograph, pantograph_parts};
 use super::fleet::{TrainSpec, get_train_spec};
 use super::geometry::{CoachBuffers, CoachMesh, clamp};
 use super::handle_layout::{HandleLayout, handle_angle, handle_layout};
@@ -223,6 +224,8 @@ fn has_cover(f: &TrainSpec) -> bool {
 pub struct Train {
     pub spec: TrainSpec,
     pub coatings: Coatings,
+    /// 높이가 바뀌는 계통만 량 번호, 두 팔과 머리의 노드, 마지막 접촉 높이를 보관한다.
+    pickups: Vec<(usize, [usize; 3], f64)>,
     /// Lead-car eye positions, looking in the direction of travel.
     pub cab: Vector3,
     pub passenger: Vector3,
@@ -332,13 +335,20 @@ pub fn make_train(
     let coatings = make_coatings(kit, id, &spec, canvases);
     let f = &spec;
     let cars = f.count as usize;
-    let (model, bodies, saloon) = std::thread::scope(|s| {
+    let (model, bodies, pickups, saloon) = std::thread::scope(|s| {
         let body = |role| s.spawn(move || parts(build_coach(f, role, false, distant)));
         let [lead, coach, rear] = [Role::Lead, Role::Coach, Role::Rear].map(body);
         let saloon = (!distant).then(|| s.spawn(|| saloon(f, Role::Lead, &coatings)));
         let [lead, coach, rear] = [lead, coach, rear].map(|t| t.join().unwrap());
         let keys = &coatings;
-        let collector = (f.wire != 0.).then(|| parts(mesh(|m| pantograph(m, f))));
+        let articulated = f.wire != 0. && collector::variable(code);
+        let fixed = (f.wire != 0. && !articulated).then(|| parts(mesh(|m| pantograph(m, f))));
+        let moving = articulated.then(|| {
+            let shapes: [_; 4] = std::array::from_fn(|_| CoachMesh::new(false, false, false));
+            pantograph_parts(shapes.each_ref(), f);
+            shapes.map(|m| parts(m.take()))
+        });
+        let mut pickups = vec![];
         let mut model = Model::default();
         let mut bodies = vec![];
         for i in 0..cars {
@@ -363,7 +373,7 @@ pub fn make_train(
                 add(&mut model, car, keys, &parts(mesh(|m| woojin_numbers(m, f, i as f64))), false);
             }
             let powered = if f.code == "K5" { line_five_collector(&f.number, i as f64) } else { i % 3 == 1 && i < cars - 1 };
-            if let Some(collector) = collector.as_ref().filter(|_| powered) {
+            if let Some(collector) = fixed.as_ref().filter(|_| powered) {
                 let turned = f.code == "K5" && f.number == "5001";
                 let node = self::facing(&mut model, car, turned);
                 // A clone in three.js loses its material for shadows.
@@ -371,8 +381,21 @@ pub fn make_train(
                     model.draws[draw].depth = None
                 }
             }
+            if let Some([base, lower, upper, head]) = moving.as_ref().filter(|_| powered) {
+                let first = model.draws.len();
+                add(&mut model, car, keys, base, false);
+                let nodes = [lower, upper, head].map(|shape| {
+                    let node = model.node(car, Matrix4::new());
+                    add(&mut model, node, keys, shape, false);
+                    node
+                });
+                for draw in &mut model.draws[first..] {
+                    draw.depth = None;
+                }
+                pickups.push((i, nodes, f.wire));
+            }
         }
-        (model, bodies, saloon.map(|t| t.join().unwrap()))
+        (model, bodies, pickups, saloon.map(|t| t.join().unwrap()))
     });
     let front = Front::new(&model, saloon.as_ref());
     let mut plain: [(Vec<Ajar>, [f64; 2]); 3] = Default::default();
@@ -381,6 +404,7 @@ pub fn make_train(
         plain[kind as usize].0 = ajar(&model, bodies[car].clone(), kind == Role::Rear);
     }
     Train {
+        pickups,
         cab: cab_position(f),
         // Standing at the last vestibule, just inside the doorway,
         // keeps the near straps and hanging cards at the scale of the real car.
@@ -602,6 +626,18 @@ impl Train {
         {
             sink.set_transform(id, 1, &world);
         }
+    }
+    /// 차체를 놓은 다음 집전장치만 움직인다. 높이가 같은 동안에는 장면을 갱신하지 않는다.
+    pub fn touch(&mut self, sink: &mut dyn SceneSink, car: usize, wire: f64) {
+        let Stage::Shown(id) = self.shells else { return };
+        let Some((_, nodes, last)) = self.pickups.iter_mut().find(|p| p.0 == car) else { return };
+        if (*last - wire).abs() < 1e-7 {
+            return;
+        }
+        for (node, turn) in nodes.iter().zip(collector::transforms(&self.spec, wire)) {
+            sink.set_transform(id, *node, &turn);
+        }
+        *last = wire;
     }
     /// An interior that the renderer does not have yet.
     pub fn interior(&self, role: Role) -> Option<&Model> {
@@ -853,6 +889,31 @@ mod tests {
         fn set_instance_count(&mut self, _: ModelId, _: usize, _: usize) {}
         fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
         fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
+    }
+    #[test]
+    fn both_the_player_and_the_opposing_train_follow_the_height_profile() {
+        for (code, distant) in [("K1G", false), ("KoS", true)] {
+            let (kit, mut stage) = (Surfaces::default(), Stage::default());
+            let mut train = make_train(&kit, "wire", code, get_train_spec(code, None), &blank(), distant);
+            train.show(&mut stage);
+            let super::Stage::Shown(id) = train.shells else { panic!() };
+            assert!(!train.pickups.is_empty());
+            for (car, [_, _, head], _) in train.pickups.clone() {
+                let world = *Matrix4::new().make_translation(0., 2., car as f64 * 20.);
+                train.place(&mut stage, car, world);
+                for wire in [4.60, 4.75, 4.91, 5.08, 4.60] {
+                    train.touch(&mut stage, car, wire);
+                    let model = &stage.models[id.0 as usize];
+                    assert_eq!(model.world(car + 1), world);
+                    let top = model.draws.iter().filter(|d| d.node == head).map(|d| {
+                        let mut bounds = d.shape.bounding_box();
+                        bounds.apply_matrix4(model.world(head));
+                        bounds.max.y
+                    }).fold(f64::NEG_INFINITY, f64::max);
+                    assert!((top - 2. - wire).abs() < 1e-5, "{code} {car} {wire} {top}");
+                }
+            }
+        }
     }
     /// Somebody walks to the end of the train and back, and sees the next car
     /// furnished before they are in it.
