@@ -26,6 +26,7 @@ struct Probe {
     rails: usize,
     draws: usize,
     largest: usize,
+    unused_group_errors: usize,
 }
 
 impl SceneSink for Probe {
@@ -46,18 +47,33 @@ impl SceneSink for Probe {
             assert!(finite(&d.instances), "draw {id} instances");
             match &d.shape {
                 Shape::Coach(g) => {
+                    assert!(d.group.is_none(), "draw {id}: coach has no material groups");
                     self.coaches += 1;
                     if shapes.insert(Arc::as_ptr(g).cast::<()>()) {
                         bytes += buffers(&g.vertices, &g.indices, |v| v.position);
                     }
                 }
                 Shape::Standard(g) => {
-                    if shapes.insert(Arc::as_ptr(g).cast::<()>()) {
+                    let first = shapes.insert(Arc::as_ptr(g).cast::<()>());
+                    if first || d.group.is_some() {
                         let data = g.whole();
-                        bytes += buffers(&data.vertices, &data.indices, |v| v.position);
                         let len = if data.indices.is_empty() { data.vertices.len() } else { data.indices.len() };
-                        for group in &data.groups {
+                        // 같은 형상을 공유해도 실제로 그릴 범위는 draw마다 다르다.
+                        if let Some(k) = d.group {
+                            let group = g.groups.get(k).unwrap_or_else(|| panic!("draw {id}: missing group {k}"));
                             assert!(group.start <= len && group.count <= len - group.start, "draw {id}: {group:?} of {len}");
+                        }
+                        if first {
+                            bytes += buffers(&data.vertices, &data.indices, |v| v.position);
+                            // 선택하지 않은 범위의 오류도 실패로 센다. 뒤늦게 도착하는 모형까지 살핀 뒤 판정한다.
+                            for (k, group) in data.groups.iter().enumerate() {
+                                if group.start > len || group.count > len - group.start {
+                                    self.unused_group_errors += 1;
+                                    if self.unused_group_errors <= 8 {
+                                        eprintln!("model {} draw {id} group {k}: {group:?} of {len}", self.stage.calls.inserted);
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -159,6 +175,7 @@ fn start(code: &str, dir: f64) {
         probe.largest
     );
     world.dispose(&mut probe);
+    assert_eq!(probe.unused_group_errors, 0, "{at}: unused material groups outside geometry");
 }
 
 #[test]
@@ -176,4 +193,17 @@ fn gyulhyeon_towards_bakchon() {
 #[test]
 fn arts_center_underground() {
     start("I125", 1.);
+}
+
+#[test]
+fn gyulhyeon_towards_gyeyang() {
+    start("I111", -1.);
+}
+#[test]
+fn bakchon_towards_gyulhyeon() {
+    start("I112", -1.);
+}
+#[test]
+fn ara_towards_gyeyang() {
+    start("I109", 1.);
 }
