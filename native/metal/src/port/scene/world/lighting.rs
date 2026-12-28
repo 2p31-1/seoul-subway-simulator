@@ -353,11 +353,16 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     // floor (medians 0.49 and 0.53). The hall is wide and its fittings shine down,
     // so less light comes back up than on a platform.
     let returned = if WEB_LOOK || !korea { 0. } else { 0.38 * inside };
+    // The sun stands at 38 degrees, where the picture of the sky has it, so the ground takes a
+    // fifth less of its light than from the higher sun of the web. Part of that comes back from
+    // the sun and part from the sky. 287 frames filmed from the fronts of trains by day have
+    // medians of 47, 117 and 183 at a tenth, half and three quarters; this gave 39, 108 and 172.
+    let (high, wide) = if surface && day == LightMode::Day && !WEB_LOOK { (1.12, 1.16) } else { (1., 1.) };
     let ambient = Ambient {
         sky: palette.sky_light,
         ground: *palette.ground_light.clone().lerp(palette.pale_floor, js::max(fittings, room)).multiply_scalar(1. - returned),
         intensity: mix(
-            0.091 + mix(0.58, scattered, fittings) * interior + if surface { 1.15 } else { 0.99 } * exterior_light * (1. - 0.44 * roof),
+            0.091 + mix(0.58, scattered, fittings) * interior + if surface { 1.15 * wide } else { 0.99 } * exterior_light * (1. - 0.44 * roof),
             1.25,
             room,
         ),
@@ -378,7 +383,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     let slant = mix(12., 2.6, fittings) * scale;
     let direct = Sun {
         color: *palette.overhead.clone().lerp(sunlight, outside),
-        intensity: (0.05 + mix(1.42, overhead, fittings) * interior + if surface { 1.97 } else { 2.46 } * exterior_light) * (1. - 0.94 * roof),
+        intensity: (0.05 + mix(1.42, overhead, fittings) * interior + if surface { 1.97 * high } else { 2.46 } * exterior_light) * (1. - 0.94 * roof),
         position: if surface && !WEB_LOOK {
             // 그림자 지도의 깊이가 그대로 맞게 웹의 빛과 같은 거리에 둔다.
             let far = js::hypot(&[slant, 22. * scale, slant]);
