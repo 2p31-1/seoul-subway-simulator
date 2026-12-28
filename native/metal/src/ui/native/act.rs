@@ -28,6 +28,7 @@ pub enum Act {
     DoorAuto,
     Headlight,
     Foglight,
+    CabLamp,
     Wiper,
     Door,
     Ato,

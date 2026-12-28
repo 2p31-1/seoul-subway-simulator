@@ -122,6 +122,7 @@ pub enum Part {
     AutoDoors,
     Headlight,
     Foglight,
+    CabLamp,
     Wiper,
     Assist,
     Regen,
@@ -1860,10 +1861,11 @@ impl Build<'_> {
                         tile(Part::AutoDoors, "DoorOpen", "자동문", t.auto_doors),
                         tile(Part::Headlight, "Sun", "전조등", t.headlight),
                         tile(Part::Foglight, "CloudFog", "안개등", t.foglight),
+                        tile(Part::CabLamp, "Lamp", "실내등", t.cab_lamp),
                         tile(Part::Wiper, "Wiper", if at.w < 290. { wiper.short() } else { wiper.name() }, wiper.on()),
                         tile(Part::Assist, "CircleCheck", "제동 보조", t.driver_assist),
                     ];
-                    self.tiles(list, 5, 4., at);
+                    self.tiles(list, 6, 4., at);
                 }
                 Block::Brakes => self.brakes(Area { y: at.y + lift, h: at.h - lift, ..at }, ride),
                 Block::Changeover => {

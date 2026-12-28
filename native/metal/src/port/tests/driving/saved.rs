@@ -313,3 +313,23 @@ fn a_trip_in_the_rain_goes_on_with_washed_rails() {
     assert_eq!(next.sim.flats, 12.5);
     assert!(next.sim.adhesion.unwrap().fallen > 1.);
 }
+
+#[test]
+fn the_lamp_of_the_cab_goes_out_with_the_departure_and_keeps_its_switch() {
+    let pick = pick("K1", "종각", 1.);
+    let mut s = begin(&pick, Mode::Drive).sim;
+    assert!(s.cab_lamp());
+    // Left alone, it is not among what is saved.
+    assert!(!write(&s, &pick).contains("cabSwitch"));
+    s.phase = Phase::Driving;
+    s.distance_travelled = 40.;
+    assert!(!s.cab_lamp());
+    // It stays out at the next platform.
+    s.phase = Phase::Open;
+    assert!(!s.cab_lamp());
+    let mut s = begin(&pick, Mode::Drive).sim;
+    s.cab_switch = Some(false);
+    let back = resume(&write(&s, &pick), Mode::Drive, &pick).unwrap();
+    assert_eq!(back.cab_switch, Some(false));
+    assert!(!back.cab_lamp());
+}

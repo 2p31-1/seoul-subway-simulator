@@ -388,39 +388,46 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         (v3(a.x, a.y + sy, a.z), v3(b.x, b.y + ey, b.z))
     };
     let Lamps { headlight, foglight } = lamps;
-    let (position, target) = aimed(head + 0.33, head + 29., 2.6, 1.35);
+    // Nothing returns the light of a beam in the open at night.
+    let open = if night && !WEB_LOOK { outside } else { 0. };
+    let (position, target) = aimed(head + 0.33, head + 29., 2.6, mix(1.35, 0.6, open));
     // In a tunnel the beam of the real trains still shows the walls far ahead. It is
     // as strong as before 8 m from the lamp and twice as strong at 100 m. In the
     // open nothing returns the light. With the tunnel's value the masts and screen
     // doors 20 to 100 m ahead burnt out to one white glow in the middle of the
-    // windscreen. Night footage from the front of Incheon Line 2 (CzhLxpfevx8, 762
-    // to 861 s) shows the near railing pale and the far one fading into the dark.
-    // An estimate.
-    let decay = if WEB_LOOK { 1.23 } else { mix(0.95, 1.6, if night { outside } else { 0. }) };
+    // windscreen. In night footage from the front of Incheon Line 2 (CzhLxpfevx8, 762
+    // to 861 s) the near railing reads 166 to 196 of 255, the slab 121 to 171, and the
+    // far railing fades into the dark. The strength, the narrower cone and its lower
+    // aim are fitted to that by calculation: a zinc mast 15 m ahead near 200, one
+    // 45 m ahead near 100. Estimates.
+    let decay = if WEB_LOOK { 1.23 } else { mix(0.95, 1.6, open) };
     let reach = js::pow(8., decay - 1.23);
     let lamp = Spot {
         color: palette.lamp,
-        intensity: if headlight { reach * mix(132. - 74. * station, if night { 124. } else { 8. }, outside) } else { 0. },
+        intensity: if headlight { mix(reach * mix(132. - 74. * station, if night { 124. } else { 8. }, outside), 40., open) } else { 0. },
         position,
         target,
         // The cone is cut off where little of it is left.
         distance: if WEB_LOOK { 147. } else { 260. },
-        angle: 0.38,
-        penumbra: 0.64,
+        angle: mix(0.38, 0.36, open),
+        penumbra: mix(0.64, 0.85, open),
         decay,
     };
     // Reuse the lower, wider cone for warm, short-range fog illumination.
-    // Keeping the number of lights constant avoids a shader rebuild.
-    let (position, target) = aimed(head + 0.53, head + 12., 1.37, 0.67);
+    // Keeping the number of lights constant avoids a shader rebuild. In the open at
+    // night it falls on the track from higher up, or the sleepers, which it only
+    // grazes, would be black before the masts beside them are no longer white.
+    let low = if foglight { 0. } else { open };
+    let (position, target) = aimed(head + 0.53, head + mix(12., 20., low), mix(1.37, 4.6, low), mix(0.67, 0., low));
     let fill = Spot {
         color: if foglight { palette.foglight } else { palette.headlight },
-        intensity: if headlight { mix(63. - 26. * station, if night { 51. } else { 4. }, outside) } else { 0. }
+        intensity: if headlight { mix(63. - 26. * station, if night { mix(20., 50., low) } else { 4. }, outside) } else { 0. }
             + if foglight { 94. } else { 0. },
         position,
         target,
         distance: if foglight { 37. } else { 78. },
-        angle: if foglight { 1.04 } else { 0.72 },
-        penumbra: 0.86,
+        angle: if foglight { 1.04 } else { mix(0.72, 0.3, low) },
+        penumbra: mix(0.86, 0.8, low),
         decay: 1.48,
     };
     // Recycle a fitting only where its falloff is zero on BOTH ends.
@@ -527,6 +534,20 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
 }
 
 impl Lighting {
+    /// How bright the walls of the cab are, 0 to 1, by its own lamp or by what falls
+    /// in through the windows: the day, or the lamps of a platform. That drivers run
+    /// with the lamp off at night and in tunnels is an estimate.
+    pub fn cab(&self, day: LightMode, lamp: bool) -> f64 {
+        if lamp || WEB_LOOK {
+            return 1.;
+        }
+        let sky = match day {
+            LightMode::Day => 1.,
+            LightMode::Dusk => 0.5,
+            LightMode::Night => 0.,
+        };
+        js::max(self.outside * sky, 0.2 * self.station)
+    }
     /// `Traffic.beam` as of this frame.
     pub fn oncoming(&mut self, beam: Option<Beam>) {
         let at = |p: [f64; 3]| v3(p[0], p[1], p[2]);

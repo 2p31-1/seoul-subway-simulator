@@ -660,6 +660,13 @@ impl Train {
             self.coatings.power_route(kit);
         }
     }
+    /// How bright the walls of the cab are.
+    pub fn light_cab(&mut self, kit: &Surfaces, level: f64) {
+        if self.coatings.state.cab != level {
+            self.coatings.state.cab = level;
+            self.coatings.apply(kit);
+        }
+    }
     /// Put the cover of a driverless train up while somebody drives by hand.
     pub fn open_desk(&mut self, sink: &mut dyn SceneSink, open: bool) {
         if self.desk_open == Some(open) || !has_cover(&self.spec) {

@@ -1105,6 +1105,8 @@ impl RailWorld {
         let lit = power[0] > 0.5;
         let lamps = Switches { headlight: sim.headlight && lit, foglight: sim.foglight && lit };
         self.lighting = lights(c, &self.portals, &self.view, &motion, lamps, self.player.body.floor, self.day);
+        let level = self.lighting.cab(self.day, sim.cab_lamp());
+        self.player.light_cab(&self.kit, level);
         if let Some(color) = self.lighting.glazing
             && self.kit.has(GLAZING)
         {

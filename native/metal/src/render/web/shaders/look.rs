@@ -212,6 +212,7 @@ pub fn source(name: &str, source: Source) -> Source {
         "Street markings" => Source { fragment: super::wet::puddles(&source.fragment).into(), ..source },
         "Sidewalk pavers" => Source { fragment: pavers(&source.fragment).into(), ..source },
         "rail-v3-glass" => Source { fragment: frost(&source.fragment).into(), ..source },
+        "rail-v3-atlas" | "rail-v3-screen" => Source { fragment: cab_prints(&source.fragment).into(), ..source },
         _ => source,
     }
 }
@@ -250,13 +251,39 @@ pub fn made(name: &str, base: impl Fn() -> Source) -> Option<Source> {
     Some(Source { vertex: vertex.into(), fragment: fragment.into(), ..base })
 }
 
+const CAB: (&str, &str) = ("uniform vec2 railPower;", "uniform vec2 railPower;\n        uniform vec2 railCab;");
+/// 운전실 등이 꺼지면 벽의 안내문은 어둡고, 운전대의 눈금판은 뒷불빛만 남고, 화면은 조금 낮춘다.
+/// 밖에서 보는 행선기는 그대로다. 밝기는 어림이다.
+fn cab_prints(text: &Arc<str>) -> String {
+    let last = "  if(lumen>.18)outgoingLight*=mix(.035,1.0,railPower.x);";
+    swap(
+        &swap(text, CAB.0, CAB.1),
+        last,
+        &format!(
+            "{last}
+  vec3 seenFrom=vCar+vCarEye;
+  if(vCar.z<railCab.y&&railCab.x<1.0&&abs(seenFrom.x)<railSize.x&&seenFrom.z>-railSize.z){{
+    float desk=(1.0-smoothstep(1.35,1.5,vCar.y-railSize.y))*(1.0-smoothstep(1.3,1.6,vCar.z+railSize.z));
+    outgoingLight*=mix(lumen>1.15?.6:mix(.05,.3,desk),1.0,railCab.x);
+  }}"
+        ),
+    )
+}
+
 /// 좌석 끝의 반투명 아크릴(`geometry::FROST`). 점무늬 유리와 달리 고르게 흐리고 정점의 색을 쓴다.
 /// 뒤의 좌석 색이 옅게 비친다. 객실 등이 꺼지면 함께 어두워진다.
 fn frost(text: &Arc<str>) -> String {
     // 계기함 모서리의 비침이 유리의 아래부터 위 끝까지 이어져, 밤하늘을 배경으로 앞유리 가운데에
     // 흰 세로줄이 떠 있었다. 계기함이 비칠 높이(지평선 아래)에만 남긴다.
+    let text = swap(text, CAB.0, CAB.1);
+    // 운전실의 옆 유리에는 객실의 등이 아니라 어두운 운전실이 비친다.
     let text = swap(
-        text,
+        &text,
+        "  if(windscreen&&outside>.5) {",
+        "  if(!windscreen&&outside<.1&&vCar.z<railCab.y)outgoingLight*=mix(.06,1.0,railCab.x);\n  if(windscreen&&outside>.5) {",
+    );
+    let text = swap(
+        &text,
         "float boxEdge=1.0-smoothstep(.016,.048,abs(xy.x+.786));",
         "float boxEdge=(1.0-smoothstep(.016,.048,abs(xy.x+.786)))*(1.0-smoothstep(.95,1.02,vHeight));",
     );

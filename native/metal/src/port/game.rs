@@ -283,6 +283,7 @@ pub enum Action {
     DoorAuto,
     Headlight,
     Foglight,
+    CabLamp,
     Wiper,
     Coast,
     Emergency,
@@ -328,6 +329,7 @@ impl Action {
             "door-auto" => Self::DoorAuto,
             "headlight" => Self::Headlight,
             "foglight" => Self::Foglight,
+            "cab-lamp" => Self::CabLamp,
             "wiper" => Self::Wiper,
             "neutral" => Self::Coast,
             "emergency" => Self::Emergency,
@@ -1135,6 +1137,11 @@ impl Game {
                 let text = if s.foglight { "안개등 켜짐" } else { "안개등 꺼짐" };
                 self.toast(text, 1200.);
             }
+            Action::CabLamp => {
+                let on = !s.cab_lamp();
+                s.cab_switch = Some(on);
+                self.toast(if on { "운전실 등 켜짐" } else { "운전실 등 꺼짐" }, 1200.);
+            }
             Action::Wiper => {
                 let speed = scene.wiper(true);
                 self.toast(format!("와이퍼 {}", speed.name()), 1200.);
@@ -1232,6 +1239,7 @@ impl Game {
                 return;
             }
             Key::Enter if !repeat => return self.act(scene, Action::Answer),
+            Key::Letter(b'U') if !repeat && shift => return self.act(scene, Action::CabLamp),
             Key::Letter(b'U') if !repeat => return self.act(scene, Action::Headlight),
             Key::Letter(b'O') if !repeat => return self.act(scene, Action::Foglight),
             Key::Up | Key::Down if repeat => return,
