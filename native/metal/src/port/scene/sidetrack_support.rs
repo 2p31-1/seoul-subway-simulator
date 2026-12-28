@@ -17,7 +17,7 @@ use crate::seoul::map::l1::{north_end, north_end_level, toward_seoul};
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
-struct Edge {
+struct Link {
     to: usize,
     drop: f64,
 }
@@ -25,7 +25,7 @@ struct Node {
     x: f64,
     z: f64,
     y: f64,
-    edges: Vec<Edge>,
+    edges: Vec<Link>,
 }
 /// Coordinates as bits, with one zero.
 type Key = (u64, u64);
@@ -210,7 +210,7 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
         for &[x, z, u, v] in joined(yards, px, pz) {
             let to = if px == x && pz == z { point(&mut nodes, u, v) } else { point(&mut nodes, x, z) };
             let drop = 0.08 * js::hypot(&[px - nodes[to].x, pz - nodes[to].z]);
-            nodes[n].edges.push(Edge { to, drop });
+            nodes[n].edges.push(Link { to, drop });
         }
         n += 1;
     }
@@ -224,7 +224,7 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
     while n < queue.len() {
         let p = queue[n];
         for e in 0..nodes[p].edges.len() {
-            let Edge { to, drop } = nodes[p].edges[e];
+            let Link { to, drop } = nodes[p].edges[e];
             if nodes[to].y < nodes[p].y - drop {
                 nodes[to].y = nodes[p].y - drop;
                 queue.push(to);
