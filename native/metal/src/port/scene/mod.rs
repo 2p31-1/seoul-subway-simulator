@@ -142,6 +142,7 @@ pub mod lane_station;
 pub mod line1_lineside;
 pub mod line_signs;
 pub mod loop_bed;
+pub mod dujeong_flyover;
 pub mod loop_rows;
 pub mod magok;
 pub mod mapped_roads;

@@ -157,8 +157,11 @@ const GYEONGBU: [[f64; 2]; 21] = [
     [22729., 45.26],
 ];
 /// 4호선에서 보는 경부선의 레일 높이와, 그 높이를 따르는 몫(구간의 두 끝에서 0). 4호선은 북쪽에서
-/// 그 밑으로, 남쪽에서 고가로 그 위를 지나므로 4호선의 높이를 따르면 안 된다.
+/// 그 밑으로, 남쪽에서 고가로 그 위를 지나므로 4호선의 높이를 따르면 안 된다. 두정 남쪽에서는 완행이 고가로 넘는다.
 pub fn gyeongbu_rail(c: &Course, x: f64, z: f64) -> Option<(f64, f64)> {
+    if let Some(at) = super::dujeong_flyover::rail(c, x, z) {
+        return Some(at);
+    }
     let last = GYEONGBU.len() - 1;
     if !(-3800. ..-2560.).contains(&x) || z <= GYEONGBU[0][0] || z >= GYEONGBU[last][0] || c.line.code != "K4" && dug(c).is_empty() {
         return None;

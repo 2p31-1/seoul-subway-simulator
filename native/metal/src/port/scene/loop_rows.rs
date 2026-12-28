@@ -93,6 +93,50 @@ fn passed(o: &Course, add: &mut dyn FnMut([f64; 4])) {
     }
 }
 
+/// 줄기가 그리던 두정의 두 본선과 상행 쪽 대피선이 끝나는 자리(`l1::decks_part`)에서 배경 선로가 이어받는 칸. 끝에 걸친 칸은
+/// 거기서 자르고, 바로 뒤의 칸은 여유에 걸려도 그린다. 없으면 레일이 칸 하나만큼 끊긴다.
+pub fn after_passing(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
+    /// 여유가 끝 너머로 닿는 거리에 표본의 간격을 더했다.
+    const REACH: f64 = 14.;
+    /// 한 선로로 볼 옆 거리.
+    const SAME: f64 = 1.;
+    struct Ends(Vec<[f64; 4]>);
+    let find = || {
+        let homes = c.track.lane.iter().map(|lane| &*lane.course).chain(c.track.trunks.iter().map(|on| &*on.course)).chain([c]);
+        let ends = homes.filter_map(|o| Some((o, crate::seoul::map::l1::decks_part(o)?[0]))).next().and_then(|(o, end)| {
+            let d = end - 0.01;
+            let [a, b] = passing_mains(o, d)?;
+            let ways = [a, b, far_siding_at(o, d)].map(|x| {
+                let p = o.place(d, x * o.layout_sign(d), 0.);
+                [p.x, p.z, p.dx, p.dz]
+            });
+            Some(ways.map(|[x, z, dx, dz]| if o.dir > 0. { [x, z, dx, dz] } else { [x, z, -dx, -dz] }).to_vec())
+        });
+        Ends(ends.unwrap_or_default())
+    };
+    if WEB_LOOK {
+        return None;
+    }
+    c.memo.peek(find).0.iter().find_map(|&[x, z, dx, dz]| {
+        // 끝에서 남쪽으로 잰 거리와 옆 거리.
+        let to = |a: f64, b: f64| [(a - x) * dx + (b - z) * dz, (b - z) * dx - (a - x) * dz];
+        let ([t, q], [u, v]) = (to(row[0], row[1]), to(row[2], row[3]));
+        let (near, far) = (js::min(t, u), js::max(t, u));
+        if far < 0.5 || near > REACH || far > 60. {
+            return None;
+        }
+        let across = mix(q, v, js::max(0., js::min(1., (js::max(0., near) - t) / js::or(u - t, 1.))));
+        if js::abs(across) > SAME {
+            return None;
+        }
+        let mut out = row;
+        if near < 0. {
+            (out[if t < u { 0 } else { 2 }], out[if t < u { 1 } else { 3 }]) = (x, z);
+        }
+        Some(out)
+    })
+}
+
 /// 이 조각의 처음, 가운데, 끝이 모두 부본선의 레일 위인가. 부본선에서 갈라져 나가는 조각은 남는다.
 pub fn loop_row(c: &Course, row: [f64; 4]) -> bool {
     within(c, row, NEAR)

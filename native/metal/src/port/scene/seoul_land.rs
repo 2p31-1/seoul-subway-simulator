@@ -26,7 +26,7 @@ use super::streams::Streams;
 use super::hanyang_seoul::{HILL_GRID, campus_offset, hanyang_roads, hill_level, on_hanyang_hill, refine_hanyang};
 use super::daebang_platforms::{beside_island, on_island};
 use super::hanyang_yard::{Overlay, hanyang_overlay};
-use super::loop_rows::{close_row, loop_row};
+use super::loop_rows::{after_passing, close_row, loop_row};
 use super::stations::neighbour::neighbour_mapped;
 use super::wide_yards::{on_cheonan_island, on_suwon_island, wide_row};
 pub use super::land::{Land, SideTrack, Surface};
@@ -63,6 +63,7 @@ use super::byeongjeom_dive::{crossed, trench};
 use super::sunk_beside::in_ramp;
 use super::byeongjeom_yard::{under_portals, yard_portals};
 use super::underpass::{buried, underpasses};
+use super::dujeong_flyover;
 use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
 use super::wayside::road_axes;
@@ -249,6 +250,7 @@ impl Heights {
             }
         }
         out.cut_beside(c);
+        out.cut_far_road(c);
         out.cut_dive(c);
         out.cut_ramp(c);
         out.cover_tunnels(c, [0., c.length], &water);
@@ -673,6 +675,28 @@ impl Heights {
         }
         // 옹벽 사이는 어느 높이에서도 비어 있다.
         Some(if inside > SKY { f64::INFINITY } else { rail })
+    }
+    /// 두정 남쪽에서 상행은 하행에서 101 m까지 멀어지므로 하행을 따라 고른 땅이 상행까지 닿지 않는다. 상행과 그 사이를 지나는
+    /// 본선의 둘레도 같은 비탈로 고른다.
+    fn cut_far_road(&mut self, c: &Course) {
+        let Some([from, to]) = crate::seoul::map::l1::decks_part(c).filter(|_| !WEB_LOOK) else { return };
+        let mut spots = dujeong_flyover::spots(c);
+        for d in upto(from, to, 24.) {
+            let p = c.place(d, gap_at(c, d) * c.layout_sign(d), 0.);
+            spots.push([p.x, p.y + c.beside(d), p.z]);
+        }
+        for [x, rail, z] in spots {
+            let (i, j) = (js::round(x / 64.) as i32, js::round(z / 64.) as i32);
+            for u in i - 2..=i + 2 {
+                for v in j - 2..=j + 2 {
+                    let r = js::hypot(&[x - u as f64 * 64., z - v as f64 * 64.]);
+                    let level = self.level(u, v);
+                    if r <= 130. && level > rail - 2. {
+                        self.cut.insert((u, v), mix(rail - 2., level, smoothstep(66., 130., r)));
+                    }
+                }
+            }
+        }
     }
     // A line that lays its own way beside this one also stands between its own
     // retaining walls. Leave the same space open there as in its own scene.
@@ -1459,7 +1483,7 @@ impl SeoulLand {
             planting_clear: Box::new(move |x, z, w| planting.upgrade().is_none_or(|l| l.planting_clear(x, z, w))),
             ground: Some(Box::new(move |x, z| ground.upgrade().map_or(0., |l| l.ground(x, z)))),
             rail_pier_clear: Some(Box::new(move |x, z, r| pier.upgrade().is_none_or(|l| l.rail_pier_clear(x, z, r, false)))),
-            under: Some(Box::new(move |x, z, level| under.upgrade().is_some_and(|l| l.envelope.road_below(x, z, level)))),
+            under: Some(Box::new(move |x, z, level| under.upgrade().is_some_and(|l| l.envelope.road_below(x, z, level) || dujeong_flyover::blocked(&l.course, x, z)))),
             water: Some(Box::new(move |x, z| water.upgrade().is_some_and(|l| l.water(x, z)))),
             roof_at: Some(Box::new(move |x, z| {
                 let land = roof.upgrade();
@@ -1635,8 +1659,8 @@ impl SeoulLand {
             Overlay::Lead { row, y, h } => (row, Some((y, h))),
         };
         let (row, wide) = if code.starts_with("K1") { wide_row(c, beside_island(c, row)).ok_or("1호선의 넓은 구내")? } else { (row, false) };
-        // 남영 북쪽에서 끝나는 경부 본선을 이어받는 칸.
-        let next = if code.starts_with("K1") { from_north_end(c, row) } else { None };
+        // 남영 북쪽과 두정 남쪽에서 끝나는 경부 본선을 이어받는 칸.
+        let next = if code.starts_with("K1") { from_north_end(c, row).or_else(|| after_passing(c, row)) } else { None };
         let row = next.unwrap_or(row);
         let [x, z, u, v] = row;
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
