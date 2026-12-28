@@ -6,7 +6,7 @@ use super::catenary_parts::{Glaze, Lod, Site, arm, fittings, supports as parts};
 use super::daebang::under_the_slab;
 use super::catenary_types::{SupportType, arms_from_masts, feeder_height, feeders_together, k_line, number, pair_portals, platform_columns, single_masts, solid_columns, support_type, tube_portal};
 use super::geometry::Batch;
-use super::gyeongbu_masts::{drop_posts, seoul_portals, tall_beams};
+use super::gyeongbu_masts::{drop_posts, laced_portals, seoul_portals, tall_beams};
 use super::gyeongwon_yard::spur_beside;
 use super::han::han_position;
 use super::mapped_roads::in_trough;
@@ -286,7 +286,9 @@ fn own_masts(c: &Course, d: f64, kind: SupportType) -> bool {
     if matches!(kind, Crossbeam | Gyeongin) || pair_portals(c, d) || seoul_portals(c, d) || !WEB_LOOK && tube_portal(c, d) {
         return false;
     }
-    k_line(&c.line.code, "1cdefhi") || kind == Concrete || kind == Lattice && single_masts(c, d)
+    // 신내의 역 밖에는 선로 옆에 외기둥만 있다(45529).
+    let sinnae = !WEB_LOOK && kind == Tube && c.line.code == "K6";
+    k_line(&c.line.code, "1cdefhi") || kind == Concrete || kind == Lattice && single_masts(c, d) || sinnae
 }
 /// 두 선로의 급전선이 틀 하나에 모이는 곳에서 가운데까지의 거리. 지축(55385), 응봉(28819), 회기(25504), 가능(26459), 보산(19542),
 /// 원덕(1971)의 사진에서 어림했고, 같은 노선의 나머지 역은 짐작이다. 가평(26912), 용산(26717), 도봉산(28240)에서는 선로마다 틀이 하나다.
@@ -305,8 +307,44 @@ fn feeders_meet(c: &Course, d: f64) -> Option<f64> {
         _ => None,
     }
 }
+/// 세류에서 천안까지 나란한 네 선로의 가운데 둘. 그 급전선은 큰 틀 하나에 모이고 바깥 선로의 것은 저마다 작은 틀에 걸린다.
+/// 세류(53648), 세마(52853), 송탄(19089), 평택지제(20280)에서 보았고, 그 사이는 같다고 두었다.
+fn middle_roads(c: &Course, d: f64) -> Option<[f64; 2]> {
+    let code = &*c.nearest(d).stop.code;
+    if WEB_LOOK || !(c.line.code.starts_with("K1") && code == "P156" || laced_portals(c, d)) {
+        return None;
+    }
+    let mut roads = [0, 1, 2, 3].map(|i| trunk(c, d, i));
+    if roads.iter().any(|x| !x.is_finite()) {
+        return None;
+    }
+    roads.sort_by(f64::total_cmp);
+    roads.windows(2).all(|p| (3.55..5.9).contains(&(p[1] - p[0]))).then_some([roads[1], roads[2]])
+}
+/// 세류와 송탄의 승강장 옆에서는 V자 팔이 가운데 두 선로를 들고, 바깥 선로는 안쪽에 따로 내린 기둥이 든다.
+fn middle_arms(c: &Course, d: f64) -> bool {
+    let st = c.nearest(d);
+    matches!(&*st.stop.code, "P156" | "P162") && js::abs(d - st.d) <= st.half
+}
 /// 빔 위의 급전선이 제 선로에서 비켜난 거리.
 fn on_the_beam(c: &Course, d: f64, axis: f64) -> f64 {
+    if let Some([p, q]) = middle_roads(c, d) {
+        // 큰 틀의 두 줄은 1.4 m쯤 떨어져 있다. 내린 기둥의 간격에 견줘 어림했다(52853, 20280).
+        let middle = (p + q) / 2.;
+        let inner = js::min(js::abs(axis - p), js::abs(axis - q)) < 0.3;
+        return if inner { middle + js::sign(axis - middle) * 0.7 - axis } else { 0. };
+    }
+    if three_legs(c, d) {
+        // 내린 기둥 하나가 드는 두 선로의 급전선이 틀 하나에 모인다.
+        let mut roads: Vec<f64> = (0..4).map(|i| trunk(c, d, i)).filter(|x| x.is_finite()).collect();
+        roads.sort_by(f64::total_cmp);
+        roads.dedup_by(|a, b| js::abs(*a - *b) < 0.3);
+        let pair = drop_pairs(&roads).into_iter().find(|p| p.iter().any(|x| js::abs(x - axis) < 0.3));
+        return pair.zip(feeders_meet(c, d)).map_or(0., |([p, q], half)| {
+            let middle = (p + q) / 2.;
+            middle + js::sign(axis - middle) * half - axis
+        });
+    }
     let gap = gap_at(c, d);
     let partner = if js::abs(axis) < 0.3 { gap } else { 0. };
     let paired = (3.55..5.9).contains(&js::abs(gap)) && js::min(js::abs(axis), js::abs(axis - gap)) < 0.3;
@@ -1240,7 +1278,8 @@ fn post_kind(c: &Course, d: f64) -> parts::Post {
     }
     if line.starts_with("K1") {
         return match code {
-            "P155" => Straight,
+            // 세류는 53648.
+            "P155" | "P156" => Straight,
             "151" | "159" => Lattice,
             _ if drop_posts(c, d) || (142. ..=161.).contains(&number(code)) => Forked,
             _ => Straight,
@@ -1299,7 +1338,12 @@ fn frame_kind(c: &Course, d: f64) -> parts::Frame {
 /// 역의 구내에서만 세 발 틀을 본 곳. 같은 역의 바깥은 모른다.
 fn three_legs(c: &Course, d: f64) -> bool {
     let st = c.nearest(d);
-    matches!(&*st.stop.code, "P144" | "K258" | "456" | "K420") && js::abs(d - st.d) < st.half + 150.
+    match &*st.stop.code {
+        // 역 바로 바깥은 위로 길이 지나 빔이 낮으므로, 그 너머까지 같다고 두었다(추정).
+        "P144" => js::abs(d - st.d) < st.half + 300.,
+        "K258" | "456" | "K420" => js::abs(d - st.d) < st.half + 150.,
+        _ => false,
+    }
 }
 fn feeder_frame(b: &Batch, d: f64, axes: &[f64], chord: f64) {
     let c = &b.course;
@@ -2102,7 +2146,22 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
         return;
     }
     let at = |i: usize| live.get(i).copied().unwrap_or(f64::INFINITY);
-    let pairs = if raised || kind == Gyeongin || hung || level > 6.4 { drop_pairs(live) } else { vec![] };
+    let middle = middle_roads(&b.course, d).map(|m| m.map(|x| live.iter().position(|r| js::abs(r - x) < 0.05)));
+    // 가운데 두 선로가 이 빔에서도 이웃할 때.
+    let middle = middle.and_then(|m| if let [Some(i), Some(j)] = m { (j == i + 1).then_some(i) } else { None });
+    let alone = middle.filter(|_| middle_arms(&b.course, d));
+    let pairs = if let Some(i) = alone {
+        vec![[live[i], live[i + 1]]]
+    } else if raised || kind == Gyeongin || hung || level > 6.4 {
+        drop_pairs(live)
+    } else {
+        vec![]
+    };
+    let middle = middle.filter(|_| raised);
+    if let Some(i) = middle {
+        feeder_frames(b, d, &live[i..i + 2], top);
+    }
+    let framed = |i: usize| middle.is_some_and(|m| i == m || i == m + 1);
     let mut i = 0;
     while i < live.len() {
         let x = live[i];
@@ -2115,8 +2174,10 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
                 let mid = (x + live[i + 1]) / 2.;
                 tube(b, d, mid, level, mid, 4.45, 0.1, ZINC);
             }
-            if raised {
-                feeder_frames(b, d, &[x, live[i + 1]], top);
+            match [framed(i), framed(i + 1)] {
+                _ if !raised => {}
+                [false, false] => feeder_frames(b, d, &[x, live[i + 1]], top),
+                own => (0..2).filter(|&k| !own[k]).for_each(|k| feeder_frame(b, d, &[live[i + k]], top)),
             }
             i += 2;
             continue;
@@ -2125,10 +2186,26 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
         if js::min(before, after) < 1.9 {
             side = if before < after { 1. } else { -1. };
         }
+        let beside = alone.filter(|&m| i + 1 == m || i == m + 2);
+        if let Some(m) = beside {
+            side = if i < m { 1. } else { -1. };
+        }
         // 역 밖에서는 옆 선로와의 가운데까지 팔을 늘인다.
         let next = if side < 0. { before } else { after };
-        suspension(b, d, x, side, level, if open { Some(x + side * js::min(2.22, next / 2.)) } else { None });
-        if raised {
+        let edge = if beside.is_some() {
+            Some(x + side * 1.75)
+        } else if open {
+            Some(x + side * js::min(2.22, next / 2.))
+        } else {
+            None
+        };
+        suspension(b, d, x, side, level, edge);
+        if beside.is_some() {
+            // 팔의 반대쪽에서 빔이 기둥을 버틴다. 자리는 19089에서 어림했다.
+            let post = x + side * 1.63;
+            b.rod(Mat::BASE, b.coord(d, post + side * 1.05, level + 0.04), b.coord(d, post + side * 0.06, level - 1.6), 0.035, SHADE, 0.07);
+        }
+        if raised && !framed(i) {
             feeder_frame(b, d, &[x], top);
         }
         i += 1;
