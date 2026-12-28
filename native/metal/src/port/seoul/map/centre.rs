@@ -279,6 +279,8 @@ mod tests {
             "P155" => vec![("main2-down", |_, _| 0.), ("main1-down", |c, d| suwon_yard(c, d).unwrap()[1]), ("main1-up", |c, d| suwon_yard(c, d).unwrap()[2]), up],
             // 완행은 1번에 서고 급행이 2번의 본선에 선다.
             "P157" => vec![("byeongjeom-1", |_, _| 0.), ("main1-down", |c, d| passing_mains(c, d).unwrap()[0]), ("main1-up", |c, d| passing_mains(c, d).unwrap()[1]), up],
+            // 두정부터는 완행만 이 줄기를 달리고, 옆 선로는 역마다 따로 잰 대피선이다.
+            "P168" | "P169" | "P170" | "P171" | "P172" | "P173" | "P174" | "P175" | "P176" | "P177" => vec![("main2-down", |_, _| 0.), up],
             _ => vec![("main2-down", |_, _| 0.), ("main1-down", |c, d| laid_beside(c, d)[0]), ("main1-up", |c, d| laid_beside(c, d)[1]), up],
         }
     }
@@ -326,17 +328,17 @@ mod tests {
                 bad.push(told);
             }
         };
-        // 용산~구로는 구내의 시험이 본다. 경부선의 중심선은 천안에서 끝난다.
+        // 용산~구로는 구내의 시험이 본다.
         for (key, least) in [("K1S", 20), ("K1", 40)] {
             let [c, _] = db.trunk(key);
             let elsewhere = |s: &crate::course::Platform| {
                 let code = s.stop.code.as_str();
-                if key == "K1" { c.tunnel(s.d) || matches!(code, "134" | "135" | "136" | "137" | "138" | "139" | "140" | "141" | "161") } else { four(&c, s.d).is_none() && code != "P157" }
+                if key == "K1" { c.tunnel(s.d) || matches!(code, "134" | "135" | "136" | "137" | "138" | "139" | "140" | "141" | "161") } else { four(&c, s.d).is_none() && laid(key, code).len() > 2 && code != "P157" }
             };
             let mut seen = 0;
             for st in c.stations.iter().filter(|s| !elsewhere(s) && crate::seoul::trunk::beside_view(&c, s.d).is_none()) {
                 let roads = laid(key, &st.stop.code);
-                // 소요산의 북쪽과 천안의 남쪽에는 중심선이 없다.
+                // 소요산의 북쪽에는 중심선이 없다.
                 let (name, lateral) = *roads.last().expect("a station without roads");
                 if strays(&c, st, name, lateral, 0.).1 == 0 {
                     println!("{key} {}: 중심선이 없음", st.stop.name);
@@ -384,6 +386,9 @@ mod tests {
                 // 급행 선로는 용산의 승강장에서 끝난다.
                 let Some((_, off)) = across(road, road.nearest([p.x, p.z]), [p.x, p.z], [p.dx, p.dz]) else { continue };
                 count += 1;
+                if js::abs(off) > 0.1 {
+                    println!("{name} {:.0} m: 배치 {:.2}, 옆 선로 {:.2?}, 벗어남 {off:+.2} m", d - at("135"), lateral(&c, d), super::super::l1::own_places(&c, d).unwrap_or_default());
+                }
                 if js::abs(off) > 0.3 {
                     if d - last > 5.5 {
                         let st = c.nearest(d);

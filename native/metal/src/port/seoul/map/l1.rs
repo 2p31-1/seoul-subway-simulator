@@ -911,7 +911,7 @@ pub fn hold_centre(line: &Line, track: &Track, x: &mut [f64], z: &mut [f64]) {
     hold("gyeongbu", "byeongjeom-1", &aside);
     // 경원선은 소요산 남쪽부터 굴에 들기 전까지다.
     if let Some(soyosan) = at("100").filter(|_| line.code == "K1") {
-        hold("gyeongwon", "down", &|d| f64::from(u8::from(d > soyosan)));
+        hold("gyeongwon", "down", &|d| smoothstep(-150., -50., d - soyosan));
     }
     // 경부2선을 떠난 뒤의 경인선 완행 하행. 인천의 승강장 앞에서 끝난다.
     if let Some(incheon) = at("161").filter(|_| line.code == "K1") {
@@ -1192,7 +1192,8 @@ fn beside(c: &Course, d: f64, which: usize) -> Pair {
         return own;
     }
     // 구일의 네 선로는 guil.rs가 실제 자리에 짓는다. 개봉 쪽에서 다른 역의 배치로 잇는다.
-    let out = open(c, d);
+    // 구로 쪽에서는 급행 하행이 승강장 끝을 나오자마자 완행 밑을 비껴 지난다. 배치가 늦게 따라가면 두 선로가 한 선로로 겹친다.
+    let out = js::max(open(c, d), smoothstep(0., 20., (st.d - d) * c.dir - platform_reach(c, st, d - st.d)));
     let there = four(c, d).map_or(own, |r| [0, 1].map(|i| mix(CENTRES[i + 1], r[i], out)));
     let f = smoothstep(500., 855., (d - st.d) * c.dir);
     [0, 1].map(|i| mix(there[i], own[i], f))
@@ -2090,6 +2091,8 @@ fn yard_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     // 겹쳐 있던 선로가 갈라질 때 안쪽에 남는 것을 먼저 적는다(warp.rs).
     let gap = gap_at(c, d);
     let incheon = [(FAST[0], INCHEON_FAST[0], a), (FAST[1], INCHEON_FAST[1], b), (LOCAL_UP, INCHEON_UP, gap)];
+    // 용산의 북쪽에는 급행 선로가 따로 없다. 그 배치는 완행과 같은 자리라, 적으면 완행이 옮겨 가지 못한다.
+    let incheon = incheon.into_iter().filter(|&(from, _, x)| from == LOCAL_UP || js::abs(x) > 0.01 && js::abs(x - gap) > 0.01);
     let incheon = incheon.map(|(from, road, x)| [x, mix(x, mix(if apart < 1. { on_centre(c, d, from, x) } else { x }, on_centre(c, d, road, x), apart), near)]);
     // 경부3선의 상행은 구로의 6번으로 들어간다.
     let sixth = guro_layout(c, js::min(d, end)).filter(|_| past_guro(c, d) > -460.).map(|g| g.positions[6]).map(|x| [x, mix(x, on_centre(c, d, FAST[1], x), w)]);
