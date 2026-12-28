@@ -154,6 +154,25 @@ fn widen(sun: &mut Light, eye: DVec3) {
     s.normal_bias *= scale;
 }
 
+/// 그림자 지도를 그 화소의 칸에 맞춰 옮긴다. 지도는 시점과 보는 쪽을 따라다니므로, 칸의 몇 분의 일씩 밀리면
+/// 전주와 전선처럼 가는 그림자가 프레임마다 다른 화소에 걸려 떨린다.
+fn steady(sun: &mut Light) {
+    let Some(s) = &sun.shadow else { return };
+    let (Some(right), Some(top)) = (s.camera.right, s.camera.top) else { return };
+    // `scene.rs`의 `shadow_view`가 지도를 놓는 축과 같다.
+    let back = (sun.position - sun.target).normalize_or_zero();
+    let across = DVec3::Y.cross(back).normalize_or_zero();
+    let up = back.cross(across);
+    let slip = |axis: DVec3, half: f64, size: u32| {
+        let cell = 2. * half / f64::from(size);
+        let at = sun.target.dot(axis);
+        axis * ((at / cell).round() * cell - at)
+    };
+    let slip = slip(across, right, s.size[0]) + slip(up, top, s.size[1]);
+    sun.position += slip;
+    sun.target += slip;
+}
+
 /// 웹에서 장면에 넣은 순서대로의 조명. `lit`이 거짓이면 열차를 따라다니는 등을 끈다.
 fn lights(l: &Lighting, shadows: bool, lit: bool) -> Vec<Light> {
     let plain = |k: u32, kind: &str, color: Color, intensity: f64, position: Vector3| Light {
@@ -329,6 +348,7 @@ impl Renderer {
             for s in list.iter_mut().filter_map(|l| l.shadow.as_mut()) {
                 s.size = s.size.map(|v| f.grade.shadow(v));
             }
+            list.iter_mut().filter(|l| l.kind == "directional").for_each(steady);
             list
         };
         let pass = |name: &str, target: Option<PassTarget>, camera: Camera| Pass {
@@ -546,6 +566,35 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 시점이 조금씩 움직여도 땅의 한 점은 그림자 지도의 화소 안에서 늘 같은 자리에 온다.
+    #[test]
+    fn the_shadow_map_moves_by_whole_cells() {
+        let (extent, size) = (38., 2048.);
+        let part = |k: f64| {
+            let mut l = Lighting::default();
+            let target = v3(-3058.3 + 0.0173 * k, 41.8, 21495.7 - 0.0291 * k);
+            l.sun.extent = extent;
+            l.sun.far = 166.;
+            l.sun.target = target;
+            l.sun.position = v3(target.x - 32.4, target.y + 59.4, target.z - 32.4);
+            let mut sun = lights(&l, true, true).into_iter().find(|l| l.kind == "directional").unwrap();
+            let before = sun.target;
+            steady(&mut sun);
+            // 반 칸이 넘게 밀리지 않는다.
+            assert!((sun.target - before).length() < 2. * extent / size);
+            let view = DMat4::look_at_rh(sun.position, sun.target, DVec3::Y);
+            let at = view.transform_point3(DVec3::new(-3050., 41., 21500.));
+            [at.x, at.y].map(|v| (v / (2. * extent / size)).rem_euclid(1.))
+        };
+        let first = part(0.);
+        for k in 1..60 {
+            for (a, b) in first.iter().zip(part(f64::from(k))) {
+                let off = (a - b).abs();
+                assert!(off.min(1. - off) < 1e-3, "{k}: {a} {b}");
+            }
+        }
+    }
 
     #[test]
     fn lights_keep_the_order_and_count_of_the_web() {
