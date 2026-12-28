@@ -103,27 +103,41 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
 /// 막는 물체를 받는 면에서 떨어진 거리로 세 층으로 나누고, 층마다 해의 원반이 번지는 만큼 흐린다.
 /// 지도에는 해에 가장 가까운 면만 있으므로, 비교하는 깊이를 해 쪽으로 옮기면 그보다 먼 물체만 남는다.
 /// 층의 경계와 반지름은 원래 반지름의 배수다. 한 변 76 m의 지도에서 경계는 약 18 m와 45 m다.
-/// 먼 층은 멀리 떨어진 것만 비교하므로, 넓게 읽어도 비탈진 면이 스스로를 가리지 않는다.
+/// 먼 층은 멀리 떨어진 것만 비교하므로, 넓게 읽어도 비탈진 면이 스스로를 가리지 않는다. 가까운 층은 면의
+/// 기울기를 따라 비교하고, 그 기울기는 해가 비스듬히 스치는 면에서 2.5를 넘지 않게 묶는다.
 const SOFT: &str = "\t#if defined( SHADOWMAP_TYPE_PCF ) && NUM_DIR_LIGHT_SHADOWS > 0
 \t\tfloat getSoftShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, float shadowSpread, vec4 shadowCoord ) {
 \t\t\tif ( shadowSpread <= 0.0 ) return getShadow( shadowMap, shadowMapSize, shadowIntensity, shadowBias, shadowRadius, shadowCoord );
 \t\t\tvec3 at = shadowCoord.xyz / shadowCoord.w;
-\t\t\tat.z += shadowBias;
+\t\t\t// 받는 면의 기울기. 비스듬한 면을 넓게 읽어도 제 몸에 걸리지 않게 비교하는 깊이를 면을 따라 옮긴다.
+\t\t\tvec3 across = dFdx( at );
+\t\t\tvec3 down = dFdy( at );
+\t\t\tfloat area = across.x * down.y - across.y * down.x;
+\t\t\tvec2 slope = vec2( 0.0 );
+\t\t\tif ( abs( area ) > 1e-14 ) slope = vec2( down.y * across.z - across.y * down.z, across.x * down.z - down.x * across.z ) / area;
+\t\t\tslope *= min( 1.0, 0.0116 / ( shadowSpread * max( length( slope ), 1e-9 ) ) );
+\t\t\tat.z += shadowBias - 0.75 * length( slope ) / shadowMapSize.x;
 \t\t\tvec2 rim = min( at.xy, 1.0 - at.xy );
 \t\t\tfloat edge = min( rim.x, rim.y );
 \t\t\tif ( edge <= 0.0 || at.z > 1.0 ) return 1.0;
 \t\t\tvec2 radius = shadowRadius / shadowMapSize;
-\t\t\tfloat middle = at.z - 1.6 * radius.x / shadowSpread;
-\t\t\tfloat distant = at.z - 4.0 * radius.x / shadowSpread;
-\t\t\tfloat phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;
+\t\t\tfloat reach = radius.x / shadowSpread;
+\t\t\tfloat noise = interleavedGradientNoise( gl_FragCoord.xy );
+\t\t\tfloat phi = noise * PI2;
 \t\t\tfloat shade = 0.0;
 \t\t\tfor ( int i = 0; i < 5; i ++ ) {
-\t\t\t\tvec2 spot = at.xy + vogelDiskSample( i, 5, phi ) * radius;
-\t\t\t\tshade += 0.2 * ( texture( shadowMap, vec3( spot, middle ) ) - texture( shadowMap, vec3( spot, at.z ) ) );
+\t\t\t\t// 층의 경계를 표본마다 흩어 놓는다. 한 자리에 두면 그늘 속에 밝은 줄이 생긴다.
+\t\t\t\tfloat part = 0.7 + 0.6 * fract( noise + 0.2 * float( i ) );
+\t\t\t\tfloat middle = at.z - 1.6 * part * reach;
+\t\t\t\tfloat distant = at.z - 4.0 * part * reach;
+\t\t\t\tvec2 aside = vogelDiskSample( i, 5, phi ) * radius;
+\t\t\t\tvec2 spot = at.xy + aside;
+\t\t\t\tshade += 0.2 * ( texture( shadowMap, vec3( spot, middle ) ) - texture( shadowMap, vec3( spot, at.z + dot( slope, aside ) ) ) );
 \t\t\t\tspot = at.xy + vogelDiskSample( i, 5, phi + 1.3 ) * radius * 2.6;
 \t\t\t\tshade += 0.2 * ( texture( shadowMap, vec3( spot, distant ) ) - texture( shadowMap, vec3( spot, middle ) ) );
 \t\t\t}
 \t\t\tfor ( int i = 0; i < 8; i ++ ) {
+\t\t\t\tfloat distant = at.z - 4.0 * ( 0.7 + 0.6 * fract( noise + 0.125 * float( i ) ) ) * reach;
 \t\t\t\tvec2 spot = at.xy + vogelDiskSample( i, 8, phi + 2.6 ) * radius * 6.0;
 \t\t\t\tshade += 0.125 * ( 1.0 - texture( shadowMap, vec3( spot, distant ) ) );
 \t\t\t}
