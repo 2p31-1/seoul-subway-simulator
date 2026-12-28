@@ -229,7 +229,12 @@ pub(super) fn met(c: &Course, d: f64, axis: Axis) -> Option<usize> {
     if js::abs(p - q) > 2. * MERGED {
         return None;
     }
-    before.into_iter().chain(after).min()
+    // 튀는 대피선을 이웃 노선의 선로가 이어받는 곳에서도 붙은 것이 아니다. 여기서 대피선의 값을 따르면 전선이 본선으로 가로질러 간다.
+    let kept = |i: usize| {
+        let [p, q] = ends.map(|d| trunk(c, d, i) * c.layout_sign(d));
+        js::abs(p - q) <= 2. * MERGED
+    };
+    before.into_iter().chain(after).filter(|i| kept(*i)).min()
 }
 
 /// `d`가 든 곧은 토막의 두 끝. 받침이거나, 강체 전차선과 만나는 자리(`joins`)이거나, 선로가 끊기거나
@@ -332,6 +337,12 @@ mod tests {
         for d in jumps {
             let [p, q] = piece(&c, d, &siding, &[]);
             assert!([p, q].iter().all(|e| met(&c, *e, &siding).is_none()), "{d:.1}: {p:.2} {q:.2}");
+            // 그 자리를 이어받는 이웃 선로도 제자리로 곧게 간다.
+            let held = js::or(siding(d), siding(d + 0.5));
+            for at in [d, d + 0.5] {
+                let ends = piece(&c, at, &|_| held, &[]);
+                assert!(ends.iter().all(|e| met(&c, *e, &|_| held).is_none()), "이웃 {at:.1}: {ends:?}");
+            }
         }
         let mid = (a + z) / 2.;
         let merging = |d: f64| js::max(0., (mid - d) * 0.05) + MERGED * 0.99;

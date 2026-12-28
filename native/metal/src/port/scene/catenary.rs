@@ -1503,7 +1503,21 @@ pub fn support(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) 
     let d = super::road_rail::off_the_road(&c, d);
     let mut rails = rails.to_vec();
     with_joins(&c, d, &mut rails, &mut left, &mut right);
+    if !WEB_LOOK {
+        rails.extend(inner_neighbours(&c, d, &rails));
+    }
     stand(b, d, &rails, left, right);
+}
+/// 경의중앙선의 두 본선 사이를 지나는 다른 노선의 선로 가운데 이 장면이 이웃 선로로 그리는 것. 대곡과 능곡의 가운데에서
+/// 대피선이던 두 선로를 서해선이 이어받는데, 빔은 그 위를 건너면서도 전선을 들지 않고 있었다.
+fn inner_neighbours(c: &Course, d: f64, rails: &[f64]) -> Vec<f64> {
+    if !c.line.shared || !c.line.code.starts_with("Kc") {
+        return vec![];
+    }
+    let (lo, hi) = rails.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| (js::min(lo, *x), js::max(hi, *x)));
+    let level = |r: &Neighbour| js::abs(r.rise(c, d)) < 0.5 && !r.self_drawn(c, d);
+    let roads = neighbour_roads(c, d - 0.1, d + 0.1).into_iter().filter(level).map(|r| r.axis(c, d));
+    roads.filter(|x| (lo + 2.7..hi - 2.7).contains(x) && rails.iter().all(|r| js::abs(r - x) > 2.7)).collect()
 }
 /// From the middle of a flight with a glazed cover to a mast beside it.
 pub const FLIGHT_ROOM: f64 = 1.7;
