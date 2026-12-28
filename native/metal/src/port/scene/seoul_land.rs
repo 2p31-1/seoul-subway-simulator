@@ -50,7 +50,8 @@ use super::road_walk::{self, WalkMap, Walks};
 use super::seoul_bridges::metro_bridge_roads;
 use super::cheongnyangni_yard;
 use super::siding_curve::{Curve, way_out};
-use super::sidetrack_support::{Feed, SidetrackLevels, draw_sidetrack_bed, joined, on_platform, sidetrack_clear, sidetrack_mast_clear, wire_fed, yard_feed};
+use super::ballast::beside::{self, Edge};
+use super::sidetrack_support::{RAIL_TOP, Feed, SidetrackLevels, draw_sidetrack_bed, joined, on_platform, sidetrack_clear, sidetrack_mast_clear, wire_fed, yard_feed};
 use super::ttukseom::ttukseom_roads;
 use super::verge::{VergeLand, holding, set_verge_land};
 use super::woodland::{self, Woodland};
@@ -2134,16 +2135,22 @@ impl SeoulLand {
         let roof = if self.course.track.han.is_some() && y > 25. { underpass_roof(cx, cz) } else { None };
         let roof = roof.or_else(|| super::byeongjeom_dive::roof_under(&self.course, [x, z, u, v], js::min(y, h)));
         let part = |t: f64| (mix(x, u, t), mix(z, v, t), mix(y, h, t));
+        // 5 m 안에 나란한 선로가 있으면 둔덕 없이 자갈이 이어진다(병점기지 56049, 56054, 신내기지 20925).
+        let edges = [-1., 1.].map(|side| {
+            let (px, pz) = (cx + normal.x * side * 4.1, cz + normal.z * side * 4.1);
+            let alone = sidetrack_clear(&self.data.yards, px, pz, 0.9) && !self.envelope.on_track(px, pz, 0.9);
+            if bridge { Edge::Deck } else if alone { Edge::Mound } else { Edge::Joined }
+        });
         match roof {
             _ if bridge => {
-                draw_sidetrack_bed(b, &PAVING, &|_: f64, _: f64| f64::INFINITY, [x, z, u, v], y, h, true);
-                // 보의 치수는 추정이다.
-                for q in [-2.3, 2.3] {
-                    block(Mat::CEMENT, 0., q, -0.4, v3(0.3, 1., span + 0.04), 0x99968c);
+                draw_sidetrack_bed(b, &PAVING, &|_: f64, _: f64| f64::INFINITY, [x, z, u, v], y, h, true, [Edge::Deck; 2]);
+                // 보의 치수는 추정이다. 윗면이 자갈의 턱이 된다.
+                for q in [-2.19, 2.19] {
+                    block(Mat::CEMENT, 0., q, -0.225, v3(0.52, 1.35, span + 0.04), 0x99968c);
                 }
                 self.lead_pier(b, [x, z, u, v], h);
             }
-            Some(roof) => draw_sidetrack_bed(b, &PAVING, &move |_: f64, _: f64| roof, [x, z, u, v], y, h, true),
+            Some(roof) => draw_sidetrack_bed(b, &PAVING, &move |_: f64, _: f64| roof, [x, z, u, v], y, h, true, edges),
             // 다른 선로의 위를 건너는 토막만 받침을 그 선로의 지붕까지 내린다.
             None => {
                 for ([s, t], roof) in self.bed_parts([x, z, u, v], y, h) {
@@ -2151,11 +2158,11 @@ impl SeoulLand {
                     if !WEB_LOOK && roof.is_none() {
                         draw_floors(b, [x, z, u, v], y, h, &|x, z| self.surface.ground(x, z), &|x, z, level| self.open_to_bank(x, z, level));
                     }
-                    if !WEB_LOOK && roof.is_none() && draw_bank(b, &self.surface, [x, z, u, v], y, h, &|x, z, level| self.open_to_bank(x, z, level)) {
+                    if !WEB_LOOK && roof.is_none() && draw_bank(b, &self.surface, [x, z, u, v], y, h, &|x, z, level| self.open_to_bank(x, z, level), edges) {
                         continue;
                     }
                     let ground = |a: f64, b: f64| roof.map_or_else(|| self.surface.ground(a, b), |roof| js::max(roof, self.surface.ground(a, b)));
-                    draw_sidetrack_bed(b, &PAVING, &ground, [x, z, u, v], y, h, roof.is_some());
+                    draw_sidetrack_bed(b, &PAVING, &ground, [x, z, u, v], y, h, roof.is_some(), edges);
                 }
             }
         }
@@ -2267,6 +2274,11 @@ impl SeoulLand {
             for k in 0..steps {
                 let part = [k, k + 1].map(|k| k as f64 / steps as f64);
                 let (row, rise) = (part.map(|t| curve.beside(t, s * 0.751)), part.map(|t| mix(y, h, t)));
+                if !WEB_LOOK {
+                    let [from, to] = [0, 1].map(|i| v3(row[i][0], rise[i] + RAIL_TOP, row[i][1]));
+                    beside::rail(b, from, to);
+                    continue;
+                }
                 // 본선의 레일과 같은 재질과 색이다.
                 along(Mat::RAIL_WEB, row, rise, 0.513, [0.088, 0.141, 0.04], 0x724c36);
                 along(Mat::CHROME, row, rise, 0.584, [0.069, 0.018, 0.04], 0xd7c9b5);
@@ -2283,18 +2295,34 @@ impl SeoulLand {
         } else {
             vec![]
         };
-        let count = (span / 0.71).ceil();
+        let curve = &own.curve;
+        let count = if WEB_LOOK { (span / 0.71).ceil() } else { js::max(1., js::round(span / 0.625)) };
+        let lie = |t: f64, q: f64| {
+            let ([a, c], [p, r]) = (curve.beside(t, q), curve.way(t));
+            (v3(a, mix(y, h, t) + RAIL_TOP, c), v3(p, (h - y) / length, r))
+        };
         for n in 0..count as i32 {
             let t = (n as f64 + 0.5) / count;
             // 분기기에서는 두 선로를 함께 받치는 긴 침목 하나를 한 선로에서만 놓는다.
             let Some([left, right]) = siding_forks::tie(&own, t, &others) else { continue };
-            let curve = &own.curve;
+            if !WEB_LOOK {
+                let (at, way) = lie(t, (left + right) / 2.);
+                if right - left > 2. * siding_forks::TIE + 0.01 { beside::long_tie(b, at, way, right - left) } else { beside::tie(b, at, way) }
+                continue;
+            }
             // 0.17 m보다 높아야 셰이더가 콘크리트 침목으로 보고 레일 옆의 녹과 때를 입힌다. 윗면은 0.455 m다.
             let ([a, c], [p, q]) = (curve.beside(t, (left + right) / 2.), curve.way(t));
             let half = 0.13;
             let row = [[a - p * half, c - q * half], [a + p * half, c + q * half]];
             let slope = (h - y) / length * half;
             along(Mat::SLEEPER, row, [mix(y, h, t) - slope, mix(y, h, t) + slope], 0.365, [right - left, 0.18, 0.], 0x8c857a);
+        }
+        // 돌의 모형은 달리는 노선이나 승강장에서 보이는 선로에만 놓는다. 분기기의 긴 침목 위에는 놓지 않는다.
+        if !WEB_LOOK && self.envelope.on_track(cx, cz, 24.) {
+            let single = |t: f64| siding_forks::tie(&own, t, &others).is_some_and(|[left, right]| right - left < 2. * siding_forks::TIE + 0.01);
+            let half = 0.5 / count;
+            let places: Vec<_> = (0..count as i32).map(|n| n as f64 / count).filter(|t| single(js::max(0., t - half)) && single(t + half)).map(|t| lie(t, 0.)).collect();
+            beside::stones(b, &places, edges);
         }
         // 고무 바퀴의 선로에는 텅레일도 크로싱도 없다.
         if !apart || yard_feed(cx, cz) == Feed::Guide {

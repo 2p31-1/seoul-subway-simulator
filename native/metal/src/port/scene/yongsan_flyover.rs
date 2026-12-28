@@ -18,8 +18,8 @@ use std::sync::{Arc, LazyLock};
 // Yongsan Bridge, OSM 308993307/311 and 380059536/578. The upper
 // tracks cross the lower yard at a shallow angle. The two openings over
 // Line 1 have ribbed green plate girders and deep concrete wall piers.
-// Colours, number of intermediate spans and sizes estimated from
-// https://www.youtube.com/watch?v=vVKWyFbRGKY&t=4077s and Esri imagery.
+// Number of intermediate spans and sizes estimated from Esri imagery.
+// The colours and the ribs are not confirmed by a photograph.
 const STEEL: u32 = 0x44695d;
 const FLANGE: u32 = 0x36574d;
 const CEMENT: u32 = 0xbab9b0;

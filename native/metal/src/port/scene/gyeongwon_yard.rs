@@ -3,7 +3,7 @@ use crate::scene::wire_height::wire_height;
 use crate::course::Course;
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
-use crate::scene::ballast::ballast;
+use crate::scene::ballast::{ballast, beside};
 use crate::scene::catenary::{aerial, strung, supports_on};
 use crate::scene::geometry::*;
 use crate::scene::land::{TerrainNodes, TunnelNode};
@@ -601,6 +601,9 @@ fn siding(b: &Batch, yard: &Yard, path: &Branch, a: f64, z: f64) {
     let g = rail_centre(c.line.train.gauge);
     let stone = ballast(&b.kit);
     let old = yard.seob;
+    if !WEB_LOOK && !old {
+        beside::along(b, from, to, &x, &|d| -depth(d), -0.56, 0xb9b2a4);
+    } else {
     b.sweep_with(
         stone,
         from,
@@ -611,6 +614,7 @@ fn siding(b: &Batch, yard: &Yard, path: &Branch, a: f64, z: f64) {
         1.28,
         Sweep { shift: Some(&x), height: Some(&height), ..Sweep::default() },
     );
+    }
     for q in [-g, g] {
         b.sweep_with(
             Mat::RAIL_WEB,

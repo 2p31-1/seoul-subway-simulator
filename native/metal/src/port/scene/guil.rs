@@ -7,6 +7,7 @@ use crate::geom::{v3, BoxGeometry, Geometry, Matrix4, Vector3};
 use crate::js;
 use crate::lines::smoothstep;
 use crate::material::{mat, Mat, WEB_LOOK};
+use crate::scene::ballast::beside::{self, Edge};
 use crate::scene::gates::Gates;
 use crate::scene::geometry::{random, Batch, HALF, P, PI, WHITE};
 use crate::scene::open_station::station_doors;
@@ -149,6 +150,15 @@ pub fn guil_track(b: &Batch, a: f64, z: f64, g: &Guil) {
             if i == g.active {
                 continue;
             }
+            if !WEB_LOOK {
+                let g = c.line.train.gauge / 2. + 0.0335;
+                let ends = [s, t].map(|d| [-g, g].map(|x| at(d, x, 0.)));
+                beside::piece(b, ends[0], ends[1], [Edge::Deck; 2]);
+                for y in [5.2, 6.02] {
+                    slab(Mat::STEEL, 0., y, 0.024, 0.028, 0x57585a);
+                }
+                continue;
+            }
             slab(Mat::STONE, 0., -0.37, 3.38, 0.19, 0x817971);
             for side in [-1., 1.] {
                 let x = side * (c.line.train.gauge + 0.067) * 0.5;
@@ -186,7 +196,7 @@ pub fn guil_track(b: &Batch, a: f64, z: f64, g: &Guil) {
                 }
             }
         }
-        if i != g.active {
+        if WEB_LOOK && i != g.active {
             for d in js::upto(js::ceil(a / 0.625) * 0.625, z, 0.625) {
                 let q = guil_axis(c, g, d, i);
                 b.box_(Mat::SLEEPER, d, q.x, q.y - 0.21, 2.45, 0.126, 0.236, 0x998f80);

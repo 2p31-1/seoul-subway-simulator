@@ -8,6 +8,7 @@ use crate::course::Course;
 use crate::geom::{v3, Vector3};
 use crate::js;
 use crate::lines::smoothstep;
+use crate::scene::ballast::beside::{self, Edge};
 use crate::material::{Mat, Surfaces, WEB_LOOK};
 use crate::seoul::noise::SECTIONS;
 use crate::seoul::seongsu::{Junction, Link, main_beside, seongsu_cell, yard_cell};
@@ -292,17 +293,24 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
                 strip(Mat::CEMENT, inner, -0.45, 2.45 * outside, -0.45, 0xb5afa0);
                 strip(Mat::CEMENT, 2.45 * outside, -1.53, inner, -1.53, 0x817e76);
             }
-            strip(Mat::STONE, -1.76, -0.29, 1.76, -0.29, 0xb1a698);
+            if !WEB_LOOK {
+                beside::piece(b, [p(-0.751, 0.), p(0.751, 0.)], [q(-0.751, 0.), q(0.751, 0.)], [Edge::Deck; 2]);
+            } else {
+                strip(Mat::STONE, -1.76, -0.29, 1.76, -0.29, 0xb1a698);
+            }
             for s in [-1., 1.] {
                 if !yard || (outer && s == outside) {
                     strip(Mat::CEMENT, s * 2.45, -0.45, s * 2.45, -1.53, 0x99978e);
+                }
+                if !WEB_LOOK {
+                    continue;
                 }
                 let r = s * 0.751;
                 strip(Mat::RAIL_WEB, r, -0.15, r, -0.025, 0x754a32);
                 strip(Mat::CHROME, r - 0.034, 0., r + 0.034, 0., 0xd9cec0);
             }
             let n = js::round(p(0., 0.).distance_to(q(0., 0.)) / 0.625);
-            for j in js::range(0., n) {
+            for j in js::range(0., if WEB_LOOK { n } else { 0. }) {
                 let tie = |r: f64| *p(r, -0.22).lerp(q(r, -0.22), j / n);
                 b.rod(Mat::SLEEPER, tie(-1.24), tie(1.24), 0.07, 0x938c81, 0.24);
             }
@@ -390,7 +398,7 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
                 let mut p = *Vector3::default().from_array(&path[j - 1], 0);
                 let mut q = *Vector3::default().from_array(&path[j], 0);
                 let normal = *q.clone().sub(p).cross(v3(0., 1., 0.)).normalize();
-                for n in js::range(0., 8.) {
+                for n in js::range(0., if WEB_LOOK { 8. } else { 0. }) {
                     let mut tie = *p.clone().lerp(q, n / 8.);
                     tie.y -= 0.22;
                     b.rod(
@@ -409,7 +417,13 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
                     if right.dot(normal) < 0. { v3(-right.x, 0., -right.z) } else { right }
                 };
                 let ends = [across(i + j - 1), across(i + j)];
-                for r in [-0.751, 0.751] {
+                if !WEB_LOOK {
+                    let [u, v] = [(p, ends[0]), (q, ends[1])].map(|(at, out)| [-0.751, 0.751].map(|r| *at.clone().add_scaled_vector(out, r)));
+                    (0..2).for_each(|k| beside::rail(b, u[k], v[k]));
+                    beside::sleepers(b, u, v);
+                }
+                for r in if WEB_LOOK { &[-0.751, 0.751][..] } else { &[] } {
+                    let r = *r;
                     let mut u = *p.clone().add_scaled_vector(ends[0], r);
                     let mut v = *q.clone().add_scaled_vector(ends[1], r);
                     u.y -= 0.07;

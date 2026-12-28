@@ -89,8 +89,8 @@ fn parcels(tiles: &Cover, (i, j): (i32, i32)) -> impl Iterator<Item = Parcel> {
     })
 }
 
-/// The cab views (vVKWyFbRGKY, 8810 s and xd6NO3G6Lh8, 1400 s)
-/// show open paddy blocks and groups of pale roofs nearer the settlements.
+/// The cab view xd6NO3G6Lh8, 1400 s shows open paddy blocks and groups of pale
+/// roofs nearer the settlements. For the plain before Yeoncheon this is not confirmed.
 /// Use the edges of the plain in Sentinel-2 tiles 1_-14, 2_-14 and 8_-4.
 /// The exact greenhouses and cultivars are procedural.
 pub fn farm_lots(

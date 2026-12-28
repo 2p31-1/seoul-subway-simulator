@@ -2,7 +2,9 @@
 use crate::course::Course;
 use crate::js;
 use crate::lines::{mix, smoothstep};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
+use crate::scene::ballast::beside;
+use crate::scene::way::running_rail;
 use crate::scene::catenary::{aerial, support, supports, supports_on};
 use crate::scene::geometry::*;
 use crate::scene::rail_ground::{PierSite, rail_abutment, rail_crosshead, rail_foot, rail_pier_site};
@@ -126,6 +128,9 @@ fn connection(b: &Batch, a: f64, z: f64, s: Section, row: Row) {
     }
     // Sink the shoulder under the adjoining ballast at the switch. Existing
     // sleepers and clips serve both alignments in the last part of the merge.
+    if !WEB_LOOK {
+        beside::along(b, start, end, &x, &|_| 0., -0.46, 0xb9b2a4);
+    } else {
     b.sweep_with(
         Mat::STONE,
         start,
@@ -136,8 +141,13 @@ fn connection(b: &Batch, a: f64, z: f64, s: Section, row: Row) {
         2.,
         Sweep { shift: Some(&x), ..Sweep::default() },
     );
+    }
     let g = rail_centre(c.line.train.gauge);
     for q in [-g, g] {
+        if !WEB_LOOK {
+            running_rail(b, start, end, q, &x, true, false);
+            continue;
+        }
         b.sweep_with(
             Mat::STEEL,
             start,
@@ -170,10 +180,10 @@ fn connection(b: &Batch, a: f64, z: f64, s: Section, row: Row) {
             Mat::SLEEPER,
             d,
             x(d) + side * (2.47 - width) * 0.5,
-            -0.214,
+            if WEB_LOOK { -0.214 } else { -0.251 },
             width,
-            0.12,
-            0.241,
+            if WEB_LOOK { 0.12 } else { 0.18 },
+            if WEB_LOOK { 0.241 } else { 0.26 },
             0x908e86,
             0.,
             0.,

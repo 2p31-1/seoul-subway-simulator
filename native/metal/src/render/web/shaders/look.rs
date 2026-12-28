@@ -93,9 +93,37 @@ pub fn own(kind: &str, name: &str) -> Option<Source> {
         "seoul-leaves" => Some(super::season::leaves(plain)),
         "seoul-twigs" => Some(super::season::twigs(plain)),
         "seoul-lawn" => Some(super::season::lawn(plain)),
-        "seoul-yard-ballast" => Some(yard_ballast(plain)),
+        "seoul-yard-ballast" => {
+            // 돌 모형이 가까이에서만 덮이므로 그늘을 본선보다 옅게 한다.
+            let yard = yard_ballast(plain).crevices();
+            Some(Source { fragment: swap(&yard.fragment, "mix(.42,1.22,", "mix(.6,1.12,").into(), ..yard })
+        }
+        "seoul-floor-ballast" => {
+            // 돌 모형이 덮이지 않는 바닥이라 그늘이 다 드러난다. 본선보다 옅게 한다.
+            let floor = floor_ballast(plain).crevices();
+            Some(Source { fragment: swap(&floor.fragment, "mix(.42,1.22,", "mix(.68,1.12,").into(), ..floor })
+        }
+        // 둔덕의 발치 밖은 흙이 섞인 자갈이다(구로 27484, 세류 27563). 흙이 고르지 않게 덮어, 자갈과 흙이 곧은 금으로
+        // 갈리지 않는다. 덮이는 몫과 흙의 색은 추정이다.
+        "seoul-shoulder-ballast" => {
+            let floor = own(kind, "seoul-floor-ballast")?;
+            let text = swap(
+                &floor.fragment,
+                "+.40*stretch;",
+                "+.40*stretch;
+      float soil=smoothstep(-.10,.12,stretch+.8*heap+.35*(.40-grain));
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*vec3(.33,.285,.21)*(.75+.6*grain),.78*soil);",
+            );
+            Some(Source { fragment: text.into(), ..floor })
+        }
         _ => None,
     }
+}
+
+/// 선로 사이와 구내의 넓은 자갈 바닥. 색은 부르는 쪽이 정하고 돌 틈의 그늘만 본선과 같다.
+fn floor_ballast(plain: Source) -> Source {
+    let fragment = swap(&plain.fragment, "#include <map_fragment>", "#include <map_fragment>\n  float grain=sampledDiffuseColor.g;");
+    Source { fragment: fragment.into(), ..plain }
 }
 
 /// 굴의 벽등. 멀리서 한 화소보다 가늘어지면 화면에서 사라지지만, 운전실 영상에서는 밝은 점으로
@@ -145,15 +173,49 @@ fn yard_ballast(plain: Source) -> Source {
     float railDistance=abs(abs(vYardAcross)-.751);
     float stain=1.-smoothstep(.035,.34,railDistance+.14*(grain-.3));
     float foot=1.-smoothstep(.026,.13,railDistance);
-    diffuseColor.rgb=(diffuseColor.rgb*.98+.011)*mix(vec3(.99,1.,1.05),vec3(.96,.67,.50),stain)*(1.-.32*foot);
+    diffuseColor.rgb=(diffuseColor.rgb*.98+.011)*mix(mix(vec3(.93,.84,.74),vec3(1.10,1.10,1.09),smoothstep(1.,1.28,abs(vYardAcross))),vec3(.96,.67,.50),stain)*(1.-.32*foot);
   }",
     );
     Source { vertex: vertex.into(), fragment: fragment.into(), ..plain }
 }
 
+/// 자갈 사진은 그늘까지 밝아 고운 모래처럼 보인다. 돌 틈을 어둡게 하고 돌마다의 밝기를 벌린다. 한 화소에 돌이 여럿
+/// 드는 먼 곳에서는 사진이 평균색으로 뭉개지므로, 더 큰 얼룩을 같은 사진에서 얻어 거칠기를 이어 간다. 사진의 초록
+/// 값은 가운데가 0.39, 열에 여덟이 0.20~0.62다. 세기는 추정이다.
+const CREVICES: &str = "float grain=sampledDiffuseColor.g;
+    {
+      float stonePixel=max(fwidth(vMapUv.x),fwidth(vMapUv.y))*4.15;
+      float near=1.-smoothstep(.02,.09,stonePixel);
+      float deep=mix(.42,1.22,smoothstep(.17,.50,grain));
+      diffuseColor.rgb*=mix(1.,deep,near);
+      vec2 wide=vec2(vMapUv.x*.31+vMapUv.y*.17,vMapUv.y*.29-vMapUv.x*.19);
+      vec2 wider=vec2(vMapUv.y*.071-vMapUv.x*.043,vMapUv.x*.067+vMapUv.y*.037);
+      float heap=texture2D(map,wide).g-.40,stretch=texture2D(map,wider).g-.40;
+      diffuseColor.rgb*=1.+(.55-.25*near)*heap+.40*stretch;
+    }";
+trait Crevices {
+    fn crevices(self) -> Self;
+}
+impl Crevices for Source {
+    fn crevices(self) -> Self {
+        Self { fragment: swap(&self.fragment, "float grain=sampledDiffuseColor.g;", CREVICES).into(), ..self }
+    }
+}
+
 /// 이름으로 찾는 원문을 고친다.
 pub fn source(name: &str, source: Source) -> Source {
     match name {
+        // 침목 폭 안의 돌은 갈색이고 어깨의 돌은 밝은 회색이다. 값은 `ballast/section.rs`의 INNER, OUTER와 같다.
+        "seoul-ballast" => Source {
+            fragment: swap(
+                &source.fragment,
+                "mix(vec3(.99,1.,1.05),vec3(.96,.67,.50),stain)",
+                "mix(mix(vec3(.93,.84,.74),vec3(1.10,1.10,1.09),smoothstep(1.,1.28,across)),vec3(.96,.67,.50),stain)",
+            )
+            .into(),
+            ..source
+        }
+        .crevices(),
         // 기지의 자갈도 본선의 사진이다. 한 장이 4.15 m만 한 땅이다.
         "depot ballast" => Source { vertex: swap(&source.vertex, "*0.58;", "/4.15;").into(), ..source },
         "floor-mirror-v2" => Source {
@@ -465,6 +527,23 @@ mod tests {
             assert!(source.vertex.contains(seen) && source.fragment.contains(seen), "{name}");
             translate(&p, name, &source).unwrap_or_else(|e| panic!("{name}: {e}"));
         }
+        // 자갈의 바닥. 마른 때와 비 올 때 모두 옮겨진다.
+        for name in ["seoul-ballast", "seoul-floor-ballast"] {
+            let p = Params {
+                kind: "MeshStandardMaterial".into(),
+                colors: true,
+                normals: true,
+                fog: true,
+                opaque: true,
+                maps: vec![("map".into(), 0), ("normalMap".into(), 0)],
+                lights: Lights { hemisphere: 1, ..Lights::default() },
+                ..Params::default()
+            };
+            let dry = patched("MeshStandardMaterial", name).unwrap();
+            for source in [super::super::program::COVER.patch(&dry, 0.8), dry] {
+                translate(&p, name, &source).unwrap_or_else(|e| panic!("{name}: {e}"));
+            }
+        }
         // 멀리서도 남는 벽등.
         let p = Params { kind: "MeshBasicMaterial".into(), instancing: true, instance_color: true, normals: true, fog: true, ..Params::default() };
         let lamp = patched("MeshBasicMaterial", "seoul-tunnel-lamp").unwrap();
@@ -490,7 +569,7 @@ mod tests {
             translate(&p, name, &source).unwrap_or_else(|e| panic!("{name}: {e}"));
         }
         // 계절과 눈을 함께 받는 나무와 찻길.
-        for name in ["seoul-canopy", "seoul-yard-ballast", "seoul-grass", "seoul-lawn", "depot grass", "Street paving", "Street markings", "Sidewalk pavers"] {
+        for name in ["seoul-canopy", "seoul-yard-ballast", "seoul-shoulder-ballast", "seoul-grass", "seoul-lawn", "depot grass", "Street paving", "Street markings", "Sidewalk pavers"] {
             let p = Params {
                 kind: "MeshStandardMaterial".into(),
                 instancing: true,

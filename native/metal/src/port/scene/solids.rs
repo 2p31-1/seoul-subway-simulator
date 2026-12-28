@@ -8,8 +8,10 @@ use crate::model::{Instance, Model, Shape, Topology};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Weak};
 
-/// Painted light and leaves. Nobody stands on them.
-const AIRY: [Mat; 13] = [
+/// Painted light and leaves. Nobody stands on them. The loose stones lie on
+/// the bed, which has the shape of the heap itself.
+const AIRY: [Mat; 14] = [
+    super::ballast::HEAP,
     super::flora::WEEDS,
     mat("reflection"),
     mat("shadow"),

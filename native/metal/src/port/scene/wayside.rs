@@ -55,7 +55,7 @@ const AMBER: Color = rgb(3.45, 1.3, 0.036);
 const GREEN: Color = rgb(0.014, 2.75, 0.29);
 const RED: Color = rgb(3.54, 0.037, 0.012);
 const WHITE: Color = rgb(2.25, 2.45, 2.53);
-// KORAIL cab views vVKWyFbRGKY 20:51, ljT6kYDY1Q4 15:01.
+// KORAIL cab view ljT6kYDY1Q4 15:01.
 // Relative tints for readability, not measured lamp chromaticities.
 fn proceed(road: Road) -> Color {
     match road {

@@ -1,8 +1,8 @@
 //! src/scene/oryu-yard.ts
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::{KeyMap, Mat};
-use crate::scene::ballast::ballast;
+use crate::material::{KeyMap, Mat, WEB_LOOK};
+use crate::scene::ballast::{ballast, beside};
 use crate::model::Range;
 use crate::scene::catenary::{support, supports_on};
 use crate::scene::geometry::{Batch, Sweep, P, P3};
@@ -417,7 +417,11 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
         if lo >= hi {
             continue;
         }
+        let pitch = if WEB_LOOK { 0.69 } else { 0.625 };
         let bed = if ties { -0.28 } else { -0.294 };
+        if !WEB_LOOK {
+            beside::along(b, lo, hi, &axis, &|_| 0., -0.5, 0xb9b2a4);
+        } else {
         b.sweep_with(
             stone,
             lo,
@@ -428,6 +432,7 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
             2.,
             Sweep { shift: Some(&axis), ..Default::default() },
         );
+        }
         for s in [-1., 1.] {
             let q = g * s;
             b.sweep_with(
@@ -460,8 +465,8 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
                 Sweep { shift: Some(&axis), ..Default::default() },
             );
         }
-        for j in js::upto(js::ceil(lo / 0.69), f64::INFINITY, 1.).take_while(|&j| j * 0.69 < hi) {
-            let d = j * 0.69;
+        for j in js::upto(js::ceil(lo / pitch), f64::INFINITY, 1.).take_while(|&j| j * pitch < hi) {
+            let d = j * pitch;
             let x = axis(d);
             // At a turnout the parent track already has a tie. Extend its
             // exposed end under the diverging rail until two full ties fit.

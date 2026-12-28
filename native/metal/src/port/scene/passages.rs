@@ -36,6 +36,8 @@ const REACH: f64 = 500.;
 #[derive(Clone, Debug, Default)]
 pub struct Passages {
     last: Option<&'static Entry>,
+    /// The stairs climbed last, or those one came in by: the station and where along the track they start.
+    climbed: Option<(usize, f64)>,
 }
 fn place(c: &Course, d: f64, x: f64, y: f64) -> Vector3 {
     let p = c.place(d, x, y);
@@ -72,7 +74,10 @@ impl Passages {
             }
             let Some(st) = c.stations.iter().find(|st| st.stop.name == e.station && built(st.index) && Self::near(c, st, e)) else { continue };
             self.last = Some(e);
-            return Some(Self::inside(c, land, st, Some(e)));
+            let arrival = Self::inside(c, land, st, Some(e));
+            // Whoever turns round at the top of these stairs leaves again the way they came.
+            self.climbed = Self::stairs(c, st).iter().find(|r| r.end_d == arrival.d).map(|r| (st.index, r.d));
+            return Some(arrival);
         }
         None
     }
@@ -159,7 +164,8 @@ impl Passages {
                 }
                 continue;
             }
-            for r in Self::stairs(c, st).iter() {
+            let stairs = Self::stairs(c, st);
+            for r in stairs.iter() {
                 // These stairs of the platform lead into the hall.
                 if upper.as_ref().is_some_and(|hall| hall.feet().any(|d| (hall.track_d(d) - r.d).abs() < 1.)) {
                     continue;
@@ -176,6 +182,9 @@ impl Passages {
                 let off = (x - foot.x) * v - (z - foot.z) * u;
                 // Any wall ahead in the hall will do.
                 let side = if on > run { 8. } else { r.width / 2. + 0.3 };
+                if js::abs(on - run) < 1.5 && off.abs() <= r.width / 2. + 0.3 && wish.0 * u + wish.1 * v > 0.5 {
+                    self.climbed = Some((st.index, r.d));
+                }
                 if on < 0.6 || on > run + longest_hall(c) || off.abs() > side || wish.0 * u + wish.1 * v < 0.5 {
                     continue;
                 }
@@ -202,13 +211,31 @@ impl Passages {
                     // A slit behind the last step is no end.
                     gates || on <= run + 0.5 && [0.4, 0.7].map(ahead).into_iter().all(|(x, y, z)| who.brink(around, x, y, z))
                 };
+                // At Oksu the stairs from both halves of the platform meet in one hall. Somebody
+                // who climbs one and walks straight on would go down the other again.
+                let facing = !WEB_LOOK
+                    && c.line.code.starts_with("Kc")
+                    && st.stop.code == "K114"
+                    && on > run
+                    && self.climbed == Some((st.index, r.d))
+                    && stairs.iter().any(|q| {
+                        let (low, top) = (place(c, q.d, q.x, q.y), place(c, q.end_d, q.end_x, q.end_y));
+                        let (dx, dz) = (low.x - top.x, low.z - top.z);
+                        let long = (dx * dx + dz * dz).sqrt();
+                        let (u2, v2) = (dx / long, dz / long);
+                        let past = (x - top.x) * u2 + (z - top.z) * v2;
+                        let aside = (x - top.x) * v2 - (z - top.z) * u2;
+                        // The two flights may lie on different halves of the hall.
+                        u2 * u + v2 * v > 0.9 && past > -1. && past < 1.5 && aside.abs() < 3.
+                    });
                 // Time to look around the hall before its wall lets one out.
-                if !out && !shut && stuck < if on > run - 1. { 0.8 } else { 0.25 } {
+                if !out && !shut && !facing && stuck < if on > run - 1. { 0.8 } else { 0.25 } {
                     continue;
                 }
                 let last = self.last.filter(|e| e.station == st.stop.name);
                 let Some(e) = last.or_else(|| Self::outside(c, st, p, land)) else { continue };
                 self.last = Some(e);
+                self.climbed = None;
                 return Some(Self::street(e, r.end_d, land));
             }
         }

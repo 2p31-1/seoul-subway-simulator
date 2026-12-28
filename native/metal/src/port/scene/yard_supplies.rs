@@ -12,7 +12,7 @@ use std::sync::{Arc, LazyLock};
 
 // PC ties and rail profiles follow the running track and the KR gallery
 // https://www.kr.or.kr/sub/info.do?m=05040301 . The patches of low growth
-// between the approaches are visible in vVKWyFbRGKY around 3820 s.
+// between the approaches are visible in an aerial view of Noryangjin (1072).
 // The temporary stockpile locations, sizes and tie counts are estimates.
 const GRADE: f64 = -0.52; // shared fill in parallel_tracks
 #[derive(Clone, Copy, PartialEq)]

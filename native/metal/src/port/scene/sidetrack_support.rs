@@ -1,5 +1,5 @@
 //! `src/scene/sidetrack-support.ts`.
-use super::ballast::{BED_TONE, yard_stone};
+use super::ballast::beside::{self, Edge};
 use super::clearance::Adjacent;
 use super::geometry::Batch;
 use super::geumjeong::gyeongbu_rail;
@@ -9,7 +9,7 @@ use super::way::{gap_at, side_roads};
 use super::wide_yards::four_aprons;
 use super::yongsan_tracks::yongsan_tracks;
 use crate::course::Course;
-use crate::geom::{BoxGeometry, Geometry, Matrix4};
+use crate::geom::{BoxGeometry, Geometry, Matrix4, v3};
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::material::{Mat, WEB_LOOK};
@@ -17,7 +17,7 @@ use crate::seoul::map::l1::{north_end, north_end_level, toward_seoul};
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
-struct Edge {
+struct Link {
     to: usize,
     drop: f64,
 }
@@ -25,7 +25,7 @@ struct Node {
     x: f64,
     z: f64,
     y: f64,
-    edges: Vec<Edge>,
+    edges: Vec<Link>,
 }
 /// Coordinates as bits, with one zero.
 type Key = (u64, u64);
@@ -210,7 +210,7 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
         for &[x, z, u, v] in joined(yards, px, pz) {
             let to = if px == x && pz == z { point(&mut nodes, u, v) } else { point(&mut nodes, x, z) };
             let drop = 0.08 * js::hypot(&[px - nodes[to].x, pz - nodes[to].z]);
-            nodes[n].edges.push(Edge { to, drop });
+            nodes[n].edges.push(Link { to, drop });
         }
         n += 1;
     }
@@ -224,7 +224,7 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
     while n < queue.len() {
         let p = queue[n];
         for e in 0..nodes[p].edges.len() {
-            let Edge { to, drop } = nodes[p].edges[e];
+            let Link { to, drop } = nodes[p].edges[e];
             if nodes[to].y < nodes[p].y - drop {
                 nodes[to].y = nodes[p].y - drop;
                 queue.push(to);
@@ -322,10 +322,22 @@ pub fn bed_of(ground: &dyn Surface, [x, z, u, v]: [f64; 4], y: f64, h: f64, widt
     ])
 }
 
+/// 선로의 높이(`SideTrack::y`)에서 레일 윗면까지.
+pub const RAIL_TOP: f64 = 0.593;
+/// 자갈의 겉을 본선과 같은 단면으로 놓고, `top`은 그 밑을 채우는 상자로 낮춘다.
+pub fn draw_stone(b: &Batch, paving: &Arc<Geometry>, mut top: Matrix4, [x, z, u, v]: [f64; 4], y: f64, h: f64, edges: [Edge; 2]) {
+    // 겉의 옆면이 상자와 4 cm 겹친다.
+    let less = 0.34 - (RAIL_TOP + beside::FOOT + 0.04);
+    top.elements[5] -= less;
+    top.elements[13] -= less / 2.;
+    b.add(paving, super::ballast::yard_stone(&b.kit), &top, super::ballast::BED_TONE);
+    beside::bed(b, v3(x, y + RAIL_TOP, z), v3(u, h + RAIL_TOP, v), edges, 0.1);
+}
+
 // One gravel bed on level ground. For deep cuts let a tapered retaining
 // wall take the load under the ballast, including the outside of bends.
 /// `over`: the bed passes over another road, whose trains see it from below.
-pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surface, row: [f64; 4], y: f64, h: f64, over: bool) {
+pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surface, row: [f64; 4], y: f64, h: f64, over: bool, edges: [Edge; 2]) {
     let mut bed = sidetrack_bed(ground, row, y, h);
     let mut top = bed;
     let e = &mut top.elements;
@@ -348,7 +360,7 @@ pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surfac
     if WEB_LOOK {
         b.add(paving, Mat::STONE, &top, 0x80776d);
     } else {
-        b.add(paving, yard_stone(&b.kit), &top, BED_TONE);
+        draw_stone(b, paving, top, row, y, h, edges);
     }
 }
 

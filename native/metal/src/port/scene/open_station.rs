@@ -3945,7 +3945,7 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
     // OSM 210309806 ends at +177.7 / +177.9 m. The last 80 m are part
     // of I'Park Mall itself. Widen the footprint slightly for the game's
     // track fan and shorten it for the static Gyeongui–Jungang yard.
-    // KORAIL vVKWyFbRGKY 1:06:16, rear view 11Lu96qJOYE 4:22.
+    // Rear view 11Lu96qJOYE 4:22.
     let end = if c.track.han.is_some() { 177.8 } else { 134. };
     let span = 119.5;
     let mid = origin + dir * 16.;

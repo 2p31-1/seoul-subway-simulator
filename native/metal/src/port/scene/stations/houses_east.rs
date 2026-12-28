@@ -248,9 +248,12 @@ pub fn chuncheon(s: &Site, labels: &Signs) {
     // The upper floor runs back over the sidings on posts, as far as the
     // platforms (#25618).
     // Its right wall goes on from the right end of the bow.
-    s.box_(Mat::BASE, half - 17., -26., 10.45, 34., 36., 8.3, PALE);
-    s.box_(Mat::BASE, half - 17., -26., 14.65, 34.6, 36.6, 0.3, 0xb9bbb6);
-    for u in [half - 34.04, half + 0.04] {
+    // The left wall stands clear of the doors at the end of the hall over the tracks, which
+    // the floor takes in. How far it reaches is an estimate.
+    let wide = 35.6;
+    s.box_(Mat::BASE, half - wide / 2., -26., 10.45, wide, 36., 8.3, PALE);
+    s.box_(Mat::BASE, half - wide / 2., -26., 14.65, wide + 0.6, 36.6, 0.3, 0xb9bbb6);
+    for u in [half - wide - 0.04, half + 0.04] {
         // One narrow ribbon high in the white wall (25617).
         s.box_(Mat::PAINT, u, -25., 11.6, 0.08, 36., 1.4, 0x54888b);
         for v in js::upto(-43., -7.2, 1.9) {

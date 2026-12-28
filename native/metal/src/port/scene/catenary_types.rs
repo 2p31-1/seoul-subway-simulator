@@ -57,7 +57,8 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
     }
     if let Some(h) = &c.track.han {
         let south = (d - h.south) * c.dir;
-        // Noryangjin curve, 11Lu96qJOYE 352–358 s and vVKWyFbRGKY 3860 s.
+        // Noryangjin curve, 11Lu96qJOYE 352–358 s. Photograph 26717 shows the frames
+        // of the feeders above the beam from the platform.
         // Separate portals over the running pairs. The truss and the station
         // footbridge need a lower feeder than the uncovered approach.
         if south > 0. && (h.noryangjin - d) * c.dir > 184. {

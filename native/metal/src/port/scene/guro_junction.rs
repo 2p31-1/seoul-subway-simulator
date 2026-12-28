@@ -3,8 +3,9 @@ use crate::course::{Course, elevation};
 use crate::geom::{v3, BoxGeometry, Geometry, Matrix4, Vector3};
 use crate::js;
 use crate::lines::{mix, smoothstep};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::ballast::ballast;
+use crate::scene::ballast::beside::{self, Edge};
 use crate::scene::catenary::{supports_on, suspension};
 use crate::scene::geometry::{BESIDE, Batch, PI, random};
 use crate::scene::guro_links::{LAP, TIE, exposed, guro_links, lead_level, link_nodes};
@@ -1017,6 +1018,10 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
             if bare {
                 let [f, g] = part.map(|t| (t - first.t) / (last.t - first.t));
                 for x in [-gauge, gauge] {
+                    if !WEB_LOOK {
+                        beside::rail(b, at(f, x, 0.), at(g, x, 0.));
+                        continue;
+                    }
                     beam(at(f, x, -0.085), at(g, x, -0.085), Mat::RAIL_WEB, 0.092, 0.142, 0x724c36, 0.);
                     beam(at(f, x, -0.012), at(g, x, -0.012), Mat::CHROME, 0.067, 0.027, 0xd7c9b5, 0.);
                 }
@@ -1035,10 +1040,22 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
             let room = |s: f64| [-0.2, 0.5, 1.].map(|f| plan.room(id, at(f, 0., 0.), normal, s)).into_iter().fold(f64::INFINITY, js::min);
             let half = if c.line.shared { [room(-1.), room(1.)] } else { [f64::INFINITY; 2] };
             let within = |own: f64| half.map(|x| js::min(own, x));
-            if bare {
+            // 이웃과 침목을 나누지 않고 자갈의 폭이 다 들면 본선과 같은 단면이다.
+            let full = !WEB_LOOK && bare && mate.is_none() && half.iter().all(|x| *x >= beside::HALF);
+            if full {
+                let edges = [if high { Edge::Deck } else { Edge::Mound }; 2];
+                let way = *v.clone().sub(u);
+                beside::bed(b, at(0., 0., 0.), at(1., 0., 0.), edges, 0.05);
+                let n = js::max(1., js::round(length / 0.625));
+                let lie = |f: f64| (at(f, 0., 0.), way);
+                js::range(0., n).for_each(|k| beside::tie(b, lie((k + 0.5) / n).0, way));
+                let places: Vec<_> = js::range(0., n).map(|k| lie(k / n)).collect();
+                beside::stones(b, &places, edges);
+            } else if bare {
                 let [left, right] = within(1.745);
-                slab(stone, (right - left) / 2., -0.345, left + right, 0.18, 0xb6ada1);
-                let n = js::ceil(length / 0.74);
+                let (level, pitch) = if WEB_LOOK { (-0.345, 0.74) } else { (-0.288, 0.625) };
+                slab(stone, (right - left) / 2., level, left + right, 0.18, 0xb6ada1);
+                let n = js::ceil(length / pitch);
                 for k in js::range(0., n) {
                     let f = (k + 0.5) / n;
                     for [u, v] in exposed([-1.19, 1.19], mate.as_slice()) {
