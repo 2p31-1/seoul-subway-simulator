@@ -1,6 +1,6 @@
 //! `--native`: the window of the game that runs without JavaScript, and
 //! its replay off screen.
-use super::{files, keyboard::Keyboard, mouse::Mouse, pointer::Hold, screen::Screen};
+use super::{files, keyboard::Keyboard, menu, mouse::Mouse, pointer::Hold, screen::Screen};
 use crate::{
     audio::Sound,
     host::{pose::Pose, ride_store::RideStore},
@@ -776,6 +776,9 @@ struct Live {
     error: Option<String>,
 }
 
+/// What the window and the menu call the game.
+const NAME: &str = "서울 지하철 시뮬레이터";
+
 fn window(setup: Setup) -> Result<(), String> {
     let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
     event_loop.set_control_flow(ControlFlow::Wait);
@@ -835,10 +838,11 @@ impl Live {
             super::initial_size(m.size().to_logical(m.scale_factor()))
         });
         let attributes = Window::default_attributes()
-            .with_title("서울 지하철 시뮬레이터")
+            .with_title(NAME)
             .with_inner_size(size)
             .with_min_inner_size(LogicalSize::new(640., 400.));
         let window = Arc::new(el.create_window(attributes).map_err(|e| e.to_string())?);
+        menu::name(NAME);
         let screen = Screen::new(SurfaceSource::Window(window.clone()), window.inner_size().into())?;
         let sound = (!self.setup.silent).then(Sound::new);
         let (device, queue) = (screen.device.clone(), screen.queue.clone());
