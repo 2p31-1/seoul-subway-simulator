@@ -14,8 +14,12 @@ use crate::lines::mix;
 use crate::material::{Mat, WEB_LOOK};
 use std::sync::{Arc, LazyLock};
 
-/// 남쪽 연석 앞에서 북쪽 보도 너머까지 선로의 가운데. scripts/seoul/base_spur.py의 곡선 위에 있다.
-const PATH: [[f64; 2]; 14] = [
+/// 남쪽 보도 앞에서 북쪽 보도 너머까지 선로의 가운데. scripts/seoul/base_spur.py의 곡선 위에 있다.
+const PATH: [[f64; 2]; 18] = [
+    [716.3, 5140.7],
+    [724.4, 5136.9],
+    [732.4, 5132.7],
+    [740.3, 5128.2],
     [747.9, 5123.4],
     [755.4, 5118.4],
     [762.7, 5113.1],
@@ -38,6 +42,8 @@ const OPEN: f64 = 4.3;
 const BARE: f64 = 2.;
 /// 레일 사이의 반.
 const RAIL: f64 = 0.751;
+/// 포장이 차도 밖으로 이어지는 너비. 보도의 너비에 맞춘 추정이다.
+const WALK: f64 = 3.;
 static UNIT: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
 
 /// 이 둘레의 길인가.
@@ -117,10 +123,19 @@ pub fn base_crossing(pavement: &Batch, street: &Batch, grade: &RoadGrade, cell: 
             (None, None) => 0.,
         }
     };
+    // 차도에서 보도의 너비 안쪽에 있는가.
+    let walked = |[x, z]: [f64; 2]| {
+        ids.iter().any(|id| {
+            let r = &roads[*id];
+            let (dx, dz) = ((r.u - r.x) / r.length(), (r.v - r.z) / r.length());
+            let (t, q) = ((x - r.x) * dx + (z - r.z) * dz, (z - r.z) * dx - (x - r.x) * dz);
+            (0. ..=r.length()).contains(&t) && js::abs(q) <= r.width / 2. + WALK
+        })
+    };
     let point = |i: usize, up: f64| v3(line[i].0[0], level(i) + up, line[i].0[1]);
     for i in 0..line.len() - 1 {
-        // 맨 바깥 차도에서 한 칸까지만 포장한다. 그 밖은 자갈 선로다.
-        let inner = i + 1 >= known[0].0 && i <= known[known.len() - 1].0;
+        // 맨 바깥 보도까지만 포장한다. 그 밖은 자갈 선로다.
+        let inner = i >= known[0].0 && i < known[known.len() - 1].0 || [i, i + 1].iter().any(|n| walked(line[*n].0));
         if inner && (line[i].1.is_none() || line[i + 1].1.is_none()) {
             pavement.add(&UNIT, ASPHALT, &along(point(i, 0.004), point(i + 1, 0.004), 0., [OPEN * 2., 0.3]), 0xd8d8d4);
         }
