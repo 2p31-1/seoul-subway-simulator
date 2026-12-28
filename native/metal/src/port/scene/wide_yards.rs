@@ -371,6 +371,18 @@ fn locate(c: &Course, x: f64, z: f64) -> Option<Spot<'_>> {
     let across = p.flat((z - p.z) * p.dx - (x - p.x) * p.dz);
     Some(Spot { st, plan: plan_of(c, st), four: four_of(c, st), d, t: (d - st.d) * c.dir, p, x: across })
 }
+/// 수원 북쪽에서 완행 상행의 바깥을 나란히 달리는 측선과 거기서 이어지는 유치선(OSM)의 마디. 상행에서 3.5~6.2 m라, 5.8 m 안의
+/// 조각을 가리는 보통의 여유로는 가운데의 몇 칸만 남았다.
+const SUWON_SIDING: [[f64; 2]; 5] = [[1781.2, 33029.6], [1753.1, 32957.7], [1729., 32888.6], [1706.3, 32837.2], [1684.4, 32784.6]];
+/// 이 자리가 그 측선 위인가.
+pub fn on_suwon_siding(x: f64, z: f64) -> bool {
+    SUWON_SIDING.windows(2).any(|w| {
+        let ([a, b], [u, v]) = (w[0], w[1]);
+        let (dx, dz) = (u - a, v - b);
+        let t = clamp(((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz), 0., 1.);
+        js::hypot(&[a + t * dx - x, b + t * dz - z]) < 0.8
+    })
+}
 /// A mapped side track between the Line 1 roads, and whether it is one of the
 /// Gyeongbu roads. These stay and the rest give way to the modelled sidings.
 pub fn wide_row(c: &Course, row: [f64; 4]) -> Option<([f64; 4], bool)> {

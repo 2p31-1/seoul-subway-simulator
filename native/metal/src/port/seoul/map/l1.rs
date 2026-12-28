@@ -58,7 +58,7 @@ pub const SHARED: &[Shared] = &[
     Shared::new("K1", "K1", "용산", "동인천").beside(fast).levels(fast_levels).only(&["급행", "일반·급행선"]).reach(EXPRESS_THROAT, 740.),
     // 개봉과 오류동 사이의 건넘선에서 완행 선로로 옮긴다.
     Shared::new("K1", "K1", "용산", "인천").beside(guro_local).levels(fast_levels).only(&["구로 착발"]).reach(EXPRESS_THROAT, 160.),
-    Shared::new("K1S", "K1", "연천", "구로").beside(south).levels(south_levels).only(&["일반"]).reach(160., YARD).taper(40.),
+    Shared::new("K1S", "K1", "연천", "구로").beside(south).levels(south_levels).only(&["일반"]).reach(160., YARD).taper(OFF_YARD),
     Shared::new("K1S", "K1S", "연천", "신창").beside(rapid).only(&["급행", "경원 급행"]),
     Shared::new("K1S", "K1", "남영", "구로").beside(seoul_line).levels(main_levels).only(&["서울 급행"]).reach(PORTAL, 225.),
     // 5번 승강장에 서는 상행은 구내에서만 그 선로로 들어갔다가 본선으로 돌아온다.
@@ -2282,7 +2282,19 @@ fn yard_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
 /// 구로의 구내를 나온 신창 방면 완행이 줄기에서 제 선형으로 옮겨 가는 동안의 상행. 줄기의 간격과 제 표를 섞지 않고 중심선에서 잰다.
 pub fn past_the_yard(c: &Course, d: f64, gap: f64) -> Option<f64> {
     let t = past_guro(c, d) - YARD;
-    (c.line.code == "K1S" && reference(c) && t > 0. && t < TAPER).then(|| mix(gap, on_centre(c, d, LOCAL_UP, gap), smoothstep(0., 60., t)))
+    (c.line.code == "K1S" && reference(c) && t > 0. && t < TAPER).then(|| mix(gap, on_centre(c, d, LOCAL_UP, gap), smoothstep(0., OFF_YARD, t)))
+}
+/// 신창 방면 완행이 구로의 구내 배치를 나와 줄기를 떠나기까지의 길이.
+const OFF_YARD: f64 = 40.;
+/// 줄기를 떠난 자리에서는 배치의 간격이 한 번에 제 표의 값으로 바뀌고, 땅으로 옮기는 몫(warp.rs)은 표본 사이에서 천천히 바뀌어
+/// 그 자리의 상행만 0.8 m 튀었다. 중심선의 값에서 이어 받아 100 m에 걸쳐 제 표로 옮긴다. 땅 위의 자리는 그대로 중심선이다.
+fn after_the_yard(c: &Course, d: f64, own: f64) -> f64 {
+    const RAMP: f64 = 100.;
+    let t = past_guro(c, d) - YARD - OFF_YARD;
+    if c.line.code != "K1S" || !(0. ..RAMP).contains(&t) {
+        return own;
+    }
+    mix(on_centre(c, d, LOCAL_UP, own), own, smoothstep(0., RAMP, t))
 }
 /// 경부 본선이 완행과 다른 높이로 지나는 노량진~신길.
 fn mains_below(c: &Course, d: f64) -> bool {
@@ -2410,7 +2422,7 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         return merged(c, d, MAINS).unwrap_or(MAINS);
     }
     let spread = gap_of_table(c, d, own);
-    if reference(c) { up_on_the_map(c, d, spread) } else { spread }
+    if reference(c) { up_on_the_map(c, d, after_the_yard(c, d, spread)) } else { spread }
 }
 /// 상행 완행은 광명셔틀이 제 선로로 옮겨 가는 자리(GATE)에서 이미 지도 위에 있어야 두 노선의 레일이 같다.
 /// 역의 간격과 7 cm쯤 다르므로 승강장 끝에서 그 자리까지 옮긴다.

@@ -28,7 +28,7 @@ use super::daebang_platforms::{beside_island, on_island};
 use super::hanyang_yard::{Overlay, hanyang_overlay};
 use super::loop_rows::{after_passing, close_row, loop_row};
 use super::stations::neighbour::neighbour_mapped;
-use super::wide_yards::{on_cheonan_island, on_suwon_island, wide_row};
+use super::wide_yards::{on_cheonan_island, on_suwon_island, on_suwon_siding, wide_row};
 pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
@@ -1768,8 +1768,9 @@ impl SeoulLand {
     /// 지도의 조각이 열차가 지나는 자리에 들거나, 장면이 그리는 부본선과 같은 선로인가.
     fn fouls(&self, [x, z, u, v]: [f64; 4]) -> bool {
         let (dx, dz) = (u - x, v - z);
-        // 간선 승강장이 서는 선로는 본선에 가까워도 남긴다.
-        let wide = if at_mainline_face((x + u) / 2., (z + v) / 2.) { 1. } else { 5. };
+        // 간선 승강장이 서는 선로와 수원 북쪽의 측선은 본선에 가까워도 남긴다.
+        let (cx, cz) = ((x + u) / 2., (z + v) / 2.);
+        let wide = if at_mainline_face(cx, cz) || on_suwon_siding(cx, cz) { 1. } else { 5. };
         self.envelope.floor((x + u) / 2., (z + v) / 2., wide, js::hypot(&[dx, dz]), -js::atan2(dx, dz)) != f64::NEG_INFINITY
             || loop_row(&self.course, [x, z, u, v])
     }
@@ -2480,6 +2481,17 @@ pub(crate) mod tests {
         for [x, z] in [[37439.3, 5488.8], [37152., 5568.8], [36964.9, 5620.1]] {
             assert!(!not_in_photos(x, z), "{x} {z}");
         }
+    }
+
+    /// 수원 북쪽의 측선이 실린 조각은 유치선까지 230 m가 넘고, 나란한 본선의 조각은 들지 않는다.
+    #[test]
+    fn the_siding_north_of_suwon_is_one_track() {
+        let yards = crate::seoul::pack::yards();
+        let rows = yards.values().flat_map(|r| r.iter()).filter(|[x, z, u, v]| on_suwon_siding((x + u) / 2., (z + v) / 2.));
+        let long: f64 = rows.map(|[x, z, u, v]| js::hypot(&[u - x, v - z])).sum();
+        assert!((230. ..275.).contains(&long), "{long}");
+        // 경부2선의 상행.
+        assert!(!on_suwon_siding(1768.7, 32981.3) && !on_suwon_siding(1757.6, 32937.6));
     }
 
     /// `cargo test --release -- --ignored --nocapture seoul_land::tests::timing`
