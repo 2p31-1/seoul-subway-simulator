@@ -1644,7 +1644,7 @@ impl SeoulLand {
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
         let length = js::hypot(&[dx, dz]);
         let first = code.starts_with("K1");
-        let modelled: [(&'static str, &dyn Fn() -> bool); 15] = [
+        let modelled: [(&'static str, &dyn Fn() -> bool); 16] = [
             ("외톨이 토막", &|| loose(cx, cz)),
             ("사진에 없는 선로", &|| not_in_photos(cx, cz)),
             ("광명역", &|| gwangmyeong_yard::open(cx, cz, 0.)),
@@ -1659,6 +1659,7 @@ impl SeoulLand {
             ("여주", &|| super::stations::yeoju_yard::yeoju_mapped(c, cx, cz)),
             ("구로", &|| guro_right_of_way(c, cx, cz)),
             ("금정", &|| super::geumjeong::geumjeong_mapped(c, cx, cz)),
+            ("금정의 건넘선", &|| super::geumjeong_links::link_mapped(c, row)),
             ("공항철도 역", &|| super::stations::arex_halls::arex_mapped_siding(c, cx, cz)),
         ];
         if let Some((name, _)) = modelled.iter().find(|(_, inside)| inside()) {

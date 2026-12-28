@@ -78,6 +78,7 @@ pub mod gates;
 pub mod gayang;
 pub mod geometry;
 pub mod geumjeong;
+mod geumjeong_links;
 pub mod gangdong;
 pub mod gtx_wall;
 pub mod jichuk;
