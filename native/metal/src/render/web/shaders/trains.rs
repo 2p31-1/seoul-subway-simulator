@@ -4,21 +4,7 @@ use super::skins::Skin;
 
 pub const SKINS: &[Skin] = &[Skin { key: "rail-v3-body", patch }];
 
-const EDITS: [(&str, &str); 8] = [
-    ("uniform vec2 railPower;", "uniform vec2 railPower;\n        uniform vec3 railCab;"),
-    // 운전실이 어두우면(railCab.x) 벽과 천장은 계기에서 나오는 푸른 빛만 받는다. railCab.y는 뒷벽의 자리다.
-    // 스스로 빛나는 단추와 등은 그대로다. 밝기는 어림이다.
-    (
-        "  if(lumen>.13&&abs(coat-14.0)>.25&&railPower.x<1.0){",
-        "  if(vCar.z<railCab.y&&railCab.x<1.0&&lumen>.13&&lumen<=1.85&&abs(coat-14.0)>.25&&abs(coat-8.0)>.25&&abs(coat-10.0)>.25){
-    vec3 glow=vec3(vCar.x*.6,vCar.y-railSize.y-1.05,vCar.z+railSize.z-1.1);
-    float near=1.0/(1.0+2.6*dot(glow,glow));
-    float desk=step(5.5,coat)*step(coat,7.5);
-    vec3 night=outgoingLight*(.035+.22*desk)+diffuseColor.rgb*vec3(.55,.78,1.0)*.075*near;
-    outgoingLight=mix(night,outgoingLight,railCab.x);
-  }
-  if(lumen>.13&&abs(coat-14.0)>.25&&railPower.x<1.0){",
-    ),
+const EDITS: [(&str, &str); 6] = [
     // 면의 방향에 따라 x와 z를 갈아 쓰면 모서리에 이음매가 생긴다. 이 값은 앞면의 가운데에서
     // 옆면까지 한 방향으로 늘고, 옆면에서는 z에 상수를 더한 것과 같다.
     ("vec2(axis.x>axis.z?vCar.z:vCar.x,vHeight)", "vec2(vCar.z+abs(vCar.x),vHeight)"),

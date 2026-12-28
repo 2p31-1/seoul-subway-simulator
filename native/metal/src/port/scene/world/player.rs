@@ -233,7 +233,7 @@ impl Player {
     }
     /// `Motion::cab` of the coatings.
     pub fn light_cab(&mut self, kit: &Surfaces, level: [f64; 2]) {
-        self.own.train.light_cab(kit, level);
+        self.own.light_cab(kit, level);
     }
     /// The floor of a car whose interior has been shown.
     pub fn plan(&self, car: usize) -> Option<Arc<Plan>> {

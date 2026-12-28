@@ -212,6 +212,7 @@ pub fn source(name: &str, source: Source) -> Source {
         "Street markings" => Source { fragment: super::wet::puddles(&source.fragment).into(), ..source },
         "Sidewalk pavers" => Source { fragment: pavers(&source.fragment).into(), ..source },
         "rail-v3-glass" => Source { fragment: frost(&source.fragment).into(), ..source },
+        "rail-v3-body" => Source { fragment: dark_cab(&source.fragment).into(), ..source },
         "rail-v3-atlas" | "rail-v3-screen" => Source { fragment: cab_prints(&source.fragment).into(), ..source },
         _ => source,
     }
@@ -252,6 +253,32 @@ pub fn made(name: &str, base: impl Fn() -> Source) -> Option<Source> {
 }
 
 const CAB: (&str, &str) = ("uniform vec2 railPower;", "uniform vec2 railPower;\n        uniform vec3 railCab;");
+/// 운전실이 어두우면(railCab.x) 벽과 천장은 계기에서 나오는 푸른 빛만 받는다. railCab.y는 뒷벽의 자리다.
+/// 스스로 빛나는 단추, 등, 화면은 그대로다. 밝기는 어림이다.
+fn dark_cab(text: &Arc<str>) -> String {
+    let last = "  if(lumen>.13&&abs(coat-14.0)>.25&&railPower.x<1.0){";
+    swap(
+        &swap(text, CAB.0, CAB.1),
+        last,
+        &format!(
+            "  // 운전대의 크롬과 고무는 스스로 빛나는 값이 작아 자리로 가려낸다.
+  bool fitting=abs(vCar.x)<railSize.x-.13&&vHeight>.4&&vHeight<1.25&&vCar.z>.6-railSize.z;
+  if(vCar.z<railCab.y&&railCab.x<1.0&&lumen<1.2&&(lumen>.13||fitting)){{
+    vec3 glow=vec3(vCar.x*.6,vCar.y-railSize.y-1.05,vCar.z+railSize.z-1.1);
+    float near=1.0/(1.0+2.6*dot(glow,glow));
+    float desk=step(5.5,coat)*step(coat,7.5);
+    vec3 night=outgoingLight*(.035+.22*desk)+diffuseColor.rgb*vec3(.55,.78,1.0)*.075*near;
+    outgoingLight=mix(night,outgoingLight,railCab.x);
+  }}else if(vCar.z<railCab.y&&railCab.x<1.0&&lumen<=.13&&vHeight>.4){{
+    // 창틀 안쪽의 금속은 마주 오는 전조등을 거울처럼 되비추지 않는다. 안에서 볼 때만 그렇다.
+    vec3 from=vCar+vCarEye;
+    if(abs(from.x)<railSize.x&&from.z>-railSize.z&&from.z<railCab.y+.5)
+      outgoingLight=min(outgoingLight,mix(diffuseColor.rgb*.10+.012,vec3(8.0),railCab.x));
+  }}
+{last}"
+        ),
+    )
+}
 /// 운전실 등이 꺼지면 벽의 안내문은 어둡고, 운전대의 눈금판은 뒷불빛만 남고, 화면은 조금 낮춘다.
 /// 밖에서 보는 행선기는 그대로다. 밝기는 어림이다.
 fn cab_prints(text: &Arc<str>) -> String {
@@ -264,7 +291,7 @@ fn cab_prints(text: &Arc<str>) -> String {
   vec3 seenFrom=vCar+vCarEye;
   if(vCar.z<railCab.y&&railCab.x<1.0&&abs(seenFrom.x)<railSize.x&&seenFrom.z>-railSize.z){{
     float desk=(1.0-smoothstep(1.35,1.5,vCar.y-railSize.y))*(1.0-smoothstep(1.3,1.6,vCar.z+railSize.z));
-    outgoingLight*=mix(lumen>1.15?.6:mix(.05,.3,desk),1.0,railCab.x);
+    outgoingLight*=mix(lumen>1.15?.42:mix(.05,.3,desk),1.0,railCab.x);
   }}"
         ),
     )
@@ -291,14 +318,14 @@ fn frost(text: &Arc<str>) -> String {
     if(back<min(wall,roof)){
       // 뒷벽의 문과 어두운 창, 그 앞에 앉은 기관사의 그늘.
       float door=max(smoothstep(.29,.31,abs(hit.x)),smoothstep(1.86,1.9,hit.z));
-      room*=mix(.8,1.0,door);
-      room*=mix(1.0,.18,(1.0-smoothstep(.13,.16,abs(hit.x)))*(1.0-smoothstep(.3,.33,abs(hit.z-1.42))));
+      room*=mix(.86,1.0,door);
+      room*=mix(1.0,.5,(1.0-smoothstep(.09,.2,abs(hit.x)))*(1.0-smoothstep(.24,.38,abs(hit.z-1.42))));
     }else if(roof<wall){
       vec2 tube=abs(vec2(hit.x,vCar.z+roof*r.z-railCab.y+.75))-vec2(.3,.07);
       room+=vec3(2.2)*(1.0-smoothstep(.0,.05,max(tube.x,tube.y)));
     }else room*=.86;
     room*=smoothstep(.72,1.0,hit.z);
-    float veil=railCab.z*(.26+.3*graze);
+    float veil=railCab.z*(.21+.3*graze);
     outgoingLight=mix(outgoingLight*diffuseColor.a,room,veil)/max(.01,diffuseColor.a+veil*(1.0-diffuseColor.a));
     diffuseColor.a+=veil*(1.0-diffuseColor.a);
   }
