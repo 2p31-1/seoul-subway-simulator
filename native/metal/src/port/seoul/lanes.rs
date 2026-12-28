@@ -369,11 +369,12 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
         b.ahead[1] += apart;
     }
     let up = &up;
-    let mut front = build(1., shared.clone());
-    if let Some(warp) = super::map::warps(&front) {
-        shared.warp = Some(warp);
-        front = build(1., shared.clone());
+    if line.code == "K1" || line.code == "K1S" || super::map::pairs::LINES.contains(&line.code.as_str()) {
+        // 옆 노선을 떼고 짓는다. 구내의 배치가 옆 노선을 물으면 그 노선이 다시 이 선형을 짓는다.
+        let bare = Track { others: None, fork: None, guests: vec![], ..shared.clone() };
+        shared.warp = super::map::warps(&build(1., bare));
     }
+    let front = build(1., shared.clone());
     let back = build(-1., mirrored(up, &shared, opposite(front.clone())));
     for (k, stop) in shared.stops.iter_mut().enumerate() {
         let own = || front.stations[k].edge.max(back.stations[back.stations.len() - 1 - k].edge);

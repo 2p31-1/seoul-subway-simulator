@@ -192,6 +192,17 @@ mod tests {
     use super::super::l1::{fast, passing_mains, suwon_yard};
     use crate::seoul::network::Database;
 
+    /// 줄기를 짓는 동안 옆 노선을 물으면 그 노선이 다시 이 줄기를 지어 스택이 넘친다. 노선마다 처음부터 지어 본다.
+    #[test]
+    fn a_trunk_is_built_without_asking_the_lines_beside_it() {
+        let read = || Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for (key, name) in [("K1S", "수원"), ("K1", "용산"), ("Kc", "용산")] {
+            let [c, back] = read().trunk(key);
+            let d = c.stations.iter().find(|s| s.stop.name == name).unwrap().d - 280.;
+            println!("{key} {name} 북쪽 280 m: 상행 {:.2} m, 옮긴 자리 {:.2} m", gap_at(&c, d), c.frame(d).onto(gap_at(&c, d) * c.layout_sign(d)));
+            assert!(back.length > 0. && !c.track.others.as_ref().unwrap().courses().is_empty());
+        }
+    }
     /// 줄과 줄 사이에서도 길이가 거리와 맞고, 적은 곡률보다 급히 돌지 않는다.
     #[test]
     fn the_centre_lines_run_smoothly() {

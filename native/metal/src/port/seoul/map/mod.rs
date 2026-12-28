@@ -301,9 +301,14 @@ pub fn fit_far_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
     if uneven(&c.line) { east::fit_turnout(c, st, side, own, true) } else { own }
 }
 /// 기준 선형의 표본마다, 배치의 선로들을 지도의 중심선으로 옮기는 셈(warp.rs). 옮길 것이 없는 노선은 None.
+/// `c`는 짓는 중의 기준 선형이다. 옆 노선은 이 선형 위를 달리기도 하므로 여기서 물으면 끝없이 서로를 짓는다.
 pub fn warps(c: &Course) -> Option<Arc<[Warp]>> {
     let at = |i: usize| i as f64 * STEP - MARGIN;
     let own = |i: usize| {
+        // 줄기를 타는 곳에서는 줄기의 것을 쓴다(course.rs의 warps).
+        if crate::seoul::trunk::shares(c, at(i)) {
+            return None;
+        }
         let sign = c.layout_sign(at(i));
         let mut roads = l1::own_places(c, at(i)).or_else(|| pairs::places(c, at(i)))?;
         roads.iter_mut().flatten().for_each(|x| *x *= sign);
