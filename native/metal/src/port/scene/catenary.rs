@@ -1822,6 +1822,13 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
         anchored(b, d, &live, [left, right], None);
         return;
     }
+    if !WEB_LOOK && open && live.len() == 1 && c.line.code == "K6" && kind == SupportType::Tube {
+        // 옆 선로 때문에 밀려나지 않은 쪽에 세운다. 어느 쪽인지는 사진의 방향을 몰라 짐작이다.
+        let post = if js::abs(left - live[0]) <= js::abs(right - live[0]) { left } else { right };
+        bracket(b, d, live[0], post, kind, false);
+        anchored(b, d, &live, [left, right], None);
+        return;
+    }
     if let Some(masts) = dowon_masts(&c, d, &live, [left, right]).filter(|_| open && !deck) {
         for [x, post] in masts {
             bracket(b, d, x, post, SupportType::Tube, false);

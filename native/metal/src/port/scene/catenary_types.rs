@@ -172,6 +172,10 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
     if line == "Ke" && open && !c.track.water.iter().flatten().any(|&[a, z]| a <= d && d <= z) {
         return Airport;
     }
+    // 신내의 역 밖은 선로 하나 옆에 밝은 회색의 강재 외기둥이 선다(45529, 45530, 45527, 2019년).
+    if !WEB_LOOK && line == "K6" && id == "648" && open {
+        return Tube;
+    }
     // Namwirye, the open stretch of Line 8: laced masts and beams with square
     // feeder frames on top (photographs 43440, 43472 and 7935).
     if !WEB_LOOK && line == "K8" && open {
