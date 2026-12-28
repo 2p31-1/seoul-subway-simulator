@@ -22,6 +22,7 @@ out.txt의 한 줄은 `거리 x z 방위 곡률`이다. 방위는 atan2(dz, dx) 
 """
 import json
 import math
+import os
 import sys
 from multiprocessing import Pool
 
@@ -92,6 +93,31 @@ def chain(ways, ids):
             if not out or math.dist(out[-1][:2], line[i]) > .5:
                 out.append((*line[i], ids[k]))
     return out
+
+
+def corrected(line, road, points, fixes):
+    """지도의 선이 실제에서 벗어난 곳(track-fixes.json)을 바로잡은 점으로 바꾼다. 옆 선로는 본선과 함께 쓰는 점만 옮긴다."""
+    points = [tuple(p[:2]) for p in points]
+    for name, new in fixes.get(line, {}).items():
+        new = [tuple(p) for p in new]
+        ends = [min(range(len(points)), key=lambda i: math.dist(points[i], p)) for p in (new[0], new[-1])]
+        if road == name:
+            a, b = ends
+            assert a < b and all(math.dist(points[i], p) < .2 for i, p in zip(ends, (new[0], new[-1]))), (line, road)
+            points[a + 1:b] = new[1:-1]
+        elif road.endswith('-' + name):
+            def moved_onto(p):
+                on = min((nearest(p, u, v) for u, v in zip(new, new[1:])), key=lambda q: math.dist(p, q))
+                return on if .05 < math.dist(p, on) < 1.5 else p
+            old = {tuple(p) for p in fixes['old'][line, name]}
+            points = [moved_onto(p) if p in old else p for p in points]
+    return points
+
+
+def nearest(p, a, b):
+    u, v = b[0] - a[0], b[1] - a[1]
+    f = min(max(((p[0] - a[0]) * u + (p[1] - a[1]) * v) / (u * u + v * v), 0), 1)
+    return a[0] + f * u, a[1] + f * v
 
 
 def beyond(line, joint):
@@ -426,7 +452,11 @@ def main():
         return extract(*sys.argv[2:4])
     source, listed, target, *only = sys.argv[1:]
     ways = {i: p for i, _, p in json.load(open(source))}
-    jobs = [(line, road, [q[:2] for q in chain(ways, ids)]) for (line, road), ids in read_list(listed).items()
+    lists = read_list(listed)
+    fixes = {k: v for k, v in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'track-fixes.json'))).items()
+             if k != 'note'}
+    fixes['old'] = {(line, road): [q[:2] for q in chain(ways, lists[line, road])] for line in fixes for road in fixes[line]}
+    jobs = [(line, road, corrected(line, road, chain(ways, ids), fixes)) for (line, road), ids in lists.items()
             if not only or f'{line}/{road}' in only]
     head = ['# 자료 © OpenStreetMap contributors, ODbL. scripts/seoul/centrelines.py가 만든다.', '# 거리 x z 방위 곡률']
     done = sections(target) if only else {}

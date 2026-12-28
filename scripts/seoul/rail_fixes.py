@@ -32,11 +32,13 @@ def tidy(routes):
     # South end of Dongho bridge, 1.0 m from the other track (406947062).
     # The other track (640473000) has no such corner.
     for leg in routes['K3']['forward']:replace(leg,[4155.2,3927.0],[4155.2,3927.0],[])
-    # Wondeok: both ends of a 35 m bridge (1317367600, 1317367602) lie ten
-    # metres off the line through the track on either side. With them the road
-    # turned 14 degrees right and 12 left within 56 m, at 100 km/h.
-    for leg in routes['Kc']['forward']:replace(leg,[49732.2,10676.5],[49766.5,10683.3],[])
-    for leg in routes['Kc']['back']:replace(leg,[49766.3,10686.9],[49731.9,10679.8],[])
+    # Before Wondeok the map runs up to ten metres south of the track for
+    # 2.5 km. Only the 35 m bridge (1317367600, 1317367602) and what lies east
+    # of it are in place, which bent the road into an S (track-fixes.json).
+    fixes=json.loads(Path(__file__).with_name('track-fixes.json').read_text())
+    for road,way in ('down','forward'),('up','back'):
+        points=[[round(v,1) for v in p] for p in fixes['Kc'][road]]
+        for leg in routes['Kc'][way]:replace(leg,points[0],points[-1],points)
     # Crossover north of Suwon drawn as 16 m at 25 degrees (481143131).
     # A turnout diverges at a few degrees. Ease between the two roads.
     for _,legs in routes['K1S']['limited'][:1]:
