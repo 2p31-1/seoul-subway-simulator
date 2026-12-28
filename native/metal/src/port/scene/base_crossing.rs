@@ -8,6 +8,7 @@ use super::road_grade::RoadGrade;
 use super::gyeongwon_road::SEOBINGGO_RAMP;
 use super::road_network::{Cell, Road, RoadId};
 use super::street_finish::ASPHALT;
+use super::road_traffic::{LaneGate, Rule, TrafficLane};
 use crate::geom::{BoxGeometry, Geometry, Matrix4, Quaternion, Vector3, v3};
 use crate::js;
 use crate::lines::{mix, smoothstep};
@@ -90,13 +91,38 @@ pub fn bed(x: f64, z: f64, natural: &dyn Fn(f64, f64) -> f64) -> f64 {
 }
 /// 이 자리에서 연석(`edge`)이나 차선을 끊는가.
 pub fn over(x: f64, z: f64, edge: bool) -> bool {
-    let room = if edge { OPEN } else { BARE };
+    within(x, z, if edge { OPEN } else { BARE })
+}
+/// 선로의 가운데에서 `room` 안인가.
+fn within(x: f64, z: f64, room: f64) -> bool {
     PATH.windows(2).any(|w| {
         let ([a, b], [u, v]) = (w[0], w[1]);
         let (dx, dz) = (u - a, v - b);
         let t = (((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
         js::hypot(&[a + dx * t - x, b + dz * t - z]) < room
     })
+}
+/// 차가 서지 않는 반너비. 레일에서 3 m에 궤간의 반을 더했다.
+const HOLD: f64 = 3. + RAIL;
+/// 차로의 한가운데에서 앞뒤로 이만큼까지 살펴본다. 비스듬한 선로가 토막의 끝에 걸릴 때 앞 토막에서 서게 한다.
+const AHEAD: f64 = 20.;
+/// 이 건널목의 이름. 차의 흐름은 비워 둘 교차로로 다룬다.
+const NAME: u64 = u64::MAX - 319981385;
+/// 차로에서 비워 둘 구간의 들어서는 끝과 나가는 끝. 앞이 막히면 차는 그 앞에서 기다린다. 정지선은 긋지 않는다.
+pub fn keep_clear(lane: &TrafficLane) -> Option<LaneGate> {
+    let foul = |t: f64| {
+        [-0.95, 0., 0.95].iter().any(|side| {
+            let q = lane.q + side;
+            within(lane.x + lane.dx * t - lane.dz * q, lane.z + lane.dz * t + lane.dx * q, HOLD)
+        })
+    };
+    let steps: Vec<f64> = js::through(-AHEAD, lane.length + AHEAD, 0.5).filter(|t| foul(*t)).collect();
+    let (low, high) = (*steps.first()? - 0.5, *steps.last()? + 0.5);
+    if high < 0. || low > lane.length {
+        return None;
+    }
+    let (stop, clear) = if lane.sign > 0. { (low, high) } else { (high, low) };
+    Some(LaneGate { stop, clear, rule: Rule::Major, axis: 0, junction: Some(NAME), site: None })
 }
 /// `from`에서 `to`까지 누인 상자의 자리. `size`는 너비와 두께이고 윗면이 두 점에 닿는다.
 fn along(from: Vector3, to: Vector3, aside: f64, [wide, thick]: [f64; 2]) -> Matrix4 {

@@ -648,6 +648,11 @@ impl Builder<'_> {
                 lane.gates.push(LaneGate { stop: line, clear: walk + lane.sign * (ZEBRA + 0.4), rule: Rule::Signal, axis, junction: None, site: site.clone() });
             }
         }
+        if !bridge && base_crossing::near(cx, cz) {
+            for lane in &mut traffic[first_lane..] {
+                lane.gates.extend(base_crossing::keep_clear(lane));
+            }
+        }
         if let Some(site) = railway {
             stop_for_trains(&mut traffic[first_lane..], &site);
         }
@@ -672,6 +677,8 @@ impl Builder<'_> {
         let span = length + width + 8.;
         let by_rails = floor(cx, cz, span, span, 0.) > f64::NEG_INFINITY;
         let by_spur = !bridge && base_crossing::near(cx, cz);
+        // 군용선 건널목에서 끊기고 남은 이보다 짧은 연석과 띠는 놓지 않는다.
+        const SCRAP: f64 = 2.5;
         // 옆자리 `q`가 선로 위에 놓이는 구간. 건널목에서는 연석과 분리대를 끊는다.
         let tracks = |q: f64| -> Vec<[f64; 2]> {
             let mut cuts: Vec<[f64; 2]> = match by_rails && !bridge {
@@ -813,7 +820,7 @@ impl Builder<'_> {
             let mut cuts = gone(width * 0.5 - 0.4, width * 0.5 - 0.24);
             cuts.extend(walks.iter().map(|t| nose(*t)));
             cuts.extend(tracks(line));
-            for [lo, hi] in rest(0., length, &mut cuts).into_iter().filter(lasting) {
+            for [lo, hi] in rest(0., length, &mut cuts).into_iter().filter(|run| lasting(run) && (!by_spur || run[1] - run[0] > SCRAP)) {
                 let (lo, hi) = joined(line, lo, hi);
                 paint_past(line, 0.027, 0.15, if bridge || freeway { WHITE } else { YELLOW }, lo, hi);
             }
@@ -891,7 +898,7 @@ impl Builder<'_> {
             let mut kerbs = rest(0., length, &mut cuts);
             if by_spur {
                 // 건널목에서 끊기고 남은 짧은 토막은 놓지 않는다.
-                kerbs.retain(|[lo, hi]| hi - lo > 2.5);
+                kerbs.retain(|[lo, hi]| hi - lo > SCRAP);
             }
             let broken = |d: f64, r: f64| kerbs.iter().all(|[lo, hi]| d < lo + if *lo > 0. { r } else { 0. } || d > hi - if *hi < length { r } else { 0. });
             if bridge || freeway {
@@ -923,6 +930,7 @@ impl Builder<'_> {
                     cuts.extend(tracks(edge + sign * side * 0.5));
                 }
                 let paved = rest(0., length, &mut cuts);
+                let walked = paved.clone();
                 // 선로와 맞닿은 길에서는 보도를 열차의 자리 밖까지만 깐다. 구간과 남는 폭.
                 let whole = side + 0.1;
                 let fits = |t: f64, reach: f64| !by_rails || !on_rails(at(t, edge + sign * reach, 0.13), 0.3, 1.3);
@@ -1005,7 +1013,9 @@ impl Builder<'_> {
                     if by_spur {
                         cuts.extend(tracks(edge + sign * 1.61));
                     }
-                    for [lo, hi] in rest(0., length, &mut cuts) {
+                    // 건널목의 둘레에서는 보도가 깔린 데에만, 짧은 토막을 빼고 놓는다.
+                    let kept = |[lo, hi]: &[f64; 2]| !by_spur || hi - lo > SCRAP && walked.iter().any(|w| w[0] < lo + 0.5 && w[1] > hi - 0.5);
+                    for [lo, hi] in rest(0., length, &mut cuts).into_iter().filter(kept) {
                         let (lo, hi) = joined(edge + sign * 1.61, lo, hi);
                         strip(edge + sign * 1.61, 0.14, 0.27, 0.016, look.strip, lo, hi);
                         super::props::placing::guide(street, edge + sign * 1.61, lo, hi, &look, &at);
