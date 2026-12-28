@@ -14,9 +14,9 @@ use crate::seoul::calendar::service_clock;
 use crate::seoul::headways;
 use crate::lines::{Journey, Network};
 use crate::seoul::service::{Call, Service, SignalTrain, available, counterpart, opposing_calls, read_runs, runs_file};
-use crate::seoul::map::l1::{beside_the_limited, joined_at_suwon, passed_at, seoul_bay, under};
+use crate::seoul::map::l1::{self, beside_the_limited, joined_at_suwon, passed_at, seoul_bay, under};
 use crate::seoul::track_spacing::shared_route;
-use crate::seoul::trunk::refuge;
+use crate::seoul::trunk::{beside_view, refuge};
 use crate::train::fleet::get_train_spec;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -144,6 +144,13 @@ pub fn free_timetable(plan: &Journey, c: &Course, net: &Network, read: impl Fn(&
 /// Metres within which the cars of a train on the same road are drawn.
 pub const SEEN: f64 = 900.;
 
+/// 하행 섬의 어느 면에 서는가. 기준 하행이 이미 2번이면 1번이 상대편의 대피선 자리에 있다.
+struct DownStop {
+    station: usize,
+    second: bool,
+    across: bool,
+}
+
 pub struct Traffic {
     trains: Vec<PathRun>,
     /// Where a run without any timetable began, until its trains are set out.
@@ -153,6 +160,8 @@ pub struct Traffic {
     /// Whether each of them has the other pair of roads at the stations where an
     /// express passes the local trains.
     swapped: Vec<bool>,
+    /// 1호선 상행에서 보는 하행의 선로와 문 쪽. 시각표의 마주 오는 열차 순서다.
+    down: Vec<Vec<DownStop>>,
     /// 본선을 달리는 서울 급행에서만: `signal_trains`의 차례로, 옆의 다른 선로를 달리는 열차가 급행 선로의 것인가.
     /// 서울 급행끼리는 같은 선로를 쓰므로 None이다.
     others: Vec<Option<bool>>,
@@ -194,6 +203,7 @@ impl Traffic {
             untimed,
             inner: guil_limits(c).zip(service).map_or(vec![], |(g, s)| inner_pair(c, &g, s)),
             swapped: service.map_or(vec![], |s| swapped(c, s)),
+            down: service.map_or(vec![], |s| down_stops(c, s)),
             others: list().map(other).collect(),
             against: list().filter(|t| t.reverse).map(other).collect(),
             cars: spec.count as usize,
@@ -370,6 +380,7 @@ impl Traffic {
         self.trajectory = near.map(|t| t.id);
         let mut run = near.map(|t| (t.at, t.v, t.dwell, STAY - t.dwell));
         let (mut inner, mut swapped, mut kind) = (false, false, None);
+        let mut down: &[DownStop] = &[];
         let guil = guil_limits(c);
         if let Some(service) = service {
             match signals {
@@ -393,6 +404,7 @@ impl Traffic {
                     run = Some((other.at, other.v, other.dwell, other.since));
                     inner = self.inner.get(i).copied().unwrap_or(false);
                     swapped = self.swapped.get(i).copied().unwrap_or(false);
+                    down = self.down.get(i).map_or(&[], Vec::as_slice);
                     kind = its;
                 }
             }
@@ -420,9 +432,20 @@ impl Traffic {
             return;
         };
         let road = |p: f64| kind.map(|rapid| beside_the_limited(c, p, rapid, true));
+        let island = |p: f64| {
+            if down.is_empty() {
+                return None;
+            }
+            let i = c.nearest(p).index;
+            down.iter().find(|s| s.station == i)
+        };
         let ortho = |p: f64| match road(p) {
             Some(Some([x, y])) => {
                 let f = c.place(p, x * c.layout_sign(p), y);
+                [f.x, f.y, f.z]
+            }
+            _ if island(p).is_some_and(|s| s.across) => {
+                let f = c.place(p, far_siding_at(c, p) * c.layout_sign(p), 0.);
                 [f.x, f.y, f.z]
             }
             _ => opposite(c, guil.as_ref(), p, inner, swapped),
@@ -448,7 +471,7 @@ impl Traffic {
         let nearest = c.nearest(at);
         let turned = crossed(c, at, swapped) && island_between(c, nearest);
         let side = match far_side(c, nearest, inner) {
-            Some(side) => side * c.layout_sign(nearest.d),
+            Some(side) => side * c.layout_sign(nearest.d) * if island(at).is_some_and(|s| s.second) { -1. } else { 1. },
             None => c.door_side(nearest) * if turned { -1. } else { 1. },
         };
         let side = kind.and_then(|rapid| their_side(c, at, rapid, true)).unwrap_or(side);
@@ -525,6 +548,57 @@ fn swapped(c: &Course, service: &Service) -> Vec<bool> {
     let express = line.code == "K9X" || line.train.code == "KeX";
     service.signal_trains.iter().flatten().filter(|t| t.reverse).map(|t| t.express != express).collect()
 }
+/// 병점과 광운대의 하행 섬. 기준 선로와 열차가 설 선로는 줄기의 같은 단면에서 비교한다.
+/// 승강장을 바꾸면 문 쪽이 달라지고, 기준과 다른 선로에 설 때만 차체를 옮긴다.
+fn down_stops(c: &Course, service: &Service) -> Vec<Vec<DownStop>> {
+    if c.dir > 0. || !c.line.shared || !c.line.code.starts_with("K1") || seoul_bay(c).is_some() {
+        return vec![];
+    }
+    let (Some(booking), Some(lane)) = (&service.booking, &c.track.lane) else { return vec![] };
+    let islands = c
+        .stations
+        .iter()
+        .filter_map(|st| {
+            if super::turnout::lone_road(st) != Some(2) {
+                return None;
+            }
+            let p = lane.reference(st.d);
+            let (base, d, down) = beside_view(&lane.course, p).unwrap_or((&lane.course, p, 0.));
+            let at = base.nearest(d);
+            if super::turnout::lone_road(at) != Some(1) || at.stop.code != st.stop.code {
+                return None;
+            }
+            let other = siding_at(base, d);
+            let second = |x: f64| (x - other).abs() < 0.05;
+            if other.abs() < 0.05 || (down.abs() >= 0.05 && !second(down)) {
+                return None;
+            }
+            let shinchang = second(l1::rapid(base, d)[0]);
+            let dongtan = second(l1::turnback(base, d)[0]);
+            (shinchang || dongtan).then_some((st, second(down), shinchang, dongtan))
+        })
+        .collect::<Vec<_>>();
+    if islands.is_empty() {
+        return vec![];
+    }
+    let names: Vec<&str> = c.line.stops.iter().map(|s| s.name.as_str()).collect();
+    let runs: std::collections::HashMap<_, _> = booking.runs.iter().filter(|r| r.dir > 0.).map(|r| (r.number.as_str(), r.as_ref())).collect();
+    let stands = |t: &SignalTrain| {
+        let Some(&run) = runs.get(t.number.as_str()) else { return vec![] };
+        // 같은 구간만 옮겨 적은 시간표에서 첫 역에 도착 시각이 있으면 시발 열차가 아니다.
+        let starts = run.calls.first().is_some_and(|a| !js::truthy(a.arr));
+        let (_, stances) = l1::own_roads(&run.key, &names, run.dir, Some(run));
+        islands
+            .iter()
+            .filter_map(|&(st, basis, shinchang, dongtan)| {
+                let own = starts && stances.iter().any(|s| s.down && s.name == st.stop.name && s.berth.0 < 0.);
+                let second = own || (run.key == "K1S" && shinchang) || (run.key == "K1D" && dongtan);
+                (second || basis).then_some(DownStop { station: st.index, second, across: second != basis })
+            })
+            .collect()
+    };
+    service.signal_trains.iter().flatten().filter(|t| t.reverse).map(stands).collect()
+}
 /// Whether the opposing train is not on the counterpart of the player's road. A
 /// player who waits on the loop has the other loop across, not the main.
 fn crossed(c: &Course, p: f64, swapped: bool) -> bool {
@@ -544,7 +618,7 @@ fn far_side(c: &Course, st: &Platform, inner: bool) -> Option<f64> {
     let down = c.dir < 0.;
     match &*st.stop.name {
         // The island is on the right of the trains down, and those up have a platform on their left.
-        // 의정부, 광운대, 병점의 섬은 하행의 두 선로 사이에 있다(seoul/network.rs의 `lone`). 맞은편 열차는 본선에 그린다.
+        // 의정부, 광운대, 병점의 섬은 하행의 두 선로 사이에 있다. 하행 1번 기준이며 2번은 반대쪽이다.
         "외대앞" | "의정부" | "광운대" | "병점" => Some(if down { 1. } else { -1. }),
         // 4번에서 떠나는 시발 열차는 오른쪽 문을 열지만(seoul/map/l1.rs의 `own_roads`), 맞은편 열차는 언제나 왼쪽이다.
         "양주" => Some(-1.),
@@ -657,5 +731,56 @@ mod tests {
         println!("본 자리 {seen}곳, 다른 선로에서 떠나는 자리 {moved}곳");
         assert!(moved > 0, "다른 선로에서 떠나는 열차를 보지 못함");
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// 기본 하행 선로가 이미 2번인 상행에서, 실제 하행 시간표로 직접 탔을 때의 위치와 문 쪽을 대조한다.
+    #[test]
+    fn booked_trains_across_stand_at_their_own_island_face() {
+        use crate::seoul::service::Booking;
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
+        let file = crate::seoul::city::read(&format!("data/{}", runs_file("K1", 0.))).unwrap();
+        // 병점에서 마주친 일반, 광운대의 경원 급행과 일반, 광운대에서 출발하는 신창·서동탄 계통.
+        for (key, ride, name, cases) in [
+            ("K1S", "K1908", "병점", &[("K1S", 32230.)][..]),
+            ("K1D", "S452", "광운대", &[("K1", 43440.), ("K1", 44010.), ("K1S", 43740.), ("K1D", 44820.)][..]),
+        ] {
+            let up = read_runs(&file, key).unwrap();
+            let from = db.route(key).stops.len() - 1;
+            let trips = departures(&up, key, from, -1., 0.);
+            let b = trips.iter().find(|b| b.run.number == ride).unwrap();
+            let (plan, tracks) = departure(&db, key, from, -1., Some(b), None);
+            let c = Course::new(&plan.line, -1., &tracks);
+            let st = c.stations.iter().find(|s| s.stop.name == name).unwrap();
+            let service = plan.service.as_deref().unwrap();
+            for &(other, time) in cases {
+                // 시발 열차는 출발 순간부터 보인다. 도중역에서는 문을 열고 선 시간을 고른다.
+                let here = |a: &Call| a.station == st.d && (if a.arr == 0. { time == a.dep } else { a.arr < time && time < a.dep });
+                let seen = service.signal_trains.iter().flatten().find(|t| t.reverse && t.calls.iter().any(here)).unwrap();
+                let runs = read_runs(&file, other).unwrap();
+                let run = runs.iter().find(|r| r.key == other && r.number == seen.number).unwrap().clone();
+                let start = run.calls[0].station as usize;
+                let booked = Booking { run, day: 0., at: 0, runs };
+                let (line, tracks) = departure(&db, other, start, 1., Some(&booked), None);
+                let own = Course::new(&line.line, 1., &tracks);
+                let there = own.stations.iter().find(|s| s.stop.name == name).unwrap();
+                let elapsed = time - service.start;
+                let mut traffic = Traffic::new(&c, st.meets, elapsed, None);
+                traffic.update(&c, Some(service), st.meets, elapsed, None, None);
+                let t = &traffic.other;
+                assert!(t.updated && t.motion.station == st.index && !t.cars.is_empty(), "{ride} {name} {time}");
+                let mid = own.frame(there.berth);
+                let near = |p: &[f64; 3]| (p[0] - mid.x).hypot(p[2] - mid.z);
+                let car = t.cars.iter().min_by(|a, b| near(&a.position).total_cmp(&near(&b.position))).unwrap();
+                let [x, _, z] = car.position;
+                let off = ((z - mid.z) * mid.dx - (x - mid.x) * mid.dz).abs();
+                assert!(near(&car.position) < 15. && off < 0.3, "{ride} {name} {}: 옆으로 {off:.3}m", seen.number);
+                if there.i == start {
+                    assert_eq!(t.open(), 0.);
+                } else {
+                    assert_eq!(t.open(), 1.);
+                    assert_eq!(t.motion.right - t.motion.left, own.door_side(there), "{ride} {name} {}", seen.number);
+                }
+            }
+        }
     }
 }
