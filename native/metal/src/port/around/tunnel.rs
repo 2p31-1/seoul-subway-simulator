@@ -1,11 +1,11 @@
 //! The tunnel about a listener, as far as one hears it: read from the same
 //! sections that are drawn.
 use crate::course::Course;
-use crate::geom::PI;
 use crate::scene::bores::{BoreForm, bore_form};
 use crate::scene::byeollae_bore;
 use crate::scene::seoul_tunnel::{shared_arch, two_levels};
 use crate::scene::way::{gap_at, is_tube, proportions, siding_at};
+use std::f64::consts::PI;
 
 /// Shares are from 0 to 1.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
