@@ -364,7 +364,8 @@ impl Renderer {
                 s.size = s.size.map(|v| f.grade.shadow(v));
                 // 끄거나 느려져 그림자를 줄인 단계에서는 가장자리도 전처럼 다섯 번만 읽는다.
                 if f.grade.shadows > 0 || f.grade.soft > 0 {
-                    s.disc = 0.;
+                    // 음수는 흐리지 않는다는 뜻이다. 면의 기울기를 묶는 데 크기는 그대로 쓴다.
+                    s.disc = -s.disc;
                 } else if s.disc > 0. {
                     s.radius = NEAR_EDGE;
                 }
