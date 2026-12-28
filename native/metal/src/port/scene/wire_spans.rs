@@ -472,6 +472,51 @@ mod tests {
         assert!(wrong.is_empty(), "{}\n{}", wrong.len(), wrong.join("\n"));
     }
 
+    /// 두 계통이 한 줄기를 쓰는 구간의 장면에서, 전선이 선로를 가로질러 옆 선로로 건너가지 않는다. 대곡과 능곡의 사이에서
+    /// 중앙선의 대피선이 끝나고 서해선이 이어받는 자리에 그런 가닥이 있었다.
+    #[test]
+    fn no_wire_crosses_over_to_the_next_road() {
+        use crate::scene::way::track_section;
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
+        // 전차선, 조가선, 급전선의 빛깔.
+        let wires = [0x53_433a, 0x4a_504f, 0x47_4740].map(Color::of);
+        let mut wrong = vec![];
+        let mut seen = 0;
+        for (line, dir, name, reach) in [("Ki", 1.0_f64, "대곡", 1500.), ("Ki", -1., "능곡", 1500.), ("KcS", 1., "능곡", 1500.), ("KcS", 1., "행신", 1500.), ("Kc", 1., "강매", 1500.)] {
+            let start = if dir > 0. { 0 } else { data.route(line).stops.len() - 1 };
+            let (plan, tracks) = departure(&data, line, start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let at = c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+            let mut a = js::floor(at / 60.) * 60.;
+            while a < at + reach {
+                for draw in &track_section(&c, &kit, a, a + 60.).model.draws {
+                    for i in &draw.instances {
+                        if !wires.iter().any(|w| [w.r, w.g, w.b].iter().zip(i.color).all(|(p, q)| js::abs(p - f64::from(q)) < 1e-5)) {
+                            continue;
+                        }
+                        let [along, middle] = [1, 3].map(|k| [0, 2].map(|j| f64::from(i.columns[k][j])));
+                        let d = (0..=60).map(|k| a + f64::from(k)).min_by(|p, q| {
+                            let far = |d: f64| js::hypot(&[c.frame(d).x - middle[0], c.frame(d).z - middle[1]]);
+                            far(*p).total_cmp(&far(*q))
+                        });
+                        let f = c.frame(d.unwrap());
+                        let across = js::abs(along[1] * f.dx - along[0] * f.dz);
+                        let ahead = js::abs(along[0] * f.dx + along[1] * f.dz);
+                        seen += 1;
+                        if across > 1.5 && across > ahead {
+                            let side = (middle[1] - f.z) * f.dx - (middle[0] - f.x) * f.dz;
+                            wrong.push(format!("{line} {dir:+} {name} {:+.0} m, 옆 {side:.1} m, 높이 {:.2}: 옆으로 {across:.1} m, 앞으로 {ahead:.2} m", d.unwrap() - at, f64::from(i.columns[3][1]) - f.y));
+                        }
+                    }
+                }
+                a += 60.;
+            }
+        }
+        assert!(seen > 1000, "{seen}");
+        assert!(wrong.is_empty(), "{}\n{}", wrong.len(), wrong.join("\n"));
+    }
+
     /// 그려진 전선을 잰다. 묶음이 경간 가운데에서 갈려도 받침 사이의 토막들은 한 직선에 있고, 받침에서 이어진다.
     #[test]
     fn the_drawn_wire_is_straight_between_supports() {
