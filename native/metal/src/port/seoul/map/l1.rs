@@ -2018,8 +2018,12 @@ fn shifts(c: &Course) -> Vec<[f64; 3]> {
         if d < 0. || d > c.length || trunk && past_guro(c, d) < YARD + FAN || c.nearest(d).stop.code == "P157" {
             return [None; 3];
         }
-        let Some(own) = four(c, d) else { return [None; 3] };
         let laid = laid_beside(c, d);
+        let Some(own) = four(c, d) else {
+            // 두 선로만 있는 직산 남쪽에서는 상행만 옮긴다. 거기까지의 자료에는 네 선로가 있다.
+            let up = Some(on_centre(c, d, LOCAL_UP, laid[2])).filter(|_| !trunk && laid[2] > 0.5);
+            return [None, None, up.map(|up| up - laid[2]).filter(|by| js::abs(*by) < FAR)];
+        };
         std::array::from_fn(|k| Some(own[k] - laid[k]).filter(|by| js::abs(*by) < FAR))
     };
     let rows: Vec<[Option<f64>; 3]> = (0..c.samples()).map(raw).collect();
