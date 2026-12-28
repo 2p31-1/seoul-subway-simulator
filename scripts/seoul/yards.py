@@ -1,4 +1,7 @@
-"""Visible surface railways around the route, including non-passenger yards."""
+"""Visible surface railways around the route, including non-passenger yards.
+
+Run sidings.py too, then base_spur.py.
+"""
 import gzip,json,math,osmium,sys
 from collections import defaultdict
 from pathlib import Path

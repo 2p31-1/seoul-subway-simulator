@@ -1,4 +1,5 @@
 //! `src/scene/seoul-roads.ts`.
+use super::base_crossing;
 use super::blue_span::{blue_girders, blue_span};
 use super::bus_routes::{nearby_bus_stops, BusStop};
 use super::bus_shelter::{bus_berth, shelter, Berth};
@@ -210,6 +211,7 @@ impl RoadTile {
         std::mem::take(&mut tile.banks).place(&tile.street);
         walls.place(&tile.street);
         oksu_ramps(&tile.pavement, &**land, cell.0, cell.1);
+        base_crossing::base_crossing(&tile.pavement, &tile.street, grade, cell);
         let flat = |batch: Batch| {
             let mut model = batch.finish();
             // 지하차도의 지붕은 그 밑의 길에 그늘을 드리운다.
@@ -669,12 +671,21 @@ impl Builder<'_> {
         };
         let span = length + width + 8.;
         let by_rails = floor(cx, cz, span, span, 0.) > f64::NEG_INFINITY;
+        let by_spur = !bridge && base_crossing::near(cx, cz);
         // 옆자리 `q`가 선로 위에 놓이는 구간. 건널목에서는 연석과 분리대를 끊는다.
         let tracks = |q: f64| -> Vec<[f64; 2]> {
-            match by_rails && !bridge {
+            let mut cuts: Vec<[f64; 2]> = match by_rails && !bridge {
                 true => gaps(0., length, |t| !on_rails(at(t, q, 0.13), 0.4, 1.3)).into_iter().map(|(lo, hi)| [lo - 0.3, hi + 0.3]).collect(),
                 false => vec![],
+            };
+            if by_spur {
+                let over = |t: f64| {
+                    let p = at(t, q, 0.);
+                    base_crossing::over(p.x, p.z, js::abs(q) > width * 0.5 - 0.1)
+                };
+                cuts.extend(gaps(0., length, |t| !over(t)).into_iter().map(|(lo, hi)| [lo, hi]));
             }
+            cuts
         };
         // 교차로와 횡단보도 사이에 남은 부스러기 같은 선은 긋지 않는다. 토막 전체가 짧은 곳은 앞뒤와 이어지는 선이다.
         let lasting = |run: &[f64; 2]| run[1] - run[0] > 1.5 || run[0] < 0.01 && run[1] > length - 0.01;
@@ -903,7 +914,11 @@ impl Builder<'_> {
                 }
             } else {
                 let past = [-walk_past(entry, sign, width, length), length + walk_past(exit, sign, width, length)];
-                let paved = rest(0., length, &mut gone(width * 0.5 + 0.1, width * 0.5 + side));
+                let mut cuts = gone(width * 0.5 + 0.1, width * 0.5 + side);
+                if by_spur {
+                    cuts.extend(tracks(edge + sign * side * 0.5));
+                }
+                let paved = rest(0., length, &mut cuts);
                 // 선로와 맞닿은 길에서는 보도를 열차의 자리 밖까지만 깐다. 구간과 남는 폭.
                 let whole = side + 0.1;
                 let fits = |t: f64, reach: f64| !by_rails || !on_rails(at(t, edge + sign * reach, 0.13), 0.3, 1.3);

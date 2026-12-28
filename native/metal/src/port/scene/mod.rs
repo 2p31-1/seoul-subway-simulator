@@ -8,6 +8,7 @@ pub mod arex_west;
 pub mod askew;
 pub mod ballast;
 pub mod bank_floor;
+pub mod base_crossing;
 pub mod banwol_crossings;
 pub mod board;
 pub mod board_sizes;

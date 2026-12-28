@@ -2,6 +2,8 @@
 
 python scripts/seoul/sidings.py korea.osm.pbf
 
+Run yards.py too, then base_spur.py.
+
 seoul-yards.bin cuts the same ways into loose rows, for planting and piers. A track
 here runs from one switch, end or change of structure to the next and knows
 whether it has a wire, a bridge or a buffer stop. Map data © OpenStreetMap
