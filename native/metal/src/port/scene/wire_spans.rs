@@ -29,7 +29,14 @@ fn least_radius(span: f64) -> f64 {
     if span > 45. { 1000. } else { 300. }
 }
 
+// 이음 너머 받침도 한 바퀴 안의 같은 단면에서 잰다. 전주 번호와 경간 길이를
+// 셀 때 쓰는 연속 거리는 그대로 둔다.
+fn on_lap(c: &Course, d: f64) -> f64 {
+    if (d < 0. || d >= c.length) && c.length > 0. && c.closed_circuit() { d.rem_euclid(c.length) } else { d }
+}
+
 fn lateral(c: &Course, d: f64) -> ([f64; 2], [f64; 2]) {
+    let d = on_lap(c, d);
     let (p, sign) = (c.frame(d), c.layout_sign(d));
     ([p.x, p.z], [-p.dz * sign, p.dx * sign])
 }
@@ -188,6 +195,7 @@ pub(super) fn between(c: &Course, d: f64) -> [f64; 2] {
 
 /// 받침에서 전선이 궤도 중심에서 비켜 있는 거리.
 pub(super) fn stagger(c: &Course, d: f64, axis: f64) -> f64 {
+    let d = on_lap(c, d);
     let half = span(c) / 2.;
     let ends = [point(c, d - half, axis), point(c, d + half, axis)];
     // 선로가 곧은 선의 어느 쪽으로 불룩한지가 곡선의 바깥쪽이다.
@@ -366,13 +374,20 @@ mod tests {
                 let bays = js::round(bays);
                 open_at_the_seam += i32::from(!c.tunnel(1.));
                 for i in js::range(0., 12.) {
-                    let (before, after) = (post(&c, bays + i), post(&c, i));
-                    assert!(js::abs(before - c.length - after) < 1e-6, "{start} {dir} {i}");
-                    assert_eq!(halved(&c, bays + i), halved(&c, i), "{start} {dir} {i}");
-                    let ([px, pz], [qx, qz]) = (point(&c, before, 0.), point(&c, after, 0.));
-                    assert!(js::hypot(&[px - qx, pz - qz]) < 0.05, "{start} {dir} {i}");
-                    let side = |d: f64| js::sign(stagger(&c, d, 0.));
-                    assert_eq!(side(before), side(after), "{start} {dir} {i}");
+                    for (n, other, lap) in [(i, bays + i, c.length), (bays - 1. - i, -1. - i, -c.length)] {
+                        let (d, beyond) = (post(&c, n), post(&c, other));
+                        assert!((beyond - lap - d).abs() < 1e-6, "{start} {dir} {n}");
+                        assert_eq!(halved(&c, other), halved(&c, n), "{start} {dir} {n}");
+                        let [x, z] = point(&c, beyond, 0.);
+                        let reference = c.frame(d);
+                        assert!((x - reference.x).hypot(z - reference.z) < 1e-6, "{start} {dir} {n}");
+                        assert_eq!(stagger(&c, beyond, 0.), stagger(&c, d, 0.), "{start} {dir} {n}");
+                        // 전선을 고정한 두 점은 옮기지 않고, 그 사이를 자르는 단면만 한 바퀴 옮긴다.
+                        let mid = middle(&c, n);
+                        let line = [point(&c, d, -0.2), point(&c, mid, 0.2)];
+                        let at = (d + mid) / 2.;
+                        assert!((crossing(&c, at + lap, line) - crossing(&c, at, line)).abs() < 1e-6, "{start} {dir} {n}");
+                    }
                 }
             }
         }
