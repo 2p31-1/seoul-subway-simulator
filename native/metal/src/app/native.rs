@@ -605,6 +605,8 @@ impl<'a> Replay<'a> {
 ///   `expect <name> = <value>` fails the replay with the line
 ///   `print <names>`    see `Replay::value`
 ///   `shot <file.png>`, `memory <label>` of this process
+///   `spare` as on a phone with little memory left, and `relieve` only gives
+///                      back what malloc keeps. Both print the time taken
 ///   `mark`             leaves the frames so far out of the times at the end
 fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), String> {
     let mut r = Replay::new(setup, record.map(|_| Sound::offline()))?;
@@ -726,6 +728,17 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
                 super::measure::footprint(),
                 super::measure::heap()
             ),
+            "relieve" | "spare" => {
+                let before = super::measure::footprint();
+                let start = std::time::Instant::now();
+                if word == "spare" {
+                    r.game.spare();
+                } else {
+                    crate::pages::relieve();
+                }
+                let took = start.elapsed().as_secs_f64() * 1000.;
+                println!("{word}: {took:.1} ms, {before:.0} → {:.0} MB", super::measure::footprint());
+            }
             "mark" => r.times.iter_mut().for_each(Vec::clear),
             _ if r.point(word, rest)? => (),
             _ => return Err(format!("알 수 없는 명령: {line}")),

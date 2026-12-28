@@ -109,13 +109,13 @@ pub struct Track {
     pub lane: Option<Arc<crate::seoul::lanes::Lane>>,
     /// Rails of the opposite road above those of this one, per sample of the
     /// reference course.
-    pub rise: Option<Arc<[f64]>>,
+    pub rise: Option<Samples<f64>>,
     /// Metres along the rails of the opposite road, by the samples of the
     /// train that runs there (seoul/lanes.rs).
-    pub beside_run: Option<Arc<[f64]>>,
+    pub beside_run: Option<Samples<f64>>,
     /// The mapped distance to the opposite road and how far it applies, from 0
     /// to 1, per sample of the reference course (seoul/lanes.rs).
-    pub spread: Option<Arc<[[f64; 2]]>>,
+    pub spread: Option<Samples<[f64; 2]>>,
     /// 표본마다, 배치의 선로를 제 중심선으로 옮기는 거리(seoul/map/centre.rs).
     pub warp: Option<Arc<[Warp]>>,
     /// The course of the trains on the opposite road, where they share this one.
@@ -348,9 +348,9 @@ impl Course {
         }
         let seoul = line.code.starts_with('K');
         if let Some(lane) = &data.lane {
-            for (i, &[x, z, y, _]) in lane.points.iter().enumerate() {
-                (xx[i], zz[i], yy[i]) = (x, z, y as f32);
-            }
+            let [x, z, y, _] = &lane.points;
+            (xx, zz) = (x.to_vec(), z.to_vec());
+            yy = y.iter().map(|y| *y as f32).collect();
         } else if smooth_curves && seoul {
             ease_rail_curves(&mut xx, &mut zz, &tt, line, rails, &half_platform, STEP, MARGIN);
             crate::seoul::map::l1::hold_bay(line, &data, &mut xx, &zz);
@@ -501,7 +501,7 @@ impl Course {
         let mut run = vec![];
         if let Some(lane) = &data.lane {
             // Offsets are measured across the reference course.
-            hh = lane.points.iter().map(|p| p[3]).collect();
+            hh = lane.points[3].to_vec();
         }
         for i in 0..n {
             if let Some((on, d, w)) = on_trunk(i) {

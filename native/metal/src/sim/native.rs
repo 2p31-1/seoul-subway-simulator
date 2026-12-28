@@ -403,7 +403,6 @@ impl Native {
         used
     }
     /// Little memory is left: let go of what no picture needs now.
-    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
     pub fn spare(&mut self) {
         // While a scene is opened there is no renderer here, and nothing
         // which has been passed.

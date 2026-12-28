@@ -8,6 +8,7 @@ use super::subway_entrances::{Entry, doorstep, entrance_levels, entrances, entra
 use crate::course::{Course, Platform};
 use crate::geom::{Vector3, v3};
 use crate::js;
+use crate::material::WEB_LOOK;
 use std::sync::Arc;
 
 /// Where someone comes out: feet, facing, and the distance along the track.
@@ -22,6 +23,10 @@ pub struct Arrival {
 
 /// Longest hall behind the end of the stairs.
 const HALL: f64 = 24.;
+/// Those of Line 1 are up to 30 m long.
+fn longest_hall(c: &Course) -> f64 {
+    if !WEB_LOOK && c.line.code.starts_with("K1") { 31. } else { HALL }
+}
 /// Farthest exit of a station. Two pairs of stations share a name.
 const REACH: f64 = 500.;
 
@@ -171,7 +176,7 @@ impl Passages {
                 let off = (x - foot.x) * v - (z - foot.z) * u;
                 // Any wall ahead in the hall will do.
                 let side = if on > run { 8. } else { r.width / 2. + 0.3 };
-                if on < 0.6 || on > run + HALL || off.abs() > side || wish.0 * u + wish.1 * v < 0.5 {
+                if on < 0.6 || on > run + longest_hall(c) || off.abs() > side || wish.0 * u + wish.1 * v < 0.5 {
                     continue;
                 }
                 let level = |on: f64| foot.y + (p.y - foot.y) * js::min(1., on / run);
