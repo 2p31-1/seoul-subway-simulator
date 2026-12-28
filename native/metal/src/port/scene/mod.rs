@@ -26,6 +26,7 @@ pub mod bus_shelter;
 pub mod byeollae_bore;
 pub mod campus;
 pub mod catenary;
+pub mod catenary_parts;
 pub mod catenary_types;
 pub mod cheongdam;
 pub mod cheongdam_frame;

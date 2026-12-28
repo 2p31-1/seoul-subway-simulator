@@ -37,6 +37,8 @@ pub enum Glaze {
     Ac,
     /// Red-brown long rod at Gyeyang.
     Airport,
+    /// 용산 승강장의 밝은 장간애자.
+    Pale,
     /// Specific alternating-shed high-speed type, where identified.
     Fast,
     /// Short grey rod of uncertain hue, e.g. backlit at Yongdap.
@@ -58,7 +60,7 @@ impl Glaze {
 
     pub fn length(self, steep: bool) -> f64 {
         match self {
-            Self::Ac | Self::Airport => {
+            Self::Ac | Self::Airport | Self::Pale => {
                 if steep {
                     0.64
                 } else {
@@ -73,7 +75,7 @@ impl Glaze {
 
     pub fn radius(self) -> f64 {
         match self {
-            Self::Ac | Self::Airport => 0.078,
+            Self::Ac | Self::Airport | Self::Pale => 0.078,
             Self::Fast => 0.0775,
             Self::Polymer => 0.065,
             _ => 0.070,
@@ -85,6 +87,7 @@ impl Glaze {
             Self::Ac => 0x4f4b4a,
             Self::Fast => 0x8aa7ab,
             Self::Airport => 0x6b4a3c,
+            Self::Pale => 0xdedfd4,
             Self::Dc => 0x96958f,
             Self::Ivory => 0xd9d0b8,
             Self::Light => 0xb7b8b2,
@@ -100,7 +103,7 @@ impl Glaze {
         static FINE: LazyLock<Pair> = LazyLock::new(|| long_rod(Glaze::Light, 9));
         static FEED: LazyLock<Pair> = LazyLock::new(|| long_rod(Glaze::Polymer, 16));
         match self {
-            Self::Ac | Self::Airport => &AC,
+            Self::Ac | Self::Airport | Self::Pale => &AC,
             Self::Fast => &FAST,
             Self::Polymer => &FEED,
             Self::Light => &FINE,

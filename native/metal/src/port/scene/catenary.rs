@@ -2,6 +2,7 @@
 use super::props::{board_kr::banded_plate, mast_kr::Mast, placing::{blue_headed, mast_fittings, mast_plates, plate_side, warned}};
 use super::yard_joins::with_joins;
 use super::bridges::{cheongdam_roof_end, spans};
+use super::catenary_parts::{Glaze, Lod, Site, arm, fittings, supports as parts};
 use super::daebang::under_the_slab;
 use super::catenary_types::{SupportType, arms_from_masts, feeder_height, feeders_together, k_line, number, pair_portals, platform_columns, single_masts, solid_columns, support_type, tube_portal};
 use super::geometry::Batch;
@@ -238,6 +239,8 @@ fn feeders_meet(c: &Course, d: f64) -> Option<f64> {
     match &*c.nearest(d).stop.code {
         "319" if feeders_together(c, d) => Some(0.4),
         "K115" => Some(1.2),
+        // 두 줄의 사이가 틀 너비의 절반쯤이다(응봉과 같게 두었다).
+        _ if three_legs(c, d) => Some(1.2),
         "102" | "109" | "116" | "118" | "120" | "121" | "123" | "K118" => Some(0.7),
         _ if tube_portal(c, d) => Some(0.7),
         _ => None,
@@ -502,6 +505,9 @@ pub fn aerial_down(b: &Batch, a: f64, z: f64, axis: Axis, meets: [Option<f64>; 2
     // Running and messenger wire clips are distinct from the vertical drop
     // wire. Make the clips once even if a stream boundary hits a dropper.
     let drop = |b: &Batch, q: &Point, d: f64| {
+        if arm::dropper(&site(b, d), q.p.x, q.p.y, q.p.top) {
+            return;
+        }
         b.rod(Mat::BASE, q.shoe, q.high, DROPPER_R, SHADE, 2. * DROPPER_R);
         let end = b.coord(d, q.p.x, q.p.top - 0.082);
         b.rod(Mat::BASE, q.high, end, 0.025, 0x8a7457, 0.055);
@@ -690,41 +696,46 @@ fn anchored(b: &Batch, d: f64, live: &[f64], posts: [f64; 2], beam: Option<f64>)
         let yoke = along(3.4);
         b.rod(Mat::BASE, b.coord(near, p.x, p.y + 0.013), yoke, CONTACT_R, COPPER, 2. * CONTACT_R);
         b.rod(Mat::BASE, b.coord(near, p.x, p.top), yoke, MESSENGER_R, MESSENGER, 2. * MESSENGER_R);
-        b.rod(Mat::BASE, yoke, along(3.1), 0.05, SHADE, 0.1);
-        b.rod(Mat::BASE, along(3.1), along(2.5), 0.052, 0x5a4a40, 0.104);
-        for i in 0..5 {
-            let at = 2.56 + f64::from(i) * 0.12;
-            b.rod(Mat::BASE, along(at), along(at + 0.03), 0.085, 0x5a4a40, 0.17);
-        }
         let fixed = post.is_none();
-        if fixed || !weighted(&c, d) {
-            // 원통 속의 스프링이 당긴다.
-            b.rod(Mat::BASE, along(2.5), along(1.9), 0.014, SHADE, 0.028);
-            b.rod(Mat::STEEL, along(1.9), along(0.5), 0.1, 0x55595a, 0.2);
-            b.rod(Mat::BASE, along(0.5), along(0.), 0.024, SHADE, 0.048);
-        } else {
-            let hub = 0.58;
-            let wheel = b.coord(d - way * hub, end, level);
-            b.rod(Mat::BASE, along(2.5), along(hub + 0.02), 0.012, SHADE, 0.024);
-            // 전주 옆의 살 있는 바퀴와 그 받침.
-            wheel_at(b, d - way * hub, end, level, 0.33);
-            b.rod(Mat::BASE, wheel, b.coord(d, end, level + 0.06), 0.03, ZINC, 0.06);
-            b.rod(Mat::BASE, wheel, b.coord(d, end, level - 0.5), 0.022, ZINC, 0.044);
-            let hang = d - way * (hub - 0.18);
-            // 400×500×19 mm의 쇠판을 겹친 추가 안내봉을 따라 오르내린다. 판의 크기와 위아래의 여유는 저자를 모르는
-            // 자료 하나뿐이고, 2 t을 4:1로 당기는 17장은 셈한 값이다.
-            b.rod(Mat::BASE, b.coord(hang, end, level), b.coord(hang, end, 3.85), 0.009, SHADE, 0.018);
-            for i in 0..17 {
-                b.box_(Mat::STEEL, hang, end, 3.5 + f64::from(i) * 0.0205, 0.5, 0.019, 0.4, if i % 2 == 0 { 0x6f716e } else { 0x5f615f });
+        // 전주와 멍에 사이의 장치. 추의 장수는 2 t을 4:1로 당긴다고 셈한 값이다.
+        let kind = if fixed || !weighted(&c, d) { fittings::Tension::Spring } else { fittings::Tension::Wheel { plates: 17 } };
+        let hook = [d - way * 3.4, end + (p.x - end) * 3.4 / s, level + (p.y + 0.5 - level) * 3.4 / s];
+        if !fittings::tensioner(&site(b, d), end, level, hook, kind) {
+            b.rod(Mat::BASE, yoke, along(3.1), 0.05, SHADE, 0.1);
+            b.rod(Mat::BASE, along(3.1), along(2.5), 0.052, 0x5a4a40, 0.104);
+            for i in 0..5 {
+                let at = 2.56 + f64::from(i) * 0.12;
+                b.rod(Mat::BASE, along(at), along(at + 0.03), 0.085, 0x5a4a40, 0.17);
             }
-            for q in [-0.2, 0.2] {
-                b.rod(Mat::BASE, b.coord(hang, end + q, 0.62), b.coord(hang, end + q, 5.45), 0.014, ZINC, 0.028);
+            if fixed || !weighted(&c, d) {
+                // 원통 속의 스프링이 당긴다.
+                b.rod(Mat::BASE, along(2.5), along(1.9), 0.014, SHADE, 0.028);
+                b.rod(Mat::STEEL, along(1.9), along(0.5), 0.1, 0x55595a, 0.2);
+                b.rod(Mat::BASE, along(0.5), along(0.), 0.024, SHADE, 0.048);
+            } else {
+                let hub = 0.58;
+                let wheel = b.coord(d - way * hub, end, level);
+                b.rod(Mat::BASE, along(2.5), along(hub + 0.02), 0.012, SHADE, 0.024);
+                // 전주 옆의 살 있는 바퀴와 그 받침.
+                wheel_at(b, d - way * hub, end, level, 0.33);
+                b.rod(Mat::BASE, wheel, b.coord(d, end, level + 0.06), 0.03, ZINC, 0.06);
+                b.rod(Mat::BASE, wheel, b.coord(d, end, level - 0.5), 0.022, ZINC, 0.044);
+                let hang = d - way * (hub - 0.18);
+                // 400×500×19 mm의 쇠판을 겹친 추가 안내봉을 따라 오르내린다. 판의 크기와 위아래의 여유는 저자를 모르는
+                // 자료 하나뿐이고, 2 t을 4:1로 당기는 17장은 셈한 값이다.
+                b.rod(Mat::BASE, b.coord(hang, end, level), b.coord(hang, end, 3.85), 0.009, SHADE, 0.018);
+                for i in 0..17 {
+                    b.box_(Mat::STEEL, hang, end, 3.5 + f64::from(i) * 0.0205, 0.5, 0.019, 0.4, if i % 2 == 0 { 0x6f716e } else { 0x5f615f });
+                }
+                for q in [-0.2, 0.2] {
+                    b.rod(Mat::BASE, b.coord(hang, end + q, 0.62), b.coord(hang, end + q, 5.45), 0.014, ZINC, 0.028);
+                }
+                for y in [0.66, 5.42] {
+                    b.box_(Mat::BASE, d - way * (hub - 0.18) / 2., end, y, 0.46, 0.05, hub, SHADE);
+                }
             }
-            for y in [0.66, 5.42] {
-                b.box_(Mat::BASE, d - way * (hub - 0.18) / 2., end, y, 0.46, 0.05, hub, SHADE);
-            }
+            b.box_(Mat::BASE, d, end, level, 0.42, 0.13, 0.42, SHADE);
         }
-        b.box_(Mat::BASE, d, end, level, 0.42, 0.13, 0.42, SHADE);
         // 뒤에서 당기는 줄. 땅이 곁에 있을 때만 내린다.
         let ground = c.surface_level(d) - c.frame(d).y;
         if !fixed && ground > -1.6 && ground < 1. {
@@ -838,22 +849,75 @@ fn glaze(c: &Course, d: f64) -> u32 {
         PORCELAIN
     }
 }
+/// 위의 빛깔을 가진 장간애자의 꼴.
+fn rod_kind(c: &Course, d: f64) -> Glaze {
+    match glaze(c, d) {
+        0x6b4a3c => Glaze::Airport,
+        0xdedfd4 => Glaze::Pale,
+        0x4f4b4a => Glaze::Ac,
+        0xd9d0b8 => Glaze::Ivory,
+        0xb7b8b2 => Glaze::Light,
+        _ => Glaze::Brown,
+    }
+}
+/// 급전선을 드는 애자의 꼴. 여주(19801, 27565)와 부발(682)은 잔갓이 달린 긴 막대다.
+fn feeder_kind(c: &Course, d: f64) -> parts::Feeder {
+    use parts::Feeder::*;
+    match &*c.line.code {
+        "Ke" => Airport,
+        _ if twin_feeder(c, d) => DcTwin,
+        _ if low_voltage(c, d) => Dc,
+        "Kh" if matches!(&*c.nearest(d).stop.code, "K418" | "K420") => Polymer,
+        _ => Ac,
+    }
+}
+fn site(b: &Batch, d: f64) -> Site<'_> {
+    Site { b, d, lod: Lod::Near }
+}
 /// 직류 1,500 V 구간인지. 장간애자가 짧고 갓이 적다(27345, 26597, 55385).
 fn low_voltage(c: &Course, d: f64) -> bool {
     let line = &*c.line.code;
-    k_line(line, "2347") && !(line == "K4" && number(&c.nearest(d).stop.code) >= 435.)
+    k_line(line, "23456789a") && !(line == "K4" && number(&c.nearest(d).stop.code) >= 435.)
 }
 /// 급전선이 물림쇠로 묶은 두 가닥인 곳. 강변(27345), 신답(138), 옥수(28045), 지축(55385)에서 보았고, 당산(177)은 한 가닥으로 보인다.
 fn twin_feeder(c: &Course, d: f64) -> bool {
     let line = &*c.line.code;
     !WEB_LOOK && (line.starts_with("K2") || line == "K3") && !matches!(&*c.nearest(d).stop.code, "237" | "238")
 }
-/// 가동 브래킷 한 벌. `root`는 기둥의 옆면, `ceiling`은 위 관이 넘지 못하는 높이다.
+/// 가동 브래킷 한 벌. `root`는 기둥의 옆면, `ceiling`은 위 관이 넘지 못하는 높이다. 뿌리의 물림쇠가 놓인 [아래, 위] 높이를 돌려준다.
+/// 관과 애자가 제 치수로 들어가지 않는 낮은 상판 밑에는 줄인 팔(`squeezed_arm`)을 건다.
+fn cantilever(b: &Batch, d: f64, p: &Overhead, root: f64, ceiling: f64, pulled: f64) -> [f64; 2] {
+    let c = &b.course;
+    let (tint, site) = (rod_kind(c, d), site(b, d));
+    let code = &*c.nearest(d).stop.code;
+    // 용답(26597)의 조가선은 위 관에 얹혀 있다. 다른 곳은 보이지 않아 관 밑에 매단다.
+    let kind = if code == "211-1" { arm::Bracket::Seated } else { arm::Bracket::Standard };
+    let grips = arm::mounting_heights(p, root, ceiling, pulled, tint, kind);
+    let hung = grips.is_some()
+        && match kind {
+            arm::Bracket::Seated => arm::seated(&site, p, root, ceiling, pulled, tint),
+            _ => {
+                // 여주(19801)와 부발(682)의 당김쇠는 희고 끝이 붉다.
+                let painted = c.line.code == "Kh" && matches!(code, "K418" | "K420");
+                arm::cantilever_with_bow(&site, p, root, ceiling, pulled, tint, if painted { arm::Bow::WhiteRed } else { arm::Bow::Silver })
+            }
+        };
+    if let Some(grips) = grips.filter(|_| hung) {
+        return grips;
+    }
+    let grips = [p.y - 0.17, js::min(p.top + 0.06, ceiling - 0.05)];
+    for y in grips {
+        b.box_(Mat::BASE, d, root + js::sign(root - p.x) * 0.02, y, 0.12, 0.11, 0.12, SHADE);
+    }
+    squeezed_arm(b, d, p, root, ceiling, pulled);
+    grips
+}
+/// 자리가 모자라면 애자와 관을 함께 줄이는 팔.
 ///
 /// 꼴과 비율은 수원(26378), 신도림(24837), 영등포(24545), 정왕(55816)의 사진에서 읽었다. 기둥에서 나온 수평관과 경사관이
 /// 전차선 바로 위에서 만나고, 두 관 모두 기둥 옆에 장간애자가 있다. 경사관의 가운데에서 곡선당김 관이 수평으로 나오고 위 관에서 비스듬한
 /// 관이 이것을 붙든다. 그 끝쪽에 활처럼 휜 당김쇠가 매달려 전차선을 문다. 세 관의 지름은 60, 48, 34 mm로 추정했다.
-fn cantilever(b: &Batch, d: f64, p: &Overhead, root: f64, ceiling: f64, pulled: f64) {
+fn squeezed_arm(b: &Batch, d: f64, p: &Overhead, root: f64, ceiling: f64, pulled: f64) {
     let s = js::sign(root - p.x);
     let reach = js::abs(root - p.x);
     let (upper, lower) = (js::min(p.top + 0.06, ceiling - 0.05), p.y - 0.17);
@@ -960,6 +1024,10 @@ pub fn lone_mast(b: &Batch, d: f64, axis: f64, post: f64) {
     let s = js::sign(post - axis);
     solid_mast(b, d, post, HIGH, false, 0xa9b0b3);
     mast_arm(b, d, &p, post, HIGH);
+    // 급전선의 팔은 기둥의 꼭대기 가까이에 있다(44960).
+    if parts::mast_feeder(&site(b, d), &p, post, HIGH - 0.05, feeder_kind(&b.course, d)) {
+        return;
+    }
     let (arm, end) = (p.height + 0.5, p.feed - 0.1 * s);
     b.box_(Mat::BASE, d, (post + end) / 2., arm, js::abs(post - end), 0.075, 0.075, ZINC);
     disc_string(b, d, p.feed, p.height + 0.25, 0.42);
@@ -1090,25 +1158,37 @@ pub(super) fn drop_pairs(axes: &[f64]) -> Vec<[f64; 2]> {
 }
 /// 빔에서 내린 기둥(하수강). 빔 밑에서 두 가닥으로 벌어지고 그 아래는 관 하나다(24545, 24837). 굵기는 어림이다.
 fn drop_post(b: &Batch, d: f64, x: f64, level: f64, foot: f64) {
-    b.box_(Mat::BASE, d, x, level, 0.42, 0.12, 0.46, SHADE);
-    // 위가 벌어지는 꼴은 1호선과 지축에서만 보았다. 수원(26378)과 다른 노선에서는 곧은 기둥이고, 팔당과 원덕에서는
-    // 비스듬한 버팀 둘이 붙는다(25830, 1971).
-    let c = &b.course;
-    let code = &*c.nearest(d).stop.code;
-    let forked = c.line.code.starts_with("K1") && code != "P155" && (drop_posts(c, d) || number(code) >= 142. && number(code) <= 161.) || code == "319";
+    if !parts::drop_post(&site(b, d), x, level, foot, post_kind(&b.course, d)) {
+        b.box_(Mat::BASE, d, x, (level + foot) / 2., 0.2, js::max(0.05, level - foot), 0.2, SHADE);
+    }
+}
+/// 빔에서 내린 기둥의 꼴. 사진이 있는 역 말고는 이웃에서 짐작했다.
+/// - 곧은 기둥: 수원(26378), 보산(19542), 여주(27565)
+/// - 위가 벌어지는 기둥: 영등포(24545), 신도림(24837), 금천구청(2534), 구로(27484), 지축(55385)
+/// - 비스듬한 버팀 둘: 팔당(25830), 원덕(1971)
+/// - 네모 구멍: 용답(26597), 동작(28624)과 도봉산(24578)의 지붕 안
+/// - 빗살: 도원(18747, 25512), 부개(45582)
+fn post_kind(c: &Course, d: f64) -> parts::Post {
+    use parts::Post::*;
+    let st = c.nearest(d);
+    let (line, code) = (&*c.line.code, &*st.stop.code);
+    let inside = js::abs(d - st.d) <= st.half;
     if tube_portal(c, d) {
-        for sign in [-1., 1.] {
-            tube(b, d, x + sign * 0.75, level, x + sign * 0.06, js::max(foot + 0.9, level - 0.8), 0.03, ZINC);
-        }
+        return Braced;
     }
-    let neck = if forked { js::max(foot + 1.3, level - 0.55) } else { level };
-    if neck < level - 0.2 {
-        for sign in [-1., 1.] {
-            tube(b, d, x + sign * 0.17, level, x + sign * 0.03, neck, 0.036, ZINC);
-        }
+    if code == "211-1" || inside && (line == "K4" && code == "431" || line == "K7" && code == "710") {
+        return Slotted;
     }
-    tube(b, d, x, js::min(neck + 0.05, level), x, foot, 0.08, ZINC);
-    b.box_(Mat::BASE, d, x, foot, 0.2, 0.05, 0.2, SHADE);
+    if line.starts_with("K1") {
+        return match code {
+            "P155" => Straight,
+            "151" | "159" => Lattice,
+            _ if drop_posts(c, d) || (142. ..=161.).contains(&number(code)) => Forked,
+            _ => Straight,
+        };
+    }
+    // 오이도(25078)와 계양(41303, 43313)도 위가 벌어진다.
+    if matches!(code, "319" | "456" | "K258" | "I110") { Forked } else { Straight }
 }
 /// 기둥 하나가 양쪽의 선로에 가동 브래킷을 하나씩 뻗는다.
 pub(super) fn double_cantilever(b: &Batch, d: f64, left: f64, right: f64, level: f64) {
@@ -1118,19 +1198,15 @@ pub(super) fn double_cantilever(b: &Batch, d: f64, left: f64, right: f64, level:
     drop_post(b, d, mid, level, low - 0.12);
     for (p, sign) in wires.iter().zip([-1., 1.]) {
         let root = mid + sign * 0.1;
-        for y in [p.y - 0.17, js::min(p.top + 0.06, level - 0.05)] {
-            b.box_(Mat::BASE, d, mid + sign * 0.07, y, 0.09, 0.11, 0.13, SHADE);
-        }
         cantilever(b, d, p, root, level, tug(b, d, p));
         if p.height < level {
             underslung_feeder(b, d, p, level);
         }
         if let Some((at, q)) = twin(&b.course, d, p.axis) {
             // 내린 기둥에서 비켜 선 둘째 팔 한 벌.
-            for h in [q.y - 0.17, js::min(q.top + 0.06, level - 0.05)] {
+            for h in cantilever(b, at, &q, root, level, 0.) {
                 b.box_(Mat::BASE, (d + at) / 2., root, h, 0.09, 0.1, js::abs(at - d) + 0.2, SHADE);
             }
-            cantilever(b, at, &q, root, level, 0.);
         }
     }
 }
@@ -1149,7 +1225,28 @@ fn feeder_frames(b: &Batch, d: f64, axes: &[f64], chord: f64) {
     }
     feeder_frame(b, d, axes, chord);
 }
+/// 빔 위의 틀의 꼴. 발이 셋인 것은 응봉(28819), 여주(19801), 금천구청(2534), 오이도(25078)에서, 모서리가 둥근 것은
+/// 팔당(25830)과 영종(44823)에서, 좁은 것은 지축(55385)에서 보았다.
+fn frame_kind(c: &Course, d: f64) -> parts::Frame {
+    use parts::Frame::*;
+    match &*c.nearest(d).stop.code {
+        "319" => Narrow,
+        "K115" => ThirdLeg,
+        _ if three_legs(c, d) => ThirdLeg,
+        _ if tube_portal(c, d) || c.line.code == "Ke" => Round,
+        _ => Square,
+    }
+}
+/// 역의 구내에서만 세 발 틀을 본 곳. 같은 역의 바깥은 모른다.
+fn three_legs(c: &Course, d: f64) -> bool {
+    let st = c.nearest(d);
+    matches!(&*st.stop.code, "P144" | "K258" | "456" | "K420") && js::abs(d - st.d) < st.half + 150.
+}
 fn feeder_frame(b: &Batch, d: f64, axes: &[f64], chord: f64) {
+    let c = &b.course;
+    if axes.len() <= 2 && parts::feeder_frame(&site(b, d), axes, chord, frame_kind(c, d), feeder_kind(c, d)) {
+        return;
+    }
     let points: Vec<Overhead> = axes.iter().map(|&x| overhead(&b.course, d, x)).collect();
     // 틀의 너비는 지축 1.3, 회기 약 3, 가평 약 2.4 m로 어림했다.
     let spare = if axes.len() == 1 { 1. } else if &*b.course.nearest(d).stop.code == "319" { 0.27 } else { 0.8 };
@@ -1193,6 +1290,9 @@ fn hang(b: &Batch, d: f64, p: &Overhead, post: f64, top: f64, pulled: f64) {
     cantilever(b, d, p, post + js::sign(p.x - post) * 0.1, top, pulled);
 }
 fn underslung_feeder(b: &Batch, d: f64, p: &Overhead, top: f64) {
+    if parts::underslung_feeder(&site(b, d), p, top, feeder_kind(&b.course, d)) {
+        return;
+    }
     tube(b, d, p.feed, top, p.feed, p.height, 0.022, SHADE);
     let length = js::max(0.05, js::min(0.6, top - p.height - 0.04));
     disc_string(b, d, p.feed, p.height + length / 2. + 0.015, length);
@@ -1204,16 +1304,14 @@ fn underslung_feeder(b: &Batch, d: f64, p: &Overhead, top: f64) {
 fn mast_arm(b: &Batch, d: f64, p: &Overhead, post: f64, ceiling: f64) {
     let s = js::sign(post - p.axis);
     let root = post - s * 0.2;
-    for y in [p.y - 0.17, js::min(p.top + 0.06, ceiling - 0.05)] {
-        b.box_(Mat::BASE, d, post - s * 0.134, y, 0.188, 0.13, 0.108, SHADE);
+    for y in cantilever(b, d, p, root, ceiling, tug(b, d, p)) {
+        b.box_(Mat::BASE, d, post - s * 0.115, y, 0.15, 0.13, 0.108, SHADE);
     }
-    cantilever(b, d, p, root, ceiling, tug(b, d, p));
     if let Some((at, q)) = twin(&b.course, d, p.axis) {
         // 전주에 붙인 세로 틀에서 나란히 나온 둘째 팔.
-        for y in [q.y - 0.17, js::min(q.top + 0.06, ceiling - 0.05)] {
+        for y in cantilever(b, at, &q, root, ceiling, 0.) {
             b.box_(Mat::BASE, (d + at) / 2., root, y, 0.09, 0.1, js::abs(at - d) + 0.3, SHADE);
         }
-        cantilever(b, at, &q, root, ceiling, 0.);
     }
 }
 fn bracket(b: &Batch, d: f64, axis: f64, post: f64, kind: SupportType, single: bool) {
@@ -1270,13 +1368,15 @@ fn bracket(b: &Batch, d: f64, axis: f64, post: f64, kind: SupportType, single: b
     // The upper feeder is fastened to the pole cap, independent of the
     // cantilever. On single track the second wire sits on a shorter arm.
     // 형강 하나가 안쪽으로 나가고 그 끝에 현수애자가 매달린다(55816, 27361). 버팀 줄은 사진에 없다.
-    let end = p.feed - 0.12 * s;
-    b.box_(Mat::BASE, d, (post + s * 0.16 + end) / 2., high - 0.065, js::abs(post + s * 0.16 - end), 0.075, 0.075, ZINC);
-    let room = high - 0.1 - p.height;
-    let string = js::min(0.584, room - 0.06);
-    disc_string(b, d, p.feed, p.height + 0.04 + string / 2., string);
-    tube(b, d, p.feed, high - 0.1, p.feed, p.height + 0.04 + string, 0.012, SHADE);
-    b.box_(Mat::BASE, d, p.feed, p.height, 0.122, 0.084, 0.124, ZINC);
+    if !parts::mast_feeder(&site(b, d), &p, post, high, feeder_kind(&b.course, d)) {
+        let end = p.feed - 0.12 * s;
+        b.box_(Mat::BASE, d, (post + s * 0.16 + end) / 2., high - 0.065, js::abs(post + s * 0.16 - end), 0.075, 0.075, ZINC);
+        let room = high - 0.1 - p.height;
+        let string = js::min(0.584, room - 0.06);
+        disc_string(b, d, p.feed, p.height + 0.04 + string / 2., string);
+        tube(b, d, p.feed, high - 0.1, p.feed, p.height + 0.04 + string, 0.012, SHADE);
+        b.box_(Mat::BASE, d, p.feed, p.height, 0.122, 0.084, 0.124, ZINC);
+    }
     if single {
         if js::abs(p.return_x - axis) > js::abs(post - axis) {
             band(b, p.return_y - 0.18);
