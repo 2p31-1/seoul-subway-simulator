@@ -419,7 +419,8 @@ pub fn joins_around(c: &Course, d: f64) -> Vec<f64> {
     }
     found
 }
-fn rise_at(c: &Course, j: &Join, d: f64) -> f64 {
+/// 이음의 레일이 기준 선로의 레일보다 높은 만큼.
+pub fn rise_at(c: &Course, j: &Join, d: f64) -> f64 {
     // 건넘선은 두 노선의 분기기에서 저마다의 레일 높이에 있고, 그 사이에서 오르내린다.
     if let Some([x, up]) = far_road(c, j, d) {
         const ROOM: f64 = 3.6;
