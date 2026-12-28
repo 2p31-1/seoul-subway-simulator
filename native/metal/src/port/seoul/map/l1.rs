@@ -1835,7 +1835,7 @@ pub fn six(c: &Course, d: f64) -> Option<[f64; 5]> {
     Some(std::array::from_fn(|i| on_centre(c, d, own[i], table[i])))
 }
 /// 경부선 여섯 선로, 경인선 세 선로, 경원선 상행의 중심선(data/centrelines.txt).
-const CENTRES: [(&str, &str); 10] = [
+const OWN_LINES: [(&str, &str); 10] = [
     ("gyeongbu", "main1-down"), ("gyeongbu", "main1-up"), ("gyeongbu", "main2-up"), ("gyeongbu", "main3-down"), ("gyeongbu", "main3-up"),
     ("gyeongbu", "main2-down"), ("gyeongin", "fast-down"), ("gyeongin", "fast-up"), ("gyeongin", "local-up"),
     ("gyeongwon", "up"),
@@ -1855,7 +1855,7 @@ fn on_centre(c: &Course, d: f64, road: usize, table: f64) -> f64 {
         return table;
     }
     let of = |(line, road)| if line != "gyeongbu" && c.line.code != "K1" { Beside::default() } else { Beside::of(c, centre(line, road)) };
-    let roads = &c.memo.peek(|| Roads(CENTRES.map(of))).0;
+    let roads = &c.memo.peek(|| Roads(OWN_LINES.map(of))).0;
     roads[road].at(d).map_or(table, |x| mix(table, x, smoothstep(0., 100., roads[road].room(d))))
 }
 /// 수원의 두 저상 승강장에 붙은 선로 4~7번. 이 열차에서 본 좌우 거리다. 가운데 둘이 본선의 하행과 상행이고,
