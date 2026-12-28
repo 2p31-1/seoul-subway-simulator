@@ -22,14 +22,16 @@ export async function captureNative(pose,file){
     // The same data for the trip and for the place on the way.
     await writeFile(look,JSON.stringify({...pose,station:pose.code}))
     script.push('begin '+look)
-    if(pose.then)script.push('set '+JSON.stringify({...preferences(pose),...pose.then}))
+    if(pose.then)script.push('set '+JSON.stringify({...preferences(pose),...named(pose.then)}))
     if(pose.screen)script.push('key '+{pause:'KeyP',stops:'KeyL',chart:'KeyG'}[pose.screen],'run .5')
   }
   try{return await play(pose,file,script)}finally{await rm(look,{force:true})}
 }
 
+// The app calls some settings by another name than the poses.
+const named=({soft,...rest}={})=>soft===undefined?rest:{...rest,softShadows:soft}
 const preferences=pose=>({muted:true,quality:'high',light:'real',time:pose.time,weather:pose.weather,shake:false,assist:false,
-  terrain:true,roads:true,cars:true,passengers:true,fps:false,mouseLook:false,...pose.prefs})
+  terrain:true,roads:true,cars:true,passengers:true,fps:false,mouseLook:false,...named(pose.prefs)})
 
 async function play(pose,file,script){
   const list=file+'.play'

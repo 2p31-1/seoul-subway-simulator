@@ -352,8 +352,18 @@ impl<'a> Replay<'a> {
         ui.choose(choice, true);
         Ok(())
     }
+    /// With HDR on: what is brighter than white, in red, on a display with
+    /// four times as much. A file cannot show it itself.
     fn shot(&mut self, file: &Path) -> Result<(), String> {
+        if self.game.session.ui.prefs.hdr {
+            self.game.display([4.; 2]);
+        }
         self.step();
+        if let Some(renderer) = self.game.renderer().filter(|r| r.peak.is_some())
+            && let Some(scene) = self.game.scene()
+        {
+            return seoul_render::tool::save(file, [scene.width(), scene.height()], &renderer.beyond_white());
+        }
         self.screen.save(self.game.scene(), file)
     }
     fn step(&mut self) {
