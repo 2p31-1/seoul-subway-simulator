@@ -1,6 +1,49 @@
 //! 368000호대의 차창과 기자재 덮개. 판 맞댐·곡률은 정면과 위에서 내려다본 사선 사진으로 추정했다.
 use super::*;
 
+// C12, D4, G5. 위·아래 외판을 잇는 얕은 턱의 밝은 변과 어두운 변.
+// 복층 중앙은 윗창과 도색을 가르지 않고 두 끝판에서 보이는 구간만 그린다.
+pub(super) fn body_joins(m: &CoachMesh, car: Coach, s: f64) {
+    let [front, rear] = car.doors();
+    let gap = DOOR / 2. + 0.046;
+    let run = |a: f64, b: f64| {
+        let [lo, hi] = if s > 0. { [b, a] } else { [a, b] };
+        for y in [1.756, 3.086] {
+            let edge = |x: f64, h| [[x * s, h, lo], [x * s, h, hi]];
+            let rim = edge(HALF + 0.003, y);
+            m.loft(finish(0.46, 0.43, 0., 0.), rgb(0x9ca09f), &edge(HALF, y - 0.006), &rim, false);
+            m.loft(finish(0.29, 0.51, 0., 0.), PEARL, &rim, &edge(HALF, y + 0.009), false);
+        }
+    };
+    run(if car.cab() { -6.28 } else { car.start() + 0.026 }, front - gap);
+    if car.double() {
+        run(front + gap, -4.30);
+        run(4.30, rear - gap);
+    } else {
+        run(front + gap, rear - gap);
+    }
+    run(rear + gap, car.end() - 0.026);
+}
+
+// C11·12의 열린 문에서도 짙은 회색과 밝은 은색의 경계는 문짝과 함께 움직인다.
+// G5에서 비치는 녹색은 고정 도장인지 불확실해 색띠를 연장하지 않는다.
+pub(super) fn leaf_header(m: &CoachMesh, s: f64, x: f64, w: f64) {
+    let panel = side_at(s * (x + 0.0015));
+    let edge = s * (w * 0.5 - 0.014);
+    m.sheet(finish(0.38, 0.46, 0., 0.), rgb(0x939897), &panel, edge, 2.779, -edge, 2.900, None);
+    m.sheet(
+        finish(0.25, 0.50, 0., 0.),
+        PEARL,
+        &panel,
+        edge,
+        2.900,
+        -edge,
+        3.077,
+        Some(&[0.93, 0.93, 1.10, 1.10]),
+    );
+    m.sheet(finish(0.33, 0.47, 0., 0.), SILVER, &panel, edge, 3.077, -edge, 3.135, None);
+}
+
 // 368902 측면과 368005/905의 사선. 후단을 고정하고 위로 갈수록 앞 모서리를 뒤로 물린다.
 // 실제 창을 사다리꼴로 뚫어 두고 측벽과 천장 내장판도 같은 개구에 접는다.
 pub(super) const QUARTER: Pane = [-7.322, 2.549, 0.616, 0.688];
@@ -280,6 +323,45 @@ pub(super) fn double_ends(sh: &Shell, car: Coach) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn silver_joins_stop_before_both_doors_and_all_window_cutouts() {
+        for n in 1..=8 {
+            let car = Coach(n);
+            for s in SIDES {
+                let sh = Shell::new(View::Near, RUNNING);
+                body_joins(&sh.body, car, s);
+                let g = sh.pack().body;
+                assert_eq!(g.indices.len() / 3, if car.double() { 32 } else { 24 });
+                let panes = windows(car, s);
+                for q in g.vertices.chunks_exact(4) {
+                    let lo = |i: usize| q.iter().map(|v| f64::from(v.position[i])).fold(f64::INFINITY, f64::min);
+                    let hi = |i: usize| q.iter().map(|v| f64::from(v.position[i])).fold(f64::NEG_INFINITY, f64::max);
+                    for door in car.doors() {
+                        assert!(hi(2) < door - 0.514 || lo(2) > door + 0.514);
+                    }
+                    for &[z, y, w, h] in &panes {
+                        assert!(hi(1) < y - h / 2. || lo(1) > y + h / 2. || hi(2) < z - w / 2. || lo(2) > z + w / 2.);
+                    }
+                    for v in q {
+                        assert!(f64::from(v.normal[0]) * s > 0.);
+                        assert!(f64::from(v.position[0]) * s < 1.568);
+                    }
+                }
+            }
+        }
+        for s in SIDES {
+            let sh = Shell::new(View::Near, RUNNING);
+            leaf_header(&sh.body, s, 1.573, DOOR - 0.012);
+            let g = sh.pack().body;
+            assert_eq!(g.indices.len() / 3, 6);
+            for v in &g.vertices {
+                let [x, y, z] = v.position.map(f64::from);
+                assert!((1.573..1.575).contains(&(s * x)) && z.abs() < 0.462);
+                assert!(y > 2.7135 && y < 3.15 && f64::from(v.normal[0]) * s > 0.);
+            }
+        }
+    }
 
     #[test]
     fn double_crown_joins_the_central_arch_at_every_distance() {
