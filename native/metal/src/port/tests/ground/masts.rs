@@ -5,6 +5,71 @@ use seoul_port::scene::way::gap_at;
 use seoul_port::scene::wide_yards::{between_roads, mast_between};
 use seoul_port::seoul::network::departure;
 
+// 실제 본선과 문형 양끝으로 나눈 빈칸을 모두 대조한다. 동률이면 어느 쪽이든 좋지만
+// 가장 가까운 빈칸 한가운데여야 하고, 빈칸이 있을 때 None으로 빠져도 안 된다.
+fn check_bay(c: &Course, d: f64, roads: &[f64], lo: f64, hi: f64) -> Option<f64> {
+    let middle = (lo + hi) / 2.;
+    let mut edges = vec![lo];
+    edges.extend(roads.iter().copied().filter(|&x| x > lo + 0.1 && x < hi - 0.1));
+    edges.push(hi);
+    let gaps = || edges.windows(2).filter(|w| w[1] - w[0] >= 4.6).map(|w| (w[0] + w[1]) / 2.);
+    let actual = mast_between(c, d, lo, hi);
+    assert_eq!(actual.is_some(), gaps().next().is_some(), "병점 {} {d} {edges:?}", c.dir);
+    if let Some(x) = actual {
+        let eps = 1e-9;
+        assert!(gaps().any(|p| (p - x).abs() < eps));
+        assert!(gaps().all(|p| (x - middle).abs() <= (p - middle).abs() + eps));
+        assert!(roads.iter().chain([&lo, &hi]).all(|r| (x - r).abs() + eps >= 2.3), "병점 {} {d} {x} {roads:?}", c.dir);
+    }
+    actual
+}
+
+fn byeongjeom_portals(c: &Course, center: f64) {
+    use seoul_port::scene::catenary::supports_on;
+    use seoul_port::scene::road_rail::off_the_road;
+    use seoul_port::scene::way::side_roads;
+    use seoul_port::scene::yard_joins::with_joins;
+    use seoul_port::seoul::map::l1::open_roads;
+
+    // 병점은 넓은 승강장 사이에 셋째 선로와 경부 본선도 있다. 선로 전체의
+    // 가운데만 보지 않고 실제 전주 격자에서 portal이 받는 이웃 쌍도 검사한다.
+    let mut held = 0;
+    supports_on(c, center - 300., center + 300., |at, _| {
+        let gap = gap_at(c, at);
+        let mut live = vec![0., gap];
+        live.extend(side_roads(c, at));
+        if let Some(lines) = open_roads(c, at) {
+            // level_mains는 하행이 같은 높이일 때 그 짝도 함께 건다.
+            let own = lines[..2].iter().all(|[x, _]| x.abs() < 0.02 || (x - gap).abs() < 0.02);
+            let pair = if own && lines[2][1].abs() < 1e-6 { &lines[2..] } else { &lines[..2] };
+            live.extend(pair.iter().map(|r| r[0]));
+        }
+        let d = off_the_road(c, at);
+        let (mut left, mut right) = (-2.41, gap + 2.41);
+        with_joins(c, d, &mut live, &mut left, &mut right);
+        live.sort_by(f64::total_cmp);
+        live.dedup_by(|a, b| (*a - *b).abs() < 0.026);
+        let roads = between_roads(c, d);
+        for pair in live.windows(2).filter(|w| w[1] - w[0] > 7.2) {
+            if let Some(x) = check_bay(c, d, &roads, pair[0], pair[1]) {
+                assert!(live.iter().all(|r| (x - r).abs() + 1e-9 >= 2.3), "병점 {} {d} {x} {live:?}", c.dir);
+                held += 1;
+            }
+        }
+    });
+    assert!(held > 0, "병점 {}: 전주 후보 없음", c.dir);
+
+    // 기존 1.6 m 미만의 위험 반례를 본선 하나의 양쪽에 만든다. 왼편만
+    // 4.6 m 경계 안팎으로 1 mm 바꿔, 거절과 안전한 쪽으로의 이동을 모두 확인한다.
+    let roads = between_roads(c, center);
+    let r = roads[0];
+    for width in [4.599, 4.601] {
+        let (lo, hi) = (r - width, r + 3.5);
+        assert!(((lo + hi) / 2. - r).abs() < 1.6);
+        assert_eq!(check_bay(c, center, &roads, lo, hi).is_some(), width > 4.6);
+    }
+}
+
 #[test]
 fn portal_masts_keep_clear_of_the_gyeongbu_roads() {
     let last = FILES.net.iter().find(|l| l.code == "K1S").unwrap().stops.len() - 1;
@@ -22,12 +87,20 @@ fn portal_masts_keep_clear_of_the_gyeongbu_roads() {
                 }
                 let near = |x: f64| roads.iter().map(|r| (r - x).abs()).fold(f64::INFINITY, f64::min);
                 middle = middle.min(near(gap / 2.));
-                if let Some(x) = mast_between(&c, d, 0., gap) {
+                if code == "P157" {
+                    // 24 m 이상을 두 본선이 셋으로 나누므로 빈칸 하나 이상이 항상 남는다.
+                    check_bay(&c, d, &roads, 0., gap).expect("병점 구내 문형의 빈칸");
+                } else if let Some(x) = mast_between(&c, d, 0., gap) {
                     assert!(near(x) > 2.29, "{code} {dir} {t}: {x} {roads:?}");
                 }
             }
             println!("{code} {dir}: 한가운데에 세우면 본선까지 {middle:.2} m");
-            assert!(middle < 1.6, "{code}: {middle}");
+            if code == "P157" {
+                assert!(middle.is_finite());
+                byeongjeom_portals(&c, st.d);
+            } else {
+                assert!(middle < 1.6, "{code}: {middle}");
+            }
         }
     }
 }
