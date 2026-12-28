@@ -160,7 +160,7 @@ fn a_late_local_and_the_train_beside_it_do_not_wait_for_each_other() {
         let day = |b: &&seoul_port::seoul::service::Booking| (7. ..21.).contains(&(b.run.calls[b.at].dep / 3600.)) && b.run.calls.len() - b.at > 1;
         // How far behind the player the other is when the doors may close. The player needs half a
         // minute from there to the points, in which the other covers some 600 to 1200 m.
-        for (b, away) in trips.iter().filter(day).step_by(5).zip([500., 700., 900., 1200., 1500., 2200.]) {
+        let ride = |b: &seoul_port::seoul::service::Booking, away: f64| {
             let mut s = board("Kc", index, dir, Some(b), Mode::Ride);
             s.set_signals(true);
             s.set_radio(true, Fall::default());
@@ -197,6 +197,24 @@ fn a_late_local_and_the_train_beside_it_do_not_wait_for_each_other() {
             }
             println!("{name} {dir} {} {away}: free at {freed:.0?} s, beside {beside}, nearest {nearest:.0} m, {:+.0} m at {:.0} s", b.run.number, s.position - from, s.elapsed);
             assert!(freed.is_none() || s.position >= from + 1500. || s.phase == Phase::End, "{name} {dir} {}: never got away", b.run.number);
+            (freed.is_some(), beside, nearest)
+        };
+        for (b, away) in trips.iter().filter(day).step_by(5).zip([500., 700., 900., 1200., 1500., 2200.]) {
+            let (freed, mut beside, nearest) = ride(b, away);
+            // The other came up behind but stayed out of reach. Let the player go later, halfway each
+            // time between too early and too late, until the two run side by side.
+            if freed && !beside && nearest > -1000. {
+                let (mut late, mut early) = (300., away);
+                for _ in 0..5 {
+                    let middle = (late + early) / 2.;
+                    let (freed, met, nearest) = ride(b, middle);
+                    beside = met;
+                    if beside || !freed {
+                        break;
+                    }
+                    *(if nearest.is_finite() { &mut early } else { &mut late }) = middle;
+                }
+            }
             level += usize::from(beside);
         }
     }

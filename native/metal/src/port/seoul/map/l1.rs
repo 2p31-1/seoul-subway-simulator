@@ -103,7 +103,7 @@ static STARTS: [(Shared, Berth); 6] = [
     (Shared::new("K1", "K1", "양주", "양주").beside(yangju_fourth).reach(290., 360.), (1., 4)),
     (Shared::new("K1S", "K1S", "양주", "양주").beside(yangju_fourth).reach(290., 360.), (1., 4)),
 ];
-/// 병점에서 신창 방면 각역 열차는 급행과 같은 2번에 선다(역의 승강장 표). 1번은 서동탄행과 대피의 것이다.
+/// 병점에서 신창 방면 각역 열차는 급행과 같은 2번에 선다(역의 승강장 표). 1번은 서동탄행과 급행을 먼저 보내는 열차의 것이다.
 static BYEONGJEOM_LOCAL: Shared = Shared::new("K1S", "K1S", "병점", "병점").beside(byeongjeom_second).reach(532.5, 287.5);
 fn uijeongbu_second(c: &Course, d: f64) -> Pair {
     onto_loop(c, d, "110")
@@ -134,9 +134,9 @@ static SUWON_HELD: [Shared; 2] = [
     Shared::new("K1S", "K1S", SUWON, SUWON).beside(suwon_held).reach(-SUWON_REFUGE[0], CROSS[1][1]),
     Shared::new("K1D", "K1S", SUWON, SUWON).beside(suwon_held).reach(-SUWON_REFUGE[0], CROSS[1][1]),
 ];
-/// 이 열차가 시각표에서 수원에 서 있는 동안 뒤의 급행이 먼저 떠나는가.
-fn held_at_suwon(stops: &[&str], run: &Run) -> bool {
-    let here = |c: &&crate::seoul::service::Call| stops.get(c.station as usize) == Some(&SUWON);
+/// 이 완행이 시각표에서 `name`에 서 있는 동안 뒤의 급행이 먼저 떠나는가.
+fn held_at(name: &str, stops: &[&str], run: &Run) -> bool {
+    let here = |c: &&crate::seoul::service::Call| stops.get(c.station as usize) == Some(&name);
     run.type_.starts_with("일반") && run.calls.iter().find(here).is_some_and(|c| c.pass_at.is_some_and(js::truthy))
 }
 /// 이 열차가 한 역에서만 옮겨 서는 선로와, 역마다 서는 자리. 시간표 없이 달리는 열차는 `run`이 없다.
@@ -145,7 +145,8 @@ pub fn own_roads(key: &str, stops: &[&str], dir: f64, run: Option<&Run>) -> (Vec
     if let Some(run) = run.filter(|run| run.dir > 0.) {
         let first = run.calls.first().and_then(|c| stops.get(c.station as usize)).copied();
         let starts = STARTS.iter().filter(|(row, _)| row.key == key && first == Some(row.from));
-        let local = (key == "K1S" && run.type_.starts_with("일반")).then_some(&BYEONGJEOM_LOCAL);
+        // 비키는 완행은 1번, 곧 줄기의 선로에 남고 급행이 2번으로 지나간다.
+        let local = (key == "K1S" && run.type_.starts_with("일반") && !held_at("병점", stops, run)).then_some(&BYEONGJEOM_LOCAL);
         for (row, berth) in starts.map(|(row, berth)| (row, *berth)).chain(local.map(|row| (row, (-1., 2)))) {
             rows.push(row);
             stances.push(Stance { name: row.from, down: true, berth, siding: None });
@@ -155,7 +156,7 @@ pub fn own_roads(key: &str, stops: &[&str], dir: f64, run: Option<&Run>) -> (Vec
         return (rows, stances);
     }
     // 맞은편은 비키지 않는 열차의 자리로 둔다.
-    let held = run.is_some_and(|run| held_at_suwon(stops, run));
+    let held = run.is_some_and(|run| held_at(SUWON, stops, run));
     let down = dir > 0.;
     stances.extend([true, false].map(|way| at_suwon(way, held && way == down)));
     // 서울 급행의 선로(`limited`)는 이미 그 자리를 지난다.

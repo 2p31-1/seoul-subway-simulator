@@ -964,7 +964,8 @@ mod tests {
                         if row.1[4] % 10 != 1 {
                             continue;
                         }
-                        wrong.push(format!("{dir:+} {way:+} {d:.0} m {part}: 본선에서 {far:.1} m, 완행 선로에서 {aside:.1} m"));
+                        let (from, pair) = ((d - st.d) * dir, trunk_pair(&c, d).map(|l| l[0]));
+                        wrong.push(format!("{dir:+} {way:+} {part} {from:+.0} m: 본선에서 {far:.1} m, 완행 선로에서 {aside:.1} m ({x:.1}, 완행 {pair:.1?})"));
                     }
                 }
                 for (part, [all, shown, own, none, bad], far) in rows {
