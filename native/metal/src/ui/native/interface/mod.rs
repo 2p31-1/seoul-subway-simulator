@@ -1133,6 +1133,7 @@ impl Interface {
                         weather: WEATHERS.iter().position(|w| *w == self.prefs.weather).unwrap_or(0),
                         on: &on,
                         quality: QUALITIES.iter().find(|q| q.0 == self.prefs.quality).map_or("", |q| q.1),
+                        notch: NOTCH_WAYS[usize::from(self.prefs.pull_power)],
                         volume: self.prefs.volume,
                         fall: self.prefs.falls().then(|| (self.prefs.bar(Bar::Fall), (self.falling)(&self.prefs.weather, self.prefs.fall))),
                         radio: self.prefs.loud(),
@@ -1158,7 +1159,7 @@ impl Interface {
                     };
                     Sheet::Names(NamesSheet { names, typed })
                 }
-                Open::Help => Sheet::Help { touch: self.space.touch },
+                Open::Help => Sheet::Help { touch: self.space.touch, pull_power: self.prefs.pull_power },
                 Open::Trains(t) => {
                     route = &self.catalog.routes[t.pick.route];
                     let way = self.catalog.way(t.pick, t.pick.way);
@@ -1192,7 +1193,7 @@ impl Interface {
                         scroll: offset(Act::Trains),
                     };
                     sheet::sheet(&mut ui, &Sheet::Timetable(&t), &self.space, offset(Act::Sheet));
-                    Sheet::Help { touch: false }
+                    Sheet::Help { touch: false, pull_power: false }
                 }
             };
             if !matches!(open, Open::Trains(_)) {
@@ -1210,7 +1211,7 @@ impl Interface {
         }
         if let Some((act, since, [x, y])) = self.rest.filter(|_| self.held.is_empty() && !self.space.touch)
             && self.now - since >= TIP_AFTER
-            && let Some(text) = act.tip()
+            && let Some(text) = act.tip(self.prefs.pull_power)
         {
             sheet::tip(&mut ui, text, x, y, (width, height));
         }
@@ -2629,6 +2630,7 @@ impl Interface {
                 if choice == Choice::Operator { (names.operators.clone(), names.operator) } else { (names.presets.clone(), names.preset) }
             }
             Choice::Quality => (QUALITIES.iter().map(|q| name(q.1)).collect(), QUALITIES.iter().position(|q| q.0 == self.prefs.quality).unwrap_or(0)),
+            Choice::Notch => (NOTCH_WAYS.map(name).into(), self.prefs.pull_power.into()),
             Choice::Day | Choice::Kind => {
                 let Some(Open::Trains(t)) = &self.open else { return None };
                 if choice == Choice::Day {
@@ -2701,6 +2703,12 @@ impl Interface {
             Choice::Preset => self.requests.push(Request::Names(Ask::Preset(i))),
             Choice::Quality => {
                 self.prefs.quality = QUALITIES[i].0.into();
+                self.requests.push(Request::Prefs);
+            }
+            Choice::Notch => {
+                self.prefs.pull_power = i == 1;
+                // The lever shows its new way, as it shows a new size.
+                (self.lever_sample, self.pad_sample) = (self.now + 2500., 0.);
                 self.requests.push(Request::Prefs);
             }
             Choice::Day | Choice::Kind => {

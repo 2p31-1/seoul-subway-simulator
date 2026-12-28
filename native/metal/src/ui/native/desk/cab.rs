@@ -344,10 +344,11 @@ impl Desk<'_, '_> {
         let row = if compact { ROW.gaps(5.).margin(5., 0., 0., 0.) } else { ROW.gaps(6.).margin(8., 0., 0., 0.) };
         let tall = w.pick([56., 56., 44., 44., 37.]);
         let lever = self.ui.tree.enter(row);
+        let [brake, power] = if self.s.pull_power { [icons::CHEVRONS_UP, icons::CHEVRONS_DOWN] } else { [icons::CHEVRONS_DOWN, icons::CHEVRONS_UP] };
         for (act, icon, name, share, ink, on) in [
-            (Act::Brake, Some(icons::CHEVRONS_DOWN), "제동", 1., css("#ffaf83"), read.lever_enabled),
+            (Act::Brake, Some(brake), "제동", 1., css("#ffaf83"), read.lever_enabled),
             (Act::Neutral, None, "N", 0.64, css("#b9c6d7"), read.lever_enabled),
-            (Act::Power, Some(icons::CHEVRONS_UP), "가속", 1., css("#65e3bf"), read.power_enabled),
+            (Act::Power, Some(power), "가속", 1., css("#65e3bf"), read.power_enabled),
         ] {
             let back = if on { self.ui.fade(act, BUTTON, BUTTON_OVER) } else { BUTTON };
             let style = Style { column: true, opacity: alpha(on, 0.56), ..MIDDLE.flexible(share).height(tall).gaps(if compact { 0. } else { 2. }).round(8.).line(1., edge).fill(back) };

@@ -183,6 +183,7 @@ pub fn preferences(p: &Prefs) -> Preferences {
         fps: p.fps,
         mouse_look: p.mouse_look,
         lefty: p.lefty,
+        pull_power: p.pull_power,
         old_chime: p.old_chime,
         quiet_derail: p.quiet_derail,
         debug: p.debug,

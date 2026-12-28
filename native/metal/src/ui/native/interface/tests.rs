@@ -1724,6 +1724,35 @@ fn the_lever_is_shown_while_its_size_changes() {
     assert!(ui.tree.nodes.iter().all(|n| n.action != Some(Act::Slide(Bar::Lever))));
 }
 
+/// The way of the lever is chosen from a list, is stored, and shows on the
+/// lever and in the instructions.
+#[test]
+fn the_way_of_the_lever_can_be_chosen() {
+    for (width, height, touch) in [(393., 852., true), (852., 393., true), (320., 568., true), (1280., 800., false)] {
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 2. }, touch, [0.; 4]);
+        click(&mut ui, Act::Settings);
+        assert!(!ui.prefs.pull_power);
+        let list = Act::Choose(Choice::Notch);
+        ui.show(list.id());
+        frame(&mut ui);
+        let shown = |ui: &Interface| ui.all_elements().into_iter().find(|e| e.id == list.id()).unwrap();
+        assert!(shown(&ui).label.contains("노치 방향"), "{:?}", shown(&ui));
+        click(&mut ui, list);
+        click(&mut ui, Act::Option(1));
+        assert!(ui.prefs.pull_power && ui.requests.iter().any(|r| matches!(r, Request::Prefs)), "{width}x{height}");
+        assert!(crate::prefs::Prefs::read(&ui.prefs.write()).pull_power);
+        // Nothing sticks out of the sheet.
+        let area = |act| ui.tree.nodes.iter().find(|n| n.action == Some(act)).unwrap().area();
+        let (sheet, field) = (area(Act::Sheet), area(list));
+        assert!(field[0] >= sheet[0] && field[0] + field[2] <= sheet[0] + sheet[2], "{width}x{height}: {field:?} {sheet:?}");
+        if let Some((lever, _)) = ui.thumbs() {
+            assert!(lever.at(5.) > lever.at(-8.));
+        }
+    }
+    assert!(!crate::prefs::Prefs::read("{}").pull_power);
+}
+
 /// The longest names and all four figures, after more than two hours.
 fn long_trip() -> (crate::touch::trip::Journey, crate::touch::trip::Trip, crate::touch::trip::Scene) {
     use crate::touch::trip::{Radio, Score};

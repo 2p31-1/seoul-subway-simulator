@@ -104,7 +104,7 @@ pub fn haptic(notch: i32) -> Haptic {
 
 struct Grip {
     id: u64,
-    /// Where it came down, and where it is.
+    /// Where it came down, and where it is. See `TouchHud::along`.
     y: f32,
     last: f32,
     pull: Pull,
@@ -219,6 +219,10 @@ impl TouchHud {
     /// The size and the place of the lever, and the size of the buttons to
     /// walk and fly.
     pub fn fit(&mut self, lever: Fit, pad: f32) {
+        if lever.pull_power != self.screen.lever.pull_power && self.grip.is_some() {
+            // What the finger does would mean something else.
+            self.cancel();
+        }
         (self.screen.lever, self.screen.pad) = (lever, pad);
     }
     /// Show names and secondary readings for a moment after a tap.
@@ -519,13 +523,18 @@ impl TouchHud {
         self.closing = sheet.map(|_| now + ms);
     }
 
+    /// The height of a finger, which grows toward the brake.
+    fn along(&self, e: &Pointer) -> f32 {
+        if self.screen.lever.pull_power { -e.y } else { e.y }
+    }
     fn grab(&mut self, e: &Pointer, part: Part, t: &Trip) {
         let press = if let Part::Handle(p) = part { Some(p) } else { None };
+        let y = self.along(e);
         self.grip = Some(Grip {
             id: e.id,
-            y: e.y,
-            last: e.y,
-            pull: Pull::new(if t.ato { 0 } else { t.notch }, e.y),
+            y,
+            last: y,
+            pull: Pull::new(if t.ato { 0 } else { t.notch }, y),
             press,
             moved: false,
             held: false,
@@ -544,9 +553,10 @@ impl TouchHud {
     }
     fn drag(&mut self, e: &Pointer, t: &Trip) {
         let step = Lever::new(&self.screen, false).step;
+        let y = self.along(e);
         let grip = self.grip.as_mut().unwrap();
-        grip.last = e.y;
-        let dy = e.y - grip.y;
+        grip.last = y;
+        let dy = y - grip.y;
         if grip.held {
             // A thumb that rested first can still pull. Stop repeating and
             // carry on from the step it reached.
@@ -554,7 +564,7 @@ impl TouchHud {
                 return;
             }
             (grip.held, grip.moved) = (false, true);
-            grip.pull = Pull::new(t.notch, e.y);
+            grip.pull = Pull::new(t.notch, y);
             self.commands.push(Command::Release);
             return;
         }
@@ -567,7 +577,7 @@ impl TouchHud {
             self.arming = None;
         }
         let before = grip.pull.past;
-        grip.pull.to(e.y, e.time, step);
+        grip.pull.to(y, e.time, step);
         let (next, past) = (grip.pull.notch, grip.pull.past);
         if past != before {
             self.arming = past.then_some(e.time);

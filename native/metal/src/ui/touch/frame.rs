@@ -339,7 +339,7 @@ pub fn build(screen: &Screen, journey: &Journey, trip: &Trip, scene: &Scene, rea
     } else {
         None
     };
-    let own = if trip.mode == Mode::Drive { screen.lever } else { Fit { size: 1., place: 0. } };
+    let own = if trip.mode == Mode::Drive { screen.lever } else { Fit { size: 1., place: 0., ..screen.lever } };
     let mut b = Build {
         screen,
         journey,
@@ -1393,7 +1393,7 @@ impl Build<'_> {
         self.spot(Part::Lever, all, true, "주간제어기");
 
         // Lines of the notches, from a whole pixel.
-        let first = (l.at(5.) * s.grid() + 0.5).floor() / s.grid();
+        let first = (l.at(5.).min(l.at(-8.)) * s.grid() + 0.5).floor() / s.grid();
         let ticks = (0..14)
             .map(|i| (Area::new(x + 25. * wide, first + step * i as f32, 16. * wide, 1.5), rgba(0xffffffd9)))
             .collect();
@@ -1411,23 +1411,24 @@ impl Build<'_> {
             }
         };
         let arrow = 20. * l.knob;
+        let [up, down] = if l.pull_power { ["ChevronDown", "ChevronUp"] } else { ["ChevronUp", "ChevronDown"] };
         if arrows {
             off(self, r.power_enabled);
-            self.icon("ChevronUp", Area::new(x + 5. * wide, y + 6., arrow, arrow), rgb(0x7dffd9), Edge::Icon);
+            self.icon(up, Area::new(x + 5. * wide, l.turned(y + 6., arrow), arrow, arrow), rgb(0x7dffd9), Edge::Icon);
             done(self, r.power_enabled);
             off(self, r.lever_enabled);
-            let at = Area::new(x + 5. * wide, y + power + neutral + brake - 6. - arrow, arrow, arrow);
-            self.icon("ChevronDown", at, rgb(0xffb98f), Edge::Icon);
+            let at = Area::new(x + 5. * wide, l.turned(y + power + neutral + brake - 6. - arrow, arrow), arrow, arrow);
+            self.icon(down, at, rgb(0xffb98f), Edge::Icon);
             done(self, r.lever_enabled);
         }
         off(self, r.lever_enabled);
         if r.control != Control::Coast {
             let n = label("N", Type::new(12. * l.knob, 750.));
-            let top = y + power + (neutral - n.height) / 2.;
+            let top = l.turned(y + power, neutral) + (neutral - n.height) / 2.;
             self.text(n, x + 11. * wide, top, WHITE, true);
         }
         let tall = 26. * last / 44.;
-        let key = Area::new(x + 13. * wide, all.bottom() - last + (last - tall) / 2., 40. * wide, tall);
+        let key = Area::new(x + 13. * wide, l.turned(all.bottom() - last, last) + (last - tall) / 2., 40. * wide, tall);
         let dark = rgba(0x3a0e11c4);
         match self.pose.arming {
             Some(p) => {
@@ -1468,7 +1469,7 @@ impl Build<'_> {
                 top = all.bottom() - last;
             }
             let part = if enabled { Part::Handle(press) } else { Part::Lever };
-            self.spot(part, Area::new(x, top, w, h), enabled, name);
+            self.spot(part, Area::new(x, l.turned(top, h), w, h), enabled, name);
             top += h;
         }
     }

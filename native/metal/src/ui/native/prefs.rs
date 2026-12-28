@@ -41,6 +41,9 @@ pub struct Prefs {
     /// 0 to 1.
     pub lever_size: f32,
     pub lever_place: f32,
+    /// Pulling the lever gives power and pushing it brakes. So do the keys S
+    /// and W.
+    pub pull_power: bool,
     /// Size of the buttons to walk and fly in percent.
     pub pad_size: f32,
     /// How fast a person flies, in km/h. Running doubles it.
@@ -103,6 +106,7 @@ impl Default for Prefs {
             caption_lift: 0.,
             lever_size: 100. * Fit::default().size,
             lever_place: 0.,
+            pull_power: false,
             pad_size: 100.,
             flight_speed: 40.,
             wet_told: false,
@@ -146,6 +150,8 @@ pub const LIGHTS: [(&str, &str); 5] =
     [("real", "현재 시각 · 시간표"), ("day", "낮"), ("dusk", "해질녘"), ("night", "밤"), ("manual", "직접 지정")];
 /// "직접 지정" in [`LIGHTS`].
 pub const MANUAL: usize = LIGHTS.len() - 1;
+/// Ways of the lever: off and on for [`Prefs::pull_power`].
+pub const NOTCH_WAYS: [&str; 2] = ["기본", "반대"];
 pub const QUALITIES: [(&str, &str); 3] = [("auto", "자동"), ("high", "높음"), ("low", "낮음")];
 
 pub fn valid_time(s: &str) -> bool {
@@ -225,7 +231,7 @@ impl Prefs {
         next.is_some()
     }
     pub fn lever(&self) -> Fit {
-        Fit { size: self.lever_size / 100., place: self.lever_place }
+        Fit { size: self.lever_size / 100., place: self.lever_place, pull_power: self.pull_power }
     }
     /// The sizes of the controls as they come with the app. Tells whether
     /// that is new.

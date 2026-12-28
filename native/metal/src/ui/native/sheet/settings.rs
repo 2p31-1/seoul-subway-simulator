@@ -13,6 +13,8 @@ pub struct Settings<'a> {
     /// Switches which are on.
     pub on: &'a [Toggle],
     pub quality: &'a str,
+    /// 기본 or 반대
+    pub notch: &'a str,
     pub volume: f32,
     /// How hard it rains or snows, 0 to 1 and in words. None in other weather.
     pub fall: Option<(f32, String)>,
@@ -45,6 +47,11 @@ const WHAT: [&str; 3] = [
     "제동 보조: 직접 운전할 때 제한 속도, 신호, 정차 위치에 맞춰 저절로 제동합니다.",
     "옛 환승 음악: 2000년대에 쓰던 비발디와 모차르트의 곡으로 바꿉니다.",
     "탈선 음향 줄이기: 비명과 웅성거림을 빼고 충돌 소리를 줄입니다.",
+];
+/// What the way of the lever means, with keys and with fingers.
+const NOTCH: [&str; 2] = [
+    "기본은 W가 역행, S가 제동입니다. 반대로 하면 W가 제동, S가 역행입니다.",
+    "기본은 밀면 역행, 당기면 제동입니다. 반대로 하면 밀면 제동, 당기면 역행입니다.",
 ];
 /// A slider below its name and its value in words.
 fn bar(ui: &mut Ui<Act>, bar: Bar, name: &str, value: f32, words: &str) {
@@ -138,7 +145,19 @@ impl Settings<'_> {
                 ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(2., 0., 0., 0.) }, text);
             }
         });
-        ui.add(COLUMN.margin(around, 0., 0., 0.).fixed(), |ui| bar(ui, Bar::Look, "둘러보기 감도", self.look.0, &self.look.1));
+        let ways = ui.tree.enter(pair.margin(around, 0., 0., 0.));
+        ui.solid(Act::NameOf(Named::List(Choice::Notch)), COLUMN, |ui| {
+            ui.say(LABEL, "노치 방향");
+            crate::start::choice(ui, Choice::Notch, field, self.notch.to_owned());
+        });
+        if !space.touch {
+            self.sensitivity(ui);
+        }
+        ui.tree.leave(ways);
+        ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(6., 0., 0., 0.).fixed() }, NOTCH[usize::from(space.touch)]);
+        if space.touch {
+            ui.add(COLUMN.margin(around, 0., 0., 0.).fixed(), |ui| self.sensitivity(ui));
+        }
         if let Some(([size, place], words)) = &self.lever {
             // The lever itself shows on the side of its hand, over the words.
             let near = !self.on.contains(&Toggle::Lefty);
@@ -222,6 +241,9 @@ impl Settings<'_> {
             });
         });
         ui.tree.nodes[last].action = Some(Act::Foot);
+    }
+    fn sensitivity(&self, ui: &mut Ui<Act>) {
+        ui.add(COLUMN, |ui| bar(ui, Bar::Look, "둘러보기 감도", self.look.0, &self.look.1));
     }
     fn switch(&self, ui: &mut Ui<Act>, space: &Space, toggle: Toggle, icon: Option<Icon>, name: &str) {
         let on = self.on.contains(&toggle);

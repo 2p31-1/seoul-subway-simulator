@@ -447,6 +447,9 @@ pub struct Scene {
     /// Only Android and desktop systems can leave the full screen.
     pub fullscreen: bool,
     pub lefty: bool,
+    /// Pulling the lever gives power, and the keys follow it.
+    #[serde(default)]
+    pub pull_power: bool,
     /// Show `Trip::timing`.
     #[serde(default)]
     pub times: bool,

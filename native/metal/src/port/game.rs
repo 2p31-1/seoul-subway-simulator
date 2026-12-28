@@ -193,8 +193,16 @@ impl Key {
             _ => return None,
         })
     }
-    fn notch(self) -> Option<NotchAction> {
-        Some(match self {
+    /// W pushes the handle and S pulls it: power and brake, or with
+    /// `pull_power` the other way round. The keys of the separate handles keep
+    /// their meaning. Q above Z brakes already as if it was pushed.
+    fn notch(self, pull_power: bool) -> Option<NotchAction> {
+        let key = match self {
+            Self::Letter(b'W') if pull_power => Self::Letter(b'S'),
+            Self::Letter(b'S') if pull_power => Self::Letter(b'W'),
+            other => other,
+        };
+        Some(match key {
             Self::Letter(b'Q') => NotchAction::MasterDown,
             Self::Letter(b'A') => NotchAction::Center,
             Self::Letter(b'Z') => NotchAction::MasterUp,
@@ -1254,7 +1262,7 @@ impl Game {
             _ if repeat => return,
             _ => (),
         }
-        if let Some(action) = key.notch() {
+        if let Some(action) = key.notch(self.preferences.pull_power) {
             return self.grip(scene, Grip::Key(key), action);
         }
         if let Some(action) = key.action() {

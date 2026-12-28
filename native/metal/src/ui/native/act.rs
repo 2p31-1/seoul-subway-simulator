@@ -169,6 +169,8 @@ pub enum Choice {
     Kind,
     Light,
     Quality,
+    /// Which way of the lever is power.
+    Notch,
     Operator,
     Preset,
 }

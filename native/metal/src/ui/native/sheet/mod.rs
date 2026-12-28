@@ -57,7 +57,7 @@ pub enum Sheet<'a> {
     Settings(&'a Settings<'a>),
     Names(NamesSheet<'a>),
     /// Instructions, with those for fingers.
-    Help { touch: bool },
+    Help { touch: bool, pull_power: bool },
     Timetable(&'a Table<'a>),
 }
 
@@ -103,7 +103,7 @@ pub fn sheet(ui: &mut Ui<Act>, sheet: &Sheet, space: &Space, scroll: f32) {
         Sheet::Stations(s) => s.show(ui, space),
         Sheet::Settings(s) => s.show(ui, space),
         Sheet::Names(s) => s.show(ui, space),
-        Sheet::Help { touch } => help::show(ui, *touch, small),
+        Sheet::Help { touch, pull_power } => help::show(ui, *touch, *pull_power, small),
         Sheet::Timetable(t) => t.show(ui, space),
     }
     // Last, so that it lies above the title.
@@ -388,7 +388,7 @@ pub fn lever(ui: &mut Ui<Act>, l: &crate::touch::Lever) {
         };
         plate(l.at(0.) - a.y, knob, 9., "#33404f", "#ffffffd0", word(14. * l.knob, "#fff"), "N");
         let tall = 26. * l.button / 44.;
-        plate(a.h - l.button / 2., tall, tall / 2., "#3a0e11", "#ff8f85", word(12. * w.min(tall / 26.), "#ffd0cb"), "비상");
+        plate(l.turned(a.bottom() - l.button / 2., 0.) - a.y, tall, tall / 2., "#3a0e11", "#ff8f85", word(12. * w.min(tall / 26.), "#ffd0cb"), "비상");
     });
 }
 /// The buttons to walk where they are during a trip, at their true size.

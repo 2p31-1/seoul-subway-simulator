@@ -142,6 +142,7 @@ impl Ride {
             // iPhone offers no such button either.
             fullscreen: !cfg!(target_os = "ios"),
             lefty: false,
+            pull_power: false,
             hidden: false,
             times: true,
             score: false,
@@ -801,7 +802,10 @@ impl Session {
             Command::Hold(w) => game.press_lever(scene, way(w)),
             Command::Step(w) => game.step_handle(scene, way(w)),
             Command::Release => game.release_lever(),
-            Command::EmergencyHint => self.ui.toast("비상제동은 길게 누르거나 B8에서 한 번 더 당기세요.", 1700.),
+            Command::EmergencyHint => {
+                let pull = if self.ui.prefs.pull_power { "미세요" } else { "당기세요" };
+                self.ui.toast(&format!("비상제동은 길게 누르거나 B8에서 한 번 더 {pull}."), 1700.);
+            }
             Command::Fly(m, down) => {
                 // Every direction is a finger of its own.
                 let finger = 100 + m as u64;
@@ -901,6 +905,7 @@ impl Session {
             show.glide = glide.unwrap_or_default();
             show.pace = prefs.flight_speed.into();
             (show.muted, show.lefty, show.times) = (prefs.muted, prefs.lefty, prefs.times);
+            show.pull_power = prefs.pull_power;
             show.hidden = ride.game.hidden;
             show.moves = ride.game.sim.mode == Mode::Ride && ride.game.sim.derailment.is_none();
             show.rate = ride.game.rate as u32;

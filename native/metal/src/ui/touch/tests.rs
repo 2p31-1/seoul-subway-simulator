@@ -167,6 +167,64 @@ fn the_notch_is_shown_beside_the_finger() {
     }
 }
 
+/// The other way round: pulling gives power, pushing brakes, and the
+/// emergency brake is at the upper end.
+#[test]
+fn a_lever_can_give_power_when_it_is_pulled() {
+    let (j, mut t, scene) = example();
+    (t.phase, t.ato, t.reverser, t.traction_ready, t.changeover) = (Phase::Driving, false, 1, true, None);
+    for (w, h, insets) in [(393., 852., [59., 0., 34., 0.]), (852., 393., [0., 59., 21., 59.]), (320., 568., [0.; 4])] {
+        let mut hud = TouchHud::new(Screen::new(w, h, 3., insets), 0.);
+        hud.still = true;
+        for pull_power in [false, true] {
+            hud.fit(Fit { pull_power, ..Fit::default() }, 1.);
+            t.notch = 0;
+            hud.update(&j, &t, &scene, 0.);
+            let place = |part| at(&hud, Part::Handle(part)).1;
+            let places = [Press::Power, Press::Neutral, Press::Brake, Press::Emergency].map(place);
+            assert!(places.is_sorted_by(|a, b| if pull_power { a > b } else { a < b }), "{w}x{h} {places:?}");
+            // The knob is where the finger took it.
+            let knob = |hud: &TouchHud| match &hud.frame.draws[hud.frame.knob.unwrap()] {
+                Draw::Fill(a, ..) => a.y + a.h / 2.,
+                _ => panic!("손잡이"),
+            };
+            let from = knob(&hud);
+            let mut to = |by: f32| {
+                let (x, y) = at(&hud, Part::Handle(Press::Neutral));
+                let p = |kind, y, time| Pointer { kind, id: 1, x, y, time };
+                hud.pointer(&p(Kind::Down, y, 10.), &t);
+                hud.pointer(&p(Kind::Move, y + by, 20.), &t);
+                let notch = hud.commands.iter().rev().find_map(|c| if let Command::Notch(n) = c { Some(*n) } else { None }).unwrap();
+                hud.pointer(&p(Kind::Up, y + by, 30.), &t);
+                hud.commands.clear();
+                let mut moved = t.clone();
+                moved.notch = notch;
+                hud.update(&j, &moved, &scene, 40.);
+                let way = knob(&hud) - from;
+                hud.update(&j, &t, &scene, 50.);
+                (notch, way)
+            };
+            let ((up, above), (down, below)) = (to(-40.), to(40.));
+            assert!(above < 0. && below > 0., "{w}x{h}: 손잡이가 손가락과 반대로 간다 {above} {below}");
+            assert!(if pull_power { up < 0 && down > 0 } else { up > 0 && down < 0 }, "{w}x{h} {pull_power}: {up} {down}");
+            // A second pull beyond the last notch is the emergency brake.
+            t.notch = -8;
+            hud.update(&j, &t, &scene, 60.);
+            let (x, y) = at(&hud, Part::Handle(Press::Brake));
+            let far = if pull_power { -60. } else { 60. };
+            hud.pointer(&Pointer { kind: Kind::Down, id: 1, x, y, time: 70. }, &t);
+            hud.pointer(&Pointer { kind: Kind::Move, id: 1, x, y: y + far, time: 80. }, &t);
+            hud.update(&j, &t, &scene, 1000.);
+            assert!(hud.commands.contains(&Command::Notch(EMERGENCY)), "{w}x{h} {pull_power}: {:?}", hud.commands);
+            // A finger on the lever does not go on when the way changes.
+            hud.commands.clear();
+            hud.fit(Fit { pull_power: !pull_power, ..Fit::default() }, 1.);
+            assert_eq!(hud.commands, [Command::Release]);
+            hud.commands.clear();
+        }
+    }
+}
+
 fn at(hud: &TouchHud, part: Part) -> (f32, f32) {
     let a = hud.spots().iter().find(|s| s.part == part).unwrap().area;
     (a.x + a.w / 2., a.y + a.h / 2.)
@@ -263,7 +321,7 @@ fn buttons_are_large_and_the_lever_stays_free() {
         (899., 700., [0.; 4]),
         (1280., 540., [0.; 4]),
     ] {
-        let fits = [0.8, 1., 1.4, 1.5, 2.2].into_iter().flat_map(|size| [0., 1.].map(|place| Fit { size, place }));
+        let fits = [0.8, 1., 1.4, 1.5, 2.2].into_iter().flat_map(|size| [0., 1.].map(|place| Fit { size, place, pull_power: size == 1.4 }));
         for fit in fits {
         for (lefty, view) in [false, true].into_iter().flat_map(|l| [View::Cab, View::Drone, View::Free, View::Glide].map(|v| (l, v))) {
             (scene.lefty, scene.view) = (lefty, view);
