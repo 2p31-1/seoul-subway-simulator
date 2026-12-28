@@ -84,7 +84,8 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
         "directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ]",
         "directionalLightShadow.shadowRadius, directionalLightShadow.shadowSpread, vDirectionalShadowCoord[ i ]",
     );
-    at(chunks, "roughnessmap_pars_fragment", "#ifdef USE_ROUGHNESSMAP", "uniform float polish;\n#ifdef USE_ROUGHNESSMAP");
+    at(chunks, "roughnessmap_pars_fragment", "#ifdef USE_ROUGHNESSMAP", &format!("uniform float polish;\n{STAIN}#ifdef USE_ROUGHNESSMAP"));
+    at(chunks, "roughnessmap_fragment", "float roughnessFactor = roughness;", STAINED);
     at(
         chunks,
         "opaque_fragment",
@@ -99,6 +100,34 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
 #endif",
     );
 }
+
+/// 넓은 면의 옅은 얼룩. 길이와 세기는 `seoul-port`의 `stain.rs`가 정한다. 자리는 카메라가 아니라 땅에
+/// 고정된다. 높이를 비스듬히 더해 벽에서도 줄로 늘어나지 않고, 위아래로 겹친 바닥의 무늬도 다르다.
+/// 화질 낮음은 해의 그림자가 없는 변형을 쓰므로 이 셈도 함께 빠진다.
+const STAIN: &str = "#if defined( STANDARD ) && NUM_DIR_LIGHT_SHADOWS > 0
+uniform vec3 groundStain;
+float stainHash( vec2 p ) {
+\tvec3 q = fract( p.xyx * vec3( 0.1031, 0.1030, 0.0973 ) );
+\tq += dot( q, q.yzx + 33.33 );
+\treturn fract( ( q.x + q.y ) * q.z );
+}
+float stainCloud( vec2 p ) {
+\tvec2 cell = floor( p );
+\tvec2 f = p - cell;
+\tf = f * f * ( 3.0 - 2.0 * f );
+\treturn 2.0 * mix( mix( stainHash( cell ), stainHash( cell + vec2( 1.0, 0.0 ) ), f.x ), mix( stainHash( cell + vec2( 0.0, 1.0 ) ), stainHash( cell + 1.0 ), f.x ), f.y ) - 1.0;
+}
+#endif
+";
+/// 색에 한 번만 곱한다. 거칠기와 투명도, 스스로 내는 빛은 그대로다.
+const STAINED: &str = "float roughnessFactor = roughness;
+#if defined( STANDARD ) && NUM_DIR_LIGHT_SHADOWS > 0
+\tif ( groundStain.z > 0.0 ) {
+\t\tvec3 stained = cameraPosition - vViewPosition * mat3( viewMatrix );
+\t\tvec2 at = stained.xz + stained.y * vec2( 0.83, 0.56 );
+\t\tdiffuseColor.rgb *= 1.0 + groundStain.z * ( 0.61 * stainCloud( at / groundStain.x ) + 0.39 * stainCloud( at.yx / groundStain.y + 19.7 ) );
+\t}
+#endif";
 
 /// 막는 물체를 받는 면에서 떨어진 거리로 세 층으로 나누고, 층마다 해의 원반이 번지는 만큼 흐린다.
 /// 지도에는 해에 가장 가까운 면만 있으므로, 비교하는 깊이를 해 쪽으로 옮기면 그보다 먼 물체만 남는다.
