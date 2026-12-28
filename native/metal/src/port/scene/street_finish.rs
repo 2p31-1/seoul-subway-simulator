@@ -211,11 +211,13 @@ impl Drop for StreetSigns {
     }
 }
 
+const WEAR_SIZE: usize = 512;
+
 /// One repeating data map shared by asphalt, stripes and crossing symbols.
 /// R aggregate, G stains, B paint adhesion, A sealed cracks. All layers use
 /// map metres so a lane stripe and the road under it agree at every seam.
 pub fn road_wear_map() -> Texture {
-    const SIZE: usize = 512;
+    const SIZE: usize = WEAR_SIZE;
     let mut data = vec![0u8; SIZE * SIZE * 4];
     let rng = random(139001.);
     let layer = |scale: usize| {
@@ -295,6 +297,67 @@ pub fn road_materials(kit: &Surfaces) {
         let material = Material { map: Some(map.clone()), roughness, ..Material::standard() };
         kit.set(name, material.with_program(Program(name), vec![("roadRain", v2(0., 0.).into())]));
     }
+}
+
+/// Central differences on the repeating 7.68 m tile. A provisional 3 mm
+/// peak-to-valley relief puts the smooth sealed seams at the low end.
+/// Dirt (G) and paint adhesion (B) have no height. Each slope is at most
+/// 3 mm / 30 mm before averaging the four source texels and scaling.
+fn asphalt_slope(wear: &[u8], x: usize, z: usize) -> [f64; 2] {
+    const STEP: f64 = 7.68 / WEAR_SIZE as f64;
+    let height = |x: usize, z: usize| {
+        let i = 4 * (z * WEAR_SIZE + x);
+        let aggregate = f64::from(wear[i]) / 255.;
+        let seal = f64::from(wear[i + 3]) / 255.;
+        0.003 * aggregate * (1. - seal)
+    };
+    let prev = |i: usize| (i + WEAR_SIZE - 1) % WEAR_SIZE;
+    let next = |i: usize| (i + 1) % WEAR_SIZE;
+    [
+        (height(next(x), z) - height(prev(x), z)) / (2. * STEP),
+        (height(x, next(z)) - height(x, prev(z))) / (2. * STEP),
+    ]
+}
+
+/// Renderer opt-in on the material read for a draw, including value updates.
+/// Only call when vNormalMapUv and its tangent frame follow world XZ / 7.68,
+/// side and underside fragments skip perturbation, and quality allows it.
+/// Keep the registered source unchanged: Town ground and Town cover copy it.
+pub fn asphalt_with_world_maps(kit: &Surfaces, mut source: Arc<Material>) -> Arc<Material> {
+    use crate::texture::Image;
+
+    if source.name != "Street paving"
+        || source.program != Some(Program("Street paving"))
+        || source.vertex_colors
+        || source.normal_map.is_some()
+        || source.bump_map.is_some()
+    {
+        return source;
+    }
+    let Some(map) = source.map.as_deref() else { return source };
+    let Image::Pixels { format: Format::Rgba8, width, height, data } = &map.image else { return source };
+    let size = WEAR_SIZE as u32;
+    if (*width, *height) != (size, size) || data.len() != 4 * WEAR_SIZE * WEAR_SIZE {
+        return source;
+    }
+
+    // One shared normal per material table, replaced if its wear map changes.
+    #[derive(Default)]
+    struct Asphalt(Mutex<Option<(u64, Arc<Texture>)>>);
+    let mut saved = kit.memo.peek(Asphalt::default).0.lock().unwrap();
+    if saved.as_ref().is_some_and(|(id, _)| *id != map.id) {
+        *saved = None;
+    }
+    let (_, normal) = saved.get_or_insert_with(|| {
+        let normal = crate::scene::materials::maps::normal(map, size / 2, size / 2, |u, v| {
+            asphalt_slope(data, (u * WEAR_SIZE as f64) as usize, (v * WEAR_SIZE as f64) as usize)
+        });
+        (map.id, normal)
+    });
+    let paving = Arc::make_mut(&mut source);
+    paving.normal_map = Some(normal.clone());
+    paving.normal_scale = v2(0.6, 0.6);
+    source
 }
 
 fn draw_pavers(c: &Pen, _: f64, _: f64) {
@@ -566,6 +629,61 @@ fn covers(road: &Road, x: f64, z: f64, gap: f64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn asphalt_relief_wraps_and_only_follows_aggregate_and_seals() {
+        let mut wear = vec![0; 4 * WEAR_SIZE * WEAR_SIZE];
+        let left = 4 * (WEAR_SIZE - 1);
+        let below = 4 * WEAR_SIZE;
+        wear[left] = 255;
+        wear[below] = 255;
+        let [x, z] = asphalt_slope(&wear, 0, 0);
+        assert!((x + 0.1).abs() < 1e-10 && (z - 0.1).abs() < 1e-10);
+        wear[left + 1] = 255;
+        wear[below + 2] = 255;
+        assert_eq!(asphalt_slope(&wear, 0, 0), [x, z]);
+        wear[left + 3] = 255;
+        assert_eq!(asphalt_slope(&wear, 0, 0), [0., z]);
+        wear[0] = 255;
+        assert_eq!(asphalt_slope(&wear, 0, WEAR_SIZE - 1), [0., z]);
+    }
+
+    #[test]
+    fn only_world_projected_street_paving_shares_the_normal() {
+        use crate::texture::Image;
+
+        let kit = Surfaces::open();
+        road_materials(&kit);
+        let road = kit.material(ASPHALT);
+        let paint = kit.material(PAINTED);
+        let wear = road.map.as_ref().unwrap();
+        assert!(Arc::ptr_eq(wear, paint.map.as_ref().unwrap()));
+        let town = Arc::new(Material { name: "Town ground".into(), ..(*road).clone() });
+        for other in [paint, town, kit.vertex_material(ASPHALT)] {
+            assert!(Arc::ptr_eq(&other, &asphalt_with_world_maps(&kit, other.clone())));
+            assert!(other.normal_map.is_none() && other.roughness_map.is_none());
+        }
+        let detail = asphalt_with_world_maps(&kit, road.clone());
+        assert!(road.normal_map.is_none() && kit.material(ASPHALT).normal_map.is_none());
+        assert!(Arc::ptr_eq(wear, detail.map.as_ref().unwrap()));
+        assert_eq!(detail.roughness, 0.84);
+        assert!(detail.roughness_map.is_none());
+        assert_eq!((detail.normal_scale.x, detail.normal_scale.y), (0.6, 0.6));
+        let normal = detail.normal_map.as_ref().unwrap();
+        assert!(!normal.flip_y && !normal.srgb && normal.mipmaps);
+        assert_eq!(normal.wrap, wear.wrap);
+        let Image::Pixels { format: Format::Rgba8, width: 256, height: 256, data } = &normal.image else { panic!() };
+        assert!(data.chunks_exact(4).any(|p| p[0] < 127 || p[0] > 128));
+        assert!(data.chunks_exact(4).all(|p| (115..=140).contains(&p[0]) && (115..=140).contains(&p[1]) && p[2] >= 253 && p[3] == 255));
+        assert!(Arc::ptr_eq(&detail, &asphalt_with_world_maps(&kit, detail.clone())));
+        kit.edit(ASPHALT, false, |m| m.set_param("roadRain", v2(1., 0.109)));
+        let wet = asphalt_with_world_maps(&kit, kit.material(ASPHALT));
+        assert_eq!(wet.params, kit.material(ASPHALT).params);
+        assert!(Arc::ptr_eq(normal, wet.normal_map.as_ref().unwrap()));
+        let replacement = Arc::new(Material { map: Some(Arc::new(wear.copy())), ..(*road).clone() });
+        let updated = asphalt_with_world_maps(&kit, replacement);
+        assert!(!Arc::ptr_eq(normal, updated.normal_map.as_ref().unwrap()));
+    }
 
     #[test]
     fn the_light_of_a_street_lamp_lies_on_the_walk() {

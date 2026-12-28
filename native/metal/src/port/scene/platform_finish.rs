@@ -10,6 +10,7 @@ use crate::geom::{self, BoxGeometry, Color, CylinderGeometry, Geometry, color, v
 use crate::js;
 use crate::lines::Line;
 use crate::material::{Blending, Mat, Material, Surfaces, WEB_LOOK, mat};
+use crate::scene::materials::maps;
 use crate::texture::Texture;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -795,6 +796,34 @@ pub fn wall_light(route: &str, top: f64) -> [(f64, f64); 5] {
 /// Multiplies the yellow tactile sheets. Matched to platform photographs by eye.
 pub const TACTILE_TINT: u32 = 0xf6ecdc;
 const TONE: [&str; 4] = ["#eeeeec", "#e6e6e4", "#ebebe9", "#e3e3e1"];
+const SQUARE_GRID: usize = 4;
+const PAVING_INSET: f64 = 1.; // Half the joint, in colour texels.
+
+/// A shallow V at the boundaries of four tiles in each direction. The inset
+/// is half its width in UV and the grade is rise over run. On the floor a
+/// groove is only half an output texel wide. Integrate over the half texel
+/// covered by each sample of maps::normal, even at the wrap and at crossings.
+fn square_normal(source: &Texture, size: u32, inset: f64, grade: f64) -> Arc<Texture> {
+    let radius = 0.25 / f64::from(size);
+    let profile = |t: f64| {
+        let tile = t * SQUARE_GRID as f64;
+        let d = (tile - tile.round()) / SQUARE_GRID as f64;
+        if d.abs() >= inset + radius {
+            return (1., 0.);
+        }
+        let height = |x: f64| (x.abs() / inset).min(1.);
+        let integral = |x: f64| if x.abs() < inset { x * height(x) * 0.5 } else { x - x.signum() * inset * 0.5 };
+        let (a, b) = (d - radius, d + radius);
+        let mean = (integral(b) - integral(a)) / (2. * radius);
+        (mean, (height(b) - height(a)) * grade * inset / (2. * radius))
+    };
+    maps::normal(source, size, size, |u, v| {
+        // The height is a product so crossing grooves never double the depth.
+        let ((x, dx), (y, dy)) = (profile(u), profile(v));
+        [dx * y, dy * x]
+    })
+}
+
 // 16 stones on 512 px. Polished granite and terrazzo keep a fine speckle.
 // The joints are twice as wide here as the 3 mm of the photographs (26802,
 // 30121, 42796), and so drawn half as dark.
@@ -808,9 +837,11 @@ fn paving(c: &Pen, w: f64, h: f64) {
         c.set_fill_style(css("#6b6761"));
         c.fill_rect(0., 0., w, h);
         let tone = ["#fffefd", "#f6f7f6", "#fdfbf8", "#f0eee9"].map(css);
-        for (i, j) in (0..4).flat_map(|i| (0..4).map(move |j| (i, j))) {
+        let (width, height) = (w / SQUARE_GRID as f64, h / SQUARE_GRID as f64);
+        let gap = PAVING_INSET;
+        for (i, j) in (0..SQUARE_GRID).flat_map(|i| (0..SQUARE_GRID).map(move |j| (i, j))) {
             c.set_fill_style(tone[(i * 3 + j * 2 + (i * j) % 3) % 4]);
-            c.fill_rect(i as f64 * w / 4. + 1., j as f64 * h / 4. + 1., w / 4. - 2., h / 4. - 2.);
+            c.fill_rect(i as f64 * width + gap, j as f64 * height + gap, width - 2. * gap, height - 2. * gap);
         }
         // Worn floors are darker along some of the joints (28531, 18758).
         let rng = random(525.);
@@ -1007,9 +1038,10 @@ fn slates(c: &Pen, w: f64, h: f64) {
 fn tiles(rows: usize, columns: usize, joint: f64, color: &'static str, bond: bool) -> Texture {
     jointed(rows, columns, [joint; 2], color, bond)
 }
+const JOINTED_SIZE: f64 = 256.;
 /// Joints between the rows and between the tiles of a row.
 fn jointed(rows: usize, columns: usize, [joint, bed]: [f64; 2], color: &'static str, bond: bool) -> Texture {
-    canvas_map_later(256., 256., move |c, w, h| {
+    canvas_map_later(JOINTED_SIZE, JOINTED_SIZE, move |c, w, h| {
         c.set_fill_style(css(color));
         c.fill_rect(0., 0., w, h);
         let tone = TONE.map(css);
@@ -1865,19 +1897,28 @@ pub fn finish_materials(kit: &Surfaces) {
         set("ceiling-boss", canvas_map_later(128., 128., boss).repeating(), 0.42, 0.);
         set("ceiling-scale", canvas_map_later(256., 256., scales).repeating(), 0.3, 0.25);
         set("ceiling-cushion", canvas_map_later(256., 256., cushion).repeating(), 0.5, 0.);
-        let stone = Some(Arc::new(canvas_map_later(STONES, STONES, paving).repeating()));
-        kit.set("paving", Material { map: stone.clone(), roughness: 0.33, ..Material::standard() });
+        let stone = Arc::new(canvas_map_later(STONES, STONES, paving).repeating());
+        // Estimated recess of 0.5 mm across half a joint on the 1.6 m sheet.
+        let normal = (!WEB_LOOK).then(|| square_normal(&stone, 256, PAVING_INSET / STONES, 0.32));
+        let paved = |roughness| Material {
+            map: Some(stone.clone()),
+            normal_map: normal.clone(),
+            normal_scale: if WEB_LOOK { v2(1., 1.) } else { v2(0.5, 0.5) },
+            roughness,
+            ..Material::standard()
+        };
+        kit.set("paving", paved(0.33));
         // Mirror-polished granite of Shinbundang, Bundang and GTX-A. It throws
         // back the separate ceiling lights instead of a broad sheen.
         kit.set(
             "paving-gloss",
-            Material { map: stone.clone(), color: color(0xdcdbd9), roughness: 0.09, metalness: 0.05, ..Material::standard() },
+            Material { map: Some(stone.clone()), color: color(0xdcdbd9), roughness: 0.09, metalness: 0.05, ..Material::standard() },
         );
         for (name, roughness) in [("paving-soft", 0.5), ("paving-matt", 0.72)] {
-            kit.set(name, Material { map: stone.clone(), color: color(0xdcdbd9), roughness, ..Material::standard() });
+            kit.set(name, Material { color: color(0xdcdbd9), ..paved(roughness) });
         }
         // Open platforms are walked on in the rain. The same stone has lost its polish.
-        kit.set("paving-open", Material { map: stone, color: color(0xd2d2d0), roughness: 0.74, ..Material::standard() });
+        kit.set("paving-open", Material { map: Some(stone), color: color(0xd2d2d0), roughness: 0.74, ..Material::standard() });
         if !WEB_LOOK {
             let worn = Texture { repeat: v2(0.5, 0.5), ..canvas_map_later(1024., 1024., weathered).repeating() };
             kit.set("paving-open", Material { map: Some(Arc::new(worn)), color: color(0xd8d7d4), roughness: 0.74, ..Material::standard() });
@@ -1898,15 +1939,29 @@ pub fn finish_materials(kit: &Surfaces) {
         set("phone-plate", canvas_map_later(192., 192., phone_plate), 0.55, 0.);
         set("front-panel", canvas_map_later(256., 256., front_panel).repeating(), 0.74, 0.);
         let joined = |name: &str, map: Texture| set(name, map, 0.31, 0.02);
-        // Chungmuro, line 4: the same square tile at half the size.
-        let square = Some(Arc::new(tiles(4, 4, 2.6, "#55534e", false)));
-        for name in ["wall-square", "wall-mosaic"] {
-            kit.set(name, Material { map: square.clone(), roughness: 0.31, metalness: 0.02, ..Material::standard() });
+        // Chungmuro, line 4: the same square tile at half the size. Keep the
+        // joint widths of the two colour maps, with an estimated 1:10 bevel.
+        let square = |joint: f64, grout: &'static str| {
+            let map = Arc::new(tiles(SQUARE_GRID, SQUARE_GRID, joint, grout, false));
+            let normal_map = (!WEB_LOOK).then(|| square_normal(&map, 128, 0.5 * joint / JOINTED_SIZE, 0.10));
+            Material {
+                map: Some(map),
+                normal_map,
+                normal_scale: if WEB_LOOK { v2(1., 1.) } else { v2(0.5, 0.5) },
+                roughness: 0.31,
+                metalness: 0.02,
+                ..Material::standard()
+            }
+        };
+        let mosaic = square(2.6, "#55534e");
+        if WEB_LOOK {
+            kit.set("wall-square", mosaic.clone());
         }
+        kit.set("wall-mosaic", mosaic);
         if !WEB_LOOK {
             // The joints take about a twentieth of the tile and are nearly black
             // (878, 3819, 3868, 3894, 3914, 20285, 26476).
-            joined("wall-square", tiles(4, 4, 3.4, "#3b3936", false));
+            kit.set("wall-square", square(3.4, "#3b3936"));
         }
         set("wall-hex", canvas_map_later(512., 512., hexagons).repeating(), 0.27, 0.02);
         if WEB_LOOK {
@@ -2441,6 +2496,71 @@ pub fn floor_finish(route: &str, id: &str, outdoor: bool) -> Mat {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_matching_square_grids_share_their_normal_map() {
+        let kit = Surfaces::default();
+        finish_materials(&kit);
+        let base = kit.material(PAVING);
+        if WEB_LOOK {
+            for key in [PAVING, SOFT_PAVING, MATT_PAVING, Wall::Square.material(), Wall::Mosaic.material()] {
+                assert!(kit.material(key).normal_map.is_none());
+            }
+            return;
+        }
+        let normal = base.normal_map.as_ref().unwrap();
+        for (key, roughness) in [(PAVING, 0.33), (SOFT_PAVING, 0.5), (MATT_PAVING, 0.72), (WORN_PAVING, 0.33)] {
+            let m = kit.vertex_material(key);
+            assert!(Arc::ptr_eq(normal, m.normal_map.as_ref().unwrap()));
+            assert!(Arc::ptr_eq(base.map.as_ref().unwrap(), m.map.as_ref().unwrap()));
+            assert_eq!((m.roughness, m.normal_scale), (roughness, v2(0.5, 0.5)));
+        }
+        for key in [
+            GLOSS_PAVING, OPEN_PAVING, BLOCK_PAVING, GRAIN_PAVING, FLECK_PAVING, FLECK_BOND, PLANK_PAVING, SLATE_PAVING,
+            Wall::Brick.material(), Wall::Hex.material(), mat("door-studs"), mat("studs-open"), mat("guide-lamp"), mat("caution-plate"),
+        ] {
+            assert!(kit.material(key).normal_map.is_none(), "{key:?}");
+        }
+        let square = kit.material(Wall::Square.material());
+        let mosaic = kit.material(Wall::Mosaic.material());
+        assert!(!Arc::ptr_eq(square.normal_map.as_ref().unwrap(), mosaic.normal_map.as_ref().unwrap()));
+    }
+
+    #[test]
+    fn grid_normals_point_into_each_joint_including_the_wrap() {
+        use crate::texture::{Format, Image};
+        if WEB_LOOK {
+            return;
+        }
+        let kit = Surfaces::default();
+        finish_materials(&kit);
+        // The integrated slope on one side is the depth divided by the texel width.
+        for (key, size, slope) in [(PAVING, 256, 0.080_f64), (Wall::Square.material(), 128, 0.085), (Wall::Mosaic.material(), 128, 0.065)] {
+            let m = kit.vertex_material(key);
+            let n = m.normal_map.as_ref().unwrap();
+            let source = m.map.as_ref().unwrap();
+            assert_eq!(n.flip_y, source.flip_y);
+            assert_eq!(n.matrix().elements, source.matrix().elements);
+            let Image::Pixels { format: Format::Rgba8, width, height, data } = &n.image else { panic!("expected RGBA8") };
+            assert_eq!((*width, *height), (size, size));
+            let pixel = |x: u32, y: u32| {
+                let p = ((y * size + x) * 4) as usize;
+                [data[p], data[p + 1], data[p + 2]]
+            };
+            let low = (127.5 * (1. - slope / (1. + slope * slope).sqrt())).round() as u8;
+            let (up, down) = if source.flip_y { (low, 255 - low) } else { (255 - low, low) };
+            let middle = size / 8;
+            for i in 0..4 {
+                let next = i * size / 4;
+                let prev = (next + size - 1) % size;
+                assert_eq!((pixel(prev, middle)[0], pixel(next, middle)[0]), (255 - low, low));
+                assert_eq!((pixel(middle, prev)[1], pixel(middle, next)[1]), (up, down));
+                assert_eq!(pixel(next + 1, middle), [128, 128, 255]);
+                let crossing = pixel(next, next)[0];
+                assert!(crossing > low && crossing < 128);
+            }
+        }
+    }
 
     #[test]
     fn orange_rows_by_station() {

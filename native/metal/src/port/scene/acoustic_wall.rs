@@ -7,17 +7,19 @@
 //! photograph with the eye taken 1.6 m above the platform, so they are good to
 //! some 0.3 m. Bay lengths are read the same way.
 use super::geometry::{Batch, P3, ProfilePoint, Random, Sweep, random, tint};
+use super::materials::maps;
 use super::open_concrete::cement;
 use super::props::placing::two_forms;
 use super::verge::acoustic_panel;
 use super::wall_wear::{Bays, PLINTH};
 use crate::canvas::{canvas_map, hex};
+use crate::geom::v2;
 use crate::js;
-use crate::material::{Mat, Material, WEB_LOOK, mat};
+use crate::material::{Mat, Material, Surfaces, WEB_LOOK, mat};
 use crate::seoul::noise::{ACRYLIC, Face, SECTIONS, Section};
 use crate::texture::Texture;
 use std::borrow::Cow;
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Mutex};
 
 const SLOTS: Mat = mat("acoustic-slots");
 const FOLDS: Mat = mat("acoustic-folds");
@@ -303,9 +305,68 @@ fn sheets(name: &str, s: &Section) -> Option<Look> {
     Some(Look { foot: s.foot, bands: bands.into(), post: galvanized(s.post), bay: s.pitch, lean: (s.bend > 0.).then_some((s.knee, s.bend)), accent: None, dusty: true })
 }
 
+/// Slope of a smooth step, scaled to one at the middle. Even the narrowest
+/// rolled lip covers three normal texels and has a flat tangent at both ends.
+fn bevel(t: f64) -> f64 {
+    let t = t.clamp(0., 1.);
+    4. * t * (1. - t)
+}
+
+/// Canvas u runs up the sheet, v along the track. Sink the four slots into
+/// the sheet and roll the head and foot outwards. Depths are estimates.
+fn slot_slope(u: f64, v: f64) -> [f64; 2] {
+    // The two ramps have equal widths. Return the depth fraction and the
+    // signed slope relative to its peak, so the ends round off at corners.
+    let recess = |lo: f64, hi: f64| {
+        let t = (lo.min(hi) / 0.03).clamp(0., 1.);
+        (t * t * (3. - 2. * t), if lo < hi { bevel(t) } else { -bevel(t) })
+    };
+    let v = v.rem_euclid(0.25);
+    let (h, du) = recess(u - 0.09, 0.91 - u);
+    let (w, dv) = recess(v - 0.06, 0.19 - v);
+    let rim = 0.15 * (bevel((1. - u) / 0.025) - bevel(u / 0.025));
+    [rim - 0.30 * du * w, -0.30 * dv * h]
+}
+
+/// The darker return and bright lip have opposite slopes of equal area.
+/// The broad face bows only slightly and meets the next fold without a step.
+fn fold_slope(_: f64, v: f64) -> [f64; 2] {
+    let t = (v * 8.).rem_euclid(1.);
+    let dv = if t < 0.66 {
+        let q = t / 0.66;
+        0.08 * bevel(q) * (1. - 2. * q)
+    } else {
+        0.36 * (bevel((t - 0.9) / 0.1) - bevel((t - 0.66) / 0.1))
+    };
+    [0., dv]
+}
+
+fn sheet_material(map: Texture, [w, h]: [u32; 2], slope: fn(f64, f64) -> [f64; 2], roughness: f64, metalness: f64) -> Material {
+    let mut m = Material { roughness, metalness, ..Material::standard() };
+    if !WEB_LOOK {
+        m.normal_map = Some(maps::normal(&map, w, h, slope));
+        m.normal_scale = v2(0.5, 0.5);
+    }
+    m.map = Some(Arc::new(map));
+    m
+}
+
+/// A second registration would leave the first vertex-colour copy with its
+/// old maps. Serialize only misses, separately for each key in each kit.
+/// Keep the locks, not the maps, so a removed material can be built again.
+#[derive(Default)]
+struct SheetLocks {
+    slots: Mutex<()>,
+    folds: Mutex<()>,
+}
+
 /// Upright slots, one row to the tile. The tile runs up the wall along x.
-fn slots(b: &Batch) -> Mat {
-    if !b.kit.has(SLOTS) {
+fn slots(kit: &Surfaces) -> Mat {
+    if !kit.has(SLOTS) {
+        let _guard = kit.memo.peek(SheetLocks::default).slots.lock().unwrap();
+        if kit.has(SLOTS) {
+            return SLOTS;
+        }
         let map = canvas_map(256., 256., |c, w, h| {
             c.set_fill_style(hex(0xffffff));
             c.fill_rect(0., 0., w, h);
@@ -323,13 +384,17 @@ fn slots(b: &Batch) -> Mat {
             c.fill_rect(w * 0.975, 0., w * 0.025, h);
         });
         let map = Texture { anisotropy: 8., ..map.repeating() };
-        b.kit.set("acoustic-slots", Material { map: Some(Arc::new(map)), roughness: 0.6, metalness: 0.2, ..Material::standard() });
+        kit.set("acoustic-slots", sheet_material(map, [128, 128], slot_slope, 0.6, 0.2));
     }
     SLOTS
 }
 /// Upright folds 0.2 m apart, eight to the tile, which runs up the wall along x.
-fn folds(b: &Batch) -> Mat {
-    if !b.kit.has(FOLDS) {
+fn folds(kit: &Surfaces) -> Mat {
+    if !kit.has(FOLDS) {
+        let _guard = kit.memo.peek(SheetLocks::default).folds.lock().unwrap();
+        if kit.has(FOLDS) {
+            return FOLDS;
+        }
         let map = canvas_map(128., 512., |c, w, h| {
             for y in js::range(0., h) {
                 let t = (y * 8. / h) % 1.;
@@ -345,7 +410,7 @@ fn folds(b: &Batch) -> Mat {
             }
         });
         let map = Texture { anisotropy: 8., ..map.repeating() };
-        b.kit.set("acoustic-folds", Material { map: Some(Arc::new(map)), roughness: 0.68, metalness: 0.12, ..Material::standard() });
+        kit.set("acoustic-folds", sheet_material(map, [64, 256], fold_slope, 0.68, 0.12));
     }
     FOLDS
 }
@@ -594,7 +659,7 @@ pub(super) fn bays_of(
                 }
                 Slots => {
                     let shade = mix(look.accent.filter(|_| rng.next() < 0.35).unwrap_or(color), 0.95 + rng.next() * 0.08);
-                    lay(slots(b), &[P3(x0, low, 0.92), P3(x1, high, 1.)], shade, tall / js::max(1., js::round(tall / 0.58)), None);
+                    lay(slots(&b.kit), &[P3(x0, low, 0.92), P3(x1, high, 1.)], shade, tall / js::max(1., js::round(tall / 0.58)), None);
                     if !glazed {
                         rail(&lay, x1, high, 0.022, mix(color, 0.86));
                     }
@@ -607,7 +672,7 @@ pub(super) fn bays_of(
                         1. - 0.13 * run * js::exp(-(high - y + lift(d)) * 1.1) - 0.17 * js::exp(-(y - lift(d) - low) * 4.)
                     };
                     let line: Vec<_> = levels([low, high], 0.45, plain).into_iter().map(|y| P3(x0 + (x1 - x0) * (y - low) / tall, y, 1.)).collect();
-                    lay(folds(b), &line, shade, 1.6, Some(&wash));
+                    lay(folds(&b.kit), &line, shade, 1.6, Some(&wash));
                     if k > 0 && !plain {
                         rail(&lay, x0, low, 0.012, mix(color, 0.7));
                     }
@@ -716,6 +781,85 @@ fn post(b: &Batch, look: &Look, d: f64, s: f64, x: f64, rise: f64, sill: f64, hi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pressed_profiles_meet_at_the_repeat() {
+        for u in [0., 0.0125, 0.105, 0.5, 0.895, 0.9875, 1.] {
+            assert_eq!(slot_slope(u, 0.), slot_slope(u, 1.));
+            assert_eq!(fold_slope(u, 0.), fold_slope(u, 1.));
+        }
+        assert_eq!(slot_slope(0., 0.125), slot_slope(1., 0.125));
+        assert!(slot_slope(0.0125, 0.)[0] < 0. && slot_slope(0.9875, 0.)[0] > 0.);
+        assert_eq!(slot_slope(0.5, 0.125), [0., 0.]);
+        assert_eq!(fold_slope(0.5, 0.83 / 8.), [0., 0.]);
+    }
+
+    #[test]
+    fn sheet_normals_follow_four_slots_and_eight_folds() {
+        use crate::texture::{Format, Image};
+
+        let kit = Surfaces::default();
+        for (key, size, finish) in [(slots(&kit), [128, 128], (0.6, 0.2)), (folds(&kit), [64, 256], (0.68, 0.12))] {
+            let m = kit.material(key);
+            let again = if key == SLOTS { slots(&kit) } else { folds(&kit) };
+            assert!(Arc::ptr_eq(&m, &kit.material(again)));
+            assert_eq!((m.roughness, m.metalness), finish);
+            if WEB_LOOK {
+                assert!(m.normal_map.is_none());
+                continue;
+            }
+            let colour = m.map.as_ref().unwrap();
+            let n = m.normal_map.as_ref().unwrap();
+            assert_eq!((m.normal_scale.x, m.normal_scale.y), (0.5, 0.5));
+            assert_eq!(n.matrix().elements, colour.matrix().elements);
+            assert_eq!((n.flip_y, n.wrap), (colour.flip_y, colour.wrap));
+            let Image::Pixels { format: Format::Rgba8, width, height, data } = &n.image else { panic!("expected RGBA normal") };
+            assert_eq!([*width, *height], size);
+            let at = |x: usize, y: usize, channel: usize| data[4 * (y * *width as usize + x) + channel];
+            // Both profiles repeat every 32 rows. Test slopes at the return
+            // and the lip in source order, even when the GPU flips the rows.
+            let [down, up] = if key == SLOTS { [9, 22] } else { [22, 30] };
+            let [negative, positive] = if n.flip_y { [down, up] } else { [up, down] };
+            for row in (0..*height as usize).step_by(32) {
+                let x = *width as usize / 2;
+                assert!(at(x, row + negative, 1) < 128 && at(x, row + positive, 1) > 128);
+                if key == SLOTS {
+                    assert!(at(13, row + 16, 0) > 128 && at(114, row + 16, 0) < 128);
+                } else {
+                    assert_eq!(at(x, row + down, 0), 128);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn wall_builders_share_the_first_sheet_and_replace_it_after_removal() {
+        if WEB_LOOK {
+            return;
+        }
+        let kit = Surfaces::default();
+        for make in [slots as fn(&Surfaces) -> Mat, folds] {
+            let gate = std::sync::Barrier::new(2);
+            let build = || {
+                gate.wait();
+                kit.vertex_material(make(&kit)).normal_map.as_ref().unwrap().id
+            };
+            let first = std::thread::scope(|scope| {
+                let other = scope.spawn(&build);
+                let first = build();
+                assert_eq!(first, other.join().unwrap());
+                first
+            });
+            let key = make(&kit);
+            let plain = || kit.material(key).normal_map.as_ref().unwrap().id;
+            assert_eq!(first, plain());
+            kit.remove(&[key]);
+            assert!(!kit.has(key));
+            let replacement = kit.vertex_material(make(&kit)).normal_map.as_ref().unwrap().id;
+            assert_ne!(first, replacement);
+            assert_eq!(plain(), replacement);
+        }
+    }
 
     /// The picture between Jungnang and Sangbong has all of its colours within the length of the
     /// wall, and the greens lie below the sky.
