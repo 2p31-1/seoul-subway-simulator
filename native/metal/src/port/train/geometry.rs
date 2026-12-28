@@ -565,6 +565,49 @@ impl CoachMesh {
     pub fn mark(&self) -> usize {
         self.data[0].borrow().indices.len()
     }
+    /// Return the front edge of the ceiling to the opaque brow over the windscreen.
+    /// Intersect the actual nose at the fold, including the dark surround above the
+    /// glass. The shape of the rake and the two cheeks varies between cars.
+    pub(super) fn cab_header(&self, from: usize, front: f64, ceiling: f64, half: f64) {
+        let lip = ceiling - 0.018;
+        let width = half - 0.008;
+        const STEPS: usize = 128;
+        let x = |i: usize| mix(-width, width, i as f64 / STEPS as f64);
+        let mut edge = [f64::NEG_INFINITY; STEPS + 1];
+        let body = self.data[0].borrow();
+        let lining = finish_bytes(LINING);
+        for t in body.indices[from..].chunks_exact(3) {
+            if body.vertices[t[0] as usize].finish == lining {
+                continue;
+            }
+            let p = [0, 1, 2].map(|i| body.vertices[t[i] as usize].position.map(f64::from));
+            let mut cuts = [(0, 1), (1, 2), (2, 0)].into_iter().filter_map(|(i, j)| {
+                let (a, b) = (p[i], p[j]);
+                ((a[1] < lip) != (b[1] < lip)).then(|| along(a, b, (lip - a[1]) / (b[1] - a[1])))
+            });
+            let (Some(a), Some(b)) = (cuts.next(), cuts.next()) else { continue };
+            let (a, b) = if a[0] < b[0] { (a, b) } else { (b, a) };
+            if b[0] - a[0] < 1e-8 {
+                continue;
+            }
+            // Keep the inboard surface where the shell carries raised trim.
+            for (i, z) in edge.iter_mut().enumerate() {
+                if a[0] <= x(i) && x(i) <= b[0] {
+                    *z = z.max(mix(a[2], b[2], (x(i) - a[0]) / (b[0] - a[0])));
+                }
+            }
+        }
+        drop(body);
+        // Start just inside the shell. The rear edge tucks into the ceiling
+        // panel, whose underside is 3 mm below the nominal ceiling.
+        let rim = |i: usize| [x(i), lip, edge[i] + 0.002];
+        let back = |i: usize| [x(i), ceiling - 0.002, front + 0.012];
+        for i in 0..STEPS {
+            if edge[i].is_finite() && edge[i + 1].is_finite() && edge[i].max(edge[i + 1]) < front {
+                self.quad(LINING, 0xe7e6e0 as f64, rim(i), rim(i + 1), back(i + 1), back(i), None, None, None);
+            }
+        }
+    }
     /// Lining behind the painted shell drawn since `from`, so that the livery
     /// does not show in the cab. Copies the painted faces, cut off at `low`, `gap`
     /// towards the middle of a car `half` wide on either side. The black surrounds

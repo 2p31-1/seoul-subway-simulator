@@ -92,6 +92,11 @@ fn body_of(f: &TrainSpec, role: Role, detailed: bool, distant: bool, desk: bool)
             automated_end(m, f, g, true, true)
         }
         if detailed && f.code.starts_with('K') {
+            // These noses have an opaque brow below the ceiling. The tall
+            // quarter lights on K7 and K8 meet their own curved seals instead.
+            if !distant && !rear && matches!(&*f.code, "K3" | "K4" | "K5" | "K6" | "K9" | "Ka" | "Ke" | "Kf" | "Kh" | "Ko") {
+                m.cab_header(from, g.front, g.ceiling, g.half);
+            }
             // The covers of the corner posts lie 28 mm behind the shell, and on steep
             // corners a lining further in would come through them. Cars without a
             // cab have none, but flat backs of lamps on a curved front.

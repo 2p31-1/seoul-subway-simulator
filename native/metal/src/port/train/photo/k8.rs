@@ -167,6 +167,21 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         // In front of the rolled edge, whose columns are spaced differently.
         panel(RUBBER, SEAL, a, z, &head, &(|x: f64| upper(x) + 0.004), 0.004, n);
         panel(PANE, rgb(0x263747), a, z, &|_: f64| sill + 0.032, &head, 0., n);
+        if m.detailed && !m.distant && !rear {
+            // Return the 4 mm lip to the glass. Behind the seal the rolled
+            // metal starts 22 mm above the opening. Carry the rubber over
+            // its inner edge and onto both uprights, following the same arc.
+            m.patch(RUBBER, SEAL, &|u, v| {
+                let x = mix(a, z, u);
+                S(0.004 * (1. - v))(x, head(x))
+            }, n, 1.);
+            for [start, end, steps] in [[l, a, 3.], [a, z, n], [z, r, 3.]] {
+                m.patch(RUBBER, SEAL, &|u, v| {
+                    let x = mix(start, end, u);
+                    S(-0.004 * v)(x, head(x) + 0.034 * v)
+                }, steps, 1.);
+            }
+        }
     }
     panel(RUBBER, rgb(0x181c22), split + 0.029, h - 0.138, &(|x: f64| upper(x) - 0.322), &(|x: f64| upper(x) - 0.038), -0.021, 30.);
     // Header signs follow the bowed glass. Face the atlas towards -Z.

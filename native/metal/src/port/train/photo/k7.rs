@@ -190,11 +190,31 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         };
         let bottom = |x: f64| sill + 0.032 + arc(x);
         let top = |x: f64| head(x) - 0.036 - arc(x);
+        let reveal = m.detailed && !m.distant && !rear;
+        let columns = if i == 2. { 32. } else { 18. };
+        let seal_columns = if reveal { columns } else { 18. };
         band(RUBBER, SEAL, l, left, &|_: f64| sill, &head, 0.003, 3., 5.);
         band(RUBBER, SEAL, right, r, &|_: f64| sill, &head, 0.003, 3., 5.);
-        band(RUBBER, SEAL, left, right, &|_: f64| sill, &bottom, 0.003, 18., 1.);
-        band(RUBBER, SEAL, left, right, &top, &head, 0.003, 18., 1.);
-        band(PANE, rgb(0x243138), left, right, &bottom, &top, 0., if i == 2. { 32. } else { 18. }, 8.);
+        band(RUBBER, SEAL, left, right, &|_: f64| sill, &bottom, 0.003, seal_columns, 1.);
+        band(RUBBER, SEAL, left, right, &top, &head, 0.003, seal_columns, 1.);
+        band(PANE, rgb(0x243138), left, right, &bottom, &top, 0., columns, 8.);
+        if reveal {
+            // The gasket stands 3 mm proud. Turn it back along the four
+            // actual edges of the pane, including the rounded corners.
+            for x in [left, right] {
+                m.patch(RUBBER, SEAL, &|u, v| {
+                    let depth = if x == left { 1. - u } else { u };
+                    skin(0.003 * depth)(x, mix(bottom(x), top(x), v))
+                }, 1., 8.);
+            }
+            for above in [false, true] {
+                m.patch(RUBBER, SEAL, &|u, v| {
+                    let x = mix(left, right, u);
+                    let (y, depth) = if above { (top(x), v) } else { (bottom(x), 1. - v) };
+                    skin(0.003 * depth)(x, y)
+                }, columns, 1.);
+            }
+        }
         if i == 3. || i == 4. {
             band(TRIM, rgb(0x242628), l - 0.006, l + 0.006, &|_: f64| b - 0.078, &head, 0.012, 1., 10.);
             band(CHROME, SILVER, l + 0.007, l + 0.01, &|_: f64| b - 0.078, &|_: f64| sill, 0.012, 1., 6.);
