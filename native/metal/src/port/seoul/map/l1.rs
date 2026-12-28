@@ -1503,6 +1503,19 @@ pub fn beside_the_limited(c: &Course, d: f64, rapid: bool, against: bool) -> Opt
     let i = usize::from((c.dir > 0.) == against);
     if rapid { Some([quick(c, d)?[i], open_level(c, d, i)]) } else { Some(trunk_pair(c, d)[i]) }
 }
+/// 경부 본선을 달리는 서울 급행인가. 제 계통의 완행을 줄기로 삼는다.
+pub fn is_limited(c: &Course) -> bool {
+    let map = c.track.lane.as_ref().map_or(c, |lane| &*lane.course);
+    map.line.code == "K1S" && map.track.trunks.iter().any(|on| !on.one_stop() && on.course.line.code == "K1S")
+}
+/// 서울 급행처럼 줄기의 완행 선로를 벗어나 본선을 달리는 열차에서 본 맞은편 본선. 완행 선로에 있으면 None이다.
+pub fn facing_main(c: &Course, d: f64) -> Option<f64> {
+    fn mains(c: &Course, d: f64) -> Option<Pair> {
+        seen(c, d, &mains).or_else(|| (c.line.code == "K1S" && reference(c)).then(|| limited(c, d)))
+    }
+    let (pair, own) = (mains(c, d)?, usize::from(c.dir < 0.));
+    (js::abs(pair[own]) < 1. && js::abs(trunk_pair(c, d)[own][0]) > 3.).then_some(pair[1 - own])
+}
 /// 이 열차가 따르는 줄기와 거기서의 거리.
 pub fn under(c: &Course, d: f64) -> Option<(&Course, f64)> {
     let (map, at) = c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d)));
@@ -1727,7 +1740,8 @@ pub fn six(c: &Course, d: f64) -> Option<[f64; 5]> {
 /// 남쪽 목에서 급행 선로에 이어질 때까지 적혀 있다. 줄기에 놓이지 않은 열차는 None.
 pub fn suwon_yard(c: &Course, d: f64) -> Option<[f64; 4]> {
     struct Yard(Vec<Row<4>>);
-    if c.line.code == "K1S" && reference(c) {
+    // 서울 급행의 하행도 `reference`이지만 표는 완행의 선로에서 잰 값이다.
+    if c.line.code == "K1S" && reference(c) && beside_view(c, d).is_none() {
         return read(&c.memo.peek(|| Yard(project(c, "S"))).0, d);
     }
     seen(c, d, &suwon_yard)

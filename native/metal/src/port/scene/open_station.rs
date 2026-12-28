@@ -17,7 +17,7 @@ use super::gyeonggang::{gyeonggang_station, hall_height, samdong_arm, vault_leng
 use super::gyeongwon_station::{between_piers, gyeongwon_access, gyeongwon_hall, gyeongwon_station};
 use super::gyeongwon_yard::gyeongwon_extra;
 use super::han::{han_layout, han_siding, jungang_apart, yongsan_transfer_edge};
-use super::hanyang_platform::hanyang_platform;
+use super::hanyang_platform::{PASSAGE, hanyang_platform};
 use super::hanyang_seoul::{hanyang_hall, hanyang_seoul};
 use super::hanyang_yard::{hanyang_outer, hanyang_side};
 use super::jayang::jayang_station;
@@ -1893,7 +1893,12 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             vault_roof(b, a, z, center, span, roof, survey.beam.unwrap_or(0x579681), fascia);
         } else if bow || web {
             // Under the building over the tracks its slab is the roof.
-            let runs = deck_reach(c, st).map_or(vec![[a, z]], |[from, to]| vec![[a, platform_access(c, st) + from], [platform_access(c, st) + to, z]]);
+            // So is that of the passage at Hanyang University at Ansan, or its stairs would run into the sheets.
+            let runs = if hanyang && !WEB_LOOK {
+                vec![[a, st.d - PASSAGE], [st.d + PASSAGE, z]]
+            } else {
+                deck_reach(c, st).map_or(vec![[a, z]], |[from, to]| vec![[a, platform_access(c, st) + from], [platform_access(c, st) + to, z]])
+            };
             for [u, v] in runs {
                 if bow {
                     arch_roof(b, u, v, center, span, roof, survey.ceiling.unwrap_or(0x35496b), survey.beam.unwrap_or(0x898884), fascia);

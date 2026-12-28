@@ -103,22 +103,9 @@ pub fn yeongdeungpo_sidings(c: &Course, st: &Platform, d: f64) -> Vec<f64> {
     sidings().iter().filter_map(side).map(|[x]| x).collect()
 }
 
+/// The main road for one direction: those of platforms 8 and 7, also for a Seoul express, which is on one of them itself.
 pub fn yeongdeungpo_axis(c: &Course, st: &Platform, d: f64, down: bool) -> f64 {
-    // A Seoul express may already use the down main through platform 8.
-    let road = if st.platform.as_deref() == Some("8") {
-        if down {
-            8.
-        } else {
-            5.
-        }
-    } else {
-        if down {
-            7.
-        } else {
-            6.
-        }
-    };
-    yeongdeungpo_layout(c, st, d)[road as usize]
+    yeongdeungpo_layout(c, st, d)[if down { 7 } else { 6 }]
 }
 
 // Replacement for the separately elevated OSM scenery tracks at the station.

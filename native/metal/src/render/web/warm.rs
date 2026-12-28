@@ -168,7 +168,7 @@ impl Warmer {
     }
 
     /// `later`는 세지 않으므로 로딩 화면이 기다리지 않는다.
-    pub fn start(&self, device: &g::Device, gate: &Arc<Gate>, memo: &Memo, [entries, later]: [Vec<Entry>; 2]) {
+    pub fn start(&self, device: &g::Device, gate: &Arc<Gate>, [entries, later]: [Vec<Entry>; 2]) {
         let (entries, probes): (Vec<_>, Vec<_>) = entries
             .into_iter()
             .map(|e| {
@@ -184,7 +184,7 @@ impl Warmer {
         let all = of(entries, true, false).chain(of(probes, true, true)).chain(of(later, false, false));
         self.board.0.lock().unwrap().filling += 1;
         let (board, left) = (self.board.clone(), self.left.clone());
-        let (store, device, gate, memo) = (self.store.clone(), device.clone(), gate.clone(), memo.clone());
+        let (store, device, gate) = (self.store.clone(), device.clone(), gate.clone());
         // 이름을 매기려면 원문을 모두 읽어야 해서 이것도 부르는 스레드 밖에서 한다.
         let fill = move || {
             for (entry, twin, now, probe) in all {
@@ -211,8 +211,8 @@ impl Warmer {
             // 화면과 장면을 만드는 스레드에 자리를 남긴다.
             let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).saturating_sub(2).max(2);
             for k in 0..workers {
-                let (board, left, store, device, gate, memo) =
-                    (board.clone(), left.clone(), store.clone(), device.clone(), gate.clone(), memo.clone());
+                let (board, left, store, device, gate) =
+                    (board.clone(), left.clone(), store.clone(), device.clone(), gate.clone());
                 let work = move || {
                     let mut back = false;
                     loop {
@@ -233,10 +233,7 @@ impl Warmer {
                         }
                         match survive(|| compile(&device, &gate, &task)) {
                             // 다른 화질의 것은 시스템의 캐시에만 남긴다.
-                            Ok(made) if task.now => {
-                                memo.lock().unwrap().insert(task.name.clone(), made.0.program.clone());
-                                keep(&mut store.lock().unwrap(), task.name.clone(), made);
-                            }
+                            Ok(made) if task.now => keep(&mut store.lock().unwrap(), task.name.clone(), made),
                             Ok(_) => {}
                             Err(e) => eprintln!("미리 만들지 못한 셰이더: {e}"),
                         }

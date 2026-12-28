@@ -1025,52 +1025,93 @@ mod tests {
             }
         }
     }
-    /// 안양과 용문의 번호는 어느 쪽에서 읽어도 간선열차가 달리는 선로 쪽에 있고, 반대쪽 면에는 전철의 선로가 있다.
+    /// 안양과 용문의 번호는 어느 쪽에서 읽어도 간선열차가 달리는 선로 쪽에 있고, 반대쪽 면에는 완행 전동차의 선로가 있다.
+    /// 어느 노선, 어느 방향의 장면에서 보아도 간선열차는 같은 자리를 달린다.
     #[test]
     fn a_lone_number_is_on_the_side_of_the_mainline_trains() {
         use crate::course::Course;
-        use crate::scene::way::siding_at;
-        use crate::seoul::network::{Database, departure};
+        use crate::scene::intercity::{IntercityTraffic, Roads};
+        use crate::seoul::intercity_schedule::IntercityKind;
+        use crate::seoul::map::l1::trunk_pair;
+        use crate::seoul::network::{Database, departure, seoul_express};
+        use std::sync::Arc;
         let data = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
-        for (islands, line) in [(&ANYANG, "K1S"), (&YONGMUN, "Kc")] {
-            let courses = [1.0_f64, -1.0].map(|dir| {
-                let start = if dir > 0. { 0 } else { data.route(line).stops.len() - 1 };
-                let (plan, tracks) = departure(&data, line, start, dir, None, None);
-                Course::new(&plan.line, dir, &tracks)
-            });
-            for i in islands.iter() {
-                let [a, z] = i.ends();
-                let s = (a + z) / 2.;
-                let [l, r] = i.edges(s);
-                // 두 방향의 간선열차가 섬의 가운데 옆을 지나는 자리.
-                let mains = courses.each_ref().map(|c| {
-                    let across = |d: f64| {
-                        // 서울 급행은 스스로 그 선로를 달리고, 용문의 전철은 본선 옆의 선로에 선다.
-                        let p = c.place(d, if line == "K1S" { 0. } else { siding_at(c, d) }, 0.);
-                        let (dx, dz) = (p.x - i.from[0], p.z - i.from[1]);
-                        let [u, v] = i.way;
-                        [dx * u + dz * v - s, dx * v - dz * u]
+        // 안양은 1호선의 완행 둘과, 스스로 가운데 선로를 달리는 서울 급행에서 본다.
+        let views: [(&[Island], &str, &[(&str, bool)]); 2] =
+            [(&ANYANG, "안양", &[("K1S", false), ("K1D", false), ("K1S", true)]), (&YONGMUN, "용문", &[("Kc", false)])];
+        for (islands, name, lines) in views {
+            for (&(line, express), dir) in lines.iter().flat_map(|l| [(l, 1.0_f64), (l, -1.0)]) {
+                let c = if express {
+                    seoul_express(&data, dir)
+                } else {
+                    let start = if dir > 0. { 0 } else { data.route(line).stops.len() - 1 };
+                    let (plan, tracks) = departure(&data, line, start, dir, None, None);
+                    Arc::new(Course::new(&plan.line, dir, &tracks))
+                };
+                let (traffic, roads) = (IntercityTraffic::new(&c).unwrap(), Roads::new(&c));
+                let label = format!("{name} {line}{} {dir:+}", if express { " 서울 급행" } else { "" });
+                // 앞으로 가는 열차와 마주 오는 열차의 좌우 거리. 서울 급행과 같은 선로를 가는 열차는 옆자리가 없다.
+                let mains = |d: f64| {
+                    [1., -1.].map(|way| {
+                        let path = traffic.paths().iter().find(|p| p.forward == way && !p.via_gm && p.kind != IntercityKind::Cheongchun);
+                        let x = path.and_then(|p| roads.axis(&c, p, d));
+                        x.or((express && way > 0.).then_some(0.))
+                    })
+                };
+                let station = c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+                for off in [-100., -50., 0., 50., 100.] {
+                    let own = c.frame(station + off);
+                    println!("자리 {label} {off} 제 선로 {:.1} {:.1}", own.x, own.z);
+                    for (way, x) in ["앞으로", "마주"].into_iter().zip(mains(station + off)) {
+                        let at = x.map(|x| c.place(station + off, x, 0.));
+                        println!("자리 {label} {off} {way} {}", at.map_or("없음".into(), |p| format!("{:.1} {:.1}", p.x, p.z)));
+                    }
+                }
+                // 급행이 본선을 달리는 가산디지털단지~수원에서, 간선열차는 완행 전동차의 선로에 들어가지 않는다.
+                if express {
+                    let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).unwrap().d;
+                    let (a, z) = (js::min(at("P142"), at("P155")), js::max(at("P142"), at("P155")));
+                    let (mut seen, mut steps, mut wrong) = (0, 0, vec![]);
+                    for d in js::upto(a, z, 10.) {
+                        steps += 1;
+                        for x in traffic.paths().iter().filter(|p| !p.via_gm).take(1).flat_map(|_| mains(d)).flatten().filter(|x| *x != 0.) {
+                            seen += 1;
+                            if trunk_pair(&c, d).iter().any(|local| js::abs(local[0] - x) < 2.) {
+                                wrong.push(format!("{d:.0} m {} {x:.1}", c.nearest(d).stop.name));
+                            }
+                        }
+                    }
+                    println!("{label}: {steps}곳에서 간선열차 {seen}번, 완행 선로에 {}번", wrong.len());
+                    assert!(seen * 2 > steps, "{label}: {seen}/{steps}");
+                    assert!(wrong.is_empty(), "{label}: 완행 선로에 들어간 곳 {} {:?}", wrong.len(), &wrong[..wrong.len().min(12)]);
+                }
+                for i in islands {
+                    let [a, z] = i.ends();
+                    let middle = (a + z) / 2.;
+                    let [l, r] = i.edges(middle);
+                    let on = |x: f64, z: f64| {
+                        let ([u, v], dx, dz) = (i.way, x - i.from[0], z - i.from[1]);
+                        [dx * u + dz * v - middle, dx * v - dz * u]
                     };
-                    let d = js::upto(0., c.length, 1.)
-                        .min_by(|a, b| {
-                            let far = |d: f64| {
-                                let [s, x] = across(d);
-                                js::hypot(&[s, x])
-                            };
-                            far(*a).total_cmp(&far(*b))
-                        })
-                        .unwrap();
-                    across(d)[1]
-                });
-                println!("{line} {:?}: 섬 {l:.1}~{r:.1}, 간선열차 {mains:.1?}", i.roads);
-                for s in [1.0_f64, -1.0] {
-                    let read = as_read(i.roads, s);
-                    assert!((read[0] == 0) != (read[1] == 0), "{read:?}");
-                    // 읽는 사람의 왼쪽은 `s`가 +일 때 왼쪽 가장자리이다.
-                    let left = (read[0] > 0) == (s > 0.);
-                    let (own, other) = if left { (l - RIM, r + RIM) } else { (r + RIM, l - RIM) };
-                    let near = |x: f64| mains.iter().any(|m| js::abs(m - x) < 1.);
-                    assert!(near(own) && !near(other), "{line} {:?} {s}: 섬 {l:.1}~{r:.1}, 간선열차 {mains:.1?}", i.roads);
+                    let far = |d: f64| {
+                        let p = c.frame(d);
+                        js::hypot(&on(p.x, p.z))
+                    };
+                    let d = js::upto(station - 400., station + 400., 0.5).min_by(|a, b| far(*a).total_cmp(&far(*b))).unwrap();
+                    let across = mains(d).map(|x| {
+                        let p = c.place(d, x.unwrap_or_else(|| panic!("{label}: 간선열차의 선로가 없다")), 0.);
+                        on(p.x, p.z)[1]
+                    });
+                    println!("{label} {:?}: 섬 {l:.1}~{r:.1}, 간선열차 {across:.1?}", i.roads);
+                    for s in [1.0_f64, -1.0] {
+                        let read = as_read(i.roads, s);
+                        assert!((read[0] == 0) != (read[1] == 0), "{read:?}");
+                        // 읽는 사람의 왼쪽은 `s`가 +일 때 왼쪽 가장자리이다.
+                        let left = (read[0] > 0) == (s > 0.);
+                        let (own, other) = if left { (l - RIM, r + RIM) } else { (r + RIM, l - RIM) };
+                        let near = |x: f64| across.iter().filter(|m| js::abs(*m - x) < 1.).count();
+                        assert!(near(own) == 1 && near(other) == 0, "{label} {:?} {s}: 섬 {l:.1}~{r:.1}, 간선열차 {across:.1?}", i.roads);
+                    }
                 }
             }
         }
