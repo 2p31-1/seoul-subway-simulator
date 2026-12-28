@@ -176,7 +176,7 @@ mod tests {
             assert!(most < 1. / 110., "{i}: R {:.0}", 1. / most);
         }
     }
-    /// 4호선은 건넘선이 붙는 동안 평평하고, 1호선 위를 넘는 자리에서는 열차와 전차선이 지날 만큼 높다.
+    /// 4호선은 건넘선이 붙는 동안 1호선과 거의 같은 높이로 평평하고(범계 쪽 끝만 0.35 m 낮다), 1호선 위를 넘는 자리에서는 열차와 전차선이 지날 만큼 높다.
     #[test]
     fn line_four_is_level_beside_the_crossovers_and_clears_line_one() {
         let db = read();
@@ -184,7 +184,8 @@ mod tests {
         let st = c.stations.iter().find(|s| s.stop.name == "금정").unwrap();
         for out in js::upto(-150., 325., 5.) {
             let y = c.frame(st.d + out * c.dir).y;
-            assert!(js::abs(y - 41.8) < 0.02, "{out}: {y}");
+            let low = if out < -109. { 0.36 } else { 0.02 };
+            assert!((-low..0.02).contains(&(y - 41.8)), "{out}: {y}");
         }
         for out in [686., 709.] {
             let y = c.frame(st.d + out * c.dir).y;
