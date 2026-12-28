@@ -1724,6 +1724,21 @@ fn the_lever_is_shown_while_its_size_changes() {
     assert!(ui.tree.nodes.iter().all(|n| n.action != Some(Act::Slide(Bar::Lever))));
 }
 
+/// A tablet has to be turned by hand, a phone turns by itself.
+#[test]
+fn a_tablet_asks_to_be_turned() {
+    for (width, height, asks) in [(744., 1133., [true, false]), (1133., 744., [false, true]), (393., 852., [false; 2]), (852., 393., [false; 2])] {
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 2. }, true, [0.; 4]);
+        for (turn, asks) in ["landscape", "portrait"].into_iter().zip(asks) {
+            ui.prefs.turn = turn.into();
+            assert_eq!(ui.ask_to_turn(), asks, "{width}x{height} {turn}");
+        }
+        ui.prefs.turn = "auto".into();
+        assert!(!ui.ask_to_turn());
+    }
+}
+
 /// The way of the lever is chosen from a list, is stored, and shows on the
 /// lever and in the instructions.
 #[test]
@@ -1748,6 +1763,13 @@ fn the_way_of_the_lever_can_be_chosen() {
         assert!(field[0] >= sheet[0] && field[0] + field[2] <= sheet[0] + sheet[2], "{width}x{height}: {field:?} {sheet:?}");
         if let Some((lever, _)) = ui.thumbs() {
             assert!(lever.at(5.) > lever.at(-8.));
+        }
+        // Beside it, where a device is turned, how the screen turns.
+        assert_eq!(shows(&ui, Act::Choose(Choice::Turn)), touch);
+        for (i, turn) in [(1, "landscape"), (2, "portrait"), (0, "auto")].into_iter().filter(|_| touch) {
+            click(&mut ui, Act::Choose(Choice::Turn));
+            click(&mut ui, Act::Option(i));
+            assert_eq!(crate::prefs::Prefs::read(&ui.prefs.write()).turn, turn, "{width}x{height}");
         }
     }
     assert!(!crate::prefs::Prefs::read("{}").pull_power);

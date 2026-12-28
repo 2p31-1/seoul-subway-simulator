@@ -306,6 +306,36 @@ fn the_keys_follow_the_way_of_the_lever() {
     }
 }
 
+/// One button of the menu holds the screen the other way, and it is stored.
+#[test]
+fn the_screen_is_held_from_the_menu_of_a_trip() {
+    for (width, height, label, turn) in [(393., 852., "가로 고정", "landscape"), (852., 393., "세로 고정", "portrait"), (568., 320., "세로 고정", "portrait")] {
+        let mut p = Player::new(width, height);
+        p.session.ui.resize(Window { width, height, scale: 1. }, true, [0.; 4]);
+        p.frame();
+        p.click("직접 운전");
+        p.run(1.);
+        p.click("메뉴");
+        let (x, y) = p.at(label);
+        assert!(x < width && y < height);
+        p.point(Finger::Down, x, y, true);
+        p.point(Finger::Up, x, y, true);
+        p.session.frame(p.scene.as_mut(), p.now + 1., NOON, None);
+        let stored = p.session.orders().into_iter().find_map(|o| if let Order::Save(text) = o { Some(text) } else { None }).expect("저장");
+        assert_eq!((&*Prefs::read(&stored).turn, &*p.session.ui.prefs.turn), (turn, turn), "{width}x{height}");
+        // The trip goes on in the turned window.
+        p.session.ui.resize(Window { width: height, height: width, scale: 1. }, true, [0.; 4]);
+        p.run(0.5);
+        assert!(p.session.riding() && p.session.game().unwrap().stage == Stage::On);
+    }
+    // Nobody turns the window of a Mac.
+    let mut p = Player::new(640., 480.);
+    p.click("직접 운전");
+    p.run(1.);
+    p.click("메뉴");
+    assert!(!p.says("세로 고정"));
+}
+
 /// The keys of the driver do the same in the saloon, where the arrows walk.
 #[test]
 fn a_driver_can_walk_through_the_saloon() {

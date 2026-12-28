@@ -141,6 +141,7 @@ impl Ride {
             // An app always fills its window there, and the web page of an
             // iPhone offers no such button either.
             fullscreen: !cfg!(target_os = "ios"),
+            turns: false,
             lefty: false,
             pull_power: false,
             hidden: false,
@@ -718,6 +719,14 @@ impl Session {
         let Some(scene) = scene else { return };
         match act {
             Act::Pace(faster) => self.pace(faster),
+            Act::Hold(upright) => {
+                // The owner turns the screen by the settings.
+                self.ui.prefs.hold(upright);
+                self.orders.push(Order::Save(self.ui.prefs.write()));
+                if !self.ui.ask_to_turn() {
+                    self.ui.toast(if upright { "화면 방향: 세로 고정" } else { "화면 방향: 가로 고정" }, 1700.);
+                }
+            }
             Act::Tell(kind) => self.orders.push(Order::Report(kind, self.facts())),
             Act::Stations => self.offer(None),
             Act::Halt(i) => self.offer(Some(i.into())),
@@ -906,6 +915,7 @@ impl Session {
             show.pace = prefs.flight_speed.into();
             (show.muted, show.lefty, show.times) = (prefs.muted, prefs.lefty, prefs.times);
             show.pull_power = prefs.pull_power;
+            show.turns = self.ui.handheld();
             show.hidden = ride.game.hidden;
             show.moves = ride.game.sim.mode == Mode::Ride && ride.game.sim.derailment.is_none();
             show.rate = ride.game.rate as u32;

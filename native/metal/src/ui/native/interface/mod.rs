@@ -17,7 +17,7 @@ use crate::{
     desk::{self, Layer, Show, Window},
     edit::{Clock, Edit, Key, Line, Part},
     names::{self, Ask, Names},
-    prefs::{LIGHTS, MANUAL, Prefs, QUALITIES, WEATHERS, valid_time},
+    prefs::{LIGHTS, MANUAL, NOTCH_WAYS, Prefs, QUALITIES, TURNS, WEATHERS, valid_time},
     sheet::{self, stations::{self, Place}, NamesSheet, Popup, Search, Settings, Sheet, Table, chart_size},
     start::{
         self, Space, Start,
@@ -554,6 +554,25 @@ impl Interface {
             Some(small) => small.hud.turn(self.now),
             None => self.talk = self.talk.map(|reports| !reports),
         }
+    }
+    /// The window belongs to a device which is held in the hands.
+    pub fn handheld(&self) -> bool {
+        self.space.touch
+    }
+    /// No app can turn the screen of a tablet, which keeps the chosen way only
+    /// once it was turned by hand. Tell so, if that is to be done.
+    pub fn ask_to_turn(&mut self) -> bool {
+        let Space { width, height, .. } = self.space;
+        let text = match &*self.prefs.turn {
+            "landscape" if width <= height => "기기를 가로로 돌리면 고정됩니다.",
+            "portrait" if width > height => "기기를 세로로 돌리면 고정됩니다.",
+            _ => return false,
+        };
+        let tablet = self.space.touch && width.min(height) >= 600.;
+        if tablet {
+            self.toast(text, 4000.);
+        }
+        tablet
     }
     pub fn toast(&mut self, text: &str, ms: f64) {
         self.toast = Some((text.into(), self.now + ms));
@@ -1133,6 +1152,7 @@ impl Interface {
                         weather: WEATHERS.iter().position(|w| *w == self.prefs.weather).unwrap_or(0),
                         on: &on,
                         quality: QUALITIES.iter().find(|q| q.0 == self.prefs.quality).map_or("", |q| q.1),
+                        turn: self.space.touch.then(|| TURNS.iter().find(|t| t.0 == self.prefs.turn).map_or("", |t| t.1)),
                         notch: NOTCH_WAYS[usize::from(self.prefs.pull_power)],
                         volume: self.prefs.volume,
                         fall: self.prefs.falls().then(|| (self.prefs.bar(Bar::Fall), (self.falling)(&self.prefs.weather, self.prefs.fall))),
@@ -2630,6 +2650,7 @@ impl Interface {
                 if choice == Choice::Operator { (names.operators.clone(), names.operator) } else { (names.presets.clone(), names.preset) }
             }
             Choice::Quality => (QUALITIES.iter().map(|q| name(q.1)).collect(), QUALITIES.iter().position(|q| q.0 == self.prefs.quality).unwrap_or(0)),
+            Choice::Turn => (TURNS.iter().map(|t| name(t.1)).collect(), TURNS.iter().position(|t| t.0 == self.prefs.turn).unwrap_or(0)),
             Choice::Notch => (NOTCH_WAYS.map(name).into(), self.prefs.pull_power.into()),
             Choice::Day | Choice::Kind => {
                 let Some(Open::Trains(t)) = &self.open else { return None };
@@ -2704,6 +2725,11 @@ impl Interface {
             Choice::Quality => {
                 self.prefs.quality = QUALITIES[i].0.into();
                 self.requests.push(Request::Prefs);
+            }
+            Choice::Turn => {
+                self.prefs.turn = TURNS[i].0.into();
+                self.requests.push(Request::Prefs);
+                self.ask_to_turn();
             }
             Choice::Notch => {
                 self.prefs.pull_power = i == 1;

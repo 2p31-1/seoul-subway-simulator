@@ -446,6 +446,9 @@ pub struct Scene {
     pub debug: Vec<String>,
     /// Only Android and desktop systems can leave the full screen.
     pub fullscreen: bool,
+    /// The device can be turned, and the screen be held one way.
+    #[serde(default)]
+    pub turns: bool,
     pub lefty: bool,
     /// Pulling the lever gives power, and the keys follow it.
     #[serde(default)]

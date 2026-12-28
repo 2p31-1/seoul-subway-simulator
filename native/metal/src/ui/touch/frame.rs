@@ -132,6 +132,8 @@ pub enum Part {
     Settings,
     Help,
     Fullscreen,
+    /// Hold the screen upright, or lying.
+    Hold(bool),
     HideInstruments,
     ShowInstruments,
     Branch(usize),
@@ -1753,6 +1755,10 @@ impl Build<'_> {
         ];
         if self.scene.fullscreen {
             list.push(tile(Part::Fullscreen, "Fullscreen", "전체 화면"));
+        }
+        if self.scene.turns {
+            let lying = self.screen.width > self.screen.height;
+            list.push(if lying { tile(Part::Hold(true), "Upright", "세로 고정") } else { tile(Part::Hold(false), "Lying", "가로 고정") });
         }
         list.push(tile(Part::HideInstruments, "EyeOff", "계기 숨김"));
         let columns = if self.screen.short() { 5 } else { 3 };

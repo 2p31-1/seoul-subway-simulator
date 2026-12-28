@@ -15,6 +15,8 @@ pub struct Settings<'a> {
     pub quality: &'a str,
     /// 기본 or 반대
     pub notch: &'a str,
+    /// 자동, 가로 or 세로. None where nobody turns the screen.
+    pub turn: Option<&'a str>,
     pub volume: f32,
     /// How hard it rains or snows, 0 to 1 and in words. None in other weather.
     pub fall: Option<(f32, String)>,
@@ -150,12 +152,17 @@ impl Settings<'_> {
             ui.say(LABEL, "노치 방향");
             crate::start::choice(ui, Choice::Notch, field, self.notch.to_owned());
         });
-        if !space.touch {
+        if let Some(turn) = self.turn {
+            ui.solid(Act::NameOf(Named::List(Choice::Turn)), COLUMN, |ui| {
+                ui.say(LABEL, "화면 방향");
+                crate::start::choice(ui, Choice::Turn, field, turn.to_owned());
+            });
+        } else {
             self.sensitivity(ui);
         }
         ui.tree.leave(ways);
         ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(6., 0., 0., 0.).fixed() }, NOTCH[usize::from(space.touch)]);
-        if space.touch {
+        if self.turn.is_some() {
             ui.add(COLUMN.margin(around, 0., 0., 0.).fixed(), |ui| self.sensitivity(ui));
         }
         if let Some(([size, place], words)) = &self.lever {

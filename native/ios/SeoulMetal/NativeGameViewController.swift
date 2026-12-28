@@ -20,6 +20,7 @@ final class NativeGameViewController: UIViewController {
         let at = arguments.firstIndex(of: "-NativeGameQuery").map { $0 + 1 }
         game = NativeGameView(query: at.flatMap { arguments.indices.contains($0) ? arguments[$0] : nil } ?? "")
         game.onState = { [weak self] in self?.changed($0) }
+        game.onTurn = { [weak self] in self?.hold($0) }
         game.onLink = { [weak self] in self?.show($0) }
         game.onFile = { [weak self] in self?.file($0) }
         game.onFault = { [weak self] in self?.explain($0, title: "3D 장면을 불러오지 못했습니다") }
@@ -87,10 +88,52 @@ final class NativeGameViewController: UIViewController {
     /// The lever is at one side and is pulled toward the bottom edge. The
     /// top stays free for notifications.
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { driving ? [.left, .right, .bottom] : [] }
-    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .all }
+
+    // MARK: The way of the screen
+
+    /// auto, landscape or portrait. The engine keeps it with the settings.
+    /// This copy is for the launch, before the engine has read them.
+    private var way = UserDefaults.standard.string(forKey: "ScreenWay") ?? "auto"
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        switch way {
+        case "landscape": .landscape
+        case "portrait": traitCollection.userInterfaceIdiom == .pad ? [.portrait, .portraitUpsideDown] : .portrait
+        default: .all
+        }
+    }
+    private func hold(_ way: String) {
+        guard way != self.way else { return }
+        self.way = way
+        UserDefaults.standard.set(way, forKey: "ScreenWay")
+        setNeedsUpdateOfSupportedInterfaceOrientations()
+        lockIfTurned()
+        guard way != "auto" else { return }
+        // An iPad where apps have windows refuses. There the screen is locked
+        // as soon as the player has turned it.
+        view.window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: supportedInterfaceOrientations)) { _ in }
+    }
+    /// An iPad does not heed `supportedInterfaceOrientations` of an app whose
+    /// windows can have any size, but this. The system lets go of the lock
+    /// while the app is in a smaller window or away.
+    @available(iOS 26.0, *)
+    override var prefersInterfaceOrientationLocked: Bool {
+        // An iPhone keeps to the orientations above and may still turn from one side to the other.
+        guard traitCollection.userInterfaceIdiom == .pad, way != "auto", let now = view.window?.windowScene?.effectiveGeometry.interfaceOrientation, now != .unknown else { return false }
+        return supportedInterfaceOrientations.contains(UIInterfaceOrientationMask(rawValue: 1 << UInt(now.rawValue)))
+    }
+    private func lockIfTurned() {
+        if #available(iOS 26.0, *) { setNeedsUpdateOfPrefersInterfaceOrientationLocked() }
+    }
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        lockIfTurned()
+    }
 
     /// The app is on screen.
-    func setForeground(_ on: Bool) { game.setActive(on) }
+    func setForeground(_ on: Bool) {
+        game.setActive(on)
+        if on { lockIfTurned() }
+    }
     /// No call or alarm has taken the sound away.
     func setAudible(_ on: Bool) { game.setAudible(on) }
 

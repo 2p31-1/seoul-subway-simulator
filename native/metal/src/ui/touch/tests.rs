@@ -326,6 +326,8 @@ fn buttons_are_large_and_the_lever_stays_free() {
         for (lefty, view) in [false, true].into_iter().flat_map(|l| [View::Cab, View::Drone, View::Free, View::Glide].map(|v| (l, v))) {
             (scene.lefty, scene.view) = (lefty, view);
             for sheet in [None, Some(Sheet::Views), Some(Sheet::Cab), Some(Sheet::Menu)] {
+                // As on a phone, with a button for the way of the screen.
+                (scene.turns, scene.fullscreen) = (true, false);
                 let mut hud = TouchHud::new(Screen { lever: fit, ..Screen::new(w, h, 2., insets) }, 0.);
                 hud.pose.sheet = sheet;
                 scene.branches = if sheet.is_none() { branches.clone() } else { vec![] };

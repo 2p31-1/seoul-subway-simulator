@@ -156,6 +156,7 @@ impl Act {
                 Choice::Light => "시간대",
                 Choice::Quality => "그래픽",
                 Choice::Notch => "노치 방향",
+                Choice::Turn => "화면 방향",
                 Choice::Operator => "운영사",
                 Choice::Preset => "프리셋",
             },
@@ -221,7 +222,7 @@ impl Interface {
         words.retain(|w| !w.is_empty());
         if words.is_empty() {
             // Only a picture, where the window is narrow.
-            let tip = act.tip().unwrap_or_default();
+            let tip = act.tip(self.prefs.pull_power).unwrap_or_default();
             return tip.rsplit_once(" (").map_or(tip, |t| t.0).into();
         }
         words.join(" ")

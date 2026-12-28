@@ -85,4 +85,56 @@ final class RotationTests: XCTestCase {
         app.launchArguments = ["-PictureProbe", "1", "-NativeElements", "1", "-NativeGameQuery", "route=K3&station=옥수&dir=1"]
         tour("native")
     }
+
+    private func shape(_ wide: Bool, _ name: String) {
+        sleep(2)
+        keep("held-\(name)")
+        let size = app.windows.firstMatch.frame.size
+        XCTAssertEqual(size.width > size.height, wide, name)
+    }
+
+    /// Held one way the screen no longer follows the device, also after the
+    /// app was away or was opened again. An iPad has to be turned by hand
+    /// first: there no app can turn the screen itself.
+    func testHeld() {
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        // The player's hand, where only that turns the screen.
+        func lie() { if pad { XCUIDevice.shared.orientation = .landscapeLeft } }
+        app.launchArguments = ["-NativeElements", "1", "-NativeGameQuery", "route=K3&station=옥수&dir=1"]
+        app.launch()
+        app.fillScreen()
+        tap("직접 운전", wait: 90)
+        XCTAssertTrue(button("문 닫기").waitForExistence(timeout: 180))
+        wake()
+        tap("메뉴")
+        tap("가로 고정")
+        lie()
+        shape(true, "landscape")
+        for way in [UIDeviceOrientation.landscapeLeft, .landscapeRight, .portrait] {
+            XCUIDevice.shared.orientation = way
+            shape(true, "landscape-\(way.rawValue)")
+        }
+        lie()
+        XCUIDevice.shared.press(.home)
+        sleep(1)
+        app.activate()
+        shape(true, "landscape-back")
+        XCUIDevice.shared.orientation = .portrait
+        shape(true, "landscape-back-upright")
+        lie()
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(button("직접 운전").waitForExistence(timeout: 90))
+        shape(true, "landscape-again")
+        // Upright, with the device lying, and then as the device lies.
+        for (choice, wide) in [("세로", false), ("자동", true)] {
+            XCUIDevice.shared.orientation = pad && !wide ? .portrait : .landscapeLeft
+            tap("설정")
+            tap("화면 방향")
+            tap(choice)
+            tap("완료")
+            XCUIDevice.shared.orientation = .landscapeLeft
+            shape(wide, choice)
+        }
+    }
 }

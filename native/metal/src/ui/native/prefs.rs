@@ -52,6 +52,8 @@ pub struct Prefs {
     pub wet_told: bool,
     /// auto, high or low
     pub quality: String,
+    /// auto, landscape or portrait: how a phone or a tablet turns the screen.
+    pub turn: String,
     /// real, day, dusk or night
     pub light: String,
     pub assist: bool,
@@ -111,6 +113,7 @@ impl Default for Prefs {
             flight_speed: 40.,
             wet_told: false,
             quality: "auto".into(),
+            turn: TURNS[0].0.into(),
             light: "real".into(),
             assist: false,
             shake: true,
@@ -152,6 +155,7 @@ pub const LIGHTS: [(&str, &str); 5] =
 pub const MANUAL: usize = LIGHTS.len() - 1;
 /// Ways of the lever: off and on for [`Prefs::pull_power`].
 pub const NOTCH_WAYS: [&str; 2] = ["기본", "반대"];
+pub const TURNS: [(&str, &str); 3] = [("auto", "자동"), ("landscape", "가로"), ("portrait", "세로")];
 pub const QUALITIES: [(&str, &str); 3] = [("auto", "자동"), ("high", "높음"), ("low", "낮음")];
 
 pub fn valid_time(s: &str) -> bool {
@@ -175,6 +179,9 @@ impl Prefs {
         p.look_speed = if p.look_speed.is_finite() { p.look_speed.clamp(LOOK[0], LOOK[1]).round() } else { plain.look_speed };
         let [slowest, .., fastest] = PACES;
         p.flight_speed = if p.flight_speed.is_finite() { p.flight_speed.clamp(slowest, fastest) } else { plain.flight_speed };
+        if TURNS.iter().all(|t| t.0 != p.turn) {
+            p.turn = plain.turn;
+        }
         if !WEATHERS.contains(&&*p.weather) {
             p.weather = "clear".into();
         }
@@ -229,6 +236,10 @@ impl Prefs {
         let next = if faster { PACES.into_iter().find(|p| *p > now) } else { PACES.into_iter().rev().find(|p| *p < now) };
         self.flight_speed = next.unwrap_or(now);
         next.is_some()
+    }
+    /// Hold the screen upright or lying from now on.
+    pub fn hold(&mut self, upright: bool) {
+        self.turn = TURNS[if upright { 2 } else { 1 }].0.into();
     }
     pub fn lever(&self) -> Fit {
         Fit { size: self.lever_size / 100., place: self.lever_place, pull_power: self.pull_power }
@@ -344,6 +355,11 @@ mod tests {
         p.toggle(Toggle::Fps, true);
         p.toggle(Toggle::Debug, true);
         assert!(p.fps && !p.debug);
+        for (stored, turn) in [("landscape", "landscape"), ("portrait", "portrait"), ("upside down", "auto")] {
+            let p = Prefs::read(&format!(r#"{{"turn":"{stored}"}}"#));
+            assert_eq!((&*p.turn, Prefs::read(&p.write())), (turn, p.clone()));
+        }
+        assert_eq!(Prefs::read("{}").turn, "auto");
         assert!(valid_time("23:59") && !valid_time("24:00") && !valid_time("1:00") && !valid_time("12:60"));
     }
     #[test]

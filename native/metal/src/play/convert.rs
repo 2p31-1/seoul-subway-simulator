@@ -124,6 +124,7 @@ pub fn part(part: Part) -> Option<Act> {
         Part::Settings => Act::Settings,
         Part::Help => Act::Help,
         Part::Fullscreen => Act::Full,
+        Part::Hold(upright) => Act::Hold(upright),
         Part::HideInstruments | Part::ShowInstruments => Act::Hide,
         Part::Branch(i) => Act::Branch(i as u8),
         Part::Answer => Act::Answer,
