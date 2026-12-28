@@ -9843,6 +9843,8 @@
  {"id": "51-handaeap-stairs", "route": "Kd", "dir": 1, "station": "한대앞", "offset": 0, "view": "free", "headlight": false, "spot": [-14, 6.9, 3.0], "yaw": 0, "pitch": 14, "fov": 70, "time": "12:00", "tags": ["platform"], "note": "승강장에서 계단과 통로 바닥의 구멍을 봄"},
  {"id": "51-handaeap-hall", "route": "Kd", "dir": 1, "station": "한대앞", "offset": 0, "view": "free", "headlight": false, "spot": [5.6, 6.9, 9.3], "yaw": 180, "pitch": -25, "fov": 70, "time": "12:00", "tags": ["platform"], "note": "통로에서 구멍과 난간을 내려다봄"},
  {"id": "51-jongno3-stairs-u", "route": "K5", "dir": -1, "station": "종로3가", "offset": 0, "view": "free", "headlight": false, "spot": [-3, -5.45, 2.75], "yaw": 0, "pitch": 18, "fov": 70, "time": "12:00", "tags": ["platform"], "note": "방화 방면 계단. 천장의 등이 계단 위에 놓이지 않아야 한다"},
- {"id": "51-jongno3-stairs-back", "route": "K5", "dir": -1, "station": "종로3가", "offset": 0, "view": "free", "headlight": false, "spot": [14, -5.45, 2.75], "yaw": 180, "pitch": 18, "fov": 70, "time": "12:00", "tags": ["platform"], "note": "방화 방면 계단을 반대쪽에서 봄"}
+ {"id": "51-jongno3-stairs-back", "route": "K5", "dir": -1, "station": "종로3가", "offset": 0, "view": "free", "headlight": false, "spot": [14, -5.45, 2.75], "yaw": 180, "pitch": 18, "fov": 70, "time": "12:00", "tags": ["platform"], "note": "방화 방면 계단을 반대쪽에서 봄"},
+{"id": "wire-daegok-ki-d", "route": "Ki", "dir": 1, "station": "대곡", "offset": 820, "view": "front", "pitch": 8, "time": "12:00", "tags": ["masts"], "note": "서해선 대곡 다음의 전차선"},
+{"id": "wire-neunggok-ki-u", "route": "Ki", "dir": -1, "station": "능곡", "offset": 843, "view": "front", "pitch": 8, "time": "12:00", "tags": ["masts"], "note": "서해선 능곡 다음의 전차선"}
 ]
 }
