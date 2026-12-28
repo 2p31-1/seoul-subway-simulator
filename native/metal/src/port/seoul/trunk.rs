@@ -128,6 +128,10 @@ impl On {
     pub fn at(&self, d: f64) -> f64 {
         d + self.shift
     }
+    /// 표에서 `kind`로 다니는 열차의 줄이면, 줄기를 온전히 따르기 시작하는 거리.
+    pub fn start_of(&self, kind: &str) -> Option<f64> {
+        self.row.kinds.contains(&kind).then_some(self.from)
+    }
     /// 줄기를 얼마나 따르는가. 1이면 줄기 그대로, 0이면 자기 선형이다.
     pub fn weight(&self, d: f64) -> f64 {
         let at = self.at(d);
