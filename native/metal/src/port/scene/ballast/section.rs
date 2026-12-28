@@ -25,9 +25,19 @@ pub(super) const OUTER: [f64; 3] = [1.10, 1.10, 1.09];
 /// 비탈의 발치 밖에 흩어진 돌이 나가는 거리와, 침목 한 칸에 드는 수(가까운 꼴, 먼 꼴). 추정이다.
 pub(super) const STRAY: [f64; 2] = [1.98, 2.36];
 pub(super) const STRAYS: [usize; 2] = [16, 4];
-/// 1호선과 3호선, 경춘선, 경강선의 바탕색. 경강선은 여주(27565)의 돌이 희어 더 밝다. 밝기는 추정이다.
-pub(super) const BROWNISH: u32 = 0xa79f97;
+/// 침목 끝의 윗면을 덮은 돌: 덮는 안쪽 끝, 침목 윗면의 높이, 한쪽 끝에 드는 수(가까운 꼴, 먼 꼴).
+/// 도원(25512)과 백마(52876)에서 침목의 끝은 어깨에서 흘러든 돌에 반쯤 묻힌다. 수는 추정이다.
+pub(super) const BURIED: f64 = 1.03;
+pub(super) const TIE_END: f64 = -0.181;
+pub(super) const BURYING: [usize; 2] = [15, 6];
+/// 이보다 높이 떠 있는 노반은 다리나 고가로 보고 발치 밖에 흩어진 돌을 놓지 않는다. 추정이다.
+pub(super) const HIGH: f64 = 1.5;
+/// 1호선과 3호선, 경춘선과 경의중앙선, 경강선의 바탕색. 경강선은 여주(27565)의 돌이 희어 더 밝다. 밝기는 추정이다.
+/// 신길(27897)과 도원(25512)에서 선로 사이의 돌은 빨강이 파랑의 1.4배쯤(선형)이다. 빛의 색이 섞인 값이라 추정이다.
+pub(super) const BROWNISH: u32 = 0xa7a099;
 pub(super) const GREY: u32 = 0xaaa9a5;
+/// 2호선의 지상. 용답(26597)의 선로 사이는 어두운 회색이다. 밝기는 추정이다.
+pub(super) const DARK_GREY: u32 = 0x9d9a95;
 pub(super) const WHITISH: u32 = 0xc0bfba;
 /// 넓은 자갈 바닥을 부르는 쪽이 주는 흔한 색과, 돌 모형이 덮인 본선에 견준 밝기.
 pub(super) const FLOOR_ASKED: u32 = 0xb9b2a4;

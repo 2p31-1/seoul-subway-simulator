@@ -379,6 +379,8 @@ struct Shoulder {
     form: Form,
     /// 이어지지 않을 때의 꼴.
     alone: Form,
+    /// 다리나 고가 위.
+    high: bool,
 }
 impl Shoulder {
     /// 왼쪽과 오른쪽.
@@ -411,6 +413,7 @@ impl Shoulder {
             share: gaps.iter().map(|g| smoothstep(g[side], BESIDE_TIES[0], BESIDE_TIES[1])).collect(),
             form: if level && gaps.iter().all(|g| g[side] > BESIDE_TIES[1] && g[side] < PAIR) { Form::Joined } else { alone },
             alone,
+            high: c.frame((a + z) / 2.).y - c.surface_level((a + z) / 2.) > HIGH,
         })
     }
     fn at(&self, d: f64) -> f64 {
@@ -428,13 +431,14 @@ fn stopped(c: &Course, d: f64) -> f64 {
     1. - smoothstep((d - st.d).abs(), js::max(0., st.half - 12.), st.half + 25.)
 }
 /// 노선의 돌. 1호선과 3호선은 회색에 붉은 갈색이 섞이고(52853, 52898, 55385), 경춘선은 푸른 기가 도는 회색이다(18913).
-/// 경강선은 여주역의 사진(27565, 60997, 60999)에서 회백색이다. 나머지 노선은 앞의 값 그대로다.
+/// 경의중앙선은 백마(52876)에서, 2호선은 용답(26597)에서 갈색 기가 적은 회색이다.
+/// 경강선은 여주역의 사진(27565, 60997, 60999)에서 회백색이다. 나머지 노선은 1호선과 같게 본 추정이다.
 fn line_tone(c: &Course) -> Color {
     Color::of(match c.line.code.get(..2).unwrap_or("") {
-        "K1" | "K3" => BROWNISH,
-        "Kf" => GREY,
+                "Kf" | "Kc" => GREY,
+        "K2" => DARK_GREY,
         "Kh" => WHITISH,
-        _ => BED_TONE,
+        _ => BROWNISH,
     })
 }
 // Keep UVs local even 100 km into a run. At a reset the shader has
@@ -597,6 +601,7 @@ impl Road {
         let Self { mut layer, player, cribs, sides, shoulders, clips, seats, spheres, .. } = self;
         heap_stone(&b.kit);
         let shape = |heaps: &'static heap::Heaps, side: usize| match shoulders[side].form {
+            Form::Mound if shoulders[side].high => &heaps.held,
             Form::Mound => &heaps.shoulder,
             Form::Joined => &heaps.joined,
             Form::Flat => &heaps.flat,

@@ -15,7 +15,8 @@ use super::way::gap_at;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::{mix, smoothstep};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
+use super::ballast::beside;
 use crate::seoul::map::l1::open_roads;
 const WIDTH: f64 = 7.5;
 /// Width of the two islands. Where both lines are on the shared map their roads give it, the
@@ -236,6 +237,13 @@ fn transfer_road(b: &Batch, d: f64, roads: &[f64], index: usize) {
         2.,
         opts(),
     );
+    if !WEB_LOOK {
+        let axis = |d: f64| x + shift(d);
+        beside::along(b, a, z, &axis, &|_| 0., -0.59, 0xb9b2a4);
+        for q in [-0.751, 0.751] {
+            super::way::running_rail(b, a, z, q, &axis, true, false);
+        }
+    } else {
     b.sweep_with(
         Mat::STONE,
         a,
@@ -260,7 +268,9 @@ fn transfer_road(b: &Batch, d: f64, roads: &[f64], index: usize) {
             ..opts()
         },
     );
-    let mut t = a + 0.26;
+    }
+    let (pitch, [level, wide, high, long]) = if WEB_LOOK { (0.72, [-0.191, 2.35, 0.14, 0.22]) } else { (0.625, [-0.251, 2.47, 0.18, 0.26]) };
+    let mut t = if WEB_LOOK { a + 0.26 } else { js::ceil(a / pitch) * pitch };
     while t < z {
         let q = x + shift(t);
         if !merge || q.min(gap_at(c, t) - q) >= 1.45 {
@@ -268,19 +278,19 @@ fn transfer_road(b: &Batch, d: f64, roads: &[f64], index: usize) {
                 Mat::SLEEPER,
                 t,
                 q,
-                -0.191,
-                2.35,
-                0.14,
-                0.22,
+                level,
+                wide,
+                high,
+                long,
                 0x807369,
                 js::atan(shift(t - 0.5) - shift(t + 0.5)),
                 0.,
                 0.,
             );
         }
-        t += 0.72;
+        t += pitch;
     }
-    for offset in [-0.751, 0.751] {
+    for offset in if WEB_LOOK { &[-0.751, 0.751][..] } else { &[] } {
         let q = x + offset;
         b.sweep_with(
             Mat::STEEL,

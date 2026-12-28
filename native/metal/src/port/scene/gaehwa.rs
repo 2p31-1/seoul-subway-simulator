@@ -4,7 +4,7 @@ use crate::geom::*;
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::material::{mat, Mat, Material, Program, WEB_LOOK};
-use crate::scene::ballast::ballast;
+use crate::scene::ballast::{ballast, beside};
 use crate::scene::gaehwa_wires::{Point, Yard};
 use crate::scene::geometry::{random, Batch, Sweep, HALF, P, PI, WHITE};
 use crate::scene::open_station::Bench;
@@ -575,14 +575,23 @@ fn tracks(b: &Batch, rows: &[&[Point]], entry: f64) {
             let slab = |key: Mat, q: f64, h: f64, w: f64, height: f64, color: u32| {
                 strip(b, key, side(0., q, h), side(1., q, h), w, height, color, 0.)
             };
-            slab(DEPOT_BALLAST, 0., -0.479, 3.12, 0.49, 0xb2a692);
+            // 자갈은 침목 윗면(-0.161)의 바로 밑까지 찬다.
+            slab(DEPOT_BALLAST, 0., if WEB_LOOK { -0.479 } else { -0.445 }, 3.12, 0.49, 0xb2a692);
             if main && t < HEADSHUNT[5][0] {
                 slab(Mat::BASE, 0., -1.97, 3.63, 2.61, 0x837861);
             }
             for k in [-1., 1.] {
                 strip(b, DEPOT_BALLAST, side(0., k * 1.756, -0.49), side(1., k * 1.756, -0.49), 0.664, 0.13, 0xa99c88, k * 0.68);
+                if !WEB_LOOK {
+                    beside::rail(b, side(0., k * 0.751, 0.), side(1., k * 0.751, 0.));
+                    continue;
+                }
                 slab(Mat::RAIL_WEB, k * 0.751, -0.089, 0.082, 0.156, 0x724c36);
                 slab(Mat::CHROME, k * 0.751, -0.014, 0.069, 0.029, 0xd7c9b5);
+            }
+            if !WEB_LOOK {
+                beside::sleepers(b, [-0.751, 0.751].map(|q| side(0., q, 0.)), [-0.751, 0.751].map(|q| side(1., q, 0.)));
+                continue;
             }
             let count = js::ceil(d / (if near { 0.69 } else { 1.24 }));
             for j in js::range(0., count) {

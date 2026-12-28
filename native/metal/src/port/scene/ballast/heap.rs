@@ -3,7 +3,7 @@
 use super::section::*;
 use crate::geom::*;
 use crate::js;
-use crate::scene::geometry::{PI, Random, random};
+use crate::scene::geometry::{random, Random, PI};
 use std::sync::{Arc, LazyLock};
 
 /// 침목 한 칸의 무더기. 원점은 두 침목의 가운데, 레일 윗면의 높이다. x는 바깥쪽, z는 선로를 따른다.
@@ -12,8 +12,12 @@ pub(super) struct Heaps {
     pub crib: Arc<Geometry>,
     /// 둔덕이 있는 어깨. x가 큰 쪽이 바깥이다.
     pub shoulder: Arc<Geometry>,
+    /// 다리 위의 둔덕. 발치 밖에 흩어진 돌이 없다.
+    pub held: Arc<Geometry>,
     /// 옆 선로까지 이어진 자갈.
     pub joined: Arc<Geometry>,
+    /// 다리의 턱까지 평평한 옆 선로의 어깨.
+    pub deck: Arc<Geometry>,
     /// 둔덕이 없는 굴의 어깨.
     pub flat: Arc<Geometry>,
 }
@@ -30,23 +34,28 @@ impl Heaps {
     fn new(seed: f64, pitch: f64, fine: bool) -> Self {
         let rolls = random(seed * 7919.);
         let half = TIE_PITCH / 2.;
-        let heap = |x: [f64; 2], z: f64, height: &dyn Fn(f64) -> f64| {
-            Arc::new(stones(&rolls, pitch, fine, x, z, height, 0))
+        let heap = |x: [f64; 2], z: f64, height: &dyn Fn(f64) -> f64, strays: usize| {
+            let buried = if x[0] > 0. {
+                BURYING[usize::from(!fine)]
+            } else {
+                0
+            };
+            Arc::new(stones(&rolls, pitch, fine, x, z, height, [strays, buried]))
         };
         let strays = STRAYS[usize::from(!fine)];
+        let mound = |x: f64| heap_height(x, 1., Form::Mound);
         Self {
-            crib: heap([-1.2, 1.2], CRIB, &|x| surface_height(js::abs(x))),
-            shoulder: Arc::new(stones(
-                &rolls,
-                pitch,
-                fine,
-                [1.21, 2.06],
+            crib: heap([-1.2, 1.2], CRIB, &|x| surface_height(js::abs(x)), 0),
+            shoulder: heap([1.21, 2.06], half, &mound, strays),
+            held: heap([1.21, 1.97], half, &mound, 0),
+            joined: heap([1.21, 2.3], half, &|x| heap_height(x, 1., Form::Joined), 0),
+            deck: heap(
+                [1.21, 1.92],
                 half,
-                &|x| heap_height(x, 1., Form::Mound),
-                strays,
-            )),
-            joined: heap([1.21, 2.3], half, &|x| heap_height(x, 1., Form::Joined)),
-            flat: heap([1.21, 2.06], half, &|x| heap_height(x, 1., Form::Flat)),
+                &|x| heap_height(js::min(x, 1.7), 1., Form::Flat),
+                0,
+            ),
+            flat: heap([1.21, 1.97], half, &|x| heap_height(x, 1., Form::Flat), 0),
         }
     }
 }
@@ -67,7 +76,7 @@ fn stones(
     [from, to]: [f64; 2],
     half: f64,
     height: &dyn Fn(f64) -> f64,
-    strays: usize,
+    [strays, buried]: [usize; 2],
 ) -> Geometry {
     let shape = block(fine);
     let mut out = Geometry {
@@ -80,13 +89,21 @@ fn stones(
     };
     let (rows, files) = (js::round(2. * half / pitch), js::round((to - from) / pitch));
     let count = files as usize * rows as usize;
-    for n in 0..count + strays {
+    for n in 0..count + strays + 2 * buried {
         let (i, j) = (n / rows as usize, n % rows as usize);
         let (x, z) = if n < count {
             let x = from + (i as f64 + 0.5 + (rolls.next() - 0.5) * 0.9) * (to - from) / files;
             (
                 x,
                 -half + (j as f64 + 0.5 + (rolls.next() - 0.5) * 0.9) * 2. * half / rows,
+            )
+        } else if n >= count + strays {
+            // 어깨에서 침목 끝으로 흘러든 돌. 안쪽으로 갈수록 드물다.
+            let deep = rolls.next();
+            let side = if n % 2 == 0 { -1. } else { 1. };
+            (
+                1.23 - (1.23 - BURIED) * deep * deep,
+                side * (half - TIE_SIDE * rolls.next()),
             )
         } else {
             // 발치에서 멀수록 드물다.
@@ -99,7 +116,11 @@ fn stones(
         // 멀리서 쓰는 돌은 드물어서 크다. 둔덕 위로 너무 솟지 않게 줄인다.
         let [least, more] = if fine { SIZE } else { SIZE_AWAY };
         let radius = pitch * (least + more * rolls.next());
-        let ground = height(x);
+        let ground = if n < count + strays {
+            height(x)
+        } else {
+            TIE_END
+        };
         // 레일 밑에서는 돌이 레일에 닿지 않게 낮춘다.
         let under = js::abs(js::abs(x) - RAIL) < 0.12;
         let y = ground
@@ -191,7 +212,9 @@ mod tests {
             for (name, shape) in [
                 ("crib", &heaps.crib),
                 ("shoulder", &heaps.shoulder),
+                ("held", &heaps.held),
                 ("joined", &heaps.joined),
+                ("deck", &heaps.deck),
                 ("flat", &heaps.flat),
             ] {
                 assert!(!shape.vertices.is_empty(), "{i} {name}");

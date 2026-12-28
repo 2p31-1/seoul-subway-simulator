@@ -93,7 +93,11 @@ pub fn own(kind: &str, name: &str) -> Option<Source> {
         "seoul-leaves" => Some(super::season::leaves(plain)),
         "seoul-twigs" => Some(super::season::twigs(plain)),
         "seoul-lawn" => Some(super::season::lawn(plain)),
-        "seoul-yard-ballast" => Some(yard_ballast(plain).crevices()),
+        "seoul-yard-ballast" => {
+            // 돌 모형이 가까이에서만 덮이므로 그늘을 본선보다 옅게 한다.
+            let yard = yard_ballast(plain).crevices();
+            Some(Source { fragment: swap(&yard.fragment, "mix(.42,1.22,", "mix(.6,1.12,").into(), ..yard })
+        }
         "seoul-floor-ballast" => {
             // 돌 모형이 덮이지 않는 바닥이라 그늘이 다 드러난다. 본선보다 옅게 한다.
             let floor = floor_ballast(plain).crevices();

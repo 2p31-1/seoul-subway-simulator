@@ -2,12 +2,13 @@
 //! 자리는 모두 레일 윗면의 가운데이고, 단면과 색은 `section.rs`를 따른다.
 use super::heap::AWAY;
 use super::section::*;
-use super::{Layer, concrete_tie, heap_stone, line_tone, yard_stone};
+use super::{ballast, concrete_tie, heap_stone, line_tone, yard_stone, Layer, Shoulder};
 use crate::geom::*;
 use crate::js;
 use crate::material::Mat;
 use crate::model::Instance;
-use crate::scene::geometry::{Batch, random, tint};
+use crate::scene::geometry::{random, tint, Batch, Sweep, P};
+use crate::scene::turnout::Axis;
 use std::sync::{Arc, LazyLock};
 
 /// 침목 끝 바깥의 꼴.
@@ -19,6 +20,8 @@ pub enum Edge {
     Joined = 1,
     /// 다리의 턱에 갇힌 평평한 자갈.
     Deck = 2,
+    /// 높은 둑과 고가의 둔덕. 발치 밖에 흩어진 돌이 없다.
+    Held = 3,
 }
 /// 자갈의 반너비. 이 밖은 둑이나 턱이 받는다.
 pub const HALF: f64 = 1.925;
@@ -27,7 +30,7 @@ pub const FOOT: f64 = -0.46;
 
 fn edge_height(x: f64, edge: Edge) -> f64 {
     match edge {
-        Edge::Mound => heap_height(x, 1., Form::Mound),
+        Edge::Mound | Edge::Held => heap_height(x, 1., Form::Mound),
         Edge::Joined => heap_height(x, 1., Form::Joined),
         Edge::Deck => heap_height(js::min(x, 1.7), 1., Form::Flat),
     }
@@ -113,10 +116,10 @@ static HEAD: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
         None,
     )
 });
-/// 자갈의 겉. 왼쪽 꼴 * 3 + 오른쪽 꼴.
-static BEDS: LazyLock<[Arc<Geometry>; 9]> = LazyLock::new(|| {
+/// 자갈의 겉. 왼쪽 꼴 * 4 + 오른쪽 꼴.
+static BEDS: LazyLock<[Arc<Geometry>; 16]> = LazyLock::new(|| {
     std::array::from_fn(|n| {
-        let edges = [EDGES[n / 3], EDGES[n % 3]];
+        let edges = [EDGES[n / 4], EDGES[n % 4]];
         let across = [HALF, 1.7, 1.54, 1.38, 1.24, 0.89, 0.75, 0.59, 0.36];
         let left = across.iter().map(|x| [-x, edge_height(*x, edges[0])]);
         let right = across.iter().rev().map(|x| [*x, edge_height(*x, edges[1])]);
@@ -129,16 +132,17 @@ static BEDS: LazyLock<[Arc<Geometry>; 9]> = LazyLock::new(|| {
         extrude(&line, Some(FOOT))
     })
 });
-const EDGES: [Edge; 3] = [Edge::Mound, Edge::Joined, Edge::Deck];
+const EDGES: [Edge; 4] = [Edge::Mound, Edge::Joined, Edge::Deck, Edge::Held];
 /// 침목 한 칸의 돌. 침목 사이와 두 어깨를 한 모형으로 묶어 그리는 수를 줄인다.
-static STONES: LazyLock<[Arc<Geometry>; 9]> = LazyLock::new(|| {
+static STONES: LazyLock<[Arc<Geometry>; 16]> = LazyLock::new(|| {
     std::array::from_fn(|n| {
         let mut out = (*AWAY.crib).clone();
-        for (edge, side) in [(EDGES[n / 3], -1.), (EDGES[n % 3], 1.)] {
+        for (edge, side) in [(EDGES[n / 4], -1.), (EDGES[n % 4], 1.)] {
             let shape = match edge {
                 Edge::Mound => &AWAY.shoulder,
+                Edge::Held => &AWAY.held,
                 Edge::Joined => &AWAY.joined,
-                Edge::Deck => &AWAY.flat,
+                Edge::Deck => &AWAY.deck,
             };
             for v in &shape.vertices {
                 let turn = |[x, y, z]: [f32; 3]| [x * side, y, z * side];
@@ -153,7 +157,123 @@ static STONES: LazyLock<[Arc<Geometry>; 9]> = LazyLock::new(|| {
     })
 });
 fn pick([left, right]: [Edge; 2]) -> usize {
-    left as usize * 3 + right as usize
+    left as usize * 4 + right as usize
+}
+
+/// 가로지르는 두 레일의 윗면으로 적은 선로의 한 토막에서 가운데와, 기운 만큼 누운 축.
+fn canted([left, right]: [Vector3; 2], way: Vector3) -> (Vector3, [Vector3; 3]) {
+    let way = *way.clone().normalize();
+    let mut across = *right.clone().sub(left).normalize();
+    let mut up = *v3(0., 0., 0.).cross_vectors(way, across).normalize();
+    if up.y < 0. {
+        across = *across.multiply_scalar(-1.);
+        up = *up.multiply_scalar(-1.);
+    }
+    let across = *v3(0., 0., 0.).cross_vectors(up, way);
+    (*left.clone().lerp(right, 0.5), [across, up, way])
+}
+/// 선로 한 토막을 통째로 놓는다: 레일, 자갈, 침목, 돌. `from`과 `to`는 두 끝에서 왼쪽과 오른쪽 레일의 윗면이다.
+pub fn piece(b: &Batch, from: [Vector3; 2], to: [Vector3; 2], edges: [Edge; 2]) {
+    (0..2).for_each(|k| rail(b, from[k], to[k]));
+    sleepers(b, from, to);
+    let middle = |ends: [Vector3; 2]| *ends[0].clone().lerp(ends[1], 0.5);
+    let way = *middle(to).sub(middle(from));
+    let long = way.length();
+    let across = [0, 1].map(|k| *from[k].clone().lerp(to[k], 0.5));
+    let (at, [x, y, z]) = canted(across, way);
+    let m = placed([x, y, z], [1., 1., long + 0.1], at);
+    b.add(
+        &BEDS[pick(edges)],
+        yard_stone(&b.kit),
+        &m,
+        line_tone(&b.course),
+    );
+    let n = js::max(1., js::round(long / TIE_PITCH));
+    let places: Vec<_> = (0..n as usize)
+        .map(|k| {
+            let t = k as f64 / n;
+            canted([0, 1].map(|i| *from[i].clone().lerp(to[i], t)), way)
+        })
+        .collect();
+    loose(b, &places, edges);
+}
+/// 토막에 고르게 놓은 콘크리트 침목.
+pub fn sleepers(b: &Batch, from: [Vector3; 2], to: [Vector3; 2]) {
+    let middle = |ends: [Vector3; 2]| *ends[0].clone().lerp(ends[1], 0.5);
+    let way = *middle(to).sub(middle(from));
+    let n = js::max(1., js::round(way.length() / TIE_PITCH));
+    for k in 0..n as usize {
+        let t = (k as f64 + 0.5) / n;
+        let (at, axes) = canted([0, 1].map(|i| *from[i].clone().lerp(to[i], t)), way);
+        tie_on(b, at, axes);
+    }
+}
+/// 노선의 거리로 재는 옆 선로의 자갈과 돌. 다른 선로가 가까우면 둔덕을 눕힌다. `level`은 이 선로의 레일이
+/// 달리는 선로보다 높은 만큼, `foot`은 비탈 발치의 높이다. 침목은 `TIE_PITCH`의 곱에 놓여 있어야 한다.
+pub fn along(b: &Batch, a: f64, z: f64, axis: Axis, level: Axis, foot: f64, color: u32) {
+    if z - a < 0.01 {
+        return;
+    }
+    let sides = Shoulder::both(b, a, z, axis);
+    let across = [2.1, HALF, 1.7, 1.54, 1.38, 1.24, 0.89, 0.75, 0.59, 0.36];
+    let profile: Vec<_> = across
+        .iter()
+        .map(|x| P(-x, foot))
+        .chain(across.iter().rev().map(|x| P(*x, foot)))
+        .collect();
+    let height = |d: f64, x: f64, y: f64| {
+        let side = &sides[usize::from(x > 0.)];
+        let share = side.at(d);
+        // 다른 선로의 자갈과 겹치는 곳에서는 조금 낮아, 두 면이 떨리지 않는다.
+        level(d)
+            + if x.abs() > HALF + 0.01 {
+                y
+            } else {
+                heap_height(
+                    if side.form == Form::Flat {
+                        js::min(x.abs(), 1.7)
+                    } else {
+                        x
+                    },
+                    share,
+                    side.form,
+                ) - 0.012 * (1. - share)
+            }
+    };
+    b.sweep_with(
+        ballast(&b.kit),
+        a,
+        z,
+        &profile,
+        color,
+        1.8,
+        1.25,
+        Sweep {
+            shift: Some(axis),
+            height: Some(&height),
+            ..Sweep::default()
+        },
+    );
+    let edge = |s: &Shoulder| match s.form {
+        Form::Mound if s.high => Edge::Held,
+        Form::Mound => Edge::Mound,
+        Form::Joined => Edge::Joined,
+        Form::Flat => Edge::Deck,
+    };
+    // 모형의 오른쪽은 거리가 느는 쪽을 볼 때 세계의 왼쪽이다.
+    let [left, right] = [edge(&sides[0]), edge(&sides[1])];
+    let edges = if b.layout_sign((a + z) / 2.) > 0. {
+        [right, left]
+    } else {
+        [left, right]
+    };
+    let at = |d: f64| b.coord(d, axis(d), level(d));
+    let places: Vec<_> = ((a / TIE_PITCH - 0.5).ceil() as i64..(z / TIE_PITCH - 0.5).ceil() as i64)
+        .map(|i| (i as f64 + 0.5) * TIE_PITCH)
+        .filter(|d| sides.iter().all(|s| s.at(*d) > 0.9))
+        .map(|d| (at(d), *at(d + 0.3).sub(at(d - 0.3))))
+        .collect();
+    stones(b, &places, edges);
 }
 
 /// 선로를 가로지르는 쪽(모형의 오른쪽), 위, 나아가는 쪽.
@@ -200,7 +320,9 @@ pub fn bed(b: &Batch, from: Vector3, to: Vector3, edges: [Edge; 2], lap: f64) {
 }
 /// 콘크리트 침목 하나.
 pub fn tie(b: &Batch, at: Vector3, way: Vector3) {
-    let axes = axes(way);
+    tie_on(b, at, axes(way));
+}
+fn tie_on(b: &Batch, at: Vector3, axes: [Vector3; 3]) {
     let seed = random(js::abs(js::round(at.x * 71.) * 13. + js::round(at.z * 53.)) % 1e6);
     let shade = tint(0x978f83, 0.76 + 0.26 * seed.next());
     let at = *at.clone().add_scaled_vector(axes[1], -0.251);
@@ -213,9 +335,15 @@ pub fn tie(b: &Batch, at: Vector3, way: Vector3) {
 }
 /// 침목 사이마다 놓는 돌. `places`는 두 침목의 가운데와 나아가는 쪽이다. `BESIDE_FAR` 안에서만 그린다.
 pub fn stones(b: &Batch, places: &[(Vector3, Vector3)], edges: [Edge; 2]) {
-    if places.is_empty() {
-        return;
-    }
+    let places: Vec<_> = places.iter().map(|(at, way)| (*at, axes(*way))).collect();
+    loose(b, &places, edges);
+}
+fn loose(b: &Batch, places: &[(Vector3, [Vector3; 3])], edges: [Edge; 2]) {
+    places
+        .chunks(BESIDE_BUNCH as usize)
+        .for_each(|part| bunch(b, part, edges));
+}
+fn bunch(b: &Batch, places: &[(Vector3, [Vector3; 3])], edges: [Edge; 2]) {
     heap_stone(&b.kit);
     let center = places[places.len() / 2].0;
     let tone = line_tone(&b.course);
@@ -228,7 +356,7 @@ pub fn stones(b: &Batch, places: &[(Vector3, Vector3)], edges: [Edge; 2]) {
             tone.b * PICTURE[2],
         ]
         .map(|c| c * light);
-        Instance::new(&placed(axes(*way), [1.; 3], *at.clone().sub(center)), color)
+        Instance::new(&placed(*way, [1.; 3], *at.clone().sub(center)), color)
     });
     layer.heap(&STONES[pick(edges)], instances.collect(), 0., BESIDE_FAR);
     b.append(layer.model);
