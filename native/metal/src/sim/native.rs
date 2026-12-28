@@ -78,6 +78,7 @@ struct Job {
     network: Arc<Network>,
     preferences: Preferences,
     step: Step,
+    upscale: String,
     window: Window,
     now: f64,
     wall: f64,
@@ -154,6 +155,8 @@ pub struct Native {
     /// How many times as bright as white the display can be now, and at best.
     /// 1 where it cannot.
     pub headroom: [f64; 2],
+    /// How the last picture was enlarged, see `Prefs::upscale`.
+    upscale: String,
     /// How long the last scene took, see `Scenery`.
     pub took: [Duration; 3],
     /// How long the last frame took: the trip, its scene and the interface,
@@ -177,9 +180,15 @@ fn renderer(device: &g::Device, queue: &g::Queue, public: &Path, low: bool) -> B
 fn pixels(w: &Window) -> [u32; 2] {
     [w.width, w.height].map(|v| ((v * w.scale).round() as u32).max(1))
 }
-fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, quality: Quality, effects: [bool; 2], step: Step, window: &Window) -> Stats {
+fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, quality: Quality, effects: [bool; 2], upscale: &str, step: Step, window: &Window) -> Stats {
     let (w, h, scale) = (f64::from(window.width), f64::from(window.height), f64::from(window.scale));
-    let (width, height) = buffer_size(w, h, scale, quality, step.scale);
+    let shown = pixels(window);
+    renderer.upscale = upscale != "off";
+    let [width, height] = if renderer.upscale {
+        smaller(buffer_size(w, h, scale, quality, 1.).into(), shown, upscale == "speed", step.scale)
+    } else {
+        buffer_size(w, h, scale, quality, step.scale).into()
+    };
     let probe = match world.lighting.reflection {
         Reflection::Probe { index, .. } => probe_position(&world.course, index),
         _ => Default::default(),
@@ -199,7 +208,16 @@ fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, qualit
         low: quality == Quality::Low,
         grade: step.grade.only(effects),
     };
-    renderer.frame(&frame, pixels(window))
+    renderer.frame(&frame, shown)
+}
+/// What to draw before it is enlarged to `shown`. Where the quality draws less
+/// than the screen already it stays at that, so that the picture gets better
+/// and not slower.
+fn smaller(buffer: [u32; 2], shown: [u32; 2], fast: bool, step: f64) -> [u32; 2] {
+    // 1.3 times to each side, and as much again (a guess, to be judged by eye).
+    const FINE: f64 = 1. / 1.3;
+    let ratio = (f64::from(buffer[0]) / f64::from(shown[0])).min(FINE) * if fast { FINE } else { 1. } * step;
+    shown.map(|v| ((f64::from(v) * ratio).round() as u32).max(1))
 }
 
 impl Job {
@@ -228,7 +246,7 @@ impl Job {
         renderer.settle();
         // The first picture waits for the shaders it needs. The others are
         // still being made behind it.
-        draw(renderer, &mut world, &sim, self.preferences.quality, self.preferences.effects(), self.step, &self.window);
+        draw(renderer, &mut world, &sim, self.preferences.quality, self.preferences.effects(), &self.upscale, self.step, &self.window);
         renderer.wait();
         let took = [opened, built, start.elapsed()];
         Ok((Box::new(world), took))
@@ -241,6 +259,9 @@ impl Native {
     pub fn new(public: &Path, settings: &str, window: Window, device: g::Device, queue: g::Queue, sound: Option<Sound>) -> Result<Self, String> {
         let mut session = Session::new(public, settings, window)?;
         session.ui.app = about::app();
+        if seoul_render::upscale::supported(&device) {
+            session.ui.no_upscale = "";
+        }
         let low = session.preferences().quality == Quality::Low;
         let renderer = renderer(&device, &queue, public, low);
         Ok(Self {
@@ -273,6 +294,7 @@ impl Native {
             neighbours: Neighbours::default(),
             complete: false,
             headroom: [1.; 2],
+            upscale: "off".into(),
             took: [Duration::ZERO; 3],
             spent: [Duration::ZERO; 2],
             drawn: 0,
@@ -349,6 +371,11 @@ impl Native {
         // make the eye squint (an estimate).
         (self.session.ui.prefs.hdr && most > 1.05).then(|| now.max(1.5).min(most).min(4.))
     }
+    /// `Prefs::upscale`, as far as the GPU can.
+    fn enlarged(&self) -> String {
+        let ui = &self.session.ui;
+        if ui.no_upscale.is_empty() { ui.prefs.upscale.clone() } else { "off".into() }
+    }
     /// The display has told what it can do.
     pub fn display(&mut self, headroom: [f64; 2]) {
         self.headroom = headroom;
@@ -365,7 +392,7 @@ impl Native {
             self.ahead += 250.;
             world.render(&game.sim, &game.preferences, self.now + self.ahead, game.after, true, renderer);
             renderer.settle();
-            draw(renderer, world, &game.sim, game.preferences.quality, game.preferences.effects(), self.pace.step(), &self.window);
+            draw(renderer, world, &game.sim, game.preferences.quality, game.preferences.effects(), &self.upscale, self.pace.step(), &self.window);
         }
         renderer.wait();
         Ok(())
@@ -640,7 +667,7 @@ impl Native {
         patches
     }
     fn draw(&mut self) {
-        let (moved, peak) = (std::mem::take(&mut self.moved), self.peak());
+        let (moved, peak, upscale) = (std::mem::take(&mut self.moved), self.peak(), self.enlarged());
         let Some(game) = self.session.game().filter(|_| self.session.riding()) else { return };
         let (Some(world), Some(renderer)) = (self.world.as_deref_mut(), self.renderer.as_deref_mut()) else { return };
         // Almost every shader differs between the qualities. Until those of a
@@ -649,7 +676,8 @@ impl Native {
         let wanted = game.preferences.quality;
         let low = |q| q == Quality::Low;
         let ready = low(wanted) == low(self.quality) || self.patient || renderer.warm_quality(low(wanted));
-        let changed = ready && wanted != self.quality || peak.is_some() != renderer.peak.is_some();
+        let changed = ready && wanted != self.quality || peak.is_some() != renderer.peak.is_some() || upscale != self.upscale;
+        self.upscale = upscale;
         if ready {
             self.quality = wanted;
         }
@@ -672,7 +700,7 @@ impl Native {
         let step = self.pace.step();
         world.sparing = step.grade.reflections > 0;
         renderer.peak = peak;
-        let made = draw(renderer, world, &game.sim, quality, game.preferences.effects(), step, &self.window);
+        let made = draw(renderer, world, &game.sim, quality, game.preferences.effects(), &self.upscale, step, &self.window);
         self.drawn += 1;
         if !game.preferences.debug {
             self.session.debug.clear();
@@ -743,6 +771,7 @@ impl Native {
                         saved,
                         network: self.session.network().clone(),
                         preferences: self.session.preferences(),
+                        upscale: self.enlarged(),
                         step: self.pace.step(),
                         window: self.window,
                         now: self.now,

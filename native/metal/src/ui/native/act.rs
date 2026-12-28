@@ -172,6 +172,8 @@ pub enum Choice {
     Kind,
     Light,
     Quality,
+    /// How much smaller the scene is drawn.
+    Upscale,
     /// Which way of the lever is power.
     Notch,
     /// How the screen turns with the device.

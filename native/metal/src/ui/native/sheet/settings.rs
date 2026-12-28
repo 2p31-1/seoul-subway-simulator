@@ -37,6 +37,9 @@ pub struct Settings<'a> {
     pub low_memory: &'a str,
     /// Why there is no HDR here, or empty.
     pub no_hdr: &'a str,
+    pub upscale: &'a str,
+    /// Why there is no upscaling here, or empty.
+    pub no_upscale: &'a str,
 }
 const LABEL: Type = Type::new(13., 650., css("#c2ccda"));
 const TWO: [Track; 2] = [Track::Share(1.); 2];
@@ -150,7 +153,19 @@ impl Settings<'_> {
             self.switch(ui, space, Toggle::Lefty, None, "왼손 배치");
         }
         ui.tree.leave(more);
+        ui.solid(Act::NameOf(Named::List(Choice::Upscale)), COLUMN.margin(around, 0., 0., 0.).fixed(), |ui| {
+            ui.say(LABEL, "업스케일링");
+            if self.no_upscale.is_empty() {
+                crate::start::choice(ui, Choice::Upscale, field, self.upscale.to_owned());
+            } else {
+                ui.control(Act::Choose(Choice::Upscale), false, Style { opacity: 0.44, ..field }, |ui| {
+                    ui.say(LABEL, "끔");
+                });
+            }
+        });
         ui.add(COLUMN.margin(8., 0., 0., 0.).fixed(), |ui| {
+            let upscale = if self.no_upscale.is_empty() { "장면을 화면보다 작게 그리고 MetalFX로 늘립니다. 속도는 더 작게 그립니다." } else { self.no_upscale };
+            ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(2., 0., 0., 0.) }, &format!("업스케일링: {upscale}"));
             if !self.no_hdr.is_empty() {
                 ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(2., 0., 0., 0.) }, &format!("HDR: {}", self.no_hdr));
             }

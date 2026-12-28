@@ -123,12 +123,15 @@ struct Choices {
     soft: Option<bool>,
     /// 화면의 흰색보다 밝은 곳을 붉게 칠한 그림을 남긴다.
     hdr: bool,
+    /// 앱의 촬영에서만 듣는다.
+    #[allow(dead_code)]
+    upscale: Option<String>,
     passengers: bool,
     wipers: bool,
 }
 impl Default for Choices {
     fn default() -> Self {
-        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true, wipers: true, shade: None, soft: None, hdr: false }
+        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true, wipers: true, shade: None, soft: None, hdr: false, upscale: None }
     }
 }
 #[derive(Clone, Copy, Debug, Default, Deserialize)]

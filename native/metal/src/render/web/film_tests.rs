@@ -22,7 +22,7 @@ fn nothing_is_compiled_or_sent_while_the_gate_is_closed() {
         let film = send.clone();
         let (device, shared) = (gpu.device.clone(), gate.clone());
         s.spawn(move || {
-            Film::new(&device, &shared, [64, 64], [32, 32], 4, false, None);
+            Film::new(&device, &shared, [64, 64], [32, 32], 4, false, false, None);
             film.send("film").unwrap();
         });
         s.spawn(move || {

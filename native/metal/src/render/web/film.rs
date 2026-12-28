@@ -5,9 +5,11 @@ use super::{
     gpu::{Fill, Gpu, Shape, Values, firm},
     program::{FILM, Params},
     scn::Frame,
+    upscale::{self, Upscaler},
     windscreen::Windscreen,
 };
 use seoul_port::scene::windscreen::Drops;
+use std::sync::Arc;
 use wgpu as g;
 
 pub const HDR: g::TextureFormat = g::TextureFormat::Rgba16Float;
@@ -20,6 +22,9 @@ pub struct Film {
     pub shown: [u32; 2],
     /// 화면의 흰색인 1을 넘는 값도 담는다.
     pub wide: bool,
+    /// 작게 그린 그림을 MetalFX로 늘리려 한다. 지원하지 않으면 켜져 있어도 [`Film::scaler`]가 없다.
+    pub sharp: bool,
+    pub scaler: Option<Arc<Upscaler>>,
     /// 화면보다 작게 그릴 때의 그림.
     small: Option<g::Texture>,
     stretch: g::RenderPipeline,
@@ -42,9 +47,10 @@ pub struct Film {
 
 impl Film {
     /// `old`는 크기가 바뀌기 전의 것이다. 거기 있는 파이프라인을 다시 써 화면이 멈추지 않게 한다.
-    pub fn new(device: &g::Device, gate: &Gate, size: [u32; 2], shown: [u32; 2], samples: u32, wide: bool, old: Option<&Self>) -> Self {
+    #[expect(clippy::too_many_arguments)]
+    pub fn new(device: &g::Device, gate: &Gate, size: [u32; 2], shown: [u32; 2], samples: u32, wide: bool, sharp: bool, old: Option<&Self>) -> Self {
         let display = if wide { HDR } else { g::TextureFormat::Rgba8Unorm };
-        let texture = |w: u32, h: u32, format, samples| {
+        let made = |w: u32, h: u32, format, samples, extra| {
             device.create_texture(&g::TextureDescriptor {
                 label: Some("film"),
                 size: g::Extent3d {
@@ -56,7 +62,8 @@ impl Film {
                 sample_count: samples,
                 dimension: g::TextureDimension::D2,
                 format,
-                usage: g::TextureUsages::RENDER_ATTACHMENT
+                usage: extra
+                    | g::TextureUsages::RENDER_ATTACHMENT
                     | g::TextureUsages::TEXTURE_BINDING
                     | if samples == 1 {
                         g::TextureUsages::COPY_SRC
@@ -70,6 +77,7 @@ impl Film {
                 },
             })
         };
+        let texture = |w, h, format, samples| made(w, h, format, samples, g::TextureUsages::empty());
         let [w, h] = size;
         let view = |w, h, format, samples| texture(w, h, format, samples).create_view(&Default::default());
         let resolve = || {
@@ -155,6 +163,10 @@ impl Film {
                 cache: None,
             }))
         };
+        let small = (shown != size).then(|| texture(w, h, display, 1));
+        let grows = sharp && small.is_some();
+        let output = made(shown[0], shown[1], display, 1, if grows { upscale::USAGE } else { g::TextureUsages::empty() });
+        let scaler = small.as_ref().filter(|_| grows).and_then(|s| Upscaler::new(device, s, &output)).map(Arc::new);
         let scene = texture(w, h, HDR, 1);
         let sampler = |filter| {
             device.create_sampler(&g::SamplerDescriptor {
@@ -167,7 +179,9 @@ impl Film {
             size,
             shown,
             wide,
-            small: (shown != size).then(|| texture(w, h, display, 1)),
+            sharp,
+            scaler,
+            small,
             stretch: old.filter(|f| f.wide == wide).map_or_else(stretch, |f| f.stretch.clone()),
             samples,
             colour: if samples > 1 {
@@ -181,7 +195,7 @@ impl Film {
             flat_depth: view(w, h, g::TextureFormat::R32Float, 1),
             glow: std::array::from_fn(|_| view(w >> 2, h >> 2, HDR, 1)),
             occlusion: view(w, h, g::TextureFormat::Rg16Float, 1),
-            output: texture(shown[0], shown[1], display, 1),
+            output,
             resolve: old.filter(|f| f.samples == samples).map_or_else(resolve, |f| f.resolve.clone()),
             gloss: (samples > 1).then(|| Gloss::new(device, gate, size, old.and_then(|f| f.gloss.as_ref()))),
             linear: sampler(g::FilterMode::Linear),
@@ -190,12 +204,13 @@ impl Film {
     }
 
     /// `peak`는 [`Film::wide`]일 때 가장 밝은 빛이 화면의 흰색의 몇 배인지다.
+    /// 돌려주는 명령은 `encoder`의 바로 뒤에 보낸다.
     /// `shine`는 광택에 주변을 비출 때, `glass`는 앞유리가 젖었을 때만 있다.
     #[expect(clippy::too_many_arguments)]
     pub fn develop(
         &self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, near: f64, far: f64, shine: Option<&Lens>,
         glass: Option<(&mut Windscreen, &Lens, &Drops)>, peak: f64,
-    ) {
+    ) -> Option<g::CommandBuffer> {
         let (w, h) = (self.size[0] as f64, self.size[1] as f64);
         let run = |gpu: &mut Gpu,
                        encoder: &mut g::CommandEncoder,
@@ -329,9 +344,10 @@ impl Film {
                 .create_view(&Default::default()),
             self.output.format(),
         );
-        let Some(small) = &self.small else {
-            return;
-        };
+        let small = self.small.as_ref()?;
+        if let Some(scaler) = &self.scaler {
+            return Some(scaler.encode(&gpu.device, encoder));
+        }
         let pipeline = &self.stretch;
         let group = gpu.device.create_bind_group(&g::BindGroupDescriptor {
             label: None,
@@ -364,6 +380,7 @@ impl Film {
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &group, &[]);
         pass.draw(0..3, 0..1);
+        None
     }
 }
 

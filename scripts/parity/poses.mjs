@@ -11,6 +11,7 @@ const keys=new Set(['id','tags','note','route','dir','station','offset','view','
 const settings={quality:['high','medium','low'],terrain:[true,false],roads:[true,false],cars:[true,false],passengers:[true,false]}
 settings.wipers=[true,false]
 settings.shade=settings.soft=settings.hdr=[true,false]
+settings.upscale=['off','quality','speed']
 /** Cars of Line 1 which can be chosen, as in native/metal/src/port/train/fleet.rs. */
 const lineOneCars=['312025','311047','5111','312014']
 /** The express of Line 9 has the stops of the line without the first one and

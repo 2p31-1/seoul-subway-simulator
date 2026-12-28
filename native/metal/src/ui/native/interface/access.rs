@@ -159,6 +159,7 @@ impl Act {
                 Choice::Kind => "열차 종류",
                 Choice::Light => "시간대",
                 Choice::Quality => "그래픽",
+                Choice::Upscale => "업스케일링",
                 Choice::Notch => "노치 방향",
                 Choice::Turn => "화면 방향",
                 Choice::Operator => "운영사",

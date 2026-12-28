@@ -60,6 +60,9 @@ pub struct Prefs {
     pub soft_shadows: Option<bool>,
     /// Lights are brighter than white on displays which can show it.
     pub hdr: bool,
+    /// off, quality or speed: how much smaller than the screen the scene is
+    /// drawn before it is enlarged.
+    pub upscale: String,
     /// auto, landscape or portrait: how a phone or a tablet turns the screen.
     pub turn: String,
     /// real, day, dusk or night
@@ -124,6 +127,7 @@ impl Default for Prefs {
             shade: None,
             soft_shadows: None,
             hdr: false,
+            upscale: "off".into(),
             turn: TURNS[0].0.into(),
             light: "real".into(),
             assist: false,
@@ -167,6 +171,9 @@ pub const MANUAL: usize = LIGHTS.len() - 1;
 /// Ways of the lever: off and on for [`Prefs::pull_power`].
 pub const NOTCH_WAYS: [&str; 2] = ["기본", "반대"];
 pub const TURNS: [(&str, &str); 3] = [("auto", "자동"), ("landscape", "가로"), ("portrait", "세로")];
+pub const UPSCALES: [(&str, &str); 3] = [("off", "끔"), ("quality", "품질"), ("speed", "속도")];
+/// Until the host has asked the GPU.
+pub const NO_UPSCALE: &str = "이 기기는 MetalFX를 지원하지 않습니다.";
 /// Why lights cannot be brighter than white, until the host has asked the display.
 pub const NO_HDR: &str = "이 화면은 HDR을 지원하지 않습니다.";
 pub const QUALITIES: [(&str, &str); 4] = [("auto", "자동"), ("high", "높음"), ("medium", "보통"), ("low", "낮음")];

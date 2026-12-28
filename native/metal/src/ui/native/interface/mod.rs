@@ -17,7 +17,7 @@ use crate::{
     desk::{self, Layer, Show, Window},
     edit::{Clock, Edit, Key, Line, Part},
     names::{self, Ask, Names},
-    prefs::{LIGHTS, MANUAL, NO_HDR, NOTCH_WAYS, Prefs, QUALITIES, TURNS, WEATHERS, valid_time},
+    prefs::{LIGHTS, MANUAL, NO_HDR, NO_UPSCALE, NOTCH_WAYS, Prefs, QUALITIES, TURNS, UPSCALES, WEATHERS, valid_time},
     sheet::{self, stations::{self, Place}, NamesSheet, Popup, Search, Settings, Sheet, Table, chart_size},
     start::{
         self, Space, Start,
@@ -238,6 +238,8 @@ pub struct Interface {
     pub low_memory: String,
     /// Why lights cannot be brighter than white here. Empty if they can.
     pub no_hdr: &'static str,
+    /// Why pictures cannot be enlarged here. Empty if they can.
+    pub no_upscale: &'static str,
     /// Announcements can be heard, as far as is known.
     pub voiced: bool,
     /// Rain or snow of so many percent in words, for its slider.
@@ -395,6 +397,7 @@ impl Interface {
             app: String::new(),
             low_memory: String::new(),
             no_hdr: NO_HDR,
+            no_upscale: NO_UPSCALE,
             voiced: true,
             falling: |_, percent| format!("{percent:.0}%"),
             saved: None,
@@ -1150,6 +1153,8 @@ impl Interface {
                         app: &self.app,
                         low_memory: &self.low_memory,
                         no_hdr: self.no_hdr,
+                        no_upscale: self.no_upscale,
+                        upscale: UPSCALES.iter().find(|q| q.0 == self.prefs.upscale).map_or("", |q| q.1),
                         light: LIGHTS[scenery.light].1,
                         time: &scenery.time,
                         typed: part(Act::SceneTime),
@@ -2653,6 +2658,7 @@ impl Interface {
                 let names = &sheet.names;
                 if choice == Choice::Operator { (names.operators.clone(), names.operator) } else { (names.presets.clone(), names.preset) }
             }
+            Choice::Upscale => (UPSCALES.iter().map(|q| name(q.1)).collect(), UPSCALES.iter().position(|q| q.0 == self.prefs.upscale).unwrap_or(0)),
             Choice::Quality => (QUALITIES.iter().map(|q| name(q.1)).collect(), QUALITIES.iter().position(|q| q.0 == self.prefs.quality).unwrap_or(0)),
             Choice::Turn => (TURNS.iter().map(|t| name(t.1)).collect(), TURNS.iter().position(|t| t.0 == self.prefs.turn).unwrap_or(0)),
             Choice::Notch => (NOTCH_WAYS.map(name).into(), self.prefs.pull_power.into()),
@@ -2726,6 +2732,10 @@ impl Interface {
             }
             Choice::Operator => self.requests.push(Request::Names(Ask::Operator(i))),
             Choice::Preset => self.requests.push(Request::Names(Ask::Preset(i))),
+            Choice::Upscale => {
+                self.prefs.upscale = UPSCALES[i].0.into();
+                self.requests.push(Request::Prefs);
+            }
             Choice::Quality => {
                 self.prefs.quality = QUALITIES[i].0.into();
                 // The new quality decides anew.

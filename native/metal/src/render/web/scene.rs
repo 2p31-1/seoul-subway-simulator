@@ -410,6 +410,8 @@ pub struct Renderer {
     film: Option<Film>,
     /// 전등과 해처럼 빛나는 것이 화면의 흰색보다 몇 배까지 밝은지. 없으면 흰색까지만 그린다.
     pub peak: Option<f64>,
+    /// 화면보다 작게 그린 그림을 MetalFX로 늘린다. `upscale::supported`일 때만 켠다.
+    pub upscale: bool,
     samples: u32,
     pub(super) grade: super::grade::Grade,
     drawing: [u32; 2],
@@ -729,6 +731,7 @@ impl Renderer {
             blank,
             film: None,
             peak: None,
+            upscale: false,
             samples: 4,
             grade: Default::default(),
             drawing: [0; 2],
@@ -2435,9 +2438,9 @@ impl Renderer {
             size
         };
         self.samples = if self.frame.quality == "low" { 1 } else { 4 };
-        let stale = |f: &Film| (f.size, f.shown, f.samples, f.wide) != (inner, size, self.samples, self.peak.is_some());
+        let stale = |f: &Film| (f.size, f.shown, f.samples, f.wide, f.sharp) != (inner, size, self.samples, self.peak.is_some(), self.upscale);
         if self.film.as_ref().is_none_or(stale) {
-            self.film = Some(Film::new(&self.gpu.device, &self.gpu.gate, inner, size, self.samples, self.peak.is_some(), self.film.as_ref()));
+            self.film = Some(Film::new(&self.gpu.device, &self.gpu.gate, inner, size, self.samples, self.peak.is_some(), self.upscale, self.film.as_ref()));
         }
         if self.drawing != inner {
             // 점 크기가 그리는 높이를 따른다.
@@ -2562,6 +2565,7 @@ impl Renderer {
             arena.data.len() >> 20
         );
         self.uploads.push(&self.uniform, 0, &arena.data);
+        let mut grown = None;
         if let Some(main) = passes.last() {
             let film = self.film.take().unwrap();
             let eye = &main.camera;
@@ -2569,7 +2573,7 @@ impl Renderer {
             let mut glass = self.drops.take().map(|drops| (self.windscreen.get_or_insert_with(|| Windscreen::new(&self.gpu.device, &self.gpu.gate)), drops));
             let shine = (self.shiny && self.grade.reflections == 0).then_some(&lens);
             let glass = glass.as_mut().map(|(windscreen, drops)| (&mut **windscreen, &lens, &**drops));
-            film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, shine, glass, self.peak.unwrap_or(1.));
+            grown = film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, shine, glass, self.peak.unwrap_or(1.));
             self.film = Some(film);
         }
         self.passes = passes;
@@ -2582,7 +2586,12 @@ impl Renderer {
             stats.behind = !late.finish(&mut |texture, rect, pixels| self.write_texture(texture, rect, pixels));
             stats.awaited = start.elapsed().as_secs_f64() * 1e3;
         }
-        self.gpu.gate.send(&self.gpu.queue, uploads.into_iter().chain([commands]));
+        let scaler = self.film.as_ref().and_then(|f| f.scaler.clone()).filter(|_| grown.is_some());
+        self.gpu.gate.send(&self.gpu.queue, uploads.into_iter().chain([commands]).chain(grown));
+        // wgpu의 명령은 텍스처와 확대기를 붙잡지 않는다. 크기가 바뀌어 필름이 바뀌어도 GPU가 끝낼 때까지 살려 둔다.
+        if let Some(scaler) = scaler {
+            self.gpu.queue.on_submitted_work_done(move || drop(scaler));
+        }
         self.gpu.clock.sent();
         stats.skipped = self.failures.clone();
         stats.waiting = std::mem::take(&mut self.waiting);

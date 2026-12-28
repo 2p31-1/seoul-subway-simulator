@@ -19,6 +19,7 @@ pub mod scene;
 pub mod scn;
 pub mod texture;
 pub mod tool;
+pub mod upscale;
 pub mod warm;
 mod windscreen;
 pub use ready::TRANSLATED;
