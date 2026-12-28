@@ -1610,6 +1610,15 @@ impl Build<'_> {
         }
     }
 
+    /// Columns and extra height of the six cab switches. Measure the same
+    /// room on either side of the lever, inside the sheet's two 9 pt margins.
+    fn cab_switches(&self) -> (usize, f32) {
+        let s = self.screen;
+        let buttons = if s.short() { 96. + self.third() } else { 0. };
+        let room = s.width - self.left - self.right - self.beam() - 4. - buttons - 18.;
+        if room >= 6. * 44. + 5. * 4. { (6, 0.) } else { (3, 54. + 4.) }
+    }
+
     /// Frame of a sheet beside the lever. `content` is its height without
     /// padding and border. Returns the area inside.
     fn sheet(&mut self, kind: Sheet, content: f32) -> Area {
@@ -1644,7 +1653,8 @@ impl Build<'_> {
             let tall = tall.min(s.height - self.top - self.low - 180.);
             // The web keeps the room of its old button row below this one.
             let under = match (kind, self.trip.mode) {
-                (Sheet::Cab, Mode::Drive) if !s.landscape() && s.width <= 665. => 102.,
+                // Let a second switch row grow down into that space.
+                (Sheet::Cab, Mode::Drive) if !s.landscape() && s.width <= 665. => 102. - self.cab_switches().1,
                 (Sheet::Cab, Mode::Ride) if !s.landscape() && s.width <= 665. => 60.,
                 _ => 0.,
             };
@@ -1773,12 +1783,13 @@ impl Build<'_> {
         let (s, r, t) = (self.screen, self.read, self.trip);
         let ride = t.mode == Mode::Ride;
         let lift = if self.compact() { 6. } else { 10. };
+        let (switches, extra) = self.cab_switches();
         // Blocks with their heights. Wide ones span both columns.
         let mut blocks = vec![(Block::Swap, 44., true)];
         if !ride {
             blocks.push((Block::Reverser, 44., false));
             blocks.push((Block::Departure, 44., false));
-            blocks.push((Block::Switches, 54., true));
+            blocks.push((Block::Switches, 54. + extra, true));
         }
         blocks.push((Block::Brakes, lift + if ride { 34.8 } else { 44. }, false));
         if t.changeover.is_some() {
@@ -1872,7 +1883,7 @@ impl Build<'_> {
                         tile(Part::Wiper, "Wiper", if at.w < 290. { wiper.short() } else { wiper.name() }, wiper.on()),
                         tile(Part::Assist, "CircleCheck", "제동 보조", t.driver_assist),
                     ];
-                    self.tiles(list, 6, 4., at);
+                    self.tiles(list, switches, 4., at);
                 }
                 Block::Brakes => self.brakes(Area { y: at.y + lift, h: at.h - lift, ..at }, ride),
                 Block::Changeover => {
