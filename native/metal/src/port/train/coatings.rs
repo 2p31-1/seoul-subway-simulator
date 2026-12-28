@@ -174,7 +174,7 @@ pub fn make_coatings(kit: &Surfaces, id: &str, spec: &TrainSpec, canvases: &Canv
         // reading lamp keeps the same printed ink legible in tunnels and at night.
         let card = Material {
             map: Some(map.clone()),
-            color: color(0xeae9e4),
+            color: paper_color(state.cab[0]),
             emissive_map: Some(map.clone()),
             emissive: color(0x827b71),
             tone_mapped: false,
@@ -191,6 +191,11 @@ pub fn make_coatings(kit: &Surfaces, id: &str, spec: &TrainSpec, canvases: &Canv
 }
 fn rgb1(v: f64) -> crate::geom::Color {
     crate::geom::rgb(v, v, v)
+}
+/// Estimate the light reaching the paper from the cab. The reading lamp
+/// has its own emissive map and follows the mains in `power_route`.
+fn paper_color(light: f64) -> crate::geom::Color {
+    *color(0xeae9e4).multiply_scalar(0.2 + 0.8 * light)
 }
 impl Coatings {
     fn bays(&self) -> [f64; 4] {
@@ -217,6 +222,16 @@ impl Coatings {
                 }
             }
         })
+    }
+    pub(super) fn light_cab(&mut self, kit: &Surfaces, level: [f64; 2]) {
+        if self.state.cab == level {
+            return;
+        }
+        if self.state.cab[0] != level[0] && let Some([_, card]) = self.route {
+            kit.edit(card, false, |m| m.color = paper_color(level[0]));
+        }
+        self.state.cab = level;
+        self.apply(kit);
     }
     /// `RouteMonitor.setPower`: the screen goes dark with the mains, and so
     /// does the reading lamp.
@@ -250,4 +265,42 @@ mod tests {
         }
     }
 
+    #[test]
+    fn timetable_reflects_cab_light_and_keeps_its_reading_lamp() {
+        for code in ["K2", "K3"] {
+            let spec = super::super::fleet::get_train_spec(code, None);
+            let kit = Surfaces::default();
+            let t = Arc::new(Texture::pixels(vec![0; 4], 1, 1, Format::Rgba8));
+            let maps = Canvases { atlas: t.clone(), display: t.clone(), route: Some(t) };
+            let mut c = make_coatings(&kit, "desk", &spec, &maps);
+            let [screen, card] = c.route.unwrap();
+            let full = kit.material(card);
+            let map = kit.material(screen);
+            assert_eq!(full.color, color(0xeae9e4));
+            c.light_cab(&kit, [0., 0.]);
+            let dark = kit.material(card);
+            assert_eq!(dark.color, *color(0xeae9e4).multiply_scalar(0.2));
+            assert_eq!(dark.emissive, color(0x827b71));
+            c.light_cab(&kit, [0.2, 0.]);
+            let platform = kit.material(card).color;
+            assert!(dark.color.r < platform.r && platform.r < full.color.r);
+            c.light_cab(&kit, [1., 1.]);
+            let lit = kit.material(card);
+            assert_eq!(lit.color, full.color);
+            c.light_cab(&kit, [1., 0.]);
+            assert!(Arc::ptr_eq(&lit, &kit.material(card)));
+            assert!(Arc::ptr_eq(&map, &kit.material(screen)));
+
+            c.state.power[0] = 0.;
+            c.power_route(&kit);
+            c.light_cab(&kit, [0., 0.]);
+            assert_eq!(kit.material(card).emissive, color(0));
+            assert_eq!(kit.material(screen).color, color(0));
+            c.state.power[0] = 1.;
+            c.power_route(&kit);
+            assert_eq!(kit.material(card).emissive, full.emissive);
+            assert_eq!(kit.material(card).color, dark.color);
+            assert_eq!(kit.material(screen).color, map.color);
+        }
+    }
 }

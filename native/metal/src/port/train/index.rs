@@ -662,10 +662,7 @@ impl Train {
     }
     /// `Motion::cab` of the coatings.
     pub fn light_cab(&mut self, kit: &Surfaces, level: [f64; 2]) {
-        if self.coatings.state.cab != level {
-            self.coatings.state.cab = level;
-            self.coatings.apply(kit);
-        }
+        self.coatings.light_cab(kit, level);
     }
     /// Put the cover of a driverless train up while somebody drives by hand.
     pub fn open_desk(&mut self, sink: &mut dyn SceneSink, open: bool) {
