@@ -93,15 +93,20 @@ pub fn hall_places(c: &Course, st: &Platform, hall: &Hall) -> Option<Places> {
     for d in machines {
         stand([gate + d, left + 1.25], [gate + d, left], Deed::Ticket);
     }
+    // Measure to the nearest edge of the furniture. Leave 5 cm beyond
+    // the 45 cm that settling on the floor needs around a person.
+    const ROOM: f64 = 0.5;
     if late {
-        stand([gate - 1.9, left + 1.1], [gate - 1.9, left], Deed::Adjust);
+        const RIM: f64 = 0.32 + 0.66 / 2.; // nine_late::adjuster
+        stand([gate - 1.9, left + RIM + ROOM], [gate - 1.9, left], Deed::Adjust);
     }
     // The network maps on both walls.
     stand([gate + 9.6, left + 1.5], [gate + 9.6, left], Deed::Read);
     stand([gate - 4.4, right - 1.5], [gate - 4.4, right], Deed::Read);
     // Between both ways out, and past the gates out of the way of the others.
     let middle = (mouths[0] + mouths[1]) / 2.;
-    stand([z - 1.1, middle], [gate, middle], Deed::Wait);
+    const SHELF: f64 = 0.56 + 0.14; // k1n_survey::Spot::cabinet on the end wall
+    stand([z - (SHELF + ROOM), middle], [gate, middle], Deed::Wait);
     stand([gate + 2.6, js::min(end + 1.1, right - 1.2)], [gate, end - 0.68], Deed::Wait);
     Some(Places { gate, stands, ways })
 }
