@@ -176,7 +176,7 @@ const DETAILED: [Mat; 8] = [
 ];
 
 /// 재질표의 재질을 화질에 맞춰 읽는다.
-fn surface(kit: &Surfaces, key: (Mat, bool), plain: bool) -> Arc<port::Material> {
+fn surface(kit: &Surfaces, key: (Mat, bool), plain: bool) -> Arc<seoul_port::material::Material> {
     let mut source = if key.1 { kit.vertex_material(key.0) } else { kit.material(key.0) };
     if plain && DETAILED.contains(&key.0) {
         let m = Arc::make_mut(&mut source);
