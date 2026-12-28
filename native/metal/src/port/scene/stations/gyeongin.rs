@@ -183,6 +183,22 @@ fn lean_levels(code: &str) -> [f64; 2] {
         _ => [LEAN_WALL, LEAN_EDGE - LEAN_WALL],
     }
 }
+/// 녹천에서 지붕의 끝 `edge`에서 두 선로의 가운데까지 오르는 보. 물매는 26746에서 어림했다.
+fn nokcheon_gable(b: &Batch, d: f64, edge: f64, steel: u32) {
+    let ([low, rise], middle) = (lean_levels("117"), gap_at(&b.course, d) / 2.);
+    let (eave, slope) = (low + rise - 0.14, if WEB_LOOK { 0.2 } else { 0.4 });
+    b.rod(Mat::PAINT, b.coord(d, edge, eave), b.coord(d, middle, eave + slope * js::abs(middle - edge)), 0.05, steel, 0.24);
+}
+/// 전선을 드는 자리의 두 보. 용마루 보의 아랫면 높이를 돌려준다. 5283에서 용마루의 급전선 기둥과 그 밑의 내린 기둥이 보인다.
+pub fn nokcheon_support(b: &Batch, d: f64, edge: f64) -> f64 {
+    let (gap, [low, rise]) = (gap_at(&b.course, d), lean_levels("117"));
+    let steel = look("K1", "117", 0., None).beam.unwrap_or(0x706b73);
+    let out = js::sign(gap) * (edge - 0.42);
+    for x in [-out, gap + out] {
+        nokcheon_gable(b, d, x, steel);
+    }
+    low + rise - 0.14 + 0.4 * (js::abs(gap) / 2. + edge - 0.42) - 0.12
+}
 /// `holes` are left open for the heads of people on the stairs in the middle.
 fn lean(b: &Batch, [a, z]: Span, x: f64, w: f64, s: f64, look: &Look, holes: &[Span]) {
     let wall = x + s * (w / 2. + 0.02);
@@ -254,9 +270,7 @@ fn lean(b: &Batch, [a, z]: Span, x: f64, w: f64, s: f64, look: &Look, holes: &[S
         // Every second frame goes on over the tracks and meets the one of the other platform
         // in a ridge (#26746, #5283). The distance between them is estimated.
         if nokcheon && i % 2. == 1. {
-            let middle = gap_at(&b.course, d) / 2.;
-            let ridge = y(edge) + 0.2 * js::abs(middle - edge);
-            b.rod(Mat::PAINT, b.coord(d, edge, y(edge) - 0.14), b.coord(d, middle, ridge - 0.14), 0.05, steel, 0.24);
+            nokcheon_gable(b, d, edge, steel);
         }
     }
     let tube = x - s * 0.9;

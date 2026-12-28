@@ -9831,6 +9831,7 @@
 {"id": "masts-seryu", "route": "K1S", "dir": 1, "station": "세류", "offset": -60, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 53648: 승강장 옆에서도 빔 위의 틀에 급전선. 셈한 자리, 그려 보지 않음"},
 {"id": "masts-songtan", "route": "K1S", "dir": 1, "station": "송탄", "offset": -90, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 19089: 승강장 옆에서도 빔 위의 틀에 급전선. 셈한 자리, 그려 보지 않음"},
 {"id": "masts-jije", "route": "K1S", "dir": 1, "station": "평택지제", "offset": -90, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 20280: 승강장 옆에서도 빔 위의 틀에 급전선. 셈한 자리, 그려 보지 않음"},
+{"id": "masts-nokcheon", "route": "K1", "dir": 1, "station": "녹천", "offset": 0, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 26746, 5283: 두 지붕을 잇는 초록 보에 걸린 전선. 그려 보지 않음"},
 {"id": "masts-singil-oncheon", "route": "K4", "dir": 1, "station": "신길온천", "offset": 30, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 46523: 승강장 옆 빔 위의 넓은 틀. 셈한 자리, 그려 보지 않음"},
 {"id": "masts-singil-oncheon-u", "route": "K4", "dir": -1, "station": "신길온천", "offset": 30, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 46523: 승강장 옆 빔 위의 넓은 틀, 반대쪽. 셈한 자리, 그려 보지 않음"},
 {"id": "masts-dalwol", "route": "Kd", "dir": 1, "station": "달월", "offset": -60, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 5104: 승강장 옆 빔 위의 틀. 셈한 자리, 그려 보지 않음"},

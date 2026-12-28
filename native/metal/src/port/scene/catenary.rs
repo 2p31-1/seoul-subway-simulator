@@ -16,7 +16,7 @@ use super::rigid_ocs::rigid_section;
 use super::siding_leads;
 use super::siding_map::over_mains;
 use super::stations::bridge_hall::under_deck_hall;
-use super::stations::gyeongin::under_slab;
+use super::stations::gyeongin::{nokcheon_support, under_slab};
 use super::stations::gyeongin_halls::{SLAB, soffit_at};
 use super::stations::hoegi_house::below_hoegi;
 use super::stations::mainline_islands::on_mainline_island;
@@ -230,7 +230,7 @@ fn attachment(c: &Course, d: f64, axis: f64) -> Attachment {
         feeder_height(kind)
     };
     // 외기둥에서는 전주 쪽에, 빔 위의 틀에서는 선로 위나 두 선로의 가운데에 걸린다.
-    let framed = tall || low || height > beam_level(c, d, kind) && !own_masts(c, d, kind);
+    let framed = tall || low || gabled(c, d) || height > beam_level(c, d, kind) && !own_masts(c, d, kind);
     let offset = if framed { on_the_beam(c, d, axis) } else { side * reach };
     Attachment { offset, height, return_offset: 0. }
 }
@@ -250,10 +250,35 @@ fn low_frames(c: &Course, d: f64) -> bool {
     match &*st.stop.code {
         // 신길온천은 수인분당선에서 K256이다. 달월은 역사가 선로 밑에 있다.
         "454" | "K256" | "K259" | "K322" => !far.iter().any(|&d| under_deck_hall(c, st, d)),
+        "117" => far.iter().all(|&d| gabled(c, d)),
         // 역사는 섬의 막힌 쪽 끝 위에 있다(gaehwa.rs).
         "901" => (d - st.d) * c.dir > 0.,
         _ => false,
     }
+}
+/// 녹천의 승강장 옆. 전주가 없고, 두 지붕을 잇는 산 모양의 초록 보가 전선을 든다(26746, 5283).
+fn gabled(c: &Course, d: f64) -> bool {
+    let st = c.nearest(d);
+    !WEB_LOOK && st.stop.code == "117" && c.line.code.starts_with("K1") && js::abs(d - st.d) < st.half - 1. && soffit_at(c, d).is_none()
+}
+/// 그 보와, 용마루에서 내린 기둥, 그 위에 선 급전선 기둥. 기둥의 치수는 5283에서 어림했다.
+fn gable_support(b: &Batch, d: f64, live: &[f64]) {
+    let c = &b.course;
+    let level = nokcheon_support(b, d, c.nearest(d).edge);
+    let middle = (live[0] + live[1]) / 2.;
+    double_cantilever(b, d, live[0], live[1], level);
+    let feeders = [live[0], live[1]].map(|x| overhead(c, d, x));
+    if feeders[0].height < level {
+        // 역사 가까이에서는 `double_cantilever`가 보 밑에 이미 매달았다.
+        return;
+    }
+    let arm = feeders[0].height + 0.62;
+    for k in [-1., 1.] {
+        b.rod(Mat::BASE, b.coord(d + k * 0.22, middle, level + 0.2), b.coord(d + k * 0.05, middle, arm + 0.1), 0.035, ZINC, 0.07);
+    }
+    b.box_(Mat::BASE, d, middle, level + 0.55, 0.05, 0.05, 0.36, ZINC);
+    b.box_(Mat::BASE, d, middle, arm, js::abs(feeders[0].feed - feeders[1].feed) + 0.16, 0.06, 0.06, ZINC);
+    feeders.iter().for_each(|p| underslung_feeder(b, d, p, arm));
 }
 /// 두 선로의 전주가 문형이 아니라 선로마다 따로 서는 꼴인지. 선로가 셋 이상이면 이 꼴이어도 문형이다.
 fn own_masts(c: &Course, d: f64, kind: SupportType) -> bool {
@@ -274,6 +299,8 @@ fn feeders_meet(c: &Course, d: f64) -> Option<f64> {
         "102" | "109" | "116" | "118" | "120" | "121" | "123" | "K118" => Some(0.7),
         // 두 줄의 사이는 전주 사이의 5분의 1쯤이다(46523).
         "454" | "K256" => Some(1.2),
+        // 용마루의 기둥 하나에서 양쪽으로 나온다고 두었다(5283에는 한쪽만 보인다).
+        "117" if gabled(c, d) => Some(0.4),
         _ if tube_portal(c, d) => Some(0.7),
         _ => None,
     }
@@ -1881,6 +1908,9 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
         }
         anchored(b, d, &live, [left, right], None);
         return;
+    }
+    if live.len() == 2 && gabled(&c, d) {
+        return gable_support(b, d, &live);
     }
     portal(b, d, &live, left, right, kind, open, deck);
     anchored(b, d, &live, [left, right], Some(beam_level(&c, d, kind)));
