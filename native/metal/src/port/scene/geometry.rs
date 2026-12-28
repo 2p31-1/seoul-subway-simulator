@@ -419,8 +419,10 @@ impl Batch {
         /// 이보다 좁은 물건은 모양 그대로 옮긴다.
         const WIDE: f64 = 2.5;
         let p = self.frame(d);
-        if js::abs(js::sin(ry)) > 0.02 {
-            return [p.onto(x), w, ry];
+        let across = js::abs(js::sin(ry));
+        if across > 0.02 {
+            // 선로와 나란한 글자 면은 그 판의 몸통과 함께 돌린다. 따로 돌리면 한쪽이 몸통 속에 묻힌다.
+            return [p.onto(x), w, if across > 0.98 { ry - self.slant(d, x, w) } else { ry }];
         }
         let (at, w) = if w > WIDE {
             let (left, right) = (p.onto(x - w / 2.), p.onto(x + w / 2.));
@@ -428,11 +430,17 @@ impl Batch {
         } else {
             (p.onto(x), w)
         };
-        if length < 1. {
-            return [at, w, ry];
+        [at, w, ry - self.slant(d, x, length)]
+    }
+    /// `x`에 놓인 길이 `length`의 물건이 옮겨 가는 비탈을 따라 도는 각.
+    fn slant(&self, d: f64, x: f64, length: f64) -> f64 {
+        /// 이보다 짧은 물건은 돌리지 않아도 표가 나지 않는다.
+        const SHORT: f64 = 0.4;
+        if length < SHORT {
+            return 0.;
         }
         let [back, ahead] = [-0.5, 0.5].map(|k| self.frame(d + k * length).onto(x));
-        [at, w, ry - js::atan((ahead - back) / length)]
+        js::atan((ahead - back) / length)
     }
     pub fn add<'a>(&self, shape: &Arc<Geometry>, key: Mat, matrix: &Matrix4, color: impl Into<Shade<'a>>) {
         // Narrow tunnel columns and fence posts share the original finish.
@@ -550,7 +558,8 @@ impl Batch {
         heard(key, [d, x, y, w, h, yaw]);
         let p = self.frame(d);
         let side = self.layout_sign(d);
-        let (x, turn) = (p.onto(x * side), p.yaw + yaw * side);
+        let slant = if p.warp.moves() && js::abs(js::sin(yaw)) > 0.98 { self.slant(d, x * side, w) } else { 0. };
+        let (x, turn) = (p.onto(x * side), p.yaw + yaw * side - slant);
         let at = v3(p.x - p.dz * x + js::sin(turn) * out, p.y + y, p.z + p.dx * x + js::cos(turn) * out);
         let q = *Quaternion::default().set_from_euler(Euler::ordered(0., turn, 0., Order::YXZ));
         self.add(&UNITS.plane, key, Matrix4::new().compose(at, q, v3(w, h, 1.)), c);

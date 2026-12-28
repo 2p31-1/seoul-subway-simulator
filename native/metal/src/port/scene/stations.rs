@@ -347,6 +347,8 @@ pub mod line34_flights;
 pub mod idle_edge;
 pub mod jichuk_boards;
 #[cfg(test)]
+mod sign_bodies;
+#[cfg(test)]
 mod sign_ways;
 pub mod station_front;
 pub mod stair_house;

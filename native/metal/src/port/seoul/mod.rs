@@ -48,6 +48,7 @@ pub mod track_spacing;
 pub mod transfer_music;
 pub mod trunk;
 pub mod turnouts;
+mod yard_curves;
 pub mod yongsan_profile;
 #[cfg(test)]
 pub(crate) mod tests;

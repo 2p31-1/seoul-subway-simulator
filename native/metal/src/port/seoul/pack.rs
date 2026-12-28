@@ -144,9 +144,9 @@ fn grid<const N: usize, T: FromIterator<(Cell, Box<[[f64; N]]>)>>(bytes: &'stati
 }
 /// 서울역(지상)으로 가는 선로는 급행이 달리는 곡선 그대로 놓는다(map/l1.rs).
 pub fn yards() -> Yards {
-    super::map::l1::bend_bay(mapped_yards())
+    super::yard_curves::round_bends(super::map::l1::bend_bay(mapped_yards()))
 }
-fn mapped_yards() -> Yards {
+pub(super) fn mapped_yards() -> Yards {
     grid(YARDS, Bytes::ends)
 }
 pub fn towers() -> Towers {
