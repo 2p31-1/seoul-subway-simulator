@@ -894,7 +894,7 @@ pub fn hold_bay(line: &Line, track: &Track, x: &mut [f64], z: &[f64]) {
         }
     }
 }
-/// 경부선, 경인선, 경원선의 완행 하행을 제 중심선에 놓는다. 소요산~회기와 남영~인천은 `K1`, 구로의 갈림을 지난 뒤는 `K1S`의 기준 선형이다. 표본마다
+/// 경부선, 경인선, 경원선의 완행 하행을 제 중심선에 놓는다. 연천~회기와 남영~인천은 `K1`, 구로의 갈림을 지난 뒤는 `K1S`의 기준 선형이다. 표본마다
 /// 옆으로만 옮기므로 거리로 적은 것은 그대로다.
 pub fn hold_centre(line: &Line, track: &Track, x: &mut [f64], z: &mut [f64]) {
     /// 구로 앞에서 경인선 완행이 경부2선을 떠나는 자리와, 신창 방면이 구로의 구내를 나온 자리.
@@ -942,9 +942,9 @@ pub fn hold_centre(line: &Line, track: &Track, x: &mut [f64], z: &mut [f64]) {
     let aside = |d: f64| aside.map_or(0., |[a, z]| smoothstep(0., 60., js::min(d - a, z - d)));
     hold("gyeongbu", "main2-down", &|d| smoothstep(0., EASE, js::min(d - from, to - d)) * (1. - aside(d)));
     hold("gyeongbu", "byeongjeom-1", &aside);
-    // 경원선은 소요산 남쪽부터 굴에 들기 전까지다.
-    if let Some(soyosan) = at("100").filter(|_| line.code == "K1") {
-        hold("gyeongwon", "down", &|d| smoothstep(-150., -50., d - soyosan));
+    // 경원선은 연천부터 굴에 들기 전까지다.
+    if line.code == "K1" {
+        hold("gyeongwon", "down", &|_| 1.);
     }
     // 경부2선을 떠난 뒤의 경인선 완행 하행. 인천의 승강장 앞에서 끝난다.
     if let Some(incheon) = at("161").filter(|_| line.code == "K1") {
