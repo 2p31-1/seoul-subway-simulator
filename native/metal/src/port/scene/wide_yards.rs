@@ -86,6 +86,9 @@ const THROAT: [[[f64; 15]; 2]; 2] = [
     ],
 ];
 const JOINED: f64 = 650.;
+/// 상행 본선은 급행이 건너오는 건넘선(OSM 495578267)보다 남쪽까지 제 선로를 달린다. 그 앞에서 급행 쪽 자리로 옮기면
+/// 7 m를 한 번에 건너뛰어 완행 상행 위를 달린다.
+const UP_JOINED: f64 = 780.;
 const FIRST: f64 = -300.;
 const LAST: f64 = 300.;
 // The low platforms. Their length is an estimate for the longest trains.
@@ -293,7 +296,7 @@ pub fn suwon_main(c: &Course, st: &Platform, d: f64, down: bool) -> Option<f64> 
         return None;
     }
     let join = if near { inner } else { far_siding_at(c, d) };
-    if t >= JOINED {
+    if t >= if down { JOINED } else { UP_JOINED } {
         return Some(join);
     }
     if let Some(x) = on_the_map(c, st, d) {
