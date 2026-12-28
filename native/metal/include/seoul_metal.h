@@ -63,6 +63,9 @@ void seoul_metal_app_wheel(const SeoulMetalApp *app, float x_pt, float y_pt, flo
  * False for keys the engine does not know. */
 bool seoul_metal_app_key(const SeoulMetalApp *app, uint16_t hid_usage, const char *characters, bool pressed,
                          uint32_t modifiers);
+/* How many times as bright as white the display can be now, and at best
+ * (UIScreen.currentEDRHeadroom and potentialEDRHeadroom). */
+void seoul_metal_app_set_headroom(const SeoulMetalApp *app, float now, float most);
 /* How much of the view the system keyboard covers from below, 0 without it. */
 void seoul_metal_app_set_keyboard(const SeoulMetalApp *app, float height_pt);
 /* Content of the focused field after the system keyboard changed it. */

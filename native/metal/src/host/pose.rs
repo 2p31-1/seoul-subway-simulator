@@ -121,12 +121,14 @@ struct Choices {
     /// `Preferences::shade`와 `soft_shadows`. 없으면 화질을 따른다.
     shade: Option<bool>,
     soft: Option<bool>,
+    /// 화면의 흰색보다 밝은 곳을 붉게 칠한 그림을 남긴다.
+    hdr: bool,
     passengers: bool,
     wipers: bool,
 }
 impl Default for Choices {
     fn default() -> Self {
-        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true, wipers: true, shade: None, soft: None }
+        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true, wipers: true, shade: None, soft: None, hdr: false }
     }
 }
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
@@ -543,6 +545,7 @@ fn capture(args: &[String], public: &Path) -> Result<(), String> {
     let start = Instant::now();
     let mut renderer = Renderer::headless(public.to_path_buf())?;
     println!("렌더러 {:.0} ms", ms(start));
+    renderer.peak = pose.prefs.hdr.then_some(4.);
     let start = Instant::now();
     let mut posed = Posed::open(&pose, size[0] as f64 / size[1] as f64, &mut renderer)?;
     renderer.settle();
@@ -589,7 +592,7 @@ fn capture(args: &[String], public: &Path) -> Result<(), String> {
         println!("빠진 그리기 {count}: {reason}");
     }
     if let Some(path) = value("--capture") {
-        save(Path::new(path), size, &renderer.pixels())?;
+        save(Path::new(path), size, &if pose.prefs.hdr { renderer.beyond_white() } else { renderer.pixels() })?;
         println!("Saved {path}");
         if let Some(act) = value("--act") {
             let number = |name: &str, usual: usize| value(name).map_or(Ok(usual), |n| n.parse().map_err(|_| format!("{name} 정수")));

@@ -70,13 +70,21 @@ macro_rules! glsl {
     };
 }
 /// 후처리.
-pub static FILM: LazyLock<BTreeMap<&str, Source>> = glsl! {
+static PLAIN_FILM: LazyLock<BTreeMap<&str, Source>> = glsl! {
     "occlusion": "film", "occlusion";
     "composite": "film", "composite";
     "bright": "film", "bright";
     "blur": "film", "blur";
     "dissolve": "dissolve", "dissolve";
 };
+/// `composite-wide`는 빛나는 것을 화면의 흰색보다 밝게 내보낸다. 나머지는 `composite`와 같다.
+pub static FILM: LazyLock<BTreeMap<&str, Source>> = LazyLock::new(|| {
+    let mut film = PLAIN_FILM.clone();
+    let mut wide = film["composite"].clone();
+    wide.defines.insert("WIDE".into(), 1.into());
+    film.insert("composite-wide", wide);
+    film
+});
 /// 구름과 비, 유리의 물방울.
 pub static WEATHER: LazyLock<BTreeMap<&str, Source>> = glsl! {
     "weather-clouds": "clouds", "clouds";
@@ -205,7 +213,7 @@ impl Params {
         Self {
             kind: "ShaderMaterial".into(),
             name: name.into(),
-            srgb_output: name == "composite",
+            srgb_output: name.starts_with("composite"),
             ..Default::default()
         }
     }

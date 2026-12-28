@@ -58,6 +58,8 @@ pub struct Prefs {
     pub shade: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub soft_shadows: Option<bool>,
+    /// Lights are brighter than white on displays which can show it.
+    pub hdr: bool,
     /// auto, landscape or portrait: how a phone or a tablet turns the screen.
     pub turn: String,
     /// real, day, dusk or night
@@ -121,6 +123,7 @@ impl Default for Prefs {
             quality: "auto".into(),
             shade: None,
             soft_shadows: None,
+            hdr: false,
             turn: TURNS[0].0.into(),
             light: "real".into(),
             assist: false,
@@ -164,6 +167,8 @@ pub const MANUAL: usize = LIGHTS.len() - 1;
 /// Ways of the lever: off and on for [`Prefs::pull_power`].
 pub const NOTCH_WAYS: [&str; 2] = ["기본", "반대"];
 pub const TURNS: [(&str, &str); 3] = [("auto", "자동"), ("landscape", "가로"), ("portrait", "세로")];
+/// Why lights cannot be brighter than white, until the host has asked the display.
+pub const NO_HDR: &str = "이 화면은 HDR을 지원하지 않습니다.";
 pub const QUALITIES: [(&str, &str); 4] = [("auto", "자동"), ("high", "높음"), ("medium", "보통"), ("low", "낮음")];
 
 pub fn valid_time(s: &str) -> bool {
@@ -278,6 +283,7 @@ impl Prefs {
             Toggle::Captions => self.captions.get_or_insert(!voiced),
             Toggle::Shade => self.shade.get_or_insert(true),
             Toggle::SoftShadows => self.soft_shadows.get_or_insert(self.quality != "medium"),
+            Toggle::Hdr => &mut self.hdr,
             Toggle::Terrain => &mut self.terrain,
             Toggle::Roads => &mut self.roads,
             Toggle::Cars => &mut self.cars,
@@ -305,6 +311,7 @@ impl Prefs {
         let all = [
             (Toggle::Shade, self.shade.unwrap_or(true)),
             (Toggle::SoftShadows, self.soft_shadows.unwrap_or(self.quality != "medium")),
+            (Toggle::Hdr, self.hdr),
             (Toggle::Terrain, self.terrain),
             (Toggle::Roads, self.roads),
             (Toggle::Cars, self.cars),

@@ -11,6 +11,8 @@ pub enum Order {
     Audible(bool),
     /// The system wants memory back.
     LowMemory,
+    /// How many times as bright as white the display can be, now and at best.
+    Headroom([f64; 2]),
     /// Height of the system keyboard.
     Keyboard(f32),
     /// Whether updates list the elements of the interface.

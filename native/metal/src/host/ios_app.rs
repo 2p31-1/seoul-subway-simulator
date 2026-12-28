@@ -476,6 +476,13 @@ pub unsafe extern "C" fn seoul_metal_app_set_keyboard(app: *const App, height_pt
 /// # Safety
 /// See above.
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn seoul_metal_app_set_headroom(app: *const App, now: f32, most: f32) {
+    unsafe { with(app, (), |a| a.send(Order::Headroom([now, most].map(|v| f64::from(v.max(1.)))))) }
+}
+
+/// # Safety
+/// See above.
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn seoul_metal_app_touch(app: *const App, phase: u32, id: u32, x_pt: f32, y_pt: f32, seconds: f64) {
     let phase = match phase {
         0 => Phase::Down,

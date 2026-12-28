@@ -35,6 +35,8 @@ pub struct Settings<'a> {
     pub app: &'a str,
     /// Where memory ran out in an earlier run, or empty.
     pub low_memory: &'a str,
+    /// Why there is no HDR here, or empty.
+    pub no_hdr: &'a str,
 }
 const LABEL: Type = Type::new(13., 650., css("#c2ccda"));
 const TWO: [Track; 2] = [Track::Share(1.); 2];
@@ -130,6 +132,7 @@ impl Settings<'_> {
             self.switch(ui, space, Toggle::Shade, None, "구석의 그늘");
             self.switch(ui, space, Toggle::SoftShadows, None, "부드러운 그림자");
         }
+        self.switch(ui, space, Toggle::Hdr, None, "HDR");
         self.switch(ui, space, Toggle::Fps, Some(icons::ACTIVITY), "FPS 표시 · F3");
         self.switch(ui, space, Toggle::Times, None, "운행 시각 표시");
         if space.touch {
@@ -148,6 +151,9 @@ impl Settings<'_> {
         }
         ui.tree.leave(more);
         ui.add(COLUMN.margin(8., 0., 0., 0.).fixed(), |ui| {
+            if !self.no_hdr.is_empty() {
+                ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(2., 0., 0., 0.) }, &format!("HDR: {}", self.no_hdr));
+            }
             for text in WHAT {
                 ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(2., 0., 0., 0.) }, text);
             }
@@ -262,7 +268,8 @@ impl Settings<'_> {
         let ink = css("#e7edf4");
         let row = if space.small() { Style { min: [Auto, Px(45.)], ..ROW.gaps(4.).pad(sides(9., 7.)) } } else { ROW.gaps(8.).pad(sides(12., 11.)) };
         // Both are ways to follow the radio.
-        let idle = matches!(toggle, Toggle::RadioVoice | Toggle::RadioCaptions) && !self.on.contains(&Toggle::Radio);
+        let idle = matches!(toggle, Toggle::RadioVoice | Toggle::RadioCaptions) && !self.on.contains(&Toggle::Radio)
+            || toggle == Toggle::Hdr && !self.no_hdr.is_empty();
         let style = Style { opacity: if idle { 0.44 } else { 1. }, ..row.round(10.).fill(css("#1b2635")).line(1., css("#334150")) };
         ui.on(on).control(Act::Toggle(toggle), !idle, style, |ui| {
             if let Some(icon) = icon.filter(|_| space.width > 410.) {

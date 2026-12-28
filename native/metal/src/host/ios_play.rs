@@ -133,6 +133,10 @@ impl<'a> Play<'a> {
                 Order::Audible(on) => self.game.call(!on),
                 Order::LowMemory => self.warned = true,
                 Order::Keyboard(height) => self.game.session.ui.cover(height),
+                Order::Headroom(room) => {
+                    self.game.display(if self.screen.deep() { room } else { [1.; 2] });
+                    self.dirty = true;
+                }
                 Order::Show(element) => {
                     self.game.session.ui.show(element);
                     self.dirty = true;
@@ -361,6 +365,7 @@ impl Engine for Play<'_> {
         let start = Instant::now();
         let patches = self.game.frame(self.clock, wall_clock());
         keep(&mut lock(&self.shared.public).page, start.elapsed().as_secs_f64() * 1e3);
+        self.screen.hdr(self.game.peak().is_some());
         for patch in &patches {
             self.screen.apply(patch);
         }

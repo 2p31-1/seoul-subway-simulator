@@ -213,11 +213,23 @@ final class NativeGameView: UIView {
 
     private func tick(_ time: CFTimeInterval) {
         guard app != nil else { return }
+        brighten()
         seoul_metal_app_frame(app, time)
         pulse(seoul_metal_app_haptic(app))
         let news = seoul_metal_app_news(app)
         if news & UInt32(SEOUL_METAL_APP_STATE) != 0 { readState() }
         if news & UInt32(SEOUL_METAL_APP_ELEMENTS) != 0 { readElements() }
+    }
+
+    /// How many times as bright as white the display was last known to be, now
+    /// and at best.
+    private var headroom: (now: Float, most: Float) = (0, 0)
+    private func brighten() {
+        guard let screen = window?.windowScene?.screen else { return }
+        let room = (now: Float(screen.currentEDRHeadroom), most: Float(screen.potentialEDRHeadroom))
+        guard abs(room.now - headroom.now) > 0.02 || room.most != headroom.most else { return }
+        headroom = room
+        seoul_metal_app_set_headroom(app, room.now, room.most)
     }
 
     // MARK: Haptics

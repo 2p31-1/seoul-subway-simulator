@@ -205,6 +205,8 @@ pub enum Toggle {
     Shade,
     /// Shadows of the sun blur with distance.
     SoftShadows,
+    /// Lights brighter than white.
+    Hdr,
     /// The wipers follow the rain.
     Wipers,
     Captions,

@@ -818,6 +818,21 @@ fn less_motion() -> bool {
         !space.is_null() && msg!(space, "accessibilityDisplayShouldReduceMotion"; bool)
     })
 }
+/// How many times as bright as white the display can be now, and at best.
+fn headroom() -> [f64; 2] {
+    use crate::audio::apple::{Id, class, msg, pool};
+    // SAFETY: the methods take no arguments, and this is the main thread.
+    pool(|| unsafe {
+        let screen = msg!(class("NSScreen\0"), "mainScreen"; Id);
+        if screen.is_null() {
+            return [1.; 2];
+        }
+        [
+            msg!(screen, "maximumExtendedDynamicRangeColorComponentValue"; f64),
+            msg!(screen, "maximumPotentialExtendedDynamicRangeColorComponentValue"; f64),
+        ]
+    })
+}
 /// Show a page of the web, or a file which comes with the app, in the program
 /// which the player uses for it.
 fn browse(link: &str, public: &Path) -> bool {
@@ -884,6 +899,8 @@ impl Live {
     fn step(&mut self) {
         self.point();
         let (Some(game), Some(screen), Some(window)) = (&mut self.game, &mut self.screen, &self.window) else { return };
+        game.display(if screen.deep() { headroom() } else { [1.; 2] });
+        screen.hdr(game.peak().is_some());
         for patch in game.frame(self.start.elapsed().as_secs_f64() * 1e3, wall_clock()) {
             screen.apply(&patch);
         }

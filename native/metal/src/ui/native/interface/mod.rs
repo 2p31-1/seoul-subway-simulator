@@ -17,7 +17,7 @@ use crate::{
     desk::{self, Layer, Show, Window},
     edit::{Clock, Edit, Key, Line, Part},
     names::{self, Ask, Names},
-    prefs::{LIGHTS, MANUAL, NOTCH_WAYS, Prefs, QUALITIES, TURNS, WEATHERS, valid_time},
+    prefs::{LIGHTS, MANUAL, NO_HDR, NOTCH_WAYS, Prefs, QUALITIES, TURNS, WEATHERS, valid_time},
     sheet::{self, stations::{self, Place}, NamesSheet, Popup, Search, Settings, Sheet, Table, chart_size},
     start::{
         self, Space, Start,
@@ -236,6 +236,8 @@ pub struct Interface {
     pub app: String,
     /// Where memory ran out in an earlier run, for the settings. Mostly empty.
     pub low_memory: String,
+    /// Why lights cannot be brighter than white here. Empty if they can.
+    pub no_hdr: &'static str,
     /// Announcements can be heard, as far as is known.
     pub voiced: bool,
     /// Rain or snow of so many percent in words, for its slider.
@@ -392,6 +394,7 @@ impl Interface {
             prefs,
             app: String::new(),
             low_memory: String::new(),
+            no_hdr: NO_HDR,
             voiced: true,
             falling: |_, percent| format!("{percent:.0}%"),
             saved: None,
@@ -1146,6 +1149,7 @@ impl Interface {
                     settings = Settings {
                         app: &self.app,
                         low_memory: &self.low_memory,
+                        no_hdr: self.no_hdr,
                         light: LIGHTS[scenery.light].1,
                         time: &scenery.time,
                         typed: part(Act::SceneTime),

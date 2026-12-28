@@ -37,6 +37,7 @@ use seoul_ui::{
     core,
     desk::Window,
     interface::{Event, Phase},
+    prefs::NO_HDR,
     touch::trip::Glide,
 };
 use std::{
@@ -150,6 +151,9 @@ pub struct Native {
     neighbours: Neighbours,
     /// Also wait for every piece of the scene, for comparisons.
     pub complete: bool,
+    /// How many times as bright as white the display can be now, and at best.
+    /// 1 where it cannot.
+    pub headroom: [f64; 2],
     /// How long the last scene took, see `Scenery`.
     pub took: [Duration; 3],
     /// How long the last frame took: the trip, its scene and the interface,
@@ -268,6 +272,7 @@ impl Native {
             pace: Pace::default(),
             neighbours: Neighbours::default(),
             complete: false,
+            headroom: [1.; 2],
             took: [Duration::ZERO; 3],
             spent: [Duration::ZERO; 2],
             drawn: 0,
@@ -334,6 +339,20 @@ impl Native {
             session.set_up(scene.ok_or("장면이 없습니다.")?, set).ok_or("운행이 없습니다.")?
         })?;
         self.settle()
+    }
+    /// How many times as bright as white the brightest lights are. None
+    /// without HDR.
+    pub fn peak(&self) -> Option<f64> {
+        let [now, most] = self.headroom;
+        // The display makes room only once there is something to show, so
+        // begin above white. Four times is enough for lamps and does not
+        // make the eye squint (an estimate).
+        (self.session.ui.prefs.hdr && most > 1.05).then(|| now.max(1.5).min(most).min(4.))
+    }
+    /// The display has told what it can do.
+    pub fn display(&mut self, headroom: [f64; 2]) {
+        self.headroom = headroom;
+        self.session.ui.no_hdr = if headroom[1] > 1.05 { "" } else { NO_HDR };
     }
     /// Build and draw all that a trip standing still has in view.
     pub fn settle(&mut self) -> Result<(), String> {
@@ -621,7 +640,7 @@ impl Native {
         patches
     }
     fn draw(&mut self) {
-        let moved = std::mem::take(&mut self.moved);
+        let (moved, peak) = (std::mem::take(&mut self.moved), self.peak());
         let Some(game) = self.session.game().filter(|_| self.session.riding()) else { return };
         let (Some(world), Some(renderer)) = (self.world.as_deref_mut(), self.renderer.as_deref_mut()) else { return };
         // Almost every shader differs between the qualities. Until those of a
@@ -630,7 +649,7 @@ impl Native {
         let wanted = game.preferences.quality;
         let low = |q| q == Quality::Low;
         let ready = low(wanted) == low(self.quality) || self.patient || renderer.warm_quality(low(wanted));
-        let changed = ready && wanted != self.quality;
+        let changed = ready && wanted != self.quality || peak.is_some() != renderer.peak.is_some();
         if ready {
             self.quality = wanted;
         }
@@ -652,6 +671,7 @@ impl Native {
         }
         let step = self.pace.step();
         world.sparing = step.grade.reflections > 0;
+        renderer.peak = peak;
         let made = draw(renderer, world, &game.sim, quality, game.preferences.effects(), step, &self.window);
         self.drawn += 1;
         if !game.preferences.debug {

@@ -7,6 +7,9 @@ uniform float exposure;
 uniform float daylight;
 uniform float contrast;
 uniform float fx;
+#ifdef WIDE
+uniform float peak;
+#endif
 varying vec2 vUv;
 float h(vec2 p){return fract(52.982*(fract(dot(p,vec2(.06711056,.00583715)))));}
 // Only average contact light, never the underlying colours. Depth in
@@ -51,11 +54,18 @@ void main(){
   hdr=hdr*ao+glow*.201;
   hdr*=exposure*(1.04-mix(.76,.14,daylight)*dot(v,v));
   hdr*=vec3(1.,1.008,1.025);
+#ifdef WIDE
+  // Lamps, signals and the sun are many times as bright as anything they light.
+  float source=max(hdr.r,max(hdr.g,hdr.b));
+#endif
   if(contrast>0.)hdr=mix(hdr,camera(hdr),contrast);
   vec3 c=curve(hdr);
   float l=dot(c,vec3(.2126,.7152,.0722));
   c=mix(vec3(l),c,1.048);
   c+=(vec3(-.003,.001,.006)*(1.-l));
+#ifdef WIDE
+  c*=1.+(peak-1.)*smoothstep(2.,8.,source);
+#endif
   gl_FragColor=vec4(max(c,vec3(.0012)),1.);
   #include <colorspace_fragment>
   gl_FragColor.rgb+=(h(tc/px)-.5)*.0095;

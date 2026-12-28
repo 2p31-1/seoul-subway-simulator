@@ -18,6 +18,8 @@ pub struct Film {
     pub size: [u32; 2],
     /// 화면에 보이는 크기. 다르면 브라우저가 캔버스를 늘리듯 부호화된 값을 선형 보간한다.
     pub shown: [u32; 2],
+    /// 화면의 흰색인 1을 넘는 값도 담는다.
+    pub wide: bool,
     /// 화면보다 작게 그릴 때의 그림.
     small: Option<g::Texture>,
     stretch: g::RenderPipeline,
@@ -40,7 +42,8 @@ pub struct Film {
 
 impl Film {
     /// `old`는 크기가 바뀌기 전의 것이다. 거기 있는 파이프라인을 다시 써 화면이 멈추지 않게 한다.
-    pub fn new(device: &g::Device, gate: &Gate, size: [u32; 2], shown: [u32; 2], samples: u32, old: Option<&Self>) -> Self {
+    pub fn new(device: &g::Device, gate: &Gate, size: [u32; 2], shown: [u32; 2], samples: u32, wide: bool, old: Option<&Self>) -> Self {
+        let display = if wide { HDR } else { g::TextureFormat::Rgba8Unorm };
         let texture = |w: u32, h: u32, format, samples| {
             device.create_texture(&g::TextureDescriptor {
                 label: Some("film"),
@@ -146,7 +149,7 @@ impl Film {
                     module: &module,
                     entry_point: Some("stretch"),
                     compilation_options: Default::default(),
-                    targets: &[Some(g::TextureFormat::Rgba8Unorm.into())],
+                    targets: &[Some(display.into())],
                 }),
                 multiview_mask: None,
                 cache: None,
@@ -163,8 +166,9 @@ impl Film {
         Self {
             size,
             shown,
-            small: (shown != size).then(|| texture(w, h, g::TextureFormat::Rgba8Unorm, 1)),
-            stretch: old.map_or_else(stretch, |f| f.stretch.clone()),
+            wide,
+            small: (shown != size).then(|| texture(w, h, display, 1)),
+            stretch: old.filter(|f| f.wide == wide).map_or_else(stretch, |f| f.stretch.clone()),
             samples,
             colour: if samples > 1 {
                 view(w, h, HDR, samples)
@@ -177,7 +181,7 @@ impl Film {
             flat_depth: view(w, h, g::TextureFormat::R32Float, 1),
             glow: std::array::from_fn(|_| view(w >> 2, h >> 2, HDR, 1)),
             occlusion: view(w, h, g::TextureFormat::Rg16Float, 1),
-            output: texture(shown[0], shown[1], g::TextureFormat::Rgba8Unorm, 1),
+            output: texture(shown[0], shown[1], display, 1),
             resolve: old.filter(|f| f.samples == samples).map_or_else(resolve, |f| f.resolve.clone()),
             gloss: (samples > 1).then(|| Gloss::new(device, gate, size, old.and_then(|f| f.gloss.as_ref()))),
             linear: sampler(g::FilterMode::Linear),
@@ -185,11 +189,12 @@ impl Film {
         }
     }
 
+    /// `peak`는 [`Film::wide`]일 때 가장 밝은 빛이 화면의 흰색의 몇 배인지다.
     /// `shine`는 광택에 주변을 비출 때, `glass`는 앞유리가 젖었을 때만 있다.
     #[expect(clippy::too_many_arguments)]
     pub fn develop(
         &self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, near: f64, far: f64, shine: Option<&Lens>,
-        glass: Option<(&mut Windscreen, &Lens, &Drops)>,
+        glass: Option<(&mut Windscreen, &Lens, &Drops)>, peak: f64,
     ) {
         let (w, h) = (self.size[0] as f64, self.size[1] as f64);
         let run = |gpu: &mut Gpu,
@@ -300,17 +305,18 @@ impl Film {
                 g::TextureFormat::Rg16Float,
             );
         }
+        let (exposure, daylight, contrast) = ([frame.exposure], [frame.daylight], [frame.contrast]);
+        let (fx, peak) = ([shaded as u8 as f64], [peak]);
+        let mut values: Vec<(&str, &[f64])> =
+            vec![("px", &pixel), ("exposure", &exposure), ("daylight", &daylight), ("contrast", &contrast), ("fx", &fx)];
+        if self.wide {
+            values.push(("peak", &peak));
+        }
         run(
             gpu,
             encoder,
-            "composite",
-            &[
-                ("px", &pixel),
-                ("exposure", &[frame.exposure]),
-                ("daylight", &[frame.daylight]),
-                ("contrast", &[frame.contrast]),
-                ("fx", &[shaded as u8 as f64]),
-            ],
+            if self.wide { "composite-wide" } else { "composite" },
+            &values,
             &[
                 ("frame", scene, &self.linear),
                 ("halo", a, &self.linear),
@@ -321,7 +327,7 @@ impl Film {
                 .as_ref()
                 .unwrap_or(&self.output)
                 .create_view(&Default::default()),
-            g::TextureFormat::Rgba8Unorm,
+            self.output.format(),
         );
         let Some(small) = &self.small else {
             return;

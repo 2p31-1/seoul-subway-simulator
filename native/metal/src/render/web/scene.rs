@@ -408,6 +408,8 @@ pub struct Renderer {
     shadows: HashMap<u32, (g::Texture, g::TextureView)>,
     blank: Blank,
     film: Option<Film>,
+    /// 전등과 해처럼 빛나는 것이 화면의 흰색보다 몇 배까지 밝은지. 없으면 흰색까지만 그린다.
+    pub peak: Option<f64>,
     samples: u32,
     pub(super) grade: super::grade::Grade,
     drawing: [u32; 2],
@@ -726,6 +728,7 @@ impl Renderer {
             shadows: HashMap::new(),
             blank,
             film: None,
+            peak: None,
             samples: 4,
             grade: Default::default(),
             drawing: [0; 2],
@@ -2432,9 +2435,9 @@ impl Renderer {
             size
         };
         self.samples = if self.frame.quality == "low" { 1 } else { 4 };
-        let stale = |f: &Film| (f.size, f.shown, f.samples) != (inner, size, self.samples);
+        let stale = |f: &Film| (f.size, f.shown, f.samples, f.wide) != (inner, size, self.samples, self.peak.is_some());
         if self.film.as_ref().is_none_or(stale) {
-            self.film = Some(Film::new(&self.gpu.device, &self.gpu.gate, inner, size, self.samples, self.film.as_ref()));
+            self.film = Some(Film::new(&self.gpu.device, &self.gpu.gate, inner, size, self.samples, self.peak.is_some(), self.film.as_ref()));
         }
         if self.drawing != inner {
             // 점 크기가 그리는 높이를 따른다.
@@ -2566,7 +2569,7 @@ impl Renderer {
             let mut glass = self.drops.take().map(|drops| (self.windscreen.get_or_insert_with(|| Windscreen::new(&self.gpu.device, &self.gpu.gate)), drops));
             let shine = (self.shiny && self.grade.reflections == 0).then_some(&lens);
             let glass = glass.as_mut().map(|(windscreen, drops)| (&mut **windscreen, &lens, &**drops));
-            film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, shine, glass);
+            film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, shine, glass, self.peak.unwrap_or(1.));
             self.film = Some(film);
         }
         self.passes = passes;
@@ -2889,6 +2892,28 @@ impl Renderer {
     /// 최종 화면(sRGB RGBA8)을 위에서 아래로 읽는다.
     pub fn pixels(&self) -> Vec<u8> {
         self.read(self.output().expect("먼저 그려야 합니다."), 4)
+    }
+
+    /// [`Self::peak`]로 그린 화면에서 흰색보다 밝은 곳을 붉게, 나머지를 어둡게 칠해 읽는다.
+    /// 붉은 정도가 넘친 만큼이다. 그림 파일로는 그 밝기를 볼 수 없어 자리만 확인한다.
+    pub fn beyond_white(&self) -> Vec<u8> {
+        let peak = self.peak.expect("넓은 밝기로 그려야 합니다.");
+        // 디더가 더하는 만큼은 넘친 것이 아니다.
+        let most = 1.055 * peak.powf(1. / 2.4) - 0.055 - 1.01;
+        let data = self.read(self.output().expect("먼저 그려야 합니다."), 8);
+        let value = |b: &[u8]| f64::from(texture::from_half(u16::from_le_bytes([b[0], b[1]])));
+        data.chunks_exact(8)
+            .flat_map(|p| {
+                let c = [value(&p[..2]), value(&p[2..4]), value(&p[4..6])];
+                let over = c.into_iter().fold(0., f64::max) - 1.01;
+                if over > 0. {
+                    [(96. + 159. * (over / most).min(1.)) as u8, 0, 0, 255]
+                } else {
+                    let grey = ((c[0] + c[1] + c[2]) / 3. * 110.).clamp(0., 110.) as u8;
+                    [grey, grey, grey, 255]
+                }
+            })
+            .collect()
     }
 
     /// 후처리 전 본 화면(선형 RGBA)을 위에서 아래로 읽는다.
