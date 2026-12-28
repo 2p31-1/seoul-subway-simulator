@@ -2,14 +2,15 @@
 //! 제 중심선으로 옮긴다(warp.rs). 노선의 way 목록은 scripts/seoul/centreline-ways.txt에 있고, 노선을 더할 때는 `LINES`에 적는다.
 //!
 //! 굴 안의 지도는 어림으로 그린 선이라 쓰지 않는다. 앱의 자료와 지도의 판이 달라 멀리 떨어진 곳도 그대로 둔다.
-use super::centre::{Beside, across, centre, find};
+use super::centre::{Beside, across, find, sections};
 use super::l1::reference;
 use crate::course::{Course, MARGIN, STEP};
 use crate::js;
 use crate::lines::{Line, mix, smoothstep};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 
-pub const LINES: [&str; 6] = ["Kc", "Kd", "Ke", "Kf", "Kh", "Ki"];
+pub const LINES: [&str; 19] =
+    ["Kc", "Kd", "Ke", "Kf", "Kh", "Ki", "K2", "K2S", "K3", "K4", "K6", "K7", "K9", "Ka", "Kb", "Kk", "KjD", "Kg", "KfG"];
 /// 쓰지 않는 자리에서 이만큼 떨어진 곳부터 옮기기 시작해, 이만큼 떨어지면 온전히 옮긴다.
 const EASE: [f64; 2] = [20., 220.];
 /// 하행이 이보다 멀리 있으면 자료의 판이 다른 것이다.
@@ -36,8 +37,10 @@ pub fn hold(line: &Line, tunnels: &[u8], x: &mut [f64], z: &mut [f64]) {
     if !line.shared || !LINES.contains(&line.code.as_str()) {
         return;
     }
-    let road = centre(&line.code, "down");
-    let (n, mut last) = (x.len(), None::<f64>);
+    let roads = sections(&line.code, "down");
+    let n = x.len();
+    // 구간마다 앞 표본에서 이어 찾은 거리. 한 구간이 끊기면 다음에 가까워질 때 처음부터 찾는다.
+    let mut last = vec![None::<f64>; roads.len()];
     let way = |i: usize| {
         let (a, b) = (i.saturating_sub(3), (i + 3).min(n - 1));
         let (u, v) = (x[b] - x[a], z[b] - z[a]);
@@ -48,9 +51,19 @@ pub fn hold(line: &Line, tunnels: &[u8], x: &mut [f64], z: &mut [f64]) {
     let raw: Vec<Option<f64>> = (0..n)
         .map(|i| {
             let at = [x[i], z[i]];
-            let found = across(road, last.map_or_else(|| road.nearest(at), |s| s + STEP), at, ways[i]);
-            last = found.map(|(s, _)| s);
-            found.map(|(_, off)| off).filter(|off| tunnels[i] == 0 && js::abs(*off) < APART)
+            // 굴 안은 쓰지 않으므로 찾지도 않는다.
+            if tunnels[i] != 0 {
+                last.fill(None);
+                return None;
+            }
+            let found = roads.iter().zip(&mut last).filter_map(|(road, last)| {
+                // 이 구간이 옆에 없는 곳에서는 드문드문 다시 찾는다.
+                let guess = last.map(|s| s + STEP).or_else(|| (i % 10 == 0).then(|| road.nearest(at)))?;
+                let (s, off) = across(road, guess, at, ways[i]).unzip();
+                *last = s;
+                off
+            });
+            found.min_by(|a, b| js::abs(*a).total_cmp(&js::abs(*b))).filter(|off| js::abs(*off) < APART)
         })
         .collect();
     for (i, by) in eased(&raw, EASE).into_iter().enumerate() {
@@ -89,13 +102,16 @@ pub fn places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     }
     let at = |i: usize| i as f64 * STEP - MARGIN;
     let make = || {
-        let beside = Beside::of(c, centre(&c.line.code, "up"));
+        let beside: Vec<Beside> = sections(&c.line.code, "up").into_iter().map(|road| Beside::of(c, road)).collect();
         let sure = |i: usize| !c.tunnel(at(i));
         let raw = |i: usize| {
             let gap = gap_at(c, at(i));
             // 단선에서는 상행이 따로 없다.
-            let by = beside.at(at(i)).filter(|_| gap > 0.5 && sure(i))? - gap;
-            (js::abs(by) < FAR).then_some(by)
+            if gap <= 0.5 || !sure(i) {
+                return None;
+            }
+            let by = beside.iter().filter_map(|road| Some(road.at(at(i))? - gap));
+            by.min_by(|a, b| js::abs(*a).total_cmp(&js::abs(*b))).filter(|by| js::abs(*by) < FAR)
         };
         let weight = |i: usize| sure(i).then_some(1.);
         Shift(eased(&(0..c.samples()).map(raw).collect::<Vec<_>>(), EASE), eased(&(0..c.samples()).map(weight).collect::<Vec<_>>(), EASE))
@@ -132,15 +148,17 @@ mod tests {
         for key in LINES {
             let [c, _] = db.trunk(key);
             let (mut open, mut off) = (0, 0);
-            for (road, up) in [("down", false), ("up", true)] {
-                let road = centre(key, road);
+            for (name, up) in [("down", false), ("up", true)] {
+                let roads = sections(key, name);
                 for d in js::through(0., c.length, 10.) {
                     let near = js::through(d - 220., d + 220., 20.).any(|d| c.tunnel(d) || gap_at(&c, d) < 0.5);
                     if near || crate::seoul::trunk::shares(&c, d) {
                         continue;
                     }
                     let p = c.place(d, if up { gap_at(&c, d) * c.layout_sign(d) } else { 0. }, 0.);
-                    let Some((_, x)) = across(road, road.nearest([p.x, p.z]), [p.x, p.z], [p.dx, p.dz]) else { continue };
+                    let found = roads.iter().filter_map(|road| Some(across(road, road.nearest([p.x, p.z]), [p.x, p.z], [p.dx, p.dz])?.1));
+                    // 30 m 넘게 떨어진 것은 이 노선의 다른 구간이다.
+                    let Some(x) = found.min_by(|a, b| js::abs(*a).total_cmp(&js::abs(*b))).filter(|x| js::abs(*x) < 30.) else { continue };
                     open += 1;
                     if js::abs(x) > 0.3 {
                         off += 1;

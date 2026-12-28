@@ -4,7 +4,7 @@
 //! 옆 선로까지의 거리가 필요한 곳은 `Beside`로 두 선에서 재어 쓴다. docs/rail-map.md의 "선로마다 자기 중심선" 참고.
 use crate::course::Course;
 use crate::js;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
 
 /// 중심선의 한 줄: 거리, 자리, 방위(atan2(dz, dx)), 곡률(1/m, +는 오른쪽으로 돈다).
 #[derive(Clone, Copy, Debug)]
@@ -29,7 +29,10 @@ pub struct Centre {
     pub line: &'static str,
     pub road: &'static str,
     knots: Vec<Knot>,
+    /// 가까운 자리를 어림할 때 훑는 `LOOK`마다의 자리.
+    marks: OnceLock<Vec<[f64; 2]>>,
 }
+const LOOK: f64 = 40.;
 static ALL: LazyLock<Vec<Centre>> = LazyLock::new(|| read(include_str!("../../data/centrelines.txt")));
 /// 자료의 글을 읽는다. 앱에 싣지 않는 자료(data/centrelines-more.txt)는 시험이 이것으로 읽는다.
 pub fn read(text: &'static str) -> Vec<Centre> {
@@ -37,7 +40,7 @@ pub fn read(text: &'static str) -> Vec<Centre> {
     for line in text.lines().filter(|l| !l.starts_with('#')) {
         if let Some(name) = line.strip_prefix("@ ") {
             let (line, road) = name.split_once(' ').expect("a road without its line");
-            out.push(Centre { line, road, knots: vec![] });
+            out.push(Centre { line, road, knots: vec![], marks: OnceLock::new() });
             continue;
         }
         let mut row = line.split(' ').map(|v| v.parse::<f64>().expect("a number"));
@@ -54,6 +57,11 @@ pub fn centre(line: &str, road: &str) -> &'static Centre {
 /// 자료에 없을 수도 있는 선로.
 pub fn find(line: &str, road: &str) -> Option<&'static Centre> {
     ALL.iter().find(|c| c.line == line && c.road == road)
+}
+/// 한 방향 본선의 구간들. 땅 위로 여러 번 나오는 노선은 `down`, `down2`처럼 구간마다 나뉘어 있다.
+pub fn sections(line: &str, way: &str) -> Vec<&'static Centre> {
+    let part = |road: &str| road.strip_prefix(way).is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()));
+    ALL.iter().filter(|c| c.line == line && part(c.road)).collect()
 }
 impl Centre {
     pub fn length(&self) -> f64 {
@@ -81,13 +89,16 @@ impl Centre {
         let long = js::hypot(&[dx, dz]);
         Spot { x, z, dx: dx / long, dz: dz / long }
     }
-    /// 점에 가장 가까운 자리를 40 m 간격으로 어림한 거리.
+    /// 점에 가장 가까운 자리를 `LOOK` 간격으로 어림한 거리.
     pub fn nearest(&self, [x, z]: [f64; 2]) -> f64 {
-        let far = |s: f64| {
+        let spot = |s: f64| {
             let p = self.at(s);
-            js::hypot(&[p.x - x, p.z - z])
+            [p.x, p.z]
         };
-        js::through(0., self.length(), 40.).min_by(|a, b| far(*a).total_cmp(&far(*b))).expect("a road of no length")
+        let marks = self.marks.get_or_init(|| js::through(0., self.length(), LOOK).map(spot).collect());
+        let far = |[a, b]: [f64; 2]| (a - x) * (a - x) + (b - z) * (b - z);
+        let (i, _) = marks.iter().enumerate().min_by(|a, b| far(*a.1).total_cmp(&far(*b.1))).expect("a road of no length");
+        i as f64 * LOOK
     }
     /// 이 자리에서 도는 빠르기(1/m). 두 줄 사이에서는 고르게 바뀐다.
     pub fn bend(&self, s: f64) -> f64 {
@@ -109,8 +120,6 @@ const PITCH: f64 = 5.;
 const REACH: f64 = 200.;
 impl Beside {
     pub fn of(c: &Course, road: &Centre) -> Self {
-        /// 처음 찾을 때 중심선을 훑는 간격과, 끊긴 곳에서 다시 찾는 간격.
-        const LOOK: f64 = 40.;
         let marks: Vec<(f64, Spot)> = js::through(0., road.length(), LOOK).map(|s| (s, road.at(s))).collect();
         let nearest = |x: f64, z: f64| {
             let far = |p: &Spot| js::hypot(&[p.x - x, p.z - z]);
@@ -235,7 +244,12 @@ mod tests {
                 }
                 // 두 선로 노선의 중심선은 앱이 쓰지 않는 굴 안까지 이어져 있고, 거기에는 더 급한 곳이 있다. 땅 위의 옆 선로에는
                 // 분기기의 꺾임이 든다.
-                let least = if c.line.starts_with("gyeong") { 180. } else { 40. };
+                let least = match c.line {
+                    line if line.starts_with("gyeong") => 180.,
+                    // 경전철은 거리의 모퉁이를 30 m 언저리로 돈다.
+                    "Kb" | "KjD" => 25.,
+                    _ => 40.,
+                };
                 let used = open.get(c.line).is_none_or(|spots| spots.contains(&cell(p.x, p.z)));
                 assert!(!used || turn.abs() < 1. / least, "{} {} {s}: R {:.0}", c.line, c.road, 1. / turn);
                 before = p;
