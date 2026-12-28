@@ -337,11 +337,14 @@ pub fn power_mid(look: &Look) -> Shapes {
     power_lod(look, false)
 }
 fn power_lod(look: &Look, far: bool) -> Shapes {
+    power_at(look, far.then_some(super::pickup::NORMAL))
+}
+pub(super) fn power_at(look: &Look, wire: Option<f64>) -> Shapes {
     let m = mesh();
     power_shell(&m, look, false);
     shell(&m, finish(0.08, 0., 0., 93.), WHITE, [0.45, 6.], 0.014, false);
     TRUCKS.iter().for_each(|z| plain_bogie(&m, *z));
-    shell::distant_fittings(&m, far, look.srt);
+    shell::distant_fittings(&m, wire, look.srt);
     Shapes::pack(m, mesh(), mesh())
 }
 fn plain_bogie(m: &CoachMesh, z: f64) {

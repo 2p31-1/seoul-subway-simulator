@@ -12,6 +12,7 @@ mod ktx_cab;
 mod maeum;
 mod mugunghwa;
 mod parts;
+pub(crate) mod pickup;
 pub mod rig;
 mod sancheon;
 mod srt;

@@ -44,6 +44,9 @@ pub enum CarModel {
 impl CarModel {
     /// Only the body part is filled: glazing is opaque and there is no atlas.
     pub fn build(self) -> CoachGeometry {
+        self.build_at(None)
+    }
+    pub(super) fn build_at(self, wire: Option<f64>) -> CoachGeometry {
         // Forward lamps are distinguished from other lit surfaces.
         let m = &CoachMesh::new(false, false, false);
         m.surface.set(Some(|f| {
@@ -62,7 +65,7 @@ impl CarModel {
                 trailer(m, san, false, false);
                 m.bogie(9.35)
             }
-            Self::Emu { dragon, cab, pickup, turned } => super::emu_ktx::car(m, dragon, cab, pickup, turned),
+            Self::Emu { dragon, cab, pickup, turned } => super::emu_ktx::car(m, dragon, cab, pickup, turned, wire),
             Self::Locomotive => conventional::locomotive(m),
             Self::Coach => conventional::coach(m),
             Self::Tail => conventional::tail(m),
