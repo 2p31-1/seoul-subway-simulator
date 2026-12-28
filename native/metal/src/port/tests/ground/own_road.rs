@@ -168,6 +168,12 @@ fn there(c: &Course, built: &Stretch, d: f64) -> [bool; 3] {
     let rails = !["Kj", "Kn", "Kp"].contains(&train.code.as_str());
     let half = (train.gauge + 0.067) / 2.;
     let covers = |s: &[[f64; 2]; 2], x: f64| s[0][0] - 0.05 < x && s[1][0] + 0.05 > x;
+    // `x`에서의 높이.
+    let level = |s: &[[f64; 2]; 2], x: f64| {
+        let [[p, y], [q, v]] = *s;
+        let t = if q - p > 1e-6 { ((x - p) / (q - p)).clamp(0., 1.) } else { 1. };
+        y + (v - y) * t
+    };
     let (mut rail, mut tie) = (true, true);
     if rails {
         let heads = built.across(d, |m| m == Mat::CHROME);
@@ -180,10 +186,14 @@ fn there(c: &Course, built: &Stretch, d: f64) -> [bool; 3] {
             let beds = built.across(d - TIE + i as f64 / 4., |m| {
                 m == Mat::SLEEPER || m == Mat::CEMENT
             });
-            let under = |s: &&[[f64; 2]; 2]| s.iter().all(|p| (-0.6..-0.1).contains(&p[1]));
-            [-half, half]
-                .iter()
-                .all(|&x| beds.iter().filter(under).any(|s| covers(s, x)))
+            // 캔트가 있는 곳에서는 바닥이 레일과 함께 기운다. 두 레일의 머리를 잇는 선에서 잰다.
+            [-half, half].iter().all(|&x| {
+                let head = heads.iter().filter(|s| covers(s, x)).map(|s| level(s, x));
+                let head = head.filter(|y| y.abs() < CANT).fold(f64::NAN, f64::max);
+                let head = if head.is_nan() { 0. } else { head };
+                beds.iter()
+                    .any(|s| covers(s, x) && (-0.6..-0.1).contains(&(level(s, x) - head)))
+            })
         });
     }
     // 광명역 구내의 전차선은 역 모형이 그리고, 개화의 차량기지 쪽 끝에는 걸지 않는다.
