@@ -2047,7 +2047,13 @@ pub fn own_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     // 구일의 급행은 합쳐지지 않고 완행 밑을 비껴 지나므로 저마다 옮긴다.
     let least = if trunk && c.nearest(d).stop.code == "142" { 1. } else { 2.5 };
     let part = |far: f64| smoothstep(0.5, least, far);
-    let inner = [(near, laid[0], by[0] * part(near)), (far, laid[1], mix(by[2], by[1], part(far)))];
+    // 두 선로만 있는 천안~신창에서는 역의 대피선이다.
+    let loops = if trunk { [None; 2] } else { super::pairs::loops(c, d) };
+    let beside = |side: usize, by: f64, main: [f64; 2]| loops[side].map_or(by, |own| super::pairs::aside(laid[side], main, Some(own)));
+    let inner = [
+        (near, laid[0], beside(0, by[0] * part(near), [0.; 2])),
+        (far, laid[1], beside(1, mix(by[2], by[1], part(far)), [gap, by[2]])),
+    ];
     let inner = inner.into_iter().filter(|(away, ..)| *away > 0.5).map(|(_, x, by)| [x, x + by]);
     let up = (gap > 0.5).then_some([gap, gap + by[2]]);
     Some(std::iter::once([0.; 2]).chain(inner).chain(up).chain(yard).collect())
@@ -2089,18 +2095,20 @@ fn shifts(c: &Course) -> Vec<[f64; 3]> {
     }
     out
 }
-/// 경원선의 두 선로와, 역에서 그 사이에 있는 선로. 하행 쪽의 것은 잰 자리에 두고 상행 쪽의 것은 상행과 함께 옮긴다.
+/// 경원선의 두 선로와 역의 옆 선로. 옆 선로도 제 중심선에 놓고, 중심선이 없으면 그쪽 본선과 함께 옮긴다.
 fn gyeongwon_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     let gap = gap_at(c, d);
     let up = on_centre(c, d, GYEONGWON_UP, gap);
-    if up == gap {
+    let apart = |x: &f64| js::abs(*x) > 0.5 && js::abs(*x - gap) > 0.5;
+    let siding = Some(siding_at(c, d)).filter(apart);
+    // 셋째 선로가 하나뿐인 역에서 반대쪽 값은 그것을 거울에 비춘 것이고, 거기에 선로는 없다.
+    let far = Some(far_siding_at(c, d)).filter(apart).filter(|x| siding.is_none_or(|s| *x > s + 0.5) && third(c.nearest(d)).is_none());
+    if up == gap && siding.is_none() && far.is_none() {
         return None;
     }
-    let between = |x: &f64| *x > 0.5 && *x < gap - 0.5;
-    let siding = Some(siding_at(c, d)).filter(between);
-    // 셋째 선로가 하나뿐인 역에서는 그 자리가 이미 지도의 것이다.
-    let far = Some(far_siding_at(c, d)).filter(between).filter(|x| siding.is_some_and(|s| *x > s + 0.5) && third(c.nearest(d)).is_none());
-    let own = [Some([0.; 2]), Some([gap, up]), siding.map(|x| [x; 2]), far.map(|x| [x, x + up - gap])];
+    let loops = super::pairs::loops(c, d);
+    let beside = |x: f64, main: [f64; 2], side: usize| [x, x + super::pairs::aside(x, main, loops[side])];
+    let own = [Some([0.; 2]), Some([gap, up]), siding.map(|x| beside(x, [0.; 2], 0)), far.map(|x| beside(x, [gap, up - gap], 1))];
     Some(own.into_iter().flatten().collect())
 }
 /// 병점의 다섯 선로. 줄기는 완행이 서는 1번이고, 급행이 서는 2번이 경부2선의 하행 본선이다.

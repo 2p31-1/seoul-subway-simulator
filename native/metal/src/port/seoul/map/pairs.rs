@@ -64,12 +64,19 @@ const PART: [f64; 2] = [0.5, 2.5];
 struct Loops(Vec<[Option<Beside>; 2]>);
 impl Loops {
     fn of(c: &Course) -> Self {
-        let road = |name: &str, way: &str| find(&c.line.code, &format!("{name}-{way}")).map(|road| Beside::of(c, road));
+        // 1호선의 본선은 노선 둘이 나눠 달리므로 역의 옆 선로만 따로 묶었다.
+        let group = if matches!(c.line.code.as_str(), "K1" | "K1S") { "l1" } else { &c.line.code };
+        let road = |name: &str, way: &str| find(group, &format!("{name}-{way}")).map(|road| Beside::of(c, road));
         Self(c.stations.iter().map(|s| ["down", "up"].map(|way| road(&s.stop.name, way))).collect())
     }
 }
+/// 가장 가까운 역의 옆 선로가 제 중심선에서 있는 자리: 하행 쪽, 상행 쪽.
+pub fn loops(c: &Course, d: f64) -> [Option<f64>; 2] {
+    let roads = &c.memo.peek(|| Loops::of(c)).0[c.nearest(d).index];
+    [0, 1].map(|side| roads[side].as_ref().and_then(|road| road.at(d)))
+}
 /// 배치의 `x`에 있는 옆 선로를 옮길 거리. `main`은 그쪽 본선의 자리와 옮기는 거리, `own`은 중심선에서 잰 자리다.
-fn aside(x: f64, [main, by]: [f64; 2], own: Option<f64>) -> f64 {
+pub fn aside(x: f64, [main, by]: [f64; 2], own: Option<f64>) -> f64 {
     let Some(own) = own.filter(|own| js::abs(own - x) < FAR) else { return by };
     mix(by, own - x, smoothstep(PART[0], PART[1], js::abs(x - main)))
 }
@@ -155,7 +162,7 @@ mod tests {
     fn the_loops_beside_a_platform_keep_to_their_own_lines() {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let (mut seen, mut bad) = (0, vec![]);
-        for key in LINES {
+        for key in LINES.into_iter().chain(["K1", "K1S"]) {
             let [c, _] = db.trunk(key);
             let loops = Loops::of(&c);
             for (st, roads) in c.stations.iter().zip(&loops.0) {
