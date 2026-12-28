@@ -389,9 +389,14 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     };
     let Lamps { headlight, foglight } = lamps;
     let (position, target) = aimed(head + 0.33, head + 29., 2.6, 1.35);
-    // The beam of the real trains still shows the walls far ahead. It is as strong
-    // as before 8 m from the lamp and twice as strong at 100 m.
-    let decay = if WEB_LOOK { 1.23 } else { 0.95 };
+    // In a tunnel the beam of the real trains still shows the walls far ahead. It is
+    // as strong as before 8 m from the lamp and twice as strong at 100 m. In the
+    // open nothing returns the light. With the tunnel's value the masts and screen
+    // doors 20 to 100 m ahead burnt out to one white glow in the middle of the
+    // windscreen. Night footage from the front of Incheon Line 2 (CzhLxpfevx8, 762
+    // to 861 s) shows the near railing pale and the far one fading into the dark.
+    // An estimate.
+    let decay = if WEB_LOOK { 1.23 } else { mix(0.95, 1.6, if night { outside } else { 0. }) };
     let reach = js::pow(8., decay - 1.23);
     let lamp = Spot {
         color: palette.lamp,

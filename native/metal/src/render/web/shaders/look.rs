@@ -253,9 +253,16 @@ pub fn made(name: &str, base: impl Fn() -> Source) -> Option<Source> {
 /// 좌석 끝의 반투명 아크릴(`geometry::FROST`). 점무늬 유리와 달리 고르게 흐리고 정점의 색을 쓴다.
 /// 뒤의 좌석 색이 옅게 비친다. 객실 등이 꺼지면 함께 어두워진다.
 fn frost(text: &Arc<str>) -> String {
+    // 계기함 모서리의 비침이 유리의 아래부터 위 끝까지 이어져, 밤하늘을 배경으로 앞유리 가운데에
+    // 흰 세로줄이 떠 있었다. 계기함이 비칠 높이(지평선 아래)에만 남긴다.
+    let text = swap(
+        text,
+        "float boxEdge=1.0-smoothstep(.016,.048,abs(xy.x+.786));",
+        "float boxEdge=(1.0-smoothstep(.016,.048,abs(xy.x+.786)))*(1.0-smoothstep(.95,1.02,vHeight));",
+    );
     let dots = "    outgoingLight=mix(outgoingLight,vec3(.75,.758,.72),clamp(.13+.80*dots+lower,.0,.96));";
     swap(
-        text,
+        &text,
         dots,
         &format!(
             "{dots}
@@ -438,6 +445,14 @@ mod tests {
     fn seat_ends_have_frosted_glass() {
         let glass = patched("MeshStandardMaterial", "rail-v3-glass").unwrap();
         assert!(glass.fragment.contains("vRail.w>15.5"));
+    }
+
+    /// 계기함의 비침이 유리 위 끝까지 이어지면 밤하늘에 흰 세로줄이 뜬다.
+    #[test]
+    fn the_console_ghost_stays_low_on_the_windscreen() {
+        let glass = patched("MeshStandardMaterial", "rail-v3-glass").unwrap();
+        let ghost = glass.fragment.lines().find(|l| l.contains("float boxEdge=")).unwrap();
+        assert!(ghost.contains("vHeight"), "{ghost}");
     }
 
     #[test]
