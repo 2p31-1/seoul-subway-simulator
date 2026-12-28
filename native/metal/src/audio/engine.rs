@@ -93,6 +93,10 @@ pub(super) struct Engine {
     /// The current line and the previous one while it fades.
     speech: [Option<Player>; 2],
     radio: Set,
+    /// How much less than all of the PA is heard at the listener's place, and
+    /// at the end of the last block.
+    far: f32,
+    lost: f32,
     /// Lines which began (true) or ended.
     pub spoken: Vec<(u64, bool)>,
     held: bool,
@@ -133,6 +137,7 @@ impl Engine {
             Command::Ride(mixer) => {
                 let old = std::mem::replace(&mut self.mixer, mixer);
                 self.retired.extend(old.map(Retired::Mixer));
+                (self.far, self.lost) = (0., 0.);
             }
             Command::Frame(frame) => {
                 if let Some(mixer) = &mut self.mixer {
@@ -140,6 +145,7 @@ impl Engine {
                 }
             }
             Command::Around(around) => {
+                self.far = 1. - around.address as f32;
                 if let Some(mixer) = &mut self.mixer {
                     mixer.around(around);
                 }
@@ -206,15 +212,19 @@ impl Engine {
                 mixer.render(left, right);
             }
             self.motor_layer(left, right, bank);
-            if self.radio.duck == 0. {
+            if self.radio.duck == 0. && self.far == 0. && self.lost == 0. {
                 self.address(left, right);
             } else {
-                // In the cab the PA makes room for the control room.
+                // In the cab the PA makes room for the control room. Away from
+                // the train its lines run on unheard.
                 let (mut l, mut r) = ([0.; BLOCK], [0.; BLOCK]);
                 self.address(&mut l[..n], &mut r[..n]);
                 let level = 1. - self.radio.duck as f32;
-                for (out, x) in left.iter_mut().zip(&l).chain(right.iter_mut().zip(&r)) {
-                    *out += level * x;
+                const STEP: f32 = 1. / (0.08 * RATE);
+                for ((l, r), (x, y)) in left.iter_mut().zip(right.iter_mut()).zip(l.iter().zip(&r)) {
+                    self.lost += (self.far - self.lost).clamp(-STEP, STEP);
+                    *l += level * (1. - self.lost) * x;
+                    *r += level * (1. - self.lost) * y;
                 }
             }
             if let Some(message) = self.radio.mix(left, right) {

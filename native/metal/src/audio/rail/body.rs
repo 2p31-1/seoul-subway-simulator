@@ -47,14 +47,14 @@ impl Body {
         }
     }
 
-    pub fn render(&mut self, [left, right]: [&mut [f32]; 2], speed: f64, [outside, bridge]: [f64; 2], rate: f64) {
+    pub fn render(&mut self, [left, right]: [&mut [f32]; 2], speed: f64, [outside, bridge, walls]: [f64; 3], rate: f64) {
         // Standing, the machines below still shake the floor. The boom rises
         // to line speed; what rolls adds the rest.
         let run = unit(speed / 20.).powf(0.8);
         // The floor of a large bridge booms with it, also beside the train.
         let rolling = self.density * 0.8 * self.contact * run;
         let level = BRIDGE.map(|more| {
-            (1. - outside) * (0.2 * self.density + rolling) * (1. + more * bridge) + 0.5 * outside * bridge * rolling
+            (1. - outside) * (0.2 * self.density + walls * rolling) * (1. + more * bridge) + 0.5 * outside * bridge * rolling
         });
         let slew = 1. - (-1. / (rate * 0.03)).exp();
         let hum = HUM * (1. - 0.58 * outside);

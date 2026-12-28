@@ -670,6 +670,7 @@ impl Native {
             listener: Listener::at(world.audio_mode()),
             paused: game.stage != Stage::On && !(game.stage == Stage::Finish && game.sim.derailment.is_some()),
             volume: if p.muted { 0. } else { p.volume * world.view.audibility() * through(&game.sim.course, &world.view) },
+            chosen: if p.muted { 0. } else { p.volume },
             rate: game.rate,
             car: world.view.listener_car(),
             // On foot it is one of the `Neighbours`.

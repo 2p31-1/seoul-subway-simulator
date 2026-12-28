@@ -257,8 +257,9 @@ impl Surroundings {
             }
         }
         self.gates.render([&mut *l, &mut *r], pace);
-        let room = Room { tunnel: 0.75 * walls, platform: hall, outside: 1., opening: 0. };
-        self.space.process([&mut *l, &mut *r], &room, volume);
+        let room = Room { tunnel: 0.75 * walls, narrow: 0., platform: hall, outside: 1. };
+        self.space.echo([&mut *l, &mut *r], &room);
+        self.space.finish([&mut *l, &mut *r], [1., 0.], volume);
         for (out, x) in left.iter_mut().zip(l).chain(right.iter_mut().zip(r)) {
             *out += *x;
         }

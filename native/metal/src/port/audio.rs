@@ -47,8 +47,11 @@ pub fn radio_reach(mode: Mode, listener: Listener) -> f64 {
 pub struct Hearing {
     pub listener: Listener,
     pub paused: bool,
-    /// 0 to 1.
+    /// 0 to 1, less with the distance to the train.
     pub volume: f64,
+    /// The same without that, for the announcements: a line that began while
+    /// the viewer was elsewhere goes on in the train as loud as any other.
+    pub chosen: f64,
     /// Speed of the game.
     pub rate: f64,
     /// The selected coach.
@@ -146,7 +149,7 @@ impl Default for Frame {
 /// portal.
 pub fn acoustic_frame(sim: &Simulation, hearing: &Hearing) -> Frame {
     let course = &*sim.course;
-    let Hearing { listener, paused, volume, rate, car, passing, after, quiet } = *hearing;
+    let Hearing { listener, paused, volume, rate, car, passing, after, quiet, .. } = *hearing;
     let train = &course.line.train;
     let car = car.min((train.count as usize).max(1) - 1);
     let centre = course.car(sim.position, car as f64);
@@ -232,6 +235,8 @@ pub struct RailAudio {
     early: bool,
     /// When that has been done at this stop, in the time of the simulation.
     announced: Option<f64>,
+    /// As in `Hearing`, at the last call.
+    chosen: f64,
 }
 
 /// The leaves start to move so long after the doors are told to close.
@@ -272,7 +277,7 @@ impl RailAudio {
         if left <= voice + chime.unwrap_or(0.) {
             let lead = chime.map_or(0., |_| js::max(0., left - voice));
             self.announced = Some(sim.elapsed);
-            self.pa.say_after(lead, Occasion::Close, &state, hearing.volume, hearing.rate, now);
+            self.pa.say_after(lead, Occasion::Close, &state, hearing.chosen, hearing.rate, now);
             self.announce();
             if chime.is_some() {
                 self.commands.push(Command::Chime(sim.elapsed));
@@ -301,7 +306,7 @@ impl RailAudio {
     /// See `StationPa::upcoming`. Nothing while announcements are silent.
     pub fn upcoming(&self, sim: &Simulation) -> Vec<(String, String, f64)> {
         match self.latest {
-            Some(f) if f.volume > 0. && f.derailment.is_none() => self.pa.upcoming(&sim.state(), f.rate),
+            Some(f) if self.chosen > 0. && f.derailment.is_none() => self.pa.upcoming(&sim.state(), f.rate),
             _ => Vec::new(),
         }
     }
@@ -314,7 +319,8 @@ impl RailAudio {
     /// twenty times a second and when something changes.
     pub fn update(&mut self, sim: &Simulation, hearing: &Hearing, now: f64) {
         let silent = hearing.paused || sim.derailment.is_some();
-        self.pa.set_volume(if silent { 0. } else { hearing.volume });
+        self.chosen = hearing.chosen;
+        self.pa.set_volume(if silent { 0. } else { hearing.chosen });
         self.pa.advance(now);
         self.announce();
         self.send(acoustic_frame(sim, hearing));
@@ -336,7 +342,7 @@ impl RailAudio {
             // scene. The simulation returns to 1x at the start of this
             // sequence.
             if let Some(Frame { camera: listener, paused, volume, car, quiet, .. }) = self.latest {
-                let hearing = Hearing { listener, paused, volume, rate: 1., car, passing: f64::INFINITY, after: 0., quiet };
+                let hearing = Hearing { listener, paused, volume, chosen: self.chosen, rate: 1., car, passing: f64::INFINITY, after: 0., quiet };
                 self.update(sim, &hearing, now);
             }
             return;
@@ -357,7 +363,7 @@ impl RailAudio {
             _ => None,
         };
         if let (Some(occasion), Some(heard)) = (occasion, self.latest.filter(|f| !f.paused)) {
-            self.pa.say(occasion, &sim.state(), heard.volume, heard.rate, now);
+            self.pa.say(occasion, &sim.state(), self.chosen, heard.rate, now);
             self.announce();
         }
         let side = sim.course.door_side(sim.current_platform());
@@ -405,7 +411,7 @@ mod tests {
         use crate::seoul::network::{Database, departure};
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let hearing = Hearing {
-            listener: Listener::Passenger, paused: false, volume: 0.7, rate: 1., car: 0, passing: f64::INFINITY, after: 0., quiet: false,
+            listener: Listener::Passenger, paused: false, volume: 0.7, chosen: 0.7, rate: 1., car: 0, passing: f64::INFINITY, after: 0., quiet: false,
         };
         let voice = |lang: &str| Voice { id: lang.into(), name: lang.into(), lang: lang.into(), local: true, default: true };
         // The first stop lasts five seconds, which is too short for a chime.

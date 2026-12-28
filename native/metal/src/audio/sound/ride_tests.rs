@@ -76,6 +76,7 @@ fn hearing(listener: Camera) -> Hearing {
         listener,
         paused: false,
         volume: 0.74,
+        chosen: 0.74,
         rate: 1.,
         car: 0,
         passing: f64::INFINITY,
@@ -131,6 +132,26 @@ fn a_ride_without_voices_shows_captions() {
         "{:?}",
         ride.captions
     );
+}
+
+/// Outside the train the same line is not written either, and it is there
+/// again when one is back.
+#[test]
+fn captions_are_shown_in_the_train() {
+    use seoul_port::around::Around;
+    let mut ride = Ride::new(trip("K3", "옥수", None), Speech::default());
+    let h = hearing(Camera::Cab);
+    for tick in 0..60 * 4 {
+        if tick == 60 {
+            ride.sim.use_door();
+        }
+        // The caption comes after 1.9 s, see above.
+        let address = if (150..180).contains(&tick) { 0.1 } else { 1. };
+        ride.sound.around(Around { address, ..Around::default() });
+        ride.step(&h);
+    }
+    let shown: Vec<_> = ride.captions.iter().map(|c| (c.0, !c.1.is_empty())).collect();
+    assert!(matches!(shown[..], [(a, true), (b, false), (c, true), ..] if a < 2.1 && b == 2.5 && c == 3.), "{shown:?}");
 }
 
 /// iOS may take minutes to list its voices. The ride goes on without them

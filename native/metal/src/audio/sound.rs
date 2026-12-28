@@ -41,6 +41,8 @@ pub(crate) struct Sound {
     /// Announcements can be heard.
     voiced: Option<(u32, bool)>,
     caption: Vec<(Language, String)>,
+    /// The listener is in the train, where it is announced.
+    aboard: bool,
     /// How the lines went during the last `wait`.
     news: Vec<(u64, Progress)>,
     /// Interleaved stereo of an offline trip, and the seconds it should last.
@@ -85,6 +87,7 @@ impl Sound {
             captions: None,
             voiced: None,
             caption: Vec::new(),
+            aboard: true,
             news: Vec::new(),
             record: None,
             live: false,
@@ -135,6 +138,7 @@ impl Sound {
         ride.set_captions(self.captions, now);
         ride.set_early(true);
         self.ride = Some(ride);
+        self.aboard = true;
         self.voices = 0;
         self.looked = f64::NEG_INFINITY;
         self.introduce(now);
@@ -253,6 +257,8 @@ impl Sound {
     /// What is heard besides the train, before `mix`. Not in the notes: they
     /// are compared with the web game, which has none of it.
     pub fn around(&mut self, around: Around) {
+        // What leaks through an open door cannot be followed.
+        self.aboard = around.address >= 1.;
         if self.ride.is_some() {
             self.output.send([Command::Around(around)]);
         }
@@ -296,14 +302,14 @@ impl Sound {
     }
 
     /// What to show at the top of the screen when there is no voice, one
-    /// paragraph for each language.
+    /// paragraph for each language. Nothing away from the train.
     pub fn caption(&self) -> &[(Language, String)] {
-        &self.caption
+        if self.aboard { &self.caption } else { &[] }
     }
 
     /// The same with one line for each language.
     pub fn caption_text(&self) -> String {
-        let lines: Vec<_> = self.caption.iter().map(|c| c.1.as_str()).collect();
+        let lines: Vec<_> = self.caption().iter().map(|c| c.1.as_str()).collect();
         lines.join("\n")
     }
 

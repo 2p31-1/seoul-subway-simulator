@@ -655,6 +655,82 @@ fn screen_doors_keep_the_train_out() {
     assert!(train > quiet + 1.);
 }
 
+/// 6.4 dB(A) more below ground in a car of the Gyeongchun Line at 90 and
+/// 98 km/h, most of it above 400 Hz, and more in a narrow bore than in a wide
+/// tunnel (docs/seoul-audio.md).
+#[test]
+fn a_tunnel_sounds_unlike_the_open() {
+    use rail::{Around, Camera, Frame, Tunnel};
+    let play = |name: &str, camera: Camera, speed: f64, at: &dyn Fn(f64) -> Tunnel| {
+        let mut mixer = Mixer::new(f64::from(RATE), &Train { code: "K4", number: "", length: 20. });
+        let (mut left, mut right) = ([0.; 128], [0.; 128]);
+        let mut out = Vec::new();
+        for i in 0..12 * HZ / 128 {
+            let t = (i * 128) as f64 / f64::from(RATE);
+            if i % 16 == 0 {
+                let tunnel = at(t);
+                mixer.around(Around { volume: 0.74, away: camera == Camera::Exterior, tunnel, ..Default::default() });
+                mixer.frame(Frame { at: t, camera, speed, position: 1000. + speed * t, volume: 0.74, tunnel: tunnel.share > 0.5, ..Default::default() });
+            }
+            mixer.render(&mut left, &mut right);
+            out.extend(left.iter().zip(&right).flat_map(|(l, r)| [*l, *r]));
+        }
+        if let Some(dir) = std::env::var_os("AUDIO_WAV_DIR") {
+            std::fs::write(std::path::Path::new(&dir).join(format!("tunnel-{name}.wav")), sound::wav(&out)).unwrap();
+        }
+        let peak = out.iter().fold(0_f32, |a, x| a.max(x.abs()));
+        assert!(peak < 0.93, "{name} {peak}");
+        out.into_iter().step_by(2).collect::<Vec<f32>>()
+    };
+    let double = Tunnel { share: 1., narrow: 0.23, nose: true, ..Default::default() };
+    let bore = Tunnel { narrow: 0.72, round: 1., walled: 1., ..double };
+    let share = |b: &[(f32, f32)], from: f32, to: f32| b.iter().filter(|b| (from..to).contains(&b.0)).map(|b| b.1).sum::<f32>();
+    for (place, camera) in [("cab", Camera::Cab), ("saloon", Camera::Passenger), ("beside", Camera::Exterior)] {
+        let [open, wide, tight] = [("open", Tunnel::default()), ("double", double), ("bore", bore)]
+            .map(|(name, t)| play(&format!("{place}-{name}"), camera, 20., &|_| t)[4 * HZ..].to_vec());
+        let [a, b, c] = [&open, &wide, &tight].map(|x| loudness(x));
+        let (x, y) = (bands(&open), bands(&wide));
+        let more = |from, to| 10. * (share(&y, from, to) / share(&x, from, to)).log10();
+        let (low, high) = (more(50., 300.), more(800., 3000.));
+        println!("{place:7} {a:.1} dB(A), double {:+.1}, bore {:+.1}; below 300 Hz {low:+.1}, 0.8 to 3 kHz {high:+.1}", b - a, c - a);
+        assert!((5. ..9.5).contains(&(b - a)) && (0.8..3.7).contains(&(c - b)), "{place}: {a} {b} {c}");
+        assert!(high > low + 2., "{place}: {low} {high}");
+    }
+    // What stands still has no wheels to hear from the walls.
+    let [open, below] = [Tunnel::default(), bore].map(|t| loudness(&play("still", Camera::Passenger, 0., &|_| t)[4 * HZ..]));
+    assert!((below - open).abs() < 1., "{open} {below}");
+    // Into it after six seconds: no step, and it has changed within two.
+    let into = play("into", Camera::Cab, 20., &|t| Tunnel { share: ((t - 5.6) / 0.8).clamp(0., 1.), nose: t > 6., ..bore });
+    let level = |from: f64, to: f64| loudness(&into[(from * f64::from(RATE)) as usize..(to * f64::from(RATE)) as usize]);
+    let (before, during, after) = (level(3., 5.), level(5.8, 6.2), level(7.5, 9.5));
+    println!("into a bore {before:.1}, {during:.1}, {after:.1} dB(A)");
+    assert!(after > before + 6. && during > before && during < after + 1.5, "{before} {during} {after}");
+}
+
+/// Announcements run on while the viewer is outside, but are not heard there.
+#[test]
+fn the_announcements_stay_in_the_train() {
+    use rail::Around;
+    let mut engine = Engine::new();
+    let mut play = |commands: Vec<Command>| {
+        commands.into_iter().for_each(|c| engine.receive(c));
+        let mut out = vec![0.; HZ];
+        engine.render(&mut out, &local::Bank::default());
+        out.into_iter().step_by(2).collect::<Vec<f32>>()
+    };
+    let place = |address: f64| Command::Around(Around { address, ..Default::default() });
+    let cue = music::Source::Cue(Arc::new([vec![0.5; 5 * 24000], vec![0.5; 5 * 24000]]));
+    let aboard = play(vec![place(1.), Command::Music(music::Tune { id: 1, volume: 0.8, hz: 24000., source: cue })]);
+    let out = play(vec![place(0.)]);
+    let door = play(vec![place(0.1)]);
+    let back = play(vec![place(1.)]);
+    let last = |x: &[f32]| x[x.len() - 1];
+    assert!((last(&aboard) - 0.4).abs() < 1e-4 && last(&out) == 0., "{} {}", last(&aboard), last(&out));
+    assert!((last(&door) - 0.04).abs() < 1e-3 && (last(&back) - 0.4).abs() < 1e-3, "{} {}", last(&door), last(&back));
+    // It fades, so that nothing clicks.
+    assert!(out[10] > 0.38 && out.windows(2).chain(back.windows(2)).all(|w| (w[1] - w[0]).abs() < 0.001));
+}
+
 #[test]
 fn simulator_is_silent_unless_audio_is_requested() {
     // (simulator, SEOUL_MUTE, SEOUL_AUDIO)
