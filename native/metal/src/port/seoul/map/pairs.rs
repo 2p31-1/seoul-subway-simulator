@@ -4,6 +4,7 @@
 //! 굴 안의 지도는 어림으로 그린 선이라 쓰지 않는다. 앱의 자료와 지도의 판이 달라 멀리 떨어진 곳도 그대로 둔다.
 use super::centre::{Beside, across, find, sections};
 use super::l1::reference;
+use super::south::bends;
 use crate::course::{Course, MARGIN, STEP};
 use crate::js;
 use crate::lines::{Line, mix, smoothstep};
@@ -108,6 +109,9 @@ pub fn aside(x: f64, [main, by]: [f64; 2], own: Option<f64>) -> f64 {
     let Some(own) = own.filter(|own| js::abs(own - x) < FAR) else { return by };
     mix(by, own - x, smoothstep(PART[0], PART[1], js::abs(x - main)))
 }
+/// 지도의 꺾인 점을 피해 굽이를 정해 둔 대피선(south.rs의 `BENDS`)은 승강장 옆에서만 중심선을 따른다. 승강장 끝에서 옮긴 거리를
+/// 이만큼 나가는 동안 그쪽 본선이 옮긴 거리로 바꾸어, 정해 둔 굽이를 그대로 지난다.
+const LEAVE: f64 = 120.;
 /// 선로마다 `[배치의 자리, 땅 위의 자리]`. 옆 선로도 제 중심선에 놓고, 중심선이 없는 것은 그쪽 본선과 함께 옮긴다.
 pub fn places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     /// 상행을 옮길 거리와, 중심선을 쓰는 몫.
@@ -143,8 +147,18 @@ pub fn places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
         return None;
     }
     let loops = &c.memo.peek(|| Loops::of(c)).0[c.nearest(d).index];
+    let s = c.nearest(d);
+    let past = js::abs(d - s.d) - s.half;
+    let bent = past > 0. && bends(c, d);
     let loops = [(near, 0), (far, 1)].into_iter().filter_map(|(x, side)| {
         let x = x?;
+        if bent {
+            let end = s.d + js::sign(d - s.d) * s.half;
+            let from = if side == 0 { siding_at(c, end) } else { far_siding_at(c, end) };
+            let held = loops[side].as_ref().and_then(|road| road.at(end)).map(|own| own - from).filter(|by| js::abs(*by) < FAR);
+            let by = held.map_or(mains[side][1], |held| mix(held * weight, mains[side][1], smoothstep(0., LEAVE, past)));
+            return Some([x, x + by]);
+        }
         let own = loops[side].as_ref().and_then(|road| road.at(d)).map(|own| clear(x + (own - x) * weight, x, [[gap, gap + by], [0.; 2]][side]));
         Some([x, x + aside(x, mains[side], own)])
     });
