@@ -8,6 +8,8 @@ use crate::material::{mat, Mat};
 use crate::scene::geometry::{Batch, Sweep, HALF, P, PI, WHITE as NO_TINT};
 use crate::scene::open_station::{Apron, Bench};
 use crate::scene::ballast::ballast;
+use crate::scene::catenary::Overhead;
+use crate::scene::catenary_parts::{Glaze, Lod, Site, arm};
 use crate::scene::gwangmyeong_shell as shell;
 use crate::scene::gwangmyeong_yard::{CENTRE, MESSENGER, MOUTHS, PLACES, WIDTH, WIRE, axis, headwall, sides, terminal, zigzag};
 use crate::scene::boarding::Pose;
@@ -176,8 +178,10 @@ pub fn hall_wires(b: &Batch, &Layout { start, end, center, tracks }: &Layout) {
         let x = tracks[i as usize];
         let y = tracks[(i + 1.) as usize];
         let side = js::sign(y - x);
+        // 셔틀과 그 옆 선로를 드는 기둥은 둘의 사이에 선다(24779, 26505). 서쪽의 두 선로는 지도에서 3 m밖에 떨어져 있지
+        // 않아 기둥이 들어가지 않으므로 승강장 쪽에 남긴다.
         let q = if i == 0. {
-            y + side * 3.39
+            (x + y) / 2.
         } else {
             if i == 6. {
                 x - side * 3.39
@@ -189,13 +193,20 @@ pub fn hall_wires(b: &Batch, &Layout { start, end, center, tracks }: &Layout) {
             let d = center + j * 30.;
             b.pole(Mat::BASE, d, q, 3.25, 0.105, 6.94, 0x919495);
             for a in [x, y] {
-                let (h, a) = (height(a), held(a, j));
+                let (h, a, fast) = (height(a), held(a, j), !shuttle(a));
+                let roll = if fast { 0. } else { b.frame(d).roll * b.course.layout_sign(d) };
+                let (at, y) = (a - h * js::sin(roll), h * js::cos(roll));
+                let p = Overhead { axis: a, x: at, y, top: 6.19, feed: a, height: h, return_x: a, return_y: h, paired: false };
+                let (site, root) = (Site { b, d, lod: Lod::Near }, q + js::sign(a - q) * 0.1);
+                // 가운데의 고속 선로만 고속용 팔로 짐작했다. 셔틀의 휘는 팔은 26505에서 보인다.
+                if fast && i != 0. && arm::high_speed(&site, &p, root, 6.7, 0., Glaze::Ac) || arm::cantilever(&site, &p, root, 6.7, 0., Glaze::Ac) {
+                    continue;
+                }
                 b.rod(Mat::STEEL, b.coord(d, q, 6.48), b.coord(d, a, 6.48), 0.054, 0x858483, 0.095);
-                let roll = if a == tracks[0] || a == tracks[7] { b.frame(d).roll * b.course.layout_sign(d) } else { 0. };
                 b.rod(
                     Mat::STEEL,
                     b.coord(d, q, 5.9),
-                    b.coord(d, a - h * js::sin(roll), h * js::cos(roll) + 0.011),
+                    b.coord(d, at, y + 0.011),
                     0.026,
                     0x888688,
                     0.,

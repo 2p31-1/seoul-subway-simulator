@@ -9839,6 +9839,8 @@
 {"id": "masts-daegok-u", "route": "Kc", "dir": -1, "station": "대곡", "offset": -90, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 24872: 선로마다 틀 하나, 반대쪽. 셈한 자리, 그려 보지 않음"},
 {"id": "masts-gaehwa", "route": "K9", "dir": 1, "station": "개화", "offset": 20, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 39367, 7343: 격자 기둥과 빔 위의 틀. 셈한 자리, 그려 보지 않음"},
 {"id": "masts-sema-tunnel", "route": "K1S", "dir": -1, "station": "세마", "offset": 100, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 52853: 가운데 두 선로의 큰 틀과 바깥의 작은 틀. 셈한 자리, 그려 보지 않음"},
+{"id": "masts-gwangmyeong", "route": "K1G", "dir": 1, "station": "광명", "offset": -160, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 24779, 26505: 두 선로 사이의 기둥과 V자 팔. 셈한 자리, 그려 보지 않음"},
+{"id": "masts-gwangmyeong-u", "route": "K1G", "dir": -1, "station": "광명", "offset": 20, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 24779, 26505: 두 선로 사이의 기둥과 V자 팔. 셈한 자리, 그려 보지 않음"},
 {"id": "masts-sema", "route": "K1S", "dir": 1, "station": "세마", "offset": 250, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 52912: 속 찬 H형강 문형. 셈한 자리, 그려 보지 않음"},
 {"id": "masts-gyeyang", "route": "Ka", "dir": 1, "station": "계양", "offset": 200, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 41303: H형강 문형, 빔 위의 틀 둘. 셈한 자리, 그려 보지 않음"},
 {"id": "masts-jangam", "route": "K7", "dir": 1, "station": "장암", "offset": 0, "view": "free", "pitch": 12, "time": "12:00", "tags": ["masts"], "note": "사진 44960: 승강장 맞은편의 H형강 외기둥. 전주의 자리에 맞춤, 그려 보지 않음", "spot": [20, 0, 4.9], "yaw": 0, "fov": 70},
