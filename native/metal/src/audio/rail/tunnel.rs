@@ -132,7 +132,7 @@ impl Walls {
         let (from, to) = (envelope(self.since), envelope(self.since + dt));
         let n = left.len() as f64;
         for (i, (left, right)) in left.iter_mut().zip(right).enumerate() {
-            let level = 4.6 * (from + (to - from) * i as f64 / n);
+            let level = 14. * (from + (to - from) * i as f64 / n);
             let shared = random(&mut self.seed);
             for (out, poles) in [left, right].into_iter().zip(&mut self.push) {
                 let x = 0.75 * shared + 0.25 * random(&mut self.seed);
