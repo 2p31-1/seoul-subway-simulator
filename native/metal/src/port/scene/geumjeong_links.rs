@@ -3,7 +3,8 @@
 //! 노선의 장면에서도 그 선형에서 그리므로 같은 자리에 선다.
 use super::other_lines::mate_roads;
 use super::wayside::road_axes;
-use super::yard_joins::{Join, project};
+use super::way::gap_at;
+use super::yard_joins::{Join, project, rise_at};
 use crate::course::Course;
 use crate::js;
 use crate::lines::mix;
@@ -83,6 +84,17 @@ fn link(c: &Course, &(far, map): &(usize, &[[f64; 2]])) -> Option<Join> {
 }
 /// 4호선에서 본 건넘선의 자리. 1호선의 장면과 4호선의 장면이 같은 선형에서 얻는다.
 pub fn from_line_four(c: &Course, d: f64) -> Vec<f64> {
+    seen(c, d).into_iter().map(|s| s[0]).collect()
+}
+/// 4호선의 두 굴착 사이에서 건넘선이 지나는 자리, 그 레일이 이 열차의 레일보다 높은 만큼, 붙는 4호선의 선로 쪽(부호).
+/// 상행의 선형에서도 답한다.
+pub fn falls(c: &Course, d: f64) -> Vec<[f64; 3]> {
+    let Some(lane) = &c.track.lane else { return seen(c, d) };
+    let (h, at) = (&lane.course, lane.reference(d));
+    seen(h, at).into_iter().map(|[x, up, side]| [gap_at(h, at) - x, up - h.beside(at), -side]).collect()
+}
+/// 기준 선형에서 본 건넘선들의 자리, 높이, 붙는 쪽.
+fn seen(c: &Course, d: f64) -> Vec<[f64; 3]> {
     if c.line.code != "K4" || !c.line.shared || c.track.lane.is_some() {
         return vec![];
     }
@@ -102,7 +114,9 @@ pub fn from_line_four(c: &Course, d: f64) -> Vec<f64> {
         let [first, last] = [join.points[0][0], join.points[join.points.len() - 1][0]];
         if u >= first && u <= last {
             let q = o.place(u, super::yard_joins::join_offset(join, u) * o.layout_sign(u), 0.);
-            out.push(project(c, q.x, q.z, d).x);
+            let up = o.frame(u).y + rise_at(o, join, u) - p.y;
+            let side = if far_of(o, join) == Some(0) { -1. } else { 1. };
+            out.push([project(c, q.x, q.z, d).x, up, side]);
         }
     }
     out
@@ -175,6 +189,28 @@ mod tests {
             println!("건넘선 {i}: {:.0} m, 가장 급한 곳 R {:.0} m, 두 노선의 높이 차 {rise:.2} m", last - first, 1. / most);
             assert!(most < 1. / 110., "{i}: R {:.0}", 1. / most);
         }
+    }
+    /// 두 굴착 사이의 자갈판은 건넘선의 레일보다 낮아야 한다. 범계 쪽의 건넘선은 1호선의 높이에서 4호선의 높이로
+    /// 내려가므로, 1호선의 높이로 고른 판은 그것을 덮는다.
+    #[test]
+    fn the_links_come_down_from_line_one_to_line_four() {
+        let db = read();
+        let c = trunk(&db, "K4");
+        let st = c.stations.iter().find(|s| s.stop.name == "금정").unwrap().d;
+        let mut lowest = 0f64;
+        for out in js::upto(-380., -160., 5.) {
+            let d = st + out * c.dir;
+            let Some(first) = crate::scene::other_lines::between_level(&c, d) else { continue };
+            for [x, up, side] in falls(&c, d) {
+                assert!(side > 0. || up < first + 0.05 && up > -0.7, "{out}: {up} {first}");
+                assert!((side < 0.) == (x < gap_at(&c, d) / 2.), "{out}: {x} {side}");
+                if side < 0. {
+                    lowest = js::min(lowest, up - first);
+                }
+            }
+        }
+        println!("1호선보다 가장 낮은 건넘선 {lowest:.2} m");
+        assert!(lowest < -0.8);
     }
     /// 4호선은 건넘선이 붙는 동안 1호선과 거의 같은 높이로 평평하고(범계 쪽 끝만 0.35 m 낮다), 1호선 위를 넘는 자리에서는 열차와 전차선이 지날 만큼 높다.
     #[test]
