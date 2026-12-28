@@ -54,6 +54,7 @@ pub static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
     let mut library: Library = serde_json::from_str(include_str!("three.json")).expect("three.js shaders");
     super::look::chunks(&mut library.chunks);
     super::lean::chunks(&mut library.chunks);
+    library.sky = super::look::sky(library.sky);
     library
 });
 

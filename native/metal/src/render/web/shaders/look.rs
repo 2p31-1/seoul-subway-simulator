@@ -101,6 +101,25 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
     );
 }
 
+/// 낮 하늘에서 해 둘레와 지평선이 넓게 하얗게 날아가지 않도록 밝은 쪽을 누른다. 어두운 파란 하늘과 해
+/// 자체는 그대로다. 배경에만 쓰고, 반사와 빛은 원래 파노라마를 읽는다. 열차 앞에서 찍은 낮의 영상 287장에서
+/// 밝은 쪽 10%의 경계는 216인데 앱은 240을 넘었다. 값은 톤 곡선으로 셈한 어림이다.
+pub fn sky(source: Source) -> Source {
+    let fragment = swap(&source.fragment, "uniform sampler2D tEquirect;", "uniform sampler2D tEquirect;\n\t\t\t\tuniform float bright;");
+    let fragment = swap(
+        &fragment,
+        "gl_FragColor = texture2D( tEquirect, sampleUV );",
+        "gl_FragColor = texture2D( tEquirect, sampleUV );
+\t\t\t\t\tfloat light = dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+\t\t\t\t\tif ( bright > 0.5 && light > 0.15 ) {
+\t\t\t\t\t\tfloat held = 0.15 + ( light - 0.15 ) / ( 1.0 + ( light - 0.15 ) / 0.3 );
+\t\t\t\t\t\tfloat disc = clamp( ( light - 60.0 ) / 1940.0, 0.0, 1.0 );
+\t\t\t\t\t\tgl_FragColor.rgb *= mix( held, light, disc * disc ) / light;
+\t\t\t\t\t}",
+    );
+    Source { fragment: fragment.into(), ..source }
+}
+
 /// 넓은 면의 옅은 얼룩. 길이와 세기는 `seoul-port`의 `stain.rs`가 정한다. 자리는 카메라가 아니라 땅에
 /// 고정된다. 높이를 비스듬히 더해 벽에서도 줄로 늘어나지 않고, 위아래로 겹친 바닥의 무늬도 다르다.
 /// 화질 낮음은 해의 그림자가 없는 변형을 쓰므로 이 셈도 함께 빠진다.

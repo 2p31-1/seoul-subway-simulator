@@ -2302,7 +2302,7 @@ impl Renderer {
                 return None;
             }
             let height = view.texture().height();
-            let cube = self.filters.sky(&mut self.gpu, encoder, &view, height);
+            let cube = self.filters.sky(&mut self.gpu, encoder, &view, height, id == DAY);
             self.skies.insert(id, cube);
             if id >= NATIVE {
                 self.drop_flat(id);
