@@ -300,6 +300,7 @@ impl Renderer {
     pub fn frame(&mut self, f: &Frame, output: [u32; 2]) -> Stats {
         self.weather(f);
         self.grade = f.grade;
+        self.set_plain(f.low);
         let l = f.lighting;
         let background = match l.backdrop {
             Backdrop::Day => Background::Texture { texture: DAY },
