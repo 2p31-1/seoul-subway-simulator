@@ -8,6 +8,8 @@ use crate::scene::geometry::random;
 use crate::texture::Texture;
 use std::sync::Arc;
 
+pub(super) mod maps;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LightMode {
     Day,
