@@ -20,6 +20,14 @@ pub fn lighting_mode(choice: Option<LightMode>, time: f64) -> LightMode {
         return choice;
     }
     let local = time + 32400000.;
+    if !WEB_LOOK {
+        // 서울의 가로등은 해가 진 뒤 곧 켜진다. 해가 6도 아래로 내려오면 저녁, 지평선 밑 5도를 지나면 밤이다.
+        return match sun_height(time) {
+            h if h > 6. => LightMode::Day,
+            h if h > -5. => LightMode::Dusk,
+            _ => LightMode::Night,
+        };
+    }
     let minutes = (local / 60000.).floor().rem_euclid(1440.);
     let hour = (minutes / 60.).floor() + minutes % 60. / 60.;
     let k = js::cos((month(local) as f64 - 0.12) * js::PI / 6.);
@@ -31,6 +39,22 @@ pub fn lighting_mode(choice: Option<LightMode>, time: f64) -> LightMode {
     } else {
         LightMode::Day
     }
+}
+/// 서울(북위 37.55도, 동경 127도)에서 본 해의 높이. 도로 센다. `time`은 1970년부터의 밀리초다.
+/// 적위와 균시차의 어림식이라 0.5도쯤 틀릴 수 있다. 대기의 굴절은 넣지 않는다.
+fn sun_height(time: f64) -> f64 {
+    let days = time / 86400000.;
+    // 2000년 1월 1일부터 센 한 해의 몇 분의 몇.
+    let year = (days - 10957.) / 365.2425;
+    let turn = 2. * js::PI;
+    let tilt = -23.44 * js::cos(turn * (year + 10. / 365.2425));
+    let b = turn * (year - 81. / 365.2425);
+    let slip = 9.87 * js::sin(2. * b) - 7.53 * js::cos(b) - 1.5 * js::sin(b);
+    let hour = ((days - days.floor()) * 1440. + slip + 4. * 127.) / 4. - 180.;
+    let rad = js::PI / 180.;
+    let (lat, tilt) = (37.55 * rad, tilt * rad);
+    let up = js::sin(lat) * js::sin(tilt) + js::cos(lat) * js::cos(tilt) * js::cos(hour * rad);
+    up.clamp(-1., 1.).asin() / rad
 }
 /// `getUTCMonth()` of a time in milliseconds.
 fn month(ms: f64) -> i64 {
@@ -365,5 +389,39 @@ fn the_sheets_of_a_dark_pane_are_seen_from_one_side() {
         for m in [kit.material(key), kit.vertex_material(key)] {
             assert_eq!((m.side, m.transparent, m.polish), (crate::material::Side::Front, true, 1.), "{}", m.name);
         }
+    }
+}
+
+#[cfg(test)]
+mod daylight {
+    use super::*;
+
+    /// 해가 뜨고 지는 때에 저녁이고, 그 앞뒤로 낮과 밤이다. 2026년 서울의 일출은 6월 15일 5시 11분과
+    /// 12월 15일 7시 39분, 일몰은 19시 52분과 17시 15분이다.
+    #[test]
+    fn the_evening_follows_the_sun_over_seoul() {
+        use LightMode::{Day, Dusk, Night};
+        if WEB_LOOK {
+            return;
+        }
+        // 2026년 6월 15일과 12월 15일 0시(한국 표준시)의 밀리초.
+        let (june, december) = (1781449200000., 1797260400000.);
+        for (day, hour, minute, mode) in [
+            (june, 4, 0, Night),
+            (june, 5, 10, Dusk),
+            (june, 6, 10, Day),
+            (june, 19, 0, Day),
+            (june, 19, 50, Dusk),
+            (june, 21, 0, Night),
+            (december, 6, 30, Night),
+            (december, 7, 40, Dusk),
+            (december, 12, 0, Day),
+            (december, 17, 10, Dusk),
+            (december, 18, 10, Night),
+        ] {
+            let time = day + f64::from(hour * 60 + minute) * 60000.;
+            assert_eq!(lighting_mode(None, time), mode, "{day} {hour}:{minute}");
+        }
+        assert_eq!(lighting_mode(Some(Night), june + 43200000.), Night);
     }
 }
