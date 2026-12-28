@@ -41,6 +41,13 @@ impl Warp {
     /// 선로마다 `[배치의 자리, 땅 위의 자리]`. 첫째가 이 선형 자신의 선로다. 한 선로로 모이는 곳에서는 바깥 선로가 안쪽
     /// 선로와 함께 옮겨지고, 땅에서 두 선로의 순서가 뒤집히지는 않는다. 배치에서 겹친 선로는 먼저 적은 것이 안쪽이다.
     pub fn new(roads: &mut [[f64; 2]]) -> Self {
+        Self::laid(roads, LEAST)
+    }
+    /// 높이가 다른 선로가 위아래로 비껴 지나는 곳. 땅에서는 두 선로가 얼마든지 가까워지므로 사이의 하한을 두지 않는다.
+    pub fn crossing(roads: &mut [[f64; 2]]) -> Self {
+        Self::laid(roads, 0.)
+    }
+    fn laid(roads: &mut [[f64; 2]], least: f64) -> Self {
         let Some(&own) = roads.first() else { return Self::default() };
         assert!(roads.len() <= ROADS, "too many roads in one section");
         roads[1..].sort_by(|a, b| (a[0] - own[0]).abs().total_cmp(&(b[0] - own[0]).abs()));
@@ -55,7 +62,7 @@ impl Warp {
             // 땅에서 더 벌어져 있으면 배치의 두 배까지는 그만큼 떨어진 것으로 본다.
             let far = js::max(apart, js::min(2. * apart, (to - there) * side));
             let by = mix(there - near, to - at, smoothstep(TOGETHER[0], TOGETHER[1], far));
-            [at, there + side * js::max((at + by - there) * side, LEAST * apart)]
+            [at, there + side * js::max((at + by - there) * side, least * apart)]
         };
         for i in k + 1..roads.len() {
             roads[i] = beside(roads[i], roads[i - 1], 1.);
@@ -92,7 +99,7 @@ impl Warp {
                 (out.at[j], out.by[j]) = (self.at[i], self.by[i]);
             } else {
                 let at = f64::from(more.at[j]);
-                (out.at[j], out.by[j]) = (more.at[j], if n == 0 { 0. } else { (self.read(at, 0, 1) - at) as f32 });
+                (out.at[j], out.by[j]) = (more.at[j], if n == 0 { 0. } else { (self.read(at) - at) as f32 });
             }
         }
         out.at[..m].windows(2).all(|w| w[0] <= w[1]).then_some(out)
@@ -145,14 +152,14 @@ impl Warp {
             }
         })
     }
-    /// 꺾은선에서 `from`의 값이 `v`인 자리의 `to` 값.
-    fn read(&self, v: f64, from: usize, to: usize) -> f64 {
+    /// 배치의 자리 `v`가 땅에서 놓이는 자리.
+    fn read(&self, v: f64) -> f64 {
         let mut last: Option<[f64; 2]> = None;
         for p in self.points() {
-            if v <= p[from] {
+            if v <= p[0] {
                 let Some(q) = last else { return v };
-                let run = p[from] - q[from];
-                return if run > 1e-9 { mix(q[to], p[to], (v - q[from]) / run) } else { p[to] };
+                let run = p[0] - q[0];
+                return if run > 1e-9 { mix(q[1], p[1], (v - q[0]) / run) } else { p[1] };
             }
             last = Some(p);
         }
@@ -163,14 +170,30 @@ impl Warp {
         if self.roads == 0 {
             return x;
         }
-        self.turn * (self.read(self.axis + self.turn * x, 0, 1) - self.read(self.axis, 0, 1))
+        self.turn * (self.read(self.axis + self.turn * x) - self.read(self.axis))
+    }
+    /// 땅의 자리 `v`를 배치의 자리로. 두 선로가 위아래로 겹친 곳에서는 답이 여럿이라, 제 선로에 가장 가까운 것을 쓴다.
+    fn unfold(&self, v: f64) -> f64 {
+        let roads = &self.at[..self.roads as usize];
+        let away = |x: f64| roads.iter().map(|at| (x - f64::from(*at)).abs()).fold(f64::INFINITY, js::min);
+        let (mut best, mut last) = (None::<f64>, None::<[f64; 2]>);
+        for p in self.points() {
+            if let Some(q) = last.filter(|q| q[1] < p[1] && q[1] <= v && v <= p[1]) {
+                let x = mix(q[0], p[0], (v - q[1]) / (p[1] - q[1]));
+                if best.is_none_or(|y| away(x) < away(y) - 1e-9) {
+                    best = Some(x);
+                }
+            }
+            last = Some(p);
+        }
+        best.unwrap_or(v)
     }
     /// `onto`의 반대. 땅에서 잰 거리를 배치의 좌표로 되돌린다.
     pub fn flat(&self, x: f64) -> f64 {
         if self.roads == 0 {
             return x;
         }
-        self.turn * (self.read(self.read(self.axis, 0, 1) + self.turn * x, 1, 0) - self.axis)
+        self.turn * (self.unfold(self.read(self.axis) + self.turn * x) - self.axis)
     }
 }
 
@@ -204,6 +227,19 @@ mod tests {
                 last = y;
             }
         }
+    }
+    /// 구일의 승강장 끝에서 급행 하행은 고가의 완행 밑으로 1 m까지 다가간다.
+    #[test]
+    fn a_road_under_another_keeps_to_its_own_line() {
+        let roads = [[0., 0.], [5.1, 1.03], [15.6, 11.5], [20.4, 16.]];
+        let w = Warp::crossing(&mut roads.clone());
+        for [at, to] in roads {
+            assert!((w.onto(at) - to).abs() < 1e-5 && (w.flat(to) - at).abs() < 1e-5, "{at}: {} {}", w.onto(at), w.flat(to));
+            for rail in [-0.75, 0.75] {
+                assert!((w.onto(at + rail) - to - rail).abs() < 1e-5, "{at} {rail}");
+            }
+        }
+        assert!((Warp::new(&mut roads.clone()).onto(5.1) - LEAST * 5.1).abs() < 1e-5);
     }
     #[test]
     fn a_road_that_joins_another_moves_without_a_step() {

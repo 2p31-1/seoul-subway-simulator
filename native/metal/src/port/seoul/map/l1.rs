@@ -2289,6 +2289,11 @@ fn mains_below(c: &Course, d: f64) -> bool {
     let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).map(|s| s.d);
     at("136").zip(at("138")).is_some_and(|(from, to)| d > from + 460. && d < to)
 }
+/// 구일의 구로 쪽. 급행 하행이 고가의 완행 하행 밑을 비껴 지나, 승강장 끝에서 벌써 1 m까지 다가간다.
+pub fn crosses(c: &Course, d: f64) -> bool {
+    let st = c.nearest(d);
+    reference(c) && c.line.code == "K1" && st.stop.code == "142" && d < st.d
+}
 /// 역의 배치는 승강장의 것이므로 곧게 두고, 승강장을 벗어나면서 OSM의 간격으로 옮겨 간다.
 /// 0이면 역의 배치, 1이면 OSM이다.
 fn open(c: &Course, d: f64) -> f64 {

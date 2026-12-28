@@ -312,7 +312,7 @@ pub fn warps(c: &Course) -> Option<Arc<[Warp]>> {
         let sign = c.layout_sign(at(i));
         let mut roads = l1::own_places(c, at(i)).or_else(|| pairs::places(c, at(i)))?;
         roads.iter_mut().flatten().for_each(|x| *x *= sign);
-        Some(Warp::new(&mut roads))
+        Some(if l1::crosses(c, at(i)) { Warp::crossing(&mut roads) } else { Warp::new(&mut roads) })
     };
     let out: Vec<Warp> = (0..c.samples()).map(|i| own(i).unwrap_or_default()).collect();
     out.iter().any(Warp::moves).then(|| out.into())
