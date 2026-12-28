@@ -534,11 +534,14 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
 }
 
 impl Lighting {
-    /// How bright the walls of the cab are, 0 to 1, by its own lamp or by what falls
-    /// in through the windows: the day, or the lamps of a platform. That drivers run
-    /// with the lamp off at night and in tunnels is an estimate.
-    pub fn cab(&self, day: LightMode, lamp: bool) -> f64 {
-        if lamp || WEB_LOOK {
+    /// How bright the walls of a cab are, 0 to 1, whose own lamp is out: by the day,
+    /// the lamps of a platform and the headlamps of a train that comes the other way.
+    /// Drivers run with the lamp out at night and in tunnels, or they would not see
+    /// the line for the reflections in the windscreen (the user, 2026-12-28). The
+    /// panes to the saloon are covered or dark in every fleet and let nothing in.
+    /// How much each adds is an estimate.
+    pub fn cab(&self, day: LightMode, eye: Vector3) -> f64 {
+        if WEB_LOOK {
             return 1.;
         }
         let sky = match day {
@@ -546,7 +549,14 @@ impl Lighting {
             LightMode::Dusk => 0.5,
             LightMode::Night => 0.,
         };
-        js::max(self.outside * sky, 0.2 * self.station)
+        let beam = if self.beam.intensity > 0. {
+            let p = self.beam.position;
+            let far = js::pow(js::pow(p.x - eye.x, 2.) + js::pow(p.y - eye.y, 2.) + js::pow(p.z - eye.z, 2.), 0.5);
+            0.2 * (1. - smoothstep(15., 110., far))
+        } else {
+            0.
+        };
+        js::max(self.outside * sky, js::max(0.2 * self.station, beam))
     }
     /// `Traffic.beam` as of this frame.
     pub fn oncoming(&mut self, beam: Option<Beam>) {

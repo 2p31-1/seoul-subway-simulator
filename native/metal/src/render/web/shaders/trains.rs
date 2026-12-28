@@ -5,8 +5,8 @@ use super::skins::Skin;
 pub const SKINS: &[Skin] = &[Skin { key: "rail-v3-body", patch }];
 
 const EDITS: [(&str, &str); 8] = [
-    ("uniform vec2 railPower;", "uniform vec2 railPower;\n        uniform vec2 railCab;"),
-    // 운전실 등(railCab.x)이 꺼지면 벽과 천장은 계기에서 나오는 푸른 빛만 받는다. railCab.y는 뒷벽의 자리다.
+    ("uniform vec2 railPower;", "uniform vec2 railPower;\n        uniform vec3 railCab;"),
+    // 운전실이 어두우면(railCab.x) 벽과 천장은 계기에서 나오는 푸른 빛만 받는다. railCab.y는 뒷벽의 자리다.
     // 스스로 빛나는 단추와 등은 그대로다. 밝기는 어림이다.
     (
         "  if(lumen>.13&&abs(coat-14.0)>.25&&railPower.x<1.0){",

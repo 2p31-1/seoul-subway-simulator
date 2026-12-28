@@ -660,8 +660,8 @@ impl Train {
             self.coatings.power_route(kit);
         }
     }
-    /// How bright the walls of the cab are.
-    pub fn light_cab(&mut self, kit: &Surfaces, level: f64) {
+    /// `Motion::cab` of the coatings.
+    pub fn light_cab(&mut self, kit: &Surfaces, level: [f64; 2]) {
         if self.coatings.state.cab != level {
             self.coatings.state.cab = level;
             self.coatings.apply(kit);

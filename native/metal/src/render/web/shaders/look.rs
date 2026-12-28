@@ -251,7 +251,7 @@ pub fn made(name: &str, base: impl Fn() -> Source) -> Option<Source> {
     Some(Source { vertex: vertex.into(), fragment: fragment.into(), ..base })
 }
 
-const CAB: (&str, &str) = ("uniform vec2 railPower;", "uniform vec2 railPower;\n        uniform vec2 railCab;");
+const CAB: (&str, &str) = ("uniform vec2 railPower;", "uniform vec2 railPower;\n        uniform vec3 railCab;");
 /// 운전실 등이 꺼지면 벽의 안내문은 어둡고, 운전대의 눈금판은 뒷불빛만 남고, 화면은 조금 낮춘다.
 /// 밖에서 보는 행선기는 그대로다. 밝기는 어림이다.
 fn cab_prints(text: &Arc<str>) -> String {
@@ -280,7 +280,29 @@ fn frost(text: &Arc<str>) -> String {
     let text = swap(
         &text,
         "  if(windscreen&&outside>.5) {",
-        "  if(!windscreen&&outside<.1&&vCar.z<railCab.y)outgoingLight*=mix(.06,1.0,railCab.x);\n  if(windscreen&&outside>.5) {",
+        "  if(!windscreen&&outside<.1&&vCar.z<railCab.y)outgoingLight*=mix(.06,1.0,railCab.x);
+  if(windscreen&&outside<.5&&railCab.z>0.0&&railCab.y>-railSize.z&&r.z>.05){
+    // 밤에 운전실 등을 켜면 안벽과 천장, 등이 앞유리에 비쳐 밖이 잘 보이지 않는다. 세기는 어림이다.
+    float back=(railCab.y-vCar.z)/r.z;
+    float wall=(railSize.x-.12-sign(r.x)*vCar.x)/max(.01,abs(r.x));
+    float roof=(2.12-vHeight)/max(.01,r.y);
+    vec3 hit=vec3(vCar.xy,vHeight)+min(back,min(wall,roof))*vec3(r.xy,r.y);
+    vec3 room=vec3(.42,.42,.39);
+    if(back<min(wall,roof)){
+      // 뒷벽의 문과 어두운 창, 그 앞에 앉은 기관사의 그늘.
+      float door=max(smoothstep(.29,.31,abs(hit.x)),smoothstep(1.86,1.9,hit.z));
+      room*=mix(.8,1.0,door);
+      room*=mix(1.0,.18,(1.0-smoothstep(.13,.16,abs(hit.x)))*(1.0-smoothstep(.3,.33,abs(hit.z-1.42))));
+    }else if(roof<wall){
+      vec2 tube=abs(vec2(hit.x,vCar.z+roof*r.z-railCab.y+.75))-vec2(.3,.07);
+      room+=vec3(2.2)*(1.0-smoothstep(.0,.05,max(tube.x,tube.y)));
+    }else room*=.86;
+    room*=smoothstep(.72,1.0,hit.z);
+    float veil=railCab.z*(.26+.3*graze);
+    outgoingLight=mix(outgoingLight*diffuseColor.a,room,veil)/max(.01,diffuseColor.a+veil*(1.0-diffuseColor.a));
+    diffuseColor.a+=veil*(1.0-diffuseColor.a);
+  }
+  if(windscreen&&outside>.5) {",
     );
     let text = swap(
         &text,

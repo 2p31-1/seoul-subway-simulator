@@ -45,8 +45,8 @@ pub struct Motion {
     pub motion: [f64; 4],
     /// Share of the lights on the mains, and of the battery lamps.
     pub power: [f64; 2],
-    /// How bright the walls of the cab are, 0 to 1.
-    pub cab: f64,
+    /// How bright the walls of the cab are, and how far they show in the windscreen, 0 to 1.
+    pub cab: [f64; 2],
 }
 /// Keys in the order of `geometry::KINDS`. The shadow pass uses the program
 /// "rail-depth" with the uniforms of the body.
@@ -80,7 +80,7 @@ pub fn make_coatings(kit: &Surfaces, id: &str, spec: &TrainSpec, canvases: &Canv
     // The last one turns the cards of a coach by so many places. Seoul sheets
     // keep the marks and numbers of the body among them, which stay put.
     let card = if code.starts_with('K') { 0. } else { 1. };
-    let state = Motion { doors: [0.; 2], headlamps: [1., 0.], travel: 0., motion: [0., 0., 0., card], power: [1., 0.], cab: 1. };
+    let state = Motion { doors: [0.; 2], headlamps: [1., 0.], travel: 0., motion: [0., 0., 0., card], power: [1., 0.], cab: [1., 0.] };
     let plug = if code == "Ko" {
         spec.door_width + 0.039
     } else if super::doorway::plug(code) {
@@ -143,7 +143,7 @@ pub fn make_coatings(kit: &Surfaces, id: &str, spec: &TrainSpec, canvases: &Canv
         ("railBays", out.bays().to_vec().into()),
         ("railMotion", state.motion.to_vec().into()),
         ("railPower", state.power.to_vec().into()),
-        ("railCab", vec![state.cab, cab_back].into()),
+        ("railCab", vec![state.cab[0], cab_back, state.cab[1]].into()),
         ("railNoise", (&*GRAIN).into()),
         ("railSize", size.into()),
         ("railSeat", seat.into()),
@@ -199,7 +199,7 @@ impl Coatings {
     /// Hand this frame's numbers to the renderer.
     pub fn apply(&self, kit: &Surfaces) {
         let bays = self.bays();
-        let cab = [self.state.cab, self.cab_back];
+        let cab = [self.state.cab[0], self.cab_back, self.state.cab[1]];
         let moving: [&[f64]; 6] = [&self.state.doors, &self.state.headlamps, &bays, &self.state.motion, &self.state.power, &cab];
         for key in self.keys {
             kit.edit(key, false, |m| {

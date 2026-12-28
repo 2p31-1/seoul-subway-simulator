@@ -1140,7 +1140,7 @@ impl Game {
             Action::CabLamp => {
                 let on = !s.cab_lamp();
                 s.cab_switch = Some(on);
-                self.toast(if on { "운전실 등 켜짐" } else { "운전실 등 꺼짐" }, 1200.);
+                self.toast(if on { "운전실 실내등 켜짐" } else { "운전실 실내등 꺼짐" }, 1200.);
             }
             Action::Wiper => {
                 let speed = scene.wiper(true);
