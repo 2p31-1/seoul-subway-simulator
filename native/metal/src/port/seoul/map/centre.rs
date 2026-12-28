@@ -279,8 +279,9 @@ mod tests {
             "P155" => vec![("main2-down", |_, _| 0.), ("main1-down", |c, d| suwon_yard(c, d).unwrap()[1]), ("main1-up", |c, d| suwon_yard(c, d).unwrap()[2]), up],
             // 완행은 1번에 서고 급행이 2번의 본선에 선다.
             "P157" => vec![("byeongjeom-1", |_, _| 0.), ("main1-down", |c, d| passing_mains(c, d).unwrap()[0]), ("main1-up", |c, d| passing_mains(c, d).unwrap()[1]), up],
-            // 두정부터는 완행만 이 줄기를 달리고, 옆 선로는 역마다 따로 잰 대피선이다.
-            "P168" | "P169" | "P170" | "P171" | "P172" | "P173" | "P174" | "P175" | "P176" | "P177" => vec![("main2-down", |_, _| 0.), up],
+            "P168" => vec![("main2-down", |_, _| 0.), ("main1-down", |c, d| passing_mains(c, d).unwrap()[0]), ("main1-up", |c, d| passing_mains(c, d).unwrap()[1]), up],
+            // 천안부터는 완행만 이 줄기를 달리고, 옆 선로는 역마다 따로 잰 대피선이다.
+            "P169" | "P170" | "P171" | "P172" | "P173" | "P174" | "P175" | "P176" | "P177" => vec![("main2-down", |_, _| 0.), up],
             _ => vec![("main2-down", |_, _| 0.), ("main1-down", |c, d| laid_beside(c, d)[0]), ("main1-up", |c, d| laid_beside(c, d)[1]), up],
         }
     }

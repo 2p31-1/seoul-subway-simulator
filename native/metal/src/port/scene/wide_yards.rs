@@ -52,7 +52,7 @@ struct Plan {
 }
 static AT_SUWON: Plan = Plan { roads: SUWON, open: 4.3, gap: 64.2, rise: [-540., -195.], fall: [290., 760.] };
 static AT_BYEONGJEOM: Plan = Plan { roads: BYEONGJEOM, open: 4.3, gap: 37.1, rise: [-452.5, -142.5], fall: [117.5, 507.5] };
-static AT_DUJEONG: Plan = Plan { roads: DUJEONG, open: 12.6, gap: 40.7, rise: [-420., -110.], fall: [130., 520.] };
+static AT_DUJEONG: Plan = Plan { roads: DUJEONG, open: 27.7, gap: 40.7, rise: [-260., -110.], fall: [90., 340.] };
 // The two middle roads at Suwon are the Gyeongbu main line. South of the station they
 // close up to the inner pair of the four-track line, every 25 m from 300 m.
 // Distances from the player's own road: the nearer main road, then the other.

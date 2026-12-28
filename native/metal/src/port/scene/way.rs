@@ -2945,6 +2945,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     split.extend(depot_ends(c));
     split.extend(crate::seoul::map::climb_ends(c).into_iter().flatten());
     split.extend(crate::seoul::map::l1::viaduct_end(c));
+    split.extend(crate::seoul::map::l1::decks_part(c).into_iter().flatten());
     split.extend(crate::seoul::map::dive_ends(c).into_iter().flatten());
     split.extend(crate::seoul::map::inner_ends(c));
     split.extend(level_ends(c).iter().flatten().copied());

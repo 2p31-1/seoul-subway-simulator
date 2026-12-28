@@ -184,7 +184,7 @@ pub fn uneven(line: &Line) -> bool {
 }
 /// 두 선로가 저마다의 노반이나 고가를 갖는 곳인가.
 pub fn own_decks(c: &Course, d: f64) -> bool {
-    c.line.shared && (solo::own_decks(c, d) || south::own_decks(c, d) || climbs(c, d) || l1::dives(c, d))
+    c.line.shared && (solo::own_decks(c, d) || south::own_decks(c, d) || l1::own_decks(c, d) || climbs(c, d) || l1::dives(c, d))
 }
 /// 하행만 고가로 오르고 상행은 땅에 남는 곳인가. 그 끝에서 노반의 조각을 나눈다.
 pub fn climbs(c: &Course, d: f64) -> bool {

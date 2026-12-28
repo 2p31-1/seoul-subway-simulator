@@ -433,15 +433,48 @@ const GUNPO_UP: [Pair; 11] = [
     [-287., 0.], [-240., 0.65], [-190., 2.1], [-150., 3.4], [-112., 4.1], [-26., 4.1], [84., 4.9], [139., 5.8], [214., 4.], [290., 1.3],
     [352., 0.],
 ];
-/// 두정 남쪽에서 상행이 하행 옆으로 돌아오는 자리(OSM 624255521). OSM의 상행은 1040 m까지 16 m 넘게 떨어진
-/// 고가에 있지만 앱은 역의 간격 12.6 m로 나란히 두므로, 1080 m에서 지도의 자리에 닿게 잇는다. 1140 m부터는
-/// OSM이 3.4 m로 좁아 3.8 m로 벌린다. 잰 값을 13 m에서 자르면 선로가 거기서 꺾인다.
-/// 그 앞에서는 역 모형(wide_yards.rs)의 고른 곡선만 쓴다. OSM의 상행이 80 m 넘게 돌아가 재지 못한 자리가 있어, 잰 간격을
-/// 섞으면 364 m에서 선로가 V자로 꺾인다.
-const DUJEONG_UP: [Pair; 13] = [
-    [900., 12.6], [980., 12.6], [1010., 12.6], [1030., 12.4], [1045., 11.9], [1060., 10.9], [1080., 8.9], [1100., 6.7], [1120., 5.2],
-    [1140., 4.3], [1160., 3.9], [1190., 3.8], [1270., 3.8],
+/// 두정의 상행. 역에서 하행으로 잰 거리와 하행까지의 거리를 두 선로의 중심선(data/centrelines.txt)에서 20 m마다 쟀다.
+/// 승강장을 나온 상행은 경부1선의 바깥을 따라 하행에서 101 m까지 멀어졌다가 돌아온다(OSM 571156274, 624255521). 그 사이에
+/// 하행이 고가로 본선을 넘으므로 상행은 본선과 엇갈리지 않는다. 승강장 옆은 역 모형의 간격이다.
+#[rustfmt::skip]
+const DUJEONG_UP: [Pair; 75] = [
+    [-420., 30.86], [-400., 30.48], [-380., 30.13], [-360., 29.79], [-340., 29.09], [-320., 28.35], [-300., 27.82], [-280., 27.76],
+    [-260., 27.7], [-240., 28.47], [-220., 30.04], [-200., 31.89], [-180., 34.], [-160., 36.05], [-140., 37.9], [-120., 39.6], [-100., 40.5],
+    [-80., 40.7], [90., 40.7], [105., 40.35], [120., 39.5], [140., 38.45], [160., 37.49], [180., 36.55], [200., 35.94], [220., 35.34],
+    [240., 34.74], [260., 34.14], [280., 33.54], [300., 33.05], [320., 32.81], [340., 32.7], [360., 33.57], [380., 36.05], [400., 39.62],
+    [420., 43.26], [440., 46.91], [460., 51.97], [480., 57.12], [500., 63.12], [520., 68.87], [540., 74.61], [560., 79.89], [580., 85.34],
+    [600., 88.94], [620., 92.86], [640., 96.77], [660., 98.68], [680., 99.85], [700., 100.66], [720., 101.26], [740., 101.14],
+    [760., 100.41], [780., 99.24], [800., 97.23], [820., 94.77], [840., 90.62], [860., 85.71], [880., 81.47], [900., 76.29], [920., 71.08],
+    [940., 65.9], [960., 60.94], [980., 55.89], [1000., 50.83], [1020., 45.77], [1040., 40.55], [1060., 35.33], [1080., 29.95],
+    [1100., 24.89], [1140., 15.26], [1180., 8.08], [1220., 4.83], [1260., 4.11], [1340., 4.1],
 ];
+/// 두정의 하행 쪽과 상행 쪽 대피선이 옆 완행에서 떨어진 거리(OSM 624334370, 770547913, 624334359와 571156272). 하행 쪽은 완행에서
+/// 갈라져 완행으로 돌아온다. 상행 쪽은 북쪽에서만 완행에 닿고 남쪽은 경부1선의 상행으로 이어지므로, `DUJEONG_SOUTH`부터는
+/// 배경 선로가 이어받는다. 승강장 옆은 섬의 너비다.
+#[rustfmt::skip]
+const DUJEONG_LOOPS: [&[Pair]; 2] = [
+    &[
+        [-641., 0.], [-621., 0.9], [-593., 3.3], [-565., 6.2], [-545., 8.1], [-521., 9.4], [-490., 9.64], [-362., 9.64], [-213., 9.6],
+        [-160., 10.7], [-120., 12.], [-95., 12.23], [110., 12.23], [140., 11.7], [173., 10.4], [191., 8.7], [209., 6.4], [235., 3.1], [253., 0.9],
+        [266., 0.],
+    ],
+    &[
+        [-262., 0.], [-240., 0.9], [-220., 2.5], [-200., 4.4], [-180., 6.6], [-158., 8.7], [-140., 10.3], [-120., 11.7], [-95., 12.23],
+        [110., 12.23], [140., 11.], [160., 9.2], [200., 7.7], [260., 6.3], [300., 5.5],
+    ],
+];
+/// 두정의 구내가 끝나고 상행이 저만의 노반으로 떠나는 자리와, 다시 하행 옆에 닿는 자리. 역에서 하행으로 잰 거리다.
+const DUJEONG_SOUTH: Pair = [300., 1190.];
+/// 두 선로가 저마다의 노반에 놓이는 두정 남쪽인가.
+pub fn own_decks(c: &Course, d: f64) -> bool {
+    let (c, d) = under(c, d).unwrap_or_else(|| c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d))));
+    decks_part(c).is_some_and(|[from, to]| d > from && d < to)
+}
+/// 그 구간의 두 끝. 기준 선형의 거리다.
+pub fn decks_part(c: &Course) -> Option<[f64; 2]> {
+    let st = c.stations.iter().find(|s| s.stop.code == "P168").filter(|_| c.line.code == "K1S" && reference(c))?;
+    Some(DUJEONG_SOUTH.map(|t| st.d + t))
+}
 /// 병점 상행. 승강장은 곧게 짓는데 OSM은 북쪽 끝이 1.7 m 가깝다.
 const BYEONGJEOM_UP: [Pair; 19] = [
     [-552.5, 16.3], [-512.5, 17.6], [-472.5, 20.2], [-432.5, 19.9], [-392.5, 19.5], [-352.5, 19.4], [-312.5, 20.1], [-272.5, 20.9],
@@ -1442,8 +1475,12 @@ pub fn passing_mains(c: &Course, d: f64) -> Option<Pair> {
     if !passing(c).iter().flatten().any(|[from, to]| d > *from && d < *to) {
         return None;
     }
-    let [down, up, _] = four(c, d)?;
     let st = c.nearest(d);
+    if st.stop.code == "P168" {
+        // 자료(line1-spread.txt)는 역의 앞에서 끝난다.
+        return Some(MAIN.map(|road| on_centre(c, d, road, 0.)));
+    }
+    let [down, up, _] = four(c, d)?;
     if st.stop.code != "P149" {
         return Some([down, up]);
     }
@@ -1455,14 +1492,16 @@ pub fn passing_mains(c: &Course, d: f64) -> Option<Pair> {
 pub fn gyeongbu_mains(c: &Course, d: f64) -> Option<Pair> {
     passing(c)[0].filter(|[from, to]| d > *from && d < *to).and_then(|_| passing_mains(c, d))
 }
-/// 그 구간들: 명학~군포, 세류~세마.
-fn passing(c: &Course) -> [Option<Pair>; 2] {
+/// 그 구간들: 명학~군포, 세류~세마, 직산~두정. 두정의 남쪽에서는 본선이 완행을 떠나 배경 선로가 이어받는다.
+fn passing(c: &Course) -> [Option<Pair>; 3] {
     if c.line.code != "K1S" || !reference(c) {
-        return [None; 2];
+        return [None; 3];
     }
     let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).map(|s| s.d);
     let between = |[a, b]: [&str; 2]| Some([at(a)? + MAINS, at(b)? - MAINS]);
-    [["P148", "P150"], ["P156", "P158"]].map(between)
+    let [geumjeong, byeongjeom] = [["P148", "P150"], ["P156", "P158"]].map(between);
+    let dujeong = at("P167").zip(at("P168")).map(|(from, to)| [from + MAINS, to + DUJEONG_SOUTH[0]]);
+    [geumjeong, byeongjeom, dujeong]
 }
 fn gasan(c: &Course) -> Option<f64> {
     c.stations.iter().find(|s| s.stop.code == "P142").map(|s| s.d)
@@ -1471,12 +1510,13 @@ fn gasan(c: &Course) -> Option<f64> {
 fn south_main_levels(c: &Course, d: f64) -> Option<Pair> {
     ridden_mains(c, d).and_then(|_| run_level(9., past_guro(c, d))).map(|y| [y; 2])
 }
-/// 옆 선로의 끝을 역에서 하행의 뒤와 앞으로 잰 거리. 가산디지털단지, 명학, 군포, 세류, 세마는 분기기 없이
+/// 옆 선로의 끝을 역에서 하행의 뒤와 앞으로 잰 거리. 가산디지털단지, 명학, 군포, 세류, 세마, 직산은 분기기 없이
 /// 위의 본선에 이어지고, 광운대와 병점은 셋째 선로가 갈라지는 OSM의 분기기다.
 fn siding_ends(code: &str) -> [Option<f64>; 2] {
     match code {
         "P142" => [Some(GASAN), None],
-        "P148" | "P156" => [None, Some(MAINS)],
+        "P148" | "P156" | "P167" => [None, Some(MAINS)],
+        "P168" => [Some(641.), Some(DUJEONG_SOUTH[0])],
         "P150" | "P158" => [Some(MAINS), None],
         "110" => [Some(-UIJEONGBU[0][0]), Some(UIJEONGBU[UIJEONGBU.len() - 1][0])],
         "119" => [Some(-GWANGUN[0][0]), Some(GWANGUN[GWANGUN.len() - 1][0])],
@@ -1510,6 +1550,10 @@ fn loops_of(st: &Platform) -> Option<&'static Loops> {
 /// 승강장 끝에 남은 차이를 분기점까지 고르게 푼다.
 fn refuge(c: &Course, d: f64, up: bool) -> Option<f64> {
     let st = c.nearest(d);
+    if st.stop.code == "P168" && c.line.code == "K1S" {
+        // 두 섬의 바깥에 완행이 서므로 대피선은 완행의 안쪽에 있다.
+        return Some(-along_table(DUJEONG_LOOPS[usize::from(up)], (d - st.d) * c.dir));
+    }
     let loops = loops_of(st)?;
     let (t, road, hall) = ((d - st.d) * c.dir, usize::from(up), loops.hall(st.half));
     let reach = platform_reach(c, st, d - st.d);
@@ -2124,7 +2168,7 @@ fn joined(c: &Course, d: f64) -> bool {
     let st = c.nearest(d);
     let next = if d > st.d { c.stations.get(st.index + 1) } else { st.index.checked_sub(1).map(|i| &c.stations[i]) };
     // 가산디지털단지의 구로 쪽과 금정, 병점의 이웃은 `open_roads`의 본선에 이어진다.
-    let on = matches!((st.stop.code.as_str(), d > st.d), ("P142" | "P150" | "P158", false) | ("P148" | "P156", true));
+    let on = matches!((st.stop.code.as_str(), d > st.d), ("P142" | "P150" | "P158", false) | ("P148" | "P156" | "P167", true));
     let table = match &*st.stop.code {
         "160" => d > st.d,
         code => split(code).is_some(),
@@ -2260,9 +2304,6 @@ fn gap_of_table(c: &Course, d: f64, own: f64) -> f64 {
         past_split(c, d).map_or(beyond, |(up, far)| mix(up, beyond, smoothstep(0., 60., far)))
     };
     let out = four(c, d).map_or_else(two, |[_, _, up]| mix(own, up, open(c, d)));
-    if st.stop.code == "P168" && (0. ..DUJEONG_UP[1][0]).contains(&((d - st.d) * c.dir)) {
-        return own;
-    }
     if let Some(table) = up_table(&st.stop.code) {
         let (t, [from, to]) = ((d - st.d) * c.dir, [table[0][0], table[table.len() - 1][0]]);
         // 0으로 끝나는 표는 단선에 닿는 분기기에서 끝나므로 다른 값과 섞지 않는다.
@@ -2380,9 +2421,9 @@ mod tests {
         }
         assert!(read(&rows, 151.).is_none() && read(&rows, -1.).is_none());
     }
-    /// 두정의 상행은 넓은 승강장에서 하행 옆으로 고르게 모인다. 10 m 사이에 방향이 몇 도씩 바뀌면 열차가 덜컹한다.
+    /// 두정의 상행은 본선의 바깥으로 돌아 하행 옆으로 고르게 모인다. 10 m 사이에 방향이 몇 도씩 바뀌면 열차가 덜컹한다.
     #[test]
-    fn the_up_road_closes_in_smoothly_south_of_dujeong() {
+    fn the_up_road_goes_smoothly_round_the_mains_of_dujeong() {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let [c, _] = db.trunk("K1S");
         let st = c.stations.iter().find(|s| s.stop.code == "P168").unwrap().d;
@@ -2392,7 +2433,14 @@ mod tests {
         };
         let most = (100..1300).map(|t| (bend(t), t)).max_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
         assert!(most.0 < 0.2, "{} m: {:.2} m", most.1, most.0);
-        assert!((gap_at(&c, st + 100.) - 40.7).abs() < 0.1 && (gap_at(&c, st + 700.) - 12.6).abs() < 0.1);
+        // 역의 북쪽부터 상행이 하행에 돌아올 때까지 본선은 상행의 안쪽에 있고, 대피선은 본선에 닿지 않는다.
+        for t in js::through(-1500., 290., 10.) {
+            let ([down, up], gap) = (passing_mains(&c, st + t).unwrap(), gap_at(&c, st + t));
+            assert!(down > 3.7 && up > down + 3.7 && gap > up + 3.7, "{t} m: {down:.1} {up:.1} {gap:.1}");
+            let (near, far) = (siding_at(&c, st + t), far_siding_at(&c, st + t));
+            assert!(near < down - 3.3 && far > up + 3.5, "{t} m: {near:.1} {down:.1} {up:.1} {far:.1}");
+        }
+        assert!((gap_at(&c, st) - 40.7).abs() < 0.1 && (gap_at(&c, st + 700.) - 100.7).abs() < 0.1);
     }
     #[test]
     fn a_kink_becomes_the_curve_of_a_turnout() {

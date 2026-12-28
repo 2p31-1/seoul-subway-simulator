@@ -597,8 +597,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         let rail = if seoul_express && name == "서울역" || key == "Kd" && name == "청량리" && !on { None } else { recorded };
         let sig = sections.get(code).map_or("", |s| s.trim_matches('T'));
         let gyeongin = key == "K1" && numbered(code, "", 142, 160);
-        // Four roads as far as Dujeong, but for the junction at Byeongjeom.
-        let parallel = gyeongin || k1 && (numbered(code, "P", 142, 156) || on && numbered(code, "P", 158, 168));
+        // Four roads as far as Dujeong, but for the junction at Byeongjeom. At Dujeong itself the
+        // mains pass between the islands and the refuge roads end at turnouts of their own.
+        let parallel = gyeongin || k1 && (numbered(code, "P", 142, 156) || on && numbered(code, "P", 158, 167));
         // Normalise each cross section relative to the player's road. The
         // local and fast trains may use opposite faces of the same island.
         // South of Byeongjeom the expresses keep to the local roads (OSM route relations).
