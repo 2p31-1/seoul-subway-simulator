@@ -3244,7 +3244,8 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
                 viaduct(b, start, end);
                 draw_joins(b, start, end);
             }
-        } else if !underground && c.line.shared && matches!((c.line.code.as_str(), st.stop.code.as_str()), ("Kf", "K117") | ("Kd", "K209")) {
+        } else if !underground && c.line.shared && matches!((c.line.code.as_str(), st.stop.code.as_str()), ("Kf", "K117") | ("Kd", "K209") | ("K1S", "P149")) {
+            // 금정의 북쪽 건넘선은 승강장을 막 벗어난 토막에서 4호선에 붙는다.
             // One road at one face of the island: the mapped track on its open side runs on
             // through the station (OSM +5.4 m from the Gyeongchun road at Cheongnyangni).
             draw_joins(b, start, end);

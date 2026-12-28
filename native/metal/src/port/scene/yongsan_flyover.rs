@@ -7,6 +7,7 @@ use super::way::gap_at;
 use crate::seoul::map::l1::trunk_of;
 use super::wayside::{cross_section, on_road, road_axes};
 use super::yongsan_north_yard::yongsan_north_axes;
+use super::yongsan_scissors::{CROSSOVER, Roads, bare_ties, gap, long_ties, on_long_ties, straights, works};
 use super::yongsan_tracks::{Junction, YongsanPoint, YongsanTrack, yongsan_tracks};
 use crate::material::Mat;
 use crate::js;
@@ -136,7 +137,7 @@ fn approaches(part: &Part, hub: &Junction) -> (YongsanTrack, YongsanTrack, Yongs
     if apart(c, "Kc", "K1", "용산") {
         let end = |r: &YongsanTrack| if c.line.code == "Kc" { r.clone() } else { to_the_fan(c, r) };
         let survey = yongsan_tracks(c).map_or_else(|| hub.up.clone(), |raw| raw.up);
-        return (end(&hub.down), end(&hub.up), hub.ktx.ladder(-193., &survey, &hub.up));
+        return (end(&hub.down), end(&hub.up), hub.ktx.ladder(CROSSOVER, &survey, &hub.up));
     }
     if part.hi <= -310. {
         return (hub.down.clone(), hub.up.clone(), hub.ktx.clone());
@@ -156,7 +157,7 @@ fn approaches(part: &Part, hub: &Junction) -> (YongsanTrack, YongsanTrack, Yongs
     let (down, up) = (approach(&hub.down, 0), approach(&hub.up, 1));
     // At the ladder the connector crosses the down road and then merges
     // with the up road. Its final turnout is scenery only.
-    let ktx = hub.ktx.ladder(-193., &hub.up, &up);
+    let ktx = hub.ktx.ladder(CROSSOVER, &hub.up, &up);
     (down, up, ktx)
 }
 
@@ -220,7 +221,8 @@ fn strung(r: &YongsanTrack, held: &[f64], s: f64, h: f64) -> Vector3 {
     *p.clone().lerp(q, t)
 }
 
-fn tracks(part: &Part, r: &YongsanTrack, side: i32, active: bool, branch: bool, held: &[f64]) {
+/// `laid`: 침목이 먼저 놓인 선로들. 거기 덮이는 침목은 자른다.
+fn tracks(part: &Part, r: &YongsanTrack, side: i32, active: bool, branch: bool, held: &[f64], laid: &[&YongsanTrack]) {
     let Part { b, lo, hi } = *part;
     let (start, end) = (js::max(lo, r.start), js::min(hi, r.end));
     if end - start < 0.001 {
@@ -337,18 +339,22 @@ fn tracks(part: &Part, r: &YongsanTrack, side: i32, active: bool, branch: bool, 
         while i * pitch < end {
             let s = i * pitch;
             i += 1.;
-            // Once the rails overlap at a turnout, expose a single set of ties.
-            if branch && (if side > 0 { s < -756. || s > -356. } else { s > -289. && s < -272. || s > -212. }) {
+            // 엇갈리는 곳의 침목은 `long_ties`가 여러 선로에 걸쳐 놓는다.
+            if (branch || side < 0) && on_long_ties(r, laid.first().copied().unwrap_or(r), s) {
                 continue;
             }
-            block(b, &r.point(s), Mat::BASE, 0., if branch { -0.225 } else { -0.211 }, 2.37, 0.123, 0.238, 0x918a7d);
+            // Once the rails overlap at a turnout, expose a single set of ties.
+            for [u, v] in bare_ties(r, s, laid, 1.185) {
+                block(b, &r.point(s), Mat::BASE, (u + v) / 2., if branch { -0.225 } else { -0.211 }, v - u, 0.123, 0.238, 0x918a7d);
+            }
         }
     }
 }
 
 // Portal frames have the same contact height as the lower wires. The
 // heads on the two pairs are independent until their approaches converge.
-fn portals(part: &Part, r: &YongsanTrack, from: f64, to: f64, pair: Option<&YongsanTrack>, ground: bool) {
+/// `beyond`: 왼쪽 기둥이 비켜 서야 할 바깥 선로.
+fn portals(part: &Part, r: &YongsanTrack, from: f64, to: f64, pair: Option<&YongsanTrack>, ground: bool, beyond: Option<&YongsanTrack>) {
     let Part { b, lo, hi } = *part;
     for s in beams(from, to, if ground { LOW_SPAN } else { HIGH_SPAN }) {
         if s < lo || s >= hi || ground && s > -651. && s < -474. {
@@ -366,7 +372,8 @@ fn portals(part: &Part, r: &YongsanTrack, from: f64, to: f64, pair: Option<&Yong
             pulls.push(pulled(pair, s));
         }
         let place = |x: f64, h: f64, w: f64, height: f64, l: f64, c: u32| block(b, p, Mat::BASE, x, h, w, height, l, c);
-        for x in [-2.57, width + 2.57] {
+        let left = js::min(0., beyond.and_then(|other| gap(r, other, s)).unwrap_or(0.)) - 2.57;
+        for x in [left, width + 2.57] {
             // The Seoul express runs close to this approach. Hang the frame from
             // the other leg where one would stand on its track.
             let c = &b.course;
@@ -382,13 +389,14 @@ fn portals(part: &Part, r: &YongsanTrack, from: f64, to: f64, pair: Option<&Yong
             }
         }
         for y in [6.61, 7.12] {
-            place(width / 2., y, width + 5.28, 0.09, 0.18, IRON);
+            place((left + width + 2.57) / 2., y, width + 2.71 - left, 0.09, 0.18, IRON);
         }
         let n = if pair.is_some() { 10 } else { 6 };
         for j in 0..n {
-            let x = -2.57 + j as f64 * (width + 5.14) / n as f64;
+            let bay = (width + 2.57 - left) / n as f64;
+            let x = left + j as f64 * bay;
             let (y0, y1) = if j % 2 != 0 { (7.12, 6.61) } else { (6.61, 7.12) };
-            b.rod(Mat::STEEL, offset(p, x, y0), offset(p, x + (width + 5.14) / n as f64, y1), 0.028, IRON, 0.058);
+            b.rod(Mat::STEEL, offset(p, x, y0), offset(p, x + bay, y1), 0.028, IRON, 0.058);
         }
         for (x, pull) in [0., width].into_iter().zip(pulls) {
             place(x, 6.31, 0.048, 0.64, 0.048, IRON);
@@ -550,23 +558,31 @@ pub fn yongsan_flyover(b: &Batch, a: f64, z: f64) {
     let ups = held(up, HIGH_SPAN, ups.concat());
     let links = held(ktx, HIGH_SPAN, high(-1820., -772.).chain(high(-723., -425.)).chain(high(-393., -284.)));
     let spurs = held(&hub.spur, HIGH_SPAN, beside(&hub.ktx, &hub.spur, -723., -425., HIGH_SPAN));
-    tracks(part, down, -1, commuter, false, &downs);
-    tracks(part, up, 1, commuter, false, &ups);
-    tracks(part, ktx, -1, false, true, &links);
-    tracks(part, &hub.spur, 1, false, true, &spurs);
+    tracks(part, down, -1, commuter, false, &downs, &[]);
+    tracks(part, up, 1, commuter, false, &ups, &[]);
+    tracks(part, ktx, -1, false, true, &links, &[down, up]);
+    tracks(part, &hub.spur, 1, false, true, &spurs, &[down, ktx]);
+    let extra = straights(down, ktx);
+    let [north, south, middle] = &extra;
+    for (r, laid) in [(north, &[down, up, ktx][..]), (south, &[down, ktx, north][..]), (middle, &[down, up, ktx][..])] {
+        tracks(part, r, 1, false, true, &held(r, HIGH_SPAN, beside(&hub.ktx, r, -393., -284., HIGH_SPAN)), laid);
+    }
+    let roads = &Roads { down, up, ktx, spur: &hub.spur, straights: &extra };
+    works(b, lo, hi, roads);
+    long_ties(b, [lo, hi], hub.yongsan, commuter, roads);
     if commuter && !(ends && past) {
         let end = |r: &YongsanTrack| if ends { to_the_fan(c, r) } else { r.clone() };
         let to = if ends { YONGSAN_FAN } else { -160. };
         let (first, second) = (end(&hub.one_down), end(&hub.one_up));
-        tracks(part, &first, 0, false, false, &held(&first, LOW_SPAN, beams(-1279., to, LOW_SPAN)));
-        tracks(part, &second, 0, false, false, &held(&second, LOW_SPAN, beside(&hub.one_down, &second, -1279., to, LOW_SPAN)));
-        portals(part, &hub.one_down, -1279., to, Some(&hub.one_up), true);
+        tracks(part, &first, 0, false, false, &held(&first, LOW_SPAN, beams(-1279., to, LOW_SPAN)), &[]);
+        tracks(part, &second, 0, false, false, &held(&second, LOW_SPAN, beside(&hub.one_down, &second, -1279., to, LOW_SPAN)), &[]);
+        portals(part, &hub.one_down, -1279., to, Some(&hub.one_up), true, None);
     }
-    portals(part, &hub.down, -951., -426., Some(&hub.up), false);
-    portals(part, &hub.ktx, -1820., -772., None, false);
-    portals(part, &hub.ktx, -723., -425., Some(&hub.spur), false);
-    portals(part, ktx, -393., -284., Some(up), false);
-    portals(part, down, -261., -209., Some(up), false);
+    portals(part, &hub.down, -951., -426., Some(&hub.up), false, None);
+    portals(part, &hub.ktx, -1820., -772., None, false, None);
+    portals(part, &hub.ktx, -723., -425., Some(&hub.spur), false, None);
+    portals(part, ktx, -393., -284., Some(up), false, Some(south));
+    portals(part, down, -261., -209., Some(up), false, None);
     supports(part, hub);
     equipment(part, hub);
 }

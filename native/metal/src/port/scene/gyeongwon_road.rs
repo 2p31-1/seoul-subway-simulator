@@ -32,6 +32,8 @@ pub fn gyeongwon_overpass(c: &Course, r: &Road) -> bool {
         || x > 5040. && x < 5110. && z > 1580. && z < 1730. // Eungbong bridge 26965302/967697621
 }
 
+/// 이촌에서 서빙고로로 내려오는 램프의 way 번호.
+pub const SEOBINGGO_RAMP: f64 = 1571298739.;
 /// A way restored to the map: its OSM id, lanes and course. `level` ways
 /// lie at grade, the others on viaducts.
 struct Link {
@@ -83,7 +85,7 @@ const LINKS: &[Link] = &[
         false,
     ),
     link(
-        1571298739.,
+        SEOBINGGO_RAMP,
         3.,
         &[
             [481., 5270.],
@@ -94,10 +96,11 @@ const LINKS: &[Link] = &[
             [554., 5151.],
             [675., 5137.],
             [703., 5131.],
-            [814., 5104.],
         ],
         false,
     ),
+    // 위성 사진에서 램프의 난간은 x 700쯤에서 끝나고, 세 차로는 서빙고로의 남쪽에 붙어 땅 위를 간다.
+    link(SEOBINGGO_RAMP, 3., &[[703., 5131.], [814., 5104.]], true),
     link(
         183272556.,
         1.,
@@ -299,7 +302,9 @@ fn portal_strip(r: &Road) -> bool {
 /// 1029222090 and 1414486734), and the window view Xh5pBU8MKYw shows a wall of
 /// concrete blocks there, some 4.5 m high, at 395 s. The feet are where the lanes
 /// of the map begin to overlap. The west end of 183272645 joins a viaduct.
-const FILLS: [(f64, f64, f64); 3] = [(183272556., 1911., 1848.), (183272556., 2207., 2303.), (183272645., 2211., 2298.)];
+/// 서빙고로로 내려오는 램프는 위성 사진의 그림자가 x 555에서 695까지 고르게 줄어든다.
+const FILLS: [(f64, f64, f64); 4] =
+    [(183272556., 1911., 1848.), (183272556., 2207., 2303.), (183272645., 2211., 2298.), (SEOBINGGO_RAMP, 555., 695.)];
 /// How much of the full height a ramp has at this easting.
 fn raised(id: f64, x: f64) -> f64 {
     // The landed part keeps 2 cm below the road that carries it.
@@ -315,6 +320,11 @@ pub enum Bearing {
     Road,
 }
 pub fn banpo_ramp(r: &Road) -> Option<Bearing> {
+    // 낮은 쪽 절반은 흙을 채운 벽으로 본다. 벽의 모양은 추정이다.
+    if r.salt == SEOBINGGO_RAMP {
+        let t = raised(r.salt, (r.x + r.u) / 2.);
+        return (r.bridge && t < 0.5).then_some(if t > 0. { Bearing::Fill } else { Bearing::Road });
+    }
     if r.salt != 183272556. && r.salt != 183272645. {
         return None;
     }
@@ -390,7 +400,7 @@ pub fn banpo_ramp_edges(b: &Batch, r: &Road, level: [f64; 2], ground: &dyn Fn(f6
         }
     }
     // The abutment under the first beam of the viaduct.
-    let first = |x: f64| FILLS.iter().any(|f| f.0 == r.salt && f.1 == x);
+    let first = |x: f64| FILLS.iter().any(|f| f.0 == r.salt && f.1 == x) || r.salt == SEOBINGGO_RAMP && x == 614.5;
     if bearing == Some(Bearing::Fill) {
         if first(r.x) {
             block_face(b, ground, at(-0.02, -half, -0.7), at(-0.02, half, -0.7));

@@ -1,6 +1,7 @@
 //! 지도의 측선 위를 건너는 도로. `Clearance`는 열차가 달리는 선로만 알아서, 그 옆의 경부선이나
 //! 차량기지 위를 지나는 다리는 땅에서 3.8 m만 떠 있었다. 측선의 열차와 전차선을 그 다리가
 //! 뚫지 않도록 바닥판의 높이와 교각의 자리를 여기서 정한다.
+use super::base_crossing::at_grade;
 use super::clearance::Clearance;
 use super::daebang::daebang_rail;
 use super::geumjeong::geumjeong_level;
@@ -55,7 +56,8 @@ impl SideTracks {
         let (c, yards, envelope, levels) = (c.clone(), data.clone(), envelope.clone(), SidetrackLevels::default());
         let level = move |x: f64, z: f64| {
             let near = |x: f64, z: f64| envelope.adjacent(x, z);
-            let bed = daebang_rail(&c, x, z).map_or_else(|| levels.at(&yards.yards, &*ground, &near, &c, x, z), |rail| rail - 0.58);
+            let natural = |x: f64, z: f64| levels.at(&yards.yards, &*ground, &near, &c, x, z);
+            let bed = daebang_rail(&c, x, z).map_or_else(|| super::base_crossing::bed(x, z, &natural), |rail| rail - 0.58);
             geumjeong_level(&c, x, z, oksu_rail_level(&c, x, z, bed))
         };
         Self(Some(Tracks { data: data.clone(), level: Box::new(level) }))
@@ -82,7 +84,7 @@ impl SideTracks {
     }
     /// 비탈길이 측선 위를 낮게 지나면 올릴 높이. 같은 높이로 건너는 길은 아니다.
     pub fn lift(&self, r: &Road, y: f64) -> Option<f64> {
-        if r.bridge || self.cap(r).is_some() {
+        if r.bridge || at_grade(r) || self.cap(r).is_some() {
             return None;
         }
         let bed = self.below((r.x + r.u) / 2., (r.z + r.v) / 2., r.width, r.length(), -js::atan2(r.u - r.x, r.v - r.z));
@@ -90,6 +92,10 @@ impl SideTracks {
     }
     /// 땅의 도로가 같은 높이에서 가로지르는 측선의 노반. 없으면 -∞.
     pub fn crossed(&self, r: &Road) -> f64 {
+        // 비스듬히 건너는 넓은 차도는 선로가 닿는 토막을 모두 같은 높이에 놓는다.
+        if at_grade(r) {
+            return self.below((r.x + r.u) / 2., (r.z + r.v) / 2., r.width, r.length(), -js::atan2(r.u - r.x, r.v - r.z));
+        }
         let side = |[x, z, u, v]: [f64; 4], a: f64, b: f64| (u - x) * (b - z) - (v - z) * (a - x);
         let road = [r.x, r.z, r.u, r.v];
         self.highest((r.x + r.u) / 2., (r.z + r.v) / 2., r.length() * 0.5, |row| {

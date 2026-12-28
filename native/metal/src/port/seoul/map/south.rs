@@ -334,8 +334,20 @@ pub fn steep(key: &str, stops: &[(&str, f64)]) -> Option<([f64; 2], f64)> {
     let (a, b) = (at("왕십리").filter(|_| key == "Kd")?, at("서울숲")?);
     Some(([js::min(a, b), js::max(a, b)], STEEPEST))
 }
+/// 금정의 앞뒤에서 4호선이 1호선과 같은 높이로 가는 구간. 두 노선을 잇는 건넘선 넷이 역에서 범계 쪽 154 m와
+/// 산본 쪽 318 m 사이에서 4호선에 닿으므로(OSM 943468148, 496135089, 496135084, 496135085) 그 사이는 평평해야
+/// 한다. 고가는 지도에서 467 m와 539 m부터이고, 1호선 위를 넘는 700 m 앞뒤에서 레일 사이가 8 m쯤 되게 오른다.
+/// [역에서 산본 쪽으로 간 거리, 레일 높이]이며 높이와 비탈(29‰)은 추정이다.
+const GEUMJEONG_LEVEL: [[f64; 2]; 3] = [[-150., 41.8], [325., 41.8], [725., 51.6]];
 pub fn fit_profile(key: &str, stops: &[(&str, f64)], profile: &mut Vec<[f64; 3]>) {
     let at = |name: &str| stops.iter().find(|s| s.0 == name).map(|s| s.1);
+    if let (Some(station), Some(sanbon)) = (at("금정").filter(|_| key == "K4"), at("산본")) {
+        let way = js::sign(sanbon - station);
+        // 범계 쪽 503 m의 낮은 점은 새 비탈이 거의 그대로 지나간다.
+        profile.retain(|p| p[2] != 0. || !(-600. ..750.).contains(&((p[0] - station) * way)));
+        profile.extend(GEUMJEONG_LEVEL.map(|[out, y]| [station + way * out, y, 0.]));
+        profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    }
     if let (Some(from), Some(to)) = (at("왕십리").filter(|_| key == "Kd"), at("서울숲")) {
         profile.push([from + js::sign(to - from) * WANGSIMNI_BRINK[0], WANGSIMNI_BRINK[1], 0.]);
         profile.sort_by(|a, b| a[0].total_cmp(&b[0]));

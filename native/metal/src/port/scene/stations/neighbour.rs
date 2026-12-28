@@ -17,6 +17,7 @@ use crate::scene::other_lines::{self, Beyond, SHOULDER, Track, beyond, one_hall,
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::rail_ground::{PierSite, rail_crosshead, rail_foot, rail_pier_site};
 use crate::scene::turnout::{Axis, platform_end};
+use crate::scene::geumjeong_links::around_line_one;
 use crate::scene::yard_joins::{joins_around, joins_beside};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::seoul::map::l1::open_roads;
@@ -510,7 +511,9 @@ pub fn beam_gaps(c: &Course, d: f64, rails: &[f64]) -> Vec<[f64; 2]> {
     let others = neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| [r.axis(c, d), r.rise(c, d)]).collect::<Vec<_>>();
     let mains = open_roads(c, d).into_iter().flatten();
     let base = portal_level(c, d, &rails);
-    let high: Vec<f64> = others.into_iter().chain(mains).filter(|[_, up]| (0.7..8.).contains(&(up - base))).map(|r| r[0]).collect();
+    // 금정에서 4호선의 두 선로는 같은 높이의 1호선을 사이에 두고도 저마다의 기둥을 갖는다.
+    let least = if around_line_one(c, d) { -1. } else { 0.7 };
+    let high: Vec<f64> = others.into_iter().chain(mains).filter(|[_, up]| (least..8.).contains(&(up - base))).map(|r| r[0]).collect();
     let gap = |pair: &[f64]| {
         let within = || high.iter().copied().filter(|x| *x > pair[0] + 0.02 && *x < pair[1] - 0.02);
         let (first, last) = (within().reduce(js::min)?, within().reduce(js::max)?);

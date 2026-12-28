@@ -73,6 +73,7 @@ use super::yard_joins::{Join, Piece, YardMap, led_on, loose_ends, yard_joins};
 use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
+use super::yongsan_scissors::straights;
 use super::yongsan_tracks::{YongsanPoint, yongsan_tracks};
 use crate::seoul::map::l1::{FLAT_END, PORTAL, between_mains, flat_north, from_north_end, past_bay, seoul_bay};
 use crate::course::Course;
@@ -1371,7 +1372,8 @@ impl SeoulLand {
         let carve = Arc::new(move |x: f64, z: f64, y: f64| carve.cut(x, z, y));
         let mut junction: HashMap<Cell, Vec<(YongsanPoint, bool)>> = HashMap::new();
         if let Some(hub) = &hub {
-            for (line, high) in [(&hub.ktx, true), (&hub.spur, true), (&hub.down, true), (&hub.up, true), (&hub.one_down, false), (&hub.one_up, false)] {
+            let [north, south, middle] = &straights(&hub.down, &hub.ktx);
+            for (line, high) in [(north, true), (south, true), (middle, true), (&hub.ktx, true), (&hub.spur, true), (&hub.down, true), (&hub.up, true), (&hub.one_down, false), (&hub.one_up, false)] {
                 for p in line.points() {
                     let walled = high && line.walled(p.s);
                     junction.entry(((p.x / 8.).floor() as i32, (p.z / 8.).floor() as i32)).or_default().push((*p, walled));
@@ -1666,7 +1668,7 @@ impl SeoulLand {
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
         let length = js::hypot(&[dx, dz]);
         let first = code.starts_with("K1");
-        let modelled: [(&'static str, &dyn Fn() -> bool); 15] = [
+        let modelled: [(&'static str, &dyn Fn() -> bool); 16] = [
             ("외톨이 토막", &|| loose(cx, cz)),
             ("사진에 없는 선로", &|| not_in_photos(cx, cz)),
             ("광명역", &|| gwangmyeong_yard::open(cx, cz, 0.)),
@@ -1681,6 +1683,7 @@ impl SeoulLand {
             ("여주", &|| super::stations::yeoju_yard::yeoju_mapped(c, cx, cz)),
             ("구로", &|| guro_right_of_way(c, cx, cz)),
             ("금정", &|| super::geumjeong::geumjeong_mapped(c, cx, cz)),
+            ("금정의 건넘선", &|| super::geumjeong_links::link_mapped(c, row)),
             ("공항철도 역", &|| super::stations::arex_halls::arex_mapped_siding(c, cx, cz)),
         ];
         if let Some((name, _)) = modelled.iter().find(|(_, inside)| inside()) {
@@ -1717,7 +1720,8 @@ impl SeoulLand {
             return Err(if loop_row(c, row) { "대피선 위" } else { "본선에 걸림" });
         }
         let level = |x: f64, z: f64| {
-            super::geumjeong::geumjeong_level(c, x, z, oksu_rail_level(c, x, z, self.formation(x, z)))
+            let bed = super::base_crossing::bed(x, z, &|x, z| self.formation(x, z));
+            super::geumjeong::geumjeong_level(c, x, z, oksu_rail_level(c, x, z, bed))
         };
         let raised = |x: f64, z: f64| crossed(c, x, z).map_or_else(|| level(x, z), |rail| rail - 0.593);
         let (y, h) = lead.unwrap_or_else(|| (raised(x, z), raised(u, v)));

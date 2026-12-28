@@ -8,6 +8,8 @@ use super::mapped_roads::on_map;
 use super::rail_ground::bank_foot;
 use super::siding_map::{span_of, spans};
 use super::sidetrack_support::wire_fed;
+use super::geumjeong_links::{far_of, from_line_four, links};
+use super::other_lines::mate_roads;
 use super::turnout::{junction, rail_centre};
 use super::verge::verge_land;
 use super::wayside::road_axes;
@@ -102,12 +104,12 @@ fn except(mut list: Vec<Row>, row: Row) -> Vec<Row> {
     }
     list
 }
-struct Spot {
-    d: f64,
-    x: f64,
-    y: f64,
+pub struct Spot {
+    pub d: f64,
+    pub x: f64,
+    pub y: f64,
 }
-fn project(c: &Course, x: f64, z: f64, mut d: f64) -> Spot {
+pub fn project(c: &Course, x: f64, z: f64, mut d: f64) -> Spot {
     for _ in 0..5 {
         let p = c.frame(d);
         d += (x - p.x) * p.dx + (z - p.z) * p.dz;
@@ -353,7 +355,12 @@ fn joins_on(home: &Course, c: &Course, a: f64, z: f64) -> Vec<Join> {
             }
         }
     }
+    out.extend(links(c).iter().filter(|j| span(j)[0] < z && span(j)[1] > a).cloned());
     out
+}
+/// 건넘선이 붙는 옆 노선의 선로: 좌우 자리와 높이.
+fn far_road(c: &Course, j: &Join, d: f64) -> Option<[f64; 2]> {
+    Some(mate_roads(c, d)?[far_of(c, j)?])
 }
 /// Offsets of the joins at d, as far as the blades of the points.
 pub fn join_axes(c: &Course, d: f64) -> Vec<f64> {
@@ -404,6 +411,13 @@ pub fn joins_around(c: &Course, d: f64) -> Vec<f64> {
     found
 }
 fn rise_at(c: &Course, j: &Join, d: f64) -> f64 {
+    // 건넘선은 두 노선의 분기기에서 저마다의 레일 높이에 있고, 그 사이에서 오르내린다.
+    if let Some([x, up]) = far_road(c, j, d) {
+        const ROOM: f64 = 3.6;
+        let (q, own) = (join_offset(j, d), edge_road(c, d, j.side));
+        let (near, far) = (js::abs(q - own), js::abs(q - x));
+        return up * smoothstep(0., 1., (near - ROOM) / js::max(0.1, near + far - 2. * ROOM));
+    }
     let [mut first, mut last] = span(j);
     // A siding is level with the running road before a train there could touch it.
     if j.merges && c.line.shared {
@@ -423,6 +437,16 @@ pub fn with_joins(c: &Course, d: f64, rails: &mut Vec<f64>, left: &mut f64, righ
     // Line 1 has portals of their own over its mains. A siding of the mains hangs from those only.
     let parted = c.line.shared && open_roads(c, d).is_some();
     let under = rails.clone();
+    // 4호선의 기둥은 건넘선을 비켜 서고, 가까운 건넘선의 전선도 잡는다.
+    for x in from_line_four(c, d) {
+        let away = js::min_of(under.iter().map(|r| js::abs(x - r)));
+        if away < 5.5 && x > *left - 2.2 && x < *right + 2.2 {
+            if away > 1.5 {
+                rails.push(x);
+            }
+            (*left, *right) = (js::min(*left, x - 2.5), js::max(*right, x + 2.5));
+        }
+    }
     for j in joins_between(c, d, d + 0.01) {
         if parted && !under.iter().any(|x| js::abs(x - edge_road(c, d, j.side)) < 0.1) {
             continue;
@@ -432,6 +456,10 @@ pub fn with_joins(c: &Course, d: f64, rails: &mut Vec<f64>, left: &mut f64, righ
             continue;
         }
         let x = join_offset(&j, d);
+        // 다른 노선에 가까운 곳은 그 노선의 기둥이 잡는다.
+        if far_road(c, &j, d).is_some_and(|[far, _]| js::abs(x - far) < 5.5) {
+            continue;
+        }
         if j.wired && (x - edge_road(c, d, j.side)).abs() > 1.5 {
             rails.push(x);
         }
@@ -464,8 +492,12 @@ fn switch_of(join: &Join, road: &dyn Fn(f64) -> f64) -> Option<[f64; 2]> {
         return None;
     }
     let [first, last] = span(join);
-    let (toe, dir) = if join.meets[1] { (first, 1.) } else { (last, -1.) };
-    let apart = |d: &f64| (join_offset(join, *d) - road(*d)) * join.side > 1.7;
+    let gap = |d: f64| js::abs(join_offset(join, d) - road(d));
+    // 건넘선은 두 끝이 모두 선로에 올라탄다.
+    let both = join.meets == [false; 2];
+    let starts = if both { gap(first) < gap(last) } else { join.meets[1] };
+    let (toe, dir) = if starts { (first, 1.) } else { (last, -1.) };
+    let apart = |d: &f64| if both { gap(*d) > 1.7 } else { (join_offset(join, *d) - road(*d)) * join.side > 1.7 };
     let heel = js::through(1., js::min(60., last - first), 0.5).map(|u| toe + dir * u).find(apart)?;
     Some([toe, heel])
 }
@@ -497,7 +529,11 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
         // One bed as far as the running road, on a bank or wall down to the ground.
         // 측선에 이어지는 끝에서는 둑의 어깨도 측선의 노반만큼 좁아진다.
         let bank = |d: f64| 2.44 - (2.44 - BROAD) * broadened(&join, d);
-        let edge = |d: f64| x(d) + join.side * bank(d);
+        // 옆 노선의 분기기에서는 그 노반까지 자갈을 메운다.
+        let edge = |d: f64| match far_road(&c, &join, d) {
+            Some([far, _]) if (far - x(d)) * join.side < bank(d) + 2.44 => far - join.side * 1.6,
+            _ => x(d) + join.side * bank(d),
+        };
         let road = |d: f64| edge_road(&c, d, join.side);
         let near = |d: f64| road(d) + join.side * 1.6;
         // The bed goes up and down with the siding. A slope fills the room beside the running road.
@@ -586,11 +622,24 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
             if off.abs() < 1.3 {
                 continue;
             }
+            // 옆 노선의 분기기에서도 그 침목이 이쪽 레일의 밑까지 길다.
+            if let Some(far) = far_road(&c, &join, d).map(|[far, _]| (far - q) * join.side).filter(|far| *far < 2. * TIE) {
+                if far > 0.12 {
+                    b.box_(Mat::SLEEPER, d, q - join.side * (TIE - far / 2.), -0.2445 + rise(d), far, 0.18, 0.26, 0x8c857a);
+                }
+                continue;
+            }
             let yaw = js::atan((x(d + 0.3) - x(d - 0.3)) / 0.6);
             b.box_r(Mat::SLEEPER, d, q, -0.2445 + rise(d), 2.47, 0.18, 0.26, 0x8c857a, -yaw, 0., 0.);
         }
         if let Some([toe, heel]) = switch_of(&join, &road).filter(|[toe, _]| !WEB_LOOK && (a..z).contains(toe)) {
             junction(b, toe, heel, &road, &x);
+        }
+        if let Some(k) = far_of(&c, &join) {
+            let far = |d: f64| far_road(&c, &join, d).map_or(f64::NAN, |[x, _]| x);
+            if let Some([toe, heel]) = switch_of(&join, &far).filter(|[toe, _]| (a..z).contains(toe)) {
+                b.raised((k, |c, k, d| mate_roads(c, d).map_or(0., |roads| roads[k][1])), || junction(b, toe, heel, &far, &x));
+            }
         }
         if !join.wired {
             continue;
