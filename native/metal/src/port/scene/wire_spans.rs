@@ -394,6 +394,36 @@ mod tests {
         assert!(open_at_the_seam > 0);
     }
 
+    // 실패한 칸의 정점에서만 받침을 더할 때의 예측과 실제 가닥을 비교한다.
+    // 마지막 값은 Run이 그리는 가닥 그대로다. 그 앞의 값은 원인을 나누기 위한 가정이다.
+    fn span_report(c: &Course, d: f64, k: usize) -> String {
+        let axis = |t: f64| if k == 0 { 0. } else { gap_at(c, t) };
+        let roll = |t: f64| c.frame(t).roll * c.layout_sign(t);
+        let off = |x: f64| (x - axis(d) + wire_height(c, d) * js::sin(roll(d))) / js::cos(roll(d));
+        let i = js::floor((d - ORIGIN) / span(c));
+        let i = if d < post(c, i) { i - 1. } else if d >= post(c, i + 1.) { i + 1. } else { i };
+        let grid = [post(c, i), post(c, i + 1.)];
+        let held = between(c, d);
+        let ends = piece(c, d, &axis, crate::scene::catenary::wire_joins(c));
+        let plain = |t: f64| point(c, t, axis(t) + stagger(c, t, axis(t)));
+        let grid_line = grid.map(plain);
+        let estimate = |t: f64| crossing(c, t, grid_line) - axis(t);
+        let peak = js::max_of([0.25, 0.4, 0.5, 0.6, 0.75].map(|r| js::abs(estimate(grid[0] + (grid[1] - grid[0]) * r))));
+        let parallel = held.map(|t| point(c, t, axis(d) + stagger(c, t, axis(t))));
+        let fixed = crossing(c, d, parallel) - axis(d);
+        let shifted = crossing(c, d, held.map(plain)) - axis(d);
+        let banked = held.map(|t| {
+            let x = axis(t) - wire_height(c, t) * js::sin(roll(t)) + stagger(c, t, axis(t)) * js::cos(roll(t));
+            point(c, t, x)
+        });
+        let side = ends.map(|t| change_near(c, t, 0.).and_then(|m| outward(c, m, axis(t))).unwrap_or(0.));
+        let drawn = off(overhead_along(c, d, &axis).x);
+        format!(
+            "d={d:.2} 격자={grid:.2?} 5점최대={peak:.5} 예측={:.5} 받침={held:.2?} 축={:.4?} 고정축={fixed:.5} 이동축={shifted:.5} 롤포함={:.5} 끝={ends:.2?} 전환방향={side:?} 실제={drawn:.5}",
+            estimate(d), [held[0], d, held[1]].map(axis), off(crossing(c, d, banked))
+        )
+    }
+
     /// 집전판의 곧은 부분은 가운데에서 0.75 m까지다(`pantograph`). 바람과 차체의 흔들림 몫을 남긴다.
     #[test]
     fn the_wire_stays_on_the_strip() {
@@ -431,7 +461,8 @@ mod tests {
             wrong.extend(spots.iter().map(|&(d, k, off)| {
                 let s = c.nearest(d);
                 let at = [0., gap_at(&c, d)][k];
-                format!("{} {:+} {} {:+.0} 선로 {k}({at:.1} m): {off:.2}", c.line.code, c.dir, s.stop.name, d - s.d)
+                let report = span_report(&c, d, k);
+                format!("{} {:+} {} {:+.0} 선로 {k}({at:.1} m): {off:.5} {report}", c.line.code, c.dir, s.stop.name, d - s.d)
             }));
             println!("{} {:+}: 받침 {all}, 더한 것 {more}, 가장 큰 편위 {:.2} {:.2}", c.line.code, c.dir, worst[0], worst[1]);
         }
