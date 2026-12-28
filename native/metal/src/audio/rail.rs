@@ -35,7 +35,7 @@ mod wiper;
 
 pub(crate) use around::Around;
 #[cfg(test)]
-pub(crate) use seoul_port::around::{Bump, Passer};
+pub(crate) use seoul_port::around::{Bump, Passer, Tunnel};
 use around::Surroundings;
 use coupler::Coupler;
 use leaves::Leaves;
@@ -751,7 +751,7 @@ impl Mixer {
             movement * (1. - 0.58 * fast) * (0.24 + 0.23 * run) * (1. - 0.34 * outside) * contact;
         let rail =
             movement * (0.07 + run * 0.43) * (0.81 + 0.25 * tube) * (1. - 0.44 * outside) * contact;
-        let roar = tube * (0.11 + 0.46 * fast) * movement * if self.linear { 1.17 } else { 1. };
+        let roar = tube * (0.08 + 0.29 * fast) * movement * if self.linear { 1.17 } else { 1. };
         let draft = movement
             * (0.12 + 0.88 * run)
             * (0.044 + 0.15 * window + 0.07 * tube + 0.48 * outside + 0.17 * front + 0.02 * cab);

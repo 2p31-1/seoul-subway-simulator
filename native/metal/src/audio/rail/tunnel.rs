@@ -7,18 +7,20 @@ pub(super) use seoul_port::around::Tunnel;
 
 /// dB in the saloon below 300 Hz, around 1.5 kHz and above 5 kHz, on top of
 /// what the recordings of the mixer already gain below ground.
-const INSIDE: [f64; 3] = [2.8, 9.4, 4.6];
+const INSIDE: [f64; 3] = [0.2, 16., 9.5];
 /// Beside the train nothing is between it and the walls: an estimate.
-const BESIDE: [f64; 3] = [3., 5., 3.];
+const BESIDE: [f64; 3] = [1., 9., 6.];
+/// dB everywhere, to leave room for the tunnels below full scale.
+pub(super) const OPEN: f64 = -2.5;
 /// dB which a quarter of the section and a round one add.
 const NARROW: f64 = 3.;
 const ROUND: f64 = 0.6;
 /// A station is as wide as several tunnels: an estimate.
 const STATION: f64 = 0.45;
 /// Hz between the three bands.
-const SPLIT: [f64; 2] = [480., 4200.];
+const SPLIT: [f64; 2] = [1250., 4400.];
 
-fn gain(db: f64) -> f64 {
+pub(super) fn gain(db: f64) -> f64 {
     10_f64.powf(db / 20.)
 }
 
@@ -45,7 +47,7 @@ impl Walls {
             goal: Tunnel::default(),
             now: [0.; 4],
             low: [[0.; 2]; 2],
-            gains: [1.; 3],
+            gains: [gain(OPEN); 3],
             since: f64::INFINITY,
             blow: 0.,
             seed: 60_013,
@@ -91,7 +93,7 @@ impl Walls {
     }
     /// What the floor and the walls of the car boom with it.
     pub fn boom(&self) -> f64 {
-        gain(3.5 * self.now[0])
+        gain(OPEN + 3.5 * self.now[0])
     }
 
     /// The noise of wheels, rail and motors as it comes back from the walls.
@@ -99,7 +101,7 @@ impl Walls {
         let [share, narrow, round, _] = self.now;
         let weight = share * (1. - STATION * station);
         let more = NARROW * narrow + ROUND * round;
-        let goals: [f64; 3] = std::array::from_fn(|i| gain(weight * (smooth(INSIDE[i], BESIDE[i], outside) + if i == 0 { 0.4 } else { 1. } * more)));
+        let goals: [f64; 3] = std::array::from_fn(|i| gain(OPEN + weight * (smooth(INSIDE[i], BESIDE[i], outside) + if i == 0 { 0.4 } else { 1. } * more)));
         let n = sides[0].len() as f64;
         let split = SPLIT.map(|hz| 1. - (-TAU * hz / self.rate).exp());
         for (side, low) in sides.into_iter().zip(&mut self.low) {
@@ -130,7 +132,7 @@ impl Walls {
         let (from, to) = (envelope(self.since), envelope(self.since + dt));
         let n = left.len() as f64;
         for (i, (left, right)) in left.iter_mut().zip(right).enumerate() {
-            let level = 1.6 * (from + (to - from) * i as f64 / n);
+            let level = 4.6 * (from + (to - from) * i as f64 / n);
             let shared = random(&mut self.seed);
             for (out, poles) in [left, right].into_iter().zip(&mut self.push) {
                 let x = 0.75 * shared + 0.25 * random(&mut self.seed);

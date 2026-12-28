@@ -142,6 +142,9 @@ impl Neighbour {
         if alike {
             self.motors([&mut *l, &mut *r], level, [speed, gain, shift, pan]);
         }
+        // As much as the player's own train is held back in the open.
+        let open = super::tunnel::gain(super::tunnel::OPEN) as f32;
+        l.iter_mut().chain(r.iter_mut()).for_each(|x| *x *= open);
 
         self.leaves.render([&mut *l, &mut *r], self.now.doors, level, pan);
         self.screen.pass([&mut *l, &mut *r], screened);

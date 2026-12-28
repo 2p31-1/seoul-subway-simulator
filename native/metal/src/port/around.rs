@@ -296,6 +296,38 @@ mod tests {
     }
 
     #[test]
+    fn announcements_are_heard_in_the_train_and_a_little_at_its_doors() {
+        let (mut sim, mut view) = ride("K4");
+        let c = sim.course.clone();
+        let heard = |sim: &Simulation, view: &View| around(sim, view, Fall::default(), 0.7, None).address;
+        for mode in [Mode::Cab, Mode::Passenger, Mode::Window] {
+            view.mode = mode;
+            assert_eq!(heard(&sim, &view), 1.);
+        }
+        sim.doors = 1.;
+        for mode in [Mode::Exterior, Mode::Front, Mode::Side, Mode::Top, Mode::Scene] {
+            view.mode = mode;
+            assert_eq!(heard(&sim, &view), 0.);
+        }
+        // On foot at a door of the third car, then away from it.
+        view.mode = Mode::Free;
+        let train = &c.line.train;
+        let door = c.car(sim.position, 2.) + train.doors[0];
+        let mut at = |sim: &Simulation, across: f64, up: f64| {
+            let p = c.place(door, across, up);
+            view.flight.distance = door;
+            view.flight.position.set(p.x, p.y, p.z);
+            heard(sim, &view)
+        };
+        let (sill, step, far) = (at(&sim, train.width / 2., 2.7), at(&sim, train.width / 2. + 1., 2.7), at(&sim, train.width / 2. + 6., 2.7));
+        println!("sill {sill:.3}, a metre away {step:.3}, six {far:.3}");
+        assert!((0.09..=0.1).contains(&sill) && (0.04..0.06).contains(&step) && far == 0.);
+        assert_eq!(at(&sim, train.width / 2. + 1., 9.), 0.);
+        sim.doors = 0.;
+        assert_eq!(at(&sim, train.width / 2., 2.7), 0.);
+    }
+
+    #[test]
     fn only_speed_codes_are_told_by_a_chime() {
         use crate::scene::wayside_plan::control_at;
         let told = |line, a, b| coded(control_at(line, a, b));
