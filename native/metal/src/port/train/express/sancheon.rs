@@ -1234,8 +1234,8 @@ fn saloon(m: &CoachMesh, kind: Kind, look: &Look) {
     for s in SIDES {
         let lining = finish(0.6, 0.02, 0.50, 50. + 2. * kind.style());
         let at = side_at(s * WALL);
-        // SRT의 창 위는 짧은 벽등마다 빛이 다르므로 객실 구간만 따로 잇는다.
-        let top = if look.srt { sr_saloon::LINTEL } else { 2.72 };
+        // 객실의 창 위는 산천의 독서등함과 SRT의 벽등에 맞춰 각자 잇는다.
+        let top = if look.srt { sr_saloon::LINTEL } else { saloon::LINTEL };
         decor.panel(
             m,
             Skin::Wall,
@@ -1243,10 +1243,8 @@ fn saloon(m: &CoachMesh, kind: Kind, look: &Look) {
             wall,
             [at(stop - 0.02, top), at(start, top), at(start, FLOOR - 0.07), at(stop - 0.02, FLOOR - 0.07)],
         );
-        if look.srt {
-            for [a, b] in [[start, z0], [z1, stop - 0.02]] {
-                m.sheet(decor.material(Skin::Wall, lining), wall, &at, a, top, b, 2.72, None);
-            }
+        for [a, b] in [[start, z0], [z1, stop - 0.02]] {
+            m.sheet(decor.material(Skin::Wall, lining), wall, &at, a, top, b, 2.72, None);
         }
         // 창틀의 안쪽 깊이와 굽은 턱
         for (i, [a, b]) in kind.bays().into_iter().enumerate() {
@@ -1304,30 +1302,22 @@ fn saloon(m: &CoachMesh, kind: Kind, look: &Look) {
     partition(m, z0, 1., look);
     partition(m, z1, -1., look);
     // 천장에 매단 화면
-    let mid = (z0 + z1) / 2.;
-    for z in [mid - 2.9, mid + 2.9] {
+    for z in screen_centres(zs) {
         m.housing(indoor(0.34), rgb(0x9fa1a1), [0., guide::hung(look.srt) + 0.01, z], [0.62, 0.34, 0.16], 0.05, 'z', 2.);
     }
 }
+fn screen_centres([a, b]: UV) -> UV {
+    let mid = (a + b) / 2.;
+    [mid - 2.9, mid + 2.9]
+}
 /// 산천: 풀빛 유리 선반과 그 밑의 독서등 상자, 간접 조명.
 fn racks(m: &CoachMesh, zs: UV, wall: f64, decor: Decor) {
-    let lit = indoor(0.46);
-    chain(m, decor.material(Skin::Wall, lit), tint(wall, 0.96), &[[WALL, 2.72], [WALL, 2.98]], zs);
+    saloon::header(m, zs, wall, decor);
     saloon::glass_rack(m, zs, wall, decor);
-    chain(m, decor.material(Skin::Ceiling, lit), rgb(0xdcdcd8), &[[1.30, 2.99], [1.16, 3.17], [0.92, 3.26]], zs);
+    let lit = decor.material(Skin::Ceiling, indoor(0.46));
+    chain(m, lit, rgb(0xdcdcd8), &[[WALL, 2.98], [1.30, 2.99], [1.16, 3.17], [0.92, 3.26]], zs);
     strip(m, indoor(2.5), rgb(0xf3f6ff), [0.84, 3.258], [0.66, 3.274], zs);
-    // 등의 빛을 받아 밝은 흰 금속 천장. 가운데로 갈수록 조금 어둡다.
-    let white = rgb(0xe3e5e4);
-    let ceiling = decor.material(Skin::Ceiling, indoor(1.15));
-    chain(m, ceiling, white, &[[0.92, 3.26], [0.84, 3.258]], zs);
-    chain(m, decor.material(Skin::Ceiling, indoor(1.02)), white, &[[0.66, 3.274], [0.44, 3.275], [0.42, 3.225]], zs);
-    fade(m, ceiling, white, [0.42, 3.225], [0.21, 3.225], [0.86, 0.60], zs);
-    fade(m, ceiling, white, [0.21, 3.225], [0., 3.225], [0.60, 0.50], zs);
-    // 천장 가운데 판의 이음과 바람 나오는 틈
-    let n = ((zs[1] - zs[0]) / 1.78) as usize;
-    for k in 0..=n {
-        m.box_(indoor(0.18), rgb(0x55585a), [0., 3.2245, zs[0] + 1.78 * k as f64], [0.84, 0.003, 0.010]);
-    }
+    saloon::ceiling(m, zs, decor);
 }
 /// JUN-33·34의 독서등과 바람 구멍. 객차 길이가 같은 1·8호차도 좌석 열 수가 달라
 /// 공통 차체 대신 좌석과 같은 마디에 붙인다. 외좌석에는 등 하나로 추정한다.
@@ -1397,11 +1387,15 @@ fn partition(m: &CoachMesh, z: f64, d: f64, look: &Look) {
     m.box_(f, dark, [0., 3.12, z], [0.86, 0.20, 0.05]);
     // 문 위 표지의 검은 바탕. 표지와 화면은 guide.rs가 단다.
     m.housing(indoor(0.20), rgb(0x1a1b1d), [0., 3.025, z + d * 0.05], [1.90, 0.17, 0.06], 0.03, 'z', 2.);
-    // 저절로 열리는 유리문. 아래는 흰 무늬 유리다.
+    // 저절로 열리는 유리문. 아래쪽은 시야를 가리는 반투명 필름이다.
     m.box_(indoor(0.30), rgb(0x9b9ea0), [0., 2.12, z], [0.84, 1.98, 0.02]);
     for e in SIDES {
         let at = flat_at(z + e * 0.013);
-        m.round(indoor(0.52), rgb(0xe1e6e4), &at, 0., 1.83, 0.70, 1.26, 0.03, 3.);
+        if look.srt {
+            m.round(indoor(0.52), rgb(0xe1e6e4), &at, 0., 1.83, 0.70, 1.26, 0.03, 3.);
+        } else {
+            saloon::film(m, &at);
+        }
         m.round(finish(0.08, 0., 0.24, 1.), rgb(0x40484b), &at, 0., 2.77, 0.70, 0.50, 0.03, 3.);
         m.box_(STEEL, SILVER, [0.30, 2.05, z + e * 0.024], [0.03, 0.26, 0.02]);
     }
