@@ -182,6 +182,8 @@ pub struct RailWorld {
     pub others: OtherTrains,
     /// For the renderer, after `render`.
     pub lighting: Lighting,
+    /// What falls into the cab from outside, its lamp, and when.
+    cab_light: [f64; 3],
     pub weather: WeatherEffects,
     pub reflection: Reflection,
     /// The saloon cameras to draw before the scene.
@@ -324,6 +326,7 @@ impl RailWorld {
             others: OtherTrains::new(other, c, &kit, sink, [sim.position, sim.elapsed], timetable),
             player,
             lighting: Lighting::default(),
+            cab_light: [0.; 3],
             weather: WeatherEffects::default(),
             reflection: Reflection::default(),
             feed: None,
@@ -1050,6 +1053,19 @@ impl RailWorld {
     /// One frame. `now` is in milliseconds, `unloading` the seconds since
     /// the trip has ended. The first one waits for the surroundings, and
     /// with `whole` every one leaves nothing for later, as for a capture.
+    /// The light in the cab follows its lamp and the places it runs through without a
+    /// jump. The lamp shows in the windscreen where it is dark outside, and little at a lit platform.
+    fn light_cab(&mut self, lamp: bool, now: f64, settle: bool) {
+        let [daylight, bulb, then] = self.cab_light;
+        let to = [self.lighting.cab(self.day, self.view.eye.position), f64::from(lamp)];
+        let step = |tau: f64| if settle { 1. } else { 1. - (-(now - then).clamp(0., 250.) / tau).exp() };
+        let daylight = daylight + (to[0] - daylight) * step(350.);
+        let bulb = bulb + (to[1] - bulb) * step(90.);
+        self.cab_light = [daylight, bulb, now];
+        // Rounded, so that a settled cab leaves its materials alone.
+        let fine = |v: f64| (v * 500.).round() / 500.;
+        self.player.light_cab(&self.kit, [fine(daylight.max(bulb)), fine(bulb * (1. - daylight) * (1. - 0.8 * self.lighting.station))]);
+    }
     pub fn render(&mut self, sim: &Simulation, prefs: &Preferences, now: f64, unloading: f64, whole: bool, sink: &mut dyn SceneSink) {
         let course = self.course.clone();
         let (c, low) = (&*course, prefs.quality == Quality::Low);
@@ -1186,6 +1202,7 @@ impl RailWorld {
         self.others.board(sink, c, state::clock(sim), &sight);
         self.open_screens(sim, sink);
         self.lighting.oncoming(self.others.traffic.light);
+        self.light_cab(sim.cab_lamp(), now, settle);
         let (eye, clock) = (self.view.eye.position, state::clock(sim));
         // The people of a street are hidden with it.
         let people = prefs.passengers && prefs.roads;

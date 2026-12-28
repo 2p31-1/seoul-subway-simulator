@@ -367,9 +367,19 @@ impl PlayerTrain {
     /// Shares of the lights on the mains and on the battery.
     pub fn set_power(&mut self, kit: &Surfaces, power: [f64; 2]) {
         self.train.set_power(kit, power);
+        self.light_feed(kit);
+    }
+    /// `Motion::cab` of the coatings.
+    pub fn light_cab(&mut self, kit: &Surfaces, level: [f64; 2]) {
+        self.train.light_cab(kit, level);
+        self.light_feed(kit);
+    }
+    /// The screen of the cameras is turned down in a dark cab. How far is an estimate.
+    fn light_feed(&self, kit: &Surfaces) {
         if let Some(feed) = &self.feed {
-            let mains = power[0];
-            kit.edit(feed.material, false, |m| m.color = crate::geom::rgb(mains, mains, mains));
+            let state = &self.train.coatings.state;
+            let light = state.power[0] * (0.2 + 0.8 * state.cab[0]);
+            kit.edit(feed.material, false, |m| m.color = crate::geom::rgb(light, light, light));
         }
     }
     /// The kind of interior to prepare on a worker thread before the player

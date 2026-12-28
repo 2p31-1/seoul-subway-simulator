@@ -166,6 +166,8 @@ pub struct Simulation {
     pub reverser: Reverser,
     pub headlight: bool,
     pub foglight: bool,
+    /// The lamp of the cab, once somebody has used its switch.
+    pub cab_switch: Option<bool>,
     pub auto_doors: bool,
     pub buzzer: f64,
     pub doors: f64,
@@ -296,6 +298,7 @@ impl Simulation {
             reverser: Reverser::Forward,
             headlight: true,
             foglight: false,
+            cab_switch: None,
             auto_doors: false,
             buzzer: 0.,
             doors: 1.,
@@ -495,6 +498,11 @@ impl Simulation {
     }
     pub fn remaining(&self) -> f64 {
         self.target_platform().berth - self.position
+    }
+    /// Whether the lamp of the cab is on. Left alone it burns before the first
+    /// departure and after the last arrival.
+    pub fn cab_lamp(&self) -> bool {
+        self.cab_switch.unwrap_or_else(|| self.phase == Phase::End || self.stopped() && self.distance_travelled < 1.)
     }
     pub fn stopped(&self) -> bool {
         !matches!(self.phase, Phase::Driving | Phase::Missed | Phase::Derailed)

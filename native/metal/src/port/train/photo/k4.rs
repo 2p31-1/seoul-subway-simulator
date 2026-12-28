@@ -470,6 +470,27 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
             m.tube(RUBBER, rgb(0x05070a), &line, 0.006, 5., false);
             let clear = ROWS.iter().filter(|r| r[3] > 0.).map(|r| skin.at(0.003, s * r[3], r[0])).collect::<Vec<_>>();
             m.tube(RUBBER, SEAL, &clear, 0.009, 5., false);
+            // Inside, the lining stands 5 cm off the black glass. Close that slit
+            // all round, over the top to the centre line as well.
+            let edge: Vec<UV> = ROWS.iter().filter(|r| r[2] > 0.).map(|r| [r[2], r[0]]).chain([[0., end[0]]]).collect();
+            let rim = |depth: f64| edge.iter().map(|&[c, y]| skin.at(depth, s * c, y)).collect::<Vec<_>>();
+            m.loft(RUBBER, SEAL, &rim(-0.001), &rim(-0.05), false);
+            // The ceiling panel begins behind the curved front wall. Carry it on
+            // to the wall, and out to the cheeks as far back as the cove.
+            let under = g.ceiling - b - 0.004;
+            let wall = js::min(end[0], under);
+            m.patch(
+                LINING,
+                rgb(0xe7e6e0),
+                &(|u: f64, v: f64| {
+                    let p = skin.at(-0.05, s * mix(0., WRAP, u), wall);
+                    let x = js::min(js::abs(p[0]), h - 0.26);
+                    let q = [s * x, b + under, js::max(p[2], g.front + 0.02)];
+                    [0, 1, 2].map(|k| mix(p[k], q[k], v))
+                }),
+                n,
+                1.,
+            );
         }
         for [lo, hi, color] in [[0.246, 0.492, rgb(0x244995)], [0.544, 0.6, rgb(0xce3338)]] {
             m.patch(PAINT, color, &(|u: f64, v: f64| skin.at(0.003, s * mix(1.69, WRAP, u), mix(lo, hi, v))), if m.distant { 3. } else { 7. }, 1.);

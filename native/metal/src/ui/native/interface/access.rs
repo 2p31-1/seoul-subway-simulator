@@ -74,6 +74,7 @@ impl Act {
             Self::DoorAuto => "자동문 전환 (X)",
             Self::Headlight => "전조등 (U)",
             Self::Foglight => "안개등 (O)",
+            Self::CabLamp => "운전실 실내등 (Shift + U)",
             Self::Wiper => "와이퍼 정지 · 간헐 · 저속 · 고속 (;)",
             Self::Door => "출입문 (Space)",
             Self::Talk => "관제에 물어보기 (')",

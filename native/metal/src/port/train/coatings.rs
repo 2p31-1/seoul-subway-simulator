@@ -45,6 +45,8 @@ pub struct Motion {
     pub motion: [f64; 4],
     /// Share of the lights on the mains, and of the battery lamps.
     pub power: [f64; 2],
+    /// How bright the walls of the cab are, and how far they show in the windscreen, 0 to 1.
+    pub cab: [f64; 2],
 }
 /// Keys in the order of `geometry::KINDS`. The shadow pass uses the program
 /// "rail-depth" with the uniforms of the body.
@@ -56,6 +58,8 @@ pub struct Coatings {
     /// Of the route screen and the paper timetable on the desks of lines 2 to 8.
     pub route: Option<[Mat; 2]>,
     pub state: Motion,
+    /// Where the cab ends, along the car. Far ahead without one.
+    cab_back: f64,
     /// First door, door pitch and half a door width.
     bays: [f64; 3],
 }
@@ -76,7 +80,7 @@ pub fn make_coatings(kit: &Surfaces, id: &str, spec: &TrainSpec, canvases: &Canv
     // The last one turns the cards of a coach by so many places. Seoul sheets
     // keep the marks and numbers of the body among them, which stay put.
     let card = if code.starts_with('K') { 0. } else { 1. };
-    let state = Motion { doors: [0.; 2], headlamps: [1., 0.], travel: 0., motion: [0., 0., 0., card], power: [1., 0.] };
+    let state = Motion { doors: [0.; 2], headlamps: [1., 0.], travel: 0., motion: [0., 0., 0., card], power: [1., 0.], cab: [1., 0.] };
     let plug = if code == "Ko" {
         spec.door_width + 0.039
     } else if super::doorway::plug(code) {
@@ -129,15 +133,17 @@ pub fn make_coatings(kit: &Surfaces, id: &str, spec: &TrainSpec, canvases: &Canv
     };
     let bench = bays[1] - spec.door_width - 0.222;
     let pitch = plan.map_or_else(|| bench / js::max(1., js::round(bench / 0.457)), |p| p.pitch);
-    let mut out = Coatings { keys: [Mat(0); 4], depth: Mat(0), route: None, state, bays };
+    let cab_back = super::partition::wall(spec).map_or(-1e3, |_| super::shell::car_space(spec, true).cab_back);
+    let mut out = Coatings { keys: [Mat(0); 4], depth: Mat(0), route: None, state, cab_back, bays };
     let flag = |on: bool| Param::Number(f64::from(on));
-    // `moving` relies on the first five staying in front.
+    // `moving` relies on the first six staying in front.
     let params: Vec<(&'static str, Param)> = vec![
         ("railDoors", state.doors.to_vec().into()),
         ("railHeadlamps", state.headlamps.to_vec().into()),
         ("railBays", out.bays().to_vec().into()),
         ("railMotion", state.motion.to_vec().into()),
         ("railPower", state.power.to_vec().into()),
+        ("railCab", vec![state.cab[0], cab_back, state.cab[1]].into()),
         ("railNoise", (&*GRAIN).into()),
         ("railSize", size.into()),
         ("railSeat", seat.into()),
@@ -168,7 +174,7 @@ pub fn make_coatings(kit: &Surfaces, id: &str, spec: &TrainSpec, canvases: &Canv
         // reading lamp keeps the same printed ink legible in tunnels and at night.
         let card = Material {
             map: Some(map.clone()),
-            color: color(0xeae9e4),
+            color: paper_color(state.cab[0]),
             emissive_map: Some(map.clone()),
             emissive: color(0x827b71),
             tone_mapped: false,
@@ -186,6 +192,11 @@ pub fn make_coatings(kit: &Surfaces, id: &str, spec: &TrainSpec, canvases: &Canv
 fn rgb1(v: f64) -> crate::geom::Color {
     crate::geom::rgb(v, v, v)
 }
+/// Estimate the light reaching the paper from the cab. The reading lamp
+/// has its own emissive map and follows the mains in `power_route`.
+fn paper_color(light: f64) -> crate::geom::Color {
+    *color(0xeae9e4).multiply_scalar(0.2 + 0.8 * light)
+}
 impl Coatings {
     fn bays(&self) -> [f64; 4] {
         [self.bays[0], self.bays[1], self.bays[2], self.state.travel]
@@ -193,7 +204,8 @@ impl Coatings {
     /// Hand this frame's numbers to the renderer.
     pub fn apply(&self, kit: &Surfaces) {
         let bays = self.bays();
-        let moving: [&[f64]; 5] = [&self.state.doors, &self.state.headlamps, &bays, &self.state.motion, &self.state.power];
+        let cab = [self.state.cab[0], self.cab_back, self.state.cab[1]];
+        let moving: [&[f64]; 6] = [&self.state.doors, &self.state.headlamps, &bays, &self.state.motion, &self.state.power, &cab];
         for key in self.keys {
             kit.edit(key, false, |m| {
                 for (slot, values) in m.params.iter_mut().zip(moving) {
@@ -210,6 +222,16 @@ impl Coatings {
                 }
             }
         })
+    }
+    pub(super) fn light_cab(&mut self, kit: &Surfaces, level: [f64; 2]) {
+        if self.state.cab == level {
+            return;
+        }
+        if self.state.cab[0] != level[0] && let Some([_, card]) = self.route {
+            kit.edit(card, false, |m| m.color = paper_color(level[0]));
+        }
+        self.state.cab = level;
+        self.apply(kit);
     }
     /// `RouteMonitor.setPower`: the screen goes dark with the mains, and so
     /// does the reading lamp.
@@ -243,4 +265,42 @@ mod tests {
         }
     }
 
+    #[test]
+    fn timetable_reflects_cab_light_and_keeps_its_reading_lamp() {
+        for code in ["K2", "K3"] {
+            let spec = super::super::fleet::get_train_spec(code, None);
+            let kit = Surfaces::default();
+            let t = Arc::new(Texture::pixels(vec![0; 4], 1, 1, Format::Rgba8));
+            let maps = Canvases { atlas: t.clone(), display: t.clone(), route: Some(t) };
+            let mut c = make_coatings(&kit, "desk", &spec, &maps);
+            let [screen, card] = c.route.unwrap();
+            let full = kit.material(card);
+            let map = kit.material(screen);
+            assert_eq!(full.color, color(0xeae9e4));
+            c.light_cab(&kit, [0., 0.]);
+            let dark = kit.material(card);
+            assert_eq!(dark.color, *color(0xeae9e4).multiply_scalar(0.2));
+            assert_eq!(dark.emissive, color(0x827b71));
+            c.light_cab(&kit, [0.2, 0.]);
+            let platform = kit.material(card).color;
+            assert!(dark.color.r < platform.r && platform.r < full.color.r);
+            c.light_cab(&kit, [1., 1.]);
+            let lit = kit.material(card);
+            assert_eq!(lit.color, full.color);
+            c.light_cab(&kit, [1., 0.]);
+            assert!(Arc::ptr_eq(&lit, &kit.material(card)));
+            assert!(Arc::ptr_eq(&map, &kit.material(screen)));
+
+            c.state.power[0] = 0.;
+            c.power_route(&kit);
+            c.light_cab(&kit, [0., 0.]);
+            assert_eq!(kit.material(card).emissive, color(0));
+            assert_eq!(kit.material(screen).color, color(0));
+            c.state.power[0] = 1.;
+            c.power_route(&kit);
+            assert_eq!(kit.material(card).emissive, full.emissive);
+            assert_eq!(kit.material(card).color, dark.color);
+            assert_eq!(kit.material(screen).color, map.color);
+        }
+    }
 }

@@ -81,6 +81,8 @@ struct State {
     reverser: i32,
     headlight: bool,
     foglight: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cab_switch: Option<bool>,
     auto_doors: bool,
     buzzer: f64,
     doors: f64,
@@ -200,6 +202,7 @@ impl Saved {
                 reverser: sim.reverser as i32,
                 headlight: sim.headlight,
                 foglight: sim.foglight,
+                cab_switch: sim.cab_switch,
                 auto_doors: sim.auto_doors,
                 buzzer: sim.buzzer,
                 doors: sim.doors,
@@ -396,6 +399,7 @@ impl Simulation {
             _ => Reverser::Forward,
         };
         (self.headlight, self.foglight, self.auto_doors) = (s.headlight, s.foglight, s.auto_doors);
+        self.cab_switch = s.cab_switch;
         (self.buzzer, self.doors, self.dwell) = (s.buzzer, s.doors, s.dwell);
         (self.elapsed, self.stage, self.ato) = (s.elapsed, s.stage, s.ato);
         self.begun = s.begun;

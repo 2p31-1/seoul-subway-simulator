@@ -24,13 +24,13 @@ pub(super) fn draw(m: &CoachMesh, _kind: IntercityKind, part: Part) {
 // 왼쪽 눈금과 오른쪽 은색 가이드는 기존 부품이다. 체결부 수와 마모 색은 추정.
 fn guides(m: &CoachMesh) {
     for x in [THROTTLE, BRAKE, -0.319, -1.031] {
-        // 검은 홈의 양 끝 바로 밖에 수평 덧쇠를 놓는다.
-        for z in [-8.192, -8.05] {
-            m.box_(SATIN, rgb(0x909695), [x, 2.538, z], [0.055, 0.003, 0.007]);
+        // 받침의 깎인 모서리를 피해 검은 홈의 양 끝 위에 수평 덧쇠를 얹는다.
+        for z in [-8.183, -8.059] {
+            m.box_(SATIN, rgb(0x909695), [x, 2.5415, z], [0.055, 0.003, 0.007]);
             for side in SIDES {
                 let a = x + side * 0.021;
-                m.rod(DARK, rgb(0x393d3d), [a, 2.539, z], [a, 2.541, z], 0.0026, 6., 0.0022, true);
-                let p = |u, v| [a + u, 2.54135, z + v];
+                m.rod(DARK, rgb(0x393d3d), [a, 2.5425, z], [a, 2.5445, z], 0.0026, 6., 0.0022, true);
+                let p = |u, v| [a + u, 2.54485, z + v];
                 m.quad(
                     RUBBER,
                     rgb(0x171a1c),

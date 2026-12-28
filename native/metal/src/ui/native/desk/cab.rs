@@ -335,6 +335,7 @@ impl Desk<'_, '_> {
         self.option(Act::DoorAuto, t.auto_doors, true, Some(icons::DOOR_OPEN), "자동문");
         self.option(Act::Headlight, t.headlight, true, Some(icons::SUN), "전조등");
         self.option(Act::Foglight, t.foglight, true, Some(icons::CLOUD_FOG), "안개등");
+        self.option(Act::CabLamp, t.cab_lamp, true, Some(icons::LAMP), "실내등");
         self.ui.tree.leave(lights);
         self.departure(read);
 

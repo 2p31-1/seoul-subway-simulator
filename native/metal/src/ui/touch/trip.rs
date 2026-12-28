@@ -227,6 +227,7 @@ pub struct Trip {
     pub dwell: f64,
     pub headlight: bool,
     pub foglight: bool,
+    pub cab_lamp: bool,
     pub ato: bool,
     pub ato_available: bool,
     pub can_dispatch: bool,

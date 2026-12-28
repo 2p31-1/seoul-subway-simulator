@@ -231,6 +231,10 @@ impl Player {
         };
         self.own.update(kit, sink, &print);
     }
+    /// `Motion::cab` of the coatings.
+    pub fn light_cab(&mut self, kit: &Surfaces, level: [f64; 2]) {
+        self.own.light_cab(kit, level);
+    }
     /// The floor of a car whose interior has been shown.
     pub fn plan(&self, car: usize) -> Option<Arc<Plan>> {
         self.plans[self.role(car) as usize].clone()

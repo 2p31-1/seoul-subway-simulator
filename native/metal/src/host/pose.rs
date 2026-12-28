@@ -66,6 +66,8 @@ pub struct Pose {
     doors: bool,
     headlight: bool,
     foglight: bool,
+    /// The switch of the lamp in the cab. Left out, it is off while the train runs.
+    cab_lamp: Option<bool>,
     elapsed: f64,
     vehicle: String,
     /// The first train of the timetable from `HH:MM`, on a weekday unless
@@ -156,6 +158,7 @@ impl Default for Pose {
             doors: false,
             headlight: true,
             foglight: false,
+            cab_lamp: None,
             elapsed: 3.,
             vehicle: "312025".into(),
             service: None,
@@ -446,6 +449,8 @@ pub fn place(p: &Pose, [code, name]: &[String; 2], sim: &mut Simulation, world: 
     s.environment_start -= s.elapsed * 1000.;
     (s.speed, s.accel, s.notch, s.buzzer, s.stage) = (p.speed / 3.6, 0., p.notch, 0., 1.);
     (s.headlight, s.foglight) = (p.headlight, p.foglight);
+    // A picture between two stations is one of a trip under way.
+    s.cab_switch = p.cab_lamp.or((p.speed > 0.).then_some(false));
     let here = s.calls.iter().rposition(|i| c.stations[*i].berth <= s.position + 1.25).unwrap_or(0);
     s.current = s.calls[here];
     s.target = s.calls.get(here + 1).copied().unwrap_or(s.last);

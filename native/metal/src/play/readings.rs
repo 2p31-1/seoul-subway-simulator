@@ -140,6 +140,7 @@ pub fn trip(sim: &Simulation, clock: f64) -> trip::Trip {
         dwell: sim.dwell,
         headlight: sim.headlight,
         foglight: sim.foglight,
+        cab_lamp: sim.cab_lamp(),
         ato: sim.ato,
         ato_available: sim.ato_available(),
         can_dispatch: sim.can_dispatch(),
