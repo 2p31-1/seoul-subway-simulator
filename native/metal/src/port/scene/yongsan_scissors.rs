@@ -34,7 +34,10 @@ pub fn straights(down: &YongsanTrack, ktx: &YongsanTrack) -> [YongsanTrack; 3] {
 
 /// `r`의 `s`에서 오른쪽으로 `other`의 가운데까지. 그 선로가 거기 없으면 `None`.
 pub fn gap(r: &YongsanTrack, other: &YongsanTrack, s: f64) -> Option<f64> {
-    let p = r.point(s);
+    beside(&r.point(s), other, s)
+}
+/// `p`에서 오른쪽으로 `other`의 가운데까지.
+fn beside(p: &YongsanPoint, other: &YongsanTrack, s: f64) -> Option<f64> {
     let mut u = s;
     for _ in 0..3 {
         let q = other.point(u);
@@ -235,6 +238,75 @@ pub fn bare_ties(r: &YongsanTrack, s: f64, laid: &[&YongsanTrack], reach: f64) -
         left = left.into_iter().flat_map(|[a, b]| [[a, js::min(b, u)], [js::max(a, v), b]]).filter(|[a, b]| b - a > 0.2).collect();
     }
     left
+}
+
+/// 긴 분기침목을 놓는 구간. 경의중앙선 하행의 거리이다.
+const LONG_TIES: [f64; 2] = [-316., -216.];
+/// `r`의 `s`가 하행 `down` 옆의 긴 분기침목 위인가.
+pub fn on_long_ties(r: &YongsanTrack, down: &YongsanTrack, s: f64) -> bool {
+    let u = level_with(r, down, s);
+    u >= LONG_TIES[0] && u < LONG_TIES[1]
+}
+/// 여러 선로를 한 번에 받치는 긴 분기침목. `own`이면 하행의 침목은 본선의 자갈이 이미 놓았으므로, 같은 자리에서 그 양옆을
+/// 이어 한 개로 보이게 한다. 상행의 침목은 늘 따로 놓인다. 긴 침목의 간격과 굵기는 본선에 맞춘 추정이다.
+pub fn long_ties(b: &Batch, [lo, hi]: [f64; 2], yongsan: f64, own: bool, roads: &Roads) {
+    const PITCH: f64 = 0.625;
+    const REACH: f64 = 1.185;
+    /// 침목 끝의 틈이 이보다 좁으면 한 개로 잇는다.
+    const JOIN: f64 = 0.25;
+    let Roads { down, up, ktx, straights: [north, south, middle], .. } = *roads;
+    if hi <= LONG_TIES[0] - 5. || lo >= LONG_TIES[1] + 5. {
+        return;
+    }
+    let c = &b.course;
+    // 본선의 침목은 노선의 거리로 센다.
+    let [from, to] = if !own {
+        [lo, hi]
+    } else if c.dir > 0. {
+        [yongsan + lo, yongsan + hi]
+    } else {
+        [yongsan - hi, yongsan - lo]
+    };
+    for i in js::range(js::ceil(from / PITCH), js::ceil(to / PITCH)) {
+        let d = i * PITCH;
+        let p = if own {
+            let f = c.frame(d);
+            let q = down.point((d - yongsan) * c.dir);
+            let way = if f.dx * q.dx + f.dz * q.dz < 0. { -1. } else { 1. };
+            let (dx, dz) = (f.dx * way, f.dz * way);
+            YongsanPoint { x: f.x, z: f.z, dx, dz, yaw: js::atan2(-dx, -dz), ..q }
+        } else {
+            down.point(d)
+        };
+        let mut s = p.s;
+        for _ in 0..3 {
+            let q = down.point(s);
+            s -= (q.x - p.x) * p.dx + (q.z - p.z) * p.dz;
+        }
+        if s < LONG_TIES[0] || s >= LONG_TIES[1] {
+            continue;
+        }
+        let ties = |roads: &[&YongsanTrack]| -> Vec<[f64; 2]> {
+            roads.iter().filter_map(|t| beside(&p, t, s)).map(|x| [x - REACH, x + REACH]).collect()
+        };
+        let laid = if own { ties(&[down, up]) } else { ties(&[up]) };
+        let mut all = ties(&[down, up, ktx, north, south, middle]);
+        js::sort_by(&mut all, |a, b| a[0] - b[0]);
+        let mut whole: Vec<[f64; 2]> = vec![];
+        for [u, v] in all {
+            match whole.last_mut() {
+                Some(last) if u < last[1] + JOIN => last[1] = js::max(last[1], v),
+                _ => whole.push([u, v]),
+            }
+        }
+        for [u, v] in laid {
+            whole = whole.into_iter().flat_map(|[a, b]| [[a, js::min(b, u)], [js::max(a, v), b]]).collect();
+        }
+        for [u, v] in whole.into_iter().filter(|[u, v]| v - u > 0.05) {
+            let x = (u + v) / 2.;
+            b.block(Mat::BASE, p.x - p.dz * x, p.y - 0.225, p.z + p.dx * x, v - u, 0.123, 0.238, 0x918a7d, p.yaw);
+        }
+    }
 }
 
 impl YongsanTrack {

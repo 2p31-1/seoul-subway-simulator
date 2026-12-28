@@ -7,7 +7,7 @@ use super::way::gap_at;
 use crate::seoul::map::l1::trunk_of;
 use super::wayside::{cross_section, on_road, road_axes};
 use super::yongsan_north_yard::yongsan_north_axes;
-use super::yongsan_scissors::{CROSSOVER, Roads, bare_ties, gap, straights, works};
+use super::yongsan_scissors::{CROSSOVER, Roads, bare_ties, gap, long_ties, on_long_ties, straights, works};
 use super::yongsan_tracks::{Junction, YongsanPoint, YongsanTrack, yongsan_tracks};
 use crate::material::Mat;
 use crate::js;
@@ -339,6 +339,10 @@ fn tracks(part: &Part, r: &YongsanTrack, side: i32, active: bool, branch: bool, 
         while i * pitch < end {
             let s = i * pitch;
             i += 1.;
+            // 엇갈리는 곳의 침목은 `long_ties`가 여러 선로에 걸쳐 놓는다.
+            if (branch || side < 0) && on_long_ties(r, laid.first().copied().unwrap_or(r), s) {
+                continue;
+            }
             // Once the rails overlap at a turnout, expose a single set of ties.
             for [u, v] in bare_ties(r, s, laid, 1.185) {
                 block(b, &r.point(s), Mat::BASE, (u + v) / 2., if branch { -0.225 } else { -0.211 }, v - u, 0.123, 0.238, 0x918a7d);
@@ -560,10 +564,12 @@ pub fn yongsan_flyover(b: &Batch, a: f64, z: f64) {
     tracks(part, &hub.spur, 1, false, true, &spurs, &[down, ktx]);
     let extra = straights(down, ktx);
     let [north, south, middle] = &extra;
-    for (r, laid) in [(north, &[down, up, ktx][..]), (south, &[down, ktx, north][..]), (middle, &[up, ktx, down][..])] {
+    for (r, laid) in [(north, &[down, up, ktx][..]), (south, &[down, ktx, north][..]), (middle, &[down, up, ktx][..])] {
         tracks(part, r, 1, false, true, &held(r, HIGH_SPAN, beside(&hub.ktx, r, -393., -284., HIGH_SPAN)), laid);
     }
-    works(b, lo, hi, &Roads { down, up, ktx, spur: &hub.spur, straights: &extra });
+    let roads = &Roads { down, up, ktx, spur: &hub.spur, straights: &extra };
+    works(b, lo, hi, roads);
+    long_ties(b, [lo, hi], hub.yongsan, commuter, roads);
     if commuter && !(ends && past) {
         let end = |r: &YongsanTrack| if ends { to_the_fan(c, r) } else { r.clone() };
         let to = if ends { YONGSAN_FAN } else { -160. };
