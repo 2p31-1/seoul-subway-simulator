@@ -308,6 +308,7 @@ pub mod yeongjong;
 mod yongdap_bank;
 pub mod yongsan_flyover;
 pub mod yongsan_north_yard;
+pub mod yongsan_scissors;
 pub mod yongsan_roof;
 pub mod yongsan_tracks;
 pub mod yongsan_traffic;

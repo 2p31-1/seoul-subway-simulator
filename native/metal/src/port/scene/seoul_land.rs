@@ -72,6 +72,7 @@ use super::yard_joins::{Join, Piece, YardMap, led_on, loose_ends, yard_joins};
 use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
+use super::yongsan_scissors::straights;
 use super::yongsan_tracks::{YongsanPoint, yongsan_tracks};
 use crate::seoul::map::l1::{FLAT_END, PORTAL, between_mains, flat_north, from_north_end, past_bay, seoul_bay};
 use crate::course::Course;
@@ -1347,7 +1348,8 @@ impl SeoulLand {
         let carve = Arc::new(move |x: f64, z: f64, y: f64| carve.cut(x, z, y));
         let mut junction: HashMap<Cell, Vec<(YongsanPoint, bool)>> = HashMap::new();
         if let Some(hub) = &hub {
-            for (line, high) in [(&hub.ktx, true), (&hub.spur, true), (&hub.down, true), (&hub.up, true), (&hub.one_down, false), (&hub.one_up, false)] {
+            let [north, south, middle] = &straights(&hub.down, &hub.ktx);
+            for (line, high) in [(north, true), (south, true), (middle, true), (&hub.ktx, true), (&hub.spur, true), (&hub.down, true), (&hub.up, true), (&hub.one_down, false), (&hub.one_up, false)] {
                 for p in line.points() {
                     let walled = high && line.walled(p.s);
                     junction.entry(((p.x / 8.).floor() as i32, (p.z / 8.).floor() as i32)).or_default().push((*p, walled));

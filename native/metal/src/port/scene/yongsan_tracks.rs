@@ -57,7 +57,8 @@ enum Bend {
     /// Ease by an offset into a road of the station.
     Approach { ox: f64, oy: f64, oz: f64 },
     /// Merge from one road into another.
-    Ladder { from: Arc<Survey>, to: Box<YongsanTrack> },
+    /// `start`부터 옮겨 간다.
+    Ladder { from: Arc<Survey>, to: Box<YongsanTrack>, start: f64 },
 }
 #[derive(Clone)]
 pub struct YongsanTrack {
@@ -91,11 +92,11 @@ impl YongsanTrack {
                 let yaw = js::atan2(-u, -v);
                 YongsanPoint { x: q.x + t * ox, z: q.z + t * oz, y: q.y + t * oy, dx: u / len, dz: v / len, yaw, ..q }
             }
-            Bend::Ladder { from, to } => {
+            Bend::Ladder { from, to, start } => {
                 let last = self.survey.point(self.survey.end);
                 let extra = s - q.s;
                 let (original, target) = (from.point(s), to.point(s));
-                let t = smoothstep(self.survey.end, self.end, s);
+                let t = smoothstep(*start, self.end, s);
                 YongsanPoint {
                     s,
                     x: target.x + (q.x + last.dx * extra - original.x) * (1. - t),
@@ -127,9 +128,13 @@ impl YongsanTrack {
     pub fn approach(&self, end: f64, ox: f64, oy: f64, oz: f64) -> Self {
         Self { end, bend: Bend::Approach { ox, oy, oz }, ..self.clone() }
     }
-    /// Cross from the surveyed road `from` and merge into `to` at `end`.
-    pub fn ladder(&self, end: f64, from: &Self, to: &Self) -> Self {
-        Self { end, bend: Bend::Ladder { from: from.survey.clone(), to: Box::new(to.clone()) }, ..self.clone() }
+    /// Cross from the surveyed road `from` and merge into `to` between `start` and `end`.
+    pub fn ladder(&self, [start, end]: [f64; 2], from: &Self, to: &Self) -> Self {
+        Self { end, bend: Bend::Ladder { from: from.survey.clone(), to: Box::new(to.clone()), start }, ..self.clone() }
+    }
+    /// 2 m마다 적은 점으로 된, 다리 없는 선로.
+    pub fn surveyed(start: f64, end: f64, points: Vec<YongsanPoint>) -> Self {
+        Self { start, end, bridge_start: start, bridge_end: start - 5., survey: Arc::new(Survey { start, end, points }), bend: Bend::None }
     }
 }
 
