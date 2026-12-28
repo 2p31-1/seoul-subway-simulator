@@ -9827,6 +9827,7 @@
 {"id": "masts-oido", "route": "Kd", "dir": 1, "station": "오이도", "offset": 150, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 25078: 발이 셋인 틀과 벌어진 내린 기둥. 셈한 자리, 그려 보지 않음"},
 {"id": "masts-geumcheon", "route": "K1S", "dir": 1, "station": "금천구청", "offset": -250, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 2534: 발이 셋인 틀. 독산 쪽. 셈한 자리, 그려 보지 않음"},
 {"id": "masts-yongdap-roof", "route": "K2S", "dir": 1, "station": "용답", "offset": -120, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 26597: 조가선이 얹힌 팔. 셈한 자리, 그려 보지 않음"},
+{"id": "masts-sinnae", "route": "K6", "dir": -1, "station": "신내", "offset": 200, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 45529: 강재 외기둥. 셈한 자리, 그려 보지 않음"},
 {"id": "masts-sema", "route": "K1S", "dir": 1, "station": "세마", "offset": 250, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 52912: 속 찬 H형강 문형. 셈한 자리, 그려 보지 않음"},
 {"id": "masts-gyeyang", "route": "Ka", "dir": 1, "station": "계양", "offset": 200, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 41303: H형강 문형, 빔 위의 틀 둘. 셈한 자리, 그려 보지 않음"},
 {"id": "masts-jangam", "route": "K7", "dir": 1, "station": "장암", "offset": 0, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 44960: 승강장 맞은편의 H형강 외기둥. 셈한 자리, 그려 보지 않음"},
