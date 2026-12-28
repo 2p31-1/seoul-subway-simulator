@@ -3,12 +3,13 @@
 //! 치수는 철도전철전력설비시설지침(건설교통부)의 전주 경간 표, 제122조(편위)와
 //! KR E-03060 Rev.3(전철주의 경간)에서 가져왔다.
 //! https://www.codil.or.kr/filebank/moctroadguide/RR/CIKCRR213974/CIKCRR213974.pdf
-//! 받침의 자리는 추정이다. 전주의 격자를 그대로 두고, 표의 경간보다 넓은 굽은 칸에만 가운데에 하나를 더한다.
+//! 받침의 자리는 추정이다. 전주의 격자는 그대로 두고, 굽은 칸의 가운데와 옆선이 급히 벌어지는 반쪽에만 더한다.
 use super::catenary::{ORIGIN, span};
 use super::props::placing::front_reach;
 use super::stations::bubal_arch::masts_around;
 use super::turnout::Axis;
 use super::way::{far_siding_at, gap_at, siding_at};
+use super::wire_height::wire_beside;
 use crate::course::Course;
 use crate::js;
 
@@ -60,8 +61,60 @@ pub(super) fn bow(c: &Course, a: f64, z: f64, axis: Axis) -> f64 {
     js::max_of(off)
 }
 
-/// 가운데에 받침을 하나 더 세우는 칸.
-struct Tight(Vec<bool>);
+/// 기울어진 단면 위에서 편위를 준 뒤의 평면 좌표. 실제 가닥과 받침 후보가 같은 식을 쓴다.
+pub(super) fn contact_point(c: &Course, d: f64, axis: f64, height: f64, off: f64) -> [f64; 2] {
+    let roll = c.frame(d).roll * c.layout_sign(d);
+    point(c, d, axis - height * js::sin(roll) + off * js::cos(roll))
+}
+
+/// 가운데 받침과 그 양쪽의 추가 받침. 그리는 쪽과 경간을 찾는 쪽이 이 표를 함께 읽는다.
+#[derive(Clone, Copy, Default)]
+struct Extra {
+    center: bool,
+    sides: [bool; 2],
+}
+struct Tight(Vec<Extra>);
+
+/// 옆선의 두 실제 고정점을 이은 가닥을 집전판 단면으로 돌려 본다.
+/// 여기서 Run이나 가닥 전환표를 조회하면 받침 표를 만드는 중에 다시 이곳으로 들어온다.
+fn needs_support(c: &Course, a: f64, z: f64) -> bool {
+    let axis = |d| gap_at(c, d);
+    let mid = (a + z) / 2.;
+    let [x, y, w] = [a, mid, z].map(axis);
+    if ![x, y, w].into_iter().all(f64::is_finite) || (x - y).abs().max((y - w).abs()) < MERGED {
+        return false;
+    }
+    let [lo, hi] = [wire_beside(c, a, x), wire_beside(c, z, w)];
+    let ends = [contact_point(c, a, x, lo, stagger(c, a, x)), contact_point(c, z, w, hi, stagger(c, z, w))];
+    let outside = |d: f64, x: f64| {
+        let roll = c.frame(d).roll * c.layout_sign(d);
+        let h = crate::lines::mix(lo, hi, (d - a) / (z - a));
+        let off = (crossing(c, d, ends) - x + h * js::sin(roll)) / js::cos(roll);
+        off.abs() > STRAY
+    };
+    let mut last = x * c.layout_sign(a);
+    let mut stray = false;
+    let n = js::ceil((z - a) / PROBE);
+    let step = (z - a) / n;
+    for j in 1..=n as i32 {
+        let d = a + step * f64::from(j);
+        let x = axis(d);
+        let sign = c.layout_sign(d);
+        // 이웃 선로로 뛰어넘은 토막은 piece가 끊는다. 그 틈에 전주를 세우지 않는다.
+        if !x.is_finite() || (x * sign - last).abs() > JUMP {
+            return false;
+        }
+        last = x * sign;
+        // 받침에서 2.5 m씩 잰 단면과, 그 사이에 드는 노선 원점 기준 단면을 모두 본다.
+        // 한 번 벗어난 뒤에는 격자 끝까지 선로의 연속성만 확인한다.
+        if !stray {
+            let at = js::floor(d / PROBE) * PROBE;
+            stray = outside(d, x) || (at > d - step && at < d && outside(at, axis(at)));
+        }
+    }
+    stray && !super::road_rail::level_openings(c).iter().any(|[d, half]| (d - mid).abs() < *half)
+}
+
 fn find_tight(c: &Course) -> Tight {
     let s = span(c);
     let most = |long: f64| long * long / (8. * least_radius(s));
@@ -71,24 +124,55 @@ fn find_tight(c: &Course) -> Tight {
         let ends = [a, z].map(|d| point(c, d, axis(d) + stagger(c, d, axis(d))));
         [0.25, 0.4, 0.5, 0.6, 0.75].iter().map(|t| a + (z - a) * t).any(|d| js::abs(crossing(c, d, ends) - axis(d)) > STRAY)
     };
+    // 이들 계통에서만 지상의 가변 간격 구간을 대조했다. 다른 계통의 지지물은 보존한다.
+    let variable = !crate::material::WEB_LOOK && matches!(&*c.line.code, "K1S" | "K1D" | "Kc" | "Kf" | "KfG");
+    let joins = super::catenary::wire_joins(c);
+    let clear = |a: f64, z: f64| {
+        let next = joins.partition_point(|d| *d <= a - 12.);
+        joins.get(next).is_none_or(|d| *d >= z + 12.)
+    };
     let tight = |i: usize| {
         let (a, z) = (post(c, i as f64), post(c, (i + 1) as f64));
+        let mid = (a + z) / 2.;
         // 아치의 갈비 사이는 넓어도 비워 둔다.
-        if z - a > 1.3 * s {
-            return false;
+        if z - a > 1.3 * s || c.tunnel(mid) {
+            return Extra::default();
         }
         // 굴에는 전주가 없다. 두 선로 가운데 하나라도 급하면 둘 다 받친다.
         let roads: [Axis; 2] = [&|_| 0., &|d| gap_at(c, d)];
-        !c.tunnel((a + z) / 2.) && roads.into_iter().any(|axis| bow(c, a, z, axis) > most(z - a) || strays(a, z, axis))
+        let center = roads.into_iter().any(|axis| bow(c, a, z, axis) > most(z - a) || strays(a, z, axis));
+        let mut extra = Extra { center, ..Extra::default() };
+        // 어귀에서 옮긴 받침, 강체와 접속하는 칸은 기존대로 둔다.
+        if variable && z <= c.length && z - a == s && !moved(c, i as f64) && !moved(c, (i + 1) as f64)
+            && clear(a, z) && !super::rigid_ocs::rigid_section(c, mid) && middle(c, i as f64) == mid
+        {
+            extra.center = center || needs_support(c, a, z);
+            if extra.center {
+                extra.sides = [needs_support(c, a, mid), needs_support(c, mid, z)];
+            }
+        }
+        extra
     };
     Tight((0..count).map(tight).collect())
 }
-/// 격자의 `i`번째 칸이 가운데 받침을 갖는지.
-pub(super) fn halved(c: &Course, i: f64) -> bool {
+fn extra(c: &Course, i: f64) -> Extra {
     let tight = &c.memo.peek(|| find_tight(c)).0;
     // 한 바퀴를 도는 노선의 이음 너머는 반대쪽 끝이다.
     let i = if c.closed_circuit() && !tight.is_empty() { i.rem_euclid(js::round(c.length / span(c))) } else { i };
-    i >= 0. && tight.get(i as usize).copied().unwrap_or(false)
+    if i >= 0. { tight.get(i as usize).copied().unwrap_or_default() } else { Extra::default() }
+}
+/// 가운데 받침이 있는 칸(네 등분한 곳 포함)은 가닥을 바꾸는 데 쓰지 않는다.
+pub(super) fn halved(c: &Course, i: f64) -> bool {
+    extra(c, i).center
+}
+/// 격자 사이의 추가 받침을 거리 순서로 돌려준다.
+pub(super) fn interior(c: &Course, i: f64) -> [Option<f64>; 3] {
+    let Extra { center, sides } = extra(c, i);
+    if !center {
+        return [None; 3];
+    }
+    let d = middle(c, i);
+    [sides[0].then(|| (post(c, i) + d) / 2.), Some(d), sides[1].then(|| (d + post(c, i + 1.)) / 2.)]
 }
 /// 격자의 `i`번째 칸의 가운데. 굴 어귀에 걸리면 격자의 전주처럼 밖으로 옮긴다.
 pub(super) fn middle(c: &Course, i: f64) -> f64 {
@@ -185,12 +269,14 @@ pub(super) fn between(c: &Course, d: f64) -> [f64; 2] {
     let i = js::floor((d - ORIGIN) / s);
     // 옮겨 세운 전주는 제 격자의 자리와 몇 미터 다르다.
     let i = if d < post(c, i) { i - 1. } else if d >= post(c, i + 1.) { i + 1. } else { i };
-    let (a, z, middle) = (post(c, i), post(c, i + 1.), middle(c, i));
-    match (halved(c, i), d < middle) {
-        (false, _) => [a, z],
-        (true, true) => [a, middle],
-        (true, false) => [middle, z],
+    let mut a = post(c, i);
+    for at in interior(c, i).into_iter().flatten() {
+        if d < at {
+            return [a, at];
+        }
+        a = at;
     }
+    [a, post(c, i + 1.)]
 }
 
 /// 받침에서 전선이 궤도 중심에서 비켜 있는 거리.
@@ -422,6 +508,53 @@ mod tests {
             "d={d:.2} 격자={grid:.2?} 5점최대={peak:.5} 예측={:.5} 받침={held:.2?} 축={:.4?} 고정축={fixed:.5} 이동축={shifted:.5} 롤포함={:.5} 끝={ends:.2?} 전환방향={side:?} 실제={drawn:.5}",
             estimate(d), [held[0], d, held[1]].map(axis), off(crossing(c, d, banked))
         )
+    }
+
+    /// 금천구청과 중랑은 이미 가운데를 받쳐도 한쪽 반경간에서 벗어났다.
+    /// 안양은 기울기를 넣어야, 춘천은 종전 다섯 단면의 사이를 봐야 찾을 수 있다.
+    #[test]
+    fn the_moving_road_uses_the_drawn_supports() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for (key, cases) in [
+            ("K1S", &[("금천구청", 109., true), ("안양", 159., false)][..]),
+            ("Kf", &[("회기", 112., true), ("중랑", 186., true), ("춘천", -320., false)][..]),
+        ] {
+            let (plan, tracks) = departure(&data, key, 0, 1., None, None);
+            let c = Course::new(&plan.line, 1., &tracks);
+            for &(name, from, split) in cases {
+                let at = c.stations.iter().find(|s| s.stop.name == name).unwrap().d + from;
+                let i = js::floor((at - ORIGIN) / span(&c));
+                let (a, z) = (post(&c, i), post(&c, i + 1.));
+                let mut held = vec![];
+                supports_on(&c, a, z, |d, _| held.push(d));
+                assert_eq!(held.first(), Some(&a));
+                assert!(held.contains(&middle(&c, i)), "{name} {held:?}");
+                if split {
+                    assert!(between(&c, at)[1] - between(&c, at)[0] <= span(&c) / 4., "{name} {held:?}");
+                }
+                held.push(z);
+                for pair in held.windows(2) {
+                    let (p, q) = (pair[0], pair[1]);
+                    assert!(q - p >= span(&c) / 4.);
+                    assert_eq!(between(&c, p), [p, q]);
+                    assert_eq!(between(&c, q - 1e-5), [p, q]);
+                    assert_eq!(crate::scene::road_rail::off_the_road(&c, p), p);
+                    let side = |d| gap_at(&c, d);
+                    let actual = overhead_along(&c, p, &side);
+                    assert!((actual.x - overhead(&c, p, side(p)).x).abs() < 1e-6);
+                }
+                // 두 가닥을 모두 보고, 기존 2.5 m 검사점 사이도 확인한다.
+                for d in js::through(a, z, 0.5) {
+                    for road in [0, 1] {
+                        let axis = |t| trunk(&c, t, road);
+                        let roll = c.frame(d).roll * c.layout_sign(d);
+                        let x = overhead_along(&c, d, &axis).x;
+                        let off = (x - axis(d) + wire_beside(&c, d, axis(d)) * js::sin(roll)) / js::cos(roll);
+                        assert!(off.abs() <= 0.35, "{name} {d} #{road} {off}");
+                    }
+                }
+            }
+        }
     }
 
     /// 집전판의 곧은 부분은 가운데에서 0.75 m까지다(`pantograph`). 바람과 차체의 흔들림 몫을 남긴다.
