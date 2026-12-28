@@ -358,6 +358,29 @@ pub(super) fn trim(m: &CoachMesh, coarse: bool) {
     }
 }
 
+/// 끝 객차 흡기구. rts-019·020의 골판 가장자리에 가는 금속 틀과 검은 고정점이 보인다.
+/// 보이지 않는 나머지 두 칸도 같은 모양으로 추정했다. 세로 살은 차체 도장을 그대로 쓴다.
+pub(super) fn intake_frame(m: &CoachMesh, s: f64, z: f64) {
+    for y in [1.13, 2.28] {
+        m.box_(STEEL, rgb(0xa7a59c), [s * (width(y) + 0.006), y, z], [0.022, 0.022, 1.06]);
+    }
+    for d in SIDES {
+        // 차체가 꺾이는 허리에서 바깥 면을 따라가되 위아래 가로틀과 포개지지 않는다.
+        let p = z + 0.519 * d;
+        let edge = |y| {
+            let x = s * width(y);
+            [[x, y, p - s * 0.011], [x + s * 0.013, y, p - s * 0.011], [x + s * 0.013, y, p + s * 0.011], [x, y, p + s * 0.011]]
+        };
+        let middle = edge(1.70);
+        m.loft(STEEL, rgb(0x939089), &middle, &edge(1.141), false);
+        m.loft(STEEL, rgb(0xa09e97), &edge(2.269), &middle, false);
+        for y in [1.16, 1.70, 2.25] {
+            let face = side_at(s * (width(y) + 0.014));
+            m.sheet(COATED, rgb(0x3f403e), &face, p + s * 0.006, y - 0.006, p - s * 0.006, y + 0.006, None);
+        }
+    }
+}
+
 // 888mm 문짝을 닫았을 때 외판의 폭 900mm 틈을 안에서 받치는 고무. 문 안쪽(−45mm)보다 12mm 더 물린다.
 // 상하 모서리와 수직면 모두 SECTION의 기울기를 그대로 쓴다.
 const REBATE: f64 = 0.057;
@@ -441,6 +464,25 @@ mod tests {
 
     fn empty() -> CoachMesh {
         CoachMesh::new(false, false, false)
+    }
+
+    #[test]
+    fn intake_surrounds_clear_the_door_and_follow_the_end_car() {
+        let kind = Kind::End;
+        for s in SIDES {
+            let m = empty();
+            for k in 0..3 {
+                intake_frame(&m, s, -10.42 + 1.17 * k as f64 + 0.53);
+            }
+            let g = m.take().body;
+            assert_eq!(g.indices.len() / 3, 3 * 60);
+            for v in &g.vertices {
+                let [x, y, z] = v.position.map(f64::from);
+                assert!((-0.006..0.018).contains(&(s * x - width(y))));
+                assert!((-10.421..kind.door() - 1.02).contains(&z));
+                assert!((1.11..2.30).contains(&y));
+            }
+        }
     }
 
     #[test]
