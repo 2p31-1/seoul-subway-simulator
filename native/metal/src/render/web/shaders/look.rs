@@ -102,7 +102,7 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
 
 /// 막는 물체를 받는 면에서 떨어진 거리로 세 층으로 나누고, 층마다 해의 원반이 번지는 만큼 흐린다.
 /// 지도에는 해에 가장 가까운 면만 있으므로, 비교하는 깊이를 해 쪽으로 옮기면 그보다 먼 물체만 남는다.
-/// 층의 경계와 반지름은 원래 반지름의 배수다. 한 변 76 m의 지도에서 경계는 약 31 m와 77 m다.
+/// 층의 경계와 반지름은 원래 반지름의 배수다. 한 변 76 m의 지도에서 경계는 약 18 m와 45 m다.
 /// 먼 층은 멀리 떨어진 것만 비교하므로, 넓게 읽어도 비탈진 면이 스스로를 가리지 않는다.
 const SOFT: &str = "\t#if defined( SHADOWMAP_TYPE_PCF ) && NUM_DIR_LIGHT_SHADOWS > 0
 \t\tfloat getSoftShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, float shadowSpread, vec4 shadowCoord ) {

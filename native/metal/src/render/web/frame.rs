@@ -135,6 +135,9 @@ fn perspective(fov: f64, aspect: f64, near: f64, far: f64) -> DMat4 {
 
 /// 하늘에서 보이는 해의 반지름. 각으로 0.267도다.
 const SUN_DISC: f64 = 0.00465;
+/// 가까운 물체의 그림자가 번지는 반지름. 그림자 지도의 화소 수이고, 한 변 76 m의 지도에서 약 5 cm다.
+/// 해의 원반으로는 11 m 떨어진 물체의 폭이다. 이보다 좁히면 지도의 칸이 드러난다(어림).
+const NEAR_EDGE: f64 = 1.4;
 
 /// 바깥에서 해의 그림자가 덮는 범위를 고친다. 웹은 한 변 76 m를 보아서, 드론으로 보면 건물과
 /// 지붕의 그림자가 중간에서 잘린다. 시점이 멀수록 넓히고, 해 쪽으로는 높은 건물까지 담는다.
@@ -356,6 +359,8 @@ impl Renderer {
                 // 느려져 그림자를 줄인 단계에서는 가장자리도 전처럼 다섯 번만 읽는다.
                 if f.grade.shadows > 0 {
                     s.disc = 0.;
+                } else if s.disc > 0. {
+                    s.radius = NEAR_EDGE;
                 }
             }
             list.iter_mut().filter(|l| l.kind == "directional").for_each(steady);
