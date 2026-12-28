@@ -4242,6 +4242,12 @@ pub mod tests {
                 let wide = if outer && c.line.shared { 13.9 + 2. * (8.04 + 2. * st.edge) } else if outer { 35.492 } else { 13.9 };
                 assert!((gap - wide).abs() < 1e-6, "{key} {dir}: {gap} {wide}");
                 for side in [1., -1.] {
+                    if c.line.shared {
+                        // 승강장을 벗어나면 두 노선 모두 지도에서 잰 간격을 따른다. 승강장 옆에서만 나란하다.
+                        let beside = gap_at(&c, st.d + side * st.half);
+                        assert!((beside - gap).abs() < if outer { 0.05 } else { 0.1 }, "{key} {dir} {side}: {beside} {gap}");
+                        continue;
+                    }
                     assert_eq!(gap_at(&c, st.d + side * 135.), gap);
                     let end = st.d + side * 460.;
                     assert!((gap_at(&c, end) - spacing(&c, end)).abs() < 1e-6, "{key} {dir} {side}");
