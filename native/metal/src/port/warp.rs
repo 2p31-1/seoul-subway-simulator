@@ -13,6 +13,8 @@ pub const ROADS: usize = 9;
 const HOLD: f64 = 2.6;
 /// 두 선로가 가까우면 사이의 이만큼까지만.
 const SHARE: f64 = 0.3;
+/// 두 선로가 더 가까워도 레일은 제 선로와 함께 옮긴다. 레일의 바깥 면까지의 거리와, 선로가 한 선로로 모이는 곳에서 둘 사이의 몫이다.
+const RAILS: [f64; 2] = [0.82, 0.45];
 /// 바깥 선로 너머로 함께 옮기는 폭과, 그 뒤로 옮기지 않게 되는 거리.
 const BEYOND: [f64; 2] = [12., 30.];
 /// 두 선로가 이보다 가까우면 함께 옮기고, 이만큼 떨어지면 따로 옮긴다.
@@ -135,7 +137,10 @@ impl Warp {
     fn points(&self) -> impl Iterator<Item = [f64; 2]> + '_ {
         let n = self.roads as usize;
         let road = move |i: usize| [f64::from(self.at[i]), f64::from(self.by[i])];
-        let hold = move |i: usize| js::min(HOLD, SHARE * f64::from(self.at[i + 1] - self.at[i]));
+        let hold = move |i: usize| {
+            let apart = f64::from(self.at[i + 1] - self.at[i]);
+            js::max(js::min(HOLD, SHARE * apart), js::min(RAILS[0], RAILS[1] * apart))
+        };
         (0..2 * n + 2).map(move |k| match k {
             0 => [road(0)[0] - BEYOND[1]; 2],
             k if k == 2 * n + 1 => [road(n - 1)[0] + BEYOND[1]; 2],
@@ -190,7 +195,8 @@ impl Warp {
     }
     /// `onto`의 반대. 땅에서 잰 거리를 배치의 좌표로 되돌린다.
     pub fn flat(&self, x: f64) -> f64 {
-        if self.roads == 0 {
+        // 옆 선로가 제 레일 위까지 다가와 답이 여럿이어도, 제 레일은 제 선로의 것이다.
+        if self.roads == 0 || js::abs(x) <= RAILS[0] && js::abs(self.onto(x) - x) < 1e-6 {
             return x;
         }
         self.turn * (self.unfold(self.read(self.axis) + self.turn * x) - self.axis)
@@ -240,6 +246,16 @@ mod tests {
             }
         }
         assert!((Warp::new(&mut roads.clone()).onto(5.1) - LEAST * 5.1).abs() < 1e-5);
+    }
+    /// 지도의 분기기가 배치보다 앞에 있어 대피선이 배치보다 가까이 와도, 제 선로의 두 레일은 제자리에 있다.
+    #[test]
+    fn a_loop_that_joins_early_does_not_push_the_rails() {
+        for [at, to] in [[-2.4, -1.4], [-2.8, -1.5], [-1.9, -1.6], [4.15, 0.3]] {
+            let w = Warp::crossing(&mut [[0., 0.], [at, to]]);
+            for rail in [-0.784, -0.717, 0.717, 0.784] {
+                assert!((w.onto(rail) - rail).abs() < 1e-6 && (w.flat(rail) - rail).abs() < 1e-6, "{at} {rail}: {} {}", w.onto(rail), w.flat(rail));
+            }
+        }
     }
     #[test]
     fn a_road_that_joins_another_moves_without_a_step() {

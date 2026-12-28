@@ -1968,7 +1968,15 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
             }
             hoegi_stair(b, top, edge, s, SLAB + 1.16, &axis, band);
         }
-        if edge * s - near < 3.6 {
+        // 외대앞 2번 출구는 대합실의 동쪽 밑에 있다. 여기에 벽을 세우면 상행에서만 출구가 막힌다.
+        // 회룡 3번은 선로보다 5.7 m 낮은 길에서 대합실 밑으로 든다(사진 28186). 벽의 밑면이 그 앞바닥 1.3 m 위에 걸린다.
+        // 밑에 있는 방의 모양은 사진이 없어 비워 둔다.
+        let way_in = match &*st.stop.code {
+            "122" => s == -c.dir,
+            "111" => s == c.dir,
+            _ => false,
+        };
+        if edge * s - near < 3.6 || !WEB_LOOK && way_in {
             continue;
         }
         if st.stop.code == "P142" {
