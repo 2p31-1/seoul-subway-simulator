@@ -133,18 +133,9 @@ fn joins(c: &Course) -> Joins {
 pub(super) fn wire_joins(c: &Course) -> &[f64] {
     &c.memo.peek(|| joins(c)).0
 }
-fn run_in(c: &Course, d: f64) -> f64 {
-    let joins = c.memo.get(|| joins(c));
-    let points = &joins.0;
-    let (mut lo, mut hi) = (0, points.len());
-    while lo < hi {
-        let mid = (lo + hi) >> 1;
-        if points[mid] < d {
-            lo = mid + 1;
-        } else {
-            hi = mid;
-        }
-    }
+pub(super) fn run_in(c: &Course, d: f64) -> f64 {
+    let points = wire_joins(c);
+    let lo = points.partition_point(|p| *p < d);
     let after = points.get(lo).copied().unwrap_or(f64::INFINITY);
     let before = if lo > 0 { points[lo - 1] } else { f64::NEG_INFINITY };
     js::min_of([1., (after - d) / 12., (d - before) / 12.])
@@ -1353,7 +1344,7 @@ fn frame_kind(c: &Course, d: f64) -> parts::Frame {
     }
 }
 /// 역의 구내에서만 세 발 틀을 본 곳. 같은 역의 바깥은 모른다.
-fn three_legs(c: &Course, d: f64) -> bool {
+pub(super) fn three_legs(c: &Course, d: f64) -> bool {
     let st = c.nearest(d);
     match &*st.stop.code {
         // 역 바로 바깥은 위로 길이 지나 빔이 낮으므로, 그 너머까지 같다고 두었다(추정).

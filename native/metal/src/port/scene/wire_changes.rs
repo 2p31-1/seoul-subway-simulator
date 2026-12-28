@@ -17,7 +17,7 @@ use super::stations::hoegi_house::below_hoegi;
 use super::stations::neighbour::neighbour_roads;
 use super::turnout::turnouts;
 use super::way::gap_at;
-use super::wire_spans::{bow, halved, moved};
+use super::wire_spans::{bow, halved, moved, strays_between};
 use crate::course::Course;
 use crate::js;
 
@@ -84,6 +84,17 @@ fn clear(c: &Course, i: f64, [before, after]: [i32; 2]) -> bool {
     let straight = |k: f64| bow(c, d + k * s, d + (k + 1.) * s, &|_| 0.) < s * s / (8. * 600.);
     if !(gap.abs() < 0.05 || gap.abs() > 3.4) || !steps().all(even) || !(-before..after).all(|k| straight(f64::from(k))) {
         return false;
+    }
+    // 두 줄이 반대쪽으로 갈라지는 가운데 전주. 전환을 배치하기 전에 앞뒤의 실제 가닥을 비교한다.
+    // 굴 어귀의 덧가닥은 본선의 좌우 편위를 바꾸지 않는다.
+    if before > 0 && after > 0 {
+        let roads: [super::turnout::Axis; 2] = [&|_| 0., &|at| gap_at(c, at)];
+        for axis in roads {
+            let Some(side) = outward(c, d, axis(d)) else { return false };
+            if strays_between(c, d - s, d, axis, [0., side * APART]) || strays_between(c, d, d + s, axis, [-side * APART, 0.]) {
+                return false;
+            }
+        }
     }
     // 위로 다른 선로나 그 다리가 지나면 전선이 그 밑으로 낮아진다.
     let above = |d: f64| neighbour_roads(c, d - 0.1, d + 0.1).iter().any(|r| r.rise(c, d) > 3. && js::abs(r.axis(c, d)) < 20.);
