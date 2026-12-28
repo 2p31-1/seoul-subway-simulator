@@ -998,6 +998,9 @@ impl Builder<'_> {
                     cuts.extend(wells.iter().filter(|(_, q)| q[0] < 1.8 && q[1] > 1.4).map(|w| w.0));
                     cuts.extend(poles.iter().filter(|(_, q)| q[0] < 1.745 && q[1] > 1.475).map(|p| p.0));
                     cuts.extend(tight.iter().filter(|(_, reach)| *reach < 1.9).map(|t| t.0));
+                    if by_spur {
+                        cuts.extend(tracks(edge + sign * 1.61));
+                    }
                     for [lo, hi] in rest(0., length, &mut cuts) {
                         let (lo, hi) = joined(edge + sign * 1.61, lo, hi);
                         strip(edge + sign * 1.61, 0.14, 0.27, 0.016, look.strip, lo, hi);

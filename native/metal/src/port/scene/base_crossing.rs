@@ -5,6 +5,7 @@
 //! 보이는 흰 줄은 횡단보도의 것일 수 있다.
 use super::geometry::Batch;
 use super::road_grade::RoadGrade;
+use super::gyeongwon_road::SEOBINGGO_RAMP;
 use super::road_network::{Cell, Road, RoadId};
 use super::street_finish::ASPHALT;
 use crate::geom::{BoxGeometry, Geometry, Matrix4, Quaternion, Vector3, v3};
@@ -43,9 +44,9 @@ static UNIT: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]
 pub fn near(x: f64, z: f64) -> bool {
     !WEB_LOOK && js::hypot(&[x - 783., z - 5095.]) < 90.
 }
-/// 선로와 같은 높이로 건너는 차도인가. 위성 사진에서 두 차도 모두 평지다. 이 길은 측선 위로 들지 않는다.
+/// 선로와 같은 높이로 건너는 차도인가. 위성 사진에서 두 차도와 합쳐지는 램프 모두 평지다. 이 길은 측선 위로 들지 않는다.
 pub fn at_grade(r: &Road) -> bool {
-    !r.bridge && r.width >= 14. && near((r.x + r.u) / 2., (r.z + r.v) / 2.)
+    !r.bridge && (r.width >= 14. || r.salt == SEOBINGGO_RAMP) && near((r.x + r.u) / 2., (r.z + r.v) / 2.)
 }
 /// 이 자리에서 연석(`edge`)이나 차선을 끊는가.
 pub fn over(x: f64, z: f64, edge: bool) -> bool {
@@ -118,13 +119,15 @@ pub fn base_crossing(pavement: &Batch, street: &Batch, grade: &RoadGrade, cell: 
     };
     let point = |i: usize, up: f64| v3(line[i].0[0], level(i) + up, line[i].0[1]);
     for i in 0..line.len() - 1 {
-        if line[i].1.is_none() || line[i + 1].1.is_none() {
+        // 맨 바깥 차도에서 한 칸까지만 포장한다. 그 밖은 자갈 선로다.
+        let inner = i + 1 >= known[0].0 && i <= known[known.len() - 1].0;
+        if inner && (line[i].1.is_none() || line[i + 1].1.is_none()) {
             pavement.add(&UNIT, ASPHALT, &along(point(i, 0.004), point(i + 1, 0.004), 0., [OPEN * 2., 0.3]), 0xd8d8d4);
         }
         for side in [-1., 1.] {
             // 레일 안쪽의 플랜지 홈은 포장보다 어두운 띠로 보인다.
-            street.add(&UNIT, Mat::RUBBER, &along(point(i, 0.008), point(i + 1, 0.008), side * (RAIL - 0.068), [0.066, 0.02]), 0x2b2a28);
-            street.add(&UNIT, Mat::CHROME, &along(point(i, 0.011), point(i + 1, 0.011), side * RAIL, [0.069, 0.02]), 0xb09a84);
+            street.add(&UNIT, Mat::RUBBER, &along(point(i, 0.025), point(i + 1, 0.025), side * (RAIL - 0.068), [0.066, 0.02]), 0x2b2a28);
+            street.add(&UNIT, Mat::CHROME, &along(point(i, 0.035), point(i + 1, 0.035), side * RAIL, [0.069, 0.02]), 0xb09a84);
         }
     }
 }
