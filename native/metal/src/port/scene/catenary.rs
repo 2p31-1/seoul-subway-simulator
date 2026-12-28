@@ -220,10 +220,16 @@ fn attachment(c: &Course, d: f64, axis: f64) -> Attachment {
         _ => 0.51,
     };
     // 높은 빔 위의 틀에 매달린 급전선. 빔 윗면에서 0.8 m쯤이라는 것은 사진에서 어림했다(26717).
-    let height = if kind == SupportType::Crossbeam && tall_beams(c, d) { 8.6 } else { feeder_height(kind) };
+    let height = if (kind == SupportType::Crossbeam || kind == SupportType::Low && frames_at_platform(c, d)) && tall_beams(c, d) { 8.6 } else { feeder_height(kind) };
     // 외기둥에서는 전주 쪽에, 빔 위의 틀에서는 선로 위나 두 선로의 가운데에 걸린다.
     let offset = if height > beam_level(c, d, kind) && !own_masts(c, d, kind) { on_the_beam(c, d, axis) } else { side * reach };
     Attachment { offset, height, return_offset: 0. }
+}
+/// 승강장 옆에서도 급전선이 빔 위의 틀에 걸리는 역: 세류(53648), 송탄(19089), 평택지제(20280), 평택(25519). 빔은 지붕보다 높다.
+/// 선로 위의 역사 가까이에서는 `tall_beams`가 거짓이라 낮은 빔 밑에 남는다. 대곡(24872)도 같은 꼴이지만 위를 지나는 역사와의
+/// 간격을 아직 재지 않아 넣지 않았다.
+fn frames_at_platform(c: &Course, d: f64) -> bool {
+    !WEB_LOOK && c.line.code.starts_with("K1") && matches!(&*c.nearest(d).stop.code, "P156" | "P162" | "P164" | "P165")
 }
 /// 두 선로의 전주가 문형이 아니라 선로마다 따로 서는 꼴인지. 선로가 셋 이상이면 이 꼴이어도 문형이다.
 fn own_masts(c: &Course, d: f64, kind: SupportType) -> bool {
