@@ -255,14 +255,21 @@ fn heaps(b: &Batch, a: f64, z: f64, tone: Color, mut each: impl FnMut(&Heap)) {
 }
 impl Heap {
     /// `side`가 1이면 모형의 x가 선로의 오른쪽, -1이면 왼쪽을 본다.
-    fn placed(&self, center: Vector3, position: f64, side: f64) -> Instance {
+    fn placed(&self, center: Vector3, position: f64, side: f64, width: f64) -> Instance {
         let Spot { sign, sin, cos, along: [dx, dz], .. } = self.spot;
         let across = v3(-dz * sign * cos * side, sin * side, dx * sign * cos * side);
         let up = v3(dz * sign * sin, cos, -dx * sign * sin);
         let along = *v3(0., 0., 0.).cross_vectors(across, up);
         let column = |v: Vector3| [v.x as f32, v.y as f32, v.z as f32];
         let mut out = Instance::new(&Matrix4::new(), self.color.to_array());
-        out.columns = [column(across), column(up), column(along), self.spot.seen(center, position, 0.)];
+        // 가로축의 원점을 침목 끝에 둔다. 세로 간격과 마루의 높이는 바꾸지 않는다.
+        let mut at = self.spot.seen(center, position, 0.);
+        let mut cross = column(across);
+        for i in 0..3 {
+            at[i] += cross[i] * ((1. - width) * TOE_START) as f32;
+            cross[i] *= width as f32;
+        }
+        out.columns = [cross, column(up), column(along), at];
         out
     }
 }
@@ -439,6 +446,16 @@ impl Shoulder {
         } else {
             0.
         }
+    }
+
+    /// 도원 25512·양수 20088의 바깥 어깨는 덮개처럼 반듯하게 끝나지 않는다.
+    /// 거리와 쪽으로 폭을 정해 묶음 끝이나 낱돌의 거리 단계가 바뀌어도 이어진다.
+    /// 마루의 이동은 좌우 약 25 mm 이내로 추정했다. 높이와 제한된 폭은 유지한다.
+    fn open_width(&self, d: f64, side: f64, clipped: bool) -> Option<f64> {
+        if clipped || self.high || self.form != Form::Mound || self.at(d) < 1. {
+            return None;
+        }
+        Some(1. + 0.056 * js::sin(d * 0.67 + side * 1.2) + 0.026 * js::sin(d * 1.71 - side * 0.73))
     }
 }
 /// 열차가 서는 자리인 몫. 기름과 쇳가루로 어둡다. 얼마나 어두운지는 추정이다.
@@ -617,7 +634,7 @@ impl Road {
         }
     }
     fn finish(self, b: &Batch) -> Model {
-        let Self { mut layer, player, cribs, sides, shoulders, clips, seats, spheres, .. } = self;
+        let Self { mut layer, player, cribs, sides, shoulders, reach, clips, seats, spheres, .. } = self;
         heap_stone(&b.kit);
         let shape = |heaps: &'static heap::Heaps, side: usize| match shoulders[side].form {
             Form::Mound if shoulders[side].high => &heaps.held,
@@ -625,8 +642,16 @@ impl Road {
             Form::Joined => &heaps.joined,
             Form::Flat => &heaps.flat,
         };
-        let place = |center: Vector3, list: &[(Heap, f64)], side: Option<f64>| -> Vec<Instance> {
-            list.iter().map(|(h, x)| h.placed(center, *x, side.unwrap_or(if h.flip { -1. } else { 1. }))).collect()
+        let place = |center: Vector3, list: &[(Heap, f64)], side: Option<usize>| -> Vec<Instance> {
+            list.iter().map(|(h, x)| {
+                if let Some(i) = side {
+                    let sign = [-1., 1.][i];
+                    let width = shoulders[i].open_width(h.spot.d, sign, reach.is_some()).unwrap_or(1.);
+                    h.placed(center, *x, sign, width)
+                } else {
+                    h.placed(center, *x, if h.flip { -1. } else { 1. }, 1.)
+                }
+            }).collect()
         };
         let mut bunches = vec![];
         let size = if player { BUNCH } else { BESIDE_BUNCH };
@@ -644,7 +669,7 @@ impl Road {
                 part.heap(&heaps.crib, place(part.center, bunch, None), from, to);
                 for side in 0..2 {
                     let own: Vec<_> = sides[side].iter().filter(|p| p.0.i.div_euclid(size) == id).copied().collect();
-                    part.heap(shape(heaps, side), place(part.center, &own, Some([-1., 1.][side])), from, to);
+                    part.heap(shape(heaps, side), place(part.center, &own, Some(side)), from, to);
                 }
             }
             bunches.push(part.model);
@@ -680,7 +705,9 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
     let profile = BED_PROFILE.map(|[x, y, k]| {
         // 돌 모형이 사라지는 거리에서도 골과 마루의 명암을 남긴다. 레일 밑과 벽에 잘리는 면은 보존한다.
         let side = usize::from(x > 0.);
-        let k = if x.abs() >= HEAP_PROFILE[0][0]
+        let k = if x.abs() >= TOE_START && shoulders[side].form == Form::Joined {
+            joined_light(x)
+        } else if x.abs() >= TOE_START
             && relief[side] > 0.
             && reach.is_none_or(|r| r[side] > 2.05)
         {
@@ -702,19 +729,23 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
     });
     // 이어진 쪽은 옆 선로의 자갈과 엇갈리는 데까지 편다.
     let mut profile = profile.to_vec();
+    let end = joined_light(JOINED) * (1. + pale * 0.38);
     if shoulders[0].form == Form::Joined {
-        profile.insert(0, P3(-JOINED, -0.414, 1.));
-        profile[1][2] = 1.05;
+        profile.insert(0, P3(-JOINED, -0.414, end));
     }
     if shoulders[1].form == Form::Joined {
-        profile.last_mut().unwrap()[2] = 1.05;
-        profile.push(P3(JOINED, -0.414, 1.));
+        profile.push(P3(JOINED, -0.414, end));
     }
     let height = |d: f64, x: f64, y: f64| {
-        if x.abs() <= HEAP_PROFILE[0][0] {
+        if x.abs() <= TOE_START {
             return y;
         }
         let side = &shoulders[(x > 0.) as usize];
+        // 낱돌이 사라진 뒤에도 같은 폭의 비탈이 남도록 늘이기 전의 높이를 읽는다.
+        // 고정된 마루 절점은 유지하고 그 바깥의 비탈만 움직인다.
+        if x.abs() > 1.54 && let Some(width) = side.open_width(d, x.signum(), reach.is_some()) {
+            return heap_height(TOE_START + (x.abs() - TOE_START) / width, 1., Form::Mound);
+        }
         // 흙과 만나는 가장자리는 들쭉날쭉하다.
         let edge = if side.form == Form::Joined { 0. } else { smoothstep(x.abs(), 1.65, 2.) * 0.03 * (js::sin(d * 1.9 + x) + js::sin(d * 0.73 + 2. * x)) };
         heap_height(x, side.at(d), side.form) + edge
@@ -846,6 +877,76 @@ impl Bed {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_shoulders_vary_outwards_from_the_sleeper_ends() {
+        let mut shoulder = Shoulder {
+            a: 0.,
+            step: 2.5,
+            share: vec![1.; 51],
+            form: Form::Mound,
+            alone: Form::Mound,
+            high: false,
+        };
+        let mut heap = Heap {
+            spot: Spot {
+                d: 0.,
+                at: [0.; 3],
+                along: [0., -1.],
+                warp: Warp::default(),
+                sign: 1.,
+                sin: 0.,
+                cos: 1.,
+            },
+            i: 0,
+            color: Color::of(0xffffff),
+            flip: false,
+        };
+        let mut different = false;
+        for sign in [-1., 1.] {
+            let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
+            let mut last = None::<f64>;
+            for i in 0..200 {
+                let d = (i as f64 + 0.5) * TIE_PITCH;
+                heap.spot.d = d;
+                let width = shoulder.open_width(d, sign, false).unwrap();
+                let m = heap.placed(v3(0., 0., 0.), 0., sign, width);
+                let at = |x: f64| sign * (m.columns[3][0] as f64 + x * m.columns[0][0] as f64);
+                assert!((at(1.24) - 1.24).abs() < 1e-6);
+                assert!((at(1.54) - 1.54).abs() < 0.025);
+                let toe = at(1.93);
+                assert!(last.is_none_or(|x| (x - toe).abs() < 0.036));
+                last = Some(toe);
+                low = low.min(toe);
+                high = high.max(toe);
+                different |= (width - shoulder.open_width(d, -sign, false).unwrap()).abs() > 0.05;
+            }
+            assert!(high - low > 0.09);
+        }
+        assert!(different);
+        assert!(shoulder.open_width(0., 1., true).is_none());
+        shoulder.high = true;
+        assert!(shoulder.open_width(0., 1., false).is_none());
+        shoulder.high = false;
+        shoulder.share[0] = 0.95;
+        assert!(shoulder.open_width(0., 1., false).is_none());
+        for form in [Form::Joined, Form::Flat] {
+            shoulder.form = form;
+            assert!(shoulder.open_width(10., 1., false).is_none());
+        }
+    }
+
+    #[test]
+    fn a_joined_bed_has_no_dark_stripe_at_the_mound_foot() {
+        for pair in HEAP_PROFILE.windows(2) {
+            let [a, b] = [pair[0][0], pair[1][0]].map(joined_light);
+            assert!((a - b).abs() < 0.08);
+        }
+        assert_eq!(joined_light(1.93), joined_light(-1.93));
+        assert!(joined_light(1.93) > 1.);
+        assert!(joined_light(1.93) > joined_light(2.04));
+        assert!(joined_light(2.04) > joined_light(JOINED));
+    }
 
     #[test]
     fn only_raised_shoulders_get_a_crest_shadow() {

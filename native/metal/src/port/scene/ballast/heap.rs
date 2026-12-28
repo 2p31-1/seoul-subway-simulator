@@ -35,13 +35,20 @@ impl Heaps {
         let rolls = random(seed * 7919.);
         let half = TIE_PITCH / 2.;
         let heap =
-            |x: [f64; 2], z: f64, height: &dyn Fn(f64) -> f64, strays: usize, raised: bool| {
+            |x: [f64; 2], z: f64, height: &dyn Fn(f64) -> f64, strays: usize, form: Form| {
                 let buried = if x[0] > 0. {
                     BURYING[usize::from(!fine)]
                 } else {
                     0
                 };
-                let surface = |x| (height(x), if raised { mound_light(x) } else { 1. });
+                let surface = |x| {
+                    let light = match form {
+                        Form::Mound => mound_light(x),
+                        Form::Joined => joined_light(x),
+                        Form::Flat => 1.,
+                    };
+                    (height(x), light)
+                };
                 Arc::new(stones(
                     &rolls,
                     pitch,
@@ -55,18 +62,18 @@ impl Heaps {
         let strays = STRAYS[usize::from(!fine)];
         let mound = |x: f64| heap_height(x, 1., Form::Mound);
         Self {
-            crib: heap([-1.2, 1.2], CRIB, &|x| surface_height(js::abs(x)), 0, false),
-            shoulder: heap([1.21, 2.06], half, &mound, strays, true),
-            held: heap([1.21, 1.97], half, &mound, 0, true),
-            joined: heap([1.21, 2.3], half, &|x| heap_height(x, 1., Form::Joined), 0, false),
+            crib: heap([-1.2, 1.2], CRIB, &|x| surface_height(js::abs(x)), 0, Form::Flat),
+            shoulder: heap([1.21, 2.06], half, &mound, strays, Form::Mound),
+            held: heap([1.21, 1.97], half, &mound, 0, Form::Mound),
+            joined: heap([1.21, 2.3], half, &|x| heap_height(x, 1., Form::Joined), 0, Form::Joined),
             deck: heap(
                 [1.21, 1.92],
                 half,
                 &|x| heap_height(js::min(x, 1.7), 1., Form::Flat),
                 0,
-                false,
+                Form::Flat,
             ),
-            flat: heap([1.21, 1.97], half, &|x| heap_height(x, 1., Form::Flat), 0, false),
+            flat: heap([1.21, 1.97], half, &|x| heap_height(x, 1., Form::Flat), 0, Form::Flat),
         }
     }
 }
