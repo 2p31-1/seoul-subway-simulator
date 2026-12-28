@@ -5,7 +5,7 @@ use crate::course::Course;
 use crate::js;
 use crate::lines::mix;
 use crate::material::WEB_LOOK;
-use crate::seoul::map::l1::loops_on_the_map;
+use crate::seoul::map::l1::{loops_on_the_map, passing_mains};
 use std::collections::HashMap;
 
 const CELL: f64 = 8.;
@@ -42,7 +42,9 @@ fn loops(c: &Course) -> Loops {
     }
     let homes = c.track.lane.iter().map(|lane| &lane.course).chain(c.track.trunks.iter().map(|on| &on.course));
     for o in homes.map(|o| &**o).chain([c]) {
-        replaced(o, &mut |p| cells.entry(cell(p[0], p[1])).or_default().push(p));
+        let mut add = |p: [f64; 4]| cells.entry(cell(p[0], p[1])).or_default().push(p);
+        replaced(o, &mut add);
+        passed(o, &mut add);
     }
     Loops(cells)
 }
@@ -73,6 +75,20 @@ fn replaced(o: &Course, add: &mut dyn FnMut([f64; 4])) {
                     }
                 }
             }
+        }
+    }
+}
+
+/// 병점과 두정처럼 두 섬 사이를 지나는 본선은 줄기가 그린다. 넓은 구내의 조각은 여유가 아니라 이 표로만 가리므로, 없으면
+/// 본선의 레일이 두 벌이 된다.
+fn passed(o: &Course, add: &mut dyn FnMut([f64; 4])) {
+    for d in js::through(0., o.length, STEP) {
+        let (Some(here), Some(behind), Some(ahead)) = (passing_mains(o, d), passing_mains(o, d - 1.), passing_mains(o, d + 1.)) else { continue };
+        for k in [0, 1] {
+            let p = o.place(d, here[k] * o.layout_sign(d), 0.);
+            let turn = (ahead[k] - behind[k]) / 2. * o.layout_sign(d);
+            let long = js::hypot(&[1., turn]);
+            add([p.x, p.z, (p.dx - p.dz * turn) / long, (p.dz + p.dx * turn) / long]);
         }
     }
 }
