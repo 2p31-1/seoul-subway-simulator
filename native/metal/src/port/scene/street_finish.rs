@@ -319,17 +319,28 @@ fn asphalt_slope(wear: &[u8], x: usize, z: usize) -> [f64; 2] {
     ]
 }
 
+/// The dry shader already adds aggregate contrast, and rain blends toward
+/// its own puddle value. Smooth only the sealed cores of the same cracks
+/// as the normal map. Leave exposed aggregate at its original roughness.
+fn asphalt_roughness(wear: &[u8], x: usize, z: usize) -> f64 {
+    let seal = f64::from(wear[4 * (z * WEAR_SIZE + x) + 3]) / 255.;
+    1. - 0.024 * seal * seal
+}
+
 /// Renderer opt-in on the material read for a draw, including value updates.
-/// Only call when vNormalMapUv and its tangent frame follow world XZ / 7.68,
-/// side and underside fragments skip perturbation, and quality allows it.
+/// Only call when vNormalMapUv, vRoughnessMapUv and the tangent frame use
+/// world XZ / 7.68, side and underside fragments skip both maps, and quality
+/// allows the pair. Reload the binding when that choice changes.
 /// Keep the registered source unchanged: Town ground and Town cover copy it.
 pub fn asphalt_with_world_maps(kit: &Surfaces, mut source: Arc<Material>) -> Arc<Material> {
+    use crate::scene::materials::maps;
     use crate::texture::Image;
 
     if source.name != "Street paving"
         || source.program != Some(Program("Street paving"))
         || source.vertex_colors
         || source.normal_map.is_some()
+        || source.roughness_map.is_some()
         || source.bump_map.is_some()
     {
         return source;
@@ -341,22 +352,28 @@ pub fn asphalt_with_world_maps(kit: &Surfaces, mut source: Arc<Material>) -> Arc
         return source;
     }
 
-    // One shared normal per material table, replaced if its wear map changes.
-    #[derive(Default)]
-    struct Asphalt(Mutex<Option<(u64, Arc<Texture>)>>);
-    let mut saved = kit.memo.peek(Asphalt::default).0.lock().unwrap();
-    if saved.as_ref().is_some_and(|(id, _)| *id != map.id) {
+    // Replace the pair together when the shared wear map changes.
+    struct Asphalt {
+        wear: u64,
+        normal: Arc<Texture>,
+        roughness: Arc<Texture>,
+    }
+    let mut saved = kit.memo.peek(Mutex::<Option<Asphalt>>::default).lock().unwrap();
+    if saved.as_ref().is_some_and(|pair| pair.wear != map.id) {
         *saved = None;
     }
-    let (_, normal) = saved.get_or_insert_with(|| {
-        let normal = crate::scene::materials::maps::normal(map, size / 2, size / 2, |u, v| {
-            asphalt_slope(data, (u * WEAR_SIZE as f64) as usize, (v * WEAR_SIZE as f64) as usize)
-        });
-        (map.id, normal)
+    let pair = saved.get_or_insert_with(|| {
+        let pixel = |t: f64| (t * WEAR_SIZE as f64) as usize;
+        Asphalt {
+            wear: map.id,
+            normal: maps::normal(map, size / 2, size / 2, |u, v| asphalt_slope(data, pixel(u), pixel(v))),
+            roughness: maps::roughness(map, size / 2, size / 2, |u, v| asphalt_roughness(data, pixel(u), pixel(v))),
+        }
     });
     let paving = Arc::make_mut(&mut source);
-    paving.normal_map = Some(normal.clone());
+    paving.normal_map = Some(pair.normal.clone());
     paving.normal_scale = v2(0.6, 0.6);
+    paving.roughness_map = Some(pair.roughness.clone());
     source
 }
 
@@ -649,7 +666,47 @@ mod tests {
     }
 
     #[test]
-    fn only_world_projected_street_paving_shares_the_normal() {
+    fn asphalt_roughness_keeps_grit_stains_and_paint_out_of_the_seal_response() {
+        for seal in [0, 64, 128, 255] {
+            let bare = asphalt_roughness(&[0, 0, 0, seal], 0, 0);
+            for channel in 0..3 {
+                let mut sample = [0, 0, 0, seal];
+                sample[channel] = 255;
+                assert_eq!(asphalt_roughness(&sample, 0, 0), bare);
+            }
+        }
+        assert_eq!(asphalt_roughness(&[255, 255, 255, 0], 0, 0), 1.);
+        assert_eq!(asphalt_roughness(&[0, 0, 0, 255], 0, 0), 0.976);
+    }
+
+    fn check_asphalt_roughness(wear: &Texture, roughness: &Texture) {
+        use crate::texture::Image;
+
+        let Image::Pixels { data: src, .. } = &wear.image else { panic!() };
+        let Image::Pixels { format: Format::Rgba8, width: 256, height: 256, data } = &roughness.image else { panic!() };
+        assert_eq!(data.len(), 256 * 256 * 4);
+        assert!(!roughness.srgb && roughness.mipmaps);
+        assert_eq!((roughness.flip_y, roughness.wrap), (wear.flip_y, wear.wrap));
+        let mut sum = 0u32;
+        for (i, texel) in data.chunks_exact(4).enumerate() {
+            // Each output pixel covers the four source alpha samples at the
+            // same world location. Check the rounded mean of their responses.
+            let row = 4 * WEAR_SIZE;
+            let at = 2 * (i / 256) * row + 8 * (i % 256) + 3;
+            let seals = [at, at + 4, at + row, at + row + 4];
+            let squared = seals.map(|j| u32::from(src[j]).pow(2)).into_iter().sum::<u32>();
+            let expected = 255. - 0.024 * f64::from(squared) / (4. * 255.);
+            let g = texel[1];
+            assert!((f64::from(g) - expected).abs() <= 0.500001, "{i}: {g} vs {expected}");
+            assert_eq!(texel, [255, g, 255, 255]);
+            sum += u32::from(g);
+        }
+        let mean = f64::from(sum) / (256. * 256. * 255.);
+        assert!((0.995..1.).contains(&mean), "{mean}");
+    }
+
+    #[test]
+    fn asphalt_world_maps_share_the_wear_grid_without_leaking_to_other_materials() {
         use crate::texture::Image;
 
         let kit = Surfaces::open();
@@ -664,12 +721,27 @@ mod tests {
             assert!(other.normal_map.is_none() && other.roughness_map.is_none());
         }
         let detail = asphalt_with_world_maps(&kit, road.clone());
-        assert!(road.normal_map.is_none() && kit.material(ASPHALT).normal_map.is_none());
+        assert!(road.normal_map.is_none() && road.roughness_map.is_none());
+        assert!(Arc::ptr_eq(&road, &kit.material(ASPHALT)));
         assert!(Arc::ptr_eq(wear, detail.map.as_ref().unwrap()));
         assert_eq!(detail.roughness, 0.84);
-        assert!(detail.roughness_map.is_none());
+        assert_eq!(detail.metalness, road.metalness);
+        assert_eq!(detail.color, road.color);
+        let roughness = detail.roughness_map.as_ref().unwrap();
+        check_asphalt_roughness(wear, roughness);
         assert_eq!((detail.normal_scale.x, detail.normal_scale.y), (0.6, 0.6));
         let normal = detail.normal_map.as_ref().unwrap();
+        assert_ne!(normal.id, roughness.id);
+        assert_eq!(roughness.matrix().elements, normal.matrix().elements);
+        for existing in [
+            Material { roughness_map: Some(roughness.clone()), ..(*road).clone() },
+            Material { normal_map: Some(normal.clone()), ..(*road).clone() },
+            Material { bump_map: Some(wear.clone()), ..(*road).clone() },
+            Material { map: None, ..(*road).clone() },
+        ] {
+            let original = Arc::new(existing);
+            assert!(Arc::ptr_eq(&original, &asphalt_with_world_maps(&kit, original.clone())));
+        }
         assert!(!normal.flip_y && !normal.srgb && normal.mipmaps);
         assert_eq!(normal.wrap, wear.wrap);
         let Image::Pixels { format: Format::Rgba8, width: 256, height: 256, data } = &normal.image else { panic!() };
@@ -680,9 +752,12 @@ mod tests {
         let wet = asphalt_with_world_maps(&kit, kit.material(ASPHALT));
         assert_eq!(wet.params, kit.material(ASPHALT).params);
         assert!(Arc::ptr_eq(normal, wet.normal_map.as_ref().unwrap()));
+        assert!(Arc::ptr_eq(roughness, wet.roughness_map.as_ref().unwrap()));
+        assert_eq!(wet.roughness, detail.roughness);
         let replacement = Arc::new(Material { map: Some(Arc::new(wear.copy())), ..(*road).clone() });
         let updated = asphalt_with_world_maps(&kit, replacement);
         assert!(!Arc::ptr_eq(normal, updated.normal_map.as_ref().unwrap()));
+        assert!(!Arc::ptr_eq(roughness, updated.roughness_map.as_ref().unwrap()));
     }
 
     #[test]

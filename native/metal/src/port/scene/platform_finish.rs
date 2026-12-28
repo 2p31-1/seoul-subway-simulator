@@ -799,6 +799,12 @@ const TONE: [&str; 4] = ["#eeeeec", "#e6e6e4", "#ebebe9", "#e3e3e1"];
 const SQUARE_GRID: usize = 4;
 const PAVING_INSET: f64 = 1.; // Half the joint, in colour texels.
 
+/// Signed UV distance to the nearest joint, including the seam of the sheet.
+fn square_offset(t: f64) -> f64 {
+    let tile = t * SQUARE_GRID as f64;
+    (tile - tile.round()) / SQUARE_GRID as f64
+}
+
 /// A shallow V at the boundaries of four tiles in each direction. The inset
 /// is half its width in UV and the grade is rise over run. On the floor a
 /// groove is only half an output texel wide. Integrate over the half texel
@@ -806,8 +812,7 @@ const PAVING_INSET: f64 = 1.; // Half the joint, in colour texels.
 fn square_normal(source: &Texture, size: u32, inset: f64, grade: f64) -> Arc<Texture> {
     let radius = 0.25 / f64::from(size);
     let profile = |t: f64| {
-        let tile = t * SQUARE_GRID as f64;
-        let d = (tile - tile.round()) / SQUARE_GRID as f64;
+        let d = square_offset(t);
         if d.abs() >= inset + radius {
             return (1., 0.);
         }
@@ -822,6 +827,22 @@ fn square_normal(source: &Texture, size: u32, inset: f64, grade: f64) -> Arc<Tex
         let ((x, dx), (y, dy)) = (profile(u), profile(v));
         [dx * y, dy * x]
     })
+}
+
+fn square_maps(source: &Texture, size: u32, inset: f64, grade: f64) -> (Option<Arc<Texture>>, Option<Arc<Texture>>) {
+    if WEB_LOOK {
+        return (None, None);
+    }
+    let normal = square_normal(source, size, inset, grade);
+    // Estimated wear on the stone just beyond the joint. Keep the grout and
+    // the broad flat faces at their original roughness. Taking only the nearer
+    // edge keeps a crossing from receiving the polish of two separate edges.
+    let roughness = maps::roughness(source, size, size, |u, v| {
+        let from_edge = (square_offset(u).abs().min(square_offset(v).abs()) - inset) * f64::from(size);
+        let wear = (1. - (from_edge - 1.5).abs()).max(0.);
+        1. - 0.03 * wear
+    });
+    (Some(normal), Some(roughness))
 }
 
 // 16 stones on 512 px. Polished granite and terrazzo keep a fine speckle.
@@ -1899,10 +1920,11 @@ pub fn finish_materials(kit: &Surfaces) {
         set("ceiling-cushion", canvas_map_later(256., 256., cushion).repeating(), 0.5, 0.);
         let stone = Arc::new(canvas_map_later(STONES, STONES, paving).repeating());
         // Estimated recess of 0.5 mm across half a joint on the 1.6 m sheet.
-        let normal = (!WEB_LOOK).then(|| square_normal(&stone, 256, PAVING_INSET / STONES, 0.32));
+        let (normal, wear) = square_maps(&stone, 256, PAVING_INSET / STONES, 0.32);
         let paved = |roughness| Material {
             map: Some(stone.clone()),
             normal_map: normal.clone(),
+            roughness_map: wear.clone(),
             normal_scale: if WEB_LOOK { v2(1., 1.) } else { v2(0.5, 0.5) },
             roughness,
             ..Material::standard()
@@ -1943,10 +1965,11 @@ pub fn finish_materials(kit: &Surfaces) {
         // joint widths of the two colour maps, with an estimated 1:10 bevel.
         let square = |joint: f64, grout: &'static str| {
             let map = Arc::new(tiles(SQUARE_GRID, SQUARE_GRID, joint, grout, false));
-            let normal_map = (!WEB_LOOK).then(|| square_normal(&map, 128, 0.5 * joint / JOINTED_SIZE, 0.10));
+            let (normal_map, roughness_map) = square_maps(&map, 128, 0.5 * joint / JOINTED_SIZE, 0.10);
             Material {
                 map: Some(map),
                 normal_map,
+                roughness_map,
                 normal_scale: if WEB_LOOK { v2(1., 1.) } else { v2(0.5, 0.5) },
                 roughness: 0.31,
                 metalness: 0.02,
@@ -2559,6 +2582,77 @@ mod tests {
                 let crossing = pixel(next, next)[0];
                 assert!(crossing > low && crossing < 128);
             }
+        }
+    }
+
+    #[test]
+    fn square_roughness_shares_the_stone_but_skips_gloss_signs_and_studs() {
+        let kit = Surfaces::default();
+        finish_materials(&kit);
+        let square = Wall::Square.material();
+        let mosaic = Wall::Mosaic.material();
+        if WEB_LOOK {
+            for key in [PAVING, SOFT_PAVING, MATT_PAVING, square, mosaic] {
+                assert!(kit.material(key).roughness_map.is_none());
+            }
+            return;
+        }
+        let base = kit.material(PAVING);
+        let wear = base.roughness_map.as_ref().unwrap();
+        for key in [PAVING, SOFT_PAVING, MATT_PAVING, WORN_PAVING] {
+            assert!(Arc::ptr_eq(wear, kit.vertex_material(key).roughness_map.as_ref().unwrap()));
+        }
+        for key in [square, mosaic] {
+            let m = kit.vertex_material(key);
+            assert_eq!((m.roughness, m.metalness, m.normal_scale), (0.31, 0.02, v2(0.5, 0.5)));
+            assert!(!Arc::ptr_eq(wear, m.roughness_map.as_ref().unwrap()));
+        }
+        for key in [
+            GLOSS_PAVING, OPEN_PAVING, BLOCK_PAVING, GRAIN_PAVING, FLECK_PAVING, FLECK_BOND, PLANK_PAVING, SLATE_PAVING,
+            Wall::Brick.material(), Wall::Hex.material(), mat("door-studs"), mat("studs-open"), mat("guide-lamp"), mat("caution-plate"),
+        ] {
+            assert!(kit.material(key).roughness_map.is_none(), "{key:?}");
+        }
+    }
+
+    #[test]
+    fn square_roughness_preserves_the_grout_and_mean_across_the_wrap() {
+        use crate::texture::{Format, Image};
+        if WEB_LOOK {
+            return;
+        }
+        let kit = Surfaces::default();
+        finish_materials(&kit);
+        // G at the first two texels outside the joint, then the mean G/255
+        // over the sheet after rounding the four-sample averages to bytes.
+        for (key, size, edge, expected) in [
+            (MATT_PAVING, 256, [249, 253], 0.998146),
+            (Wall::Square.material(), 128, [253, 249], 0.996630),
+            (Wall::Mosaic.material(), 128, [252, 250], 0.996599),
+        ] {
+            let m = kit.vertex_material(key);
+            let r = m.roughness_map.as_ref().unwrap();
+            let n = m.normal_map.as_ref().unwrap();
+            assert_eq!(r.matrix().elements, n.matrix().elements);
+            assert_eq!((r.flip_y, r.wrap), (n.flip_y, n.wrap));
+            let Image::Pixels { format: Format::Rgba8, width, height, data } = &r.image else { panic!("expected RGBA8") };
+            assert_eq!((*width, *height), (size, size));
+            let green = |x: u32, y: u32| data[((y * size + x) * 4 + 1) as usize];
+            let centre = size / 8;
+            assert_eq!(green(centre, centre), 255);
+            for i in 0..4 {
+                let joint = i * size / 4;
+                for (d, g) in [255, edge[0], edge[1], 255].into_iter().enumerate() {
+                    for x in [joint + d as u32, (joint + size - 1 - d as u32) % size] {
+                        assert_eq!((green(x, centre), green(centre, x)), (g, g));
+                        assert_eq!((green(x, joint), green(joint, x)), (255, 255));
+                    }
+                }
+            }
+            let sum: f64 = data.chunks_exact(4).map(|p| f64::from(p[1])).sum();
+            let mean = sum / (255. * f64::from(size * size));
+            assert!((mean - expected).abs() < 0.00001 && mean >= 0.995, "{key:?} {mean}");
+            assert!(m.roughness * (1. - mean) < 0.0014);
         }
     }
 

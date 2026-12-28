@@ -341,11 +341,33 @@ fn fold_slope(_: f64, v: f64) -> [f64; 2] {
     [0., dv]
 }
 
-fn sheet_material(map: Texture, [w, h]: [u32; 2], slope: fn(f64, f64) -> [f64; 2], roughness: f64, metalness: f64) -> Material {
+/// Only the exposed edge of a slot and the rolled frame polish slightly.
+/// Use the same rounded ends as the normal. Leave the recess and flats alone.
+fn slot_finish(u: f64, v: f64) -> f64 {
+    let [du, dv] = slot_slope(u, v);
+    let exposed = if (0.025..=0.975).contains(&u) { dv.max(0.) } else { du.abs() };
+    1. - 0.1 * exposed
+}
+
+/// The bright tenth of the fold is a narrow lip. Its finish is estimated.
+fn fold_finish(_: f64, v: f64) -> f64 {
+    let t = (v * 8.).rem_euclid(1.);
+    1. - 0.025 * bevel((t - 0.9) / 0.1)
+}
+
+fn sheet_material(
+    map: Texture,
+    [w, h]: [u32; 2],
+    slope: fn(f64, f64) -> [f64; 2],
+    finish: fn(f64, f64) -> f64,
+    roughness: f64,
+    metalness: f64,
+) -> Material {
     let mut m = Material { roughness, metalness, ..Material::standard() };
     if !WEB_LOOK {
         m.normal_map = Some(maps::normal(&map, w, h, slope));
         m.normal_scale = v2(0.5, 0.5);
+        m.roughness_map = Some(maps::roughness(&map, w, h, finish));
     }
     m.map = Some(Arc::new(map));
     m
@@ -384,7 +406,7 @@ fn slots(kit: &Surfaces) -> Mat {
             c.fill_rect(w * 0.975, 0., w * 0.025, h);
         });
         let map = Texture { anisotropy: 8., ..map.repeating() };
-        kit.set("acoustic-slots", sheet_material(map, [128, 128], slot_slope, 0.6, 0.2));
+        kit.set("acoustic-slots", sheet_material(map, [128, 128], slot_slope, slot_finish, 0.6, 0.2));
     }
     SLOTS
 }
@@ -410,7 +432,7 @@ fn folds(kit: &Surfaces) -> Mat {
             }
         });
         let map = Texture { anisotropy: 8., ..map.repeating() };
-        kit.set("acoustic-folds", sheet_material(map, [64, 256], fold_slope, 0.68, 0.12));
+        kit.set("acoustic-folds", sheet_material(map, [64, 256], fold_slope, fold_finish, 0.68, 0.12));
     }
     FOLDS
 }
@@ -858,6 +880,67 @@ mod tests {
             let replacement = kit.vertex_material(make(&kit)).normal_map.as_ref().unwrap().id;
             assert_ne!(first, replacement);
             assert_eq!(plain(), replacement);
+        }
+    }
+
+    #[test]
+    fn sheet_roughness_keeps_the_flats_and_recesses_unpolished() {
+        use crate::texture::{Format, Image};
+
+        let kit = Surfaces::default();
+        for key in [slots(&kit), folds(&kit)] {
+            let m = kit.material(key);
+            if WEB_LOOK {
+                assert!(m.roughness_map.is_none());
+                continue;
+            }
+            let r = m.roughness_map.as_ref().unwrap();
+            let n = m.normal_map.as_ref().unwrap();
+            assert_eq!(r.matrix().elements, n.matrix().elements);
+            assert_eq!((r.flip_y, r.wrap), (n.flip_y, n.wrap));
+            let Image::Pixels { format: Format::Rgba8, width, height, data } = &r.image else { panic!("expected RGBA roughness") };
+            assert_eq!([*width, *height], if key == SLOTS { [128, 128] } else { [64, 256] });
+            let period = 32 * *width as usize * 4;
+            assert!(data.chunks_exact(period).all(|rows| rows == &data[..period]));
+            let mut sum = 0_u64;
+            for p in data.chunks_exact(4) {
+                assert!(p[1] >= 247);
+                sum += u64::from(p[1]);
+            }
+            let mean = sum as f64 / (255. * f64::from(*width) * f64::from(*height));
+            assert!((0.995..1.).contains(&mean), "mean roughness gain {mean}");
+            let g = |x: usize, y: usize| data[4 * (y * *width as usize + x) + 1];
+            if key == SLOTS {
+                assert_eq!([g(64, 3), g(64, 9), g(64, 16)], [255; 3]);
+                assert!(g(64, 22) < g(1, 3) && g(1, 3) < 255);
+                assert_eq!(g(1, 3), g(126, 3));
+            } else {
+                assert_eq!([g(32, 10), g(32, 22), g(32, 26)], [255; 3]);
+                assert!(g(32, 30) < 255);
+            }
+        }
+    }
+
+    #[test]
+    fn sheet_roughness_is_shared_until_the_sheet_is_registered_again() {
+        if WEB_LOOK {
+            return;
+        }
+        let kit = Surfaces::default();
+        for make in [slots as fn(&Surfaces) -> Mat, folds] {
+            let key = make(&kit);
+            let shared = || {
+                let plain = kit.material(make(&kit));
+                let vertex = kit.vertex_material(key);
+                let r = plain.roughness_map.as_ref().unwrap();
+                assert!(Arc::ptr_eq(r, vertex.roughness_map.as_ref().unwrap()));
+                assert_ne!(r.id, plain.normal_map.as_ref().unwrap().id);
+                r.id
+            };
+            let first = shared();
+            assert_eq!(first, shared());
+            kit.remove(&[key]);
+            assert_ne!(first, shared());
         }
     }
 
