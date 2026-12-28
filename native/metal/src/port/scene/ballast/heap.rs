@@ -34,28 +34,39 @@ impl Heaps {
     fn new(seed: f64, pitch: f64, fine: bool) -> Self {
         let rolls = random(seed * 7919.);
         let half = TIE_PITCH / 2.;
-        let heap = |x: [f64; 2], z: f64, height: &dyn Fn(f64) -> f64, strays: usize| {
-            let buried = if x[0] > 0. {
-                BURYING[usize::from(!fine)]
-            } else {
-                0
+        let heap =
+            |x: [f64; 2], z: f64, height: &dyn Fn(f64) -> f64, strays: usize, raised: bool| {
+                let buried = if x[0] > 0. {
+                    BURYING[usize::from(!fine)]
+                } else {
+                    0
+                };
+                let surface = |x| (height(x), if raised { mound_light(x) } else { 1. });
+                Arc::new(stones(
+                    &rolls,
+                    pitch,
+                    fine,
+                    x,
+                    z,
+                    &surface,
+                    [strays, buried],
+                ))
             };
-            Arc::new(stones(&rolls, pitch, fine, x, z, height, [strays, buried]))
-        };
         let strays = STRAYS[usize::from(!fine)];
         let mound = |x: f64| heap_height(x, 1., Form::Mound);
         Self {
-            crib: heap([-1.2, 1.2], CRIB, &|x| surface_height(js::abs(x)), 0),
-            shoulder: heap([1.21, 2.06], half, &mound, strays),
-            held: heap([1.21, 1.97], half, &mound, 0),
-            joined: heap([1.21, 2.3], half, &|x| heap_height(x, 1., Form::Joined), 0),
+            crib: heap([-1.2, 1.2], CRIB, &|x| surface_height(js::abs(x)), 0, false),
+            shoulder: heap([1.21, 2.06], half, &mound, strays, true),
+            held: heap([1.21, 1.97], half, &mound, 0, true),
+            joined: heap([1.21, 2.3], half, &|x| heap_height(x, 1., Form::Joined), 0, false),
             deck: heap(
                 [1.21, 1.92],
                 half,
                 &|x| heap_height(js::min(x, 1.7), 1., Form::Flat),
                 0,
+                false,
             ),
-            flat: heap([1.21, 1.97], half, &|x| heap_height(x, 1., Form::Flat), 0),
+            flat: heap([1.21, 1.97], half, &|x| heap_height(x, 1., Form::Flat), 0, false),
         }
     }
 }
@@ -75,7 +86,7 @@ fn stones(
     fine: bool,
     [from, to]: [f64; 2],
     half: f64,
-    height: &dyn Fn(f64) -> f64,
+    surface: &dyn Fn(f64) -> (f64, f64),
     [strays, buried]: [usize; 2],
 ) -> Geometry {
     let shape = block(fine);
@@ -116,11 +127,8 @@ fn stones(
         // 멀리서 쓰는 돌은 드물어서 크다. 둔덕 위로 너무 솟지 않게 줄인다.
         let [least, more] = if fine { SIZE } else { SIZE_AWAY };
         let radius = pitch * (least + more * rolls.next());
-        let ground = if n < count + strays {
-            height(x)
-        } else {
-            TIE_END
-        };
+        let (bed, shade) = surface(x);
+        let ground = if n < count + strays { bed } else { TIE_END };
         // 레일 밑에서는 돌이 레일에 닿지 않게 낮춘다.
         let under = js::abs(js::abs(x) - RAIL) < 0.12;
         let y = ground
@@ -140,7 +148,7 @@ fn stones(
             radius * (0.7 + 0.3 * rolls.next()),
         );
         let m = *Matrix4::new().compose(v3(x, y, z), q, size);
-        let tone = tone(rolls);
+        let tone = stained(tone(rolls), x).map(|v| v * shade);
         // 같은 꼭짓점은 어느 면에서나 같은 만큼 들고 난다.
         let salt = rolls.next() * 40.;
         let bump = |p: [f32; 3]| {
@@ -169,7 +177,7 @@ fn stones(
                     position: [p.x as f32, p.y as f32, p.z as f32],
                     normal: [normal.x as f32, normal.y as f32, normal.z as f32],
                     uv: [p.x as f32, p.z as f32],
-                    color: stained(tone, x).map(|c| (c * light) as f32),
+                    color: tone.map(|c| (c * light) as f32),
                 });
             }
         }

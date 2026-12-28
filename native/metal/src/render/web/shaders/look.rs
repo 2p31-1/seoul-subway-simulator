@@ -98,31 +98,38 @@ pub fn own(kind: &str, name: &str) -> Option<Source> {
             let yard = yard_ballast(plain).crevices();
             Some(Source { fragment: swap(&yard.fragment, "mix(.42,1.22,", "mix(.6,1.12,").into(), ..yard })
         }
-        "seoul-floor-ballast" => {
-            // 돌 모형이 덮이지 않는 바닥이라 그늘이 다 드러난다. 본선보다 옅게 한다.
-            let floor = floor_ballast(plain).crevices();
-            Some(Source { fragment: swap(&floor.fragment, "mix(.42,1.22,", "mix(.68,1.12,").into(), ..floor })
-        }
-        // 둔덕의 발치 밖은 흙이 섞인 자갈이다(구로 27484, 세류 27563). 흙이 고르지 않게 덮어, 자갈과 흙이 곧은 금으로
-        // 갈리지 않는다. 덮이는 몫과 흙의 색은 추정이다.
-        "seoul-shoulder-ballast" => {
-            let floor = own(kind, "seoul-floor-ballast")?;
-            let text = swap(
-                &floor.fragment,
-                "+.40*stretch;",
-                "+.40*stretch;
-      float soil=smoothstep(-.10,.12,stretch+.8*heap+.35*(.40-grain));
-      diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*vec3(.33,.285,.21)*(.75+.6*grain),.78*soil);",
-            );
-            Some(Source { fragment: text.into(), ..floor })
-        }
+        "seoul-floor-ballast" => Some(floor_ballast(plain, false)),
+        "seoul-shoulder-ballast" => Some(floor_ballast(plain, true)),
         _ => None,
     }
 }
 
-/// 선로 사이와 구내의 넓은 자갈 바닥. 색은 부르는 쪽이 정하고 돌 틈의 그늘만 본선과 같다.
-fn floor_ballast(plain: Source) -> Source {
-    let fragment = swap(&plain.fragment, "#include <map_fragment>", "#include <map_fragment>\n  float grain=sampledDiffuseColor.g;");
+/// 구내와 발치의 돌 틈. 지면 무늬를 40장마다 다시 세고 자갈은 3/8배라 15회마다 이어져야 한다.
+/// 굵은 얼룩 둘을 이 주기의 정수배로 놓는다. 구로 27484·세류 27563의 바깥 흙은 밝은 돌 사이로
+/// 드러나므로 낱돌 명암과 노선색을 남기고 틈을 물들인다. 색과 그늘의 세기는 추정이다.
+fn floor_ballast(plain: Source, soil: bool) -> Source {
+    let edge = if soil {
+        "float soil=smoothstep(-.09,.18,stretch+.8*heap+.55*(.40-grain));
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.88,.77,.63),soil);"
+    } else {
+        ""
+    };
+    let grain = format!(
+        "#include <map_fragment>
+    {{
+      float grain=sampledDiffuseColor.g;
+      float stonePixel=max(fwidth(vMapUv.x),fwidth(vMapUv.y))*4.15;
+      float near=1.-smoothstep(.02,.09,stonePixel);
+      float deep=mix(.45,1.22,smoothstep(.17,.50,grain));
+      vec2 wide=vec2(5.*vMapUv.x+3.*vMapUv.y,4.*vMapUv.y-3.*vMapUv.x)/15.;
+      vec2 wider=vec2(vMapUv.y-vMapUv.x,vMapUv.x+vMapUv.y)/15.;
+      float heap=texture2D(map,wide).g-.40,stretch=texture2D(map,wider).g-.40;
+      float light=(1.+(.60-.23*near)*heap+.32*stretch)*mix(1.,deep,near);
+      diffuseColor.rgb*=vec3(1.035,1.085,1.16)*light;
+      {edge}
+    }}"
+    );
+    let fragment = swap(&plain.fragment, "#include <map_fragment>", &grain);
     Source { fragment: fragment.into(), ..plain }
 }
 
@@ -509,6 +516,20 @@ mod tests {
     }
 
     #[test]
+    fn only_the_outer_ballast_floor_mixes_soil() {
+        for name in ["seoul-floor-ballast", "seoul-shoulder-ballast"] {
+            let source = patched("MeshStandardMaterial", name).unwrap();
+            let text = &source.fragment;
+            assert_eq!(
+                text.contains("float soil="),
+                name == "seoul-shoulder-ballast"
+            );
+            assert_eq!(text.matches("/15.;").count(), 2);
+            assert_eq!(text.matches("texture2D(map,").count(), 2);
+        }
+    }
+
+    #[test]
     fn rust_follows_every_rail_and_translates() {
         use crate::{program::{Lights, Params}, translate};
         for (kind, name, seen) in [("MeshStandardMaterial", "weathered-sleeper", "vTieSpread"), ("MeshBasicMaterial", "floor-mirror-v2", "vMirrorSize")] {
@@ -528,7 +549,11 @@ mod tests {
             translate(&p, name, &source).unwrap_or_else(|e| panic!("{name}: {e}"));
         }
         // 자갈의 바닥. 마른 때와 비 올 때 모두 옮겨진다.
-        for name in ["seoul-ballast", "seoul-floor-ballast"] {
+        for name in [
+            "seoul-ballast",
+            "seoul-floor-ballast",
+            "seoul-shoulder-ballast",
+        ] {
             let p = Params {
                 kind: "MeshStandardMaterial".into(),
                 colors: true,
