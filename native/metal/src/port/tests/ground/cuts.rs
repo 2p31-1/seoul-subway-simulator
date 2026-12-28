@@ -52,7 +52,10 @@ fn walls(c: &Arc<Course>, land: &SeoulLand, seen: &mut HashSet<(i64, i64)>, out:
             continue;
         }
         let (p, sign, top) = (c.frame(d), c.layout_sign(d), cut_rise(c, d));
-        let at = |across: f64| (p.x - p.dz * across * sign, p.z + p.dx * across * sign);
+        let at = |across: f64| {
+            let x = p.onto(across * sign);
+            (p.x - p.dz * x, p.z + p.dx * x)
+        };
         let open = |across: f64| {
             let (x, z) = at(across);
             land.surface.open(x, z) && !stairs.iter().any(|pit| pit.holds(x, z))
@@ -168,7 +171,7 @@ fn streets(c: &Course, land: &SeoulLand, seen: fn(&Course, f64) -> bool, out: &m
             if ((x - p.x) * p.dx + (z - p.z) * p.dz).abs() > 2.1 || y < p.y + 0.4 || y > p.y + 4.5 {
                 return None;
             }
-            let across = ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d);
+            let across = p.flat((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d);
             let way = outer_axis(c, d, -1.) - 1.7..outer_axis(c, d, 1.) + 1.7;
             way.contains(&across).then_some((d, y - p.y))
         })

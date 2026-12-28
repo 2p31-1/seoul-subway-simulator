@@ -219,7 +219,7 @@ pub fn spur_axes(c: &Course, d: f64) -> Vec<f64> {
     let here = c.frame(d);
     let across = |r: &Branch| {
         let p = o.place(u, local(o, u, offset(r, t)) * o.layout_sign(u), 0.);
-        ((p.z - here.z) * here.dx - (p.x - here.x) * here.dz) * c.layout_sign(d)
+        here.flat((p.z - here.z) * here.dx - (p.x - here.x) * here.dz) * c.layout_sign(d)
     };
     wang(o).iter().filter(|r| SPURS.contains(&r.id) && active(r, t)).map(across).collect()
 }

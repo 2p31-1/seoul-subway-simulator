@@ -68,7 +68,7 @@ fn holes_stay_below_the_tracks_and_platforms() {
                     });
                     let d = d.unwrap();
                     let f = c.frame(d);
-                    let across = ((z - f.z) * f.dx - (x - f.x) * f.dz) * c.layout_sign(d);
+                    let across = f.flat((z - f.z) * f.dx - (x - f.x) * f.dz) * c.layout_sign(d);
                     let (left, right) = (outer_axis(&c, d, -1.) - BED, outer_axis(&c, d, 1.) + BED);
                     // 승강장은 모형을 지은 선형에 있고, 타는 열차의 선형과 길이나 너비가 다를 수 있다.
                     let below = match stands.entry(st.index).or_insert_with(|| on_map(&c, st)) {
@@ -81,7 +81,7 @@ fn holes_stay_below_the_tracks_and_platforms() {
                                 d += (x - f.x) * f.dx + (z - f.z) * f.dz;
                             }
                             let f = home.frame(d);
-                            under(home, &stand.st, d, ((z - f.z) * f.dx - (x - f.x) * f.dz) * home.layout_sign(d))
+                            under(home, &stand.st, d, f.flat((z - f.z) * f.dx - (x - f.x) * f.dz) * home.layout_sign(d))
                         }
                     };
                     all.insert(format!("{key} {dir} {}", st.stop.name));
@@ -206,7 +206,7 @@ fn sizes() {
                     far(*a).total_cmp(&far(*b))
                 }).unwrap();
                 let f = c.frame(d);
-                [d - st.d, ((z - f.z) * f.dx - (x - f.x) * f.dz) * c.layout_sign(d)]
+                [d - st.d, f.flat((z - f.z) * f.dx - (x - f.x) * f.dz) * c.layout_sign(d)]
             });
             if at.iter().all(|[d, q]| d.abs() < 59. && q.abs() < 60.) {
                 println!("  구멍 {at:.1?}");

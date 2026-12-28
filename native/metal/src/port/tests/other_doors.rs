@@ -190,7 +190,7 @@ fn screen_doors_open(wanted: impl Fn(&str) -> bool, least: usize) {
                         far(*a).total_cmp(&far(*b))
                     });
                     let q = c.frame(d.unwrap());
-                    let across = ((p[2] - q.z) * q.dx - (p[0] - q.x) * q.dz) * c.layout_sign(st.d);
+                    let across = q.flat((p[2] - q.z) * q.dx - (p[0] - q.x) * q.dz) * c.layout_sign(st.d);
                     let face = station.screens.faces().iter().map(|x| (x - across).abs()).fold(f64::INFINITY, f64::min);
                     let place = format!("{name} {} {who}", st.stop.name);
                     if away < REACH {

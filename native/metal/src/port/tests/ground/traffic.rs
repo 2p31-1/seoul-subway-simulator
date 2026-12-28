@@ -234,7 +234,7 @@ fn trains(c: &Course, land: &SeoulLand, open: &[f64], cells: &[Cell]) -> (Solids
         across.sort_by(f64::total_cmp);
         across.dedup_by(|a, b| (*a - *b).abs() < 0.3);
         for q in across {
-            let q = q * c.layout_sign(d);
+            let q = p.onto(q * c.layout_sign(d));
             rails.push(Rail { d: Some(d), y: p.y });
             let (x, z) = (p.x - p.dz * q, p.z + p.dx * q);
             ways.push(Solid { x, z, dx: p.dx, dz: p.dz, half: [TRAIN, STEP / 2.], y: WAY.map(|h| p.y + h), owner: rails.len() - 1 });

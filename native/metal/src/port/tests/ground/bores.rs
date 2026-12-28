@@ -48,7 +48,8 @@ fn bores_are_covered_outside_and_free_of_earth_inside() {
                     let (p, sign) = (c.frame(d), c.layout_sign(d));
                     let roads = [0., gap_at(&c, d)].into_iter().chain(side_roads(&c, d));
                     let high = roads.flat_map(|o| [-1.3, 0., 1.3].map(|q| o + q)).filter_map(|q| {
-                        let (x, z) = (p.x - p.dz * q * sign, p.z + p.dx * q * sign);
+                        let x = p.onto(q * sign);
+                        let (x, z) = (p.x - p.dz * x, p.z + p.dx * x);
                         let ground = land.ground(x, z) - p.y;
                         // 열차 자리(7.32 m)보다 높은 땅은 지붕 위의 흙이다(한양대). 흘러내린 비탈이라면
                         // 어딘가에서 그 밑을 지난다.
@@ -66,7 +67,10 @@ fn bores_are_covered_outside_and_free_of_earth_inside() {
             if !seen.insert(((p.x / 6.).round() as i64, (p.z / 6.).round() as i64)) {
                 continue;
             }
-            let at = |across: f64| (p.x - p.dz * across * sign, p.z + p.dx * across * sign);
+            let at = |across: f64| {
+                let x = p.onto(across * sign);
+                (p.x - p.dz * x, p.z + p.dx * x)
+            };
             let level = |across: f64| {
                 let (x, z) = at(across);
                 land.ground(x, z) - p.y

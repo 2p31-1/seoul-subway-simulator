@@ -328,7 +328,7 @@ fn foot(c: &Course, x: f64, z: f64, mut d: f64) -> (f64, f64, f64) {
         d += along;
         p = c.frame(d);
     }
-    (d, ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d), p.y)
+    (d, p.flat((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d), p.y)
 }
 type Point = [f64; 2];
 /// 상·하행이 한 기준 선형을 쓰는 계통인가.

@@ -191,7 +191,7 @@ impl Built {
         for t in &self.0 {
             let local = t.map(|[x, y, z]| {
                 let (x, z) = (f64::from(x) - p.x, f64::from(z) - p.z);
-                [x * p.dx + z * p.dz, (z * p.dx - x * p.dz) * sign, f64::from(y) - p.y]
+                [x * p.dx + z * p.dz, p.flat(z * p.dx - x * p.dz) * sign, f64::from(y) - p.y]
             });
             if local.iter().all(|q| q[0] > 0.) || local.iter().all(|q| q[0] <= 0.) || local[0][1].abs() > 60. {
                 continue;

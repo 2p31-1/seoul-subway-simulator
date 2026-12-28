@@ -98,8 +98,8 @@ fn walls_clear_the_trains() {
                         if pair_beyond(&c, d, side) {
                             continue;
                         }
-                        let u = nearest_face(&c, &run, side, d) * c.layout_sign(d);
                         let f = c.frame(d);
+                        let u = f.onto(nearest_face(&c, &run, side, d) * c.layout_sign(d));
                         let (x, z) = (f.x - f.dz * u, f.z + f.dx * u);
                         let near = rails.adjacent(x, z);
                         // 벽을 바깥으로 이만큼 물리면 비킨다.
@@ -150,7 +150,7 @@ fn walls_clear_the_trains() {
                                     }
                                     let k = p / (p - q);
                                     let (x, z) = (t.x + (t.u - t.x) * k, t.z + (t.v - t.z) * k);
-                                    let out = ((z - f.z) * f.dx - (x - f.x) * f.dz) * sign * side;
+                                    let out = f.flat((z - f.z) * f.dx - (x - f.x) * f.dz) * sign * side;
                                     if out.abs() < 30. {
                                         found.push(format!("{out:.1}"));
                                     }

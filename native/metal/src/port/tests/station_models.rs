@@ -147,7 +147,7 @@ fn on_platform(c: &Course, st: &Platform, points: &[Point]) -> Fixtures {
                 d += (p.x - q.x) * q.dx + (p.z - q.z) * q.dz;
             }
             let q = c.frame(d);
-            let across = ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * st.side * c.layout_sign(d);
+            let across = q.flat((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * st.side * c.layout_sign(d);
             let near = (d - st.d).abs() < st.half + 8. && across > 0. && across < width + 6.;
             near.then(|| format!("{}\t{}\t{}\t{:.3}\t{across:.3}\t{:.3}\n", st.stop.name, c.dir, plain(name), d - st.d, p.y - q.y))
         });
@@ -157,7 +157,7 @@ fn on_platform(c: &Course, st: &Platform, points: &[Point]) -> Fixtures {
     for (name, p) in points {
         let on = along.iter().any(|(q, side)| {
             let (x, z) = (p.x - q.x, p.z - q.z);
-            let across = (z * q.dx - x * q.dz) * side;
+            let across = q.flat(z * q.dx - x * q.dz) * side;
             (x * q.dx + z * q.dz).abs() <= 0.5 && across > st.edge + 0.2 && across < st.edge + width && (1.0..6.).contains(&(p.y - q.y))
         });
         if on {

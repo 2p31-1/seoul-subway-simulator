@@ -99,7 +99,7 @@ impl Stretch {
             let i = ((d - from + 10.) * 2.).round().clamp(0., frames.len() as f64 - 1.);
             let p = &frames[i as usize];
             let along = d - (from - 10. + i / 2.);
-            [d, ((z - p.z) * p.dx - (x - p.x) * p.dz) * sign, y - p.y - along * c.grade(d)]
+            [d, p.flat((z - p.z) * p.dx - (x - p.x) * p.dz) * sign, y - p.y - along * c.grade(d)]
         };
         let (mut pieces, mut screens) = (vec![], vec![]);
         let blade = |d: &&Draw| matches!(d.material, Mat::CHROME | Mat::RAIL_WEB) && !d.instances.is_empty();
