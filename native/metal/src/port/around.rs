@@ -188,11 +188,18 @@ fn address(sim: &Simulation, view: &View) -> f64 {
     let c = &*sim.course;
     let train = &c.line.train;
     let (d, at) = (view.flight.distance, view.flight.position);
-    let side = (lateral(c, d, [at.x, at.z]).abs() - train.width / 2.).max(0.);
-    let up = (at.y - c.frame(d).y - 3.2).max(0.);
-    let cars = (0..train.count as usize).map(|i| c.car(sim.position, i as f64));
-    let along = cars.flat_map(|car| train.doors.iter().map(move |door| (car + door - d).abs())).fold(f64::INFINITY, f64::min);
-    let leak = 0.1 * sim.doors / (1. + along.hypot(side).hypot(up).powi(2));
+    // Undo the layout sign: the train's right is positive whichever way it runs.
+    let x = lateral(c, d, [at.x, at.z]) * c.layout_sign(d);
+    let opening = if x < 0. { sim.left() } else { sim.right() };
+    let height = at.y - c.frame(d).y;
+    if opening <= 0. || x == 0. || height < train.floor {
+        return 0.;
+    }
+    let side = x.abs() - train.width / 2.;
+    let up = (height - 3.2).max(0.);
+    // Distances ahead of the train centre include the turned trailing car.
+    let along = train.all_doors().map(|ahead| (c.shift(sim.position, ahead) - d).abs()).fold(f64::INFINITY, f64::min);
+    let leak = 0.1 * opening / (1. + along * along + side * side + up * up);
     if leak < 0.005 { 0. } else { leak }
 }
 
@@ -270,9 +277,13 @@ mod tests {
     const RAIN: Fall = Fall { weather: Weather::Rain, amount: USUAL };
 
     fn ride(key: &str) -> (Simulation, View) {
+        ride_from(key, 2, 1.)
+    }
+
+    fn ride_from(key: &str, index: usize, dir: f64) -> (Simulation, View) {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
-        let (plan, tracks): (Journey, _) = departure(&db, key, 2, 1., None, None);
-        let course = Arc::new(Course::new(&plan.line, 1., &tracks));
+        let (plan, tracks): (Journey, _) = departure(&db, key, index, dir, None, None);
+        let course = Arc::new(Course::new(&plan.line, dir, &tracks));
         let view = View::new(&course, Mode::Cab, 1.6);
         (Simulation::new(course, Arc::new(plan), simulation::Mode::Ride).unwrap(), view)
     }
@@ -309,22 +320,51 @@ mod tests {
             view.mode = mode;
             assert_eq!(heard(&sim, &view), 0.);
         }
-        // On foot at a door of the third car, then away from it.
+        // On foot on the right at Byeollae Byeolgaram, then across the train.
         view.mode = Mode::Free;
         let train = &c.line.train;
-        let door = c.car(sim.position, 2.) + train.doors[0];
+        assert_eq!((sim.left(), sim.right()), (0., 1.));
+        let door = c.shift(c.car(sim.position, 2.), -train.doors[0]);
         let mut at = |sim: &Simulation, across: f64, up: f64| {
             let p = c.place(door, across, up);
             view.flight.distance = door;
             view.flight.position.set(p.x, p.y, p.z);
             heard(sim, &view)
         };
-        let (sill, step, far) = (at(&sim, train.width / 2., 2.7), at(&sim, train.width / 2. + 1., 2.7), at(&sim, train.width / 2. + 6., 2.7));
+        let half = train.width / 2.;
+        let (sill, step, far) = (at(&sim, half, 2.7), at(&sim, half + 1., 2.7), at(&sim, half + 6., 2.7));
         println!("sill {sill:.3}, a metre away {step:.3}, six {far:.3}");
         assert!((0.09..=0.1).contains(&sill) && (0.04..0.06).contains(&step) && far == 0.);
-        assert_eq!(at(&sim, train.width / 2. + 1., 9.), 0.);
+        assert_eq!(at(&sim, -half, 2.7), 0.);
+        assert_eq!(at(&sim, -half - 1., 2.7), 0.);
+        assert_eq!(at(&sim, half, -1.), 0.);
+        assert_eq!(at(&sim, half + 1., 9.), 0.);
+        sim.doors = 0.5;
+        assert!((at(&sim, half, 2.7) - 0.5 * sill).abs() < 1e-9);
         sim.doors = 0.;
-        assert_eq!(at(&sim, train.width / 2., 2.7), 0.);
+        assert_eq!(at(&sim, half, 2.7), 0.);
+    }
+
+    #[test]
+    fn announcements_leak_at_the_left_doors_of_both_gimpo_cars() {
+        let (sim, mut view) = ride_from("Km", 1, -1.);
+        let c = &*sim.course;
+        let train = &c.line.train;
+        // Gurae towards Yangchon. The doors are nearer the coupled ends.
+        assert_eq!((sim.left(), sim.right()), (1., 0.));
+        view.mode = Mode::Free;
+        for (car, offsets) in [(0., [2.1, -3.9]), (1., [3.9, -2.1])] {
+            for ahead in offsets {
+                let d = c.shift(c.car(sim.position, car), ahead);
+                view.flight.distance = d;
+                for (side, expected) in [(-1., 0.1), (1., 0.)] {
+                    let p = c.place(d, side * train.width / 2., 2.5);
+                    view.flight.position.set(p.x, p.y, p.z);
+                    let heard = address(&sim, &view);
+                    assert!((heard - expected).abs() < 1e-4, "{car} {ahead} {side} {heard}");
+                }
+            }
+        }
     }
 
     #[test]
