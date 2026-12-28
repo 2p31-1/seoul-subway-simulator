@@ -133,6 +133,9 @@ fn perspective(fov: f64, aspect: f64, near: f64, far: f64) -> DMat4 {
     DMat4::perspective_rh_gl(fov.to_radians(), aspect, near, far)
 }
 
+/// 하늘에서 보이는 해의 반지름. 각으로 0.267도다.
+const SUN_DISC: f64 = 0.00465;
+
 /// 바깥에서 해의 그림자가 덮는 범위를 고친다. 웹은 한 변 76 m를 보아서, 드론으로 보면 건물과
 /// 지붕의 그림자가 중간에서 잘린다. 시점이 멀수록 넓히고, 해 쪽으로는 높은 건물까지 담는다.
 fn widen(sun: &mut Light, eye: DVec3) {
@@ -152,6 +155,7 @@ fn widen(sun: &mut Light, eye: DVec3) {
     // 편차는 깊이 범위에 대한 비율이라 넓어진 만큼 줄이고, 화소가 커진 만큼 늘린다.
     s.bias *= scale * old / (s.camera.far - s.camera.near);
     s.normal_bias *= scale;
+    s.disc = SUN_DISC;
 }
 
 /// 그림자 지도를 그 화소의 칸에 맞춰 옮긴다. 지도는 시점과 보는 쪽을 따라다니므로, 칸의 몇 분의 일씩 밀리면
@@ -210,6 +214,7 @@ fn lights(l: &Lighting, shadows: bool, lit: bool) -> Vec<Light> {
             bias: l.sun.bias,
             normal_bias: l.sun.normal_bias,
             radius: l.sun.radius,
+            disc: 0.,
             camera: ShadowCamera {
                 left: Some(-l.sun.extent),
                 right: Some(l.sun.extent),
@@ -227,6 +232,7 @@ fn lights(l: &Lighting, shadows: bool, lit: bool) -> Vec<Light> {
             bias: -0.00026,
             normal_bias: 0.021,
             radius: 2.1,
+            disc: 0.,
             camera: ShadowCamera {
                 left: None,
                 right: None,
@@ -347,6 +353,10 @@ impl Renderer {
             list.iter_mut().filter(|l| l.kind == "directional").for_each(|l| widen(l, vector(f.eye.position)));
             for s in list.iter_mut().filter_map(|l| l.shadow.as_mut()) {
                 s.size = s.size.map(|v| f.grade.shadow(v));
+                // 느려져 그림자를 줄인 단계에서는 가장자리도 전처럼 다섯 번만 읽는다.
+                if f.grade.shadows > 0 {
+                    s.disc = 0.;
+                }
             }
             list.iter_mut().filter(|l| l.kind == "directional").for_each(steady);
             list
@@ -592,6 +602,26 @@ mod tests {
             for (a, b) in first.iter().zip(part(f64::from(k))) {
                 let off = (a - b).abs();
                 assert!(off.min(1. - off) < 1e-3, "{k}: {a} {b}");
+            }
+        }
+    }
+
+    /// 해의 그림자만, 바깥에서만 거리에 따라 흐려진다.
+    #[test]
+    fn only_the_sun_outside_softens_with_distance() {
+        for (extent, disc) in [(38., SUN_DISC), (16., 0.)] {
+            let mut l = Lighting::default();
+            l.sun.extent = extent;
+            l.sun.far = 166.;
+            l.sun.position = v3(0., 80., 0.);
+            for mut light in lights(&l, true, true) {
+                let sun = light.kind == "directional";
+                if sun {
+                    widen(&mut light, DVec3::new(0., 30., 0.));
+                }
+                if let Some(s) = light.shadow {
+                    assert_eq!(s.disc, if sun { disc } else { 0. }, "{} {extent}", light.kind);
+                }
             }
         }
     }

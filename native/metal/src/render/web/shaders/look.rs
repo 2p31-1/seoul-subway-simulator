@@ -66,6 +66,24 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
 \t\t\t\tvec2 rim = min( shadowCoord.xy, 1.0 - shadowCoord.xy );
 \t\t\t\tshadow = mix( 1.0, shadow, smoothstep( 0.0, 0.08, min( rim.x, rim.y ) ) );",
     );
+    // 해의 그림자는 막는 물체가 멀수록 가장자리가 흐리다.
+    for name in ["shadowmap_pars_vertex", "shadowmap_pars_fragment"] {
+        at(
+            chunks,
+            name,
+            "struct DirectionalLightShadow {",
+            "struct DirectionalLightShadow {\n\t\t\tfloat shadowSpread;",
+        );
+    }
+    let sun = "\t#if NUM_SUN_LIGHT_SHADOWS > 0\n\t\tfloat getSunShadow(";
+    at(chunks, "shadowmap_pars_fragment", sun, &format!("{SOFT}{sun}"));
+    at(chunks, "lights_fragment_begin", "getShadow( directionalShadowMap[ i ]", "getSoftShadow( directionalShadowMap[ i ]");
+    at(
+        chunks,
+        "lights_fragment_begin",
+        "directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ]",
+        "directionalLightShadow.shadowRadius, directionalLightShadow.shadowSpread, vDirectionalShadowCoord[ i ]",
+    );
     at(chunks, "roughnessmap_pars_fragment", "#ifdef USE_ROUGHNESSMAP", "uniform float polish;\n#ifdef USE_ROUGHNESSMAP");
     at(
         chunks,
@@ -81,6 +99,39 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
 #endif",
     );
 }
+
+/// 막는 물체를 받는 면에서 떨어진 거리로 세 층으로 나누고, 층마다 해의 원반이 번지는 만큼 흐린다.
+/// 지도에는 해에 가장 가까운 면만 있으므로, 비교하는 깊이를 해 쪽으로 옮기면 그보다 먼 물체만 남는다.
+/// 층의 경계와 반지름은 원래 반지름의 배수다. 한 변 76 m의 지도에서 경계는 약 31 m와 77 m다.
+/// 먼 층은 멀리 떨어진 것만 비교하므로, 넓게 읽어도 비탈진 면이 스스로를 가리지 않는다.
+const SOFT: &str = "\t#if defined( SHADOWMAP_TYPE_PCF ) && NUM_DIR_LIGHT_SHADOWS > 0
+\t\tfloat getSoftShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, float shadowSpread, vec4 shadowCoord ) {
+\t\t\tif ( shadowSpread <= 0.0 ) return getShadow( shadowMap, shadowMapSize, shadowIntensity, shadowBias, shadowRadius, shadowCoord );
+\t\t\tvec3 at = shadowCoord.xyz / shadowCoord.w;
+\t\t\tat.z += shadowBias;
+\t\t\tvec2 rim = min( at.xy, 1.0 - at.xy );
+\t\t\tfloat edge = min( rim.x, rim.y );
+\t\t\tif ( edge <= 0.0 || at.z > 1.0 ) return 1.0;
+\t\t\tvec2 radius = shadowRadius / shadowMapSize;
+\t\t\tfloat middle = at.z - 1.6 * radius.x / shadowSpread;
+\t\t\tfloat distant = at.z - 4.0 * radius.x / shadowSpread;
+\t\t\tfloat phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;
+\t\t\tfloat shade = 0.0;
+\t\t\tfor ( int i = 0; i < 5; i ++ ) {
+\t\t\t\tvec2 spot = at.xy + vogelDiskSample( i, 5, phi ) * radius;
+\t\t\t\tshade += 0.2 * ( texture( shadowMap, vec3( spot, middle ) ) - texture( shadowMap, vec3( spot, at.z ) ) );
+\t\t\t\tspot = at.xy + vogelDiskSample( i, 5, phi + 1.3 ) * radius * 2.6;
+\t\t\t\tshade += 0.2 * ( texture( shadowMap, vec3( spot, distant ) ) - texture( shadowMap, vec3( spot, middle ) ) );
+\t\t\t}
+\t\t\tfor ( int i = 0; i < 8; i ++ ) {
+\t\t\t\tvec2 spot = at.xy + vogelDiskSample( i, 8, phi + 2.6 ) * radius * 6.0;
+\t\t\t\tshade += 0.125 * ( 1.0 - texture( shadowMap, vec3( spot, distant ) ) );
+\t\t\t}
+\t\t\tfloat shadow = 1.0 - clamp( shade, 0.0, 1.0 ) * smoothstep( 0.0, 0.08, edge );
+\t\t\treturn mix( 1.0, shadow, shadowIntensity );
+\t\t}
+\t#endif
+";
 
 /// 앱에만 있는 재질. three.js의 원문에서 만든다.
 pub fn own(kind: &str, name: &str) -> Option<Source> {

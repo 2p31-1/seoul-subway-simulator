@@ -285,6 +285,9 @@ pub struct Shadow {
     pub bias: f64,
     pub normal_bias: f64,
     pub radius: f64,
+    /// 빛을 내는 원반의 반지름을 거리로 나눈 값. 0이면 가장자리의 폭이 어디서나 같다.
+    #[serde(default)]
+    pub disc: f64,
     pub camera: ShadowCamera,
 }
 
