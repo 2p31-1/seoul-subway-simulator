@@ -199,6 +199,175 @@ pub(super) fn half_light(superior: bool) -> f64 {
     if superior { 0.348 } else { 0.370 }
 }
 
+/// 창이 있는 쪽의 내벽 반폭. 비상창 표지와 옷걸이도 같은 빗면에 올라간다.
+pub(super) fn lining(y: f64) -> f64 {
+    INNER - 0.05 * (y - 2.60).max(0.)
+}
+
+// eum-018·chr-g3. 창을 두 칸씩 묶는 판 사이에서 선반도 갈라진다.
+// 우등실 창 간격은 일반실보다 80 mm 넓다. 객차 끝의 막음판은 제외한다.
+pub(super) fn joints(windows: &[f64]) -> impl Iterator<Item = f64> + '_ {
+    windows.windows(2).skip(1).step_by(2).map(|w| (w[0] + w[1]) * 0.5)
+}
+
+/// 선등의 아래쪽부터 창틀까지 한 줄이다. 창 위만 밝히면 창 사이 벽과
+/// 직사각형 경계가 생기므로 등 끝에서 밖으로도 완만하게 빛을 줄인다.
+pub(super) fn window_headers(m: &CoachMesh, wall: Finish, side: f64, [a, b]: UV, windows: &[f64], half_light: f64) {
+    let at = |z, y, inset| [side * (lining(y) - inset), y, z];
+    let lintel = RECESS[0] + RECESS[2];
+    let flat = RECESS[1] - RECESS[3];
+    let span = |left: f64, right: f64, front: f64, back: f64| {
+        let (u, v, l, r) = if side > 0. {
+            (left, right, front, back)
+        } else {
+            (right, left, back, front)
+        };
+        for (lo, hi, old, new) in [(lintel, 2.855, 0., 0.085), (2.855, 2.920, 0.085, 0.235)] {
+            let weight = [1. + old * l, 1. + old * r, 1. + new * r, 1. + new * l];
+            m.quad(
+                wall,
+                IVORY,
+                at(u, lo, 0.),
+                at(v, lo, 0.),
+                at(v, hi, 0.),
+                at(u, hi, 0.),
+                None,
+                None,
+                Some(&weight),
+            );
+        }
+    };
+    // 창 위의 두 모서리와 벽 절단선의 네 위치. 마지막 줄의 밝기는
+    // 선등 반길이 348/370 mm에 따라 달라진다. 발광 채널은 그대로다.
+    let spill = |dz: f64| knee(half_light + 0.095, half_light - 0.075, dz);
+    let (mut last, mut light) = (a, 0.);
+    for z in windows {
+        for dz in [-0.42, -flat, flat, 0.42] {
+            let next = z + dz;
+            let weight = spill(dz.abs());
+            span(last, next, light, weight);
+            (last, light) = (next, weight);
+        }
+    }
+    span(last, b, light, 0.);
+    for z in joints(windows) {
+        let (p, q) = (z - side * 0.002, z + side * 0.002);
+        // 꺾이는 높이에서도 이음매가 벽에서 떨어지지 않게 한다.
+        for (y0, y1) in [(1.66, 2.60), (2.60, 2.915)] {
+            m.quad(
+                wall,
+                rgb(0x8f8b81),
+                at(p, y0, 0.002),
+                at(q, y0, 0.002),
+                at(q, y1, 0.002),
+                at(p, y1, 0.002),
+                None,
+                None,
+                None,
+            );
+        }
+    }
+}
+
+/// 한 창에 양옆으로 얇은 걸쇠가 하나씩 있다. eum-018의 약 194 px 창 위
+/// 34 px 짙은 판은 비스듬한 창틀에 붙인다. 글씨와 기능은 확인되지 않았다.
+pub(super) fn window_fittings(m: &CoachMesh, side: f64, z: f64) {
+    for d in SIDES {
+        let center = z + d * 0.412;
+        let at = |u, y, h| [side * (lining(y) - h), y, center + side * u];
+        let ring = |r: f64, h| [at(-r, 2.557, h), at(r, 2.557, h), at(r, 2.643, h), at(-r, 2.643, h)];
+        let cap = ring(0.009, 0.012);
+        m.loft(indoor(0.34), rgb(0xa19b92), &ring(0.014, -0.002), &cap, true);
+        let [a, b, c, d] = cap;
+        m.quad(indoor(0.44), rgb(0xeeeae0), a, b, c, d, None, None, None);
+        m.quad(
+            indoor(0.32),
+            GREASE,
+            at(-0.0035, 2.568, 0.014),
+            at(0.0035, 2.568, 0.014),
+            at(0.0035, 2.631, 0.014),
+            at(-0.0035, 2.631, 0.014),
+            None,
+            None,
+            None,
+        );
+    }
+    let outer = RECESS[0] + RECESS[2];
+    let inner = SALOON_PANE[0] + SALOON_PANE[2];
+    let at = |u, t| [side * (mix(lining(outer), 1.525, t) - 0.002), mix(outer, inner, t), z + side * u];
+    m.quad(
+        indoor(0.28),
+        rgb(0x35363c),
+        at(-0.060, 0.40),
+        at(0.060, 0.40),
+        at(0.060, 0.12),
+        at(-0.060, 0.12),
+        None,
+        None,
+        None,
+    );
+}
+
+/// eumkr-7과 chr-g3에서 보이는 좁은 천장 옆판. 중앙 홈·간접등은 유지하고
+/// 네모 상자 여섯을 빗면에 들어간 등으로 교체한다. 이음의 원형 살 위치는 추정.
+pub(super) fn ceiling(m: &CoachMesh, decor: Decor, s: f64, [a, b]: UV, dragon: bool) {
+    let at = |x: f64, z, h| [s * x, 3.505 - (x - 0.50) * 0.15 - h, z];
+    let panel = |lo, hi| [at(0.80, lo, 0.), at(0.80, hi, 0.), at(0.50, hi, 0.), at(0.50, lo, 0.)];
+    let seam = decor.material(FinishSkin::Trim, indoor(0.49));
+    let mut start = a;
+    for k in 0..6 {
+        let z = mix(a + 1., b - 1., k as f64 / 5.);
+        let end = if k == 5 { b } else { z + (b - a - 2.) / 10. - 0.002 };
+        let face = |u, v| if s > 0. { panel(u, v) } else { panel(v, u) };
+        decor.panel(m, FinishSkin::Ceiling, indoor(0.80), rgb(0xe6e2d7), face(start, end));
+        start = end + 0.004;
+        if k < 5 {
+            let [p, q, r, t] = face(end, start);
+            m.quad(seam, rgb(0x918f88), p, q, r, t, None, None, None);
+        }
+        let fixture = |z: f64, grille: bool| {
+            let disc = |r: f64, h| -> [V; 12] {
+                std::array::from_fn(|i| {
+                    let theta = TAU * i as f64 / 12.;
+                    at(0.64 + s * r * theta.cos(), z + r * theta.sin(), h)
+                })
+            };
+            let face = disc(0.044, 0.004);
+            m.loft(seam, SILVER, &disc(0.050, -0.001), &face, true);
+            let (f, c) = if grille {
+                (indoor(0.38), rgb(0x666761))
+            } else {
+                (indoor(2.2), rgb(0xfff6e6))
+            };
+            for j in [1, 3, 5, 7, 9] {
+                m.quad(f, c, face[0], face[j], face[j + 1], face[j + 2], None, None, None);
+            }
+            if grille {
+                for i in -2..=2 {
+                    let v = f64::from(i) * 0.013;
+                    let dx = (0.037_f64.powi(2) - v * v).sqrt();
+                    let point = |u, v| at(0.64 + s * u, z + v, 0.0055);
+                    m.quad(
+                        seam,
+                        GREASE,
+                        point(-dx, v - 0.003),
+                        point(dx, v - 0.003),
+                        point(dx, v + 0.003),
+                        point(-dx, v + 0.003),
+                        None,
+                        None,
+                        None,
+                    );
+                }
+            }
+        };
+        fixture(z, false);
+        if !dragon && k == 2 {
+            fixture(z + 0.38, true);
+        }
+    }
+}
+
 fn rack(m: &CoachMesh, car: Coach) {
     let [a, b] = car.room();
     let windows: Vec<_> = car.windows().into_iter().chain(car.spare()).collect();
@@ -272,7 +441,110 @@ pub(super) fn detail(m: &CoachMesh, _text: &CoachMesh, glass: &CoachMesh, seatin
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::cheongryong::LONG;
     use super::*;
+
+    #[test]
+    fn light_spill_crosses_the_posts_without_a_rectangular_edge() {
+        for stock in [&EUM, &LONG] {
+            for &car in stock.cars {
+                let [a, b] = car.room();
+                let windows = sorted(car.windows().into_iter().chain(car.spare()).collect());
+                let light = if stock.dragon { 0.37 } else { half_light(car.superior) };
+                let wall = stock.decor(car.superior).material(FinishSkin::Wall, indoor(0.46));
+                for s in SIDES {
+                    let m = mesh();
+                    window_headers(&m, wall, s, [a, b], &windows, light);
+                    let g = m.take().body;
+                    let count = 4 * windows.len() + 1;
+                    assert_eq!(g.indices.len() / 3, 4 * count + 4 * joints(&windows).count());
+                    let mut seen = std::collections::HashMap::new();
+                    let mut area = 0.;
+                    let mut peak = 0;
+                    for v in &g.vertices[..8 * count] {
+                        let [_, y, z] = v.position.map(f64::from);
+                        let p = ((y * 10000.).round() as i32, (z * 10000.).round() as i32);
+                        if let Some(c) = seen.insert(p, v.color) {
+                            assert_eq!(c, v.color);
+                        }
+                        assert!(s * f64::from(v.normal[0]) < -32000.);
+                        assert_eq!(v.finish[2..], [15, 1]);
+                        peak = peak.max(v.color[0]);
+                    }
+                    assert_eq!(seen.len(), 3 * (count + 1));
+                    assert!((220..=230).contains(&peak));
+                    for tri in g.indices[..12 * count].chunks_exact(3) {
+                        let [p, q, r] = [0_usize, 1, 2].map(|i| g.vertices[tri[i] as usize].position.map(f64::from));
+                        let cross = s * ((q[2] - p[2]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[2] - p[2]));
+                        assert!(cross > 0.);
+                        area += 0.5 * cross;
+                    }
+                    assert!((area - (b - a) * 0.16).abs() < 1e-5);
+                    for z in joints(&windows) {
+                        assert!(windows.iter().all(|w| (z - w).abs() > 0.48));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn paired_hooks_clear_the_opening_and_the_emergency_labels() {
+        for s in SIDES {
+            let m = mesh();
+            window_fittings(&m, s, 0.);
+            let g = m.take().body;
+            assert_eq!(g.indices.len() / 3, 26);
+            let mut count = [0; 2];
+            for v in &g.vertices {
+                let [x, y, z] = v.position.map(f64::from);
+                if z.abs() > 0.30 {
+                    count[usize::from(z > 0.)] += 1;
+                    assert!(z.abs() > RECESS[1] + 0.050 && z.abs() < 0.43);
+                    assert!((2.55..2.65).contains(&y));
+                    assert!((-0.003..0.015).contains(&(lining(y) - x * s)));
+                } else {
+                    assert!(z.abs() < 0.061 && y > 2.672 && y < 2.76);
+                    assert!(x * s > INNER && x * s < 1.52);
+                }
+            }
+            assert_eq!(count, [24, 24]);
+        }
+    }
+
+    #[test]
+    fn six_lenses_follow_each_ceiling_slope_and_switch_off() {
+        for stock in [&EUM, &LONG] {
+            for &car in stock.cars {
+                let [a, b] = car.room();
+                for side in SIDES {
+                    let m = mesh();
+                    ceiling(&m, stock.decor(car.superior), side, [a, b], stock.dragon);
+                    let g = Arc::new(m.take().body);
+                    assert_eq!(g.indices.len() / 3, if stock.dragon { 262 } else { 306 });
+                    let mut lenses = [0; 6];
+                    for v in &g.vertices {
+                        let [x, y, z] = v.position.map(f64::from);
+                        let depth = 3.505 - (side * x - 0.50) * 0.15 - y;
+                        assert!((-0.0011..0.0056).contains(&depth));
+                        assert!(z >= a - 1e-5 && z <= b + 1e-5);
+                        if v.finish[2] == 70 {
+                            assert!(v.normal[1] < -32000);
+                            assert!((depth - 0.004).abs() < 1e-5);
+                            for (i, c) in lenses.iter_mut().enumerate() {
+                                if (z - mix(a + 1., b - 1., i as f64 / 5.)).abs() < 0.045 {
+                                    *c += 1;
+                                }
+                            }
+                        }
+                    }
+                    assert_eq!(lenses, [20; 6]);
+                    let off = Lights { saloon: false, ..RUNNING }.wire(&g, false);
+                    assert!(off.vertices.iter().all(|v| v.finish[2] == 0));
+                }
+            }
+        }
+    }
 
     #[test]
     fn only_superior_chairs_have_a_central_footrest() {
