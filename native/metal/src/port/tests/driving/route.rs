@@ -92,6 +92,14 @@ fn run(key: &str, dir: f64) {
         round = s.position < position - 1000.;
     }
     assert_eq!(round, key == "K2", "{key} {dir}");
+    if !round && s.phase != Phase::End {
+        // 끝까지 가지 못한 열차가 어디에서 무엇에 막혔는지 적는다.
+        let (now, next) = (s.position, s.target_platform());
+        println!("{key} {dir}: {:?} {:.1} m, {} {:+.1} m, {:.2} m/s, 단 {}", s.phase, now, next.stop.name, now - next.d, s.speed, s.notch);
+        for d in (-4..=10).map(|k| now + f64::from(k) * 10.) {
+            println!("  {:+.0} m: 제한 {:.0}, 권고 {:.0}, 굽이 {:.5}, 비탈 {:.4}", d - now, c.limit(d), c.suggested(d), c.curvature(d), c.grade(d));
+        }
+    }
     assert!(round || s.phase == Phase::End, "{key} {dir} {}", s.current_platform().stop.name);
     assert_eq!(s.results.len(), s.calls.len() - 1);
     assert!(s.results.iter().all(|r| !r.corrected && r.error.abs() < 0.15), "{key} {dir}");
