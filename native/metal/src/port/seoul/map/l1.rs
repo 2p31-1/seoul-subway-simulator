@@ -2595,12 +2595,19 @@ mod tests {
         let most = (100..1300).map(|t| (bend(t), t)).max_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
         assert!(most.0 < 0.2, "{} m: {:.2} m", most.1, most.0);
         // 역의 북쪽부터 상행이 하행에 돌아올 때까지 본선은 상행의 안쪽에 있고, 대피선은 본선에 닿지 않는다.
+        // 배치에서는 상행의 표와 본선의 중심선이 0.4 m까지 어긋나 -390 m에서 3.7 m에 못 미치지만, 땅에서는 저마다 제 중심선에
+        // 놓인다. 지도의 두 상행은 거기서 4.1 m 떨어져 있다. 열차가 달리는 땅 위의 거리로 잰다.
+        let mut close = vec![];
         for t in js::through(-1500., 290., 10.) {
-            let ([down, up], gap) = (passing_mains(&c, st + t).unwrap(), gap_at(&c, st + t));
-            assert!(down > 3.7 && up > down + 3.7 && gap > up + 3.7, "{t} m: {down:.1} {up:.1} {gap:.1}");
-            let (near, far) = (siding_at(&c, st + t), far_siding_at(&c, st + t));
-            assert!(near < down - 3.3 && far > up + 3.5, "{t} m: {near:.1} {down:.1} {up:.1} {far:.1}");
+            let (p, sign) = (c.frame(st + t), c.layout_sign(st + t));
+            let ground = |x: f64| p.onto(x * sign) * sign;
+            let ([down, up], gap) = (passing_mains(&c, st + t).unwrap().map(ground), ground(gap_at(&c, st + t)));
+            let [near, far] = [siding_at(&c, st + t), far_siding_at(&c, st + t)].map(ground);
+            if !(down > 3.7 && up > down + 3.7 && gap > up + 3.7 && near < down - 3.3 && far > up + 3.5) {
+                close.push(format!("{t} m: {near:.2} {down:.2} {up:.2} {far:.2} {gap:.2}"));
+            }
         }
+        assert!(close.is_empty(), "{close:#?}");
         assert!((gap_at(&c, st) - 40.7).abs() < 0.1 && (gap_at(&c, st + 700.) - 100.7).abs() < 0.1);
     }
     #[test]
