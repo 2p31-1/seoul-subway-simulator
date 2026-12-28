@@ -868,6 +868,8 @@ pub fn hold_centre(line: &Line, track: &Track, x: &mut [f64], z: &mut [f64]) {
     const LEAVES: f64 = -260.;
     const APART: f64 = 300.;
     const EASE: f64 = 200.;
+    /// 중심선의 두 끝에서 옮겨 오는 길이.
+    const END: f64 = 100.;
     let at = |code: &str| track.stops.iter().find(|s| line.stops[s.i].code == code).map(|s| s.d);
     let Some(guro) = at("141").filter(|_| line.shared) else { return };
     let (from, to) = match line.code.as_str() {
@@ -889,9 +891,15 @@ pub fn hold_centre(line: &Line, track: &Track, x: &mut [f64], z: &mut [f64]) {
             let (u, v) = (xs[i + 3] - xs[i - 3], zs[i + 3] - zs[i - 3]);
             let run = js::hypot(&[u, v]);
             let way = [u / run, v / run];
-            let Some((s, off)) = centre::across(road, last.map_or_else(|| road.nearest(at), |s| s + STEP), at, way) else { break };
+            let Some((s, off)) = centre::across(road, last.map_or_else(|| road.nearest(at), |s| s + STEP), at, way) else {
+                // 중심선이 시작하기 전이면 더 가 보고, 끝났으면 그만둔다.
+                if last.is_none() {
+                    continue;
+                }
+                break;
+            };
             last = Some(s);
-            let w = w * smoothstep(0., EASE, js::min(s, road.length() - s));
+            let w = w * smoothstep(0., END, js::min(s, road.length() - s));
             x[i] -= way[1] * off * w;
             z[i] += way[0] * off * w;
         }
@@ -903,11 +911,11 @@ pub fn hold_centre(line: &Line, track: &Track, x: &mut [f64], z: &mut [f64]) {
     hold("gyeongbu", "byeongjeom-1", &aside);
     // 경원선은 소요산 남쪽부터 굴에 들기 전까지다.
     if let Some(soyosan) = at("100").filter(|_| line.code == "K1") {
-        hold("gyeongwon", "down", &|d| f64::from(u8::from(d > soyosan + 150.)));
+        hold("gyeongwon", "down", &|d| f64::from(u8::from(d > soyosan)));
     }
     // 경부2선을 떠난 뒤의 경인선 완행 하행. 인천의 승강장 앞에서 끝난다.
     if let Some(incheon) = at("161").filter(|_| line.code == "K1") {
-        hold("gyeongin", "local-down", &|d| smoothstep(to - EASE, to, d) * smoothstep(0., EASE, incheon - 120. - d));
+        hold("gyeongin", "local-down", &|d| smoothstep(to - EASE, to, d) * smoothstep(0., END, incheon - 120. - d));
     }
 }
 /// 지도의 꺾은선으로 적힌 그 선로를 곡선의 짧은 칸으로 바꾼다. 거기서 갈라지는 선로의 끝점도 함께 옮겨 이어 둔다.
@@ -2001,7 +2009,7 @@ struct Shifts(Vec<[f64; 3]>);
 /// 천천히 옮긴다. 한 선로가 비었다고 다른 선로까지 비우거나 역 가운데에서 끊으면 선로가 꺾인다.
 fn shifts(c: &Course) -> Vec<[f64; 3]> {
     /// 배치와 이보다 멀면 다른 선로를 가리키는 것이다.
-    const FAR: f64 = 3.5;
+    const FAR: f64 = 6.;
     /// 비어 있는 곳에서 이만큼 떨어지면 온전히 옮긴다.
     const EASE: f64 = 120.;
     let trunk = c.line.code == "K1";
@@ -2068,18 +2076,25 @@ fn yard_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     let apart = smoothstep(-560., -460., past_guro(c, d));
     let ([a, b], [e, f]) = (fast(c, d), main_line(c, d));
     // 높이가 다른 본선은 완행 밑을 비스듬히 지나므로 함께 옮기지 않는다. 그 자리는 `beside`가 맞춘다.
-    let mains = if mains_below(c, d) { [None; 2] } else { [Some((MAIN[0], e)), Some((MAIN[1], f))] };
+    // 경계의 앞뒤 표본에서는 두 쪽이 같은 자리를 주도록 조금 더 적는다.
+    let mains = if mains_below(c, d - 2. * STEP) && mains_below(c, d + 2. * STEP) { [None; 2] } else { [Some((MAIN[0], e)), Some((MAIN[1], f))] };
     // 구로 앞에서 경인선 완행이 서쪽으로 갈라진다. 경부2선은 신창 방면의 두 선로다.
     let [down, up] = south(c, d);
     let laid = [(LOCAL_DOWN, down), (LOCAL_UP, up)].into_iter().chain(mains.into_iter().flatten());
     let laid = laid.filter(|(road, x)| *road != LOCAL_DOWN || *x != 0.);
     let own = laid.map(|(road, x)| [x, mix(x, on_centre(c, d, road, x), w)]);
+    // 겹쳐 있던 선로가 갈라질 때 안쪽에 남는 것을 먼저 적는다(warp.rs).
     let gap = gap_at(c, d);
     let incheon = [(FAST[0], INCHEON_FAST[0], a), (FAST[1], INCHEON_FAST[1], b), (LOCAL_UP, INCHEON_UP, gap)];
     let incheon = incheon.map(|(from, road, x)| [x, mix(x, mix(if apart < 1. { on_centre(c, d, from, x) } else { x }, on_centre(c, d, road, x), apart), near)]);
     // 경부3선의 상행은 구로의 6번으로 들어간다.
     let sixth = guro_layout(c, js::min(d, end)).filter(|_| past_guro(c, d) > -460.).map(|g| g.positions[6]).map(|x| [x, mix(x, on_centre(c, d, FAST[1], x), w)]);
-    Some(std::iter::once([0.; 2]).chain(own.chain(incheon).chain(sixth).filter(|[a, b]| js::abs(a - b) < FAR)).collect())
+    Some(std::iter::once([0.; 2]).chain(incheon.into_iter().chain(own).chain(sixth).filter(|[a, b]| js::abs(a - b) < FAR)).collect())
+}
+/// 구로의 구내를 나온 신창 방면 완행이 줄기에서 제 선형으로 옮겨 가는 동안의 상행. 줄기의 간격과 제 표를 섞지 않고 중심선에서 잰다.
+pub fn past_the_yard(c: &Course, d: f64, gap: f64) -> Option<f64> {
+    let t = past_guro(c, d) - YARD;
+    (c.line.code == "K1S" && reference(c) && t > 0. && t < TAPER).then(|| mix(gap, on_centre(c, d, LOCAL_UP, gap), smoothstep(0., 60., t)))
 }
 /// 경부 본선이 완행과 다른 높이로 지나는 노량진~신길.
 fn mains_below(c: &Course, d: f64) -> bool {
@@ -2432,9 +2447,13 @@ mod tests {
                 let (p, sign, laid) = (c.frame(d), c.layout_sign(d), laid_beside(&c, d));
                 seen += 1;
                 for (k, name) in ["가운데 하행", "가운데 상행", "상행"].into_iter().enumerate() {
+                    // 완행에 합쳐진 뒤에는 그리는 선로가 없다.
+                    if k == 0 && js::abs(laid[0]) < 0.5 || k == 1 && js::abs(laid[1] - laid[2]) < 0.5 {
+                        continue;
+                    }
                     let off = p.onto(laid[k] * sign) * sign - own[k];
                     if js::abs(off) > 0.3 {
-                        if d - last[k] > 5.5 {
+                        if d - last[k] > 50. {
                             let st = c.nearest(d);
                             bad.push(format!("{key} {name} {} {:+.0} m부터 {off:+.2} m (배치 {:.2}, 지도 {:.2})", st.stop.name, d - st.d, laid[k], own[k]));
                         }

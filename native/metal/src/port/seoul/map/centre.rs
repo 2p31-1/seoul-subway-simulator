@@ -118,9 +118,11 @@ impl Beside {
         };
         let mut out: Vec<Part> = vec![];
         let mut last: Option<f64> = None;
-        let count = (c.length / PITCH) as usize;
+        // 종점의 승강장은 선형의 두 끝 밖까지 이어진다.
+        const OUT: f64 = 300.;
+        let count = ((c.length + 2. * OUT) / PITCH) as usize;
         for i in 0..=count {
-            let d = i as f64 * PITCH;
+            let d = i as f64 * PITCH - OUT;
             if last.is_none() && i % 10 != 0 {
                 continue;
             }
@@ -207,6 +209,18 @@ mod tests {
     #[test]
     fn the_centre_lines_run_smoothly() {
         assert!(ALL.len() >= 6);
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut open: std::collections::HashMap<&str, std::collections::HashSet<(i32, i32)>> = Default::default();
+        let cell = |x: f64, z: f64| ((x / 50.).floor() as i32, (z / 50.).floor() as i32);
+        for key in super::super::pairs::LINES {
+            let [c, _] = db.trunk(key);
+            let spots = open.entry(key).or_default();
+            for d in js::through(0., c.length, 20.).into_iter().filter(|d| !c.tunnel(*d)) {
+                let p = c.frame(d);
+                let (i, j) = cell(p.x, p.z);
+                spots.extend((-1..=1).flat_map(|u| (-1..=1).map(move |v| (i + u, j + v))));
+            }
+        }
         for c in ALL.iter() {
             let mut worst: (f64, f64) = (0., 0.);
             let mut before = c.at(0.);
@@ -219,9 +233,11 @@ mod tests {
                 if off > worst.0 {
                     worst = (off, s);
                 }
-                // 두 선로 노선의 중심선은 앱이 쓰지 않는 굴 안까지 이어져 있고, 거기에는 더 급한 곳이 있다.
+                // 두 선로 노선의 중심선은 앱이 쓰지 않는 굴 안까지 이어져 있고, 거기에는 더 급한 곳이 있다. 땅 위의 옆 선로에는
+                // 분기기의 꺾임이 든다.
                 let least = if c.line.starts_with("gyeong") { 180. } else { 40. };
-                assert!(turn.abs() < 1. / least, "{} {} {s}: R {:.0}", c.line, c.road, 1. / turn);
+                let used = open.get(c.line).is_none_or(|spots| spots.contains(&cell(p.x, p.z)));
+                assert!(!used || turn.abs() < 1. / least, "{} {} {s}: R {:.0}", c.line, c.road, 1. / turn);
                 before = p;
             }
             assert!(worst.0 < 4e-4, "{} {}: {worst:?}", c.line, c.road);

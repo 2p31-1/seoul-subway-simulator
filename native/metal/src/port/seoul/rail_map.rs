@@ -133,7 +133,8 @@ struct Beside {
     x: Vec<f64>,
     y: Vec<f64>,
 }
-fn beside(c: &Course, name: &str, a: f64, z: f64) -> Beside {
+/// `layout`이면 배치의 좌표로, 아니면 땅에서 잰 거리로 적는다.
+fn beside(c: &Course, name: &str, a: f64, z: f64, layout: bool) -> Beside {
     let mut road = on_line_one(c, name).unwrap_or_else(|| MAP.roads[name].clone());
     if c.dir != 1. {
         road.reverse();
@@ -159,7 +160,8 @@ fn beside(c: &Course, name: &str, a: f64, z: f64) -> Beside {
         }
         let t = u / (u - v);
         let (px, pz) = (mix(q[0], r[0], t), mix(q[1], r[1], t));
-        x[i] = p.flat((pz - p.z) * p.dx - (px - p.x) * p.dz) * c.layout_sign(d);
+        let right = (pz - p.z) * p.dx - (px - p.x) * p.dz;
+        x[i] = if layout { p.flat(right) } else { right } * c.layout_sign(d);
         y[i] = mix(q[2], r[2], t) - p.y;
     }
     Beside { first, x, y }
@@ -193,12 +195,13 @@ pub fn shares_line_one(c: &Course) -> bool {
 }
 /// The other three roads beside the down road of Line 1.
 pub fn beside_line_one(c: &Course, t: f64, d: f64) -> Option<[f64; 3]> {
+    // 배치의 값을 정하는 데 쓴다. 거기서 제 중심선으로는 옮김이 데려가므로 땅에서 잰 거리 그대로다.
     struct Lines([Beside; 3]);
     let [a, z] = GYEONGBU_ENDS;
     if t < a || t > z {
         return None;
     }
-    let rows = c.memo.peek(|| Lines([1, 2, 3].map(|k| beside(c, GYEONGBU[k], d - t + a - 10., d - t + z + 10.))));
+    let rows = c.memo.peek(|| Lines([1, 2, 3].map(|k| beside(c, GYEONGBU[k], d - t + a - 10., d - t + z + 10., false))));
     let x = [0, 1, 2].map(|k| at(&rows.0[k], &rows.0[k].x, d));
     x.iter().all(|x| x.is_finite()).then_some(x)
 }
@@ -244,7 +247,7 @@ pub fn rail_section(c: &Course) -> Option<&Section> {
 fn read(c: &Course, road: usize, d: f64, row: impl Fn(&Beside) -> &[f64]) -> f64 {
     struct Lines([Beside; 5]);
     let Some(s) = rail_section(c) else { return f64::NAN };
-    let b = &c.memo.peek(|| Lines(s.names.map(|name| beside(c, name, s.a, s.z)))).0[road];
+    let b = &c.memo.peek(|| Lines(s.names.map(|name| beside(c, name, s.a, s.z, true)))).0[road];
     at(b, row(b), d)
 }
 fn at(b: &Beside, row: &[f64], d: f64) -> f64 {

@@ -39,15 +39,22 @@ impl Default for Warp {
 }
 impl Warp {
     /// 선로마다 `[배치의 자리, 땅 위의 자리]`. 첫째가 이 선형 자신의 선로다. 한 선로로 모이는 곳에서는 바깥 선로가 안쪽
-    /// 선로와 함께 옮겨지고, 땅에서 두 선로의 순서가 뒤집히지는 않는다.
+    /// 선로와 함께 옮겨지고, 땅에서 두 선로의 순서가 뒤집히지는 않는다. 배치에서 겹친 선로는 먼저 적은 것이 안쪽이다.
     pub fn new(roads: &mut [[f64; 2]]) -> Self {
         let Some(&own) = roads.first() else { return Self::default() };
         assert!(roads.len() <= ROADS, "too many roads in one section");
-        roads.sort_by(|a, b| a[0].total_cmp(&b[0]));
-        let k = roads.iter().position(|r| *r == own).expect("its own road is in the list");
+        roads[1..].sort_by(|a, b| (a[0] - own[0]).abs().total_cmp(&(b[0] - own[0]).abs()));
+        // 왼쪽은 먼 것부터, 오른쪽은 가까운 것부터 놓인다.
+        let left = roads.iter().filter(|r| r[0] < own[0]).count();
+        let side = |r: &[f64; 2]| u8::from(r[0] >= own[0]);
+        roads.sort_by(|a, b| side(a).cmp(&side(b)));
+        roads[..left].reverse();
+        let k = left;
         let beside = |[at, to]: [f64; 2], [near, there]: [f64; 2], side: f64| {
             let apart = (at - near) * side;
-            let by = mix(there - near, to - at, smoothstep(TOGETHER[0], TOGETHER[1], apart));
+            // 땅에서 더 벌어져 있으면 배치의 두 배까지는 그만큼 떨어진 것으로 본다.
+            let far = js::max(apart, js::min(2. * apart, (to - there) * side));
+            let by = mix(there - near, to - at, smoothstep(TOGETHER[0], TOGETHER[1], far));
             [at, there + side * js::max((at + by - there) * side, LEAST * apart)]
         };
         for i in k + 1..roads.len() {
