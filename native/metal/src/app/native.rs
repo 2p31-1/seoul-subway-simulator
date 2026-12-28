@@ -16,7 +16,7 @@ use seoul_port::{
 };
 use seoul_ui::{
     desk::Window as Place,
-    interface::{Event, Phase},
+    interface::{Element, Event, Phase},
     prefs::Prefs,
 };
 use std::{
@@ -288,6 +288,18 @@ fn place((width, height): (u32, u32), scale: f32) -> Place {
 
 // Replays.
 
+/// Keep the first exact button or, failing that, the first button with this
+/// prefix. Only fall back to a single enabled list with the full name.
+fn push_target(elements: &[Element], name: &str) -> Option<u32> {
+    let buttons = elements.iter().filter(|e| e.kind == "button" && e.label.starts_with(name));
+    if let Some(button) = buttons.min_by_key(|e| e.label != name) {
+        return Some(button.id);
+    }
+    let mut lists = elements.iter().filter(|e| e.kind == "select" && !e.disabled && e.label == name);
+    let id = lists.next()?.id;
+    lists.next().is_none().then_some(id)
+}
+
 struct Replay<'a> {
     game: Native,
     trips: RideStore,
@@ -448,14 +460,10 @@ impl<'a> Replay<'a> {
         }
         Ok(())
     }
-    /// Click a button by its name, after scrolling to it.
+    /// Click a button or open a list by its name, after scrolling to it.
     fn push(&mut self, name: &str) -> Result<(), String> {
         let ui = &mut self.game.session.ui;
-        // Else the first words of a button with more to say.
-        let mut all: Vec<_> = ui.all_elements().into_iter().filter(|e| e.kind == "button" && e.label.starts_with(name)).collect();
-        all.sort_by_key(|e| e.label != name);
-        let found = all.into_iter().next();
-        let id = found.ok_or_else(|| format!("단추 없음: {name}"))?.id;
+        let id = push_target(&ui.all_elements(), name).ok_or_else(|| format!("단추 없음: {name}"))?;
         ui.show(id);
         self.step();
         let now = self.game.session.ui.elements().into_iter().find(|e| e.id == id);
@@ -593,7 +601,7 @@ impl<'a> Replay<'a> {
 ///   `blur`             another window is in front
 ///   `derail`           an accident, 300 m further on
 ///   `state`            prints what the keys change
-///   `click <x> <y>`    in points, `push <name>` a button, wherever it is
+///   `click <x> <y>`    in points, `push <name>` a button or a list, wherever it is
 ///   `move <x> <y>`, `press` and `release <left|right|middle>`, `double` for
 ///                      two clicks, `wheel <points> [shift]`, `pinch <scale>`
 ///   `view <name>`, `straight` as after two clicks, `sight` prints where the
@@ -1030,6 +1038,40 @@ impl ApplicationHandler for Live {
 
 #[cfg(test)]
 mod tests {
+    use super::{Element, push_target};
+
+    fn control(id: u32, kind: &'static str, label: &str) -> Element {
+        Element { id, kind, label: label.into(), value: String::new(), rect: [0.; 4], disabled: false, on: false, hidden: false }
+    }
+
+    #[test]
+    fn push_keeps_the_first_exact_button_then_the_first_prefix() {
+        let controls = [
+            control(1, "select", "설정"),
+            control(2, "button", "설정 열기"),
+            control(3, "button", "설정 바꾸기"),
+            control(4, "button", "설정"),
+            control(5, "button", "설정"),
+        ];
+        assert_eq!(push_target(&controls, "설정"), Some(4));
+        assert_eq!(push_target(&controls[..3], "설정"), Some(2));
+    }
+
+    #[test]
+    fn push_opens_only_one_enabled_list_by_its_full_name() {
+        let controls = [
+            control(1, "text", "노치 방향"),
+            Element { disabled: true, ..control(2, "select", "노치 방향") },
+            // An offscreen list can be scrolled into view.
+            Element { hidden: true, ..control(3, "select", "노치 방향") },
+            control(4, "select", "노치 방향"),
+        ];
+        assert_eq!(push_target(&controls[..2], "노치 방향"), None);
+        assert_eq!(push_target(&controls[..3], "노치 방향"), Some(3));
+        assert_eq!(push_target(&controls[..3], "노치"), None);
+        assert_eq!(push_target(&controls, "노치 방향"), None);
+    }
+
     /// The class and its answer exist. The answer itself is the user's.
     #[test]
     fn the_setting_for_less_motion_can_be_read() {
