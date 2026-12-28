@@ -8,8 +8,8 @@ pub(super) use seoul_port::around::Tunnel;
 /// dB in the saloon below 300 Hz, around 1.5 kHz and above 5 kHz, on top of
 /// what the recordings of the mixer already gain below ground.
 const INSIDE: [f64; 3] = [0.2, 16., 9.5];
-/// Beside the train nothing is between it and the walls: an estimate.
-const BESIDE: [f64; 3] = [1., 9., 6.];
+/// Middle and upper bands beside the train, in dB: an estimate.
+const BESIDE: [f64; 2] = [9., 6.];
 /// dB everywhere, to leave room for the tunnels below full scale.
 pub(super) const OPEN: f64 = -2.5;
 /// dB which a quarter of the section and a round one add.
@@ -101,7 +101,14 @@ impl Walls {
         let [share, narrow, round, _] = self.now;
         let weight = share * (1. - STATION * station);
         let more = NARROW * narrow + ROUND * round;
-        let goals: [f64; 3] = std::array::from_fn(|i| gain(OPEN + weight * (smooth(INSIDE[i], BESIDE[i], outside) + if i == 0 { 0.4 } else { 1. } * more)));
+        // Beside the train the running mix already rises by 5–6 dB at
+        // 160–250 Hz in a tunnel. Keep the extra bass lift inside the car.
+        let goals = [
+            (INSIDE[0] + 0.4 * more) * (1. - outside),
+            smooth(INSIDE[1], BESIDE[0], outside) + more,
+            smooth(INSIDE[2], BESIDE[1], outside) + more,
+        ]
+        .map(|boost| gain(OPEN + weight * boost));
         let n = sides[0].len() as f64;
         let split = SPLIT.map(|hz| 1. - (-TAU * hz / self.rate).exp());
         for (side, low) in sides.into_iter().zip(&mut self.low) {
