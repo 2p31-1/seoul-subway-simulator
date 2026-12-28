@@ -74,13 +74,11 @@ pub(super) fn drop_posts(c: &Course, d: f64) -> bool {
 /// 문형의 빔이 실물의 높이에 놓이는 곳. 위로 지나는 길과 역사에서 떨어져 있고, 제 구내를 따로 그리는 영등포, 신도림, 구로의 역
 /// 둘레가 아닌 곳이다.
 pub(super) fn tall_beams(c: &Course, d: f64) -> bool {
-    if laced_portals(c, d) {
-        return true;
-    }
     let st = c.nearest(d);
     let own = matches!(&*st.stop.code, "139" | "140" | "141") && js::abs(d - st.d) < 240.;
     let p = c.frame(d);
-    drop_posts(c, d) && !own && !under_road(c, d) && SEOUL_ROADS_OVER.iter().chain(&GURO_ROADS_OVER).all(|[x, z]| js::hypot(&[p.x - x, p.z - z]) >= CLEAR)
+    // 병점의 둘레에는 구로 쪽 표의 길도 걸린다.
+    (laced_portals(c, d) || drop_posts(c, d) && !own && !under_road(c, d)) && SEOUL_ROADS_OVER.iter().chain(&GURO_ROADS_OVER).all(|[x, z]| js::hypot(&[p.x - x, p.z - z]) >= CLEAR)
 }
 /// Whether the open line at `d` has these portals. Neither the branch to Seodongtan nor the
 /// Janghang line past Cheonan has them.
