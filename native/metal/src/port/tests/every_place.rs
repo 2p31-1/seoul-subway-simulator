@@ -441,6 +441,7 @@ fn walk_stair(world: &mut RailWorld, stage: &mut Stage, sim: &Simulation, now: &
                 draw(world, stage, sim, &noon(), now, 0.);
             };
             arrive(world, start);
+            let mut first_step = None;
             let mut walk = Walk {
                 way, left: f64::INFINITY, passed: false, walled: false, lane, goal: q.y, by: String::new(),
                 steps: Footsteps::default(), nearest: None,
@@ -467,6 +468,9 @@ fn walk_stair(world: &mut RailWorld, stage: &mut Stage, sim: &Simulation, now: &
                 world.step_flight(sim, 1. / 30., Controls { forward: true, ..Controls::default() });
                 walk.steps.push(feet, world.view.flight.person.feet);
                 let next = world.view.flight.person.eye;
+                if lane == 0. && walk.steps.frames == 1 && probe.is_some_and(|(middle, _)| c.nearest(middle).stop.code == "913") {
+                    first_step = Some((next, world.view.flight.person.feet));
+                }
                 walk.passed = (next.x - eye.x).hypot(next.z - eye.z) > 3.;
                 if walk.passed {
                     let at = v3(eye.x, feet, eye.z);
@@ -485,6 +489,24 @@ fn walk_stair(world: &mut RailWorld, stage: &mut Stage, sim: &Simulation, now: &
                 }
             }
             let good = walk.good();
+            // 최초 안착은 첫 전진 중에 일어난다. 전진 전 조준을 바꾸지 않고 둘을 합쳐 잰다.
+            if let (Some((middle, _)), Some((placed, initial))) = (probe, first_step) {
+                let f = c.frame(from.0);
+                let (dx, dz) = (placed.x - start.x, placed.z - start.z);
+                let (along, across) = (dx * f.dx + dz * f.dz, dz * f.dx - dx * f.dz);
+                let result = if good { "통과" } else { "실패" };
+                println!(
+                    "{} {} 당산 {:+.2}m {way} 가운데 {result}, 안착과 첫 전진 뒤 변위 앞 {along:+.3}m 옆 {across:+.3}m 높이 {:+.3}m, 남은 거리 {:.2}m",
+                    c.line.code,
+                    c.dir,
+                    e.d - middle,
+                    initial - start.y,
+                    walk.left
+                );
+                if !good {
+                    blocked(world, c, middle, walk.goal);
+                }
+            }
             last = Some(walk);
             if good {
                 break;
@@ -511,6 +533,140 @@ fn station_access_stairs() {
         ("K9", "개화", 2), ("K9", "김포공항", 6), ("K9X", "김포공항", 6),
         ("K9", "가양", 3), ("K9X", "가양", 3),
     ]);
+}
+
+/// 가양에는 세 계단 모두 마지막 단 너머로 2.4m의 참이 있다. 이 구간에서는
+/// 거리로 전환되어도 도착이 아니다. 실제로 참에 선 뒤 방향만 바꾸어 돌아온다.
+fn gayang_landings(
+    world: &mut RailWorld,
+    stage: &mut Stage,
+    sim: &Simulation,
+    now: &mut f64,
+    station: usize,
+    exits: &[PlatformExit],
+    failed: &mut Vec<String>,
+) {
+    let c = &*sim.course;
+    let st = &c.stations[station];
+    let label = format!("{} {} 가양", c.line.code, c.dir);
+    let points = |e: &PlatformExit| {
+        let ahead = (e.end_d - e.d).signum();
+        let foot = c.place(e.d - 1.2 * ahead, e.x, e.y);
+        let top = c.place(e.end_d + ahead, e.end_x, e.end_y);
+        (v3(foot.x, foot.y, foot.z), v3(top.x, top.y, top.z))
+    };
+    let here = |world: &RailWorld| {
+        let p = &world.view.flight.person;
+        v3(p.eye.x, p.feet, p.eye.z)
+    };
+    let flat = |a: Vector3, b: Vector3| (a.x - b.x).hypot(a.z - b.z);
+    let close = |a: Vector3, b: Vector3| flat(a, b) < 0.3 && (a.y - b.y).abs() < 0.1;
+    let mut settle = |world: &mut RailWorld| {
+        for _ in 0..2 {
+            draw(world, stage, sim, &noon(), now, 0.);
+        }
+        for _ in 0..45 {
+            world.step_flight(sim, 1. / 60., Controls::default());
+        }
+    };
+    // 전환을 명시적으로 요구한 두 구간에서만 큰 위치 변화를 받아들인다.
+    let go = |world: &mut RailWorld, goal: Vector3, name: &str, portal: bool| -> Result<(), String> {
+        let mut steps = Footsteps::default();
+        for _ in 0..30 * 14 {
+            let a = here(world);
+            world.view.flight.person.yaw = (a.x - goal.x).atan2(a.z - goal.z);
+            world.step_flight(sim, 1. / 30., Controls { forward: true, ..Controls::default() });
+            let b = here(world);
+            if flat(a, b) > 3. || (a.y - b.y).abs() > 2. {
+                return if portal { Ok(()) } else { Err(format!("{name} 조기 전환, 수평 {:.2}m 남음, 전환 전 발 {:.2}m", flat(a, goal), a.y)) };
+            }
+            steps.push(a.y, b.y);
+            if !portal && close(b, goal) {
+                println!(
+                    "{label} {name} {}회 전진, 발 {:.3}m 목표차 {:+.3}m, 최대 상승 {:.3}m 하강 {:.3}m",
+                    steps.frames,
+                    b.y,
+                    b.y - goal.y,
+                    steps.rise,
+                    steps.fall
+                );
+                return Ok(());
+            }
+        }
+        blocked(world, c, st.d, goal.y);
+        let a = here(world);
+        Err(format!("{name} 미도착, 수평 {:.2}m 높이 {:+.2}m", flat(a, goal), a.y - goal.y))
+    };
+    let mut flights = [None; 3];
+    let mut trips = 0;
+    for (i, e) in exits.iter().enumerate() {
+        let slot = if (e.d - st.d).abs() < st.half / 2. {
+            1
+        } else if e.d < st.d {
+            0
+        } else {
+            2
+        };
+        flights[slot] = Some(i);
+        if e.steps != 29. {
+            failed.push(format!("{label} 계단 {i} {}단, 29단 필요", e.steps));
+        }
+        let (foot, top) = points(e);
+        world.arrive(Arrival { feet: foot, yaw: facing(foot, top), d: e.d, way: None });
+        settle(world);
+        if !close(here(world), foot) {
+            failed.push(format!("{label} 계단 {i} 출발점 밀림"));
+            continue;
+        }
+        let round = go(world, top, &format!("계단 {i} 참"), false).and_then(|_| go(world, foot, &format!("계단 {i} 승강장"), false));
+        match round {
+            Ok(()) => trips += 1,
+            Err(reason) => failed.push(format!("{label} {reason}")),
+        }
+    }
+    println!("{label} 참 왕복 {trips}/3");
+    if exits.len() != 3 || flights.contains(&None) {
+        failed.push(format!("{label} 중앙과 양끝 계단 확인 불가"));
+        return;
+    }
+    // 중앙 계단에서 거리로 나간 뒤 실제로 연결된 출구에서 돌아온다. 그 출구에서
+    // 가장 가까운 계단이 중앙 계단이라는 보장은 없다.
+    let mut street = || -> Result<(), String> {
+        let e = &exits[flights[1].unwrap()];
+        let (foot, top) = points(e);
+        world.arrive(Arrival { feet: foot, yaw: facing(foot, top), d: e.d, way: None });
+        settle(world);
+        if !close(here(world), foot) {
+            return Err("중앙 계단 출발점 밀림".into());
+        }
+        go(world, top, "출구로 가는 참", false)?;
+        let beyond = v3(top.x + (top.x - foot.x), top.y, top.z + (top.z - foot.z));
+        go(world, beyond, "참에서 거리로", true)?;
+        let ways = world.ways(station);
+        let origin = c.frame(st.d);
+        let mine = entrances().filter(|e| e.station == st.stop.name && (origin.x - e.x).hypot(origin.z - e.z) < 500.);
+        let (entry, pair) = mine.zip(ways.chunks_exact(2)).find(|(_, pair)| close(here(world), pair[0].feet)).ok_or("거리 출구가 맞지 않음")?;
+        let name = if entry.exit.is_empty() { entry.node } else { entry.exit };
+        settle(world);
+        let v = 2.6 - entry.length / 2.;
+        let mouth = v3(entry.x + entry.yaw.sin() * v, pair[0].feet.y, entry.z + entry.yaw.cos() * v);
+        go(world, mouth, "거리에서 역으로", true)?;
+        let (i, e) = exits.iter().enumerate().find(|(_, r)| (r.end_d - pair[1].d).abs() < 0.01).ok_or("출구와 연결된 계단 없음")?;
+        if !close(here(world), pair[1].feet) {
+            return Err(format!("출구 {name}의 연결 계단 {i}와 다름"));
+        }
+        settle(world);
+        let at = here(world);
+        let end = *pair[1].way.as_ref().and_then(|path| path.last()).ok_or("계단 참 경로 없음")?;
+        println!("{label} 출구 {name} 재진입 계단 {i} 발 {:.3}m, 참에서 수평 {:.3}m 높이 {:+.3}m", at.y, flat(at, end), at.y - end.y);
+        if !close(at, end) {
+            return Err(format!("출구 {name} 재진입 후 계단 {i}의 참에 서지 못함"));
+        }
+        go(world, points(e).0, "재진입 뒤 승강장", false)
+    };
+    if let Err(reason) = street() {
+        failed.push(format!("{label} 출구 왕복 {reason}"));
+    }
 }
 
 fn platform_walks(wanted: Option<&str>, checks: &[(&str, &str, usize)]) {
@@ -586,6 +742,9 @@ fn platform_walks(wanted: Option<&str>, checks: &[(&str, &str, usize)]) {
                 println!("{key} {dir} {} 승강장 길 {attempted}회 실패 {stuck}", st.stop.name);
                 if attempted != 2 * exits.len() || attempted < 2 * count {
                     failed.push(format!("{key} {dir} {} 왕복 {attempted}회, 등록 {}개, 최소 {count}개", st.stop.name, exits.len()));
+                }
+                if st.stop.name == "가양" {
+                    gayang_landings(&mut world, &mut stage, &sim, &mut now, st.index, &exits, failed);
                 }
             }
         }

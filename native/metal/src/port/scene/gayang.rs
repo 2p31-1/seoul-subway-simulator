@@ -11,7 +11,7 @@ use crate::scene::station_survey::station_survey;
 use crate::scene::spare_cars::car_centres;
 use crate::scene::stations::floor_print::{PRINT, SHEET, strip};
 use crate::scene::stations::{nine_boards, nine_doors};
-use crate::scene::stations::gayang_shaft::{ENDS, MIDDLE, beside, landing, shaft, stretches};
+use crate::scene::stations::gayang_shaft::{END_OPEN, ENDS, MIDDLE, MIDDLE_OPEN, beside, landing, shaft, stretches};
 use std::cell::Cell;
 use std::sync::{Arc, LazyLock};
 
@@ -210,7 +210,7 @@ fn lighting(b: &Batch, a: f64, z: f64, left: f64, right: f64, f: f64, origin: f6
     let h = f + 3.12;
     let m = (left + right) / 2.;
     // Leave an opening over the flights to the mezzanine.
-    let p = origin + dir * 26.6;
+    let p = origin + dir * (MIDDLE + MIDDLE_OPEN);
     let q = origin + dir * 32.6;
     let lo = js::min(p, q);
     let hi = js::max(p, q);
@@ -344,10 +344,10 @@ fn access(b: &Batch, st: &Platform, labels: &Signs, x: f64, f: f64, other: bool)
         }
     }
     stair(b, at(MIDDLE), x, dir, f, labels);
-    landing(b, at(MIDDLE), x, dir, f, f + 3.12);
+    landing(b, at(MIDDLE), x, dir, f, f + 3.12, MIDDLE_OPEN);
     for s in [-1., 1.] {
         stair(b, at(s * ENDS), x, dir * s, f, labels);
-        landing(b, at(s * ENDS), x, dir * s, f, 5.5);
+        landing(b, at(s * ENDS), x, dir * s, f, 5.5, END_OPEN);
     }
 }
 
@@ -376,7 +376,7 @@ pub fn gayang_station(
     // Open over the flights between both ends of the islands.
     let mut shafts = vec![];
     if !WEB_LOOK {
-        shafts.extend(aprons.iter().map(|p| shaft(st.d + MIDDLE * b.course.dir, (p.left + p.right) / 2., b.course.dir)));
+        shafts.extend(aprons.iter().map(|p| shaft(st.d + MIDDLE * b.course.dir, (p.left + p.right) / 2., b.course.dir, MIDDLE_OPEN)));
         shafts.sort_by(|p, q| p.left.total_cmp(&q.left));
     }
     stretches(&shafts, a, z, |u, v, across| {
