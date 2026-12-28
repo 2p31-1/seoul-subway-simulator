@@ -73,13 +73,19 @@ pub fn hold(line: &Line, tunnels: &[u8], x: &mut [f64], z: &mut [f64]) {
 }
 /// 옆 선로가 본선에서 이만큼 떨어질 때까지는 본선과 함께 옮기고, 이만큼 떨어지면 제 중심선에 놓는다.
 const PART: [f64; 2] = [0.5, 2.5];
+/// 지도의 점이 실제 분기기에는 없는 굽이로 꺾여 중심선을 쓰지 않는 옆 선로. 죽전의 하행은 반지름이 42 m, 상행은 131 m, 안산의
+/// 상행은 114 m까지 급해지고, 검암의 바깥 본선은 갈라지는 곳에서 487 m로 휜다. 배치가 정한 굽이를 그쪽 본선과 함께 옮긴다.
+pub const BENT: [(&str, &str); 5] = [("Kd", "죽전-down"), ("Kd", "죽전-up"), ("Kd", "안산-up"), ("Ke", "검암-down"), ("Ke", "검암-up")];
 /// 역마다 옆 선로(대피선, 통과선)의 중심선에서 잰 거리: 하행 쪽, 상행 쪽. 선로가 없는 역은 비어 있다.
 struct Loops(Vec<[Option<Beside>; 2]>);
 impl Loops {
     fn of(c: &Course) -> Self {
         // 1호선의 본선은 노선 둘이 나눠 달리므로 역의 옆 선로만 따로 묶었다.
         let group = if matches!(c.line.code.as_str(), "K1" | "K1S") { "l1" } else { &c.line.code };
-        let road = |name: &str, way: &str| find(group, &format!("{name}-{way}")).map(|road| Beside::of(c, road));
+        let road = |name: &str, way: &str| {
+            let road = find(group, &format!("{name}-{way}")).filter(|road| !BENT.contains(&(road.line, road.road)));
+            road.map(|road| Beside::of(c, road))
+        };
         Self(c.stations.iter().map(|s| ["down", "up"].map(|way| road(&s.stop.name, way))).collect())
     }
 }

@@ -12,6 +12,7 @@ use seoul_port::course::Course;
 use seoul_port::js;
 use seoul_port::scene::way::{far_siding_at, gap_at, siding_at};
 use seoul_port::seoul::map::centre::{Centre, across, read};
+use seoul_port::seoul::map::pairs::BENT;
 use seoul_port::seoul::network::Database;
 use std::sync::{Arc, LazyLock};
 
@@ -50,7 +51,9 @@ impl Road {
             let (side, way) = name.rsplit_once('-').map_or((false, name), |(_, way)| (true, way));
             Self { centre, line, name, up: way.starts_with("up"), side }
         };
-        CENTRES.iter().filter(|c| c.line.starts_with('K') && wanted(c.line)).map(read).collect()
+        // 지도가 급하게 꺾여 장면이 일부러 따르지 않는 옆 선로는 잴 것이 없다.
+        let used = |c: &&Centre| c.line.starts_with('K') && wanted(c.line) && !BENT.contains(&(c.line, c.road));
+        CENTRES.iter().filter(used).map(read).collect()
     }
     fn lateral(&self) -> Lateral {
         match (self.side, self.up) {
