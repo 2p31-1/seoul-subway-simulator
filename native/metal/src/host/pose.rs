@@ -158,6 +158,7 @@ impl Default for Pose {
             doors: false,
             headlight: true,
             foglight: false,
+            cab_lamp: None,
             elapsed: 3.,
             vehicle: "312025".into(),
             service: None,
