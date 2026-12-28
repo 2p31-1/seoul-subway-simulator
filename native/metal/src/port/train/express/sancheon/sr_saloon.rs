@@ -191,6 +191,83 @@ pub(super) fn bag(m: &CoachMesh, s: f64, z: f64, w: f64, c: f64, bags: &mut Vec<
     }
 }
 
+pub(super) const LINTEL: f64 = 2.570;
+
+/// JUN-33·34. 창 위의 덮개는 이어지지만 등은 각 창보다 짧고 창 사이 벽은 어둡다.
+/// 창마다 길이의 72%를 비추는 것으로 어림한다. 끝 객차의 좁은 창도 같은 비율이다.
+fn valance(m: &CoachMesh, kind: Kind, wall: f64) {
+    let first = kind == Kind::First;
+    let decor = Decor::Srt(first);
+    let shade = decor.material(Skin::Wall, indoor(0.54));
+    let lamp = if first { rgb(0xfff3de) } else { rgb(0xffecc5) };
+    let [z0, z1] = kind.saloon();
+    let span = |a: f64, b: f64, p: f64, q: f64, lit: bool| {
+        for s in SIDES {
+            m.sheet(shade, wall, &side_at(s * WALL), a, LINTEL, b, 2.680, Some(&[1., 1., q, p]));
+        }
+        let (f, c) = if lit { (indoor(2.08), lamp) } else { (indoor(0.36), tint(wall, 0.82)) };
+        strip(m, f, c, [WALL, 2.680], [WALL - 0.020, 2.700], [a, b]);
+    };
+    let mut from = z0;
+    for [a, b] in kind.bays() {
+        let lip = (b - a) * 0.14;
+        span(from, a, 0.78, 0.78, false);
+        span(a, a + lip, 0.78, 1.52, false);
+        span(a + lip, b - lip, 1.52, 1.52, true);
+        span(b - lip, b, 1.52, 0.78, false);
+        from = b;
+    }
+    span(from, z1, 0.78, 0.78, false);
+}
+
+/// 홈 안쪽의 등에서 판으로 번지는 빛. 등의 이음에는 짧은 그늘이 생기고
+/// 통로에 가까운 쪽에서는 같은 은빛(특실) 또는 누런색(일반실)으로 모인다.
+fn ceiling(m: &CoachMesh, [a, b]: UV, pitch: f64, first: bool) {
+    let decor = Decor::Srt(first);
+    let (light, glow, tint, shoulder, centre) =
+        if first { (rgb(0xfff3dc), 3.2, rgb(0xcfccc5), 0.76, 0.64) } else { (rgb(0xffd9a0), 3.0, rgb(0xd6c09c), 0.74, 0.60) };
+    let panel = decor.material(Skin::Ceiling, indoor(if first { 1.15 } else { 1.10 }));
+    let seam = decor.material(Skin::Trim, indoor(0.32));
+    let edge = |start: f64, end: f64, p: f64, q: f64| {
+        if end <= start {
+            return;
+        }
+        for s in SIDES {
+            let rim = |z| [s * 0.735, 3.260, z];
+            let join = |z| [s * 0.453, 3.273, z];
+            m.quad(panel, tint, rim(start), rim(end), join(end), join(start), None, None, Some(&[p, q, shoulder, shoulder]));
+        }
+    };
+    let n = ((b - a) / pitch) as usize;
+    let start = (a + b - pitch * n as f64) / 2.;
+    edge(a, start, 0.73, 0.73);
+    for k in 0..n {
+        let z = start + k as f64 * pitch;
+        strip(m, indoor(glow), light, [0.815, 3.246], [0.735, 3.260], [z + 0.07, z + pitch - 0.07]);
+        edge(z, z + pitch * 0.25, 0.73, 1.29);
+        edge(z + pitch * 0.25, z + pitch * 0.75, 1.29, 1.29);
+        edge(z + pitch * 0.75, z + pitch, 1.29, 0.73);
+    }
+    edge(start + n as f64 * pitch, b, 0.73, 0.73);
+    // 휜 판의 면을 나눠 줄눈을 넣는다. 수평 막대는 중앙에 뜨고 양 끝은 판에 묻힌다.
+    let side = [0.447, 3.273];
+    let crown = [0., 3.280];
+    strip(m, seam, tint, [0.453, 3.273], side, [a, b]);
+    let step = if first { pitch } else { 2. * pitch };
+    let count = ((b - a) / step) as usize;
+    let mut from = a;
+    for k in 0..=count {
+        let z = (a + b) * 0.5 + step * (k as f64 - count as f64 * 0.5);
+        if z - 0.003 <= a || z + 0.003 >= b {
+            continue;
+        }
+        fade(m, panel, tint, side, crown, [shoulder, centre], [from, z - 0.003]);
+        strip(m, seam, tint, side, crown, [z - 0.003, z + 0.003]);
+        from = z + 0.003;
+    }
+    fade(m, panel, tint, side, crown, [shoulder, centre], [from, b]);
+}
+
 pub(super) fn room(m: &CoachMesh, kind: Kind, look: &Look) {
     debug_assert!(look.srt);
     let zs = kind.saloon();
@@ -210,12 +287,8 @@ pub(super) fn room(m: &CoachMesh, kind: Kind, look: &Look) {
         strip(m, indoor(0.35), tan, [1.30, 2.90], [1.31, 2.90], zs);
         strip(m, indoor(0.55), rgb(0xf3dfbd), [0.849, 2.957], [0.847, 2.972], zs);
     }
-    for [a, b] in kind.bays() {
-        let mid = 0.5 * (a + b);
-        let half = (b - a) * 0.36;
-        let c = if first { 0xfff3de } else { 0xffecc5 };
-        strip(m, indoor(2.08), rgb(c), [1.354, 2.677], [1.334, 2.697], [mid - half, mid + half]);
-    }
+    valance(m, kind, look.wall);
+    ceiling(m, zs, look.pitch[first as usize], first);
 }
 
 /// JUN-35. 뒤쪽에서 올라와 앞끝이 둥글게 내려가는 흰 기판과 그 위의 좁은 천.
@@ -439,6 +512,59 @@ pub(super) fn chair(m: &CoachMesh, [x, y, z]: V, f: f64, first: bool, look: &Loo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn window_lights_stop_at_each_pier_and_clear_the_glass() {
+        let look = &super::super::super::srt::LOOK;
+        for kind in [Kind::First, Kind::Middle, Kind::End] {
+            let m = mesh();
+            valance(&m, kind, look.wall);
+            let g = m.take().body;
+            assert!(g.vertices.iter().all(|v| v.finish[3] == 1 && v.position[1] > 2.565));
+            let lights: Vec<_> = g.vertices.chunks_exact(4).filter(|q| q[0].finish[2] > 60).collect();
+            assert_eq!(lights.len(), 2 * kind.bays().len());
+            for ([a, b], pair) in kind.bays().into_iter().zip(lights.chunks_exact(2)) {
+                for (q, side) in pair.iter().zip(SIDES) {
+                    let [x, y, z] = q[0].position.map(f64::from);
+                    assert!((x - side * WALL).abs() < 1e-5 && y > 2.67);
+                    assert!((z - mix(a, b, 0.14)).abs() < 1e-5);
+                    assert!((f64::from(q[1].position[2]) - mix(a, b, 0.86)).abs() < 1e-5);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ceiling_seams_share_the_panel_slope_without_a_second_layer() {
+        let look = &super::super::super::srt::LOOK;
+        for kind in [Kind::First, Kind::Middle, Kind::End] {
+            let m = mesh();
+            let [a, b] = kind.saloon();
+            let first = kind == Kind::First;
+            ceiling(&m, [a, b], look.pitch[first as usize], first);
+            let g = m.take().body;
+            let mut area = 0.;
+            let mut shade = [u8::MAX, 0];
+            for tri in g.indices.chunks_exact(3) {
+                let [u, v, w] = [0, 1, 2].map(|i| g.vertices[tri[i] as usize].position.map(f64::from));
+                if [u, v, w].iter().all(|p| p[0].abs() < 0.73501) {
+                    area += ((v[0] - u[0]) * (w[2] - u[2]) - (v[2] - u[2]) * (w[0] - u[0])).abs() / 2.;
+                }
+            }
+            assert!((area - 1.47 * (b - a)).abs() < 1e-4);
+            for v in &g.vertices {
+                let [x, y, z] = v.position.map(f64::from);
+                assert!(z >= a - 1e-5 && z <= b + 1e-5 && v.finish[3] == 1);
+                if x.abs() <= 0.44701 {
+                    assert!((y - mix(3.280, 3.273, x.abs() / 0.447)).abs() < 1e-5);
+                }
+                if (x.abs() - 0.735).abs() < 1e-5 && v.finish[2] < 60 {
+                    shade = [shade[0].min(v.color[0]), shade[1].max(v.color[0])];
+                }
+            }
+            assert!(shade[1].saturating_sub(shade[0]) > 50);
+        }
+    }
 
     #[test]
     fn handrail_clears_the_buttons_folded_seat_and_steps() {

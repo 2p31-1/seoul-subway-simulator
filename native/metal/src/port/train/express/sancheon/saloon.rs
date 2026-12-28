@@ -244,6 +244,62 @@ pub(super) fn chair(m: &CoachMesh, [x, y, z]: V, f: f64, first: bool, look: &Loo
     }
 }
 
+/// SRG-02·39. 선반은 벽에서 통로 쪽으로 높아진다. 받침과 독서등함은
+/// 같은 기울기에 맞춰 유리 바로 밑에서 끝난다. 높이 차 30 mm는 사진 추정.
+fn glass_y(x: f64) -> f64 {
+    mix(2.985, 2.955, (x - 0.88) / (WALL - 0.88))
+}
+
+pub(super) fn glass_rack(m: &CoachMesh, zs: UV, wall: f64, decor: Decor) {
+    let glass = finish(0.12, 0.05, 0.62, 1.);
+    let green = rgb(0xb3cebf);
+    let glass_at = |x| [x, glass_y(x)];
+    fade(m, glass, green, glass_at(WALL), glass_at(1.16), [0.57, 0.90], zs);
+    fade(m, glass, green, glass_at(1.16), glass_at(0.93), [0.90, 1.16], zs);
+    fade(m, glass, green, glass_at(0.93), glass_at(0.88), [1.16, 0.62], zs);
+    let metal = decor.material(Skin::Trim, indoor(0.50));
+    chain(m, metal, rgb(0xc7cbc8), &[[0.88, 2.965], [0.845, 2.975], [0.845, 3.005], [0.88, 3.01], [0.88, 2.965]], zs);
+    let rail = decor.material(Skin::Shelf, indoor(0.40));
+    let case = decor.material(Skin::Shelf, indoor(0.46));
+    let pitch = LOOK.pitch[0];
+    let n = ((zs[1] - zs[0] - 0.30) / (2. * pitch)) as usize;
+    let rib = [[WALL, glass_y(WALL) - 0.018], [0.88, glass_y(0.88) - 0.018], glass_at(0.88), glass_at(WALL)];
+    let profile = [[WALL, 2.750], [1.212, 2.750], [1.198, 2.765], glass_at(1.185), glass_at(WALL)];
+    let caps = |f, c, section: &[UV], span: UV| {
+        for s in SIDES {
+            for z in span {
+                m.fill(f, c, &|x, y| [s * x, y, z], section);
+            }
+        }
+    };
+    for k in 0..=n {
+        let z = zs[0] + 0.14 + 2. * pitch * k as f64;
+        let joint = [z - 0.009, z + 0.009];
+        strip(m, rail, GREY, rib[0], rib[1], joint);
+        caps(rail, GREY, &rib, joint);
+        if k == n {
+            break;
+        }
+        let centre = z + pitch;
+        let span = [centre - 0.81, centre + 0.81];
+        let pale = tint(wall, 0.97);
+        strip(m, case, tint(wall, 0.78), profile[0], profile[1], span);
+        strip(m, metal, pale, profile[1], profile[2], span);
+        fade(m, case, pale, profile[2], profile[3], [1.05, 0.73], span);
+        caps(case, pale, &profile, span);
+        for s in SIDES {
+            for d in SIDES {
+                let x = s * 1.254;
+                let row = centre + d * pitch * 0.5;
+                m.box_(indoor(0.22), rgb(0x63676a), [x, 2.745, row], [0.075, 0.012, 0.26]);
+                for e in SIDES {
+                    m.box_(indoor(1.7), rgb(0xfff0cf), [x, 2.737, row + e * 0.07], [0.034, 0.006, 0.034]);
+                }
+            }
+        }
+    }
+}
+
 pub(super) fn room(m: &CoachMesh, kind: Kind) {
     let zs = kind.saloon();
     let [a, b] = zs;
@@ -288,6 +344,30 @@ pub(super) fn room(m: &CoachMesh, kind: Kind) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reading_cases_and_ribs_touch_the_sloped_glass() {
+        for kind in [Kind::First, Kind::Middle, Kind::End] {
+            let m = mesh();
+            let [a, b] = kind.saloon();
+            glass_rack(&m, [a, b], wall(kind), Decor::Sancheon(kind == Kind::First));
+            let g = m.take().body;
+            let mut joints = [0; 2];
+            for v in &g.vertices {
+                let [x, y, z] = v.position.map(f64::from);
+                assert!(x.abs() <= WALL + 1e-5 && z >= a - 1e-5 && z <= b + 1e-5);
+                if x.abs() > 0.881 {
+                    let gap = glass_y(x.abs()) - y;
+                    assert!(gap > -1e-5 && y > 2.73);
+                    if (x.abs() - 1.185).abs() < 1e-5 {
+                        assert!(gap.abs() < 1e-5);
+                        joints[usize::from(x > 0.)] += 1;
+                    }
+                }
+            }
+            assert!(joints.into_iter().all(|n| n >= 14));
+        }
+    }
 
     #[test]
     fn reupholstered_rows_keep_the_pair_spacing_and_aisle() {
