@@ -19,7 +19,6 @@ use super::guro_yard::{guro_layout, guro_limits, guro_yard};
 use super::gwangmyeong::gwangmyeong_layout;
 use super::gwangmyeong_yard;
 use super::gyeongin_station::{gaebong_at, gaebong_junction, get_gaebong, gyeongin_bed, gyeongin_siding};
-use super::geumjeong_links::falls;
 use super::ground_walls;
 use super::gyeongui::{cutting_end, gyeongui_footbridge};
 use super::gyeongwon_river::{gyeongwon_cuts, gyeongwon_river, gyeongwon_shoulder};
@@ -1577,41 +1576,13 @@ fn between_cuts(b: &Batch, a: f64, z: f64) {
     if [a, z].iter().any(|d| deep(*d) < 0.8 || between_level(c, *d).is_none()) {
         return;
     }
-    let level = |d: f64| between_level(c, d).unwrap_or(0.) - 0.95 - 1.2 * (1. - smoothstep(0.8, 2., deep(d)));
-    let mid = (a + z) / 2.;
-    // `from`에서 `to`까지의 띠. 높이는 두 끝의 것을 고르게 잇는다.
-    let strip = |from: &dyn Fn(f64) -> [f64; 2], to: &dyn Fn(f64) -> [f64; 2]| {
-        let centre = |d: f64| (from(d)[0] + to(d)[0]) / 2.;
-        // 무늬는 늘이기 전의 너비로 깔리므로 가운데의 실제 너비를 쓴다.
-        let width = |d: f64| js::max(0.02, to(d)[0] - from(d)[0]);
-        let own = width(mid);
-        let height = |d: f64, x: f64, _: f64| crate::lines::mix(from(d)[1], to(d)[1], x / own + 0.5);
-        let form = Sweep { shift: Some(&centre), stretch: Some(&|d| width(d) / own), height: Some(&height), ..Sweep::default() };
-        b.sweep_with(ballast(&b.kit), a, z, &[P(-own / 2., 0.), P(own / 2., 0.)], 0xc8c2a4, 1.48, 1.48, form);
-    };
-    // 1호선에서 4호선으로 내려가는 건넘선은 1호선의 높이로 고른 판보다 낮다. 판을 그 자갈 밑으로 내린다.
-    let edge = |d: f64, side: f64| if side < 0. { 2.95 } else { gap_at(c, d) - 2.95 };
-    let place = |d: f64, side: f64, out: f64| {
-        let within = |x: f64| js::max(edge(d, -1.), js::min(edge(d, 1.), x));
-        let link = falls(c, d).into_iter().find(|f| f[2] == side);
-        link.map_or([edge(d, side), level(d)], |[x, up, _]| [within(x - side * out), js::min(level(d), up - 0.75)])
-    };
-    let foot = |d: f64, side: f64| place(d, side, 2.3);
-    let brow = |d: f64, side: f64| [place(d, side, 4.3)[0], level(d)];
-    for side in [-1., 1.] {
-        if [a, mid, z].iter().all(|d| falls(c, *d).iter().all(|f| f[2] != side)) {
-            continue;
-        }
-        let out = |d: f64| [edge(d, side), foot(d, side)[1]];
-        if side < 0. {
-            strip(&out, &|d| foot(d, side));
-            strip(&|d| foot(d, side), &|d| brow(d, side));
-        } else {
-            strip(&|d| brow(d, side), &|d| foot(d, side));
-            strip(&|d| foot(d, side), &out);
-        }
-    }
-    strip(&|d| brow(d, -1.), &|d| brow(d, 1.));
+    let level = |d: f64, _: f64, _: f64| between_level(c, d).unwrap_or(0.) - 0.95 - 1.2 * (1. - smoothstep(0.8, 2., deep(d)));
+    let centre = |d: f64| gap_at(c, d) / 2.;
+    // 무늬는 늘이기 전의 너비로 깔리므로 가운데의 실제 너비를 쓴다.
+    let width = |d: f64| gap_at(c, d) - 5.9;
+    let own = width((a + z) / 2.);
+    let form = Sweep { shift: Some(&centre), stretch: Some(&|d| width(d) / own), height: Some(&level), ..Sweep::default() };
+    b.sweep_with(ballast(&b.kit), a, z, &[P(-own / 2., 0.), P(own / 2., 0.)], 0xc8c2a4, 1.48, 1.48, form);
 }
 pub fn viaduct(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
@@ -4242,12 +4213,6 @@ pub mod tests {
                 let wide = if outer && c.line.shared { 13.9 + 2. * (8.04 + 2. * st.edge) } else if outer { 35.492 } else { 13.9 };
                 assert!((gap - wide).abs() < 1e-6, "{key} {dir}: {gap} {wide}");
                 for side in [1., -1.] {
-                    if outer && c.line.shared {
-                        // 승강장을 벗어나면 지도에서 잰 간격을 따른다(map/south.rs의 금정 표). 승강장 옆에서만 나란하다.
-                        let beside = gap_at(&c, st.d + side * st.half);
-                        assert!((beside - gap).abs() < 0.05, "{key} {dir} {side}: {beside} {gap}");
-                        continue;
-                    }
                     assert_eq!(gap_at(&c, st.d + side * 135.), gap);
                     let end = st.d + side * 460.;
                     assert!((gap_at(&c, end) - spacing(&c, end)).abs() < 1e-6, "{key} {dir} {side}");
