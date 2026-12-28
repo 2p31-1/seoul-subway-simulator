@@ -16,6 +16,7 @@ use crate::course::Course;
 use crate::js;
 use crate::lines::{Journey, clamp};
 use crate::scene::wayside_plan::{Control, SignalRole, WaysidePlan, WaysideSite, number};
+use crate::seoul::map::l1::shared_at_suwon;
 use crate::seoul::service::{Call, Service, counterpart, rapid};
 use std::sync::Arc;
 
@@ -91,6 +92,8 @@ struct Plan {
     heads: Vec<Head>,
     /// The platforms are on the mains and those who wait go into a loop.
     refuge: Vec<bool>,
+    /// 서울 급행이 완행의 승강장 선로에 서는 수원과, 거기서 두 열차가 한 선로를 쓰는 구간(정차 위치에서 가는 쪽으로).
+    joined: Option<(usize, [f64; 2])>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -338,7 +341,9 @@ impl Plan {
         }
         heads.sort_by(|a, b| a.d.total_cmp(&b.d));
         let refuge = c.stations.iter().map(|s| s.siding.as_deref() == Some("inner")).collect();
-        let mut plan = Self { d: berths, half: c.half_train, rows, lists, passing, quad, heads, refuge };
+        let at_suwon = |s: &crate::course::Platform| matches!(c.line.code.as_str(), "K1S" | "K1D") && c.line.shared && s.stop.code == "P155";
+        let joined = c.stations.iter().position(at_suwon).map(|i| (i, shared_at_suwon(c.dir > 0.)));
+        let mut plan = Self { d: berths, half: c.half_train, rows, lists, passing, quad, heads, refuge, joined };
         // A train that is passed calls there, whatever its timetable says.
         for r in 1..plan.rows.len() {
             for s in plan.rows[r].first + 1..plan.rows[r].last {
@@ -363,6 +368,32 @@ impl Plan {
     fn meets(&self, a: usize, b: usize, at: f64) -> bool {
         let s = self.section(at).min(self.quad.len() - 1);
         self.conflict(a, b, s) && (s == 0 || at - self.d[s] > 2. * self.half || self.conflict(a, b, s - 1))
+    }
+    /// 서울 급행과 비키지 않는 완행인가. 비키는 완행은 다른 선로에 선다.
+    fn mixed(&self, a: usize, b: usize, s: usize) -> bool {
+        self.rows[a].limited != self.rows[b].limited && !self.waits(a, s) && !self.waits(b, s)
+    }
+    /// 두 열차가 지금 한 선로에 있는가.
+    fn shares(&self, a: usize, b: usize, x: f64, y: f64) -> bool {
+        let (rear, front) = (js::min(x, y), js::max(x, y));
+        self.meets(a, b, rear)
+            || self.joined.is_some_and(|(s, [from, to])| rear > self.d[s] + from && front - self.half < self.d[s] + to && self.mixed(a, b, s))
+    }
+    /// 아직 옆 선로에 있어도 앞에서 한 선로에 모이는가. 나란히 있을 때는 `turn`이 차례를 정한다.
+    fn nears(&self, a: usize, b: usize, x: f64, y: f64) -> bool {
+        let (rear, front) = (js::min(x, y), js::max(x, y));
+        self.shares(a, b, x, y)
+            || self.joined.is_some_and(|(s, [from, to])| {
+                let (rear, front) = (rear - self.d[s], front - self.d[s]);
+                rear > from - 1500. && front > from && front - self.half < to && front - rear > 2. * self.half && self.mixed(a, b, s)
+            })
+    }
+    /// 선로가 모이는 자리의 앞. 신호기가 있으면 그 앞이다. 이미 지났으면 None.
+    fn turn(&self, front: f64) -> Option<f64> {
+        let (s, [from, _]) = self.joined?;
+        let fork = self.d[s] + from - 20.;
+        let post = self.head(fork).map(|i| self.heads[i].d - 8.).filter(|p| *p > front && *p > fork - 1500.);
+        (front < fork && front > fork - 1500.).then(|| post.unwrap_or(fork))
     }
     /// Trains before `r` on the way from station `s`, the nearest first.
     fn before(&self, r: usize, s: usize) -> impl Iterator<Item = usize> + '_ {
@@ -547,7 +578,7 @@ impl Signals {
         self.guests.as_ref().is_some_and(|g| g.between(d - 700., d + 4. * plan.half + 30.))
             || self.others.iter().enumerate().any(|(o, x)| {
                 let past = x.at - plan.d[first];
-                o != r && matches!(x.state, State::Running | State::Standing) && past > 2. && past < 4. * plan.half + 30. && plan.meets(r, o, x.at)
+                o != r && matches!(x.state, State::Running | State::Standing) && past > 2. && past < 4. * plan.half + 30. && plan.shares(r, o, x.at, x.at)
             })
     }
     fn near(&self, at: f64) -> Option<usize> {
@@ -590,6 +621,17 @@ impl Signals {
                 }
             }
         }
+        // 수원에서 한 선로에 모이는 두 열차가 나란히 오면 시각표에서 뒤인 쪽이 그 앞에서 기다린다.
+        if let Some((s, stop)) = plan.joined.map(|j| j.0).zip(plan.turn(t.at + plan.half)) {
+            let beside = |o: &usize| {
+                let other = &self.others[*o];
+                let off = other.at - t.at;
+                matches!(other.state, State::Running | State::Standing) && off > -600. && off <= 2. * plan.half && plan.mixed(r, *o, s)
+            };
+            if let Some(o) = plan.before(r, s).find(beside) {
+                end = nearer(end, stop, Cause::Train, Some(o));
+            }
+        }
         if let Some((i, false)) = self.fault.filter(|_| r == ME) {
             end = nearer(end, plan.heads[i].d - 8., Cause::Fault, None);
         }
@@ -612,7 +654,7 @@ impl Signals {
         let mut gap = f64::INFINITY;
         for (o, other) in self.others.iter().enumerate() {
             let on = matches!(other.state, State::Running | State::Standing);
-            if o != r && on && other.at > t.at && !self.aside(o) && !self.aside(r) && plan.meets(r, o, t.at.min(other.at)) {
+            if o != r && on && other.at > t.at && !self.aside(o) && !self.aside(r) && plan.nears(r, o, t.at, other.at) {
                 gap = gap.min(other.at - plan.half - front);
             }
         }
@@ -637,7 +679,7 @@ impl Signals {
             // Not one beside it on another road.
             let near = |r: &usize| {
                 let t = &self.others[*r];
-                let on = matches!(t.state, State::Running | State::Standing) && !self.aside(*r) && self.plan.meets(ME, *r, me.at);
+                let on = matches!(t.state, State::Running | State::Standing) && !self.aside(*r) && self.plan.shares(ME, *r, me.at, t.at);
                 on && t.at > me.at && t.at - me.at <= 2. * me.half
             };
             let nearest = (1..self.others.len()).filter(near).min_by(|a, b| self.others[*a].at.total_cmp(&self.others[*b].at));
@@ -650,9 +692,9 @@ impl Signals {
         let until = self.clock + seconds;
         self.guests.as_mut().is_some_and(|g| g.park(rear, until))
     }
-    /// Whether intercity trains here keep to these signals.
-    pub fn shares(&self, at: f64) -> bool {
-        self.guests.as_ref().is_some_and(|g| g.governs(at))
+    /// Whether an intercity train, by its place in `intercity_paths`, keeps to these signals at `at`.
+    pub fn shares(&self, path: usize, at: f64) -> bool {
+        self.guests.as_ref().is_some_and(|g| g.governs(path, at))
     }
     /// Where an intercity train is, by its place in `intercity_paths`, and
     /// from where to where it takes the side road past the player's train.
@@ -1068,7 +1110,7 @@ impl Signals {
         (1..self.others.len())
             .filter(|&o| {
                 let t = &self.others[o];
-                matches!(t.state, State::Running | State::Standing) && t.at > me && !self.aside(o) && self.plan.meets(ME, o, me)
+                matches!(t.state, State::Running | State::Standing) && t.at > me && !self.aside(o) && self.plan.shares(ME, o, me, t.at)
             })
             .min_by(|&a, &b| self.others[a].at.total_cmp(&self.others[b].at))
             .map(|o| (self.plan.rows[o].id, self.others[o].at - me))
@@ -1106,7 +1148,7 @@ impl Signals {
         for (i, &a) in on.iter().enumerate() {
             for &b in &on[i + 1..] {
                 let apart = (at(a) - at(b)).abs() - 2. * self.plan.half;
-                if apart < 0. && self.plan.meets(a, b, at(a).min(at(b))) {
+                if apart < 0. && self.plan.shares(a, b, at(a), at(b)) {
                     let show = |r: usize| format!("{r} {:?} last {}", self.others[r], self.plan.rows[r].last);
                     return Some(format!("{apart:.0} m: {} and {}", show(a), show(b)));
                 }
@@ -1126,5 +1168,43 @@ mod tests {
         let times = vec![None, time(true), time(false), time(true), None];
         let row = Row { id: 0, express: true, limited: false, times, first: 1, last: 3, calls: vec![] };
         assert_eq!([0, 1, 2, 3, 4].map(|i| row.next_stop(i)), [1, 1, 3, 3, 3]);
+    }
+    /// 수원에서 서울 급행은 비키지 않는 완행과 한 선로를 쓴다. 비키는 완행, 구내 밖의 완행과는 만나지 않는다.
+    #[test]
+    fn the_seoul_express_and_the_local_share_a_road_at_suwon() {
+        let row = |id: usize, limited: bool, dwell: f64| {
+            let times = [0., 300., 600.].map(|t| Some(Time { arr: t, dep: t + dwell, stop: true })).to_vec();
+            Row { id, express: limited, limited, times, first: 0, last: 2, calls: vec![] }
+        };
+        for down in [true, false] {
+            // 하행은 역에 올 때까지, 상행은 역을 떠난 뒤에 급행의 선로가 따로 있다.
+            let quad = if down { vec![Pair::Limited, Pair::Nobody] } else { vec![Pair::Nobody, Pair::Limited] };
+            let plan = Plan {
+                d: vec![0., 5000., 10000.],
+                half: 100.,
+                // 급행, 비키지 않는 완행, 비키는 완행.
+                rows: vec![row(0, true, 30.), row(1, false, 30.), row(2, false, 330.)],
+                lists: vec![vec![1, 0, 2]; 2],
+                passing: vec![false, true, false],
+                quad,
+                heads: vec![],
+                refuge: vec![false; 3],
+                joined: Some((1, shared_at_suwon(down))),
+            };
+            // 승강장에서.
+            assert!(plan.shares(0, 1, 5000., 5000.) && !plan.shares(0, 2, 5000., 5000.), "{down}");
+            // 승강장과 그 앞뒤 300 m.
+            assert!(plan.shares(0, 1, 4700., 5000.) && plan.shares(1, 0, 5000., 5300.), "{down}");
+            // 급행의 선로가 따로 있는 구간에서 나란히.
+            let apart = if down { 3500. } else { 6500. };
+            assert!(!plan.shares(0, 1, apart, apart + 50.), "{down}");
+            if down {
+                // 건넘선에 닿기 전에 승강장의 완행을 본다. 나란히 오면 건넘선 앞에 서는 자리가 있다.
+                assert!(plan.nears(0, 1, 3500., 5000.) && !plan.nears(0, 2, 3500., 5000.) && !plan.nears(0, 1, 4100., 4150.));
+                let stop = plan.turn(3500.).unwrap();
+                assert!(stop > 3500. && stop < 5000. + shared_at_suwon(true)[0], "{stop}");
+                assert!(plan.turn(4900.).is_none());
+            }
+        }
     }
 }

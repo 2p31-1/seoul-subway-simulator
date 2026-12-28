@@ -4,6 +4,8 @@
 //! 내려가는 열차는 8번에서 떠나 상행 본선을 잠깐 탄 뒤 건넘선(405047368)으로 하행 본선에
 //! 들고, 올라오는 열차는 상행 본선에서 7번으로 든다. 어느 열차가 7번이고 어느 열차가 8번인지는
 //! 자료를 찾지 못해 이렇게 정했다. 두 선로 모두 양쪽 본선과 이어져 있다.
+//!
+//! 강릉선의 KTX-이음과 서울역을 오가는 KTX-이음은 본선 옆의 3번과 6번에 선다.
 use crate::course::Course;
 use crate::js;
 use crate::lines::{mix, smoothstep};
@@ -32,6 +34,31 @@ const SEVEN: &[[f64; 2]] = &[
 const JOIN: [f64; 2] = [590., 640.];
 /// 왕십리 쪽으로는 여기까지만 있다.
 const WEST: f64 = -540.;
+
+/// 3번과 6번. 본선 승강장 4번과 5번이 있는 섬의 반대쪽 면으로, 본선에서 갈라졌다가 다시 만난다.
+/// 강릉선 열차가 내려갈 때 3번, 올라올 때 6번에 선다(철도경제 2021-08-13의 승강장 안내와 역을 설명한 다른 글,
+/// OSM의 고속 운행 계통도 3번). 7·8번에서 떠난다고 적은 2026년 8월의 안내 글이 하나 있어 어긋난다.
+/// OSM 405430422, 1010188327, 1025050688, 405047378.
+const THREE: &[[f64; 2]] = &[
+    [5923.77, -1168.43], [5938.65, -1194.33], [5958.09, -1232.31], [5969.00, -1254.49], [5979.52, -1278.46], [5990.73, -1298.27],
+    [6078.65, -1443.10], [6119.15, -1512.22], [6120.56, -1514.56], [6146.10, -1556.77], [6193.30, -1635.09], [6280.25, -1777.26],
+    [6284.97, -1784.28], [6305.14, -1810.39], [6333.67, -1847.05], [6345.28, -1862.60], [6348.37, -1866.51], [6361.44, -1883.64],
+    [6374.40, -1900.53], [6377.89, -1905.08], [6392.29, -1927.86], [6402.16, -1943.48], [6406.39, -1950.27], [6424.52, -1979.36],
+    [6435.68, -1997.98], [6441.46, -2007.25], [6456.40, -2031.21], [6468.06, -2049.50], [6468.76, -2050.58], [6476.86, -2063.30],
+    [6486.37, -2078.72], [6500.12, -2100.66], [6508.31, -2114.56], [6509.35, -2116.25], [6521.55, -2136.01], [6549.07, -2179.20],
+    [6576.30, -2220.12],
+];
+/// OSM 405403187, 1025050691, 1568955441.
+const SIX: &[[f64; 2]] = &[
+    [5971.76, -1237.03], [5982.22, -1254.29], [6034.56, -1340.07], [6058.71, -1374.97], [6084.09, -1409.27], [6118.59, -1457.68],
+    [6142.30, -1493.54], [6145.36, -1498.65], [6305.85, -1765.58], [6325.93, -1800.36], [6333.74, -1815.41], [6345.93, -1839.32],
+    [6357.07, -1861.14], [6360.32, -1867.52], [6367.73, -1879.66], [6378.50, -1897.31], [6385.17, -1908.22], [6396.11, -1925.79],
+    [6407.34, -1943.80], [6409.57, -1947.83], [6428.28, -1977.45], [6439.67, -1995.80], [6445.41, -2004.96], [6460.23, -2028.54],
+    [6471.69, -2047.33], [6472.42, -2048.44], [6480.68, -2061.04], [6490.22, -2075.80], [6504.59, -2097.70], [6514.20, -2113.25],
+    [6526.47, -2132.76], [6552.85, -2176.67], [6566.20, -2197.17], [6579.96, -2217.55],
+];
+/// 두 길이 본선을 떠나고 돌아오는 구간. 정차 위치에서 회기 쪽으로 잰 거리다.
+const LOOPS: [[[f64; 2]; 2]; 2] = [[[-535., -505.], [300., 325.]], [[-330., -300.], [255., 283.]]];
 
 /// 이 노선에서 그 길이 있는 구간. 거리는 `Roads`처럼 용문 쪽으로 커진다.
 #[derive(Clone, Copy, Debug)]
@@ -64,6 +91,22 @@ impl Yard {
         }
         let own = across(c, d, if down { EIGHT } else { SEVEN })?;
         Some(mix(own, main, smoothstep(JOIN[0], JOIN[1], t)))
+    }
+    /// 3번이나 6번으로 지나는 열차의 자리. 그 길의 앞뒤에서는 본선이다. 경춘선의 축은 2번 승강장 선로라
+    /// 본선에 붙은 뒤에야 옮겨 간다.
+    pub fn beside(&self, c: &Course, d: f64, down: bool, main: f64) -> Option<f64> {
+        let t = d * c.dir - self.stop;
+        let [west, east] = LOOPS[usize::from(!down)];
+        let east = if &*c.line.code == "Kc" { east } else { JOIN };
+        if t <= west[0] || t >= east[1] {
+            return Some(main);
+        }
+        let own = across(c, d, if down { THREE } else { SIX })?;
+        Some(mix(main, own, smoothstep(west[0], west[1], t) * (1. - smoothstep(east[0], east[1], t))))
+    }
+    /// 3번이나 6번이 왕십리 쪽에서 본선을 떠나는 곳.
+    pub fn beside_from(&self, down: bool) -> f64 {
+        self.stop + LOOPS[usize::from(!down)][0][0]
     }
 }
 /// `d`에서 노선에 직각인 선이 `road`와 만나는 자리.
@@ -139,6 +182,41 @@ mod tests {
             let at = |q: f64| on_mainline_island(a + dx * t - dz * q, -1600. + dx * q);
             assert!(at(2. * inner) && at(2.32 * inner) && at(6. * inner));
             assert!(!at(-2. * inner) && !at(-2.32 * inner));
+        }
+    }
+    /// 3번과 6번은 승강장 옆에서 본선과 12 m쯤 떨어지고, 두 끝에서 끊기거나 튀지 않고 본선에 붙는다.
+    #[test]
+    fn the_roads_beside_the_mains_leave_them_and_come_back() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for key in ["Kc", "Kf"] {
+            for dir in [1., -1.] {
+                let from = if dir > 0. { 0 } else { crate::seoul::network::seoul_network(&db).iter().find(|l| l.code == key).unwrap().stops.len() - 1 };
+                let (plan, tracks) = departure(&db, key, from, dir, None, None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                let yard = Yard::new(&c).unwrap();
+                for down in [true, false] {
+                    let forward = if down { dir } else { -dir };
+                    let main = |d: f64| if forward > 0. { 0. } else { gap_at(&c, d) };
+                    let mut last: Option<f64> = None;
+                    let first = if key == "Kc" { -560. } else { -150. };
+                    for t in js::through(first, 670., 2.) {
+                        let d = (yard.stop + t) * c.dir;
+                        if d < 0. || d > c.length {
+                            continue;
+                        }
+                        let x = yard.beside(&c, d, down, main(d)).unwrap_or_else(|| panic!("{key} {dir} {t}"));
+                        if let Some(was) = last {
+                            assert!((x - was).abs() < 0.75, "{key} {dir} down {down} {t}: {was:.2} -> {x:.2}");
+                        }
+                        last = Some(x);
+                    }
+                    if key == "Kc" {
+                        let d = yard.stop * c.dir;
+                        let off = (yard.beside(&c, d, down, main(d)).unwrap() - main(d)).abs();
+                        assert!((11. ..13.).contains(&off), "{dir} down {down}: {off:.2} m");
+                    }
+                }
+            }
         }
     }
     /// 두 노선의 양방향에서 길이 끊기거나 튀지 않고 본선에 이어진다.

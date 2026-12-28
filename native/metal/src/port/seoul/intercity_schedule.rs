@@ -118,6 +118,9 @@ pub struct Path {
     pub forward: f64,
     pub via_gm: bool,
     pub stop_gm: bool,
+    /// Calls at platform 3 or 6 of Cheongnyangni, beside the mains (cheongnyangni_yard.rs). The Jungang
+    /// trains from Seoul Station are coupled to one for Gangneung.
+    pub beside: bool,
 }
 
 const DAY_SECONDS: f64 = 86400.;
@@ -171,7 +174,7 @@ fn in_corridor(one: bool, key: &str, line: &str) -> bool {
     } else if key == "KfG" {
         line == "경춘선"
     } else {
-        matches!(line, "중앙선" | "강릉선") || key == "Kf" && line == "경춘선"
+        matches!(line, "중앙선" | "강릉선" | "경춘선")
     }
 }
 
@@ -201,6 +204,16 @@ impl<'a> Positions<'a> {
         if key == "Kf" {
             let jungnang = at.get("중랑").unwrap_or(f64::NAN);
             at.set("상봉", jungnang + 815.6 * c.dir);
+        }
+        // The trains from Seoul Station come to the riverside road over the flyover at Yongsan. The
+        // place is that of yongsan_traffic.rs. Those to Chuncheon leave this road beyond Jungnang, and
+        // Toegyewon is as far from Cheongnyangni as on the Gyeongchun Line. Neither anchor permits
+        // rendering there.
+        if key == "Kc" {
+            let place = |name: &str| at.get(name).unwrap_or(f64::NAN);
+            let (seoul, toegyewon) = (place("용산") - 3150. * c.dir, place("청량리") + 12270. * c.dir);
+            at.set("서울역", seoul);
+            at.set("퇴계원", toegyewon);
         }
         // From Kwangwoon University the locals come to Sangbong on another road,
         // 4038 m beyond Cheongnyangni on that of the ITX-Cheongchun.
@@ -232,11 +245,25 @@ fn add_passes(key: &str, row: &Row, positions: &Positions, calls: &mut Vec<Call>
     let Some(city) = time("청량리") else { return };
     let down = matches!(row.stops[0].0, "행신" | "서울역" | "용산" | "청량리");
     let way = if down { 1. } else { -1. };
+    // Seobinggo has the only loops between Yongsan and Cheongnyangni. The shares of the way from the
+    // city were set in the same manner (timetables of 2026-11-03 and 2026-12-24).
+    let river = time("용산").or(time("서울역")).filter(|_| key == "Kc").map(|start| {
+        let share = match (row.line == "경춘선", down) {
+            (true, true) => 0.25,
+            (true, false) => 0.24,
+            (false, true) => 0.39,
+            (false, false) => 0.45,
+        };
+        start + (city - start) * share
+    });
     let mut add = |name: &str, t: f64| {
         if let Some(at) = positions.get(name).filter(|_| time(name).is_none()) {
             calls.push(Call { at, time: t, pass: true });
         }
     };
+    if let Some(t) = river {
+        add("서빙고", t);
+    }
     if row.line == "경춘선" {
         add("퇴계원", city + way * 930.);
     } else {
@@ -293,9 +320,9 @@ fn paths(c: &Course, rows: &[Row], gwangmyeong: Option<f64>, through: bool) -> V
                 && ["천안아산", "오송", "대전", "익산", "공주", "서대전"].into_iter().any(has);
         let mut calls = Vec::with_capacity(stops.len() + 1);
         for &(name, time) in stops {
-            // Seoul–Cheongnyangni and the Gyeongchun fork are outside the
-            // mapped Jungang corridor. Gyeonggang trains leave it at Bubal.
-            if !one && key != "Kh" && matches!(name, "용산" | "행신" | "서울역") {
+            // Only the Jungang Line itself goes on from Cheongnyangni to Yongsan. Trains to Haengsin
+            // take the other way there, by Seoul Station. Gyeonggang trains leave it at Bubal.
+            if !one && key != "Kh" && (name == "행신" || key != "Kc" && matches!(name, "용산" | "서울역")) {
                 continue;
             }
             if let Some(at) = positions.get(name) {
@@ -355,7 +382,8 @@ fn paths(c: &Course, rows: &[Row], gwangmyeong: Option<f64>, through: bool) -> V
         if let Some(end) = end.filter(|name| positions.get(name).is_some()) {
             rest(&mut calls, stops, end);
         }
-        paths.push(Path { number: row.number, kind, days, calls, forward, via_gm, stop_gm });
+        let beside = kind == IntercityKind::Eum && (row.line == "강릉선" || has("서울역"));
+        paths.push(Path { number: row.number, kind, days, calls, forward, via_gm, stop_gm, beside });
     }
     paths
 }

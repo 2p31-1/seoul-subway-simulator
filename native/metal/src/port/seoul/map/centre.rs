@@ -289,7 +289,7 @@ mod tests {
         }
         let up: Road = ("main2-up", gap_at);
         match code {
-            // 급행은 3번과 8번에 서고 본선은 그 사이를 지난다.
+            // 안쪽의 두 선로는 3번과 8번이고 본선은 그 사이를 지난다.
             "P155" => vec![("main2-down", |_, _| 0.), ("main1-down", |c, d| suwon_yard(c, d).unwrap()[1]), ("main1-up", |c, d| suwon_yard(c, d).unwrap()[2]), ("fast-down", |c, d| laid_beside(c, d)[0]), ("fast-up", |c, d| laid_beside(c, d)[1]), up],
             // 완행은 1번에 서고 급행이 2번의 본선에 선다.
             "P157" => vec![("byeongjeom-1", |_, _| 0.), ("main1-down", |c, d| passing_mains(c, d).unwrap()[0]), ("main1-up", |c, d| passing_mains(c, d).unwrap()[1]), up],

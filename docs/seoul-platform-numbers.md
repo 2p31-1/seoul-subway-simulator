@@ -49,7 +49,7 @@
 | K1S | 두정 (P168) | 1 | 4 | 구로 방면 3·4번 중 안전문 설치 홈 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223861903871) [승강장](https://namu.moe/w/두정역) |
 | K1S | 봉명 (P170) | 1 | 2 | 대합실 표지의 천안·서울·청량리 방면 2번, 온양온천·신창 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222898491327) |
 | K1S | 쌍용 (P171) | 1 | 2 | 천안·서울·청량리 방면 2번. 하행 1번은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222898500233) |
-| K1S, K1D | 수원 (P155) | 2 | 9 | 동쪽 섬 2·3번, 서쪽 섬 8·9번. 가운데 4~7번은 일반열차. 상행 완행은 주로 8번에 선다는 설명이 있으나 지도의 운행 노선은 9번 선로다 | [승강장](https://ko.wikipedia.org/wiki/수원역) |
+| K1S, K1D | 수원 (P155) | 2 | 8 | 동쪽 섬 2·3번, 서쪽 섬 8·9번. 가운데 4~7번은 일반열차. 완행과 급행 모두 상행 8번, 하행 2번. 뒤의 급행이 수원에서 앞서 가는 완행만 상행 9번, 하행 3번으로 비킨다. 상행과 하행 완행의 자리는 실제 운행을 아는 사람이 알려 준 것이고, 급행의 하행 2번은 거기서 미룬 추정이다 | [승강장](https://ko.wikipedia.org/wiki/수원역) |
 | K1S | 신창 (P177) | 3 | 2 | 안전문은 2·3번에만 있고 대부분 2번에서 타고 내린다. 도착에 3번을 쓰는 것은 두 방향을 나누려고 정한 것 | [승강장](https://ko.wikipedia.org/wiki/신창역_(아산)) |
 | K1S | 천안 (P169) | 5 | 8 | 서부 승강장 네 홈 중 1호선은 바깥쪽 5·8번. 6·7번은 장항선 | [승강장](https://ko.wikipedia.org/wiki/천안역) |
 | K1S | 아산 (P172) | 1 | 4 | 두 섬의 바깥쪽. 안쪽 2·3번은 장항선 | [승강장](https://ko.wikipedia.org/wiki/천안아산역) |
@@ -59,7 +59,7 @@
 | K4 | 산본 (444) | 2 | 3 | 금정 쪽 사당·서울역·당고개 3번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222721858990) [승강장](https://ko.wikipedia.org/wiki/산본역) |
 | K4 | 상록수 (448) | 2 | 3 | 반월 쪽 사당·서울역·당고개 3번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222722023778) [승강장](https://ko.wikipedia.org/wiki/상록수역) |
 | K4 | 한대앞 (449) | 3 | 2 | 중앙 쪽 오이도 3번, 상록수 쪽 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222104124600) [사진2](https://commons.wikimedia.org/wiki/File:20260727_%ED%95%9C%EB%8C%80%EC%95%9E%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [승강장](https://ko.wikipedia.org/wiki/한대앞역) |
-| K4 | 안산 (453) | 3 |  | 오이도 방면 3·4번 중 통상 정차 3번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222104134959) [승강장](https://seore.org/w/안산역) |
+| K4 | 안산 (453) | 3 | 2 | 오이도 방면 3·4번 중 통상 정차 3번. 진접 방면은 1·2번에 모두 서고, 앱에서 달리는 안쪽 본선이 2번이다(글 하나와 지도) | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222104134959) [승강장](https://seore.org/w/안산역) [선로](https://librewiki.net/wiki/안산역) |
 | K4 | 오이도 (456) | 1 | 3 | 대합실 노선별 표지에서 당역종착 1번, 서울역·진접 3번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222700229097) [승강장](https://ko.wikipedia.org/wiki/오이도역) |
 | K5, K5M | 방화 (510) | 1 | 4 | 까치산·여의도 방면 1·2번, 종착 3·4번 중 바깥 선로 | [사진1](https://m.blog.naver.com/gtree5115/224431814234) [승강장](https://ko.wikipedia.org/wiki/방화역) |
 | K5 | 상일동 (553) | 4 | 1 | 강동·방화 방면 1·2번 중 본선 1번. 하남검단산 방면 4번은 승강장 자료로만 확인 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222657289792) [승강장](https://ko.wikipedia.org/wiki/상일동역) |
@@ -76,6 +76,7 @@
 | Kc | 디지털미디어시티 (K316) | 3 | 4 | 문산 방면 4번. 반대쪽은 짝 번호로 추정 | [사진1](https://commons.wikimedia.org/wiki/File:Korail_Gyeongui_Line_Digital_Media_City_Station_Platform_no.4.jpg) |
 | KcS | 가좌 (K315) | 1 | 2 | 사진 속 지하 3번과 구분되는 서울역 지상 지선의 1·2번은 승강장 자료 참고 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/221328887356) [승강장](https://ko.wikipedia.org/wiki/가좌역) |
 | Kc | 양원 (K122) | 1 | 2 | 문산 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222837119538) [승강장](https://ko.wikipedia.org/wiki/양원역_%28서울%29) |
+| Kc, Kf | 회기 (K118) | 3 | 4 | 1·2번은 1호선이고 3번 용문·춘천 방면, 4번 용산·청량리 방면 | [승강장1](https://itwiki.kr/w/회기역) [승강장2](https://librewiki.net/wiki/회기역) |
 | Kc | 구리 (K123) | 1 | 2 | 문산·망우 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223543828478) [승강장](https://ko.wikipedia.org/wiki/구리역) |
 | Kc | 양정 (K125) | 1 | 2 | 회기·용산·문산 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222837126122) [승강장](https://ko.wikipedia.org/wiki/양정역_%28남양주%29) |
 | Kc | 덕소 (K126) | 2 | 3 | 회기·용산·문산 방면 3번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223080594905) [승강장](https://ko.wikipedia.org/wiki/덕소역) |
@@ -112,7 +113,7 @@
 | Kc, KcS | 파주 (K334) | 2 | 3 | 서울역·지평 방면 2번, 문산 방면 3·4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/221176116868) [사진2](https://commons.wikimedia.org/wiki/File:Paju-pf.jpg) |
 | Kc, KcS | 문산 (K335) | 2 | 3 | 서울역·용문 방면 1·2번, 임진강 방면 3·4번. 안전문이 있는 안쪽 본선의 번호를 씀 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223119806621) |
 | KcN | 문산 (K335) | 3 |  | 임진강 방면 3·4번 | [사진1](https://m.blog.naver.com/jihwan090428/222566866217) |
-| Kf, KfG | 망우 (K121) |  | 5 | 청량리·상봉 방면 5번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223068889598) |
+| Kf, KfG | 망우 (K121) | 6 | 5 | 청량리·상봉 방면 5번. 춘천 방면은 6·7번이고(글 둘), 그 가운데 안쪽 본선이 6번이라는 것은 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223068889598) [승강장1](https://librewiki.net/wiki/망우역) [승강장2](https://itwiki.kr/w/망우역) |
 | Kf, KfG | 신내 (P122) | 1 | 2 | 춘천 방면 1번. 반대쪽은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/221744656611) |
 | Kf, KfG | 갈매 (P123) | 1 | 2 | 청량리·광운대 방면 2번. 반대쪽은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222777903778) |
 | Kf, KfG | 별내 (P124) | 1 | 2 | 춘천 방면 1번, 상봉 방면 2번 | [사진1](https://commons.wikimedia.org/wiki/File:Byeollae-platform.jpg) [사진2](https://m.blog.naver.com/qkrtmdwns0x/223559869677) |
@@ -160,7 +161,7 @@
 | Kd | 고색 (K246) | 2 | 3 | 노선 자료에서 안쪽 선로로 운행 | [열차 정차 선로](seoul-bundang-platforms.md) |
 | Kd | 야목 (K249) | 2 | 3 | 노선 자료에서 안쪽 선로로 운행 | [열차 정차 선로](seoul-bundang-platforms.md) |
 | Kd | 한대앞 (K251) | 4 | 1 | 사리 1번과 중앙 방면 수인분당선 승강장. 사진에 없는 4번은 승강장 자료 참고 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222104124600) [사진2](https://commons.wikimedia.org/wiki/File:20260727_%ED%95%9C%EB%8C%80%EC%95%9E%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [승강장](https://ko.wikipedia.org/wiki/한대앞역) |
-| Kd | 안산 (K255) | 3 | 1 | 신길온천·오이도·인천 방면 3·4번 중 통상 정차 3번. 상행은 4호선과 같은 1번으로 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222104134959) |
+| Kd | 안산 (K255) | 3 | 2 | 신길온천·오이도·인천 방면 3·4번 중 통상 정차 3번. 상행은 4호선과 같은 안쪽 본선 2번(글 하나와 지도) | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222104134959) [선로](https://librewiki.net/wiki/안산역) |
 | Kd | 오이도 (K258) | 2 | 4 | 대합실 노선별 표지에서 인천 2번, 수원·왕십리 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222700229097) [승강장](https://ko.wikipedia.org/wiki/오이도역) |
 | Kd | 달월 (K259) | 1 | 2 | 오이도·수원·왕십리 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222700230366) [승강장](https://ko.wikipedia.org/wiki/달월역) |
 | Kd | 월곶 (K260) | 2 | 3 | 2번 소래포구·인천, 3번 달월·왕십리 | [열차 정차 선로](seoul-bundang-platforms.md) |

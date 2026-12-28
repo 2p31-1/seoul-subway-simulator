@@ -140,7 +140,9 @@ impl Stand {
         // An express back that goes past Mangu, where only its own way has a loop.
         let past = back && road == 0. && self.st.siding.as_deref() == Some("bypass");
         let same = beside || WHOLE.contains(&&*st.stop.code);
-        let aside = aside || road != 0. || third || past || st.absent;
+        // 수원의 상행은 하행이 제 선로에 있는 동안에도 완행의 안쪽 선로(8번)에 선다.
+        let inner = back && road == 0. && self.st.siding.as_deref() == Some("inner") && there.siding.as_deref() == Some("outer");
+        let aside = aside || road != 0. || third || past || inner || st.absent;
         ((same || st.absent) && !there.absent).then_some(Self { home, st: there, aside, guest: true })
     }
     /// Whether the model is on the lane of the pair this course belongs to.
