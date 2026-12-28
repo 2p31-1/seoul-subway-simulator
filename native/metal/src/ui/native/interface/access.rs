@@ -43,7 +43,7 @@ impl Act {
         )
     }
     /// Explained after a moment, with the key which does the same.
-    pub(super) fn tip(self) -> Option<&'static str> {
+    pub(super) fn tip(self, pull_power: bool) -> Option<&'static str> {
         use crate::touch::trip::View;
         Some(match self {
             Self::Line => "정차역과 현재 위치 (L)",
@@ -80,8 +80,10 @@ impl Act {
             Self::Talk => "관제에 물어보기 (')",
             Self::Answer => "관제의 지시를 복창 (Enter)",
             Self::Ato => "자동운전 출발·해제 (F)",
+            Self::Brake if pull_power => "제동 (W)",
             Self::Brake => "제동 (S)",
             Self::Neutral => "타행 (N)",
+            Self::Power if pull_power => "가속 (S)",
             Self::Power => "가속 (W)",
             Self::Emergency => "비상 제동 (1, B, /)",
             Self::SwitchPower => "교직 절환 · AC / DC (J)",
@@ -154,6 +156,8 @@ impl Act {
                 Choice::Kind => "열차 종류",
                 Choice::Light => "시간대",
                 Choice::Quality => "그래픽",
+                Choice::Notch => "노치 방향",
+                Choice::Turn => "화면 방향",
                 Choice::Operator => "운영사",
                 Choice::Preset => "프리셋",
             },
@@ -219,7 +223,7 @@ impl Interface {
         words.retain(|w| !w.is_empty());
         if words.is_empty() {
             // Only a picture, where the window is narrow.
-            let tip = act.tip().unwrap_or_default();
+            let tip = act.tip(self.prefs.pull_power).unwrap_or_default();
             return tip.rsplit_once(" (").map_or(tip, |t| t.0).into();
         }
         words.join(" ")

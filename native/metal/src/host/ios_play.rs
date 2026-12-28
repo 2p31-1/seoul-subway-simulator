@@ -286,6 +286,9 @@ impl<'a> Play<'a> {
                 s.stage = stage.map(Into::into);
             }
             s.field = field;
+            if s.turn != session.ui.prefs.turn {
+                s.turn.clone_from(&session.ui.prefs.turn);
+            }
         });
         if self.describe && changed {
             let list = session.ui.all_elements().into_iter().map(|e| access::Element {

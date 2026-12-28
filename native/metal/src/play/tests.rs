@@ -275,6 +275,67 @@ fn a_trip_from_the_start_screen_to_the_next_station() {
     assert!(p.session.game().is_none() && p.scene.is_none() && p.says("직접 운전"));
 }
 
+/// With the lever the other way round S gives power and W brakes, also on a
+/// desk with two handles. The keys of the separate handles stay as they are.
+#[test]
+fn the_keys_follow_the_way_of_the_lever() {
+    for (line, vehicle, twin) in [("K3", "", false), ("Kd", "351017", true)] {
+        let mut p = Player::new(1440., 1300.);
+        let index = p.session.network().iter().find(|l| l.code == line).unwrap().home;
+        p.session.set_out(Pick { key: line.into(), index, dir: 1., booking: None, vehicle: vehicle.into() }, Mode::Drive);
+        p.run(12.);
+        p.press("Space");
+        p.run(8.);
+        assert!(p.sim().phase == Phase::Closed && p.says("원핸들") != twin, "{line}");
+        let mut run = |pull_power: bool, keys: &[(&str, i32)]| {
+            let prefs = Prefs { pull_power, ..p.session.ui.prefs.clone() };
+            p.session.set(p.scene.as_mut(), prefs);
+            for &(key, notch) in keys {
+                p.press(key);
+                assert_eq!(p.sim().notch, notch, "{line} {pull_power} {key}");
+            }
+        };
+        run(false, &[("KeyW", 1), ("KeyS", 0), ("KeyS", -1), ("KeyW", 0)]);
+        run(true, &[("KeyS", 1), ("KeyS", 2), ("KeyW", 1), ("KeyW", 0), ("KeyW", -1), ("KeyS", 0)]);
+        // Q above Z brakes as if it was pushed, comma and full stop have the
+        // brake alone, whatever was chosen.
+        let least = if twin { 0 } else { -1 };
+        for pull_power in [false, true] {
+            run(pull_power, &[("KeyZ", 1), ("KeyQ", 0), ("KeyQ", least), ("KeyN", 0), ("Period", -1), ("KeyZ", if twin { -1 } else { 0 }), ("KeyN", 0), ("Period", -1), ("Comma", 0)]);
+        }
+    }
+}
+
+/// One button of the menu holds the screen the other way, and it is stored.
+#[test]
+fn the_screen_is_held_from_the_menu_of_a_trip() {
+    for (width, height, label, turn) in [(393., 852., "가로 고정", "landscape"), (852., 393., "세로 고정", "portrait"), (568., 320., "세로 고정", "portrait")] {
+        let mut p = Player::new(width, height);
+        p.session.ui.resize(Window { width, height, scale: 1. }, true, [0.; 4]);
+        p.frame();
+        p.click("직접 운전");
+        p.run(1.);
+        p.click("메뉴");
+        let (x, y) = p.at(label);
+        assert!(x < width && y < height);
+        p.point(Finger::Down, x, y, true);
+        p.point(Finger::Up, x, y, true);
+        p.session.frame(p.scene.as_mut(), p.now + 1., NOON, None);
+        let stored = p.session.orders().into_iter().find_map(|o| if let Order::Save(text) = o { Some(text) } else { None }).expect("저장");
+        assert_eq!((&*Prefs::read(&stored).turn, &*p.session.ui.prefs.turn), (turn, turn), "{width}x{height}");
+        // The trip goes on in the turned window.
+        p.session.ui.resize(Window { width: height, height: width, scale: 1. }, true, [0.; 4]);
+        p.run(0.5);
+        assert!(p.session.riding() && p.session.game().unwrap().stage == Stage::On);
+    }
+    // Nobody turns the window of a Mac.
+    let mut p = Player::new(640., 480.);
+    p.click("직접 운전");
+    p.run(1.);
+    p.click("메뉴");
+    assert!(!p.says("세로 고정"));
+}
+
 /// The keys of the driver do the same in the saloon, where the arrows walk.
 #[test]
 fn a_driver_can_walk_through_the_saloon() {

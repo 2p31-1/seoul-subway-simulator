@@ -68,6 +68,8 @@ pub struct Preferences {
     pub fps: bool,
     pub mouse_look: bool,
     pub lefty: bool,
+    /// W brakes and S gives power.
+    pub pull_power: bool,
     /// Earlier classical transfer cues instead of the original ones.
     pub old_chime: bool,
     /// Leave out the voices, and soften the blows, of a derailment.
@@ -105,6 +107,7 @@ impl Default for Preferences {
             fps: false,
             mouse_look: false,
             lefty: false,
+            pull_power: false,
             old_chime: false,
             quiet_derail: false,
             debug: false,

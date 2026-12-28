@@ -91,6 +91,8 @@ struct State {
     /// debug mode is on.
     #[serde(skip_serializing_if = "String::is_empty")]
     sound: String,
+    /// How the player wants the screen: auto, landscape or portrait.
+    turn: String,
     /// A page or a file of the bundle to show whenever `links` goes up.
     #[serde(skip_serializing_if = "String::is_empty")]
     link: String,

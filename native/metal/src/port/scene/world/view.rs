@@ -7,7 +7,7 @@ use crate::scene::derailment::{Pose, Wreck};
 use crate::scene::exterior::exterior;
 use crate::scene::flight::{Flight, FlightMode};
 use crate::scene::person::{Controls, Terrain};
-use super::stroll::{Plan, UPRIGHT};
+use super::stroll::{BERTH, Plan, UPRIGHT};
 use crate::scene::wreck_view::WreckEye;
 use crate::geom::{DEG2RAD, Euler, Matrix4, Order, Quaternion, Vector2, Vector3, v3};
 
@@ -662,6 +662,12 @@ impl View {
         let above = self.flight.position;
         let altitude = if self.flying() && self.flight.sky { above.y - land.bed(above.x, above.z) } else { 0. };
         self.eye.near = clamp((altitude - 20.) * 0.023, 0.035, 8.);
+        if self.in_cab() && self.upright.is_some() {
+            // The corners of a wide picture would reach into the wall.
+            let half = js::tan(DEG2RAD * 0.5 * self.eye.fov);
+            let corner = 1_f64.hypot(half.hypot(half * aspect));
+            self.eye.near = js::min(self.eye.near, BERTH / corner);
+        }
         let (current, target) = (&c.stations[sim.current], &c.stations[sim.target]);
         let face =
             if sim.stopped { current.side } else { mix(current.side, target.side, smoothstep(0.24, 0.76, sim.progress)) };

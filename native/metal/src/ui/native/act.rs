@@ -58,6 +58,8 @@ pub enum Act {
     Pace(bool),
     ResetCamera,
     Turn,
+    /// Hold the screen upright, or lying.
+    Hold(bool),
     Exit,
     Help,
     Settings,
@@ -170,6 +172,10 @@ pub enum Choice {
     Kind,
     Light,
     Quality,
+    /// Which way of the lever is power.
+    Notch,
+    /// How the screen turns with the device.
+    Turn,
     Operator,
     Preset,
 }

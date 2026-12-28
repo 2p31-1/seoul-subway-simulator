@@ -65,7 +65,12 @@ impl Desk<'_, '_> {
             return;
         }
         let door = if self.s.view.person() { "" } else { "Space" };
-        let keys = if flying { Keys { power: "Z", brake: "마침표", door } } else { Keys { power: "W", brake: "S", door } };
+        let (power, brake) = match (flying, self.s.pull_power) {
+            (false, false) => ("W", "S"),
+            (false, true) => ("S", "W"),
+            (true, _) => ("Z", "마침표"),
+        };
+        let keys = Keys { power, brake, door };
         let mut cue = read.hint.clone();
         if self.t.phase == Phase::Missed && self.t.mode == Mode::Drive {
             cue = cue.replace("역행으로", &format!("{}로", keys.power));

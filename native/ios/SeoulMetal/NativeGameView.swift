@@ -19,6 +19,9 @@ final class NativeGameView: UIView {
         var screen = ""
         var stage: String?
         var field: Field?
+        /// auto, landscape or portrait. Empty until the engine has read its
+        /// settings.
+        var turn = ""
         var error: String?
         var fault: String?
         var faults = 0
@@ -44,6 +47,8 @@ final class NativeGameView: UIView {
 
     /// Called on the main thread when the screen, the trip or an error changes.
     var onState: ((State) -> Void)?
+    /// The player wants the screen to follow the device, or to stay one way.
+    var onTurn: ((String) -> Void)?
     /// The player asks for a web page or a text of the bundle.
     var onLink: ((String) -> Void)?
     /// The player wants to choose a file, or to hand one on.
@@ -282,6 +287,7 @@ final class NativeGameView: UIView {
         else { return }
         let before = state
         state = report.state
+        if before.turn != state.turn, !state.turn.isEmpty { onTurn?(state.turn) }
         if before.links != state.links, let link = state.link { onLink?(link) }
         if before.files != state.files, let file = state.file { onFile?(file) }
         if before.faults != state.faults, let fault = state.fault { onFault?(fault) }
