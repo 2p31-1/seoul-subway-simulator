@@ -1695,7 +1695,8 @@ impl SeoulLand {
             return Err(if loop_row(c, row) { "대피선 위" } else { "본선에 걸림" });
         }
         let level = |x: f64, z: f64| {
-            super::geumjeong::geumjeong_level(c, x, z, oksu_rail_level(c, x, z, self.formation(x, z)))
+            let bed = super::base_crossing::bed(x, z, &|x, z| self.formation(x, z));
+            super::geumjeong::geumjeong_level(c, x, z, oksu_rail_level(c, x, z, bed))
         };
         let raised = |x: f64, z: f64| crossed(c, x, z).map_or_else(|| level(x, z), |rail| rail - 0.593);
         let (y, h) = lead.unwrap_or_else(|| (raised(x, z), raised(u, v)));

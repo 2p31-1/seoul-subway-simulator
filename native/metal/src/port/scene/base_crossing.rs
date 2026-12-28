@@ -10,12 +10,15 @@ use super::road_network::{Cell, Road, RoadId};
 use super::street_finish::ASPHALT;
 use crate::geom::{BoxGeometry, Geometry, Matrix4, Quaternion, Vector3, v3};
 use crate::js;
-use crate::lines::mix;
+use crate::lines::{mix, smoothstep};
 use crate::material::{Mat, WEB_LOOK};
 use std::sync::{Arc, LazyLock};
 
-/// 남쪽 보도 앞에서 북쪽 보도 너머까지 선로의 가운데. scripts/seoul/base_spur.py의 곡선 위에 있다.
-const PATH: [[f64; 2]; 18] = [
+/// 건널목 앞뒤 선로의 가운데. scripts/seoul/base_spur.py의 곡선 위에 있다.
+const TRACK: [[f64; 2]; 24] = [
+    [690.9, 5150.2],
+    [699.5, 5147.4],
+    [708.0, 5144.2],
     [716.3, 5140.7],
     [724.4, 5136.9],
     [732.4, 5132.7],
@@ -31,10 +34,17 @@ const PATH: [[f64; 2]; 18] = [
     [802.7, 5076.8],
     [808.8, 5070.1],
     [814.7, 5063.3],
-    [816.1, 5061.6],
-    [817.5, 5059.9],
-    [818.9, 5058.1],
+    [820.4, 5056.3],
+    [826.0, 5049.2],
+    [831.3, 5041.9],
+    [836.5, 5034.6],
+    [841.6, 5027.1],
+    [846.5, 5019.5],
 ];
+/// 남쪽 보도 앞에서 북쪽 보도 너머까지.
+const PATH: &[[f64; 2]] = TRACK.split_at(3).1.split_at(16).0;
+/// 노반이 평평한 구간의 두 끝(`TRACK`의 번호). 건너는 차도가 모두 이 높이에 맞는다.
+const FLAT: [usize; 2] = [4, 19];
 const CELL: Cell = (3, 20);
 /// 차도 밖의 포장과 연석이 끊기는 반너비. 사진의 분리대는 길을 따라 약 14 m, 연석은 약 12 m 끊겨 있다.
 const OPEN: f64 = 4.3;
@@ -53,6 +63,30 @@ pub fn near(x: f64, z: f64) -> bool {
 /// 선로와 같은 높이로 건너는 차도인가. 위성 사진에서 두 차도와 합쳐지는 램프 모두 평지다. 이 길은 측선 위로 들지 않는다.
 pub fn at_grade(r: &Road) -> bool {
     !r.bridge && (r.width >= 14. || r.salt == SEOBINGGO_RAMP) && near((r.x + r.u) / 2., (r.z + r.v) / 2.)
+}
+/// 건널목의 노반. 비탈진 선로가 평평한 차도에 묻히거나 솟지 않게 건널목에서는 한 높이로 놓고, 그 앞뒤에서 본래의
+/// 높이 `natural`로 돌아간다. 높이는 추정이다.
+pub fn bed(x: f64, z: f64, natural: &dyn Fn(f64, f64) -> f64) -> f64 {
+    if WEB_LOOK || js::hypot(&[x - 770., z - 5090.]) > 120. {
+        return natural(x, z);
+    }
+    let (mut gone, mut at, mut marks) = (0., None, [0.; TRACK.len()]);
+    for (i, w) in TRACK.windows(2).enumerate() {
+        let ([a, b], [u, v]) = (w[0], w[1]);
+        let (dx, dz) = (u - a, v - b);
+        let long = js::hypot(&[dx, dz]);
+        let t = (((x - a) * dx + (z - b) * dz) / (long * long)).clamp(0., 1.);
+        if js::hypot(&[a + dx * t - x, b + dz * t - z]) < 0.4 {
+            at = Some(gone + t * long);
+        }
+        gone += long;
+        marks[i + 1] = gone;
+    }
+    let Some(s) = at else { return natural(x, z) };
+    let [from, to] = FLAT;
+    let flat = (natural(TRACK[from][0], TRACK[from][1]) + natural(TRACK[to][0], TRACK[to][1])) / 2.;
+    let share = smoothstep(0., marks[from], s) * (1. - smoothstep(marks[to], gone, s));
+    mix(natural(x, z), flat, share)
 }
 /// 이 자리에서 연석(`edge`)이나 차선을 끊는가.
 pub fn over(x: f64, z: f64, edge: bool) -> bool {
@@ -137,12 +171,14 @@ pub fn base_crossing(pavement: &Batch, street: &Batch, grade: &RoadGrade, cell: 
         // 맨 바깥 보도까지만 포장한다. 그 밖은 자갈 선로다.
         let inner = i >= known[0].0 && i < known[known.len() - 1].0 || [i, i + 1].iter().any(|n| walked(line[*n].0));
         if inner && (line[i].1.is_none() || line[i + 1].1.is_none()) {
-            pavement.add(&UNIT, ASPHALT, &along(point(i, 0.004), point(i + 1, 0.004), 0., [OPEN * 2., 0.3]), 0xd8d8d4);
+            // 비스듬히 끊긴 보도의 끝까지 닿게 바깥쪽은 넓고 두껍게 깐다.
+            let size = if i < known[0].0 || i >= known[known.len() - 1].0 { [13., 0.9] } else { [OPEN * 2., 0.3] };
+            pavement.add(&UNIT, ASPHALT, &along(point(i, 0.004), point(i + 1, 0.004), 0., size), 0xd8d8d4);
         }
         for side in [-1., 1.] {
             // 레일 안쪽의 플랜지 홈은 포장보다 어두운 띠로 보인다.
-            street.add(&UNIT, Mat::RUBBER, &along(point(i, 0.025), point(i + 1, 0.025), side * (RAIL - 0.068), [0.066, 0.02]), 0x2b2a28);
-            street.add(&UNIT, Mat::CHROME, &along(point(i, 0.035), point(i + 1, 0.035), side * RAIL, [0.069, 0.02]), 0xb09a84);
+            street.add(&UNIT, Mat::RUBBER, &along(point(i, 0.008), point(i + 1, 0.008), side * (RAIL - 0.068), [0.066, 0.02]), 0x2b2a28);
+            street.add(&UNIT, Mat::CHROME, &along(point(i, 0.014), point(i + 1, 0.014), side * RAIL, [0.069, 0.02]), 0xb09a84);
         }
     }
 }
@@ -155,7 +191,7 @@ mod tests {
     #[test]
     fn the_crossing_lies_on_the_spur() {
         let yards = crate::seoul::pack::yards();
-        for [x, z] in PATH {
+        for [x, z] in TRACK {
             let away = yards.values().flatten().map(|&[a, b, u, v]| {
                 let (dx, dz) = (u - a, v - b);
                 let t = (((x - a) * dx + (z - b) * dz) / js::or(dx * dx + dz * dz, 1.)).clamp(0., 1.);

@@ -888,7 +888,11 @@ impl Builder<'_> {
             }
             let mut cuts = gone(width * 0.5, width * 0.5 + 0.2);
             cuts.extend(tracks(edge + sign * 0.1));
-            let kerbs = rest(0., length, &mut cuts);
+            let mut kerbs = rest(0., length, &mut cuts);
+            if by_spur {
+                // 건널목에서 끊기고 남은 짧은 토막은 놓지 않는다.
+                kerbs.retain(|[lo, hi]| hi - lo > 2.5);
+            }
             let broken = |d: f64, r: f64| kerbs.iter().all(|[lo, hi]| d < lo + if *lo > 0. { r } else { 0. } || d > hi - if *hi < length { r } else { 0. });
             if bridge || freeway {
                 // 선로와 같은 상판을 달리는 길의 난간은 열차의 자리 밖으로 물린다(동작대교 남단). 지도에서 그런
