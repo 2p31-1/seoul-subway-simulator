@@ -2055,6 +2055,9 @@ fn namyeong(c: &Course, d: f64) -> Option<Pair> {
     // 서울 급행은 자료가 시작하기 57 m 앞에서 줄기 옆으로 온다. 거기까지는 첫 값이다.
     let table = read(rows, js::max(d, rows.first()?.d))?;
     let [down, up] = MAIN.map(|i| on_centre(c, d, i, table[i]));
+    // 상행의 중심선은 z 2,134 m의 건넘선에서 곧장 가 서울역의 서쪽 승강장으로 36 m까지 벌어진다. 줄기의 상행은 그 건넘선으로
+    // 하행의 4 m 옆에 붙어 급행의 건넘선(`MERGE`)과 배경 선로에 이어지므로, 거기부터는 표를 따른다.
+    let up = mix(table[1], up, smoothstep(2140., 2200., c.frame(d).z));
     // 자료의 상행은 건넘선으로 하행 본선에 옮겨 탄 급행의 길이다(`seoul_line`). 상행 본선은 그 북쪽에서도 4 m 옆에
     // 나란하다(OSM에서 z 1,900 m의 간격 3.9 m).
     let down = down_to_seoul(c, d, down);
