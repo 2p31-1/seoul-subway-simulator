@@ -22,7 +22,7 @@ void main(){
     p=mat2(1.54,-1.38,1.38,1.54)*p;
   }
   float high=smoothstep(-.06,.46,d.y);
-  float sunBreak=pow(max(0.,dot(d,normalize(vec3(-.43,.72,-.52)))),7.);
+  float sunBreak=pow(max(0.,dot(d,normalize(vec3(.6375,.6157,.4632)))),7.);
   vec3 clouds=horizon*mix(vec3(1.),vec3(.64,.71,.78)+textureStrength*(cl-.41)*1.56,high);
   clouds+=horizon*sunBreak*textureStrength*max(0.,.93-cl)*2.;
   gl_FragColor=vec4(clouds,cover);

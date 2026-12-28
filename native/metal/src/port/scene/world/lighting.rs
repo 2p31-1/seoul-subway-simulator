@@ -71,6 +71,11 @@ static PALETTE: LazyLock<Palette> = LazyLock::new(|| {
     }
 });
 
+/// 장면에서 해가 있는 쪽. x는 동쪽, z는 남쪽이다. 낮 하늘 사진(kloofendal_38d)에서 가장 밝은 곳의 높이 38도와
+/// 가로 0.600에서 셈했고, 그림에서도 하늘의 해가 이쪽에 보인다. 해 질 녘 하늘의 밝은 쪽도 2도 안에서 같다.
+/// 웹에서는 빛이 북서쪽에서 와, 하늘의 해와 그림자가 거의 반대쪽이었다.
+pub const SUNWARD: [f64; 3] = [0.6375, 0.6157, 0.4632];
+
 /// The one hemisphere light.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Ambient {
@@ -374,7 +379,13 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     let direct = Sun {
         color: *palette.overhead.clone().lerp(sunlight, outside),
         intensity: (0.05 + mix(1.42, overhead, fittings) * interior + if surface { 1.97 } else { 2.46 } * exterior_light) * (1. - 0.94 * roof),
-        position: v3(dx - slant, pt.y + 22. * scale, dz - slant),
+        position: if surface && !WEB_LOOK {
+            // 그림자 지도의 깊이가 그대로 맞게 웹의 빛과 같은 거리에 둔다.
+            let far = js::hypot(&[slant, 22. * scale, slant]);
+            v3(dx + SUNWARD[0] * far, pt.y + SUNWARD[1] * far, dz + SUNWARD[2] * far)
+        } else {
+            v3(dx - slant, pt.y + 22. * scale, dz - slant)
+        },
         target: v3(dx, pt.y, dz),
         extent: if surface { 38. } else { 16. },
         far: if surface { 166. } else { 64. },
