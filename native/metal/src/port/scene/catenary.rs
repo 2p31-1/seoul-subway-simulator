@@ -1249,7 +1249,7 @@ fn headspan(b: &Batch, d: f64, left: f64, right: f64, y: f64, depth: f64, column
                 if x == left && s < 0. || x == right && s > 0. {
                     continue;
                 }
-                tube(b, z, x, y - knee[1], x + s * knee[0], y, 0.032, finish);
+                tube(b, z, x, y - knee[1], x + s * knee[0], y, if knee[1] < 0.6 { 0.045 } else { 0.032 }, finish);
                 b.box_(Mat::BASE, z, x + s * (knee[0] - 0.03), y, 0.21, 0.121, 0.119, SHADE);
             }
         }
@@ -2152,7 +2152,14 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
         }
     } else if !airport {
         // 역의 버팀대는 빔 높이의 두 배쯤이다. 길이는 사진에서 눈으로 어림했다.
-        let knee = if round && hung { [1.5, 1.1] } else { [0.78, 0.81] };
+        let knee = if round && hung {
+            [1.5, 1.1]
+        } else if !WEB_LOOK && laced {
+            // 아래 현이 전주 앞에서 낮게 꺾여 내려온다. 빔 높이에 견줘 어림했다(25078, 55385, 26864, 2534).
+            [0.95, 0.5]
+        } else {
+            [0.78, 0.81]
+        };
         headspan(b, d, left, right, level, depth, &columns, ZINC, knee);
     }
     let raised = overhead(&b.course, d, live.first().copied().unwrap_or(0.)).height > level;
