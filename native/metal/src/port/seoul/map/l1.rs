@@ -2052,7 +2052,8 @@ pub fn own_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     let part = |far: f64| smoothstep(0.5, least, far);
     // 두 선로만 있는 천안~신창에서는 역의 대피선이다.
     let loops = if trunk { [None; 2] } else { super::pairs::loops(c, d) };
-    let beside = |side: usize, by: f64, main: [f64; 2]| loops[side].map_or(by, |own| super::pairs::aside(laid[side], main, Some(super::pairs::clear(own, laid[side], [[gap, gap + by[2]], [0.; 2]][side]))));
+    let other = [[gap, gap + by[2]], [0.; 2]];
+    let beside = |side: usize, by: f64, main: [f64; 2]| loops[side].map_or(by, |own| super::pairs::aside(laid[side], main, Some(super::pairs::clear(own, laid[side], other[side]))));
     let inner = [
         (near, laid[0], beside(0, by[0] * part(near), [0.; 2])),
         (far, laid[1], beside(1, mix(by[2], by[1], part(far)), [gap, by[2]])),
