@@ -15,6 +15,7 @@ use super::rail_ground::rail_street;
 use super::rigid_ocs::rigid_section;
 use super::siding_leads;
 use super::siding_map::over_mains;
+use super::stations::bridge_hall::under_deck_hall;
 use super::stations::gyeongin::under_slab;
 use super::stations::gyeongin_halls::{SLAB, soffit_at};
 use super::stations::hoegi_house::below_hoegi;
@@ -220,16 +221,37 @@ fn attachment(c: &Course, d: f64, axis: f64) -> Attachment {
         _ => 0.51,
     };
     // 높은 빔 위의 틀에 매달린 급전선. 빔 윗면에서 0.8 m쯤이라는 것은 사진에서 어림했다(26717).
-    let height = if (kind == SupportType::Crossbeam || kind == SupportType::Low && frames_at_platform(c, d)) && tall_beams(c, d) { 8.6 } else { feeder_height(kind) };
+    let height = if (kind == SupportType::Crossbeam || kind == SupportType::Low && frames_at_platform(c, d)) && tall_beams(c, d) {
+        8.6
+    } else if kind == SupportType::Low && low_frames(c, d) {
+        feeder_height(SupportType::Tube)
+    } else {
+        feeder_height(kind)
+    };
     // 외기둥에서는 전주 쪽에, 빔 위의 틀에서는 선로 위나 두 선로의 가운데에 걸린다.
     let offset = if height > beam_level(c, d, kind) && !own_masts(c, d, kind) { on_the_beam(c, d, axis) } else { side * reach };
     Attachment { offset, height, return_offset: 0. }
 }
 /// 승강장 옆에서도 급전선이 빔 위의 틀에 걸리는 역: 세류(53648), 송탄(19089), 평택지제(20280), 평택(25519). 빔은 지붕보다 높다.
-/// 선로 위의 역사 가까이에서는 `tall_beams`가 거짓이라 낮은 빔 밑에 남는다. 대곡(24872)도 같은 꼴이지만 위를 지나는 역사와의
-/// 간격을 아직 재지 않아 넣지 않았다.
+/// 선로 위의 역사 가까이에서는 `tall_beams`가 거짓이라 낮은 빔 밑에 남는다.
 fn frames_at_platform(c: &Course, d: f64) -> bool {
     !WEB_LOOK && c.line.code.starts_with("K1") && matches!(&*c.nearest(d).stop.code, "P156" | "P162" | "P164" | "P165")
+}
+/// 승강장 옆의 낮은 빔 위에도 틀이 서는 역: 신길온천(46523), 달월(5104), 대곡(24872), 개화(39367). 높이는 역 밖의 틀과 같다고
+/// 두었다(추정). 선로 위의 역사로 드는 급전선은 그 밑면(6.46 m)보다 낮아야 하므로, 역사에서 한 칸 안의 빔에서는 밑에 남긴다.
+fn low_frames(c: &Course, d: f64) -> bool {
+    if WEB_LOOK {
+        return false;
+    }
+    let st = c.nearest(d);
+    let far = [-1., 0., 1.].map(|k| d + k * span(c));
+    match &*st.stop.code {
+        // 신길온천은 수인분당선에서 K256이다. 달월은 역사가 선로 밑에 있다.
+        "454" | "K256" | "K259" | "K322" => !far.iter().any(|&d| under_deck_hall(c, st, d)),
+        // 역사는 섬의 막힌 쪽 끝 위에 있다(gaehwa.rs).
+        "901" => (d - st.d) * c.dir > 0.,
+        _ => false,
+    }
 }
 /// 두 선로의 전주가 문형이 아니라 선로마다 따로 서는 꼴인지. 선로가 셋 이상이면 이 꼴이어도 문형이다.
 fn own_masts(c: &Course, d: f64, kind: SupportType) -> bool {
@@ -248,6 +270,8 @@ fn feeders_meet(c: &Course, d: f64) -> Option<f64> {
         // 두 줄의 사이가 틀 너비의 절반쯤이다(응봉과 같게 두었다).
         _ if three_legs(c, d) => Some(1.2),
         "102" | "109" | "116" | "118" | "120" | "121" | "123" | "K118" => Some(0.7),
+        // 두 줄의 사이는 전주 사이의 5분의 1쯤이다(46523).
+        "454" | "K256" => Some(1.2),
         _ if tube_portal(c, d) => Some(0.7),
         _ => None,
     }
