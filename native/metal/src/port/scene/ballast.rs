@@ -431,6 +431,15 @@ impl Shoulder {
         let i = (t as usize).min(self.share.len() - 2);
         self.share[i] + (self.share[i + 1] - self.share[i]) * (t - i as f64)
     }
+
+    /// 분기에서 둔덕을 눕힌 구간에는 마루의 그늘을 그리지 않는다.
+    fn relief(&self) -> f64 {
+        if self.form == Form::Mound {
+            self.share.iter().copied().fold(1., f64::min)
+        } else {
+            0.
+        }
+    }
 }
 /// 열차가 서는 자리인 몫. 기름과 쇳가루로 어둡다. 얼마나 어두운지는 추정이다.
 fn stopped(c: &Course, d: f64) -> f64 {
@@ -667,7 +676,24 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
     if reach.is_some() {
         shoulders.iter_mut().for_each(|s| s.form = s.alone);
     }
-    let profile = BED_PROFILE.map(|[x, y, k]| [x, y, k * (1. + pale * (0.08 + 0.30 * smoothstep(x.abs(), 0.87, 1.31)))]);
+    let relief = shoulders.each_ref().map(Shoulder::relief);
+    let profile = BED_PROFILE.map(|[x, y, k]| {
+        // 돌 모형이 사라지는 거리에서도 골과 마루의 명암을 남긴다. 레일 밑과 벽에 잘리는 면은 보존한다.
+        let side = usize::from(x > 0.);
+        let k = if x.abs() >= HEAP_PROFILE[0][0]
+            && relief[side] > 0.
+            && reach.is_none_or(|r| r[side] > 2.05)
+        {
+            k + (mound_light(x) - k) * relief[side]
+        } else {
+            k
+        };
+        [
+            x,
+            y,
+            k * (1. + pale * (0.08 + 0.30 * smoothstep(x.abs(), 0.87, 1.31))),
+        ]
+    });
     let profile = reach.map_or(profile, |[left, right]| {
         profile.map(|[x, y, k]| {
             let end = js::max(-left, js::min(right, x));
@@ -820,6 +846,41 @@ impl Bed {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_raised_shoulders_get_a_crest_shadow() {
+        let mut side = Shoulder {
+            a: 0.,
+            step: 2.5,
+            share: vec![1., 1., 1.],
+            form: Form::Mound,
+            alone: Form::Mound,
+            high: false,
+        };
+        for high in [false, true] {
+            side.high = high;
+            assert_eq!(side.relief(), 1.);
+        }
+        side.share[1] = 0.;
+        assert_eq!(side.relief(), 0.);
+        side.share[1] = 0.5;
+        assert_eq!(side.relief(), 0.5);
+        side.share[1] = 1.;
+        for form in [Form::Flat, Form::Joined] {
+            side.form = form;
+            assert_eq!(side.relief(), 0.);
+        }
+        for i in 0..=240 {
+            let x = f64::from(i) / 100.;
+            assert_eq!(mound_light(x), mound_light(-x));
+            assert!((0.70..=1.12).contains(&mound_light(x)));
+        }
+        assert_eq!(mound_light(RAIL), 1.);
+        assert!(mound_light(1.24) < mound_light(1.38));
+        assert!(mound_light(1.54) > mound_light(1.38));
+        assert!(mound_light(1.54) > mound_light(1.70));
+        assert!(mound_light(1.82) < mound_light(2.04));
+    }
 
     #[test]
     fn four_rails_have_four_dark_bands() {

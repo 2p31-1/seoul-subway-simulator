@@ -104,6 +104,19 @@ pub(super) const HEAP_PROFILE: [[f64; 4]; 7] = [
 /// 옆 선로까지 이어진 자갈이 닿는 거리. 두 선로의 것이 가운데에서 엇갈려 겹친다.
 pub(super) const JOINED: f64 = 2.56;
 
+/// 구로 27484·세류 27563. 침목 끝의 골에서 밝은 마루를 지나 바깥 비탈이 어두워지고,
+/// 흩돌이 닿는 발치에서는 넓은 자갈 바닥에 가까워진다. 반사율의 상대값은 추정이다.
+/// 돌 모형과 그 아래 단면 모두 선로 중심에서 같은 거리를 쓴다.
+pub(super) fn mound_light(x: f64) -> f64 {
+    let x = x.abs();
+    let ramp = |a: f64, b: f64| {
+        let t = ((x - a) / (b - a)).clamp(0., 1.);
+        t * t * (3. - 2. * t)
+    };
+    1. - 0.29 * ramp(BURIED, 1.24) + 0.40 * ramp(1.24, 1.54) - 0.37 * ramp(1.54, 1.82)
+        + 0.20 * ramp(1.82, 2.08)
+}
+
 /// 둔덕이 `share`만큼 선 곳의 높이.
 pub(super) fn heap_height(x: f64, share: f64, form: Form) -> f64 {
     let x = x.abs();
