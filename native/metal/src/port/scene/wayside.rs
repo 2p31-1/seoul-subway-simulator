@@ -434,6 +434,13 @@ pub(super) fn post_beside(c: &Course, d: f64, reverse: bool, margin: f64, height
             train.width * 0.5 + js::max(0., lean * side) + overhang + 0.045,
         )
     };
+    // 배치에서는 두 선로의 사이에 들어가도, 땅에서는 선로마다 제 중심선으로 옮겨져(warp.rs) 열차에 닿는 자리가 있다.
+    let (frame, sign) = (c.frame(d), c.layout_sign(d));
+    let ground = |x: f64| frame.onto(x * sign) * sign;
+    let free_on_the_ground = |x: f64, rails: &[f64], clearance: &dyn Fn(f64) -> f64| {
+        let at = ground(x);
+        rails.iter().chain([&axis]).map(|road| at - ground(*road)).all(|apart| js::abs(apart) >= clearance(js::sign(apart)) + 0.05)
+    };
     if !drawn.is_empty() {
         let usual = post_position(c, d, reverse, margin, height, adjacent);
         let free = |x: f64| drawn.iter().all(|road| (x - road).abs() >= clearance(js::sign(x - road)) + margin - 1e-9);
@@ -464,7 +471,13 @@ pub(super) fn post_beside(c: &Course, d: f64, reverse: bool, margin: f64, height
         let min = clearance(f) + margin;
         let max = js::min(edge, nearest - clearance(-f) - margin);
         if min <= max {
-            return Some(axis + f * js::min(max, js::max(2.168, min)));
+            let x = axis + f * js::min(max, js::max(2.168, min));
+            if free_on_the_ground(x, &rails, &clearance) {
+                return Some(x);
+            }
+            // 선로 너머에도 자리가 없으면 배치의 자리에 그대로 둔다. 신호기가 없어지지는 않게 한다.
+            let past = axis + f * (nearest + js::max(2.168, min));
+            return Some(if nearest.is_finite() && free_on_the_ground(past, &rails, &clearance) { past } else { x });
         }
         // Near its points the third road leaves no room beside this one. The
         // wall steps out with it, so the post stands as far beyond it and its stub.

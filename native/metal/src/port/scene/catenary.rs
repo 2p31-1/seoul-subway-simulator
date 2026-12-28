@@ -28,7 +28,7 @@ use super::yongsan_flyover::walls_across;
 use super::wire_changes::{APART, ASIDE, LIFT, TWIN, change_near, held_still, leaving, outward, pairs_near, tied, weighted};
 use super::wide_yards::mast_between;
 use super::wire_height::wire_beside;
-use super::wire_spans::{between, crossing as cut, halved, held_from, met, middle, nearest_post, piece, point as plan, post, stagger, trunk};
+use super::wire_spans::{between, contact_point, crossing as cut, held_from, interior, met, nearest_post, piece, point as plan, post, stagger, trunk};
 use crate::course::Course;
 use crate::js;
 use crate::lines::{mix, smoothstep};
@@ -77,16 +77,16 @@ pub fn supports(a: f64, z: f64, mut visit: impl FnMut(f64, f64)) {
         i += 1.;
     }
 }
-/// 이 노선의 간격으로 선 전주들. 간격에 견주어 급한 곡선에서는 칸의 가운데에도 선다.
+/// 이 노선의 간격으로 선 전주들과 경간 안에 더한 받침. 한 칸 안에서도 거리 순서다.
 pub fn supports_on(c: &Course, a: f64, z: f64, mut visit: impl FnMut(f64, f64)) {
     let span = span(c);
     // 옮겨 세운 전주는 제 격자의 자리와 몇 미터 다르다.
     let mut i = js::floor((a - ORIGIN) / span) - 1.;
     while (i - 1.) * span + ORIGIN < z {
-        for (part, stands) in [(0., true), (0.5, halved(c, i))] {
-            let d = if part == 0. { post(c, i) } else { middle(c, i) };
-            if stands && d >= a && d < z {
-                visit(d, i + part);
+        let [left, center, right] = interior(c, i);
+        for (part, at) in [Some(post(c, i)), left, center, right].into_iter().enumerate() {
+            if let Some(d) = at.filter(|&d| d >= a && d < z) {
+                visit(d, i + part as f64 * 0.25);
             }
         }
         i += 1.;
@@ -395,8 +395,7 @@ impl Run {
             if let Some(side) = change_near(c, at, 0.).and_then(|m| outward(c, m, x)) {
                 off += side * if i == 1 { APART } else { -APART };
             }
-            let roll = c.frame(at).roll * c.layout_sign(at);
-            plan(c, at, x - level[i] * js::sin(roll) + off * js::cos(roll))
+            contact_point(c, at, x, level[i], off)
         });
         let [a, z] = [0, 1].map(|i| js::or(ties[i].return_offset, ties[1 - i].return_offset));
         // 가지의 전선은 본선에 올라타는 자리에서 그 본선의 전선에 닿는다. 받침 사이의 어디라도 끝이 뜨지 않는다.

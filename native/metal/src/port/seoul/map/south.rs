@@ -286,6 +286,11 @@ impl Bend {
         }
     }
 }
+/// 이 자리의 대피선이 표가 아니라 `BENDS`의 굽이로 나가는가.
+pub fn bends(c: &Course, d: f64) -> bool {
+    let s = c.nearest(d);
+    loops_at(c, s).is_some() && Bend::at(s, (d - s.d) * c.dir).is_some()
+}
 /// 이 역의 표와, 표에 더할 거리.
 fn loops_at(c: &Course, s: &Platform) -> Option<(&'static Loops, f64)> {
     if c.line.code == "K4" && s.stop.code == "456" {

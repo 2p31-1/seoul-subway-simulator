@@ -180,6 +180,25 @@ fn pair_belt(code: f64) -> Option<f64> {
 fn four(code: f64) -> bool {
     code == 913. && !WEB_LOOK
 }
+
+const ESCALATOR_RUN: f64 = 0.292;
+/// Along the flight from the centre of its first tread. At Dangsan the suspended
+/// ceiling ends over the first riser, leaving the descending lanes open below the slab.
+fn ceiling_lip(code: f64) -> f64 {
+    if four(code) { -ESCALATOR_RUN / 2. } else { 1.5 }
+}
+
+fn both_ends(mut hall: Hall, code: f64, middle: f64) -> Hall {
+    if four(code) {
+        // On the two outside lanes a descending foot can be nearly a metre above
+        // the tread. End the slab nine pitches from the foot, before mirroring
+        // the opening. Its soffit, floor, end wall and rails all use this edge.
+        let edge = hall.flights[0].d + 9. * ESCALATOR_RUN;
+        hall.well[0] = hall.well[0].min(edge);
+    }
+    hall.both_ways(middle)
+}
+
 /// Samseong Jungang is the other way round: escalators at the end the trains come in by (28553),
 /// a flight of stairs at the other (30197).
 /// Sapyeong has two escalators at the end the trains leave by (23480) and broad
@@ -295,7 +314,7 @@ pub fn nine_concourse(c: &Course, st: &Platform, aprons: &[Apron], [f, y]: [f64;
         flight(st.d + 14., x, width, y - f)
     };
     let hall = hall_over(c, st, f, y, wall, far_wall, aprons.iter().map(up).collect(), None, hall_rise("K9", &st.stop.code));
-    keep_hall(c, st, if WEB_LOOK { hall } else { hall.both_ways(st.d) })
+    keep_hall(c, st, if WEB_LOOK { hall } else { both_ends(hall, code, st.d) })
 }
 
 // Yeouido and Saetgang have a broad, ribbed light box and recessed pairs
@@ -777,6 +796,7 @@ pub fn nine_station(
     // open to the platform: photos 28553, 18802, 494 and 30203. The wall behind
     // stands where they reach the ceiling. Rise, pitch and positions are estimated.
     let deep = 6.;
+    let lip = ceiling_lip(code);
     // Length and height of the opening above a flight, and where its lid ends.
     let beyond = |dir: f64| above.filter(|hall| dir > 0. || hall.rear.is_some());
     let opening = |dir: f64| match beyond(dir) {
@@ -810,14 +830,14 @@ pub fn nine_station(
                 0.,
             );
             // Lit sides of the opening above.
-            b.quad(Mat::LIGHT, p(1.5, q, roof), p(shaft, q, roof), p(shaft, q, top), p(1.5, q, top), 0xb9b9b5, 1.);
+            b.quad(Mat::LIGHT, p(lip, q, roof), p(shaft, q, roof), p(shaft, q, top), p(lip, q, top), 0xb9b9b5, 1.);
             let end = js::min(shaft, 8.9);
             let e = q - o * 0.03;
             b.quad(Mat::STRIP, p(1.7, e, y - 0.32), p(end, e, y - 0.32), p(end, e, y - 0.24), p(1.7, e, y - 0.24), 0xf5fffd, 1.);
         }
         let (l, m) = (x - width / 2. - 0.05, x + width / 2. + 0.05);
-        b.quad(Mat::LIGHT, p(1.5, l, roof), p(1.5, m, roof), p(1.5, m, y - 0.02), p(1.5, l, y - 0.02), 0xa5a5a2, 1.);
-        b.quad(Mat::LIGHT, p(1.5, l, y - 0.03), p(lid, l, y - 0.03), p(lid, m, y - 0.03), p(1.5, m, y - 0.03), 0xc3c4c1, 1.);
+        b.quad(Mat::LIGHT, p(lip, l, roof), p(lip, m, roof), p(lip, m, y - 0.02), p(lip, l, y - 0.02), 0xa5a5a2, 1.);
+        b.quad(Mat::LIGHT, p(lip, l, y - 0.03), p(lid, l, y - 0.03), p(lid, m, y - 0.03), p(lip, m, y - 0.03), 0xc3c4c1, 1.);
         if lid == shaft {
             b.quad(Mat::LIGHT, p(shaft, l, roof), p(shaft, m, roof), p(shaft, m, y - 0.02), p(shaft, l, y - 0.02), 0x8f908e, 1.);
         }
@@ -850,7 +870,7 @@ pub fn nine_station(
         let along = |t: f64| d + dir * t;
         let split = beside(code);
         let on = beyond(dir).map(|hall| &hall.flights[0]);
-        let (run, rise) = if on.is_some() { (0.292, 0.157) } else { (0.32, 0.17) };
+        let (run, rise) = if on.is_some() { (ESCALATOR_RUN, 0.157) } else { (0.32, 0.17) };
         let count = on.map_or(28., |flight| flight.count);
         let climb = Climb { b, d: along(-run / 2.), way: dir, f, steps: count, run, rise, drift: 0., crest: on.is_some() && !WEB_LOOK };
         // Middle and width of each lane, and whether it is the fixed stairs.
@@ -1037,12 +1057,13 @@ pub fn nine_station(
         let hole = if island || s > 0. { access - wide } else { left };
         let end = if island || s < 0. { access + wide } else { right };
         let cuts = [-1., 1.].map(|e| {
-            let (p, q) = (mid + e * 15.5, mid + e * (14. + deep));
+            let (p, q) = (mid + e * (14. + lip), mid + e * (14. + deep));
             if p < q { [p, q] } else { [q, p] }
         });
-        let cut_at = |d: f64, x: f64, margin: f64| {
-            x > hole - margin && x < end + margin && cuts.iter().any(|&[p, q]| d > p - margin && d < q + margin)
+        let overlaps = |d: f64, x: f64, across: f64, along: f64| {
+            x > hole - across && x < end + across && cuts.iter().any(|&[p, q]| d > p - along && d < q + along)
         };
+        let cut_at = |d: f64, x: f64, margin: f64| overlaps(d, x, margin, margin);
         // Lengthwise spans clear of the openings for something at x.
         let past = |list: &[[f64; 2]], x: f64| {
             let mut all = list.to_vec();
@@ -1140,7 +1161,9 @@ pub fn nine_station(
                 }
                 // Dangsan has a third row between the columns: 10255.
                 let inner = Some(centre).filter(|_| island && four(code));
-                for x in row.into_iter().flatten().chain(inner).filter(|&x| !cut_at(d, x, 0.72)) {
+                // The last pair before Dangsan's opening is 1.39 m across but only 0.224 m along.
+                let along = if four(code) { 0.12 } else { 0.72 };
+                for x in row.into_iter().flatten().chain(inner).filter(|&x| !overlaps(d, x, 0.72, along)) {
                     transverse(d, x);
                 }
             }
@@ -1631,4 +1654,52 @@ pub fn nine_station(
     let run = above.and_then(|hall| hall.flights.first()).map_or(10.2, |flight| flight.count * 0.292);
     stands.stairs = vec![[mid - 14. - run, mid - 14.], [mid + 14., mid + 14. + run]];
     stands
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::concourse::RISER;
+
+    #[test]
+    fn dangsan_descents_clear_both_ceiling_edges() {
+        // The platform is 1.12 m and the slab 6.04 m above the rail.
+        let middle = 120.;
+        let height = 6.04 - 1.12;
+        let stairs = flight(middle + 14., -5.97, 3.28, height);
+        let mut hall = Hall::default();
+        hall.flights.push(stairs);
+        hall.well = [
+            stairs.d + (height - 2.9) * ESCALATOR_RUN / RISER,
+            stairs.d + (stairs.count - 0.5) * ESCALATOR_RUN,
+        ];
+        // Allow for a descending foot as high as the rail, the radius and sole
+        // of a walker, and one advance before updating the foot height.
+        let raised = |edge: f64| 0.975 + (edge + ESCALATOR_RUN / 2. + 0.22 + 0.28 + 0.18) * RISER / ESCALATOR_RUN;
+        let lid = height - 0.03;
+        assert!(lid - raised(hall.well[0] - stairs.d) < 1.8);
+        let landing = hall.well[1];
+        let hall = both_ends(hall, 913., middle);
+        let [back, edge] = hall.rear.unwrap();
+        for inner in [hall.well[0] - middle, middle - edge] {
+            assert!(lid - raised(inner - 14.) > 2.);
+        }
+        assert!(3.25 - raised(ceiling_lip(913.)) > 1.8);
+        assert_eq!(hall.well[1], landing);
+        assert_eq!(back, 2. * middle - landing);
+        assert_eq!(hall.feet().count(), 2);
+        assert_eq!(share(&hall, &stairs, "913", 1.).belts, Some(([-5.97, 3.28], 4.)));
+    }
+
+    #[test]
+    fn ordinary_nine_openings_keep_their_edges() {
+        let mut hall = Hall::default();
+        hall.well = [117.75, 124.];
+        for code in [912., 914., 923., 926.] {
+            let both = both_ends(hall.clone(), code, 100.);
+            assert_eq!(both.well, hall.well);
+            assert_eq!(both.rear, Some([76., 82.25]));
+            assert_eq!(ceiling_lip(code), 1.5);
+        }
+    }
 }

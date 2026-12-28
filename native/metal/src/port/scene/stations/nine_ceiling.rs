@@ -379,10 +379,11 @@ pub fn nine_column(b: &Batch, id: &str, d: f64, x: f64, y: f64, r: f64, h: f64, 
         return;
     }
     b.pole(Mat::GRANITE, d, x, y + 0.02, r + 0.34, 0.04, 0xd9cbb4);
+    // The shaft is solid. A cap on each band would form a staircase up its side.
     let (mut v, mut i) = (0.32, 0);
     while v < h - 0.15 {
         let odd = f64::from(i % 2);
-        b.pole(Mat::BASE, d, x, y + v, r + 0.004 + 0.005 * odd, 0.05 + 0.03 * odd, if i % 3 != 0 { 0x7d5f48 } else { 0x9c7c61 });
+        b.hoop(Mat::BASE, d, x, y + v, r + 0.004 + 0.005 * odd, 0.05 + 0.03 * odd, if i % 3 != 0 { 0x7d5f48 } else { 0x9c7c61 });
         v += 0.24 + 0.07 * f64::from(i % 3);
         i += 1;
     }
@@ -727,9 +728,7 @@ pub fn nine_beds(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, lane
             // Heukseok keeps shrubs behind a dark kerb. Photo 47165.
             // VHS Medical Center: a long bed with a curved kerb and tall palms by the
             // way to the exits. Photos 39116 and 30173.
-            let column = left + (right - left) * 0.34;
-            let x = (column + lane + 0.3) / 2.;
-            let half = js::min(1.45, (lane - column - 1.2) / 2.);
+            let (x, half) = exit_bed_span(left, right);
             if half < 0.6 {
                 return;
             }
@@ -772,5 +771,33 @@ pub fn nine_beds(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, lane
             bed(b, y, &line, &plants, 0xd2d1cb, &[Strap, Strap, Strap, Strap, Croton]);
         }
         _ => {}
+    }
+}
+
+// People leaving the narrow gates walk diagonally to the tactile path.
+// Keep the long bed on the wall side of the columns, allowing room for
+// the ticket machines and map readers. The clearances are estimates.
+fn exit_bed_span(left: f64, right: f64) -> (f64, f64) {
+    let column = left + (right - left) * 0.34;
+    let edge = column - 1.2;
+    let half = js::min(1.45, (edge - (left + 2.25)) / 2.);
+    (edge - half, half)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::exit_bed_span;
+
+    #[test]
+    fn long_beds_leave_the_walk_from_every_gate_clear() {
+        // Hall walls, first narrow gate and tactile path at Heukseok and VHS Medical Center.
+        for (left, right, first, lane) in [(-7.47, 11.33, -2.60, 3.14), (-7.45, 18.64, 1.98, 5.88)] {
+            let (x, half) = exit_bed_span(left, right);
+            // The first diagonal is nearest the bed at its leading end, 4.6 m past the gates.
+            let near = first + (lane - first) * (4.6 - 1.1) / (14.35 - 1.1);
+            assert!(half >= 1.4);
+            assert!(x - half > left + 1.5 + 0.28);
+            assert!(x + half < near - 0.28);
+        }
     }
 }

@@ -977,6 +977,37 @@ pub fn guro_viaducts(b: &Batch, a: f64, z: f64, j: &Junction) {
     }
     draw_roads(b, a, z, j, &plan.beyond, &plan, None);
 }
+
+// 광명셔틀의 구로 정차점은 갈림 원점에서 63 m 앞이다. 그 뒤 약 317 m에서
+// 아래 본선 두 가닥의 장식선이 셔틀을 가로지른다. 양쪽 끝을 모두 고정할 수
+// 있을 때만 두 토막을 끊는다. 실제 주행선의 contact_run은 여기서 그리지 않는다.
+const WIRE_ENDS: [f64; 2] = [375., 385.];
+fn shuttle_wire_ends(plan: &Plan) -> Option<[[Vector3; 3]; 2]> {
+    let middle = (WIRE_ENDS[0] + WIRE_ENDS[1]) * 0.5;
+    let shuttle = plan.at(8, middle);
+    for id in [9, 10] {
+        let p = plan.at(id, middle);
+        if (p.x - shuttle.x).hypot(p.z - shuttle.z) > 2. || !(2.5..4.).contains(&(shuttle.y - p.y)) {
+            return None;
+        }
+    }
+    let end = |t: f64| {
+        let [u, v] = [9, 10].map(|id| plan.at(id, t));
+        if u.distance_to(v) > 0.5 {
+            return None;
+        }
+        let delta = *plan.at(9, t + 5.).sub(u);
+        let normal = *v3(-delta.z, 0., delta.x).normalize();
+        // 맞붙는 두 본선이 한 전주를 쓴다. 셔틀 쪽으로 팔이 튀어나오지 않게 바깥을 먼저 본다.
+        let side = if plan.at(8, t).sub(u).dot(normal) > 0. { -1. } else { 1. };
+        let post = [u, v]
+            .map(|mut p| *p.add_scaled_vector(normal, side * 2.34))
+            .into_iter()
+            .find(|p| plan.clear(*p, p.y - 0.4, p.y + 6.28, 0.2, -1.))?;
+        Some([post, u, v])
+    };
+    Some([end(WIRE_ENDS[0])?, end(WIRE_ENDS[1])?])
+}
 /// `laid`는 레일과 침목과 자갈을 이미 놓은 선로다.
 fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Plan, laid: Option<f64>) {
     let c = &b.course;
@@ -986,6 +1017,25 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
     let stone = ballast(&b.kit);
     let [from, to] = [(a - j.start) * c.dir, (z - j.start) * c.dir];
     let [from, to] = [js::min(from, to) - LAP, js::max(from, to) + LAP];
+    // 원래 전주는 다음 5 m 토막의 중점이 속한 배치에서 나온다.
+    let shuttle = c.line.shared && c.line.code == "K1G" && j.player == 8. && from <= WIRE_ENDS[1] + 2.5 && to >= WIRE_ENDS[0];
+    let terminate = shuttle.then(|| shuttle_wire_ends(plan)).flatten();
+    if let Some(ends) = terminate {
+        for (t, [post, u, v]) in WIRE_ENDS.into_iter().zip(ends) {
+            let d = j.start + t * c.dir;
+            if d < a || d >= z {
+                continue;
+            }
+            let top = |mut q: Vector3, h| *q.add_scaled_vector(UP, h);
+            let head = top(*u.clone().lerp(v, 0.5), 6.19);
+            b.block(Mat::STEEL, post.x, post.y + 2.97, post.z, 0.18, 6.74, 0.18, 0x89918e, 0.);
+            beam(top(post, 6.19), head, Mat::STEEL, 0.115, 0.156, 0x89918e, 0.);
+            for q in [u, v] {
+                b.rod(Mat::STEEL, head, top(q, 5.69), 0.035, 0x5c4940, 0.);
+                b.rod(Mat::STEEL, top(q, 5.69), top(q, 4.6), 0.013, 0x64615a, 0.);
+            }
+        }
+    }
     for Road { id, nodes } in roads {
         let id = *id;
         let player = id == j.player;
@@ -1063,12 +1113,13 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                     }
                 }
             }
-            if !player {
+            let terminal = terminate.is_some() && matches!(id, 9. | 10.);
+            if !player && !(terminal && t > WIRE_ENDS[0] && t < WIRE_ENDS[1]) {
                 for h in [4.6, 5.69] {
                     slab(Mat::STEEL, 0., h, 0.033, 0.034, 0x4f4941);
                 }
                 b.rod(Mat::STEEL, at(0.5, 0., 4.6), at(0.5, 0., 5.69), 0.013, 0x64615a, 0.);
-                if i % 6. == 1. {
+                if i % 6. == 1. && !(terminal && WIRE_ENDS.contains(&first.t)) {
                     if let Some(s) = [1., -1.].into_iter().find(|k| clear(at(0., 2.34 * k, 0.), u.y - 0.4, u.y + 6.28, 0.2, -1.))
                     {
                         let post = at(0., s * 2.34, 0.);
