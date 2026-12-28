@@ -4,7 +4,7 @@
 //! 거기서 옆으로 떨어진 선로를 달린다. 떨어진 거리는 역 구내에서는 구내 모형의 배치를,
 //! 역 사이에서는 OSM에서 잰 표(data/line1-spread.txt)를 따른다.
 use super::Shared;
-use super::centre::{Beside, across, centre};
+use super::centre::{self, Beside, centre};
 use super::south::Loops;
 use crate::course::{Course, MARGIN, Platform, STEP, Track, TrackStop, elevation};
 use crate::js;
@@ -889,7 +889,7 @@ pub fn hold_centre(line: &Line, track: &Track, x: &mut [f64], z: &mut [f64]) {
             let (u, v) = (xs[i + 3] - xs[i - 3], zs[i + 3] - zs[i - 3]);
             let run = js::hypot(&[u, v]);
             let way = [u / run, v / run];
-            let Some((s, off)) = across(road, last.map_or_else(|| road.nearest(at), |s| s + STEP), at, way) else { break };
+            let Some((s, off)) = centre::across(road, last.map_or_else(|| road.nearest(at), |s| s + STEP), at, way) else { break };
             last = Some(s);
             let w = w * smoothstep(0., EASE, js::min(s, road.length() - s));
             x[i] -= way[1] * off * w;
@@ -1835,7 +1835,7 @@ pub fn six(c: &Course, d: f64) -> Option<[f64; 5]> {
     Some(std::array::from_fn(|i| on_centre(c, d, own[i], table[i])))
 }
 /// 경부선 여섯 선로, 경인선 세 선로, 경원선 상행의 중심선(data/centrelines.txt).
-const ROADS: [(&str, &str); 10] = [
+const CENTRES: [(&str, &str); 10] = [
     ("gyeongbu", "main1-down"), ("gyeongbu", "main1-up"), ("gyeongbu", "main2-up"), ("gyeongbu", "main3-down"), ("gyeongbu", "main3-up"),
     ("gyeongbu", "main2-down"), ("gyeongin", "fast-down"), ("gyeongin", "fast-up"), ("gyeongin", "local-up"),
     ("gyeongwon", "up"),
@@ -1847,7 +1847,7 @@ const LOCAL_DOWN: usize = 5;
 /// 경인선의 급행 하행·상행과 완행 상행. 영등포 남쪽에서 시작해 구로까지는 경부선의 선로와 같다.
 const INCHEON_FAST: [usize; 2] = [6, 7];
 const INCHEON_UP: usize = 8;
-const SOYOSAN_UP: usize = 9;
+const GYEONGWON_UP: usize = 9;
 /// 줄기에서 그 선로의 중심선까지 잰 거리. 중심선이 시작하고 끝나는 100 m에서는 표의 값에서 옮겨 온다.
 fn on_centre(c: &Course, d: f64, road: usize, table: f64) -> f64 {
     struct Roads([Beside; 10]);
@@ -1855,7 +1855,7 @@ fn on_centre(c: &Course, d: f64, road: usize, table: f64) -> f64 {
         return table;
     }
     let of = |(line, road)| if line != "gyeongbu" && c.line.code != "K1" { Beside::default() } else { Beside::of(c, centre(line, road)) };
-    let roads = &c.memo.peek(|| Roads(ROADS.map(of))).0;
+    let roads = &c.memo.peek(|| Roads(CENTRES.map(of))).0;
     roads[road].at(d).map_or(table, |x| mix(table, x, smoothstep(0., 100., roads[road].room(d))))
 }
 /// 수원의 두 저상 승강장에 붙은 선로 4~7번. 이 열차에서 본 좌우 거리다. 가운데 둘이 본선의 하행과 상행이고,
@@ -1994,7 +1994,7 @@ pub fn own_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
 /// 경원선의 두 선로와, 역에서 그 사이에 있는 선로. 하행 쪽의 것은 잰 자리에 두고 상행 쪽의 것은 상행과 함께 옮긴다.
 fn gyeongwon_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     let gap = gap_at(c, d);
-    let up = on_centre(c, d, SOYOSAN_UP, gap);
+    let up = on_centre(c, d, GYEONGWON_UP, gap);
     if up == gap {
         return None;
     }
@@ -2035,7 +2035,7 @@ fn yard_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     let w = near * smoothstep(0., EASE, end - d);
     let ([a, b], [e, f]) = (fast(c, d), main_line(c, d));
     // 높이가 다른 본선은 완행 밑을 비스듬히 지나므로 함께 옮기지 않는다. 그 자리는 `beside`가 맞춘다.
-    let mains = if dives(c, d) { [None; 2] } else { [Some((MAIN[0], e)), Some((MAIN[1], f))] };
+    let mains = if mains_below(c, d) { [None; 2] } else { [Some((MAIN[0], e)), Some((MAIN[1], f))] };
     // 구로 앞에서 경인선 완행이 서쪽으로 갈라진다. 경부2선은 신창 방면의 두 선로다.
     let [down, up] = south(c, d);
     let laid = [(LOCAL_DOWN, down), (LOCAL_UP, up)].into_iter().chain(mains.into_iter().flatten()).filter(|_| w > 0.);
@@ -2047,7 +2047,7 @@ fn yard_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     Some(std::iter::once([0.; 2]).chain(own.chain(incheon).filter(|[a, b]| js::abs(a - b) < FAR)).collect())
 }
 /// 경부 본선이 완행과 다른 높이로 지나는 노량진~신길.
-fn dives(c: &Course, d: f64) -> bool {
+fn mains_below(c: &Course, d: f64) -> bool {
     let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).map(|s| s.d);
     at("136").zip(at("138")).is_some_and(|(from, to)| d > from + 460. && d < to)
 }

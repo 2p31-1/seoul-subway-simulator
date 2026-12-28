@@ -2970,7 +2970,7 @@ impl Core {
         }
         let plain = loop_rail(&self.c.line.code, &st.stop.code, self.c.dir);
         let refuge = plain[0] && st.stop.code == REFUGE_RAIL;
-        let chained = |x: f64, s: f64, open: bool| refuge_rail(b, doors_of(x), self.a, self.z, x, s, f, width, open);
+        let chained = |x: f64, s: f64, open: bool| refuge_rail(b, &doors_of(x, s), self.a, self.z, x, s, f, width, open);
         // The outer face of one island, a railing where no train stops.
         let outer = |x: f64, s: f64, plain: bool| {
             if refuge {
