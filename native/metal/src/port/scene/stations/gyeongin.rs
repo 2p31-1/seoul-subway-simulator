@@ -1968,7 +1968,8 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
             }
             hoegi_stair(b, top, edge, s, SLAB + 1.16, &axis, band);
         }
-        if edge * s - near < 3.6 {
+        // 외대앞 2번 출구는 대합실의 동쪽 밑에 있다. 여기에 벽을 세우면 상행에서만 출구가 막힌다.
+        if edge * s - near < 3.6 || !WEB_LOOK && st.stop.code == "122" && s == -c.dir {
             continue;
         }
         if st.stop.code == "P142" {
