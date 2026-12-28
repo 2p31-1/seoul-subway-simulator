@@ -558,8 +558,8 @@ fn indicators_and_screens_face_the_cab_everywhere() {
                 let floor = c.frame(indicator_distance(&c, st)).y + train.floor - 0.026;
                 // Stopped, and while the first numbers show.
                 let eyes = [0., 10., 20.].map(|back| {
-                    let at = c.frame(st.d - back + c.half_train - train.length / 2. - eye.z);
-                    let side = c.layout_sign(st.d) * eye.x;
+                    let at = c.frame(st.berth - back + c.half_train - train.length / 2. - eye.z);
+                    let side = c.layout_sign(st.berth) * eye.x;
                     v3(at.x - at.dz * side, at.y + eye.y, at.z + at.dx * side)
                 });
                 for draw in &model.draws {

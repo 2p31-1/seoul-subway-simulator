@@ -444,6 +444,14 @@ pub struct Renderer {
 }
 
 /// three.js `Vector3.transformDirection`.
+/// 모프나 자세의 표를 읽는 바인드 그룹의 열쇠. 인스턴스가 없으면 그 번호는 0이다.
+fn posed(instances: Option<u32>, geometry: u32) -> u64 {
+    (instances.unwrap_or(0) as u64) << 32 | (geometry as u64 + 1)
+}
+fn pose_of(key: u64) -> (u32, u32) {
+    ((key >> 32) as u32, (key as u32).wrapping_sub(1))
+}
+
 fn direction(view: &DMat4, v: DVec3) -> Vec<f64> {
     view.transform_vector3(v).normalize_or_zero().to_array().to_vec()
 }
@@ -1121,6 +1129,18 @@ impl Renderer {
         let gone: HashSet<u32> = ids.iter().copied().collect();
         self.prepared.retain(|k, _| !gone.contains(&k.draw));
         gone.iter().for_each(|i| drop(self.draws.remove(i)));
+    }
+
+    /// 모프나 자세의 표를 읽던 바인드 그룹을 지운다. 남겨 두면 없어진 표를 붙들고, 번호는 다시 쓰이지 않는다.
+    pub(super) fn forget_poses(&mut self, instances: &[u32], geometry: &[u32]) {
+        if instances.is_empty() && geometry.is_empty() {
+            return;
+        }
+        let [instances, geometry]: [HashSet<u32>; 2] = [instances, geometry].map(|ids| ids.iter().copied().collect());
+        self.binds.retain(|k, _| {
+            let (i, g) = pose_of(k.2);
+            k.1 != 2 || k.2 == 0 || !(instances.contains(&i) || geometry.contains(&g))
+        });
     }
 
     /// 재질을 넣거나 바꾼다. 값만 바뀌었으면 유니폼만 다시 쓴다.
@@ -1861,7 +1881,7 @@ impl Renderer {
                 material as u64,
                 match (morph, instances.filter(|i| i.morph.is_some() || i.poses.is_some())) {
                     (None, None) => 0,
-                    _ => (d.instances.unwrap_or(0) as u64) << 32 | d.geometry as u64 + 1,
+                    _ => posed(d.instances, d.geometry),
                 },
             ],
             geometry: d.geometry,
@@ -2419,6 +2439,7 @@ impl Renderer {
         }
         self.sync_surfaces();
         self.receive_photos(false);
+        self.pack_next();
         self.fold_on();
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
         self.gpu.clock.begin(&mut encoder, self.gpu.profiler.is_some());
@@ -2891,7 +2912,7 @@ impl Renderer {
     /// 센다. 화질을 바꿀 때 화면이 멈추지 않게 한다.
     pub fn warm_for(&mut self, from: super::warm::Origin, low: bool) {
         self.warmed[usize::from(low)] = true;
-        self.gpu.warmer.start(&self.gpu.device, &self.gpu.gate, &self.gpu.memo, super::warm::order(from, low));
+        self.gpu.warmer.start(&self.gpu.device, &self.gpu.gate, super::warm::order(from, low));
     }
 
     /// 주행 중에 화질을 바꾸기 전에 그 화질의 셰이더를 만든다. 다 되어 바꿔도 빠지는 물체가 없으면
@@ -2899,7 +2920,7 @@ impl Renderer {
     pub fn warm_quality(&mut self, low: bool) -> bool {
         if !std::mem::replace(&mut self.warmed[usize::from(low)], true) {
             let [entries, _] = super::warm::order(super::warm::Origin::Native, low);
-            self.gpu.warmer.start(&self.gpu.device, &self.gpu.gate, &self.gpu.memo, [entries, vec![]]);
+            self.gpu.warmer.start(&self.gpu.device, &self.gpu.gate, [entries, vec![]]);
         }
         self.gpu.warmer.left() == 0
     }
@@ -2960,5 +2981,14 @@ mod tests {
         }
         assert!(clusters(&list[..15], Some([0., 0., 0., 1.])).is_empty());
         assert!(clusters(&list, None).is_empty());
+    }
+
+    #[test]
+    fn the_key_of_a_pose_names_its_draw_and_shape() {
+        for (instances, geometry) in [(None, 0), (Some(7), 3), (Some(NATIVE + 5), NATIVE + 9), (Some(u32::MAX), u32::MAX - 1)] {
+            let key = posed(instances, geometry);
+            assert_ne!(key, 0);
+            assert_eq!(pose_of(key), (instances.unwrap_or(0), geometry));
+        }
     }
 }

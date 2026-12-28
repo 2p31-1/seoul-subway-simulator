@@ -119,6 +119,10 @@ impl Packer {
         Some(Self { pipeline })
     }
 
+    pub fn fits(&self, t: &g::Texture) -> bool {
+        fits(t)
+    }
+
     /// `from`의 모든 밉을 줄인 텍스처. 줄일 수 없는 것은 그대로 돌려준다.
     pub fn pack(&self, device: &g::Device, queue: &g::Queue, gate: &Gate, from: g::Texture) -> g::Texture {
         if !fits(&from) {
