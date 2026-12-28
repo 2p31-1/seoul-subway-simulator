@@ -3,7 +3,7 @@ use crate::scene::open_concrete;
 use super::airport_stations::airport_station;
 use super::board_sizes::hang_board;
 use super::concourse::{Hall, station_hall};
-use super::catenary::{FLIGHT_ROOM, aerial, support, support_beside, supports_on, suspension};
+use super::catenary::{FLIGHT_ROOM, aerial, double_cantilever, drop_pairs, support, support_beside, supports_on, suspension};
 use super::dangsan::{dangsan_doors, dangsan_station};
 use super::geumjeong::geumjeong_station;
 use super::dobong::jangam_station;
@@ -5114,11 +5114,25 @@ pub(super) fn catenary_beside(
             let under_hall = c.line.code == "Kg" && st.stop.code == "D19" && d - a < 14.26;
             let soffit = if under_hall { 6.46 } else if hub { yongsan_ceiling((d - st.d) * c.dir) } else { 0. };
             let mut seen: Vec<f64> = vec![];
-            for x in roads {
-                if seen.contains(&x) {
+            // 월곶(52917), 소래포구(27797), 호구포(377), 원인재(27861), 산본(19357), 수리산(556), 영종(44844), 광교(46511)에서는 두 선로가
+            // 가운데에 내린 기둥 하나에 매달린다.
+            let shared = if matches!(&*st.stop.name, "월곶" | "소래포구" | "호구포" | "원인재" | "산본" | "수리산" | "영종" | "광교") {
+                let mut sorted = roads.clone();
+                js::sort_by(&mut sorted, |p, q| p - q);
+                drop_pairs(&sorted)
+            } else {
+                vec![]
+            };
+            for road in roads {
+                if seen.contains(&road) {
                     continue;
                 }
-                seen.push(x);
+                seen.push(road);
+                let pair = shared.iter().find(|p| p.contains(&road)).copied();
+                if pair.is_some_and(|p| p[0] != road) {
+                    continue;
+                }
+                let x = pair.map_or(road, |[p, q]| (p + q) / 2.);
                 let t = if galmae {
                     2. * (x - left - 0.83) / (right - left - 1.66) - 1.
                 } else {
@@ -5146,7 +5160,12 @@ pub(super) fn catenary_beside(
                 }
                 b.box_(Mat::BASE, d, x, (top + hanger) / 2., 0.09, hanger - top, 0.12, 0x757f7f);
                 b.box_(Mat::STEEL, d, x, top + 0.093, 0.52, 0.086, 0.37, 0x8b9294);
-                suspension(b, d, x, if x < (min + max) / 2. { -1. } else { 1. }, top, None);
+                if let Some([p, q]) = pair {
+                    b.box_(Mat::STEEL, d, x, top, 1.5, 0.11, 0.3, 0x797f81);
+                    double_cantilever(b, d, p, q, top);
+                } else {
+                    suspension(b, d, x, if x < (min + max) / 2. { -1. } else { 1. }, top, None);
+                }
             }
         },
     );

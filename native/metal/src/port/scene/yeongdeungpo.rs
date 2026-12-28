@@ -9,7 +9,7 @@ use crate::lines::{mix, smoothstep};
 use crate::seoul::map::l1::{reference, seen, six};
 use crate::material::{mat, Mat};
 use crate::scene::ballast::{TrackBeds, ballast, concrete_tie, line_one_sleeper};
-use crate::scene::catenary::{strung, supports_on, suspension};
+use crate::scene::catenary::{double_cantilever, drop_pairs, strung, supports_on, suspension};
 use crate::scene::geometry::{tint, Batch, Sweep, HALF, P, PI, WHITE};
 use crate::scene::open_station::Apron;
 use crate::scene::props::placing::platform::{Column, Columns, machine_row_along};
@@ -349,7 +349,18 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
         let (me, s) = place(d);
         let wires = sidings().iter().filter(|t| t.wired && t.reaches(s));
         let wires: Vec<f64> = wires.map(|t| (t.side(s) - road(me, s)) * c.dir).collect();
+        // 이웃한 두 선로는 빔에서 내린 기둥 하나에 함께 매달린다(24545).
+        let mut live: Vec<f64> = axes.iter().chain(&wires).copied().collect();
+        js::sort_by(&mut live, |p, q| p - q);
+        live.dedup_by(|p, q| js::abs(*p - *q) < 0.05);
+        let pairs = drop_pairs(&live);
+        for [near, far] in &pairs {
+            double_cantilever(b, d, *near, *far, 6.63);
+        }
         for (i, &x) in axes.iter().chain(&wires).enumerate() {
+            if pairs.iter().flatten().any(|q| js::abs(q - x) < 0.05) {
+                continue;
+            }
             if axes.iter().take(i.min(ROADS)).any(|q| js::abs(q - x) < 0.05) && !own(i) {
                 continue;
             }

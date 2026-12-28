@@ -1,4 +1,5 @@
 //! src/scene/gwangmyeong.ts
+use crate::scene::wire_height::wire_height;
 use crate::canvas::{canvas_map, css, Font, Pen, Stack};
 use crate::course::Platform;
 use crate::js;
@@ -7,6 +8,8 @@ use crate::material::{mat, Mat};
 use crate::scene::geometry::{Batch, Sweep, HALF, P, PI, WHITE as NO_TINT};
 use crate::scene::open_station::{Apron, Bench};
 use crate::scene::ballast::ballast;
+use crate::scene::catenary::Overhead;
+use crate::scene::catenary_parts::{Glaze, Lod, Site, arm};
 use crate::scene::gwangmyeong_shell as shell;
 use crate::scene::gwangmyeong_yard::{CENTRE, MESSENGER, MOUTHS, PLACES, WIDTH, WIRE, axis, headwall, sides, terminal, zigzag};
 use crate::scene::boarding::Pose;
@@ -123,10 +126,24 @@ fn track_hall(b: &Batch, &Layout { start, end, center, tracks }: &Layout) {
     hall_wires(b, &Layout { start, end, center, tracks });
 }
 
+// 6번 셔틀의 긴 가로봉은 1번 고속선의 팔 위를 지난다. 기둥에서 곧장 내려가면
+// 고속선의 경사관과 드로퍼를 꿰므로, 6번 쪽 끝에서만 비스듬히 내려 건다.
+// 가로봉 높이와 끝에서 물린 거리는 모형의 여유로 정한 추정치다.
+fn plain_arm(q: f64, a: f64, west_shuttle: bool) -> (f64, [f64; 2], [f64; 2]) {
+    if west_shuttle {
+        let bar = 6.63;
+        // 애자 아랫면은 조가선에 그대로 물리고 윗면만 가로봉과 함께 올린다.
+        let (bottom, top) = (6.185, bar + 0.025);
+        (bar, [a - (a - q).signum() * 1.4, bar], [(bottom + top) / 2., top - bottom])
+    } else {
+        (6.48, [q, 5.9], [6.345, 0.32])
+    }
+}
+
 pub fn hall_wires(b: &Batch, &Layout { start, end, center, tracks }: &Layout) {
     // Twin cantilevers spring from the island edges and the centre barriers.
     let shuttle = |x: f64| x == tracks[0] || x == tracks[7];
-    let height = |x: f64| if shuttle(x) { b.course.line.train.wire } else { WIRE };
+    let height = |x: f64| if shuttle(x) { wire_height(&b.course, center) } else { WIRE };
     // 고속선의 전선은 기둥마다 좌우로 비켜 걸리고 그 사이를 곧게 지난다. 홀의 두 끝에서는 터널의
     // 전선과 가운데에서 만난다. 셔틀의 전선은 본선의 것을 그대로 잇는다.
     let west = if tracks[0] < tracks[7] { 1. } else { -1. };
@@ -175,8 +192,10 @@ pub fn hall_wires(b: &Batch, &Layout { start, end, center, tracks }: &Layout) {
         let x = tracks[i as usize];
         let y = tracks[(i + 1.) as usize];
         let side = js::sign(y - x);
+        // 셔틀과 그 옆 선로를 드는 기둥은 둘의 사이에 선다(24779, 26505). 서쪽의 두 선로는 지도에서 3 m밖에 떨어져 있지
+        // 않아 기둥이 들어가지 않으므로 승강장 쪽에 남긴다.
         let q = if i == 0. {
-            y + side * 3.39
+            (x + y) / 2.
         } else {
             if i == 6. {
                 x - side * 3.39
@@ -188,18 +207,26 @@ pub fn hall_wires(b: &Batch, &Layout { start, end, center, tracks }: &Layout) {
             let d = center + j * 30.;
             b.pole(Mat::BASE, d, q, 3.25, 0.105, 6.94, 0x919495);
             for a in [x, y] {
-                let (h, a) = (height(a), held(a, j));
-                b.rod(Mat::STEEL, b.coord(d, q, 6.48), b.coord(d, a, 6.48), 0.054, 0x858483, 0.095);
-                let roll = if a == tracks[0] || a == tracks[7] { b.frame(d).roll * b.course.layout_sign(d) } else { 0. };
+                let (h, a, fast) = (height(a), held(a, j), !shuttle(a));
+                let roll = if fast { 0. } else { b.frame(d).roll * b.course.layout_sign(d) };
+                let (at, y) = (a - h * js::sin(roll), h * js::cos(roll));
+                let p = Overhead { axis: a, x: at, y, top: 6.19, feed: a, height: h, return_x: a, return_y: h, paired: false };
+                let (site, root) = (Site { b, d, lod: Lod::Near }, q + js::sign(a - q) * 0.1);
+                // 가운데의 고속 선로만 고속용 팔로 짐작했다. 셔틀의 휘는 팔은 26505에서 보인다.
+                if fast && i != 0. && arm::high_speed(&site, &p, root, 6.7, 0., Glaze::Ac) || arm::cantilever(&site, &p, root, 6.7, 0., Glaze::Ac) {
+                    continue;
+                }
+                let (bar, [sx, sy], [cy, height]) = plain_arm(q, a, i == 6. && !fast);
+                b.rod(Mat::STEEL, b.coord(d, q, bar), b.coord(d, a, bar), 0.054, 0x858483, 0.095);
                 b.rod(
                     Mat::STEEL,
-                    b.coord(d, q, 5.9),
-                    b.coord(d, a - h * js::sin(roll), h * js::cos(roll) + 0.011),
+                    b.coord(d, sx, sy),
+                    b.coord(d, at, y + 0.011),
                     0.026,
                     0x888688,
                     0.,
                 );
-                b.box_(Mat::RUBBER, d, a, 6.345, 0.11, 0.32, 0.115, 0x6c5948);
+                b.box_(Mat::RUBBER, d, a, cy, 0.11, height, 0.115, 0x6c5948);
             }
         }
     }
@@ -875,6 +902,53 @@ pub fn gwangmyeong_station(b: &Batch, st: &Platform, _aprons: &[Apron], labels: 
         (part.d, part.x) = line(part.d, part.x);
         if up {
             (part.rx, part.rz) = (-part.rx, -part.rz);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::catenary_parts::arm::Bracket;
+
+    #[test]
+    fn west_shuttle_stay_starts_beyond_the_fast_arm_and_dropper() {
+        for dir in [1., -1.] {
+            let tracks = gwangmyeong_layout(0., dir).tracks;
+            let (q, a) = (tracks[6] - dir * 3.39, tracks[7]);
+            let (bar, [sx, sy], _) = plain_arm(q, a, true);
+            assert_eq!(sy, bar);
+            assert!((a - sx) * dir > 1.3);
+            for j in -7..=7 {
+                let x = tracks[6] + dir * zigzag(f64::from(j));
+                // The old stay went through the dropper and the rising tube.
+                let old = |u: f64| 5.9 + (4.611 - 5.9) * (u - q) / (a - q);
+                assert!(old(q + dir * 0.1) > WIRE - 0.17);
+                assert!(old(x) > WIRE && old(x) < 6.19);
+                // The whole new stay is on the shuttle side of both, including the clamps.
+                assert!((sx - x) * dir - 0.026 - 0.044 > 1.3);
+            }
+        }
+    }
+
+    #[test]
+    fn west_shuttle_bar_clears_the_upper_joint_and_keeps_both_ends_attached() {
+        // Corner radius of the rectangular bar bounds every rotation of its section.
+        let radius = 0.054_f64.hypot(0.095 / 2.);
+        for dir in [1., -1.] {
+            let tracks = gwangmyeong_layout(0., dir).tracks;
+            let (q, a) = (tracks[6] - dir * 3.39, tracks[7]);
+            let (bar, _, [cy, height]) = plain_arm(q, a, true);
+            assert!(bar + radius < 3.25 + 6.94 / 2.);
+            assert!(cy - height / 2. < 6.19 && cy + height / 2. > bar);
+            for j in -7..=7 {
+                let x = tracks[6] + dir * zigzag(f64::from(j));
+                let p = Overhead { axis: x, x, y: WIRE, top: 6.19, feed: x, height: WIRE, return_x: x, return_y: WIRE, paired: false };
+                let [_, high] = arm::mounting_heights(&p, q + dir * 0.1, 6.7, 0., Glaze::Ac, Bracket::HighSpeed).unwrap();
+                assert!(bar - radius > high + Glaze::Ac.radius() + 0.020);
+            }
+            let east = (tracks[0] + tracks[1]) / 2.;
+            assert_eq!(plain_arm(east, tracks[0], false), (6.48, [east, 5.9], [6.345, 0.32]));
         }
     }
 }

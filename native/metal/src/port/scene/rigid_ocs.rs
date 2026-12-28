@@ -1,4 +1,5 @@
 //! `src/scene/rigid-ocs.ts`.
+use super::wire_height::wire_height;
 use super::catenary_types::{k_line, number};
 use super::catenary::{round_the_circle, wire_joins};
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep};
@@ -258,13 +259,13 @@ fn seats(c: &Course, a: f64, z: f64, axis: Axis, grid: [f64; 2]) -> Vec<(f64, f6
 /// 겹친 두 줄을 잇는 고리꼴 전선.
 fn loops(b: &Batch, a: f64, z: f64, axis: Axis, grid: [f64; 2]) {
     let c = b.course.clone();
-    let h = c.line.train.wire;
     let laps = handovers(&c);
     for &m in &laps[laps.partition_point(|m| *m < a)..] {
         if m >= z {
             break;
         }
         let ends = [-1e-3, 1e-3].map(|e| Bar::around(&c, m + e).at(&c, m, axis, grid));
+        let h = wire_height(&c, m);
         let roll = b.frame(m).roll * c.layout_sign(m);
         let at = |t: f64| {
             let (x, up) = (mix(ends[0], ends[1], t), h + 0.13 + 0.26 * js::sin(js::PI * t));
@@ -279,7 +280,7 @@ fn loops(b: &Batch, a: f64, z: f64, axis: Axis, grid: [f64; 2]) {
 /// 한 줄의 가운데를 천장에 비스듬히 매어 흐르지 않게 한다. 설비시설지침의 강체 흐름방지장치이고 꼴은 추정이다.
 fn held_still(b: &Batch, a: f64, z: f64, axis: Axis, grid: [f64; 2], top: &dyn Fn(f64, f64) -> f64) {
     let c = b.course.clone();
-    let h = c.line.train.wire;
+    let h = wire_height(&c, (a + z) / 2.);
     for (bar, _, _) in bars(&c, a, z) {
         let [from, to] = bar.ends;
         // 받침 사이의 가운데에 둔다.
@@ -324,7 +325,7 @@ fn conductor(b: &Batch, a: f64, z: f64, axis: Axis, grid: [f64; 2], color: u32, 
 }
 fn r_bar(b: &Batch, a: f64, z: f64, axis: Axis, roof: f64, ceiling: Option<Ceiling>) {
     let c = b.course.clone();
-    let h = c.line.train.wire;
+    let h = wire_height(&c, (a + z) / 2.);
     let grid = [10., 0.];
     loops(b, a, z, axis, grid);
     if let Some(ceiling) = ceiling {
@@ -384,7 +385,7 @@ fn r_bar(b: &Batch, a: f64, z: f64, axis: Axis, roof: f64, ceiling: Option<Ceili
 /// 교류 구간의 굴은 모두 R형으로 본다. 수인분당선과 신분당선 말고는 추정이다.
 pub fn tunnel_ocs(b: &Batch, a: f64, z: f64, axis: Axis, roof: f64, ceiling: Ceiling) {
     let c = b.course.clone();
-    let h = c.line.train.wire;
+    let h = wire_height(&c, (a + z) / 2.);
     if !direct(&c, (a + z) / 2.) {
         r_bar(b, a, z, axis, roof, Some(ceiling));
         return;
@@ -444,7 +445,7 @@ pub fn rigid_ocs(b: &Batch, a: f64, z: f64, axis: Axis, roof: f64) -> bool {
     }
     let Some(section) = section_at(&c, mid) else { return false };
     let station = &c.stations[section.station];
-    let h = c.line.train.wire;
+    let h = wire_height(&c, (a + z) / 2.);
     let airport = c.line.code == "Ke";
     let outside = !airport && !c.tunnel(mid);
     // A fixed grid around the station keeps clips unique across streamed cells.

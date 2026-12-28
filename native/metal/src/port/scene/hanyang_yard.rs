@@ -1,4 +1,5 @@
 //! src/scene/hanyang-yard.ts
+use crate::scene::wire_height::wire_height;
 use crate::scene::catenary::strung;
 use super::geometry::*;
 use super::way::{gap_at, siding_at};
@@ -202,7 +203,7 @@ pub fn hanyang_yard(b: &Batch, st: &Platform) {
             b.box_(Mat::PAINT, end, axis(end), 0.87, 2.28, 0.24, 0.34, 0xc34e2f);
             continue;
         }
-        let h = c.line.train.wire;
+        let h = wire_height(c, (a + z) / 2.);
         let taut = |d: f64| strung(c, d, &axis);
         for y in [h, h + 0.82] {
             b.sweep_with(

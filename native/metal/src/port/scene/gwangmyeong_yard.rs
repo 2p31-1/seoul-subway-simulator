@@ -8,6 +8,7 @@
 //! commons.wikimedia.org/wiki/File:Busan-bound_KTX_emerging_from_Gwangmyeong_Station's_northern_tunnel.JPG,
 //! the bores in the north the section of the 광명터널 in 지하구조물 순례 (한국터널공학회지 9-4).
 //! Levels and the length of the open boxes are estimates.
+use crate::scene::wire_height::wire_height;
 use super::geometry::{Batch, P, P3, PI, Sweep};
 use super::season::turf;
 use super::seoul_tunnel::{Dress, dress_wall};
@@ -432,7 +433,7 @@ fn contact(low: f64, i: usize, t: f64) -> f64 {
     mix(low, WIRE, smoothstep(0.5, 4., (road(i, t) - road(lead, t)).abs()))
 }
 fn wires(b: &Batch, i: usize, a: f64, z: f64) {
-    let low = b.course.line.train.wire;
+    let low = wire_height(&b.course, (a + z) / 2.);
     let mut from = a;
     while from < z - 1e-6 {
         let span = span_at(i, js::min((from + z) / 2., from + 1e-3), low);

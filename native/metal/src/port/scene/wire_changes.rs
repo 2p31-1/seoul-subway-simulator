@@ -74,7 +74,8 @@ fn clear(c: &Course, i: f64, [before, after]: [i32; 2]) -> bool {
     if c.track.han.as_ref().is_some_and(|h| near(js::min(h.yongsan, h.noryangjin) - 700., js::max(h.yongsan, h.noryangjin) + 700.)) {
         return false;
     }
-    if c.line.code.starts_with("K1") && ["139", "140", "141"].contains(&&*c.nearest(d).stop.code) {
+    // 가닥이 묶이는 양 끝의 전주도 그 구내의 것이 아니어야 한다. 신길의 남쪽에서 한쪽 끝이 영등포의 받침에 걸려 묶이지 않았다.
+    if c.line.code.starts_with("K1") && [a, d, z].iter().any(|&d| ["139", "140", "141"].contains(&&*c.nearest(d).stop.code)) {
         return false;
     }
     let gap = gap_at(c, d);

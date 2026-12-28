@@ -1,5 +1,6 @@
 //! `src/scene/catenary-types.ts`.
-use super::gyeongbu_masts::{self, laced_portals};
+use super::catenary::{ORIGIN, numbered_at, span};
+use super::gyeongbu_masts::{self, drop_posts, laced_portals};
 use super::turnout::platform_reach;
 use crate::course::Course;
 use crate::js;
@@ -80,7 +81,7 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
         if (id.starts_with("P14") || id.starts_with("P15")) && st.track.parallel && !gyeongbu_masts::under_road(c, d) {
             return Crossbeam;
         }
-        if laced_portals(c, d) {
+        if laced_portals(c, d) || gyeongbu_masts::seoul_portals(c, d) {
             return Crossbeam;
         }
         if n >= 142. && n <= 161. {
@@ -91,20 +92,18 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
         if n >= 107. && n <= 112. {
             return Lattice;
         }
+        // 탕정(45401, 45403)은 선로마다 격자 외기둥이고, 배방(538, 5298)은 승강장 옆만 보여 그 밖은 양옆 역에서 짐작했다.
         // Janghang line: laced masts at Asan (26867) and Onyangoncheon (26868), and
         // trusses on round tubes at Sinchang (26870, 26871), up to half way to the next station.
-        if LACED && !WEB_LOOK && matches!(id, "P172" | "P176") && !under_road(c, d) {
-            return Lattice;
-        }
-        // Laced masts and a frame for the feeder past the platforms of Singil (41125, 41124, 27302).
-        if LACED && !WEB_LOOK && id == "138" && !under_road(c, d) {
+        if LACED && !WEB_LOOK && matches!(id, "P172" | "P173" | "P174" | "P176") && !under_road(c, d) {
             return Lattice;
         }
         if LACED && !WEB_LOOK && id == "P177" {
             return Tube;
         }
-        // Laced masts at Bosan (19542), Dobong (21184, 21303), Banghak (27050) and Wolgye (26745).
-        if LACED && !WEB_LOOK && matches!(id, "102" | "114" | "115" | "118") && !under_road(c, d) {
+        // Laced masts at Bosan (19542), Dobong (21184, 21303), Banghak (27050), Wolgye (26745) and
+        // Sinimun (27190).
+        if LACED && !WEB_LOOK && matches!(id, "102" | "114" | "115" | "118" | "121") && !under_road(c, d) {
             return Lattice;
         }
         if n >= 113. && n <= 123. || id.starts_with('P') {
@@ -115,7 +114,16 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
     // The Ansan corridor is shared by Lines 4 and Suin–Bundang.
     // Xb9Mz3hb3k0 1570 s, Rtw5IQgPVdw 560/805 s, y1SC3C0GhiI 1180 s.
     if line == "K4" && n >= 443. || line == "Kd" && number(id.get(1..).unwrap_or("")) >= 251. {
-        return if open { Concrete } else { Low };
+        return match suburban(c, d) {
+            _ if !open => Low,
+            Some(kind) if LACED && !WEB_LOOK => kind,
+            _ => Concrete,
+        };
+    }
+    // 야목(28726, 26342)은 둥근 강관, 죽전(24893, 28194)은 격자 기둥이다. 어천은 야목과 같다고 짐작했다. 대곡(27526)과
+    // 능곡(18733)의 서해선도 둥근 강관이다.
+    if let Some(kind) = suburban(c, d).filter(|_| LACED && !WEB_LOOK && open && !under_road(c, d)) {
+        return kind;
     }
     // Laced masts past the platforms of Cheongnyangni (26873, 26874, 24149), Sangbong (41773, 41774,
     // 41778) and Gaehwa (3243). The photographs do not reach the middle of the way to the next stations.
@@ -126,6 +134,11 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
         _ => false,
     };
     if LACED && !WEB_LOOK && open && laced && !under_road(c, d) {
+        return Lattice;
+    }
+    // 인천1호선 계양(41303, 43313)은 빔 위의 틀 둘이 급전선을 들고, 기둥은 `solid_columns`다. 귤현(25234)은 격자 기둥이고
+    // 급전선의 자리는 그 사진에 보이지 않는다.
+    if LACED && !WEB_LOOK && open && line == "Ka" && matches!(id, "I110" | "I111") {
         return Lattice;
     }
     if open && tube_portal(c, d) {
@@ -159,9 +172,20 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
     if line == "Ke" && open && !c.track.water.iter().flatten().any(|&[a, z]| a <= d && d <= z) {
         return Airport;
     }
+    // 신내의 역 밖은 선로 하나 옆에 밝은 회색의 강재 외기둥이 선다(45529, 45530, 45527, 2019년).
+    if !WEB_LOOK && line == "K6" && id == "648" && open {
+        return Tube;
+    }
     // Namwirye, the open stretch of Line 8: laced masts and beams with square
     // feeder frames on top (photographs 43440, 43472 and 7935).
     if !WEB_LOOK && line == "K8" && open {
+        return Lattice;
+    }
+    // 건대입구(28012), 강변(27345), 당산철교(27748), 동호대교(28045), 상계(21516)에서는 격자 기둥이 선로마다 따로 선다.
+    if LACED && !WEB_LOOK && open && single_stretch(c, d) && !under_road(c, d) {
+        return Lattice;
+    }
+    if LACED && !WEB_LOOK && open && raised_feeders(c, d) && !under_road(c, d) {
         return Lattice;
     }
     // Elevated Line 2 and Seoul Metro Line 3, gPu-4oOsXZc 80 s and
@@ -172,19 +196,117 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
     Low
 }
 
-/// `false` gives the masts past Cheongnyangni, Sangbong, Gaehwa and Singil, and those from Asan to
+/// `false` gives the masts past Cheongnyangni, Sangbong and Gaehwa, and those from Asan to
 /// Sinchang, the kind of the rest of the way.
 const LACED: bool = true;
 /// Middles of the road bridges and the footbridge over the lines beside the stations with laced
 /// masts, in the metres of the street map: two at Hoegi's side of Cheongnyangni, one towards
-/// Wangsimni, two between Onyangoncheon and Baebang, and the two lanes at Yeongdeungpo's side of
-/// Singil, 14 m apart, as one.
-const ROADS_OVER: [[f64; 2]; 6] = [[6281., -1756.], [6535., -2157.], [5602., -639.], [3589., 87572.], [4128., 87906.], [-5421., 5417.5]];
+/// Wangsimni, and two between Onyangoncheon and Baebang. 그 뒤는 어천과 야목 둘레의 길과 고속선 열, 죽전의 보도교 둘,
+/// 동호대교 남쪽의 고가 둘, 성수지선의 철교와 길과 보도교, 도봉산의 보도교다. 수인선이 넘는 것인지 밑으로 지나는 것인지 가리지 않고 모두 넣었다.
+#[rustfmt::skip]
+const ROADS_OVER: [[f64; 2]; 23] = [
+    [6281., -1756.], [6535., -2157.], [5602., -639.], [3589., 87572.], [4128., 87906.],
+    [-8307., 33831.], [-8101., 34003.], [-7065., 34631.], [-4903., 35437.], [-4650., 35483.], [-3558., 35683.], [-2404., 36048.],
+    [-2390., 36051.], [-10906., 31564.], [-10757., 30849.], [11443., 26776.], [11444., 26708.], [4257., 4069.], [4434., 4272.],
+    [5656., -732.], [6147., -356.], [6626., 1467.], [6130., -13550.],
+];
 /// Such a deck may lie as low as 6.85 m over the rails, under the 7.5 m of the laced masts. Two
 /// spans either way keep the kind of mast from before, so that the feeder is down in time.
 fn under_road(c: &Course, d: f64) -> bool {
     let p = c.frame(d);
     ROADS_OVER.iter().any(|[x, z]| js::hypot(&[p.x - x, p.z - z]) < 70.)
+}
+
+/// 안산선, 수인분당선, 서해선의 역 둘레에서 사진으로 본 기둥의 꼴. 446~454의 가운데 넷(447, 448, 453, 454)과 달월, 인천논현,
+/// 연수는 양옆의 역에서 짐작했다. 안산선은 2013년까지의 사진에서는 격자였고 2020년 뒤의 사진에서는 강관이다.
+fn suburban(c: &Course, d: f64) -> Option<SupportType> {
+    use SupportType::{Lattice, Tube};
+    let id = c.nearest(d).stop.code.as_str();
+    match &*c.line.code {
+        "K4" => match number(id) as i32 {
+            443..=445 | 455 | 456 => Some(Lattice),
+            446..=454 => Some(Tube),
+            _ => None,
+        },
+        "Kd" => match k_number(id)? {
+            233 | 257 | 258 => Some(Lattice),
+            248 | 249 | 251..=256 | 259..=267 => Some(Tube),
+            _ => None,
+        },
+        "Ki" if matches!(id, "S11" | "S12") => Some(Tube),
+        _ => None,
+    }
+}
+/// 승강장 옆의 문형이 네모 살 기둥이 아닌 곳. 급전선의 높이는 그대로다. 한남(19666), 응봉(26740), 상봉(28843), 인천(27324)은
+/// 배방(538), 개화(39367, 7343)는 격자, 개봉(26752), 동인천(244), 동두천(25642), 전곡(28756), 평내호평(52879), 가평(26912), 경강선(19801, 682)은 둥근 강관이다.
+pub(super) fn platform_columns(c: &Course, d: f64) -> Option<SupportType> {
+    if WEB_LOOK {
+        return None;
+    }
+    if drop_posts(c, d) || &*c.line.code == "Kh" {
+        return Some(SupportType::Tube);
+    }
+    match &*c.nearest(d).stop.code {
+        "K113" | "K115" | "K120" | "161" | "P174" | "901" => Some(SupportType::Lattice),
+        "143" | "160" | "101" | "100-2" | "P128" | "P134" => Some(SupportType::Tube),
+        _ => suburban(c, d),
+    }
+}
+/// 두 선로를 문형 하나가 건너는 역 둘레: 보산(19542), 가능(26459), 창동(25908), 월계(26745), 석계(26464), 신이문(27190),
+/// 회기(25953, 21560), 응봉(28832), 양정(28033), 청평(18913), 굴봉산(27263), 남춘천(26914). 회기는 세 노선이 같다.
+pub(super) fn pair_portals(c: &Course, d: f64) -> bool {
+    !WEB_LOOK && (daegok_mains(c, d)
+        || matches!(
+            &*c.nearest(d).stop.code,
+            "102" | "109" | "116" | "118" | "120" | "121" | "123" | "K115" | "K118" | "K125" | "P132" | "P135" | "P139"
+        ))
+}
+/// 대곡 승강장 밖에서 가운데 두 본선을 건너는 문형. 둥근 기둥에 강관 한 가닥이 걸린다(44190). 승강장 옆은 트러스다(24872).
+/// 어느 쪽 끝을 찍은 것인지 몰라 두 쪽을 같게 두었다.
+fn daegok_mains(c: &Course, d: f64) -> bool {
+    let st = c.nearest(d);
+    c.line.code.starts_with("Kc") && st.stop.code == "K322" && js::abs(d - st.d) > platform_reach(c, st, d - st.d) + 20.
+}
+/// 전주가 살을 엮은 것이 아니라 속 찬 H형강인 역 둘레: 세마(52912, 52853), 평택(25519), 직산(18860, 34323), 계양(41303,
+/// 43313), 서빙고(19663), 창동(25908), 석계(26464), 회기(25953). 평택은 확실하지 않다. 역 사이가 같은지는 모른다.
+pub(super) fn solid_columns(c: &Course, d: f64) -> bool {
+    !WEB_LOOK && matches!(&*c.nearest(d).stop.code, "P158" | "P165" | "P167" | "I110" | "K112" | "116" | "120" | "123" | "K118")
+}
+/// 2, 3, 4호선에서 두 선로의 바깥에 전주가 하나씩 서는 구간. 역과 역 사이까지 같다는 것은 짐작이다.
+fn single_stretch(c: &Course, d: f64) -> bool {
+    let st = c.nearest(d);
+    let toward = |code: &str| c.stations.iter().any(|s| s.stop.code == code && (s.d - st.d) * (d - st.d) > 0. && js::abs(s.d - st.d) < 3500.);
+    match (&*c.line.code, &*st.stop.code) {
+        ("K2", "212" | "213" | "214" | "215") | ("K4", "409" | "410" | "411" | "412") => true,
+        ("K2", "237") => toward("238"),
+        ("K2", "238") => toward("237"),
+        ("K3", "335") => toward("336"),
+        ("K3", "336") => toward("335"),
+        _ => false,
+    }
+}
+/// 급전선을 빔 위의 틀에 매단 문형이 서는 역 둘레: 용답(26597), 신답(138), 신대방(27397), 지축(55385), 동작(47223),
+/// 도봉산(28240). 승강장 옆은 지붕과의 간격을 확인하지 못해 넣지 않는다. 옆 역까지의 가운데에서 바뀌는 것은 짐작이다.
+fn raised_feeders(c: &Course, d: f64) -> bool {
+    let line = c.line.code.get(..2).unwrap_or("");
+    matches!((line, &*c.nearest(d).stop.code), ("K2", "211-1" | "211-2" | "231") | ("K3", "319") | ("K4", "431") | ("K7", "710"))
+}
+/// 두 선로의 급전선이 내린 기둥 위의 좁은 틀 하나에 함께 걸리는 곳. 지축(55385)의 틀은 약 1.3 m다. 도봉산(28240)과
+/// 동작(47223)에서는 선로마다 틀이 하나씩이다.
+pub(super) fn feeders_together(c: &Course, d: f64) -> bool {
+    LACED && !WEB_LOOK && matches!(c.line.code.get(..2), Some("K2" | "K3")) && raised_feeders(c, d)
+}
+/// 문형인데도 팔이 양쪽 기둥에서 나오는 곳: 당산(177)과 동작(47223).
+pub(super) fn arms_from_masts(c: &Course, d: f64) -> bool {
+    !WEB_LOOK && matches!((&*c.line.code, &*c.nearest(d).stop.code), ("K2", "237" | "238") | ("K4", "431"))
+}
+/// 그 구간의 전주가 단독주인지. 당산철교에서는 다섯에 하나쯤 문형이 섞인다(27748). 몇 번째인지는 모른다.
+pub(super) fn single_masts(c: &Course, d: f64) -> bool {
+    if WEB_LOOK || !single_stretch(c, d) || under_road(c, d) {
+        return false;
+    }
+    let mixed = matches!(&*c.nearest(d).stop.code, "237" | "238");
+    !(mixed && js::round((numbered_at(c, d) - ORIGIN) / span(c)) % 5. == 0.)
 }
 
 /// The three digits of a code such as `K118`.
@@ -194,8 +316,14 @@ fn k_number(id: &str) -> Option<u32> {
 /// Jungang line from Dosim to Jipyeong: one steel tube spans the roads instead
 /// of a truss (photographs 25830, 427, 28750, 25296 and 1970, Dosim itself is
 /// an assumption). So it does at Korea Aerospace University (27187), Neunggok
-/// (27940, 41497), Ilsan (46879) and Uncheon (31404).
+/// (27940, 41497), Ilsan (46879) and Uncheon (31404). 서해선의 능곡도 같다(18733).
 pub fn tube_portal(c: &Course, d: f64) -> bool {
+    if !WEB_LOOK && &*c.line.code == "Ki" && c.nearest(d).stop.code == "S12" {
+        return true;
+    }
+    if !WEB_LOOK && daegok_mains(c, d) {
+        return true;
+    }
     c.line.code.starts_with("Kc") && k_number(&c.nearest(d).stop.code).is_some_and(|n| matches!(n, 127..=138 | 318 | 321 | 326 | 336))
 }
 
@@ -222,7 +350,7 @@ mod tests {
         for dir in [1.0_f64, -1.0_f64] {
             let (plan, tracks) = departure(&data, "K1S", 0, dir, None, None);
             let c = Course::new(&plan.line, dir, &tracks);
-            for (code, seen) in [("P172", SupportType::Lattice), ("P176", SupportType::Lattice), ("P177", SupportType::Tube)] {
+            for (code, seen) in [("P172", SupportType::Lattice), ("P173", SupportType::Lattice), ("P176", SupportType::Lattice), ("P177", SupportType::Tube)] {
                 let st = c.stations.iter().find(|s| s.stop.code == code).unwrap();
                 let want = if WEB_LOOK { SupportType::Concrete } else { seen };
                 let kinds: Vec<_> = (0_i32..80)
@@ -248,10 +376,9 @@ mod tests {
             ("Kf", &["K117", "K120"], "K118"),
             ("Kd", &["K209"], "K210"),
             ("K9", &["901"], "902"),
-            ("K1", &["138"], "137"),
+            ("Ka", &["I110", "I111"], "I109"),
             ("K1", &["102"], "103"),
-            ("K1", &["114", "115", "118"], "113"),
-            ("K1S", &["138"], "137"),
+            ("K1", &["114", "115", "118", "121"], "113"),
         ] {
             for dir in [1.0_f64, -1.0_f64] {
                 let start = if dir > 0. { 0 } else { data.route(line).stops.len() - 1 };
@@ -276,6 +403,44 @@ mod tests {
         }
     }
 
+    /// 사진으로 본 역 둘레의 꼴. 두 방향이 같다.
+    #[test]
+    fn suburban_and_viaduct_masts_are_of_the_kinds_in_the_photographs() {
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for (line, code, kind) in [
+            ("K4", "443", SupportType::Lattice),
+            ("K4", "450", SupportType::Tube),
+            ("K4", "455", SupportType::Lattice),
+            ("K4", "410", SupportType::Lattice),
+            ("Kd", "K233", SupportType::Lattice),
+            ("Kd", "K249", SupportType::Tube),
+            ("Kd", "K264", SupportType::Tube),
+            ("K2", "214", SupportType::Lattice),
+            ("K2", "231", SupportType::Lattice),
+            ("K2S", "211-1", SupportType::Lattice),
+            ("K3", "319", SupportType::Lattice),
+            ("K4", "431", SupportType::Lattice),
+            ("K7", "710", SupportType::Lattice),
+        ] {
+            for dir in [1.0_f64, -1.0_f64] {
+                let start = if dir > 0. || line == "K2" { 0 } else { data.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&data, line, start, dir, None, None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                let st = c.stations.iter().find(|s| s.stop.code == code).unwrap();
+                let kinds: Vec<_> = (0_i32..160)
+                    .map(|i| st.d + f64::from(i - 80) * 25.)
+                    .filter(|d| *d > 0. && *d < c.length && c.nearest(*d).stop.code == code && !c.tunnel(*d))
+                    .filter(|d| js::abs(d - st.d) > platform_reach(&c, st, d - st.d) + 20. && !under_road(&c, *d))
+                    .map(|d| support_type(&c, d))
+                    .collect();
+                assert!(!kinds.is_empty() && kinds.iter().all(|k| *k == kind), "{line} {dir} {code} {kinds:?}");
+            }
+        }
+    }
+
     /// The masts on both sides of a road over the line are of the kind from before.
     #[test]
     fn no_laced_masts_stand_under_the_roads_over_the_line() {
@@ -285,8 +450,6 @@ mod tests {
             ("Kd", &ROADS_OVER[2..3], SupportType::Low),
             ("Kf", &ROADS_OVER[..2], SupportType::Tube),
             ("K1S", &ROADS_OVER[3..5], SupportType::Concrete),
-            ("K1", &ROADS_OVER[5..], SupportType::Low),
-            ("K1S", &ROADS_OVER[5..], SupportType::Low),
         ] {
             for dir in [1.0_f64, -1.0_f64] {
                 let start = if dir > 0. { 0 } else { data.route(line).stops.len() - 1 };

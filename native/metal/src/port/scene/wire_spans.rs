@@ -29,8 +29,15 @@ fn least_radius(span: f64) -> f64 {
     if span > 45. { 1000. } else { 300. }
 }
 
+// 이음 너머 받침도 한 바퀴 안의 같은 단면에서 잰다. 전주 번호와 경간 길이를
+// 셀 때 쓰는 연속 거리는 그대로 둔다.
+fn on_lap(c: &Course, d: f64) -> f64 {
+    if (d < 0. || d >= c.length) && c.length > 0. && c.closed_circuit() { d.rem_euclid(c.length) } else { d }
+}
+
 /// 거리 `d`에서 옆으로 `x`인 자리의 평면 좌표.
 pub(super) fn point(c: &Course, d: f64, x: f64) -> [f64; 2] {
+    let d = on_lap(c, d);
     let (p, sign) = (c.frame(d), c.layout_sign(d));
     // 배치의 옆 거리를 `geometry::coord`처럼 땅으로 옮긴다.
     let x = p.onto(x * sign);
@@ -38,6 +45,7 @@ pub(super) fn point(c: &Course, d: f64, x: f64) -> [f64; 2] {
 }
 /// 두 점을 지나는 직선이 거리 `d`의 단면과 만나는 옆 거리.
 pub(super) fn crossing(c: &Course, d: f64, [p, q]: [[f64; 2]; 2]) -> f64 {
+    let d = on_lap(c, d);
     let (frame, sign) = (c.frame(d), c.layout_sign(d));
     let (at, n) = ([frame.x, frame.z], [-frame.dz, frame.dx]);
     let along = [q[0] - p[0], q[1] - p[1]];
@@ -187,6 +195,7 @@ pub(super) fn between(c: &Course, d: f64) -> [f64; 2] {
 
 /// 받침에서 전선이 궤도 중심에서 비켜 있는 거리.
 pub(super) fn stagger(c: &Course, d: f64, axis: f64) -> f64 {
+    let d = on_lap(c, d);
     let half = span(c) / 2.;
     let ends = [point(c, d - half, axis), point(c, d + half, axis)];
     // 선로가 곧은 선의 어느 쪽으로 불룩한지가 곡선의 바깥쪽이다.
@@ -218,11 +227,22 @@ fn riding(c: &Course, d: f64, axis: f64) -> Option<usize> {
 }
 /// 이 자리에서 다른 선로에 올라타거나 거기서 내리면 그 선로의 번호. 번호는 부를수록 작아진다.
 pub(super) fn met(c: &Course, d: f64, axis: Axis) -> Option<usize> {
-    let [before, after] = [d - 1e-3, d + 1e-3].map(|d| riding(c, d, axis(d)));
+    let ends = [d - 1e-3, d + 1e-3];
+    let [before, after] = ends.map(|d| riding(c, d, axis(d)));
     if before == after {
         return None;
     }
-    before.into_iter().chain(after).min()
+    // 대피선의 자리는 다음 역의 것으로 넘어가는 곳에서 0으로 튄다. 선로가 본선에 붙은 것이 아니고, 그 너머는 다른 노선이 그린다.
+    let [p, q] = ends.map(|d| axis(d) * c.layout_sign(d));
+    if js::abs(p - q) > 2. * MERGED {
+        return None;
+    }
+    // 튀는 대피선을 이웃 노선의 선로가 이어받는 곳에서도 붙은 것이 아니다. 여기서 대피선의 값을 따르면 전선이 본선으로 가로질러 간다.
+    let kept = |i: usize| {
+        let [p, q] = ends.map(|d| trunk(c, d, i) * c.layout_sign(d));
+        js::abs(p - q) <= 2. * MERGED
+    };
+    before.into_iter().chain(after).filter(|i| kept(*i)).min()
 }
 
 /// `d`가 든 곧은 토막의 두 끝. 받침이거나, 강체 전차선과 만나는 자리(`joins`)이거나, 선로가 끊기거나
@@ -286,6 +306,7 @@ mod tests {
     use crate::scene::catenary::{aerial, overhead, overhead_along, second, support, supports_on};
     use crate::scene::geometry::Batch;
     use crate::scene::rigid_ocs::rigid_section;
+    use crate::scene::wire_height::wire_height;
     use crate::scene::wire_changes::{LONGEST, change_near, changes, outward, pairs_near};
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure, seoul_network};
@@ -311,6 +332,31 @@ mod tests {
         !c.tunnel(d) && !rigid_section(c, d)
     }
 
+    /// 대곡과 능곡 사이처럼 대피선의 값이 한 점에서 0으로 튀는 곳은 본선에 붙은 것이 아니다.
+    #[test]
+    fn a_road_that_jumps_has_not_met_the_main() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = departure(&data, "Kc", 0, 1., None, None);
+        let c = Course::new(&plan.line, 1., &tracks);
+        let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+        let (a, z) = (js::min(at("대곡"), at("능곡")), js::max(at("대곡"), at("능곡")));
+        let siding = |d: f64| siding_at(&c, d);
+        let jumps: Vec<f64> = js::upto(a, z, 0.5).filter(|d| js::abs(siding(*d) - siding(d + 0.5)) > 2.).collect();
+        for d in jumps {
+            let [p, q] = piece(&c, d, &siding, &[]);
+            assert!([p, q].iter().all(|e| met(&c, *e, &siding).is_none()), "{d:.1}: {p:.2} {q:.2}");
+            // 그 자리를 이어받는 이웃 선로도 제자리로 곧게 간다.
+            let held = js::or(siding(d), siding(d + 0.5));
+            for at in [d, d + 0.5] {
+                let ends = piece(&c, at, &|_| held, &[]);
+                assert!(ends.iter().all(|e| met(&c, *e, &|_| held).is_none()), "이웃 {at:.1}: {ends:?}");
+            }
+        }
+        let mid = (a + z) / 2.;
+        let merging = |d: f64| js::max(0., (mid - d) * 0.05) + MERGED * 0.99;
+        assert_eq!(met(&c, mid - 1e-9, &|d| if d < mid { MERGED * 1.01 } else { merging(d) }), Some(0));
+    }
+
     /// 2호선은 어느 역에서 떠나든, 이음의 양쪽에서 같은 전주를 본다.
     #[test]
     fn the_circle_closes_on_the_same_masts() {
@@ -328,17 +374,54 @@ mod tests {
                 let bays = js::round(bays);
                 open_at_the_seam += i32::from(!c.tunnel(1.));
                 for i in js::range(0., 12.) {
-                    let (before, after) = (post(&c, bays + i), post(&c, i));
-                    assert!(js::abs(before - c.length - after) < 1e-6, "{start} {dir} {i}");
-                    assert_eq!(halved(&c, bays + i), halved(&c, i), "{start} {dir} {i}");
-                    let ([px, pz], [qx, qz]) = (point(&c, before, 0.), point(&c, after, 0.));
-                    assert!(js::hypot(&[px - qx, pz - qz]) < 0.05, "{start} {dir} {i}");
-                    let side = |d: f64| js::sign(stagger(&c, d, 0.));
-                    assert_eq!(side(before), side(after), "{start} {dir} {i}");
+                    for (n, other, lap) in [(i, bays + i, c.length), (bays - 1. - i, -1. - i, -c.length)] {
+                        let (d, beyond) = (post(&c, n), post(&c, other));
+                        assert!((beyond - lap - d).abs() < 1e-6, "{start} {dir} {n}");
+                        assert_eq!(halved(&c, other), halved(&c, n), "{start} {dir} {n}");
+                        let [x, z] = point(&c, beyond, 0.);
+                        let reference = c.frame(d);
+                        assert!((x - reference.x).hypot(z - reference.z) < 1e-6, "{start} {dir} {n}");
+                        assert_eq!(stagger(&c, beyond, 0.), stagger(&c, d, 0.), "{start} {dir} {n}");
+                        // 전선을 고정한 두 점은 옮기지 않고, 그 사이를 자르는 단면만 한 바퀴 옮긴다.
+                        let mid = middle(&c, n);
+                        let line = [point(&c, d, -0.2), point(&c, mid, 0.2)];
+                        let at = (d + mid) / 2.;
+                        assert!((crossing(&c, at + lap, line) - crossing(&c, at, line)).abs() < 1e-6, "{start} {dir} {n}");
+                    }
                 }
             }
         }
         assert!(open_at_the_seam > 0);
+    }
+
+    // 실패한 칸의 정점에서만 받침을 더할 때의 예측과 실제 가닥을 비교한다.
+    // 마지막 값은 Run이 그리는 가닥 그대로다. 그 앞의 값은 원인을 나누기 위한 가정이다.
+    fn span_report(c: &Course, d: f64, k: usize) -> String {
+        let axis = |t: f64| if k == 0 { 0. } else { gap_at(c, t) };
+        let roll = |t: f64| c.frame(t).roll * c.layout_sign(t);
+        let off = |x: f64| (x - axis(d) + wire_height(c, d) * js::sin(roll(d))) / js::cos(roll(d));
+        let i = js::floor((d - ORIGIN) / span(c));
+        let i = if d < post(c, i) { i - 1. } else if d >= post(c, i + 1.) { i + 1. } else { i };
+        let grid = [post(c, i), post(c, i + 1.)];
+        let held = between(c, d);
+        let ends = piece(c, d, &axis, crate::scene::catenary::wire_joins(c));
+        let plain = |t: f64| point(c, t, axis(t) + stagger(c, t, axis(t)));
+        let grid_line = grid.map(plain);
+        let estimate = |t: f64| crossing(c, t, grid_line) - axis(t);
+        let peak = js::max_of([0.25, 0.4, 0.5, 0.6, 0.75].map(|r| js::abs(estimate(grid[0] + (grid[1] - grid[0]) * r))));
+        let parallel = held.map(|t| point(c, t, axis(d) + stagger(c, t, axis(t))));
+        let fixed = crossing(c, d, parallel) - axis(d);
+        let shifted = crossing(c, d, held.map(plain)) - axis(d);
+        let banked = held.map(|t| {
+            let x = axis(t) - wire_height(c, t) * js::sin(roll(t)) + stagger(c, t, axis(t)) * js::cos(roll(t));
+            point(c, t, x)
+        });
+        let side = ends.map(|t| change_near(c, t, 0.).and_then(|m| outward(c, m, axis(t))).unwrap_or(0.));
+        let drawn = off(overhead_along(c, d, &axis).x);
+        format!(
+            "d={d:.2} 격자={grid:.2?} 5점최대={peak:.5} 예측={:.5} 받침={held:.2?} 축={:.4?} 고정축={fixed:.5} 이동축={shifted:.5} 롤포함={:.5} 끝={ends:.2?} 전환방향={side:?} 실제={drawn:.5}",
+            estimate(d), [held[0], d, held[1]].map(axis), off(crossing(c, d, banked))
+        )
     }
 
     /// 집전판의 곧은 부분은 가운데에서 0.75 m까지다(`pantograph`). 바람과 차체의 흔들림 몫을 남긴다.
@@ -364,7 +447,7 @@ mod tests {
                 for (k, axis) in [0., gap_at(&c, d)].into_iter().enumerate() {
                     let p = overhead_along(&c, d, &|d| if k == 0 { 0. } else { gap_at(&c, d) });
                     let roll = c.frame(d).roll * c.layout_sign(d);
-                    let off = js::abs((p.x - axis + c.line.train.wire * js::sin(roll)) / js::cos(roll));
+                    let off = js::abs((p.x - axis + wire_height(&c, d) * js::sin(roll)) / js::cos(roll));
                     worst[k] = js::max(worst[k], off);
                     if off > 0.35 {
                         match spots.iter_mut().rev().find(|p| p.1 == k && d - p.0 < 30.) {
@@ -378,7 +461,8 @@ mod tests {
             wrong.extend(spots.iter().map(|&(d, k, off)| {
                 let s = c.nearest(d);
                 let at = [0., gap_at(&c, d)][k];
-                format!("{} {:+} {} {:+.0} 선로 {k}({at:.1} m): {off:.2}", c.line.code, c.dir, s.stop.name, d - s.d)
+                let report = span_report(&c, d, k);
+                format!("{} {:+} {} {:+.0} 선로 {k}({at:.1} m): {off:.5} {report}", c.line.code, c.dir, s.stop.name, d - s.d)
             }));
             println!("{} {:+}: 받침 {all}, 더한 것 {more}, 가장 큰 편위 {:.2} {:.2}", c.line.code, c.dir, worst[0], worst[1]);
         }
@@ -412,7 +496,7 @@ mod tests {
                     // 내려와 있는 동안의 두 가닥.
                     for e in [m - 0.05 * s, m + 0.05 * s] {
                         let q = second(&c, e, &road).unwrap();
-                        let off = [q.x, overhead(&c, e, road(e)).x].map(|x| js::abs(x - road(e) + c.line.train.wire * js::sin(c.frame(e).roll * c.layout_sign(e))));
+                        let off = [q.x, overhead(&c, e, road(e)).x].map(|x| js::abs(x - road(e) + wire_height(&c, e) * js::sin(c.frame(e).roll * c.layout_sign(e))));
                         if js::max(off[0], off[1]) > 0.35 {
                             wrong.push(format!("{name}: 편위 {off:.2?}"));
                         }
@@ -442,6 +526,51 @@ mod tests {
         }
         println!("{count}곳");
         assert!(count > 40, "{count}");
+        assert!(wrong.is_empty(), "{}\n{}", wrong.len(), wrong.join("\n"));
+    }
+
+    /// 두 계통이 한 줄기를 쓰는 구간의 장면에서, 전선이 선로를 가로질러 옆 선로로 건너가지 않는다. 대곡과 능곡의 사이에서
+    /// 중앙선의 대피선이 끝나고 서해선이 이어받는 자리에 그런 가닥이 있었다.
+    #[test]
+    fn no_wire_crosses_over_to_the_next_road() {
+        use crate::scene::way::track_section;
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
+        // 전차선, 조가선, 급전선의 빛깔.
+        let wires = [0x53_433a, 0x4a_504f, 0x47_4740].map(Color::of);
+        let mut wrong = vec![];
+        let mut seen = 0;
+        for (line, dir, name, reach) in [("Ki", 1.0_f64, "대곡", 1500.), ("Ki", -1., "능곡", 1500.), ("KcS", 1., "능곡", 1500.), ("KcS", 1., "행신", 1500.), ("Kc", 1., "강매", 1500.)] {
+            let start = if dir > 0. { 0 } else { data.route(line).stops.len() - 1 };
+            let (plan, tracks) = departure(&data, line, start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let at = c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+            let mut a = js::floor(at / 60.) * 60.;
+            while a < at + reach {
+                for draw in &track_section(&c, &kit, a, a + 60.).model.draws {
+                    for i in &draw.instances {
+                        if !wires.iter().any(|w| [w.r, w.g, w.b].iter().zip(i.color).all(|(p, q)| js::abs(p - f64::from(q)) < 1e-5)) {
+                            continue;
+                        }
+                        let [along, middle] = [1, 3].map(|k| [0, 2].map(|j| f64::from(i.columns[k][j])));
+                        let d = (0..=60).map(|k| a + f64::from(k)).min_by(|p, q| {
+                            let far = |d: f64| js::hypot(&[c.frame(d).x - middle[0], c.frame(d).z - middle[1]]);
+                            far(*p).total_cmp(&far(*q))
+                        });
+                        let f = c.frame(d.unwrap());
+                        let across = js::abs(along[1] * f.dx - along[0] * f.dz);
+                        let ahead = js::abs(along[0] * f.dx + along[1] * f.dz);
+                        seen += 1;
+                        if across > 1.5 && across > ahead {
+                            let side = (middle[1] - f.z) * f.dx - (middle[0] - f.x) * f.dz;
+                            wrong.push(format!("{line} {dir:+} {name} {:+.0} m, 옆 {side:.1} m, 높이 {:.2}: 옆으로 {across:.1} m, 앞으로 {ahead:.2} m", d.unwrap() - at, f64::from(i.columns[3][1]) - f.y));
+                        }
+                    }
+                }
+                a += 60.;
+            }
+        }
+        assert!(seen > 1000, "{seen}");
         assert!(wrong.is_empty(), "{}\n{}", wrong.len(), wrong.join("\n"));
     }
 

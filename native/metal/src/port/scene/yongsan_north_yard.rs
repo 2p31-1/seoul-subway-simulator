@@ -1,4 +1,5 @@
 //! src/scene/yongsan-north-yard.ts
+use crate::scene::wire_height::wire_height;
 use crate::course::Course;
 use crate::geom::Color;
 use crate::js;
@@ -475,7 +476,8 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
                 Sweep { shift: Some(&axis), ..Default::default() },
             );
         }
-        for y in [c.line.train.wire, c.line.train.wire + 0.93] {
+        let h = wire_height(c, (left + right) / 2.);
+        for y in [h, h + 0.93] {
             b.sweep_with(
                 Mat::STEEL,
                 left,
@@ -492,7 +494,7 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
             let d = at(s);
             let x = axis(d);
             if i % 7. == 0. {
-                b.box_(Mat::BASE, d, x, c.line.train.wire + 0.46, 0.027, 0.93, 0.027, 0x51463e);
+                b.box_(Mat::BASE, d, x, h + 0.46, 0.027, 0.93, 0.027, 0x51463e);
             }
             if joins(s) {
                 continue;

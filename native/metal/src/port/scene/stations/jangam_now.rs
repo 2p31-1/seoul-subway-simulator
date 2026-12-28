@@ -9,8 +9,8 @@ use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::course::Platform;
 use crate::geom::{Vector3, v3};
 use crate::js::{self, PI};
-use crate::material::{Mat, mat};
-use crate::scene::catenary::{support, supports_on};
+use crate::material::{Mat, WEB_LOOK, mat};
+use crate::scene::catenary::{lone_mast, support, supports_on};
 use crate::scene::concourse::arrow;
 use crate::scene::dobong::workshops;
 use crate::scene::geometry::*;
@@ -68,7 +68,8 @@ pub fn jangam_now(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f: f6
         }
     }
     jangam_yard(b, st);
-    supports_on(c, a, z, |d, _| support(b, d, &[0.], start, end));
+    // 승강장 맞은편의 외기둥(44960). 승강장 쪽에는 기둥이 없다.
+    supports_on(c, a, z, |d, _| if WEB_LOOK { support(b, d, &[0.], start, end) } else { lone_mast(b, d, 0., if w > 0. { start } else { end }) });
 }
 
 /// 옛 선로(OSM 201236013과 321131946). 넷째 점이 옛 정차점이고 뒤로 갈수록 도봉산에 가깝다.

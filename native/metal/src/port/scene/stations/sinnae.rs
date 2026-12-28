@@ -1,4 +1,5 @@
 //! src/scene/stations/sinnae.ts
+use crate::scene::wire_height::wire_height;
 use crate::course::Platform;
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
@@ -224,7 +225,7 @@ pub fn sinnae_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
         b.box_(Mat::BASE, d, s * (far + back) / 2., roof + 0.2, back - far + 0.6, 0.5, 0.2, SHELL);
     }
     // The contact wire hangs straight from the slab inside the hall.
-    let wire = b.course.line.train.wire;
+    let wire = wire_height(&b.course, (a + z) / 2.);
     if wire != 0. {
         supports_on(&b.course, a + 2., z - 2., |d, _| {
             b.box_(Mat::STEEL, d, 0., (wire + 0.24 + roof) / 2., 0.07, roof - wire - 0.24, 0.07, 0x7e8283);

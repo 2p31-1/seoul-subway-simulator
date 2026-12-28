@@ -236,6 +236,56 @@ fn no_side_track_doubles_a_loop() {
     assert!(failed.is_empty(), "{failed:?}");
 }
 
+// 문형의 수직 쇠막대 또는 기둥에서 내민 아랫관에 물린 활의 전차선 쪽 끝.
+enum Grip {
+    Hanger(Columns),
+    Bow([f64; 3]),
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+impl Grip {
+    fn holds(&self, wire: [f64; 3]) -> bool {
+        match self {
+            // 전선 단면은 44 mm 정사각형이고 조각 양끝으로 25 mm씩 더 나간다.
+            Self::Bow(tip) => long(std::array::from_fn(|k| wire[k] - tip[k])) < 0.022,
+            Self::Hanger(m) => {
+                let offset = std::array::from_fn(|k| wire[k] - m[3][k]);
+                m[..3].iter().all(|&v| dot(v, offset).abs() < 0.5 * dot(v, v))
+            }
+        }
+    }
+}
+
+// 관의 길이축은 인스턴스의 두 번째 열이다. 활의 윗끝이 지름 36 mm
+// 아랫관의 유효 길이 안이고 십각 단면의 내접원 안에 들어야 한다.
+fn seated_bow(bow: Columns, bars: &[Columns]) -> Option<[f64; 3]> {
+    let end = |s: f64| -> [f64; 3] { std::array::from_fn(|k| bow[3][k] + s * bow[1][k]) };
+    let heel = end(-0.5);
+    let seated = bars.iter().any(|m| {
+        let offset = std::array::from_fn(|k| heel[k] - m[3][k]);
+        let axis = m[1];
+        let t = dot(offset, axis) / dot(axis, axis);
+        t.abs() < 0.5 && long(std::array::from_fn(|k| offset[k] - t * axis[k])) < 0.017
+    });
+    seated.then(|| end(0.5))
+}
+
+#[test]
+fn siding_grips_need_contact_at_both_ends() {
+    let bar = [[0., 0.036, 0.], [1.4, 0., 0.], [0., 0., 0.036], [0.35, 5.55, 0.]];
+    let wire = [0., 5.19, 0.];
+    let bow = |y: f64, tip: f64| [[0.; 3], [-0.7, tip - y, 0.], [0.; 3], [0.35, (y + tip) / 2., 0.]];
+    assert!(Grip::Bow(seated_bow(bow(5.55, 5.19), &[bar]).unwrap()).holds(wire));
+    assert!(!Grip::Bow(seated_bow(bow(5.55, 5.24), &[bar]).unwrap()).holds(wire));
+    assert!(seated_bow(bow(5.45, 5.19), &[bar]).is_none());
+    let hanger = Grip::Hanger([[0.055, 0., 0.], [0., 0.95, 0.], [0., 0., 0.055], [0., 5.65, 0.]]);
+    assert!(hanger.holds(wire));
+    assert!(!hanger.holds([0., 5.14, 0.]));
+}
+
 /// 측선의 전차선이 공중에서 끝나지 않는다. 그려진 전선의 끝을 모아, 이어지는 전선도 전주의 팔도 없는 끝을 센다.
 /// 본선이나 그리로 드는 선로가 넘겨받는 자리는 따로 센다.
 #[test]
@@ -263,21 +313,37 @@ fn every_siding_wire_ends_on_a_mast() {
         }
         // 칸의 경계에서 이어지는 전선도 보이도록 한 칸 밖까지 짓는다.
         let around: HashSet<_> = cells.keys().flat_map(|&(i, j)| (i - 1..=i + 1).flat_map(move |a| (j - 1..=j + 1).map(move |b| (a, b)))).collect();
-        let (mut ends, mut arms) = (vec![], HashMap::<[i64; 2], Vec<[f64; 2]>>::new());
+        let (mut ends, mut arms) = (vec![], HashMap::<[i64; 2], Vec<Grip>>::new());
         let bin = |x: f64, z: f64| [x, z].map(|v| v.floor() as i64);
         for cell in around {
             let b = Batch::new(&c, &kit, "");
             land.sidetracks(&b, cell);
-            for m in placed(&b.finish(), Mat::STEEL) {
+            let model = b.finish();
+            for m in placed(&model, Mat::STEEL) {
                 let [across, up, along, at] = m;
                 let size = [long(across), long(up), long(along)];
                 if (size[0] - 0.044).abs() < 1e-4 && (size[1] - 0.044).abs() < 1e-4 {
                     let share = 0.5 * (1. - 0.05 / size[2]);
                     // 전선은 레일 위 5.19 m에 있고, 기울기만큼 옆으로 옮겨진 것은 도로 뺀다.
                     ends.extend([-share, share].map(|s| ([0, 2].map(|k| at[k] + s * along[k]), at[1] + s * along[1], cell)));
-                } else if (size[0] - 0.055).abs() < 1e-4 && (size[1] - 0.95).abs() < 1e-4 {
-                    arms.entry(bin(at[0], at[2])).or_default().push([at[0], at[2]]);
+                } else if (size[0] - 0.055).abs() < 1e-4 && (size[1] - 0.95).abs() < 1e-4 && (size[2] - 0.055).abs() < 1e-4 {
+                    arms.entry(bin(at[0], at[2])).or_default().push(Grip::Hanger(m));
                 }
+            }
+            let (mut bars, mut bows) = (vec![], vec![]);
+            for draw in model.draws.iter().filter(|d| d.material == Mat::BASE) {
+                for instance in &draw.instances {
+                    let m = instance.columns.map(|c| c.map(f64::from));
+                    let tube = |diameter: f64| (long(m[0]) - diameter).abs() < 1e-4 && (long(m[2]) - diameter).abs() < 1e-4;
+                    if tube(0.036) {
+                        bars.push(m);
+                    } else if tube(0.028) {
+                        bows.push(m);
+                    }
+                }
+            }
+            for tip in bows.into_iter().filter_map(|bow| seated_bow(bow, &bars)) {
+                arms.entry(bin(tip[0], tip[2])).or_default().push(Grip::Bow(tip));
             }
         }
         let mut wires = HashMap::<[i64; 2], Vec<usize>>::new();
@@ -313,7 +379,7 @@ fn every_siding_wire_ends_on_a_mast() {
             if !cells.contains_key(&(i, j)) || near(x, z).filter_map(|k| wires.get(&k)).flatten().any(|k| *k != n && close(ends[*k].0) && (ends[*k].1 - y).abs() < 0.2) {
                 continue;
             }
-            let arm = near(x, z).filter_map(|k| arms.get(&k)).flatten().any(|p| close(*p));
+            let arm = near(x, z).filter_map(|k| arms.get(&k)).flatten().any(|p| p.holds([x, y, z]));
             let rows = (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b))).filter_map(|cell| land.data.yards.get(&cell)).flatten();
             let own = |[a, b, u, v]: [f64; 4]| {
                 let (dx, dz) = (u - a, v - b);
