@@ -29,6 +29,7 @@ mod seat;
 mod slip;
 mod space;
 mod traction;
+mod tunnel;
 mod warning;
 mod wiper;
 
@@ -44,6 +45,7 @@ use body::Body;
 use pump::Pump;
 use slip::Slip;
 use space::{DerailmentSound, Room, Space};
+use tunnel::Walls;
 use traction::{Axle, Drive, Motion};
 use warning::Warning;
 use seat::Seat;
@@ -195,6 +197,7 @@ pub(super) struct Mixer {
     /// How much faster the motors turn than the train runs, in m/s, and how
     /// much of their torque they keep.
     creep: [f64; 2],
+    walls_about: Walls,
 }
 
 impl Mixer {
@@ -328,6 +331,7 @@ impl Mixer {
             tail: [0.; 2],
             ends: [(); 2].map(|_| (Leaves::new(rate), 0.)),
             creep: [0., 1.],
+            walls_about: Walls::new(rate),
         }
     }
 
@@ -450,7 +454,8 @@ impl Mixer {
                     && (seam / self.length).floor() != (before / self.length).floor()
                 {
                     let pitch = 1.12 + self.random() * 0.08;
-                    self.play("seam2", 0.135 * unit(self.cross_speed / 20.), pitch, 0.74);
+                    let level = 0.135 * unit(self.cross_speed / 20.) * self.walls_about.across();
+                    self.play("seam2", level, pitch, 0.74);
                 }
             }
             self.relative = next;
@@ -506,6 +511,11 @@ impl Mixer {
     pub(super) fn around(&mut self, around: Around) {
         if let Some(place) = &mut self.around {
             place.set(around);
+            let fresh = !self.started;
+            self.walls_about.set(around.tunnel, self.goal.map_or(0., |g| g.speed));
+            if fresh {
+                self.walls_about.jump();
+            }
             self.slip.set(around.grip);
             self.warning.set(around.signal);
             self.wiper.set(around.wiper);
@@ -699,7 +709,9 @@ impl Mixer {
         self.ringing = self.ringing.max(grade);
     }
 
-    fn recordings(&mut self, [left, right]: [&mut [f32]; 2], goal: &Frame) {
+    /// The wheels and the air go to the first pair, what sounds in the car
+    /// or on the platform to the second.
+    fn recordings(&mut self, [left, right]: [&mut [f32]; 2], [near_left, near_right]: [&mut [f32]; 2], goal: &Frame) {
         let &mut Self {
             station,
             tunnel,
@@ -759,6 +771,9 @@ impl Mixer {
             * contact;
         let bend = clamp_curve(bend);
         let (bank, field) = (&self.bank, &mut self.field);
+        let mut near = |voice: &mut Sample, level, pitch, pan| {
+            voice.mix(bank, [&mut *near_left, &mut *near_right], t, ratio, Mix(level, pitch, pan));
+        };
         let mut mix = |voice: &mut Sample, level, pitch, pan| {
             voice.mix(
                 bank,
@@ -768,8 +783,8 @@ impl Mixer {
                 Mix(level, pitch, pan),
             );
         };
-        mix(&mut field.vent, cabin * (0.193 + 0.021 * lfo), 0.997, -0.04);
-        mix(&mut field.platform, platform, 0.985, side * 0.29);
+        near(&mut field.vent, cabin * (0.193 + 0.021 * lfo), 0.997, -0.04);
+        near(&mut field.platform, platform, 0.985, side * 0.29);
         mix(&mut field.roll, slow * rough, 0.7 + run * 0.52, 0.09);
         mix(&mut field.rail, rail * rough, 0.67 + run * 0.46, -0.19);
         mix(&mut field.roar, roar * rough, pace * 0.986, 0.16);
@@ -793,13 +808,13 @@ impl Mixer {
         );
         // Air displacement, wheels and the two ends of an opposing train follow
         // its relative position. Leave the field voice turning between encounters.
-        let near = self.relative.is_finite();
-        let longitudinal = if near {
+        let met = self.relative.is_finite();
+        let longitudinal = if met {
             self.relative - self.since_frame * self.cross_speed * goal.rate
         } else {
             0.
         };
-        let gap = if near {
+        let gap = if met {
             longitudinal.abs() - goal.half
         } else {
             f64::INFINITY
@@ -819,7 +834,8 @@ impl Mixer {
             0.035,
         );
         let cross_pan = smooth(0.66, -side * incidence * 0.43, window);
-        mix(&mut field.pass, self.cross_level, self.doppler, cross_pan);
+        // One in a bore of its own is not.
+        mix(&mut field.pass, self.cross_level * self.walls_about.across(), self.doppler, cross_pan);
         for v in &mut self.voices {
             if v.active() {
                 let wall = self.walls.contains(&v.region[0]) || v.door.is_some();
@@ -830,7 +846,11 @@ impl Mixer {
                         1.
                     };
                 let (pitch, pan) = (v.pitch, v.pan * (1. - 0.6 * window));
-                mix(v, level, pitch, pan);
+                if wall {
+                    near(v, level, pitch, pan);
+                } else {
+                    mix(v, level, pitch, pan);
+                }
             }
         }
     }
@@ -1049,16 +1069,33 @@ impl Mixer {
         self.sway = smooth(self.sway, self.turning, 1. - (-dt * 5.).exp());
         self.position = next;
         self.creep = self.slip.advance(dt);
-        self.recordings([left, right], &g);
+        self.walls_about.advance(dt);
+        let (mut l, mut r) = ([0_f32; BLOCK], [0_f32; BLOCK]);
+        let near = [&mut l[..left.len()], &mut r[..right.len()]];
+        self.recordings([left, right], near, &g);
         self.traction([left, right], dt);
         self.slip.render([left, right], self.speed, self.stock[0], [self.outside, self.cab]);
-        if let Some(body) = &mut self.body {
-            let bridge = self.around.as_ref().map_or(0., Surroundings::bridge);
-            body.render([left, right], self.speed, [self.outside, bridge], self.rate);
-        }
         let ear = pump::Ear { at: g.pump_at, outside: self.outside, cab: self.cab, window: self.window };
         let seed = &mut self.seed;
         self.pump.render([left, right], g.pump, &ear, [self.rate, dt, rate], || random(seed));
+        self.walls_about.render([left, right], [self.outside, self.station]);
+        if let Some(body) = &mut self.body {
+            let bridge = self.around.as_ref().map_or(0., Surroundings::bridge);
+            let boom = self.walls_about.boom();
+            body.render([left, right], self.speed, [self.outside, bridge, boom], self.rate);
+        }
+        for (out, x) in left.iter_mut().zip(&l).chain(right.iter_mut().zip(&r)) {
+            *out += x;
+        }
+        let room = Room {
+            tunnel: self.walls_about.share(),
+            narrow: self.walls_about.narrow(),
+            platform: self.station,
+            outside: self.outside,
+        };
+        self.space.echo([left, right], &room);
+        // What is in the cab or the saloon does not come back from the walls.
+        self.walls_about.portal([left, right], dt);
         if self.buzzer_at != f64::NEG_INFINITY {
             self.buzzer([left, right], if paused { 0. } else { rate });
         }
@@ -1070,13 +1107,7 @@ impl Mixer {
         for (door, open) in &mut self.ends {
             door.render([left, right], *open, 0.6 * (1. - self.outside), 0.);
         }
-        let room = Room {
-            tunnel: self.tunnel,
-            platform: self.station,
-            outside: self.outside,
-            opening: self.opening,
-        };
-        self.space.process([left, right], &room, self.level);
+        self.space.finish([left, right], [self.outside, self.opening], self.level);
         if !paused {
             self.time += dt * rate;
         }

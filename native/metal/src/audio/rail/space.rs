@@ -1,6 +1,6 @@
 //! Rooms around the listener and the terminal derailment sequence.
 use super::bank::{Bank, Mix, Sample};
-use super::{Camera, Cause, Derailment, Frame, TAU, ramp, saturate, sin, unit};
+use super::{Camera, Cause, Derailment, Frame, TAU, ramp, saturate, sin, smooth, unit};
 use seoul_port::scene::derailment::{Blow, Impact};
 use seoul_port::simulation::Blows;
 
@@ -19,6 +19,11 @@ impl Line {
     fn read(&self) -> f64 {
         f64::from(self.data[self.cursor])
     }
+    /// So many frames ago, fewer than the line holds.
+    fn back(&self, frames: usize) -> f64 {
+        let n = self.data.len();
+        f64::from(self.data[(self.cursor + n - frames) % n])
+    }
     fn write(&mut self, value: f64) {
         self.data[self.cursor] = value as f32;
         self.cursor += 1;
@@ -32,10 +37,13 @@ impl Line {
 // portal opens the running noise loses its short tunnel slap and its tail.
 pub(super) struct Space {
     rate: f64,
+    /// From the near and from the far wall, then the length of the room.
     a: Line,
     b: Line,
     c: Line,
     d: Line,
+    /// Frames back in the second line to the wall of a single bore.
+    close: usize,
     hl: f64,
     hr: f64,
     low: [f64; 2],
@@ -45,19 +53,26 @@ pub(super) struct Space {
 
 pub(super) struct Room {
     pub tunnel: f64,
+    /// Walls close by on both sides.
+    pub narrow: f64,
     pub platform: f64,
     pub outside: f64,
-    pub opening: f64,
 }
+
+/// The way from the wheels to a wall 1.5 m from the car and back, and to
+/// that behind the opposite road.
+const NEAR: f64 = 0.0103;
+const FAR: f64 = 0.0347;
 
 impl Space {
     pub(super) fn new(rate: f64) -> Self {
         Self {
             rate,
-            a: Line::new(0.0133, rate),
-            b: Line::new(0.0191, rate),
+            a: Line::new(NEAR, rate),
+            b: Line::new(FAR, rate),
             c: Line::new(0.0397, rate),
             d: Line::new(0.0533, rate),
+            close: (0.0117 * rate) as usize,
             hl: 0.,
             hr: 0.,
             low: [0.; 2],
@@ -66,22 +81,17 @@ impl Space {
         }
     }
 
-    pub(super) fn process(&mut self, [left, right]: [&mut [f32]; 2], room: &Room, volume: f64) {
-        let &Room {
-            tunnel,
-            platform,
-            outside,
-            opening,
-        } = room;
-        let tail = 0.31 + 0.31 * tunnel + 0.15 * platform;
-        let wet = (tunnel * 0.27 + platform * 0.062) * (0.72 + outside * 0.65);
+    /// Adds the reflections.
+    pub(super) fn echo(&mut self, [left, right]: [&mut [f32]; 2], room: &Room) {
+        let &Room { tunnel, narrow, platform, outside } = room;
+        // In the open it rings on much longer than one hears in the car.
+        let tail = 0.31 + tunnel * (0.33 + 0.12 * outside) + 0.13 * platform;
+        let wet = (tunnel * (0.3 + 0.05 * narrow) + platform * 0.062) * (0.72 + outside * 0.65);
         let damp = 1. - (-TAU * 3650. / self.rate).exp();
-        let lp = 1. - (-TAU * (3750. + 9700. * outside + 2450. * opening) / self.rate).exp();
-        let hp = 1. - (-TAU * 26. / self.rate).exp();
-        let gain_step = (volume - self.master) / left.len() as f64;
         for (left, right) in left.iter_mut().zip(right) {
             let (l, r) = (f64::from(*left), f64::from(*right));
-            let (al, br, cl, dr) = (self.a.read(), self.b.read(), self.c.read(), self.d.read());
+            let (al, cl, dr) = (self.a.read(), self.c.read(), self.d.read());
+            let br = smooth(self.b.read(), self.b.back(self.close), narrow);
             self.hl += damp * (cl - self.hl);
             self.hr += damp * (dr - self.hr);
             self.a.write(l + 0.27 * br);
@@ -90,12 +100,20 @@ impl Space {
                 .write(0.61 * al + 0.3 * r + tail * 0.7071 * (self.hl + self.hr));
             self.d
                 .write(0.61 * br + 0.3 * l + tail * 0.7071 * (self.hl - self.hr));
-            let wet_l = 0.62 * al + 0.3 * br + 0.78 * cl + 0.4 * dr;
-            let wet_r = 0.58 * br + 0.3 * al + 0.82 * dr - 0.29 * cl;
-            self.low[0] += lp * (l + wet * wet_l - self.low[0]);
-            self.low[1] += lp * (r + wet * wet_r - self.low[1]);
+            *left = (l + wet * (0.62 * al + 0.3 * br + 0.78 * cl + 0.4 * dr)) as f32;
+            *right = (r + wet * (0.58 * br + 0.3 * al + 0.82 * dr - 0.29 * cl)) as f32;
+        }
+    }
+
+    /// What the car keeps out, and the volume.
+    pub(super) fn finish(&mut self, [left, right]: [&mut [f32]; 2], [outside, opening]: [f64; 2], volume: f64) {
+        let lp = 1. - (-TAU * (3750. + 9700. * outside + 2450. * opening) / self.rate).exp();
+        let hp = 1. - (-TAU * 26. / self.rate).exp();
+        let gain_step = (volume - self.master) / left.len() as f64;
+        for (left, right) in left.iter_mut().zip(right) {
             self.master += gain_step;
             for (i, out) in [left, right].into_iter().enumerate() {
+                self.low[i] += lp * (f64::from(*out) - self.low[i]);
                 self.dc[i] += hp * (self.low[i] - self.dc[i]);
                 *out = saturate((self.low[i] - self.dc[i]) * self.master) as f32;
             }
