@@ -36,7 +36,7 @@ const REACH: f64 = 500.;
 #[derive(Clone, Debug, Default)]
 pub struct Passages {
     last: Option<&'static Entry>,
-    /// The stairs climbed last: the station and where along the track they start.
+    /// The stairs climbed last, or those one came in by: the station and where along the track they start.
     climbed: Option<(usize, f64)>,
 }
 fn place(c: &Course, d: f64, x: f64, y: f64) -> Vector3 {
@@ -74,7 +74,10 @@ impl Passages {
             }
             let Some(st) = c.stations.iter().find(|st| st.stop.name == e.station && built(st.index) && Self::near(c, st, e)) else { continue };
             self.last = Some(e);
-            return Some(Self::inside(c, land, st, Some(e)));
+            let arrival = Self::inside(c, land, st, Some(e));
+            // Whoever turns round at the top of these stairs leaves again the way they came.
+            self.climbed = Self::stairs(c, st).iter().find(|r| r.end_d == arrival.d).map(|r| (st.index, r.d));
+            return Some(arrival);
         }
         None
     }
