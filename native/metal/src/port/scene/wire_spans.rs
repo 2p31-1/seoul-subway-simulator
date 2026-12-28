@@ -219,8 +219,14 @@ fn riding(c: &Course, d: f64, axis: f64) -> Option<usize> {
 }
 /// 이 자리에서 다른 선로에 올라타거나 거기서 내리면 그 선로의 번호. 번호는 부를수록 작아진다.
 pub(super) fn met(c: &Course, d: f64, axis: Axis) -> Option<usize> {
-    let [before, after] = [d - 1e-3, d + 1e-3].map(|d| riding(c, d, axis(d)));
+    let ends = [d - 1e-3, d + 1e-3];
+    let [before, after] = ends.map(|d| riding(c, d, axis(d)));
     if before == after {
+        return None;
+    }
+    // 대피선의 자리는 다음 역의 것으로 넘어가는 곳에서 0으로 튄다. 선로가 본선에 붙은 것이 아니고, 그 너머는 다른 노선이 그린다.
+    let [p, q] = ends.map(|d| axis(d) * c.layout_sign(d));
+    if js::abs(p - q) > 2. * MERGED {
         return None;
     }
     before.into_iter().chain(after).min()
@@ -311,6 +317,25 @@ mod tests {
     }
     fn open(c: &Course, d: f64) -> bool {
         !c.tunnel(d) && !rigid_section(c, d)
+    }
+
+    /// 대곡과 능곡 사이처럼 대피선의 값이 한 점에서 0으로 튀는 곳은 본선에 붙은 것이 아니다.
+    #[test]
+    fn a_road_that_jumps_has_not_met_the_main() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = departure(&data, "Kc", 0, 1., None, None);
+        let c = Course::new(&plan.line, 1., &tracks);
+        let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+        let (a, z) = (js::min(at("대곡"), at("능곡")), js::max(at("대곡"), at("능곡")));
+        let siding = |d: f64| siding_at(&c, d);
+        let jumps: Vec<f64> = js::upto(a, z, 0.5).filter(|d| js::abs(siding(*d) - siding(d + 0.5)) > 2.).collect();
+        for d in jumps {
+            let [p, q] = piece(&c, d, &siding, &[]);
+            assert!([p, q].iter().all(|e| met(&c, *e, &siding).is_none()), "{d:.1}: {p:.2} {q:.2}");
+        }
+        let mid = (a + z) / 2.;
+        let merging = |d: f64| js::max(0., (mid - d) * 0.05) + MERGED * 0.99;
+        assert_eq!(met(&c, mid - 1e-9, &|d| if d < mid { MERGED * 1.01 } else { merging(d) }), Some(0));
     }
 
     /// 2호선은 어느 역에서 떠나든, 이음의 양쪽에서 같은 전주를 본다.
