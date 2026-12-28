@@ -1888,10 +1888,10 @@ pub fn six(c: &Course, d: f64) -> Option<[f64; 5]> {
     Some(std::array::from_fn(|i| on_centre(c, d, own[i], table[i])))
 }
 /// 경부선 여섯 선로, 경인선 세 선로, 경원선 상행의 중심선(data/centrelines.txt).
-const OWN_LINES: [(&str, &str); 10] = [
+const OWN_LINES: [(&str, &str); 12] = [
     ("gyeongbu", "main1-down"), ("gyeongbu", "main1-up"), ("gyeongbu", "main2-up"), ("gyeongbu", "main3-down"), ("gyeongbu", "main3-up"),
     ("gyeongbu", "main2-down"), ("gyeongin", "fast-down"), ("gyeongin", "fast-up"), ("gyeongin", "local-up"),
-    ("gyeongwon", "up"),
+    ("gyeongwon", "up"), ("suwon", "fast-down"), ("suwon", "fast-up"),
 ];
 const MAIN: [usize; 2] = [0, 1];
 const LOCAL_UP: usize = 2;
@@ -1901,13 +1901,15 @@ const LOCAL_DOWN: usize = 5;
 const INCHEON_FAST: [usize; 2] = [6, 7];
 const INCHEON_UP: usize = 8;
 const GYEONGWON_UP: usize = 9;
+/// 수원의 3번과 8번에 서는 급행의 길. 상행은 건넘선으로 경부1선과 2선 사이를 옮겨 다닌다.
+const SUWON_FAST: [usize; 2] = [10, 11];
 /// 줄기에서 그 선로의 중심선까지 잰 거리. 중심선이 시작하고 끝나는 100 m(급행은 50 m)에서는 표의 값에서 옮겨 온다.
 fn on_centre(c: &Course, d: f64, road: usize, table: f64) -> f64 {
-    struct Roads([Beside; 10]);
+    struct Roads([Beside; 12]);
     if !reference(c) {
         return table;
     }
-    let of = |(line, road)| if line != "gyeongbu" && c.line.code != "K1" { Beside::default() } else { Beside::of(c, centre(line, road)) };
+    let of = |(line, road)| if line != "gyeongbu" && (line == "suwon") == (c.line.code == "K1") { Beside::default() } else { Beside::of(c, centre(line, road)) };
     let roads = &c.memo.peek(|| Roads(OWN_LINES.map(of))).0;
     // 급행 선로는 용산의 승강장 앞에서 시작하고 거기서부터 배치와 고르게 벌어진다. 길게 옮기면 그만큼 벗어난 채로 달린다.
     let ease = if FAST.contains(&road) { 50. } else { 100. };
@@ -1982,11 +1984,14 @@ pub fn four(c: &Course, d: f64) -> Option<[f64; 3]> {
         let own = [INCHEON_FAST[0], INCHEON_FAST[1], INCHEON_UP];
         return Some(std::array::from_fn(|i| on_centre(c, d, own[i], row[i])));
     }
-    // 수원에서는 급행이 본선이 아니라 승강장의 3번과 8번을 달린다. 거기는 그 선로를 잰 표다.
+    // 수원에서는 급행이 본선이 아니라 승강장의 3번과 8번을 달린다. 남쪽의 건넘선은 역에서 760 m에 있다.
     let away = c.stations.iter().find(|s| s.stop.code == "P155").map_or(f64::INFINITY, |s| js::abs(d - s.d));
     let own = [MAIN[0], MAIN[1], LOCAL_UP];
-    let w = [smoothstep(620., 720., away), smoothstep(620., 720., away), 1.];
-    Some(std::array::from_fn(|i| mix(row[i], on_centre(c, d, own[i], row[i]), w[i])))
+    let w = smoothstep(800., 900., away);
+    Some(std::array::from_fn(|i| {
+        let main = on_centre(c, d, own[i], row[i]);
+        if i < 2 && w < 1. { mix(on_centre(c, d, SUWON_FAST[i], row[i]), main, w) } else { main }
+    }))
 }
 /// 네 선로 역의 승강장 옆에서 `four`의 값. 승강장이 곧으므로 앞뒤 100 m의 가운데 값 하나로
 /// 둔다. 역 모형은 두 섬의 너비가 같아서 두 쪽의 평균을 쓴다. 급행이 역 앞뒤에서 휘는
