@@ -1202,6 +1202,10 @@ fn mast(b: &Batch, d: f64, x: f64, top: f64, metro: bool, deck: bool, laced: boo
     }
 }
 #[allow(clippy::too_many_arguments)]
+/// 빔의 끝이 비스듬한 버팀대가 아니라 네모난 판으로 전주에 붙는 역: 보산(19542), 세마(52853, 52912), 계양(41303), 대곡(24872).
+fn plated_ends(c: &Course, d: f64) -> bool {
+    !WEB_LOOK && matches!(&*c.nearest(d).stop.code, "102" | "P158" | "I110" | "K322")
+}
 fn headspan(b: &Batch, d: f64, left: f64, right: f64, y: f64, depth: f64, columns: &[f64], finish: u32, knee: [f64; 2]) {
     let (width, center) = (right - left, (left + right) / 2.);
     let count = js::max(6., js::ceil(width / (depth * 1.43)));
@@ -1223,8 +1227,22 @@ fn headspan(b: &Batch, d: f64, left: f64, right: f64, y: f64, depth: f64, column
             j += 1.;
         }
     }
+    let plated = plated_ends(&b.course, d);
     for &x in columns {
         b.box_(Mat::BASE, d, x, y + depth / 2., 0.33, depth + 0.1, 0.54, SHADE);
+        if plated {
+            // 판의 길이는 세마의 전주 간격에 견줘 1 m쯤으로 어림했다.
+            for s in [-1., 1.] {
+                if x == left && s < 0. || x == right && s > 0. {
+                    continue;
+                }
+                b.box_(Mat::BASE, d, x + s * 0.58, y + depth / 2., 0.86, depth + 0.07, 0.47, finish);
+                for h in [y, y + depth] {
+                    b.box_(Mat::BASE, d, x + s * 0.58, h, 0.88, 0.05, 0.5, SHADE);
+                }
+            }
+            continue;
+        }
         // Knee braces connect the portal beam back to both faces of the mast.
         for s in [-1., 1.] {
             for z in [d - 0.18, d + 0.18] {
