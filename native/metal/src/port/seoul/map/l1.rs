@@ -1226,7 +1226,7 @@ fn beside(c: &Course, d: f64, which: usize) -> Pair {
     }
     // 구일의 네 선로는 guil.rs가 실제 자리에 짓는다. 개봉 쪽에서 다른 역의 배치로 잇는다.
     // 구로 쪽에서는 급행 하행이 승강장 끝을 나오자마자 완행 밑을 비껴 지난다. 배치가 늦게 따라가면 두 선로가 한 선로로 겹친다.
-    let out = js::max(open(c, d), smoothstep(0., 20., (st.d - d) * c.dir - platform_reach(c, st, d - st.d)));
+    let out = js::max(open(c, d), smoothstep(0., 26., (st.d - d) * c.dir - platform_reach(c, st, d - st.d)));
     let there = four(c, d).map_or(own, |r| [0, 1].map(|i| mix(CENTRES[i + 1], r[i], out)));
     let f = smoothstep(500., 855., (d - st.d) * c.dir);
     [0, 1].map(|i| mix(there[i], own[i], f))
@@ -1901,7 +1901,7 @@ const LOCAL_DOWN: usize = 5;
 const INCHEON_FAST: [usize; 2] = [6, 7];
 const INCHEON_UP: usize = 8;
 const GYEONGWON_UP: usize = 9;
-/// 줄기에서 그 선로의 중심선까지 잰 거리. 중심선이 시작하고 끝나는 100 m에서는 표의 값에서 옮겨 온다.
+/// 줄기에서 그 선로의 중심선까지 잰 거리. 중심선이 시작하고 끝나는 100 m(급행은 50 m)에서는 표의 값에서 옮겨 온다.
 fn on_centre(c: &Course, d: f64, road: usize, table: f64) -> f64 {
     struct Roads([Beside; 10]);
     if !reference(c) {
@@ -1909,7 +1909,9 @@ fn on_centre(c: &Course, d: f64, road: usize, table: f64) -> f64 {
     }
     let of = |(line, road)| if line != "gyeongbu" && c.line.code != "K1" { Beside::default() } else { Beside::of(c, centre(line, road)) };
     let roads = &c.memo.peek(|| Roads(OWN_LINES.map(of))).0;
-    roads[road].at(d).map_or(table, |x| mix(table, x, smoothstep(0., 100., roads[road].room(d))))
+    // 급행 선로는 용산의 승강장 앞에서 시작하고 거기서부터 배치와 고르게 벌어진다. 길게 옮기면 그만큼 벗어난 채로 달린다.
+    let ease = if FAST.contains(&road) { 50. } else { 100. };
+    roads[road].at(d).map_or(table, |x| mix(table, x, smoothstep(0., ease, roads[road].room(d))))
 }
 /// 수원의 두 저상 승강장에 붙은 선로 4~7번. 이 열차에서 본 좌우 거리다. 가운데 둘이 본선의 하행과 상행이고,
 /// 남쪽 목에서 급행 선로에 이어질 때까지 적혀 있다. 줄기에 놓이지 않은 열차는 None.
@@ -2037,7 +2039,9 @@ pub fn own_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     // 옆 선로가 완행에 합쳐지는 곳에서는 그 완행과 함께 옮긴다.
     let gap = laid[2];
     let [near, far] = [js::abs(laid[0]), js::abs(laid[1] - gap)];
-    let part = |far: f64| smoothstep(0.5, 2.5, far);
+    // 구일의 급행은 합쳐지지 않고 완행 밑을 비껴 지나므로 저마다 옮긴다.
+    let least = if trunk && c.nearest(d).stop.code == "142" { 1. } else { 2.5 };
+    let part = |far: f64| smoothstep(0.5, least, far);
     let inner = [(near, laid[0], by[0] * part(near)), (far, laid[1], mix(by[2], by[1], part(far)))];
     let inner = inner.into_iter().filter(|(away, ..)| *away > 0.5).map(|(_, x, by)| [x, x + by]);
     let up = (gap > 0.5).then_some([gap, gap + by[2]]);
@@ -2053,8 +2057,9 @@ struct Shifts(Vec<[f64; 3]>);
 /// 역의 배치에서 선로마다 따로 잰다. 견줄 중심선이 없는 곳과, 배치와 지도가 다른 선로를 가리키는 곳은 비우고, 그 앞뒤에서
 /// 천천히 옮긴다. 한 선로가 비었다고 다른 선로까지 비우거나 역 가운데에서 끊으면 선로가 꺾인다.
 fn shifts(c: &Course) -> Vec<[f64; 3]> {
-    /// 배치와 이보다 멀면 다른 선로를 가리키는 것이다.
-    const FAR: f64 = 6.;
+    /// 배치와 이보다 멀면 다른 선로를 가리키는 것이다. 상행의 바깥에는 헷갈릴 선로가 없고, 아산의 승강장 끝에서는 지도의
+    /// 상행이 7.4 m 안쪽에 있다.
+    const FAR: [f64; 3] = [6., 6., 8.];
     /// 비어 있는 곳에서 이만큼 떨어지면 온전히 옮긴다.
     const EASE: f64 = 120.;
     let trunk = c.line.code == "K1";
@@ -2067,9 +2072,9 @@ fn shifts(c: &Course) -> Vec<[f64; 3]> {
         let Some(own) = four(c, d) else {
             // 두 선로만 있는 직산 남쪽에서는 상행만 옮긴다. 거기까지의 자료에는 네 선로가 있다.
             let up = Some(on_centre(c, d, LOCAL_UP, laid[2])).filter(|_| !trunk && laid[2] > 0.5);
-            return [None, None, up.map(|up| up - laid[2]).filter(|by| js::abs(*by) < FAR)];
+            return [None, None, up.map(|up| up - laid[2]).filter(|by| js::abs(*by) < FAR[2])];
         };
-        std::array::from_fn(|k| Some(own[k] - laid[k]).filter(|by| js::abs(*by) < FAR))
+        std::array::from_fn(|k| Some(own[k] - laid[k]).filter(|by| js::abs(*by) < FAR[k]))
     };
     let rows: Vec<[Option<f64>; 3]> = (0..c.samples()).map(raw).collect();
     let mut out = vec![[0.; 3]; rows.len()];
