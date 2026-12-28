@@ -2135,10 +2135,11 @@ impl SeoulLand {
         let bare = !WEB_LOOK && super::siding_map::unwired(cx, cz);
         let feed = if bare { Feed::Guide } else { yard_feed(cx, cz) };
         let wired = feed == Feed::Wire;
+        let contact = 5.19;
         if wired {
             // Contact wire and headspan. The two ends of every span share
             // the adjacent track elevation, even on sloped or curved sections.
-            block(Mat::STEEL, 0., 0., 5.19, v3(0.044, 0.044, span + 0.05), 0x443d34);
+            block(Mat::STEEL, 0., 0., contact, v3(0.044, 0.044, span + 0.05), 0x443d34);
             block(Mat::STEEL, 0., 0., 5.98, v3(0.039, 0.042, span + 0.05), 0x3a3734);
             let droppers = (span / 5.).ceil();
             for n in 0..droppers as i32 {
@@ -2216,7 +2217,8 @@ impl SeoulLand {
                 bar([root - 0.08, upper], [root - 0.7, upper], 0.06, 0x4f4b4a);
                 bar(up(0.05), up(0.05 + 0.62 / js::hypot(&[root - 0.12, upper - lower])), 0.06, 0x4f4b4a);
                 bar(from, [-0.34, from[1]], 0.018, 0x999b94);
-                bar([0.7, from[1] - 0.1], [0., 5.24], 0.014, 0xb4b8b0);
+                // 활의 두 끝은 아랫관과 전차선의 중심에 물린다.
+                bar([0.7, from[1]], [0., contact], 0.014, 0xb4b8b0);
             }
         }
         let curve = self.siding_curve([x, z, u, v], WEB_LOOK || bridge);
