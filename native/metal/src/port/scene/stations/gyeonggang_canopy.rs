@@ -98,6 +98,15 @@ pub struct Open {
     pub side: f64,
 }
 
+// The roof and the cable tray have different end allowances. Both must
+// stop at the same stair opening, without a short stub under the hall.
+fn parted_runs(open: Option<Open>, side: f64, a: f64, z: f64) -> Option<Vec<[f64; 2]>> {
+    let o = open.filter(|o| o.side == side)?;
+    let mut runs = vec![[a, js::min(o.a, z)], [js::max(o.z, a), z]];
+    runs.retain(|[p, q]| *q > p + 0.4);
+    Some(runs)
+}
+
 const STEPS: [f64; 6] = [0.06, 0.24, 0.44, 0.66, 0.85, 1.];
 #[allow(clippy::too_many_arguments)]
 pub fn gull_canopy(
@@ -122,11 +131,7 @@ pub fn gull_canopy(
         None => vec![[a - 0.35, z + 0.35]],
     };
     for s in [-1., 1.] {
-        let parted = open.filter(|o| o.side == s).map(|o| {
-            let mut runs = vec![[a - 0.35, js::min(o.a, z + 0.35)], [js::max(o.z, a - 0.35), z + 0.35]];
-            runs.retain(|[p, q]| *q > p + 0.4);
-            runs
-        });
+        let parted = parted_runs(open, s, a - 0.35, z + 0.35);
         for &[u, v] in parted.as_ref().unwrap_or(&runs) {
             // The roof parts in the middle where steps climb through it.
             let cut = well.is_some_and(|w| u == w[0]);
@@ -159,7 +164,17 @@ pub fn gull_canopy(
         b.sweep(Mat::PAINT, u, v, &girder, beam, 1., 3.2);
         for s in [-1., 1.] {
             let tray = [P(center + s * 0.38, valley + 0.1), P(center + s * 0.38, valley - 0.02), P(center + s * 0.62, valley - 0.02), P(center + s * 0.62, valley + 0.16)];
-            b.sweep(Mat::STEEL, u, v, &tray, 0x7e8283, 1., 3.2);
+            // At Sindundoyechon an unbroken tray was a ledge at 4.96 m
+            // beside the descending steps. Anchor each cut end to the girder.
+            let parted = parted_runs(open, s, u, v);
+            for &[p, q] in parted.as_deref().unwrap_or(&[[u, v]]) {
+                b.sweep(Mat::STEEL, p, q, &tray, 0x7e8283, 1., 3.2);
+                for (cut, d) in [(p > u, p + 0.04), (q < v, q - 0.04)] {
+                    if cut {
+                        b.box_(Mat::STEEL, d, center + s * 0.40, valley + 0.07, 0.46, 0.22, 0.08, 0x7e8283);
+                    }
+                }
+            }
         }
     }
     let bays = js::ceil((z - a) / 7.3);
@@ -243,6 +258,19 @@ pub fn gull_canopy(
                 b.box_(Mat::GRANITE, d, center + (if i % 2. != 0. { -1. } else { 1. }) * w * 0.27, f + 0.0013, w * 0.44, 0.016, 0.88, 0x707070);
             }
         }
+    }
+}
+
+#[test]
+fn sindun_trays_clear_the_steps_in_both_directions() {
+    for side in [-1., 1.] {
+        let forward = Some(Open { a: -1.5, z: 4., side });
+        let reverse = Some(Open { a: -4., z: 1.5, side });
+        assert_eq!(parted_runs(forward, side, -60., 4.2), Some(vec![[-60., -1.5]]));
+        assert_eq!(parted_runs(reverse, side, -4.2, 60.), Some(vec![[1.5, 60.]]));
+        assert_eq!(parted_runs(forward, side, 33.8, 60.), Some(vec![[33.8, 60.]]));
+        assert_eq!(parted_runs(forward, -side, -60., 4.2), None);
+        assert_eq!(parted_runs(None, side, -60., 4.2), None);
     }
 }
 
