@@ -88,6 +88,15 @@ pub fn loops(c: &Course, d: f64) -> [Option<f64>; 2] {
     let roads = &c.memo.peek(|| Loops::of(c)).0[c.nearest(d).index];
     [0, 1].map(|side| roads[side].as_ref().and_then(|road| road.at(d)))
 }
+/// 옆 선로의 중심선이 반대쪽 본선에 합쳐지는 역(의정부의 북쪽, 천안의 남쪽)이 있다. 배치는 옆 선로를 제 쪽 본선에 붙이므로,
+/// 그 자리에서는 반대쪽 본선에서 이만큼 떨어진 곳까지만 중심선을 따른다. 그러지 않으면 본선이 옆 선로에 밀려 휜다.
+const ROOM: f64 = 3.3;
+/// 배치의 `x`에 있는 옆 선로를 놓을 자리. `other`는 반대쪽 본선의 배치의 자리와 땅 위의 자리다.
+pub fn clear(own: f64, x: f64, other: [f64; 2]) -> f64 {
+    let way = js::sign(x - other[0]);
+    let least = other[1] + way * js::min(ROOM, js::abs(x - other[0]));
+    if way < 0. { js::min(own, least) } else { js::max(own, least) }
+}
 /// 배치의 `x`에 있는 옆 선로를 옮길 거리. `main`은 그쪽 본선의 자리와 옮기는 거리, `own`은 중심선에서 잰 자리다.
 pub fn aside(x: f64, [main, by]: [f64; 2], own: Option<f64>) -> f64 {
     let Some(own) = own.filter(|own| js::abs(own - x) < FAR) else { return by };
@@ -130,7 +139,7 @@ pub fn places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     let loops = &c.memo.peek(|| Loops::of(c)).0[c.nearest(d).index];
     let loops = [(near, 0), (far, 1)].into_iter().filter_map(|(x, side)| {
         let x = x?;
-        let own = loops[side].as_ref().and_then(|road| road.at(d)).map(|own| x + (own - x) * weight);
+        let own = loops[side].as_ref().and_then(|road| road.at(d)).map(|own| clear(x + (own - x) * weight, x, [[gap, gap + by], [0.; 2]][side]));
         Some([x, x + aside(x, mains[side], own)])
     });
     Some([Some([0.; 2]), (gap > 0.5).then_some([gap, gap + by])].into_iter().flatten().chain(loops).collect())

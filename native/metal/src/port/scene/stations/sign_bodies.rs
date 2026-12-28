@@ -62,7 +62,6 @@ fn buried(model: &Model, keys: &HashSet<Mat>) -> (usize, Vec<(Mat, Mat, usize, V
         if piece.origin.is_none() || !keys.contains(&piece.draw.material) || piece.points.len() != 4 {
             continue;
         }
-        seen += 1;
         // PlaneGeometry의 차례: 왼쪽 위, 오른쪽 위, 왼쪽 아래, 오른쪽 아래.
         let [a, b, c, d] = [0, 1, 2, 3].map(|k| piece.points[k]);
         let normal = {
@@ -70,9 +69,22 @@ fn buried(model: &Model, keys: &HashSet<Mat>) -> (usize, Vec<(Mat, Mat, usize, V
             n.cross_vectors(*c.clone().sub(a), *b.clone().sub(a));
             *n.normalize()
         };
+        // 바닥에 누운 그림자와 판은 표지가 아니다.
+        if js::abs(normal.y) > 0.7 {
+            continue;
+        }
+        seen += 1;
         let middle = *a.clone().add(d).multiply_scalar(0.5);
         let reach = far(a, d) / 2.;
-        let near: Vec<&Solid> = boxes.iter().filter(|s| far(s.at, middle) < reach + s.size).collect();
+        // 제 판이나 기둥은 가운데가 면의 뒤에 있고 면의 폭을 거의 덮는다. 앞에 선 다른 물건과 가는 창살은 세지 않는다.
+        let along = *b.clone().sub(a);
+        let wide = js::sqrt(along.dot(along));
+        let own = |s: &&Solid| {
+            let behind = s.at.clone().sub(middle).dot(normal) < 0.;
+            let cover: f64 = s.axes.iter().map(|k| js::abs(k.dot(along)) / js::max(k.dot(*k), 1e-12)).sum();
+            behind && cover > 0.75 * wide * wide
+        };
+        let near: Vec<&Solid> = boxes.iter().filter(|s| far(s.at, middle) < reach + s.size).filter(own).collect();
         let mut hit: BTreeMap<Mat, HashSet<i32>> = BTreeMap::new();
         for k in 1..10 {
             let t = f64::from(k) / 10.;

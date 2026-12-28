@@ -175,8 +175,15 @@ mod tests {
         println!("가장 꺾인 점 {was:.1}° → {now:.1}°, 칸 {} → {}", before.rows.len(), after.rows.len());
         assert!(was > 8., "{was}");
         assert!(now < 3., "{now}");
-        let dead = |all: &Rows| nodes(all).values().filter(|e| e.len() == 1).count();
-        assert_eq!(dead(&before), dead(&after));
+        // 구내의 경계를 넘어 이어지는 칸도 함께 본다. 구내 안의 칸만 세면 경계에서 잘린 칸이 막힌 끝으로 보인다.
+        let dead = |yards: &Yards| {
+            let [x0, z0, x1, z1] = PLACES[0];
+            let inside = |p: &P| p[0] >= x0 && p[0] <= x1 && p[1] >= z0 && p[1] <= z1;
+            let rows = yards.values().flat_map(|r| r.iter()).map(|&[x, z, u, v]| [[x, z], [u, v]]).filter(|r: &[P; 2]| r.iter().any(inside)).collect();
+            let all = Rows { rows };
+            nodes(&all).values().filter(|e| e.len() == 1 && inside(&all.rows[e[0].0][e[0].1])).count()
+        };
+        assert_eq!(dead(&mapped), dead(&round_bends(mapped.clone())));
         for p in after.rows.iter().flatten() {
             let off = |[a, b]: &[P; 2]| {
                 let (dx, dz) = (b[0] - a[0], b[1] - a[1]);

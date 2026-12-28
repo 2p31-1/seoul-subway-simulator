@@ -386,7 +386,7 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, near: &dyn Fn(f64) -> bool, f: f6
             }
             b.box_(Mat::CEMENT, d, q, f + 0.1, 0.56, 0.2, 0.56, 0x7d7c78);
             for k in [-1., 1.] {
-                b.face(labels.pole, d, q + k * 0.205, f + 2.15, 0.3, 0.82, k * HALF, WHITE, 0.);
+                b.face(labels.pole, d, b.beside(d, q, k * 0.205), f + 2.15, 0.3, 0.82, k * HALF, WHITE, 0.);
             }
         }
     }
@@ -396,7 +396,7 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, near: &dyn Fn(f64) -> bool, f: f6
             b.box_(Mat::PAINT, d, x, (f + 4.6) / 2., 0.42, 4.6 - f, 0.62, cyan);
             b.box_(Mat::PAINT, d, x, f + 1.05, 0.45, 2.1, 0.65, 0x2c5f86);
             for k in [-1., 1.] {
-                b.face(labels.pole, d, x + k * 0.235, f + 1.62, 0.34, 0.454, k * HALF, WHITE, 0.);
+                b.face(labels.pole, d, b.beside(d, x, k * 0.235), f + 1.62, 0.34, 0.454, k * HALF, WHITE, 0.);
             }
         }
     }
@@ -424,7 +424,7 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, near: &dyn Fn(f64) -> bool, f: f6
             b.box_(Mat::STEEL, m, x, f + 2.68, 0.12, 0.876, 2.51, super::stations::korail_boards::RIM);
             for o in [-1., 1.] {
                 b.box_(Mat::STEEL, m + o * 0.9, x, 4.13, 0.05, 1.32, 0.05, METAL);
-                b.face(labels.name_for(o == st.side), m, x + o * 0.066, f + 2.68, 2.4, 0.8, o * HALF, WHITE, 0.);
+                b.face(labels.name_for(o == st.side), m, b.beside(m, x, o * 0.066), f + 2.68, 2.4, 0.8, o * HALF, WHITE, 0.);
             }
         } else if (t + 108.) % 18. == 6. {
             bench(m, x, js::or(p.fence, s));

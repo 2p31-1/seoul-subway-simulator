@@ -542,6 +542,12 @@ impl Batch {
         heard(key, [d, x, y, w, h, yaw]);
         self.place_r(&UNITS.plane, key, d, x, y, w, h, 1., c, yaw, rx, 0.);
     }
+    /// 배치의 `x`에서 땅 위의 거리로 `out`만큼 떨어진 자리의 배치 좌표. 승강장이 좁아지거나 넓어진 곳에서도 기둥이나 판의
+    /// 폭은 그대로이므로, 거기 붙는 글자 면은 배치의 거리로 놓으면 몸통에 묻힌다.
+    pub fn beside(&self, d: f64, x: f64, out: f64) -> f64 {
+        let (p, side) = (self.frame(d), self.layout_sign(d));
+        p.flat(p.onto(x * side) + out * side) * side
+    }
     /// What a picture needs beyond its gap of some millimetres to stay before its
     /// board. From 2^15 m the f32 grid of the places is 3.9 mm, and 7.8 mm from
     /// 2^16 m, so either may land behind the other, as at Asin, Yongmun, Cheonan,

@@ -335,3 +335,53 @@ fn every_train_has_its_own_road() {
     }
     assert!(bad.is_empty(), "{bad:#?}");
 }
+
+/// 구로와 용산에서 떠나거나 끝나는 1호선 열차의 전차선. 굴을 지나지 않는 이 열차들은 영등포, 구일, 개봉에서 전차선을 잃은
+/// 적이 있다. 온 노선을 재는 위의 시험은 30분이 넘게 걸려, 세 역의 둘레에서 20 m마다만 본다.
+#[test]
+fn short_runs_keep_their_wire() {
+    let kit = Surfaces::open();
+    seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
+    let (mut seen, mut bad) = (HashSet::new(), vec![]);
+    let all = trains("K1");
+    let ends = ["구로→인천", "인천→구로", "용산→동인천", "부천→용산", "구로→용산", "용산→구로"];
+    let mut picked: Vec<&Train> = ends.iter().filter_map(|e| all.iter().find(|t| t.name.ends_with(e))).collect();
+    // 굴을 지나는 온 노선의 열차와 견준다.
+    picked.extend(all.iter().filter(|t| t.booking.is_none()));
+    for train in picked {
+        let (plan, tracks) = departure(&db(), "K1", train.index, train.dir, train.booking.as_ref(), None);
+        let c = Arc::new(Course::new(&plan.line, train.dir, &tracks));
+        let h = c.line.train.wire;
+        for st in c.stations.iter().filter(|s| ["139", "142", "143"].contains(&&*s.stop.code)) {
+            for t in [-420., -180., 240., 420.] {
+                let i = ((st.d + t) / SECTION).floor();
+                let (a, z) = (i * SECTION, (i + 1.) * SECTION);
+                if a < 0. || z > c.length {
+                    continue;
+                }
+                let built = Stretch::beside(&track_section(&c, &kit, a, z).model, &[], &c, a, z);
+                for d in [a + 10.5, a + 30.5, a + 50.5] {
+                    seen.insert((train.name.clone(), d as i64));
+                    if there(&c, &built, d)[2] {
+                        continue;
+                    }
+                    let near: Vec<String> = built
+                        .across(d, |m| m == Mat::STEEL || m == Mat::BASE)
+                        .iter()
+                        .map(|s| [0, 1].map(|k| (s[0][k] + s[1][k]) / 2.))
+                        .filter(|p| p[0].abs() < 6. && (h - 1.0..h + 2.4).contains(&p[1]))
+                        .map(|[x, y]| format!("({x:+.2}, {y:.2})"))
+                        .collect();
+                    let p = seoul_port::scene::catenary::overhead(&c, d, 0.);
+                    bad.push(format!(
+                        "{} {} {:+.0} m: 놓을 자리 ({:+.2}, {:.2}), 가까운 쇠붙이 {}",
+                        train.name, st.stop.name, d - st.d, p.x, p.y, near.join(" ")
+                    ));
+                }
+            }
+        }
+    }
+    eprintln!("잰 자리 {}, 전차선이 없는 자리 {}", seen.len(), bad.len());
+    assert!(seen.len() > 60, "{}", seen.len());
+    assert!(bad.is_empty(), "{bad:#?}");
+}

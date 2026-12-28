@@ -1225,8 +1225,11 @@ fn beside(c: &Course, d: f64, which: usize) -> Pair {
         return own;
     }
     // 구일의 네 선로는 guil.rs가 실제 자리에 짓는다. 개봉 쪽에서 다른 역의 배치로 잇는다.
-    // 구로 쪽에서는 급행 하행이 승강장 끝을 나오자마자 완행 밑을 비껴 지난다. 배치가 늦게 따라가면 두 선로가 한 선로로 겹친다.
-    let out = js::max(open(c, d), smoothstep(0., 26., (st.d - d) * c.dir - platform_reach(c, st, d - st.d)));
+    // 구로 쪽에서는 급행 하행이 승강장 끝을 나오자마자 완행 밑을 비껴 지난다. 배치가 늦게 따라가면 두 선로가 한 선로로 겹쳐
+    // 급히 꺾이므로, 승강장 밖의 첫 표본 한 칸에서 제 중심선으로 바꾼다. 땅 위의 자리는 그 앞뒤가 모두 중심선이라 이어진다.
+    let reach = platform_reach(c, st, d - st.d);
+    let first = if c.dir > 0. { (st.d - reach + MARGIN) % STEP } else { 0. };
+    let out = js::max(open(c, d), js::max(0., js::min(1., ((st.d - d) * c.dir - reach - first) / STEP)));
     let there = four(c, d).map_or(own, |r| [0, 1].map(|i| mix(CENTRES[i + 1], r[i], out)));
     let f = smoothstep(500., 855., (d - st.d) * c.dir);
     [0, 1].map(|i| mix(there[i], own[i], f))
@@ -1903,7 +1906,7 @@ const INCHEON_UP: usize = 8;
 const GYEONGWON_UP: usize = 9;
 /// 수원의 3번과 8번에 서는 급행의 길. 상행은 건넘선으로 경부1선과 2선 사이를 옮겨 다닌다.
 const SUWON_FAST: [usize; 2] = [10, 11];
-/// 줄기에서 그 선로의 중심선까지 잰 거리. 중심선이 시작하고 끝나는 100 m(급행은 50 m)에서는 표의 값에서 옮겨 온다.
+/// 줄기에서 그 선로의 중심선까지 잰 거리. 중심선이 시작하고 끝나는 100 m(급행은 40 m)에서는 표의 값에서 옮겨 온다.
 fn on_centre(c: &Course, d: f64, road: usize, table: f64) -> f64 {
     struct Roads([Beside; 12]);
     if !reference(c) {
@@ -1912,7 +1915,7 @@ fn on_centre(c: &Course, d: f64, road: usize, table: f64) -> f64 {
     let of = |(line, road)| if line != "gyeongbu" && (line == "suwon") == (c.line.code == "K1") { Beside::default() } else { Beside::of(c, centre(line, road)) };
     let roads = &c.memo.peek(|| Roads(OWN_LINES.map(of))).0;
     // 급행 선로는 용산의 승강장 앞에서 시작하고 거기서부터 배치와 고르게 벌어진다. 길게 옮기면 그만큼 벗어난 채로 달린다.
-    let ease = if FAST.contains(&road) { 50. } else { 100. };
+    let ease = if FAST.contains(&road) { 40. } else { 100. };
     roads[road].at(d).map_or(table, |x| mix(table, x, smoothstep(0., ease, roads[road].room(d))))
 }
 /// 수원의 두 저상 승강장에 붙은 선로 4~7번. 이 열차에서 본 좌우 거리다. 가운데 둘이 본선의 하행과 상행이고,
@@ -2049,7 +2052,7 @@ pub fn own_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     let part = |far: f64| smoothstep(0.5, least, far);
     // 두 선로만 있는 천안~신창에서는 역의 대피선이다.
     let loops = if trunk { [None; 2] } else { super::pairs::loops(c, d) };
-    let beside = |side: usize, by: f64, main: [f64; 2]| loops[side].map_or(by, |own| super::pairs::aside(laid[side], main, Some(own)));
+    let beside = |side: usize, by: f64, main: [f64; 2]| loops[side].map_or(by, |own| super::pairs::aside(laid[side], main, Some(super::pairs::clear(own, laid[side], [[gap, gap + by[2]], [0.; 2]][side]))));
     let inner = [
         (near, laid[0], beside(0, by[0] * part(near), [0.; 2])),
         (far, laid[1], beside(1, mix(by[2], by[1], part(far)), [gap, by[2]])),
@@ -2107,7 +2110,8 @@ fn gyeongwon_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
         return None;
     }
     let loops = super::pairs::loops(c, d);
-    let beside = |x: f64, main: [f64; 2], side: usize| [x, x + super::pairs::aside(x, main, loops[side])];
+    let other = [[gap, up], [0.; 2]];
+    let beside = |x: f64, main: [f64; 2], side: usize| [x, x + super::pairs::aside(x, main, loops[side].map(|own| super::pairs::clear(own, x, other[side])))];
     let own = [Some([0.; 2]), Some([gap, up]), siding.map(|x| beside(x, [0.; 2], 0)), far.map(|x| beside(x, [gap, up - gap], 1))];
     Some(own.into_iter().flatten().collect())
 }
@@ -2446,7 +2450,11 @@ mod tests {
         let [c, _] = db.trunk("K1S");
         let st = c.stations.iter().find(|s| s.stop.code == "P168").unwrap().d;
         let bend = |t: i32| {
-            let gap = |t: i32| gap_at(&c, st + f64::from(t));
+            // 배치의 값이 아니라 중심선에 옮긴 뒤 땅 위에서 놓이는 거리다.
+            let gap = |t: i32| {
+                let (p, sign) = (c.frame(st + f64::from(t)), c.layout_sign(st + f64::from(t)));
+                p.onto(gap_at(&c, st + f64::from(t)) * sign) * sign
+            };
             (gap(t - 5) - 2. * gap(t) + gap(t + 5)).abs()
         };
         let most = (100..1300).map(|t| (bend(t), t)).max_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
@@ -2518,10 +2526,12 @@ mod tests {
                 }
                 let Some(own) = four(&c, d) else { continue };
                 let (p, sign, laid) = (c.frame(d), c.layout_sign(d), laid_beside(&c, d));
+                // 두 선로만 있는 천안~신창의 옆 선로는 역의 대피선이고, pairs.rs의 시험이 본다.
+                let loops = if key == "K1S" { super::super::pairs::loops(&c, d) } else { [None; 2] };
                 seen += 1;
                 for (k, name) in ["가운데 하행", "가운데 상행", "상행"].into_iter().enumerate() {
                     // 완행에 합쳐진 뒤에는 그리는 선로가 없다.
-                    if k == 0 && js::abs(laid[0]) < 0.5 || k == 1 && js::abs(laid[1] - laid[2]) < 0.5 {
+                    if k == 0 && js::abs(laid[0]) < 0.5 || k == 1 && js::abs(laid[1] - laid[2]) < 0.5 || k < 2 && loops[k].is_some() {
                         continue;
                     }
                     let off = p.onto(laid[k] * sign) * sign - own[k];

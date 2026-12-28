@@ -2689,9 +2689,11 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         }
                         continue;
                     }
-                    let q = x + o * (r + 0.024);
+                    // 용산의 기둥은 0.92 m의 함으로 싸여 있다.
+                    let half = if hub && !grid && survey.round == Some(false) { 0.46 } else { r };
+                    let q = b.beside(d, x, o * (half + 0.024));
                     b.box_(Mat::BASE, d, q, f + 1.6, 0.06, 0.586, 0.45, 0x8f9395);
-                    b.face(labels.pole, d, q + o * (0.035 + extra), f + 1.6, 0.414, 0.55, o * HALF, WHITE, 0.);
+                    b.face(labels.pole, d, b.beside(d, q, o * (0.035 + extra)), f + 1.6, 0.414, 0.55, o * HALF, WHITE, 0.);
                 }
             }
             if wings && i < bays - 1. {
@@ -2903,7 +2905,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         };
                         if o != fence || middle {
                             let name = labels.name_inside(far, near != far);
-                            b.face(name, mid, x + o * (0.072 + extra), y, wide, high, o * HALF, WHITE, 0.);
+                            b.face(name, mid, b.beside(mid, x, o * (0.072 + extra)), y, wide, high, o * HALF, WHITE, 0.);
                         }
                     }
                 }

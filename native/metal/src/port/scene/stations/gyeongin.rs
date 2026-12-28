@@ -1103,8 +1103,8 @@ fn names_later(code: &str) -> bool {
 }
 fn post_names(b: &Batch, d: f64, x: f64, f: f64, r: f64, labels: &Signs, flat: f64) {
     for o in [-1., 1.] {
-        b.box_(Mat::BASE, d, x + o * (r + 0.02), f + 1.96, 0.03, 0.94, 0.34, 0x24548f);
-        b.face(labels.pole, d, x + o * (r + 0.04 + flat), f + 1.96, 0.32, 0.88, o * HALF, WHITE, 0.);
+        b.box_(Mat::BASE, d, b.beside(d, x, o * (r + 0.02)), f + 1.96, 0.03, 0.94, 0.34, 0x24548f);
+        b.face(labels.pole, d, b.beside(d, x, o * (r + 0.04 + flat)), f + 1.96, 0.32, 0.88, o * HALF, WHITE, 0.);
     }
 }
 
@@ -2763,7 +2763,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                     if o != fence || both {
                         // Both faces of a side platform serve one direction.
                         let far = if both { -fence == st.side } else { o == st.side };
-                        b.face(labels.name_inside(far, both && o == fence), d, x + o * (0.072 + flat), y, wide, high, o * HALF, WHITE, 0.);
+                        b.face(labels.name_inside(far, both && o == fence), d, b.beside(d, x, o * (0.072 + flat)), y, wide, high, o * HALF, WHITE, 0.);
                     }
                 }
                 continue;

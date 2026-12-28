@@ -154,7 +154,7 @@ fn canopy(
         b.box_(Mat::BASE, d, q, h - 0.102, w + 0.56, 0.18, 0.159, frame_paint);
         for side in [-1., 1.] {
             b.rod(Mat::PAINT, b.coord(d, q, h - 1.27), b.coord(d, q + side * 1.58, h - 0.18), 0.088, frame_paint, 0.127);
-            b.face(labels.pole, d, q + side * 0.176, f + 1.6, 0.311, 0.51, side * HALF, WHITE, 0.);
+            b.face(labels.pole, d, b.beside(d, q, side * 0.176), f + 1.6, 0.311, 0.51, side * HALF, WHITE, 0.);
         }
         let pos = at(t + 3.58);
         if js::abs(t + 3.58 - front) < 16.41 || t > 94. {
@@ -171,7 +171,7 @@ fn canopy(
             b.box_(Mat::STEEL, pos, q, h - 0.85, 0.12, 0.876, 2.51, super::stations::korail_boards::RIM);
             for k in [-1., 1.] {
                 b.box_(Mat::STEEL, pos + k * 0.9, q, h - 0.2, 0.047, 0.42, 0.063, FRAME);
-                b.face(labels.name_for(k > 0.), pos, q + k * 0.067, h - 0.85, 2.4, 0.8, k * HALF, WHITE, 0.);
+                b.face(labels.name_for(k > 0.), pos, b.beside(pos, q, k * 0.067), h - 0.85, 2.4, 0.8, k * HALF, WHITE, 0.);
             }
         } else if i % 3. == 1. {
             bench(pos, q, back);

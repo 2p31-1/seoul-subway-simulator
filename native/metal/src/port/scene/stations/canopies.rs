@@ -1154,7 +1154,7 @@ pub fn vendors(b: &Batch, d: f64, x: f64, f: f64, s: f64, paint: &[u32], cabinet
             continue;
         }
         // Black ones show bottles on spirals (39272), the others three lit shelves.
-        let front = x + s * 0.39;
+        let front = b.beside(d + o, x, s * 0.39);
         if (color >> 16) + (color >> 8 & 255) + (color & 255) < 0xf0 {
             spirals(b, d + o, front, s, f, 1.14, false);
         } else {

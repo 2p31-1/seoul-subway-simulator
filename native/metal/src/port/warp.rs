@@ -73,10 +73,38 @@ impl Warp {
     pub fn moves(&self) -> bool {
         self.by[..self.roads as usize].iter().any(|by| by.abs() > 1e-4)
     }
-    /// 두 단면의 사이. 선로의 수가 다르면 가까운 쪽이다.
+    /// 선로가 더 많은 단면 `more`에 맞춰, 여기에 없는 선로를 그 자리의 옮김 그대로 더한다. 짝은 배치의 자리가 가장 가깝게
+    /// 짓는다. 차례가 어긋나면 None이다.
+    fn filled(&self, more: &Self) -> Option<Self> {
+        let (n, m) = (self.roads as usize, more.roads as usize);
+        // cost[i][j]: 앞의 선로 i개를 저쪽의 앞 j개에 짝지은 가장 작은 어긋남.
+        let mut cost = [[f32::INFINITY; ROADS + 1]; ROADS + 1];
+        cost[0] = [0.; ROADS + 1];
+        for i in 1..=n {
+            for j in i..=m {
+                cost[i][j] = cost[i][j - 1].min(cost[i - 1][j - 1] + (self.at[i - 1] - more.at[j - 1]).abs());
+            }
+        }
+        let (mut out, mut i) = (Self { roads: more.roads, ..*self }, n);
+        for j in (0..m).rev() {
+            if i > 0 && cost[i][j + 1] < cost[i][j] {
+                i -= 1;
+                (out.at[j], out.by[j]) = (self.at[i], self.by[i]);
+            } else {
+                let at = f64::from(more.at[j]);
+                (out.at[j], out.by[j]) = (more.at[j], if n == 0 { 0. } else { (self.read(at, 0, 1) - at) as f32 });
+            }
+        }
+        out.at[..m].windows(2).all(|w| w[0] <= w[1]).then_some(out)
+    }
+    /// 두 단면의 사이. 선로가 새로 나오는 칸에서도 나머지 선로는 이어서 옮긴다.
     pub fn between(&self, next: &Self, f: f64) -> Self {
-        if self.roads != next.roads || self.turn != next.turn {
+        if self.turn != next.turn {
             return if f < 0.5 { *self } else { *next };
+        }
+        if self.roads != next.roads {
+            let both = if self.roads < next.roads { self.filled(next).map(|a| (a, *next)) } else { next.filled(self).map(|b| (*self, b)) };
+            return both.map_or(if f < 0.5 { *self } else { *next }, |(a, b)| a.between(&b, f));
         }
         let part = |a: &[f32; ROADS], b: &[f32; ROADS]| std::array::from_fn(|i| mix(f64::from(a[i]), f64::from(b[i]), f) as f32);
         Self { axis: mix(self.axis, next.axis, f), at: part(&self.at, &next.at), by: part(&self.by, &next.by), ..*self }
@@ -187,6 +215,22 @@ mod tests {
             assert!(last.is_none_or(|q| at < q && q - at < 0.12), "{apart}: {last:?} {at}");
             last = Some(at);
         }
+    }
+    /// 옆에 선로가 새로 나오는 칸에서도 원래 있던 선로는 반 칸에서 뛰지 않는다.
+    #[test]
+    fn a_new_road_does_not_make_the_others_step() {
+        let few = Warp::new(&mut [[0., 0.], [13.4, 14.1], [64.3, 64.6]]);
+        let more = Warp::new(&mut [[0., 0.], [13.4, 14.3], [30., 30.], [38., 38.1], [64.3, 64.7]]);
+        for (a, b) in [(few, more), (more, few)] {
+            for (x, from, to) in [(13.4, a.onto(13.4), b.onto(13.4)), (64.3, a.onto(64.3), b.onto(64.3)), (0., 0., 0.)] {
+                for f in js::through(0., 1., 0.1) {
+                    let at = a.between(&b, f).onto(x);
+                    assert!((at - mix(from, to, f)).abs() < 1e-4, "{x} {f}: {at}");
+                }
+            }
+        }
+        let none = Warp::default();
+        assert!((none.between(&few, 0.5).onto(13.4) - 13.75).abs() < 1e-4);
     }
     #[test]
     fn a_train_on_the_other_road_sees_the_same_ground() {
