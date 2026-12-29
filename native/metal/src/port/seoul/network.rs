@@ -2022,6 +2022,33 @@ mod tests {
             }
         }
     }
+    /// 가능의 정차점은 두 방향의 정차 마디(169 m 떨어져 있다)의 가운데이고, 지도의 두 승강장(OSM 624679791, 624679793)의
+    /// 가운데다. 정면의 1번 출구는 지도의 출구 앞에 있다. 하행의 마디에서 재면 둘 다 84 m 어긋난다.
+    #[test]
+    fn ten_cars_fit_the_platforms_of_ganeung_and_its_front_faces_exit_one() {
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
+        for key in ["K1", "K1S"] {
+            let (plan, tracks) = departure(&db, key, 0, 1., None, None);
+            for dir in [1., -1.] {
+                let c = Course::new(&plan.line, dir, &tracks);
+                let st = c.stations.iter().find(|s| s.stop.code == "109").unwrap();
+                // 정차점에서 서울 쪽으로 잰 거리.
+                let along = |[x, z]: [f64; 2]| {
+                    let mut d = st.d;
+                    for _ in 0..8 {
+                        let p = c.frame(d);
+                        d += (x - p.x) * p.dx + (z - p.z) * p.dz;
+                    }
+                    (d - st.d) * dir
+                };
+                let past = along([5873.2, -20245.8]);
+                assert!(past.abs() < 4.3, "{key} {dir}: {past:.1} m from the middle");
+                let exit = along([5848.99, -20229.95]);
+                let drawn = crate::scene::stations::ganeung_front::EXIT;
+                assert!((exit - drawn).abs() < 1.5, "{key} {dir}: exit 1 at {exit:.1} m, drawn at {drawn}");
+            }
+        }
+    }
     /// 천안의 정차점은 1호선 승강장(5·8번)의 가운데다. 두 방향에서 선로를 따라 잰다.
     #[test]
     fn line_one_stops_at_the_middle_of_the_platforms_at_cheonan() {

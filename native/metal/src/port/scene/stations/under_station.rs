@@ -93,7 +93,7 @@ fn front_of(code: &str) -> Option<Front> {
             ..front([-104., 104.], 1., 0., 60., 8., [0xc9c7c1, 0xa9a39b, 0x5c93b4, 0x9ea3a4], Slab)
         },
         // Ganeung (#20629, #31609, #34334): pale panels on thick round piers.
-        // 1번 출구(북쪽으로 79 m)의 북쪽에도 기둥 줄이 이어진다(#31609). 북쪽 끝까지 이어진다는 것은 추정이다. 모양은 ganeung_front.rs에 있다.
+        // 1번 출구(남쪽으로 6 m)의 북쪽에도 기둥 줄이 이어진다(#31609). 북쪽 끝까지 이어진다는 것은 추정이다. 모양은 ganeung_front.rs에 있다.
         "109" if !WEB_LOOK => front([-104., 102.], 1., -31., 146., 5., [0xd2d0c7, 0x37726c, 0x3f7d78, 0x5d7580], Piers),
         "109" => front([-104., 102.], 1., 0., 84., 6., [0xd2d0c7, 0x37726c, 0x3f7d78, 0x5d7580], Piers),
         // Mangwolsa (#24937, #2182): orange panels which rise in a quarter arc.
