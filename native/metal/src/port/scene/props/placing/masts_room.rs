@@ -165,6 +165,12 @@ fn triangles(b: Batch, near: f64) -> Vec<[Point; 3]> {
     }
     out
 }
+/// Whether a face between two corners is level and all under a body, which then stands on it: the
+/// slab from the foot of the fence before Gulbongsan lies 16 mm under the concrete of the masts.
+fn under(body: &Body, low: Point, high: Point) -> bool {
+    const LEVEL: f64 = 0.001;
+    high[2] - low[2] < LEVEL && high[2] <= body.low[2]
+}
 /// The least gap to one of the bodies, up to a metre.
 fn nearest<'a>(all: &[[Point; 3]], bodies: &'a [Body]) -> Option<(f64, &'a Body)> {
     const STEP: f64 = 0.1;
@@ -173,7 +179,7 @@ fn nearest<'a>(all: &[[Point; 3]], bodies: &'a [Body]) -> Option<(f64, &'a Body)
         let [low, high] = [js::min as fn(f64, f64) -> f64, js::max].map(|of| [0, 1, 2].map(|k| of(p[k], of(q[k], r[k]))));
         for body in bodies {
             let least = |best: &Option<(f64, &Body)>| best.map_or(1.0_f64, |b| b.0);
-            if body.gap(low, high) >= least(&best) {
+            if under(body, low, high) || body.gap(low, high) >= least(&best) {
                 continue;
             }
             let long = [[p, q], [q, r], [r, p]].map(|[p, q]| js::hypot(&[p[0] - q[0], p[1] - q[1], p[2] - q[2]]));
@@ -428,4 +434,16 @@ fn a_trough_askew_is_measured_as_it_lies() {
     for (name, face) in [("cut", cut), ("end", end), ("corner", corner)] {
         assert!(gap(&face, &askew) < LEAST, "{name}: {}", gap(&face, &askew));
     }
+}
+
+/// The slab that concrete stands on is no gap to it. One that cuts into the concrete still is, and
+/// so is a level face beside it or a slope under it.
+#[test]
+fn a_slab_under_the_concrete_is_what_it_stands_on() {
+    let base = [Body::around("concrete".into(), true, &[[0.0_f64, 2.4_f64, -0.494_f64], [0.66_f64, 3.02_f64, 0.454_f64]])];
+    // From 2.6 to 2.99 m beside the track, at the heights of its two edges.
+    let slab = |y: f64, z: f64| [[[-9.0_f64, 2.6_f64, y], [9.0_f64, 2.6_f64, y], [0.0_f64, 2.99_f64, z]]];
+    assert!(nearest(&slab(-0.51_f64, -0.51_f64), &base).is_none());
+    assert!(nearest(&slab(-0.45_f64, -0.45_f64), &base).is_some_and(|b| b.0 < 0.02_f64));
+    assert!(nearest(&slab(-0.51_f64, -0.5_f64), &base).is_some_and(|b| b.0 < 0.02_f64));
 }
