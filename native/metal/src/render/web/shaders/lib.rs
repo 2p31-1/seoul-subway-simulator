@@ -23,6 +23,8 @@ pub fn planar() -> String {
 pub const WINDSCREEN: &str = include_str!("windscreen.wgsl");
 /// 공기에 드러나는 전조등의 빛줄기. 이것도 웹에는 없다.
 pub const SHAFTS: &str = include_str!("shafts.wgsl");
+/// 움직임 흐림. 이것도 웹에는 없다.
+pub const BLUR: &str = include_str!("blur.wgsl");
 
 use program::{FILM, LIBRARY, Params, Source, assemble};
 

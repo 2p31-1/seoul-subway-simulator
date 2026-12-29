@@ -58,12 +58,16 @@ pub struct Prefs {
     pub shade: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub soft_shadows: Option<bool>,
+    /// Light spreads under the skin of people, red the farthest.
+    pub skin: bool,
     /// The scene is drawn once more for its image in the floor of a station.
     pub floor_mirror: bool,
     /// Lights are brighter than white on displays which can show it.
     pub hdr: bool,
     /// The beam of the headlight shows in the air of tunnels, in fog and in rain.
     pub shafts: bool,
+    /// What moves fast is smeared along its way.
+    pub motion_blur: bool,
     /// off, quality or speed: how much smaller than the screen the scene is
     /// drawn before it is enlarged. temporal: as small as quality, and put
     /// together from several pictures.
@@ -131,9 +135,11 @@ impl Default for Prefs {
             quality: "auto".into(),
             shade: None,
             soft_shadows: None,
+            skin: false,
             floor_mirror: false,
             hdr: false,
             shafts: false,
+            motion_blur: false,
             upscale: "off".into(),
             turn: TURNS[0].0.into(),
             light: "real".into(),
@@ -300,9 +306,11 @@ impl Prefs {
             Toggle::Captions => self.captions.get_or_insert(!voiced),
             Toggle::Shade => self.shade.get_or_insert(true),
             Toggle::SoftShadows => self.soft_shadows.get_or_insert(self.quality != "medium"),
+            Toggle::Skin => &mut self.skin,
             Toggle::FloorMirror => &mut self.floor_mirror,
             Toggle::Hdr => &mut self.hdr,
             Toggle::Shafts => &mut self.shafts,
+            Toggle::MotionBlur => &mut self.motion_blur,
             Toggle::Terrain => &mut self.terrain,
             Toggle::Roads => &mut self.roads,
             Toggle::Cars => &mut self.cars,
@@ -330,9 +338,11 @@ impl Prefs {
         let all = [
             (Toggle::Shade, self.shade.unwrap_or(true)),
             (Toggle::SoftShadows, self.soft_shadows.unwrap_or(self.quality != "medium")),
+            (Toggle::Skin, self.skin),
             (Toggle::FloorMirror, self.floor_mirror),
             (Toggle::Hdr, self.hdr),
             (Toggle::Shafts, self.shafts),
+            (Toggle::MotionBlur, self.motion_blur),
             (Toggle::Terrain, self.terrain),
             (Toggle::Roads, self.roads),
             (Toggle::Cars, self.cars),
@@ -364,6 +374,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn nothing_is_smeared_until_it_is_chosen() {
+        let has = |p: &Prefs| p.on(true).contains(&Toggle::MotionBlur);
+        let mut p = Prefs::read(r#"{"quality":"high"}"#);
+        assert!(!has(&p) && !has(&Prefs::default()));
+        p.toggle(Toggle::MotionBlur, true);
+        assert!(has(&Prefs::read(&p.write())));
+    }
+    #[test]
     fn effects_go_by_the_quality_until_they_are_chosen() {
         let has = |p: &Prefs| [Toggle::Shade, Toggle::SoftShadows].map(|t| p.on(true).contains(&t));
         let mut p = Prefs { quality: "medium".into(), ..Prefs::default() };
@@ -373,6 +391,14 @@ mod tests {
         p.toggle(Toggle::Shade, true);
         assert_eq!(has(&p), [false, true]);
         assert_eq!(has(&Prefs::default()), [true, true]);
+    }
+    #[test]
+    fn light_under_the_skin_is_off_until_it_is_chosen() {
+        let has = |p: &Prefs| p.on(true).contains(&Toggle::Skin);
+        let mut p = Prefs::read(r#"{"quality":"high"}"#);
+        assert!(!has(&p) && !has(&Prefs::default()));
+        p.toggle(Toggle::Skin, true);
+        assert!(has(&Prefs::read(&p.write())));
     }
     #[test]
     fn floors_are_mirrored_only_once_it_is_chosen() {

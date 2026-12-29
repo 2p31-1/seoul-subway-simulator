@@ -156,6 +156,28 @@ fn lamplit(fragment: &str) -> String {
     swap(&text, "#include <lights_fragment_end>", FILL)
 }
 
+/// `web_skin`을 켰을 때 색마다 명암 경계를 넘어 번지는 폭. 굽은 정도를 곱하기 전의 값이고 어림이다.
+/// 붉은빛은 살 속에서 가장 멀리 가고 푸른빛은 거의 들어간 자리에서 나온다.
+const WIDE: [f64; 3] = [0.46, 0.17, 0.08];
+/// 색마다 살결의 잔 요철이 남는 몫. 붉은빛까지 매끈하면 밀랍 같고, 모두 또렷하면 찰흙 같다. 어림이다.
+const PORES: [f64; 3] = [0.15, 0.28, 0.38];
+/// 얇은 곳을 지나 뒤로 나오는 몫. 피를 지나므로 붉다. 어림이다.
+const THROUGH: [f64; 3] = [0.55, 0.12, 0.06];
+/// 뒤로 새는 만큼 얇은 곳의 앞빛에서 빼는 몫. 색을 따로 빼면 앞에서 본 귀가 푸르게 뜬다.
+const SPENT: f64 = 0.14;
+/// 콧방울의 얇은 정도. 귀의 끝이 1이다.
+const WING: f64 = 0.35;
+/// 짙은 살갗에서 번지는 폭에 곱하는 값. 겉의 색소가 살 속에서 돌아 나오는 빛을 막는다. 어림이다.
+const DARK: f64 = 0.75;
+/// 위의 값을 셰이더의 상수로 적는다.
+fn numbers() -> String {
+    let three = |v: [f64; 3]| format!("vec3( {:?}, {:?}, {:?} )", v[0], v[1], v[2]);
+    format!(
+        "uniform float web_skin;\nfloat riderThin;\nconst vec3 riderWide = {};\nconst vec3 riderPores = {};\nconst vec3 riderThrough = {};\nconst float riderSpent = {SPENT:?};\nconst float riderWing = {WING:?};\nconst float riderDark = {DARK:?};\n",
+        three(WIDE), three(PORES), three(THROUGH)
+    )
+}
+
 /// 살갗. 빛이 살 속에서 번지는 거리는 붉은빛이 가장 길다. 그래서 명암 경계가 붉고 부드럽게 넘어간다.
 /// 번지는 폭은 굽은 정도에 따라 코끝과 귀에서 넓고 이마와 볼에서 좁다. 파장별 비율은 어림이다.
 const SKIN: Skin = Skin {
@@ -178,11 +200,28 @@ vec3 riderBleed;
 \triderSmooth = nonPerturbedNormal;
 \tfloat riderCurve = length( fwidth( nonPerturbedNormal ) ) / max( length( fwidth( vViewPosition ) ), 1e-5 );
 \triderBleed = vec3( 0.42, 0.17, 0.10 ) * clamp( 0.35 + riderCurve * 0.012, 0.35, 1.0 );
+\triderThin = 0.0;
+\tif ( web_skin > 0.0 ) {
+\t\t// 머리카락에 덮인 살에는 빛이 번질 만큼 들지 않는다.
+\t\tfloat riderBare = 1.0 - vRiderMark.w;
+\t\triderBleed = riderWide * clamp( 0.35 + riderCurve * 0.012, 0.35, 1.0 ) * mix( riderDark, 1.0, smoothstep( 0.04, 0.35, diffuseColor.r ) ) * riderBare;
+\t\t// 콧방울은 가운데에서 12~18 mm, 머리의 관절에서 35~60 mm 위에 있다.
+\t\tfloat riderAside = abs( riderFace.x );
+\t\tfloat riderNose = smoothstep( 0.008, 0.013, riderAside ) * ( 1.0 - smoothstep( 0.019, 0.024, riderAside ) ) * smoothstep( 0.034, 0.040, riderFace.y ) * ( 1.0 - smoothstep( 0.058, 0.066, riderFace.y ) ) * smoothstep( 0.088, 0.093, riderFace.z );
+\t\triderThin = max( saturate( vRiderMark.z ), riderWing * riderNose ) * riderBare;
+\t}
 ",
     diffuse: "vec3 riderSpread = ( vec3( dot( riderSmooth, directLight.direction ) ) + riderBleed ) / ( ( 1.0 + riderBleed ) * ( 1.0 + riderBleed ) );
-\tvec3 riderLight = mix( clamp( riderSpread, 0.0, 1.0 ), vec3( dotNL ), 0.25 ) * mix( 1.0, vRiderMark.x, 0.6 );
 \tfloat riderBehind = pow2( saturate( dot( geometryViewDir, - normalize( directLight.direction + 0.35 * riderSmooth ) ) ) );
-\triderLight += vRiderMark.z * riderBehind * vec3( 0.55, 0.12, 0.06 );
+\tvec3 riderLight;
+\tif ( web_skin > 0.0 ) {
+\t\triderLight = mix( clamp( riderSpread, 0.0, 1.0 ), vec3( dotNL ), riderPores ) * ( 1.0 - riderSpent * riderThin ) * mix( 1.0, vRiderMark.x, 0.6 );
+\t\t// 뒤에서 드는 빛만 비친다. 1.69는 모든 쪽에서 드는 빛의 합을 1로 맞춘다.
+\t\triderLight += riderThin * riderThrough * riderBehind * saturate( 0.3 - dot( riderSmooth, directLight.direction ) ) / 1.69;
+\t} else {
+\t\triderLight = mix( clamp( riderSpread, 0.0, 1.0 ), vec3( dotNL ), 0.25 ) * mix( 1.0, vRiderMark.x, 0.6 );
+\t\triderLight += vRiderMark.z * riderBehind * vec3( 0.55, 0.12, 0.06 );
+\t}
 \treflectedLight.directDiffuse += directLight.color * riderLight * diffuseBRDF * ( 1.0 - F );",
     specular: "reflectedLight.directSpecular += irradiance * specularBRDF * 0.75 * mix( 1.0, vRiderMark.x, 0.8 );",
     after: "\t// 구석에서는 둘레의 살에 튄 붉은빛이 남는다.
@@ -711,7 +750,9 @@ pub fn source(kind: &str, name: &str) -> Option<Source> {
         _ => return None,
     };
     let plain = plain()?;
-    Some(Source { vertex: moved(&plain.vertex, true, name == "rider-hair").into(), fragment: lamplit(&skin.fragment(&plain.fragment)).into(), ..plain })
+    let fragment = lamplit(&skin.fragment(&plain.fragment));
+    let fragment = if name == "rider-skin" { swap(&fragment, "vec3 riderBleed;\n", &format!("vec3 riderBleed;\n{}", numbers())) } else { fragment };
+    Some(Source { vertex: moved(&plain.vertex, true, name == "rider-hair").into(), fragment: fragment.into(), ..plain })
 }
 
 #[cfg(test)]
@@ -734,6 +775,73 @@ mod tests {
             assert!(made.vertex.contains(&format!("vec4 riderLamps = texelFetch( poseTexture, ivec2( {LAMPS}, gl_InstanceID ), 0 );")), "{name}");
             assert!(made.fragment.contains(TUBES) && made.fragment.contains("irradiance * 0.3 + riderFill"), "{name}");
         }
+    }
+    /// 셰이더의 식을 그대로 옮긴 것. `c`는 법선과 빛 사이 각의 코사인이고 굽은 정도는 `bend`다.
+    fn front(c: f64, bend: f64) -> [f64; 3] {
+        std::array::from_fn(|k| {
+            let b = WIDE[k] * bend;
+            let spread = ((c + b) / ((1. + b) * (1. + b))).clamp(0., 1.);
+            spread * (1. - PORES[k]) + c.max(0.) * PORES[k]
+        })
+    }
+    /// 모든 쪽에서 드는 빛을 더한 것. 번지지 않는 면은 파이다.
+    fn whole(f: impl Fn(f64) -> f64) -> f64 {
+        const N: usize = 4000;
+        (0..N).map(|i| f(-1. + (i as f64 + 0.5) * 2. / N as f64)).sum::<f64>() * std::f64::consts::TAU * 2. / N as f64
+    }
+    /// 번진 만큼 밝은 쪽이 어두워진다.
+    #[test]
+    fn bleeding_adds_no_light() {
+        for bend in [0.35 * DARK, 0.35, 0.7, 1.] {
+            for k in 0..3 {
+                let sum = whole(|c| front(c, bend)[k]) / std::f64::consts::PI;
+                assert!((sum - 1.).abs() < 1e-3, "{bend} {k} {sum}");
+            }
+        }
+    }
+    /// 귀를 지나 뒤로 나온 빛은 앞에서 뺀 것보다 많지 않다.
+    #[test]
+    fn thin_parts_pass_no_more_than_they_lose() {
+        const N: usize = 40;
+        let through = whole(|c| {
+            let light = [(1. - c * c).sqrt(), c];
+            let (x, z) = (light[0], light[1] + 0.35);
+            let far = x.hypot(z);
+            let mut out = 0.;
+            for j in 0..N {
+                let up = (j as f64 + 0.5) / N as f64;
+                for i in 0..N {
+                    let around = std::f64::consts::TAU * (i as f64 + 0.5) / N as f64;
+                    let lobe = (-((1. - up * up).sqrt() * around.cos() * x + up * z) / far).max(0.);
+                    out += lobe * lobe * up;
+                }
+            }
+            2. * out / (N * N) as f64 * (0.3 - c).max(0.) / 1.69
+        }) / std::f64::consts::PI;
+        println!("뒤로 나온 몫 {:.3}", through * THROUGH[0]);
+        assert!(THROUGH.iter().all(|t| t * through <= SPENT), "{through}");
+    }
+    /// 명암 경계만 붉고, 빛을 바로 보는 살갗의 색은 거의 그대로다.
+    #[test]
+    fn only_the_border_of_the_shade_is_red() {
+        let [r, g, b] = front(0., 0.35);
+        assert!(r > 1.5 * g && g > 1.5 * b && r < 0.15, "{r} {g} {b}");
+        let [r, g, b] = front(1., 0.35);
+        assert!(r > 0.87 && g > 0.94 && b > 0.96 && b / r < 1.13, "{r} {g} {b}");
+        assert_eq!(front(-0.5, 1.), [0.; 3]);
+        assert!(PORES[0] < PORES[1] && PORES[1] < PORES[2] && THROUGH[0] > 4. * THROUGH[1]);
+    }
+    /// 옷, 눈, 머리카락의 원문에는 이 항목이 없다. 끄면 살갗도 본디 식을 쓴다.
+    #[test]
+    fn only_skin_reads_the_setting() {
+        for name in ["rider", "rider-eye", "rider-hair"] {
+            assert!(!source("MeshStandardMaterial", name).unwrap().fragment.contains("web_skin"), "{name}");
+        }
+        assert!(!source("MeshDepthMaterial", "rider-depth").unwrap().fragment.contains("web_skin"));
+        let skin = source("MeshStandardMaterial", "rider-skin").unwrap().fragment;
+        assert_eq!(skin.matches("if ( web_skin > 0.0 ) {").count(), 2);
+        assert!(skin.contains("riderLight += vRiderMark.z * riderBehind * vec3( 0.55, 0.12, 0.06 );"));
+        assert_eq!(crate::glsl::group("web_skin"), crate::glsl::Group::Frame);
     }
     #[test]
     fn all_shaders_translate() {

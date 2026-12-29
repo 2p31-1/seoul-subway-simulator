@@ -208,6 +208,8 @@ pub struct Material {
     pub wear: [f64; 2],
     /// How far an unlit surface goes beyond white on an HDR display, 0 to 1. See glare.rs.
     pub glare: f64,
+    /// Whether motion blur leaves the surface sharp, and how much larger it is drawn then. See steady.rs.
+    pub steady: f64,
     pub flat_shading: bool,
     /// Of points.
     pub size: f64,
@@ -261,6 +263,7 @@ impl Material {
             stain: [0.; 3],
             wear: [0.; 2],
             glare: 0.,
+            steady: 0.,
             flat_shading: false,
             size: 1.,
             size_attenuation: true,
@@ -436,6 +439,9 @@ impl Surfaces {
         material.stain = crate::stain::stain(name);
         material.wear = crate::stain::wear(name);
         material.glare = crate::glare::glare(name);
+        if material.steady == 0. {
+            material.steady = crate::steady::steady(name);
+        }
         let key = mat(name);
         let mut items = self.items.write().unwrap();
         let entry = items.entry(key).or_default();
@@ -464,7 +470,7 @@ impl Surfaces {
     /// `sign(key, texture, brightness)`; the web default is 0.92.
     pub fn sign(&self, name: &str, texture: &Arc<Texture>, brightness: f64) -> Mat {
         let color = rgb(brightness, brightness, brightness);
-        self.set(name, Material { map: Some(texture.clone()), color, ..Material::basic() })
+        self.set(name, Material { map: Some(texture.clone()), color, steady: crate::steady::sign(name), ..Material::basic() })
     }
     /// Draw the maps of everything in a model that are not drawn yet. The threads that build
     /// models do it, or the renderer would when it first shows them, within a frame.

@@ -142,7 +142,9 @@ impl Settings<'_> {
         self.switch(ui, space, Toggle::Fps, Some(icons::ACTIVITY), "FPS 표시 · F3");
         self.switch(ui, space, Toggle::Times, None, "운행 시각 표시");
         if self.quality != "낮음" {
+            self.switch(ui, space, Toggle::Skin, None, "살갗의 빛 번짐");
             self.switch(ui, space, Toggle::FloorMirror, None, "바닥 반사");
+            self.switch(ui, space, Toggle::MotionBlur, None, "움직임 흐림");
         }
         if space.touch {
             self.switch(ui, space, Toggle::LookAlong, None, "끌기 방향 반대로");

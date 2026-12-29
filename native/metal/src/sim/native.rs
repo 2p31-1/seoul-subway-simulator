@@ -217,6 +217,7 @@ fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, qualit
         grade: step.grade.only(prefs.effects()),
     };
     renderer.floor = prefs.floor_mirror.then(|| floor_in_view(&world.course, &world.view)).flatten();
+    renderer.cabin = world.view.cabin(&world.player.body);
     renderer.frame(&frame, shown)
 }
 /// What to draw before it is enlarged to `shown`. Where the quality draws less
@@ -687,7 +688,9 @@ impl Native {
     }
     fn draw(&mut self) {
         let (moved, peak, upscale) = (std::mem::take(&mut self.moved), self.peak(), self.enlarged());
+        let skin = self.session.ui.prefs.skin;
         let shafts = self.session.ui.prefs.shafts;
+        let blur = self.session.ui.prefs.motion_blur;
         let Some(game) = self.session.game().filter(|_| self.session.riding()) else { return };
         let (Some(world), Some(renderer)) = (self.world.as_deref_mut(), self.renderer.as_deref_mut()) else { return };
         // Almost every shader differs between the qualities. Until those of a
@@ -696,7 +699,7 @@ impl Native {
         let wanted = game.preferences.quality;
         let low = |q| q == Quality::Low;
         let ready = low(wanted) == low(self.quality) || self.patient || renderer.warm_quality(low(wanted));
-        let changed = ready && wanted != self.quality || peak.is_some() != renderer.peak.is_some() || upscale != self.upscale || shafts != renderer.shafts;
+        let changed = ready && wanted != self.quality || peak.is_some() != renderer.peak.is_some() || upscale != self.upscale || shafts != renderer.shafts || blur != renderer.blur || skin != renderer.skin;
         self.upscale = upscale;
         if ready {
             self.quality = wanted;
@@ -722,7 +725,9 @@ impl Native {
         let step = self.pace.step();
         world.sparing = step.grade.reflections > 0;
         renderer.peak = peak;
+        renderer.skin = skin;
         renderer.shafts = shafts;
+<<<<<<< /Volumes/SSD1/scratch/metal-parity/claude1/merge-ours
         let mut made = draw(renderer, world, &game.sim, quality, &game.preferences, &self.upscale, step, &self.window);
         if self.steady {
             // More than any way to enlarge pictures puts together.
@@ -733,6 +738,12 @@ impl Native {
                 made = draw(renderer, world, &game.sim, quality, &game.preferences, &self.upscale, step, &self.window);
             }
         }
+||||||| /Volumes/SSD1/scratch/metal-parity/claude1/merge-base
+        let made = draw(renderer, world, &game.sim, quality, &game.preferences, &self.upscale, step, &self.window);
+=======
+        renderer.blur = blur;
+        let made = draw(renderer, world, &game.sim, quality, &game.preferences, &self.upscale, step, &self.window);
+>>>>>>> /Volumes/SSD1/scratch/metal-parity/claude1/merge-theirs
         self.drawn += 1;
         if !game.preferences.debug {
             self.session.debug.clear();
@@ -868,7 +879,9 @@ impl Native {
         if let Some(job) = self.next.take() {
             let mut renderer = self.renderer.take().expect("nothing else borrows it");
             renderer.patient(true);
+            renderer.skin = self.session.ui.prefs.skin;
             renderer.shafts = self.session.ui.prefs.shafts;
+            renderer.blur = self.session.ui.prefs.motion_blur;
             let ticket = job.ticket;
             // Its first picture waits for all shaders.
             self.quality = job.preferences.quality;

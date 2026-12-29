@@ -7,6 +7,7 @@ use crate::scene::derailment::{Pose, Wreck};
 use crate::scene::exterior::exterior;
 use crate::scene::flight::{Flight, FlightMode};
 use crate::scene::person::{Controls, Terrain};
+use super::cabin::Cabin;
 use super::stroll::{BERTH, Plan, UPRIGHT};
 use crate::scene::wreck_view::WreckEye;
 use crate::geom::{DEG2RAD, Euler, Matrix4, Order, Quaternion, Vector2, Vector3, v3};
@@ -260,6 +261,12 @@ impl View {
     /// `listenerCar`: the coach whose interior is shown and heard.
     pub fn listener_car(&self) -> usize {
         if self.mode.riding() { self.car } else { 0 }
+    }
+    /// The car around the eye, if it is in one.
+    pub fn cabin(&self, body: &Body) -> Option<Cabin> {
+        let aboard = (self.mode.riding() || self.mode == Mode::Cab) && self.outlook.is_none();
+        let car = self.coaches.get(self.listener_car()).filter(|_| aboard)?;
+        Some(Cabin::new(car.matrix(), body))
     }
     /// How loud the train is from where the viewer flies.
     pub fn audibility(&self) -> f64 {

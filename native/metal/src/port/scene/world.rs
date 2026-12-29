@@ -3,6 +3,7 @@
 //! renderer needs besides is in its public fields.
 pub mod boarding;
 pub mod build;
+pub mod cabin;
 #[cfg(test)]
 mod circle;
 pub mod controls;
