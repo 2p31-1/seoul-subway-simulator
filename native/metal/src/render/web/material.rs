@@ -198,12 +198,13 @@ struct Basics {
     size: f64,
     polish: f64,
     stain: [f64; 3],
+    wear: [f64; 2],
 }
 
 impl Basics {
     fn values(self, side: Side) -> Values {
         let sign = if side == Side::Back { -1. } else { 1. };
-        let list: [(&str, &[f64]); 16] = [
+        let list: [(&str, &[f64]); 17] = [
             ("diffuse", &self.color),
             ("emissive", &self.emissive),
             ("roughness", &[self.roughness]),
@@ -220,6 +221,7 @@ impl Basics {
             ("size", &[self.size]),
             ("polish", &[self.polish]),
             ("groundStain", &self.stain),
+            ("groundWear", &self.wear),
         ];
         list.into_iter().map(|(name, v)| (name.into(), v.to_vec())).collect()
     }
@@ -241,6 +243,7 @@ impl From<scn::Material> for Material {
             size: m.size,
             polish: 0.,
             stain: [0.; 3],
+            wear: [0.; 2],
         };
         let mut values = basics.values(side);
         let mut textures = BTreeMap::new();
@@ -321,6 +324,7 @@ impl Material {
             size: m.size,
             polish: m.polish,
             stain: m.stain,
+            wear: m.wear,
         };
         let mut values = basics.values(side);
         let mut textures = BTreeMap::new();
