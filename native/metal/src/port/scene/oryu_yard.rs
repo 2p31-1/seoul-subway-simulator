@@ -10,7 +10,7 @@ use crate::scene::gyeongin_station::gaebong_at;
 use crate::scene::props::{Lod, yard_kr};
 use crate::scene::rail_signals::places::rails;
 use crate::scene::turnout::{junction, platform_reach, rail_centre};
-use crate::scene::way::{gap_at, siding_at};
+use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use std::cell::RefCell;
 
 fn oryu(c: &Course) -> Option<&Platform> {
@@ -525,7 +525,13 @@ pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
         if js::abs(d - st.d) <= st.half {
             return;
         }
-        let live = sections.at(d).live;
+        let mut live = sections.at(d).live;
+        // 개봉 건넘선은 자체 순서로 네 선로를 준다. 그 밖에서는 급행 두 선로가
+        // 완행에서 서로 다른 거리로 벌어진다. 상행을 하행의 거울상으로 두면
+        // 온수 쪽에서 급행 사이가 넓어 보여 문형의 가운데 기둥이 상행에 걸린다.
+        if gaebong_at(c, d).is_none() {
+            live[3] = far_siding_at(c, d);
+        }
         let tracks = roads.iter().enumerate().filter(|(_, r)| r.start <= d && d < r.end).map(|(k, _)| plan.axis(sections, Yard(k), d));
         let all: Vec<f64> = live.into_iter().chain(tracks).collect();
         support(b, d, &live, js::min_of(all.iter().copied()) - 2.56, js::max_of(all) + 2.56);

@@ -1112,6 +1112,65 @@ fn no_scene_covers_the_road_of_the_express_north_of_namyeong() {
     assert!(rows.is_empty(), "{rows:#?}");
 }
 
+/// 오류동 구내 온수 쪽에서 상행 급행(K1002)의 오른쪽에 전주가 걸렸다.
+/// 양방향 장면에서 네 선로를 모두 훑고, 상행 두 선로 사이의 지지도 확인한다.
+#[test]
+fn the_oryu_portal_clears_both_express_and_local_roads() {
+    use seoul_port::scene::oryu_yard::oryu_limits;
+    use seoul_port::scene::way::far_siding_at;
+    use seoul_port::seoul::network::departure;
+
+    let last = db().route("K1").stops.len() - 1;
+    for dir in [1., -1.] {
+        let (plan, tracks) = departure(&db(), "K1", if dir > 0. { 0 } else { last }, dir, None, None);
+        let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+        let ride = Ride::new(&c);
+        let end = oryu_limits(&c)[1];
+        let start = end - dir * 2. * SECTION;
+        let (lo, hi) = (start.min(end), start.max(end));
+        let axes = |d: f64| [0., siding_at(&c, d), far_siding_at(&c, d), gap_at(&c, d)];
+        let parts = [Mat::CEMENT, Mat::BASE, mat("kr-mast-plates")];
+        let mut seen = [false; 3];
+        let mut rails = [false; 4];
+        for i in (lo / SECTION).floor() as i64..(hi / SECTION).ceil() as i64 {
+            let a = i as f64 * SECTION;
+            let z = a + SECTION;
+            let built = Stretch::new(&track_section(&c, &ride.kit, a, z).model, &c, a, z);
+            // 기둥을 빼서 통과하지 않도록 상행 완행과 급행 사이에서 세 부품을 찾는다.
+            for piece in &built.pieces {
+                let Some(k) = parts.iter().position(|m| *m == piece.material) else { continue };
+                if seen[k] {
+                    continue;
+                }
+                for [d, x, y] in piece.at {
+                    if (lo..hi).contains(&d) && (LOW..HIGH).contains(&y) {
+                        let [own, near, far, other] = axes(d);
+                        seen[k] |= if dir > 0. { far < x && x < other } else { own < x && x < near };
+                    }
+                }
+            }
+            for j in 0..(SECTION / SLAB) as usize {
+                let from = a + j as f64 * SLAB;
+                let to = from + SLAB;
+                if to <= lo || from >= hi {
+                    continue;
+                }
+                let d = (from + to) / 2.;
+                let drawn = ride.roads(&built, d);
+                let (p, q, half) = (axes(from), axes(to), ride.half(d));
+                for (k, x) in axes(d).into_iter().enumerate() {
+                    rails[k] |= drawn.iter().any(|r| (r[0] - x).abs() < 0.05 && r[1].abs() < CANT);
+                    let width = half + ride.wider(d, x);
+                    let hit = ride.sweep(&built, from, width, [p[k], 0.], [q[k], 0.]);
+                    assert!(hit.is_empty(), "오류동 {dir:+} {d:.1} m 선로 {x:.2} m {hit:.2?}");
+                }
+            }
+        }
+        assert!(rails.into_iter().all(|r| r), "오류동 {dir:+} 본선 레일 {rails:?}");
+        assert!(seen.into_iter().all(|p| p), "오류동 {dir:+} 상행 문형 기초·받침·표찰 {seen:?}");
+    }
+}
+
 // 다른 높이로 넘어가는 선로를 제 선로와 잇지 않는지 본다. 구로와 가산디지털단지 사이에서는 고가 선로가
 // 광명셔틀과 비스듬히 엇갈린다. 둘을 이으면 제 선로의 침목이 앞을 막은 것으로 나온다. 어디서 건너는지는
 // 선형에 따라 달라지므로 찾아서 본다. 셔틀의 하행은 경부 본선 위를 10~14도로 건너므로, 제 선로에 직각으로
