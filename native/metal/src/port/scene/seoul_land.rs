@@ -2842,8 +2842,8 @@ pub(crate) mod tests {
         }
     }
 
-    /// 성환에서는 옮긴 이웃 선로에 전선이 없고 국수에서는 부본선과 겹쳐 이웃 선로를 숨긴다.
-    /// 실제로 남은 전선에만 끝 받침을 놓는다.
+    /// 성환의 대피선 옆에서 함께 옮긴 두 조각은 전선이 이어지고, 그 옆 막힌 끝에서는 끝난다.
+    /// 국수에서는 부본선과 겹친 이웃을 숨긴다. 이어지는 마디와 두 종단 모두 받침은 하나씩이다.
     #[test]
     fn siding_wire_stops_at_seonghwan_and_guksu() {
         use crate::seoul::network::{Database, departure};
@@ -2853,46 +2853,78 @@ pub(crate) mod tests {
         let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
         let data = LandData::load().unwrap();
         let kit = Surfaces::open();
-        for (key, name, x, z) in [("K1S", "성환", 13121.9, 71878.), ("Kc", "국수", 37485.1, 5453.9)] {
+        for key in ["K1S", "Kc"] {
             let (plan, tracks) = departure(&db, key, 0, 1., None, None);
             let c = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
             let map = c.map();
             let land = SeoulLand::new(&map, &data, &Arc::new(Clearance::new(&map)));
             land.attach_verges();
             land.attach_to(&c);
-            let b = Batch::new(&c, &kit, "");
-            let mut tips = vec![];
-            for &row in joined(&land.data.yards, x, z) {
-                let Some(t) = land.side_track(row) else { continue };
-                let placed = [t.x, t.z, t.u, t.v];
-                if !wire_fed(placed) {
-                    continue;
-                }
-                let end = usize::from([row[2], row[3]] == [x, z]);
-                let tip = if end == 0 { [t.x, t.y + 5.19, t.z] } else { [t.u, t.h + 5.19, t.v] };
-                if [tip[0], tip[2]] == [x, z] {
-                    assert!(land.wire_ends(placed)[end], "{name} {placed:?}");
+            let check = |name: &str, [x, z]: [f64; 2], mapped: usize, through: bool| {
+                let b = Batch::new(&c, &kit, "");
+                let rows: Vec<_> = joined(&land.data.yards, x, z).copied().collect();
+                assert_eq!(rows.len(), mapped, "{name} 지도 {rows:?}");
+                let mut tips = vec![];
+                for row in rows {
+                    let t = match land.placed(row) {
+                        Ok(t) => t,
+                        Err(why) => {
+                            println!("{name} {row:?} 숨김 {why}");
+                            continue;
+                        }
+                    };
+                    let placed = [t.x, t.z, t.u, t.v];
+                    assert!(wire_fed(placed), "{name} 전선 없음 {row:?} → {placed:?}");
+                    // 마디와 이웃은 원래 지도에서, 전선 끝의 위치는 배치한 조각에서 찾는다.
+                    let end = usize::from([row[2], row[3]] == [x, z]);
+                    let tip = if end == 0 { [t.x, t.y + 5.19, t.z] } else { [t.u, t.h + 5.19, t.v] };
+                    let last = land.wire_ends(row)[end];
+                    println!("{name} {row:?} → {tip:.3?} 종단 {last}");
+                    assert_eq!(last, !through, "{name} {row:?} → {placed:?}");
+                    if through {
+                        assert_ne!([tip[0], tip[2]], [x, z], "{name} 이동하지 않은 마디");
+                    }
                     tips.push(tip);
                     land.sidetrack(&b, row, t, false);
                 }
-            }
-            assert_eq!(tips.len(), 1, "{name} {tips:?}");
-            // 끝에서 가동 브래킷의 활 또는 문형 빔의 수직 걸이가 전선에 닿는다.
-            let mut held = 0;
-            for draw in b.finish().draws {
-                for m in &draw.instances {
-                    let [across, up, along, at] = m.columns.map(|v| v.map(f64::from));
-                    let size = |v: [f64; 3], d: f64| (js::hypot(&v) - d).abs() < 1e-4;
-                    let bow = draw.material == Mat::BASE && size(across, 0.028) && size(along, 0.028);
-                    let drop = draw.material == Mat::STEEL && size(across, 0.055) && size(up, 0.95) && size(along, 0.055);
-                    if bow || drop {
-                        let end = if bow { 0.5 } else { -0.46 / 0.95 };
-                        let diff = [0, 1, 2].map(|k| at[k] + end * up[k] - tips[0][k]);
-                        held += usize::from(js::hypot(&diff) < 0.022);
+                assert_eq!(tips.len(), if through { 2 } else { 1 }, "{name} {tips:?}");
+                let touches = |p: [f64; 3], q: [f64; 3]| js::hypot(&[0, 1, 2].map(|k| p[k] - q[k])) < 0.022;
+                if through {
+                    assert!(touches(tips[0], tips[1]), "{name} 떨어진 전선 {tips:?}");
+                }
+                let (mut wires, mut held) = (0, 0);
+                for draw in b.finish().draws {
+                    for m in &draw.instances {
+                        let [across, up, along, at] = m.columns.map(|v| v.map(f64::from));
+                        let size = |v: [f64; 3], d: f64| (js::hypot(&v) - d).abs() < 1e-4;
+                        // 접촉선은 양끝에 2.5 cm씩 여유를 더해 그린다. 실제로 그린 가닥마다 원래 끝을 잰다.
+                        if draw.material == Mat::STEEL && size(across, 0.044) && size(up, 0.044) {
+                            let end = 0.5 - 0.025 / js::hypot(&along);
+                            let near = |t: f64| tips.iter().any(|&tip| touches([0, 1, 2].map(|k| at[k] + t * along[k]), tip));
+                            wires += usize::from(near(-end) || near(end));
+                        }
+                        let bow = draw.material == Mat::BASE && size(across, 0.028) && size(along, 0.028);
+                        let drop = draw.material == Mat::STEEL && size(across, 0.055) && size(up, 0.95) && size(along, 0.055);
+                        if bow || drop {
+                            let end = if bow { 0.5 } else { -0.46 / 0.95 };
+                            let grip = [0, 1, 2].map(|k| at[k] + end * up[k]);
+                            if tips.iter().any(|&tip| touches(grip, tip)) {
+                                assert!(tips.iter().all(|&tip| touches(grip, tip)), "{name} 한쪽만 닿은 받침 {grip:?} {tips:?}");
+                                held += 1;
+                            }
+                        }
                     }
                 }
+                println!("{name} 전선 {wires}개, 받침 {held}개");
+                assert_eq!(wires, tips.len(), "{name} {tips:?}");
+                assert_eq!(held, 1, "{name} {tips:?}");
+            };
+            if key == "K1S" {
+                check("성환 이음", [13121.9, 71878.], 2, true);
+                check("성환 종단", [13114., 71887.9], 1, false);
+            } else {
+                check("국수 종단", [37485.1, 5453.9], 2, false);
             }
-            assert_eq!(held, 1, "{name} {tips:?}");
         }
     }
 

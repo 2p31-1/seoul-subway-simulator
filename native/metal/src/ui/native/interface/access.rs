@@ -131,6 +131,7 @@ impl Act {
             Self::Sound => "소리 전환",
             Self::Hide => "계기판 전환",
             Self::Map => "노선도에서 위치 보기",
+            Self::Stations => "다른 역으로 이동",
             Self::PreviousCar => "앞 차량",
             Self::NextCar => "뒤 차량",
             Self::Neutral => "타행",
