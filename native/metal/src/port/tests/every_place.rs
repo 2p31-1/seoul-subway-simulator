@@ -949,7 +949,7 @@ fn the_end_stairs_at_daerim_lead_towards_namguro() {
         let ends: Vec<_> = exits.iter().filter(|e| (e.d - st.d) * ahead > st.half).collect();
         assert_eq!(ends.len(), 1, "{dir}: 끝 계단의 수");
         assert!((ends[0].end_d - ends[0].d) * ahead > 0., "{dir}: 끝 계단이 남구로 쪽으로 오르지 않는다");
-        walk_stair(&mut world, &mut stage, &sim, &mut now, ends[0], |walk, world, stage| {
+        walk_stair(&mut world, &mut stage, &sim, &mut now, ends[0], None, |walk, world, stage| {
             if !walk.good() {
                 println!("{dir} 끝 계단 {}: 남은 거리 {:.1} m. {}{}", walk.way, walk.left, walk.by, blockers(world, stage));
                 failed.push(format!("{dir} {}", walk.way));
@@ -990,7 +990,7 @@ fn the_middle_stairs_at_daerim_lead_towards_sinpung() {
         if (middle[0].end_d - middle[0].d) * ahead <= 0. {
             failed.push(format!("{dir} 가운데 계단이 신풍 쪽으로 오르지 않는다"));
         }
-        walk_stair(&mut world, &mut stage, &sim, &mut now, middle[0], |walk, world, stage| {
+        walk_stair(&mut world, &mut stage, &sim, &mut now, middle[0], None, |walk, world, stage| {
             if !walk.good() {
                 println!("{dir} 가운데 계단 {}: 남은 거리 {:.1} m. {}{}", walk.way, walk.left, walk.by, blockers(world, stage));
                 failed.push(format!("{dir} {}", walk.way));
@@ -1032,7 +1032,7 @@ fn the_stairs_at_sangbong_lead_towards_junghwa() {
         if (stairs[0].end_d - stairs[0].d) * ahead <= 0. {
             failed.push(format!("{dir} 계단이 중화 쪽으로 오르지 않는다"));
         }
-        walk_stair(&mut world, &mut stage, &sim, &mut now, stairs[0], |walk, world, stage| {
+        walk_stair(&mut world, &mut stage, &sim, &mut now, stairs[0], None, |walk, world, stage| {
             if !walk.good() {
                 println!("{dir} 계단 {}: 남은 거리 {:.1} m. {}{}", walk.way, walk.left, walk.by, blockers(world, stage));
                 failed.push(format!("{dir} {}", walk.way));
@@ -1137,7 +1137,7 @@ fn two_flights_face_each_other_inside_the_gates() {
                 failed.push(format!("{code} {dir} 두 계단의 꼭대기가 마주 보지 않는다"));
             }
             for e in &stairs {
-                walk_stair(&mut world, &mut stage, &sim, &mut now, e, |walk, world, stage| {
+                walk_stair(&mut world, &mut stage, &sim, &mut now, e, None, |walk, world, stage| {
                     if !walk.good() {
                         println!("{code} {dir} {:+.1} 계단 {}: 남은 거리 {:.1} m. {}{}", e.d - st.d, walk.way, walk.left, walk.by, blockers(world, stage));
                         failed.push(format!("{code} {dir} {:+.1} {}", e.d - st.d, walk.way));
@@ -1247,7 +1247,7 @@ fn stairs_without_a_hall_can_be_climbed_to_the_end() {
             let to_hall = |e: &PlatformExit| hall.as_ref().is_some_and(|hall| hall.feet().any(|d| (hall.track_d(d) - e.end_d).abs() < 15.));
             assert!(exits.iter().any(|e| !to_hall(e)), "{name} {dir}: 대합실이 없는 쪽의 계단이 없다");
             for (i, e) in exits.iter().take(count).enumerate().filter(|(_, e)| !to_hall(e)) {
-                walk_stair(&mut world, &mut stage, &sim, &mut now, e, |walk, world, stage| {
+                walk_stair(&mut world, &mut stage, &sim, &mut now, e, None, |walk, world, stage| {
                     if if bank { !walk.good() } else { walk.left >= 0.8 } {
                         println!("{name} {dir} {i} {}: 남은 거리 {:.1} m. {}{}", walk.way, walk.left, walk.by, blockers(world, stage));
                         failed.push(format!("{name} {dir} {i} {} {:.1} m", walk.way, walk.left));
@@ -1814,7 +1814,7 @@ fn the_stairs_at_gasan_end_at_doors() {
         let exits = platform_exits(c, st);
         assert!(!exits.is_empty(), "{key} {dir}: 계단이 없다");
         for (i, e) in exits.iter().enumerate() {
-            walk_stair(&mut world, &mut stage, &sim, &mut now, e, |walk, _, _| {
+            walk_stair(&mut world, &mut stage, &sim, &mut now, e, None, |walk, _, _| {
                 if walk.left >= 0.8 || walk.lane != 0. {
                     failed.push(format!("{key} {dir} 계단 {i} {}: {:.1} m, {:+} 줄", walk.way, walk.left, walk.lane));
                 }
