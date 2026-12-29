@@ -484,7 +484,8 @@ pub fn source(name: &str, source: Source) -> Source {
         "Street paving" => {
             let text: Arc<str> = super::wet::puddles(&source.fragment).into();
             let worn = "*max(.31,age)*(1.-.48*rainFilm);";
-            Source { fragment: swap(&text, worn, &format!("{worn}\n{}", slab_side("dirt"))).into(), ..source }
+            let text = swap(&text, worn, &format!("{worn}\n{}", slab_side("dirt")));
+            Source { fragment: textured(&text, "roughnessFactor=mix(roughnessFactor+.13*grit,", ASPHALT).into(), ..source }
         }
         "Street markings" => Source { fragment: super::wet::puddles(&source.fragment).into(), ..source },
         "Sidewalk pavers" => Source { fragment: pavers(&source.fragment).into(), ..source },
@@ -774,7 +775,69 @@ fn pavers(text: &Arc<str>) -> String {
   slab*=1.-.22*bevel;
   vec3 dirt=mix(vec3(.105,.098,.086),vec3(.072,.088,.040),smoothstep(.52,.78,cloud(yard*.55+11.)));
   diffuseColor.rgb*=mix(slab,dirt,joint);";
-    swap(&text, "#include <map_fragment>", &format!("{block}\n{}", slab_side("cloud(yard*.6)")))
+    let text = swap(&text, "#include <map_fragment>", &format!("{block}\n{}", slab_side("cloud(yard*.6)")));
+    textured(&text, "#include <metalnessmap_fragment>", BLOCKS)
+}
+
+/// 아스팔트의 골재와 메운 금. 높이는 색이 읽는 무늬(`street_finish.rs`의 `road_wear_map`: R 골재, A 메움, 7.68 m에
+/// 512칸)에서 바로 얻어 색과 어긋나지 않고, 텍스처를 더 두지 않는다. 멀어지면 밉과 함께 이웃 칸의 차이가 사라진다.
+/// 골과 마루의 차이 3 mm, 메움재와 바퀴 자국이 덜 거친 폭은 어림이다. 물이 고인 만큼 고르다.
+const ASPHALT: &str = "vec4 east=texture2D(map,vMapUv+vec2(1./512.,0.));
+    vec4 south=texture2D(map,vMapUv+vec2(0.,1./512.));
+    vec2 rise=vec2(east.r*(1.-east.a),south.r*(1.-south.a))-pavement.r*(1.-pavement.a);
+    rise*=.003/.015*(1.-rainFilm);
+    relief=(viewMatrix*vec4(rise.x,0.,rise.y,0.)).xyz;
+    roughnessFactor-=.20*pavement.a+.06*tracks;";
+
+/// 보도블록의 3 mm 모따기, 블록마다의 기울기, 밟혀 닳은 자리와 줄눈의 거칠기. 모따기는 `seam`처럼 화소에서
+/// 차지하는 몫으로 셈하므로 멀어지면 줄눈 양쪽이 서로 지워진다. 블록의 자리는 판마다 돌아가 있어 방향은
+/// 화면에서 얻는다. 모따기의 기울기 0.5, 블록의 기울기(100 mm에 1.5 mm까지), 거칠기의 폭은 어림이다.
+const BLOCKS: &str = "vec2 rise=.5*vec2(seam(lay.x-.045,.03,layPixel.x)-seam(lay.x+.03,.03,layPixel.x),
+      seam(lay.y-.022,.015,layPixel.y)-seam(lay.y+.015,.015,layPixel.y));
+    rise+=near*.03*(vec2(speck(one+11.),speck(one+53.))-.5);
+    vec3 facing=normalize(vNormal)*(gl_FrontFacing?1.:-1.);
+    vec3 acrossX=cross(dFdy(-vViewPosition),facing),acrossY=cross(facing,dFdx(-vViewPosition));
+    vec2 uvX=dFdx(vMapUv),uvY=dFdy(vMapUv);
+    vec3 alongU=acrossX*uvX.x+acrossY*uvY.x,alongV=acrossX*uvX.y+acrossY*uvY.y;
+    relief=(alongU*rise.x+alongV*rise.y)*inversesqrt(max(max(dot(alongU,alongU),dot(alongV,alongV)),1e-20));
+    roughnessFactor+=.09*joint+.10*(.5-cloud(yard*1.3));";
+
+/// 도로와 보도의 윗면에 굴곡과 거칠기를 준다. `body`가 화면 좌표의 기울기 `relief`와 거칠기를 정하고, `spot`은
+/// 거칠기를 읽은 바로 뒤의 자리다. 눈이 덮여 밝아진 만큼 고르게 한다. 같은 원문을 쓰는 마당과 광장
+/// (`town/ground.rs`)에는 `groundStain`이 없어 그대로이고, 해의 그림자가 없는 화질 낮음에서는 셈도 빠진다.
+fn textured(text: &str, spot: &str, body: &str) -> String {
+    let text = swap(
+        text,
+        spot,
+        &format!(
+            "#if NUM_DIR_LIGHT_SHADOWS > 0
+  vec3 relief=vec3(0.);
+  float bareTone=diffuseColor.g;
+  if(groundStain.z>0.){{
+    {body}
+  }}
+#endif
+{spot}"
+        ),
+    );
+    let last = "#include <clearcoat_normal_fragment_begin>";
+    swap(
+        &text,
+        last,
+        &format!(
+            "#if NUM_DIR_LIGHT_SHADOWS > 0
+  if(groundStain.z>0.){{
+    float snowed=clamp((diffuseColor.g-bareTone)/max(.72-bareTone,.2),0.,1.);
+    float top=smoothstep(.55,.85,dot(normal,(viewMatrix*vec4(0.,1.,0.,0.)).xyz));
+#ifdef WET_MIRROR
+    top*=1.-clamp(mirrored/.92,0.,1.);
+#endif
+    normal=normalize(normal-relief*top*(1.-snowed));
+  }}
+#endif
+{last}"
+        ),
+    )
 }
 
 #[cfg(test)]
@@ -859,6 +922,56 @@ mod tests {
         for name in ["seoul-blocks-day-v5", "seoul-blocks-lit-v5", "Sidewalk pavers"] {
             let source = patched("MeshStandardMaterial", name).unwrap();
             assert!(source.fragment.contains("float seam("), "{name}");
+        }
+    }
+
+    /// 도로와 보도의 굴곡은 해의 그림자가 있는 화질에서만 셈한다. 화질 낮음의 셰이더는 굴곡이 없는 원문의 것과 같고,
+    /// 텍스처를 더 읽지 않으며, 같은 원문을 쓰는 다른 재질은 `groundStain`으로 가린다.
+    #[test]
+    fn the_relief_of_roads_and_walks_is_left_out_of_low_quality() {
+        use crate::{program::{COVER, Lights, Params, Source}, translate};
+        // `textured`가 넣은 두 토막을 도로 뺀다.
+        let smooth = |source: &Source| {
+            let mut text = source.fragment.to_string();
+            for start in ["#if NUM_DIR_LIGHT_SHADOWS > 0\n  vec3 relief", "#if NUM_DIR_LIGHT_SHADOWS > 0\n  if(groundStain.z>0.){\n    float snowed"] {
+                assert_eq!(text.matches(start).count(), 1);
+                let from = text.find(start).unwrap();
+                let end = from + text[from..].find("  }\n#endif\n").unwrap() + "  }\n#endif\n".len();
+                text.replace_range(from..end, "");
+            }
+            assert!(!text.contains("relief") && !text.contains("bareTone"));
+            Source { fragment: text.into(), ..source.clone() }
+        };
+        let lights = Lights { directional: 1, spot: 3, point: 5, hemisphere: 1, directional_shadows: 1, spot_shadows: 1 };
+        let high = Params {
+            kind: "MeshStandardMaterial".into(),
+            instancing: true,
+            instance_color: true,
+            normals: true,
+            shadows: true,
+            fog: true,
+            environment: true,
+            opaque: true,
+            double: true,
+            maps: vec![("map".into(), 0)],
+            lights,
+            ..Default::default()
+        };
+        for name in ["Street paving", "Sidewalk pavers"] {
+            let dry = patched("MeshStandardMaterial", name).unwrap();
+            for source in [COVER.patch(&dry, 0.5), dry] {
+                let plain = smooth(&source);
+                let made = |p: &Params, s: &Source| translate(p, name, s).unwrap_or_else(|e| panic!("{name}: {e}"));
+                let low = high.clone().without_shadows();
+                assert!(made(&low, &source).fragment == made(&low, &plain).fragment, "{name}");
+                let (rough, even) = (made(&high, &source), made(&high, &plain));
+                assert!(rough.fragment != even.fragment, "{name}");
+                assert_eq!(rough.textures.len(), even.textures.len(), "{name}");
+            }
+        }
+        // 차선과 다른 땅에는 넣지 않는다.
+        for name in ["Street markings", "seoul-terrain", "seoul-lawn", "seoul-ballast", "built-surface-v1"] {
+            assert!(!patched("MeshStandardMaterial", name).unwrap().fragment.contains("vec3 relief"), "{name}");
         }
     }
 
