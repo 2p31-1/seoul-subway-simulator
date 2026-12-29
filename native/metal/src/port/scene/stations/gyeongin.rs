@@ -1007,6 +1007,21 @@ fn gates_face_down(code: &str) -> bool {
 fn gates_at_ends(code: &str) -> bool {
     !WEB_LOOK && matches!(code, "100-2" | "146" | "149" | "150" | "P147" | "P157")
 }
+/// 오류동(53841), 간석(53834), 오산대(37508), 성환(37406)의 안내도에는 승강장의 계단이 개찰구 안쪽의 한 끝에만 있고, 건물의 반대쪽
+/// 끝에는 거리로 나가는 계단과 승강기만 있다. 오류동과 성환은 같은 끝에서 건물 밑으로 되돌아 내려가는 둘째 계단이 더 있으나 여기에는 없다.
+fn stairs_at_gates_only(code: &str) -> bool {
+    !WEB_LOOK && matches!(code, "144" | "155" | "P159" | "P166")
+}
+/// 승강장에서 `covered`의 건물로 오르는 계단. 끝나는 자리와 오르는 쪽이다. `way`는 개찰구 쪽 끝의 계단이 오르는 쪽이고
+/// `a`와 `z`는 승강장의 두 끝이다.
+fn flights_to(id: &str, way: f64, covered: &[Span], [a, z]: Span) -> Vec<(f64, f64)> {
+    let mut flights: Vec<(f64, f64)> = covered.iter().flat_map(|&[p, q]| [(p, 1.), (q, -1.)]).collect();
+    flights.retain(|(d, s)| d - s * (FLIGHT + 3.) > a && d - s * (FLIGHT + 3.) < z);
+    if stairs_at_gates_only(id) {
+        flights.retain(|(_, s)| *s == way);
+    }
+    flights
+}
 /// Bupyeong (#24557, #4328): the beige band sits over the name plates and has
 /// a narrower navy one on top.
 fn high_band(code: &str) -> Option<(f64, u32)> {
@@ -2426,8 +2441,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     }
     // Bupyeong is reached from below. The building over its tracks has no stairs.
     let above = hall.is_some() && !below_concourse(st);
-    let mut flights: Vec<(f64, f64)> = covered.iter().take(above as usize).flat_map(|&[p, q]| [(p, 1.), (q, -1.)]).collect();
-    flights.retain(|(d, s)| d - s * (FLIGHT + 3.) > a && d - s * (FLIGHT + 3.) < z);
+    // Somebody on foot can go through one end of the building, the same one for the trains both ways.
+    let way = if gates_face_down(id) { -c.dir } else { c.dir };
+    let mut flights = flights_to(id, way, &covered[..usize::from(above)], [a, z]);
     if let Some(hall) = hall.filter(|h| h.bridged) {
         flights.retain(|(d, _)| js::abs(*d - st.d - c.dir * hall.from) > 0.01);
     }
@@ -2437,8 +2453,6 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let [left, right] = slab.at(at - s * FLIGHT / 2.);
         (left + right) / 2.
     });
-    // Somebody on foot can go through one end of the building, the same one for the trains both ways.
-    let way = if gates_face_down(id) { -c.dir } else { c.dir };
     let chosen = flights.iter().find(|(d, s)| !WEB_LOOK && *s == way && covered[0].contains(d)).or(flights.first());
     let upper = hall.zip(chosen).and_then(|(hall, &(at, s))| {
         let [p, q] = covered[0];
@@ -3253,6 +3267,34 @@ mod tests {
         }
         // 사진으로 보지 않은 역은 그대로 둔다.
         assert!(far_finish("101").is_none());
+    }
+
+    /// 안내도에 계단이 한 끝에만 있는 역은 두 방향 모두 개찰구 쪽 끝에만 계단을 둔다. 간석과 오산대는 인천·신창 쪽 끝, 오류동과
+    /// 성환은 서울 쪽 끝이다. 안내도를 읽지 못한 도화는 두 끝에 그대로 둔다.
+    #[test]
+    fn stairs_reach_only_the_end_with_the_gates_as_on_the_plans() {
+        use crate::seoul::network::{Database, departure};
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for (line, code, ends) in [("K1", "144", &[-1.][..]), ("K1", "155", &[1.][..]), ("K1", "157", &[-1., 1.][..]), ("K1S", "P159", &[1.][..]), ("K1S", "P166", &[-1.][..])] {
+            for dir in [1., -1.] {
+                let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&db, line, start, dir, None, None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                let st = c.stations.iter().find(|st| st.stop.code == code).unwrap();
+                let hall = form_of(code).unwrap().hall.as_ref().unwrap();
+                let covered = [span(st.d + dir * hall.from, st.d + dir * hall.to)];
+                let way = if gates_face_down(code) { -dir } else { dir };
+                let reach = [platform_end(&c, st, -1.), platform_end(&c, st, 1.)];
+                let middle = (hall.from + hall.to) / 2.;
+                // 건물의 가운데에서 어느 끝인지. 서울 쪽이 -1이다.
+                let mut found: Vec<f64> = flights_to(code, way, &covered, reach).iter().map(|(d, _)| js::sign((d - st.d) * dir - middle)).collect();
+                found.sort_by(f64::total_cmp);
+                assert_eq!(found, ends, "{code} {dir}");
+            }
+        }
     }
 
     /// 오산의 서쪽 벽과 문 칸이 두 방향에서 지도의 2번 출구 앞, 같은 땅 위에 선다.
