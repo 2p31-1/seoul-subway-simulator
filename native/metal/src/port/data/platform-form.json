@@ -255,7 +255,7 @@
  {"route":"K8","ids":["823"],"width":7.4,"row":3.5,"lampAt":3.2},
  {"route":"K8","ids":["826"],"width":7.8,"row":4.2,"lampAt":2.85},
  {"route":"K8","ids":["827"],"width":7.8,"row":4.2},
- {"route":"K5","ids":["557"],"ceiling":"cove","reach":1.25},
+ {"route":"K5","ids":["557"],"ceiling":"cove","reach":1.25,"flightKind":"pair","flightWidth":2.6},
  {"route":"K5","ids":["520"],"grille":"#9a835c","grilleAt":"patch"},
  {"route":"K5","ids":["542"],"grille":"#4c4844","grilleAt":"all","grilleRim":[1,0.6]},
  {"route":"K5","ids":["546"],"grille":"#7a5f47","grilleAt":"all"},

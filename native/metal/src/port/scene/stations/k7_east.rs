@@ -36,11 +36,13 @@ fn sangbong(room: &mut Room) {
         s.phone(-0.32);
         s.phone(0.32);
     }
-    // Red photograph booth and blue cash machine side by side (36099).
-    if let Some(s) = room.slot(Right, -8.5, 1.7) {
+    // Red photograph booth and blue cash machine (36099). 오른쪽 벽의 개찰구 안쪽은 석남행 계단이라 디딤판 위에
+    // 섰다. 사진에는 옷 가게 옆의 넓은 바닥이라 개찰구 밖으로 옮긴다. 밖의 어느 벽인지는 추정이고, 둘이 나란히
+    // 설 자리는 없어 왼쪽 벽 끝과 오른쪽 벽의 편의점 앞으로 나눈다.
+    if let Some(s) = room.slot(Left, 16., 1.7) {
         s.photo_booth(0xc22a22, "#f3efe8");
     }
-    if let Some(s) = room.slot(Right, -10., 0.9) {
+    if let Some(s) = room.slot(Right, 3.88, 0.9) {
         cash_machine(&s);
     }
     // 36101.

@@ -647,7 +647,7 @@ fn the_middle_stairs_at_daerim_lead_towards_sinpung() {
 }
 
 /// 상봉(7호선)의 두 승강장에는 중화 쪽으로 오르는 계단이 하나씩 있고, 개찰구도 중화 쪽에 있다. 두 승강장에서 계단으로
-/// 올라가 개찰구 밖까지 나갔다가 돌아온다. 걷다가 거리로 자리가 바뀌어도 실패다.
+/// 올라가 개찰구 밖까지 나갔다가 돌아온다. 벽 쪽 줄로도 계단을 오르내린다. 걷다가 거리로 자리가 바뀌어도 실패다.
 #[cfg(feature = "app-look")]
 #[test]
 fn the_stairs_at_sangbong_lead_towards_junghwa() {
@@ -693,7 +693,10 @@ fn the_stairs_at_sangbong_lead_towards_junghwa() {
             let out = [at(flight.d - 1.4, flight.x, floor), at(landing, flight.x, hall.y), at(landing, lane, hall.y), at(hall.gate + 2.5, lane, hall.y)];
             let mut back = out;
             back.reverse();
-            for (how, line) in [("밖으로", out), ("안으로", back)] {
+            // 벽에서 0.4 m 떨어진 줄. 꼭대기의 벽에 기대선 물건이 계단을 덮으면 여기서 막힌다.
+            let by_wall = flight.x + (flight.x - (hall.left + hall.right) / 2.).signum() * (flight.width / 2. - 0.4);
+            let (low, high) = (at(flight.d - 1.4, by_wall, floor), at(landing, by_wall, hall.y));
+            for (how, line) in [("밖으로", &out[..]), ("안으로", &back[..]), ("벽 쪽으로 위로", &[low, high][..]), ("벽 쪽으로 아래로", &[high, low][..])] {
                 let mut d = st.d;
                 for _ in 0..20 {
                     let p = c.frame(d);
@@ -734,7 +737,8 @@ fn the_stairs_at_sangbong_lead_towards_junghwa() {
 
 /// 마두, 하남시청, 삼산체육관, 산곡의 승강장에는 서로 반대로 오르는 계단이 둘 있고 꼭대기가 마주 본다. 개찰구는 백석,
 /// 하남검단산, 상동, 부평구청 쪽 끝에 있다. 두 승강장에서 한 계단으로 올라가 다른 계단으로 내려오고, 두 계단 모두에서 개찰구
-/// 밖까지 나갔다 돌아온다. 걷다가 거리로 자리가 바뀌어도 실패다.
+/// 밖까지 나갔다 돌아온다. 하남시청의 네 계단은 모두 이동계단 두 줄이고(42814, 6683, 44441, 18783, 6681) 가운데가
+/// 난간이라 두 줄을 모두 걷는다. 걷다가 거리로 자리가 바뀌어도 실패다.
 #[cfg(feature = "app-look")]
 #[test]
 fn two_flights_face_each_other_inside_the_gates() {
@@ -762,11 +766,15 @@ fn two_flights_face_each_other_inside_the_gates() {
             let exits = platform_exits(c, st);
             let stairs: Vec<_> = exits.iter().filter(|e| (e.d - st.d).abs() < st.half).collect();
             let up = |way: f64| stairs.iter().filter(|e| (e.end_d - e.d) * way > 0.).count();
-            if [up(1.), up(-1.)] != [1, 1] {
+            // 계단마다 나란한 줄의 수와, 계단의 가운데에서 잰 줄의 가운데.
+            let lanes: &[f64] = if code == "557" { &[-0.65, 0.65] } else { &[0.] };
+            if [up(1.), up(-1.)] != [lanes.len(); 2] {
                 failed.push(format!("{code} {dir} 앞으로 오르는 계단 {}, 뒤로 오르는 계단 {}", up(1.), up(-1.)));
                 continue;
             }
-            if (stairs[0].end_d - stairs[1].end_d).abs() >= (stairs[0].d - stairs[1].d).abs() {
+            let one = |way: f64| stairs.iter().find(|e| (e.end_d - e.d) * way > 0.).unwrap();
+            let (fore, back) = (one(1.), one(-1.));
+            if (fore.end_d - back.end_d).abs() >= (fore.d - back.d).abs() {
                 failed.push(format!("{code} {dir} 두 계단의 꼭대기가 마주 보지 않는다"));
             }
             for e in &stairs {
@@ -783,10 +791,11 @@ fn two_flights_face_each_other_inside_the_gates() {
             };
             let floor = c.line.train.floor - 0.026;
             let lane = seoul_port::scene::concourse::wide_gate(c, st, &hall);
-            for (i, flight) in hall.flights.iter().enumerate() {
+            let walks: Vec<_> = hall.flights.iter().enumerate().flat_map(|(i, flight)| lanes.iter().map(move |aside| (i, flight, *aside))).collect();
+            for (i, flight, aside) in walks {
                 let at = |d: f64, x: f64, y: f64| hall.place(c, d, x, y);
-                let feet = [flight.d - 1.4, 2. * middle - flight.d + 1.4].map(|d| at(d, flight.x, floor));
-                let landing = at(middle, flight.x, hall.y);
+                let feet = [flight.d - 1.4, 2. * middle - flight.d + 1.4].map(|d| at(d, flight.x + aside, floor));
+                let landing = at(middle, flight.x + aside, hall.y);
                 let out = [at(middle, lane, hall.y), at(hall.gate + 2.5, lane, hall.y)];
                 let ways = [
                     ("건너편으로", vec![feet[0], landing, feet[1]]),
@@ -824,8 +833,8 @@ fn two_flights_face_each_other_inside_the_gates() {
                         }
                         if moved || left(&world) >= 0.35 {
                             let why = if moved { "거리로 나감".to_string() } else { blockers(&world, &stage) };
-                            println!("{code} {dir} 승강장 {i} {how}: {n}번째 자리 앞 {:.1} m에서 멈춤. {why}", left(&world));
-                            failed.push(format!("{code} {dir} 승강장 {i} {how} {n}번째"));
+                            println!("{code} {dir} 승강장 {i} 줄 {aside:+} {how}: {n}번째 자리 앞 {:.1} m에서 멈춤. {why}", left(&world));
+                            failed.push(format!("{code} {dir} 승강장 {i} 줄 {aside:+} {how} {n}번째"));
                             break;
                         }
                     }
