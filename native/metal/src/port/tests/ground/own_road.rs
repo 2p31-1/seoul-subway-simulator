@@ -8,7 +8,7 @@ use seoul_port::course::Course;
 use seoul_port::material::{Mat, Surfaces};
 use seoul_port::model::Model;
 use seoul_port::scene::way::{far_siding_at, gap_at, laid, siding_at, track_section};
-use seoul_port::seoul::map::l1::{road_kind, south_turn};
+use seoul_port::seoul::map::l1::{crossovers, road_kind, south_turn};
 use seoul_port::seoul::network::departure;
 use seoul_port::seoul::service::{Booking, corridor, local, read_runs, runs_file};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -404,6 +404,50 @@ fn short_runs_keep_their_wire() {
     }
     eprintln!("잰 자리 {}, 전차선이 없는 자리 {}", seen.len(), bad.len());
     assert!(seen.len() > 60, "{}", seen.len());
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// 두정과 천안의 건넘선 여섯, 두정의 두 갈래에서 두 레일 밑에는 어디에나 침목이 있다. 본선의 침목 끝에서 0.8 m까지 벗어난 채
+/// 7~20 m씩 비어 있었다.
+#[test]
+fn crossovers_rest_on_ties() {
+    let kit = Surfaces::open();
+    seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
+    let places = [("P168", [-985., -805.]), ("P168", [-645., -500.]), ("P168", [155., 192.]), ("P169", [-445., -374.]), ("P169", [265., 351.])];
+    let last = FILES.net.iter().find(|l| l.code == "K1S").unwrap().stops.len() - 1;
+    let mut bad = vec![];
+    for (dir, start) in [(1., 0), (-1., last)] {
+        let (plan, tracks) = departure(&db(), "K1S", start, dir, None, None);
+        let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+        let mut seen: HashMap<usize, usize> = HashMap::new();
+        for (code, ends) in places {
+            let st = c.stations.iter().find(|s| s.stop.code == code).unwrap();
+            let [p, q] = ends.map(|t| st.d + t * dir);
+            let (lo, hi) = (p.min(q), p.max(q));
+            for i in (lo / SECTION) as usize..=(hi / SECTION) as usize {
+                let (a, z) = (i as f64 * SECTION, (i + 1) as f64 * SECTION);
+                let built = Stretch::new(&track_section(&c, &kit, a, z).model, &c, a, z);
+                for d in (0..).map(|j| a + 1.5 + f64::from(j)).take_while(|d| *d < z - 1.).filter(|d| (lo..=hi).contains(d)) {
+                    let (p, side) = (c.frame(d), c.layout_sign(d));
+                    for (which, y) in crossovers(&c, d).into_iter().enumerate().filter_map(|(i, y)| Some((i, y?))) {
+                        *seen.entry(which).or_default() += 1;
+                        let bare = [-0.751, 0.751].map(|q| p.flat(p.onto(y * side) + q) * side).into_iter().any(|x| {
+                            // 침목은 0.625 m마다 있다.
+                            !(-4..=4).any(|k| {
+                                let ties = built.across(d + f64::from(k) / 10., |m| m == Mat::SLEEPER);
+                                ties.iter().any(|[a, b]| a[0] - 0.05 < x && b[0] + 0.05 > x && (-1. ..0.).contains(&a[1]))
+                            })
+                        });
+                        if bare {
+                            bad.push(format!("{dir:+} {} {:+.1} m: {which}번 {y:+.2}", st.stop.name, (d - st.d) * dir));
+                        }
+                    }
+                }
+            }
+        }
+        println!("K1S {dir:+}: {seen:?}");
+        assert_eq!(seen.len(), 8, "{dir:+}: {seen:?}");
+    }
     assert!(bad.is_empty(), "{bad:#?}");
 }
 

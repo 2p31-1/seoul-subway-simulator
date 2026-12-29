@@ -289,8 +289,14 @@ fn every_rail_between_dujeong_and_cheonan_leads_somewhere() {
         (a + t * dx - x).hypot(b + t * dz - z)
     };
     let mut failed = vec![];
-    for dir in [1., -1.] {
-        let (c, land) = land("K1S", dir);
+    // 서울 급행의 기준 선형은 완행의 것보다 15.9 m 길다. 배경 칸을 숨기는 표본의 자리도 달라, 갈래 바로 뒤의 칸이 거기서만 빠질
+    // 수 있다. 땅은 마지막에 지은 것만 남으므로 하나씩 짓는다.
+    let locals = [1., -1.].into_iter().map(|dir| (format!("K1S {dir:+}"), land("K1S", dir)));
+    let expresses = super::clearance::seoul_expresses().into_iter().map(|c| {
+        let land = super::land_of(&c);
+        (format!("서울 급행 {:+}", c.dir), (c, land))
+    });
+    for (dir, (c, land)) in locals.chain(expresses) {
         // 땅은 두 방향 모두 기준 선형으로 짓는다.
         let map = c.map();
         let cells = || (58..=62).flat_map(|i| (320..=338).map(move |j| (i, j)));
@@ -329,10 +335,10 @@ fn every_rail_between_dujeong_and_cheonan_leads_somewhere() {
             let shared = |r: Row| [from, to].into_iter().filter(|p| ends(r).into_iter().any(|q| same(*p, q))).count();
             let along = |r: Row| [from, middle, to].into_iter().all(|p| away(p, r) < DOUBLE);
             if let Some(twin) = others.iter().find(|r| shared(**r) != 1 && along(**r)) {
-                failed.push(format!("{dir:+} {row:.1?}: {twin:.1?}와 겹침"));
+                failed.push(format!("{dir} {row:.1?}: {twin:.1?}와 겹침"));
             }
             if [from, middle, to].into_iter().all(|p| trunk(p, &[0.]) < DOUBLE) {
-                failed.push(format!("{dir:+} {row:.1?}: 장면의 선로와 겹침"));
+                failed.push(format!("{dir} {row:.1?}: 장면의 선로와 겹침"));
             }
             for end in [from, to] {
                 looked += 1;
@@ -348,12 +354,12 @@ fn every_rail_between_dujeong_and_cheonan_leads_somewhere() {
                 if gap > MEETS {
                     let (d, _) = place(end);
                     let st = map.nearest(d);
-                    failed.push(format!("{dir:+} {} {:+.0} m {end:.1?}: 선로에서 {gap:.2} m 떨어져 끝남 {:?}", st.stop.name, d - st.d, land.why_cut(&map, end[0], end[1], d)));
+                    failed.push(format!("{dir} {} {:+.0} m {end:.1?}: 선로에서 {gap:.2} m 떨어져 끝남 {:?}", st.stop.name, d - st.d, land.why_cut(&map, end[0], end[1], d)));
                 }
             }
         }
-        println!("{dir:+}: 칸의 끝 {looked}곳, 지도에서도 막힌 끝 {dead}곳");
-        assert!(looked > 500 && dead > 5, "{dir:+}: 견줄 칸이 없다({looked}, {dead})");
+        println!("{dir}: 칸의 끝 {looked}곳, 지도에서도 막힌 끝 {dead}곳");
+        assert!(looked > 500 && dead > 5, "{dir}: 견줄 칸이 없다({looked}, {dead})");
     }
     assert!(failed.is_empty(), "{failed:#?}");
 }

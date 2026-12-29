@@ -1046,6 +1046,7 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
             }
             let extra = if js::abs(spread) < 2.47 { spread } else { 0. };
             if concrete && stone {
+                let extra = if extra == 0. { crossing_bearer(c, d, x) } else { extra };
                 return line_one_sleeper(b, d, x, extra, g);
             }
             if t.code == "Kk" && extra == 0. {
@@ -3891,7 +3892,10 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
                 leaning_rail(b, a, z, q, &axis, unlisted);
             }
             let sleeper = if unlisted { askew::true_sleeper } else { askew::sleeper };
-            interval(a, z, 0.625, &mut |d, _| sleeper(b, a, z, d, &axis, 0.751), 0.);
+            interval(a, z, 0.625, &mut |d, _| {
+                let extra = crossing_bearer(c, js::max(from, js::min(to, d)), axis(d));
+                if extra == 0. { sleeper(b, a, z, d, &axis, 0.751) } else { line_one_sleeper(b, d, axis(d), extra, 0.751) }
+            }, 0.);
             // 받침이 묶음의 밖에 있을 수 있어 끝에서 자르지 않은 자리를 준다.
             aerial(b, a, z, &|d| open_roads(c, d).map_or(f64::NAN, |r| r[i][0]));
         }
@@ -3982,6 +3986,53 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
         });
     });
 }
+/// 건넘선이나 갈래의 두 레일을 받치는 침목.
+enum Ties {
+    /// 옆 선로의 침목이 이미 두 레일 밑에 있다.
+    Laid,
+    /// 이 자리에 있는 선로의 침목이 여기까지 뻗는다.
+    From(f64),
+    /// 제 침목을 놓는다.
+    Own,
+}
+/// 줄기의 선로에서 `y`만큼 옆에 있는 건넘선을 무엇이 받치는가. 본선의 침목은 2.47 m라, 0.45 m 넘게 벌어지면 바깥 레일이 침목
+/// 밖이다. 거기서부터 2.47 m까지는 가장 가까운 선로의 침목이 분기기의 긴 침목이 되고, 그 밖에서는 제 침목을 놓는다.
+fn ties_under(c: &Course, d: f64, y: f64) -> Ties {
+    const TIE: f64 = 2.47;
+    /// 선로의 가운데에서 레일 머리의 바깥 면까지.
+    const HEADS: f64 = 0.785;
+    let gap = gap_at(c, d);
+    let (near, far) = if four_roads(c, d) { (siding_at(c, d), far_siding_at(c, d)) } else { (0., gap) };
+    // 침목을 놓는 선로와, 대피선이 갈라지는 동안 그 본선의 침목이 이미 뻗은 거리.
+    let reach = |q: f64| if js::abs(q) < TIE { q } else { 0. };
+    let mut roads = vec![[0., reach(near)], [gap, reach(far - gap)]];
+    for [x, _] in trunk_pair(c, d).into_iter().chain(open_roads(c, d).into_iter().flatten()) {
+        if [0., gap, near, far].iter().chain(roads.iter().map(|r| &r[0])).all(|r| js::abs(r - x) > 0.02) {
+            roads.push([x, 0.]);
+        }
+    }
+    // 본선이나 다른 대피선과 한자리인 대피선은 침목을 놓지 않는다.
+    if js::abs(near) >= TIE && js::abs(near - gap) >= 0.3 {
+        roads.push([near, 0.]);
+    }
+    if js::abs(far - gap) >= TIE && js::abs(far - near) >= 0.3 {
+        roads.push([far, 0.]);
+    }
+    let under = |[x, long]: &[f64; 2]| {
+        let (lo, hi) = (x + js::min(*long, 0.) - TIE / 2., x + js::max(*long, 0.) + TIE / 2.);
+        lo < y - HEADS + 0.02 && hi > y + HEADS - 0.02
+    };
+    if roads.iter().any(under) {
+        return Ties::Laid;
+    }
+    let free = roads.iter().filter(|[x, long]| *long == 0. && js::abs(x - y) < TIE).map(|r| r[0]);
+    free.min_by(|p, q| js::abs(p - y).total_cmp(&js::abs(q - y))).map_or(Ties::Own, Ties::From)
+}
+/// 줄기의 선로 `x`의 침목이 옆의 건넘선을 받치러 뻗는 거리.
+fn crossing_bearer(c: &Course, d: f64, x: f64) -> f64 {
+    let carried = |y: &f64| matches!(ties_under(c, d, *y), Ties::From(from) if js::abs(from - x) < 0.05);
+    crossovers(c, d).into_iter().flatten().find(carried).map_or(0., |y| y - x)
+}
 /// 두정 북쪽과 천안의 건넘선. 줄기의 완행과 같은 높이에 놓는다. 천안에는 `open_roads`가 없어 `beside_pairs`와 따로 그린다.
 /// 전선은 아직 없다: 문형이 그 선을 잡지 않아 공중에 뜬다.
 fn crossover_roads(b: &Batch, a: f64, z: f64) {
@@ -4004,11 +4055,8 @@ fn crossover_roads(b: &Batch, a: f64, z: f64) {
             for q in [-0.751, 0.751] {
                 leaning_rail(b, a, z, q, &axis, false);
             }
-            // 분기기와 마름모 교차에서는 본선과 대피선의 침목이 받친다.
             interval(a, z, 0.625, &mut |d, _| {
-                let open = open_roads(c, js::max(from, js::min(to, d)));
-                let roads = trunk_pair(c, d).into_iter().chain(open.into_iter().flatten()).map(|[x, _]| x);
-                if roads.chain([siding_at(c, d), far_siding_at(c, d)]).all(|x| js::abs(axis(d) - x) > 1.3) {
+                if matches!(ties_under(c, js::max(from, js::min(to, d)), axis(d)), Ties::Own) {
                     askew::sleeper(b, a, z, d, &axis, 0.751);
                 }
             }, 0.);
