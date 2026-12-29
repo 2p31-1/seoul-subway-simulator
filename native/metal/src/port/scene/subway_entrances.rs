@@ -721,6 +721,51 @@ fn brow(e: &Entrance) -> bool {
     !crate::material::WEB_LOOK && matches!((e.station, e.exit), ("부평시장", "2") | ("인천시청", "4") | ("지식정보단지", "4"))
 }
 
+fn sindaebang_four(e: &Entry) -> bool {
+    !crate::material::WEB_LOOK && e.node == "3404818453"
+}
+
+/// 신대방 4번(20702, 23756)은 짧은 평지붕 밑에서 바로 위로 오른다.
+/// 계단 수와 치수는 추정. Passages::down이 역 안으로 넘기는 1.9 m까지는
+/// 보행자 반경(0.22 m)을 더해도 바닥이 평평하도록 첫 단을 더 안에 둔다.
+fn sindaebang_steps(e: &Entry, site: &Site, mut rail: impl FnMut(Vector3, Vector3)) {
+    const COUNT: usize = 17;
+    let (block, point) = (site.block, site.point);
+    let (front, back, depth) = (-e.length / 2., e.length / 2., 2.30);
+    let (foot, span) = (front + depth, e.width - 0.48);
+    let run = (back - foot) / COUNT as f64;
+    block(Mat::BASE, 0., 2.885, front + depth / 2., e.width, 0.235, depth, e.tint);
+    for side in [-1., 1.] {
+        let post = side * (e.width / 2. - 0.12);
+        block(Mat::LAMP, side * 0.82, 2.758, front + 1.15, 0.21, 0.022, 0.21, 0xfff9ee);
+        block(Mat::BASE, post, 0.13, front + depth / 2., 0.24, 0.26, depth, 0xa7a49f);
+        for v in [front + 0.15, foot - 0.15] {
+            block(Mat::STEEL, post, 1.51, v, 0.24, 2.52, 0.30, 0x74787a);
+        }
+        // 양옆 손잡이는 입구 쪽 수평 부분에서 마지막 단까지 끊기지 않는다.
+        let u = side * (span / 2. - 0.08);
+        let grip = |i: usize| point(u, 0.86 + (i + 1) as f64 * RISER, foot + i as f64 * run);
+        let end = point(u, 0.86 + COUNT as f64 * RISER, back - 0.10);
+        rail(point(u, 0.86 + RISER, foot - 0.55), grip(0));
+        rail(point(post, 0.86 + RISER, foot - 0.15), point(u, 0.86 + RISER, foot - 0.15));
+        rail(grip(0), grip(COUNT - 1));
+        rail(grip(COUNT - 1), end);
+        rail(end, point(u, COUNT as f64 * RISER, back - 0.10));
+        for i in (0..COUNT).step_by(4) {
+            rail(grip(i), point(u, (i + 1) as f64 * RISER, foot + i as f64 * run));
+        }
+    }
+    for i in 0..COUNT {
+        let v = foot + i as f64 * run;
+        let h = (i + 1) as f64 * RISER;
+        block(Mat::BASE, 0., h / 2., v + run / 2., span, h, run, 0xbab7af);
+        block(Mat::STEEL, 0., h - 0.021, v, span, 0.03, 0.024, 0x686a68);
+        for side in [-1., 1.] {
+            block(Mat::BASE, side * (e.width / 2. - 0.12), (h + 0.23) / 2., v + run / 2., 0.24, h + 0.23, run, 0xcdcbc4);
+        }
+    }
+}
+
 pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
     let Some(entries) = TILES.get(&tile) else { return };
     for &e in entries {
@@ -1010,7 +1055,10 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         super::stations::kn_survey::exit(b, e, &site);
         super::stations::k4_gwacheon::exit(b, e, &site);
         super::stations::kw_gimpo::exit(b, e, &site);
-        if attached || e.above {
+        let sindaebang = sindaebang_four(e);
+        if sindaebang {
+            sindaebang_steps(e, &site, |a, z| b.rod(Mat::STEEL, a, z, 0.033, 0xacb1b3, 0.));
+        } else if attached || e.above {
             block(Mat::GLASS, 0., 1.32, back - 0.12, w - 0.32, 2.64, 0.12, 0x738e94);
             for side in [-1., 1.] {
                 block(Mat::STEEL, side * 0.05, 1.33, back - 0.22, 0.055, 2.66, 0.085, frame)
@@ -1047,7 +1095,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         if form.round {
             round_walls(b, e, &site);
         }
-        for sign in if form.round { &[][..] } else { &[-1., 1.] } {
+        for sign in if form.round || sindaebang { &[][..] } else { &[-1., 1.] } {
             let u = sign * edge;
             block(Mat::BASE, u, 0.155, 0., 0.22, 0.31, l, 0x938f8b);
             let glass = wall == "glass";
@@ -1152,7 +1200,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                     b.rod(Mat::STEEL, hp(i, v), hp(i + 1., v), 0.047, frame, 0.)
                 }
             }
-        } else if canopy && fascia.is_none() {
+        } else if canopy && fascia.is_none() && !sindaebang {
             let glass = roof == "glass";
             let (key, tone) = if glass { site.pane(form.glaze.map(|g| g.roof), tint) } else { (Mat::BASE, tint) };
             block(key, 0., 2.885, 0., w, if glass { 0.065 } else { 0.235 }, l, tone);
@@ -1320,6 +1368,39 @@ mod tests {
     use crate::material::Surfaces;
     use crate::scene::land::Surface;
     use crate::seoul::network::{Database, departure};
+
+    #[test]
+    fn sindaebang_four_keeps_the_way_in_before_the_stairs() {
+        let mut selected = entrances().filter(|e| sindaebang_four(e));
+        let e = selected.next().unwrap();
+        assert!(selected.next().is_none());
+        assert_eq!((e.station, e.exit, e.above, e.roof), ("신대방", "4", true, "slab"));
+        let steps = std::cell::RefCell::new(Vec::new());
+        let block = |mat: Mat, u: f64, y: f64, v: f64, w: f64, h: f64, l: f64, _: u32| {
+            let from = v + e.length / 2. - l / 2.;
+            // 전환점까지 보행자 폭과 눈높이를 포함해 진입로를 비운다.
+            assert!(u.abs() - w / 2. > 1. || from > 1.9 + 0.22 || y - h / 2. > 2.);
+            if mat == Mat::BASE && u == 0. && w > 2.4 && y - h / 2. < 0.01 {
+                steps.borrow_mut().push((from, from + l, y + h / 2.));
+            }
+        };
+        let site = Site { point: &v3, block: &block, ground: &|_, _| 0., frame: 0, glaze: None };
+        let mut rails = [false; 2];
+        sindaebang_steps(e, &site, |a, z| {
+            assert!(a.x * z.x > 0. && a.x.abs().min(z.x.abs()) > 1.1);
+            if z.z - a.z > 4.5 && z.y - a.y > 2. {
+                rails[(a.x > 0.) as usize] = true;
+            }
+        });
+        assert_eq!(rails, [true; 2]);
+        let steps = steps.into_inner();
+        assert_eq!(steps.len(), 17);
+        for pair in steps.windows(2) {
+            assert!((pair[1].0 - pair[0].1).abs() < 1e-6);
+            assert!((pair[1].2 - pair[0].2 - RISER).abs() < 1e-6);
+        }
+        assert!((steps.last().unwrap().1 - e.length).abs() < 1e-6);
+    }
 
     /// The things before an exit stand there whoever builds its mouth.
     #[test]
