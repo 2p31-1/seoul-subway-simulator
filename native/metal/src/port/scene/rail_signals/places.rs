@@ -166,7 +166,8 @@ fn mains(c: &Course) -> Vec<(Signal, f64)> {
         let low = tunnel || h.control == Control::Mixed;
         post_position(c, d, h.reverse, if tunnel { 0.27 } else { 0.231 }, if low { 2.74 } else { 3.8 }, false).map(|x| (h, x))
     };
-    planned(c).into_iter().filter_map(place).collect()
+    let list = planned(c);
+    crate::spread::few(list.len(), |i| place(list[i])).into_iter().flatten().collect()
 }
 fn plan_posts(c: &Course) -> Posts {
     let mut out: Posts = mains(c).iter().map(|(h, x)| [h.d, *x]).collect();
@@ -185,10 +186,11 @@ fn plan_posts(c: &Course) -> Posts {
 }
 /// Those that a train of either direction sees, on the shared course.
 fn all_posts(map: &Course) -> Posts {
-    let mut out = plan_posts(map);
-    if let Some(facing) = &map.track.facing {
-        let up = &facing.0;
-        out.extend(plan_posts(up).into_iter().map(|[d, x]| {
+    let up = map.track.facing.as_ref().map(|facing| &facing.0);
+    let mut both = crate::spread::few(2, |k| if k == 0 { plan_posts(map) } else { up.map_or(vec![], |up| plan_posts(up)) });
+    let (back, mut out) = (both.remove(1), both.remove(0));
+    if let Some(up) = up {
+        out.extend(back.into_iter().map(|[d, x]| {
             let p = up.place(d, x * up.layout_sign(d), 0.);
             let (d, x) = cross_section(map, p.x, p.z, map.length - d);
             [d, x]
@@ -605,7 +607,18 @@ fn build(c: &Arc<Course>) -> Vec<Placed> {
     }
     let map = c.map();
     let lane = !Arc::ptr_eq(c, &map);
-    let posts = plan_posts(c);
+    let lines = lines(&map);
+    // 노선마다 따로 셈하므로 나란히 한다. 역의 신호기는 노선에 남아 아래에서 읽는다.
+    let mut ready = crate::spread::few(2 + lines.len(), |k| match k {
+        0 => plan_posts(c),
+        1 => all_posts(&map),
+        k => {
+            yards(&lines[k - 2]);
+            vec![]
+        }
+    });
+    let around = ready.swap_remove(1);
+    let posts = ready.swap_remove(0);
     let mut out: Vec<Placed> = vec![];
     let clear = |p: &Placed| {
         let room = c.line.train.width * 0.5 + 0.02 + half(&p.site);
@@ -613,7 +626,7 @@ fn build(c: &Arc<Course>) -> Vec<Placed> {
         let below: Vec<f64> = if c.line.shared { fork_roads(c, p.site.d, p.site.base).into_iter().chain(shuttle_axes(c, p.site.d)).collect() } else { vec![] };
         plan_head::roads(c, p.site.d, p.site.base + 0.27).iter().chain(&drawn_beside(c, p.site.d)).chain(&below).all(|x| (x - p.site.x).abs() >= room)
     };
-    for p in accompany(&map, &all_posts(&map)) {
+    for p in accompany(&map, &around) {
         let Some(p) = (if lane { carry(&map, c, &p, c.length - p.site.d) } else { Some(p) }) else { continue };
         if clear(&p) && (p.site.mount == Mount::Shared || free(c, p.site.d, p.site.x, &posts)) {
             out.push(p);
@@ -621,7 +634,6 @@ fn build(c: &Arc<Course>) -> Vec<Placed> {
     }
     // Whether the head before stands here, for what hangs on its post.
     let mut host = false;
-    let lines = lines(&map);
     // First the posts that a line beside this one knows better. The rules for the
     // stations then leave their roads alone. `free` is not asked: the masts and boards
     // of this course must not move a signal that the other one shows.

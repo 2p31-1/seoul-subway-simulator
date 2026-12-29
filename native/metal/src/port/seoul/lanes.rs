@@ -302,7 +302,7 @@ fn opposite(course: Arc<Course>) -> Lane {
         let p = c.place(d, side, c.beside(d));
         [p.x, p.z, p.y, p.yaw + std::f64::consts::PI]
     };
-    let rows: Vec<[f64; 4]> = (0..c.samples()).map(point).collect();
+    let rows: Vec<[f64; 4]> = crate::spread::map(c.samples(), point);
     let points = std::array::from_fn(|k| rows.iter().map(|p| p[k]).collect());
     Lane { course, points }
 }

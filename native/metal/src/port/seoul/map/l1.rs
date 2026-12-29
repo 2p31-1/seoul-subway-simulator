@@ -2022,7 +2022,7 @@ fn on_centre(c: &Course, d: f64, road: usize, table: f64) -> f64 {
         return table;
     }
     let of = |(line, road)| if line != "gyeongbu" && (line == "suwon") == (c.line.code == "K1") { Beside::default() } else { Beside::of(c, centre(line, road)) };
-    let roads = &c.memo.peek(|| Roads(OWN_LINES.map(of))).0;
+    let roads = &c.memo.peek(|| Roads(crate::spread::few(OWN_LINES.len(), |i| of(OWN_LINES[i])).try_into().unwrap_or_else(|_| unreachable!()))).0;
     // 급행 선로는 용산의 승강장 앞에서 시작하고 거기서부터 배치와 고르게 벌어진다. 길게 옮기면 그만큼 벗어난 채로 달린다.
     let ease = if FAST.contains(&road) { 40. } else { 100. };
     roads[road].at(d).map_or(table, |x| mix(table, x, smoothstep(0., ease, roads[road].room(d))))
@@ -2208,7 +2208,7 @@ fn shifts(c: &Course) -> Vec<[f64; 3]> {
         };
         std::array::from_fn(|k| Some(own[k] - laid[k]).filter(|by| js::abs(*by) < FAR[k]))
     };
-    let rows: Vec<[Option<f64>; 3]> = (0..c.samples()).map(raw).collect();
+    let rows: Vec<[Option<f64>; 3]> = crate::spread::map(c.samples(), raw);
     let mut out = vec![[0.; 3]; rows.len()];
     for k in 0..3 {
         let by = super::pairs::eased(&rows.iter().map(|r| r[k]).collect::<Vec<_>>(), [0., EASE]);

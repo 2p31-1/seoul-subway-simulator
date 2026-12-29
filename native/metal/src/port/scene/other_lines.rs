@@ -951,9 +951,9 @@ fn spurs(c: &Course, o: &Course) -> Vec<Road> {
     stops.flat_map(draw).collect()
 }
 /// `o`의 한 거리에서 선로의 좌우 거리와 높이, 축대의 폭.
-type Side<'a> = &'a dyn Fn(f64) -> Option<[f64; 3]>;
+type Side<'a> = &'a (dyn Fn(f64) -> Option<[f64; 3]> + Sync);
 /// `o`의 옆을 `side`만큼 떨어져 달리는 선로를 `c`의 거리로 옮긴다. `far`보다 먼 곳은 뺀다.
-fn trace(c: &Course, o: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, [from, to]: [f64; 2], far: f64, side: Side, keep: &dyn Fn(&Point) -> bool) -> Vec<Road> {
+fn trace(c: &Course, o: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, [from, to]: [f64; 2], far: f64, side: Side, keep: &(dyn Fn(&Point) -> bool + Sync)) -> Vec<Road> {
     // 약 48도까지. 망우를 지나 굴로 드는 경춘선에서 경의중앙선은 어귀 앞에서 20도 넘게 벌어진다.
     let mangu = matches!((&*c.line.code, &*o.line.code), ("Kf" | "KfG", "Kc"));
     // 도봉산 남쪽의 7호선과 석계 북쪽의 망우선은 1호선에서 28~38 m 떨어진 데서 벌써 20도 넘게 꺾인다. 거기서 끊지
@@ -995,8 +995,9 @@ fn trace(c: &Course, o: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, [from, to
     };
     let (mut out, mut run): (Vec<Road>, Vec<Point>) = (vec![], vec![]);
     let mut before = None;
-    for u in js::upto(from, to, STEP) {
-        let point = probe(u);
+    let at: Vec<f64> = js::upto(from, to, STEP).collect();
+    let points = crate::spread::map(at.len(), |i| probe(at[i]));
+    for (u, point) in at.into_iter().zip(points) {
         // 같은 쪽으로 이어지는 점만 한 선로다.
         let joins = |p: &Point, q: &Point| js::abs(p[0] - q[0]) < 3. * STEP && js::abs(p[1] - q[1]) < jump;
         match (&point, before) {
