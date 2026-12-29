@@ -53,7 +53,7 @@ use super::seoul_tunnel::{
 };
 use super::goldline_tunnel::{goldline_cuts, goldline_open_slab, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
 use super::stations::everline_yard::{depot_openings, service_walk};
-use super::other_lines::{YONGSAN_FAN, along, along_within, apart, axis, line_beside, between_level, handovers, mate_roads, other_roads, past_third, rise, third_dark};
+use super::other_lines::{YONGSAN_FAN, along, along_within, apart, axis, line_beside, between_level, handovers, leaves_gyeongbu, mate_roads, other_roads, past_third, rise, third_dark};
 use super::sunk_beside::{link_way, slab_beside, risen_way, sunk, sunk_way};
 use super::stations::neighbour::{Neighbour, beside_neighbours, neighbour_roads};
 use super::split_side::split_side;
@@ -2512,7 +2512,8 @@ fn level_packs(b: &Batch, a: f64, z: f64) -> Vec<Pack> {
     let mut all: Vec<(f64, Option<usize>)> = vec![(0., None)];
     let near = |i: usize| js::abs(rise(c, i, mid)) < 0.8 && js::abs(axis(c, i, mid)) < 90.;
     let past = crate::seoul::map::dive_ends(c).is_some_and(|[_, _, end, _]| (mid - end) * c.dir > 0.);
-    let others = other_roads(c).filter(|(i, [from, to])| !past && *from <= a && z <= *to && near(*i));
+    // 가지가 줄기를 떠나는 자리에서 시작하는 선로는 그 자리보다 1 cm까지 뒤에서 찾아진다.
+    let others = other_roads(c).filter(|(i, [from, to])| !past && *from <= a + 0.1 && z <= *to && near(*i));
     all.extend(others.map(|(i, _)| (axis(c, i, mid), Some(i))));
     all.sort_by(|p, q| p.0.total_cmp(&q.0));
     let mut out: Vec<Pack> = vec![];
@@ -2740,6 +2741,8 @@ pub fn track_beside(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64, street
     // The loop lays the road of its branch only as far as the branch keeps to it.
     let down = c.track.lane.as_ref().map_or(c, |lane| &lane.course);
     let cuts = crate::seoul::map::party_ends(down).map(|ends| ends[0]).into_iter().chain(crate::seoul::map::part_ends(down));
+    // 서동탄 가지가 경부선의 줄기를 떠나는 토막은 거기서 나눈다. 통째로 가지에서 지으면 그 앞의 네 선로를 아무도 그리지 않는다.
+    let cuts = cuts.chain(leaves_gyeongbu(down));
     let mut cuts = cuts.map(|d| c.track.lane.as_ref().map_or(d, |lane| lane.reference(d)));
     if let Some(cut) = cuts.find(|d| *d > a + 0.01 && *d < z - 0.01) {
         let first = track_beside(c, kit, a, cut, streets.clone());

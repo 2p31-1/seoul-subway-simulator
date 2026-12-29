@@ -11,11 +11,11 @@ use seoul_port::scene::other_lines::{axis, line_code, other_roads, rise, settle}
 use seoul_port::scene::way::{common, gap_at, track_section};
 use seoul_port::scene::yard_joins::{join_offset, joins_between};
 use seoul_port::seoul::city;
-use seoul_port::seoul::map::l1::{Stance, held_ends, held_road, held_stances};
+use seoul_port::seoul::map::l1::{Stance, held_ends, held_road, held_stances, passing_mains};
 use seoul_port::seoul::network::departure;
 use seoul_port::seoul::service::{Booking, read_runs, runs_file};
 use seoul_port::seoul::trunk::{Home, on_trunk};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 /// 본선에서 이보다 가까운 곳은 지도의 조각 대신 이음이 그린다. 조각이 가려지는 5.8 m보다 조금 넓다.
@@ -398,4 +398,57 @@ fn the_walls_of_the_seodongtan_up_road_keep_off_the_refuge_road() {
     }
     assert_eq!(seen, 4 * 56);
     assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// 서동탄 열차의 장면에서도 병점 남쪽의 경부선 네 선로는 가지가 갈라진 뒤까지 끊기지 않는다. 가지가 줄기를 떠나는 토막에서 네 선로가
+/// 모두, 그 뒤 300 m에서는 가운데 두 본선이 비어 있었다.
+#[test]
+fn the_four_gyeongbu_roads_run_on_beside_the_seodongtan_branch() {
+    const SECTION: f64 = 60.;
+    // 상행은 경부선의 서쪽으로 45 m까지 나간다.
+    const WIDE: f64 = 110.;
+    let kit = Surfaces::open();
+    seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
+    let db = db();
+    let [trunk, _] = db.trunk("K1S");
+    let stop = trunk.stations.iter().find(|s| s.stop.name == "병점").unwrap().d;
+    let last = FILES.net.iter().find(|l| l.code == "K1D").unwrap().stops.len() - 1;
+    let (mut seen, mut bad) = (0, vec![]);
+    for (dir, start) in [(1., 0), (-1., last)] {
+        let (plan, tracks) = departure(&db, "K1D", start, dir, None, None);
+        let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+        let near = c.stations.iter().find(|s| s.stop.name == "병점").unwrap().d;
+        let span = |i: i64| [i as f64 * SECTION, (i + 1) as f64 * SECTION];
+        // 비스듬한 선로는 앞뒤의 토막이 그리기도 한다.
+        let build = |i: i64| {
+            let [a, z] = span(i);
+            let part = |j: i64| {
+                let [u, v] = span(j);
+                Stretch::within(&track_section(&c, &kit, u, v).model, &[], &c, a, z, WIDE)
+            };
+            part(i).with(part(i - 1)).with(part(i + 1))
+        };
+        let mut built: HashMap<i64, Stretch> = HashMap::new();
+        for t in (300..=720).step_by(3).map(f64::from) {
+            let at = stop + t;
+            let [a, b] = passing_mains(&trunk, at).unwrap();
+            for (name, road) in [("하행", 0.), ("본선 하행", a), ("본선 상행", b), ("상행", gap_at(&trunk, at))] {
+                let bare = [-0.751, 0.751].into_iter().any(|side| {
+                    let p = trunk.place(at, (road + side) * trunk.layout_sign(at), 0.);
+                    let d = settle(&c, near + t * c.dir, p.x, p.z);
+                    let q = c.frame(d);
+                    let x = q.flat((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(d);
+                    let i = (d / SECTION).floor() as i64;
+                    let heads = built.entry(i).or_insert_with(|| build(i)).rail_heads(d);
+                    !heads.iter().any(|r| r[0] - 0.1 < x && x < r[1] + 0.1 && (r[2] - (p.y - q.y)).abs() < 0.3)
+                });
+                seen += 1;
+                if bare {
+                    bad.push(format!("{dir:+} {t:+} m: {name}의 레일이 없음"));
+                }
+            }
+        }
+    }
+    assert_eq!(seen, 2 * 141 * 4);
+    assert!(bad.is_empty(), "{} {bad:#?}", bad.len());
 }
