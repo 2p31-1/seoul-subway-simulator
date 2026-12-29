@@ -223,7 +223,7 @@ fn run(args: &[String]) -> Result<(), String> {
             continue;
         }
         // `Renderer::device` looks for it by itself.
-        if arg == crate::render::rays::SOFT {
+        if arg == seoul_render::rays::SOFT {
             continue;
         }
         if setup.pace.flag(arg) {
