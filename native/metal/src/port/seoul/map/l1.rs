@@ -1209,6 +1209,16 @@ const CROSSOVERS: [(&str, Pair, [usize; 2]); 6] = [
     ("P169", [-442.7, -377.2], [5, 4]),
     ("P169", [268.2, 348.3], [0, 3]),
 ];
+/// 두정의 하행 쪽 대피선에서 지도의 측선으로 나가는 두 갈래(북쪽 OSM 624334366, 남쪽 770547913). 본선의 여유 안이라 지도의 첫 칸은
+/// 그려지지 않고 측선이 대피선의 1.0 m와 1.7 m 옆에서 시작하므로, 거기까지를 줄기가 그린다. 두정에서 하행으로 잰 두 끝과, 배경의
+/// 칸이 시작하는 마디, 그 측선이 곧게 가는 다음 마디다. 번호는 `CROSSOVERS`의 뒤를 잇는다. 텅레일이 시작하는 자리는 추정이다.
+/// 지도의 분기점은 -521 m와 +173 m의 꺾인 점이고, 거기서 휘기 시작하면 남쪽은 반지름이 50 m쯤이다. 이 값으로는 440 m보다 완만하다.
+const DUJEONG_LEADS: [(Pair, [Pair; 2]); 2] = [
+    ([-530.5, -506.46], [[15071.4, 80728.1], [15075.4, 80773.1]]),
+    ([157., 189.14], [[15130.9, 81419.7], [15135.5, 81482.9]]),
+];
+/// 줄기가 그 선로들 말고 따로 그리는 건넘선과 갈래의 수.
+const CROSSED_ROADS: usize = CROSSOVERS.len() + DUJEONG_LEADS.len();
 /// 천안의 시저스에서 나머지 세 다리는 줄기의 선로다(북쪽 624334401, 624334398, 624334418, 남쪽 624334428, 624334429, 624334431).
 /// 그것들끼리 갈라지는 분기기: 두 선로가 아직 한자리에 있는 거리, 벌어지는 쪽, 곧은 선로와 갈라지는 선로. 남쪽의 624334431이
 /// 하행에 붙는 것은 대피선의 끝이라 `turnouts`에 이미 있다.
@@ -1230,12 +1240,40 @@ fn crossed_road(c: &Course, d: f64, which: usize) -> Option<f64> {
         k => passing_mains(c, d).map(|mains| mains[k - 1]),
     }
 }
-/// 건넘선마다 줄기의 거리와 좌우 거리. 두 끝은 텅레일이 시작하는 자리다. 더 벌어진 데서 시작하면 기본 레일이 거기서 어긋난다.
-fn crossover_tables(c: &Course) -> Option<&[Vec<Pair>; 6]> {
+/// 땅 위의 곧은 선이 `d`의 직각 방향에서 지나는 좌우 거리. 두 점의 밖으로도 이어 본다.
+fn on_map_line(c: &Course, d: f64, line: [Pair; 2]) -> f64 {
+    let f = c.frame(d);
+    let [[a, x], [b, y]] = line.map(|[u, v]| [(u - f.x) * f.dx + (v - f.z) * f.dz, (v - f.z) * f.dx - (u - f.x) * f.dz]);
+    f.flat(mix(x, y, a / (a - b))) * c.layout_sign(d)
+}
+/// `DUJEONG_LEADS`의 한 갈래. 대피선의 방향으로 떠나 측선의 방향으로 마디에 닿는 삼차 곡선이다.
+fn lead_table(c: &Course, ([from, to], line): (Pair, [Pair; 2])) -> Option<Vec<Pair>> {
+    let st = c.stations.iter().find(|s| s.stop.code == "P168")?;
+    let (from, to) = (st.d + from, st.d + to);
+    // 측선의 칸이 시작하는 마디와 꼭 만나도록, 끝은 마디의 직각 방향으로 맞춘다.
+    let to = js::through(1., 5., 1.).fold(to, |d, _| {
+        let f = c.frame(d);
+        d + (line[0][0] - f.x) * f.dx + (line[0][1] - f.z) * f.dz
+    });
+    let slope = |x: &dyn Fn(f64) -> f64, d: f64| (x(d + 1.) - x(d - 1.)) / 2.;
+    let (own, map) = (|d: f64| siding_at(c, d), |d: f64| on_map_line(c, d, line));
+    let (long, start, end) = (to - from, own(from), map(to));
+    let (leave, meet) = (slope(&own, from) * long, slope(&map, to) * long);
+    let steps = js::ceil(long);
+    let points = js::through(0., steps, 1.).map(|i| {
+        let (k, v) = (i / steps, 1. - i / steps);
+        [mix(from, to, k), start * v * v * (1. + 2. * k) + leave * k * v * v + end * k * k * (3. - 2. * k) - meet * k * k * v]
+    });
+    let points: Vec<Pair> = points.collect();
+    let head = points.iter().take_while(|[d, x]| js::abs(x - own(*d)) < TIP).count().saturating_sub(1);
+    Some(points.get(head..)?.to_vec())
+}
+/// 건넘선과 갈래마다 줄기의 거리와 좌우 거리. 두 끝은 텅레일이 시작하는 자리다. 더 벌어진 데서 시작하면 기본 레일이 거기서 어긋난다.
+fn crossover_tables(c: &Course) -> Option<&[Vec<Pair>; CROSSED_ROADS]> {
     /// 지도의 꺾인 점을 앞뒤 이만큼씩 고르게 휜다. 가장 급한 곳이 반지름 260 m쯤이다. 추정.
     const EASE: f64 = 10.;
     const PITCH: f64 = 2.;
-    struct Crossovers([Vec<Pair>; 6]);
+    struct Crossovers([Vec<Pair>; CROSSED_ROADS]);
     if c.line.code != "K1S" || !reference(c) {
         return None;
     }
@@ -1268,7 +1306,11 @@ fn crossover_tables(c: &Course) -> Option<&[Vec<Pair>; 6]> {
         let tail = points.iter().rev().take_while(|p| rides(p, last)).count().saturating_sub(1);
         Some(points.get(head..points.len() - tail)?.to_vec())
     };
-    Some(&c.memo.peek(|| Crossovers(CROSSOVERS.map(|row| make(row).unwrap_or_default()))).0)
+    let all = || {
+        let mut tables = CROSSOVERS.into_iter().map(&make).chain(DUJEONG_LEADS.into_iter().map(|lead| lead_table(c, lead)));
+        std::array::from_fn(|_| tables.next().flatten().unwrap_or_default())
+    };
+    Some(&c.memo.peek(|| Crossovers(all())).0)
 }
 fn crossover(c: &Course, d: f64, which: usize) -> Option<f64> {
     if let Some([x]) = seen(c, d, &|c, d| crossover(c, d, which).map(|x| [x])) {
@@ -1278,20 +1320,25 @@ fn crossover(c: &Course, d: f64, which: usize) -> Option<f64> {
     let (from, to) = (table.first()?[0], table.last()?[0]);
     (d > from && d < to).then(|| along_table(table, d))
 }
-/// 그 건넘선들. `yard_links`처럼 어느 열차에서나 보이고, 본선과 함께 그린다.
-pub fn crossovers(c: &Course, d: f64) -> [Option<f64>; 6] {
+/// 그 건넘선들과 갈래들. `yard_links`처럼 어느 열차에서나 보이고, 본선과 함께 그린다.
+pub fn crossovers(c: &Course, d: f64) -> [Option<f64>; CROSSED_ROADS] {
     if !c.line.shared || !c.line.code.starts_with("K1") {
-        return [None; 6];
+        return [None; CROSSED_ROADS];
     }
     std::array::from_fn(|which| crossover(c, d, which))
 }
-/// 줄기에서 `which`번째 선로의 좌우 거리. `CROSSOVER`부터는 건넘선이고, 그 두 끝 밖에서는 거기서 붙는 선로다.
+/// 줄기에서 `which`번째 선로의 좌우 거리. `CROSSOVER`부터는 건넘선이고, 그 두 끝 밖에서는 거기서 붙는 선로다. 그 뒤의 갈래는
+/// 대피선에서 떠나, 끝을 지나면 배경이 그리는 측선의 자리다. 크로싱은 거기에 있다.
 pub fn crossed_at(c: &Course, d: f64, which: usize) -> f64 {
     let road = |which: usize| crossed_road(c, d, which).unwrap_or(f64::NAN);
     let Some(i) = which.checked_sub(CROSSOVER) else { return road(which) };
     crossover(c, d, i).unwrap_or_else(|| {
         let past = crossover_tables(c).and_then(|tables| tables[i].last()).is_some_and(|p| d >= p[0]);
-        road(CROSSOVERS[i].2[usize::from(past)])
+        match i.checked_sub(CROSSOVERS.len()) {
+            Some(lead) if past => on_map_line(c, d, DUJEONG_LEADS[lead].1),
+            Some(_) => road(4),
+            None => road(CROSSOVERS[i].2[usize::from(past)]),
+        }
     })
 }
 /// 줄기의 천안역. 기준 선형에서만 답한다.
@@ -1305,7 +1352,11 @@ pub fn crossing_toes(c: &Course) -> Vec<(f64, f64, [usize; 2])> {
     let mut out = vec![];
     for (i, table) in crossover_tables(c).into_iter().flatten().enumerate() {
         let (Some(first), Some(last)) = (table.first(), table.last()) else { continue };
-        let [from, to] = CROSSOVERS[i].2;
+        // 갈래의 먼 끝은 배경의 측선으로 이어질 뿐 분기기가 아니다.
+        let Some((.., [from, to])) = CROSSOVERS.get(i).copied() else {
+            out.push((first[0], 1., [4, CROSSOVER + i]));
+            continue;
+        };
         out.extend([(first[0], 1., [from, CROSSOVER + i]), (last[0], -1., [to, CROSSOVER + i])]);
     }
     out.extend(scissors_station(c).into_iter().flat_map(|st| CHEONAN_FORKS.map(|(t, way, roads)| (st.d + t, way, roads))));
@@ -3224,7 +3275,7 @@ mod tests {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let [c, _] = db.trunk("K1S");
         let tables = crossover_tables(&c).unwrap();
-        for (i, table) in tables.iter().enumerate() {
+        for (i, table) in tables.iter().take(CROSSOVERS.len()).enumerate() {
             assert!(table.len() > 30, "{i}: 점 {}", table.len());
             let (from, to) = (table[0][0], table[table.len() - 1][0]);
             for (d, road) in [(from, CROSSOVERS[i].2[0]), (to, CROSSOVERS[i].2[1])] {

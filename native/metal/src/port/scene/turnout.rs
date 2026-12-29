@@ -589,8 +589,8 @@ mod tests {
         let st = c.stations.iter().find(|s| s.stop.code == "P169").unwrap().d;
         let (list, gauge) = (crossing_turnouts(&c), c.line.train.gauge);
         let mut bad = vec![];
-        // 건넘선 여섯의 두 끝과, 천안에서 줄기의 선로끼리 갈라지는 다섯.
-        if list.len() != 17 {
+        // 건넘선 여섯의 두 끝, 두정의 대피선에서 측선으로 나가는 갈래 둘, 천안에서 줄기의 선로끼리 갈라지는 다섯.
+        if list.len() != 19 {
             bad.push(format!("분기기 {}곳", list.len()));
         }
         for t in list {

@@ -7,7 +7,8 @@ use seoul_port::scene::daebang::underpass_roof;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::{Land, SideTrack, Surface};
 use seoul_port::scene::way::{gap_at, side_roads};
-use seoul_port::scene::wayside::cross_section;
+use seoul_port::scene::siding_map::spans;
+use seoul_port::scene::wayside::{cross_section, road_axes};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -265,6 +266,94 @@ fn the_tracks_run_on_without_a_gap_at_dujeong() {
                 failed.push(format!("{dir:+} {name}: 빈 곳 {}, {:.0?}~{:.0?}", bare.len(), bare[0], bare[bare.len() - 1]));
             }
         }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// 두정에서 천안까지, 지도의 측선은 다른 선로와 겹쳐 그려지지 않고, 지도에서 이어지는 끝은 그려진 선로에 닿는다. 두정의 대피선에서
+/// 갈라지는 두 측선(OSM 624334366, 770547913)은 대피선의 1.0 m와 1.7 m 옆에서 시작했다.
+#[test]
+fn every_rail_between_dujeong_and_cheonan_leads_somewhere() {
+    // 두정 북쪽의 건넘선 앞부터 천안 남쪽의 시저스 뒤까지.
+    const REACH: [f64; 2] = [80150., 84330.];
+    // 레일의 머리가 0.07 m다. 두 배보다 벌어지면 이어진 것으로 보이지 않는다.
+    const MEETS: f64 = 0.15;
+    // 궤간보다 가까운 채로 한 칸을 함께 가면 두 벌이다. 갈라지는 분기기의 첫 칸은 마디 하나를 나눈다.
+    const DOUBLE: f64 = 1.;
+    type Row = [f64; 4];
+    let ends = |[x, z, u, v]: Row| [[x, z], [u, v]];
+    let same = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]) < 0.1;
+    let away = |[x, z]: [f64; 2], [a, b, u, v]: Row| {
+        let (dx, dz) = (u - a, v - b);
+        let t = (((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
+        (a + t * dx - x).hypot(b + t * dz - z)
+    };
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, land) = land("K1S", dir);
+        // 땅은 두 방향 모두 기준 선형으로 짓는다.
+        let map = c.map();
+        let cells = || (58..=62).flat_map(|i| (320..=338).map(move |j| (i, j)));
+        let (mut drawn, mut mapped): (Vec<Row>, Vec<Row>) = (vec![], vec![]);
+        for cell in cells() {
+            let tracks = land.background_tracks(cell).into_iter().chain(land.siding_bridges(cell));
+            drawn.extend(tracks.map(|t| [t.x, t.z, t.u, t.v]));
+            mapped.extend(land.data.yards.get(&cell).into_iter().flatten().copied());
+            mapped.extend(spans(cell).iter().map(|s| s.row));
+        }
+        // 한 조각이 지도에 두 번 있기도 하다.
+        for list in [&mut drawn, &mut mapped] {
+            list.sort_by(|p, q| p.partial_cmp(q).unwrap());
+            list.dedup();
+        }
+        let [from, to] = ["P168", "P169"].map(|code| map.stations.iter().find(|s| s.stop.code == code).unwrap().d);
+        let marks = (0..).map(|i| from - 1300. + f64::from(i) * 20.).take_while(|d| *d < to + 700.);
+        let marks: Vec<[f64; 3]> = marks.map(|d| (d, map.frame(d))).map(|(d, p)| [d, p.x, p.z]).collect();
+        let place = |[x, z]: [f64; 2]| {
+            let far = |m: &[f64; 3]| (m[1] - x).hypot(m[2] - z);
+            cross_section(&map, x, z, marks.iter().min_by(|p, q| far(p).total_cmp(&far(q))).unwrap()[0])
+        };
+        // 장면이 그리는 가장 가까운 선로까지. 선로의 끝에서 묻기도 하므로 앞뒤 1 m도 본다.
+        let trunk = |p: [f64; 2], reach: &[f64]| {
+            let (d, x) = place(p);
+            let near = reach.iter().flat_map(|u| road_axes(&map, d + u, true)).map(|q| (q - x).abs());
+            near.fold(f64::INFINITY, f64::min)
+        };
+        let inside = |p: [f64; 2]| (REACH[0]..REACH[1]).contains(&p[1]);
+        let (mut looked, mut dead) = (0, 0);
+        for &row in drawn.iter().filter(|r| ends(**r).into_iter().all(inside)) {
+            let [from, to] = ends(row);
+            let middle = [(from[0] + to[0]) / 2., (from[1] + to[1]) / 2.];
+            let beside = |r: &Row| *r != row && (r[1] - row[1]).abs() < 40.;
+            let others: Vec<Row> = drawn.iter().copied().filter(beside).collect();
+            let shared = |r: Row| [from, to].into_iter().filter(|p| ends(r).into_iter().any(|q| same(*p, q))).count();
+            let along = |r: Row| [from, middle, to].into_iter().all(|p| away(p, r) < DOUBLE);
+            if let Some(twin) = others.iter().find(|r| shared(**r) != 1 && along(**r)) {
+                failed.push(format!("{dir:+} {row:.1?}: {twin:.1?}와 겹침"));
+            }
+            if [from, middle, to].into_iter().all(|p| trunk(p, &[0.]) < DOUBLE) {
+                failed.push(format!("{dir:+} {row:.1?}: 장면의 선로와 겹침"));
+            }
+            for end in [from, to] {
+                looked += 1;
+                if others.iter().any(|r| away(end, *r) < 0.3) {
+                    continue;
+                }
+                // 지도에서도 그 조각뿐이면 막힌 끝이다. 차막이는 siding_ends.rs가 놓는다.
+                if mapped.iter().filter(|r| ends(**r).into_iter().any(|q| same(end, q))).count() == 1 {
+                    dead += 1;
+                    continue;
+                }
+                let gap = trunk(end, &[-1., 0., 1.]);
+                if gap > MEETS {
+                    let (d, _) = place(end);
+                    let st = map.nearest(d);
+                    failed.push(format!("{dir:+} {} {:+.0} m {end:.1?}: 선로에서 {gap:.2} m 떨어져 끝남 {:?}", st.stop.name, d - st.d, land.why_cut(&map, end[0], end[1], d)));
+                }
+            }
+        }
+        println!("{dir:+}: 칸의 끝 {looked}곳, 지도에서도 막힌 끝 {dead}곳");
+        assert!(looked > 500 && dead > 5, "{dir:+}: 견줄 칸이 없다({looked}, {dead})");
     }
     assert!(failed.is_empty(), "{failed:#?}");
 }

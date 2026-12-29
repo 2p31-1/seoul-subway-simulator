@@ -10081,6 +10081,10 @@
 {"id": "l54-pass-osan", "route": "K1S", "dir": -1, "station": "오산", "offset": 60, "view": "front", "train": "K606", "date": "2026-06-10", "time": "06:20", "tags": ["map", "l54"], "note": "K1902를 먼저 보낸 상행 완행이 오산 북쪽에서 대피선의 레일 위를 달리는가. 셈한 자리, 그려 보지 않음"},
 {"id": "l54-pass-osan-top", "route": "K1S", "dir": -1, "station": "오산", "offset": 60, "view": "drone", "train": "K606", "date": "2026-06-10", "time": "06:20", "tags": ["map", "l54"], "note": "같은 자리를 위에서 봄. 셈한 자리, 그려 보지 않음"},
 {"id": "l54-mains-suwon", "route": "K1S", "dir": 1, "station": "수원", "offset": -480, "view": "drone", "time": "12:00", "tags": ["map", "l54"], "note": "수원 북쪽에서 급행 선로 옆의 경부 본선 상행 밑에 레일이 이어지는가. 셈한 자리, 그려 보지 않음"},
-{"id": "l54-mains-suwon-down", "route": "K1S", "dir": 1, "station": "수원", "offset": -405, "view": "drone", "time": "12:00", "tags": ["map", "l54"], "note": "수원 북쪽에서 급행 선로 옆의 경부 본선 하행 밑에 레일이 이어지는가. 셈한 자리, 그려 보지 않음"}
+{"id": "l54-mains-suwon-down", "route": "K1S", "dir": 1, "station": "수원", "offset": -405, "view": "drone", "time": "12:00", "tags": ["map", "l54"], "note": "수원 북쪽에서 급행 선로 옆의 경부 본선 하행 밑에 레일이 이어지는가. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-dujeong-lead-n", "route": "K1S", "dir": 1, "station": "두정", "view": "free", "world": [15061.3, 74.7, 80671.3, 15071.4, 48.7, 80731.7], "fov": 55, "time": "12:00", "trains": false, "tags": ["l54"], "note": "두정 -530~-490 m. 하행 쪽 대피선에서 가운데 측선이 갈라지는 자리를 북쪽 위에서. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-dujeong-lead-s", "route": "K1S", "dir": 1, "station": "두정", "view": "free", "world": [15126.1, 80.0, 81352.8, 15131.2, 54.0, 81414.5], "fov": 55, "time": "12:00", "trains": false, "tags": ["l54"], "note": "두정 +157~+200 m. 하행 쪽 대피선에서 곧게 가는 측선이 갈라지는 자리를 북쪽 위에서. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-dujeong-merge", "route": "K1S", "dir": 1, "station": "두정", "view": "free", "world": [15136.5, 73.7, 81715.0, 15142.8, 49.7, 81765.0], "fov": 55, "time": "12:00", "trains": false, "tags": ["l54"], "note": "두정 +526 m에서 상행 쪽 대피선이 경부1선 상행에 붙는 자리를 북쪽 위에서. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-cheonan-throat", "route": "K1S", "dir": 1, "station": "천안", "view": "free", "world": [15045.0, 76.1, 83194.0, 15019.4, 42.1, 83295.8], "fov": 55, "time": "12:00", "trains": false, "tags": ["l54"], "note": "천안 -650~-480 m. 측선 넷이 한 선로로 모이는 자리를 북쪽 위에서. 셈한 자리, 그려 보지 않음"}
 ]
 }
