@@ -416,8 +416,9 @@ impl Shoulder {
                 let own = ground(axis(d));
                 let mut out = [f64::INFINITY; 2];
                 // 구일의 고가 밑을 지나는 선로는 어깨에 닿지 않는다.
-                let roads = crate::scene::guil::gyeongin_axes(c, d);
-                let level = |x: f64| roads.and_then(|r| r.into_iter().filter(|q| (q.x - x).abs() < 0.2).map(|q| q.y).min_by(|p, q| p.abs().total_cmp(&q.abs()))).unwrap_or(0.);
+                // `rails`의 급행은 승강장 옆에서 그려진 자리와 1 m쯤 다르므로, 가장 가까운 선로의 높이를 읽는다.
+                let roads = crate::scene::guil::guil_limits(c).filter(|g| (g.a..g.b).contains(&d)).and_then(|_| crate::scene::guil::gyeongin_axes(c, d));
+                let level = |x: f64| roads.and_then(|r| r.into_iter().min_by(|p, q| (p.x - x).abs().total_cmp(&(q.x - x).abs()))).map_or(0., |q| q.y);
                 let height = level(axis(d));
                 // 남영 북쪽에서 본선을 건너는 배경 선로. 본선의 어깨가 그 침목을 덮지 않는다. 0.3 m 안은 지도가 어긋난 같은 선로다.
                 let across = crate::seoul::map::l1::roads_across_the_mains(c, d).into_iter();
@@ -787,6 +788,7 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
             height: Some(&height),
             lum: Some(&lum),
             banked: true,
+            rigid: crate::seoul::map::l1::crosses(&b.course, (a + z) / 2.),
             uv_origin: origin,
             u_start: ACROSS - run_to_middle(&profile),
             ..Sweep::default()
