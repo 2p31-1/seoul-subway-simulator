@@ -1422,6 +1422,16 @@ fn held_loops(c: &Course, d: f64) -> Option<Pair> {
 pub fn on_held_loop(trunk: &Course, d: f64, x: f64) -> bool {
     held_loops(trunk, d).is_some_and(|roads| roads.iter().any(|road| js::abs(road - x) < 0.05))
 }
+/// 줄기의 역 `st`에서 `side` 쪽(하행으로 가는 쪽이 +1)으로 나갈 때 그 대피선이 본선에 다 붙는 첨단과, 두 선로가 `foul`보다
+/// 가까워지는 자리. `up`은 상행의 대피선이다. 그 방향에 대피선이 없는 역과 줄기가 아닌 선형에서는 없다.
+pub fn held_ends(c: &Course, st: &Platform, side: f64, up: bool, foul: f64) -> Option<[f64; 2]> {
+    // 가장 긴 평택의 남쪽이 830 m쯤이다.
+    const LONGEST: f64 = 900.;
+    let apart = |d: f64| held_loops(c, d).map(|roads| js::abs(roads[usize::from(up)] - if up { gap_at(c, d) } else { 0. }));
+    apart(st.d).filter(|x| *x > foul)?;
+    let end = |near: f64| js::through(0., LONGEST, 1.).map(|u| st.d + side * u).find(|d| apart(*d).is_none_or(|x| x < near));
+    Some([end(TIP)?, end(foul)?])
+}
 /// 병점의 3번에서 섬 너머 4번까지. 두 선로 사이가 섬 하나다.
 pub fn fourth_at_byeongjeom(c: &Course, st: &Platform) -> Option<f64> {
     (st.stop.code == "P157").then(|| held_loops(c, st.d)).flatten().map(|[_, up]| up - gap_at(c, st.d))
