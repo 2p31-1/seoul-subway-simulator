@@ -1108,6 +1108,61 @@ fn the_branches_from_the_sidings_to_the_mains_are_drawn() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 한쪽 끝에서만 찾아지거나 1호선이 아닌 선로에 붙는 건넘선 둘이 지도의 마디를 모두 지난다. 의정부 남쪽의 것은 북쪽 분기기에서 본선에 더
+/// 가까운 가지가 뽑혀 67 m가 비었고, 광운대 남쪽의 것은 망우선에 붙어 1호선까지 오지 않으므로 38 m가 비었다.
+#[test]
+fn the_crossovers_that_miss_the_mains_are_drawn() {
+    use seoul_port::scene::other_lines::{axis, line_code, other_roads, rise};
+    use seoul_port::seoul::trunk::scenery;
+    const UIJEONGBU: &[[f64; 2]] = &[[6055.6, -18652.], [6057., -18638.9], [6058.4, -18625.7], [6059., -18612.6], [6060.2, -18598.8], [6061.3, -18585.]];
+    /// 마지막 마디는 망우선 위다.
+    const GWANGUN: &[[f64; 2]] = &[[7751., -5492.], [7752.8, -5482.1], [7754.3, -5476.5], [7757.9, -5465.6], [7761.5, -5454.6]];
+    let mut failed = vec![];
+    for key in ["K1", "K1S"] {
+        for dir in [1., -1.] {
+            let (c, land) = land(key, dir);
+            // 땅과 이음은 두 방향이 함께 쓰는 선형의 것이다.
+            let c = scenery(&c).course;
+            for (name, code, nodes, mangu) in [("의정부 455657960", "110", UIJEONGBU, false), ("광운대 425371596", "119", GWANGUN, true)] {
+                let near = c.stations.iter().find(|s| s.stop.code == code).unwrap().d;
+                let [x, z] = nodes[0];
+                let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+                let cells = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
+                let joins: Vec<_> = cells.flat_map(|cell| land.joins(&c, cell, near)).collect();
+                let away = |[d, q]: [f64; 2], [x, z]: [f64; 2]| {
+                    let p = c.place(d, q * c.layout_sign(d), 0.);
+                    (p.x - x).hypot(p.z - z)
+                };
+                // 망우선에 붙는 끝은 앱의 선로에 맞추므로 따로 본다.
+                let mapped = if mangu { &nodes[..nodes.len() - 1] } else { nodes };
+                let Some(join) = joins.iter().find(|join| mapped.iter().all(|node| join.points.iter().any(|p| away(*p, *node) < 0.3))) else {
+                    failed.push(format!("{key} {dir:+} {name}: 이음이 없다 {:?}", land.why_cut(&c, x, z, near)));
+                    continue;
+                };
+                if !mangu {
+                    println!("{key} {dir:+} {name}: 두 끝의 높이 차 {:.2?}", join.rise);
+                    if join.merges || join.meets != [true; 2] {
+                        failed.push(format!("{key} {dir:+} {name}: 측선에 이어지지 않는다 {:?}", join.meets));
+                    }
+                    continue;
+                }
+                let end = if join.meets[0] { join.points[join.points.len() - 1] } else { join.points[0] };
+                let road = other_roads(&c).find(|(i, [a, z])| line_code(&c, *i) == Some("KfG") && (*a..=*z).contains(&end[0]));
+                let Some((i, _)) = road else {
+                    failed.push(format!("{key} {dir:+} {name}: 망우선이 없다"));
+                    continue;
+                };
+                let (gap, step, off) = ((axis(&c, i, end[0]) - end[1]).abs(), rise(&c, i, end[0]).abs(), away(end, nodes[nodes.len() - 1]));
+                println!("{key} {dir:+} {name}: 망우선에서 옆으로 {gap:.3} m, 위아래로 {step:.3} m, 지도의 마디에서 {off:.2} m");
+                if !join.merges || gap > 0.05 || step > 0.05 || off > 0.6 {
+                    failed.push(format!("{key} {dir:+} {name}: 망우선에서 옆 {gap:.2} m, 위아래 {step:.2} m, 지도에서 {off:.2} m, 붙음 {}", join.merges));
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
 /// 선로들 사이에 있는 측선도 허공에서 끝나지 않고 가까운 선로에 붙는다. 자리는 본선에서 2 m쯤 떨어진 지도의 마디라, 구내의 조각은
 /// 그려지지 않고 이음만 지난다. 이음은 그 자리에서 떠나는 쪽의 선로 위에서 끝난다.
 #[test]

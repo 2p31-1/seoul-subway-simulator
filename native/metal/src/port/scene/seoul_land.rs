@@ -76,7 +76,7 @@ use super::siding_leads;
 use super::siding_forks::{self, Road as SidingRoad, draw_fork};
 use super::{catenary::supports_on, catenary_types::{SupportType, support_type}, gyeongbu_masts::tall_beams, road_rail::off_the_road};
 use super::siding_slopes::{Beds, bank_sides, draw_bank, draw_end};
-use super::yard_joins::{Join, Piece, YardMap, led_on, loose_ends, on_course, yard_joins, yards_between};
+use super::yard_joins::{Join, Piece, YardMap, led_on, loose_ends, on_course, onto_mangu, yard_joins, yards_between};
 use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
@@ -2022,7 +2022,7 @@ impl SeoulLand {
         // 지도의 옆 선로를 따라가다 다른 노선의 본선에 올라타기도 한다(금정). 그 레일은 그 노선이 제 높이에
         // 그린다. 완행이 비키는 대피선은 서동탄에서 오는 상행과 병점 남쪽에서 한 선로를 쓰므로 그 위의 마디는 세지 않는다.
         let refuge = |d: f64, x: f64| crate::seoul::map::l1::held_road(c, d, x > 0.).is_some_and(|road| js::abs(road - x) < 0.6);
-        out.retain(|join| !join.points.iter().any(|&[d, x]| on_other_rails(c, d, x) && !refuge(d, x)));
+        out.retain(|join| onto_mangu(c, join).is_some() || !join.points.iter().any(|&[d, x]| on_other_rails(c, d, x) && !refuge(d, x)));
         out
     }
     /// Whether a mapped side track passes within some metres of a point.
