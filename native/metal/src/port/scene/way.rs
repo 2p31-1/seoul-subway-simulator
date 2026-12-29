@@ -2211,10 +2211,20 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         // 다른 노선의 선로가 상판의 가장자리를 넘어 갈라지는 곳(능곡의 남쪽)에는 난간이 없다.
         let open = |[u, v]: [f64; 2]| if c.line.shared { beside_neighbours(c, u, v, |d| x0(d) + side * 2.6) } else { vec![(u, v)] };
         let bare = bare.into_iter().flat_map(open).map(|(u, v)| [u, v]);
-        let bare = bare.flat_map(|edge| super::props::placing::platform::ends_decks::opened(c, side, edge));
+        let bare: Vec<[f64; 2]> = bare.flat_map(|edge| super::props::placing::platform::ends_decks::opened(c, side, edge)).collect();
+        // 옹벽의 갓돌이 난간보다 낮은 곳에는 그 앞에 쇠 난간만 세운다. 기둥은 상판에서 올라온다. 치수는 추정이다.
+        for (u, v) in bare.iter().filter(|_| deck).flat_map(|[u, v]| ground_walls::low_walls(c, *u, *v, side, x0)) {
+            for y in [0.68, 1.02, 1.23] {
+                let tube = [P(edge, y - 0.03), P(edge, y + 0.03), P(edge + 0.04, y + 0.03)];
+                b.sweep_with(Mat::STEEL, u, v, &tube, 0xbec6c6, 1., 2., Sweep { shift: Some(x0), ..Sweep::default() });
+            }
+            super::props::placing::thinned(b, [u, v], &|d| x0(d) + edge, super::props::placing::POSTS, |b| {
+                interval(u, v, 2.4, &mut |d, _| b.box_(Mat::STEEL, d, x0(d) + edge, 0.435, 0.05, 1.67, 0.05, 0x6b7073), 0.);
+            });
+        }
         // 땅이 높아 옹벽이 상판 위로 이어지는 곳에는 난간을 겹쳐 세우지 않는다.
         let alone = |[u, v]: [f64; 2]| if deck { ground_walls::clear_of(c, u, v, side, x0) } else { vec![(u, v)] };
-        let bare = bare.flat_map(alone).map(|(u, v)| [u, v]);
+        let bare = bare.into_iter().flat_map(alone).map(|(u, v)| [u, v]);
         for [u, v] in bare.flat_map(|edge| super::props::placing::barred_parts(c, edge)) {
             if super::props::placing::brown_railing(b, u, v, side, x0) {
                 continue;

@@ -215,6 +215,25 @@ pub fn clear_of(c: &Course, a: f64, z: f64, side: f64, x0: Axis) -> Vec<(f64, f6
     }
     out
 }
+/// `clear_of`가 비우는 곳 가운데 땅이 레일보다 낮아 갓돌이 다리의 난간보다 낮은 부분. 표의 벽은 제 높이가 있으므로 뺀다.
+pub fn low_walls(c: &Course, a: f64, z: f64, side: f64, x0: Axis) -> Vec<(f64, f64)> {
+    if WEB_LOOK {
+        return vec![];
+    }
+    let mut out: Vec<(f64, f64)> = vec![];
+    for i in js::range(number(a), js::ceil(z / PIECE - 1e-9)) {
+        let (u, v) = (js::max(a, i * PIECE), js::min(z, (i + 1.) * PIECE));
+        let d = (u + v) / 2.;
+        if v - u < 1e-4 || rise(c, d) >= 0. || !before_fence(c, d, side, x0) || in_tables(c, d, side, x0(d) + side * OFF) {
+            continue;
+        }
+        match out.last_mut() {
+            Some(last) if u - last.1 < 0.01 => last.1 = v,
+            _ => out.push((u, v)),
+        }
+    }
+    out
+}
 /// Closes the fence that stands from `a` to `z` against the wall that begins or ends there: a
 /// post at the end, and its rails turned in to the back of the wall.
 /// `line` is the place of the fence.
