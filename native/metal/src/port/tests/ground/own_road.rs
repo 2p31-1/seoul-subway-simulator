@@ -838,24 +838,16 @@ fn ballast_stays_below_the_ties_where_roads_part() {
     assert!(bad.is_empty(), "{bad:#?}");
 }
 
-/// 구일의 고가에서 승강장 끝을 지날 때, 밑을 비껴 지나는 급행 때문에 자갈 어깨가 눕거나 끌려가 콘크리트가 드러나지 않는다.
-/// 침목 끝에서 0.3 m 밖의 마루는 양쪽 모두 레일보다 0.08 m 낮다(ballast/section.rs의 `HEAP_PROFILE`).
-#[test]
-fn the_shoulders_at_guil_go_on_over_the_express_road() {
+/// `lo`에서 `hi`까지에 걸친 토막의 본선 자갈을 땅에서 잰 삼각형. 옮김을 거치지 않은 자리로 견준다.
+fn ballast_faces(c: &Arc<Course>, lo: f64, hi: f64) -> Vec<[[f64; 3]; 3]> {
     use seoul_port::geom::Matrix4;
     use seoul_port::material::mat;
     use seoul_port::model::Shape;
-    const CREST: [f64; 2] = [1.54, -0.08];
     let kit = Surfaces::open();
     seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
-    let (plan, tracks) = departure(&db(), "K1", 0, 1., None, None);
-    let c = Arc::new(Course::new(&plan.line, 1., &tracks));
-    let at = c.stations.iter().find(|s| s.stop.code == "142").unwrap().d;
-    let (lo, hi) = (at - 115., at - 60.);
-    // 땅에서 잰 삼각형. 옮김을 거치지 않은 자리로 견준다.
     let mut faces: Vec<[[f64; 3]; 3]> = vec![];
     for i in (lo / SECTION) as usize..=(hi / SECTION) as usize {
-        let model = track_section(&c, &kit, i as f64 * SECTION, (i + 1) as f64 * SECTION).model;
+        let model = track_section(c, &kit, i as f64 * SECTION, (i + 1) as f64 * SECTION).model;
         for draw in model.draws.iter().filter(|d| d.material == mat("track-ballast") && d.instances.is_empty()) {
             let Shape::Standard(g) = &draw.shape else { continue };
             let world: Matrix4 = model.world(draw.node);
@@ -871,19 +863,35 @@ fn the_shoulders_at_guil_go_on_over_the_express_road() {
             faces.extend(g.indices.as_chunks::<3>().0.iter().map(|t| t.map(|i| points[i as usize])));
         }
     }
+    faces
+}
+/// 땅의 한 점 `[x, z]` 위에서 가장 높은 면의 높이. 면이 없으면 음의 무한대다.
+fn highest(faces: &[[[f64; 3]; 3]], at: [f64; 2]) -> f64 {
+    let top = faces.iter().filter_map(|[a, b, c]| {
+        let area = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+        let [u, v, w] = [a, b, c].map(|p| [p[0], p[2]]);
+        let whole = area(u, v, w);
+        let k = [area(at, v, w), area(u, at, w), area(u, v, at)].map(|k| k / whole);
+        (whole.abs() > 1e-9 && k.iter().all(|k| *k >= 0.)).then(|| k[0] * a[1] + k[1] * b[1] + k[2] * c[1])
+    });
+    top.fold(f64::NEG_INFINITY, f64::max)
+}
+
+/// 구일의 고가에서 승강장 끝을 지날 때, 밑을 비껴 지나는 급행 때문에 자갈 어깨가 눕거나 끌려가 콘크리트가 드러나지 않는다.
+/// 침목 끝에서 0.3 m 밖의 마루는 양쪽 모두 레일보다 0.08 m 낮다(ballast/section.rs의 `HEAP_PROFILE`).
+#[test]
+fn the_shoulders_at_guil_go_on_over_the_express_road() {
+    const CREST: [f64; 2] = [1.54, -0.08];
+    let (plan, tracks) = departure(&db(), "K1", 0, 1., None, None);
+    let c = Arc::new(Course::new(&plan.line, 1., &tracks));
+    let at = c.stations.iter().find(|s| s.stop.code == "142").unwrap().d;
+    let (lo, hi) = (at - 115., at - 60.);
+    let faces = ballast_faces(&c, lo, hi);
     let mut bad = vec![];
     for d in (0..).map(|i| lo + f64::from(i) * 0.25).take_while(|d| *d < hi) {
         let p = c.frame(d);
         for x in [-CREST[0], CREST[0]] {
-            let (px, pz) = (p.x - p.dz * x, p.z + p.dx * x);
-            let top = faces.iter().filter_map(|[a, b, c]| {
-                let area = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
-                let [u, v, w] = [a, b, c].map(|p| [p[0], p[2]]);
-                let whole = area(u, v, w);
-                let k = [area([px, pz], v, w), area(u, [px, pz], w), area(u, v, [px, pz])].map(|k| k / whole);
-                (whole.abs() > 1e-9 && k.iter().all(|k| *k >= 0.)).then(|| k[0] * a[1] + k[1] * b[1] + k[2] * c[1])
-            });
-            let top = top.fold(f64::NEG_INFINITY, f64::max) - p.y - x * p.roll.sin();
+            let top = highest(&faces, [p.x - p.dz * x, p.z + p.dx * x]) - p.y - x * p.roll.sin();
             if (top - CREST[1]).abs() > 0.02 {
                 bad.push(format!("{:+.2} m, 옆 {x:+.2} m: 마루의 높이 {top:+.3}", d - at));
             }
@@ -891,6 +899,44 @@ fn the_shoulders_at_guil_go_on_over_the_express_road() {
     }
     assert!(!faces.is_empty());
     assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// 수원의 북쪽 끝에서 8번의 자갈은 제 선로의 폭 안에 있다. 배치에서 7번이 가까워 침목 끝 밖의 자갈이 그쪽으로 2.7 m까지 끌려가,
+/// 땅에서 4~4.6 m 떨어진 7번의 침목을 덮었다. 마루는 구일과 같이 두 쪽 모두 침목 끝에서 0.3 m 밖에 있다.
+#[test]
+fn the_ballast_at_suwon_stays_beside_its_own_road() {
+    const CREST: [f64; 2] = [1.54, -0.08];
+    /// 단면의 끝은 2.04 m다. 그 밖에서 7번의 가운데까지 1호선이 까는 자갈은 없다.
+    const BARE: [f64; 5] = [2.2, 2.6, 3., 3.5, 4.];
+    let (plan, tracks) = departure(&db(), "K1S", 0, 1., None, None);
+    let c = Arc::new(Course::new(&plan.line, 1., &tracks));
+    let at = c.stations.iter().find(|s| s.stop.code == "P155").unwrap().d;
+    let (lo, hi) = (at - 150., at - 30.);
+    let faces = ballast_faces(&c, lo, hi);
+    let mut bad = vec![];
+    for d in (0..).map(|i| lo + f64::from(i) * 0.5).take_while(|d| *d < hi) {
+        let (p, sign) = (c.frame(d), c.layout_sign(d));
+        // 상행이 서는 8번의 땅 위의 자리. 7번은 그 왼쪽에 있다.
+        let road = p.onto(gap_at(&c, d) * sign) * sign;
+        let top = |x: f64| {
+            let across = (road + x) * sign;
+            highest(&faces, [p.x - p.dz * across, p.z + p.dx * across]) - p.y - c.beside(d)
+        };
+        for x in [-CREST[0], CREST[0]] {
+            let here = top(x) - x * sign * p.roll.sin();
+            if (here - CREST[1]).abs() > 0.02 {
+                bad.push(format!("{:+.1} m, 8번에서 {x:+.2} m: 마루의 높이 {here:+.3}", d - at));
+            }
+        }
+        for x in BARE {
+            let here = top(-x);
+            if here.is_finite() {
+                bad.push(format!("{:+.1} m, 8번에서 {:+.2} m: 7번 쪽으로 나간 자갈의 높이 {here:+.3}", d - at, -x));
+            }
+        }
+    }
+    assert!(!faces.is_empty());
+    assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
 }
 
 /// 검사에 걸렸던 자리만 다시 본다: 계통, 열차의 번호(비면 방향의 기본 열차), 방향, 역, 거기서 잰 두 끝.
