@@ -803,6 +803,79 @@ impl RoadGrade {
             Grade { a: self.known_height(r.x, r.z).unwrap_or(g.a), b: self.known_height(r.u, r.v).unwrap_or(g.b), ..g }
         })
     }
+    /// 그릴 높이. 굴 위라 풀이에 들지 않은 골목은 끝마다 `lane_end`까지 올린다. 그 밖의 길은 `profile`과 같다.
+    pub fn drawn(&self, id: RoadId) -> Grade {
+        let g = self.profile(id);
+        if crate::material::WEB_LOOK || plain_halls() || !self.is_lane(id) {
+            return g;
+        }
+        let r = &self.roads[id];
+        Grade { a: js::max(g.a, self.lane_end(r.x, r.z)), b: js::max(g.b, self.lane_end(r.u, r.v)), ..g }
+    }
+    /// 풀이에 들지 않은, 땅에 놓이는 폭 6 m 미만의 길.
+    fn is_lane(&self, id: RoadId) -> bool {
+        let r = &self.roads[id];
+        r.width < 6. && !r.bridge && !r.freeway && r.kind == RoadKind::Mapped && r.lift == [0.; 2] && r.length() >= 1. && self.known(id).is_none()
+    }
+    /// 골목의 끝이 놓일 높이. 올리지 않을 곳은 -∞.
+    ///
+    /// 지하역의 둘레는 도로를 풀지 않아 마디의 높이를 맞추지 않고 땅도 깎지 않는다. 큰길은 둘레의 높은 쪽에, 골목은
+    /// 표고에 7 cm만 얹어 놓이므로 골목의 어귀가 큰길 밑으로 꺼지고, 32 m 삼각형으로 그린 땅이 골목을 덮었다. 마두역 앞
+    /// 강석로의 어귀에서는 횡단보도가 0.7 m 낮고 골목이 세모로만 드러났다(셈).
+    fn lane_end(&self, x: f64, z: f64) -> f64 {
+        /// 표고 위로 올리는 한도와, 출구의 계단 앞이라 그대로 두는 거리. 둘 다 추정이다.
+        const MOST: f64 = 0.5;
+        const EXIT: f64 = 15.;
+        /// 토막의 가운데가 이 안에 든다. 토막은 48 m쯤까지다.
+        const REACH: f64 = 30.;
+        if self.known_height(x, z).is_some() || to_entrance(x, z) < EXIT {
+            return f64::NEG_INFINITY;
+        }
+        let cells = |v: f64| ((v - REACH) / 250.).floor() as i32..=((v + REACH) / 250.).floor() as i32;
+        let (mut street, mut short) = (f64::NEG_INFINITY, 0.);
+        for id in cells(x).flat_map(|i| cells(z).map(move |j| (i, j))).flat_map(|cell| self.roads.corrected(cell)) {
+            let r = &self.roads[id];
+            if self.is_lane(id) {
+                if [node(r.x, r.z), node(r.u, r.v)].contains(&node(x, z)) {
+                    short = js::max(short, self.under_soil(r, self.profile(id)));
+                }
+                continue;
+            }
+            let length = r.length();
+            if r.width < 6. || r.bridge || r.freeway || r.is_campus() || buried(r) || length < 1. {
+                continue;
+            }
+            // 큰길의 가운데에서 갈라진 골목은 첫 토막의 끝도 아직 큰길 안일 수 있다.
+            let (dx, dz) = ((r.u - r.x) / length, (r.v - r.z) / length);
+            let (t, q) = ((x - r.x) * dx + (z - r.z) * dz, (z - r.z) * dx - (x - r.x) * dz);
+            if (-0.5..=length + 0.5).contains(&t) && js::abs(q) < r.width / 2. {
+                let g = self.profile(id);
+                if !g.blocked() {
+                    street = js::max(street, g.a + (g.b - g.a) * js::max(0., js::min(1., t / length)));
+                }
+            }
+        }
+        // 폭 6 m 미만은 모두 같은 높이에 놓인다.
+        let own = road_level(&*self.ground, x, z, 5., &self.course) + short;
+        js::min(js::max(street, own), (self.ground)(x, z) + MOST)
+    }
+    /// 그려진 땅 위로 드러나려면 이 길을 얼마나 올려야 하는가.
+    fn under_soil(&self, r: &Road, g: Grade) -> f64 {
+        /// 땅에서 띄울 틈과, 길 가장자리 밖으로 더 보는 폭. 추정이다.
+        const ABOVE: f64 = 0.02;
+        const BESIDE: f64 = 0.1;
+        let length = r.length();
+        let soil = |k: i32, l: i32| {
+            let (x, z) = (f64::from(k) * 32., f64::from(l) * 32.);
+            self.cut(x, z, (self.ground)(x, z))
+        };
+        let short = footprint(r, length, BESIDE).into_iter().map(|(x, z, corners)| {
+            let t = ((x - r.x) * (r.u - r.x) + (z - r.z) * (r.v - r.z)) / (length * length);
+            let land = corners.iter().filter(|c| c.2 > 0.).map(|&(k, l, part)| part * soil(k, l)).sum::<f64>();
+            land + ABOVE - (g.a + (g.b - g.a) * t)
+        });
+        short.fold(0., js::max)
+    }
     /// A tilted road over the 32 m terrain triangles may intersect the
     /// high side even with both endpoints above the sampled DEM. Lower the
     /// corners of a triangle no further than the road on it asks for, and
@@ -835,7 +908,7 @@ impl RoadGrade {
                 continue;
             }
             let low = !r.bridge && !r.freeway && r.lift == [0.; 2];
-            for (px, pz, corners) in footprint(r, length) {
+            for (px, pz, corners) in footprint(r, length, FOOTWAY) {
                 let t = ((px - r.x) * (r.u - r.x) + (pz - r.z) * (r.v - r.z)) / (length * length);
                 let y = grade.a + (grade.b - grade.a) * t - 0.12;
                 let inside = |k: i32, l: i32| (0..NODES as i32).contains(&(k - left)) && (0..NODES as i32).contains(&(l - top));
@@ -996,10 +1069,11 @@ const FOOTWAY: f64 = 3.;
 /// Where a road over the terrain can stand highest or lowest against it: both
 /// are flat within a triangle, so these are the corners of the pieces that the
 /// triangles cut the road into. Each comes with the corners of a triangle on
-/// it, in steps of 32 m, and their shares of its level.
-fn footprint(r: &Road, length: f64) -> Vec<(f64, f64, [(i32, i32, f64); 3])> {
+/// it, in steps of 32 m, and their shares of its level. `beside` is the ground
+/// taken in along either edge.
+fn footprint(r: &Road, length: f64, beside: f64) -> Vec<(f64, f64, [(i32, i32, f64); 3])> {
     let (dx, dz) = ((r.u - r.x) / length, (r.v - r.z) / length);
-    let half = r.width / 2. + FOOTWAY;
+    let half = r.width / 2. + beside;
     // Reach a little past the ends, where the next piece turns away.
     let past = js::min(half * 0.3, 3.);
     let corner = |t: f64, q: f64| [(r.x + dx * t - dz * q) / 32., (r.z + dz * t + dx * q) / 32.];
@@ -1108,7 +1182,7 @@ mod tests {
             let (a, b) = (hill(r.x, r.z) - 1., hill(r.u, r.v) - 1.4);
             let mut level: HashMap<(i32, i32), f64> = HashMap::new();
             let node = |k: i32, l: i32| hill(k as f64 * 32., l as f64 * 32.);
-            for (x, z, corners) in footprint(&r, 13.) {
+            for (x, z, corners) in footprint(&r, 13., FOOTWAY) {
                 let y = a + (b - a) * ((x - r.x) * dx + (z - r.z) * dz) / 13.;
                 let over = corners.iter().map(|c| node(c.0, c.1) * c.2).sum::<f64>() - y;
                 let square = corners.iter().map(|c| c.2 * c.2).sum::<f64>();

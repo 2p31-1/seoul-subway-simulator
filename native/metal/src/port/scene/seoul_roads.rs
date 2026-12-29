@@ -308,7 +308,7 @@ impl Builder<'_> {
             campus_verge(grove, street, walkers, row, land, floor);
             return;
         }
-        let profile = grade.profile(id);
+        let profile = grade.drawn(id);
         let Grade { a, b, upper, overpass, roof } = profile;
         let (h, yaw) = ((a + b) * 0.5, js::atan2(dx, dz));
         if !bridge && !freeway && h < 6.3 && land.water(cx, cz) {
