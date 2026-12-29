@@ -720,7 +720,7 @@ fn a_board_before_a_wall_is_no_part_of_it() {
             }
         }
     }
-    let (run, side, post) = found.expect("no board before a wall of the EverLine");
+    let (run, side, post) = found.expect("no board before a wall on Kk");
     let (d, Spot { x, reach: [_, high], .. }) = (post.d, spot(&c, &run, side, post.d));
     let kinds = |wall: bool, board: Option<f64>| -> Vec<&'static str> {
         let b = Batch::new(&c, &kit, "walls");
