@@ -10,7 +10,7 @@ use super::way::{gap_at, side_roads};
 use crate::course::Course;
 use crate::geom::*;
 use crate::js;
-use crate::material::WEB_LOOK;
+use crate::material::{Mat, WEB_LOOK};
 
 /// 이보다 멀면 사이에 승강장이 있을 수 있다(양쪽 한계 1.6 m와 섬식 승강장의 너비).
 const WIDEST: f64 = 6.;
