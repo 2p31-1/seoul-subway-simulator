@@ -282,6 +282,8 @@ fn inner_turnouts(c: &Course, known: &[Turnout]) -> Vec<Turnout> {
 fn glides(out: impl Fn(f64) -> f64, from: f64, to: f64) -> bool {
     js::through(0., (to - from).abs(), 1.).map(|x| out(from + js::sign(to - from) * x)).is_sorted_by(|p, q| (p - q).abs() < 1.)
 }
+/// 텅레일 쪽 끝에서 두 선로가 이보다 떨어져 있으면 분기기가 아니다. 추정.
+const PARTED: f64 = 1.;
 fn station_turnouts(c: &Course) -> Vec<Turnout> {
     let mut list = vec![];
     if !c.line.code.starts_with('K') || c.line.code == "Kp" {
@@ -315,7 +317,11 @@ fn station_turnouts(c: &Course) -> Vec<Turnout> {
             if uneven(&c.line) && lone != Some(1) && opposite {
                 add(other, heel(other), Road::Gap, Road::Far, true);
             }
-            if !joins(d, Road::Own, Road::Siding) {
+            let own = joins(d, Road::Own, Road::Siding);
+            // 두정의 남쪽에서는 하행 쪽 대피선만 완행에 붙고, 상행 쪽은 완행에서 5.5 m 떨어진 채 경부1선으로 간다(OSM 571156272).
+            // 상행에서 보면 제 선로에는 붙는 것이 없고 반대 선로에만 있다.
+            let k1 = c.line.code.starts_with("K1");
+            if !own && !(k1 && lone.is_none() && joins(d, Road::Gap, Road::Far)) {
                 continue;
             }
             let end = heel(d);
@@ -324,9 +330,12 @@ fn station_turnouts(c: &Course) -> Vec<Turnout> {
                 let apart = |x: f64| (branch.at(c, x) - main.at(c, x)).abs() > 0.01;
                 let near = js::through(0., (d - platform_end(c, st, side)).abs(), 2.).map(|x| d - side * x).find(|x| apart(*x));
                 let start = near.filter(|x| (x - d).abs() > 10. && c.line.shared).unwrap_or(d);
+                if k1 && (branch.at(c, start) - main.at(c, start)).abs() > PARTED {
+                    return;
+                }
                 add(start, start + end - d, main, branch, true);
             };
-            if lone != Some(2) {
+            if own && lone != Some(2) {
                 join(Road::Own, Road::Siding);
             }
             if lone != Some(1) && !uneven(&c.line) {
@@ -655,6 +664,41 @@ mod tests {
         }
         println!("가장 가까운 지상자까지 {least:.1} m");
         assert!(least.is_finite() && bad.is_empty(), "{bad:#?}");
+    }
+
+    /// 1호선의 어느 분기기도 두 선로가 이미 떨어진 자리에서 시작하지 않는다. 다른 노선의 것은 적기만 한다. 두정의 남쪽에서는
+    /// 하행 쪽 대피선만 완행에 붙고, 두 방향의 열차가 그 분기기를 같은 자리로 안다.
+    #[test]
+    fn turnouts_start_where_the_roads_touch() {
+        use crate::seoul::network::{departure, seoul_network};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut bad = vec![];
+        for line in &seoul_network(&db) {
+            for dir in [1., -1.] {
+                let (plan, tracks) = departure(&db, &line.code, if dir > 0. { 0 } else { line.stops.len() - 1 }, dir, None, None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                for t in turnouts(&c).iter().chain(crossing_turnouts(&c)) {
+                    let apart = (t.branch.at(&c, t.start) - t.main.at(&c, t.start)).abs();
+                    if apart > PARTED {
+                        let st = c.nearest(t.start);
+                        let what = format!("{} {dir:+} {} {:+.0} m {apart:.2} m {t:?}", line.code, st.stop.name, (t.start - st.d) * dir);
+                        println!("{what}");
+                        if line.code.starts_with("K1") {
+                            bad.push(what);
+                        }
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+        let trunk = db.trunk("K1S");
+        for (c, pair) in trunk.iter().zip([(Road::Own, Road::Siding), (Road::Gap, Road::Far)]) {
+            let st = c.stations.iter().find(|s| s.stop.code == "P168").unwrap();
+            let south: Vec<_> = turnouts(c).iter().filter(|t| (100. ..500.).contains(&((t.start - st.d) * c.dir))).collect();
+            assert!(south.len() == 1 && (south[0].main, south[0].branch) == pair, "{:+} {south:?}", c.dir);
+            // 지도의 마디는 역에서 +265.8 m다.
+            assert!(((south[0].start - st.d) * c.dir - 265.8).abs() < 5., "{:+} {south:?}", c.dir);
+        }
     }
 
     /// 역의 분기기와 다른 노선의 분기기가 한자리에 두 번 놓이지 않는다.
