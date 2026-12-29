@@ -3,7 +3,7 @@
 //! 차체 단면과 기기 배치는 사진에 맞춰 복원한 근삿값이며 제작사 도면은 아니다.
 use super::parts::*;
 use super::rig::{self, Cab, CarPlan, Floor, Joint, Motion, Part, Room, Screen, Signal, Spec, guess, source};
-use super::{BODY, Car, Detail, Draw, Euler, Mat, Material, Matrix4, Model, Shape, Shapes, Side, Surfaces, mat, posed, v3};
+use super::{BODY, Car, Detail, Draw, Euler, Mat, Material, Matrix4, Model, Shape, Shapes, Side, Surfaces, mat, posed, signs, v3};
 use crate::js;
 use crate::operators::{Operator, Slot, paint};
 use crate::train::geometry::{CoachMesh, Finish, SIDES, V, flat_at, linear, mix, side_at, top_at};
@@ -1164,8 +1164,7 @@ fn materials(kit: &Surfaces) {
                     c.set_fill_style(hex(0x141719));
                     c.fill_rect(0., y, 132., 110.);
                 }
-                // 상단은 녹색 테두리·황색 호차. make_detail은 차종만 받으므로 편별 열번(황색)과
-                // 행선(적색)이 들어갈 중·하단은 공용 모형에 고정하지 않고 소등해 둔다.
+                // 공용 그림은 상단의 녹색 테두리와 황색 호차까지만 사용한다.
                 let green = 0x43eda0;
                 c.set_fill_style(hex(green));
                 for x in [9., 56.] {
@@ -1176,7 +1175,7 @@ fn materials(kit: &Surfaces) {
                 }
                 write(&(i + 1).to_string(), 34., y + 27., 23., 0xffea69);
                 write("Car", 92., y + 27., 28., green);
-                // 점 사이의 어두운 격자. 인쇄면에만 남고 꺼진 두 줄은 빛을 내지 않는다.
+                // 점 사이의 어두운 격자.
                 c.set_fill_style(hex(if on { 0 } else { 0x080b0e }));
                 for j in 0..30 {
                     c.fill_rect(6. + 4. * j as f64, y + 8., 0.61, 96.);
@@ -1206,11 +1205,39 @@ fn materials(kit: &Surfaces) {
         },
     );
 }
+// 132×111 칸의 위 44줄은 호차, 아래 67줄은 열차마다 다른 번호와 종착지다.
+const BOARD_SIZE: [f64; 2] = [0.317, 0.308];
+const BOARD_Y: f64 = 2.308;
+const CUT: f64 = 44. / 111.;
+fn board_z(i: usize) -> f64 {
+    let d = door(i);
+    d + d.signum() * 0.741
+}
+fn service_boards(i: usize, information: bool) -> Option<CoachMesh> {
+    if !information {
+        return None;
+    }
+    let text = mesh();
+    let [_, up, w, h] = signs::place([0., CUT, 1., 1. - CUT], BOARD_SIZE);
+    let z = board_z(i);
+    for s in SIDES {
+        text.sticker(
+            COATED,
+            [0., 0., 1., 1.],
+            &|u, y| [s * (HALF + 0.023), y, z - s * u],
+            0.,
+            BOARD_Y + up,
+            w,
+            h,
+        );
+    }
+    Some(text)
+}
 fn labels(m: &CoachMesh, t: &CoachMesh, i: usize, s: f64, information: bool) {
     let d = door(i);
-    let z = d + d.signum() * 0.741;
+    let z = board_z(i);
     let at = side_at(s * (HALF + 0.019));
-    m.round(RUBBERY, SEAL, &at, z, 2.308, 0.351, 0.372, 0.025, 3.);
+    m.round(RUBBERY, SEAL, &at, z, BOARD_Y, 0.351, 0.372, 0.025, 3.);
     let sticker = |rect: [f64; 4], origin, y, width, height| {
         t.sticker(
             COATED,
@@ -1224,7 +1251,8 @@ fn labels(m: &CoachMesh, t: &CoachMesh, i: usize, s: f64, information: bool) {
     };
     let top = 112. * i as f64;
     if information {
-        sticker([0., top, 132., 111.], z, 2.308, 0.317, 0.308);
+        let [_, up, w, h] = signs::place([0., 0., 1., CUT], BOARD_SIZE);
+        sticker([0., top, 132., 44.], z, BOARD_Y + up, w, h);
     }
     // 스티커 가로축 u는 국소 z에 -s 배율로 대응한다. 차 전체가 돌아가도 부호는 유지된다.
     let right = s * (z - d) > 0.;
@@ -1882,6 +1910,12 @@ fn build(far: bool, lights: Lights) -> (Detail, Vec<Control>) {
         } else {
             let wind = mesh();
             attach(&mut model, &mut car.near, &shell(i, Near, lights, &wind), node, turned, false);
+            if let Some(boards) = service_boards(i, lights.information) {
+                let sides = super::Arc::new(boards.take().body);
+                let mut draw = Draw::new(Shape::Coach(sides), signs::MAEUM);
+                (draw.node, draw.visible, draw.receive_shadow, draw.cast_shadow) = (node, false, true, false);
+                car.near.push(model.push(draw));
+            }
             if cab(i) {
                 let mut draw = Draw::new(Shape::Coach(super::Arc::new(wind.take().body)), CAB_PANE);
                 (draw.node, draw.visible, draw.receive_shadow, draw.cast_shadow) = (node, false, false, false);
@@ -3245,6 +3279,29 @@ mod tests {
     }
 
     #[test]
+    fn service_board_meets_the_car_number_on_both_sides() {
+        for i in 0..LENGTHS.len() {
+            assert!(service_boards(i, false).is_none());
+            let signs = service_boards(i, true).unwrap().take().body;
+            assert_eq!(signs.vertices.len(), 8);
+            for (s, lower) in SIDES.into_iter().zip(signs.vertices.chunks_exact(4)) {
+                let t = mesh();
+                labels(&mesh(), &t, i, s, true);
+                let cards = t.take().body;
+                let top = &cards.vertices[..4];
+                assert_eq!(top[3].position, lower[0].position);
+                assert_eq!(top[2].position, lower[1].position);
+                assert_eq!(lower[0].uv, [0., 1.]);
+                assert_eq!(lower[2].uv, [1., 0.]);
+                // 바깥에서 왼쪽에서 오른쪽으로 읽는 방향은 양측에서 서로 반대다.
+                assert!((lower[0].position[2] - lower[1].position[2]) * s as f32 > 0.);
+                let height = top[0].position[1] - lower[2].position[1];
+                assert!((height - BOARD_SIZE[1] as f32).abs() < 1e-6);
+            }
+        }
+    }
+
+    #[test]
     fn six_lighting_circuits() {
         // 기본 주행 상태에서 한 회로씩 끄고 실제 메시의 발광값을 확인한다.
         // body의 방향 선택(전조·표지등/후미등)은 공용 렌더러가 한다.
@@ -3757,6 +3814,7 @@ mod tests {
         check_driver_view(&close);
         let (far, empty) = build(true, RUNNING);
         assert!(empty.is_empty());
+        assert!(far.model.draws.iter().all(|d| d.material != signs::MAEUM));
         let mut bytes = HashMap::new();
         for (i, car) in close.cars.iter().enumerate() {
             let plan = SPEC.cars[i];

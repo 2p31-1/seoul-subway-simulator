@@ -1,7 +1,8 @@
 //! Same-direction platform pairs seen in src/scene/geumjeong.ts
 use crate::scene::open_concrete;
 use crate::scene::props::placing::platform as fittings;
-use super::track_boards::hang_track_boards;
+use super::board_sizes::hang_board;
+use super::track_boards::{board_reach, spots};
 use super::catenary::{FLIGHT_ROOM, support, support_beside, supports_on};
 use super::geometry::{Batch, Sweep, HALF, P, PI, WHITE};
 use super::open_station::{Apron, Bench};
@@ -1013,6 +1014,32 @@ fn roof_frame(b: &Batch, lo: f64, hi: f64, mid: f64, roof: f64, color: u32) {
     }
 }
 
+/// Player's line first, transfer across the same island second. The two
+/// tracks on each island run in the same direction (photos 982 and 983).
+fn platform_pair(four: bool, down: bool) -> (usize, usize) {
+    match (four, down) {
+        (true, false) => (1, 2),
+        (false, false) => (2, 1),
+        (true, true) => (4, 3),
+        (false, true) => (3, 4),
+    }
+}
+
+/// The course only supplies arrivals for its own line. The other edge
+/// shares neither the service nor the next stop, even on the same island.
+fn arrival_board(labels: &Signs, active: bool, (main, other): (usize, usize), transfer: bool) -> Option<Mat> {
+    if !transfer {
+        if active || labels.both() {
+            return Some(labels.led_at(active));
+        }
+        if let Some(led) = labels.far_led {
+            return Some(led);
+        }
+    }
+    let number = if transfer { other } else { main };
+    Some(labels.geumjeong.as_ref()?[number - 1].local_led)
+}
+
 pub fn geumjeong_station(
     b: &Batch,
     st: &Platform,
@@ -1111,13 +1138,7 @@ pub fn geumjeong_station(
         let active = s == st.side;
         let toward = if active { 1. } else { -1. };
         let down = toward * c.dir > 0.;
-        let main = match (c.line.code == "K4", down) {
-            (true, true) => 4,
-            (true, false) => 1,
-            (false, true) => 3,
-            (false, false) => 2,
-        };
-        let other = if down { 7 - main } else { 3 - main };
+        let (main, other) = platform_pair(c.line.code == "K4", down);
         let facing = labels.geumjeong.as_ref().map(|g| g[other - 1]);
         for t in [-1., 1.] {
             let end = st.d + 105. * t;
@@ -1255,8 +1276,11 @@ pub fn geumjeong_station(
                 communication(b, labels, d, mid, s, f);
             }
             if matches!(i.abs(), 2 | 11) {
-                // The other edge has the trains of the other line, whose board shows the same calls here.
-                hang_track_boards(b, st, labels, d + 1.12 * c.dir, [mid - wide / 2., mid + wide / 2., 0.], f, &|_| 5.405, 0.);
+                for spot in spots(mid - wide / 2., mid + wide / 2., 0., board_reach(st)) {
+                    if let Some(led) = arrival_board(labels, active, (main, other), spot.way == s) {
+                        hang_board(b, st, led, d + 1.12 * c.dir, spot.x, f, 5.405, 0.);
+                    }
+                }
             }
             if i.abs() % 3 == 0 {
                 // The same side of the column from trains of either direction.
@@ -1358,4 +1382,44 @@ pub fn geumjeong_station(
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+
+    #[test]
+    fn geumjeong_arrivals_belong_to_one_line_on_each_island() {
+        let kit = Surfaces::open();
+        let mut labels = Signs::stand_in(&kit, false);
+        let signs = labels.geumjeong.unwrap();
+        for (four, down, main, other) in [(true, false, 1, 2), (true, true, 4, 3), (false, false, 2, 1), (false, true, 3, 4)] {
+            let pair = platform_pair(four, down);
+            assert_eq!(pair, (main, other));
+            labels.far_led = Some(labels.stop);
+            for active in [true, false] {
+                let led = if active { labels.led } else { labels.stop };
+                assert_eq!(arrival_board(&labels, active, pair, false), Some(led));
+                assert_eq!(arrival_board(&labels, active, pair, true), Some(signs[other - 1].local_led));
+                assert_ne!(signs[other - 1].local_led, led);
+            }
+            labels.far_led = None;
+            assert_eq!(arrival_board(&labels, false, pair, false), Some(signs[main - 1].local_led));
+        }
+    }
+
+    #[test]
+    fn geumjeong_reverse_lane_does_not_supply_the_transfer_board() {
+        let kit = Surfaces::open();
+        let mut labels = Signs::stand_in(&kit, false);
+        let original = labels.led;
+        let mut lane = labels.clone();
+        lane.led = labels.name;
+        labels.far_led = Some(labels.stop);
+        labels.board_lane(&lane);
+        assert_eq!(arrival_board(&labels, true, (1, 2), false), Some(original));
+        assert_eq!(arrival_board(&labels, false, (4, 3), false), Some(lane.led));
+        assert_eq!(arrival_board(&labels, false, (4, 3), true), Some(labels.geumjeong.unwrap()[2].local_led));
+    }
 }
