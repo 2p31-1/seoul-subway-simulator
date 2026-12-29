@@ -298,17 +298,19 @@ const EVEN_YARDS: [[f64; 3]; 3] = [[-1120., 3900., 600.], [-6365., 5637., 900.],
 /// 그 구내에서 측선의 가장 급한 비탈. 추정이다.
 const GENTLE: f64 = 0.025;
 /// 이 점에서 측선의 가장 급한 비탈. 두 끝이 모두 고른 구내에 든 칸만 완만하다.
-pub fn steepest(c: &Course, x: f64, z: f64) -> f64 {
+fn steepest(c: &Course, x: f64, z: f64) -> f64 {
     let even = !WEB_LOOK && c.line.code.starts_with("K1") && EVEN_YARDS.iter().any(|[a, b, r]| js::hypot(&[x - a, z - b]) <= *r);
     if even { GENTLE } else { 0.08 }
 }
-/// 구로 남쪽에서 완행이 고가(26~28 m)를 달리는 동안 그 옆의 땅을 달리는 경부 본선의 레일. 지상의 측선은 고가가 아니라 이 높이를
-/// 따른다. 고가의 높이를 받으면 35~48 m 떨어진 측선이 땅에서 5~8 m 떠올랐다. 두 높이는 `LAST`에서 다시 만난다.
+/// 구로 남쪽에서 완행과 광명셔틀이 고가(26~28 m)를 달리는 동안 그 옆의 땅을 달리는 경부 본선의 레일. 지상의 측선은 고가가 아니라
+/// 이 높이를 따른다. 고가의 높이를 받으면 측선이 땅에서 5 m 넘게 떠오르고, 완만한 비탈을 따라 기지까지 퍼진다. 셔틀은 구로에서
+/// 63 m 남쪽에 서지만 `guro_station`이 그만큼 되돌린 승강장의 자리를 준다.
 fn low_mains(c: &Course, x: f64, z: f64) -> Option<f64> {
-    /// 역에서 고가가 본선의 높이로 내려온 곳까지.
+    /// 역에서 잰 거리. 고가에서 내려온 레일은 가산디지털단지 400 m 앞, 여기서 2190 m쯤(셔틀은 2150 m쯤)부터 본선과 같은 20.5 m다
+    /// (seoul/guro_profile.rs).
     const LAST: f64 = 2200.;
     const STEP: f64 = 50.;
-    if WEB_LOOK || !matches!(&*c.line.code, "K1S" | "K1D") || js::hypot(&[x + 8535., z - 7029.]) > LAST {
+    if WEB_LOOK || !matches!(&*c.line.code, "K1S" | "K1D" | "K1G") || js::hypot(&[x + 8535., z - 7029.]) > LAST {
         return None;
     }
     let start = guro_station(c)?;
