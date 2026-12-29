@@ -935,6 +935,40 @@ fn the_halls_of_line_1_face_as_photographed() {
         assert!(apart < 4., "{code}: 두 방향의 개찰구가 {apart:.1} m 떨어져 있다");
     }
 }
+/// 가산디지털단지의 계단은 가운데 줄로 끝까지 올라야 한다. 문이 없던 때에는 옆줄에서 지붕 밑의 보에 막혀 거리로
+/// 나갔고, `every_stair_can_be_walked`는 그것을 닿은 것으로 세었다.
+#[cfg(feature = "app-look")]
+#[test]
+#[ignore = "앱의 모습으로 지어야 한다. every-place로 돌린다"]
+fn the_stairs_at_gasan_end_at_doors() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+    seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let mut failed = vec![];
+    for (key, dir) in [("K1S", 1.), ("K1S", -1.)] {
+        let mut sim = local(&db, &net, key, dir);
+        let course = sim.course.clone();
+        let c = &*course;
+        let st = c.stations.iter().find(|st| st.stop.code == "P142").unwrap();
+        place(&mut sim, st.d);
+        let (mut world, mut stage) = open(&sim, &net);
+        world.switch_to(&sim, Mode::Free, &mut stage);
+        let mut now = 1e6;
+        draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+        assert!(station_hall(c, st).is_some(), "{key} {dir}: 대합실이 없다");
+        let exits = platform_exits(c, st);
+        assert!(!exits.is_empty(), "{key} {dir}: 계단이 없다");
+        for (i, e) in exits.iter().enumerate() {
+            walk_stair(&mut world, &mut stage, &sim, &mut now, e, |walk, _, _| {
+                if walk.left >= 0.8 || walk.lane != 0. {
+                    failed.push(format!("{key} {dir} 계단 {i} {}: {:.1} m, {:+} 줄", walk.way, walk.left, walk.lane));
+                }
+            });
+        }
+    }
+    assert!(failed.is_empty(), "끝까지 오르지 못한 계단: {failed:#?}");
+}
 /// 한 역만 늘 걷는다. 대합실의 물건을 옮기다 길을 막으면 여기서 드러난다.
 #[test]
 fn the_hall_ways_of_bongeunsa_are_free() {
