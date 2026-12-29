@@ -389,6 +389,9 @@ fn open(b: &Batch, c: &Course, a: f64, z: f64, x0: Axis) {
                 self::along(k, stop, p.x, p.z).unwrap_or(f64::NAN)
             });
             if js::abs(t - first) < 0.05 && next > t {
+                // 둑은 바깥쪽에서 옹벽의 안쪽 면보다 0.31 m 좁다. 바닥의 밑도 막지 않으면 그 사이로 속이 보인다.
+                const SILL: f64 = -0.43;
+                b.box_(Mat::CEMENT, d + out * 0.01, x0(d), (SILL - 2.) / 2., 2. * INNER, SILL + 1.996, 0.02, CONCRETE);
                 for side in [-1., 1.] {
                     let top = brim(d, side);
                     b.box_(Mat::CEMENT, d + out * 0.01, x0(d) + side * (INNER + OUTER) / 2., (top - 2.) / 2., OUTER - INNER - 0.004, top + 1.996, 0.02, CONCRETE);

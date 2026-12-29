@@ -238,7 +238,8 @@ fn follow(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, turned:
     const OVER: f64 = 5.;
     let (x, z, level) = if end { (piece.u, piece.v, piece.h) } else { (piece.x, piece.z, piece.y) };
     let lift = js::abs(level + 0.58 - project(c, x, z, near).y);
-    let most = if WEB_LOOK || !c.line.shared { FLUSH } else { OVER };
+    // 다른 노선에서는 이 길로 이어질 자리를 살펴보지 않아 1호선에만 둔다.
+    let most = if WEB_LOOK || !c.line.shared || !c.line.code.starts_with("K1") { FLUSH } else { OVER };
     if lift > most {
         return Err(STEP_UP);
     }
