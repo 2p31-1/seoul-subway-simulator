@@ -151,6 +151,9 @@ impl Look {
 /// A thing, the metres from the middle of the door to its middle, to the
 /// right of somebody who looks at the door and out from it, and its front.
 /// Beside the house the way out is negative.
+/// A row that was measured by a wall, a kerb or a tree goes along when the table of the exits
+/// moves or turns the door, and has to be measured again then. Those known to stand so are in
+/// `rows_by_a_wall_or_a_kerb_stay_when_the_door_moves`.
 pub(super) type Spot = (Thing, f64, f64, Look);
 pub(super) struct Square {
     pub(super) station: &'static str,
@@ -180,12 +183,11 @@ static SQUARES: &[Square] = &[
         ],
     },
     // The roof along the street and the plane tree between it and the
-    // station (#34348, #34349).
-    Square { station: "석수", exit: "1", spots: &[(Banded(4), -12.2, 3.5, Look::Door), (Ring, -6.5, 1.2, Look::Out)] },
-    // Two boxes before the beds along the noise wall (#34221). That wall is
-    // on the left of the door (#45589), and nothing runs between it and the
-    // outermost track, which is why they stand nearer to it than the door.
-    Square { station: "부개", exit: "1", spots: &[(Planter, -6., 9., Look::Out), (Planter, -6., 12., Look::Out)] },
+    // station (#34348, #34349). The door looks along the street, away from both.
+    Square { station: "석수", exit: "1", spots: &[(Banded(4), -12.3, -15.6, Look::Right), (Ring, -10., -9.9, Look::Out)] },
+    // Two boxes before the beds along the noise wall, which is on the left of the door (#34221,
+    // #45589). They stand some 5 m from that wall, short of the viaduct. The metres are estimates.
+    Square { station: "부개", exit: "1", spots: &[(Planter, 2., 9., Look::Out), (Planter, 2., 12., Look::Out)] },
     // The map beside the right post of the porch (#19789) and the bowls in
     // front of the steel cube, along the kerb (#19790, #23697).
     Square {
@@ -1077,6 +1079,23 @@ mod tests {
         e
     }
 
+    /// The boxes of Bugae stand by the noise wall and the roof and the bench of Seoksu by the
+    /// street, not by the door. The table of the exits moved the one door by 9 m, which put the
+    /// boxes on the outermost track, and turned the other by 90 degrees.
+    #[test]
+    fn rows_by_a_wall_or_a_kerb_stay_when_the_door_moves() {
+        const KEPT: [(&str, &str, [[f64; 2]; 2]); 2] =
+            [("부개", "1", [[-21040., 8621.2], [-21043., 8620.9]]), ("석수", "1", [[-6643.4, 14621.6], [-6646.6, 14616.3]])];
+        for (station, exit, places) in KEPT {
+            let s = SQUARES.iter().find(|s| s.station == station && s.exit == exit).unwrap();
+            assert_eq!(s.spots.len(), places.len(), "{station}");
+            for (spot, [x, z]) in s.spots.iter().zip(places) {
+                let at = before(entry(s), spot.1, spot.2);
+                let off = js::hypot(&[at[0] - x, at[1] - z]);
+                assert!(off < 1., "{station} {exit}: {at:.1?} is {off:.1} m from {x} {z}; measure the row again");
+            }
+        }
+    }
     /// The stairs of the viaducts have mouths of their own, so `square` never
     /// comes to these exits, and what stood in the way of a flight is left out.
     #[test]
