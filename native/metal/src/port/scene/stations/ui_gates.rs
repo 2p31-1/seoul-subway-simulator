@@ -43,7 +43,8 @@ pub fn ui_pit(c: &Course, st: &Platform) -> Option<[f64; 3]> {
 const RISER: f64 = 0.157;
 const TREAD: f64 = 0.292;
 const STEPS: f64 = 13.;
-/// 계단 끝의 평평한 자리. 끝 벽이 마지막 단에 붙으면 두 단을 남기고 거리로 나간다. 사진에 없어 길이는 추정이다.
+/// 계단 끝의 평평한 자리. 끝 벽이 마지막 단에 붙으면 두 단을 남기고 거리로 나간다. 실제로는
+/// 막힌 방이 아니라 몇 걸음 넘게 평평한 위층 대합실로 이어진다(35452, 35454, 35457). 길이를 잰 사진은 없어 추정이다.
 const LANDING: f64 = if WEB_LOOK { 0. } else { 1.4 };
 const LIME: u32 = 0xa3c62f;
 const DARK: u32 = 0x2a2d2f;
@@ -129,7 +130,9 @@ pub fn ui_gates(b: &Batch, opening: [f64; 2], wall: f64, s: f64, f: f64, y: f64,
             sheet(key, [end, x(u)], [back, x(u)], f + rise, top + rise, dress.wall, pitch);
         }
     }
-    sheet(Mat::BASE, [back, x(near)], [back, x(far)], f + rise, top + rise, 0x9ea3a5, 1.);
+    // 계단 위의 벽도 옆벽과 같은 흰 판이다(35452, 35454, 35457).
+    let (end_key, end_color, end_pitch) = if LANDING > 0. { (key, dress.wall, pitch) } else { (Mat::BASE, 0x9ea3a5, 1.) };
+    sheet(end_key, [back, x(near)], [back, x(far)], f + rise, top + rise, end_color, end_pitch);
     let tile = |k: Mat, along: [f64; 2], across: [f64; 2]| flat(k, along, across, f + 0.014, 0xf4e2b4, 0.3, 1.);
     tile(Mat::BUMPS, [d(half - 0.75), d(half - 0.15)], [near, far]);
     // Six housings leave five ways, the last one wide. They stand across the

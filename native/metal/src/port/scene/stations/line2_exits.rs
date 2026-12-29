@@ -315,7 +315,9 @@ fn flight(b: &Batch, st: &Platform, e: &Exit, lo: f64, hi: f64) -> Option<f64> {
     let level = |t: f64| base + rise * js::max(0., js::min(1., t / run));
     mouth(way, st, e, base);
     hood(way, st, e, base);
-    steps(way, e.roof, rise, run, base);
+    // 건대입구 2번은 지붕만 같고, 밑은 폭을 다 쓰는 계단이다. 에스컬레이터가 없다(21306, 32576).
+    let on_foot = (e.code, e.number) == ("212", "2");
+    steps(way, if on_foot { Roof::Open } else { e.roof }, rise, run, base);
     // Stringers, closed down to the pavement where nobody could walk below.
     let low = |t: f64, o: f64| if level(t) - way.ground(t, o) < 2.4 { js::min(way.ground(t, o), base) - 0.4 } else { level(t) - 0.75 };
     let n = js::ceil(run / 1.2);
