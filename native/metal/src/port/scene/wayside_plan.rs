@@ -20,7 +20,7 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::mix;
 use crate::material::WEB_LOOK;
-use crate::seoul::trunk::beside_view;
+use crate::seoul::trunk::{On, beside_view};
 use crate::seoul::changeover::{CHANGEOVER_WARNING, Power, Signal as SignalSystem, changeover_sections};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -361,7 +361,7 @@ fn masts_of(c: &Course, d: f64) -> (&Course, f64, f64) {
 /// the two roads have levels of their own a train back lays its road itself, with masts
 /// counted from its own start. There the posts keep off both rows. They also keep off those
 /// of a train back that lays its road in that section, which the course of the masts does
-/// not know.
+/// not know. 줄기를 함께 달리는 다른 계통의 상행이 세우는 줄도 모든 계통이 똑같이 피한다.
 fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f64 {
     let (line, there, way) = if c.line.shared { masts_of(c, d) } else { (c, d, 1.) };
     // One section of the scenery to either side.
@@ -373,10 +373,7 @@ fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f6
     };
     let in_own_row = |at: f64| {
         let Some((back, turned)) = back.filter(|_| c.line.shared) else { return false };
-        let u = if turned { c.length - at } else { at };
-        // The section of the scenery that the post stands in.
-        let a = js::floor(u / 60.) * 60.;
-        !common(back, a, a + 60.) && !back.tunnel(u) && in_row(back, u)
+        in_back_row(back, if turned { c.length - at } else { at })
     };
     for offset in [0., 1.4, -1.4, 2.8, -2.8, 4.2, -4.2] {
         let at = d + way * offset;
@@ -384,7 +381,7 @@ fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f6
         let tunnel = line.tunnel(mounted);
         let grid = mounted / 24.;
         let listed = if tunnel { (grid - js::round(grid)).abs() * 24. < 1.2 } else { in_row(line, mounted) || apart && in_row(line, line.length - mounted) };
-        if listed || in_own_row(at) {
+        if listed || in_own_row(at) || c.line.shared && in_rider_row(line, mounted) {
             continue;
         }
         let key = js::round(at) as i64;
@@ -397,6 +394,22 @@ fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f6
         return at;
     }
     d
+}
+/// 제 선로를 스스로 놓는 상행이 `u` 둘레에 세우는 전주에 가까운가.
+fn in_back_row(back: &Course, u: f64) -> bool {
+    // The section of the scenery that the post stands in.
+    let a = js::floor(u / 60.) * 60.;
+    !back.tunnel(u) && in_row(back, u) && !common(back, a, a + 60.)
+}
+/// 줄기 `line`을 따라 달리는 다른 계통의 상행이 세우는 전주에 가까운가. 두 선로의 높이가 다른 곳에서 그 상행은 제 끝에서
+/// 센 줄을 쓴다. 그 계통만 피하면 구로와 가산디지털단지 사이에서 서동탄행의 신호기가 신창행의 것과 1.4 m 어긋난다.
+fn in_rider_row(line: &Course, at: f64) -> bool {
+    let others = line.track.others.as_ref().map_or(&[][..], |others| others.courses());
+    others.iter().any(|rider| {
+        let own = |on: &&On| on.course.line.code == line.line.code && at >= on.at(on.start()) && at <= on.at(on.end());
+        let on = rider.track.trunks.iter().find(own);
+        on.zip(rider.track.facing.as_ref()).is_some_and(|(on, back)| in_back_row(&back.0, rider.length - (at - on.at(0.))))
+    })
 }
 /// Whether a row of masts is close to `d` on the grid of a course that has its own.
 fn in_row(c: &Course, d: f64) -> bool {

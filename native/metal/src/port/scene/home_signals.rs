@@ -7,7 +7,8 @@ use super::lane_station::drawn_reach;
 use super::turnout::{Road, Turnout, crossing_turnouts, turnouts};
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::seoul::trunk::beside_view;
+use crate::scene::way::gap_at;
+use crate::seoul::trunk::{beside_view, trunk_roads};
 
 const FACING: f64 = 100.;
 const TRAILING: f64 = 60.;
@@ -80,6 +81,28 @@ fn outside(c: &Course, d: f64, now: f64, dir: f64) -> f64 {
     }
     js::through(0., NEARER, 2.).map(|u| d + dir * u).find(|x| !dark(*x) && (now - x) * dir > 0.).unwrap_or(d)
 }
+/// 역에서만 줄기의 옆 선로로 갈라져 서는 열차(한대앞과 오이도의 수인분당선)가 만나는 장내신호기. 분기기 앞에서는 줄기의
+/// 열차와 한 선로를 달리므로 줄기의 신호기를 함께 쓴다. 그 자리에서 아직 본선이 아니면 없다.
+fn before_the_points(c: &Course, s: &Platform, t: &Platform, reverse: bool, now: f64) -> Option<f64> {
+    if !c.line.shared || c.track.lane.is_some() {
+        return None;
+    }
+    let dir = if reverse { -1. } else { 1. };
+    let on_main = |d: f64| {
+        let (trunk, at, roads) = trunk_roads(c, d)?;
+        let main = if reverse { gap_at(trunk, at) } else { 0. };
+        Some((trunk, at, js::abs(roads[usize::from(reverse)] - main) < 0.05))
+    };
+    let (trunk, at, _) = on_main(t.d).filter(|(.., main)| !main)?;
+    let there = trunk.nearest(at);
+    let before = there.index.checked_add_signed(-dir as isize).and_then(|i| trunk.stations.get(i))?;
+    let shift = at - t.d;
+    if js::abs(there.d - at) >= 5. || js::abs(before.d - s.d - shift) >= 5. {
+        return None;
+    }
+    let place = home(trunk, before, there, reverse, now + shift) - shift;
+    on_main(place).filter(|(line, _, main)| *main && std::ptr::eq(&***line, &**trunk)).map(|_| place)
+}
 /// `s`에서 `t`로 가는 열차가 만나는 장내신호기. `now`는 분기기를 보지 않은 자리다.
 ///
 /// 한 선로를 쓰는 노선들이 같은 자리를 얻도록 선로를 놓는 노선에서 셈한다.
@@ -93,6 +116,9 @@ pub fn home(c: &Course, s: &Platform, t: &Platform, reverse: bool, now: f64) -> 
         if let Some(before) = before.filter(|_| same) {
             return t.d + (home(line, before, there, reverse != (way < 0.), at + (now - t.d) * way) - at) * way;
         }
+    }
+    if let Some(place) = before_the_points(c, s, t, reverse, now) {
+        return place;
     }
     let first = |a: f64, b: f64| if (a - b) * dir < 0. { a } else { b };
     let place = beside(c, t, -dir, dir, reverse).iter().map(|p| p.before(dir)).fold(now, first);
