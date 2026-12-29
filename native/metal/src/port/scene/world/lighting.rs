@@ -297,7 +297,9 @@ pub struct Lamps {
 pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: Lamps, floor: f64, day: LightMode, left: f64) -> Lighting {
     let palette = &*PALETTE;
     let seoul = c.line.code.starts_with('K');
-    let head = sim.position + c.half_train;
+    // 첫 차의 앞머리. 굽은 곳에서는 선형의 거리와 레일의 길이가 달라, 거리로 더하면 등이 몇 m 뒤의 차 안에 들어가
+    // 운전실의 창틀을 비춘다.
+    let head = c.shift(sim.position, c.half_train);
     let camd = view.eye_distance;
     let s = c.nearest(camd);
     let pt = c.frame(camd);
@@ -1262,7 +1264,7 @@ mod tests {
             let mut view = View::new(&c, Mode::Front, 1.6);
             view.coaches = vec![Pose { position: Vector3::default(), rotation: Quaternion::default() }; 10];
             view.eye_distance = head;
-            let motion = Motion { position: head - c.half_train, ..Motion::default() };
+            let motion = Motion { position: c.shift(head, -c.half_train), ..Motion::default() };
             lights(&c, &all, &view, &motion, Lamps { headlight: true, foglight }, 1.1, day, 0.)
         };
         let (open, deep) = (place(false), place(true));
@@ -1310,6 +1312,34 @@ mod tests {
         same(&at(deep, LightMode::Night, false).fill, [63., 0.72, 0.86, 1.48]);
         same(&at(open, LightMode::Day, false).fill, [4., 0.72, 0.86, 1.48]);
         same(&at(open, LightMode::Night, true).fill, [114., 1.04, 0.86, 1.48]);
+    }
+    /// 전조등은 굽은 곳에서도 첫 차의 바로 앞에 있다. 안국을 300 m 지난 곳에서는 두 등이 5 m 넘게 차 안에 들어가,
+    /// 실내등을 끈 운전실의 옆창 창틀에 흰 선이 떴다.
+    #[test]
+    fn the_headlights_stay_ahead_of_the_nose() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1., -1.] {
+            let (plan, tracks) = departure(&db, "K3", 0, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let all = portals(&c);
+            let mut view = View::new(&c, Mode::Cab, 1.6);
+            view.coaches = vec![Pose { position: Vector3::default(), rotation: Quaternion::default() }; 10];
+            let mut slip = 0_f64;
+            for k in 0..(c.length / 20.) as usize {
+                let position = 20. * k as f64;
+                let motion = Motion { position, ..Motion::default() };
+                view.eye_distance = position + c.half_train;
+                let l = lights(&c, &all, &view, &motion, Lamps { headlight: true, foglight: false }, 1.15, LightMode::Night, 0.);
+                let car = c.coach(c.car(position, 0.));
+                for at in [l.lamp.position, l.fill.position] {
+                    let ahead = (at.x - car.x) * car.dx + (at.z - car.z) * car.dz - c.length_of_car / 2.;
+                    assert!(ahead > 0.15 && ahead < 0.9, "{dir:+} {position}: {ahead:.2} m");
+                }
+                slip = slip.max((c.shift(position, c.half_train) - position - c.half_train).abs());
+            }
+            // 거리로 더했으면 어긋났을 만큼 굽은 곳을 지났다.
+            assert!(slip > 1., "{dir:+}: {slip:.2} m");
+        }
     }
     /// 땅과 하늘과 안개의 밝기에 노출을 곱한 값.
     fn shown(l: &Lighting) -> [f64; 3] {
