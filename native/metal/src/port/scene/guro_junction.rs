@@ -1319,6 +1319,8 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
             // 줄기나 땅이 놓은 노반과 겹치면 조금 낮은 자갈만 깔고, 그 침목이 있는 자리는 비운다.
             let shared = plan.on_express(id, u, v);
             let crowded = shared || up.into_iter().chain(yard).any(|x| js::abs(x) < 2. * beside::HALF);
+            // 상행의 문형이 삼각선 너머까지 건너는 데서는(neighbour.rs의 `mast_beside`) 그 기둥과 겹치므로 전주를 따로 세우지 않는다.
+            let spanned = up.is_some_and(|x| js::abs(x) < 4.39);
             // 삼각선이 갈라져 나온 급행까지의 거리.
             let express = |f: f64| if id == LEG_ID { across(&plan.express, at(f, 0., 0.), normal) } else { None };
             let mate = mate.or(up).filter(|x| js::abs(*x) < 2. * TIE);
@@ -1402,7 +1404,7 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                     slab(Mat::STEEL, 0., h, 0.033, 0.034, 0x4f4941);
                 }
                 b.rod(Mat::STEEL, at(0.5, 0., 4.6), at(0.5, 0., 5.69), 0.013, 0x64615a, 0.);
-                if i % 6. == 1. && !(terminal && WIRE_ENDS.contains(&first.t)) {
+                if i % 6. == 1. && !spanned && !(terminal && WIRE_ENDS.contains(&first.t)) {
                     if let Some(s) = [1., -1.].into_iter().find(|k| clear(at(0., 2.34 * k, 0.), u.y - 0.4, u.y + 6.28, 0.2, -1.))
                     {
                         let post = at(0., s * 2.34, 0.);
