@@ -183,6 +183,16 @@ fn home_past(c: &Course, s: &Platform, t: &Platform, reverse: bool, now: f64, lo
             return if loops && leaves(c, t.d, shared) { place(false) } else { shared };
         }
     }
+    // 줄기에 닿기 전의 자리는 위에서 셈하지 못한다. 상행이 제 분기기로 따로 셈하면, 두 선로가 겹친 단선에서
+    // 분기기가 어느 선로의 것인지 방향마다 달리 읽혀 상봉 앞 망우선의 장내신호기가 25 m쯤 갈린다. 기준 선형에서 셈한다.
+    if let Some(lane) = c.track.lane.as_ref().filter(|_| c.line.shared) {
+        let (map, at) = (&*lane.course, lane.reference(t.d));
+        let there = map.nearest(at);
+        let before = there.index.checked_add_signed(dir as isize).and_then(|i| map.stations.get(i));
+        if let Some(before) = before.filter(|_| (there.d - at).abs() < 5.) {
+            return t.d - (home_past(map, before, there, !reverse, at - (now - t.d), loops) - at);
+        }
+    }
     if let Some(place) = before_the_points(c, s, t, reverse, now) {
         return place;
     }
