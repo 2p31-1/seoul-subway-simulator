@@ -86,10 +86,23 @@ impl Road {
         let (at, way, y) = (self.curve.at(t), self.curve.way(t), mix(self.rise[0], self.rise[1], t));
         others.filter_map(|road| Some((road.beside(at, way)?, road))).filter(|(p, _)| js::abs(p.y - y) < LEVEL).collect()
     }
-    /// `t`의 침목이 겹치는 자리에서 긴 침목을 맡는 쪽. 두 선로가 저마다 셈해도 같은 쪽을 고르도록, 방향을 더해 한쪽으로 맞춘다.
+    /// `t`의 침목이 겹치는 자리에서 긴 침목을 맡는 쪽. 선로들이 저마다 셈해도 같은 쪽을 고르도록, 방향을 더해 한쪽으로 맞춘다.
+    /// 제 침목에 바로 겹치는 선로만 더하면 셋 넘게 이어진 데서 선로마다 다른 짝을 더한다. 남영 북쪽의 완행 장면에서는 거의 남북으로
+    /// 뻗은 본선 둘과 건넘선 두 갈래가 서로 다른 쪽을 골라 넷이 모두 물러나, 17 m에 침목이 하나도 없었다. 이어서 겹치는 선로를 모두 더한다.
     fn hand(&self, t: f64, beside: &[(Beside, &Road)]) -> f64 {
-        let over = beside.iter().filter(|(p, _)| js::abs(p.off) < 2. * TIE);
-        let sum = over.fold(self.curve.way(t), |s, (p, _)| [s[0] + p.way[0], s[1] + p.way[1]]);
+        let mut sum = self.curve.way(t);
+        for side in [-1., 1.] {
+            let mut chain: Vec<&Beside> = beside.iter().map(|(p, _)| p).filter(|p| p.off * side > 0. || p.off == 0. && side > 0.).collect();
+            js::sort_by(&mut chain, |p, q| js::abs(p.off) - js::abs(q.off));
+            let mut far = 0.;
+            for p in chain {
+                if js::abs(p.off) >= far + 2. * TIE {
+                    break;
+                }
+                far = js::abs(p.off);
+                sum = [sum[0] + p.way[0], sum[1] + p.way[1]];
+            }
+        }
         if sum[0] < 0. || sum[0] == 0. && sum[1] < 0. { -1. } else { 1. }
     }
     /// `t`의 침목을 옆 선로에 맡기고 물러나는가. 같은 자리에 겹친 선로는 토막의 값으로 가린다.
@@ -547,6 +560,21 @@ mod tests {
         let kept: Vec<_> = ties[..3].iter().flatten().collect();
         assert!(kept.len() == 1 && js::abs(kept[0][1] - kept[0][0] - 4. - 2. * TIE) < 1e-9, "{ties:?}");
         assert_eq!(ties[3], Some([-TIE, TIE]));
+    }
+    /// 남영 북쪽의 완행 장면에서 배경 선로로 놓이는 경부 본선 둘과 X자 건넘선 두 갈래. 거의 남북으로 뻗은 네 선로가 저마다 다른
+    /// 쪽으로 물러나지 않고, 어느 자리에서나 긴 침목 하나가 넷을 모두 받친다.
+    #[test]
+    fn four_roads_of_a_scissors_do_not_all_give_way() {
+        // 하행 본선, 건넘선의 두 갈래, 상행 본선. 토막의 방향은 지도와 같다.
+        let rows = [[-603.5, 1852.8, -603.4, 1866.5], [-604.2, 1853.1, -604.8, 1867.2], [-607.2, 1853.3, -606.3, 1867.3], [-607.8, 1854.7, -607.6, 1870.1]];
+        let straight = |row: Row| Road { row, curve: Curve::new([[row[0], row[1]], [row[2], row[3]]], [out(row, 0), out(row, 1)]), rise: [3.; 2] };
+        for z in js::through(1859., 1866., 0.5) {
+            let kept: Vec<_> = rows.iter().filter_map(|row| {
+                let others: Vec<Road> = around(*row, &rows).into_iter().map(straight).collect();
+                tie(&straight(*row), (z - row[1]) / (row[3] - row[1]), &others)
+            }).collect();
+            assert!(kept.len() == 1 && kept[0][1] - kept[0][0] > 4. + 2. * TIE, "{z}: {kept:?}");
+        }
     }
     /// 침목이 겹치지 않을 만큼 떨어진 옆 선로는 제 침목을 놓으므로, 긴 침목이 그리로 뻗지 않는다.
     #[test]
