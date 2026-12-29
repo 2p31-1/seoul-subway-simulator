@@ -199,6 +199,8 @@ pub struct Batch {
     pub(super) ties: RefCell<std::collections::HashMap<u64, Arc<super::way::TieGroups>>>,
     /// `tie_tops`의 답. 한 토막의 선로마다 같은 침목을 본다.
     pub(super) tie_tops: RefCell<std::collections::HashMap<u64, Arc<[super::way::TieTop]>>>,
+    /// `way::buried_roads`의 답. 침목마다 앞뒤의 침목들을 본다.
+    pub(super) buried: RefCell<std::collections::HashMap<u64, Arc<[super::way::Buried]>>>,
     /// Trees of solid models, drawn together at the end.
     pub(super) stands: RefCell<Vec<super::avenue_trees::Stand>>,
     /// Where the stop displays of the trains on the other roads stand: distance,
@@ -289,6 +291,7 @@ impl Batch {
             beds: RefCell::default(),
             ties: RefCell::default(),
             tie_tops: RefCell::default(),
+            buried: RefCell::default(),
             stands: RefCell::default(),
             streets: None,
             part: false,

@@ -146,6 +146,58 @@ pub fn leaning_sleeper(b: &Batch, d: f64, x: f64, extra: f64, g: f64, lean: f64,
     let (turn, long) = (-js::atan(lean), super::askew::widening(lean));
     let roll = b.frame(d).roll * b.course.layout_sign(d);
     let (sin, cos) = (js::sin(roll), js::cos(roll));
+    tie_body(b, d, x, extra, turn, roll, 0.);
+    // The bearer also carries the rails of the road that branches off.
+    let second = (!WEB_LOOK && extra.abs() > 0.3).then_some(extra);
+    for centre in std::iter::once(0.).chain(second).flat_map(|road| [road - g, road + g]) {
+        let (u, v) = (seat(centre / long * cos) + 0.155 * sin, centre * sin - 0.155 * cos);
+        b.box_r(Mat::RUBBER, d - lean * centre / long, u, v, 0.169, 0.012, 0.193, 0x382e26, turn, 0., roll);
+    }
+}
+/// 여러 선로의 레일이 놓이는 침목에서 레일 하나의 발. 옆 자리와 높이이고, 높이는 놓는 배치의 레일 머리에서 잰다.
+pub type RailFoot = [f64; 2];
+/// 여러 선로의 레일이 놓이는 침목. 기울기는 놓는 선로의 캔트 그대로이고 `low`만큼 낮다. 받침은 레일마다 그 바로 밑에 놓는다.
+///
+/// `packed`이면 침목이 낮아졌거나 캔트가 다른 만큼 빈 틈을 두꺼운 받침으로 괸다. 그 꼴은 추정이다. 아니면 보통 받침이다.
+pub fn shared_sleeper(b: &Batch, d: f64, x: f64, extra: f64, low: f64, feet: &[RailFoot], packed: bool) {
+    /// 보통 받침의 두께와 너비의 반, 침목에 닿을 듯한 레일 밑의 가장 얇은 받침.
+    const PAD: f64 = 0.012;
+    const HALF: f64 = 0.0845;
+    const THIN: f64 = 0.004;
+    /// 이보다 가까운 두 레일은 받침 하나에 놓인다. 앞에 적힌 레일의 것이다.
+    const SAME: f64 = 0.1;
+    /// 레일 발의 너비의 반.
+    const FOOT: f64 = 0.07;
+    let roll = b.frame(d).roll * b.course.layout_sign(d);
+    tie_body(b, d, x, extra, 0., roll, low);
+    let (left, right) = (x + js::min(extra, 0.) - 1.235, x + js::max(extra, 0.) + 1.235);
+    let slope = js::sin(roll) / js::cos(roll);
+    // 자리, 받침의 밑면과 윗면.
+    let mut pads: Vec<[f64; 3]> = vec![];
+    for &[at, foot] in feet {
+        if at <= left || at >= right || pads.iter().any(|p| js::abs(p[0] - at) < SAME) {
+            continue;
+        }
+        let under = (at - x) * slope - 0.161 - low;
+        pads.push([at, under, if packed { js::max(under + THIN, foot) } else { under + PAD }]);
+    }
+    for &[at, under, top] in &pads {
+        // 0.1~0.15 m 옆의 낮거나 같은 레일의 발은 덮지 않는다.
+        let (mut lo, mut hi) = (js::max(left, at - HALF), js::min(right, at + HALF));
+        for p in pads.iter().filter(|p| p[2] <= top + 1e-4) {
+            if p[0] < at {
+                lo = js::max(lo, p[0] + FOOT);
+            } else if p[0] > at {
+                hi = js::min(hi, p[0] - FOOT);
+            }
+        }
+        let middle = (lo + hi) / 2.;
+        b.box_r(Mat::RUBBER, d, middle, (under + top) / 2. + (middle - at) * slope, hi - lo, top - under, 0.193, 0x382e26, 0., 0., roll);
+    }
+}
+/// 침목의 몸통. `low`만큼 낮게 놓는다.
+fn tie_body(b: &Batch, d: f64, x: f64, extra: f64, turn: f64, roll: f64, low: f64) {
+    let (sin, cos) = (js::sin(roll), js::cos(roll));
     let seed = random(js::imul(js::to_int32(js::round(d / TIE_PITCH)), 8039081) as f64);
     let concrete = tint(0x978f83, 0.72 + 0.26 * seed.next() + 0.074 * js::cos(d * 0.34) + 0.17 * pale_stone(&b.course, d));
     let flip = seed.next() < 0.5;
@@ -156,7 +208,7 @@ pub fn leaning_sleeper(b: &Batch, d: f64, x: f64, extra: f64, g: f64, lean: f64,
         Mat::SLEEPER,
         d,
         x + extra * 0.5 * cos + 0.251 * sin,
-        extra * 0.5 * sin - 0.251 * cos,
+        extra * 0.5 * sin - 0.251 * cos - low,
         2.47 + extra.abs(),
         0.18,
         0.26,
@@ -165,12 +217,6 @@ pub fn leaning_sleeper(b: &Batch, d: f64, x: f64, extra: f64, g: f64, lean: f64,
         0.,
         if flip { -roll } else { roll },
     );
-    // The bearer also carries the rails of the road that branches off.
-    let second = (!WEB_LOOK && extra.abs() > 0.3).then_some(extra);
-    for centre in std::iter::once(0.).chain(second).flat_map(|road| [road - g, road + g]) {
-        let (u, v) = (seat(centre / long * cos) + 0.155 * sin, centre * sin - 0.155 * cos);
-        b.box_r(Mat::RUBBER, d - lean * centre / long, u, v, 0.169, 0.012, 0.193, 0x382e26, turn, 0., roll);
-    }
 }
 
 /// A place along the line from which the parts beside each road are measured.
@@ -500,7 +546,8 @@ impl Under {
             ties.retain(|t| {
                 let [lo, hi] = t.ends();
                 // 제 침목 하나에 놓인 곳은 단면이 이미 맞다. 나란한 보통 복선의 침목 끝도 건드리지 않는다.
-                let single = t.long.abs() < 0.001;
+                // 건넘선을 받치느라 낮춘 침목은 제 선로와 옆 선로의 자갈이 모두 본다.
+                let single = t.long.abs() < 0.001 && t.low.abs() < 1e-4;
                 let apart = (t.start - own).abs();
                 !(single && (apart < 0.3 || apart > BESIDE_TIES[0])) && lo < own + JOINED && hi > own - JOINED
             });
@@ -510,8 +557,15 @@ impl Under {
     }
     /// 선로의 자리가 `own`인 곳에서, 그 가운데에서 `x`만큼 옆의 단면이 넘지 않을 높이. 침목이 없으면 무한대다.
     fn limit(&self, b: &Batch, d: f64, own: f64, x: f64) -> f64 {
+        self.lowest(b, d, own, x, false)
+    }
+    /// `limit`과 같다. `shoulder`이면 제 선로만 받치는 낮춘 침목을 빼고 본다. 그 침목은 제 자갈을 침목의 끝까지만 낮추므로,
+    /// 바깥의 둔덕과 거기 놓이는 돌은 그대로다.
+    fn lowest(&self, b: &Batch, d: f64, own: f64, x: f64, shoulder: bool) -> f64 {
         /// 단면의 이웃한 두 절점 사이. 침목 끝을 넘어 이만큼까지 낮춘다.
         const KNOT: f64 = 0.4;
+        /// 제 침목의 끝(1.235 m)에 있는 절점까지.
+        const TIP: f64 = 0.01;
         /// 이보다 다른 높이의 침목은 이 자갈에 닿지 않는다.
         const APART: f64 = 0.1;
         let at = |d: f64| d / TIE_PITCH - self.first as f64;
@@ -525,7 +579,9 @@ impl Under {
         let (level, cant) = (frame.y - b.course.frame(d).y, js::sin(frame.roll * b.course.layout_sign(d)));
         let over = near.iter().flatten().filter(|t| {
             let [lo, hi] = t.ends();
-            (lo - KNOT..hi + KNOT).contains(&(own + x)) && (t.level - level).abs() < APART
+            let single = t.long.abs() < 0.001 && (t.start - own).abs() < 0.3;
+            let past = if single { TIP } else { KNOT };
+            !(single && shoulder) && (lo - past..hi + past).contains(&(own + x)) && (t.level - level).abs() < APART
         });
         let tops = over.map(|t| t.level - level + t.at(own + x));
         tops.fold(f64::INFINITY, f64::min) - x * cant - Self::BELOW
@@ -702,10 +758,15 @@ impl Road {
             return;
         }
         // 바닥을 긴 침목 밑으로 낮춘 곳에서는 돌도 따라 내린다.
-        let mut h = *h;
+        let (mut h, mut beside) = (*h, *h);
         if let Some(under) = &self.under {
-            let sunk = [-1.24, -0.75, 0., 0.75, 1.24].map(|x: f64| surface_height(x.abs()) - under.limit(b, h.spot.d, position, x));
-            h.spot.at[1] -= js::max(0., js::max_of(sunk));
+            let sunk = |shoulder: bool| {
+                let deep = [-1.24, -0.75, 0., 0.75, 1.24].map(|x: f64| surface_height(x.abs()) - under.lowest(b, h.spot.d, position, x, shoulder));
+                js::max(0., js::max_of(deep))
+            };
+            let [crib, shoulder] = [sunk(false), sunk(true)];
+            h.spot.at[1] -= crib;
+            beside.spot.at[1] -= shoulder;
         }
         let h = &h;
         self.cribs.push((*h, position));
@@ -713,7 +774,7 @@ impl Road {
             // 벽이나 낮은 옆 선로 앞에서 잘리는 어깨에는 돌을 놓지 않는다.
             let room = self.reach.is_none_or(|r| r[side] > 2.05);
             if room && self.shoulders[side].at(h.spot.d) > 0.9 {
-                self.sides[side].push((*h, position));
+                self.sides[side].push((beside, position));
             }
         }
     }
