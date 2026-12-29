@@ -109,10 +109,12 @@ fn siding_masts_keep_off_the_next_siding() {
     assert!(bad.is_empty(), "{}곳\n{}", bad.len(), bad[..bad.len().min(20)].join("\n"));
 }
 /// 짧은 다리 위의 측선 가운데 두 선로가 갈라지는 곳: 노선과 그 한가운데.
-const DECKS: [(&str, &str, [f64; 2]); 4] = [
+const DECKS: [(&str, &str, [f64; 2]); 6] = [
     ("K1", "가능", [5811., -20385.]),
     ("K1", "의정부", [5991., -19406.]),
     ("K1S", "천안", [15015., 83281.]),
+    ("K1", "덕정", [7349., -30959.]),
+    ("K1", "덕정", [7354., -30894.]),
     ("K1S", "아산", [11267., 85946.]),
 ];
 /// 거기서도 가까운 두 선로는 긴 침목 하나에 놓인다. 다리의 칸이 옆 선로를 보지 않아 온전한 침목이 2.4 m까지 겹쳤다.
@@ -150,6 +152,37 @@ fn side_tracks_on_short_bridges_share_their_ties() {
         }
     }
     assert!(bad.is_empty(), "{}곳 {:#?}", bad.len(), &bad[..bad.len().min(20)]);
+}
+
+/// 가능의 승강장 옆에는 교외선의 두 선로가 따로 된 고가로 본선과 같은 높이에 나란하다(사진 26459). 승강장에도 정면에도 닿지 않는다.
+#[test]
+fn the_gyooe_line_runs_level_beside_ganeung() {
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, land) = land("K1", dir);
+        let st = c.stations.iter().find(|s| &*s.stop.name == "가능").unwrap().d;
+        for d in (-5..=5).map(|k| st + f64::from(k) * 20.) {
+            let p = c.frame(d);
+            let (i, j) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
+            let decks = (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b))).flat_map(|cell| land.siding_bridges(cell));
+            // 이 자리를 지나는 토막마다: 가운데 선로에서의 거리와 레일의 높이 차.
+            let mut found: Vec<[f64; 2]> = decks
+                .filter_map(|t| {
+                    let (dx, dz) = (t.u - t.x, t.v - t.z);
+                    let long = dx.hypot(dz);
+                    let k = ((p.x - t.x) * dx + (p.z - t.z) * dz) / (long * long);
+                    let off = ((p.x - t.x) * dz - (p.z - t.z) * dx).abs() / long;
+                    ((0. ..1.).contains(&k) && off < 30.).then_some([off, t.y + (t.h - t.y) * k + 0.593 - p.y])
+                })
+                .collect();
+            found.sort_by(|a, b| a[0].total_cmp(&b[0]));
+            println!("{dir:+} {:+.0} m: {found:.2?}", d - st);
+            if found.len() != 2 || found[1][0] - found[0][0] < 3.3 || found.iter().any(|q| q[1].abs() > 0.25) {
+                failed.push(format!("{dir:+} {:+.0} m: {found:.2?}", d - st));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
 }
 
 #[test]

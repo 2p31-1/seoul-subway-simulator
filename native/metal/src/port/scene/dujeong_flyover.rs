@@ -133,7 +133,11 @@ pub struct Main {
     rows: Vec<[f64; 3]>,
 }
 impl Main {
-    const STEP: f64 = 2.;
+    pub const STEP: f64 = 2.;
+    /// `from`부터 `STEP`마다 적은 표에서. 그 가운데 `shown`에서만 열차를 그린다.
+    pub fn new(from: f64, shown: [f64; 2], rows: Vec<[f64; 3]>) -> Self {
+        Self { from, shown, rows }
+    }
     fn read(&self, d: f64) -> Option<[f64; 3]> {
         let u = (d - self.from) / Self::STEP;
         let last = self.rows.len().checked_sub(1).filter(|last| u >= 0. && u <= *last as f64)?;

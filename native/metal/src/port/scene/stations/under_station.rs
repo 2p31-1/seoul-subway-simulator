@@ -156,6 +156,10 @@ pub fn under_station(b: &Batch, st: &Platform, aprons: &[Apron], pillar: Mat, na
     let at = st.d + c.dir * v.at;
     let half = v.width / 2.;
     let face = v.side * flip;
+    // 가능의 정면은 승강장 옆에 따로 선 교외선 고가의 바깥에 있고 1번 출구가 그 기둥 밑이다(#31609). 벽은 바깥 선로에서 가장 먼
+    // 곳(본선의 가운데에서 18.3 m)의 상판 옆에 선다.
+    let beyond = if code == "109" && !WEB_LOOK { 20.9 } else { 0. };
+    let (l, r) = if face < 0. { (js::min(l, -beyond), r) } else { (l, js::max(r, beyond)) };
     for s in [-1., 1.] {
         let x = if s < 0. { l } else { r } + s * 0.22;
         let open = |d: f64, w: f64| s == face && js::abs(d - at) < half + w;

@@ -1204,6 +1204,88 @@ fn two_flights_face_each_other_inside_the_gates() {
     assert!(failed.is_empty(), "어긋난 자리: {failed:#?}");
 }
 
+/// 경찰병원의 두 승강장에는 이동계단이 두 줄씩 있다(41439, 41438). 두 줄을 모두 끝까지 걷고, 스크린도어 앞에서 기둥
+/// 사이로 들어와 대합실까지 올라갔다가 그대로 돌아온다. 걷다가 거리로 자리가 바뀌어도 실패다.
+#[cfg(feature = "app-look")]
+#[test]
+fn both_belts_at_police_hospital_can_be_walked() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+    seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let mut sim = local(&db, &net, "K3", dir);
+        let course = sim.course.clone();
+        let c = &*course;
+        let st = c.stations.iter().find(|st| st.stop.code == "351").unwrap();
+        place(&mut sim, st.d.clamp(0., c.length));
+        let (mut world, mut stage) = open(&sim, &net);
+        world.switch_to(&sim, Mode::Free, &mut stage);
+        let mut now = 1e6;
+        draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+        let exits = platform_exits(c, st);
+        assert_eq!(exits.len(), 2, "{dir}: 나란한 줄의 수");
+        assert!(((exits[0].x - exits[1].x).abs() - 1.3).abs() < 0.05, "{dir}: 두 줄의 간격");
+        for e in exits.iter() {
+            walk_stair(&mut world, &mut stage, &sim, &mut now, e, None, |walk, world, stage| {
+                if !walk.good() {
+                    println!("{dir} {:+.2} 줄 {}: 남은 거리 {:.1} m. {}{}", e.x, walk.way, walk.left, walk.by, blockers(world, stage));
+                    failed.push(format!("{dir} {:+.2} 줄 {}", e.x, walk.way));
+                }
+            });
+        }
+        let hall = station_hall(c, st).expect("경찰병원의 대합실");
+        assert_eq!(hall.flights.len(), 2, "{dir}: 계단이 있는 승강장의 수");
+        let floor = c.line.train.floor - 0.026;
+        for (i, flight) in hall.flights.iter().enumerate() {
+            // 두 줄의 가운데는 모서리에서 5.26 m, 떠나는 곳은 1.1 m다. 기둥은 발치에서 2.9 m와 9.1 m 앞에 있다.
+            let aisle = flight.x + ((hall.left + hall.right) / 2. - flight.x).signum() * 4.16;
+            for aside in [-0.65, 0.65] {
+                let x = flight.x + aside;
+                let up = [(flight.d - 6., aisle, floor), (flight.d - 2.6, x, floor), (hall.well[1] + 1.2, x, hall.y)].map(|(d, x, y)| hall.place(c, d, x, y));
+                let mut down = up;
+                down.reverse();
+                for (how, line) in [("위로", up), ("아래로", down)] {
+                    let mut d = st.d;
+                    for _ in 0..20 {
+                        let p = c.frame(d);
+                        d += (line[0].x - p.x) * p.dx + (line[0].z - p.z) * p.dz;
+                    }
+                    let start = v3(line[0].x, line[0].y + 0.1, line[0].z);
+                    world.arrive(Arrival { feet: start, yaw: facing(line[0], line[1]), d, way: None });
+                    draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                    draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                    for (n, &goal) in line.iter().enumerate().skip(1) {
+                        let left = |world: &RailWorld| {
+                            let person = &world.view.flight.person;
+                            (person.eye.x - goal.x).hypot(person.eye.z - goal.z).max((person.feet - goal.y).abs())
+                        };
+                        let mut moved = false;
+                        for _ in 0..30 * 40 {
+                            if left(&world) < 0.35 || moved {
+                                break;
+                            }
+                            let eye = world.view.flight.person.eye;
+                            world.view.flight.person.yaw = facing(eye, goal);
+                            world.step_flight(&sim, 1. / 30., Controls { forward: true, ..Controls::default() });
+                            let next = world.view.flight.person.eye;
+                            moved = (next.x - eye.x).hypot(next.z - eye.z) > 3.;
+                        }
+                        if moved || left(&world) >= 0.35 {
+                            let why = if moved { "거리로 나감".to_string() } else { blockers(&world, &stage) };
+                            println!("{dir} 승강장 {i} 줄 {aside:+} {how}: {n}번째 자리 앞 {:.1} m에서 멈춤. {why}", left(&world));
+                            failed.push(format!("{dir} 승강장 {i} 줄 {aside:+} {how} {n}번째"));
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "막힌 자리: {failed:#?}");
+}
+
 /// 대합실로 이어지지 않는 계단을 끝까지 오르고, 끝에서 더 걸으면 거리로 나간다. 서울숲에서는 계단 위의 판이,
 /// 운연에서는 승강장 지붕이 낮아 도중에 머리가 걸리고 거리로 옮겨졌다. 운연의 계단참을 지나 마주 보는
 /// 에스컬레이터로 도로 내려가도 안 된다. 광교, 영종, 청라국제도시, 인천공항1터미널에서는 역사와 통로의 바닥, 등,
