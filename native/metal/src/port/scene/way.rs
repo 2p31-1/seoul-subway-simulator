@@ -909,6 +909,15 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
         let form = Sweep { shift: Some(x0), lum: Some(&pat), height: Some(&tilted), ..Sweep::default() };
         b.sweep_with(Mat::CEMENT, a, z, &bed, 0x8d897f, 2.4, 2.5, form);
     } else {
+        // 굴 안의 도상은 침목과 함께 기운다(추정). 가장자리는 제자리에 두어 들린 쪽에 틈이 생기지 않게 하고,
+        // 낮은 쪽은 굴 바닥(-0.38 m)보다 위에 남긴다.
+        const FLOOR: f64 = -0.36;
+        // 침목 없이 판에 놓인 굴은 그 판이 따로 기운다.
+        let leans = !WEB_LOOK && korean && !ground && !goldline_slab(c) && c.line.code != "Kl";
+        let tilted = |d: f64, x: f64, y: f64| {
+            if js::abs(x) > 1.6 { y } else { js::max(y + x * js::sin(b.frame(d).roll) * b.layout_sign(d), FLOOR) }
+        };
+        let height: Option<&dyn Fn(f64, f64, f64) -> f64> = if leans { Some(&tilted) } else { None };
         b.sweep_with(
             if stone { Mat::STONE } else if open_slab { Mat::CEMENT } else { Mat::BED },
             a,
@@ -926,7 +935,7 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
             if stone { 0xada9a5 } else { 0x9d9b99 },
             if stone { 1.35 } else { 2.4 },
             2.5,
-            Sweep { shift: Some(x0), lum: Some(&pat), ..Sweep::default() },
+            Sweep { shift: Some(x0), lum: Some(&pat), height, ..Sweep::default() },
         );
     }
     if !bridge {

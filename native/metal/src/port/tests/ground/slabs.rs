@@ -82,6 +82,58 @@ fn slabs_lean_with_the_rails() {
     }
 }
 
+/// 침목이 있는 굴의 도상도 레일과 함께 기울고, 침목의 끝이 도상에서 뜨거나 깊이 묻히지 않는다.
+#[test]
+fn sleeper_beds_lean_with_the_rails() {
+    /// 침목의 밑면과 도상 사이에 두는 한도. 가장 낮은 쪽의 도상은 굴 바닥 위에 남으므로 그만큼 묻힌다.
+    const SUNK: f64 = 0.025;
+    let kit = Surfaces::open();
+    for key in ["K1", "K2", "K3", "K4", "K5", "K5M", "K6", "K7", "K8", "K9", "Ka", "Kc", "Kd", "Ke", "Kf", "Ki"] {
+        let c = course(key, 1.);
+        let block = |d: f64| slab_track(&c, d) && (key != "K8" || byeollae_bore::slab(&c, d));
+        // 토막이 굴인지, 블록 판인지는 그 가운데에서 정해진다.
+        let sleepers = |d: f64| {
+            let middle = ((d / SECTION).floor() + 0.5) * SECTION;
+            [d, middle].iter().all(|p| c.tunnel(*p) && !block(*p))
+        };
+        let places = (0..(c.length / 10.) as usize).map(|i| i as f64 * 10. + 5.).filter(|d| sleepers(*d));
+        let d = places.max_by(|p, q| c.frame(*p).roll.abs().total_cmp(&c.frame(*q).roll.abs())).unwrap();
+        let built = section(&c, &kit, d);
+        let mut roads = 0;
+        for road in [0., gap_at(&c, d)] {
+            let Some([l, r]) = heads(&built, d, road) else { continue };
+            let slope = (r - l) / (2. * RAIL);
+            assert!(slope.abs() > 0.02, "{key} {d:.0}: 기운 자리가 아님");
+            let bed = |d: f64, x: f64| top(&built, d, road + x, |m| m == Mat::BED).unwrap_or_else(|| panic!("{key} {d:.0} {x:+.2}: 도상이 없음"));
+            let floor = [-1., 1.].map(|x| bed(d, x));
+            println!("{key} {d:.0} m, 선로 {road:+.2}: 레일 {l:+.3} {r:+.3}, 도상 {floor:.3?}");
+            // 평평할 때 왼쪽이 1.2 cm 높다.
+            let off = floor[1] - floor[0] + 0.0115 - 2. * slope;
+            assert!(off.abs() < LOOSE, "{key} {d:.0} {road:+.2}: {off:+.3}");
+            // 레일의 바깥까지 굴 바닥(-0.38)이 도상 위로 나오지 않는다.
+            for x in (-18..=18).map(|i| f64::from(i) * 0.1) {
+                assert!(bed(d, x) > -0.365, "{key} {d:.0} {:+.2}: 굴 바닥이 보임", road + x);
+            }
+            // 가장 가까운 침목의 두 끝.
+            let at = (0..15).map(|i| d - 0.35 + f64::from(i) * 0.05).find_map(|e| {
+                let cuts = built.across(e, |m| m == Mat::SLEEPER);
+                let under = |x: f64| {
+                    let on = cuts.iter().filter(|[p, q]| p[0] <= road + x && q[0] >= road + x && q[0] - p[0] > 1e-6);
+                    on.map(|[p, q]| p[1] + (q[1] - p[1]) * (road + x - p[0]) / (q[0] - p[0])).reduce(f64::min)
+                };
+                Some((e, [under(-1.1)?, under(1.1)?]))
+            });
+            let (e, under) = at.unwrap_or_else(|| panic!("{key} {d:.0} {road:+.2}: 침목이 없음"));
+            for (x, y) in [-1.1, 1.1].into_iter().zip(under) {
+                let gap = y - bed(e, x);
+                assert!(gap.abs() < SUNK, "{key} {d:.0} {road:+.2}: 침목 끝 {x:+.1}이 도상에서 {gap:+.3}");
+            }
+            roads += 1;
+        }
+        assert!(roads > 0, "{key} {d:.0}: 레일이 없음");
+    }
+}
+
 /// 두 방향의 열차가 한 장면을 달린다. 반대쪽 선로에도 레일을 잡는 클립이 있어야 한다.
 #[test]
 fn both_mains_have_their_clips() {
