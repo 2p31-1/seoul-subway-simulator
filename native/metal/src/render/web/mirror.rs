@@ -154,6 +154,26 @@ fn runs(count: u32) -> Vec<(u32, u32)> {
     (0..PARTS).map(|k| ((u64::from(count - each) * u64::from(k) / u64::from(PARTS - 1)) as u32, each)).collect()
 }
 
+/// 되풀이되는 무늬인지 물어 둔 그림. 묻는 데 올린 그림을 모두 훑으므로, 아직 올라오지 않은 것(None)은 새 그림이
+/// 올라왔을 때만 다시 묻는다.
+#[derive(Default)]
+struct Patterns {
+    known: Map<u32, Option<bool>>,
+    /// 지난번에 본, 뒤늦게 올라온 그림의 수.
+    landed: u64,
+}
+
+impl Patterns {
+    /// 사라진 그림을 잊는다. `landed`가 늘었으면 기다리던 것도 잊어 다시 묻게 한다.
+    fn renew(&mut self, landed: u64, there: impl Fn(&u32) -> bool) {
+        let fresh = std::mem::replace(&mut self.landed, landed) != landed;
+        self.known.retain(|id, known| (known.is_some() || !fresh) && there(id));
+    }
+    fn repeats(&mut self, id: u32, ask: impl FnOnce() -> Option<bool>) -> bool {
+        *self.known.entry(id).or_insert_with(ask) == Some(true)
+    }
+}
+
 /// 형상의 구간과 그림, 정점색을 쓰는지가 같으면 평균색도 같다.
 type Swatch = (Key, Option<u32>, bool);
 
@@ -166,8 +186,7 @@ pub struct Mirror {
     tints: g::TextureView,
     linear: g::Sampler,
     places: HashMap<Swatch, u32>,
-    /// 되풀이되는 무늬인지 물어 둔 그림. 아직 올라오지 않았으면 비어 있다.
-    patterns: Map<u32, Option<bool>>,
+    patterns: Patterns,
     /// 평균색을 처음부터 다시 담는다.
     blank: bool,
     /// 이번 프레임의 화면에 비출 차가 있다.
@@ -241,7 +260,7 @@ impl Mirror {
             tints: tints.create_view(&Default::default()),
             linear: device.create_sampler(&g::SamplerDescriptor { mag_filter: g::FilterMode::Linear, min_filter: g::FilterMode::Linear, ..Default::default() }),
             places: HashMap::new(),
-            patterns: Map::default(),
+            patterns: Patterns::default(),
             blank: true,
             beside: false,
         }
@@ -250,7 +269,7 @@ impl Mirror {
     /// 장면이 비었다.
     pub(super) fn leave(&mut self) {
         self.places.clear();
-        self.patterns.clear();
+        self.patterns.known.clear();
         self.blank = true;
     }
 
@@ -259,7 +278,7 @@ impl Mirror {
     pub(super) fn fill(&mut self, r: &Renderer, encoder: &mut g::CommandEncoder, painted: &[(Key, Paint)], numbers: &[f32], patient: bool) -> bool {
         let device = &r.gpu.device;
         self.beside = numbers[0] > 0.;
-        self.patterns.retain(|id, known| known.is_some() && r.textures.contains_key(id));
+        self.patterns.renew(r.landed(), |id| r.textures.contains_key(id));
         if self.places.len() as u32 >= SLOTS {
             self.places.clear();
             self.blank = true;
@@ -270,7 +289,7 @@ impl Mirror {
             let swatch = (*key, paint.map, paint.mottled);
             let mut slot = if paint.known { self.places.get(&swatch).copied() } else { None };
             // 표지는 글자와 바탕이 섞인 색이 되므로 뺀다. 벽과 바닥의 그림은 모두 되풀이된다.
-            let fits = |patterns: &mut Map<u32, Option<bool>>| paint.map.is_none_or(|id| *patterns.entry(id).or_insert_with(|| r.pattern(id)) == Some(true));
+            let fits = |patterns: &mut Patterns| paint.map.is_none_or(|id| patterns.repeats(id, || r.pattern(id)));
             if paint.known && slot.is_none() && fits(&mut self.patterns) {
                 let next = self.places.len() as u32;
                 if next >= SLOTS || !patient && todo.len() >= AT_ONCE {

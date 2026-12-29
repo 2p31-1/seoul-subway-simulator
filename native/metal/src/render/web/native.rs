@@ -157,6 +157,8 @@ pub struct Native {
     /// 큐브 대신 평면 텍스처로 둘 하늘.
     folding: BTreeSet<u32>,
     pictures: HashMap<(Source, [bool; 4]), Picture>,
+    /// 자리만 잡아 두었다가 뒤늦게 올린 그림의 수. 줄지 않는다.
+    landed: u64,
     /// 쓰는 텍스처는 없지만 원본이 남아 있을 수 있는 그림.
     idle: Vec<(Source, [bool; 4])>,
     /// 웹 묶음에서 새 원문이 왔다. 기다리던 재질을 다시 풀어 본다.
@@ -582,6 +584,7 @@ impl Renderer {
                     users.push(t.id);
                 }
                 self.native.pictures.get_mut(&key).unwrap().texture = Some(made);
+                self.native.landed += 1;
             }
             if let Some((id, _)) = PANORAMAS.into_iter().find(|p| p.1 == path)
                 && self.native.folding.remove(&id)
@@ -643,6 +646,11 @@ impl Renderer {
         let t = self.native.textures.values().find(|t| t.id == id)?;
         self.native.pictures.get(t.picture.as_ref()?)?.texture.as_ref()?;
         Some(t.look.wrap == [g::AddressMode::Repeat; 2])
+    }
+
+    /// 이 수가 그대로면 [`Self::pattern`]의 답도 그대로다.
+    pub(super) fn landed(&self) -> u64 {
+        self.native.landed
     }
 
     fn release_texture(&mut self, key: u64) {

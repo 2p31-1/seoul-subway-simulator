@@ -25,6 +25,34 @@ fn only_plain_things_have_a_mean_colour() {
     assert!(Paint::of(&made(&plain.with_program(Program("built-surface-v1"), vec![])), true).known);
 }
 
+/// 아직 올라오지 않은 그림은 새 그림이 올라온 프레임에만 다시 묻고, 답을 안 것은 사라질 때까지 묻지 않는다.
+#[test]
+fn a_missing_picture_is_asked_for_again_only_after_an_upload() {
+    let mut patterns = Patterns::default();
+    let mut frame = |landed: u64, there: bool, answer: Option<bool>| {
+        let mut asked = 0;
+        patterns.renew(landed, |_| there);
+        // 한 프레임에 같은 그림을 쓰는 물체가 둘이다.
+        let [a, b] = [(); 2].map(|()| {
+            patterns.repeats(7, || {
+                asked += 1;
+                answer
+            })
+        });
+        assert_eq!(a, b);
+        (asked, a)
+    };
+    assert_eq!(frame(0, true, None), (1, false));
+    assert_eq!(frame(0, true, Some(true)), (0, false));
+    // 다른 그림이 올라왔다.
+    assert_eq!(frame(1, true, None), (1, false));
+    assert_eq!(frame(1, true, Some(true)), (0, false));
+    assert_eq!(frame(3, true, Some(true)), (1, true));
+    assert_eq!(frame(4, true, None), (0, true));
+    // 사라진 그림은 잊는다.
+    assert_eq!(frame(4, false, Some(false)), (1, false));
+}
+
 #[test]
 fn points_are_spread_over_the_whole_shape() {
     assert_eq!(runs(6), [(0, 6)]);
