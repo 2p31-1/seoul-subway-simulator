@@ -669,6 +669,107 @@ fn gayang_landings(
     }
 }
 
+/// 당산에서는 0.82m인 한 줄 안에 바로 세우면 최초 안착 반경 0.45m가 난간에 걸린다.
+/// hall_places의 갈림길처럼 안내 기둥(1.70m)과 점형 블록(2.02~2.32m) 바깥에서
+/// 출발한다. 양끝 네 줄 모두 대합실에서 승강장으로 내려갔다가 같은 줄로 올라간다.
+fn dangsan_walks(world: &mut RailWorld, stage: &mut Stage, sim: &Simulation, now: &mut f64, middle: f64, exits: &[PlatformExit], failed: &mut Vec<String>) {
+    const APPROACH: f64 = 2.55;
+    // person.rs의 보행 반경과 점프 없이 오를 수 있는 최대 높이.
+    const BODY: f64 = 0.22;
+    const STRIDE: f64 = 0.6;
+    let c = &*sim.course;
+    let label = format!("{} {} 당산", c.line.code, c.dir);
+    let here = |world: &RailWorld| {
+        let p = &world.view.flight.person;
+        v3(p.eye.x, p.feet, p.eye.z)
+    };
+    let flat = |a: Vector3, b: Vector3| (a.x - b.x).hypot(a.z - b.z);
+    let mut sides = [0, 0];
+    let mut trips = 0;
+    for (i, e) in exits.iter().enumerate() {
+        sides[usize::from(e.d > middle)] += 1;
+        let run = e.end_d - e.d;
+        if run.abs() < 1. || e.steps < 1. || e.end_y <= e.y {
+            failed.push(format!("{label} 계단 {i} 경사 또는 단수 오류"));
+            continue;
+        }
+        let side = run.signum();
+        let d = e.end_d + side * APPROACH;
+        let p = c.place(d, e.end_x, e.end_y);
+        let q = c.place(e.d - side * APPROACH, e.x, e.y);
+        let (head, foot) = (v3(p.x, p.y, p.z), v3(q.x, q.y, q.z));
+        world.arrive(Arrival { feet: head, yaw: facing(head, foot), d, way: None });
+        for _ in 0..2 {
+            draw(world, stage, sim, &noon(), now, 0.);
+        }
+        for _ in 0..45 {
+            world.step_flight(sim, 1. / 60., Controls::default());
+        }
+        let start = here(world);
+        if !(flat(start, head) < 0.3 && (start.y - head.y).abs() < 0.1) {
+            failed.push(format!("{label} 계단 {i} 참 바깥 안착 밀림 수평 {:.3}m 높이 {:+.3}m", flat(start, head), start.y - head.y));
+            continue;
+        }
+        // 재배치나 줄 변경 없이 방향만 돌린다. 손잡이 위를 걷거나 같은 높이의
+        // 대합실로 돌아가는 경로는 수평 위치가 맞아도 디딤판 높이에서 벗어난다.
+        let mut at = d;
+        let mut walk = |goal: Vector3, way: &str| -> Result<(), String> {
+            let mut steps = Footsteps::default();
+            let (mut drift, mut error) = (0_f64, 0_f64);
+            for _ in 0..30 * 14 {
+                let a = here(world);
+                world.view.flight.person.yaw = (a.x - goal.x).atan2(a.z - goal.z);
+                world.step_flight(sim, 1. / 30., Controls { forward: true, ..Controls::default() });
+                let b = here(world);
+                steps.push(a.y, b.y);
+                if flat(a, b) > 3. || steps.rise > STRIDE || steps.fall > STRIDE {
+                    return Err(format!("{way} 위치 급변 수평 {:.3}m 높이 {:+.3}m", flat(a, b), b.y - a.y));
+                }
+                for _ in 0..3 {
+                    let f = c.frame(at);
+                    at += (b.x - f.x) * f.dx + (b.z - f.z) * f.dz;
+                }
+                // 등록된 첫 단 앞면과 마지막 단 끝면 사이를 실제 단수로 나눈다.
+                let t = ((at - e.d) / run).clamp(0., 1.);
+                let tread = (t * e.steps).ceil();
+                let y = e.y + (e.end_y - e.y) * tread / e.steps;
+                let centre = c.place(at, e.x + (e.end_x - e.x) * t, y);
+                let off = (b.x - centre.x).hypot(b.z - centre.z);
+                let height = (b.y - centre.y).abs();
+                if !(off + BODY <= e.width / 2. && height <= STRIDE) {
+                    return Err(format!("{way} {:+.2}m 줄 중심에서 {off:.3}m, 디딤판 높이차 {:+.3}m", at - middle, b.y - centre.y));
+                }
+                drift = drift.max(off);
+                error = error.max(height);
+                if flat(b, goal) < 0.3 && (b.y - goal.y).abs() < 0.1 {
+                    println!(
+                        "{label} 계단 {i} 연속 {way} {}회 전진, 도착 높이차 {:+.3}m, 최대 옆 {drift:.3}m 디딤판 높이차 {error:.3}m 상승 {:.3}m 하강 {:.3}m",
+                        steps.frames,
+                        b.y - goal.y,
+                        steps.rise,
+                        steps.fall
+                    );
+                    return Ok(());
+                }
+            }
+            Err(format!("{way} 미도착, 수평 {:.3}m 높이 {:+.3}m", flat(here(world), goal), here(world).y - goal.y))
+        };
+        let result = walk(foot, "하강").map_err(|reason| (reason, foot.y)).and_then(|_| walk(head, "상승").map_err(|reason| (reason, head.y)));
+        match result {
+            Ok(()) => trips += 1,
+            Err((reason, target)) => {
+                println!("{label} 계단 {i} 연속 {reason}");
+                blocked(world, c, middle, target);
+                failed.push(format!("{label} 계단 {i} 연속 {reason}"));
+            }
+        }
+    }
+    println!("{label} 연속 왕복 {trips}/8, 양끝 {sides:?}");
+    if sides != [4, 4] {
+        failed.push(format!("{label} 양끝 네 줄 누락 {sides:?}"));
+    }
+}
+
 fn platform_walks(wanted: Option<&str>, checks: &[(&str, &str, usize)]) {
     static LAND: OnceLock<Arc<LandData>> = OnceLock::new();
     let keys: Vec<_> = checks.iter().map(|t| t.0).collect();
@@ -745,6 +846,9 @@ fn platform_walks(wanted: Option<&str>, checks: &[(&str, &str, usize)]) {
                 }
                 if st.stop.name == "가양" {
                     gayang_landings(&mut world, &mut stage, &sim, &mut now, st.index, &exits, failed);
+                }
+                if st.stop.name == "당산" {
+                    dangsan_walks(&mut world, &mut stage, &sim, &mut now, st.d, &exits, failed);
                 }
             }
         }
