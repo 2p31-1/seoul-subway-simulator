@@ -1214,6 +1214,7 @@ mod tests {
     /// 어두운 운전실의 단추와 눈금은 운전대의 면에서만 밝아진다. 유리는 그 빛을 모르고, 벽은 전처럼 어둡다.
     #[test]
     fn the_dark_desk_is_read_by_its_own_light() {
+        use super::{BUTTON, SHELF};
         use crate::{program::{Lights, Params}, translate};
         let get = |name: &str| patched("MeshStandardMaterial", name).unwrap();
         let body = get("rail-v3-body");
