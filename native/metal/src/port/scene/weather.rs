@@ -15,7 +15,7 @@ use crate::drive::fall::Fall;
 use crate::lines::mix;
 use crate::material::{Mat, Surfaces, WEB_LOOK, mat};
 use crate::seoul::environment::Weather;
-use crate::geom::{Color, Quaternion, Vector3, Vector4, v3};
+use crate::geom::{Color, Quaternion, Vector3, Vector4, rgb, v3};
 use std::sync::LazyLock;
 
 /// `T.MathUtils.smoothstep(x, min, max)`.
@@ -60,6 +60,13 @@ static PALETTE: LazyLock<Palette> = LazyLock::new(|| {
         ],
     }
 });
+
+/// 해가 진 저녁의 구름이 낮의 몇 배로 보이는지. 맑은 날은 없다.
+pub fn clouds_at_dusk(weather: Weather) -> Option<Color> {
+    let mood = &PALETTE.moods[(weather as usize).checked_sub(1)?];
+    let (day, dusk) = (mood.day, mood.dusk);
+    Some(rgb(dusk.r / day.r, dusk.g / day.g, dusk.b / day.b))
+}
 
 /// Particles in the field, and how many of them snow uses.
 pub const DROPS: usize = 18000;

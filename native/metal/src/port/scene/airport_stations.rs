@@ -1,14 +1,16 @@
 //! src/scene/airport-stations.ts
 use crate::course::Platform;
-use crate::geom::{Color, color};
+use crate::geom::{Color, color, rgb};
 use crate::js;
-use crate::material::{Mat, Material, Surfaces, mat};
+use crate::material::{Mat, Material, Surfaces, WEB_LOOK, mat};
 use crate::scene::geometry::*;
-use crate::scene::materials::{LightMode, Turn, into_night};
+use crate::scene::materials::{LightMode, Turn, afterglow_lost, into_night};
 use crate::scene::open_station::{Apron, Bench};
 use crate::scene::signs::Signs;
 use crate::scene::platform_details::platform_details;
 use crate::scene::station_survey::{station_survey, Lights};
+use crate::scene::weather::clouds_at_dusk;
+use crate::seoul::environment::Weather;
 
 const TRIM: u32 = 0x959fa3;
 const PALE: u32 = 0xe3e5e3;
@@ -19,29 +21,51 @@ pub const DAYLIGHT: Mat = mat("arex-skylight");
 
 /// 천창에 비친 하늘. `turn`은 하늘이 넘어가는 중(`sky_turn`)이고 `left`는 저녁에 남은 낮의 몫이다. 낮과 밤은 정한 색
 /// 그대로이고, 그 사이는 강물처럼 하늘을 따른다. 사이의 색은 추정이다.
-fn pane_sky(mode: LightMode, turn: Option<Turn>, left: f64) -> Color {
+fn pane_sky(mode: LightMode, turn: Option<Turn>, left: f64, weather: Weather) -> Color {
+    let day = color(0xc5e7ff);
     let tone = |mode| match mode {
-        LightMode::Day => color(0xc5e7ff),
+        LightMode::Day => day,
         LightMode::Dusk => {
-            let mut own = color(0xffc7a1);
+            let mut own = match clouds_at_dusk(weather) {
+                _ if WEB_LOOK => color(0xffc7a1),
+                // 맑은 저녁에도 머리 위는 파랗고 노을은 지평선 가까이에 모인다. 색은 저녁 하늘의 그림에서 높이 45도
+                // 위를 쟀고, 밝기는 낮의 0.85배다. 같은 데서 잰 하늘은 0.82배다.
+                None => color(0xbad4fd),
+                // 흐린 날은 구름이 낮보다 어두워진 만큼 어둡다.
+                Some(dim) => {
+                    let mut own = day;
+                    *own.multiply(dim)
+                }
+            };
             if left > 0. {
-                own.lerp(color(0xc5e7ff), left);
+                own.lerp(day, left);
             }
             own
         }
         LightMode::Night => color(0x27374e),
     };
     let Some(t) = turn else { return tone(mode) };
-    into_night(tone(t.from), tone(t.to), t.share, if t.to == LightMode::Night { 1. } else { 0. })
+    let mut from = tone(t.from);
+    if t.to != LightMode::Night {
+        return into_night(from, tone(t.to), t.share, 0.);
+    }
+    // 머리 위의 하늘은 지평선보다 먼저 제 색을 잃는다.
+    let grey = 0.2126 * from.r + 0.7152 * from.g + 0.0722 * from.b;
+    from.lerp(rgb(grey, grey, grey), afterglow_lost(t.share)[1]);
+    into_night(from, tone(t.to), t.share, 1.)
 }
-pub fn airport_light(kit: &Surfaces, mode: LightMode, turn: Option<Turn>, left: f64) {
+pub fn airport_light(kit: &Surfaces, mode: LightMode, turn: Option<Turn>, left: f64, weather: Weather) {
     if !kit.has(DAYLIGHT) {
         return;
     }
-    let sky = pane_sky(mode, turn, left);
+    let sky = pane_sky(mode, turn, left, weather);
     // Called for every frame. An edit would upload the material again.
     if kit.material(DAYLIGHT).color != sky {
         kit.edit(DAYLIGHT, false, |m| m.color = sky);
+    }
+    // 색이 정점에 있는 천창(월곶, 대합실의 둥근 지붕 따위)은 재질의 사본을 쓴다.
+    if !WEB_LOOK && kit.vertex_material(DAYLIGHT).color != sky {
+        kit.edit(DAYLIGHT, true, |m| m.color = sky);
     }
 }
 
@@ -297,10 +321,10 @@ pub fn airport_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sign
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::material::WEB_LOOK;
     use crate::scene::materials::{daylight_left, lighting_mode, sky_turn, sun_height};
 
-    /// 정오와 22시의 천창은 정한 색 그대로이고, 그 사이는 5초에 100분의 1을 넘게 뛰지 않는다.
+    /// 정오와 22시의 천창은 정한 색 그대로이고, 그 사이는 어느 날씨에나 5초에 100분의 1을 넘게 뛰지 않는다. 노을처럼
+    /// 붉어지지도 않고, 색이 정점에 있는 천창도 같은 색이다.
     #[test]
     fn skylights_follow_the_sky_without_a_jump() {
         if WEB_LOOK {
@@ -308,21 +332,41 @@ mod tests {
         }
         // 2026년 3월 20일, 6월 15일, 12월 15일 0시(한국 표준시).
         for midnight in [1773932400000., 1781449200000., 1797260400000.] {
-            let kit = Surfaces::open();
-            kit.set("arex-skylight", Material::basic());
-            let at = |second: f64| {
-                let time = midnight + second * 1000.;
-                airport_light(&kit, lighting_mode(None, time), sky_turn(None, time), daylight_left(sun_height(time)));
-                kit.material(DAYLIGHT).color
-            };
-            let mut last = at(43200.);
-            assert_eq!(last, color(0xc5e7ff));
-            for i in 1..=7200 {
-                let now = at(43200. + 5. * f64::from(i));
-                assert!(now.to_array().iter().zip(last.to_array()).all(|(a, b)| js::abs(a - b) < 0.01), "{midnight} {i}: {last:?} {now:?}");
-                last = now;
+            for weather in Weather::ALL {
+                let kit = Surfaces::open();
+                kit.set("arex-skylight", Material::basic());
+                let at = |second: f64| {
+                    let time = midnight + second * 1000.;
+                    airport_light(&kit, lighting_mode(None, time), sky_turn(None, time), daylight_left(sun_height(time)), weather);
+                    let sky = kit.material(DAYLIGHT).color;
+                    assert_eq!(kit.vertex_material(DAYLIGHT).color, sky);
+                    sky
+                };
+                let noon = color(0xc5e7ff);
+                let mut last = at(43200.);
+                assert_eq!(last, noon);
+                for i in 1..=7200 {
+                    let now = at(43200. + 5. * f64::from(i));
+                    assert!(now.to_array().iter().zip(last.to_array()).all(|(a, b)| js::abs(a - b) < 0.01), "{midnight} {weather:?} {i}: {last:?} {now:?}");
+                    assert!(now.r / now.b < 1.1 * noon.r / noon.b, "{midnight} {weather:?} {i}: {now:?}");
+                    last = now;
+                }
+                assert_eq!(last, color(0x27374e));
             }
-            assert_eq!(last, color(0x27374e));
+        }
+    }
+    /// 흐린 날의 천창은 같은 저녁의 맑은 날보다 어둡다.
+    #[test]
+    fn a_closed_sky_dims_the_skylights() {
+        if WEB_LOOK {
+            return;
+        }
+        let bright = |weather| {
+            let c = pane_sky(LightMode::Dusk, None, 0., weather);
+            0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+        };
+        for weather in [Weather::Cloudy, Weather::Rain, Weather::Snow, Weather::Fog] {
+            assert!(bright(weather) < 0.5 * bright(Weather::Clear), "{weather:?}");
         }
     }
 }

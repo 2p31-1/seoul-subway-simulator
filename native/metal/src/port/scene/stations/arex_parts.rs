@@ -281,8 +281,8 @@ pub fn shell(b: &Batch, [a, z]: [f64; 2], points: &[Point], skin: impl Fn(f64) -
         }
     }
 }
-/// Milky polycarbonate between the ribs. The airport stations change this
-/// light with the hour, and only instances share their material.
+/// Milky polycarbonate between the ribs. `airport_light` changes this light
+/// with the hour.
 pub fn skylight(b: &Batch, a: f64, z: f64, p: Point, q: Point, n: f64) {
     if !b.kit.has(DAYLIGHT) {
         b.kit.set("arex-skylight", Material { color: color(0xc5e7ff), ..Material::basic() });
