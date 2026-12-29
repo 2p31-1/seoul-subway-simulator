@@ -589,6 +589,38 @@ fn every_rail_between_dujeong_and_cheonan_leads_somewhere() {
         let t = (((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
         (a + t * dx - x).hypot(b + t * dz - z)
     };
+    // `row`의 `end` 쪽으로 가장 곧게 이어지는 점들과 거기까지의 길이. 첫 점은 반대쪽 끝이다.
+    let lane = |map: &[Row], row: Row, end: usize, most: f64| {
+        let mut points = vec![(ends(row)[1 - end], 0.), (ends(row)[end], (row[2] - row[0]).hypot(row[3] - row[1]))];
+        let mut last = row;
+        while points[points.len() - 1].1 < most {
+            let ((p, _), (q, run)) = (points[points.len() - 2], points[points.len() - 1]);
+            let turn = |to: [f64; 2]| {
+                let ([a, b], [u, v]) = ([q[0] - p[0], q[1] - p[1]], [to[0] - q[0], to[1] - q[1]]);
+                (a * v - b * u).atan2(a * u + b * v).abs()
+            };
+            let next = map.iter().filter(|r| **r != last).flat_map(|r| [(*r, 0), (*r, 1)]);
+            let next = next.filter(|(r, k)| (ends(*r)[*k][0] - q[0]).hypot(ends(*r)[*k][1] - q[1]) < 0.02).map(|(r, k)| (r, ends(r)[1 - k]));
+            let Some((r, to)) = next.filter(|(_, to)| turn(*to) < 0.4).min_by(|a, b| turn(a.1).total_cmp(&turn(b.1))) else { break };
+            points.push((to, run + (to[0] - q[0]).hypot(to[1] - q[1])));
+            last = r;
+        }
+        points
+    };
+    // 분기기의 두 갈래인가. 천안 구내의 갈래는 곡선으로 둥글려(yard_curves.rs) 1~2 m 칸으로 놓이므로, 마디를 나누는 첫 칸 뒤의
+    // 칸들도 아직 1 m 안에 있다. 한쪽으로는 30 m 안에서 한 마디에 모이고 다른 쪽으로는 40 m 안에서 1 m 넘게 벌어져야 한다. 나란히
+    // 두 벌로 놓인 선로는 모이지도 벌어지지도 않는다.
+    let parts = |map: &[Row], r: Row, q: Row| {
+        let along = (r[2] - r[0]) * (q[2] - q[0]) + (r[3] - r[1]) * (q[3] - q[1]) > 0.;
+        [0, 1].into_iter().any(|end| {
+            let other = if along { end } else { 1 - end };
+            let (a, b) = (lane(map, r, end, 30.), lane(map, q, other, 30.));
+            let joined = a.iter().any(|(p, _)| b.iter().any(|(s, _)| (p[0] - s[0]).hypot(p[1] - s[1]) < 0.02));
+            let (a, b) = (lane(map, r, 1 - end, 40.), lane(map, q, 1 - other, 40.));
+            let clear = |p: [f64; 2]| b.windows(2).all(|w| away(p, [w[0].0[0], w[0].0[1], w[1].0[0], w[1].0[1]]) >= DOUBLE);
+            joined && a.iter().any(|(p, _)| clear(*p))
+        })
+    };
     let mut failed = vec![];
     // 서울 급행의 기준 선형은 완행의 것보다 15.9 m 길다. 배경 칸을 숨기는 표본의 자리도 달라, 갈래 바로 뒤의 칸이 거기서만 빠질
     // 수 있다. 땅은 마지막에 지은 것만 남으므로 하나씩 짓는다.
@@ -635,7 +667,7 @@ fn every_rail_between_dujeong_and_cheonan_leads_somewhere() {
             let others: Vec<Row> = drawn.iter().copied().filter(beside).collect();
             let shared = |r: Row| [from, to].into_iter().filter(|p| ends(r).into_iter().any(|q| same(*p, q))).count();
             let along = |r: Row| [from, middle, to].into_iter().all(|p| away(p, r) < DOUBLE);
-            if let Some(twin) = others.iter().find(|r| shared(**r) != 1 && along(**r)) {
+            if let Some(twin) = others.iter().find(|r| shared(**r) != 1 && along(**r) && !parts(&mapped[..], row, **r)) {
                 failed.push(format!("{dir} {row:.1?}: {twin:.1?}와 겹침"));
             }
             if [from, middle, to].into_iter().all(|p| trunk(p, &[0.]) < DOUBLE) {
@@ -654,6 +686,16 @@ fn every_rail_between_dujeong_and_cheonan_leads_somewhere() {
                 let gap = trunk(end, &[-1., 0., 1.]);
                 if gap > MEETS {
                     let (d, _) = place(end);
+                    // 거기서 시작하는 이음의 레일이 있으면 끊긴 것이 아니다. 이음의 다른 끝은 아래의 시험이 본다.
+                    let (i, j) = ((end[0] / 250.).floor() as i32, (end[1] / 250.).floor() as i32);
+                    let near = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
+                    let starts = |[d, q]: [f64; 2]| {
+                        let p = map.place(d, q * map.layout_sign(d), 0.);
+                        (p.x - end[0]).hypot(p.z - end[1]) < MEETS
+                    };
+                    if near.flat_map(|cell| land.joins(&map, cell, d)).any(|join| starts(join.points[0]) || starts(join.points[join.points.len() - 1])) {
+                        continue;
+                    }
                     let st = map.nearest(d);
                     failed.push(format!("{dir} {} {:+.0} m {end:.1?}: 선로에서 {gap:.2} m 떨어져 끝남 {:?}", st.stop.name, d - st.d, land.why_cut(&map, end[0], end[1], d)));
                 }
