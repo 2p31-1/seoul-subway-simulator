@@ -223,7 +223,7 @@ fn the_high_speed_line_passes_over_asan() {
 }
 
 /// 가능의 서쪽 벽과 정면은 교외선 고가와 지도의 길 사이에 선다. 바깥 고가의 상판과 레일의 자리, 고가의 기둥, 나란한 길에 역의
-/// 어느 것도 들지 않는다. 역 밑을 가로지르는 가능로의 토막은 보지 않는다.
+/// 어느 것도 들지 않는다. 가로지르는 가능로는 정차점에서 160 m 남쪽이라 역에 닿지 않는다.
 #[test]
 fn the_front_of_ganeung_stands_between_the_viaduct_and_the_street() {
     use seoul_port::scene::station::Station;
