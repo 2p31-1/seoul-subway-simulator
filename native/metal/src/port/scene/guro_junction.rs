@@ -646,10 +646,14 @@ fn leg_toe(c: &Course) -> Option<[f64; 2]> {
     let time = |p: Vector3| settle(trunk, start + 900., p.x, p.z) - start;
     let [node, next] = [START[0], START[1]].map(world);
     let (from, to) = (time(node), time(next));
-    let by = on_shared_map(c, 7., to)?;
-    let slope = js::hypot(&[next.x - by.x, next.z - by.z]) / (from - to);
+    let aside = |p: Vector3, t: f64| on_shared_map(c, 7., t).map(|by| [p.x - by.x, p.z - by.z]);
+    let ([a, b], [u, v]) = (aside(node, from)?, aside(next, to)?);
+    // 지도의 첫 마디는 급행의 가운데에서 8 cm쯤 벗어나 있다. 곧은 선이 급행의 가운데를 지나는 자리를 꺾인 곳으로 본다.
+    let wide = js::hypot(&[u, v]);
+    let near = (a * u + b * v) / wide;
+    let slope = (wide - near) / (from - to);
     let arc = 2.3 / slope;
-    Some([from + arc / 2., arc])
+    Some([from + near / slope + arc / 2., arc])
 }
 /// 한 지도의 삼각선 전체. 급행에서 갈라져 상행에 붙는다. `first`는 `TRIANGLE`의 첫 마디가 놓일 급행의 자리다. `t`는 갈라진
 /// 곳에서 잰 길이이고, `own`은 붙는 곳에서 상행의 거리와 같아지게 거꾸로 잰 거리다. 자리는 지도의 것이고 높이는 추정이다. 지도에는
