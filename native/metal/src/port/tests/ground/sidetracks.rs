@@ -1119,3 +1119,36 @@ fn every_siding_wire_ends_on_a_mast() {
     }
     assert!(failed.is_empty(), "{failed:?}");
 }
+
+/// 인천2호선 장면에서 공항철도의 네 선로는 검암의 고가 밑에서도 끊기지 않고, 한 자리에 한 벌씩만 놓인다. 고가의 건축한계에 드는 칸을
+/// 숨겨 네 선로가 저마다 17~36 m씩 비었다.
+#[test]
+fn the_airport_line_runs_on_under_geomam() {
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, land) = land("Kb", dir);
+        let st = c.stations.iter().find(|s| s.stop.code == "I207").unwrap().d;
+        let deck: Vec<_> = (-200..=200).map(|k| c.frame(st + f64::from(k))).collect();
+        let cells = (-109..=-106).flat_map(|i| (-3..=-1).map(move |j| (i, j)));
+        let tracks: Vec<SideTrack> = cells.flat_map(|cell| land.background_tracks(cell)).collect();
+        for x in (0..=28).map(|k| -26798.5 + 3. * f64::from(k)) {
+            // 이 x를 지나는 토막마다: z와 레일의 높이.
+            let mut found: Vec<[f64; 2]> = tracks
+                .iter()
+                .filter(|t| t.x.min(t.u) <= x && x < t.x.max(t.u))
+                .map(|t| {
+                    let k = (x - t.x) / (t.u - t.x);
+                    [t.z + (t.v - t.z) * k, t.y + (t.h - t.y) * k + 0.593]
+                })
+                .filter(|p| (-385. ..-330.).contains(&p[0]))
+                .collect();
+            found.sort_by(|a, b| a[0].total_cmp(&b[0]));
+            let apart = found.windows(2).all(|w| w[1][0] - w[0][0] > 3.5);
+            let low = found.iter().all(|p| deck.iter().filter(|f| (f.x - x).hypot(f.z - p[0]) < 8.).all(|f| f.y - p[1] > 5.5));
+            if found.len() != 4 || !apart || !low {
+                failed.push(format!("{dir:+} x {x:.1}: {found:.2?}"));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}

@@ -1351,6 +1351,11 @@ pub fn rail_pier_clear(roads: &RoadNetwork, yards: &Yards, x: f64, z: f64, radiu
         }) && yards.get(&cell).is_none_or(|rows| rows.iter().all(|row| clear(*row, 4.)))
     })
 }
+/// 검암의 독정 쪽에서 인천2호선 고가의 밑을 지나는 공항철도의 네 선로인가. 지도(OSM)에서 고가는 layer 2의 다리이고 이 선로들은
+/// 땅 위에 있다. 고가의 건축한계에 드는 칸을 숨기면 네 선로가 고가 밑에서만 끊긴다. 이 상자에 다른 선로는 없다.
+fn under_geomam(c: &Course, x: f64, z: f64) -> bool {
+    !WEB_LOOK && c.line.code == "Kb" && (-26800. ..-26715.).contains(&x) && (-385. ..-330.).contains(&z)
+}
 /// `plantingClear`. The road renderer indexes only resident tiles. Check
 /// the source segments here so even distant crowns and the first tile
 /// loaded obey the same mask. roads.py splits at 48 m, with a maximum 34 m
@@ -1935,7 +1940,8 @@ impl SeoulLand {
         // both sides of Geumjeong.
         let other = daebang_rail(c, cx, cz).or_else(|| super::geumjeong::gyeongbu_rail(c, cx, cz).map(|(rail, _)| rail));
         // 이 장면의 선로 자신도 지도에 있다. 그것을 위로 지나는 선로로 보면 제 머리 위에 한 번 더 그려진다.
-        let apart = other.is_some_and(|rail| (self.envelope.adjacent(cx, cz).height - rail).abs() > 5.5) && !self.envelope.traces(row);
+        let beneath = || under_geomam(c, cx, cz).then(|| self.formation(cx, cz) + RAIL_TOP);
+        let apart = other.or_else(beneath).is_some_and(|rail| (self.envelope.adjacent(cx, cz).height - rail).abs() > 5.5) && !self.envelope.traces(row);
         // The Gyeongbu Line runs on over the bore of the Seodongtan branch.
         let over = crossed(c, cx, cz);
         if length < 0.4 {

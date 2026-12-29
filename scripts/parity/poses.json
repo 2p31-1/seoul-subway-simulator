@@ -10215,6 +10215,8 @@
 {"id": "rc5-sleeper-gochon-d", "route": "Km", "dir": 1, "station": "고촌", "offset": 5320, "view": "front", "pitch": -14, "time": "12:00", "tags": ["map"]},
 {"id": "rc5-sleeper-gimpo-u", "route": "Km", "dir": -1, "station": "김포공항", "offset": 205, "view": "front", "pitch": -14, "time": "12:00", "tags": ["map"]},
 {"id": "rc5-sleeper-solsaem-d", "route": "Kl", "dir": 1, "station": "솔샘", "offset": 415, "view": "front", "pitch": -14, "time": "12:00", "tags": ["map"]},
-{"id": "rc5-sleeper-samyang-d", "route": "Kl", "dir": 1, "station": "삼양", "offset": 275, "view": "front", "pitch": -14, "time": "12:00", "tags": ["map"]}
+{"id": "rc5-sleeper-samyang-d", "route": "Kl", "dir": 1, "station": "삼양", "offset": 275, "view": "front", "pitch": -14, "time": "12:00", "tags": ["map"]},
+{"id": "l55-geomam-under", "route": "Kb", "dir": 1, "station": "검암", "offset": -200, "view": "free", "world": [-26715, 14, -330, -26762, 9, -358], "fov": 62, "time": "12:00", "trains": false, "tags": ["l55", "track"], "note": "인천2호선 장면. 고가 밑에서 공항철도의 네 선로가 끊기지 않고 이어진다. 셈한 자리, 그려 보지 않음"},
+{"id": "l55-geomam-over", "route": "Ke", "dir": 1, "station": "검암", "offset": -300, "view": "free", "world": [-26700, 22, -325, -26762, 14, -358], "fov": 62, "time": "12:00", "trains": false, "tags": ["l55", "track"], "note": "공항철도 장면의 같은 자리. 인천2호선 고가는 아직 없다(고친 것이 아님). 셈한 자리, 그려 보지 않음"}
 ]
 }
