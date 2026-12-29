@@ -34,7 +34,7 @@ use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
 use super::mountain_tunnel::{self, mountain_section};
 use super::other_lines::{along, bay_of_seoul, dug, line_code, lines_beside, on_other_rails, other_roads, parted_mapped, under_flyover};
-use super::pits::{Pit, cut, mouth_pits, pits};
+use super::pits::{Pit, cut_land, finish_land, mouth_pits, pits};
 use super::incheon2_track::{WALL_BACK, slab_line};
 use super::namwirye::namwirye_wall;
 use super::oksu_bank::{oksu_ground, oksu_rail_level};
@@ -1077,14 +1077,15 @@ impl Ground {
         }
         geometry.extra.push(Extra::f32("tunnelFrame", 3, frames));
         let mut geometry = geometry.compute_vertex_normals();
-        cut(&mut geometry, &self.pits, [ox, oz]);
+        cut_land(&mut geometry, &self.pits, [ox, oz]);
         for (k, wells) in &self.wells {
             let near = |k: i32, o: f64| js::abs((f64::from(k) + 0.5) * WELL_TILE - o) < SIZE / 2. + WELL_TILE;
             if near(k.0, ox) && near(k.1, oz) {
-                cut(&mut geometry, wells, [ox, oz]);
+                cut_land(&mut geometry, wells, [ox, oz]);
             }
         }
         self.streams.cut(&mut geometry, [ox, oz], SIZE);
+        finish_land(&mut geometry);
         geometry.bound()
     }
 }

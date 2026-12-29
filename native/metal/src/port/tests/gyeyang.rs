@@ -3,7 +3,7 @@
 #![cfg(feature = "oracle")]
 
 use seoul_port::game::{Game, Stage as Phase};
-use seoul_port::geom::Matrix4;
+use seoul_port::geom::{ExtraData, Matrix4, Vertex};
 use seoul_port::material::{Mat, mat};
 use seoul_port::model::{CoachVertex, Instance, Model, ModelId, SceneSink, Shape};
 use seoul_port::scene::world::{RailWorld, controls::Stagehand, stage::Stage, view::Mode as View};
@@ -28,12 +28,13 @@ struct Probe {
     largest: usize,
     phase: &'static str,
     unused_group_errors: usize,
+    gyeyang_tile: bool,
 }
 
 // 정점과 인덱스의 내용은 보관하지 않는다. 같은 Arc는 첫 재질에만 산입하며,
 // 각기 다른 Arc의 상주 배열은 빌린 바이트를 직접 대조한다. 지연 생성분은
 // 이미 반납했으므로 중복 판정에서 빼고 삽입 때 센 전개 크기만 따로 밝힌다.
-fn describe(model: &Model, phase: &str, serial: usize, bytes: usize, sizes: &[Option<usize>]) {
+fn describe(model: &Model, phase: &str, serial: usize, bytes: usize, sizes: &[Option<usize>]) -> bool {
     let mut materials = BTreeMap::new();
     let mut resident = BTreeSet::new();
     let mut largest = Vec::new();
@@ -72,7 +73,9 @@ fn describe(model: &Model, phase: &str, serial: usize, bytes: usize, sizes: &[Op
         sizes.len()
     );
     largest.sort_unstable_by_key(|&(n, _)| std::cmp::Reverse(n));
-    for (amount, id) in largest.into_iter().take(3) {
+    let gyeyang = cell == Some([-6, 0]);
+    let mut checked = false;
+    for (amount, id) in largest.into_iter().take(if gyeyang { model.draws.len() } else { 3 }) {
         let d = &model.draws[id];
         let world = model.world(d.node);
         let sphere = d
@@ -100,6 +103,31 @@ fn describe(model: &Model, phase: &str, serial: usize, bytes: usize, sizes: &[Op
                 used[i as usize / 64] |= 1u64 << (i % 64);
             }
             let used = if g.indices.is_empty() { g.vertices.len() } else { used.iter().map(|n| n.count_ones() as usize).sum() };
+            if same {
+                let mask = g.extra.iter().find(|e| e.name == "tunnelFrame").expect("terrain mask");
+                let ExtraData::F32(values) = &mask.data else { panic!("terrain mask format") };
+                let strict = size_of_val(g.vertices.as_slice()) + size_of_val(g.indices.as_slice());
+                let capacity = g.vertices.capacity() * size_of::<Vertex>() + g.indices.capacity() * size_of::<u32>();
+                let mask_capacity = values.capacity() * size_of::<f32>();
+                let total = capacity + mask_capacity;
+                eprintln!(" terrain_strict_B={strict} capacity_B={capacity} mask_capacity_B={mask_capacity} total_capacity_B={total}");
+                assert_eq!((mask.size, values.len()), (3, g.vertices.len() * 3));
+                assert!(values.iter().all(|x| x.is_finite()), "terrain {cell:?}");
+                assert_eq!(used, g.vertices.len(), "terrain {cell:?}: unreferenced vertices");
+                if gyeyang {
+                    assert!(
+                        model.draws.iter().enumerate().any(|(k, d)| {
+                            Some(k) != support
+                                && d.material != mat("Seoul ground support")
+                                && matches!(&d.shape, Shape::Standard(tile) if Arc::ptr_eq(tile, g))
+                        }),
+                        "terrain and support must share the tile"
+                    );
+                    assert_eq!(g.indices.len(), 2_619_192, "triangle count near Gyeyang");
+                    assert!(strict <= 100_000_000 && total <= 120_000_000, "terrain {cell:?}: {strict} / {total}");
+                    checked = true;
+                }
+            }
             eprintln!(
                 " vertices={}/{} indices={}/{} used={used} max_index={:?} tunnelFrame={frame:?} support_arc={same}",
                 g.vertices.len(),
@@ -110,6 +138,8 @@ fn describe(model: &Model, phase: &str, serial: usize, bytes: usize, sizes: &[Op
             );
         }
     }
+    assert!(!gyeyang || checked, "missing resident Gyeyang terrain");
+    checked
 }
 
 impl SceneSink for Probe {
@@ -167,8 +197,8 @@ impl SceneSink for Probe {
                 }
             }
         }
-        if bytes >= 100 * 1024 * 1024 || model.draws.iter().any(|d| d.material == mat("Seoul ground support")) {
-            describe(&model, self.phase, self.stage.calls.inserted, bytes, &sizes);
+        if bytes > 100_000_000 || model.draws.iter().any(|d| d.material == mat("Seoul ground support")) {
+            self.gyeyang_tile |= describe(&model, self.phase, self.stage.calls.inserted, bytes, &sizes);
         }
         self.largest = self.largest.max(bytes);
         self.stage.insert(model)
@@ -248,6 +278,9 @@ fn start(code: &str, dir: f64) {
     // sim/native.rs Job::open의 첫 render는 Street까지 기다리고 나머지는 예약한다.
     probe.phase = "first";
     world.render(sim, &game.preferences, 1e6, 0., false, &mut probe);
+    if matches!(code, "I110" | "I111") {
+        assert!(probe.gyeyang_tile, "{at}: missing Gyeyang terrain in the first scene");
+    }
     let eye = world.view.eye.position;
     assert!([eye.x, eye.y, eye.z].into_iter().all(f64::is_finite), "{at}");
     assert!(!probe.stage.is_empty() && probe.coaches > 0);
