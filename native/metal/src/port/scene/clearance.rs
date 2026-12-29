@@ -3,7 +3,7 @@ use super::arex_west::susaek_rails;
 use super::gwangmyeong_yard;
 use super::han::{han_layout, han_siding};
 use super::mapped_roads::mapped_axes;
-use super::other_lines::{CLEAR, along, dug};
+use super::other_lines::{CLEAR, along, dug, rails_beside_mangu};
 use super::way::{far_siding_at, gap_at, proportions, siding_at};
 use crate::seoul::map::l1::{calling_road, open_roads, yard_links};
 use crate::seoul::map::{leads, terminal_yards};
@@ -171,6 +171,16 @@ impl Clearance {
         // 옹벽 사이로 내려가는 옆 노선. 두 노선의 장면에서 같은 땅과 건물이 보이게 한다.
         for (o, span) in dug(c) {
             run(&o, span, top, &mut push);
+        }
+        // 상봉과 망우 사이의 구내는 경춘선에서 보아도 가까운 경의중앙선의 높이에 놓인다. 높이만 재고 아무것도 비우지 않는다. 망우의
+        // 통과선처럼 경의중앙선의 장면만 따로 그리는 선로가 있어, 여유로 가리면 경춘선의 장면에서 그 선로가 사라진다.
+        if let Some((o, [from, to])) = rails_beside_mangu(c) {
+            for d in js::upto(from, to, 3.) {
+                for (x, rise) in [(0., 0.), (gap_at(&o, d), o.beside(d))] {
+                    let p = o.place(d, x * o.layout_sign(d), 0.);
+                    push(Sample { x: p.x, z: p.z, rail: p.y + rise, roof: f64::NEG_INFINITY, r: f64::NEG_INFINITY, track: false });
+                }
+            }
         }
         // 경의선의 네 선로 옆 차량기지는 어느 두 선로를 달리든 같은 높이에 놓인다.
         if matches!(&*c.line.code, "Kc" | "KcS") {

@@ -563,13 +563,13 @@ mod tests {
     use super::*;
     use crate::seoul::network::{Database, departure_of};
 
-    /// OSM의 분기 자리: 망우선은 상봉 앞, 상봉 3번 승강장의 대피선은 그 승강장 옆(앱의 상행이 지도와 2 m
-    /// 달라 20 m 동쪽이다), 서울역 계통은 능곡 앞에서 갈라진다. 대곡 서쪽의
+    /// OSM의 분기 자리: 망우선은 상봉 앞, 상봉 3번 승강장의 대피선은 경춘선 상행에서 상봉 앞 139.5 m의 마디에서
+    /// 갈라지고(텅레일은 그보다 호의 절반만큼 앞이다), 서울역 계통은 능곡 앞에서 갈라진다. 대곡 서쪽의
     /// 서해선은 줄기가 제 안쪽 선로로 그려, 다른 노선의 분기기로 나오지 않는다.
     #[test]
     fn lines_part_at_their_turnouts() {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
-        for (key, places) in [("Kf", &[("상봉", -305.), ("상봉", -309.), ("상봉", -165.), ("상봉", -120.)][..]), ("Kc", &[("대곡", 2119.), ("대곡", 2147.)])] {
+        for (key, places) in [("Kf", &[("상봉", -305.), ("상봉", -309.), ("상봉", -165.), ("상봉", -150.)][..]), ("Kc", &[("대곡", 2119.), ("대곡", 2147.)])] {
             let (plan, tracks) = departure_of(&db, key);
             let c = Course::new(&plan.line, 1., &tracks);
             let forks = line_forks(&c);
