@@ -1794,7 +1794,9 @@ impl SeoulLand {
         if let Some(rail) = daebang_rail(&self.course, x, z) {
             return rail - 0.58;
         }
-        self.levels.at(&self.data.yards, &self.surface, &|x, z| self.envelope.adjacent(x, z), &self.course, x, z)
+        // 건널목의 도로는 땅을 깎기 전의 노반에 맞춰 놓인다. 옆길을 내느라 땅이 깎여도 측선은 거기서 내려앉지 않는다.
+        let ground = |x: f64, z: f64| js::max(self.surface.ground(x, z), self.grade.crossing_bed(x, z));
+        self.levels.at(&self.data.yards, &ground, &|x, z| self.envelope.adjacent(x, z), &self.course, x, z)
     }
     // These tracks are scenery only. Player and traffic geometry use the route file.
     fn side_track(&self, row: [f64; 4]) -> Option<SideTrack> {

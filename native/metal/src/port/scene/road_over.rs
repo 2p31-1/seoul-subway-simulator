@@ -14,6 +14,7 @@ use super::way::proportions;
 use crate::course::Course;
 use crate::js;
 use crate::lines::mix;
+use crate::material::WEB_LOOK;
 use std::sync::Arc;
 
 /// 측선의 노반에서 그 위 도로면까지. 레일은 노반에서 0.59 m, 조가선은 5.98 m 위에 있다.
@@ -47,20 +48,23 @@ pub const FLUSH: f64 = 0.605;
 pub struct SideTracks(Option<Tracks>);
 struct Tracks {
     data: Arc<LandData>,
+    /// 대방, 금정, 옥수와 서빙고로 건널목의 높이를 얹기 전의 노반.
+    natural: Arc<dyn Fn(f64, f64) -> f64 + Send + Sync>,
     level: Box<dyn Fn(f64, f64) -> f64 + Send + Sync>,
 }
 impl SideTracks {
     /// `ground`는 도로를 깎기 전의 땅이다. 측선 둘레의 땅은 돋우지 않으므로 그 위의
     /// 측선도 여기서 구한 높이를 넘지 않는다.
     pub fn new(c: &Arc<Course>, data: &Arc<LandData>, ground: Arc<dyn Surface>, envelope: &Arc<Clearance>) -> Self {
-        let (c, yards, envelope, levels) = (c.clone(), data.clone(), envelope.clone(), SidetrackLevels::default());
+        let (own, yards, envelope, levels) = (c.clone(), data.clone(), envelope.clone(), SidetrackLevels::default());
+        let natural = move |x: f64, z: f64| levels.at(&yards.yards, &*ground, &|x, z| envelope.adjacent(x, z), &own, x, z);
+        let natural: Arc<dyn Fn(f64, f64) -> f64 + Send + Sync> = Arc::new(natural);
+        let (c, base) = (c.clone(), natural.clone());
         let level = move |x: f64, z: f64| {
-            let near = |x: f64, z: f64| envelope.adjacent(x, z);
-            let natural = |x: f64, z: f64| levels.at(&yards.yards, &*ground, &near, &c, x, z);
-            let bed = daebang_rail(&c, x, z).map_or_else(|| super::base_crossing::bed(x, z, &natural), |rail| rail - 0.58);
+            let bed = daebang_rail(&c, x, z).map_or_else(|| super::base_crossing::bed(x, z, &*base), |rail| rail - 0.58);
             geumjeong_level(&c, x, z, oksu_rail_level(&c, x, z, bed))
         };
-        Self(Some(Tracks { data: data.clone(), level: Box::new(level) }))
+        Self(Some(Tracks { data: data.clone(), natural, level: Box::new(level) }))
     }
     /// 바닥 자리(가운데, 폭, 길이, 회전) 밑에 있는 측선 가운데 가장 높은 노반. 없으면 -∞.
     pub fn below(&self, x: f64, z: f64, w: f64, l: f64, turn: f64) -> f64 {
@@ -96,29 +100,41 @@ impl SideTracks {
         if at_grade(r) {
             return self.below((r.x + r.u) / 2., (r.z + r.v) / 2., r.width, r.length(), -js::atan2(r.u - r.x, r.v - r.z));
         }
-        let side = |[x, z, u, v]: [f64; 4], a: f64, b: f64| (u - x) * (b - z) - (v - z) * (a - x);
-        let road = [r.x, r.z, r.u, r.v];
-        self.highest((r.x + r.u) / 2., (r.z + r.v) / 2., r.length() * 0.5, |row| {
-            let [a, b, u, v] = row;
-            side(road, a, b) * side(road, u, v) < 0. && side(row, r.x, r.z) * side(row, r.u, r.v) < 0.
-        })
+        self.highest((r.x + r.u) / 2., (r.z + r.v) / 2., r.length() * 0.5, |row| crosses(r, row))
+    }
+    /// 그 측선의 마디와, 길을 내느라 땅을 깎기 전의 노반. 건널목의 도로는 이 높이에 놓인다.
+    pub fn held(&self, r: &Road) -> Vec<([f64; 2], f64)> {
+        let Some(Tracks { natural, .. }) = self.0.as_ref().filter(|_| !WEB_LOOK && !at_grade(r)) else { return vec![] };
+        let rows = self.rows((r.x + r.u) / 2., (r.z + r.v) / 2., r.length() * 0.5, |row| crosses(r, row));
+        rows.into_iter().flat_map(|[a, b, u, v]| [[a, b], [u, v]]).map(|[x, z]| ([x, z], natural(x, z))).collect()
     }
     fn highest(&self, x: f64, z: f64, reach: f64, under: impl Fn([f64; 4]) -> bool) -> f64 {
-        let Some(Tracks { data, level }) = &self.0 else { return f64::NEG_INFINITY };
+        let Some(Tracks { level, .. }) = &self.0 else { return f64::NEG_INFINITY };
+        let rows = self.rows(x, z, reach, under).into_iter();
+        rows.fold(f64::NEG_INFINITY, |top, [a, b, u, v]| js::max(top, js::max(level(a, b), level(u, v))))
+    }
+    fn rows(&self, x: f64, z: f64, reach: f64, under: impl Fn([f64; 4]) -> bool) -> Vec<[f64; 4]> {
+        let Some(Tracks { data, .. }) = &self.0 else { return vec![] };
         // 측선은 한 토막이 18 m까지이고 가운데 점의 칸에 들어 있다.
         let reach = reach + 9.1;
         let cells = |q: f64| ((q - reach) / 250.).floor() as i32..=((q + reach) / 250.).floor() as i32;
-        let mut top = f64::NEG_INFINITY;
+        let mut out = vec![];
         for i in cells(x) {
             for j in cells(z) {
                 for &row in data.yards.get(&(i, j)).into_iter().flatten() {
                     let [a, b, u, v] = row;
                     if js::hypot(&[(a + u) / 2. - x, (b + v) / 2. - z]) <= reach && under(row) {
-                        top = js::max(top, js::max(level(a, b), level(u, v)));
+                        out.push(row);
                     }
                 }
             }
         }
-        top
+        out
     }
+}
+/// 도로와 측선의 토막이 서로를 가로지르는가.
+fn crosses(r: &Road, row: [f64; 4]) -> bool {
+    let side = |[x, z, u, v]: [f64; 4], a: f64, b: f64| (u - x) * (b - z) - (v - z) * (a - x);
+    let (road, [a, b, u, v]) = ([r.x, r.z, r.u, r.v], row);
+    side(road, a, b) * side(road, u, v) < 0. && side(row, r.x, r.z) * side(row, r.u, r.v) < 0.
 }

@@ -118,6 +118,8 @@ struct Edge {
     ends: [Point; 2],
     /// Level difference the road can climb over its length.
     drop: f64,
+    /// 측선을 같은 높이로 건너는 길인가.
+    crossing: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Grade {
@@ -201,6 +203,8 @@ pub struct RoadGrade {
     cuts: HashMap<Cell, OnceLock<Cuts>>,
     /// 지하차도와 그리로 내려가는 토막. 땅을 넓게 깎는 대신 옹벽 사이만 판다.
     pub trenches: HashMap<RoadId, Trench>,
+    /// 건널목을 지나는 측선의 마디와 그 노반.
+    crossings: HashMap<Node, f64>,
 }
 impl RoadGrade {
     pub fn new(course: Arc<Course>, ground: Arc<Ground>, clearance: Arc<Clear>, roads: Arc<RoadNetwork>) -> Self {
@@ -210,7 +214,7 @@ impl RoadGrade {
     pub fn over(course: Arc<Course>, ground: Arc<Ground>, clearance: Arc<Clear>, tracks: SideTracks, roads: Arc<RoadNetwork>) -> Self {
         // Solving reads every road near the whole line. A ride looks at few of them again.
         let once = Arc::new(roads.fresh());
-        let mut grade = Self { course, clearance, tracks, roads: once, ground, heights: HashMap::new(), solved: HashMap::new(), cuts: HashMap::new(), trenches: HashMap::new() };
+        let mut grade = Self { course, clearance, tracks, roads: once, ground, heights: HashMap::new(), solved: HashMap::new(), cuts: HashMap::new(), trenches: HashMap::new(), crossings: HashMap::new() };
         grade.solve();
         grade.trenches = trenches(&grade, &grade.nearby());
         grade.roads = roads;
@@ -392,10 +396,12 @@ impl RoadGrade {
                 p.cap = js::min(p.cap, cap);
             }
         }
+        let mut crossing = false;
         // A street on the ground meets a side track at a level crossing.
         if below.is_none() && !bridge && roof == f64::NEG_INFINITY && ends.iter().all(|p| p.fixed.is_none()) {
             let bed = self.tracks.crossed(r);
             if bed != f64::NEG_INFINITY {
+                crossing = true;
                 for p in &mut ends {
                     (p.fixed, p.cap, p.base) = (Some(bed + FLUSH), bed + FLUSH, bed + FLUSH);
                 }
@@ -415,7 +421,7 @@ impl RoadGrade {
         } else {
             0.115
         };
-        Edge { initial: Grade { a, b, upper, overpass, roof }, ends, drop: length * rate }
+        Edge { initial: Grade { a, b, upper, overpass, roof }, ends, drop: length * rate, crossing }
     }
     /// 철길 밑의 지하차도. 레일과 옆 선로에서 버스와 천장이 들어갈 만큼 내려간다.
     fn beneath_rails(&self, r: &Road, roof: f64) -> Edge {
@@ -435,7 +441,7 @@ impl RoadGrade {
         let level = |x: f64, z: f64| mouth_level(&*self.ground, r, x, z).unwrap_or(0.);
         let (a, b) = (level(r.x, r.z), level(r.u, r.v));
         let ends = [a, b].map(|y| Point { local: false, base: y, cap, ..Point::default() });
-        Edge { initial: Grade { a: js::min(a, cap), b: js::min(b, cap), upper: false, overpass: false, roof }, ends, drop: length * 0.03 }
+        Edge { initial: Grade { a: js::min(a, cap), b: js::min(b, cap), upper: false, overpass: false, roof }, ends, drop: length * 0.03, crossing: false }
     }
     /// The roads near the line, each once, in a fixed order: bridges far
     /// from the track first, then the cells along it.
@@ -482,6 +488,8 @@ impl RoadGrade {
     fn solve(&mut self) {
         let ids = self.nearby();
         let mut edges: Vec<Edge> = ids.par_iter().map(|id| self.edge(&self.roads[*id])).collect();
+        let crossed = ids.par_iter().zip(&edges).filter(|(_, edge)| edge.crossing);
+        self.crossings = crossed.flat_map_iter(|(id, _)| self.tracks.held(&self.roads[*id])).map(|([x, z], y)| (node(x, z), y)).collect();
         let loose = unjoined(&self.roads, &ids);
         for (edge, drop) in edges.iter_mut().zip(level_junctions(&self.roads, &ids, &loose)) {
             edge.drop = js::min(edge.drop, js::max(drop, edge.drop - LOSS));
@@ -652,6 +660,10 @@ impl RoadGrade {
     }
     pub fn known_height(&self, x: f64, z: f64) -> Option<f64> {
         self.heights.get(&node(x, z)).copied()
+    }
+    /// 건널목을 지나는 측선의 마디라면 그 노반의 높이. 아니면 -∞.
+    pub fn crossing_bed(&self, x: f64, z: f64) -> f64 {
+        self.crossings.get(&node(x, z)).copied().unwrap_or(f64::NEG_INFINITY)
     }
     /// The levels of any road. Beyond the solved cells it meets the solved
     /// network where they share a node.
