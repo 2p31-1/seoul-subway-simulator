@@ -13,7 +13,7 @@ use crate::scene::land::Land;
 use crate::scene::materials::LightMode;
 use crate::scene::seoul_facades::SeoulBlock;
 use crate::scene::seoul_landmarks::pavement;
-use crate::scene::shop_hours::{Trade, after_hours, sign_off};
+use crate::scene::shop_hours::{Trade, after_hours, open_all_night, sign_off, timer_off};
 use crate::scene::shop_map::{ShopKind, ShopSite};
 use std::sync::{Arc, LazyLock};
 
@@ -655,8 +655,12 @@ impl Shopfronts {
         let wall = Wall { high, ceiling, raw, pitch, wide, tones, mode, trade, land };
         let dressed = if crate::material::WEB_LOOK { None } else { placing::front(b, s, &wall, &mut self.blades, &mut panel) };
         let awning = dressed.as_ref().is_some_and(|d| d.awning);
-        // 위층은 영업이 끝나면 간판만 꺼진다. 낮의 간판은 나누지 않는다.
-        let off = !ground && mode != LightMode::Day && trade.is_some_and(|now| sign_off(s.kind, s.name, seed, now));
+        // 위층은 영업이 끝나면 간판만 꺼진다. 꾸미지 않은 1층은 셔터가 없어 간판과 안이 함께 꺼진다. 낮의 간판은 나누지 않는다.
+        let off = mode != LightMode::Day
+            && trade.is_some_and(|now| match ground {
+                true => dressed.is_none() && !open_all_night(s.name) && after_hours(s.kind, seed, now) && timer_off(seed, now),
+                false => sign_off(s.kind, s.name, seed, now),
+            });
         if off || dressed.as_ref().is_some_and(|d| d.dark) {
             self.dark.push(self.tenants.len() - 1);
         }
@@ -761,7 +765,7 @@ impl Shopfronts {
         } else {
             box_(0., 0.48, head - 0.061, w, 0.98, 0.12, frame, Mat::BASE);
         }
-        let (tube, tone) = strip(&b.kit, mode, 0xb8b8ae, 0xffeec5);
+        let (tube, tone) = if off { (Mat::BASE, 0xb8b8ae) } else { strip(&b.kit, mode, 0xb8b8ae, 0xffeec5) };
         box_(0., 0.63, head - 0.25, w * 0.84, 0.09, 0.04, tone, tube);
     }
     fn sheet(&self) -> Sheet {
@@ -881,6 +885,7 @@ impl Shopfronts {
 mod shutting {
     use super::*;
     use crate::material::{Surfaces, mat};
+    use crate::model::Shape;
     use crate::scene::shop_hours::testing::{DECEMBER, at};
     use crate::scene::storefronts::testing::{Ground, batch};
     use crate::scene::subway_entrances::entrances;
@@ -963,6 +968,53 @@ mod shutting {
             assert!(maps.len() == 2 && maps[0] == maps[1], "{maps:?}");
             assert_eq!(build(LightMode::Night, Some(at(DECEMBER, 18.))).1.len(), 1);
         }
+    }
+    /// 꾸미지 않은 1층은 정오와 22시에 시각이 없을 때와 정점까지 같고, 그 뒤 나뉘어 꺼져 새벽에는 띠등까지 모두 꺼진다.
+    #[test]
+    fn plain_shops_go_dark_after_their_hours() {
+        if WEB_LOOK {
+            return;
+        }
+        let build = |mode: LightMode, trade: Option<Trade>| {
+            let land = Ground::new(true);
+            let b = batch();
+            let mut shops = Shopfronts::default();
+            for i in 0..40 {
+                let s = Front {
+                    x: 9. * f64::from(i % 8), z: 30. * f64::from(i / 8), angle: 0., width: 7., offset: 0., edge: 0., name: "느티상점", kind: ShopKind::Retail,
+                    density: 2., floor: 1., floors: 3., known: true, seed: 1000. + f64::from(i * 7919),
+                };
+                shops.add(&b, std::slice::from_ref(&s), pavement(&land, s.x, s.z), 3.6, &land, (mode, trade));
+            }
+            shops.finish(&b);
+            let kit = b.kit.clone();
+            let draws = b.finish().draws;
+            let tubes = draws.iter().any(|d| d.material == Mat::LIGHT);
+            // 간판마다 정점의 수와 밝기.
+            let sheets: Vec<(usize, f64, u64)> = draws
+                .iter()
+                .filter(|d| &*kit.material(d.material).name == SIGNS)
+                .map(|d| {
+                    let (Shape::Standard(g), m) = (&d.shape, kit.material(d.material)) else { panic!() };
+                    (g.vertices.len(), m.emissive_intensity, m.map.as_ref().unwrap().id)
+                })
+                .collect();
+            (draws.into_iter().map(|d| d.shape).collect::<Vec<_>>(), sheets, tubes)
+        };
+        let [day, night] = [LightMode::Day, LightMode::Night].map(|mode| build(mode, None));
+        assert!(day.1.len() == 1 && night.1.len() == 1 && night.2);
+        assert!(day.0 == build(LightMode::Day, Some(at(DECEMBER, 12.))).0);
+        let ten = build(LightMode::Night, Some(at(DECEMBER, 22.)));
+        assert!(night.0 == ten.0 && ten.1.len() == 1 && ten.1[0].1 == sign_light(LightMode::Night) && ten.2);
+        let mut lit = night.1[0].0;
+        for hour in [23., 24.5] {
+            let (_, sheets, _) = build(LightMode::Night, Some(at(DECEMBER, hour)));
+            assert!(sheets.len() == 2 && sheets[0].2 == sheets[1].2 && sheets[1].1 == 0., "{hour}: {sheets:?}");
+            assert!(sheets[0].0 < lit && sheets[0].0 + sheets[1].0 == night.1[0].0, "{hour}: {sheets:?}");
+            lit = sheets[0].0;
+        }
+        let (_, sheets, tubes) = build(LightMode::Night, Some(at(DECEMBER, 5.)));
+        assert!(sheets.len() == 1 && sheets[0].0 == night.1[0].0 && sheets[0].1 == 0. && !tubes, "{sheets:?}");
     }
 }
 

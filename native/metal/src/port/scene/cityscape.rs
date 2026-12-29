@@ -16,7 +16,7 @@ use super::road_network::RoadNetwork;
 use super::seoul_facades::{BARK, SeoulBlock, SeoulBlocks, dangsan_infill, seoul_roof_height};
 use super::seoul_icons::{SeoulIcons, seoul_icon};
 use super::seoul_landmarks::{noryangjin_market, on_horizon};
-use super::shop_hours::Trade;
+use super::shop_hours::{Trade, timer_off};
 use super::shop_map::shops_at;
 use super::stations::arex_hall_cheongna::cheongna_site;
 use super::stations::exit_walk::exit_walks;
@@ -266,9 +266,18 @@ impl City {
     fn stands_afar(&self, row: &SeoulBlock) -> bool {
         self.stands(row, (self.clearance)(row.x, row.z, row.w + 0.2, row.l + 0.23, row.yaw * 0.001))
     }
-    /// 1층일 수 있는 가게가 있어, 영업시간이 바뀌면 다시 짓는 칸. 위층 가게만 있는 몇 칸은 세지 않는다.
+    /// 가게가 있어, 영업시간이 바뀌면 다시 짓는 칸.
     fn trades(&self, k: Key) -> bool {
+        self.blocks.tiles.get(&k).is_some_and(|t| t.all().any(|b| !shops_at(b.x, b.z).is_empty()))
+    }
+    /// 1층일 수 있는 가게가 있는 칸.
+    fn trades_below(&self, k: Key) -> bool {
         self.blocks.tiles.get(&k).is_some_and(|t| t.all().any(|b| shops_at(b.x, b.z).iter().any(|p| p.floor < 2.)))
+    }
+    /// 칸의 가게가 따르는 시각. 위층 가게만 있는 칸은 한두 집뿐이라 칸마다 정한 때까지 간판을 모두 켜 둔다.
+    fn hours_at(&self, k: Key, trade: Option<Trade>) -> Option<Trade> {
+        let seed = f64::from((k.0.wrapping_mul(7919) ^ k.1.wrapping_mul(46187)) as u32);
+        trade.filter(|now| timer_off(seed, *now) || self.trades_below(k))
     }
     /// One detailed tile with its shops, stairwells and trees, for a viewer
     /// in the cell `near` of the roads.
@@ -278,8 +287,7 @@ impl City {
     /// `tile`과 같되 가게가 영업시간을 따른다. 시각이 없으면 `mode`가 정한다.
     pub fn tile_at(&self, k: Key, mode: LightMode, near: Cell, trade: Option<Trade>) -> Model {
         let mut b = self.blocks("Seoul tile", near);
-        // 구간이 바뀌어도 다시 짓지 않는 칸은 언제 지었든 같아야 하므로 시각을 쓰지 않는다. 위층 간판은 켜 둔다.
-        b.trade = trade.filter(|_| self.trades(k));
+        b.trade = self.hours_at(k, trade);
         let land = &*self.land;
         let floor = &self.clearance;
         for (i, row) in self.blocks.tile(k).iter().enumerate() {
@@ -679,27 +687,56 @@ impl Skyline {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::material::{Material, mat};
+    use crate::material::{Material, WEB_LOOK, mat};
+    use crate::scene::shop_hours::testing::{DECEMBER, JUNE, at};
+    use crate::scene::shop_map::load_shop_map;
     use crate::scene::storefronts::testing::{Ground, batch};
     use crate::scene::world::stage::Stage;
+
+    fn city(rows: Vec<SeoulBlock>) -> City {
+        let b = batch();
+        City::new(
+            b.course.clone(),
+            b.kit.clone(),
+            Arc::new(Ground::new(true)),
+            Box::new(|_, _, _, _, _| f64::NEG_INFINITY),
+            Arc::new(RoadNetwork::default()),
+            Arc::new(Blocks::new(rows)),
+            Box::new(|_, _, _, _| ()),
+            |_, _, _, _, _, _, _| (),
+        )
+    }
+    /// 위층 가게만 있는 칸도 다시 짓는다. 22시까지는 시각이 없는 것과 같고, 그 뒤 칸마다 흩어져 05시에는 모두 영업시간을 따른다.
+    #[test]
+    fn tiles_with_shops_upstairs_only_close_too() {
+        if WEB_LOOK {
+            return;
+        }
+        load_shop_map(&crate::seoul::city::read("data/seoul-shops.bin").unwrap()).unwrap();
+        let mut rows = load_seoul_buildings().unwrap();
+        rows.retain(|b| !shops_at(b.x, b.z).is_empty());
+        let city = city(rows);
+        let (upstairs, street): (Vec<Key>, Vec<Key>) = city.blocks.order.iter().partition(|k| !city.trades_below(**k));
+        assert!(!upstairs.is_empty() && upstairs.len() * 20 < street.len(), "{} {}", upstairs.len(), street.len());
+        for day in [JUNE, DECEMBER] {
+            let follow = |hour: f64| upstairs.iter().filter(|k| city.hours_at(**k, Some(at(day, hour))).is_some()).count();
+            assert!([12., 20., 22.].iter().all(|hour| follow(*hour) == 0));
+            assert!(0 < follow(23.) && follow(23.) < follow(24.5) && follow(24.5) < upstairs.len());
+            assert_eq!(follow(5.), upstairs.len());
+            for hour in [12., 22., 5.] {
+                let now = Some(at(day, hour));
+                assert!(street.iter().all(|k| city.hours_at(*k, now) == now));
+            }
+        }
+        assert!(upstairs.iter().all(|k| city.trades(*k) && city.hours_at(*k, None).is_none()));
+        assert!(!city.trades((100_000, 0)));
+    }
 
     /// 여러 칸이 나눠 쓰는 그림은 칸을 다시 짓거나 한 칸만 사라질 때 남고, 끝 모델과 함께 놓인다.
     #[test]
     fn signs_go_with_the_last_model_that_shows_them() {
-        let (course, kit) = {
-            let b = batch();
-            (b.course.clone(), b.kit.clone())
-        };
-        let city = City::new(
-            course.clone(),
-            kit.clone(),
-            Arc::new(Ground::new(true)),
-            Box::new(|_, _, _, _, _| f64::NEG_INFINITY),
-            Arc::new(RoadNetwork::default()),
-            Arc::new(Blocks::new(vec![])),
-            Box::new(|_, _, _, _| ()),
-            |_, _, _, _, _, _, _| (),
-        );
+        let city = city(vec![]);
+        let (course, kit) = (city.course.clone(), city.kit.clone());
         let (mut sky, mut stage) = (Skyline::new(Arc::new(city), &Towers::default()), Stage::default());
         const SHARED: &str = "나눠 쓰는 간판";
         const OWN: &str = "한 칸의 간판";

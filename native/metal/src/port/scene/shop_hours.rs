@@ -100,6 +100,15 @@ pub fn sign_off(kind: ShopKind, name: &str, seed: f64, now: Trade) -> bool {
     let Some(times) = named_hours(name).unwrap_or_else(|| Some(hours(kind))) else { return false };
     shut_at(times, seed, now) && sway(seed, 5) >= 2. * LEFT_ON - 1.
 }
+/// 이름에 밤새 연다고 적힌 가게.
+pub fn open_all_night(name: &str) -> bool {
+    named_hours(name) == Some(None)
+}
+/// 셔터를 그리지 않는 곳의 간판이 타이머로 꺼졌는지. 22시 반까지는 모두 켜 두고 그 뒤 02시까지 `seed`마다 흩어져 끈다.
+/// 꺼지려면 영업도 끝나야 한다. 때는 추정이고 조사한 값이 아니다.
+pub fn timer_off(seed: f64, now: Trade) -> bool {
+    JUDGED[usize::from(now.0)] >= DAY + 120. * sway(seed, 6)
+}
 
 #[cfg(test)]
 pub(super) mod testing {
@@ -183,6 +192,30 @@ mod tests {
             assert_eq!(service("느티학원", 21.6), 0.);
             assert!(service("느티학원", 23.) > dawn - 0.04 && service("느티피트니스", 21.6) == 0.);
             assert!(service("느티노래방", 23.5) == 0. && service("느티노래방", 5.) > dawn - 0.04);
+        }
+    }
+
+    #[test]
+    fn names_tell_who_is_open_all_night() {
+        assert!(open_all_night("24시느티") && open_all_night("느티PC방"));
+        assert!(!open_all_night("느티상점") && !open_all_night("느티학원"));
+    }
+
+    /// 타이머는 한 해 내내 아침부터 22시까지 아무것도 끄지 않고, 그 뒤 세 번에 나누어 모두 끈다.
+    #[test]
+    fn timers_go_off_late_and_apart() {
+        if WEB_LOOK {
+            return;
+        }
+        let off = |now| (0..2000).filter(|i| timer_off(f64::from(i * 7919), now)).count() as f64 / 2000.;
+        for day in (0..365).step_by(5) {
+            for hour in [12., 18., 20., 21.5, 22.] {
+                assert_eq!(off(at(JUNE + f64::from(day) * DAY * 60000., hour)), 0., "{day} {hour}");
+            }
+        }
+        for day in [JUNE, DECEMBER] {
+            let list = [22., 23., 24.5, 29.].map(|hour| off(at(day, hour)));
+            assert!(list.windows(2).all(|w| (0.15..0.55).contains(&(w[1] - w[0]))) && list[3] == 1., "{list:?}");
         }
     }
 
