@@ -64,8 +64,8 @@ fn anyang(room: &mut Room) {
     }
     // The dark grey case (34948, 37776).
     room.vending(Right, 4., &[0x55595d]);
-    // White doors (34949).
-    if let Some(s) = room.slot(End, -1.2, 1.8) {
+    // White doors (34949). 어귀 사이가 트여 있으면 반대쪽 개찰구 안의 벽에 둔다. 31693에서도 계단 가까이에 보인다.
+    if let Some(s) = room.slot(End, -1.2, 1.8).or_else(|| room.slot(Right, 100.4, 1.8)) {
         s.lockers(0xe6e8e8);
     }
 }

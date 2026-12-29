@@ -120,8 +120,8 @@ fn yeokgok(room: &mut Room) {
     if let Some(s) = room.slot(Right, 4., 1.2) {
         s.doorway(0x6f9f6a, "화장실");
     }
-    // Cream with orange (35867).
-    if let Some(s) = room.slot(End, 0., 2.5) {
+    // Cream with orange (35867). 어귀 사이가 트여 있으면 옆벽에 둔다.
+    if let Some(s) = room.slot(End, 0., 2.5).or_else(|| room.slot(Right, 16.2, 2.5)) {
         books(&s, &ORANGE);
     }
 }
@@ -217,8 +217,8 @@ fn jung_dong(room: &mut Room) {
     if let Some(s) = room.slot(Right, 1.5, 1.2) {
         s.doorway(0xb4babc, "화장실");
     }
-    // 53838.
-    if let Some(s) = room.slot(End, 0., 1.6) {
+    // 53838. 어귀 사이가 트여 있으면 옆벽에 둔다.
+    if let Some(s) = room.slot(End, 0., 1.6).or_else(|| room.slot(Right, 16.2, 1.6)) {
         s.plan(1.6);
     }
 }

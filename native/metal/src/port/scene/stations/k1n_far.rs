@@ -273,8 +273,8 @@ fn jeongok(room: &mut Room) {
     if let Some(s) = room.slot(Right, 4., 1.2) {
         s.doorway(0x9fb0a8, "수유방");
     }
-    // 26097.
-    if let Some(s) = room.slot(End, 0., 3.) {
+    // 26097. 어귀 사이가 트여 있으면 반대쪽 개찰구 안의 벽에 둔다.
+    if let Some(s) = room.slot(End, 0., 3.).or_else(|| room.slot(Right, 16.2, 3.)) {
         s.bench(1.8);
         rail(&s, 2.9);
     }
