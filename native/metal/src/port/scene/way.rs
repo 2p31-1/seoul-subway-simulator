@@ -2896,6 +2896,8 @@ pub fn walls_elsewhere(c: &Course, d: f64) -> Option<&'static str> {
         Some("지도의 선로가 지나는 골")
     } else if code == "Ke" && arex_west_at(c, d) {
         Some("공항철도 서쪽")
+    } else if matches!(c.line.train.code.as_str(), "Kp" | "Kj") {
+        Some("제 상판만 놓는 노선")
     } else if on_han(c, d) || han_layout(c, d).is_some() {
         Some("한강과 그 둘레")
     } else if code == "Kc" && if c.line.shared { c.stations.iter().any(flyover) } else { flyover(st) } {
