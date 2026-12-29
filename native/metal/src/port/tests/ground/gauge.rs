@@ -5,6 +5,7 @@ use super::clearance::Stretch;
 use super::{land, lines};
 use seoul_port::course::Course;
 use seoul_port::material::{Mat, Surfaces};
+use seoul_port::scene::other_lines::{axis, line_code, other_roads};
 use seoul_port::scene::turnout::{Turnout, crossing_turnouts, turnouts};
 use seoul_port::scene::way::{far_siding_at, gap_at, siding_at, track_section};
 use seoul_port::seoul::map::l1::open_roads;
@@ -154,8 +155,13 @@ fn the_turnouts_south_of_cheonan_keep_their_gauge() {
     }
     assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
 }
+/// `d`에서 옆을 달리는 광명셔틀의 하행과 상행. 배치의 자리다.
+fn shuttle(c: &Course, d: f64) -> [f64; 2] {
+    let here = other_roads(c).filter(|(i, [a, z])| line_code(c, *i) == Some("K1G") && (*a..=*z).contains(&d));
+    here.map(|(i, _)| axis(c, i, d)).fold([f64::INFINITY, f64::NEG_INFINITY], |[l, r], x| [l.min(x), r.max(x)])
+}
 /// 옆 선로에 가까운 자리에서도 달리는 선로와 대피선의 궤간이 그대로인지 0.5 m마다 잰다: 병점 남쪽의 분기기, 배치의 8번이 7번에 다가오는
-/// 수원의 북쪽 끝, 두정의 상행 쪽 대피선. 두 방향이 한 장면을 달리므로 하행만 본다.
+/// 수원의 북쪽 끝, 두정의 상행 쪽 대피선, 금천구청 남쪽에서 본선 사이를 지나는 광명셔틀. 두 방향이 한 장면을 달리므로 하행만 본다.
 #[test]
 fn the_roads_beside_a_joining_road_keep_their_gauge() {
     const BY: f64 = 0.5;
@@ -164,11 +170,14 @@ fn the_roads_beside_a_joining_road_keep_their_gauge() {
     /// 레일 머리 하나의 너비는 0.067 m다. 이보다 넓으면 두 레일이 겹친 것이라 가운데를 재지 못한다.
     const ONE: f64 = 0.08;
     type Road = fn(&Course, f64) -> f64;
-    const SPOTS: [(&str, [f64; 2], &str, Road); 4] = [
+    const SPOTS: [(&str, [f64; 2], &str, Road); 7] = [
         ("P157", [205., 262.], "하행", |_, _| 0.),
         ("P157", [205., 262.], "하행 대피선", siding_at),
         ("P155", [-145., -55.], "상행 8번", gap_at),
         ("P168", [-205., 295.], "상행 쪽 대피선", far_siding_at),
+        ("P144", [185., 255.], "광명셔틀 하행", |c, d| shuttle(c, d)[0]),
+        ("P144", [500., 542.], "광명셔틀 하행", |c, d| shuttle(c, d)[0]),
+        ("P144", [500., 542.], "광명셔틀 상행", |c, d| shuttle(c, d)[1]),
     ];
     let kit = Surfaces::open();
     seoul_port::scene::seoul_facades::load_seoul_trees(&kit);

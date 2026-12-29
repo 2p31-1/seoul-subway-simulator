@@ -2711,6 +2711,13 @@ fn hall(c: &Course, d: f64) -> Option<[f64; 3]> {
     };
     c.shape.peek(|| Halls(c.stations.iter().map(make).collect())).0[c.nearest(d).index]
 }
+/// 금천구청 남쪽에서 광명셔틀의 선로가 본선 사이를 비스듬히 지나는 구간. 역에서 잰 거리와 배치의 자리다. 자료(rail-map.json)의
+/// 선로를 기준 선형에서 쟀다. 첫 줄은 완행의 하행을 떠난 하행 선로, 다음 두 줄은 경부 본선을 떠난 하행과 상행 선로다.
+const SHUTTLE_BETWEEN: [&[Pair]; 3] = [
+    &[[180., 2.32], [190., 2.81], [200., 3.32], [210., 3.85], [220., 4.39], [230., 4.92], [240., 5.45], [250., 5.95], [260., 6.44]],
+    &[[496., 6.68], [506., 6.55], [516., 6.54], [526., 6.75], [536., 7.03], [546., 7.32]],
+    &[[496., 12.09], [506., 11.96], [516., 11.88], [526., 11.87], [536., 11.92], [546., 12.04]],
+];
 /// 네 선로 역의 둘레와 용산~구로의 구내에서 선로마다 `[배치의 자리, 제 중심선의 자리]`. 배치는 역 모형과 구내 모형이 정하는
 /// 값이고, 땅에 놓을 때 이 표로 중심선에 옮긴다(warp.rs). 그래서 승강장 앞뒤에서 급행만 S자로 비키지 않고 두 쪽이
 /// 지도처럼 벌어진다.
@@ -2779,6 +2786,15 @@ pub fn own_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
             let to = Warp::new(&mut roads.clone()).onto(far);
             roads.push([far, far + super::pairs::aside(far, [gap, by[2]], Some(to))]);
         }
+    }
+    // 금천구청 남쪽에서 광명셔틀의 선로는 저마다 다르게 옮기는 두 선로 사이에 있어, 두 레일이 따로 옮겨져 궤간이 0.04 m까지 좁아졌다.
+    // 여기서도 가운데는 놓이던 자리에 두고 두 레일을 함께 옮긴다.
+    let st = c.nearest(d);
+    if st.stop.code == "P144" && beside_view(c, d).is_none() {
+        let past = (d - st.d) * c.dir;
+        let before = Warp::new(&mut roads.clone());
+        let here = SHUTTLE_BETWEEN.iter().filter(|t| (t[0][0]..=t[t.len() - 1][0]).contains(&past));
+        roads.extend(here.map(|t| along_table(t, past)).map(|x| [x, before.onto(x)]));
     }
     Some(roads)
 }
