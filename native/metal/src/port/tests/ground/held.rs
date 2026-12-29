@@ -1,11 +1,14 @@
 //! 급행을 먼저 보내는 완행이 자기 장면에서 레일 위를 달리는지 본다. 그 대피선은 줄기가 그리지 않고 지도의 측선으로 놓이므로
 //! `own_road`처럼 선로 토막만 읽어서는 보이지 않는다. 열차의 선형으로 앱과 같은 땅을 짓고, 그 땅이 그리는 측선의 자리와 높이를
 //! 열차가 달리는 자리에서 잰다.
-use super::{db, land, land_of};
+use super::clearance::Stretch;
+use super::{FILES, db, land, land_of};
 use seoul_port::course::Course;
 use seoul_port::scene::land::Surface;
-use seoul_port::scene::other_lines::{axis, line_code, other_roads, rise};
-use seoul_port::scene::way::{common, gap_at};
+use seoul_port::material::{Mat, Surfaces};
+use seoul_port::scene::ballast::SHOULDER;
+use seoul_port::scene::other_lines::{axis, line_code, other_roads, rise, settle};
+use seoul_port::scene::way::{common, gap_at, track_section};
 use seoul_port::scene::yard_joins::{join_offset, joins_between};
 use seoul_port::seoul::city;
 use seoul_port::seoul::map::l1::{Stance, held_ends, held_road, held_stances};
@@ -210,4 +213,65 @@ fn the_refuge_road_south_of_byeongjeom_is_drawn_in_both_scenes() {
         }
     }
     assert!(bad.is_empty(), "{bad:?}");
+}
+
+/// 서동탄 상행이 내려가기 시작하는 곳의 옹벽은 대피선의 자갈을 건너지 않는다. 288~316 m에서 벽의 윗면이 대피선의 자갈 위로 3 cm까지
+/// 나와 있었다. 벽이 서기 전에는 둑이 상행의 바깥쪽을 땅까지 받친다.
+#[test]
+fn the_walls_of_the_seodongtan_up_road_keep_off_the_refuge_road() {
+    const SECTION: f64 = 60.;
+    let kit = Surfaces::open();
+    seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
+    let db = db();
+    let [trunk, _] = db.trunk("K1S");
+    let stop = trunk.stations.iter().find(|s| s.stop.name == "병점").unwrap().d;
+    let probe = stop + 250.;
+    let (road, _) = other_roads(&trunk)
+        .find(|(i, [a, z])| line_code(&trunk, *i) == Some("K1D") && (*a..=*z).contains(&probe) && axis(&trunk, *i, probe) > 0.)
+        .expect("서동탄 상행");
+    let (mut seen, mut bad) = (0, vec![]);
+    for key in ["K1S", "K1D"] {
+        let last = FILES.net.iter().find(|l| l.code == key).unwrap().stops.len() - 1;
+        for (dir, start) in [(1., 0), (-1., last)] {
+            let (plan, tracks) = departure(&db, key, start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let near = c.stations.iter().find(|s| s.stop.name == "병점").unwrap().d;
+            // 줄기의 `at`에서 `x`만큼 옆인 자리를 이 열차에서 본 것.
+            let on = |at: f64, x: f64| {
+                let p = trunk.place(at, x * trunk.layout_sign(at), 0.);
+                let d = settle(&c, near, p.x, p.z);
+                let q = c.frame(d);
+                [d, q.flat((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(d)]
+            };
+            let mut built: Option<(i64, Stretch)> = None;
+            for t in (236..=346).step_by(2).map(f64::from) {
+                let at = stop + t;
+                let ([d, up], [e, refuge], [_, main]) = (on(at, axis(&trunk, road, at)), on(at, held_road(&trunk, at, true).unwrap()), on(at, gap_at(&trunk, at)));
+                let i = (d / SECTION).floor() as i64;
+                if built.as_ref().is_none_or(|b| b.0 != i) {
+                    let (a, z) = (i as f64 * SECTION, (i + 1) as f64 * SECTION);
+                    built = Some((i, Stretch::new(&track_section(&c, &kit, a, z).model, &c, a, z)));
+                }
+                let (_, model) = built.as_ref().unwrap();
+                seen += 1;
+                let side = (up - main).signum();
+                // 옹벽의 안쪽 면(2.75 m)과 바깥 면(3.05 m). 본선 옆의 전선관과 바닥판은 세지 않는다.
+                let mut walls = model.across(e, |m| m == Mat::CEMENT);
+                walls.retain(|ends| ends.iter().all(|p| (2.7..3.1).contains(&((up - p[0]) * side))));
+                if walls.iter().any(|[p, q]| p[0] < refuge + 1.4 && q[0] > refuge - 1.4 && p[1].max(q[1]) > -0.3 && p[1].min(q[1]) < 1.) {
+                    bad.push(format!("{key} {dir:+} {t:+} m: 대피선 위의 콘크리트"));
+                }
+                // 둑의 가장자리(2.44 m)와 옹벽의 바깥 면(3.05 m) 사이에 선 면의 밑과 위.
+                let level = rise(&trunk, road, at);
+                let faces = model.across(d, |m| m == SHOULDER || m == Mat::CEMENT);
+                let outside = faces.iter().filter(|[p, q]| [p, q].iter().all(|p| (2.3..3.2).contains(&((p[0] - up) * side))));
+                let (low, high) = outside.fold((0f64, f64::NEG_INFINITY), |(low, high), [p, q]| (low.min(p[1]).min(q[1]), high.max(p[1]).max(q[1])));
+                if low > level - 1.9 || high < level - 0.65 {
+                    bad.push(format!("{key} {dir:+} {t:+} m: 상행의 바깥쪽이 빔 {low:.2}~{high:.2}"));
+                }
+            }
+        }
+    }
+    assert_eq!(seen, 4 * 56);
+    assert!(bad.is_empty(), "{bad:#?}");
 }

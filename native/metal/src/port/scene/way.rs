@@ -1007,6 +1007,13 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
             if axis.is_some() && macheon > 0. && macheon < 2.47 {
                 return;
             }
+            // 줄기에서 갈라지는 다른 노선의 선로도 침목이 겹칠 만큼 가까운 동안은 그 묶음의 긴 침목에 놓인다.
+            if axis.is_some() && concrete && stone && let Some(ties) = joining_ties(c, d, x) {
+                if let Some([from, long]) = ties {
+                    line_one_sleeper(b, d, from, long, g);
+                }
+                return;
+            }
             // 1호선에서는 줄기의 선로 모두를 함께 보고 침목을 나눈다.
             let along = axis.is_none() && !single && lead.is_none() && c.line.shared && c.line.code.starts_with("K1");
             if along && concrete && stone && mapped_bearer(c, d, x).is_none() {
@@ -4009,9 +4016,42 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
 /// 침목이 겹칠 만큼 가까운 선로들은 분기기의 긴 침목 하나로 받치고, 차례가 가장 앞선 선로가 그것을 놓는다. 저마다 놓으면 천안과 군포,
 /// 수원에서 선로가 갈라지는 수십 m마다 같은 높이의 두 침목이 2.4 m까지 겹쳤다.
 fn trunk_ties(c: &Course, d: f64) -> Vec<(f64, Option<[f64; 2]>)> {
+    let (mut all, trunk) = grouped_ties(c, d);
+    all.truncate(trunk);
+    all
+}
+/// 줄기의 선로와 침목을 나누는 다른 노선의 선로 `x`가 놓을 침목. 바깥의 None은 침목이 겹칠 만큼 가까운 선로가 없는 것이고, 안의 None은
+/// 다른 선로의 긴 침목에 놓이는 것이다.
+fn joining_ties(c: &Course, d: f64, x: f64) -> Option<Option<[f64; 2]>> {
+    if !c.line.shared || !c.line.code.starts_with("K1") {
+        return None;
+    }
+    let (all, trunk) = grouped_ties(c, d);
+    all[trunk..].iter().find(|(road, _)| js::abs(road - x) < 1e-6).map(|(_, ties)| *ties)
+}
+/// 두 선로의 침목이 같은 높이에서 겹치는가. 자리와 높이다.
+fn ties_meet(p: [f64; 2], q: [f64; 2]) -> bool {
     const TIE: f64 = 2.47;
     /// 긴 침목을 함께 쓰는 두 선로의 높이 차.
     const LEVEL: f64 = 0.06;
+    js::abs(p[0] - q[0]) < TIE && js::abs(p[1] - q[1]) < LEVEL
+}
+/// 줄기의 선로 `roads`와 침목이 겹칠 만큼 가까운, 옆 노선의 것으로 그리는 선로들의 자리와 높이. 병점 남쪽의 서동탄 가지와 금천구청
+/// 남쪽의 광명셔틀이 줄기에서 갈라지는 곳에 있다.
+fn joining_roads(c: &Course, d: f64, roads: &[[f64; 2]]) -> Vec<[f64; 2]> {
+    let here = other_roads(c).filter(|(_, [from, to])| (*from..=*to).contains(&d)).map(|(i, _)| (i, [axis(c, i, d), rise(c, i, d)]));
+    let others: Vec<(usize, [f64; 2])> = here.collect();
+    let meets = |(i, road): &&(usize, [f64; 2])| {
+        roads.iter().any(|r| ties_meet(*r, *road)) || others.iter().any(|(j, r)| j != i && ties_meet(*r, *road))
+    };
+    let near: Vec<[f64; 2]> = others.iter().filter(meets).filter(|(i, _)| !super::other_lines::self_drawn(c, *i, d)).map(|(_, road)| *road).collect();
+    // 영등포의 구내는 제 모형이 그리고, 옆 노선의 선로를 놓지 않는다(`track_span`).
+    let yard = || c.stations.iter().any(|s| s.stop.code == "139" && js::abs(d - s.d) < 475.);
+    if near.is_empty() || yard() { vec![] } else { near }
+}
+/// `trunk_ties`와, 그 뒤에 이어 적은 `joining_roads`의 것. 줄기의 선로가 앞서므로 긴 침목은 되도록 줄기가 놓는다. 뒤의 수는 줄기의
+/// 선로의 수다.
+fn grouped_ties(c: &Course, d: f64) -> (Vec<(f64, Option<[f64; 2]>)>, usize) {
     let (gap, up) = (gap_at(c, d), c.beside(d));
     let lone = lone_road(c.nearest(d));
     let refuge = |axis: Placed, absent: u8| if four_roads(c, d) && lone != Some(absent) { axis(c, d) } else { f64::NAN };
@@ -4025,6 +4065,11 @@ fn trunk_ties(c: &Course, d: f64) -> Vec<(f64, Option<[f64; 2]>)> {
     let alone = beside_view(c, d).is_some();
     // 한강의 다리에서는 `rails`가 선로마다 제 침목을 놓는다.
     let deck = on_han(c, d);
+    let trunk = roads.len();
+    // 지도의 선로를 놓는 광명 앞에서는 `mapped_bearer`가 나눈다.
+    if !alone && !deck && c.line.shared && c.line.code.starts_with("K1") && !on_map(c, d) {
+        roads.extend(joining_roads(c, d, &roads));
+    }
     let mut out: Vec<(f64, Option<[f64; 2]>)> = roads.iter().map(|r| (r[0], None)).collect();
     let mut left: Vec<usize> = (0..roads.len()).filter(|i| !roads[*i][0].is_nan()).collect();
     while !left.is_empty() {
@@ -4032,8 +4077,7 @@ fn trunk_ties(c: &Course, d: f64) -> Vec<(f64, Option<[f64; 2]>)> {
         let (mut group, mut k) = (vec![first], 0);
         while k < group.len() {
             let i = group[k];
-            let ([x, y], own) = (roads[i], i < 4);
-            let close = |j: &usize| js::abs(roads[*j][0] - x) < TIE && js::abs(roads[*j][1] - y) < LEVEL && !deck && (!alone || own && *j < 4);
+            let close = |j: &usize| ties_meet(roads[*j], roads[i]) && !deck && (!alone || i < 4 && *j < 4);
             let (near, rest): (Vec<usize>, Vec<usize>) = left.into_iter().partition(close);
             group.extend(near);
             left = rest;
@@ -4043,7 +4087,7 @@ fn trunk_ties(c: &Course, d: f64) -> Vec<(f64, Option<[f64; 2]>)> {
         let (lo, hi) = (js::min_of(at()), js::max_of(at()));
         out[first].1 = Some(if roads[first][0] == hi { [hi, lo - hi] } else { [lo, hi - lo] });
     }
-    out
+    (out, trunk)
 }
 /// 건넘선이나 갈래의 두 레일을 받치는 침목.
 enum Ties {

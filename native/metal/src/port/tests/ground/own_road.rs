@@ -468,16 +468,73 @@ const SHARED_TIES: [(&str, [f64; 2]); 10] = [
 /// 긴 침목 하나가 가까운 선로들을 함께 받친다. 같은 높이의 두 침목이 2.4 m까지 겹쳐 있었다.
 #[test]
 fn long_ties_at_cheonan_stop_at_the_next_road() {
+    let (ties, bad) = overlapping_ties("K1S", &SHARED_TIES);
+    println!("침목 {ties}개");
+    assert!(ties > 200, "{ties}");
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+/// 다른 노선의 선로가 줄기에서 갈라지는 곳: 병점의 서동탄 가지와 금천구청의 광명셔틀.
+const LINES_PART: [(&str, [f64; 2]); 2] = [("P157", [130., 285.]), ("P144", [125., 515.])];
+/// 거기서도 가까운 선로들은 긴 침목 하나에 놓인다. 옆 노선의 선로가 저마다 온전한 침목을 놓아 2.4 m까지 겹쳤다. 광명셔틀은 병점을 지나지 않는다.
+#[test]
+fn roads_of_other_lines_share_the_ties_where_they_part() {
+    let mut bad = vec![];
+    for (key, places) in [("K1S", &LINES_PART[..]), ("K1D", &LINES_PART[..]), ("K1G", &LINES_PART[1..])] {
+        let (ties, found) = overlapping_ties(key, places);
+        println!("{key}: 침목 {ties}개, 겹침 {}", found.len());
+        assert!(ties > 200, "{key}: {ties}");
+        bad.extend(found);
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+/// 겹친 침목을 나누면서 빠뜨린 것이 없다: 그려진 레일마다 그 밑에 침목이 있다.
+#[test]
+fn every_rail_has_a_tie_where_other_lines_part() {
+    let kit = Surfaces::open();
+    seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
+    let (mut seen, mut bad) = (0, vec![]);
+    for (key, places) in [("K1S", &LINES_PART[..]), ("K1D", &LINES_PART[..]), ("K1G", &LINES_PART[1..])] {
+        let last = FILES.net.iter().find(|l| l.code == key).unwrap().stops.len() - 1;
+        for (dir, start) in [(1., 0), (-1., last)] {
+            let (plan, tracks) = departure(&db(), key, start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            for (code, ends) in places {
+                let st = c.stations.iter().find(|s| s.stop.code == *code).unwrap();
+                let [p, q] = ends.map(|t| st.d + t * dir);
+                let (lo, hi) = (p.min(q), p.max(q));
+                for i in (lo / SECTION) as usize..=(hi / SECTION) as usize {
+                    let (a, z) = (i as f64 * SECTION, (i + 1) as f64 * SECTION);
+                    let built = Stretch::new(&track_section(&c, &kit, a, z).model, &c, a, z);
+                    for d in (0..).map(|j| a + 1.5 + f64::from(j)).take_while(|d| *d < z - 1.).filter(|d| (lo..=hi).contains(d)) {
+                        // 침목은 0.625 m마다 있다.
+                        let ties: Vec<_> = (-4..=4).flat_map(|k| built.across(d + f64::from(k) / 10., |m| m == Mat::SLEEPER)).collect();
+                        for [x, top] in built.rails(d).into_iter().filter(|r| r[0].abs() < 32.) {
+                            seen += 1;
+                            if !ties.iter().any(|[a, b]| a[0] - 0.05 < x && b[0] + 0.05 > x && (top - 0.6..top).contains(&a[1])) {
+                                bad.push(format!("{key} {dir:+} {} {:+.1} m: 레일 {x:+.2}", st.stop.name, (d - st.d) * dir));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("레일 {seen}곳");
+    assert!(seen > 10_000, "{seen}");
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+/// `key`의 두 방향의 장면에서 `places`에 놓인 침목의 수와, 같은 높이로 겹친 자리.
+fn overlapping_ties(key: &str, places: &[(&str, [f64; 2])]) -> (usize, Vec<String>) {
     use seoul_port::geom::Matrix4;
     let kit = Surfaces::open();
     seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
-    let last = FILES.net.iter().find(|l| l.code == "K1S").unwrap().stops.len() - 1;
+    let last = FILES.net.iter().find(|l| l.code == key).unwrap().stops.len() - 1;
     let (mut ties, mut bad) = (0, vec![]);
     for (dir, start) in [(1., 0), (-1., last)] {
-        let (plan, tracks) = departure(&db(), "K1S", start, dir, None, None);
+        let (plan, tracks) = departure(&db(), key, start, dir, None, None);
         let c = Arc::new(Course::new(&plan.line, dir, &tracks));
-        for (code, ends) in SHARED_TIES {
-            let st = c.stations.iter().find(|s| s.stop.code == code).unwrap();
+        for (code, ends) in places {
+            let st = c.stations.iter().find(|s| s.stop.code == *code).unwrap();
             let [p, q] = ends.map(|t| st.d + t * dir);
             let (lo, hi) = (p.min(q), p.max(q));
             for i in (lo / SECTION) as usize..=(hi / SECTION) as usize {
@@ -505,16 +562,14 @@ fn long_ties_at_cheonan_stop_at_the_next_road() {
                     for r in &row[n + 1..] {
                         let over = s[3] + r[3] - (s[1] - r[1]).abs();
                         if (s[0] - r[0]).abs() < 0.2 && (s[2] - r[2]).abs() < 0.1 && over > 0.1 {
-                            bad.push(format!("{dir:+} {} {:+.1} m: 옆 {:+.1} m에서 {over:.2} m", st.stop.name, (s[0] - st.d) * dir, s[1]));
+                            bad.push(format!("{key} {dir:+} {} {:+.1} m: 옆 {:+.1} m에서 {over:.2} m", st.stop.name, (s[0] - st.d) * dir, s[1]));
                         }
                     }
                 }
             }
         }
     }
-    println!("침목 {ties}개");
-    assert!(ties > 200, "{ties}");
-    assert!(bad.is_empty(), "{bad:#?}");
+    (ties, bad)
 }
 
 /// 검사에 걸렸던 자리만 다시 본다: 계통, 열차의 번호(비면 방향의 기본 열차), 방향, 역, 거기서 잰 두 끝.

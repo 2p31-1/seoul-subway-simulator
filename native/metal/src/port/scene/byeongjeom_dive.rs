@@ -5,10 +5,10 @@
 //! (625380187). 레일의 깊이와 옹벽, 굴의 모양은 추정이다. 서동탄행과 신창행의 장면이 모두
 //! 이 파일로 짓는다.
 use crate::scene::wire_height::wire_height;
-use super::ballast::ballast;
+use super::ballast::{ballast, shoulder_stone};
 use super::catenary::aerial;
 use super::geometry::*;
-use super::rail_ground::{bank_surface, rail_street};
+use super::rail_ground::{bank_foot, bank_surface, rail_street};
 use super::turnout::Axis;
 use super::way::{gap_at, interval};
 use crate::course::{Course, Frame};
@@ -16,7 +16,8 @@ use crate::geom::Vertex;
 use crate::js;
 use crate::lines::smoothstep;
 use crate::material::Mat;
-use crate::seoul::map::l1::{BORE, DIVE, dive};
+use crate::seoul::map::l1::{BORE, DIVE, LINK_PARTS, dive, held_road};
+use crate::seoul::trunk::trunk_roads;
 
 /// 선로의 가운데에서 옹벽의 안쪽과 바깥쪽까지.
 const INNER: f64 = 2.75;
@@ -26,6 +27,8 @@ const SOFFIT: f64 = 5.62;
 const ROOF: f64 = 6.;
 const FLOOR: f64 = -0.5;
 const CONCRETE: u32 = 0xb7b4aa;
+/// 선로의 가운데에서 둑의 가장자리까지. 대피선의 이음이 까는 둑(yard_joins.rs)과 같다.
+const BANK: f64 = 2.44;
 
 /// 이 장면에서 보는 서동탄 가지의 기준 선형과 병점의 거리.
 fn branch(c: &Course) -> Option<(&Course, f64)> {
@@ -63,6 +66,10 @@ fn beside(k: &Course, stop: f64, x: f64, z: f64) -> Option<(f64, f64)> {
 }
 /// 그 거리에 어느 쪽인지를 붙인 것.
 fn place(k: &Course, stop: f64, x: f64, z: f64) -> Option<(f64, f64)> {
+    foot(k, stop, x, z).filter(|(t, _)| *t > DIVE[0] && *t < DIVE[1])
+}
+/// 내려가기 전과 다 올라온 뒤에도 답하는 `place`.
+fn foot(k: &Course, stop: f64, x: f64, z: f64) -> Option<(f64, f64)> {
     const MIDDLE: f64 = (DIVE[0] + DIVE[1]) / 2.;
     let from = k.frame(stop + MIDDLE * k.dir);
     if js::hypot(&[from.x - x, from.z - z]) > 420. {
@@ -79,8 +86,17 @@ fn place(k: &Course, stop: f64, x: f64, z: f64) -> Option<(f64, f64)> {
     }
     let p = k.frame(d);
     let side = p.flat((z - p.z) * p.dx - (x - p.x) * p.dz) * k.layout_sign(d);
-    let t = (d - stop) * k.dir;
-    (t > DIVE[0] && t < DIVE[1]).then_some((t, side - gap_at(k, d)))
+    Some(((d - stop) * k.dir, side - gap_at(k, d)))
+}
+/// 옹벽이 시작하는 곳. 병점에서 잰 거리다. 막 내려가기 시작한 상행은 대피선이 본선으로 드는 자리의 바로 옆이라, 거기서부터 벽을
+/// 세우면 대피선의 자갈을 비스듬히 건넌다. 벽의 바깥 면이 대피선의 둑을 벗어난 데서 시작하고, 그 앞은 `bank`가 받친다.
+fn first_wall(k: &Course, stop: f64) -> f64 {
+    struct First(f64);
+    let clear = |t: &f64| {
+        let refuge = trunk_roads(k, stop + t * k.dir).and_then(|(trunk, at, [_, up])| Some(up - held_road(trunk, at, true)?));
+        refuge.is_none_or(|off| js::abs(off) - OUTER >= BANK)
+    };
+    k.memo.peek(|| First(js::through(DIVE[0], BORE[0], 0.5).find(clear).unwrap_or(DIVE[0]))).0
 }
 /// 굴의 안쪽. 둑의 비탈과 어깨는 비스듬히 굴을 건너므로, 어느 노선이 그리든 이 안에 드는 면은 만들지
 /// 않는다. 잘린 가장자리는 굴의 벽과 천장의 두께 안에 숨고, 지붕 위는 `bore`의 자갈이 덮는다.
@@ -220,18 +236,21 @@ pub fn trench(c: &Course) -> Vec<Frame> {
 #[derive(Clone, Copy, PartialEq)]
 enum Part {
     Level,
+    Bank,
     Open,
     Bore,
 }
-/// `x0`를 지나는 선로의 `a`~`z`를 땅 위, 옹벽 사이, 굴로 나눈다. 내려가는 선로가 아니면 없다.
+/// `x0`를 지나는 선로의 `a`~`z`를 땅 위, 옹벽 앞의 둑, 옹벽 사이, 굴로 나눈다. 내려가는 선로가 아니면 없다.
 fn parts(c: &Course, a: f64, z: f64, x0: Axis) -> Option<Vec<(f64, f64, Part)>> {
     let (k, stop) = branch(c)?;
+    let first = first_wall(k, stop);
     let part = |d: f64| {
         let p = c.place(d, x0(d) * c.layout_sign(d), 0.);
-        match along(k, stop, p.x, p.z) {
-            None => Part::Level,
-            Some(t) if (BORE[0]..BORE[1]).contains(&t) => Part::Bore,
-            Some(_) => Part::Open,
+        match foot(k, stop, p.x, p.z).filter(|(_, side)| js::abs(*side) < 0.8) {
+            Some((t, _)) if (BORE[0]..BORE[1]).contains(&t) => Part::Bore,
+            Some((t, _)) if t >= first && t < DIVE[1] => Part::Open,
+            Some((t, _)) if t > LINK_PARTS && t < first => Part::Bank,
+            _ => Part::Level,
         }
     };
     // 조각의 끝은 어귀에 맞닿을 수 있으므로 그 안쪽에서 묻는다.
@@ -273,6 +292,7 @@ pub fn way(b: &Batch, a: f64, z: f64, x0: Axis) {
     for (u, v, part) in list {
         match part {
             Part::Level => {}
+            Part::Bank => bank(b, u, v, x0),
             Part::Open => {
                 open(b, &c, u, v, x0);
                 apron(b, &c, u, v, x0);
@@ -283,6 +303,25 @@ pub fn way(b: &Batch, a: f64, z: f64, x0: Axis) {
             }
         }
     }
+}
+/// 대피선에서 갈라진 상행이 옹벽 사이로 들기까지 그 밑을 받치는 둑. 없으면 자갈이 땅 위에 뜬다. 대피선 쪽은 그 둑의 밑으로 옹벽의
+/// 자리까지 들어가, 멀어지는 두 둑 사이에 틈이 없다.
+fn bank(b: &Batch, a: f64, z: f64, x0: Axis) {
+    const DEEP: f64 = 3.32;
+    // 자갈의 가장자리(-0.414 m)의 바로 밑. 대피선의 둑(-0.53 m) 속에서 시작해 그 높이로 오른다. 오르는 길이는 추정이다.
+    const TOP: f64 = -0.43;
+    const EASE: f64 = 10.;
+    let c = b.course.clone();
+    let (left, right) = if x0((a + z) / 2.) > 0. { (OUTER, BANK) } else { (BANK, OUTER) };
+    let (stone, tone) = shoulder_stone(&b.kit, 0x8b8069);
+    let below = bank_foot(b, x0, None, DEEP);
+    let started = |d: f64| {
+        let p = c.place(d, x0(d) * c.layout_sign(d), 0.);
+        branch(&c).and_then(|(k, stop)| foot(k, stop, p.x, p.z)).map_or(1., |(t, _)| smoothstep(0., EASE, t - LINK_PARTS))
+    };
+    let level = |d: f64, x: f64, y: f64| if y == TOP { TOP - 0.12 * (1. - started(d)) } else { below(d, x, y) };
+    let sides = [P(-left, -DEEP), P(-left, TOP), P(right, TOP), P(right, -DEEP)];
+    b.sweep_with(stone, a, z, &sides, tone, 1.54, 1.6, Sweep { shift: Some(x0), height: Some(&level), ..Sweep::default() });
 }
 /// 옹벽의 윗면. 얕은 끝에서는 자갈 옆의 낮은 턱이 된다. 경부선의 둑을 벗어나면 땅의 높이까지 낮아진다.
 fn coping(c: &Course, x0: Axis, d: f64, side: f64, deep: f64) -> f64 {
@@ -341,6 +380,22 @@ fn open(b: &Batch, c: &Course, a: f64, z: f64, x0: Axis) {
         },
         0.,
     );
+    // 옹벽이 시작하는 끝의 마구리. 단면이 비어 있어 막지 않으면 벽의 속이 보인다.
+    if let Some((k, stop)) = branch(c) {
+        let first = first_wall(k, stop);
+        for (d, out) in [(a, 1.), (z, -1.)] {
+            let [t, next] = [d, d + out * 0.3].map(|d| {
+                let p = c.place(d, x0(d) * c.layout_sign(d), 0.);
+                self::along(k, stop, p.x, p.z).unwrap_or(f64::NAN)
+            });
+            if js::abs(t - first) < 0.05 && next > t {
+                for side in [-1., 1.] {
+                    let top = brim(d, side);
+                    b.box_(Mat::CEMENT, d + out * 0.01, x0(d) + side * (INNER + OUTER) / 2., (top - 2.) / 2., OUTER - INNER - 0.004, top + 1.996, 0.02, CONCRETE);
+                }
+            }
+        }
+    }
     // 굴의 머리벽. 어귀는 언제나 이 조각의 끝이다.
     for (d, out) in [(a, 1.), (z, -1.)] {
         let p = c.place(d, x0(d) * c.layout_sign(d), 0.);
