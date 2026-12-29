@@ -2015,7 +2015,7 @@ impl Core {
             let Some(open) = open else { continue };
             let WallRun { x, .. } = runs.remove(if s > 0. { 0 } else { runs.len() - 1 });
             runs.extend([WallRun { x, s, a, z: open[0] }, WallRun { x, s, a: open[1], z }]);
-            ui_gates(b, open, x, s, f, y, &self.dress(), &self.labels, st.stop.code == "S111");
+            ui_gates(b, open, x, s, f, y, &self.dress(), &self.labels, &st.stop.code);
             super::stations::kw_ui::gate_room(b, &st.stop.code, open, x, s, f);
         }
         let inner = self.middle_walls();

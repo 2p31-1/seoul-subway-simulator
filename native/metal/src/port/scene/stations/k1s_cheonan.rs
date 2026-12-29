@@ -152,12 +152,14 @@ fn seryu(room: &mut Room) {
 fn byeongjeom(room: &mut Room) {
     // 35914.
     room.adjuster(Left, -1.65);
-    // White doors in two blocks (35908, 35909).
-    if let Some(s) = room.slot(End, -1.2, 1.8) {
+    // White doors in two blocks (35908, 35909). 어귀 사이가 트여 있으면 옆벽에 둔다. 그 자리는 추정이다.
+    if let Some(s) = room.slot(End, -1.2, 1.8).or_else(|| room.slot(Right, 24., 1.8)) {
         s.lockers(0xe9ebea);
     }
-    // 35910.
-    lit(room, 0.8, "#b9d3dc");
+    // 35910. 위와 같다.
+    if let Some(s) = room.slot(End, 0.8, 0.9).or_else(|| room.slot(Right, 27., 0.9)) {
+        s.timetable("#b9d3dc");
+    }
     // 35913.
     door(room, Left, -8., STEEL_DOOR, "화장실");
     // 29203.

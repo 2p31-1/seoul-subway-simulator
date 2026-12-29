@@ -1943,8 +1943,8 @@ fn the_stairs_at_gasan_end_at_doors() {
     }
     assert!(failed.is_empty(), "끝까지 오르지 못한 계단: {failed:#?}");
 }
-/// 역곡, 중동, 송내, 전곡, 안양에서 승강장 두 끝의 계단이 저마다 가까운 개찰구를 지나 두 어귀로 거리에 나가고, 어귀 앞에서 승강장까지
-/// 되돌아온다(53840, 53838, 53837). 거리로는 어귀에서만 나가야 한다. 열차가 서는 승강장의 계단만 목록에 있을 수 있어 두
+/// 역곡, 중동, 송내, 전곡, 안양, 병점에서 승강장 두 끝의 계단이 저마다 가까운 개찰구를 지나 두 어귀로 거리에 나가고, 어귀 앞에서 승강장까지
+/// 되돌아온다(53840, 53838, 53837, 53844). 거리로는 어귀에서만 나가야 한다. 열차가 서는 승강장의 계단만 목록에 있을 수 있어 두
 /// 방향에서 본다.
 #[cfg(feature = "app-look")]
 #[test]
@@ -1955,7 +1955,7 @@ fn the_stairs_at_both_ends_lead_through_the_gates() {
     let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
     let net = Arc::new(seoul_network(&db));
     let mut failed = vec![];
-    for (line, code) in [("K1", "146"), ("K1", "149"), ("K1", "150"), ("K1", "100-2"), ("K1S", "P147")] {
+    for (line, code) in [("K1", "146"), ("K1", "149"), ("K1", "150"), ("K1", "100-2"), ("K1S", "P147"), ("K1S", "P157")] {
         for dir in [1., -1.] {
             let mut sim = local(&db, &net, line, dir);
             let course = sim.course.clone();
