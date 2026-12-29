@@ -14,6 +14,7 @@ use super::{
     planar::{self, Planar},
     profile::{Profiler, Stamp},
     program::{LIBRARY, Lights, Params, Source, hash, origin},
+    rays::{self, Rays},
     scn::{self, Background, Bundle, Frustum, Kind, Light, Pass},
     shafts::{Beam, Shafts},
     temporal::Gather,
@@ -42,7 +43,7 @@ const WOVEN_STRIDE: usize = 11;
 
 /// 엮은 정점 버퍼의 배치.
 pub(super) struct Layout {
-    stride: u32,
+    pub stride: u32,
     /// 이름, 형식, 자리(바이트).
     fields: &'static [(&'static str, g::VertexFormat, u32)],
 }
@@ -141,7 +142,7 @@ pub(super) struct Instances {
 }
 
 /// 한 번에 제외를 판단하는 인스턴스의 수.
-const CLUSTER: usize = 8;
+pub(super) const CLUSTER: usize = 8;
 
 /// 이웃한 인스턴스를 묶는 구. 순서를 바꾸지 않으므로 그린 결과도 같다.
 pub(super) fn clusters(instances: &[Placed], sphere: Option<[f64; 4]>) -> Vec<[f64; 4]> {
@@ -430,7 +431,7 @@ pub struct Renderer {
     /// 지금 패스 목록을 이미 그렸다. 렌더 타깃은 새 묶음이 올 때까지 다시 그리지 않는다.
     drawn: bool,
     lists: HashMap<(String, u32, Option<[u32; 4]>), Vec<u32>>,
-    frame: scn::Frame,
+    pub(super) frame: scn::Frame,
     prepared: Map<Slot, Option<Prepared>>,
     classes: Vec<(Output, Lights, bool, bool)>,
     binds: Map<(usize, u8, u64), g::BindGroup>,
@@ -438,7 +439,7 @@ pub struct Renderer {
     pub(super) uploads: Uploads,
     shadows: HashMap<u32, (g::Texture, g::TextureView)>,
     blank: Blank,
-    film: Option<Film>,
+    pub(super) film: Option<Film>,
     /// 전등과 해처럼 빛나는 것이 화면의 흰색보다 몇 배까지 밝은지. 없으면 흰색까지만 그린다.
     pub peak: Option<f64>,
     /// 화면보다 작게 그린 그림을 MetalFX로 늘린다. `upscale::supported`일 때만 켠다.
@@ -465,6 +466,12 @@ pub struct Renderer {
     /// 장면 대신 그 움직임을 색으로 보인다. [`Self::motion`]과 함께 켜는 개발용이다.
     pub motion_shown: bool,
     pub(super) moves: Option<Moves>,
+    /// 구석의 그늘에 하드웨어 광선을 더한다. `rays::supported`일 때만 듣는다.
+    pub rays: bool,
+    /// 광선에 쓰는 모든 것. 끈 동안에는 없다.
+    pub(super) tracer: Option<Box<Rays>>,
+    /// 메모리가 모자라 광선을 그만두었다.
+    pub(super) starved: bool,
     samples: u32,
     pub(super) grade: super::grade::Grade,
     drawing: [u32; 2],
@@ -646,10 +653,13 @@ impl Renderer {
 
     /// 깊이와 모프 표를 걸러 읽고, 재질 맵과 속성이 많은 프로그램을 담는 한도.
     pub fn device(adapter: &g::Adapter) -> g::DeviceDescriptor<'static> {
+        let rays = rays::features(adapter);
         g::DeviceDescriptor {
             label: Some("web scene"),
-            required_features: adapter.features() & (g::Features::FLOAT32_FILTERABLE | g::Features::SHADER_BARYCENTRICS | g::Features::TIMESTAMP_QUERY | g::Features::TEXTURE_COMPRESSION_ASTC),
+            required_features: adapter.features() & (g::Features::FLOAT32_FILTERABLE | g::Features::SHADER_BARYCENTRICS | g::Features::TIMESTAMP_QUERY | g::Features::TEXTURE_COMPRESSION_ASTC) | rays,
             required_limits: adapter.limits(),
+            // SAFETY: 시험 중인 기능 가운데 광선만 쓴다. 가속 구조는 GPU가 다 만든 뒤에만 읽고, 형상은 모두 앱에 든 것이다.
+            experimental_features: if rays.is_empty() { Default::default() } else { unsafe { g::ExperimentalFeatures::enabled() } },
             ..Default::default()
         }
     }
@@ -797,6 +807,9 @@ impl Renderer {
             motion: false,
             motion_shown: false,
             moves: None,
+            rays: false,
+            tracer: None,
+            starved: false,
             samples: 4,
             grade: Default::default(),
             drawing: [0; 2],
@@ -2772,6 +2785,8 @@ impl Renderer {
         if let (Some(main), Some(straight)) = (passes.last(), straight) {
             let mut film = self.film.take().unwrap();
             film.deep = self.moves.is_some();
+            let traced = self.trace(&mut encoder, main, film.size);
+            let mut tracer = self.tracer.take();
             let eye = &main.camera;
             let lens = Lens { view: eye.view, projection: eye.projection, near: eye.near, far: eye.far };
             let floor = self.planar.as_ref().filter(|f| f.ready && self.has_target(FLOOR));
@@ -2802,20 +2817,23 @@ impl Renderer {
                 moves.draw(&self.gpu.device, &self.gpu.gate, stamp, &mut encoder, &film.flat_depth, film.size, &steady, nudge.unwrap_or_default());
             }
             let peak = self.peak.unwrap_or(1.);
+            // 시간 방식에서는 `grow`가, 아니면 `develop`이 그늘을 한 번만 그린다. `lens`는 깊이처럼 밀려 있다.
+            let rays = tracer.as_deref_mut().filter(|_| traced).map(|t| (t, &lens));
             let motion = self.moves.as_ref().and_then(|m| Some((m.texture()?, m.cut)));
             if let (Some(nudge), Some((motion, cut))) = (nudge, motion) {
-                after.extend(film.grow(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, &scene, motion, nudge, cut));
+                after.extend(film.grow(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, &scene, motion, nudge, cut, rays));
                 // 확대기의 명령 뒤에 와야 하므로 따로 적는다.
                 let mut tail = self.gpu.device.create_command_encoder(&Default::default());
                 let scene = film.gather.as_ref().map_or(scene, |g| g.grown.clone());
                 if let Some((windscreen, drops)) = &mut late {
                     windscreen.draw(&mut self.gpu, &mut tail, &scene, &film.flat_depth, film.shown, &steady, drops);
                 }
-                film.develop(&mut self.gpu, &mut tail, &self.frame, eye.near, eye.far, &scene, nudge, peak);
+                film.develop(&mut self.gpu, &mut tail, &self.frame, eye.near, eye.far, &scene, nudge, peak, None);
                 after.push(tail.finish());
             } else {
-                after.extend(film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, &scene, [0.; 2], peak));
+                after.extend(film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, &scene, [0.; 2], peak, rays));
             }
+            self.tracer = tracer;
             self.film = Some(film);
         }
         if let (Some(straight), Some(main)) = (straight, passes.last_mut()) {
@@ -2838,6 +2856,9 @@ impl Renderer {
         // wgpu의 명령은 텍스처와 확대기를 붙잡지 않는다. 크기가 바뀌어 필름이 바뀌어도 GPU가 끝낼 때까지 살려 둔다.
         if scaler.is_some() || gather.is_some() {
             self.gpu.queue.on_submitted_work_done(move || drop((scaler, gather)));
+        }
+        if let Some(tracer) = &mut self.tracer {
+            tracer.sent(&self.gpu.queue);
         }
         // 확대한 그림 위에 덮어야 하므로 따로 보낸다.
         if self.motion_shown
@@ -3245,9 +3266,9 @@ impl Renderer {
         self.late || !self.retry.is_empty() || !self.wanted.is_empty() || self.memory.waiting.is_some()
     }
 
-    /// 시간 방식이 아직 한 바퀴를 모으지 못했다. 장면이 멈춰 있어도 더 그려야 고와진다.
+    /// 시간 방식이 아직 한 바퀴를 모으지 못했거나 광선에 담을 것이 남았다. 장면이 멈춰 있어도 더 그려야 고와진다.
     pub fn settling(&self) -> bool {
-        self.film.as_ref().and_then(|f| f.gather.as_ref()).is_some_and(|g| g.settling() || self.late)
+        self.tracer.as_ref().is_some_and(|t| !t.settled()) || self.film.as_ref().and_then(|f| f.gather.as_ref()).is_some_and(|g| g.settling() || self.late)
     }
 
     pub fn profile(&mut self, on: bool) {

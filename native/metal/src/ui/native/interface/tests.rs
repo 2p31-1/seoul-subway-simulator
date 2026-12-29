@@ -949,6 +949,26 @@ fn the_name_of_a_switch_shows_all_of_it() {
     }
 }
 
+/// Rays need a GPU made for them, and the shade which they add to.
+#[test]
+fn rays_wait_for_what_they_need() {
+    let mut ui = interface();
+    click(&mut ui, Act::Settings);
+    let rays = Act::Toggle(Toggle::Rays);
+    let can = |ui: &mut Interface| {
+        frame(ui);
+        ui.tree.nodes[ui.place(rays).unwrap()].enabled
+    };
+    assert!(!can(&mut ui));
+    ui.no_rays = "";
+    assert!(can(&mut ui) && !ui.prefs.rays);
+    ui.prefs.shade = Some(false);
+    assert!(!can(&mut ui));
+    ui.prefs.shade = None;
+    ui.prefs.quality = "low".into();
+    assert!(!can(&mut ui));
+}
+
 /// Chromium finds a box one point before its left and upper edge.
 #[test]
 fn the_pointer_is_one_point_wide() {

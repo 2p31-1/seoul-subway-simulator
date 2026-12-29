@@ -42,6 +42,8 @@ pub struct Settings<'a> {
     pub no_upscale: &'a str,
     /// Why one of its ways is closed, or empty.
     pub no_temporal: &'a str,
+    /// Why there are no rays here, or empty.
+    pub no_rays: &'a str,
 }
 const LABEL: Type = Type::new(13., 650., css("#c2ccda"));
 const TWO: [Track; 2] = [Track::Share(1.); 2];
@@ -76,6 +78,19 @@ fn beside(ui: &mut Ui<Act>, bar: Bar, name: &str, value: f32, words: &str, near:
 }
 
 impl Settings<'_> {
+    /// Why rays cannot be chosen, or empty. They add to the shade in the
+    /// corners, and that has to be there.
+    fn rayless(&self) -> &str {
+        if !self.no_rays.is_empty() {
+            self.no_rays
+        } else if self.quality == "낮음" {
+            "화질이 낮음이면 쓸 수 없습니다."
+        } else if !self.on.contains(&Toggle::Shade) {
+            "구석의 그늘을 켜야 쓸 수 있습니다."
+        } else {
+            ""
+        }
+    }
     pub(super) fn show(&self, ui: &mut Ui<Act>, space: &Space) {
         let small = space.small();
         title(ui, "환경 설정", small);
@@ -161,6 +176,9 @@ impl Settings<'_> {
             self.switch(ui, space, Toggle::Lefty, None, "왼손 배치");
         }
         ui.tree.leave(more);
+        let rays = ui.tree.enter(pair.margin(10., 0., 0., 0.));
+        self.switch(ui, space, Toggle::Rays, None, "레이트레이싱");
+        ui.tree.leave(rays);
         ui.solid(Act::NameOf(Named::List(Choice::Upscale)), COLUMN.margin(around, 0., 0., 0.).fixed(), |ui| {
             ui.say(LABEL, "업스케일링");
             if self.no_upscale.is_empty() {
@@ -178,6 +196,11 @@ impl Settings<'_> {
             if self.no_upscale.is_empty() {
                 ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(2., 0., 0., 0.) }, &format!("시간 방식: {temporal}"));
             }
+            let rays = match self.rayless() {
+                "" => "구석의 그늘을 광선으로 더 정확하게 그립니다. 느려지고 메모리를 더 씁니다.",
+                why => why,
+            };
+            ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(2., 0., 0., 0.) }, &format!("레이트레이싱: {rays}"));
             if !self.no_hdr.is_empty() {
                 ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(2., 0., 0., 0.) }, &format!("HDR: {}", self.no_hdr));
             }
@@ -296,7 +319,8 @@ impl Settings<'_> {
         let row = if space.small() { Style { min: [Auto, Px(45.)], ..ROW.gaps(4.).pad(sides(9., 7.)) } } else { ROW.gaps(8.).pad(sides(12., 11.)) };
         // Both are ways to follow the radio.
         let idle = matches!(toggle, Toggle::RadioVoice | Toggle::RadioCaptions) && !self.on.contains(&Toggle::Radio)
-            || toggle == Toggle::Hdr && !self.no_hdr.is_empty();
+            || toggle == Toggle::Hdr && !self.no_hdr.is_empty()
+            || toggle == Toggle::Rays && !self.rayless().is_empty();
         let style = Style { opacity: if idle { 0.44 } else { 1. }, ..row.round(10.).fill(css("#1b2635")).line(1., css("#334150")) };
         ui.on(on).control(Act::Toggle(toggle), !idle, style, |ui| {
             if let Some(icon) = icon.filter(|_| space.width > 410.) {

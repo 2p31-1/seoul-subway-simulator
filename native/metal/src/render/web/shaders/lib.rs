@@ -19,6 +19,8 @@ pub fn planar() -> String {
     let entry = "@fragment fn trace(@builtin(position) pixel: vec4f) -> @location(0) vec4f {";
     look::swap(GLOSS, entry, "fn trace(pixel: vec4f) -> vec4f {") + "\n" + include_str!("planar.wgsl")
 }
+/// 짧은 광선으로 구하는 구석의 그늘. 광선을 켠 때에만 컴파일한다.
+pub const RAYS: &str = include_str!("rays.wgsl");
 /// 비와 눈에 젖은 앞유리. 이것도 웹에는 없다.
 pub const WINDSCREEN: &str = include_str!("windscreen.wgsl");
 /// 공기에 드러나는 전조등의 빛줄기. 이것도 웹에는 없다.

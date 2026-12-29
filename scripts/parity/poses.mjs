@@ -10,7 +10,7 @@ const keys=new Set(['id','tags','note','route','dir','station','offset','view','
   'time','date','weather','fall','trains','intercity','speed','notch','doors','hud','screen','size','elapsed','metal','headlight','foglight','vehicle','prefs','service','train','then','derail','car','seated','lap'])
 const settings={quality:['high','medium','low'],terrain:[true,false],roads:[true,false],cars:[true,false],passengers:[true,false]}
 settings.wipers=settings.skin=[true,false]
-settings.shade=settings.soft=settings.mirror=settings.hdr=settings.shafts=[true,false]
+settings.shade=settings.soft=settings.mirror=settings.hdr=settings.shafts=settings.rays=[true,false]
 settings.blur=[true,false]
 settings.upscale=['off','quality','speed','temporal']
 /** Cars of Line 1 which can be chosen, as in native/metal/src/port/train/fleet.rs. */

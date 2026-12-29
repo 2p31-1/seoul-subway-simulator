@@ -40,7 +40,8 @@ use winit::{
 /// `--hide-hud` to leave the interface out of the pictures,
 /// `--sound file.wav` to keep what would be heard, `--hasty` to leave out
 /// what still waits for its shader, as the window does, `--adapt` to let
-/// the quality follow the speed of the replay, and
+/// the quality follow the speed of the replay, `--soft-rays` to see rays on
+/// a GPU which is not made for them, and
 /// `--ride file.json` for the trip to go on with, which a replay else does
 /// not keep, and `--collect warm.json` to add the shaders used to that list.
 pub fn command(args: &[String]) -> Option<Result<(), String>> {
@@ -219,6 +220,10 @@ fn run(args: &[String]) -> Result<(), String> {
         }
         if arg == "--hide-hud" {
             setup.bare = true;
+            continue;
+        }
+        // `Renderer::device` looks for it by itself.
+        if arg == crate::render::rays::SOFT {
             continue;
         }
         if setup.pace.flag(arg) {

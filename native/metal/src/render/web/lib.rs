@@ -17,6 +17,7 @@ mod native;
 mod photos;
 mod planar;
 pub mod profile;
+pub mod rays;
 mod ready;
 pub mod scene;
 pub mod scn;

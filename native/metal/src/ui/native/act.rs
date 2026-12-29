@@ -209,6 +209,8 @@ pub enum Toggle {
     SoftShadows,
     /// Light spreads under the skin of people.
     Skin,
+    /// Rays of the GPU find more of the shade in the corners.
+    Rays,
     /// The scene is mirrored in the floor of a station.
     FloorMirror,
     /// Lights brighter than white.

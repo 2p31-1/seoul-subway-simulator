@@ -64,6 +64,8 @@ pub(super) fn read(args: &[String]) -> Result<Still, String> {
         match name {
             // A still stands still anyway.
             "--mute" | "--headless" | "--paused" => continue,
+            // `Renderer::device` looks for it by itself.
+            crate::render::rays::SOFT => continue,
             "--doors" => {
                 pose.insert("doors".into(), true.into());
                 continue;

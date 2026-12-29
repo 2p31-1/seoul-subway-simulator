@@ -8,7 +8,7 @@ use super::{
     gpu::Map,
     material::{Material, kind_name, program_key},
     photos::Photos,
-    program,
+    program, rays,
     scene::{COACH, COMMON, Geometry, Indices, Instances, Placed, Renderer, Stream, Texture, clusters},
     scn::{self, Kind},
     texture::{self, Look},
@@ -35,7 +35,7 @@ const REFLECTED: &str = "reflectedCity";
 
 const _: () = assert!(size_of::<Instance>() == size_of::<Placed>() && size_of::<CoachVertex>() == 40);
 
-/// 인스턴스 버퍼의 쓰임. 고쳐 쓰기 전에 앞 장의 것을 옮겨 갈 수 있다.
+/// 인스턴스와 객차 정점의 쓰임. 고쳐 쓰기 전에 앞 장의 것을 옮겨 가고, 광선을 켤 때 되읽는다.
 const PLACES: g::BufferUsages = g::BufferUsages::VERTEX.union(g::BufferUsages::COPY_DST).union(g::BufferUsages::COPY_SRC);
 
 /// 셰이더의 `#define`.
@@ -297,6 +297,12 @@ impl Renderer {
         })
     }
 
+    /// 광선을 쓰는 기기에서는 가속 구조도 이 버퍼에서 만든다.
+    fn mesh_buffer(&self, data: &[u8], usage: g::BufferUsages) -> g::Buffer {
+        let more = if rays::supported(&self.gpu.device) { g::BufferUsages::BLAS_INPUT } else { g::BufferUsages::empty() };
+        self.buffer(data, usage | more)
+    }
+
     /// 색인이 작은 형상은 두 바이트로 올린다. Metal은 가장 큰 값(0xFFFF)을 도형을 끊는 표시로 읽는다. 이어 붙인 형상도 색인은 저마다 0부터 센다.
     fn indices(&self, list: &[u32]) -> Indices {
         let short: Option<Vec<u16>> = list.iter().map(|i| u16::try_from(*i).ok().filter(|i| *i < u16::MAX)).collect();
@@ -304,7 +310,7 @@ impl Renderer {
             Some(short) => (bytemuck::cast_slice(short), g::IndexFormat::Uint16),
             None => (bytemuck::cast_slice(list), g::IndexFormat::Uint32),
         };
-        Indices { buffer: self.buffer(data, g::BufferUsages::INDEX), format, first: 0, count: list.len() as u32 }
+        Indices { buffer: self.mesh_buffer(data, g::BufferUsages::INDEX), format, first: 0, count: list.len() as u32 }
     }
 
     fn stream(&self, e: &Extra, instanced: bool) -> (String, Stream) {
@@ -326,7 +332,7 @@ impl Renderer {
         let (woven, base, index) = match place {
             Some(p) => (p.vertices.0.clone(), p.vertices.1, Indices { first: p.indices.1, count, ..p.indices.0.clone() }),
             None => (
-                self.buffer(bytemuck::cast_slice(&s.vertices), g::BufferUsages::VERTEX),
+                self.mesh_buffer(bytemuck::cast_slice(&s.vertices), g::BufferUsages::VERTEX),
                 0,
                 self.indices(&s.indices),
             ),
@@ -358,7 +364,7 @@ impl Renderer {
     fn coach(&self, s: &CoachGeometry) -> Geometry {
         let names = [("position", 3), ("uv", 2), ("normal", 3), ("color", 3), ("railFinish", 4), ("railSlide", 2)];
         Geometry {
-            woven: self.buffer(bytemuck::cast_slice(&s.vertices), g::BufferUsages::VERTEX | g::BufferUsages::COPY_DST),
+            woven: self.mesh_buffer(bytemuck::cast_slice(&s.vertices), PLACES),
             layout: &COACH,
             base: 0,
             attributes: names.into_iter().map(|(n, c)| (n.into(), c)).collect(),
@@ -711,6 +717,7 @@ impl Renderer {
     /// 지금 아무것도 쓰지 않는 재질과 그 텍스처를 놓는다. 다음에 쓰면 다시 올린다. 메모리가 모자랄 때만
     /// 부른다: 역마다 같은 재질을 다시 올리는 일이 더 든다.
     pub fn spare(&mut self) {
+        self.starve();
         self.drop_unused(|_| true);
         self.sweep_pictures();
     }
@@ -835,7 +842,7 @@ impl SceneSink for Renderer {
             }
             instances.extend_from_slice(&d.instances);
         }
-        let vertices = self.buffer(bytemuck::cast_slice(&vertices), g::BufferUsages::VERTEX);
+        let vertices = self.mesh_buffer(bytemuck::cast_slice(&vertices), g::BufferUsages::VERTEX);
         let indices = self.indices(&indices);
         let shared = self.buffer(bytemuck::cast_slice(&instances), PLACES);
 
@@ -863,6 +870,9 @@ impl SceneSink for Renderer {
                         Shape::Standard(s) => (self.solid(s, place), Arc::downgrade(&(s.clone() as Arc<dyn Any + Send + Sync>))),
                         Shape::Coach(s) => (self.coach(s), Arc::downgrade(&(s.clone() as Arc<dyn Any + Send + Sync>))),
                     };
+                    if let (Some(t), Shape::Coach(s)) = (&mut self.tracer, &d.shape) {
+                        t.board(id, &s.vertices);
+                    }
                     self.geometry.insert(id, made);
                     self.native.shapes.insert(key, Solid { id, users: 1, _pin: pin });
                     id
@@ -888,6 +898,10 @@ impl SceneSink for Renderer {
                     let rows = Self::weights(&d.morph_weights, targets, relative);
                     texture::table(&self.gpu.device, &self.gpu.queue, [targets as u32 + 1, count, 1], g::TextureFormat::R32Float, &rows)
                 });
+                // 정점을 스스로 배치하거나 자세가 있는 것은 광선이 쓰지 않는다.
+                if let Some(t) = self.tracer.as_mut().filter(|_| !own && self.materials[&surface].kind != "ShaderMaterial") {
+                    t.place(id, bytemuck::cast_slice(&d.instances));
+                }
                 let record = Instances {
                     data: vec![],
                     buffer,
@@ -970,6 +984,9 @@ impl SceneSink for Renderer {
             if let Some(moves) = &mut self.moves {
                 moves.drop_draw(p.id);
             }
+            if let Some(t) = &mut self.tracer {
+                t.forget(p.id);
+            }
             self.draws.remove(&p.id);
             if self.instances.remove(&p.id).is_some_and(|i| i.morph.is_some() || i.poses.is_some()) {
                 posed.push(p.id);
@@ -1040,9 +1057,13 @@ impl SceneSink for Renderer {
     }
 
     fn write_vertices(&mut self, id: ModelId, draw: usize, first: usize, vertices: &[CoachVertex]) {
-        let Some(shape) = self.part(id, draw).and_then(|id| self.draws.get(&id)).and_then(|d| self.geometry.get(&d.geometry)) else {
+        let geometry = self.part(id, draw).and_then(|id| self.draws.get(&id)).map(|d| d.geometry);
+        let Some((geometry, shape)) = geometry.and_then(|id| Some((id, self.geometry.get(&id)?))) else {
             return;
         };
+        if let Some(t) = &mut self.tracer {
+            t.stir(geometry);
+        }
         self.uploads.push(&shape.woven, (first * size_of::<CoachVertex>()) as u64, bytemuck::cast_slice(vertices));
     }
 
@@ -1057,6 +1078,9 @@ impl SceneSink for Renderer {
         assert!(first + instances.len() <= i.capacity as usize, "인스턴스가 처음 개수를 넘습니다.");
         if let Some(moves) = &mut self.moves {
             moves.keep(&self.gpu.device, &mut self.uploads, part, i);
+        }
+        if let Some(t) = &mut self.tracer {
+            t.move_to(part, first, bytemuck::cast_slice(instances));
         }
         let at = (i.first as usize + first) * size_of::<Instance>();
         self.uploads.push(&i.buffer, at as u64, bytemuck::cast_slice(instances));

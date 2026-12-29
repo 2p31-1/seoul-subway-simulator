@@ -136,12 +136,14 @@ struct Choices {
     /// 앱의 촬영에서만 듣는다.
     #[allow(dead_code)]
     upscale: Option<String>,
+    /// 구석의 그늘에 광선을 더한다. 하드웨어가 없으면 `--soft-rays`도 준다.
+    rays: bool,
     passengers: bool,
     wipers: bool,
 }
 impl Default for Choices {
     fn default() -> Self {
-        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true, wipers: true, shade: None, soft: None, skin: false, mirror: false, hdr: false, shafts: false, blur: false, motion: false, upscale: None }
+        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true, wipers: true, shade: None, soft: None, skin: false, mirror: false, hdr: false, shafts: false, blur: false, motion: false, upscale: None, rays: false }
     }
 }
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
@@ -565,6 +567,7 @@ fn capture(args: &[String], public: &Path) -> Result<(), String> {
     renderer.skin = pose.prefs.skin;
     renderer.shafts = pose.prefs.shafts;
     renderer.blur = pose.prefs.blur;
+    renderer.rays = pose.prefs.rays;
     (renderer.motion, renderer.motion_shown) = (pose.prefs.motion, pose.prefs.motion);
     let start = Instant::now();
     let mut posed = Posed::open(&pose, size[0] as f64 / size[1] as f64, &mut renderer)?;
