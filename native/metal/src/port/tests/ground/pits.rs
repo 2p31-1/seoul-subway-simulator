@@ -232,8 +232,8 @@ fn sizes() {
     }
 }
 
-/// 광운대 계단의 디딤판 위, 승강장 바닥 밑에 땅이나 자갈이 없어야 한다. 구멍의 자리(`pits`)가 아니라 역 모형에 놓인
-/// 디딤판(`platform_exits`)의 세계 좌표에서 본다. 1호선과 망우선은 어느 장면에서나 두 모형을 함께 지으므로, 한 노선에서
+/// 광운대 계단의 디딤판 위, 승강장 바닥 밑에 땅이나 자갈이 없고, 계단 속에 전철주가 서지 않아야 한다. 구멍의
+/// 자리(`pits`)가 아니라 역 모형에 놓인 디딤판(`platform_exits`)의 세계 좌표에서 본다. 1호선과 망우선은 어느 장면에서나 두 모형을 함께 지으므로, 한 노선에서
 /// 찾은 계단을 모든 계통의 두 방향 장면에서 확인한다.
 #[test]
 fn nothing_covers_the_stairs_of_gwangun() {
@@ -247,6 +247,10 @@ fn nothing_covers_the_stairs_of_gwangun() {
     const LANDING: f64 = 0.35;
     /// 발치 너머 통로의 길이와, 거기서 비어 있어야 하는 높이.
     const PASSAGE: [f64; 2] = [2.4, 2.];
+    /// 승강장 바닥 밑에서 이만큼 위까지 한 면으로 뻗은 것은 기둥이다. 난간과 디딤판, 계단의 벽은 이보다 낮다.
+    const POST: f64 = 2.5;
+    /// 디딤판의 한 점에서 기둥의 면까지. 점의 간격은 좌우 0.4 m 남짓이고 전철주의 굵기는 0.3 m쯤이다.
+    const NEAR: f64 = 0.2;
     let kit = Surfaces::open();
     load_seoul_trees(&kit);
     // 장면마다 계단이 놓인 자리 둘레의 땅과 선로. 줄기에 붙인 땅은 마지막 것만 남으므로 한 장면씩 짓는다.
@@ -256,7 +260,8 @@ fn nothing_covers_the_stairs_of_gwangun() {
     for (key, dir) in ["K1", "K1S", "K1D", "KfG"].into_iter().flat_map(|key| [(key, 1.), (key, -1.)]) {
         let (c, land) = land(key, dir);
         let st = c.stations.iter().find(|s| s.stop.name == NAME).unwrap();
-        drop(Station::new(&c, &kit, st, &FILES.net));
+        // 전철주는 역의 모형에 들어 있고, 함께 짓는 상대 노선의 모형도 여기에 붙는다.
+        let station = Station::new(&c, &kit, st, &FILES.net);
         let down: Vec<PlatformExit> = platform_exits(&c, st).iter().copied().filter(|e| e.end_y < e.y - 4.).collect();
         assert!(!down.is_empty(), "{key} {dir:+}: 내려가는 계단을 찾지 못함");
         for PlatformExit { d, x, y, end_d, end_x, end_y, width, .. } in down {
@@ -302,13 +307,16 @@ fn nothing_covers_the_stairs_of_gwangun() {
             let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
             put("선로", whole(Built::new(&track_section(&c, &kit, a, z).model)));
         }
+        // 역의 모형에는 디딤판과 벽, 난간도 들어 있어 기둥만 견준다.
+        let tall = |t: &[[f64; 3]; 3]| t.iter().map(|p| p[1]).fold(f64::NEG_INFINITY, f64::max) - t.iter().map(|p| p[1]).fold(f64::INFINITY, f64::min) > POST;
+        put("역의 기둥", whole(Built::new(&station.model)).into_iter().filter(tall).collect());
         let (u, v) = ((here.x / 250.).floor() as i32, (here.z / 250.).floor() as i32);
         for cell in (u - 1..=u + 1).flat_map(|i| (v - 1..=v + 1).map(move |j| (i, j))) {
             let b = Batch::new(&c, &kit, "");
             land.sidetracks(&b, cell);
             put("옆 선로", whole(Built::new(&b.finish())));
         }
-        for what in ["땅", "선로"] {
+        for what in ["땅", "선로", "역의 기둥"] {
             assert!(parts.iter().any(|(kind, list)| *kind == what && !list.is_empty()), "{key} {dir:+}: 견줄 {what}이 없음");
         }
         scenes.push((format!("{key} {dir:+}"), parts));
@@ -320,9 +328,22 @@ fn nothing_covers_the_stairs_of_gwangun() {
     let (mut covered, mut seen) = (BTreeMap::new(), 0);
     for (scene, parts) in &scenes {
         for (from, _, points) in &flights {
+            let floor = points[0][3];
             for &[x, z, low, high] in points {
                 seen += 1;
+                // 발치 너머의 통로는 승강장 밑이라 그 위에 기둥이 서도 된다.
+                let flight = high > floor - 0.5;
                 for (what, list) in parts {
+                    // 기둥은 곧게 서서 `height`에 걸리지 않으므로, 바닥 밑에서 바닥 위로 뻗은 면이 가까운지 본다.
+                    let posts = list.iter().filter(|t| flight && t.iter().any(|p| p[1] < high) && t.iter().any(|p| p[1] > high + POST));
+                    let near = posts.filter(|t| t.iter().any(|p| (p[0] - x).hypot(p[2] - z) < NEAR)).count();
+                    if near > 0 {
+                        let e = covered.entry(format!("{scene} 장면, {from}의 계단: {what}에 선 기둥")).or_insert((0, 0f64));
+                        *e = (e.0 + 1, e.1.max(high + POST - low + LANDING));
+                    }
+                    if *what == "역의 기둥" {
+                        continue;
+                    }
                     for y in list.iter().filter_map(|t| height(t, x, z)).filter(|y| *y > low && *y < high) {
                         let e = covered.entry(format!("{scene} 장면, {from}의 계단: {what}")).or_insert((0, 0f64));
                         *e = (e.0 + 1, e.1.max(y - low + LANDING));

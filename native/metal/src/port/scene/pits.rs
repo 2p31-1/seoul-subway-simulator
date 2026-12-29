@@ -120,9 +120,8 @@ pub fn platforms(c: &Course, st: &Platform) -> Vec<[f64; 2]> {
     }
 }
 
-/// 계단이 지나는 구멍. 승강장마다 하나씩이다.
-fn well_pits(c: &Course, st: &Platform, spans: &[[f64; 2]]) -> Vec<Pit> {
-    let f = c.line.train.floor - 0.026;
+/// 계단이 지나는 구멍의 앞뒤 끝과 좌우 끝. 승강장마다 하나씩이다.
+fn well_spans(c: &Course, st: &Platform, spans: &[[f64; 2]]) -> Vec<[[f64; 2]; 2]> {
     // The foot of the stairs needs a little more.
     let back = if stairs_way(c, st) < 0. { 0.2 } else { 0. };
     let mut out = vec![];
@@ -130,10 +129,20 @@ fn well_pits(c: &Course, st: &Platform, spans: &[[f64; 2]]) -> Vec<Pit> {
         for &[left, right] in spans {
             let x = well.x.unwrap_or_else(|| well_centre(c, st, left, right));
             let half = js::max(well.half, STAIR_HALF);
-            out.push(Pit::new(c, [well.d - well.run - back, well.d + well.run + 0.2 - back], [x - half, x + half], f - UNDERPASS_DROP - 0.2, f64::INFINITY));
+            out.push([[well.d - well.run - back, well.d + well.run + 0.2 - back], [x - half, x + half]]);
         }
     }
     out
+}
+fn well_pits(c: &Course, st: &Platform, spans: &[[f64; 2]]) -> Vec<Pit> {
+    let f = c.line.train.floor - 0.026;
+    let pit = |[along, across]: [[f64; 2]; 2]| Pit::new(c, along, across, f - UNDERPASS_DROP - 0.2, f64::INFINITY);
+    well_spans(c, st, spans).into_iter().map(pit).collect()
+}
+/// `d`에서 `x`만큼 옆에 선 것이 이 역의 내려가는 계단에 걸리는가. `room`은 그것의 반너비다. 땅을 파는 자리와 같은 표에서 본다.
+pub fn in_stairs(c: &Course, st: &Platform, d: f64, x: f64, room: f64) -> bool {
+    let within = |at: f64, [from, to]: [f64; 2]| at > from - room && at < to + room;
+    well_spans(c, st, &platforms(c, st)).into_iter().any(|[along, across]| within(d, along) && within(x, across))
 }
 
 /// The holes of all stations where the land is higher than the foot of the

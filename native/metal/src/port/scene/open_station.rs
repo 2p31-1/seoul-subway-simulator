@@ -94,7 +94,9 @@ use super::stations::incheon2::{incheon2, incheon2_station};
 use super::stations::dobongsan::{dobongsan_chord, dobongsan_inset, dobongsan_station};
 use super::stations::line2_campus::{campus_doorway, campus_leaf, gap_pill, campus_pane, campus_platforms, campus_poster};
 use super::stations::line2_elevated::line_two_elevated;
-use super::stations::neighbour::{bridge_span, clear_span, hall_aprons, hall_sides, hoegi_aprons, hoegi_beside, neighbour_roads, neighbours};
+use super::stations::neighbour::{bridge_span, clear_span, hall_aprons, hall_sides, hoegi_aprons, hoegi_beside, mains_beside, neighbour_roads, neighbours, road_beside};
+use super::off_tracks::on_siding;
+use super::pits::in_stairs;
 use super::stations::panel_walls::{battens, panel_wall, panelled};
 use super::stations::pungsan::{pungsan, stone_walls};
 use super::ballast::ballast;
@@ -4966,6 +4968,25 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
 fn green_roof_height(lo: f64, hi: f64, x: f64) -> f64 {
     if js::abs(x - (lo + hi) / 2.) > 8. { 6.64 } else { 8.31 }
 }
+/// 문형의 바깥 기둥이 설 자리. 승강장 바로 뒤에 측선이 붙어 있으면 `support`가 기둥을 가장 가까운 빈자리로 옮기는데, 그
+/// 자리가 승강장 가운데로 내려가는 계단 속일 때가 있다(광운대의 망우선 승강장과 측선 425374187). 그때는 `side` 쪽 바깥에서
+/// 측선 너머의 첫 빈자리를 고르고, 빔이 측선을 건넌다. 그 자리에 실제로 기둥이 서는지는 확인하지 못한 추정이다.
+pub(super) fn off_stairs(c: &Course, st: &Platform, d: f64, x: f64, side: f64) -> f64 {
+    /// `support`가 빈자리를 찾는 걸음과, 찾는 거리.
+    const STEP: f64 = 0.25;
+    const REACH: f64 = 40.;
+    /// 기초의 반너비와 여유.
+    const ROOM: f64 = 0.45;
+    if WEB_LOOK || !on_siding(c, d, x) {
+        return x;
+    }
+    let first = |way: f64, free: &dyn Fn(f64) -> bool| js::through(1., REACH, 1.).map(|k| x + way * k * STEP).find(|at| free(*at));
+    let inner = first(-side, &|at| !on_siding(c, d, at));
+    if !inner.is_some_and(|at| in_stairs(c, st, d, at, ROOM)) {
+        return x;
+    }
+    first(side, &|at| !on_siding(c, d, at) && road_beside(c, d, at).is_none() && mains_beside(c, d, at).is_none()).unwrap_or(x)
+}
 pub(super) fn catenary(b: &Batch, st: &Platform, left: f64, right: f64, hub: bool, arch: bool, dome: Option<&SuinRoof>) {
     catenary_beside(b, st, left, right, hub, arch, dome, &|_| vec![])
 }
@@ -5080,9 +5101,10 @@ pub(super) fn catenary_beside(
             if !hub && !arch && !js::truthy(vault) && dome.is_none() {
                 // At Cheonmasan the masts stand behind the panelled walls (636).
                 let out = if c.line.code.starts_with("Kf") && st.stop.code == "P129" { 0.75 } else { 0. };
+                let (min, max) = (off_stairs(c, st, d, min - out, -1.), off_stairs(c, st, d, max + out, 1.));
                 match flights(d) {
-                    stairs if stairs.is_empty() => support(b, d, &roads, min - out, max + out),
-                    stairs => support_beside(b, d, &roads, min - out, max + out, &stairs, FLIGHT_ROOM),
+                    stairs if stairs.is_empty() => support(b, d, &roads, min, max),
+                    stairs => support_beside(b, d, &roads, min, max, &stairs, FLIGHT_ROOM),
                 }
                 return;
             }

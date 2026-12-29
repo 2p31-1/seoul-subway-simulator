@@ -59,7 +59,7 @@ use crate::scene::wayside::cross_section;
 use crate::scene::gaehwa;
 use crate::scene::geometry::*;
 use crate::scene::open_concrete;
-use crate::scene::open_station::{Apron, catenary_beside, lay_deck, overpass, stairs, unlisted, well_centre, window_wall};
+use crate::scene::open_station::{Apron, catenary_beside, lay_deck, off_stairs, overpass, stairs, unlisted, well_centre, window_wall};
 use crate::scene::other_lines::stop_level;
 use crate::scene::platform_access::{below_concourse, boarded, served, stairs_way};
 use crate::scene::platform_details::{PlatformDetails, platform_details};
@@ -3166,6 +3166,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let roads = [0., gap, siding, gap - siding];
         let left = js::min(lo, js::min_of(roads.iter().map(|x| x - 2.61)));
         let right = js::max(hi, js::max_of(roads.iter().map(|x| x + 2.61)));
+        let (left, right) = (off_stairs(c, st, d, left, -1.), off_stairs(c, st, d, right, 1.));
         match beside(d) {
             stairs if stairs.is_empty() => support(b, d, &roads, left, right),
             stairs => support_beside(b, d, &roads, left, right, &stairs, FLIGHT_ROOM),

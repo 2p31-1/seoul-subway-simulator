@@ -1177,6 +1177,10 @@ impl Ground {
         let y = self.ground(x, z) - at(1);
         y > -0.64 && (y < MASKED || inside > SKY)
     }
+    /// 승강장에서 내려가는 계단이나 굴 어귀의 구멍 위인가. 대합실은 지붕 위에 땅이 덮이므로 세지 않는다.
+    fn over_stairs(&self, x: f64, z: f64) -> bool {
+        self.pits.iter().any(|pit| pit.roof().is_none() && pit.holds(x, z))
+    }
     /// The textured terrain of one tile, about its middle.
     pub fn mesh(&self, (i, j): Key) -> Geometry {
         let mut geometry = PlaneGeometry(&[SIZE, SIZE, 128., 128.]).rotate_x(-js::PI / 2.);
@@ -2122,10 +2126,14 @@ impl SeoulLand {
             !next().any(blocked) || !led_on(&self.course, &map, row, end, &|d| road_axes(&self.course, d, false))
         })
     }
-    /// 옆 선로의 둑이 `level`까지 덮어도 되는 자리인가. 길과 물, 그보다 낮은 선로를 덮지 않는다.
+    /// 옆 선로의 둑이 `level`까지 덮어도 되는 자리인가. 길과 물, 그보다 낮은 선로, 승강장 밑의 계단을 덮지 않는다.
+    /// 광운대에서는 망우선 승강장에 붙은 측선(425374187)의 자갈 비탈이 그 승강장의 계단 속으로 내려왔다.
     fn open_to_bank(&self, x: f64, z: f64, level: f64) -> bool {
         // 침목의 반너비에 자갈의 어깨를 더한 값이다.
         const TRACK: f64 = 1.7;
+        if self.surface.over_stairs(x, z) {
+            return false;
+        }
         let main = self.envelope.adjacent(x, z);
         if main.distance < TRACK + 0.7 && level > main.height - 0.45 {
             return false;
