@@ -30,6 +30,7 @@ use seoul_port::{
     seoul::environment::{Preferences, Quality, environmental_start},
     session::Pick,
     simulation::{self, Cause, Mode, Simulation},
+    stages::{self, Stage as Lap},
 };
 use seoul_render::{
     between::{self, Lack},
@@ -258,6 +259,7 @@ impl Job {
     }
     fn open(self, renderer: &mut Renderer) -> Result<Scenery, String> {
         let start = Instant::now();
+        stages::begin();
         let sim = match self.saved {
             Some(sim) => *sim,
             None => {
@@ -272,11 +274,16 @@ impl Job {
         let opened = start.elapsed();
         world.render(&sim, &self.preferences, self.now, 0., false, renderer);
         let built = start.elapsed();
-        renderer.settle();
+        stages::time(Lap::Upload, || renderer.settle());
         // The first picture waits for the shaders it needs. The others are
         // still being made behind it.
-        draw(renderer, &mut world, &sim, self.preferences.quality, &self.preferences, &self.upscale, self.step, &self.window);
-        renderer.wait();
+        stages::time(Lap::Draw, || {
+            draw(renderer, &mut world, &sim, self.preferences.quality, &self.preferences, &self.upscale, self.step, &self.window);
+            renderer.wait();
+        });
+        if let Some(table) = stages::report() {
+            eprintln!("{table}");
+        }
         let took = [opened, built, start.elapsed()];
         Ok((Box::new(world), took))
     }

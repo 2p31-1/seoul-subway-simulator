@@ -6,6 +6,7 @@ use crate::course::Course;
 use crate::lines::Network;
 use crate::material::Surfaces;
 use crate::model::Model;
+use crate::stages::{self, Stage as Step};
 use crate::scene::bridges::spans;
 use crate::scene::cityscape::{self, City};
 use crate::scene::concourse::Upstairs;
@@ -114,7 +115,15 @@ pub struct Workshop {
 pub type Queue = Builder<Key, Job, Piece>;
 impl Workshop {
     pub fn open(self: Arc<Self>, threads: usize) -> Queue {
-        Builder::new(threads, move |key, job| self.make(key, job))
+        Builder::new(threads, move |key: Key, job| {
+            let step = match key {
+                Key::Section(_) | Key::Bridge(_) => Step::Track,
+                Key::Station(_) | Key::Hall(_) => Step::Station,
+                Key::Plot(_) => Step::Terrain,
+                Key::Town(_) => Step::Town,
+            };
+            stages::time(step, || self.make(key, job))
+        })
     }
     pub fn make(&self, key: Key, job: Job) -> Piece {
         let piece = self.build(key, job);

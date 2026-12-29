@@ -46,6 +46,7 @@ use self::stroll::{HURRY, PACE};
 use self::trains::OtherTrains;
 use self::view::{Mode, Post, View};
 use self::work::{Job, Key, Piece, Queue, Rank, Section, Workshop};
+use crate::stages::{self, Stage as Step};
 use super::adaptive::ResolutionPolicy;
 use super::airport_stations::airport_light;
 use super::bridges::spans;
@@ -301,38 +302,41 @@ impl RailWorld {
         // fixed order there, so they get their places when they are shown.
         kit.order_by_draws(true);
         let (own, other, dispatch, blocks, ground, timetable, across) = std::thread::scope(|s| {
-            let own = s.spawn(|| Player::assemble(c, &kit, sim, net));
-            let other = s.spawn(|| OtherTrains::assemble(c, &kit));
+            let own = s.spawn(|| stages::time(Step::Train, || Player::assemble(c, &kit, sim, net)));
+            let other = s.spawn(|| stages::time(Step::Train, || OtherTrains::assemble(c, &kit)));
             let metro = matches!(c.line.code.as_bytes(), [b'K', b'2'..=b'8', ..]);
             let dispatch = s.spawn(move || metro.then(|| dispatch(sim, net)));
-            let blocks = s.spawn(Blocks::load);
+            let blocks = s.spawn(|| stages::time(Step::Read, Blocks::load));
             let timetable = s.spawn(|| free_timetable(&sim.plan, c, net, |f| read(&format!("data/{f}")).ok()));
             let across = s.spawn(|| Across::open(c, net, |f| read(&format!("data/{f}")).ok()));
             // 옆 노선과 갈라지는 노선의 선형은 간격 검사와 땅이 차례로 찾는다. 기다리지 않게 함께 만들기 시작한다.
             for beside in [&map.track.others, &map.track.fork].into_iter().flatten() {
-                s.spawn(|| beside.courses().len());
+                s.spawn(|| stages::time(Step::Track, || beside.courses().len()));
             }
             // 땅을 깎고, 첫 화면의 신호기를 세우며 차례로 기다리던 것. 땅을 묻지 않는 값이라 옆
             // 노선을 기다리는 동안 셈한다.
             early(s, || {
-                own_sides(&map, 0.);
+                stages::time(Step::Terrain, || own_sides(&map, 0.));
             });
-            early(s, || places::warm(&map));
-            let envelope = s.spawn(|| Arc::new(Clearance::new(&map)));
+            early(s, || stages::time(Step::Track, || places::warm(&map)));
+            let envelope = s.spawn(|| stages::time(Step::Track, || Arc::new(Clearance::new(&map))));
             fn done<T>(thread: std::thread::ScopedJoinHandle<T>) -> T {
                 thread.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
             }
-            let ground = Grounds::load_files().map(|(data, hills, power)| {
-                (SeoulLand::new(&map, &data, &done(envelope)), data, hills, power)
+            let ground = stages::time(Step::Read, Grounds::load_files).map(|(data, hills, power)| {
+                let envelope = done(envelope);
+                (stages::time(Step::Terrain, || SeoulLand::new(&map, &data, &envelope)), data, hills, power)
             });
             (done(own), done(other), done(dispatch), done(blocks), ground, done(timetable), done(across))
         });
         kit.order_by_draws(false);
+        let span = stages::during(Step::Terrain);
         let ((land, data, hills, power), blocks) = (ground?, blocks?);
         land.attach_verges();
         land.attach_to(&course);
         let grounds = Grounds::new(&land, &kit, hills, power);
         let (floor, sky) = (grounds.clearance(), grounds.clone());
+        drop(span);
         let city = City::new(
             map,
             kit.clone(),
@@ -343,7 +347,7 @@ impl RailWorld {
             Box::new(move |b, x, z, tower| sky.skyline(b, x, z, tower)),
             park,
         )
-        .with_town(Town::open());
+        .with_town(stages::time(Step::Read, Town::open));
         let city = Arc::new(city);
         let roofs = Arc::downgrade(&city);
         land.set_roofs(move |x, z| roofs.upgrade().map_or(f64::NEG_INFINITY, |city| city.roof(x, z)));
@@ -353,15 +357,15 @@ impl RailWorld {
         let planes = model.draws.iter().take(model.draws.len() - 2).map(|d| d.visible).collect();
         let water = sink.insert(model);
 
-        let mut player = Player::new(own, &kit, sink, dispatch);
-        player.prepare();
+        let mut player = stages::time(Step::Train, || Player::new(own, &kit, sink, dispatch));
+        stages::time(Step::Train, || player.prepare());
         let windscreen = player.windscreen();
         // The threads of the workshop make materials in any order.
         kit.order_by_draws(true);
         let workshop = Arc::new(Workshop { course: course.clone(), kit: kit.clone(), net: net.clone(), grounds: grounds.clone(), city: city.clone() });
         let mut out = Self {
             view: View::new(c, mode, aspect),
-            others: OtherTrains::new(other, c, &kit, sink, [sim.position, sim.elapsed], timetable),
+            others: stages::time(Step::Train, || OtherTrains::new(other, c, &kit, sink, [sim.position, sim.elapsed], timetable)),
             player,
             lighting: Lighting::default(),
             cab_light: [0.; 3],

@@ -26,6 +26,7 @@ pub mod seoul;
 pub mod session;
 pub mod simulation;
 pub mod spread;
+pub mod stages;
 pub mod stain;
 pub mod steady;
 pub mod texture;

@@ -19,6 +19,7 @@ use seoul_port::{
     material::{Change, Mat, Surfaces, mat},
     model::{CoachGeometry, CoachVertex, Instance, LateTextures, Model, ModelId, Range, SceneSink, Shape, Topology},
     scene::open_concrete::skyward,
+    stages,
     texture as port,
 };
 use std::{
@@ -828,6 +829,7 @@ impl SceneSink for Renderer {
     }
 
     fn insert(&mut self, model: Model) -> ModelId {
+        let _span = stages::during(stages::Stage::Upload);
         self.sync_surfaces();
         let address = |s: &Shape| match s {
             Shape::Standard(g) => Arc::as_ptr(g) as usize,
