@@ -141,6 +141,13 @@ impl On {
         let [first, last] = self.row.taper;
         js::min(1. - smoothstep(0., first, self.from - d), 1. - smoothstep(0., last, d - self.to))
     }
+    /// `c`의 `a`부터 `z`까지가 비키는 완행이 대피선으로 드나드는 끝에 걸치는가. 그 밖에서는 두 선형이 같으므로 이 토막도
+    /// 줄기에서 짓는다. 완행의 선형에서 지으면 대피선이 벌어지기 시작한 데서 안쪽 본선이 빠지고, 토막이 바뀌는 자리에서
+    /// 레일이 끊긴다.
+    fn enters_refuge(&self, c: &Course, a: f64, z: f64) -> bool {
+        let refuge = self.one_stop && self.course.line.code == c.line.code && map::l1::on_mapped_refuge(self.row);
+        refuge && z > self.from && a < self.to
+    }
     /// 달리는 선로와 반대 선로. 줄기의 배치 좌표.
     fn roads(&self, d: f64) -> [f64; 2] {
         self.roads_at(self.at(d))
@@ -413,7 +420,7 @@ impl Home {
                 home = next;
                 continue;
             }
-            let whole = |on: &&On| on.weight(from) == 1. && on.weight(to) == 1.;
+            let whole = |on: &&On| on.weight(from) == 1. && on.weight(to) == 1. || on.enters_refuge(&c, from, to);
             let Some(on) = c.track.trunks.iter().find(whole) else { return home };
             let own_road = js::through(from, to, 10.).into_iter().chain([to]).all(|d| on.roads(d)[0] == 0.);
             if !own_road && !common(&c, from, to) {

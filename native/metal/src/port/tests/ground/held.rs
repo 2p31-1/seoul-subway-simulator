@@ -4,12 +4,13 @@
 use super::{db, land_of};
 use seoul_port::course::Course;
 use seoul_port::scene::land::Surface;
-use seoul_port::scene::way::gap_at;
+use seoul_port::scene::way::{common, gap_at};
+use seoul_port::scene::yard_joins::{join_offset, joins_between};
 use seoul_port::seoul::city;
-use seoul_port::seoul::map::l1::held_stances;
+use seoul_port::seoul::map::l1::{Stance, held_ends, held_stances};
 use seoul_port::seoul::network::departure;
 use seoul_port::seoul::service::{Booking, read_runs, runs_file};
-use seoul_port::seoul::trunk::on_trunk;
+use seoul_port::seoul::trunk::{Home, on_trunk};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -67,6 +68,85 @@ fn a_local_on_a_refuge_road_has_its_rails_on_the_ground() {
                 for (name, list) in [("레일 없음", bare), ("땅에 묻힘", buried)] {
                     if let (Some(a), Some(z)) = (list.first(), list.last()) {
                         bad.push(format!("{what} {name} {a:+.0}~{z:+.0} m 안의 {}점", list.len()));
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(seen.len(), 6, "{seen:?}");
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// 대피선으로 드나드는 두 끝에서도 완행이 레일 위를 달린다. 본선 가까이에서는 이음이 레일을 놓는다. 선로 토막은 모두 줄기에서
+/// 짓고, 첨단은 표의 대피선이 본선에 닿는 자리에 있다.
+#[test]
+fn a_local_goes_onto_a_refuge_road_along_its_points() {
+    /// 토막의 길이(scene/world/stream.rs의 `SECTION`).
+    const SECTION: f64 = 60.;
+    /// 조각이 가려져 이음만 있는 거리. 여기서는 레일이 열차 밑에 꼭 맞아야 한다.
+    const CLOSE: f64 = 4.;
+    let db = db();
+    let names: Vec<String> = db.route("K1S").stops.iter().map(|s| s.name.clone()).collect();
+    let stops: Vec<&str> = names.iter().map(String::as_str).collect();
+    let (mut seen, mut bad) = (HashSet::new(), vec![]);
+    for day in [0., 1.] {
+        let runs = read_runs(&city::read(&format!("data/{}", runs_file("K1S", day))).unwrap(), "K1S").unwrap();
+        for run in runs.iter().filter(|r| r.key == "K1S") {
+            let held = held_stances("K1S", &stops, run).into_iter().filter(|s| s.name != "수원");
+            let fresh: Vec<Stance> = held.filter(|s| seen.insert((s.name, s.down))).collect();
+            if fresh.is_empty() {
+                continue;
+            }
+            let booking = Booking { run: run.clone(), day, at: 0, runs: runs.clone() };
+            let (plan, tracks) = departure(&db, "K1S", run.calls[0].station as usize, run.dir, Some(&booking), None);
+            let c = Arc::new(Course::new(&plan.line, run.dir, &tracks));
+            let (land, own) = (land_of(&c), c.map());
+            for stance in fresh {
+                let what = format!("{} {}", stance.name, run.number);
+                let st = c.stations.iter().find(|s| s.stop.name == stance.name).unwrap();
+                let (mut count, mut off, mut apart, mut on_it) = (0, vec![], vec![], None);
+                for t in (0..).map(|i| f64::from(i) * 2. - REACH).take_while(|t| *t <= REACH) {
+                    let d = st.d + t;
+                    let at = if run.dir > 0. { d } else { c.length - d };
+                    let Some((on, _)) = on_trunk(&own.track.trunks, at).filter(|(on, w)| *w == 1. && on.one_stop()) else { continue };
+                    let (trunk, there) = (&on.course, on.at(at));
+                    on_it = Some(trunk.clone());
+                    let (p, q) = (c.frame(d), trunk.frame(there));
+                    let x = q.flat((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * trunk.layout_sign(there);
+                    let away = (x - if stance.down { 0. } else { gap_at(trunk, there) }).abs();
+                    // 텅레일의 끝에서는 두 선로가 이만큼 붙어 있다.
+                    if away < 0.05 {
+                        continue;
+                    }
+                    let n = (d / SECTION).floor();
+                    if !Arc::ptr_eq(&Home::of(&c, n * SECTION, (n + 1.) * SECTION, common).course, trunk) {
+                        apart.push(t);
+                    }
+                    if away > APART {
+                        continue;
+                    }
+                    count += 1;
+                    let joins = joins_between(trunk, there, there + 0.01);
+                    let near = joins.iter().map(|j| (join_offset(j, there) - x).abs()).fold(f64::INFINITY, f64::min);
+                    let room = if away < CLOSE { 0.2 } else { 0.6 };
+                    if near > room && (away < CLOSE || !land.siding_drawn([p.x, p.z], [p.y - 0.15, p.y + 0.15], 0.8)) {
+                        off.push(t);
+                    }
+                }
+                println!("{what}: {count}점, 레일에서 벗어남 {off:?}, 완행의 선형에서 지음 {apart:?}");
+                assert!(count > 40, "{what}: {count}");
+                for (name, list) in [("레일에서 벗어남", off), ("줄기에서 짓지 않음", apart)] {
+                    if let (Some(a), Some(z)) = (list.first(), list.last()) {
+                        bad.push(format!("{what} {name} {a:+.0}~{z:+.0} m 안의 {}점", list.len()));
+                    }
+                }
+                let trunk = on_it.unwrap();
+                let home = trunk.stations.iter().find(|s| s.stop.name == stance.name).unwrap();
+                for side in [-1., 1.] {
+                    let [toe, _] = held_ends(&trunk, home, side, !stance.down, 1.7).unwrap();
+                    let ends = |j: &seoul_port::scene::yard_joins::Join| j.merges && [j.points[0], j.points[j.points.len() - 1]].iter().any(|p| (p[0] - toe).abs() < 1.);
+                    if !joins_between(&trunk, toe - 2., toe + 2.).iter().any(ends) {
+                        bad.push(format!("{what} {:+.0} m의 첨단에 분기기가 없음", toe - home.d));
                     }
                 }
             }

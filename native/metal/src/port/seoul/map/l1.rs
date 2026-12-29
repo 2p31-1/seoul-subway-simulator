@@ -161,6 +161,10 @@ fn held_up(c: &Course, d: f64) -> Pair {
 pub fn takes_refuge(row: &Shared) -> bool {
     HELD_ROADS.iter().map(|(road, _)| road).chain(&SUWON_HELD).any(|road| std::ptr::eq(road, row))
 }
+/// 그 가운데 줄기가 그리지 않아 지도의 측선과 이음(yard_joins.rs)이 레일을 놓는 것인가. 수원의 3번은 줄기가 그린다.
+pub fn on_mapped_refuge(row: &Shared) -> bool {
+    HELD_ROADS.iter().any(|(road, _)| std::ptr::eq(road, row))
+}
 /// 이 완행이 시각표에서 `name`에 서 있는 동안 뒤의 급행이 먼저 떠나는가.
 fn held_at(name: &str, stops: &[&str], run: &Run) -> bool {
     let here = |c: &&crate::seoul::service::Call| stops.get(c.station as usize) == Some(&name);
@@ -1421,6 +1425,10 @@ fn held_loops(c: &Course, d: f64) -> Option<Pair> {
 /// 줄기에서 `x`만큼 떨어진 자리가 그 대피선인가.
 pub fn on_held_loop(trunk: &Course, d: f64, x: f64) -> bool {
     held_loops(trunk, d).is_some_and(|roads| roads.iter().any(|road| js::abs(road - x) < 0.05))
+}
+/// 줄기에서 본 하행(`up`이면 상행)의 그 대피선.
+pub fn held_road(trunk: &Course, d: f64, up: bool) -> Option<f64> {
+    held_loops(trunk, d).map(|roads| roads[usize::from(up)])
 }
 /// 줄기의 역 `st`에서 `side` 쪽(하행으로 가는 쪽이 +1)으로 나갈 때 그 대피선이 본선에 다 붙는 첨단과, 두 선로가 `foul`보다
 /// 가까워지는 자리. `up`은 상행의 대피선이다. 그 방향에 대피선이 없는 역과 줄기가 아닌 선형에서는 없다.

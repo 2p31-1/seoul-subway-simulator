@@ -21,7 +21,7 @@ use crate::lines::{mix, smoothstep};
 use crate::material::{Mat, WEB_LOOK};
 use super::land::Yards;
 use super::other_lines::along_within;
-use crate::seoul::map::l1::open_roads;
+use crate::seoul::map::l1::{held_ends, held_road, open_roads};
 use crate::seoul::trunk::beside_view;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -141,7 +141,11 @@ pub fn loose_ends(c: &Course, map: &YardMap, i: i32, j: i32, near: f64, roads: &
             let (x, z) = if end { (piece.u, piece.v) } else { (piece.x, piece.z) };
             let others = except(around(map, x, z), row);
             if !others.is_empty() && !others.iter().any(|r| (map.shown)(*r).is_some()) {
-                out.push(([x, z], follow(c, map, row, &piece, end, mid.d, roads)));
+                out.push(([x, z], follow(c, map, row, &piece, end, false, mid.d, roads)));
+                // 평택 북쪽의 상행 대피선은 측선이 이어지는 마디에서 뒤쪽으로 갈라져 본선에 붙는다.
+                if let Ok(join) = follow(c, map, row, &piece, end, true, mid.d, roads) {
+                    out.push(([x, z], Ok(join)));
+                }
             }
         }
     }
@@ -159,7 +163,7 @@ pub fn led_on(c: &Course, map: &YardMap, row: [f64; 4], end: bool, roads: &dyn F
     if !roads(d).into_iter().any(|q| (q - own).abs() <= 17.) {
         return true;
     }
-    match follow(c, map, row, &piece, end, d, roads) {
+    match follow(c, map, row, &piece, end, false, d, roads) {
         Ok(join) => join.wired,
         Err(why) => why == "반대쪽 끝에서 이음" || why.starts_with("따로 만든 구내"),
     }
@@ -178,8 +182,39 @@ pub(super) fn beside(c: &Course, x: f64, z: f64, near: f64) -> [f64; 2] {
     let spot = project(c, x, z, near);
     [spot.d, spot.x]
 }
-/// 조각의 한쪽 끝에서 지도를 따라, 본선에 붙는 자리나 다시 그려지는 자리까지 간다.
-fn follow(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, near: f64, roads: &dyn Fn(f64) -> Vec<f64>) -> Result<Join, &'static str> {
+/// 급행을 먼저 보내는 완행이 드나드는 대피선이면, 본선으로 가는 이음의 마디를 그 열차가 달리는 자리로 바꾼 것. 지도의 마디와
+/// 16 m 텅레일로 이으면 첨단에서 열차가 레일에서 0.4~0.8 m 벗어난다. 첨단도 장내신호기가 재는 자리(`held_ends`)가 된다.
+fn onto_refuge(c: &Course, points: &[[f64; 2]], side: f64, heading: f64, roads: &dyn Fn(f64) -> Vec<f64>) -> Option<Vec<[f64; 2]>> {
+    /// 이보다 가까운 마디가 이어지는 데부터 같은 선로로 본다.
+    const CLOSE: f64 = 0.6;
+    /// 측선의 끝에서 표의 자리로 옮겨 가는 길이. 추정.
+    const EASE: f64 = 20.;
+    /// 마디를 노선의 거리로 고르게 놓는다. 한 대피선으로 모이는 두 이음이 같은 마디를 지나야 `own_part`가 하나만 그린다.
+    const STEP: f64 = 4.;
+    let ([blade, _], nodes) = points.split_last()?;
+    let (st, up) = (c.nearest(*blade), side > 0.);
+    if WEB_LOOK || (blade - st.d) * heading <= 0. || beside_view(c, *blade).is_some() {
+        return None;
+    }
+    let [toe, _] = held_ends(c, st, heading, up, 1.7)?;
+    let off = |p: &[f64; 2]| held_road(c, p[0], up).map_or(f64::INFINITY, |x| p[1] - x);
+    let first = nodes.len() - nodes.iter().rev().take_while(|p| js::abs(off(p)) < CLOSE).count();
+    let start = nodes.get(first)?;
+    let left = off(start);
+    let mut out = nodes[..=first].to_vec();
+    let mut n = js::ceil((start[0] * heading + STEP / 2.) / STEP);
+    while (toe * heading - n * STEP) > STEP / 2. {
+        let d = n * STEP * heading;
+        out.push([d, held_road(c, d, up)? + left * (1. - smoothstep(0., EASE, (d - start[0]) * heading))]);
+        n += 1.;
+    }
+    out.push([toe, outermost(roads(toe), side)]);
+    Some(out)
+}
+/// 조각의 한쪽 끝에서 지도를 따라, 본선에 붙는 자리나 다시 그려지는 자리까지 간다. `turned`면 그 끝에서 뒤로 갈라져
+/// 완행의 대피선으로 본선에 붙는 길만 찾는다.
+#[allow(clippy::too_many_arguments)]
+fn follow(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, turned: bool, near: f64, roads: &dyn Fn(f64) -> Vec<f64>) -> Result<Join, &'static str> {
     let (x, z, level) = if end { (piece.u, piece.v, piece.h) } else { (piece.x, piece.z, piece.y) };
     let start = project(c, x, z, near);
     if (level + 0.58 - start.y).abs() > 1.6 {
@@ -192,7 +227,7 @@ fn follow(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, near: f
     let first = here.iter().copied().fold(here[0], |p, q| if (q - start.x).abs() < (p - start.x).abs() { q } else { p });
     let side = js::sign(start.x - first);
     let back = if end { project(c, piece.x, piece.z, near) } else { project(c, piece.u, piece.v, near) };
-    let heading = js::sign(start.d - back.d);
+    let heading = js::sign(start.d - back.d) * if turned { -1. } else { 1. };
     // Only a siding outside of every road can be joined at the edge.
     if side == 0. || heading == 0. || here.iter().any(|q| (q - first) * side > 0.5) {
         return Err("본선 사이");
@@ -258,6 +293,11 @@ fn follow(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, near: f
     }
     if !done {
         return Err("너무 김");
+    }
+    match merges.then(|| onto_refuge(c, &points, side, heading, roads)).flatten() {
+        Some(refuge) => points = refuge,
+        None if turned => return Err("대피선이 아님"),
+        None => {}
     }
     // Two ends of the same stretch find each other. Keep the first.
     if !merges && heading < 0. {
