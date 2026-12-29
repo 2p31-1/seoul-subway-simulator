@@ -112,7 +112,7 @@ pub struct Memory {
     /// 마지막으로 보인 하늘과 그 위에 더한 하늘.
     pub(super) sky: Option<(u32, Option<u32>)>,
     pub(super) folding: Option<Fold>,
-    weather: Option<ModelId>,
+    pub(super) weather: Option<ModelId>,
 }
 
 impl Memory {

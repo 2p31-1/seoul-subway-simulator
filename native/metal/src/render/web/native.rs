@@ -1077,7 +1077,9 @@ impl SceneSink for Renderer {
         }
         self.forget_draws(&gone);
         self.forget_poses(&posed, &morphed);
-        if self.native.models.is_empty()
+        // 구름과 비의 모형은 장면을 비워도 남는다.
+        let weather = self.memory.weather.map(|id| id.0);
+        if self.native.models.keys().all(|id| Some(*id) == weather)
             && let Some(t) = &mut self.tracer
         {
             t.leave(&self.gpu.device);
