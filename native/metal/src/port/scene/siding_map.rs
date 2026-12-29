@@ -14,6 +14,9 @@ const TUNNEL: u16 = 8;
 const STOPS: [u16; 2] = [128, 256];
 /// 이보다 긴 다리는 옆 선로의 것이 아니라 따로 그리는 고가다. 기지 인입선(`siding_leads`)만 다르다.
 const LONGEST: f64 = 250.;
+/// `seoul-yards.bin`에도 든 짧은 다리의 두 끝(0.1 m): 남영 철교의 선로(OSM 380059556, scripts/seoul/yards.py의 `BRIDGES`). 1호선의
+/// 장면은 두 본선 사이의 이 선로를 구내의 토막으로만 그린다(`between_mains`). 여기서도 내면 본선이 없는 4호선의 장면에 두 벌이 놓인다.
+const IN_YARDS: [[[i32; 2]; 2]; 1] = [[[-6044, 27065], [-6047, 26746]]];
 
 /// 막힌 끝.
 #[derive(Clone, Copy, Debug)]
@@ -111,7 +114,7 @@ static MAP: LazyLock<SidingMap> = LazyLock::new(|| {
             let inward = [(next[0] - at[0]) / length, (next[1] - at[1]) / length];
             out.ends.entry(cell(at, 250.)).or_default().push(End { at, inward, stop });
         }
-        if flags & BRIDGE != 0 && (long(&points) <= LONGEST || kind != 0 && is_lead([points[0], points[last]])) {
+        if flags & BRIDGE != 0 && !IN_YARDS.contains(&[raw[0], raw[last]]) && (long(&points) <= LONGEST || kind != 0 && is_lead([points[0], points[last]])) {
             decks.push(([raw[0], raw[last]], points.clone()));
         }
         if flags & NO_WIRE != 0 {
@@ -332,6 +335,37 @@ mod tests {
         assert!(spans.windows(2).all(|s| s[0].0[2..] == s[1].0[..2] && s[0].1[1] == s[1].1[0]));
         assert_eq!((&spans[0].0[..2], &spans[2].0[2..], &spans[3].0[2..]), (&line[0][..], &line[1][..], &line[2][..]));
         assert!(spans[0].1[0] == 0. && (spans[3].1[1] - 1.).abs() < 1e-12);
+    }
+    /// 다리의 토막은 구내의 토막과 나란히 겹치지 않는다. 겹치면 한 선로가 두 벌 놓인다. 분기기에서 갈라지는 첫 칸은 일부만 가깝다.
+    #[test]
+    fn no_bridge_is_also_in_the_yards() {
+        const GRID: f64 = 40.;
+        let middle = |[x, z, u, v]: [f64; 4]| cell([(x + u) / 2., (z + v) / 2.], GRID);
+        let yards = crate::seoul::pack::yards();
+        let mut near: HashMap<Cell, Vec<[f64; 4]>> = HashMap::new();
+        yards.values().flat_map(|rows| rows.iter()).for_each(|row| near.entry(middle(*row)).or_default().push(*row));
+        let (mut looked, mut twice) = (0, vec![]);
+        for row in MAP.spans.values().flatten().map(|s| s.row) {
+            let [x, z, u, v] = row;
+            let length = far([x, z], [u, v]);
+            if length < 2. {
+                continue;
+            }
+            looked += 1;
+            let along = |r: &&[f64; 4]| {
+                let (dx, dz) = (r[2] - r[0], r[3] - r[1]);
+                js::abs(dx * (u - x) + dz * (v - z)) > 0.94 * length * js::hypot(&[dx, dz])
+            };
+            let (i, j) = middle(row);
+            let cells = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
+            let beside: Vec<&[f64; 4]> = cells.filter_map(|at| near.get(&at)).flatten().filter(along).collect();
+            let on = |t: f64| beside.iter().any(|r| off(**r, x + (u - x) * t, z + (v - z) * t) < 0.3);
+            if (0..10).all(|k| on((f64::from(k) + 0.5) / 10.)) {
+                twice.push(row);
+            }
+        }
+        assert!(looked > 2000, "{looked}");
+        assert!(twice.is_empty(), "{twice:.1?}");
     }
     /// 평내의 여섯, 용문의 둘, 부발의 둘, 강매의 둘. 그 밑에는 나무를 심지 않는다.
     #[test]

@@ -374,6 +374,28 @@ fn the_siding_north_of_namyeong_is_drawn_once_in_every_scene() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 남영 철교에서 경부 본선 사이의 선로(OSM 380059556)는 어느 장면에서나 한 벌이다. 구내와 다리의 두 자료에 모두 있어, 본선을
+/// 그리지 않는 4호선의 장면에서 0.04 m 어긋난 두 벌이 놓였다. 1호선의 장면에서는 다리 위에서 끊긴 적이 있다.
+#[test]
+fn the_bridge_at_namyeong_carries_that_track_once() {
+    const CELL: (i32, i32) = (-3, 10);
+    let mut failed = vec![];
+    for key in ["K1", "K1S", "K1D", "K4"] {
+        for dir in [1., -1.] {
+            let (_, land) = land(key, dir);
+            let tracks: Vec<SideTrack> = land.background_tracks(CELL).into_iter().chain(land.siding_bridges(CELL)).collect();
+            for [x, z] in [[-604.65, 2682.6], [-604.5, 2698.5]] {
+                let on = |t: &&SideTrack| ((t.x + t.u) / 2. - x).hypot((t.z + t.v) / 2. - z) < 0.3;
+                let n = tracks.iter().filter(on).count();
+                if n != 1 {
+                    failed.push(format!("{key} {dir:+} [{x}, {z}]: {n}벌"));
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
 /// 두정에서 줄기가 그리지 않는 선로를 배경 선로가 틈 없이 그린다. 남쪽에서 이어받는 경부1선의 상행과 상행 쪽 대피선, 하행 쪽
 /// 대피선에서 갈라지는 두 측선이다. 지도의 마디를 따라 1 m마다 그려진 조각을 찾고, 1 m 넘게 비면 그 자리의 조각을 숨긴 까닭을
 /// 적는다.
