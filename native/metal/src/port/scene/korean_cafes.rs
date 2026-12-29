@@ -609,7 +609,8 @@ impl CafeFronts {
         let map = Arc::new(canvas_map(SHEET_WIDTH * SCALE, height * SCALE, |c, _, _| self.draw(c)));
         let name = format!("Korean café signs and interiors {}", map.id);
         let light = self.mode.map_or(1., cafe_light);
-        let key = own_material(b, &name, Material { map: Some(map), color: rgb(light, light, light), vertex_colors: true, ..Material::basic() });
+        let key = own_material(b, &name, Material { name: "Korean café signs and interiors".into(), map: Some(map), color: rgb(light, light, light), vertex_colors: true, ..Material::basic() });
+        // 이름이 빈 재질은 없는 것으로 쳐서 `follow`가 잊는다.
         follow(&b.kit, key, Glow::Cafe);
         b.push(Draw::new(g.bound(), key));
         self.rows.clear();
