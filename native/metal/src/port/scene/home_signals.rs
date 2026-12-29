@@ -4,7 +4,7 @@
 //! 100 m 이상, 배향이면 접촉한계에서 60 m 이상 바깥에 세운다.
 use super::points::blades;
 use super::lane_station::drawn_reach;
-use super::turnout::{Road, Turnout, turnouts};
+use super::turnout::{Road, Turnout, crossing_turnouts, turnouts};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::seoul::trunk::beside_view;
@@ -51,11 +51,13 @@ impl Points {
 fn beside(c: &Course, st: &Platform, side: f64, dir: f64, reverse: bool) -> Vec<Points> {
     let road = if reverse { Road::Gap } else { Road::Own };
     let edge = edge(c, st, side);
-    let near = |t: &&Turnout| {
+    let near = |t: &Turnout, far: f64| {
         let out = (t.start - edge) * side;
-        out > 0. && out < FAR && c.nearest(t.start).index == st.index && (t.main == road || t.branch == road)
+        out > 0. && out < far && c.nearest(t.start).index == st.index && (t.main == road || t.branch == road)
     };
-    turnouts(c).iter().filter(near).filter_map(|t| Points::new(c, t, dir)).collect()
+    let own = turnouts(c).iter().filter(|t| near(t, FAR));
+    // 두정과 천안의 건넘선도 그 역의 구내다. 두정의 것은 승강장에서 700 m쯤까지 있다.
+    own.chain(crossing_turnouts(c).iter().filter(|t| near(t, f64::INFINITY))).filter_map(|t| Points::new(c, t, dir)).collect()
 }
 /// 이 자리의 선로를 놓는 노선과 거기서의 거리, 그 노선이 반대로 달리면 -1.
 fn layer(c: &Course, d: f64) -> (&Course, f64, f64) {
@@ -106,4 +108,41 @@ pub fn starting(c: &Course, s: &Platform, reverse: bool, now: f64) -> f64 {
     let place = beside(c, s, dir, dir, reverse).iter().map(|p| if p.facing { p.toe } else { p.foul }).fold(now, |a, b| if (a - b) * dir < 0. { a } else { b });
     // 승강장 안으로는 들이지 않는다.
     if (place - edge(c, s, dir)) * dir > 5. { place } else { now }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::wayside_plan::{SignalRole, WaysidePlan, WaysideSite};
+    use crate::seoul::network::Database;
+
+    /// 두정과 천안의 장내신호기는 완행의 두 선로에 붙는 건넘선보다 바깥에 선다. 신호기가 전철주를 피해 옮겨 서는 4.2 m는 뺀다.
+    #[test]
+    fn the_crossovers_of_line_one_lie_inside_the_home_signals() {
+        const MAST: f64 = 4.2;
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [map, _] = db.trunk("K1S");
+        let (mut bad, mut seen) = (vec![], 0);
+        for st in map.stations.iter().filter(|s| matches!(&*s.stop.code, "P168" | "P169")) {
+            for (reverse, dir) in [(false, 1.), (true, -1.)] {
+                let homes = WaysidePlan::of(&map).sites.iter().filter_map(|s| match s {
+                    WaysideSite::Signal(h) if h.role == SignalRole::Home && h.station == st.index && h.reverse == reverse => Some(h.d),
+                    _ => None,
+                });
+                let homes: Vec<f64> = homes.collect();
+                println!("{} {dir:+}: 장내 {:+.1?}", st.stop.name, homes.iter().map(|d| d - st.d).collect::<Vec<_>>());
+                assert_eq!(homes.len(), 1, "{}", st.stop.name);
+                let road = if reverse { Road::Gap } else { Road::Own };
+                let inward = |t: &&Turnout| (t.start - st.d) * dir < 0. && map.nearest(t.start).index == st.index && (t.main == road || t.branch == road);
+                for p in crossing_turnouts(&map).iter().filter(inward).filter_map(|t| Points::new(&map, t, dir)) {
+                    seen += 1;
+                    let past = (homes[0] - p.before(dir)) * dir;
+                    if past > MAST {
+                        bad.push(format!("{} {dir:+} {:+.1} m의 분기기: {past:.1} m 안쪽", st.stop.name, p.toe - st.d));
+                    }
+                }
+            }
+        }
+        assert!(seen > 1 && bad.is_empty(), "{seen} {bad:#?}");
+    }
 }

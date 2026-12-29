@@ -212,8 +212,9 @@ pub fn turnouts(c: &Course) -> &[Turnout] {
         Turnouts(list)
     }).0
 }
-/// 두정 북쪽과 천안의 건넘선에 딸린 분기기. 장면을 짓는 1호선의 기준 선형에만 있다. 신호와 지상자, 전선이 읽는 `turnouts`에는
-/// 넣지 않는다: 건넘선으로 가는 열차가 없어 진로로 세면 안 된다.
+/// 두정 북쪽과 천안의 건넘선에 딸린 분기기. 장면을 짓는 1호선의 기준 선형에만 있다. 신호의 진로와 지상자, 전선이 읽는 `turnouts`에는
+/// 넣지 않는다: 건넘선으로 가는 열차가 없어 진로로 세면 안 된다. 장내신호기의
+/// 자리(home_signals.rs)만 이것도 본다.
 pub fn crossing_turnouts(c: &Course) -> &[Turnout] {
     const LONGEST: f64 = 100.;
     const APART: f64 = 2.2;
