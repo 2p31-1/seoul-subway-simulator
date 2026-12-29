@@ -40,7 +40,8 @@ pub fn high(ends: [P2; 2]) -> bool {
 }
 fn near(x: f64, z: f64, room: f64) -> bool {
     let [a, b, u, v] = PLACE;
-    x > a - room && x < u + room && z > b - room && z < v + room
+    // 고속선의 본선 하나는 지도에서 북쪽 끝이 꼭 이 네모의 변 위다.
+    x > a - room && x < u + room && z >= b - room && z < v + room
 }
 /// 이 자리의 `room` 안이 고가의 밑인가.
 pub fn over(x: f64, z: f64, room: f64) -> bool {

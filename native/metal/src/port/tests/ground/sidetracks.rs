@@ -216,6 +216,9 @@ fn the_high_speed_line_passes_over_asan() {
         }
         println!("{dir:+}: 선로 {roads}, 상판 {slabs}칸, 기둥 {posts}개");
         assert!(roads == 6 && slabs > 100 && posts > 300, "{dir}: {roads} {slabs} {posts}");
+        // 역의 북쪽 끝에서도 본선 넷이 모두 이어진다.
+        let north = (43..=45).flat_map(|i| land.siding_bridges((i, 339))).filter(|t| (t.z - 84900.) * (t.v - 84900.) < 0.).count();
+        assert_eq!(north, 4, "{dir}: 북쪽의 선로");
     }
 }
 
