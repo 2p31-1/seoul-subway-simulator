@@ -88,6 +88,8 @@ fn sleeper_beds_lean_with_the_rails() {
     /// 침목의 밑면과 도상 사이에 두는 한도. 가장 낮은 쪽의 도상은 굴 바닥 위에 남으므로 그만큼 묻힌다.
     const SUNK: f64 = 0.025;
     let kit = Surfaces::open();
+    // 굴 어귀에 가까운 토막에는 나무가 든다.
+    seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
     for key in ["K1", "K2", "K3", "K4", "K5", "K5M", "K6", "K7", "K8", "K9", "Ka", "Kc", "Kd", "Ke", "Kf", "Ki"] {
         let c = course(key, 1.);
         let block = |d: f64| slab_track(&c, d) && (key != "K8" || byeollae_bore::slab(&c, d));

@@ -564,7 +564,8 @@ fn a_siding_across_the_road_is_not_its_rail() {
     assert!(!along_the_road(&rail(0.12, Mat::CHROME)) && !along_the_road(&rail(-0.12, Mat::STEEL)));
     let short = Piece { at: [[0., 0.72, 0.], [0.3, 0.72, 0.], [0.3, 0.76, 0.]], material: Mat::CHROME };
     assert!(along_the_road(&short));
-    assert!(!along_the_road(&rail(0., Mat::SLEEPER)) && !along_the_road(&rail(0., Mat::CEMENT)));
+    // 침목은 아래의 시험이 본다.
+    assert!(!along_the_road(&rail(0., Mat::CEMENT)));
 }
 /// 측선의 침목은 열차와 직각일 때만 제 침목으로 센다. 두 선로를 함께 받치는 긴 침목은 분기기의 각만큼 기울 수 있다.
 #[test]
