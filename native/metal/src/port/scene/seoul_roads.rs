@@ -663,7 +663,10 @@ impl Builder<'_> {
             }
             for (s, site) in meeting.stops.iter().zip(&sites).filter(|(s, _)| s.junction.is_none()) {
                 let (Some(walk), Some(line)) = (s.walk, if lane.sign > 0. { s.ahead } else { s.oncoming }) else { continue };
-                if control == Some(Control::Uncontrolled) || railway.is_some() {
+                // 횡단보도가 놓인 토막만 적는다. 그 앞 토막에서는 횡단보도 너머의 교차로가 보이지 않아, 교차로에 딸린
+                // 횡단보도를 따로 떨어진 것으로 알고 신호등도 없는 자리에 신호를 하나 더 두었다. 옆길에서 막 나온
+                // 차가 교차로 안에서 거기에 섰다(경의중앙선 옆의 고풍로와 숲속마을1로).
+                if !on(walk) || control == Some(Control::Uncontrolled) || railway.is_some() {
                     continue;
                 }
                 let axis = usize::from(js::abs(dx) < js::abs(dz));
