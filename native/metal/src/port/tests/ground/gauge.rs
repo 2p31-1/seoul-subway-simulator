@@ -3,7 +3,7 @@
 //! `cargo test --release -p seoul-port --test ground gauge -- --nocapture`
 use super::clearance::Stretch;
 use super::{land, lines};
-use seoul_port::course::Course;
+use seoul_port::course::{Course, MARGIN};
 use seoul_port::material::{Mat, Surfaces};
 use seoul_port::scene::turnout::{Turnout, crossing_turnouts, turnouts};
 use seoul_port::scene::way::{far_siding_at, gap_at, siding_at, track_section};
@@ -109,8 +109,11 @@ fn the_turnouts_south_of_cheonan_keep_their_gauge() {
     let spans: Vec<[f64; 2]> = list.iter().map(|t| [t.start.min(t.end), t.start.max(t.end)]).collect();
     // 분기기마다 잰 곳, 한 가닥이라 넘긴 곳, 짝이 없는 곳, 가장 좁은 궤간과 넓은 궤간, 틀린 곳.
     let mut found = vec![(0, 0, 0, [f64::INFINITY, f64::NEG_INFINITY], 0); list.len()];
-    for i in 0..(c.length / SECTION).ceil() as usize {
-        let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
+    // 앱은 종점 너머의 토막도 똑같이 짓는다(world/stream.rs). 신창 남쪽의 분기기는 역에서 310~450 m라 노선의 길이 밖에 있다.
+    let last = spans.iter().map(|s| s[1]).fold(c.length, f64::max);
+    assert!(last < c.length + MARGIN, "선형을 아는 끝을 넘는 분기기: {:+.0} m", last - c.length);
+    for i in 0..(last / SECTION).ceil() as usize {
+        let (a, z) = (i as f64 * SECTION, (i + 1) as f64 * SECTION);
         if !spans.iter().any(|[u, v]| *u < z && *v > a) {
             continue;
         }
