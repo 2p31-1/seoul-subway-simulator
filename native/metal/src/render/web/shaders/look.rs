@@ -72,7 +72,7 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
             chunks,
             name,
             "struct DirectionalLightShadow {",
-            "struct DirectionalLightShadow {\n\t\t\tfloat shadowSpread;",
+            "struct DirectionalLightShadow {\n\t\t\tfloat shadowSpread;\n\t\t\tfloat shadowSteep;",
         );
     }
     let sun = "\t#if NUM_SUN_LIGHT_SHADOWS > 0\n\t\tfloat getSunShadow(";
@@ -82,7 +82,7 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
         chunks,
         "lights_fragment_begin",
         "directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ]",
-        "directionalLightShadow.shadowRadius, directionalLightShadow.shadowSpread, vDirectionalShadowCoord[ i ]",
+        "directionalLightShadow.shadowRadius, directionalLightShadow.shadowSpread, directionalLightShadow.shadowSteep, vDirectionalShadowCoord[ i ]",
     );
     at(chunks, "roughnessmap_pars_fragment", "#ifdef USE_ROUGHNESSMAP", &format!("uniform float polish;\n{STAIN}#ifdef USE_ROUGHNESSMAP"));
     at(chunks, "roughnessmap_fragment", "float roughnessFactor = roughness;", STAINED);
@@ -237,10 +237,10 @@ const STAINED: &str = "float roughnessFactor = roughness;
 /// 지도에는 해에 가장 가까운 면만 있으므로, 비교하는 깊이를 해 쪽으로 옮기면 그보다 먼 물체만 남는다.
 /// 층의 경계와 반지름은 원래 반지름의 배수다. 한 변 76 m의 지도에서 경계는 약 18 m와 45 m다.
 /// 먼 층은 멀리 떨어진 것만 비교하므로, 넓게 읽어도 비탈진 면이 스스로를 가리지 않는다. 가까운 층은 면의
-/// 기울기를 따라 비교하고, 그 기울기는 해가 비스듬히 스치는 면에서 2.5를 넘지 않게 묶는다.
+/// 기울기를 따라 비교하고, 그 기울기는 해가 비스듬히 스치는 면에서 `shadowSteep`까지로 묶는다. 낮에는 2.5다.
 /// `shadowSpread`가 음수이면 거리에 따라 흐리지 않고 다섯 번만 읽되, 기울기는 똑같이 따른다. 0이면 실내다.
 const SOFT: &str = "\t#if defined( SHADOWMAP_TYPE_PCF ) && NUM_DIR_LIGHT_SHADOWS > 0
-\t\tfloat getSoftShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, float shadowSpread, vec4 shadowCoord ) {
+\t\tfloat getSoftShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, float shadowSpread, float shadowSteep, vec4 shadowCoord ) {
 \t\t\tif ( shadowSpread == 0.0 ) return getShadow( shadowMap, shadowMapSize, shadowIntensity, shadowBias, shadowRadius, shadowCoord );
 \t\t\tvec3 at = shadowCoord.xyz / shadowCoord.w;
 \t\t\t// 받는 면의 기울기. 비스듬한 면을 넓게 읽어도 제 몸에 걸리지 않게 비교하는 깊이를 면을 따라 옮긴다.
@@ -249,7 +249,7 @@ const SOFT: &str = "\t#if defined( SHADOWMAP_TYPE_PCF ) && NUM_DIR_LIGHT_SHADOWS
 \t\t\tfloat area = across.x * down.y - across.y * down.x;
 \t\t\tvec2 slope = vec2( 0.0 );
 \t\t\tif ( abs( area ) > 1e-14 ) slope = vec2( down.y * across.z - across.y * down.z, across.x * down.z - down.x * across.z ) / area;
-\t\t\tslope *= min( 1.0, 0.0116 / ( abs( shadowSpread ) * max( length( slope ), 1e-9 ) ) );
+\t\t\tslope *= min( 1.0, shadowSteep / ( abs( shadowSpread ) * max( length( slope ), 1e-9 ) ) );
 \t\t\tat.z += shadowBias - 0.75 * length( slope ) / shadowMapSize.x;
 \t\t\tvec2 rim = min( at.xy, 1.0 - at.xy );
 \t\t\tfloat edge = min( rim.x, rim.y );
@@ -785,6 +785,35 @@ mod tests {
     fn gloss_is_written_only_by_opaque_standard_materials() {
         let chunk = &LIBRARY.chunks["opaque_fragment"];
         assert!(chunk.contains("1.0 - polish") && chunk.contains("defined( STANDARD )"));
+    }
+
+    /// 해의 그림자가 읽는 값이 앱이 채우는 이름 그대로 남는다.
+    #[test]
+    fn the_shadow_of_the_sun_reads_its_own_values() {
+        use crate::{program::{Lights, Params}, translate};
+        let lights = Lights { directional: 1, spot: 2, point: 2, hemisphere: 1, directional_shadows: 1, spot_shadows: 1 };
+        let params = Params {
+            kind: "MeshStandardMaterial".into(),
+            instancing: true,
+            instance_color: true,
+            colors: true,
+            normals: true,
+            shadows: true,
+            fog: true,
+            opaque: true,
+            double: true,
+            alpha_test: true,
+            maps: vec![("map".into(), 0)],
+            lights,
+            ..Default::default()
+        };
+        for name in ["", "seoul-leaves"] {
+            let source = if name.is_empty() { LIBRARY.library["MeshStandardMaterial"].clone() } else { super::own("MeshStandardMaterial", name).unwrap() };
+            let made = translate(&params, name, &source).unwrap();
+            for value in ["shadowSpread", "shadowSteep", "shadowBias"] {
+                assert!(made.blocks[0].slots.contains_key(&format!("directionalLightShadows[0].{value}")), "{name} {value}");
+            }
+        }
     }
 
     /// 빛나는 것의 표시는 HDR에서만 남고, 비치는 재질은 남기지 않는다.

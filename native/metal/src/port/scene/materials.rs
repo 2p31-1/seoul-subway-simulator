@@ -44,7 +44,7 @@ pub fn lighting_mode(choice: Option<LightMode>, time: f64) -> LightMode {
 }
 /// 서울(북위 37.55도, 동경 127도)에서 본 해의 높이. 도로 센다. `time`은 1970년부터의 밀리초다.
 /// 적위와 균시차의 어림식이라 0.5도쯤 틀릴 수 있다. 대기의 굴절은 넣지 않는다.
-fn sun_height(time: f64) -> f64 {
+pub fn sun_height(time: f64) -> f64 {
     let days = time / 86400000.;
     // 2000년 1월 1일부터 센 한 해의 몇 분의 몇.
     let year = (days - 10957.) / 365.2425;

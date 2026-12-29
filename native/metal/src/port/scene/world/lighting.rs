@@ -10,7 +10,7 @@ use crate::scene::gwangmyeong::gwangmyeong_layout;
 use crate::scene::materials::LightMode;
 use crate::scene::traffic::Beam;
 use crate::scene::way::{gap_at, is_tube};
-use crate::geom::{Color, Vector3, v3};
+use crate::geom::{Color, Vector3, rgb, v3};
 use std::sync::LazyLock;
 
 struct Palette {
@@ -75,6 +75,14 @@ static PALETTE: LazyLock<Palette> = LazyLock::new(|| {
 /// 가로 0.600에서 셈했고, 그림에서도 하늘의 해가 이쪽에 보인다. 해 질 녘 하늘의 밝은 쪽도 2도 안에서 같다.
 /// 웹에서는 빛이 북서쪽에서 와, 하늘의 해와 그림자가 거의 반대쪽이었다.
 pub const SUNWARD: [f64; 3] = [0.6375, 0.6157, 0.4632];
+/// 저녁의 빛이 오는 높이(도). 저녁의 해는 6도 밑에 있지만 그대로 쓰면 그림자 지도가 모자란다. 10도에서 그림자는
+/// 높이의 5.7배이고, 지도의 해 쪽 끝에서도 50 m 높이의 건물까지 그림자를 던진다. 5도에서는 25 m뿐이다.
+const LOW_SUN: f64 = 10.;
+/// 설정에서 저녁을 고르면 시각이 없으므로 해가 뜬 저녁의 가운데로 본다(어림).
+pub const CHOSEN_SUN: f64 = 3.;
+/// 땅이 잃은 햇빛 가운데 하늘빛으로 돌려주는 몫. 해가 진 뒤의 하늘 그림이 트인 땅에 주는 빛을 셈하면 0.97이다.
+/// 하늘의 1할쯤은 둘레의 건물과 나무에 가린다고 보았다(어림).
+const SKY_SHARE: f64 = 0.68;
 
 /// The one hemisphere light.
 #[derive(Clone, Copy, Debug, Default)]
@@ -616,8 +624,153 @@ impl Lighting {
         self.reflection_intensity = mix(self.reflection_intensity, 0.16 + 0.52 * self.station, weight);
     }
 }
+/// 높이 `h`도의 해가 지나는 공기의 두께. 머리 위가 1이다(Kasten과 Young, 1989).
+fn air_mass(h: f64) -> f64 {
+    1. / (js::sin(h * PI / 180.) + 0.50572 * js::pow(h + 6.07995, -1.6364))
+}
+/// 낮은 해의 빛 가운데 6도의 해에 견주어 남는 몫. 파랑이 먼저 준다. 두께 1마다 주는 비율은 공기의 산란과 옅은
+/// 먼지로 어림했다. 해의 위쪽 끝까지 지평선 밑으로 내려가면 없다.
+fn low_light(h: f64) -> [f64; 3] {
+    if h <= -0.83 {
+        return [0.; 3];
+    }
+    let more = air_mass(js::min(h, 6.)) - air_mass(6.);
+    [0.17, 0.21, 0.30].map(|k| js::exp(-k * more))
+}
+
+impl Lighting {
+    /// 저녁의 햇빛을 낮은 데서 오게 하고, 해의 높이 `height`(도)만큼 약하고 붉게 한다. 날씨까지 정한 뒤에 부른다.
+    /// 굴속과 역 안의 등은 그대로 두고, 굴 어귀에서는 밖으로 나오며 서서히 바뀐다.
+    pub fn lower_sun(&mut self, height: f64) {
+        let share = smoothstep(0.55, 1., self.outside);
+        if self.sun.extent < 30. || share <= 0. {
+            return;
+        }
+        let bright = |c: Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+        let Vector3 { x, y, z } = self.sun.target;
+        let far = self.sun.position.distance_to(self.sun.target);
+        let before = bright(self.sun.color) * (self.sun.position.y - y) / far;
+        let (up, along) = js::sin_cos(mix(38., LOW_SUN, share) * PI / 180.);
+        // 방위는 하늘 그림의 밝은 쪽 그대로다.
+        let along = along / js::hypot(&[SUNWARD[0], SUNWARD[2]]);
+        self.sun.position = v3(x + SUNWARD[0] * along * far, y + up * far, z + SUNWARD[2] * along * far);
+        let [r, g, b] = low_light(height).map(|v| mix(1., v, share));
+        self.sun.color.multiply(rgb(r, g, b));
+        let lost = self.sun.intensity * (before - bright(self.sun.color) * up);
+        self.ambient.intensity += SKY_SHARE * lost / bright(self.ambient.sky);
+    }
+}
 /// Where the probe of a station is taken.
 pub fn probe_position(c: &Course, index: usize) -> Vector3 {
     let at = c.frame(c.stations[index].d);
     v3(at.x, at.y + 2.22, at.z)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 트인 곳의 맑은 저녁. 세기와 색은 `lights`의 저녁과 같다.
+    fn evening() -> Lighting {
+        let palette = &*PALETTE;
+        let target = v3(-3058.3, 41.8, 21495.7);
+        let far = 75.;
+        Lighting {
+            ambient: Ambient { sky: palette.sky_light, ground: palette.ground_light, intensity: 0.574 },
+            sun: Sun {
+                color: palette.sunset,
+                intensity: 0.877,
+                position: v3(target.x + SUNWARD[0] * far, target.y + SUNWARD[1] * far, target.z + SUNWARD[2] * far),
+                target,
+                extent: 38.,
+                far: 166.,
+                ..Sun::default()
+            },
+            outside: 1.,
+            ..Lighting::default()
+        }
+    }
+    fn toward(l: &Lighting) -> [f64; 3] {
+        let (p, t) = (l.sun.position, l.sun.target);
+        let far = p.distance_to(t);
+        [(p.x - t.x) / far, (p.y - t.y) / far, (p.z - t.z) / far]
+    }
+    fn lowered(height: f64) -> Lighting {
+        let mut l = evening();
+        l.lower_sun(height);
+        l
+    }
+
+    /// 저녁의 빛은 낮은 데서 오고, 하늘의 밝은 쪽과 방위가 같다.
+    #[test]
+    fn the_evening_sun_is_low_and_keeps_its_bearing() {
+        let l = lowered(3.);
+        let [x, y, z] = toward(&l);
+        assert!(js::abs(y - js::sin(LOW_SUN * PI / 180.)) < 1e-9, "{y}");
+        assert!(js::abs(js::atan2(z, x) - js::atan2(SUNWARD[2], SUNWARD[0])) < 1e-9);
+        // 그림자 지도의 깊이를 재는 거리는 그대로다.
+        assert!(js::abs(l.sun.position.distance_to(l.sun.target) - 75.) < 0.01);
+    }
+
+    /// 해가 내려갈수록 빛이 약하고 붉어지며, 지고 나면 없다. 6도에서는 저녁의 세기 그대로다.
+    #[test]
+    fn the_evening_sun_fades_and_reddens() {
+        let full = evening().sun.color;
+        let start = lowered(6.).sun.color;
+        assert!(js::abs(start.r - full.r) < 1e-9 && js::abs(start.b - full.b) < 1e-9);
+        let mut last = start;
+        for k in 1..=68 {
+            let now = lowered(6. - 0.1 * f64::from(k)).sun.color;
+            assert!(now.r < last.r && last.r - now.r < 0.04, "{k}: {} {}", last.r, now.r);
+            assert!(now.b / now.r < last.b / last.r, "{k}");
+            last = now;
+        }
+        assert!(last.r < 0.002, "{}", last.r);
+        for height in [-0.83, -3., -5.] {
+            let c = lowered(height).sun.color;
+            assert_eq!([c.r, c.g, c.b], [0.; 3]);
+        }
+    }
+
+    /// 트인 땅의 밝기는 저녁 내내 거의 같고, 전의 저녁보다 어두워지되 2할을 넘지 않는다.
+    #[test]
+    fn the_ground_keeps_its_light_through_the_evening() {
+        let bright = |c: Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+        let ground = |l: &Lighting| l.ambient.intensity * bright(l.ambient.sky) + l.sun.intensity * bright(l.sun.color) * toward(l)[1];
+        let before = ground(&evening());
+        let mut last = ground(&lowered(6.));
+        for k in 0..=110 {
+            let now = ground(&lowered(6. - 0.1 * f64::from(k)));
+            assert!(now > 0.8 * before && now < before, "{k}: {now} {before}");
+            assert!(js::abs(now - last) < 0.01 * before, "{k}: {last} {now}");
+            last = now;
+        }
+    }
+
+    /// 굴속의 등은 그대로이고, 굴 어귀에서 빛의 방향과 세기가 튀지 않는다.
+    #[test]
+    fn the_evening_sun_leaves_the_tunnels_alone() {
+        let same = |a: &Lighting, b: &Lighting| {
+            a.sun.position == b.sun.position && a.sun.color == b.sun.color && a.ambient.intensity == b.ambient.intensity
+        };
+        for (extent, outside) in [(16., 0.), (16., 1.), (38., 0.), (38., 0.54)] {
+            let mut l = evening();
+            (l.sun.extent, l.outside) = (extent, outside);
+            let before = l;
+            l.lower_sun(-2.);
+            assert!(same(&l, &before), "{extent} {outside}");
+        }
+        let at = |outside: f64| {
+            let mut l = evening();
+            l.outside = outside;
+            l.lower_sun(-2.);
+            [toward(&l)[1], l.sun.color.r, l.ambient.intensity]
+        };
+        let mut last = at(0.55);
+        for k in 1..=45 {
+            let now = at(0.55 + 0.01 * f64::from(k));
+            assert!(now.iter().zip(last).all(|(a, b)| js::abs(a - b) < 0.05), "{k}: {last:?} {now:?}");
+            last = now;
+        }
+    }
 }

@@ -5,7 +5,7 @@ use super::{
     environment::{Filtered, Filters, Sifting},
     between::Between,
     film::{Film, HDR},
-    frame::{DAY, FLOOR, Fold, HALL, Memory, SKIES},
+    frame::{DAY, FLOOR, Fold, HALL, Memory, SKIES, slant},
     gloss::{Floor, Lens},
     glsl::Dimension,
     gpu::{DEPTH, Feed, Gpu, Input, Map, Object, State, Values, floats, write},
@@ -631,6 +631,8 @@ fn light_values(lights: &[Light], view: &DMat4) -> (Values, Lights) {
             if let (false, Some(left), Some(right)) = (spot, s.camera.left, s.camera.right) {
                 // 깊이 1만큼 떨어진 물체의 가장자리가 지도에서 번지는 반지름.
                 set(group, i, "shadowSpread", vec![s.disc * (s.camera.far - s.camera.near) / (right - left)]);
+                // 비교하는 깊이가 따라가는 기울기의 끝. 빛이 낮으면 평평한 땅부터 이보다 비스듬하다.
+                set(group, i, "shadowSteep", vec![(1.25 * s.disc.abs() * slant(l)).max(0.0116)]);
             }
             let v = shadow_view(l, s);
             let half = DMat4::from_translation(DVec3::splat(0.5)) * DMat4::from_scale(DVec3::splat(0.5));

@@ -145,9 +145,19 @@ const SUN_DISC: f64 = 0.00465;
 /// 해의 원반으로는 11 m 떨어진 물체의 폭이다. 이보다 좁히면 지도의 칸이 드러난다(어림).
 const NEAR_EDGE: f64 = 1.4;
 
+/// 땅의 한 점이 그림자 지도에서 1 m 옮겨 갈 때 달라지는 깊이. 빛의 높이의 코탄젠트이고, 낮의 해에서 1.28이다.
+pub(super) fn slant(sun: &Light) -> f64 {
+    let back = sun.position - sun.target;
+    back.x.hypot(back.z) / back.y.max(0.1)
+}
+
+/// 이보다 비스듬한 빛에서만 지도의 깊이와 편차를 늘린다. 낮과 밤의 빛은 모두 이 안이다.
+const STEEP: f64 = 1.3;
+
 /// 바깥에서 해의 그림자가 덮는 범위를 고친다. 웹은 한 변 76 m를 보아서, 드론으로 보면 건물과
 /// 지붕의 그림자가 중간에서 잘린다. 시점이 멀수록 넓히고, 해 쪽으로는 높은 건물까지 담는다.
 fn widen(sun: &mut Light, eye: DVec3) {
+    let lean = slant(sun);
     let Some(s) = sun.shadow.as_mut().filter(|s| s.camera.right.is_some_and(|r| r > 30.)) else {
         return;
     };
@@ -161,8 +171,12 @@ fn widen(sun: &mut Light, eye: DVec3) {
     }
     s.camera.far *= scale;
     s.camera.near = -260.;
+    // 빛이 낮으면 지도의 위아래 끝에 걸린 땅이 그만큼 앞뒤로 멀어진다.
+    let more = s.camera.right.unwrap_or(0.) * (lean - STEEP).max(0.);
+    s.camera.far += more;
+    s.camera.near -= more;
     // 편차는 깊이 범위에 대한 비율이라 넓어진 만큼 줄이고, 화소가 커진 만큼 늘린다.
-    s.bias *= scale * old / (s.camera.far - s.camera.near);
+    s.bias *= scale * old / (s.camera.far - s.camera.near) * (lean / STEEP).max(1.);
     s.normal_bias *= scale;
     s.disc = SUN_DISC;
 }
@@ -646,6 +660,61 @@ mod tests {
                 let off = (a - b).abs();
                 assert!(off.min(1. - off) < 1e-3, "{k}: {a} {b}");
             }
+        }
+    }
+
+    /// 높이 `height`도에서 오는 해의 빛을 `away` m 떨어져 볼 때.
+    fn widened(height: f64, away: f64) -> Light {
+        let mut l = Lighting::default();
+        l.sun.extent = 38.;
+        l.sun.far = 166.;
+        l.sun.bias = -0.00009;
+        l.sun.normal_bias = 0.014;
+        let (up, along) = height.to_radians().sin_cos();
+        l.sun.position = v3(75. * along, 75. * up, 0.);
+        let mut sun = lights(&l, true, true).into_iter().find(|l| l.kind == "directional").unwrap();
+        widen(&mut sun, DVec3::new(0., away, 0.));
+        sun
+    }
+
+    /// 낮과 밤의 빛에서는 지도의 깊이와 편차가 전과 같다.
+    #[test]
+    fn the_high_sun_keeps_its_shadow_map() {
+        for (away, step) in [(30., 0), (60., 1), (1000., 5)] {
+            let s = widened(38., away).shadow.unwrap();
+            let scale = 1.4f64.powf(f64::from(step));
+            assert_eq!((s.camera.near, s.camera.far), (-260., 166. * scale), "{away}");
+            assert_eq!(s.bias, -0.00009 * (scale * 165. / (166. * scale + 260.)), "{away}");
+        }
+    }
+
+    /// 낮은 빛에서도 지도에 걸린 땅이 모두 깊이 안에 들고, 제 그림자에 걸리지 않으며, 물체의 밑에서 그림자가
+    /// 뜨는 높이는 낮과 비슷하다.
+    #[test]
+    fn the_low_sun_covers_the_ground_and_keeps_shadows_attached() {
+        // `look.rs`의 `getSoftShadow`가 옮기는 깊이. 단위는 m다.
+        let lift = |sun: &Light| {
+            let s = sun.shadow.as_ref().unwrap();
+            let cell = 2. * s.camera.right.unwrap() / f64::from(s.size[0]);
+            let rise = 1. / slant(sun).hypot(1.);
+            let depth = -s.bias * (s.camera.far - s.camera.near) + 0.75 * slant(sun) * cell;
+            ((depth + s.normal_bias / rise) / (slant(sun) * cell), (depth * rise + s.normal_bias) / cell)
+        };
+        for away in [30., 60., 1000.] {
+            let (day, low) = (widened(38., away), widened(10., away));
+            for sun in [&day, &low] {
+                let s = sun.shadow.as_ref().unwrap();
+                let edge = s.camera.right.unwrap() * slant(sun);
+                let middle = sun.position.distance(sun.target);
+                assert!(middle + edge < s.camera.far && middle - edge > s.camera.near, "{away}");
+            }
+            // 해 쪽 끝의 땅에서도 50 m 높이의 건물이 지도에 든다.
+            let s = low.shadow.as_ref().unwrap();
+            let room = low.position.distance(low.target) - s.camera.near - s.camera.right.unwrap() * slant(&low);
+            assert!(room * 10f64.to_radians().sin() > 49., "{away}: {room}");
+            let ((clear, gap), (usual, before)) = (lift(&low), lift(&day));
+            assert!(clear > 1.3 && usual > 1.3, "{away}: {clear} {usual}");
+            assert!(gap < 1.3 * before, "{away}: {gap} {before}");
         }
     }
 

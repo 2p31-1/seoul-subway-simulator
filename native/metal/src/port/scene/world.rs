@@ -61,7 +61,7 @@ use super::solids::Shell;
 use super::gyeongwon_river::CrossingMotion;
 use super::points::{self, TongueMotion};
 use super::land::{Land, Surface};
-use super::materials::{LightMode, lighting_mode};
+use super::materials::{LightMode, lighting_mode, sun_height};
 use super::riverbus::RiverBus;
 use super::platform_finish::CANOPY_LAMP;
 use super::rail_signals::places;
@@ -88,7 +88,7 @@ use crate::scene::lane_station::prepare;
 use crate::drive::wiper::Speed;
 use crate::geom::{Color, Vector3, v3};
 use crate::lines::{Network, smoothstep};
-use crate::material::{Mat, Surfaces, mat};
+use crate::material::{Mat, Surfaces, WEB_LOOK, mat};
 use crate::model::{ModelId, SceneSink};
 use crate::seoul::city::read;
 use crate::seoul::dispatch::Dispatch;
@@ -199,6 +199,8 @@ pub struct RailWorld {
     /// Goes up when the reflections of the station have to be taken again.
     pub settings: u32,
     pub day: LightMode,
+    /// 해의 높이(도).
+    sun: f64,
     disaster: Option<Disaster>,
     net: Arc<Network>,
     air: Air,
@@ -353,6 +355,7 @@ impl RailWorld {
             sparing: false,
             settings: 0,
             day: LightMode::Day,
+            sun: 90.,
             disaster: None,
             net: net.clone(),
             air: Air(city.clone(), land.clone(), Footing::new(workshop.clone())),
@@ -722,10 +725,12 @@ impl RailWorld {
     fn update_day(&mut self, sim: &Simulation, prefs: &Preferences) {
         let clock = sim.environment_start + sim.elapsed * 1000.;
         let minute = (clock / 60000.).floor();
+        let choice = prefs.light.filter(|_| prefs.time.is_empty());
+        self.sun = if choice.is_some() { lighting::CHOSEN_SUN } else { sun_height(clock) };
         if self.minute != Some(minute) {
             self.minute = Some(minute);
             self.ground.set_clock(state::clock(sim));
-            self.day = lighting_mode(prefs.light.filter(|_| prefs.time.is_empty()), clock);
+            self.day = lighting_mode(choice, clock);
         }
         // A station ahead may add the daylit surface at any moment.
         airport_light(&self.kit, self.day);
@@ -1194,6 +1199,9 @@ impl RailWorld {
             day: self.day,
         };
         self.weather.update(&frame, &mut self.lighting);
+        if self.day == LightMode::Dusk && !low && !WEB_LOOK {
+            self.lighting.lower_sun(self.sun);
+        }
         let night = match self.day {
             LightMode::Night => 1.,
             LightMode::Dusk => 0.5,
