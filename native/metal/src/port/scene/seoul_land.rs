@@ -257,7 +257,9 @@ impl Heights {
         dug.extend(bay_of_seoul(c));
         let rivers = if dug.is_empty() { KeyMap::default() } else { out.cut.clone() };
         let before = out.cut.clone();
+        let given = out.nodes.iter().map(|(at, n)| (*at, n.range)).collect();
         out.cut_railway(c, past_ends(c, 128.));
+        out.fit_to_walls(c, &given);
         out.keep_over_bores(c, &before);
         for (o, span) in &dug {
             let own = std::mem::replace(&mut out.cut, rivers.clone());
@@ -990,6 +992,73 @@ impl Heights {
                     SKY + js::max(0.01, js::min(1., js::min_of(portals.iter().map(|p| (p - s).abs() / 32.))))
                 };
                 self.nodes.insert((u, v), TunnelNode { range, x, y: c.frame(s).y, inside });
+            }
+        }
+    }
+}
+impl Heights {
+    /// 벽 사이의 구멍을 옹벽에 맞춘다. 꼭짓점은 24 m마다의 단면 가운데 가까운 것의 폭을 따르므로, 두 선로의 간격이 바뀌는 곳에서는
+    /// 폭이 다른 꼭짓점 사이를 셰이더가 곧게 이어 가장자리가 옹벽 앞으로 1 m 가까이 들어오고, 그 크기가 단면이 놓인 자리에 따라
+    /// 바뀐다. 폭을 넉넉히 잡으면 그만큼 벽 뒤가 파인다. 그래서 4 m마다 가장자리가 놓일 점을 정하고, 그 점을 담은 삼각형의 세
+    /// 꼭짓점을 번갈아 고친다. `given`은 이 노선이 비우기 전부터 있던 꼭짓점과 그 거리다. 그것과 굴 안의 꼭짓점은 두고 잰다.
+    fn fit_to_walls(&mut self, c: &Course, given: &HashMap<(i32, i32), f64>) {
+        /// 가장자리가 놓일 점에서 선로 쪽과 바깥쪽으로 이만큼은 벗어나도 된다. 옹벽의 앞면은 그 점에서 0.38 m 안쪽이고, 표의
+        /// 벽(`verge::holding`)은 그 점이 벽의 가운데라 0.15 m 안쪽이다.
+        const LOOSE: [f64; 2] = [0.2, 0.3];
+        const ROUNDS: usize = 8;
+        /// 가장자리가 놓일 점. 삼각형의 꼭짓점과 그 몫, 움직여도 되는가. 거기서 나와야 할 값과 1 m의 값.
+        struct Foot {
+            near: [((i32, i32), f64, bool); 3],
+            x: f64,
+            scale: f64,
+        }
+        let mut feet: Vec<Foot> = vec![];
+        for d in upto(0., c.length, 4.) {
+            // 두 선로를 따로 비우는 곳은 폭이 바뀌지 않는다.
+            if c.tunnel(d) || crate::seoul::map::own_decks(c, d) || ![-32., 0., 32.].into_iter().any(|e| c.frame(d + e).warp.moves()) {
+                continue;
+            }
+            let (p, sign) = (c.frame(d), c.layout_sign(d));
+            let open = |at: &(i32, i32)| self.nodes.get(at).is_some_and(|n| n.inside > SKY && given.get(at) != Some(&n.range));
+            if !open(&(js::round(p.x / 32.) as i32, js::round(p.z / 32.) as i32)) {
+                continue;
+            }
+            let (centre, scale) = on_ground(&p, sign, opening(c, d, None));
+            for x in [-6.4, 6.4] {
+                let across = (centre + x / scale) * sign;
+                let (u, v) = ((p.x - p.dz * across) / 32., (p.z + p.dx * across) / 32.);
+                let (i, j) = (u.floor() as i32, v.floor() as i32);
+                let (u, v) = (u - u.floor(), v - v.floor());
+                // 땅의 삼각형은 (i+1, j)와 (i, j+1)을 잇는 금에서 갈린다.
+                let near = if u + v <= 1. {
+                    [((i, j), 1. - u - v), ((i + 1, j), u), ((i, j + 1), v)]
+                } else {
+                    [((i + 1, j + 1), u + v - 1.), ((i + 1, j), 1. - v), ((i, j + 1), 1. - u)]
+                };
+                let near = near.map(|(at, part)| (at, part, open(&at)));
+                // 움직일 꼭짓점의 몫이 작으면 조금 고치려고 그 값을 크게 바꾸게 된다.
+                let free: f64 = near.iter().filter(|n| n.2).map(|n| n.1).sum();
+                if free >= 0.5 && near.iter().all(|n| self.nodes.contains_key(&n.0)) {
+                    feet.push(Foot { near, x, scale });
+                }
+            }
+        }
+        for round in 0..ROUNDS {
+            for k in 0..feet.len() {
+                let Foot { near, x, scale } = &feet[if round % 2 == 0 { k } else { feet.len() - 1 - k }];
+                let now: f64 = near.iter().map(|(at, part, _)| self.nodes[at].x * part).sum();
+                // 구멍이 벽에 못 미치면 +이고, 벽 뒤로 넘으면 -이다.
+                let short = (now - x) * js::sign(*x) / scale;
+                let over = short - short.clamp(-LOOSE[1], LOOSE[0]);
+                if over == 0. {
+                    continue;
+                }
+                let free: f64 = near.iter().filter(|n| n.2).map(|n| n.1 * n.1).sum();
+                for (at, part, _) in near.iter().filter(|n| n.2) {
+                    if let Some(node) = self.nodes.get_mut(at) {
+                        node.x -= js::sign(*x) * over * scale * part / free;
+                    }
+                }
             }
         }
     }

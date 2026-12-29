@@ -39,11 +39,12 @@ fn covered(built: &[Slice], x: f64, up: f64) -> bool {
         y >= up && y < FLOOR
     })
 }
-/// 벽을 잰 자리의 수와, 벽 앞에 드러난 땅.
-fn look(c: &Arc<Course>, land: &SeoulLand) -> (usize, Runs) {
+/// 벽을 잰 자리의 수, 벽이 서야 하는데 그려진 것을 찾지 못한 자리의 수와 그 구간, 벽 앞에 드러난 땅.
+fn look(c: &Arc<Course>, land: &SeoulLand) -> (usize, usize, Runs, Runs) {
     let kit = Surfaces::open();
     load_seoul_trees(&kit);
-    let (mut looked, mut runs) = (0, Runs::default());
+    let (mut looked, mut lost) = (0, 0);
+    let (mut gone, mut runs) = (Runs::default(), Runs::default());
     let mut section: Option<(f64, Built, Built)> = None;
     for d in (0..).map(|i| f64::from(i) * STEP + OFF_JOINT).take_while(|d| *d < c.length) {
         if c.tunnel(d) {
@@ -64,7 +65,11 @@ fn look(c: &Arc<Course>, land: &SeoulLand) -> (usize, Runs) {
         let (walls, all) = (walls.at(c, d), all.at(c, d));
         let (p, sign) = (c.frame(d), c.layout_sign(d));
         for (bed, side) in sides {
-            let Some([front, low]) = face(&walls, side, foot(c, d, bed, apart, side) * side) else { continue };
+            let Some([front, low]) = face(&walls, side, foot(c, d, bed, apart, side) * side) else {
+                lost += 1;
+                gone.note(if side < 0. { "왼쪽 벽을 못 찾음" } else { "오른쪽 벽을 못 찾음" }, d, 0., STEP * 1.5);
+                continue;
+            };
             looked += 1;
             let bare = BEFORE.iter().filter_map(|out| {
                 let x = side * (front - out);
@@ -78,21 +83,22 @@ fn look(c: &Arc<Course>, land: &SeoulLand) -> (usize, Runs) {
             }
         }
     }
-    (looked, runs)
+    (looked, lost, gone, runs)
 }
-/// 걸린 자리의 수. 자리마다 역과 거리, 벽 밑에서 잰 높이를 적는다.
-fn count(key: &str) -> (usize, usize) {
+/// 벽을 잰 자리와 못 찾은 자리의 수, 걸린 구간의 수. 구간마다 역과 거리, 벽 밑에서 잰 높이를 적는다.
+fn count(key: &str) -> [usize; 3] {
     let (c, land) = land(key, 1.);
-    let (looked, runs) = look(&c, &land);
-    println!("{key}: 벽 {looked}곳 가운데 땅이 드러난 구간 {}", runs.0.len());
+    let (looked, lost, gone, runs) = look(&c, &land);
+    println!("{key}: 벽 {looked}곳을 재고 {lost}곳은 찾지 못함, 땅이 드러난 구간 {}", runs.0.len());
+    gone.list(key, &c, STEP);
     runs.list(key, &c, STEP);
-    (looked, runs.0.len())
+    [looked, lost, runs.0.len()]
 }
 
 #[test]
 fn incheon_two_shows_no_land_before_its_walls() {
-    let (looked, bare) = count("Kb");
-    assert!(looked > 0, "벽을 재지 못함");
+    let [looked, lost, bare] = count("Kb");
+    assert!(looked > 0, "벽을 재지 못함. 찾지 못한 자리 {lost}");
     assert_eq!(bare, 0, "옹벽 앞에 땅이 드러남");
 }
 
@@ -100,12 +106,17 @@ fn incheon_two_shows_no_land_before_its_walls() {
 #[test]
 fn no_wall_shows_land_before_its_face() {
     let every: Vec<&str> = FILES.net.iter().map(|l| l.code.as_str()).collect();
-    let mut bad = vec![];
+    let (mut bad, mut all, mut missing) = (vec![], 0, 0);
     for key in lines(&every) {
-        let (_, bare) = count(&key);
+        let [looked, lost, bare] = count(&key);
+        all += looked;
+        missing += lost;
         if bare > 0 {
             bad.push(format!("{key} {bare}"));
         }
     }
+    println!("모두: 벽 {all}곳을 재고 {missing}곳은 찾지 못함");
+    // 벽이 없는 노선만 `PLACES`로 부르면 잴 것이 없다.
+    assert!(all > 0 || missing == 0 && std::env::var_os("PLACES").is_some(), "벽을 하나도 재지 못함. 찾지 못한 자리 {missing}");
     assert!(bad.is_empty(), "옹벽 앞에 땅이 드러난 노선과 구간의 수: {bad:?}");
 }
