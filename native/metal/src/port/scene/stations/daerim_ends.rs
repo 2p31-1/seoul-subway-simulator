@@ -3,16 +3,18 @@
 //! 끝 벽 자리가 트이고, 벽 쪽 보통 계단과 선로 쪽 에스컬레이터 두 줄이 나란히 남구로 쪽으로 오른다. 신풍 방면은
 //! 47899~47909와 52075~52082, 남구로 방면은 위의 어귀(51187~51190, 52062, 52063)에서 보았다. 남구로 방면의
 //! 발치를 본 사진은 없어 마주 보는 쪽과 같다고 둔다. 너비, 발치까지의 거리, 위의 계단참은 추정이다. 실제로는 위에서
-//! 긴 복도가 가운데 대합실로 이어지지만 그 복도는 짓지 않고 계단참을 벽으로 닫는다.
+//! 긴 복도가 가운데 대합실로 이어지지만 그 복도는 짓지 않고 계단참을 벽으로 닫는다. 승강장 벽 아래의 대리석과 그 위의
+//! 어두운 띠는 계단 옆까지 그대로 이어지고(47902, 47903), 에스컬레이터의 옆판은 스테인리스다(47903, 47905).
 use super::escalator_gates::{Gates, Posts, keep_right};
 use super::floor_print::{PRINT, SHEET};
-use super::moving_stairs::{Climb, Rig};
-use super::platform_form::{GREEN_SIDE, LIFT_WIDTH};
+use super::moving_stairs::{BRUSHED, Climb, Rig, facing};
+use super::platform_form::{DADO_BAND, DADO_FOOT, LIFT_WIDTH};
 use crate::course::{Course, Platform};
-use crate::geom::Color;
+use crate::geom::{Color, Vector3};
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::*;
+use crate::scene::platform_finish::Wall;
 
 const RISE: f64 = 0.157;
 const RUN: f64 = 0.292;
@@ -23,7 +25,11 @@ const LANDING: f64 = 4.;
 const TRACK: f64 = -4.15;
 const THICK: f64 = 0.28;
 const WALL: u32 = 0xdcc3b2;
+/// 승강장 벽의 돌과 띠(platform-form.json의 744)와 같은 색과 높이.
 const DADO: u32 = 0xc8cccf;
+const DADO_TOP: f64 = 1.1;
+const BAND: u32 = 0x48474a;
+const SKIRTING: u32 = 0x232326;
 
 /// 계단이 있는 끝이 거리가 느는 쪽이면 1, 주는 쪽이면 -1.
 pub fn way(c: &Course, st: &Platform) -> Option<f64> {
@@ -98,7 +104,21 @@ pub fn build(b: &Batch, e: &End, far: bool) {
 
     // 돌로 댄 아래벽과 천장 밑의 두 색 띠.
     let rig = Rig { b, at: &|t, q, h| b.coord(at(t), x(q), f + h) };
-    let proud = 0.012 + b.print_gap(d);
+    let proud = 0.016 + b.print_gap(d);
+    // 대리석의 무늬는 승강장 벽에서 끊기지 않게 같은 자리부터 센다(`Batch::sweep_with`).
+    let pitch = Wall::Marble.pitch();
+    let origin = js::floor(d / (pitch * 40.)) * pitch * 40.;
+    let clad = |[from, to]: [[f64; 2]; 2], eye: Vector3| {
+        let p = |[t, q]: [f64; 2], h: f64| (rig.at)(t, q, line(t) + h);
+        let strip = |low: f64, high: f64, color: u32| {
+            rig.quad_to(Mat::PAINT, [p(from, low), p(to, low), p(to, high), p(from, high)], eye, color);
+        };
+        strip(0., DADO_FOOT, SKIRTING);
+        strip(DADO_TOP, DADO_TOP + DADO_BAND, BAND);
+        let s = |e: [f64; 2], h: f64| (p(e, h), [(h - DADO_FOOT) / pitch, (at(e[0]) + e[1] - from[1] - origin) / pitch]);
+        let stone = [s(from, DADO_FOOT), s(to, DADO_FOOT), s(to, DADO_TOP), s(from, DADO_TOP)];
+        b.quad_uv(Wall::Marble.material(), facing(stone, eye), DADO);
+    };
     for (q, from) in [(wall + proud, 0.), (TRACK - proud, THICK / 2.)] {
         for [u, v] in [[from, FOOT], [FOOT, FOOT + run], [FOOT + run, long]] {
             let eye = b.coord(at((u + v) / 2.), x(middle), f + line((u + v) / 2.) + 1.5);
@@ -106,13 +126,12 @@ pub fn build(b: &Batch, e: &End, far: bool) {
                 let p = |t: f64, h: f64| (rig.at)(t, q, line(t) + h);
                 rig.quad_to(key, [p(u, low), p(v, low), p(v, high), p(u, high)], eye, color);
             };
-            strip(Mat::GRANITE, 0., 1.5, DADO);
+            clad([[u, q], [v, q]], eye);
             strip(Mat::PAINT, ceiling - 0.56, ceiling - 0.4, 0x5f7f4e);
             strip(Mat::PAINT, ceiling - 0.36, ceiling - 0.2, 0x9a9a55);
         }
     }
-    let back = [(wall, 0.), (TRACK, 0.), (TRACK, 1.5), (wall, 1.5)].map(|(q, h)| (rig.at)(long - proud, q, rise + h));
-    rig.quad_to(Mat::GRANITE, back, (rig.at)(long - 2., middle, rise + 1.), DADO);
+    clad([[long - proud, wall], [long - proud, TRACK]], (rig.at)(long - 2., middle, rise + 1.));
 
     // 벽 쪽의 보통 계단.
     let stairs = js::min(2.4, wide - 2. * LIFT_WIDTH - 0.1);
@@ -134,7 +153,7 @@ pub fn build(b: &Batch, e: &End, far: bool) {
     for lane in lanes {
         climb.lane(lane, 0.94);
         for o in [-1., 1.] {
-            climb.side(lane + o * half, GREEN_SIDE);
+            climb.side(lane + o * half, BRUSHED);
         }
     }
     // 단 밑과 벽 사이로 속이 보이지 않게 채운다. 두 단씩 묶어 걸을 수 있는 단으로 세지 않게 한다.
@@ -167,4 +186,77 @@ pub fn build(b: &Batch, e: &End, far: bool) {
     let turn = if far { js::PI / 2. } else { -js::PI / 2. };
     b.box_(Mat::STEEL, at(1.5), x(TRACK - 0.05), f + 1.6, 0.1, 1.59, 1.59, 0x565d64);
     b.face(ad, at(1.5), x(TRACK - 0.112 - b.print_gap(d)), f + 1.6, 1.47, 1.47, turn, tint(0xffffff, 0.69), 0.);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::{Surfaces, mat};
+    use crate::model::Shape;
+    use crate::scene::platform_finish::finish_materials;
+    use crate::scene::stations::platform_form::platform_form;
+    use crate::scene::way::gap_at;
+    use crate::seoul::city;
+    use crate::seoul::network::{Database, departure};
+    use std::sync::Arc;
+
+    /// 계단 옆의 벽은 승강장 벽의 대리석과 띠를 잇고, 무늬도 끊기지 않는다. 에스컬레이터에는 초록 유리가 없다.
+    #[test]
+    fn the_marble_runs_on_beside_the_end_stairs() {
+        if WEB_LOOK {
+            return;
+        }
+        let form = platform_form("K7", "744").unwrap();
+        assert_eq!((form.dado, form.dado_height, form.dado_band), (Some(DADO), DADO_TOP, Some(BAND)));
+        assert!(form.dado_stone == Wall::Marble);
+        let db = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = departure(&db, "K7", 0, 1., None, None);
+        let c = Arc::new(Course::new(&plan.line, 1., &tracks));
+        let st = c.stations.iter().find(|st| &*st.stop.code == "744").unwrap();
+        let out = way(&c, st).unwrap();
+        let kit = Surfaces::open();
+        finish_materials(&kit);
+        let d = st.d + out * st.half;
+        let pitch = Wall::Marble.pitch();
+        // 승강장 벽을 그리는 것과 같은 무늬가 끝 벽에 닿는 자리.
+        let wall = Batch::new(&c, &kit, "wall");
+        wall.sweep(Wall::Marble.material(), d - 3., d + 3., &[P(0., DADO_FOOT), P(0., DADO_TOP)], DADO, pitch, 3.);
+        let marble = |b: Batch| -> Vec<[f64; 2]> {
+            let model = b.finish();
+            assert!(model.draws.iter().all(|r| r.material != mat("escalator-tint")), "초록 유리");
+            let of = model.draws.iter().filter(|r| r.material == Wall::Marble.material());
+            let list = of.filter_map(|r| if let Shape::Standard(g) = &r.shape { Some(g.clone()) } else { None });
+            list.flat_map(|g| g.vertices.iter().map(|v| v.uv.map(f64::from)).collect::<Vec<_>>()).collect()
+        };
+        let platform = marble(wall);
+        for far in [false, true] {
+            let b = Batch::new(&c, &kit, "end");
+            let (edge, gap) = (st.edge, gap_at(&c, st.d));
+            let (floor, top, count) = (1.1, 6.04, 35.);
+            let end = End {
+                d,
+                out,
+                wall: -edge - form.width.unwrap(),
+                edge,
+                gap,
+                floor,
+                top,
+                ceiling: js::min(form.height, top - floor),
+                count,
+                yellow: Color::of(0xe2b13cu32),
+                exit: Mat::PAINT,
+                ad: Mat::PAINT,
+            };
+            build(&b, &end, far);
+            let list = marble(b);
+            // 두 옆벽의 세 토막씩과 계단참의 끝 벽.
+            assert_eq!(list.len(), 7 * 4, "{far}");
+            let high = (DADO_TOP - DADO_FOOT) / pitch;
+            assert!(list.iter().all(|uv| uv[0] > -1e-4 && uv[0] < high + 1e-4), "{far}");
+            // 끝 벽에서의 무늬 자리가 승강장 벽의 한가운데 고리와 같다.
+            let near = |uv: &[f64; 2], v: f64| js::abs(uv[1] - v - js::round(uv[1] - v)) < 2e-3;
+            let joint = (platform.iter().map(|uv| uv[1]).fold(f64::INFINITY, f64::min) + platform.iter().map(|uv| uv[1]).fold(f64::NEG_INFINITY, f64::max)) / 2.;
+            assert!(list.iter().filter(|uv| near(uv, joint)).count() >= 2, "{far}: 무늬가 끊긴다");
+        }
+    }
 }

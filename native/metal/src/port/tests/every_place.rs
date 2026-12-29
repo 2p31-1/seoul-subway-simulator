@@ -646,6 +646,92 @@ fn the_middle_stairs_at_daerim_lead_towards_sinpung() {
     assert!(failed.is_empty(), "어긋난 자리: {failed:#?}");
 }
 
+/// 상봉(7호선)의 두 승강장에는 중화 쪽으로 오르는 계단이 하나씩 있고, 개찰구도 중화 쪽에 있다. 두 승강장에서 계단으로
+/// 올라가 개찰구 밖까지 나갔다가 돌아온다. 걷다가 거리로 자리가 바뀌어도 실패다.
+#[cfg(feature = "app-look")]
+#[test]
+fn the_stairs_at_sangbong_lead_towards_junghwa() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+    seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let mut sim = local(&db, &net, "K7", dir);
+        let course = sim.course.clone();
+        let c = &*course;
+        let st = c.stations.iter().find(|st| st.stop.code == "720").unwrap();
+        let next = c.stations.iter().find(|st| st.stop.name == "중화").unwrap();
+        let ahead = (next.d - st.d).signum();
+        place(&mut sim, st.d.clamp(0., c.length));
+        let (mut world, mut stage) = open(&sim, &net);
+        world.switch_to(&sim, Mode::Free, &mut stage);
+        let mut now = 1e6;
+        draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+        let hall = station_hall(c, st).expect("상봉의 대합실");
+        if (hall.track_d(hall.gate) - st.d) * ahead <= 0. {
+            failed.push(format!("{dir} 개찰구가 중화 쪽에 없다"));
+        }
+        let exits = platform_exits(c, st);
+        let stairs: Vec<_> = exits.iter().filter(|e| (e.d - st.d).abs() < st.half).collect();
+        assert_eq!(stairs.len(), 1, "{dir}: 승강장 계단의 수");
+        if (stairs[0].end_d - stairs[0].d) * ahead <= 0. {
+            failed.push(format!("{dir} 계단이 중화 쪽으로 오르지 않는다"));
+        }
+        walk_stair(&mut world, &mut stage, &sim, &mut now, stairs[0], |walk, world, stage| {
+            if !walk.good() {
+                println!("{dir} 계단 {}: 남은 거리 {:.1} m. {}{}", walk.way, walk.left, walk.by, blockers(world, stage));
+                failed.push(format!("{dir} {}", walk.way));
+            }
+        });
+        let floor = c.line.train.floor - 0.026;
+        let lane = seoul_port::scene::concourse::wide_gate(c, st, &hall);
+        let landing = hall.well[1] + 1.5;
+        assert_eq!(hall.flights.len(), 2, "{dir}: 대합실로 오르는 계단의 수");
+        for (i, flight) in hall.flights.iter().enumerate() {
+            let at = |d: f64, x: f64, y: f64| hall.place(c, d, x, y);
+            let out = [at(flight.d - 1.4, flight.x, floor), at(landing, flight.x, hall.y), at(landing, lane, hall.y), at(hall.gate + 2.5, lane, hall.y)];
+            let mut back = out;
+            back.reverse();
+            for (how, line) in [("밖으로", out), ("안으로", back)] {
+                let mut d = st.d;
+                for _ in 0..20 {
+                    let p = c.frame(d);
+                    d += (line[0].x - p.x) * p.dx + (line[0].z - p.z) * p.dz;
+                }
+                let start = v3(line[0].x, line[0].y + 0.1, line[0].z);
+                world.arrive(Arrival { feet: start, yaw: facing(line[0], line[1]), d, way: None });
+                draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                for (n, &goal) in line.iter().enumerate().skip(1) {
+                    let left = |world: &RailWorld| {
+                        let person = &world.view.flight.person;
+                        (person.eye.x - goal.x).hypot(person.eye.z - goal.z).max((person.feet - goal.y).abs())
+                    };
+                    let mut moved = false;
+                    for _ in 0..30 * 40 {
+                        if left(&world) < 0.35 || moved {
+                            break;
+                        }
+                        let eye = world.view.flight.person.eye;
+                        world.view.flight.person.yaw = facing(eye, goal);
+                        world.step_flight(&sim, 1. / 30., Controls { forward: true, ..Controls::default() });
+                        let next = world.view.flight.person.eye;
+                        moved = (next.x - eye.x).hypot(next.z - eye.z) > 3.;
+                    }
+                    if moved || left(&world) >= 0.35 {
+                        let why = if moved { "거리로 나감".to_string() } else { blockers(&world, &stage) };
+                        println!("{dir} 승강장 {i} {how}: {n}번째 자리 앞 {:.1} m에서 멈춤. {why}", left(&world));
+                        failed.push(format!("{dir} 승강장 {i} {how} {n}번째"));
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "어긋난 자리: {failed:#?}");
+}
+
 /// 마두, 하남시청, 삼산체육관, 산곡의 승강장에는 서로 반대로 오르는 계단이 둘 있고 꼭대기가 마주 본다. 개찰구는 백석,
 /// 하남검단산, 상동, 부평구청 쪽 끝에 있다. 두 승강장에서 한 계단으로 올라가 다른 계단으로 내려오고, 두 계단 모두에서 개찰구
 /// 밖까지 나갔다 돌아온다. 걷다가 거리로 자리가 바뀌어도 실패다.

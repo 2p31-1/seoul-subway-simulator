@@ -258,6 +258,8 @@ pub struct Form {
     pub dado_height: f64,
     /// Stone of the wall base.
     pub dado_stone: Wall,
+    /// 돌 위에 은색 줄 대신 얹힌 어두운 띠의 색.
+    pub dado_band: Option<u32>,
     pub lamps: Option<Lamps>,
     pub coffer: Coffer,
     /// The ceiling curves down to the screen-door heads outside the row of
@@ -569,6 +571,7 @@ impl Default for Form {
             dado: None,
             dado_height: 1.1,
             dado_stone: Wall::Granite,
+            dado_band: None,
             lamps: None,
             coffer: Coffer::None,
             eave: false,
@@ -739,6 +742,7 @@ struct Row<'a> {
     dado: Option<&'a str>,
     dado_height: Option<f64>,
     dado_stone: Option<Wall>,
+    dado_band: Option<&'a str>,
     lamps: Option<Lamps>,
     coffer: Option<Coffer>,
     eave: Option<bool>,
@@ -905,6 +909,7 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
             p.dado = hex(r.dado).or(p.dado);
             p.dado_height = r.dado_height.unwrap_or(p.dado_height);
             p.dado_stone = r.dado_stone.unwrap_or(p.dado_stone);
+            p.dado_band = hex(r.dado_band).or(p.dado_band);
             p.lamps = r.lamps.or(p.lamps);
             p.coffer = r.coffer.unwrap_or(p.coffer);
             p.eave = r.eave.unwrap_or(p.eave);
@@ -3386,6 +3391,9 @@ fn from_station(centre: f64, pitch: f64) -> Sweep<'static> {
     Sweep { uv_origin: js::round(centre / pitch) * pitch, ..Default::default() }
 }
 
+/// 벽 아래의 돌이 시작하는 높이와, 그 위에 얹힌 어두운 띠의 높이. 띠의 높이는 47899와 47902에서 어림했다.
+pub const DADO_FOOT: f64 = 0.1;
+pub const DADO_BAND: f64 = 0.06;
 /// Stone base along the wall, up to a handrail. Name boards sit above it.
 #[allow(clippy::too_many_arguments)]
 pub fn form_dado(b: &Batch, form: &Form, a: f64, z: f64, x: f64, s: f64, f: f64, tile: u32, centre: f64) {
@@ -3418,7 +3426,11 @@ pub fn form_dado(b: &Batch, form: &Form, a: f64, z: f64, x: f64, s: f64, f: f64,
     }
     let Some(dado) = form.dado else { return };
     let h = f + form.dado_height;
-    b.sweep(form.dado_stone.material(), a, z, &[P(x + s * 0.016, f + 0.1), P(x + s * 0.016, h)], dado, form.dado_stone.pitch(), 3.2);
+    b.sweep(form.dado_stone.material(), a, z, &[P(x + s * 0.016, f + DADO_FOOT), P(x + s * 0.016, h)], dado, form.dado_stone.pitch(), 3.2);
+    if let Some(band) = form.dado_band.filter(|_| !WEB_LOOK) {
+        b.sweep(Mat::PAINT, a, z, &[P(x + s * 0.018, h), P(x + s * 0.018, h + DADO_BAND)], band, 1., 3.2);
+        return;
+    }
     b.sweep(Mat::STEEL, a, z, &[P(x + s * 0.012, h), P(x + s * 0.045, h + 0.012), P(x + s * 0.012, h + 0.03)], 0x8d9091, 1., 3.2);
 }
 
