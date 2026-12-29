@@ -163,6 +163,10 @@ const OFFSETS: [(&str, f64); 9] = [
     ("천안", 93283.),
     ("광명", 18933.),
 ];
+/// 안양에서 일반열차는 전철 승강장이 아니라 그 북쪽의 낮은 섬 둘(2번과 3번, OSM 624436706, 624436707)에 선다.
+/// 전철 승강장의 안쪽 면은 울타리로 막혀 있었고(27950), 호차 번호판과 안내판은 낮은 섬에 있다(29740, 31694, 31695).
+/// 전철의 정차점에서 두 섬의 가운데까지는 327 m와 329 m다. 섬의 가운데에 선다는 것은 추정이다.
+const ANYANG_LOW: f64 = 328.;
 pub fn supported(key: &str) -> bool {
     key.starts_with("K1") || matches!(key, "Kc" | "Kf" | "KfG" | "Kh" | "KoS")
 }
@@ -226,6 +230,9 @@ impl<'a> Positions<'a> {
                 if at.get(station).is_none() {
                     at.set(station, origin + offset * c.dir);
                 }
+            }
+            if let Some(metro) = at.get("안양") {
+                at.set("안양", metro - ANYANG_LOW * c.dir);
             }
             if let Some(center) = gwangmyeong {
                 at.set("광명", center);

@@ -173,6 +173,11 @@ static SITES: [(&str, &str, &[Island]); 7] = [
     ("양평", "Yangpyeong", &YANGPYEONG),
     ("용문", "Yongmun", &YONGMUN),
 ];
+/// 열차가 서지 않아 막아 둔 면. 안양의 낮은 섬은 완행 쪽 가장자리에 노란 띠가 없고 울타리 기둥이 서 있다
+/// (31694, 31695). 사진에는 한 섬만 보이고, 다른 섬도 같다고 본 것은 추정이다. 다른 역의 0은 모르는 면이라 그대로 둔다.
+fn closed(english: &str, i: &Island) -> [bool; 2] {
+    i.roads.map(|n| english == "Anyang" && n == 0)
+}
 /// 레일 위의 높이.
 const FLOOR: f64 = 0.55;
 /// 1호선 급행이 서는 서울역 1번과 2번의 높이.
@@ -383,7 +388,23 @@ impl Draw<'_> {
     }
 }
 
-fn slab(d: &Draw, i: &Island, [p, q]: [f64; 2], blocks: bool, tone: u32) {
+/// 막아 둔 면의 울타리: 가는 기둥과 두 줄. 기둥 사이와 높이, 줄의 수는 사진에서 어림했다.
+fn edge_fence(d: &Draw, i: &Island, [p, q]: [f64; 2], side: usize) {
+    const TALL: f64 = 1.25;
+    let ([a, b], [f, g]) = ([p, q].map(|z| i.edges(z)[side]), [p, q].map(|z| d.floor(i, z)));
+    let inside = if side == 0 { 0.2 } else { -0.2 };
+    let at = |t: f64, h: f64| d.at(mix(a, b, t) + inside, mix(f, g, t) + h, mix(p, q, t));
+    let n = js::ceil((q - p) / 2.6);
+    for k in js::range(0., n) {
+        let t = (k + 0.5) / n;
+        d.bar(Mat::STEEL, at(t, 0.), at(t, TALL), 0.05, 0.05, 0xb4b9bb);
+    }
+    for h in [0.65, TALL - 0.05] {
+        d.bar(Mat::STEEL, at(0., h), at(1., h), 0.016, 0.016, 0xb4b9bb);
+    }
+}
+/// `shut`는 막아 둔 면이다. 거기에는 노란 띠를 놓지 않는다.
+fn slab(d: &Draw, i: &Island, [p, q]: [f64; 2], blocks: bool, tone: u32, shut: [bool; 2]) {
     let ([l, r], [m, n]) = (i.edges(p), i.edges(q));
     let (f, g) = (d.floor(i, p), d.floor(i, q));
     // 가장자리에서 안쪽으로 `t`만큼, 바닥에서 `h`만큼.
@@ -401,8 +422,12 @@ fn slab(d: &Draw, i: &Island, [p, q]: [f64; 2], blocks: bool, tone: u32) {
     lay(Mat::CEMENT, east(0.5, 0.), east(0., 0.), 0xb3b0a8, 2.);
     // 양평에서는 점자 띠가 갓돌에 바로 붙는다(53659).
     let (near, paint) = if blocks { (0.5, 0xd9a05c) } else { (0.8, 0xf0c060) };
-    lay(Mat::BUMPS, west(near, 0.012), west(near + 0.3, 0.012), paint, 0.3);
-    lay(Mat::BUMPS, east(near + 0.3, 0.012), east(near, 0.012), paint, 0.3);
+    if !shut[0] {
+        lay(Mat::BUMPS, west(near, 0.012), west(near + 0.3, 0.012), paint, 0.3);
+    }
+    if !shut[1] {
+        lay(Mat::BUMPS, east(near + 0.3, 0.012), east(near, 0.012), paint, 0.3);
+    }
     // 옆면: 갓돌과 그 밑의 어두운 벽.
     for (a, s) in [(l, m), (r, n)].into_iter().zip([1., -1.]) {
         let at = |o: f64, h: f64| [d.at(a.0 + s * o, f + h, p), d.at(a.1 + s * o, g + h, q)];
@@ -854,7 +879,11 @@ fn island(
         if !d.mine(i.middle(m), m) {
             continue;
         }
-        slab(d, i, [p, q], vaulted, if high_speed { 0xb4b5b3 } else { 0x8b8d8c });
+        let shut = closed(name.1, i);
+        slab(d, i, [p, q], vaulted, if high_speed { 0xb4b5b3 } else { 0x8b8d8c }, shut);
+        for side in [0, 1].into_iter().filter(|s| shut[*s]) {
+            edge_fence(d, i, [p, q], side);
+        }
         if vaulted {
             let [a, z] = i.ends();
             let (p, q) = (js::max(p, a + BARE), js::min(q, z - BARE));
@@ -1117,6 +1146,38 @@ mod tests {
         }
         assert_eq!([as_read([4, 3], 1.), as_read([4, 3], -1.)], [[4, 3], [3, 4]]);
         assert_eq!([as_read([2, 2], 1.), as_read([2, 2], -1.)], [[2, 0]; 2]);
+    }
+    /// 안양에 서는 일반열차는 어느 방향의 장면에서나 제 번호의 낮은 섬 옆에 통째로 멈추고, 막아 둔 면은 완행 쪽뿐이다.
+    #[test]
+    fn trains_stand_beside_the_low_islands_at_anyang() {
+        use crate::course::Course;
+        use crate::seoul::intercity_schedule::{ROWS, intercity_paths};
+        use crate::seoul::network::{Database, departure};
+        let data = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1.0_f64, -1.0] {
+            let start = if dir > 0. { 0 } else { data.route("K1S").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "K1S", start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let metro = c.stations.iter().find(|s| s.stop.name == "안양").unwrap().d;
+            let mut seen = [0; 2];
+            for path in intercity_paths(&c, &ROWS, None) {
+                let Some(call) = path.calls.iter().find(|q| !q.pass && js::abs(q.at - metro) < 1000.) else { continue };
+                // 상행은 2번, 하행은 3번이다.
+                let k = usize::from(path.forward * dir > 0.);
+                let i = &ANYANG[k];
+                let p = c.frame(call.at);
+                let along = (p.x - i.from[0]) * i.way[0] + (p.z - i.from[1]) * i.way[1];
+                let half = path.kind.lengths().iter().sum::<f64>() / 2.;
+                let [a, z] = i.ends();
+                assert!(along - half > a && along + half < z, "{} {dir:+}: {along:.0} ± {half:.0} m, 섬 {a:.0}~{z:.0}", path.number);
+                seen[k] += 1;
+            }
+            assert!(seen.iter().all(|n| *n > 0), "{dir:+}: {seen:?}");
+        }
+        assert_eq!(ANYANG.each_ref().map(|i| closed("Anyang", i)), [[false, true], [true, false]]);
+        for (_, english, islands) in SITES.iter().filter(|s| s.1 != "Anyang") {
+            assert!(islands.iter().all(|i| closed(english, i) == [false; 2]), "{english}");
+        }
     }
     /// 상봉 간선 섬의 두 면 앞에는 어느 노선, 어느 방향에서 보아도 선로가 본선의 높이로 끊김 없이 놓인다.
     #[test]
