@@ -63,7 +63,6 @@ use super::points::{self, TongueMotion};
 use super::land::{Land, Surface};
 use super::materials::{LightMode, lighting_mode};
 use super::riverbus::RiverBus;
-use super::passengers::Passengers;
 use super::platform_finish::CANOPY_LAMP;
 use super::rail_signals::places;
 use super::stations::line2_campus::WINDOW_GLARE;
@@ -294,12 +293,11 @@ impl RailWorld {
             for beside in [&map.track.others, &map.track.fork].into_iter().flatten() {
                 s.spawn(|| beside.courses().len());
             }
-            // 땅을 깎고, 승객의 재질을 만들고, 첫 화면의 신호기를 세우며 차례로 기다리던 것. 땅을 묻지 않는 값이라 옆
+            // 땅을 깎고, 첫 화면의 신호기를 세우며 차례로 기다리던 것. 땅을 묻지 않는 값이라 옆
             // 노선을 기다리는 동안 셈한다.
             early(s, || {
                 own_sides(&map, 0.);
             });
-            early(s, Passengers::read_heads);
             early(s, || places::warm(&map));
             let envelope = s.spawn(|| Arc::new(Clearance::new(&map)));
             fn done<T>(thread: std::thread::ScopedJoinHandle<T>) -> T {

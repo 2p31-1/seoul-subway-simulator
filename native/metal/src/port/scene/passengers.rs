@@ -375,10 +375,6 @@ impl Street<'_> {
     }
 }
 impl Passengers {
-    /// 머리를 모두 읽어 둔다. 그러지 않으면 `set_material`이 읽으며 기다린다.
-    pub fn read_heads() {
-        portrait::heads();
-    }
     /// The material all people share.
     pub fn set_material(kit: &Surfaces) {
         cast::set_material(kit);
