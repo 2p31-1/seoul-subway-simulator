@@ -3,7 +3,7 @@
 //! 밝기만 보고는 가를 수 없다. 전조등이 비춘 흰 판과 천장등 밑의 흰 벽이 낮의 신호등보다 밝다.
 //! 조명을 받지 않는 재질만 이 값을 쓴다. 열차와 자동차의 등은 셰이더가 스스로 내는 빛에서 셈한다
 //! (`render/web/shaders/look.rs`). HDR을 끄면 아무 데도 쓰이지 않는다. 값은 모두 추정이다.
-const TABLE: [(&str, f64); 12] = [
+const TABLE: [(&str, f64); 7] = [
     // 철도 신호기와 도로 신호등, 긴급차의 경광등.
     ("kr-way-lens", 1.),
     ("Road signals", 1.),
@@ -11,14 +11,8 @@ const TABLE: [(&str, f64); 12] = [
     ("emergency-beacon", 1.),
     ("Vehicle brake lamps", 0.6),
     ("red", 0.6),
-    // 굴의 벽등과 가로등.
-    ("tunnel-lamp", 0.4),
+    // LED 가로등. 역의 천장등과 굴의 벽등은 넓게, 오래 보이므로 올리지 않는다.
     ("Street LEDs", 0.4),
-    // 역의 등은 넓게 보이므로 눈부시지 않게 조금만 올린다.
-    ("lamp", 0.25),
-    ("canopy-lamp", 0.25),
-    ("strip", 0.12),
-    ("Stairwell lamps", 0.12),
 ];
 /// 승강장 전광판. 바탕이 어두워 글자와 그림만 밝아진다.
 const BOARD: f64 = 0.25;
@@ -41,13 +35,13 @@ mod tests {
 
     #[test]
     fn only_lamps_and_displays_go_beyond_white() {
-        for name in ["light", "dim", "paint", "base", "ad0", "screen-glass", "exit-lamp", "209_9_name", "209_9_header", "arex-skylight"] {
+        for name in ["light", "dim", "paint", "base", "ad0", "screen-glass", "exit-lamp", "209_9_name", "209_9_header", "arex-skylight", "lamp", "strip", "tunnel-lamp"] {
             assert_eq!(glare(name), 0., "{name}");
         }
         for name in ["209_9_led", "209_9_lane_led", "209_9_led-back"] {
             assert_eq!(glare(name), BOARD, "{name}");
         }
-        assert!(glare("kr-way-lens") > glare("tunnel-lamp") && glare("tunnel-lamp") > glare("strip"));
+        assert!(glare("kr-way-lens") > glare("Street LEDs") && glare("Street LEDs") > BOARD);
         assert!(TABLE.iter().all(|p| (0. ..=1.).contains(&p.1)));
     }
 

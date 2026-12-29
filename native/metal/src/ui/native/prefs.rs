@@ -377,6 +377,8 @@ mod tests {
         assert!(!on(&p) && !on(&Prefs::default()));
         p.toggle(Toggle::FloorMirror, true);
         assert!(on(&Prefs::read(&p.write())));
+    }
+    #[test]
     fn beams_in_the_air_are_off_until_they_are_chosen() {
         let has = |p: &Prefs| p.on(true).contains(&Toggle::Shafts);
         let mut p = Prefs::read(r#"{"quality":"high","hdr":true}"#);
