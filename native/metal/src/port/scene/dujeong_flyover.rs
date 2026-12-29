@@ -268,4 +268,26 @@ mod tests {
         // 하행이 두 본선의 폭을 비스듬히 지나는 30 m쯤이다.
         assert!(over > 4 && wrong.is_empty(), "{over} {wrong:#?}");
     }
+    /// 고가에서 내려오는 완행은 천안 북쪽의 측선이 갈라지기 전에 본선과 측선의 높이에 닿는다. 전에는 거기서 2.8 m 높아, 측선이
+    /// 28~48 m 안에 54~86‰로 올랐다. 내려오는 비탈은 다른 고가와 같은 22‰쯤이다.
+    #[test]
+    fn the_locals_are_down_before_the_yard_of_cheonan() {
+        if crate::material::WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [c, _] = db.trunk("K1S");
+        let [from, to] = ["P168", "P169"].map(|code| c.stations.iter().find(|s| s.stop.code == code).unwrap().d);
+        let (mut seen, mut high, mut steep) = (0, 0., 0.);
+        for d in js::through(from + 1000., to, 5.) {
+            let p = c.frame(d);
+            steep = js::max(steep, js::abs(c.grade(d)));
+            if (83190. ..LEVEL).contains(&p.z) {
+                seen += 1;
+                high = js::max(high, js::abs(p.y - read(&RAILS, p.z)));
+            }
+        }
+        println!("높이 차 {high:.2} m, 비탈 {:.1}‰", steep * 1000.);
+        assert!(seen > 50 && high < 0.6 && steep < 0.0225, "{seen} {high} {steep}");
+    }
 }

@@ -548,14 +548,19 @@ fn every_rail_between_dujeong_and_cheonan_leads_somewhere() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
-/// 천안 북쪽에서 완행보다 2~3.6 m 낮은 측선도 이음으로 이어진다. 서쪽 둘은 상행까지 오르고, 동쪽 하나는 하행 옆의 두 칸을 제 높이로
-/// 지나 다시 측선이 된다. 레일은 두 끝에서 측선의 높이에 맞고 비탈은 8 % 안이다.
+/// 천안 북쪽에서 완행보다 조금 낮은 측선도 이음으로 이어진다. 서쪽 둘은 상행에, 동쪽 하나는 하행에 붙고, 다른 하나는 하행 옆의 두 칸을
+/// 제 높이로 지나 다시 측선이 된다. 레일은 두 끝에서 측선의 높이에 맞는다. 완행이 거기까지 다 내려와 있으므로 높이 차는 0.7 m,
+/// 비탈은 30‰ 안이다.
 #[test]
 fn the_low_sidings_north_of_cheonan_run_on() {
     use seoul_port::scene::yard_joins::{join_offset, rise_at};
     /// 측선이 멈추는 마디와, 이음이 다시 닿는 측선의 마디(없으면 본선에 붙는다).
-    const ENDS: [([f64; 2], Option<[f64; 2]>); 3] =
-        [([15011.8, 83230.7], None), ([15005.3, 83249.1], None), ([15051.2, 83127.3], Some([15045.9, 83154.5]))];
+    const ENDS: [([f64; 2], Option<[f64; 2]>); 4] = [
+        ([15011.8, 83230.7], None),
+        ([15005.3, 83249.1], None),
+        ([15021.9, 83262.8], None),
+        ([15051.2, 83127.3], Some([15045.9, 83154.5])),
+    ];
     let mut failed = vec![];
     for dir in [1., -1.] {
         let (c, land) = land("K1S", dir);
@@ -592,9 +597,10 @@ fn the_low_sidings_north_of_cheonan_run_on() {
             let steps = (long / 2.).ceil();
             let y: Vec<f64> = (0..=steps as i32).map(|i| rail(first + long * f64::from(i) / steps)).collect();
             let slope = y.windows(2).map(|w| (w[1] - w[0]).abs() * steps / long).fold(0., f64::max);
-            println!("{dir:+} {from:?}: {long:.0} m, 완행보다 {:.2} m, 비탈 {:.0}‰, 턱 {step:.3} m", rise_at(&c, join, start), slope * 1000.);
-            if gap > 0.05 || step > 0.05 || slope > 0.081 {
-                failed.push(format!("{dir:+} {from:?}: 끝에서 {gap:.2} m, 턱 {step:.2} m, 비탈 {slope:.3}"));
+            let low = rise_at(&c, join, start);
+            println!("{dir:+} {from:?}: {long:.0} m, 완행보다 {low:.2} m, 비탈 {:.0}‰, 턱 {step:.3} m", slope * 1000.);
+            if gap > 0.05 || step > 0.05 || low.abs() > 0.7 || slope > 0.03 {
+                failed.push(format!("{dir:+} {from:?}: 끝에서 {gap:.2} m, 턱 {step:.2} m, 완행보다 {low:.2} m, 비탈 {slope:.3}"));
             }
         }
     }
