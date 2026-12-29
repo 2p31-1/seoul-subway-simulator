@@ -65,7 +65,8 @@ const DOORS: [(&str, &[&str], [f64; 3]); 23] = [
 
 /// Geomam has two ways in. The made-up one stands for the canopy of Incheon Line
 /// 2 beside its viaduct (46869). This is the door of the airport railway hall
-/// (24479, 42456, 42747), which only the airport railway draws.
+/// (24479, 42456, 42747). Both lines draw that hall, each in its own scene
+/// (`crossing_line::station_beside`), and a canopy would stand inside its glass front.
 const HALL: &str = "+검암 A07";
 const HALL_DOOR: [f64; 3] = [-26901.08, -325.07, -3.0994];
 /// 건대입구 2번. 자료는 동쪽으로 들어간다고 적었으나 실제 계단은 역 동쪽 네거리를 보고 입을 벌리고, 고가를
@@ -75,7 +76,7 @@ const HALL_DOOR: [f64; 3] = [-26901.08, -325.07, -3.0994];
 /// 21307, 21308). 둘 다 돌려 놓으면 왼쪽과 오른쪽이 바뀌므로 앞바닥의 두 옆 폭도 바꾼다.
 const KONKUK: [(&str, [f64; 3]); 2] = [("3401331716", [8167.75, 2869.14, -1.9706]), ("3401331717", [8160.44, 2897.79, -1.9706])];
 pub fn hall_door(line: &str, e: &Entrance) -> bool {
-    e.node == HALL && line.starts_with("Ke")
+    e.node == HALL && (line.starts_with("Ke") || line.starts_with("Kb"))
 }
 
 /// Whether the station of this line shows the way in itself. The made-up exits
@@ -131,8 +132,10 @@ mod tests {
             assert!(lines.iter().all(|line| built(line, station, "")), "{station}");
         }
         let geomam: Vec<_> = entrances().filter(|e| e.station == "검암").collect();
-        assert!(WEB_LOOK || geomam.len() == 2 && geomam.iter().filter(|e| hall_door("Ke", e)).count() == 1);
-        assert!(!geomam.iter().any(|e| hall_door("Kb", e)));
+        for line in ["Ke", "Kb"] {
+            assert!(WEB_LOOK || geomam.len() == 2 && geomam.iter().filter(|e| hall_door(line, e)).count() == 1, "{line}");
+        }
+        assert!(!geomam.iter().any(|e| hall_door("Ka", e)));
         assert!(!built("K6", "석계", "") && !built("K2", "한양대", "1"));
     }
 
