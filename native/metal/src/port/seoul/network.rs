@@ -514,13 +514,15 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     // lie 4.1 and 0.3 m apart. At Cheonan platforms 5 and 8 (OSM 624352464 and
     // 624352475) are centred 63 m south of the nodes. Trains of ten cars fit the mapped
     // platforms of Hwaseo (494331226, 494331224) only 16 to 29 m south of them, and those of
-    // Byeongjeom (476267020, 624413028) 28 to 37 m: both stop at the middle of that. The map is
-    // the only evidence for the three, so they are estimates.
+    // Byeongjeom (476267020, 624413028) 28 to 37 m: both stop at the middle of that. At Osan
+    // College (624401434, 624401433) the platforms are 205 m long and centred 10.3 m south of
+    // the nodes. The map is the only evidence for the four, so they are estimates.
     const HWASEO: XY = [1040.8, 31308.5];
     const BYEONGJEOM: XY = [4895.1, 39871.3];
+    const OSAN_COLLEGE: XY = [7522.4, 44023.2];
     let abreast: &[(&str, XY)] = match key {
         "KcS" if on => &[("K316", [-6871.06, -1273.2]), ("K318", [-9690.92, -4080.])],
-        "K1S" => &[("P154", HWASEO), ("P157", BYEONGJEOM), ("P169", [14891.9, 83867.1])],
+        "K1S" => &[("P154", HWASEO), ("P157", BYEONGJEOM), ("P159", OSAN_COLLEGE), ("P169", [14891.9, 83867.1])],
         "K1D" => &[("P154", HWASEO), ("P157", BYEONGJEOM)],
         _ => &[],
     };
@@ -2020,6 +2022,30 @@ mod tests {
                     assert!(past.abs() < 4.3, "{key} {code} {dir}: {past:.1} m from the middle");
                 }
             }
+        }
+    }
+    /// 오산대의 승강장은 205 m라 열 량의 앞뒤에 2.5 m씩만 남는다. 정차점은 지도의 두 승강장(OSM 624401434, 624401433)의 가운데이고,
+    /// 선로 위 역사와 동쪽 정면은 땅의 제자리(역사의 가운데, 1번 출구)에 있다.
+    #[test]
+    fn ten_cars_fit_the_platforms_of_osan_college_and_its_hall_stays_in_place() {
+        use crate::scene::stations::{gyeongin_halls::form_of, osandae_front::MIDDLE};
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
+        let (plan, tracks) = departure(&db, "K1S", 0, 1., None, None);
+        let hall = form_of("P159").unwrap().hall.as_ref().unwrap();
+        for dir in [1., -1.] {
+            let c = Course::new(&plan.line, dir, &tracks);
+            let st = c.stations.iter().find(|s| s.stop.code == "P159").unwrap();
+            // 정차점에서 신창 쪽으로 잰 거리.
+            let p = c.frame(st.d);
+            let along = |[x, z]: [f64; 2]| ((x - p.x) * p.dx + (z - p.z) * p.dz) * dir;
+            for middle in [[7533.8, 44020.9], [7510.9, 44025.6]] {
+                let past = along(middle);
+                assert!(past.abs() < 2., "{dir}: {past:.1} m from the middle of a platform");
+            }
+            let off = along([7519., 44027.]) - (hall.from + hall.to) / 2.;
+            assert!(off.abs() < 1.5, "{dir}: the hall stands {off:.1} m off");
+            let off = along([7535.23, 44012.45]) - MIDDLE;
+            assert!(off.abs() < 2.5, "{dir}: exit 1 is {off:.1} m from the middle of the front");
         }
     }
     /// 가능의 정차점은 두 방향의 정차 마디(169 m 떨어져 있다)의 가운데이고, 지도의 두 승강장(OSM 624679791, 624679793)의

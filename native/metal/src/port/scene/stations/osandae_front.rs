@@ -10,6 +10,8 @@ use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
 
+/// 정차점에서 신창 쪽으로 잰 정면의 가운데.
+pub const MIDDLE: f64 = -9.;
 const PANEL: Mat = mat("front-panel");
 const STONE: u32 = 0xc5c1b8;
 const FRAME: u32 = 0xd6d3cb;
