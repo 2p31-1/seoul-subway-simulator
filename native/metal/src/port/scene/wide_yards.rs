@@ -7,7 +7,7 @@ use super::platform_finish::{BLOCK_PAVING, OPEN_PAVING, ROOF_DECK};
 use super::seoul_facades::{FOLIAGE, tree};
 use super::suwon_mains;
 use super::way::{far_siding_at, gap_at, siding_at};
-use crate::seoul::map::l1::{mains_to_suwon, open_roads, suwon_mains, suwon_yard};
+use crate::seoul::map::l1::{mains_to_suwon, near_refuge, open_roads, suwon_mains, suwon_yard};
 use crate::course::{Course, Frame, Platform};
 use crate::js;
 use crate::lines::{clamp, smoothstep};
@@ -540,6 +540,23 @@ fn four_row(c: &Course, row: [f64; 4], plan: &Four, at: &Spot) -> Option<([f64; 
     };
     let ([x, z], [u, v]) = (end(row[0], row[1]), end(row[2], row[3]));
     Some(([x, z, u, v], middle))
+}
+/// 급행을 먼저 보내는 완행이 들어가는 대피선의 조각을, 두 끝이 그 열차가 달리는 자리에 오게 옮긴 것. 지도의 마디는 고르게 이은
+/// 표에서 0.5 m까지 벗어나 있어, 병점과 오산, 평택에서 열차가 레일의 옆을 달렸다. 끝의 자리만으로 정하므로 이어진 조각은
+/// 옮긴 뒤에도 이어진다.
+pub fn onto_refuge_road(c: &Course, [x, z, u, v]: [f64; 4]) -> [f64; 4] {
+    if WEB_LOOK {
+        return [x, z, u, v];
+    }
+    let end = |x: f64, z: f64| {
+        let to = locate(c, x, z).filter(|e| matches!(&*e.st.stop.code, "P157" | "P160" | "P165" | "P166")).and_then(|e| {
+            let shift = near_refuge(c, e.d, e.x)? - e.x;
+            Some([x - shift * e.p.dz, z + shift * e.p.dx])
+        });
+        to.unwrap_or([x, z])
+    };
+    let ([x, z], [u, v]) = (end(x, z), end(u, v));
+    [x, z, u, v]
 }
 /// On one of the low platforms, with some room for a mast.
 pub fn on_suwon_island(c: &Course, x: f64, z: f64) -> bool {

@@ -20,7 +20,7 @@ pub const TIE: f64 = 1.235;
 /// 이보다 크게 엇갈리는 두 선로는 분기기의 두 갈래가 아니다. 추정.
 const ALONG: f64 = 0.94;
 /// 긴 침목을 함께 쓰는 두 선로의 높이 차.
-const LEVEL: f64 = 0.06;
+pub const LEVEL: f64 = 0.06;
 /// 표준궤의 레일 두 줄 가운데에서 선로 중심까지.
 const GAUGE: f64 = 1.435;
 /// 옮겨 그린 두 칸의 끝이 만난 것으로 보는 거리. 칸마다 따로 셈해 아주 조금 다를 수 있다.
@@ -28,7 +28,7 @@ const MEETS: f64 = 0.02;
 /// 분기기에서 크로싱을 찾는 거리.
 const LONGEST: f64 = 60.;
 /// 측선의 받침 높이에서 레일 윗면까지.
-const RAIL: f64 = 0.593;
+pub const RAIL: f64 = 0.593;
 
 fn dot(a: P2, b: P2) -> f64 {
     a[0] * b[0] + a[1] * b[1]
@@ -79,6 +79,10 @@ impl Road {
         let on = if along < 0. { [-own[0], -own[1]] } else { own };
         Some(Beside { off: off[0] * way[1] - off[1] * way[0], way: on, y: mix(self.rise[0], self.rise[1], t) })
     }
+}
+/// `at`에서 `way`에 직각인 선에서 받침 높이가 `y`인 이 측선까지의 거리(`Curve::beside`의 방향). 높이가 다르면 없다.
+pub fn level_beside(road: &Road, at: P2, way: P2, y: f64) -> Option<f64> {
+    road.beside(at, way).filter(|p| js::abs(p.y - y) < LEVEL).map(|p| p.off)
 }
 
 /// `own`의 `t`에 놓일 침목이 옆으로 덮는 폭. 옆 선로의 침목과 겹치면 하나가 모두를 받치고, 그 몫을 맡지 않은

@@ -28,7 +28,7 @@ use super::daebang_platforms::{beside_island, on_island};
 use super::hanyang_yard::{Overlay, hanyang_overlay};
 use super::loop_rows::{after_passing, close_row, loop_row};
 use super::stations::neighbour::neighbour_mapped;
-use super::wide_yards::{on_cheonan_island, on_suwon_island, on_suwon_main, on_suwon_siding, wide_row};
+use super::wide_yards::{on_cheonan_island, on_suwon_island, on_suwon_main, on_suwon_siding, onto_refuge_road, wide_row};
 pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
@@ -41,7 +41,7 @@ use super::oksu_bank::{oksu_ground, oksu_rail_level};
 use super::oksu_station::oksu_mapped;
 use super::oryu_yard::oryu_mapped_yard;
 use super::off_road::{drawn_at, set_carriageways};
-use super::off_tracks::{ROOM, set_sidings};
+use super::off_tracks::{ROOM, set_sidings, set_tracks};
 use super::riverside::{RiverCover, SeoulWater, water_level};
 use super::road_grade::{Grade, RoadGrade};
 use super::road_network::{Road, RoadId, RoadMap, RoadNetwork};
@@ -1653,6 +1653,8 @@ impl SeoulLand {
         set_carriageways(course, Box::new(move |p, levels, inside| land.upgrade().is_some_and(|l| drawn_at(&l, p, levels, inside))));
         let land = Arc::downgrade(self);
         set_sidings(course, Box::new(move |p, levels| land.upgrade().is_some_and(|l| l.siding_drawn(p, levels, ROOM))));
+        let land = Arc::downgrade(self);
+        set_tracks(course, Box::new(move |p, reach| land.upgrade().map_or_else(Vec::new, |l| l.sidings_about(p, reach))));
     }
     /// 같은 땅을 다른 선형에도 붙인다. 상행의 기준 선형과 다른 계통의 줄기도 함께인데,
     /// 선로 칸은 그 선형에서 지어지기 때문이다(scene/way.rs의 `track_beside`).
@@ -1930,6 +1932,7 @@ impl SeoulLand {
         if self.on_junction(cx, (y + h) / 2. + 0.593, cz, false) {
             return Err("용산 갈림");
         }
+        let [x, z, u, v] = if first { onto_refuge_road(c, row) } else { row };
         Ok(SideTrack { x, z, u, v, y, h })
     }
     /// 지도에는 이어지는 측선이 한 점에서 끊긴 까닭: 그 점에 닿는 조각을 저마다 숨긴 까닭과, 본선에
@@ -2260,6 +2263,11 @@ impl SeoulLand {
         // 다리 위의 레일은 곧게 놓는다.
         let straight = WEB_LOOK || super::siding_map::span_of(map).is_some();
         Some(SidingRoad { row, curve: self.siding_curve(map, row, straight), rise: [y, h] })
+    }
+    /// 지도의 한 점에서 `reach` 안에 그려지는 측선들.
+    pub fn sidings_about(&self, [x, z]: [f64; 2], reach: f64) -> Vec<SidingRoad> {
+        let rows = cells(x, z, reach).filter_map(|cell| self.data.yards.get(&cell)).flatten().filter(|r| !off_lane(**r, x, z, reach));
+        rows.filter_map(|r| self.siding_road(*r)).collect()
     }
     /// 측선의 전주가 이 자리에 설 수 있는가.
     fn mast_room(&self, x: f64, z: f64) -> bool {

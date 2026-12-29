@@ -85,6 +85,8 @@ fn a_local_goes_onto_a_refuge_road_along_its_points() {
     const SECTION: f64 = 60.;
     /// 조각이 가려져 이음만 있는 거리. 여기서는 레일이 열차 밑에 꼭 맞아야 한다.
     const CLOSE: f64 = 4.;
+    /// 대피선의 어디서나 열차의 가운데와 레일의 가운데가 이보다 가깝다. 측선의 곧은 칸이 굽은 선로에서 벗어나는 몫이 들어 있다.
+    const MIDDLE: f64 = 0.3;
     let db = db();
     let names: Vec<String> = db.route("K1S").stops.iter().map(|s| s.name.clone()).collect();
     let stops: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -104,7 +106,7 @@ fn a_local_goes_onto_a_refuge_road_along_its_points() {
             for stance in fresh {
                 let what = format!("{} {}", stance.name, run.number);
                 let st = c.stations.iter().find(|s| s.stop.name == stance.name).unwrap();
-                let (mut count, mut off, mut apart, mut on_it) = (0, vec![], vec![], None);
+                let (mut count, mut off, mut aside, mut apart, mut on_it) = (0, vec![], vec![], vec![], None);
                 for t in (0..).map(|i| f64::from(i) * 2. - REACH).take_while(|t| *t <= REACH) {
                     let d = st.d + t;
                     let at = if run.dir > 0. { d } else { c.length - d };
@@ -122,20 +124,24 @@ fn a_local_goes_onto_a_refuge_road_along_its_points() {
                     if !Arc::ptr_eq(&Home::of(&c, n * SECTION, (n + 1.) * SECTION, common).course, trunk) {
                         apart.push(t);
                     }
+                    let joins = joins_between(trunk, there, there + 0.01);
+                    let near = joins.iter().map(|j| (join_offset(j, there) - x).abs()).fold(f64::INFINITY, f64::min);
+                    if near > MIDDLE && !land.siding_drawn([p.x, p.z], [p.y - 0.15, p.y + 0.15], MIDDLE) {
+                        aside.push(t);
+                    }
                     if away > APART {
                         continue;
                     }
                     count += 1;
-                    let joins = joins_between(trunk, there, there + 0.01);
-                    let near = joins.iter().map(|j| (join_offset(j, there) - x).abs()).fold(f64::INFINITY, f64::min);
                     let room = if away < CLOSE { 0.2 } else { 0.6 };
                     if near > room && (away < CLOSE || !land.siding_drawn([p.x, p.z], [p.y - 0.15, p.y + 0.15], 0.8)) {
                         off.push(t);
                     }
                 }
-                println!("{what}: {count}점, 레일에서 벗어남 {off:?}, 완행의 선형에서 지음 {apart:?}");
+                println!("{what}: {count}점, 레일에서 벗어남 {off:?}, 레일의 가운데에서 벗어남 {aside:?}, 완행의 선형에서 지음 {apart:?}");
                 assert!(count > 40, "{what}: {count}");
-                for (name, list) in [("레일에서 벗어남", off), ("줄기에서 짓지 않음", apart)] {
+                let lists = [("레일에서 벗어남", off), ("레일의 가운데에서 벗어남", aside), ("줄기에서 짓지 않음", apart)];
+                for (name, list) in lists {
                     if let (Some(a), Some(z)) = (list.first(), list.last()) {
                         bad.push(format!("{what} {name} {a:+.0}~{z:+.0} m 안의 {}점", list.len()));
                     }

@@ -1430,6 +1430,13 @@ pub fn on_held_loop(trunk: &Course, d: f64, x: f64) -> bool {
 pub fn held_road(trunk: &Course, d: f64, up: bool) -> Option<f64> {
     held_loops(trunk, d).map(|roads| roads[usize::from(up)])
 }
+/// 이 열차에서 본 좌우 거리 `x`가 그 대피선의 하나에서 0.6 m 안이면, 완행이 달리는 그 대피선의 자리.
+pub fn near_refuge(c: &Course, d: f64, x: f64) -> Option<f64> {
+    fn roads(c: &Course, d: f64) -> Option<Pair> {
+        seen(c, d, &roads).or_else(|| held_loops(c, d))
+    }
+    roads(c, d)?.into_iter().find(|road| js::abs(road - x) < 0.6)
+}
 /// 줄기의 역 `st`에서 `side` 쪽(하행으로 가는 쪽이 +1)으로 나갈 때 그 대피선이 본선에 다 붙는 첨단과, 두 선로가 `foul`보다
 /// 가까워지는 자리. `up`은 상행의 대피선이다. 그 방향에 대피선이 없는 역과 줄기가 아닌 선형에서는 없다.
 pub fn held_ends(c: &Course, st: &Platform, side: f64, up: bool, foul: f64) -> Option<[f64; 2]> {

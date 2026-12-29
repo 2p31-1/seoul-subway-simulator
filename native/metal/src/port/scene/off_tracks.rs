@@ -2,6 +2,7 @@
 //! map. Such a track is drawn as far as some 5.8 m from a running road, and `yard_joins.rs` leads
 //! it on from there. The openings for that lead begin at the last drawn piece, while a wall 3.2 m
 //! or a fence 4 m from the road already stands in the way of a train on it.
+use super::siding_forks::Road;
 use crate::course::Course;
 use crate::material::WEB_LOOK;
 use std::sync::RwLock;
@@ -18,6 +19,20 @@ struct Drawn(RwLock<Option<Sidings>>);
 /// Like `set_verge_land`, for the sections built from now on.
 pub fn set_sidings(c: &Course, on: Sidings) {
     *c.memo.get(Drawn::default).0.write().unwrap() = Some(on);
+}
+/// 지도의 한 점에서 어느 거리 안에 그려지는 측선들. 분기기에서 침목이 겹치지 않게 이음이 묻는다.
+pub type Tracks = Box<dyn Fn([f64; 2], f64) -> Vec<Road> + Send + Sync>;
+#[derive(Default)]
+struct Laid(RwLock<Option<Tracks>>);
+/// `set_sidings`와 같다.
+pub fn set_tracks(c: &Course, about: Tracks) {
+    *c.memo.get(Laid::default).0.write().unwrap() = Some(about);
+}
+/// 선형의 `d`에서 `x`만큼 옆의 점에서 `reach` 안에 그려지는 측선들. 땅이 없으면 비어 있다.
+pub fn tracks_about(c: &Course, d: f64, x: f64, reach: f64) -> Vec<Road> {
+    let p = c.place(d, x * c.layout_sign(d), 0.);
+    let known = c.memo.peek(Laid::default).0.read().unwrap();
+    known.as_ref().map_or_else(Vec::new, |about| about([p.x, p.z], reach))
 }
 #[cfg(test)]
 thread_local! {

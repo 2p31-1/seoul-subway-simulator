@@ -20,8 +20,10 @@ use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::material::{Mat, WEB_LOOK};
 use super::land::Yards;
-use super::other_lines::along_within;
-use crate::seoul::map::l1::{held_ends, held_road, open_roads};
+use super::off_tracks::tracks_about;
+use super::other_lines::{along_within, other_roads};
+use super::siding_forks::{LEVEL, RAIL, level_beside};
+use crate::seoul::map::l1::{held_ends, held_road, near_refuge, open_roads};
 use crate::seoul::trunk::beside_view;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -187,8 +189,6 @@ pub(super) fn beside(c: &Course, x: f64, z: f64, near: f64) -> [f64; 2] {
 fn onto_refuge(c: &Course, points: &[[f64; 2]], side: f64, heading: f64, roads: &dyn Fn(f64) -> Vec<f64>) -> Option<Vec<[f64; 2]>> {
     /// 이보다 가까운 마디가 이어지는 데부터 같은 선로로 본다.
     const CLOSE: f64 = 0.6;
-    /// 측선의 끝에서 표의 자리로 옮겨 가는 길이. 추정.
-    const EASE: f64 = 20.;
     /// 마디를 노선의 거리로 고르게 놓는다. 한 대피선으로 모이는 두 이음이 같은 마디를 지나야 `own_part`가 하나만 그린다.
     const STEP: f64 = 4.;
     let ([blade, _], nodes) = points.split_last()?;
@@ -200,12 +200,11 @@ fn onto_refuge(c: &Course, points: &[[f64; 2]], side: f64, heading: f64, roads: 
     let off = |p: &[f64; 2]| held_road(c, p[0], up).map_or(f64::INFINITY, |x| p[1] - x);
     let first = nodes.len() - nodes.iter().rev().take_while(|p| js::abs(off(p)) < CLOSE).count();
     let start = nodes.get(first)?;
-    let left = off(start);
     let mut out = nodes[..=first].to_vec();
     let mut n = js::ceil((start[0] * heading + STEP / 2.) / STEP);
     while (toe * heading - n * STEP) > STEP / 2. {
         let d = n * STEP * heading;
-        out.push([d, held_road(c, d, up)? + left * (1. - smoothstep(0., EASE, (d - start[0]) * heading))]);
+        out.push([d, held_road(c, d, up)?]);
         n += 1.;
     }
     out.push([toe, outermost(roads(toe), side)]);
@@ -284,7 +283,7 @@ fn follow(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, turned:
             let again = except(around(map, to[0], to[1]), r).into_iter().find_map(|q| Some((q, (map.shown)(q)?)));
             if let Some((q, again)) = again {
                 wired &= WEB_LOOK || wire_fed(q);
-                rise = (if again.x == to[0] && again.z == to[1] { again.y } else { again.h }) + 0.58 - p.y;
+                rise = (if q[0] == to[0] && q[1] == to[1] { again.y } else { again.h }) + 0.58 - p.y;
                 done = true;
             }
         }
@@ -293,6 +292,11 @@ fn follow(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, turned:
     }
     if !done {
         return Err("너무 김");
+    }
+    // 대피선의 측선은 열차가 달리는 자리에 옮겨 그리므로(wide_yards.rs `onto_refuge_road`), 거기에 이어지는 마디도 그 자리다.
+    let on_map = points.len() - usize::from(merges);
+    for p in points[..on_map].iter_mut().filter(|_| !WEB_LOOK) {
+        p[1] = near_refuge(c, p[0], p[1]).unwrap_or(p[1]);
     }
     match merges.then(|| onto_refuge(c, &points, side, heading, roads)).flatten() {
         Some(refuge) => points = refuge,
@@ -597,11 +601,16 @@ fn broadened(j: &Join, d: f64) -> f64 {
     let near = |meets: bool, away: f64| if meets { 1. - smoothstep(0., EASE, away) } else { 0. };
     js::max(near(j.meets[0], d - first), near(j.meets[1], last - d))
 }
+/// `q`의 선로에 놓을 침목에서, `roads`의 선로들이 이미 놓은 침목을 뺀 나머지.
+fn left_bare(q: f64, roads: &[f64]) -> Option<[f64; 2]> {
+    let [lo, hi] = roads.iter().fold([q - TIE, q + TIE], |[lo, hi], x| if *x < q { [js::max(lo, x + TIE), hi] } else { [lo, js::min(hi, x - TIE)] });
+    (hi - lo > 0.12).then_some([lo, hi])
+}
 pub fn draw_joins(b: &Batch, a: f64, z: f64) {
     let c = b.course.clone();
     let all = joins_between(&c, a, z);
     let parts: Vec<_> = (0..all.len()).map(|k| own_part(&all, k)).collect();
-    for (join, [open, shut]) in all.into_iter().zip(parts) {
+    for (k, (join, [open, shut])) in all.iter().cloned().zip(parts.iter().copied()).enumerate() {
         let [first, last] = span(&join);
         let (from, to) = (js::max(a, open), js::min(z, shut));
         if to - from < 0.05 {
@@ -691,12 +700,43 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
             let head = [P(q - 0.034, -0.019), P(q - 0.0335, 0.), P(q + 0.0335, 0.), P(q + 0.034, -0.019)];
             b.sweep_with(Mat::CHROME, from, to, &head, 0xd7c9b5, 1., 1.25, along());
         }
+        // 같은 높이로 침목이 겹칠 만큼 가까운 옆 선로: 갈라지는 측선, 앞서 그린 이음, 병점의 대피선이 가로지르는 서동탄 상행.
+        let link = WEB_LOOK || far_of(&c, &join).is_some();
+        let sidings = if link { vec![] } else { tracks_about(&c, (from + to) / 2., x((from + to) / 2.), (to - from) / 2. + 8.) };
+        let laid = |d: f64, q: f64| -> Vec<f64> {
+            if link {
+                return vec![];
+            }
+            let (up, sign) = (rise(d), c.layout_sign(d));
+            let (p, at) = (c.frame(d), c.place(d, q * sign, 0.));
+            let mut roads: Vec<f64> =
+                sidings.iter().filter_map(|s| level_beside(s, [at.x, at.z], [p.dx, p.dz], p.y + up - RAIL)).map(|away| q - away * sign).collect();
+            let before = all[..k].iter().zip(&parts).filter(|(o, [u, v])| (*u..*v).contains(&d) && js::abs(rise_at(&c, o, d) - up) < LEVEL);
+            roads.extend(before.map(|(o, _)| join_offset(o, d)));
+            if near_refuge(&c, d, q).is_some() {
+                let level = |i: usize| js::abs(super::other_lines::rise(&c, i, d) - up) < LEVEL;
+                let others = other_roads(&c).filter(|(i, [u, v])| (*u..=*v).contains(&d) && level(*i));
+                roads.extend(others.map(|(i, _)| super::other_lines::axis(&c, i, d)));
+            }
+            roads.retain(|x| js::abs(x - q) < 2. * TIE);
+            roads
+        };
         let mut i = (from / 0.625).ceil();
         while i * 0.625 < to {
             let d = i * 0.625;
             i += 1.;
             let q = x(d);
             let off = (q - road(d)) * join.side;
+            let mut beside = laid(d, q);
+            if !beside.is_empty() {
+                if off < 2. * TIE {
+                    beside.push(road(d));
+                }
+                if let Some([lo, hi]) = left_bare(q, &beside) {
+                    b.box_(Mat::SLEEPER, d, (lo + hi) / 2., -0.2445 + rise(d), hi - lo, 0.18, 0.26, 0x8c857a);
+                }
+                continue;
+            }
             if off < 2. * TIE && join.merges && !WEB_LOOK {
                 // 분기기에서는 본선의 침목이 옆 선로의 바깥 레일 밑까지 길다.
                 if off > 0.12 {
@@ -770,6 +810,21 @@ mod tests {
         }
     }
 
+    /// 분기기에서 갈라진 선로의 침목은 옆 선로들의 침목이 끝난 데서 시작한다. 겹치지도, 레일 밑이 비지도 않는다.
+    #[test]
+    fn a_tie_fills_what_the_roads_beside_leave_bare() {
+        assert_eq!(left_bare(6., &[]), Some([6. - TIE, 6. + TIE]));
+        for (q, roads) in [(6., vec![4.8]), (6., vec![7.7]), (3.4, vec![1.5, 5.2]), (-2., vec![0.])] {
+            let [lo, hi] = left_bare(q, &roads).unwrap();
+            assert!(roads.iter().all(|x| hi <= x - TIE + 1e-9 || lo >= x + TIE - 1e-9), "{q} {roads:?}: {lo} {hi}");
+            for rail in [q - 0.751, q + 0.751] {
+                assert!((lo..=hi).contains(&rail) || roads.iter().any(|x| js::abs(x - rail) <= TIE), "{q} {roads:?}: {rail}");
+            }
+        }
+        // 같은 선로이거나 두 선로의 침목이 이미 다 덮으면 놓지 않는다.
+        assert_eq!(left_bare(3., &[3.]), None);
+        assert_eq!(left_bare(3., &[1.8, 4.2]), None);
+    }
     /// 한 선로로 모인 두 이음은 모이는 마디까지만 저마다 그리고, 그 뒤는 하나만 그린다. 빠지는 구간은 없다.
     #[test]
     fn sidings_that_come_together_are_drawn_once_from_there() {
