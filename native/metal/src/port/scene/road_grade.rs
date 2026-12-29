@@ -697,7 +697,8 @@ impl RoadGrade {
         let (left, top) = (u * NODES as i32, v * NODES as i32);
         // The terrain at the corners of the block and of the triangles around it.
         const WIDE: usize = NODES + 2;
-        let mut levels = vec![f64::NAN; WIDE * WIDE];
+        // Cache the bank floor with each ground level, including the one-cell border.
+        let mut levels = vec![(f64::NAN, f64::NEG_INFINITY); WIDE * WIDE];
         // Include roads in the adjoining cell.
         let cells = |n: i32| {
             let edge = n as f64 * BLOCK;
@@ -721,22 +722,25 @@ impl RoadGrade {
                 if !corners.iter().any(|&(k, l, part)| part > 0. && inside(k, l)) {
                     continue;
                 }
-                let base = corners.map(|(k, l, _)| {
+                let nodes = corners.map(|(k, l, _)| {
                     // One corner lies in the block, so the others are at most one step away.
                     let level = &mut levels[(k - left + 1) as usize * WIDE + (l - top + 1) as usize];
-                    if level.is_nan() {
-                        *level = (self.ground)(k as f64 * 32., l as f64 * 32.);
+                    if level.0.is_nan() {
+                        let (x, z) = (k as f64 * 32., l as f64 * 32.);
+                        level.0 = (self.ground)(x, z);
+                        if !crate::material::WEB_LOOK && super::streams::has_levee(x, z) {
+                            level.1 = super::streams::levee(x, z).unwrap_or(f64::NEG_INFINITY);
+                        }
                     }
                     *level
                 });
-                let over = base.iter().zip(&corners).map(|(b, c)| b * c.2).sum::<f64>() - y;
-                let square = corners.iter().map(|c| c.2 * c.2).sum::<f64>();
-                for (&(k, l, part), base) in corners.iter().zip(base) {
+                let limits = cut_triangle(corners.map(|c| c.2), nodes.map(|n| n.0), nodes.map(|n| n.1), y);
+                for (&(k, l, part), limit) in corners.iter().zip(limits) {
                     if part > 0. && inside(k, l) {
                         let at = (k - left) as usize * NODES + (l - top) as usize;
                         street[at] |= low;
                         let cut = &mut cuts[at];
-                        *cut = js::min(*cut, base - if over > 0. { over * part / square } else { over });
+                        *cut = js::min(*cut, limit);
                     }
                 }
             }
@@ -871,6 +875,31 @@ fn level_junctions(roads: &RoadNetwork, ids: &[RoadId], loose: &[([(usize, usize
     out
 }
 
+/// 도로 바로 밑의 높이 `y`에 맞춰 삼각형의 세 꼭짓점을 얼마나 깎을지 정한다.
+/// 중랑천 둑의 낮은 쪽을 물속까지 깎게 되면 같은 단면의 높은 쪽에 절삭량을 나눠 준다.
+fn cut_triangle(part: [f64; 3], base: [f64; 3], floor: [f64; 3], y: f64) -> [f64; 3] {
+    let height = |values: [f64; 3]| values.iter().zip(part).map(|(v, w)| v * w).sum::<f64>();
+    let over = height(base) - y;
+    if over <= 0. {
+        return base.map(|b| b - over);
+    }
+    let square = height(part);
+    let cut: [f64; 3] = std::array::from_fn(|i| base[i] - over * part[i] / square);
+    if !(0..3).any(|i| part[i] > 0. && cut[i] < floor[i]) {
+        return cut;
+    }
+    // 본래 지형보다 높이지 않는다. 높은 쪽도 도로 밑이나 둑의 하한보다 더 낮추지 않는다.
+    let raise = std::array::from_fn(|i| if part[i] > 0. { (floor[i].min(base[i]) - cut[i]).max(0.) } else { 0. });
+    let spare = std::array::from_fn(|i| if part[i] > 0. { (cut[i] - y.max(floor[i])).max(0.) } else { 0. });
+    let (need, room) = (height(raise), height(spare));
+    // 격자점 하나만 밟거나 길 자체가 너무 낮아 양립할 수 없을 때에도 차도를 덮지 않는다.
+    if need <= 0. || room < need {
+        return cut;
+    }
+    let share = need / room;
+    std::array::from_fn(|i| cut[i] + raise[i] - share * spare[i])
+}
+
 const FOOTWAY: f64 = 3.;
 /// Where a road over the terrain can stand highest or lowest against it: both
 /// are flat within a triangle, so these are the corners of the pieces that the
@@ -974,6 +1003,55 @@ impl Links {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 중랑천 서안의 본선과 연결로. 32 m 표고와 연결된 도로망의 양끝 높이는 #6739 당시 값이다.
+    #[test]
+    fn jungnang_bank_keeps_its_floor_and_road_clearance() {
+        crate::seoul::city::set_source_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets"));
+        let roads = [
+            (Road { x: 8100., z: -3638., u: 8077., v: -3599., width: 10., ..Road::default() }, 19.608349, 22.098580),
+            (Road { x: 8124., z: -3676., u: 8100., v: -3638., width: 4., ..Road::default() }, 17.136406, 19.608349),
+        ];
+        let dem = [[37.5, 37., 35., 33.], [26.25, 26.5, 26.75, 27.], [15., 16., 18.5, 21.], [16., 18.5, 19.5, 20.5]];
+        let base = |k: i32, l: i32| dem[(k - 252) as usize][(l + 115) as usize];
+        let bank = |k, l| super::super::streams::levee(k as f64 * 32., l as f64 * 32.);
+        let mut limits = HashMap::new();
+        let mut samples = vec![];
+        for (r, a, b) in roads {
+            let length = r.length();
+            for (x, z, corners) in footprint(&r, length) {
+                let t = ((x - r.x) * (r.u - r.x) + (z - r.z) * (r.v - r.z)) / (length * length);
+                let y = a + (b - a) * t - 0.12;
+                let ground = corners.map(|(k, l, _)| base(k, l));
+                let floor = corners.map(|(k, l, _)| bank(k, l).unwrap_or(f64::NEG_INFINITY));
+                let cut = cut_triangle(corners.map(|c| c.2), ground, floor, y);
+                let height = corners.iter().zip(cut).map(|(c, h)| c.2 * h).sum::<f64>();
+                assert!((height - y).abs() < 1e-9, "{x} {z}: {height} / {y}");
+                for ((k, l, w), h) in corners.into_iter().zip(cut) {
+                    if w > 0. {
+                        let level = limits.entry((k, l)).or_insert(base(k, l));
+                        *level = h.min(*level);
+                    }
+                }
+                samples.push((corners, y));
+            }
+        }
+        for l in [-115, -114] {
+            assert!((limits[&(254, l)] - bank(254, l).unwrap()).abs() < 1e-9);
+        }
+        for (corners, y) in samples {
+            let land = corners.iter().filter(|c| c.2 > 0.).map(|&(k, l, w)| limits[&(k, l)] * w).sum::<f64>();
+            assert!(land <= y + 1e-9, "{land} / {y}");
+        }
+    }
+
+    #[test]
+    fn a_road_on_a_triangle_edge_cannot_borrow_from_the_opposite_corner() {
+        let edge = [0.5, 0.5, 0.];
+        assert_eq!(cut_triangle(edge, [15., 21., 60.], [14., 13., 0.], 14.), [14., 14., 60.]);
+        assert_eq!(cut_triangle(edge, [15., 17., 60.], [14.5, 15., 0.], 14.), [13., 15., 60.]);
+        assert_eq!(cut_triangle([1., 0., 0.], [15., 21., 60.], [15.; 3], 14.), [14., 21., 60.]);
+    }
 
     /// The terrain stays under every street, and is not dug away beside it.
     #[test]
