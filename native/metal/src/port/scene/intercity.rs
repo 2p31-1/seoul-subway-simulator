@@ -255,7 +255,7 @@ fn branch_axis(c: &Course, d: f64, road: usize) -> Option<f64> {
 }
 /// 이 열차가 스스로 경부 본선을 달리는가. 같은 방향의 간선열차는 그때 제 선로 위에 있으므로 그리지 않는다. `is_limited`는
 /// 구로에서 떠나는 완행처럼 줄기의 완행 선로를 달리는 열차에서도 참이라, 금천구청에서 어느 선로에 있는지 본다.
-fn rides_the_mains(c: &Course) -> bool {
+pub(crate) fn rides_the_mains(c: &Course) -> bool {
     struct Rides(bool);
     if !is_limited(c) {
         return false;
@@ -319,11 +319,39 @@ impl Roads {
     }
     /// From where to where along the player's way a train shares the mains.
     pub fn corridor(&self, c: &Course, path: &Path) -> Option<(f64, f64)> {
+        if rides_the_mains(c) {
+            return self.beside_locals(c, path);
+        }
         let road = self.jungang.or(self.tunnel(path))?;
         let east = if path.kind == IntercityKind::Cheongchun { self.chuncheon? } else { road.east };
         let (a, b) = (self.city_of(c, path).unwrap_or(road.west) * c.dir, east * c.dir);
         // The sidings beyond a terminus are not part of the course, whose rails go on there.
         Some((js::max(-ends::PAST, js::min(a, b)), js::min(c.length + ends::PAST, js::max(a, b))))
+    }
+    /// 서울 급행이 달리는 경부 본선에서 신호가 같은 방향의 간선열차를 맡는 구간. 남쪽 끝은 급행이 완행의 선로로 옮기는 수원이고,
+    /// 광명의 열차는 연결선에서 들고 난다. 용산과 서울역의 구내에서는 저마다 제 승강장으로 가므로 그 앞에서 손을 뗀다.
+    fn beside_locals(&self, c: &Course, path: &Path) -> Option<(f64, f64)> {
+        /// 종착역 구내, 수원 남쪽에서 미리 세는 거리, 연결선에서 미리 세는 거리. 모두 추정.
+        const YARD: f64 = 600.;
+        const SOUTH: f64 = 1500.;
+        const LINK: f64 = 3000.;
+        /// 금천구청에서 연결선의 어귀까지와, 갈린 뒤 KTX의 꼬리가 본선을 벗어나는 데 드는 거리.
+        const MOUTH: f64 = 844.;
+        const TAIL: f64 = 200.;
+        let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).map(|s| s.d);
+        let (first, last) = (path.calls.first()?.at, path.calls.last()?.at);
+        let (from, to) = if c.dir < 0. {
+            let from = if path.via_gm { self.join(c, path)? - LINK } else { at("P155")? - SOUTH };
+            (from, js::min(last, c.stations.last()?.d) - YARD)
+        } else {
+            let leaves = |st: f64| js::upto(st, st + MOUTH, 1.).find(|d| !self.fouls(c, path, *d)).unwrap_or(st + MOUTH) + TAIL;
+            (js::max(first, c.stations.first()?.d) + YARD, if path.via_gm { leaves(at("P144")?) } else { at("P155")? })
+        };
+        Some((from, js::max(from, to)))
+    }
+    /// 이 열차가 `d`에서 플레이어와 한 선로를 달리는가.
+    pub fn on_own_road(&self, c: &Course, path: &Path, d: f64) -> bool {
+        if rides_the_mains(c) { self.fouls(c, path, d) } else { self.axis(c, path, d).is_some_and(|x| x.abs() < ABREAST) }
     }
     /// Whether a train at `x` runs in the tunnel beside the player's bore, which is not drawn.
     /// The metro trains are left out there too (traffic.rs).
@@ -646,8 +674,8 @@ impl Roads {
             Some(room)
         };
         // 연결선에서 본선으로 들어올 열차는 급행이 합류점에 있거나 곧 닿으면 그 앞에서 기다린다. 시각표에서 급행이 먼저이기 때문이
-        // 아니다. 제시간의 K1904보다 KTX-산천 202의 머리가 합류점에 11초쯤 먼저 닿는다. 신호가 이 열차를 몰라 급행 앞의 진행
-        // 신호와 어긋나므로 세운다. 실제의 차례는 자료가 없고, 이렇게 세우는 것은 추정이다.
+        // 아니다. 제시간의 K1904보다 KTX-산천 202의 머리가 합류점에 11초쯤 먼저 닿는다. 여기는 신호를 껐을 때의 규칙이다. 급행을
+        // 멈출 신호가 없으므로 이 열차를 세운다. 신호를 켜면 drive/guests.rs가 차례를 정한다. 세우는 것은 추정이다.
         let mut late = match was {
             Some(was) => was.late,
             None => self.join(c, path).filter(|join| (0. ..=BRAKE + 80.).contains(&(join - at - half)) && yields(c, *join, at + half, sim, 0.)).map(|_| Late { v: PACE, waits: true }),
@@ -920,7 +948,7 @@ impl IntercityTraffic {
             let planned = planned.filter(|at| path.forward < 0. || !signals.is_some_and(|s| s.shares(index, *at)));
             let was = before.iter().find(|f| f.0 == index).map(|f| f.1);
             // 기다린 열차는 시각표가 끝나도 있던 자리에서 이어 간다.
-            let late = was.filter(|w| w.late.is_some()).map(|w| w.at);
+            let late = was.filter(|w| held.is_none() && w.late.is_some()).map(|w| w.at);
             let Some(at) = held.or(planned).or(late.map(|_| f64::INFINITY)) else { continue };
             // The station at Gwangmyeong is looked through from one tunnel to the
             // other. Its trains leave the scene only deep in the dark.
@@ -937,7 +965,11 @@ impl IntercityTraffic {
             let (kind, forward) = (path.kind, path.forward);
             let (same, planned) = (rides && forward > 0., at);
             let mut fellow = None;
-            if same {
+            // 서울 급행과 같은 방향의 열차는 신호가 맡은 구간이면 신호 안의 자리에 그대로 놓고, 신호를 껐거나 그 구간의 밖이면
+            // `keep_apart`가 맡는다. 구간을 벗어난 열차는 있던 자리에서 시각표를 따라간다.
+            if same && held.is_some() {
+                fellow = Some(Fellow { at, least: None, late: Some(Late { v: PACE, waits: false }) });
+            } else if same {
                 // 이어 달리는 두 번호는 한 열차이므로 늘 앞의 번호로만 보인다.
                 let twin = |p: &Path| p.calls == path.calls && position_on_day(&p.calls, p.forward, p.days, clock).is_some();
                 // 연결선에서 기다리는 열차가 있으면 그 뒤로 오는 열차는 굴에서 나오지 않는다.

@@ -2,10 +2,18 @@
 //! Gyeongchun and Gyeonggang lines. They keep to their timetable as long as
 //! the way is free, stop behind other trains and pass them where they have a
 //! road of their own or a local waits in the loop. docs/driving-signals.md
+//!
+//! 서울 급행이 달리는 경부 본선에서도 같은 틀을 쓴다. 거기서는 완행이 옆의 다른 선로에 있으므로 급행끼리만 견주고, 두 선로가
+//! 모이는 자리(시흥연결선의 합류, 수원 북쪽의 건넘선, 영등포의 북쪽)에서는 먼저 진로를 잡은 쪽이 먼저 간다.
+//!
+//! 서로 기다리다 모두 서는 일은 없다. 열차는 셋만 기다린다. 같은 선로의 바로 앞 열차, 합류점의 진로를 가진 열차, 제 역의 출발
+//! 시각이다. 진로는 합류점까지 같은 선로에 앞차가 없고 설 역도 남지 않은 열차만 잡으므로, 가진 열차는 합류점 너머의 열차만 기다린다.
+//! 이제 설 수 없는 급행도 진로를 가진 것으로 치되, 같은 선로에서 뒤에 있으면 치지 않는다. 그래서 누구를 기다리든 그 열차는 더 앞에
+//! 있거나 먼저 합류점을 지나며, 맨 앞의 열차는 아무도 기다리지 않는다.
 use super::signals::Shown;
 use crate::course::Course;
 use crate::lines::clamp;
-use crate::scene::intercity::{ABREAST, Roads, gwangmyeong};
+use crate::scene::intercity::{Roads, gwangmyeong, rides_the_mains};
 use crate::scene::intercity_ends;
 use crate::scene::turnout::turnout_end;
 use crate::seoul::intercity_schedule::{IntercityClock, IntercityKind, Path, ROWS, clock_of, intercity_paths, position_on_day};
@@ -25,6 +33,21 @@ const EXPECT: f64 = 240.;
 const GOES: f64 = 20.;
 /// The road allows 150 km/h where the subway trains reach 110.
 const FASTER: f64 = 150. / 110.;
+
+/// 합류점까지 이만큼 남으면 진로를 잡고, 못 잡으면 합류점 앞에 이만큼 남기고 선다. 추정.
+const SIGHT: f64 = 1500.;
+const BEFORE: f64 = 20.;
+/// 이보다 짧게 끊긴 곳은 합류가 아니라 표의 이음매다.
+const SEAM: f64 = 100.;
+/// 운행 중간에 놓을 때 급행과 이보다 가까우면 급행의 뒤로 옮긴다. 추정.
+const CLOSE: f64 = 50.;
+/// 열차는 1초에 한 번 들어온다. 구간의 처음에서 그동안 가는 거리까지는 시각표의 자리에 보인다.
+const ENTRY: f64 = 45.;
+
+/// 앞 끝이 `front`에 있고 빠르기가 `v`인 열차가 `stop` 앞에 편하게 설 수 없는가.
+pub(super) fn too_late(front: f64, v: f64, stop: f64) -> bool {
+    front + v * v / 1.1 + 3. * v > stop
+}
 
 /// What does not change during a trip.
 #[derive(Debug)]
@@ -48,6 +71,12 @@ struct Plan {
     refuges: Vec<[f64; 3]>,
     /// The stops where every one of them has a platform road of its own.
     own: [Vec<f64>; 2],
+    /// 서울 급행이 달리는 경부 본선인가. 완행은 옆 선로에 있다.
+    mains: bool,
+    /// 그 본선에서 다른 선로가 급행의 선로에 모이는 자리. 다른 노선에서는 비어 있다.
+    merges: [Vec<f64>; 2],
+    /// 그 본선에서 시흥연결선의 열차도 달리는 구간. 두 갈래의 간선열차는 여기서 한 선로에 있다. 상행의 처음은 연결선의 합류점이다.
+    joined: Option<[f64; 2]>,
     /// The end of the course. A road of their own that reaches it does not join again.
     last: f64,
     /// The day, or without a timetable the clock at the start.
@@ -72,6 +101,8 @@ struct Guest {
     next: f64,
     /// Up to where the signals let it go.
     to: f64,
+    /// 진로를 잡은 합류점. 앞 끝이 지날 때까지 남는다.
+    claim: Option<f64>,
 }
 /// Where a train is: its middle, half its length and whether it stands at or
 /// before its stop.
@@ -93,31 +124,69 @@ pub(super) struct Guests {
 impl Guests {
     /// None where intercity trains have roads of their own.
     pub fn new(c: &Course, service: Option<&Service>, wall: f64) -> Option<Self> {
+        let express = rides_the_mains(c);
+        if express && service.is_none() {
+            return None;
+        }
         let roads = Roads::new(c);
-        let paths: Vec<(usize, Path)> =
+        let mut paths: Vec<(usize, Path)> =
             intercity_paths(c, &ROWS, gwangmyeong(c)).into_iter().enumerate().filter(|(_, p)| p.forward > 0.).collect();
+        if express {
+            // 이어 달리는 두 번호는 한 열차다. 앞의 번호만 남긴다.
+            let mut kept: Vec<(usize, Path)> = vec![];
+            for (index, mut path) in paths {
+                kept.iter().filter(|k| k.1.calls == path.calls).for_each(|k| path.days.0 &= !k.1.days.0);
+                if path.days.0 != 0 {
+                    kept.push((index, path));
+                }
+            }
+            paths = kept;
+        }
         let reach: Vec<(f64, f64)> = paths.iter().map(|(_, p)| roads.corridor(c, p)).collect::<Option<_>>()?;
         let from = reach.iter().map(|r| r.0).min_by(f64::total_cmp)?;
         let to = reach.iter().map(|r| r.1).max_by(f64::total_cmp)?;
         // Those to Chuncheon run on the whole of it, and so do those that call at Dongtan.
         let whole = |p: &&(usize, Path)| p.1.kind == IntercityKind::Cheongchun || roads.calls_at_dongtan(&p.1);
         let first = paths.iter().find(whole).or(paths.first())?;
-        let way: Vec<usize> = paths.iter().map(|(_, p)| usize::from(roads.loops(c, p))).collect();
+        // 경부 본선에서는 시흥연결선으로 드나드는 열차가 둘째다.
+        let way: Vec<usize> = paths.iter().map(|(_, p)| usize::from(if express { p.via_gm } else { roads.loops(c, p) })).collect();
         let of = |k: usize| paths.iter().zip(&way).filter(move |(_, w)| **w == k).map(|(p, _)| p);
         // Those to Chuncheon leave the Jungang Line at Jungnang. The trains that begin at Cheongnyangni
         // have the rest of it.
         let rest = of(0).find(|p| &*c.line.code == "Kc" && p.1.kind != IntercityKind::Cheongchun);
         let along = |samples: &[&(usize, Path)]| -> Vec<bool> {
             let reach: Vec<_> = samples.iter().filter_map(|p| Some((&p.1, roads.corridor(c, &p.1)?))).collect();
-            let at = |d: f64| reach.iter().any(|(p, (a, z))| d >= *a && d <= *z && roads.axis(c, p, d).is_some_and(|x| x.abs() < ABREAST));
+            let at = |d: f64| reach.iter().any(|(p, (a, z))| d >= *a && d <= *z && roads.on_own_road(c, p, d));
             (0..=(c.length / STEP) as usize).map(|i| at(i as f64 * STEP)).collect()
         };
-        let mains = along(&[Some(first), rest].into_iter().flatten().collect::<Vec<_>>());
-        let beside = of(1).next().map_or_else(|| mains.clone(), |p| along(&[p]));
-        let shared = [mains, beside];
+        // 경부 본선에서는 용산에서 끝나는 열차처럼 일찍 떠나는 것 말고 가장 멀리 함께 달리는 것으로 잰다.
+        let long = |p: &&(usize, Path)| roads.corridor(c, &p.1).map_or(0., |(a, z)| z - a);
+        let farthest = |k: usize| of(k).max_by(|p, q| long(p).total_cmp(&long(q)));
+        let shared = if express {
+            [0, 1].map(|k| along(&farthest(k).into_iter().collect::<Vec<_>>()))
+        } else {
+            let mains = along(&[Some(first), rest].into_iter().flatten().collect::<Vec<_>>());
+            let beside = of(1).next().map_or_else(|| mains.clone(), |p| along(&[p]));
+            [mains, beside]
+        };
+        // 구간의 처음은 합류가 아니다.
+        let start = |k: usize| farthest(k).and_then(|p| roads.corridor(c, &p.1)).map_or(0., |r| r.0);
+        let merges = [0, 1].map(|k: usize| {
+            let (mut merges, mut apart) = (vec![], 0.);
+            for (i, s) in shared[k].iter().enumerate().filter(|_| express) {
+                if *s && apart >= SEAM && i as f64 * STEP > start(k) + SEAM {
+                    merges.push(i as f64 * STEP);
+                }
+                apart = if *s { 0. } else { apart + STEP };
+            }
+            merges
+        });
+        let place = |i: usize| i as f64 * STEP;
+        let ends = shared[1].iter().position(|s| *s).zip(shared[1].iter().rposition(|s| *s));
+        let joined = ends.filter(|_| express).map(|(a, z)| [place(a), place(z)]);
         let loops = shared.each_ref().map(|shared| {
             let mut loops: Vec<[f64; 3]> = vec![];
-            for (i, s) in shared.iter().enumerate() {
+            for (i, s) in shared.iter().enumerate().filter(|_| !express) {
                 let d = i as f64 * STEP;
                 if d < from || d > to || *s {
                     continue;
@@ -136,9 +205,9 @@ impl Guests {
         let own: Vec<f64> = c.stations.iter().filter(|s| c.line.shared && own(&s.stop.code)).map(|s| s.d).collect();
         let cheongnyangni = c.stations.iter().filter(|s| &*c.line.code == "Kc" && s.stop.code == "K117").map(|s| s.d);
         let own = [own.clone(), own.into_iter().chain(cheongnyangni).collect()];
-        let refuges = c.stations.iter().filter(|s| s.siding.as_deref() == Some("inner") && s.d > from && s.d < to && !own[0].contains(&s.d));
+        let refuges = c.stations.iter().filter(|s| !express && s.siding.as_deref() == Some("inner") && s.d > from && s.d < to && !own[0].contains(&s.d));
         let refuges = refuges.map(|s| [turnout_end(c, s, -1.), turnout_end(c, s, 1.), s.d]).collect();
-        let plan = Plan { paths, reach, way, to, shared, loops, refuges, own, last: c.length, day: service.and_then(|s| s.day), wall: service.is_none().then_some(wall) };
+        let plan = Plan { paths, reach, way, to, shared, loops, refuges, own, mains: express, merges, joined, last: c.length, day: service.and_then(|s| s.day), wall: service.is_none().then_some(wall) };
         Some(Self { plan: Arc::new(plan), on: vec![], done: vec![], now: 0., begun: false })
     }
     fn clock(&self, time: f64) -> IntercityClock {
@@ -160,6 +229,62 @@ impl Guests {
         let way = self.plan.way[g.path];
         let Some([a, z, _]) = g.beside.map(|i| self.plan.refuges[i]) else { return self.first(way, from, to) };
         self.first(way, from, to.min(a)).or_else(|| self.first(way, from.max(z), to))
+    }
+    /// 완행이 옆의 다른 선로를 달리는 경부 본선인가.
+    pub fn mains(&self) -> bool {
+        self.plan.mains
+    }
+    /// 이 열차 앞의 합류점.
+    fn merge(&self, g: &Guest) -> Option<f64> {
+        self.plan.merges[self.plan.way[g.path]].iter().copied().find(|m| *m > g.at + g.half)
+    }
+    /// 앞의 간선열차 `o`의 꼬리를 `g`의 선로에서 본 자리. 다른 선로에 있으면 None이다.
+    fn tail(&self, g: &Guest, o: &Guest) -> Option<f64> {
+        let rear = o.at - o.half;
+        if !self.plan.mains || self.plan.way[o.path] == self.plan.way[g.path] {
+            return Some(rear);
+        }
+        let [a, z] = self.plan.joined?;
+        let rear = rear.max(g.at - g.half).max(a);
+        (rear <= (o.at + o.half).min(z)).then_some(rear)
+    }
+    /// 다른 갈래에서 오는 간선열차와 만나는 합류점.
+    fn joint(&self, g: &Guest, o: &Guest) -> Option<f64> {
+        self.plan.joined.map(|j| j[0]).filter(|_| self.plan.way[o.path] != self.plan.way[g.path])
+    }
+    /// 이 열차가 진로를 잡은 앞의 합류점. 먼저 닿는 쪽이 아니라 먼저 잡은 쪽이 간다. 합류점까지 설 역이 남았거나 같은 선로에 앞차가
+    /// 있으면 아직 잡지 않는다. 다른 선로로 오는 열차가 그 앞의 신호기에 설 수 없을 만큼 다가왔거나 합류점을 지나는 중이면 잡지 못한다.
+    /// `holds`는 `trains`의 몇째 급행이 그런가를 답한다.
+    fn claims(&self, g: &Guest, trains: &[Body], holds: &impl Fn(usize, f64) -> bool, block: &impl Fn(f64) -> f64) -> Option<f64> {
+        let m = self.merge(g)?;
+        let (way, front, rear) = (self.plan.way[g.path], g.at + g.half, g.at - g.half);
+        // 정지를 넘어 온 급행의 머리가 이미 합류점에 있으면 잡았던 진로도 내준다.
+        if trains.iter().any(|b| b.at + b.half > m - BEFORE && b.at - b.half < m) {
+            return None;
+        }
+        if g.claim == Some(m) {
+            return g.claim;
+        }
+        // 서는 자리가 합류점에 걸리는 긴 열차는 역에 들기 전에 잡아야 한다.
+        let calls = &self.plan.paths[g.path].1.calls;
+        let stands = || calls.iter().skip(g.call).any(|q| !q.pass && q.at + g.half + 5. < m - BEFORE);
+        let near = |d: Option<f64>| d.is_some_and(|d| d < m - STEP);
+        let follows = || {
+            trains.iter().any(|b| b.at > g.at && near(self.meets(g, (b.at - b.half).max(rear), b.at + b.half)))
+                || self.on.iter().any(|o| o.path != g.path && o.at > g.at && near(self.tail(g, o)))
+        };
+        let taken = || {
+            // 같은 선로에서 뒤에 오는 급행은 먼저 지날 수 없다.
+            let behind = |b: &Body| b.at < g.at && self.shared(way, b.at + b.half);
+            let main = |o: &Guest| self.joint(g, o) == Some(m) && o.at - o.half < m && self.meets(o, o.at - o.half, o.at + o.half).is_some();
+            trains.iter().enumerate().any(|(i, b)| holds(i, m) && !behind(b))
+                || self.on.iter().any(|o| o.path != g.path && main(o) && too_late(o.at + o.half, o.v, block(m)))
+        };
+        (m - front < SIGHT && !stands() && !follows() && !taken()).then_some(m)
+    }
+    /// 앞 끝이 `front`에 있는 급행의 앞에서 다른 열차가 진로를 잡은 첫 합류점.
+    pub fn claimed(&self, front: f64) -> Option<f64> {
+        self.on.iter().filter_map(|g| g.claim).filter(|m| *m > front).min_by(f64::total_cmp)
     }
     /// Where an intercity train first stands in the way of `train`.
     pub fn rear(&self, train: Body) -> Option<f64> {
@@ -209,8 +334,8 @@ impl Guests {
 
     /// `trains` are the others on the road, `block` gives the place to stop
     /// at behind a tail. `waits` is the stop where the player's train stands
-    /// to let others pass. It is not among `trains` then.
-    pub fn step(&mut self, c: &Course, now: f64, dt: f64, trains: &[Body], waits: Option<f64>, block: impl Fn(f64) -> f64) {
+    /// to let others pass. It is not among `trains` then. `holds`는 `claims`의 것이다.
+    pub fn step(&mut self, c: &Course, now: f64, dt: f64, trains: &[Body], waits: Option<f64>, block: impl Fn(f64) -> f64, holds: impl Fn(usize, f64) -> bool) {
         let plan = self.plan.clone();
         let clock = self.clock(now);
         self.now = now;
@@ -226,6 +351,7 @@ impl Guests {
             let refuge = plan.refuges.iter().position(|l| waits == Some(l[2]) && front < l[2] && front + g.v * g.v / 1.2 + 100. > l[0]);
             g.beside = g.beside.or(refuge);
             g.next = trains.iter().filter(|b| b.at > g.at).map(|b| b.at).fold(f64::INFINITY, f64::min);
+            g.claim = self.claims(&g, trains, &holds, &block);
             let end = self.free(g, trains, &block);
             g.to = end;
             let planned = position_on_day(&path.calls, 1., path.days, clock);
@@ -267,11 +393,46 @@ impl Guests {
             stays
         });
         if now.rem_euclid(1.) < dt {
-            self.enter(c, clock, trains, waits, &block);
+            self.enter(c, clock, trains, waits, &block, &holds);
+        }
+    }
+    /// 경부 본선에서 움직이기 전에 열차를 시각표의 자리에 놓는다. 앞의 열차는 급행에 가까워도 그 자리에 둔다. 운행을 이어 하거나 신호를
+    /// 다시 켤 때 사라지지 않게 하려는 것이다. 급행과 겹치거나 `CLOSE`보다 가까우면 급행의 뒤로, 연결선의 열차는 합류점 앞으로 옮긴다.
+    /// 그래도 놓을 수 없는 열차는 구간의 처음에서 다시 들이지 않는다.
+    pub fn begin(&mut self, c: &Course, now: f64, trains: &[Body], block: impl Fn(f64) -> f64, holds: impl Fn(usize, f64) -> bool) {
+        let plan = self.plan.clone();
+        let clock = self.clock(now);
+        (self.now, self.begun) = (now, true);
+        let place = |(i, (_, path)): (usize, &(usize, Path))| {
+            let (from, to) = plan.reach[i];
+            position_on_day(&path.calls, 1., path.days, clock).filter(|at| *at >= from && *at < to).map(|at| (i, at))
+        };
+        let mut all: Vec<(usize, f64)> = plan.paths.iter().enumerate().filter_map(place).collect();
+        // 앞의 열차부터 놓아야 뒤의 열차가 진로를 잡지 않는다.
+        all.sort_by(|a, b| b.1.total_cmp(&a.1));
+        for (i, due) in all {
+            let (from, way) = (plan.reach[i].0, plan.way[i]);
+            let half = plan.paths[i].1.kind.lengths().iter().sum::<f64>() / 2.;
+            let close = |at: f64, b: &Body| (b.at - at).abs() - b.half - half <= CLOSE;
+            let on = |at: f64| self.first(way, at - half, at + half).is_some();
+            let mut at = due;
+            if let Some(b) = trains.iter().find(|b| on(due) && close(due, b)) {
+                at = b.at - b.half - ROOM[1] - half;
+                if let Some([join, _]) = plan.joined.filter(|j| way == 1 && at - half < j[0]) {
+                    at = at.min(join - BEFORE - 3. - half);
+                }
+            }
+            let beside = |g: &Guest| plan.way[g.path] != way && !(on(at) && self.meets(g, g.at - g.half, g.at + g.half).is_some());
+            let taken = trains.iter().any(|b| on(at) && close(at, b)) || self.on.iter().any(|g| !beside(g) && close(at, &Body { at: g.at, half: g.half }));
+            if at >= from && !taken {
+                self.put(c, clock, i, [at, due], trains, None, &block, &holds);
+            } else if due > from + GATE {
+                self.done.push(i);
+            }
         }
     }
     /// Trains that come in where the timetable has them, if there is room.
-    fn enter(&mut self, c: &Course, clock: IntercityClock, trains: &[Body], waits: Option<f64>, block: impl Fn(f64) -> f64) {
+    fn enter(&mut self, c: &Course, clock: IntercityClock, trains: &[Body], waits: Option<f64>, block: &impl Fn(f64) -> f64, holds: &impl Fn(usize, f64) -> bool) {
         let plan = self.plan.clone();
         let begun = std::mem::replace(&mut self.begun, true);
         for (i, (_, path)) in plan.paths.iter().enumerate() {
@@ -287,36 +448,56 @@ impl Guests {
             }
             let at = if begun && due > from + GATE { from } else { due };
             let half = path.kind.lengths().iter().sum::<f64>() / 2.;
-            let guests = self.on.iter().map(|g| Body { at: g.at, half: g.half });
             // On a road of its own the others are not in its way.
             let alone = self.first(plan.way[i], at - half, at + half).is_none();
+            let guests = self.on.iter().filter(|g| !(plan.mains && alone) || plan.way[g.path] == plan.way[i]).map(|g| Body { at: g.at, half: g.half });
             let free = trains.iter().copied().filter(|_| !alone).chain(guests).all(|b| {
                 let apart = (b.at - at).abs() - b.half - half;
                 apart > if b.at < at { ROOM[0] } else { ROOM[1] }
             });
             if free {
-                let later = position_on_day(&path.calls, 1., path.days, IntercityClock { time: clock.time + 1., ..clock });
-                let call = path.calls.iter().position(|q| q.at > at - 1.).unwrap_or(path.calls.len());
-                let v = clamp(later.map_or(0., |b| b - due), 0., c.limit(at).max(60.) * FASTER / 3.6);
-                let beside = plan.refuges.iter().position(|l| waits == Some(l[2]) && at + half > l[0] && at - half < l[1]);
-                let mut g = Guest { path: i, half, at, was: at, v, call, leave: None, held: 0., beside, next: f64::INFINITY, to: at + half };
-                let end = self.free(g, trains, &block).min(path.calls.get(call).filter(|q| !q.pass).map_or(f64::INFINITY, |q| q.at + half));
-                g.v = v.min((end - at - half).max(0.).sqrt());
-                self.on.push(g);
+                self.put(c, clock, i, [at, due], trains, waits, block, holds);
             }
         }
+    }
+    /// 열차 하나를 `at`에 놓는다. `due`는 시각표의 자리다.
+    #[allow(clippy::too_many_arguments)]
+    fn put(&mut self, c: &Course, clock: IntercityClock, i: usize, [at, due]: [f64; 2], trains: &[Body], waits: Option<f64>, block: &impl Fn(f64) -> f64, holds: &impl Fn(usize, f64) -> bool) {
+        let plan = self.plan.clone();
+        let path = &plan.paths[i].1;
+        let half = path.kind.lengths().iter().sum::<f64>() / 2.;
+        let later = position_on_day(&path.calls, 1., path.days, IntercityClock { time: clock.time + 1., ..clock });
+        let call = path.calls.iter().position(|q| q.at > at - 1.).unwrap_or(path.calls.len());
+        let v = clamp(later.map_or(0., |b| b - due), 0., c.limit(at).max(60.) * FASTER / 3.6);
+        let beside = plan.refuges.iter().position(|l| waits == Some(l[2]) && at + half > l[0] && at - half < l[1]);
+        let mut g = Guest { path: i, half, at, was: at, v, call, leave: None, held: 0., beside, next: f64::INFINITY, to: at + half, claim: None };
+        g.claim = self.claims(&g, trains, holds, block);
+        let end = self.free(g, trains, block).min(path.calls.get(call).filter(|q| !q.pass).map_or(f64::INFINITY, |q| q.at + half));
+        g.v = v.min((end - at - half).max(0.).sqrt());
+        self.on.push(g);
     }
     /// Up to where the front may go.
     fn free(&self, g: Guest, trains: &[Body], block: impl Fn(f64) -> f64) -> f64 {
         let (front, rear) = (g.at + g.half, g.at - g.half);
-        let mut end = f64::INFINITY;
+        // 진로를 잡지 못한 합류점 앞에서 기다린다. 다른 선로로 와서 합류점 너머에 있는 열차에는 합류점 앞까지 간다. 합류점에 닿기 전에
+        // 같은 선로에 있는 열차는 언제나 그 뒤의 신호기에서 선다.
+        let merge = self.merge(&g);
+        let gate = merge.map_or(f64::NEG_INFINITY, |m| m - BEFORE);
+        let stop = |d: f64, join: Option<f64>| if join.is_some_and(|m| d >= m - STEP) { block(d).max(gate) } else { block(d) };
+        let mut end = if merge.is_some() && g.claim != merge { gate } else { f64::INFINITY };
         for b in trains.iter().filter(|b| b.at + b.half > front || b.at > g.at) {
             if let Some(d) = self.meets(&g, (b.at - b.half).max(rear), b.at + b.half) {
-                end = end.min(block(d));
+                end = end.min(stop(d, merge));
             }
         }
-        for o in self.on.iter().filter(|o| o.at > g.at) {
-            end = end.min(block(o.at - o.half));
+        for o in self.on.iter().filter(|o| o.path != g.path) {
+            let joint = self.joint(&g, o);
+            if let Some(d) = Some(o).filter(|o| o.at > g.at).and_then(|o| self.tail(&g, o)) {
+                end = end.min(stop(d, joint.filter(|_| joint == merge)));
+            } else if let Some(m) = o.claim.filter(|m| joint == Some(*m) && *m > front) {
+                // 다른 갈래의 열차가 먼저 들어올 진로를 잡았다.
+                end = end.min(block(m));
+            }
         }
         // Whoever has left the platform first goes first where the roads join.
         for l in self.plan.loops[self.plan.way[g.path]].iter().chain(g.beside.map(|i| &self.plan.refuges[i])).filter(|l| front <= l[1] && l[1] < self.plan.last - 1.5 * STEP) {
@@ -353,15 +534,23 @@ impl Guests {
             aside: false,
         })
     }
+    /// 두 자리 사이의 플레이어의 선로에 열차가 있는가.
+    pub fn within(&self, a: f64, z: f64) -> bool {
+        let on = |g: &Guest| g.at + g.half >= a && g.at - g.half < z && self.meets(g, (g.at - g.half).max(a), (g.at + g.half).min(z)).is_some();
+        self.on.iter().any(on)
+    }
     /// Whether one, by its place in `intercity_paths`, comes under the signals at `at`.
+    /// 경부 본선에서는 구간의 처음에서 아직 들어오지 않은 열차를 시각표의 자리에 둔다.
     pub fn governs(&self, path: usize, at: f64) -> bool {
-        let i = self.plan.paths.iter().position(|p| p.0 == path);
-        i.is_some_and(|i| at >= self.plan.reach[i].0 && at <= self.plan.reach[i].1)
+        let Some(i) = self.plan.paths.iter().position(|p| p.0 == path) else { return false };
+        let (from, to) = self.plan.reach[i];
+        let came = || self.done.contains(&i) || self.on.iter().any(|g| g.path == i);
+        at >= from && at <= to && (!self.plan.mains || at >= from + ENTRY || came())
     }
     /// The next one ahead: its place in `intercity_paths`, middle, half its
     /// length, speed and the time at which it leaves.
     pub fn next(&self, train: Body) -> Option<(usize, Body, f64, Option<f64>)> {
-        let ahead = self.on.iter().filter(|g| g.at > train.at && self.meets(g, g.at - g.half, g.at + g.half).is_some());
+        let ahead = self.on.iter().filter(|g| g.at > train.at && (g.claim.is_some() || self.meets(g, g.at - g.half, g.at + g.half).is_some()));
         let g = ahead.min_by(|a, b| a.at.total_cmp(&b.at))?;
         Some((self.plan.paths[g.path].0, Body { at: g.at, half: g.half }, g.v, g.leave))
     }
@@ -392,7 +581,7 @@ impl Guests {
             return false;
         }
         self.on.retain(|g| (g.at - at).abs() > g.half + half + 200. && g.path != i);
-        self.on.push(Guest { path: i, half, at, was: at, v: 0., call: path.calls.len(), leave: None, held: until, beside: None, next: f64::INFINITY, to: at + half });
+        self.on.push(Guest { path: i, half, at, was: at, v: 0., call: path.calls.len(), leave: None, held: until, beside: None, next: f64::INFINITY, to: at + half, claim: None });
         true
     }
     /// One in the place of another train or of another intercity train.
@@ -402,5 +591,70 @@ impl Guests {
             (z - a > 1. && self.meets(g, a, z).is_some()).then_some(g.at)
         };
         self.on.iter().find_map(hit)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lines::Journey;
+    use crate::seoul::city::read;
+    use crate::seoul::network::{Database, departure};
+    use crate::seoul::service::{Booking, read_runs, runs_file};
+
+    fn express(number: &str) -> (Journey, Course) {
+        let data = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+        let runs = read_runs(&read(&format!("data/{}", runs_file("K1S", 0.))).unwrap(), "K1S").unwrap();
+        let run = runs.iter().find(|r| r.number == number).unwrap().clone();
+        let booking = Booking { run: run.clone(), day: 0., at: 0, runs: runs.clone() };
+        let (journey, tracks) = departure(&data, "K1S", run.calls[0].station as usize, run.dir, Some(&booking), None);
+        let c = Course::new(&journey.line, run.dir, &tracks);
+        (journey, c)
+    }
+    /// 영등포의 북쪽에서 두 선로가 다시 모이는 자리의 차례. 역에 선 열차와 급행의 뒤에 있는 열차는 진로를 잡지 않고, 같은 선로의
+    /// 급행은 그 합류점이 멀리 있어도 언제나 멈출 자리를 정한다.
+    #[test]
+    fn a_train_takes_a_join_only_when_nothing_is_before_it() {
+        let (journey, c) = express("K1904");
+        let mut guests = Guests::new(&c, journey.service.as_deref(), 0.).unwrap();
+        let ydp = c.stations.iter().find(|s| s.stop.code == "139").unwrap().d;
+        println!("합류점 {:.0?}, 두 갈래가 함께 달리는 구간 {:.0?}, 영등포 {ydp:.0}", guests.plan.merges, guests.plan.joined);
+        let m = guests.plan.merges[0].iter().copied().find(|m| *m > ydp).unwrap();
+        assert!(m < ydp + 400. && guests.plan.merges[1].contains(&m), "{m} {ydp}");
+        // 영등포에 서는 짧은 열차.
+        let calls = |p: &Path| p.calls.iter().position(|q| !q.pass && (q.at - ydp).abs() < 100.);
+        let short = |p: &Path| p.kind.lengths().iter().sum::<f64>() < 220.;
+        let (path, call) = guests.plan.paths.iter().enumerate().find_map(|(i, (_, p))| calls(p).filter(|_| short(p) && !p.via_gm).map(|k| (i, k))).unwrap();
+        let half = guests.plan.paths[path].1.kind.lengths().iter().sum::<f64>() / 2.;
+        let train = |at: f64, call: usize| Guest { path, half, at, was: at, v: 20., call, leave: None, held: 0., beside: None, next: f64::INFINITY, to: at, claim: None };
+        let block = |d: f64| d - 300.;
+        let never = |_: usize, _: f64| false;
+        // 섰다가 떠날 때 잡는다.
+        assert_eq!(guests.claims(&train(ydp, call), &[], &never, &block), None);
+        assert_eq!(guests.claims(&train(ydp, call + 1), &[], &never, &block), Some(m));
+        // 두 선로가 갈라지기 전에 급행이 앞에 있으면 잡지 않는다.
+        let (g, me) = (train(m - 1300. - half, call + 1), |at: f64| [Body { at, half: 100. }]);
+        assert_eq!(guests.claims(&g, &[], &never, &block), Some(m));
+        assert_eq!(guests.claims(&g, &me(m - 1050.), &never, &block), None);
+        // 급행이 옆의 제 승강장에 있으면 먼저 가고, 급행이 이제 설 수 없으면 기다린다.
+        assert_eq!(guests.claims(&g, &me(ydp), &never, &block), Some(m));
+        assert_eq!(guests.claims(&g, &me(ydp), &|_, _| true, &block), None);
+        // 같은 선로에서 뒤에 오는 급행은 기다리지 않는다. 둘이 서로를 기다리게 된다.
+        assert_eq!(guests.claims(&g, &me(g.at - 600.), &|_, _| true, &block), Some(m));
+        // 머리가 합류점에 걸린 급행에는 잡았던 진로도 내준다.
+        assert_eq!(guests.claims(&Guest { claim: Some(m), ..g }, &me(m - 105.), &never, &block), None);
+        // 합류점보다 가까운 급행은 그 꼬리에서, 너머의 급행은 합류점 앞에서 막는다.
+        let far = train(m - 8000., call + 1);
+        for (at, end) in [(m - 5000., m - 5400.), (m + 150., m - BEFORE)] {
+            let free = guests.free(far, &me(at), block);
+            assert!((free - end).abs() < STEP + 1., "{at:.0}: {free:.0}, {end:.0}");
+        }
+        // 같은 갈래의 앞차도 그렇다.
+        let other = guests.plan.paths.iter().enumerate().position(|(i, (_, p))| i != path && !p.via_gm).unwrap();
+        guests.on.push(Guest { path: other, half: 100., ..train(m - 5000., call + 1) });
+        assert!((guests.free(far, &[], block) - (m - 5400.)).abs() < 1.);
+        assert_eq!(guests.claims(&train(m - 5400., call + 1), &[], &never, &block), None);
+        guests.on[0].at = m - 1000.;
+        assert_eq!(guests.claims(&g, &[], &never, &block), None);
     }
 }
