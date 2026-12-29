@@ -393,7 +393,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
                 s.doorway(0xb4b9bb, "고객 지원실");
             }
             // 38695.
-            if let Some(s) = walls.slot(Face::Left, -9., 3.3) {
+            if let Some(s) = walls.hang(Face::Left, -9., 3.3) {
                 notices(b, &s);
             }
             // 38698.
@@ -413,7 +413,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
                 shutters(b, &s);
             }
             // 42186, 42187.
-            if let Some(s) = walls.slot(Face::Left, -9., 3.3) {
+            if let Some(s) = walls.hang(Face::Left, -9., 3.3) {
                 notices(b, &s);
             }
             // 42193.
@@ -432,7 +432,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
                 s.doorway(0x3aa0c0, "관계자 외 출입 금지");
             }
             // 38685.
-            if let Some(s) = walls.slot(Face::Left, -9., 3.3) {
+            if let Some(s) = walls.hang(Face::Left, -9., 3.3) {
                 notices(b, &s);
             }
             // 38688.

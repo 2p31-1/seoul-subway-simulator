@@ -68,7 +68,7 @@ fn boramae(room: &mut Room) {
         white_lockers(&s);
     }
     // 36828.
-    if let Some(s) = room.slot(Left, -8.5, 1.5) {
+    if let Some(s) = room.hang(Left, -8.5, 1.5) {
         bulletin(&s);
     }
     // 36835.

@@ -223,7 +223,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
             // 39916.
             walls.vending(Face::Right, -9., &[0x2f7d4b, 0xe6e9ea]);
             // 39911.
-            if let Some(s) = walls.slot(Face::Left, -9., 3.3) {
+            if let Some(s) = walls.hang(Face::Left, -9., 3.3) {
                 notices(b, &s);
             }
             if let Some(s) = walls.slot(Face::End, 0., 1.9) {
@@ -246,7 +246,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
             if let Some(s) = walls.slot(Face::Left, 1.6, 0.7) {
                 charger(b, &s);
             }
-            if let Some(s) = walls.slot(Face::Left, -9., 2.8) {
+            if let Some(s) = walls.hang(Face::Left, -9., 2.8) {
                 panels(&s);
             }
             // 34653.
@@ -265,7 +265,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
                 s.lockers(0xb9bfc9);
             }
             // 38310.
-            if let Some(s) = walls.slot(Face::Left, -9., 3.3) {
+            if let Some(s) = walls.hang(Face::Left, -9., 3.3) {
                 notices(b, &s);
             }
             if let Some(s) = free(upper, &mut walls, 14.4, 4.) {

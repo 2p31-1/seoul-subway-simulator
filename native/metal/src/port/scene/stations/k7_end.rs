@@ -23,15 +23,15 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
     match id {
         "756" => {
             // 36319.
-            if let Some(s) = room.slot(Left, -8.5, 0.8) {
+            if let Some(s) = room.slot(Left, -7.4, 0.8) {
                 s.adjuster();
             }
             // 36321.
-            if let Some(s) = room.slot(Left, -10.5, 2.7) {
+            if let Some(s) = room.hang(Left, -10.5, 2.7) {
                 notices(&s);
             }
             // 36316.
-            if let Some(s) = room.slot(Right, -8.5, 0.9) {
+            if let Some(s) = room.slot(Right, -7.4, 0.9) {
                 photo_kiosk(&s);
             }
         }
@@ -47,7 +47,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
                 snack_machine(&s);
             }
             // 36562.
-            if let Some(s) = room.slot(Right, -9., 2.7) {
+            if let Some(s) = room.hang(Right, -9., 2.7) {
                 notices(&s);
             }
         }
@@ -57,7 +57,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
                 s.adjuster();
             }
             // 38274, 44394.
-            if let Some(s) = room.slot(Left, -10.5, 2.7) {
+            if let Some(s) = room.hang(Left, -10.5, 2.7) {
                 notices(&s);
             }
             // 44398, 44402, 44403, 44404. They stand round the green columns there.

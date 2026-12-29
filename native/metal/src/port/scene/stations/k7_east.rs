@@ -50,7 +50,7 @@ fn sangbong(room: &mut Room) {
         s.adjuster();
     }
     // 36097, 36102.
-    if let Some(s) = room.slot(Left, -8.5, 1.5) {
+    if let Some(s) = room.hang(Left, -8.5, 1.5) {
         bulletin(&s);
     }
     // 34674.
@@ -59,7 +59,7 @@ fn sangbong(room: &mut Room) {
 /// Myeonmok.
 fn myeonmok(room: &mut Room) {
     // 39730.
-    if let Some(s) = room.slot(Left, -8.5, 1.5) {
+    if let Some(s) = room.hang(Left, -8.5, 1.5) {
         bulletin(&s);
     }
     // 39732.
@@ -67,7 +67,7 @@ fn myeonmok(room: &mut Room) {
         s.phone(0.);
     }
     // 39731.
-    if let Some(s) = room.slot(Right, -8.5, 1.) {
+    if let Some(s) = room.slot(Right, -7.4, 1.) {
         snack_machine(&s);
     }
 }
@@ -78,11 +78,12 @@ fn sagajeong(room: &mut Room) {
         s.phone(-0.32);
         s.phone(0.32);
     }
-    if let Some(s) = room.slot(Right, -8.5, 1.7) {
+    // 개찰구 안쪽의 벽은 계단이라 개찰구 곁에 둔다. 자리는 추정이다.
+    if let Some(s) = room.slot(Left, -1.65, 1.66) {
         s.photo_booth(0xc22a22, "#f3efe8");
     }
     // 39724.
-    if let Some(s) = room.slot(Left, -8.5, 1.5) {
+    if let Some(s) = room.hang(Left, -8.5, 1.5) {
         bulletin(&s);
     }
     // 39725.
@@ -102,7 +103,7 @@ fn yongmasan(room: &mut Room) {
         library(&s);
     }
     // 35285.
-    if let Some(s) = room.slot(Left, -8.5, 1.5) {
+    if let Some(s) = room.hang(Left, -8.5, 1.5) {
         bulletin(&s);
     }
     // 39715.

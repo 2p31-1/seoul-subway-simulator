@@ -52,7 +52,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
                 s.adjuster();
             }
             // 36333.
-            if let Some(s) = room.slot(Left, -10.5, 2.7) {
+            if let Some(s) = room.hang(Left, -10.5, 2.7) {
                 notices(&s);
             }
             // 36330.
@@ -71,7 +71,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
                 certificates(&s);
             }
             // 53936, 53937.
-            if let Some(s) = room.slot(Left, -10.5, 2.7) {
+            if let Some(s) = room.hang(Left, -10.5, 2.7) {
                 notices(&s);
             }
             // 37119.

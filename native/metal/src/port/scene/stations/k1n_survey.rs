@@ -290,6 +290,7 @@ pub(super) struct Room<'a> {
     pub(super) left: f64,
     pub(super) right: f64,
     bare: &'a dyn Fn(f64, f64, usize) -> bool,
+    hall: &'a Hall,
     /// Ends of each wall, and what has a place on it.
     span: [[f64; 2]; 3],
     taken: [Vec<[f64; 2]>; 3],
@@ -313,6 +314,7 @@ impl<'a> Room<'a> {
             left,
             right,
             bare: upper.bare,
+            hall: upper.hall,
             span: [[a + 0.12, z - 0.3], [a + 0.12, z - 0.3], [p + edge, q - edge]],
             taken: [near, far, vec![]],
         }
@@ -322,8 +324,15 @@ impl<'a> Room<'a> {
         self.taken[face as usize].push([self.gate + from, self.gate + to]);
     }
     /// The free place next to `near`, which counts from the gates, or on the
-    /// end wall from its middle.
+    /// end wall from its middle. 바닥에 서는 물건의 자리라 계단의 구멍을 비킨다.
     pub(super) fn slot(&mut self, face: Face, near: f64, wide: f64) -> Option<Spot<'a>> {
+        self.find(face, near, wide, true)
+    }
+    /// 벽에 거는 얇은 판의 자리. 계단 위의 벽에도 걸린다.
+    pub(super) fn hang(&mut self, face: Face, near: f64, wide: f64) -> Option<Spot<'a>> {
+        self.find(face, near, wide, false)
+    }
+    fn find(&mut self, face: Face, near: f64, wide: f64, stands: bool) -> Option<Spot<'a>> {
         let i = face as usize;
         let half = wide / 2. + 0.04;
         let [lo, hi] = self.span[i];
@@ -332,7 +341,8 @@ impl<'a> Room<'a> {
         for c in js::upto(lo + half, hi - half, 0.05) {
             let free = self.taken[i].iter().all(|&[u, v]| c + half <= u || c - half >= v);
             let closer = best.is_none_or(|o| js::abs(c - near) < js::abs(o - near));
-            if free && closer && (face == End || (self.bare)(c, half, i)) {
+            let over = || stands && matches!(face, Left | Right) && self.hall.over_stairs(c, half, i);
+            if free && closer && (face == End || (self.bare)(c, half, i)) && !over() {
                 best = Some(c);
             }
         }

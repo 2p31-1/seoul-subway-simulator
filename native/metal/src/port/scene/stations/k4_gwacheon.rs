@@ -381,7 +381,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
                 }
             }
             // 38662.
-            if let Some(s) = walls.slot(Face::Right, -9., 3.2) {
+            if let Some(s) = walls.hang(Face::Right, -9., 3.2) {
                 mural(b, &s, 2, 0., 3.);
             }
             // 38661, 38666.
@@ -423,7 +423,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
                 s.doorway(0x93a8a8, "고객 지원실");
             }
             // 38647.
-            if let Some(s) = walls.slot(Face::Left, -9., 3.3) {
+            if let Some(s) = walls.hang(Face::Left, -9., 3.3) {
                 notices(b, &s);
             }
             // 38644.
