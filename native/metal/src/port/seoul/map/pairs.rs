@@ -97,6 +97,11 @@ pub fn loops(c: &Course, d: f64) -> [Option<f64>; 2] {
     let roads = &c.memo.peek(|| Loops::of(c)).0[c.nearest(d).index];
     [0, 1].map(|side| roads[side].as_ref().and_then(|road| road.at(d)))
 }
+/// 그 두 중심선이 끝나는 데까지의 거리. 중심선이 없는 곳에서는 0이다.
+pub fn loop_room(c: &Course, d: f64) -> [f64; 2] {
+    let roads = &c.memo.peek(|| Loops::of(c)).0[c.nearest(d).index];
+    [0, 1].map(|side| roads[side].as_ref().map_or(0., |road| road.room(d)))
+}
 /// 옆 선로의 중심선이 반대쪽 본선에 합쳐지는 역(의정부의 북쪽, 천안의 남쪽)이 있다. 배치는 옆 선로를 제 쪽 본선에 붙이므로,
 /// 그 자리에서는 반대쪽 본선에서 이만큼 떨어진 곳까지만 중심선을 따른다. 그러지 않으면 본선이 옆 선로에 밀려 휜다.
 const ROOM: f64 = 3.3;
@@ -123,6 +128,18 @@ pub fn aside_early(x: f64, [main, by]: [f64; 2], own: Option<f64>) -> f64 {
         return aside(x, [main, by], Some(own));
     }
     main + by + side * js::max(there, HELD * apart) - x
+}
+/// 중심선의 거리가 배치의 간격의 이만큼 안에서 경계에 다가오면 둥글린다. 승강장 옆에서는 경계에서 이보다 멀다.
+const ROUND: f64 = 0.2;
+/// `aside_early`와 같은 자리이되, 중심선에서 `HELD`나 배치의 자리로 바뀌는 두 경계를 둥글린다. 꺾인 채로 두면 배치까지 이 자리에
+/// 놓는 배방~신창에서 대피선의 반지름이 거기서만 100 m 안팎이 된다.
+pub fn aside_rounded(x: f64, [main, by]: [f64; 2], own: Option<f64>) -> f64 {
+    let (side, apart) = (js::sign(x - main), js::abs(x - main));
+    let Some(own) = own.filter(|own| js::abs(own - x) < FAR && apart > 1e-6) else { return by };
+    let larger = |a: f64, b: f64| js::max(a, b) + js::max(0., ROUND - js::abs(a - b)).powi(2) / (4. * ROUND);
+    let there = larger((own - main - by) * side / apart, HELD);
+    let inside = -larger(-there, -1.);
+    main + by + side * apart * mix(inside, there, smoothstep(PART[0], PART[1], apart)) - x
 }
 /// 지도의 꺾인 점을 피해 굽이를 정해 둔 대피선(south.rs의 `BENDS`)은 승강장 옆에서만 중심선을 따른다. 승강장 끝에서 옮긴 거리를
 /// 이만큼 나가는 동안 그쪽 본선이 옮긴 거리로 바꾸어, 정해 둔 굽이를 그대로 지난다.
