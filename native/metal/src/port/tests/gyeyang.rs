@@ -4,13 +4,13 @@
 
 use seoul_port::game::{Game, Stage as Phase};
 use seoul_port::geom::Matrix4;
-use seoul_port::material::Mat;
+use seoul_port::material::{Mat, mat};
 use seoul_port::model::{CoachVertex, Instance, Model, ModelId, SceneSink, Shape};
 use seoul_port::scene::world::{RailWorld, controls::Stagehand, stage::Stage, view::Mode as View};
 use seoul_port::seoul::{city, environment::Preferences};
 use seoul_port::session::{Pick, Railway};
 use seoul_port::simulation::Mode;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::mem::size_of_val;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -26,7 +26,90 @@ struct Probe {
     rails: usize,
     draws: usize,
     largest: usize,
+    phase: &'static str,
     unused_group_errors: usize,
+}
+
+// 정점과 인덱스의 내용은 보관하지 않는다. 같은 Arc는 첫 재질에만 산입하며,
+// 각기 다른 Arc의 상주 배열은 빌린 바이트를 직접 대조한다. 지연 생성분은
+// 이미 반납했으므로 중복 판정에서 빼고 삽입 때 센 전개 크기만 따로 밝힌다.
+fn describe(model: &Model, phase: &str, serial: usize, bytes: usize, sizes: &[Option<usize>]) {
+    let mut materials = BTreeMap::new();
+    let mut resident = BTreeSet::new();
+    let mut largest = Vec::new();
+    let (mut lazy, mut repeated, mut instances) = (0, 0, 0);
+    for (id, draw) in model.draws.iter().enumerate() {
+        let placed = size_of_val(draw.instances.as_slice());
+        instances += placed;
+        let amount = placed + sizes[id].unwrap_or(0);
+        *materials.entry(draw.material).or_insert(0) += amount;
+        largest.push((amount, id));
+        let Some(size) = sizes[id] else { continue };
+        let key: (bool, &[u8], &[u32]) = match &draw.shape {
+            Shape::Standard(g) if g.later.is_some() => {
+                lazy += size;
+                continue;
+            }
+            Shape::Standard(g) => (false, bytemuck::cast_slice(&g.vertices), &g.indices),
+            Shape::Coach(g) => (true, bytemuck::cast_slice(&g.vertices), &g.indices),
+        };
+        if !resident.insert(key) {
+            repeated += size;
+        }
+    }
+    let mut totals: Vec<_> = materials.into_iter().collect();
+    totals.sort_unstable_by_key(|&(_, n)| std::cmp::Reverse(n));
+    totals.truncate(5);
+    let shared = sizes.iter().filter(|s| s.is_none()).count();
+    let support = model.draws.iter().position(|d| d.material == mat("Seoul ground support"));
+    let cell = support.map(|k| {
+        let e = model.world(model.draws[k].node).elements;
+        [e[12], e[14]].map(|x| (x / 4096.).floor() as i32)
+    });
+    let stabled = model.draws.iter().any(|d| d.material == mat("Stabled trains"));
+    eprintln!(
+        "model {serial} {phase} draws={} shared={shared} bytes={bytes} instances={instances} lazy={lazy} repeated_v_i={repeated} support={support:?} terrain_cell={cell:?} stabled={stabled} top_material_bytes={totals:?}",
+        sizes.len()
+    );
+    largest.sort_unstable_by_key(|&(n, _)| std::cmp::Reverse(n));
+    for (amount, id) in largest.into_iter().take(3) {
+        let d = &model.draws[id];
+        let world = model.world(d.node);
+        let sphere = d
+            .sphere
+            .or_else(|| match &d.shape {
+                Shape::Standard(g) => g.sphere,
+                Shape::Coach(g) => Some(g.sphere),
+            })
+            .map(|mut s| *s.apply_matrix4(world));
+        eprintln!(
+            " draw {id} first_bytes={amount} material={:?} instances={} origin={:?} sphere={sphere:?}",
+            d.material,
+            d.instances.len(),
+            &world.elements[12..15]
+        );
+        if let Shape::Standard(g) = &d.shape
+            && g.later.is_none()
+            && sizes[id].is_some()
+        {
+            let frame = g.extra.iter().find(|e| e.name == "tunnelFrame").map(|e| e.bytes().len());
+            let same = support.is_some_and(|k| matches!(&model.draws[k].shape, Shape::Standard(other) if Arc::ptr_eq(other, g)));
+            // 참조하지 않는 이전 절단 정점까지 구분한다. 이 형상 한 개에만 정점당 한 비트.
+            let mut used = vec![0u64; g.vertices.len().div_ceil(64)];
+            for &i in &g.indices {
+                used[i as usize / 64] |= 1u64 << (i % 64);
+            }
+            let used = if g.indices.is_empty() { g.vertices.len() } else { used.iter().map(|n| n.count_ones() as usize).sum() };
+            eprintln!(
+                " vertices={}/{} indices={}/{} used={used} max_index={:?} tunnelFrame={frame:?} support_arc={same}",
+                g.vertices.len(),
+                g.vertices.capacity(),
+                g.indices.len(),
+                g.indices.capacity(),
+                g.indices.iter().max()
+            );
+        }
+    }
 }
 
 impl SceneSink for Probe {
@@ -39,6 +122,7 @@ impl SceneSink for Probe {
         // 정점·인덱스·배치 배열 크기이며 텍스처나 앱 전체의 메모리는 아니다.
         let mut shapes = HashSet::new();
         let mut bytes = 0;
+        let mut sizes = vec![None; model.draws.len()];
         self.draws += model.draws.len();
         for (id, d) in model.draws.iter().enumerate() {
             assert!(d.node < model.nodes.len(), "draw {id} node {}", d.node);
@@ -50,7 +134,9 @@ impl SceneSink for Probe {
                     assert!(d.group.is_none(), "draw {id}: coach has no material groups");
                     self.coaches += 1;
                     if shapes.insert(Arc::as_ptr(g).cast::<()>()) {
-                        bytes += buffers(&g.vertices, &g.indices, |v| v.position);
+                        let n = buffers(&g.vertices, &g.indices, |v| v.position);
+                        sizes[id] = Some(n);
+                        bytes += n;
                     }
                 }
                 Shape::Standard(g) => {
@@ -64,7 +150,9 @@ impl SceneSink for Probe {
                             assert!(group.start <= len && group.count <= len - group.start, "draw {id}: {group:?} of {len}");
                         }
                         if first {
-                            bytes += buffers(&data.vertices, &data.indices, |v| v.position);
+                            let n = buffers(&data.vertices, &data.indices, |v| v.position);
+                            sizes[id] = Some(n);
+                            bytes += n;
                             // 선택하지 않은 범위의 오류도 실패로 센다. 뒤늦게 도착하는 모형까지 살핀 뒤 판정한다.
                             for (k, group) in data.groups.iter().enumerate() {
                                 if group.start > len || group.count > len - group.start {
@@ -78,6 +166,9 @@ impl SceneSink for Probe {
                     }
                 }
             }
+        }
+        if bytes >= 100 * 1024 * 1024 || model.draws.iter().any(|d| d.material == mat("Seoul ground support")) {
+            describe(&model, self.phase, self.stage.calls.inserted, bytes, &sizes);
         }
         self.largest = self.largest.max(bytes);
         self.stage.insert(model)
@@ -151,15 +242,17 @@ fn start(code: &str, dir: f64) {
     assert!(sim.position.is_finite() && (sim.position - station.berth).abs() < 0.01, "{at}");
     eprintln!("{at} departure {:?} d={:.2} m", then.elapsed(), sim.position);
 
-    let mut probe = Probe::default();
+    let mut probe = Probe { phase: "open", ..Probe::default() };
     let mut world = RailWorld::open(sim, &railway.network, Game::first_view(Mode::Drive), 932. / 430., &mut probe).unwrap();
     eprintln!("{at} open {:?} models={}", then.elapsed(), probe.stage.calls.inserted);
     // sim/native.rs Job::open의 첫 render는 Street까지 기다리고 나머지는 예약한다.
+    probe.phase = "first";
     world.render(sim, &game.preferences, 1e6, 0., false, &mut probe);
     let eye = world.view.eye.position;
     assert!([eye.x, eye.y, eye.z].into_iter().all(f64::is_finite), "{at}");
     assert!(!probe.stage.is_empty() && probe.coaches > 0);
     eprintln!("{at} first {:?} models={} pending={} eye={eye:?}", then.elapsed(), probe.stage.calls.inserted, world.pending());
+    probe.phase = "begin";
     game.begin(&mut Stagehand { world: &mut world, sink: &mut probe, complete: true }, 1e6 + 16.);
     assert_eq!(game.stage, Phase::On);
     assert_eq!(game.sim.mode, Mode::Drive);
