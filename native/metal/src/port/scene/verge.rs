@@ -621,13 +621,18 @@ pub(super) fn open_fence(style: &str) -> bool {
 }
 
 /// 표의 벽이 다른 선로에 자리를 내주는 거리. 벽의 가운데가 아니라 바깥 면에서 열차의 자리를 잰다. 담쟁이는
-/// 가운데에서 0.16 m 나온다. 레일 위 0.4 m보다 낮은 것은 열차에 닿지 않는다.
+/// 가운데에서 0.16 m, 콘크리트 받침은 0.17 m 나온다. 레일 위 0.4 m보다 낮은 것과 전차선보다 높은 처마는 열차에 닿지 않는다.
 pub(super) fn room_beyond(style: &str) -> f64 {
     if WEB_LOOK {
         return BESIDE_ROAD;
     }
-    let strips = &SECTIONS.iter().find(|s| s.0 == style).unwrap().1.strips;
-    let out = strips.iter().flat_map(|s| &s.points).filter(|p| p[1] > 0.4).map(|p| p[0]).fold(0., js::max);
+    /// 열차와 전차선이 차지하는 높이의 아래와 위.
+    const REACH: [f64; 2] = [0.4, 6.7];
+    /// 받침의 반너비.
+    const FOOTING: f64 = 0.17;
+    let Section { strips, foot, .. } = &SECTIONS.iter().find(|s| s.0 == style).unwrap().1;
+    let footing = if *foot > REACH[0] { FOOTING } else { 0. };
+    let out = strips.iter().flat_map(|s| &s.points).filter(|p| p[1] > REACH[0] && p[1] <= REACH[1]).map(|p| p[0]).fold(footing, js::max);
     js::max(BESIDE_ROAD, ROOM + out)
 }
 /// A wall with its own line and level, instead of one beside the outer rail.

@@ -209,6 +209,19 @@ mod tests {
         }
         out
     }
+    /// 벽이 옆 선로에 내주는 자리에는 콘크리트 받침까지 들고, 전차선보다 높은 처마는 들지 않는다.
+    #[test]
+    fn walls_leave_room_for_their_footing_and_not_for_the_eaves() {
+        use crate::scene::off_tracks::ROOM;
+        if WEB_LOOK {
+            return;
+        }
+        for style in ["hanyang", "rainbow", "skyGlass"] {
+            assert!(room_beyond(style) >= ROOM + 0.17 - 1e-9, "{style}: {}", room_beyond(style));
+        }
+        let eaves = room_beyond("stained");
+        assert!((ROOM + 1.1..ROOM + 1.3).contains(&eaves), "{eaves}");
+    }
     /// The map knows the width of a road by its kind only, so a foot this little inside passes.
     const SLACK: f64 = 0.35;
     fn check(lines: &[&str]) {
