@@ -7,7 +7,7 @@ use crate::js::{self, PI};
 use crate::lines::{mix, smoothstep};
 use crate::scene::concourse::{along_hall, station_hall, within_hall};
 use crate::scene::gwangmyeong::gwangmyeong_layout;
-use crate::scene::materials::{LightMode, blue_hour};
+use crate::scene::materials::{LightMode, afterglow_lost, blue_hour, into_night};
 use crate::scene::traffic::Beam;
 use crate::scene::way::{gap_at, is_tube};
 use crate::geom::{Color, Vector3, rgb, v3};
@@ -205,6 +205,8 @@ pub struct Lighting {
     pub backdrop_intensity: f64,
     /// `backdrop`에만 곱하는 색. `second`에는 곱하지 않는다.
     pub backdrop_tint: Color,
+    /// `backdrop`이 제 색을 잃고 `backdrop_tint`의 색만 남은 몫. 지평선과 그 위의 것이고, 밝기는 그대로다.
+    pub backdrop_fade: [f64; 2],
     /// 낮과 저녁, 저녁과 밤 사이에서 `backdrop` 위에 더하는 하늘과 그 세기.
     pub second: Option<(Backdrop, f64)>,
     pub reflection: Reflection,
@@ -600,6 +602,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         backdrop_color: palette.dark,
         backdrop_intensity,
         backdrop_tint: rgb(1., 1., 1.),
+        backdrop_fade: [0.; 2],
         second: None,
         reflection,
         reflection_intensity: 0.065 + 0.285 * interior + if surface { 0.27 } else { 0.36 } * exterior_light,
@@ -806,10 +809,6 @@ impl Sun {
     }
 }
 impl Lighting {
-    /// 밤의 몫이 `share`일 때 저녁의 안개와 구름에 곱하는 색. 굴속에서는 하얗다.
-    pub fn haze_blue(&self, share: f64) -> Color {
-        *rgb(1., 1., 1.).lerp(blue_hour(share), self.outside)
-    }
     /// 지붕 없는 곳의 것이 받는 빛.
     fn in_the_open(&self) -> Open {
         let same = Open { reflection: self.reflection, intensity: self.reflection_intensity, glow: rgb(0., 0., 0.), lit: rgb(0., 0., 0.) };
@@ -821,11 +820,11 @@ impl Lighting {
     pub fn turn_to(&mut self, to: &Self, share: f64, swap: Option<SkySwap>, single: bool) {
         // 한 장만 쓰면 가운데에서 바꾼다.
         let swap = swap.map(|s| if single { SkySwap { backdrop: s.backdrop.round(), hall: s.hall.round() } } else { s });
+        // 안개는 하늘을 따라 파래진다. 굴속에서는 고르게 섞기만 한다.
+        let part = swap.map_or(0., |_| self.outside);
         if swap.is_some() {
-            let blue = self.haze_blue(share);
-            self.fog.color.multiply(blue);
-            self.backdrop_color.multiply(blue);
             self.backdrop_tint = blue_hour(share);
+            self.backdrop_fade = afterglow_lost(share);
         }
         // 저녁과 밤은 같은 하늘을 비추므로 세기만 옮긴다.
         self.open = (self.open.is_some() || to.open.is_some()).then(|| {
@@ -844,9 +843,9 @@ impl Lighting {
         for (a, b) in self.dots.iter_mut().zip(&to.dots) {
             shift(&mut a.color, &mut a.intensity, (b.color, b.intensity), share);
         }
-        self.fog.color.lerp(to.fog.color, share);
+        self.fog.color = into_night(self.fog.color, to.fog.color, share, part);
         self.fog.density = mix(self.fog.density, to.fog.density, share);
-        self.backdrop_color.lerp(to.backdrop_color, share);
+        self.backdrop_color = into_night(self.backdrop_color, to.backdrop_color, share, part);
         self.exposure = mix(self.exposure, to.exposure, share);
         self.left = js::max(self.left, to.left);
         self.contrast = mix(self.contrast, to.contrast, share);
@@ -857,7 +856,8 @@ impl Lighting {
         } else if let Some(s) = swap {
             let [first, second] = split([a, sky_level(self.backdrop)], [b, sky_level(to.backdrop)], share, s.backdrop);
             if s.backdrop >= 1. {
-                (self.backdrop, self.backdrop_intensity, self.backdrop_tint) = (to.backdrop, second, to.backdrop_tint);
+                (self.backdrop, self.backdrop_intensity) = (to.backdrop, second);
+                (self.backdrop_tint, self.backdrop_fade) = (to.backdrop_tint, to.backdrop_fade);
             } else {
                 self.backdrop_intensity = first;
                 self.second = (s.backdrop > 0.).then_some((to.backdrop, second));
@@ -1252,6 +1252,7 @@ mod tests {
             for (end, whole) in [(at(0., single), of(LightMode::Dusk, 0.)), (at(-12., single), of(LightMode::Night, -12.))] {
                 assert!(seen(&end).iter().zip(seen(&whole)).all(|(a, b)| js::abs(a - b) < 1e-9), "{single}");
                 assert!(end.backdrop == whole.backdrop && end.second.is_none() && end.reflection == whole.reflection);
+                assert!(end.backdrop_fade == [0.; 2] && end.backdrop_tint.r >= 1.);
             }
             let mut last = seen(&at(0., single));
             for k in 1..=600 {
@@ -1282,7 +1283,7 @@ mod tests {
                 let mut l = tunnel;
                 l.turn_to(&tunnel, share, swap, false);
                 // 굴속에서는 하늘이 보이지 않아 그 색은 쓰이지 않는다.
-                l.backdrop_tint = tunnel.backdrop_tint;
+                (l.backdrop_tint, l.backdrop_fade) = (tunnel.backdrop_tint, tunnel.backdrop_fade);
                 assert_eq!(format!("{l:?}"), format!("{tunnel:?}"), "{share}");
             }
         }

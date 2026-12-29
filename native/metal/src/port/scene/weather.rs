@@ -1,7 +1,7 @@
 //! src/scene/weather.ts
 use super::bridges::{cheongdam_roof_end, spans};
 use super::derailment::Pose;
-use super::materials::LightMode;
+use super::materials::{LightMode, into_night};
 use super::props::{self, placing::LowRoof};
 use super::verge::verge_land;
 use super::way::gap_at;
@@ -350,11 +350,11 @@ pub struct GroundCover {
     cover: Cover,
 }
 impl WeatherEffects {
-    /// 구름과 비의 색을 `other`의 때로 `share`만큼 옮긴다. 나머지는 때와 상관없다. `blue`는 저녁의
-    /// 구름에 곱하는 색이다.
-    pub fn turn_to(&mut self, other: &Self, share: f64, blue: Color) {
+    /// 구름과 비의 색을 `other`의 때로 `share`만큼 옮긴다. 나머지는 때와 상관없다. `part`는 구름이
+    /// 해가 진 하늘의 색을 따르는 몫이다(`into_night`).
+    pub fn turn_to(&mut self, other: &Self, share: f64, part: f64) {
         if let (Some(a), Some(b)) = (&mut self.clouds, &other.clouds) {
-            a.horizon.multiply(blue).lerp(b.horizon, share);
+            a.horizon = into_night(a.horizon, b.horizon, share, part);
         }
         if let (Some(a), Some(b)) = (&mut self.field, &other.field) {
             a.color.lerp(b.color, share);

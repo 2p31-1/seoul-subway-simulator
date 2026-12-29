@@ -2706,7 +2706,7 @@ impl Renderer {
     }
 
     /// `WebGLBackground`의 상자. 장면보다 먼저, 깊이 없이 그린다. `over`면 이미 그린 하늘에 더한다.
-    fn background(&mut self, pass: &mut g::RenderPass, p: &Pass, (id, intensity, tint): (u32, f64, [f64; 3]), over: bool, output: Output) {
+    fn background(&mut self, pass: &mut g::RenderPass, p: &Pass, (id, intensity, tint, fade): (u32, f64, [f64; 3], [f64; 2]), over: bool, output: Output) {
         let params = Params::background();
         let source = &LIBRARY.library["BackgroundCubeMaterial"];
         let shader = self.gpu.shader(&params, "", 0, source).unwrap_or_else(|e| panic!("{e}"));
@@ -2755,6 +2755,7 @@ impl Renderer {
                 "projectionMatrix" => p.camera.projection.to_cols_array().to_vec(),
                 "backgroundIntensity" => vec![intensity],
                 "backgroundTint" => tint.to_vec(),
+                "backgroundFade" => fade.to_vec(),
                 "backgroundRotation" => rotation(p.background_rotation),
                 _ => return None,
             })
@@ -3150,9 +3151,9 @@ impl Renderer {
             stats.mirrored = items.len();
         }
         let sky = match &p.background {
-            Some(Background::Texture { texture, second, tint }) => {
-                let (second, tint) = (*second, *tint);
-                self.sky(encoder, *texture, second.map(|s| s.0)).map(|_| (*texture, second, tint))
+            Some(Background::Texture { texture, second, tint, fade }) => {
+                let (second, tint, fade) = (*second, *tint, *fade);
+                self.sky(encoder, *texture, second.map(|s| s.0)).map(|_| (*texture, second, tint, fade))
             }
             _ => None,
         };
@@ -3242,10 +3243,10 @@ impl Renderer {
             if let Some(([x, y, w, h], false, ..)) = &place {
                 pass.set_viewport((x % 2) as f32, (y % 2) as f32, *w as f32, *h as f32, 0., 1.);
             }
-            if let Some((id, second, tint)) = sky {
-                self.background(&mut pass, p, (id, p.background_intensity, tint), false, output);
+            if let Some((id, second, tint, fade)) = sky {
+                self.background(&mut pass, p, (id, p.background_intensity, tint, fade), false, output);
                 if let Some((id, light)) = second.filter(|s| self.skies.contains_key(&s.0)) {
-                    self.background(&mut pass, p, (id, light, [1.; 3]), true, output);
+                    self.background(&mut pass, p, (id, light, [1.; 3], [0.; 2]), true, output);
                 }
             }
             self.encode(&mut pass, &items);

@@ -139,10 +139,20 @@ pub fn sky(source: Source) -> Source {
     Source { fragment: fragment.into(), ..source }
 }
 
-/// 해가 진 뒤의 하늘은 같은 그림을 파랗게 물들여 쓴다. 하얀색이면 원문과 같다.
+/// 해가 진 뒤의 하늘은 같은 그림을 파랗게 물들여 쓴다. 하얀색이면 원문과 같다. 곱하기만 하면 붉은 데는 끝까지
+/// 붉으므로 `backgroundFade`(지평선과 높이 12도 위의 몫)만큼 제 색을 빼고 물들인 색만 남긴다. 밝기는 그대로다.
 pub fn tinted_sky(source: Source) -> Source {
-    let fragment = swap(&source.fragment, "uniform float backgroundIntensity;", "uniform float backgroundIntensity;\nuniform vec3 backgroundTint;");
-    let fragment = swap(&fragment, "texColor.rgb *= backgroundIntensity;", "texColor.rgb *= backgroundIntensity * backgroundTint;");
+    let fragment = swap(&source.fragment, "uniform float backgroundIntensity;", "uniform float backgroundIntensity;\nuniform vec3 backgroundTint;\nuniform vec2 backgroundFade;");
+    let fragment = swap(
+        &fragment,
+        "texColor.rgb *= backgroundIntensity;",
+        "texColor.rgb *= backgroundIntensity * backgroundTint;
+\tif ( backgroundFade.x > 0.0 ) {
+\t\tfloat light = dot( texColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+\t\tfloat lost = mix( backgroundFade.x, backgroundFade.y, smoothstep( 0.0, 0.2, normalize( vWorldDirection ).y ) );
+\t\ttexColor.rgb = mix( texColor.rgb, light * backgroundTint, lost );
+\t}",
+    );
     Source { fragment: fragment.into(), ..source }
 }
 

@@ -3,7 +3,7 @@
 //!
 //! The branches for lines outside Seoul (Warren trusses, levees) are not
 //! ported. The bridges themselves come from `seoul_bridges` and `magok`.
-use super::materials::{LightMode, Turn, blue_hour};
+use super::materials::{LightMode, Turn, into_night};
 use super::cheonggye::cheonggye_water;
 use crate::seoul::environment::Weather;
 use super::guil::{guil_limits, guil_water};
@@ -195,13 +195,10 @@ impl Rivers {
         let [mut tint, mut murky] = tints(turn.map_or(mode, |t| t.from));
         if let Some(t) = turn {
             let to = tints(t.to);
-            // 물도 하늘과 같은 몫으로 파래진다.
-            if t.to == LightMode::Night {
-                tint.multiply(blue_hour(t.share));
-                murky.multiply(blue_hour(t.share));
-            }
-            tint.lerp(to[0], t.share);
-            murky.lerp(to[1], t.share);
+            // 물도 하늘과 같은 몫으로 파래진다. 비친 것이 없는 화질 낮음에서는 이 색뿐이다.
+            let part = if t.to == LightMode::Night { 1. } else { 0. };
+            tint = into_night(tint, to[0], t.share, part);
+            murky = into_night(murky, to[1], t.share, part);
         }
         for (key, tint) in [(WATER, tint), (STREAM, murky)] {
             kit.edit(key, false, |m| {

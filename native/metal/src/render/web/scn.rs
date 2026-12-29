@@ -404,6 +404,9 @@ pub enum Background {
         /// `texture`에만 곱하는 색.
         #[serde(skip, default = "white")]
         tint: [f64; 3],
+        /// `texture`가 제 색을 잃고 `tint`의 색만 남은 몫. 지평선과 그 위의 것이다.
+        #[serde(skip)]
+        fade: [f64; 2],
     },
     Color { color: [f64; 3] },
 }

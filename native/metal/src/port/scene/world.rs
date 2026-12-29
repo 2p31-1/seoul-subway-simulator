@@ -93,7 +93,7 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::scene::lane_station::prepare;
 use crate::drive::wiper::Speed;
-use crate::geom::{Color, Vector3, rgb, v3};
+use crate::geom::{Color, Vector3, v3};
 use crate::lines::{Network, smoothstep};
 use crate::material::{Mat, Surfaces, WEB_LOOK, mat};
 use crate::model::{ModelId, SceneSink};
@@ -1276,8 +1276,8 @@ impl RailWorld {
             let mut weather = self.weather;
             finish(&mut weather, to, t.to);
             let swap = (t.to == LightMode::Night).then(|| SkySwap::at(sun));
-            let blue = swap.map_or(rgb(1., 1., 1.), |_| self.lighting.haze_blue(t.share));
-            self.weather.turn_to(&weather, t.share, blue);
+            let part = swap.map_or(0., |_| self.lighting.outside);
+            self.weather.turn_to(&weather, t.share, part);
             self.lighting.turn_to(to, t.share, swap, low);
         }
         let night = by_sun(turn, self.day, left, darkness);

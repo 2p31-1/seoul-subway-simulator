@@ -69,6 +69,36 @@ pub fn blue_hour(share: f64) -> Color {
     let k = share * share;
     rgb(mix(1., 0.7, k), mix(1., 1.04, k), mix(1., 1.487, k))
 }
+/// 밤의 몫이 `share`일 때 눈에 보이는 밝기로 밤까지 온 길, 0에서 1. -6도에 0.5, -10도에 0.93이다.
+fn night_way(share: f64) -> f64 {
+    js::log(1. - (1. - DARKEST) * share) / js::log(DARKEST)
+}
+/// 저녁의 하늘에서 제 색을 잃고 `blue_hour`의 파랑이 된 몫. 지평선과 높이 12도 위의 것이다. 붉은빛은 위에서 먼저
+/// 사라져 -6도쯤부터 지평선으로 좁아지고, -11도에는 거의 없다. 모두 추정이다.
+pub fn afterglow_lost(share: f64) -> [f64; 2] {
+    let way = night_way(share);
+    [way * way * way * way, smoothstep(0.15, 0.85, way)]
+}
+/// 하늘을 따르는 단색(안개, 구름, 물)을 저녁의 `from`에서 밤의 `to`로 옮긴다. 밝기는 `share`만큼, 색은 지평선의 하늘처럼
+/// 파래졌다가 하늘의 그림이 바뀔 무렵(-10도부터) 밤의 색이 된다. `part`는 이렇게 할 몫이고, 0이면 고르게 섞기만 한다.
+pub fn into_night(from: Color, to: Color, share: f64, part: f64) -> Color {
+    let bright = |c: Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    let mut plain = from;
+    plain.lerp(to, share);
+    let blue = blue_hour(share);
+    let mut own = from;
+    own.multiply(blue);
+    let (a, b) = (bright(own), bright(to));
+    if part <= 0. || a <= 0. || b <= 0. {
+        return plain;
+    }
+    let mut night = to;
+    night.multiply_scalar(1. / b);
+    own.multiply_scalar(1. / a).lerp(blue, afterglow_lost(share)[0]);
+    own.lerp(night, smoothstep(0.93, 1., night_way(share))).multiply_scalar(mix(a, b, share));
+    plain.lerp(own, part);
+    plain
+}
 /// 때마다 정한 값. 넘어가는 동안은 그 사이다.
 pub fn by_light(turn: Option<Turn>, day: LightMode, value: impl Fn(LightMode) -> f64) -> f64 {
     turn.map_or_else(|| value(day), |t| mix(value(t.from), value(t.to), t.share))
@@ -621,6 +651,33 @@ mod daylight {
             assert!(c.b / c.r > last && c.b / c.r < last + 0.04, "{k}");
             last = c.b / c.r;
         }
+    }
+
+    /// 붉은빛은 위에서 먼저 사라지고, 두 끝에서 이어진다. 안개와 물은 하늘과 함께 파래지되 밝기는 고르게 옮긴다.
+    #[test]
+    fn the_afterglow_sinks_to_the_horizon() {
+        let at = |h: f64| afterglow_lost(nightfall(h));
+        assert_eq!(at(0.), [0.; 2]);
+        assert!(at(-12.).iter().all(|v| js::abs(v - 1.) < 1e-9));
+        assert!(at(-4.)[1] < 0.15 && at(-6.)[0] < 0.1 && at(-6.)[1] > 0.4 && at(-8.)[0] < 0.4 && at(-11.)[0] > 0.9);
+        let bright = |c: Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+        let (dusk, night) = (rgb(0.45, 0.28, 0.25), rgb(0.009, 0.021, 0.045));
+        let red = |c: Color| c.r / bright(c);
+        let (mut last, mut before) = (at(0.), dusk);
+        for k in 1..=1200 {
+            let height = -0.01 * f64::from(k);
+            let (now, share) = (at(height), nightfall(height));
+            assert!((0..2).all(|i| now[i] >= last[i] && now[i] - last[i] < 0.01) && now[1] >= now[0] - 0.001, "{height}: {last:?} {now:?}");
+            let c = into_night(dusk, night, share, 1.);
+            let mut own = dusk;
+            let light = mix(bright(*own.multiply(blue_hour(share))), bright(night), share);
+            assert!(js::abs(bright(c) - light) < 0.003 * light, "{height}");
+            assert!(red(c) < red(before) + 1e-3 && red(before) - red(c) < 0.03, "{height}: {before:?} {c:?}");
+            (last, before) = (now, c);
+        }
+        assert!([before.r - night.r, before.g - night.g, before.b - night.b].iter().all(|v| js::abs(*v) < 1e-9));
+        // 굴속처럼 두 때의 색이 같으면 그대로다.
+        assert_eq!(format!("{:?}", into_night(night, night, 0.4, 0.)), format!("{night:?}"));
     }
 
     /// 낮의 몫은 6.5도에서 -4.5도까지 튀지 않고 줄고, 그 밖에서는 바뀌지 않는다. 낮과 밤의 값에는 닿지 않는다.
