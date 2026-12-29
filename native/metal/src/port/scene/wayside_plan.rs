@@ -361,7 +361,7 @@ fn masts_of(c: &Course, d: f64) -> (&Course, f64, f64) {
 /// the two roads have levels of their own a train back lays its road itself, with masts
 /// counted from its own start. There the posts keep off both rows. They also keep off those
 /// of a train back that lays its road in that section, which the course of the masts does
-/// not know. 줄기를 함께 달리는 다른 계통의 상행이 세우는 줄도 모든 계통이 똑같이 피한다.
+/// not know. 줄기의 옆 노선 표에 든 계통이 줄기를 함께 달리면, 그 상행이 세우는 줄도 모든 계통이 똑같이 피한다.
 fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f64 {
     let (line, there, way) = if c.line.shared { masts_of(c, d) } else { (c, d, 1.) };
     // One section of the scenery to either side.
@@ -403,7 +403,11 @@ fn in_back_row(back: &Course, u: f64) -> bool {
 }
 /// 줄기 `line`을 따라 달리는 다른 계통의 상행이 세우는 전주에 가까운가. 두 선로의 높이가 다른 곳에서 그 상행은 제 끝에서
 /// 센 줄을 쓴다. 그 계통만 피하면 구로와 가산디지털단지 사이에서 서동탄행의 신호기가 신창행의 것과 1.4 m 어긋난다.
+/// 1호선 줄기(K1)의 표에는 신창행과 서동탄행이 없어 여기서 보지 못한다. 굴에는 전주가 없으므로 옆 노선을 짓지 않는다.
 fn in_rider_row(line: &Course, at: f64) -> bool {
+    if line.tunnel(at) {
+        return false;
+    }
     let others = line.track.others.as_ref().map_or(&[][..], |others| others.courses());
     others.iter().any(|rider| {
         let own = |on: &&On| on.course.line.code == line.line.code && at >= on.at(on.start()) && at <= on.at(on.end());

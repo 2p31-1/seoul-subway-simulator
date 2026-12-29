@@ -175,6 +175,14 @@ fn over_bore(c: &Course, r: &Road) -> bool {
 fn spans_bore(c: &Course, r: &Road) -> bool {
     r.bridge && (over_bore(c, r) || dug(c).iter().any(|(o, _)| over_bore(o, r)))
 }
+/// 두정 남쪽에서 천안직결선의 두 선로와 경부 본선을 한꺼번에 넘는 동서대로의 두 다리인지. 지도에 layer가 없고 사진도 찾지
+/// 못해 직결선의 위라는 것은 지도에서 읽은 추정이다. 직결선 상행(OSM 571156274)은 이 길과 만나는 자리에서 다리가 아니고,
+/// 두 다리는 선로보다 높은 서쪽 땅에서 280 m 앞부터 이어진다. 고가 밑으로 누르면 본선의 열차를 가로막는다.
+fn spans_direct_line(r: &Road) -> bool {
+    let &Road { x, z, u, v, bridge, salt, .. } = r;
+    let ours = bridge && [3943., 5858.].contains(&salt);
+    !crate::material::WEB_LOOK && ours && x.min(u) >= 15070. && x.max(u) <= 15290. && z.min(v) >= 82230. && z.max(v) <= 82270.
+}
 
 const BLOCK: f64 = 1024.;
 const NODES: usize = 32;
@@ -328,7 +336,7 @@ impl RoadGrade {
                 for p in &mut ends {
                     p.portal = Some(roof + if maseok { 4. } else { 5.65 });
                 }
-            } else if !gw && !teal_span(r) && roof >= js::max(a, b) + headroom && !spans_bore(c, r) {
+            } else if !gw && !teal_span(r) && roof >= js::max(a, b) + headroom && !spans_bore(c, r) && !spans_direct_line(r) {
                 // A road under a viaduct must not be promoted onto the tracks.
                 for p in &mut ends {
                     p.cap = js::min(p.cap, roof - under(c));
