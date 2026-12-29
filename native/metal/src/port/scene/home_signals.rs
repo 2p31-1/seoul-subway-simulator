@@ -122,10 +122,11 @@ mod tests {
         const MAST: f64 = 4.2;
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let [map, _] = db.trunk("K1S");
+        let plan = WaysidePlan::of(&map);
         let (mut bad, mut seen) = (vec![], 0);
         for st in map.stations.iter().filter(|s| matches!(&*s.stop.code, "P168" | "P169")) {
             for (reverse, dir) in [(false, 1.), (true, -1.)] {
-                let homes = WaysidePlan::of(&map).sites.iter().filter_map(|s| match s {
+                let homes = plan.sites.iter().filter_map(|s| match s {
                     WaysideSite::Signal(h) if h.role == SignalRole::Home && h.station == st.index && h.reverse == reverse => Some(h.d),
                     _ => None,
                 });
