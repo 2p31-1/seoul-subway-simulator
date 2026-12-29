@@ -814,6 +814,12 @@ fn two_flights(code: &str, stop: &str) -> Option<f64> {
         _ => None,
     }
 }
+/// 대합실로 오르는 계단의 발치가 보통 자리(역의 가운데에서 9.5 m)보다 더 먼 거리. 상봉은 두 승강장 모두 약 22 m다.
+/// 석남행은 3-4번 문을 2.8 m 지난 곳(29254, 33188)이고 2-2번 문에서도 앞에 보인다(28644). 장암행은 7-2번 문에서
+/// 문 네댓 칸 앞이다(20166). 문의 간격으로 셈하면 20 m와 25 m라 그 사이를 쓴다.
+pub(super) fn stair_shift(code: &str, stop: &str) -> f64 {
+    if !WEB_LOOK && (code, stop) == ("K7", "720") { 12.5 } else { 0. }
+}
 /// `a`에서 `z`까지에서 차례로 놓인 구멍을 뺀 나머지.
 fn between_wells(a: f64, z: f64, wells: &[[f64; 2]]) -> Vec<[f64; 2]> {
     let (mut out, mut from) = (vec![], a);
@@ -1209,7 +1215,8 @@ impl Core {
             // The opening takes in the escalators beside the stairs.
             let [low, width] = self.stair_well();
             let axes = if island && !twins || self.single || self.isle { vec![low] } else { vec![low, wall + far_wall - low] };
-            let mut flights: Vec<_> = axes.into_iter().map(|x| flight(st.d - 9.5, x, width, y - floor)).collect();
+            let foot = st.d - 9.5 - stair_shift(code, &st.stop.code);
+            let mut flights: Vec<_> = axes.into_iter().map(|x| flight(foot, x, width, y - floor)).collect();
             if self.mixed {
                 let [low, width] = self.flanked(|| self.stair_well());
                 flights.push(flight(st.d - 9.5, wall + far_wall - low, width, y - floor));
@@ -1227,6 +1234,11 @@ impl Core {
         let middle = self.hall.get()?.middle()?;
         let part = Batch::new(&self.c, &self.batch.kit, "Second stairs").turned(Some([middle, self.wall + self.far_wall]));
         Some((part, middle))
+    }
+    /// `stair_shift`로 옮긴 계단의 발치와 꼭대기. 벽에 거는 것은 이 자리를 비킨다.
+    fn moved_flight(&self) -> Option<[f64; 2]> {
+        let shift = stair_shift(&self.c.line.code, &self.st.stop.code);
+        self.hall.get().filter(|_| shift > 0.).map(|hall| [self.st.d - 9.5 - shift, hall.well[1]])
     }
     /// 둘째 계단의 꼭대기와 발치.
     fn second_flight(&self) -> Option<[f64; 2]> {
@@ -1596,7 +1608,7 @@ impl Core {
                 } else {
                     axis
                 };
-                let stairs = [st.d - 9.5, axis, width];
+                let stairs = [st.d - 9.5 - stair_shift(&self.c.line.code, &st.stop.code), axis, width];
                 let row = form.row.unwrap_or(2.35);
                 let posts = (side < 0.).then(|| if left == wall { [right - row, -1.] } else { [left + row, 1.] });
                 let pieces = down.map_or_else(|| vec![[a, z]], |p| vec![[a, p.from], [p.to, z]]);
@@ -2000,6 +2012,9 @@ impl Core {
             if beside && (self.single || !self.stacked) && (self.finish.is_some() || detail.bench.is_some() || detail.bench_seat_count.is_some()) {
                 let bays: &[f64] = if st.half <= 20.8 { &[-14.1, 14.1] } else { &[-37.6, -18.8, 18.8, 37.6] };
                 for &off in bays {
+                    if self.moved_flight().is_some_and(|[foot, head]| st.d + off > foot - 2.5 && st.d + off < head + 1.3) {
+                        continue;
+                    }
                     if js::abs(off) + 2. < st.half && st.d + off > a && st.d + off < z {
                         self.bench(st.d + off, x + sign * 0.51, -sign);
                         if second && self.labels.charts.is_some() {
@@ -2288,6 +2303,9 @@ impl Core {
                 }
                 // 둘째 계단이 벽을 가린다. 판이 걸치면 그 옆으로 반만 보인다.
                 if self.second_flight().is_some_and(|[head, foot]| d + 2. > head && d < foot + 2.) {
+                    continue;
+                }
+                if self.moved_flight().is_some_and(|[foot, head]| d + 2. > foot && d - 2. < head) {
                     continue;
                 }
                 let index = index as f64;
@@ -3222,7 +3240,7 @@ impl Core {
         let height = y - f;
         let divider = self.form.and_then(|p| p.divider).filter(|_| s > 0.);
         let start = st.d - count * 6.2;
-        let stairs = st.d - 9.5;
+        let stairs = st.d - 9.5 - stair_shift(&self.c.line.code, &st.stop.code);
         if let Some((form, core)) = self.form.as_ref().filter(|_| s > 0.).and_then(|form| Some((form, form.core?))) {
             let hall = Hall { a: self.a, z: self.z, d: st.d, x: center, f, stairs };
             let sign = match &self.labels.plaque {
@@ -4929,8 +4947,9 @@ impl Core {
             });
             if let Some(form) = &self.form {
                 let [axis, width] = self.stair_well();
-                let stairs = [st.d - 9.5, axis, width];
-                let first = self.hall.get().map(|hall| [st.d - 9.8, hall.well[1]]);
+                let shift = stair_shift(&self.c.line.code, &st.stop.code);
+                let stairs = [st.d - 9.5 - shift, axis, width];
+                let first = self.hall.get().map(|hall| [st.d - 9.8 - shift, hall.well[1]]);
                 // 마주 보는 두 계단이 있으면 그 가운데에서 천장을 둘로 나누어 구멍을 하나씩 낸다.
                 let parts = match (self.hall.get().and_then(|hall| hall.middle()), first) {
                     (Some(middle), Some([u, v])) => vec![([a, middle], first), ([middle, z], Some([2. * middle - v, 2. * middle - u]))],
@@ -5329,7 +5348,8 @@ impl Core {
             let x = s * (e + (if self.korea { 1.67 } else { 1.49 }));
             let h = js::min(3.96, self.floor + 2.57);
             let korea = self.korea;
-            if korea && d >= st.d - 11.8 && d < st.d + 1. {
+            let shift = stair_shift(&self.c.line.code, &st.stop.code);
+            if korea && d >= st.d - 11.8 - shift && d < st.d + 1. - shift {
                 continue;
             }
             // 둘째 계단 둘레도 비운다. 두 꼭대기 사이에는 전광판까지 걸 자리가 없어 그 발치 앞에 건다.
@@ -5483,6 +5503,9 @@ impl Core {
             let room = |d: f64| {
                 // 둘째 계단의 발치 앞에는 세우지 않는다.
                 if self.second_flight().is_some_and(|[_, foot]| js::abs(d - foot) < 4.) {
+                    return None;
+                }
+                if self.moved_flight().is_some_and(|[foot, head]| d > foot - 4. && d < head + 1.5) {
                     return None;
                 }
                 let run = runs.iter().find(|run| d - 1.4 >= run.a && d + 1.4 <= run.z)?;

@@ -688,6 +688,11 @@ fn the_stairs_at_sangbong_lead_towards_junghwa() {
         let lane = seoul_port::scene::concourse::wide_gate(c, st, &hall);
         let landing = hall.well[1] + 1.5;
         assert_eq!(hall.flights.len(), 2, "{dir}: 대합실로 오르는 계단의 수");
+        // 문의 번호로 셈한 발치는 가운데에서 면목 쪽으로 20 m(석남행)와 25 m(장암행)다.
+        let foot = (hall.track_d(hall.flights[0].d) - st.d) * ahead;
+        if !(-25. ..=-19.5).contains(&foot) {
+            failed.push(format!("{dir} 발치가 가운데에서 {foot:.1} m"));
+        }
         for (i, flight) in hall.flights.iter().enumerate() {
             let at = |d: f64, x: f64, y: f64| hall.place(c, d, x, y);
             let out = [at(flight.d - 1.4, flight.x, floor), at(landing, flight.x, hall.y), at(landing, lane, hall.y), at(hall.gate + 2.5, lane, hall.y)];

@@ -328,7 +328,7 @@ pub(super) const BAY: f64 = 4.7;
 const STAIRS: f64 = 11. + 11.07;
 /// The telephone of Seongnam hangs beside the stairs. It stands in nobody's way.
 fn nearest(line: &str, stop: &str) -> f64 {
-    if (line, stop) == ("K7", "761") { 11. + 1.8 } else { STAIRS }
+    if (line, stop) == ("K7", "761") { 11. + 1.8 } else { STAIRS + crate::scene::station::stair_shift(line, stop) }
 }
 
 /// No photograph of the renewed walls at Onam (6980, 6995), Ssangmun (2886,
@@ -1144,7 +1144,8 @@ mod tests {
                 let each: Vec<(&str, Vec<usize>)> = names.iter().map(|name| (*name, model.each(name))).collect();
                 let Drawn { c, st, boxes, things, posts, strips, floors, .. } = model;
                 let (floor, gap) = (c.line.train.floor - 0.026, gap_at(&c, st.d));
-                let steps = flights(line);
+                let shift = crate::scene::station::stair_shift(line, code);
+                let steps = flights(line).map(|[from, to]| if from + to < 0. { [from - shift, to - shift] } else { [from + shift, to + shift] });
                 let mut bad = |what: String| wrong.push(format!("{line} {dir:+} {code} {what}"));
                 // Without a shared map each direction has a model on a survey of its own, and
                 // the two stand apart. That is a fault too, and the distance is printed.

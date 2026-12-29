@@ -344,8 +344,8 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
             if let Some(s) = walls.slot(Face::Right, -8., 1.2) {
                 s.doorway(0xb4b9bb, "고객 지원실");
             }
-            // 46213.
-            if let Some(s) = walls.slot(Face::Right, -10., 1.9) {
+            // 46213. 구멍 뒤의 두 벽에는 모형과 승강기가 서므로 진열장은 출구 쪽 끝 벽에 둔다. 자리는 추정이다.
+            if let Some(s) = walls.slot(Face::End, 1., 1.9) {
                 showcase(b, &s);
             }
             // 46211, 46212, 35090.

@@ -93,6 +93,10 @@ fn sagajeong(room: &mut Room) {
 }
 /// Yongmasan.
 fn yongmasan(room: &mut Room) {
+    // 39715. 구멍 뒤의 두 벽에는 책장과 승강기가 서므로 선반은 출구 쪽 끝 벽에 둔다. 자리는 추정이다.
+    if let Some(s) = room.slot(End, 1., 2.1) {
+        shelves(&s);
+    }
     // 39714.
     if let Some(s) = room.slot(End, 0., 1.2) {
         s.phone(-0.32);
@@ -105,10 +109,6 @@ fn yongmasan(room: &mut Room) {
     // 35285.
     if let Some(s) = room.hang(Left, -8.5, 1.5) {
         bulletin(&s);
-    }
-    // 39715.
-    if let Some(s) = room.slot(Left, -11., 2.1) {
-        shelves(&s);
     }
 }
 

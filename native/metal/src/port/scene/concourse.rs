@@ -3200,6 +3200,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         nine_beds(b, id, &room, mouths[0]);
     }
     let tubes = js::max(3., js::round((right - left) / 3.4));
+    // 가운데에 기둥이 서면 등줄은 그 양쪽으로만 간다(42037, 42038, 42042, 42044).
+    let tubes = if paint.spine { tubes - tubes % 2. } else { tubes };
     let [w, l] = match paint.lights {
         Some(Lights::Panel) => [0.33, 0.33],
         Some(Lights::Along) => [0.15, 0.66],
@@ -4577,12 +4579,23 @@ mod tests {
                     build_hall(&b, &up.st, hall, &up.dress, &up.labels);
                     seen.fetch_add(1, Ordering::Relaxed);
                     let holes = hall.holes();
+                    let ceiling = hall.high.unwrap_or(ROOM);
+                    let boxes = b.boxes.take().unwrap_or_default();
+                    // 안쪽 승강기의 단추 판. 물건이 구멍 뒤의 벽을 다 채우면 승강기가 설 자리가 없다.
+                    let call = |q: &BoxCall| (js::abs(q.w), js::abs(q.h), js::abs(q.l)) == (0.004, 0.09, 0.08) && q.d < hall.gate;
+                    let full = [("K4", "423"), ("K4", "427"), ("K4", "439"), ("K7", "723"), ("K7", "731"), ("K7", "732"), ("K7", "735"), ("K7", "744"), ("K7", "747")];
+                    if full.contains(&(code, &*st.stop.code)) && !boxes.iter().any(call) {
+                        found.lock().unwrap().push((false, format!("{code} {} {}: 안쪽 승강기가 없음", st.stop.code, st.stop.name)));
+                    }
                     let over = |at: f64, size: f64, [low, high]: [f64; 2]| at + js::abs(size) / 2. > low + 0.05 && at - js::abs(size) / 2. < high - 0.05;
-                    for q in b.boxes.take().unwrap_or_default() {
+                    for q in boxes {
                         let (low, high) = (q.y - js::abs(q.h) / 2. - hall.y, q.y + js::abs(q.h) / 2. - hall.y);
                         // 아래에서 올라오는 계단이나 머리 위의 표지가 아니다.
                         let stands = low > -0.1 && low < 1.9 && high > 0.3 && js::abs(q.w) > 0.3 && js::abs(q.l) > 0.3;
-                        if stands && hall.wells().any(|well| over(q.d, q.l, well)) && holes.iter().any(|&hole| over(q.x, q.w, hole)) {
+                        // 응암과 연신내에서 계단을 따라 층층이 내려오는 천장. 바닥에서 떨어져 천장까지 이어진다.
+                        let hangs = low > 0.05 && high > ceiling - 0.05;
+                        // 둘레의 계단으로 드나드는 대합실은 길이가 없는 구멍을 적는다.
+                        if stands && !hangs && hall.wells().filter(|[u, v]| v > u).any(|well| over(q.d, q.l, well)) && holes.iter().any(|&hole| over(q.x, q.w, hole)) {
                             let what = format!("{code} {} {}: {:.2}×{:.2}×{:.2} m, 개찰구에서 {:+.2}, 옆으로 {:.2}", st.stop.code, st.stop.name, q.l, q.h, q.w, q.d - hall.gate, q.x);
                             found.lock().unwrap().push((apart(code, &st.stop.name), what));
                         }
