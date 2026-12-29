@@ -10172,6 +10172,7 @@
 {"id": "l54-cheonan-low-end-n2", "route": "K1S", "dir": 1, "station": "천안", "view": "free", "world": [14978.2, 39.8, 83782.2, 14976.1, 37.4, 83796.0], "fov": 60, "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "천안 낮은 섬 2의 북쪽 끝(정차점에서 -83 m). 섬이 자갈 바닥에 앉고, 끝에 가로 난간과 점자블록이 있으며, 바닥이 옆 선로의 침목을 덮지 않아야 한다. 셈한 자리, 그려 보지 않음"},
 {"id": "l54-cheonan-low-end-s2", "route": "K1S", "dir": 1, "station": "천안", "view": "free", "world": [14909.4, 38.0, 84204.0, 14912.1, 35.8, 84190.5], "fov": 60, "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "천안 낮은 섬 2의 남쪽 끝(정차점에서 +317 m). 섬이 자갈 바닥에 앉고, 끝에 가로 난간과 점자블록이 있으며, 바닥이 옆 선로의 침목을 덮지 않아야 한다. 셈한 자리, 그려 보지 않음"},
 {"id": "l54-guil-bed-up", "route": "K1", "dir": -1, "station": "구일", "offset": 80, "view": "drone", "time": "12:00", "trains": false, "tags": ["l54"], "note": "상행 장면에서 본 구로 쪽 승강장 끝의 고가. 자갈 어깨가 비거나 두 벌이 아니어야 한다. 셈한 자리, 그려 보지 않음"},
-{"id": "l54-guil-bed-down", "route": "K1", "dir": 1, "station": "구일", "offset": -130, "view": "drone", "time": "12:00", "trains": false, "tags": ["l54"], "note": "구로 쪽 승강장 끝 앞의 고가. 급행 장면은 같은 자리에 급행 열차의 번호를 train에 적어 본다. 셈한 자리, 그려 보지 않음"}
+{"id": "l54-guil-bed-down", "route": "K1", "dir": 1, "station": "구일", "offset": -130, "view": "drone", "time": "12:00", "trains": false, "tags": ["l54"], "note": "구로 쪽 승강장 끝 앞의 고가. 급행 장면은 같은 자리에 급행 열차의 번호를 train에 적어 본다. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-dobongsan-post34", "route": "K1S", "dir": 1, "station": "도봉산", "offset": -85, "view": "free", "spot": [160, 0.5, 2.4], "fov": 55, "time": "12:00", "trains": false, "tags": ["l54"], "note": "도봉산 +75 m에서 남쪽. 역사의 남쪽 두 기둥(+121, +129 m)이 하행 본선과 동쪽 대피선 사이에 한 줄로 서고 레일에서 떨어져 있는가. 셈한 자리, 그려 보지 않음"}
 ]
 }
