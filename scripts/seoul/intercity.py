@@ -15,7 +15,9 @@ import sys
 
 from openpyxl import load_workbook
 
-REGULAR = {'무궁화': '무궁화호', 'ITX-새마을': 'ITX-새마을'}
+REGULAR = {'무궁화': '무궁화호', 'ITX-새마을': 'ITX-새마을', 'ITX-마음': 'ITX-마음'}
+# Only these services have been checked for shared paths and coupled train numbers.
+MAEUM = {('경부선', '1007'), ('경부선', '1014'), ('전라선', '1506')}
 HIGH_SPEED = {'KTX', 'KTX-산천', 'KTX-이음', 'KTX-청룡'}
 ALIASES = {'서울': '서울역', '판교(경기)': '판교'}
 WEST = set('행신 서울 용산 영등포 안양 수원 오산 서정리 평택 성환 천안 아산 온양온천 신창 광명 수서 동탄 평택지제'.split())
@@ -68,6 +70,8 @@ def regular(book):
                     kind = rows[i - 1][col]
                     if kind == '열차종별':
                         break  # The other direction may be on the same row.
+                    if kind == 'ITX-마음' and (line, str(header[col])) not in MAEUM:
+                        continue
                     if kind in REGULAR and {rows[i-5][col], rows[end+1][col]} & {'서울', '용산', '청량리'}:
                         cells = ((r[j], r[col]) for r in rows[i + 1:end])
                         yield run(header[col], REGULAR[kind], line, rows[end][col], cells)
@@ -102,6 +106,9 @@ def main(directory):
         path = directory / f'코레일 {label}열차 시각표 (20261103).xlsx'
         with closing(load_workbook(path, read_only=True, data_only=True)) as book:
             runs.extend(r for r in convert(book) if r)
+    maeum = Counter((r['line'], r['number']) for r in runs if r['type'] == 'ITX-마음')
+    if maeum != Counter(MAEUM):
+        raise ValueError(f'Missing or repeated ITX-Maeum services: {maeum}')
     print(len(runs), Counter(r['type'] for r in runs))
     lines = [json.dumps(r, ensure_ascii=False, separators=(',', ':')) for r in runs]
     Path('native/metal/src/port/data/intercity-data.json').write_text('[\n' + ',\n'.join(lines) + '\n]\n', encoding='utf8')

@@ -77,7 +77,7 @@ impl Roads {
     pub fn new(build: impl Fn() -> [Arc<Course>; 4] + Send + Sync + 'static) -> Arc<Self> {
         Arc::new(Self { build: Box::new(build), courses: OnceLock::new() })
     }
-    fn courses(&self) -> &[Arc<Course>; 4] {
+    pub(crate) fn courses(&self) -> &[Arc<Course>; 4] {
         self.courses.get_or_init(&self.build)
     }
 }

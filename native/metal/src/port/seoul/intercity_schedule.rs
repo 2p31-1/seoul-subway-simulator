@@ -565,6 +565,49 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn itx_maeum_calls_and_passes_across_midnight() {
+        use crate::seoul::network::{Database, departure};
+
+        let data = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1., -1.] {
+            let start = if dir > 0. { 0 } else { data.route("K1S").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "K1S", start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+            let paths = intercity_paths(&c, &ROWS, None);
+            let maeum: Vec<_> = paths.iter().filter(|p| p.kind == IntercityKind::Maeum).collect();
+            assert_eq!(maeum.len(), 3);
+            for (number, way, count, suwon) in [("1007", 1., 5, 33720.), ("1014", -1., 6, 69780.), ("1506", -1., 5, 86430.)] {
+                let p = maeum.iter().find(|p| p.number == number).unwrap();
+                assert_eq!(p.forward, dir * way);
+                assert_eq!(p.days, Days(0xfe));
+                assert!(!p.via_gm && !p.stop_gm);
+                // Jochiwon is a neighbouring time reference outside the playable line.
+                assert_eq!(p.calls.len(), count);
+                assert!(p.calls.iter().all(|q| !q.pass && q.at != at("병점")));
+                assert!(p.calls.iter().any(|q| q.at == at("수원") && q.time == suwon));
+                if number == "1506" {
+                    assert!(p.calls.iter().any(|q| q.at == at("영등포") && q.time == 87750.));
+                    assert!(p.calls.iter().any(|q| q.at == at("용산") && q.time == 88260.));
+                }
+                // Byeongjeom lies between two published stops. Its passage is interpolated.
+                let side = |call: &Call| (call.at - at("병점")) * p.forward;
+                let pair = p.calls.windows(2).find(|q| side(&q[0]) < 0. && side(&q[1]) > 0.).unwrap();
+                for day in [0., 1.] {
+                    let clock = |t| clock_of(Some(Some(day)), t);
+                    let position = |t| position_on_day(&p.calls, p.forward, p.days, clock(t));
+                    assert_eq!(position(suwon), Some(at("수원")));
+                    assert_eq!(standing(&p.calls, p.days, clock(suwon)), Some([15., 15.]));
+                    let mid = (pair[0].time + pair[1].time) / 2.;
+                    assert!(standing(&p.calls, p.days, clock(mid)).is_none());
+                    assert!((position(mid + 1.).unwrap() - position(mid - 1.).unwrap()) * p.forward > 0.);
+                    assert!(position(p.calls.last().unwrap().time + 81.).is_none());
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_train_that_begins_at_cheongnyangni_stands_there_first() {
         let call = |at, time| Call { at, time, pass: false };
         let mut calls = vec![call(500., 27240.), call(9000., 28170.)];

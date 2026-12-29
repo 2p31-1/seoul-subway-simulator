@@ -202,6 +202,40 @@ impl Player {
     }
 }
 
+/// An inspection must leave the trip and its saved state alone. The
+/// dispatch view and the route chooser have different shortcuts.
+#[test]
+fn train_map_returns_to_pause_and_keeps_the_trip_frozen() {
+    let mut p = Player::new(932., 430.);
+    let index = p.session.network().iter().find(|l| l.code == "K7").unwrap().home;
+    p.session.set_out(Pick { key: "K7".into(), index, dir: 1., booking: None, vehicle: "312025".into() }, Mode::Drive);
+    p.frame();
+    p.frame();
+    p.press("KeyP");
+    let before = (p.sim().elapsed, p.sim().position, p.sim().speed, p.session.ui.pick());
+    let saved = p.file.clone();
+    p.click("열차 위치");
+    assert_eq!(p.session.ui.sheet_name(), "열차 위치");
+    p.now += 60_000.;
+    p.frame();
+    p.click("정차·통과 계획표");
+    assert!(p.says("운행 계획이 없습니다"));
+    p.click("다이어그램");
+    p.click("하루");
+    for key in ["KeyP", "KeyG", "Digit7", "Escape"] {
+        p.session.press(p.scene.as_mut(), key, true, Held::default());
+        p.session.press(p.scene.as_mut(), key, false, Held::default());
+        p.frame();
+    }
+    assert_eq!(p.session.ui.sheet_name(), "");
+    assert_eq!(p.session.game().unwrap().stage, Stage::Pause);
+    assert_eq!((p.sim().elapsed, p.sim().position, p.sim().speed, p.session.ui.pick()), before);
+    assert_eq!(p.file, saved);
+    p.click("계속 운행");
+    assert_eq!(p.session.game().unwrap().stage, Stage::On);
+    assert!(p.sim().elapsed - before.0 < 0.1);
+}
+
 #[test]
 fn a_trip_without_the_start_screen_is_shown_on_the_map() {
     let mut p = Player::new(1440., 810.);

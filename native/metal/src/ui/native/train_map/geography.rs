@@ -1,0 +1,256 @@
+//! The same projected metres as the start screen, without moving that screen.
+use super::{Role, Snapshot, Train, kind, name, tr};
+use crate::{
+    canvas::{color::{Color, css}, pen::{Baseline, Font, Pen}, surface::Image},
+    start::{catalog::{Catalog, Route}, map::{Map, place}},
+};
+
+type Point = [f64; 2];
+
+#[derive(Default)]
+pub(super) struct Geography {
+    size: Point,
+    center: Point,
+    scale: f64,
+    minimum: f64,
+    follow: Option<Point>,
+    whole: bool,
+    marks: Vec<(usize, Point)>,
+}
+
+impl Geography {
+    pub(super) fn reset(&mut self) {
+        self.whole = true;
+        self.follow = None;
+    }
+
+    pub(super) fn near(&mut self, pos: Option<Point>) {
+        self.follow = pos;
+        self.whole = false;
+    }
+
+    pub(super) fn pan(&mut self, dx: f64, dy: f64) {
+        if self.scale <= 0. { return; }
+        self.center[0] -= dx / self.scale;
+        self.center[1] -= dy / self.scale;
+        self.whole = false;
+    }
+
+    pub(super) fn zoom(&mut self, factor: f64, at: Point) {
+        if self.scale <= 0. || !factor.is_finite() || factor <= 0. { return; }
+        let next = (self.scale * factor).clamp(self.minimum, 1.);
+        for (i, p) in at.into_iter().enumerate() {
+            self.center[i] += (p - self.size[i] * 0.5) * (self.scale.recip() - next.recip());
+        }
+        self.scale = next;
+        self.whole = false;
+    }
+
+    fn frame(&mut self, size: Point, data: &Snapshot, catalog: &Catalog) {
+        let mut lo = [f64::INFINITY; 2];
+        let mut hi = [f64::NEG_INFINITY; 2];
+        let paths = data.routes.iter().flat_map(|&r| {
+            let route = &catalog.routes[r];
+            route.path.iter().copied().chain(route.stops.iter().map(|s| [s.x, s.y]))
+        });
+        for pos in paths.chain(data.trains.iter().filter_map(|t| t.pos)) {
+            for i in 0..2 {
+                lo[i] = lo[i].min(pos[i]);
+                hi[i] = hi[i].max(pos[i]);
+            }
+        }
+        if !lo[0].is_finite() { lo = [0.; 2]; hi = [0.; 2]; }
+        // Reserve a clear strip for the permanent map credit.
+        self.minimum = ((size[0] - 36.).max(1.) / (hi[0] - lo[0]).max(1.))
+            .min((size[1] - 72.).max(1.) / (hi[1] - lo[1]).max(1.)).min(0.25);
+        if self.whole || self.scale <= 0. {
+            self.whole = true;
+            self.center = [(hi[0] + lo[0]) / 2., (hi[1] + lo[1]) / 2. + 9. / self.minimum];
+            self.scale = self.minimum;
+        }
+        self.size = size;
+        if let Some(center) = self.follow.take() {
+            self.center = center;
+            self.scale = self.minimum.max(size[0].min(size[1]) / 3500.);
+            self.whole = false;
+        }
+    }
+
+    fn point(&self, [x, y]: Point) -> Point {
+        [(x - self.center[0]) * self.scale + self.size[0] * 0.5,
+         (y - self.center[1]) * self.scale + self.size[1] * 0.5]
+    }
+
+    pub(super) fn hit(&self, [x, y]: Point) -> Vec<usize> {
+        let mut hits: Vec<_> = self.marks.iter().filter_map(|&(i, [u, v])| {
+            let distance = (x - u).hypot(y - v);
+            (distance <= 22.).then_some((distance, i))
+        }).collect();
+        hits.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let cutoff = hits.first().map_or(0., |h| h.0 + 7.);
+        hits.into_iter().take_while(|h| h.0 <= cutoff).map(|h| h.1).collect()
+    }
+
+    pub(super) fn draw(&mut self, size: Point, data: &Snapshot, catalog: &Catalog, map: &Map, selected: usize, branch: usize, en: bool) -> Image {
+        self.frame(size, data, catalog);
+        let [w, h] = size;
+        let p = Pen::screen(w * 2., h * 2., 0.);
+        p.scale(2., 2.);
+        map.train_background(&p, catalog, &data.routes, branch, self.center, self.scale, size);
+        p.set_text_baseline(Baseline::Middle);
+        let visible = |[x, y]: Point| (0. ..=w).contains(&x) && (0. ..=h).contains(&y);
+        let mut stops = Vec::new();
+        for &i in &data.routes {
+            let r = &catalog.routes[i];
+            for (j, s) in r.stops.iter().enumerate() {
+                let at = self.point([s.x, s.y]);
+                if !visible(at) || r.circular() && j + 1 == r.stops.len() { continue; }
+                let terminal = j == 0 || j + 1 == r.stops.len();
+                let priority = if terminal { 0 } else if i == branch && j % 4 == 0 { 1 } else if i == branch { 2 } else { 3 };
+                stops.push((priority, at, name(r, j, en)));
+                p.begin_path();
+                p.arc(at[0], at[1], if terminal { 4. } else { 2.8 }, 0., std::f64::consts::TAU);
+                p.set_fill_style(css("#eff6fe"));
+                p.fill();
+                p.set_line_width(1.);
+                p.set_stroke_style(css("#0d253e"));
+                p.stroke();
+            }
+        }
+        self.marks.clear();
+        for (i, t) in data.trains.iter().enumerate() {
+            if let Some(at) = t.pos.map(|pos| self.point(pos)).filter(|&pos| visible(pos)) {
+                self.marks.push((i, at));
+            }
+        }
+        let rank = |i: usize| if i == data.player { 0 } else if i == selected { 1 } else {
+            match data.trains[i].role {
+                Role::Ahead | Role::Behind => 2,
+                Role::Meeting | Role::Passing => 3,
+                _ => 4,
+            }
+        };
+        self.marks.sort_by_key(|&(i, _)| rank(i));
+        let mut occupied = vec![[w - 202., h - 21., w, h]];
+        for &(i, [x, y]) in self.marks.iter().rev() {
+            let t = &data.trains[i];
+            let ink = color(t);
+            let mine = i == data.player;
+            let size = if mine { 9. } else if i == selected { 8. } else { 5.5 };
+            let [a, b] = heading(&catalog.routes[t.route], t);
+            if i == selected {
+                p.begin_path();
+                p.arc(x, y, size + 3., 0., std::f64::consts::TAU);
+                p.set_stroke_style(css("#ffffff"));
+                p.set_line_width(2.);
+                p.stroke();
+            }
+            let point = |u: f64, v: f64| [x + size * (u * a - v * b), y + size * (u * b + v * a)];
+            p.begin_path();
+            let [u, v] = point(1.3, 0.);
+            p.move_to(u, v);
+            for [u, v] in [point(-0.8, -0.85), point(if mine { -1.2 } else { -0.4 }, 0.), point(-0.8, 0.85)] {
+                p.line_to(u, v);
+            }
+            p.close_path();
+            p.set_fill_style(ink);
+            p.fill();
+            p.set_line_width(if mine { 2. } else { 1. });
+            p.set_stroke_style(css(if mine { "#ffffff" } else { "#101925" }));
+            p.stroke();
+            occupied.push([x - size, y - size, x + size, y + size]);
+        }
+        let mut label = |[x, y]: Point, text: &str, color: Color, important: bool| {
+            p.set_font(Font::new(&["sans-serif"], if important { 700 } else { 500 }, if important { 13. } else { 12. }));
+            let width = p.measure_text(text).width;
+            let places = [[x + 14., y - 9.], [x - 14. - width, y - 9.], [x - width * 0.5, y - 32.], [x - width * 0.5, y + 13.]];
+            if let Some([u, v]) = place(&places, width, size, &occupied, &[], false) {
+                occupied.push([u, v, u + width, v + 19.]);
+                p.set_line_width(3.);
+                p.set_stroke_style(css("#0d1829"));
+                p.stroke_text(text, u, v + 9., None);
+                p.set_fill_style(color);
+                p.fill_text(text, u, v + 9., None);
+            }
+        };
+        for &(i, at) in &self.marks {
+            let t = &data.trains[i];
+            let role = match t.role {
+                Role::Player => tr(en, "내 열차", "Mine"),
+                Role::Ahead => tr(en, "앞", "Ahead"),
+                Role::Behind => tr(en, "뒤", "Behind"),
+                Role::Meeting => tr(en, "맞은편", "Oncoming"),
+                Role::Passing => tr(en, "추월", "Overtaking"),
+                _ => "",
+            };
+            let text = if self.scale > 0.03 || i == selected {
+                super::title(t, catalog, en)
+            } else if role.is_empty() {
+                format!("{} {}", t.number, kind(t, en))
+            } else { role.into() };
+            label(at, &text, color(t), rank(i) <= 2);
+        }
+        stops.sort_by_key(|s| s.0);
+        let mut names = Vec::new();
+        for (priority, [x, y], text) in stops {
+            if names.iter().any(|&(s, u, v): &(&str, f64, f64)| s == text && (x - u).hypot(y - v) < 10.) { continue; }
+            label([x, y], text, css("#d7e4f4"), priority == 0);
+            names.push((text, x, y));
+        }
+        p.set_fill_style(css("#0a1526e6"));
+        p.fill_rect(w - 197., h - 20., 197., 20.);
+        p.set_font(Font::new(&["sans-serif"], 500, 11.));
+        p.set_fill_style(css("#d6e3ef"));
+        p.fill_text("© OpenStreetMap contributors", w - 187., h - 10., 183.);
+        p.image()
+    }
+}
+
+fn color(t: &Train) -> Color {
+    if t.role == Role::Player { return css("#ffdf74"); }
+    if t.kind.contains("특급") { css("#cb9cff") }
+    else if t.kind.contains("급행") || t.kind.contains("직통") { css("#ffa766") }
+    else { css("#56d3c6") }
+}
+
+/// Use the local tangent of the actual route, including bends between calls.
+fn heading(r: &Route, t: &Train) -> Point {
+    let mut best = f64::INFINITY;
+    let mut dir = [1., 0.];
+    let Some([x, y]) = t.pos else { return dir; };
+    for pair in r.path.windows(2) {
+        let [u, v] = pair[0];
+        let (a, b) = (pair[1][0] - u, pair[1][1] - v);
+        let len = a.hypot(b);
+        if len < 1e-6 { continue; }
+        let along = (((x - u) * a + (y - v) * b) / (len * len)).clamp(0., 1.);
+        let dist = (x - u - along * a).hypot(y - v - along * b);
+        if dist < best {
+            best = dist;
+            dir = [a / len, b / len];
+        }
+    }
+    if t.dir < 0 { dir.map(|x| -x) } else { dir }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn zoom_keeps_the_ground_under_the_finger() {
+        let mut g = Geography { center: [100., 200.], size: [320., 400.], scale: 0.01, minimum: 0.001, ..Default::default() };
+        let at = [3400., -2500.];
+        let before = g.point(at);
+        g.zoom(1.7, before);
+        let after = g.point(at);
+        assert!((before[0] - after[0]).hypot(before[1] - after[1]) < 1e-9);
+        g.pan(18., -9.);
+        assert!((g.point(at)[0] - before[0] - 18.).abs() < 1e-9);
+    }
+    #[test]
+    fn nearby_markers_are_all_available_without_moving_them() {
+        let g = Geography { marks: vec![(4,[20., 30.]), (5,[21., 30.]), (1,[60., 30.])], ..Default::default() };
+        assert_eq!(g.hit([20., 30.]), vec![4, 5]);
+        assert!(g.hit([90., 30.]).is_empty());
+    }
+}

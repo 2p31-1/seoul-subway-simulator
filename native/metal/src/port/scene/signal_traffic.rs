@@ -5,7 +5,7 @@ use super::wayside_plan::{Control, Signal, SignalRole, number};
 use crate::course::Course;
 use crate::drive::signals::Signals;
 use crate::js;
-use crate::seoul::service::{Service, SignalTrain, counterpart};
+use crate::seoul::service::{Service, SignalTrain, booked_counterpart};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Road {
@@ -92,7 +92,7 @@ fn traffic<R>(sim: &SignalState, read: impl FnOnce(&[Traffic]) -> R) -> R {
                 if gives_way(list, t, sim.service_time).is_some_and(|at| gyeongin_road(sim.course, at, false).is_none()) {
                     continue;
                 }
-                if let Some(train) = counterpart(&t.calls, sim.service_time, t.reverse) {
+                if let Some(train) = booked_counterpart(&sim.course.line.code, &t.calls, sim.service_time, t.reverse) {
                     trains.push(Traffic {
                         at: sim.course.on_the_way(train.at, t.reverse),
                         reverse: t.reverse,
@@ -102,7 +102,7 @@ fn traffic<R>(sim: &SignalState, read: impl FnOnce(&[Traffic]) -> R) -> R {
             }
         } else {
             for calls in &service.opposing {
-                if let Some(train) = counterpart(calls, sim.service_time, true) {
+                if let Some(train) = booked_counterpart(&sim.course.line.code, calls, sim.service_time, true) {
                     trains.push(Traffic {
                         at: sim.course.on_the_way(train.at, true),
                         reverse: true,
