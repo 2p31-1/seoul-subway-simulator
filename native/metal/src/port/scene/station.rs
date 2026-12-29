@@ -1244,6 +1244,16 @@ impl Core {
             let hall = concourse::hall_over(c, st, floor, y, wall, far_wall, flights, bank, tall);
             return Some(keep_hall(c, st, hall.heads_together(st.d + ahead)));
         }
+        let shift = stair_shift(code, &st.stop.code);
+        if shift > 0. {
+            // 발치만 옮기고 개찰구와 그 바깥은 보통 자리에 둔다. 함께 옮기면 개찰구가 역의 가운데를 넘어 계단의 발치
+            // 쪽에 선다. 상봉은 장암행 7-2번 문에서 75 m 앞(20166)의 승강기까지 개찰구 안쪽이다. 셈하면 가운데에서
+            // 중화 쪽 27 m쯤이라 실제 개찰구는 더 멀 것이다. 여기서 개찰구의 자리는 추정이다.
+            let mut hall = concourse::hall_over(c, st, floor, y, wall, far_wall, flights, bank, tall);
+            hall.gate += shift;
+            hall.z += shift;
+            return Some(keep_hall(c, st, hall));
+        }
         Some(plan_hall(c, st, floor, y, wall, far_wall, flights, bank, tall))
     }
     /// 마주 보는 두 계단의 가운데를 두고 반 바퀴 돌려 보는 배치. 첫 계단처럼 그리면 둘째 계단이 된다.
