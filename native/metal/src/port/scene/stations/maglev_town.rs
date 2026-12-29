@@ -138,11 +138,12 @@ fn plaza(d: &Pen, _: &[Spot]) {
         nearest.1 - 0.4
     };
     for (i, a, z) in sides(&glass) {
-        d.b.quad(Mat::PAINT, d.at(a, 13.), d.at(z, 13.), d.at(z, under(z)), d.at(a, under(a)), 0x2a3b46, 1.);
+        const PANE: u32 = 0x2a3b46;
+        d.b.quad(Mat::PAINT, d.at(a, 13.), d.at(z, 13.), d.at(z, under(z)), d.at(a, under(a)), PANE, 1.);
         let n = js::round(length(a, z) / 6.);
         if d.mode != LightMode::Day {
             for j in js::range(0., n).filter(|&j| hash([i, j, 3.]) < 0.5) {
-                d.pane([a, z], [(j + 0.1) / n, (j + 0.9) / n], [14.5, 18.], 0x4a4d48, i * 9. + j);
+                d.pane_over([a, z], [(j + 0.1) / n, (j + 0.9) / n], [14.5, 18.], [PANE, 0x4a4d48], i * 9. + j);
             }
         }
     }

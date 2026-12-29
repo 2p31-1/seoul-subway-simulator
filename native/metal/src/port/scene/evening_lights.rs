@@ -8,7 +8,7 @@ use super::distant_city::BLOCKS;
 use super::evening_glow;
 use super::korean_stalls::COUNTERS;
 use super::materials::{LightMode, Turn, by_light, by_sun};
-use super::seoul_facades::{EVENING_FACADES, window_light};
+use super::seoul_facades::{EVENING_FACADES, tower63_tone, window_light};
 use super::seoul_icons::{ICONS, icon_night};
 use super::stair_pit::{self, stairwell_level, stairwell_lighting};
 use super::street_finish::{HEADLAMPS, LED, PANELS, POOLS, lamp_level, lamp_off, pool_level, sign_glow};
@@ -55,7 +55,7 @@ fn set(kit: &Surfaces, key: Mat, name: &'static str, value: impl Into<Param>) {
 
 /// 달라진 값만 쓴다. `street_lighting`과 도시의 재질을 만든 다음, 그리기 전에 부른다.
 /// `left`는 저녁에 남은 낮의 몫이고, 큰 건물의 벽과 꺼진 등이 거리와 함께 어두워지게 한다. 큰 건물은 `sky`를 따라
-/// 하늘과 함께 밤으로 간다.
+/// 하늘과 함께 밤으로 간다. 63빌딩의 벽 색도 그렇다.
 pub fn light(kit: &Surfaces, lit: Lit, turn: Option<Turn>, sky: Option<Turn>, day: LightMode, left: f64, rain: f64) {
     if WEB_LOOK {
         return;
@@ -64,8 +64,9 @@ pub fn light(kit: &Surfaces, lit: Lit, turn: Option<Turn>, sky: Option<Turn>, da
     let dark = 1. - lit.windows;
     // 저녁과 밤의 벽이 같은 값을 쓰므로, -5도에서 벽을 다시 짓는 동안에도 밝기가 갈리지 않는다.
     let glow = level(window_light);
-    for key in EVENING_FACADES {
+    for (key, built) in EVENING_FACADES.into_iter().zip([LightMode::Dusk, LightMode::Night]) {
         set(kit, key, "windowDark", dark);
+        set(kit, key, "bronzeTone", tower63_tone(built, sky, day).to_vec());
         if kit.has(key) && kit.material(key).emissive_intensity != glow {
             kit.edit(key, false, |m| m.emissive_intensity = glow);
         }
@@ -121,9 +122,11 @@ pub fn light(kit: &Surfaces, lit: Lit, turn: Option<Turn>, sky: Option<Turn>, da
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::geom::color;
     use crate::js;
+    use crate::material::Material;
     use crate::scene::materials::{lighting_mode, sun_height, turning};
-    use crate::scene::seoul_facades::seoul_facade;
+    use crate::scene::seoul_facades::{TOWER63, seoul_facade};
     use crate::scene::street_finish::{street_lighting, street_materials};
 
     fn near(a: f64, b: f64) -> bool {
@@ -192,6 +195,40 @@ mod tests {
         }
     }
 
+    /// 63빌딩은 저녁의 칸이든 밤의 칸이든 같은 순간에 같은 색이고, 낮과 밤에는 정한 색 그대로다.
+    #[test]
+    fn the_gold_of_63_darkens_with_the_sky() {
+        if WEB_LOOK {
+            return;
+        }
+        let kit = Surfaces::open();
+        let walls = [LightMode::Dusk, LightMode::Night].map(|m| seoul_facade(&kit, m));
+        let tone = |key: Mat| match kit.material(key).params.iter().find(|p| p.0 == "bronzeTone") {
+            Some((_, Param::Numbers(v))) => [v[0], v[1], v[2]],
+            _ => panic!("색이 없다"),
+        };
+        // 만든 그대로는 구운 색이다.
+        assert!(walls.iter().all(|key| tone(*key).iter().all(|v| near(*v, 1.))));
+        let [by_day, at_night] = TOWER63.map(|c| color(c).to_array());
+        let sky = |share: f64| Some(Turn { from: LightMode::Dusk, to: LightMode::Night, share });
+        let list = [
+            (3., None, LightMode::Dusk, 0.),
+            (-2., sky(0.2), LightMode::Dusk, 0.2),
+            (-4.9, sky(0.6), LightMode::Dusk, 0.6),
+            (-5.1, sky(0.6), LightMode::Night, 0.6),
+            (-30., None, LightMode::Night, 1.),
+        ];
+        for (sun, sky, day, share) in list {
+            light(&kit, Lit::at(sun), None, sky, day, 0., 0.);
+            let [dusk, night] = walls.map(tone);
+            for i in 0..3 {
+                let want = mix(by_day[i], at_night[i], share);
+                assert!(near(by_day[i] * dusk[i], want) && near(at_night[i] * night[i], want), "{sun}");
+            }
+        }
+        assert!(tone(walls[1]).iter().all(|v| near(*v, 1.)));
+    }
+
     /// 저녁과 밤의 벽은 늘 같은 밝기이고, 자동차의 불빛은 가로등을 따라가지 않는다.
     #[test]
     fn walls_agree_and_headlamps_stay_out_of_it() {
@@ -203,10 +240,11 @@ mod tests {
         let walls = [LightMode::Dusk, LightMode::Night].map(|m| seoul_facade(&kit, m));
         street_lighting(&kit, LightMode::Dusk, 0.);
         let cars = kit.material(HEADLAMPS);
+        let dark = |m: &Material| m.params.iter().find(|p| p.0 == "windowDark").cloned();
         for sun in [5., 1., -1.5, -4.] {
             light(&kit, Lit::at(sun), None, None, LightMode::Dusk, 0., 0.);
             let [a, b] = walls.map(|key| kit.material(key));
-            assert!(near(a.emissive_intensity, b.emissive_intensity) && a.params == b.params);
+            assert!(near(a.emissive_intensity, b.emissive_intensity) && dark(&a).is_some() && dark(&a) == dark(&b));
             assert_eq!(kit.material(POOLS).visible, sun < LAMPS[0]);
             let now = kit.material(HEADLAMPS);
             assert!(now.visible == cars.visible && near(now.opacity, cars.opacity));

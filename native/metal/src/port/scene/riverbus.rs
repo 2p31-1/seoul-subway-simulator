@@ -4,7 +4,7 @@ use crate::geom::*;
 use crate::geom::{Geometry, Vector3, Vertex, color};
 use crate::operators;
 use crate::js;
-use crate::material::{Blending, Mat, Material, Side, Surfaces, mat};
+use crate::material::{Blending, Mat, Material, Side, Surfaces, WEB_LOOK, mat};
 use crate::model::{Draw, Instance, Model, ModelId, SceneSink, Topology};
 use crate::scene::materials::LightMode;
 use crate::scene::riverbus_route::{JAMSIL_BUOYS, PIERS, Sailing, river_sailings};
@@ -917,7 +917,11 @@ pub fn brightness(mode: LightMode) -> [f64; 3] {
     }
 }
 /// 때와 때 사이의 밝기. 때가 바뀌면 `RiverBus::update`가 다시 쓰므로 그 다음에 부른다.
-pub fn evening(kit: &Surfaces, levels: [f64; 3]) {
+/// 부표의 등은 가로등과 함께 켜진다(추정). `lamps`는 그 켜진 몫이다.
+pub fn evening(kit: &Surfaces, levels: [f64; 3], lamps: f64) {
+    if !WEB_LOOK && kit.has(LAMPS) && kit.material(LAMPS).opacity != lamps {
+        kit.edit(LAMPS, false, |m| m.opacity = lamps);
+    }
     for (key, v) in [LIGHTS, SIGNS, FOAM].into_iter().zip(levels) {
         if kit.has(key) && kit.material(key).color != rgb(v, v, v) {
             kit.edit(key, false, |m| m.color = rgb(v, v, v));
@@ -1231,6 +1235,25 @@ mod tests {
         assert!(most.0 > 1 && most.1 > 0 && most.2 > 0, "every part was shown: {most:?}");
         bus.dispose(&mut screen, &kit);
         assert!(screen.models.is_empty() && !kit.has(SHELL) && !kit.has(LAMPS));
+    }
+
+    /// 부표의 등은 켜진 몫만큼 밝고, 다 켜지면 만든 그대로다. 같은 값은 다시 쓰지 않는다.
+    #[test]
+    fn the_buoys_come_on_with_the_street_lamps() {
+        if WEB_LOOK {
+            return;
+        }
+        let kit = Surfaces::open();
+        kit.set("River bus channel lamps", Material { transparent: true, ..Material::points() });
+        let made = kit.material(LAMPS).opacity;
+        for lamps in [0., 0.4, 1.] {
+            evening(&kit, [1.; 3], lamps);
+            assert!((kit.material(LAMPS).opacity - lamps).abs() < 1e-9);
+            let seen = kit.changed(0).1;
+            evening(&kit, [1.; 3], lamps);
+            assert!(kit.changed(seen).0.is_empty());
+        }
+        assert!((kit.material(LAMPS).opacity - made).abs() < 1e-9);
     }
 
     /// `cargo test --release riverbus -- --ignored --nocapture`

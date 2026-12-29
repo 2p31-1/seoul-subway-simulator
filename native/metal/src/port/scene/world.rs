@@ -64,9 +64,10 @@ use super::gyeongwon_river::CrossingMotion;
 use super::points::{self, TongueMotion};
 use super::land::{Land, Surface};
 use super::distant_city;
+use super::evening_glow::steps;
 use super::evening_lights::{self, Lit};
 use super::far_corridor::{CORRIDOR, corridor_level, corridor_light};
-use super::materials::{LightMode, Turn, by_light, by_sun, daylight_left, lighting_mode, sky_turn, sun_height, turning};
+use super::materials::{LightMode, Turn, by_light, by_sun, darkness, daylight_left, lighting_mode, sky_turn, sun_height, turning};
 use super::riverbus::{self, RiverBus};
 use super::platform_finish::CANOPY_LAMP;
 use super::rail_signals::places;
@@ -1174,11 +1175,8 @@ impl RailWorld {
         self.beside = self.next_car();
         self.player.set_beside(&self.kit, sink, self.beside, settle);
         self.player.place(&self.kit, sink, sim, &self.view, power);
-        let lit = match self.day {
-            LightMode::Night => 1.,
-            LightMode::Dusk => 0.5,
-            LightMode::Day => 0.,
-        };
+        // 승강장의 등이 사람을 비추는 몫. 지붕의 등(`CANOPY_LAMP`)과 같은 때에 바뀐다.
+        let lit = by_sun(steps(self.turn), self.day, daylight_left(self.sun), darkness);
         let d = if self.view.flying() { self.view.flight.distance } else { self.view.eye_distance };
         let fittings = self.stations.get(&c.nearest(d).index).map(|s| &s.station.fittings).filter(|f| !f.is_empty()).map(|f| (f, lit));
         self.player.board(sink, sim, &self.view, aboard, if self.disaster.is_some() { 0. } else { unloading }, fittings);
@@ -1276,11 +1274,7 @@ impl RailWorld {
             self.weather.turn_to(&weather, t.share, blue);
             self.lighting.turn_to(to, t.share, swap, low);
         }
-        let night = match self.day {
-            LightMode::Night => 1.,
-            LightMode::Dusk => 0.5,
-            LightMode::Day => 0.,
-        };
+        let night = by_sun(turn, self.day, left, darkness);
         let sight = Sight::new(self.view.eye.position, self.view.eye.fov, night, self.lighting.outside);
         for track in self.track.values_mut() {
             if let Some(lamps) = &mut track.lamps {
@@ -1316,7 +1310,7 @@ impl RailWorld {
         riverbus::evening(&self.kit, std::array::from_fn(|i| {
             // 물거품만 하늘을 따른다.
             by_sun(if i == 2 { turn } else { self.turn }, self.day, left, |day| riverbus::brightness(day)[i])
-        }));
+        }), self.lit.lamps);
 
         self.reflection = Reflection::default();
         if !low {

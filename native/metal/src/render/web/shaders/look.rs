@@ -506,7 +506,7 @@ pub fn source(name: &str, source: Source) -> Source {
         "seoul-terrain" => Source { fragment: super::season::ground(&ground(&source.fragment)).into(), ..source },
         "seoul-blocks-day-v5" | "seoul-blocks-lit-v5" => {
             let text = bricks(&source.fragment);
-            let text = if name == "seoul-blocks-lit-v5" { waking(&text) } else { text };
+            let text = if name == "seoul-blocks-lit-v5" { gilded(&waking(&text)) } else { text };
             Source { vertex: swap(&source.vertex, "void main() {", WALL_PLACE).into(), fragment: text.into(), ..source }
         }
         // 먼 건물의 창은 불이 켜지는 창을 고르던 값의 문턱을 내려, 값이 큰 창부터 켠다. 다 켜지면 전과 같은 창이다.
@@ -805,6 +805,13 @@ fn waking(text: &str) -> String {
     format!("uniform float windowDark;\n{text}")
 }
 
+/// 63빌딩의 금빛 유리가 하늘과 함께 어두워진다. 이 유리에서만 `solarGlass`가 0보다 크다. `bronzeTone`이 1이면 원문과 같다.
+fn gilded(text: &str) -> String {
+    let band = "facade.rgb=facade.rgb*.135+vec3(solarGlass*(.56+.23*band));";
+    let text = swap(text, band, &format!("{band}\n          if(bronzeTone.x!=1.)facade.rgb*=bronzeTone;"));
+    format!("uniform vec3 bronzeTone;\n{text}")
+}
+
 /// 도로와 보도 판의 옆면. 무늬의 좌표가 위에서 본 자리라서 옆면에서는 세로로 늘어난다.
 /// 옆면은 고른 콘크리트로 칠한다. 색은 연석보다 조금 어두운 어림값이다.
 fn slab_side(stain: &str) -> String {
@@ -1001,6 +1008,7 @@ mod tests {
         let pools = Params { maps: maps(&["map"]), opaque: false, double: true, ..far.clone() };
         let list = [
             ("seoul-blocks-lit-v5", &standard, "windowDark"),
+            ("seoul-blocks-lit-v5", &standard, "bronzeTone"),
             ("distant-seoul", &far, "windowDark"),
             ("seoul-icons", &icons, "windowDark"),
             ("seoul-street-lamp", &far, "lampTurn"),
@@ -1010,7 +1018,8 @@ mod tests {
             let made = translate(params, name, &patched(&params.kind, name).unwrap()).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert!(made.blocks.iter().any(|b| b.slots.contains_key(value)), "{name}");
         }
-        assert!(!patched("MeshStandardMaterial", "seoul-blocks-day-v5").unwrap().fragment.contains("windowDark"));
+        let day = patched("MeshStandardMaterial", "seoul-blocks-day-v5").unwrap().fragment;
+        assert!(!day.contains("windowDark") && !day.contains("bronzeTone"));
     }
 
     /// 도로와 보도의 굴곡은 해의 그림자가 있는 화질에서만 셈한다. 화질 낮음의 셰이더는 굴곡이 없는 원문의 것과 같고,

@@ -27,6 +27,8 @@ pub enum Glow {
     CafePool,
     /// 낮에도 켜져 있는 띠등. 낮의 색이 밤의 색의 몇 배인지를 갖는다.
     Strip([f64; 3]),
+    /// 켜지지 않는 창. `Strip`과 같되 조명을 받고, 벽처럼 색이 정점에 있다.
+    Pane([f64; 3]),
     /// 낮에는 꺼진 창과 등. 저녁의 창과 함께 밝아진다.
     Lamp,
 }
@@ -62,10 +64,15 @@ impl Levels {
                 kit.edit(key, copy, |m| m.emissive_intensity = v);
             }
         };
-        let paint = |c: Color| {
-            if kit.material(key).color != c {
-                kit.edit(key, false, |m| m.color = c);
+        let paint = |copy: bool, c: Color| {
+            let now = if copy { kit.vertex_material(key) } else { kit.material(key) };
+            if now.color != c {
+                kit.edit(key, copy, |m| m.color = c);
             }
+        };
+        let between = |day: [f64; 3]| {
+            let [r, g, b] = day.map(|v| mix(v, 1., self.strip));
+            rgb(r, g, b)
         };
         let spread = |v: f64| {
             if kit.material(key).opacity != v {
@@ -75,13 +82,11 @@ impl Levels {
         match glow {
             Glow::Store => shine(false, self.store),
             Glow::Sign => shine(false, self.sign),
-            Glow::Cafe => paint(rgb(self.cafe, self.cafe, self.cafe)),
+            Glow::Cafe => paint(false, rgb(self.cafe, self.cafe, self.cafe)),
             Glow::StorePool => spread(self.pools[0]),
             Glow::CafePool => spread(self.pools[1]),
-            Glow::Strip(day) => {
-                let [r, g, b] = day.map(|v| mix(v, 1., self.strip));
-                paint(rgb(r, g, b));
-            }
+            Glow::Strip(day) => paint(false, between(day)),
+            Glow::Pane(day) => [false, true].into_iter().for_each(|copy| paint(copy, between(day))),
             // 벽의 창은 정점에, 상자로 세운 등은 인스턴스에 색이 있다.
             Glow::Lamp => [false, true].into_iter().for_each(|copy| shine(copy, self.lamp)),
         }
@@ -154,17 +159,25 @@ pub fn kindled(kit: &Surfaces, mode: LightMode, off: (Mat, u32), on: (Mat, u32))
 }
 /// 낮에도 켜져 있지만 저녁부터 더 밝은 띠등의 재질과 색. 낮의 색과 밤의 색을 받는다.
 pub fn strip(kit: &Surfaces, mode: LightMode, day: u32, night: u32) -> (Mat, u32) {
+    shifting(kit, mode, Mat::LIGHT, Glow::Strip, day, night)
+}
+/// 켜지지 않는 창의 재질과 색. 저녁에 `day`에서 `night`로 간다.
+pub fn pane(kit: &Surfaces, mode: LightMode, day: u32, night: u32) -> (Mat, u32) {
+    shifting(kit, mode, Mat::PAINT, Glow::Pane, day, night)
+}
+fn shifting(kit: &Surfaces, mode: LightMode, base: Mat, glow: fn([f64; 3]) -> Glow, day: u32, night: u32) -> (Mat, u32) {
     match mode {
-        LightMode::Day => return (Mat::LIGHT, day),
+        LightMode::Day => return (base, day),
         LightMode::Dusk if !WEB_LOOK => {}
-        _ => return (Mat::LIGHT, night),
+        _ => return (base, night),
     }
-    let name = format!("Evening strip {day:06x} {night:06x}");
+    let base = kit.material(base);
+    let name = format!("Evening {} {day:06x} {night:06x}", base.name);
     let key = crate::material::mat(&name);
     if !kit.has(key) {
-        kit.set(&name, (*kit.material(Mat::LIGHT)).clone());
+        kit.set(&name, (*base).clone());
         let (a, b) = (color(day).to_array(), color(night).to_array());
-        follow(kit, key, Glow::Strip(std::array::from_fn(|i| a[i] / b[i])));
+        follow(kit, key, glow(std::array::from_fn(|i| a[i] / b[i])));
     }
     (key, night)
 }
@@ -264,6 +277,26 @@ mod tests {
             let mut shown = kit.material(dusk.0).color;
             let shown = shown.multiply(color(dusk.1)).to_array();
             assert!(shown.iter().zip(color(want).to_array()).all(|(a, b)| near(*a, b)));
+        }
+    }
+
+    /// 켜지지 않는 창도 낮의 색에서 밤의 색으로 가고, 벽과 상자의 재질이 같은 색이다.
+    #[test]
+    fn unlit_panes_start_in_the_colour_of_the_day() {
+        if WEB_LOOK {
+            return;
+        }
+        let kit = Surfaces::open();
+        let (glass, dark) = (0x2a3b46, 0x4a4d48);
+        let [day, dusk, night] = MODES.map(|m| pane(&kit, m, glass, dark));
+        assert!(day == (Mat::PAINT, glass) && night == (Mat::PAINT, dark) && dusk.1 == dark && dusk.0 != Mat::PAINT);
+        for (left, want) in [(1., glass), (0., dark)] {
+            light(&kit, Lit::at(3.), None, LightMode::Dusk, left);
+            for m in [kit.material(dusk.0), kit.vertex_material(dusk.0)] {
+                let mut shown = m.color;
+                let shown = shown.multiply(color(dusk.1)).to_array();
+                assert!(shown.iter().zip(color(want).to_array()).all(|(a, b)| near(*a, b)));
+            }
         }
     }
 }

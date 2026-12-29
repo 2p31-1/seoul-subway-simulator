@@ -89,6 +89,14 @@ pub fn by_sun(turn: Option<Turn>, day: LightMode, left: f64, value: impl Fn(Ligh
         _ => value(mode),
     })
 }
+/// 바깥이 얼마나 어두운지. 승강장의 등이 사람을 비추는 몫과 신호등의 먼 빛이 쓴다.
+pub fn darkness(mode: LightMode) -> f64 {
+    match mode {
+        LightMode::Day => 0.,
+        LightMode::Dusk => 0.5,
+        LightMode::Night => 1.,
+    }
+}
 /// `lightingMode`: `choice` is None for 'real'. `time` is in milliseconds.
 pub fn lighting_mode(choice: Option<LightMode>, time: f64) -> LightMode {
     if let Some(choice) = choice {
@@ -502,6 +510,24 @@ mod daylight {
             assert_eq!(lighting_mode(None, time), mode, "{day} {hour}:{minute}");
         }
         assert_eq!(lighting_mode(Some(Night), june + 43200000.), Night);
+    }
+
+    /// 바깥의 어둠은 낮에 0, 한밤에 1이고 그 사이는 어두워지기만 하며 10초에 100분의 5를 넘게 뛰지 않는다.
+    #[test]
+    fn darkness_falls_without_a_jump() {
+        if WEB_LOOK {
+            return;
+        }
+        // 2026년 3월 20일 0시(한국 표준시)부터 센 초.
+        let at = |second: u32| {
+            let time = 1773932400000. + f64::from(second) * 1000.;
+            by_sun(turning(None, time), lighting_mode(None, time), daylight_left(sun_height(time)), darkness)
+        };
+        assert!(js::abs(at(43200)) < 1e-9 && js::abs(at(86000) - 1.) < 1e-9);
+        for second in (43200..86000).step_by(10) {
+            let step = at(second + 10) - at(second);
+            assert!((-1e-9..0.05).contains(&step), "{second}: {step}");
+        }
     }
 
     /// 하루에 네 번, 5분에서 6분 남짓만 섞는다. 그 양 끝에서는 섞지 않은 때와 같고, 사이에서 튀지 않는다.

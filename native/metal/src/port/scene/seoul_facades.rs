@@ -8,7 +8,7 @@ use dangsan_walk::dangsan_walk;
 use super::avenue_trees;
 use super::evening_glow::{kindled, strip};
 use super::land::Land;
-use super::materials::LightMode;
+use super::materials::{LightMode, Turn, by_light};
 use super::seoul_landmarks::{
     Hotel, Rural, Tower, dragon_city, hotel_trim, ichon_estate, office_crown, pavement, ridge_roof, rural_roof, tower_type,
     yeoncheon_form, ESTATES,
@@ -658,8 +658,16 @@ pub fn seoul_facade(kit: &Surfaces, mode: LightMode) -> Mat {
         ..Material::standard()
     };
     let program = Program(if day { "seoul-blocks-day-v5" } else { "seoul-blocks-lit-v5" });
-    let params = if day { vec![] } else { vec![("windowDark", 0f64.into())] };
+    let params = if day { vec![] } else { vec![("windowDark", 0f64.into()), ("bronzeTone", vec![1f64; 3].into())] };
     kit.set(name, material.with_program(program, params))
+}
+/// 63빌딩의 벽 색. 저녁까지의 색과 밤의 색이다.
+pub const TOWER63: [u32; 2] = [0xffb75e, 0xad8054];
+/// `built`의 때에 지은 63빌딩의 색에 곱해 이 순간의 색을 얻는 값. 벽은 하늘빛을 받으므로 `sky`를 따른다.
+pub fn tower63_tone(built: LightMode, sky: Option<Turn>, day: LightMode) -> [f64; 3] {
+    let tones = TOWER63.map(|c| color(c).to_array());
+    let of = |mode: LightMode| tones[usize::from(mode == LightMode::Night)];
+    std::array::from_fn(|i| by_light(sky, day, |mode| of(mode)[i] / of(built)[i]))
 }
 /// Darkening where a wall meets the ground.
 fn contact_material(kit: &Surfaces) -> Mat {
@@ -1066,7 +1074,6 @@ impl SeoulBlocks {
         }
         let Self { batch, fronts, shops, walls, contact, .. } = self;
         let b: &Batch = batch;
-        let day = mode == LightMode::Day;
         let rng = block_random(row);
         let area = w * l;
         let rural = yeoncheon_form(row);
@@ -1543,9 +1550,9 @@ impl SeoulBlocks {
                             fitting(Mat::STEEL, q, 0.515, ground + y, 0.105, 0.073, 1.04, 0x35383c);
                         }
                         fitting(Mat::BASE, q, 0.766, ground + 5.22, 0.21, 1.44, 0.64, 0xcf4344);
+                        let (face, lit) = strip(&b.kit, mode, 0xeacfc2, 0xffdbab);
                         for j in [-1., 1.] {
-                            let lit = if day { 0xeacfc2 } else { 0xffdbab };
-                            fitting(Mat::LIGHT, q + j * 0.115, 0.766, ground + 5.22, 0.023, 1.32, 0.53, lit);
+                            fitting(face, q + j * 0.115, 0.766, ground + 5.22, 0.023, 1.32, 0.53, lit);
                             for y in [4.91, 5.22, 5.53] {
                                 fitting(Mat::BASE, q + j * 0.129, 0.766, ground + y, 0.014, 0.13, 0.24, 0xa53732);
                             }
@@ -1937,7 +1944,7 @@ impl SeoulBlocks {
         self.material = seoul_facade(&self.batch.kit, mode);
         let Self { batch, walls, .. } = self;
         let b: &Batch = batch;
-        let color = color(if mode == LightMode::Night { 0xad8054 } else { 0xffb75e });
+        let color = color(TOWER63[usize::from(mode == LightMode::Night)]);
         let (c, s, x, z) = (js::cos(0.67), js::sin(0.67), -3337., 5122.);
         b.block(Mat::BASE, x, base - 4., z, 64., 11., 45., 0x756754, 0.67);
         b.block(Mat::BASE, x, base + 1.58, z, 66., 0.48, 47., 0xbea684, 0.67);
