@@ -123,7 +123,14 @@ impl Beside {
         let marks: Vec<(f64, Spot)> = js::through(0., road.length(), LOOK).map(|s| (s, road.at(s))).collect();
         let nearest = |x: f64, z: f64| {
             let far = |p: &Spot| js::hypot(&[p.x - x, p.z - z]);
-            marks.iter().min_by(|a, b| far(&a.1).total_cmp(&far(&b.1))).filter(|m| far(&m.1) < REACH + LOOK).map(|m| m.0)
+            // 노선마다 수백만 번 재므로 제곱으로 먼저 거른다. 반올림으로 차례가 바뀔 만큼 가까운 것만 거리로 견주어 고르는 것은 같다.
+            let square = |p: &Spot| (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z);
+            let least = marks.iter().map(|m| square(&m.1)).fold(f64::INFINITY, f64::min);
+            if least > (REACH + LOOK) * (REACH + LOOK) * (1. + 1e-9) {
+                return None;
+            }
+            let close = marks.iter().filter(|m| square(&m.1) <= least * (1. + 1e-9));
+            close.min_by(|a, b| far(&a.1).total_cmp(&far(&b.1))).filter(|m| far(&m.1) < REACH + LOOK).map(|m| m.0)
         };
         let mut out: Vec<Part> = vec![];
         let mut last: Option<f64> = None;
