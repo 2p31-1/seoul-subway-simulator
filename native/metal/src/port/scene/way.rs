@@ -4149,6 +4149,7 @@ fn ties_under(b: &Batch, d: f64, y: f64) -> Ties {
 }
 /// 줄기의 선로 `x`의 침목이 옆의 건넘선을 받치러 뻗는 거리. 건넘선이 이미 옆 침목들에 놓여 뻗을 데가 없어도 0은 아니다: 콘크리트
 /// 침목은 가운데가 3 cm 낮아, 0.8~1.6 m 옆을 지나는 건넘선의 자갈이 그 위로 1 cm 솟는다. 길이가 같고 윗면이 평평한 받침이 놓인다.
+/// 남영 북쪽의 건넘선은 제 침목을 놓는 배경 선로이고 1.3 cm 높아, 그 자갈의 반너비가 닿는 데까지 그렇다.
 fn crossing_bearer(b: &Batch, d: f64, x: f64) -> f64 {
     const TIE: f64 = 2.47;
     /// `leaning_sleeper`가 평평한 받침을 고르는, 보이지 않는 길이.
@@ -4156,7 +4157,11 @@ fn crossing_bearer(b: &Batch, d: f64, x: f64) -> f64 {
     let beside = |y: f64| js::abs(y - x) < TIE && matches!(ties_under(b, d, y), Ties::Laid);
     let carried = |y: f64| if let Ties::From([from, long]) = ties_under(b, d, y) { (js::abs(from - x) < 0.05).then_some(long) } else { None };
     let roads = || crossovers(&b.course, d).into_iter().flatten();
-    roads().find_map(carried).unwrap_or_else(|| if roads().any(beside) { FLAT } else { 0. })
+    let crossed = || {
+        let reach = super::ballast::beside::HALF + TIE / 2.;
+        crate::seoul::map::l1::roads_across_the_mains(&b.course, d).into_iter().any(|y| (0.3..reach).contains(&js::abs(y - x)))
+    };
+    roads().find_map(carried).unwrap_or_else(|| if roads().any(beside) || crossed() { FLAT } else { 0. })
 }
 /// 두정 북쪽과 천안의 건넘선. 줄기의 완행과 같은 높이에 놓는다. 천안에는 `open_roads`가 없어 `beside_pairs`와 따로 그린다.
 /// 전선은 아직 없다: 문형이 그 선을 잡지 않아 공중에 뜬다.

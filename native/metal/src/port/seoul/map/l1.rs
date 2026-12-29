@@ -895,6 +895,8 @@ fn seoul_line(c: &Course, d: f64) -> Pair {
 /// 그 건넘선(OSM 428893916)의 마디의 z와, 거기서 하행 본선까지의 거리. 북쪽 끝에서는 두 선로가 한 점에 모이고,
 /// 남쪽 끝에서는 상행 본선에 닿는다. 장면마다 배경 선로로 놓이는 칸과 같은 마디다.
 const MERGE: [Pair; 6] = [[1839., 0.], [1853.1, 0.68], [1867.2, 1.38], [1881.4, 2.09], [1898.8, 2.9], [1916.3, f64::NAN]];
+/// 같은 갈래의 마디(지도의 x, z). 1호선의 완행 장면에서는 이것도 배경 선로로 놓인다.
+const MERGE_ROAD: &[[f64; 2]] = &[[-603.6, 1839.], [-604.2, 1853.1], [-604.8, 1867.2], [-605.4, 1881.4], [-606.1, 1898.8], [-606.8, 1916.3]];
 /// 마디의 꺾인 자리를 둥글리는 길이. 텅레일이 벌어지는 자리이고, 지도의 꺾은선에서 3 cm 안이다.
 const MERGE_EASE: f64 = 4.;
 /// 그 마디들까지의 거리. 남영을 지나는 하행 선형이면 줄기든 서울 급행이든 같은 점에서 잰다.
@@ -1879,6 +1881,14 @@ fn from_the_up_road(c: &Course, mut row: [f64; 4]) -> [f64; 4] {
 /// 남영 북쪽의 건넘선 둘레와 서쪽 본선 곁에서 `d`의 단면을 지나는 배경 선로들(`LEADS`, `BESIDE_BAY`, `WEST_ROAD`)의 좌우 거리. 장면의 선로가 아니라
 /// 다른 표에는 없으므로, 전차선 기둥이 이 선로 위에 서지 않게 따로 본다.
 pub fn bay_roads(c: &Course, d: f64) -> Vec<f64> {
+    roads_by_the_bay(c, d, None)
+}
+/// `bay_roads`에 X자 건넘선의 다른 갈래까지 더한 것. 급행의 장면에서는 달리는 선로 자신이기도 하다. 본선의 자갈이 이 선로들의 침목을
+/// 덮지 않게 한다.
+pub fn roads_across_the_mains(c: &Course, d: f64) -> Vec<f64> {
+    roads_by_the_bay(c, d, Some(MERGE_ROAD))
+}
+fn roads_by_the_bay(c: &Course, d: f64, more: Option<&[[f64; 2]]>) -> Vec<f64> {
     let p = c.frame(d);
     let west = (WEST_ROAD[0][1]..WEST_ROAD[WEST_ROAD.len() - 1][1]).contains(&p.z);
     if !c.line.shared || !c.line.code.starts_with("K1") || !(1766. ..1990.).contains(&p.z) && !west || !(-625. ..-575.).contains(&p.x) {
@@ -1890,7 +1900,7 @@ pub fn bay_roads(c: &Course, d: f64) -> Vec<f64> {
         let (u, v) = (along(w[0]), along(w[1]));
         (u * v <= 0. && u != v).then(|| mix(across(w[0]), across(w[1]), u / (u - v)))
     };
-    LEADS.iter().chain(&BESIDE_BAY).chain([&WEST_ROAD]).filter_map(|lead| lead.windows(2).find_map(cut)).collect()
+    LEADS.into_iter().chain(BESIDE_BAY).chain([WEST_ROAD]).chain(more).filter_map(|lead| lead.windows(2).find_map(cut)).collect()
 }
 /// 완행 상행에서 갈라지는 두 선로의 한 칸인가.
 pub fn leaves_the_up_road(row: [f64; 4]) -> bool {

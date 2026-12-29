@@ -2445,11 +2445,36 @@ impl SeoulLand {
         };
         let roof = self.roof_under([x, z, u, v], y, h);
         let part = |t: f64| (mix(x, u, t), mix(z, v, t), mix(y, h, t));
+        let curve = self.siding_curve(map, [x, z, u, v], WEB_LOOK || bridge);
+        let own = SidingRoad { row: [x, z, u, v], curve, rise: [y, h] };
+        // 침목이 겹칠 만큼 가까운 옆 측선. 짧은 다리는 칸의 표에 없어 따로 더한다.
+        let others: Vec<SidingRoad> = if !WEB_LOOK {
+            let ground = cells(cx, cz, 72.).filter_map(|cell| self.data.yards.get(&cell)).flatten().copied();
+            let rows = ground.chain(cells(cx, cz, 72.).flat_map(super::siding_map::spans).map(|span| span.row));
+            let near = |r: &[f64; 4]| js::abs(r[0] + r[2] - 2. * cx) < 144. && js::abs(r[1] + r[3] - 2. * cz) < 144.;
+            let rows: Vec<_> = rows.filter(near).collect();
+            siding_forks::around(own.row, &rows).into_iter().filter_map(|r| self.siding_road(r)).collect()
+        } else {
+            vec![]
+        };
+        // 분기기와 건넘선에서 이만큼 가까운 선로 쪽에는 자갈을 침목보다 낮고 평평하게 둔다. 둔덕이나 이어진 자갈은 침목의 윗면보다
+        // 3~8 cm 높아, 갈라지는 두 선로가 서로의 침목을 묻고 레일만 남았다. 본선의 둔덕이 다 서는 거리와 같다.
+        const APART: f64 = 3.4;
+        let pressed = |side: f64| {
+            !WEB_LOOK && (0..=8).map(|k| f64::from(k) / 8.).any(|t| {
+                let (at, way, level) = (own.curve.at(t), own.curve.way(t), mix(y, h, t));
+                let siding = |road: &SidingRoad| siding_forks::level_beside(road, at, way, level).is_some_and(|off| (0.05..APART).contains(&(off * side)));
+                // 그쪽으로 `APART`까지에 드는 원 안에 달리는 노선의 선로가 있는가.
+                let (px, pz) = (at[0] + way[1] * side * APART / 2., at[1] - way[0] * side * APART / 2.);
+                let main = || self.envelope.on_track(px, pz, APART / 2.) && js::abs(self.envelope.adjacent(px, pz).height - level - RAIL_TOP) < 0.2;
+                others.iter().any(siding) || main()
+            })
+        };
         // 5 m 안에 나란한 선로가 있으면 둔덕 없이 자갈이 이어진다(병점기지 56049, 56054, 신내기지 20925).
         let edges = [-1., 1.].map(|side| {
             let (px, pz) = (cx + normal.x * side * 4.1, cz + normal.z * side * 4.1);
             let alone = sidetrack_clear(&self.data.yards, px, pz, 0.9) && !self.envelope.on_track(px, pz, 0.9);
-            if bridge { Edge::Deck } else if alone { Edge::Mound } else { Edge::Joined }
+            if bridge || pressed(side) { Edge::Deck } else if alone { Edge::Mound } else { Edge::Joined }
         });
         match roof {
             _ if bridge => {
@@ -2584,7 +2609,7 @@ impl SeoulLand {
                 }
             }
         }
-        let curve = self.siding_curve(map, [x, z, u, v], WEB_LOOK || bridge);
+        let curve = &own.curve;
         // 레일 한 도막의 두 끝을 곡선 위에 놓는다. 옆 도막과 끝을 나눈다.
         let along = |key: Mat, [from, to]: [[f64; 2]; 2], [low, high]: [f64; 2], level: f64, [w, t, more]: [f64; 3], color: u32| {
             let mut way = v3(to[0] - from[0], high - low, to[1] - from[1]);
@@ -2612,17 +2637,6 @@ impl SeoulLand {
                 along(Mat::CHROME, row, rise, 0.584, [0.069, 0.018, 0.04], 0xd7c9b5);
             }
         }
-        let own = SidingRoad { row: [x, z, u, v], curve, rise: [y, h] };
-        // 침목이 겹칠 만큼 가까운 옆 측선. 짧은 다리는 칸의 표에 없어 따로 더한다.
-        let others: Vec<SidingRoad> = if !WEB_LOOK {
-            let ground = cells(cx, cz, 72.).filter_map(|cell| self.data.yards.get(&cell)).flatten().copied();
-            let rows = ground.chain(cells(cx, cz, 72.).flat_map(super::siding_map::spans).map(|span| span.row));
-            let near = |r: &[f64; 4]| js::abs(r[0] + r[2] - 2. * cx) < 144. && js::abs(r[1] + r[3] - 2. * cz) < 144.;
-            let rows: Vec<_> = rows.filter(near).collect();
-            siding_forks::around(own.row, &rows).into_iter().filter_map(|r| self.siding_road(r)).collect()
-        } else {
-            vec![]
-        };
         if bridge {
             // 옆 다리의 선로가 이 쪽에 있어 그 침목이나 긴 침목이 보의 자리를 지나는가.
             let crowded = |side: f64| {
@@ -2638,7 +2652,6 @@ impl SeoulLand {
                 block(Mat::CEMENT, 0., side * 2.19, level, v3(0.52, tall, span + 0.04), 0x99968c);
             }
         }
-        let curve = &own.curve;
         let count = if WEB_LOOK { (span / 0.71).ceil() } else { js::max(1., js::round(span / 0.625)) };
         let lie = |t: f64, q: f64| {
             let ([a, c], [p, r]) = (curve.beside(t, q), curve.way(t));
