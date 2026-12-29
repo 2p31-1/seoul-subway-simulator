@@ -216,7 +216,8 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
     let way = stairs_way(c, st);
     let length = if stairs_back(st) { BACK_HALL } else { 27. };
     let door = super::arex_belts::belts(c, st).map_or(if wells.is_some() || (code.starts_with("K1") || code == "K4") && super::arex_belts::by_windows(c, st).is_some() { 2.1 } else { 2.3 }, |belts| 2. * belts.half + 0.14);
-    let mut hall = end_hall(access + way * 6.82, way, length, left, right, &stairs, 13.82, Some(f - UNDERPASS_DROP), door)?;
+    let run = super::arex_belts::descent(c, st, 6.82);
+    let mut hall = end_hall(access + way * 6.82, way, length, left, right, &stairs, run, Some(f - UNDERPASS_DROP), door)?;
     // The storey around it has a row of windows along the street.
     if (closed || two && id != "212") && hall.right - hall.left > 17. && !super::k4_dongjak::walled(code, id) {
         hall.windows = Some([[hall.a + 1.2, hall.z - 1.2]; 2]);

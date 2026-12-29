@@ -26,6 +26,8 @@ use crate::scene::way::gap_at;
 
 /// Half the length of the opening.
 const RUN: f64 = 7.;
+/// 에스컬레이터의 첫 단이 시작하는 곳. 우물의 가운데에서 잰다.
+const HEAD: f64 = -RUN + 1.05;
 const GREEN: u32 = 0x5fa79b;
 const RAIL: u32 = 0xcdd3d4;
 
@@ -122,6 +124,12 @@ pub fn belts(c: &Course, st: &Platform) -> Option<Belts> {
         _ => None,
     }
 }
+/// 우물의 가운데에서 `door` 떨어진 문까지, 내려가는 길이 시작하는 곳에서 잰 길이. 대합실의 계획이 이 자리로 승강장의
+/// 계단을 알아본다. 신내는 에스컬레이터 옆에 계단이 있고, 계단은 다른 역처럼 우물의 끝에서 시작한다.
+pub fn descent(c: &Course, st: &Platform, door: f64) -> f64 {
+    let stairs = belts(c, st).is_none() || c.line.code.starts_with("Kf") && st.stop.code == "P122";
+    door - if stairs { -RUN } else { HEAD }
+}
 /// From the middle of the platform to the columns that stand on both sides of the opening.
 pub fn beside(c: &Course, st: &Platform) -> f64 {
     belts(c, st).map_or(1.41, |belts| belts.half + 0.36)
@@ -201,7 +209,7 @@ pub fn descend(b: &Batch, x: f64, f: f64, d: f64, roof: f64, labels: &Signs, Bel
     let low = f - UNDERPASS_DROP;
     let n = js::round(UNDERPASS_DROP / 0.2);
     let run = UNDERPASS_DROP / js::tan(PI / 6.);
-    let head = -RUN + 1.05;
+    let head = HEAD;
     let foot = head + run;
     let climb = Climb { b, d: at(foot), way: -way, f: low, steps: n, run: run / n, rise: UNDERPASS_DROP / n, drift: 0., crest: true };
     for k in [-1., 1.] {
@@ -373,7 +381,10 @@ fn cover(b: &Batch, x: f64, f: f64, d: f64, half: f64, hood: Hood, way: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scene::platform_access::stair_holes;
+    use crate::scene::pits::platforms;
+    use crate::scene::platform_access::{stair_holes, stairs_way};
+    use crate::scene::stations::bridge_hall::under_hall;
+    use crate::scene::turnout::platform_access;
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure};
 
@@ -389,6 +400,16 @@ mod tests {
                 let (plan, tracks) = departure(&data, line, start, dir, None, None);
                 let c = Course::new(&plan.line, dir, &tracks);
                 let st = c.stations.iter().find(|s| s.stop.code == code).unwrap();
+                // 대합실이 아는 계단의 시작은 에스컬레이터의 첫 단이다. 1 m 넘게 어긋나면 그 계단이 대합실로 이어지지 않는다.
+                let access = platform_access(&c, st);
+                if let Some(hall) = under_hall(&c, st, &platforms(&c, st), c.line.train.floor - 0.026, access, None) {
+                    let start = access + stairs_way(&c, st) * if code == "P122" { -RUN } else { HEAD };
+                    for d in hall.feet() {
+                        assert!((hall.track_d(d) - start).abs() < 0.05_f64, "{code} {dir} {} {start}", hall.track_d(d));
+                    }
+                } else {
+                    assert!(!matches!(code, "100-1" | "P172"), "{code} {dir}: 대합실이 없다");
+                }
                 // The other lines have platforms of other shapes.
                 if line != "Ke" {
                     let Belts { half, .. } = belts(&c, st).unwrap_or_else(|| panic!("{code} {dir}"));

@@ -3036,7 +3036,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         asan_front(b, b.coord(st.d, 0., 0.).y);
     }
     if id == "100-1" && !WEB_LOOK {
-        cheongsan_front(b, b.coord(st.d, 0., 0.).y);
+        cheongsan_front(b, st, aprons, b.coord(st.d, 0., 0.).y);
     }
     if id == "119" && !WEB_LOOK {
         gwangundae_front(b);
