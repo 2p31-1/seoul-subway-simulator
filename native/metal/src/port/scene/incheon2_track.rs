@@ -343,6 +343,12 @@ pub fn slab_parapet(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) {
         parapet(b, u, z, side, x0);
     }
 }
+/// Closes its hollow where a wall takes its place.
+pub fn parapet_end(b: &Batch, d: f64, side: f64, x0: Axis) {
+    if !in_cut(&b.course, d) {
+        b.box_(Mat::CEMENT, d, x0(d) + side * 2.6, -0.3, 0.24, 1.8, 0.04, tint(0xece9e5, 1.12));
+    }
+}
 fn parapet(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) {
     let x = side * 2.48;
     let wall = [

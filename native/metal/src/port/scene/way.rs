@@ -26,7 +26,7 @@ use super::gyeongwon_river::{gyeongwon_cuts, gyeongwon_river, gyeongwon_shoulder
 use super::gyeongwon_yard::{gyeongwon_extra, spur_openings};
 use super::han::{JUNGANG_END, JUNGANG_LEVEL, han_layout, jungang_apart, on_han, sidings};
 use super::hanyang_yard::hanyang_side;
-use super::incheon2_track::{centre_walk, cut_wall, slab_line, slab_mouth, slab_parapet, slab_track};
+use super::incheon2_track::{centre_walk, cut_wall, parapet_end, slab_line, slab_mouth, slab_parapet, slab_track};
 use super::incheon_terminal::{incheon_gap, incheon_start, incheon_track};
 use super::bank_floor::{neighbour_floor, one_bed};
 use super::jungang::jungang_viaduct;
@@ -88,7 +88,7 @@ use super::loop_bed::loop_bed;
 use super::platform_bed::platform_bed;
 use super::points::between_blades;
 use super::twin_bore::{easings, in_twin_bore, twin_bores, vault_rise};
-use super::verge::{bare_edges, barriers, dangsan_wall, grass_clump, mast_behind, scrub, trim_grass, verge, verge_land};
+use super::verge::{bare_edges, barriers, dangsan_wall, grass_clump, mast_behind, scrub, slab_edges, trim_grass, verge, verge_land};
 use super::wayside::{Lamps, road_axes, wayside};
 use super::yard_joins::{draw_joins, join_openings, joins_beside};
 use super::wide_yards::{near_road, wide_spread, wide_yards};
@@ -2151,7 +2151,11 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             return;
         }
         if slab_line(c) {
-            return slab_parapet(b, a, z, side, x0);
+            for [u, v] in slab_edges(c, a, z, side) {
+                slab_parapet(b, u, v, side, x0);
+                [u, v].into_iter().filter(|d| *d > a && *d < z).for_each(|d| parapet_end(b, d, side, x0));
+            }
+            return;
         }
         if !river_span && !deck && grass_edge_at(c, mid) {
             // A cable trough with loose lids runs along the foot of the ballast.

@@ -12,11 +12,15 @@ use super::other_lines::line_beside;
 use super::pieces::{Piece, pieces};
 use super::props::placing::platform::ends_decks::opened;
 use super::rail_signals::places::rails;
+use super::rail_signals::plan_head;
 use super::road_rail::level_openings;
 use super::seongsu::{Screen, screen_at};
+use super::seoul_facades::load_seoul_trees;
 use super::stations::neighbour::open_parts;
 use super::verge::{Barrier, barriers, open_fence, route_barriers, stands_at, stands_beside};
 use super::way::{common, outer_axis, track_section};
+use super::wayside::post_position;
+use super::wayside_plan::{Control, MarkerKind, SignalRole, WaysidePlan, WaysideSite};
 use super::yeongdeungpo::{outer_line, outer_runs};
 use crate::course::{Course, Frame, Platform};
 use crate::geom::{Vector3, v3};
@@ -72,9 +76,23 @@ fn place(f: &Frame, sign: f64, p: &Vector3) -> [f64; 3] {
     let (x, z) = (p.x - f.x, p.z - f.z);
     [x * f.dx + z * f.dz, f.flat(z * f.dx - x * f.dz) * sign, p.y - f.y]
 }
-/// All but the plants, the shadows and the forms for far off.
+/// All but the plants, the shadows and the forms for far off. A tree or a bush in the place of a
+/// wall must not pass for it. The creeper of the tables is a wall and stays.
 fn solid(model: &Model) -> Vec<Piece<'_>> {
-    const PLANTS: [Mat; 3] = [mat("Seoul foliage"), mat("blade"), Mat::SHADOW];
+    const PLANTS: [Mat; 12] = [
+        mat("Seoul foliage"),
+        mat("Seoul bark"),
+        mat("blade"),
+        mat("Gyeongwon ivy"),
+        super::flora::WEEDS,
+        super::avenue_trees::LEAVES,
+        super::avenue_trees::NEEDLES,
+        super::avenue_trees::TWIGS,
+        super::avenue_trees::WOOD,
+        super::clipped_leaves::LEAVES,
+        super::clipped_leaves::NEEDLES,
+        Mat::SHADOW,
+    ];
     let far = |p: &Piece| p.draw.range.as_ref().is_some_and(|r| r.near > 0.0_f64);
     pieces(model).into_iter().filter(|p| p.draw.visible && !far(p) && !PLANTS.contains(&p.draw.material)).collect()
 }
@@ -169,20 +187,74 @@ fn roads_at(c: &Course, run: &Barrier, side: f64, d: f64) -> Vec<[f64; 2]> {
     };
     rails(c, d).into_iter().map(|x| [x, level(x)]).chain(four.iter().flatten().copied()).collect()
 }
-/// Where the masts of the wires stand on the map. They have a base plate of one size
-/// (`catenary.rs`), and their footing comes up to 0.59 m above the rail. They stand between the
-/// track and the wall and are no part of it.
+/// Where the masts of the wires stand on the map. Each kind has a base plate or a footing of one
+/// size (`catenary.rs`), which comes up to 0.66 m above the rail. They stand between the track and
+/// the wall and are no part of it.
 fn masts(all: &[Piece]) -> Vec<[f64; 2]> {
-    const PLATE: [f64; 3] = [0.62, 0.09, 0.6];
-    let plate = |p: &&Piece| {
-        let Some([x, _, z]) = p.origin else { return false };
+    /// Across the track, up and along it, all with the mast in the middle.
+    const FEET: [(Mat, [f64; 3]); 8] = [
+        // The plate of the steel masts, and that of the portals of the airport line.
+        (Mat::BASE, [0.62, 0.09, 0.6]),
+        (Mat::BASE, [0.5, 0.05, 0.5]),
+        // The tubes of a portal: on a deck, on the ground and their plate.
+        (Mat::BASE, [0.56, 0.2, 0.6]),
+        (Mat::CEMENT, [0.62, 0.93, 0.66]),
+        (Mat::BASE, [0.53, 0.077, 0.57]),
+        // A single post, whose footing goes deeper on Line 1, and its plate.
+        (Mat::CEMENT, [0.596, 0.923, 0.635]),
+        (Mat::CEMENT, [0.596, 1.253, 0.635]),
+        (Mat::BASE, [0.51, 0.077, 0.55]),
+    ];
+    let foot = |p: &&Piece| {
+        let kinds = || FEET.iter().filter(|(material, _)| p.draw.material == *material);
+        let Some([x, _, z]) = p.origin.filter(|_| kinds().next().is_some()) else { return false };
         let [low, high] = p.levels();
         let wide: f64 = p.points.iter().map(|q| (q.x - x).hypot(q.z - z)).fold(0.0_f64, f64::max);
-        p.draw.material == Mat::BASE
-            && (high - low - PLATE[1]).abs() < 0.002_f64
-            && (wide - PLATE[0].hypot(PLATE[2]) / 2.0_f64).abs() < 0.005_f64
+        let like = |[w, h, l]: [f64; 3]| (high - low - h).abs() < 0.002_f64 && (wide - w.hypot(l) / 2.0_f64).abs() < 0.005_f64;
+        kinds().any(|(_, size)| like(*size))
     };
-    all.iter().filter(plate).filter_map(|p| p.origin).map(|[x, _, z]| [x, z]).collect()
+    all.iter().filter(foot).filter_map(|p| p.origin).map(|[x, _, z]| [x, z]).collect()
+}
+/// The post of a board or of a signal of the metro, where `wayside.rs` puts it, and how far its
+/// parts have their middles from it, across the track and along it.
+struct Post {
+    d: f64,
+    x: f64,
+    reach: [f64; 2],
+}
+/// Those around `d`. They stand by a clearance of their own, nearer than any wall.
+fn posts(c: &Course, d: f64) -> Vec<Post> {
+    // A post stands up to 4.2 m from the distance of its board.
+    let sites = WaysidePlan::of(c);
+    let post = |s: &WaysideSite| match s {
+        WaysideSite::Marker(m) => {
+            let at: f64 = m.post.unwrap_or(m.d);
+            let margin: f64 = if matches!(m.kind, MarkerKind::Metres { .. }) { 0.124 } else { 0.345 };
+            // The stone of a curve is up to 3 m away.
+            let long: f64 = if matches!(m.kind, MarkerKind::Curve { .. }) { 3.2 } else { 0.7 };
+            post_position(c, at, false, margin, 2.12_f64, false).map(|x| Post { d: at, x, reach: [0.05, long] })
+        }
+        WaysideSite::Signal(h) if !plan_head::applies(c, h) => {
+            let low = h.control == Control::Mixed || h.role == SignalRole::Route;
+            let top: f64 = if h.role == SignalRole::Circuit { 1.88 } else if low { 2.74 } else { 3.8 };
+            post_position(c, h.d, h.reverse, 0.231_f64, top, false).map(|x| Post { d: h.d, x, reach: [0.16, 0.8] })
+        }
+        _ => None,
+    };
+    sites.sites_in(d - 8.0_f64, d + 8.0_f64).iter().filter_map(post).collect()
+}
+/// Which of the small pieces belong to a mast or to such a post. They are neither the wall nor
+/// too near the track because of it. No wall stands as close as 0.4 m to a mast.
+fn aside(c: &Course, d: f64, all: &[Piece]) -> Vec<bool> {
+    let (f, sign) = (c.frame(d), c.layout_sign(d));
+    let (masts, posts) = (masts(all), posts(c, d));
+    let of_one = |p: &Piece| {
+        let Some([x, y, z]) = p.origin else { return false };
+        let [t, at, _] = place(&f, sign, &v3(x, y, z));
+        let post = |q: &Post| (at - q.x).abs() < q.reach[0] && (t - (q.d - d)).abs() < q.reach[1];
+        (masts.iter().any(|[u, v]| (x - u).hypot(z - v) < 0.4_f64) || posts.iter().any(post)) && span(p) < 2.0_f64
+    };
+    all.iter().map(of_one).collect()
 }
 
 /// What is wrong with one wall in one cross section: the kind and the numbers.
@@ -193,7 +265,8 @@ fn look(c: &Course, run: &Barrier, side: f64, d: f64, all: &[Piece]) -> Vec<Faul
 /// The same for a wall whose place is given.
 fn look_at(c: &Course, run: &Barrier, side: f64, d: f64, Spot { x, reach: [low, high], outer }: Spot, all: &[Piece]) -> Vec<Fault> {
     let mut out: Vec<Fault> = vec![];
-    let lines = cut(c, all, d);
+    let aside = aside(c, d, all);
+    let lines: Vec<Line> = cut(c, all, d).into_iter().filter(|l| !aside[l.piece]).collect();
     // The plinth may go deep into the bank, and a wall on a cutting begins above the rail.
     let foot: f64 = low.max(0.0_f64).min(high - 0.8_f64);
     // A wall that stops in the open is stepped down towards its end, and the head of some
@@ -229,14 +302,9 @@ fn look_at(c: &Course, run: &Barrier, side: f64, d: f64, Spot { x, reach: [low, 
         }
     }
     let (f, sign) = (c.frame(d), c.layout_sign(d));
-    // Its posts and heads are boxes that the plane may miss. A mast reaches 0.3 m from its middle,
-    // and no wall stands as close as 0.4 m to one.
-    let masts = masts(all);
-    for p in all {
+    // Its posts and heads are boxes that the plane may miss.
+    for (p, _) in all.iter().zip(&aside).filter(|(_, aside)| !**aside) {
         let Some([ox, oy, oz]) = p.origin else { continue };
-        if span(p) < 2.0_f64 && masts.iter().any(|[u, v]| (ox - u).hypot(oz - v) < 0.4_f64) {
-            continue;
-        }
         let [t, at, _] = place(&f, sign, &v3(ox, oy, oz));
         if t.abs() > 2.0_f64 || (at - x).abs() > 0.6_f64 || p.points.len() > 24_usize {
             continue;
@@ -369,8 +437,10 @@ fn check(line: &str, walled: bool) {
         return;
     }
     let kit = Surfaces::open();
+    // Some verges have trees, and ask for their materials.
+    load_seoul_trees(&kit);
     let mut wrong: Vec<String> = vec![];
-    let mut asked = 0_usize;
+    let (mut asked, mut built) = (0_usize, 0_usize);
     let mut done: Vec<(String, f64, f64)> = vec![];
     for dir in [1.0_f64, -1.0_f64] {
         let c = course(line, dir);
@@ -427,11 +497,13 @@ fn check(line: &str, walled: bool) {
             found.faults.len()
         );
         asked += found.asked;
+        built += sections;
     }
     for what in ["not at its place", "in the way of a train", "on a road", "two walls"] {
         println!("{line} {what}: {}", wrong.iter().filter(|w| w.contains(what)).count());
     }
     assert!(!walled || asked > 0_usize, "{line} has no wall");
+    assert!(built == 0_usize || asked > 0_usize, "{line} has rows in the open, and none of them was asked");
     assert!(wrong.is_empty(), "{} {wrong:#?}", wrong.len());
 }
 
@@ -546,24 +618,78 @@ fn a_missing_wall_beside_a_yard_is_seen() {
         };
         let Spot { x, reach: [_, high], .. } = spot(&c, &run, side, d);
         let table: f64 = stands_at(&c, &run, side, d).0;
-        // A wall at each place, and the foot of a mast 0.53 m before the line of the wall.
-        let kinds = |walls: &[f64], mast: bool| -> Vec<&'static str> {
+        // The feet of the masts: how far before the line of the wall, then the middle above the rail
+        // and the size of each box.
+        type Foot<'a> = (f64, &'a [(Mat, [f64; 4])]);
+        let feet: [Foot; 4] = [
+            (0.53, &[(Mat::CEMENT, [0.0, 0.72, 1.182, 0.8]), (Mat::BASE, [0.617, 0.62, 0.09, 0.6])]),
+            (0.58, &[(Mat::BASE, [0.48, 0.56, 0.2, 0.6])]),
+            (0.58, &[(Mat::CEMENT, [-0.02, 0.62, 0.93, 0.66])]),
+            (0.58, &[(Mat::CEMENT, [-0.0185, 0.596, 0.923, 0.635])]),
+        ];
+        // A wall at each place, and one of the feet.
+        let kinds = |walls: &[f64], mast: Option<&Foot>| -> Vec<&'static str> {
             let b = Batch::new(&c, &kit, "walls");
             for at in walls {
                 b.box_(Mat::CEMENT, d, *at, (high - 1.0_f64) / 2.0_f64, 0.1_f64, high + 1.0_f64, 6.0_f64, 0xffffff_u32);
             }
-            if mast {
-                let at: f64 = x - side * 0.53_f64;
-                b.box_(Mat::CEMENT, d, at, 0.0_f64, 0.72_f64, 1.182_f64, 0.8_f64, 0xffffff_u32);
-                b.box_(Mat::BASE, d, at, 0.617_f64, 0.62_f64, 0.09_f64, 0.6_f64, 0xffffff_u32);
+            for (before, boxes) in mast {
+                for (material, [y, w, h, l]) in *boxes {
+                    b.box_(*material, d, x - side * before, *y, *w, *h, *l, 0xffffff_u32);
+                }
             }
             look(&c, &run, side, d, &solid(&b.finish())).into_iter().map(|f| f.0).collect()
         };
         println!("{line} {style} {d:.0}: at {x:.2}, in the tables at {table:.2}");
-        assert_eq!(kinds(&[x], false), Vec::<&str>::new(), "{line} {style}");
-        assert_eq!(kinds(&[x], true), Vec::<&str>::new(), "{line} {style}: a mast is taken for the wall");
-        assert_eq!(kinds(&[], false), ["not at its place"], "{line} {style}");
-        assert_eq!(kinds(&[], true), ["not at its place"], "{line} {style}: a mast is taken for the wall");
-        assert!(kinds(&[table], false).contains(&"not at its place"), "{line} {style}");
+        assert_eq!(kinds(&[x], None), Vec::<&str>::new(), "{line} {style}");
+        assert_eq!(kinds(&[], None), ["not at its place"], "{line} {style}");
+        for (i, foot) in feet.iter().enumerate() {
+            assert_eq!(kinds(&[x], Some(foot)), Vec::<&str>::new(), "{line} {style}: mast {i} is taken for the wall");
+            assert_eq!(kinds(&[], Some(foot)), ["not at its place"], "{line} {style}: mast {i} is taken for the wall");
+        }
+        assert!(kinds(&[table], None).contains(&"not at its place"), "{line} {style}");
     }
+}
+
+/// A board before a wall is neither the wall nor a fault of it. The same thing a little nearer to
+/// the wall than the post of the board is one.
+#[test]
+fn a_board_before_a_wall_is_no_part_of_it() {
+    if WEB_LOOK {
+        return;
+    }
+    let kit = Surfaces::open();
+    let c = course("Kk", 1.0_f64);
+    let plan = WaysidePlan::of(&c);
+    let boards = plan.sites.iter().filter_map(|s| if let WaysideSite::Marker(m) = s { Some(m.post.unwrap_or(m.d)) } else { None });
+    let boards: Vec<f64> = boards.collect();
+    let mut found: Option<(Barrier, f64, Post)> = None;
+    for run in barriers(&c, 0.0_f64, c.length) {
+        for side in sides(&run) {
+            for &d in boards.iter().filter(|d| **d > run.a + 5.0_f64 && **d < run.z - 5.0_f64) {
+                let Spot { x, outer, .. } = spot(&c, &run, side, d);
+                let before = |p: &Post| (p.d - d).abs() < 0.01_f64 && side * (p.x - outer) > 0.0_f64 && (p.x - x).abs() < 0.4_f64;
+                if found.is_none() && meant(&c, &run, side, d) {
+                    found = posts(&c, d).into_iter().find(before).map(|p| (run, side, p));
+                }
+            }
+        }
+    }
+    let (run, side, post) = found.expect("no board before a wall of the EverLine");
+    let (d, Spot { x, reach: [_, high], .. }) = (post.d, spot(&c, &run, side, post.d));
+    let kinds = |wall: bool, board: Option<f64>| -> Vec<&'static str> {
+        let b = Batch::new(&c, &kit, "walls");
+        if wall {
+            b.box_(Mat::CEMENT, d, x, (high - 1.0_f64) / 2.0_f64, 0.1_f64, high + 1.0_f64, 6.0_f64, 0xffffff_u32);
+        }
+        if let Some(at) = board {
+            b.box_(Mat::BASE, d, at, 1.6_f64, 0.42_f64, 0.42_f64, 0.05_f64, 0xffffff_u32);
+        }
+        look(&c, &run, side, d, &solid(&b.finish())).into_iter().map(|f| f.0).collect()
+    };
+    println!("{} {d:.0}: the wall at {x:.2}, the post at {:.2}", run.style, post.x);
+    assert_eq!(kinds(true, None), Vec::<&str>::new());
+    assert_eq!(kinds(true, Some(post.x)), Vec::<&str>::new());
+    assert_eq!(kinds(false, Some(post.x)), ["not at its place"]);
+    assert_eq!(kinds(true, Some(post.x + side * 0.1_f64)), ["in the way of a train"]);
 }

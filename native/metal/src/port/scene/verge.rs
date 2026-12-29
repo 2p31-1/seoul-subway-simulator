@@ -1253,9 +1253,18 @@ fn wild(b: &Batch, p: Vector3, width: f64) {
 
 /// Stretches of [a, z] without a surveyed wall, where the plain parapet stands.
 pub fn bare_edges(c: &Course, a: f64, z: f64, side: f64) -> Vec<[f64; 2]> {
+    edges_without(c, a, z, side, |_| true)
+}
+/// The same for the parapet of Incheon Line 2, which ends where a wall with a plinth of its own
+/// begins. It goes on below a fence on the wall of a cutting, and before the grey wire, which
+/// stands behind it (D0nF5q4J4-s 2925 s).
+pub(super) fn slab_edges(c: &Course, a: f64, z: f64, side: f64) -> Vec<[f64; 2]> {
+    if WEB_LOOK { vec![[a, z]] } else { edges_without(c, a, z, side, |r| r.style != "barbFence" && !stand(c, r).mounted) }
+}
+fn edges_without(c: &Course, a: f64, z: f64, side: f64, counts: impl Fn(&Barrier) -> bool) -> Vec<[f64; 2]> {
     let mut gaps = vec![];
     let mut from = a;
-    let mut runs: Vec<Barrier> = barriers(c, a, z).into_iter().filter(|r| !js::truthy(r.side) || r.side == side).collect();
+    let mut runs: Vec<Barrier> = barriers(c, a, z).into_iter().filter(|r| (!js::truthy(r.side) || r.side == side) && counts(r)).collect();
     js::sort_by(&mut runs, |p, q| p.first - q.first);
     for r in runs {
         if r.first - from > 0.05 {
