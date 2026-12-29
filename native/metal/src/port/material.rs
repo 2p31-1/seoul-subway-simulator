@@ -204,6 +204,8 @@ pub struct Material {
     pub polish: f64,
     /// Lengths and strength of the faint stains of a wide surface. See stain.rs.
     pub stain: [f64; 3],
+    /// Darkness of the trails down a wall and how much smoother they are. See stain.rs.
+    pub wear: [f64; 2],
     pub flat_shading: bool,
     /// Of points.
     pub size: f64,
@@ -255,6 +257,7 @@ impl Material {
             env_map_intensity: 1.,
             polish: 0.,
             stain: [0.; 3],
+            wear: [0.; 2],
             flat_shading: false,
             size: 1.,
             size_attenuation: true,
@@ -428,6 +431,7 @@ impl Surfaces {
             material.polish = crate::polish::polish(name);
         }
         material.stain = crate::stain::stain(name);
+        material.wear = crate::stain::wear(name);
         let key = mat(name);
         let mut items = self.items.write().unwrap();
         let entry = items.entry(key).or_default();

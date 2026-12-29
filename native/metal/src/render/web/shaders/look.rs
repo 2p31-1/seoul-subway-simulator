@@ -125,6 +125,7 @@ pub fn sky(source: Source) -> Source {
 /// 화질 낮음은 해의 그림자가 없는 변형을 쓰므로 이 셈도 함께 빠진다.
 const STAIN: &str = "#if defined( STANDARD ) && NUM_DIR_LIGHT_SHADOWS > 0
 uniform vec3 groundStain;
+uniform vec2 groundWear;
 float stainHash( vec2 p ) {
 \tvec3 q = fract( p.xyx * vec3( 0.1031, 0.1030, 0.0973 ) );
 \tq += dot( q, q.yzx + 33.33 );
@@ -138,13 +139,35 @@ float stainCloud( vec2 p ) {
 }
 #endif
 ";
-/// 색에 한 번만 곱한다. 거칠기와 투명도, 스스로 내는 빛은 그대로다.
+/// 색에 한 번만 곱한다. 투명도와 스스로 내는 빛은 그대로다. `groundWear`가 있으면 벽을 타고 흐른
+/// 자국을 더하고 그 자리를 덜 거칠게 한다. 자국의 무늬는 땅의 자리로만 정해 위아래로 이어지되,
+/// 짙기를 높이에 따라 바꿔 커튼 주름처럼 끝까지 곧게 이어지지 않게 한다.
+/// 자국 하나가 화소보다 작아지는 먼 벽과 비스듬한 벽에서는 떨리지 않게 넓은 얼룩만 남긴다.
+/// 0.35는 자국의 평균에 가까운 값이라, 자국이 있어도 벽 전체의 밝기는 거의 그대로다.
 const STAINED: &str = "float roughnessFactor = roughness;
 #if defined( STANDARD ) && NUM_DIR_LIGHT_SHADOWS > 0
 \tif ( groundStain.z > 0.0 ) {
 \t\tvec3 stained = cameraPosition - vViewPosition * mat3( viewMatrix );
 \t\tvec2 at = stained.xz + stained.y * vec2( 0.83, 0.56 );
 \t\tdiffuseColor.rgb *= 1.0 + groundStain.z * ( 0.61 * stainCloud( at / groundStain.x ) + 0.39 * stainCloud( at.yx / groundStain.y + 19.7 ) );
+\t\tif ( groundWear.y > 0.0 ) {
+#ifdef FLAT_SHADED
+\t\t\tvec3 facing = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) );
+#else
+\t\t\tvec3 facing = normalize( vNormal );
+#endif
+\t\t\tfloat wall = 1.0 - smoothstep( 0.35, 0.75, abs( inverseTransformDirection( facing, viewMatrix ).y ) );
+\t\t\tfloat far = length( vViewPosition );
+\t\t\tfloat pixel = 0.0012 * far * far / max( abs( dot( facing, vViewPosition ) ), 0.02 * far );
+\t\t\tvec2 fine = wall * ( 1.0 - smoothstep( vec2( 0.12, 0.035 ), vec2( 0.4, 0.12 ), vec2( pixel ) ) );
+\t\t\tfloat wide = stainCloud( stained.xz / 2.3 + stained.y * vec2( 0.31, 0.22 ) + 7.3 );
+\t\t\tfloat trail = stainCloud( stained.xz / 0.37 + stained.y * 0.06 ) * fine.x;
+\t\t\tif ( fine.y > 0.0 ) trail += 0.7 * stainCloud( stained.xz / 0.11 + stained.y * 0.17 + 3.1 ) * fine.y;
+\t\t\ttrail *= 0.55 + 0.75 * stainCloud( stained.xz / 0.9 + stained.y * vec2( 0.95, -0.7 ) + 11.9 );
+\t\t\tfloat damp = smoothstep( -0.3, 0.6, 0.55 * wide + 0.55 * trail );
+\t\t\tdiffuseColor.rgb *= 1.0 + vec3( 0.90, 0.96, 1.0 ) * groundWear.x * ( 0.35 - damp ) * wall;
+\t\t\troughnessFactor -= groundWear.y * damp;
+\t\t}
 \t}
 #endif";
 
