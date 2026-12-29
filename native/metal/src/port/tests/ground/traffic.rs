@@ -8,7 +8,7 @@ use seoul_port::course::Course;
 use seoul_port::geom::{Matrix4, Vector3, v3};
 use seoul_port::material::{Mat, Surfaces};
 use seoul_port::model::{Model, Shape, Topology};
-use seoul_port::scene::underpass::buried;
+use seoul_port::scene::underpass::{buried, headroom};
 use seoul_port::scene::bridges::spans;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::guil::{guil_limits, gyeongin_axes};
@@ -567,7 +567,8 @@ fn roads_stay_out_of_the_way_of_trains() {
                     let t = (i as f64 + 0.5) / n;
                     let (x, z, y) = (r.x + (r.u - r.x) * t, r.z + (r.v - r.z) * t, g.a + (g.b - g.a) * t);
                     let half = [r.width / 2. - 0.3, r.length() / n / 2.];
-                    let car = Solid { x, z, dx, dz, half, y: [y + 0.25, y + BUS], owner: 0 };
+                    // 제한 높이가 낮은 지하차도에는 버스가 들지 않는다.
+                    let car = Solid { x, z, dx, dz, half, y: [y + 0.25, y + BUS.min(headroom(r))], owner: 0 };
                     let met = meets(&ways, &car);
                     if met.is_empty() {
                         continue;
