@@ -227,15 +227,38 @@ fn onto_refuge(c: &Course, points: &[[f64; 2]], side: f64, heading: f64, roads: 
     out.push([toe, outermost(roads(toe), side)]);
     Some(out)
 }
+const STEP_UP: &str = "본선과 높이가 다름";
+/// 본선과 이만큼까지 높이가 다른 끝은 비탈을 따지지 않고 잇는다.
+const FLUSH: f64 = 1.6;
+/// `trace`가 찾은 길. 천안 북쪽의 측선들은 고가에서 내려오는 완행보다 2~3.6 m 낮다. `FLUSH`보다 높이가 다른 끝은 레일이 측선의
+/// 비탈 안에서 이어질 때만 잇는다. 고가의 밑이나 위를 지나는 측선은 잇지 않는다.
+#[allow(clippy::too_many_arguments)]
+fn follow(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, turned: bool, near: f64, roads: &dyn Fn(f64) -> Vec<f64>) -> Result<Join, &'static str> {
+    /// 이만큼 다르면 한 선로가 다른 선로의 위를 건넌다(clearance.rs `HEADROOM`).
+    const OVER: f64 = 5.;
+    let (x, z, level) = if end { (piece.u, piece.v, piece.h) } else { (piece.x, piece.z, piece.y) };
+    let lift = js::abs(level + 0.58 - project(c, x, z, near).y);
+    let most = if WEB_LOOK || !c.line.shared { FLUSH } else { OVER };
+    if lift > most {
+        return Err(STEP_UP);
+    }
+    let found = trace(c, map, row, piece, end, turned, near, roads);
+    // 전선이 끝나는지는 까닭으로 가리므로(`led_on`), 높이가 다른 끝의 다른 까닭은 전과 같이 높이로 적는다.
+    found.map_err(|why| if lift <= FLUSH || why.starts_with("반대쪽 끝에서") { why } else { STEP_UP })
+}
+/// 두 끝 사이에서 레일의 비탈이 배경 측선의 한도(`SidetrackLevels`의 8 %)를 넘지 않는가.
+fn gentle([first, last]: [f64; 2], rail: &dyn Fn(f64) -> f64) -> bool {
+    const STEEP: f64 = 0.08;
+    let steps = js::max(1., js::ceil((last - first) / 2.));
+    let step = (last - first) / steps;
+    js::through(1., steps, 1.).all(|k| js::abs(rail(first + step * k) - rail(first + step * (k - 1.))) <= STEEP * step)
+}
 /// 조각의 한쪽 끝에서 지도를 따라, 본선에 붙는 자리나 다시 그려지는 자리까지 간다. `turned`면 그 끝에서 뒤로 갈라져
 /// 완행의 대피선으로 본선에 붙는 길만 찾는다.
 #[allow(clippy::too_many_arguments)]
-fn follow(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, turned: bool, near: f64, roads: &dyn Fn(f64) -> Vec<f64>) -> Result<Join, &'static str> {
+fn trace(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, turned: bool, near: f64, roads: &dyn Fn(f64) -> Vec<f64>) -> Result<Join, &'static str> {
     let (x, z, level) = if end { (piece.u, piece.v, piece.h) } else { (piece.x, piece.z, piece.y) };
     let start = project(c, x, z, near);
-    if (level + 0.58 - start.y).abs() > 1.6 {
-        return Err("본선과 높이가 다름");
-    }
     if modelled(c, start.d) {
         return Err("따로 만든 구내");
     }
@@ -320,16 +343,20 @@ fn follow(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, turned:
         None if turned => return Err("대피선이 아님"),
         None => {}
     }
-    // Two ends of the same stretch find each other. Keep the first.
-    if !merges && heading < 0. {
-        return Err(if wired { "반대쪽 끝에서 이음" } else { "반대쪽 끝에서 전선 없이 이음" });
-    }
     let lift = level + 0.58 - start.y;
     if heading < 0. {
         points.reverse();
     }
     let meets = if heading < 0. { [!merges, true] } else { [true, !merges] };
-    Ok(Join { points, rise: if heading < 0. { [rise, lift] } else { [lift, rise] }, side, merges, meets, wired, decks })
+    let join = Join { points, rise: if heading < 0. { [rise, lift] } else { [lift, rise] }, side, merges, meets, wired, decks };
+    if js::abs(lift) > FLUSH && !WEB_LOOK && !gentle(span(&join), &|d| c.frame(d).y + rise_at(c, &join, d)) {
+        return Err(STEP_UP);
+    }
+    // Two ends of the same stretch find each other. Keep the first.
+    if !merges && heading < 0. {
+        return Err(if wired { "반대쪽 끝에서 이음" } else { "반대쪽 끝에서 전선 없이 이음" });
+    }
+    Ok(join)
 }
 
 /// Offset of a join at d, on a smooth curve through the mapped points.
@@ -1016,6 +1043,15 @@ mod tests {
         let back = |j: &Join| join(&j.points.iter().rev().map(|[d, x]| [-d, *x]).collect::<Vec<_>>(), [false, true]);
         let bare = Join { wired: false, ..back(&long) };
         assert_eq!([0, 1].map(|k| own_part(&[bare.clone(), back(&short)], k)), [[-40., 0.], [-100., -20.]]);
+    }
+
+    /// 본선보다 2.2 m 낮은 측선은 48 m에 걸쳐서는 오르지만 25 m에 걸쳐서는 오르지 못한다. 본선이 측선 쪽으로 내려오면 그만큼 완만하다.
+    #[test]
+    fn a_low_siding_climbs_no_steeper_than_the_yards() {
+        let rail = |long: f64, fall: f64| move |d: f64| -2.2 * (1. - smoothstep(0., long, d)) - fall * d;
+        assert!(gentle([0., 160.], &rail(48., 0.)));
+        assert!(!gentle([0., 160.], &rail(25., 0.)));
+        assert!(!gentle([0., 160.], &rail(36., 0.)) && gentle([0., 160.], &rail(36., 0.015)));
     }
 
     /// 측선에 이어지는 끝에서만 자갈이 넓어지고, 본선에 올라타는 끝은 그대로다.

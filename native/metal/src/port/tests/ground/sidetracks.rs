@@ -428,6 +428,59 @@ fn every_rail_between_dujeong_and_cheonan_leads_somewhere() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 천안 북쪽에서 완행보다 2~3.6 m 낮은 측선도 이음으로 이어진다. 서쪽 둘은 상행까지 오르고, 동쪽 하나는 하행 옆의 두 칸을 제 높이로
+/// 지나 다시 측선이 된다. 레일은 두 끝에서 측선의 높이에 맞고 비탈은 8 % 안이다.
+#[test]
+fn the_low_sidings_north_of_cheonan_run_on() {
+    use seoul_port::scene::yard_joins::{join_offset, rise_at};
+    /// 측선이 멈추는 마디와, 이음이 다시 닿는 측선의 마디(없으면 본선에 붙는다).
+    const ENDS: [([f64; 2], Option<[f64; 2]>); 3] =
+        [([15011.8, 83230.7], None), ([15005.3, 83249.1], None), ([15051.2, 83127.3], Some([15045.9, 83154.5]))];
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, land) = land("K1S", dir);
+        for (from, to) in ENDS {
+            let [x, z] = from;
+            let away = |d: &f64| (c.frame(*d).x - x).hypot(c.frame(*d).z - z);
+            let near = (0..).map(|i| f64::from(i) * 10.).take_while(|d| *d < c.length).min_by(|p, q| away(p).total_cmp(&away(q))).unwrap();
+            let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+            let cells = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
+            let joins: Vec<_> = cells.flat_map(|cell| land.joins(&c, cell, near)).collect();
+            let at = |[d, q]: [f64; 2], [x, z]: [f64; 2]| {
+                let p = c.place(d, q * c.layout_sign(d), 0.);
+                (p.x - x).hypot(p.z - z) < 0.3
+            };
+            // 진행 방향에 따라 이음의 처음이나 마지막 점이 측선의 끝이다.
+            let Some((join, start, end)) = joins.iter().find_map(|join| {
+                let (p, q) = (join.points[0], join.points[join.points.len() - 1]);
+                let ends = [(p, q), (q, p)].into_iter().find(|(start, _)| at(*start, from));
+                ends.map(|(start, end)| (join, start[0], end))
+            }) else {
+                failed.push(format!("{dir:+} {from:?}: 이음이 없다 {:?}", land.why_cut(&c, x, z, near)));
+                continue;
+            };
+            let rail = |d: f64| c.frame(d).y + rise_at(&c, join, d);
+            let mut step = (land.siding_level(x, z).expect("측선의 끝") - rail(start)).abs();
+            let gap = match to {
+                Some([u, v]) => {
+                    step = step.max((land.siding_level(u, v).expect("측선의 다른 끝") - rail(end[0])).abs());
+                    if at(end, [u, v]) && !join.merges { 0. } else { f64::INFINITY }
+                }
+                None => road_axes(&c, end[0], false).into_iter().map(|q| (q - join_offset(join, end[0])).abs()).fold(f64::INFINITY, f64::min),
+            };
+            let (first, long) = (start.min(end[0]), (end[0] - start).abs());
+            let steps = (long / 2.).ceil();
+            let y: Vec<f64> = (0..=steps as i32).map(|i| rail(first + long * f64::from(i) / steps)).collect();
+            let slope = y.windows(2).map(|w| (w[1] - w[0]).abs() * steps / long).fold(0., f64::max);
+            println!("{dir:+} {from:?}: {long:.0} m, 완행보다 {:.2} m, 비탈 {:.0}‰, 턱 {step:.3} m", rise_at(&c, join, start), slope * 1000.);
+            if gap > 0.05 || step > 0.05 || slope > 0.081 {
+                failed.push(format!("{dir:+} {from:?}: 끝에서 {gap:.2} m, 턱 {step:.2} m, 비탈 {slope:.3}"));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
 /// 두정 남쪽에서 천안을 지날 때까지 경부선의 열차 밑에는 그려진 배경 선로나 다리가 있고, 열차는 그 레일의 높이에 있다.
 #[test]
 fn the_mainline_trains_keep_to_the_rails_drawn_through_cheonan() {
