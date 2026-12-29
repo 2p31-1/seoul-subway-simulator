@@ -159,6 +159,14 @@ impl Frame {
 pub const STEP: f64 = 2.;
 pub const MARGIN: f64 = 500.;
 
+// Surveyed station structures can extend beyond a six-car formation.
+// span is an inferred length, so retain its tighter clamp elsewhere.
+fn half_platform(s: &TrackStop, half_train: f64) -> f64 {
+    match s.platform_length {
+        Some(l) => l * 0.5,
+        None => clamp(s.span.unwrap_or(0.) / 2., half_train + 5., half_train + 16.),
+    }
+}
 fn mix_angle(a: f64, b: f64, t: f64) -> f64 {
     a + js::atan2(js::sin(b - a), js::cos(b - a)) * t
 }
@@ -290,12 +298,7 @@ impl Course {
         let data = tracks.get(&line.code).expect("no track for the line")[if dir > 0. { 0 } else { 1 }].clone();
         let length = data.stops.last().unwrap().d;
         let half_train = line.train.count * line.train.length / 2.;
-        // Surveyed station structures can extend beyond a six-car formation.
-        // span is an inferred length, so retain its tighter clamp elsewhere.
-        let half_platform = |s: &TrackStop| match s.platform_length {
-            Some(l) => l * 0.5,
-            None => clamp(s.span.unwrap_or(0.) / 2., half_train + 5., half_train + 16.),
-        };
+        let half_platform = |s: &TrackStop| half_platform(s, half_train);
         let n = ((length + 2. * MARGIN) / STEP).ceil() as usize + 1;
         let (mut xx, mut zz, mut hh) = (vec![0.; n], vec![0.; n], vec![0f64; n]);
         let (mut yy, mut cc, mut vv, mut signs) = (vec![0f32; n], vec![0f32; n], vec![0f32; n], vec![0f32; n]);
@@ -542,12 +545,43 @@ impl Course {
             run: run.into(),
             warps: warps(&data, n),
         };
-        course.stations = data
-            .stops
+        course.stations = course.platforms();
+        course
+    }
+    /// 표본에 들지 않는 것(승강장 끝선, `beside_run`, `facing`)만 다른 선로의 선형. 표본은 이 선형의 것을 함께 쓴다.
+    pub fn again(&self, track: Arc<Track>) -> Self {
+        debug_assert!(track.path.len() == self.track.path.len() && track.stops.len() == self.track.stops.len());
+        let mut course = Self {
+            line: self.line.clone(),
+            dir: self.dir,
+            stations: vec![],
+            length: self.length,
+            half_train: self.half_train,
+            length_of_car: self.length_of_car,
+            memo: Memo::default(),
+            x: self.x.clone(),
+            z: self.z.clone(),
+            y: self.y.clone(),
+            heading: self.heading.clone(),
+            bank: self.bank.clone(),
+            curves: self.curves.clone(),
+            speed: self.speed.clone(),
+            advisory: self.advisory.clone(),
+            tunnels: self.tunnels.clone(),
+            run: self.run.clone(),
+            warps: self.warps.clone(),
+            track,
+        };
+        course.stations = course.platforms();
+        course
+    }
+    fn platforms(&self) -> Vec<Platform> {
+        let (course, data, line, length) = (self, &self.track, &self.line, self.length);
+        data.stops
             .iter()
             .enumerate()
             .map(|(index, s)| {
-                let half = half_platform(s);
+                let half = half_platform(s, self.half_train);
                 Platform {
                     track: s.clone(),
                     stop: line.stops[s.i].clone(),
@@ -564,8 +598,7 @@ impl Course {
                     },
                 }
             })
-            .collect();
-        course
+            .collect()
     }
     /// `a`와 `b` 사이에서 배치를 옮기는 곳이 있는가.
     pub fn warped(&self, a: f64, b: f64) -> bool {
