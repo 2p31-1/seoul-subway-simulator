@@ -587,7 +587,7 @@
  "월드컵경기장/3": {"pole":"teal","side":"left","steps":1},
  "을지로3가/6": {"pole":"teal","side":"back","steps":2,"stone":true,"iron":true,"kit":"form.plain","roof":"open","wall":"granite"},
  "을지로4가/5": {"side":"right"},
- "을지로4가/7": {"steps":2},
+ "을지로4가/7": {"steps":2,"mouth":"ss"},
  "을지로입구/7": {"steps":3},
  "응암/3": {"pole":"teal","side":"right","steps":1,"city":true},
  "이대/2": {"steps":2},
