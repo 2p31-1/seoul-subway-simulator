@@ -401,6 +401,66 @@ fn the_walls_of_the_seodongtan_up_road_keep_off_the_refuge_road() {
     assert!(bad.is_empty(), "{bad:#?}");
 }
 
+/// 서동탄 상행이 경부선 밑을 지나는 굴의 지붕 자갈은 신창과 서동탄, 두 방향의 장면에서 모두 경부선의 자갈 밑에 있다. 가지 하행의
+/// 레일에서 재던 때에는 경부선 레일의 0.25~0.36 m 밑까지 올라와 선로의 자갈 가장자리(-0.41 m)를 덮었다.
+#[test]
+fn the_gravel_on_the_roof_lies_under_the_gyeongbu_roads() {
+    const SECTION: f64 = 60.;
+    const WIDE: f64 = 110.;
+    /// 경부선의 레일에서. 선로의 자갈 가장자리보다 조금 위다.
+    const HIGH: f64 = -0.38;
+    let kit = Surfaces::open();
+    seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
+    let db = db();
+    let [trunk, _] = db.trunk("K1S");
+    let stop = trunk.stations.iter().find(|s| s.stop.name == "병점").unwrap().d;
+    let mut bad = vec![];
+    for key in ["K1S", "K1D"] {
+        let last = FILES.net.iter().find(|l| l.code == key).unwrap().stops.len() - 1;
+        for (dir, start) in [(1., 0), (-1., last)] {
+            let (plan, tracks) = departure(&db, key, start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let near = c.stations.iter().find(|s| s.stop.name == "병점").unwrap().d;
+            let build = |i: i64| {
+                let span = |j: i64| [j as f64 * SECTION, (j + 1) as f64 * SECTION];
+                let [a, z] = span(i);
+                let part = |j: i64| {
+                    let [u, v] = span(j);
+                    Stretch::within(&track_section(&c, &kit, u, v).model, &[], &c, a, z, WIDE)
+                };
+                part(i).with(part(i - 1)).with(part(i + 1))
+            };
+            let mut built: HashMap<i64, Stretch> = HashMap::new();
+            let mut found = vec![];
+            for t in (594..=660).step_by(3).map(f64::from) {
+                let at = stop + t;
+                let [a, b] = passing_mains(&trunk, at).unwrap();
+                for (name, road) in [("하행", 0.), ("본선 하행", a), ("본선 상행", b), ("상행", gap_at(&trunk, at))] {
+                    let p = trunk.place(at, road * trunk.layout_sign(at), 0.);
+                    let d = settle(&c, near + (at - stop) * c.dir, p.x, p.z);
+                    let q = c.frame(d);
+                    let x = q.flat((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(d);
+                    let i = (d / SECTION).floor() as i64;
+                    let cuts = built.entry(i).or_insert_with(|| build(i)).across(d, |m| m == mat("ballast"));
+                    let here = cuts.iter().filter(|[p, q]| p[0] <= x && x < q[0]);
+                    let level = |[u, v]: &[[f64; 2]; 2]| u[1] + (v[1] - u[1]) * (x - u[0]) / (v[0] - u[0]) - (p.y - q.y);
+                    for y in here.map(level).filter(|y| (-0.7..1.).contains(y)) {
+                        found.push(y);
+                        if y > HIGH {
+                            bad.push(format!("{key} {dir:+} {t:+} m: {name}의 레일에서 {y:+.2} m"));
+                        }
+                    }
+                }
+            }
+            let (low, high) = found.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), y| (low.min(*y), high.max(*y)));
+            println!("{key} {dir:+}: 지붕의 자갈을 본 자리 {}, {low:+.2}~{high:+.2} m", found.len());
+            // 비스듬히 건너는 지붕은 한 선로를 따라 18 m쯤이다.
+            assert!(found.len() >= 12, "{key} {dir:+}: {}", found.len());
+        }
+    }
+    assert!(bad.is_empty(), "{} {bad:#?}", bad.len());
+}
+
 /// 서동탄 열차의 장면에서도 병점 남쪽의 경부선 네 선로는 가지가 갈라진 뒤까지 끊기지 않는다. 가지가 줄기를 떠나는 토막에서 네 선로가
 /// 모두, 그 뒤 300 m에서는 가운데 두 본선이 비어 있었다. 네 선로는 한 벌이고 밑에 자갈과 노반이 있으며, 그 사이의 건넘선 셋도 이어진다.
 /// 건넘선은 지도의 동강만 15 m쯤씩 떠 있었다.

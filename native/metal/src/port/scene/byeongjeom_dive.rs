@@ -8,6 +8,7 @@ use crate::scene::wire_height::wire_height;
 use super::ballast::{ballast, shoulder_stone};
 use super::catenary::aerial;
 use super::geometry::*;
+use super::other_lines::settle;
 use super::rail_ground::{bank_foot, bank_surface, rail_street};
 use super::turnout::Axis;
 use super::way::{gap_at, interval};
@@ -42,6 +43,16 @@ fn branch(c: &Course) -> Option<(&Course, f64)> {
         home.track.others.as_ref()?.courses().iter().find(|o| &*o.line.code == "K1D")?
     };
     Some((k, k.stations.iter().find(|s| s.stop.code == "P157")?.d))
+}
+/// 이 장면에서 보는 경부선 완행의 기준 선형과 병점의 거리.
+fn gyeongbu(c: &Course) -> Option<(&Course, f64)> {
+    let home = c.track.lane.as_ref().map_or(c, |lane| &lane.course);
+    let s = if &*home.line.code == "K1S" {
+        home
+    } else {
+        home.track.others.as_ref()?.courses().iter().find(|o| &*o.line.code == "K1S")?
+    };
+    Some((s, s.stations.iter().find(|s| s.stop.code == "P157")?.d))
 }
 /// 장면의 좌표 `x`, `z`가 내려가는 상행 선로 위이면 병점에서 잰 거리.
 fn along(k: &Course, stop: f64, x: f64, z: f64) -> Option<f64> {
@@ -285,6 +296,21 @@ fn depth(c: &Course, x0: Axis, a: f64, z: f64) -> impl Fn(f64) -> f64 {
         branch(c).and_then(|(k, stop)| along(k, stop, p.x, p.z)).map_or(0., |t| -dive(t))
     }
 }
+/// 이 선로의 레일에서, 바로 위를 건너는 경부선의 레일까지의 높이. 가지의 하행은 굴 옆에서 경부선보다 0.5 m까지 높으므로
+/// 그 레일로 대신하지 않는다.
+fn overhead(c: &Course, x0: Axis, a: f64, z: f64) -> impl Fn(f64) -> f64 {
+    move |d: f64| {
+        let d = js::max(a + 0.01, js::min(z - 0.01, d));
+        let p = c.place(d, x0(d) * c.layout_sign(d), 0.);
+        let height = || {
+            let ((k, stop), (s, from)) = (branch(c)?, gyeongbu(c)?);
+            let t = along(k, stop, p.x, p.z)?;
+            let at = stop + t * k.dir;
+            Some(s.frame(settle(s, from + t * s.dir, p.x, p.z)).y - k.frame(at).y - k.beside(at))
+        };
+        height().unwrap_or(0.)
+    }
+}
 /// 옹벽 사이의 길과 굴. 내려간 레일의 높이에 맞춘 `Batch::raised` 안에서 부른다.
 pub fn way(b: &Batch, a: f64, z: f64, x0: Axis) {
     let c = b.course.clone();
@@ -428,16 +454,16 @@ fn apron(b: &Batch, c: &Course, a: f64, z: f64, x0: Axis) {
     }
 }
 fn bore(b: &Batch, c: &Course, a: f64, z: f64, x0: Axis) {
-    // 경부선의 노반 밑면까지의 자리. 하행의 레일에서 잰다.
-    const BED: f64 = 0.62;
+    // 경부선의 레일에서 지붕의 자갈까지. 선로의 자갈 가장자리(-0.41 m)보다 낮고 둑(-0.53 m)보다 조금 높다. 추정.
+    const BED: f64 = 0.5;
     let along = || Sweep { shift: Some(x0), ..Sweep::default() };
     let inside = [P(INNER, FLOOR), P(INNER, SOFFIT), P(-INNER, SOFFIT), P(-INNER, FLOOR), P(INNER, FLOOR)];
     b.sweep_with(Mat::CEMENT, a, z, &inside, 0x8f8c84, 2., 2.5, along());
     let outside = [P(-OUTER, -1.), P(-OUTER, ROOF), P(OUTER, ROOF), P(OUTER, -1.)];
     b.sweep_with(Mat::CEMENT, a, z, &outside, CONCRETE, 2., 2.5, along());
     // 지붕을 덮은 자갈. 그 위로 경부선이 지난다.
-    let deep = depth(c, x0, a, z);
-    let cover = |d: f64, x: f64, _: f64| if js::abs(x) > 3. { ROOF } else { js::max(ROOF + 0.02, deep(d) - BED) };
+    let over = overhead(c, x0, a, z);
+    let cover = |d: f64, x: f64, _: f64| if js::abs(x) > 3. { ROOF } else { js::max(ROOF + 0.02, over(d) - BED) };
     let fill = [P(-OUTER, 0.), P(-2.9, 0.), P(2.9, 0.), P(OUTER, 0.)];
     b.sweep_with(ballast(&b.kit), a, z, &fill, 0xb9b2a4, 1.48, 2., Sweep { height: Some(&cover), ..along() });
     interval(

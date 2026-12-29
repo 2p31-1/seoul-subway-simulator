@@ -100,7 +100,8 @@ fn beside(c: &Course, st: &Platform, side: f64, dir: f64, reverse: bool, loops: 
     };
     let own = turnouts(c).iter().filter(|t| near(t, FAR));
     // 두정과 천안의 건넘선도 그 역의 구내다. 두정의 것은 승강장에서 700 m쯤까지 있다. 병점 상행의 장내신호기는 남쪽 건넘선의
-    // 바깥으로 나가는데, 그 자리는 분기기에서 정한 추정이다.
+    // 바깥으로 나가는데, 그 자리는 분기기에서 정한 추정이다. 서동탄 상행은 그 건넘선을 지나지 않지만 같은 거리에 세운다. 제가
+    // 대피선에 합치는 자리(+231 m)의 접촉한계에서 60 m를 떼어도 그 안쪽이다.
     let drawn = own.chain(crossing_turnouts(c).iter().filter(|t| near(t, f64::INFINITY))).filter_map(|t| Points::new(c, t, dir));
     let yard = (side != dir).then(|| yard_points(c, st, dir, reverse)).flatten();
     drawn.chain(loops.then(|| held_points(c, st, side, dir, reverse)).flatten()).chain(yard).collect()
@@ -236,6 +237,39 @@ mod tests {
             }
         }
         assert!(seen > 1 && bad.is_empty(), "{seen} {bad:#?}");
+    }
+    /// 병점 상행의 장내신호기는 신창에서 오는 열차와 서동탄에서 오는 열차가 역에서 같은 거리에 두고, 서동탄의 것은 가지가 줄기에서
+    /// 갈라지는 자리와 대피선에 합치는 접촉한계의 60 m보다 바깥이다. 건넘선을 세지 않으면 서동탄의 것이 +163 m로 들어와 합류의
+    /// 안쪽에 선다. 신호기가 전철주를 피해 옮겨 서는 4.2 m는 뺀다.
+    #[test]
+    fn the_up_home_signals_of_byeongjeom_stand_outside_the_branch() {
+        use crate::seoul::map::l1::{LINK_PARTS, held_road};
+        const MAST: f64 = 4.2;
+        const PARTS: f64 = 367.5;
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut found = vec![];
+        for key in ["K1S", "K1D"] {
+            let [map, back] = db.trunk(key);
+            for (c, reverse) in [(&map, true), (&back, false)] {
+                let st = c.stations.iter().find(|s| s.stop.code == "P157").unwrap();
+                let home = heads(c, st.index, reverse, SignalRole::Home);
+                assert_eq!(home.len(), 1, "{key} {reverse}");
+                found.push((key, reverse, (home[0] - st.d) * if reverse { 1. } else { -1. }));
+            }
+        }
+        // 서동탄 상행과 대피선이 `FOUL`만큼 벌어지는 곳.
+        let [branch, _] = db.trunk("K1D");
+        let stop = branch.stations.iter().find(|s| s.stop.code == "P157").unwrap().d;
+        let apart = |t: f64| {
+            let (trunk, at, [_, up]) = trunk_roads(&branch, stop + t)?;
+            Some(js::abs(up - held_road(trunk, at, true)?))
+        };
+        let foul = js::through(LINK_PARTS, PARTS, 1.).find(|t| apart(*t).is_some_and(|x| x >= FOUL)).expect("합류의 접촉한계");
+        println!("{found:.1?}, 합류의 접촉한계 {foul:+.1} m");
+        for (key, reverse, t) in &found {
+            assert!(*t > PARTS && *t >= foul + TRAILING - MAST, "{key} {reverse}: {t:+.1} m");
+            assert!(js::abs(t - found[0].2) <= 2. * MAST, "{key} {reverse}: {t:+.1} m, 신창 {:+.1} m", found[0].2);
+        }
     }
     /// 그 방향의 장내신호기와 출발신호기.
     fn heads(c: &Course, station: usize, reverse: bool, role: SignalRole) -> Vec<f64> {
