@@ -52,7 +52,9 @@ fn side_tracks_lie_on_the_ground_and_join() {
                 land.sidetracks(&b, cell);
                 let model = b.finish();
                 let walls: HashMap<_, _> = [Mat::SEOUL_PIER, mat("yard-slope")].into_iter().flat_map(|m| placed(&model, m)).map(|m| (middle(&m), m)).collect();
-                for bed in placed(&model, mat("yard-ballast")) {
+                // 자갈은 땅까지 내려가는 상자와 그 위의 겉으로 놓인다. 겉은 너비를 늘이지 않은 모형이라 너비로 가린다. 땅에
+                // 닿는 것은 상자다.
+                for bed in placed(&model, mat("yard-ballast")).into_iter().filter(|m| (long(m[0]) - 1.).abs() > 1e-3) {
                     beds += 1;
                     let deck = |t: &SideTrack| ((t.x + t.u) / 2. - bed[3][0]).hypot((t.z + t.v) / 2. - bed[3][2]) < 0.05;
                     if decks.iter().any(deck) {
@@ -79,8 +81,9 @@ fn side_tracks_lie_on_the_ground_and_join() {
                         floating.push((at.map(f64::round), low));
                     }
                 }
-                // The bright heads of the rails, without the overlap at both ends.
-                for [_, _, along, at] in placed(&model, Mat::CHROME).into_iter().filter(|m| (long(m[1]) - 0.018).abs() < 1e-4) {
+                // The bright heads of the rails, without the overlap at both ends. 레일은 길이만 늘인 모형이다.
+                let rail = |m: &Columns| [m[0], m[1]].iter().all(|v| (long(*v) - 1.).abs() < 1e-4);
+                for [_, _, along, at] in placed(&model, Mat::CHROME).into_iter().filter(rail) {
                     let share = 0.5 * (1. - 0.04 / long(along));
                     let normal = [along[2], -along[0]].map(|v| v / along[0].hypot(along[2]));
                     for sign in [-share, share] {
@@ -184,7 +187,11 @@ fn the_mains_run_on_into_the_mapped_tracks_north_of_namyeong() {
                 });
                 let step = near.fold(f64::INFINITY, f64::min);
                 if step > 0.05 {
-                    failed.push(format!("{key} {dir} {side}: 턱 {step:.2} m"));
+                    // 까닭을 알 수 있게 가까운 끝들을 끝에서 앞으로, 옆으로, 위로 잰 거리로 적는다.
+                    let ends = rows.iter().flat_map(|s| [([s.x, s.z], s.y), ([s.u, s.v], s.h)]);
+                    let mut ends: Vec<[f64; 3]> = ends.map(|([a, b], y)| [(a - x) * dx + (b - z) * dz, (b - z) * dx - (a - x) * dz, y + 0.593 - rail]).collect();
+                    ends.sort_by(|p, q| p[0].hypot(p[1] - 2. * side).total_cmp(&q[0].hypot(q[1] - 2. * side)));
+                    failed.push(format!("{key} {dir} {side} [{x:.1}, {z:.1}] 방향 [{dx:.3}, {dz:.3}]: 턱 {step:.2} m, 가까운 끝 {:.2?}", &ends[..ends.len().min(5)]));
                 }
             }
         }

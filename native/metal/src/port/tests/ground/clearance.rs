@@ -500,7 +500,9 @@ impl<'a> Ride<'a> {
             land.sidetracks(&b, cell);
             let model = b.finish();
             let heads = model.draws.iter().filter(|o| o.material == Mat::CHROME).flat_map(|o| &o.instances);
-            let ends = heads.map(|i| i.columns.map(|c| c.map(f64::from))).filter(|m| (m[1][1].abs() - 0.018).abs() < 2e-3);
+            // 옆 선로의 레일은 길이만 늘인 모형이다.
+            let whole = |v: [f64; 3]| (v.iter().map(|x| x * x).sum::<f64>().sqrt() - 1.).abs() < 1e-4;
+            let ends = heads.map(|i| i.columns.map(|c| c.map(f64::from))).filter(|m| whole(m[0]) && whole(m[1]));
             let list = ends.map(|m| {
                 let ([u, _, v], [x, _, z]) = (m[2], m[3]);
                 [x - u / 2., z - v / 2., x + u / 2., z + v / 2.]
