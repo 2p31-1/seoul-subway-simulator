@@ -741,7 +741,7 @@ pub fn running_rail(b: &Batch, a: f64, z: f64, x: f64, x0: Axis, korean: bool, b
 }
 /// `running_rail`과 같지만 비스듬히 엇갈리는 선로에서도 궤간을 지킨다. 침목은 `askew::sleeper`로 놓는다.
 /// `unlisted`는 옮기는 목록에 없는 본선이다(`mains_unlisted`).
-fn leaning_rail(b: &Batch, a: f64, z: f64, x: f64, x0: Axis, unlisted: bool) {
+pub fn leaning_rail(b: &Batch, a: f64, z: f64, x: f64, x0: Axis, unlisted: bool) {
     if askew::squeezed(b, x0, a, z, unlisted) {
         let shift = |d: f64| askew::rail(b, x0, a, z, d, x)[0];
         let stretch = |d: f64| askew::rail(b, x0, a, z, d, x)[1];

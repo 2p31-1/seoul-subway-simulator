@@ -177,9 +177,11 @@ fn close(a: Row, b: Row) -> bool {
     let ends = |r: Row| [[r[0], r[1]], [r[2], r[3]]];
     ends(a).into_iter().any(|p| away(p, b)) || ends(b).into_iter().any(|p| away(p, a))
 }
-/// `own`의 침목과 이어서 겹칠 수 있는 토막들: 가까운 토막과, 거기서 다시 가까운 토막.
+/// `own`의 침목과 이어서 겹칠 수 있는 토막들: 가까운 토막과, 거기서 다시 가까운 토막. 한 바퀴에 옆 선로 하나를 건너므로, 다섯
+/// 선로가 이어 겹치는 데서 양 끝이 서로를 보려면 네 바퀴가 든다. 셋이던 때는 긴 침목이 넷째 선로에서 끝나고, 거기에 맡기고
+/// 물러난 다섯째 선로에는 침목이 없었다.
 pub fn around(own: Row, rows: &[Row]) -> Vec<Row> {
-    const ROUNDS: usize = 3;
+    const ROUNDS: usize = 4;
     let mut out = vec![own];
     let mut from = 0;
     for _ in 0..ROUNDS {
@@ -560,6 +562,18 @@ mod tests {
         let kept: Vec<_> = ties[..3].iter().flatten().collect();
         assert!(kept.len() == 1 && js::abs(kept[0][1] - kept[0][0] - 4. - 2. * TIE) < 1e-9, "{ties:?}");
         assert_eq!(ties[3], Some([-TIE, TIE]));
+    }
+    /// 다섯이 이어 겹쳐도 가장자리의 선로가 다섯을 모두 받친다.
+    #[test]
+    fn a_chain_of_five_roads_shares_one_tie() {
+        let rows = [50., 52., 54., 56., 58.].map(|z| [10., z, 28., z]);
+        let straight = |row: Row| Road { row, curve: Curve::new([[row[0], row[1]], [row[2], row[3]]], [out(row, 0), out(row, 1)]), rise: [3.; 2] };
+        let ties = rows.map(|row| {
+            let others: Vec<Road> = around(row, &rows).into_iter().map(straight).collect();
+            tie(&straight(row), 0.5, &others)
+        });
+        let kept: Vec<_> = ties.iter().flatten().collect();
+        assert!(kept.len() == 1 && js::abs(kept[0][1] - kept[0][0] - 8. - 2. * TIE) < 1e-9, "{ties:?}");
     }
     /// 남영 북쪽의 완행 장면에서 배경 선로로 놓이는 경부 본선 둘과 X자 건넘선 두 갈래. 거의 남북으로 뻗은 네 선로가 저마다 다른
     /// 쪽으로 물러나지 않고, 어느 자리에서나 긴 침목 하나가 넷을 모두 받친다.

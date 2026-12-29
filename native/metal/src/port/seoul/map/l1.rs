@@ -4028,6 +4028,24 @@ mod tests {
             assert!(seen.contains_key(part), "{part}: {seen:?}");
         }
     }
+    /// 영등포의 구내 모형이 끝나는 자리의 안팎에서 본선 두 선로와, 신길 쪽에서 본선에 합쳐진 5번이 이어진다. 상행 본선은 신길 쪽
+    /// 끝에서 0.18 m 튀었다.
+    #[test]
+    fn the_mains_do_not_step_where_the_yard_of_yeongdeungpo_ends() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [c, _] = db.trunk("K1");
+        let d = c.stations.iter().find(|s| s.stop.code == "139").unwrap().d;
+        for end in [-475., 475.] {
+            let roads = |t: f64| {
+                let ([a, b], [_, call]) = (main_line(&c, d + t), calling_line(&c, d + t));
+                [a, b, call]
+            };
+            let (p, q) = (roads(end - 0.01), roads(end + 0.01));
+            for (name, (p, q)) in ["본선 하행", "본선 상행", "5번에 서는 상행"].into_iter().zip(p.into_iter().zip(q)) {
+                assert!((p - q).abs() < 0.02, "{end:+} m의 {name}: {p:.3} {q:.3}");
+            }
+        }
+    }
     /// 노량진~신도림의 옆 선로는 구내 모형의 배치와 끊김 없이 이어지고 서로 닿지 않는다.
     #[test]
     fn the_open_roads_meet_the_yards() {

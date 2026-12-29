@@ -8,6 +8,7 @@ use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::seoul::map::l1::{reference, seen, six};
 use crate::material::{mat, Mat, WEB_LOOK};
+use crate::scene::askew;
 use crate::scene::ballast::{TrackBeds, ballast, concrete_tie, line_one_sleeper};
 use crate::scene::catenary::{double_cantilever, drop_pairs, strung, supports_on, suspension};
 use crate::scene::geometry::{tint, Batch, Sweep, HALF, P, PI, WHITE};
@@ -24,7 +25,7 @@ use crate::scene::guro_links::exposed;
 use crate::scene::yeongdeungpo_front;
 use crate::scene::yeongdeungpo_tracks::{Siding, road, sidings, station_metre};
 use crate::scene::verge;
-use crate::scene::way::{interval, running_rail};
+use crate::scene::way::{interval, leaning_rail, running_rail};
 use std::sync::Arc;
 
 const SANS: Stack = &["sans-serif"];
@@ -61,8 +62,10 @@ pub fn yeongdeungpo_layout(c: &Course, st: &Platform, d: f64) -> [f64; ROADS] {
     // 9번은 신도림 쪽에서 475 m부터 지도의 측선이 된다. 그 측선은 본선 하행에서 7.5 m 떨어져 있다.
     // 웹의 모습과 신길 쪽에서는 7번과 8번의 간격을 늘린 자리다.
     let last = if !WEB_LOOK && d > st.d { main - 7.5 } else { back + (main - back) * (own[8] - own[6]) / (own[7] - own[6]) };
-    // Roads 5 and 6 lie where OSM has them.
-    let knots = [(own[1], own[1]), (own[2], up), (own[3], down), (own[4], own[4]), (own[5], own[5]), (own[6], back), (own[7], main), (own[8], last)];
+    // Roads 5 and 6 lie where OSM has them. 신길 쪽에서는 둘 다 7번에 합쳐진 뒤라 7번과 함께 옮긴다. 세 선로의 자리가 같으면 앞의 것이
+    // 쓰여, 7번이 구내의 끝(475 m)에서 지도의 본선에 0.18 m 못 미치고 상행 본선의 레일이 거기서 한 번에 튀었다.
+    let [fifth, sixth] = if d < st.d { [back; 2] } else { [own[4], own[5]] };
+    let knots = [(own[1], own[1]), (own[2], up), (own[3], down), (own[4], fifth), (own[5], sixth), (own[6], back), (own[7], main), (own[8], last)];
     own.map(|x| {
         let i = knots[1..knots.len() - 1].iter().filter(|k| x < k.0).count();
         let ((a, p), (b, q)) = (knots[i], knots[i + 1]);
@@ -244,8 +247,12 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
         // 지붕 밖에서는 줄기가 그리는 선로(way.rs)와 같은 자갈과 체결구를 쓴다. 지붕 밑의 그늘과, 옆으로 30 m보다
         // 멀어 체결구가 보이지 않는 선로는 자갈의 띠만 놓는다.
         let open = [u, (u + v) / 2., v].iter().all(|d| shade(*d) > 0.999 && js::abs(axis(*d)) < 30.);
+        // 5번과 6번처럼 옮기는 목록(l1.rs의 `yard_places`)에 없는 선로는 이웃 선로들을 옮긴 몫의 사이에서 줄거나 늘어, 5번의 궤간이
+        // 0.09 m까지 좁아졌다. 가운데는 그대로 두고 두 레일을 땅에서 잰 궤간에 놓는다.
+        let loose = askew::squeezed(b, axis, u, v, true);
         if open {
-            TrackBeds::new(b, u, v, 1., axis).lay(axis, |x| *x);
+            let beds = TrackBeds::new(b, u, v, 1., axis);
+            if loose { beds.lay_true(axis, |x| *x) } else { beds.lay(axis, |x| *x) }
         } else {
             b.sweep_with(
                 stone,
@@ -261,7 +268,7 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
         let mut sleeper = |d: f64, _: f64| {
             let parts = exposed([-1.235, 1.235], &beside(d));
             if open && parts[..] == [[-1.235, 1.235]] {
-                line_one_sleeper(b, d, axis(d), 0., g);
+                if loose { askew::true_sleeper(b, u, v, d, axis, g) } else { line_one_sleeper(b, d, axis(d), 0., g) }
                 return;
             }
             // 분기기에서는 옆 선로의 침목이 덮지 않는 몫만 남는다. 윗면은 온전한 침목과 같은 높이다.
@@ -271,7 +278,7 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
         };
         interval(u, v, 0.625, &mut sleeper, 0.);
         for q in [-g, g] {
-            running_rail(b, u, v, q, axis, true, true);
+            if loose { leaning_rail(b, u, v, q, axis, true) } else { running_rail(b, u, v, q, axis, true, true) }
         }
         let taut = |d: f64| strung(c, d, axis);
         for h in if wired { &[5.2, 5.96][..] } else { &[] } {
