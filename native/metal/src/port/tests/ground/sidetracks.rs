@@ -1397,13 +1397,14 @@ fn the_sidings_at_geumcheon_run_from_switch_to_switch() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
-/// 신내기지의 두 인입선은 본선에서 갈라진다. 땅이 본선보다 2.5 m 낮아 이음이 빠지고, 두 선로가 갈림에서 40 m와 66 m쯤 떨어진 맨땅에서 끝났다.
-/// 자리는 지도에서 갈라진 뒤의 마디다.
+/// 신내기지의 세 인입선은 본선에서 갈라진다. 앞의 둘은 땅이 본선보다 2.5 m 낮아 이음이 빠지고, 두 선로가 갈림에서 40 m와 66 m쯤 떨어진 맨땅에서 끝났다.
+/// 셋째는 승강장 옆에서 통째로 숨었다. 자리는 지도에서 갈라진 뒤의 마디다.
 #[test]
 fn the_depot_leads_at_sinnae_reach_the_main() {
     use seoul_port::scene::yard_joins::join_offset;
     use seoul_port::seoul::trunk::scenery;
-    const LEADS: [(&str, [f64; 2]); 2] = [("378591432", [10980., -5250.]), ("837543067", [10977.7, -5248.9])];
+    const LEADS: [(&str, [f64; 2]); 3] =
+        [("378591432", [10980., -5250.]), ("837543067", [10977.7, -5248.9]), ("864037260", [11065.6, -5207.5])];
     /// 이음의 곡선은 지도의 마디를 이은 선에서 조금 벗어난다.
     const OFF: f64 = 0.6;
     const LEVEL: f64 = 0.3;
@@ -1431,6 +1432,73 @@ fn the_depot_leads_at_sinnae_reach_the_main() {
             if gap > 0.05 || join.rise.iter().any(|y| y.abs() > LEVEL) {
                 failed.push(format!("{name} {dir:+}: 끝에서 선로와 {gap:.2} m, 높이 차 {:.2?}", join.rise));
             }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// 신내의 셋째 인입선(OSM 864037260)은 본선에서 갈라진 데부터 승강장 옆을 지나 기지까지 끊기지 않고, 거기 선 열차는 승강장 지붕의
+/// 기둥에 닿지 않는다. 전에는 본선의 여유에 걸려 갈림에서 승강장 너머까지 비어 있었다.
+#[test]
+fn the_third_depot_lead_at_sinnae_passes_the_platform() {
+    use seoul_port::scene::yard_joins::join_offset;
+    use seoul_port::seoul::trunk::scenery;
+    const LEAD: [[f64; 2]; 7] =
+        [[11056., -5211.4], [11065.6, -5207.5], [11131.5, -5181.8], [11216.8, -5147.6], [11269.4, -5126.1], [11293.1, -5117.7], [11357.5, -5092.3]];
+    /// 그린 선로는 지도의 마디를 이은 선에서 조금 벗어난다.
+    const OFF: f64 = 0.6;
+    /// 본선에서 기둥의 바깥 면까지(stations/sinnae.rs `open_side`)와 차체의 반너비.
+    const PIER: f64 = 3.2;
+    const BODY: f64 = 1.56;
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, land) = land("K6", dir);
+        let c = scenery(&c).course;
+        let st = c.stations.iter().find(|s| s.stop.code == "648").unwrap();
+        let cells = || (43..=46).flat_map(|i| (-22..=-20).map(move |j| (i, j)));
+        let mut drawn: Vec<[f64; 4]> = cells().flat_map(|cell| land.background_tracks(cell)).map(|t| [t.x, t.z, t.u, t.v]).collect();
+        for join in cells().flat_map(|cell| land.joins(&c, cell, st.d)) {
+            let (first, last) = (join.points[0][0], join.points[join.points.len() - 1][0]);
+            let steps = ((last - first) / 2.).ceil();
+            let at = |k: f64| {
+                let d = first + (last - first) * k / steps;
+                let p = c.place(d, join_offset(&join, d) * c.layout_sign(d), 0.);
+                [p.x, p.z]
+            };
+            drawn.extend((0..).map(f64::from).take_while(|k| *k < steps).map(|k| [at(k)[0], at(k)[1], at(k + 1.)[0], at(k + 1.)[1]]));
+        }
+        let away = |x: f64, z: f64| {
+            let off = |[a, b, u, v]: &[f64; 4]| {
+                let (dx, dz) = (u - a, v - b);
+                let t = (((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
+                (a + t * dx - x).hypot(b + t * dz - z)
+            };
+            drawn.iter().map(off).fold(f64::INFINITY, f64::min)
+        };
+        let (mut looked, mut bare, mut room) = (0, vec![], f64::INFINITY);
+        for w in LEAD.windows(2) {
+            let ([a, b], [u, v]) = (w[0], w[1]);
+            let steps = (u - a).hypot(v - b).ceil();
+            for k in (0..).map(f64::from).take_while(|k| *k < steps) {
+                let (x, z) = (a + (u - a) * k / steps, b + (v - b) * k / steps);
+                looked += 1;
+                if away(x, z) > OFF {
+                    bare.push([x, z]);
+                }
+                let (d, q) = cross_section(&c, x, z, st.d);
+                if (d - st.d).abs() < st.half {
+                    room = room.min(q.abs() - PIER - BODY);
+                }
+            }
+        }
+        println!("{dir:+}: {looked}곳 가운데 빈 곳 {}, 차체와 기둥 사이 {room:.2} m", bare.len());
+        assert!(looked > 300, "본 곳이 {looked}뿐이다");
+        if let (Some(p), Some(q)) = (bare.first(), bare.last()) {
+            failed.push(format!("{dir:+}: 빈 곳 {}, {p:.1?}~{q:.1?}", bare.len()));
+        }
+        // 0.3 m는 차체가 흔들리는 몫을 어림한 것이다.
+        if room < 0.3 {
+            failed.push(format!("{dir:+}: 차체와 기둥 사이 {room:.2} m"));
         }
     }
     assert!(failed.is_empty(), "{failed:#?}");

@@ -561,6 +561,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     if on && key == "K7" && labels[if down { 0 } else { labels.len() - 1 }].code == "709" {
         super::map::jangam::extend(&mut path, down);
     }
+    if on && key == "K6" && labels[if down { labels.len() - 1 } else { 0 }].code == "648" {
+        super::map::sinnae::extend(&mut path, down);
+    }
     if key == "K1G"
         && let Some(sindorim) = find("140")
         && sindorim > 0

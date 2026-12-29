@@ -94,6 +94,7 @@ use crate::model::Model;
 use crate::seoul::city::{read, unzip};
 use crate::seoul::cover::Cover;
 use crate::seoul::pack;
+use crate::seoul::track_spacing::shared_route;
 use crate::seoul::trunk::trunk_roads;
 use rayon::prelude::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -1593,6 +1594,21 @@ fn between_shoulders(most: f64) -> impl Iterator<Item = f64> {
 struct BridgeLevels(Mutex<HashMap<usize, Arc<Vec<Option<[f64; 2]>>>>>, Mutex<HashMap<(usize, usize), Option<f64>>>);
 /// 본선의 여유 안이라 숨긴 조각의 까닭. 이음은 이 까닭으로 빈 가지에서만 새로 시작한다.
 const BARRED: &str = "본선에 걸림";
+/// 신내에서 두 방향이 한 선로를 쓰는 구간의, 승강장 반대쪽에 있는 칸인가. 셋째 인입선(OSM 864037260)이 여기서 본선의 5.2~6.5 m 옆을
+/// 지난다. 두 선로가 갈라져 있는 봉화산 쪽의 칸은 이음이 그리므로 전과 같이 숨긴다. 승강장 쪽에서 갈라지는 유치선은 지도에서 승강장의
+/// 끝을 지나, 열면 맨땅에서 시작한다.
+fn beside_sinnae(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
+    /// 칸의 가운데가 분기점에서 이만큼 앞이어도 본다. 그 앞의 칸은 접촉한계 안이다.
+    const FORK: f64 = 10.;
+    /// 본선의 여유(`past_ends`, 180 m)가 끝나는 데까지.
+    const PAST: f64 = 200.;
+    let at = || c.stations.iter().find(|s| s.stop.code == "648");
+    c.line.code == "K6" && at().is_some_and(|st| {
+        // 노선이 끝난 너머라 `on_course`로는 찾지 못한다.
+        let [d, q] = from_course(c, (x + u) / 2., (z + v) / 2., st.d);
+        js::abs(d - st.d) < PAST && shared_route(c, d, FORK) && q * st.side < 0.
+    })
+}
 impl SeoulLand {
     pub fn new(course: &Arc<Course>, data: &Arc<LandData>, envelope: &Arc<Clearance>) -> Arc<Self> {
         let c = &**course;
@@ -2047,17 +2063,18 @@ impl SeoulLand {
         let near = || self.envelope.floor(cx, cz, wide, js::hypot(&[dx, dz]), -js::atan2(dx, dz)) != f64::NEG_INFINITY;
         !on_suwon_main(&self.course, [x, z, u, v]) && near() && !self.runs_beside([x, z, u, v])
     }
-    /// 1호선의 본선과 나란한 따로 된 측선인가. 구내의 선로는 4~5 m 사이로 놓이는데, 여유(5.8 m)로만 가리면 본선 바로 옆의 측선이
+    /// 1호선이나 신내의 본선과 나란한 따로 된 측선인가. 구내의 선로는 4~5 m 사이로 놓이는데, 여유(5.8 m)로만 가리면 본선 바로 옆의 측선이
     /// 수백 m씩 빠졌다(천안 OSM 624255511, 사진 52847). 더 가까운 칸은 분기기의 것이라 이음이 그린다. 본선은 다른 모형이 그리기도
     /// 하므로 지도에 측선으로 적힌 것과 어느 노선도 달리지 않는 화물 지선만 본다. 선로들 사이의 측선(천안 OSM 624255495)은 이음이
-    /// 가까운 선로에 붙이는 곳에서만 그리고, 다른 노선은 살펴보지 않았다.
+    /// 가까운 선로에 붙이는 곳에서만 그린다. 다른 노선은 신내의 셋째 인입선(`beside_sinnae`)만 살펴보았다.
     fn runs_beside(&self, row: [f64; 4]) -> bool {
         /// 접촉한계: 두 선로의 열차가 서로 닿지 않는 사이.
         const CONTACT: f64 = 3.55;
         #[derive(Default)]
         struct Seen(Mutex<HashMap<[u64; 4], bool>>);
         let c = &*self.course;
-        if WEB_LOOK || !c.line.code.starts_with("K1") {
+        let first = c.line.code.starts_with("K1");
+        if WEB_LOOK || !first && c.line.code != "K6" {
             return false;
         }
         let (key, seen) = (row.map(f64::to_bits), c.memo.peek(Seen::default));
@@ -2077,7 +2094,8 @@ impl SeoulLand {
                 on_course(c, x, z).is_some_and(|[d, q]| incheon_spur(c, d).is_some_and(|spur| js::abs(q - spur) < CONTACT))
             })
         };
-        let beside = self.envelope.apart(row, CONTACT) && !near_loop(c, row, CONTACT) && side_way(row) && joined() && !modelled();
+        let own = || if first { !near_loop(c, row, CONTACT) && joined() && !modelled() } else { beside_sinnae(c, row) };
+        let beside = self.envelope.apart(row, CONTACT) && side_way(row) && own();
         seen.0.lock().unwrap().insert(key, beside);
         beside
     }
