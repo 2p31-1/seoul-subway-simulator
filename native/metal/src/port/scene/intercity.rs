@@ -2198,14 +2198,22 @@ mod tests {
             let booked = journey.is_some();
             let journey = journey.unwrap_or_else(|| plan(&c, None));
             let st = c.stations.iter().find(|s| s.stop.code == "P144").unwrap().d;
-            // 장면에 그려진 두 선로. 갈림에서 떨어진 400 m부터 어귀까지다. 급행과 구로에서 떠나는 완행도 줄기의 장면을 본다.
+            // 장면에 그려진 두 선로. 갈림의 바로 앞인 400 m부터 어귀까지다. 급행과 구로에서 떠나는 완행도 줄기의 장면을 본다.
             let [shown, _] = data.trunk(if c.line.code == "K1D" { "K1D" } else { "K1S" });
             let from = shown.stations.iter().find(|s| s.stop.code == "P144").unwrap().d + 400.;
             let rails: Vec<Vec<[f64; 3]>> = other_roads(&shown)
                 .filter(|(i, [a, z])| line_code(&shown, *i) == Some("K1G") && *a < from + 200. && from + 200. < *z)
-                .map(|(i, [_, z])| {
+                .map(|(i, [a, z])| {
+                    // 연결선의 레일은 본선에서 벗어난 자리(하행 420 m, 상행 433 m쯤)에서 시작하고, 그 앞에서는 본선의 레일이 그 길이다.
+                    // `other_axis`는 표의 앞에서도 첫 값을 주므로, 거기서 읽으면 레일이 없는 자리와 견주게 된다.
+                    let mains = |d: f64| [[siding_at(&shown, d), 0.], [far_siding_at(&shown, d), shown.beside(d)]];
+                    let first = other_axis(&shown, i, a);
+                    let [near, far] = mains(a).map(|[x, _]| js::abs(x - first));
+                    assert!(js::min(near, far) < 0.15, "{label}: 본선에서 {near:.2}, {far:.2} m 떨어져 시작함");
+                    let main = usize::from(far < near);
                     let point = |d: f64| {
-                        let p = shown.place(d, other_axis(&shown, i, d) * shown.layout_sign(d), rise(&shown, i, d));
+                        let [x, y] = if d < a { mains(d)[main] } else { [other_axis(&shown, i, d), rise(&shown, i, d)] };
+                        let p = shown.place(d, x * shown.layout_sign(d), y);
                         [p.x, p.y, p.z]
                     };
                     js::upto(from, z, 1.).chain([z]).map(point).collect()

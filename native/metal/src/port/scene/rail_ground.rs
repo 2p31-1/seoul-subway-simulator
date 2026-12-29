@@ -1219,6 +1219,22 @@ fn shade_askew(b: &Batch, d: f64, l: f64, centre: Axis, width: Axis) -> bool {
     true
 }
 
+/// 교각에 얹힌 가로보의 두 끝을 `d`의 가운데에서 잰 거리. 상판이 벌어지거나 좁아지는 곳에서는 앞뒤 모서리까지 상판의 안에 들게
+/// 물린다. 아산의 북쪽에서는 한쪽 모서리가 상판의 밖으로 0.26 m까지 나와 있었다.
+fn head_ends(d: f64, centre: Axis, width: Axis) -> [f64; 2] {
+    /// 상판의 가장자리에서 물린 거리와, 가로보의 앞뒤 길이(2.2 m)의 반.
+    const INSIDE: f64 = 0.18;
+    const ALONG: f64 = 1.1;
+    /// 이보다 적게 어긋나는 곳은 그대로 둔다.
+    const SLACK: f64 = 0.01;
+    let (x, half) = (centre(d), width(d) * 0.5 - INSIDE);
+    let end = |side: f64| {
+        let least = js::min_of([-ALONG, ALONG].map(|s| side * (centre(d + s) - x) + width(d + s) * 0.5 - INSIDE));
+        if WEB_LOOK || half - least < SLACK { half } else { least }
+    };
+    [-end(-1.), end(1.)]
+}
+
 pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: bool, platform: Option<&Platform>) {
     let c = &*b.course;
     let centre = |d: f64| (left(d) + right(d)) * 0.5;
@@ -1342,8 +1358,9 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         // A crosshead beside the steps stops short of their openings.
         let reach = if js::truthy(hall) { 8.2 } else { 11. };
         let room = steps.as_ref().filter(|(at, _)| (d - at).abs() < reach).map_or(f64::INFINITY, |(_, holes)| holes[1][0] - 0.1);
-        let lo = js::max(-room, posts.first().map_or(-half, |at| js::min(-half, at - 1.7)));
-        let hi = js::min(room, posts.last().map_or(half, |at| js::max(half, at + 1.7)));
+        let [left_end, right_end] = if platform.is_none() { head_ends(d, &centre, &width) } else { [-half, half] };
+        let lo = js::max(-room, posts.first().map_or(left_end, |at| js::min(left_end, at - 1.7)));
+        let hi = js::min(room, posts.last().map_or(right_end, |at| js::max(right_end, at + 1.7)));
         let under_hall = platform.is_some_and(|p| js::truthy(hall) && (d - p.d).abs() < hall);
         let ceiling = if under_hall { if suspended && !shed { HALL_BASE } else { -4.90 } } else { -1.53 };
         // South of Gangmae a wide crosshead spans the two roads of the Seoul Station trains. It lies within
