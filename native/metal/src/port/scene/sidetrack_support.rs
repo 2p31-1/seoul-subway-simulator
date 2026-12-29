@@ -4,6 +4,8 @@ use super::clearance::Adjacent;
 use super::geometry::Batch;
 use super::geumjeong::gyeongbu_rail;
 use super::land::{Surface, Yards};
+use super::other_lines::partners;
+use super::pits::platforms;
 use super::split_side::split_aprons;
 use super::way::{gap_at, side_roads};
 use super::wide_yards::four_aprons;
@@ -87,6 +89,9 @@ pub fn wire_fed([x, z, u, v]: [f64; 4]) -> bool {
 // swept space of the player's roads. No mast stands on them.
 pub fn on_platform(c: &Course, x: f64, z: f64) -> bool {
     let room = 0.4;
+    if !WEB_LOOK && on_partner_platform(c, x, z, room) {
+        return true;
+    }
     c.stations.iter().any(|st| {
         let reach = st.half + room;
         let (p, q) = (x - st.stop.x, z - st.stop.y);
@@ -114,6 +119,25 @@ pub fn on_platform(c: &Course, x: f64, z: f64) -> bool {
         let roads = || [0., gap_at(c, d)].into_iter().chain(side_roads(c, d));
         let out = if st.layout.as_deref() == Some("side") { st.edge + st.width.unwrap_or(0.) + room } else { 0. };
         v > js::min_of(roads()) - out && v < js::max_of(roads()) + out
+    })
+}
+
+/// 함께 짓는 옆 노선의 승강장(`partners`) 위인가. 광운대에서는 측선 425374187이 망우선 승강장에 붙어 있어, 1호선 장면에서
+/// 그 계단에 자갈 바닥이 덮이고 전주가 섰다.
+fn on_partner_platform(c: &Course, x: f64, z: f64, room: f64) -> bool {
+    // 두 노선의 정차점은 한 역에서 이만큼까지 떨어져 있을 수 있다(광운대 약 73 m).
+    const APART: f64 = 300.;
+    c.stations.iter().filter(|st| js::hypot(&[x - st.stop.x, z - st.stop.y]) < APART).any(|st| {
+        partners(c, &st.stop.name).into_iter().filter(|(_, at)| at.outside && !at.absent).any(|(o, at)| {
+            let mut d = at.d;
+            let mut f = o.frame(d);
+            for _ in 0..3 {
+                d += (x - f.x) * f.dx + (z - f.z) * f.dz;
+                f = o.frame(d);
+            }
+            let v = f.flat((z - f.z) * f.dx - (x - f.x) * f.dz) * o.layout_sign(d);
+            js::abs(d - at.d) < at.half + room && platforms(o, at).iter().any(|[l, r]| v > l - room && v < r + room)
+        })
     })
 }
 

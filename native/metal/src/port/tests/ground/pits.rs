@@ -241,6 +241,8 @@ fn nothing_covers_the_stairs_of_gwangun() {
     const NAME: &str = "광운대";
     /// 토막 하나의 길이. 앱이 선로를 짓는 단위다.
     const SECTION: f64 = 60.;
+    /// 정차점에서 살피는 거리. 두 노선의 정차점은 약 73 m 떨어져 있어, 60 m로는 상대 노선의 계단을 보지 못했다.
+    const AROUND: f64 = 160.;
     /// 가운데 참 때문에 디딤판이 두 끝을 이은 선에서 벗어나는 높이.
     const LANDING: f64 = 0.35;
     /// 발치 너머 통로의 길이와, 거기서 비어 있어야 하는 높이.
@@ -279,13 +281,13 @@ fn nothing_covers_the_stairs_of_gwangun() {
         }
         let here = c.frame(st.d);
         let near = |t: &[[f64; 3]; 3]| {
-            let apart = |k: usize, m: f64| t.iter().all(|p| p[k] < m - 60.) || t.iter().all(|p| p[k] > m + 60.);
+            let apart = |k: usize, m: f64| t.iter().all(|p| p[k] < m - AROUND) || t.iter().all(|p| p[k] > m + AROUND);
             !apart(0, here.x) && !apart(2, here.z)
         };
         let mut parts: Vec<(&str, Vec<[[f64; 3]; 3]>)> = vec![];
         let mut put = |what: &'static str, list: Vec<[[f64; 3]; 3]>| parts.push((what, list.into_iter().filter(|t| near(t)).collect()));
         let tiles: std::collections::BTreeSet<_> =
-            [-60., 60.].iter().flat_map(|a| [-60., 60.].map(|b| (((here.x + a) / SIZE).floor() as i32, ((here.z + b) / SIZE).floor() as i32))).collect();
+            [-AROUND, AROUND].iter().flat_map(|a| [-AROUND, AROUND].map(|b| (((here.x + a) / SIZE).floor() as i32, ((here.z + b) / SIZE).floor() as i32))).collect();
         for tile in tiles {
             let (mesh, middle) = (land.surface.mesh(tile), [tile.0, tile.1].map(|k| (f64::from(k) + 0.5) * SIZE));
             let corner = |i: u32| {
@@ -295,8 +297,8 @@ fn nothing_covers_the_stairs_of_gwangun() {
             put("땅", mesh.indices.as_chunks::<3>().0.iter().map(|t| t.map(corner)).collect());
         }
         let whole = |built: Built| built.0.into_iter().map(|t| t.map(|p| p.map(f64::from))).collect::<Vec<_>>();
-        let first = ((st.d - 60.).max(0.) / SECTION).floor() as usize;
-        for i in (first..).take_while(|i| *i as f64 * SECTION < (st.d + 60.).min(c.length)) {
+        let first = ((st.d - AROUND).max(0.) / SECTION).floor() as usize;
+        for i in (first..).take_while(|i| *i as f64 * SECTION < (st.d + AROUND).min(c.length)) {
             let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
             put("선로", whole(Built::new(&track_section(&c, &kit, a, z).model)));
         }
