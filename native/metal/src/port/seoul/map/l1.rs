@@ -563,6 +563,9 @@ const DUJEONG_LOOPS: [&[Pair]; 2] = [
 ];
 /// 두정의 구내가 끝나고 상행이 저만의 노반으로 떠나는 자리와, 다시 하행 옆에 닿는 자리. 역에서 하행으로 잰 거리다.
 const DUJEONG_SOUTH: Pair = [300., 1190.];
+/// 상행 쪽 대피선의 표를 그 끝 너머로 읽는 거리. 끝의 단면과 바로 뒤의 표본 둘이 끝값을 읽는다. 배경 선로가 여유에 걸려도
+/// 이어받는 14 m(`loop_rows::after_passing`)보다 짧아야 한다.
+const DUJEONG_PAST: f64 = 4.;
 /// 두 선로가 저마다의 노반에 놓이는 두정 남쪽인가.
 pub fn own_decks(c: &Course, d: f64) -> bool {
     let (c, d) = under(c, d).unwrap_or_else(|| c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d))));
@@ -1751,7 +1754,13 @@ fn refuge(c: &Course, d: f64, up: bool) -> Option<f64> {
     let st = c.nearest(d);
     if st.stop.code == "P168" && c.line.code == "K1S" {
         // 두 섬의 바깥에 완행이 서므로 대피선은 완행의 안쪽에 있다.
-        return Some(-along_table(DUJEONG_LOOPS[usize::from(up)], (d - st.d) * c.dir));
+        let t = (d - st.d) * c.dir;
+        // 상행 쪽의 표는 0으로 끝나지 않는다. 끝값을 그대로 두면 줄기가 그리지 않는 대피선이 천안과의 가운데까지 이어지는 것으로
+        // 보여, 거기 있는 경부1선의 상행과 대피선을 배경 선로에서도 숨겼다.
+        if up && t > DUJEONG_SOUTH[0] + DUJEONG_PAST {
+            return Some(0.);
+        }
+        return Some(-along_table(DUJEONG_LOOPS[usize::from(up)], t));
     }
     let loops = loops_of(st)?;
     let (t, road, hall) = ((d - st.d) * c.dir, usize::from(up), loops.hall(st.half));

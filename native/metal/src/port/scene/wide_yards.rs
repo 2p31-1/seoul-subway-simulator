@@ -43,22 +43,35 @@ const BYEONGJEOM: &[&[f64]] = &[
     &[117.5, 14.2, 19.3],
 ];
 /// 두정의 섬 사이에서 하행 쪽 대피선과 경부 본선 사이를 달리는 측선(OSM 624334366). 양옆과 3.3~5.3 m 떨어져 본선의
-/// 여유 안이지만 실제로 있는 선로라, 지도의 자리에 그대로 놓는다. 두 끝은 대피선에 붙는다.
+/// 여유 안이지만 실제로 있는 선로라, 지도의 자리에 그대로 놓는다. 북쪽 끝은 하행 쪽 대피선에서, 남쪽 끝은 옆의 측선에서 갈라진다.
 const DUJEONG_MIDDLE: [P2; 8] = [
     [15070., 80713.1], [15075.4, 80773.1], [15086.5, 80872.], [15097.9, 81004.], [15103.8, 81096.4], [15112.6, 81214.4], [15129., 81449.6],
     [15140.1, 81625.6],
 ];
-/// 대피선에서 3 m 넘게 떨어진 두 끝의 z. 그 너머는 분기기라 갈라지는 선로가 그린다.
-const DUJEONG_APART: P2 = [80748., 81592.];
+/// 그대로 놓는 두 끝의 z. 북쪽은 대피선에서 갈라지는 첫 칸부터다. 줄기는 거기서 대피선만 그리므로 갈라지는 쪽을 빼면 측선이
+/// 대피선에서 3.7 m 떨어진 데서 시작한다. 대피선 위에 온전히 놓이는 칸은 `loop_row`가 가린다. 남쪽 끝의 너머는 여유 밖이다.
+const DUJEONG_APART: P2 = [80713.1, 81592.];
+/// 하행 쪽 대피선이 건넘선(OSM 624334359)으로 완행에 돌아가는 분기에서, 남쪽으로 곧게 가는 측선(770547913). 대피선에서 갈라져
+/// 여유를 벗어나는 데까지 약 60 m다.
+const DUJEONG_STRAIGHT: [P2; 2] = [[15129.8, 81403.8], [15135.5, 81482.9]];
+/// 두정의 상행 쪽 대피선이 줄기의 끝에서 경부1선의 상행으로 가는 길(OSM 571156272). 상행의 완행과 4.8~6.5 m 떨어져 나란하다.
+/// 두 열차가 닿지 않는 간격이지만 배경 선로를 가리는 여유(5.77 m)보다 좁아, 지도의 자리에 그대로 놓는다. 북쪽은 줄기가 그리므로
+/// `after_passing`이 이어받는 칸부터이고, 남쪽은 여유를 벗어나는 데까지다.
+const DUJEONG_LEAVING: [P2; 3] = [[15120.5, 81524.6], [15132.8, 81691.2], [15135., 81716.3]];
 type P2 = [f64; 2];
-fn on_dujeong_middle([x, z, u, v]: [f64; 4]) -> bool {
+/// 조각의 두 끝이 모두 이 꺾은선 위인가. 꺾은선은 z가 커지는 차례다.
+fn on_path(path: &[P2], [x, z, u, v]: [f64; 4]) -> bool {
     let on = |x: f64, z: f64| {
-        z > DUJEONG_APART[0] - 0.1 && z < DUJEONG_APART[1] + 0.1 && DUJEONG_MIDDLE.windows(2).any(|w| {
+        path.windows(2).any(|w| {
             let t = (z - w[0][1]) / (w[1][1] - w[0][1]);
-            (0. ..=1.).contains(&t) && js::abs(w[0][0] + (w[1][0] - w[0][0]) * t - x) < 0.3
+            (-0.01..=1.01).contains(&t) && js::abs(w[0][0] + (w[1][0] - w[0][0]) * t - x) < 0.3
         })
     };
     on(x, z) && on(u, v)
+}
+fn on_dujeong_middle(row: [f64; 4]) -> bool {
+    let apart = |z: f64| z > DUJEONG_APART[0] - 0.1 && z < DUJEONG_APART[1] + 0.1;
+    apart(row[1]) && apart(row[3]) && on_path(&DUJEONG_MIDDLE, row)
 }
 struct Plan {
     roads: &'static [&'static [f64]],
@@ -400,7 +413,7 @@ pub fn wide_row(c: &Course, row: [f64; 4]) -> Option<([f64; 4], bool)> {
         return four_row(c, row, plan, &at);
     }
     let plan = at.plan?;
-    if at.st.stop.code == "P168" && on_dujeong_middle(row) {
+    if at.st.stop.code == "P168" && (on_dujeong_middle(row) || on_path(&DUJEONG_LEAVING, row) || on_path(&DUJEONG_STRAIGHT, row)) {
         return Some((row, true));
     }
     if at.st.stop.code == "P155" && at.t > LAST && at.t < JOINED {

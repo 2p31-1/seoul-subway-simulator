@@ -211,6 +211,64 @@ fn the_mains_run_on_into_the_mapped_tracks_north_of_namyeong() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 두정에서 줄기가 그리지 않는 선로를 배경 선로가 틈 없이 그린다. 남쪽에서 이어받는 경부1선의 상행과 상행 쪽 대피선, 하행 쪽
+/// 대피선에서 갈라지는 두 측선이다. 지도의 마디를 따라 1 m마다 그려진 조각을 찾고, 1 m 넘게 비면 그 자리의 조각을 숨긴 까닭을
+/// 적는다.
+#[test]
+fn the_tracks_run_on_without_a_gap_at_dujeong() {
+    // OSM 624334357과 1205424184, 571156272, 624334366, 770547913의 마디다. 앞의 둘은 줄기가 끝나고 10 m쯤 뒤부터, 뒤의 둘은
+    // 대피선에서 갈라지는 첫 칸의 끝부터다.
+    const ROADS: [(&str, &[[f64; 2]]); 4] = [
+        ("경부1선 상행", &[[15126.13, 81541.3], [15136.78, 81690.7], [15142.28, 81769.33], [15157.82, 81999.48], [15165.63, 82140.44]]),
+        ("상행 쪽 대피선", &[[15121.72, 81541.3], [15132.75, 81691.18], [15135.05, 81716.32], [15142.28, 81769.33]]),
+        ("가운데 측선", &[[15071.4, 80728.1], [15075.4, 80773.1], [15086.5, 80872.], [15097.9, 81004.]]),
+        ("곧게 가는 측선", &[[15130.9, 81419.7], [15135.5, 81482.9], [15142., 81566.8], [15140.1, 81625.6], [15143.4, 81654.4]]),
+    ];
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, land) = land("K1S", dir);
+        let mut rows = vec![];
+        for cell in (58..=62).flat_map(|i| (322..=331).map(move |j| (i, j))) {
+            rows.extend(land.background_tracks(cell).into_iter().map(|t| [t.x, t.z, t.u, t.v]));
+        }
+        let away = |x: f64, z: f64| {
+            let off = |[a, b, u, v]: &[f64; 4]| {
+                let (dx, dz) = (u - a, v - b);
+                let t = (((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
+                (a + t * dx - x).hypot(b + t * dz - z)
+            };
+            rows.iter().map(off).fold(f64::INFINITY, f64::min)
+        };
+        for (name, road) in ROADS {
+            let (mut looked, mut bare) = (0, vec![]);
+            for w in road.windows(2) {
+                let ([a, b], [u, v]) = (w[0], w[1]);
+                let steps = (u - a).hypot(v - b).ceil();
+                for k in (0..).map(f64::from).take_while(|k| *k < steps) {
+                    let (x, z) = (a + (u - a) * k / steps, b + (v - b) * k / steps);
+                    looked += 1;
+                    if away(x, z) > 0.5 {
+                        bare.push([x, z]);
+                    }
+                }
+            }
+            println!("{dir:+} {name}: {looked}곳 가운데 빈 곳 {}", bare.len());
+            assert!(looked > 150, "{name}: 본 곳이 {looked}뿐이다");
+            if bare.len() > 1 {
+                let near = (0..).map(|i| f64::from(i) * 10.).take_while(|d| *d < c.length);
+                let near = near.min_by(|p, q| (c.frame(*p).z - bare[0][1]).abs().total_cmp(&(c.frame(*q).z - bare[0][1]).abs())).unwrap();
+                // 빈 곳에 놓였어야 할 지도 조각과 숨긴 까닭.
+                let all = (58..=62).flat_map(|i| (322..=331).map(move |j| (i, j))).filter_map(|cell| land.data.yards.get(&cell)).flatten();
+                for r in all.filter(|r| bare.iter().any(|[x, z]| ((r[0] + r[2]) / 2. - x).hypot((r[1] + r[3]) / 2. - z) < 0.8)) {
+                    println!("  조각 {r:.1?}: {:?}", land.why_cut(&c, r[0], r[1], near));
+                }
+                failed.push(format!("{dir:+} {name}: 빈 곳 {}, {:.0?}~{:.0?}", bare.len(), bare[0], bare[bare.len() - 1]));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
 /// 지도의 조각이 장면이 그리는 대피선이나 바깥 본선 위에 한 번 더 놓이지 않는다. 두 선형은 1 m쯤
 /// 어긋나므로 겹치면 레일이 두 벌로 보인다.
 #[test]

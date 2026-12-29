@@ -295,6 +295,30 @@ pub fn join_offset(join: &Join, d: f64) -> f64 {
 fn span(j: &Join) -> [f64; 2] {
     [j.points[0][0], j.points[j.points.len() - 1][0]]
 }
+/// `all`의 `k`번째 이음이 스스로 그리는 구간. 이음은 측선의 끝마다 본선까지 따로 찾으므로, 지도에서 한 선로로 모인 측선들은
+/// 그 마디부터 같은 길을 저마다 지난다. 모두 그리면 앞의 꺾임에 따라 곡선이 0.2 m까지 달라 레일이 두 벌이 된다(천안 북쪽의
+/// OSM 624334406). 모인 뒤는 전선이 있는 것, 그다음 긴 것 하나만 그린다.
+pub fn own_part(all: &[Join], k: usize) -> [f64; 2] {
+    /// 같은 마디로 볼 거리.
+    const SAME: f64 = 0.05;
+    let join = &all[k];
+    let rank = |j: &Join| (j.wired, span(j)[1] - span(j)[0], span(j)[0]);
+    let same = |p: &[f64; 2], q: &[f64; 2]| js::abs(p[0] - q[0]) < SAME && js::abs(p[1] - q[1]) < SAME;
+    let [mut from, mut to] = span(join);
+    for o in all.iter().filter(|o| o.side == join.side && rank(o) > rank(join)) {
+        let (p, q) = (&join.points, &o.points);
+        let head = p.iter().zip(q).take_while(|(a, b)| same(a, b)).count();
+        let tail = p.iter().rev().zip(q.iter().rev()).take_while(|(a, b)| same(a, b)).count();
+        // 마디 하나만 같으면 거기서 만날 뿐이고, 함께 지나는 구간은 없다.
+        if head > 1 {
+            from = js::max(from, p[head - 1][0]);
+        }
+        if tail > 1 {
+            to = js::min(to, p[p.len() - tail][0]);
+        }
+    }
+    [from, to]
+}
 
 // Where the 2 km from reach on comes closest to the middle of a tile. The
 // answers must not depend on which section asks first.
@@ -526,9 +550,11 @@ fn broadened(j: &Join, d: f64) -> f64 {
 }
 pub fn draw_joins(b: &Batch, a: f64, z: f64) {
     let c = b.course.clone();
-    for join in joins_between(&c, a, z) {
+    let all = joins_between(&c, a, z);
+    let parts: Vec<_> = (0..all.len()).map(|k| own_part(&all, k)).collect();
+    for (join, [open, shut]) in all.into_iter().zip(parts) {
         let [first, last] = span(&join);
-        let (from, to) = (js::max(a, first), js::min(z, last));
+        let (from, to) = (js::max(a, open), js::min(z, shut));
         if to - from < 0.05 {
             continue;
         }
@@ -642,7 +668,7 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
             let yaw = js::atan((x(d + 0.3) - x(d - 0.3)) / 0.6);
             b.box_r(Mat::SLEEPER, d, q, -0.2445 + rise(d), 2.47, 0.18, 0.26, 0x8c857a, -yaw, 0., 0.);
         }
-        if let Some([toe, heel]) = switch_of(&join, &road).filter(|[toe, _]| !WEB_LOOK && (a..z).contains(toe)) {
+        if let Some([toe, heel]) = switch_of(&join, &road).filter(|[toe, _]| !WEB_LOOK && (a..z).contains(toe) && (open..=shut).contains(toe)) {
             junction(b, toe, heel, &road, &x);
         }
         if let Some(k) = far_of(&c, &join) {
@@ -693,6 +719,21 @@ mod tests {
             join.merges = false;
             assert!(switch_of(&join, &|_| road).is_none());
         }
+    }
+
+    /// 한 선로로 모인 두 이음은 모이는 마디까지만 저마다 그리고, 그 뒤는 하나만 그린다. 빠지는 구간은 없다.
+    #[test]
+    fn sidings_that_come_together_are_drawn_once_from_there() {
+        let join = |points: &[[f64; 2]], meets| Join { points: points.to_vec(), rise: [0.; 2], side: 1., merges: true, meets, wired: true, decks: vec![] };
+        let long = join(&[[0., 12.], [40., 9.], [70., 8.], [100., 4.]], [true, false]);
+        let short = join(&[[20., 14.], [40.01, 9.], [70., 8.01], [100., 4.]], [true, false]);
+        let apart = join(&[[10., 20.], [60., 15.], [100., 4.]], [true, false]);
+        let all = [short.clone(), long.clone(), apart];
+        assert_eq!([0, 1, 2].map(|k| own_part(&all, k)), [[20., 40.01], [0., 100.], [10., 100.]]);
+        // 본선에서 갈라져 나가는 쪽도 같다. 전선이 있는 것이 긴 것보다 먼저다.
+        let back = |j: &Join| join(&j.points.iter().rev().map(|[d, x]| [-d, *x]).collect::<Vec<_>>(), [false, true]);
+        let bare = Join { wired: false, ..back(&long) };
+        assert_eq!([0, 1].map(|k| own_part(&[bare.clone(), back(&short)], k)), [[-40., 0.], [-100., -20.]]);
     }
 
     /// 측선에 이어지는 끝에서만 자갈이 넓어지고, 본선에 올라타는 끝은 그대로다.
