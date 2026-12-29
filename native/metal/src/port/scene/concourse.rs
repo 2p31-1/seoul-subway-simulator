@@ -1390,6 +1390,8 @@ struct Prints {
     /// Over stairs that lead to one platform only: the opposite one, then the train's own.
     each: Option<[Mat; 2]>,
     out: Mat,
+    /// 개찰구를 등지고 오르는 계단의 꼭대기에 거는 나가는 곳. 화살표가 왼쪽과 오른쪽이다.
+    back: Option<[Mat; 2]>,
     booth: Mat,
     machine: Mat,
     office: Mat,
@@ -1456,7 +1458,7 @@ pub fn platform_pair(c: &Course, st: &Platform) -> [Option<u32>; 2] {
     [other.filter(|n| Some(*n) != own), own]
 }
 /// `turn` is set in a hall that lies towards the start of the line.
-fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool, ways: Option<Ways>) -> Prints {
+fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool, ways: Option<Ways>, facing: bool) -> Prints {
     const INK: &str = "#1c2024";
     let c = &*b.course;
     let line = &c.line;
@@ -1716,7 +1718,7 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool, ways: Optio
         })
     });
     let list = exit_numbers(c, st);
-    let out = sign(&format!("{id} out"), 1024., 96., &|p| {
+    let way_out = |name: &str, to: f64| sign(&format!("{id} {name}"), 1024., 96., &|p| {
         let ink = if nine { "#ffc91c" } else { INK };
         let dark = nine || late && !super::stations::k8_end::white_way_out(code) || amber;
         if board.is_some() {
@@ -1746,8 +1748,10 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool, ways: Optio
             }
             write(p, e, x, 50., pitch * 0.66, pitch * 0.74, if board.is_some() { &way } else { INK }, 700);
         }
-        arrow(p, 984., 48., 30., 0., if dark && !(list.is_empty() && late) { "#fff" } else { ink });
+        arrow(p, 984., 48., 30., to, if dark && !(list.is_empty() && late) { "#fff" } else { ink });
     });
+    let out = way_out("out", 0.);
+    let back = facing.then(|| [way_out("out left", -HALF), way_out("out right", HALF)]);
     let booth = sign(&format!("{id} booth"), 512., 64., &|p| {
         rect(p, "#eef1ef", 0., 0., 512., 64.);
         disc(p, "#2b4f9e", 120., 32., 24.);
@@ -1857,7 +1861,7 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool, ways: Optio
             }
         })
     });
-    Prints { tracks, gates, each, out, booth, machine, office, guide }
+    Prints { tracks, gates, each, out, back, booth, machine, office, guide }
 }
 
 /// Kinds of housing on Line 9. Most first-stage gates have grey bodies with
@@ -2185,7 +2189,7 @@ pub fn gate_line(b: &Batch, st: &Platform, labels: &Signs, [gate, out]: [f64; 2]
         turn: false,
         bars: false,
     });
-    let print = hall_signs(b, st, &Shades::default(), out < 0., None);
+    let print = hall_signs(b, st, &Shades::default(), out < 0., None, false);
     let middle = (x0 + x1) / 2.;
     // Each side reads its own board: blue to the trains, yellow to the way out.
     for (side, key, w, h) in [(out, print.gates, 6.4, 0.4), (-out, print.out, 4.6, 0.43)] {
@@ -2637,7 +2641,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let top = y + hall.high.unwrap_or(ROOM);
     let facing = rail.and_then(|r| r.cladding).or(paint.cladding).unwrap_or(finish.wall);
     let (key, pitch) = (facing.material(), facing.pitch());
-    let mut print = hall_signs(b, st, shades, hall.turn.is_some(), hall_ways(&b.course, st, hall));
+    let mut print = hall_signs(b, st, shades, hall.turn.is_some(), hall_ways(&b.course, st, hall), hall.opposite().is_some());
     // Whether the stairs of the train's own platform, those nearest its track,
     // lie to the right of the others as seen from outside the gates.
     let track = if hall.turn.is_some() { left + right } else { 0. };
@@ -2847,10 +2851,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let plan = hall_plan(code, id).filter(|_| paint.garden.is_none());
     let bays = hall_bays(hall, plan.as_deref());
     // Whether `half` on both sides of `d` is free on the left or right wall.
-    // 마주 보는 계단이 있으면 두 구멍과 그 꼭대기 앞의 벽도 비워 둔다.
-    let shut = opposite.map(|[r0, r1]| [[w0 - 0.2, w1 + 1.2], [r0 - 1.2, r1 + 0.2]]);
+    // 마주 보는 계단이 있으면 두 구멍과 그 사이의 벽도 비워 둔다.
+    let shut = opposite.map(|[_, r1]| [w0 - 0.2, r1 + 0.2]);
     let bare = |d: f64, half: f64, side: usize| {
-        bays[side].iter().all(|bay| d + half < bay.u || d - half > bay.v) && shut.iter().flatten().all(|&[u, v]| d + half < u || d - half > v)
+        bays[side].iter().all(|bay| d + half < bay.u || d - half > bay.v) && shut.iter().all(|&[u, v]| d + half < u || d - half > v)
     };
     // Walls with a black skirting and a stripe of the line colour.
     for (i, (x, s)) in [(left, 1.), (right, -1.)].into_iter().enumerate() {
@@ -3327,7 +3331,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         let own = print.each.filter(|_| open.is_none()).map_or(print.tracks, |each| each[usize::from(!leads_across(&b.course, st, hall, x))]);
         b.face(change.unwrap_or(own), w1 + 0.578, x, y + 2.45, 3.2, 0.2, PI, WHITE, 0.);
         if let Some([r0, _]) = rear {
-            hang(r0 - 0.5, x, y + 2.45, 3.2, 0.3, None, Some(print.out));
+            // 마주 보는 둘째 계단은 개찰구를 등지고 오른다. 옆으로 돌아 나가는 쪽을 가리킨다.
+            let hand = -turned_sign(&b.course, hall.turned(), r0);
+            let out = print.back.map_or(print.out, |back| back[usize::from((lane - x) * hand > 0.)]);
+            hang(r0 - 0.5, x, y + 2.45, 3.2, 0.3, None, Some(out));
             b.face(own, r0 - 0.578, x, y + 2.45, 3.2, 0.2, 0., WHITE, 0.);
         }
     }

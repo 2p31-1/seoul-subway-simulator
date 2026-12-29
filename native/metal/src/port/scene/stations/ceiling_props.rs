@@ -33,6 +33,8 @@ pub struct Aisle<'a> {
     pub spots: bool,
     /// The shape of the cameras where a photograph shows another than the barrel.
     pub eye: Option<Eye>,
+    /// 천장을 나누어 그릴 때 온 승강장의 두 끝.
+    pub whole: Option<[f64; 2]>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -94,10 +96,14 @@ fn places(r: &Aisle, open: impl Fn(f64, f64, f64) -> bool) -> Vec<(Prop, [f64; 2
     let row = r.lamps.iter().map(|x| js::abs(x - r.edge)).fold(w, js::min);
     let steps = js::floor((r.centre - r.a - 1.) / 8.4);
     let first = r.centre - steps * 8.4;
+    // 천장을 나누어 그려도 차례는 온 승강장의 끝에서 센다.
+    let last = r.whole.map_or(steps, |[a, _]| js::floor((r.centre - a - 1.) / 8.4));
     // Round lights stand where the rest would, so all of it moves on by half.
     let turn = if r.spots { 1.4 } else { 0. };
     for (i, o) in js::upto(first, r.z, 8.4).map(|o| o + turn).enumerate() {
-        let even = i % 2 == 0;
+        // Counted from the middle, so that trains of both directions find the same ones.
+        let k = i as f64 - steps;
+        let even = (k + last).rem_euclid(2.) == 0.;
         // Outlets fill gaps in the lamp row (Gasan), intakes stand between that
         // row and the doors (Cheonho). A row without gaps leaves only the latter.
         let gap = [o + 1.4, r.edge - r.s * row];
@@ -109,9 +115,7 @@ fn places(r: &Aisle, open: impl Fn(f64, f64, f64) -> bool) -> Vec<(Prop, [f64; 2
         out.push((Prop::Speaker, [o + 4.2, at(0.6)]));
         out.push((Prop::Detector, [o + 7., at(0.32)]));
         out.push((Prop::Detector, [o + 1.4, at(0.86)]));
-        // Counted from the middle, so that trains of both directions find the same ones.
-        let k = i as f64 - steps;
-        if k.rem_euclid(3.) == 1. && k < steps {
+        if k.rem_euclid(3.) == 1. && k < last {
             let x = r.edge - r.s * js::max(0.95, r.rim + 0.15);
             out.push((Prop::Camera(if even { 1. } else { -1. }), [o + 4.2, x]));
         }
@@ -229,6 +233,7 @@ mod tests {
                         vented: false,
                         spots,
                         eye: None,
+                        whole: None,
                     };
                     let hole = |d: f64, _: f64, m: f64| d > 180. - m && d < 190. + m;
                     let all = places(&r, hole);
@@ -275,6 +280,7 @@ mod tests {
                 vented: false,
                 spots: false,
                 eye: None,
+                whole: None,
             };
             let all: Vec<(f64, f64)> = places(&r, |_, _, _| false)
                 .into_iter()
@@ -289,5 +295,22 @@ mod tests {
             }
         }
         assert!(seen > 20, "{seen}");
+    }
+    /// 천장을 가운데 가까이에서 나누어 그려도 카메라는 나누지 않은 승강장과 같다.
+    #[test]
+    fn a_parted_ceiling_keeps_its_cameras() {
+        for half in [81., 85., 92., 101.] {
+            let lamps = [-3.];
+            let cameras = |a: f64, z: f64, whole: Option<[f64; 2]>| -> Vec<(i64, Prop)> {
+                let r = Aisle { a, z, centre: 300., edge: -2., back: -7., s: 1., rim: 1.02, post: 3.1, lamps: &lamps, pitch: 2.8, vented: false, spots: false, eye: None, whole };
+                let all = places(&r, |_, _, _| false).into_iter().filter(|(prop, _)| matches!(prop, Prop::Camera(_)));
+                all.map(|(prop, at)| ((at[0] * 1000.).round() as i64, prop)).collect()
+            };
+            let ends = [300. - half, 300. + half];
+            for middle in [302.2, 303.] {
+                let parted = [cameras(ends[0], middle, Some(ends)), cameras(middle, ends[1], Some(ends))].concat();
+                assert_eq!(parted, cameras(ends[0], ends[1], None), "{half} {middle}");
+            }
+        }
     }
 }

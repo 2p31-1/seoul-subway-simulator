@@ -1489,6 +1489,7 @@ impl Room<'_> {
             vented: !gold_line,
             spots: false,
             eye: eye_of(&b.course.line.code, &st.stop.code),
+            whole: None,
         };
         ceiling_props(b, &aisle, level, |d, x, m| {
             let u = (x - edge) * s;

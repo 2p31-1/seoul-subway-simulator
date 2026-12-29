@@ -803,7 +803,7 @@ fn siding_at(c: &Course, d: f64) -> f64 {
     if between_islands(c.nearest(d)) { way::gap_at(c, d) } else { way::siding_at(c, d) }
 }
 /// 승강장마다 서로 반대로 오르는 계단이 둘인 상대식 역에서, 두 계단의 가운데가 역의 가운데보다 앞선 거리.
-/// 하남시청(18783과 42814), 산곡(6659와 31915), 삼산체육관(5838과 31210). 거리는 추정이다. 실제의 두 계단은 더 멀지만
+/// 하남시청(18783과 42814), 산곡(6659와 44409), 삼산체육관(5838과 53899). 거리는 추정이다. 실제의 두 계단은 더 멀지만
 /// 여기서는 의자(18.8 m) 앞에 발치를 두고, 삼산체육관은 16.45 m에서 좁아지는 승강장 앞에 둔다.
 fn two_flights(code: &str, stop: &str) -> Option<f64> {
     match (code, stop) {
@@ -4946,10 +4946,11 @@ impl Core {
                 });
                 let doors = if form.door_lamps { self.door_centres() } else { vec![] };
                 let split = parts.len() > 1;
+                let whole = split.then_some([a, z]);
                 for ([a, z], well) in parts {
                     let openings = well.map(|well| Openings { well, spans: holes.to_vec() });
                     let doors: Vec<f64> = doors.iter().copied().filter(|d| !split || (a..z).contains(d)).collect();
-                    form_ceiling(b, form, &Room { a, z, f: self.floor, y, d: st.d, wall, far_wall, gap, aprons, side: s, single: self.single, mixed: self.mixed, dir, doors: &doors, row: self.finish.is_some_and(|p| p.row == Some(Row::Single)), ceiling, walls, glow, lights, columns, stairs, openings });
+                    form_ceiling(b, form, &Room { a, z, f: self.floor, y, d: st.d, wall, far_wall, gap, aprons, side: s, single: self.single, mixed: self.mixed, dir, doors: &doors, row: self.finish.is_some_and(|p| p.row == Some(Row::Single)), ceiling, walls, glow, lights, columns, stairs, openings, whole });
                 }
             }
             let mesh = survey.mesh == Some(true);

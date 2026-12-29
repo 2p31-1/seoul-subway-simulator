@@ -1631,6 +1631,12 @@ pub struct Room<'a> {
     /// Foot of the stairs along the platform, their axis and their width.
     pub stairs: [f64; 3],
     pub openings: Option<Openings>,
+    /// 천장을 나누어 그릴 때 온 승강장의 두 끝.
+    pub whole: Option<[f64; 2]>,
+}
+/// 등의 줄이 두 끝에서 물러나는 길이. 벽에서는 1 m이고, 천장을 나눈 사이에서는 줄이 그대로 이어진다.
+fn lamp_insets(a: f64, z: f64, whole: Option<[f64; 2]>) -> [f64; 2] {
+    [a, z].map(|d| if whole.is_some_and(|[from, to]| d > from && d < to) { 0. } else { 1. })
 }
 /// Holes where flights go on through the slab, instead of the one above the
 /// stairs: their reach along the track and the sides of each.
@@ -1877,8 +1883,9 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
         panel => bright(panel.unwrap_or(r.ceiling)),
     };
     let inner = form.inner.map_or(panel, bright);
+    let [near, far] = lamp_insets(a, z, r.whole);
     let lamps = |step: f64, lamp: &dyn Fn(f64)| {
-        for d in js::upto(r.d - js::floor((r.d - a - 1.) / step) * step, z - 1., step) {
+        for d in js::upto(r.d - js::floor((r.d - a - near) / step) * step, z - far, step) {
             lamp(d);
         }
     };
@@ -2779,7 +2786,7 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                 let post = if !centre { form.row.unwrap_or(2.35) } else if r.row { w / 2. } else { 2.5 };
                 let aisles = if centre { vec![(left, mid, -1.), (right, mid, 1.)] } else { vec![(edge, back, s)] };
                 for (edge, back, s) in aisles {
-                    let row = Aisle { a, z, centre: r.d, edge, back, s, rim, post, lamps: &rows, pitch: if line { 0.1 } else { form.lamp_pitch }, vented: form.vents.is_some(), spots: form.spots, eye };
+                    let row = Aisle { a, z, centre: r.d, edge, back, s, rim, post, lamps: &rows, pitch: if line { 0.1 } else { form.lamp_pitch }, vented: form.vents.is_some(), spots: form.spots, eye, whole: r.whole };
                     ceiling_props(b, &row, |x| h + lift(x), in_well);
                 }
             }
@@ -4086,6 +4093,27 @@ mod pier_tests {
             assert!((0.34..=0.6).contains(&thick) && pitch - long > 4.);
         }
         assert_eq!(pier_size("K3", false, 4.3), [0.34, 0.66, 5.6]);
+    }
+}
+
+#[cfg(test)]
+mod lamp_tests {
+    use super::*;
+
+    /// 마주 보는 두 계단 사이에서 천장을 나누어도 등의 줄은 나누지 않은 줄과 같다.
+    #[test]
+    fn a_parted_ceiling_keeps_its_row_of_lamps() {
+        let row = |a: f64, z: f64, whole: Option<[f64; 2]>, step: f64| -> Vec<i64> {
+            let [near, far] = lamp_insets(a, z, whole);
+            js::upto(-js::floor((-a - near) / step) * step, z - far, step).map(|d| (d * 1000.).round() as i64).collect()
+        };
+        for middle in [2.2, 3.] {
+            for step in [1.4, 2.8, 5.6] {
+                let whole = Some([-82., 82.]);
+                let parted = [row(-82., middle, whole, step), row(middle, 82., whole, step)].concat();
+                assert_eq!(parted, row(-82., 82., None, step), "{middle} {step}");
+            }
+        }
     }
 }
 

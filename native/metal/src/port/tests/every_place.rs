@@ -15,7 +15,7 @@ use seoul_port::course::Course;
 use seoul_port::geom::{Vector3, v3};
 use seoul_port::lines::Network;
 use seoul_port::material::{Material, Param, kind_name, mat, program_key};
-use seoul_port::scene::concourse::{hall_ways, platform_pair, station_hall, wide_gate};
+use seoul_port::scene::concourse::{hall_ways, platform_pair, station_hall};
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::hall_places::{facing, hall_places, spot};
 use seoul_port::scene::land::{Land, Surface};
@@ -696,7 +696,7 @@ fn two_flights_face_each_other_inside_the_gates() {
                 continue;
             };
             let floor = c.line.train.floor - 0.026;
-            let lane = wide_gate(c, st, &hall);
+            let lane = seoul_port::scene::concourse::wide_gate(c, st, &hall);
             for (i, flight) in hall.flights.iter().enumerate() {
                 let at = |d: f64, x: f64, y: f64| hall.place(c, d, x, y);
                 let feet = [flight.d - 1.4, 2. * middle - flight.d + 1.4].map(|d| at(d, flight.x, floor));
