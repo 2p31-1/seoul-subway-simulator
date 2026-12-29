@@ -3,6 +3,8 @@
 //! that is not drawn, or not there, passes them.
 use super::geometry::Batch;
 use super::gyeongwon_river::gyeongwon_crossings;
+use super::ground_walls;
+use super::guro_yard::wall_road_at;
 use super::gyeongwon_yard::spur_beside;
 use super::off_tracks::ROOM;
 use super::open_concrete::OPEN;
@@ -11,8 +13,9 @@ use super::pieces::{Piece, pieces};
 use super::props::placing::platform::ends_decks::opened;
 use super::rail_signals::places::rails;
 use super::road_rail::level_openings;
+use super::seongsu::{Screen, screen_at};
 use super::stations::neighbour::open_parts;
-use super::verge::{Barrier, barriers, open_fence, route_barriers, stands_at};
+use super::verge::{Barrier, barriers, open_fence, route_barriers, stands_at, stands_beside};
 use super::way::{common, outer_axis, track_section};
 use super::yeongdeungpo::{outer_line, outer_runs};
 use crate::course::{Course, Frame, Platform};
@@ -21,6 +24,7 @@ use crate::js;
 use crate::material::{Mat, Surfaces, WEB_LOOK, mat};
 use crate::model::{Model, Shape};
 use crate::seoul::city;
+use crate::seoul::map::own_decks;
 use crate::seoul::network::{Database, ROUTES, departure};
 use crate::seoul::noise::SECTIONS;
 use crate::seoul::trunk::Home;
@@ -136,13 +140,58 @@ fn faces(lines: &[Line]) -> Vec<[f64; 2]> {
     out
 }
 
+/// Where a wall is meant to stand: its line, its lowest and highest point, and the road that it
+/// stands beside.
+#[derive(Clone, Copy)]
+struct Spot {
+    x: f64,
+    reach: [f64; 2],
+    outer: f64,
+}
+/// The yards draw the walls of the tables on lines of their own: at Seongsu beside the outer of the
+/// four roads, south of Sindorim beside the outermost road of the yard. Everywhere else a wall
+/// stands beside the outer road of the course.
+fn spot(c: &Course, run: &Barrier, side: f64, d: f64) -> Spot {
+    if let Some(Screen { x, reach, road, .. }) = screen_at(c, run, side, d) {
+        return Spot { x, reach, outer: road };
+    }
+    let outer: f64 = wall_road_at(c, d, side).unwrap_or_else(|| outer_axis(c, d, side));
+    let (x, reach) = stands_beside(c, run, side, d, outer);
+    Spot { x, reach, outer }
+}
+/// The roads at `d` with the height of their rails. West of Seongsu the branch goes down until its
+/// trains pass under the deck that carries the walls of the mains.
+fn roads_at(c: &Course, run: &Barrier, side: f64, d: f64) -> Vec<[f64; 2]> {
+    let four = screen_at(c, run, side, d).map(|s| s.roads);
+    let level = |x: f64| {
+        let near = four.iter().flatten().filter(|r| (r[0] - x).abs() < 1.0_f64);
+        near.min_by(|p, q| (p[0] - x).abs().total_cmp(&(q[0] - x).abs())).map_or(0.0_f64, |r| r[1])
+    };
+    rails(c, d).into_iter().map(|x| [x, level(x)]).chain(four.iter().flatten().copied()).collect()
+}
+/// Where the masts of the wires stand on the map. They have a base plate of one size
+/// (`catenary.rs`), and their footing comes up to 0.59 m above the rail. They stand between the
+/// track and the wall and are no part of it.
+fn masts(all: &[Piece]) -> Vec<[f64; 2]> {
+    const PLATE: [f64; 3] = [0.62, 0.09, 0.6];
+    let plate = |p: &&Piece| {
+        let Some([x, _, z]) = p.origin else { return false };
+        let [low, high] = p.levels();
+        let wide: f64 = p.points.iter().map(|q| (q.x - x).hypot(q.z - z)).fold(0.0_f64, f64::max);
+        p.draw.material == Mat::BASE
+            && (high - low - PLATE[1]).abs() < 0.002_f64
+            && (wide - PLATE[0].hypot(PLATE[2]) / 2.0_f64).abs() < 0.005_f64
+    };
+    all.iter().filter(plate).filter_map(|p| p.origin).map(|[x, _, z]| [x, z]).collect()
+}
+
 /// What is wrong with one wall in one cross section: the kind and the numbers.
 type Fault = (&'static str, String);
 fn look(c: &Course, run: &Barrier, side: f64, d: f64, all: &[Piece]) -> Vec<Fault> {
-    look_at(c, run, side, d, stands_at(c, run, side, d), all)
+    look_at(c, run, side, d, spot(c, run, side, d), all)
 }
-/// The same for a wall whose line and whose lowest and highest point are given.
-fn look_at(c: &Course, run: &Barrier, side: f64, d: f64, (x, [low, high]): (f64, [f64; 2]), all: &[Piece]) -> Vec<Fault> {
+/// The same for a wall whose place is given.
+fn look_at(c: &Course, run: &Barrier, side: f64, d: f64, Spot { x, reach: [low, high], outer }: Spot, all: &[Piece]) -> Vec<Fault> {
     let mut out: Vec<Fault> = vec![];
     let lines = cut(c, all, d);
     // The plinth may go deep into the bank, and a wall on a cutting begins above the rail.
@@ -160,31 +209,41 @@ fn look_at(c: &Course, run: &Barrier, side: f64, d: f64, (x, [low, high]): (f64,
         out.push(("not at its place", format!("{found:.2} m high at {x:.2}, not {need:.2}, the nearest {near:.1?} m aside")));
     }
     // The other side of the track has its own walls, and the dividers between two tracks theirs.
-    let outer: f64 = outer_axis(c, d, side);
-    let axes = rails(c, d);
-    let nearest = |x: f64| axes.iter().map(|axis| (axis - x).abs()).fold(f64::INFINITY, f64::min);
+    let axes = roads_at(c, run, side, d);
+    // Not what stands under a deck. The foot of a wall on a cutting is higher than a train is low.
+    let least: f64 = low.min(BODY[0]);
+    // From the roads whose trains reach the height `y`.
+    let nearest = |x: f64, y: f64| {
+        let there = axes.iter().filter(|[_, up]| (BODY[0]..BODY[1]).contains(&(y - up)));
+        there.map(|[axis, _]| (axis - x).abs()).fold(f64::INFINITY, f64::min)
+    };
     let beside = |x0: f64| side * (x0 - outer) > 0.0_f64 && (x0 - x).abs() < 1.5_f64;
     let mut close: f64 = f64::INFINITY;
     for l in lines.iter().filter(|l| l.long) {
         for i in 0_i32..=4_i32 {
             let k: f64 = f64::from(i) / 4.0_f64;
             let [p, y] = [0_usize, 1_usize].map(|j| l.from[j] + (l.to[j] - l.from[j]) * k);
-            if beside(p) && (BODY[0]..BODY[1]).contains(&y) {
-                close = close.min(nearest(p));
+            if beside(p) && y > least {
+                close = close.min(nearest(p, y));
             }
         }
     }
     let (f, sign) = (c.frame(d), c.layout_sign(d));
-    // Its posts and heads are boxes that the plane may miss.
+    // Its posts and heads are boxes that the plane may miss. A mast reaches 0.3 m from its middle,
+    // and no wall stands as close as 0.4 m to one.
+    let masts = masts(all);
     for p in all {
         let Some([ox, oy, oz]) = p.origin else { continue };
+        if span(p) < 2.0_f64 && masts.iter().any(|[u, v]| (ox - u).hypot(oz - v) < 0.4_f64) {
+            continue;
+        }
         let [t, at, _] = place(&f, sign, &v3(ox, oy, oz));
         if t.abs() > 2.0_f64 || (at - x).abs() > 0.6_f64 || p.points.len() > 24_usize {
             continue;
         }
         for [_, q, y] in p.points.iter().map(|q| place(&f, sign, q)) {
-            if beside(q) && (BODY[0]..BODY[1]).contains(&y) {
-                close = close.min(nearest(q));
+            if beside(q) && y > least {
+                close = close.min(nearest(q, y));
             }
         }
     }
@@ -194,8 +253,16 @@ fn look_at(c: &Course, run: &Barrier, side: f64, d: f64, (x, [low, high]): (f64,
     }
     // A second wall. One that a closed wall before it hides from the trains does not count.
     let hidden = |[p, y]: [f64; 2]| side * (p - x) > 0.0_f64 && y <= high && !open_fence(run.style);
+    // The plain retaining wall gives way within a metre from the middle of one to the middle of the
+    // other (`ground_walls.rs`), so it is asked by its middle too, and not by the face on this side.
+    let plain: f64 = ground_walls::foot(c, d, 0_usize, own_decks(c, d), side);
+    let apart: bool = (plain - x).abs() >= PAIR && ground_walls::stands(c, d, 0_usize, side);
     let second = |f: &[f64; 2]| {
-        (OFF + 0.05_f64..PAIR).contains(&(f[0] - x).abs()) && f[1] > 0.05_f64 && side * (f[0] - outer) > 0.0_f64 && !hidden(*f)
+        (OFF + 0.05_f64..PAIR).contains(&(f[0] - x).abs())
+            && f[1] > 0.05_f64
+            && side * (f[0] - outer) > 0.0_f64
+            && !hidden(*f)
+            && !(apart && (f[0] - plain).abs() < 0.25_f64)
     };
     if let Some([p, y]) = faces(&lines).into_iter().filter(second).max_by(|p, q| p[1].total_cmp(&q[1])) {
         out.push(("two walls", format!("concrete up to {y:.2} m at {p:.2}, the wall at {x:.2}")));
@@ -204,7 +271,7 @@ fn look_at(c: &Course, run: &Barrier, side: f64, d: f64, (x, [low, high]): (f64,
 }
 /// What stands on the line of a wall at `d`, where a road crosses it.
 fn on_road(c: &Course, run: &Barrier, side: f64, d: f64, lines: &[Line]) -> Option<Fault> {
-    let x: f64 = stands_at(c, run, side, d).0;
+    let x: f64 = spot(c, run, side, d).x;
     let there = lines.iter().filter(|l| l.long).filter_map(|l| l.within([x - PAIR, x + PAIR]));
     let on = there.filter(|[low, high]| *high > BODY[0] && *low < BODY[1]).count();
     (on > 0_usize).then(|| ("on a road", format!("{on} faces at {x:.2}")))
@@ -220,16 +287,21 @@ fn station_model(c: &Course, d: f64) -> Option<&Platform> {
 fn meant(c: &Course, run: &Barrier, side: f64, d: f64) -> bool {
     let (a, z) = (d - 1.0_f64, d + 1.0_f64);
     let whole = |parts: &[(f64, f64)]| parts.iter().map(|(u, v)| v - u).sum::<f64>() > z - a - 0.01_f64;
+    // The walls at Seongsu have a place of their own and no openings.
+    if screen_at(c, run, side, d).is_some() {
+        return !c.tunnel(d);
+    }
+    // The yard south of Sindorim asks for its own openings only, not for the lines beside it.
+    let yard = wall_road_at(c, d, side).is_some();
     let edge: f64 = outer_axis(c, d, side) + side * 2.83_f64;
     // 성수 서쪽의 갈림 구조에서 지선의 장면은 본선의 표로 벽을 세운다(`screens_of_the_main`).
     let of_the_main = c.line.code == "K2S" && crate::seoul::seongsu::seongsu_cell(c, a, z).is_some();
     !c.tunnel(d)
         && !of_the_main
         && station_model(c, d).is_none()
-        && whole(&open_parts(c, [run.first, run.last], a, z, |d| stands_at(c, run, side, d).0))
+        && whole(&open_parts(c, [run.first, run.last], a, z, |d| spot(c, run, side, d).x))
         && opened(c, side, [a, z]).iter().map(|[u, v]| v - u).sum::<f64>() > z - a - 0.01_f64
-        && !line_beside(c, d, edge)
-        && !spur_beside(c, d, edge)
+        && (yard || !line_beside(c, d, edge) && !spur_beside(c, d, edge))
 }
 fn sides(run: &Barrier) -> Vec<f64> {
     if run.side == 0.0_f64 { vec![-1.0_f64, 1.0_f64] } else { vec![run.side] }
@@ -263,7 +335,7 @@ fn ask(c: &Course, [a, z]: [f64; 2], models: &[Model], found: &mut Found) {
         let top: f64 = SECTIONS.iter().find(|s| s.0 == run.style).unwrap().1.top;
         for d in js::through(from + 0.7_f64, to - 0.7_f64, STEP).filter(|d| !c.tunnel(*d)) {
             found.asked += 1;
-            let place = (outer_line(c, st, d), [0.0_f64, top]);
+            let place = Spot { x: outer_line(c, st, d), reach: [0.0_f64, top], outer: outer_axis(c, d, run.side) };
             let faults = look_at(c, &run, run.side, d, place, &all);
             found.faults.extend(faults.into_iter().map(|f| (d, run.style, run.side, f)));
         }
@@ -452,5 +524,46 @@ fn each_fault_is_seen() {
             assert_eq!(crossed(&[], mesh), None, "{dir} {mesh}");
             assert_eq!(crossed(&[1.5_f64], mesh), None, "{dir} {mesh}");
         }
+    }
+}
+
+/// Beside the yards a wall is asked for where the yard draws it. One that is missing there is a
+/// fault, and so is one on the line of the tables. A mast before the wall is none.
+#[test]
+fn a_missing_wall_beside_a_yard_is_seen() {
+    if WEB_LOOK {
+        return;
+    }
+    let kit = Surfaces::open();
+    for (line, style) in [("K2", "silver"), ("K2", "blue"), ("K1", "copedWall")] {
+        let c = course(line, 1.0_f64);
+        let runs = barriers(&c, 0.0_f64, c.length).into_iter().filter(|r| r.style == style);
+        let places = runs.flat_map(|r| sides(&r).into_iter().map(move |side| (r, side)));
+        let moved = |run: &Barrier, side: f64, d: f64| (spot(&c, run, side, d).x - stands_at(&c, run, side, d).0).abs() > 0.4_f64;
+        let mut found = places.flat_map(|(r, side)| js::through(r.a + 12.0_f64, r.z - 12.0_f64, 4.0_f64).map(move |d| (r, side, d)));
+        let Some((run, side, d)) = found.find(|(r, side, d)| moved(r, *side, *d) && meant(&c, r, *side, *d)) else {
+            panic!("{line} {style}: no wall beside the yard");
+        };
+        let Spot { x, reach: [_, high], .. } = spot(&c, &run, side, d);
+        let table: f64 = stands_at(&c, &run, side, d).0;
+        // A wall at each place, and the foot of a mast 0.53 m before the line of the wall.
+        let kinds = |walls: &[f64], mast: bool| -> Vec<&'static str> {
+            let b = Batch::new(&c, &kit, "walls");
+            for at in walls {
+                b.box_(Mat::CEMENT, d, *at, (high - 1.0_f64) / 2.0_f64, 0.1_f64, high + 1.0_f64, 6.0_f64, 0xffffff_u32);
+            }
+            if mast {
+                let at: f64 = x - side * 0.53_f64;
+                b.box_(Mat::CEMENT, d, at, 0.0_f64, 0.72_f64, 1.182_f64, 0.8_f64, 0xffffff_u32);
+                b.box_(Mat::BASE, d, at, 0.617_f64, 0.62_f64, 0.09_f64, 0.6_f64, 0xffffff_u32);
+            }
+            look(&c, &run, side, d, &solid(&b.finish())).into_iter().map(|f| f.0).collect()
+        };
+        println!("{line} {style} {d:.0}: at {x:.2}, in the tables at {table:.2}");
+        assert_eq!(kinds(&[x], false), Vec::<&str>::new(), "{line} {style}");
+        assert_eq!(kinds(&[x], true), Vec::<&str>::new(), "{line} {style}: a mast is taken for the wall");
+        assert_eq!(kinds(&[], false), ["not at its place"], "{line} {style}");
+        assert_eq!(kinds(&[], true), ["not at its place"], "{line} {style}: a mast is taken for the wall");
+        assert!(kinds(&[table], false).contains(&"not at its place"), "{line} {style}");
     }
 }

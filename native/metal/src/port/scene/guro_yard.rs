@@ -350,6 +350,17 @@ fn yard_office(b: &Batch, d: f64, outer: f64) {
     b.box_(Mat::BASE, d, x, 5.39, 5.56, 0.1, 9.26, 0xcbd0c7);
 }
 
+/// 구내에서 표의 벽이 따라 서는 선로. 갈라져 나간 선로까지 가운데 그 쪽의 맨 바깥이다.
+fn wall_road(c: &Course, d: f64, side: f64, roads: Row) -> f64 {
+    let own = outer_axis(c, d, side);
+    if side < 0. { js::min(js::min_of(roads), own) } else { js::max(js::max_of(roads), own) }
+}
+/// 구내가 벽을 그리는 곳이면 그 선로의 자리.
+#[cfg(test)]
+pub(super) fn wall_road_at(c: &Course, d: f64, side: f64) -> Option<f64> {
+    guro_layout(c, d).map(|l| wall_road(c, d, side, l.positions))
+}
+
 pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
     let c = &b.course;
     let mid = (a + z) * 0.5;
@@ -480,10 +491,7 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
     // shows one on either side from Sindorim to the road bridge of Mullae-dong.
     for run in barriers(c, a, z) {
         for side in [-1., 1.].into_iter().filter(|side| run.side == 0. || run.side == *side) {
-            let edge = |d: f64| {
-                let own = outer_axis(c, d, side);
-                if side < 0. { js::min(lo(d), own) } else { js::max(hi(d), own) }
-            };
+            let edge = |d: f64| wall_road(c, d, side, roads(d));
             for [from, to] in opened(c, side, [run.a, run.z]) {
                 barrier(b, &Barrier { a: from, z: to, ..run }, side, &edge, None);
             }
