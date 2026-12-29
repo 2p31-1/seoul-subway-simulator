@@ -123,7 +123,9 @@ pub(crate) fn walls(from: &str, to: &str) -> &'static [Run] {
         ("오류동", "개봉") if !WEB_LOOK => &[(0.14, 0.72, 1., "grey"), (0.25, 0.8, -1., "tallWhite")],
         ("오류동", "개봉") => &[(0.14, 0.72, 1., "grey"), (0.54, 0.94, -1., "grey")],
         // Tall slotted beige boards beside the platform (4829). The rest is an estimate.
-        ("개봉", "구일") if !WEB_LOOK => &[(0., 0.1, -1., "beigeHead"), (0.1, 0.36, -1., "grey")],
+        // 구일의 고가(`guil_track`, 구일에서 855 m까지)에는 난간만 있으므로 그 앞에서 멈춘다. 고가 위의 벽은
+        // 받아 둔 사진에서 확인하지 못함.
+        ("개봉", "구일") if !WEB_LOOK => &[(0., 0.1, -1., "beigeHead"), (0.1, 0.15, -1., "grey")],
         ("개봉", "구일") => &[(0., 0.36, -1., "grey")],
         // 동쪽에 벽이 있는 것은 항공 사진(1258)으로 확인, 꼴과 끝, 서쪽은 추정.
         ("회기", "외대앞") => &[(0.52, 0.86, 0., "charcoal")],
