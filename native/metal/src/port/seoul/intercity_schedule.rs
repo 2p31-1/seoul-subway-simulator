@@ -284,6 +284,18 @@ fn add_passes(key: &str, row: &Row, positions: &Positions, calls: &mut Vec<Call>
     calls.sort_by(|a, b| a.time.total_cmp(&b.time));
 }
 
+/// 수원에 서는 KTX는 대전까지 경부 본선을 달려 천안을 지난다. 시각표에는 그 시각이 없어, 수원 남쪽에서도 보이도록
+/// 어림해 넣는다. 수원, 천안, 대전에 모두 서는 ITX-새마을 1021과 1102는 수원과 대전 사이
+/// 시간의 41.0%와 41.4%를 수원과 천안 사이에 쓴다. KTX도 그 비율로 달린다는 것은 추정이다.
+fn pass_cheonan(row: &Row, positions: &Positions, calls: &mut Vec<Call>) {
+    const SHARE: f64 = 0.41;
+    let time = |name: &str| row.stops.iter().find(|s| s.0 == name).map(|s| s.1);
+    let (Some(suwon), Some(daejeon), None) = (time("수원"), time("대전"), time("천안")) else { return };
+    let Some(at) = positions.get("천안") else { return };
+    let pass = Call { at, time: suwon + (daejeon - suwon) * SHARE, pass: true };
+    if daejeon > suwon { calls.push(pass) } else { calls.insert(0, pass) }
+}
+
 /// `gwangmyeong` is the centre of the KTX platforms there, on the K1G only.
 pub fn intercity_paths(c: &Course, rows: &[Row], gwangmyeong: Option<f64>) -> Vec<Path> {
     paths(c, rows, gwangmyeong, true)
@@ -353,6 +365,9 @@ fn paths(c: &Course, rows: &[Row], gwangmyeong: Option<f64>, through: bool) -> V
             } else {
                 calls.insert(0, pass);
             }
+        }
+        if one && !via_gm && row.type_.starts_with("KTX") {
+            pass_cheonan(row, &positions, &mut calls);
         }
         if through {
             add_passes(key, row, &positions, &mut calls);
@@ -566,4 +581,35 @@ pub(crate) mod tests {
         Journey { service, line: course.line.clone(), start: 0, dir: course.dir, stop_indices: None, train: None }
     }
 
+    /// 수원에 서는 KTX는 수원에서 사라지지 않고 천안까지 경부 본선을 달린다. 광명을 지나는 KTX는 그 남쪽에 없다.
+    #[test]
+    fn the_ktx_that_calls_at_suwon_goes_on_to_cheonan() {
+        let data = crate::seoul::network::Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for c in data.trunk("K1S") {
+            let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).unwrap().d;
+            let (suwon, cheonan) = (at("P155"), at("P169"));
+            let anyang = c.stations.iter().find(|s| s.stop.name == "안양").unwrap().d;
+            let fast = |p: &&Path| matches!(p.kind, IntercityKind::Ktx | IntercityKind::Sancheon);
+            let paths = intercity_paths(&c, &ROWS, None);
+            let mut count = 0;
+            for path in paths.iter().filter(fast).filter(|p| !p.via_gm) {
+                let own = |d: f64| path.calls.iter().find(|q| (q.at - d).abs() < 1.).unwrap_or_else(|| panic!("{}", path.number));
+                let (stop, pass) = (own(suwon), own(cheonan));
+                assert!(!stop.pass && pass.pass);
+                let down = path.forward * c.dir > 0.;
+                assert_eq!(down, pass.time > stop.time);
+                // 앞뒤로 줄곧 한쪽으로 달리고, 수원과 천안 사이의 평균은 재래선의 빠르기다.
+                let speed = (cheonan - suwon).abs() / (pass.time - stop.time).abs() * 3.6;
+                assert!((90. ..150.).contains(&speed), "{} {speed:.0} km/h", path.number);
+                let (from, to) = (stop.time.min(pass.time), stop.time.max(pass.time));
+                let places: Vec<_> = js::upto(from, to, 10.).map(|t| intercity_position(&path.calls, path.forward, t).unwrap()).collect();
+                assert!(places.windows(2).all(|q| (q[1] - q[0]) * path.forward >= 0.), "{}", path.number);
+                count += 1;
+            }
+            assert_eq!(count, 17);
+            for path in paths.iter().filter(|p| p.via_gm) {
+                assert!(path.calls.iter().all(|q| (q.at - anyang) * c.dir < 0.), "{}", path.number);
+            }
+        }
+    }
 }

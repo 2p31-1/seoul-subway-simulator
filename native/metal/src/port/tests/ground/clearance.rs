@@ -22,7 +22,7 @@ use seoul_port::scene::gyeongin_station::get_gaebong;
 use seoul_port::scene::gwangmyeong::gwangmyeong_layout;
 use seoul_port::scene::han::on_han;
 use seoul_port::scene::props::parked_wagons;
-use seoul_port::scene::intercity::{IntercityKind, Path, ROWS, Roads, intercity_paths};
+use seoul_port::scene::intercity::{IntercityKind, Path, ROWS, Roads, intercity_paths, to_janghang};
 use seoul_port::scene::lane_station::on_map;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::Surface;
@@ -288,7 +288,8 @@ impl<'a> Ride<'a> {
         let hall = c.stations.iter().find(|s| s.stop.name == "광명" && c.line.code == "K1G");
         let center = hall.map(|s| gwangmyeong_layout(s.d, c.dir).center);
         for path in intercity_paths(c, &ROWS, center) {
-            let way = |p: &Path| (p.forward > 0., p.via_gm, p.stop_gm, p.kind == IntercityKind::Cheongchun, p.beside);
+            // 천안에서는 장항선의 열차만 1호선의 두 선로 사이에 선다.
+            let way = |p: &Path| (p.forward > 0., p.via_gm, p.stop_gm, p.kind == IntercityKind::Cheongchun, p.beside, to_janghang(c, p));
             let at = path.calls.iter().map(|call| call.at);
             let (from, to) = (at.clone().fold(f64::INFINITY, f64::min), at.fold(f64::NEG_INFINITY, f64::max));
             match paths.iter_mut().find(|p| way(&p.0) == way(&path)) {
@@ -530,7 +531,7 @@ impl<'a> Ride<'a> {
     fn intercity(&mut self, track: &Stretch, things: &Stretch, a: f64, z: f64, rails: bool) {
         for i in 0..((z - a) / SLAB).floor() as usize {
             let (from, to) = (a + i as f64 * SLAB, a + (i + 1) as f64 * SLAB);
-            let mut lanes: Vec<[f64; 2]> = vec![];
+            let mut lanes: Vec<[[f64; 2]; 2]> = vec![];
             for (path, _) in self.paths.iter().filter(|(_, reach)| from >= reach[0] && to <= reach[1]) {
                 let (x, y) = (self.express.axis(self.c, path, from), self.express.axis(self.c, path, to));
                 let Some((x, y)) = x.zip(y).filter(|(x, y)| (x - y).abs() < 0.4) else { continue };
@@ -538,8 +539,10 @@ impl<'a> Ride<'a> {
                 if self.express.walled_off(self.c, (from + to) / 2., (x + y) / 2.) {
                     continue;
                 }
-                if !lanes.iter().any(|l| (l[0] - x).abs() < 0.02 && (l[1] - y).abs() < 0.02) {
-                    lanes.push([x, y]);
+                // 광명으로 가는 연결선은 본선과 높이가 다르다.
+                let [low, high] = [from, to].map(|d| self.express.level(self.c, path, d));
+                if !lanes.iter().any(|[l, h]| (l[0] - x).abs() < 0.02 && (h[0] - y).abs() < 0.02) {
+                    lanes.push([[x, low], [y, high]]);
                 }
             }
             if lanes.is_empty() {
@@ -548,9 +551,8 @@ impl<'a> Ride<'a> {
             let bend = self.c.curvature((from + to) / 2.).abs();
             let w = COACH / 2. + 0.02 + 24.5 * 24.5 / 16. * bend;
             let roads = if rails { self.roads(track, from + 0.02) } else { vec![] };
-            let [low, high] = [from, to].map(|d| self.express.level(self.c, d));
-            for [x, y] in lanes {
-                let found = self.sweep(things, from, w, [x, low], [y, high]);
+            for [[x, low], to] in lanes {
+                let found = self.sweep(things, from, w, [x, low], to);
                 let depth = self.tell(found, from, [x, low], "intercity train");
                 self.guest_hit = self.guest_hit.max(depth);
                 // Farther out the sections do not reach.
