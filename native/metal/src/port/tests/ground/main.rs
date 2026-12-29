@@ -24,6 +24,7 @@ mod one_scene;
 mod sidetracks;
 mod skew;
 mod signals;
+mod spur;
 mod street_props;
 mod twice;
 mod underpasses;
