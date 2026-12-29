@@ -236,6 +236,16 @@ const CHEONAN_SOUTH: [[f64; 4]; 18] = [
 ];
 /// Both ends of the low islands there (OSM 624352454 and 624352457). 정차점에서 잰다.
 const CHEONAN_LOW: [f64; 2] = [-83., 317.];
+/// 그 섬들의 자갈 바닥이 섬의 끝을 지나 뻗는 길이. 수원의 바닥(정차점에서 -330 m까지)을 따른 추정이다.
+const CHEONAN_BED: f64 = 30.;
+/// 천안의 낮은 섬과 그 끝 너머에 깐 자갈 바닥의 높이. 섬의 몸통은 레일 밑 0.6 m에서 끝나는데 땅은 1.8~2.4 m 밑이라, 바닥이 없으면
+/// 섬의 끝이 떠 있다. 사진 26866에서는 끝 너머가 레일과 비슷한 높이의 평평한 자갈이다. 바깥 끝은 땅속까지 비탈로 내린다(길이와 깊이는
+/// 추정).
+fn cheonan_floor(t: f64) -> f64 {
+    const FALL: [f64; 2] = [6., 2.];
+    let out = js::max(CHEONAN_LOW[0] - t, t - CHEONAN_LOW[1]);
+    -0.6 - FALL[1] * smoothstep(CHEONAN_BED - FALL[0], CHEONAN_BED, out)
+}
 fn beside_road(c: &Course, st: &Platform, d: f64, n: usize) -> f64 {
     // 섬은 배경 선로와 열차가 놓이는 지도의 마디에 맞춘다. 웹의 표는 남쪽에서 5 m, 북쪽 끝에서 2 m까지 벗어나 본선이 섬을 지난다.
     if !WEB_LOOK && let Some(x) = super::dujeong_flyover::road_at_cheonan(c, n - 1, d) {
@@ -642,12 +652,20 @@ pub fn wide_yards(b: &Batch, a: f64, z: f64) {
                 let road = |d: f64, n: usize| beside_road(c, st, d, n);
                 let axis = |d: f64| (road(d, n) + road(d, n + 1)) / 2.;
                 let half = |d: f64| js::abs(road(d, n + 1) - road(d, n)) / 2. - RIM;
+                let [p, q] = reach(b, st, [a, z], [CHEONAN_LOW[0] - CHEONAN_BED, CHEONAN_LOW[1] + CHEONAN_BED]);
+                if q - p > 0.05 && !WEB_LOOK {
+                    // 두 가장자리는 수원처럼 선로의 가운데에서 1.5 m라, 그 선로의 자갈에 묻힌다.
+                    let wide = |d: f64| js::max(0.1, half(d) + RIM - 1.5);
+                    let height = |d: f64, _: f64, _: f64| cheonan_floor((d - st.d) * c.dir);
+                    let bed = Sweep { shift: Some(&axis), stretch: Some(&wide), height: Some(&height), ..Sweep::default() };
+                    b.sweep_with(ballast(&b.kit), p, q, &[P(-1., -0.6), P(1., -0.6)], 0xb9b2a4, 1.48, 2., bed);
+                }
                 low_platform(
                     b,
                     st,
                     a,
                     z,
-                    Low { wrap: false, from: CHEONAN_LOW[0], to: CHEONAN_LOW[1], hall: None, paving: 0x77706b, arched: None, axis: &axis, half: &half },
+                    Low { wrap: false, closed: !WEB_LOOK, from: CHEONAN_LOW[0], to: CHEONAN_LOW[1], hall: None, paving: 0x77706b, arched: None, axis: &axis, half: &half },
                 );
             }
         }
@@ -668,7 +686,7 @@ pub fn wide_yards(b: &Batch, a: f64, z: f64) {
                 let axis = |d: f64| (road(d, n) + road(d, n + 1)) / 2.;
                 let half = |d: f64| js::abs(road(d, n + 1) - road(d, n)) / 2. - RIM;
                 let hall = Some([-161., -57.]);
-                low_platform(b, st, a, z, Low { wrap: false, from, to, hall, paving: 0xbfc2b8, arched: Some([0x5d9a70, 0x557f67]), axis: &axis, half: &half });
+                low_platform(b, st, a, z, Low { wrap: false, closed: false, from, to, hall, paving: 0xbfc2b8, arched: Some([0x5d9a70, 0x557f67]), axis: &axis, half: &half });
             }
         }
     }
@@ -677,6 +695,8 @@ pub fn wide_yards(b: &Batch, a: f64, z: f64) {
 struct Low<'a> {
     /// Yellow warning wraps round the posts.
     wrap: bool,
+    /// 두 끝을 난간과 점자블록이 가로막는지. 사진으로 본 천안(26866)만 그렇다.
+    closed: bool,
     from: f64,
     to: f64,
     /// Part covered by the station building.
@@ -721,7 +741,7 @@ fn four_yard(b: &Batch, st: &Platform, plan: &Four, a: f64, z: f64) {
         let pyeongtaek = st.stop.code == "P165";
         // Blue edge and blocks (#25519, #37434).
         let (paving, arched) = if pyeongtaek { (0x9a9c9a, Some([0x4f8ab5, 0x5b88a3])) } else { (plan.paving, None) };
-        low_platform(b, st, a, z, Low { wrap: pyeongtaek, from, to, hall, paving, arched, axis: &axis, half: &half });
+        low_platform(b, st, a, z, Low { wrap: pyeongtaek, closed: false, from, to, hall, paving, arched, axis: &axis, half: &half });
     }
 }
 /// The middle of a low island. Beyond the high islands, which are drawn straight, it stays in the
@@ -934,6 +954,91 @@ mod low_tests {
         }
         assert!(seen == 20, "{seen}");
     }
+
+    /// 천안의 낮은 섬은 두 끝에서도 자갈 바닥에 앉는다. 바닥은 섬의 끝을 지나 이어지다 땅속으로 내려가고, 옆 선로의 가운데는 덮지
+    /// 않는다. 끝의 난간은 섬 위에 있고 선로 쪽 가장자리를 비운다. 바닥이 없던 때에는 섬의 밑이 땅에서 1.2~1.7 m 떠 있었다.
+    #[test]
+    fn the_low_islands_at_cheonan_rest_on_the_ballast_at_both_ends() {
+        use crate::model::Shape;
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = crate::material::Surfaces::open();
+        crate::scene::seoul_facades::load_seoul_trees(&kit);
+        let (mut seen, mut bad) = (0, vec![]);
+        for c in db.trunk("K1S") {
+            let Some(st) = c.stations.iter().find(|st| st.stop.code == "P169" && !st.absent) else { continue };
+            for (end, out) in [(CHEONAN_LOW[0], -1.), (CHEONAN_LOW[1], 1.)] {
+                let (u, v) = (st.d + c.dir * (end - 35.), st.d + c.dir * (end + 35.));
+                let b = Batch::new(&c, &kit, "");
+                *b.boxes.borrow_mut() = Some(vec![]);
+                wide_yards(&b, js::min(u, v), js::max(u, v));
+                let boxes = b.boxes.take().unwrap_or_default();
+                let model = b.finish();
+                // 자갈의 삼각형을 땅 위의 자리로.
+                let mut faces: Vec<[[f64; 3]; 3]> = vec![];
+                for draw in model.draws.iter().filter(|d| d.material == ballast(&kit) && d.instances.is_empty()) {
+                    let Shape::Standard(g) = &draw.shape else { continue };
+                    let world = model.world(draw.node);
+                    let point = |i: u32| {
+                        let mut p = g.vertices[i as usize].p();
+                        p.apply_matrix4(world);
+                        [p.x, p.y, p.z]
+                    };
+                    faces.extend(g.indices.chunks_exact(3).map(|t| [point(t[0]), point(t[1]), point(t[2])]));
+                }
+                // 레일에서 잰 자갈 윗면. 자갈이 없으면 None이다.
+                let top = |d: f64, x: f64| {
+                    let at = c.place(d, x * c.layout_sign(d), 0.);
+                    let area = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+                    let heights = faces.iter().filter_map(|t| {
+                        let ([u, v, w], q) = (t.map(|p| [p[0], p[2]]), [at.x, at.z]);
+                        let whole = area(u, v, w);
+                        let k = [area(q, v, w), area(u, q, w), area(u, v, q)].map(|k| k / whole);
+                        (whole.abs() > 1e-9 && k.iter().all(|k| *k >= 0.)).then(|| k[0] * t[0][1] + k[1] * t[1][1] + k[2] * t[2][1] - at.y)
+                    });
+                    heights.reduce(f64::max)
+                };
+                for n in [1, 3] {
+                    let road = |d: f64, n: usize| beside_road(&c, st, d, n);
+                    let axis = |d: f64| (road(d, n) + road(d, n + 1)) / 2.;
+                    let half = |d: f64| js::abs(road(d, n + 1) - road(d, n)) / 2. - RIM;
+                    for past in [-3., -0.3, 0.3, 2., 8., 20.] {
+                        let d = st.d + c.dir * (end + out * past);
+                        for k in [-0.9, 0., 0.9] {
+                            let y = top(d, axis(d) + k * half(d));
+                            if y.is_none_or(|y| (y + 0.6).abs() > 0.03) {
+                                bad.push(format!("{:+} {end} {n}: 끝에서 {past} m, 옆 {k}: 바닥 {y:?}", c.dir));
+                            }
+                        }
+                        for n in [n, n + 1] {
+                            if top(d, road(d, n)).is_some() {
+                                bad.push(format!("{:+} {end}: 끝에서 {past} m, {n}번째 선로를 덮음", c.dir));
+                            }
+                        }
+                        seen += 1;
+                    }
+                    let d = st.d + c.dir * (end + out * (CHEONAN_BED - 0.3));
+                    let last = top(d, axis(d));
+                    if last.is_none_or(|y| y > -2.4) {
+                        bad.push(format!("{:+} {end} {n}: 바닥의 바깥 끝 {last:?}", c.dir));
+                    }
+                    // 난간의 가로대 셋.
+                    let across = |q: &&crate::scene::geometry::BoxCall| {
+                        let inside = (st.d + c.dir * end - q.d) * c.dir * out;
+                        q.key == Mat::STEEL && q.w > 0.5 && q.l < 0.1 && inside > 0. && inside < 1. && js::abs(q.x - axis(q.d)) < 0.01
+                    };
+                    let rails: Vec<_> = boxes.iter().filter(across).collect();
+                    if rails.len() != 3 || rails.iter().any(|q| q.w / 2. > half(q.d) - 0.8 || q.y < HEIGHT) {
+                        bad.push(format!("{:+} {end} {n}: 끝의 난간 {}개", c.dir, rails.len()));
+                    }
+                }
+            }
+        }
+        assert!(seen == 48, "{seen}");
+        assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
+    }
 }
 fn shrub_bed(b: &Batch, st: &Platform, a: f64, z: f64) {
     let c = &*b.course;
@@ -1006,6 +1111,39 @@ fn railing(b: &Batch, d: f64, x: f64) {
         b.box_(Mat::STEEL, d + (k / 14. - 0.5) * long, x, HEIGHT + 0.55, 0.022, 0.8, 0.022, 0xb4b7b6);
     }
 }
+/// 낮은 섬의 가장자리에서 점자블록의 가운데까지.
+const STUDS: f64 = 0.95;
+/// 낮은 섬의 끝을 가로막는 스테인리스 난간과 그 안쪽의 점자블록(26866, 천안). `end`는 섬의 끝이고 `inward`는 거리가 섬 안쪽으로
+/// 느는 부호다. 난간은 선로 쪽 점자블록까지만 와서 가장자리를 비워 둔다. 사진은 한쪽 끝뿐이라 나머지 끝도 같다고 본 것과, 끝에서
+/// 떨어진 거리, 기둥의 간격은 추정이다. 높이와 굵기는 `railing`을 따른다.
+fn end_railing(b: &Batch, [a, z]: [f64; 2], end: f64, inward: f64, axis: &dyn Fn(f64) -> f64, half: &dyn Fn(f64) -> f64) {
+    const TALL: f64 = 1.1;
+    let d = end + inward * 0.3;
+    let (x, wide) = (axis(d), 2. * (half(d) - STUDS));
+    if (a..z).contains(&d) && wide > 0.5 {
+        for y in [0.16, 0.95, TALL] {
+            b.box_(Mat::STEEL, d, x, HEIGHT + y, wide, 0.045, 0.045, 0xb4b7b6);
+        }
+        let posts = js::ceil(wide / 1.8);
+        for k in js::range(0., posts + 1.) {
+            b.box_(Mat::STEEL, d, x + (k / posts - 0.5) * wide, HEIGHT + TALL / 2., 0.06, TALL, 0.06, 0xb4b7b6);
+        }
+        let bars = js::ceil(wide / 0.18);
+        for k in js::range(1., bars) {
+            b.box_(Mat::STEEL, d, x + (k / bars - 0.5) * wide, HEIGHT + 0.55, 0.022, 0.8, 0.022, 0xb4b7b6);
+        }
+    }
+    // 선로 쪽 두 줄의 안쪽 모서리 사이.
+    let d = end + inward * 0.75;
+    let (x, wide) = (axis(d), 2. * (half(d) - STUDS - 0.15));
+    let (p, q) = (js::max(a, d - 0.15), js::min(z, d + 0.15));
+    if q - p > 0.01 && wide > 0.3 {
+        let line = [P(x - wide / 2., HEIGHT + 0.014), P(x + wide / 2., HEIGHT + 0.014)];
+        let tile = wide / js::max(1., js::round(wide / 0.6));
+        let laid = Sweep { uv_origin: d - 0.15, ..Sweep::default() };
+        b.sweep_with(open_concrete::tactile(b, Mat::BUMPS, true), p, q, &line, 0xffffff, tile, 4., laid);
+    }
+}
 /// Hung across a low island of Pyeongtaek (#37434): arrow, number and where the trains go. The
 /// way of 5 and 6 is read from the hall (#31567).
 fn way_sign(b: &Batch, d: f64, x: f64, s: f64, number: usize) {
@@ -1075,6 +1213,9 @@ fn low_platform(b: &Batch, st: &Platform, a: f64, z: f64, low: Low) {
             let top = HEIGHT - 0.02;
             b.box_(Mat::CEMENT, d, axis(d), (top - 0.6) / 2., 2. * half(d) - 0.02, top + 0.6, 0.14, 0x9a958b);
         }
+        if low.closed {
+            end_railing(b, [a, z], st.d + c.dir * end, c.dir * inward, axis, half);
+        }
     }
     for side in [-1., 1.] {
         let edge = |d: f64| axis(d) + side * half(d);
@@ -1088,7 +1229,7 @@ fn low_platform(b: &Batch, st: &Platform, a: f64, z: f64, low: Low) {
         }
         let line = [P(-side * 0.02 - 0.06, HEIGHT + 0.012), P(-side * 0.02 + 0.06, HEIGHT + 0.012)];
         b.sweep_with(Mat::PAINT, p, q, &line, 0xe2ded2, 1., steps, Sweep { shift: Some(&edge), ..Sweep::default() });
-        let studs = [P(-side * 0.95 - 0.15, HEIGHT + 0.014), P(-side * 0.95 + 0.15, HEIGHT + 0.014)];
+        let studs = [P(-side * STUDS - 0.15, HEIGHT + 0.014), P(-side * STUDS + 0.15, HEIGHT + 0.014)];
         b.sweep_with(open_concrete::tactile(b, Mat::BUMPS, true), p, q, &studs, 0xffffff, 0.6, steps, Sweep { shift: Some(&edge), ..Sweep::default() });
     }
     // Green wings on green posts (#20279, #24564). Suwon and Pyeongtaek have wings on curved green
