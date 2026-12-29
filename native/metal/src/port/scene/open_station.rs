@@ -3221,7 +3221,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     } else if hub && yields_hall(c, &st.stop.name, b.part) {
         // Line 1 builds the hall over both lines and the islands beyond.
     } else if hub {
-        yongsan(b, st, labels, gap / 2., f);
+        yongsan(b, st, labels, gap / 2., f, aprons);
     } else if below {
         deck_station(b, st, aprons, a, z, lo, hi);
     } else if cheonmasan {
@@ -4142,7 +4142,7 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
         b.box_(Mat::CEMENT, d, q, 6.97, 119.4, 0.37, 1.21, 0x888d8d);
     }
 }
-fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
+fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64, aprons: &[Apron]) {
     let c = &*b.course;
     // Left to right on the Namyeong approach: Gyeongui–Jungang,
     // commuter/express platforms, then the intercity and high-speed islands.
@@ -4191,16 +4191,65 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
         1.5,
         3.2,
     );
-    shell(Mat::BASE, mid, x, 7.48, span, 1.48, 197., 0x666865);
-    shell(Mat::BASE, mid, x, 14.39, span - 1., 12.55, 195., 0xb7b9b8);
+    // Keep the island stairs clear through the crossbeam, deck and storey above.
+    // The deck is straight but the flight follows the rails. Project its last
+    // tread onto the deck so the 8.22 m landing meets the 8.20 m step.
+    let sign = b.layout_sign(mid);
+    let across = |q: f64| frame.onto(q * sign);
+    let centres = if !WEB_LOOK && split && c.line.code.starts_with("K1") { well_centres(c, st, aprons) } else { Vec::new() };
+    let access = platform_access(c, st);
+    let pitch = 14.4 / js::ceil((8.2 - f) / 0.163);
+    let last = access - 7.8 + 14.4 - pitch;
+    // Match the opening in the platform canopy. Start before the central
+    // beam where the 1.8 m headroom runs out. The landing beyond the
+    // flight is estimated at one stair width, without joining the islands.
+    const HALF_WELL: f64 = 1.17;
+    let holes = |landing: f64| {
+        centres
+            .iter()
+            .map(|&q| {
+                let p = b.coord(last, q, 8.2);
+                let end = mid + (p.x - frame.x) * frame.dx + (p.z - frame.z) * frame.dz + pitch / 2.;
+                [[access - 1.8, end + landing], [across(q) - HALF_WELL, across(q) + HALF_WELL], [5.8, 8.22 + HEAD]]
+            })
+            .collect::<Vec<_>>()
+    };
+    let shafts = holes(0.);
+    let rooms = holes(2.14);
+    let cut = |key: Mat, d: f64, h: f64, w: f64, height: f64, l: f64, color: u32| {
+        if shafts.is_empty() || d != mid {
+            return shell(key, d, x, h, w, height, l, color);
+        }
+        let block = [[d - l / 2., d + l / 2.], [across(x) - w / 2., across(x) + w / 2.], [h - height / 2., h + height / 2.]];
+        let openings = if h > 8.22 { &rooms } else { &shafts };
+        for [[a, z], [left, right], [low, high]] in super::stations::landing::carve(block, openings) {
+            let q = frame.flat((left + right) / 2.) * sign;
+            shell(key, (a + z) / 2., q, (low + high) / 2., right - left, high - low, z - a, color);
+        }
+    };
+    cut(Mat::BASE, mid, 7.48, span, 1.48, 197., 0x666865);
+    cut(Mat::BASE, mid, 14.39, span - 1., 12.55, 195., 0xb7b9b8);
     shell(Mat::BASE, mid, x, 31.53, span - 4., 22.08, 159., 0xd5d4d0);
+    // Route a tray and its 0.82 m lamp casing around the opening, back
+    // on their usual axis before the next crossbeam.
+    let detour = |k: f64| {
+        let tray = origin + k * 3.06;
+        let clear = HALF_WELL + 0.41 + 0.05;
+        for &q in &centres {
+            let gap = across(tray) - across(q);
+            if gap.abs() < clear {
+                return frame.flat(across(q) + clear.copysign(gap)) * sign - tray;
+            }
+        }
+        0.
+    };
     for n in js::through(-6., 6., 1.) {
         let d = mid + n * 15.;
-        shell(Mat::BASE, d, x, 6.42, span, 0.74, 1.04, 0x494a4a);
-        shell(Mat::STEEL, d, x, 5.99, span, 0.17, 1.26, 0x4e5255);
+        cut(Mat::BASE, d, 6.42, span, 0.74, 1.04, 0x494a4a);
+        cut(Mat::STEEL, d, 5.99, span, 0.17, 1.26, 0x4e5255);
         shell(Mat::BASE, d + 7.5, x, 6.36, span, 0.69, 0.54, 0x545556);
         for k in [-1., 1.] {
-            let tray = origin + k * 3.06;
+            let tray = origin + k * 3.06 + if n == 0. { detour(k) } else { 0. };
             b.box_(Mat::STEEL, d, tray, 5.51, 0.65, 0.103, 0.082, 0x858689);
             b.box_(Mat::STEEL, d, tray, (6.05 + 5.51) * 0.5, 0.059, 0.54, 0.083, 0x878584);
             b.box_(Mat::BASE, d, tray, 4.87, 0.82, 0.19, 1.36, 0x71716e);
@@ -4208,9 +4257,11 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
         }
     }
     for k in [-1., 1.] {
+        let by = detour(k);
+        let bend = |d: f64| by * (1. - crate::lines::smoothstep(6.4, 12.8, js::abs(d - mid)));
         for j in js::upto(0., 4., 1.) {
             let q = origin + k * (2.82 + j * 0.135);
-            b.sweep(
+            b.sweep_with(
                 Mat::STEEL,
                 mid - 96.,
                 mid + 96.,
@@ -4218,6 +4269,7 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
                 if j == 0. { 0x755649 } else { 0x696a6e },
                 1.,
                 3.2,
+                Sweep { shift: if by == 0. { None } else { Some(&bend) }, ..Default::default() },
             );
         }
     }
