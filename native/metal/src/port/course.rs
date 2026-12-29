@@ -9,6 +9,7 @@ use crate::seoul::track_spacing::RunningSection;
 use crate::warp::Warp;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Optional fields the code only compares are `None` when the web leaves
 /// them out. `parallel` is false in that case.
@@ -279,8 +280,15 @@ fn lengths(x: &[f64], z: &[f64]) -> Vec<f64> {
     };
     (0..x.len()).map(step).collect()
 }
+/// 선형을 가리는 번호. 0은 쓰지 않는다. 주소는 버린 선형의 것을 다시 쓸 수 있어 열쇠가 되지 못한다.
+fn next_id() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
 /// Physical metres along the chosen directional track. East +X, north -Z.
 pub struct Course {
+    /// 만든 선형마다 다르다(recent.rs).
+    pub(crate) id: u64,
     pub line: Arc<Line>,
     pub dir: Dir,
     pub stations: Vec<Platform>,
@@ -531,6 +539,7 @@ impl Course {
         }
         let run = if runs(&data) { lengths(&xx, &zz) } else { vec![] };
         let mut course = Self {
+            id: next_id(),
             line: line.clone(),
             dir,
             stations: vec![],
@@ -565,6 +574,7 @@ impl Course {
     fn sampled(&self, track: Arc<Track>) -> Self {
         debug_assert!(track.path.len() == self.track.path.len() && track.stops.len() == self.track.stops.len());
         Self {
+            id: next_id(),
             line: self.line.clone(),
             dir: self.dir,
             stations: vec![],

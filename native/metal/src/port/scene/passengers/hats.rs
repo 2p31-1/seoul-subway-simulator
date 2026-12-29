@@ -85,25 +85,33 @@ impl Shell {
         let skin = get(Layer::Skin);
         let skull: Vec<[V3; 3]> = skin.indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]].map(|i| point(&skin.vertices[i as usize]))).filter(|t| t.iter().any(|p| p[1] > eye - 0.04)).collect();
         let middle = [0., eye + 0.036, -0.010];
-        let reach = |from: V3, ray: V3| skull.iter().filter_map(|t| meet(from, ray, t)).fold(0., f64::max);
+        let turn = |c: usize| c as f64 / COLS as f64 * 2. * PI;
+        // Every ray of a column lies in the upright plane through the middle that faces its way, and
+        // most of the skull is to one side of that. `NEAR` is far more than `meet` rounds by.
+        const NEAR: f64 = 0.004;
+        let slices: [Vec<&[V3; 3]>; COLS] = std::array::from_fn(|c| {
+            let (s, k) = (sin(turn(c)), cos(turn(c)));
+            let off = |p: &V3| p[0] * k - (p[2] - middle[2]) * s;
+            skull.iter().filter(|t| !t.iter().all(|p| off(p) > NEAR) && !t.iter().all(|p| off(p) < -NEAR)).collect()
+        });
+        let reach = |c: usize, from: V3, ray: V3| slices[c].iter().filter_map(|t| meet(from, ray, t)).fold(0., f64::max);
         // Over the hair that is left under it.
         let room = match kind {
             Kind::Cap | Kind::Visor => 0.009,
             Kind::Beanie => 0.008,
             Kind::Bucket => 0.011,
         };
-        let turn = |c: usize| c as f64 / COLS as f64 * 2. * PI;
         let low = std::array::from_fn(|c| {
             let a = turn(c);
             let y = Self::band(kind, eye, a);
             // The ears stand out beside it.
-            let wide = reach([0., y.max(eye + 0.018), middle[2]], [sin(a), 0., cos(a)]).clamp(0.05, 0.12) + room;
+            let wide = reach(c, [0., y.max(eye + 0.018), middle[2]], [sin(a), 0., cos(a)]).clamp(0.05, 0.12) + room;
             atan2(y - middle[1], wide)
         });
         let mut out = Self { middle, kind, eye, low, far: [[0.; COLS]; ROWS] };
         for r in 0..ROWS {
             for c in 0..COLS {
-                out.far[r][c] = reach(middle, out.way(turn(c), r as f64 / (ROWS - 1) as f64)).max(0.05) + room;
+                out.far[r][c] = reach(c, middle, out.way(turn(c), r as f64 / (ROWS - 1) as f64)).max(0.05) + room;
             }
         }
         // Cloth is stretched over the bumps of a skull, not into its hollows.

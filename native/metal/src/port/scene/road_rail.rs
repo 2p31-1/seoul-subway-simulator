@@ -7,6 +7,7 @@ use super::road_traffic::TrafficLane;
 use super::way::gap_at;
 use crate::course::Course;
 use crate::js;
+use crate::lines::nearest;
 use crate::material::WEB_LOOK;
 use std::sync::Arc;
 
@@ -68,6 +69,12 @@ fn levels(c: &Course) -> Arc<Levels> {
         let mut d = 0.;
         while d < c.length {
             let p = c.frame(d);
+            // 두 선로의 가운데가 이 선로에서 1 km 가까이 떨어진 곳은 없으므로, 그보다 먼 건널목에는 9 m 안에 들지 못한다.
+            let far = |n: &[f64; 2]| js::abs(n[0] - p.x) > 1000. || js::abs(n[1] - p.z) > 1000.;
+            if LEVEL.iter().all(|(_, nodes)| nodes.iter().all(far)) {
+                d += 1.;
+                continue;
+            }
             let q = gap_at(c, d) * 0.5 * c.layout_sign(d);
             let (x, z) = (p.x - p.dz * p.onto(q), p.z + p.dx * p.onto(q));
             for ((_, nodes), best) in LEVEL.iter().zip(&mut found) {
@@ -143,15 +150,15 @@ pub(super) fn level_sites(c: &Course) -> Vec<(&'static str, &'static [[f64; 2]],
 /// 건널목 위에 놓인 도로의 끝이면 그 도로면의 높이.
 pub fn level_node(c: &Course, x: f64, z: f64) -> Option<f64> {
     let levels = levels(c);
-    let close = |n: &[f64; 2]| js::hypot(&[n[0] - x, n[1] - z]) < 1.;
+    let close = |n: &[f64; 2]| js::abs(n[0] - x) < 1. && js::abs(n[1] - z) < 1. && js::hypot(&[n[0] - x, n[1] - z]) < 1.;
     let before = |l: &&Level| !WEB_LOOK && APPROACH.iter().any(|(name, n)| *name == l.name && close(n));
-    let far = |p: &[f64; 4]| js::hypot(&[p[0] - x, p[1] - z]);
+    let off = |p: &&[f64; 4]| [p[0] - x, p[1] - z];
     let at = levels.0.iter().find(|l| l.nodes.iter().any(close)).map(|l| l.y);
     // 앞뒤의 점은 바로 옆 선로의 높이라, 비탈진 선로도 길과 나란히 오르내린다.
-    let beside = || levels.0.iter().find(before)?.bed.iter().min_by(|a, b| far(a).total_cmp(&far(b))).map(|p| p[2]);
+    let beside = || nearest(levels.0.iter().find(before)?.bed.iter(), off).map(|(_, p)| p[2]);
     at.or_else(beside).or_else(|| {
         let points = levels.0.iter().flat_map(|l| &l.bed);
-        points.min_by(|a, b| far(a).total_cmp(&far(b))).filter(|p| far(p) < p[3]).map(|p| p[2])
+        nearest(points, off).filter(|(far, p)| *far < p[3]).map(|(_, p)| p[2])
     })
 }
 

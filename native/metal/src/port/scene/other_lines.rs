@@ -2,7 +2,7 @@
 //! 어느 계통의 열차에서 보아도 같은 곳에 있다. 기준 선형으로 옮긴 계통에만 있다.
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::lines::{Line, mix};
+use crate::lines::{Line, mix, nearest};
 use crate::material::KeyMap;
 use crate::scene::han::{YARD_ROADS, yard_road};
 use crate::scene::turnout::{far_turnout_end, lone_road, platform_end, turnout_end};
@@ -757,9 +757,8 @@ fn grid(c: &Course) -> Cells {
 fn foot(c: &Course, grid: &Cells, x: f64, z: f64) -> Option<f64> {
     let (u, v) = cell(x, z);
     let near = (u - 2..=u + 2).flat_map(|i| (v - 2..=v + 2).map(move |j| (i, j))).filter_map(|k| grid.get(&k)).flatten();
-    let far = |p: &[f64; 3]| js::hypot(&[p[1] - x, p[2] - z]);
-    let (_, d) = near.map(|p| (far(p), p[0])).min_by(|a, b| a.0.total_cmp(&b.0))?;
-    let d = settle(c, d, x, z);
+    let (_, p) = nearest(near, |p| [p[1] - x, p[2] - z])?;
+    let d = settle(c, p[0], x, z);
     (-LEAD..=c.length + LEAD).contains(&d).then_some(d)
 }
 /// `o`만의 대피선이 있는 역. 수색에서는 두 계통의 선로가 모두 따로고, 광운대의 셋째 선로에서는

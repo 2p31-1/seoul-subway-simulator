@@ -107,6 +107,7 @@ use crate::js;
 use crate::lines::{clamp, smoothstep};
 use crate::material::{KeyMap, Mat, Surfaces, mat, WEB_LOOK};
 use crate::model::Model;
+use crate::recent::{self, Road};
 use crate::seoul::seongsu::{ISLAND_PITCH, seongsu_cell, west, yard_cell};
 use crate::seoul::track_spacing::{loop_station, shared_route, spacing};
 use std::cell::RefCell;
@@ -216,7 +217,7 @@ pub fn siding_at(c: &Course, d: f64) -> f64 {
     if let Some((trunk, at)) = down_road(c, d) {
         return if lone_road(trunk.nearest(at)).is_some() { siding_at(trunk, at) } else { gap_at(trunk, at) - far_siding_at(trunk, at) };
     }
-    trunk_siding(c, d, || fit_siding(c, d, own_siding(c, d)))
+    recent::road(c.id, Road::Siding, d, || trunk_siding(c, d, || fit_siding(c, d, own_siding(c, d))))
 }
 /// From the player's road to the one that lies along the platform of `st`. Not 0 for an
 /// express that goes past with the road of the locals between itself and the platform.
@@ -235,8 +236,10 @@ pub fn far_siding_at(c: &Course, d: f64) -> f64 {
     if let Some((trunk, at)) = down_road(c, d) {
         return gap_at(trunk, at) - siding_at(trunk, at);
     }
-    let (gap, siding) = (gap_at(c, d), siding_at(c, d));
-    gap - siding + lopsided(c, d, gap, siding)
+    recent::road(c.id, Road::FarSiding, d, || {
+        let (gap, siding) = (gap_at(c, d), siding_at(c, d));
+        gap - siding + lopsided(c, d, gap, siding)
+    })
 }
 /// How much further the inner road of the trains back lies than the mirror
 /// image of the one out, on a reference course with four roads. `gap` and `siding` are
@@ -314,7 +317,7 @@ pub fn gap_at(c: &Course, d: f64) -> f64 {
     if let Some(lane) = &c.track.lane {
         return gap_at(&lane.course, lane.reference(d));
     }
-    trunk_gap(c, d, || fit_gap(c, d, own_gap(c, d)))
+    recent::road(c.id, Road::Gap, d, || trunk_gap(c, d, || fit_gap(c, d, own_gap(c, d))))
 }
 fn own_gap(c: &Course, d: f64) -> f64 {
     if let Some(gap) = mapped_gap(c, d) {

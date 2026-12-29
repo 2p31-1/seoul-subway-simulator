@@ -2111,6 +2111,10 @@ fn down_to_seoul(c: &Course, d: f64, table: f64) -> f64 {
 }
 /// 네 선로 구간의 가운데 하행, 가운데 상행, 완행 상행.
 pub fn four(c: &Course, d: f64) -> Option<[f64; 3]> {
+    // 한 자리의 간격과 두 옆 선로가 저마다 묻는다.
+    crate::recent::four(c.id, d, || four_centres(c, d))
+}
+fn four_centres(c: &Course, d: f64) -> Option<[f64; 3]> {
     struct Four(Vec<Row<3>>);
     // 서울 급행처럼 줄기를 떠나 달리는 열차의 반대 선로는 완행의 것이 아니다.
     let trunk = matches!(c.line.code.as_str(), "K1" | "K1S") && c.track.trunks.iter().all(|on| on.one_stop() || on.course.line.code != c.line.code);

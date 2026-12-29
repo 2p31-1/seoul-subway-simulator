@@ -74,6 +74,23 @@ pub use crate::geom::clamp;
 pub fn mix(a: f64, b: f64, t: f64) -> f64 {
     a + (b - a) * t
 }
+/// 가장 가까운 것과 그 거리. `off`는 거기까지의 두 좌표 차다. 거리를 모두 셈해 `min_by`로 고른 것과 같고, 같은 거리에서는
+/// 먼저 온 것이다. `js::hypot`은 큰 쪽의 차보다 작아지지 않으므로, 한 좌표만으로 이미 먼 것은 셈하지 않는다.
+pub fn nearest<T>(list: impl Iterator<Item = T>, off: impl Fn(&T) -> [f64; 2]) -> Option<(f64, T)> {
+    let mut best: Option<(f64, T)> = None;
+    for item in list {
+        let [x, z] = off(&item);
+        let least = best.as_ref().map_or(f64::INFINITY, |b| b.0);
+        if js::abs(x) >= least || js::abs(z) >= least {
+            continue;
+        }
+        let r = js::hypot(&[x, z]);
+        if r < least {
+            best = Some((r, item));
+        }
+    }
+    best
+}
 pub fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
     let t = clamp((x - a) / (b - a), 0., 1.);
     t * t * (3. - 2. * t)
