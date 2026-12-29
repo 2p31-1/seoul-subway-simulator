@@ -11,6 +11,7 @@ use seoul_port::model::{Model, Shape, Topology};
 use seoul_port::scene::underpass::buried;
 use seoul_port::scene::bridges::spans;
 use seoul_port::scene::geometry::Batch;
+use seoul_port::scene::guil::{guil_limits, gyeongin_axes};
 use seoul_port::scene::land::{Cell, Land, Surface};
 use seoul_port::scene::magok::magok_bridge;
 use seoul_port::scene::road_flow::{RoadFlow, vehicle_half};
@@ -224,6 +225,17 @@ pub(super) fn around(c: &Course) -> (Vec<f64>, Vec<Cell>) {
     cells.dedup();
     (open, cells)
 }
+/// 옆 거리 `q`에 놓인 선로의 레일이 이 열차의 레일보다 얼마나 높은가. 구일에서는 인천 방면 완행만 고가를 달리고
+/// 나머지 세 선로는 8.8 m 낮다. 맞은편 선로와 구일의 네 선로만 안다. 다른 옆 선로는 이 열차의 높이로 본다.
+fn rise(c: &Course, d: f64, q: f64) -> f64 {
+    let near = |x: f64| (x - q).abs() < 0.3;
+    if near(0.) {
+        return 0.;
+    }
+    let guil = guil_limits(c).filter(|g| d >= g.a && d <= g.b).and_then(|_| gyeongin_axes(c, d));
+    let road = guil.into_iter().flatten().find(|road| near(road.x)).map(|road| road.y);
+    road.unwrap_or_else(|| if near(gap_at(c, d)) { c.beside(d) } else { 0. })
+}
 /// 열차 자리: 달리는 선로와 지도의 측선.
 fn trains(c: &Course, land: &SeoulLand, open: &[f64], cells: &[Cell]) -> (Solids, Vec<Rail>) {
     let (mut ways, mut rails) = (Solids::default(), vec![]);
@@ -234,10 +246,11 @@ fn trains(c: &Course, land: &SeoulLand, open: &[f64], cells: &[Cell]) -> (Solids
         across.sort_by(f64::total_cmp);
         across.dedup_by(|a, b| (*a - *b).abs() < 0.3);
         for q in across {
+            let rail = p.y + rise(c, d, q);
             let q = p.onto(q * c.layout_sign(d));
-            rails.push(Rail { d: Some(d), y: p.y });
+            rails.push(Rail { d: Some(d), y: rail });
             let (x, z) = (p.x - p.dz * q, p.z + p.dx * q);
-            ways.push(Solid { x, z, dx: p.dx, dz: p.dz, half: [TRAIN, STEP / 2.], y: WAY.map(|h| p.y + h), owner: rails.len() - 1 });
+            ways.push(Solid { x, z, dx: p.dx, dz: p.dz, half: [TRAIN, STEP / 2.], y: WAY.map(|h| rail + h), owner: rails.len() - 1 });
         }
     }
     for t in cells.iter().flat_map(|cell| land.background_tracks(*cell)) {
