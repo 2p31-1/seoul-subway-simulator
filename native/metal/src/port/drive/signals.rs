@@ -1259,4 +1259,63 @@ mod tests {
             }
         }
     }
+    /// 시각표에서 6분 떨어진 서울 급행과 완행이 지연되어 수원에서 만나도 뒤의 열차는 앞 열차의 꼬리 뒤에서 선다. 신호는 열차의 자리를
+    /// 보고 시각표의 간격은 보지 않는다.
+    #[test]
+    fn late_trains_keep_behind_each_other_at_suwon_whatever_the_timetable_says() {
+        let row = |id: usize, limited: bool, late: f64| {
+            let times = [0., 300., 600.].map(|t| Some(Time { arr: t + late, dep: t + late + 30., stop: true })).to_vec();
+            Row { id, express: limited, limited, times, first: 0, last: 2, calls: vec![] }
+        };
+        let signals = |down: bool, at: [f64; 2]| {
+            let plan = Plan {
+                d: vec![0., 5000., 10000.],
+                half: 100.,
+                // 급행이 완행보다 6분 늦다.
+                rows: vec![row(0, true, 360.), row(1, false, 0.)],
+                lists: vec![vec![1, 0]; 2],
+                passing: vec![false, true, false],
+                quad: if down { vec![Pair::Limited, Pair::Nobody] } else { vec![Pair::Nobody, Pair::Limited] },
+                heads: vec![],
+                refuge: vec![false; 3],
+                joined: Some((1, shared_at_suwon(down))),
+            };
+            let others = at.map(|at| Other { state: State::Running, at, v: 10., was: at, station: if at > 5000. { 2 } else { 1 }, since: 0., leave: 0., extra: 0. });
+            let cab = Cab {
+                control: Control::Ats,
+                limit: f64::INFINITY,
+                alarm: None,
+                hold: Hold::None,
+                special: false,
+                passed: 0,
+                stops: 0,
+                free: f64::INFINITY,
+                gap: f64::INFINITY,
+                cause: Cause::Clear,
+                who: None,
+                granted: false,
+                head: None,
+                special_to: 0.,
+            };
+            Signals { plan: Arc::new(plan), others: others.to_vec(), clock: 0., cab, fault: None, guests: None, points: Default::default() }
+        };
+        // 하행은 건넘선 앞에서 승강장의 열차를, 상행은 승강장에서 북쪽의 같은 선로에 있는 열차를 본다.
+        for (down, behind, ahead) in [(true, 3700., 5000.), (true, 4600., 5000.), (false, 4600., 5000.), (false, 5000., 5350.)] {
+            // 누가 앞이든, 시각표에서 뒤인 열차가 앞에 있어도 같다.
+            for (me, other) in [(0, 1), (1, 0)] {
+                let mut at = [behind; 2];
+                at[other] = ahead;
+                let s = signals(down, at);
+                let (end, cause, _) = s.way(me);
+                assert!(end <= ahead - 100. && cause == Cause::Train, "{down} {me} {behind} {ahead}: {end} {cause:?}");
+                assert_eq!(s.way(other).0, f64::INFINITY, "{down} {other} {behind} {ahead}");
+            }
+        }
+        // 하행에서 나란히 오면 시각표에서 뒤인 급행만 건넘선 앞에서 기다린다. 둘 다 기다리지는 않는다.
+        for off in [-150., -50., 50., 150.] {
+            let s = signals(true, [3800., 3800. + off]);
+            let fork = 5000. + shared_at_suwon(true)[0];
+            assert!(s.way(0).0 < fork && s.way(1).0 == f64::INFINITY, "{off}: {:?} {:?}", s.way(0), s.way(1));
+        }
+    }
 }
