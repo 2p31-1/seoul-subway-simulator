@@ -2138,7 +2138,8 @@ impl Settled {
                 let left = |t: f64| start * (1. + t * t * (2. * t - 3.)) + slope * t * (1. - t) * (1. - t);
                 for (i, by) in by.iter_mut().enumerate() {
                     let away = (at(i) - st.d) * way - reach;
-                    if away > 0. && away < long {
+                    // 승강장 안쪽의 첫 표본도 푼다. 남겨 두면 끝을 막 벗어난 자리가 그 표본과 섞여 배치가 거기서 뛴다.
+                    if away > -STEP && away < long {
                         by[road] += left(away / long);
                     }
                 }
