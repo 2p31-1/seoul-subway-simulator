@@ -185,11 +185,13 @@ struct Spot {
     sign: f64,
     sin: f64,
     cos: f64,
+    /// 침목을 제 선로에 직각으로 놓는 비스듬한 선로가 1 m에 옆으로 가는 거리. 아니면 0이다.
+    lean: f64,
 }
 impl Spot {
     fn new(b: &Batch, d: f64, p: &Frame, roll: f64) -> Self {
         let (sin, cos) = if roll == 0. { (roll, 1.) } else { js::sin_cos(roll) };
-        Self { d, at: [p.x, p.y, p.z], along: [p.dx, p.dz], warp: p.warp, sign: b.course.layout_sign(d), sin, cos }
+        Self { d, at: [p.x, p.y, p.z], along: [p.dx, p.dz], warp: p.warp, sign: b.course.layout_sign(d), sin, cos, lean: 0. }
     }
     /// 배치의 `x`에서 땅 위로 `q`만큼 떨어진 자리, 배치의 좌표로.
     fn beside(&self, x: f64, q: f64) -> f64 {
@@ -261,9 +263,12 @@ fn heaps(b: &Batch, a: f64, z: f64, tone: Color, mut each: impl FnMut(&Heap)) {
 impl Heap {
     /// `side`가 1이면 모형의 x가 선로의 오른쪽, -1이면 왼쪽을 본다.
     fn placed(&self, center: Vector3, position: f64, side: f64, width: f64) -> Instance {
-        let Spot { sign, sin, cos, along: [dx, dz], .. } = self.spot;
-        let across = v3(-dz * sign * cos * side, sin * side, dx * sign * cos * side);
-        let up = v3(dz * sign * sin, cos, -dx * sign * sin);
+        let Spot { sign, sin, cos, along: [dx, dz], lean, .. } = self.spot;
+        // 그 선로의 오른쪽. 비스듬한 선로에서는 침목과 함께 돈다.
+        let long = super::askew::widening(lean);
+        let [u, v] = [(-dz * sign - lean * dx) / long, (dx * sign - lean * dz) / long];
+        let across = v3(u * cos * side, sin * side, v * cos * side);
+        let up = v3(-u * sin, cos, -v * sin);
         let along = *v3(0., 0., 0.).cross_vectors(across, up);
         let column = |v: Vector3| [v.x as f32, v.y as f32, v.z as f32];
         let mut out = Instance::new(&Matrix4::new(), self.color.to_array());
@@ -576,7 +581,7 @@ fn track_stone(kit: &Surfaces) -> Mat {
 
 // Real stones lie over the swept bed near the eye. All of a streamed batch share a few meshes.
 pub fn track_bed(b: &Batch, a: f64, z: f64, axis: Axis, player: bool, dim: f64) {
-    let ground = bed_surface(b, a, z, axis, dim, if player { own_bed(&b.course, a, z) } else { mate_bed(&b.course, a, z, axis) });
+    let ground = bed_surface(b, a, z, axis, dim, if player { own_bed(&b.course, a, z) } else { mate_bed(&b.course, a, z, axis) }, None);
     let detail = b.course.line.train.gauge > 0.;
     if !player && !detail || a == z {
         return;
@@ -608,15 +613,23 @@ impl<'a, R> TrackBeds<'a, R> {
     /// `track_bed(b, a, z, axis, false, dim)`, where `one` picks the axis
     /// out of all the roads.
     pub fn lay(&self, axis: Axis, one: impl Fn(&R) -> f64) {
-        self.lay_with(axis, one, false);
+        self.lay_with(axis, one, false, false);
     }
     /// `lay`와 같지만 체결구를 땅에서 잰 궤간에 놓는다. 레일을 `askew::rail`로 놓는 선로에 쓴다.
     pub fn lay_true(&self, axis: Axis, one: impl Fn(&R) -> f64) {
-        self.lay_with(axis, one, true);
+        self.lay_with(axis, one, true, false);
     }
-    fn lay_with(&self, axis: Axis, one: impl Fn(&R) -> f64, on_ground: bool) {
+    /// 침목을 `askew::sleeper`나 `askew::true_sleeper`로 제 선로에 직각으로 놓는 선로의 자갈. 침목 밑의 그늘과 침목 사이의 돌,
+    /// 체결구가 침목과 함께 돌고, 자갈의 너비와 레일 밑의 녹은 그 선로에 직각으로 잰 것이 된다. 다른 선로의 긴 침목에 놓이는 곳에는 쓰지
+    /// 않는다. `on_ground`는 `lay_true`처럼 체결구를 땅에서 잰 궤간에 놓는가이다.
+    pub fn lay_askew(&self, axis: Axis, one: impl Fn(&R) -> f64, on_ground: bool) {
+        self.lay_with(axis, one, on_ground, true);
+    }
+    fn lay_with(&self, axis: Axis, one: impl Fn(&R) -> f64, on_ground: bool, leaning: bool) {
         let Self { batch: b, a, z, dim, roads, .. } = *self;
-        let ground = bed_surface(b, a, z, axis, dim, None);
+        let laid = |d: f64| super::askew::on_ground(b, axis, d);
+        let lean = |d: f64| if leaning { super::askew::lean(&laid, a, z, d) } else { 0. };
+        let ground = bed_surface(b, a, z, axis, dim, None, if leaning { Some(&lean) } else { None });
         if b.course.line.train.gauge <= 0. || a == z {
             return;
         }
@@ -631,9 +644,17 @@ impl<'a, R> TrackBeds<'a, R> {
         let mut road = Road::new(b, a, z, axis, false, &ground);
         road.clips.reserve_exact(fixed.len() * 4);
         road.seats.reserve_exact(fixed.len() * 4);
-        loose.iter().for_each(|(h, at)| road.heap(b, h, one(at)));
-        fixed.iter().for_each(|(f, at)| road.fasten(f, one(at), on_ground));
+        let turned = |spot: &Spot| Spot { lean: lean(spot.d), ..*spot };
+        loose.iter().for_each(|(h, at)| road.heap(b, &Heap { spot: turned(&h.spot), ..*h }, one(at)));
+        fixed.iter().for_each(|(f, at)| road.fasten(&Fastening { spot: turned(&f.spot), ..*f }, one(at), on_ground));
         b.append(road.finish(b));
+    }
+}
+/// 놓기 전의 `part`를 위에서 보아 돌린다. `Batch::place_r`의 `ry`와 같은 쪽이고, 도는 각의 cos과 sin을 받는다.
+fn turn_about(part: &mut Instance, cos: f64, sin: f64) {
+    for column in &mut part.columns[..3] {
+        let [x, y, z] = column.map(f64::from);
+        *column = [(x * cos + z * sin) as f32, y as f32, (z * cos - x * sin) as f32];
     }
 }
 /// The loose parts beside one road.
@@ -703,15 +724,27 @@ impl Road {
         }
         for (k, [mut seat, mut clip]) in f.parts.into_iter().enumerate() {
             let centre = if k < 2 { -self.rail } else { self.rail };
-            let Spot { sign, sin, cos, .. } = f.spot;
-            let across = if on_ground { f.spot.beside(position, centre * cos) } else { position + centre * cos };
-            let at = f.spot.seen(self.layer.center, across, centre * sign * sin);
+            let Spot { sign, sin, cos, lean, along: [dx, dz], .. } = f.spot;
+            // 비스듬한 침목에서는 한쪽 레일이 앞에, 다른 쪽이 뒤에 있다. 자리는 `leaning_sleeper`의 받침과 같다.
+            let long = super::askew::widening(lean);
+            let q = centre / long * cos;
+            let across = if on_ground { f.spot.beside(position, q) } else { position + q };
+            let mut at = f.spot.seen(self.layer.center, across, centre * sign * sin);
+            let mut reach = f.reach[k % 2];
+            if lean != 0. {
+                let ahead = -lean * centre / long;
+                (at[0], at[2]) = (at[0] + (dx * ahead) as f32, at[2] + (dz * ahead) as f32);
+                for part in [&mut seat, &mut clip] {
+                    turn_about(part, 1. / long, -lean * sign / long);
+                }
+                reach = [Reach::new(SHAPES.around[0], &seat), Reach::new(SHAPES.around[1 + self.player as usize], &clip)];
+            }
             (seat.columns[3], clip.columns[3]) = (at, at);
             // Beside the player's road only the rails it does not have.
             if shared && ((position + centre).abs() - self.rail).abs() < 0.3 {
                 continue;
             }
-            let [seat_reach, clip_reach] = &f.reach[k % 2];
+            let [seat_reach, clip_reach] = &reach;
             clip_reach.cover(&mut self.spheres[0], &at);
             seat_reach.cover(&mut self.spheres[1], &at);
             self.seats.push(seat);
@@ -778,8 +811,8 @@ struct Ground {
     reach: Option<[f64; 2]>,
     under: Option<Arc<Under>>,
 }
-/// The swept bed under one road.
-fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f64; 2]>) -> Ground {
+/// The swept bed under one road. `lean`은 `TrackBeds::lay_askew`의 선로가 비스듬한 만큼이다.
+fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f64; 2]>, lean: Option<Axis>) -> Ground {
     let origin = (a / WEATHER_PERIOD).floor() * WEATHER_PERIOD;
     let pale = pale_stone(&b.course, (a + z) / 2.);
     let tone = *line_tone(&b.course).lerp(Color::of(0xc3bfb8), pale);
@@ -843,6 +876,9 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
     // 역에 선 열차의 밑은 가운데가 기름에 젖어 어둡다.
     let oiled = [a, z].iter().any(|d| stopped(&b.course, *d) > 0.);
     let lum = |d: f64, _: f64, _: f64| dim * if oiled { 1. - 0.16 * stopped(&b.course, d) } else { 1. };
+    // 단면은 열차의 선로에 직각이라 비스듬한 선로의 자갈은 그만큼 넓혀야 제 너비다. 레일 밑의 녹도 넓힌 레일(`leaning_rail`) 밑에 온다.
+    let wide = |d: f64| lean.map_or(1., |lean| super::askew::widening(lean(d)));
+    let stretch: Option<Axis> = if lean.is_some() { Some(&wide) } else { None };
     b.sweep_with(
         track_stone(&b.kit),
         a,
@@ -860,11 +896,13 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
             rigid: crate::seoul::map::l1::crosses(&b.course, (a + z) / 2.) || crate::seoul::map::l1::crowded(&b.course, a, z),
             uv_origin: origin,
             u_start: ACROSS - run_to_middle(&profile),
+            stretch,
+            skew: lean,
             ..Sweep::default()
         },
     );
     if z > a {
-        let bed = Bed::new(a, z, axis, &|d| b.frame(d).y, *tone.clone().multiply_scalar(dim * (1. + 0.08 * pale)), origin);
+        let bed = Bed::new(a, z, axis, &|d| b.frame(d).y, *tone.clone().multiply_scalar(dim * (1. + 0.08 * pale)), origin).leaning(lean);
         let before = b.beds.borrow().clone();
         for other in &before {
             bed.show_through(b, other, &limit);
@@ -892,6 +930,8 @@ pub(super) struct Bed {
     at: Arc<[f64]>,
     /// Heights of its frame at the same places. A road can pass over another one.
     level: Arc<[f64]>,
+    /// 같은 자리에서 이 선로가 비스듬한 만큼(`TrackBeds::lay_askew`). 나머지 선로에서는 비어 있다.
+    lean: Arc<[f64]>,
     tone: Color,
     origin: f64,
 }
@@ -902,7 +942,12 @@ impl Bed {
     fn new(a: f64, z: f64, axis: Axis, level: Axis, tone: Color, origin: f64) -> Self {
         let n = ((z - a) / STEP).ceil() as usize;
         let every = |f: Axis| -> Arc<[f64]> { (0..=n).map(|i| f(js::min(z, a + i as f64 * STEP))).collect() };
-        Self { a, z, at: every(axis), level: every(level), tone, origin }
+        Self { a, z, at: every(axis), level: every(level), lean: Arc::default(), tone, origin }
+    }
+    fn leaning(self, lean: Option<Axis>) -> Self {
+        let Some(lean) = lean else { return self };
+        let every = (0..self.at.len()).map(|i| lean(js::min(self.z, self.a + i as f64 * STEP))).collect();
+        Self { lean: every, ..self }
     }
     fn between(&self, list: &[f64], d: f64) -> f64 {
         let t = ((d - self.a) / STEP).clamp(0., (list.len() - 1) as f64);
@@ -945,6 +990,8 @@ impl Bed {
         for s in [-1., 1.] {
             for [a, z] in self.hidden(over, s) {
                 let shift = |d: f64| self.offset(d);
+                let lean = |d: f64| if self.lean.is_empty() { 0. } else { self.between(&self.lean, d) };
+                let wide = |d: f64| super::askew::widening(lean(d));
                 let height = |d: f64, x: f64, lift: f64| {
                     let gap = self.offset(d) - over.offset(d);
                     let cant = js::sin(b.frame(d).roll) * b.layout_sign(d);
@@ -960,7 +1007,7 @@ impl Bed {
                     self.tone,
                     TILE,
                     STEP,
-                    Sweep { shift: Some(&shift), height: Some(&height), banked: true, uv_origin: self.origin, u_start: ACROSS + s * RAIL - 0.36, ..Sweep::default() },
+                    Sweep { shift: Some(&shift), height: Some(&height), banked: true, uv_origin: self.origin, u_start: ACROSS + s * RAIL - 0.36, stretch: Some(&wide), skew: Some(&lean), ..Sweep::default() },
                 );
             }
         }
@@ -990,6 +1037,7 @@ mod tests {
                 sign: 1.,
                 sin: 0.,
                 cos: 1.,
+                lean: 0.,
             },
             i: 0,
             color: Color::of(0xffffff),

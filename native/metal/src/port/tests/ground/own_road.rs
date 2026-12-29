@@ -1140,3 +1140,86 @@ fn places_once_bare_have_rails_and_ties() {
     }
     assert!(bad.is_empty(), "{bad:#?}");
 }
+
+/// 한강 구내의 배치가 끝나는 노량진 +460 m의 앞뒤에서 침목은 저마다 제 선로에 직각이고, 0.6 m 남짓마다 한 벌씩 있다. 완행과 15도로
+/// 갈라지는 경부 본선의 침목이 완행에 직각이었고, 본선 하행의 것은 같은 자리에 두 벌이었다. 어느 열차에서나 같은 장면이다.
+#[test]
+fn ties_south_of_noryangjin_lie_square_to_their_own_road() {
+    use seoul_port::geom::Matrix4;
+    /// 급행과 본선에 붙는 두 측선이 끝난 뒤(셈으로 +326 m)부터 배치가 끝난 뒤까지.
+    const PLACE: [f64; 2] = [385., 485.];
+    /// `askew::sleeper`가 다 돌리는 기울기(0.16)보다 넉넉히 비스듬한 선로만 각을 잰다.
+    const SLANT: f64 = 0.2;
+    /// 침목의 축과 선로가 직각에서 벗어나는 각(라디안). 고치기 전에는 0.26이었다.
+    const OFF: f64 = 0.01;
+    let kit = Surfaces::open();
+    seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
+    let mut bad = vec![];
+    for key in ["K1", "K1S"] {
+        let all = trains(key);
+        for dir in [1., -1.] {
+            let plain = all.iter().find(|t| t.dir == dir && t.booking.is_none());
+            let limited = if dir > 0. { "K1945" } else { "K1902" };
+            let quick = all.iter().find(|t| {
+                t.dir == dir && t.booking.as_ref().is_some_and(|b| if key == "K1S" { b.run.number == limited } else { b.run.type_ == "급행" })
+            });
+            for train in [plain, quick] {
+                let train = train.unwrap_or_else(|| panic!("{key} {dir:+}: 열차가 없음"));
+                let (plan, tracks) = departure(&db(), key, train.index, dir, train.booking.as_ref(), None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let at = c.stations.iter().find(|s| s.stop.name == "노량진").unwrap().d;
+                let [p, q] = PLACE.map(|t| at + t * dir);
+                let (lo, hi) = (p.min(q), p.max(q));
+                // 침목의 달리는 거리, 가운데 `[x, z]`, 긴 축의 방향.
+                let mut ties: Vec<(f64, [f64; 2], [f64; 2])> = vec![];
+                for i in (lo / SECTION) as usize..=(hi / SECTION) as usize {
+                    let (a, z) = (i as f64 * SECTION, (i + 1) as f64 * SECTION);
+                    let model = track_section(&c, &kit, a, z).model;
+                    let sleepers = model.draws.iter().filter(|d| d.material == Mat::SLEEPER);
+                    for (node, instance) in sleepers.flat_map(|d| d.instances.iter().map(move |i| (d.node, i))) {
+                        let e = Matrix4::new().multiply_matrices(model.world(node), instance.matrix()).elements;
+                        let wide = e[0].hypot(e[1]).hypot(e[2]);
+                        let mut d = (a + z) / 2.;
+                        for _ in 0..8 {
+                            let p = c.frame(d);
+                            d += (e[12] - p.x) * p.dx + (e[14] - p.z) * p.dz;
+                        }
+                        if wide > 2. && (lo - 1. ..hi + 1.).contains(&d) {
+                            ties.push((d, [e[12], e[14]], [e[0] / wide, e[2] / wide]));
+                        }
+                    }
+                }
+                let (mut seen, mut slanted, mut worst) = (0, 0, 0f64);
+                for (n, (d, [x, z], axis)) in ties.iter().enumerate().filter(|(_, t)| (lo..hi).contains(&t.0)) {
+                    seen += 1;
+                    let place = || format!("{} {:+.1} m", train.name, (d - at) * dir);
+                    let others = ties.iter().enumerate().filter(|(m, _)| *m != n).map(|(_, t)| [t.1[0] - x, t.1[1] - z]);
+                    // 옆 선로는 3 m 넘게 떨어져 있어, 1 m 안의 것은 제 선로의 앞뒤 침목이다.
+                    let near: Vec<[f64; 2]> = others.filter(|v| v[0].hypot(v[1]) < 1.).collect();
+                    if near.len() != 2 || near.iter().any(|v| v[0].hypot(v[1]) < 0.5) {
+                        let far: Vec<f64> = near.iter().map(|v| v[0].hypot(v[1])).collect();
+                        bad.push(format!("{}: 앞뒤 침목까지 {far:.2?}", place()));
+                        continue;
+                    }
+                    // 앞 침목에서 뒤 침목으로 가는 것이 선로의 방향이다.
+                    let way = [near[1][0] - near[0][0], near[1][1] - near[0][1]];
+                    let long = way[0].hypot(way[1]);
+                    let p = c.frame(*d);
+                    if ((way[1] * p.dx - way[0] * p.dz) / (way[0] * p.dx + way[1] * p.dz)).abs() < SLANT {
+                        continue;
+                    }
+                    slanted += 1;
+                    let off = ((way[0] * axis[0] + way[1] * axis[1]) / long).abs();
+                    worst = worst.max(off);
+                    if off > OFF {
+                        bad.push(format!("{}: 직각에서 {off:.3}", place()));
+                    }
+                }
+                println!("{}: 침목 {seen}개, 비스듬한 선로의 것 {slanted}개, 직각에서 {worst:.4}", train.name);
+                // 여섯 선로에 0.625 m마다 있고, 셈으로는 그 가운데 본선 둘의 60 m 남짓이 비스듬하다.
+                assert!(seen > 800 && slanted > 120, "{}: {seen} {slanted}", train.name);
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
+}

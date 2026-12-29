@@ -3618,6 +3618,8 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
     let reaches = (YONGSAN_FAN..=JUNGANG_LEVEL).contains(&layout.y);
     let slopes = jungang && (JUNGANG_LEVEL..=JUNGANG_END).contains(&layout.y);
     let section = |d: f64| {
+        // 배치는 +460 m에서 끝난다. 셈의 끝자리 때문에 토막의 끝이 그 밖이면 선로의 자리가 토막의 가운데 것으로 튀고, 거기서 잰 기울기도 틀린다.
+        let d = js::max(a + 1e-6, js::min(z - 1e-6, d));
         let mut p = Roads { list: [0.; 16], count: 6 };
         match han_layout(c, d) {
             Some(section) => {
@@ -3764,16 +3766,26 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
             _ => 5,
         };
         let same = |other: usize| [a, mid, z].iter().all(|d| js::abs(axis(*d) - road(*d, other)) < 0.026);
-        // 용산 남쪽의 구내 선로들은 서로 만난 뒤 한 선로로 이어진다.
-        if same(anchor) || (on_map || jungang) && (8..14).contains(&i) && (8..i).any(same) {
+        // 용산 남쪽의 구내 선로들은 서로 만난 뒤 한 선로로 이어진다. 앞의 넷은 본선 하행(4)에, 나머지는 상행에 닿는다(han.rs의 `sidings`).
+        // 상행만 보면 용산 남쪽에서 여기까지 본선 하행의 레일과 침목이 같은 자리에 두 벌 놓인다.
+        if same(anchor) || (8..14).contains(&i) && (same(4) || (on_map || jungang) && (8..i).any(same)) {
             continue;
         }
+        // 단면은 완행에 직각인데 노량진 남쪽의 본선은 15도, 용산 남쪽의 구내 선로는 16도까지 비스듬하다. 다리 밖에서는 `beside_pairs`처럼
+        // 침목과 자갈을 제 선로에 직각으로 놓는다. 다리에서는 침목이 거더에 얹히므로 그대로다. 구내 선로는 땅으로 옮기는
+        // 목록(l1.rs의 `yard_places`)에 없어 두 레일이 따로 옮겨진다.
+        let unlisted = i >= 6;
+        let loose = !deck && askew::squeezed(b, &axis, a, z, unlisted);
         if !deck {
-            beds.lay(&axis, |roads| roads.get(i).copied().unwrap_or(f64::NAN));
+            beds.lay_askew(&axis, |roads| roads.get(i).copied().unwrap_or(f64::NAN), loose);
         }
         for s in [-1., 1.] {
             let q = s * 0.751;
-            running_rail(b, a, z, q, &axis, true, !deck);
+            if deck {
+                running_rail(b, a, z, q, &axis, true, false);
+            } else {
+                leaning_rail(b, a, z, q, &axis, unlisted);
+            }
             if deck {
                 b.sweep_with(
                     Mat::STEEL,
@@ -3790,7 +3802,8 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
         if deck {
             interval(a, z, 0.673, &mut |d, _| b.box_(Mat::SLEEPER, d, axis(d), -0.21, 2.35, 0.12, 0.22, 0x593f31), 0.);
         } else {
-            interval(a, z, 0.625, &mut |d, _| line_one_sleeper(b, d, axis(d), 0., 0.751), 0.);
+            let sleeper = if loose { askew::true_sleeper } else { askew::sleeper };
+            interval(a, z, 0.625, &mut |d, _| sleeper(b, a, z, d, &axis, 0.751), 0.);
         }
         aerial(b, a, z, &axis);
     }

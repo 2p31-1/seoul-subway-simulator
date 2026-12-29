@@ -132,6 +132,8 @@ pub struct Sweep<'a> {
     pub u_start: f64,
     /// Height at (d, x, y), in place of the profile's.
     pub height: Option<&'a dyn Fn(f64, f64, f64) -> f64>,
+    /// 열차의 선로와 비스듬한 선로가 1 m에 옆으로 가는 거리(askew.rs). 무늬의 가로줄을 단면이 아니라 그 선로에 직각으로 놓는다.
+    pub skew: Option<&'a dyn Fn(f64) -> f64>,
 }
 /// A road and how far its rails lie above the player's at a distance.
 pub type Lift = (usize, fn(&Course, usize, f64) -> f64);
@@ -737,6 +739,8 @@ impl Batch {
             let offset = o.shift.map_or(0., |f| f(d));
             let width = o.stretch.map_or(1., |f| f(d));
             let (sine, cosine) = if o.banked { js::sin_cos(p.roll) } else { (0., 1.) };
+            let lean = o.skew.map_or(0., |f| f(d));
+            let middle = if lean == 0. { 0. } else { p.onto(offset * sign) };
             for j in 0..span {
                 let [xx, h, k] = points[j];
                 let y = o.height.map_or(h, |f| f(d, xx, h));
@@ -745,7 +749,9 @@ impl Batch {
                 let right = if o.rigid { p.onto(offset * sign) + x - offset * sign } else { p.onto(x) };
                 let at = [p.x - p.dz * right, p.y + y * cosine + xx * sign * sine, p.z + p.dx * right];
                 let u = if spread { points[0][0] * width + offset + run[j] * width.abs() } else { diffs[j] + o.u_start };
-                let uv = [u / tile, way * (d - origin) / tile];
+                // 이 점에서 그 선로에 내린 수선이 닿는 거리의 무늬를 읽는다.
+                let foot = if lean == 0. { d } else { d + (right - middle) * sign * lean / (1. + lean * lean) };
+                let uv = [u / tile, way * (foot - origin) / tile];
                 out.push(Vertex::at(at, uv).with_color([rgb.r * brightness, rgb.g * brightness, rgb.b * brightness]));
             }
         }
