@@ -573,7 +573,9 @@ mod tests {
                 assert!(old.slots.iter().all(|(name, slot)| new.slots[name].offset == slot.offset));
             }
             let sharper = twin.fragment.contains("textureSampleBias(") || twin.fragment.contains("exp2(");
-            assert!(sharper || !plain.textures.iter().any(glsl::pictured), "{} {}", e.params.kind, e.key);
+            // 이름표가 없는 `ShaderMaterial`은 화면을 거르는 필터라 짝을 부탁하지 않는다.
+            let filter = e.params.kind == "ShaderMaterial" && e.key.is_empty();
+            assert!(sharper || filter || !plain.textures.iter().any(glsl::pictured), "{} {}", e.params.kind, e.key);
         }
     }
 
