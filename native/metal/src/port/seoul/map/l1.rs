@@ -965,7 +965,11 @@ pub fn hold_centre(line: &Line, track: &Track, x: &mut [f64], z: &mut [f64]) {
     let Some(guro) = at("141").filter(|_| line.shared) else { return };
     let (from, to) = match line.code.as_str() {
         "K1" => (at("134").unwrap_or(guro), guro + LEAVES),
-        "K1S" => (guro + APART, f64::INFINITY),
+        "K1S" => {
+            // 서울 급행은 구로의 구내에서 경부1선으로 나온다. 가산 앞에서 줄기에 닿기까지는 완행의 중심선에 놓지 않는다.
+            let limited = track.trunks.iter().filter(|on| on.course.line.code == "K1S").find_map(|on| on.start_of("서울 급행"));
+            (limited.unwrap_or(guro + APART), f64::INFINITY)
+        }
         _ => return,
     };
     let (xs, zs) = (x.to_vec(), z.to_vec());

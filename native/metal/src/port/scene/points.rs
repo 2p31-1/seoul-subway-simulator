@@ -20,6 +20,8 @@ const THROW: f64 = 0.16;
 /// 이만큼 앞에서 열차의 진로를 잡는다.
 const AHEAD: f64 = 900.;
 const STEP: f64 = 1.;
+/// 이웃한 조각을 겹치는 길이.
+const LAP: f64 = 0.002;
 
 static HEAD: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
 static WEB: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
@@ -100,12 +102,14 @@ pub fn lay_blades(b: &Batch, a: f64, z: f64) {
                     b.coord(d, road.at(c, d) + edge, y + lean)
                 };
                 let (u, v) = (point(p), point(q));
+                // 조각마다 방향이 조금 달라 맞댄 끝에 틈이 난다. 양 끝을 조금 겹친다.
                 let along = *v.clone().sub(u);
+                let long = 1. + 2. * LAP / js::max(along.length(), 0.01);
                 let across = *Vector3::new(along.z, 0., -along.x).normalize();
                 let up = *Vector3::new(along.y * across.z - along.z * across.y, along.z * across.x - along.x * across.z, along.x * across.y - along.y * across.x).normalize();
                 let centre = *u.clone().lerp(v, 0.5);
                 let mut m = Matrix4::new();
-                for (k, (axis, size)) in [(across, w), (up, h), (along, 1.)].into_iter().enumerate() {
+                for (k, (axis, size)) in [(across, w), (up, h), (along, long)].into_iter().enumerate() {
                     m.elements[k * 4] = axis.x * size;
                     m.elements[k * 4 + 1] = axis.y * size;
                     m.elements[k * 4 + 2] = axis.z * size;
