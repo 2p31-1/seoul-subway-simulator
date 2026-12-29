@@ -338,10 +338,10 @@ pub fn departures(runs: &Runs, key: &str, index: usize, dir: f64, day: f64) -> V
 }
 
 /// A run's calls as distances along the player's track. Not for Line 2.
-fn place_calls(other: &Run, key: &str, dir: f64, track: &Track) -> Vec<Call> {
+fn place_calls(calls: &[Call], key: &str, dir: f64, track: &Track) -> Vec<Call> {
     let shift = if key == "K9X" { 1 } else { 0 };
     let mut result: Vec<Call> = vec![];
-    for c in &other.calls {
+    for c in calls {
         let id = c.station as i64;
         let i = id - shift;
         if key == "K6" && i < 6 || i < 0 {
@@ -363,7 +363,7 @@ pub fn opposing_calls(runs: &[Arc<Run>], key: &str, dir: f64, index: usize, trac
     }
     runs.iter()
         .filter(|other| other.dir != dir)
-        .map(|other| place_calls(other, key, dir, track))
+        .map(|other| place_calls(&other.calls, key, dir, track))
         .filter(|calls| calls.len() > 1)
         .collect()
 }
@@ -445,7 +445,7 @@ pub fn book(plan: &mut Journey, track: &Track, booking: &Booking, index: usize) 
         if own || calls.last().unwrap().arr < t || calls[0].dep > until {
             continue;
         }
-        let result = place_calls(other, &key, dir, track);
+        let result = place_calls(calls, &key, dir, track);
         if result.len() > 1 {
             if reverse {
                 opposing.push(result.clone());
@@ -459,6 +459,29 @@ pub fn book(plan: &mut Journey, track: &Track, booking: &Booking, index: usize) 
                 limited: other.type_ == "서울 급행",
                 onward: false,
             });
+        }
+    }
+    // 기존 열차의 순번은 신호와 지연 계산에도 쓰인다. 빠진 맞은편 편성만 두 목록 끝에 같은 순서로 보탠다.
+    if key == "Kc" && dir < 0. && plan.line.shared
+        && let Some(end) = plan.line.stops.iter().position(|s| s.code == "K321")
+        && plan.line.stops.first().is_some_and(|s| s.code == "K335")
+    {
+        for other in runs.iter().filter(|r| r.key == "KcS" && r.dir > 0. && r.type_ == "급행") {
+            // 공통 시간표를 자른 끝이 통과라서 도착 시각이 없는 편성. 문산부터 능곡을 지날 때까지만
+            // 같은 선로다. 그 너머 서울역행은 안쪽 선로로 갈라진다(seoul/map/east.rs의 seoul_roads).
+            let Some(part) = other.calls.get(..=end) else { continue };
+            if !other.calls.last().is_some_and(|c| c.arr == 0. && c.dep > 0.)
+                || part[0].arr != 0. || part[0].dep > until || part[end].arr != 0. || part[end].dep <= t
+                || !part.iter().enumerate().all(|(i, c)| c.station == i as f64 && c.dep > 0.)
+                || other.number == *number || signal_trains.iter().any(|s| s.number == other.number)
+            {
+                continue;
+            }
+            let calls = place_calls(part, &key, dir, track);
+            if calls.len() == part.len() {
+                opposing.push(calls.clone());
+                signal_trains.push(SignalTrain { number: other.number.clone(), calls, reverse: true, express: true, limited: false, onward: false });
+            }
         }
     }
     let keep = key
@@ -487,6 +510,14 @@ pub struct Counterpart {
     /// Seconds until it leaves, and since it came.
     pub dwell: f64,
     pub since: f64,
+}
+/// 예약 운전의 신호와 열차가 같은 순간에 통과 편성을 놓는다. 능곡의 통과 시각 자체를
+/// 마지막 정차처럼 속도 0으로 보이지 않게 한다. 자유 운전은 기존 시간표 전체를 쓴다.
+pub fn booked_counterpart(key: &str, calls: &[Call], time: f64, reverse: bool) -> Option<Counterpart> {
+    if reverse && key == "Kc" && calls.last().is_some_and(|c| c.arr == 0. && time >= c.dep) {
+        return None;
+    }
+    counterpart(calls, time, reverse)
 }
 /// Interpolate a train (opposing by default) at simulated service time.
 /// Position in these rows is chainage in the player's direction of travel.

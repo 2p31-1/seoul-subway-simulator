@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use super::wayside_plan::{Control, Signal, SignalRole, number};
 use crate::course::Course;
 use crate::drive::signals::Signals;
-use crate::seoul::service::{Service, counterpart};
+use crate::seoul::service::{Service, booked_counterpart};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Road {
@@ -69,7 +69,7 @@ fn traffic<R>(sim: &SignalState, read: impl FnOnce(&[Traffic]) -> R) -> R {
                 }));
             }
             for t in list.iter().filter(|t| t.reverse || sim.signals.is_none()) {
-                if let Some(train) = counterpart(&t.calls, sim.service_time, t.reverse) {
+                if let Some(train) = booked_counterpart(&sim.course.line.code, &t.calls, sim.service_time, t.reverse) {
                     trains.push(Traffic {
                         at: sim.course.on_the_way(train.at, t.reverse),
                         reverse: t.reverse,
@@ -79,7 +79,7 @@ fn traffic<R>(sim: &SignalState, read: impl FnOnce(&[Traffic]) -> R) -> R {
             }
         } else {
             for calls in &service.opposing {
-                if let Some(train) = counterpart(calls, sim.service_time, true) {
+                if let Some(train) = booked_counterpart(&sim.course.line.code, calls, sim.service_time, true) {
                     trains.push(Traffic {
                         at: sim.course.on_the_way(train.at, true),
                         reverse: true,

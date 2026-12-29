@@ -14,7 +14,7 @@ use crate::lines::{clamp, segment};
 use crate::seoul::calendar::service_clock;
 use crate::seoul::headways;
 use crate::lines::{Journey, Network};
-use crate::seoul::service::{Call, Service, SignalTrain, available, counterpart, opposing_calls, read_runs, runs_file};
+use crate::seoul::service::{Call, Service, SignalTrain, available, booked_counterpart, counterpart, opposing_calls, read_runs, runs_file};
 use crate::seoul::map::l1::{self, beside_the_limited, joined_at_suwon, passed_at, seoul_bay, under};
 use crate::seoul::track_spacing::shared_route;
 use crate::seoul::trunk::{beside_view, refuge};
@@ -398,7 +398,7 @@ impl Traffic {
                 }
             }
             for (i, calls) in service.opposing.iter().enumerate() {
-                let Some(mut other) = counterpart(calls, service.start + elapsed, true) else { continue };
+                let Some(mut other) = booked_counterpart(&c.line.code, calls, service.start + elapsed, true) else { continue };
                 other.at = c.on_the_way(other.at, true);
                 let its = self.against.get(i).copied().flatten();
                 if its.is_some_and(|rapid| beside_the_limited(c, other.at, rapid, true).is_none()) {
@@ -696,6 +696,81 @@ mod tests {
     use super::*;
     use crate::seoul::network::{Database, departure};
     use crate::seoul::service::departures;
+
+    /// 문산을 떠나는 서울역행 급행의 실제 시간표로, 같은 선로인 동안만 상행에서 보이는지 확인한다.
+    #[test]
+    fn booked_gyeongui_express_leaves_the_shared_road_at_neunggok() {
+        use crate::seoul::service::{Booking, book};
+        use std::sync::Arc;
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
+        let (main, branch) = (db.route("Kc"), db.route("KcS"));
+        let index = |code: &str| main.stops.iter().position(|s| s.code == code).unwrap();
+        let (baengma, end) = (index("K324"), index("K321"));
+        assert_eq!(&main.forward[..end], &branch.forward[..end]);
+        assert_eq!(&main.back[main.back.len() - end..], &branch.back[branch.back.len() - end..]);
+        assert_ne!(main.forward[end], branch.forward[end]);
+        let file = crate::seoul::city::read(&format!("data/{}", runs_file("Kc", 0.))).unwrap();
+        let runs = read_runs(&file, "Kc").unwrap();
+        let source = read_runs(&file, "KcS").unwrap();
+        let (cut, rest): (Vec<_>, Vec<_>) = runs.iter().cloned().partition(|r| r.key == "KcS" && r.calls.last().unwrap().arr == 0.);
+        assert_eq!(cut.len(), 3);
+        let rest = Arc::new(rest);
+        for r in &cut {
+            let original = source.iter().find(|s| s.key == r.key && s.number == r.number).unwrap();
+            assert_eq!(&r.calls[..=end], &original.calls[..=end]);
+            let (start, pass) = (r.calls[0].dep, r.calls[end].dep);
+            let ride = runs.iter().find(|s| {
+                let last = s.calls.last().unwrap();
+                s.key == "Kc" && s.dir < 0. && s.type_ == "일반" && s.calls[0].dep < start && last.station == 0. && last.arr > pass
+            }).unwrap();
+            let from = ride.calls[0].station as usize;
+            let b = Booking { run: ride.clone(), at: 0, day: 0., runs: runs.clone() };
+            let (plan, tracks) = departure(&db, "Kc", from, -1., Some(&b), None);
+            let c = Course::new(&plan.line, -1., &tracks);
+            let s = plan.service.as_deref().unwrap();
+            let signals = s.signal_trains.as_ref().unwrap();
+            // 빠진 편성을 뺀 원래 시간표의 순서와 신호 ID를 보존한다.
+            let mut before = plan.clone();
+            book(&mut before, &c.track, &Booking { runs: rest.clone(), ..b }, from);
+            let before = before.service.unwrap();
+            let old = before.signal_trains.as_ref().unwrap();
+            assert!(signals.starts_with(old) && s.opposing.starts_with(&before.opposing));
+            assert!(signals[old.len()..].iter().all(|t| t.reverse && t.express && !t.limited));
+            assert!(signals.iter().filter(|t| t.reverse).map(|t| &t.calls).eq(s.opposing.iter()));
+            assert_eq!(signals.iter().filter(|t| t.number == r.number).count(), 1);
+            let calls = &signals.iter().find(|t| t.number == r.number).unwrap().calls;
+            assert_eq!(calls.len(), end + 1);
+            for (call, row) in calls.iter().zip(&original.calls) {
+                assert_eq!((call.arr, call.dep), (row.arr, row.dep));
+                let st = c.nearest(call.station);
+                assert_eq!(st.i, row.station as usize);
+                let own = c.frame(st.meets);
+                let [x, _, z] = opposite(&c, None, st.meets, false, false);
+                assert!((x - own.x).hypot(z - own.z) > c.line.train.width, "{} {}", r.number, st.stop.name);
+            }
+            let at = |time| booked_counterpart("Kc", calls, time, true);
+            let shown = |i: usize, time: f64| {
+                let d = c.nearest(calls[i].station).meets;
+                let elapsed = time - s.start;
+                let mut traffic = Traffic::new(&c, d, elapsed, None);
+                traffic.update(&c, Some(s), d, elapsed, None, None);
+                traffic.other
+            };
+            assert!(at(start - 0.25).is_none() && shown(0, start - 0.25).cars.is_empty());
+            let first = at(start).unwrap();
+            let moving = at(start + 0.25).unwrap();
+            assert_eq!((first.at, first.dwell), (calls[0].station, 0.));
+            assert!(moving.v > 0. && (first.at - moving.at - moving.v * 0.25).abs() < 1e-6);
+            let leaving = shown(0, start + 0.25);
+            assert!(leaving.updated && !leaving.motion.standing && leaving.open() == 0.);
+            let stopped = shown(baengma, (calls[baengma].arr + calls[baengma].dep) / 2.);
+            assert!(stopped.updated && stopped.motion.standing && stopped.open() == 1.);
+            let passing = shown(end, pass - 0.25);
+            assert!(passing.updated && passing.motion.speed > 0. && !passing.motion.standing && passing.open() == 0.);
+            assert!(at(pass).is_none() && at(pass + 1.).is_none());
+            assert!(shown(end, pass).cars.is_empty());
+        }
+    }
 
     /// 1호선에서 두 방향의 승강장이 서로 비치지 않는 역에서도, 맞은편에 선 열차는 그 열차를 직접 탈 때와 같은 쪽 문을 연다.
     /// 다른 선로에서 떠나는 시발 열차에서 보아도 같다.
