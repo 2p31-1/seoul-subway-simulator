@@ -5475,7 +5475,25 @@ impl Core {
             // Loops run past outside the platform of an express. Close off the
             // platforms only. So are the high-speed roads between those of Dongtan.
             let split = super::split_side::split_side(&c.line.code, &st.stop.code).is_some();
-            if !self.elevated && (siding_at(c, st.d) < 0. || self.mixed || split || st.siding.as_deref() == Some("middle") || self.looped.is_some()) {
+            if super::stations::daerim_ends::way(c, st) == Some(-dir) {
+                let end = super::stations::daerim_ends::End {
+                    d,
+                    out: -dir,
+                    wall,
+                    edge,
+                    gap,
+                    floor,
+                    top: y,
+                    ceiling: self.form.map_or(y - floor, |form| js::min(form.height, y - floor)),
+                    count: self.hall.get().map_or_else(|| js::ceil((y - floor) / 0.157), |hall| hall.flights[0].count),
+                    yellow: self.yellow(),
+                    exit: self.labels.exit,
+                    ad: self.labels.ads[0],
+                };
+                for far in [false, true] {
+                    super::stations::daerim_ends::build(b, &end, far);
+                }
+            } else if !self.elevated && (siding_at(c, st.d) < 0. || self.mixed || split || st.siding.as_deref() == Some("middle") || self.looped.is_some()) {
                 for (i, p) in self.aprons.borrow().iter().enumerate() {
                     let (middle, width) = ((p.left + p.right) / 2., p.right - p.left);
                     if i == 0 {

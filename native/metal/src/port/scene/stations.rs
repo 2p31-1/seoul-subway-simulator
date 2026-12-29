@@ -117,6 +117,7 @@ pub mod wolgye_exit;
 pub mod yeoncheon_house;
 pub mod banghak_doors;
 pub mod bugae_front;
+pub mod daerim_ends;
 pub mod dangjeong_stairs;
 pub mod doksan_front;
 pub mod seojeongri_front;

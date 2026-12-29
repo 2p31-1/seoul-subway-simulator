@@ -569,6 +569,42 @@ fn the_stairs_at_giheung_lead_down() {
     assert!(failed.is_empty(), "막힌 자리: {failed:#?}");
 }
 
+/// 대림(7호선)의 승강장에서는 가운데 계단 말고도 남구로 쪽 끝의 계단을 오르내린다. 두 방향 모두 끝 벽 너머에 있고
+/// 남구로 쪽으로 오른다.
+#[cfg(feature = "app-look")]
+#[test]
+fn the_end_stairs_at_daerim_lead_towards_namguro() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+    seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let mut sim = local(&db, &net, "K7", dir);
+        let course = sim.course.clone();
+        let c = &*course;
+        let st = c.stations.iter().find(|st| st.stop.code == "744").unwrap();
+        let next = c.stations.iter().find(|st| st.stop.name == "남구로").unwrap();
+        let ahead = (next.d - st.d).signum();
+        place(&mut sim, st.d.clamp(0., c.length));
+        let (mut world, mut stage) = open(&sim, &net);
+        world.switch_to(&sim, Mode::Free, &mut stage);
+        let mut now = 1e6;
+        draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+        let exits = platform_exits(c, st);
+        let ends: Vec<_> = exits.iter().filter(|e| (e.d - st.d) * ahead > st.half).collect();
+        assert_eq!(ends.len(), 1, "{dir}: 끝 계단의 수");
+        assert!((ends[0].end_d - ends[0].d) * ahead > 0., "{dir}: 끝 계단이 남구로 쪽으로 오르지 않는다");
+        walk_stair(&mut world, &mut stage, &sim, &mut now, ends[0], |walk, world, stage| {
+            if !walk.good() {
+                println!("{dir} 끝 계단 {}: 남은 거리 {:.1} m. {}{}", walk.way, walk.left, walk.by, blockers(world, stage));
+                failed.push(format!("{dir} {}", walk.way));
+            }
+        });
+    }
+    assert!(failed.is_empty(), "막힌 자리: {failed:#?}");
+}
+
 /// 대합실로 이어지지 않는 계단을 끝까지 오르고, 끝에서 더 걸으면 거리로 나간다. 서울숲에서는 계단 위의 판이,
 /// 운연에서는 승강장 지붕이 낮아 도중에 머리가 걸리고 거리로 옮겨졌다. 운연의 계단참을 지나 마주 보는
 /// 에스컬레이터로 도로 내려가도 안 된다. 광교, 영종, 청라국제도시, 인천공항1터미널에서는 역사와 통로의 바닥, 등,
