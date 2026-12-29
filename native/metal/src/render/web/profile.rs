@@ -12,7 +12,7 @@ use std::{
 use wgpu as g;
 
 const PASSES: u32 = 128;
-/// 프레임마다 마지막에 도는 패스.
+/// 프레임마다 마지막에 도는 패스. HDR의 `composite-wide`와 `composite-wide-grown`도 이 이름으로 시작한다.
 pub const LAST: &str = "composite";
 
 pub struct Profiler {
@@ -229,7 +229,7 @@ impl Clock {
     /// 프레임의 첫 패스에 시작을, 마지막 패스에 끝을 적는다.
     pub fn stamp(&mut self, name: &str) -> Option<Stamp> {
         let (set, k) = (&self.parts.as_ref()?.0, self.now?);
-        if name == LAST {
+        if name.starts_with(LAST) {
             return self.begun.then(|| Stamp(set.clone(), None, Some(k * 2 + 1)));
         }
         (!std::mem::replace(&mut self.begun, true)).then(|| Stamp(set.clone(), Some(k * 2), None))
