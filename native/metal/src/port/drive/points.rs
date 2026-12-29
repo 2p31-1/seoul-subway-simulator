@@ -75,7 +75,8 @@ impl Signals {
             let waits = r != ME && self.others[r].state == State::Standing && self.aside(r) && self.kept(at, to);
             (!waits).then(|| Taker { front, rear: at - self.plan.half, to, side: r != ME && self.sided(r, station) })
         });
-        let guests = self.guests.iter().flat_map(|g| g.takers(a, z)).map(|(front, rear, to, side)| Taker { front, rear, to, side });
+        // 경부 본선의 열차는 완행의 대피선을 지나지 않는다.
+        let guests = self.guests.iter().filter(|g| !g.mains()).flat_map(|g| g.takers(a, z)).map(|(front, rear, to, side)| Taker { front, rear, to, side });
         let all: Vec<Taker> = rows.chain(guests).filter(|x| x.rear < z).collect();
         let on = all.iter().find(|x| x.front > a);
         let me = &self.others[ME];
@@ -116,7 +117,7 @@ impl Signals {
     }
     /// 플레이어가 갈 진로. `post`는 주신호기의 자리다. 신호가 정지이거나 제 열차의 신호기가 아니면 없음.
     pub fn route(&self, c: &Course, post: f64) -> Option<Route> {
-        if self.shown_at(post)? == 0. {
+        if self.own_at(post)? == 0. {
             return None;
         }
         let next = self.plan.heads.iter().map(|h| h.post).find(|p| *p > post + 1.).unwrap_or(c.length);
