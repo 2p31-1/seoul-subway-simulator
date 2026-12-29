@@ -3030,6 +3030,17 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
             end_of_track(b, buffer, gap_at(c, buffer.face));
         }
     }
+    // 광교 너머에서는 배경의 구내 선로가 두 본선을 이어받는다.
+    if let Some([face, out]) = crate::seoul::map::terminal_yards::end(c) {
+        if out > 0. {
+            z = js::min(z, face);
+        } else {
+            a = js::max(a, face);
+        }
+        if z <= a {
+            return None;
+        }
+    }
     let mut split = Cuts { a, z, list: vec![a, z] };
     let junctions = [seongsu_cell(c, a, z), yard_cell(c, a, z)];
     for junction in junctions.iter().flatten() {

@@ -86,9 +86,10 @@ pub fn in_station(c: &Course, x: f64, z: f64, room: f64) -> bool {
     };
     inside().unwrap_or(false)
 }
-/// 이 자리를 지나는 공항철도의 노반 높이(`SideTrack::y`). 네 선로와 유치선은 한 노반에 있다고 본다(추정).
+/// 이 자리를 지나는 공항철도의 노반 높이(`SideTrack::y`). 네 선로와 유치선은 한 노반에 있다고 본다(추정). 광교 너머에서는
+/// 두 본선을 이어받는 구내 선로의 노반이다.
 pub fn bed(c: &Course, x: f64, z: f64) -> Option<f64> {
-    on_line(c, x, z).map(|p| p.course.frame(p.d).y - RAIL_TOP)
+    on_line(c, x, z).map(|p| p.course.frame(p.d).y - RAIL_TOP).or_else(|| crate::seoul::map::terminal_yards::bed(c, x, z))
 }
 /// 가장 가까운 선로와, 거기서 오른쪽으로 벗어난 거리.
 fn aside(o: &Course, d: f64, x: f64) -> Option<(f64, f64)> {

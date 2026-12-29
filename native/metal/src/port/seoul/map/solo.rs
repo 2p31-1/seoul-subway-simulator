@@ -612,6 +612,7 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
             },
             None => mapped,
         },
+        "Kg" => super::terminal_yards::fit_gap(c, d, mapped),
         _ => mapped,
     }
 }

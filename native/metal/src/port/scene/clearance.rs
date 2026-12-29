@@ -6,7 +6,7 @@ use super::mapped_roads::mapped_axes;
 use super::other_lines::{CLEAR, along, dug};
 use super::way::{far_siding_at, gap_at, proportions, siding_at};
 use crate::seoul::map::l1::{calling_road, open_roads, yard_links};
-use crate::seoul::map::leads;
+use crate::seoul::map::{leads, terminal_yards};
 use crate::course::Course;
 use crate::js;
 use crate::seoul::seongsu::{seongsu_cell, yard_cell};
@@ -60,6 +60,10 @@ type Floor = dyn Fn(f64, f64, f64, f64, f64) -> f64 + Send + Sync;
 /// 평평하게 이어지므로(사진 19802), 선형을 아는 끝(500 m)까지 맞춘다. 짧으면 그 선로가 언덕을 오른다.
 pub fn past_ends(c: &Course, usual: f64) -> [f64; 2] {
     let end = |s: Option<&crate::course::Platform>| {
+        // 광교 너머에서는 두 본선이 배경의 구내 선로로 넘어가기 앞까지다.
+        if let Some(reach) = s.and_then(|s| terminal_yards::reach(c, s)) {
+            return js::min(usual, reach);
+        }
         if c.line.code == "Kh" && s.is_some_and(|s| s.stop.code == "K420") { 490. } else { usual }
     };
     [-end(c.stations.first()), c.length + end(c.stations.last())]

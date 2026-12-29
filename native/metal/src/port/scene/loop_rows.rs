@@ -26,9 +26,11 @@ fn cell(x: f64, z: f64) -> (i32, i32) {
 }
 fn loops(c: &Course) -> Loops {
     let mut cells: HashMap<_, Vec<_>> = HashMap::new();
-    let [from, to] = [c.stations.first(), c.stations.last()].map(|s| s.map_or(0., |s| s.d));
+    let [from, to] = [(c.stations.first(), -1.), (c.stations.last(), 1.)].map(|(s, side)| {
+        s.map_or(side * REACH, |s| s.d + side * crate::seoul::map::terminal_yards::reach(c, s).unwrap_or(REACH))
+    });
     // 선로는 노선의 두 끝을 지나서도 그려진다.
-    for d in js::upto(from - REACH, to + REACH, STEP).filter(|d| !c.tunnel(*d)) {
+    for d in js::upto(from, to, STEP).filter(|d| !c.tunnel(*d)) {
         // 부본선이 노선과 비스듬한 자리가 있다. 능곡의 안쪽 두 선로는 서해선과 약 14도 어긋난다.
         let [behind, ahead]: [Vec<f64>; 2] = [d - 1., d + 1.].map(|d| side_roads(c, d).collect());
         for (i, x) in side_roads(c, d).enumerate().filter(|(_, x)| js::abs(*x) > 0.02) {

@@ -280,6 +280,25 @@ mod tests {
         let more: Vec<_> = (0..DEPOTS.len()).filter(|&n| (0..2).any(|k| away[n][k] > AWAY[n][k])).map(|n| (n, away[n])).collect();
         assert!(more.is_empty(), "more sets stay away than before: {more:?} of {away:?}");
     }
+    /// 광교 너머의 본선이 넘어가는 자리에서 구내 선로와 높이가 같고, 이어받는 토막이 숨지 않는다.
+    #[test]
+    fn the_mains_of_gwanggyo_run_on_into_the_depot() {
+        use crate::scene::clearance::Clearance;
+        use crate::scene::seoul_land::LandData;
+        use crate::seoul::map::terminal_yards::handover;
+        use crate::seoul::network::{Database, departure};
+        let data = LandData::load().unwrap();
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = departure(&db, "Kg", 0, 1., None, None);
+        let c = Arc::new(crate::course::Course::new(&plan.line, plan.dir, &tracks));
+        let land = SeoulLand::new(&c, &data, &Arc::new(Clearance::new(&c)));
+        // 넘겨받는 두 토막의 가운데.
+        for ([x, z], [_, rail, _]) in [[5632.4, 29147.3], [5636.85, 29143.]].into_iter().zip(handover(&c).unwrap()) {
+            let level = land.siding_level(x, z);
+            println!("{x} {z}: 본선 {rail:.2} m, 구내 {level:.2?}");
+            assert!(level.is_some_and(|y| (y - rail).abs() < 0.3), "{x} {z}: {rail} {level:?}");
+        }
+    }
     #[test]
     fn cars_keep_their_pitch_and_stay_clear_of_each_other() {
         let cars: Vec<_> = SETS

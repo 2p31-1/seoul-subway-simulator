@@ -22,6 +22,7 @@ mod solo;
 pub use solo::{BALGOK_FORK, balgok_cross, LAID_FROM_GANGDONG, PARTY_WALL, Lead, beside_nose, decks_meet, in_nose, lead_below, leads, leaves_trunk, level_lead, leaving_by, nose, nose_turnout, outer_end, part_ends, party, party_ends, past_nose, steady_gap, third_end, walled_mains, walls_of_gtx, widened};
 mod south;
 mod spread;
+pub mod terminal_yards;
 pub mod through;
 
 /// 광명셔틀과 8호선.
@@ -130,6 +131,7 @@ pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f6
         _ if !line.shared => 0.,
         "K9" => south::aside(line, track, half, d),
         "KoS" => solo::aside(line, track, half, d),
+        "Kg" => terminal_yards::aside(line, track, d),
         _ => 0.,
     }
 }
@@ -158,6 +160,7 @@ pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec
     south::fit_profile(key, stops, profile);
     l1::fit_profile(key, dir, stops, profile);
     solo::fit_profile(key, dir, stops, profile);
+    terminal_yards::fit_profile(key, dir, stops, profile);
 }
 /// 보통의 한도보다 급한 비탈을 두는 구간의 두 끝과 그 한도.
 pub fn steep(key: &str, stops: &[(&str, f64)]) -> Option<([f64; 2], f64)> {
