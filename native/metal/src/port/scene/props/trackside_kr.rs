@@ -19,6 +19,11 @@ pub const BUFFER_FACE: f64 = 0.;
 /// Length of one unit along X.
 pub const TROUGH: f64 = 3.;
 pub const RAILING: f64 = 2.;
+/// The flat front of the curve post between its rounded edges, for the figures: middle above
+/// the foot, width and height.
+pub const CURVE_FACE: [f64; 3] = [0.545, 0.206, 0.33];
+/// Its concrete.
+pub const CURVE_STONE: u32 = 0xd8d5ca;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Trackside {
@@ -70,7 +75,7 @@ pub fn model(b: &Batch, p: Vector3, yaw: f64, lod: Lod, kind: Trackside) -> Plac
     Placed {
         size: v3(2. * js::max(-low[0], high[0]), high[1] - low[1], 2. * js::max(-low[2], high[2])),
         face: match kind {
-            CurvePost => face(0.54, 0.0725, 0.19, 0.34),
+            CurvePost => face(CURVE_FACE[0], 0.0725, CURVE_FACE[1], CURVE_FACE[2]),
             SpeedPost => face(2.05, 0.047, 0.55, 0.55),
             BufferConcrete => face(0.62, -0.146, 0.44, 0.44),
             BufferRail => face(1.36, -0.096, 0.38, 0.38),
@@ -216,7 +221,7 @@ fn railing(f: &mut Form, near: bool) {
     }
 }
 fn curve_post(f: &mut Form) {
-    f.tapered(MATTE, 0xd8d5ca, [0., 0.375, 0.], [0.23, 0.75, 0.13], [0.23, 0.13], 0.012);
+    f.tapered(MATTE, CURVE_STONE, [0., 0.375, 0.], [0.23, 0.75, 0.13], [0.23, 0.13], 0.012);
     f.block(MATTE, CONCRETE, [0., 0.02, 0.], [0.34, 0.05, 0.24], 0.01);
 }
 fn speed_post(f: &mut Form, near: bool) {
