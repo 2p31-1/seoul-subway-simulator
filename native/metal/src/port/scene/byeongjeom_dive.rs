@@ -501,7 +501,8 @@ fn bore(b: &Batch, c: &Course, a: f64, z: f64, x0: Axis) {
 pub fn wires(b: &Batch, a: f64, z: f64, x0: Axis) -> bool {
     let c = b.course.clone();
     let Some(list) = parts(&c, a, z, x0) else { return false };
-    if list.iter().all(|p| p.2 != Part::Bore) {
+    // 굴 위를 건너는 경부선의 전선은 끊기지 않는다.
+    if !list.iter().any(|&(u, v, part)| part == Part::Bore && down_there(b, &c, (u + v) / 2., x0)) {
         return false;
     }
     let h = wire_height(&c, (a + z) / 2.);
