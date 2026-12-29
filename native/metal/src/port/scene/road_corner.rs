@@ -19,6 +19,8 @@ const KERB: f64 = 0.24;
 const STEPS: usize = 8;
 /// 두 길의 사잇각이 직각보다 좁은 쪽에서는 모퉁이의 보도가 곧은 보도와 겹친다. 두 면이 다투지 않게 이만큼 낮게 깐다.
 const LAID: f64 = 0.004;
+/// 도로면에서 보도 옆면의 밑까지.
+const FOOT: f64 = -0.5;
 
 /// 보도의 폭.
 pub fn footway(width: f64) -> f64 {
@@ -303,7 +305,7 @@ fn shapes(size: f64, side: [f64; 2]) -> Arc<Shapes> {
     let made = Arc::new(Shapes {
         paving: flat(&fan),
         kerb: ring([0.; 2], kerb, 0.169, -0.25),
-        walk: ring(kerb, side.map(|w| share(w + 0.1, size)), 0.135, -0.5),
+        walk: ring(kerb, side.map(|w| share(w + 0.1, size)), 0.135, FOOT),
     });
     CACHE.write().unwrap().entry(key).or_insert(made).clone()
 }
@@ -352,7 +354,14 @@ fn walk_faces(walk: &Geometry, c: &Corner, wells: &[[[f64; 2]; 4]]) -> Option<Ve
             [(x * q[1] - z * q[0]) / area, (z * p[0] - x * p[1]) / area]
         })
     });
-    let wedges: Vec<_> = c.wedges().map(|(w, y)| w.map(|[a, b]| [a, road_bank::TOP + y - c.ground([a, b]), b])).collect();
+    // 쐐기의 바깥 가장자리에는 둥근 보도처럼 옆면을 세운다. 땅이 보도보다 낮은 곳에서 윗면만 떠 보이지 않게 한다.
+    let wedges: Vec<_> = c
+        .wedges()
+        .flat_map(|(w, y)| {
+            let [top, low] = [road_bank::TOP, FOOT].map(|h| w.map(|[a, b]| [a, h + y - c.ground([a, b]), b]));
+            [top, [low[1], low[2], top[2]], [low[1], top[2], top[1]]]
+        })
+        .collect();
     let far = wedges.iter().flatten().flat_map(|p| [p[0], p[2]]).fold(1., f64::max) + 0.3;
     let near = |hole: &[[f64; 2]; 4]| (0..2).all(|k| hole.iter().any(|p| p[k] < far) && hole.iter().any(|p| p[k] > -0.3));
     let holes: Vec<_> = holes.filter(near).collect();
@@ -361,7 +370,9 @@ fn walk_faces(walk: &Geometry, c: &Corner, wells: &[[[f64; 2]; 4]]) -> Option<Ve
     if holes.is_empty() && wedges.is_empty() && ring().flatten().all(|p| rise(p).abs() < FLUSH) {
         return None;
     }
-    let faces = ring().map(|t| t.map(|p| [p[0], p[1] + rise(p), p[2]])).chain(wedges).collect();
+    // 걸음마다 윗면, 안쪽, 바깥쪽이 두 장씩이다(`ring`). 안쪽 옆면은 연석 속에 묻혀 있어 놓지 않는다.
+    let seen = ring().enumerate().filter(|(i, _)| !matches!(i % 6, 2 | 3)).map(|(_, t)| t);
+    let faces = seen.map(|t| t.map(|p| [p[0], p[1] + rise(p), p[2]])).chain(wedges).collect();
     let cut = |faces: Vec<[[f64; 3]; 3]>, hole| faces.into_iter().flat_map(|f| outside(f, hole)).collect();
     Some(holes.iter().fold(faces, cut))
 }
@@ -488,13 +499,24 @@ mod tests {
                         check([0, 1].map(|n| c.at[n] + arm[n] * (c.size - 0.02) + (other[n] - cos * arm[n]) / sin * q));
                     }
                 }
-                let Some([_, p, q]) = c.wedge(k) else { continue };
+                let Some([end, p, q]) = c.wedge(k) else { continue };
                 wedges += 1;
                 assert!(c.fill[k]);
                 let faces = walk_faces(&shapes(c.size, c.side).walk, c, &[]).unwrap();
                 for [a, b] in [p, q] {
                     let top = c.level[k + 1] + road_bank::TOP - c.ground([a, b]);
                     assert!(faces.iter().flatten().any(|v| (v[0] - a).hypot(v[2] - b) < 1e-6 && (v[1] - top).abs() < 1e-6), "{k} {a} {b}");
+                }
+                // 바깥 가장자리의 옆면은 두 장이고, 모서리의 반대쪽을 본다.
+                let on = |v: &[f64; 3]| [p, q].iter().any(|[a, b]| (v[0] - a).hypot(v[2] - b) < 1e-6);
+                let side: Vec<_> = faces.iter().filter(|t| t.iter().all(on)).collect();
+                assert_eq!(side.len(), 2, "{k}");
+                for t in side {
+                    let [u, v] = [1, 2].map(|i| [0, 1, 2].map(|n| t[i][n] - t[0][n]));
+                    let out = [u[1] * v[2] - u[2] * v[1], u[0] * v[1] - u[1] * v[0]];
+                    assert!(out[0] * p[0] + out[1] * p[1] > out[0] * end[0] + out[1] * end[1], "{k} {out:?}");
+                    let deep = t.iter().map(|v| v[1]).fold(f64::INFINITY, f64::min);
+                    assert!(deep < -0.3, "{k} {deep}");
                 }
             }
         }
