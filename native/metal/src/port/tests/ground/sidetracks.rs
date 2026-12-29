@@ -635,6 +635,94 @@ fn the_bridge_at_namyeong_carries_that_track_once() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 남영 북쪽에서 두 본선 사이의 선로와 서쪽 선로로 드나드는 여섯 갈래는 어느 장면에서나 칸마다 한 벌로 이어지고, 본선 쪽의 끝은
+/// 그 장면의 본선 위에 놓인다. 본선의 여유에 걸려 두 갈래는 8 m와 16 m의 동강만, 넷은 한 칸도 보이지 않았다.
+#[test]
+fn the_roads_between_the_mains_north_of_namyeong_reach_them() {
+    use seoul_port::scene::yard_joins::project;
+    /// 본선에 닿는 마디부터 적은 OSM의 마디와, 거기까지 지도의 칸 수.
+    const ROADS: [(&str, &[[f64; 2]], usize); 6] = [
+        ("428889989", &[[-601.9, 2219.8], [-606.3, 2125.3]], 6),
+        ("428889996", &[[-600.4, 2395.6], [-603.3, 2345.6], [-605.3, 2311.8], [-605.7, 2303.6]], 6),
+        ("380059560", &[[-610.3, 2204.], [-605.8, 2285.1]], 5),
+        ("428893917", &[[-606.5, 2056.7], [-606.3, 2125.3], [-606.2, 2141.7]], 5),
+        ("428889991", &[[-610.9, 2156.7], [-614.4, 2237.]], 5),
+        ("380059555", &[[-609.8, 2322.2], [-610.9, 2309.9], [-614.3, 2269.5]], 4),
+    ];
+    let mut scenes: Vec<(String, Arc<Course>, Arc<SeoulLand>)> = vec![];
+    for key in ["K1", "K1S", "K1D"] {
+        for dir in [1., -1.] {
+            let (c, land) = land(key, dir);
+            scenes.push((format!("{key} {dir:+}"), c, land));
+        }
+    }
+    for c in super::clearance::seoul_expresses() {
+        let land = super::land_of(&c);
+        scenes.push((format!("서울 급행 {:+}", c.dir), c, land));
+    }
+    let mut failed = vec![];
+    for (name, c, land) in &scenes {
+        let cells: Vec<(i32, i32)> = (8..=9).map(|j| (-3, j)).collect();
+        let tracks: Vec<SideTrack> = cells.iter().flat_map(|cell| land.background_tracks(*cell)).collect();
+        let away = |d: &f64, [x, z]: [f64; 2]| (c.frame(*d).x - x).hypot(c.frame(*d).z - z);
+        for (way, road, count) in ROADS {
+            let x_at = |z: f64| {
+                let w = road.windows(2).find(|w| (z - w[0][1]) * (z - w[1][1]) <= 0.02)?;
+                Some(w[0][0] + (w[1][0] - w[0][0]) * (z - w[0][1]) / (w[1][1] - w[0][1]))
+            };
+            let rows: Vec<[f64; 4]> = cells
+                .iter()
+                .filter_map(|cell| land.data.yards.get(cell))
+                .flatten()
+                .filter(|r| [[r[0], r[1]], [r[2], r[3]]].iter().all(|[x, z]| x_at(*z).is_some_and(|q| (q - x).abs() < 0.12)))
+                .copied()
+                .collect();
+            if rows.len() != count {
+                failed.push(format!("{name} {way}: 지도의 칸 {}개", rows.len()));
+            }
+            let near = (0..).map(|i| f64::from(i) * 10.).take_while(|d| *d < c.length).min_by(|p, q| away(p, road[0]).total_cmp(&away(q, road[0]))).unwrap();
+            // 본선에서 먼 끝부터 칸을 따라간다. 옮긴 끝끼리도 만나야 한다.
+            let mut at = road[road.len() - 1];
+            let end = at[1];
+            let mut left = rows;
+            while !left.is_empty() {
+                let meets = |x: f64, z: f64| (x - at[0]).hypot(z - at[1]) < 0.02;
+                let on = tracks.iter().filter_map(|t| {
+                    let (near, far) = if meets(t.x, t.z) { ([t.x, t.z], [t.u, t.v]) } else if meets(t.u, t.v) { ([t.u, t.v], [t.x, t.z]) } else { return None };
+                    // 지도의 칸은 본선에 가까울수록 1 m까지 옮겨진다.
+                    let fits = |p: [f64; 2], [x, z]: [f64; 2]| {
+                        let share = (end - z) / (end - road[0][1]);
+                        (p[0] - x).abs() < 0.05 + share && (p[1] - z).abs() < 0.1 + 0.1 * share
+                    };
+                    let k = left.iter().position(|r| {
+                        let [p, q] = [[r[0], r[1]], [r[2], r[3]]];
+                        fits(near, p) && fits(far, q) || fits(near, q) && fits(far, p)
+                    })?;
+                    Some((far, k))
+                });
+                let on: Vec<([f64; 2], usize)> = on.collect();
+                let &[(far, k)] = on.as_slice() else {
+                    let why: Vec<_> = left.iter().map(|r| land.why_cut(c, r[0], r[1], near)).collect();
+                    failed.push(format!("{name} {way}: {at:.1?}에서 이어지는 칸 {}개, 남은 {}칸 {why:?}", on.len(), left.len()));
+                    break;
+                };
+                left.remove(k);
+                at = far;
+            }
+            if left.is_empty() {
+                let spot = project(c, at[0], at[1], near);
+                let off = road_axes(c, spot.d, false).iter().map(|x| (x - spot.x).abs()).fold(f64::INFINITY, f64::min);
+                println!("{name} {way}: {count}칸, 본선에서 {off:.3} m");
+                // 텅레일의 끝이 기본레일에 붙은 것으로 보는 폭이다(skew.rs `TOUCH`).
+                if off > 0.16 {
+                    failed.push(format!("{name} {way}: 끝이 본선에서 {off:.2} m"));
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
 /// 두정에서 줄기가 그리지 않는 선로를 배경 선로가 틈 없이 그린다. 남쪽에서 이어받는 경부1선의 상행과 상행 쪽 대피선, 하행 쪽
 /// 대피선에서 갈라지는 두 측선이다. 지도의 마디를 따라 1 m마다 그려진 조각을 찾고, 1 m 넘게 비면 그 자리의 조각을 숨긴 까닭을
 /// 적는다.

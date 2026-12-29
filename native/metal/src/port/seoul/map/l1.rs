@@ -861,6 +861,20 @@ const BESIDE_BAY: [&[[f64; 2]]; 3] = [
 const WEST_ROAD: &[[f64; 2]] = &[
     [-615.1, 2099.8], [-614.4, 2237.], [-614.3, 2269.5], [-614.1, 2309.6], [-613.3, 2345.5], [-613.1, 2511.4], [-613.5, 2676.7], [-613.3, 2708.3], [-613., 2797.],
 ];
+/// 남영 북쪽(z 2057~2396)에서 두 본선 사이의 선로와 서쪽 본선 바깥의 선로로 드나드는 갈래의 마디(OSM). 차례로 하행의 두 건넘선
+/// (428889989, 428889996), 상행의 건넘선(380059560), 상행이 가운데 선로와 갈라지는 자리부터의 가운데 선로(428893917), 상행과 서쪽
+/// 선로를 잇는 두 건넘선(428889991, 380059555)이다. 본선의 여유에 걸려, 가운데 선로에는 끝 칸 둘만 동강으로 남고 북쪽 85 m가 비었다.
+/// 첫 마디가 본선에 닿는 끝이다.
+const MIDDLE_ROADS: [&[[f64; 2]]; 6] = [
+    &[[-601.9, 2219.8], [-606.3, 2125.3]],
+    &[[-600.4, 2395.6], [-603.3, 2345.6], [-605.3, 2311.8], [-605.7, 2303.6]],
+    &[[-610.3, 2204.], [-605.8, 2285.1]],
+    &[[-606.5, 2056.7], [-606.3, 2125.3]],
+    &[[-610.9, 2156.7], [-614.4, 2237.]],
+    &[[-609.8, 2322.2], [-610.9, 2309.9], [-614.3, 2269.5]],
+];
+/// 그 가운데 선로의 다음 칸(OSM 428893917). 두 본선에서 3.4 m쯤이라 `between_mains`의 간격에 2 cm 모자란다.
+const MIDDLE_NEXT: &[[f64; 2]] = &[[-606.3, 2125.3], [-606.2, 2141.7]];
 /// 용산 북쪽 구내 모형의 끝(yongsan_north_yard.rs). 그 앞에서 표의 값으로 옮긴다.
 const NORTH_YARD: Pair = [-1250., -1100.];
 /// 그 구내에서 완행 두 선로의 간격(OSM 308993740, 317153983). 용산에서 하행으로 잰 거리다. 구내 모형이 놓는 선로와
@@ -1831,8 +1845,9 @@ pub fn north_end_level(c: &Course, t: f64) -> Option<f64> {
     Some(level_to_seoul(c, c.stations.iter().find(|s| s.stop.code == "134")?.d, z + t * dz))
 }
 /// 그 끝을 이어받는 배경 선로의 한 칸. 끝에 걸친 칸은 거기서 자르고, 본선에 닿는 끝은 본선의 축에 맞춘다. 본선의
-/// 여유 안에 있어도 그려야 하는 칸만 돌려준다. 본선 위에서 시작하는 X자 건넘선은 자르지 않고 통째로 둔다. 서울 급행의
-/// 장면에서는 급행이 달리는 갈래를 장면이 그리므로, `BESIDE_BAY`의 칸만 돌려준다.
+/// 여유 안에 있어도 그려야 하는 칸만 돌려준다. 그 남쪽에서는 `MIDDLE_ROADS`의 칸이 그렇다. 본선 위에서 시작하는 X자 건넘선은
+/// 자르지 않고 통째로 둔다. 서울 급행의 장면에서는 급행이 달리는 갈래를 장면이 그리므로, `BESIDE_BAY`와 `MIDDLE_ROADS`의 칸만
+/// 돌려준다.
 pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
     // 칸의 반과 열차의 폭보다 먼 칸은 여유에 걸리지 않는다. 1호선의 두 선로는 14 m 옆이다.
     const REACH: f64 = 25.;
@@ -1849,6 +1864,9 @@ pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
     let ([x, z], [dx, dz], half) = c.memo.peek(find).0?;
     if on_leads(&LEADS, row) {
         return Some(from_the_up_road(c, row));
+    }
+    if let Some(row) = middle_road(c, row) {
+        return Some(row);
     }
     if rides && !on_leads(&BESIDE_BAY, row) {
         return None;
@@ -1914,8 +1932,50 @@ fn from_the_up_road(c: &Course, mut row: [f64; 4]) -> [f64; 4] {
     }
     row
 }
-/// 남영 북쪽의 건넘선 둘레와 서쪽 본선 곁에서 `d`의 단면을 지나는 배경 선로들(`LEADS`, `BESIDE_BAY`, `WEST_ROAD`)의 좌우 거리. 장면의 선로가 아니라
-/// 다른 표에는 없으므로, 전차선 기둥이 이 선로 위에 서지 않게 따로 본다.
+/// `MIDDLE_ROADS`마다, 본선에 닿는 첫 마디를 장면의 본선까지 옮기는 거리. 장면의 본선은 지도에서 0.1~0.9 m 비켜 있다.
+fn middle_shifts(c: &Course) -> &[[f64; 2]; 6] {
+    struct Shifts([[f64; 2]; 6]);
+    let shift = |road: &[[f64; 2]]| {
+        let [x, z] = road[0];
+        let trunk = trunk_of(c)?;
+        let namyeong = trunk.stations.iter().find(|s| s.stop.code == "134")?.d;
+        let d = along(trunk, [x, z], namyeong - (NAMYEONG_Z - z));
+        let on = |q: f64| {
+            let p = trunk.place(d, q * trunk.layout_sign(d), 0.);
+            [p.x - x, p.z - z]
+        };
+        north_mains(trunk, d)?.map(on).into_iter().find(|p| js::hypot(p) < 1.2)
+    };
+    &c.memo.peek(|| Shifts(MIDDLE_ROADS.map(|road| shift(road).unwrap_or([0.; 2])))).0
+}
+/// 이 선로의 마디나 칸의 끝을 `shift`에서 나누어 옮긴 자리. 본선에서 통째로 옮기고 반대쪽 끝에서는 그대로 두어, 한 자리에서 꺾이지 않는다.
+fn middle_place(road: &[[f64; 2]], shift: [f64; 2], [x, z]: [f64; 2]) -> [f64; 2] {
+    let (near, far) = (road[0][1], road[road.len() - 1][1]);
+    let left = (far - z) / (far - near);
+    [x + shift[0] * left, z + shift[1] * left]
+}
+/// `MIDDLE_ROADS`의 한 칸이면 그 칸을 놓을 자리. 끝을 저마다의 자리만으로 옮기므로 이어진 칸은 옮긴 뒤에도 이어진다.
+fn middle_road(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
+    /// 칸의 끝은 0.1 m로 적혀 있다. 나란히 갈라지는 옆 선로의 칸은 이보다 멀다.
+    const ON: f64 = 0.12;
+    let on = |road: &[[f64; 2]], [x, z]: [f64; 2]| {
+        road.windows(2).any(|w| {
+            let ([a, b], [u, v]) = (w[0], w[1]);
+            let t = (z - b) / (v - b);
+            (-0.01..=1.01).contains(&t) && js::abs(mix(a, u, t) - x) < ON
+        })
+    };
+    let ends = [[row[0], row[1]], [row[2], row[3]]];
+    let which = MIDDLE_ROADS.iter().position(|road| ends.iter().all(|p| on(road, *p)))?;
+    let [[x, z], [u, v]] = ends.map(|p| middle_place(MIDDLE_ROADS[which], middle_shifts(c)[which], p));
+    Some([x, z, u, v])
+}
+/// 배경 선로가 `MIDDLE_ROADS`의 갈래로 본선에 닿는 지도의 마디인가.
+pub fn meets_north_mains(x: f64, z: f64) -> bool {
+    MIDDLE_ROADS.iter().any(|road| js::hypot(&[road[0][0] - x, road[0][1] - z]) < 0.05)
+}
+/// 남영 북쪽의 건넘선 둘레와 서쪽 본선 곁에서 `d`의 단면을 지나는 배경 선로들(`LEADS`, `BESIDE_BAY`, `WEST_ROAD`,
+/// `MIDDLE_ROADS`)의 좌우 거리. 장면의 선로가 아니라 다른 표에는 없으므로, 전차선 기둥이 이 선로 위에 서지 않게 따로 본다.
 pub fn bay_roads(c: &Course, d: f64) -> Vec<f64> {
     roads_by_the_bay(c, d, None)
 }
@@ -1926,7 +1986,8 @@ pub fn roads_across_the_mains(c: &Course, d: f64) -> Vec<f64> {
 }
 fn roads_by_the_bay(c: &Course, d: f64, more: Option<&[[f64; 2]]>) -> Vec<f64> {
     let p = c.frame(d);
-    let west = (WEST_ROAD[0][1]..WEST_ROAD[WEST_ROAD.len() - 1][1]).contains(&p.z);
+    // `MIDDLE_ROADS`의 북쪽 끝부터 `WEST_ROAD`의 남쪽 끝까지.
+    let west = (2056. ..WEST_ROAD[WEST_ROAD.len() - 1][1]).contains(&p.z);
     if !c.line.shared || !c.line.code.starts_with("K1") || !(1766. ..1990.).contains(&p.z) && !west || !(-625. ..-575.).contains(&p.x) {
         return vec![];
     }
@@ -1936,7 +1997,14 @@ fn roads_by_the_bay(c: &Course, d: f64, more: Option<&[[f64; 2]]>) -> Vec<f64> {
         let (u, v) = (along(w[0]), along(w[1]));
         (u * v <= 0. && u != v).then(|| mix(across(w[0]), across(w[1]), u / (u - v)))
     };
-    LEADS.into_iter().chain(BESIDE_BAY).chain([WEST_ROAD]).chain(more).filter_map(|lead| lead.windows(2).find_map(cut)).collect()
+    let fixed = LEADS.into_iter().chain(BESIDE_BAY).chain([WEST_ROAD]).chain(more).filter_map(|lead| lead.windows(2).find_map(cut));
+    if !west {
+        return fixed.collect();
+    }
+    let middle = MIDDLE_ROADS.into_iter().zip(middle_shifts(c)).filter_map(|(road, shift)| {
+        road.windows(2).find_map(|w| cut(&[middle_place(road, *shift, w[0]), middle_place(road, *shift, w[1])]))
+    });
+    fixed.chain(middle).collect()
 }
 /// 완행 상행에서 갈라지는 두 선로의 한 칸인가.
 pub fn leaves_the_up_road(row: [f64; 4]) -> bool {
@@ -1956,7 +2024,7 @@ fn on_leads(leads: &[&[[f64; 2]]], row: [f64; 4]) -> bool {
 /// 남영을 지나는 경부 본선의 하행과 상행 사이를 나란히 달리는 배경 선로의 한 칸(OSM 428893917, 380059565). 두 본선과
 /// 4 m쯤 떨어져 있어 본선의 여유 안이지만 실제로 있는 선로다(사진 19243). 본선으로 갈라져 드는 칸은 해당하지 않는다.
 /// 서쪽 본선의 바깥을 4 m쯤 떨어져 달리는 선로(OSM, 남영 북쪽 480~690 m)도 같다. 고가 모형의 KTX 연결선을 이어받는다. 그
-/// 북쪽 끝 칸은 본선에서 5.3 m에서 6.3 m로 벌어져 한쪽만 여유에 걸리므로, 간격으로 가리지 않고 마디(`WEST_ROAD`)로 가린다.
+/// 북쪽 끝 칸은 본선에서 5.3 m에서 6.3 m로 벌어져 한쪽만 여유에 걸리므로, 간격으로 가리지 않고 마디(`WEST_ROAD`)로 가린다. 가운데 선로의 `MIDDLE_NEXT`도 그렇다.
 pub fn between_mains(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
     const STEP: f64 = 5.;
     // 열차 둘이 스치지 않는 간격.
@@ -1968,7 +2036,7 @@ pub fn between_mains(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
     if !c.line.shared || !matches!(c.line.code.as_str(), "K1" | "K1S" | "K1D") {
         return false;
     }
-    if on_leads(&[WEST_ROAD], [x, z, u, v]) {
+    if on_leads(&[WEST_ROAD, MIDDLE_NEXT], [x, z, u, v]) {
         return true;
     }
     let make = || {

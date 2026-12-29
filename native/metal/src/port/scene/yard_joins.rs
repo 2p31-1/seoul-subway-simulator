@@ -24,7 +24,7 @@ use super::land::Yards;
 use super::off_tracks::{ROOM, tracks_about};
 use super::other_lines::{along_within, other_roads};
 use super::siding_forks::{LEVEL, RAIL, level_beside};
-use crate::seoul::map::l1::{held_ends, held_road, near_refuge, open_roads};
+use crate::seoul::map::l1::{held_ends, held_road, meets_north_mains, near_refuge, open_roads};
 use crate::seoul::trunk::beside_view;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -317,7 +317,7 @@ fn branches_off(c: &Course, map: &YardMap, row: Row, at: [f64; 2], others: &[Row
 pub fn led_on(c: &Course, map: &YardMap, row: [f64; 4], end: bool, roads: &dyn Fn(f64) -> Vec<f64>) -> bool {
     let Some(piece) = (map.shown)(row) else { return true };
     let (x, z) = if end { (row[2], row[3]) } else { (row[0], row[1]) };
-    if suwon_mains::meets(x, z) {
+    if suwon_mains::meets(x, z) || meets_north_mains(x, z) {
         return true;
     }
     let Some([d, own]) = on_course(c, x, z) else { return true };
