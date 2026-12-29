@@ -10,7 +10,7 @@ use super::k1n_survey::Room;
 use super::line2_halls::Upper;
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
-use crate::scene::concourse::Hall;
+use crate::scene::concourse::{Hall, STEEL_SHAFTS};
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::{Wall, finish_materials};
 use crate::scene::props::placing::platform::vendors_along;
@@ -253,8 +253,8 @@ fn shafts(b: &Batch, upper: &Upper) {
 fn guards(b: &Batch, upper: &Upper) {
     let y = upper.hall.y;
     for &[d, x, r, h] in upper.posts {
-        // The slim steel shafts have none.
-        if r < 0.3 {
+        // The round steel shafts have none.
+        if STEEL_SHAFTS.contains(&r) {
             continue;
         }
         let half = r * 0.8;

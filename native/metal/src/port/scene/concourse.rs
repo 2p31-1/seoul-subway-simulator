@@ -486,6 +486,8 @@ enum Pad {
 const LEDGE: f64 = 3.4;
 /// Between the columns of the usual halls.
 const BAY: f64 = 5.2;
+/// 간석의 둥근 쇠기둥 반지름, 굵은 것과 가는 것. 29167의 사람 키(1.7 m로 봄)로 어림했다.
+pub const STEEL_SHAFTS: [f64; 2] = [0.34, 0.23];
 /// Repeat of the veined slabs in metres.
 const MARBLE_PITCH: f64 = 2.4;
 /// Lines whose halls are not laid out one by one.
@@ -2986,6 +2988,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     // Suspended panels, cross tubes in rows.
     let rim = shades.ceiling.unwrap_or_else(|| hall_ceiling(code, dress.ceiling));
     let lid = pale(rim);
+    // 간석의 천장은 광택 있는 쇠판이라 등과 바닥의 빛을 되비쳐 밝다(29167, 30864). 배율은 추정이다.
+    let roof_light = if paint.scale { roof_light * 2.4 } else { roof_light };
     let bright = |d: f64, _: f64, _: f64| HALL_GLOW * roof_light * (2.2 + 0.12 * js::cos((d - gate) * PI / 1.5));
     let sheet = |u: f64, v: f64, l: f64, r: f64, h: f64, lid: Color| {
         // Pieces beside an opening keep the joints of the whole ceiling.
@@ -3503,7 +3507,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     if !banded && !paint.globe && paint.shades.far.is_none() && paint.shades.tree.is_none() && plan.as_deref().is_none_or(|p| !p.wraps()) {
         let round = paint.column.map_or(dress.round, |c| c == Column::Round);
         let shaft = if paint.eight { Shaft::Eight } else if round { Shaft::Round } else { Shaft::Square };
-        column_notes(b, id, hall, &posts, shaft, &exits_here);
+        // 네모 기둥에 맞춘 안내문은 간석의 둥근 기둥에 붙이지 않는다.
+        let flat: Vec<Post> = posts.iter().copied().filter(|p| !paint.scale || !STEEL_SHAFTS.contains(&p[2])).collect();
+        column_notes(b, id, hall, &flat, shaft, &exits_here);
     }
     // Staff room, extinguishers and a hydrant.
     let door = z - 2.6;
@@ -4013,12 +4019,17 @@ fn columns(
                     posts.push([d, x, 0.5, h]);
                     continue;
                 }
-                // Slim ones in steel out by the exits of Ganseok (29167). Which ones is an estimate.
+                // 간석의 개찰구 밖에는 둥근 쇠기둥이 선다(29167). 안쪽 줄은 굵고 출구 쪽은 가늘다.
+                // 어느 줄부터 둥근지는 추정이다.
                 if paint.scale && s > 0. && k > 0. {
-                    b.pole(Mat::STEEL, d, x, y + h / 2., 0.17, h, 0xb9bbbb);
-                    b.pole(Mat::STEEL, d, x, y + 0.05, 0.19, 0.1, 0x8f9293);
-                    b.face(Mat::SHADOW, d, x, y + 0.016, 1., 1., 0., 0xffffff, -HALF);
-                    posts.push([d, x, 0.19, h]);
+                    let r = STEEL_SHAFTS[if k == 1. { 0 } else { 1 }];
+                    b.pole(Mat::STEEL, d, x, y + h / 2., r, h, 0xb9bbbb);
+                    b.pole(Mat::STEEL, d, x, y + 0.05, r + 0.02, 0.1, 0x8f9293);
+                    b.pole(Mat::STEEL, d, x, y + h - 0.22, r + 0.012, 0.07, 0x9a9c9d);
+                    // 감싼 판이 맞닿는 세로 이음매.
+                    b.box_(Mat::BASE, d, x, y + h / 2., (r + 0.004) * 2., h - 0.2, 0.012, 0x3c3d3f);
+                    b.face(Mat::SHADOW, d, x, y + 0.016, r * 5., r * 5., 0., 0xffffff, -HALF);
+                    posts.push([d, x, r, h]);
                     continue;
                 }
                 if shell == Clad::Stone && paint.eight {
