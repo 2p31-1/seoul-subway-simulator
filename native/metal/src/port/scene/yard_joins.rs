@@ -14,6 +14,7 @@ use super::other_lines::mate_roads;
 use super::turnout::{HEAD_WIDTH, junction, rail_centre};
 use super::verge::{VergeLand, verge_land};
 use super::wayside::road_axes;
+use super::wide_yards::onto_refuge_road;
 use super::yongsan_north_yard::yongsan_north_axes;
 use crate::course::Course;
 use crate::js;
@@ -159,8 +160,9 @@ pub fn loose_ends(c: &Course, map: &YardMap, i: i32, j: i32, near: f64, roads: &
         let Some(piece) = (map.shown)(row) else { continue };
         for end in [false, true] {
             let (x, z) = if end { (piece.u, piece.v) } else { (piece.x, piece.z) };
-            let others = except(around(map, x, z), row);
-            if !others.is_empty() && (!others.iter().any(|r| (map.shown)(*r).is_some()) || leads_on(c, map, row, [x, z], &others, mid.d)) {
+            let node = map_node(c, row, &piece, end);
+            let others = except(around(map, node[0], node[1]), row);
+            if !others.is_empty() && (!others.iter().any(|r| (map.shown)(*r).is_some()) || leads_on(c, map, row, node, &others, mid.d)) {
                 out.push(([x, z], follow(c, map, row, &piece, end, false, mid.d, roads)));
                 // 평택 북쪽의 상행 대피선은 측선이 이어지는 마디에서 뒤쪽으로 갈라져 본선에 붙는다.
                 if let Ok(join) = follow(c, map, row, &piece, end, true, mid.d, roads) {
@@ -170,6 +172,19 @@ pub fn loose_ends(c: &Course, map: &YardMap, i: i32, j: i32, near: f64, roads: &
         }
     }
     out
+}
+/// 그린 조각의 한쪽 끝에서 이웃을 찾을 지도의 마디. 대피선의 조각은 끝을 열차의 자리로 옮겨 그리므로(wide_yards.rs
+/// `onto_refuge_road`), 그린 자리로는 이웃을 찾지 못해 본선으로 가는 이음이 빠진다. 넓은 구내에 맞추어 옮긴 끝은 그린 자리를 쓴다.
+fn map_node(c: &Course, row: Row, piece: &Piece, end: bool) -> [f64; 2] {
+    /// 땅의 선형과 이 선형에서 따로 셈한 같은 자리의 차이.
+    const SAME: f64 = 0.05;
+    let of = |[x, z, u, v]: Row| if end { [u, v] } else { [x, z] };
+    let (drawn, node) = (of([piece.x, piece.z, piece.u, piece.v]), of(row));
+    if WEB_LOOK || drawn == node {
+        return drawn;
+    }
+    let moved = of(onto_refuge_road(c, row));
+    if js::hypot(&[moved[0] - drawn[0], moved[1] - drawn[1]]) < SAME { node } else { drawn }
 }
 /// 두 측선이 모여 대피선이 되는 분기기에서, 앞으로 가는 조각만 가려졌는가. 그려진 측선끼리는 이어지지만 대피선은 거기서 끊긴다.
 /// 서동탄의 장면에서 병점 남쪽의 174 m 마디가 그렇다. 모이는 측선 가운데 하나만 참이다.
@@ -303,7 +318,7 @@ fn trace(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, turned: 
     // 선로들 사이에서는 처음에 가까운 선로가 아니라 맞은편 선로에 붙기도 한다.
     let mut facing = side;
     let (mut points, mut decks) = (vec![[start.d, start.x]], vec![]);
-    let (mut from, mut at, mut rise, mut merges, mut done) = (row, [x, z], 0., false, false);
+    let (mut from, mut at, mut rise, mut merges, mut done) = (row, map_node(c, row, piece, end), 0., false, false);
     let mut wired = WEB_LOOK || wire_fed(row);
     for _ in 0..24 {
         if done {
