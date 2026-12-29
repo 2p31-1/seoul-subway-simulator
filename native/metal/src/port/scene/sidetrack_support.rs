@@ -3,6 +3,8 @@ use super::ballast::beside::{self, Edge};
 use super::clearance::Adjacent;
 use super::geometry::Batch;
 use super::geumjeong::gyeongbu_rail;
+use super::guro_junction::run_level;
+use super::guro_yard::guro_station;
 use super::land::{Surface, Yards};
 use super::other_lines::partners;
 use super::pits::platforms;
@@ -219,6 +221,7 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
             let main = gyeongbu_rail(c, x, z);
             if follow && (main.is_none() || c.line.code != "K4") {
                 let Adjacent { height, distance } = adjacent(x, z);
+                let height = low_mains(c, x, z).map_or(height, |rail| js::min(height, rail));
                 // A deep road cutting below the railway must not make one endpoint
                 // fall to the street. Conversely, never pull a surface yard underground.
                 y = mix(js::max(level, height - 0.58), level, smoothstep(23., 58., distance));
@@ -241,7 +244,8 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
         let (px, pz) = (nodes[n].x, nodes[n].z);
         for &[x, z, u, v] in joined(yards, px, pz) {
             let to = if px == x && pz == z { point(&mut nodes, u, v) } else { point(&mut nodes, x, z) };
-            let drop = 0.08 * js::hypot(&[px - nodes[to].x, pz - nodes[to].z]);
+            let grade = js::max(steepest(c, px, pz), steepest(c, nodes[to].x, nodes[to].z));
+            let drop = grade * js::hypot(&[px - nodes[to].x, pz - nodes[to].z]);
             nodes[n].edges.push(Link { to, drop });
         }
         n += 1;
@@ -268,6 +272,7 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
 }
 /// Carry high points out along the rails, raising only the lower end
 /// of a steep segment. 8% is a scenery limit, not a surveyed gradient.
+/// 고른 구내에서는 `GENTLE`이다.
 /// `queue`에는 높이가 바뀐 점과 그 이웃만 넣어도 된다. 나머지는 이미 비탈 한도 안이다. 결과는 한도를 지키는 가장 낮은
 /// 높이라 큐의 차례에 매이지 않는다.
 fn carry(nodes: &mut [Node], mut queue: Vec<usize>) {
@@ -284,10 +289,40 @@ fn carry(nodes: &mut [Node], mut queue: Vec<usize>) {
         n += 1;
     }
 }
-/// 갈래의 높이를 크로싱까지 맞추지 않는 구내: 가운데와 반지름. 남영(북쪽의 `meet_mains` 구간까지), 용산, 영등포, 구로.
-/// 반지름은 어림으로 넉넉히 잡았다.
-const FORKS_KEPT: [[f64; 3]; 4] =
-    [[-600., 2400., 1000.], [-1295., 4136., 1200.], [-6365., 5637., 900.], [-8535., 7029., 1000.]];
+/// 갈래의 높이를 크로싱까지 맞추지 않는 구내: 가운데와 반지름. 남영(북쪽의 `meet_mains` 구간까지). 서쪽의 언덕에 놓인 측선이라,
+/// 고르게 하려면 5 m 넘게 돋워야 한다. 반지름은 어림으로 넉넉히 잡았다.
+const FORKS_KEPT: [[f64; 3]; 1] = [[-600., 2400., 1000.]];
+/// 측선의 비탈을 `GENTLE` 안에 두는 구내: 용산, 영등포, 구로. 땅의 높이가 64 m마다 달라, 그대로 두면 갈래의 앞뒤가 50~80‰로
+/// 기운다. 용산은 남쪽의 건널목(-1535, 4548)이 돋워지지 않게 좁게 잡았다. 반지름은 추정이다.
+const EVEN_YARDS: [[f64; 3]; 3] = [[-1120., 3900., 600.], [-6365., 5637., 900.], [-8535., 7029., 1000.]];
+/// 그 구내에서 측선의 가장 급한 비탈. 추정이다.
+const GENTLE: f64 = 0.025;
+/// 이 점에서 측선의 가장 급한 비탈. 두 끝이 모두 고른 구내에 든 칸만 완만하다.
+pub fn steepest(c: &Course, x: f64, z: f64) -> f64 {
+    let even = !WEB_LOOK && c.line.code.starts_with("K1") && EVEN_YARDS.iter().any(|[a, b, r]| js::hypot(&[x - a, z - b]) <= *r);
+    if even { GENTLE } else { 0.08 }
+}
+/// 구로 남쪽에서 완행이 고가(26~28 m)를 달리는 동안 그 옆의 땅을 달리는 경부 본선의 레일. 지상의 측선은 고가가 아니라 이 높이를
+/// 따른다. 고가의 높이를 받으면 35~48 m 떨어진 측선이 땅에서 5~8 m 떠올랐다. 두 높이는 `LAST`에서 다시 만난다.
+fn low_mains(c: &Course, x: f64, z: f64) -> Option<f64> {
+    /// 역에서 고가가 본선의 높이로 내려온 곳까지.
+    const LAST: f64 = 2200.;
+    const STEP: f64 = 50.;
+    if WEB_LOOK || !matches!(&*c.line.code, "K1S" | "K1D") || js::hypot(&[x + 8535., z - 7029.]) > LAST {
+        return None;
+    }
+    let start = guro_station(c)?;
+    let away = |t: f64| {
+        let p = c.frame(start + t * c.dir);
+        js::hypot(&[p.x - x, p.z - z])
+    };
+    let mut t = js::through(0., LAST, STEP).min_by(|a, b| away(*a).total_cmp(&away(*b)))?;
+    for _ in 0..2 {
+        let p = c.frame(start + t * c.dir);
+        t += ((x - p.x) * p.dx + (z - p.z) * p.dz) * c.dir;
+    }
+    if t > 0. && t < LAST { run_level(9., t) } else { None }
+}
 /// 이 점에서 갈라지는 두 측선의 높이를 크로싱까지 맞추는가. 다른 노선에서는 5 cm 넘게 바뀌는 자리가 있어 1호선에만 듣는다.
 pub fn forks_level(c: &Course, x: f64, z: f64) -> bool {
     !WEB_LOOK && c.line.code.starts_with("K1") && FORKS_KEPT.iter().all(|[a, b, r]| js::hypot(&[x - a, z - b]) > *r)

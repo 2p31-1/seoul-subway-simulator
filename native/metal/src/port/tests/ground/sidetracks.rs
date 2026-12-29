@@ -9,7 +9,7 @@ use seoul_port::scene::daebang::underpass_roof;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::{Land, SideTrack, Surface};
 use seoul_port::scene::seoul_land::SeoulLand;
-use seoul_port::scene::sidetrack_support::forks_level;
+use seoul_port::scene::sidetrack_support::{forks_level, steepest};
 use seoul_port::scene::siding_forks::{Fork, Place, fork_at};
 use seoul_port::scene::way::{gap_at, side_roads};
 use seoul_port::scene::siding_map::spans;
@@ -384,6 +384,58 @@ fn forks_between_dujeong_and_cheonan_are_level() {
         }
         println!("K1S {dir:+}: 분기기 {looked}곳, 턱 최대 {most:.3} m, 가장 급한 칸 {:.1}‰ {:.1?}", steep.0 * 1000., steep.1);
         assert!(known, "{dir:+}: [14860.1, 83748.8]의 분기기가 없다({looked}곳)");
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// 용산, 영등포, 구로 구내의 측선은 갈래에서 한 높이이고 25‰보다 가파르지 않다. 구로는 완행이 옆의 고가를 달리는 장면도 본다.
+/// 거기서 측선이 고가의 높이를 받아 1.2 m까지 어긋났다. 온 노선은 아래의 시험이 본다.
+#[test]
+fn forks_at_yongsan_yeongdeungpo_and_guro_are_level() {
+    /// 이름, 가운데와 반지름, 전에 어긋났던 갈래.
+    type Yard = (&'static str, [f64; 3], [f64; 2]);
+    let yongsan: Yard = ("용산", [-1120., 3900., 600.], [-937.3, 3701.5]);
+    let yeongdeungpo: Yard = ("영등포", [-6365., 5637., 900.], [-7106.9, 6065.3]);
+    let guro: Yard = ("구로", [-8535., 7029., 1000.], [-8521., 7075.7]);
+    let mut failed = vec![];
+    for (key, yards) in [("K1", vec![yongsan, yeongdeungpo, guro]), ("K1S", vec![guro])] {
+        for dir in [1., -1.] {
+            let (c, land) = land(key, dir);
+            for &(name, [a, b, r], seen) in &yards {
+                let cells = |q: f64| ((q - r) / 250.).floor() as i32..=((q + r) / 250.).floor() as i32;
+                let mut drawn: HashMap<[u64; 2], f64> = HashMap::new();
+                let mut steep = (0., [0.; 2]);
+                for cell in cells(a).flat_map(|i| cells(b).map(move |j| (i, j))) {
+                    for t in land.background_tracks(cell) {
+                        drawn.extend([([t.x, t.z], t.y), ([t.u, t.v], t.h)].map(|(at, y)| (at.map(f64::to_bits), y)));
+                        let long = (t.u - t.x).hypot(t.v - t.z);
+                        // 본선에 붙이는 이음은 빼고 지도의 칸만 본다.
+                        let mapped = land.data.yards.get(&cell).is_some_and(|rows| rows.contains(&[t.x, t.z, t.u, t.v]));
+                        let inside = [[t.x, t.z], [t.u, t.v]].iter().all(|[x, z]| steepest(&c, *x, *z) < 0.08);
+                        if mapped && inside && long > 1. && (t.h - t.y).abs() / long > steep.0 {
+                            steep = ((t.h - t.y).abs() / long, [t.x, t.z]);
+                        }
+                    }
+                }
+                let (mut looked, mut known, mut most) = (0, false, 0_f64);
+                let inside = |[x, z]: &[f64; 2]| (x - a).hypot(z - b) <= r && forks_level(&c, *x, *z);
+                for node in drawn.keys().map(|k| k.map(f64::from_bits)).filter(inside) {
+                    let Some(step) = fork_at(&land.data.yards, node).and_then(|fork| fork_step(&fork, &drawn)) else { continue };
+                    looked += 1;
+                    most = most.max(step);
+                    known |= (node[0] - seen[0]).hypot(node[1] - seen[1]) < 1.;
+                    if step > 0.02 {
+                        failed.push(format!("{key} {dir:+} {name} {node:.1?}: {step:.3} m"));
+                    }
+                }
+                println!("{key} {dir:+} {name}: 분기기 {looked}곳, 턱 최대 {most:.3} m, 가장 급한 칸 {:.1}‰ {:.1?}", steep.0 * 1000., steep.1);
+                assert!(known, "{key} {dir:+} {name}: {seen:?}의 분기기가 없다({looked}곳)");
+                // 25‰에 셈의 끝자리만 더한다.
+                if steep.0 > 0.02501 {
+                    failed.push(format!("{key} {dir:+} {name} {:.1?}: {:.1}‰", steep.1, steep.0 * 1000.));
+                }
+            }
+        }
     }
     assert!(failed.is_empty(), "{failed:#?}");
 }
