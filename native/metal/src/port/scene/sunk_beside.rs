@@ -424,13 +424,19 @@ pub fn link_way(b: &Batch, a: f64, z: f64) {
                     return;
                 }
                 b.box_(Mat::STEEL, d, to(d), TOP + 0.55, 0.05, 1.1, 0.05, 0x8b9091);
-                let next = js::min(z, d + 2.);
-                for y in [0.55, 1.08].into_iter().filter(|_| next - d > 0.05) {
-                    b.rod(Mat::STEEL, b.coord(d, to(d), TOP + y), b.coord(next, to(next), TOP + y), 0.02, 0x9aa0a1, 0.04);
-                }
             },
             0.,
         );
+        // 가로대는 토막의 끝에서 끝까지 잇는다. 기둥은 2 m의 배수에만 서므로 기둥에서 시작하면 토막 사이가 빈다.
+        for d in js::upto(a, z, 2.) {
+            let next = js::min(z, d + 2.);
+            if next - d < 0.01 || link.up(c, d) > -1.6 {
+                continue;
+            }
+            for y in [0.55, 1.08] {
+                b.rod(Mat::STEEL, b.coord(d, to(d), TOP + y), b.coord(next, to(next), TOP + y), 0.02, 0x9aa0a1, 0.04);
+            }
+        }
     }
     let (d, out) = (link.mouth, c.dir);
     if !(a - 0.01..=z + 0.01).contains(&d) {

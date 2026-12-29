@@ -10,7 +10,7 @@ use super::split_side::split_aprons;
 use super::way::{gap_at, side_roads};
 use super::wide_yards::four_aprons;
 use super::yongsan_tracks::yongsan_tracks;
-use crate::course::Course;
+use crate::course::{Course, Platform};
 use crate::geom::{BoxGeometry, Geometry, Matrix4, v3};
 use crate::js;
 use crate::lines::{mix, smoothstep};
@@ -128,7 +128,9 @@ fn on_partner_platform(c: &Course, x: f64, z: f64, room: f64) -> bool {
     // 두 노선의 정차점은 한 역에서 이만큼까지 떨어져 있을 수 있다(광운대 약 73 m).
     const APART: f64 = 300.;
     c.stations.iter().filter(|st| js::hypot(&[x - st.stop.x, z - st.stop.y]) < APART).any(|st| {
-        partners(c, &st.stop.name).into_iter().filter(|(_, at)| at.outside && !at.absent).any(|(o, at)| {
+        // 층이 다른 승강장은 이 측선을 막지 않는다.
+        let level = |o: &Course, at: &Platform| js::abs(o.frame(at.d).y - c.frame(st.d).y) < 4.;
+        partners(c, &st.stop.name).into_iter().filter(|(o, at)| at.outside && !at.absent && level(o, at)).any(|(o, at)| {
             let mut d = at.d;
             let mut f = o.frame(d);
             for _ in 0..3 {
