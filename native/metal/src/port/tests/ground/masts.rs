@@ -105,6 +105,56 @@ fn portal_masts_keep_clear_of_the_gyeongbu_roads() {
     }
 }
 
+/// 두정에서 문형의 가운데 기둥이 지도의 측선과 거기로 나가는 갈래 위에 서지 않는지 본다. 위의 시험은 본선의 표와만 견주어, 표에 없는
+/// 측선의 두 레일 사이에 선 기둥을 놓쳤다. 전주의 격자가 어디에 놓이든 맞도록 1 m마다 본다.
+#[test]
+fn portal_masts_keep_off_the_sidings_of_dujeong() {
+    use seoul_port::scene::land::Land;
+    use seoul_port::scene::way::side_roads;
+    use seoul_port::seoul::map::l1::{crossovers, open_roads};
+    // 열차 너비의 반과 받침의 반은 1.93 m다.
+    const LEAST: f64 = 2.;
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, ground) = super::land("K1S", dir);
+        let st = c.stations.iter().find(|s| s.stop.code == "P168" && !s.absent).unwrap();
+        let cells = (58..=62).flat_map(|i| (320..=328).map(move |j| (i, j)));
+        let rows: Vec<[f64; 4]> = cells.flat_map(|cell| ground.background_tracks(cell)).map(|t| [t.x, t.z, t.u, t.v]).collect();
+        let mut seen = [0, 0];
+        // 북쪽은 측선이 대피선을 떠난 뒤부터, 남쪽은 줄기의 구내가 끝나기 전까지다. 그 사이에는 승강장이 있다.
+        for t in (-500..=-180).chain(170..=290) {
+            let d = st.d + f64::from(t) * dir;
+            let gap = gap_at(&c, d);
+            let mut live = vec![0., gap];
+            live.extend(side_roads(&c, d));
+            live.extend(open_roads(&c, d).into_iter().flatten().map(|r| r[0]));
+            live.sort_by(f64::total_cmp);
+            live.dedup_by(|a, b| (*a - *b).abs() < 0.026);
+            let leads = crossovers(&c, d);
+            for w in live.windows(2).filter(|w| w[1] - w[0] > 7.2) {
+                seen[0] += 1;
+                let Some(x) = mast_between(&c, d, w[0], w[1]) else { continue };
+                seen[1] += 1;
+                let p = c.place(d, x * c.layout_sign(d), 0.);
+                let off = |r: &[f64; 4]| {
+                    let (dx, dz) = (r[2] - r[0], r[3] - r[1]);
+                    let k = (((p.x - r[0]) * dx + (p.z - r[1]) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
+                    (r[0] + k * dx - p.x).hypot(r[1] + k * dz - p.z)
+                };
+                let siding = rows.iter().map(off).fold(f64::INFINITY, f64::min);
+                let lead = leads.iter().flatten().map(|r| (r - x).abs()).fold(f64::INFINITY, f64::min);
+                let road = live.iter().map(|r| (r - x).abs()).fold(f64::INFINITY, f64::min);
+                if siding.min(lead).min(road) < LEAST - 1e-6 {
+                    failed.push(format!("{dir:+} {t:+} m [{:.1}, {:.1}] 옆 {x:.2} m: 측선까지 {siding:.2}, 갈래까지 {lead:.2}, 문형의 선로까지 {road:.2}", p.x, p.z));
+                }
+            }
+        }
+        println!("{dir:+}: 두 선로 사이 {}곳, 기둥 {}곳", seen[0], seen[1]);
+        assert!(seen[1] > 100, "{dir:+}: 본 기둥이 {}뿐이다", seen[1]);
+    }
+    assert!(failed.is_empty(), "{}곳\n{}", failed.len(), failed.join("\n"));
+}
+
 /// 지도의 측선이 막힌 끝에 놓인 차막이의 자리인가. 자갈 더미는 끝에서 4.2 m까지 덮는다.
 fn at_a_blind_end(x: f64, z: f64) -> bool {
     use seoul_port::scene::siding_map::ends;

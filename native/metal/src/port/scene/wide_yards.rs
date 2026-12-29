@@ -2,12 +2,13 @@
 use crate::scene::open_concrete;
 use super::ballast::ballast;
 use super::geometry::{Batch, P, P3, PI, ProfilePoint, Sweep, WHITE, random};
+use super::off_tracks::{ROOM as ASIDE, on_siding};
 use super::open_station::Apron;
 use super::platform_finish::{BLOCK_PAVING, OPEN_PAVING, ROOF_DECK};
 use super::seoul_facades::{FOLIAGE, tree};
 use super::suwon_mains;
 use super::way::{far_siding_at, gap_at, siding_at};
-use crate::seoul::map::l1::{mains_to_suwon, near_refuge, open_roads, suwon_mains, suwon_yard};
+use crate::seoul::map::l1::{crossovers, mains_to_suwon, near_refuge, open_roads, suwon_mains, suwon_yard};
 use crate::course::{Course, Frame, Platform};
 use crate::js;
 use crate::lines::{clamp, smoothstep};
@@ -358,17 +359,32 @@ pub fn between_roads(c: &Course, d: f64) -> Vec<f64> {
 }
 /// Where a mast may stand between two tracks: halfway, or halfway between two
 /// of the roads in between that leave it room on both sides.
+/// 위의 표에는 지도의 측선이 없다. 두정의 남쪽에서는 그 한가운데로 측선이 지나 기초가 레일 사이에 섰다. 그런 자리에서는 가장 가까운
+/// 빈자리로 옮기고, 없으면 세우지 않는다.
 pub fn mast_between(c: &Course, d: f64, lo: f64, hi: f64) -> Option<f64> {
     const APART: f64 = 4.6;
     let middle = (lo + hi) / 2.;
     let mut roads = vec![lo];
     roads.extend(between_roads(c, d).into_iter().filter(|x| *x > lo + 0.1 && *x < hi - 0.1));
     roads.push(hi);
-    if roads.len() == 2 {
-        return Some(middle);
+    let usual = if roads.len() == 2 {
+        middle
+    } else {
+        let free = roads.windows(2).filter(|w| w[1] - w[0] >= APART).map(|w| (w[0] + w[1]) / 2.);
+        free.min_by(|a, b| js::abs(a - middle).total_cmp(&js::abs(b - middle)))?
+    };
+    // 대피선에서 갈라지는 첫 칸은 지도의 측선이 아니라 줄기가 그린다.
+    let leads = crossovers(c, d);
+    let taken = |x: f64| leads.iter().flatten().any(|r| js::abs(r - x) < ASIDE) || on_siding(c, d, x);
+    if WEB_LOOK || !taken(usual) {
+        return Some(usual);
     }
-    let free = roads.windows(2).filter(|w| w[1] - w[0] >= APART).map(|w| (w[0] + w[1]) / 2.);
-    free.min_by(|a, b| js::abs(a - middle).total_cmp(&js::abs(b - middle)))
+    /// 열차 너비의 반과 받침의 반은 1.93 m다(catenary.rs의 `off_roads`).
+    const LEAST: f64 = 2.;
+    const STEP: f64 = 0.1;
+    let room = |x: f64| js::min_of(roads.iter().map(|r| js::abs(r - x)));
+    let beside = || js::through(1., js::floor((hi - lo) / STEP), 1.).flat_map(move |k| [usual - k * STEP, usual + k * STEP]).filter(move |x| *x > lo && *x < hi);
+    [APART / 2., LEAST].into_iter().find_map(|least| beside().find(|x| room(*x) >= least && !taken(*x)))
 }
 
 struct Spot<'a> {
