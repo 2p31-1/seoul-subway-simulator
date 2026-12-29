@@ -1,7 +1,7 @@
 //! src/scene/weather.ts
 use super::bridges::{cheongdam_roof_end, spans};
 use super::derailment::Pose;
-use super::materials::{LightMode, into_night};
+use super::materials::{LightMode, afterglow_lost, into_night};
 use super::props::{self, placing::LowRoof};
 use super::verge::verge_land;
 use super::way::gap_at;
@@ -66,6 +66,14 @@ pub fn clouds_at_dusk(weather: Weather) -> Option<Color> {
     let mood = &PALETTE.moods[(weather as usize).checked_sub(1)?];
     let (day, dusk) = (mood.day, mood.dusk);
     Some(rgb(dusk.r / day.r, dusk.g / day.g, dusk.b / day.b))
+}
+
+/// 구름이 뒤의 맑은 하늘을 가리는 몫. 흐린 저녁에는 해가 진 쪽만 노을이 비쳐 분홍이 되므로 다 가린다.
+fn thickness(weather: Weather, day: LightMode) -> f64 {
+    match weather {
+        Weather::Cloudy if WEB_LOOK || day != LightMode::Dusk => 0.89,
+        _ => 1.,
+    }
 }
 
 /// Particles in the field, and how many of them snow uses.
@@ -358,10 +366,11 @@ pub struct GroundCover {
 }
 impl WeatherEffects {
     /// 구름과 비의 색을 `other`의 때로 `share`만큼 옮긴다. 나머지는 때와 상관없다. `part`는 구름이
-    /// 해가 진 하늘의 색을 따르는 몫이다(`into_night`).
+    /// 해가 진 하늘의 색을 따르는 몫이다(`into_night`). 밤으로 갈 때 구름은 뒤의 노을이 사라진 만큼만 열린다.
     pub fn turn_to(&mut self, other: &Self, share: f64, part: f64) {
         if let (Some(a), Some(b)) = (&mut self.clouds, &other.clouds) {
             a.horizon = into_night(a.horizon, b.horizon, share, part);
+            a.cover = mix(a.cover, b.cover, mix(share, afterglow_lost(share)[0], part));
         }
         if let (Some(a), Some(b)) = (&mut self.field, &other.field) {
             a.color.lerp(b.color, share);
@@ -481,7 +490,7 @@ impl WeatherEffects {
         light.fog.density += hazy * js::max(0., fog - light.fog.density);
         self.clouds = Some(Clouds {
             horizon: tint,
-            cover: outside * if weather == Weather::Cloudy { weather_reach::closed(ray, 0.89) } else { 1. },
+            cover: outside * weather_reach::closed(ray, thickness(weather, day)),
             texture: match weather {
                 Weather::Fog => 0.16,
                 Weather::Cloudy => 1.,
@@ -573,7 +582,46 @@ fn beads(car: Pose, view: &View, body: &Body, amount: f64) -> Beads {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scene::materials::{lighting_mode, sky_turn};
     use crate::seoul::environment::Preferences;
+
+    /// 흐린 저녁의 구름은 노을을 비치지 않고, 정오와 22시에는 전과 같이 뒤의 하늘을 조금 비친다. 그 사이는 튀지 않는다.
+    #[test]
+    fn closed_clouds_hide_the_sunset() {
+        if WEB_LOOK {
+            return;
+        }
+        let under = |weather, day| {
+            let clouds = Clouds { horizon: rgb(0.2, 0.2, 0.2), cover: thickness(weather, day), texture: 1. };
+            WeatherEffects { clouds: Some(clouds), ..WeatherEffects::default() }
+        };
+        // 구름의 몫과, 뒤의 하늘에 든 노을의 몫.
+        let at = |weather, time: f64| {
+            let Some(t) = sky_turn(None, time) else {
+                let day = lighting_mode(None, time);
+                return (under(weather, day).clouds.unwrap().cover, if day == LightMode::Dusk { 1. } else { 0. });
+            };
+            let (mut now, night) = (under(weather, t.from), t.to == LightMode::Night);
+            now.turn_to(&under(weather, t.to), t.share, if night { 1. } else { 0. });
+            (now.clouds.unwrap().cover, if night { 1. - afterglow_lost(t.share)[0] } else { t.share })
+        };
+        // 2026년 3월 20일, 6월 15일, 12월 15일 0시(한국 표준시).
+        for midnight in [1773932400000., 1781449200000., 1797260400000.] {
+            for weather in [Weather::Cloudy, Weather::Rain, Weather::Snow, Weather::Fog] {
+                let ends = if weather == Weather::Cloudy { 0.89 } else { 1. };
+                let (mut last, mut most) = (at(weather, midnight + 43200e3).0, 0.);
+                assert_eq!(last, ends, "{weather:?}");
+                for i in 1..=7200 {
+                    let (cover, glow) = at(weather, midnight + 43200e3 + 5000. * f64::from(i));
+                    assert!(js::abs(cover - last) < 0.004, "{midnight} {weather:?} {i}: {last} {cover}");
+                    assert!((1. - cover) * glow < 0.028, "{midnight} {weather:?} {i}: {cover} {glow}");
+                    last = cover;
+                    most = js::max(most, cover);
+                }
+                assert!(js::abs(last - ends) < 1e-12 && most == 1., "{weather:?}: {last} {most}");
+            }
+        }
+    }
 
     /// `belowRoad` of cover-head.glsl.
     fn below(cover: &Cover, [x, z, dx, dz]: [f64; 4], [u, y, v]: [f64; 3]) -> bool {
