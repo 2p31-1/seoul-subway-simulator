@@ -169,7 +169,12 @@ fn mains(c: &Course) -> Vec<(Signal, f64)> {
     let list = planned(c);
     crate::spread::few(list.len(), |i| place(list[i])).into_iter().flatten().collect()
 }
-fn plan_posts(c: &Course) -> Posts {
+/// 한 선로의 것을 장면, 구내, 빌려 쓰는 신호기가 저마다 묻는다.
+fn plan_posts(c: &Course) -> Arc<Posts> {
+    let known = verge_land(c).is_some() as u8 + land(c);
+    keep(&c.memo.get(Planted::default).0, known, || plant(c))
+}
+fn plant(c: &Course) -> Posts {
     let mut out: Posts = mains(c).iter().map(|(h, x)| [h.d, *x]).collect();
     // The second heads where the Gyeongin Line has four roads.
     let four = |d: f64| siding_at(c, d).abs() >= 4.14 && [false, true].iter().all(|express| gyeongin_road(c, d, *express).is_some());
@@ -187,10 +192,10 @@ fn plan_posts(c: &Course) -> Posts {
 /// Those that a train of either direction sees, on the shared course.
 fn all_posts(map: &Course) -> Posts {
     let up = map.track.facing.as_ref().map(|facing| &facing.0);
-    let mut both = crate::spread::few(2, |k| if k == 0 { plan_posts(map) } else { up.map_or(vec![], |up| plan_posts(up)) });
-    let (back, mut out) = (both.remove(1), both.remove(0));
-    if let Some(up) = up {
-        out.extend(back.into_iter().map(|[d, x]| {
+    let both = crate::spread::few(2, |k| if k == 0 { Some(plan_posts(map)) } else { up.map(|up| plan_posts(up)) });
+    let mut out = both[0].as_deref().cloned().unwrap_or_default();
+    if let (Some(up), Some(back)) = (up, &both[1]) {
+        out.extend(back.iter().copied().map(|[d, x]| {
             let p = up.place(d, x * up.layout_sign(d), 0.);
             let (d, x) = cross_section(map, p.x, p.z, map.length - d);
             [d, x]
@@ -536,6 +541,8 @@ fn land(c: &Course) -> u8 {
     verge_land(c).is_some_and(|l| l.joins.is_some()) as u8
 }
 #[derive(Default)]
+struct Planted(Kept<Posts>);
+#[derive(Default)]
 struct Yard(Kept<Vec<(String, Placed)>>);
 #[derive(Default)]
 struct Sites(Kept<Vec<Placed>>);
@@ -611,10 +618,10 @@ fn build(c: &Arc<Course>) -> Vec<Placed> {
     // 노선마다 따로 셈하므로 나란히 한다. 역의 신호기는 노선에 남아 아래에서 읽는다.
     let mut ready = crate::spread::few(2 + lines.len(), |k| match k {
         0 => plan_posts(c),
-        1 => all_posts(&map),
+        1 => Arc::new(all_posts(&map)),
         k => {
             yards(&lines[k - 2]);
-            vec![]
+            Arc::default()
         }
     });
     let around = ready.swap_remove(1);
