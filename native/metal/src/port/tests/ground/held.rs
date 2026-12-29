@@ -1,7 +1,7 @@
 //! 급행을 먼저 보내는 완행이 자기 장면에서 레일 위를 달리는지 본다. 그 대피선은 줄기가 그리지 않고 지도의 측선으로 놓이므로
 //! `own_road`처럼 선로 토막만 읽어서는 보이지 않는다. 열차의 선형으로 앱과 같은 땅을 짓고, 그 땅이 그리는 측선의 자리와 높이를
 //! 열차가 달리는 자리에서 잰다.
-use super::{db, land_of};
+use super::{db, land, land_of};
 use seoul_port::course::Course;
 use seoul_port::scene::land::Surface;
 use seoul_port::scene::other_lines::{axis, line_code, other_roads, rise};
@@ -185,4 +185,29 @@ fn the_seodongtan_up_road_joins_the_refuge_road_and_leaves_it() {
     assert!(z - a >= 5. && shared.len() as f64 == z - a + 1. && a > 205. && z < 245., "{shared:?}");
     let sides = |[t, x]: &[f64; 2]| (*t >= a || *x < 0.) && (*t <= z || *x > 0.);
     assert!(list.iter().all(sides), "{list:.2?}");
+}
+
+/// 병점 남쪽에서 4번으로 드는 대피선은 신창 열차에서 보든 서동탄 열차에서 보든 이음이 끊김 없이 그린다. 서동탄의 장면에서는 상행이
+/// 측선에 더 다가가 이음이 시작하는 조각이 하나 더 가려진다.
+#[test]
+fn the_refuge_road_south_of_byeongjeom_is_drawn_in_both_scenes() {
+    let db = db();
+    let [trunk, _] = db.trunk("K1S");
+    let st = trunk.stations.iter().find(|s| s.stop.name == "병점").unwrap();
+    let mut bad = vec![];
+    for key in ["K1S", "K1D"] {
+        let (_, land) = land(key, 1.);
+        let p = trunk.frame(st.d + 190.);
+        let (i, j) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
+        let cells = (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b)));
+        let joins: Vec<_> = cells.flat_map(|cell| land.joins(&trunk, cell, st.d + 190.)).collect();
+        for t in (205..=330).step_by(5).map(f64::from) {
+            let (d, road) = (st.d + t, held_road(&trunk, st.d + t, true).unwrap());
+            let on = |points: &[[f64; 2]]| points[0][0] <= d && d <= points[points.len() - 1][0];
+            if !joins.iter().any(|join| on(&join.points) && (join_offset(join, d) - road).abs() < 0.3) {
+                bad.push(format!("{key} {t} m"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{bad:?}");
 }

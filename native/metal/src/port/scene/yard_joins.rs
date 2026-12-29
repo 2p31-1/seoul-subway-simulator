@@ -142,7 +142,7 @@ pub fn loose_ends(c: &Course, map: &YardMap, i: i32, j: i32, near: f64, roads: &
         for end in [false, true] {
             let (x, z) = if end { (piece.u, piece.v) } else { (piece.x, piece.z) };
             let others = except(around(map, x, z), row);
-            if !others.is_empty() && !others.iter().any(|r| (map.shown)(*r).is_some()) {
+            if !others.is_empty() && (!others.iter().any(|r| (map.shown)(*r).is_some()) || leads_on(c, map, row, [x, z], &others, mid.d)) {
                 out.push(([x, z], follow(c, map, row, &piece, end, false, mid.d, roads)));
                 // 평택 북쪽의 상행 대피선은 측선이 이어지는 마디에서 뒤쪽으로 갈라져 본선에 붙는다.
                 if let Ok(join) = follow(c, map, row, &piece, end, true, mid.d, roads) {
@@ -152,6 +152,23 @@ pub fn loose_ends(c: &Course, map: &YardMap, i: i32, j: i32, near: f64, roads: &
         }
     }
     out
+}
+/// 두 측선이 모여 대피선이 되는 분기기에서, 앞으로 가는 조각만 가려졌는가. 그려진 측선끼리는 이어지지만 대피선은 거기서 끊긴다.
+/// 서동탄의 장면에서 병점 남쪽의 174 m 마디가 그렇다. 모이는 측선 가운데 하나만 참이다.
+fn leads_on(c: &Course, map: &YardMap, row: Row, at: [f64; 2], others: &[Row], near: f64) -> bool {
+    let node = project(c, at[0], at[1], near);
+    if WEB_LOOK || near_refuge(c, node.d, node.x).is_none() {
+        return false;
+    }
+    let way = |r: &Row| {
+        let [x, z] = if [r[0], r[1]] == at { [r[2], r[3]] } else { [r[0], r[1]] };
+        js::sign(project(c, x, z, node.d).d - node.d)
+    };
+    let back = way(&row);
+    let (shown, hidden): (Vec<&Row>, Vec<&Row>) = others.iter().partition(|r| (map.shown)(**r).is_some());
+    // 전선이 있는 측선에서 잇는다.
+    let rank = |r: &Row| (!wire_fed(*r), *r);
+    shown.iter().all(|r| way(r) == back && rank(&row) <= rank(r)) && hidden.iter().any(|r| way(r) == -back && (map.fouls)(**r))
 }
 /// 본선에 막힌 조각의 끝을 본선 쪽의 선로가 넘겨받는지. 넘겨받지 않으면 측선이 거기서 끝난다.
 /// 이 노선에서 먼 끝과 따로 만든 구내는 가리지 못하므로 넘겨받는 것으로 본다.
