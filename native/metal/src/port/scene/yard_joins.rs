@@ -843,6 +843,12 @@ pub fn rise_at(c: &Course, j: &Join, d: f64) -> f64 {
         let steps = js::ceil(long / 4.);
         let far = |k: f64| if j.rise[1] == 0. { first + long * k / steps } else { last - long * k / steps };
         let near = js::through(0., steps, 1.).find(|k| !clear(far(*k))).map_or(steps, |k| js::max(k, 1.));
+        // 조금 낮은 측선이 본선에 가까워지기 직전에 다 오르느라 가팔라지면 한 칸 더 가서 오른다. 거기서 남는 높이 차는 4 cm가 안 되고,
+        // 3.6 m 떨어진 두 선로의 침목은 아직 겹치지 않는다. 본선의 비탈 12 ‰를 더해 30 ‰ 안에 든다.
+        const GENTLE: f64 = 0.017;
+        let drop = js::abs(j.rise[1] - j.rise[0]);
+        let steep = !WEB_LOOK && drop < 0.2 && 1.5 * drop > GENTLE * near * long / steps;
+        let near = if steep { js::min(near + 1., steps) } else { near };
         if j.rise[1] == 0. { last = far(near) } else { first = far(near) }
     }
     mix(j.rise[0], j.rise[1], smoothstep(first, last, d))
