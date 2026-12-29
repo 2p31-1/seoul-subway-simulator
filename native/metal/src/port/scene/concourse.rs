@@ -1483,8 +1483,12 @@ impl Ways {
     }
 }
 /// None where the same stairs serve both directions.
+///
+/// 바깥 선로가 있는 역(`outer`, `beside`)도 `layout`은 섬이지만, 방향마다 제 섬이 있고 계단도 따로다. 이런 지상역의
+/// 표지는 두 쪽을 나누어 가리킨다(31893, 31688, 31703, 31560, 33755). 지하역은 사진으로 보지 못해 두었다.
 pub fn hall_ways(c: &Course, st: &Platform, hall: &Hall) -> Option<Ways> {
-    if WEB_LOOK || st.layout.as_deref() == Some("island") {
+    let apart = st.outside && matches!(st.siding.as_deref(), Some("outer" | "beside"));
+    if WEB_LOOK || st.layout.as_deref() == Some("island") && !apart {
         return None;
     }
     // From outside one looks back along the hall, so what lies right of it is on the left.
@@ -1498,8 +1502,8 @@ pub fn hall_ways(c: &Course, st: &Platform, hall: &Hall) -> Option<Ways> {
     let own_right = own > other;
     let [l, r] = if own_right { [other, own] } else { [own, other] };
     // Under the platforms of Line 1 both flights are seen straight ahead, and the boards say so
-    // (32210, 32199, 31351, 31543, 30868).
-    let ahead = hall.under && c.line.code.starts_with("K1");
+    // (32210, 32199, 31351, 31543, 30868). So do those of Uijeongbu and Anyang (30993, 31692).
+    let ahead = (hall.under || matches!(&*st.stop.code, "110" | "P147")) && c.line.code.starts_with("K1");
     let aim = |at: f64| if ahead || js::abs(at) < 2.2 { PI } else { js::sign(at) * HALF };
     Some(Ways { own_right, aim: [aim(l), aim(r)] })
 }
