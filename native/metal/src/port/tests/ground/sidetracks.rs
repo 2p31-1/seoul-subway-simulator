@@ -15,6 +15,7 @@ use seoul_port::scene::way::{gap_at, side_roads};
 use seoul_port::scene::siding_map::spans;
 use seoul_port::scene::wide_yards::onto_refuge_road;
 use seoul_port::scene::wayside::{cross_section, road_axes};
+use seoul_port::seoul::map::centre::{across, centre};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -1807,7 +1808,8 @@ fn the_airport_line_runs_on_under_geomam() {
 }
 
 /// 인천2호선 장면에서 검암 둘레의 공항철도는 제 선형의 높이와 자리에 한 벌만 있고, 둑이 받치며, 두 끝에서 턱 없이 배경 선로로
-/// 이어진다. 전에는 땅을 따라 6 m까지 낮았다.
+/// 이어진다. 전에는 땅을 따라 6 m까지 낮았다. 승강장 옆의 안쪽 두 선로는 지도의 중심선 위에 있다. 배치의 좌표끼리만 견주면 선형이
+/// 통째로 비켜난 것을 모른다. 하행이 그렇게 0.96 m 비켜 있었다.
 #[test]
 fn the_airport_line_keeps_its_own_level_at_geomam() {
     // 땅보다 높은 구간. 그 밖에서는 땅을 따른다.
@@ -1855,7 +1857,8 @@ fn the_airport_line_keeps_its_own_level_at_geomam() {
         for (t, count) in places {
             let p = o.frame(own + t * o.dir);
             let ahead = |x: f64, z: f64| (x - p.x) * p.dx + (z - p.z) * p.dz;
-            let mut found: Vec<f64> = tracks
+            // 배치의 옆 좌표와 땅 위의 자리.
+            let mut met: Vec<(f64, [f64; 2])> = tracks
                 .iter()
                 .filter_map(|t| {
                     let (a, b) = (ahead(t.x, t.z), ahead(t.u, t.v));
@@ -1863,16 +1866,26 @@ fn the_airport_line_keeps_its_own_level_at_geomam() {
                         return None;
                     }
                     let k = a / (a - b);
-                    on_line(&c, t.x + (t.u - t.x) * k, t.z + (t.v - t.z) * k).map(|q| q.x)
+                    let at = [t.x + (t.u - t.x) * k, t.z + (t.v - t.z) * k];
+                    on_line(&c, at[0], at[1]).map(|q| (q.x, at))
                 })
                 .collect();
-            found.sort_by(f64::total_cmp);
+            met.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let found: Vec<f64> = met.iter().map(|m| m.0).collect();
             let mut axes = road_axes(o, own + t * o.dir, false);
             axes.sort_by(f64::total_cmp);
             axes.dedup_by(|a, b| (*a - *b).abs() < 0.1);
             let same = found.len() == count && axes.len() == count && found.iter().zip(&axes).all(|(a, b)| (a - b).abs() < 0.15);
             if !same {
                 failed.push(format!("{dir:+} 자리 {t:.0}: {found:.2?}, 선형 {axes:.2?}"));
+            } else if count == 4 {
+                for (name, (_, at)) in ["down", "up"].into_iter().zip(&met[1..3]) {
+                    let road = centre("Ke", name);
+                    let off = across(road, road.nearest(*at), *at, [p.dx, p.dz]).map_or(f64::INFINITY, |(_, x)| x.abs());
+                    if off >= 0.15 {
+                        failed.push(format!("{dir:+} 중심선 {t:.0}: {name} {off:.2}"));
+                    }
+                }
             }
         }
     }
@@ -1969,9 +1982,12 @@ fn each_scene_of_geomam_has_the_other_station_once() {
             let trunk = c.track.lane.as_ref().map_or(&c, |lane| &lane.course);
             let (o, st) = seoul_port::scene::crossing_line::station_beside(trunk, code).expect("상대 역이 없다");
             let (scene, alone) = (build(&c, code), build(o, there));
-            for t in [-31.3, -11.3, 13.7, 33.7] {
+            // 인천2호선의 승강장은 짧아 바깥의 두 자리가 역 밖이다. 역 안에는 반드시 있고, 역 밖에는 두 장면 모두 없다.
+            assert!(st.half > 13.7, "{there}: 승강장의 반길이 {:.1}", st.half);
+            for t in [-31.3, -11.3, 13.7, 33.7_f64] {
                 let (found, own) = (heights(&scene, o, st.d + t), heights(&alone, o, st.d + t));
-                if own.is_empty() || found.len() != own.len() || found.iter().zip(&own).any(|(a, b)| (a - b).abs() > 0.02) {
+                let inside = t.abs() < st.half;
+                if inside == own.is_empty() || found.len() != own.len() || found.iter().zip(&own).any(|(a, b)| (a - b).abs() > 0.02) {
                     failed.push(format!("{key} {dir:+} {there} {t:+}: {found:.2?}, 제 장면 {own:.2?}"));
                 }
             }
