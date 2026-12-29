@@ -135,7 +135,7 @@ mod tests {
         }
         assert!(kept > 600 && lost.len() < 8, "{kept} {lost:?}");
     }
-    /// 차로 수가 그대로인 길은 좁아진 이웃과 이어지는 데서만 옮긴다.
+    /// 차로 수가 그대로인 길은 좁아진 이웃과 이어지는 데서만 옮긴다. 폭이 7 m로 같아도 두 차로에서 한 차로로 준 길은 세지 않는다.
     #[test]
     fn streets_that_keep_their_lanes_stay_in_place() {
         let raw = MAP.raw();
@@ -143,12 +143,12 @@ mod tests {
         for id in 0..MAP.len() as RoadId {
             let (r, old) = (&MAP[id], &raw[id as usize]);
             let far = js::max(js::hypot(&[r.x - old.x, r.z - old.z]), js::hypot(&[r.u - old.u, r.v - old.v]));
-            if r.mapped.is_some() && r.back == 0. && r.width == old.width && r.width >= 7. && far > 1.5 {
+            if r.mapped.is_some() && r.back == 0. && r.width == old.width && r.forward == old.forward && r.width >= 7. && far > 1.5 {
                 moved.push((r.length(), far, r.x, r.z));
             }
         }
         let length: f64 = moved.iter().map(|m| m.0).sum();
         moved.sort_by(|a, b| b.1.total_cmp(&a.1));
-        assert!(length < 1800., "{length} {:?}", &moved[..5]);
+        assert!(length < 1500., "{length} {:?}", &moved[..5]);
     }
 }
