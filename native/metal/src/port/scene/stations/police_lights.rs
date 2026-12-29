@@ -128,6 +128,7 @@ mod tests {
             columns: 0.,
             stairs: [0.; 3],
             openings: None,
+            whole: None,
         };
         (b, r)
     }
