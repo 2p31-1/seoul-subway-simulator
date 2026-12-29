@@ -9,6 +9,7 @@ use crate::scene::points::lay_blades;
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::seoul::map::l1::{crossed_at, crossing_diamonds, crossing_toes};
 use crate::seoul::map::{leaving_by, nose, uneven};
+use crate::seoul::rail_map::GYEONGBU_ENDS;
 
 // Projected platform outlines (OSM 627907293/4, 628199122/5 and
 // 628199084/7) relative to each formation centre. The 5 m clearance
@@ -197,10 +198,7 @@ pub fn turnouts(c: &Course) -> &[Turnout] {
         list.extend(inner_turnouts(c, &list));
         list.extend(macheon_turnout(c));
         if c.line.shared {
-            list.extend(line_forks(c).iter().map(|f| {
-                let main = if f.far { Road::Gap } else { Road::Own };
-                Turnout { start: f.start, end: f.end, main, branch: Road::Line(f.road), moves: true }
-            }));
+            list.extend(line_forks(c).iter().map(|f| Turnout { start: f.start, end: f.end, main: f.main, branch: Road::Line(f.road), moves: true }));
         }
         // 벌어지지 않는 갈림에는 놓을 텅레일도 크로싱도 없다.
         list.retain(|t| js::abs(t.end - t.start) > 1. && js::abs(t.branch.at(c, t.end) - t.main.at(c, t.end)) > 0.5);
@@ -370,8 +368,8 @@ pub fn switches(b: &Batch, a: f64, z: f64) {
 pub struct Fork {
     /// By its number in `other_roads`.
     pub road: usize,
-    /// Leaves the opposite road, not the own one.
-    pub far: bool,
+    /// 그 선로가 떠나는 이 노선의 선로.
+    pub main: Road,
     pub start: f64,
     /// Where the two are a loading gauge apart.
     pub end: f64,
@@ -382,21 +380,25 @@ pub struct Fork {
 pub fn line_forks(c: &Course) -> Vec<Fork> {
     const LONGEST: f64 = 130.;
     const APART: f64 = 2.2;
+    // 금천구청의 남쪽에서 광명셔틀은 완행의 선로를 떠나 경부 본선에 올랐다가, 시흥연결선으로 본선을 다시 떠난다. 완행의 장면에서
+    // 본선은 `Siding`과 `Far`다. 영등포와 구로에서도 본선을 떠나지만 거기는 구내의 모형이 분기기를 놓는다.
+    let geumcheon = c.stations.iter().find(|s| s.stop.code == "P144").filter(|_| matches!(&*c.line.code, "K1S" | "K1D")).map(|s| s.d);
+    let on_mains = |d: f64| geumcheon.is_some_and(|at| (GYEONGBU_ENDS[0]..GYEONGBU_ENDS[1]).contains(&((d - at) * c.dir)));
     let mut out: Vec<Fork> = vec![];
     for (road, [from, to]) in other_roads(c) {
         for (start, way) in [(from, 1.), (to, -1.)] {
-            let main = |far: bool, d: f64| if far { gap_at(c, d) } else { 0. };
-            let level = |far: bool| if far { c.beside(start) } else { 0. };
-            let meets = |far: &bool| {
-                js::abs(axis(c, road, start) - main(*far, start)) < 0.15 && js::abs(rise(c, road, start) - level(*far)) < 0.2
+            let level = |main: Road| if matches!(main, Road::Gap | Road::Far) { c.beside(start) } else { 0. };
+            let meets = |main: &Road| {
+                js::abs(axis(c, road, start) - main.at(c, start)) < 0.15 && js::abs(rise(c, road, start) - level(*main)) < 0.2
             };
-            let Some(far) = [false, true].into_iter().find(meets) else { continue };
+            let mains: &[Road] = if on_mains(start) { &[Road::Own, Road::Gap, Road::Siding, Road::Far] } else { &[Road::Own, Road::Gap] };
+            let Some(main) = mains.iter().copied().find(meets) else { continue };
             let within = |u: &f64| *u <= to - from;
             let mut ends = js::through(10., LONGEST, 1.).filter(within).map(|u| start + way * u);
-            let Some(end) = ends.find(|d| js::abs(axis(c, road, *d) - main(far, *d)) > APART) else { continue };
+            let Some(end) = ends.find(|d| js::abs(axis(c, road, *d) - main.at(c, *d)) > APART) else { continue };
             // Two lines beside this one can share the road that leaves it.
-            if !out.iter().any(|f| f.far == far && js::abs(f.start - start) < 3. && (f.end - f.start) * way > 0.) {
-                out.push(Fork { road, far, start, end });
+            if !out.iter().any(|f| f.main == main && js::abs(f.start - start) < 3. && (f.end - f.start) * way > 0.) {
+                out.push(Fork { road, main, start, end });
             }
         }
     }
@@ -531,7 +533,7 @@ mod tests {
             let forks = line_forks(&c);
             for f in &forks {
                 let s = c.nearest(f.start);
-                println!("{key} {} {:+.0} m, {:.0} m {}", s.stop.name, f.start - s.d, f.end - f.start, if f.far { "상행" } else { "하행" });
+                println!("{key} {} {:+.0} m, {:.0} m {}", s.stop.name, f.start - s.d, f.end - f.start, if f.main == Road::Gap { "상행" } else { "하행" });
             }
             for (name, at) in places {
                 let d = c.stations.iter().find(|s| s.stop.name == *name).unwrap().d + at;
@@ -540,27 +542,35 @@ mod tests {
         }
     }
 
-    /// 금천구청 남쪽에서 시흥연결선과 경부 본선이 두 방향 모두 분기기로 갈라진다. 어느 노선에서 봐도 같다.
+    /// 금천구청 남쪽에서 시흥연결선은 경부 본선의 두 선로에서 저마다 분기기로 갈라지고, 그 앞에서 완행의 선로로부터 온 건넘선도
+    /// 분기기로 본선에 붙는다. 어느 노선, 어느 방향에서 봐도 같다. 광명셔틀 자신의 장면은 지도의 선로(mapped_roads.rs)로 놓아 여기에
+    /// 나오지 않는다.
     #[test]
     fn the_siheung_link_leaves_the_mains_by_turnouts() {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let mut wrong = vec![];
-        for key in ["K1G", "K1S", "K1D"] {
-            let (plan, tracks) = departure_of(&db, key);
-            let c = Course::new(&plan.line, 1., &tracks);
-            if !crate::seoul::map::l1::MOVED.contains(&key) {
-                // 1호선의 새 지도(map/l1.rs의 MOVED)가 꺼져 있으면 연결선은 줄기의 갈림으로 나오지 않는다.
-                println!("{key}: 새 지도가 꺼져 있어 보지 않음");
-                continue;
-            }
+        for c in ["K1S", "K1D"].into_iter().flat_map(|key| db.trunk(key)) {
+            let name = format!("{} {:+}", c.line.code, c.dir);
             let station = c.stations.iter().find(|s| s.stop.name == "금천구청").unwrap().d;
-            let forks: Vec<_> = line_forks(&c).into_iter().filter(|f| (300. ..560.).contains(&(f.start - station))).collect();
-            for f in &forks {
-                println!("{key} {:+.0} m, {:.0} m {}", f.start - station, f.end - f.start, if f.far { "상행" } else { "하행" });
+            // 역에서 남쪽으로 잰 거리.
+            let south = |d: f64| (d - station) * c.dir;
+            let list: Vec<Turnout> = turnouts(&c).iter().filter(|t| (300. ..560.).contains(&south(t.start))).copied().collect();
+            for t in &list {
+                println!("{name} {:+.0} m에서 {:+.0} m까지 {:?}", south(t.start), south(t.end), t.main);
             }
-            for far in [false, true] {
-                if !forks.iter().any(|f| f.far == far && f.end > f.start) {
-                    wrong.push(format!("{key} {far}: {forks:?}"));
+            for main in [Road::Siding, Road::Far] {
+                // 남쪽으로 벌어지는 연결선과 북쪽으로 벌어지는 건넘선.
+                for (what, way) in [("연결선", 1.), ("건넘선", -1.)] {
+                    let found: Vec<_> = list.iter().filter(|t| t.main == main && (south(t.end) - south(t.start)) * way > 0.).collect();
+                    let laid = |t: &&Turnout| {
+                        let s = switch_geometry(t.start, t.end, &|d| t.branch.at(&c, d) - t.main.at(&c, d), c.line.train.gauge);
+                        let ours = matches!(t.branch, Road::Line(i) if super::super::other_lines::line_code(&c, i) == Some("K1G"));
+                        // 텅레일이 움직이고, 크로싱이 두 끝 사이에 있다.
+                        ours && t.moves && super::super::points::blades(&c, t).is_some() && (s.crossing - s.tip) * s.dir > 10. && (t.end - s.crossing) * s.dir > 0.
+                    };
+                    if found.len() != 1 || !found.iter().all(laid) {
+                        wrong.push(format!("{name} {what} {main:?}: {found:?}"));
+                    }
                 }
             }
         }
