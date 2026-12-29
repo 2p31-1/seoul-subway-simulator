@@ -1907,7 +1907,8 @@ fn on_leads(leads: &[&[[f64; 2]]], row: [f64; 4]) -> bool {
 }
 /// 남영을 지나는 경부 본선의 하행과 상행 사이를 나란히 달리는 배경 선로의 한 칸(OSM 428893917, 380059565). 두 본선과
 /// 4 m쯤 떨어져 있어 본선의 여유 안이지만 실제로 있는 선로다(사진 19243). 본선으로 갈라져 드는 칸은 해당하지 않는다.
-/// 서쪽 본선의 바깥을 4 m쯤 떨어져 달리는 선로(OSM, 남영 북쪽 480~690 m)도 같다. 고가 모형의 KTX 연결선을 이어받는다.
+/// 서쪽 본선의 바깥을 4 m쯤 떨어져 달리는 선로(OSM, 남영 북쪽 480~690 m)도 같다. 고가 모형의 KTX 연결선을 이어받는다. 그
+/// 북쪽 끝 칸은 본선에서 5.3 m에서 6.3 m로 벌어져 한쪽만 여유에 걸리므로, 간격으로 가리지 않고 마디(`WEST_ROAD`)로 가린다.
 pub fn between_mains(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
     const STEP: f64 = 5.;
     // 열차 둘이 스치지 않는 간격.
@@ -1918,6 +1919,9 @@ pub fn between_mains(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
     struct Mains(Vec<[f64; 6]>);
     if !c.line.shared || !matches!(c.line.code.as_str(), "K1" | "K1S" | "K1D") {
         return false;
+    }
+    if on_leads(&[WEST_ROAD], [x, z, u, v]) {
+        return true;
     }
     let make = || {
         let row = |t: &Course, d: f64| {

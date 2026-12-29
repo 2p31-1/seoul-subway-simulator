@@ -201,7 +201,7 @@ fn the_west_road_runs_on_north_of_namyeong() {
         Some(w[0][0] + (w[1][0] - w[0][0]) * (z - w[0][1]) / (w[1][1] - w[0][1]))
     };
     let mut failed = vec![];
-    let trains = ["K1", "K1D"].into_iter().flat_map(|key| [1., -1.].map(|dir| super::land(key, dir).1));
+    let trains = ["K1", "K1S", "K1D"].into_iter().flat_map(|key| [1., -1.].map(|dir| super::land(key, dir).1));
     for ground in super::clearance::seoul_expresses().into_iter().map(|c| super::land_of(&c)).chain(trains) {
         let c = &ground.course;
         let name = format!("{} {:+}", c.line.code, c.dir);

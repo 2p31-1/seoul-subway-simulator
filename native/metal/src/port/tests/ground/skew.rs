@@ -356,7 +356,8 @@ fn rails_meet_where_the_sections_join() {
 }
 
 /// 서울 급행이 달리는 길의 한가운데에 레일 두 줄이 정말로 그려져 있는가. 어느 선형이 선로를 짓는지는 묻지 않고, 그려진
-/// 삼각형과 열차의 자리만 견준다. 남영 북쪽의 건넘선에서는 5 m마다 두 자리를 적는다.
+/// 삼각형과 열차의 자리만 견준다. 남영 북쪽의 건넘선에서는 5 m마다 두 자리를 적는다. 배치의 좌표는 땅에서 줄거나 늘고 열차의
+/// 단면은 줄기에 직각이므로, 두 레일의 자리는 땅에서, 제 선로에 직각으로 잰다.
 #[test]
 fn the_seoul_express_runs_between_the_rails_that_are_drawn() {
     /// 다른 시험과 같은 한도.
@@ -384,8 +385,14 @@ fn the_seoul_express_runs_between_the_rails_that_are_drawn() {
             let faces = parts.as_ref().unwrap().1.across(d, |m| m == Mat::CHROME);
             let under = |x: f64| faces.iter().any(|[a, b]| a[0] <= x && b[0] >= x && a[1].abs() < 0.3);
             let wheel = |x: f64| near(x).filter(|r| (r - x).abs() < 0.2).or_else(|| under(x).then_some(x));
-            let pair = wheel(-half).zip(wheel(half));
             let (p, back) = (c.frame(d), (d - namyeong) * c.dir);
+            let (side, u, v) = (c.layout_sign(d), c.frame(d - 1.), c.frame(d + 1.));
+            // 이 선로가 단면과 이루는 기울기 때문에 단면에서 궤간이 넓어지는 배수.
+            let (ahead, aside) = ((v.x - u.x) * p.dx + (v.z - u.z) * p.dz, (v.z - u.z) * p.dx - (v.x - u.x) * p.dz);
+            let wide = 1f64.hypot(aside / ahead);
+            let laid = |x: f64| p.flat(x * wide * side) * side;
+            let real = |x: f64| p.onto(x * side) * side / wide;
+            let pair = wheel(laid(-half)).zip(wheel(laid(half))).map(|(l, r)| (real(l), real(r)));
             // 상행은 거리가 커지는 쪽이 서울역이다.
             let away = if (seoul - namyeong) > 0. { d - namyeong } else { namyeong - d };
             seen += 1;
@@ -395,7 +402,7 @@ fn the_seoul_express_runs_between_the_rails_that_are_drawn() {
             }
             if (890. ..=1000.).contains(&away) {
                 let middle = pair.map(|(l, r)| {
-                    let q = c.place(d, (l + r) / 2. * c.layout_sign(d), 0.);
+                    let q = c.place(d, p.flat((l + r) / 2. * wide * side), 0.);
                     [q.x, q.z]
                 });
                 println!("{:+} 남영에서 서울역 쪽으로 {away:.0} m: 열차 [{:.3}, {:.3}], 레일의 가운데 {middle:.3?}, 레일 두 줄 {pair:.3?}", c.dir, p.x, p.z);
