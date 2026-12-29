@@ -6,6 +6,7 @@ use crate::course::{Course, Frame};
 use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, Material, Program, Surfaces, WEB_LOOK, mat};
+use crate::seoul::map::l1::crossovers;
 use crate::model::{Draw, Instance, Model, Range, Reach};
 use crate::texture::Texture;
 use crate::warp::Warp;
@@ -498,6 +499,11 @@ impl Shoulder {
         let alone = if c.tunnel((a + z) / 2.) || c.line.code.starts_with("K2") { Form::Flat } else { Form::Mound };
         // 맞은편 선로가 다른 높이로 지나면 메우지 않는다.
         let level = [a, z].iter().all(|d| c.beside(*d).abs() < 0.05);
+        // 건넘선의 옆 선로는 이 자갈을 이웃으로 보지 않아 제 자갈을 이어 주지 않는다. 이어진 단면의 끝이 옆 침목의 끝에 닿지 않을 만큼
+        // 벌어져야 잇는다. 두정에서 3.76 m 떨어진 하행의 침목 끝을 9 mm 덮었다.
+        let middle = (a + z) / 2.;
+        let crossing = !WEB_LOOK && crossovers(c, middle).into_iter().flatten().any(|y| (y - axis(middle)).abs() < 1e-6);
+        let least = if crossing { JOINED + TOE_START } else { BESIDE_TIES[1] };
         [0, 1].map(|side| {
             let share = |g: f64| smoothstep(g, BESIDE_TIES[0], BESIDE_TIES[1]);
             let fill = |g: f64| smoothstep(g, SEAM[0], SEAM[1]) * (1. - share(g));
@@ -508,7 +514,7 @@ impl Shoulder {
                 a,
                 step,
                 share: gaps.iter().map(|g| share(g[side][0])).collect(),
-                form: if level && gaps.iter().all(|g| g[side][0] > BESIDE_TIES[1] && g[side][0] < PAIR) { Form::Joined } else { alone },
+                form: if level && gaps.iter().all(|g| g[side][0] > least && g[side][0] < PAIR) { Form::Joined } else { alone },
                 alone,
                 high: c.frame((a + z) / 2.).y - c.surface_level((a + z) / 2.) > HIGH,
                 fill: every(&fill),
@@ -574,19 +580,30 @@ impl Under {
     const REACH: f64 = 1.65;
     /// 자갈을 침목 윗면보다 낮추는 깊이. `Bed::show_through`의 띠가 바닥보다 1 cm 높다.
     const BELOW: f64 = 0.014;
+    /// 이만큼 안에 모인 두 선로는 침목 하나에 놓인다. `way.rs`의 `SAME_ROAD`와 같다.
+    const MERGED: f64 = 0.02;
     fn new(b: &Batch, a: f64, z: f64, axis: Axis) -> Self {
         let (first, last) = (((a - Self::REACH) / TIE_PITCH).floor() as i64, ((z + Self::REACH) / TIE_PITCH).ceil() as i64);
         let ties = (first..=last).map(|i| {
             let d = i as f64 * TIE_PITCH;
             let own = axis(js::max(a, js::min(z, d)));
             let mut ties = super::way::tie_tops(b, d).to_vec();
+            // 분기의 끝에서 두 선로가 거의 한자리에 모이면 침목은 앞의 선로만 놓는다. 그 침목은 캔트로 기울었는데 `Batch::raised`로 그리는
+            // 뒤 선로의 자갈은 평평해, 수원에서 침목의 낮은 끝을 3 cm까지 덮었다.
+            let borrowed = |t: &super::way::TieTop| {
+                let at = js::max(a, js::min(z, d));
+                let p = b.frame(at);
+                let cant = js::sin(p.roll * b.course.layout_sign(at));
+                (t.level - (p.y - b.course.frame(at).y)).abs() < 0.06 && (t.slope - cant).abs() > 1e-4
+            };
             ties.retain(|t| {
                 let [lo, hi] = t.ends();
                 // 제 침목 하나에 놓인 곳은 단면이 이미 맞다. 나란한 보통 복선의 침목 끝도 건드리지 않는다.
                 // 건넘선을 받치느라 낮춘 침목은 제 선로와 옆 선로의 자갈이 모두 본다.
                 let single = t.long.abs() < 0.001 && t.low.abs() < 1e-4;
                 let apart = (t.start - own).abs();
-                !(single && (apart < 0.3 || apart > BESIDE_TIES[0])) && lo < own + JOINED && hi > own - JOINED
+                let merged = !WEB_LOOK && single && apart > 1e-6 && apart <= Self::MERGED && borrowed(t);
+                (merged || !(single && (apart < 0.3 || apart > BESIDE_TIES[0]))) && lo < own + JOINED && hi > own - JOINED
             });
             ties
         });
@@ -616,8 +633,10 @@ impl Under {
         let (level, cant) = (frame.y - b.course.frame(d).y, js::sin(frame.roll * b.course.layout_sign(d)));
         let over = near.iter().flatten().filter(|t| {
             let [lo, hi] = t.ends();
-            let single = t.long.abs() < 0.001 && (t.start - own).abs() < 0.3;
-            let past = if single { TIP } else { KNOT };
+            let apart = (t.start - own).abs();
+            let single = t.long.abs() < 0.001 && apart < 0.3;
+            // 조금 비켜 놓인 침목도 끝의 절점까지는 듣는다.
+            let past = if single { TIP + js::min(apart, Self::MERGED) } else { KNOT };
             !(single && shoulder) && (lo - past..hi + past).contains(&(own + x)) && (t.level - level).abs() < APART
         });
         let tops = over.map(|t| t.level - level + t.at(own + x));
@@ -1036,7 +1055,7 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
         },
     );
     if z > a {
-        let bed = Bed::new(a, z, axis, &|d| b.frame(d).y, *tone.clone().multiply_scalar(dim * (1. + 0.08 * pale)), origin).leaning(lean);
+        let bed = Bed::new(a, z, axis, &|d| b.frame(d).y, *tone.clone().multiply_scalar(dim * (1. + 0.08 * pale)), origin).leaning(lean).canted(&|d| js::sin(b.frame(d).roll) * b.layout_sign(d));
         let before = b.beds.borrow().clone();
         for other in &before {
             bed.show_through(b, other, &limit);
@@ -1066,8 +1085,15 @@ pub(super) struct Bed {
     level: Arc<[f64]>,
     /// 같은 자리에서 이 선로가 비스듬한 만큼(`TrackBeds::lay_askew`). 나머지 선로에서는 비어 있다.
     lean: Arc<[f64]>,
+    /// 같은 자리에서 제 자갈이 1 m 옆으로 가며 오르는 높이. `Batch::raised`로 그린 바닥은 평평하다. 비어 있으면 평평하다.
+    cant: Arc<[f64]>,
     tone: Color,
     origin: f64,
+}
+/// 겹친 두 바닥 가운데 높은 쪽의 면. `x`는 레일 밑 띠를 까는 선로에서, `gap`은 덮는 선로에서 그 선로까지다. 기울기는 차례로 띠의
+/// 선로, 덮는 선로, 지금 그리는 배치의 것이고, 높이는 그 배치의 기운 면에서 잰다.
+fn higher(x: f64, gap: f64, [own, over, drawn]: [f64; 3]) -> f64 {
+    js::max(surface_height(x.abs()) + x * (own - drawn), surface_height((x + gap).abs()) + (x + gap) * over - x * drawn)
 }
 const STEP: f64 = 0.5;
 /// Beds further apart in height than this do not touch.
@@ -1076,12 +1102,19 @@ impl Bed {
     fn new(a: f64, z: f64, axis: Axis, level: Axis, tone: Color, origin: f64) -> Self {
         let n = ((z - a) / STEP).ceil() as usize;
         let every = |f: Axis| -> Arc<[f64]> { (0..=n).map(|i| f(js::min(z, a + i as f64 * STEP))).collect() };
-        Self { a, z, at: every(axis), level: every(level), lean: Arc::default(), tone, origin }
+        Self { a, z, at: every(axis), level: every(level), lean: Arc::default(), cant: Arc::default(), tone, origin }
     }
     fn leaning(self, lean: Option<Axis>) -> Self {
         let Some(lean) = lean else { return self };
         let every = (0..self.at.len()).map(|i| lean(js::min(self.z, self.a + i as f64 * STEP))).collect();
         Self { lean: every, ..self }
+    }
+    fn canted(self, cant: Axis) -> Self {
+        let every = (0..self.at.len()).map(|i| cant(js::min(self.z, self.a + i as f64 * STEP))).collect();
+        Self { cant: every, ..self }
+    }
+    fn slope(&self, d: f64) -> f64 {
+        if self.cant.is_empty() { 0. } else { self.between(&self.cant, d) }
     }
     fn between(&self, list: &[f64], d: f64) -> f64 {
         let t = ((d - self.a) / STEP).clamp(0., (list.len() - 1) as f64);
@@ -1129,7 +1162,9 @@ impl Bed {
                 let height = |d: f64, x: f64, lift: f64| {
                     let gap = self.offset(d) - over.offset(d);
                     let cant = js::sin(b.frame(d).roll) * b.layout_sign(d);
-                    let top = js::max(surface_height(x.abs()), surface_height((x + gap).abs()) + gap * cant);
+                    // 평평하게 놓인 건넘선도 기운 것으로 보면, 천안에서 띠가 침목 위로 1 cm 솟는다.
+                    let slopes = if WEB_LOOK { [cant; 3] } else { [self.slope(d), over.slope(d), cant] };
+                    let top = higher(x, gap, slopes);
                     js::min(top, limit(d, self.offset(d), x)) + lift
                 };
                 let band = [(-0.36, -0.008, 0.93), (-0.22, 0.004, 0.82), (-0.09, 0.009, 0.62), (0., 0.01, 0.54), (0.09, 0.009, 0.62), (0.22, 0.004, 0.82), (0.36, -0.008, 0.93)];
@@ -1297,6 +1332,26 @@ mod tests {
         let side = Shoulder { a: 0., step: 2.5, share: vec![0.; 3], form: Form::Mound, alone: Form::Mound, high: false, fill: vec![1.; 3], gap: vec![2.6; 3] };
         assert_eq!(side.squeezed(2.5, 1.7, 1.7, 0.05), [1.7, 0.]);
         assert_eq!(side.squeezed(2.5, 1.7, 1.8, 0.05), [1.7, 0.]);
+    }
+
+    /// 캔트로 기운 선로의 레일 밑 띠가, 침목을 함께 쓰는 평평한 건넘선의 바닥 위로 올라오는 높이. 천안 -416~-414 m의 두 선로다.
+    #[test]
+    fn a_band_over_a_level_crossover_stays_below_the_shared_tie() {
+        // 긴 침목의 윗면은 기운 배치에서 어디나 -0.161 m이고, 띠의 가운데는 바닥보다 1 cm 높다.
+        let over_tie = |gap: f64, slopes: [f64; 3]| {
+            let band = (-36..=36).map(|i| -RAIL + f64::from(i) / 100.);
+            band.map(|x| higher(x, gap, slopes) + 0.01 + 0.161).fold(f64::NEG_INFINITY, f64::max)
+        };
+        for (gap, cant) in [(1.6, 0.0186), (1.64, 0.0185), (1.67, 0.0184), (1.71, 0.0183)] {
+            assert!(over_tie(gap, [cant; 3]) > 0.002, "{gap}: 고치기 전의 솟음이 없다");
+            assert!(over_tie(gap, [cant, 0., cant]) < 0., "{gap}: {:.4}", over_tie(gap, [cant, 0., cant]));
+        }
+        // 캔트가 같은 두 바닥에서는 지금까지의 높이다.
+        for i in -40..=40 {
+            let (x, gap, cant) = (f64::from(i) * 0.05, 1.7, 0.05);
+            let known = js::max(surface_height(x.abs()), surface_height((x + gap).abs()) + gap * cant);
+            assert!((higher(x, gap, [cant; 3]) - known).abs() < 1e-12);
+        }
     }
 
     #[test]
