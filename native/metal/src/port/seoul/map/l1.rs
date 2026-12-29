@@ -3104,7 +3104,8 @@ mod tests {
         let mut seen = std::collections::HashSet::new();
         for day in [0., 1.] {
             let runs = read_runs(&crate::seoul::city::read(&format!("data/{}", runs_file("K1S", day))).unwrap(), "K1S").unwrap();
-            for run in runs.iter().filter(|r| r.key == "K1S") {
+            // 구로에서 떠나고 끝나는 열차는 남쪽 내내 광명셔틀이나 완행의 줄기를 따라, 견줄 제 선형이 없다.
+            for run in runs.iter().filter(|r| r.key == "K1S" && south_turn("K1S", &stops, r).is_none()) {
                 let held = held_stances("K1S", &stops, run);
                 // 수원에서 비키는 상행은 줄기의 선로에 남는다.
                 let fresh = held.iter().filter(|s| s.down || s.name != SUWON).filter(|s| seen.insert((s.name, s.down))).count();

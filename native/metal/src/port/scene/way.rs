@@ -4023,6 +4023,8 @@ fn trunk_ties(c: &Course, d: f64) -> Vec<(f64, Option<[f64; 2]>)> {
     }
     // 줄기를 타는 열차가 제 선로만 놓는 곳에서는 옆 선로의 침목을 줄기가 따로 놓는다.
     let alone = beside_view(c, d).is_some();
+    // 한강의 다리에서는 `rails`가 선로마다 제 침목을 놓는다.
+    let deck = on_han(c, d);
     let mut out: Vec<(f64, Option<[f64; 2]>)> = roads.iter().map(|r| (r[0], None)).collect();
     let mut left: Vec<usize> = (0..roads.len()).filter(|i| !roads[*i][0].is_nan()).collect();
     while !left.is_empty() {
@@ -4031,7 +4033,7 @@ fn trunk_ties(c: &Course, d: f64) -> Vec<(f64, Option<[f64; 2]>)> {
         while k < group.len() {
             let i = group[k];
             let ([x, y], own) = (roads[i], i < 4);
-            let close = |j: &usize| js::abs(roads[*j][0] - x) < TIE && js::abs(roads[*j][1] - y) < LEVEL && (!alone || own && *j < 4);
+            let close = |j: &usize| js::abs(roads[*j][0] - x) < TIE && js::abs(roads[*j][1] - y) < LEVEL && !deck && (!alone || own && *j < 4);
             let (near, rest): (Vec<usize>, Vec<usize>) = left.into_iter().partition(close);
             group.extend(near);
             left = rest;

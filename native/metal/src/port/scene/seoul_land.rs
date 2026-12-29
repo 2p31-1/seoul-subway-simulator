@@ -2304,7 +2304,10 @@ impl SeoulLand {
     /// 달리는 두 선로 사이에 놓인 본선에서, 문형의 빔 밑인데 어깨에 기둥 설 틈이 없는 자리(칸의 가운데에서 잰 몫)와 노반에서 잰 빔의
     /// 높이. 수원 상행은 급행의 8번과 나란한 170 m에서 어느 기둥도 서지 못해, 전선이 받침 없이 지났다.
     fn beam_drops(&self, [x, z, u, v]: [f64; 4], [y, h]: [f64; 2]) -> Vec<[f64; 2]> {
-        let c = &*self.course;
+        let own = &*self.course;
+        let Some([d, _]) = on_course(own, x, z) else { return vec![] };
+        // 문형은 줄기의 격자에 선다. 거리의 처음이 다른 서동탄행의 선형으로 재면 막대가 빔에서 벗어난다.
+        let c = crate::seoul::map::l1::under(own, d).map_or(own, |(trunk, _)| trunk);
         let (Some([a, p]), Some([e, q])) = (on_course(c, x, z), on_course(c, u, v)) else { return vec![] };
         let long = js::hypot(&[u - x, v - z]);
         let (nx, nz) = ((v - z) / long, (x - u) / long);
@@ -2796,6 +2799,41 @@ pub(crate) mod tests {
                 assert!(held.len() - 2 <= 12 && bare < 60., "{:+} {name}: 받침 {}개, 빈 칸 {bare:.0} m", c.dir, held.len() - 2);
             }
         }
+    }
+
+    /// 수원 상행의 전선을 매단 막대는 어느 계통의 장면에서도 줄기의 문형이 선 같은 자리에 있다.
+    #[test]
+    fn the_hung_wire_north_of_suwon_keeps_its_place_on_every_line() {
+        let db = crate::seoul::network::Database::read(&read("data/seoul.json").unwrap()).unwrap();
+        let data = LandData::load().unwrap();
+        let kit = Surfaces::open();
+        let hung = |line: &str| {
+            let [c, _] = db.trunk(line);
+            let land = SeoulLand::new(&c, &data, &Arc::new(Clearance::new(&c)));
+            let st = c.stations.iter().find(|s| s.stop.code == "P155").unwrap();
+            let mut out: Vec<[f64; 2]> = vec![];
+            for cell in data.yards.keys() {
+                let [x, z] = [cell.0, cell.1].map(|i| (f64::from(i) + 0.5) * 250.);
+                if js::hypot(&[x - st.stop.x, z - st.stop.y]) > 900. {
+                    continue;
+                }
+                let b = Batch::new(&c, &kit, "Street");
+                land.sidetracks(&b, *cell);
+                let model = b.finish();
+                for instance in model.draws.iter().filter(|d| d.material == Mat::STEEL).flat_map(|d| d.instances.iter()) {
+                    let m = instance.columns.map(|v| v.map(f64::from));
+                    if [(0, 0.055), (1, 0.95), (2, 0.055)].iter().all(|&(k, want)| js::abs(js::hypot(&m[k]) - want) < 1e-4) {
+                        out.push([m[3][0], m[3][2]]);
+                    }
+                }
+            }
+            out
+        };
+        let [all, branch] = ["K1S", "K1D"].map(hung);
+        println!("{} {}", all.len(), branch.len());
+        assert!(!all.is_empty() && all.len() == branch.len(), "{all:?} {branch:?}");
+        let lost: Vec<_> = branch.iter().filter(|p| !all.iter().any(|q| js::hypot(&[p[0] - q[0], p[1] - q[1]]) < 0.1)).collect();
+        assert!(lost.is_empty(), "{lost:?} {all:?}");
     }
 
     /// `cargo test --release -- --ignored --nocapture seoul_land::tests::timing`
