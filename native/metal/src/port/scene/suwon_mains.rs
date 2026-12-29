@@ -43,7 +43,7 @@ fn lead(c: &Course, k: usize) -> Option<Join> {
     points[0][1] = inner(c, from, k);
     // 하행 본선은 3번의 오른쪽으로, 상행 본선은 8번의 왼쪽으로 갈라진다. 배경 선로의 받침은 레일의 0.58 m 밑에 놓인다.
     let side = if k == 0 { 1. } else { -1. };
-    Some(Join { points, rise: [0., RAIL_TOP - 0.58], side, merges: true, meets: [false, true], wired: true, decks: vec![] })
+    Some(Join { points, rise: [0., RAIL_TOP - 0.58], side, between: false, merges: true, meets: [false, true], wired: true, decks: vec![] })
 }
 /// 이음이 이 둘 가운데 하나이면, 그것이 갈라져 나온 급행 선로의 자리.
 pub fn road(c: &Course, join: &Join, d: f64) -> Option<f64> {

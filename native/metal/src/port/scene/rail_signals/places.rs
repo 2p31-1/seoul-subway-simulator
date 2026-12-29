@@ -15,6 +15,7 @@ use crate::scene::guro_junction::guro_beside;
 use crate::scene::hanyang_yard::hanyang_side;
 use crate::scene::lane_station::drawn_reach;
 use crate::scene::nine_loop::loop_roads;
+use crate::scene::off_tracks::{aside, touches, tracks_across};
 use crate::scene::oryu_yard::oryu_axes;
 use crate::scene::signal_traffic::gyeongin_road;
 use crate::scene::stations::neighbour::neighbour_roads;
@@ -111,8 +112,9 @@ pub(super) fn level(c: &Course, d: f64, road: f64) -> f64 {
     if (road - gap_at(c, d)).abs() < 0.5 && road != 0. { c.beside(d) } else { 0. }
 }
 /// The place of a post left of a road, clear of the trains on all of them. The same
-/// room as in `post_position`, for a head `half` to either side and `height` up.
-pub(super) fn fit(c: &Course, d: f64, axis: f64, dir: f64, half: f64, height: f64, rails: &[f64]) -> Option<f64> {
+/// room as in `post_position`, for a head `half` to either side and `height` up. Between the road and
+/// a side track that the land draws it moves as `aside` has it.
+pub(crate) fn fit(c: &Course, d: f64, axis: f64, dir: f64, half: f64, height: f64, rails: &[f64]) -> Option<f64> {
     let s = -dir;
     let train = &c.line.train;
     let lean = -height * js::sin(c.frame(d).roll) * c.layout_sign(d);
@@ -125,7 +127,8 @@ pub(super) fn fit(c: &Course, d: f64, axis: f64, dir: f64, half: f64, height: f6
     if min > max || c.tunnel(d) && min + half > 2.8 {
         return None;
     }
-    Some(axis + s * js::min(max, js::max(2.168, min)))
+    let known: Vec<f64> = rails.iter().copied().chain([axis]).collect();
+    Some(aside(c, d, axis + s * js::min(max, js::max(2.168, min)), &known, half, height))
 }
 /// Whether a row of masts is close, on the grid of the course that draws them.
 pub(crate) fn mast(c: &Course, d: f64) -> bool {
@@ -245,7 +248,14 @@ fn hung(c: &Course, h: &Signal, kind: Kind, low: f64) -> Option<f64> {
     let all = if h.reverse { plan_head::roads(c, h.d, up) } else { rails(c, h.d) };
     // On the side of the head, which is right of its road where another leaves no room on the left.
     let room = fit(c, h.d, axis, -js::sign(own.x - axis), width(kind, Mount::Shared), top(kind, Mount::Shared, low), &all)?;
-    ((room - own.x).abs() < 0.12).then_some(room)
+    if (room - own.x).abs() < 0.12 {
+        return Some(room);
+    }
+    // 측선에 밀려 옮겨 선 기둥에서는 더 넓은 판도 그 기둥을 따른다. 어느 선로의 열차에든 닿으면 달지 않는다.
+    let half = width(kind, Mount::Shared);
+    let free = |x: &f64| (x - own.x).abs() >= c.line.train.width * 0.5 + 0.02 + half;
+    let pushed = !tracks_across(c, h.d, own.x, 3.).is_empty();
+    (pushed && all.iter().all(free) && !touches(c, h.d, own.x, half)).then_some(own.x)
 }
 /// What photographs show on the post of the signal.
 pub(super) fn known(map: &Course, h: &Signal) -> Option<&'static table::Post> {

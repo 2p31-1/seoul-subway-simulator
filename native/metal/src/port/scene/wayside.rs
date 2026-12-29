@@ -14,6 +14,7 @@ use super::han::{han_layout, han_siding, on_han};
 use super::incheon_terminal::incheon_spur;
 use super::lane_station::drawn_reach;
 use super::nine_loop::loop_roads;
+use super::off_tracks::aside;
 use super::stations::neighbour::neighbour_roads;
 use super::stations::yeoju_yard::yeoju_roads;
 use super::signal_traffic::{aspect_on, gyeongin_road, Aspect, Road, SignalState};
@@ -484,6 +485,9 @@ pub(super) fn post_beside(c: &Course, d: f64, reverse: bool, margin: f64, height
     } else {
         2.26
     };
+    // The land draws side tracks of its own beside these.
+    let known: Vec<f64> = rails.iter().copied().chain([axis, laid]).collect();
+    let kept = |x: f64| Some(aside(c, d, x, &known, margin, height));
     // Outside the rails first, and between the roads only where nothing else is left.
     for (axis, f) in [(laid, s), (axis, s), (axis, -s)] {
         if f != s && c.tunnel(d) && !is_tube(c, d) && !js::truthy(extra) {
@@ -500,17 +504,17 @@ pub(super) fn post_beside(c: &Course, d: f64, reverse: bool, margin: f64, height
         if min <= max {
             let x = axis + f * js::min(max, js::max(2.168, min));
             if free_on_the_ground(x, &rails, &clearance) {
-                return Some(x);
+                return kept(x);
             }
             // 선로 너머에도 자리가 없으면 배치의 자리에 그대로 둔다. 신호기가 없어지지는 않게 한다.
             let past = axis + f * (nearest + js::max(2.168, min));
-            return Some(if nearest.is_finite() && free_on_the_ground(past, &rails, &clearance) { past } else { x });
+            return kept(if nearest.is_finite() && free_on_the_ground(past, &rails, &clearance) { past } else { x });
         }
         // Near its points the third road leaves no room beside this one. The
         // wall steps out with it, so the post stands as far beyond it and its stub.
         let beyond = loops.iter().map(|x| (x - axis) * f).filter(|x| *x > 0.04).fold(0., js::max);
         if beyond > 0. && min <= edge {
-            return Some(axis + f * (beyond + js::max(2.168, min)));
+            return kept(axis + f * (beyond + js::max(2.168, min)));
         }
     }
     None

@@ -892,6 +892,61 @@ fn ballast_stays_below_the_ties_where_roads_part() {
     assert!(bad.is_empty(), "{bad:#?}");
 }
 
+/// 구일의 고가에서 승강장 끝을 지날 때, 밑을 비껴 지나는 급행 때문에 자갈 어깨가 눕거나 끌려가 콘크리트가 드러나지 않는다.
+/// 침목 끝에서 0.3 m 밖의 마루는 양쪽 모두 레일보다 0.08 m 낮다(ballast/section.rs의 `HEAP_PROFILE`).
+#[test]
+fn the_shoulders_at_guil_go_on_over_the_express_road() {
+    use seoul_port::geom::Matrix4;
+    use seoul_port::material::mat;
+    use seoul_port::model::Shape;
+    const CREST: [f64; 2] = [1.54, -0.08];
+    let kit = Surfaces::open();
+    seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
+    let (plan, tracks) = departure(&db(), "K1", 0, 1., None, None);
+    let c = Arc::new(Course::new(&plan.line, 1., &tracks));
+    let at = c.stations.iter().find(|s| s.stop.code == "142").unwrap().d;
+    let (lo, hi) = (at - 115., at - 60.);
+    // 땅에서 잰 삼각형. 옮김을 거치지 않은 자리로 견준다.
+    let mut faces: Vec<[[f64; 3]; 3]> = vec![];
+    for i in (lo / SECTION) as usize..=(hi / SECTION) as usize {
+        let model = track_section(&c, &kit, i as f64 * SECTION, (i + 1) as f64 * SECTION).model;
+        for draw in model.draws.iter().filter(|d| d.material == mat("track-ballast") && d.instances.is_empty()) {
+            let Shape::Standard(g) = &draw.shape else { continue };
+            let world: Matrix4 = model.world(draw.node);
+            let points: Vec<[f64; 3]> = g
+                .vertices
+                .iter()
+                .map(|v| {
+                    let mut p = v.p();
+                    p.apply_matrix4(world);
+                    [p.x, p.y, p.z]
+                })
+                .collect();
+            faces.extend(g.indices.as_chunks::<3>().0.iter().map(|t| t.map(|i| points[i as usize])));
+        }
+    }
+    let mut bad = vec![];
+    for d in (0..).map(|i| lo + f64::from(i) * 0.25).take_while(|d| *d < hi) {
+        let p = c.frame(d);
+        for x in [-CREST[0], CREST[0]] {
+            let (px, pz) = (p.x - p.dz * x, p.z + p.dx * x);
+            let top = faces.iter().filter_map(|[a, b, c]| {
+                let area = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+                let [u, v, w] = [a, b, c].map(|p| [p[0], p[2]]);
+                let whole = area(u, v, w);
+                let k = [area([px, pz], v, w), area(u, [px, pz], w), area(u, v, [px, pz])].map(|k| k / whole);
+                (whole.abs() > 1e-9 && k.iter().all(|k| *k >= 0.)).then(|| k[0] * a[1] + k[1] * b[1] + k[2] * c[1])
+            });
+            let top = top.fold(f64::NEG_INFINITY, f64::max) - p.y - x * p.roll.sin();
+            if (top - CREST[1]).abs() > 0.02 {
+                bad.push(format!("{:+.2} m, 옆 {x:+.2} m: 마루의 높이 {top:+.3}", d - at));
+            }
+        }
+    }
+    assert!(!faces.is_empty());
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
 /// 검사에 걸렸던 자리만 다시 본다: 계통, 열차의 번호(비면 방향의 기본 열차), 방향, 역, 거기서 잰 두 끝.
 const ONCE_BARE: [(&str, &str, f64, &str, [f64; 2]); 8] = [
     ("K1", "", 1., "구일", [-112., -98.]),

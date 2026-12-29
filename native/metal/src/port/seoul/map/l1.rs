@@ -27,7 +27,7 @@ use crate::seoul::rail_map::{GYEONGBU_ENDS, beside_line_one, road_points};
 use crate::seoul::service::Run;
 use crate::seoul::trunk::{REFUGE, TAPER, beside_view};
 use crate::seoul::daebang_profile::{NORTH, SOUTH, UNDERPASS_LEVEL};
-use crate::warp::own_share;
+use crate::warp::{Warp, own_share};
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -562,9 +562,12 @@ const MAINS: f64 = 300.;
 const GWANGUN: [Pair; 10] = [
     [-266., 0.], [-206., 3.6], [-156., 7.9], [-116., 9.6], [-106., 9.6], [110., 9.6], [194., 10.2], [244., 8.5], [294., 3.7], [344., 0.],
 ];
-const BYEONGJEOM: [Pair; 17] = [
+/// 남쪽 분기기로 모이는 +207~+248 m는 중심선에서 잰 값이다. 두 선로가 1.3 m 떨어진 데서 배치와 중심선이 0.1 m만 달라도 1번의 안쪽
+/// 레일이 2번을 따라가 궤간이 0.04 m 좁아졌다.
+const BYEONGJEOM: [Pair; 18] = [
     [-527.5, 0.], [-472.5, 3.6], [-392.5, 3.7], [-352.5, 4.], [-312.5, 4.8], [-272.5, 5.5], [-232.5, 6.7], [-192.5, 8.3], [-152.5, 9.4],
-    [-105., 9.4], [105., 9.4], [127.5, 9.2], [167.5, 7.3], [207.5, 4.7], [247.5, 1.2], [267.5, 0.2], [279.5, 0.],
+    [-105., 9.4], [105., 9.4], [127.5, 9.2], [167.5, 7.3], [207.5, 4.4], [227.5, 2.6], [247.5, 1.1], [267.5, 0.2],
+    [279.5, 0.],
 ];
 /// 군포의 바깥 대피선. 승강장이 없고, 완행이 서 있는 동안 급행이 지나간다. 역에서 하행으로 잰 거리와 옆 완행까지의
 /// 거리다. OSM 496138765와 1201388183이 본선에서 갈라지는 점(-269, 335 m)과 각(3.2°, 3.9°)에 맞췄다. 승강장 옆은 하행이 2.9 m, 상행이 북쪽 끝에서
@@ -2550,17 +2553,30 @@ fn on_centre(c: &Course, d: f64, road: usize, table: f64) -> f64 {
     roads[road].at(d).map_or(table, |x| mix(table, x, smoothstep(0., ease, roads[road].room(d))))
 }
 /// 수원의 두 저상 승강장에 붙은 선로 4~7번. 이 열차에서 본 좌우 거리다. 가운데 둘이 본선의 하행과 상행이고,
-/// 남쪽 목에서 급행 선로에 이어질 때까지 적혀 있다. 줄기에 놓이지 않은 열차는 None.
+/// 남쪽 목에서 급행 선로에 이어질 때까지 적혀 있다. 줄기에 놓이지 않은 열차는 None. 7번은 `beside_eighth`의 자리다.
 pub fn suwon_yard(c: &Course, d: f64) -> Option<[f64; 4]> {
-    struct Yard(Vec<Row<4>>);
     // 서울 급행의 하행도 `reference`이지만 표는 완행의 선로에서 잰 값이다.
     if c.line.code == "K1S" && reference(c) && beside_view(c, d).is_none() {
-        let [p, down, up, q] = read(&c.shape.peek(|| Yard(project(c, "S"))).0, d)?;
+        let [p, down, up, q] = suwon_rows(c, d)?;
         // 승강장 옆에서는 `own_places`가 두 본선을 중심선에 옮긴다.
         let [down, up] = [(MAIN[0], down), (MAIN[1], up)].map(|(road, x)| mix(x, on_centre(c, d, road, x), open(c, d)));
-        return Some([p, down, up, q]);
+        return Some([p, down, up, beside_eighth(c, d, q)]);
     }
     seen(c, d, &suwon_yard)
+}
+/// 줄기에서 잰 그 네 선로의 표.
+fn suwon_rows(c: &Course, d: f64) -> Option<[f64; 4]> {
+    struct Yard(Vec<Row<4>>);
+    read(&c.shape.peek(|| Yard(project(c, "S"))).0, d)
+}
+/// 땅의 `q`에 있는 7번을 배치에 두는 자리. 승강장 북쪽 끝에서 8번의 배치는 땅보다 3.4 m 안쪽이라 7번에 1.1 m까지 다가온다. 그러면
+/// 배치에서 두 선로의 레일이 엇갈려 8번의 왼쪽 레일이 7번 옆에 남는다. 두 레일이 저마다 제 선로를 따를 만큼 띄우고, 땅에 놓을 때
+/// 되돌린다(`own_places`). 땅에서도 그보다 가까운 남쪽 목에서는 그대로다.
+fn beside_eighth(c: &Course, d: f64, q: f64) -> f64 {
+    /// `Warp`가 레일의 바깥 면까지 옮기는 0.82 m가 두 선로 사이의 0.45가 되는 간격보다 조금 넓다.
+    const ROOM: f64 = 1.85;
+    let Some([_, eighth, _]) = four(c, d) else { return q };
+    js::min(q, laid_beside(c, d)[1] - js::min(ROOM, eighth - q))
 }
 /// `suwon_yard`의 자료가 시작하기 전, 수원의 북쪽 300 m까지 본선의 하행과 상행.
 pub fn suwon_mains(c: &Course, d: f64) -> Option<Pair> {
@@ -2716,7 +2732,11 @@ pub fn own_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
         return gyeongwon_places(c, d);
     }
     // 수원에서는 급행이 서는 두 선로 사이에 본선과 저상 승강장의 선로가 더 있다. 이미 지도에서 잰 자리다.
-    let yard = suwon_yard(c, d).into_iter().flat_map(|[p, down, up, q]| [[p; 2], [down, on_centre(c, d, MAIN[0], down)], [up, on_centre(c, d, MAIN[1], up)], [q; 2]]);
+    let yard = suwon_yard(c, d);
+    // 7번의 배치의 자리와 땅의 자리. 줄기 옆을 달리는 열차에서는 배치의 자리 그대로 둔다.
+    let seventh = yard.map(|[.., at]| [at, suwon_rows(c, d).filter(|_| beside_view(c, d).is_none()).map_or(at, |row| row[3])]);
+    let yard = yard.into_iter().flat_map(|[p, down, up, _]| [[p; 2], [down, on_centre(c, d, MAIN[0], down)], [up, on_centre(c, d, MAIN[1], up)]]);
+    let yard = yard.chain(seventh);
     let laid = laid_beside(c, d);
     let i = js::round((d + MARGIN) / STEP) as usize;
     let by = c.memo.peek(|| Shifts(shifts(c))).0.get(i).copied().unwrap_or_default();
@@ -2736,11 +2756,11 @@ pub fn own_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
         }
         loops[side].map_or(by, |own| super::pairs::aside_early(laid[side], main, Some(super::pairs::clear(own, laid[side], other[side]))))
     };
-    // 수원의 승강장 끝에서는 배치의 8번이 7번에서 1.1 m라, `Warp`가 8번을 7번과 조금 함께 옮겨 제 중심선에서 0.09 m 벗어났다.
-    // 7번은 옮기지 않으므로 그 몫만큼 더 옮겨 둔다.
-    let seventh = suwon_yard(c, d).map(|yard| yard[3]).filter(|q| laid[1] > *q);
+    // 수원의 승강장 끝에서는 배치의 8번이 7번에 가까워, `Warp`가 8번을 7번과 조금 함께 옮겨 제 중심선에서 0.09 m 벗어났다.
+    // 그 몫만큼 더 옮겨 둔다.
+    let seventh = seventh.filter(|[at, _]| laid[1] > *at);
     let whole = |by: f64| {
-        let share = seventh.map_or(1., |q| own_share(laid[1] - q, laid[1] + by - q));
+        let share = seventh.map_or(1., |[at, to]| own_share(laid[1] - at, laid[1] + by - to));
         // 두 선로가 한 선로로 모이는 데서는 함께 옮기는 것이 맞다.
         by / mix(1., share, smoothstep(0.5, 0.8, share))
     };
@@ -2750,7 +2770,17 @@ pub fn own_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     ];
     let inner = inner.into_iter().filter(|(away, ..)| *away > 0.5).map(|(_, x, by)| [x, x + by]);
     let up = (gap > 0.5).then_some([gap, gap + by[2]]);
-    Some(std::iter::once([0.; 2]).chain(inner).chain(up).chain(yard).collect())
+    let mut roads: Vec<[f64; 2]> = std::iter::once([0.; 2]).chain(inner).chain(up).chain(yard).collect();
+    // 두정에서는 안쪽의 두 선로가 본선이라 상행 쪽 대피선이 여기에 없고, 상행과 본선이 옮겨 가는 사이의 비탈에 놓여 궤간이 1.24 m까지
+    // 좁아졌다. 가운데는 놓이던 자리에 두고 두 레일을 함께 옮긴다. 하행 쪽 대피선의 둘레는 옮기지 않는다.
+    if c.nearest(d).stop.code == "P168" && passing_mains(c, d).is_some() {
+        let far = far_siding_at(c, d);
+        if js::abs(far - gap) > 0.5 {
+            let to = Warp::new(&mut roads.clone()).onto(far);
+            roads.push([far, far + super::pairs::aside(far, [gap, by[2]], Some(to))]);
+        }
+    }
+    Some(roads)
 }
 /// 네 선로 구간에서 배치가 놓는 가운데 하행, 가운데 상행, 완행 상행.
 pub fn laid_beside(c: &Course, d: f64) -> [f64; 3] {

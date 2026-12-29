@@ -6,6 +6,7 @@ use super::table::{Road, SAME, Use, roads};
 use super::{Placed, fit, free, level, plan_head, rails, top, width};
 use crate::course::{Course, Platform};
 use crate::js;
+use crate::scene::off_tracks::touches;
 use crate::scene::oryu_yard::oryu_axes;
 use crate::scene::rail_signals::models::layout::ROUND;
 use crate::scene::rail_signals::{Kind, Mount, Plate, Site, Watch};
@@ -131,16 +132,18 @@ pub(super) fn station(c: &Course, st: &Platform, posts: &[[f64; 2]]) -> Vec<Plac
             } else {
                 continue;
             };
-            let mut tries = forms.iter().flat_map(|form| order.iter().map(move |i| (*form, *i)));
-            let place = tries.find_map(|((kind, mount, low, ways), i)| {
+            let tries = || forms.iter().flat_map(|form| order.iter().map(move |i| (*form, *i)));
+            // 그려지는 측선의 열차에 닿지 않는 자리를 모두 본 뒤에야 닿는 자리를 본다.
+            let find = |strict: bool| tries().find_map(|((kind, mount, low, ways), i)| {
                 let (s, axis) = (&sections[i], trace.x[i]);
                 // Room for a sign of 0.50 m, as in the specification of `plate`.
                 let half = js::max(width(kind, mount), if starts && number.is_some() { 0.255 } else { 0. });
                 let half = if ways { js::max(half, ROUND + 0.005) } else { half };
                 let x = fit(c, s.d, axis, side, half, top(kind, mount, low), &s.all)?;
                 let clear = free(c, s.d, x, posts) && !out.iter().any(|p| (p.site.d - s.d).abs() < 1.2 && (p.site.x - x).abs() < 0.9);
-                clear.then_some((kind, mount, low, ways, i, x))
+                (clear && !(strict && touches(c, s.d, x, half))).then_some((kind, mount, low, ways, i, x))
             });
+            let place = find(true).or_else(|| find(false));
             let Some((kind, mount, low, ways, i, x)) = place else { continue };
             let (d, axis) = (sections[i].d, trace.x[i]);
             let up = level(c, d, axis);
