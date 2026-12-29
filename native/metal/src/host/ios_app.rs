@@ -12,7 +12,10 @@ mod ios_play;
 
 use crate::{
     audio::apple,
-    host::gaps::Gaps,
+    host::{
+        gaps::Gaps,
+        meter::{Meter, spread},
+    },
     render::SurfaceSource,
     sim::order::Order,
     ui::{
@@ -55,6 +58,8 @@ struct Options {
     insets: [f32; 4],
     /// Play nothing, for tests.
     silent: bool,
+    /// Also keep what [`Meter`] tells.
+    measure: bool,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -67,6 +72,7 @@ impl Default for Options {
             scale: 1.,
             insets: [0.; 4],
             silent: false,
+            measure: false,
         }
     }
 }
@@ -118,6 +124,7 @@ struct Public {
     open: [f64; 3],
     frames: usize,
     late: Gaps,
+    meter: Option<Meter>,
 }
 
 #[derive(Default)]
@@ -341,15 +348,7 @@ fn log(text: &str) {
 
 impl Public {
     fn describe(&self) -> String {
-        let spread = |list: &[f64]| {
-            let mut list = list.to_vec();
-            list.sort_by(f64::total_cmp);
-            [0.5, 0.95, 1.].map(|q| {
-                let at = ((list.len().max(1) - 1) as f64 * q) as usize;
-                (list.get(at).copied().unwrap_or(0.) * 10.).round() / 10.
-            })
-        };
-        serde_json::json!({
+        let mut all = serde_json::json!({
             "state": self.state,
             "frames": self.frames,
             "first_s": self.first,
@@ -358,8 +357,11 @@ impl Public {
             "draw_ms": spread(&self.draw),
             "gpu_ms": spread(&self.gpu),
             "late": self.late.list,
-        })
-        .to_string()
+        });
+        if let Some(meter) = &self.meter {
+            all["meter"] = meter.describe();
+        }
+        all.to_string()
     }
 }
 
@@ -792,6 +794,16 @@ mod tests {
         std::thread::sleep(Duration::from_secs(5));
         unsafe { seoul_metal_app_set_active(phone.0, true) };
         phone.until("운행", |p| p.state()["screen"] == "trip");
+    }
+
+    /// The app of a player tells and keeps nothing of it.
+    #[test]
+    fn only_a_measured_run_has_a_meter() {
+        let mut public = Public::default();
+        let told = |public: &Public| serde_json::from_str::<Value>(&public.describe()).unwrap();
+        assert!(told(&public).get("meter").is_none() && !serde_json::from_str::<Options>("{}").unwrap().measure);
+        public.meter = Some(Meter::default());
+        assert_eq!(told(&public)["meter"]["gpu_busy_ms"], serde_json::json!([0., 0., 0.]));
     }
 
     #[test]

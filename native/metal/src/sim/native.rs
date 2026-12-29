@@ -175,7 +175,7 @@ pub struct Native {
     made: bool,
     /// What that takes the GPU, and the whole of a picture over the last ones,
     /// in milliseconds.
-    making: f64,
+    pub making: f64,
     load: f64,
     /// How long the last scene took, see `Scenery`.
     pub took: [Duration; 3],
@@ -396,6 +396,12 @@ impl Native {
     }
     pub fn renderer(&self) -> Option<&Renderer> {
         self.renderer.as_deref()
+    }
+    /// When the GPU began and ended the scenes since the last call, in
+    /// milliseconds of its own clock. The first call begins to collect them.
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+    pub fn scenes(&mut self) -> Vec<[f64; 2]> {
+        self.renderer.as_deref_mut().and_then(|r| r.gpu.clock.spans.replace(vec![])).unwrap_or_default()
     }
     /// A scene is on its way.
     pub fn opening(&self) -> bool {
