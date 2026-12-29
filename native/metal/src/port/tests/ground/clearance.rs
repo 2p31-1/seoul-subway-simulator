@@ -50,6 +50,8 @@ use std::sync::{Arc, LazyLock};
 const SECTION: f64 = 60.;
 /// The train's space is looked through in slices this long.
 const SLAB: f64 = 2.;
+/// 간선열차가 그 길이를 가는 동안 옆으로 옮겨 가는 거리의 한도.
+const ASLANT: f64 = 1.;
 /// How far cant lifts or lowers a rail on a bend.
 const CANT: f64 = 0.17;
 /// The widest intercity coach (Mugunghwa).
@@ -534,14 +536,20 @@ impl<'a> Ride<'a> {
             let mut lanes: Vec<[[f64; 2]; 2]> = vec![];
             for (path, _) in self.paths.iter().filter(|(_, reach)| from >= reach[0] && to <= reach[1]) {
                 let (x, y) = (self.express.axis(self.c, path, from), self.express.axis(self.c, path, to));
-                let Some((x, y)) = x.zip(y).filter(|(x, y)| (x - y).abs() < 0.4) else { continue };
+                let Some((x, y)) = x.zip(y) else { continue };
+                // 두정 남쪽의 본선은 완행과 비스듬해 2 m에 0.8 m까지 옮겨 간다. 그보다 크면 다른 선로로 건너뛴 것이다.
+                if (x - y).abs() > ASLANT {
+                    self.runs.note("intercity train not followed", from, (x - y).abs(), 12.);
+                    continue;
+                }
                 // 옆의 둥근 굴에 든 차량은 그리지 않는다.
                 if self.express.walled_off(self.c, (from + to) / 2., (x + y) / 2.) {
                     continue;
                 }
                 // 광명으로 가는 연결선은 본선과 높이가 다르다.
                 let [low, high] = [from, to].map(|d| self.express.level(self.c, path, d));
-                if !lanes.iter().any(|[l, h]| (l[0] - x).abs() < 0.02 && (h[0] - y).abs() < 0.02) {
+                let same = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).abs() < 0.02 && (p[1] - q[1]).abs() < 0.02;
+                if !lanes.iter().any(|[l, h]| same(*l, [x, low]) && same(*h, [y, high])) {
                     lanes.push([[x, low], [y, high]]);
                 }
             }
@@ -552,6 +560,8 @@ impl<'a> Ride<'a> {
             let w = COACH / 2. + 0.02 + 24.5 * 24.5 / 16. * bend;
             let roads = if rails { self.roads(track, from + 0.02) } else { vec![] };
             for [[x, low], to] in lanes {
+                // 단면은 달리는 선로에 직각이라, 비스듬한 열차는 그만큼 넓게 지난다.
+                let w = w * 1f64.hypot((to[0] - x) / SLAB);
                 let found = self.sweep(things, from, w, [x, low], to);
                 let depth = self.tell(found, from, [x, low], "intercity train");
                 self.guest_hit = self.guest_hit.max(depth);
