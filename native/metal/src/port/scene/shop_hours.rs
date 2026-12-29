@@ -75,9 +75,30 @@ fn sway(seed: f64, salt: u32) -> f64 {
 }
 /// 영업시간이 아니어서 닫혔는지. 쉬는 날은 여기서 세지 않는다.
 pub fn after_hours(kind: ShopKind, seed: f64, now: Trade) -> bool {
-    let [open, close, spread] = hours(kind);
+    shut_at(hours(kind), seed, now)
+}
+fn shut_at([open, close, spread]: [f64; 3], seed: f64, now: Trade) -> bool {
     let at = JUDGED[usize::from(now.0)];
     at < open + spread * sway(seed, 1) || at >= close + spread * sway(seed, 2)
+}
+
+/// 문을 닫고도 밤새 켜 두는 위층 간판의 몫. 추정이고 조사한 값이 아니다.
+const LEFT_ON: f64 = 0.2;
+/// 이름으로 아는 위층 업종의 영업시간. `None`은 24시간이다. 학원은 서울의 조례가 22시까지로 정했고 나머지는 추정이다.
+fn named_hours(name: &str) -> Option<Option<[f64; 3]>> {
+    type Row = (&'static [&'static str], Option<[f64; 3]>);
+    const ROWS: [Row; 4] = [
+        (&["24시", "24h", "편의점", "PC방", "피씨방", "찜질방", "사우나"], None),
+        (&["노래"], Some([11., 26., 1.])),
+        (&["학원", "교습소", "독서실"], Some([10., 22., 0.2])),
+        (&["피트니스", "휘트니스", "헬스"], Some([6., 23., 1.])),
+    ];
+    ROWS.iter().find(|(words, _)| words.iter().any(|w| name.contains(w))).map(|(_, hours)| hours.map(|h| h.map(|v| v * 60.)))
+}
+/// 위층 가게의 간판이 꺼져 있는지. 셔터가 없어 간판만 달라진다.
+pub fn sign_off(kind: ShopKind, name: &str, seed: f64, now: Trade) -> bool {
+    let Some(times) = named_hours(name).unwrap_or_else(|| Some(hours(kind))) else { return false };
+    shut_at(times, seed, now) && sway(seed, 5) >= 2. * LEFT_ON - 1.
 }
 
 #[cfg(test)]
@@ -138,6 +159,30 @@ mod tests {
         for kind in KINDS {
             let list = [18., 20., 22., 23., 24.5, 27.].map(|hour| share(kind, at(JUNE, hour)));
             assert!(list.windows(2).all(|w| w[0] <= w[1]), "{kind:?} {list:?}");
+        }
+    }
+
+    /// 위층 간판은 낮에 모두 켜져 있고, 업종의 시간에 꺼져 새벽에는 다섯에 하나쯤만 남는다.
+    #[test]
+    fn signs_upstairs_go_out_by_their_trade() {
+        if WEB_LOOK {
+            return;
+        }
+        let off = |kind, name: &str, now| (0..2000).filter(|i| sign_off(kind, name, f64::from(i * 7919), now)).count() as f64 / 2000.;
+        let dawn = 1. - LEFT_ON;
+        for day in [JUNE, DECEMBER] {
+            for kind in KINDS {
+                for name in ["느티상점", "느티학원", "느티노래방", "느티피트니스", "24시느티"] {
+                    assert_eq!(off(kind, name, at(day, 12.)), 0., "{kind:?} {name}");
+                }
+                assert!((off(kind, "느티상점", at(day, 5.)) - dawn).abs() < 0.04, "{kind:?}");
+                assert_eq!(off(kind, "24시느티", at(day, 5.)), 0., "{kind:?}");
+            }
+            let service = |name: &str, hour| off(ShopKind::Service, name, at(day, hour));
+            assert!(off(ShopKind::Clinic, "느티의원", at(day, 20.5)) > dawn - 0.04);
+            assert_eq!(service("느티학원", 21.6), 0.);
+            assert!(service("느티학원", 23.) > dawn - 0.04 && service("느티피트니스", 21.6) == 0.);
+            assert!(service("느티노래방", 23.5) == 0. && service("느티노래방", 5.) > dawn - 0.04);
         }
     }
 

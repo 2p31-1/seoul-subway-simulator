@@ -18,7 +18,6 @@ use super::seoul_icons::{SeoulIcons, seoul_icon};
 use super::seoul_landmarks::{noryangjin_market, on_horizon};
 use super::shop_hours::Trade;
 use super::shop_map::shops_at;
-use super::shopfronts::own_sheet;
 use super::stations::arex_hall_cheongna::cheongna_site;
 use super::stations::exit_walk::exit_walks;
 use super::stations::guil_house::{guil_house, guil_tile};
@@ -32,10 +31,11 @@ use super::street_finish::Streets;
 use super::stations::hall_stands::plain_halls;
 use super::subway_entrances::{clear_entrances, has_entrance, subway_entrances};
 use super::town::{self, Town};
+use super::world::pieces::{Shown, discard};
 use crate::course::Course;
 use crate::js;
-use crate::material::{Mat, Surfaces};
-use crate::model::{Model, ModelId, SceneSink};
+use crate::material::Surfaces;
+use crate::model::{Model, SceneSink};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -266,7 +266,7 @@ impl City {
     fn stands_afar(&self, row: &SeoulBlock) -> bool {
         self.stands(row, (self.clearance)(row.x, row.z, row.w + 0.2, row.l + 0.23, row.yaw * 0.001))
     }
-    /// 1층일 수 있는 가게가 있어, 영업시간이 바뀌면 모습이 달라질 수 있는 칸.
+    /// 1층일 수 있는 가게가 있어, 영업시간이 바뀌면 다시 짓는 칸. 위층 가게만 있는 몇 칸은 세지 않는다.
     fn trades(&self, k: Key) -> bool {
         self.blocks.tiles.get(&k).is_some_and(|t| t.all().any(|b| shops_at(b.x, b.z).iter().any(|p| p.floor < 2.)))
     }
@@ -278,7 +278,8 @@ impl City {
     /// `tile`과 같되 가게가 영업시간을 따른다. 시각이 없으면 `mode`가 정한다.
     pub fn tile_at(&self, k: Key, mode: LightMode, near: Cell, trade: Option<Trade>) -> Model {
         let mut b = self.blocks("Seoul tile", near);
-        b.trade = trade;
+        // 구간이 바뀌어도 다시 짓지 않는 칸은 언제 지었든 같아야 하므로 시각을 쓰지 않는다. 위층 간판은 켜 둔다.
+        b.trade = trade.filter(|_| self.trades(k));
         let land = &*self.land;
         let floor = &self.clearance;
         for (i, row) in self.blocks.tile(k).iter().enumerate() {
@@ -488,18 +489,8 @@ type Hour = (LightMode, Option<Trade>);
 /// 화면에 있는 칸.
 struct Built {
     hour: Hour,
-    id: ModelId,
-    /// 이 칸만 쓰는 간판의 그림. 칸과 함께 놓지 않으면 다시 지을 때마다 쌓인다.
-    sheets: Vec<Mat>,
-}
-impl Built {
-    fn remove(self, kit: &Surfaces, sink: &mut dyn SceneSink) {
-        sink.remove(self.id);
-        self.sheets.into_iter().for_each(|key| kit.drop_sign(key));
-    }
-}
-fn sheets(kit: &Surfaces, model: &Model) -> Vec<Mat> {
-    model.signs.iter().copied().filter(|key| own_sheet(kit, *key)).collect()
+    /// 간판의 그림을 함께 붙들어, 그 그림을 쓰는 끝 모델이 사라질 때 놓는다.
+    shown: Shown,
 }
 
 pub struct Skyline {
@@ -509,7 +500,7 @@ pub struct Skyline {
     built: HashMap<Key, Built>,
     /// Tiles on their way, by the mode and the hours they are built for.
     asked: HashMap<Key, Hour>,
-    horizon: Option<[ModelId; 3]>,
+    horizon: Option<[Shown; 3]>,
     /// The centre of the horizon on screen.
     origin: (f64, f64),
     /// Tile and mode the horizon was last asked for, and that request.
@@ -585,7 +576,7 @@ impl Skyline {
             HashSet::new()
         };
         for (_, old) in self.built.extract_if(|k, _| !need.contains(k)) {
-            old.remove(kit, sink);
+            old.shown.remove(kit, sink);
         }
         // 가게가 없는 칸은 영업시간이 바뀌어도 그대로 쓴다.
         for (k, b) in &mut self.built {
@@ -627,10 +618,10 @@ impl Skyline {
     }
     /// Visibility of the horizon, the distant bridges and the parked cars.
     fn show(&mut self, sink: &mut dyn SceneSink, shown: [bool; 3]) {
-        if let Some(ids) = self.horizon {
+        if let Some(parts) = &self.horizon {
             for i in 0..3 {
                 if self.shown[i] != shown[i] {
-                    sink.set_node_visible(ids[i], 0, shown[i]);
+                    sink.set_node_visible(parts[i].id, 0, shown[i]);
                 }
             }
         }
@@ -640,31 +631,31 @@ impl Skyline {
     pub fn accept(&mut self, sink: &mut dyn SceneSink, job: Job, piece: Piece) {
         match (job, piece) {
             (Job::Tile(k, mode, _, trade), Piece::Tile(model)) => {
-                let (city, hour) = (self.city.clone(), (mode, trade));
-                let sheets = sheets(&city.kit, &model);
+                let hour = (mode, trade);
                 if self.asked.get(&k) != Some(&hour) {
-                    sheets.into_iter().for_each(|key| city.kit.drop_sign(key));
-                    return;
+                    return discard(&self.city.kit, &model);
                 }
                 self.asked.remove(&k);
-                let id = sink.insert(model);
-                if let Some(old) = self.built.insert(k, Built { hour, id, sheets }) {
-                    old.remove(&city.kit, sink);
+                // 새 칸이 먼저 붙들므로 같은 그림은 다시 그리지 않는다.
+                let shown = Shown::new(model, sink);
+                if let Some(old) = self.built.insert(k, Built { hour, shown }) {
+                    old.shown.remove(&self.city.kit, sink);
                 }
             }
             (Job::Horizon([x, z], _), Piece::Horizon(h)) => {
+                let models = [h.blocks, h.roads, h.parked];
                 if self.pending != Some(job) {
-                    return;
+                    return models.iter().for_each(|m| discard(&self.city.kit, m));
                 }
                 self.pending = None;
-                let ids = [h.blocks, h.roads, h.parked].map(|m| sink.insert(m));
-                for (id, shown) in ids.into_iter().zip(self.shown) {
+                let parts = models.map(|m| Shown::new(m, sink));
+                for (part, shown) in parts.iter().zip(self.shown) {
                     if !shown {
-                        sink.set_node_visible(id, 0, false);
+                        sink.set_node_visible(part.id, 0, false);
                     }
                 }
-                for id in self.horizon.replace(ids).into_iter().flatten() {
-                    sink.remove(id);
+                for old in self.horizon.replace(parts).into_iter().flatten() {
+                    old.remove(&self.city.kit, sink);
                 }
                 self.origin = (f64::from_bits(x), f64::from_bits(z));
             }
@@ -675,10 +666,10 @@ impl Skyline {
         self.icons.dispose(sink);
         self.distant.dispose(sink);
         for (_, old) in self.built.drain() {
-            old.remove(&self.city.kit, sink);
+            old.shown.remove(&self.city.kit, sink);
         }
-        for id in self.horizon.take().into_iter().flatten() {
-            sink.remove(id);
+        for old in self.horizon.take().into_iter().flatten() {
+            old.remove(&self.city.kit, sink);
         }
         (self.far, self.last, self.pending) = (None, None, None);
         self.asked.clear();
@@ -688,6 +679,68 @@ impl Skyline {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::material::{Material, mat};
+    use crate::scene::storefronts::testing::{Ground, batch};
+    use crate::scene::world::stage::Stage;
+
+    /// 여러 칸이 나눠 쓰는 그림은 칸을 다시 짓거나 한 칸만 사라질 때 남고, 끝 모델과 함께 놓인다.
+    #[test]
+    fn signs_go_with_the_last_model_that_shows_them() {
+        let (course, kit) = {
+            let b = batch();
+            (b.course.clone(), b.kit.clone())
+        };
+        let city = City::new(
+            course.clone(),
+            kit.clone(),
+            Arc::new(Ground::new(true)),
+            Box::new(|_, _, _, _, _| f64::NEG_INFINITY),
+            Arc::new(RoadNetwork::default()),
+            Arc::new(Blocks::new(vec![])),
+            Box::new(|_, _, _, _| ()),
+            |_, _, _, _, _, _, _| (),
+        );
+        let (mut sky, mut stage) = (Skyline::new(Arc::new(city), &Towers::default()), Stage::default());
+        const SHARED: &str = "나눠 쓰는 간판";
+        const OWN: &str = "한 칸의 간판";
+        const LATE: &str = "늦은 칸의 간판";
+        let has = |name: &str| kit.has(mat(name));
+        let model = |names: &[&str]| {
+            let b = Batch::new(&course, &kit, "");
+            for name in names {
+                if !b.kit.has(mat(name)) {
+                    b.kit.set(name, Material::basic());
+                }
+                b.own_sign(mat(name));
+            }
+            b.finish()
+        };
+        let job = |k: Key, mode: LightMode| Job::Tile(k, mode, (0, 0), None);
+        for (k, mode, names) in [
+            ((0, 0), LightMode::Day, &[SHARED, OWN][..]),
+            ((1, 0), LightMode::Day, &[SHARED][..]),
+            ((0, 0), LightMode::Night, &[SHARED, OWN][..]),
+        ] {
+            sky.asked.insert(k, (mode, None));
+            sky.accept(&mut stage, job(k, mode), Piece::Tile(model(names)));
+            assert!(has(SHARED) && has(OWN), "{k:?} {mode:?}");
+        }
+        // 기다리지 않는 칸은 제 것만 놓는다.
+        sky.accept(&mut stage, job((2, 0), LightMode::Night), Piece::Tile(model(&[SHARED, LATE])));
+        assert!(has(SHARED) && !has(LATE));
+        sky.built.remove(&(0, 0)).unwrap().shown.remove(&kit, &mut stage);
+        assert!(has(SHARED) && !has(OWN));
+        // 먼 풍경도 붙든다.
+        let far = Job::Horizon([0; 2], LightMode::Night);
+        let horizon = || Piece::Horizon(Horizon { blocks: model(&[SHARED]), roads: Model::default(), parked: Model::default() });
+        sky.accept(&mut stage, far, horizon());
+        sky.pending = Some(far);
+        sky.accept(&mut stage, far, horizon());
+        sky.built.remove(&(1, 0)).unwrap().shown.remove(&kit, &mut stage);
+        assert!(has(SHARED));
+        sky.dispose(&mut stage);
+        assert!(!has(SHARED) && stage.is_empty());
+    }
 
     #[test]
     fn a_tile_gives_its_buildings_back() {

@@ -3,7 +3,7 @@ use crate::canvas::{canvas_map, css, hex, Align, Baseline, Font, Ink, Pen};
 use crate::geom::*;
 use crate::operators;
 use crate::js;
-use crate::material::{Mat, Material, Surfaces, WEB_LOOK, mat};
+use crate::material::{Mat, Material, WEB_LOOK};
 use crate::model::Draw;
 use crate::scene::evening_glow::{Glow, follow, strip};
 use crate::scene::geometry::Batch;
@@ -13,7 +13,7 @@ use crate::scene::land::Land;
 use crate::scene::materials::LightMode;
 use crate::scene::seoul_facades::SeoulBlock;
 use crate::scene::seoul_landmarks::pavement;
-use crate::scene::shop_hours::{Trade, after_hours};
+use crate::scene::shop_hours::{Trade, after_hours, sign_off};
 use crate::scene::shop_map::{ShopKind, ShopSite};
 use std::sync::{Arc, LazyLock};
 
@@ -655,7 +655,9 @@ impl Shopfronts {
         let wall = Wall { high, ceiling, raw, pitch, wide, tones, mode, trade, land };
         let dressed = if crate::material::WEB_LOOK { None } else { placing::front(b, s, &wall, &mut self.blades, &mut panel) };
         let awning = dressed.as_ref().is_some_and(|d| d.awning);
-        if dressed.as_ref().is_some_and(|d| d.dark) {
+        // 위층은 영업이 끝나면 간판만 꺼진다. 낮의 간판은 나누지 않는다.
+        let off = !ground && mode != LightMode::Day && trade.is_some_and(|now| sign_off(s.kind, s.name, seed, now));
+        if off || dressed.as_ref().is_some_and(|d| d.dark) {
             self.dark.push(self.tenants.len() - 1);
         }
         let h = match &dressed {
@@ -851,12 +853,6 @@ pub(super) fn shut_sign_light(mode: LightMode) -> f64 {
 /// 칸마다 제 그림을 갖는 재질의 이름. 그림의 번호가 붙고, 꺼진 것은 `SHUT`으로 끝난다.
 pub(super) const SIGNS: &str = "Seoul shop signs";
 pub(super) const SHUT: &str = " shut";
-/// 한 칸만 쓰는 간판의 재질인지. 칸이 사라질 때 놓아도 되는 것은 이것뿐이다.
-pub(super) fn own_sheet(kit: &Surfaces, key: Mat) -> bool {
-    kit.material(key).map.as_ref().is_some_and(|map| {
-        [SIGNS, korean_cafes::SHEET].iter().any(|title| ["", SHUT].iter().any(|tail| mat(&format!("{title} {}{tail}", map.id)) == key))
-    })
-}
 /// A material outside the shared table of the web: it keeps its own name and
 /// side, and goes with the model that shows it. `name` tells it from others.
 pub(super) fn own_material(b: &Batch, name: &str, material: Material) -> Mat {
@@ -884,6 +880,7 @@ impl Shopfronts {
 #[cfg(test)]
 mod shutting {
     use super::*;
+    use crate::material::{Surfaces, mat};
     use crate::scene::shop_hours::testing::{DECEMBER, at};
     use crate::scene::storefronts::testing::{Ground, batch};
     use crate::scene::subway_entrances::entrances;
@@ -926,11 +923,45 @@ mod shutting {
         ] {
             let (kit, draws, signs) = street(mode, trade);
             assert_eq!(dark(&kit, &draws), want, "{mode:?} {trade:?}");
-            assert!(signs.len() >= 2 && signs.iter().all(|k| own_sheet(&kit, *k)), "{mode:?} {trade:?}");
+            assert!(signs.len() >= 2 && signs.iter().all(|k| kit.has(*k)), "{mode:?} {trade:?}");
             // 칸과 함께 놓으면 남지 않는다.
             let before = kit.names().len();
             signs.iter().for_each(|k| kit.drop_sign(*k));
             assert_eq!(kit.names().len(), before - signs.len());
+        }
+    }
+    /// 위층 간판은 새벽에 일부만 켜져 있고, 정오에는 시각이 없을 때와 정점까지 같다.
+    #[test]
+    fn signs_upstairs_are_split_after_hours_only() {
+        if WEB_LOOK {
+            return;
+        }
+        // 가게를 꾸미는 곳과 그렇지 않은 곳.
+        let e = entrances().find(|e| e.station == "용산").unwrap();
+        for [x, z] in [[e.x, e.z], [0., 0.]] {
+            let build = |mode: LightMode, trade: Option<Trade>| {
+                let land = Ground::new(true);
+                let b = batch();
+                let mut shops = Shopfronts::default();
+                for i in 0..40 {
+                    let s = Front {
+                        x: x + 9. * f64::from(i), z, angle: 0., width: 7., offset: 0., edge: 0., name: "느티의원", kind: ShopKind::Clinic,
+                        density: 2., floor: 2., floors: 3., known: true, seed: 1000. + f64::from(i * 7919),
+                    };
+                    shops.add(&b, std::slice::from_ref(&s), pavement(&land, s.x, s.z), 3.6, &land, (mode, trade));
+                }
+                shops.finish(&b);
+                let kit = b.kit.clone();
+                let sheets: Vec<_> = b.finish().draws.into_iter().filter(|d| &*kit.material(d.material).name == SIGNS).collect();
+                let maps: Vec<u64> = sheets.iter().map(|d| kit.material(d.material).map.as_ref().unwrap().id).collect();
+                (sheets.into_iter().map(|d| d.shape).collect::<Vec<_>>(), maps)
+            };
+            let (noon, maps) = build(LightMode::Day, Some(at(DECEMBER, 12.)));
+            assert_eq!(maps.len(), 1);
+            assert!(noon == build(LightMode::Day, None).0);
+            let (_, maps) = build(LightMode::Night, Some(at(DECEMBER, 5.)));
+            assert!(maps.len() == 2 && maps[0] == maps[1], "{maps:?}");
+            assert_eq!(build(LightMode::Night, Some(at(DECEMBER, 18.))).1.len(), 1);
         }
     }
 }
