@@ -321,6 +321,8 @@ impl RailWorld {
                 stages::time(Step::Terrain, || own_sides(&map, 0.));
             });
             early(s, || stages::time(Step::Track, || places::warm(&map)));
+            // 열차를 놓을 때 이 스레드가 혼자 만들며 기다리던 것.
+            early(s, || stages::time(Step::Train, super::passengers::warm));
             let envelope = s.spawn(|| stages::time(Step::Track, || Arc::new(Clearance::new(&map))));
             fn done<T>(thread: std::thread::ScopedJoinHandle<T>) -> T {
                 thread.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
