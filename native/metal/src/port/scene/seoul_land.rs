@@ -181,6 +181,18 @@ fn opening(c: &Course, d: f64, own: Option<f64>) -> (f64, f64) {
     ((left + right) / 2. + (r - l) / 2., 6.4 / ((right - left) / 2. + (l + r) / 2.))
 }
 
+/// 배치에서 잰 구멍의 가운데와 배율을 이 단면의 땅 위에서 잰 것으로 바꾼다. 옹벽은 가까운 선로와 함께 제 중심선으로 옮겨지지만,
+/// 땅의 꼭짓점은 32 m마다 있고 셰이더는 그 사이를 곧게 잇는다. 꼭짓점의 자리를 배치로 되돌리면(`Frame::flat`) 선로에서 12 m
+/// 안의 점만 옮겨져 구멍의 가장자리가 옹벽 앞으로 들어온다. 그래서 가장자리를 땅으로 옮기고 꼭짓점은 땅에서 잰 그대로 둔다.
+fn on_ground(p: &crate::course::Frame, sign: f64, (centre, scale): (f64, f64)) -> (f64, f64) {
+    if !p.warp.moves() {
+        return (centre, scale);
+    }
+    let [low, high] = [-6.4, 6.4].map(|edge| p.onto((centre + edge / scale) * sign) * sign);
+    // 높이가 다른 선로가 겹쳐 지나는 곳에서도 구멍이 뒤집히지 않는다.
+    ((low + high) / 2., 12.8 / js::max(high - low, 1.))
+}
+
 /// Elevations every 64 m, in the same local metres as the track. Only the
 /// surface around the railway is lowered; the rail profile is untouched.
 pub struct Heights {
@@ -769,6 +781,7 @@ impl Heights {
         let path = link_trough(c);
         for (k, spot) in path.iter().enumerate() {
             let p = &spot.middle;
+            let (centre, scale) = on_ground(p, 1., (0., 6.4 / spot.half));
             let (i, j) = (js::round(p.x / 32.) as i32, js::round(p.z / 32.) as i32);
             for u in i - 4..=i + 4 {
                 for v in j - 4..=j + 4 {
@@ -787,7 +800,7 @@ impl Heights {
                     } else {
                         (SKY - js::max(0.01, js::min(1., -left / 32.)), p.y - DEEP)
                     };
-                    let x = p.flat(dz * p.dx - dx * p.dz) * 6.4 / spot.half;
+                    let x = (dz * p.dx - dx * p.dz - centre) * scale;
                     self.nodes.insert((u, v), TunnelNode { range, x, y, inside });
                 }
             }
@@ -799,6 +812,7 @@ impl Heights {
         const HALF: f64 = 2.9;
         let path = trench(c);
         for (k, p) in path.iter().enumerate() {
+            let (centre, scale) = on_ground(p, 1., (0., 6.4 / HALF));
             let (i, j) = (js::round(p.x / 32.) as i32, js::round(p.z / 32.) as i32);
             for u in i - 4..=i + 4 {
                 for v in j - 4..=j + 4 {
@@ -811,7 +825,7 @@ impl Heights {
                     // Past both ends the bed of the road covers what stays open.
                     let past = k == 0 && ahead < 0. || k == path.len() - 1 && ahead > 0.;
                     let inside = if range > 64. * 64. || past { -10. } else { SKY + 1. };
-                    let x = p.flat(dz * p.dx - dx * p.dz) * 6.4 / HALF;
+                    let x = (dz * p.dx - dx * p.dz - centre) * scale;
                     self.nodes.insert((u, v), TunnelNode { range, x, y: p.y, inside });
                 }
             }
@@ -939,7 +953,8 @@ impl Heights {
                 } else {
                     (centre, scale, drop)
                 };
-                let x = (p.flat(dz * p.dx - dx * p.dz) * c.layout_sign(d) - centre) * scale * facing;
+                let (centre, scale) = on_ground(&p, c.layout_sign(d), (centre, scale));
+                let x = ((dz * p.dx - dx * p.dz) * c.layout_sign(d) - centre) * scale * facing;
                 self.nodes.insert((u, v), TunnelNode { range, x, y: c.frame(s).y - drop, inside });
             }
         }
@@ -955,7 +970,7 @@ impl Heights {
         // 두 선로 사이의 꼭짓점은 어느 쪽에서 재도 부호가 같아야, 그 사이에서 0을 지나 구멍이 나지 않는다.
         let facing = if own.is_some_and(|x| x != 0.) { -1. } else { 1. };
         let (i, j) = (js::round(p.x / 32.) as i32, js::round(p.z / 32.) as i32);
-        let (centre, scale) = opening(c, d, own);
+        let (centre, scale) = on_ground(&p, c.layout_sign(d), opening(c, d, own));
         // Vertices past 64 m are closed. They still carry the offset and the rail level,
         // or the opening would widen towards them where the walls end.
         for u in i - 4..=i + 4 {
@@ -966,7 +981,7 @@ impl Heights {
                     continue;
                 }
                 let s = d + dx * p.dx + dz * p.dz;
-                let x = (p.flat(dz * p.dx - dx * p.dz) * c.layout_sign(d) - centre) * scale * facing;
+                let x = ((dz * p.dx - dx * p.dz) * c.layout_sign(d) - centre) * scale * facing;
                 let inside = if range > 64. * 64. {
                     -10.
                 } else if c.tunnel(s) {
