@@ -185,6 +185,40 @@ fn the_gyooe_line_runs_level_beside_ganeung() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 아산역의 위를 고속선의 고가가 넘는다(사진 52907, 6996). 선로 여섯이 1호선의 레일에서 9 m 넘게 위에 있고, 상판은 전차선과 역의
+/// 지붕보다 높으며, 기둥은 1호선의 선로에 서지 않는다.
+#[test]
+fn the_high_speed_line_passes_over_asan() {
+    let kit: Arc<Surfaces> = Surfaces::open();
+    for dir in [1., -1.] {
+        let (c, land) = land("K1S", dir);
+        let st = c.stations.iter().find(|s| &*s.stop.name == "아산").unwrap().d;
+        let rail = c.frame(st).y;
+        let (mut roads, mut slabs, mut posts) = (0, 0, 0);
+        for cell in (44..=45).flat_map(|i| (340..=345).map(move |j| (i, j))) {
+            // 승강장의 동쪽 끝을 가로지르는 줄.
+            for t in land.siding_bridges(cell).iter().filter(|t| (t.z - 85880.) * (t.v - 85880.) < 0.) {
+                roads += 1;
+                assert!(t.y.min(t.h) + 0.593 > rail + 9., "{dir}: {:.1} {:.1}", t.x, t.y);
+            }
+            let b = Batch::new(&c, &kit, "");
+            land.sidetracks(&b, cell);
+            let model = b.finish();
+            for m in placed(&model, Mat::CEMENT).iter().filter(|m| long(m[0]) > 12.) {
+                slabs += 1;
+                let under = m[3][1] - long(m[1]) / 2.;
+                assert!(under > rail + 7.7, "{dir}: 상판의 밑면 {under:.2}, 레일 {rail:.2}");
+            }
+            for m in placed(&model, Mat::SEOUL_PIER).iter().filter(|m| (long(m[0]) - 1.5).abs() < 0.01 && (long(m[2]) - 1.5).abs() < 0.01) {
+                posts += 1;
+                assert!(!land.envelope.on_track(m[3][0], m[3][2], 3.), "{dir}: 선로 위의 기둥 {:.1?}", m[3]);
+            }
+        }
+        println!("{dir:+}: 선로 {roads}, 상판 {slabs}칸, 기둥 {posts}개");
+        assert!(roads == 6 && slabs > 100 && posts > 300, "{dir}: {roads} {slabs} {posts}");
+    }
+}
+
 #[test]
 fn side_tracks_lie_on_the_ground_and_join() {
     let kit: Arc<Surfaces> = Surfaces::open();

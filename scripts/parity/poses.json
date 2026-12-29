@@ -10151,6 +10151,8 @@
 {"id": "l54-gyooe-switch", "route": "K1", "dir": 1, "station": "가능", "view": "free", "world": [5795.0, 80.0, -20350.0, 5811.0, 57.0, -20385.0], "fov": 55, "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "교외선의 두 선로가 갈라지는 짧은 다리. 침목이 겹치지 않아야 한다. 셈한 자리, 그려 보지 않음"},
 {"id": "l54-decks-deokjeong", "route": "K1", "dir": 1, "station": "덕정", "view": "free", "world": [7340.0, 100.0, -31000.0, 7352.0, 83.0, -30925.0], "fov": 55, "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "덕정 대피선 밖의 측선 고가. 끊기거나 떠 있는 조각이 없어야 한다. 셈한 자리, 그려 보지 않음"},
 {"id": "l54-gauge-sinchang", "route": "K1S", "dir": 1, "station": "신창", "offset": -245, "view": "front", "time": "12:00", "tags": ["map", "l54"], "note": "신창 북쪽의 분기기에서 본선과 대피선 사이의 안쪽 레일이 곧고 궤간이 좁아지지 않는가. 셈한 자리, 그려 보지 않음"},
-{"id": "l54-gauge-onyang", "route": "K1S", "dir": 1, "station": "온양온천", "offset": -217, "view": "front", "time": "12:00", "tags": ["map", "l54"], "note": "온양온천 북쪽의 분기기에서 본선과 대피선 사이의 안쪽 레일이 곧고 궤간이 좁아지지 않는가. 셈한 자리, 그려 보지 않음"}
+{"id": "l54-gauge-onyang", "route": "K1S", "dir": 1, "station": "온양온천", "offset": -217, "view": "front", "time": "12:00", "tags": ["map", "l54"], "note": "온양온천 북쪽의 분기기에서 본선과 대피선 사이의 안쪽 레일이 곧고 궤간이 좁아지지 않는가. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-asan-high-speed", "route": "K1S", "dir": 1, "station": "아산", "view": "free", "world": [11120.0, 78.0, 86330.0, 11245.0, 42.0, 85960.0], "fov": 55, "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "아산역의 동쪽 끝 위를 고속선의 고가가 넘고, 상판이 역의 지붕을 뚫지 않아야 한다. 고속선 승강장과 지붕은 없다. 사진 52907. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-asan-under-viaduct", "route": "K1S", "dir": 1, "station": "아산", "view": "free", "world": [11400.0, 41.5, 85852.4, 11240.0, 43.5, 85885.0], "fov": 60, "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "쌍용 쪽 1호선 위에서 본 고가의 밑. 전선과 전주가 상판에 닿지 않고 기둥이 선로와 승강장에 서지 않아야 한다. 사진 6996, 45399. 셈한 자리, 그려 보지 않음"}
 ]
 }
