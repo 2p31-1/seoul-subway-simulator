@@ -3978,7 +3978,10 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
             let sleeper = if unlisted { askew::true_sleeper } else { askew::sleeper };
             interval(a, z, 0.625, &mut |d, _| {
                 let (at, x) = (js::max(from, js::min(to, d)), axis(d));
-                let ties = trunk_ties(b, at).into_iter().find(|(road, _)| js::abs(road - x) <= 0.02).map_or(Some([x, 0.]), |(_, ties)| ties);
+                if laid_before(c, at, i) {
+                    return;
+                }
+                let ties = trunk_ties(b, at).into_iter().find(|(road, _)| js::abs(road - x) <= SAME_ROAD).map_or(Some([x, 0.]), |(_, ties)| ties);
                 // 가까운 다른 선로의 긴 침목이 이 선로도 받친다.
                 let Some([start, long]) = ties else { return };
                 let long = if long == 0. { crossing_bearer(b, at, x) } else { long };
@@ -4075,6 +4078,16 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
         });
     });
 }
+/// `open_roads`의 `i`째 선로가 침목을 이미 놓은 선로와 한데 모여 있는가. 완행의 두 선로와 대피선은 `rails`가, 앞 차례의 선로는
+/// `beside_pairs`가 놓는다. 군포와 수원에서 두 선로가 갈라지거나 모이는 끝의 몇 m마다 같은 침목이 두 벌 놓였다.
+fn laid_before(c: &Course, d: f64, i: usize) -> bool {
+    let Some(roads) = open_roads(c, d) else { return false };
+    let [x, y] = roads[i];
+    let (up, lone) = (c.beside(d), lone_road(c.nearest(d)));
+    let refuge = |axis: Placed, absent: u8| (four_roads(c, d) && lone != Some(absent)).then(|| axis(c, d));
+    let own = [Some([0., 0.]), Some([gap_at(c, d), up]), refuge(siding_at, 2).map(|x| [x, 0.]), refuge(far_siding_at, 1).map(|x| [x, up])];
+    own.into_iter().flatten().chain(roads[..i].iter().copied()).any(|[p, q]| js::abs(p - x) <= SAME_ROAD && js::abs(q - y) < 0.06)
+}
 /// 줄기의 선로마다 그 자리와, 그 선로가 침목을 놓으면 침목이 시작하는 선로의 자리와 뻗는 거리. 차례는 완행 둘, 하행 쪽과 상행 쪽
 /// 대피선, `open_roads`의 나머지다. 없는 대피선의 자리는 NaN이다.
 ///
@@ -4127,6 +4140,8 @@ fn known_ties(b: &Batch, d: f64) -> Arc<TieGroups> {
         made
     })
 }
+/// 이보다 가까운 두 선로는 한데 모인 것이라 침목도 한 벌이다.
+const SAME_ROAD: f64 = 0.02;
 /// `trunk_ties`와, 그 뒤에 이어 적은 영등포 남쪽의 연결 선로와 측선, `joining_roads`의 것. 줄기의 선로가 앞서므로 긴 침목은 되도록 줄기가 놓는다. 뒤의 수는 줄기의
 /// 선로의 수다.
 fn grouped_ties(c: &Course, d: f64) -> TieGroups {
@@ -4172,7 +4187,12 @@ fn grouped_ties(c: &Course, d: f64) -> TieGroups {
         }
         let at = || group.iter().map(|i| roads[*i][0]);
         let (lo, hi) = (js::min_of(at()), js::max_of(at()));
-        out[first].1 = Some(if roads[first][0] == hi { [hi, lo - hi] } else { [lo, hi - lo] });
+        // 한데 모인 두 선로는 셈의 꼬리만큼 어긋난다. 그만큼 긴 침목으로 보면 건넘선 쪽으로 뻗지 못한다.
+        out[first].1 = Some(match roads[first][0] {
+            x if hi - lo <= SAME_ROAD => [x, 0.],
+            x if x == hi => [hi, lo - hi],
+            _ => [lo, hi - lo],
+        });
     }
     (out, trunk)
 }
