@@ -513,6 +513,11 @@ pub(crate) fn exit_floor<'a>(land: &'a dyn Land, e: &Entry) -> Option<ExitFloor<
     let steps = exit_form(e).steps;
     if steps > 0. {
         floor.steps = fitted(e, &floor, steps, y);
+        if (e.node, e.station, e.exit) == ("3404838217", "수서", "4")
+            && steps == 1. && floor.steps > 1. && joins && beside.is_none() && to_street.is_none()
+        {
+            suseo_approach(e, &mut floor, y);
+        }
     }
     let mut flights = beside_steps(e, &floor, y);
     if steps > 0. {
@@ -524,6 +529,28 @@ pub(crate) fn exit_floor<'a>(land: &'a dyn Land, e: &Entry) -> Option<ExitFloor<
     floor.flights = flights;
     Some(floor)
 }
+
+/// 수서 4번(#20841, 2018-11-23)은 점자 띠 뒤의 낮은 문턱 하나다. 비탈에 단을 더 쌓기 전에
+/// 앞바닥을 바깥 경계에서 문턱 아래까지 기울여 본다. 10 cm는 디딤판 아래 여유를 따른 추정값이다.
+fn suseo_approach(e: &Entry, floor: &mut ExitFloor, y: f64) {
+    let brink = floor.apron.brink;
+    let reach = steps_reach(e, 1.);
+    let original = floor.apron.sill;
+    floor.apron.sill = Some(y - 0.10);
+    // 가운데뿐 아니라 양끝에서도 지면이 단을 덮지 않고, 첫 발 높이가 fitted의 한계 안이어야 한다.
+    let clear = [-0.5, -0.25, 0., 0.25, 0.5].into_iter().all(|k| {
+        let u = e.width * k;
+        let rise = y - floor.top(u, brink - reach - 0.1);
+        (0.05..=2. * RISER - 0.05).contains(&rise)
+            && [0., 0.5, 1.].into_iter().all(|t| floor.least(u, brink - t * reach) <= y - 0.05)
+    });
+    if clear && fitted(e, floor, 1., y) == 1. {
+        floor.steps = 1.;
+    } else {
+        floor.apron.sill = original;
+    }
+}
+
 /// How many steps lead from the mouth at `y` down to the floor. Nobody climbs a first step higher
 /// than two risers, and none of them lies under the pavement or the ground.
 fn fitted(e: &Entry, floor: &ExitFloor, steps: f64, y: f64) -> f64 {
@@ -1368,6 +1395,51 @@ mod tests {
     use crate::material::Surfaces;
     use crate::scene::land::Surface;
     use crate::seoul::network::{Database, departure};
+
+    #[test]
+    fn suseo_four_blends_the_forecourt_only_when_one_riser_fits() {
+        struct Hill {
+            e: &'static Entry,
+            grade: f64,
+        }
+        impl Surface for Hill {
+            fn ground(&self, x: f64, z: f64) -> f64 {
+                let (s, c) = js::sin_cos(self.e.yaw);
+                let (x, z) = (x - self.e.x, z - self.e.z);
+                let (u, v) = (c * x - s * z, s * x + c * z);
+                20. - self.grade * (-v - self.e.length / 2.).max(0.) - 0.08 * (-u).max(0.)
+            }
+        }
+        impl Land for Hill {
+            fn on_track(&self, _: f64, _: f64, _: f64, _: f64, _: f64) -> bool {
+                false
+            }
+        }
+        let e = entrances().find(|e| e.node == "3404838217").unwrap();
+        assert_eq!((e.station, e.exit, exit_form(e).steps), ("수서", "4", 1.));
+        let hill = Hill { e, grade: 0.18 };
+        let floor = exit_floor(&hill, e).unwrap();
+        let y = threshold(&hill, e).unwrap();
+        assert_eq!(floor.steps, 1.);
+        assert_eq!(floor.flights[0].treads.len(), 1);
+        assert!((floor.flights[0].treads[0][2] - y).abs() < 1e-6);
+        let brink = floor.apron.brink;
+        for k in [-0.5, -0.25, 0., 0.25, 0.5] {
+            let u = k * e.width;
+            let rise = y - floor.top(u, brink - steps_reach(e, 1.) - 0.1);
+            assert!((0.05..=2. * RISER - 0.05).contains(&rise));
+            let edge = brink - floor.apron.out[2];
+            assert!((floor.top(u, edge) - floor.level(u, edge)).abs() < 1e-6);
+        }
+        // 같은 비탈에서 다른 출구의 보정은 유지하고, 더 가파르면 수서도 단 수를 강제하지 않는다.
+        let other = Entry { node: "other", ..*e };
+        let unchanged = exit_floor(&hill, &other).unwrap();
+        assert!(unchanged.steps > 1. && unchanged.apron.sill.is_none());
+        let steep = Hill { e, grade: 0.55 };
+        let fallback = exit_floor(&steep, e).unwrap();
+        assert!(fallback.steps > 1. && fallback.apron.sill.is_none());
+        assert_eq!(fallback.steps, exit_floor(&steep, &other).unwrap().steps);
+    }
 
     #[test]
     fn sindaebang_four_keeps_the_way_in_before_the_stairs() {
