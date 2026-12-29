@@ -84,7 +84,15 @@ fn roof(f: &StreetFace) {
     let (p, q) = (a + 1.6, z - 1.6);
     for v in [o, DEEP - o] {
         f.quad(PANEL, [[a, v, EAVE], [z, v, EAVE], [q, mid, RIDGE], [p, mid, RIDGE]], SHINGLE, 1.2);
-        f.slab(PANEL, [a, z], [v - 0.05, v + 0.05], [EAVE - 0.17, EAVE + 0.05], GREEN);
+        let fascia = |span| f.slab(PANEL, span, [v - 0.05, v + 0.05], [EAVE - 0.17, EAVE + 0.05], GREEN);
+        if v > 0. {
+            // The front fascia ends at the gable, above the separate door canopy (28288).
+            let [m, w] = GABLE;
+            fascia([a, m - w]);
+            fascia([m + w, z]);
+        } else {
+            fascia([a, z]);
+        }
         f.quad(PANEL, [[a, v, EAVE - 0.1], [z, v, EAVE - 0.1], [z, mid, EAVE - 0.1], [a, mid, EAVE - 0.1]], 0x47524d, 2.4);
         for i in js::range(1., 9.) {
             let t = i / 9.;
@@ -116,6 +124,12 @@ fn front(f: &StreetFace) {
     let v = 0.13;
     for (a, w, h, low) in [(-10.6, 1.1, 1., 2.15), (-9.1, 0.8, 1.55, 1.6), (-6.6, 1.5, 1.55, 1.6), (-3.1, 1.05, 1.8, 1.45), (-0.65, 1.15, 1.8, 1.45), (2.3, 0.95, 1.8, 1.45), (6.5, 1., 1.8, 1.45), (8.45, 1.2, 1.8, 1.45)] {
         window(f, [a, v], [w, h], low, false);
+        // Finer glazing bars on the two wide windows of the street face.
+        if w >= 1.2 {
+            for x in [a - w * 0.25, a + w * 0.25] {
+                f.slab(PANEL, [x - 0.018, x + 0.018], [v + 0.03, v + 0.06], [low, low + h], WOOD);
+            }
+        }
     }
     // Pair of wooden doors with panes, a light over them and a thin canopy.
     let m = GABLE[0];
@@ -125,6 +139,9 @@ fn front(f: &StreetFace) {
         f.slab(f.glass(), [a - 0.4, a + 0.4], [v + 0.05, v + 0.07], [2.75, 3.25], 0x3b4547);
         f.slab(PANEL, [a - 0.36, a + 0.36], [v + 0.05, v + 0.06], [0.55, 1.25], 0x8d5d31);
         f.slab(PANEL, [a - 0.36, a + 0.36], [v + 0.07, v + 0.09], [1.93, 1.97], WOOD);
+        for pane in [[1.45, 2.45], [2.75, 3.25]] {
+            f.slab(PANEL, [a - 0.02, a + 0.02], [v + 0.07, v + 0.08], pane, WOOD);
+        }
         f.box_(Mat::STEEL, m + js::sign(a - m) * 0.08, v + 0.1, 1.45, 0.03, 0.3, 0.04, 0xc7c9c4);
     }
     f.slab(PANEL, [m - 2., m + 2.], [0.1, 1.], [3.55, 3.65], 0xa9b3a4);
