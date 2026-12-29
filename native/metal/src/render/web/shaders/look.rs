@@ -787,7 +787,7 @@ const ASPHALT: &str = "vec4 east=texture2D(map,vMapUv+vec2(1./512.,0.));
     vec2 rise=vec2(east.r*(1.-east.a),south.r*(1.-south.a))-pavement.r*(1.-pavement.a);
     rise*=.003/.015*(1.-rainFilm);
     relief=(viewMatrix*vec4(rise.x,0.,rise.y,0.)).xyz;
-    roughnessFactor-=.20*pavement.a+.06*tracks;";
+    roughnessFactor-=.05*pavement.a+.06*tracks;";
 
 /// 보도블록의 3 mm 모따기, 블록마다의 기울기, 밟혀 닳은 자리와 줄눈의 거칠기. 모따기는 `seam`처럼 화소에서
 /// 차지하는 몫으로 셈하므로 멀어지면 줄눈 양쪽이 서로 지워진다. 블록의 자리는 판마다 돌아가 있어 방향은
