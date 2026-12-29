@@ -7,7 +7,7 @@ use crate::js::{self, PI};
 use crate::lines::{mix, smoothstep};
 use crate::scene::concourse::{along_hall, station_hall, within_hall};
 use crate::scene::gwangmyeong::gwangmyeong_layout;
-use crate::scene::materials::LightMode;
+use crate::scene::materials::{LightMode, blue_hour};
 use crate::scene::traffic::Beam;
 use crate::scene::way::{gap_at, is_tube};
 use crate::geom::{Color, Vector3, rgb, v3};
@@ -203,11 +203,13 @@ pub struct Lighting {
     pub backdrop: Backdrop,
     pub backdrop_color: Color,
     pub backdrop_intensity: f64,
+    /// `backdrop`에만 곱하는 색. `second`에는 곱하지 않는다.
+    pub backdrop_tint: Color,
     /// 낮과 저녁, 저녁과 밤 사이에서 `backdrop` 위에 더하는 하늘과 그 세기.
     pub second: Option<(Backdrop, f64)>,
     pub reflection: Reflection,
     pub reflection_intensity: f64,
-    /// 밤에만 있다. 없으면 모두 `reflection`을 비춘다.
+    /// 해가 진 뒤에만 있다. 없으면 모두 `reflection`을 비춘다.
     pub open: Option<Open>,
     /// The same before a station is mixed in, as it is while the probe of
     /// the station is taken.
@@ -597,6 +599,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         backdrop,
         backdrop_color: palette.dark,
         backdrop_intensity,
+        backdrop_tint: rgb(1., 1., 1.),
         second: None,
         reflection,
         reflection_intensity: 0.065 + 0.285 * interior + if surface { 0.27 } else { 0.36 } * exterior_light,
@@ -743,6 +746,26 @@ fn carry(from: [f64; 2], to: [f64; 2], share: f64) -> (bool, f64) {
     let late = share >= 0.5;
     (late, light / if late { to[1] } else { from[1] })
 }
+/// 해가 진 뒤 그림을 바꾸는 몫. 밝기는 -12도까지 이어져 옮기고, 그림은 두 장을 겹치는 동안의 메모리와 셈이 늘지 않게
+/// 1도 동안에만 바꾼다. 높이는 추정이다.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SkySwap {
+    /// 저녁 하늘에서 밤하늘로. 밤의 하늘은 큐브가 네 배 크므로 저녁의 하늘을 어둡게 해 되도록 오래 쓴다.
+    backdrop: f64,
+    /// 지붕 밑이 비추는 것을 저녁 하늘에서 불 켜진 역으로. 가로등이 켜진 바로 뒤다.
+    hall: f64,
+}
+impl SkySwap {
+    /// 해의 높이(도)로만 정한다.
+    pub fn at(height: f64) -> Self {
+        Self { backdrop: 1. - smoothstep(-12., -11., height), hall: 1. - smoothstep(-2.5, -1.5, height) }
+    }
+}
+/// `from`에서 `to`로 `share`만큼 옮긴 빛을, 그림이 `swap`만큼 바뀌었을 때의 두 세기로 나눈다. 값은 세기와 그림의 밝기다.
+fn split(from: [f64; 2], to: [f64; 2], share: f64, swap: f64) -> [f64; 2] {
+    let light = mix(from[0] * from[1], to[0] * to[1], share);
+    [light * (1. - swap) / from[1], light * swap / to[1]]
+}
 /// 색과 세기의 곱이 고르게 바뀌도록 옮긴다.
 fn shift(color: &mut Color, intensity: &mut f64, to: (Color, f64), share: f64) {
     let sum = mix(*intensity, to.1, share);
@@ -783,6 +806,10 @@ impl Sun {
     }
 }
 impl Lighting {
+    /// 밤의 몫이 `share`일 때 저녁의 안개와 구름에 곱하는 색. 굴속에서는 하얗다.
+    pub fn haze_blue(&self, share: f64) -> Color {
+        *rgb(1., 1., 1.).lerp(blue_hour(share), self.outside)
+    }
     /// 지붕 없는 곳의 것이 받는 빛.
     fn in_the_open(&self) -> Open {
         let same = Open { reflection: self.reflection, intensity: self.reflection_intensity, glow: rgb(0., 0., 0.), lit: rgb(0., 0., 0.) };
@@ -790,8 +817,16 @@ impl Lighting {
     }
     /// 두 때의 사이로 옮긴다. `to`는 같은 곳의 뒤의 때이고, 둘 다 날씨와 낮은 해까지 정한 것이다. 같은 값은 그대로
     /// 남으므로 굴속은 바뀌지 않는다. `glazing`은 재질이라 부르는 쪽이 섞는다. `single`이면 하늘과 반사의 그림을
-    /// 한 장씩만 써서 그리는 일이 늘지 않는다.
-    pub fn turn_to(&mut self, to: &Self, share: f64, single: bool) {
+    /// 한 장씩만 써서 그리는 일이 늘지 않는다. `swap`은 저녁과 밤 사이에만 있고, 없으면 그림도 `share`만큼 바뀐다.
+    pub fn turn_to(&mut self, to: &Self, share: f64, swap: Option<SkySwap>, single: bool) {
+        // 한 장만 쓰면 가운데에서 바꾼다.
+        let swap = swap.map(|s| if single { SkySwap { backdrop: s.backdrop.round(), hall: s.hall.round() } } else { s });
+        if swap.is_some() {
+            let blue = self.haze_blue(share);
+            self.fog.color.multiply(blue);
+            self.backdrop_color.multiply(blue);
+            self.backdrop_tint = blue_hour(share);
+        }
         // 저녁과 밤은 같은 하늘을 비추므로 세기만 옮긴다.
         self.open = (self.open.is_some() || to.open.is_some()).then(|| {
             let (mut now, end) = (self.in_the_open(), to.in_the_open());
@@ -819,6 +854,14 @@ impl Lighting {
         let (a, b) = (self.backdrop_intensity, to.backdrop_intensity);
         if self.backdrop == to.backdrop {
             self.backdrop_intensity = mix(a, b, share);
+        } else if let Some(s) = swap {
+            let [first, second] = split([a, sky_level(self.backdrop)], [b, sky_level(to.backdrop)], share, s.backdrop);
+            if s.backdrop >= 1. {
+                (self.backdrop, self.backdrop_intensity, self.backdrop_tint) = (to.backdrop, second, to.backdrop_tint);
+            } else {
+                self.backdrop_intensity = first;
+                self.second = (s.backdrop > 0.).then_some((to.backdrop, second));
+            }
         } else if single {
             let (late, light) = carry([a, sky_level(self.backdrop)], [b, sky_level(to.backdrop)], share);
             self.backdrop_intensity = light;
@@ -833,6 +876,14 @@ impl Lighting {
         let (a, b) = (self.reflection_intensity, to.reflection_intensity);
         if self.reflection == to.reflection {
             self.reflection_intensity = mix(a, b, share);
+        } else if let Some(s) = swap {
+            let [first, second] = split([a, glow_level(self.reflection)], [b, glow_level(to.reflection)], share, s.hall);
+            self.reflection_intensity = first + second;
+            if s.hall >= 1. {
+                self.reflection = to.reflection;
+            } else if s.hall > 0. {
+                self.reflection = Reflection::Turning { day: false, weight: second / self.reflection_intensity };
+            }
         } else if single {
             let (late, light) = carry([a, glow_level(self.reflection)], [b, glow_level(to.reflection)], share);
             self.reflection_intensity = light;
@@ -859,7 +910,7 @@ mod tests {
     use super::*;
     use crate::geom::Quaternion;
     use crate::scene::derailment::Pose;
-    use crate::scene::materials::daylight_left;
+    use crate::scene::materials::{daylight_left, nightfall};
     use crate::scene::weather::{WeatherEffects, WeatherFrame};
     use crate::seoul::environment::Weather;
     use crate::seoul::network::{Database, departure};
@@ -1005,7 +1056,7 @@ mod tests {
             for single in [false, true] {
                 let at = |share: f64| {
                     let mut l = from;
-                    l.turn_to(&to, share, single);
+                    l.turn_to(&to, share, None, single);
                     l
                 };
                 for (end, whole) in [(at(0.), from), (at(1.), to)] {
@@ -1165,15 +1216,75 @@ mod tests {
         }
     }
 
+    /// 해가 0도에서 -12도로 내려가는 동안 하늘, 트인 땅, 안개는 어두워지기만 하고 튀지 않는다. 지붕 밑도 갑자기 바뀌지
+    /// 않는다. 두 끝은 저녁과 밤 그대로이고, 그림이 겹치는 것은 1도씩뿐이다.
+    #[test]
+    fn the_twilight_fades_with_the_sun() {
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = departure(&db, "K2", 0, 1., None, None);
+        let c = Course::new(&plan.line, 1., &tracks);
+        let all = portals(&c);
+        let clear = |d: &f64| !c.tunnel(*d) && all.iter().all(|p| js::abs(p.at - d) > 300.) && c.nearest(*d).away(*d) > 60.;
+        let open = (50..).map(|k| 10. * f64::from(k)).take_while(|d| *d < c.length - 500.).find(clear).unwrap();
+        let bright = |c: Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+        // 트인 땅, 하늘, 안개, 지붕 밑. 파란 색은 하늘의 밝기를 바꾸지 않는다고 본다.
+        let seen = |l: &Lighting| {
+            let ground = l.ambient.intensity * bright(l.ambient.sky) + l.sun.intensity * bright(l.sun.color) * toward(l)[1];
+            let o = l.in_the_open();
+            let hall = match l.reflection {
+                Reflection::Turning { weight, .. } => mix(glow_level(Reflection::Dusk), glow_level(Reflection::Hall), weight),
+                one => glow_level(one),
+            };
+            let sky = l.backdrop_intensity * sky_level(l.backdrop) + l.second.map_or(0., |(sky, light)| light * sky_level(sky));
+            let street = ground + bright(o.glow) + PI * o.intensity * glow_level(o.reflection);
+            [street, sky, bright(l.fog.color), ground + PI * l.reflection_intensity * hall].map(|v| v * l.exposure)
+        };
+        let of = |day, height| seen_from(&c, open, Mode::Cab, day, height, daylight_left(height));
+        let at = |height: f64, single: bool| {
+            let mut l = of(LightMode::Dusk, height);
+            l.turn_to(&of(LightMode::Night, height), nightfall(height), Some(SkySwap::at(height)), single);
+            l
+        };
+        for single in [false, true] {
+            for (end, whole) in [(at(0., single), of(LightMode::Dusk, 0.)), (at(-12., single), of(LightMode::Night, -12.))] {
+                assert!(seen(&end).iter().zip(seen(&whole)).all(|(a, b)| js::abs(a - b) < 1e-9), "{single}");
+                assert!(end.backdrop == whole.backdrop && end.second.is_none() && end.reflection == whole.reflection);
+            }
+            let mut last = seen(&at(0., single));
+            for k in 1..=600 {
+                let height = -0.02 * f64::from(k);
+                let l = at(height, single);
+                let now = seen(&l);
+                for (i, (a, b)) in now.iter().zip(last).enumerate() {
+                    assert!(js::abs(a - b) < 0.02 * b && (i == 3 || *a < b * 1.0005), "{single} {height} {i}: {b} {a}");
+                }
+                let blend = matches!(l.reflection, Reflection::Turning { .. });
+                assert_eq!(l.second.is_some(), !single && height < -11.001 && height > -11.999, "{height}");
+                assert!(!blend || !single && height < -1.499 && height > -2.501, "{height}");
+                last = now;
+            }
+        }
+        // 시민박명이 끝날 때에도 하늘은 밤보다 훨씬 밝다.
+        let sky = |height| seen(&at(height, false))[1];
+        assert!(sky(-6.) > 3. * sky(-12.) && sky(-6.) < 0.4 * sky(0.));
+    }
+
     /// 굴속에서는 때가 달라도 값이 같고, 넘어가는 동안에도 한 치도 바뀌지 않는다.
     #[test]
     fn the_turn_leaves_the_tunnels_alone() {
         let mut tunnel = evening();
         (tunnel.outside, tunnel.sun.extent, tunnel.exposure, tunnel.lamp.intensity) = (0., 16., 0.94, 132.);
         for share in [0.01, 0.37, 0.5, 0.99] {
-            let mut l = tunnel;
-            l.turn_to(&tunnel, share, false);
-            assert_eq!(format!("{l:?}"), format!("{tunnel:?}"), "{share}");
+            for swap in [None, Some(SkySwap::at(-1.)), Some(SkySwap::at(-7.))] {
+                let mut l = tunnel;
+                l.turn_to(&tunnel, share, swap, false);
+                // 굴속에서는 하늘이 보이지 않아 그 색은 쓰이지 않는다.
+                l.backdrop_tint = tunnel.backdrop_tint;
+                assert_eq!(format!("{l:?}"), format!("{tunnel:?}"), "{share}");
+            }
         }
     }
 

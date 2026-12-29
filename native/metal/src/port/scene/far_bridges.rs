@@ -545,10 +545,11 @@ pub struct BridgeLight {
 }
 impl BridgeLight {
     /// 색은 인스턴스에 있어 달라질 때마다 다시 써야 한다. 그래서 1초쯤에 한 번 바뀌는 계단으로 준다.
-    pub fn at(lit: Lit, turn: Option<Turn>, day: LightMode, left: f64) -> Self {
-        let turn = steps(turn);
+    /// 다리는 `sky`를 따라 어두워지고 등은 `turn`을 따라 밝아진다.
+    pub fn at(lit: Lit, turn: Option<Turn>, sky: Option<Turn>, day: LightMode, left: f64) -> Self {
+        let (turn, sky) = (steps(turn), steps(sky));
         Self {
-            ambient: by_sun(turn, day, left, |mode| match mode {
+            ambient: by_sun(sky, day, left, |mode| match mode {
                 LightMode::Day => 1.,
                 LightMode::Dusk => 0.42,
                 LightMode::Night => 0.078,
@@ -695,7 +696,7 @@ mod tests {
             shape.illuminate(&l);
             shape.instances.iter().map(|i| i.color.map(f64::from)).collect::<Vec<_>>()
         };
-        let lit = |sun: f64, turn, day| BridgeLight::at(Lit::at(sun), turn, day, daylight_left(sun));
+        let lit = |sun: f64, turn, day| BridgeLight::at(Lit::at(sun), turn, turn, day, daylight_left(sun));
         let (noon, night) = (shown(lit(40., None, LightMode::Day)), shown(lit(-30., None, LightMode::Night)));
         let evening = [6.4, 5., 0., -1.3].map(|sun| shown(lit(sun, None, LightMode::Dusk)));
         let (day, lights) = (&shape.day, &shape.lights);

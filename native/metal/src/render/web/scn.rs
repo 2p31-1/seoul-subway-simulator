@@ -401,6 +401,9 @@ pub enum Background {
         /// 그 위에 더하는 다른 하늘과 그 세기.
         #[serde(skip)]
         second: Option<(u32, f64)>,
+        /// `texture`에만 곱하는 색.
+        #[serde(skip, default = "white")]
+        tint: [f64; 3],
     },
     Color { color: [f64; 3] },
 }

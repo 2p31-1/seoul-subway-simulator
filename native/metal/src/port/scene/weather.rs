@@ -350,10 +350,11 @@ pub struct GroundCover {
     cover: Cover,
 }
 impl WeatherEffects {
-    /// 구름과 비의 색을 `other`의 때로 `share`만큼 옮긴다. 나머지는 때와 상관없다.
-    pub fn turn_to(&mut self, other: &Self, share: f64) {
+    /// 구름과 비의 색을 `other`의 때로 `share`만큼 옮긴다. 나머지는 때와 상관없다. `blue`는 저녁의
+    /// 구름에 곱하는 색이다.
+    pub fn turn_to(&mut self, other: &Self, share: f64, blue: Color) {
         if let (Some(a), Some(b)) = (&mut self.clouds, &other.clouds) {
-            a.horizon.lerp(b.horizon, share);
+            a.horizon.multiply(blue).lerp(b.horizon, share);
         }
         if let (Some(a), Some(b)) = (&mut self.field, &other.field) {
             a.color.lerp(b.color, share);

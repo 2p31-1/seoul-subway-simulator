@@ -139,6 +139,13 @@ pub fn sky(source: Source) -> Source {
     Source { fragment: fragment.into(), ..source }
 }
 
+/// 해가 진 뒤의 하늘은 같은 그림을 파랗게 물들여 쓴다. 하얀색이면 원문과 같다.
+pub fn tinted_sky(source: Source) -> Source {
+    let fragment = swap(&source.fragment, "uniform float backgroundIntensity;", "uniform float backgroundIntensity;\nuniform vec3 backgroundTint;");
+    let fragment = swap(&fragment, "texColor.rgb *= backgroundIntensity;", "texColor.rgb *= backgroundIntensity * backgroundTint;");
+    Source { fragment: fragment.into(), ..source }
+}
+
 /// 넓은 면의 옅은 얼룩. 길이와 세기는 `seoul-port`의 `stain.rs`가 정한다. 자리는 카메라가 아니라 땅에
 /// 고정된다. 높이를 비스듬히 더해 벽에서도 줄로 늘어나지 않고, 위아래로 겹친 바닥의 무늬도 다르다.
 /// 화질 낮음은 해의 그림자가 없는 변형을 쓰므로 이 셈도 함께 빠진다.

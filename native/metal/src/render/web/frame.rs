@@ -361,6 +361,7 @@ impl Renderer {
             Some(texture) => Background::Texture {
                 texture,
                 second: l.second.and_then(|(sky, light)| Some((panorama(sky)?, light))),
+                tint: rgb(l.backdrop_tint).to_array(),
             },
             None => Background::Color {
                 color: rgb(l.backdrop_color).to_array(),

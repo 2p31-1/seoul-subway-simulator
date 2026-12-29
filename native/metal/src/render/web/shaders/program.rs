@@ -55,6 +55,8 @@ pub static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
     super::look::chunks(&mut library.chunks);
     super::lean::chunks(&mut library.chunks);
     library.sky = super::look::sky(library.sky);
+    let backdrop = library.library.get_mut("BackgroundCubeMaterial").expect("background shader");
+    *backdrop = super::look::tinted_sky(backdrop.clone());
     library
 });
 

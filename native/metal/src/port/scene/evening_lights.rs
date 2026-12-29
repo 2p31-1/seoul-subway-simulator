@@ -2,6 +2,7 @@
 //!
 //! 여기서는 재질의 값만 바꾼다. 창과 등마다 조금씩 다른 때는 셰이더가 제자리에서 셈하므로
 //! (`render/web/shaders/look.rs`) 장면을 다시 짓지 않는다. 켜지는 높이와 폭은 모두 추정이다.
+//! 하늘은 -12도까지 더 천천히 어두워지므로(`materials::sky_turn`) 등의 밝기는 그것을 따르지 않는다.
 use super::cheongdam::cheongdam_lighting;
 use super::distant_city::BLOCKS;
 use super::evening_glow;
@@ -16,7 +17,7 @@ use crate::lines::{mix, smoothstep};
 use crate::material::{Mat, Param, Surfaces, WEB_LOOK};
 
 /// 첫 창과 마지막 창이 켜지는 해의 높이(도). 서울에서 50분에서 한 시간이 걸린다. 벽이 저녁의 재질로 바뀌는 6도에는
-/// 모두 꺼져 있고, 밤의 빛으로 다 넘어가는 -5.5도에는 모두 켜져 있어야 한다.
+/// 모두 꺼져 있고, 밤의 재질로 다 넘어가는 -5.5도에는 모두 켜져 있어야 한다.
 const WINDOWS: [f64; 2] = [4., -5.5];
 /// 첫 가로등과 마지막 가로등이 켜지는 높이(도). 해가 지고 몇 분 뒤의 1분 남짓이다.
 const LAMPS: [f64; 2] = [-1.4, -1.6];
@@ -53,8 +54,9 @@ fn set(kit: &Surfaces, key: Mat, name: &'static str, value: impl Into<Param>) {
 }
 
 /// 달라진 값만 쓴다. `street_lighting`과 도시의 재질을 만든 다음, 그리기 전에 부른다.
-/// `left`는 저녁에 남은 낮의 몫이고, 큰 건물의 벽과 꺼진 등이 거리와 함께 어두워지게 한다.
-pub fn light(kit: &Surfaces, lit: Lit, turn: Option<Turn>, day: LightMode, left: f64, rain: f64) {
+/// `left`는 저녁에 남은 낮의 몫이고, 큰 건물의 벽과 꺼진 등이 거리와 함께 어두워지게 한다. 큰 건물은 `sky`를 따라
+/// 하늘과 함께 밤으로 간다.
+pub fn light(kit: &Surfaces, lit: Lit, turn: Option<Turn>, sky: Option<Turn>, day: LightMode, left: f64, rain: f64) {
     if WEB_LOOK {
         return;
     }
@@ -70,7 +72,7 @@ pub fn light(kit: &Surfaces, lit: Lit, turn: Option<Turn>, day: LightMode, left:
     }
     set(kit, BLOCKS, "windowDark", dark);
     set(kit, ICONS, "windowDark", dark);
-    set(kit, ICONS, "iconNight", by_sun(turn, day, left, icon_night));
+    set(kit, ICONS, "iconNight", by_sun(sky, day, left, icon_night));
 
     evening_glow::light(kit, lit, turn, day, left);
     // 길가의 표지판과 지하 출구의 계단. 자동차 앞의 불빛은 낮의 0에서 시작한다.
@@ -175,7 +177,7 @@ mod tests {
             street_lighting(&kit, day, 1.);
             let value = || (kit.material(LED).color.r, kit.material(POOLS).opacity, kit.material(POOLS).visible, kit.material(COUNTERS).visible);
             let before = value();
-            light(&kit, Lit::at(sun), None, day, 0., 1.);
+            light(&kit, Lit::at(sun), None, None, day, 0., 1.);
             let after = value();
             assert!(near(before.0, after.0) && (before.2, before.3) == (after.2, after.3));
             assert!(!after.2 || near(before.1, after.1));
@@ -185,7 +187,7 @@ mod tests {
             assert!(near(kit.material(facade).emissive_intensity, window_light(day)));
             // 바뀐 것이 없으면 다시 쓰지 않는다.
             let seen = kit.changed(0).1;
-            light(&kit, Lit::at(sun), None, day, 0., 1.);
+            light(&kit, Lit::at(sun), None, None, day, 0., 1.);
             assert!(kit.changed(seen).0.is_empty());
         }
     }
@@ -202,7 +204,7 @@ mod tests {
         street_lighting(&kit, LightMode::Dusk, 0.);
         let cars = kit.material(HEADLAMPS);
         for sun in [5., 1., -1.5, -4.] {
-            light(&kit, Lit::at(sun), None, LightMode::Dusk, 0., 0.);
+            light(&kit, Lit::at(sun), None, None, LightMode::Dusk, 0., 0.);
             let [a, b] = walls.map(|key| kit.material(key));
             assert!(near(a.emissive_intensity, b.emissive_intensity) && a.params == b.params);
             assert_eq!(kit.material(POOLS).visible, sun < LAMPS[0]);
@@ -210,8 +212,12 @@ mod tests {
             assert!(now.visible == cars.visible && near(now.opacity, cars.opacity));
         }
         let turn = Some(Turn { from: LightMode::Dusk, to: LightMode::Night, share: 0.5 });
-        light(&kit, Lit::at(-5.), turn, LightMode::Night, 0., 0.);
+        light(&kit, Lit::at(-5.), turn, None, LightMode::Night, 0., 0.);
         let half = 0.5 * (window_light(LightMode::Dusk) + window_light(LightMode::Night));
         assert!(walls.iter().all(|key| near(kit.material(*key).emissive_intensity, half)));
+        // 하늘이 아직 밤이 아니어도 다 켜진 창의 밝기는 밤과 같다.
+        let sky = Some(Turn { from: LightMode::Dusk, to: LightMode::Night, share: 0.7 });
+        light(&kit, Lit::at(-5.5), None, sky, LightMode::Night, 0., 0.);
+        assert!(walls.iter().all(|key| near(kit.material(*key).emissive_intensity, window_light(LightMode::Night))));
     }
 }
