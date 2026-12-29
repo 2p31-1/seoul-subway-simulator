@@ -3,7 +3,15 @@
 //!
 //! 그늘까지 넣은 선형 장면을 톤 곡선 앞에서 늘린다. 앞유리의 방울, 번짐, 톤 곡선, 디더는 늘린 뒤에 화면 크기로
 //! 그린다. 방울은 유리에 붙어 있어 뒤에 비친 것의 움직임으로 이을 수 없고, 디더는 여러 장을 섞으면 지워진다.
-use super::{film::HDR, gpu::DEPTH, motion, upscale};
+//! 비와 눈도 제 벡터가 없어 섞으면 지워지므로 [`Gather::over`]로 늘린 뒤에 그린다.
+use super::{
+    film::HDR,
+    gate::Gate,
+    gpu::{DEPTH, firm},
+    motion,
+    profile::Stamp,
+    upscale,
+};
 use objc2::{
     msg_send,
     rc::{Allocated, Retained, autoreleasepool},
@@ -12,7 +20,7 @@ use objc2::{
 };
 use objc2_metal::{MTLDevice, MTLTexture};
 use std::{ffi::CStr, sync::Arc};
-use wgpu as g;
+use wgpu::{self as g, util::DeviceExt};
 
 type Metal = g::hal::api::Metal;
 
@@ -88,6 +96,15 @@ pub struct Gather {
     turn: u32,
     /// 앞 장들을 버린 뒤로 그린 장 수.
     since: u32,
+    /// 비나 눈이 처음 올 때 만든다.
+    veil: Option<Veil>,
+}
+
+/// 늘린 장면 위에 더 그릴 때 쓰는 것.
+struct Veil {
+    deepen: g::RenderPipeline,
+    /// 화면 크기의 깊이. 패스 안에서만 쓰므로 Apple GPU에서는 메모리를 차지하지 않는다.
+    depth: g::TextureView,
 }
 
 impl Gather {
@@ -171,12 +188,18 @@ impl Gather {
             round: round(size, shown),
             turn: 0,
             since: 0,
+            veil: None,
         })
     }
 
     /// 이번 장을 밀어 그릴 화소 수.
     pub fn step(&mut self) -> [f64; 2] {
         self.turn = (self.turn + 1) % self.round;
+        self.nudge()
+    }
+
+    /// 이번 장을 밀어 그린 화소 수. [`Self::step`]이 마지막으로 준 값이다.
+    pub fn nudge(&self) -> [f64; 2] {
         nudge(self.turn, self.round)
     }
 
@@ -232,6 +255,109 @@ impl Gather {
             });
         }
         own.finish()
+    }
+
+    /// 늘린 장면 위에 이번 장의 것만 더 그리는 패스. 가까운 것에 가리도록 장면을 그린 크기의 깊이 `flat`을 화면
+    /// 크기로 옮겨 둔다. 밀지 않은 시점으로 그리고, [`Self::encode`]의 명령 뒤에 보낸다.
+    pub fn over<'a>(&mut self, device: &g::Device, gate: &Gate, stamp: Option<&Stamp>, encoder: &'a mut g::CommandEncoder, flat: &g::TextureView) -> g::RenderPass<'a> {
+        let shown = self.grown.texture().size();
+        let nudge = self.nudge();
+        let veil = self.veil.get_or_insert_with(|| Veil::new(device, gate, shown));
+        let small = flat.texture().size();
+        let part = |a: u32, b: u32| a as f32 / b as f32;
+        let place = [part(small.width, shown.width), part(small.height, shown.height), nudge[0] as f32, nudge[1] as f32];
+        let place = device.create_buffer_init(&g::util::BufferInitDescriptor {
+            label: Some("veil"),
+            contents: bytemuck::cast_slice(&place),
+            usage: g::BufferUsages::UNIFORM,
+        });
+        let group = device.create_bind_group(&g::BindGroupDescriptor {
+            label: Some("veil"),
+            layout: &veil.deepen.get_bind_group_layout(0),
+            entries: &[
+                g::BindGroupEntry { binding: 0, resource: g::BindingResource::TextureView(flat) },
+                g::BindGroupEntry { binding: 1, resource: place.as_entire_binding() },
+            ],
+        });
+        let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
+            label: Some("veil"),
+            color_attachments: &[Some(g::RenderPassColorAttachment {
+                view: &self.grown,
+                depth_slice: None,
+                resolve_target: None,
+                ops: g::Operations { load: g::LoadOp::Load, store: g::StoreOp::Store },
+            })],
+            depth_stencil_attachment: Some(g::RenderPassDepthStencilAttachment {
+                view: &veil.depth,
+                depth_ops: Some(g::Operations { load: g::LoadOp::Clear(1.), store: g::StoreOp::Discard }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: stamp.map(Stamp::writes),
+            ..Default::default()
+        });
+        pass.set_pipeline(&veil.deepen);
+        pass.set_bind_group(0, &group, &[]);
+        pass.draw(0..3, 0..1);
+        pass
+    }
+}
+
+impl Veil {
+    fn new(device: &g::Device, gate: &Gate, size: g::Extent3d) -> Self {
+        let module = device.create_shader_module(g::ShaderModuleDescriptor {
+            label: Some("veil"),
+            source: g::ShaderSource::Wgsl(
+                "struct Place { scale: vec2f, nudge: vec2f };
+                struct Out { @location(0) colour: vec4f, @builtin(frag_depth) away: f32 };
+                @group(0) @binding(0) var flat_depth: texture_2d<f32>;
+                @group(0) @binding(1) var<uniform> place: Place;
+                @vertex fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+                    return vec4f(f32(i << 1u & 2u) * 2. - 1., 1. - f32(i & 2u) * 2., 0., 1.);
+                }
+                // 늘린 그림은 밀리지 않았고 깊이는 밀려 있다. 색은 파이프라인이 쓰지 않는다.
+                @fragment fn deepen(@builtin(position) at: vec4f) -> Out {
+                    let last = vec2i(textureDimensions(flat_depth)) - 1;
+                    let spot = vec2i(floor(at.xy * place.scale + place.nudge));
+                    return Out(vec4f(0.), textureLoad(flat_depth, clamp(spot, vec2i(0), last), 0).x);
+                }"
+                .into(),
+            ),
+        });
+        let deepen = firm(device, gate, "veil", || {
+            device.create_render_pipeline(&g::RenderPipelineDescriptor {
+                label: Some("veil"),
+                layout: None,
+                vertex: g::VertexState { module: &module, entry_point: Some("vertex"), buffers: &[], compilation_options: Default::default() },
+                primitive: Default::default(),
+                depth_stencil: Some(g::DepthStencilState {
+                    format: DEPTH,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(g::CompareFunction::Always),
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+                multisample: Default::default(),
+                fragment: Some(g::FragmentState {
+                    module: &module,
+                    entry_point: Some("deepen"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(g::ColorTargetState { format: HDR, blend: None, write_mask: g::ColorWrites::empty() })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        });
+        let depth = device.create_texture(&g::TextureDescriptor {
+            label: Some("veil"),
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: g::TextureDimension::D2,
+            format: DEPTH,
+            usage: g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::TRANSIENT_ATTACHMENT,
+            view_formats: &[],
+        });
+        Self { deepen, depth: depth.create_view(&Default::default()) }
     }
 }
 

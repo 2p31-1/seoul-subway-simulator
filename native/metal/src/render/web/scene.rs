@@ -512,6 +512,8 @@ pub struct Renderer {
     /// 이번 프레임의 앞유리 방울과 그것을 그리는 단계. 처음 젖을 때 만든다.
     pub(super) drops: Option<Arc<Drops>>,
     windscreen: Option<Windscreen>,
+    /// 시간 방식에서 이번 장을 늘린 뒤에 그릴 비와 눈, 창의 물방울.
+    over: Vec<Item>,
 }
 
 /// three.js `Vector3.transformDirection`.
@@ -842,6 +844,7 @@ impl Renderer {
             shiny: false,
             drops: None,
             windscreen: None,
+            over: vec![],
         }
     }
 
@@ -2054,6 +2057,18 @@ impl Renderer {
         })
     }
 
+    /// 시간 방식으로 늘릴 본 화면이면, 밀지 않은 투영.
+    fn straight(&self, p: &Pass) -> Option<DMat4> {
+        let film = self.film.as_ref().filter(|_| p.name == "main" && p.target.is_none())?;
+        let back = film.gather.as_ref()?.nudge().map(|v| -v);
+        Some(nudged(&p.camera.projection, back, film.size))
+    }
+
+    /// 비와 눈, 창의 물방울. 빠르게 움직이지만 깊이도 벡터도 남기지 않아, 앞 장들과 섞으면 지워진다.
+    fn falls(&self, material: u32) -> bool {
+        self.materials.get(&material).is_some_and(|m| matches!(m.key.as_str(), "shader:weather-field" | "shader:weather-beads"))
+    }
+
     /// 움직임 흐림에서 붙잡아 둘 글자판이나 신호기면 그 표시를 그릴 자료.
     fn held(&self, item: &Item) -> Option<Held> {
         let draw = self.draws.get(&item.draw)?;
@@ -2424,8 +2439,20 @@ impl Renderer {
         }
         self.translate_new(&c, class, &list);
         let mut items = vec![];
-        for (d, material, side) in &list {
+        // 늘린 뒤에 그릴 것은 밀지 않은 투영으로 적는다. 투명한 것 가운데 늘 맨 뒤라 차례는 그대로다.
+        let straight = self.straight(p);
+        let (late, now): (Vec<_>, Vec<_>) = list.iter().partition(|l| straight.is_some() && self.falls(l.1));
+        for (d, material, side) in now {
             items.extend(self.item(&mut c, arena, materials, class, d, *material, *side));
+        }
+        if let Some(straight) = straight.filter(|_| !late.is_empty()) {
+            c.values.insert("projectionMatrix".into(), straight.to_cols_array().to_vec());
+            c.blocks.clear();
+            c.table.clear();
+            c.numbers.clear();
+            for (d, material, side) in late {
+                items.extend(self.item(&mut c, arena, materials, class, d, *material, *side));
+            }
         }
         items
     }
@@ -2810,12 +2837,12 @@ impl Renderer {
             let lens = Lens { view: eye.view, projection: eye.projection, near: eye.near, far: eye.far };
             let floor = self.planar.as_ref().filter(|f| f.ready && self.has_target(FLOOR));
             let floor = floor.map(|f| Floor { plane: f.plane, image: self.target_view(FLOOR) });
-            let mut glass = self.drops.take().map(|drops| (self.windscreen.get_or_insert_with(|| Windscreen::new(&self.gpu.device, &self.gpu.gate)), drops));
+            let mut wet = self.drops.take().map(|drops| (self.windscreen.take().unwrap_or_else(|| Windscreen::new(&self.gpu.device, &self.gpu.gate)), drops));
             let shine = (self.shiny && self.grade.reflections == 0).then_some((&lens, floor.as_ref()));
             let steady = Lens { projection: straight, ..lens };
             // 시간 방식에서는 방울을 늘린 뒤에 얹는다.
-            let mut late = if nudge.is_some() { glass.take() } else { None };
-            let glass = glass.as_mut().map(|(windscreen, drops)| (&mut **windscreen, &lens, &**drops));
+            let mut late = if nudge.is_some() { wet.take() } else { None };
+            let glass = wet.as_mut().map(|(windscreen, drops)| (windscreen, &lens, &**drops));
             // 켜는 순간에 셰이더를 만들어 두어, 달리다 터널에 들 때 멈추지 않는다.
             if self.shafts && self.frame.high {
                 self.air.get_or_insert_with(|| Shafts::new(&self.gpu.device, &self.gpu.gate));
@@ -2844,6 +2871,12 @@ impl Renderer {
                 // 확대기의 명령 뒤에 와야 하므로 따로 적는다.
                 let mut tail = self.gpu.device.create_command_encoder(&Default::default());
                 let scene = film.gather.as_ref().map_or(scene, |g| g.grown.clone());
+                // 앞유리의 방울에 비치도록 비를 먼저 그린다.
+                if let Some(gather) = film.gather.as_mut().filter(|_| !self.over.is_empty()) {
+                    let stamp = self.gpu.stamp("비");
+                    let mut pass = gather.over(&self.gpu.device, &self.gpu.gate, stamp.as_ref(), &mut tail, &film.flat_depth);
+                    self.encode(&mut pass, &self.over);
+                }
                 if let Some((windscreen, drops)) = &mut late {
                     windscreen.draw(&mut self.gpu, &mut tail, &scene, &film.flat_depth, film.shown, &steady, drops);
                 }
@@ -2855,6 +2888,9 @@ impl Renderer {
             // 톤 곡선과 확대까지 끝난 그림에서 만든다. 깊이와 벡터는 장면을 그린 크기 그대로다.
             if let (Some(between), Some((motion, cut))) = (&mut self.between, motion) {
                 after.extend(between.encode(&self.gpu.device, &film.flat_depth, motion, &steady, nudge.unwrap_or_default(), self.clock, cut));
+            }
+            if let Some((windscreen, _)) = late.or(wet) {
+                self.windscreen = Some(windscreen);
             }
             self.tracer = tracer;
             self.film = Some(film);
@@ -2977,6 +3013,10 @@ impl Renderer {
             Some(Background::Color { color }) => *color,
             _ => [0.; 3],
         };
+        if self.straight(p).is_some() {
+            let (over, rest): (Vec<_>, Vec<_>) = items.into_iter().partition(|i| self.falls(i.keys[1] as u32));
+            (self.over, items) = (over, rest);
+        }
         let film = self.film.take().unwrap();
         let mut scratch = None;
         let (colour, depth, resolve) = match &place {
