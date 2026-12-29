@@ -4,9 +4,8 @@ use super::way::{far_siding_at, side_roads, siding_at};
 use crate::course::Course;
 use crate::js;
 use crate::lines::mix;
-use crate::material::WEB_LOOK;
+use crate::material::{KeyMap, WEB_LOOK};
 use crate::seoul::map::l1::{loops_on_the_map, passing_mains};
-use std::collections::HashMap;
 
 const CELL: f64 = 8.;
 const STEP: f64 = 6.;
@@ -19,12 +18,12 @@ const NEAR: f64 = 1.65;
 const CLOSE: f64 = 2.8;
 
 /// 부본선 위의 점과 거기서 부본선이 가는 방향.
-struct Loops(HashMap<(i32, i32), Vec<[f64; 4]>>);
+struct Loops(KeyMap<(i32, i32), Vec<[f64; 4]>>);
 fn cell(x: f64, z: f64) -> (i32, i32) {
     (js::floor(x / CELL) as i32, js::floor(z / CELL) as i32)
 }
 fn loops(c: &Course) -> Loops {
-    let mut cells: HashMap<_, Vec<_>> = HashMap::new();
+    let mut cells: KeyMap<_, Vec<_>> = KeyMap::default();
     let [from, to] = [c.stations.first(), c.stations.last()].map(|s| s.map_or(0., |s| s.d));
     // 선로는 노선의 두 끝을 지나서도 그려진다.
     for d in js::upto(from - REACH, to + REACH, STEP).filter(|d| !c.tunnel(*d)) {

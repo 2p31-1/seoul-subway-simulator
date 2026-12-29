@@ -1,12 +1,13 @@
 //! `src/scene/road-models.ts`.
 use super::bus_routes::bus_terminals;
 use super::road_commercial::commercial_body;
-use crate::canvas::{Align, Font, Gradient, Pen, Stack, canvas_map, css};
+use crate::canvas::{Align, Canvas, Font, Gradient, Pen, Stack, css, guarded};
 use crate::geom::{color, Extra, Geometry, Has, Vertex};
 use crate::js;
 use crate::material::{mat, Mat, Material, Program, Surfaces};
+use crate::texture::Texture;
 use std::cell::RefCell;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// A painted surface, tinted per instance. The other colours are hex.
 pub(super) const PAINT: i32 = -1;
@@ -77,11 +78,25 @@ pub(super) fn steps_to(from: f64, to: f64, step: f64) -> impl Iterator<Item = f6
 
 const SEOUL: Stack = &["Seoul", "sans-serif"];
 pub const FLEET: Mat = mat("Seoul road vehicles");
+/// `warm`이 그려 둔 그림. `fleet_material`이 가져간다.
+static DRAWN: Mutex<Option<Canvas>> = Mutex::new(None);
+fn atlas() -> Canvas {
+    let height = atlas_height();
+    let pen = Pen::new(512., height);
+    guarded(|| draw_atlas(&pen, height));
+    pen.finish()
+}
+/// 노선 수백 개의 행선지를 그리는 데 0.2초가 걸린다. 여는 스레드가 기다리지 않게 다른 일을 하는 동안 미리 그린다.
+pub fn warm() {
+    let drawn = atlas();
+    *DRAWN.lock().unwrap() = Some(drawn);
+}
 /// The parameter `atlasHeight` stands where the web writes it into the source.
 pub fn fleet_material(kit: &Surfaces) -> Mat {
     if !kit.has(FLEET) {
         let height = atlas_height();
-        let map = Some(Arc::new(canvas_map(512., height, |c, _, _| draw_atlas(c, height))));
+        let drawn = DRAWN.lock().unwrap().take();
+        let map = Some(Arc::new(Texture { srgb: true, anisotropy: 8., ..Texture::canvas(drawn.unwrap_or_else(atlas)) }));
         let program = Program("Seoul road vehicles");
         let material = Material { map, vertex_colors: true, roughness: 0.4, metalness: 0.19, ..Material::standard() };
         kit.set("Seoul road vehicles", material.with_program(program, vec![("atlasHeight", height.into())]));
@@ -1011,4 +1026,24 @@ pub fn road_body(kind: RoadVehicle, distant: bool, route: Option<&str>) -> Geome
         }
     }
     kit.complete()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::texture::Image;
+
+    /// 미리 그린 그림을 가져가든 그 자리에서 그리든 픽셀이 같다.
+    #[test]
+    fn the_sheet_drawn_ahead_is_the_same() {
+        let plain = atlas();
+        warm();
+        for _ in 0..2 {
+            let kit = Surfaces::open();
+            let material = kit.material(fleet_material(&kit));
+            let Image::Canvas(sheet) = &material.map.as_ref().unwrap().image else { panic!() };
+            assert_eq!((sheet.width, sheet.height), (plain.width, plain.height));
+            assert!(*sheet.pixels().unwrap() == plain.pixels);
+        }
+    }
 }

@@ -257,7 +257,7 @@ mod tests {
     fn tiles<T>(rows: HashMap<String, T>) -> HashMap<Cell, T> {
         rows.into_iter().map(|(k, v)| (tile_key(&k).unwrap(), v)).collect()
     }
-    fn same<const N: usize>(a: &HashMap<Cell, Box<[[f64; N]]>>, b: &HashMap<Cell, Box<[[f64; N]]>>) {
+    fn same<const N: usize>(a: &HashMap<Cell, Box<[[f64; N]]>>, b: &KeyMap<Cell, Box<[[f64; N]]>>) {
         assert_eq!(a.len(), b.len());
         for (k, rows) in a {
             assert_eq!(rows.len(), b[k].len(), "{k:?}");

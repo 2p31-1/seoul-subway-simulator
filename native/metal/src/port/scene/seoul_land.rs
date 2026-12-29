@@ -93,7 +93,7 @@ use crate::seoul::pack;
 use crate::seoul::trunk::trunk_roads;
 use rayon::prelude::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{Arc, LazyLock, Mutex, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, RwLock};
 
 const SIZE: f64 = 4096.;
 
@@ -1322,7 +1322,7 @@ pub struct SeoulLand {
     /// 부본선에 붙은 조각이 동강인지. 한 번 본 것을 적어 둔다.
     stubs: Mutex<HashMap<[u64; 4], bool>>,
     /// 지도의 조각을 놓은 모습(`laid`). `LAID`개까지만 적어 둔다.
-    pieces: Mutex<HashMap<[u64; 4], Result<SideTrack, &'static str>>>,
+    pieces: RwLock<HashMap<[u64; 4], Result<SideTrack, &'static str>>>,
     /// 칸마다 깔린 보도.
     walks: WalkMap,
 }
@@ -1409,13 +1409,13 @@ impl SeoulLand {
             dug: HashMap::new(),
             bores: vec![],
             stubs: Mutex::default(),
-            pieces: Mutex::default(),
+            pieces: RwLock::default(),
             walks: WalkMap::default(),
         };
         out.surface.streams = Streams::new(|x, z| out.surface.coarse(x, z));
         out.dig();
         // 땅을 다 파기 전에 물은 것은 남기지 않는다.
-        out.pieces = Mutex::default();
+        out.pieces = RwLock::default();
         Arc::new(out)
     }
     /// Open the ground at the entrances that can have real stairs.
@@ -1667,12 +1667,12 @@ impl SeoulLand {
     /// 조각마다 정해진 값인데, 그 조각과 양 끝의 이웃을 볼 때마다 선형과 스레드를 바꿔 가며 다시 묻는다.
     fn laid(&self, row: [f64; 4]) -> Result<SideTrack, &'static str> {
         let key = row.map(f64::to_bits);
-        if let Some(known) = self.pieces.lock().unwrap().get(&key) {
+        if let Some(known) = self.pieces.read().unwrap().get(&key) {
             return *known;
         }
         // 셈하는 동안에는 잠그지 않는다. 두 스레드가 함께 셈해도 값은 같다.
         let track = self.lay(row);
-        let mut pieces = self.pieces.lock().unwrap();
+        let mut pieces = self.pieces.write().unwrap();
         if pieces.len() >= LAID {
             pieces.clear();
         }
@@ -1853,7 +1853,9 @@ impl SeoulLand {
             let t = (((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
             (t, js::hypot(&[a + t * dx - x, b + t * dz - z]))
         };
-        let near = rows.map(|row| (on(row), row)).filter(|((_, off), _)| *off < 0.7);
+        // 토막을 감싼 네모에서 0.7 m보다 먼 토막은 거리를 셈하지 않는다.
+        let far = |&&[a, b, u, v]: &&[f64; 4]| x < a.min(u) - 0.75 || x > a.max(u) + 0.75 || z < b.min(v) - 0.75 || z > b.max(v) + 0.75;
+        let near = rows.filter(|row| !far(row)).map(|row| (on(row), row)).filter(|((_, off), _)| *off < 0.7);
         let ((t, _), row) = near.min_by(|a, b| a.0.1.total_cmp(&b.0.1))?;
         let SideTrack { y, h, .. } = self.side_track(*row)?;
         Some(y + (h - y) * t + 0.593)
@@ -2540,7 +2542,32 @@ pub(crate) mod tests {
             }
             let shown = rows.iter().filter(|row| land.laid(**row).is_ok()).count();
             assert!(shown > 100 && shown < rows.len(), "{key}: {shown} of {}", rows.len());
-            assert!(land.pieces.lock().unwrap().len() <= LAID);
+            assert!(land.pieces.read().unwrap().len() <= LAID);
+            // 먼 토막을 거르지 않고 찾은 높이와도 같다.
+            let slow = |x: f64, z: f64| {
+                let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+                let rows = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))).filter_map(|cell| maps.yards.get(&cell)).flatten();
+                let on = |&[a, b, u, v]: &[f64; 4]| {
+                    let (dx, dz) = (u - a, v - b);
+                    let t = (((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
+                    (t, js::hypot(&[a + t * dx - x, b + t * dz - z]))
+                };
+                let near = rows.map(|row| (on(row), row)).filter(|((_, off), _)| *off < 0.7);
+                let ((t, _), row) = near.min_by(|a, b| a.0.1.total_cmp(&b.0.1))?;
+                let SideTrack { y, h, .. } = land.side_track(*row)?;
+                Some(y + (h - y) * t + 0.593)
+            };
+            let mut found = 0;
+            for [x, z, u, v] in rows.iter().step_by(3).copied() {
+                let long = js::hypot(&[u - x, v - z]);
+                for (t, q) in [(0., 0.), (0.5, 0.3), (0.5, -0.699), (0.5, 0.701), (1., 0.69), (0.2, 0.76), (0.7, 2.)] {
+                    let (x, z) = (mix(x, u, t) - (v - z) / long * q, mix(z, v, t) + (u - x) / long * q);
+                    let level = land.siding_level(x, z);
+                    assert_eq!(level.map(f64::to_bits), slow(x, z).map(f64::to_bits), "{key} {x} {z}");
+                    found += usize::from(level.is_some());
+                }
+            }
+            assert!(found > 50, "{key}: {found}");
         }
     }
 

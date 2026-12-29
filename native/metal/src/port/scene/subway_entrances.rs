@@ -29,9 +29,8 @@ use super::street_finish::{SIDEWALK, street_materials};
 use crate::geom::{Matrix4, Vector3, v3};
 use crate::lines::mix;
 use crate::js;
-use crate::material::{Mat, mat};
+use crate::material::{KeyMap, Mat, mat};
 use serde::Deserialize;
-use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::LazyLock;
 
@@ -76,8 +75,8 @@ static ENTRANCES: LazyLock<Vec<Entry>> =
         super::stations::house_doors_rest::settle(&mut all);
         all
     });
-static TILES: LazyLock<HashMap<Tile, Vec<&'static Entry>>> = LazyLock::new(|| {
-    let mut tiles = HashMap::<Tile, Vec<&'static Entry>>::new();
+static TILES: LazyLock<KeyMap<Tile, Vec<&'static Entry>>> = LazyLock::new(|| {
+    let mut tiles = KeyMap::<Tile, Vec<&'static Entry>>::default();
     for e in ENTRANCES.iter() {
         tiles.entry(tile(e.x, e.z)).or_default().push(e)
     }
