@@ -10158,6 +10158,8 @@
 {"id": "l54-gyooe-switch", "route": "K1", "dir": 1, "station": "가능", "view": "free", "world": [5795.0, 80.0, -20350.0, 5811.0, 57.0, -20385.0], "fov": 55, "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "교외선의 두 선로가 갈라지는 짧은 다리. 침목이 겹치지 않아야 한다. 셈한 자리, 그려 보지 않음"},
 {"id": "l54-decks-deokjeong", "route": "K1", "dir": 1, "station": "덕정", "view": "free", "world": [7340.0, 100.0, -31000.0, 7352.0, 83.0, -30925.0], "fov": 55, "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "덕정 대피선 밖의 측선 고가. 끊기거나 떠 있는 조각이 없어야 한다. 셈한 자리, 그려 보지 않음"},
 {"id": "l54-besidesigns-uijeongbu", "route": "K1", "dir": 1, "station": "의정부", "view": "free", "world": [6049.2, 52.5, -18954.0, 6051.6, 49.5, -18932.1], "fov": 55, "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "하행 출발신호기가 본선과 3.8 m 옆의 측선 사이 가운데에 서서 두 차체를 비켜야 한다. 셈한 자리, 그려 보지 않음"},
-{"id": "l54-besidesigns-cheonan", "route": "K1S", "dir": 1, "station": "천안", "view": "free", "world": [14890.6, 42.7, 83756.5, 14894.0, 39.8, 83734.7], "fov": 55, "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "상행 출발신호기가 본선과 그 옆 측선 사이에서 두 차체를 비켜야 한다. 셈한 자리, 그려 보지 않음"}
+{"id": "l54-besidesigns-cheonan", "route": "K1S", "dir": 1, "station": "천안", "view": "free", "world": [14890.6, 42.7, 83756.5, 14894.0, 39.8, 83734.7], "fov": 55, "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "상행 출발신호기가 본선과 그 옆 측선 사이에서 두 차체를 비켜야 한다. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-gauge-sinchang", "route": "K1S", "dir": 1, "station": "신창", "offset": -245, "view": "front", "time": "12:00", "tags": ["map", "l54"], "note": "신창 북쪽의 분기기에서 본선과 대피선 사이의 안쪽 레일이 곧고 궤간이 좁아지지 않는가. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-gauge-onyang", "route": "K1S", "dir": 1, "station": "온양온천", "offset": -217, "view": "front", "time": "12:00", "tags": ["map", "l54"], "note": "온양온천 북쪽의 분기기에서 본선과 대피선 사이의 안쪽 레일이 곧고 궤간이 좁아지지 않는가. 셈한 자리, 그려 보지 않음"}
 ]
 }
