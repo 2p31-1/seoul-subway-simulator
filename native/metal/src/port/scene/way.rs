@@ -33,6 +33,7 @@ use super::jungang::jungang_viaduct;
 use super::mapped_roads::{draw_mapped, in_trough, mapped_axes, mapped_bearer, mapped_cuts, mapped_edges, mapped_gap, mapped_points, on_map};
 use super::mountain_tunnel::{hill_bore, mountain_lining, mountain_portal, mountain_section};
 use super::namwirye::namwirye_approach;
+use super::cut_sides::{Sides, own_sides};
 use super::daebang::{RAMP, beside_the_hall, daebang_underpass, in_the_box};
 use super::far_walls::far_walls;
 use super::line1_lineside::line1_lineside;
@@ -2643,7 +2644,10 @@ fn mouth(b: &Batch, d: f64, narrow: bool, out: f64, under: f64, turned: bool, ow
     // Hold the ground over a mouth deeper than the front is high, between the
     // retaining walls and with the same coping.
     let (upper, crest) = (c.surface_level(d) - c.frame(d).y, h + 1.7);
-    if js::truthy(out) && under == f64::INFINITY && c.line.code.starts_with("K") && upper + 0.8 > crest {
+    // 어귀 앞이 트인 줄(cut_sides.rs)이면 옹벽이 없고 땅도 레일 아래로 내려와 있다. 땅의 표만 보고 세우면 쌍용의 아산 쪽
+    // 어귀에서처럼 받칠 흙이 없는 판이 9 m 넘게 솟는다.
+    let open = own_sides(c, d + out * 2.) == Some(Sides::Open);
+    if !open && js::truthy(out) && under == f64::INFINITY && c.line.code.starts_with("K") && upper + 0.8 > crest {
         let (l, r) = own.map_or_else(|| (outer_axis(c, d, -1.), outer_axis(c, d, 1.)), |x| (x, x));
         let (l, r) = (l - 2.83, r + 2.83);
         b.box_(Mat::CEMENT, d, (l + r) / 2., (crest + upper + 0.8) / 2., r - l + 0.38, upper + 0.8 - crest, 0.38, 0x958d82);

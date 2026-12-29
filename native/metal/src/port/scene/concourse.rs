@@ -2994,8 +2994,11 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let shut = opposite.map(|[_, r1]| [w0 - 0.2, r1 + 0.2]);
     // 사진대로 세우는 안쪽 승강기의 자리에는 광고와 노선도를 걸지 않는다.
     let shaft = super::stations::k4_gwacheon::inner_lift(code, id).map(|at| [gate + at - 1.3, gate + at + 1.3]);
+    // 충무로에서는 왼쪽 벽에만 선다.
+    let lone = super::stations::k4_centre::inner_lift(code, id).map(|at| [gate + at - 1.3, gate + at + 1.3]);
     let bare = |d: f64, half: f64, side: usize| {
-        bays[side].iter().all(|bay| d + half < bay.u || d - half > bay.v) && shut.iter().chain(&shaft).all(|&[u, v]| d + half < u || d - half > v)
+        bays[side].iter().all(|bay| d + half < bay.u || d - half > bay.v)
+            && shut.iter().chain(&shaft).chain(lone.iter().filter(|_| side == 0)).all(|&[u, v]| d + half < u || d - half > v)
     };
     // Walls with a black skirting and a stripe of the line colour.
     for (i, (x, s)) in [(left, 1.), (right, -1.)].into_iter().enumerate() {

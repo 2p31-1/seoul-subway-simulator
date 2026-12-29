@@ -6,6 +6,7 @@
 //! posters and patterns are our own.
 use super::exit_form::{Site, TINTED};
 use super::hall_fittings::print;
+use super::hall_walls::lift;
 use super::k1n_survey::{Face, Room as Walls, Spot};
 use super::k4_north::{charger, notices, office, relief};
 use super::k4_survey::{board, photo_booth};
@@ -133,6 +134,12 @@ pub fn walls(b: &Batch, id: &str, hall: &Hall, top: f64, runs: &[Vec<[f64; 2]>; 
         lilac(b, hall, top, &runs[0]);
     }
 }
+/// 충무로 대합실의 왼쪽 벽에서 개찰구 바로 안쪽에 서는 승강기의 가운데. 개찰구에서 잰다. 안쪽 대합실의 표지(29207)에 4호선과
+/// 3호선의 승강기가 따로 적혀 있고, 이 역의 승강기는 초록 유리와 스테인리스 틀의 상자로 개찰구 줄의 끝에 붙어 있다(34630).
+/// 34630이 개찰구의 어느 쪽인지, 어느 노선의 것인지는 사진으로 가리지 못했다. 벽과 거리는 추정이다.
+pub fn inner_lift(code: &str, id: &str) -> Option<f64> {
+    (!WEB_LOOK && (code, id) == ("K4", "423")).then_some(-2.4)
+}
 /// Called when the common hall stands.
 pub fn hall(b: &Batch, id: &str, upper: &Upper) {
     if WEB_LOOK || !b.course.line.code.starts_with("K4") || !matches!(id, "423" | "424" | "425" | "427" | "428" | "429") {
@@ -163,6 +170,11 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
             // 35922.
             if let Some(s) = walls.slot(Face::Right, -9., 3.) {
                 office(b, &s);
+            }
+            // 29207, 34630. 깊이는 추정이다.
+            if let Some(at) = inner_lift(&b.course.line.code, id) {
+                let hall = upper.hall;
+                lift(b, hall.gate + at, hall.left, 1., hall.y, [1.4, js::min(upper.top - hall.y, 3.)]);
             }
         }
         "424" => {
