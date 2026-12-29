@@ -12,7 +12,7 @@ use super::sidetrack_support::wire_fed;
 use super::geumjeong_links::{far_of, from_line_four, links};
 use super::other_lines::mate_roads;
 use super::turnout::{HEAD_WIDTH, junction, rail_centre};
-use super::verge::verge_land;
+use super::verge::{VergeLand, verge_land};
 use super::wayside::road_axes;
 use super::yongsan_north_yard::yongsan_north_axes;
 use crate::course::Course;
@@ -390,8 +390,37 @@ fn closest(c: &Course, i: i32, j: i32, reach: i32) -> f64 {
 }
 /// The course by its length, and the tile.
 type Tile = (u64, i32, i32, i32);
+/// 한 땅에서 찾은 이음들. 줄기와 옆 노선의 선형은 여러 장면이 함께 쓰는데, 숨기는 측선은 장면마다 다르다. 앞 장면의 이음이
+/// 남으면 레일이 두 벌이 되거나 빈다. 땅을 쥐고 있으므로 다른 땅이 같은 주소에 놓이지 않는다.
 #[derive(Default)]
-struct Tiles(Mutex<HashMap<Tile, Arc<Vec<Join>>>>);
+struct Found {
+    land: Option<Arc<VergeLand>>,
+    tiles: HashMap<Tile, Arc<Vec<Join>>>,
+}
+impl Found {
+    fn on(&self, land: &Arc<VergeLand>) -> bool {
+        self.land.as_ref().is_some_and(|l| Arc::ptr_eq(l, land))
+    }
+}
+#[derive(Default)]
+struct Tiles(Mutex<Found>);
+impl Tiles {
+    fn at(&self, land: &Arc<VergeLand>, id: Tile, find: impl FnOnce() -> Vec<Join>) -> Arc<Vec<Join>> {
+        let known = {
+            let found = self.0.lock().unwrap();
+            if found.on(land) { found.tiles.get(&id).cloned() } else { None }
+        };
+        known.unwrap_or_else(|| {
+            let list = Arc::new(find());
+            let mut found = self.0.lock().unwrap();
+            if !found.on(land) {
+                *found = Found { land: Some(land.clone()), tiles: HashMap::new() };
+            }
+            found.tiles.insert(id, list.clone());
+            list
+        })
+    }
+}
 
 /// Joins that touch the stretch from a to z. None before the land is loaded.
 pub fn joins_between(c: &Course, a: f64, z: f64) -> Vec<Join> {
@@ -422,12 +451,7 @@ fn joins_on(home: &Course, c: &Course, a: f64, z: f64) -> Vec<Join> {
                     continue;
                 }
                 seen.push(id);
-                let known = tiles.0.lock().unwrap().get(&id).cloned();
-                let list = known.unwrap_or_else(|| {
-                    let list = Arc::new(find(c, i, j, closest(c, i, j, id.3)));
-                    tiles.0.lock().unwrap().insert(id, list.clone());
-                    list
-                });
+                let list = tiles.at(&land, id, || find(c, i, j, closest(c, i, j, id.3)));
                 for join in list.iter() {
                     let [from, to] = span(join);
                     let same = |o: &Join| {
@@ -482,17 +506,16 @@ pub fn joins_beside(c: &Course, d: f64) -> Vec<f64> {
 }
 /// `joins_beside` in steps of 2 m, for things that stand close together.
 pub fn joins_around(c: &Course, d: f64) -> Vec<f64> {
-    type Seen = ((usize, u64, i64), Vec<f64>);
+    type Seen = ((usize, u64, i64), Arc<VergeLand>, Vec<f64>);
     thread_local!(static LAST: RefCell<Option<Seen>> = const { RefCell::new(None) });
     let cell = (d / 2.).floor();
     let id = (std::ptr::from_ref(c) as usize, c.length.to_bits(), cell as i64);
-    if let Some(known) = LAST.with_borrow(|last| last.as_ref().filter(|l| l.0 == id).map(|l| l.1.clone())) {
+    let Some(land) = verge_land(c) else { return joins_beside(c, cell * 2. + 1.) };
+    if let Some(known) = LAST.with_borrow(|last| last.as_ref().filter(|l| l.0 == id && Arc::ptr_eq(&l.1, &land)).map(|l| l.2.clone())) {
         return known;
     }
     let found = joins_beside(c, cell * 2. + 1.);
-    if verge_land(c).is_some() {
-        LAST.set(Some((id, found.clone())));
-    }
+    LAST.set(Some((id, land, found.clone())));
     found
 }
 /// 이음의 레일이 기준 선로의 레일보다 높은 만큼.
@@ -863,6 +886,55 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scene::verge::set_verge_land;
+    use crate::seoul::city;
+    use crate::seoul::network::{Database, make_departure};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// 줄기의 선형은 장면이 바뀌어도 그대로이고 땅만 새로 붙는다. 새 땅의 이음은 새 땅에서 찾고, 같은 땅에서는 한 번만 찾는다.
+    #[test]
+    fn joins_are_those_of_the_land_last_attached() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = make_departure(&data, "K1S", 0, 1., None, None, true);
+        let c = Course::new(&plan.line, 1., &tracks);
+        let at = c.stations.iter().find(|s| s.stop.name == "오산").unwrap().d + 1500.;
+        assert!(!c.tunnel(at) && c.line.shared);
+        // 이 장면의 땅이 본선에서 `x`만큼 옆에 놓는 이음 하나.
+        let attach = |x: f64| -> Arc<AtomicUsize> {
+            let asked = Arc::new(AtomicUsize::new(0));
+            let count = asked.clone();
+            let find = move |_: &Course, _: i32, _: i32, _: f64| {
+                count.fetch_add(1, Ordering::Relaxed);
+                let points = vec![[at - 40., x], [at, x], [at + 40., x]];
+                vec![Join { points, rise: [0.; 2], side: 1., merges: false, meets: [true; 2], wired: false, decks: vec![] }]
+            };
+            set_verge_land(&c, VergeLand {
+                planting_clear: Box::new(|_, _, _| true),
+                ground: None,
+                rail_pier_clear: None,
+                under: None,
+                water: None,
+                roof_at: None,
+                street: None,
+                yard: None,
+                joins: Some(Box::new(find)),
+                bores: None,
+            });
+            asked
+        };
+        let found = || joins_between(&c, at - 1., at + 1.).iter().map(|j| join_offset(j, at)).collect::<Vec<_>>();
+        let around = |x: f64| joins_around(&c, at).iter().any(|q| js::abs(q - x) < 1e-6);
+        let first = attach(31.);
+        assert_eq!(found(), [31.]);
+        let asked = first.load(Ordering::Relaxed);
+        assert_eq!(found(), [31.]);
+        assert_eq!(first.load(Ordering::Relaxed), asked, "같은 땅에서 다시 찾는다");
+        assert!(around(31.));
+        let second = attach(37.);
+        assert_eq!(found(), [37.], "앞 장면의 이음이 남았다");
+        assert_eq!(second.load(Ordering::Relaxed), asked);
+        assert!(around(37.) && !around(31.));
+    }
 
     /// 한 선로를 쓰다가 양쪽에서 갈라지면 분기기가 둘이고, 겹친 레일은 토막의 경계와 상관없이 같은 데서 빠진다.
     #[test]
