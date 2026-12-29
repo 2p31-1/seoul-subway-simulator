@@ -397,20 +397,12 @@ impl Moves {
         pass.draw(0..3, 0..1);
     }
 
-<<<<<<< /Volumes/SSD1/scratch/metal-parity/claude1/merge-ours
-    /// 마지막으로 그린 움직임. 0행이 아래쪽이다.
-||||||| /Volumes/SSD1/scratch/metal-parity/claude1/merge-base
-    /// 마지막으로 그린 움직임. 0행이 아래쪽이다. 확대기를 잇기 전에는 시험만 읽는다.
-    #[cfg_attr(not(test), allow(dead_code))]
-=======
     /// 마지막으로 그린 움직임을 읽는 면.
     pub fn view(&self) -> Option<&g::TextureView> {
         self.picture.as_ref().map(|p| &p.view)
     }
 
-    /// 마지막으로 그린 움직임. 0행이 아래쪽이다. 확대기를 잇기 전에는 시험만 읽는다.
-    #[cfg_attr(not(test), allow(dead_code))]
->>>>>>> /Volumes/SSD1/scratch/metal-parity/claude1/merge-theirs
+    /// 마지막으로 그린 움직임. 0행이 아래쪽이다.
     pub fn texture(&self) -> Option<&g::Texture> {
         self.picture.as_ref().map(|p| &p.texture)
     }

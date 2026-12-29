@@ -442,17 +442,11 @@ pub struct Renderer {
     /// 전등과 해처럼 빛나는 것이 화면의 흰색보다 몇 배까지 밝은지. 없으면 흰색까지만 그린다.
     pub peak: Option<f64>,
     /// 화면보다 작게 그린 그림을 MetalFX로 늘린다. `upscale::supported`일 때만 켠다.
-<<<<<<< /Volumes/SSD1/scratch/metal-parity/claude1/merge-ours
     pub upscale: Upscale,
     /// 시간 방식으로 한 변을 늘릴 수 있는 배율, `upscale::reach`의 값. 없으면 시간 방식 대신 공간 방식으로 늘린다.
     pub reach: Option<f64>,
-||||||| /Volumes/SSD1/scratch/metal-parity/claude1/merge-base
-    pub upscale: bool,
-=======
-    pub upscale: bool,
     /// 살갗의 빛 번짐을 색마다 달리한다. 화질 낮음에서는 듣지 않는다.
     pub skin: bool,
->>>>>>> /Volumes/SSD1/scratch/metal-parity/claude1/merge-theirs
     /// 거울로 삼을 바닥. 있으면 장면을 뒤집어 작게 한 번 더 그린다. 화질 낮음에서는 듣지 않는다.
     pub floor: Option<FloorPlane>,
     pub(super) planar: Option<Planar>,
@@ -790,15 +784,9 @@ impl Renderer {
             blank,
             film: None,
             peak: None,
-<<<<<<< /Volumes/SSD1/scratch/metal-parity/claude1/merge-ours
             upscale: Upscale::Off,
             reach: None,
-||||||| /Volumes/SSD1/scratch/metal-parity/claude1/merge-base
-            upscale: false,
-=======
-            upscale: false,
             skin: false,
->>>>>>> /Volumes/SSD1/scratch/metal-parity/claude1/merge-theirs
             floor: None,
             planar: None,
             shafts: false,
@@ -2638,21 +2626,15 @@ impl Renderer {
             self.drawing = inner;
             self.blocks.clear();
         }
-<<<<<<< /Volumes/SSD1/scratch/metal-parity/claude1/merge-ours
-        let follows = self.motion || gathers(&self.film);
-        if follows != self.moves.is_some() {
-            self.moves = follows.then(Moves::default);
-||||||| /Volumes/SSD1/scratch/metal-parity/claude1/merge-base
-        if self.motion != self.moves.is_some() {
-            self.moves = self.motion.then(Moves::default);
-=======
-        let blurs = self.blur && self.frame.high;
+        // 시간 방식은 흐린 앞 장을 쌓지 못하므로 그때는 흐리지 않는다.
+        let gathering = gathers(&self.film);
+        let blurs = self.blur && self.frame.high && !gathering;
         if blurs != self.smear.is_some() {
             self.smear = blurs.then(Blur::default);
         }
-        if (self.motion || blurs) != self.moves.is_some() {
-            self.moves = (self.motion || blurs).then(Moves::default);
->>>>>>> /Volumes/SSD1/scratch/metal-parity/claude1/merge-theirs
+        let follows = self.motion || blurs || gathering;
+        if follows != self.moves.is_some() {
+            self.moves = follows.then(Moves::default);
         }
         self.sync_surfaces();
         self.receive_photos(false);
@@ -2811,19 +2793,11 @@ impl Renderer {
                 (Some(air), Some(beam)) => self.shadows.get(&beam.map).map(|(_, map)| (air, beam, map)),
                 _ => None,
             };
-<<<<<<< /Volumes/SSD1/scratch/metal-parity/claude1/merge-ours
-            let scene = film.light(&mut self.gpu, &mut encoder, &self.frame, shine, air, glass);
-            if let Some(moves) = &mut self.moves {
-||||||| /Volumes/SSD1/scratch/metal-parity/claude1/merge-base
-            grown = film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, shine, air, glass, self.peak.unwrap_or(1.));
-            if let Some(moves) = &mut self.moves {
-=======
-            // 흐리려면 벡터가 먼저 있어야 하므로 `develop`이 함께 그린다.
+            // 흐리려면 벡터가 먼저 있어야 하므로 `light`가 함께 그린다.
             let smears = self.smear.is_some();
             let blur = self.moves.as_mut().zip(self.smear.as_mut()).map(|(moves, blur)| (moves, blur, &lens, self.cabin.as_ref()));
-            grown = film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, shine, air, blur, glass, self.peak.unwrap_or(1.));
+            let scene = film.light(&mut self.gpu, &mut encoder, &self.frame, shine, air, blur, glass);
             if let Some(moves) = self.moves.as_mut().filter(|_| !smears) {
->>>>>>> /Volumes/SSD1/scratch/metal-parity/claude1/merge-theirs
                 let stamp = self.gpu.stamp("움직임");
                 moves.draw(&self.gpu.device, &self.gpu.gate, stamp, &mut encoder, &film.flat_depth, film.size, &steady, nudge.unwrap_or_default());
             }

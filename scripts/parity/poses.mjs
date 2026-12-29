@@ -11,14 +11,8 @@ const keys=new Set(['id','tags','note','route','dir','station','offset','view','
 const settings={quality:['high','medium','low'],terrain:[true,false],roads:[true,false],cars:[true,false],passengers:[true,false]}
 settings.wipers=settings.skin=[true,false]
 settings.shade=settings.soft=settings.mirror=settings.hdr=settings.shafts=[true,false]
-<<<<<<< /Volumes/SSD1/scratch/metal-parity/claude1/merge-ours
-settings.upscale=['off','quality','speed','temporal']
-||||||| /Volumes/SSD1/scratch/metal-parity/claude1/merge-base
-settings.upscale=['off','quality','speed']
-=======
 settings.blur=[true,false]
-settings.upscale=['off','quality','speed']
->>>>>>> /Volumes/SSD1/scratch/metal-parity/claude1/merge-theirs
+settings.upscale=['off','quality','speed','temporal']
 /** Cars of Line 1 which can be chosen, as in native/metal/src/port/train/fleet.rs. */
 const lineOneCars=['312025','311047','5111','312014']
 /** The express of Line 9 has the stops of the line without the first one and

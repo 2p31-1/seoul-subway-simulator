@@ -727,7 +727,7 @@ impl Native {
         renderer.peak = peak;
         renderer.skin = skin;
         renderer.shafts = shafts;
-<<<<<<< /Volumes/SSD1/scratch/metal-parity/claude1/merge-ours
+        renderer.blur = blur;
         let mut made = draw(renderer, world, &game.sim, quality, &game.preferences, &self.upscale, step, &self.window);
         if self.steady {
             // More than any way to enlarge pictures puts together.
@@ -738,12 +738,6 @@ impl Native {
                 made = draw(renderer, world, &game.sim, quality, &game.preferences, &self.upscale, step, &self.window);
             }
         }
-||||||| /Volumes/SSD1/scratch/metal-parity/claude1/merge-base
-        let made = draw(renderer, world, &game.sim, quality, &game.preferences, &self.upscale, step, &self.window);
-=======
-        renderer.blur = blur;
-        let made = draw(renderer, world, &game.sim, quality, &game.preferences, &self.upscale, step, &self.window);
->>>>>>> /Volumes/SSD1/scratch/metal-parity/claude1/merge-theirs
         self.drawn += 1;
         if !game.preferences.debug {
             self.session.debug.clear();

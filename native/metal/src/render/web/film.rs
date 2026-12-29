@@ -223,76 +223,12 @@ impl Film {
     /// `shine`는 광택에 주변을 비출 때 있고, 바닥을 골라 따로 그렸으면 그 그림도 담는다. `glass`는 앞유리가 젖었을 때만 있다.
     /// `blur`는 움직임 흐림을 켰을 때만 있다.
     /// `air`는 빛줄기를 켰고 보일 때만 있다. `air`의 끝은 전조등의 그림자 지도다.
-<<<<<<< /Volumes/SSD1/scratch/metal-parity/claude1/merge-ours
+    #[expect(clippy::too_many_arguments)]
     pub fn light(
         &self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, shine: Option<(&Lens, Option<&Floor>)>,
-        air: Option<(&mut Shafts, &Beam, &g::TextureView)>, glass: Option<(&mut Windscreen, &Lens, &Drops)>,
+        air: Option<(&mut Shafts, &Beam, &g::TextureView)>, blur: Option<(&mut Moves, &mut Blur, &Lens, Option<&Cabin>)>,
+        glass: Option<(&mut Windscreen, &Lens, &Drops)>,
     ) -> g::TextureView {
-||||||| /Volumes/SSD1/scratch/metal-parity/claude1/merge-base
-    #[expect(clippy::too_many_arguments)]
-    pub fn develop(
-        &self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, near: f64, far: f64, shine: Option<(&Lens, Option<&Floor>)>,
-        air: Option<(&mut Shafts, &Beam, &g::TextureView)>, glass: Option<(&mut Windscreen, &Lens, &Drops)>, peak: f64,
-    ) -> Option<g::CommandBuffer> {
-        let (w, h) = (self.size[0] as f64, self.size[1] as f64);
-        let run = |gpu: &mut Gpu,
-                       encoder: &mut g::CommandEncoder,
-                       name: &str,
-                       values: &[(&str, &[f64])],
-                       textures: &[(&str, &g::TextureView, &g::Sampler)],
-                       view: &g::TextureView,
-                       format| {
-            let params = Params::film(name);
-            let shader = gpu
-                .shader(&params, "", 0, &FILM[name])
-                .unwrap_or_else(|e| panic!("{e}"));
-            let values: Values = values.iter().map(|(k, v)| (k.to_string(), v.to_vec())).collect();
-            gpu.fill(
-                encoder,
-                Fill {
-                    label: name,
-                    shader,
-                    shape: Shape::Quad,
-                    values: &values,
-                    textures,
-                    view,
-                    format,
-                },
-            );
-        };
-=======
-    #[expect(clippy::too_many_arguments)]
-    pub fn develop(
-        &self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, near: f64, far: f64, shine: Option<(&Lens, Option<&Floor>)>,
-        air: Option<(&mut Shafts, &Beam, &g::TextureView)>, blur: Option<(&mut Moves, &mut Blur, &Lens, Option<&Cabin>)>, glass: Option<(&mut Windscreen, &Lens, &Drops)>, peak: f64,
-    ) -> Option<g::CommandBuffer> {
-        let (w, h) = (self.size[0] as f64, self.size[1] as f64);
-        let run = |gpu: &mut Gpu,
-                       encoder: &mut g::CommandEncoder,
-                       name: &str,
-                       values: &[(&str, &[f64])],
-                       textures: &[(&str, &g::TextureView, &g::Sampler)],
-                       view: &g::TextureView,
-                       format| {
-            let params = Params::film(name);
-            let shader = gpu
-                .shader(&params, "", 0, &FILM[name])
-                .unwrap_or_else(|e| panic!("{e}"));
-            let values: Values = values.iter().map(|(k, v)| (k.to_string(), v.to_vec())).collect();
-            gpu.fill(
-                encoder,
-                Fill {
-                    label: name,
-                    shader,
-                    shape: Shape::Quad,
-                    values: &values,
-                    textures,
-                    view,
-                    format,
-                },
-            );
-        };
->>>>>>> /Volumes/SSD1/scratch/metal-parity/claude1/merge-theirs
         if frame.high || glass.is_some() || self.deep {
             let source = gpu.device.create_bind_group(&g::BindGroupDescriptor {
                 label: None,
@@ -338,7 +274,7 @@ impl Film {
         let scene = match (blur, &self.gloss) {
             (Some((moves, blur, lens, cabin)), Some(gloss)) => {
                 let stamp = gpu.stamp("움직임");
-                moves.draw(&gpu.device, &gpu.gate, stamp, encoder, &self.flat_depth, self.size, lens);
+                moves.draw(&gpu.device, &gpu.gate, stamp, encoder, &self.flat_depth, self.size, lens, [0.; 2]);
                 let out = if std::ptr::eq(scene, &self.scene) { &gloss.scene } else { &self.scene };
                 if blur.draw(gpu, encoder, scene, out, &self.flat_depth, moves, self.size, lens, cabin) { out } else { scene }
             }
