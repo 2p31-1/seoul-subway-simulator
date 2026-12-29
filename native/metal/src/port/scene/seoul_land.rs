@@ -2120,7 +2120,8 @@ impl SeoulLand {
         let beside_main = if lead { siding_leads::BESIDE } else { 2.3 };
         // 다리 끝이 이 장면의 본선에 붙기도 한다.
         let ground = |[x, z]: [f64; 2]| {
-            let main = || Some(self.envelope.adjacent(x, z)).filter(|p| p.distance < beside_main).map(|p| p.height);
+            let room = if siding_leads::aside_end([x, z]) { siding_leads::ASIDE_ROOM } else { beside_main };
+            let main = || Some(self.envelope.adjacent(x, z)).filter(|p| p.distance < room).map(|p| p.height);
             self.siding_level(x, z).or_else(main)
         };
         let seen = self.course.memo.peek(BridgeLevels::default);
@@ -2147,7 +2148,9 @@ impl SeoulLand {
                 return siding_leads::climb(t * long, long, stretch, [first, last], crest) - 0.593;
             }
             let rail = mix(first, last, t);
-            let rail = if lead { siding_leads::level(rail, self.envelope.adjacent(x, z), js::min(t, 1. - t) * long) } else { rail };
+            let inside = js::min(t, 1. - t) * long;
+            let rail = if lead { siding_leads::level(rail, self.envelope.adjacent(x, z), inside) } else { rail };
+            let rail = if group.aside(span.way) == Some(true) { siding_leads::aside_level(rail, self.envelope.adjacent(x, z), inside) } else { rail };
             rail - 0.593
         });
         let near = self.envelope.adjacent((x + u) / 2., (z + v) / 2.);
@@ -2479,7 +2482,15 @@ impl SeoulLand {
             }
             let (ex, ez) = if i == 0 { (x, z) } else { (u, v) };
             // Try either shoulder, then the narrower gap in a parallel yard.
-            let free = |q: f64, room: f64| self.mast_room(ex + normal.x * q, ez + normal.z * q, room);
+            // 구내의 표에는 옆 다리의 선로가 없다. 가능에서 의정부까지 교외선의 두 선로는 3.4 m까지 붙는다.
+            let off_decks = |x: f64, z: f64, room: f64| {
+                let mut near = cells(x, z, 20.).flat_map(super::siding_map::spans).filter(|s| !off_lane(s.row, x, z, room));
+                !near.any(|s| self.siding_bridge(s).is_some())
+            };
+            let free = |q: f64, room: f64| {
+                let (x, z) = (ex + normal.x * q, ez + normal.z * q);
+                self.mast_room(x, z, room) && (WEB_LOOK || !bridge || off_decks(x, z, room))
+            };
             // 끝나는 전차선은 멀리 선 전주의 긴 팔에라도 묶는다. 먼 거리는 추정이다.
             let far = [2.8, -2.8, 3.3, -3.3, 3.8, -3.8, 4.4, -4.4, 5., -5., 5.7, -5.7];
             let far = far.into_iter().filter(|_| last);

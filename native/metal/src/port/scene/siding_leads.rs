@@ -28,6 +28,43 @@ const PITCH: f64 = 25.;
 /// 받침 높이에서 양옆 보의 밑면까지.
 const UNDER: f64 = 0.9;
 
+/// 본선의 고가 옆에 따로 선 긴 고가: 지도에 적힌 두 끝과, 두 끝이 모두 본선 옆인가. 가능의 교외선 두 선로와 덕정의 대피선 밖
+/// 측선들이다. 250 m가 넘어 빠지면 그 끝에 이어진 짧은 다리도 높이를 알 길이 없어 함께 빠졌다. 가능에서는 본선과 같은 높이로
+/// 나란하다(사진 26459). 덕정도 같다고 본 것과, 본선에서 먼 곳을 곧게 이은 높이는 추정이다.
+const ASIDE: [([P2; 2], bool); 9] = [
+    ([[5122.1, -20760.5], [5766.7, -20511.9]], false),
+    ([[5124.1, -20756.1], [5763., -20510.4]], false),
+    ([[5763., -20510.4], [5981.3, -19392.]], true),
+    ([[5985.4, -19403.], [5817.5, -20366.3]], true),
+    ([[7345.6, -31104.1], [7318.6, -31389.1]], true),
+    ([[7354.7, -30902.3], [7392.9, -30490.7]], true),
+    ([[7400.3, -30441.], [7353.5, -30863.3]], true),
+    ([[7392.9, -30490.7], [7353.5, -30863.3]], true),
+    ([[7356.2, -31016.], [7409.3, -30413.9]], true),
+];
+/// 그 고가의 끝이 이보다 가까운 본선의 높이에 놓인다. 가능의 분기기는 본선에서 15.2 m다.
+pub const ASIDE_ROOM: f64 = 17.;
+
+fn same(p: P2, q: P2) -> bool {
+    js::hypot(&[p[0] - q[0], p[1] - q[1]]) < 0.05
+}
+/// 두 끝이 이것인 다리가 본선 옆에 따로 선 긴 고가이면, 두 끝이 모두 본선 옆인가.
+pub fn aside(ends: [P2; 2]) -> Option<bool> {
+    ASIDE.iter().find(|(own, _)| same(own[0], ends[0]) && same(own[1], ends[1])).map(|a| a.1)
+}
+/// 그런 고가의 끝인가.
+pub fn aside_end(p: P2) -> bool {
+    ASIDE.iter().any(|(own, _)| own.iter().any(|q| same(*q, p)))
+}
+/// `level`과 같되 `ASIDE_ROOM`까지 본선의 높이다.
+pub fn aside_level(rail: f64, near: Adjacent, inside: f64) -> f64 {
+    level(rail, Adjacent { distance: near.distance - (ASIDE_ROOM - BESIDE), height: near.height }, inside)
+}
+/// 이 자리의 `room` 안에 그런 고가가 있을 수 있는가. 굽은 고가는 두 끝의 네모에서 82 m까지 나간다.
+pub fn near_aside(x: f64, z: f64, room: f64) -> bool {
+    let within = |p: f64, a: f64, b: f64| p > js::min(a, b) - 90. - room && p < js::max(a, b) + 90. + room;
+    ASIDE.iter().any(|([[a, b], [u, v]], _)| within(x, *a, *u) && within(z, *b, *v))
+}
 /// 두 끝이 모두 인입선의 네모 안인가.
 pub fn is_lead(ends: [P2; 2]) -> bool {
     let within = |[x, z]: P2, [a, b, u, v]: [f64; 4]| (a..=u).contains(&x) && (b..=v).contains(&z);

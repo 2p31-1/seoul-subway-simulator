@@ -1,6 +1,6 @@
 //! 지도의 측선 가운데 `seoul-yards.bin`의 토막이 담지 못한 것: 다리, 막힌 끝, 전차선이 없는 선로.
 //! `scripts/seoul/sidings.py`가 OpenStreetMap에서 뽑는다. Map data © OpenStreetMap contributors, ODbL.
-use super::siding_leads::{around, crossing, is_lead};
+use super::siding_leads::{around, aside, crossing, is_lead, near_aside};
 use crate::js;
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -12,7 +12,7 @@ const BRIDGE: u16 = 4;
 const TUNNEL: u16 = 8;
 /// 첫 점과 마지막 점에 지도가 차막이를 적었는가.
 const STOPS: [u16; 2] = [128, 256];
-/// 이보다 긴 다리는 옆 선로의 것이 아니라 따로 그리는 고가다. 기지 인입선(`siding_leads`)만 다르다.
+/// 이보다 긴 다리는 옆 선로의 것이 아니라 따로 그리는 고가다. 기지 인입선과 본선 옆에 따로 선 고가(`siding_leads`)만 다르다.
 const LONGEST: f64 = 250.;
 /// `seoul-yards.bin`에도 든 짧은 다리의 두 끝(0.1 m): 남영 철교의 선로(OSM 380059556, scripts/seoul/yards.py의 `BRIDGES`). 1호선의
 /// 장면은 두 본선 사이의 이 선로를 구내의 토막으로만 그린다(`between_mains`). 여기서도 내면 본선이 없는 4호선의 장면에 두 벌이 놓인다.
@@ -114,7 +114,9 @@ static MAP: LazyLock<SidingMap> = LazyLock::new(|| {
             let inward = [(next[0] - at[0]) / length, (next[1] - at[1]) / length];
             out.ends.entry(cell(at, 250.)).or_default().push(End { at, inward, stop });
         }
-        if flags & BRIDGE != 0 && !IN_YARDS.contains(&[raw[0], raw[last]]) && (long(&points) <= LONGEST || kind != 0 && is_lead([points[0], points[last]])) {
+        let ends = [points[0], points[last]];
+        let kept = long(&points) <= LONGEST || kind != 0 && is_lead(ends) || aside(ends).is_some();
+        if flags & BRIDGE != 0 && !IN_YARDS.contains(&[raw[0], raw[last]]) && kept {
             decks.push(([raw[0], raw[last]], points.clone()));
         }
         if flags & NO_WIRE != 0 {
@@ -199,9 +201,14 @@ impl Bridges {
     }
     /// 기지 인입선의 긴 다리가 든 무리인가.
     pub fn lead(&self) -> bool {
-        (0..self.ways.len()).any(|w| self.long(w))
+        (0..self.ways.len()).any(|w| self.long(w) && self.aside(w).is_none())
     }
-    /// 인입선의 긴 다리인가. 그 무리의 짧은 다리는 본선과 잇는 건넘선이다.
+    /// 본선 옆에 따로 선 긴 고가이면, 두 끝이 모두 본선 옆인가.
+    pub fn aside(&self, way: usize) -> Option<bool> {
+        let line = self.line(way);
+        aside([line[0], line[line.len() - 1]])
+    }
+    /// 긴 다리인가. 인입선의 무리에서 짧은 다리는 본선과 잇는 건넘선이다.
     pub fn long(&self, way: usize) -> bool {
         self.length(way) > LONGEST
     }
@@ -277,9 +284,9 @@ pub fn bridges(group: usize) -> &'static Bridges {
 pub fn span_of(row: [f64; 4]) -> Option<&'static Span> {
     spans(cell([(row[0] + row[2]) / 2., (row[1] + row[3]) / 2.], 250.)).iter().find(|s| s.row == row)
 }
-/// 이 자리의 `room` 안을 기지 인입선의 다리가 지나는가.
+/// 이 자리의 `room` 안을 기지 인입선이나 본선 옆에 따로 선 긴 고가가 지나는가.
 pub fn on_lead(x: f64, z: f64, room: f64) -> bool {
-    if !around(x, z, room) {
+    if !around(x, z, room) && !near_aside(x, z, room) {
         return false;
     }
     let [(a, b), (u, v)] = [-1., 1.].map(|s| cell([x + s * (room + SPAN), z + s * (room + SPAN)], 250.));
@@ -370,7 +377,7 @@ mod tests {
     /// 평내의 여섯, 용문의 둘, 부발의 둘, 강매의 둘. 그 밑에는 나무를 심지 않는다.
     #[test]
     fn the_leads_of_the_depots_are_bridges() {
-        let count = MAP.bridges.iter().map(|g| (0..g.ways.len()).filter(|w| g.long(*w)).count()).sum::<usize>();
+        let count = MAP.bridges.iter().map(|g| (0..g.ways.len()).filter(|w| g.long(*w) && g.aside(*w).is_none()).count()).sum::<usize>();
         assert_eq!(count, 12);
         for (g, group) in MAP.bridges.iter().enumerate().filter(|(_, g)| g.lead()) {
             for w in (0..group.ways.len()).filter(|w| group.long(*w)) {
@@ -379,6 +386,26 @@ mod tests {
             }
         }
         assert!(!on_lead(22700., -9400., 3.));
+    }
+    /// 가능과 덕정의 긴 고가 아홉은 지도에 모두 있고, 거기에 이어진 짧은 다리와 한 무리다. 그 무리는 인입선의 것이 아니라 짧은
+    /// 다리도 그린다.
+    #[test]
+    fn the_long_decks_beside_the_mains_carry_the_short_ones() {
+        let (mut long, mut short) = (0, 0);
+        for g in &MAP.bridges {
+            let own: Vec<usize> = (0..g.ways.len()).filter(|w| g.aside(*w).is_some()).collect();
+            if own.is_empty() {
+                continue;
+            }
+            assert!(!g.lead());
+            long += own.len();
+            short += g.ways.len() - own.len();
+            for line in own.into_iter().map(|w| g.line(w)) {
+                assert!(line.iter().all(|[x, z]| on_lead(*x, *z, 1.)), "{:?}", line[0]);
+            }
+        }
+        println!("긴 고가 {long}, 이어진 짧은 다리 {short}");
+        assert!(long == 9 && short > 7, "{long} {short}");
     }
     /// 강매의 인입선은 지도의 두 본선이 지나는 자리를 모두 위로 넘는다.
     #[test]
