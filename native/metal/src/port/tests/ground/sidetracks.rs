@@ -219,6 +219,90 @@ fn the_high_speed_line_passes_over_asan() {
     }
 }
 
+/// 가능의 서쪽 벽과 정면은 교외선 고가와 지도의 길 사이에 선다. 바깥 고가의 상판과 레일의 자리, 고가의 기둥, 나란한 길에 역의
+/// 어느 것도 들지 않는다. 역 밑을 가로지르는 가능로의 토막은 보지 않는다.
+#[test]
+fn the_front_of_ganeung_stands_between_the_viaduct_and_the_street() {
+    use seoul_port::scene::station::Station;
+    let kit: Arc<Surfaces> = Surfaces::open();
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, land) = land("K1", dir);
+        let st = c.stations.iter().find(|s| &*s.stop.name == "가능").unwrap();
+        let built = super::Built::new(&Station::new(&c, &kit, st, &super::FILES.net).model);
+        let p = c.frame(st.d);
+        let (i, j) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
+        let cells: Vec<_> = (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b))).collect();
+        let decks: Vec<SideTrack> = cells.iter().flat_map(|cell| land.siding_bridges(*cell)).collect();
+        let b = Batch::new(&c, &kit, "");
+        cells.iter().for_each(|cell| land.sidetracks(&b, *cell));
+        let piers: Vec<[f64; 2]> = placed(&b.finish(), Mat::SEOUL_PIER).iter().map(|m| [m[3][0], m[3][2]]).collect();
+        // 선로와 나란한 길.
+        let along = |r: [f64; 4]| {
+            let (dx, dz) = (r[2] - r[0], r[3] - r[1]);
+            (dx * p.dx + dz * p.dz).abs() > 0.9 * dx.hypot(dz)
+        };
+        let streets: Vec<([f64; 4], f64)> =
+            cells.iter().flat_map(|cell| land.roads.corrected(*cell)).map(|id| &land.roads[id]).map(|r| ([r.x, r.z, r.u, r.v], r.width / 2.)).filter(|r| along(r.0)).collect();
+        // 선로를 따라 잰 거리, 두 본선의 가운데에서 `side` 쪽으로 잰 거리.
+        let (mut seen, mut near_street, mut near_pier, mut face) = (0, 0, 0, 0);
+        for d in (-202..=200).map(|k| st.d + dir * f64::from(k) * 0.5) {
+            let (p, sign, middle) = (c.frame(d), c.layout_sign(d), gap_at(&c, d) / 2.);
+            let across = |[x, z]: [f64; 2]| [(x - p.x) * p.dx + (z - p.z) * p.dz, ((z - p.z) * p.dx - (x - p.x) * p.dz) * sign - middle];
+            let outer = decks
+                .iter()
+                .filter_map(|t| {
+                    let ([a, u], [b, v]) = (across([t.x, t.z]), across([t.u, t.v]));
+                    let k = a / (a - b);
+                    (a * b <= 0. && a != b && (u + (v - u) * k).abs() < 30.).then_some(u + (v - u) * k)
+                })
+                .max_by(|a, b| a.abs().total_cmp(&b.abs()));
+            let Some(outer) = outer else { continue };
+            seen += 1;
+            let side = outer.signum();
+            let posts: Vec<f64> = piers.iter().map(|q| across(*q)).filter(|q| q[0].abs() <= 0.25 && q[1] * side > 7. && q[1].abs() < 25.).map(|q| q[1] * side).collect();
+            near_pier += posts.len();
+            let deck = outer.abs();
+            for [l, r] in built.at(&c, d) {
+                let [mut u, mut v] = [l, r].map(|q| (q[0] - middle) * side);
+                if u > v {
+                    std::mem::swap(&mut u, &mut v);
+                }
+                let (low, high) = (l[1].min(r[1]), l[1].max(r[1]));
+                let at = || format!("{dir:+} {:+.1} m: 옆 {u:.2}~{v:.2}, 높이 {low:.2}~{high:.2}", (d - st.d) * dir);
+                if v < deck - 2.45 {
+                    continue;
+                }
+                face += usize::from(u > deck + 2.45 && high > 2.9);
+                // 상판은 반너비가 2.45 m이고 레일 밑 1.49 m까지다. 기둥의 머리까지 비운다.
+                if u < deck + 2.45 && high > -2.11 && low < 4.5 {
+                    failed.push(format!("{} 상판 {deck:.2}", at()));
+                }
+                if posts.iter().any(|q| u < q + 0.75 && v > q - 0.75 && high > -4.5 && low < -2.75) {
+                    failed.push(format!("{} 고가의 기둥", at()));
+                }
+                for (r, half) in &streets {
+                    let ([a, x], [b, z]) = (across([r[0], r[1]]), across([r[2], r[3]]));
+                    if a * b > 0. || a == b {
+                        continue;
+                    }
+                    let q = (x + (z - x) * a / (a - b)) * side;
+                    if q < deck {
+                        continue;
+                    }
+                    near_street += 1;
+                    if u < q + half && v > q - half {
+                        failed.push(format!("{} 길 {q:.2}", at()));
+                    }
+                }
+            }
+        }
+        println!("{dir:+}: 본 자리 {seen}, 길 {near_street}, 고가의 기둥 {near_pier}, 높은 벽 {face}, 걸린 곳 {}", failed.len());
+        assert!(seen > 380 && near_street > 0 && near_pier > 8 && face > 280, "{dir:+}: {seen} {near_street} {near_pier} {face}");
+    }
+    assert!(failed.is_empty(), "{}곳 {:#?}", failed.len(), &failed[..failed.len().min(20)]);
+}
+
 #[test]
 fn side_tracks_lie_on_the_ground_and_join() {
     let kit: Arc<Surfaces> = Surfaces::open();

@@ -111,6 +111,7 @@ pub mod onyang_front;
 pub mod singil_front;
 pub mod songtan_front;
 pub mod gaebong_front;
+pub mod ganeung_front;
 pub mod hoeryong_stair;
 pub mod hwaseo_stairs;
 pub mod wolgye_exit;
