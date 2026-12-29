@@ -22,6 +22,8 @@ const CELLS: f64 = 2e6;
 const FAR: f64 = 450.;
 /// 같은 면으로 보는 높이의 차이.
 const SAME: f64 = 0.008;
+/// 비치는 판의 이만큼 밑에 붙은 판은 위의 판과 한 지붕이다. 위에서 보면 위의 판 위에 덧그려진다.
+const LINED: f64 = 0.1;
 /// 승강장 바닥에서 이 높이까지는 승강장의 등이 비춘다.
 const HEAD: f64 = 2.8;
 /// 한 장으로 이은 것은 승강장 바닥에서 이보다 높아야 지붕이다.
@@ -609,7 +611,7 @@ pub fn part_night(model: &mut Model, kit: &Surfaces, decks: &LitDecks) {
         // 멀리서만 보이는 꼴은 가까운 꼴과 높이가 조금 다르다.
         let slack = if d.range.is_some_and(|r| r.near > 0.) { 0.3 } else { SAME };
         if d.instances.is_empty() {
-            part_mesh(&l, d, slack, m.transparent);
+            part_mesh(&l, d, if m.transparent { slack.max(LINED) } else { slack }, m.transparent);
         } else if let Shape::Standard(g) = &d.shape
             && g.later.is_none()
         {
@@ -687,12 +689,12 @@ mod tests {
         }
     }
 
-    /// 비치는 지붕은 그리는 차례를 바꾸지 않는다.
+    /// 비치는 지붕은 그리는 차례를 바꾸지 않고, 바로 밑에 붙은 판은 지붕과 함께 어두워진다.
     #[test]
     fn a_clear_roof_keeps_its_order() {
         let b = batch();
         let key = b.kit.set("night-shell-test", Material { transparent: true, opacity: 0.6, ..Material::standard() });
-        for y in [5.14, 5.] {
+        for y in [5.14, 5.11, 5.] {
             b.sweep(key, 480., 520., &[P(2., y), P(10., y)], 0xffffff_u32, 1., 3.2);
         }
         let (decks, kit) = (decks(&b), b.kit.clone());
@@ -704,10 +706,10 @@ mod tests {
         let d = &model.draws[0];
         let Shape::Standard(after) = &d.shape else { panic!("다른 형상") };
         assert_eq!(old, after.indices);
-        let (night, half) = (d.night.as_ref().expect("갈리지 않음"), old.len() as u32 / 2);
+        let (night, layer) = (d.night.as_ref().expect("갈리지 않음"), old.len() as u32 / 3);
         assert!(night.ordered && night.outside.is_empty() && night.rising.len() == 1);
-        assert_eq!(night.rising[0].parts[..], [part([0, half], [0, 1])]);
-        assert_eq!(night.inside[..], [part([half, 2 * half], [0, 1])]);
+        assert_eq!(night.rising[0].parts[..], [part([0, 2 * layer], [0, 1])]);
+        assert_eq!(night.inside[..], [part([2 * layer, 3 * layer], [0, 1])]);
         assert!((night.rising[0].from - 1.1 - HALL).abs() < 1e-3);
     }
 
