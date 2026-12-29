@@ -6,7 +6,7 @@ use seoul_port::model::Model;
 use seoul_port::scene::daebang::underpass_roof;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::{Land, SideTrack, Surface};
-use seoul_port::scene::way::side_roads;
+use seoul_port::scene::way::{gap_at, side_roads};
 use seoul_port::scene::wayside::cross_section;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -215,19 +215,32 @@ fn no_side_track_doubles_a_loop() {
             });
             at.into_iter().fold(0., f64::max)
         };
-        let (mut left, mut twice) = (0., vec![]);
+        // 옆 선로가 없는 곳의 `side_roads`는 달리는 상행 자체를 준다. 상행의 축에서 시작해 벌어지며 떠나는 칸은 그 위에 한 번
+        // 더 놓인 것이 아니라 분기의 첫 칸이다(남영 북쪽의 OSM 309151503, 496108972). 나란한 칸은 양 끝의 거리가 비슷하다.
+        let leaves = |[x, z, u, v]: [f64; 4], near: f64| {
+            let [a, b] = [[x, z], [u, v]].map(|[x, z]| {
+                let (d, q) = cross_section(&c, x, z, near);
+                let others = side_roads(&c, d).filter(|x| x.abs() > 0.1 && (x - gap_at(&c, d)).abs() > 0.1);
+                (others.map(|x| (x - q).abs()).fold(f64::INFINITY, f64::min), (gap_at(&c, d) - q).abs())
+            });
+            let clear = a.0 > 3. && b.0 > 3.;
+            clear && a.1.min(b.1) < 0.3 && a.1.max(b.1) > 0.8
+        };
+        let (mut left, mut twice, mut leads) = (0., vec![], vec![]);
         for (cell, near) in cells {
             for row in land.data.yards.get(&cell).into_iter().flatten() {
                 left += if off(*row, near) < 1.5 { (row[2] - row[0]).hypot(row[3] - row[1]) } else { 0. };
             }
             for t in land.background_tracks(cell) {
                 let level = c.frame(cross_section(&c, t.x, t.z, near).0).y;
-                if (t.y + 0.593 - level).abs() < 1.5 && off([t.x, t.z, t.u, t.v], near) < 1.5 {
-                    twice.push([t.x, t.z, (t.u - t.x).hypot(t.v - t.z)].map(f64::round));
+                let row = [t.x, t.z, t.u, t.v];
+                if (t.y + 0.593 - level).abs() < 1.5 && off(row, near) < 1.5 {
+                    let list = if leaves(row, near) { &mut leads } else { &mut twice };
+                    list.push([t.x, t.z, (t.u - t.x).hypot(t.v - t.z)].map(f64::round));
                 }
             }
         }
-        println!("{key}: 부본선 위의 지도 조각 {left:.0} m, 그 가운데 그려진 것 {}칸 {:?}", twice.len(), &twice[..twice.len().min(12)]);
+        println!("{key}: 부본선 위의 지도 조각 {left:.0} m, 그 가운데 그려진 것 {}칸 {:?}, 상행에서 갈라지는 첫 칸 {leads:?}", twice.len(), &twice[..twice.len().min(12)]);
         assert!(left > 500., "{key}: 견줄 조각이 없다");
         if !twice.is_empty() {
             failed.push(format!("{key} {}", twice.len()));
