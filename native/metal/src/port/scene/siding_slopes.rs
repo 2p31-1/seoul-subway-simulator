@@ -20,6 +20,9 @@ const OVER: f64 = 0.34;
 const RUN: f64 = 1.5;
 /// 이보다 높으면 옹벽으로 받친다.
 const HIGH: f64 = 3.;
+/// 비탈은 이보다 길게 이어질 때만 둔다. 칸마다 따로 고르면 높이가 문턱을 넘나드는 곳에서 한두 칸만 옹벽 사이로 튀어나온다(수원 북쪽의
+/// 서쪽 바깥 측선, 29 m). 한 칸은 20 m를 넘지 않으므로 두 칸은 언제나 이보다 짧다. 추정.
+const LEAST: f64 = 40.;
 /// 윗변과 밑변의 비를 이만큼씩 나누어 모양을 돌려쓴다.
 const STEPS: usize = 32;
 
@@ -87,7 +90,7 @@ pub fn draw_end(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surface, [x, z]:
         return false;
     }
     let [u, v] = point(BEYOND, 0.);
-    if !draw_bank(b, ground, [x, z, u, v], y, y, clear, [Edge::Mound; 2]) {
+    if !draw_bank(b, ground, [x, z, u, v], y, y, clear, &|sides| sides, [Edge::Mound; 2]) {
         draw_sidetrack_bed(b, paving, ground, [x, z, u, v], y, y, false, [Edge::Mound; 2]);
     }
     let [cx, cz] = point(BEYOND + long / 2., 0.);
@@ -102,21 +105,60 @@ fn spread(high: f64) -> (usize, f64) {
     (n as usize, TOP * STEPS as f64 / n)
 }
 
-/// 선로 한 칸을 자갈 둑 위에 놓는다. 땅에 바로 놓이거나, 너무 높거나, 비탈이 설 자리가 양쪽에 다 없으면
-/// 그리지 않고 거짓을 돌려준다. `clear`는 그 자리에 그 높이의 흙이 있어도 되는가이다.
-pub fn draw_bank(b: &Batch, ground: &dyn Surface, row: [f64; 4], y: f64, h: f64, clear: &dyn Fn(f64, f64, f64) -> bool, edges: [Edge; 2]) -> bool {
+/// 지도의 측선 칸들과, 칸마다 비탈이 설 수 있는 쪽. 왼쪽이 1, 오른쪽이 2이고, 칸의 첫 점에서 끝 점을 본 것이다.
+pub struct Beds<'a> {
+    /// 이 점에 닿는 칸들.
+    pub joined: &'a dyn Fn([f64; 2]) -> Vec<[f64; 4]>,
+    pub sides: &'a dyn Fn([f64; 4]) -> usize,
+}
+impl Beds<'_> {
+    /// `last` 칸에서 `at`을 지나 나갈 때 `side` 쪽의 비탈이 더 이어지는 길이. `left`를 넘으면 더 보지 않는다.
+    fn onward(&self, last: [f64; 4], at: [f64; 2], side: usize, left: f64) -> f64 {
+        if left <= 0. {
+            return 0.;
+        }
+        let rows = (self.joined)(at);
+        // 막힌 끝은 `draw_end`가 비탈로 닫는다.
+        if rows.iter().all(|row| *row == last) {
+            return left;
+        }
+        let on = rows.into_iter().filter(|row| *row != last).map(|row| {
+            let [from, to] = [[row[0], row[1]], [row[2], row[3]]];
+            let (own, next) = if from == at { (side, to) } else { (3 - side, from) };
+            let long = js::hypot(&[row[2] - row[0], row[3] - row[1]]);
+            if long < 0.01 || (self.sides)(row) & own == 0 {
+                return 0.;
+            }
+            long + self.onward(row, next, side, left - long)
+        });
+        on.fold(0., js::max)
+    }
+    /// `sides` 가운데 비탈이 `LEAST`보다 길게 이어지는 쪽. `part`는 칸에서 이 비탈이 차지하는 몫이다.
+    pub fn lasting(&self, row: [f64; 4], [from, to]: [f64; 2], sides: usize) -> usize {
+        let long = js::hypot(&[row[2] - row[0], row[3] - row[1]]) * (to - from);
+        let lasts = |side: usize| {
+            let ahead = if to == 1. { self.onward(row, [row[2], row[3]], side, LEAST - long) } else { 0. };
+            let behind = if from == 0. { self.onward(row, [row[0], row[1]], 3 - side, LEAST - long) } else { 0. };
+            long + ahead + behind >= LEAST
+        };
+        [1, 2].into_iter().filter(|side| sides & side != 0 && lasts(*side)).sum()
+    }
+}
+
+/// 자갈 둑의 밑변, 그 높이와 넓은 밑변의 반너비, 비탈이 설 수 있는 쪽. 땅에 바로 놓이거나 너무 높으면 없다.
+fn bank_of(ground: &dyn Surface, row: [f64; 4], y: f64, h: f64, clear: &dyn Fn(f64, f64, f64) -> bool) -> Option<(Matrix4, f64, f64, usize)> {
     let tall = bed_of(ground, row, y, h, WIDTH).elements[5];
     if tall <= 1.25 || tall - UNDER > HIGH {
-        return false;
+        return None;
     }
     // 넓은 밑변이 기운 땅에서도 뜨지 않게 그 너비로 다시 잰다.
     let (_, wide) = spread(tall - UNDER);
-    let mut bed = bed_of(ground, row, y, h, wide * 2.);
+    let bed = bed_of(ground, row, y, h, wide * 2.);
     let high = bed.elements[5] - UNDER;
     if high > HIGH * 1.4 {
-        return false;
+        return None;
     }
-    let (n, half) = spread(high);
+    let (_, half) = spread(high);
     let [x, z, u, v] = row;
     let length = js::hypot(&[u - x, v - z]);
     let (nx, nz) = ((v - z) / length, -(u - x) / length);
@@ -129,10 +171,23 @@ pub fn draw_bank(b: &Batch, ground: &dyn Surface, row: [f64; 4], y: f64, h: f64,
             })
         })
     };
-    let sides = usize::from(fits(-1.)) + 2 * usize::from(fits(1.));
+    Some((bed, high, wide, usize::from(fits(-1.)) + 2 * usize::from(fits(1.))))
+}
+/// 이 칸에서 비탈이 설 수 있는 쪽. 이웃한 칸은 보지 않는다.
+pub fn bank_sides(ground: &dyn Surface, row: [f64; 4], y: f64, h: f64, clear: &dyn Fn(f64, f64, f64) -> bool) -> usize {
+    bank_of(ground, row, y, h, clear).map_or(0, |bank| bank.3)
+}
+/// 선로 한 칸을 자갈 둑 위에 놓는다. 땅에 바로 놓이거나, 너무 높거나, 비탈이 설 자리가 양쪽에 다 없으면
+/// 그리지 않고 거짓을 돌려준다. `clear`는 그 자리에 그 높이의 흙이 있어도 되는가이고, `keep`은 설 수 있는 쪽 가운데 둘 쪽을
+/// 고른다.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_bank(b: &Batch, ground: &dyn Surface, row: [f64; 4], y: f64, h: f64, clear: &dyn Fn(f64, f64, f64) -> bool, keep: &dyn Fn(usize) -> usize, edges: [Edge; 2]) -> bool {
+    let Some((mut bed, high, wide, sides)) = bank_of(ground, row, y, h, clear) else { return false };
+    let sides = if sides == 0 { 0 } else { keep(sides) };
     if sides == 0 {
         return false;
     }
+    let (n, half) = spread(high);
     let mut top = bed_of(ground, row, y, h, STONE_WIDTH);
     top.elements[5] = 0.61;
     top.elements[13] = (y + h) / 2. + 0.035;
@@ -165,6 +220,30 @@ mod tests {
                 assert!((reach(-1.) - want(sides & 1 != 0)).abs() < 1e-3 && (reach(1.) - want(sides & 2 != 0)).abs() < 1e-3);
             }
         }
+    }
+    /// 한두 칸짜리 비탈은 두지 않고, 길게 이어지는 것은 그대로 둔다. 칸이 거꾸로 적혀 있어도 같은 쪽을 따라간다.
+    #[test]
+    fn a_bank_goes_on_for_more_than_two_pieces() {
+        // 15 m 칸 여섯. 셋째와 넷째는 지도에 거꾸로 적혀 있다.
+        let row = |i: usize| {
+            let [a, b] = [i as f64 * 15., (i + 1) as f64 * 15.];
+            if i == 2 || i == 3 { [b, 0., a, 0.] } else { [a, 0., b, 0.] }
+        };
+        let turned = |i: usize, side: usize| if i == 2 || i == 3 { 3 - side } else { side };
+        // 오른쪽에 비탈이 설 수 있는 칸들에서, 비탈이 남는 칸.
+        let left = |open: &[usize]| -> Vec<usize> {
+            let joined = |at: [f64; 2]| (0..6).map(row).filter(|r| [r[0], r[1]] == at || [r[2], r[3]] == at).collect::<Vec<_>>();
+            let sides = |r: [f64; 4]| (0..6).find(|i| row(*i) == r && open.contains(i)).map_or(0, |i| turned(i, 2));
+            let beds = Beds { joined: &joined, sides: &sides };
+            open.iter().copied().filter(|i| beds.lasting(row(*i), [0., 1.], sides(row(*i))) == turned(*i, 2)).collect()
+        };
+        assert_eq!(left(&[2]), [0; 0]);
+        assert_eq!(left(&[2, 3]), [0; 0]);
+        assert_eq!(left(&[1, 2, 3]), [1, 2, 3]);
+        assert_eq!(left(&[1, 3, 4]), [0; 0]);
+        // 막힌 끝은 비탈로 닫히므로 짧아도 둔다.
+        assert_eq!(left(&[0]), [0]);
+        assert_eq!(left(&[4, 5]), [4, 5]);
     }
     /// 막힌 끝의 비탈은 위에서 자갈의 너비로 시작해 바깥으로만 내려가고, 면이 모두 밖을 본다.
     #[test]

@@ -74,7 +74,7 @@ use super::siding_floor::draw_floors;
 use super::siding_leads;
 use super::siding_forks::{self, Road as SidingRoad, draw_fork};
 use super::{catenary::supports_on, catenary_types::{SupportType, support_type}, gyeongbu_masts::tall_beams, road_rail::off_the_road};
-use super::siding_slopes::{draw_bank, draw_end};
+use super::siding_slopes::{Beds, bank_sides, draw_bank, draw_end};
 use super::yard_joins::{Join, Piece, YardMap, led_on, loose_ends, on_course, yard_joins};
 use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
@@ -1498,6 +1498,8 @@ pub struct SeoulLand {
     /// The tracks of the Yongsan junction by squares of 8 m, and whether solid walls carry them there.
     junction: HashMap<Cell, Vec<(YongsanPoint, bool)>>,
     levels: SidetrackLevels,
+    /// 측선 칸마다 비탈이 설 수 있는 쪽. 이웃한 칸들이 거듭 묻는다.
+    banks: Mutex<HashMap<[u64; 4], usize>>,
     roofs: OnceLock<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
     covers: OnceLock<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
     /// 계단 구멍을 낸 출구와 그 구멍의 뒤끝.
@@ -1584,6 +1586,7 @@ impl SeoulLand {
             grade,
             junction,
             levels: SidetrackLevels::default(),
+            banks: Mutex::default(),
             roofs: OnceLock::new(),
             covers: OnceLock::new(),
             dug: HashMap::new(),
@@ -2356,6 +2359,25 @@ impl SeoulLand {
             siding_leads::draw_pier(b, &PAVING, [x, z], [(x - a) / long, (z - c) / long], y, self.surface.ground(x, z));
         }
     }
+    /// 위를 지나는 굴의 지붕. 이 조각의 받침은 거기까지만 내려간다.
+    fn roof_under(&self, [x, z, u, v]: [f64; 4], y: f64, h: f64) -> Option<f64> {
+        let roof = if self.course.track.han.is_some() && y > 25. { underpass_roof((x + u) / 2., (z + v) / 2.) } else { None };
+        roof.or_else(|| super::byeongjeom_dive::roof_under(&self.course, [x, z, u, v], js::min(y, h)))
+    }
+    /// 지도의 측선 한 칸에 비탈이 설 수 있는 쪽. 다른 선로의 위를 건너는 칸은 옹벽이 받친다.
+    fn bank_sides(&self, map: [f64; 4]) -> usize {
+        let key = map.map(f64::to_bits);
+        if let Some(known) = self.banks.lock().unwrap().get(&key) {
+            return *known;
+        }
+        let sides = self.side_track(map).map_or(0, |SideTrack { x, z, u, v, y, h }| {
+            let row = [x, z, u, v];
+            let over = self.roof_under(row, y, h).is_some() || self.bed_parts(row, y, h).iter().any(|part| part.1.is_some());
+            if over { 0 } else { bank_sides(&self.surface, row, y, h, &|x, z, level| self.open_to_bank(x, z, level)) }
+        });
+        self.banks.lock().unwrap().insert(key, sides);
+        sides
+    }
     /// `map`: 지도의 조각. 옮겨 그리는 조각의 이웃은 지도의 자리로 찾는다.
     /// `bridge`: 밑을 채우지 않고 바닥판과 양옆의 보로 받친다.
     fn sidetrack(&self, b: &Batch, map: [f64; 4], SideTrack { x, z, u, v, y, h }: SideTrack, bridge: bool) {
@@ -2372,8 +2394,7 @@ impl SeoulLand {
             p.add_scaled_vector(dir, t).add_scaled_vector(normal, q);
             b.add(&PAVING, key, Matrix4::new().compose(p, turn, size), color);
         };
-        let roof = if self.course.track.han.is_some() && y > 25. { underpass_roof(cx, cz) } else { None };
-        let roof = roof.or_else(|| super::byeongjeom_dive::roof_under(&self.course, [x, z, u, v], js::min(y, h)));
+        let roof = self.roof_under([x, z, u, v], y, h);
         let part = |t: f64| (mix(x, u, t), mix(z, v, t), mix(y, h, t));
         // 5 m 안에 나란한 선로가 있으면 둔덕 없이 자갈이 이어진다(병점기지 56049, 56054, 신내기지 20925).
         let edges = [-1., 1.].map(|side| {
@@ -2393,12 +2414,14 @@ impl SeoulLand {
             Some(roof) => draw_sidetrack_bed(b, &PAVING, &move |_: f64, _: f64| roof, [x, z, u, v], y, h, true, edges),
             // 다른 선로의 위를 건너는 토막만 받침을 그 선로의 지붕까지 내린다.
             None => {
+                let joined = |at: [f64; 2]| joined(&self.data.yards, at[0], at[1]).copied().collect::<Vec<_>>();
+                let beds = Beds { joined: &joined, sides: &|row| self.bank_sides(row) };
                 for ([s, t], roof) in self.bed_parts([x, z, u, v], y, h) {
                     let ((x, z, y), (u, v, h)) = (part(s), part(t));
                     if !WEB_LOOK && roof.is_none() {
                         draw_floors(b, [x, z, u, v], y, h, &|x, z| self.surface.ground(x, z), &|x, z, level| self.open_to_bank(x, z, level));
                     }
-                    if !WEB_LOOK && roof.is_none() && draw_bank(b, &self.surface, [x, z, u, v], y, h, &|x, z, level| self.open_to_bank(x, z, level), edges) {
+                    if !WEB_LOOK && roof.is_none() && draw_bank(b, &self.surface, [x, z, u, v], y, h, &|x, z, level| self.open_to_bank(x, z, level), &|sides| beds.lasting(map, [s, t], sides), edges) {
                         continue;
                     }
                     let ground = |a: f64, b: f64| roof.map_or_else(|| self.surface.ground(a, b), |roof| js::max(roof, self.surface.ground(a, b)));

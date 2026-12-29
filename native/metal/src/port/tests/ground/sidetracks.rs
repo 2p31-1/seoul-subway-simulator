@@ -27,6 +27,33 @@ fn middle(m: &Columns) -> [i64; 2] {
     [0, 2].map(|k| (m[3][k] * 50.).round() as i64)
 }
 
+/// 수원 북쪽의 서쪽 바깥 측선에서는 두 칸만 비탈의 높이 안에 들어, 옹벽 사이로 흙판처럼 튀어나왔다. 여주역 앞에 길게 이어지는
+/// 비탈은 그대로 있다.
+#[test]
+fn no_bank_stands_alone_north_of_suwon() {
+    let kit: Arc<Surfaces> = Surfaces::open();
+    let slopes = |c: &Arc<Course>, land: &SeoulLand, cell: (i32, i32)| {
+        let b = Batch::new(c, &kit, "");
+        land.sidetracks(&b, cell);
+        placed(&b.finish(), mat("yard-slope"))
+    };
+    for dir in [1., -1.] {
+        let (c, land) = land("K1S", dir);
+        let found = slopes(&c, &land, (6, 131));
+        for [x, z] in [[1741., 32923.1], [1745.85, 32936.95]] {
+            assert!(land.background_tracks((6, 131)).iter().any(|t| ((t.x + t.u) / 2. - x).hypot((t.z + t.v) / 2. - z) < 0.2), "{dir}: 측선이 없다");
+            let on = found.iter().filter(|m| (m[3][0] - x).hypot(m[3][2] - z) < 0.5).count();
+            assert_eq!(on, 0, "{dir}: {x} {z}");
+        }
+    }
+    let (c, land) = land("Kh", 1.);
+    let p = c.frame(c.stations.last().unwrap().d);
+    let (i, j) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
+    let cells = (i - 2..=i + 2).flat_map(|a| (j - 2..=j + 2).map(move |b| (a, b)));
+    let long: usize = cells.map(|cell| slopes(&c, &land, cell).len()).sum();
+    assert!(long >= 3, "여주역 앞의 비탈 {long}칸");
+}
+
 #[test]
 fn side_tracks_lie_on_the_ground_and_join() {
     let kit: Arc<Surfaces> = Surfaces::open();
