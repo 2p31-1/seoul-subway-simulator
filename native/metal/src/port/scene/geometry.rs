@@ -190,6 +190,9 @@ pub struct Batch {
     pub fittings: RefCell<Option<Vec<[f64; 4]>>>,
     /// Ballast laid so far, to find where two roads share it.
     pub(super) beds: RefCell<Vec<super::ballast::Bed>>,
+    /// The ties of the roads of Line 1, by the bits of the distance: the roads of a section lay theirs at the
+    /// same ones. See `way::known_ties`.
+    pub(super) ties: RefCell<std::collections::HashMap<u64, Arc<super::way::TieGroups>>>,
     /// Trees of solid models, drawn together at the end.
     pub(super) stands: RefCell<Vec<super::avenue_trees::Stand>>,
     /// Where the stop displays of the trains on the other roads stand: distance,
@@ -278,6 +281,7 @@ impl Batch {
             lamps: RefCell::default(),
             fittings: RefCell::default(),
             beds: RefCell::default(),
+            ties: RefCell::default(),
             stands: RefCell::default(),
             streets: None,
             part: false,

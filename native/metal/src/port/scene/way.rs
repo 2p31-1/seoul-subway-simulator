@@ -1008,7 +1008,7 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
                 return;
             }
             // 줄기에서 갈라지는 다른 노선의 선로도 침목이 겹칠 만큼 가까운 동안은 그 묶음의 긴 침목에 놓인다.
-            if axis.is_some() && concrete && stone && let Some(ties) = joining_ties(c, d, x) {
+            if axis.is_some() && concrete && stone && let Some(ties) = joining_ties(b, d, x) {
                 if let Some([from, long]) = ties {
                     line_one_sleeper(b, d, from, long, g);
                 }
@@ -1018,8 +1018,8 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
             let along = axis.is_none() && !single && lead.is_none() && c.line.shared && c.line.code.starts_with("K1");
             if along && concrete && stone && mapped_bearer(c, d, x).is_none() {
                 let which = if siding == 0 { usize::from(second) } else { 1 + usize::from(siding) };
-                if let Some([from, long]) = trunk_ties(c, d)[which].1 {
-                    line_one_sleeper(b, d, from, if long == 0. { crossing_bearer(c, d, x) } else { long }, g);
+                if let Some([from, long]) = trunk_ties(b, d)[which].1 {
+                    line_one_sleeper(b, d, from, if long == 0. { crossing_bearer(b, d, x) } else { long }, g);
                 }
                 return;
             }
@@ -1062,7 +1062,7 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
             }
             let extra = if js::abs(spread) < 2.47 { spread } else { 0. };
             if concrete && stone {
-                let extra = if extra == 0. { crossing_bearer(c, d, x) } else { extra };
+                let extra = if extra == 0. { crossing_bearer(b, d, x) } else { extra };
                 return line_one_sleeper(b, d, x, extra, g);
             }
             if t.code == "Kk" && extra == 0. {
@@ -3914,10 +3914,10 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
             let sleeper = if unlisted { askew::true_sleeper } else { askew::sleeper };
             interval(a, z, 0.625, &mut |d, _| {
                 let (at, x) = (js::max(from, js::min(to, d)), axis(d));
-                let ties = trunk_ties(c, at).into_iter().find(|(road, _)| js::abs(road - x) <= 0.02).map_or(Some([x, 0.]), |(_, ties)| ties);
+                let ties = trunk_ties(b, at).into_iter().find(|(road, _)| js::abs(road - x) <= 0.02).map_or(Some([x, 0.]), |(_, ties)| ties);
                 // 가까운 다른 선로의 긴 침목이 이 선로도 받친다.
                 let Some([start, long]) = ties else { return };
-                let long = if long == 0. { crossing_bearer(c, at, x) } else { long };
+                let long = if long == 0. { crossing_bearer(b, at, x) } else { long };
                 if long == 0. { sleeper(b, a, z, d, &axis, 0.751) } else { line_one_sleeper(b, d, start, long, 0.751) }
             }, 0.);
             // 받침이 묶음의 밖에 있을 수 있어 끝에서 자르지 않은 자리를 준다.
@@ -3943,7 +3943,7 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
         lay(&[2, 3]);
         // 본선 옆에 따로 놓는 선로의 침목. 본선이나 광명셔틀과 겹칠 만큼 가까운 동안은 그 묶음의 긴 침목에 놓인다.
         let tied = |axis: &dyn Fn(f64) -> f64, joined: usize| {
-            interval(a, z, 0.625, &mut |d, _| match joining_ties(c, js::max(from, js::min(to, d)), axis(d)) {
+            interval(a, z, 0.625, &mut |d, _| match joining_ties(b, js::max(from, js::min(to, d)), axis(d)) {
                 Some(Some([start, long])) if long != 0. => line_one_sleeper(b, d, start, long, 0.751),
                 Some(None) => {}
                 None if js::abs(axis(d) - roads(d)[joined]) <= 1.3 => {}
@@ -4016,19 +4016,21 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
 ///
 /// 침목이 겹칠 만큼 가까운 선로들은 분기기의 긴 침목 하나로 받치고, 차례가 가장 앞선 선로가 그것을 놓는다. 저마다 놓으면 천안과 군포,
 /// 수원에서 선로가 갈라지는 수십 m마다 같은 높이의 두 침목이 2.4 m까지 겹쳤다.
-fn trunk_ties(c: &Course, d: f64) -> Vec<(f64, Option<[f64; 2]>)> {
-    let (mut all, trunk) = grouped_ties(c, d);
-    all.truncate(trunk);
-    all
+fn trunk_ties(b: &Batch, d: f64) -> Vec<(f64, Option<[f64; 2]>)> {
+    let ties = known_ties(b, d);
+    let (all, trunk) = &*ties;
+    all[..*trunk].to_vec()
 }
 /// 줄기의 선로와 침목을 나누는 다른 노선의 선로나 영등포 남쪽의 연결 선로와 측선 `x`가 놓을 침목. 바깥의 None은 침목이 겹칠 만큼 가까운 선로가 없는 것이고, 안의 None은
 /// 다른 선로의 긴 침목에 놓이는 것이다.
-fn joining_ties(c: &Course, d: f64, x: f64) -> Option<Option<[f64; 2]>> {
+fn joining_ties(b: &Batch, d: f64, x: f64) -> Option<Option<[f64; 2]>> {
+    let c = &*b.course;
     if !c.line.shared || !c.line.code.starts_with("K1") {
         return None;
     }
-    let (all, trunk) = grouped_ties(c, d);
-    all[trunk..].iter().find(|(road, _)| js::abs(road - x) < 1e-6).map(|(_, ties)| *ties)
+    let ties = known_ties(b, d);
+    let (all, trunk) = &*ties;
+    all[*trunk..].iter().find(|(road, _)| js::abs(road - x) < 1e-6).map(|(_, ties)| *ties)
 }
 /// 두 선로의 침목이 같은 높이에서 겹치는가. 자리와 높이다.
 fn ties_meet(p: [f64; 2], q: [f64; 2]) -> bool {
@@ -4050,9 +4052,20 @@ fn joining_roads(c: &Course, d: f64, roads: &[[f64; 2]]) -> Vec<[f64; 2]> {
     let yard = || c.stations.iter().any(|s| s.stop.code == "139" && js::abs(d - s.d) < 475.);
     if near.is_empty() || yard() { vec![] } else { near }
 }
+/// 선로마다의 자리와 놓을 침목, 앞에서부터 줄기의 선로인 것의 수.
+pub(super) type TieGroups = (Vec<(f64, Option<[f64; 2]>)>, usize);
+/// `grouped_ties`. 한 토막의 선로들은 같은 거리에 침목을 놓으므로, 거리마다 한 번만 셈해 `b`에 적어 둔다.
+fn known_ties(b: &Batch, d: f64) -> Arc<TieGroups> {
+    let known = b.ties.borrow().get(&d.to_bits()).cloned();
+    known.unwrap_or_else(|| {
+        let made = Arc::new(grouped_ties(&b.course, d));
+        b.ties.borrow_mut().insert(d.to_bits(), made.clone());
+        made
+    })
+}
 /// `trunk_ties`와, 그 뒤에 이어 적은 영등포 남쪽의 연결 선로와 측선, `joining_roads`의 것. 줄기의 선로가 앞서므로 긴 침목은 되도록 줄기가 놓는다. 뒤의 수는 줄기의
 /// 선로의 수다.
-fn grouped_ties(c: &Course, d: f64) -> (Vec<(f64, Option<[f64; 2]>)>, usize) {
+fn grouped_ties(c: &Course, d: f64) -> TieGroups {
     let (gap, up) = (gap_at(c, d), c.beside(d));
     let lone = lone_road(c.nearest(d));
     let refuge = |axis: Placed, absent: u8| if four_roads(c, d) && lone != Some(absent) { axis(c, d) } else { f64::NAN };
@@ -4105,12 +4118,12 @@ enum Ties {
 /// 줄기의 선로에서 `y`만큼 옆에 있는 건넘선을 무엇이 받치는가. 본선의 침목은 2.47 m라, 0.45 m 넘게 벌어지면 바깥 레일이 침목
 /// 밖이다. 거기서부터 2.47 m까지는 가장 가까운 선로의 침목이 분기기의 긴 침목이 되고, 그 밖에서는 제 침목을 놓는다. 두 레일은
 /// 서로 다른 선로의 침목에 나누어 놓여도 된다. 긴 침목은 옆 침목의 끝에서 멈춘다: 넘으면 같은 높이의 두 벌이 겹친다.
-fn ties_under(c: &Course, d: f64, y: f64) -> Ties {
+fn ties_under(b: &Batch, d: f64, y: f64) -> Ties {
     const TIE: f64 = 2.47;
     /// 선로의 가운데에서 레일의 가운데까지.
     const RAIL: f64 = 0.751;
     // 침목마다 그것이 시작하는 선로와, 옆 선로까지 이미 뻗은 거리.
-    let roads: Vec<[f64; 2]> = trunk_ties(c, d).into_iter().filter_map(|(_, ties)| ties).collect();
+    let roads: Vec<[f64; 2]> = trunk_ties(b, d).into_iter().filter_map(|(_, ties)| ties).collect();
     let ends = |[x, long]: &[f64; 2]| [x + js::min(*long, 0.) - TIE / 2., x + js::max(*long, 0.) + TIE / 2.];
     let laid: Vec<[f64; 2]> = roads.iter().map(ends).collect();
     let bare: Vec<f64> = [y - RAIL, y + RAIL].into_iter().filter(|r| !laid.iter().any(|[lo, hi]| lo < r && r < hi)).collect();
@@ -4135,9 +4148,9 @@ fn ties_under(c: &Course, d: f64, y: f64) -> Ties {
     free.into_iter().find_map(grown).map_or(Ties::Own, Ties::From)
 }
 /// 줄기의 선로 `x`의 침목이 옆의 건넘선을 받치러 뻗는 거리.
-fn crossing_bearer(c: &Course, d: f64, x: f64) -> f64 {
-    let carried = |y: f64| if let Ties::From([from, long]) = ties_under(c, d, y) { (js::abs(from - x) < 0.05).then_some(long) } else { None };
-    crossovers(c, d).into_iter().flatten().find_map(carried).unwrap_or(0.)
+fn crossing_bearer(b: &Batch, d: f64, x: f64) -> f64 {
+    let carried = |y: f64| if let Ties::From([from, long]) = ties_under(b, d, y) { (js::abs(from - x) < 0.05).then_some(long) } else { None };
+    crossovers(&b.course, d).into_iter().flatten().find_map(carried).unwrap_or(0.)
 }
 /// 두정 북쪽과 천안의 건넘선. 줄기의 완행과 같은 높이에 놓는다. 천안에는 `open_roads`가 없어 `beside_pairs`와 따로 그린다.
 /// 전선은 아직 없다: 문형이 그 선을 잡지 않아 공중에 뜬다.
@@ -4162,7 +4175,7 @@ fn crossover_roads(b: &Batch, a: f64, z: f64) {
                 leaning_rail(b, a, z, q, &axis, false);
             }
             interval(a, z, 0.625, &mut |d, _| {
-                if matches!(ties_under(c, js::max(from, js::min(to, d)), axis(d)), Ties::Own) {
+                if matches!(ties_under(b, js::max(from, js::min(to, d)), axis(d)), Ties::Own) {
                     askew::sleeper(b, a, z, d, &axis, 0.751);
                 }
             }, 0.);
