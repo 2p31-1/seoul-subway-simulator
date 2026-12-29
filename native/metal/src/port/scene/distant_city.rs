@@ -13,7 +13,7 @@ use std::sync::OnceLock;
 /// The street and station meshes take over inside the existing 176 m and
 /// 250 m neighbourhoods. Index only mapped high rises for distant views.
 const SPAN: f64 = 1408.;
-const BLOCKS: Mat = mat("distant-seoul");
+pub const BLOCKS: Mat = mat("distant-seoul");
 
 pub fn tower_visible(distance: f64, h: f64, low: bool) -> bool {
     distance < 11800. && h >= js::max(22., (distance - 1800.) * if low { 0.0072 } else { 0.0053 } + 22.)
@@ -61,6 +61,20 @@ pub struct View {
     pub visible: bool,
     /// The low quality setting.
     pub low: bool,
+}
+/// How far the windows of the towers have come on and their walls have gone dark.
+pub fn evening(mode: LightMode) -> f64 {
+    match mode {
+        LightMode::Day => 0.,
+        LightMode::Night => 1.,
+        LightMode::Dusk => 0.48,
+    }
+}
+/// 넘어가는 동안과 저녁의 `evening`. 같은 값은 다시 쓰지 않는다.
+pub fn dim(kit: &Surfaces, evening: f64) {
+    if kit.has(BLOCKS) && !kit.material(BLOCKS).params.contains(&("evening", evening.into())) {
+        kit.edit(BLOCKS, false, |m| m.set_param("evening", evening));
+    }
 }
 #[derive(Default)]
 pub struct DistantCity {
@@ -110,17 +124,13 @@ impl DistantCity {
         if !view.visible {
             return;
         }
-        let night = match view.mode {
-            LightMode::Day => 0.,
-            LightMode::Night => 1.,
-            LightMode::Dusk => 0.48,
-        };
+        let night = evening(view.mode);
         if self.night != Some(night) {
             self.night = Some(night);
             if kit.has(BLOCKS) {
                 kit.edit(BLOCKS, false, |m| m.set_param("evening", night));
             } else {
-                kit.set("distant-seoul", Material::basic().with_program(Program("distant-seoul"), vec![("evening", night.into())]));
+                kit.set("distant-seoul", Material::basic().with_program(Program("distant-seoul"), vec![("evening", night.into()), ("windowDark", 0f64.into())]));
                 // Not one of the shared surfaces on the web, which are double sided.
                 kit.edit(BLOCKS, false, |m| (m.side, m.force_single_pass) = (Side::Front, false));
             }

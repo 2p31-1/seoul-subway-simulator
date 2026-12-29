@@ -46,12 +46,12 @@ pub(super) fn plate_girder(b: &Batch, run: &Barrier, side: f64, x: Axis) {
     let &Barrier { first, last, a, z, .. } = run;
     let c = &*b.course;
     let along = || Sweep { shift: Some(x), ..Sweep::default() };
-    b.sweep_with(Mat::PAINT, a, z, &[P(-HALF, BOTTOM), P(-HALF, UNDER), P(HALF, UNDER), P(HALF, BOTTOM)], WEB, 2., 2.5, along());
+    b.sweep_with(Mat::IRON, a, z, &[P(-HALF, BOTTOM), P(-HALF, UNDER), P(HALF, UNDER), P(HALF, BOTTOM)], WEB, 2., 2.5, along());
     let flange = [P(-WIDE, UNDER), P(-WIDE, TOP), P(WIDE, TOP), P(WIDE, UNDER), P(-WIDE, UNDER)];
-    b.sweep_with(Mat::PAINT, a, z, &flange, FLANGE, 2., 2.5, along());
+    b.sweep_with(Mat::IRON, a, z, &flange, FLANGE, 2., 2.5, along());
     for (end, here) in [(first, a <= first), (last, z >= last)] {
         if here {
-            b.box_(Mat::PAINT, end, x(end), (BOTTOM + TOP) / 2., 2. * WIDE, TOP - BOTTOM, 0.04, WEB);
+            b.box_(Mat::IRON, end, x(end), (BOTTOM + TOP) / 2., 2. * WIDE, TOP - BOTTOM, 0.04, WEB);
         }
     }
     let face = |d: f64| x(d) - side * HALF;
@@ -64,7 +64,7 @@ pub(super) fn plate_girder(b: &Batch, run: &Barrier, side: f64, x: Axis) {
             }
             let mid = d + PITCH / 2.;
             if mid < z {
-                b.box_(Mat::PAINT, mid, face(mid) - side * 0.04, (DECK + UNDER) / 2., 0.08, UNDER - DECK, 0.02, WEB);
+                b.box_(Mat::IRON, mid, face(mid) - side * 0.04, (DECK + UNDER) / 2., 0.08, UNDER - DECK, 0.02, WEB);
             }
         }
     });

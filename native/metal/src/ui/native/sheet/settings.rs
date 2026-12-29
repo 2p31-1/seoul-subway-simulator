@@ -35,6 +35,19 @@ pub struct Settings<'a> {
     pub app: &'a str,
     /// Where memory ran out in an earlier run, or empty.
     pub low_memory: &'a str,
+    /// Why there is no HDR here, or empty.
+    pub no_hdr: &'a str,
+    pub upscale: &'a str,
+    /// Why there is no upscaling here, or empty.
+    pub no_upscale: &'a str,
+    /// Why one of its ways is closed, or empty.
+    pub no_temporal: &'a str,
+    /// Why no pictures can be put between the drawn ones, or empty.
+    pub no_interpolation: &'a str,
+    /// It has turned out to be too much for this device.
+    pub slow_interpolation: bool,
+    /// Why there are no rays here, or empty.
+    pub no_rays: &'a str,
 }
 const LABEL: Type = Type::new(13., 650., css("#c2ccda"));
 const TWO: [Track; 2] = [Track::Share(1.); 2];
@@ -69,6 +82,19 @@ fn beside(ui: &mut Ui<Act>, bar: Bar, name: &str, value: f32, words: &str, near:
 }
 
 impl Settings<'_> {
+    /// Why rays cannot be chosen, or empty. They add to the shade in the
+    /// corners, and that has to be there.
+    fn rayless(&self) -> &str {
+        if !self.no_rays.is_empty() {
+            self.no_rays
+        } else if self.quality == "낮음" {
+            "화질이 낮음이면 쓸 수 없습니다."
+        } else if !self.on.contains(&Toggle::Shade) {
+            "구석의 그늘을 켜야 쓸 수 있습니다."
+        } else {
+            ""
+        }
+    }
     pub(super) fn show(&self, ui: &mut Ui<Act>, space: &Space) {
         let small = space.small();
         title(ui, "환경 설정", small);
@@ -125,13 +151,21 @@ impl Settings<'_> {
             crate::start::choice(ui, Choice::Quality, field, self.quality.to_owned());
         });
         ui.add(COLUMN, |ui| bar(ui, Bar::Volume, "음량", self.volume, &percent(self.volume)));
-        // The low quality draws neither.
+        // The low quality draws none of these.
         if self.quality != "낮음" {
             self.switch(ui, space, Toggle::Shade, None, "구석의 그늘");
             self.switch(ui, space, Toggle::SoftShadows, None, "부드러운 그림자");
+            self.switch(ui, space, Toggle::Shafts, None, "전조등 빛줄기");
         }
+        self.switch(ui, space, Toggle::Hdr, None, "HDR");
         self.switch(ui, space, Toggle::Fps, Some(icons::ACTIVITY), "FPS 표시 · F3");
         self.switch(ui, space, Toggle::Times, None, "운행 시각 표시");
+        if self.quality != "낮음" {
+            self.switch(ui, space, Toggle::Skin, None, "살갗의 빛 번짐");
+            self.switch(ui, space, Toggle::FloorMirror, None, "바닥 반사");
+            self.switch(ui, space, Toggle::MotionBlur, None, "움직임 흐림");
+        }
+        self.switch(ui, space, Toggle::Interpolate, None, "프레임 보간");
         if space.touch {
             self.switch(ui, space, Toggle::LookAlong, None, "끌기 방향 반대로");
         } else {
@@ -147,7 +181,40 @@ impl Settings<'_> {
             self.switch(ui, space, Toggle::Lefty, None, "왼손 배치");
         }
         ui.tree.leave(more);
+        let rays = ui.tree.enter(pair.margin(10., 0., 0., 0.));
+        self.switch(ui, space, Toggle::Rays, None, "레이트레이싱");
+        ui.tree.leave(rays);
+        ui.solid(Act::NameOf(Named::List(Choice::Upscale)), COLUMN.margin(around, 0., 0., 0.).fixed(), |ui| {
+            ui.say(LABEL, "업스케일링");
+            if self.no_upscale.is_empty() {
+                crate::start::choice(ui, Choice::Upscale, field, self.upscale.to_owned());
+            } else {
+                ui.control(Act::Choose(Choice::Upscale), false, Style { opacity: 0.44, ..field }, |ui| {
+                    ui.say(LABEL, "끔");
+                });
+            }
+        });
         ui.add(COLUMN.margin(8., 0., 0., 0.).fixed(), |ui| {
+            let upscale = if self.no_upscale.is_empty() { "장면을 화면보다 작게 그리고 MetalFX로 늘립니다. 속도는 조금 더 작게 그립니다. 화질이 이미 그만큼 작게 그리면 품질과 같습니다." } else { self.no_upscale };
+            let temporal = if self.no_temporal.is_empty() { "품질만큼 작게 그린 앞의 여러 장을 합칩니다. 가는 선이 덜 끊기지만 비나 와이퍼처럼 빠른 것에 잔상이 남을 수 있습니다. 움직임 흐림은 이때 쉽니다." } else { self.no_temporal };
+            ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(2., 0., 0., 0.) }, &format!("업스케일링: {upscale}"));
+            if self.no_upscale.is_empty() {
+                ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(2., 0., 0., 0.) }, &format!("시간 방식: {temporal}"));
+            }
+            let rays = match self.rayless() {
+                "" => "구석의 그늘을 광선으로 더 정확하게 그립니다. 느려지고 메모리를 더 씁니다.",
+                why => why,
+            };
+            ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(2., 0., 0., 0.) }, &format!("레이트레이싱: {rays}"));
+            if !self.no_hdr.is_empty() {
+                ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(2., 0., 0., 0.) }, &format!("HDR: {}", self.no_hdr));
+            }
+            let between = match self.no_interpolation {
+                "" if self.slow_interpolation => "이 기기에서는 느려질 수 있습니다.",
+                "" => "그린 두 장 사이에 한 장을 만들어 넣습니다. 조작한 것이 조금 늦게 보입니다.",
+                why => why,
+            };
+            ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(2., 0., 0., 0.) }, &format!("프레임 보간: {between}"));
             for text in WHAT {
                 ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(2., 0., 0., 0.) }, text);
             }
@@ -262,7 +329,10 @@ impl Settings<'_> {
         let ink = css("#e7edf4");
         let row = if space.small() { Style { min: [Auto, Px(45.)], ..ROW.gaps(4.).pad(sides(9., 7.)) } } else { ROW.gaps(8.).pad(sides(12., 11.)) };
         // Both are ways to follow the radio.
-        let idle = matches!(toggle, Toggle::RadioVoice | Toggle::RadioCaptions) && !self.on.contains(&Toggle::Radio);
+        let idle = matches!(toggle, Toggle::RadioVoice | Toggle::RadioCaptions) && !self.on.contains(&Toggle::Radio)
+            || toggle == Toggle::Hdr && !self.no_hdr.is_empty()
+            || toggle == Toggle::Interpolate && !self.no_interpolation.is_empty()
+            || toggle == Toggle::Rays && !self.rayless().is_empty();
         let style = Style { opacity: if idle { 0.44 } else { 1. }, ..row.round(10.).fill(css("#1b2635")).line(1., css("#334150")) };
         ui.on(on).control(Act::Toggle(toggle), !idle, style, |ui| {
             if let Some(icon) = icon.filter(|_| space.width > 410.) {

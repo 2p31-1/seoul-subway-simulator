@@ -15,6 +15,7 @@ use crate::course::{Course, MARGIN, Platform, STEP, Track, TrackStop, elevation}
 use crate::lines::{Line, clamp, mix, smoothstep};
 use crate::scene::turnout::platform_reach;
 use crate::scene::way::gap_at;
+use crate::warp::Warp;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -24,6 +25,8 @@ pub struct Lane {
     pub course: Arc<Course>,
     /// 상행 `Course`의 표본마다 x, z, 레일 높이, 방위각. 따로 두어 그 `Course`의 표본과 한 벌을 나눠 쓴다.
     pub points: [Samples<f64>; 4],
+    /// 그 표본마다의 옮김. 기준 선형에 옮기는 것이 없으면 비어 있다.
+    warps: Arc<[Warp]>,
 }
 impl std::fmt::Debug for Lane {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -98,6 +101,10 @@ impl Lane {
     pub fn reference(&self, d: f64) -> f64 {
         self.course.length - d
     }
+    /// 표본이 `n`개인 상행 `Course`의 옮김.
+    pub fn warps(&self, n: usize) -> Arc<[Warp]> {
+        if self.warps.is_empty() || self.warps.len() == n { self.warps.clone() } else { self.warps[..n].into() }
+    }
 }
 /// 지상과 고가의 간격을 지도에서 잰 값으로 쓰는 계통. 맡은 레인이 그림을 보고 더한다.
 const MEASURED: &[&str] = &[
@@ -111,9 +118,7 @@ fn rises(c: &Course, level: impl Fn(f64) -> f64) -> Vec<f64> {
     let at = |i: usize| i as f64 * STEP - MARGIN;
     let mut out: Vec<f64> = (0..c.samples()).map(|i| level(at(i)) - c.frame(at(i)).y).collect();
     part(&mut out, c.line.code.starts_with("K1"));
-    for (i, y) in out.iter_mut().enumerate() {
-        *y = trunk_rise(c, at(i), *y + super::map::fit_rise(c, at(i)));
-    }
+    let mut out = crate::spread::map(out.len(), |i| trunk_rise(c, at(i), out[i] + super::map::fit_rise(c, at(i))));
     if let Some(section) = rail_section(c) {
         for (i, y) in out.iter_mut().enumerate().filter(|(i, _)| (section.a..=section.z).contains(&at(*i))) {
             // 지도의 상행이 하행보다 먼저 끝나는 자리부터는 이미 구한 높이를 둔다.
@@ -136,7 +141,7 @@ fn around(d: f64, round: Option<f64>) -> f64 {
 /// `old`는 기준 거리를 상행 자료의 거리로 바꾼다. 승강장과 분기기, 단선, 터널은 노선마다
 /// 정한 식이 맞으므로 0이고, 그 끝에서 100 m에 걸쳐 잰 값으로 옮긴다. 지상의 상대식
 /// 승강장 사이는 그 역에서 잰 값들의 가운데 값 하나로 곧게 둔다.
-fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
+fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64 + Sync) -> Vec<[f64; 2]> {
     const EASE: f64 = 100.;
     const SMOOTH: f64 = 30.;
     // 단선이 두 선로로 갈라지는 분기점에서 이만큼은 식을 섞지 않고 잰 값만 쓴다.
@@ -177,7 +182,7 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
         across.min_by(|a, b| a.abs().total_cmp(&b.abs())).filter(|x| *x > 0. && *x < 45.)
     };
     let single = |d: f64| c.track.sections.iter().flatten().filter_map(|s| s.single).any(|[a, z]| d > a - 122. && d < z + 122.);
-    let mapped: Vec<Option<f64>> = (0..n).map(|i| (0. ..=c.length).contains(&at(i)).then(|| measure(at(i))).flatten()).collect();
+    let mapped: Vec<Option<f64>> = crate::spread::map(n, |i| (0. ..=c.length).contains(&at(i)).then(|| measure(at(i))).flatten());
     // 단선의 분기점에서 두 선로 쪽으로 나온 거리.
     let fork = |d: f64| {
         let roads = c.track.sections.iter().flatten().filter_map(|s| s.single);
@@ -298,13 +303,16 @@ fn opposite(course: Arc<Course>) -> Lane {
     let c = &*course;
     let point = |i: usize| {
         let d = c.length - (i as f64 * STEP - MARGIN);
-        let side = gap_at(c, d) * c.layout_sign(d) * paired(c, d);
-        let p = c.place(d, side, c.beside(d));
-        [p.x, p.z, p.y, p.yaw + std::f64::consts::PI]
+        let (side, part) = (gap_at(c, d) * c.layout_sign(d), paired(c, d));
+        let p = c.place(d, side * part, c.beside(d));
+        // 옮김은 고리에서도 배치의 간격에서 본다.
+        let warp = if part == 1. { p.warp } else { c.frame(d).warp.aside(side) };
+        ([p.x, p.z, p.y, p.yaw + std::f64::consts::PI], warp.back())
     };
-    let rows: Vec<[f64; 4]> = (0..c.samples()).map(point).collect();
-    let points = std::array::from_fn(|k| rows.iter().map(|p| p[k]).collect());
-    Lane { course, points }
+    let rows: Vec<([f64; 4], Warp)> = crate::spread::map(c.samples(), point);
+    let points = std::array::from_fn(|k| rows.iter().map(|p| p.0[k]).collect());
+    let warps: Arc<[Warp]> = if c.has_warps() { rows.iter().map(|p| p.1).collect() } else { Arc::default() };
+    Lane { course, points, warps }
 }
 
 fn reversed<T, U>(list: &[T], each: impl Fn(&T) -> U) -> Vec<U> {
@@ -330,16 +338,25 @@ fn mirror_third_roads(pair: &mut [Track; 2]) {
 }
 /// `pair[1]`을 `pair[0]`이 만드는 기준 선형의 차선으로 바꾼다. 역의 성격(승강장
 /// 번호, 문이 열리는 쪽, 대피선)은 상행의 것을 두고, 자리와 높이는 기준을 따른다.
-pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
+/// 돌려주는 것은 바뀐 `pair`로 `Course::new`가 지을 두 선형과 표본이 같은 선형이다. 끝선과 건너편 열차는
+/// `pair`의 것이 아니므로 `again`으로 옮겨 쓴다. 바꾸지 않았으면 None이다.
+pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) -> Option<[Arc<Course>; 2]> {
     let [down, up] = &*pair;
     if down.stops.len() != up.stops.len() || down.stops.iter().zip(up.stops.iter().rev()).any(|(a, b)| a.i != b.i) {
-        return;
+        return None;
     }
     mirror_third_roads(pair);
     let [down, up] = &*pair;
     let build = |dir: f64, track: Track| {
         let track = Arc::new(track);
         Arc::new(Course::new(line, dir, &HashMap::from([(line.code.clone(), [track.clone(), track])])))
+    };
+    // 다듬은 평면과 높이가 `like`와 같은 선형. 1호선은 `rise`가 생기면 더 바짝 다듬으므로 그때는 처음부터 짓는다.
+    let relay = |like: &Course, track: Track| {
+        if line.code.starts_with("K1") && like.track.rise.is_some() != track.rise.is_some() {
+            return build(1., track);
+        }
+        Arc::new(like.relaid(Arc::new(track)))
     };
     let circle = line.code == "K2" && line.stops[0].code == line.stops[line.stops.len() - 1].code;
     let round = down.stops.last().filter(|_| circle).map(|last| last.d);
@@ -354,7 +371,7 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
     let mut rough = build(1., down.clone());
     if MEASURED.contains(&line.code.as_str()) {
         let spread = spreads(&rough, up, old).into();
-        rough = build(1., Track { spread: Some(spread), ..down.clone() });
+        rough = relay(&rough, Track { spread: Some(spread), ..down.clone() });
     }
     let rise: Samples<f64> = rises(&rough, |d| elevation(&up.profile, old(d))).into();
     // 두 선로를 지나는 차체가 모두 닿지 않는 승강장 끝선을 두 방향이 함께 쓴다.
@@ -369,18 +386,22 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
         b.ahead[1] += apart;
     }
     let up = &up;
+    let mut like = rough.clone();
     if line.code == "K1" || line.code == "K1S" || super::map::pairs::LINES.contains(&line.code.as_str()) {
         // 옆 노선을 떼고 짓는다. 구내의 배치가 옆 노선을 물으면 그 노선이 다시 이 선형을 짓는다.
         let bare = Track { others: None, fork: None, guests: vec![], ..shared.clone() };
-        shared.warp = super::map::warps(&build(1., bare));
+        like = relay(&like, bare);
+        shared.warp = super::map::warps(&like);
     }
-    let front = build(1., shared.clone());
+    let front = relay(&like, shared.clone());
     let back = build(-1., mirrored(up, &shared, opposite(front.clone())));
     for (k, stop) in shared.stops.iter_mut().enumerate() {
         let own = || front.stations[k].edge.max(back.stations[back.stations.len() - 1 - k].edge);
         stop.edge = Some(trunk_edge(&rough.track.trunks, stop.d).unwrap_or_else(own));
     }
-    let lane = opposite(build(1., shared.clone()));
+    // 아래의 선형들은 표본이 같고 승강장 끝선과 건너편 열차만 다르다.
+    let again = |like: &Course, track: Track| Arc::new(like.again(Arc::new(track)));
+    let lane = opposite(again(&front, shared.clone()));
     let mut length = 0.;
     let [x, z, ..] = &lane.points;
     let step = |i: usize| {
@@ -391,15 +412,16 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
     shared.beside_run = Some((0..x.len()).map(step).collect());
     // 상행이 타는 역도 기준 선형에 지으므로, 그 기준 선형에서도 건너편 열차를 알아야 한다.
     // 서로를 붙잡아 지워지지 않는 고리가 되지 않게, 그 건너편은 한 겹에서 끝난다.
-    let points = lane.points;
+    let Lane { points, warps, .. } = lane;
     let over = |facing: Option<Facing>| {
-        let course = build(1., Track { facing, ..shared.clone() });
-        mirrored(up, &shared, Lane { course, points: points.clone() })
+        let course = again(&front, Track { facing, ..shared.clone() });
+        mirrored(up, &shared, Lane { course, points: points.clone(), warps: warps.clone() })
     };
-    let across = Facing(build(-1., over(None)));
-    pair[1] = over(Some(across));
-    shared.facing = Some(Facing(build(-1., pair[1].clone())));
+    let across = build(-1., over(None));
+    pair[1] = over(Some(Facing(across.clone())));
+    shared.facing = Some(Facing(again(&across, pair[1].clone())));
     pair[0] = shared;
+    Some([front, across])
 }
 /// 기준 `down`을 뒤집어 차선 위의 상행으로 만든다.
 fn mirrored(up: &Track, down: &Track, lane: Lane) -> Track {

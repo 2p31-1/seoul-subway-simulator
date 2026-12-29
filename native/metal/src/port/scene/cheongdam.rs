@@ -455,7 +455,7 @@ pub fn cheongdam_bridge(b: Batch, start: f64, end: f64) -> Model {
     // Leave the independent railway portals clear beneath the road girders.
     // The curved upper carriageways themselves belong to the road tiles.
     b.sweep_with(
-        Mat::PAINT,
+        Mat::IRON,
         lo,
         hi,
         &[P(-5.6, 7.21), P(-5.6, 6.84), P(5.6, 6.84), P(5.6, 7.21)],
@@ -471,7 +471,7 @@ pub fn cheongdam_bridge(b: Batch, start: f64, end: f64) -> Model {
     let to = at(850.);
     let (near, far) = (js::min(from, to), js::max(from, to));
     b.sweep_with(
-        Mat::PAINT,
+        Mat::IRON,
         near,
         far,
         &[P(-11.7, 7.42), P(-11.7, 7.), P(11.7, 7.), P(11.7, 7.42)],
@@ -484,7 +484,7 @@ pub fn cheongdam_bridge(b: Batch, start: f64, end: f64) -> Model {
         let wall = MIDDLE + side * 4.54;
         let beam = MIDDLE + side * 4.95;
         b.sweep_with(
-            Mat::PAINT,
+            Mat::IRON,
             start,
             end,
             &[P(-0.23, -1.94), P(-0.23, -0.29), P(0.23, -0.29), P(0.23, -1.94)],
@@ -509,12 +509,12 @@ pub fn cheongdam_bridge(b: Batch, start: f64, end: f64) -> Model {
             let along = || Sweep { shift: Some(&axis), ..Default::default() };
             let web = [P(-0.38, 6.87), P(-0.38, 6.1), P(0.38, 6.1), P(0.38, 6.87)];
             let flange = [P(-0.62, 6.14), P(-0.62, 5.88), P(0.62, 5.88), P(0.62, 6.14)];
-            b.sweep_with(Mat::PAINT, from, to, &web, 0x505e5f, 2., 3., along());
+            b.sweep_with(Mat::IRON, from, to, &web, 0x505e5f, 2., 3., along());
             b.sweep_with(Mat::STEEL, from, to, &flange, 0x727f79, 2., 3., along());
         }
         let girder = MIDDLE + side * GIRDER;
         let section = [P(-1.5, 7.1), P(-1.5, SOFFIT), P(1.5, SOFFIT), P(1.5, 7.1)];
-        b.sweep_with(Mat::PAINT, near, far, &section, 0x5a6c68, 2., 3., Sweep { shift: Some(&|_| girder), ..Default::default() });
+        b.sweep_with(Mat::IRON, near, far, &section, 0x5a6c68, 2., 3., Sweep { shift: Some(&|_| girder), ..Default::default() });
         // Short mesh panels leave the river visible from the passenger seats.
         // See UM_g4s36ukA at 4–12 s. Existing cable trays are in way.ts.
         b.sweep_with(
@@ -583,7 +583,7 @@ pub fn cheongdam_bridge(b: Batch, start: f64, end: f64) -> Model {
             let x = if wide { centre(n) } else { MIDDLE };
             // The railway beam tops out at 6.454 m. Keep the lower bridge
             // flange above it, including at coincident transverse frames.
-            b.box_(Mat::PAINT, p, x, 6.81, width, 0.48, 0.33, 0x566560);
+            b.box_(Mat::IRON, p, x, 6.81, width, 0.48, 0.33, 0x566560);
             b.box_(Mat::STEEL, p, x, 6.54, width, 0.098, 0.59, 0x627471);
         }
     }

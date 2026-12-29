@@ -402,6 +402,7 @@ pub fn shelter_plate(b: &Batch, e: &Entrance, s: &Site) {
         });
         b.kit.sign("Line 2 shelter plate", &Arc::new(map), 0.88);
     }
+    b.own_sign(key);
     (s.block)(key, 0., 0.58, e.length / 2. - 0.228, 0.38, 0.54, 0.014, 0xffffff);
 }
 

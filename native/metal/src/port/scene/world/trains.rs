@@ -2,6 +2,7 @@
 //! overtakes at a station, and the intercity trains.
 use super::build::Builder;
 use super::player::distant_canvases;
+use super::shelter::Shelter;
 use crate::course::Course;
 use crate::geom::{Euler, Matrix4, Order, Quaternion, Vector3, v3};
 use crate::material::Surfaces;
@@ -359,7 +360,7 @@ impl OtherTrains {
                 let hidden = |s: &Shell| Coach { visible: false, anchor: Matrix4::new(), body: s.turn, shell: s.bounds };
                 let cars: Vec<Coach> = shells.iter().map(hidden).collect();
                 let model = if high { fast.as_ref().unwrap_or(model) } else { model };
-                let id = sink.insert(model.clone());
+                let id = sink.insert(model.clone().under_roof());
                 (0..cars.len()).for_each(|i| sink.set_node_visible(id, i + 1, false));
                 Guest { id, high, levels: vec![Level::Far; cars.len()], cars, detail: None, screen: None, sign: None, doors: [0.; 2] }
             });
@@ -387,7 +388,7 @@ impl OtherTrains {
                         let service = self.intercity.as_ref().and_then(|list| list.service(t.id));
                         let words = service.map_or_else(signs::Words::default, |(number, end)| signs::Words::new(number, end));
                         guest.sign = signs::Live::new(kit, &name, &mut model, stock(t.kind), words);
-                        guest.detail = Some(sink.insert(model));
+                        guest.detail = Some(sink.insert(model.under_roof()));
                     }
                 }
                 if shown != car.visible || now != level {
@@ -411,6 +412,27 @@ impl OtherTrains {
                 && guest.levels.contains(&Level::Near)
             {
                 screen.update(kit, path, intercity_clock(sim), at, elapsed);
+            }
+        }
+    }
+    /// 보이는 차마다 역의 등을 받는 몫을 넘긴다.
+    pub fn shade(&self, sink: &mut dyn SceneSink, shelter: &Shelter) {
+        let visible = |cars: &[Coach]| -> Vec<(usize, Matrix4)> {
+            cars.iter().enumerate().filter(|(_, car)| car.visible).map(|(i, car)| (i, car.anchor)).collect()
+        };
+        let own = [&self.other].into_iter().chain(&self.passing).chain(self.same.values()).chain(self.beyond.values());
+        for one in own {
+            for (i, at) in visible(&one.cars) {
+                one.train.light_outside(sink, i, shelter.share(&at, one.train.spec.length));
+            }
+        }
+        for t in self.guests() {
+            let Some(guest) = self.guests.get(&t.id) else { continue };
+            for (i, at) in visible(&guest.cars) {
+                let share = shelter.share(&at, t.kind.lengths()[i]);
+                for id in [Some(guest.id), guest.detail].into_iter().flatten() {
+                    sink.set_node_shade(id, i + 1, share);
+                }
             }
         }
     }

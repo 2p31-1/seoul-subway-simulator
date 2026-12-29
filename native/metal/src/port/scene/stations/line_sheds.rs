@@ -745,7 +745,7 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
                     3.2,
                 );
                 b.sweep(
-                    Mat::PAINT,
+                    Mat::IRON,
                     a,
                     z,
                     &[P(x(v - 0.05), h + 0.05), P(x(v - 0.05), h - 0.15), P(x(v + 0.05), h - 0.15), P(x(v + 0.05), h + 0.05)],
@@ -759,11 +759,11 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
                     for i in js::range(1., rows) {
                         let q = x(at(i / rows) - 0.03);
                         let w = up(i / rows);
-                        b.sweep(Mat::PAINT, a, z, &[P(q, w + 0.025), P(q, w - 0.025)], steel, 1., 3.2);
+                        b.sweep(Mat::IRON, a, z, &[P(q, w + 0.025), P(q, w - 0.025)], steel, 1., 3.2);
                     }
                     // Uprights between the legs (#28004).
                     for d in js::range(0., n * 4.).map(|i| a + (i + 0.5) * pitch / 4.) {
-                        b.rod(Mat::PAINT, b.coord(d, x(u), y), b.coord(d, x(v), h), 0.022, steel, 0.022);
+                        b.rod(Mat::IRON, b.coord(d, x(u), y), b.coord(d, x(v), h), 0.022, steel, 0.022);
                     }
                 }
             } else {
@@ -799,7 +799,7 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
                     let q = x(at(t));
                     let w = up(t) - COVER;
                     b.sweep(
-                        Mat::PAINT,
+                        Mat::IRON,
                         a,
                         z,
                         &[P(q - 0.034, w), P(q - 0.034, w - 0.09), P(q + 0.034, w - 0.09), P(q + 0.034, w)],
@@ -817,7 +817,7 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
                 let d = a + i * pitch;
                 let tone = shed.accent.filter(|(_, reach)| js::abs(d - access) < *reach).map_or(steel, |(color, _)| paint(color, FRAME));
                 b.rod(
-                    Mat::PAINT,
+                    Mat::IRON,
                     b.coord(d, x(u), y - 0.16),
                     b.coord(d, x(v), h - 0.16),
                     if solid { 0.13 } else { 0.09 },
@@ -832,7 +832,7 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
             // One slab between two points of the leg, square to the track.
             let slab = |d: f64, [p, u]: [f64; 2], [q, v]: [f64; 2], deep: f64, wide: f64, color: Color| {
                 let (tall, turn) = (js::hypot(&[p - q, v - u]) + 0.05, js::atan2(k * (q - p), v - u));
-                b.box_r(Mat::PAINT, d, x(r - (p + q) / 2.), (u + v) / 2., deep, tall, wide, color, 0., 0., turn);
+                b.box_r(Mat::IRON, d, x(r - (p + q) / 2.), (u + v) / 2., deep, tall, wide, color, 0., 0., turn);
             };
             let on = |h: f64| {
                 let i = leg.iter().position(|p| p[1] >= h).unwrap();
@@ -857,7 +857,7 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
                 for i in js::range(0., n) {
                     let d = a + i * pitch;
                     for [p, q] in [[d, d + pitch], [d + pitch, d]] {
-                        b.rod(Mat::PAINT, b.coord(p, x(u), y - 0.09), b.coord(q, x(v), h - 0.09), 0.04, steel, 0.04);
+                        b.rod(Mat::IRON, b.coord(p, x(u), y - 0.09), b.coord(q, x(v), h - 0.09), 0.04, steel, 0.04);
                     }
                 }
             }
@@ -878,7 +878,7 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
         }
         let eave = points[points.len() - 1].1;
         b.sweep(
-            Mat::PAINT,
+            Mat::IRON,
             a,
             z,
             &[P(x(r), eave - 0.18), P(x(r), eave + 0.14), P(x(r + 0.2), eave + 0.14), P(x(r + 0.2), eave - 0.02)],
@@ -890,7 +890,7 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
             let (u, y, _) = points[1];
             for i in js::range_to(0., n) {
                 let d = a + i * pitch;
-                b.rod(Mat::PAINT, b.coord(d, x(0.), shed.ridge), b.coord(d, x(u), y - 0.05), 0.12, steel, 0.19);
+                b.rod(Mat::IRON, b.coord(d, x(0.), shed.ridge), b.coord(d, x(u), y - 0.05), 0.12, steel, 0.19);
             }
         }
         if let Some(depth) = shed.truss {
@@ -906,7 +906,7 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
                     let u = at(j);
                     let v = at(j + 1.);
                     b.rod(
-                        Mat::PAINT,
+                        Mat::IRON,
                         b.coord(d, x(u), under(u) - depth),
                         b.coord(d, x(v), under(v) - (if j == m - 1. { 0. } else { depth })),
                         0.066,
@@ -914,7 +914,7 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
                         0.066,
                     );
                     b.rod(
-                        Mat::PAINT,
+                        Mat::IRON,
                         b.coord(d, x(u), under(u) - (if j % 2. != 0. { 0. } else { depth })),
                         b.coord(d, x(v), under(v) - (if j % 2. != 0. { depth } else { 0. })),
                         0.044,
@@ -923,20 +923,20 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
                     );
                 }
                 let y = under(start) - depth;
-                b.rod(Mat::PAINT, b.coord(d, x(0.), y), b.coord(d, x(start), y), 0.066, steel, 0.066);
-                b.rod(Mat::PAINT, b.coord(d, x(0.), shed.ridge - 0.2), b.coord(d, x(start), y), 0.044, steel, 0.044);
+                b.rod(Mat::IRON, b.coord(d, x(0.), y), b.coord(d, x(start), y), 0.066, steel, 0.066);
+                b.rod(Mat::IRON, b.coord(d, x(0.), shed.ridge - 0.2), b.coord(d, x(start), y), 0.044, steel, 0.044);
             }
         }
         if let Some((w, color)) = shed.pier {
             let deep = shed.pier_deep;
             let stands = |i: &f64| i % shed.pier_every == 0.;
             for i in js::range_to(0., n).filter(stands) {
-                b.box_(Mat::PAINT, a + i * pitch, x(r - deep / 2.), (f + eave - 0.2) / 2., deep, eave - 0.2 - f, w, color);
+                b.box_(Mat::IRON, a + i * pitch, x(r - deep / 2.), (f + eave - 0.2) / 2., deep, eave - 0.2 - f, w, color);
             }
             if shed.pipes {
                 for i in js::range(0., n) {
                     let q = r - 0.32;
-                    b.pole(Mat::PAINT, a + (i + 0.5) * pitch, x(q), (f + roof(q) - 0.05) / 2., 0.075, roof(q) - 0.05 - f, color);
+                    b.pole(Mat::IRON, a + (i + 0.5) * pitch, x(q), (f + roof(q) - 0.05) / 2., 0.075, roof(q) - 0.05 - f, color);
                 }
             }
             if let Some(skin) = shed.pier_skin {
@@ -962,7 +962,7 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
             );
         }
         if let Some(band) = shed.band {
-            b.sweep(Mat::PAINT, a, z, &[P(x(r - 0.14), 3.93), P(x(r - 0.14), 4.22)], band, 1., 3.2);
+            b.sweep(Mat::IRON, a, z, &[P(x(r - 0.14), 3.93), P(x(r - 0.14), 4.22)], band, 1., 3.2);
         }
         if let Some(w) = &shed.wall {
             wall(b, w, shed.upper, shed.folded, x, r, a, z, f, eave, n);
@@ -980,7 +980,7 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
     }
     if shed.slopes[0].2 == Skin::Glass && shed.cells.is_none() {
         b.sweep(
-            Mat::PAINT,
+            Mat::IRON,
             a,
             z,
             &[P(c - 0.07, shed.ridge + 0.03), P(c - 0.07, shed.ridge - 0.2), P(c + 0.07, shed.ridge - 0.2), P(c + 0.07, shed.ridge + 0.03)],
@@ -1010,11 +1010,11 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
         let q = (inner + outer) / 2.;
         let m = js::ceil((z - a) / 1.15);
         for i in js::range_to(0., m) {
-            b.box_(Mat::PAINT, a + (z - a) * i / m, q, shed.hang + 0.13, w, 0.2, 0.075, grid);
+            b.box_(Mat::IRON, a + (z - a) * i / m, q, shed.hang + 0.13, w, 0.2, 0.075, grid);
         }
         for t in [0.25, 0.75] {
             b.sweep(
-                Mat::PAINT,
+                Mat::IRON,
                 a,
                 z,
                 &[
@@ -1028,7 +1028,7 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
             );
         }
         b.sweep(
-            Mat::PAINT,
+            Mat::IRON,
             a,
             z,
             &[P(inner, shed.hang), P(inner, shed.hang + 0.34), P(inner + side * 0.1, shed.hang + 0.34), P(inner + side * 0.1, shed.hang)],
@@ -1038,7 +1038,7 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
         );
         for i in js::range_to(0., n) {
             let top = roof(js::abs(inner - c)) - 0.1;
-            b.box_(Mat::PAINT, a + i * pitch, inner, (top + shed.hang + 0.3) / 2., 0.12, top - shed.hang - 0.3, 0.12, steel);
+            b.box_(Mat::IRON, a + i * pitch, inner, (top + shed.hang + 0.3) / 2., 0.12, top - shed.hang - 0.3, 0.12, steel);
         }
     }
 }
@@ -1200,7 +1200,7 @@ pub fn butterfly_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, ceiling
         b.sweep(open_concrete::roof(b), a, z, &[P(x(0.), y(0.) + 0.12), P(x(half), y(half) + 0.12)], 0x737c7a, 1., 3.2);
         b.sweep(ROOF_DECK, a, z, &[P(x(0.), y(0.) + 0.08), P(x(half), y(half) + 0.08)], paint(ceiling, UNDERSIDE), 0.8, 3.2);
         b.sweep(
-            Mat::PAINT,
+            Mat::IRON,
             a,
             z,
             &[P(x(half), y(half) - 0.17), P(x(half), y(half) + 0.19), P(x(half - 0.08), y(half) + 0.19)],
@@ -1212,14 +1212,14 @@ pub fn butterfly_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, ceiling
             let u = half * (j + 0.75) / 4.1;
             let q = x(u);
             let h = y(u) + 0.08;
-            b.sweep(Mat::PAINT, a, z, &[P(q - 0.04, h), P(q - 0.04, h - 0.12), P(q + 0.04, h - 0.12), P(q + 0.04, h)], steel, 1., 3.2);
+            b.sweep(Mat::IRON, a, z, &[P(q - 0.04, h), P(q - 0.04, h - 0.12), P(q + 0.04, h - 0.12), P(q + 0.04, h)], steel, 1., 3.2);
         }
         for i in js::range_to(0., n) {
             let d = a + i * pitch;
             // Deep at the column, shallow at the tip.
-            b.rod(Mat::PAINT, b.coord(d, x(0.1), y(0.1) - 0.2), b.coord(d, x(half * 0.52), y(half * 0.52) - 0.11), 0.17, steel, 0.17);
+            b.rod(Mat::IRON, b.coord(d, x(0.1), y(0.1) - 0.2), b.coord(d, x(half * 0.52), y(half * 0.52) - 0.11), 0.17, steel, 0.17);
             b.rod(
-                Mat::PAINT,
+                Mat::IRON,
                 b.coord(d, x(half * 0.5), y(half * 0.5) - 0.09),
                 b.coord(d, x(half - 0.05), y(half) - 0.05),
                 0.1,
@@ -1229,7 +1229,7 @@ pub fn butterfly_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, ceiling
         }
     }
     b.sweep(
-        Mat::PAINT,
+        Mat::IRON,
         a,
         z,
         &[P(center - 0.13, VALLEY + 0.1), P(center - 0.13, VALLEY - 0.3), P(center + 0.13, VALLEY - 0.3), P(center + 0.13, VALLEY + 0.1)],
@@ -1272,7 +1272,7 @@ pub fn vault_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, ste
         b.sweep(SKYLIGHT, a, z, &[p, q], sheet(0xf0f2dc), 1., 3.2);
         if j != 0. {
             b.sweep(
-                Mat::PAINT,
+                Mat::IRON,
                 a,
                 z,
                 &[P(p[0] - 0.024, p[1]), P(p[0] - 0.024, p[1] - 0.07), P(p[0] + 0.024, p[1] - 0.07), P(p[0] + 0.024, p[1])],
@@ -1283,16 +1283,16 @@ pub fn vault_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, ste
         }
         for i in js::range_to(0., n) {
             let d = a + i * pitch;
-            b.rod(Mat::PAINT, b.coord(d, p[0], p[1] - 0.05), b.coord(d, q[0], q[1] - 0.05), 0.05, steel, 0.08);
+            b.rod(Mat::IRON, b.coord(d, p[0], p[1] - 0.05), b.coord(d, q[0], q[1] - 0.05), 0.05, steel, 0.08);
         }
     }
     for k in [-1., 1.] {
         let x = |u: f64| center + k * u;
         b.sweep(open_concrete::roof(b), a, z, &[P(x(w), spring + 0.24), P(x(half), line(half) + 0.24)], 0x5f7f94, 1., 3.2);
         b.sweep(Mat::BASE, a, z, &[P(x(w), spring + 0.2), P(x(half), line(half) + 0.2)], 0x8b9290, 1., 3.2);
-        b.sweep(Mat::PAINT, a, z, &[P(x(half), line(half) - 0.08), P(x(half), line(half) + 0.34), P(x(half - 0.08), line(half) + 0.34)], fascia, 1., 3.2);
+        b.sweep(Mat::IRON, a, z, &[P(x(half), line(half) - 0.08), P(x(half), line(half) + 0.34), P(x(half - 0.08), line(half) + 0.34)], fascia, 1., 3.2);
         b.sweep(
-            Mat::PAINT,
+            Mat::IRON,
             a,
             z,
             &[P(x(w - 0.07), spring - 0.14), P(x(w - 0.07), spring + 0.26), P(x(w + 0.07), spring + 0.26), P(x(w + 0.07), spring - 0.14)],
@@ -1302,7 +1302,7 @@ pub fn vault_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, ste
         );
         for i in js::range_to(0., n) {
             let d = a + i * pitch;
-            b.rod(Mat::PAINT, b.coord(d, x(0.), y - 0.12), b.coord(d, x(half - 0.06), line(half) + 0.04), 0.1, steel, 0.2);
+            b.rod(Mat::IRON, b.coord(d, x(0.), y - 0.12), b.coord(d, x(half - 0.06), line(half) + 0.04), 0.1, steel, 0.2);
         }
     }
 }
@@ -1338,7 +1338,7 @@ pub fn arch_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, ceil
         b.sweep(ROOF_DECK, a, z, &[at(0., 0.), at(half, 0.)], paint(ceiling, UNDERSIDE), 0.8, 3.2);
         for j in (1..=4).map(f64::from) {
             let [x, h, _] = at(half * j / 4.4, 0.);
-            b.sweep(Mat::PAINT, a, z, &[P(x - 0.03, h), P(x - 0.03, h - 0.12), P(x + 0.03, h - 0.12), P(x + 0.03, h)], steel, 1., 3.2);
+            b.sweep(Mat::IRON, a, z, &[P(x - 0.03, h), P(x - 0.03, h - 0.12), P(x + 0.03, h - 0.12), P(x + 0.03, h)], steel, 1., 3.2);
         }
         for i in js::range_to(0., n) {
             for j in js::range(0., 6.) {
@@ -1346,14 +1346,14 @@ pub fn arch_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, ceil
                     let u = (half - 0.12) * j / 6.;
                     b.coord(a + i * pitch, center + k * u, y + rafter(u, span))
                 });
-                b.rod(Mat::PAINT, p, q, 0.1, steel, 0.16);
+                b.rod(Mat::IRON, p, q, 0.1, steel, 0.16);
             }
         }
         let (x, y) = (center + k * half, y + ARCH_RISE);
-        b.sweep(Mat::PAINT, a, z, &[P(x, y - 0.12), P(x, y + 0.2), P(x - k * 0.08, y + 0.2)], fascia, 1., 3.2);
+        b.sweep(Mat::IRON, a, z, &[P(x, y - 0.12), P(x, y + 0.2), P(x - k * 0.08, y + 0.2)], fascia, 1., 3.2);
     }
     let girder = [P(center - 0.15, y), P(center - 0.15, y - 0.42), P(center + 0.15, y - 0.42), P(center + 0.15, y)];
-    b.sweep(Mat::PAINT, a, z, &girder, steel, 1., 3.2);
+    b.sweep(Mat::IRON, a, z, &girder, steel, 1., 3.2);
 }
 
 /// Deep brackets from a column along the rafters over it.
@@ -1364,7 +1364,7 @@ pub fn arch_arms(b: &Batch, d: f64, center: f64, span: f64, y: f64, steel: u32) 
                 let u = 0.1 + span * 0.07 * j;
                 b.coord(d, center + k * u, y + rafter(u, span) - 0.2 + 0.05 * j)
             });
-            b.rod(Mat::PAINT, p, q, 0.13, steel, 0.24);
+            b.rod(Mat::IRON, p, q, 0.13, steel, 0.24);
         }
     }
 }
@@ -1388,12 +1388,12 @@ pub fn lattice_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, c
         b.sweep(open_concrete::roof(b), a, z, &[P(x(light), at(light) + 0.05), P(x(half), at(half) + 0.05)], 0x7b8280, 1., 3.2);
         b.sweep(ROOF_DECK, a, z, &[P(x(light), at(light)), P(x(half), at(half))], paint(ceiling, UNDERSIDE), 0.8, 3.2);
         b.sweep(SKYLIGHT, a, z, &[P(x(0.), at(0.) + 0.12), P(x(light), at(light) + 0.06)], sheet(0xe9d38f), 1., 3.2);
-        b.sweep(Mat::PAINT, a, z, &[P(x(half), y + 0.12), P(x(half), y + 0.56), P(x(half - 0.09), y + 0.56)], fascia, 1., 3.2);
+        b.sweep(Mat::IRON, a, z, &[P(x(half), y + 0.12), P(x(half), y + 0.56), P(x(half - 0.09), y + 0.56)], fascia, 1., 3.2);
         for j in (1..=3).map(f64::from) {
             let u = light + (half - light) * (j - 0.4) / 3.;
             let h = at(u);
             b.sweep(
-                Mat::PAINT,
+                Mat::IRON,
                 a,
                 z,
                 &[P(x(u - 0.035), h), P(x(u - 0.035), h - 0.09), P(x(u + 0.035), h - 0.09), P(x(u + 0.035), h)],
@@ -1408,7 +1408,7 @@ pub fn lattice_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, c
         let top = at(half * row) - 0.1;
         let foot = y + if dense { 0.04 + 0.28 * row } else { 0.1 };
         b.sweep(
-            Mat::PAINT,
+            Mat::IRON,
             a,
             z,
             &[P(q - 0.03, foot), P(q - 0.03, foot + 0.06), P(q + 0.03, foot + 0.06), P(q + 0.03, foot)],
@@ -1420,7 +1420,7 @@ pub fn lattice_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, c
             let d = a + i * pitch;
             for j in (0..4).map(f64::from) {
                 b.rod(
-                    Mat::PAINT,
+                    Mat::IRON,
                     b.coord(d + pitch * j / 4., q, if j % 2. != 0. { top } else { foot }),
                     b.coord(d + pitch * (j + 1.) / 4., q, if j % 2. != 0. { foot } else { top }),
                     0.028,
@@ -1438,21 +1438,21 @@ pub fn lattice_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, c
                 for (j, w) in [0., 0.2, 0.5, 0.8, 1.].windows(2).enumerate() {
                     let (u, v) = (half * w[0], half * w[1].min(0.985));
                     let (from, to) = if (i as usize + j) % 2 == 0 { (u, v) } else { (v, u) };
-                    b.rod(Mat::PAINT, b.coord(d, x(from), low(from)), b.coord(d + pitch, x(to), low(to)), 0.024, steel, 0.024);
+                    b.rod(Mat::IRON, b.coord(d, x(from), low(from)), b.coord(d + pitch, x(to), low(to)), 0.024, steel, 0.024);
                 }
             }
         }
         for i in js::range_to(0., n) {
             let d = a + i * pitch;
-            b.rod(Mat::PAINT, b.coord(d, x(0.), y + 0.04), b.coord(d, x(half - 0.1), y + 0.32), 0.042, steel, 0.055);
-            b.rod(Mat::PAINT, b.coord(d, x(0.), at(0.) - 0.1), b.coord(d, x(half - 0.1), at(half) - 0.06), 0.042, steel, 0.055);
+            b.rod(Mat::IRON, b.coord(d, x(0.), y + 0.04), b.coord(d, x(half - 0.1), y + 0.32), 0.042, steel, 0.055);
+            b.rod(Mat::IRON, b.coord(d, x(0.), at(0.) - 0.1), b.coord(d, x(half - 0.1), at(half) - 0.06), 0.042, steel, 0.055);
             for j in js::range(0., m) {
                 let u = (half - 0.1) * j / m;
                 let v = (half - 0.1) * (j + 1.) / m;
                 let low = |q: f64| y + 0.04 + 0.28 * q / (half - 0.1);
                 let high = |q: f64| at(q) - 0.08;
                 b.rod(
-                    Mat::PAINT,
+                    Mat::IRON,
                     b.coord(d, x(u), if j % 2. != 0. { low(u) } else { high(u) }),
                     b.coord(d, x(v), if j % 2. != 0. { high(v) } else { low(v) }),
                     0.028,
@@ -1474,11 +1474,11 @@ pub fn girder_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, ce
         let x = |u: f64| center + k * u;
         b.sweep(open_concrete::roof(b), a, z, &[P(x(0.), at(0.) + 0.05), P(x(half), at(half) + 0.05)], 0x7b8280, 1., 3.2);
         b.sweep(ROOF_DECK, a, z, &[P(x(0.), at(0.)), P(x(half), at(half))], paint(ceiling, UNDERSIDE), 0.8, 3.2);
-        b.sweep(Mat::PAINT, a, z, &[P(x(half), at(half) - 0.3), P(x(half), at(half) + 0.14), P(x(half - 0.09), at(half) + 0.14)], fascia, 1., 3.2);
+        b.sweep(Mat::IRON, a, z, &[P(x(half), at(half) - 0.3), P(x(half), at(half) + 0.14), P(x(half - 0.09), at(half) + 0.14)], fascia, 1., 3.2);
         for u in [0.22, 0.45, 0.68, 0.92].map(|r| r * half) {
             let h = at(u);
             let purlin = [P(x(u - 0.04), h), P(x(u - 0.04), h - 0.14), P(x(u + 0.04), h - 0.14), P(x(u + 0.04), h)];
-            b.sweep(Mat::PAINT, a, z, &purlin, steel, 1., 3.2);
+            b.sweep(Mat::IRON, a, z, &purlin, steel, 1., 3.2);
         }
     }
 }
@@ -1496,10 +1496,10 @@ pub fn girder_arms(b: &Batch, d: f64, center: f64, span: f64, y: f64, steel: u32
     let foot = |u: f64| top(u) - 0.46 + 0.3 * u / half;
     for k in [-1., 1.] {
         let x = |u: f64| center + k * u;
-        b.quad(Mat::PAINT, b.coord(d, x(0.), foot(0.)), b.coord(d, x(far), foot(far)), b.coord(d, x(far), top(far)), b.coord(d, x(0.), top(0.)), steel, 1.);
+        b.quad(Mat::IRON, b.coord(d, x(0.), foot(0.)), b.coord(d, x(far), foot(far)), b.coord(d, x(far), top(far)), b.coord(d, x(0.), top(0.)), steel, 1.);
         for h in [&foot as &dyn Fn(f64) -> f64, &top] {
             let plate = [P(x(0.), h(0.)), P(x(far), h(far)), P(x(far), h(far) + 0.024), P(x(0.), h(0.) + 0.024)];
-            b.sweep(Mat::PAINT, d - 0.11, d + 0.11, &plate, steel, 1., 3.2);
+            b.sweep(Mat::IRON, d - 0.11, d + 0.11, &plate, steel, 1., 3.2);
         }
     }
 }

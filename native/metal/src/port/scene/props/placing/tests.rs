@@ -5,6 +5,7 @@ use crate::scene::land::{Land, Surface};
 use crate::scene::road_network::Road;
 use crate::scene::materials::LightMode;
 use crate::scene::seoul_landmarks::pavement;
+use crate::scene::shop_hours::testing::{DECEMBER, KINDS, at};
 use crate::scene::shop_map::ShopKind;
 use crate::scene::shopfronts::Front;
 use crate::scene::storefronts::testing::{Ground, batch};
@@ -90,7 +91,7 @@ fn shop_frames_keep_the_rules_of_the_city() {
             let ceiling = walk + floor * pitch;
             let mode = [LightMode::Day, LightMode::Dusk, LightMode::Night][i / 3 % 3];
             for wide in [true, false] {
-                let wall = Wall { high: walk, ceiling, raw: ceiling, pitch, wide, tones: [0x335577, 0xaa3322, 0x34373b], mode, land: &land };
+                let wall = Wall { high: walk, ceiling, raw: ceiling, pitch, wide, tones: [0x335577, 0xaa3322, 0x34373b], mode, trade: None, land: &land };
                 let (points, faces, closed) = dressed(&s, &wall, 1.62).unwrap();
                 seen += 1;
                 closed_shops += usize::from(closed);
@@ -120,11 +121,38 @@ fn shop_frames_keep_the_rules_of_the_city() {
         known: true, seed: 5.,
     };
     let walk = pavement(&land, 0., 0.) + 0.105;
-    let wall = |high: f64| Wall { high, ceiling: high + 6.6, raw: high + 6.6, pitch: 3.3, wide: true, tones: [0; 3], mode: LightMode::Day, land: &land };
+    let wall = |high: f64| Wall { high, ceiling: high + 6.6, raw: high + 6.6, pitch: 3.3, wide: true, tones: [0; 3], mode: LightMode::Day, trade: None, land: &land };
     assert!(dressed(&s, &wall(walk), 9.).is_none());
     let s = Front { x: place.x, z: place.z, ..s };
     let near = dressed(&s, &wall(pavement(&land, s.x, s.z) + 0.105), 0.9).unwrap();
     assert!(near.0.iter().all(|p| p[2] < 0.9));
+}
+
+/// 정오에는 시각이 있든 없든 같은 가게가 닫혀 있고, 이른 겨울밤에도 그대로다.
+#[test]
+fn shops_at_noon_are_those_of_the_day() {
+    let place = exit("용산");
+    let land = Ground::new(true);
+    let (mut resting, mut shut) = (0, 0);
+    for (n, kind) in KINDS.into_iter().enumerate() {
+        for i in 0..40 {
+            let s = Front {
+                x: place.x, z: place.z, angle: 0.7, width: 6., offset: 0., edge: 0., name: "느티상점", kind, density: 2., floor: 1., floors: 4.,
+                known: true, seed: (n * 1009 + i * 77) as f64,
+            };
+            let high = pavement(&land, s.x, s.z) + 0.105;
+            let look = |mode, trade| {
+                let wall = Wall { high, ceiling: high + 3.3, raw: high + 3.3, pitch: 3.3, wide: true, tones: [0x335577, 0xaa3322, 0x34373b], mode, trade, land: &land };
+                dressed(&s, &wall, 1.62).unwrap()
+            };
+            let day = look(LightMode::Day, None);
+            assert!(day == look(LightMode::Day, Some(at(DECEMBER, 12.))), "{kind:?} {i}");
+            assert_eq!(day.2, look(LightMode::Night, Some(at(DECEMBER, 17.8))).2, "{kind:?} {i}");
+            resting += usize::from(day.2);
+            shut += usize::from(look(LightMode::Night, Some(at(DECEMBER, 27.))).2);
+        }
+    }
+    assert!((1..60).contains(&resting) && shut == KINDS.len() * 40, "{resting} {shut}");
 }
 
 /// Without the room the host makes the shop flat, as at the edge of a road.

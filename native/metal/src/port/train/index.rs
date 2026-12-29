@@ -6,7 +6,7 @@ use super::coatings::{Canvases, Coatings, make_coatings};
 use super::collector;
 use super::equipment::{equipment, pantograph, pantograph_parts};
 use super::fleet::{TrainSpec, get_train_spec};
-use super::geometry::{CoachBuffers, CoachMesh, clamp};
+use super::geometry::{CoachBuffers, CoachMesh, clamp, finish_bytes};
 use super::handle_layout::{HandleLayout, handle_angle, handle_layout};
 use super::interior::passenger_space;
 use super::levitation::levitation;
@@ -14,11 +14,12 @@ use super::line5::{line_five_collector, line_five_lead};
 use super::metro_desk::route_planes;
 use super::nose::nose;
 use super::partition::driverless;
+use super::photo::COATS;
 use super::printing::{RunLabels, StopLabel};
 use super::rooftop::rooftop;
 use super::saloon_profile::light_rail_profile;
 use super::seoul_saloon::individual_end_bay;
-use super::shell::{car_space, roof, sides_and_doors};
+use super::shell::{CarSpace, car_space, leaf_face, roof, sides_and_doors};
 use super::util::rgb;
 use super::woojin::woojin_numbers;
 use crate::geom::{Box3, Euler, Matrix4, Quaternion, Vector3, v3};
@@ -71,20 +72,41 @@ fn twin(model: &Model) -> Model {
 pub fn build_coach(f: &TrainSpec, role: Role, detailed: bool, distant: bool) -> CoachBuffers {
     body_of(f, role, detailed, distant, true)
 }
+fn all(t: [&CoachVertex; 3], test: impl Fn(&CoachVertex) -> bool) -> bool {
+    t.into_iter().all(test)
+}
+fn height(v: &CoachVertex) -> f64 {
+    v.position[1] as f64
+}
+/// `line_inside`가 안벽을 대는 도장면과 같다.
+fn painted(v: &CoachVertex) -> bool {
+    COATS.iter().any(|f| finish_bytes(*f) == v.finish) && v.color[..3].iter().any(|c| *c > 18)
+}
+/// 옆벽과 문의 바깥면. 창 고무의 안쪽 면은 바깥면보다 14 mm 안에 있어 객실에서 보인다.
+fn on_the_side(f: &TrainSpec, g: &CarSpace, t: [&CoachVertex; 3]) -> bool {
+    let (wall, leaf) = (g.half - 0.0132, g.half + leaf_face(f) - 0.0025);
+    all(t, |v| height(v) < f.floor - 0.02) || all(t, |v| v.position[0].abs() as f64 >= if v.slide == [0; 2] { wall } else { leaf })
+}
 fn body_of(f: &TrainSpec, role: Role, detailed: bool, distant: bool, desk: bool) -> CoachBuffers {
     let rear = role == Role::Rear;
     let m = &CoachMesh::new(detailed, distant, rear);
     let cab = role != Role::Coach;
     let g = &car_space(f, cab);
     sides_and_doors(m, f, g, cab, rear);
+    m.expose(|t| on_the_side(f, g, t));
     roof(m, f, g);
+    m.outdoors();
     passenger_space(m, f, g, cab);
+    m.indoors();
     if f.code == "Kp" {
         levitation(m, f, g, cab)
     } else {
         equipment(m, f, g, cab)
     }
+    // 이웃 차로 가는 통로의 막은 객실에서 보이므로 뺀다.
+    m.expose(|t| all(t, |v| height(v) < f.floor) || all(t, |v| height(v) > f.height - 0.06) || painted(t[0]));
     rooftop(m, f, g, rear);
+    m.outdoors();
     if cab {
         let from = m.mark();
         let draw = || if open_end(&f.code) { automated_end(m, f, g, rear, false) } else { nose(m, f, g, rear) };
@@ -92,6 +114,9 @@ fn body_of(f: &TrainSpec, role: Role, detailed: bool, distant: bool, desk: bool)
         if f.code == "Kk" {
             automated_end(m, f, g, true, true)
         }
+        // 객실과 이어진 앞머리에서는 도장면만 바깥으로 친다. 차 안에서 볼 때는 `RailWorld`가 그 차를 등의 빛에 둔다.
+        let closed = !open_end(&f.code);
+        m.expose(|t| closed || all(t, |v| height(v) < f.floor) || all(t, |v| height(v) > g.ceiling) || painted(t[0]));
         if detailed && f.code.starts_with('K') {
             // These noses have an opaque brow below the ceiling. The tall
             // quarter lights on K7 and K8 meet their own curved seals instead.
@@ -116,6 +141,14 @@ fn mesh(draw: impl FnOnce(&CoachMesh)) -> CoachBuffers {
     let m = CoachMesh::new(false, false, false);
     draw(&m);
     m.take()
+}
+
+/// 지붕의 집전 장치. 모두 바깥에 있다.
+fn collector(f: &TrainSpec) -> CoachBuffers {
+    mesh(|m| {
+        pantograph(m, f);
+        m.outdoors();
+    })
 }
 
 /// The parts that have something to draw, with the number of their material.
@@ -195,7 +228,7 @@ fn extras(f: &TrainSpec, car: usize, mut hang: impl FnMut(Parts, bool, bool)) {
     }
     let powered = if f.code == "K5" { line_five_collector(&f.number, car as f64) } else { car % 3 == 1 && car < cars - 1 };
     if f.wire != 0. && powered {
-        hang(parts(mesh(|m| pantograph(m, f))), f.code == "K5" && f.number == "5001", true);
+        hang(parts(collector(f)), f.code == "K5" && f.number == "5001", true);
     }
 }
 /// The turn of what faces the back of a car.
@@ -342,11 +375,14 @@ pub fn make_train(
         let [lead, coach, rear] = [lead, coach, rear].map(|t| t.join().unwrap());
         let keys = &coatings;
         let articulated = f.wire != 0. && collector::variable(code);
-        let fixed = (f.wire != 0. && !articulated).then(|| parts(mesh(|m| pantograph(m, f))));
+        let fixed = (f.wire != 0. && !articulated).then(|| parts(self::collector(f)));
         let moving = articulated.then(|| {
             let shapes: [_; 4] = std::array::from_fn(|_| CoachMesh::new(false, false, false));
             pantograph_parts(shapes.each_ref(), f);
-            shapes.map(|m| parts(m.take()))
+            shapes.map(|m| {
+                m.outdoors();
+                parts(m.take())
+            })
         });
         let mut pickups = vec![];
         let mut model = Model::default();
@@ -639,6 +675,17 @@ impl Train {
         }
         *last = wire;
     }
+    /// 차의 겉면이 역의 등을 받는 몫.
+    pub fn light_outside(&self, sink: &mut dyn SceneSink, car: usize, share: f64) {
+        if let Stage::Shown(id) = self.shells {
+            sink.set_node_shade(id, car + 1, share);
+        }
+        if self.furnished(car)
+            && let Stage::Shown(id) = self.saloons[slot(&self.spec, car)]
+        {
+            sink.set_node_shade(id, 1, share);
+        }
+    }
     /// An interior that the renderer does not have yet.
     pub fn interior(&self, role: Role) -> Option<&Model> {
         match &self.saloons[role as usize] {
@@ -816,7 +863,7 @@ fn slide(sink: &mut dyn SceneSink, id: ModelId, (leaves, last): &mut (Vec<Ajar>,
 }
 fn insert(stage: &mut Stage, sink: &mut dyn SceneSink) -> ModelId {
     let id = match std::mem::replace(stage, Stage::Missing) {
-        Stage::Ready(model) => sink.insert(model),
+        Stage::Ready(model) => sink.insert(model.under_roof()),
         Stage::Shown(id) => id,
         Stage::Missing => panic!("nothing to show"),
     };
@@ -845,6 +892,43 @@ mod tests {
             found.dedup();
             assert_eq!(found, ends, "{role:?}");
             assert!(list.iter().all(|l| l.slide.abs() > 0.5 && !l.rest.is_empty()));
+        }
+    }
+
+    /// 하늘빛을 받을 면이 바깥에만 있고, 지붕과 옆면과 대차에 빠짐없이 있다.
+    #[test]
+    fn only_the_outside_lies_under_the_sky() {
+        let codes = ["K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "Ka", "Kb", "Kc", "Kd", "Ke", "KeX", "Kf", "Kg", "Kh", "Ki", "Kj", "Kk", "Kl", "Km", "Kn", "Ko", "Kp"];
+        for code in codes {
+            let spec = get_train_spec(code, None);
+            let f = &spec;
+            for (role, detailed) in [(Role::Lead, true), (Role::Lead, false), (Role::Coach, true), (Role::Rear, false)] {
+                let what = format!("{code} {role:?} {detailed}");
+                let g = car_space(f, role != Role::Coach);
+                let made = build_coach(f, role, detailed, false);
+                let (mut roof, mut side, mut low) = (false, false, false);
+                for v in made.body.vertices.iter().filter(|v| v.outside()) {
+                    let [x, y, z] = v.position.map(f64::from);
+                    assert!(v.finish[2] <= 4, "{what}: 빛나는 면 {:?}", v.finish);
+                    // 앞머리와 차 끝을 뺀 객실의 안쪽.
+                    let room = x.abs() < g.half - 0.05 && y > f.floor + 0.05 && y < g.eave - 0.05;
+                    let within = z > g.cab_back.max(g.shoulder) + 1.2 && z < g.back - 1.2;
+                    assert!(!(room && within), "{what}: 객실 안 [{x:.3}, {y:.3}, {z:.3}]");
+                    roof |= y > f.height - 0.1;
+                    side |= (x.abs() - g.half).abs() < 0.02 && y > f.floor + 0.3;
+                    low |= y < f.floor - 0.4;
+                }
+                assert!(roof && side && low, "{what}: 지붕 {roof}, 옆면 {side}, 밑 {low}");
+                let (list, first) = made.body.parted();
+                assert!(first > 0 && first < list.len(), "{what}");
+                for part in [&made.glass, &made.atlas, &made.screen] {
+                    assert_eq!(part.parted().1, part.indices.len(), "{what}: 유리와 글자");
+                }
+            }
+            if f.wire != 0. {
+                let made = collector(f).body;
+                assert!(made.parted().1 * 10 < made.indices.len(), "{code} 집전 장치");
+            }
         }
     }
 

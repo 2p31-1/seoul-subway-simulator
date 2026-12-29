@@ -698,6 +698,7 @@ fn engraved_posts(b: &Batch, e: &Entrance, s: &Site, plate: Option<f64>) {
         });
         b.kit.set("Seoul exit stone", Material { map: Some(Arc::new(map)), roughness: 0.9, transparent: !WEB_LOOK, depth_write: WEB_LOOK, ..Material::standard() });
     }
+    b.own_sign(key);
     for side in [-1., 1.] {
         let u = side * (e.width / 2. - 0.17);
         let v = -e.length / 2. + 0.2;

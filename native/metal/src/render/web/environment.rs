@@ -269,13 +269,14 @@ impl Filters {
         Self::faces(gpu, encoder, &t.out, lod, name, &LIBRARY.pmrem[name], &extra, &textures, sides);
     }
 
-    /// `Film.blendProbe`: 역 경계에서 두 환경맵을 거칠기마다 섞는다.
+    /// `Film.blendProbe`: 역 경계에서 두 환경맵을 거칠기마다 섞는다. 크기가 다르면 거칠기의 단계 수도 달라 `span`으로 맞춘다.
     pub fn blend(&mut self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, base: &Filtered, station: &Filtered, weight: f64, yaw: f64) -> Filtered {
         let out = Self::cube(&gpu.device, base.size, base.lods);
         let textures = [
             ("baseEnv", &base.view, &self.smooth),
             ("platformEnv", &station.view, &self.smooth),
         ];
+        let span = f64::from(station.lods - 1) / f64::from(base.lods - 1);
         for lod in 0..base.lods {
             let source = &FILM["dissolve"];
             let params = Params::faces("Station radiance");
@@ -284,6 +285,7 @@ impl Filters {
                 let mut values = values(k);
                 values.insert("weight".into(), vec![weight]);
                 values.insert("lod".into(), vec![lod as f64]);
+                values.insert("span".into(), vec![span]);
                 values.insert("yaw".into(), vec![yaw.cos(), yaw.sin()]);
                 let view = out.create_view(&g::TextureViewDescriptor {
                     dimension: Some(g::TextureViewDimension::D2),

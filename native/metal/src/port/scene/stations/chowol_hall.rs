@@ -371,6 +371,7 @@ fn pillar(e: &House, u: f64, v: f64) {
         });
         e.b.kit.sign("Chowol pillar", &Arc::new(map), 0.92);
     }
+    e.b.own_sign(key);
     e.block(key, [u - 0.23, u + 0.23], [v - 0.74, v + 0.74], [foot + 1.95, foot + 7.9], 0xffffff);
 }
 
@@ -382,6 +383,7 @@ fn letters(b: &Batch, small: bool) -> Mat {
     let id = if small { "Chowol roof letters" } else { "Chowol letters" };
     let key = mat(id);
     if b.kit.has(key) {
+        b.own_sign(key);
         return key;
     }
     let map = canvas_map(1024., 288., |p, w, _| {
@@ -396,6 +398,7 @@ fn letters(b: &Batch, small: bool) -> Mat {
         p.fill_text("Chowol Station  草月驛", w / 2., 242., w - 30.);
     });
     b.kit.set(id, Material { map: Some(Arc::new(map)), roughness: 0.5, alpha_test: 0.5, ..Material::standard() });
+    b.own_sign(key);
     key
 }
 fn gate(b: &Batch, exit: &str) -> Mat {
@@ -422,5 +425,6 @@ fn gate(b: &Batch, exit: &str) -> Mat {
         });
         b.kit.sign(&id, &Arc::new(map), 0.92);
     }
+    b.own_sign(key);
     key
 }

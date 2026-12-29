@@ -53,6 +53,12 @@ impl Spread {
         }
         Self(out)
     }
+    /// `at`이 주는 표의 끝까지 남은 거리만.
+    pub fn left(&self, d: f64, k: usize) -> Option<f64> {
+        let rows = self.0.iter().find(|p| p.len() > 1 && p[0].d <= d && d < p[p.len() - 1].d)?;
+        let i = rows.partition_point(|r| r.d <= d);
+        (rows[i - 1].at.len() > k && rows[i].at.len() > k).then(|| js::min(d - rows[0].d, rows[rows.len() - 1].d - d))
+    }
     /// 열 `k`를 이웃한 네 점을 지나는 매끄러운 곡선으로 읽은 값과, 표의 끝까지 남은 거리.
     pub fn at(&self, d: f64, k: usize) -> Option<(f64, f64)> {
         let rows = self.0.iter().find(|p| p.len() > 1 && p[0].d <= d && d < p[p.len() - 1].d)?;
@@ -71,4 +77,25 @@ impl Spread {
         let y = p * (2. * t3 - 3. * t2 + 1.) + slope(i - 1) * (t3 - 2. * t2 + t) + q * (3. * t2 - 2. * t3) + slope(i) * (t3 - t2);
         Some((y, js::min(d - rows[0].d, rows[rows.len() - 1].d - d)))
     }
+}
+
+/// 열이 없는 줄과 끊긴 곳, 표의 밖에서도 `at`과 같다.
+#[test]
+fn what_is_left_of_the_table_is_the_same_alone() {
+    let row = |d: f64, columns: usize| Row { d, at: (0..columns).map(|k| d * 0.013 + k as f64).collect() };
+    let table = Spread(vec![
+        vec![row(-20.3, 1), row(3.1, 2), row(17.7, 2), row(40.9, 1), row(61., 3)],
+        vec![row(80., 2)],
+        vec![row(100.1, 2), row(130.7, 2), row(155.5, 2)],
+    ]);
+    let mut found = 0;
+    let marks = [-20.3, 3.1, 17.7, 40.9, 61., 80., 100.1, 130.7, 155.5];
+    for d in js::through(-40., 180., 0.37).into_iter().chain(marks) {
+        for k in 0..4 {
+            let left = table.at(d, k).map(|(_, left)| left.to_bits());
+            assert_eq!(table.left(d, k).map(f64::to_bits), left, "{d} {k}");
+            found += usize::from(left.is_some());
+        }
+    }
+    assert!(found > 300, "{found}");
 }

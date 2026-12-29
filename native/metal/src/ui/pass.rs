@@ -160,6 +160,13 @@ impl Pass {
         }
     }
 
+    /// Draw into targets of this format from now on.
+    pub fn repaint_in(&mut self, format: g::TextureFormat) {
+        let made = Self::new(&self.device, format);
+        let old = std::mem::replace(self, made);
+        (self.sized, self.small, self.glass, self.shades, self.stale) = (old.sized, old.small, old.glass, old.shades, old.stale);
+    }
+
     /// Pixels of the target from now on.
     pub fn resize(&mut self, size: (u32, u32)) {
         if self.sized.as_ref().is_none_or(|s| s.size != size) {

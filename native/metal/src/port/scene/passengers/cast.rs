@@ -162,6 +162,8 @@ pub struct Cast {
     /// Where everybody is, with the bones and colours of each in turn. Who has
     /// a bag on the lap or luggage is here again, for these go their own way.
     places: Vec<Instance>,
+    /// Whose each place is, from one frame to the next.
+    names: Vec<u64>,
     rows: Vec<[f32; 4]>,
     people: usize,
     /// Around everybody, when they cannot leave a car.
@@ -180,7 +182,7 @@ pub struct Cast {
 impl Cast {
     pub fn new(shadows: bool) -> Self {
         let slots = (0..HEADS + portrait::heads().len() * LAYERS.len()).map(|_| Slot::default()).collect();
-        Self { slots, places: vec![], rows: vec![], people: 0, bounds: None, shadows, ground: Ground::default(), base: Matrix4::new(), zoom: 1., before: HashMap::new(), now: HashMap::new() }
+        Self { slots, places: vec![], names: vec![], rows: vec![], people: 0, bounds: None, shadows, ground: Ground::default(), base: Matrix4::new(), zoom: 1., before: HashMap::new(), now: HashMap::new() }
     }
     pub fn bounds(&mut self, bounds: Sphere) {
         self.bounds = Some(bounds);
@@ -196,6 +198,7 @@ impl Cast {
         self.base = base;
         self.before = std::mem::take(&mut self.now);
         self.places.clear();
+        self.names.clear();
         self.rows.clear();
         self.people = 0;
         self.ground.clear();
@@ -239,6 +242,7 @@ impl Cast {
         self.now.insert(who, lod);
         let me = self.places.len() as u32;
         self.places.push(instance);
+        self.names.push(who);
         self.people += 1;
         self.ground.add(s, l.build.height, at, yaw, far / self.zoom);
         let slots = &mut self.slots;
@@ -289,6 +293,7 @@ impl Cast {
                     put(Piece::Bag(SLING + worn / PADDED), me);
                 }
                 self.places.push(instance);
+                self.names.push(who.wrapping_add(1));
                 self.rows.extend(rigid);
                 self.rows.extend_from_within(row + BONES * 3..row + ROW);
             }
@@ -300,6 +305,7 @@ impl Cast {
             let rigid: Vec<[f32; 4]> = (0..BONES).flat_map(|_| [0, 1, 2].map(|i| [on.turn.0[i][0] as f32, on.turn.0[i][1] as f32, on.turn.0[i][2] as f32, on.at[i] as f32])).collect();
             put(Piece::Load(on.piece), nth);
             self.places.push(instance);
+            self.names.push(who.wrapping_add(2));
             self.rows.extend(rigid);
             let own = self.rows.len();
             self.rows.extend_from_within(row + BONES * 3..row + ROW);
@@ -309,6 +315,7 @@ impl Cast {
         if let (Some(hat), Some((paint, cloth))) = (l.pieces.iter().find(|p| matches!(p, Piece::Hat(_))), l.hat) {
             put(*hat, self.places.len() as u32);
             self.places.push(instance);
+            self.names.push(who.wrapping_add(3));
             let own = self.rows.len();
             self.rows.extend_from_within(row..row + ROW);
             self.rows[own + BONES * 3 + Zone::Outer as usize] = paint;
@@ -319,7 +326,8 @@ impl Cast {
     /// Hand everything to the renderer.
     pub fn sync(&mut self, sink: &mut dyn SceneSink) {
         self.ground.sync(sink, self.base, self.bounds);
-        let (mut instances, mut poses) = (vec![], vec![]);
+        let (mut instances, mut poses, mut names) = (vec![], vec![], vec![]);
+        let follows = sink.follows();
         for (i, s) in self.slots.iter_mut().enumerate() {
             let n = s.list.len();
             if n == 0 {
@@ -351,7 +359,7 @@ impl Cast {
                 // First, so that nobody makes the mesh again once it is taken.
                 SHOWN[Slot::kind(i)].fetch_add(1, Ordering::Relaxed);
                 // The old one goes last, or the geometry would go with it.
-                if let Some((old, _)) = s.model.replace((sink.insert(model), room)) {
+                if let Some((old, _)) = s.model.replace((sink.insert(model.under_roof()), room)) {
                     sink.remove(old);
                     SHOWN[Slot::kind(i)].fetch_sub(1, Ordering::Relaxed);
                 }
@@ -363,6 +371,11 @@ impl Cast {
                 let who = *who as usize;
                 instances.push(self.places[who]);
                 poses.extend_from_slice(&self.rows[who * ROW..][..ROW]);
+            }
+            names.clear();
+            if follows {
+                // The same person wears several pieces here.
+                names.extend(s.list.iter().map(|(mesh, _, who)| self.names[*who as usize].wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(u64::from(*mesh))));
             }
             let (id, _) = s.model.unwrap();
             for (draw, coat) in s.coats.iter().enumerate() {
@@ -383,6 +396,9 @@ impl Cast {
                         part(&mut thrown, (lod + VAGUE).min(FAR));
                     }
                     at = instances[1];
+                }
+                if follows {
+                    sink.name_instances(id, draw, &names);
                 }
                 sink.write_instances(id, draw, 0, &instances);
                 sink.write_poses(id, draw, &poses);

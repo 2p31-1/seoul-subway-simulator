@@ -8,7 +8,10 @@
 use super::about;
 use crate::audio::{Reception, Sound};
 use crate::host::pose::{Pose, place};
-use crate::sim::pace::{Cost, Pace};
+use crate::sim::{
+    beat,
+    pace::{Cost, Pace},
+};
 use seoul_play::{Held, Order, Session};
 use seoul_port::{
     around::{Neighbours, Wiper, around, through},
@@ -20,23 +23,29 @@ use seoul_port::{
     scene::world::{
         RailWorld,
         controls::Stagehand,
+        floor_plane::floor_in_view,
         lighting::{Reflection, probe_position},
         view::{Mode as Camera, buffer_size},
     },
     seoul::environment::{Preferences, Quality, environmental_start},
     session::Pick,
     simulation::{self, Cause, Mode, Simulation},
+    stages::{self, Stage as Lap},
 };
 use seoul_render::{
+    between::{self, Lack},
     frame::Frame,
     gate::Gate,
     grade::Step,
+    rays,
     scene::{Renderer, Stats},
+    upscale::{self, Upscale},
 };
 use seoul_ui::{
     core,
     desk::Window,
     interface::{Event, Phase},
+    prefs::{NO_HDR, NO_INTERPOLATION, NO_TEMPORAL, OLD_INTERPOLATION, TEMPORAL, NO_RAYS_YET},
     touch::trip::Glide,
 };
 use std::{
@@ -77,6 +86,7 @@ struct Job {
     network: Arc<Network>,
     preferences: Preferences,
     step: Step,
+    upscale: String,
     window: Window,
     now: f64,
     wall: f64,
@@ -150,6 +160,19 @@ pub struct Native {
     neighbours: Neighbours,
     /// Also wait for every piece of the scene, for comparisons.
     pub complete: bool,
+    /// How many times as bright as white the display can be now, and at best.
+    /// 1 where it cannot.
+    pub headroom: [f64; 2],
+    /// How the last picture was enlarged, see `Prefs::upscale`.
+    upscale: String,
+    /// Milliseconds from one refresh of the screen to the next.
+    pub refresh: f64,
+    /// The last frame has made a picture between its own and the one before.
+    made: bool,
+    /// What that takes the GPU, and the whole of a picture over the last ones,
+    /// in milliseconds.
+    making: f64,
+    load: f64,
     /// How long the last scene took, see `Scenery`.
     pub took: [Duration; 3],
     /// How long the last frame took: the trip, its scene and the interface,
@@ -168,14 +191,26 @@ pub struct Native {
 fn renderer(device: &g::Device, queue: &g::Queue, public: &Path, low: bool) -> Box<Renderer> {
     let mut renderer = Renderer::new(device.clone(), queue.clone(), public.into());
     renderer.warm_for(seoul_render::warm::Origin::Native, low);
+    renderer.reach = upscale::reach(device);
     Box::new(renderer)
 }
 fn pixels(w: &Window) -> [u32; 2] {
     [w.width, w.height].map(|v| ((v * w.scale).round() as u32).max(1))
 }
-fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, quality: Quality, effects: [bool; 2], step: Step, window: &Window) -> Stats {
+fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, quality: Quality, prefs: &Preferences, upscale: &str, step: Step, window: &Window) -> Stats {
     let (w, h, scale) = (f64::from(window.width), f64::from(window.height), f64::from(window.scale));
-    let (width, height) = buffer_size(w, h, scale, quality, step.scale);
+    let shown = pixels(window);
+    renderer.upscale = match upscale {
+        "off" => Upscale::Off,
+        TEMPORAL => Upscale::Temporal,
+        _ => Upscale::Spatial,
+    };
+    let [width, height] = if renderer.upscale != Upscale::Off {
+        let size = smaller(buffer_size(w, h, scale, quality, 1.).into(), shown, upscale == "speed", step.scale);
+        renderer.reach.filter(|_| renderer.upscale == Upscale::Temporal).map_or(size, |most| within(size, shown, most))
+    } else {
+        buffer_size(w, h, scale, quality, step.scale).into()
+    };
     let probe = match world.lighting.reflection {
         Reflection::Probe { index, .. } => probe_position(&world.course, index),
         _ => Default::default(),
@@ -193,9 +228,26 @@ fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, qualit
         hidden_from_probe: &world.hidden_from_probe(),
         size: [width.max(1), height.max(1)],
         low: quality == Quality::Low,
-        grade: step.grade.only(effects),
+        grade: step.grade.only(prefs.effects()),
     };
-    renderer.frame(&frame, pixels(window))
+    renderer.floor = prefs.floor_mirror.then(|| floor_in_view(&world.course, &world.view)).flatten();
+    renderer.cabin = world.view.cabin(&world.player.body);
+    renderer.frame(&frame, shown)
+}
+/// What to draw before it is enlarged to `shown`. Where the quality draws less
+/// than the screen already it stays at that, so that the picture gets better
+/// and not slower.
+fn smaller(buffer: [u32; 2], shown: [u32; 2], fast: bool, step: f64) -> [u32; 2] {
+    // Shares of the screen, to each side. They do not add up with the quality: a phone at the high
+    // one draws 1/1.5 already, and 1/1.95 broke thin wires into dots. Both are to be judged by eye.
+    const FINE: f64 = 1. / 1.3;
+    const FAST: f64 = 1. / 1.7;
+    let ratio = (f64::from(buffer[0]) / f64::from(shown[0])).min(if fast { FAST } else { FINE }) * step;
+    shown.map(|v| ((f64::from(v) * ratio).round() as u32).max(1))
+}
+/// Not so small that a side would have to grow more than `most` times.
+fn within(size: [u32; 2], shown: [u32; 2], most: f64) -> [u32; 2] {
+    std::array::from_fn(|k| size[k].max((f64::from(shown[k]) / most).ceil() as u32))
 }
 
 impl Job {
@@ -207,6 +259,7 @@ impl Job {
     }
     fn open(self, renderer: &mut Renderer) -> Result<Scenery, String> {
         let start = Instant::now();
+        stages::begin();
         let sim = match self.saved {
             Some(sim) => *sim,
             None => {
@@ -221,11 +274,16 @@ impl Job {
         let opened = start.elapsed();
         world.render(&sim, &self.preferences, self.now, 0., false, renderer);
         let built = start.elapsed();
-        renderer.settle();
+        stages::time(Lap::Upload, || renderer.settle());
         // The first picture waits for the shaders it needs. The others are
         // still being made behind it.
-        draw(renderer, &mut world, &sim, self.preferences.quality, self.preferences.effects(), self.step, &self.window);
-        renderer.wait();
+        stages::time(Lap::Draw, || {
+            draw(renderer, &mut world, &sim, self.preferences.quality, &self.preferences, &self.upscale, self.step, &self.window);
+            renderer.wait();
+        });
+        if let Some(table) = stages::report() {
+            eprintln!("{table}");
+        }
         let took = [opened, built, start.elapsed()];
         Ok((Box::new(world), took))
     }
@@ -237,8 +295,24 @@ impl Native {
     pub fn new(public: &Path, settings: &str, window: Window, device: g::Device, queue: g::Queue, sound: Option<Sound>) -> Result<Self, String> {
         let mut session = Session::new(public, settings, window)?;
         session.ui.app = about::app();
+        if upscale::supported(&device) {
+            session.ui.no_upscale = "";
+        }
+        if rays::supported(&device) {
+            session.ui.no_rays = "";
+        } else if rays::hardware(&device) {
+            session.ui.no_rays = NO_RAYS_YET;
+        }
         let low = session.preferences().quality == Quality::Low;
         let renderer = renderer(&device, &queue, public, low);
+        if renderer.reach.is_some() {
+            session.ui.no_temporal = "";
+        }
+        session.ui.no_interpolation = match between::lack(&device) {
+            None => "",
+            Some(Lack::System) => OLD_INTERPOLATION,
+            Some(Lack::Device) => NO_INTERPOLATION,
+        };
         Ok(Self {
             session,
             gate: renderer.gate(),
@@ -268,6 +342,12 @@ impl Native {
             pace: Pace::default(),
             neighbours: Neighbours::default(),
             complete: false,
+            headroom: [1.; 2],
+            upscale: "off".into(),
+            refresh: 1000. / 60.,
+            made: false,
+            making: 0.,
+            load: 0.,
             took: [Duration::ZERO; 3],
             spent: [Duration::ZERO; 2],
             drawn: 0,
@@ -283,6 +363,21 @@ impl Native {
     pub fn scene(&self) -> Option<&g::Texture> {
         let shown = self.session.riding() && self.world.is_some() && self.opening.is_none();
         self.renderer.as_ref().filter(|_| shown)?.output()
+    }
+    /// The picture halfway between the last two of the trip, to be shown before
+    /// [`Self::scene`]. None if the last frame has made none.
+    pub fn between(&self) -> Option<&g::Texture> {
+        self.scene()?;
+        self.renderer.as_ref().filter(|_| self.made)?.between()
+    }
+    /// `Prefs::interpolate`, as far as the GPU can.
+    fn interpolates(&self) -> bool {
+        self.session.ui.prefs.interpolate && self.session.ui.no_interpolation.is_empty()
+    }
+    /// The trip moves and every other picture of the screen is to be made.
+    pub fn doubles(&self) -> bool {
+        let running = self.session.game().is_some_and(|g| matches!(g.stage, Stage::On | Stage::Finish));
+        running && self.interpolates() && self.scene().is_some()
     }
     pub fn world(&self) -> Option<&RailWorld> {
         self.world.as_deref()
@@ -335,6 +430,31 @@ impl Native {
         })?;
         self.settle()
     }
+    /// How many times as bright as white the brightest lights are. None
+    /// without HDR.
+    pub fn peak(&self) -> Option<f64> {
+        let [now, most] = self.headroom;
+        // The display makes room only once there is something to show, so
+        // begin above white. Four times is enough for lamps and does not
+        // make the eye squint (an estimate).
+        (self.session.ui.prefs.hdr && most > 1.05).then(|| now.max(1.5).min(most).min(4.))
+    }
+    /// `Prefs::upscale`, as far as the GPU can.
+    fn enlarged(&self) -> String {
+        let ui = &self.session.ui;
+        let able = ui.no_upscale.is_empty() && (ui.prefs.upscale != TEMPORAL || ui.no_temporal.is_empty());
+        if able { ui.prefs.upscale.clone() } else { "off".into() }
+    }
+    /// `Prefs::rays`, as far as the GPU can and with the shade they add to.
+    fn traced(&self) -> bool {
+        let ui = &self.session.ui;
+        ui.no_rays.is_empty() && ui.prefs.rays && ui.prefs.shade.unwrap_or(true)
+    }
+    /// The display has told what it can do.
+    pub fn display(&mut self, headroom: [f64; 2]) {
+        self.headroom = headroom;
+        self.session.ui.no_hdr = if headroom[1] > 1.05 { "" } else { NO_HDR };
+    }
     /// Build and draw all that a trip standing still has in view.
     pub fn settle(&mut self) -> Result<(), String> {
         let (Some(game), Some(world), Some(renderer)) = (self.session.game(), self.world.as_deref_mut(), self.renderer.as_deref_mut()) else {
@@ -346,7 +466,7 @@ impl Native {
             self.ahead += 250.;
             world.render(&game.sim, &game.preferences, self.now + self.ahead, game.after, true, renderer);
             renderer.settle();
-            draw(renderer, world, &game.sim, game.preferences.quality, game.preferences.effects(), self.pace.step(), &self.window);
+            draw(renderer, world, &game.sim, game.preferences.quality, &game.preferences, &self.upscale, self.pace.step(), &self.window);
         }
         renderer.wait();
         Ok(())
@@ -621,7 +741,17 @@ impl Native {
         patches
     }
     fn draw(&mut self) {
-        let moved = std::mem::take(&mut self.moved);
+        let (moved, peak, upscale) = (std::mem::take(&mut self.moved), self.peak(), self.enlarged());
+        self.made = false;
+        let interpolate = self.interpolates();
+        if !interpolate {
+            self.session.between = None;
+            (self.making, self.load) = (0., 0.);
+        }
+        let skin = self.session.ui.prefs.skin;
+        let shafts = self.session.ui.prefs.shafts;
+        let blur = self.session.ui.prefs.motion_blur;
+        let rays = self.traced();
         let Some(game) = self.session.game().filter(|_| self.session.riding()) else { return };
         let (Some(world), Some(renderer)) = (self.world.as_deref_mut(), self.renderer.as_deref_mut()) else { return };
         // Almost every shader differs between the qualities. Until those of a
@@ -630,13 +760,16 @@ impl Native {
         let wanted = game.preferences.quality;
         let low = |q| q == Quality::Low;
         let ready = low(wanted) == low(self.quality) || self.patient || renderer.warm_quality(low(wanted));
-        let changed = ready && wanted != self.quality;
+        let changed = ready && wanted != self.quality || peak.is_some() != renderer.peak.is_some() || upscale != self.upscale || shafts != renderer.shafts || blur != renderer.blur || skin != renderer.skin || rays != renderer.rays;
+        self.upscale = upscale;
         if ready {
             self.quality = wanted;
         }
         let running = matches!(game.stage, Stage::On | Stage::Finish);
         if !running {
-            if !moved && !changed {
+            // Pictures put together from several ones need those also while
+            // the trip stands still.
+            if !moved && !changed && !renderer.settling() {
                 return;
             }
             world.render(&game.sim, &game.preferences, self.now, 0., false, renderer);
@@ -647,20 +780,57 @@ impl Native {
         let quality = self.quality;
         let adapts = quality == Quality::Auto && !self.steady;
         if running {
-            let cost = Cost { cpu: self.spent.iter().sum::<Duration>().as_secs_f64() * 1e3, gpu: renderer.gpu.clock.take() };
+            self.pace.part = if interpolate { beat::part(self.refresh) } else { 1. };
+            self.making = renderer.between_took().unwrap_or(self.making);
+            let cost = Cost { cpu: self.spent.iter().sum::<Duration>().as_secs_f64() * 1e3, gpu: renderer.gpu.clock.take().map(|ms| ms + self.making) };
+            if let Some(ms) = cost.gpu {
+                self.load += (ms - self.load) * 0.02;
+            }
             self.pace.picture(self.now, cost, adapts);
         }
         let step = self.pace.step();
         world.sparing = step.grade.reflections > 0;
-        let made = draw(renderer, world, &game.sim, quality, game.preferences.effects(), step, &self.window);
+        renderer.peak = peak;
+        renderer.skin = skin;
+        renderer.shafts = shafts;
+        renderer.blur = blur;
+        renderer.interpolate = interpolate;
+        renderer.clock = self.now / 1000.;
+        renderer.rays = rays;
+        let mut made = draw(renderer, world, &game.sim, quality, &game.preferences, &self.upscale, step, &self.window);
+        if self.steady {
+            // More than any way to enlarge pictures puts together.
+            for _ in 0..80 {
+                if !renderer.settling() {
+                    break;
+                }
+                made = draw(renderer, world, &game.sim, quality, &game.preferences, &self.upscale, step, &self.window);
+            }
+        }
         self.drawn += 1;
+        self.made = running && renderer.between().is_some();
+        let failed = interpolate && !renderer.interpolate;
         if !game.preferences.debug {
             self.session.debug.clear();
         } else if !self.steady
             && let Some(mut lines) = self.pace.lines(adapts, renderer.size())
         {
-            lines.push(format!("그리기 {} · 삼각형 {:.2}백만", made.draws, made.triangles as f64 / 1e6));
+            lines.push(format!("그리기 {} · 바닥 반사 {} · 삼각형 {:.2}백만", made.draws, made.mirrored, made.triangles as f64 / 1e6));
+            if let Some([used, most]) = renderer.rays_bytes() {
+                lines.push(format!("광선 {:.1}/{:.0} MB", used as f64 / 1e6, most as f64 / 1e6));
+            }
             self.session.debug = lines;
+        }
+        // The GPU has said that it could, and then could not.
+        if self.upscale == TEMPORAL && renderer.reach.is_none() {
+            self.session.ui.no_temporal = NO_TEMPORAL;
+        }
+        if failed {
+            self.session.ui.no_interpolation = NO_INTERPOLATION;
+        } else if interpolate {
+            *self.session.between.get_or_insert(0) += u32::from(self.made);
+            // The drawn and the made picture have to be done within two refreshes.
+            self.session.ui.slow_interpolation = self.load > 1000. / 60. * self.pace.part;
         }
     }
     fn hearing(&self) -> Option<Hearing> {
@@ -723,6 +893,7 @@ impl Native {
                         saved,
                         network: self.session.network().clone(),
                         preferences: self.session.preferences(),
+                        upscale: self.enlarged(),
                         step: self.pace.step(),
                         window: self.window,
                         now: self.now,
@@ -783,6 +954,11 @@ impl Native {
         if let Some(job) = self.next.take() {
             let mut renderer = self.renderer.take().expect("nothing else borrows it");
             renderer.patient(true);
+            renderer.skin = self.session.ui.prefs.skin;
+            renderer.shafts = self.session.ui.prefs.shafts;
+            renderer.blur = self.session.ui.prefs.motion_blur;
+            renderer.interpolate = self.interpolates();
+            renderer.rays = self.traced();
             let ticket = job.ticket;
             // Its first picture waits for all shaders.
             self.quality = job.preferences.quality;
@@ -837,6 +1013,26 @@ mod tests {
     use super::*;
     use crate::{app::screen::Screen, render::SurfaceSource};
     use std::path::Path;
+
+    #[test]
+    fn the_fast_picture_is_never_less_than_its_share_of_the_screen() {
+        let draws = |w: f64, h: f64, dots: f64, quality, fast| {
+            let shown = [w * dots, h * dots].map(|v| v as u32);
+            smaller(buffer_size(w, h, dots, quality, 1.).into(), shown, fast, 1.)
+        };
+        // A phone, whose high quality is two thirds of the screen.
+        assert_eq!(draws(402., 874., 3., Quality::High, false), [804, 1748]);
+        assert_eq!(draws(402., 874., 3., Quality::High, true), [709, 1542]);
+        // The others draw less than that already and stay as they are.
+        assert_eq!(draws(402., 874., 3., Quality::Auto, true), draws(402., 874., 3., Quality::Auto, false));
+        assert_eq!([false, true].map(|fast| smaller([2560, 1600], [2560, 1600], fast, 1.)), [[1969, 1231], [1506, 941]]);
+        // The pace of the trip still counts.
+        assert_eq!(smaller([804, 1748], [1206, 2622], true, 0.5), [355, 771]);
+        // As far as the GPU can enlarge it.
+        assert_eq!(within([355, 771], [1206, 2622], 2.), [603, 1311]);
+        assert_eq!(within([804, 1748], [1206, 2622], 2.), [804, 1748]);
+        assert_eq!(within([100, 100], [1001, 1001], 3.), [334, 334]);
+    }
 
     /// The frames of a drive, then those of a derailment up to its report, on
     /// a picture as large as that of an iPhone 17 Pro. Also for the simulator,

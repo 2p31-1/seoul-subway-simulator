@@ -236,11 +236,31 @@ pub struct CoachMesh {
     /// For the web's subclass that overrides `quad` (`Railcar`): the finish
     /// used instead of the given one.
     pub surface: Cell<Option<fn(Finish) -> Finish>>,
+    /// 안팎을 정한 삼각형의 끝.
+    settled: Cell<usize>,
 }
 impl CoachMesh {
     /// The web's defaults are `true, false, false`.
     pub fn new(detailed: bool, distant: bool, reversed: bool) -> Self {
-        Self { data: Default::default(), front: Cell::new(false), slide: Cell::new([0., 0.]), detailed, distant, reversed, surface: Cell::new(None) }
+        Self { data: Default::default(), front: Cell::new(false), slide: Cell::new([0., 0.]), detailed, distant, reversed, surface: Cell::new(None), settled: Cell::new(0) }
+    }
+    /// 지난번에 안팎을 정한 뒤 그린 면 가운데 `test`를 지나는 것을 하늘 밑에 드러난 것으로 적는다.
+    pub fn expose(&self, test: impl Fn([&CoachVertex; 3]) -> bool) {
+        let CoachGeometry { vertices, indices, .. } = &mut *self.data[0].borrow_mut();
+        for t in indices[self.settled.get()..].chunks_exact(3) {
+            if test([0, 1, 2].map(|k| &vertices[t[k] as usize])) {
+                t.iter().for_each(|i| vertices[*i as usize].expose());
+            }
+        }
+        self.settled.set(indices.len());
+    }
+    /// 그 사이에 그린 것이 모두 바깥이다.
+    pub fn outdoors(&self) {
+        self.expose(|_| true)
+    }
+    /// 그 사이에 그린 것이 모두 차 안이다.
+    pub fn indoors(&self) {
+        self.settled.set(self.mark())
     }
     /// Only the leading face's white emitters are switchable. Tag this span
     /// while packing so cab lamps, red markers and print slots stay independent.
@@ -274,6 +294,7 @@ impl CoachMesh {
     }
     /// The finished buffers. The mesh is empty afterwards.
     pub fn take(&self) -> CoachBuffers {
+        self.settled.set(0);
         let [body, glass, atlas, screen] = [0, 1, 2, 3].map(|k| {
             let mut part = self.data[k].take();
             part.sphere = sphere(&part.vertices);
@@ -630,8 +651,9 @@ impl CoachMesh {
             }
             let first = pack.vertices.len() as u32;
             let inner = |[x, y, z]: [f32; 3]| [x * narrow, y, z - gap * z.signum()];
-            let mut add = |at: [f32; 3], normal: [i16; 4]| {
-                pack.vertices.push(CoachVertex { position: inner(at), normal: normal.map(|n| n.saturating_neg()), ..skin });
+            let mut add = |at: [f32; 3], [x, y, z, _]: [i16; 4]| {
+                let normal = [x.saturating_neg(), y.saturating_neg(), z.saturating_neg(), 0];
+                pack.vertices.push(CoachVertex { position: inner(at), normal, ..skin });
             };
             let mut cuts = vec![];
             for (a, b) in [(0, 1), (1, 2), (2, 0)].map(|(a, b)| (corners[a], corners[b])) {

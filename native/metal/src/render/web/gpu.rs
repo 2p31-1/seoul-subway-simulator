@@ -92,8 +92,18 @@ pub struct Shader {
 }
 
 impl Shader {
-    pub fn new(device: &g::Device, label: &str, mut program: glsl::Program) -> Self {
-        let module = |source: &str| {
+    pub fn new(device: &g::Device, label: &str, program: glsl::Program) -> Self {
+        Self::with(device, label, program, |_, make| make())
+    }
+
+    /// `share`는 글과 그 글로 모듈을 만드는 일을 받는다. 같은 글의 모듈이 있으면 그것을 돌려준다.
+    pub fn with(
+        device: &g::Device,
+        label: &str,
+        mut program: glsl::Program,
+        share: impl Fn(&str, &dyn Fn() -> g::ShaderModule) -> g::ShaderModule,
+    ) -> Self {
+        let make = |source: &str| {
             let descriptor = g::ShaderModuleDescriptor {
                 label: Some(label),
                 source: g::ShaderSource::Wgsl(source.into()),
@@ -105,6 +115,7 @@ impl Shader {
             // 배열 경계 검사는 남기고 반복 횟수 검사만 빼 Metal 컴파일과 실행을 줄인다.
             unsafe { device.create_shader_module_trusted(descriptor, checks) }
         };
+        let module = |source: &str| share(source, &|| make(source));
         let (vertex, fragment) = (module(&program.vertex), module(&program.fragment));
         let groups = std::array::from_fn(|k| {
             let mut entries = vec![];

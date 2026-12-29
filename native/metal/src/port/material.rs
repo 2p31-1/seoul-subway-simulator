@@ -74,6 +74,10 @@ impl Mat {
     pub const COLUMN: Self = mat("column");
     pub const SEOUL_PIER: Self = mat("seoul-pier");
     pub const CAST_PANEL: Self = mat("cast-panel");
+    /// 두 선로 사이의 기둥처럼 매끈하게 마감한 콘크리트. `BASE`는 표지와 가구도 쓰므로 때를 넣지 못한다.
+    pub const PIER: Self = mat("cast-pier");
+    /// 지상 구조물의 칠한 철. `PAINT`는 문과 표지도 쓰므로 녹을 넣지 못한다.
+    pub const IRON: Self = mat("ironwork");
 }
 /// Keys are hashes already.
 #[derive(Clone, Copy, Default)]
@@ -204,6 +208,14 @@ pub struct Material {
     pub polish: f64,
     /// Lengths and strength of the faint stains of a wide surface. See stain.rs.
     pub stain: [f64; 3],
+    /// Darkness of the trails down a wall and how much smoother they are. See stain.rs.
+    pub wear: [f64; 2],
+    /// Dirt in the joints of tiles, water marks on a ceiling and rust. See stain.rs.
+    pub grime: [f64; 3],
+    /// How far an unlit surface goes beyond white on an HDR display, 0 to 1. See glare.rs.
+    pub glare: f64,
+    /// Whether motion blur leaves the surface sharp, and how much larger it is drawn then. See steady.rs.
+    pub steady: f64,
     pub flat_shading: bool,
     /// Of points.
     pub size: f64,
@@ -255,6 +267,10 @@ impl Material {
             env_map_intensity: 1.,
             polish: 0.,
             stain: [0.; 3],
+            wear: [0.; 2],
+            grime: [0.; 3],
+            glare: 0.,
+            steady: 0.,
             flat_shading: false,
             size: 1.,
             size_attenuation: true,
@@ -428,6 +444,12 @@ impl Surfaces {
             material.polish = crate::polish::polish(name);
         }
         material.stain = crate::stain::stain(name);
+        material.wear = crate::stain::wear(name);
+        material.grime = crate::stain::grime(name);
+        material.glare = crate::glare::glare(name);
+        if material.steady == 0. {
+            material.steady = crate::steady::steady(name);
+        }
         let key = mat(name);
         let mut items = self.items.write().unwrap();
         let entry = items.entry(key).or_default();
@@ -456,7 +478,7 @@ impl Surfaces {
     /// `sign(key, texture, brightness)`; the web default is 0.92.
     pub fn sign(&self, name: &str, texture: &Arc<Texture>, brightness: f64) -> Mat {
         let color = rgb(brightness, brightness, brightness);
-        self.set(name, Material { map: Some(texture.clone()), color, ..Material::basic() })
+        self.set(name, Material { map: Some(texture.clone()), color, steady: crate::steady::sign(name), ..Material::basic() })
     }
     /// Draw the maps of everything in a model that are not drawn yet. The threads that build
     /// models do it, or the renderer would when it first shows them, within a frame.

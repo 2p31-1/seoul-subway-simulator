@@ -3,7 +3,7 @@
 //!
 //! The branches for lines outside Seoul (Warren trusses, levees) are not
 //! ported. The bridges themselves come from `seoul_bridges` and `magok`.
-use super::materials::LightMode;
+use super::materials::{LightMode, Turn, into_night};
 use super::cheonggye::cheonggye_water;
 use crate::seoul::environment::Weather;
 use super::guil::{guil_limits, guil_water};
@@ -181,29 +181,61 @@ impl Rivers {
     pub fn visible<'a>(&'a self, c: &'a Course, d: f64) -> impl Iterator<Item = bool> + 'a {
         self.sections.iter().map(move |s| s.level != HAN_LEVEL && c.within([s.a, s.b], d, 2160.))
     }
-    /// `phase` and `tint` of the shader.
-    pub fn light(&self, kit: &Surfaces, time: f64, mode: LightMode, weather: Weather) {
-        let mut tint = Color::of(match mode {
-            LightMode::Day => 0xe0efff,
-            LightMode::Dusk => 0xc5a18e,
-            LightMode::Night => 0x223043,
-        });
-        // The river has the colour of the sky: blue in the sun, but slate grey
-        // under a closed one (2014 photo of Jayang, record 1020).
-        if !WEB_LOOK && mode == LightMode::Day && weather != Weather::Clear {
-            let dim = if weather == Weather::Rain { 0.78 } else { 0.92 };
-            tint = rgb(1.17 * dim, 0.90 * dim, 0.76 * dim);
-        }
-        let murky = match mode {
-            LightMode::Day => rgb(1.02, 0.86, 0.66),
-            _ => rgb(tint.r, tint.g * 0.95, tint.b * 0.82),
-        };
-        for (key, tint) in [(WATER, tint), (STREAM, murky)] {
+    /// `phase` and `tint` of the shader. `left`는 저녁에 남은 낮의 몫이다.
+    pub fn light(&self, kit: &Surfaces, time: f64, mode: LightMode, turn: Option<Turn>, left: f64, weather: Weather) {
+        for (key, tint) in [WATER, STREAM].into_iter().zip(Self::shade(mode, turn, left, weather)) {
             kit.edit(key, false, |m| {
                 m.set_param("phase", time % 2056.);
                 m.set_param("tint", vec![tint.r, tint.g, tint.b]);
             });
         }
+    }
+    /// 이 순간의 강물과 냇물의 색.
+    fn shade(mode: LightMode, turn: Option<Turn>, left: f64, weather: Weather) -> [Color; 2] {
+        let tints = |mode| {
+            let mut own = Self::tints(mode, weather);
+            if mode == LightMode::Dusk && left > 0. {
+                for (tint, day) in own.iter_mut().zip(Self::tints(LightMode::Day, weather)) {
+                    tint.lerp(day, left);
+                }
+            }
+            own
+        };
+        let [mut tint, mut murky] = tints(turn.map_or(mode, |t| t.from));
+        if let Some(t) = turn {
+            let to = tints(t.to);
+            // 물도 하늘과 같은 몫으로 파래진다. 비친 것이 없는 화질 낮음에서는 이 색뿐이다.
+            let part = if t.to == LightMode::Night { 1. } else { 0. };
+            tint = into_night(tint, to[0], t.share, part);
+            murky = into_night(murky, to[1], t.share, part);
+        }
+        [tint, murky]
+    }
+    fn tints(mode: LightMode, weather: Weather) -> [Color; 2] {
+        let clear = |mode| {
+            Color::of(match mode {
+                LightMode::Day => 0xe0efff,
+                LightMode::Dusk => 0xc5a18e,
+                LightMode::Night => 0x223043,
+            })
+        };
+        let mut tint = clear(mode);
+        // The river has the colour of the sky: blue in the sun, but slate grey
+        // under a closed one (2014 photo of Jayang, record 1020).
+        if !WEB_LOOK && mode != LightMode::Night && weather != Weather::Clear {
+            let dim = if weather == Weather::Rain { 0.78 } else { 0.92 };
+            tint = rgb(1.17 * dim, 0.90 * dim, 0.76 * dim);
+            if mode == LightMode::Dusk {
+                // 흐린 저녁의 하늘에는 노을이 없다. 낮의 흐린 물색을, 맑은 날의 저녁이 낮보다 어두운 만큼 낮춘다(추정).
+                let bright = |c: Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+                tint.multiply_scalar(bright(clear(LightMode::Dusk)) / bright(clear(LightMode::Day)));
+            }
+        }
+        let murky = match mode {
+            LightMode::Day => rgb(1.02, 0.86, 0.66),
+            _ => rgb(tint.r, tint.g * 0.95, tint.b * 0.82),
+        };
+        [tint, murky]
     }
     /// Render the skyline and bridge from below the waterline. Reuse the
     /// small view between updates, while the waves themselves move every
@@ -235,5 +267,60 @@ impl Rivers {
         }
         self.taken = Some(Taken { at: now, eye: *camera, fov, level, haze, mode });
         Reflection { mirror: Some(mirror(camera, level)), ..out }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::materials::{daylight_left, lighting_mode, sky_turn, sun_height};
+
+    /// 정오와 22시의 물색은 정한 그대로이고, 그 사이는 어느 날씨에나 5초에 100분의 1을 넘게 뛰지 않는다.
+    #[test]
+    fn the_water_follows_the_sky_without_a_jump() {
+        if WEB_LOOK {
+            return;
+        }
+        let list = |c: [Color; 2]| c.map(|c| c.to_array()).concat();
+        // 2026년 3월 20일, 6월 15일, 12월 15일 0시(한국 표준시).
+        for midnight in [1773932400000., 1781449200000., 1797260400000.] {
+            for weather in Weather::ALL {
+                let at = |second: f64| {
+                    let time = midnight + second * 1000.;
+                    list(Rivers::shade(lighting_mode(None, time), sky_turn(None, time), daylight_left(sun_height(time)), weather))
+                };
+                let noon = match weather {
+                    Weather::Clear => Color::of(0xe0efff),
+                    Weather::Rain => rgb(1.17 * 0.78, 0.90 * 0.78, 0.76 * 0.78),
+                    _ => rgb(1.17 * 0.92, 0.90 * 0.92, 0.76 * 0.92),
+                };
+                let mut last = at(43200.);
+                assert_eq!(last, list([noon, rgb(1.02, 0.86, 0.66)]), "{weather:?}");
+                for i in 1..=7200 {
+                    let now = at(43200. + 5. * f64::from(i));
+                    assert!(now.iter().zip(&last).all(|(a, b)| js::abs(a - b) < 0.01), "{midnight} {weather:?} {i}: {last:?} {now:?}");
+                    last = now;
+                }
+                let night = Color::of(0x223043);
+                assert_eq!(last, list([night, rgb(night.r, night.g * 0.95, night.b * 0.82)]), "{weather:?}");
+            }
+        }
+    }
+
+    /// 맑은 저녁의 물은 노을빛이고, 흐린 저녁의 물은 그보다 붉지 않되 비가 아니면 밝기가 비슷하다.
+    #[test]
+    fn a_closed_sky_leaves_no_sunset_on_the_water() {
+        if WEB_LOOK {
+            return;
+        }
+        let of = |weather| Rivers::shade(LightMode::Dusk, None, 0., weather)[0];
+        let bright = |c: Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+        let clear = of(Weather::Clear);
+        assert_eq!(clear, Color::of(0xc5a18e));
+        for weather in [Weather::Cloudy, Weather::Rain, Weather::Snow, Weather::Fog] {
+            let c = of(weather);
+            assert!(c.r / c.b < 0.8 * clear.r / clear.b, "{weather:?}: {c:?}");
+            assert!(weather == Weather::Rain || js::abs(bright(c) / bright(clear) - 1.) < 0.05, "{weather:?}: {c:?}");
+        }
     }
 }

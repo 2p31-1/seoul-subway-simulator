@@ -6,6 +6,7 @@ use crate::course::Course;
 use crate::lines::Network;
 use crate::material::Surfaces;
 use crate::model::Model;
+use crate::stages::{self, Stage as Step};
 use crate::scene::bridges::spans;
 use crate::scene::cityscape::{self, City};
 use crate::scene::concourse::Upstairs;
@@ -18,6 +19,7 @@ use crate::scene::seoul_bridges::seoul_bridge;
 use crate::scene::seoul_facades::MIRROR_LAYER;
 use crate::scene::solids::{Shell, shells};
 use crate::scene::station::Station;
+use crate::scene::stations::night_shell::part_night;
 use crate::scene::way::track_beside;
 use crate::scene::wayside::Lamps;
 use std::sync::Arc;
@@ -113,7 +115,15 @@ pub struct Workshop {
 pub type Queue = Builder<Key, Job, Piece>;
 impl Workshop {
     pub fn open(self: Arc<Self>, threads: usize) -> Queue {
-        Builder::new(threads, move |key, job| self.make(key, job))
+        Builder::new(threads, move |key: Key, job| {
+            let step = match key {
+                Key::Section(_) | Key::Bridge(_) => Step::Track,
+                Key::Station(_) | Key::Hall(_) => Step::Station,
+                Key::Plot(_) => Step::Terrain,
+                Key::Town(_) => Step::Town,
+            };
+            stages::time(step, || self.make(key, job))
+        })
     }
     pub fn make(&self, key: Key, job: Job) -> Piece {
         let piece = self.build(key, job);
@@ -139,9 +149,10 @@ impl Workshop {
                 Piece::Section(Section { model: s.model, shells, lamps: s.lamps, crossing, tongues })
             }
             (Key::Station(i), job) => {
-                let station = Station::beside(c, kit, &c.stations[i], &self.net, job.streets());
+                let mut station = Station::beside(c, kit, &c.stations[i], &self.net, job.streets());
                 let solid = station.models().skip(usize::from(station.shaft.is_some())).flat_map(shells).collect();
                 let shaft = station.shaft.as_ref().map_or(vec![], shells);
+                part_night(&mut station.model, kit, &station.decks);
                 Piece::Station(Box::new((station, [solid, shaft])))
             }
             (Key::Hall(_), Job::Hall(upstairs)) => {

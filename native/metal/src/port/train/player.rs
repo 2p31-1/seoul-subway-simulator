@@ -338,7 +338,7 @@ impl PlayerTrain {
             let mut draw = Draw::new(feed.monitor.display.clone(), feed.material);
             (draw.node, draw.cast_shadow, draw.receive_shadow) = (node, true, true);
             model.push(draw);
-            feed.model = Some(sink.insert(model));
+            feed.model = Some(sink.insert(model.under_roof()));
         }
         upload(std::mem::take(&mut self.early), sink);
     }

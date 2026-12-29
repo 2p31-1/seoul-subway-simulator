@@ -29,7 +29,7 @@ fn yangsu_cycleway(b: &Batch, pool: f64) {
     let chord = 0x95624b;
     let web = 0xb8886a;
     let beam = |a: f64, x: f64, y: f64, z: f64, u: f64, v: f64, r: f64, color: u32| {
-        b.rod(Mat::PAINT, point(a, x, y), point(z, u, v), r, color, r * 2.2)
+        b.rod(Mat::IRON, point(a, x, y), point(z, u, v), r, color, r * 2.2)
     };
     let short = length / 18.;
     for span in js::range_to(0., 15.) {
@@ -50,12 +50,12 @@ fn yangsu_cycleway(b: &Batch, pool: f64) {
         box_(Mat::PAINT, mid, -0.59, -0.015, 0.058, 0.022, run, 0xd8c6a1);
         for side in [-1., 1.] {
             let x = side * 2.25;
-            box_(Mat::PAINT, mid, x, -0.9, 0.32, 1.74, run - 0.08, chord);
-            box_(Mat::PAINT, mid, x, -1.71, 0.51, 0.17, run - 0.08, 0x5c4036);
+            box_(Mat::IRON, mid, x, -0.9, 0.32, 1.74, run - 0.08, chord);
+            box_(Mat::IRON, mid, x, -1.71, 0.51, 0.17, run - 0.08, 0x5c4036);
             box_(Mat::STEEL, mid, side * 1.86, 0.97, 0.069, 0.092, run, 0x795648);
             for j in js::range(0., if through { 20. } else { 10. }) {
                 let d = a + j * short / 10.;
-                box_(Mat::PAINT, d, x, -0.83, 0.51, 1.74, 0.095, 0x765042);
+                box_(Mat::IRON, d, x, -0.83, 0.51, 1.74, 0.095, 0x765042);
                 box_(Mat::STEEL, d, side * 1.86, 0.43, 0.064, 1.12, 0.064, 0x63463d);
             }
             if !through {
@@ -63,7 +63,7 @@ fn yangsu_cycleway(b: &Batch, pool: f64) {
             }
             let pitch = (run - 2.) / 12.;
             let top = 7.41;
-            box_(Mat::PAINT, mid, x, top, 0.39, 0.46, 10. * pitch + 0.22, web);
+            box_(Mat::IRON, mid, x, top, 0.39, 0.46, 10. * pitch + 0.22, web);
             for j in js::range(0., 12.) {
                 let d = a + 1. + j * pitch;
                 beam(
@@ -77,9 +77,9 @@ fn yangsu_cycleway(b: &Batch, pool: f64) {
                     if j % 2. != 0. { chord } else { 0xc09a79 },
                 );
                 if j % 2. != 0. {
-                    box_(Mat::PAINT, d, x, top, 0.48, 0.61, 0.67, 0xc4a284);
+                    box_(Mat::IRON, d, x, top, 0.48, 0.61, 0.67, 0xc4a284);
                     if side == 1. {
-                        box_(Mat::PAINT, d, 0., top, 4.55, 0.23, 0.26, web);
+                        box_(Mat::IRON, d, 0., top, 4.55, 0.23, 0.26, web);
                     }
                     if j < 11. {
                         beam(d, x, top, d + 2. * pitch, -x, top, 0.089, web);

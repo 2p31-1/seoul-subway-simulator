@@ -63,6 +63,9 @@ void seoul_metal_app_wheel(const SeoulMetalApp *app, float x_pt, float y_pt, flo
  * False for keys the engine does not know. */
 bool seoul_metal_app_key(const SeoulMetalApp *app, uint16_t hid_usage, const char *characters, bool pressed,
                          uint32_t modifiers);
+/* How many times as bright as white the display can be now, and at best
+ * (UIScreen.currentEDRHeadroom and potentialEDRHeadroom). */
+void seoul_metal_app_set_headroom(const SeoulMetalApp *app, float now, float most);
 /* How much of the view the system keyboard covers from below, 0 without it. */
 void seoul_metal_app_set_keyboard(const SeoulMetalApp *app, float height_pt);
 /* Content of the focused field after the system keyboard changed it. */
@@ -82,6 +85,9 @@ void seoul_metal_app_set_comfort(const SeoulMetalApp *app, bool still, bool stea
 /* What a finger on the lever should feel, once: 0 nothing, 1 a step,
  * 2 neutral, 3 emergency brake. */
 uint32_t seoul_metal_app_haptic(const SeoulMetalApp *app);
+/* How many refreshes of the screen a second the engine has a use for: 60, or
+ * 120 while every other picture is made from its neighbours. */
+uint32_t seoul_metal_app_rate(const SeoulMetalApp *app);
 /* What changed since the last call. */
 #define SEOUL_METAL_APP_STATE (1u << 0)
 #define SEOUL_METAL_APP_ELEMENTS (1u << 1)

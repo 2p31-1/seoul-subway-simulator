@@ -145,12 +145,12 @@ pub fn gull_canopy(
             // Folded gutter along the outer edge.
             let x = center + s * half;
             let y = at(x);
-            b.sweep(Mat::PAINT, u, v, &[P(x - s * 0.2, y + 0.02), P(x + s * 0.05, y - 0.04), P(x + s * 0.07, y + 0.33), P(x - s * 0.02, y + 0.33)], beam, 1., 3.2);
+            b.sweep(Mat::IRON, u, v, &[P(x - s * 0.2, y + 0.02), P(x + s * 0.05, y - 0.04), P(x + s * 0.07, y + 0.33), P(x - s * 0.02, y + 0.33)], beam, 1., 3.2);
             let purlins: &[f64] = if cut { &[0.6, 0.8] } else { &[0.3, 0.55, 0.8] };
             for t in purlins {
                 let q = center + s * half * t;
                 let h = at(q);
-                b.sweep(Mat::PAINT, u, v, &[P(q - 0.045, h + 0.12), P(q - 0.045, h), P(q + 0.045, h), P(q + 0.045, h + 0.12)], beam, 1., 3.2);
+                b.sweep(Mat::IRON, u, v, &[P(q - 0.045, h + 0.12), P(q - 0.045, h), P(q + 0.045, h), P(q + 0.045, h + 0.12)], beam, 1., 3.2);
             }
         }
     }
@@ -161,7 +161,7 @@ pub fn gull_canopy(
     };
     for [u, v] in girders {
         let girder = [P(center - 0.19, valley + 0.12), P(center - 0.19, valley - 0.3), P(center + 0.19, valley - 0.3), P(center + 0.19, valley + 0.12)];
-        b.sweep(Mat::PAINT, u, v, &girder, beam, 1., 3.2);
+        b.sweep(Mat::IRON, u, v, &girder, beam, 1., 3.2);
         for s in [-1., 1.] {
             let tray = [P(center + s * 0.38, valley + 0.1), P(center + s * 0.38, valley - 0.02), P(center + s * 0.62, valley - 0.02), P(center + s * 0.62, valley + 0.16)];
             // At Sindundoyechon an unbroken tray was a ledge at 4.96 m
@@ -200,10 +200,10 @@ pub fn gull_canopy(
                 b.upright(d, x, if square { 0.22 } else { 0.165 }, f);
             }
             if square {
-                b.box_(Mat::PAINT, d, x, (f + top) / 2., 0.44, top - f, 0.44, post);
+                b.box_(Mat::IRON, d, x, (f + top) / 2., 0.44, top - f, 0.44, post);
                 b.box_(Mat::STEEL, d, x, f + plinth / 2., 0.48, plinth, 0.48, 0x8f8d8a);
             } else {
-                b.pole(Mat::PAINT, d, x, (f + top) / 2., 0.165, top - f, post);
+                b.pole(Mat::IRON, d, x, (f + top) / 2., 0.165, top - f, post);
                 b.pole(Mat::STEEL, d, x, f + plinth / 2., 0.2, plinth, 0x9a9d9e);
             }
             if plan.shoe {
@@ -321,7 +321,7 @@ fn rib(b: &Batch, d: f64, center: f64, half: f64, at: &dyn Fn(f64) -> f64, main:
         for w in cuts.windows(2) {
             let u = center + s * half * w[0];
             let v = center + s * half * w[1];
-            cross_beam(b, Mat::PAINT, d, u, at(u) - deep / 2., v, at(v) - deep / 2., wide, deep, color);
+            cross_beam(b, Mat::IRON, d, u, at(u) - deep / 2., v, at(v) - deep / 2., wide, deep, color);
         }
     }
 }

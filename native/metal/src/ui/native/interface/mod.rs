@@ -17,7 +17,7 @@ use crate::{
     desk::{self, Layer, Show, Window},
     edit::{Clock, Edit, Key, Line, Part},
     names::{self, Ask, Names},
-    prefs::{LIGHTS, MANUAL, NOTCH_WAYS, Prefs, QUALITIES, TURNS, WEATHERS, valid_time},
+    prefs::{LIGHTS, MANUAL, NO_HDR, NO_INTERPOLATION, NO_TEMPORAL, NO_UPSCALE, NOTCH_WAYS, Prefs, QUALITIES, TEMPORAL, TURNS, UPSCALES, WEATHERS, valid_time, NO_RAYS},
     sheet::{self, stations::{self, Place}, NamesSheet, Popup, Search, Settings, Sheet, Table, chart_size},
     start::{
         self, Space, Start,
@@ -236,6 +236,18 @@ pub struct Interface {
     pub app: String,
     /// Where memory ran out in an earlier run, for the settings. Mostly empty.
     pub low_memory: String,
+    /// Why lights cannot be brighter than white here. Empty if they can.
+    pub no_hdr: &'static str,
+    /// Why pictures cannot be enlarged here. Empty if they can.
+    pub no_upscale: &'static str,
+    /// Why they cannot be put together from several ones. Empty if they can.
+    pub no_temporal: &'static str,
+    /// Why no pictures can be put between the drawn ones. Empty if they can.
+    pub no_interpolation: &'static str,
+    /// It has turned out to take longer than there is time for.
+    pub slow_interpolation: bool,
+    /// The same for rays.
+    pub no_rays: &'static str,
     /// Announcements can be heard, as far as is known.
     pub voiced: bool,
     /// Rain or snow of so many percent in words, for its slider.
@@ -392,6 +404,12 @@ impl Interface {
             prefs,
             app: String::new(),
             low_memory: String::new(),
+            no_hdr: NO_HDR,
+            no_upscale: NO_UPSCALE,
+            no_temporal: NO_TEMPORAL,
+            no_interpolation: NO_INTERPOLATION,
+            slow_interpolation: false,
+            no_rays: NO_RAYS,
             voiced: true,
             falling: |_, percent| format!("{percent:.0}%"),
             saved: None,
@@ -1146,6 +1164,13 @@ impl Interface {
                     settings = Settings {
                         app: &self.app,
                         low_memory: &self.low_memory,
+                        no_hdr: self.no_hdr,
+                        no_upscale: self.no_upscale,
+                        no_temporal: self.no_temporal,
+                        no_interpolation: self.no_interpolation,
+                        slow_interpolation: self.slow_interpolation,
+                        no_rays: self.no_rays,
+                        upscale: UPSCALES.iter().find(|q| q.0 == self.prefs.upscale).map_or("", |q| q.1),
                         light: LIGHTS[scenery.light].1,
                         time: &scenery.time,
                         typed: part(Act::SceneTime),
@@ -2649,6 +2674,7 @@ impl Interface {
                 let names = &sheet.names;
                 if choice == Choice::Operator { (names.operators.clone(), names.operator) } else { (names.presets.clone(), names.preset) }
             }
+            Choice::Upscale => (UPSCALES.iter().map(|q| name(q.1)).collect(), UPSCALES.iter().position(|q| q.0 == self.prefs.upscale).unwrap_or(0)),
             Choice::Quality => (QUALITIES.iter().map(|q| name(q.1)).collect(), QUALITIES.iter().position(|q| q.0 == self.prefs.quality).unwrap_or(0)),
             Choice::Turn => (TURNS.iter().map(|t| name(t.1)).collect(), TURNS.iter().position(|t| t.0 == self.prefs.turn).unwrap_or(0)),
             Choice::Notch => (NOTCH_WAYS.map(name).into(), self.prefs.pull_power.into()),
@@ -2663,6 +2689,7 @@ impl Interface {
         };
         let closed = match &self.open {
             Some(Open::Trains(t)) if choice == Choice::Kind => t.closed(),
+            _ if choice == Choice::Upscale => UPSCALES.iter().map(|q| q.0 == TEMPORAL && !self.no_temporal.is_empty()).collect(),
             _ => Vec::new(),
         };
         Some((names, closed, at))
@@ -2722,6 +2749,10 @@ impl Interface {
             }
             Choice::Operator => self.requests.push(Request::Names(Ask::Operator(i))),
             Choice::Preset => self.requests.push(Request::Names(Ask::Preset(i))),
+            Choice::Upscale => {
+                self.prefs.upscale = UPSCALES[i].0.into();
+                self.requests.push(Request::Prefs);
+            }
             Choice::Quality => {
                 self.prefs.quality = QUALITIES[i].0.into();
                 // The new quality decides anew.

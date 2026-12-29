@@ -22,6 +22,25 @@ fn all() -> impl Iterator<Item = &'static Arc<Course>> {
     COURSES.iter().flatten()
 }
 
+/// 장면이 뒤에서 미리 셈하는 동안 여러 스레드가 물어도 하나씩 물은 것과 비트까지 같다.
+#[test]
+fn heads_do_not_depend_on_who_asks_first() {
+    let list = |all: &[Placed]| all.iter().map(|p| format!("{p:?}")).collect::<Vec<_>>();
+    let [a, b] = [(); 2].map(|_| courses(&["K1"]).remove(0));
+    for (a, b) in a.iter().zip(&b) {
+        // 상행 쪽부터, 저마다 따로 묻는다.
+        a.track.facing.iter().for_each(|up| drop(plan_posts(&up.0)));
+        drop((plan_posts(&a.map()), plan_posts(a)));
+        let alone = list(&placed(a));
+        let together = std::thread::scope(|s| {
+            let ask = [(); 4].map(|_| s.spawn(|| placed(b)));
+            ask.map(|job| job.join().unwrap())
+        });
+        assert!(!alone.is_empty() && together.iter().all(|one| Arc::ptr_eq(one, &together[0])));
+        assert_eq!(alone, list(&together[0]));
+    }
+}
+
 /// Stations of `more` that get no signal beside the running roads. Those of the running
 /// roads themselves come from the block plan and are not counted.
 const NONE: &[&str] = &[

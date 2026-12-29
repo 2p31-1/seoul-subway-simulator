@@ -3,11 +3,12 @@
 //! Walls, windows and roofs for named buildings beside the line. Plans are in
 //! metres of the common map, heights above the local ground. A window costs
 //! two triangles.
+use super::super::evening_glow::{self, kindled};
 use super::super::geometry::Batch;
 use super::super::materials::LightMode;
 use crate::geom::{Vector2, Vector3, triangulate_shape};
 use crate::js::{self, PI};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 
 /// `[x, z]` on the map.
 pub type Spot = [f64; 2];
@@ -117,10 +118,29 @@ impl Pen<'_> {
     /// are lit when it is not day.
     pub fn pane_out(&self, [a, z]: [Spot; 2], [from, to]: [f64; 2], tall: [f64; 2], color: u32, seed: f64, out: f64) {
         let on = |u: f64| [a[0] + (z[0] - a[0]) * u, a[1] + (z[1] - a[1]) * u];
-        let share = if self.mode == LightMode::Night { 0.34 } else { 0.22 };
-        let lit = self.mode != LightMode::Day && hash([from, tall[0], seed]) < share;
-        let (key, color) = if lit { (Mat::LIGHT, 0xffdca6) } else { (Mat::PAINT, color) };
+        let off = (Mat::PAINT, color);
+        let lit = self.wakes(from, tall[0], seed);
+        let (key, color) = if lit { kindled(&self.b.kit, self.mode, off, (Mat::LIGHT, 0xffdca6)) } else { off };
         self.sheet(key, [on(from), on(to)], tall, color, out);
+    }
+    /// 낮에는 없고 저녁부터 유리 앞에 서는 창. 저녁에는 뒤의 유리 `glass`와 같은 색에서 시작하므로 갑자기 나타나지
+    /// 않는다. 밤에는 `pane`과 같다.
+    pub fn pane_over(&self, side: [Spot; 2], [from, to]: [f64; 2], tall: [f64; 2], [glass, color]: [u32; 2], seed: f64) {
+        if self.mode != LightMode::Dusk || WEB_LOOK {
+            return self.pane(side, [from, to], tall, color, seed);
+        }
+        if self.wakes(from, tall[0], seed) {
+            return self.pane(side, [from, to], tall, glass, seed);
+        }
+        let [a, z] = side;
+        let on = |u: f64| [a[0] + (z[0] - a[0]) * u, a[1] + (z[1] - a[1]) * u];
+        let (key, color) = evening_glow::pane(&self.b.kit, self.mode, glass, color);
+        self.sheet(key, [on(from), on(to)], tall, color, 0.12);
+    }
+    /// 저녁에 켜질 창은 밤에 켜져 있는 창과 같다. 켜지는 때는 재질이 정한다.
+    fn wakes(&self, from: f64, low: f64, seed: f64) -> bool {
+        let share = if WEB_LOOK && self.mode == LightMode::Dusk { 0.22 } else { 0.34 };
+        self.mode != LightMode::Day && hash([from, low, seed]) < share
     }
 }
 
@@ -170,5 +190,33 @@ impl Bands {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::storefronts::testing::batch;
+    use std::collections::HashSet;
+
+    /// 저녁에 새로 서는 창은 켜질 것이든 아니든 낮의 유리에서 시작하는 재질을 쓰고, 밤에는 전과 같은 두 재질이다.
+    #[test]
+    fn panes_before_glass_come_in_unseen() {
+        if WEB_LOOK {
+            return;
+        }
+        let keys = |mode: LightMode| {
+            let b = batch();
+            let d = Pen { b: &b, y: 0., mode };
+            for i in 0..40 {
+                let i = f64::from(i);
+                d.pane_over([[0., 0.], [100., 0.]], [i / 40., (i + 0.8) / 40.], [14.5, 18.], [0x2a3b46, 0x4a4d48], i);
+            }
+            b.finish().draws.iter().map(|d| d.material).collect::<HashSet<Mat>>()
+        };
+        let plain = HashSet::from([Mat::PAINT, Mat::LIGHT]);
+        assert_eq!(keys(LightMode::Night), plain);
+        let dusk = keys(LightMode::Dusk);
+        assert!(dusk.len() == 2 && dusk.is_disjoint(&plain));
     }
 }

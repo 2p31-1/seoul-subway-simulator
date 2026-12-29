@@ -139,6 +139,8 @@ struct Shared {
     public: Mutex<Public>,
     news: AtomicU32,
     haptic: AtomicU32,
+    /// Refreshes of the screen the engine has a use for, a second.
+    rate: AtomicU32,
 }
 
 /// Later calls still work after a panic on the other side.
@@ -476,6 +478,13 @@ pub unsafe extern "C" fn seoul_metal_app_set_keyboard(app: *const App, height_pt
 /// # Safety
 /// See above.
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn seoul_metal_app_set_headroom(app: *const App, now: f32, most: f32) {
+    unsafe { with(app, (), |a| a.send(Order::Headroom([now, most].map(|v| f64::from(v.max(1.)))))) }
+}
+
+/// # Safety
+/// See above.
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn seoul_metal_app_touch(app: *const App, phase: u32, id: u32, x_pt: f32, y_pt: f32, seconds: f64) {
     let phase = match phase {
         0 => Phase::Down,
@@ -588,6 +597,13 @@ pub unsafe extern "C" fn seoul_metal_app_set_comfort(app: *const App, still: boo
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn seoul_metal_app_haptic(app: *const App) -> u32 {
     unsafe { with(app, 0, |a| a.shared.haptic.swap(0, Ordering::Acquire)) }
+}
+
+/// # Safety
+/// See above.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn seoul_metal_app_rate(app: *const App) -> u32 {
+    unsafe { with(app, 60, |a| a.shared.rate.load(Ordering::Relaxed).max(60)) }
 }
 
 /// # Safety

@@ -532,6 +532,7 @@ fn face(m: &CoachMesh, glass: &CoachMesh, near: bool, lights: Lights) {
         m.round(RUBBERY, BLACK, &center, 0., 1.74, 0.052, 0.034, 0.006, 2.);
         m.rod(STEEL, SILVER, center(-0.02, 1.745), center(0.02, 1.745), 0.009, 6., 0.009, true);
         m.box_(STEEL, SILVER, [0., 1.08, -11.912], [0.119, 0.087, 0.015]);
+        m.outdoors();
         cab_interior(m);
     }
 }
@@ -3490,11 +3491,14 @@ fn coach(car: Coach, near: bool, lights: Lights) -> Shapes {
             markings(&body, &text, car, s, lights.information);
         }
     }
+    body.outdoors();
     if near {
         cabin(&body, car);
+        body.indoors();
     }
     underside(&body, car, near);
     roof(&body, car, near);
+    body.outdoors();
     Shapes::pack(body, glass, text)
 }
 

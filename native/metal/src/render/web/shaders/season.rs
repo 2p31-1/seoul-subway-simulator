@@ -214,7 +214,7 @@ fn glowing(text: &str) -> String {
 	reflectedLight.directDiffuse+=directLight.color*diffuseBRDF*(leafSpread*vec3(1.10,1.04,.86)+leafThrough*vec3(1.35,1.25,.45));",
     );
     // 수관 안의 그림자는 잎 몇 장을 지난 빛이라 새까맣지 않다.
-    const SHADE: &str = "getSoftShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, directionalLightShadow.shadowSpread, vDirectionalShadowCoord[ i ] )";
+    const SHADE: &str = "getSoftShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, directionalLightShadow.shadowSpread, directionalLightShadow.shadowSteep, vDirectionalShadowCoord[ i ] )";
     let lights = swap(&LIBRARY.chunks["lights_fragment_begin"], SHADE, &format!("mix( .22, 1., {SHADE} )"));
     let text = swap(text, "#include <lights_physical_pars_fragment>", &lit);
     let text = swap(&text, "#include <lights_fragment_begin>", &lights);

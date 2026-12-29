@@ -6,13 +6,15 @@ mod dangsan_walk;
 mod districts;
 use dangsan_walk::dangsan_walk;
 use super::avenue_trees;
+use super::evening_glow::{kindled, strip};
 use super::land::Land;
-use super::materials::LightMode;
+use super::materials::{LightMode, Turn, by_light};
 use super::seoul_landmarks::{
     Hotel, Rural, Tower, dragon_city, hotel_trim, ichon_estate, office_crown, pavement, ridge_roof, rural_roof, tower_type,
     yeoncheon_form, ESTATES,
 };
 use super::shop_map::shops_at;
+use super::shop_hours::Trade;
 use super::shopfronts::{Shopfronts, shop_layout};
 use super::stations::gyeongin_halls::gyeongin_hall_row;
 use super::stations::hall_stands::plain_halls;
@@ -629,6 +631,16 @@ const FACADES: [(Mat, &str); 3] = [
     (mat("Seoul buildings dusk"), "Seoul buildings dusk"),
     (mat("Seoul buildings night"), "Seoul buildings night"),
 ];
+/// 창의 불이 켜지는 두 재질. 밝기와 켜진 몫은 `evening_lights`가 정한다.
+pub const EVENING_FACADES: [Mat; 2] = [FACADES[1].0, FACADES[2].0];
+/// How bright the lit windows are.
+pub fn window_light(mode: LightMode) -> f64 {
+    match mode {
+        LightMode::Day => 0.,
+        LightMode::Dusk => 0.67,
+        LightMode::Night => 1.72,
+    }
+}
 /// The key of the facade material for a light mode, made on first use.
 pub fn seoul_facade(kit: &Surfaces, mode: LightMode) -> Mat {
     let (key, name) = FACADES[mode as usize];
@@ -643,15 +655,20 @@ pub fn seoul_facade(kit: &Surfaces, mode: LightMode) -> Mat {
         roughness: 0.74,
         emissive_map: (!day).then(|| tex.emission.clone()),
         emissive: color(0xffffff),
-        emissive_intensity: match mode {
-            LightMode::Day => 0.,
-            LightMode::Dusk => 0.67,
-            LightMode::Night => 1.72,
-        },
+        emissive_intensity: window_light(mode),
         ..Material::standard()
     };
     let program = Program(if day { "seoul-blocks-day-v5" } else { "seoul-blocks-lit-v5" });
-    kit.set(name, material.with_program(program, vec![]))
+    let params = if day { vec![] } else { vec![("windowDark", 0f64.into()), ("bronzeTone", vec![1f64; 3].into())] };
+    kit.set(name, material.with_program(program, params))
+}
+/// 63빌딩의 벽 색. 저녁까지의 색과 밤의 색이다.
+pub const TOWER63: [u32; 2] = [0xffb75e, 0xad8054];
+/// `built`의 때에 지은 63빌딩의 색에 곱해 이 순간의 색을 얻는 값. 벽은 하늘빛을 받으므로 `sky`를 따른다.
+pub fn tower63_tone(built: LightMode, sky: Option<Turn>, day: LightMode) -> [f64; 3] {
+    let tones = TOWER63.map(|c| color(c).to_array());
+    let of = |mode: LightMode| tones[usize::from(mode == LightMode::Night)];
+    std::array::from_fn(|i| by_light(sky, day, |mode| of(mode)[i] / of(built)[i]))
 }
 /// Darkening where a wall meets the ground.
 fn contact_material(kit: &Surfaces) -> Mat {
@@ -859,6 +876,8 @@ pub struct SeoulBlocks {
     station: Option<Footprint>,
     fronts: Option<Storefronts>,
     shops: Option<Shopfronts>,
+    /// 가게의 영업시간. 없으면 빛이 정한다.
+    pub trade: Option<Trade>,
     walls: Facades,
     contact: Contact,
     material: Mat,
@@ -870,6 +889,7 @@ impl SeoulBlocks {
             station: station_footprint(course),
             fronts: None,
             shops: None,
+            trade: None,
             walls: Facades::default(),
             contact: Contact::default(),
             material: Mat::BASE,
@@ -1056,9 +1076,9 @@ impl SeoulBlocks {
         if at(&[(-1868., 4557.)]) {
             return self.saenamteo(ground, mode);
         }
+        let trade = self.trade;
         let Self { batch, fronts, shops, walls, contact, .. } = self;
         let b: &Batch = batch;
-        let day = mode == LightMode::Day;
         let rng = block_random(row);
         let area = w * l;
         let rural = yeoncheon_form(row);
@@ -1110,7 +1130,7 @@ impl SeoulBlocks {
             if tenanted {
                 let layout = shop_layout(row, tenants, floors);
                 if !layout.is_empty() {
-                    shops.get_or_insert_with(Shopfronts::default).add(&b, &layout, ground + sill, (h - sill) / floors, land, mode);
+                    shops.get_or_insert_with(Shopfronts::default).add(&b, &layout, ground + sill, (h - sill) / floors, land, (mode, trade));
                 }
             }
         }
@@ -1535,9 +1555,9 @@ impl SeoulBlocks {
                             fitting(Mat::STEEL, q, 0.515, ground + y, 0.105, 0.073, 1.04, 0x35383c);
                         }
                         fitting(Mat::BASE, q, 0.766, ground + 5.22, 0.21, 1.44, 0.64, 0xcf4344);
+                        let (face, lit) = strip(&b.kit, mode, 0xeacfc2, 0xffdbab);
                         for j in [-1., 1.] {
-                            let lit = if day { 0xeacfc2 } else { 0xffdbab };
-                            fitting(Mat::LIGHT, q + j * 0.115, 0.766, ground + 5.22, 0.023, 1.32, 0.53, lit);
+                            fitting(face, q + j * 0.115, 0.766, ground + 5.22, 0.023, 1.32, 0.53, lit);
                             for y in [4.91, 5.22, 5.53] {
                                 fitting(Mat::BASE, q + j * 0.129, 0.766, ground + y, 0.014, 0.13, 0.24, 0xa53732);
                             }
@@ -1566,8 +1586,8 @@ impl SeoulBlocks {
                         let m = *Matrix4::new().compose(centre, q, v3(width + 0.38, 0.116, 1.36));
                         b.add(&AWNING, Mat::BASE, &m, color);
                         b.block(Mat::BASE, mx - 1.21 * dz, ground + 2.64, mz + 1.21 * dx, width + 0.38, 0.23, 0.076, color, yaw);
-                        let lamp = if day { 0xbdb9ad } else { 0xf9d79f };
-                        b.block(Mat::LIGHT, mx - 0.41 * dz, ground + 2.71, mz + 0.41 * dx, width * 0.73, 0.03, 0.09, lamp, yaw);
+                        let (tube, lamp) = strip(&b.kit, mode, 0xbdb9ad, 0xf9d79f);
+                        b.block(tube, mx - 0.41 * dz, ground + 2.71, mz + 0.41 * dx, width * 0.73, 0.03, 0.09, lamp, yaw);
                     }
                 }
             }
@@ -1862,7 +1882,6 @@ impl SeoulBlocks {
     fn saenamteo(&mut self, base: f64, mode: LightMode) {
         let Self { batch, walls, .. } = self;
         let b: &Batch = batch;
-        let day = mode == LightMode::Day;
         let angle: f64 = -0.7746;
         let (c, s) = (js::cos(angle), js::sin(angle));
         let point = |x: f64, z: f64, y: f64| v3(-1868. + c * x - s * z, base + y, 4557. + s * x + c * z);
@@ -1878,7 +1897,7 @@ impl SeoulBlocks {
             let mid = y - height * 0.5;
             slab(0., 0., mid, w - 5., l - 5., height, stone);
             for sign in [-1., 1.] {
-                let (glow, key) = if day { (0x343237, Mat::BASE) } else { (0x8b7358, Mat::LIGHT) };
+                let (key, glow) = kindled(&b.kit, mode, (Mat::BASE, 0x343237), (Mat::LIGHT, 0x8b7358));
                 part(0., sign * (l - 4.9) / 2., mid, w - 6., 0.08, height * 0.38, glow, key);
                 slab(sign * (w - 4.9) / 2., 0., mid, 0.08, l - 6., height * 0.38, 0x343237);
                 let bays = if i < 2 { 8 } else { 3 };
@@ -1930,7 +1949,7 @@ impl SeoulBlocks {
         self.material = seoul_facade(&self.batch.kit, mode);
         let Self { batch, walls, .. } = self;
         let b: &Batch = batch;
-        let color = color(if mode == LightMode::Night { 0xad8054 } else { 0xffb75e });
+        let color = color(TOWER63[usize::from(mode == LightMode::Night)]);
         let (c, s, x, z) = (js::cos(0.67), js::sin(0.67), -3337., 5122.);
         b.block(Mat::BASE, x, base - 4., z, 64., 11., 45., 0x756754, 0.67);
         b.block(Mat::BASE, x, base + 1.58, z, 66., 0.48, 47., 0xbea684, 0.67);
@@ -1961,7 +1980,8 @@ impl SeoulBlocks {
             }
         }
         b.block(Mat::STEEL, x, base + 248., z, 60., 4., 27., 0x875728, 0.67);
-        b.block(if mode == LightMode::Day { Mat::PAINT } else { Mat::LIGHT }, x, base + 250., z, 61., 0.7, 28., 0xf9a148, 0.67);
+        let (crown, tone) = kindled(&b.kit, mode, (Mat::PAINT, 0xf9a148), (Mat::LIGHT, 0xf9a148));
+        b.block(crown, x, base + 250., z, 61., 0.7, 28., tone, 0.67);
         b.block(Mat::STEEL, x, base + 251., z, 38., 2., 21., 0x594231, 0.67);
         for end in [-1., 1.] {
             b.block(Mat::RED, x + end * 16. * c, base + 252., z - end * 16. * s, 0.92, 0.9, 0.92, WHITE, 0.);

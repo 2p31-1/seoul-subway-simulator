@@ -72,7 +72,7 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
             chunks,
             name,
             "struct DirectionalLightShadow {",
-            "struct DirectionalLightShadow {\n\t\t\tfloat shadowSpread;",
+            "struct DirectionalLightShadow {\n\t\t\tfloat shadowSpread;\n\t\t\tfloat shadowSteep;",
         );
     }
     let sun = "\t#if NUM_SUN_LIGHT_SHADOWS > 0\n\t\tfloat getSunShadow(";
@@ -82,10 +82,12 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
         chunks,
         "lights_fragment_begin",
         "directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ]",
-        "directionalLightShadow.shadowRadius, directionalLightShadow.shadowSpread, vDirectionalShadowCoord[ i ]",
+        "directionalLightShadow.shadowRadius, directionalLightShadow.shadowSpread, directionalLightShadow.shadowSteep, vDirectionalShadowCoord[ i ]",
     );
     at(chunks, "roughnessmap_pars_fragment", "#ifdef USE_ROUGHNESSMAP", &format!("uniform float polish;\n{STAIN}#ifdef USE_ROUGHNESSMAP"));
     at(chunks, "roughnessmap_fragment", "float roughnessFactor = roughness;", STAINED);
+    // 무늬를 스스로 읽는 재질에는 `sampledDiffuseColor`가 없다. 줄눈의 때는 있는 재질에서만 셈한다.
+    at(chunks, "map_fragment", "diffuseColor *= sampledDiffuseColor;", "diffuseColor *= sampledDiffuseColor;\n\t#define STAIN_MAP");
     at(
         chunks,
         "opaque_fragment",
@@ -97,7 +99,24 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
 #else
 \tgl_FragColor.a = 1.0 - polish;
 #endif
+#endif
+#ifdef OPAQUE
+\tif ( web_wide > 0.0 ) {
+#ifdef STANDARD
+\t\tgl_FragColor.a += smoothstep( 2.4, 4.8, max( totalEmissiveRadiance.r, max( totalEmissiveRadiance.g, totalEmissiveRadiance.b ) ) );
+#else
+\t\tgl_FragColor.a += glare * smoothstep( 0.2, 0.8, max( outgoingLight.r, max( outgoingLight.g, outgoingLight.b ) ) );
+#endif
+\t}
 #endif",
+    );
+    // HDR 화면에서 흰색보다 밝게 보일 등은 1을 넘는 알파로 표시한다. 광택은 0에서 1 사이만 쓴다. 꺼진 등과
+    // 전광판의 어두운 바탕은 표시하지 않는다. HDR이 꺼져 있으면 `web_wide`가 0이라 알파는 전과 같다.
+    at(
+        chunks,
+        "fog_pars_fragment",
+        "#ifdef USE_FOG\n\tuniform vec3 fogColor;",
+        "#ifdef OPAQUE\nuniform float web_wide;\n#ifndef STANDARD\nuniform float glare;\n#endif\n#endif\n#ifdef USE_FOG\n\tuniform vec3 fogColor;",
     );
 }
 
@@ -120,11 +139,30 @@ pub fn sky(source: Source) -> Source {
     Source { fragment: fragment.into(), ..source }
 }
 
+/// 해가 진 뒤의 하늘은 같은 그림을 파랗게 물들여 쓴다. 하얀색이면 원문과 같다. 곱하기만 하면 붉은 데는 끝까지
+/// 붉으므로 `backgroundFade`(지평선과 높이 12도 위의 몫)만큼 제 색을 빼고 물들인 색만 남긴다. 밝기는 그대로다.
+pub fn tinted_sky(source: Source) -> Source {
+    let fragment = swap(&source.fragment, "uniform float backgroundIntensity;", "uniform float backgroundIntensity;\nuniform vec3 backgroundTint;\nuniform vec2 backgroundFade;");
+    let fragment = swap(
+        &fragment,
+        "texColor.rgb *= backgroundIntensity;",
+        "texColor.rgb *= backgroundIntensity * backgroundTint;
+\tif ( backgroundFade.x > 0.0 ) {
+\t\tfloat light = dot( texColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+\t\tfloat lost = mix( backgroundFade.x, backgroundFade.y, smoothstep( 0.0, 0.2, normalize( vWorldDirection ).y ) );
+\t\ttexColor.rgb = mix( texColor.rgb, light * backgroundTint, lost );
+\t}",
+    );
+    Source { fragment: fragment.into(), ..source }
+}
+
 /// 넓은 면의 옅은 얼룩. 길이와 세기는 `seoul-port`의 `stain.rs`가 정한다. 자리는 카메라가 아니라 땅에
 /// 고정된다. 높이를 비스듬히 더해 벽에서도 줄로 늘어나지 않고, 위아래로 겹친 바닥의 무늬도 다르다.
 /// 화질 낮음은 해의 그림자가 없는 변형을 쓰므로 이 셈도 함께 빠진다.
 const STAIN: &str = "#if defined( STANDARD ) && NUM_DIR_LIGHT_SHADOWS > 0
 uniform vec3 groundStain;
+uniform vec2 groundWear;
+uniform vec3 groundGrime;
 float stainHash( vec2 p ) {
 \tvec3 q = fract( p.xyx * vec3( 0.1031, 0.1030, 0.0973 ) );
 \tq += dot( q, q.yzx + 33.33 );
@@ -138,13 +176,77 @@ float stainCloud( vec2 p ) {
 }
 #endif
 ";
-/// 색에 한 번만 곱한다. 거칠기와 투명도, 스스로 내는 빛은 그대로다.
+/// 색에 한 번만 곱한다. 투명도와 스스로 내는 빛은 그대로다. `groundWear`가 있으면 벽을 타고 흐른
+/// 자국을 더하고 그 자리를 덜 거칠게 한다. 자국의 무늬는 땅의 자리로만 정해 위아래로 이어지되,
+/// 짙기를 높이에 따라 바꿔 커튼 주름처럼 끝까지 곧게 이어지지 않게 한다.
+/// 자국 하나가 화소보다 작아지는 먼 벽과 비스듬한 벽에서는 떨리지 않게 넓은 얼룩만 남긴다.
+/// 0.35는 자국의 평균에 가까운 값이라, 자국이 있어도 벽 전체의 밝기는 거의 그대로다.
+///
+/// `groundGrime`은 줄눈의 때, 천장의 물 자국, 칠한 철의 녹이다. 줄눈은 무늬가 그 둘레의 평균색과 다른
+/// 자리로 찾으므로, 멀어져 무늬가 뭉개지면 때도 함께 사라진다. 물 자국과 녹은 한 점이 화소보다 작아지는
+/// 거리에서 옅어진다. 녹은 부재의 두 끝에 더 많다. 끝은 상자와 막대로 놓는 재질(`STAIN_MOULD`)에서만 안다.
 const STAINED: &str = "float roughnessFactor = roughness;
 #if defined( STANDARD ) && NUM_DIR_LIGHT_SHADOWS > 0
 \tif ( groundStain.z > 0.0 ) {
 \t\tvec3 stained = cameraPosition - vViewPosition * mat3( viewMatrix );
 \t\tvec2 at = stained.xz + stained.y * vec2( 0.83, 0.56 );
 \t\tdiffuseColor.rgb *= 1.0 + groundStain.z * ( 0.61 * stainCloud( at / groundStain.x ) + 0.39 * stainCloud( at.yx / groundStain.y + 19.7 ) );
+\t\tif ( groundWear.x + groundWear.y + groundGrime.x + groundGrime.y + groundGrime.z > 0.0 ) {
+#ifdef FLAT_SHADED
+\t\t\tvec3 facing = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) );
+#else
+\t\t\tvec3 facing = normalize( vNormal );
+#endif
+\t\t\tfloat wall = 1.0 - smoothstep( 0.35, 0.75, abs( inverseTransformDirection( facing, viewMatrix ).y ) );
+\t\t\tfloat far = length( vViewPosition );
+\t\t\tfloat pixel = 0.0012 * far * far / max( abs( dot( facing, vViewPosition ) ), 0.02 * far );
+\t\t\tif ( groundWear.x + groundWear.y > 0.0 ) {
+\t\t\tvec2 fine = wall * ( 1.0 - smoothstep( vec2( 0.12, 0.035 ), vec2( 0.4, 0.12 ), vec2( pixel ) ) );
+\t\t\tfloat wide = stainCloud( stained.xz / 2.3 + stained.y * vec2( 0.31, 0.22 ) + 7.3 );
+\t\t\tfloat trail = stainCloud( stained.xz / 0.37 + stained.y * 0.06 ) * fine.x;
+\t\t\tif ( fine.y > 0.0 ) trail += 0.7 * stainCloud( stained.xz / 0.11 + stained.y * 0.17 + 3.1 ) * fine.y;
+\t\t\ttrail *= 0.55 + 0.75 * stainCloud( stained.xz / 0.9 + stained.y * vec2( 0.95, -0.7 ) + 11.9 );
+\t\t\tfloat damp = smoothstep( -0.3, 0.6, 0.55 * wide + 0.55 * trail );
+\t\t\tdiffuseColor.rgb *= 1.0 + vec3( 0.90, 0.96, 1.0 ) * groundWear.x * ( 0.35 - damp ) * wall;
+\t\t\troughnessFactor -= groundWear.y * damp;
+\t\t\t}
+#ifdef STAIN_MAP
+\t\t\tif ( groundGrime.x > 0.0 ) {
+\t\t\t\tfloat even = dot( textureLod( map, vMapUv, 5.0 ).rgb, vec3( 0.3333 ) );
+\t\t\t\tfloat joint = smoothstep( 0.12, 0.5, abs( dot( sampledDiffuseColor.rgb, vec3( 0.3333 ) ) - even ) / max( even, 0.02 ) );
+\t\t\t\tjoint *= groundGrime.x * ( 0.6 + 0.6 * stainCloud( at / 0.8 + 5.1 ) );
+\t\t\t\tdiffuseColor.rgb *= 1.0 - vec3( 0.86, 0.94, 1.0 ) * joint;
+\t\t\t\troughnessFactor += joint;
+\t\t\t}
+#endif
+\t\t\tif ( groundGrime.y > 0.0 ) {
+\t\t\t\tfloat over = inverseTransformDirection( facing * sign( dot( facing, vViewPosition ) ), viewMatrix ).y;
+\t\t\t\tfloat under = smoothstep( 0.55, 0.9, - over ) * ( 1.0 - smoothstep( 0.5, 1.6, pixel ) );
+\t\t\t\tif ( under > 0.0 ) {
+\t\t\t\t\tfloat pool = 0.68 * stainCloud( stained.xz / 1.7 + 2.9 ) + 0.32 * stainCloud( stained.xz / 0.43 + 8.7 ) * ( 1.0 - smoothstep( 0.12, 0.4, pixel ) );
+\t\t\t\t\tfloat wet = smoothstep( 0.2, 0.42, pool );
+\t\t\t\t\tfloat rim = wet * ( 1.0 - smoothstep( 0.42, 0.6, pool ) );
+\t\t\t\t\tfloat dust = 0.5 + 0.5 * stainCloud( stained.xz / 4.1 + 13.3 );
+\t\t\t\t\tdiffuseColor.rgb *= 1.0 - groundGrime.y * under * ( vec3( 0.55, 0.78, 1.0 ) * ( 0.5 * wet + 0.5 * rim ) + 0.4 * dust );
+\t\t\t\t}
+\t\t\t}
+\t\t\tif ( groundGrime.z > 0.0 ) {
+\t\t\t\tvec2 spot = stained.xz + stained.y * vec2( 0.71, -0.53 );
+\t\t\t\tfloat bloom = 0.6 * stainCloud( spot / 0.55 + 4.3 ) + 0.4 * stainCloud( spot / 0.13 + 9.1 ) * ( 1.0 - smoothstep( 0.03, 0.1, pixel ) );
+#ifdef STAIN_MOULD
+\t\t\t\tif ( abs( vScale.x - 1.0 ) + abs( vScale.y - 1.0 ) + abs( vScale.z - 1.0 ) > 0.001 ) {
+\t\t\t\t\tvec3 rest = ( 0.5 - abs( vMould ) ) * vScale;
+\t\t\t\t\tfloat tip = rest.z;
+\t\t\t\t\tif ( vScale.x > vScale.z ) tip = rest.x;
+\t\t\t\t\tif ( vScale.y >= max( vScale.x, vScale.z ) ) tip = rest.y;
+\t\t\t\t\tbloom += 0.38 * step( -0.001, tip ) * ( 1.0 - smoothstep( 0.0, 0.35, tip ) );
+\t\t\t\t}
+#endif
+\t\t\t\tfloat rust = groundGrime.z * smoothstep( 0.42, 0.72, bloom ) * ( 1.0 - smoothstep( 0.2, 0.8, pixel ) );
+\t\t\t\tdiffuseColor.rgb = mix( diffuseColor.rgb, 0.35 * diffuseColor.rgb + vec3( 0.105, 0.045, 0.019 ), rust );
+\t\t\t\troughnessFactor += 0.4 * rust;
+\t\t\t}
+\t\t}
 \t}
 #endif";
 
@@ -152,10 +254,10 @@ const STAINED: &str = "float roughnessFactor = roughness;
 /// 지도에는 해에 가장 가까운 면만 있으므로, 비교하는 깊이를 해 쪽으로 옮기면 그보다 먼 물체만 남는다.
 /// 층의 경계와 반지름은 원래 반지름의 배수다. 한 변 76 m의 지도에서 경계는 약 18 m와 45 m다.
 /// 먼 층은 멀리 떨어진 것만 비교하므로, 넓게 읽어도 비탈진 면이 스스로를 가리지 않는다. 가까운 층은 면의
-/// 기울기를 따라 비교하고, 그 기울기는 해가 비스듬히 스치는 면에서 2.5를 넘지 않게 묶는다.
+/// 기울기를 따라 비교하고, 그 기울기는 해가 비스듬히 스치는 면에서 `shadowSteep`까지로 묶는다. 낮에는 2.5다.
 /// `shadowSpread`가 음수이면 거리에 따라 흐리지 않고 다섯 번만 읽되, 기울기는 똑같이 따른다. 0이면 실내다.
 const SOFT: &str = "\t#if defined( SHADOWMAP_TYPE_PCF ) && NUM_DIR_LIGHT_SHADOWS > 0
-\t\tfloat getSoftShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, float shadowSpread, vec4 shadowCoord ) {
+\t\tfloat getSoftShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, float shadowSpread, float shadowSteep, vec4 shadowCoord ) {
 \t\t\tif ( shadowSpread == 0.0 ) return getShadow( shadowMap, shadowMapSize, shadowIntensity, shadowBias, shadowRadius, shadowCoord );
 \t\t\tvec3 at = shadowCoord.xyz / shadowCoord.w;
 \t\t\t// 받는 면의 기울기. 비스듬한 면을 넓게 읽어도 제 몸에 걸리지 않게 비교하는 깊이를 면을 따라 옮긴다.
@@ -164,7 +266,7 @@ const SOFT: &str = "\t#if defined( SHADOWMAP_TYPE_PCF ) && NUM_DIR_LIGHT_SHADOWS
 \t\t\tfloat area = across.x * down.y - across.y * down.x;
 \t\t\tvec2 slope = vec2( 0.0 );
 \t\t\tif ( abs( area ) > 1e-14 ) slope = vec2( down.y * across.z - across.y * down.z, across.x * down.z - down.x * across.z ) / area;
-\t\t\tslope *= min( 1.0, 0.0116 / ( abs( shadowSpread ) * max( length( slope ), 1e-9 ) ) );
+\t\t\tslope *= min( 1.0, shadowSteep / ( abs( shadowSpread ) * max( length( slope ), 1e-9 ) ) );
 \t\t\tat.z += shadowBias - 0.75 * length( slope ) / shadowMapSize.x;
 \t\t\tvec2 rim = min( at.xy, 1.0 - at.xy );
 \t\t\tfloat edge = min( rim.x, rim.y );
@@ -210,6 +312,7 @@ pub fn own(kind: &str, name: &str) -> Option<Source> {
         "seoul-clipped" => super::program::written(kind, "seoul-canopy").map(super::clipped::leaves),
         "seoul-grass" => Some(Source { fragment: super::season::grass(&plain.fragment).into(), ..plain }),
         "seoul-tunnel-lamp" => Some(tunnel_lamp(plain)),
+        "seoul-street-lamp" => Some(street_lamp(plain)),
         "seoul-bark" => Some(super::season::bark(plain)),
         "seoul-leaves" => Some(super::season::leaves(plain)),
         "seoul-twigs" => Some(super::season::twigs(plain)),
@@ -273,6 +376,24 @@ fn tunnel_lamp(plain: Source) -> Source {
     Source { vertex: vertex.into(), ..plain }
 }
 
+/// 가로등과 그 바닥의 불빛. `lampTurn`은 꺼진 밝기, 켜진 밝기, 켜진 몫이다. 등마다 자리에서 얻은 만큼 늦게 켜지기
+/// 시작해 전체의 3분의 1 동안 밝아진다. 자리에 따라 매끄럽게 달라지므로 등과 그 불빛이 함께 켜진다.
+fn street_lamp(plain: Source) -> Source {
+    let vertex = swap(
+        &plain.vertex,
+        "#include <color_vertex>",
+        "#include <color_vertex>
+  #if defined( USE_INSTANCING ) && defined( USE_INSTANCING_COLOR )
+  {
+    vec2 lampSpot=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xz;
+    float lampLate=.5+.25*(sin(dot(lampSpot,vec2(.11,.07)))+sin(dot(lampSpot,vec2(-.06,.13))));
+    vColor.rgb*=mix(lampTurn.x,lampTurn.y,smoothstep(0.,1.,lampTurn.z*3.-lampLate*2.));
+  }
+  #endif",
+    );
+    Source { vertex: format!("uniform vec3 lampTurn;\n{vertex}").into(), ..plain }
+}
+
 /// 옆 선로의 노반. 상자를 선로 길이로 늘여 깔므로 무늬 자리를 지도의 미터로 다시 잡고,
 /// 레일 옆의 녹은 본선의 자갈(`seoul-ballast`)과 같게 물들인다.
 /// 레일의 녹은 평평한 윗면에만 진다. 막힌 끝의 비탈까지 녹 두 줄이 흘러내렸다.
@@ -333,6 +454,8 @@ impl Crevices for Source {
 /// 이름으로 찾는 원문을 고친다.
 pub fn source(name: &str, source: Source) -> Source {
     match name {
+        // 상자와 막대의 크기를 알므로 녹이 두 끝에 모인다.
+        "built-surface-v1" => Source { fragment: format!("#define STAIN_MOULD\n{}", source.fragment).into(), ..source },
         // 침목 폭 안의 돌은 갈색이고 어깨의 돌은 밝은 회색이다. 값은 `ballast/section.rs`의 INNER, OUTER와 같다.
         "seoul-ballast" => Source {
             fragment: swap(
@@ -392,12 +515,28 @@ pub fn source(name: &str, source: Source) -> Source {
         },
         "seoul-terrain" => Source { fragment: super::season::ground(&ground(&source.fragment)).into(), ..source },
         "seoul-blocks-day-v5" | "seoul-blocks-lit-v5" => {
-            Source { vertex: swap(&source.vertex, "void main() {", WALL_PLACE).into(), fragment: bricks(&source.fragment).into(), ..source }
+            let text = bricks(&source.fragment);
+            let text = if name == "seoul-blocks-lit-v5" { gilded(&waking(&text)) } else { text };
+            Source { vertex: swap(&source.vertex, "void main() {", WALL_PLACE).into(), fragment: text.into(), ..source }
+        }
+        // 먼 건물의 창은 불이 켜지는 창을 고르던 값의 문턱을 내려, 값이 큰 창부터 켠다. 다 켜지면 전과 같은 창이다.
+        "distant-seoul" => {
+            let text = swap(&source.fragment, "step(.58,occupancy)", "step(.58+.42*windowDark,occupancy)");
+            let text = swap(&text, "mix(.018+.29*step(.70,cluster),", "mix(.018*(1.-windowDark)+.29*step(.70+.30*windowDark,cluster),");
+            Source { fragment: format!("uniform float windowDark;\n{text}").into(), ..source }
+        }
+        "seoul-icons" => {
+            let text = swap(&source.fragment, "smoothstep(.72,.79,lit)", "smoothstep(.72+.28*windowDark,.79+.28*windowDark,lit)");
+            let text = swap(&text, "smoothstep(.61,.99,occupied)", "smoothstep(.61+.39*windowDark,.99+.39*windowDark,occupied)");
+            let text = swap(&text, "mix(vec3(.012,.018,.03),", "mix(vec3(.012,.018,.03)*(1.-windowDark),");
+            let text = swap(&text, "mix(vec3(.112,.11,.103),", "mix(vec3(.112,.11,.103)*(1.-windowDark),");
+            Source { fragment: format!("uniform float windowDark;\n{text}").into(), ..source }
         }
         "Street paving" => {
             let text: Arc<str> = super::wet::puddles(&source.fragment).into();
             let worn = "*max(.31,age)*(1.-.48*rainFilm);";
-            Source { fragment: swap(&text, worn, &format!("{worn}\n{}", slab_side("dirt"))).into(), ..source }
+            let text = swap(&text, worn, &format!("{worn}\n{}", slab_side("dirt")));
+            Source { fragment: textured(&text, "roughnessFactor=mix(roughnessFactor+.13*grit,", ASPHALT).into(), ..source }
         }
         "Street markings" => Source { fragment: super::wet::puddles(&source.fragment).into(), ..source },
         "Sidewalk pavers" => Source { fragment: pavers(&source.fragment).into(), ..source },
@@ -447,8 +586,11 @@ const CAB: (&str, &str) = ("uniform vec2 railPower;", "uniform vec2 railPower;\n
 /// 스스로 빛나는 단추, 등, 화면은 그대로다. 밝기는 어림이다.
 fn dark_cab(text: &Arc<str>) -> String {
     let last = "  if(lumen>.13&&abs(coat-14.0)>.25&&railPower.x<1.0){";
+    // 전조등, 후미등, 문의 표시등이 내는 빛. 흰색을 넘길 만큼인지는 `opaque_fragment`가 정한다.
+    let lamps = "  if(abs(coat-14.0)<.25||abs(coat-8.0)<.25||abs(coat-10.0)<.25||lumen>1.85)totalEmissiveRadiance=outgoingLight;";
+    let text = swap(text, "#include <opaque_fragment>", &format!("{lamps}\n#include <opaque_fragment>"));
     swap(
-        &swap(text, CAB.0, CAB.1),
+        &swap(&text, CAB.0, CAB.1),
         last,
         &format!(
             "  // 운전대의 크롬과 고무는 스스로 빛나는 값이 작아 자리로 가려낸다.
@@ -649,6 +791,37 @@ fn bricks(text: &Arc<str>) -> String {
     )
 }
 
+/// 해가 지며 창이 한 칸씩 켜진다. `windowDark`는 아직 켜지지 않은 몫이고, 0이면 원문과 같다. 칸마다 켜지는 차례는
+/// 원문이 칸의 밝기와 색을 정하던 값에서 얻으므로 언제나 같다. 한 칸이 화소보다 작아지면 켜진 몫의 평균으로
+/// 옮겨 가물거리지 않게 한다. 가게의 간판은 칸으로 나뉘면 글이 잘리므로 함께 밝아진다.
+fn waking(text: &str) -> String {
+    let glow = "totalEmissiveRadiance*=textureGrad(emissiveMap,offset,dx,dy).rgb*(.36+variation.x);";
+    let text = swap(
+        text,
+        glow,
+        &format!(
+            "{glow}
+        if(windowDark>0.){{
+          float woken=1.-windowDark;
+          vec2 cellPixel=(abs(dx)+abs(dy))/scale*grid;
+          float turnOn=fract(dot(variation,vec2(73.17,41.53)));
+          float litCell=clamp((woken*1.01-turnOn)*100.,0.,1.);
+          litCell=mix(litCell,woken,smoothstep(.35,1.1,max(cellPixel.x,cellPixel.y)));
+          if(region.x>2.5&&region.y>.5)litCell=smoothstep(.15,.4,woken);
+          totalEmissiveRadiance*=litCell;
+        }}"
+        ),
+    );
+    format!("uniform float windowDark;\n{text}")
+}
+
+/// 63빌딩의 금빛 유리가 하늘과 함께 어두워진다. 이 유리에서만 `solarGlass`가 0보다 크다. `bronzeTone`이 1이면 원문과 같다.
+fn gilded(text: &str) -> String {
+    let band = "facade.rgb=facade.rgb*.135+vec3(solarGlass*(.56+.23*band));";
+    let text = swap(text, band, &format!("{band}\n          if(bronzeTone.x!=1.)facade.rgb*=bronzeTone;"));
+    format!("uniform vec3 bronzeTone;\n{text}")
+}
+
 /// 도로와 보도 판의 옆면. 무늬의 좌표가 위에서 본 자리라서 옆면에서는 세로로 늘어난다.
 /// 옆면은 고른 콘크리트로 칠한다. 색은 연석보다 조금 어두운 어림값이다.
 fn slab_side(stain: &str) -> String {
@@ -684,7 +857,69 @@ fn pavers(text: &Arc<str>) -> String {
   slab*=1.-.22*bevel;
   vec3 dirt=mix(vec3(.105,.098,.086),vec3(.072,.088,.040),smoothstep(.52,.78,cloud(yard*.55+11.)));
   diffuseColor.rgb*=mix(slab,dirt,joint);";
-    swap(&text, "#include <map_fragment>", &format!("{block}\n{}", slab_side("cloud(yard*.6)")))
+    let text = swap(&text, "#include <map_fragment>", &format!("{block}\n{}", slab_side("cloud(yard*.6)")));
+    textured(&text, "#include <metalnessmap_fragment>", BLOCKS)
+}
+
+/// 아스팔트의 골재와 메운 금. 높이는 색이 읽는 무늬(`street_finish.rs`의 `road_wear_map`: R 골재, A 메움, 7.68 m에
+/// 512칸)에서 바로 얻어 색과 어긋나지 않고, 텍스처를 더 두지 않는다. 멀어지면 밉과 함께 이웃 칸의 차이가 사라진다.
+/// 골과 마루의 차이 3 mm, 메움재와 바퀴 자국이 덜 거친 폭은 어림이다. 물이 고인 만큼 고르다.
+const ASPHALT: &str = "vec4 east=texture2D(map,vMapUv+vec2(1./512.,0.));
+    vec4 south=texture2D(map,vMapUv+vec2(0.,1./512.));
+    vec2 rise=vec2(east.r*(1.-east.a),south.r*(1.-south.a))-pavement.r*(1.-pavement.a);
+    rise*=.003/.015*(1.-rainFilm);
+    relief=(viewMatrix*vec4(rise.x,0.,rise.y,0.)).xyz;
+    roughnessFactor-=.05*pavement.a+.06*tracks;";
+
+/// 보도블록의 3 mm 모따기, 블록마다의 기울기, 밟혀 닳은 자리와 줄눈의 거칠기. 모따기는 `seam`처럼 화소에서
+/// 차지하는 몫으로 셈하므로 멀어지면 줄눈 양쪽이 서로 지워진다. 블록의 자리는 판마다 돌아가 있어 방향은
+/// 화면에서 얻는다. 모따기의 기울기 0.5, 블록의 기울기(100 mm에 1.5 mm까지), 거칠기의 폭은 어림이다.
+const BLOCKS: &str = "vec2 rise=.5*vec2(seam(lay.x-.045,.03,layPixel.x)-seam(lay.x+.03,.03,layPixel.x),
+      seam(lay.y-.022,.015,layPixel.y)-seam(lay.y+.015,.015,layPixel.y));
+    rise+=near*.03*(vec2(speck(one+11.),speck(one+53.))-.5);
+    vec3 facing=normalize(vNormal)*(gl_FrontFacing?1.:-1.);
+    vec3 acrossX=cross(dFdy(-vViewPosition),facing),acrossY=cross(facing,dFdx(-vViewPosition));
+    vec2 uvX=dFdx(vMapUv),uvY=dFdy(vMapUv);
+    vec3 alongU=acrossX*uvX.x+acrossY*uvY.x,alongV=acrossX*uvX.y+acrossY*uvY.y;
+    relief=(alongU*rise.x+alongV*rise.y)*inversesqrt(max(max(dot(alongU,alongU),dot(alongV,alongV)),1e-20));
+    roughnessFactor+=.09*joint+.10*(.5-cloud(yard*1.3));";
+
+/// 도로와 보도의 윗면에 굴곡과 거칠기를 준다. `body`가 화면 좌표의 기울기 `relief`와 거칠기를 정하고, `spot`은
+/// 거칠기를 읽은 바로 뒤의 자리다. 눈이 덮여 밝아진 만큼 고르게 한다. 같은 원문을 쓰는 마당과 광장
+/// (`town/ground.rs`)에는 `groundStain`이 없어 그대로이고, 해의 그림자가 없는 화질 낮음에서는 셈도 빠진다.
+fn textured(text: &str, spot: &str, body: &str) -> String {
+    let text = swap(
+        text,
+        spot,
+        &format!(
+            "#if NUM_DIR_LIGHT_SHADOWS > 0
+  vec3 relief=vec3(0.);
+  float bareTone=diffuseColor.g;
+  if(groundStain.z>0.){{
+    {body}
+  }}
+#endif
+{spot}"
+        ),
+    );
+    let last = "#include <clearcoat_normal_fragment_begin>";
+    swap(
+        &text,
+        last,
+        &format!(
+            "#if NUM_DIR_LIGHT_SHADOWS > 0
+  if(groundStain.z>0.){{
+    float snowed=clamp((diffuseColor.g-bareTone)/max(.72-bareTone,.2),0.,1.);
+    float top=smoothstep(.55,.85,dot(normal,(viewMatrix*vec4(0.,1.,0.,0.)).xyz));
+#ifdef WET_MIRROR
+    top*=1.-clamp(mirrored/.92,0.,1.);
+#endif
+    normal=normalize(normal-relief*top*(1.-snowed));
+  }}
+#endif
+{last}"
+        ),
+    )
 }
 
 #[cfg(test)]
@@ -697,9 +932,60 @@ mod tests {
         assert!(chunk.contains("1.0 - polish") && chunk.contains("defined( STANDARD )"));
     }
 
+    /// 해의 그림자가 읽는 값이 앱이 채우는 이름 그대로 남는다.
+    #[test]
+    fn the_shadow_of_the_sun_reads_its_own_values() {
+        use crate::{program::{Lights, Params}, translate};
+        let lights = Lights { directional: 1, spot: 2, point: 2, hemisphere: 1, directional_shadows: 1, spot_shadows: 1 };
+        let params = Params {
+            kind: "MeshStandardMaterial".into(),
+            instancing: true,
+            instance_color: true,
+            colors: true,
+            normals: true,
+            shadows: true,
+            fog: true,
+            opaque: true,
+            double: true,
+            alpha_test: true,
+            maps: vec![("map".into(), 0)],
+            lights,
+            ..Default::default()
+        };
+        for name in ["", "seoul-leaves"] {
+            let source = if name.is_empty() { LIBRARY.library["MeshStandardMaterial"].clone() } else { super::own("MeshStandardMaterial", name).unwrap() };
+            let made = translate(&params, name, &source).unwrap();
+            for value in ["shadowSpread", "shadowSteep", "shadowBias"] {
+                assert!(made.blocks[0].slots.contains_key(&format!("directionalLightShadows[0].{value}")), "{name} {value}");
+            }
+        }
+    }
+
+    /// 빛나는 것의 표시는 HDR에서만 남고, 비치는 재질은 남기지 않는다.
+    #[test]
+    fn lamps_are_marked_above_the_gloss() {
+        use crate::{program::Params, translate};
+        let made = |kind: &str, name: &str, opaque| {
+            let source = if name.is_empty() { LIBRARY.library[kind].clone() } else { patched(kind, name).unwrap() };
+            translate(&Params { kind: kind.into(), opaque, fog: true, normals: true, coach: name.starts_with("rail-v3"), ..Default::default() }, name, &source).unwrap()
+        };
+        let has = |p: &crate::glsl::Program, group: usize, name: &str| p.blocks[group].slots.contains_key(name);
+        let lamp = made("MeshBasicMaterial", "", true);
+        assert!(has(&lamp, 0, "web_wide") && has(&lamp, 1, "glare"));
+        let pane = made("MeshBasicMaterial", "", false);
+        assert!(!has(&pane, 0, "web_wide") && !has(&pane, 1, "glare"));
+        for name in ["", "rail-v3-body"] {
+            let train = made("MeshStandardMaterial", name, true);
+            assert!(has(&train, 0, "web_wide") && !has(&train, 1, "glare"), "{name}");
+        }
+        let chunk = &LIBRARY.chunks["opaque_fragment"];
+        assert!(chunk.contains("if ( web_wide > 0.0 ) {"));
+        assert!(patched("MeshStandardMaterial", "rail-v3-body").unwrap().fragment.contains("totalEmissiveRadiance=outgoingLight;"));
+    }
+
     #[test]
     fn own_passes_are_valid() {
-        for source in [crate::GLOSS, crate::WINDSCREEN] {
+        for source in [crate::GLOSS, &crate::planar(), crate::WINDSCREEN, crate::SHAFTS, crate::BLUR] {
             let module = naga::front::wgsl::parse_str(source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
             let mut check = naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::empty());
             check.validate(&module).unwrap_or_else(|e| panic!("{e:?}"));
@@ -707,10 +993,92 @@ mod tests {
     }
 
     #[test]
+    fn rays_are_valid() {
+        let module = naga::front::wgsl::parse_str(crate::RAYS).unwrap_or_else(|e| panic!("{}", e.emit_to_string(crate::RAYS)));
+        let mut check = naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::RAY_QUERY);
+        check.validate(&module).unwrap_or_else(|e| panic!("{e:?}"));
+    }
+
+    #[test]
     fn brick_walls_and_pavers_are_translated() {
         for name in ["seoul-blocks-day-v5", "seoul-blocks-lit-v5", "Sidewalk pavers"] {
             let source = patched("MeshStandardMaterial", name).unwrap();
             assert!(source.fragment.contains("float seam("), "{name}");
+        }
+    }
+
+    /// 창과 가로등의 셰이더가 옮겨지고, 앱이 채우는 이름을 읽는다.
+    #[test]
+    fn windows_and_lamps_read_how_many_are_lit() {
+        use crate::{program::Params, translate};
+        let maps = |names: &[&str]| names.iter().map(|n| (n.to_string(), 0)).collect::<Vec<_>>();
+        let standard = Params { kind: "MeshStandardMaterial".into(), maps: maps(&["map", "emissiveMap"]), colors: true, normals: true, fog: true, opaque: true, double: true, ..Default::default() };
+        let far = Params { kind: "MeshBasicMaterial".into(), instancing: true, instance_color: true, normals: true, fog: true, opaque: true, ..Default::default() };
+        let icons = Params { instancing: false, instance_color: false, colors: true, ..far.clone() };
+        let pools = Params { maps: maps(&["map"]), opaque: false, double: true, ..far.clone() };
+        let list = [
+            ("seoul-blocks-lit-v5", &standard, "windowDark"),
+            ("seoul-blocks-lit-v5", &standard, "bronzeTone"),
+            ("distant-seoul", &far, "windowDark"),
+            ("seoul-icons", &icons, "windowDark"),
+            ("seoul-street-lamp", &far, "lampTurn"),
+            ("seoul-street-lamp", &pools, "lampTurn"),
+        ];
+        for (name, params, value) in list {
+            let made = translate(params, name, &patched(&params.kind, name).unwrap()).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert!(made.blocks.iter().any(|b| b.slots.contains_key(value)), "{name}");
+        }
+        let day = patched("MeshStandardMaterial", "seoul-blocks-day-v5").unwrap().fragment;
+        assert!(!day.contains("windowDark") && !day.contains("bronzeTone"));
+    }
+
+    /// 도로와 보도의 굴곡은 해의 그림자가 있는 화질에서만 셈한다. 화질 낮음의 셰이더는 굴곡이 없는 원문의 것과 같고,
+    /// 텍스처를 더 읽지 않으며, 같은 원문을 쓰는 다른 재질은 `groundStain`으로 가린다.
+    #[test]
+    fn the_relief_of_roads_and_walks_is_left_out_of_low_quality() {
+        use crate::{program::{COVER, Lights, Params, Source}, translate};
+        // `textured`가 넣은 두 토막을 도로 뺀다.
+        let smooth = |source: &Source| {
+            let mut text = source.fragment.to_string();
+            for start in ["#if NUM_DIR_LIGHT_SHADOWS > 0\n  vec3 relief", "#if NUM_DIR_LIGHT_SHADOWS > 0\n  if(groundStain.z>0.){\n    float snowed"] {
+                assert_eq!(text.matches(start).count(), 1);
+                let from = text.find(start).unwrap();
+                let end = from + text[from..].find("  }\n#endif\n").unwrap() + "  }\n#endif\n".len();
+                text.replace_range(from..end, "");
+            }
+            assert!(!text.contains("relief") && !text.contains("bareTone"));
+            Source { fragment: text.into(), ..source.clone() }
+        };
+        let lights = Lights { directional: 1, spot: 3, point: 5, hemisphere: 1, directional_shadows: 1, spot_shadows: 1 };
+        let high = Params {
+            kind: "MeshStandardMaterial".into(),
+            instancing: true,
+            instance_color: true,
+            normals: true,
+            shadows: true,
+            fog: true,
+            environment: true,
+            opaque: true,
+            double: true,
+            maps: vec![("map".into(), 0)],
+            lights,
+            ..Default::default()
+        };
+        for name in ["Street paving", "Sidewalk pavers"] {
+            let dry = patched("MeshStandardMaterial", name).unwrap();
+            for source in [COVER.patch(&dry, 0.5), dry] {
+                let plain = smooth(&source);
+                let made = |p: &Params, s: &Source| translate(p, name, s).unwrap_or_else(|e| panic!("{name}: {e}"));
+                let low = high.clone().without_shadows();
+                assert!(made(&low, &source).fragment == made(&low, &plain).fragment, "{name}");
+                let (rough, even) = (made(&high, &source), made(&high, &plain));
+                assert!(rough.fragment != even.fragment, "{name}");
+                assert_eq!(rough.textures.len(), even.textures.len(), "{name}");
+            }
+        }
+        // 차선과 다른 땅에는 넣지 않는다.
+        for name in ["Street markings", "seoul-terrain", "seoul-lawn", "seoul-ballast", "built-surface-v1"] {
+            assert!(!patched("MeshStandardMaterial", name).unwrap().fragment.contains("vec3 relief"), "{name}");
         }
     }
 

@@ -8,6 +8,7 @@
 //! 다시 내려가고, 벽에는 네모 타일과 스테인리스 손잡이, 걸레받이가 있고, 정면 보에는 역명판이,
 //! 짙은 천장에는 가로로 놓인 등이 있다. 치수는 사진으로 어림한 값이다.
 use super::geometry::Batch;
+use super::materials::LightMode;
 use super::stations::line2_mouths::lining as wall_tint;
 use super::stairwell::{ESCALATOR_WELL, STAIRWELL, stairwell_materials};
 use super::stations::exit_form::{Lane, Site, exit_form, glazed, lanes, pole_place};
@@ -168,12 +169,22 @@ pub(super) fn materials(kit: &Surfaces) {
     kit.set("Stairwell lamps", Material { color: rgb(1.5, 1.52, 1.46), ..Material::basic() });
 }
 
+/// 때마다의 세기. 그 사이는 `evening_lights`가 잇는다.
+pub fn stairwell_level(mode: LightMode) -> f64 {
+    match mode {
+        LightMode::Night => 2.6,
+        LightMode::Dusk => 1.6,
+        LightMode::Day => 1.,
+    }
+}
 /// 밤에는 계단 안의 등이 벽과 바닥을 밝힌다(오금 출구의 밤 사진). 세기는 어림이다.
 pub fn stairwell_lighting(kit: &Surfaces, night: f64) {
-    // 밝기는 낮밤이 바뀔 때 한 번만 정해진다. 계단이 나중에 지어져도 맞도록 재질을 먼저 만든다.
+    // 계단이 나중에 지어져도 맞도록 재질을 먼저 만든다. 같은 값은 다시 쓰지 않는다.
     materials(kit);
     for key in [TILES, STONE, METAL] {
-        kit.edit(key, true, |m| m.emissive_intensity = night);
+        if kit.vertex_material(key).emissive_intensity != night {
+            kit.edit(key, true, |m| m.emissive_intensity = night);
+        }
     }
 }
 

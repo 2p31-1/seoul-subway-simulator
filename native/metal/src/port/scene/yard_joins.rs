@@ -18,7 +18,7 @@ use super::wide_yards::onto_refuge_road;
 use super::yongsan_north_yard::yongsan_north_axes;
 use crate::course::Course;
 use crate::js;
-use crate::lines::{mix, smoothstep};
+use crate::lines::{mix, nearest, smoothstep};
 use crate::material::{Mat, WEB_LOOK};
 use super::land::Yards;
 use super::off_tracks::{ROOM, tracks_about};
@@ -223,9 +223,8 @@ struct Marks(Vec<[f64; 3]>);
 /// 지도의 한 점에서 노선의 거리와 옆으로 떨어진 거리. 노선에서 멀면 없다.
 pub(super) fn on_course(c: &Course, x: f64, z: f64) -> Option<[f64; 2]> {
     let marks = c.memo.peek(|| Marks(js::through(0., c.length, 60.).map(|d| [d, c.frame(d).x, c.frame(d).z]).collect()));
-    let away = |m: &[f64; 3]| js::hypot(&[m[1] - x, m[2] - z]);
-    let near = marks.0.iter().min_by(|p, q| away(p).total_cmp(&away(q)))?;
-    (away(near) <= 80.).then(|| beside(c, x, z, near[0]))
+    let (away, near) = nearest(marks.0.iter(), |m| [m[1] - x, m[2] - z])?;
+    (away <= 80.).then(|| beside(c, x, z, near[0]))
 }
 /// 노선의 거리가 `near`에 가까운 점의 거리와 옆으로 떨어진 거리.
 pub(super) fn beside(c: &Course, x: f64, z: f64, near: f64) -> [f64; 2] {
@@ -471,7 +470,7 @@ type Tile = (u64, i32, i32, i32);
 #[derive(Default)]
 struct Found {
     land: Option<Arc<VergeLand>>,
-    tiles: HashMap<Tile, Arc<Vec<Join>>>,
+    tiles: Arc<TileWork>,
 }
 impl Found {
     fn on(&self, land: &Arc<VergeLand>) -> bool {
@@ -481,21 +480,20 @@ impl Found {
 #[derive(Default)]
 struct Tiles(Mutex<Found>);
 impl Tiles {
-    fn at(&self, land: &Arc<VergeLand>, id: Tile, find: impl FnOnce() -> Vec<Join>) -> Arc<Vec<Join>> {
-        let known = {
-            let found = self.0.lock().unwrap();
-            if found.on(land) { found.tiles.get(&id).cloned() } else { None }
-        };
-        known.unwrap_or_else(|| {
-            let list = Arc::new(find());
-            let mut found = self.0.lock().unwrap();
-            if !found.on(land) {
-                *found = Found { land: Some(land.clone()), tiles: HashMap::new() };
-            }
-            found.tiles.insert(id, list.clone());
-            list
-        })
+    fn for_land(&self, land: &Arc<VergeLand>) -> Arc<TileWork> {
+        let mut found = self.0.lock().unwrap();
+        if !found.on(land) {
+            *found = Found { land: Some(land.clone()), tiles: Arc::default() };
+        }
+        found.tiles.clone()
     }
+}
+/// 땅이 바뀌어도 먼저 시작한 일은 그때의 칸 묶음에만 결과를 남긴다.
+#[derive(Default)]
+struct TileWork {
+    found: Mutex<HashMap<Tile, Arc<Vec<Join>>>>,
+    /// 어느 스레드든 셈하기 시작한 칸.
+    begun: Mutex<std::collections::HashSet<Tile>>,
 }
 
 /// Joins that touch the stretch from a to z. None before the land is loaded.
@@ -507,8 +505,13 @@ pub fn joins_between(c: &Course, a: f64, z: f64) -> Vec<Join> {
 fn joins_on(home: &Course, c: &Course, a: f64, z: f64) -> Vec<Join> {
     let Some(land) = verge_land(home) else { return vec![] };
     let Some(find) = &land.joins else { return vec![] };
-    let tiles = home.memo.peek(Tiles::default);
-    let mut out: Vec<Join> = vec![];
+    let tiles = home.memo.peek(Tiles::default).for_land(&land);
+    let make = |id: Tile| {
+        let (_, i, j, reach) = id;
+        let list = Arc::new(find(c, i, j, closest(c, i, j, reach)));
+        tiles.found.lock().unwrap().insert(id, list.clone());
+        list
+    };
     let mut seen: Vec<Tile> = vec![];
     let mut n = ((a - 330.) / 60.).floor();
     while n * 60. <= z + 330. {
@@ -523,20 +526,30 @@ fn joins_on(home: &Course, c: &Course, a: f64, z: f64) -> Vec<Join> {
             for j in v - 1..=v + 1 {
                 // A line can come back to the same tile. Distances tell them apart.
                 let id = (c.length.to_bits(), i, j, (d / 2000.).floor() as i32);
-                if seen.contains(&id) {
-                    continue;
+                if !seen.contains(&id) {
+                    seen.push(id);
                 }
-                seen.push(id);
-                let list = tiles.at(&land, id, || find(c, i, j, closest(c, i, j, id.3)));
-                for join in list.iter() {
-                    let [from, to] = span(join);
-                    let same = |o: &Join| {
-                        (o.points[0][0] - from).abs() < 0.01 && o.side == join.side && o.points.len() == join.points.len()
-                    };
-                    if from < z && to > a && !out.iter().any(same) {
-                        out.push(join.clone());
-                    }
-                }
+            }
+        }
+    }
+    // 가까운 자리를 함께 묻는 스레드가 같은 칸을 저마다 셈하지 않게, 아무도 시작하지 않은 칸부터 나눠 맡는다. 남이 셈하는
+    // 중인 칸은 맨 뒤로 미루고, 그때도 끝나지 않았으면 기다리지 않고 셈한다. 기다리면 서로 물고 멈출 수 있다.
+    let known = |id: &Tile| tiles.found.lock().unwrap().get(id).cloned();
+    let mut lists: Vec<Option<Arc<Vec<Join>>>> = seen.iter().map(known).collect();
+    for (id, list) in seen.iter().zip(&mut lists).filter(|(_, list)| list.is_none()) {
+        let free = tiles.begun.lock().unwrap().insert(*id);
+        if free {
+            *list = Some(make(*id));
+        }
+    }
+    let mut out: Vec<Join> = vec![];
+    for (id, list) in seen.into_iter().zip(lists) {
+        let list = list.or_else(|| known(&id)).unwrap_or_else(|| make(id));
+        for join in list.iter() {
+            let [from, to] = span(join);
+            let same = |o: &Join| (o.points[0][0] - from).abs() < 0.01 && o.side == join.side && o.points.len() == join.points.len();
+            if from < z && to > a && !out.iter().any(same) {
+                out.push(join.clone());
             }
         }
     }

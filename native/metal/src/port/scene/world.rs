@@ -3,10 +3,12 @@
 //! renderer needs besides is in its public fields.
 pub mod boarding;
 pub mod build;
+pub mod cabin;
 #[cfg(test)]
 mod circle;
 pub mod controls;
 pub mod disaster;
+pub mod floor_plane;
 pub mod footing;
 pub mod ground;
 #[cfg(test)]
@@ -17,6 +19,7 @@ pub mod lighting;
 pub mod pieces;
 pub mod player;
 pub mod seam;
+pub mod shelter;
 #[cfg(any(test, feature = "oracle"))]
 pub mod stage;
 pub mod state;
@@ -33,22 +36,25 @@ use self::build::Builder;
 use self::disaster::{Beside, Disaster, heard};
 use self::footing::Footing;
 use self::ground::{GroundStream, GroundView, Grounds};
-use self::lighting::{Lamps as Switches, Lighting, Portal, lights, portals};
+use self::lighting::{Lamps as Switches, Lighting, Portal, SkySwap, lights, portals};
 use self::pieces::Shown;
 use self::player::Player;
 use self::seam::{Seam, Viewer};
+use self::shelter::Shelter;
 use self::stream::{Change, SECTION, Stream, urgent};
 use self::stroll::{HURRY, PACE};
 use self::trains::OtherTrains;
 use self::view::{Mode, Post, View};
 use self::work::{Job, Key, Piece, Queue, Rank, Section, Workshop};
+use crate::stages::{self, Stage as Step};
 use super::adaptive::ResolutionPolicy;
 use super::airport_stations::airport_light;
 use super::bridges::spans;
 use super::cityscape::{self, Blocks, City, Skyline, near_daylight};
 use super::clearance::Clearance;
 use super::concourse::Upstairs;
-use super::far_bridges::FarBridges;
+use super::cut_sides::own_sides;
+use super::far_bridges::{BridgeLight, FarBridges};
 use super::derailment::Surroundings;
 use super::emergency::{Site, Street as Way};
 use super::flight::{FlightMode, Stand};
@@ -58,9 +64,15 @@ use super::solids::Shell;
 use super::gyeongwon_river::CrossingMotion;
 use super::points::{self, TongueMotion};
 use super::land::{Land, Surface};
-use super::materials::{LightMode, lighting_mode};
-use super::riverbus::RiverBus;
+use super::distant_city;
+use super::evening_glow::steps;
+use super::evening_lights::{self, Lit};
+use super::far_corridor::{CORRIDOR, corridor_level, corridor_light};
+use super::materials::{LightMode, Turn, by_light, by_sun, darkness, daylight_left, lighting_mode, sky_turn, sun_height, turning};
+use super::riverbus::{self, RiverBus};
 use super::platform_finish::CANOPY_LAMP;
+use super::shop_hours::{Trade, trade};
+use super::rail_signals::places;
 use super::stations::line2_campus::WINDOW_GLARE;
 use super::rivers::{self, Reflection, Rivers, WATER, water_material};
 use super::road_rail::crossing_poses;
@@ -71,7 +83,7 @@ use super::station::Station;
 use super::town::Town;
 use super::gimpo_trains::Across;
 use super::traffic::free_timetable;
-use super::street_finish::{SignSheet, street_lighting, street_materials};
+use super::street_finish::{SignSheet, road_sky, street_lighting, street_materials, wet_roads};
 use super::street_walkers::Parade;
 use super::train_contact::Contact;
 use super::way::{Gap, flatten};
@@ -84,7 +96,7 @@ use crate::scene::lane_station::prepare;
 use crate::drive::wiper::Speed;
 use crate::geom::{Color, Vector3, v3};
 use crate::lines::{Network, smoothstep};
-use crate::material::{Mat, Surfaces, mat};
+use crate::material::{Mat, Surfaces, WEB_LOOK, mat};
 use crate::model::{ModelId, SceneSink};
 use crate::seoul::city::read;
 use crate::seoul::dispatch::Dispatch;
@@ -195,6 +207,18 @@ pub struct RailWorld {
     /// Goes up when the reflections of the station have to be taken again.
     pub settings: u32,
     pub day: LightMode,
+    /// 가게의 영업시간. `day`와 함께 1분마다 본다.
+    trade: Option<Trade>,
+    /// 해의 높이(도).
+    sun: f64,
+    /// 낮과 저녁, 저녁과 밤 사이를 넘어가는 동안만 있다. 켜지는 창과 등이 따른다.
+    turn: Option<Turn>,
+    /// 하늘과 거기서 오는 빛의 것. 저녁과 밤 사이가 더 길다.
+    sky: Option<Turn>,
+    /// 켜진 창과 가로등의 몫.
+    lit: Lit,
+    /// 먼 시가지에 지난번 쓴 밝기가 넘어가는 동안이나 낮이 남은 저녁의 것이다.
+    turned: bool,
     disaster: Option<Disaster>,
     net: Arc<Network>,
     air: Air,
@@ -246,6 +270,8 @@ pub struct RailWorld {
     loaded: bool,
     /// Stations up to here along the way have been prepared, by the thread that may still be at it.
     prepared: (f64, Option<std::thread::JoinHandle<()>>),
+    /// 이 선로의 신호기 자리를 미리 셈하는 스레드.
+    heads: Option<std::thread::JoinHandle<()>>,
 }
 
 /// How far ahead `prepare` looks: some minutes, so that no station has to wait for it.
@@ -254,6 +280,11 @@ const PREPARED: f64 = 6000.;
 /// Threads that build. The rest of the machine draws and plays.
 fn threads() -> usize {
     std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(1, 6))
+}
+
+/// 뒤에서 기다릴 값을 미리 셈하는 스레드. 만들지 못하면 그 값은 묻는 쪽이 셈한다.
+fn early<'s>(s: &'s std::thread::Scope<'s, '_>, work: impl FnOnce() + Send + 's) {
+    let _ = std::thread::Builder::new().name("early".into()).stack_size(8 << 20).spawn_scoped(s, work);
 }
 
 impl RailWorld {
@@ -273,30 +304,53 @@ impl RailWorld {
         // fixed order there, so they get their places when they are shown.
         kit.order_by_draws(true);
         let (own, other, dispatch, blocks, ground, timetable, across) = std::thread::scope(|s| {
-            let own = s.spawn(|| Player::assemble(c, &kit, sim, net));
-            let other = s.spawn(|| OtherTrains::assemble(c, &kit));
+            let own = s.spawn(|| stages::time(Step::Train, || Player::assemble(c, &kit, sim, net)));
+            let other = s.spawn(|| stages::time(Step::Train, || OtherTrains::assemble(c, &kit)));
             let metro = matches!(c.line.code.as_bytes(), [b'K', b'2'..=b'8', ..]);
             let dispatch = s.spawn(move || metro.then(|| dispatch(sim, net)));
-            let blocks = s.spawn(Blocks::load);
+            let blocks = s.spawn(|| stages::time(Step::Read, Blocks::load));
             let timetable = s.spawn(|| free_timetable(&sim.plan, c, net, |f| read(&format!("data/{f}")).ok()));
             let across = s.spawn(|| Across::open(c, net, |f| read(&format!("data/{f}")).ok()));
-            let envelope = s.spawn(|| Arc::new(Clearance::new(&map)));
+            // 옆 노선과 갈라지는 노선의 선형은 간격 검사와 땅이 차례로 찾는다. 기다리지 않게 함께 만들기 시작한다.
+            for beside in [&map.track.others, &map.track.fork].into_iter().flatten() {
+                s.spawn(|| stages::time(Step::Track, || beside.courses().len()));
+            }
+            // 땅을 깎고, 첫 화면의 신호기를 세우며 차례로 기다리던 것. 땅을 묻지 않는 값이라 옆
+            // 노선을 기다리는 동안 셈한다.
+            early(s, || {
+                stages::time(Step::Terrain, || own_sides(&map, 0.));
+            });
+            early(s, || stages::time(Step::Track, || places::warm(&map)));
+            let envelope = s.spawn(|| stages::time(Step::Track, || Arc::new(Clearance::new(&map))));
             fn done<T>(thread: std::thread::ScopedJoinHandle<T>) -> T {
                 thread.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
             }
-            let ground = Grounds::load_files().map(|(data, hills, power)| {
-                (SeoulLand::new(&map, &data, &done(envelope)), data, hills, power)
+            let ground = stages::time(Step::Read, Grounds::load_files).map(|(data, hills, power)| {
+                let envelope = done(envelope);
+                (stages::time(Step::Terrain, || SeoulLand::new(&map, &data, &envelope)), data, hills, power)
             });
             (done(own), done(other), done(dispatch), done(blocks), ground, done(timetable), done(across))
         });
         kit.order_by_draws(false);
+        let span = stages::during(Step::Terrain);
         let ((land, data, hills, power), blocks) = (ground?, blocks?);
         land.attach_verges();
         land.attach_to(&course);
         // 탈선한 열차를 되돌리지 않고 떠났으면, 함께 쓰는 줄기에 그때 쓰러진 울타리가 적혀 있다.
         flatten(&course, vec![]);
+        // 첫 구간들을 짓는 스레드가 모두 이 값을 기다린다. 땅이 붙은 뒤로는 바뀌지 않으므로 열차를 만드는 동안 셈한다.
+        let heads = places::korail(&course).then(|| {
+            let (course, land) = (course.clone(), land.clone());
+            let work = move || {
+                places::placed(&course);
+                // 선로는 땅을 붙잡지 않는다. 셈하는 동안 사라지면 구내의 선로를 놓친다.
+                drop(land);
+            };
+            std::thread::Builder::new().name("early".into()).stack_size(8 << 20).spawn(work).ok()
+        });
         let grounds = Grounds::new(&land, &kit, hills, power);
         let (floor, sky) = (grounds.clearance(), grounds.clone());
+        drop(span);
         let city = City::new(
             map,
             kit.clone(),
@@ -307,7 +361,7 @@ impl RailWorld {
             Box::new(move |b, x, z, tower| sky.skyline(b, x, z, tower)),
             park,
         )
-        .with_town(Town::open());
+        .with_town(stages::time(Step::Read, Town::open));
         let city = Arc::new(city);
         let roofs = Arc::downgrade(&city);
         land.set_roofs(move |x, z| roofs.upgrade().map_or(f64::NEG_INFINITY, |city| city.roof(x, z)));
@@ -317,15 +371,15 @@ impl RailWorld {
         let planes = model.draws.iter().take(model.draws.len() - 2).map(|d| d.visible).collect();
         let water = sink.insert(model);
 
-        let mut player = Player::new(own, &kit, sink, dispatch);
-        player.prepare();
+        let mut player = stages::time(Step::Train, || Player::new(own, &kit, sink, dispatch));
+        stages::time(Step::Train, || player.prepare());
         let windscreen = player.windscreen();
         // The threads of the workshop make materials in any order.
         kit.order_by_draws(true);
         let workshop = Arc::new(Workshop { course: course.clone(), kit: kit.clone(), net: net.clone(), grounds: grounds.clone(), city: city.clone() });
         let mut out = Self {
             view: View::new(c, mode, aspect),
-            others: OtherTrains::new(other, c, &kit, sink, [sim.position, sim.elapsed], timetable),
+            others: stages::time(Step::Train, || OtherTrains::new(other, c, &kit, sink, [sim.position, sim.elapsed], timetable)),
             player,
             lighting: Lighting::default(),
             cab_light: [0.; 3],
@@ -336,6 +390,12 @@ impl RailWorld {
             sparing: false,
             settings: 0,
             day: LightMode::Day,
+            trade: None,
+            sun: 90.,
+            turn: None,
+            sky: None,
+            lit: Lit::chosen(LightMode::Day),
+            turned: false,
             disaster: None,
             net: net.clone(),
             air: Air(city.clone(), land.clone(), Footing::new(workshop.clone())),
@@ -374,6 +434,7 @@ impl RailWorld {
             beside: None,
             loaded: false,
             prepared: (f64::NEG_INFINITY, None),
+            heads: heads.flatten(),
             course,
             kit,
         };
@@ -705,13 +766,37 @@ impl RailWorld {
     fn update_day(&mut self, sim: &Simulation, prefs: &Preferences) {
         let clock = sim.environment_start + sim.elapsed * 1000.;
         let minute = (clock / 60000.).floor();
+        let choice = prefs.light.filter(|_| prefs.time.is_empty());
+        self.sun = if choice.is_some() { lighting::CHOSEN_SUN } else { sun_height(clock) };
+        self.turn = turning(choice, clock);
+        self.sky = sky_turn(choice, clock);
         if self.minute != Some(minute) {
             self.minute = Some(minute);
             self.ground.set_clock(state::clock(sim));
-            self.day = lighting_mode(prefs.light.filter(|_| prefs.time.is_empty()), clock);
+            self.day = lighting_mode(choice, clock);
+            self.trade = trade(choice, clock);
         }
+        self.lit = if choice.is_some() { Lit::chosen(self.day) } else { Lit::at(self.sun) };
         // A station ahead may add the daylit surface at any moment.
-        airport_light(&self.kit, self.day);
+        airport_light(&self.kit, self.day, self.sky, daylight_left(self.sun), prefs.weather);
+    }
+    /// 조명을 받지 않아 제 밝기를 갖는 먼 건물과 길, 젖은 길에 비친 하늘. 넘어가는 동안과 낮이 `left`만큼
+    /// 남은 저녁, 그 바로 뒤에만 쓴다.
+    fn turn_far(&mut self, rain: f64, left: f64) {
+        let before = std::mem::replace(&mut self.turned, self.sky.is_some() || left > 0.);
+        if !before && !self.turned {
+            return;
+        }
+        let level = |value: fn(LightMode) -> f64| by_sun(self.sky, self.day, left, value);
+        distant_city::dim(&self.kit, level(distant_city::evening));
+        if self.kit.has(CORRIDOR) {
+            corridor_light(&self.kit, level(corridor_level));
+        }
+        // 먼 마을의 불빛은 창과 함께 켜진다.
+        ground::town_light(&self.kit, by_sun(self.turn, self.day, left, ground::town_level) * self.lit.windows);
+        if rain > 0. {
+            wet_roads(&self.kit, rain, level(road_sky));
+        }
     }
     fn drop_station(&mut self, i: usize, sink: &mut dyn SceneSink) {
         if self.work.cancel(Key::Station(i)) {
@@ -749,10 +834,10 @@ impl RailWorld {
             (Key::Station(i), Piece::Station(built)) => {
                 let (mut station, [body, shaft]) = *built;
                 self.air.2.station(i, body, shaft, station.shaft.is_none());
-                let rows = station.rows.iter().map(|r| r.leaves.each_ref().map(|l| sink.insert(l.model.clone()))).collect();
-                let shaft = station.shaft.take().map(|m| Shown::new(m, sink));
-                let body = Shown::new(std::mem::take(&mut station.model), sink);
-                let slides = [&station.slide_a, &station.slide_b, &station.steps].map(|s| sink.insert(s.model.clone()));
+                let rows = station.rows.iter().map(|r| r.leaves.each_ref().map(|l| sink.insert(l.model.clone().under_roof()))).collect();
+                let shaft = station.shaft.take().map(|m| Shown::new(m.under_roof(), sink));
+                let body = Shown::new(std::mem::take(&mut station.model).under_roof(), sink);
+                let slides = [&station.slide_a, &station.slide_b, &station.steps].map(|s| sink.insert(s.model.clone().under_roof()));
                 self.stations.insert(i, Stop { station: Box::new(station), rows, shaft, body, slides, hall: None, open: false });
             }
             (Key::Hall(i), Piece::Hall(hall)) => {
@@ -760,7 +845,7 @@ impl RailWorld {
                 let stop = self.stations.get_mut(&i).expect("a hall outlives its station");
                 // `visit` shows it.
                 model.nodes[0].visible = false;
-                stop.hall = Some(Shown::new(model, sink));
+                stop.hall = Some(Shown::new(model.under_roof(), sink));
                 self.air.2.hall(i, shells);
             }
             (Key::Bridge(i), Piece::Bridge(model)) => {
@@ -930,6 +1015,7 @@ impl RailWorld {
             z,
             active,
             mode: self.day,
+            trade: self.trade,
             clear: prefs.weather == Weather::Clear,
             low: prefs.quality == Quality::Low,
             terrain: prefs.terrain,
@@ -940,7 +1026,8 @@ impl RailWorld {
             let rank = if matches!(job, cityscape::Job::Tile(..)) { Rank::Town } else { Rank::Distant };
             self.work.request(Key::Town(job), rank as u8, Job::Plain);
         }
-        self.far_bridges.update(sink, x, z, self.day, active && prefs.roads, Some((c, d)));
+        let light = BridgeLight::at(self.lit, self.turn, self.sky, self.day, daylight_left(self.sun));
+        self.far_bridges.update(sink, x, z, light, active && prefs.roads, Some((c, d)));
 
         // `Rivers.update`, after the streets have moved on.
         for (i, q) in spans(c).iter().enumerate() {
@@ -961,7 +1048,6 @@ impl RailWorld {
                 sink.set_draw_visible(self.water, i, now);
             }
         }
-        self.rivers.light(&self.kit, sim.elapsed, self.day, prefs.weather);
 
         // The first station with trains of another line takes seconds to work out.
         if self.loaded && d + PREPARED / 2. > self.prepared.0 && self.prepared.1.as_ref().is_none_or(|t| t.is_finished()) {
@@ -1060,7 +1146,8 @@ impl RailWorld {
     /// jump. The lamp shows in the windscreen where it is dark outside, and little at a lit platform.
     fn light_cab(&mut self, lamp: bool, now: f64, settle: bool) {
         let [daylight, bulb, then] = self.cab_light;
-        let to = [self.lighting.cab(self.day, self.view.eye.position), f64::from(lamp)];
+        let sky = by_sun(self.sky, self.day, self.lighting.left, |day| self.lighting.cab(day, self.view.eye.position));
+        let to = [sky, f64::from(lamp)];
         let step = |tau: f64| if settle { 1. } else { 1. - (-(now - then).clamp(0., 250.) / tau).exp() };
         let daylight = daylight + (to[0] - daylight) * step(350.);
         let bulb = bulb + (to[1] - bulb) * step(90.);
@@ -1086,6 +1173,7 @@ impl RailWorld {
             self.view.outlook = disaster.outlook;
         }
         self.advance(sim, prefs, until, sink);
+        evening_lights::light(&self.kit, self.lit, self.turn, self.sky, self.day, daylight_left(self.sun), super::weather::rain(prefs));
         if !std::mem::take(&mut self.strolled) {
             self.pace = 0.;
         }
@@ -1113,18 +1201,31 @@ impl RailWorld {
         self.beside = self.next_car();
         self.player.set_beside(&self.kit, sink, self.beside, settle);
         self.player.place(&self.kit, sink, sim, &self.view, power);
-        let lit = match self.day {
-            LightMode::Night => 1.,
-            LightMode::Dusk => 0.5,
-            LightMode::Day => 0.,
-        };
+        // 승강장의 등이 사람을 비추는 몫. 지붕의 등(`CANOPY_LAMP`)과 같은 때에 바뀐다.
+        let lit = by_sun(steps(self.turn), self.day, daylight_left(self.sun), darkness);
         let d = if self.view.flying() { self.view.flight.distance } else { self.view.eye_distance };
         let fittings = self.stations.get(&c.nearest(d).index).map(|s| &s.station.fittings).filter(|f| !f.is_empty()).map(|f| (f, lit));
         self.player.board(sink, sim, &self.view, aboard, if self.disaster.is_some() { 0. } else { unloading }, fittings);
 
         let lit = power[0] > 0.5;
         let lamps = Switches { headlight: sim.headlight && lit, foglight: sim.foglight && lit };
-        self.lighting = lights(c, &self.portals, &self.view, &motion, lamps, self.player.body.floor, self.day);
+        // 여기서부터는 하늘을 따르는 것이다. 등의 밝기만 `self.turn`을 쓴다.
+        let turn = self.sky;
+        let day = turn.map_or(self.day, |t| t.from);
+        let left = daylight_left(self.sun);
+        let hour = |day| lights(c, &self.portals, &self.view, &motion, lamps, self.player.body.floor, day, left);
+        // 넘어가는 동안은 두 때의 빛을 따로 정해 마지막에 섞는다.
+        let mut later = turn.map(|t| (t, hour(t.to)));
+        self.lighting = hour(day);
+        // 굴속에서는 0이다. 밝은 굴 밖의 재질도 빛과 같은 몫을 쓴다.
+        let left = later.as_ref().map_or(self.lighting.left, |(_, to)| js::max(self.lighting.left, to.left));
+        self.rivers.light(&self.kit, sim.elapsed, self.day, turn, left, prefs.weather);
+        self.turn_far(super::weather::rain(prefs), left);
+        if let (Some(color), Some((t, to))) = (&mut self.lighting.glazing, &later)
+            && let Some(last) = to.glazing
+        {
+            color.lerp(last, t.share);
+        }
         if let Some(color) = self.lighting.glazing
             && self.kit.has(GLAZING)
         {
@@ -1133,11 +1234,11 @@ impl RailWorld {
             }
         }
         if self.kit.has(CANOPY_LAMP) {
-            let tube = match self.day {
+            let tube = by_sun(self.turn, self.day, left, |day| match day {
                 LightMode::Night => 3.6,
                 LightMode::Dusk => 2.4,
                 LightMode::Day => 0.62,
-            };
+            });
             let color = *Color::default().set_rgb(tube, tube * 0.99, tube * 0.94);
             if self.kit.vertex_material(CANOPY_LAMP).color != color {
                 for copy in [false, true] {
@@ -1146,11 +1247,11 @@ impl RailWorld {
             }
         }
         if self.kit.has(WINDOW_GLARE) {
-            let glare = match self.day {
+            let glare = by_sun(turn, self.day, left, |day| match day {
                 LightMode::Night => 0.012,
                 LightMode::Dusk => 0.34,
                 LightMode::Day => 1.5,
-            };
+            });
             let color = *Color::default().set_rgb(glare * 0.93, glare * 0.98, glare * 1.04);
             if self.kit.vertex_material(WINDOW_GLARE).color != color {
                 for copy in [false, true] {
@@ -1160,11 +1261,14 @@ impl RailWorld {
         }
         if let Some(disaster) = &mut self.disaster {
             disaster.light(&mut self.lighting);
-            let day = match self.day {
+            if let Some((_, to)) = &mut later {
+                disaster.light(to);
+            }
+            let day = by_sun(turn, self.day, left, |day| match day {
                 LightMode::Night => 0.12,
                 LightMode::Dusk => 0.42,
                 LightMode::Day => 1.,
-            };
+            });
             disaster.animate(sink, self.view.eye.position, self.lighting.outside, day);
         }
         let frame = WeatherFrame {
@@ -1175,14 +1279,28 @@ impl RailWorld {
             doors: sim.doors,
             weather: prefs.weather,
             fall: prefs.fall,
-            day: self.day,
+            day,
         };
-        self.weather.update(&frame, &mut self.lighting);
-        let night = match self.day {
-            LightMode::Night => 1.,
-            LightMode::Dusk => 0.5,
-            LightMode::Day => 0.,
+        let sun = self.sun;
+        let finish = |weather: &mut WeatherEffects, light: &mut Lighting, day: LightMode| {
+            weather.update(&WeatherFrame { day, ..frame }, light);
+            if day == LightMode::Dusk && !WEB_LOOK {
+                light.keep_day();
+                if !low {
+                    light.lower_sun(sun);
+                }
+            }
         };
+        finish(&mut self.weather, &mut self.lighting, day);
+        if let Some((t, to)) = &mut later {
+            let mut weather = self.weather;
+            finish(&mut weather, to, t.to);
+            let swap = (t.to == LightMode::Night).then(|| SkySwap::at(sun));
+            let part = swap.map_or(0., |_| self.lighting.outside);
+            self.weather.turn_to(&weather, t.share, part);
+            self.lighting.turn_to(to, t.share, swap, low);
+        }
+        let night = by_sun(turn, self.day, left, darkness);
         let sight = Sight::new(self.view.eye.position, self.view.eye.fov, night, self.lighting.outside);
         for track in self.track.values_mut() {
             if let Some(lamps) = &mut track.lamps {
@@ -1205,6 +1323,9 @@ impl RailWorld {
         self.others.board(sink, c, state::clock(sim), &sight);
         self.open_screens(sim, sink);
         self.lighting.oncoming(self.others.traffic.light);
+        if self.lighting.open.is_some() {
+            self.shade_trains(c, sink);
+        }
         self.light_cab(sim.cab_lamp(), now, settle);
         let (eye, clock) = (self.view.eye.position, state::clock(sim));
         // The people of a street are hidden with it.
@@ -1212,13 +1333,20 @@ impl RailWorld {
         self.parade.look_through(self.view.eye.fov);
         self.parade.update(self.ground.walkers(), eye, sim.elapsed, clock, people, low, sink);
         self.river_bus.update(sink, &self.kit, [eye.x, eye.y, eye.z], clock, self.day, low);
+        riverbus::evening(&self.kit, std::array::from_fn(|i| {
+            // 물거품만 하늘을 따른다.
+            by_sun(if i == 2 { turn } else { self.turn }, self.day, left, |day| riverbus::brightness(day)[i])
+        }), self.lit.lamps);
 
         self.reflection = Reflection::default();
         if !low {
             let e = &self.view.eye;
             let camera = rivers::Eye { position: e.position, quaternion: e.rotation, fov: e.fov, aspect: e.aspect, far: e.far };
             let d = if self.view.flying() { self.view.eye_distance } else { sim.position };
-            self.reflection = self.rivers.reflect(&camera, d, self.day, self.lighting.fog.density, now, self.sparing);
+            // 안개가 달라지면 거울을 다시 찍는다. 넘어가는 동안 프레임마다 찍지 않게 계단으로 준다.
+            let haze = self.lighting.fog.density;
+            let haze = if turn.is_some() { (haze * 2e4).round() / 2e4 } else { haze };
+            self.reflection = self.rivers.reflect(&camera, d, self.day, haze, now, self.sparing);
         }
         let Reflection { strength, level, mirror } = self.reflection;
         self.kit.edit(WATER, false, |m| {
@@ -1233,6 +1361,18 @@ impl RailWorld {
         let watched = self.view.mode == Mode::Cab && self.disaster.is_none() && !busy;
         self.feed = if watched { self.player.feed(now, low || self.sparing) } else { None };
         self.player.finish(sink, settle);
+    }
+    /// 밤에 불 켜진 역과 굴에 든 차의 겉은 등의 빛에, 트인 선로의 차는 밤하늘에 둔다.
+    fn shade_trains(&self, c: &Course, sink: &mut dyn SceneSink) {
+        let view = &self.view;
+        let shelter = Shelter::new(c, &self.portals, if view.flying() { view.flight.distance } else { view.eye_distance });
+        // 타고 있는 차는 안에서만 보이므로 앞머리와 창틀까지 등의 빛 그대로 한 번에 그린다.
+        let aboard = ((view.mode.riding() || view.mode == Mode::Cab) && view.outlook.is_none()).then(|| view.listener_car());
+        for (i, car) in view.coaches.iter().enumerate() {
+            let share = if aboard == Some(i) { 1. } else { shelter.share(&car.matrix(), self.player.body.length) };
+            self.player.shade(sink, i, share);
+        }
+        self.others.shade(sink, &shelter);
     }
     /// The car a passenger sees through the end of their own: always where the
     /// way is open, and near the door or its window where there is one.
@@ -1360,6 +1500,10 @@ impl RailWorld {
     }
     /// Take the whole scene out of the renderer.
     pub fn dispose(mut self, sink: &mut dyn SceneSink) {
+        // 땅을 붙잡고 있으므로, 다음 장면의 땅과 겹치지 않게 끝나기를 기다린다.
+        if let Some(thread) = self.heads.take() {
+            let _ = thread.join();
+        }
         self.restore(sink);
         self.forget_seam();
         // While one goes, another may still arrive.

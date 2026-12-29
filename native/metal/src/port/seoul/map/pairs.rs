@@ -94,7 +94,7 @@ impl Loops {
 }
 /// 가장 가까운 역의 옆 선로가 제 중심선에서 있는 자리: 하행 쪽, 상행 쪽.
 pub fn loops(c: &Course, d: f64) -> [Option<f64>; 2] {
-    let roads = &c.memo.peek(|| Loops::of(c)).0[c.nearest(d).index];
+    let roads = &c.shape.peek(|| Loops::of(c)).0[c.nearest(d).index];
     [0, 1].map(|side| roads[side].as_ref().and_then(|road| road.at(d)))
 }
 /// 그 두 중심선이 끝나는 데까지의 거리. 중심선이 없는 곳에서는 0이다.
@@ -178,7 +178,7 @@ pub fn places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     if by == 0. && near.is_none() && far.is_none() {
         return None;
     }
-    let loops = &c.memo.peek(|| Loops::of(c)).0[c.nearest(d).index];
+    let loops = &c.shape.peek(|| Loops::of(c)).0[c.nearest(d).index];
     let s = c.nearest(d);
     let past = js::abs(d - s.d) - s.half;
     let bent = past > 0. && bends(c, d);

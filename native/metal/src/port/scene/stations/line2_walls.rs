@@ -52,7 +52,7 @@ pub fn block_wall(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, f: f64, sill
     const BEAM: u32 = 0x9f978b;
     let (a, z) = (st.d - st.half, st.d + st.half);
     let top = f + sill - 0.05;
-    b.sweep(Mat::BASE, a, z, &[P(x(-0.1), -1.02), P(x(-0.36), -1.02), P(x(-0.36), top), P(x(-0.12), top + 0.03)], CONCRETE, 2.4, 3.2);
+    b.sweep(Mat::PIER, a, z, &[P(x(-0.1), -1.02), P(x(-0.36), -1.02), P(x(-0.36), top), P(x(-0.12), top + 0.03)], CONCRETE, 2.4, 3.2);
     let n = js::round((z - a) / 4.3);
     for i in js::range_to(0., n) {
         b.box_(Mat::BASE, a + (z - a) * i / n, x(-0.364), (top - 1.02) / 2., 0.012, top + 0.9, 0.035, JOINT);

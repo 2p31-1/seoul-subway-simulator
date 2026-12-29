@@ -3880,7 +3880,7 @@ fn dividing_wall(b: &Batch, tone: u32, green: u32, a: f64, z: f64, x: f64, top: 
     let side = |s: f64| [P3(x + s * 0.15, -0.41, 0.5), P3(x + s * 0.15, 1.2, 0.8), P(x + s * 0.15, 2.8), P3(x + s * 0.15, high, 0.6)];
     let [near, mut far] = [-1., 1.].map(side);
     far.reverse();
-    b.sweep(Mat::BASE, a, z, &[near, far].concat(), tone, 1., 3.2);
+    b.sweep(Mat::PIER, a, z, &[near, far].concat(), tone, 1., 3.2);
     for s in [-1., 1.] {
         let face = x + s * 0.154;
         for (y, h) in [(1.12, 0.2), (2.42, 0.46), (3.74, 0.2)] {
@@ -3932,13 +3932,13 @@ pub fn form_piers(b: &Batch, form: &Form, a: f64, z: f64, d: f64, gap: f64, top:
     }
     for u in js::upto(d + pitch / 2. - js::floor((d + pitch / 2. - a - 1.) / pitch) * pitch, z - 1., pitch) {
         if round {
-            b.pole(Mat::BASE, u, x, top - h / 2., 0.17, h, pier);
+            b.pole(Mat::PIER, u, x, top - h / 2., 0.17, h, pier);
         } else {
-            b.box_(Mat::BASE, u, x, top - h / 2., thick, h, long, pier);
+            b.box_(Mat::PIER, u, x, top - h / 2., thick, h, long, pier);
         }
-        b.box_(Mat::BASE, u, x, 0.02, if round { 0.352 } else { thick + 0.012 }, 0.44, if round { 0.352 } else { long + 0.012 }, 0x34332f);
+        b.box_(Mat::PIER, u, x, 0.02, if round { 0.352 } else { thick + 0.012 }, 0.44, if round { 0.352 } else { long + 0.012 }, 0x34332f);
         if let Some(low) = form.pier_low {
-            b.box_(Mat::BASE, u, x, 0.72, thick + 0.008, 0.96, long + 0.008, low);
+            b.box_(Mat::PIER, u, x, 0.72, thick + 0.008, 0.96, long + 0.008, low);
         }
         if form.roundel && js::round((u - d) / pitch - 0.5) % 2. == 0. {
             pier_plates(b, stop, u, x, thick / 2., plate_at, plate);

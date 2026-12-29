@@ -5,12 +5,13 @@ use crate::operators;
 use crate::js;
 use crate::material::{Mat, Material};
 use crate::model::Draw;
+use crate::scene::evening_glow::{Glow, follow};
 use crate::scene::geometry::{Batch, random};
 use crate::scene::land::Land;
 use crate::scene::materials::LightMode;
 use crate::scene::seoul_landmarks::pavement;
 use crate::scene::shop_map::ShopKind;
-use crate::scene::shopfronts::own_material;
+use crate::scene::shopfronts::{SHUT, own_material};
 use crate::scene::storefronts::glow;
 use std::sync::{Arc, LazyLock};
 
@@ -297,9 +298,40 @@ pub struct CafeFronts {
     geometry: Geometry,
     /// V in pixels of the sheet, whose height is known at the end.
     v: Vec<f64>,
+    /// 영업이 끝난 카페의 면과 그 `v`. 같은 그림을 어둡게 그린다.
+    dark: (Geometry, Vec<f64>),
+    mode: Option<LightMode>,
+}
+/// 칸마다 제 것인 그림의 이름. 뒤에 그림의 번호가 붙는다.
+pub(super) const SHEET: &str = "Korean café signs and interiors";
+/// 영업이 끝난 카페의 유리 안이 간판보다 어두운 정도. 추정이다.
+const INSIDE: f64 = 0.35;
+/// 영업이 끝난 카페. 낮에는 연 카페와 같고, 밤에는 거리의 빛에 겨우 보인다. 추정이다.
+pub(super) fn shut_cafe_light(mode: LightMode) -> f64 {
+    match mode {
+        LightMode::Night => 0.06,
+        LightMode::Dusk => 0.22,
+        LightMode::Day => cafe_light(mode),
+    }
+}
+/// How bright the signs and the rooms behind the glass are.
+pub(super) fn cafe_light(mode: LightMode) -> f64 {
+    match mode {
+        LightMode::Night => 1.49,
+        LightMode::Dusk => 1.15,
+        LightMode::Day => 0.86,
+    }
+}
+/// 문 앞 바닥의 불빛. 낮에는 없다.
+pub(super) fn cafe_pool(mode: LightMode) -> f64 {
+    match mode {
+        LightMode::Night => 0.28,
+        LightMode::Dusk => 0.12,
+        LightMode::Day => 0.,
+    }
 }
 impl CafeFronts {
-    pub fn add(&mut self, b: &Batch, s: &Site, ceiling: f64, land: &dyn Land, mode: LightMode) -> bool {
+    pub fn add(&mut self, b: &Batch, s: &Site, ceiling: f64, land: &dyn Land, mode: LightMode, open: bool) -> bool {
         let Site { x, z, width: w, angle, .. } = *s;
         let dx = js::cos(angle);
         let dz = js::sin(angle);
@@ -349,6 +381,7 @@ impl CafeFronts {
         let box_ = |key: Mat, u: f64, v: f64, t: f64, width: f64, depth: f64, height: f64, color: u32| {
             b.block(key, ax(u, v), y + t, az(u, v), width, height, depth, color, -angle)
         };
+        let (sheet, rows) = if open { (&mut self.geometry, &mut self.v) } else { (&mut self.dark.0, &mut self.dark.1) };
         let mut panel = |u: f64,
                          v: f64,
                          t: f64,
@@ -358,7 +391,7 @@ impl CafeFronts {
                          brightness: f64,
                          turn: f64,
                          round: bool| {
-            let Geometry { vertices, indices, .. } = &mut self.geometry;
+            let Geometry { vertices, indices, .. } = &mut *sheet;
             let start = vertices.len() as u32;
             let e = js::cos(angle + turn);
             let g = js::sin(angle + turn);
@@ -366,7 +399,7 @@ impl CafeFronts {
                 let at = [ax(u, v) + e * width * a, y + t + height * q, az(u, v) + g * width * a];
                 vertices
                     .push(Vertex::at(at, [(sx + sw * 0.5 + a * (sw - 3.)) / SHEET_WIDTH, 0.]).with_color([brightness; 3]));
-                self.v.push(sy + sh * 0.5 - q * (sh - 3.));
+                rows.push(sy + sh * 0.5 - q * (sh - 3.));
             };
             if round {
                 vertex(0., 0.);
@@ -383,11 +416,11 @@ impl CafeFronts {
                 indices.extend([start, start + 1, start + 2, start + 1, start + 3, start + 2]);
             }
         };
-        let light = match mode {
-            LightMode::Night => 1.49,
-            LightMode::Dusk => 1.15,
-            LightMode::Day => 0.86,
-        };
+        // 때마다의 밝기는 재질이 갖고, 정점에는 면마다의 차이만 남긴다.
+        let light = 1.;
+        let inside = if open { 1. } else { INSIDE };
+        let lamp = if open { Mat::LIGHT } else { Mat::PAINT };
+        self.mode = Some(mode);
         let depth = y - low + 0.1;
         box_(Mat::BASE, 0., 0.734, -depth * 0.5, w, 1.476, depth, 0x98978e);
         box_(Mat::BASE, 0., 0.5, 0.035, w, 1., 0.07, 0xbeb1a2);
@@ -402,7 +435,7 @@ impl CafeFronts {
                 bar,
                 lintel,
                 if star { [242., 2., 285., 212.] } else { [0., 4., 524., 209.] },
-                light * 0.87,
+                light * inside * 0.87,
                 0.,
                 false,
             );
@@ -413,7 +446,7 @@ impl CafeFronts {
                 display,
                 lintel,
                 [530., 1., 234., 213.],
-                light * (if star { 0.61 } else { 1. }),
+                light * inside * (if star { 0.61 } else { 1. }),
                 0.,
                 false,
             );
@@ -426,7 +459,7 @@ impl CafeFronts {
                 w - 0.14,
                 lintel,
                 if takeout { [161., 37., 437., 178.] } else { [0., 0., 768., 216.] },
-                light * 0.94,
+                light * inside * 0.94,
                 0.,
                 false,
             );
@@ -445,12 +478,12 @@ impl CafeFronts {
             if counter || bread {
                 box_(Mat::BASE, mid, 0.49, 0.46, span - 0.08, 0.6, 0.92, if counter { f.accent } else { 0xb47747 });
                 if bread {
-                    panel(mid, 0.799, 0.62, span - 0.12, 0.92, [0., 216., 448., 168.], light, 0., false);
+                    panel(mid, 0.799, 0.62, span - 0.12, 0.92, [0., 216., 448., 168.], light * inside, 0., false);
                 }
                 box_(Mat::PAINT, mid, 0.63, 0.95, span - 0.05, 0.78, 0.066, 0xaa8963);
                 if counter {
                     box_(Mat::BASE, edge + side * 0.5, 0.82, 1.237, 0.308, 0.161, 0.497, frame);
-                    box_(Mat::LIGHT, edge + side * 0.5, 0.908, 1.278, 0.253, 0.018, 0.312, 0xfff9cf);
+                    box_(lamp, edge + side * 0.5, 0.908, 1.278, 0.253, 0.018, 0.312, 0xfff9cf);
                 }
             } else if span > 1. {
                 box_(Mat::BASE, mid, 0.574, 0.76, span - 0.14, 0.41, 0.086, 0x926340);
@@ -510,7 +543,7 @@ impl CafeFronts {
                 let u = -door_side * w * (0.21 + o * 0.14);
                 box_(Mat::BASE, u, 0.492, lintel - 0.34, 0.019, 0.019, 0.67, frame);
                 box_(Mat::PAINT, u, 0.492, lintel - 0.71, 0.24, 0.236, 0.15, 0xb28347);
-                box_(Mat::LIGHT, u, 0.492, lintel - 0.786, 0.212, 0.203, 0.023, 0xffd9a3);
+                box_(lamp, u, 0.492, lintel - 0.786, 0.212, 0.203, 0.023, 0xffd9a3);
             }
             // A separate disk on the glass reads from the train when the blade
             // is nearly edge-on. Keep it clear of the entrance and window card.
@@ -524,7 +557,7 @@ impl CafeFronts {
                 box_(Mat::BASE, u, 1.452, lintel - 0.168, w / count - 0.11, 0.055, 0.164, f.accent);
             }
         }
-        box_(Mat::LIGHT, 0., 1.153, lintel - 0.105, w - 0.32, 0.062, 0.021, 0xffe3ae);
+        box_(lamp, 0., 1.153, lintel - 0.105, w - 0.32, 0.062, 0.021, 0xffe3ae);
         let sign = -door_side * (half - 0.29);
         let elevation = h - band * 0.51;
         let radius = js::min(0.347, band * 0.43);
@@ -545,10 +578,9 @@ impl CafeFronts {
                 true,
             );
         }
-        if mode != LightMode::Day && b.kit.has(Mat::SHADOW) {
-            let (name, opacity) =
-                if mode == LightMode::Night { ("Cafe glow night", 0.28) } else { ("Cafe glow dusk", 0.12) };
-            let key = glow(&b.kit, name, opacity);
+        if open && mode != LightMode::Day && b.kit.has(Mat::SHADOW) {
+            let name = if mode == LightMode::Night { "Cafe glow night" } else { "Cafe glow dusk" };
+            let key = glow(&b.kit, name, cafe_pool(mode), Glow::CafePool);
             let grade = |u: f64, v: f64| pavement(land, ax(u, v), az(u, v));
             let floor = *Matrix4::new().set([
                 dx * w,
@@ -584,17 +616,26 @@ impl CafeFronts {
             return;
         }
         let height = self.height();
-        let mut g = std::mem::take(&mut self.geometry);
-        g.has = Has { uv: true, color: true, normal: false };
-        for (vertex, v) in g.vertices.iter_mut().zip(self.v.drain(..)) {
-            vertex.uv[1] = (1. - v / height) as f32;
-        }
         // The 448 × 64 wordmark remains sharp even at the nearest curb while
         // keeping a one-tenant tile to 512 × 320 pixels, including the interior.
         let map = Arc::new(canvas_map(SHEET_WIDTH * SCALE, height * SCALE, |c, _, _| self.draw(c)));
-        let name = format!("Korean café signs and interiors {}", map.id);
-        let key = own_material(b, &name, Material { map: Some(map), vertex_colors: true, ..Material::basic() });
-        b.push(Draw::new(g.bound(), key));
+        let lit = (std::mem::take(&mut self.geometry), std::mem::take(&mut self.v));
+        for ((mut g, rows), open) in [(lit, true), (std::mem::take(&mut self.dark), false)] {
+            if g.vertices.is_empty() {
+                continue;
+            }
+            g.has = Has { uv: true, color: true, normal: false };
+            for (vertex, v) in g.vertices.iter_mut().zip(rows) {
+                vertex.uv[1] = (1. - v / height) as f32;
+            }
+            // 이름이 빈 재질은 없는 것으로 쳐서 `follow`가 잊는다.
+            let (tail, glow) = if open { ("", Glow::Cafe) } else { (SHUT, Glow::ShutCafe) };
+            let light = self.mode.map_or(1., if open { cafe_light } else { shut_cafe_light });
+            let look = Material { name: SHEET.into(), map: Some(map.clone()), color: rgb(light, light, light), vertex_colors: true, ..Material::basic() };
+            let key = own_material(b, &format!("{SHEET} {}{tail}", map.id), look);
+            follow(&b.kit, key, glow);
+            b.push(Draw::new(g.bound(), key));
+        }
         self.rows.clear();
     }
 }

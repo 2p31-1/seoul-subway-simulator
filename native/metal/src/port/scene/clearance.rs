@@ -191,7 +191,12 @@ impl Clearance {
         for a in [i - 1., i, i + 1.] {
             for b in [j - 1., j, j + 1.] {
                 for p in self.bins.get(&cell(a, b)).into_iter().flatten() {
-                    let r = js::hypot(&[p.x - x, p.z - z]);
+                    let (dx, dz) = (p.x - x, p.z - z);
+                    // 한 좌표만으로 이미 더 먼 표본.
+                    if js::abs(dx) >= out.distance || js::abs(dz) >= out.distance {
+                        continue;
+                    }
+                    let r = js::hypot(&[dx, dz]);
                     if r < out.distance {
                         out = Adjacent { distance: r, height: p.rail };
                     }

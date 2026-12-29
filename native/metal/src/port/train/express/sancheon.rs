@@ -361,11 +361,13 @@ pub fn power_near(look: &Look) -> Shapes {
     power_shell(&m, look, true);
     shell(&glass, finish(0.05, 0., 0., look.part(40.)), WHITE, [0.40, 5.6], 0.012, true);
     shell::optics(&m, true, look.srt);
+    m.outdoors();
     cab_glazing(&m);
     cab(&m, look);
     // 운전실의 안벽. 유리 자리는 셰이더가 비운다.
     shell(&m, finish(0.7, 0., 0.17, look.part(45.)), WHITE, [1.30, 5.60], 0.045, true);
     overhead(&m);
+    m.indoors();
     roof_gear(&m);
     chin(&m);
     shell::fittings(&m, true);
@@ -384,6 +386,7 @@ pub fn power_near(look: &Look) -> Shapes {
         let y = if look.srt { 1.510 } else { 1.545 };
         label(&text, NUMBER, &at, s, TIP + 2.34, y, 0.54, 0.27);
     }
+    m.outdoors();
     Shapes::pack(m, glass, text)
 }
 /// TFV-05와 TFS-02의 둥근 모서리와 아래 검은 띠. 기존 유리 구멍과 같은 x/y 식을
@@ -1131,6 +1134,7 @@ pub fn coach_near(kind: Kind, look: &Look) -> Shapes {
     }
     under(&m, kind, look);
     roof(&m, kind);
+    m.outdoors();
     saloon(&m, kind, look);
     vestibule(&m, kind, look);
     Shapes::pack(m, glass, mesh())

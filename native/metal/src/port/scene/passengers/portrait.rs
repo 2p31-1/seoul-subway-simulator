@@ -522,25 +522,58 @@ pub struct Fit {
     /// The ears of men reach lower.
     pub woman: bool,
     skin: Vec<[V3; 3]>,
+    /// The lowest point of the skin.
+    low: f64,
+    /// The triangles of the skin that touch each `BAND` of height above that, in their order.
+    bands: Vec<Vec<u32>>,
 }
+/// About as high as a triangle of the skin. An estimate.
+const BAND: f64 = 0.004;
 impl Fit {
     pub fn new(head: usize) -> Self {
         let heads = modelled();
         let get = |layer| heads[head].mesh(layer).expect("every head has skin and eyes");
         let eyes: Vec<V3> = get(Layer::Eyes).vertices.iter().map(|v| point(v.position)).filter(|p| p[0] > 0.).collect();
         let skin = get(Layer::Skin);
-        Self {
+        let skin: Vec<[V3; 3]> = skin.indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]].map(|i| point(skin.vertices[i as usize].position))).collect();
+        fn span<'a>(points: impl Iterator<Item = &'a V3>) -> (f64, f64) {
+            points.fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), p| (low.min(p[1]), high.max(p[1])))
+        }
+        let (low, high) = span(skin.iter().flatten());
+        let mut out = Self {
             woman: heads[head].woman,
             eye: scale(eyes.iter().fold([0.; 3], |a, b| add(a, *b)), 1. / eyes.len() as f64),
-            skin: skin.indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]].map(|i| point(skin.vertices[i as usize].position))).collect(),
+            low,
+            bands: vec![vec![]; ((high - low) / BAND) as usize + 1],
+            skin: vec![],
+        };
+        for (i, t) in skin.iter().enumerate() {
+            let (from, to) = span(t.iter());
+            for band in out.band(from)..=out.band(to) {
+                out.bands[band].push(i as u32);
+            }
         }
+        out.skin = skin;
+        out
+    }
+    /// Never lower for a higher `y`, so what a triangle spans is in the bands from its lowest point to its highest.
+    fn band(&self, y: f64) -> usize {
+        (((y - self.low) / BAND) as usize).min(self.bands.len() - 1)
     }
     /// How far the skin reaches from `from` along `ray`.
     pub fn reach(&self, from: V3, ray: V3) -> Option<f64> {
-        // Rays run along an axis here, and most of the skin is beside them.
+        // Every ray here is level, so it meets only what is as high as it.
+        if ray[1] == 0. {
+            let level = self.bands[self.band(from[1])].iter().map(|i| &self.skin[*i as usize]);
+            return Self::furthest(level, from, ray);
+        }
+        Self::furthest(self.skin.iter(), from, ray)
+    }
+    fn furthest<'a>(skin: impl Iterator<Item = &'a [V3; 3]>, from: V3, ray: V3) -> Option<f64> {
+        // Most rays run along an axis, and most of the skin is beside them.
         let across = |k: &usize| ray[*k] == 0.;
         let beside = |t: &&[V3; 3]| (0..3).filter(across).all(|k| t.iter().any(|p| p[k] <= from[k]) && t.iter().any(|p| p[k] >= from[k]));
-        self.skin.iter().filter(beside).filter_map(|t| meet(from, ray, t)).reduce(f64::max)
+        skin.filter(beside).filter_map(|t| meet(from, ray, t)).reduce(f64::max)
     }
 }
 
@@ -549,4 +582,32 @@ impl Fit {
 pub fn whole(head: usize, layer: Layer) -> Option<&'static Geometry> {
     static ALL: LazyLock<Arc<Vec<Head>>> = LazyLock::new(modelled);
     ALL[head].mesh(layer)
+}
+/// The bands leave out nothing that a level ray meets.
+#[test]
+fn a_level_ray_finds_the_same_skin_in_its_band() {
+    for head in 0..faces::HEADS {
+        let fit = Fit::new(head);
+        let mut met = 0;
+        let mut check = |from: V3, ray: V3| {
+            let (found, all) = (fit.reach(from, ray), Fit::furthest(fit.skin.iter(), from, ray));
+            assert_eq!(found.map(f64::to_bits), all.map(f64::to_bits), "head {head}: {from:?} {ray:?}");
+            met += usize::from(found.is_some());
+        };
+        // From below the chin to above the crown, some of it past the skin.
+        for i in -40..=40 {
+            let y = fit.eye[1] + f64::from(i) * 0.0047;
+            for k in -4..=4 {
+                let a = f64::from(k) * 0.28;
+                check([0., y, 0.020], [sin(a), 0., cos(a)]);
+                check([f64::from(k) * 0.011, y, 0.], [0., 0., 1.]);
+                check([0., y, f64::from(k) * 0.02], [if k < 0 { -1. } else { 1. }, 0., 0.]);
+            }
+        }
+        // Right at the points of the skin, where a band could end.
+        for t in fit.skin.iter().step_by(97) {
+            check([0., t[0][1], 0.020], [0., 0., 1.]);
+        }
+        assert!(met > 500, "head {head}: {met}");
+    }
 }

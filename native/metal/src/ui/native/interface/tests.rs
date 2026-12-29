@@ -949,18 +949,38 @@ fn the_name_of_a_switch_shows_all_of_it() {
     }
 }
 
+/// Rays need a GPU made for them, and the shade which they add to.
+#[test]
+fn rays_wait_for_what_they_need() {
+    let mut ui = interface();
+    click(&mut ui, Act::Settings);
+    let rays = Act::Toggle(Toggle::Rays);
+    let can = |ui: &mut Interface| {
+        frame(ui);
+        ui.tree.nodes[ui.place(rays).unwrap()].enabled
+    };
+    assert!(!can(&mut ui));
+    ui.no_rays = "";
+    assert!(can(&mut ui) && !ui.prefs.rays);
+    ui.prefs.shade = Some(false);
+    assert!(!can(&mut ui));
+    ui.prefs.shade = None;
+    ui.prefs.quality = "low".into();
+    assert!(!can(&mut ui));
+}
+
 /// Chromium finds a box one point before its left and upper edge.
 #[test]
 fn the_pointer_is_one_point_wide() {
     let mut ui = interface();
     click(&mut ui, Act::Settings);
     let area = |act| ui.tree.nodes[ui.place(act).unwrap()].area();
-    let (fps, times, look) = (area(Act::Toggle(Toggle::Fps)), area(Act::Toggle(Toggle::Times)), area(Act::Toggle(Toggle::MouseLook)));
+    let (hdr, fps, times) = (area(Act::Toggle(Toggle::Hdr)), area(Act::Toggle(Toggle::Fps)), area(Act::Toggle(Toggle::Times)));
     // The switches stand in one table, without a gap in it.
-    assert!(fps[1] == times[1] && times[0] > fps[0] + fps[2] && look[1] == fps[1] + fps[3] + 10.);
-    let at = |y| ui.at(look[0] + 9., y).map(|u| u.0);
-    assert_ne!(at(look[1] - 1.), Some(Act::Toggle(Toggle::MouseLook)));
-    assert_eq!(at(look[1] - 0.75), Some(Act::Toggle(Toggle::MouseLook)));
+    assert!(fps[1] == times[1] && times[0] > fps[0] + fps[2] && times[1] == hdr[1] + hdr[3] + 10.);
+    let at = |y| ui.at(times[0] + 9., y).map(|u| u.0);
+    assert_ne!(at(times[1] - 1.), Some(Act::Toggle(Toggle::Times)));
+    assert_eq!(at(times[1] - 0.75), Some(Act::Toggle(Toggle::Times)));
     // Round corners do not belong to it: 0.29 of their radius on the diagonal.
     let [l, t, w, h] = area(Act::Weather(0));
     let sunny = |d: f32, e: f32| ui.at(if d < 0. { l + w + d } else { l + d }, if e < 0. { t + h + e } else { t + e }).map(|u| u.0) == Some(Act::Weather(0));
@@ -1483,6 +1503,39 @@ fn a_problem_can_be_told_from_the_pause() {
                 }
             }
         }
+    }
+}
+
+/// The GPU may know some ways to enlarge pictures and not the last one.
+#[test]
+fn a_way_to_enlarge_pictures_is_closed_where_it_is_missing() {
+    let mut ui = interface();
+    ui.settings();
+    ui.no_upscale = "";
+    let missing = ui.no_temporal;
+    assert!(!missing.is_empty());
+    for why in [missing, ""] {
+        ui.no_temporal = why;
+        let (names, closed, at) = ui.entries(Choice::Upscale).unwrap();
+        assert_eq!((names.len(), at), (4, 0));
+        assert_eq!(closed, [false, false, false, !why.is_empty()]);
+    }
+}
+
+/// Where the system or the GPU has no way to make them, the switch does nothing.
+#[test]
+fn pictures_between_are_closed_where_they_are_missing() {
+    let act = Act::Toggle(Toggle::Interpolate);
+    let missing = interface().no_interpolation;
+    assert!(!missing.is_empty());
+    for why in [missing, ""] {
+        let mut ui = interface();
+        ui.no_interpolation = why;
+        ui.settings();
+        frame(&mut ui);
+        let element = ui.all_elements().into_iter().find(|e| e.id == act.id()).unwrap();
+        assert_eq!(element.disabled, !why.is_empty());
+        assert!(ui.tree.nodes.iter().any(|n| n.action == Some(act)));
     }
 }
 

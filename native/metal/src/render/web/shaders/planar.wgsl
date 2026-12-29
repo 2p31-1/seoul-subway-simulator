@@ -1,0 +1,25 @@
+// 고른 바닥 하나는 화면에서 찾지 않고, 뒤집어 그린 그림에서 읽는다. `gloss.wgsl`의 뒤에 붙는다.
+// 바닥의 법선과 거기서 눈까지의 높이. 세계의 축이고 원점은 눈이다.
+@group(0) @binding(5) var<uniform> deck: vec4f;
+@group(0) @binding(6) var below: texture_2d<f32>;
+
+@fragment fn planar(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
+    let at = vec2i(pixel.xy) * 2;
+    let gloss = 1. - textureLoad(image, at, 0).a;
+    if gloss < .02 { return vec4f(0.); }
+    let z = away(at);
+    if z > 90. { return vec4f(0.); }
+    let p = place(vec2f(at) + .5, z);
+    let rise = dot(deck.xyz, vec3f(dot(p, c.east.xyz), dot(p, c.up.xyz), dot(p, c.south.xyz))) + deck.w;
+    // 다른 높이의 바닥, 벽, 유리는 전처럼 화면에서 찾는다.
+    if abs(rise) > .04 + .002 * z || dot(facing(at, p), c.up.xyz) < .9 { return trace(pixel); }
+    // 그림은 좌우가 뒤집혀 있다. 바닥의 점은 두 그림에서 같은 자리다.
+    let uv = pixel.xy * 2. / c.size;
+    let to = vec2f(1. - uv.x, uv.y);
+    let d = .5 / vec2f(textureDimensions(below));
+    let light = min(.25 * (textureSampleLevel(below, smp, to + d, 0.).rgb + textureSampleLevel(below, smp, to - d, 0.).rgb
+        + textureSampleLevel(below, smp, to + vec2f(d.x, -d.y), 0.).rgb + textureSampleLevel(below, smp, to + vec2f(-d.x, d.y), 0.).rgb), vec3f(5.));
+    // `trace`가 바닥에서 등을 밝히는 만큼이다.
+    let lamp = 1. + 3.2 * smoothstep(1.8, 3.4, max(light.r, max(light.g, light.b)));
+    return vec4f(light * lamp, 1.);
+}

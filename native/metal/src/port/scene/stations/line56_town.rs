@@ -68,6 +68,7 @@ fn name(d: &Pen) {
             map.repeat = v2(1., 1.);
             d.b.kit.set(&title, Material { map: Some(Arc::new(map)), alpha_test: 0.5, roughness: 0.6, ..Material::standard() });
         }
+        d.b.own_sign(key);
         // Read from the street, west lies on the right.
         let t = 0.12 - i as f64 * (SIZE + 0.12) / RADIUS;
         let half = SIZE / 2. / RADIUS;

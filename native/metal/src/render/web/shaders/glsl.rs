@@ -684,7 +684,7 @@ pub fn group(name: &str) -> Group {
         | "directionalShadowMatrix" | "spotLightMatrix" | "directionalShadowMap"
         | "spotShadowMap" | "directionalShadowMap_0" | "spotShadowMap_0" | "fogColor"
         | "fogDensity" | "dfgLUT" | "envMap" | "envMapRotation" | "envMapIntensity" | "web_envMapMaxLod" | "toneMappingExposure"
-        | "web_viewport" | "web_depth" => Group::Frame,
+        | "web_viewport" | "web_wide" | "web_depth" | "web_skin" => Group::Frame,
         _ => Group::Material,
     }
 }

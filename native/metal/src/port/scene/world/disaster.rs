@@ -185,7 +185,7 @@ impl Disaster {
         if let Some((place, angle)) = self.view {
             (self.place, self.angle) = (Some(place), angle);
         }
-        self.help = Some((help, sink.insert(model)));
+        self.help = Some((help, sink.insert(model.under_roof())));
         places
     }
     fn places(&mut self, c: &Course, around: &dyn Around) -> Vec<Responder> {
@@ -223,7 +223,7 @@ impl Disaster {
     pub fn show(&mut self, sink: &mut dyn SceneSink, inside: Option<usize>, whole: bool, mut hide: impl FnMut(&mut dyn SceneSink, usize, bool)) {
         while let Some((car, (model, at))) = if whole { self.works.wait() } else { self.works.poll() } {
             let parts = if self.wreck.broken == Some(car) { 2 } else { 1 };
-            let model = sink.insert(model);
+            let model = sink.insert(model.under_roof());
             (0..parts).for_each(|i| sink.set_node_visible(model, i + 1, false));
             self.bodies.push(Body { car, at, model, parts, shown: false });
         }

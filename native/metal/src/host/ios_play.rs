@@ -7,6 +7,7 @@ use crate::{
     host::{low_memory::{self, LowMemory}, ride_store::RideStore},
     render::SurfaceSource,
     sim::{
+        beat::{Beat, Turn},
         native::{Native, Request},
         order::Order,
         pace,
@@ -56,6 +57,8 @@ pub struct Play<'a> {
     sound: (String, f64),
     dirty: bool,
     drawn: usize,
+    /// Which picture is due, while every other one is made.
+    beat: Beat,
     queued: Arc<AtomicUsize>,
     timings: Arc<Mutex<Vec<f64>>>,
 }
@@ -104,6 +107,7 @@ impl<'a> Play<'a> {
             sound: (String::new(), f64::NEG_INFINITY),
             dirty: true,
             drawn: 0,
+            beat: Beat::default(),
             queued: Arc::default(),
             timings: Arc::default(),
         })
@@ -133,6 +137,10 @@ impl<'a> Play<'a> {
                 Order::Audible(on) => self.game.call(!on),
                 Order::LowMemory => self.warned = true,
                 Order::Keyboard(height) => self.game.session.ui.cover(height),
+                Order::Headroom(room) => {
+                    self.game.display(if self.screen.deep() { room } else { [1.; 2] });
+                    self.dirty = true;
+                }
                 Order::Show(element) => {
                     self.game.session.ui.show(element);
                     self.dirty = true;
@@ -313,7 +321,8 @@ impl<'a> Play<'a> {
 
     fn present(&mut self) {
         let start = Instant::now();
-        self.screen.present(self.game.scene());
+        // The picture between comes first, the drawn one at the next refresh.
+        self.screen.present(self.game.between().or(self.game.scene()));
         self.queued.fetch_add(1, Ordering::AcqRel);
         let (queued, timings) = (self.queued.clone(), self.timings.clone());
         self.screen.queue.on_submitted_work_done(move || {
@@ -343,7 +352,18 @@ impl Engine for Play<'_> {
         if let Some((width, height)) = size {
             self.screen.resize(width, height);
             self.dirty = true;
+            self.beat.drop_held();
         }
+        let doubles = self.game.doubles();
+        self.shared.rate.store(if doubles { 120 } else { 60 }, Ordering::Relaxed);
+        if doubles || self.beat.held() {
+            match self.beat.tick(time * 1e3) {
+                Turn::Step => (),
+                Turn::Show => return self.screen.present(self.game.scene()),
+                Turn::Rest => return,
+            }
+        }
+        self.game.refresh = self.beat.refresh;
         self.game.away(false);
         let dt = self.previous.map_or(1. / 60., |before| (time - before).max(0.));
         let clock = self.clock + if dt > GAP { 1. / 60. } else { dt } * 1e3;
@@ -361,6 +381,7 @@ impl Engine for Play<'_> {
         let start = Instant::now();
         let patches = self.game.frame(self.clock, wall_clock());
         keep(&mut lock(&self.shared.public).page, start.elapsed().as_secs_f64() * 1e3);
+        self.screen.hdr(self.game.peak().is_some());
         for patch in &patches {
             self.screen.apply(patch);
         }
@@ -375,6 +396,7 @@ impl Engine for Play<'_> {
             (self.dirty, self.drawn) = (false, self.game.drawn);
             self.present();
         }
+        self.beat.done(time * 1e3, self.game.between().is_some());
     }
     /// A scene that is being made goes on when the app is back.
     fn rest(&mut self) {
@@ -388,6 +410,7 @@ impl Engine for Play<'_> {
         self.trips.flush();
         self.game.away(true);
         self.previous = None;
+        self.beat = Beat::default();
         self.dirty = true;
         let _ = self.screen.device.poll(wgpu::PollType::wait_indefinitely());
     }

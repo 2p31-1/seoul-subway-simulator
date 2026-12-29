@@ -60,7 +60,10 @@ fn at(rows: &[[f64; 2]], u: f64) -> f64 {
     v * v * (1. + 2. * t) * p + t * t * (3. - 2. * t) * q + run * t * v * (v * slope(i - 1) - t * slope(i))
 }
 fn of(line: &Line, code: &str) -> Option<&'static Place> {
-    PLACES.iter().filter(|_| line.shared && line.code == "Kc").find(|p| p.code == code)
+    if !line.shared || line.code != "Kc" {
+        return None;
+    }
+    PLACES.iter().find(|p| p.code == code)
 }
 impl Place {
     fn reach(&self) -> f64 {

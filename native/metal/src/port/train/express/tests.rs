@@ -32,6 +32,32 @@ fn ktx_fits_its_place_and_budget() {
     assert!(bytes < 40_000_000, "{bytes}");
 }
 
+/// 모든 차종의 두 단계가 하늘 밑의 면을 가지고, 가까운 차체에는 차 안의 면이 따로 남는다.
+#[test]
+fn every_set_shows_its_outside_to_the_sky() {
+    use IntercityKind::*;
+    let kit = Surfaces::default();
+    for kind in [Ktx, Sancheon, Srt, Eum, Cheongryong, Cheongchun, Itx, Maeum, Mugunghwa] {
+        let set = make_detail(&kit, kind).unwrap();
+        for (i, car) in set.cars.iter().enumerate() {
+            // 바깥 삼각형과 안쪽 삼각형의 수.
+            let count = |list: &[usize]| {
+                let mut n = [0; 2];
+                for draw in list.iter().map(|d| &set.model.draws[*d]) {
+                    let Shape::Coach(g) = &draw.shape else { panic!() };
+                    let (all, first) = g.parted();
+                    assert!(first == all.len() || !kit.material(draw.material).transparent, "{kind:?} {i} 유리");
+                    assert!(g.vertices.iter().all(|v| !v.outside() || v.finish[2] <= 4), "{kind:?} {i} 빛나는 면");
+                    n = [n[0] + (all.len() - first) / 3, n[1] + first / 3];
+                }
+                n
+            };
+            let (near, middle) = (count(&car.near), count(&car.middle));
+            assert!(near[0] > 1000 && near[1] > 1000 && middle[0] > 100, "{kind:?} {i}: {near:?} {middle:?}");
+        }
+    }
+}
+
 #[test]
 fn each_lamp_circuit_switches_alone() {
     // 등마다 밝기가 있는 꼭짓점의 수: 전조등, 후미등, 객실, 운전실, 표시기, 운전대

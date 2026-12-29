@@ -9,7 +9,7 @@ use crate::material::{Mat, Material, Param, Program, Side, Surfaces, WEB_LOOK, m
 use crate::model::{Draw, Model, SceneSink};
 use crate::scene::depots::fence::{fence_material, fences};
 use crate::scene::depots::{hall::halls, stabled, stabled_material};
-use crate::scene::far_corridor::{CORRIDOR, CorridorView, FarCorridor, Strip, corridor_light, corridor_material, corridor_reach};
+use crate::scene::far_corridor::{CORRIDOR, CorridorView, FarCorridor, Strip, corridor_level, corridor_light, corridor_material, corridor_reach};
 use crate::scene::far_land::{FarLand, Hills, decode_hills};
 use crate::scene::farmland::{Lot, farm_structures, jeongok_lots};
 use crate::scene::fields::land_mask;
@@ -403,6 +403,20 @@ fn in_order(streets: &HashMap<Cell, Street>) -> impl Iterator<Item = &Street> {
     tiles.sort_by_key(|t| t.serial);
     tiles.into_iter()
 }
+/// How bright the lights of the towns on the distant land are.
+pub fn town_level(mode: LightMode) -> f64 {
+    match mode {
+        LightMode::Night => 0.012,
+        LightMode::Dusk => 0.006,
+        LightMode::Day => 0.,
+    }
+}
+pub fn town_light(kit: &Surfaces, light: f64) {
+    // 같은 값은 다시 쓰지 않는다.
+    if !kit.has(FAR) || !kit.material(FAR).params.contains(&("townLight", light.into())) {
+        kit.edit(FAR, false, |m| m.set_param("townLight", light));
+    }
+}
 /// The viewer and the settings the ground depends on.
 #[derive(Clone, Copy)]
 pub struct GroundView {
@@ -543,13 +557,8 @@ impl GroundStream {
         // `FarCorridor.update`
         if self.light != Some(mode) {
             self.light = Some(mode);
-            corridor_light(kit, mode);
-            let lights = match mode {
-                LightMode::Night => 0.012,
-                LightMode::Dusk => 0.006,
-                LightMode::Day => 0.,
-            };
-            kit.edit(FAR, false, |m| m.set_param("townLight", lights));
+            corridor_light(kit, corridor_level(mode));
+            town_light(kit, town_level(mode));
         }
         let distant = active && clear;
         if distant {

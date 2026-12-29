@@ -9,6 +9,8 @@ use std::path::Path;
 use wgpu as g;
 
 const OFFSCREEN: g::TextureFormat = g::TextureFormat::Rgba8Unorm;
+/// Holds encoded values beyond 1, which is the white of the interface.
+const WIDE: g::TextureFormat = g::TextureFormat::Rgba16Float;
 
 /// Where a picture of the scene and the interface come together: a window,
 /// or nothing but the files saved from it.
@@ -18,6 +20,9 @@ pub struct Screen {
     surface: Option<(g::Surface<'static>, g::SurfaceConfiguration)>,
     pub size: (u32, u32),
     pub interface: Pass,
+    /// The surface as it is without [`Self::hdr`]. None where it cannot show
+    /// more than white.
+    plain: Option<g::TextureFormat>,
 }
 
 impl Screen {
@@ -37,6 +42,7 @@ impl Screen {
         let (device, queue) =
             pollster::block_on(adapter.request_device(&scene::Renderer::device(&adapter)))
                 .map_err(|e| format!("Metal device: {e}"))?;
+        let mut plain = None;
         let surface = match surface {
             Some(s) => {
                 let mut config = s
@@ -46,6 +52,11 @@ impl Screen {
                 config.format = config.format.remove_srgb_suffix();
                 config.present_mode = g::PresentMode::Fifo;
                 s.configure(&device, &config);
+                let wide = s.get_capabilities(&adapter).format_capabilities;
+                plain = wide
+                    .iter()
+                    .any(|f| f.format == WIDE && f.color_spaces.contains(g::SurfaceColorSpaces::EXTENDED_SRGB))
+                    .then_some(config.format);
                 Some((s, config))
             }
             None => None,
@@ -57,6 +68,7 @@ impl Screen {
             queue,
             surface,
             size,
+            plain,
         })
     }
 
@@ -66,6 +78,26 @@ impl Screen {
             (config.width, config.height) = self.size;
             surface.configure(&self.device, config);
         }
+    }
+
+    /// The window can show lights brighter than white, if its display can.
+    pub fn deep(&self) -> bool {
+        self.plain.is_some()
+    }
+
+    /// Whether the surface takes values beyond white from now on.
+    pub fn hdr(&mut self, on: bool) {
+        let (Some((surface, config)), Some(plain)) = (&mut self.surface, self.plain) else {
+            return;
+        };
+        let format = if on { WIDE } else { plain };
+        if config.format == format {
+            return;
+        }
+        config.format = format;
+        config.color_space = if on { g::SurfaceColorSpace::ExtendedSrgb } else { g::SurfaceColorSpace::Auto };
+        surface.configure(&self.device, config);
+        self.interface.repaint_in(format);
     }
 
     /// Take over what has changed in the interface.

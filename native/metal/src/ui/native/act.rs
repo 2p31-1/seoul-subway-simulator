@@ -172,6 +172,8 @@ pub enum Choice {
     Kind,
     Light,
     Quality,
+    /// How much smaller the scene is drawn.
+    Upscale,
     /// Which way of the lever is power.
     Notch,
     /// How the screen turns with the device.
@@ -205,6 +207,20 @@ pub enum Toggle {
     Shade,
     /// Shadows of the sun blur with distance.
     SoftShadows,
+    /// Light spreads under the skin of people.
+    Skin,
+    /// Rays of the GPU find more of the shade in the corners.
+    Rays,
+    /// The scene is mirrored in the floor of a station.
+    FloorMirror,
+    /// Lights brighter than white.
+    Hdr,
+    /// The beam of the headlight in the air.
+    Shafts,
+    /// What moves fast is smeared along its way.
+    MotionBlur,
+    /// A picture between every two drawn ones.
+    Interpolate,
     /// The wipers follow the rain.
     Wipers,
     Captions,

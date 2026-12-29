@@ -1,8 +1,10 @@
 //! 장면 묶음(`docs/metal-parity/scn-format.md`)을 읽고 변경분을 쌓아 둔다.
 use glam::{DMat4, DVec3, DVec4};
+use seoul_port::model::NightParts;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// 렌더러는 형식의 모든 항목을 받되 쓰지 않는 항목은 무시한다.
 #[derive(Deserialize, Clone, Debug)]
@@ -337,6 +339,31 @@ pub struct Draw {
     pub culled: bool,
     pub morph: Option<Vec<f64>>,
     pub depth: Option<u32>,
+    /// 패스의 `open`을 받지 않는다.
+    #[serde(default)]
+    pub sheltered: bool,
+    /// `sheltered`여도 `open`을 받는 겉면이 있는 차. 형상의 색인 뒤에 차 안과 겉을 갈라 모은 차례가 한 벌 더 있고,
+    /// 이 수는 거기서 겉이 시작하는 자리다. 0이면 모두 겉이라 따로 모으지 않았다.
+    #[serde(default)]
+    pub outside: Option<u32>,
+    /// 겉면이 역의 등을 받는 몫. `SHADES`면 안팎을 나누지 않는다.
+    #[serde(default)]
+    pub shade: u8,
+    /// `sheltered`인 역에서 등을 받는 안과 `open`을 받는 겉. 열차의 `outside`와 달리 색인과 인스턴스가 이미 그 차례다.
+    #[serde(skip)]
+    pub night: Option<Arc<NightParts>>,
+}
+/// `shade`의 끝. 한 칸이 눈에 띄지 않을 만큼 잘다.
+pub const SHADES: u8 = 64;
+
+/// 지붕 없는 곳의 것이 패스의 환경맵 대신 받는 빛.
+#[derive(Clone, Copy, Debug)]
+pub struct Open {
+    pub environment: u32,
+    pub intensity: f64,
+    pub glow: [f64; 3],
+    /// 불 켜진 역에 든 차의 겉이 `glow` 대신 받는 빛.
+    pub lit: [f64; 3],
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -369,7 +396,18 @@ pub struct Camera {
 #[derive(Deserialize, Clone, Debug)]
 #[serde(untagged)]
 pub enum Background {
-    Texture { texture: u32 },
+    Texture {
+        texture: u32,
+        /// 그 위에 더하는 다른 하늘과 그 세기.
+        #[serde(skip)]
+        second: Option<(u32, f64)>,
+        /// `texture`에만 곱하는 색.
+        #[serde(skip, default = "white")]
+        tint: [f64; 3],
+        /// `texture`가 제 색을 잃고 `tint`의 색만 남은 몫. 지평선과 그 위의 것이다.
+        #[serde(skip)]
+        fade: [f64; 2],
+    },
     Color { color: [f64; 3] },
 }
 
@@ -392,6 +430,8 @@ pub struct Pass {
     pub environment: Option<u32>,
     pub environment_intensity: f64,
     pub environment_rotation: [f64; 3],
+    #[serde(skip)]
+    pub open: Option<Open>,
     pub fog: Option<Fog>,
     pub shadows: bool,
     pub lights: Vec<Light>,
@@ -487,6 +527,7 @@ impl Bundle {
 
 /// three.js `Frustum.setFromProjectionMatrix`(WebGL 깊이 범위)와 같은 여섯 평면.
 /// 뒤의 둘은 화면 깊이를 주는 행과, 깊이 1에서 이만큼은 커야 하는 반지름이다.
+#[derive(Clone, Copy)]
 pub struct Frustum([DVec4; 6], DVec4, f64);
 
 impl Frustum {

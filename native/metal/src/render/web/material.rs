@@ -77,6 +77,8 @@ pub struct Material {
     pub rank: u64,
     /// 유니폼 이름과 값. 맵의 변환 행렬은 텍스처에서 온다.
     pub values: Values,
+    /// 움직임 흐림에서 붙잡아 두는지와 그때 키우는 배율. 0이면 흐린다.
+    pub steady: f64,
 }
 
 impl std::ops::Deref for Material {
@@ -198,12 +200,15 @@ struct Basics {
     size: f64,
     polish: f64,
     stain: [f64; 3],
+    wear: [f64; 2],
+    grime: [f64; 3],
+    glare: f64,
 }
 
 impl Basics {
     fn values(self, side: Side) -> Values {
         let sign = if side == Side::Back { -1. } else { 1. };
-        let list: [(&str, &[f64]); 16] = [
+        let list: [(&str, &[f64]); 19] = [
             ("diffuse", &self.color),
             ("emissive", &self.emissive),
             ("roughness", &[self.roughness]),
@@ -220,6 +225,9 @@ impl Basics {
             ("size", &[self.size]),
             ("polish", &[self.polish]),
             ("groundStain", &self.stain),
+            ("groundWear", &self.wear),
+            ("groundGrime", &self.grime),
+            ("glare", &[self.glare]),
         ];
         list.into_iter().map(|(name, v)| (name.into(), v.to_vec())).collect()
     }
@@ -241,6 +249,9 @@ impl From<scn::Material> for Material {
             size: m.size,
             polish: 0.,
             stain: [0.; 3],
+            wear: [0.; 2],
+            grime: [0.; 3],
+            glare: 0.,
         };
         let mut values = basics.values(side);
         let mut textures = BTreeMap::new();
@@ -284,7 +295,7 @@ impl From<scn::Material> for Material {
             maps: m.maps,
             textures,
         };
-        Self { structure, rank: m.id as u64, values }
+        Self { structure, rank: m.id as u64, values, steady: 0. }
     }
 }
 
@@ -321,6 +332,9 @@ impl Material {
             size: m.size,
             polish: m.polish,
             stain: m.stain,
+            wear: m.wear,
+            grime: m.grime,
+            glare: m.glare,
         };
         let mut values = basics.values(side);
         let mut textures = BTreeMap::new();
@@ -367,7 +381,7 @@ impl Material {
             maps,
             textures,
         };
-        Self { structure, rank, values }
+        Self { structure, rank, values, steady: m.steady }
     }
 }
 

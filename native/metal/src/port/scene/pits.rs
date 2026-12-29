@@ -263,30 +263,11 @@ pub fn cut(geometry: &mut Geometry, pits: &[Pit], origin: [f64; 2]) {
 
 const PACK_INTERVAL: usize = 131_072;
 
-/// For a complete indexed terrain tile, collect superseded vertices between
-/// cuts. Keep the full list of pits for the doors in `walls`.
-pub(super) fn cut_land(g: &mut Geometry, pits: &[Pit], origin: [f64; 2]) {
-    #[cfg(feature = "oracle")]
-    let (mut high, mut vertices, mut passes) = (0usize, 0usize, 0usize);
-    clip(g, pits, origin, Some(PACK_INTERVAL), |_mesh, _scratch, _packing| {
-        #[cfg(feature = "oracle")]
-        {
-            high = high.max(working_bytes(_mesh, _scratch, _packing));
-            vertices = vertices.max(_mesh.vertices.len());
-            passes += usize::from(_packing);
-        }
-    });
-    #[cfg(feature = "oracle")]
-    if passes > 0 {
-        eprintln!("land {origin:?} cuts={} packs={passes} max_cut_vertices={vertices} cut_boundary_buffer_B={high}", pits.len());
-    }
-}
-
 // Vec storage at a complete cut, including the input index buffer and the
 // exact bit/prefix array lengths for the next pack. Not process RSS or
 // temporary overlap during reallocation.
 #[cfg(any(test, feature = "oracle"))]
-fn working_bytes(g: &Geometry, scratch: usize, packing: bool) -> usize {
+fn working_bytes(g: &Geometry, scratch_bytes: usize, packing: bool) -> usize {
     let extra: usize = g
         .extra
         .iter()
@@ -296,18 +277,34 @@ fn working_bytes(g: &Geometry, scratch: usize, packing: bool) -> usize {
         })
         .sum();
     let bits = if packing { g.vertices.len().div_ceil(64) * 12 } else { 0 };
-    g.vertices.capacity() * size_of::<Vertex>() + (g.indices.capacity() + scratch) * 4 + extra + bits
+    g.vertices.capacity() * size_of::<Vertex>() + g.indices.capacity() * 4 + scratch_bytes + extra + bits
+}
+
+/// A replacement can be empty. Once a group has been cut, its old indices
+/// are dead and may even be out of range after a previous collection.
+/// Mark and remap exactly the same slices without joining them for each pack.
+fn active_indices(source: &mut [u32], parts: &mut [Option<Vec<u32>>], mut visit: impl FnMut(&mut [u32])) {
+    if parts.is_empty() {
+        visit(source);
+        return;
+    }
+    assert_eq!(source.len().div_ceil(GROUP), parts.len());
+    for (whole, part) in source.chunks_mut(GROUP).zip(parts) {
+        visit(part.as_deref_mut().unwrap_or(whole));
+    }
 }
 
 /// Pack in source order. Each 64 vertices need one word and one prefix
 /// count, not another vertex array or one full index per vertex.
-fn pack(g: &mut Geometry) {
+fn pack(g: &mut Geometry, source: &mut [u32], parts: &mut [Option<Vec<u32>>]) {
     let n = g.vertices.len();
     debug_assert!(g.morphs.is_empty() && g.later.is_none());
     let mut live = vec![0u64; n.div_ceil(64)];
-    for &i in &g.indices {
-        live[i as usize / 64] |= 1u64 << (i % 64);
-    }
+    active_indices(source, parts, |indices| {
+        for &i in indices.iter() {
+            live[i as usize / 64] |= 1u64 << (i % 64);
+        }
+    });
     let mut prefix = Vec::with_capacity(live.len());
     let mut count = 0u32;
     for &bits in &live {
@@ -317,11 +314,13 @@ fn pack(g: &mut Geometry) {
     if count as usize == n {
         return;
     }
-    for i in &mut g.indices {
-        let word = *i as usize / 64;
-        let below = (1u64 << (*i % 64)) - 1;
-        *i = prefix[word] + (live[word] & below).count_ones();
-    }
+    active_indices(source, parts, |indices| {
+        for i in indices {
+            let word = *i as usize / 64;
+            let below = (1u64 << (*i % 64)) - 1;
+            *i = prefix[word] + (live[word] & below).count_ones();
+        }
+    });
     for (word, &bits) in live.iter().enumerate() {
         let mut left = bits;
         let mut to = prefix[word] as usize;
@@ -349,7 +348,9 @@ fn pack(g: &mut Geometry) {
 /// Only after the stream banks and their saved triangles have been joined.
 /// Empty indices must leave no vertices to draw as a non-indexed mesh.
 pub(super) fn finish_land(g: &mut Geometry) {
-    pack(g);
+    let mut indices = std::mem::take(&mut g.indices);
+    pack(g, &mut indices, &mut []);
+    g.indices = indices;
     g.indices.shrink_to_fit();
     g.vertices.shrink_to_fit();
     for e in &mut g.extra {
@@ -359,99 +360,207 @@ pub(super) fn finish_land(g: &mut Geometry) {
     }
 }
 
-fn clip(geometry: &mut Geometry, pits: &[Pit], [ox, oz]: [f64; 2], interval: Option<usize>, mut after_cut: impl FnMut(&Geometry, usize, bool)) {
-    let mut source = Vec::new();
-    let mut packed_at = geometry.vertices.len();
-    let at = |v: &Vertex| [ox + f64::from(v.position[0]), oz + f64::from(v.position[2])];
-    for pit in pits {
-        // Reuse the two index buffers across the two-metre portal pieces.
-        source.clear();
-        std::mem::swap(&mut source, &mut geometry.indices);
-        for t in source.as_chunks::<3>().0 {
-            let places = t.map(|i| at(&geometry.vertices[i as usize]));
-            let apart = pit.edges().any(|(p, q)| places.iter().all(|&r| side(p, q, r) <= 0.))
-                || (0..2).any(|k| {
-                    let (low, high) = (|a: f64, b: f64| a.min(b), |a: f64, b: f64| a.max(b));
-                    let reach = |all: &[[f64; 2]]| {
-                        all.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (low(a, p[k]), high(b, p[k])))
-                    };
-                    let (p, q) = (reach(&places), reach(&pit.corners));
-                    p.1 <= q.0 || p.0 >= q.1
-                });
-            if apart {
-                geometry.indices.extend(t);
-                continue;
+/// 지도에서 차지하는 범위. x와 z의 가장 작은 값과 큰 값.
+type Span = [[f64; 2]; 2];
+fn span(points: impl IntoIterator<Item = [f64; 2]>) -> Span {
+    let none = [[f64::INFINITY, f64::NEG_INFINITY]; 2];
+    points.into_iter().fold(none, |all, p| [0, 1].map(|k| [all[k][0].min(p[k]), all[k][1].max(p[k])]))
+}
+fn apart(p: &Span, q: &Span) -> bool {
+    (0..2).any(|k| p[k][1] <= q[k][0] || p[k][0] >= q[k][1])
+}
+/// 한 묶음의 꼭짓점 번호. 세모 64개라 땅 한 칸이 512묶음이 된다.
+const GROUP: usize = 64 * 3;
+
+/// Cuts holes out of a mesh whose middle lies at `(ox, oz)`. Over a hall the
+/// land is laid on the roof instead.
+///
+/// 구멍마다 세모를 모두 훑지 않게 이어진 세모를 묶고, 범위가 구멍에 닿는 묶음만 자른다. 잘린 조각은
+/// 제 묶음의 제자리에 남으므로 세모와 꼭짓점의 차례는 하나씩 훑을 때와 같다. `finish`를 불러야 메시에 돌아간다.
+#[must_use = "finish the cut to return the tile indices"]
+pub(super) struct Cutter<'a> {
+    geometry: &'a mut Geometry,
+    origin: [f64; 2],
+    source: Vec<u32>,
+    /// 잘린 묶음만 따로 든다.
+    parts: Vec<Option<Vec<u32>>>,
+    spans: Vec<Span>,
+    packed_at: usize,
+}
+impl<'a> Cutter<'a> {
+    pub(super) fn new(geometry: &'a mut Geometry, [ox, oz]: [f64; 2]) -> Self {
+        let source = std::mem::take(&mut geometry.indices);
+        let at = |i: &u32| {
+            let p = geometry.vertices[*i as usize].position;
+            [ox + f64::from(p[0]), oz + f64::from(p[2])]
+        };
+        let spans: Vec<Span> = source.chunks(GROUP).map(|whole| span(whole.iter().map(at))).collect();
+        let parts = vec![None; spans.len()];
+        let packed_at = geometry.vertices.len();
+        Self { geometry, origin: [ox, oz], source, parts, spans, packed_at }
+    }
+    /// For a complete indexed terrain tile, collect superseded vertices between
+    /// cuts. Keep the full list of pits for the doors in `walls`.
+    pub(super) fn cut(&mut self, pits: &[Pit]) {
+        #[cfg(feature = "oracle")]
+        let (mut high, mut vertices, mut passes) = (0usize, 0usize, 0usize);
+        self.clip(pits, Some(PACK_INTERVAL), |_mesh, _scratch, _packing| {
+            #[cfg(feature = "oracle")]
+            {
+                high = high.max(working_bytes(_mesh, _scratch, _packing));
+                vertices = vertices.max(_mesh.vertices.len());
+                passes += usize::from(_packing);
             }
-            let corner = |i: u32| {
-                let extra = geometry.extra.iter().flat_map(|e| match &e.data {
-                    ExtraData::F32(v) => &v[i as usize * e.size..][..e.size],
-                    _ => panic!("{} is not made of floats", e.name),
-                });
-                Corner(geometry.vertices[i as usize], extra.copied().collect(), Some(i))
-            };
-            let mut inside = t.map(corner).to_vec();
-            let mut kept = vec![];
-            for (p, q) in pit.edges() {
-                let (mut within, mut beyond) = (vec![], vec![]);
-                for (i, from) in inside.iter().enumerate() {
-                    let to = &inside[(i + 1) % inside.len()];
-                    let (u, v) = (side(p, q, at(&from.0)), side(p, q, at(&to.0)));
-                    if u >= 0. { within.push(from.clone()) }
-                    if u <= 0. { beyond.push(from.clone()) }
-                    if u * v < 0. {
-                        let edge = from.mix(to, u / (u - v));
-                        within.push(edge.clone());
-                        beyond.push(edge);
-                    }
+        });
+        #[cfg(feature = "oracle")]
+        if passes > 0 {
+            eprintln!("land {:?} cuts={} packs={passes} max_cut_vertices={vertices} cut_boundary_buffer_B={high}", self.origin, pits.len());
+        }
+    }
+    fn clip(&mut self, pits: &[Pit], interval: Option<usize>, mut after_cut: impl FnMut(&Geometry, usize, bool)) {
+        let [ox, oz] = self.origin;
+        let at = |v: &Vertex| [ox + f64::from(v.position[0]), oz + f64::from(v.position[2])];
+        let geometry = &mut *self.geometry;
+        let mut next: Vec<u32> = vec![];
+        for pit in pits {
+            let hole = span(pit.corners);
+            for ((reach, part), whole) in self.spans.iter_mut().zip(&mut self.parts).zip(self.source.chunks(GROUP)) {
+                if apart(reach, &hole) {
+                    continue;
                 }
-                if beyond.len() > 2 {
-                    kept.push(beyond);
-                }
-                inside = within;
-                if inside.len() < 3 {
-                    break;
-                }
-            }
-            if let Some(lid) = pit.lid.filter(|_| inside.len() > 2) {
-                kept.extend(walls(pit, lid, &inside, pits, &at));
-                let top = (pit.high + COVER) as f32;
-                for v in &mut inside {
-                    v.0.position[1] = v.0.position[1].max(top);
-                    v.2 = None;
-                }
-                kept.push(inside);
-            }
-            for ring in kept {
-                let (mut first, mut previous) = (0, 0);
-                for (k, Corner(vertex, extra, original)) in ring.iter().enumerate() {
-                    let index = if let Some(old) = original.filter(|_| interval.is_some()) {
-                        old
+                next.clear();
+                let mut touched = false;
+                for t in part.as_deref().unwrap_or(whole).as_chunks::<3>().0 {
+                    let places = t.map(|i| at(&geometry.vertices[i as usize]));
+                    if apart(&span(places), &hole) || pit.edges().any(|(p, q)| places.iter().all(|&r| side(p, q, r) <= 0.)) {
+                        next.extend(t);
                     } else {
-                        let next = geometry.vertices.len() as u32;
-                        geometry.vertices.push(*vertex);
-                        let mut from = 0;
-                        for e in &mut geometry.extra {
-                            if let ExtraData::F32(v) = &mut e.data {
-                                v.extend(&extra[from..from + e.size]);
-                            }
-                            from += e.size;
-                        }
-                        next
-                    };
-                    if k == 0 {
-                        first = index;
-                    } else if k >= 2 {
-                        geometry.indices.extend([first, previous, index]);
+                        touched = true;
+                        cut_triangle(geometry, *t, pit, pits, &at, &mut next, interval.is_some());
                     }
-                    previous = index;
                 }
+                if touched {
+                    *reach = span(next.iter().map(|&i| at(&geometry.vertices[i as usize])));
+                    // Keep the scratch allocation for the next cut. Don't clone
+                    // a large replacement while its previous copy is still held.
+                    let current = part.get_or_insert_with(Vec::new);
+                    if next.capacity() > (next.len() * 2).max(GROUP * 2) {
+                        current.clear();
+                        current.extend_from_slice(&next);
+                    } else {
+                        std::mem::swap(current, &mut next);
+                    }
+                }
+            }
+            let packing = interval.is_some_and(|step| geometry.vertices.len() >= self.packed_at + step);
+            #[cfg(any(test, feature = "oracle"))]
+            let scratch = {
+                let replacement: usize = self.parts.iter().flatten().map(Vec::capacity).sum();
+                (self.source.capacity() + next.capacity() + replacement) * size_of::<u32>()
+                    + self.parts.capacity() * size_of::<Option<Vec<u32>>>()
+                    + self.spans.capacity() * size_of::<Span>()
+            };
+            #[cfg(not(any(test, feature = "oracle")))]
+            let scratch = 0;
+            after_cut(geometry, scratch, packing);
+            if packing {
+                pack(geometry, &mut self.source, &mut self.parts);
+                self.packed_at = geometry.vertices.len();
             }
         }
-        let packing = interval.is_some_and(|step| geometry.vertices.len() >= packed_at + step);
-        after_cut(geometry, source.capacity(), packing);
-        if packing {
-            pack(geometry);
-            packed_at = geometry.vertices.len();
+    }
+    pub(super) fn finish(self) {
+        let Self { geometry, source, parts, .. } = self;
+        if parts.iter().all(Option::is_none) {
+            geometry.indices = source;
+            return;
+        }
+        let len = parts.iter().zip(source.chunks(GROUP)).map(|(part, whole)| part.as_deref().unwrap_or(whole).len()).sum();
+        let mut joined = Vec::with_capacity(len);
+        for (part, whole) in parts.into_iter().zip(source.chunks(GROUP)) {
+            joined.extend_from_slice(part.as_deref().unwrap_or(whole));
+        }
+        geometry.indices = joined;
+    }
+}
+
+fn clip(geometry: &mut Geometry, pits: &[Pit], origin: [f64; 2], interval: Option<usize>, after_cut: impl FnMut(&Geometry, usize, bool)) {
+    let mut cutter = Cutter::new(geometry, origin);
+    cutter.clip(pits, interval, after_cut);
+    cutter.finish();
+}
+
+#[cfg(test)]
+fn cut_land(geometry: &mut Geometry, pits: &[Pit], origin: [f64; 2]) {
+    let mut cutter = Cutter::new(geometry, origin);
+    cutter.cut(pits);
+    cutter.finish();
+}
+
+/// 구멍에 걸친 세모 하나를 잘라 남는 세모를 `out`에 잇는다.
+fn cut_triangle(geometry: &mut Geometry, t: [u32; 3], pit: &Pit, pits: &[Pit], at: &impl Fn(&Vertex) -> [f64; 2], out: &mut Vec<u32>, reuse: bool) {
+    let corner = |i: u32| {
+        let extra = geometry.extra.iter().flat_map(|e| match &e.data {
+            ExtraData::F32(v) => &v[i as usize * e.size..][..e.size],
+            _ => panic!("{} is not made of floats", e.name),
+        });
+        Corner(geometry.vertices[i as usize], extra.copied().collect(), Some(i))
+    };
+    let mut inside = t.map(corner).to_vec();
+    let mut kept = vec![];
+    for (p, q) in pit.edges() {
+        let (mut within, mut beyond) = (vec![], vec![]);
+        for (i, from) in inside.iter().enumerate() {
+            let to = &inside[(i + 1) % inside.len()];
+            let (u, v) = (side(p, q, at(&from.0)), side(p, q, at(&to.0)));
+            if u >= 0. { within.push(from.clone()) }
+            if u <= 0. { beyond.push(from.clone()) }
+            if u * v < 0. {
+                let edge = from.mix(to, u / (u - v));
+                within.push(edge.clone());
+                beyond.push(edge);
+            }
+        }
+        if beyond.len() > 2 {
+            kept.push(beyond);
+        }
+        inside = within;
+        if inside.len() < 3 {
+            break;
+        }
+    }
+    if let Some(lid) = pit.lid.filter(|_| inside.len() > 2) {
+        kept.extend(walls(pit, lid, &inside, pits, at));
+        let top = (pit.high + COVER) as f32;
+        for v in &mut inside {
+            v.0.position[1] = v.0.position[1].max(top);
+            v.2 = None;
+        }
+        kept.push(inside);
+    }
+    for ring in kept {
+        let (mut first, mut previous) = (0, 0);
+        for (k, Corner(vertex, extra, original)) in ring.iter().enumerate() {
+            let index = if let Some(old) = original.filter(|_| reuse) {
+                old
+            } else {
+                let next = geometry.vertices.len() as u32;
+                geometry.vertices.push(*vertex);
+                let mut from = 0;
+                for e in &mut geometry.extra {
+                    if let ExtraData::F32(v) = &mut e.data {
+                        v.extend(&extra[from..from + e.size]);
+                    }
+                    from += e.size;
+                }
+                next
+            };
+            if k == 0 {
+                first = index;
+            } else if k >= 2 {
+                out.extend([first, previous, index]);
+            }
+            previous = index;
         }
     }
 }
@@ -673,6 +782,128 @@ mod tests {
         for (v, frame) in g.vertices.iter().zip(frames.as_chunks::<3>().0) {
             assert!((v.position[0] - frame[0]).abs() < 1e-4 && (v.position[2] - frame[1]).abs() < 1e-4);
         }
+    }
+    /// 묶지 않고 구멍마다 세모를 모두 훑는다.
+    fn cut_one_by_one(geometry: &mut Geometry, pits: &[Pit], [ox, oz]: [f64; 2], reuse: bool) {
+        let at = |v: &Vertex| [ox + f64::from(v.position[0]), oz + f64::from(v.position[2])];
+        for pit in pits {
+            let source = std::mem::take(&mut geometry.indices);
+            let mut out = vec![];
+            for t in source.as_chunks::<3>().0 {
+                let places = t.map(|i| at(&geometry.vertices[i as usize]));
+                let clear = pit.edges().any(|(p, q)| places.iter().all(|&r| side(p, q, r) <= 0.))
+                    || (0..2).any(|k| {
+                        let reach = |all: &[[f64; 2]]| all.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p[k]), b.max(p[k])));
+                        let (p, q) = (reach(&places), reach(&pit.corners));
+                        p.1 <= q.0 || p.0 >= q.1
+                    });
+                if clear {
+                    out.extend(t);
+                } else {
+                    cut_triangle(geometry, *t, pit, pits, &at, &mut out, reuse);
+                }
+            }
+            geometry.indices = out;
+        }
+    }
+    /// Replace one group with nothing, split another and leave both a full
+    /// group and a short tail on the original index buffer during collection.
+    #[test]
+    fn packing_remaps_only_live_groups_between_lists_of_holes() {
+        let mut g = Geometry::default();
+        for (i, [a, b]) in [[-4., -3.], [-1., 1.], [3., 4.], [5., 7.]].into_iter().enumerate() {
+            let start = g.vertices.len() as u32;
+            for [x, z] in [[a, -1.], [b, -1.], [b, 1.]] {
+                g.vertices.push(Vertex::at([x, 0., z], [x, z]));
+            }
+            g.indices.extend([start, start + 1, start + 2].repeat(if i == 3 { 1 } else { GROUP / 3 }));
+        }
+        let masks = g.vertices.iter().enumerate().flat_map(|(i, v)| [i as f32, v.position[0], -0.]).collect();
+        g.extra.push(Extra::f32("tunnelFrame", 3, masks));
+        let west = [Pit::over([[-10., -2.], [0., -2.], [0., 2.], [-10., 2.]])];
+        let east = [Pit::over([[6., -2.], [10., -2.], [10., 2.], [6., 2.]])];
+        let mut reference = g.clone();
+        for holes in [&west, &east] {
+            cut_one_by_one(&mut reference, holes, [0., 0.], true);
+        }
+        finish_land(&mut reference);
+        let mut cutter = Cutter::new(&mut g, [0., 0.]);
+        cutter.clip(&west, Some(1), |_, _, packing| assert!(packing));
+        assert!(matches!(cutter.parts[0].as_deref(), Some([])));
+        assert_eq!(cutter.parts[1].as_ref().unwrap().len(), GROUP * 2);
+        assert!(cutter.parts[2].is_none() && cutter.parts[3].is_none());
+        assert_eq!(cutter.geometry.vertices.len(), 2 * (GROUP / 3) + 8);
+        assert_eq!(&cutter.source[GROUP * 3..], &[5, 6, 7]);
+        cutter.clip(&east, Some(1), |_, _, packing| assert!(packing));
+        cutter.finish();
+        finish_land(&mut g);
+        same_triangles(&reference, &g);
+        assert_eq!(g.indices, reference.indices);
+    }
+
+    /// 겹친 구멍, 지붕이 있는 구멍, 격자의 선에 꼭 맞는 구멍을 이어 잘라도 꼭짓점과 세모가 차례와 비트까지 같다.
+    #[test]
+    fn groups_cut_the_same_mesh() {
+        let origin = [2048., -6144.];
+        let mut plain = PlaneGeometry(&[2048., 2048., 64., 64.]).rotate_x(-js::PI / 2.);
+        for v in &mut plain.vertices {
+            v.position[1] = (v.position[0] * 0.013).sin() * 4. + (v.position[2] * 0.021).cos() * 3.;
+        }
+        let frames = plain.vertices.iter().flat_map(|v| [v.position[2], v.position[0], v.position[1]]).collect();
+        plain.extra.push(Extra::f32("tunnelFrame", 3, frames));
+        let mut plain = plain.compute_vertex_normals();
+        // 굽은 선로를 따라 두 줄로 놓인 구멍.
+        let along: Vec<Pit> = (0..160)
+            .map(|i| {
+                let (row, d) = (f64::from(i % 2) * 4.3 - 2., f64::from(i / 2) * 2.);
+                let (s, c) = js::sin_cos(0.6 + d * 0.004);
+                let put = |a: f64, x: f64| [origin[0] - 60. + (d + a) * c - (x + row) * s, origin[1] + 40. + (d + a) * s + (x + row) * c];
+                let mut corners = [put(-0.02, -2.05), put(-0.02, 2.05), put(2.02, 2.05), put(2.02, -2.05)];
+                let turned = side(corners[0], corners[1], corners[2]) < 0.;
+                if turned {
+                    corners.reverse();
+                }
+                let lid = (i % 7 == 0).then_some(Lid { first: i % 2 == 0, last: true, sides: i % 3 == 0 });
+                Pit { corners, low: -3., high: 1., lid, turned }
+            })
+            .collect();
+        let square = |x: f64, z: f64, w: f64| {
+            let (x, z) = (origin[0] + x, origin[1] + z);
+            Pit::over([[x, z], [x + w, z], [x + w, z + w], [x, z + w]])
+        };
+        // 묶음의 끝, 칸 밖, 이미 잘린 자리.
+        let wells = [square(-32., 0., 32.), square(0., 32., 64.), square(1000., 1000., 90.), square(3000., 0., 9.), square(-62., 38., 7.5), square(-1024., -1024., 5.)];
+        let bits = |g: &Geometry| {
+            let vertices = g.vertices.iter().flat_map(|v| v.position.into_iter().chain(v.normal).chain(v.uv).chain(v.color).map(f32::to_bits)).collect::<Vec<_>>();
+            let ExtraData::F32(frames) = &g.extra[0].data else { panic!() };
+            (vertices, frames.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), g.indices.clone())
+        };
+        let mut packed = plain.clone();
+        let mut slow = plain.clone();
+        for pits in [&along[..], &wells, &[]] {
+            cut_one_by_one(&mut slow, pits, origin, false);
+        }
+        let whole = bits(&plain);
+        let mut cutter = Cutter::new(&mut plain, origin);
+        for pits in [&along[..], &wells, &[]] {
+            cutter.clip(pits, None, |_, _, _| {});
+        }
+        cutter.finish();
+        assert!(slow.vertices.len() > 65 * 65 + 500);
+        assert!(bits(&plain) == bits(&slow));
+        // Exercise the complete-tile path as well as the unpacked subset above.
+        let mut cutter = Cutter::new(&mut packed, origin);
+        for pits in [&along[..], &wells, &[]] {
+            cutter.cut(pits);
+        }
+        cutter.finish();
+        finish_land(&mut packed);
+        same_triangles(&slow, &packed);
+        // 닿는 구멍이 없으면 그대로 둔다.
+        let mut untouched = PlaneGeometry(&[2048., 2048., 64., 64.]);
+        let before = untouched.indices.clone();
+        cut(&mut untouched, &wells[3..4], origin);
+        assert!(untouched.indices == before && before == whole.2);
     }
     /// The land over a hall lies on its roof and has walls all round but where
     /// the stairs come in.

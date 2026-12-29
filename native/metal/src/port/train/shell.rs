@@ -338,6 +338,20 @@ m.box_(RUBBER, rgb(0x263635), [inner - dir * 0.012, wy + 0.155, center], [0.019,
 }
 }
 
+/// 문짝의 바깥면이 차체의 옆면보다 나온 거리. 안으로 들어가면 음수다.
+pub(super) fn leaf_face(f: &TrainSpec) -> f64 {
+match &*f.code {
+"Ko" => -0.003,
+"Kj" => 0.034,
+"Kb" => 0.059,
+"Kk" => 0.03,
+"KeX" => -0.012,
+code if doorway::low_lights(code) => -0.021,
+code if doorway::plug(code) => -0.006,
+_ => -0.029,
+}
+}
+
 fn car_door(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, side: f64, z: f64, index: f64, reverse: bool, cab: bool) {
 let half = g.half;
 let dh = g.door_height;
@@ -408,7 +422,7 @@ if f.code == "Ko" {
 if d == 1. {
 let travel = if z > 0. { -1. } else { 1. };
 m.slide.set(if (if reverse { -side } else { side }) < 0. { [travel, 0.] } else { [0., travel] });
-let outer = o - side * 0.003;
+let outer = o + side * leaf_face(f);
 let inner = o - side * 0.048;
 let light = doorway::light("Ko").unwrap();
 panel(m, &Bay { z0: z - D / 2. + 0.004, z1: z + D / 2. - 0.004, bottom: b + 0.012, top: top - 0.006, wy: b + light.y, ww: light.w - 2. * doorway::LIP + 0.014, wh: light.h - 2. * doorway::LIP + 0.014, radius: light.r - doorway::LIP + 0.007, outer, inner, skin: PAINT, color: rgb(0xececee), inside: rgb(0xe4e2db), interior_finish: None, moulded_reveal: None, single_pane: None, dark_frame: None, window_z: None, frame: Some(light.frame) });
@@ -434,7 +448,7 @@ let hi = js::max(a, h);
 let plug = doorway::plug(&f.code);
 let travel = if plug { d } else { d * w };
 m.slide.set(if (if reverse { -side } else { side }) < 0. { [travel, 0.] } else { [0., travel] });
-let outer = if f.code == "Kj" { o + side * 0.034 } else if f.code == "Kb" { o + side * 0.059 } else if f.code == "Kk" { o + side * 0.03 } else if express { o - side * 0.012 } else if doorway::low_lights(&f.code) { o - side * 0.021 } else if plug { o - side * 0.006 } else { o - side * 0.029 };
+let outer = o + side * leaf_face(f);
 let inner = if f.code == "Kj" { o + side * 0.004 } else if f.code == "Kb" { o + side * 0.027 } else if f.code == "Kk" { o - side * 0.014 } else if plug { o - side * 0.05 } else { i + side * 0.042 };
 let frame_top = b + dh - 0.004;
 let metro = f.code == "K4" || f.code == "K5";

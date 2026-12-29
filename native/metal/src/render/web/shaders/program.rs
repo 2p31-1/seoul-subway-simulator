@@ -55,6 +55,8 @@ pub static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
     super::look::chunks(&mut library.chunks);
     super::lean::chunks(&mut library.chunks);
     library.sky = super::look::sky(library.sky);
+    let backdrop = library.library.get_mut("BackgroundCubeMaterial").expect("background shader");
+    *backdrop = super::look::tinted_sky(backdrop.clone());
     library
 });
 
@@ -70,13 +72,28 @@ macro_rules! glsl {
     };
 }
 /// 후처리.
-pub static FILM: LazyLock<BTreeMap<&str, Source>> = glsl! {
+static PLAIN_FILM: LazyLock<BTreeMap<&str, Source>> = glsl! {
     "occlusion": "film", "occlusion";
     "composite": "film", "composite";
     "bright": "film", "bright";
     "blur": "film", "blur";
     "dissolve": "dissolve", "dissolve";
 };
+/// `composite-wide`는 빛나는 것을 화면의 흰색보다 밝게 내보낸다. 나머지는 `composite`와 같다.
+/// `shade`는 시간 방식으로 늘리기 전에 그늘만 넣고, `composite-wide-grown`은 늘린 그림에 빛나는 것의 표시가
+/// 없으므로 늘리기 전의 것에서 읽는다.
+pub static FILM: LazyLock<BTreeMap<&str, Source>> = LazyLock::new(|| {
+    let mut film = PLAIN_FILM.clone();
+    let mut wide = film["composite"].clone();
+    wide.defines.insert("WIDE".into(), 1.into());
+    film.insert("composite-wide", wide.clone());
+    wide.defines.insert("MARK".into(), 1.into());
+    film.insert("composite-wide-grown", wide);
+    let mut shade = film["composite"].clone();
+    shade.defines.insert("SHADE".into(), 1.into());
+    film.insert("shade", shade);
+    film
+});
 /// 구름과 비, 유리의 물방울.
 pub static WEATHER: LazyLock<BTreeMap<&str, Source>> = glsl! {
     "weather-clouds": "clouds", "clouds";
@@ -205,7 +222,7 @@ impl Params {
         Self {
             kind: "ShaderMaterial".into(),
             name: name.into(),
-            srgb_output: name == "composite",
+            srgb_output: name.starts_with("composite"),
             ..Default::default()
         }
     }
@@ -578,6 +595,22 @@ mod tests {
         assert!(!has(&p));
     }
 
+    /// 줄눈의 때는 무늬가 있을 때만, 부재 끝의 녹은 크기를 아는 재질에서만 셈한다. 화질 낮음에서는 모두 빠진다.
+    #[test]
+    fn grime_goes_only_where_its_parts_are_known() {
+        let plain = LIBRARY.library["MeshStandardMaterial"].clone();
+        let moulded = patched("MeshStandardMaterial", "built-surface-v1").unwrap();
+        let mapped = Params { maps: vec![("map".into(), 0)], ..standard() };
+        let boxes = Params { instancing: true, instance_color: true, ..standard() };
+        for (p, source) in [(&standard(), &plain), (&mapped, &plain), (&boxes, &moulded)] {
+            let has = |p: &Params| build(p, source).blocks.iter().any(|b| b.slots.contains_key("groundGrime"));
+            assert!(has(p) && !has(&p.clone().without_shadows()));
+        }
+        // 무늬를 스스로 읽는 재질도 옮겨진다.
+        let own = patched("MeshStandardMaterial", "Street paving").unwrap();
+        build(&Params { colors: true, instancing: true, ..mapped }, &own);
+    }
+
     #[test]
     fn standard_variants_translate() {
         let source = &LIBRARY.library["MeshStandardMaterial"];
@@ -611,6 +644,26 @@ mod tests {
         assert_eq!(body.vertex, LIBRARY.library["MeshStandardMaterial"].vertex);
         assert_ne!(body.fragment, patched("MeshBasicMaterial", "river-skyline").unwrap().fragment);
         assert!(patched("MeshBasicMaterial", "seoul-ballast").is_none());
+    }
+
+    /// HDR을 끈 화면은 넘치는 밝기를 셈하지 않는다.
+    #[test]
+    fn only_the_wide_picture_goes_beyond_white() {
+        let made = |name: &str| build(&Params::film(name), &FILM[name]);
+        let peak = |name: &str| made(name).blocks.iter().any(|b| b.slots.contains_key("peak"));
+        assert!(peak("composite-wide") && !peak("composite"));
+        assert!(made("composite-wide").fragment.contains("beyond") && !made("composite").fragment.contains("beyond"));
+    }
+
+    /// 시간 방식으로 늘리는 화면만 따로 읽는 것이 있다. 그늘은 톤 곡선과 디더 앞에서 멈춘다.
+    #[test]
+    fn the_scene_is_shaded_before_it_is_enlarged() {
+        let made = |name: &str| build(&Params::film(name), &FILM[name]);
+        let reads = |name: &str, map: &str| made(name).textures.iter().any(|t| t.name == map);
+        assert!(reads("composite-wide-grown", "mark") && !reads("composite-wide", "mark") && !reads("composite", "mark"));
+        assert!(reads("shade", "occlusionMap") && !reads("shade", "halo"));
+        let slot = |name: &str| made("shade").blocks.iter().any(|b| b.slots.contains_key(name));
+        assert!(slot("exposure") && !slot("daylight"));
     }
 
     #[test]

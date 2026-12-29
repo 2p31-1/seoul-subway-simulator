@@ -9,6 +9,7 @@ use crate::seoul::track_spacing::RunningSection;
 use crate::warp::Warp;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Optional fields the code only compares are `None` when the web leaves
 /// them out. `parallel` is false in that case.
@@ -159,30 +160,25 @@ impl Frame {
 pub const STEP: f64 = 2.;
 pub const MARGIN: f64 = 500.;
 
+// Surveyed station structures can extend beyond a six-car formation.
+// span is an inferred length, so retain its tighter clamp elsewhere.
+fn half_platform(s: &TrackStop, half_train: f64) -> f64 {
+    match s.platform_length {
+        Some(l) => l * 0.5,
+        None => clamp(s.span.unwrap_or(0.) / 2., half_train + 5., half_train + 16.),
+    }
+}
 fn mix_angle(a: f64, b: f64, t: f64) -> f64 {
     a + js::atan2(js::sin(b - a), js::cos(b - a)) * t
 }
 
-/// 기준 선형은 제 표에서, 그 옆이나 위를 달리는 선형은 그 기준 선형에서 가져온다.
-fn warps(data: &Track, n: usize) -> Arc<[Warp]> {
-    let at = |i: usize| i as f64 * STEP - MARGIN;
-    if let Some(lane) = &data.lane {
-        let c = &lane.course;
-        if c.warps.is_empty() {
-            return Arc::default();
-        }
-        let seen = |i: usize| {
-            let d = lane.reference(at(i));
-            c.frame(d).warp.aside(crate::scene::way::gap_at(c, d) * c.layout_sign(d)).back()
-        };
-        return (0..n).map(seen).collect();
-    }
+/// 기준 선형의 옮김. 줄기를 타는 표본에서는 줄기의 것(`trunk`)이고, 나머지에서는 제 표다.
+fn warps(data: &Track, n: usize, trunk: impl Fn(usize) -> Option<Warp>) -> Arc<[Warp]> {
     if data.trunks.iter().all(|on| on.course.warps.is_empty()) {
         return data.warp.clone().unwrap_or_default();
     }
-    // 줄기를 타는 곳에서는 줄기의 것이고, 나머지에서는 제 표다.
     let own = |i: usize| data.warp.as_ref().and_then(|w| w.get(i)).copied().unwrap_or_default();
-    (0..n).map(|i| crate::seoul::trunk::on_trunk(&data.trunks, at(i)).map_or_else(|| own(i), |(on, w)| on.warp(at(i)).eased(w))).collect()
+    (0..n).map(|i| trunk(i).unwrap_or_else(|| own(i))).collect()
 }
 
 // The same constraint must apply from either end of an S-bend. Pin a
@@ -256,8 +252,30 @@ fn along(run: &[f64], d: f64, metres: f64) -> f64 {
     let start = at(d);
     (0..3).fold(d + metres, |e, _| e + metres - (at(e) - start))
 }
+/// Eased bends are shorter than the surveyed line. Trains on both roads
+/// measure along the rails once they share the course.
+fn runs(data: &Track) -> bool {
+    data.lane.is_some() || data.rise.is_some() || data.trunks.iter().any(|on| !on.measured())
+}
+/// The length of the rails up to each sample.
+fn lengths(x: &[f64], z: &[f64]) -> Vec<f64> {
+    let mut sum = 0.;
+    let step = |i: usize| {
+        let k = i.saturating_sub(1);
+        sum += js::hypot(&[x[i] - x[k], z[i] - z[k]]);
+        sum
+    };
+    (0..x.len()).map(step).collect()
+}
+/// 선형을 가리는 번호. 0은 쓰지 않는다. 주소는 버린 선형의 것을 다시 쓸 수 있어 열쇠가 되지 못한다.
+fn next_id() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
 /// Physical metres along the chosen directional track. East +X, north -Z.
 pub struct Course {
+    /// 만든 선형마다 다르다(recent.rs).
+    pub(crate) id: u64,
     pub line: Arc<Line>,
     pub dir: Dir,
     pub stations: Vec<Platform>,
@@ -267,6 +285,9 @@ pub struct Course {
     pub length_of_car: f64,
     /// For `WeakMap<Course, …>`.
     pub memo: Memo,
+    /// 표본과 역의 자리만으로 정해지는 표. 표본을 나눠 쓰는 선형(`again`, `relaid`)끼리 함께 쓴다. 승강장 끝선, 옮김(`warps`),
+    /// 건너편 열차, 옆 노선에 기대는 값은 여기에 두지 않고 `memo`에 둔다.
+    pub shape: Arc<Memo>,
     x: Samples<f64>,
     z: Samples<f64>,
     y: Samples<f32>,
@@ -290,12 +311,7 @@ impl Course {
         let data = tracks.get(&line.code).expect("no track for the line")[if dir > 0. { 0 } else { 1 }].clone();
         let length = data.stops.last().unwrap().d;
         let half_train = line.train.count * line.train.length / 2.;
-        // Surveyed station structures can extend beyond a six-car formation.
-        // span is an inferred length, so retain its tighter clamp elsewhere.
-        let half_platform = |s: &TrackStop| match s.platform_length {
-            Some(l) => l * 0.5,
-            None => clamp(s.span.unwrap_or(0.) / 2., half_train + 5., half_train + 16.),
-        };
+        let half_platform = |s: &TrackStop| half_platform(s, half_train);
         let n = ((length + 2. * MARGIN) / STEP).ceil() as usize + 1;
         let (mut xx, mut zz, mut hh) = (vec![0.; n], vec![0.; n], vec![0f64; n]);
         let (mut yy, mut cc, mut vv, mut signs) = (vec![0f32; n], vec![0f32; n], vec![0f32; n], vec![0f32; n]);
@@ -391,12 +407,17 @@ impl Course {
             let d = i as f64 * STEP - MARGIN;
             crate::seoul::trunk::on_trunk(&data.trunks, d).map(|(on, w)| (on, d, w))
         };
-        for i in 0..n {
-            if let Some((on, d, w)) = on_trunk(i) {
-                let [x, z, y] = on.place(d);
+        let laid = if data.trunks.is_empty() { vec![] } else { crate::spread::map(n, |i| on_trunk(i).map(|(on, d, w)| (on.laid(d), w))) };
+        for (i, at) in laid.iter().enumerate() {
+            if let Some((([x, z, y], _), w)) = *at {
                 (xx[i], zz[i], yy[i]) = (mix(xx[i], x, w), mix(zz[i], z, w), mix(yy[i] as f64, y, w) as f32);
             }
         }
+        let warps = match &data.lane {
+            Some(lane) => lane.warps(n),
+            None => warps(&data, n, |i| laid[i].map(|((_, warp), w)| warp.eased(w))),
+        };
+        drop(laid);
         for i in 0..n {
             let (a, b) = (i.saturating_sub(3), (i + 3).min(n - 1));
             let raw = js::atan2(xx[a] - xx[b], zz[a] - zz[b]);
@@ -487,18 +508,17 @@ impl Course {
             if let Some(lane) = &data.lane {
                 const LEVEL: f64 = 0.3;
                 for (i, v) in bank.iter_mut().enumerate() {
-                    let p = lane.course.frame(lane.reference(i as f64 * STEP - MARGIN));
-                    let own = smoothstep(0., LEVEL, (p.y - yy[i] as f64).abs());
-                    *v = mix(-p.roll, *v as f64, own) as f32;
+                    let [y, _, roll] = lane.course.tilt(lane.reference(i as f64 * STEP - MARGIN));
+                    let own = smoothstep(0., LEVEL, (y - yy[i] as f64).abs());
+                    *v = mix(-roll, *v as f64, own) as f32;
                 }
             }
             for (i, v) in bank.iter_mut().enumerate() {
                 if let Some((on, d, w)) = on_trunk(i) {
-                    *v = mix(*v as f64, on.course.frame(on.at(d)).roll, w) as f32;
+                    *v = mix(*v as f64, on.course.tilt(on.at(d))[2], w) as f32;
                 }
             }
         }
-        let mut run = vec![];
         if let Some(lane) = &data.lane {
             // Offsets are measured across the reference course.
             hh = lane.points[3].to_vec();
@@ -506,22 +526,12 @@ impl Course {
         for i in 0..n {
             if let Some((on, d, w)) = on_trunk(i) {
                 // So are those of a line that follows another.
-                hh[i] = mix_angle(hh[i], on.course.frame(on.at(d)).yaw, w);
+                hh[i] = mix_angle(hh[i], on.course.tilt(on.at(d))[1], w);
             }
         }
-        // Eased bends are shorter than the surveyed line. Trains on both roads
-        // measure along the rails once they share the course.
-        if data.lane.is_some() || data.rise.is_some() || data.trunks.iter().any(|on| !on.measured()) {
-            let mut sum = 0.;
-            run = (0..n)
-                .map(|i| {
-                    let k = i.saturating_sub(1);
-                    sum += js::hypot(&[xx[i] - xx[k], zz[i] - zz[k]]);
-                    sum
-                })
-                .collect();
-        }
+        let run = if runs(&data) { lengths(&xx, &zz) } else { vec![] };
         let mut course = Self {
+            id: next_id(),
             line: line.clone(),
             dir,
             stations: vec![],
@@ -530,6 +540,7 @@ impl Course {
             half_train,
             length_of_car: line.train.length,
             memo: Memo::default(),
+            shape: Arc::default(),
             x: xx.into(),
             z: zz.into(),
             y: yy.into(),
@@ -540,32 +551,98 @@ impl Course {
             advisory: signs.into(),
             tunnels: tt.into(),
             run: run.into(),
-            warps: warps(&data, n),
+            warps,
         };
-        course.stations = data
-            .stops
-            .iter()
-            .enumerate()
-            .map(|(index, s)| {
-                let half = half_platform(s);
-                Platform {
-                    track: s.clone(),
-                    stop: line.stops[s.i].clone(),
-                    half,
-                    index,
-                    outside: !course.tunnel(s.d),
-                    edge: s.edge.unwrap_or_else(|| course.platform_edge(s, half)),
-                    berth: if s.ahead[0] == 0. { s.d } else { course.shift(s.d, s.ahead[0]) },
-                    meets: match &data.lane {
-                        _ if s.ahead[1] == 0. => s.d,
-                        // 상행에게 마주 오는 열차는 기준 선형을 달린다.
-                        Some(lane) => length - lane.course.shift(length - s.d, -s.ahead[1]),
-                        None => course.shift_beside(s.d, s.ahead[1]),
-                    },
-                }
-            })
-            .collect();
+        course.stations = course.platforms(None);
         course
+    }
+    /// 표본에 들지 않는 것(승강장 끝선, `beside_run`, `facing`)만 다른 선로의 선형. 표본은 이 선형의 것을 함께 쓴다.
+    pub fn again(&self, track: Arc<Track>) -> Self {
+        let mut course = self.sampled(track);
+        course.stations = course.platforms(None);
+        course
+    }
+    /// 표본을 함께 쓰고 역은 아직 없는 선형.
+    fn sampled(&self, track: Arc<Track>) -> Self {
+        debug_assert!(track.path.len() == self.track.path.len() && track.stops.len() == self.track.stops.len());
+        Self {
+            id: next_id(),
+            line: self.line.clone(),
+            dir: self.dir,
+            stations: vec![],
+            length: self.length,
+            half_train: self.half_train,
+            length_of_car: self.length_of_car,
+            memo: Memo::default(),
+            shape: self.shape.clone(),
+            x: self.x.clone(),
+            z: self.z.clone(),
+            y: self.y.clone(),
+            heading: self.heading.clone(),
+            bank: self.bank.clone(),
+            curves: self.curves.clone(),
+            speed: self.speed.clone(),
+            advisory: self.advisory.clone(),
+            tunnels: self.tunnels.clone(),
+            run: self.run.clone(),
+            warps: self.warps.clone(),
+            track,
+        }
+    }
+    /// 평면과 높이를 다듬는 데 드는 값은 그대로이고 `rise`, `spread`, `warp`, 열차가 서는 자리(`ahead`)만 다른 선로의 선형.
+    /// 다듬은 표본은 이 선형의 것을 쓰고, 레일을 따라 잰 길이와 옮김만 새로 셈한다. 1호선은 `rise`가 있으면 더 바짝
+    /// 다듬으므로(rail_curves.rs) 그것이 새로 생길 때는 쓰지 못한다.
+    pub fn relaid(&self, track: Arc<Track>) -> Self {
+        let same = self.track.rise.is_some() == track.rise.is_some();
+        debug_assert!(same || !self.line.code.starts_with("K1"));
+        debug_assert!(self.track.lane.is_none() && track.lane.is_none());
+        let mut course = self.sampled(track);
+        if !same {
+            // 기준 선형인지에 따라 달라지는 표가 있다.
+            course.shape = Arc::default();
+        }
+        if runs(&course.track) != self.has_run() {
+            course.run = if self.has_run() { Samples::default() } else { lengths(&self.x, &self.z).into() };
+        }
+        // 줄기는 그대로이므로 줄기를 타는 표본의 옮김도 그대로다.
+        let kept = match (&self.track.warp, &course.track.warp) {
+            (None, None) => true,
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        };
+        if !kept {
+            let trunk = |i: usize| crate::seoul::trunk::on_trunk(&course.track.trunks, i as f64 * STEP - MARGIN).map(|_| self.warps[i]);
+            course.warps = warps(&course.track, self.samples(), trunk);
+        }
+        course.stations = course.platforms(Some(self));
+        course
+    }
+    /// `like`는 표본이 같은 선형이다. 레일을 따라 잰 길이와 서는 자리도 같은 역의 끝선은 거기서 가져온다.
+    fn platforms(&self, like: Option<&Self>) -> Vec<Platform> {
+        let (course, data, line, length) = (self, &self.track, &self.line, self.length);
+        let platform = |index: usize| {
+            let s = &data.stops[index];
+            let half = half_platform(s, self.half_train);
+            let known = like.filter(|c| c.has_run() == course.has_run()).map(|c| &c.stations[index]);
+            let known = known.filter(|p| p.track.edge.is_none() && p.half == half && (p.d, p.side, p.ahead[0]) == (s.d, s.side, s.ahead[0]));
+            Platform {
+                track: s.clone(),
+                stop: line.stops[s.i].clone(),
+                half,
+                index,
+                outside: !course.tunnel(s.d),
+                edge: s.edge.unwrap_or_else(|| known.map_or_else(|| course.platform_edge(s, half), |p| p.edge)),
+                berth: if s.ahead[0] == 0. { s.d } else { course.shift(s.d, s.ahead[0]) },
+                meets: match &data.lane {
+                    _ if s.ahead[1] == 0. => s.d,
+                    // 상행에게 마주 오는 열차는 기준 선형을 달린다.
+                    Some(lane) => length - lane.course.shift(length - s.d, -s.ahead[1]),
+                    None => course.shift_beside(s.d, s.ahead[1]),
+                },
+            }
+        };
+        // 끝선을 새로 재는 역은 오래 걸린다.
+        crate::spread::few(data.stops.len(), platform)
     }
     /// `a`와 `b` 사이에서 배치를 옮기는 곳이 있는가.
     pub fn warped(&self, a: f64, b: f64) -> bool {
@@ -703,6 +780,10 @@ impl Course {
     pub fn has_run(&self) -> bool {
         !self.run.is_empty()
     }
+    /// 옮김의 표가 있는가.
+    pub fn has_warps(&self) -> bool {
+        !self.warps.is_empty()
+    }
     pub fn samples(&self) -> usize {
         self.x.len()
     }
@@ -771,10 +852,22 @@ impl Course {
         let i = self.ix(d);
         (self.y[i + 1] as f64 - self.y[i - 1] as f64) / (2. * STEP)
     }
-    pub fn frame(&self, d: f64) -> Frame {
+    /// `d` 앞의 표본과, 거기서 다음 표본까지의 몫.
+    fn between(&self, d: f64) -> (usize, f64) {
         let t = clamp((d + MARGIN) / STEP, 1., (self.x.len() - 2) as f64);
-        let i = t as usize;
-        let f = t - i as f64;
+        (t as usize, t - (t as usize) as f64)
+    }
+    /// `frame`의 y, yaw, roll만. 표본마다 물을 때 쓰지 않을 옮김과 각도를 셈하지 않는다.
+    fn tilt(&self, d: f64) -> [f64; 3] {
+        let (i, f) = self.between(d);
+        [
+            mix(self.y[i] as f64, self.y[i + 1] as f64, f),
+            mix(self.heading[i], self.heading[i + 1], f),
+            mix(self.bank[i] as f64, self.bank[i + 1] as f64, f),
+        ]
+    }
+    pub fn frame(&self, d: f64) -> Frame {
+        let (i, f) = self.between(d);
         let yaw = mix(self.heading[i], self.heading[i + 1], f);
         let (sin, cos) = js::sin_cos(yaw);
         Frame {
@@ -799,4 +892,75 @@ impl Course {
         p.warp = p.warp.aside(lateral);
         p
     }
+}
+
+#[cfg(test)]
+impl Course {
+    /// 표본, 옮김, 역이 비트까지 같은가.
+    pub(crate) fn assert_same(&self, other: &Self, what: &str) {
+        let wide = |c: &Self| [&c.x, &c.z, &c.heading, &c.run].map(|list| list.iter().map(|v| v.to_bits()).collect::<Vec<_>>());
+        let narrow = |c: &Self| [&c.y, &c.bank, &c.curves, &c.speed, &c.advisory].map(|list| list.iter().map(|v| v.to_bits()).collect::<Vec<_>>());
+        assert!(wide(self) == wide(other), "{what}: x, z, heading, run");
+        assert!(narrow(self) == narrow(other), "{what}: y, bank, curves, speed, advisory");
+        assert!(self.tunnels[..] == other.tunnels[..], "{what}: tunnels");
+        assert_eq!((self.dir, self.length, self.half_train, self.length_of_car), (other.dir, other.length, other.half_train, other.length_of_car), "{what}");
+        assert_eq!(self.warps.len(), other.warps.len(), "{what}: warps");
+        // 글로 적으면 0과 -0도 갈린다.
+        for (i, (a, b)) in self.warps.iter().zip(&*other.warps).enumerate() {
+            assert_eq!(format!("{a:?}"), format!("{b:?}"), "{what}: warp {i}");
+        }
+        assert_eq!(format!("{:?}", self.stations), format!("{:?}", other.stations), "{what}: stations");
+    }
+}
+/// 상행이 받아 둔 옮김은 기준 선형에서 그 자리마다 본 것이고, `tilt`는 `frame`의 값이다.
+#[test]
+fn a_lane_sees_the_shifts_of_its_reference() {
+    use crate::seoul::network::Database;
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let mut moved = 0;
+    for key in ["K1S", "K4", "K6"] {
+        let [_, up] = db.trunk(key);
+        let lane = up.track.lane.as_ref().unwrap();
+        let c = &lane.course;
+        assert_eq!(up.has_warps(), c.has_warps(), "{key}");
+        for (i, w) in up.warps.iter().enumerate() {
+            let d = lane.reference(i as f64 * STEP - MARGIN);
+            let plain = c.frame(d).warp.aside(crate::scene::way::gap_at(c, d) * c.layout_sign(d)).back();
+            assert_eq!(format!("{w:?}"), format!("{plain:?}"), "{key} {d}");
+            moved += usize::from(w.moves());
+        }
+        for d in js::through(-MARGIN - 10., c.length + MARGIN + 10., 7.3) {
+            let p = c.frame(d);
+            assert_eq!(c.tilt(d).map(f64::to_bits), [p.y, p.yaw, p.roll].map(f64::to_bits), "{key} {d}");
+        }
+    }
+    assert!(moved > 0, "옮기는 자리가 없음");
+}
+/// 스레드에 나눈 셈이 하나씩 셈한 것과 비트까지 같다.
+#[test]
+fn shared_sums_are_those_of_a_plain_loop() {
+    use crate::seoul::network::{Database, seoul_express};
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let mut moved = 0;
+    for c in db.trunk("K1S").into_iter().chain([seoul_express(&db, 1.)]) {
+        let over = c.track.trunks.iter().any(|on| !on.course.warps.is_empty());
+        for (i, w) in c.warps.iter().enumerate().filter(|_| over) {
+            let own = c.track.warp.as_ref().and_then(|w| w.get(i)).copied().unwrap_or_default();
+            let d = i as f64 * STEP - MARGIN;
+            let plain = crate::seoul::trunk::on_trunk(&c.track.trunks, d).map_or(own, |(on, k)| on.warp(d).eased(k));
+            // 0과 -0도 가른다.
+            assert_eq!(format!("{w:?}"), format!("{plain:?}"), "{} {d}", c.line.code);
+            moved += usize::from(w.moves());
+        }
+        // 승강장 끝선을 다시 재게 한다.
+        let mut bare = (*c.track).clone();
+        bare.stops.iter_mut().for_each(|s| s.edge = None);
+        let c = c.again(Arc::new(bare));
+        assert_eq!(c.stations.len(), c.track.stops.len());
+        for (i, (st, s)) in c.stations.iter().zip(&c.track.stops).enumerate() {
+            let edge = c.platform_edge(s, st.half);
+            assert_eq!((st.index, st.d, st.edge.to_bits()), (i, s.d, edge.to_bits()), "{} {}", c.line.code, st.stop.name);
+        }
+    }
+    assert!(moved > 0, "옮기는 자리가 없음");
 }

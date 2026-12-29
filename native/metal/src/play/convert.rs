@@ -166,6 +166,7 @@ pub fn preferences(p: &Prefs) -> Preferences {
         quality: [Quality::Auto, Quality::High, Quality::Medium, Quality::Low].into_iter().find(|q| q.key() == p.quality).unwrap_or_default(),
         shade: p.shade,
         soft_shadows: p.soft_shadows,
+        floor_mirror: p.floor_mirror,
         light: match &*p.light {
             "day" => Some(LightMode::Day),
             "dusk" => Some(LightMode::Dusk),

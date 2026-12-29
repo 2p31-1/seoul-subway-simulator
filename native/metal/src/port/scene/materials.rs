@@ -1,7 +1,8 @@
 //! src/scene/materials.ts. The table itself is `material::Surfaces`.
 use crate::canvas::{Gradient, Pen, canvas_map, css, hex};
-use crate::geom::{color, rgb, v2};
+use crate::geom::{Color, color, rgb, v2};
 use crate::js;
+use crate::lines::{mix, smoothstep};
 use crate::material::{Blending, Mat, Material, Param, Program, Surfaces, WEB_LOOK, mat};
 use crate::scene::concrete_weathering::cast_finish;
 use crate::scene::geometry::random;
@@ -16,6 +17,116 @@ pub enum LightMode {
     Dusk,
     Night,
 }
+/// 낮과 저녁, 저녁과 밤이 갈리는 해의 높이(도).
+const EVENING: f64 = 6.;
+const NIGHT: f64 = -5.;
+/// 두 경계의 위아래로 이만큼(도)은 앞뒤의 빛을 섞는다. 서울의 해는 이 1도를 5분에서 6분 10초에 지난다. 때는 1분마다
+/// 바뀌므로 반쪽이 해가 1분에 가는 0.2도보다 넓어야 섞는 동안에 바뀐다.
+const TURNING: f64 = 0.5;
+
+/// 낮과 저녁, 저녁과 밤 사이를 넘어가는 중. `from`이 늘 더 밝은 쪽이라 새벽에는 `share`가 1에서 0으로 간다.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Turn {
+    pub from: LightMode,
+    pub to: LightMode,
+    /// `to`의 몫.
+    pub share: f64,
+}
+/// 시각만으로 정해져, 같은 시각의 그림은 앞에 무엇을 보았든 같다. 빛을 직접 고르면 없다.
+pub fn turning(choice: Option<LightMode>, time: f64) -> Option<Turn> {
+    if WEB_LOOK || choice.is_some() {
+        return None;
+    }
+    let height = sun_height(time);
+    [(EVENING, LightMode::Day, LightMode::Dusk), (NIGHT, LightMode::Dusk, LightMode::Night)]
+        .into_iter()
+        .find(|(edge, ..)| js::abs(height - edge) < TURNING)
+        .map(|(edge, from, to)| Turn { from, to, share: 1. - smoothstep(edge - TURNING, edge + TURNING, height) })
+}
+/// 해가 진 뒤 하늘이 저녁에서 밤으로 가는 높이(도). 창과 가로등, 도시의 칸은 전처럼 `NIGHT`에서 바뀐다. 모두 추정이다.
+const TWILIGHT: [f64; 2] = [0., -12.];
+/// 밤하늘이 저녁 하늘의 몇 배로 보이는지. 그림의 밝기와 세기, 노출을 곱해 셈했다.
+const DARKEST: f64 = 0.09;
+/// 하늘과 거기서 오는 빛이 넘어가는 중. 낮과 저녁 사이는 `turning`과 같고, 저녁과 밤 사이는 `TWILIGHT` 내내다.
+pub fn sky_turn(choice: Option<LightMode>, time: f64) -> Option<Turn> {
+    if WEB_LOOK || choice.is_some() {
+        return None;
+    }
+    let height = sun_height(time);
+    if height < TWILIGHT[0] && height > TWILIGHT[1] {
+        return Some(Turn { from: LightMode::Dusk, to: LightMode::Night, share: nightfall(height) });
+    }
+    turning(None, time).filter(|t| t.from == LightMode::Day)
+}
+/// 해가 이 높이(도)에 있을 때 하늘에 든 밤의 몫. 하늘의 밝기가 같은 비율로 줄어 눈에 고르게 어두워지고, -6도에
+/// 저녁의 0.3배다. 재질을 프레임마다 고치지 않게 계단으로 준다. 한 계단은 해가 가장 빨리 어두워질 때도 1초쯤이다.
+pub fn nightfall(height: f64) -> f64 {
+    let way = 1. - smoothstep(TWILIGHT[1], TWILIGHT[0], height);
+    ((1. - js::pow(DARKEST, way)) / (1. - DARKEST) * 2048.).round() / 2048.
+}
+/// 밤의 몫이 `share`인 저녁의 하늘과 안개에 곱하는 색. 노을은 푸른 회색을 거쳐 짙은 파랑이 된다. 밝기는 바꾸지 않는다.
+pub fn blue_hour(share: f64) -> Color {
+    let k = share * share;
+    rgb(mix(1., 0.7, k), mix(1., 1.04, k), mix(1., 1.487, k))
+}
+/// 밤의 몫이 `share`일 때 눈에 보이는 밝기로 밤까지 온 길, 0에서 1. -6도에 0.5, -10도에 0.93이다.
+fn night_way(share: f64) -> f64 {
+    js::log(1. - (1. - DARKEST) * share) / js::log(DARKEST)
+}
+/// 저녁의 하늘에서 제 색을 잃고 `blue_hour`의 파랑이 된 몫. 지평선과 높이 12도 위의 것이다. 붉은빛은 위에서 먼저
+/// 사라져 -6도쯤부터 지평선으로 좁아지고, -11도에는 거의 없다. 모두 추정이다.
+pub fn afterglow_lost(share: f64) -> [f64; 2] {
+    let way = night_way(share);
+    [way * way * way * way, smoothstep(0.15, 0.85, way)]
+}
+/// 하늘을 따르는 단색(안개, 구름, 물)을 저녁의 `from`에서 밤의 `to`로 옮긴다. 밝기는 `share`만큼, 색은 지평선의 하늘처럼
+/// 파래졌다가 하늘의 그림이 바뀔 무렵(-10도부터) 밤의 색이 된다. `part`는 이렇게 할 몫이고, 0이면 고르게 섞기만 한다.
+pub fn into_night(from: Color, to: Color, share: f64, part: f64) -> Color {
+    let bright = |c: Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    let mut plain = from;
+    plain.lerp(to, share);
+    let blue = blue_hour(share);
+    let mut own = from;
+    own.multiply(blue);
+    let (a, b) = (bright(own), bright(to));
+    if part <= 0. || a <= 0. || b <= 0. {
+        return plain;
+    }
+    let mut night = to;
+    night.multiply_scalar(1. / b);
+    own.multiply_scalar(1. / a).lerp(blue, afterglow_lost(share)[0]);
+    own.lerp(night, smoothstep(0.93, 1., night_way(share))).multiply_scalar(mix(a, b, share));
+    plain.lerp(own, part);
+    plain
+}
+/// 때마다 정한 값. 넘어가는 동안은 그 사이다.
+pub fn by_light(turn: Option<Turn>, day: LightMode, value: impl Fn(LightMode) -> f64) -> f64 {
+    turn.map_or_else(|| value(day), |t| mix(value(t.from), value(t.to), t.share))
+}
+/// 해가 이 높이(도)에 있을 때 저녁의 빛에 남은 낮의 몫. 낮과 섞기 시작하는 6.5도에서 1이고, 밤과 섞기 시작하는 -4.5도에서
+/// 0이라 밤은 전과 같다. 눈에 보이는 밝기가 고르게 줄도록 굽혔다(추정). 재질을 프레임마다 고치지 않게 계단으로 준다.
+pub fn daylight_left(height: f64) -> f64 {
+    if WEB_LOOK {
+        return 0.;
+    }
+    let (low, high) = (NIGHT + TURNING, EVENING + TURNING);
+    (js::pow(((height - low) / (high - low)).clamp(0., 1.), 1.2) * 512.).round() / 512.
+}
+/// `by_light`와 같되, 저녁의 값에 낮의 값을 `left`만큼 남긴다.
+pub fn by_sun(turn: Option<Turn>, day: LightMode, left: f64, value: impl Fn(LightMode) -> f64) -> f64 {
+    by_light(turn, day, |mode| match mode {
+        LightMode::Dusk if left > 0. => mix(value(mode), value(LightMode::Day), left),
+        _ => value(mode),
+    })
+}
+/// 바깥이 얼마나 어두운지. 승강장의 등이 사람을 비추는 몫과 신호등의 먼 빛이 쓴다.
+pub fn darkness(mode: LightMode) -> f64 {
+    match mode {
+        LightMode::Day => 0.,
+        LightMode::Dusk => 0.5,
+        LightMode::Night => 1.,
+    }
+}
 /// `lightingMode`: `choice` is None for 'real'. `time` is in milliseconds.
 pub fn lighting_mode(choice: Option<LightMode>, time: f64) -> LightMode {
     if let Some(choice) = choice {
@@ -25,8 +136,8 @@ pub fn lighting_mode(choice: Option<LightMode>, time: f64) -> LightMode {
     if !WEB_LOOK {
         // 서울의 가로등은 해가 진 뒤 곧 켜진다. 해가 6도 아래로 내려오면 저녁, 지평선 밑 5도를 지나면 밤이다.
         return match sun_height(time) {
-            h if h > 6. => LightMode::Day,
-            h if h > -5. => LightMode::Dusk,
+            h if h > EVENING => LightMode::Day,
+            h if h > NIGHT => LightMode::Dusk,
             _ => LightMode::Night,
         };
     }
@@ -44,7 +155,7 @@ pub fn lighting_mode(choice: Option<LightMode>, time: f64) -> LightMode {
 }
 /// 서울(북위 37.55도, 동경 127도)에서 본 해의 높이. 도로 센다. `time`은 1970년부터의 밀리초다.
 /// 적위와 균시차의 어림식이라 0.5도쯤 틀릴 수 있다. 대기의 굴절은 넣지 않는다.
-fn sun_height(time: f64) -> f64 {
+pub fn sun_height(time: f64) -> f64 {
     let days = time / 86400000.;
     // 2000년 1월 1일부터 센 한 해의 몇 분의 몇.
     let year = (days - 10957.) / 365.2425;
@@ -365,6 +476,8 @@ impl Surfaces {
             kit.edit(Mat::RAIL_WEB, vertex, |m| m.program = Some(Program("oxidised-rail")));
         }
         kit.set("column", standard(0.83, 0.));
+        kit.set("cast-pier", standard(0.78, 0.));
+        kit.set("ironwork", standard(0.34, 0.19));
         cast_finish(&kit, Mat::SEOUL_PIER);
         cast_finish(&kit, Mat::CAST_PANEL);
         for (key, amount) in [
@@ -374,6 +487,8 @@ impl Surfaces {
             (Mat::PAINT, 0.085),
             (Mat::CHROME, 0.051),
             (Mat::COLUMN, 0.38),
+            (Mat::PIER, 0.3),
+            (Mat::IRON, 0.085),
         ] {
             kit.edit(key, false, |m| {
                 m.program = Some(Program("built-surface-v1"));
@@ -425,5 +540,170 @@ mod daylight {
             assert_eq!(lighting_mode(None, time), mode, "{day} {hour}:{minute}");
         }
         assert_eq!(lighting_mode(Some(Night), june + 43200000.), Night);
+    }
+
+    /// 바깥의 어둠은 낮에 0, 한밤에 1이고 그 사이는 어두워지기만 하며 10초에 100분의 5를 넘게 뛰지 않는다.
+    #[test]
+    fn darkness_falls_without_a_jump() {
+        if WEB_LOOK {
+            return;
+        }
+        // 2026년 3월 20일 0시(한국 표준시)부터 센 초.
+        let at = |second: u32| {
+            let time = 1773932400000. + f64::from(second) * 1000.;
+            by_sun(turning(None, time), lighting_mode(None, time), daylight_left(sun_height(time)), darkness)
+        };
+        assert!(js::abs(at(43200)) < 1e-9 && js::abs(at(86000) - 1.) < 1e-9);
+        for second in (43200..86000).step_by(10) {
+            let step = at(second + 10) - at(second);
+            assert!((-1e-9..0.05).contains(&step), "{second}: {step}");
+        }
+    }
+
+    /// 하루에 네 번, 5분에서 6분 남짓만 섞는다. 그 양 끝에서는 섞지 않은 때와 같고, 사이에서 튀지 않는다.
+    #[test]
+    fn the_light_turns_slowly_and_only_at_the_edges() {
+        if WEB_LOOK {
+            return;
+        }
+        let value = |m| match m {
+            LightMode::Day => 0.,
+            LightMode::Dusk => 1.,
+            LightMode::Night => 2.,
+        };
+        let at = |time: f64| by_light(turning(None, time), lighting_mode(None, time), value);
+        // 2026년 3월 20일, 6월 15일, 12월 15일 0시(한국 표준시).
+        for midnight in [1773932400000., 1781449200000., 1797260400000.] {
+            let (mut runs, mut long, mut last) = (vec![], 0, at(midnight));
+            for second in 1..86400 {
+                let time = midnight + f64::from(second) * 1000.;
+                let now = at(time);
+                assert!(js::abs(now - last) < 0.006, "{midnight} {second}: {last} {now}");
+                last = now;
+                match turning(None, time) {
+                    Some(t) => {
+                        assert!((0. ..=1.).contains(&t.share));
+                        assert!([t.from, t.to].contains(&lighting_mode(None, time)));
+                        long += 1;
+                    }
+                    None if long > 0 => runs.push(std::mem::take(&mut long)),
+                    None => {}
+                }
+            }
+            assert_eq!(runs.len(), 4, "{midnight}");
+            assert!(runs.iter().all(|s| (290..=380).contains(s)), "{midnight}: {runs:?}");
+        }
+        // 6월 15일 19시 15분. 고른 빛은 그대로다.
+        let dusk = 1781449200000. + (19. * 60. + 15.) * 60000.;
+        assert!(turning(None, dusk).is_some());
+        assert_eq!(turning(Some(LightMode::Dusk), dusk), None);
+    }
+
+    /// 하늘은 0도에서 -12도까지 이어져 어두워지고, 그 밖에서는 `turning`의 낮과 저녁 사이만 남는다. 칸과 등이 바뀌는 때는
+    /// 언제나 이 안에 있다.
+    #[test]
+    fn the_sky_darkens_until_twelve_degrees_below() {
+        if WEB_LOOK {
+            return;
+        }
+        let near = |a: f64, b: f64| js::abs(a - b) < 1e-9;
+        assert!(near(nightfall(0.), 0.) && near(nightfall(6.), 0.) && near(nightfall(-12.), 1.) && near(nightfall(-40.), 1.));
+        // 보이는 하늘의 밝기.
+        let sky = |h: f64| mix(1., DARKEST, nightfall(h));
+        assert!(js::abs(sky(-6.) - 0.3) < 0.01, "{}", sky(-6.));
+        for k in 1..=1200 {
+            let (a, b) = (sky(-0.01 * f64::from(k - 1)), sky(-0.01 * f64::from(k)));
+            assert!(b <= a && a - b < 0.012 * a, "{k}: {a} {b}");
+        }
+        for midnight in [1773932400000., 1781449200000., 1797260400000.] {
+            let (mut long, mut last) = (0, 0.);
+            for second in 0..86400 {
+                let time = midnight + f64::from(second) * 1000.;
+                let (height, sky, lamps) = (sun_height(time), sky_turn(None, time), turning(None, time));
+                match sky {
+                    Some(t) if t.to == LightMode::Night => {
+                        assert!(height < 0. && height > -12. && near(t.share, nightfall(height)));
+                        assert!(last <= 0. || js::abs(t.share - last) < 0.002, "{midnight} {second}");
+                        (long, last) = (long + 1, t.share);
+                    }
+                    _ => {
+                        assert_eq!(sky, lamps);
+                        assert!(height >= 0. || lighting_mode(None, time) == LightMode::Night);
+                        last = 0.;
+                    }
+                }
+            }
+            // 저녁과 새벽을 더해 두 시간에서 두 시간 반이다.
+            assert!((7000..=9300).contains(&long), "{midnight}: {long}");
+        }
+        assert_eq!(sky_turn(Some(LightMode::Night), 1781449200000. + 73200e3), None);
+    }
+
+    /// 저녁의 색은 밝기를 두고 파래지기만 한다.
+    #[test]
+    fn the_evening_turns_blue_at_the_same_brightness() {
+        let c = blue_hour(0.);
+        assert!([c.r, c.g, c.b].iter().all(|v| js::abs(v - 1.) < 1e-9));
+        let mut last = 1.;
+        for k in 1..=100 {
+            let c = blue_hour(0.01 * f64::from(k));
+            assert!(js::abs(0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b - 1.) < 0.002, "{k}");
+            assert!(c.b / c.r > last && c.b / c.r < last + 0.04, "{k}");
+            last = c.b / c.r;
+        }
+    }
+
+    /// 붉은빛은 위에서 먼저 사라지고, 두 끝에서 이어진다. 안개와 물은 하늘과 함께 파래지되 밝기는 고르게 옮긴다.
+    #[test]
+    fn the_afterglow_sinks_to_the_horizon() {
+        let at = |h: f64| afterglow_lost(nightfall(h));
+        assert_eq!(at(0.), [0.; 2]);
+        assert!(at(-12.).iter().all(|v| js::abs(v - 1.) < 1e-9));
+        assert!(at(-4.)[1] < 0.15 && at(-6.)[0] < 0.1 && at(-6.)[1] > 0.4 && at(-8.)[0] < 0.4 && at(-11.)[0] > 0.9);
+        let bright = |c: Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+        let (dusk, night) = (rgb(0.45, 0.28, 0.25), rgb(0.009, 0.021, 0.045));
+        let red = |c: Color| c.r / bright(c);
+        let (mut last, mut before) = (at(0.), dusk);
+        for k in 1..=1200 {
+            let height = -0.01 * f64::from(k);
+            let (now, share) = (at(height), nightfall(height));
+            assert!((0..2).all(|i| now[i] >= last[i] && now[i] - last[i] < 0.01) && now[1] >= now[0] - 0.001, "{height}: {last:?} {now:?}");
+            let c = into_night(dusk, night, share, 1.);
+            let mut own = dusk;
+            let light = mix(bright(*own.multiply(blue_hour(share))), bright(night), share);
+            assert!(js::abs(bright(c) - light) < 0.003 * light, "{height}");
+            assert!(red(c) < red(before) + 1e-3 && red(before) - red(c) < 0.03, "{height}: {before:?} {c:?}");
+            (last, before) = (now, c);
+        }
+        assert!([before.r - night.r, before.g - night.g, before.b - night.b].iter().all(|v| js::abs(*v) < 1e-9));
+        // 굴속처럼 두 때의 색이 같으면 그대로다.
+        assert_eq!(format!("{:?}", into_night(night, night, 0.4, 0.)), format!("{night:?}"));
+    }
+
+    /// 낮의 몫은 6.5도에서 -4.5도까지 튀지 않고 줄고, 그 밖에서는 바뀌지 않는다. 낮과 밤의 값에는 닿지 않는다.
+    #[test]
+    fn the_day_lingers_into_the_evening() {
+        if WEB_LOOK {
+            return;
+        }
+        for (height, want) in [(60., 1.), (6.5, 1.), (-4.5, 0.), (-5., 0.), (-40., 0.)] {
+            assert!(js::abs(daylight_left(height) - want) < 1e-9, "{height}");
+        }
+        let mut last = daylight_left(6.5);
+        for k in 1..=1100 {
+            let now = daylight_left(6.5 - 0.01 * f64::from(k));
+            assert!(now <= last && last - now < 0.004, "{k}: {last} {now}");
+            last = now;
+        }
+        assert!(daylight_left(5.) > 0.75 && daylight_left(-3.) < 0.15);
+        let value = |m| match m {
+            LightMode::Day => 1.,
+            LightMode::Dusk => 0.4,
+            LightMode::Night => 0.1,
+        };
+        for (mode, want) in [(LightMode::Day, 1.), (LightMode::Dusk, 0.7), (LightMode::Night, 0.1)] {
+            assert!(js::abs(by_sun(None, mode, 0.5, value) - want) < 1e-9, "{mode:?}");
+            assert!(js::abs(by_sun(None, mode, 0., value) - value(mode)) < 1e-9, "{mode:?}");
+        }
     }
 }

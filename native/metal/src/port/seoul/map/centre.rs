@@ -121,12 +121,22 @@ const REACH: f64 = 200.;
 impl Beside {
     pub fn of(c: &Course, road: &Centre) -> Self {
         let marks: Vec<(f64, Spot)> = js::through(0., road.length(), LOOK).map(|s| (s, road.at(s))).collect();
+        // 가장 가까운 점까지의 어림(제곱)과, 그 점이 옆 선로로 볼 만큼 가까우면 그 거리.
         let nearest = |x: f64, z: f64| {
             let far = |p: &Spot| js::hypot(&[p.x - x, p.z - z]);
-            marks.iter().min_by(|a, b| far(&a.1).total_cmp(&far(&b.1))).filter(|m| far(&m.1) < REACH + LOOK).map(|m| m.0)
+            // 노선마다 수백만 번 재므로 제곱으로 먼저 거른다. 반올림으로 차례가 바뀔 만큼 가까운 것만 거리로 견주어 고르는 것은 같다.
+            let square = |p: &Spot| (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z);
+            let least = marks.iter().map(|m| square(&m.1)).fold(f64::INFINITY, f64::min);
+            if least > (REACH + LOOK) * (REACH + LOOK) * (1. + 1e-9) {
+                return (least, None);
+            }
+            let close = marks.iter().filter(|m| square(&m.1) <= least * (1. + 1e-9));
+            (least, close.min_by(|a, b| far(&a.1).total_cmp(&far(&b.1))).filter(|m| far(&m.1) < REACH + LOOK).map(|m| m.0))
         };
         let mut out: Vec<Part> = vec![];
         let mut last: Option<f64> = None;
+        // 마지막으로 훑은 자리와 거기서 가장 가까운 점까지의 거리. 그만큼 다가가기 전에는 다시 훑지 않아도 답이 없다.
+        let mut away: Option<([f64; 2], f64)> = None;
         // 종점의 승강장은 선형의 두 끝 밖까지 이어진다.
         const OUT: f64 = 300.;
         let count = ((c.length + 2. * OUT) / PITCH) as usize;
@@ -137,7 +147,18 @@ impl Beside {
             }
             let p = c.frame(d);
             // 상행의 선형에서 재면 중심선을 거꾸로 따라간다.
-            let guess = last.or_else(|| nearest(p.x, p.z));
+            let guess = last.or_else(|| {
+                if let Some(([x, z], far)) = away {
+                    let gone = ((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z)).sqrt();
+                    // 1 m는 반올림의 여유다.
+                    if gone + REACH + LOOK + 1. < far {
+                        return None;
+                    }
+                }
+                let (least, found) = nearest(p.x, p.z);
+                away = Some(([p.x, p.z], least.sqrt()));
+                found
+            });
             let found = guess.and_then(|s| across(road, s, [p.x, p.z], [p.dx, p.dz]));
             let Some((s, x)) = found else {
                 last = None;

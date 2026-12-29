@@ -1,4 +1,6 @@
 //! src/scene. One file per web module, named in snake case.
+pub mod evening_glow;
+pub mod evening_lights;
 pub mod exit_seen;
 pub mod exit_shape;
 pub mod acoustic_wall;
@@ -236,6 +238,7 @@ pub mod seoul_landmarks;
 pub mod seoul_roads;
 pub mod lamp_pools;
 pub mod seoul_tunnel;
+pub mod shop_hours;
 pub mod shop_map;
 pub mod shopfronts;
 pub mod sidetrack_support;

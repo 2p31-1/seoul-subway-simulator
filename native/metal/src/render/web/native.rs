@@ -8,7 +8,7 @@ use super::{
     gpu::Map,
     material::{Material, kind_name, program_key},
     photos::Photos,
-    program,
+    program, rays,
     scene::{COACH, COMMON, Geometry, Indices, Instances, Placed, Renderer, Stream, Texture, clusters},
     scn::{self, Kind},
     texture::{self, Look},
@@ -18,6 +18,8 @@ use seoul_port::{
     geom::{self, Extra, ExtraData, Matrix4, Sphere},
     material::{Change, Mat, Surfaces, mat},
     model::{CoachGeometry, CoachVertex, Instance, LateTextures, Model, ModelId, Range, SceneSink, Shape, Topology},
+    scene::open_concrete::skyward,
+    stages,
     texture as port,
 };
 use std::{
@@ -35,6 +37,9 @@ const REFLECTED: &str = "reflectedCity";
 
 const _: () = assert!(size_of::<Instance>() == size_of::<Placed>() && size_of::<CoachVertex>() == 40);
 
+/// 인스턴스와 객차 정점의 쓰임. 고쳐 쓰기 전에 앞 장의 것을 옮겨 가고, 광선을 켤 때 되읽는다.
+const PLACES: g::BufferUsages = g::BufferUsages::VERTEX.union(g::BufferUsages::COPY_DST).union(g::BufferUsages::COPY_SRC);
+
 /// 셰이더의 `#define`.
 type Defines = BTreeMap<String, serde_json::Value>;
 
@@ -45,6 +50,8 @@ struct Node {
     visible: bool,
     /// 위쪽 마디까지 모두 보이는지.
     shown: bool,
+    /// 마지막으로 받은 `set_node_shade`.
+    shade: u8,
 }
 
 struct Part {
@@ -122,6 +129,8 @@ struct Surface {
 struct Solid {
     id: u32,
     users: usize,
+    /// 차체의 갈라 모은 색인에서 바깥 면이 시작하는 자리. 바깥 면이 없으면 None.
+    outside: Option<u32>,
     _pin: Weak<dyn Any + Send + Sync>,
 }
 
@@ -215,6 +224,9 @@ impl Renderer {
     /// 장면의 재질표를 잇는다. 이후의 변경은 [`Self::render`]가 프레임마다 읽는다.
     pub fn surfaces(&mut self, kit: Arc<Surfaces>) {
         self.clear_models();
+        if let Some(moves) = &mut self.moves {
+            moves.forget();
+        }
         self.native.kit = Some(kit);
         (self.native.seen, self.native.swept) = (0, 0);
         self.prepare_frames();
@@ -256,7 +268,9 @@ impl Renderer {
 
     /// 큐브로 둔 하늘을 평면으로 되돌리려고 다시 푼다. 다 풀면 [`Self::fold`]가 바꾼다.
     pub(super) fn fold_panorama(&mut self, id: u32) {
-        self.native.folding.insert(id);
+        if !self.native.folding.insert(id) {
+            return;
+        }
         let (_, path) = PANORAMAS.into_iter().find(|p| p.0 == id).expect("파노라마");
         self.photos().request(path);
     }
@@ -291,6 +305,12 @@ impl Renderer {
         })
     }
 
+    /// 광선을 쓰는 기기에서는 가속 구조도 이 버퍼에서 만든다.
+    fn mesh_buffer(&self, data: &[u8], usage: g::BufferUsages) -> g::Buffer {
+        let more = if rays::supported(&self.gpu.device) { g::BufferUsages::BLAS_INPUT } else { g::BufferUsages::empty() };
+        self.buffer(data, usage | more)
+    }
+
     /// 색인이 작은 형상은 두 바이트로 올린다. Metal은 가장 큰 값(0xFFFF)을 도형을 끊는 표시로 읽는다. 이어 붙인 형상도 색인은 저마다 0부터 센다.
     fn indices(&self, list: &[u32]) -> Indices {
         let short: Option<Vec<u16>> = list.iter().map(|i| u16::try_from(*i).ok().filter(|i| *i < u16::MAX)).collect();
@@ -298,7 +318,7 @@ impl Renderer {
             Some(short) => (bytemuck::cast_slice(short), g::IndexFormat::Uint16),
             None => (bytemuck::cast_slice(list), g::IndexFormat::Uint32),
         };
-        Indices { buffer: self.buffer(data, g::BufferUsages::INDEX), format, first: 0, count: list.len() as u32 }
+        Indices { buffer: self.mesh_buffer(data, g::BufferUsages::INDEX), format, first: 0, count: list.len() as u32 }
     }
 
     fn stream(&self, e: &Extra, instanced: bool) -> (String, Stream) {
@@ -320,7 +340,7 @@ impl Renderer {
         let (woven, base, index) = match place {
             Some(p) => (p.vertices.0.clone(), p.vertices.1, Indices { first: p.indices.1, count, ..p.indices.0.clone() }),
             None => (
-                self.buffer(bytemuck::cast_slice(&s.vertices), g::BufferUsages::VERTEX),
+                self.mesh_buffer(bytemuck::cast_slice(&s.vertices), g::BufferUsages::VERTEX),
                 0,
                 self.indices(&s.indices),
             ),
@@ -348,16 +368,21 @@ impl Renderer {
         }
     }
 
-    /// 객차는 양자화한 정점을 그대로 올린다.
-    fn coach(&self, s: &CoachGeometry) -> Geometry {
+    /// 객차는 양자화한 정점을 그대로 올린다. 안팎을 가른 차례 `split`은 원래 색인의 뒤에 두고 개수에 넣지 않으므로,
+    /// 그것을 찾지 않는 그리기와 그림자와 광선은 원래의 차례 그대로다.
+    fn coach(&self, s: &CoachGeometry, split: Option<&[u32]>) -> Geometry {
+        let index = match split {
+            Some(split) => Indices { count: s.indices.len() as u32, ..self.indices(&[&s.indices[..], split].concat()) },
+            None => self.indices(&s.indices),
+        };
         let names = [("position", 3), ("uv", 2), ("normal", 3), ("color", 3), ("railFinish", 4), ("railSlide", 2)];
         Geometry {
-            woven: self.buffer(bytemuck::cast_slice(&s.vertices), g::BufferUsages::VERTEX | g::BufferUsages::COPY_DST),
+            woven: self.mesh_buffer(bytemuck::cast_slice(&s.vertices), PLACES),
             layout: &COACH,
             base: 0,
             attributes: names.into_iter().map(|(n, c)| (n.into(), c)).collect(),
             streams: HashMap::new(),
-            index: Some(self.indices(&s.indices)),
+            index: Some(index),
             vertices: s.vertices.len() as u32,
             range: (0, None),
             instances: None,
@@ -705,6 +730,7 @@ impl Renderer {
     /// 지금 아무것도 쓰지 않는 재질과 그 텍스처를 놓는다. 다음에 쓰면 다시 올린다. 메모리가 모자랄 때만
     /// 부른다: 역마다 같은 재질을 다시 올리는 일이 더 든다.
     pub fn spare(&mut self) {
+        self.starve();
         self.drop_unused(|_| true);
         self.sweep_pictures();
     }
@@ -803,6 +829,7 @@ impl SceneSink for Renderer {
     }
 
     fn insert(&mut self, model: Model) -> ModelId {
+        let _span = stages::during(stages::Stage::Upload);
         self.sync_surfaces();
         let address = |s: &Shape| match s {
             Shape::Standard(g) => Arc::as_ptr(g) as usize,
@@ -829,9 +856,9 @@ impl SceneSink for Renderer {
             }
             instances.extend_from_slice(&d.instances);
         }
-        let vertices = self.buffer(bytemuck::cast_slice(&vertices), g::BufferUsages::VERTEX);
+        let vertices = self.mesh_buffer(bytemuck::cast_slice(&vertices), g::BufferUsages::VERTEX);
         let indices = self.indices(&indices);
-        let shared = self.buffer(bytemuck::cast_slice(&instances), g::BufferUsages::VERTEX | g::BufferUsages::COPY_DST);
+        let shared = self.buffer(bytemuck::cast_slice(&instances), PLACES);
 
         let nodes = model.nodes.iter().map(|n| Node {
             parent: n.parent,
@@ -839,27 +866,36 @@ impl SceneSink for Renderer {
             world: DMat4::IDENTITY,
             visible: n.visible,
             shown: true,
+            shade: 0,
         });
         let mut placement = Placement { nodes: nodes.collect(), parts: vec![] };
         placement.refresh(0);
         let mut first = 0;
         for d in model.draws {
             let key = address(&d.shape);
-            let geometry = match self.native.shapes.get_mut(&key) {
+            let (geometry, outside) = match self.native.shapes.get_mut(&key) {
                 Some(s) => {
                     s.users += 1;
-                    s.id
+                    (s.id, s.outside)
                 }
                 None => {
                     let id = self.number();
                     let place = pooled.get(&key).map(|(v, i)| Slice { vertices: (&vertices, *v), indices: (&indices, *i) });
-                    let (made, pin): (_, Weak<dyn Any + Send + Sync>) = match &d.shape {
-                        Shape::Standard(s) => (self.solid(s, place), Arc::downgrade(&(s.clone() as Arc<dyn Any + Send + Sync>))),
-                        Shape::Coach(s) => (self.coach(s), Arc::downgrade(&(s.clone() as Arc<dyn Any + Send + Sync>))),
+                    let (made, outside, pin): (_, _, Weak<dyn Any + Send + Sync>) = match &d.shape {
+                        Shape::Standard(s) => (self.solid(s, place), None, Arc::downgrade(&(s.clone() as Arc<dyn Any + Send + Sync>))),
+                        Shape::Coach(s) => {
+                            let (indices, first) = s.parted();
+                            let outside = (first < indices.len()).then_some(first as u32);
+                            let split = outside.filter(|first| *first > 0).map(|_| &indices[..]);
+                            (self.coach(s, split), outside, Arc::downgrade(&(s.clone() as Arc<dyn Any + Send + Sync>)))
+                        }
                     };
+                    if let (Some(t), Shape::Coach(s)) = (&mut self.tracer, &d.shape) {
+                        t.board(id, &s.vertices);
+                    }
                     self.geometry.insert(id, made);
-                    self.native.shapes.insert(key, Solid { id, users: 1, _pin: pin });
-                    id
+                    self.native.shapes.insert(key, Solid { id, users: 1, outside, _pin: pin });
+                    (id, outside)
                 }
             };
             let material = (d.material, d.vertex_colors);
@@ -874,8 +910,7 @@ impl SceneSink for Renderer {
             if count > 0 {
                 let own = targets > 0 || !d.instance_extra.is_empty() || !d.poses.is_empty();
                 let (buffer, at) = if own {
-                    let usage = g::BufferUsages::VERTEX | g::BufferUsages::COPY_DST;
-                    (self.buffer(bytemuck::cast_slice(&d.instances), usage), 0)
+                    (self.buffer(bytemuck::cast_slice(&d.instances), PLACES), 0)
                 } else {
                     (shared.clone(), first)
                 };
@@ -883,6 +918,10 @@ impl SceneSink for Renderer {
                     let rows = Self::weights(&d.morph_weights, targets, relative);
                     texture::table(&self.gpu.device, &self.gpu.queue, [targets as u32 + 1, count, 1], g::TextureFormat::R32Float, &rows)
                 });
+                // 정점을 스스로 배치하거나 자세가 있는 것은 광선이 쓰지 않는다.
+                if let Some(t) = self.tracer.as_mut().filter(|_| !own && self.materials[&surface].kind != "ShaderMaterial") {
+                    t.place(id, bytemuck::cast_slice(&d.instances));
+                }
                 let record = Instances {
                     data: vec![],
                     buffer,
@@ -936,6 +975,11 @@ impl SceneSink for Renderer {
                 culled: d.culled,
                 morph: (count == 0 && targets > 0).then(|| d.morph_weights.iter().map(|v| *v as f64).collect()),
                 depth: shadow,
+                sheltered: model.sheltered && !skyward(d.material),
+                // 비치는 것은 차례가 그림을 바꾸므로 나누지 않는다.
+                outside: outside.filter(|_| !self.materials[&surface].transparent),
+                shade: 0,
+                night: d.night,
             };
             self.draws.insert(id, Arc::new(record));
             placement.parts.push(Part {
@@ -962,6 +1006,12 @@ impl SceneSink for Renderer {
         let kit = self.native.kit.clone();
         let (mut gone, mut posed, mut morphed) = (vec![], vec![], vec![]);
         for p in &model.parts {
+            if let Some(moves) = &mut self.moves {
+                moves.drop_draw(p.id);
+            }
+            if let Some(t) = &mut self.tracer {
+                t.forget(p.id);
+            }
             self.draws.remove(&p.id);
             if self.instances.remove(&p.id).is_some_and(|i| i.morph.is_some() || i.poses.is_some()) {
                 posed.push(p.id);
@@ -999,6 +1049,9 @@ impl SceneSink for Renderer {
         let dirty = m.refresh(node);
         for p in m.parts.iter().filter(|p| dirty[p.node]) {
             if let Some(d) = self.draws.get_mut(&p.id) {
+                if let Some(moves) = &mut self.moves {
+                    moves.worlds.entry(p.id).or_insert(d.world);
+                }
                 Arc::make_mut(d).world = m.nodes[p.node].world;
             }
         }
@@ -1010,6 +1063,20 @@ impl SceneSink for Renderer {
         {
             m.nodes[node].visible = visible;
             m.refresh(node);
+        }
+    }
+
+    fn set_node_shade(&mut self, id: ModelId, node: usize, share: f64) {
+        let shade = (share.clamp(0., 1.) * f64::from(scn::SHADES)).round() as u8;
+        let Some(m) = self.native.models.get_mut(&id.0).filter(|m| m.nodes[node].shade != shade) else {
+            return;
+        };
+        m.nodes[node].shade = shade;
+        let below = m.refresh(node);
+        for p in m.parts.iter().filter(|p| below[p.node]) {
+            if let Some(d) = self.draws.get_mut(&p.id).filter(|d| d.outside.is_some()) {
+                Arc::make_mut(d).shade = shade;
+            }
         }
     }
 
@@ -1029,18 +1096,31 @@ impl SceneSink for Renderer {
     }
 
     fn write_vertices(&mut self, id: ModelId, draw: usize, first: usize, vertices: &[CoachVertex]) {
-        let Some(shape) = self.part(id, draw).and_then(|id| self.draws.get(&id)).and_then(|d| self.geometry.get(&d.geometry)) else {
+        let geometry = self.part(id, draw).and_then(|id| self.draws.get(&id)).map(|d| d.geometry);
+        let Some((geometry, shape)) = geometry.and_then(|id| Some((id, self.geometry.get(&id)?))) else {
             return;
         };
+        if let Some(t) = &mut self.tracer {
+            t.stir(geometry);
+        }
         self.uploads.push(&shape.woven, (first * size_of::<CoachVertex>()) as u64, bytemuck::cast_slice(vertices));
     }
 
     fn write_instances(&mut self, id: ModelId, draw: usize, first: usize, instances: &[Instance]) {
-        let Some(i) = self.part(id, draw).and_then(|id| self.instances.get_mut(&id)) else {
+        let Some(part) = self.part(id, draw) else {
+            return;
+        };
+        let Some(i) = self.instances.get_mut(&part) else {
             return;
         };
         i.clusters.clear();
         assert!(first + instances.len() <= i.capacity as usize, "인스턴스가 처음 개수를 넘습니다.");
+        if let Some(moves) = &mut self.moves {
+            moves.keep(&self.gpu.device, &mut self.uploads, part, i);
+        }
+        if let Some(t) = &mut self.tracer {
+            t.move_to(part, first, bytemuck::cast_slice(instances));
+        }
         let at = (i.first as usize + first) * size_of::<Instance>();
         self.uploads.push(&i.buffer, at as u64, bytemuck::cast_slice(instances));
         if self.uploads.is_heavy() {
@@ -1049,7 +1129,22 @@ impl SceneSink for Renderer {
         }
     }
 
+    fn follows(&self) -> bool {
+        self.moves.is_some()
+    }
+
+    fn name_instances(&mut self, id: ModelId, draw: usize, who: &[u64]) {
+        let part = self.part(id, draw);
+        if let (Some(part), Some(moves)) = (part, &mut self.moves) {
+            moves.name(part, who);
+        }
+    }
+
     fn set_instance_count(&mut self, id: ModelId, draw: usize, count: usize) {
+        let part = self.part(id, draw).filter(|_| count == 0);
+        if let (Some(part), Some(moves)) = (part, &mut self.moves) {
+            moves.hide(part);
+        }
         if let Some(i) = self.part(id, draw).and_then(|id| self.instances.get_mut(&id)) {
             i.count = (count as u32).min(i.capacity);
         }

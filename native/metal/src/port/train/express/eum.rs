@@ -2869,6 +2869,7 @@ fn coach(stock: &Stock, car: Coach, index: usize, rows: Option<&CoachMesh>, ligh
     }
     roof(&body, stock, car, near);
     underside(&body, car, near);
+    body.outdoors();
     if let Some(seating) = rows {
         cabin(&body, &text, seating, stock, car, index);
         if stock.dragon {

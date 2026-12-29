@@ -191,7 +191,7 @@ pub fn croft_bay(b: &Batch, st: &Platform, from: f64, to: f64, left: f64, right:
                 }
                 continue;
             }
-            b.box_(Mat::BASE, d, x, (UNDER + f) / 2., size, h, size, pier);
+            b.box_(Mat::PIER, d, x, (UNDER + f) / 2., size, h, size, pier);
             b.box_(Mat::RUBBER, d, x, f + 0.09, size + 0.02, 0.18, size + 0.02, 0x2e2c2b);
             for y in js::upto(f + 0.75, UNDER - 0.2, 0.75) {
                 b.box_(Mat::BASE, d, x, y, size + 0.006, 0.012, size + 0.006, JOINT);

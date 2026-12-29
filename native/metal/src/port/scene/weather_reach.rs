@@ -349,7 +349,7 @@ mod tests {
                     let mut at = |ray: f64, weather: Weather| {
                         view.eye_distance = m.at + ray * m.out;
                         let motion = Motion { position: view.eye_distance - c.half_train, ..Motion::default() };
-                        let mut light = lights(&c, &all, &view, &motion, Lamps::default(), body.floor, LightMode::Day);
+                        let mut light = lights(&c, &all, &view, &motion, Lamps::default(), body.floor, LightMode::Day, 0_f64);
                         bare.set(powers(&light));
                         let mut effects = WeatherEffects::default();
                         let frame =

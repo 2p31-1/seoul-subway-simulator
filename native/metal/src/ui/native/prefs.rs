@@ -58,6 +58,24 @@ pub struct Prefs {
     pub shade: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub soft_shadows: Option<bool>,
+    /// Light spreads under the skin of people, red the farthest.
+    pub skin: bool,
+    /// The scene is drawn once more for its image in the floor of a station.
+    pub floor_mirror: bool,
+    /// Lights are brighter than white on displays which can show it.
+    pub hdr: bool,
+    /// The beam of the headlight shows in the air of tunnels, in fog and in rain.
+    pub shafts: bool,
+    /// What moves fast is smeared along its way.
+    pub motion_blur: bool,
+    /// A picture is made between every two drawn ones.
+    pub interpolate: bool,
+    /// off, quality or speed: how much smaller than the screen the scene is
+    /// drawn before it is enlarged. temporal: as small as quality, and put
+    /// together from several pictures.
+    pub upscale: String,
+    /// Shade in the gaps also by rays, on GPUs which are made for them.
+    pub rays: bool,
     /// auto, landscape or portrait: how a phone or a tablet turns the screen.
     pub turn: String,
     /// real, day, dusk or night
@@ -121,6 +139,14 @@ impl Default for Prefs {
             quality: "auto".into(),
             shade: None,
             soft_shadows: None,
+            skin: false,
+            floor_mirror: false,
+            hdr: false,
+            shafts: false,
+            motion_blur: false,
+            interpolate: false,
+            upscale: "off".into(),
+            rays: false,
             turn: TURNS[0].0.into(),
             light: "real".into(),
             assist: false,
@@ -164,6 +190,20 @@ pub const MANUAL: usize = LIGHTS.len() - 1;
 /// Ways of the lever: off and on for [`Prefs::pull_power`].
 pub const NOTCH_WAYS: [&str; 2] = ["기본", "반대"];
 pub const TURNS: [(&str, &str); 3] = [("auto", "자동"), ("landscape", "가로"), ("portrait", "세로")];
+pub const UPSCALES: [(&str, &str); 4] = [("off", "끔"), ("quality", "품질"), ("speed", "속도"), (TEMPORAL, "시간 방식")];
+/// The one of [`UPSCALES`] which not every GPU with the others can do.
+pub const TEMPORAL: &str = "temporal";
+/// Until the host has asked the GPU.
+pub const NO_UPSCALE: &str = "이 기기는 MetalFX를 지원하지 않습니다.";
+pub const NO_TEMPORAL: &str = "이 기기는 MetalFX의 시간 방식을 지원하지 않습니다.";
+/// The same for pictures between the drawn ones: the GPU cannot, or the system is too old.
+pub const NO_INTERPOLATION: &str = "이 기기는 MetalFX의 프레임 보간을 지원하지 않습니다.";
+pub const OLD_INTERPOLATION: &str = if cfg!(target_os = "ios") { "iOS 26 이상에서 쓸 수 있습니다." } else { "macOS 26 이상에서 쓸 수 있습니다." };
+/// The same for rays, and where only the system is too old.
+pub const NO_RAYS: &str = "이 기기는 하드웨어 레이트레이싱을 지원하지 않습니다.";
+pub const NO_RAYS_YET: &str = "iOS 18, macOS 15 이상에서 쓸 수 있습니다.";
+/// Why lights cannot be brighter than white, until the host has asked the display.
+pub const NO_HDR: &str = "이 화면은 HDR을 지원하지 않습니다.";
 pub const QUALITIES: [(&str, &str); 4] = [("auto", "자동"), ("high", "높음"), ("medium", "보통"), ("low", "낮음")];
 
 pub fn valid_time(s: &str) -> bool {
@@ -278,6 +318,13 @@ impl Prefs {
             Toggle::Captions => self.captions.get_or_insert(!voiced),
             Toggle::Shade => self.shade.get_or_insert(true),
             Toggle::SoftShadows => self.soft_shadows.get_or_insert(self.quality != "medium"),
+            Toggle::Skin => &mut self.skin,
+            Toggle::FloorMirror => &mut self.floor_mirror,
+            Toggle::Hdr => &mut self.hdr,
+            Toggle::Rays => &mut self.rays,
+            Toggle::Shafts => &mut self.shafts,
+            Toggle::MotionBlur => &mut self.motion_blur,
+            Toggle::Interpolate => &mut self.interpolate,
             Toggle::Terrain => &mut self.terrain,
             Toggle::Roads => &mut self.roads,
             Toggle::Cars => &mut self.cars,
@@ -305,6 +352,13 @@ impl Prefs {
         let all = [
             (Toggle::Shade, self.shade.unwrap_or(true)),
             (Toggle::SoftShadows, self.soft_shadows.unwrap_or(self.quality != "medium")),
+            (Toggle::Skin, self.skin),
+            (Toggle::FloorMirror, self.floor_mirror),
+            (Toggle::Hdr, self.hdr),
+            (Toggle::Rays, self.rays),
+            (Toggle::Shafts, self.shafts),
+            (Toggle::MotionBlur, self.motion_blur),
+            (Toggle::Interpolate, self.interpolate),
             (Toggle::Terrain, self.terrain),
             (Toggle::Roads, self.roads),
             (Toggle::Cars, self.cars),
@@ -336,6 +390,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn nothing_is_smeared_until_it_is_chosen() {
+        let has = |p: &Prefs| p.on(true).contains(&Toggle::MotionBlur);
+        let mut p = Prefs::read(r#"{"quality":"high"}"#);
+        assert!(!has(&p) && !has(&Prefs::default()));
+        p.toggle(Toggle::MotionBlur, true);
+        assert!(has(&Prefs::read(&p.write())));
+    }
+    #[test]
+    fn no_picture_is_put_between_until_it_is_chosen() {
+        let has = |p: &Prefs| p.on(true).contains(&Toggle::Interpolate);
+        let mut p = Prefs::read(r#"{"quality":"high","motionBlur":true}"#);
+        assert!(!has(&p) && !has(&Prefs::default()));
+        p.toggle(Toggle::Interpolate, true);
+        assert!(has(&Prefs::read(&p.write())));
+    }
+    #[test]
     fn effects_go_by_the_quality_until_they_are_chosen() {
         let has = |p: &Prefs| [Toggle::Shade, Toggle::SoftShadows].map(|t| p.on(true).contains(&t));
         let mut p = Prefs { quality: "medium".into(), ..Prefs::default() };
@@ -345,6 +415,48 @@ mod tests {
         p.toggle(Toggle::Shade, true);
         assert_eq!(has(&p), [false, true]);
         assert_eq!(has(&Prefs::default()), [true, true]);
+    }
+    #[test]
+    fn light_under_the_skin_is_off_until_it_is_chosen() {
+        let has = |p: &Prefs| p.on(true).contains(&Toggle::Skin);
+        let mut p = Prefs::read(r#"{"quality":"high"}"#);
+        assert!(!has(&p) && !has(&Prefs::default()));
+        p.toggle(Toggle::Skin, true);
+        assert!(has(&Prefs::read(&p.write())));
+    }
+    #[test]
+    fn floors_are_mirrored_only_once_it_is_chosen() {
+        let on = |p: &Prefs| p.on(true).contains(&Toggle::FloorMirror);
+        let mut p = Prefs::read(r#"{"quality":"high"}"#);
+        assert!(!on(&p) && !on(&Prefs::default()));
+        p.toggle(Toggle::FloorMirror, true);
+        assert!(on(&Prefs::read(&p.write())));
+    }
+    #[test]
+    fn beams_in_the_air_are_off_until_they_are_chosen() {
+        let has = |p: &Prefs| p.on(true).contains(&Toggle::Shafts);
+        let mut p = Prefs::read(r#"{"quality":"high","hdr":true}"#);
+        assert!(!has(&p) && !has(&Prefs::default()));
+        p.toggle(Toggle::Shafts, true);
+        assert!(has(&Prefs::read(&p.write())));
+        p.toggle(Toggle::Shafts, true);
+        assert!(!has(&p));
+    }
+    #[test]
+    fn pictures_are_not_enlarged_until_it_is_chosen() {
+        assert_eq!(Prefs::default().upscale, UPSCALES[0].0);
+        assert_eq!(Prefs::read(r#"{"quality":"high"}"#).upscale, "off");
+        for (value, _) in UPSCALES {
+            let p = Prefs { upscale: value.into(), ..Prefs::default() };
+            assert_eq!(Prefs::read(&p.write()).upscale, value);
+        }
+    }
+    #[test]
+    fn rays_stay_off_until_they_are_chosen() {
+        let mut p = Prefs::read("{}");
+        assert!(!p.rays && !p.on(true).contains(&Toggle::Rays));
+        p.toggle(Toggle::Rays, true);
+        assert!(Prefs::read(&p.write()).on(true).contains(&Toggle::Rays));
     }
     #[test]
     fn keeps_the_web_format() {

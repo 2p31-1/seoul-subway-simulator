@@ -8,7 +8,7 @@
 use super::town_parts::{Block, Pen, Spot, length, sides, turn};
 use crate::js;
 use crate::material::Mat;
-use crate::scene::materials::LightMode;
+use crate::scene::evening_glow::kindled;
 
 /// Centres of the two footprints, as in the common data.
 const EAST: Spot = [-4473., 990.];
@@ -67,8 +67,7 @@ impl<'a> Place<'a> {
         self.d.lid(&map, color, true, |_| y);
     }
     fn lamp(&self, u: f64, v: f64, y: f64) {
-        let lit = self.d.mode != LightMode::Day;
-        let (key, color) = if lit { (Mat::LIGHT, 0xffe9c4) } else { (Mat::PAINT, 0xf2efe6) };
+        let (key, color) = kindled(&self.d.b.kit, self.d.mode, (Mat::PAINT, 0xf2efe6), (Mat::LIGHT, 0xffe9c4));
         let r = 0.16;
         let [a, b, c, e] = [[-r, -r], [r, -r], [r, r], [-r, r]].map(|[i, j]| self.d.at(self.at([u + i, v + j]), y - 0.02));
         self.d.b.quad(key, a, b, c, e, color, 1.);
@@ -281,11 +280,10 @@ fn west(d: &Pen, _: &[Spot]) {
     }
     s.arcade(edge);
     // Perforated ceiling: pale strips lit from behind, ribs across (1400).
-    let lit = d.mode != LightMode::Day;
+    let (key, color) = kindled(&d.b.kit, d.mode, (Mat::PAINT, 0xe3e6e2), (Mat::LIGHT, 0xe9ede8));
     for u in js::upto(-53., 50., 5.2) {
         let wide = edge(u) - 3.4;
         for k in [0.2, 0.62] {
-            let (key, color) = if lit { (Mat::LIGHT, 0xe9ede8) } else { (Mat::PAINT, 0xe3e6e2) };
             let v = 0.4 + (wide - 0.4) * k;
             let w = (wide - 0.4) * 0.34;
             let [a, b, c, e] =

@@ -107,6 +107,7 @@ use crate::js;
 use crate::lines::{clamp, smoothstep};
 use crate::material::{KeyMap, Mat, Surfaces, mat, WEB_LOOK};
 use crate::model::Model;
+use crate::recent::{self, Road};
 use crate::seoul::seongsu::{ISLAND_PITCH, seongsu_cell, west, yard_cell};
 use crate::seoul::track_spacing::{loop_station, shared_route, spacing};
 use std::cell::RefCell;
@@ -216,7 +217,7 @@ pub fn siding_at(c: &Course, d: f64) -> f64 {
     if let Some((trunk, at)) = down_road(c, d) {
         return if lone_road(trunk.nearest(at)).is_some() && !up_aside(trunk, at) { siding_at(trunk, at) } else { gap_at(trunk, at) - far_siding_at(trunk, at) };
     }
-    trunk_siding(c, d, || fit_siding(c, d, own_siding(c, d)))
+    recent::road(c.id, Road::Siding, d, || trunk_siding(c, d, || fit_siding(c, d, own_siding(c, d))))
 }
 /// From the player's road to the one that lies along the platform of `st`. Not 0 for an
 /// express that goes past with the road of the locals between itself and the platform.
@@ -235,31 +236,35 @@ pub fn far_siding_at(c: &Course, d: f64) -> f64 {
     if let Some((trunk, at)) = down_road(c, d) {
         return gap_at(trunk, at) - siding_at(trunk, at);
     }
-    gap_at(c, d) - siding_at(c, d) + lopsided(c, d)
+    recent::road(c.id, Road::FarSiding, d, || {
+        let (gap, siding) = (gap_at(c, d), siding_at(c, d));
+        gap - siding + lopsided(c, d, gap, siding)
+    })
 }
 /// How much further the inner road of the trains back lies than the mirror
-/// image of the one out, on a reference course with four roads.
-fn lopsided(c: &Course, d: f64) -> f64 {
+/// image of the one out, on a reference course with four roads. `gap` and `siding` are
+/// those of this place, which every caller has measured already.
+fn lopsided(c: &Course, d: f64, gap: f64, siding: f64) -> f64 {
     if !crate::seoul::map::has_far(&c.line) {
         return 0.;
     }
     // Beside the trunk its own two roads are the inner ones.
     let own = || {
-        let even = gap_at(c, d) - fit_siding(c, d, own_siding(c, d));
+        let even = gap - fit_siding(c, d, own_siding(c, d));
         fit_far(c, d, even)
     };
     if let Some(far) = trunk_far(c, d, own) {
-        return far - (gap_at(c, d) - siding_at(c, d));
+        return far - (gap - siding);
     }
     if let Some((trunk, at, _)) = beside_view(c, d) {
-        return if trunk.track.lane.is_none() { lopsided(trunk, at) } else { 0. };
+        let own = trunk.track.lane.is_none() && crate::seoul::map::has_far(&trunk.line);
+        return if own { lopsided(trunk, at, gap_at(trunk, at), siding_at(trunk, at)) } else { 0. };
     }
-    let siding = siding_at(c, d);
     // The two refuge roads of the southern lines may end at different places.
     if siding == 0. && c.line.code.starts_with("K1") && !crate::seoul::map::l1::measured_loops(c, d) || lone_road(c.nearest(d)).is_some() {
         return 0.;
     }
-    let even = gap_at(c, d) - siding;
+    let even = gap - siding;
     fit_far(c, d, even) - even
 }
 fn own_siding(c: &Course, d: f64) -> f64 {
@@ -312,7 +317,7 @@ pub fn gap_at(c: &Course, d: f64) -> f64 {
     if let Some(lane) = &c.track.lane {
         return gap_at(&lane.course, lane.reference(d));
     }
-    trunk_gap(c, d, || fit_gap(c, d, own_gap(c, d)))
+    recent::road(c.id, Road::Gap, d, || trunk_gap(c, d, || fit_gap(c, d, own_gap(c, d))))
 }
 fn own_gap(c: &Course, d: f64) -> f64 {
     if let Some(gap) = mapped_gap(c, d) {
@@ -1805,7 +1810,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         let width = gap_at(c, (a + z) / 2.);
         for [x, s] in [[-2.42, -1.], [width + 2.42, 1.]] {
             b.sweep(Mat::STEEL, a, z, &[P(x - 0.52, -0.24), P(x - 0.52, -0.14), P(x + 0.52, -0.14), P(x + 0.52, -0.24)], 0x8c8984, 1., 3.2);
-            b.sweep(Mat::PAINT, a, z, &[P(x - 0.43, -0.84), P(x - 0.43, -0.44), P(x + 0.43, -0.44), P(x + 0.43, -0.84)], 0x828c90, 1., 3.2);
+            b.sweep(Mat::IRON, a, z, &[P(x - 0.43, -0.84), P(x - 0.43, -0.44), P(x + 0.43, -0.44), P(x + 0.43, -0.84)], 0x828c90, 1., 3.2);
             for y in [0.32, 0.7, 0.99] {
                 b.sweep(
                     Mat::STEEL,
@@ -1821,7 +1826,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             interval(a, z, 0.89, &mut |d, _| b.box_(Mat::RUBBER, d, x, -0.13, 1.04, 0.018, 0.015, 0x474342), 0.);
         }
         b.sweep(Mat::GRIME, a, z, &[P(1.47, -0.22), P(1.47, -0.12), P(width - 1.47, -0.12), P(width - 1.47, -0.22)], 0x938777, 1.18, 3.2);
-        interval(a, z, 2.575, &mut |d, _| b.box_(Mat::PAINT, d, width * 0.5, -0.613, width + 5.84, 0.569, 0.244, 0x778489), 0.);
+        interval(a, z, 2.575, &mut |d, _| b.box_(Mat::IRON, d, width * 0.5, -0.613, width + 5.84, 0.569, 0.244, 0x778489), 0.);
         return;
     }
     // From an open portal the rails climb through a concrete cutting before

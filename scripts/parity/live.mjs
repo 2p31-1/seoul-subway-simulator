@@ -29,14 +29,15 @@ export async function captureNative(pose,file){
 }
 
 // The app calls some settings by another name than the poses.
-const named=({soft,...rest}={})=>soft===undefined?rest:{...rest,softShadows:soft}
+const names={soft:'softShadows',mirror:'floorMirror',blur:'motionBlur'}
+const named=(prefs={})=>Object.fromEntries(Object.entries(prefs).map(([key,value])=>[names[key]??key,value]))
 const preferences=pose=>({muted:true,quality:'high',light:'real',time:pose.time,weather:pose.weather,shake:false,assist:false,
   terrain:true,roads:true,cars:true,passengers:true,fps:false,mouseLook:false,...named(pose.prefs)})
 
 async function play(pose,file,script){
   const list=file+'.play'
   await writeFile(list,[...script,'shot '+file].join('\n')+'\n')
-  const args=['--native','--mute',...(!pose.hud&&!pose.screen?['--hide-hud']:[]),'--size',pose.size.join('x'),'--wall',String(Date.parse(pose.date+'T12:00:00+09:00')),
+  const args=['--native','--mute',...(!pose.hud&&!pose.screen?['--hide-hud']:[]),...(pose.prefs?.rays?['--soft-rays']:[]),'--size',pose.size.join('x'),'--wall',String(Date.parse(pose.date+'T12:00:00+09:00')),
     '--prefs',JSON.stringify(preferences(pose)),'--play',list]
   try{
     const {stdout,stderr}=await run(binary,args,{timeout:600000,maxBuffer:1e7})

@@ -579,6 +579,12 @@ impl SceneSink for Tally<'_> {
     fn write_instances(&mut self, id: ModelId, draw: usize, first: usize, instances: &[Instance]) {
         self.time(3, |r| r.write_instances(id, draw, first, instances));
     }
+    fn follows(&self) -> bool {
+        self.0.follows()
+    }
+    fn name_instances(&mut self, id: ModelId, draw: usize, who: &[u64]) {
+        self.0.name_instances(id, draw, who);
+    }
     fn set_instance_count(&mut self, id: ModelId, draw: usize, count: usize) {
         self.0.set_instance_count(id, draw, count);
     }
@@ -785,7 +791,7 @@ fn pieces(s: &Setup, length: f64) -> Result<(), String> {
         };
         if let Some((x, z)) = towns.iter().find(|p| close(p)) {
             let near = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
-            jobs.push(("건물 칸", format!("{k:?}"), Box::new(move || (Part::Town(cityscape::Job::Tile(k, LightMode::Day, near)), Job::Plain))));
+            jobs.push(("건물 칸", format!("{k:?}"), Box::new(move || (Part::Town(cityscape::Job::Tile(k, LightMode::Day, near, None)), Job::Plain))));
         }
     }
     for (cell, x, z) in horizons {

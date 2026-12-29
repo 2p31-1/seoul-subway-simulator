@@ -1162,7 +1162,9 @@ fn cab(shell: &Shell, d: f64) {
     let number = label(0., 0., 256., 96.);
     if shell.near {
         shell.text.sticker(COATED, number, &|x, y| [d * x, y, d * 9.388], 0., 1.642, 0.61, 0.224);
+        m.outdoors();
         driver(shell, d);
+        m.indoors();
     }
     for s in SIDES {
         let sx = |x: f64| s * x;
@@ -1271,6 +1273,7 @@ fn cab(shell: &Shell, d: f64) {
 fn locomotive(near: bool, lights: Lights) -> Shapes {
     let shell = Shell { lights, ..Shell::new(near) };
     locomotive_shell(&shell);
+    shell.body.outdoors();
     shell.pack()
 }
 
@@ -1684,6 +1687,7 @@ fn gangway(shell: &Shell, d: f64, end: f64, width: f64, exposed: bool) {
 fn end_wall(near: bool, tail: bool, lights: Lights) -> Shapes {
     let shell = Shell { lights, ..Shell::new(near) };
     gangway(&shell, 1., END, 1.6, tail);
+    shell.body.outdoors();
     shell.pack()
 }
 
@@ -1997,6 +2001,7 @@ fn coach_shell(shell: &Shell) {
     gangway(shell, -1., END, 1.6, false);
     shell.body.box_(IRON, CAST, [0., 1.025, 0.], [3.093, 0.128, 20.98]);
     equipment(shell, 5.853);
+    shell.body.outdoors();
     if near {
         saloon(&shell.body, &shell.window, lights.information);
     }
