@@ -44,6 +44,7 @@ use super::off_road::{drawn_at, set_carriageways};
 use super::off_tracks::{ROOM, set_sidings};
 use super::riverside::{RiverCover, SeoulWater, water_level};
 use super::road_grade::{Grade, RoadGrade};
+use super::road_meet;
 use super::road_network::{Road, RoadId, RoadMap, RoadNetwork};
 use super::road_over::SideTracks;
 use super::road_walk::{self, WalkMap, Walks};
@@ -977,11 +978,17 @@ pub struct Ground {
     /// Holes for the stairs down from the street, by the tile of their middle.
     // 파내는 차례에 따라 땅의 삼각형이 달라지므로 칸의 순서대로 훑는다.
     wells: BTreeMap<Key, Vec<Pit>>,
+    /// `pits`와 `wells`의 구멍이 걸치는 칸. 구멍에서 먼 점은 구멍을 하나씩 살피지 않는다.
+    holes: KeyMap<Key, ()>,
     /// 땅을 오려 내고 따로 놓는 냇물.
     pub streams: Streams,
 }
 /// Tiles of `Ground::wells`.
 const WELL_TILE: f64 = 64.;
+/// `Ground::holes`의 칸(m). 한 칸은 8바이트다.
+fn hole_tile(v: f64) -> i32 {
+    (v / 32.).floor() as i32
+}
 /// 노선에서 이만큼 안에 있는 출구에만 계단 구멍을 낸다(m). 열차 둘레의 거리는 750 m까지만 그리므로 걸어서 멀리 나간
 /// 사람도 보게 넉넉히 잡은 값이다.
 const WELLS_REACH: f64 = 2000.;
@@ -989,13 +996,30 @@ impl Ground {
     pub fn new(course: &Arc<Course>, heights: &Arc<Heights>, water: &Arc<SeoulWater>, carve: Arc<Carve>) -> Self {
         let around = |&(i, j): &Key| (i * 4 - 1..=i * 4 + 4).flat_map(move |u| (j * 4 - 1..=j * 4 + 4).map(move |v| (u, v)));
         let blocks = heights.raster.keys().flat_map(around).map(|k| (k, OnceLock::new())).collect();
-        let mut out = Self { course: course.clone(), heights: heights.clone(), water: water.clone(), carve, blocks, pits: vec![], wells: BTreeMap::new(), streams: Streams::default() };
+        let mut out = Self { course: course.clone(), heights: heights.clone(), water: water.clone(), carve, blocks, pits: vec![], wells: BTreeMap::new(), holes: KeyMap::default(), streams: Streams::default() };
         let mut holes = pits(course, |x, z| out.ground(x, z));
         holes.extend(mouth_pits(course, &portals(course), |x, z| out.ground(x, z)));
+        holes.iter().for_each(|pit| out.mark_hole(pit.corners()));
         out.pits = holes;
         out
     }
+    /// `Pit::holds`가 참인 점에서 보면 네 변이 모두 같은 쪽으로 돌아 그 점을 한 바퀴 감싼다. 그래서 그런 점은 네 모서리를
+    /// 두른 네모 안에만 있다. 1 m는 반올림의 몫이다.
+    fn mark_hole(&mut self, corners: [[f64; 2]; 4]) {
+        let [across, along] = [0, 1].map(|k| {
+            let (low, high) = corners.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p[k]), b.max(p[k])));
+            hole_tile(low - 1.)..=hole_tile(high + 1.)
+        });
+        for i in across {
+            self.holes.extend(along.clone().map(|j| ((i, j), ())));
+        }
+    }
+    /// 이 점에 계단이나 열차를 위해 판 구멍이 있는가.
+    fn in_hole(&self, x: f64, z: f64) -> bool {
+        self.holes.contains_key(&(hole_tile(x), hole_tile(z))) && (self.pits.iter().any(|pit| pit.holds(x, z)) || self.in_well(x, z))
+    }
     fn add_well(&mut self, corners: [[f64; 2]; 4]) {
+        self.mark_hole(corners);
         let middle = [0, 1].map(|k| (corners.iter().map(|p| p[k]).sum::<f64>() / 4. / WELL_TILE).floor() as i32);
         self.wells.entry((middle[0], middle[1])).or_default().push(Pit::over(corners));
     }
@@ -1043,7 +1067,7 @@ impl Ground {
     /// Whether the terrain has a hole here, from a pit or as `excludeTunnel`
     /// cuts it.
     pub fn open(&self, x: f64, z: f64) -> bool {
-        if self.pits.iter().any(|pit| pit.holds(x, z)) || self.in_well(x, z) {
+        if self.in_hole(x, z) {
             return true;
         }
         let size = if self.course.closed_circuit() && on_hanyang_hill(x, z) { HILL_GRID } else { 32. };
@@ -1437,7 +1461,9 @@ impl SeoulLand {
         around.sort_unstable();
         around.dedup();
         let land = &*self;
-        around.par_iter().for_each(|cell| drop(land.walks(*cell)));
+        let levels = land.outer_levels(&around);
+        around.par_iter().for_each(|cell| drop(land.walks_by(*cell, &|id| land.outer_level(&levels, id))));
+        drop(levels);
         for e in exits {
             let Some(level) = subway_entrances::threshold_if(self, e, true) else { continue };
             let far = stair_pit::behind(e, level, &|x, z| self.surface.ground(x, z), &|x, z| self.pavement(x, z));
@@ -1561,18 +1587,46 @@ impl SeoulLand {
     }
     /// 한 칸의 도로에 딸린 보도. 처음 물을 때 셈한다.
     fn walks(&self, cell: Cell) -> Arc<Walks> {
-        let laid = |id: RoadId| {
-            let r = &self.roads[id];
-            if r.width < 6. || r.bridge || r.freeway || r.is_campus() || r.length() < 1. || self.grade.trenches.contains_key(&id) {
-                return false;
-            }
-            let grade = self.grade.profile(id);
-            let h = (grade.a + grade.b) * 0.5;
-            // `road_level` lifts a street without a ramp by 3.7 m at most.
-            let most = if r.lift == [0., 0.] { 3.8 } else { 3.25 };
-            !grade.blocked() && h - self.ground((r.x + r.u) * 0.5, (r.z + r.v) * 0.5) <= most
-        };
-        self.walks.at(&self.grade, cell, &laid)
+        self.walks_by(cell, &|id| self.grade.profile(id))
+    }
+    /// `level`은 `RoadGrade::profile`과 같은 답을 한다.
+    fn walks_by(&self, cell: Cell, level: &dyn Fn(RoadId) -> Grade) -> Arc<Walks> {
+        self.walks.at(&self.grade, cell, &|id| self.has_walk(id, level), level)
+    }
+    /// 땅에서 걸어 오를 수 있는 보도가 있는 도로인가.
+    fn has_walk(&self, id: RoadId, level: &dyn Fn(RoadId) -> Grade) -> bool {
+        let r = &self.roads[id];
+        if r.width < 6. || r.bridge || r.freeway || r.is_campus() || r.length() < 1. || self.grade.trenches.contains_key(&id) {
+            return false;
+        }
+        let grade = level(id);
+        let h = (grade.a + grade.b) * 0.5;
+        // `road_level` lifts a street without a ramp by 3.7 m at most.
+        let most = if r.lift == [0., 0.] { 3.8 } else { 3.25 };
+        !grade.blocked() && h - self.ground((r.x + r.u) * 0.5, (r.z + r.v) * 0.5) <= most
+    }
+    /// `around`의 보도를 셈하는 동안 물을 도로 가운데 `RoadGrade`가 풀어 두지 않은 것의 높이, 번호의 차례로.
+    /// 칸마다 이웃 여덟 칸의 도로를 함께 보므로 그때그때 셈하면 같은 도로를 여러 번 셈한다. `dig`가 끝나면 버린다.
+    /// 하나에 40바이트이고, 1호선에서는 많아도 44,343개라 1.8 MB를 넘지 않는다(셈).
+    fn outer_levels(&self, around: &[Cell]) -> Vec<(RoadId, Grade)> {
+        let grade = &*self.grade;
+        // 보도가 없는 칸은 이웃을 보지 않는다. 그 이웃의 도로는 풀지도 않는다.
+        let walked = around.par_iter().copied().filter(|cell| grade.roads.corrected(*cell).any(|id| self.has_walk(id, &|id| grade.profile(id))));
+        let mut wide: Vec<Cell> = walked.flat_map_iter(|(i, j)| (i - 1..=i + 1).flat_map(move |i| (j - 1..=j + 1).map(move |j| (i, j)))).collect();
+        wide.sort_unstable();
+        wide.dedup();
+        let asked = wide.par_iter().flat_map_iter(|cell| {
+            let outer = grade.roads.corrected(*cell).filter(move |id| road_meet::counts(&grade.roads[*id]) && grade.known(*id).is_none());
+            outer.map(move |id| (id, grade.profile(id)))
+        });
+        let mut levels: Vec<(RoadId, Grade)> = asked.collect();
+        levels.sort_unstable_by_key(|(id, _)| *id);
+        levels
+    }
+    /// `outer_levels`를 보고 답하는 `RoadGrade::profile`.
+    fn outer_level(&self, levels: &[(RoadId, Grade)], id: RoadId) -> Grade {
+        let listed = || levels.binary_search_by_key(&id, |(id, _)| *id).ok().map(|at| levels[at].1);
+        self.grade.known(id).or_else(listed).unwrap_or_else(|| self.grade.profile(id))
     }
     /// See `Land::pavement_edges`.
     fn edges(&self, [x0, z0, x1, z1]: [f64; 4]) -> Vec<SideTrack> {
@@ -2569,6 +2623,51 @@ pub(crate) mod tests {
             }
             assert!(found > 50, "{key}: {found}");
         }
+    }
+
+    /// 출구 둘레의 보도는 도로의 높이를 적어 두고 셈해도, 땅의 구멍은 칸으로 먼저 걸러도 답이 비트까지 같다.
+    #[test]
+    fn walks_and_holes_are_the_same_the_short_way() {
+        let db = crate::seoul::network::Database::read(&read("data/seoul.json").unwrap()).unwrap();
+        let maps = LandData::load().unwrap();
+        let [c, _] = db.trunk("K1");
+        let land = SeoulLand::new(&c, &maps, &Arc::new(Clearance::new(&c)));
+        // 땅속 구간의 둘레와 노선에서 먼 칸이 함께 든다.
+        let p = c.frame(c.stations.iter().find(|s| s.stop.name == "종각").unwrap().d);
+        let (u, v) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
+        let around: Vec<Cell> = (u - 6..=u + 6).flat_map(|i| (v - 6..=v + 6).map(move |j| (i, j))).collect();
+        let levels = land.outer_levels(&around);
+        assert!(levels.len() > 500, "{}", levels.len());
+        let bits = |g: Grade| ([g.a, g.b, g.roof].map(f64::to_bits), g.upper, g.overpass);
+        for (id, g) in &levels {
+            assert_eq!(bits(*g), bits(land.grade.profile(*id)), "{id}");
+        }
+        let mut found = 0;
+        for cell in around {
+            let slow = |id: RoadId| land.grade.profile(id);
+            let quick = |id: RoadId| land.outer_level(&levels, id);
+            let slow = WalkMap::default().at(&land.grade, cell, &|id| land.has_walk(id, &slow), &slow);
+            let quick = WalkMap::default().at(&land.grade, cell, &|id| land.has_walk(id, &quick), &quick);
+            // 적힌 글은 값이 다르면 다르다.
+            assert_eq!(format!("{slow:?}"), format!("{quick:?}"), "{cell:?}");
+            found += slow.edges().count();
+        }
+        assert!(found > 500, "{found}");
+        let ground = &land.surface;
+        let mut seen = [0; 2];
+        for pit in ground.pits.iter().chain(ground.wells.values().flatten()) {
+            let corners = pit.corners();
+            let middle = [0, 1].map(|k| corners.iter().map(|p| p[k]).sum::<f64>() / 4.);
+            for p in corners {
+                for t in [0., 0.5, 0.99, 1. - 1e-9, 1., 1. + 1e-9, 1.2, 3., 20.] {
+                    let [x, z] = [0, 1].map(|k| middle[k] + (p[k] - middle[k]) * t);
+                    let slow = ground.pits.iter().any(|pit| pit.holds(x, z)) || ground.in_well(x, z);
+                    assert_eq!(ground.in_hole(x, z), slow, "{x} {z}");
+                    seen[usize::from(slow)] += 1;
+                }
+            }
+        }
+        assert!(seen.iter().all(|n| *n > 100), "{seen:?}");
     }
 
     /// `cargo test --release -- --ignored --nocapture seoul_land::tests::timing`

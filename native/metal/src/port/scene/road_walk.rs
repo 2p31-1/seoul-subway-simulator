@@ -5,11 +5,11 @@
 //! 없는 보도에 맞춘 바닥이 모퉁이의 차도 위로 나왔다(청구 3번). 두 쪽이 여기 있는 한 규칙을 쓴다.
 use super::land::SideTrack;
 use super::road_corner::{Corner, corners, footway, rounded, walk_past, walk_run};
-use super::road_grade::RoadGrade;
+use super::road_grade::{Grade, RoadGrade};
 use super::road_meet::{Meets, rest};
 use super::road_network::{Cell, RoadId};
 use super::subway_entrances::at_entrance;
-use std::collections::HashMap;
+use crate::material::KeyMap;
 use std::sync::{Arc, RwLock};
 
 /// 두 차도 사이가 이보다 넓으면 분리대가 아니라 땅으로 본다(m). 중앙 정류장 둘레에서는 11 m쯤까지 벌어진다.
@@ -26,6 +26,7 @@ pub fn parted(meets: &Meets, way: u32) -> bool {
 }
 
 /// 도로 한 토막의 한쪽 보도.
+#[derive(Debug)]
 struct Strip {
     x: f64,
     z: f64,
@@ -62,24 +63,24 @@ impl Strip {
 }
 
 /// 한 칸의 도로에 딸린 보도.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Walks {
     strips: Vec<Strip>,
     corners: Vec<Corner>,
 }
 impl Walks {
-    /// `laid`는 그 도로에 땅에서 걸어 오를 수 있는 보도가 있는지 답한다.
-    fn new(grade: &RoadGrade, cell: Cell, laid: &dyn Fn(RoadId) -> bool) -> Self {
+    /// `laid`는 그 도로에 땅에서 걸어 오를 수 있는 보도가 있는지, `level`은 `RoadGrade::profile`과 같은 높이를 답한다.
+    fn new(grade: &RoadGrade, cell: Cell, laid: &dyn Fn(RoadId) -> bool, level: &dyn Fn(RoadId) -> Grade) -> Self {
         let ids: Vec<RoadId> = grade.roads.corrected(cell).filter(|id| laid(*id)).collect();
         let mut out = Self::default();
         if ids.is_empty() {
             return out;
         }
-        let meets = Meets::new(grade, cell);
-        let mut known: HashMap<u32, Vec<Corner>> = HashMap::new();
+        let meets = Meets::with(grade, cell, level);
+        let mut known: KeyMap<u32, Vec<Corner>> = KeyMap::default();
         for id in ids {
             let r = &grade.roads[id];
-            let g = grade.profile(id);
+            let g = level(id);
             let length = r.length();
             let way = meets.find(id).filter(|i| meets.ways[*i as usize].main);
             let round = way.map_or_else(Default::default, |way| {
@@ -126,14 +127,14 @@ impl Walks {
 
 /// 칸마다 한 번 셈해 둔 보도.
 #[derive(Default)]
-pub struct WalkMap(RwLock<HashMap<Cell, Arc<Walks>>>);
+pub struct WalkMap(RwLock<KeyMap<Cell, Arc<Walks>>>);
 impl WalkMap {
-    pub fn at(&self, grade: &RoadGrade, cell: Cell, laid: &dyn Fn(RoadId) -> bool) -> Arc<Walks> {
+    pub fn at(&self, grade: &RoadGrade, cell: Cell, laid: &dyn Fn(RoadId) -> bool, level: &dyn Fn(RoadId) -> Grade) -> Arc<Walks> {
         if let Some(found) = self.0.read().unwrap().get(&cell) {
             return found.clone();
         }
         // 셈하는 동안 잠그지 않는다. 두 곳에서 함께 셈해도 답이 같다.
-        let made = Arc::new(Walks::new(grade, cell, laid));
+        let made = Arc::new(Walks::new(grade, cell, laid, level));
         self.0.write().unwrap().entry(cell).or_insert(made).clone()
     }
 }

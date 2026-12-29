@@ -125,7 +125,9 @@ fn close(a: Row, b: Row) -> bool {
     let away = |[x, z]: P2, [a, b, u, v]: Row| {
         let d = [u - a, v - b];
         let t = js::max(0., js::min(1., dot([x - a, z - b], d) / js::or(dot(d, d), 1.)));
-        js::hypot(&[a + d[0] * t - x, b + d[1] * t - z]) < ROOM
+        let off = [a + d[0] * t - x, b + d[1] * t - z];
+        // 빗변은 두 변보다 짧지 않다. `js::hypot`은 반올림해도 그렇다.
+        js::abs(off[0]) < ROOM && js::abs(off[1]) < ROOM && js::hypot(&off) < ROOM
     };
     let ends = |r: Row| [[r[0], r[1]], [r[2], r[3]]];
     ends(a).into_iter().any(|p| away(p, b)) || ends(b).into_iter().any(|p| away(p, a))
@@ -134,16 +136,20 @@ fn close(a: Row, b: Row) -> bool {
 pub fn around(own: Row, rows: &[Row]) -> Vec<Row> {
     const ROUNDS: usize = 3;
     let mut out = vec![own];
+    // 한 번 든 토막은 다시 들지 않으므로 더 재지 않는다. 남은 토막의 차례는 그대로다.
+    let mut left: Vec<&Row> = rows.iter().collect();
     let mut from = 0;
     for _ in 0..ROUNDS {
         let upto = out.len();
         for i in from..upto {
             let here = out[i];
-            for row in rows {
-                if close(here, *row) && !out.contains(row) {
-                    out.push(*row);
+            left.retain(|row| {
+                let near = close(here, **row);
+                if near && !out.contains(*row) {
+                    out.push(**row);
                 }
-            }
+                !near
+            });
         }
         from = upto;
     }
@@ -371,6 +377,57 @@ mod tests {
         let kept: Vec<_> = ties[..3].iter().flatten().collect();
         assert!(kept.len() == 1 && js::abs(kept[0][1] - kept[0][0] - 4. - 2. * TIE) < 1e-9, "{ties:?}");
         assert_eq!(ties[3], Some([-TIE, TIE]));
+    }
+    /// 든 토막을 빼며 모은 것이, 토막마다 모두 다시 잰 것과 차례까지 같다.
+    #[test]
+    fn rows_already_found_are_not_measured_again() {
+        let close = |a: Row, b: Row| {
+            const ROOM: f64 = 2. * TIE + 0.9;
+            if a == b || js::abs(a[0] + a[2] - b[0] - b[2]) > 48. || js::abs(a[1] + a[3] - b[1] - b[3]) > 48. {
+                return false;
+            }
+            let (u, v) = ([a[2] - a[0], a[3] - a[1]], [b[2] - b[0], b[3] - b[1]]);
+            if js::abs(dot(u, v)) < 0.9 * js::sqrt(dot(u, u) * dot(v, v)) {
+                return false;
+            }
+            let away = |[x, z]: P2, [a, b, u, v]: Row| {
+                let d = [u - a, v - b];
+                let t = js::max(0., js::min(1., dot([x - a, z - b], d) / js::or(dot(d, d), 1.)));
+                js::hypot(&[a + d[0] * t - x, b + d[1] * t - z]) < ROOM
+            };
+            let ends = |r: Row| [[r[0], r[1]], [r[2], r[3]]];
+            ends(a).into_iter().any(|p| away(p, b)) || ends(b).into_iter().any(|p| away(p, a))
+        };
+        let slow = |own: Row, rows: &[Row]| {
+            let mut out = vec![own];
+            let mut from = 0;
+            for _ in 0..3 {
+                let upto = out.len();
+                for i in from..upto {
+                    let here = out[i];
+                    for row in rows {
+                        if close(here, *row) && !out.contains(row) {
+                            out.push(*row);
+                        }
+                    }
+                }
+                from = upto;
+            }
+            out.remove(0);
+            out
+        };
+        let yards = crate::seoul::pack::yards();
+        let (mut seen, mut most) = (0, 0);
+        for rows in yards.values().filter(|rows| rows.len() > 250) {
+            // 같은 토막이 두 번 적혀 있어도 같다.
+            let twice: Vec<Row> = rows.iter().chain(rows.iter().step_by(5)).copied().collect();
+            for own in rows.iter().step_by(31) {
+                let found = around(*own, &twice);
+                assert_eq!(found, slow(*own, &twice), "{own:?}");
+                (seen, most) = (seen + usize::from(!found.is_empty()), most.max(found.len()));
+            }
+        }
+        assert!(seen > 100 && most > 5, "{seen} {most}");
     }
     /// 높이가 다르거나 엇갈려 건너는 선로와는 침목을 나누지 않는다.
     #[test]
