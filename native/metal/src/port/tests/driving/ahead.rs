@@ -249,6 +249,8 @@ fn the_train_ahead_stays_when_the_trip_or_the_signals_begin_again() {
 #[test]
 fn signals_that_begin_under_way_let_the_express_stop() {
     let mut s = express("K1904", -1., "안양");
+    // 신호를 켠 채로 오면 202 때문에 이미 늦춰져 흠이 드러나지 않는다.
+    s.set_signals(false);
     let (mut next, mut tried) = (28006., 0);
     while s.service_time() < 28036. {
         s.step(0.1);
@@ -260,7 +262,6 @@ fn signals_that_begin_under_way_let_the_express_stop() {
         assert!(s.speed > 10., "{:.0}초: 급행이 달리고 있지 않음", s.service_time());
         let from = s.service_time();
         let mut again = s.clone();
-        again.set_signals(false);
         again.set_signals(true);
         for _ in 0..1200 {
             again.step(0.1);
