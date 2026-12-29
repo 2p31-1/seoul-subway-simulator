@@ -10,6 +10,7 @@ use super::{
     profile::Stamp,
 };
 use glam::DMat4;
+use std::sync::OnceLock;
 use wgpu::{self as g, util::DeviceExt};
 
 /// 한 화면의 시점.
@@ -21,9 +22,18 @@ pub struct Lens {
     pub far: f64,
 }
 
+/// 바닥 하나를 거울로 삼아 뒤집어 그린 그림과 그 바닥(`planar.rs`).
+pub struct Floor {
+    /// 법선과 거기서 눈까지의 높이.
+    pub plane: [f64; 4],
+    pub image: g::TextureView,
+}
+
 pub struct Gloss {
     /// 광선 따라가기, 긴 쪽 흐리기, 짧은 쪽 흐리기, 섞기.
     pipelines: [g::RenderPipeline; 4],
+    /// 고른 바닥이 있을 때 광선 따라가기를 대신한다. 처음 쓸 때 만든다.
+    planar: OnceLock<[g::RenderPipeline; 1]>,
     /// 앞의 세 패스가 차례로 쓰는 절반 크기의 그림.
     halves: [g::TextureView; 3],
     /// 반사를 더한 장면.
@@ -33,10 +43,10 @@ pub struct Gloss {
 }
 
 impl Gloss {
-    fn pipelines(device: &g::Device, gate: &Gate) -> [g::RenderPipeline; 4] {
+    fn pipelines<const N: usize>(device: &g::Device, gate: &Gate, source: &str, names: [&'static str; N]) -> [g::RenderPipeline; N] {
         let module = device.create_shader_module(g::ShaderModuleDescriptor {
             label: Some("gloss"),
-            source: g::ShaderSource::Wgsl(seoul_shaders::GLOSS.into()),
+            source: g::ShaderSource::Wgsl(source.into()),
         });
         let pipeline = |name: &'static str| {
             firm(device, gate, name, || {
@@ -63,12 +73,15 @@ impl Gloss {
                 })
             })
         };
-        ["trace", "soften", "widen", "blend"].map(pipeline)
+        names.map(pipeline)
     }
 
     /// `old`는 크기가 바뀌기 전의 것이다. 파이프라인을 다시 써 화면이 멈추지 않게 한다.
     pub fn new(device: &g::Device, gate: &Gate, size: [u32; 2], old: Option<&Self>) -> Self {
-        let pipelines = old.map_or_else(|| Self::pipelines(device, gate), |o| o.pipelines.clone());
+        let pipelines = old.map_or_else(
+            || Self::pipelines(device, gate, seoul_shaders::GLOSS, ["trace", "soften", "widen", "blend"]),
+            |o| o.pipelines.clone(),
+        );
         let target = |[width, height]: [u32; 2]| {
             let texture = device.create_texture(&g::TextureDescriptor {
                 label: Some("gloss"),
@@ -84,6 +97,7 @@ impl Gloss {
         };
         Self {
             pipelines,
+            planar: old.map(|o| o.planar.clone()).unwrap_or_default(),
             halves: [(); 3].map(|()| target(size.map(|v| v.div_ceil(2)))),
             scene: target(size),
             values: device.create_buffer(&g::BufferDescriptor {
@@ -101,7 +115,8 @@ impl Gloss {
     }
 
     /// `scene`에 비친 것을 더해 [`Self::scene`]에 남긴다. `depth`는 표본을 하나로 줄인 깊이다.
-    pub fn draw(&self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, scene: &g::TextureView, depth: &g::TextureView, size: [u32; 2], lens: &Lens) {
+    /// 고른 바닥이 있으면 거기서는 그 그림을 읽는다.
+    pub fn draw(&self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, scene: &g::TextureView, depth: &g::TextureView, size: [u32; 2], (lens, floor): (&Lens, Option<&Floor>)) {
         let (v, p) = (lens.view, lens.projection);
         let eye = v.inverse().w_axis;
         let axis = |k: usize| [v.col(k).x, v.col(k).y, v.col(k).z, 0.];
@@ -126,6 +141,15 @@ impl Gloss {
             usage: g::BufferUsages::COPY_SRC,
         });
         encoder.copy_buffer_to_buffer(&staged, 0, &self.values, 0, 96);
+        let floor = floor.map(|f| {
+            let pipeline = &self.planar.get_or_init(|| Self::pipelines(&gpu.device, &gpu.gate, &seoul_shaders::planar(), ["planar"]))[0];
+            let plane = gpu.device.create_buffer_init(&g::util::BufferInitDescriptor {
+                label: Some("planar"),
+                contents: bytemuck::cast_slice(&f.plane.map(|v| v as f32)),
+                usage: g::BufferUsages::UNIFORM,
+            });
+            (pipeline, plane, &f.image)
+        });
         // 패스마다 앞 패스의 그림을 읽는다.
         let [hits, soft, wide] = &self.halves;
         let steps = [(hits, None), (soft, Some(hits)), (wide, Some(soft)), (&self.scene, Some(wide))];
@@ -136,8 +160,13 @@ impl Gloss {
                 g::BindGroupEntry { binding: 2, resource: g::BindingResource::TextureView(depth) },
                 g::BindGroupEntry { binding: 3, resource: g::BindingResource::Sampler(&self.linear) },
             ];
+            let mut pipeline = pipeline;
             if let Some(before) = before {
                 entries.push(g::BindGroupEntry { binding: 4, resource: g::BindingResource::TextureView(before) });
+            } else if let Some((planar, plane, image)) = &floor {
+                pipeline = planar;
+                entries.push(g::BindGroupEntry { binding: 5, resource: plane.as_entire_binding() });
+                entries.push(g::BindGroupEntry { binding: 6, resource: g::BindingResource::TextureView(image) });
             }
             let group = gpu.device.create_bind_group(&g::BindGroupDescriptor {
                 label: Some("gloss"),

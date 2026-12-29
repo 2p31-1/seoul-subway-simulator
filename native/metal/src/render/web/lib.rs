@@ -13,6 +13,7 @@ mod material;
 mod msl;
 mod native;
 mod photos;
+mod planar;
 pub mod profile;
 mod ready;
 pub mod scene;

@@ -312,6 +312,17 @@ fn within_plan(c: &Course, st: &Platform, eye: Vector3, at: f64) -> f64 {
     }
     smoothstep(0., 3., js::min(d - hall.a, hall.z - d)) * smoothstep(-0.6, 1., up)
 }
+/// The track beside an eye inside the hall of a station, raised to the floor there.
+pub fn hall_level(c: &Course, st: &Platform, eye: Vector3, at: f64) -> Option<crate::course::Frame> {
+    if within_plan(c, st, eye, at) < 0.5 {
+        return None;
+    }
+    let hall = station_hall(c, st)?;
+    let (c, at) = hall.lane.as_ref().map_or((c, at), |lane| (&*lane.course, lane.reference(at)));
+    let mut p = c.frame(at);
+    p.y += hall.y;
+    Some(p)
+}
 /// Whether the hall of a station lies over or under this point of the track.
 pub fn along_hall(c: &Course, st: &Platform, at: f64) -> bool {
     station_hall(c, st).is_some_and(|hall| {

@@ -14,6 +14,11 @@ mod wet;
 
 /// 광택 있는 면에 주변을 비추는 두 단계. 웹에는 없어 처음부터 WGSL로 쓴다.
 pub const GLOSS: &str = include_str!("gloss.wgsl");
+/// 고른 바닥만 뒤집어 그린 그림에서 읽는 첫 단계. 나머지는 [`GLOSS`]의 `trace`가 그대로 찾는다.
+pub fn planar() -> String {
+    let entry = "@fragment fn trace(@builtin(position) pixel: vec4f) -> @location(0) vec4f {";
+    look::swap(GLOSS, entry, "fn trace(pixel: vec4f) -> vec4f {") + "\n" + include_str!("planar.wgsl")
+}
 /// 비와 눈에 젖은 앞유리. 이것도 웹에는 없다.
 pub const WINDSCREEN: &str = include_str!("windscreen.wgsl");
 

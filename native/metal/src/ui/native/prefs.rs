@@ -58,6 +58,8 @@ pub struct Prefs {
     pub shade: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub soft_shadows: Option<bool>,
+    /// The scene is drawn once more for its image in the floor of a station.
+    pub floor_mirror: bool,
     /// Lights are brighter than white on displays which can show it.
     pub hdr: bool,
     /// off, quality or speed: how much smaller than the screen the scene is
@@ -126,6 +128,7 @@ impl Default for Prefs {
             quality: "auto".into(),
             shade: None,
             soft_shadows: None,
+            floor_mirror: false,
             hdr: false,
             upscale: "off".into(),
             turn: TURNS[0].0.into(),
@@ -290,6 +293,7 @@ impl Prefs {
             Toggle::Captions => self.captions.get_or_insert(!voiced),
             Toggle::Shade => self.shade.get_or_insert(true),
             Toggle::SoftShadows => self.soft_shadows.get_or_insert(self.quality != "medium"),
+            Toggle::FloorMirror => &mut self.floor_mirror,
             Toggle::Hdr => &mut self.hdr,
             Toggle::Terrain => &mut self.terrain,
             Toggle::Roads => &mut self.roads,
@@ -318,6 +322,7 @@ impl Prefs {
         let all = [
             (Toggle::Shade, self.shade.unwrap_or(true)),
             (Toggle::SoftShadows, self.soft_shadows.unwrap_or(self.quality != "medium")),
+            (Toggle::FloorMirror, self.floor_mirror),
             (Toggle::Hdr, self.hdr),
             (Toggle::Terrain, self.terrain),
             (Toggle::Roads, self.roads),
@@ -359,6 +364,14 @@ mod tests {
         p.toggle(Toggle::Shade, true);
         assert_eq!(has(&p), [false, true]);
         assert_eq!(has(&Prefs::default()), [true, true]);
+    }
+    #[test]
+    fn floors_are_mirrored_only_once_it_is_chosen() {
+        let on = |p: &Prefs| p.on(true).contains(&Toggle::FloorMirror);
+        let mut p = Prefs::read(r#"{"quality":"high"}"#);
+        assert!(!on(&p) && !on(&Prefs::default()));
+        p.toggle(Toggle::FloorMirror, true);
+        assert!(on(&Prefs::read(&p.write())));
     }
     #[test]
     fn keeps_the_web_format() {

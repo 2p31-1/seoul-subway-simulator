@@ -20,6 +20,7 @@ use seoul_port::{
     scene::world::{
         RailWorld,
         controls::Stagehand,
+        floor_plane::floor_in_view,
         lighting::{Reflection, probe_position},
         view::{Mode as Camera, buffer_size},
     },
@@ -180,7 +181,7 @@ fn renderer(device: &g::Device, queue: &g::Queue, public: &Path, low: bool) -> B
 fn pixels(w: &Window) -> [u32; 2] {
     [w.width, w.height].map(|v| ((v * w.scale).round() as u32).max(1))
 }
-fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, quality: Quality, effects: [bool; 2], upscale: &str, step: Step, window: &Window) -> Stats {
+fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, quality: Quality, prefs: &Preferences, upscale: &str, step: Step, window: &Window) -> Stats {
     let (w, h, scale) = (f64::from(window.width), f64::from(window.height), f64::from(window.scale));
     let shown = pixels(window);
     renderer.upscale = upscale != "off";
@@ -206,8 +207,9 @@ fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, qualit
         hidden_from_probe: &world.hidden_from_probe(),
         size: [width.max(1), height.max(1)],
         low: quality == Quality::Low,
-        grade: step.grade.only(effects),
+        grade: step.grade.only(prefs.effects()),
     };
+    renderer.floor = prefs.floor_mirror.then(|| floor_in_view(&world.course, &world.view)).flatten();
     renderer.frame(&frame, shown)
 }
 /// What to draw before it is enlarged to `shown`. Where the quality draws less
@@ -248,7 +250,7 @@ impl Job {
         renderer.settle();
         // The first picture waits for the shaders it needs. The others are
         // still being made behind it.
-        draw(renderer, &mut world, &sim, self.preferences.quality, self.preferences.effects(), &self.upscale, self.step, &self.window);
+        draw(renderer, &mut world, &sim, self.preferences.quality, &self.preferences, &self.upscale, self.step, &self.window);
         renderer.wait();
         let took = [opened, built, start.elapsed()];
         Ok((Box::new(world), took))
@@ -394,7 +396,7 @@ impl Native {
             self.ahead += 250.;
             world.render(&game.sim, &game.preferences, self.now + self.ahead, game.after, true, renderer);
             renderer.settle();
-            draw(renderer, world, &game.sim, game.preferences.quality, game.preferences.effects(), &self.upscale, self.pace.step(), &self.window);
+            draw(renderer, world, &game.sim, game.preferences.quality, &game.preferences, &self.upscale, self.pace.step(), &self.window);
         }
         renderer.wait();
         Ok(())
@@ -702,14 +704,14 @@ impl Native {
         let step = self.pace.step();
         world.sparing = step.grade.reflections > 0;
         renderer.peak = peak;
-        let made = draw(renderer, world, &game.sim, quality, game.preferences.effects(), &self.upscale, step, &self.window);
+        let made = draw(renderer, world, &game.sim, quality, &game.preferences, &self.upscale, step, &self.window);
         self.drawn += 1;
         if !game.preferences.debug {
             self.session.debug.clear();
         } else if !self.steady
             && let Some(mut lines) = self.pace.lines(adapts, renderer.size())
         {
-            lines.push(format!("그리기 {} · 삼각형 {:.2}백만", made.draws, made.triangles as f64 / 1e6));
+            lines.push(format!("그리기 {} · 바닥 반사 {} · 삼각형 {:.2}백만", made.draws, made.mirrored, made.triangles as f64 / 1e6));
             self.session.debug = lines;
         }
     }
