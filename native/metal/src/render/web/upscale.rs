@@ -3,15 +3,15 @@
 //! 프레임워크는 실행 중에 연다. 열리지 않거나 기기가 지원하지 않으면 없는 것으로 보고, 필름은 전처럼 선형으로
 //! 늘린다. 서식은 MTLFXSpatialScaler.h(iOS 16, macOS 13부터)의 것이다.
 use objc2::{
-    msg_send,
+    Message, msg_send,
     rc::{Allocated, Retained, autoreleasepool},
     runtime::{AnyClass, AnyObject, ProtocolObject},
 };
 use objc2_metal::{MTLDevice, MTLTexture};
 use std::{
     ffi::{CStr, c_char, c_int, c_void},
-    sync::Once,
     sync::atomic::{AtomicBool, Ordering},
+    sync::{Mutex, Once, PoisonError},
 };
 use wgpu as g;
 
@@ -42,7 +42,10 @@ pub(super) const RENDER_TARGET: usize = 4;
 const PERCEPTUAL: isize = 0;
 const BEYOND_ONE: isize = 2;
 
-/// 확대한 그림이 받는 텍스처의 쓰임. 확대기가 어느 쪽으로 적든 받는다.
+/// `MTLCommandBufferStatus`의 값.
+const COMPLETED: usize = 4;
+
+/// 셰이더로 적는 확대기의 그림에 더할 쓰임. 이것이 있으면 Apple GPU가 그 그림을 압축하지 않는다.
 pub const USAGE: g::TextureUsages = g::TextureUsages::STORAGE_BINDING;
 
 pub(super) fn class(name: &CStr) -> Option<&'static AnyClass> {
@@ -64,13 +67,20 @@ pub fn supported(device: &g::Device) -> bool {
     unsafe { device.as_hal::<Metal>().is_some_and(|d| msg_send![class, supportsDevice: &**d.raw_device()]) }
 }
 
+/// 시간을 재려고 붙잡아 둔 명령 버퍼.
+struct Sent(Retained<AnyObject>);
+// SAFETY: 보낸 뒤에는 상태와 시각만 읽는다. 둘 다 어느 스레드에서 읽어도 된다.
+unsafe impl Send for Sent {}
+
 /// 한 크기의 확대기. 텍스처를 함께 쥐고 있으므로 GPU가 끝낼 때까지 이것만 살려 두면 된다.
 pub struct Upscaler {
     scaler: Retained<AnyObject>,
     _small: g::Texture,
-    output: g::Texture,
+    pub(super) output: g::Texture,
     /// wgpu는 제가 적지 않은 텍스처를 처음 읽을 때 지운다. 그 앞에 한 번 지워 둔다.
     cleared: AtomicBool,
+    /// 재고 있는 명령과, 마지막으로 끝난 확대에 든 ms.
+    spent: Mutex<(Option<Sent>, f64)>,
 }
 // SAFETY: 확대기는 필름을 가진 스레드에서만 쓰고, 다른 스레드로는 놓아 줄 때만 넘어간다. Metal 객체는
 // 어느 스레드에서 놓아도 된다.
@@ -78,29 +88,29 @@ unsafe impl Send for Upscaler {}
 unsafe impl Sync for Upscaler {}
 
 impl Upscaler {
+    /// `small`을 `shown`으로 늘린다. 받을 그림은 확대기가 바라는 쓰임을 더해 `make`가 `small`과 같은 형식으로 만든다.
     /// 만들지 못하면 없다.
-    pub fn new(device: &g::Device, small: &g::Texture, output: &g::Texture) -> Option<Self> {
+    pub fn new(device: &g::Device, small: &g::Texture, shown: [u32; 2], make: impl FnOnce(g::TextureUsages) -> g::Texture) -> Option<Self> {
         if !supported(device) {
             return None;
         }
-        let format = |t: &g::Texture| match t.format() {
-            g::TextureFormat::Rgba8Unorm => Some(RGBA8),
-            g::TextureFormat::Rgba16Float => Some(RGBA16F),
-            _ => None,
+        let format = match small.format() {
+            g::TextureFormat::Rgba8Unorm => RGBA8,
+            g::TextureFormat::Rgba16Float => RGBA16F,
+            _ => return None,
         };
-        let (from, to) = (format(small)?, format(output)?);
-        let mode = if from == RGBA16F { BEYOND_ONE } else { PERCEPTUAL };
+        let mode = if format == RGBA16F { BEYOND_ONE } else { PERCEPTUAL };
         // SAFETY: 머리 파일에 적힌 속성과 메서드를 그 형식대로 부른다. 텍스처는 같은 기기의 것이고
         // wgpu의 텍스처는 `MTLStorageModePrivate`다. 확대기가 텍스처를 붙잡는다.
         autoreleasepool(|_| unsafe {
             let raw: Allocated<AnyObject> = msg_send![class(DESCRIPTOR)?, alloc];
             let plan: Retained<AnyObject> = msg_send![raw, init];
-            let _: () = msg_send![&plan, setColorTextureFormat: from];
-            let _: () = msg_send![&plan, setOutputTextureFormat: to];
+            let _: () = msg_send![&plan, setColorTextureFormat: format];
+            let _: () = msg_send![&plan, setOutputTextureFormat: format];
             let _: () = msg_send![&plan, setInputWidth: small.width() as usize];
             let _: () = msg_send![&plan, setInputHeight: small.height() as usize];
-            let _: () = msg_send![&plan, setOutputWidth: output.width() as usize];
-            let _: () = msg_send![&plan, setOutputHeight: output.height() as usize];
+            let _: () = msg_send![&plan, setOutputWidth: shown[0] as usize];
+            let _: () = msg_send![&plan, setOutputHeight: shown[1] as usize];
             let _: () = msg_send![&plan, setColorProcessingMode: mode];
             let metal = device.as_hal::<Metal>()?;
             let raw: &ProtocolObject<dyn MTLDevice> = metal.raw_device();
@@ -111,13 +121,15 @@ impl Upscaler {
             if read & !ours != 0 || write & !(ours | SHADER_WRITE) != 0 {
                 return None;
             }
+            let output = make(if write & SHADER_WRITE != 0 { USAGE } else { g::TextureUsages::empty() });
+            debug_assert_eq!((output.format(), [output.width(), output.height()]), (small.format(), shown));
             let (a, b) = (small.as_hal::<Metal>()?, output.as_hal::<Metal>()?);
             let (a, b): (&ProtocolObject<dyn MTLTexture>, &ProtocolObject<dyn MTLTexture>) = (a.raw_handle(), b.raw_handle());
             let _: () = msg_send![&scaler, setInputContentWidth: small.width() as usize];
             let _: () = msg_send![&scaler, setInputContentHeight: small.height() as usize];
             let _: () = msg_send![&scaler, setColorTexture: a];
             let _: () = msg_send![&scaler, setOutputTexture: b];
-            Some(Self { scaler, _small: small.clone(), output: output.clone(), cleared: AtomicBool::new(false) })
+            Some(Self { scaler, _small: small.clone(), output, cleared: AtomicBool::new(false), spent: Mutex::new((None, 0.)) })
         })
     }
 
@@ -133,13 +145,32 @@ impl Upscaler {
         }
         let mut own = device.create_command_encoder(&g::CommandEncoderDescriptor { label: Some("upscale") });
         // SAFETY: 이 묶음에는 wgpu의 명령을 섞지 않는다. 텍스처는 `self`가 쥐고 있다.
-        unsafe {
+        let sent = unsafe {
             own.as_hal_mut::<Metal, _, _>(|raw| {
                 let raw = raw.and_then(|e| e.raw_command_buffer()).expect("Metal command buffer");
                 let _: () = msg_send![&self.scaler, encodeToCommandBuffer: raw];
-            });
-        }
+                Retained::cast_unchecked::<AnyObject>(raw.retain())
+            })
+        };
+        // 앞의 것이 끝나야 다음 것을 잰다.
+        self.spent.lock().unwrap_or_else(PoisonError::into_inner).0.get_or_insert(Sent(sent));
         own.finish()
+    }
+
+    /// 마지막으로 끝난 확대에 GPU가 쓴 ms. 아직 없으면 0이다. 기다리지 않는다.
+    pub fn took(&self) -> f64 {
+        let mut spent = self.spent.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(Sent(raw)) = &spent.0 {
+            // SAFETY: MTLCommandBuffer.h의 속성을 그 형식대로 읽는다.
+            let (status, from, to): (usize, f64, f64) = unsafe { (msg_send![raw, status], msg_send![raw, GPUStartTime], msg_send![raw, GPUEndTime]) };
+            if status >= COMPLETED {
+                spent.0 = None;
+                if status == COMPLETED && to > from {
+                    spent.1 = (to - from) * 1e3;
+                }
+            }
+        }
+        spent.1
     }
 }
 
@@ -168,7 +199,8 @@ mod tests {
                     view_formats: &[],
                 })
             };
-            let (small, large) = (make([804, 1748], g::TextureUsages::COPY_DST), make([1206, 2622], USAGE));
+            let small = make([804, 1748], g::TextureUsages::COPY_DST);
+            let shown = [1206, 2622];
             let wide = format == g::TextureFormat::Rgba16Float;
             let texel = |v: f64| -> Vec<u8> {
                 let one = |v: f64| if wide { texture::to_half(v as f32).to_le_bytes().to_vec() } else { vec![(v * 255.).round() as u8] };
@@ -178,17 +210,23 @@ mod tests {
             let layout = g::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row.len() as u32), rows_per_image: None };
             queue.write_texture(small.as_image_copy(), &row.repeat(1748), layout, small.size());
             let start = std::time::Instant::now();
-            let scaler = Upscaler::new(device, &small, &large).expect("scaler");
+            let scaler = Upscaler::new(device, &small, shown, |more| make(shown, more)).expect("scaler");
             println!("{format:?} 만들기 {:.1} ms", start.elapsed().as_secs_f64() * 1e3);
             for size in [[756, 1643], [707, 1538], [804, 1748]] {
                 let start = std::time::Instant::now();
-                Upscaler::new(device, &make(size, g::TextureUsages::empty()), &large).expect("scaler");
+                Upscaler::new(device, &make(size, g::TextureUsages::empty()), shown, |more| make(shown, more)).expect("scaler");
                 println!("  다시 {size:?} {:.1} ms", start.elapsed().as_secs_f64() * 1e3);
             }
             let mut encoder = device.create_command_encoder(&Default::default());
             let grown = scaler.encode(device, &mut encoder);
+            assert_eq!(scaler.took(), 0.);
             queue.submit([encoder.finish(), grown]);
-            let bytes = renderer.read(&large, if wide { 8 } else { 4 });
+            let bytes = renderer.read(&scaler.output, if wide { 8 } else { 4 });
+            renderer.wait();
+            let took = scaler.took();
+            println!("  늘리기 {took:.2} ms, 쓰임 {:?}", scaler.output.usage());
+            // 다시 물어도 남아 있다.
+            assert!(took > 0. && scaler.took() == took);
             let at = |x: usize, y: usize| {
                 let i = (y * 1206 + x) * if wide { 8 } else { 4 };
                 if wide { f64::from(texture::from_half(u16::from_le_bytes([bytes[i], bytes[i + 1]]))) } else { f64::from(bytes[i]) / 255. }

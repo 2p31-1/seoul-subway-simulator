@@ -239,15 +239,20 @@ fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, qualit
     renderer.frame(&frame, shown)
 }
 /// What to draw before it is enlarged to `shown`. Where the quality draws less
-/// than the screen already it stays at that, so that the picture gets better
-/// and not slower.
+/// than the screen already it stays at that, and enlarging only costs time.
+/// `fast` then draws less still, or it would be slower than without.
 fn smaller(buffer: [u32; 2], shown: [u32; 2], fast: bool, step: f64) -> [u32; 2] {
     // Shares of the screen, to each side. They do not add up with the quality: a phone at the high
     // one draws 1/1.5 already, and 1/1.95 broke thin wires into dots. Both are to be judged by eye.
     const FINE: f64 = 1. / 1.3;
     const FAST: f64 = 1. / 1.7;
-    let ratio = (f64::from(buffer[0]) / f64::from(shown[0])).min(if fast { FAST } else { FINE }) * step;
-    shown.map(|v| ((f64::from(v) * ratio).round() as u32).max(1))
+    // Of what the quality draws, to each side: 78% of the pixels. The same as from high to `FAST` on a phone.
+    const FEWER: f64 = 1.5 / 1.7;
+    // Below this share of the screen there is too little left to enlarge (an estimate).
+    const LEAST: f64 = 0.4;
+    let own = f64::from(buffer[0]) / f64::from(shown[0]);
+    let ratio = if fast { (own * FEWER).max(own.min(LEAST)).min(FAST) } else { own.min(FINE) };
+    shown.map(|v| ((f64::from(v) * ratio * step).round() as u32).max(1))
 }
 /// Not so small that a side would have to grow more than `most` times.
 fn within(size: [u32; 2], shown: [u32; 2], most: f64) -> [u32; 2] {
@@ -794,7 +799,7 @@ impl Native {
         if running {
             self.pace.part = if interpolate { beat::part(self.refresh) } else { 1. };
             self.making = renderer.between_took().unwrap_or(self.making);
-            let cost = Cost { cpu: self.spent.iter().sum::<Duration>().as_secs_f64() * 1e3, gpu: renderer.gpu.clock.take().map(|ms| ms + self.making) };
+            let cost = Cost { cpu: self.spent.iter().sum::<Duration>().as_secs_f64() * 1e3, gpu: renderer.gpu.clock.take().map(|ms| ms + self.making + renderer.enlarging()) };
             if let Some(ms) = cost.gpu {
                 self.load += (ms - self.load) * 0.02;
             }
@@ -1033,7 +1038,7 @@ mod tests {
     use std::path::Path;
 
     #[test]
-    fn the_fast_picture_is_never_less_than_its_share_of_the_screen() {
+    fn the_fast_picture_is_smaller_than_that_of_the_quality() {
         let draws = |w: f64, h: f64, dots: f64, quality, fast| {
             let shown = [w * dots, h * dots].map(|v| v as u32);
             smaller(buffer_size(w, h, dots, quality, 1.).into(), shown, fast, 1.)
@@ -1041,8 +1046,11 @@ mod tests {
         // A phone, whose high quality is two thirds of the screen.
         assert_eq!(draws(402., 874., 3., Quality::High, false), [804, 1748]);
         assert_eq!(draws(402., 874., 3., Quality::High, true), [709, 1542]);
-        // The others draw less than that already and stay as they are.
-        assert_eq!(draws(402., 874., 3., Quality::Auto, true), draws(402., 874., 3., Quality::Auto, false));
+        // The others draw less than that already. An iPhone 15 without, with quality and with speed:
+        assert_eq!(buffer_size(393., 852., 3., Quality::Auto, 1.), (609, 1321));
+        assert_eq!(draws(393., 852., 3., Quality::Auto, false), [609, 1320]);
+        assert_eq!(draws(393., 852., 3., Quality::Auto, true), [537, 1165]);
+        assert_eq!(draws(393., 852., 3., Quality::Low, true), draws(393., 852., 3., Quality::Low, false));
         assert_eq!([false, true].map(|fast| smaller([2560, 1600], [2560, 1600], fast, 1.)), [[1969, 1231], [1506, 941]]);
         // The pace of the trip still counts.
         assert_eq!(smaller([804, 1748], [1206, 2622], true, 0.5), [355, 771]);

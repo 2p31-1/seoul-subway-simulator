@@ -3446,6 +3446,11 @@ impl Renderer {
         self.between.as_mut()?.took()
     }
 
+    /// 공간 방식의 확대에 GPU가 마지막으로 쓴 ms. 확대는 톤 곡선 뒤에 따로 돌아 `Gpu::clock`에 들지 않는다. 늘리지 않으면 0이다.
+    pub fn enlarging(&self) -> f64 {
+        self.film.as_ref().and_then(|f| f.scaler.as_ref()).map_or(0., |s| s.took())
+    }
+
     /// 최종 화면을 `view`에 바로 선 방향으로 옮긴다. `format`은 sRGB 형식이어야 한다.
     /// 뒤에 UI를 선형 공간에서 겹칠 수 있다.
     pub fn present(&mut self, encoder: &mut g::CommandEncoder, view: &g::TextureView, format: g::TextureFormat) {
