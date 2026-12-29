@@ -17,6 +17,8 @@ const GLASS: u32 = 0x4f8580;
 const FRAME: u32 = 0x9fb1b0;
 const FLOOR: f64 = 7.62;
 const TOP: f64 = 11.2;
+/// 가운데 계단의 마지막 단이 끝나는 자리. 통로의 바닥은 여기서 시작한다. 더 앞에서 시작하면 오르는 사람의 머리에 걸린다.
+const HEAD: f64 = 6.42;
 /// Middle of the same outline among the records of the city, which has no height
 /// there and would put up a block of flats around the hall.
 const RECORD: [f64; 2] = [-31169., 1205.];
@@ -88,7 +90,8 @@ pub fn cheongna_hall(s: &Shed, lo: f64) {
             0xe8e8e2,
         );
         if t >= knee {
-            mass(s, Mat::BASE, (t + u) / 2., m, FLOOR - 0.24, 2. * w, 0.42, u - t, 0xb4b6b3);
+            let from = if WEB_LOOK { t } else { js::max(t, HEAD) };
+            mass(s, Mat::BASE, (from + u) / 2., m, FLOOR - 0.24, 2. * w, 0.42, u - from, 0xb4b6b3);
         }
     }
     panel(s, Mat::BASE, [z, m - w, FLOOR - 0.45], [z, m + w, FLOOR - 0.45], [z, m + w, TOP], [z, m - w, TOP], 0xd9dcda);

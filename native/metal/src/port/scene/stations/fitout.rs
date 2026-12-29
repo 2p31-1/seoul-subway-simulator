@@ -564,6 +564,10 @@ const SHORT: f64 = 20.;
 fn short_lid(f: f64, y: f64, roof: f64) -> f64 {
     js::max(js::min(y - 0.1, roof + 1.5), f + SHORT * RISE + HEIGHT + 0.17)
 }
+/// 대합실 없이 `CLIMB`단을 다 오르는 계단 위의 판.
+fn long_lid(f: f64) -> f64 {
+    f + CLIMB * RISE + HEIGHT + 0.17
+}
 /// From the middle of a Goldline platform to its only flight, where that leads
 /// on to a hall and still ends on the platform.
 fn gold_well(half: f64) -> f64 {
@@ -786,7 +790,11 @@ fn rises(upper: Option<&Hall>, e: f64) -> bool {
 impl Room<'_> {
     /// 대합실로 이어지지 않는 계단 위의 판. 역에 대합실이 없으면 땅이 얕을 수 있어 바닥판 밑에 둔다.
     fn lid(&self) -> f64 {
-        if WEB_LOOK || self.hall || self.fit.wells.is_none() || self.upper.is_none() {
+        if self.hall && !WEB_LOOK {
+            // 1터미널의 계단은 32단을 다 오른다. 위에 다른 층이 없으므로 마지막 단에 선 사람의 머리 위까지 올린다.
+            return long_lid(self.f);
+        }
+        if WEB_LOOK || self.fit.wells.is_none() || self.upper.is_none() {
             js::min(self.y - 0.1, self.roof + 1.5)
         } else {
             short_lid(self.f, self.y, self.roof)
@@ -3387,4 +3395,5 @@ fn a_person_fits_on_the_last_tread_of_a_short_flight() {
         let head = f + SHORT * RISE + 0.008 + HEIGHT;
         assert!(short_lid(f, y, f + roof) - 0.02 > head + 0.1, "{roof}");
     }
+    assert!(long_lid(f) - 0.02 > f + CLIMB * RISE + 0.008 + HEIGHT + 0.1);
 }

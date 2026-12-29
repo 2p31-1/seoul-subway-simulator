@@ -13,6 +13,8 @@ const GREEN: u32 = 0x83aaa7;
 const PALE: u32 = 0xdcdad2;
 const FLOOR: f64 = 7.62;
 const TOP: f64 = 11.35;
+/// 계단의 마지막 단이 끝나는 자리. 통로의 바닥은 여기서 시작한다. 더 앞에서 시작하면 오르는 사람의 머리에 걸린다.
+const HEAD: f64 = 6.6;
 pub fn yeongjong_hall(s: &Shed) {
     for &Apron { left, right, .. } in s.aprons {
         let m = across(s, (left + right) / 2.);
@@ -62,7 +64,8 @@ pub fn yeongjong_hall(s: &Shed) {
                 0xe8e8e4,
             );
             if t >= knee {
-                mass(s, Mat::BASE, (t + u) / 2., m, FLOOR - 0.24, 2. * w, 0.42, u - t, 0xb4b6b3);
+                let from = if WEB_LOOK { t } else { js::max(t, HEAD) };
+                mass(s, Mat::BASE, (from + u) / 2., m, FLOOR - 0.24, 2. * w, 0.42, u - from, 0xb4b6b3);
             }
         }
         // The concourse floor begins where the stairs arrive.

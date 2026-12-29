@@ -3180,7 +3180,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     } else if gwanggyo {
         glazed_shed(b, hall + 6.81, z, lo, hi, survey.beam.unwrap_or(0xbabbb9), survey.ceiling.unwrap_or(0xbcbcb9));
         gwanggyo_walls(b, hall + 6.81, z, lo, hi, f, survey.beam.unwrap_or(0xbabbb9));
-        gwanggyo_house(b, hall, lo, hi, labels);
+        gwanggyo_house(b, hall, lo, hi, &well_centres(c, st, aprons), labels);
     } else if let Some(dome) = &dome {
         suin_station(b, st, aprons, labels, a, z, lo, hi, f, dome);
     } else if seongsu {
@@ -5104,14 +5104,15 @@ pub(super) fn catenary_beside(
             // Island canopies lie between the tracks under these halls.
             // At Wangsimni the stairs to the concourse come up between the tracks.
             let wang = st.stop.code == "K116" && js::abs(d - st.d) < 10.;
-            if js::truthy(slab) || under_deck_hall(c, st, d) || wang || super::stations::gyeongui_rooms::under_hall(c, st, d) {
+            // At Gwanggyo they come up beside the tracks, under the ticket hall.
+            let under_hall = c.line.code == "Kg" && st.stop.code == "D19" && d - a < 14.26;
+            if js::truthy(slab) || under_deck_hall(c, st, d) || wang || under_hall && !WEB_LOOK || super::stations::gyeongui_rooms::under_hall(c, st, d) {
                 for &x in &roads {
                     b.box_(Mat::STEEL, d, x, top, 3., 0.123, 0.32, 0x797f81);
                 }
             } else if dome.is_none() {
                 b.box_(Mat::STEEL, d, (min + max) / 2., top, max - min - 2. * inset, 0.123, 0.32, 0x797f81);
             }
-            let under_hall = c.line.code == "Kg" && st.stop.code == "D19" && d - a < 14.26;
             let soffit = if under_hall { 6.46 } else if hub { yongsan_ceiling((d - st.d) * c.dir) } else { 0. };
             let mut seen: Vec<f64> = vec![];
             // 월곶(52917), 소래포구(27797), 호구포(377), 원인재(27861), 산본(19357), 수리산(556), 영종(44844), 광교(46511)에서는 두 선로가

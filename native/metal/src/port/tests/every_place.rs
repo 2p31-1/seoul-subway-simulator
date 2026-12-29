@@ -570,7 +570,8 @@ fn the_stairs_at_giheung_lead_down() {
 
 /// 대합실로 이어지지 않는 계단을 끝까지 오르고, 끝에서 더 걸으면 거리로 나간다. 서울숲에서는 계단 위의 판이,
 /// 운연에서는 승강장 지붕이 낮아 도중에 머리가 걸리고 거리로 옮겨졌다. 운연의 계단참을 지나 마주 보는
-/// 에스컬레이터로 도로 내려가도 안 된다.
+/// 에스컬레이터로 도로 내려가도 안 된다. 광교, 영종, 청라국제도시, 인천공항1터미널에서는 역사와 통로의 바닥, 등,
+/// 계단 위의 판이 도중에 머리에 걸렸다. 이 네 역은 계단마다 보고, 위의 통로를 지나 벽에 닿을 때까지 걷는다.
 #[cfg(feature = "app-look")]
 #[test]
 fn stairs_without_a_hall_can_be_climbed_to_the_end() {
@@ -579,7 +580,9 @@ fn stairs_without_a_hall_can_be_climbed_to_the_end() {
     let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
     let net = Arc::new(seoul_network(&db));
     let mut failed = vec![];
-    for (key, name) in [("Kd", "서울숲"), ("Kb", "운연")] {
+    let long = [("Kg", "광교"), ("Ke", "영종"), ("Ke", "청라국제도시"), ("Ke", "인천공항1터미널")];
+    for (key, name) in [("Kd", "서울숲"), ("Kb", "운연")].into_iter().chain(long) {
+        let (count, frames) = if long.contains(&(key, name)) { (usize::MAX, 300) } else { (1, 90) };
         for dir in [1., -1.] {
             let mut sim = local(&db, &net, key, dir);
             let course = sim.course.clone();
@@ -591,27 +594,29 @@ fn stairs_without_a_hall_can_be_climbed_to_the_end() {
             let mut now = 1e6;
             draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
             let exits = platform_exits(c, st);
-            let e = exits.first().unwrap_or_else(|| panic!("{name} {dir}: 계단이 없다"));
-            walk_stair(&mut world, &mut stage, &sim, &mut now, e, |walk, world, stage| {
-                if walk.left >= 0.8 {
-                    println!("{name} {dir} {}: 남은 거리 {:.1} m. {}{}", walk.way, walk.left, walk.by, blockers(world, stage));
-                    failed.push(format!("{name} {dir} {} {:.1} m", walk.way, walk.left));
+            assert!(!exits.is_empty(), "{name} {dir}: 계단이 없다");
+            for (i, e) in exits.iter().take(count).enumerate() {
+                walk_stair(&mut world, &mut stage, &sim, &mut now, e, |walk, world, stage| {
+                    if walk.left >= 0.8 {
+                        println!("{name} {dir} {i} {}: 남은 거리 {:.1} m. {}{}", walk.way, walk.left, walk.by, blockers(world, stage));
+                        failed.push(format!("{name} {dir} {i} {} {:.1} m", walk.way, walk.left));
+                    }
+                });
+                let ahead = (e.end_d - e.d).signum();
+                let (p, q) = (c.place(e.d, e.x, e.y), c.place(e.end_d - ahead * 0.3, e.end_x, e.end_y));
+                let yaw = (p.x - q.x).atan2(p.z - q.z);
+                world.arrive(Arrival { feet: v3(q.x, q.y + 0.1, q.z), yaw, d: e.end_d, way: None });
+                draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                let left = (0..frames).any(|_| {
+                    let eye = world.view.flight.person.eye;
+                    world.step_flight(&sim, 1. / 30., Controls { forward: true, ..Controls::default() });
+                    let next = world.view.flight.person.eye;
+                    (next.x - eye.x).hypot(next.z - eye.z) > 3.
+                });
+                if !left {
+                    failed.push(format!("{name} {dir} {i} 계단 끝에서 거리로 나가지 못함"));
                 }
-            });
-            let ahead = (e.end_d - e.d).signum();
-            let (p, q) = (c.place(e.d, e.x, e.y), c.place(e.end_d - ahead * 0.3, e.end_x, e.end_y));
-            let yaw = (p.x - q.x).atan2(p.z - q.z);
-            world.arrive(Arrival { feet: v3(q.x, q.y + 0.1, q.z), yaw, d: e.end_d, way: None });
-            draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
-            draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
-            let left = (0..90).any(|_| {
-                let eye = world.view.flight.person.eye;
-                world.step_flight(&sim, 1. / 30., Controls { forward: true, ..Controls::default() });
-                let next = world.view.flight.person.eye;
-                (next.x - eye.x).hypot(next.z - eye.z) > 3.
-            });
-            if !left {
-                failed.push(format!("{name} {dir} 계단 끝에서 거리로 나가지 못함"));
             }
         }
     }

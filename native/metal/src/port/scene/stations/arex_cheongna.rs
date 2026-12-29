@@ -79,7 +79,11 @@ pub fn cheongna_roof(s: &Shed, &Apron { left, right, .. }: &Apron, hole: [f64; 2
             1.,
             3.2,
         );
-        b.sweep(Mat::LAMP, a, z, &[P(x - k * 0.5 - 0.05, f + DECK - 0.14), P(x - k * 0.5 + 0.05, f + DECK - 0.14)], 0xe6eef4, 1., 3.2);
+        // 등은 지붕판 밑에 달린다. 판이 없는 계단 위로 이어지면 에스컬레이터에 탄 사람의 머리에 걸린다.
+        let lit = if WEB_LOOK { vec![[a, z]] } else { vec![[a, hole[0]], [hole[1], z]] };
+        for [u, v] in lit.into_iter().filter(|[u, v]| v > u) {
+            b.sweep(Mat::LAMP, u, v, &[P(x - k * 0.5 - 0.05, f + DECK - 0.14), P(x - k * 0.5 + 0.05, f + DECK - 0.14)], 0xe6eef4, 1., 3.2);
+        }
         // Two louvres and then a plain panel, repeated along the platform.
         let n = js::round((z - a) / 4.1);
         let pitch = (z - a) / n;
