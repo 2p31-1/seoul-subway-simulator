@@ -1780,7 +1780,7 @@ impl SeoulLand {
         for cell in (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))) {
             let rows = self.data.yards.get(&cell).into_iter().flatten().filter(|r| at(r[0], r[1]) || at(r[2], r[3]));
             out.extend(rows.filter_map(|row| self.placed(*row).err()));
-            let ends = loose_ends(c, &map, cell.0, cell.1, near, &|d| road_axes(c, d, false));
+            let ends = loose_ends(c, &map, cell.0, cell.1, near);
             out.extend(ends.into_iter().filter(|(p, _)| at(p[0], p[1])).map(|(_, join)| match join {
                 Err(why) => why,
                 Ok(join) if join.points.iter().any(|&[d, x]| on_other_rails(c, d, x)) => "다른 노선의 선로에 올라탐",
@@ -1804,7 +1804,7 @@ impl SeoulLand {
         let shown = |row| self.piece(row);
         let fouls = |row| self.fouls(row);
         let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls };
-        let mut out = yard_joins(c, &map, i, j, near, &|d| road_axes(c, d, false));
+        let mut out = yard_joins(c, &map, i, j, near);
         // 지도의 옆 선로를 따라가다 다른 노선의 본선에 올라타기도 한다(금정). 그 레일은 그 노선이 제 높이에
         // 그린다.
         out.retain(|join| !join.points.iter().any(|[d, x]| on_other_rails(c, *d, *x)));

@@ -12,18 +12,17 @@ use super::geumjeong_links::{far_of, from_line_four, links};
 use super::other_lines::mate_roads;
 use super::turnout::{junction, rail_centre};
 use super::verge::verge_land;
-use super::wayside::road_axes;
+use super::wayside::{any_axis, road_axes};
 use super::yongsan_north_yard::yongsan_north_axes;
 use crate::course::Course;
 use crate::js;
 use crate::lines::{mix, nearest, smoothstep};
-use crate::material::{Mat, WEB_LOOK};
+use crate::material::{KeyMap, Mat, WEB_LOOK};
 use super::land::Yards;
 use super::other_lines::along_within;
 use crate::seoul::map::l1::open_roads;
 use crate::seoul::trunk::beside_view;
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 // Mapped sidings stop short of the player's formation, where the generic
@@ -118,17 +117,22 @@ pub fn project(c: &Course, x: f64, z: f64, mut d: f64) -> Spot {
     Spot { d, x: p.flat((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d), y: p.y }
 }
 
-/// Joins which leave the drawn sidings in one 250 m tile. `roads` gives the
-/// centres of the running roads in a cross section.
-pub fn yard_joins(c: &Course, map: &YardMap, i: i32, j: i32, near: f64, roads: &dyn Fn(f64) -> Vec<f64>) -> Vec<Join> {
-    loose_ends(c, map, i, j, near, roads).into_iter().filter_map(|(_, join)| join.ok()).collect()
+/// Joins which leave the drawn sidings in one 250 m tile.
+pub fn yard_joins(c: &Course, map: &YardMap, i: i32, j: i32, near: f64) -> Vec<Join> {
+    loose_ends(c, map, i, j, near).into_iter().filter_map(|(_, join)| join.ok()).collect()
+}
+/// `x`에서 17 m 안에 달리는 선로가 있는가. 거의 언제나 앞의 두 선로이므로, 찾으면 나머지는 재지 않는다.
+fn by_a_road(c: &Course, d: f64, x: f64) -> bool {
+    let far = |axis: f64| (axis - x).abs() > 17.;
+    any_axis(c, d, |axis| !far(axis))
 }
 /// 그려진 측선이 지도에서는 이어지는데 멈추는 끝마다, 본선에 붙이는 `Join`이나 붙이지 못한 까닭.
-pub fn loose_ends(c: &Course, map: &YardMap, i: i32, j: i32, near: f64, roads: &dyn Fn(f64) -> Vec<f64>) -> Vec<([f64; 2], Result<Join, &'static str>)> {
+pub fn loose_ends(c: &Course, map: &YardMap, i: i32, j: i32, near: f64) -> Vec<([f64; 2], Result<Join, &'static str>)> {
+    let roads = |d: f64| road_axes(c, d, false);
     let mut out = vec![];
     for row in map.rows((i, j)) {
         let mid = project(c, (row[0] + row[2]) / 2., (row[1] + row[3]) / 2., near);
-        if mid.d < 0. || mid.d > c.length || js::min_of(roads(mid.d).into_iter().map(|x| (x - mid.x).abs())) > 17. {
+        if mid.d < 0. || mid.d > c.length || !by_a_road(c, mid.d, mid.x) {
             continue;
         }
         let Some(piece) = (map.shown)(row) else { continue };
@@ -136,7 +140,7 @@ pub fn loose_ends(c: &Course, map: &YardMap, i: i32, j: i32, near: f64, roads: &
             let (x, z) = if end { (piece.u, piece.v) } else { (piece.x, piece.z) };
             let others = except(around(map, x, z), row);
             if !others.is_empty() && !others.iter().any(|r| (map.shown)(*r).is_some()) {
-                out.push(([x, z], follow(c, map, row, &piece, end, mid.d, roads)));
+                out.push(([x, z], follow(c, map, row, &piece, end, mid.d, &roads)));
             }
         }
     }
@@ -158,10 +162,16 @@ pub fn led_on(c: &Course, map: &YardMap, row: [f64; 4], end: bool, roads: &dyn F
 }
 /// 노선을 따라 60 m마다의 거리와 자리.
 struct Marks(Vec<[f64; 3]>);
+fn marks(c: &Course) -> &[[f64; 3]] {
+    let make = |d: f64| {
+        let p = c.frame(d);
+        [d, p.x, p.z]
+    };
+    &c.memo.peek(|| Marks(js::through(0., c.length, 60.).map(make).collect())).0
+}
 /// 지도의 한 점에서 노선의 거리와 옆으로 떨어진 거리. 노선에서 멀면 없다.
 pub(super) fn on_course(c: &Course, x: f64, z: f64) -> Option<[f64; 2]> {
-    let marks = c.memo.peek(|| Marks(js::through(0., c.length, 60.).map(|d| [d, c.frame(d).x, c.frame(d).z]).collect()));
-    let (away, near) = nearest(marks.0.iter(), |m| [m[1] - x, m[2] - z])?;
+    let (away, near) = nearest(marks(c).iter(), |m| [m[1] - x, m[2] - z])?;
     (away <= 80.).then(|| beside(c, x, z, near[0]))
 }
 /// 노선의 거리가 `near`에 가까운 점의 거리와 옆으로 떨어진 거리.
@@ -315,9 +325,41 @@ fn closest(c: &Course, i: i32, j: i32, reach: i32) -> f64 {
 type Tile = (u64, i32, i32, i32);
 #[derive(Default)]
 struct Tiles {
-    found: Mutex<HashMap<Tile, Arc<Vec<Join>>>>,
+    found: Mutex<KeyMap<Tile, Arc<Vec<Join>>>>,
     /// 어느 스레드든 셈하기 시작한 칸.
     begun: Mutex<std::collections::HashSet<Tile>>,
+}
+
+/// `a`~`z`의 앞뒤 330 m까지 60 m마다 선형이 지나는 칸과 그 둘레의 칸. 처음 닿는 차례다.
+fn tiles_along(c: &Course, a: f64, z: f64) -> Vec<Tile> {
+    let marks = marks(c);
+    let mut seen: Vec<Tile> = vec![];
+    let mut last = None;
+    let mut n = ((a - 330.) / 60.).floor();
+    while n * 60. <= z + 330. {
+        let (d, at) = (n * 60., n as usize);
+        n += 1.;
+        if d < 0. || d > c.length || c.tunnel(d) {
+            continue;
+        }
+        let [_, x, y] = marks[at];
+        // A line can come back to the same tile. Distances tell them apart.
+        let here = ((x / 250.).floor() as i32, (y / 250.).floor() as i32, (d / 2000.).floor() as i32);
+        // 앞의 자리와 같은 칸이면 둘레의 칸도 모두 이미 있다.
+        if last.replace(here) == Some(here) {
+            continue;
+        }
+        let (u, v, reach) = here;
+        for i in u - 1..=u + 1 {
+            for j in v - 1..=v + 1 {
+                let id = (c.length.to_bits(), i, j, reach);
+                if !seen.contains(&id) {
+                    seen.push(id);
+                }
+            }
+        }
+    }
+    seen
 }
 
 /// Joins that touch the stretch from a to z. None before the land is loaded.
@@ -336,30 +378,14 @@ fn joins_on(home: &Course, c: &Course, a: f64, z: f64) -> Vec<Join> {
         tiles.found.lock().unwrap().insert(id, list.clone());
         list
     };
-    let mut seen: Vec<Tile> = vec![];
-    let mut n = ((a - 330.) / 60.).floor();
-    while n * 60. <= z + 330. {
-        let d = n * 60.;
-        n += 1.;
-        if d < 0. || d > c.length || c.tunnel(d) {
-            continue;
-        }
-        let p = c.frame(d);
-        let (u, v) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
-        for i in u - 1..=u + 1 {
-            for j in v - 1..=v + 1 {
-                // A line can come back to the same tile. Distances tell them apart.
-                let id = (c.length.to_bits(), i, j, (d / 2000.).floor() as i32);
-                if !seen.contains(&id) {
-                    seen.push(id);
-                }
-            }
-        }
-    }
+    let seen = tiles_along(c, a, z);
     // 가까운 자리를 함께 묻는 스레드가 같은 칸을 저마다 셈하지 않게, 아무도 시작하지 않은 칸부터 나눠 맡는다. 남이 셈하는
     // 중인 칸은 맨 뒤로 미루고, 그때도 끝나지 않았으면 기다리지 않고 셈한다. 기다리면 서로 물고 멈출 수 있다.
     let known = |id: &Tile| tiles.found.lock().unwrap().get(id).cloned();
-    let mut lists: Vec<Option<Arc<Vec<Join>>>> = seen.iter().map(known).collect();
+    let mut lists: Vec<Option<Arc<Vec<Join>>>> = {
+        let found = tiles.found.lock().unwrap();
+        seen.iter().map(|id| found.get(id).cloned()).collect()
+    };
     for (id, list) in seen.iter().zip(&mut lists).filter(|(_, list)| list.is_none()) {
         let free = tiles.begun.lock().unwrap().insert(*id);
         if free {
@@ -689,6 +715,58 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::seoul::network::Database;
+
+    /// 물을 때마다 자리를 새로 재던 `tiles_along`.
+    fn plain_tiles(c: &Course, a: f64, z: f64) -> Vec<Tile> {
+        let mut seen: Vec<Tile> = vec![];
+        let mut n = ((a - 330.) / 60.).floor();
+        while n * 60. <= z + 330. {
+            let d = n * 60.;
+            n += 1.;
+            if d < 0. || d > c.length || c.tunnel(d) {
+                continue;
+            }
+            let p = c.frame(d);
+            let (u, v) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
+            for i in u - 1..=u + 1 {
+                for j in v - 1..=v + 1 {
+                    let id = (c.length.to_bits(), i, j, (d / 2000.).floor() as i32);
+                    if !seen.contains(&id) {
+                        seen.push(id);
+                    }
+                }
+            }
+        }
+        seen
+    }
+    /// 적어 둔 자리에서 얻은 칸은 새로 잰 것과 차례까지 같고, 찾으면 그만두는 판정은 모든 선로를 잰 것과 같다.
+    #[test]
+    fn tiles_and_roads_are_those_of_the_whole_sum() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (mut tiles, mut by) = (0, [0; 2]);
+        for key in ["K1", "K1S", "K1D", "K1G", "K4", "Kc", "Kf", "Ki"] {
+            for c in &db.trunk(key) {
+                for a in js::upto(-700., c.length + 700., 47.3) {
+                    for long in [0.01, 200.] {
+                        let found = tiles_along(c, a, a + long);
+                        assert_eq!(found, plain_tiles(c, a, a + long), "{key} {} {a} {long}", c.dir);
+                        tiles += found.len();
+                    }
+                }
+                for d in js::upto(0., c.length, 131.) {
+                    let roads = road_axes(c, d, false);
+                    // 선로에서 꼭 17 m인 자리도 본다.
+                    for x in js::through(-60., 60., 7.5).chain([-17., 17., roads[1] + 17., f64::NAN]) {
+                        let plain = js::min_of(roads.iter().map(|q| (q - x).abs())) > 17.;
+                        assert_eq!(by_a_road(c, d, x), !plain, "{key} {} {d} {x}", c.dir);
+                        by[usize::from(plain)] += 1;
+                    }
+                }
+            }
+        }
+        assert!(tiles > 0 && by.iter().all(|n| *n > 0), "{tiles} {by:?}");
+    }
 
     /// 본선에 붙는 끝에서 갈라지기 시작하고, 두 레일이 엇갈리는 1.43 m를 지나서 끝난다.
     #[test]

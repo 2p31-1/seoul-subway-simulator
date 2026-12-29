@@ -275,7 +275,10 @@ pub fn road_axes(c: &Course, d: f64, joins: bool) -> Vec<f64> {
 }
 /// `road_axes(c, d, false)`에 `x`에서 `near` 안인 선로가 있는가. 거의 언제나 앞의 두 선로이므로, 찾으면 나머지는 재지 않는다.
 pub fn has_axis(c: &Course, d: f64, x: f64, near: f64) -> bool {
-    let here = |axis: f64| js::abs(axis - x) < near;
+    any_axis(c, d, |axis| js::abs(axis - x) < near)
+}
+/// `road_axes(c, d, false)`에 `here`인 선로가 있는가.
+pub fn any_axis(c: &Course, d: f64, here: impl Fn(f64) -> bool + Copy) -> bool {
     if let Some(yard) = modelled_axes(c, d) {
         return yard.into_iter().any(here);
     }
