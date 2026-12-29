@@ -28,6 +28,8 @@ struct Node {
     x: f64,
     z: f64,
     y: f64,
+    /// 줄기가 그리는 본선의 높이를 받은 점. 갈래를 맞출 때 움직이지 않는다.
+    held: bool,
     edges: Vec<Link>,
 }
 /// Coordinates as bits, with one zero.
@@ -226,7 +228,7 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
                 // The Gyeongbu line keeps its own level where Line 4 goes under and over it.
                 y = mix(y, js::max(level, rail - 0.58), part);
             }
-            nodes.push(Node { x, z, y, edges: vec![] });
+            nodes.push(Node { x, z, y, held: false, edges: vec![] });
             nodes.len() - 1
         })
     };
@@ -246,6 +248,8 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
     }
     let all = (0..nodes.len()).collect();
     carry(&mut nodes, all);
+    // 갈래보다 먼저 한다. 서울역 승강장의 북쪽은 땅이 본선보다 4~10 m 높아, 나중에 하면 맞춘 점을 저마다의 땅으로 되돌린다.
+    meet_mains(ground, c, &mut nodes);
     let forks: Vec<usize> = (0..nodes.len()).filter(|n| nodes[*n].edges.len() == 3 && forks_level(c, nodes[*n].x, nodes[*n].z)).collect();
     let mut pairs: Vec<([f64; 2], Vec<[Place; 2]>)> = vec![];
     for n in forks {
@@ -253,7 +257,6 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
         pairs.extend(fork_at(yards, at).map(|fork| (at, fork.level_places())));
     }
     level_forks(&mut nodes, &|[x, z]| known.get(&key(x, z)).copied(), pairs);
-    meet_mains(ground, c, &mut nodes);
     nodes
 }
 /// Carry high points out along the rails, raising only the lower end
@@ -266,7 +269,7 @@ fn carry(nodes: &mut [Node], mut queue: Vec<usize>) {
         let p = queue[n];
         for e in 0..nodes[p].edges.len() {
             let Link { to, drop } = nodes[p].edges[e];
-            if nodes[to].y < nodes[p].y - drop {
+            if !nodes[to].held && nodes[to].y < nodes[p].y - drop {
                 nodes[to].y = nodes[p].y - drop;
                 queue.push(to);
             }
@@ -320,9 +323,14 @@ fn level_forks(nodes: &mut [Node], index: &dyn Fn([f64; 2]) -> Option<usize>, mu
             if js::abs(off) < EVEN {
                 continue;
             }
+            let free: Vec<(usize, f64)> = parts.iter().copied().filter(|p| !nodes[p.0].held).collect();
+            let sum: f64 = free.iter().map(|(_, part)| part * part).sum();
+            // 두 갈래가 모두 본선의 높이에 있다.
+            if sum < 1e-9 {
+                continue;
+            }
             still = false;
-            let sum: f64 = parts.iter().map(|(_, part)| part * part).sum();
-            for (n, part) in parts {
+            for (n, part) in &free {
                 let y = js::max(nodes[*n].y - OVER * off * part / sum, low[*n]);
                 if y != nodes[*n].y {
                     nodes[*n].y = y;
@@ -354,7 +362,9 @@ fn meet_mains(ground: &dyn Surface, c: &Course, nodes: &mut [Node]) {
         let away = js::max(smoothstep(12., 45., q), js::max(smoothstep(850., 1050., t), smoothstep(20., 80., -t)));
         if away < 1. {
             let rail = north_end_level(c, t).filter(|_| t > 0.).unwrap_or(rail);
-            p.y = js::max(ground.ground(p.x, p.z), mix(rail - 0.58, p.y, away));
+            let level = ground.ground(p.x, p.z);
+            p.y = js::max(level, mix(rail - 0.58, p.y, away));
+            p.held = away == 0. && p.y > level;
         }
     }
 }
@@ -480,7 +490,7 @@ mod tests {
         let places = [([0., 0.], 1.), ([-18., 0.], 1.), ([17.4, 0.], 1.5), ([34.8, 0.], 1.9), ([12.6, 1.6], 1.2), ([25.2, 3.2], 1.3)];
         let links = [(1, 0), (0, 2), (2, 3), (0, 4), (4, 5)];
         let solve = |order: [usize; 6]| {
-            let mut nodes: Vec<Node> = order.map(|i| Node { x: places[i].0[0], z: places[i].0[1], y: places[i].1, edges: vec![] }).into();
+            let mut nodes: Vec<Node> = order.map(|i| Node { x: places[i].0[0], z: places[i].0[1], y: places[i].1, held: false, edges: vec![] }).into();
             let of = |i: usize| order.iter().position(|k| *k == i).unwrap();
             for (a, b) in links {
                 let (a, b) = (of(a), of(b));
@@ -509,6 +519,22 @@ mod tests {
         for (p, q) in solve([5, 3, 1, 4, 2, 0]).iter().zip(&y) {
             assert!(js::abs(p - q) < 1e-9);
         }
+    }
+    /// 줄기의 본선에 닿은 점은 그대로이고, 갈래의 나머지 점만 움직여 크로싱에서 만난다.
+    #[test]
+    fn a_fork_beside_the_mains_leaves_their_level_alone() {
+        let node = |x: f64, z: f64, y: f64, held: bool, to: &[usize]| {
+            let edges = to.iter().map(|to| Link { to: *to, drop: 1. }).collect();
+            Node { x, z, y, held, edges }
+        };
+        let places = [[0., 0.], [17.4, 0.], [12.6, 1.6]];
+        let mut nodes = vec![node(0., 0., 1., false, &[1, 2]), node(17.4, 0., 1.5, true, &[0]), node(12.6, 1.6, 1.2, false, &[0])];
+        let place = |i: usize, t: f64| Place { ends: [places[0], places[i]], t };
+        let index = |at: [f64; 2]| places.iter().position(|p| *p == at);
+        level_forks(&mut nodes, &index, vec![(places[0], vec![[place(1, 11.8 / 17.4), place(2, 11.8 / 12.6)]])]);
+        assert_eq!(nodes[1].y, 1.5);
+        let apart = mix(nodes[0].y, nodes[1].y, 11.8 / 17.4) - mix(nodes[0].y, nodes[2].y, 11.8 / 12.6);
+        assert!(js::abs(apart) < 0.02, "{apart}");
     }
     #[test]
     fn rail_fed_yards_hold_their_side_tracks() {

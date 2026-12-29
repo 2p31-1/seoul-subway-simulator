@@ -7,7 +7,7 @@ use seoul_port::scene::daebang::underpass_roof;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::{Land, SideTrack, Surface};
 use seoul_port::scene::sidetrack_support::forks_level;
-use seoul_port::scene::siding_forks::{Place, fork_at};
+use seoul_port::scene::siding_forks::{Fork, Place, fork_at};
 use seoul_port::scene::way::{gap_at, side_roads};
 use seoul_port::scene::wayside::cross_section;
 use std::collections::{HashMap, HashSet};
@@ -30,6 +30,43 @@ struct RailEnd {
     way: [f64; 2],
     side: f64,
     y: f64,
+}
+/// 갈라진 두 선로가 크로싱까지 가장 크게 어긋난 높이. `drawn`은 그려진 칸의 끝에서 받침의 높이이고, 두 갈래가 모두 그려진
+/// 자리만 답한다.
+fn fork_step(fork: &Fork, drawn: &HashMap<[u64; 2], f64>) -> Option<f64> {
+    let level = |Place { ends: [p, q], t }: Place| {
+        let [y, h] = [p, q].map(|at| drawn.get(&at.map(f64::to_bits)).copied());
+        Some(y? + (h? - y?) * t)
+    };
+    let steps = fork.level_places().into_iter().filter_map(|[p, q]| Some((level(p)? - level(q)?).abs()));
+    steps.reduce(f64::max)
+}
+/// 서울역 승강장의 북쪽에서 갈라지는 측선만 본다. 땅이 본선보다 높아, 본선의 끝에 맞추는 단계가 이미 맞춘 갈래를 되돌렸다
+/// (-603, 1041에서 0.176 m). 온 노선은 아래의 시험이 본다.
+#[test]
+fn forks_north_of_the_seoul_platforms_are_level() {
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, land) = land("K1", dir);
+        let mut drawn: HashMap<[u64; 2], f64> = HashMap::new();
+        for cell in (-4..=-2).flat_map(|i| (2..=5).map(move |j| (i, j))) {
+            for t in land.background_tracks(cell) {
+                drawn.extend([([t.x, t.z], t.y), ([t.u, t.v], t.h)].map(|(at, y)| (at.map(f64::to_bits), y)));
+            }
+        }
+        let (mut looked, mut known) = (0, false);
+        for node in drawn.keys().map(|k| k.map(f64::from_bits)).filter(|[x, z]| forks_level(&c, *x, *z)) {
+            let Some(step) = fork_at(&land.data.yards, node).and_then(|fork| fork_step(&fork, &drawn)) else { continue };
+            looked += 1;
+            known |= (node[0] + 602.7).hypot(node[1] - 1041.) < 1.;
+            if step > 0.02 {
+                failed.push(format!("{dir:+} {node:.1?}: {step:.3} m"));
+            }
+        }
+        println!("K1 {dir:+}: 분기기 {looked}곳");
+        assert!(known, "{dir:+}: [-603, 1041]의 분기기가 없다({looked}곳)");
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
 }
 #[test]
 fn side_tracks_lie_on_the_ground_and_join() {
@@ -134,12 +171,7 @@ fn side_tracks_lie_on_the_ground_and_join() {
             for node in drawn.keys().map(|k| k.map(f64::from_bits)) {
                 let Some(fork) = fork_at(&land.data.yards, node) else { continue };
                 forks += 1;
-                let level = |Place { ends: [p, q], t }: Place| {
-                    let [y, h] = [p, q].map(|at| drawn.get(&at.map(f64::to_bits)).copied());
-                    Some(y? + (h? - y?) * t)
-                };
-                let steps = fork.level_places().into_iter().filter_map(|[p, q]| Some((level(p)? - level(q)?).abs()));
-                let Some(step) = steps.reduce(f64::max) else { continue };
+                let Some(step) = fork_step(&fork, &drawn) else { continue };
                 if !forks_level(&c, node[0], node[1]) {
                     kept = (kept.0 + 1, kept.1.max(step));
                     continue;
