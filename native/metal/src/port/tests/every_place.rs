@@ -362,6 +362,10 @@ fn every_exit_can_be_walked() {
     });
 }
 
+/// 계단 끝을 이만큼 남기고 거리로 나간 것까지 닿은 것으로 센다. 앱은 0.7 m 앞에 설 수 없으면 거리로
+/// 보내고, 발이 닿는 폭 0.28 m와 한 번에 걷는 0.14 m가 더해져 1.12 m까지는 끝에서 막힌 것이다. 더 남았으면
+/// 계단 도중에 걸린 것이다.
+const NEARLY: f64 = 1.2;
 /// 계단 하나를 한 방향으로 걸은 결과.
 struct Walk {
     way: &'static str,
@@ -381,13 +385,13 @@ struct Walk {
 }
 impl Walk {
     fn good(&self) -> bool {
-        self.left < 0.8 || self.passed && !self.walled
+        self.left < 0.8 || self.passed && !self.walled && self.left <= NEARLY
     }
 }
 /// 승강장에서 계단 끝까지, 다시 계단 끝에서 승강장까지 앞으로 걷는다. 결과마다 `each`를 부른다.
 /// 거리로 이어지는 계단은 걷는 도중에 자리가 바뀌면 닿은 것으로 센다. 그런 계단은 끝이 뚜껑
 /// 아래에 있기도 하므로, 되돌아 걸을 때는 자리가 바뀌기 바로 전에 섰던 곳에서 떠난다. 거기서
-/// 머리 위의 뚜껑이 아니라 앞에 선 벽이 막고 있었으면 닿은 것으로 세지 않는다.
+/// 머리 위의 뚜껑이 아니라 앞에 선 벽이 막고 있었거나 계단 끝이 `NEARLY`보다 멀었으면 닿은 것으로 세지 않는다.
 /// 한 출구에 계단과 에스컬레이터가 나란하면 가운데는 난간이다. 가운데로 못 가면 양쪽
 /// 줄을 하나씩 걷고, 어느 한 줄도 못 가야 막힌 것이다.
 fn walk_stair(world: &mut RailWorld, stage: &mut Stage, sim: &Simulation, now: &mut f64, e: &PlatformExit, mut each: impl FnMut(&Walk, &RailWorld, &Stage)) {
@@ -462,6 +466,15 @@ fn walk_stair(world: &mut RailWorld, stage: &mut Stage, sim: &Simulation, now: &
         }
         each(&last.unwrap(), world, stage);
     }
+}
+
+/// 계단 도중에 거리로 나간 것은 통과가 아니다.
+#[test]
+fn leaving_halfway_up_a_stair_is_no_pass() {
+    let walk = |left: f64, passed: bool, walled: bool| Walk { way: "위아래로", left, passed, walled, lane: 0., goal: 0., went: String::new(), by: String::new() };
+    assert!(walk(0.7, false, false).good() && walk(1.1, true, false).good());
+    assert!(!walk(1.1, false, false).good() && !walk(1.1, true, true).good());
+    assert!(!walk(1.9, true, false).good() && !walk(4.8, true, false).good());
 }
 
 /// 승강장 계단을 모두 `walk_stair`로 걷는다.
