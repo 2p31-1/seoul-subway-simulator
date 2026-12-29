@@ -2874,13 +2874,25 @@ impl Renderer {
         let gathers = |f: &Option<Film>| f.as_ref().is_some_and(|f| f.gather.is_some());
         let before = self.film.is_some().then(|| gathers(&self.film));
         let (high, wide) = (self.frame.quality != "low", self.peak.is_some());
+        let mut deepen = None;
         loop {
             let way = if self.upscale == Upscale::Temporal && self.reach.is_none() { Upscale::Spatial } else { self.upscale };
             // 시간 방식은 여러 장이 표본을 대신한다.
             self.samples = if high && way != Upscale::Temporal { 4 } else { 1 };
             let stale = |f: &Film| (f.size, f.shown, f.samples, f.high, f.wide, f.way) != (inner, size, self.samples, high, wide, way);
             if self.film.as_ref().is_none_or(stale) {
-                self.film = Some(Film::new(&self.gpu.device, &self.gpu.gate, inner, size, self.samples, high, wide, way, self.film.as_ref()));
+                // 옛 그림과 확대기를 먼저 놓아 새것과 함께 쥐지 않는다. GPU가 앞 장을 끝내야 놓이므로, 화면 크기나 방식이
+                // 바뀌는 드문 때에는 기다린다. 확대도 보간도 하지 않으면 기다리지 않는다.
+                let heavy = self.between.is_some() || self.film.as_ref().is_some_and(|f| f.gather.is_some() || f.scaler.is_some());
+                let turned = self.film.as_ref().is_some_and(|f| (f.shown, f.wide, f.way) != (size, wide, way));
+                if let Some(between) = self.between.take() {
+                    deepen = Some(between.spare());
+                }
+                let old = self.film.take().map(Film::spare);
+                if heavy && turned {
+                    _ = self.gpu.device.poll(g::PollType::wait_indefinitely());
+                }
+                self.film = Some(Film::new(&self.gpu.device, &self.gpu.gate, inner, size, self.samples, high, wide, way, old));
             }
             if way != Upscale::Temporal || gathers(&self.film) {
                 break;
@@ -2910,7 +2922,7 @@ impl Renderer {
         } else if let Some(film) = &self.film
             && self.between.as_ref().is_none_or(|b| !b.fits(film.size, &film.output))
         {
-            self.between = Between::new(&self.gpu.device, &self.gpu.gate, film.size, &film.output, self.between.take());
+            self.between = Between::new(&self.gpu.device, &self.gpu.gate, film.size, &film.output, deepen);
             self.interpolate = self.between.is_some();
         }
         let follows = self.motion || blurs || gathering || self.between.is_some();
@@ -3376,6 +3388,11 @@ impl Renderer {
     /// 마지막으로 그린 장과 그 앞 장의 가운데. [`Self::output`]과 같은 형식이다. 두 장이 이어지지 않으면 없다.
     pub fn between(&self) -> Option<&g::Texture> {
         self.between.as_ref()?.picture()
+    }
+
+    /// 보간기와 그 그림을 놓는다. 다음 장을 그리지 않는 동안 끌 때 부른다. 다시 켜면 새로 잇는다.
+    pub fn drop_between(&mut self) {
+        (self.interpolate, self.between) = (false, None);
     }
 
     /// 가운데 장을 만드는 데 GPU가 쓴 ms. 잰 것이 있을 때 한 번만 준다.

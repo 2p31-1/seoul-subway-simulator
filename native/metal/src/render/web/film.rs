@@ -58,10 +58,24 @@ pub struct Film {
     nearest: g::Sampler,
 }
 
+/// 새 필름이 물려받는 것. 파이프라인을 다시 써 화면이 멈추지 않게 한다. 광택만 제 그림을 함께 쥐고 있다.
+pub struct Spare {
+    stretch: g::RenderPipeline,
+    resolve: g::RenderPipeline,
+    gloss: Option<Gloss>,
+    wide: bool,
+    samples: u32,
+}
+
 impl Film {
-    /// `old`는 크기가 바뀌기 전의 것이다. 거기 있는 파이프라인을 다시 써 화면이 멈추지 않게 한다.
+    /// 그림과 확대기를 놓고, 크기에 묶이지 않은 것만 남긴다.
+    pub fn spare(self) -> Spare {
+        Spare { stretch: self.stretch, resolve: self.resolve, gloss: self.gloss, wide: self.wide, samples: self.samples }
+    }
+
+    /// `old`는 크기가 바뀌기 전의 필름이 남긴 것이다.
     #[expect(clippy::too_many_arguments)]
-    pub fn new(device: &g::Device, gate: &Gate, size: [u32; 2], shown: [u32; 2], samples: u32, high: bool, wide: bool, way: Upscale, old: Option<&Self>) -> Self {
+    pub fn new(device: &g::Device, gate: &Gate, size: [u32; 2], shown: [u32; 2], samples: u32, high: bool, wide: bool, way: Upscale, old: Option<Spare>) -> Self {
         let display = if wide { HDR } else { g::TextureFormat::Rgba8Unorm };
         let made = |w: u32, h: u32, format, samples, extra| {
             device.create_texture(&g::TextureDescriptor {
@@ -176,6 +190,9 @@ impl Film {
                 cache: None,
             }))
         };
+        // 새 광택이 파이프라인을 받으면 옛 광택의 그림을 바로 놓고, 나머지 그림은 그 뒤에 잡는다.
+        let gloss = high.then(|| Gloss::new(device, gate, size, old.as_ref().and_then(|f| f.gloss.as_ref())));
+        let old = old.map(|f| Spare { gloss: None, ..f });
         let depth = view(w, h, super::gpu::DEPTH, samples);
         let gather = (way == Upscale::Temporal).then(|| Gather::new(device, depth.texture(), shown)).flatten();
         let small = (shown != size && gather.is_none()).then(|| texture(w, h, display, 1));
@@ -198,7 +215,7 @@ impl Film {
             scaler,
             gather,
             small,
-            stretch: old.filter(|f| f.wide == wide).map_or_else(stretch, |f| f.stretch.clone()),
+            stretch: old.as_ref().filter(|f| f.wide == wide).map_or_else(stretch, |f| f.stretch.clone()),
             samples,
             high,
             colour: if samples > 1 {
@@ -214,8 +231,8 @@ impl Film {
             glow: std::array::from_fn(|_| view(w >> 2, h >> 2, HDR, 1)),
             occlusion: view(w, h, g::TextureFormat::Rg16Float, 1),
             output,
-            resolve: old.filter(|f| f.samples == samples).map_or_else(resolve, |f| f.resolve.clone()),
-            gloss: high.then(|| Gloss::new(device, gate, size, old.and_then(|f| f.gloss.as_ref()))),
+            resolve: old.as_ref().filter(|f| f.samples == samples).map_or_else(resolve, |f| f.resolve.clone()),
+            gloss,
             linear: sampler(g::FilterMode::Linear),
             nearest: sampler(g::FilterMode::Nearest),
         }

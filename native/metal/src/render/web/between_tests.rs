@@ -113,6 +113,77 @@ impl<'a> Bench<'a> {
     }
 }
 
+/// 화면을 돌리면 앞 크기의 장과 잇지 않고 새로 시작한다. 시간 방식과 함께 켜도 같다. 놓은 뒤에는 만든 장이 없다.
+#[test]
+#[ignore = "GPU와 macOS 26이 필요하다"]
+fn a_turned_screen_starts_anew() {
+    use crate::{frame::Frame, temporal, upscale::Upscale};
+    use seoul_port::{
+        geom::{Quaternion, rgb, v3},
+        material::Surfaces,
+        model::SceneSink,
+        scene::{
+            weather::WeatherEffects,
+            world::{
+                lighting::{Lighting, Sun},
+                view::Eye,
+            },
+        },
+    };
+    let mut renderer = Renderer::headless(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../assets").into()).unwrap();
+    renderer.reach = temporal::reach(&renderer.gpu.device);
+    let kit = Surfaces::open();
+    renderer.begin(&kit);
+    let position = v3(0., 0., 0.);
+    let lighting = Lighting {
+        sun: Sun { position: v3(4., 7., -6.), extent: 24., far: 60., ..Sun::default() },
+        backdrop_color: rgb(0.05, 0.05, 0.05),
+        backdrop_intensity: 1.,
+        exposure: 1.,
+        daylight: 1.,
+        outside: 1.,
+        ..Lighting::default()
+    };
+    let weather = WeatherEffects::default();
+    let mut count = 0;
+    // 한 장을 그리고, 가운데 장이 있으면 그 크기를 준다.
+    let mut shoot = |renderer: &mut Renderer, [w, h]: [u32; 2]| {
+        count += 1;
+        renderer.clock = 1. + f64::from(count) / 60.;
+        renderer.interpolate = true;
+        let eye = Eye { position, rotation: Quaternion::default(), fov: 60., aspect: f64::from(w) / f64::from(h), near: 0.1, far: 1000. };
+        let frame = Frame {
+            eye: &eye,
+            lighting: &lighting,
+            weather: &weather,
+            glass: None,
+            seconds: 5.,
+            mirror: None,
+            feed: None,
+            probe: position,
+            settings: 0,
+            hidden_from_probe: &[],
+            size: [w * 2 / 3, h * 2 / 3],
+            low: false,
+            grade: Default::default(),
+        };
+        renderer.frame(&frame, [w, h]);
+        renderer.wait();
+        assert!(renderer.interpolate, "만들지 못했다");
+        renderer.between().map(|t| [t.width(), t.height()])
+    };
+    for way in [Upscale::Off, Upscale::Spatial, Upscale::Temporal] {
+        renderer.upscale = way;
+        for size in [[600, 900], [900, 600]] {
+            let made = [(); 4].map(|()| shoot(&mut renderer, size));
+            assert_eq!(made, [None, None, Some(size), Some(size)], "{way:?}");
+        }
+    }
+    renderer.drop_between();
+    assert!(renderer.between().is_none() && !renderer.interpolate);
+    assert_eq!([(); 3].map(|()| shoot(&mut renderer, [900, 600])), [None, None, Some([900, 600])]);
+}
+
 /// 크기가 같은 칸마다 밝기가 다른 무늬. 0부터 1까지다.
 fn speckle(x: f64, y: f64) -> f64 {
     let cell = |v: f64, wide: f64| (v / wide).floor() as i64 as u64;

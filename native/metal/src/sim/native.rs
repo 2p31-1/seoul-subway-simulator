@@ -753,6 +753,10 @@ impl Native {
         if !interpolate {
             self.session.between = None;
             (self.making, self.load) = (0., 0.);
+            // Now, as a trip that stands still draws no other picture.
+            if let Some(renderer) = &mut self.renderer {
+                renderer.drop_between();
+            }
         }
         let skin = self.session.ui.prefs.skin;
         let shafts = self.session.ui.prefs.shafts;
@@ -955,6 +959,8 @@ impl Native {
         }
         if let (Some(world), Some(renderer)) = (self.world.take(), self.renderer.as_deref_mut()) {
             world.dispose(renderer);
+            // The next scene needs the memory while it is made.
+            renderer.drop_between();
         }
     }
     /// Begin to open the scene that waits, once the renderer is here.
@@ -1043,6 +1049,54 @@ mod tests {
         assert_eq!(within([355, 771], [1206, 2622], 2.), [603, 1311]);
         assert_eq!(within([804, 1748], [1206, 2622], 2.), [804, 1748]);
         assert_eq!(within([100, 100], [1001, 1001], 3.), [334, 334]);
+    }
+
+    /// Turned off while the trip stands still, and when the trip is closed.
+    #[test]
+    #[ignore = "needs a GPU and macOS 26"]
+    fn nothing_is_kept_of_the_pictures_between() {
+        let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../assets"));
+        let window = Window { width: 402., height: 874., scale: 1. };
+        let screen = Screen::new(SurfaceSource::Offscreen, (402, 874)).unwrap();
+        let mut game = Native::new(public, r#"{"interpolate":true}"#, window, screen.device.clone(), screen.queue.clone(), None).unwrap();
+        assert!(game.interpolates());
+        game.resize(window, true, [0.; 4]);
+        let pose = r#"{"route":"K1","dir":1,"station":"덕계","offset":600,"speed":100,"view":"cab","date":"2026-03-20T03:00:00Z"}"#;
+        let pose: Pose = serde_json::from_str(pose).unwrap();
+        let pick = pose.pick(game.session.network()).unwrap();
+        game.depart(pick, Mode::Drive);
+        let mut now = 0.;
+        let mut run = |game: &mut Native, count: usize| {
+            for _ in 0..count {
+                now += 1000. / 60.;
+                game.frame(now, 1_773_975_600_000. + now);
+            }
+        };
+        while game.opening() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            run(&mut game, 1);
+        }
+        assert!(game.errors.is_empty(), "{:?}", game.errors);
+        game.pose(&pose).unwrap();
+        let held = |game: &Native| game.renderer().unwrap().between().is_some();
+        run(&mut game, 8);
+        assert!(game.between().is_some() && held(&game));
+        game.hide(true);
+        run(&mut game, 2);
+        assert!(game.between().is_none() && held(&game), "still there for the trip to go on");
+        let mut prefs = game.session.ui.prefs.clone();
+        prefs.interpolate = false;
+        game.set(prefs.clone());
+        run(&mut game, 1);
+        assert!(!held(&game));
+        // On again, and the trip goes on.
+        prefs.interpolate = true;
+        game.set(prefs);
+        game.with(|session, scene| scene.map(|scene| session.set_up(scene, |game, _| game.stage = Stage::On)));
+        run(&mut game, 8);
+        assert!(game.between().is_some());
+        game.close();
+        assert!(!held(&game));
     }
 
     /// The frames of a drive, then those of a derailment up to its report, on
