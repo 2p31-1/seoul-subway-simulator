@@ -2689,17 +2689,29 @@ pub struct Gap {
 struct Gaps(RwLock<Vec<Gap>>);
 /// For the sections built from now on. 줄기에도 적히므로, 새 장면은 빈 목록으로 앞 장면의 것을 지우고 시작한다.
 pub fn flatten(c: &Course, list: Vec<Gap>) {
+    raise(c);
+    run_down(c, list);
+}
+/// 닿는 선형마다 앞의 목록을 비운다. 한 줄기에 여러 길로 닿으므로(K1D의 수원), 적으면서 비우면 뒤의 길이 앞의 것을 지운다.
+fn raise(c: &Course) {
+    if let Some(lane) = &c.track.lane {
+        raise(&lane.course);
+    }
+    c.track.trunks.iter().for_each(|on| raise(&on.course));
+    c.memo.get(Gaps::default).0.write().unwrap().clear();
+}
+fn run_down(c: &Course, list: Vec<Gap>) {
     if let Some(lane) = &c.track.lane {
         // 어느 방향에서 보아도 반대 선로가 +쪽이다.
         let turn = |g: &Gap| Gap { side: -g.side, a: lane.reference(g.z), z: lane.reference(g.a) };
-        flatten(&lane.course, list.iter().map(turn).collect());
+        run_down(&lane.course, list.iter().map(turn).collect());
     }
     for on in &c.track.trunks {
         let there = |g: &Gap| Gap { side: g.side * on.turn(c, g.a), a: on.at(g.a), z: on.at(g.z) };
         let kept: Vec<Gap> = list.iter().filter(|g| on.weight(g.a) == 1. && on.weight(g.z) == 1.).map(there).collect();
-        flatten(&on.course, kept);
+        run_down(&on.course, kept);
     }
-    *c.memo.get(Gaps::default).0.write().unwrap() = list;
+    c.memo.get(Gaps::default).0.write().unwrap().extend(list);
 }
 /// What still stands between `a` and `z`.
 /// The parts of a row at `x` that stand clear of the side tracks of the map.

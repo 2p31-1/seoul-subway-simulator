@@ -841,29 +841,58 @@ fn every_rail_between_dujeong_and_cheonan_leads_somewhere() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
-/// 천안 북쪽에서 완행보다 조금 낮은 측선도 이음으로 이어진다. 서쪽 둘은 상행에, 동쪽 하나는 하행에 붙고, 다른 하나는 하행 옆의 두 칸을
-/// 제 높이로 지나 다시 측선이 된다. 레일은 두 끝에서 측선의 높이에 맞는다. 완행이 거기까지 다 내려와 있으므로 높이 차는 0.7 m,
-/// 비탈은 30‰ 안이다.
+/// 천안 북쪽에서 완행보다 조금 낮은 측선도 끊기지 않는다. 본선에서 3.55 m 넘게 떨어진 칸은 측선으로 그려지고, 더 가까워지는 마디부터는
+/// 이음이 본선이나 다시 그려지는 측선까지 잇는다. 레일은 칸과 칸, 칸과 이음이 만나는 데서 높이가 맞는다. 완행이 거기까지 다 내려와
+/// 있으므로 이음과 완행의 높이 차는 0.7 m, 비탈은 30‰ 안이다.
 #[test]
 fn the_low_sidings_north_of_cheonan_run_on() {
     use seoul_port::scene::yard_joins::{join_offset, rise_at};
-    /// 측선이 멈추는 마디와, 이음이 다시 닿는 측선의 마디(없으면 본선에 붙는다).
-    const ENDS: [([f64; 2], Option<[f64; 2]>); 4] = [
-        ([15011.8, 83230.7], None),
-        ([15005.3, 83249.1], None),
-        ([15021.9, 83262.8], None),
-        ([15051.2, 83127.3], Some([15045.9, 83154.5])),
+    /// 본선으로 다가가는 측선의 마디들. 뒤의 셋째까지는 짧은 다리를 지난다.
+    const CHAINS: [&[[f64; 2]]; 4] = [
+        &[[15011.8, 83230.7], [15009.2, 83248.3], [15006.83, 83260.5], [15004.47, 83272.7], [15002.1, 83284.9]],
+        &[[15005.3, 83249.1], [15003.7, 83267.], [15002.1, 83284.9]],
+        &[[15021.9, 83262.8], [15017.13, 83277.27], [15012.37, 83291.73]],
+        &[[15051.2, 83127.3], [15048.1, 83140.5], [15045.9, 83154.5]],
     ];
     let mut failed = vec![];
     for dir in [1., -1.] {
         let (c, land) = land("K1S", dir);
-        for (from, to) in ENDS {
-            let [x, z] = from;
+        for chain in CHAINS {
+            let [x, z] = chain[0];
             let away = |d: &f64| (c.frame(*d).x - x).hypot(c.frame(*d).z - z);
             let near = (0..).map(|i| f64::from(i) * 10.).take_while(|d| *d < c.length).min_by(|p, q| away(p).total_cmp(&away(q))).unwrap();
             let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
-            let cells = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
-            let joins: Vec<_> = cells.flat_map(|cell| land.joins(&c, cell, near)).collect();
+            let cells: Vec<_> = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))).collect();
+            let joins: Vec<_> = cells.iter().flat_map(|cell| land.joins(&c, *cell, near)).collect();
+            // 그려진 칸마다 두 끝과 거기서의 레일 높이.
+            let tracks = cells.iter().flat_map(|cell| land.background_tracks(*cell).into_iter().chain(land.siding_bridges(*cell)));
+            let drawn: Vec<[([f64; 2], f64); 2]> = tracks.map(|t| [([t.x, t.z], t.y + 0.593), ([t.u, t.v], t.h + 0.593)]).collect();
+            let hit = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]) < 0.3;
+            // 이 마디에 닿는 칸들의 레일 높이.
+            let levels = |p: [f64; 2]| drawn.iter().flatten().filter(|(q, _)| hit(*q, p)).map(|q| q.1).collect::<Vec<_>>();
+            let mut stop = 0;
+            while stop + 1 < chain.len() {
+                let (p, q) = (chain[stop], chain[stop + 1]);
+                let Some([a, b]) = drawn.iter().find(|[a, b]| hit(a.0, p) && hit(b.0, q) || hit(a.0, q) && hit(b.0, p)) else { break };
+                let slope = (a.1 - b.1).abs() / (p[0] - q[0]).hypot(p[1] - q[1]);
+                if slope > 0.03 {
+                    failed.push(format!("{dir:+} {p:?}: 칸의 비탈 {slope:.3}"));
+                }
+                stop += 1;
+            }
+            let from = chain[stop];
+            let meeting = levels(from);
+            let apart = meeting.iter().copied().fold(f64::NEG_INFINITY, f64::max) - meeting.iter().copied().fold(f64::INFINITY, f64::min);
+            if meeting.is_empty() || apart > 0.05 {
+                failed.push(format!("{dir:+} {from:?}: 칸들의 높이 {meeting:.2?}"));
+                continue;
+            }
+            // 끝까지 칸으로 그려지고 그 너머로도 이어지면 이음이 없어도 된다.
+            if stop + 1 == chain.len() && meeting.len() > 1 {
+                println!("{dir:+} {:?}: 칸으로 이어짐", chain[0]);
+                continue;
+            }
+            let [x, z] = from;
             let at = |[d, q]: [f64; 2], [x, z]: [f64; 2]| {
                 let p = c.place(d, q * c.layout_sign(d), 0.);
                 (p.x - x).hypot(p.z - z) < 0.3
@@ -878,13 +907,16 @@ fn the_low_sidings_north_of_cheonan_run_on() {
                 continue;
             };
             let rail = |d: f64| c.frame(d).y + rise_at(&c, join, d);
-            let mut step = (land.siding_level(x, z).expect("측선의 끝") - rail(start)).abs();
-            let gap = match to {
-                Some([u, v]) => {
-                    step = step.max((land.siding_level(u, v).expect("측선의 다른 끝") - rail(end[0])).abs());
-                    if at(end, [u, v]) && !join.merges { 0. } else { f64::INFINITY }
-                }
-                None => road_axes(&c, end[0], false).into_iter().map(|q| (q - join_offset(join, end[0])).abs()).fold(f64::INFINITY, f64::min),
+            let mut step = (meeting[0] - rail(start)).abs();
+            let gap = if join.merges {
+                road_axes(&c, end[0], false).into_iter().map(|q| (q - join_offset(join, end[0])).abs()).fold(f64::INFINITY, f64::min)
+            } else {
+                // 다른 끝은 그려진 칸의 끝이다.
+                let p = c.place(end[0], end[1] * c.layout_sign(end[0]), 0.);
+                let far = drawn.iter().flatten().map(|(q, y)| ((q[0] - p.x).hypot(q[1] - p.z), *y));
+                let (off, y) = far.min_by(|a, b| a.0.total_cmp(&b.0)).expect("그려진 측선");
+                step = step.max((y - rail(end[0])).abs());
+                off
             };
             let (first, long) = (start.min(end[0]), (end[0] - start).abs());
             let steps = (long / 2.).ceil();
@@ -1243,9 +1275,12 @@ fn the_third_road_at_incheon_is_drawn_once() {
 }
 
 /// 그려진 측선에서 본선으로 가는 분기기의 가지도 그려진다. 곧은 쪽이 보이거나 두 측선이 모이는 마디라, 끝에서만 시작하던 이음이 찾지 못했다.
-/// 가지가 갈라지는 마디와 그다음 마디다. 이음은 그 둘을 지나 어느 선로의 가운데에 붙는다.
+/// 가지가 갈라지는 마디와 그다음 마디다. 이음은 그 둘을 지나 어느 선로의 가운데에 붙는다. 그 사이의 칸이 측선으로 그려지면(안양,
+/// 본선에서 3.7 m 넘게 떨어졌다) 이음은 둘째 마디에서 시작한다. 완행의 대피선으로 가는 이음은 열차가 달리는 자리를 지난다(평택).
 #[test]
 fn the_branches_from_the_sidings_to_the_mains_are_drawn() {
+    use seoul_port::scene::yard_joins::{Join, join_offset, project};
+    use seoul_port::seoul::map::l1::near_refuge;
     const BRANCHES: [(&str, &str, [[f64; 2]; 2]); 12] = [
         ("K1S", "금천구청 315014318", [[-7604.1, 11782.2], [-7607.3, 11765.6]]),
         ("K1S", "안양 584174650", [[-5124., 17878.9], [-5129.3, 17867.3]]),
@@ -1268,13 +1303,23 @@ fn the_branches_from_the_sidings_to_the_mains_are_drawn() {
             let away = |d: &f64| (c.frame(*d).x - x).hypot(c.frame(*d).z - z);
             let near = (0..).map(|i| f64::from(i) * 10.).take_while(|d| *d < c.length).min_by(|p, q| away(p).total_cmp(&away(q))).unwrap();
             let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
-            let cells = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
-            let joins: Vec<_> = cells.flat_map(|cell| land.joins(&c, cell, near)).collect();
-            let at = |[d, q]: [f64; 2], [x, z]: [f64; 2]| {
-                let p = c.place(d, q * c.layout_sign(d), 0.);
-                (p.x - x).hypot(p.z - z) < 0.3
+            let cells: Vec<_> = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))).collect();
+            let joins: Vec<_> = cells.iter().flat_map(|cell| land.joins(&c, *cell, near)).collect();
+            let passes = |join: &Join, [x, z]: [f64; 2]| {
+                let spot = project(&c, x, z, near);
+                let road = near_refuge(&c, spot.d, spot.x).unwrap_or(spot.x);
+                let [from, to] = [join.points[0][0], join.points[join.points.len() - 1][0]];
+                (from - 0.3..=to + 0.3).contains(&spot.d) && (join_offset(join, spot.d) - road).abs() < 0.3
             };
-            let on = |join: &&seoul_port::scene::yard_joins::Join| nodes.iter().all(|node| join.points.iter().any(|p| at(*p, *node)));
+            // 측선에 이어지는 끝이 이 마디인가.
+            let starts = |join: &Join, [x, z]: [f64; 2]| {
+                let [d, _] = if join.meets[0] { join.points[0] } else { join.points[join.points.len() - 1] };
+                (project(&c, x, z, near).d - d).abs() < 0.3
+            };
+            let hit = |x: f64, z: f64, p: [f64; 2]| (x - p[0]).hypot(z - p[1]) < 0.3;
+            let along = |t: &SideTrack, p: [f64; 2], q: [f64; 2]| hit(t.x, t.z, p) && hit(t.u, t.v, q);
+            let laid = cells.iter().flat_map(|cell| land.background_tracks(*cell)).any(|t| along(&t, nodes[0], nodes[1]) || along(&t, nodes[1], nodes[0]));
+            let on = |join: &&Join| passes(join, nodes[1]) && if laid { starts(join, nodes[1]) } else { passes(join, nodes[0]) };
             let Some(join) = joins.iter().find(on) else {
                 failed.push(format!("{name} {dir:+}: 이음이 없다 {:?}", land.why_cut(&c, x, z, near)));
                 continue;
