@@ -19,7 +19,7 @@ use crate::seoul::calendar::service_clock;
 use crate::seoul::drive_state::DriveState;
 use crate::seoul::service::{Call, Service};
 use crate::train::index::{Train, make_train, train_spec};
-use crate::train::express::{Detail, Level, guide, make_detail};
+use crate::train::express::{Detail, Level, guide, make_detail, signs};
 use crate::train::seated_load::seat_density;
 use crate::train::intercity::{self, make_intercity};
 use crate::train::printing::{RunLabels, StopLabel};
@@ -121,6 +121,8 @@ struct Guest {
     detail: Option<ModelId>,
     /// What the displays of the saloon say.
     screen: Option<guide::Live>,
+    /// 문 옆 표시기의 번호와 행선.
+    sign: Option<signs::Live>,
     levels: Vec<Level>,
     doors: [f64; 2],
 }
@@ -323,6 +325,7 @@ impl OtherTrains {
                 sink.remove(guest.id);
                 guest.detail.into_iter().for_each(|id| sink.remove(id));
                 guest.screen.take().into_iter().for_each(|s| s.remove(kit));
+                guest.sign.take().into_iter().for_each(|s| s.remove(kit));
             }
             stays
         });
@@ -333,7 +336,7 @@ impl OtherTrains {
                 let cars: Vec<Coach> = shells.iter().map(hidden).collect();
                 let id = sink.insert(model.clone());
                 (0..cars.len()).for_each(|i| sink.set_node_visible(id, i + 1, false));
-                Guest { id, levels: vec![Level::Far; cars.len()], cars, detail: None, screen: None, doors: [0.; 2] }
+                Guest { id, levels: vec![Level::Far; cars.len()], cars, detail: None, screen: None, sign: None, doors: [0.; 2] }
             });
             let moved = guest.doors != t.doors;
             guest.doors = t.doors;
@@ -352,7 +355,11 @@ impl OtherTrains {
                     level = Level::at(v3(x, y + 1.8, z).distance_to(eye) - t.kind.lengths()[i] / 2., now);
                     if level != Level::Far && guest.detail.is_none() {
                         let mut model = detail.model.clone();
-                        guest.screen = guide::Live::new(kit, &format!("{:?}", t.id), &mut model);
+                        let name = format!("{:?}", t.id);
+                        guest.screen = guide::Live::new(kit, &name, &mut model);
+                        let service = self.intercity.as_ref().and_then(|list| list.service(t.id));
+                        let words = service.map_or_else(signs::Words::default, |(number, end)| signs::Words::new(number, end));
+                        guest.sign = signs::Live::new(kit, &name, &mut model, stock(t.kind), words);
                         guest.detail = Some(sink.insert(model));
                     }
                 }
@@ -561,6 +568,7 @@ impl OtherTrains {
             sink.remove(g.id);
             g.detail.into_iter().for_each(|id| sink.remove(id));
             g.screen.into_iter().for_each(|s| s.remove(kit));
+            g.sign.into_iter().for_each(|s| s.remove(kit));
         });
     }
 }

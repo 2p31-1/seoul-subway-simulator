@@ -658,6 +658,17 @@ impl IntercityTraffic {
         let i = self.active.iter().position(|a| *a == id)?;
         Some((self.paths.get(index)?, self.occupied.get(i)?.center))
     }
+    /// 그 열차의 번호와 종착역. 이어 달리는 두 열차는 모형이 하나라 앞의 번호만 있다.
+    pub fn service(&self, id: TrainId) -> Option<(&'static str, Option<&'static str>)> {
+        let (number, row) = match id {
+            TrainId::Road(i) => self.paths.get(i).map(|p| (p.number, p.row()))?,
+            TrainId::Flyover(i) => {
+                let path = self.crossing.as_ref()?.paths.get(i)?;
+                (path.number, ROWS.iter().find(|r| r.number == path.number))
+            }
+        };
+        Some((number, row.and_then(Row::terminus)))
+    }
     pub fn paths(&self) -> &[Path] {
         &self.paths
     }
@@ -965,6 +976,73 @@ mod tests {
             }
             println!("{kind:?}: 움직인 문짝 {moved:?}");
             assert!(moved[0] > 0 && moved[1] > 0, "{kind:?} {moved:?}");
+        }
+    }
+
+    /// 하루 동안 보이는 열차마다 문 옆 표시기의 번호와 행선이 시각표에서 그 시각에 그 자리를 지나는 열차의 것이다.
+    #[test]
+    fn the_boards_say_the_number_and_the_end_of_the_train() {
+        use crate::train::express::signs::Words;
+        let railway = crate::session::Railway::open().unwrap();
+        // 노선, 역, 표시기의 글을 아는 열차
+        let places = [
+            ("K1G", "광명", &[("00031", "부 산"), ("00079", "부 산")][..]),
+            ("K1", "용산", &[("00429", "광주송정")][..]),
+            ("Kc", "양평", &[("00869", "강 릉"), ("00703", "부 전")][..]),
+        ];
+        for (key, station, known) in places {
+            let line = railway.line(key).unwrap();
+            let index = line.stops.iter().position(|s| s.name == station).unwrap();
+            let dir = if index + 1 < line.stops.len() { 1. } else { -1. };
+            let pick = crate::session::Pick { key: key.into(), index, dir, booking: None, vehicle: line.train.number.clone() };
+            let prefs = crate::seoul::environment::Preferences::default();
+            let Ok(game) = railway.depart(&pick, crate::simulation::Mode::Drive, prefs, 1_797_562_800_000., None) else { panic!("{key}") };
+            let c = game.sim.course.clone();
+            let plan = plan(&c, None);
+            let at = c.stations.iter().find(|s| s.stop.name == station).unwrap().d;
+            let mut traffic = IntercityTraffic::new(&c).unwrap();
+            let mut seen = std::collections::HashSet::new();
+            for t in (0..86400).step_by(20) {
+                let sim = state(&c, &plan, t as f64, at);
+                traffic.update(&sim, &[], None);
+                let time = intercity_clock(&sim).time;
+                for train in traffic.trains() {
+                    let (number, end) = traffic.service(train.id).unwrap();
+                    let row = ROWS.iter().find(|r| r.number == number).unwrap();
+                    assert_eq!(end, row.terminus());
+                    // 자료의 첫 역 앞과 마지막 역 뒤도 한 시간까지는 화면에 있을 수 있다.
+                    let runs = |t: f64| (row.stops[0].1 - 3600. ..=row.stops[row.stops.len() - 1].1 + 3600.).contains(&t);
+                    assert!(runs(time) || runs(time + 86400.), "{number} {time}");
+                    if let Some((path, _)) = traffic.run(train.id) {
+                        assert_eq!((path.number, path.kind), (number, train.kind));
+                    }
+                    let words = Words::new(number, end);
+                    assert_eq!((words.number.len(), words.number.parse::<u32>().unwrap()), (5, number.parse().unwrap()));
+                    assert!(end.is_none() || !words.goal.is_empty());
+                    seen.insert((words.number, words.goal));
+                }
+            }
+            println!("{key} {station}: {}편", seen.len());
+            for (number, goal) in known {
+                assert!(seen.contains(&(number.to_string(), goal.to_string())), "{key} {number} {goal}");
+            }
+        }
+    }
+    /// 용산 고가의 열차는 노선의 자료가 아니라 고가의 표에서 번호를 얻는다.
+    #[test]
+    fn the_trains_on_the_flyover_have_their_own_numbers() {
+        let railway = crate::session::Railway::open().unwrap();
+        let line = railway.line("Kc").unwrap();
+        let pick = crate::session::Pick { key: "Kc".into(), index: 0, dir: 1., booking: None, vehicle: line.train.number.clone() };
+        let prefs = crate::seoul::environment::Preferences::default();
+        let Ok(game) = railway.depart(&pick, crate::simulation::Mode::Drive, prefs, 1_797_562_800_000., None) else { panic!() };
+        let traffic = IntercityTraffic::new(&game.sim.course).unwrap();
+        let paths = &traffic.crossing.as_ref().unwrap().paths;
+        assert!(!paths.is_empty());
+        for (i, path) in paths.iter().enumerate() {
+            let (number, end) = traffic.service(TrainId::Flyover(i)).unwrap();
+            assert_eq!(number, path.number);
+            assert_eq!(end == Some("서울역") || end == Some("행신"), path.forward < 0., "{number} {end:?}");
         }
     }
 

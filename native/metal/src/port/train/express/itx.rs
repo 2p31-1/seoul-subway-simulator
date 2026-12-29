@@ -5,7 +5,7 @@
 use super::finishes::{Stock as Decor, Surface as Skin};
 use super::parts::*;
 use super::rig::{self, Cab, CarPlan, Curve, Floor, Joint, Motion, Part, Proof, Room, Screen, Signal, Spec, guess, source};
-use super::{BODY, Car, Detail, Draw, Euler, Mat, Material, Matrix4, Model, Shape, Shapes, Side, Surfaces, mat, posed, v3};
+use super::{BODY, Car, Detail, Draw, Euler, Mat, Material, Matrix4, Model, Shape, Shapes, Side, Surfaces, mat, posed, signs, v3};
 use crate::js;
 use crate::operators::{Operator, Slot, paint};
 use crate::train::geometry::{CoachMesh, Finish, SIDES, Surface, V, along, clamp, flat_at, mix, side_at, top_at};
@@ -2208,7 +2208,7 @@ fn fittings(kit: &Surfaces) {
         return;
     }
     // 전광판 윗줄 왼쪽은 호차, 오른쪽은 열번, 아랫줄은 행선이다.
-    // 차종마다 공유하는 모형에 운행별 정보가 없으므로 열번과 행선 칸은 꺼 둔다.
+    // 차종마다 공유하는 이 그림에는 호차만 적고, 열번과 행선 칸은 signs.rs가 열차마다 그린다.
     use super::{Align, Arc, Baseline, Font, LETTERS, canvas_map, color, hex};
     let atlas = |lit| {
         canvas_map(512., 512., |c, w, h| {
@@ -2281,6 +2281,25 @@ fn fittings(kit: &Surfaces) {
     );
 }
 
+/// 전광판의 너비와 높이(m), 그 가운데의 앞뒤 자리와 높이.
+const BOARD: [f64; 2] = [0.46, 0.185];
+fn board_at(car: Coach) -> [f64; 2] {
+    [car.door() - 1.842 * car.door().signum(), if car.collector() { 1.47 } else { 2.34 }]
+}
+/// 전광판에서 열차마다 다른 칸.
+fn boards(car: Coach) -> CoachMesh {
+    let text = mesh();
+    let [panel, y] = board_at(car);
+    for s in SIDES {
+        let side = side_at(s * (HALF + 0.017));
+        for cell in signs::Face::Itx.cells() {
+            let [across, up, w, h] = signs::place(cell, BOARD);
+            text.sticker(COATED, cell, &|u, h| side(panel - s * u, h), across, y + up, w, h);
+        }
+    }
+    text
+}
+
 fn markings(m: &CoachMesh, text: &CoachMesh, car: Coach, s: f64, information: bool) {
     let d = car.door();
     let side = |extra| side_at(s * (HALF + extra));
@@ -2288,17 +2307,18 @@ fn markings(m: &CoachMesh, text: &CoachMesh, car: Coach, s: f64, information: bo
         let uv = [left, (car.number - 1) as f64 * 80. + (80. - height) * 0.5, width, height].map(|v| v / 512.);
         text.sticker(COATED, uv, &|u, h| side(offset)(z - s * u, h), 0., y, w, h);
     };
-    let panel = d - 1.842 * d.signum();
-    let panel_y = if car.collector() { 1.47 } else { 2.34 };
+    let [panel, panel_y] = board_at(car);
     m.round(RUBBERY, BLACK, &side(0.01), panel, panel_y, 0.541, 0.244, 0.027, 3.);
     m.ring(STEEL, FRAME, &side(0.013), panel, panel_y, 0.527, 0.233, 0.021, 0.013);
-    if information {
-        label(305., 205., 80., panel, panel_y, 0.46, 0.185, 0.017);
+    let lead = signs::Face::Itx.lead();
+    let uv = if information {
+        signs::within([305., (car.number - 1) as f64 * 80., 205., 80.].map(|v| v / 512.), lead)
     } else {
         // 기존 캔버스의 비어 있는 여백을 가리키면 꺼진 흑색 표시기와 인쇄 차호만 남는다.
-        let blank = [0.06, 0.954, 0.15, 0.032];
-        text.sticker(COATED, blank, &|u, h| side(0.017)(panel - s * u, h), 0., panel_y, 0.46, 0.185);
-    }
+        [0.06, 0.954, 0.15, 0.032]
+    };
+    let [across, up, w, h] = signs::place(lead, BOARD);
+    text.sticker(COATED, uv, &|u, h| side(0.017)(panel - s * u, h), across, panel_y + up, w, h);
     label(seat_column(s), 88., 80., d + 0.811 * d.signum(), 2.01, 0.202, 0.19, 0.013);
     label(0., 116., 46., 0., 1.356, 0.592, 0.181, 0.01);
     if car.cab() {
@@ -3503,6 +3523,7 @@ pub(super) fn make_with_lights(kit: &Surfaces, lights: Lights) -> Detail {
 pub(super) fn make_with_controls(kit: &Surfaces, lights: Lights) -> (Detail, Vec<Control>) {
     fittings(kit);
     super::cheongchun::guide::furnish(kit, lights.information);
+    signs::furnish(kit);
     consist(lights)
 }
 
@@ -3540,6 +3561,7 @@ fn consist(lights: Lights) -> (Detail, Vec<Control>) {
             number
         };
         attach(&mut model, &mut car.near, &coach(spec, true, lights), node, turned);
+        signs::fit(&mut model, [&mut car.near], boards(spec), node, lights.information);
         attach(&mut model, &mut car.middle, &coach(spec, false, lights), node, turned);
         if spec.cab() {
             attach(&mut model, &mut car.near, &cab, node, turned);

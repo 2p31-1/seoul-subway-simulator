@@ -13,7 +13,7 @@
 use super::finishes::{Stock as Decor, Surface as FinishSkin};
 use super::parts::{COATED, FRONT, IRON, RUBBERY, STEEL, TAIL, finish, indoor, passenger};
 use super::rig::{Cab, CarPlan, Curve, Floor, Joint, Motion, Part, Proof, Rig, Room, Screen, Signal, Spec, guess, source};
-use super::{CoachGeometry, Align, BODY, Baseline, Car, Detail, Draw, Euler, Font, LETTERS, Mat, Material, Matrix4, Model, Shape, Shapes, Side, Surfaces, canvas_map_later, color, hex, mat, posed, v3};
+use super::{CoachGeometry, Align, BODY, Baseline, Car, Detail, Draw, Euler, Font, LETTERS, Mat, Material, Matrix4, Model, Shape, Shapes, Side, Surfaces, canvas_map_later, color, hex, mat, posed, signs, v3};
 use crate::js;
 use crate::model::Instance;
 use crate::operators::{Operator, Slot, paint};
@@ -2582,6 +2582,8 @@ const SET_NUMBER: Rect = cell(512., 512., 200., 100.);
 const GROOVES: Rect = cell(4., 516., 120., 120.);
 const PAPER: Rect = cell(132., 516., 240., 120.);
 const FABRIC: [Rect; 2] = [cell(850., 516., 80., 400.), cell(938., 516., 80., 400.)];
+/// 표시기의 너비와 높이(m).
+const BOARD: UV = [0.455, 0.215];
 fn board(car: usize) -> Rect {
     cell((car % 2) as f64 * 512., (car / 2) as f64 * 128., 256., 124.)
 }
@@ -2610,13 +2612,12 @@ fn prints(stock: &Stock, lit: bool) -> crate::texture::Texture {
             c.set_fill_style(hex(tint));
             c.fill_rect(x, y, w, h);
         };
-        let (train, goal, first) = if dragon { ("00017", "부 산", "160") } else { ("00703", "안 동", "150") };
+        // 표시기의 호차 칸만 쓴다. 번호와 행선의 칸은 열차마다 다르다(signs.rs).
+        let first = if dragon { "160" } else { "150" };
         for (i, car) in cars.iter().enumerate() {
             let (x, y) = ((i % 2) as f64 * 512., (i / 2) as f64 * 128.);
             block(0x0c0d0e, x, y, 256., 124.);
             write(&format!("{}호차", i + 1), x + 70., y + 34., 44., 700, 0x5ce06a);
-            write(train, x + 184., y + 34., 42., 700, 0xffb43a);
-            write(goal, x + 128., y + 88., 50., 700, 0xff5038);
             // 점 표시기의 눈금
             for k in 0..52 {
                 block(0x0c0d0e, x + 5. * k as f64, y, 1.1, 124.);
@@ -2696,10 +2697,8 @@ fn prints(stock: &Stock, lit: bool) -> crate::texture::Texture {
             block(0x24488e, 814., 650. + 29. * k as f64, 22., 22.);
             write(&format!("F{}", k + 1), 825., 661. + 29. * k as f64, 11., 600, 0xe8eef6);
         }
-        // 운전 정보와 TCMS에 그려진 시각·거리·설정속도·압력은 고정 예시다.
+        // 운전 정보와 TCMS에 그려진 시각·거리·설정속도·압력은 고정 예시다. 열차마다 다른 번호와 행선은 적지 않는다.
         block(0x07090c, 0., 832., 320., 192.);
-        write(train, 34., 844., 15., 700, 0xf2f4f4);
-        write(goal, 34., 861., 13., 600, 0xe8c44a);
         write("운전 정보", 160., 846., 17., 600, 0xf2f4f4);
         write("09:59:23", 284., 845., 15., 600, 0xf2f4f4);
         let n = cars.len();
@@ -2820,7 +2819,9 @@ fn markings(text: &CoachMesh, stock: &Stock, car: Coach, index: usize) {
         let body = plain(stock, s);
         let out = if car.cab { 1. } else { -1. };
         let z = car.door() - out * 1.92;
-        label(board(index), &body, z, 2.40, 0.455, 0.215);
+        let lead = signs::Face::Emu.lead();
+        let [along, up, w, h] = signs::place(lead, BOARD);
+        label(signs::within(board(index), lead), &body, z - s * along, 2.40 + up, w, h);
         label(seats(index), &body, z, 2.17, 0.27, 0.144);
         label(unit(index), &body, car.door() - out * 1.55, 1.085, 0.25, 0.07);
         if car.cab {
@@ -2837,6 +2838,20 @@ fn markings(text: &CoachMesh, stock: &Stock, car: Coach, index: usize) {
             label(SET_NUMBER, &nose, d, y, 0.50, 0.25);
         }
     }
+}
+/// 표시기에서 열차마다 다른 칸.
+fn boards(stock: &Stock, car: Coach) -> CoachMesh {
+    let text = mesh();
+    let z = car.door() - if car.cab { 1.92 } else { -1.92 };
+    for s in SIDES {
+        let body = plain(stock, s);
+        for cell in signs::Face::Emu.cells() {
+            let [along, up, w, h] = signs::place(cell, BOARD);
+            let p = |u: f64, v: f64| raise(facing(&body, z - s * (along + u * w / 2.), 2.40 + up + v * h / 2.), 0.008);
+            text.card(finish(0.4, 0., 0., 0.), cell, p(-1., 1.), p(1., 1.), p(1., -1.), p(-1., -1.));
+        }
+    }
+    text
 }
 
 // ---------------------------------------------------------------- 편성
@@ -2910,6 +2925,8 @@ pub(super) fn build(kit: &Surfaces, stock: &Stock, lights: Lights) -> (Detail, C
         kit.edit(key, false, |m| m.emissive_intensity = if on { SIGN_GLOW } else { 0. });
     }
     super::guide::furnish(kit);
+    signs::furnish(kit);
+    kit.edit(signs::SIGN, false, |m| m.emissive_intensity = if lights.board { SIGN_GLOW } else { 0. });
     kit.edit(super::guide::SCREEN, false, |m| m.emissive_intensity = if lights.board { super::guide::GLOW } else { 0. });
     consist(stock, lights)
 }
@@ -2962,6 +2979,7 @@ fn consist(stock: &Stock, lights: Lights) -> (Detail, Controls) {
         }
         attach(&mut model, stock, &mut car.near, &near, node, turned);
         attach(&mut model, stock, &mut car.middle, &middle, node, turned);
+        signs::fit(&mut model, [&mut car.near, &mut car.middle], boards(stock, spec), node, true);
         guide(spec, |list, wall| super::guide::fit(&mut model, &mut car, node, list, wall));
         // 의자와 충전함·승객은 같은 마디에서 -z를 본다.
         let (rows_z, offset) = spec.seating();

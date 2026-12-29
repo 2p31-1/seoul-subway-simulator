@@ -5,6 +5,7 @@ use super::drive_state::DriveState;
 use crate::course::Course;
 use crate::js;
 use serde::{Deserialize, Deserializer};
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -100,6 +101,22 @@ pub static ROWS: LazyLock<Vec<Row>> = LazyLock::new(|| {
     let read = |text: &'static str| -> Vec<Row> { serde_json::from_str(text).expect("intercity timetable") };
     [read(include_str!("../data/intercity-data.json")), read(include_str!("../data/cheongchun-data.json"))].concat()
 });
+/// 수도권에서 떠나는 열차의 종착역. `intercity-data.json`은 수도권 둘레의 역만 담아 끝을 모른다. 2026년 8월의 시각표
+/// (고속열차 08-03, 일반열차 08-06)에서 번호와 차종, 수도권의 시각이 같은 열차의 것을 옮겼다(scripts/seoul/intercity-ends.py).
+/// 11월에도 같은 역까지 간다는 것은 추정이다. 161, 1173, 4045는 맞는 열차가 없다.
+static ENDS: LazyLock<HashMap<u32, &'static str>> = LazyLock::new(|| {
+    let read: HashMap<&'static str, Vec<u32>> = serde_json::from_str(include_str!("../data/intercity-ends.json")).expect("intercity termini");
+    read.into_iter().flat_map(|(name, numbers)| numbers.into_iter().map(move |n| (n, name))).collect()
+});
+impl Row {
+    /// 이 열차가 끝나는 역.
+    pub fn terminus(&self) -> Option<&'static str> {
+        // 서울로 오는 열차와 ITX-청춘은 마지막 역까지 자료에 있다.
+        const LAST: [&str; 7] = ["서울역", "용산", "행신", "청량리", "수서", "판교", "춘천"];
+        let last = self.stops.last()?.0;
+        if LAST.contains(&last) { Some(last) } else { ENDS.get(&self.number.parse().ok()?).copied() }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Call {
@@ -121,6 +138,13 @@ pub struct Path {
     /// Calls at platform 3 or 6 of Cheongnyangni, beside the mains (cheongnyangni_yard.rs). The Jungang
     /// trains from Seoul Station are coupled to one for Gangneung.
     pub beside: bool,
+}
+impl Path {
+    /// 시각표에서 이 열차의 줄.
+    pub fn row(&self) -> Option<&'static Row> {
+        let called = |r: &&Row| self.calls.iter().any(|c| !c.pass && r.stops.iter().any(|s| s.1 == c.time));
+        ROWS.iter().filter(|r| r.number == self.number && r.days.0 & self.days.0 != 0).find(called)
+    }
 }
 
 const DAY_SECONDS: f64 = 86400.;
@@ -517,6 +541,28 @@ pub(crate) mod tests {
     use crate::lines::Journey;
     use crate::seoul::service::Service;
     use std::sync::Arc;
+
+    /// 문 옆 표시기에 적을 종착역. 모르는 것은 지어내지 않는다.
+    #[test]
+    fn every_train_knows_where_it_ends() {
+        let unknown: Vec<&str> = ROWS.iter().filter(|r| r.terminus().is_none()).map(|r| r.number).collect();
+        assert_eq!(unknown.len(), 3, "{unknown:?}");
+        assert!(["161", "1173", "4045"].iter().all(|n| unknown.contains(n)), "{unknown:?}");
+        let end = |number: &str| ROWS.iter().find(|r| r.number == number).unwrap().terminus();
+        for (number, name) in [
+            ("31", "부산"), ("79", "부산"), ("429", "광주송정"), ("869", "강릉"), ("703", "부전"), ("719", "안동"),
+            ("810", "서울역"), ("158", "행신"), ("2001", "춘천"),
+        ] {
+            assert_eq!(end(number), Some(name), "{number}");
+        }
+        for row in ROWS.iter().filter(|r| r.number.ends_with(['0', '2', '4', '6', '8'])) {
+            assert_eq!(row.terminus(), row.stops.last().map(|s| s.0), "{}", row.number);
+        }
+        // 표의 번호는 모두 지금 시각표에서 수도권을 떠나는 열차다.
+        for number in ENDS.keys() {
+            assert!(number % 2 == 1 && ROWS.iter().any(|r| r.number == number.to_string()), "{number}");
+        }
+    }
 
     #[test]
     fn a_train_that_begins_at_cheongnyangni_stands_there_first() {
