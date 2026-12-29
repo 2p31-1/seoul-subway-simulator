@@ -1007,6 +1007,15 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
             if axis.is_some() && macheon > 0. && macheon < 2.47 {
                 return;
             }
+            // 1호선에서는 줄기의 선로 모두를 함께 보고 침목을 나눈다.
+            let along = axis.is_none() && !single && lead.is_none() && c.line.shared && c.line.code.starts_with("K1");
+            if along && concrete && stone && mapped_bearer(c, d, x).is_none() {
+                let which = if siding == 0 { usize::from(second) } else { 1 + usize::from(siding) };
+                if let Some([from, long]) = trunk_ties(c, d)[which].1 {
+                    line_one_sleeper(b, d, from, if long == 0. { crossing_bearer(c, d, x) } else { long }, g);
+                }
+                return;
+            }
             let spread = if axis.is_some() {
                 0.
             } else if let Some(beside) = mapped_bearer(c, d, x) {
@@ -1032,7 +1041,7 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
             if (single && second || siding != 0) && js::abs(spread) < 2.47 {
                 return;
             }
-            // 천안의 두 대피선은 한 선로로 모였다가 상행에 합쳐진다. 거기서는 먼저 놓은 선로의 침목만 둔다.
+            // 천안의 두 대피선은 한 선로로 모였다가 상행에 합쳐진다. 다리 위에서도 먼저 놓은 선로의 침목만 둔다.
             let shared = match siding {
                 1 => js::abs(x - gap_at(c, d)) < 0.3,
                 2 => js::abs(x - siding_at(c, d)) < 0.3,
@@ -3897,8 +3906,12 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
             }
             let sleeper = if unlisted { askew::true_sleeper } else { askew::sleeper };
             interval(a, z, 0.625, &mut |d, _| {
-                let extra = crossing_bearer(c, js::max(from, js::min(to, d)), axis(d));
-                if extra == 0. { sleeper(b, a, z, d, &axis, 0.751) } else { line_one_sleeper(b, d, axis(d), extra, 0.751) }
+                let (at, x) = (js::max(from, js::min(to, d)), axis(d));
+                let ties = trunk_ties(c, at).into_iter().find(|(road, _)| js::abs(road - x) <= 0.02).map_or(Some([x, 0.]), |(_, ties)| ties);
+                // 가까운 다른 선로의 긴 침목이 이 선로도 받친다.
+                let Some([start, long]) = ties else { return };
+                let long = if long == 0. { crossing_bearer(c, at, x) } else { long };
+                if long == 0. { sleeper(b, a, z, d, &axis, 0.751) } else { line_one_sleeper(b, d, start, long, 0.751) }
             }, 0.);
             // 받침이 묶음의 밖에 있을 수 있어 끝에서 자르지 않은 자리를 준다.
             aerial(b, a, z, &|d| open_roads(c, d).map_or(f64::NAN, |r| r[i][0]));
@@ -3990,6 +4003,46 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
         });
     });
 }
+/// 줄기의 선로마다 그 자리와, 그 선로가 침목을 놓으면 침목이 시작하는 선로의 자리와 뻗는 거리. 차례는 완행 둘, 하행 쪽과 상행 쪽
+/// 대피선, `open_roads`의 나머지다. 없는 대피선의 자리는 NaN이다.
+///
+/// 침목이 겹칠 만큼 가까운 선로들은 분기기의 긴 침목 하나로 받치고, 차례가 가장 앞선 선로가 그것을 놓는다. 저마다 놓으면 천안과 군포,
+/// 수원에서 선로가 갈라지는 수십 m마다 같은 높이의 두 침목이 2.4 m까지 겹쳤다.
+fn trunk_ties(c: &Course, d: f64) -> Vec<(f64, Option<[f64; 2]>)> {
+    const TIE: f64 = 2.47;
+    /// 긴 침목을 함께 쓰는 두 선로의 높이 차.
+    const LEVEL: f64 = 0.06;
+    let (gap, up) = (gap_at(c, d), c.beside(d));
+    let lone = lone_road(c.nearest(d));
+    let refuge = |axis: Placed, absent: u8| if four_roads(c, d) && lone != Some(absent) { axis(c, d) } else { f64::NAN };
+    let mut roads = vec![[0., 0.], [gap, up], [refuge(siding_at, 2), 0.], [refuge(far_siding_at, 1), up]];
+    for road in trunk_pair(c, d).into_iter().chain(open_roads(c, d).into_iter().flatten()) {
+        if !roads.iter().any(|r| js::abs(r[0] - road[0]) <= 0.02) {
+            roads.push(road);
+        }
+    }
+    // 줄기를 타는 열차가 제 선로만 놓는 곳에서는 옆 선로의 침목을 줄기가 따로 놓는다.
+    let alone = beside_view(c, d).is_some();
+    let mut out: Vec<(f64, Option<[f64; 2]>)> = roads.iter().map(|r| (r[0], None)).collect();
+    let mut left: Vec<usize> = (0..roads.len()).filter(|i| !roads[*i][0].is_nan()).collect();
+    while !left.is_empty() {
+        let first = left.remove(0);
+        let (mut group, mut k) = (vec![first], 0);
+        while k < group.len() {
+            let i = group[k];
+            let ([x, y], own) = (roads[i], i < 4);
+            let close = |j: &usize| js::abs(roads[*j][0] - x) < TIE && js::abs(roads[*j][1] - y) < LEVEL && (!alone || own && *j < 4);
+            let (near, rest): (Vec<usize>, Vec<usize>) = left.into_iter().partition(close);
+            group.extend(near);
+            left = rest;
+            k += 1;
+        }
+        let at = || group.iter().map(|i| roads[*i][0]);
+        let (lo, hi) = (js::min_of(at()), js::max_of(at()));
+        out[first].1 = Some(if roads[first][0] == hi { [hi, lo - hi] } else { [lo, hi - lo] });
+    }
+    out
+}
 /// 건넘선이나 갈래의 두 레일을 받치는 침목.
 enum Ties {
     /// 옆 선로의 침목이 이미 두 레일 밑에 있다.
@@ -4006,23 +4059,8 @@ fn ties_under(c: &Course, d: f64, y: f64) -> Ties {
     const TIE: f64 = 2.47;
     /// 선로의 가운데에서 레일의 가운데까지.
     const RAIL: f64 = 0.751;
-    let gap = gap_at(c, d);
-    let (near, far) = if four_roads(c, d) { (siding_at(c, d), far_siding_at(c, d)) } else { (0., gap) };
-    // 침목을 놓는 선로와, 대피선이 갈라지는 동안 그 본선의 침목이 이미 뻗은 거리.
-    let reach = |q: f64| if js::abs(q) < TIE { q } else { 0. };
-    let mut roads = vec![[0., reach(near)], [gap, reach(far - gap)]];
-    for [x, _] in trunk_pair(c, d).into_iter().chain(open_roads(c, d).into_iter().flatten()) {
-        if [0., gap, near, far].iter().chain(roads.iter().map(|r| &r[0])).all(|r| js::abs(r - x) > 0.02) {
-            roads.push([x, 0.]);
-        }
-    }
-    // 본선이나 다른 대피선과 한자리인 대피선은 침목을 놓지 않는다.
-    if js::abs(near) >= TIE && js::abs(near - gap) >= 0.3 {
-        roads.push([near, 0.]);
-    }
-    if js::abs(far - gap) >= TIE && js::abs(far - near) >= 0.3 {
-        roads.push([far, 0.]);
-    }
+    // 침목마다 그것이 시작하는 선로와, 옆 선로까지 이미 뻗은 거리.
+    let roads: Vec<[f64; 2]> = trunk_ties(c, d).into_iter().filter_map(|(_, ties)| ties).collect();
     let ends = |[x, long]: &[f64; 2]| [x + js::min(*long, 0.) - TIE / 2., x + js::max(*long, 0.) + TIE / 2.];
     let laid: Vec<[f64; 2]> = roads.iter().map(ends).collect();
     let bare: Vec<f64> = [y - RAIL, y + RAIL].into_iter().filter(|r| !laid.iter().any(|[lo, hi]| lo < r && r < hi)).collect();

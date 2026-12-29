@@ -5,6 +5,7 @@ use super::geometry::Batch;
 use super::land::Yards;
 use super::sidetrack_support::joined;
 use super::siding_curve::Curve;
+use super::siding_map::spans;
 use super::turnout::{TIP, rail_centre};
 use crate::geom::{Geometry, Matrix4, Quaternion, v3};
 use crate::js;
@@ -208,6 +209,17 @@ fn meeting(yards: &Yards, row: Row, end: usize) -> Vec<(Row, usize)> {
     let others = joined(yards, node[0], node[1]).filter(|r| **r != row);
     others.map(|r| (*r, usize::from([r[0], r[1]] != node))).collect()
 }
+/// `meeting`에 짧은 다리의 토막을 더한 것. 다리는 지도의 칸에 없어, 분기기 바로 뒤에 다리가 있으면 크로싱까지 따라가지 못했다.
+fn going_on(yards: &Yards, row: Row, end: usize) -> Vec<(Row, usize)> {
+    // 토막의 가운데는 끝에서 9 m를 넘지 않는다.
+    let cells = |q: f64| js::floor((q - 10.) / 250.) as i32..=js::floor((q + 10.) / 250.) as i32;
+    let node = tip(row, end);
+    let mut out = meeting(yards, row, end);
+    for span in cells(node[0]).flat_map(|i| cells(node[1]).flat_map(move |j| spans((i, j)))).filter(|s| s.row != row) {
+        out.extend((0..2).filter(|e| tip(span.row, *e) == node).map(|e| (span.row, e)));
+    }
+    out
+}
 /// 토막의 `end` 쪽 끝.
 fn tip(row: Row, end: usize) -> P2 {
     [row[2 * end], row[2 * end + 1]]
@@ -238,7 +250,7 @@ pub fn fork(yards: &Yards, road: &dyn Fn(Row) -> Option<Road>, row: Row, end: us
             s += js::hypot(&less(tip(here.row, 1), tip(here.row, 0)));
             roads.push((here, near));
             let back = out(row, 1 - near);
-            let on = meeting(yards, row, 1 - near).into_iter().map(|(r, e)| (through(back, out(r, e)), r, e));
+            let on = going_on(yards, row, 1 - near).into_iter().map(|(r, e)| (through(back, out(r, e)), r, e));
             let Some((_, next, e)) = on.filter(|p| p.0 > ALONG).max_by(|p, q| p.0.total_cmp(&q.0)) else { break };
             (row, near) = (next, e);
         }
@@ -367,6 +379,17 @@ mod tests {
         assert!(js::abs(main.at[1] - 50. - off(main.at[0])) < 1e-6 && (52. ..58.).contains(&main.at[0]), "{fork:?}");
         assert!(js::abs(branch.at[1] - 50. - off(branch.at[0]) - 0.1 * (branch.at[0] - 40.)) < 1e-6, "{fork:?}");
         assert!(find(0.3).is_empty());
+    }
+    /// 두 갈래가 크로싱 앞에서 짧은 다리로 이어져도 크로싱은 다리 위에 선다. 천안의 북쪽 646 m에 있는 배경의 분기기다.
+    #[test]
+    fn a_fork_reaches_over_a_short_bridge() {
+        let stem = [15039.1, 83219.9, 15035.8, 83236.6];
+        let legs = [[15035.8, 83236.6, 15034.6, 83243.4], [15035.8, 83236.6, 15034., 83243.3]];
+        let yards = Yards::from_iter([((60, 332), vec![stem, legs[0], legs[1]].into_boxed_slice())]);
+        let straight = |row: Row| Some(Road { row, curve: Curve::new([tip(row, 0), tip(row, 1)], [out(row, 0), out(row, 1)]), rise: [3.; 2] });
+        let fork = fork(&yards, &straight, stem, 1).expect("크로싱이 없음");
+        let [x, z] = fork.crossing[0].at;
+        assert!(js::hypot(&[x - 15032.2, z - 83256.3]) < 0.5, "{fork:?}");
     }
     /// 두 선로의 침목이 겹치는 자리마다 하나만 남고, 그 하나가 두 선로의 레일을 모두 받친다.
     #[test]

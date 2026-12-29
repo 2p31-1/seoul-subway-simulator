@@ -2256,7 +2256,9 @@ impl SeoulLand {
     fn siding_road(&self, map: [f64; 4]) -> Option<SidingRoad> {
         let Piece { x, z, u, v, y, h } = self.piece(map)?;
         let row = [x, z, u, v];
-        Some(SidingRoad { row, curve: self.siding_curve(map, row, WEB_LOOK), rise: [y, h] })
+        // 다리 위의 레일은 곧게 놓는다.
+        let straight = WEB_LOOK || super::siding_map::span_of(map).is_some();
+        Some(SidingRoad { row, curve: self.siding_curve(map, row, straight), rise: [y, h] })
     }
     /// 측선의 전주가 이 자리에 설 수 있는가.
     fn mast_room(&self, x: f64, z: f64) -> bool {

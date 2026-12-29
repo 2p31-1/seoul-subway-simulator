@@ -451,8 +451,21 @@ fn crossovers_rest_on_ties() {
     assert!(bad.is_empty(), "{bad:#?}");
 }
 
-/// 천안의 건넘선을 받치는 긴 침목은 옆 선로의 침목에 닿으면 멈춘다. 같은 높이의 두 침목이 2.0 m까지 겹쳐 있었다. 대피선이 본선에
-/// 모이는 곳(-440~-407 m, +282~+318 m)에서는 건넘선이 없어도 두 선로의 보통 침목이 겹쳐, 여기서 재지 않는다.
+/// 줄기의 선로가 다른 선로에 모이거나 갈라지는 곳. 역에서 하행으로 잰 두 끝이다.
+const SHARED_TIES: [(&str, [f64; 2]); 10] = [
+    ("P169", [-515., -374.]),
+    ("P169", [180., 351.]),
+    ("P150", [-287., -200.]),
+    ("P150", [285., 352.]),
+    ("P155", [-743., -653.]),
+    ("P155", [-585., -532.]),
+    ("P155", [-402., -290.]),
+    ("P155", [-245., -207.]),
+    ("P155", [538., 618.]),
+    ("P155", [948., 1038.]),
+];
+/// 천안의 건넘선을 받치는 긴 침목은 옆 선로의 침목에 닿으면 멈추고, 대피선이 본선에 모이는 곳과 군포, 수원에서 선로가 갈라지는 곳에서는
+/// 긴 침목 하나가 가까운 선로들을 함께 받친다. 같은 높이의 두 침목이 2.4 m까지 겹쳐 있었다.
 #[test]
 fn long_ties_at_cheonan_stop_at_the_next_road() {
     use seoul_port::geom::Matrix4;
@@ -463,8 +476,8 @@ fn long_ties_at_cheonan_stop_at_the_next_road() {
     for (dir, start) in [(1., 0), (-1., last)] {
         let (plan, tracks) = departure(&db(), "K1S", start, dir, None, None);
         let c = Arc::new(Course::new(&plan.line, dir, &tracks));
-        let st = c.stations.iter().find(|s| s.stop.code == "P169").unwrap();
-        for ends in [[-404., -376.], [320., 335.]] {
+        for (code, ends) in SHARED_TIES {
+            let st = c.stations.iter().find(|s| s.stop.code == code).unwrap();
             let [p, q] = ends.map(|t| st.d + t * dir);
             let (lo, hi) = (p.min(q), p.max(q));
             for i in (lo / SECTION) as usize..=(hi / SECTION) as usize {
@@ -483,7 +496,7 @@ fn long_ties_at_cheonan_stop_at_the_next_road() {
                     }
                     let p = c.frame(d);
                     let (across, half) = ((z - p.z) * p.dx - (x - p.x) * p.dz, e[0].hypot(e[1]).hypot(e[2]) / 2.);
-                    if (lo..=hi).contains(&d) && (a..end).contains(&d) && half > 1. && across.abs() < 14. {
+                    if (lo..=hi).contains(&d) && (a..end).contains(&d) && half > 1. && across.abs() < 32. {
                         row.push([d, across, y, half]);
                     }
                 }
@@ -491,8 +504,8 @@ fn long_ties_at_cheonan_stop_at_the_next_road() {
                 for (n, s) in row.iter().enumerate() {
                     for r in &row[n + 1..] {
                         let over = s[3] + r[3] - (s[1] - r[1]).abs();
-                        if (s[0] - r[0]).abs() < 0.2 && (s[2] - r[2]).abs() < 0.1 && s[3].max(r[3]) > 1.3 && over > 0.1 {
-                            bad.push(format!("{dir:+} {:+.1} m: {over:.2} m", (s[0] - st.d) * dir));
+                        if (s[0] - r[0]).abs() < 0.2 && (s[2] - r[2]).abs() < 0.1 && over > 0.1 {
+                            bad.push(format!("{dir:+} {} {:+.1} m: 옆 {:+.1} m에서 {over:.2} m", st.stop.name, (s[0] - st.d) * dir, s[1]));
                         }
                     }
                 }
