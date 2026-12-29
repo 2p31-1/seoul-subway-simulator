@@ -643,6 +643,37 @@ mod tests {
         seen.iter().map(|id| if let TrainId::Road(i) = id { traffic.paths()[*i].calls[0].time.to_bits() } else { panic!() }).collect()
     }
 
+    #[test]
+    fn itx_maeum_opens_four_cars_at_suwon() {
+        use crate::seoul::network::{Database, departure};
+
+        let data = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (journey, tracks) = departure(&data, "K1S", 0, 1., None, None);
+        let c = Course::new(&journey.line, 1., &tracks);
+        let suwon = c.stations.iter().find(|s| s.stop.name == "수원").unwrap().d;
+        let mut traffic = IntercityTraffic::new(&c).unwrap();
+        for (number, time) in [("1007", 33720.), ("1014", 69780.), ("1506", 86430.)] {
+            // Free drive starts at the Unix epoch, 09:00 in Korea.
+            for offset in [-15., 0., 15.] {
+                let sim = state(&c, &journey, time + offset - 32400., suwon);
+                traffic.update(&sim, &[], None);
+                let train = traffic.trains().iter().find(|t| traffic.run(t.id).is_some_and(|(p, _)| p.number == number)).unwrap();
+                assert_eq!(train.kind, IntercityKind::Maeum);
+                assert_eq!(train.cars.len(), 4);
+                assert!((train.kind.formation_length() - 96.7).abs() < 1e-8);
+                let (path, center) = traffic.run(train.id).unwrap();
+                assert_eq!(center, suwon);
+                if offset == 0. {
+                    let side = traffic.roads.platform_side(&c, path, center).unwrap();
+                    assert_eq!(train.doors, if side > 0. { [0., 1.] } else { [1., 0.] });
+                    assert!(train.opened().is_some());
+                } else {
+                    assert_eq!(train.doors, [0.; 2]);
+                }
+            }
+        }
+    }
+
     /// Going to Chuncheon the player meets the ITX-Cheongchun on the other
     /// track, and at Gapyeong it stands with its doors open on the platform side.
     #[test]
