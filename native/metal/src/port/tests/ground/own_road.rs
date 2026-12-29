@@ -792,6 +792,21 @@ fn seat_under(built: &Stretch, d: f64, head: &[f64; 2], wanted: Mat) -> f64 {
     let here = cuts.filter(|[a, b]| a[0] < x && x < b[0]).map(|s| level(&s) - top);
     here.filter(|y| (-0.5..0.).contains(y)).fold(f64::NEG_INFINITY, f64::max)
 }
+/// 다른 선로의 레일이 겹치는 자리에서 제 레일 `q`의 머리. `rails`는 겹친 두 머리를 하나로 읽고 높은 쪽의 높이를 준다. 천안의 상행에서는
+/// 저마다 제 캔트로 기운 두 선로가 엇갈려, 대피선의 바깥 레일이 제 안쪽 레일보다 3 cm쯤 높다. 제 선로는 가운데를 축으로 기우므로
+/// 반대쪽 레일의 높이를 뒤집은 데에 그려진 머리를 찾는다. 거기에 없으면 읽은 그대로 돌려주어 시험이 걸리게 둔다.
+fn own_head(built: &Stretch, d: f64, q: f64, heads: &[[f64; 2]], read: [f64; 2]) -> [f64; 2] {
+    /// 머리의 높이가 같다고 보는 차. 겹친 두 머리는 이보다 크게 다르다.
+    const SAME: f64 = 0.01;
+    let Some(other) = heads.iter().find(|r| (r[0] + q).abs() < 0.03) else { return read };
+    let level = -other[1];
+    if read[1] <= level + SAME {
+        return read;
+    }
+    let cuts = built.across(d, |m| m == Mat::CHROME);
+    let tops = cuts.iter().flatten().filter(|p| (p[0] - q).abs() < 0.04 && (p[1] - level).abs() < SAME).map(|p| p[1]);
+    tops.reduce(f64::max).map_or(read, |y| [q, y])
+}
 /// 건넘선 때문에 침목을 낮춰도 열차가 달리는 선로에서는 이웃한 두 침목의 높이가 1 cm 넘게 다르지 않고, 두 레일 밑의 받침은 빈틈 없이
 /// 닿는다. 건넘선에서 떨어진 침목은 낮아지지 않는다. 침목의 면을 레일마다 맞추던 고침은 한 칸 사이에 끝을 4~15 cm 뒤집었다.
 #[test]
@@ -848,6 +863,7 @@ fn ties_under_the_ridden_road_step_down_gently_beside_crossovers() {
                     let apart = (-2..=2).all(|k| crossovers(&c, d + REACH * f64::from(k) / 2.).iter().all(Option::is_none));
                     let heads = built.rails(d);
                     let across: Vec<f64> = crossovers(&c, d).into_iter().flatten().flat_map(|y| [y - 0.751, y + 0.751]).collect();
+                    let beside = [gap_at(&c, d), siding_at(&c, d), far_siding_at(&c, d)].map(|y| [y - 0.751, y + 0.751]);
                     for q in [-0.751, 0.751] {
                         // 건넘선이 아직 제 선로에 붙은 데서는 기울지 않은 레일이 겹쳐, 그 높은 머리로 읽힌다.
                         if across.iter().any(|x| (x - q).abs() < 0.1) {
@@ -859,8 +875,10 @@ fn ties_under_the_ridden_road_step_down_gently_beside_crossovers() {
                         if (head[0] - q).abs() > 0.03 {
                             continue;
                         }
+                        let crossed = beside.iter().flatten().any(|x| (x - q).abs() < 0.1);
+                        let head = if crossed { own_head(&built, d, q, &heads, *head) } else { *head };
                         seats += 1;
-                        let (tie, pad) = (seat_under(&built, d, head, Mat::SLEEPER), seat_under(&built, d, head, Mat::RUBBER));
+                        let (tie, pad) = (seat_under(&built, d, &head, Mat::SLEEPER), seat_under(&built, d, &head, Mat::RUBBER));
                         let low = -TOP - tie;
                         deepest = deepest.max(low);
                         if (pad + FOOT).abs() > SLACK || low < -SLACK || low > if apart { SLACK } else { DEEPEST } {

@@ -356,9 +356,12 @@ fn forks_north_of_the_seoul_platforms_are_level() {
 }
 
 /// 두정과 천안 구내에서 갈라지는 측선만 본다. 1호선의 신창 방면 장면에만 있어 아래의 시험이 보지 않는다. 천안 북쪽의
-/// [14860.1, 83748.8]에서 0.07 m 어긋났다.
+/// 두 자리에서 0.068 m와 0.057 m 어긋났다(셈).
 #[test]
 fn forks_between_dujeong_and_cheonan_are_level() {
+    /// 그 두 분기기. 지도의 마디는 [14860.1, 83748.8]과 [14852.5, 83816.7]인데, 꺾인 점을 둥글리며(yard_curves.rs) 가지가 줄기에서
+    /// 8 m와 4 m 앞서 갈라진다.
+    const ONCE_APART: [[f64; 2]; 2] = [[14861.7, 83740.7], [14851.9, 83820.2]];
     let mut failed = vec![];
     for dir in [1., -1.] {
         let (c, land) = land("K1S", dir);
@@ -373,18 +376,20 @@ fn forks_between_dujeong_and_cheonan_are_level() {
                 }
             }
         }
-        let (mut looked, mut known, mut most) = (0, false, 0_f64);
+        let (mut looked, mut known, mut most) = (0, [false; 2], 0_f64);
         for node in drawn.keys().map(|k| k.map(f64::from_bits)).filter(|[x, z]| forks_level(&c, *x, *z)) {
             let Some(step) = fork_at(&land.data.yards, node).and_then(|fork| fork_step(&fork, &drawn)) else { continue };
             looked += 1;
             most = most.max(step);
-            known |= (node[0] - 14860.1).hypot(node[1] - 83748.8) < 1.;
+            for (seen, [x, z]) in known.iter_mut().zip(ONCE_APART) {
+                *seen |= (node[0] - x).hypot(node[1] - z) < 1.;
+            }
             if step > 0.02 {
                 failed.push(format!("{dir:+} {node:.1?}: {step:.3} m"));
             }
         }
         println!("K1S {dir:+}: 분기기 {looked}곳, 턱 최대 {most:.3} m, 가장 급한 칸 {:.1}‰ {:.1?}", steep.0 * 1000., steep.1);
-        assert!(known, "{dir:+}: [14860.1, 83748.8]의 분기기가 없다({looked}곳)");
+        assert!(known == [true; 2], "{dir:+}: {ONCE_APART:?}의 분기기가 없다({known:?}, {looked}곳)");
     }
     assert!(failed.is_empty(), "{failed:#?}");
 }
