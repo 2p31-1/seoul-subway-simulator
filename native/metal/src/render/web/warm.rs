@@ -617,9 +617,10 @@ mod tests {
         for t in [task(0, false, false), task(1, false, false), task(2, true, true)] {
             add(&mut warmer.board.0.lock().unwrap().queue, t);
         }
-        let hold = warmer.hold();
         let (send, got) = mpsc::channel();
         std::thread::scope(|s| {
+            // 안에 두어야 단언이 실패해도 풀려 일꾼이 끝난다.
+            let hold = warmer.hold();
             let board = &*warmer.board;
             s.spawn(move || {
                 while let Some(t) = take(board) {

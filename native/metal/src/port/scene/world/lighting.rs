@@ -499,7 +499,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     // night it falls on the track from higher up, or the sleepers, which it only
     // grazes, would be black before the masts beside them are no longer white.
     // 침목이 받는 빛은 10 m 앞에서 가장 세고 20 m에서 그 4분의 1, 40 m에서 30분의 1이다. 인천 2호선의 같은 영상에서
-    // 가까운 바닥이 121~171로 보이는 데에 셈으로 맞췄다. 12 m 앞을 내려다보므로 30 m 너머의 전철주는 더 밝아지지 않는다. 추정이다.
+    // 가까운 바닥이 121~171로 보이는 데에 셈으로 맞췄다. 12 m 앞을 내려다보므로 30 m 너머의 전철주는 3 m 높이에서 더 밝아지지 않는다. 추정이다.
     let low = if foglight { 0. } else { open };
     let (position, target) = aimed(head + 0.53, head + 12., mix(1.37, 4.6, low), mix(0.67, 0., low));
     let fill = Spot {
