@@ -144,7 +144,8 @@ pub fn loose_ends(c: &Course, map: &YardMap, i: i32, j: i32, near: f64, roads: &
             let (x, z) = if end { (piece.u, piece.v) } else { (piece.x, piece.z) };
             let node = map_node(c, row, &piece, end);
             let others = except(around(map, node[0], node[1]), row);
-            if !others.is_empty() && (!others.iter().any(|r| (map.shown)(*r).is_some()) || leads_on(c, map, row, node, &others, mid.d)) {
+            let starts = || !others.iter().any(|r| (map.shown)(*r).is_some()) || leads_on(c, map, row, node, &others, mid.d) || crosses_over(c, map, row, node, &others, mid.d);
+            if !others.is_empty() && starts() {
                 out.push(([x, z], follow(c, map, row, &piece, end, false, mid.d, roads)));
                 // 평택 북쪽의 상행 대피선은 측선이 이어지는 마디에서 뒤쪽으로 갈라져 본선에 붙는다.
                 if let Ok(join) = follow(c, map, row, &piece, end, true, mid.d, roads) {
@@ -184,6 +185,21 @@ fn leads_on(c: &Course, map: &YardMap, row: Row, at: [f64; 2], others: &[Row], n
     // 전선이 있는 측선에서 잇는다.
     let rank = |r: &Row| (!wire_fed(*r), *r);
     shown.iter().all(|r| way(r) == back && rank(&row) <= rank(r)) && hidden.iter().any(|r| way(r) == -back && (map.fouls)(**r))
+}
+/// 곧은 쪽은 그려지고 건너가는 쪽만 가려진 분기기인가. 곧은 쪽이 보여 끝으로 세지 않으면, 인천의 엇갈린 두 건넘선(OSM 231020831,
+/// 231020833) 가운데 하나만 그려진다. 다른 구내의 갈래는 그 구내의 모형이 그리기도 해 살펴본 인천에만 둔다.
+fn crosses_over(c: &Course, map: &YardMap, row: Row, at: [f64; 2], others: &[Row], near: f64) -> bool {
+    let node = project(c, at[0], at[1], near);
+    if WEB_LOOK || super::incheon_terminal::incheon_spur(c, node.d).is_none() {
+        return false;
+    }
+    let way = |r: &Row| {
+        let [x, z] = if [r[0], r[1]] == at { [r[2], r[3]] } else { [r[0], r[1]] };
+        js::sign(project(c, x, z, node.d).d - node.d)
+    };
+    let ahead = -way(&row);
+    let (shown, hidden): (Vec<&Row>, Vec<&Row>) = others.iter().filter(|r| way(r) == ahead).partition(|r| (map.shown)(**r).is_some());
+    !shown.is_empty() && hidden.iter().any(|r| (map.fouls)(**r))
 }
 /// 본선에 막힌 조각의 끝을 본선 쪽의 선로가 넘겨받는지. 넘겨받지 않으면 측선이 거기서 끝난다.
 /// 이 노선에서 먼 끝과 따로 만든 구내는 가리지 못하므로 넘겨받는 것으로 본다.
@@ -682,6 +698,19 @@ fn beds(decks: &[[f64; 2]], from: f64, to: f64) -> Vec<([f64; 2], bool)> {
     let pieces = cuts.windows(2).filter(|w| w[1] - w[0] > 0.01);
     pieces.map(|w| ([w[0], w[1]], decks.iter().any(|[a, z]| (*a..=*z).contains(&((w[0] + w[1]) / 2.))))).collect()
 }
+/// 본선의 어깨 `near`에서 낮은 이음의 노반 `inner`까지를 비스듬히 메우는 흙이 시작하는 자리와 높이. 본선(`road`)과 이 이음(`own`)
+/// 사이로 다른 이음(자리, 높이)이 지나면 그 노반의 바깥에서 시작한다. 본선에서부터 메우면 흙이 그 레일을 덮고, 시작하는 단면이
+/// 상자처럼 가로막는다(완행이 높던 때의 천안 -628 m).
+fn fill_from(near: f64, inner: f64, [road, own]: [f64; 2], side: f64, joins: &[[f64; 2]]) -> [f64; 2] {
+    const BANK: f64 = 2.44;
+    /// 이만큼 가까우면 한 선로다.
+    const SAME: f64 = 0.05;
+    let between = joins.iter().filter(|j| (j[0] - road) * side > SAME && (own - j[0]) * side > SAME);
+    match between.max_by(|p, q| (p[0] * side).total_cmp(&(q[0] * side))) {
+        Some(&[x, up]) => [side * js::max(near * side, js::min(inner * side, x * side + BANK)), up],
+        None => [near, 0.],
+    }
+}
 /// 침목의 반길이.
 const TIE: f64 = 1.235;
 /// 본선에 붙는 끝의 분기기: 갈라지기 시작하는 자리와, 크로싱을 지나 벌어진 자리. `road`는 본선의 자리다.
@@ -814,7 +843,13 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
         };
         bed(&inner, &edge, &|d, _| if falls { rise(d) } else { 0. });
         if falls && js::max_of(join.rise.iter().map(|r| r.abs())) > 0.05 {
-            bed(&near, &inner, &|d, x| if x * join.side > 0. { rise(d) } else { 0. });
+            let fill = |d: f64| {
+                let here = |o: &Join| !WEB_LOOK && o.side == join.side && (span(o)[0]..=span(o)[1]).contains(&d);
+                let others = all.iter().enumerate().filter(|(i, o)| *i != k && here(o));
+                let others: Vec<_> = others.map(|(_, o)| [join_offset(o, d), rise_at(&c, o, d)]).collect();
+                fill_from(near(d), inner(d), [road(d), x(d)], join.side, &others)
+            };
+            bed(&|d| fill(d)[0], &inner, &|d, x| if x * join.side > 0. { rise(d) } else { fill(d)[1] });
         }
         let along = || Sweep { shift: Some(&x), height: Some(&height), ..Sweep::default() };
         // 지도의 측선은 자갈의 윗면이 더 넓다. 거기에 이어지는 끝에서는 어깨를 그 모서리까지 올려, 측선의 노반이
@@ -1099,6 +1134,30 @@ mod tests {
         let halves = [uncovered(60., 90.1, &covered), uncovered(90.1, 180., &covered)].concat();
         assert_eq!([halves[0][0], halves[halves.len() - 2][1]], whole[0]);
         assert_eq!(halves[halves.len() - 1], whole[1]);
+    }
+
+    /// 낮은 이음과 본선 사이를 메우는 흙은 그 사이로 지나는 다른 이음의 레일을 덮지 않는다. 앞의 값은 천안 -628 m의 것이다.
+    #[test]
+    fn the_fill_beside_a_low_siding_spares_the_one_between() {
+        for side in [-1., 1.] {
+            let from = |others: &[[f64; 2]]| {
+                let others: Vec<_> = others.iter().map(|[x, up]| [x * side, *up]).collect();
+                let [x, up] = fill_from(6.26 * side, 10.35 * side, [4.66 * side, 12.79 * side], side, &others);
+                [x * side, up]
+            };
+            for (x, up) in [(9.15, -2.8), (6.9, -2.8), (11., -0.6)] {
+                let [start, level] = from(&[[x, up]]);
+                assert!(start <= 10.35 + 1e-9 && level == up, "{side:+} {x}: {start} {level}");
+                assert!(start >= js::min(10.35, x + 2.44) - 1e-9, "{side:+} {x}: 흙이 {start}에서 시작해 레일을 덮는다");
+            }
+            // 여럿이면 가장 바깥 것에서 시작한다.
+            assert!(js::abs(from(&[[7.5, -1.], [5.5, -2.]])[0] - 9.94) < 1e-9);
+            // 본선에 이미 올라탄 이음, 이 이음과 한 선로인 이음, 더 바깥의 이음은 상관없다.
+            assert_eq!(from(&[]), [6.26, 0.]);
+            for other in [[4.66, 0.], [12.79, -2.8], [16., -2.8]] {
+                assert_eq!(from(&[other]), [6.26, 0.], "{side:+} {other:?}");
+            }
+        }
     }
 
     /// 본선에 붙는 끝에서 갈라지기 시작하고, 두 레일이 엇갈리는 1.43 m를 지나서 끝난다.
