@@ -10204,6 +10204,17 @@
 {"id": "l54-bongmyeong-foot-n", "route": "K1S", "dir": 1, "station": "봉명", "view": "free", "world": [14081.1, 41.7, 84810.3, 14062.3, 39.0, 84814.1], "fov": 60, "time": "12:00", "trains": false, "tags": ["l54"], "note": "봉명 북쪽 끝을 바깥에서. 뒷벽과 끝벽의 밑이 땅에 닿는가. 셈한 자리, 그려 보지 않음"},
 {"id": "l54-gauge-byeongjeom", "route": "K1S", "dir": 1, "station": "병점", "offset": 0, "view": "free", "spot": [232, 0, 1.6], "yaw": 0, "pitch": -7, "fov": 40, "time": "12:00", "trains": false, "tags": ["l54"], "note": "병점 +240~+252 m. 대피선이 붙는 분기기 앞에서 하행의 오른쪽 레일이 안으로 휘지 않고 곧은가. 셈한 자리, 그려 보지 않음"},
 {"id": "l54-gauge-suwon", "route": "K1S", "dir": 1, "station": "수원", "offset": 0, "view": "free", "spot": [-150, 53.5, 3], "yaw": 0, "pitch": -6, "fov": 50, "time": "12:00", "trains": false, "tags": ["l54"], "note": "수원 -125~-79 m의 8번(상행). 7번 쪽 레일이 제 선로를 떠나 3 m 옆의 7번으로 가지 않고 두 레일이 나란한가. 셈한 자리, 그려 보지 않음"},
-{"id": "l54-gauge-dujeong", "route": "K1S", "dir": 1, "station": "두정", "offset": 0, "view": "free", "spot": [270, 27.8, 1.8], "yaw": 0, "pitch": -8, "fov": 40, "time": "12:00", "trains": false, "tags": ["l54"], "note": "두정 +280~+300 m의 상행 쪽 대피선. 두 레일의 사이가 옆 선로보다 좁아 보이지 않는가. 셈한 자리, 그려 보지 않음"}
+{"id": "l54-gauge-dujeong", "route": "K1S", "dir": 1, "station": "두정", "offset": 0, "view": "free", "spot": [270, 27.8, 1.8], "yaw": 0, "pitch": -8, "fov": 40, "time": "12:00", "trains": false, "tags": ["l54"], "note": "두정 +280~+300 m의 상행 쪽 대피선. 두 레일의 사이가 옆 선로보다 좁아 보이지 않는가. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-cut-guil", "route": "K1", "dir": 1, "station": "구일", "offset": 75, "view": "drone", "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "안양천로의 두 다리가 네 선로를 모두 넘어 이어지는가"},
+{"id": "l54-cut-seokgye", "route": "K1", "dir": 1, "station": "석계", "offset": -37, "view": "drone", "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "화랑로가 철교 밑으로 이어지고 출구와 승강장 밑의 땅이 뜨지 않는가"},
+{"id": "l54-cut-oryu", "route": "K1", "dir": 1, "station": "오류동", "offset": 585, "view": "drone", "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "경인로가 다리까지 이어지고 상판 밑이 비지 않는가"},
+{"id": "l54-cut-dowon", "route": "K1", "dir": 1, "station": "도원", "offset": -25, "view": "drone", "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "샛골로"},
+{"id": "l54-cut-dongincheon", "route": "K1", "dir": 1, "station": "동인천", "offset": 551, "view": "drone", "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "운교로"},
+{"id": "l54-cut-singil", "route": "K1", "dir": 1, "station": "신길", "offset": 105, "view": "drone", "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "영등포로 다리에서 경인로로"},
+{"id": "l54-cut-soyosan", "route": "K1", "dir": 1, "station": "소요산", "offset": -2317, "view": "drone", "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "승전로가 지하차도 앞까지"},
+{"id": "l54-cut-myeonghak", "route": "K1S", "dir": 1, "station": "명학", "offset": 63, "view": "drone", "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "시민대로"},
+{"id": "l54-cut-gwanak", "route": "K1S", "dir": 1, "station": "관악", "offset": -686, "view": "drone", "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "안양로"},
+{"id": "l54-cut-byeongjeom", "route": "K1S", "dir": 1, "station": "병점", "offset": -1629, "view": "drone", "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "철교 밑의 길"},
+{"id": "l54-cut-cheonan", "route": "K1S", "dir": 1, "station": "천안", "offset": -895, "view": "drone", "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "백석로의 두 다리가 직결선 위로"}
 ]
 }
