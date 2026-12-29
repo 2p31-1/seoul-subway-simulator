@@ -2190,7 +2190,9 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                     None if s > 0. => z,
                     None => a,
                 };
-                let [from, to] = if s > 0. { [a + 3., turn] } else { [turn, z - 3.] };
+                // 방이 승강장의 한 부분이면 그 사이의 끝에서는 띠를 물리지 않는다.
+                let [first, last] = [if js::abs(a - r.d) < 6. { a } else { a + 3. }, if js::abs(z - r.d) < 6. { z } else { z - 3. }];
+                let [from, to] = if s > 0. { [first, js::min(turn, z)] } else { [js::max(turn, a), last] };
                 let near = edge - s * rim;
                 let deep = h + lift((u + v) / 2.);
                 let sort = |mut p: [ProfilePoint; 2]| {
@@ -2213,6 +2215,10 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                 let joint = top.map(|[x, y, k, ..]| P3(x, y - 0.006, k));
                 for [p, q] in if blocked { vec![[from, well[0] - 0.2], [well[1] + 0.2, to]] } else { vec![[from, to]] } {
                     if q - p < 2. {
+                        // 띠를 낼 자리가 없는 짧은 토막은 평평하게 막는다.
+                        if q > p {
+                            b.sweep(Mat::BASE, p, q, &cap, panel, 1., 4.2);
+                        }
                         continue;
                     }
                     b.sweep(Mat::BASE, p + 0.35, q - 0.35, &top, panel, 1., 4.2);
@@ -3528,6 +3534,28 @@ pub fn form_step(b: &Batch, form: &Form, d: f64, x: f64, s: f64, f: f64, top: f6
     b.box_(Mat::BASE, at - s * 0.006, (x + face) / 2., f + 0.06, js::abs(face - x), 0.12, 0.012, 0x2a2829);
 }
 
+/// 계단의 가운데에서 나와 문 쪽으로 꺾는 짧은 유도로. `s`는 승강장에서 문이 있는 쪽의 부호다.
+pub fn foot_path(b: &Batch, form: &Form, [left, right]: [f64; 2], f: f64, [foot, axis, span]: [f64; 3], s: f64) {
+    let (Some(lane), Some(run)) = (form.lane, form.lane_foot) else { return };
+    // A short path leaves the middle of the stairs and turns to the doors.
+    let turn = foot - 0.75 - run;
+    let door = if s < 0. { right } else { left } + s * 1.02;
+    let dirt = *color(lane).multiply_scalar(0.52);
+    let bars = [-0.108, -0.036, 0.036, 0.108];
+    let strip = |u: f64, v: f64, from: f64, to: f64| b.sweep(Mat::BASE, u, v, &[P(from, f + 0.009), P(to, f + 0.009)], dirt, 1., 4.2);
+    let across = |d: f64, from: f64, to: f64| {
+        strip(d - 0.15, d + 0.15, from, to);
+        for o in bars {
+            b.sweep(Mat::BASE, d + o - 0.022, d + o + 0.022, &[P(from, f + 0.014), P(to, f + 0.014)], lane, 1., 4.2);
+        }
+    };
+    across(foot - 0.6, axis - span / 2. + 0.1, axis + span / 2. - 0.1);
+    strip(turn + 0.15, foot - 0.75, axis - 0.15, axis + 0.15);
+    for o in bars {
+        b.sweep(Mat::BASE, turn + 0.15, foot - 0.75, &[P(axis + o - 0.022, f + 0.014), P(axis + o + 0.022, f + 0.014)], lane, 1., 4.2);
+    }
+    across(turn, js::min(door, axis - 0.15), js::max(door, axis + 0.15));
+}
 /// Patterned stones or two bands of coloured stone, laid over the paving.
 /// `stairs` holds the distance of the foot, the lateral position and the width.
 #[allow(clippy::too_many_arguments)]
@@ -3601,25 +3629,8 @@ pub fn form_floor(b: &Batch, form: &Form, a: f64, z: f64, [left, right]: [f64; 2
     }
     // Pale studs guide along the platform, down the middle of an island or
     // between the doors and the row of columns.
-    if let (Some(lane), Some(run), Some([foot, axis, span]), Some([_, s])) = (form.lane, form.lane_foot, stairs, posts) {
-        // A short path leaves the middle of the stairs and turns to the doors.
-        let turn = foot - 0.75 - run;
-        let door = if s < 0. { right } else { left } + s * 1.02;
-        let dirt = *color(lane).multiply_scalar(0.52);
-        let bars = [-0.108, -0.036, 0.036, 0.108];
-        let strip = |u: f64, v: f64, from: f64, to: f64| b.sweep(Mat::BASE, u, v, &[P(from, f + 0.009), P(to, f + 0.009)], dirt, 1., 4.2);
-        let across = |d: f64, from: f64, to: f64| {
-            strip(d - 0.15, d + 0.15, from, to);
-            for o in bars {
-                b.sweep(Mat::BASE, d + o - 0.022, d + o + 0.022, &[P(from, f + 0.014), P(to, f + 0.014)], lane, 1., 4.2);
-            }
-        };
-        across(foot - 0.6, axis - span / 2. + 0.1, axis + span / 2. - 0.1);
-        strip(turn + 0.15, foot - 0.75, axis - 0.15, axis + 0.15);
-        for o in bars {
-            b.sweep(Mat::BASE, turn + 0.15, foot - 0.75, &[P(axis + o - 0.022, f + 0.014), P(axis + o + 0.022, f + 0.014)], lane, 1., 4.2);
-        }
-        across(turn, js::min(door, axis - 0.15), js::max(door, axis + 0.15));
+    if let (Some(_), Some(_), Some(stairs), Some([_, s])) = (form.lane, form.lane_foot, stairs, posts) {
+        foot_path(b, form, [left, right], f, stairs, s);
     } else if let Some(lane) = form.lane {
         let paths = match (posts, form.lane_sides) {
             (Some([x, s]), _) => vec![x - s * form.lane_gap],

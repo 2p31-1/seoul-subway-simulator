@@ -93,7 +93,8 @@ fn on_lane(c: &Course, down: &Platform, up: &Platform) -> Option<bool> {
     }
     // 역 모형의 계단은 모형이 선 선형의 앞쪽으로 오르고 개찰구도 그쪽에 선다. 대림(7호선)은 두 승강장의 계단이 모두
     // 신풍 쪽으로 오르고 개찰구도 신풍 쪽이라(83, 45885, 52096~52109) 신풍으로 가는 상행의 선형에 짓는다.
-    if !WEB_LOOK && c.line.code == "K7" && down.stop.code == "744" {
+    // 삼산체육관은 개찰구가 상동 쪽(41895, 31209, 44860), 산곡은 부평구청 쪽(44406, 31913)이라 역시 상행의 선형에 짓는다.
+    if !WEB_LOOK && c.line.code == "K7" && matches!(&*down.stop.code, "744" | "757" | "760") {
         return Some(true);
     }
     // The island beside a third road is modelled by the train that stops there.
