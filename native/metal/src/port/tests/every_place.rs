@@ -15,7 +15,7 @@ use seoul_port::course::Course;
 use seoul_port::geom::{Vector3, v3};
 use seoul_port::lines::Network;
 use seoul_port::material::{Material, Param, kind_name, mat, program_key};
-use seoul_port::scene::concourse::{hall_ways, platform_pair, station_hall};
+use seoul_port::scene::concourse::{gate_lanes, hall_ways, platform_pair, station_hall, way_through_gates};
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::hall_places::{facing, hall_places, spot};
 use seoul_port::scene::land::{Land, Surface};
@@ -1099,6 +1099,8 @@ fn the_stairs_at_sangbong_lead_towards_junghwa() {
 /// 하남검단산, 상동, 부평구청 쪽 끝에 있다. 두 승강장에서 한 계단으로 올라가 다른 계단으로 내려오고, 두 계단 모두에서 개찰구
 /// 밖까지 나갔다 돌아온다. 하남시청의 네 계단은 모두 이동계단 두 줄이고(42814, 6683, 44441, 18783, 6681) 가운데가
 /// 난간이라 두 줄을 모두 걷는다. 걷다가 거리로 자리가 바뀌어도 실패다.
+/// 마두(42042, 36377)와 하남시청(42813, 44438)의 개찰구는 가운데 기둥의 양쪽으로 갈린다. 두 무리의 모든 칸을 안팎으로 지나고,
+/// 그 사이의 난간은 지나지 못해야 한다.
 #[cfg(feature = "app-look")]
 #[test]
 fn two_flights_face_each_other_inside_the_gates() {
@@ -1150,21 +1152,50 @@ fn two_flights_face_each_other_inside_the_gates() {
                 continue;
             };
             let floor = c.line.train.floor - 0.026;
-            let lane = seoul_port::scene::concourse::wide_gate(c, st, &hall);
+            let through = way_through_gates(c, st, &hall, middle);
+            let parted = matches!(code, "312" | "557");
             let walks: Vec<_> = hall.flights.iter().enumerate().flat_map(|(i, flight)| lanes.iter().map(move |aside| (i, flight, *aside))).collect();
             for (i, flight, aside) in walks {
                 let at = |d: f64, x: f64, y: f64| hall.place(c, d, x, y);
                 let feet = [flight.d - 1.4, 2. * middle - flight.d + 1.4].map(|d| at(d, flight.x + aside, floor));
                 let landing = at(middle, flight.x + aside, hall.y);
-                let out = [at(middle, lane, hall.y), at(hall.gate + 2.5, lane, hall.y)];
-                let ways = [
-                    ("건너편으로", vec![feet[0], landing, feet[1]]),
-                    ("되돌아", vec![feet[1], landing, feet[0]]),
-                    ("첫 계단에서 밖으로", vec![feet[0], landing, out[0], out[1]]),
-                    ("밖에서 첫 계단으로", vec![out[1], out[0], landing, feet[0]]),
-                    ("둘째 계단에서 밖으로", vec![feet[1], landing, out[0], out[1]]),
-                    ("밖에서 둘째 계단으로", vec![out[1], out[0], landing, feet[1]]),
+                let out: Vec<_> = through.iter().map(|&[d, x]| at(d, x, hall.y)).collect();
+                let leave = |foot: Vector3| [foot, landing].into_iter().chain(out.iter().copied()).collect::<Vec<_>>();
+                let enter = |foot: Vector3| leave(foot).into_iter().rev().collect::<Vec<_>>();
+                let mut ways = vec![
+                    ("건너편으로".to_string(), vec![feet[0], landing, feet[1]]),
+                    ("되돌아".to_string(), vec![feet[1], landing, feet[0]]),
+                    ("첫 계단에서 밖으로".to_string(), leave(feet[0])),
+                    ("밖에서 첫 계단으로".to_string(), enter(feet[0])),
+                    ("둘째 계단에서 밖으로".to_string(), leave(feet[1])),
+                    ("밖에서 둘째 계단으로".to_string(), enter(feet[1])),
                 ];
+                if parted && i == 0 && aside == lanes[0] {
+                    let centre = (hall.left + hall.right) / 2.;
+                    let gates = gate_lanes(c, st, &hall);
+                    if !gates.iter().any(|x| *x < centre - 1.5) || !gates.iter().any(|x| *x > centre + 1.5) || gates.iter().any(|x| (x - centre).abs() < 1.5) {
+                        failed.push(format!("{code} {dir} 개찰구가 가운데에서 갈리지 않는다: {gates:.2?}"));
+                    }
+                    for (n, x) in gates.into_iter().enumerate() {
+                        let [inside, outside] = [-2., 2.].map(|o| at(hall.gate + o, x, hall.y));
+                        ways.push((format!("{n}번째 칸으로 나감"), vec![inside, outside]));
+                        ways.push((format!("{n}번째 칸으로 들어옴"), vec![outside, inside]));
+                    }
+                    // 가운데의 난간.
+                    let [near, beyond] = [2., -1.].map(|o| at(hall.gate + o, centre, hall.y));
+                    world.arrive(Arrival { feet: v3(near.x, near.y + 0.1, near.z), yaw: facing(near, beyond), d: hall.track_d(hall.gate + 2.), way: None });
+                    draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                    draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                    for _ in 0..30 * 6 {
+                        let eye = world.view.flight.person.eye;
+                        if (eye.x - beyond.x).hypot(eye.z - beyond.z) < 0.35 {
+                            failed.push(format!("{code} {dir} 두 무리 사이의 난간을 지나간다"));
+                            break;
+                        }
+                        world.view.flight.person.yaw = facing(eye, beyond);
+                        world.step_flight(&sim, 1. / 30., Controls { forward: true, ..Controls::default() });
+                    }
+                }
                 for (how, line) in ways {
                     let mut d = st.d;
                     for _ in 0..20 {
