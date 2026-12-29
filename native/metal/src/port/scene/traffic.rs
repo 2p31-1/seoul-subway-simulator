@@ -14,11 +14,15 @@ use crate::lines::{clamp, segment};
 use crate::seoul::calendar::service_clock;
 use crate::seoul::headways;
 use crate::lines::{Journey, Network};
-use crate::seoul::service::{Call, Service, SignalTrain, available, booked_counterpart, counterpart, opposing_calls, read_runs, runs_file};
+use crate::seoul::service::{Call, Service, SignalTrain, available, booked_counterpart, counterpart, free_trains, read_runs, runs_file};
 use crate::seoul::map::l1::{self, beside_the_limited, joined_at_suwon, passed_at, seoul_bay, under};
 use crate::seoul::track_spacing::shared_route;
 use crate::seoul::trunk::{beside_view, refuge};
 use crate::train::fleet::get_train_spec;
+
+mod following;
+pub use following::FreeDay;
+use following::{Observed, second_road};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CarPose {
@@ -122,11 +126,11 @@ impl PathRun {
     }
 }
 
-/// `freeTimetable`: the opposite-direction runs of both service days, for a
+/// `freeTimetable`: both directions of both service days, for a
 /// free run on a line with a timetable. `start` and the stops of Line 2 begin
 /// at the boarding station, which the timetable numbers by its own order.
 /// `read` gives a file of the data folder, as `service/K2-0.bin`.
-pub fn free_timetable(plan: &Journey, c: &Course, net: &Network, read: impl Fn(&str) -> Option<Vec<u8>>) -> Option<[Vec<Vec<Call>>; 2]> {
+pub fn free_timetable(plan: &Journey, c: &Course, net: &Network, read: impl Fn(&str) -> Option<Vec<u8>>) -> Option<[FreeDay; 2]> {
     let line = &plan.line;
     if plan.service.is_some() || !available(&line.code) {
         return None;
@@ -140,7 +144,7 @@ pub fn free_timetable(plan: &Journey, c: &Course, net: &Network, read: impl Fn(&
     };
     Some([0., 1.].map(|day| {
         let runs = read(&runs_file(&line.code, day)).and_then(|file| read_runs(&file, &line.code).ok());
-        runs.map_or(vec![], |runs| opposing_calls(&runs, &line.code, plan.dir, index, &c.track))
+        runs.map_or_else(FreeDay::default, |runs| FreeDay::new(c, &runs, index))
     }))
 }
 
@@ -184,15 +188,19 @@ pub struct Traffic {
     pub light: Option<Beam>,
     /// To the opposing train, infinite when it is out of sight.
     pub distance: f64,
-    /// The opposite-direction runs of a free run, by service day.
-    timetable: Option<[Vec<Vec<Call>>; 2]>,
+    /// Free runs, indexed by weekday and holiday.
+    timetable: Option<[FreeDay; 2]>,
+    /// The road at Gwangun, indexed as in signal_trains.
+    second: Vec<bool>,
+    opposing_numbers: Vec<String>,
+    observed: Vec<Observed>,
 }
 impl Traffic {
     /// `start` is where the player boards, `elapsed` the time of a trip that
     /// is gone on with: it has not left these trains behind. `timetable` holds the
     /// opposite-direction runs of a free run on a line with a timetable, by
     /// service day (weekday, holiday): see `free_timetable`.
-    pub fn new(c: &Course, start: f64, elapsed: f64, timetable: Option<[Vec<Vec<Call>>; 2]>) -> Self {
+    pub fn new(c: &Course, start: f64, elapsed: f64, timetable: Option<[FreeDay; 2]>) -> Self {
         let service = c.track.service.as_deref();
         // A free run follows the timetable at the environment clock. A line
         // without one has the published intervals (seoul/headways.rs).
@@ -201,6 +209,7 @@ impl Traffic {
         let spec = get_train_spec(&c.line.code, None);
         let list = || service.filter(|_| seoul_bay(c).is_some()).and_then(|s| s.signal_trains.as_ref()).into_iter().flatten();
         let other = |t: &SignalTrain| (!t.limited).then_some(t.express);
+        let scheduled = service.and_then(|s| s.signal_trains.as_deref()).unwrap_or_default();
         Self {
             trains: vec![],
             untimed,
@@ -219,6 +228,9 @@ impl Traffic {
             light: None,
             distance: f64::INFINITY,
             timetable,
+            second: service.and_then(|s| s.booking.as_ref()).map_or_else(Vec::new, |b| second_road(c, &b.runs, scheduled)),
+            opposing_numbers: scheduled.iter().filter(|t| t.reverse).map(|t| t.number.clone()).collect(),
+            observed: Vec::new(),
         }
     }
     /// An express passing the player's train at a station, on the siding road.
@@ -279,13 +291,13 @@ impl Traffic {
         };
     }
     /// The trains that share the road with the player.
-    fn follow(&mut self, c: &Course, signals: &Signals, d: f64, time: f64) {
-        let mut near: Vec<signals::Shown> = signals.trains(time).filter(|t| (t.at - d).abs() < SEEN + 600.).collect();
-        near.sort_by(|a, b| (a.at - d).abs().total_cmp(&(b.at - d).abs()));
-        let ahead = near.iter().filter(|t| t.at > d).take(2);
-        let behind = near.iter().filter(|t| t.at <= d).take(1);
+    fn follow(&mut self, c: &Course, mut near: Vec<signals::Shown>, d: f64, waits: bool) {
+        let circle = self.timetable.is_some() && c.closed_circuit();
+        let delta = |p: f64| if circle { (p - d + c.length * 0.5).rem_euclid(c.length) - c.length * 0.5 } else { p - d };
+        near.sort_by(|a, b| delta(a.at).abs().total_cmp(&delta(b.at).abs()));
+        let ahead = near.iter().filter(|t| delta(t.at) > 0.).take(2);
+        let behind = near.iter().filter(|t| delta(t.at) <= 0.).take(1);
         let guil = guil_limits(c);
-        let waits = signals.waits();
         self.same.clear();
         for t in ahead.chain(behind) {
             // One of two trains side by side stands on the road beside.
@@ -299,7 +311,8 @@ impl Traffic {
             // on the loop there, also one that nobody passes.
             let loops = c.line.code == "K9X" && !t.express && station.siding.as_deref() == Some("bypass");
             let beside = loops || passed || waits && passes && (t.at - d).abs() < 420.;
-            if beside && station.siding.is_none() {
+            let second = self.gwangun(station, t.id);
+            if second.is_none() && beside && station.siding.is_none() {
                 continue;
             }
             // 서울 급행이 본선에 있는 동안 완행과 다른 급행은 제 선로를 달린다. 비켜 선 열차는 대피선에 있다.
@@ -309,6 +322,12 @@ impl Traffic {
                 continue;
             }
             let point = |p: f64| match guil.filter(|g| beside && p >= g.a && p <= g.b) {
+                // Follow the actual turnout on either side of the island, including curves
+                // under the end cars. On the second road siding_at points back to the first.
+                _ if let Some(second) = second => {
+                    let shift = if second != (c.door_side(station) < 0.) && c.nearest(p).stop.code == "119" { siding_at(c, p) } else { 0. };
+                    c.place(p, shift * c.layout_sign(p), 0.)
+                }
                 _ if let Some(Some([x, y])) = road(p) => c.place(p, x * c.layout_sign(p), y),
                 Some(g) => {
                     let q = guil_axis(c, &g, p, if c.dir > 0. { 1. } else { 2. });
@@ -321,7 +340,8 @@ impl Traffic {
             let mut shown = Shown { updated: true, ..Shown::default() };
             for car in 0..self.cars {
                 let at = c.car(t.at, car as f64);
-                if (at - d).abs() > SEEN || at < 0. || at > c.length || road(at) == Some(None) {
+                let at = if circle { at.rem_euclid(c.length) } else { at };
+                if delta(at).abs() > SEEN || at < 0. || at > c.length || road(at) == Some(None) {
                     continue;
                 }
                 let (pos, a, b) = (point(at), point(at - 4.), point(at + 4.));
@@ -330,7 +350,7 @@ impl Traffic {
             }
             let door = t.standing.map_or(0., |[since, left]| clamp((since - 1.).min(left - 3.) / 1.9, 0., 1.));
             let side = c.door_side(station) * if beside && passed_at(c, station.d).is_none() && island_between(c, station) { -1. } else { 1. };
-            let side = kind.and_then(|rapid| their_side(c, t.at, rapid, false)).unwrap_or(side);
+            let side = second.map_or_else(|| kind.and_then(|rapid| their_side(c, t.at, rapid, false)).unwrap_or(side), |on| if on { -1. } else { 1. });
             let p = point(t.at);
             shown.edge = (door > 0.).then(|| self::beside(c, t.at, [p.x, p.y, p.z], side));
             shown.motion = Motion {
@@ -359,6 +379,7 @@ impl Traffic {
     /// `signals` has the trains on the player's own road.
     /// `service` is that of the trip, which changes on every lap of Line 2.
     pub fn update(&mut self, c: &Course, service: Option<&Service>, d: f64, elapsed: f64, clock: Option<f64>, signals: Option<&Signals>) {
+        self.observed.clear();
         let mut dt = (elapsed - self.previous).max(0.);
         self.previous = elapsed;
         while dt > 0.0001 {
@@ -390,7 +411,8 @@ impl Traffic {
             match signals {
                 Some(signals) => {
                     self.passing = Shown::default();
-                    self.follow(c, signals, d, service.start + elapsed);
+                    let near = signals.trains(service.start + elapsed).filter(|t| (t.at - d).abs() < SEEN + 600.).collect();
+                    self.follow(c, near, d, signals.waits());
                 }
                 None => {
                     self.same.clear();
@@ -403,6 +425,11 @@ impl Traffic {
                 let its = self.against.get(i).copied().flatten();
                 if its.is_some_and(|rapid| beside_the_limited(c, other.at, rapid, true).is_none()) {
                     continue;
+                }
+                // The extra stop at either end of a circular route is for rendering
+                // the same train across the seam. Keep only one copy on the map.
+                if !c.closed_circuit() || (0. ..c.length).contains(&other.at) {
+                    self.observed.push(Observed::new(i, true, other));
                 }
                 if run.is_none_or(|r| (other.at - d).abs() < (r.0 - d).abs()) {
                     run = Some((other.at, other.v, other.dwell, other.since));
@@ -417,13 +444,24 @@ impl Traffic {
             // that trains move smoothly.
             let day = service_clock(clock);
             let time = day.now + (clock - clock.floor());
-            for calls in &timetable[day.day] {
-                let Some(mut other) = counterpart(calls, time, true) else { continue };
+            let table = &timetable[day.day];
+            for (i, train) in table.against.iter().enumerate() {
+                if train.onward && train.calls.last().is_some_and(|a| time >= a.dep) {
+                    continue;
+                }
+                let Some(mut other) = booked_counterpart(&c.line.code, &train.calls, time, true) else { continue };
                 other.at = c.on_the_way(other.at, true);
+                if !c.closed_circuit() || (0. ..c.length).contains(&other.at) {
+                    self.observed.push(Observed::new(i * 2 + day.day, true, other));
+                }
                 if run.is_none_or(|r| (other.at - d).abs() < (r.0 - d).abs()) {
                     run = Some((other.at, other.v, other.dwell, other.since));
                 }
             }
+            let near = table.following(c, day.day, d, time, &mut self.observed);
+            self.follow(c, near, d, false);
+        } else {
+            self.same.clear();
         }
         self.light = None;
         self.distance = f64::INFINITY;

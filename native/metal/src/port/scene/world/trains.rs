@@ -13,11 +13,11 @@ use crate::scene::intercity::{IntercityKind, IntercityTraffic, TrainId, intercit
 use crate::scene::passengers::Carriage;
 use crate::scene::passengers::others::{Sight, Strangers};
 use crate::scene::road_rail::{Cars, car};
-use crate::scene::traffic::{CarPose, Shown, Traffic};
+use crate::scene::traffic::{CarPose, FreeDay, Shown, Traffic};
 use crate::scene::train_contact::{Bounds, Coach, Contact, Formation, Player, train_contact};
 use crate::seoul::calendar::service_clock;
 use crate::seoul::drive_state::DriveState;
-use crate::seoul::service::{Call, Service};
+use crate::seoul::service::Service;
 use crate::train::index::{Train, make_train, train_spec};
 use crate::train::express::{Detail, Level, guide, make_detail, pickup};
 use crate::train::seated_load::seat_density;
@@ -185,6 +185,7 @@ pub struct OtherTrains {
     /// The trains of both lines at Gimpo Airport on the roads that are not the player's.
     pub across: Option<Across>,
     beyond: HashMap<usize, Consist>,
+    across_ids: HashMap<usize, String>,
     guests: HashMap<TrainId, Guest>,
     /// One set of each kind that can turn up, and its bodies.
     stock: HashMap<IntercityKind, Stand>,
@@ -203,7 +204,7 @@ impl OtherTrains {
         kit: &Arc<Surfaces>,
         sink: &mut dyn SceneSink,
         [start, elapsed]: [f64; 2],
-        timetable: Option<[Vec<Vec<Call>>; 2]>,
+        timetable: Option<[FreeDay; 2]>,
     ) -> Self {
         let shared = kit.clone();
         let shared_fast_line = crate::train::collector::variable(&c.line.code);
@@ -246,6 +247,7 @@ impl OtherTrains {
             lap: 0,
             across: None,
             beyond: HashMap::new(),
+            across_ids: HashMap::new(),
             guests: HashMap::new(),
             stock: HashMap::new(),
             works,
@@ -293,6 +295,11 @@ impl OtherTrains {
         let (c, elapsed) = (sim.course, sim.elapsed);
         while let Some(made) = self.works.poll() {
             self.receive(made, sink);
+        }
+        for made in self.works.take_discarded() {
+            if let Made::Train(mut train) = made {
+                train.dispose(kit, sink);
+            }
         }
         // A free run keeps to the environment clock.
         let clock = sim.service().is_none().then(|| sim.environment_start / 1000. + elapsed);
@@ -434,17 +441,26 @@ impl OtherTrains {
         let free = || clock.map(|at| (service_clock(at), at)).map(|(day, at)| (day.day, day.now + at - at.floor()));
         if let Some((day, time)) = service.or_else(free) {
             across.update(c, sim.position, day, time, eye);
-            let near = across.near(sim.position);
             for (i, road) in across.roads.iter().enumerate() {
                 let key = Stock::Across(i);
-                if near && !self.beyond.contains_key(&i) && !self.works.waits_for(key) {
+                let current = road.current();
+                if self.across_ids.get(&i) != current.map(|r| &r.number) {
+                    self.works.cancel(key);
+                    self.across_ids.remove(&i);
+                    if let Some(mut old) = self.beyond.remove(&i) {
+                        old.dispose(kit, sink);
+                    }
+                }
+                let Some(active) = current else { continue };
+                if !self.beyond.contains_key(&i) && !self.works.waits_for(key) {
                     let line = &road.line;
-                    let stops = line.stops.iter().cloned();
-                    let run = if road.dir > 0. { calls(stops, "일반") } else { calls(stops.rev(), "일반") };
-                    let last = if road.dir > 0. { line.stops.last() } else { line.stops.first() };
+                    let stops = active.calls.iter().enumerate().filter(|(j, row)| *j == 0 || row.arr > 0.);
+                    let run = calls(stops.filter_map(|(_, row)| line.stops.get(row.station as usize).cloned()), &active.type_);
+                    let last = active.calls.last().and_then(|row| line.stops.get(row.station as usize));
                     let destination = last.map_or_else(String::new, |s| s.name.clone());
                     let id = format!("across{i}");
-                    self.works.request(key, 1, Some(Labels { id, line: line.clone(), destination, service: "34".into(), run }));
+                    self.across_ids.insert(i, active.number.clone());
+                    self.works.request(key, 1, Some(Labels { id, line: line.clone(), destination, service: active.number.clone(), run }));
                 }
                 while !road.shown.cars.is_empty() && !self.beyond.contains_key(&i) && let Some(made) = self.works.wait() {
                     self.receive(made, sink);
@@ -527,7 +543,7 @@ impl OtherTrains {
         self.traffic.same = same;
     }
     fn order(&mut self, c: &Course, service: Option<&Service>, id: usize) {
-        let Some(train) = service.and_then(|s| s.signal_trains.as_ref()?.get(id)) else { return };
+        let Some(train) = service.and_then(|s| s.signal_trains.as_ref()?.get(id)).or_else(|| self.traffic.free_train(id)) else { return };
         let end = train.calls.last().map_or(c.length, |c| c.station);
         let run = calls(c.stations.iter().map(|s| s.stop.clone()), if train.express || train.calls.iter().skip(1).any(|c| c.arr == 0.) { "급행" } else { "일반" });
         let labels = Labels {
@@ -538,7 +554,10 @@ impl OtherTrains {
             run,
         };
         self.works.request(Stock::Same(id), 0, Some(labels));
-        self.ordered.push(id);
+        // 자유 운전은 영업일과 열번에 고유한 id를 쓰며 회차 때 재사용할 주문이 없다.
+        if service.is_some() {
+            self.ordered.push(id);
+        }
     }
     /// Where the cars of the trains on this line stand that can be seen.
     pub fn places(&self) -> impl Iterator<Item = Vector3> {
@@ -558,6 +577,9 @@ impl OtherTrains {
     /// The intercity trains on the other tracks.
     pub fn guests(&self) -> &[crate::scene::intercity::Train] {
         self.intercity.as_ref().map_or(&[], |list| list.trains())
+    }
+    pub fn intercity(&self) -> Option<&IntercityTraffic> {
+        self.intercity.as_ref()
     }
     /// The models of the train from the other direction.
     pub fn opposing(&self) -> impl Iterator<Item = ModelId> {
