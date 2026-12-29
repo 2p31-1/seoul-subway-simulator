@@ -7,7 +7,7 @@ use crate::material::{Mat, WEB_LOOK};
 use crate::scene::platform_access::{BACK_ACCESS, stairs_back};
 use crate::scene::points::lay_blades;
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
-use crate::seoul::map::l1::{CROSSOVER, crossed_at, crossing_diamonds, crossing_toes};
+use crate::seoul::map::l1::{CROSSOVER, crossed_at, crossing_diamonds, crossing_toes, sinnae_crossover};
 use crate::seoul::map::{leaving_by, nose, uneven};
 use crate::seoul::rail_map::GYEONGBU_ENDS;
 
@@ -212,7 +212,7 @@ pub fn turnouts(c: &Course) -> &[Turnout] {
         Turnouts(list)
     }).0
 }
-/// 두정 북쪽과 천안, 병점 남쪽의 건넘선에 딸린 분기기. 장면을 짓는 1호선의 기준 선형에만 있다. 신호의 진로와 지상자, 전선이 읽는 `turnouts`에는
+/// 두정 북쪽과 천안, 병점 남쪽의 건넘선과 6호선 신내 앞의 건넘선에 딸린 분기기. 장면을 짓는 기준 선형에만 있다. 신호의 진로와 지상자, 전선이 읽는 `turnouts`에는
 /// 넣지 않는다: 건넘선으로 가는 열차가 없어 진로로 세면 안 된다. 장내신호기의
 /// 자리(home_signals.rs)만 이것도 본다. 서동탄의 장면에는 가지가 떠난 뒤의 병점 건넘선 셋이 들어 있다. 두 끝이 모두 옆 노선의
 /// 선로라 그 신호기의 자리와는 상관없다.
@@ -499,7 +499,12 @@ fn frog(b: &Batch, crossing: f64, s: f64, main: Axis, branch: Axis) {
 /// 안쪽으로 벌어진다.
 fn check_rail(b: &Batch, route: Axis, side: f64, crossing: f64, [from, to]: [f64; 2]) {
     let half = rail_centre(b.course.line.train.gauge);
-    let shift = |d: f64| route(d) + side * (half - 0.125 - 0.087 * js::max(0., (d - crossing).abs() - 2.38));
+    // 신내의 건넘선은 두 본선의 사이가 땅에서 달라지는 데를 지나 레일을 땅의 궤간에 놓는다(way.rs). 가드레일도 거기에 맞춘다.
+    let true_gauge = sinnae_crossover(&b.course, crossing);
+    let shift = |d: f64| {
+        let q = side * (half - 0.125 - 0.087 * js::max(0., (d - crossing).abs() - 2.38));
+        if true_gauge { super::askew::beside_on_ground(b, d, route(d), q) } else { route(d) + q }
+    };
     b.sweep_with(
         Mat::GRIME,
         crossing + from,

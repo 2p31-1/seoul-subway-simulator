@@ -97,7 +97,7 @@ use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
 use super::yongsan_flyover::yongsan_flyover;
 use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard, yongsan_yard_beside};
-use crate::seoul::map::l1::{calling_road, crossovers, locals, on_held_loop, on_loops, open_level, open_limits, open_roads, shuttle_axes, trunk_pair, unused, yard_links};
+use crate::seoul::map::l1::{calling_road, crossovers, locals, on_held_loop, on_loops, open_level, open_limits, open_roads, shuttle_axes, sinnae_crossover, trunk_pair, unused, yard_links};
 use crate::seoul::map::{beside, fit_far, fit_gap, fit_siding, uneven};
 use crate::seoul::trunk::{Home, beside_view, trunk_far, trunk_gap, trunk_roads, trunk_siding, up_aside};
 use crate::canvas::{Align, Baseline, Font, LATIN, canvas_map, css};
@@ -1019,8 +1019,10 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
                 }
                 return;
             }
-            // 1호선에서는 줄기의 선로 모두를 함께 보고 침목을 나눈다.
-            let along = axis.is_none() && !single && lead.is_none() && c.line.shared && c.line.code.starts_with("K1");
+            // 1호선에서는 줄기의 선로 모두를 함께 보고 침목을 나눈다. 신내의 건넘선에서도 그렇고, 거기는 두 본선이 아직 5 m 떨어져 있어
+            // 단선 어귀의 긴 침목과 겹치지 않는다.
+            let crossed = axis.is_none() && sinnae_crossover(c, d);
+            let along = axis.is_none() && (!single || crossed) && lead.is_none() && c.line.shared && (c.line.code.starts_with("K1") || crossed);
             if along && concrete && stone && mapped_bearer(c, d, x).is_none() {
                 let which = if siding == 0 { usize::from(second) } else { 1 + usize::from(siding) };
                 if let Some([from, long]) = trunk_ties(b, d)[which].1 {
@@ -4325,10 +4327,10 @@ pub(super) fn tie_tops(b: &Batch, d: f64) -> Arc<[TieTop]> {
         made
     })
 }
-/// 1호선 줄기에서 선로들이 침목을 나누어 놓는 곳인가. 한강의 다리와 지도의 선로를 놓는 곳, 제 모형이 침목을 놓는 영등포의 구내는 아니다.
+/// 1호선 줄기와 신내의 건넘선에서 선로들이 침목을 나누어 놓는 곳인가. 한강의 다리와 지도의 선로를 놓는 곳, 제 모형이 침목을 놓는 영등포의 구내는 아니다.
 fn shares_ties(c: &Course, d: f64) -> bool {
     let yard = || c.stations.iter().any(|s| s.stop.code == "139" && js::abs(d - s.d) < 475.);
-    c.line.shared && c.line.code.starts_with("K1") && !on_han(c, d) && !on_map(c, d) && !yard()
+    c.line.shared && (c.line.code.starts_with("K1") && !on_han(c, d) && !on_map(c, d) && !yard() || sinnae_crossover(c, d))
 }
 /// `known_ties`의 선로마다 그 높이와, 1 m 옆으로 가며 오르는 높이.
 fn road_lies(b: &Batch, d: f64) -> Vec<[f64; 2]> {
@@ -4404,7 +4406,10 @@ fn tied_roads(b: &Batch, d: f64, i: usize, lies: &[[f64; 2]]) -> Vec<usize> {
 /// `d`에서 양 끝이 `lo`와 `hi`인 침목에 놓이는 건넘선의 레일들. 발만 걸친 것도 있다.
 fn crossing_rails(b: &Batch, d: f64, lo: f64, hi: f64) -> Vec<f64> {
     let across = crossovers(&b.course, d).into_iter().flatten().filter(|y| !matches!(ties_under(b, d, *y), Ties::Own));
-    across.flat_map(|y| [y - RAIL_AT, y + RAIL_AT]).filter(|x| lo - RAIL_FOOT < *x && *x < hi + RAIL_FOOT).collect()
+    // 신내에서는 레일이 땅의 궤간에 놓인다(`crossover_roads`).
+    let level = sinnae_crossover(&b.course, d);
+    let rail = |y: f64, q: f64| if level { askew::beside_on_ground(b, d, y, q) } else { y + q };
+    across.flat_map(|y| [rail(y, -RAIL_AT), rail(y, RAIL_AT)]).filter(|x| lo - RAIL_FOOT < *x && *x < hi + RAIL_FOOT).collect()
 }
 /// 선로 하나의 자리와, 그것을 받치는 침목.
 #[derive(Clone, Copy)]
@@ -4550,7 +4555,8 @@ fn crossing_bearer(b: &Batch, d: f64, x: f64) -> f64 {
     };
     roads().find_map(carried).unwrap_or_else(|| if roads().any(beside) || crossed() { FLAT } else { 0. })
 }
-/// 두정 북쪽과 천안, 병점 남쪽의 건넘선. 줄기의 완행과 같은 높이에 놓는다. 천안에는 `open_roads`가 없어 `beside_pairs`와 따로 그린다.
+/// 두정 북쪽과 천안, 병점 남쪽의 건넘선과 6호선 신내 앞의 건넘선. 신내의 것은 하행과 같은 높이이고, 두 본선의 사이가 땅에서 배치보다
+/// 0.2 m쯤 넓어지는 데를 지나므로 레일과 받침을 땅에서 잰 궤간에 놓는다. 줄기의 완행과 같은 높이에 놓는다. 천안에는 `open_roads`가 없어 `beside_pairs`와 따로 그린다.
 /// 전선은 아직 없다: 문형이 그 선을 잡지 않아 공중에 뜬다.
 fn crossover_roads(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
@@ -4560,6 +4566,8 @@ fn crossover_roads(b: &Batch, a: f64, z: f64) {
         return;
     }
     let (from, to) = (a + 1e-6, z - 1e-6);
+    let sinnae = sinnae_crossover(c, mid);
+    let sleeper = if sinnae { askew::true_sleeper } else { askew::sleeper };
     b.raised((BESIDE, |c, _, d| trunk_pair(c, d)[0][1]), || {
         for (which, middle) in here.into_iter().enumerate() {
             let Some(middle) = middle else { continue };
@@ -4570,11 +4578,11 @@ fn crossover_roads(b: &Batch, a: f64, z: f64) {
             };
             TrackBeds::new(b, a, z, 1., &axis).lay(&axis, |x| *x);
             for q in [-0.751, 0.751] {
-                leaning_rail(b, a, z, q, &axis, false);
+                leaning_rail(b, a, z, q, &axis, sinnae);
             }
             interval(a, z, 0.625, &mut |d, _| {
                 if matches!(ties_under(b, js::max(from, js::min(to, d)), axis(d)), Ties::Own) {
-                    askew::sleeper(b, a, z, d, &axis, 0.751);
+                    sleeper(b, a, z, d, &axis, 0.751);
                 }
             }, 0.);
         }

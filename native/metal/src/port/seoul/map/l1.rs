@@ -1276,6 +1276,14 @@ const CROSSOVERS: [(&str, Pair, [usize; 2]); 9] = [
     ("P157", [425., 477.8], [3, 2]),
     ("P157", [514.5, 558.5], [2, 1]),
 ];
+/// 6호선 신내의 봉화산 쪽에서 두 본선을 잇는 건넘선(OSM 769802931). 적는 꼴은 `CROSSOVERS`와 같고, 6호선에서만 쓴다. 지도의 두 끝은
+/// 역에서 -255.2 m의 하행과 -211.3 m의 상행이다. 앱의 상행은 두 본선의 사이를 고르게 다듬은 것이라 그 마디보다 0.4 m쯤 바깥에 있어,
+/// 상행 쪽 끝은 지도의 건넘선을 그대로 늘여 앱의 상행에 닿는 자리로 옮겼다(셈한 값). 이렇게 두면 지도의 선에서 0.1 m쯤 벗어난다.
+const SINNAE: [(&str, Pair, [usize; 2]); 1] = [("648", [-255.2, -203.], [0, 3])];
+/// 이 노선의 줄기가 그리는 건넘선들.
+fn crossover_rows(c: &Course) -> &'static [(&'static str, Pair, [usize; 2])] {
+    if c.line.code == "K6" { &SINNAE } else { &CROSSOVERS }
+}
 /// 두정의 하행 쪽 대피선에서 지도의 측선으로 나가는 두 갈래(북쪽 OSM 624334366, 남쪽 770547913). 본선의 여유 안이라 지도의 첫 칸은
 /// 그려지지 않고 측선이 대피선의 1.0 m와 1.7 m 옆에서 시작하므로, 거기까지를 줄기가 그린다. 두정에서 하행으로 잰 두 끝과, 배경의
 /// 칸이 시작하는 마디, 그 측선이 곧게 가는 다음 마디다. 번호는 `CROSSOVERS`의 뒤를 잇는다. 텅레일이 시작하는 자리는 추정이다.
@@ -1337,13 +1345,13 @@ fn lead_table(c: &Course, ([from, to], line): (Pair, [Pair; 2])) -> Option<Vec<P
 }
 /// 건넘선과 갈래마다 줄기의 거리와 좌우 거리. 두 끝은 텅레일이 시작하는 자리다. 더 벌어진 데서 시작하면 기본 레일이 거기서 어긋난다.
 fn crossover_tables(c: &Course) -> Option<&[Vec<Pair>; CROSSED_ROADS]> {
-    /// 지도의 꺾인 점을 앞뒤 이만큼씩 고르게 휜다. 가장 급한 곳이 반지름 260 m쯤이다. 추정.
+    /// 지도의 꺾인 점을 앞뒤 이만큼씩 고르게 휜다. 가장 급한 곳이 반지름 260 m쯤이다. 신내의 것은 300 m쯤이다. 추정.
     const EASE: f64 = 10.;
     /// 병점의 셋은 짧아 더 급하게 꺾인다. 이만큼 휘면 가장 급한 곳이 반지름 245 m쯤이다. 추정.
     const BYEONGJEOM_EASE: f64 = 12.;
     const PITCH: f64 = 2.;
     struct Crossovers([Vec<Pair>; CROSSED_ROADS]);
-    if c.line.code != "K1S" || !reference(c) {
+    if !matches!(&*c.line.code, "K1S" | "K6") || !reference(c) {
         return None;
     }
     let make = |(code, [from, to], [first, last]): (&str, Pair, [usize; 2])| -> Option<Vec<Pair>> {
@@ -1377,7 +1385,7 @@ fn crossover_tables(c: &Course) -> Option<&[Vec<Pair>; CROSSED_ROADS]> {
         Some(points.get(head..points.len() - tail)?.to_vec())
     };
     let all = || {
-        let mut tables = CROSSOVERS.into_iter().map(&make).chain(DUJEONG_LEADS.into_iter().map(|lead| lead_table(c, lead)));
+        let mut tables = crossover_rows(c).iter().copied().map(&make).chain(DUJEONG_LEADS.into_iter().map(|lead| lead_table(c, lead)));
         std::array::from_fn(|_| tables.next().flatten().unwrap_or_default())
     };
     Some(&c.memo.peek(|| Crossovers(all())).0)
@@ -1390,12 +1398,18 @@ fn crossover(c: &Course, d: f64, which: usize) -> Option<f64> {
     let (from, to) = (table.first()?[0], table.last()?[0]);
     (d > from && d < to).then(|| along_table(table, d))
 }
-/// 그 건넘선들과 갈래들. `yard_links`처럼 어느 열차에서나 보이고, 본선과 함께 그린다.
+/// 그 건넘선들과 갈래들. `yard_links`처럼 어느 열차에서나 보이고, 본선과 함께 그린다. 1호선 밖에서는 신내의 하나뿐이다.
 pub fn crossovers(c: &Course, d: f64) -> [Option<f64>; CROSSED_ROADS] {
-    if !c.line.shared || !c.line.code.starts_with("K1") {
+    if !c.line.shared || !(c.line.code.starts_with("K1") || c.line.code == "K6") {
         return [None; CROSSED_ROADS];
     }
     std::array::from_fn(|which| crossover(c, d, which))
+}
+/// 신내의 건넘선이 지나는 데와 그 앞뒤인가. 6호선에서는 여기서만 1호선 줄기처럼 두 본선과 건넘선이 침목을 나눈다. 앞뒤의 몫은
+/// 낮춘 침목이 제 높이로 돌아오는 10 m(way.rs의 `lowered_by`)보다 길고, 건넘선은 그 두 배보다 길어 세 자리만 보면 된다.
+pub fn sinnae_crossover(c: &Course, d: f64) -> bool {
+    const REACH: f64 = 12.;
+    c.line.code == "K6" && [0., -REACH, REACH].into_iter().any(|u| crossovers(c, d + u).iter().any(Option::is_some))
 }
 /// 줄기에서 `which`번째 선로의 좌우 거리. `CROSSOVER`부터는 건넘선이고, 그 두 끝 밖에서는 거기서 붙는 선로다. 그 뒤의 갈래는
 /// 대피선에서 떠나, 끝을 지나면 배경이 그리는 측선의 자리다. 크로싱은 거기에 있다.
@@ -1407,7 +1421,7 @@ pub fn crossed_at(c: &Course, d: f64, which: usize) -> f64 {
         match i.checked_sub(CROSSOVERS.len()) {
             Some(lead) if past => on_map_line(c, d, DUJEONG_LEADS[lead].1),
             Some(_) => road(4),
-            None => road(CROSSOVERS[i].2[usize::from(past)]),
+            None => crossover_rows(c).get(i).map_or(f64::NAN, |row| road(row.2[usize::from(past)])),
         }
     })
 }
@@ -1423,7 +1437,7 @@ pub fn crossing_toes(c: &Course) -> Vec<(f64, f64, [usize; 2])> {
     for (i, table) in crossover_tables(c).into_iter().flatten().enumerate() {
         let (Some(first), Some(last)) = (table.first(), table.last()) else { continue };
         // 갈래의 먼 끝은 배경의 측선으로 이어질 뿐 분기기가 아니다.
-        let Some((.., [from, to])) = CROSSOVERS.get(i).copied() else {
+        let Some((.., [from, to])) = crossover_rows(c).get(i).copied() else {
             out.push((first[0], 1., [4, CROSSOVER + i]));
             continue;
         };
@@ -2421,7 +2435,7 @@ pub fn open_limits(c: &Course) -> Vec<f64> {
 fn own_limits(c: &Course) -> Vec<f64> {
     if c.line.code != "K1S" || !reference(c) {
         let links = yard_link_ends(c).into_iter().flatten().flatten();
-        return [open_ends(c), north_ends(c), calling_ends(c)].into_iter().flatten().flatten().chain(links).collect();
+        return [open_ends(c), north_ends(c), calling_ends(c)].into_iter().flatten().flatten().chain(links).chain(crossover_ends(c)).collect();
     }
     let suwon = c.stations.iter().find(|s| s.stop.code == "P155").map(|s| s.d);
     let mut out: Vec<f64> = suwon.into_iter().flat_map(|at| link_ends().map(move |d| at + d)).collect();
@@ -2435,8 +2449,12 @@ fn own_limits(c: &Course) -> Vec<f64> {
     out.extend(passing(c).into_iter().flatten().flatten());
     let gunpo = c.stations.iter().find(|s| s.stop.code == "P150").map(|s| s.d);
     out.extend(gunpo.into_iter().flat_map(|at| [GUNPO[0][0], GUNPO[7][0]].map(|t| at + t)));
-    out.extend(crossover_tables(c).into_iter().flatten().flat_map(|table| [table.first(), table.last()]).flatten().map(|p| p[0]));
+    out.extend(crossover_ends(c));
     out
+}
+/// 건넘선과 갈래마다 표의 두 끝.
+fn crossover_ends(c: &Course) -> impl Iterator<Item = f64> + '_ {
+    crossover_tables(c).into_iter().flatten().flat_map(|table| [table.first(), table.last()]).flatten().map(|p| p[0])
 }
 
 /// 안양천을 건너는 네 선로 가운데 인천행 완행만 위층으로 오른다(guro_profile.rs).
@@ -3752,6 +3770,40 @@ mod tests {
             println!("건넘선 {i}: {:.0} m, 지도에서 {most:.2} m, 가장 급한 곳 R {:.0} m", to - from, 1. / bend);
             assert!(most < 0.7 && bend < 1. / 200., "{i}: 지도에서 {most:.2} m, R {:.0}", 1. / bend);
         }
+    }
+    /// 신내의 건넘선(OSM 769802931)은 두 끝에서 6호선의 두 본선에 닿고, 지도의 두 마디를 이은 선 위에 있으며, 다른 노선에는 없다.
+    #[test]
+    fn the_crossover_before_sinnae_joins_the_mains() {
+        const MAP: [Pair; 2] = [[10960.8, -5249.7], [11001.5, -5232.9]];
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [c, back] = db.trunk("K6");
+        let st = c.stations.iter().find(|s| s.stop.code == "648").unwrap().d;
+        let tables = crossover_tables(&c).unwrap();
+        assert!(tables[0].len() > 30 && tables[1..].iter().all(Vec::is_empty), "{:?}", tables.each_ref().map(Vec::len));
+        let table = &tables[0];
+        let (from, to) = (table[0][0], table[table.len() - 1][0]);
+        println!("신내에서 {:+.1} m부터 {:+.1} m까지", from - st, to - st);
+        assert!(js::abs(from - st + 263.2) < 3. && js::abs(to - st + 193.) < 3., "{:+.1} {:+.1}", from - st, to - st);
+        for (d, road) in [(from, 0.), (to, gap_at(&c, to))] {
+            let off = js::abs(along_table(table, d) - road);
+            assert!(off < 0.05, "{:+.1} m: 끝이 본선에서 {off:.3} m", d - st);
+        }
+        let [[a, b], [u, v]] = MAP;
+        let long = js::hypot(&[u - a, v - b]);
+        let mut most = 0.;
+        for d in js::through(from + 1., to - 1., 1.) {
+            let q = c.place(d, along_table(table, d) * c.layout_sign(d), 0.);
+            let along = ((q.x - a) * (u - a) + (q.z - b) * (v - b)) / long;
+            if along > 0. && along < long {
+                most = js::max(most, js::abs((q.x - a) * (v - b) - (q.z - b) * (u - a)) / long);
+            }
+        }
+        println!("지도에서 {most:.2} m");
+        assert!(most < 0.3, "지도에서 {most:.2} m");
+        // 상행 열차에서도 같은 자리에 있고, 두 끝 밖에는 없다.
+        let middle = c.length - (from + to) / 2.;
+        assert!(crossovers(&back, middle)[0].is_some_and(|x| x > 1. && x < gap_at(&back, middle) - 1.));
+        assert!([from - 1., to + 1.].into_iter().all(|d| crossovers(&c, d).iter().all(Option::is_none)));
     }
     /// 따로 잰 대피선은 분기기의 곡선보다 급하게 굽지 않는다. 표가 분기점을 짧게 적었을 때 신창 앞은 68 m였다.
     #[test]
