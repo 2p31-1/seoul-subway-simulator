@@ -321,6 +321,69 @@ fn standing_on_rails(name: &str, c: &std::sync::Arc<Course>, ground: &seoul_port
     found
 }
 
+/// 서울역 남쪽 건넘선의 추가 받침이 완행 레일에 걸렸다. 각 열차의 60 m 토막을 그대로 짓고,
+/// 같은 전주의 양쪽 기초와 상부가 남았는지는 두 방향이 공유하는 단면에서 잰다.
+#[test]
+fn seoul_express_portals_clear_the_neighbouring_rails() {
+    use super::clearance::Stretch;
+    use seoul_port::material::{Mat, Surfaces};
+    use seoul_port::scene::catenary::supports_on;
+    use seoul_port::scene::off_tracks::on_siding;
+    use seoul_port::scene::road_rail::off_the_road;
+    use seoul_port::scene::stations::neighbour::level_roads;
+    use seoul_port::scene::way::track_section;
+    use seoul_port::seoul::map::l1::{bay_roads, seoul_bay};
+
+    let kit = Surfaces::open();
+    let mut found = vec![];
+    for c in super::clearance::seoul_expresses() {
+        let booked = c.track.service.as_ref().and_then(|s| s.booking.as_ref()).unwrap();
+        let name = booked.run.number.as_str();
+        assert_eq!(name, if c.dir > 0. { "K1945" } else { "K1902" });
+        let ground = super::land_of(&c);
+        let map = c.map();
+        let target = seoul_bay(&c).unwrap().d + c.dir * 407.;
+        // Lane::reference는 선로 길이에서 빼므로 상행과 기준 거리 사이에 양방향으로 쓴다.
+        let reference = |d| c.track.lane.as_ref().map_or(d, |lane| lane.reference(d));
+        let mut posts = vec![];
+        supports_on(&map, reference(target) - 2., reference(target) + 2., |d, i| posts.push((off_the_road(&map, d), i)));
+        assert_eq!(posts.len(), 1, "{name} 서울역 건넘선의 받침 {posts:?}");
+        let (d, i) = posts[0];
+        assert!(i.fract() != 0., "{name} 추가 받침 없음");
+        // 상행도 실제로 읽는 토막을 먼저 고른 뒤 그 양 끝을 하행 기준으로 옮긴다.
+        let a = (reference(d) / 60.).floor() * 60.;
+        let z = a + 60.;
+        found.extend(standing_on_rails(name, &c, &ground, [a, z]));
+        let (p, q) = (reference(a), reference(z));
+        let part = Stretch::new(&track_section(&c, &kit, a, z).model, &map, p.min(q), p.max(q));
+        let heads = part.rails(d);
+        assert!(heads.iter().any(|[x, y]| (-14. ..-10.).contains(x) && y.abs() < 0.15), "{name} 완행 레일 없음 {heads:?}");
+        let mut roads = bay_roads(&map, d);
+        assert!(!roads.is_empty());
+        roads.extend(level_roads(&map, d));
+        let steel = part.across(d, |m| m == Mat::BASE);
+        for side in [-1., 1.] {
+            // mast_foot의 윗면(0.72 × 0.8 m) 한 삼각형으로 축을 찾는다. 다른 콘크리트와 합치지 않는다.
+            let axis = part.pieces.iter().filter(|p| p.material == Mat::CEMENT).find_map(|p| {
+                if !p.at.iter().all(|[at, x, y]| x * side > 0. && ((at - d).abs() - 0.4).abs() < 0.02 && (y - 0.591).abs() < 0.01) {
+                    return None;
+                }
+                let (lo, hi) = p.at.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), [_, x, _]| (lo.min(*x), hi.max(*x)));
+                ((hi - lo - 0.72).abs() < 0.02).then_some((lo + hi) / 2.)
+            });
+            let x = axis.unwrap_or_else(|| panic!("{name} 전주 {i} 방향 {side:+}의 기초 없음"));
+            let held = |height: f64| steel.iter().any(|[u, v]| {
+                (u[0] - x).abs() < 0.36 && (v[0] - x).abs() < 0.36 && (u[1] - height) * (v[1] - height) <= 0.
+            });
+            assert!(held(0.617) && held(5.), "{name} 전주 {x:.2} 받침판·기둥 없음");
+            let gap = roads.iter().map(|r| (r - x).abs()).fold(f64::INFINITY, f64::min);
+            println!("{name} 받침 {i} 옆 {x:.2} m, 가장 가까운 선로까지 {gap:.2} m");
+            assert!(gap >= 2.2 && !on_siding(&map, d, x), "{name} 전주 {x:.2} 선로 {roads:.2?}");
+        }
+    }
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
 #[test]
 fn nothing_stands_on_a_rail_before_the_seoul_express() {
     let mut found = vec![];
