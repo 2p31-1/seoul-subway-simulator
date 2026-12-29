@@ -498,18 +498,20 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     // Keeping the number of lights constant avoids a shader rebuild. In the open at
     // night it falls on the track from higher up, or the sleepers, which it only
     // grazes, would be black before the masts beside them are no longer white.
+    // 침목이 받는 빛은 10 m 앞에서 가장 세고 20 m에서 그 4분의 1, 40 m에서 30분의 1이다. 인천 2호선의 같은 영상에서
+    // 가까운 바닥이 121~171로 보이는 데에 셈으로 맞췄다. 12 m 앞을 내려다보므로 30 m 너머의 전철주는 더 밝아지지 않는다. 추정이다.
     let low = if foglight { 0. } else { open };
-    let (position, target) = aimed(head + 0.53, head + mix(12., 20., low), mix(1.37, 4.6, low), mix(0.67, 0., low));
+    let (position, target) = aimed(head + 0.53, head + 12., mix(1.37, 4.6, low), mix(0.67, 0., low));
     let fill = Spot {
         color: if foglight { palette.foglight } else { palette.headlight },
-        intensity: if headlight { mix(63. - 26. * station, if night { mix(20., 50., low) } else { 4. }, outside) } else { 0. }
+        intensity: if headlight { mix(63. - 26. * station, if night { mix(20., 36., low) } else { 4. }, outside) } else { 0. }
             + if foglight { 94. } else { 0. },
         position,
         target,
         distance: if foglight { 37. } else { 78. },
-        angle: if foglight { 1.04 } else { mix(0.72, 0.3, low) },
-        penumbra: mix(0.86, 0.8, low),
-        decay: 1.48,
+        angle: if foglight { 1.04 } else { mix(0.72, 0.37, low) },
+        penumbra: mix(0.86, 0.9, low),
+        decay: mix(1.48, 1., low),
     };
     // Recycle a fitting only where its falloff is zero on BOTH ends.
     let origin = first_lamp(c, camd);
@@ -1188,6 +1190,78 @@ mod tests {
             l.lower_sun(height);
         }
         (l, effects)
+    }
+    /// 밤의 트인 선로에서 전조등은 가까운 침목과 난간을 비추고 먼 전철주는 어둡게 둔다. 굴속, 낮, 안개등과
+    /// 빛줄기를 그리는 위의 등은 그대로다.
+    #[test]
+    fn the_headlights_show_the_near_track() {
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = departure(&db, "K2", 0, 1., None, None);
+        let c = Course::new(&plan.line, 1., &tracks);
+        let all = portals(&c);
+        // 굴 어귀와 역에서 멀고 앞이 곧은 곳.
+        let place = |tunnel: bool| {
+            let clear = |d: &f64| {
+                let straight = [30_f64, 60., 90.].iter().all(|k| js::abs(c.frame(d + k).yaw - c.frame(*d).yaw) < 0.004);
+                straight && c.tunnel(*d) == tunnel && all.iter().all(|p| js::abs(p.at - d) > 300.) && c.nearest(*d).away(*d) > 60.
+            };
+            (50..).map(|k| 10. * f64::from(k)).take_while(|d| *d < c.length - 500.).find(clear).unwrap()
+        };
+        let at = |head: f64, day: LightMode, foglight: bool| {
+            let mut view = View::new(&c, Mode::Front, 1.6);
+            view.coaches = vec![Pose { position: Vector3::default(), rotation: Quaternion::default() }; 10];
+            view.eye_distance = head;
+            let motion = Motion { position: head - c.half_train, ..Motion::default() };
+            lights(&c, &all, &view, &motion, Lamps { headlight: true, foglight }, 1.1, day, 0.)
+        };
+        let (open, deep) = (place(false), place(true));
+        let night = at(open, LightMode::Night, false);
+        // 앞머리에서 `far` 앞, 옆으로 `side`, 레일에서 `up`인 면이 두 등에서 받는 빛. 면은 위나 열차를 본다.
+        let falls = |far: f64, side: f64, up: f64, level: bool| -> f64 {
+            let (p, way) = (c.place(open + far, side, up), c.frame(open + far));
+            [&night.lamp, &night.fill]
+                .into_iter()
+                .map(|s| {
+                    let (a, t) = (s.position, s.target);
+                    let ray = [p.x - a.x, p.y - a.y, p.z - a.z];
+                    let axis = [t.x - a.x, t.y - a.y, t.z - a.z];
+                    let (r, long) = (js::hypot(&ray), js::hypot(&axis));
+                    let along = (ray[0] * axis[0] + ray[1] * axis[1] + ray[2] * axis[2]) / (r * long);
+                    let cone = smoothstep(js::cos(s.angle), js::cos(s.angle * (1. - s.penumbra)), along);
+                    let end = js::max(0., 1. - js::pow(r / s.distance, 4.));
+                    let facing = if level { -ray[1] / r } else { (ray[0] * way.dx + ray[2] * way.dz) / r };
+                    let color = 0.2126 * s.color.r + 0.7152 * s.color.g + 0.0722 * s.color.b;
+                    s.intensity * color * cone * js::pow(r, -s.decay) * end * end * js::max(0., facing)
+                })
+                .sum()
+        };
+        let sleeper = |far: f64| falls(far, 0., -0.16, true);
+        let near = [10., 15., 20., 40., 80.].map(sleeper);
+        // 전에는 10 m에서 0.39, 20 m에서 0.16이었다.
+        assert!(near[0] > 1.1 && near[0] < 1.8 && near[1] > 0.55 && near[2] > 0.3, "{near:?}");
+        assert!(near[3] < 0.1 && near[4] < 0.02, "{near:?}");
+        for side in [-2.6, 2.6] {
+            // 난간은 하얗게 타지 않고, 먼 난간과 전철주는 어둡다.
+            for far in [7., 10., 12., 15., 20., 30.] {
+                let rail = falls(far, side, 1., false);
+                assert!(rail < 2.3, "{side} {far}: {rail}");
+            }
+            assert!(falls(15., side, 1., false) > 1.3);
+            for far in [40., 60., 80.] {
+                let (rail, mast) = (falls(far, side, 1., false), falls(far, 1.15 * side, 3., false));
+                assert!(rail < 0.36 && mast < 0.2, "{side} {far}: {rail} {mast}");
+            }
+        }
+
+        let set = |s: &Spot| [s.intensity, s.angle, s.penumbra, s.decay];
+        let same = |s: &Spot, want: [f64; 4]| assert!(set(s).iter().zip(want).all(|(a, b)| js::abs(a - b) < 1e-9), "{s:?} {want:?}");
+        same(&night.lamp, [40., 0.36, 0.85, 1.6]);
+        same(&at(deep, LightMode::Night, false).fill, [63., 0.72, 0.86, 1.48]);
+        same(&at(open, LightMode::Day, false).fill, [4., 0.72, 0.86, 1.48]);
+        same(&at(open, LightMode::Night, true).fill, [114., 1.04, 0.86, 1.48]);
     }
     /// 땅과 하늘과 안개의 밝기에 노출을 곱한 값.
     fn shown(l: &Lighting) -> [f64; 3] {
