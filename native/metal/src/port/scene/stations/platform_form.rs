@@ -4082,20 +4082,46 @@ mod pier_tests {
 mod lift_tests {
     use super::*;
 
-    /// 천장이 있는 7·8호선의 옆 승강장에서는 이동계단 두 줄이 계단의 폭을 나눠 쓴다.
+    /// 천장이 있는 7·8호선의 옆 승강장에서는 이동계단이 계단의 폭을 나눠 쓴다(station.rs의 `stair_width`).
     /// 기둥 줄 뒤가 좁으면 계단의 폭이 0보다 작아지고 이동계단이 벽 속에 선다.
+    /// 다른 역에서는 나눠 쓰지 않으므로 표에 적은 폭만 본다.
     #[test]
-    fn paired_escalators_leave_room_for_the_steps() {
-        for (&(route, id), form) in FORMS.iter() {
-            if form.lift != Lifts::Pair || form.ceiling.is_none() || !matches!(route, "K7" | "K8") || form.flight_width.is_some() {
-                continue;
+    fn escalators_leave_room_for_the_steps() {
+        const LEAST: f64 = 1.2;
+        for ((route, id), form) in FORMS.iter() {
+            for width in form.flight_width.into_iter().chain(form.flight.map(|f| f.0)) {
+                assert!(width >= LEAST, "{route} {id}: 표의 계단 폭 {width:.2} m");
             }
-            let Some(width) = form.width else { continue };
-            let room = (width - form.row.unwrap_or(2.35) - 1.06).clamp(1.64, 4.4);
-            let steps = room + 0.44 + if form.tilt { super::super::lean_wall::LEAN_DEPTH } else { 0. } - 2. * LIFT_WIDTH;
-            assert!(steps > 1.2, "{route} {id}: 계단 폭 {steps:.2} m");
         }
-        // 대림 7호선은 벽을 따라 오르는 보통 계단이다(83).
+        let db: serde_json::Value = serde_json::from_slice(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut seen = 0;
+        for route in ["K7", "K8"] {
+            let line = &db[route];
+            let (stops, sections) = (line["stops"].as_array().unwrap(), line["sections"].as_array().unwrap());
+            assert_eq!(stops.len(), sections.len());
+            for (stop, section) in stops.iter().zip(sections) {
+                let id = stop[0].as_str().unwrap();
+                // 섬에서는 이동계단이 계단의 폭을 덜지 않는다.
+                if matches!(section.as_str().unwrap(), "RPR" | "RPRPR") {
+                    continue;
+                }
+                let Some(form) = platform_form(route, id).filter(|form| form.ceiling.is_some() && form.flight_width.is_none()) else { continue };
+                let (lanes, most) = match form.lift {
+                    Lifts::None | Lifts::Only => continue,
+                    Lifts::Pair => (2., 4.4),
+                    Lifts::Beside | Lifts::One => (1., 3.5),
+                };
+                // 폭이 적히지 않은 승강장은 가장 좁은 계단으로 셈한다.
+                let room = form.width.map_or(1.64, |width| (width - form.row.unwrap_or(2.35) - 1.06).clamp(1.64, most));
+                let lean = if form.tilt { super::super::lean_wall::LEAN_DEPTH } else { 0. };
+                let steps = room + 0.44 + lean - lanes * LIFT_WIDTH;
+                assert!(steps >= LEAST, "{route} {id}: 계단 폭 {steps:.2} m");
+                seen += 1;
+            }
+        }
+        assert!(seen > 0);
+        // 대림의 승강장 가운데 계단은 이동계단이 없는 보통 계단이다(83, 52094). 이동계단 두 줄은 승강장 끝의
+        // 다른 계단 옆에 있다(47902).
         assert_eq!(platform_form("K7", "744").unwrap().lift, Lifts::None);
     }
 }
