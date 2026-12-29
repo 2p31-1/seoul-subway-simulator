@@ -192,10 +192,11 @@ fn plant(c: &Course) -> Posts {
 }
 /// Those that a train of either direction sees, on the shared course.
 fn all_posts(map: &Course) -> Posts {
-    let up = map.track.facing.as_ref().map(|facing| &facing.0);
-    let both = crate::spread::few(2, |k| if k == 0 { Some(plan_posts(map)) } else { up.map(|up| plan_posts(up)) });
-    let mut out = both[0].as_deref().cloned().unwrap_or_default();
-    if let (Some(up), Some(back)) = (up, &both[1]) {
+    let up = map.track.facing.as_ref().map(|facing| &*facing.0);
+    let roads: Vec<&Course> = std::iter::once(map).chain(up).collect();
+    let both = crate::spread::long(roads.len(), |k| plan_posts(roads[k]));
+    let mut out = Posts::clone(&both[0]);
+    if let (Some(up), Some(back)) = (up, both.get(1)) {
         out.extend(back.iter().copied().map(|[d, x]| {
             let p = up.place(d, x * up.layout_sign(d), 0.);
             let (d, x) = cross_section(map, p.x, p.z, map.length - d);
@@ -645,7 +646,7 @@ fn build(c: &Arc<Course>) -> Vec<Placed> {
     let lane = !Arc::ptr_eq(c, &map);
     let lines = lines(&map);
     // 노선마다 따로 셈하므로 나란히 한다. 역의 신호기는 노선에 남아 아래에서 읽는다.
-    let mut ready = crate::spread::few(2 + lines.len(), |k| match k {
+    let mut ready = crate::spread::long(2 + lines.len(), |k| match k {
         0 => plan_posts(c),
         1 => Arc::new(all_posts(&map)),
         k => {
@@ -745,6 +746,7 @@ fn build(c: &Arc<Course>) -> Vec<Placed> {
     out.sort_by(|a, b| a.site.d.total_cmp(&b.site.d));
     out
 }
+/// 이 선로의 신호기 모두. 처음 물을 때 한 번 셈하고, 그동안 묻는 다른 스레드는 기다린다.
 pub(crate) fn placed(c: &Arc<Course>) -> Arc<Vec<Placed>> {
     let known = land(c) + 2 * land(&c.map());
     keep(&c.memo.get(Sites::default).0, known, || {

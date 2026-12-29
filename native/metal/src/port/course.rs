@@ -191,7 +191,7 @@ fn warps(data: &Track, n: usize) -> Arc<[Warp]> {
     }
     // 줄기를 타는 곳에서는 줄기의 것이고, 나머지에서는 제 표다.
     let own = |i: usize| data.warp.as_ref().and_then(|w| w.get(i)).copied().unwrap_or_default();
-    (0..n).map(|i| crate::seoul::trunk::on_trunk(&data.trunks, at(i)).map_or_else(|| own(i), |(on, w)| on.warp(at(i)).eased(w))).collect()
+    crate::spread::map(n, |i| crate::seoul::trunk::on_trunk(&data.trunks, at(i)).map_or_else(|| own(i), |(on, w)| on.warp(at(i)).eased(w))).into()
 }
 
 // The same constraint must apply from either end of an S-bend. Pin a
@@ -619,30 +619,29 @@ impl Course {
     /// `like`는 표본이 같은 선형이다. 레일을 따라 잰 길이와 서는 자리도 같은 역의 끝선은 거기서 가져온다.
     fn platforms(&self, like: Option<&Self>) -> Vec<Platform> {
         let (course, data, line, length) = (self, &self.track, &self.line, self.length);
-        data.stops
-            .iter()
-            .enumerate()
-            .map(|(index, s)| {
-                let half = half_platform(s, self.half_train);
-                let known = like.filter(|c| c.has_run() == course.has_run()).map(|c| &c.stations[index]);
-                let known = known.filter(|p| p.track.edge.is_none() && p.half == half && (p.d, p.side, p.ahead[0]) == (s.d, s.side, s.ahead[0]));
-                Platform {
-                    track: s.clone(),
-                    stop: line.stops[s.i].clone(),
-                    half,
-                    index,
-                    outside: !course.tunnel(s.d),
-                    edge: s.edge.unwrap_or_else(|| known.map_or_else(|| course.platform_edge(s, half), |p| p.edge)),
-                    berth: if s.ahead[0] == 0. { s.d } else { course.shift(s.d, s.ahead[0]) },
-                    meets: match &data.lane {
-                        _ if s.ahead[1] == 0. => s.d,
-                        // 상행에게 마주 오는 열차는 기준 선형을 달린다.
-                        Some(lane) => length - lane.course.shift(length - s.d, -s.ahead[1]),
-                        None => course.shift_beside(s.d, s.ahead[1]),
-                    },
-                }
-            })
-            .collect()
+        let platform = |index: usize| {
+            let s = &data.stops[index];
+            let half = half_platform(s, self.half_train);
+            let known = like.filter(|c| c.has_run() == course.has_run()).map(|c| &c.stations[index]);
+            let known = known.filter(|p| p.track.edge.is_none() && p.half == half && (p.d, p.side, p.ahead[0]) == (s.d, s.side, s.ahead[0]));
+            Platform {
+                track: s.clone(),
+                stop: line.stops[s.i].clone(),
+                half,
+                index,
+                outside: !course.tunnel(s.d),
+                edge: s.edge.unwrap_or_else(|| known.map_or_else(|| course.platform_edge(s, half), |p| p.edge)),
+                berth: if s.ahead[0] == 0. { s.d } else { course.shift(s.d, s.ahead[0]) },
+                meets: match &data.lane {
+                    _ if s.ahead[1] == 0. => s.d,
+                    // 상행에게 마주 오는 열차는 기준 선형을 달린다.
+                    Some(lane) => length - lane.course.shift(length - s.d, -s.ahead[1]),
+                    None => course.shift_beside(s.d, s.ahead[1]),
+                },
+            }
+        };
+        // 끝선을 새로 재는 역은 오래 걸린다.
+        crate::spread::few(data.stops.len(), platform)
     }
     /// `a`와 `b` 사이에서 배치를 옮기는 곳이 있는가.
     pub fn warped(&self, a: f64, b: f64) -> bool {
@@ -876,4 +875,33 @@ impl Course {
         p.warp = p.warp.aside(lateral);
         p
     }
+}
+
+/// 스레드에 나눈 셈이 하나씩 셈한 것과 비트까지 같다.
+#[test]
+fn shared_sums_are_those_of_a_plain_loop() {
+    use crate::seoul::network::{Database, seoul_express};
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let mut moved = 0;
+    for c in db.trunk("K1S").into_iter().chain([seoul_express(&db, 1.)]) {
+        let over = c.track.trunks.iter().any(|on| !on.course.warps.is_empty());
+        for (i, w) in c.warps.iter().enumerate().filter(|_| over) {
+            let own = c.track.warp.as_ref().and_then(|w| w.get(i)).copied().unwrap_or_default();
+            let d = i as f64 * STEP - MARGIN;
+            let plain = crate::seoul::trunk::on_trunk(&c.track.trunks, d).map_or(own, |(on, k)| on.warp(d).eased(k));
+            // 0과 -0도 가른다.
+            assert_eq!(format!("{w:?}"), format!("{plain:?}"), "{} {d}", c.line.code);
+            moved += usize::from(w.moves());
+        }
+        // 승강장 끝선을 다시 재게 한다.
+        let mut bare = (*c.track).clone();
+        bare.stops.iter_mut().for_each(|s| s.edge = None);
+        let c = c.again(Arc::new(bare));
+        assert_eq!(c.stations.len(), c.track.stops.len());
+        for (i, (st, s)) in c.stations.iter().zip(&c.track.stops).enumerate() {
+            let edge = c.platform_edge(s, st.half);
+            assert_eq!((st.index, st.d, st.edge.to_bits()), (i, s.d, edge.to_bits()), "{} {}", c.line.code, st.stop.name);
+        }
+    }
+    assert!(moved > 0, "옮기는 자리가 없음");
 }

@@ -633,5 +633,7 @@ pub fn join_trunks(plans: Vec<Plan>, track: &mut Track) {
 /// 줄기로 쓰는 각역 열차의 두 방향.
 pub fn trunk_pair(db: &Arc<Database>, key: &str) -> [Arc<Course>; 2] {
     let (plan, tracks) = departure_of(db, key);
-    [1., -1.].map(|dir| Arc::new(Course::new(&plan.line, dir, &tracks)))
+    // 두 방향은 서로 기대지 않는다.
+    let pair = crate::spread::long(2, |i| Arc::new(Course::new(&plan.line, [1., -1.][i], &tracks)));
+    pair.try_into().unwrap_or_else(|_| unreachable!())
 }

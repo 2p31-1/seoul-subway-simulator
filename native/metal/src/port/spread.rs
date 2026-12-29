@@ -17,6 +17,18 @@ pub fn map<T: Send>(n: usize, make: impl Fn(usize) -> T + Sync) -> Vec<T> {
 pub fn few<T: Send>(n: usize, make: impl Fn(usize) -> T + Sync) -> Vec<T> {
     chunks(n, 1, make)
 }
+/// `few`에서 하나하나가 오래 걸리는 줄 이미 아는 셈. 첫째가 얼마나 걸리는지 재는 동안 나머지를 세워 두지 않고 함께
+/// 시작한다.
+pub fn long<T: Send>(n: usize, make: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    let cores = cores().min(n);
+    if cores < 2 {
+        return (0..n).map(make).collect();
+    }
+    share(vec![], n, 1, cores, make)
+}
+fn cores() -> usize {
+    std::thread::available_parallelism().map_or(1, |n| n.get()).min(8)
+}
 fn chunks<T: Send>(n: usize, size: usize, make: impl Fn(usize) -> T + Sync) -> Vec<T> {
     // 첫 묶음은 부른 스레드가 하면서 얼마나 걸리는지 본다.
     let start = Instant::now();
@@ -26,12 +38,17 @@ fn chunks<T: Send>(n: usize, size: usize, make: impl Fn(usize) -> T + Sync) -> V
         out.extend((out.len()..n).map(make));
         return out;
     }
-    let cores = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8).min(count - 1);
+    let cores = cores().min(count - 1);
     if cores < 2 {
         out.extend((out.len()..n).map(make));
         return out;
     }
-    let next = AtomicUsize::new(1);
+    share(out, n, size, cores, make)
+}
+/// `out`에 이미 셈한 묶음 뒤의 것을 부른 스레드까지 `cores`개의 스레드가 나눠 셈해 잇는다.
+fn share<T: Send>(mut out: Vec<T>, n: usize, size: usize, cores: usize, make: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    let count = n.div_ceil(size);
+    let next = AtomicUsize::new(out.len() / size);
     let work = || {
         let mut done: Vec<(usize, Vec<T>)> = vec![];
         loop {
@@ -68,5 +85,19 @@ fn the_order_is_that_of_a_plain_loop() {
             i
         };
         assert_eq!(map(n, slow), (0..n).collect::<Vec<_>>());
+        assert_eq!(long(n.min(300), |i| i * 3), (0..n.min(300)).map(|i| i * 3).collect::<Vec<_>>());
     }
+}
+#[test]
+fn long_work_starts_together() {
+    if cores() < 2 {
+        return;
+    }
+    // 하나씩 하면 첫째가 둘째를 끝없이 기다린다.
+    let both = std::sync::Barrier::new(2);
+    let out = long(2, |i| {
+        both.wait();
+        i
+    });
+    assert_eq!(out, [0, 1]);
 }

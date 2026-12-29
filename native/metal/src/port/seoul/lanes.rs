@@ -111,9 +111,7 @@ fn rises(c: &Course, level: impl Fn(f64) -> f64) -> Vec<f64> {
     let at = |i: usize| i as f64 * STEP - MARGIN;
     let mut out: Vec<f64> = (0..c.samples()).map(|i| level(at(i)) - c.frame(at(i)).y).collect();
     part(&mut out, c.line.code.starts_with("K1"));
-    for (i, y) in out.iter_mut().enumerate() {
-        *y = trunk_rise(c, at(i), *y + super::map::fit_rise(c, at(i)));
-    }
+    let mut out = crate::spread::map(out.len(), |i| trunk_rise(c, at(i), out[i] + super::map::fit_rise(c, at(i))));
     if let Some(section) = rail_section(c) {
         for (i, y) in out.iter_mut().enumerate().filter(|(i, _)| (section.a..=section.z).contains(&at(*i))) {
             // 지도의 상행이 하행보다 먼저 끝나는 자리부터는 이미 구한 높이를 둔다.
@@ -136,7 +134,7 @@ fn around(d: f64, round: Option<f64>) -> f64 {
 /// `old`는 기준 거리를 상행 자료의 거리로 바꾼다. 승강장과 분기기, 단선, 터널은 노선마다
 /// 정한 식이 맞으므로 0이고, 그 끝에서 100 m에 걸쳐 잰 값으로 옮긴다. 지상의 상대식
 /// 승강장 사이는 그 역에서 잰 값들의 가운데 값 하나로 곧게 둔다.
-fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
+fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64 + Sync) -> Vec<[f64; 2]> {
     const EASE: f64 = 100.;
     const SMOOTH: f64 = 30.;
     // 단선이 두 선로로 갈라지는 분기점에서 이만큼은 식을 섞지 않고 잰 값만 쓴다.
@@ -177,7 +175,7 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
         across.min_by(|a, b| a.abs().total_cmp(&b.abs())).filter(|x| *x > 0. && *x < 45.)
     };
     let single = |d: f64| c.track.sections.iter().flatten().filter_map(|s| s.single).any(|[a, z]| d > a - 122. && d < z + 122.);
-    let mapped: Vec<Option<f64>> = (0..n).map(|i| (0. ..=c.length).contains(&at(i)).then(|| measure(at(i))).flatten()).collect();
+    let mapped: Vec<Option<f64>> = crate::spread::map(n, |i| (0. ..=c.length).contains(&at(i)).then(|| measure(at(i))).flatten());
     // 단선의 분기점에서 두 선로 쪽으로 나온 거리.
     let fork = |d: f64| {
         let roads = c.track.sections.iter().flatten().filter_map(|s| s.single);

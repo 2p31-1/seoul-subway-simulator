@@ -270,6 +270,8 @@ pub struct RailWorld {
     loaded: bool,
     /// Stations up to here along the way have been prepared, by the thread that may still be at it.
     prepared: (f64, Option<std::thread::JoinHandle<()>>),
+    /// 이 선로의 신호기 자리를 미리 셈하는 스레드.
+    heads: Option<std::thread::JoinHandle<()>>,
 }
 
 /// How far ahead `prepare` looks: some minutes, so that no station has to wait for it.
@@ -334,6 +336,16 @@ impl RailWorld {
         let ((land, data, hills, power), blocks) = (ground?, blocks?);
         land.attach_verges();
         land.attach_to(&course);
+        // 첫 구간들을 짓는 스레드가 모두 이 값을 기다린다. 땅이 붙은 뒤로는 바뀌지 않으므로 열차를 만드는 동안 셈한다.
+        let heads = places::korail(&course).then(|| {
+            let (course, land) = (course.clone(), land.clone());
+            let work = move || {
+                places::placed(&course);
+                // 선로는 땅을 붙잡지 않는다. 셈하는 동안 사라지면 구내의 선로를 놓친다.
+                drop(land);
+            };
+            std::thread::Builder::new().name("early".into()).stack_size(8 << 20).spawn(work).ok()
+        });
         let grounds = Grounds::new(&land, &kit, hills, power);
         let (floor, sky) = (grounds.clearance(), grounds.clone());
         drop(span);
@@ -420,6 +432,7 @@ impl RailWorld {
             beside: None,
             loaded: false,
             prepared: (f64::NEG_INFINITY, None),
+            heads: heads.flatten(),
             course,
             kit,
         };
@@ -1484,6 +1497,10 @@ impl RailWorld {
     }
     /// Take the whole scene out of the renderer.
     pub fn dispose(mut self, sink: &mut dyn SceneSink) {
+        // 땅을 붙잡고 있으므로, 다음 장면의 땅과 겹치지 않게 끝나기를 기다린다.
+        if let Some(thread) = self.heads.take() {
+            let _ = thread.join();
+        }
         self.restore(sink);
         self.forget_seam();
         // While one goes, another may still arrive.
