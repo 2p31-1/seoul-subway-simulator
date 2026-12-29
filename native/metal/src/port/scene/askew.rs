@@ -84,7 +84,14 @@ pub fn widening(lean: f64) -> f64 {
 }
 /// `line_one_sleeper`를 그 선로에 직각으로 놓는다. `a`와 `z`는 그 선로를 놓는 토막이다.
 pub fn sleeper(b: &Batch, a: f64, z: f64, d: f64, axis: Axis, g: f64) {
-    leaning_sleeper(b, d, axis(d), 0., g, lean(&|d| on_ground(b, axis, d), a, z, d));
+    let x = axis(d);
+    leaning_sleeper(b, d, x, 0., g, lean(&|d| on_ground(b, axis, d), a, z, d), &|q| x + q);
+}
+/// `sleeper`와 같지만 레일 밑의 받침을 땅에서 잰 궤간에 놓는다. `rail`로 놓은 레일이 그 위에 온다.
+pub fn true_sleeper(b: &Batch, a: f64, z: f64, d: f64, axis: Axis, g: f64) {
+    let (p, side, x) = (b.frame(d), b.layout_sign(d), axis(d));
+    let lean = lean(&|d| on_ground(b, axis, d), a, z, d);
+    leaning_sleeper(b, d, x, 0., g, lean, &|q| flat(&p, side, onto(&p, side, x) + q));
 }
 
 #[cfg(test)]

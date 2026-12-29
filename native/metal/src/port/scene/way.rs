@@ -3828,11 +3828,16 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
             let axis = |d: f64| roads(d)[i];
             // 뒤의 둘이 경부 본선이다.
             let unlisted = i >= 2 && [from, mid, to].into_iter().any(|d| crate::seoul::map::l1::mains_unlisted(c, d));
-            beds.lay(&axis, |r| r[i]);
+            if unlisted {
+                beds.lay_true(&axis, |r| r[i]);
+            } else {
+                beds.lay(&axis, |r| r[i]);
+            }
             for q in [-0.751, 0.751] {
                 leaning_rail(b, a, z, q, &axis, unlisted);
             }
-            interval(a, z, 0.625, &mut |d, _| askew::sleeper(b, a, z, d, &axis, 0.751), 0.);
+            let sleeper = if unlisted { askew::true_sleeper } else { askew::sleeper };
+            interval(a, z, 0.625, &mut |d, _| sleeper(b, a, z, d, &axis, 0.751), 0.);
             // 받침이 묶음의 밖에 있을 수 있어 끝에서 자르지 않은 자리를 준다.
             aerial(b, a, z, &|d| open_roads(c, d).map_or(f64::NAN, |r| r[i][0]));
         }

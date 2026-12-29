@@ -138,10 +138,11 @@ pub fn concrete_tie() -> &'static Arc<Geometry> {
 }
 
 pub fn line_one_sleeper(b: &Batch, d: f64, x: f64, extra: f64, g: f64) {
-    leaning_sleeper(b, d, x, extra, g, 0.);
+    leaning_sleeper(b, d, x, extra, g, 0., &|q| x + q);
 }
-/// 열차의 선로와 비스듬한 선로의 침목. `lean`은 1 m에 옆으로 가는 거리다(askew.rs).
-pub fn leaning_sleeper(b: &Batch, d: f64, x: f64, extra: f64, g: f64, lean: f64) {
+/// 열차의 선로와 비스듬한 선로의 침목. `lean`은 1 m에 옆으로 가는 거리다(askew.rs). `seat`는 가운데에서 잰 거리를 배치의
+/// 자리로 바꾼다.
+pub fn leaning_sleeper(b: &Batch, d: f64, x: f64, extra: f64, g: f64, lean: f64, seat: &dyn Fn(f64) -> f64) {
     let (turn, long) = (-js::atan(lean), super::askew::widening(lean));
     let roll = b.frame(d).roll * b.course.layout_sign(d);
     let (sin, cos) = (js::sin(roll), js::cos(roll));
@@ -167,7 +168,7 @@ pub fn leaning_sleeper(b: &Batch, d: f64, x: f64, extra: f64, g: f64, lean: f64)
     // The bearer also carries the rails of the road that branches off.
     let second = (!WEB_LOOK && extra.abs() > 0.3).then_some(extra);
     for centre in std::iter::once(0.).chain(second).flat_map(|road| [road - g, road + g]) {
-        let (u, v) = (x + centre / long * cos + 0.155 * sin, centre * sin - 0.155 * cos);
+        let (u, v) = (seat(centre / long * cos) + 0.155 * sin, centre * sin - 0.155 * cos);
         b.box_r(Mat::RUBBER, d - lean * centre / long, u, v, 0.169, 0.012, 0.193, 0x382e26, turn, 0., roll);
     }
 }
@@ -189,6 +190,10 @@ impl Spot {
     fn new(b: &Batch, d: f64, p: &Frame, roll: f64) -> Self {
         let (sin, cos) = if roll == 0. { (roll, 1.) } else { js::sin_cos(roll) };
         Self { d, at: [p.x, p.y, p.z], along: [p.dx, p.dz], warp: p.warp, sign: b.course.layout_sign(d), sin, cos }
+    }
+    /// 배치의 `x`에서 땅 위로 `q`만큼 떨어진 자리, 배치의 좌표로.
+    fn beside(&self, x: f64, q: f64) -> f64 {
+        self.warp.flat(self.warp.onto(x * self.sign) + q * self.sign) * self.sign
     }
     /// `Batch::coord` seen from `center`.
     fn seen(&self, center: Vector3, x: f64, y: f64) -> [f32; 3] {
@@ -501,7 +506,7 @@ pub fn track_bed(b: &Batch, a: f64, z: f64, axis: Axis, player: bool, dim: f64) 
     if detail {
         road.clips.reserve_exact(sleepers(a, z).count() * 4);
         road.seats.reserve_exact(sleepers(a, z).count() * 4);
-        fastenings(b, a, z, player, |f| road.fasten(f, axis(f.spot.d)));
+        fastenings(b, a, z, player, |f| road.fasten(f, axis(f.spot.d), false));
     }
     b.append(road.finish(b));
 }
@@ -523,6 +528,13 @@ impl<'a, R> TrackBeds<'a, R> {
     /// `track_bed(b, a, z, axis, false, dim)`, where `one` picks the axis
     /// out of all the roads.
     pub fn lay(&self, axis: Axis, one: impl Fn(&R) -> f64) {
+        self.lay_with(axis, one, false);
+    }
+    /// `lay`와 같지만 체결구를 땅에서 잰 궤간에 놓는다. 레일을 `askew::rail`로 놓는 선로에 쓴다.
+    pub fn lay_true(&self, axis: Axis, one: impl Fn(&R) -> f64) {
+        self.lay_with(axis, one, true);
+    }
+    fn lay_with(&self, axis: Axis, one: impl Fn(&R) -> f64, on_ground: bool) {
         let Self { batch: b, a, z, dim, roads, .. } = *self;
         let ground = bed_surface(b, a, z, axis, dim, None);
         if b.course.line.train.gauge <= 0. || a == z {
@@ -540,7 +552,7 @@ impl<'a, R> TrackBeds<'a, R> {
         road.clips.reserve_exact(fixed.len() * 4);
         road.seats.reserve_exact(fixed.len() * 4);
         loose.iter().for_each(|(h, at)| road.heap(h, one(at)));
-        fixed.iter().for_each(|(f, at)| road.fasten(f, one(at)));
+        fixed.iter().for_each(|(f, at)| road.fasten(f, one(at), on_ground));
         b.append(road.finish(b));
     }
 }
@@ -595,7 +607,7 @@ impl Road {
             }
         }
     }
-    fn fasten(&mut self, f: &Fastening, position: f64) {
+    fn fasten(&mut self, f: &Fastening, position: f64, on_ground: bool) {
         let shared = self.taken(position);
         if shared && WEB_LOOK {
             return;
@@ -603,7 +615,8 @@ impl Road {
         for (k, [mut seat, mut clip]) in f.parts.into_iter().enumerate() {
             let centre = if k < 2 { -self.rail } else { self.rail };
             let Spot { sign, sin, cos, .. } = f.spot;
-            let at = f.spot.seen(self.layer.center, position + centre * cos, centre * sign * sin);
+            let across = if on_ground { f.spot.beside(position, centre * cos) } else { position + centre * cos };
+            let at = f.spot.seen(self.layer.center, across, centre * sign * sin);
             (seat.columns[3], clip.columns[3]) = (at, at);
             // Beside the player's road only the rails it does not have.
             if shared && ((position + centre).abs() - self.rail).abs() < 0.3 {
