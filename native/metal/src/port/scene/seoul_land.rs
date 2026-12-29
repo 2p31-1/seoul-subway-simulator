@@ -2191,14 +2191,17 @@ impl SeoulLand {
         [false, true].map(|end| {
             let [x, z] = if end { [row[2], row[3]] } else { [row[0], row[1]] };
             // 넓은 구내에 맞추어 옮긴 토막은 그린 자리에서 전철화 여부와 끝의 접촉을 모두 확인한다.
-            // 성환에서는 같은 지도 마디의 이웃이 비전화 선로 쪽으로 옮겨져 전선이 그려지지 않았다.
+            // 성환에서는 같은 지도 마디의 이웃이 비전화 선로 쪽으로 옮겨져 전선이 그려지지 않았다. 이웃은 지도의 마디로 찾고,
+            // 닿는지는 두 조각을 그린 끝끼리 잰다. 옮긴 끝을 지도의 마디와 재면 옮긴 선로의 마디마다 전선이 끝난 것이 된다.
+            let tip = shown(row).map_or([x, z], |p| if end { [p.u, p.v] } else { [p.x, p.z] });
+            let meets = |p: f64, q: f64| js::hypot(&[p - tip[0], q - tip[1]]) < 0.05;
             let on = |next: &[f64; 4]| {
                 if *next == row {
                     return false;
                 }
                 let Some(p) = shown(*next) else { return false };
                 let other = [p.x, p.z, p.u, p.v];
-                other != row && wire_fed(other) && ([p.x, p.z] == [x, z] || [p.u, p.v] == [x, z])
+                other != row && wire_fed(other) && (meets(p.x, p.z) || meets(p.u, p.v))
             };
             let blocked = |next: &[f64; 4]| *next != row && self.in_main_clearance(*next) && shown(*next).is_none();
             let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
