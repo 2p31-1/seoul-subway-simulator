@@ -471,6 +471,61 @@ impl Shoulder {
         Some(1. + 0.056 * js::sin(d * 0.67 + side * 1.2) + 0.026 * js::sin(d * 1.71 - side * 0.73))
     }
 }
+/// 한 선로의 자갈이 넘지 말아야 할 옆 선로와 긴 침목의 윗면.
+///
+/// 긴 침목은 놓는 선로의 캔트로 통째로 기울고, 거기 함께 놓인 선로의 자갈은 제 레일의 높이에 놓인다. 캔트가 있는 곳에서 두 면은
+/// 벌어진 만큼 어긋나, 병점 남쪽과 천안에서 자갈이 긴 침목의 낮은 쪽을 6 cm까지 덮었다.
+#[derive(Clone)]
+struct Under {
+    /// 첫 침목의 번호와, 침목 자리마다 이 선로의 자갈에 닿는 침목들.
+    first: i64,
+    ties: Vec<Vec<super::way::TieTop>>,
+}
+impl Under {
+    /// 바닥의 단면 사이. 이 안에 있는 침목은 모두 본다.
+    const REACH: f64 = 1.65;
+    /// 자갈을 침목 윗면보다 낮추는 깊이. `Bed::show_through`의 띠가 바닥보다 1 cm 높다.
+    const BELOW: f64 = 0.014;
+    fn new(b: &Batch, a: f64, z: f64, axis: Axis) -> Self {
+        let (first, last) = (((a - Self::REACH) / TIE_PITCH).floor() as i64, ((z + Self::REACH) / TIE_PITCH).ceil() as i64);
+        let ties = (first..=last).map(|i| {
+            let d = i as f64 * TIE_PITCH;
+            let own = axis(js::max(a, js::min(z, d)));
+            let mut ties = super::way::tie_tops(b, d).to_vec();
+            ties.retain(|t| {
+                let [lo, hi] = t.ends();
+                // 제 침목 하나에 놓인 곳은 단면이 이미 맞다. 나란한 보통 복선의 침목 끝도 건드리지 않는다.
+                let single = t.long.abs() < 0.001;
+                let apart = (t.start - own).abs();
+                !(single && (apart < 0.3 || apart > BESIDE_TIES[0])) && lo < own + JOINED && hi > own - JOINED
+            });
+            ties
+        });
+        Self { first, ties: ties.collect() }
+    }
+    /// 선로의 자리가 `own`인 곳에서, 그 가운데에서 `x`만큼 옆의 단면이 넘지 않을 높이. 침목이 없으면 무한대다.
+    fn limit(&self, b: &Batch, d: f64, own: f64, x: f64) -> f64 {
+        /// 단면의 이웃한 두 절점 사이. 침목 끝을 넘어 이만큼까지 낮춘다.
+        const KNOT: f64 = 0.4;
+        /// 이보다 다른 높이의 침목은 이 자갈에 닿지 않는다.
+        const APART: f64 = 0.1;
+        let at = |d: f64| d / TIE_PITCH - self.first as f64;
+        let from = js::max(0., at(d - Self::REACH).ceil()) as usize;
+        let to = js::max(0., at(d + Self::REACH).floor() + 1.) as usize;
+        let near = self.ties.get(from..to.min(self.ties.len())).unwrap_or(&[]);
+        if near.iter().all(Vec::is_empty) {
+            return f64::INFINITY;
+        }
+        let frame = b.frame(d);
+        let (level, cant) = (frame.y - b.course.frame(d).y, js::sin(frame.roll * b.course.layout_sign(d)));
+        let over = near.iter().flatten().filter(|t| {
+            let [lo, hi] = t.ends();
+            (lo - KNOT..hi + KNOT).contains(&(own + x)) && (t.level - level).abs() < APART
+        });
+        let tops = over.map(|t| t.level - level + t.at(own + x));
+        tops.fold(f64::INFINITY, f64::min) - x * cant - Self::BELOW
+    }
+}
 /// 열차가 서는 자리인 몫. 기름과 쇳가루로 어둡다. 얼마나 어두운지는 추정이다.
 fn stopped(c: &Course, d: f64) -> f64 {
     if c.stations.is_empty() {
@@ -527,7 +582,7 @@ pub fn track_bed(b: &Batch, a: f64, z: f64, axis: Axis, player: bool, dim: f64) 
         return;
     }
     let mut road = Road::new(b, a, z, axis, player, &ground);
-    heaps(b, a, z, ground.stone, |h| road.heap(h, axis(h.spot.d)));
+    heaps(b, a, z, ground.stone, |h| road.heap(b, h, axis(h.spot.d)));
     if detail {
         road.clips.reserve_exact(sleepers(a, z).count() * 4);
         road.seats.reserve_exact(sleepers(a, z).count() * 4);
@@ -576,7 +631,7 @@ impl<'a, R> TrackBeds<'a, R> {
         let mut road = Road::new(b, a, z, axis, false, &ground);
         road.clips.reserve_exact(fixed.len() * 4);
         road.seats.reserve_exact(fixed.len() * 4);
-        loose.iter().for_each(|(h, at)| road.heap(h, one(at)));
+        loose.iter().for_each(|(h, at)| road.heap(b, h, one(at)));
         fixed.iter().for_each(|(f, at)| road.fasten(f, one(at), on_ground));
         b.append(road.finish(b));
     }
@@ -592,6 +647,7 @@ struct Road {
     shoulders: [Shoulder; 2],
     /// 자갈이 닿을 수 있는 폭.
     reach: Option<[f64; 2]>,
+    under: Option<Arc<Under>>,
     clips: Vec<Instance>,
     seats: Vec<Instance>,
     /// Around the clips and seats.
@@ -610,6 +666,7 @@ impl Road {
             sides: [vec![], vec![]],
             shoulders: ground.shoulders.clone(),
             reach: ground.reach,
+            under: ground.under.clone(),
             clips: vec![],
             seats: vec![],
             spheres: [Sphere::default(); 2],
@@ -619,10 +676,17 @@ impl Road {
     fn taken(&self, position: f64) -> bool {
         !self.player && position.abs() < 2.47
     }
-    fn heap(&mut self, h: &Heap, position: f64) {
+    fn heap(&mut self, b: &Batch, h: &Heap, position: f64) {
         if self.taken(position) {
             return;
         }
+        // 바닥을 긴 침목 밑으로 낮춘 곳에서는 돌도 따라 내린다.
+        let mut h = *h;
+        if let Some(under) = &self.under {
+            let sunk = [-1.24, -0.75, 0., 0.75, 1.24].map(|x: f64| surface_height(x.abs()) - under.limit(b, h.spot.d, position, x));
+            h.spot.at[1] -= js::max(0., js::max_of(sunk));
+        }
+        let h = &h;
         self.cribs.push((*h, position));
         for side in 0..2 {
             // 벽이나 낮은 옆 선로 앞에서 잘리는 어깨에는 돌을 놓지 않는다.
@@ -712,6 +776,7 @@ struct Ground {
     stone: Color,
     shoulders: [Shoulder; 2],
     reach: Option<[f64; 2]>,
+    under: Option<Arc<Under>>,
 }
 /// The swept bed under one road.
 fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f64; 2]>) -> Ground {
@@ -722,6 +787,9 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
     if reach.is_some() {
         shoulders.iter_mut().for_each(|s| s.form = s.alone);
     }
+    // 구로와 구일의 바닥은 제 모형이 폭과 침목을 정한다.
+    let under = reach.is_none().then(|| Arc::new(Under::new(b, a, z, axis)));
+    let limit = |d: f64, own: f64, x: f64| under.as_ref().map_or(f64::INFINITY, |u| u.limit(b, d, own, x));
     let relief = shoulders.each_ref().map(Shoulder::relief);
     let profile = BED_PROFILE.map(|[x, y, k]| {
         // 돌 모형이 사라지는 거리에서도 골과 마루의 명암을 남긴다. 레일 밑과 벽에 잘리는 면은 보존한다.
@@ -757,7 +825,7 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
     if shoulders[1].form == Form::Joined {
         profile.push(P3(JOINED, -0.414, end));
     }
-    let height = |d: f64, x: f64, y: f64| {
+    let shape = |d: f64, x: f64, y: f64| {
         if x.abs() <= TOE_START {
             return y;
         }
@@ -771,6 +839,7 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
         let edge = if side.form == Form::Joined { 0. } else { smoothstep(x.abs(), 1.65, 2.) * 0.03 * (js::sin(d * 1.9 + x) + js::sin(d * 0.73 + 2. * x)) };
         heap_height(x, side.at(d), side.form) + edge
     };
+    let height = |d: f64, x: f64, y: f64| js::min(shape(d, x, y), limit(d, axis(d), x));
     // 역에 선 열차의 밑은 가운데가 기름에 젖어 어둡다.
     let oiled = [a, z].iter().any(|d| stopped(&b.course, *d) > 0.);
     let lum = |d: f64, _: f64, _: f64| dim * if oiled { 1. - 0.16 * stopped(&b.course, d) } else { 1. };
@@ -798,14 +867,14 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
         let bed = Bed::new(a, z, axis, &|d| b.frame(d).y, *tone.clone().multiply_scalar(dim * (1. + 0.08 * pale)), origin);
         let before = b.beds.borrow().clone();
         for other in &before {
-            bed.show_through(b, other);
-            other.show_through(b, &bed);
+            bed.show_through(b, other, &limit);
+            other.show_through(b, &bed, &limit);
         }
         b.beds.borrow_mut().push(bed);
     }
     let mut stone = *tone.clone().multiply_scalar(dim * (1. + 0.30 * pale));
     (stone.r, stone.g, stone.b) = (stone.r * PICTURE[0], stone.g * PICTURE[1], stone.b * PICTURE[2]);
-    Ground { stone, shoulders, reach }
+    Ground { stone, shoulders, reach, under }
 }
 /// 셰이더가 선로의 가운데로 보는 무늬의 자리(m).
 const ACROSS: f64 = 1.96815;
@@ -871,14 +940,16 @@ impl Bed {
     /// Two roads part at a turnout and their beds overlap. The higher stone of
     /// one then buries the trough under the inner rail of the other, and only
     /// the outer two of the four dark bands were left. Lay the buried ones on top.
-    fn show_through(&self, b: &Batch, over: &Bed) {
+    /// `limit`은 긴 침목이 기운 곳에서 자갈이 넘지 않을 높이다.
+    fn show_through(&self, b: &Batch, over: &Bed, limit: &dyn Fn(f64, f64, f64) -> f64) {
         for s in [-1., 1.] {
             for [a, z] in self.hidden(over, s) {
                 let shift = |d: f64| self.offset(d);
                 let height = |d: f64, x: f64, lift: f64| {
                     let gap = self.offset(d) - over.offset(d);
                     let cant = js::sin(b.frame(d).roll) * b.layout_sign(d);
-                    js::max(surface_height(x.abs()), surface_height((x + gap).abs()) + gap * cant) + lift
+                    let top = js::max(surface_height(x.abs()), surface_height((x + gap).abs()) + gap * cant);
+                    js::min(top, limit(d, self.offset(d), x)) + lift
                 };
                 let band = [(-0.36, -0.008, 0.93), (-0.22, 0.004, 0.82), (-0.09, 0.009, 0.62), (0., 0.01, 0.54), (0.09, 0.009, 0.62), (0.22, 0.004, 0.82), (0.36, -0.008, 0.93)];
                 b.sweep_with(

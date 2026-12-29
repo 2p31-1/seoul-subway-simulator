@@ -4237,6 +4237,90 @@ fn ties_under(b: &Batch, d: f64, y: f64) -> Ties {
     js::sort_by(&mut free, |p, q| js::abs(p - y) - js::abs(q - y));
     free.into_iter().find_map(grown).map_or(Ties::Own, Ties::From)
 }
+/// 침목 하나의 윗면. 옆 선로의 자갈이 넘지 말아야 할 높이다.
+#[derive(Clone, Copy)]
+pub(super) struct TieTop {
+    /// 침목을 놓는 선로의 자리와 거기서 뻗는 거리.
+    pub start: f64,
+    pub long: f64,
+    /// 그 선로의 높이.
+    pub level: f64,
+    /// 1 m 옆으로 가며 오르는 높이. 침목은 놓는 선로의 캔트로 통째로 기운다.
+    pub slope: f64,
+}
+impl TieTop {
+    const HALF: f64 = 2.47 / 2.;
+    /// 침목의 왼쪽과 오른쪽 끝.
+    pub fn ends(&self) -> [f64; 2] {
+        [self.start + js::min(self.long, 0.) - Self::HALF, self.start + js::max(self.long, 0.) + Self::HALF]
+    }
+    /// `x`에서 레일의 높이로부터 잰 윗면. 침목 밖에서는 끝의 높이를 잇는다.
+    pub fn at(&self, x: f64) -> f64 {
+        /// `ballast.rs`의 콘크리트 침목: 가운데에서 잰 거리와 윗면. 긴 침목은 평평하다.
+        const MOULD: &[[f64; 2]; 4] = &[[0.296, -0.193], [0.538, -0.161], [0.993, -0.161], [1.228, -0.179]];
+        let q = js::abs(x - self.start);
+        let top = if self.long != 0. {
+            -0.161
+        } else {
+            let over = MOULD.windows(2).find(|w| q < w[1][0]);
+            over.map_or(MOULD[3][1], |w| w[0][1] + (w[1][1] - w[0][1]) * js::max(0., q - w[0][0]) / (w[1][0] - w[0][0]))
+        };
+        let [lo, hi] = self.ends();
+        top + (js::max(lo, js::min(hi, x)) - self.start) * self.slope
+    }
+}
+/// `d`에 놓이는 침목들의 윗면. 1호선 줄기에서 침목을 나누어 놓는 곳의 것만 준다.
+///
+/// `Batch::raised`로 그리는 선로는 캔트 없이 놓이지만, 그 선로를 함께 받치는 긴 침목은 놓는 선로의 캔트로 기운다.
+pub(super) fn tie_tops(b: &Batch, d: f64) -> Arc<[TieTop]> {
+    let known = b.tie_tops.borrow().get(&d.to_bits()).cloned();
+    known.unwrap_or_else(|| {
+        let made: Arc<[TieTop]> = every_tie_top(b, d).into();
+        b.tie_tops.borrow_mut().insert(d.to_bits(), made.clone());
+        made
+    })
+}
+fn every_tie_top(b: &Batch, d: f64) -> Vec<TieTop> {
+    let c = &*b.course;
+    if !c.line.shared || !c.line.code.starts_with("K1") || on_han(c, d) || on_map(c, d) {
+        return vec![];
+    }
+    // 영등포의 구내는 제 모형이 침목을 놓는다.
+    if c.stations.iter().any(|s| s.stop.code == "139" && js::abs(d - s.d) < 475.) {
+        return vec![];
+    }
+    let cant = js::sin(c.frame(d).roll * c.layout_sign(d));
+    let up = c.beside(d);
+    let open = open_roads(c, d);
+    // `beside_pairs`는 급행의 두 선로가 완행과 같은 높이일 때만 들지 않고 그린다.
+    let sunk = open.is_some_and(|r| js::max(js::abs(r[0][1]), js::abs(r[1][1])) >= 0.001);
+    let ties = known_ties(b, d);
+    let (all, trunk) = &*ties;
+    let laid = all.iter().enumerate().filter_map(|(i, (x, ties))| Some((i, *x, (*ties)?)));
+    let mut out: Vec<TieTop> = laid.map(|(i, x, [start, long])| {
+        let (level, slope) = match i {
+            0 | 2 | 3 => (0., cant),
+            1 => (up, if up == 0. { cant } else { 0. }),
+            _ if i < *trunk => {
+                let known = open.and_then(|r| r.into_iter().enumerate().find(|(_, r)| js::abs(r[0] - x) <= SAME_ROAD));
+                let trunk = || trunk_pair(c, d).into_iter().find(|r| js::abs(r[0] - x) <= SAME_ROAD);
+                (known.map(|(_, r)| r).or_else(trunk).map_or(0., |r| r[1]), if known.is_some_and(|(k, _)| k < 2 && !sunk) { cant } else { 0. })
+            }
+            _ => {
+                let mut yard = [calling_road(c, d)].into_iter().chain(yard_links(c, d)).flatten();
+                let branch = || other_roads(c).find(|(k, [from, to])| (*from..=*to).contains(&d) && js::abs(axis(c, *k, d) - x) < 1e-6);
+                let level = if yard.any(|y| js::abs(y - x) < 1e-6) { open_level(c, d, 2) } else { branch().map_or(0., |(k, _)| rise(c, k, d)) };
+                (level, 0.)
+            }
+        };
+        let long = if long == 0. && i < *trunk { crossing_bearer(b, d, start) } else { long };
+        TieTop { start, long, level, slope }
+    }).collect();
+    let level = trunk_pair(c, d)[0][1];
+    let own = crossovers(c, d).into_iter().flatten().filter(|y| matches!(ties_under(b, d, *y), Ties::Own));
+    out.extend(own.map(|start| TieTop { start, long: 0., level, slope: 0. }));
+    out
+}
 /// 줄기의 선로 `x`의 침목이 옆의 건넘선을 받치러 뻗는 거리. 건넘선이 이미 옆 침목들에 놓여 뻗을 데가 없어도 0은 아니다: 콘크리트
 /// 침목은 가운데가 3 cm 낮아, 0.8~1.6 m 옆을 지나는 건넘선의 자갈이 그 위로 1 cm 솟는다. 길이가 같고 윗면이 평평한 받침이 놓인다.
 /// 남영 북쪽의 건넘선은 제 침목을 놓는 배경 선로이고 1.3 cm 높아, 그 자갈의 반너비가 닿는 데까지 그렇다.
