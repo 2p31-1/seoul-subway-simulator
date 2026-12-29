@@ -130,10 +130,11 @@ impl Settings<'_> {
             crate::start::choice(ui, Choice::Quality, field, self.quality.to_owned());
         });
         ui.add(COLUMN, |ui| bar(ui, Bar::Volume, "음량", self.volume, &percent(self.volume)));
-        // The low quality draws neither.
+        // The low quality draws none of these.
         if self.quality != "낮음" {
             self.switch(ui, space, Toggle::Shade, None, "구석의 그늘");
             self.switch(ui, space, Toggle::SoftShadows, None, "부드러운 그림자");
+            self.switch(ui, space, Toggle::Shafts, None, "전조등 빛줄기");
         }
         self.switch(ui, space, Toggle::Hdr, None, "HDR");
         self.switch(ui, space, Toggle::Fps, Some(icons::ACTIVITY), "FPS 표시 · F3");

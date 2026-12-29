@@ -125,6 +125,8 @@ struct Choices {
     mirror: bool,
     /// 화면의 흰색보다 밝은 곳을 붉게 칠한 그림을 남긴다.
     hdr: bool,
+    /// 전조등의 빛줄기.
+    shafts: bool,
     /// 앱의 촬영에서만 듣는다.
     #[allow(dead_code)]
     upscale: Option<String>,
@@ -134,6 +136,7 @@ struct Choices {
 impl Default for Choices {
     fn default() -> Self {
         Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true, wipers: true, shade: None, soft: None, mirror: false, hdr: false, upscale: None }
+        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true, wipers: true, shade: None, soft: None, hdr: false, shafts: false, upscale: None }
     }
 }
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
@@ -553,6 +556,7 @@ fn capture(args: &[String], public: &Path) -> Result<(), String> {
     let mut renderer = Renderer::headless(public.to_path_buf())?;
     println!("렌더러 {:.0} ms", ms(start));
     renderer.peak = pose.prefs.hdr.then_some(4.);
+    renderer.shafts = pose.prefs.shafts;
     let start = Instant::now();
     let mut posed = Posed::open(&pose, size[0] as f64 / size[1] as f64, &mut renderer)?;
     renderer.settle();

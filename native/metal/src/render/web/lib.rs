@@ -18,6 +18,7 @@ pub mod profile;
 mod ready;
 pub mod scene;
 pub mod scn;
+mod shafts;
 pub mod texture;
 pub mod tool;
 pub mod upscale;

@@ -62,6 +62,8 @@ pub struct Prefs {
     pub floor_mirror: bool,
     /// Lights are brighter than white on displays which can show it.
     pub hdr: bool,
+    /// The beam of the headlight shows in the air of tunnels, in fog and in rain.
+    pub shafts: bool,
     /// off, quality or speed: how much smaller than the screen the scene is
     /// drawn before it is enlarged.
     pub upscale: String,
@@ -130,6 +132,7 @@ impl Default for Prefs {
             soft_shadows: None,
             floor_mirror: false,
             hdr: false,
+            shafts: false,
             upscale: "off".into(),
             turn: TURNS[0].0.into(),
             light: "real".into(),
@@ -295,6 +298,7 @@ impl Prefs {
             Toggle::SoftShadows => self.soft_shadows.get_or_insert(self.quality != "medium"),
             Toggle::FloorMirror => &mut self.floor_mirror,
             Toggle::Hdr => &mut self.hdr,
+            Toggle::Shafts => &mut self.shafts,
             Toggle::Terrain => &mut self.terrain,
             Toggle::Roads => &mut self.roads,
             Toggle::Cars => &mut self.cars,
@@ -324,6 +328,7 @@ impl Prefs {
             (Toggle::SoftShadows, self.soft_shadows.unwrap_or(self.quality != "medium")),
             (Toggle::FloorMirror, self.floor_mirror),
             (Toggle::Hdr, self.hdr),
+            (Toggle::Shafts, self.shafts),
             (Toggle::Terrain, self.terrain),
             (Toggle::Roads, self.roads),
             (Toggle::Cars, self.cars),
@@ -372,6 +377,14 @@ mod tests {
         assert!(!on(&p) && !on(&Prefs::default()));
         p.toggle(Toggle::FloorMirror, true);
         assert!(on(&Prefs::read(&p.write())));
+    fn beams_in_the_air_are_off_until_they_are_chosen() {
+        let has = |p: &Prefs| p.on(true).contains(&Toggle::Shafts);
+        let mut p = Prefs::read(r#"{"quality":"high","hdr":true}"#);
+        assert!(!has(&p) && !has(&Prefs::default()));
+        p.toggle(Toggle::Shafts, true);
+        assert!(has(&Prefs::read(&p.write())));
+        p.toggle(Toggle::Shafts, true);
+        assert!(!has(&p));
     }
     #[test]
     fn keeps_the_web_format() {
