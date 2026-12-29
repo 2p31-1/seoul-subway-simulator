@@ -408,9 +408,13 @@ impl Shoulder {
                 let ground = |x: f64| frame.onto(x * sign) * sign;
                 let own = ground(axis(d));
                 let mut out = [f64::INFINITY; 2];
+                // 구일의 고가 밑을 지나는 선로는 어깨에 닿지 않는다.
+                let roads = crate::scene::guil::gyeongin_axes(c, d);
+                let level = |x: f64| roads.and_then(|r| r.into_iter().filter(|q| (q.x - x).abs() < 0.2).map(|q| q.y).min_by(|p, q| p.abs().total_cmp(&q.abs()))).unwrap_or(0.);
+                let height = level(axis(d));
                 for x in rails(c, d) {
                     let gap = ground(x) - own;
-                    if gap.abs() > 0.05 {
+                    if gap.abs() > 0.05 && (level(x) - height).abs() < 1. {
                         let side = (gap > 0.) as usize;
                         out[side] = js::min(out[side], gap.abs());
                     }
