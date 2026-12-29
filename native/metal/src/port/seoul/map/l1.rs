@@ -1440,6 +1440,20 @@ pub fn held_ends(c: &Course, st: &Platform, side: f64, up: bool, foul: f64) -> O
     let end = |near: f64| js::through(0., LONGEST, 1.).map(|u| st.d + side * u).find(|d| apart(*d).is_none_or(|x| x < near));
     Some([end(TIP)?, end(foul)?])
 }
+/// 줄기의 역에 들어가는 열차가 처음 만나는, `turnouts`에 없는 분기기의 첨단. 역에서 열차가 오는 쪽으로 잰 거리다. 군포에서는
+/// 급행이 바깥 대피선으로 갈라지는 자리이고, 수원에서는 하행이 서울 급행의 건넘선, 상행이 8번으로 갈라지는 자리다.
+pub fn entry_toe(c: &Course, st: &Platform, up: bool) -> Option<f64> {
+    if c.line.code != "K1S" || !reference(c) {
+        return None;
+    }
+    match (st.stop.code.as_str(), up) {
+        ("P150", false) => Some(-GUNPO[0][0]),
+        ("P150", true) => Some(GUNPO_UP[GUNPO_UP.len() - 1][0]),
+        ("P155", false) => Some(-SUWON_IN[0]),
+        ("P155", true) => Some(CROSS[0][1]),
+        _ => None,
+    }
+}
 /// 병점의 3번에서 섬 너머 4번까지. 두 선로 사이가 섬 하나다.
 pub fn fourth_at_byeongjeom(c: &Course, st: &Platform) -> Option<f64> {
     (st.stop.code == "P157").then(|| held_loops(c, st.d)).flatten().map(|[_, up]| up - gap_at(c, st.d))

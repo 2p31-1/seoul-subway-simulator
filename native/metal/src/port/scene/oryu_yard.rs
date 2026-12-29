@@ -19,6 +19,12 @@ fn oryu(c: &Course) -> Option<&Platform> {
 
 const FROM: f64 = -560.;
 const TO: f64 = 366.;
+/// 온수 쪽에서 상행 완행 선로를 떠나 구내로 드는 분기기.
+const LEAD: f64 = 258.;
+/// 오류동에 드는 상행 완행이 만나는 그 첨단.
+pub fn oryu_entry(c: &Course) -> Option<f64> {
+    oryu(c).map(|st| st.d + c.dir * LEAD)
+}
 pub fn oryu_limits(c: &Course) -> Vec<f64> {
     let Some(st) = oryu(c) else { return vec![] };
     vec![st.d + c.dir * FROM, st.d + c.dir * TO]
@@ -194,7 +200,7 @@ fn layout(c: &Course, st: &Platform) -> Plan {
             (73., At(19.1)),
             (185., At(18.6)),
             (216., At(17.3)),
-            (258., On(North)),
+            (LEAD, On(North)),
         ],
         false,
         true,

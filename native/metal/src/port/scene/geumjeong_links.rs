@@ -5,7 +5,7 @@ use super::other_lines::mate_roads;
 use super::wayside::road_axes;
 use super::way::gap_at;
 use super::yard_joins::{Join, project, rise_at};
-use crate::course::Course;
+use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::mix;
 
@@ -81,6 +81,32 @@ fn link(c: &Course, &(far, map): &(usize, &[[f64; 2]])) -> Option<Join> {
         points[k][1] = if near { own(points[k][0]) } else { theirs(points[k][0])?[0] };
     }
     Some(Join { points, rise: [0.; 2], side, merges: true, meets: [false; 2], wired: true, decks: vec![] })
+}
+/// 금정에 드는 열차가 제 선로에서 만나는 건넘선의 분기기.
+pub struct Entry {
+    /// 열차가 가는 쪽으로 갈라진다.
+    pub facing: bool,
+    pub toe: f64,
+    /// 두 선로가 `foul`만큼 벌어지는 곳. 건넘선을 곧은 선으로 본 셈이다.
+    pub foul: f64,
+}
+/// 1호선이나 4호선의 기준 선형 `c`에서 `dir` 쪽으로 가는 열차의 것. `up`은 그 열차가 상행인가이다. 건넘선 넷은 저마다 두 노선의
+/// 같은 방향 선로를 잇는다.
+pub fn entry(c: &Course, st: &Platform, dir: f64, up: bool, foul: f64) -> Option<Entry> {
+    let four = c.line.code == "K4";
+    if !(four || c.line.code == "K1S") || !c.line.shared || c.track.lane.is_some() || st.stop.name != "금정" {
+        return None;
+    }
+    LINKS.iter().filter(|(far, _)| *far == usize::from(up)).find_map(|(_, map)| {
+        let [one, other] = [map[0], map[map.len() - 1]].map(|[x, z]| project(c, x, z, st.d));
+        let (near, far) = if four { (other, one) } else { (one, other) };
+        if (near.d - st.d) * dir >= 0. {
+            return None;
+        }
+        let road = if up { gap_at(c, far.d) } else { 0. };
+        let part = foul / js::max(foul, js::abs(far.x - road));
+        Some(Entry { facing: (far.d - near.d) * dir > 0., toe: near.d, foul: mix(near.d, far.d, part) })
+    })
 }
 /// 4호선에서 본 건넘선의 자리. 1호선의 장면과 4호선의 장면이 같은 선형에서 얻는다.
 pub fn from_line_four(c: &Course, d: f64) -> Vec<f64> {

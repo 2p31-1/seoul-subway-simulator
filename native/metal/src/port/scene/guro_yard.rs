@@ -190,6 +190,17 @@ const MAPPED_POINTS: [[f64; 3]; 5] = [[-395., 4., 6.], [-335., 4., 5.], [-280., 
 fn points(c: &Course) -> &'static [[f64; 3]; 5] {
     if trunk_of(c).is_some() { &MAPPED_POINTS } else { &POINTS }
 }
+/// 신도림에서 구로로 드는 하행이 만나는 분기기의 첨단. 완행의 두 선로와 급행·광명셔틀의 두 선로가 저마다 갈라진다. 경부
+/// 본선에는 없다.
+pub fn guro_entry(c: &Course) -> Option<f64> {
+    let centre = guro_station(c)?;
+    let main = match guro_player(c) as usize {
+        0..=3 => 3.,
+        4..=8 => 7.,
+        _ => return None,
+    };
+    points(c).iter().find(|p| p[1] == main).map(|p| centre + p[0] * c.dir)
+}
 /// 그 표로 본 열한 선로. 갈라지기 전의 선로는 값이 똑같아서 한 번만 그린다.
 fn mapped_section(c: &Course, d: f64, t: f64) -> Row {
     if t >= -105. {

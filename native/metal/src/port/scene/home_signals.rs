@@ -2,13 +2,17 @@
 //!
 //! 철도건설공사 시방서(신호편): 장내신호기는 처음 만나는 대향 분기기의 첨단에서
 //! 100 m 이상, 배향이면 접촉한계에서 60 m 이상 바깥에 세운다.
+use super::geumjeong_links;
+use super::guro_yard::guro_entry;
+use super::gyeongin_station::get_gaebong;
+use super::oryu_yard::oryu_entry;
 use super::points::blades;
 use super::lane_station::drawn_reach;
 use super::turnout::{Road, Turnout, crossing_turnouts, turnouts};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::scene::way::gap_at;
-use crate::seoul::map::l1::held_ends;
+use crate::seoul::map::l1::{entry_toe, held_ends};
 use crate::seoul::trunk::{beside_view, trunk_roads};
 
 const FACING: f64 = 100.;
@@ -58,6 +62,22 @@ fn held_points(c: &Course, st: &Platform, side: f64, dir: f64, reverse: bool) ->
     let [toe, foul] = held_ends(c, st, side, reverse, FOUL)?;
     Some(Points { facing: side != dir, toe, foul })
 }
+/// 역에 드는 열차가 처음 만나는, 구내가 따로 놓아 `turnouts`에 없는 분기기. 나란한 선로들의 장내신호기는 한자리에 서도록
+/// 가장 먼저 만나는 것으로 센다.
+fn yard_points(c: &Course, st: &Platform, dir: f64, reverse: bool) -> Option<Points> {
+    let up = reverse == (c.dir > 0.);
+    let facing = |toe: f64| Points { facing: true, toe, foul: toe };
+    match (&*st.stop.code, up) {
+        ("141", false) => guro_entry(c).map(facing),
+        // 개봉과 오류동 사이에서 급행의 선로가 완행의 선로로 건너는 자리.
+        ("144", false) => get_gaebong(c).map(|g| facing(g.start)),
+        ("144", true) if c.line.code == "K1" && beside_view(c, st.d).is_none() => oryu_entry(c).map(facing),
+        _ => match geumjeong_links::entry(c, st, dir, up, FOUL) {
+            Some(p) => Some(Points { facing: p.facing, toe: p.toe, foul: p.foul }),
+            None => entry_toe(c, st, up).map(|run| facing(st.d - dir * run)),
+        },
+    }
+}
 /// 역의 한쪽에서 한 방향의 열차가 지나는 분기기들. `loops`이면 바깥 대피선의 것도 센다.
 fn beside(c: &Course, st: &Platform, side: f64, dir: f64, reverse: bool, loops: bool) -> Vec<Points> {
     let road = if reverse { Road::Gap } else { Road::Own };
@@ -69,7 +89,8 @@ fn beside(c: &Course, st: &Platform, side: f64, dir: f64, reverse: bool, loops: 
     let own = turnouts(c).iter().filter(|t| near(t, FAR));
     // 두정과 천안의 건넘선도 그 역의 구내다. 두정의 것은 승강장에서 700 m쯤까지 있다.
     let drawn = own.chain(crossing_turnouts(c).iter().filter(|t| near(t, f64::INFINITY))).filter_map(|t| Points::new(c, t, dir));
-    drawn.chain(loops.then(|| held_points(c, st, side, dir, reverse)).flatten()).collect()
+    let yard = (side != dir).then(|| yard_points(c, st, dir, reverse)).flatten();
+    drawn.chain(loops.then(|| held_points(c, st, side, dir, reverse)).flatten()).chain(yard).collect()
 }
 /// 이 자리의 선로를 놓는 노선과 거기서의 거리, 그 노선이 반대로 달리면 -1.
 fn layer(c: &Course, d: f64) -> (&Course, f64, f64) {
@@ -240,7 +261,48 @@ mod tests {
         // 병점과 성환의 상행, 오산과 평택의 두 방향.
         assert!(seen == 6 && bad.is_empty(), "{seen} {bad:#?}");
     }
-    /// 그 역들과 수원에서 줄기의 열차, 비켜 선 완행, 급행이 보는 장내신호기는 두 방향 모두 한자리이다.
+    /// 구내가 따로 놓는 분기기도 장내신호기의 안쪽에 있다. 값은 선로의 표와 지도에서 읽은 첨단에 100 m를 더한 것이고, 4호선
+    /// 금정은 등진 분기기의 접촉한계에서 60 m다. 신호기가 전철주를 피해 옮겨 서는 4.2 m는 뺀다.
+    #[test]
+    fn the_points_of_the_yards_lie_inside_the_home_signals() {
+        const MAST: f64 = 4.2;
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut bad = vec![];
+        // 노선, 역, 상행인가, 역에서 장내신호기까지.
+        for (key, code, up, least) in [
+            ("K1", "141", false, 372.),
+            ("K1", "144", false, 500.),
+            ("K1", "144", true, 358.),
+            ("K1S", "P149", false, 480.),
+            ("K1S", "P149", true, 400.),
+            ("K1S", "P150", false, 387.),
+            ("K1S", "P150", true, 452.),
+            ("K1S", "P155", false, 843.),
+            ("K1S", "P155", true, 718.),
+            ("K4", "443", true, 270.),
+        ] {
+            let [map, _] = db.trunk(key);
+            let st = map.stations.iter().find(|s| s.stop.code == code).unwrap();
+            let home = heads(&map, st.index, up, SignalRole::Home);
+            println!("{key} {} {}: {:.1?}", st.stop.name, if up { "상행" } else { "하행" }, home.iter().map(|d| js::abs(d - st.d)).collect::<Vec<_>>());
+            if home.len() != 1 || js::abs(home[0] - st.d) < least - MAST {
+                bad.push(format!("{key} {} {up}: {home:.1?}", st.stop.name));
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+    /// 2호선 신도림의 바깥 선로가 대림 쪽에서 갈라지는 분기기도 그렇다.
+    #[test]
+    fn the_loop_of_sindorim_lies_inside_the_home_signal() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [map, _] = db.trunk("K2");
+        let st = map.stations.iter().find(|s| s.stop.code == "234").unwrap();
+        let points = beside(&map, st, -1., 1., false, true);
+        let home = heads(&map, st.index, false, SignalRole::Home);
+        println!("첨단 {:.1?}, 장내 {:.1?}", points.iter().map(|p| p.toe - st.d).collect::<Vec<_>>(), home.iter().map(|d| d - st.d).collect::<Vec<_>>());
+        assert!(!points.is_empty() && home.len() == 1 && points.iter().all(|p| home[0] < p.toe));
+    }
+    /// 그 역들과 군포, 수원에서 줄기의 열차, 비켜 선 완행, 급행이 보는 장내신호기는 두 방향 모두 한자리이다.
     #[test]
     fn every_train_of_line_one_meets_the_same_home_signals_at_the_refuges() {
         use crate::seoul::map::l1::held_stances;
@@ -283,7 +345,7 @@ mod tests {
         }
         println!("{kinds:?}");
         let (mut bad, mut seen) = (vec![], 0);
-        for code in ["P155", "P157", "P160", "P165", "P166"] {
+        for code in ["P150", "P155", "P157", "P160", "P165", "P166"] {
             let known = places(&map, code);
             assert_eq!(known.len(), 2, "{code}");
             for (what, c) in &trains {
