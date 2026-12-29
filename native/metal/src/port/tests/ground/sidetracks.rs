@@ -3,7 +3,7 @@
 use super::{Built, FILES, land, lines};
 use seoul_port::course::Course;
 use seoul_port::material::{Mat, Material, Surfaces, mat};
-use seoul_port::model::Model;
+use seoul_port::model::{Model, Shape};
 use seoul_port::scene::airport_beside::{airport, in_station, on_line};
 use seoul_port::scene::daebang::underpass_roof;
 use seoul_port::scene::geometry::Batch;
@@ -1386,6 +1386,55 @@ fn the_crossovers_that_miss_the_mains_are_drawn() {
                     failed.push(format!("{key} {dir:+} {name}: 망우선에서 옆 {gap:.2} m, 위아래 {step:.2} m, 지도에서 {off:.2} m, 붙음 {}", join.merges));
                 }
             }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// 의정부 남쪽에서 건넘선(OSM 455657960)이 갈라져 나오는 측선(455657956)의 자갈이 그 건넘선의 침목을 덮지 않는다. 측선의 둔덕이 갈래
+/// 쪽에도 서서, 분기기에서 30 m쯤까지 침목의 안쪽이 묻히고 레일이 한 가닥만 있는 것처럼 보였다.
+#[test]
+fn the_ballast_south_of_uijeongbu_leaves_the_crossover_bare() {
+    use seoul_port::scene::yard_joins::{join_offset, joins_between, rise_at};
+    /// 건넘선의 가운데 마디와, 거기서 분기기(28 m)까지 드는 거리.
+    const NODE: [f64; 2] = [6059., -18612.6];
+    const REACH: f64 = 30.;
+    /// 이음의 침목 윗면(-0.1545 m)보다 조금 낮은 데.
+    const COVERED: f64 = -0.16;
+    let kit: Arc<Surfaces> = Surfaces::open();
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (_, land) = land("K1", dir);
+        let c = land.course.clone();
+        let away = |d: &f64| (c.frame(*d).x - NODE[0]).hypot(c.frame(*d).z - NODE[1]);
+        let near = (0..).map(|i| f64::from(i) * 10.).take_while(|d| *d < c.length).min_by(|p, q| away(p).total_cmp(&away(q))).unwrap();
+        let (d, q) = cross_section(&c, NODE[0], NODE[1], near);
+        let joins = joins_between(&c, d - 0.5, d + 0.5);
+        let join = joins.iter().find(|j| (join_offset(j, d) - q).abs() < 0.3).expect("건넘선이 없다");
+        let b = Batch::new(&c, &kit, "");
+        land.sidetracks(&b, ((NODE[0] / 250.).floor() as i32, (NODE[1] / 250.).floor() as i32));
+        let (mut seen, mut high) = (0, f64::NEG_INFINITY);
+        for draw in b.finish().draws.iter().filter(|d| d.material == mat("yard-ballast")) {
+            let Shape::Standard(shape) = &draw.shape else { continue };
+            // 자갈의 겉은 길이만 늘인 모형이다. 밑을 채우는 상자는 너비로 가린다.
+            for m in draw.instances.iter().map(|i| i.columns.map(|c| c.map(f64::from))).filter(|m| (long(m[0]) - 1.).abs() < 1e-3) {
+                if (m[3][0] - NODE[0]).hypot(m[3][2] - NODE[1]) > REACH + 10. {
+                    continue;
+                }
+                for v in &shape.vertices {
+                    let [x, y, z] = [0, 1, 2].map(|k| m[3][k] + (0..3).map(|i| f64::from(v.position[i]) * m[i][k]).sum::<f64>());
+                    let (u, p) = cross_section(&c, x, z, d);
+                    let on = (join.points[0][0]..=join.points[join.points.len() - 1][0]).contains(&u);
+                    if on && (u - d).abs() < REACH && (p - join_offset(join, u)).abs() < 1.235 {
+                        seen += 1;
+                        high = high.max(y - c.frame(u).y - rise_at(&c, join, u));
+                    }
+                }
+            }
+        }
+        println!("{dir:+}: 건넘선의 침목 위에서 측선의 자갈은 레일 윗면에서 {high:.3} m, 점 {seen}개");
+        if seen == 0 || high > COVERED {
+            failed.push(format!("{dir:+}: {high:.3} m, 점 {seen}개"));
         }
     }
     assert!(failed.is_empty(), "{failed:#?}");

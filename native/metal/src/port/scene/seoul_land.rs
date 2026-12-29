@@ -78,7 +78,7 @@ use super::siding_leads;
 use super::siding_forks::{self, Road as SidingRoad, draw_fork};
 use super::{catenary::supports_on, catenary_types::{SupportType, support_type}, gyeongbu_masts::tall_beams, road_rail::off_the_road};
 use super::siding_slopes::{Beds, bank_sides, draw_bank, draw_end};
-use super::yard_joins::{Join, Piece, YardMap, leaves_mangu, led_on, loose_ends, on_course, onto_mangu, yard_joins, yards_between};
+use super::yard_joins::{Join, Piece, YardMap, beside as from_course, join_offset, joins_between, leaves_mangu, led_on, loose_ends, on_course, onto_mangu, rise_at, yard_joins, yards_between};
 use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
@@ -2546,6 +2546,24 @@ impl SeoulLand {
         self.banks.lock().unwrap().insert(key, sides);
         sides
     }
+    /// 측선 한 칸의 옆을 지나는 이음들과, 노선에서 잰 그 칸의 거리. 노선에서 먼 칸에는 없다.
+    fn joins_along(&self, [x, z, u, v]: [f64; 4]) -> (f64, Vec<Join>) {
+        let reach = js::hypot(&[u - x, v - z]) / 2. + 2.;
+        let near = on_course(&self.course, (x + u) / 2., (z + v) / 2.);
+        near.map_or((0., vec![]), |[d, _]| (d, joins_between(&self.course, d - reach, d + reach)))
+    }
+    /// `at`에서 `way`의 옆으로 이음까지의 거리(`siding_forks::level_beside`의 방향). 레일의 높이가 `rail`과 다르거나 이음이 거기까지
+    /// 오지 않으면 없다. `near`는 노선에서 가까운 거리다.
+    fn join_beside(&self, join: &Join, near: f64, at: [f64; 2], way: [f64; 2], rail: f64) -> Option<f64> {
+        let c = &*self.course;
+        let [d, _] = from_course(c, at[0], at[1], near);
+        let (first, last) = (join.points[0][0], join.points[join.points.len() - 1][0]);
+        if !(first..=last).contains(&d) || js::abs(c.frame(d).y + rise_at(c, join, d) - rail) >= 0.2 {
+            return None;
+        }
+        let p = c.place(d, join_offset(join, d) * c.layout_sign(d), 0.);
+        Some((p.x - at[0]) * way[1] - (p.z - at[1]) * way[0])
+    }
     /// `map`: 지도의 조각. 옮겨 그리는 조각의 이웃은 지도의 자리로 찾는다.
     /// `bridge`: 밑을 채우지 않고 바닥판과 양옆의 보로 받친다.
     fn sidetrack(&self, b: &Batch, map: [f64; 4], SideTrack { x, z, u, v, y, h }: SideTrack, bridge: bool) {
@@ -2579,6 +2597,9 @@ impl SeoulLand {
         // 분기기와 건넘선에서 이만큼 가까운 선로 쪽에는 자갈을 침목보다 낮고 평평하게 둔다. 둔덕이나 이어진 자갈은 침목의 윗면보다
         // 3~8 cm 높아, 갈라지는 두 선로가 서로의 침목을 묻고 레일만 남았다. 본선의 둔덕이 다 서는 거리와 같다.
         const APART: f64 = 3.4;
+        // 본선의 여유에 걸려 숨은 갈래는 이음이 그리므로 `others`에 없다. 세지 않으면 이 측선의 둔덕이 이음의 안쪽 레일과 침목 절반을 덮는다
+        // (의정부 남쪽의 OSM 455657956과 455657960).
+        let (near, joins) = if WEB_LOOK || bridge { (0., vec![]) } else { self.joins_along(own.row) };
         let pressed = |side: f64| {
             !WEB_LOOK && (0..=8).map(|k| f64::from(k) / 8.).any(|t| {
                 let (at, way, level) = (own.curve.at(t), own.curve.way(t), mix(y, h, t));
@@ -2586,7 +2607,8 @@ impl SeoulLand {
                 // 그쪽으로 `APART`까지에 드는 원 안에 달리는 노선의 선로가 있는가.
                 let (px, pz) = (at[0] + way[1] * side * APART / 2., at[1] - way[0] * side * APART / 2.);
                 let main = || self.envelope.on_track(px, pz, APART / 2.) && js::abs(self.envelope.adjacent(px, pz).height - level - RAIL_TOP) < 0.2;
-                others.iter().any(siding) || main()
+                let join = |join: &Join| self.join_beside(join, near, at, way, level + RAIL_TOP).is_some_and(|off| (0.05..APART).contains(&(off * side)));
+                others.iter().any(siding) || main() || joins.iter().any(join)
             })
         };
         // 5 m 안에 나란한 선로가 있으면 둔덕 없이 자갈이 이어진다(병점기지 56049, 56054, 신내기지 20925).
