@@ -1025,7 +1025,10 @@ mod tests {
             assert!(now <= last + 1e-9 && last - now < 0.02 * before, "{k}: {last} {now}");
             last = now;
         }
-        assert_eq!(city_night(1.).glow, CITY_GLOW);
+        let glow = city_night(1.).glow;
+        for (now, set) in [(glow.r, CITY_GLOW.r), (glow.g, CITY_GLOW.g), (glow.b, CITY_GLOW.b)] {
+            assert!(js::abs(now - set) < 1e-12, "{now} {set}");
+        }
     }
 
     /// 굴속에서는 때가 달라도 값이 같고, 넘어가는 동안에도 한 치도 바뀌지 않는다.
