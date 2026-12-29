@@ -1372,6 +1372,8 @@ fn stairs_without_a_hall_can_be_climbed_to_the_end() {
                     ((next.x - eye.x).hypot(next.z - eye.z) > 3.).then(|| (eye.x - end.x).hypot(eye.z - end.z))
                 });
                 if left.is_none_or(|far| far > 7.) {
+                    let eye = world.view.flight.person.eye;
+                    println!("{name} {dir} 옆 통로: 끝에서 {:.1} m 앞, 처음에서 {:.1} m. {}", (eye.x - end.x).hypot(eye.z - end.z), (eye.x - q.x).hypot(eye.z - q.z), blockers(&world, &stage));
                     failed.push(format!("{name} {dir} 옆 통로의 끝에서 거리로 나가지 못함 (나간 자리에서 끝까지 {left:?} m)"));
                 }
             }
