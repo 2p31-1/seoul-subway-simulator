@@ -791,7 +791,6 @@ fn exit_bed_span(left: f64, right: f64) -> (f64, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scene::airport_stations::DAYLIGHT;
     use crate::scene::storefronts::testing::batch;
 
     #[test]
@@ -817,8 +816,9 @@ mod tests {
             let b = batch();
             let room = Room { left: -9., right: 9., a: 480., z: 520., gate: 495., y: 5., top: 8., lane: 2. };
             nine_ceiling(&b, id, &room);
+            let pane = sky_pane(&b.kit, lamp, 0xffffff).0;
             let model = b.finish();
-            assert!(model.draws.iter().any(|d| d.material == DAYLIGHT), "{id}");
+            assert!(model.draws.iter().any(|d| d.material == pane), "{id}");
             // 신목동 천창의 테는 `LIGHT` 그대로다.
             assert!(model.draws.iter().all(|d| d.material != lamp), "{id}");
         }
