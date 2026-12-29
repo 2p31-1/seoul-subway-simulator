@@ -15,6 +15,8 @@ const HOLD: f64 = 2.6;
 const SHARE: f64 = 0.3;
 /// 두 선로가 더 가까워도 레일은 제 선로와 함께 옮긴다. 레일의 바깥 면까지의 거리와, 선로가 한 선로로 모이는 곳에서 둘 사이의 몫이다.
 const RAILS: [f64; 2] = [0.82, 0.45];
+/// 원점이 선로에서 이 안에 있으면 그 선로를 달리는 것이다.
+const ON: f64 = 0.05;
 /// 바깥 선로 너머로 함께 옮기는 폭과, 그 뒤로 옮기지 않게 되는 거리.
 const BEYOND: [f64; 2] = [12., 30.];
 /// 두 선로가 이보다 가까우면 함께 옮기고, 이만큼 떨어지면 따로 옮긴다.
@@ -186,9 +188,15 @@ impl Warp {
         }
         v
     }
+    /// 원점이 선로 위에 있는가.
+    fn on_road(&self) -> bool {
+        self.at[..self.roads as usize].iter().any(|at| js::abs(f64::from(*at) - self.axis) < ON)
+    }
     /// 배치의 오른쪽 거리 `x`가 땅 위에서 이 원점의 오른쪽 몇 m인가.
     pub fn onto(&self, x: f64) -> f64 {
-        if self.roads == 0 {
+        // 완행 밑으로 들어온 급행의 몫은 완행의 레일까지를 떼어 주고 나면(`points`) 제 레일에 못 미친다. 구일의 급행 장면에서는 거기 놓인
+        // 체결구가 레일에서 0.48 m 벗어났다. 달리는 선로의 레일은 언제나 제자리다.
+        if self.roads == 0 || self.crosses && js::abs(x) <= RAILS[0] && self.on_road() {
             return x;
         }
         self.turn * (self.read(self.axis + self.turn * x) - self.read(self.axis))
@@ -282,6 +290,25 @@ mod tests {
             let at = [1.054, 5.098].map(|x| x * side);
             let to = [1.054, 1.223].map(|x| x * side);
             assert!((w.onto(mix(at[0], at[1], 0.125)) - mix(to[0], to[1], 0.125)).abs() < 1e-5);
+        }
+    }
+    /// 같은 칸을 급행을 타고 지날 때에도 급행의 레일과 체결구는 제자리이고, 완행은 제 선로에 보인다.
+    #[test]
+    fn the_lower_road_keeps_its_rails_when_the_train_runs_on_it() {
+        for side in [1., -1.] {
+            let section = |roads: [[f64; 2]; 4], own: f64| Warp::crossing(&mut roads.map(|r| r.map(|x| x * side))).aside(own * side);
+            let a = section([[0., 0.], [1.054, 1.054], [11.546, 11.546], [20.382, 16.127]], 1.054);
+            let b = section([[0., 0.], [5.098, 1.223], [15.598, 11.75], [20.398, 16.306]], 5.098);
+            for f in js::through(0., 1., 0.0125) {
+                let w = a.between(&b, f);
+                for rail in [-0.784, -0.751, -0.717, 0.717, 0.751, 0.784] {
+                    for w in [w, w.back()] {
+                        assert!((w.onto(rail) - rail).abs() < 1e-6 && (w.flat(rail) - rail).abs() < 1e-6, "{side} {f} {rail}: {}", w.onto(rail));
+                    }
+                }
+                let [at, to] = [mix(1.054, 5.098, f), mix(1.054, 1.223, f)].map(|x| -x * side);
+                assert!((w.onto(at) - to).abs() < 1e-5, "{side} {f}: {} {to}", w.onto(at));
+            }
         }
     }
     /// 지도의 분기기가 배치보다 앞에 있어 대피선이 배치보다 가까이 와도, 제 선로의 두 레일은 제자리에 있다.
