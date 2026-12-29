@@ -4,10 +4,11 @@
 use super::{db, land_of};
 use seoul_port::course::Course;
 use seoul_port::scene::land::Surface;
+use seoul_port::scene::other_lines::{axis, line_code, other_roads, rise};
 use seoul_port::scene::way::{common, gap_at};
 use seoul_port::scene::yard_joins::{join_offset, joins_between};
 use seoul_port::seoul::city;
-use seoul_port::seoul::map::l1::{Stance, held_ends, held_stances};
+use seoul_port::seoul::map::l1::{Stance, held_ends, held_road, held_stances};
 use seoul_port::seoul::network::departure;
 use seoul_port::seoul::service::{Booking, read_runs, runs_file};
 use seoul_port::seoul::trunk::{Home, on_trunk};
@@ -160,4 +161,28 @@ fn a_local_goes_onto_a_refuge_road_along_its_points() {
     }
     assert_eq!(seen.len(), 6, "{seen:?}");
     assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// 병점 남쪽에서 서동탄 상행은 대피선과 엇갈리지 않는다. OSM에서는 4번에서 나온 선로에 합쳐 함께 달리다가 갈라진다. 분기기
+/// 둘의 사이에서는 레일이 한 벌이도록 두 선로의 자리가 같다.
+#[test]
+fn the_seodongtan_up_road_joins_the_refuge_road_and_leaves_it() {
+    let (plan, tracks) = departure(&db(), "K1S", 0, 1., None, None);
+    let c = Course::new(&plan.line, 1., &tracks);
+    let st = c.stations.iter().find(|s| s.stop.name == "병점").unwrap();
+    let probe = st.d + 250.;
+    let (road, ends) = other_roads(&c)
+        .find(|(i, [a, z])| line_code(&c, *i) == Some("K1D") && (*a..=*z).contains(&probe) && axis(&c, *i, probe) > 0.)
+        .expect("서동탄 상행");
+    // 대피선에서 서동탄 상행까지. 북쪽에서는 본선 쪽, 남쪽에서는 바깥쪽이다.
+    let off = |t: f64| axis(&c, road, st.d + t) - held_road(&c, st.d + t, true).unwrap();
+    let list: Vec<[f64; 2]> = (190..=325).map(f64::from).map(|t| [t, off(t)]).collect();
+    println!("{ends:?} {list:.2?}");
+    assert!(ends[0] < st.d + 190. && ends[1] > st.d + 325., "{ends:?}");
+    assert!(list.iter().all(|[t, _]| rise(&c, road, st.d + t).abs() < 0.2 || *t > 290.));
+    let shared: Vec<f64> = list.iter().filter(|[_, x]| x.abs() < 0.03).map(|[t, _]| *t).collect();
+    let (Some(&a), Some(&z)) = (shared.first(), shared.last()) else { panic!("한 선로인 데가 없음: {list:.2?}") };
+    assert!(z - a >= 5. && shared.len() as f64 == z - a + 1. && a > 205. && z < 245., "{shared:?}");
+    let sides = |[t, x]: &[f64; 2]| (*t >= a || *x < 0.) && (*t <= z || *x > 0.);
+    assert!(list.iter().all(sides), "{list:.2?}");
 }

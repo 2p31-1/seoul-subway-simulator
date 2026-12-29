@@ -611,13 +611,19 @@ const BYEONGJEOM_UP: [Pair; 19] = [
 ];
 
 /// 병점에서 서동탄으로 갈라지는 두 선로: 역에서 잰 거리, 하행과 상행의 좌우 거리. 상행의
-/// 승강장 앞은 OSM에서 11.5 m 더 바깥의 선로지만 모형은 신창에서 오는 열차와 한 선로에 세우고,
-/// 208~308 m에서 옮긴다.
+/// 승강장 앞은 OSM에서 11.5 m 더 바깥의 선로지만 모형은 신창에서 오는 열차와 한 선로에 세운다.
+/// 상행은 275 m부터만 이 표를 쓰고, 그 앞은 `seodongtan_link`의 길이다.
 const SEODONGTAN: [[f64; 3]; 7] = [
     [172.5, 0., 32.], [207.5, -1.6, 27.1], [247.5, -4.1, 22.2], [287.5, -4.7, 20.5], [327.5, -5.4, 20.9], [367.5, -5.2, 24.],
     [407.5, -5.3, 27.7],
 ];
 const SPLIT: f64 = 367.5;
+/// 3번에서 서동탄 상행으로 가는 길. OSM에서는 145 m에서 본선을 떠나 217 m에서 4번의 선로와 합치고, 232 m에서 본선으로 가는
+/// 대피선과 갈라진다. 두 선로가 평면으로 엇갈리는 곳은 없다. 차례로 본선을 떠나는 곳, 본선과 4번의 선로 사이를 곧게 가는 구간,
+/// 대피선과 한 선로인 구간, 표에 닿는 곳. 지도의 마디는 분기기의 각이 꺾여 있어, 반지름이 160 m보다 작아지지 않게 앞뒤로 늘렸다.
+const LINK: [f64; 6] = [140., 170., 178., 230., 231., 275.];
+/// 그 곧은 구간에서 하행까지. OSM은 25.2~25.3 m다.
+const LINK_ROAD: f64 = 25.3;
 /// 서동탄에서 북쪽으로 잰 가지의 길이. 병점에서 500 m쯤까지다.
 const SPUR: f64 = 1700.;
 /// 거기부터 서동탄 하행에서 잰 상행까지의 거리(OSM 476268644, 476268643). 상행은 경부선의 서쪽으로
@@ -1599,11 +1605,35 @@ pub fn turnback(c: &Course, d: f64) -> Pair {
     let [down, up] = onto_loop(c, d, "119");
     let st = c.nearest(d);
     let t = (d - st.d) * c.dir;
-    if st.stop.code != "P157" || t <= SEODONGTAN[0][0] {
+    if st.stop.code != "P157" || t <= LINK[0] {
         return [down, up];
     }
-    let own = |k: usize| along_table(&SEODONGTAN.map(|r| [r[0], r[k]]), t);
-    [own(1), mix(up, own(2), smoothstep(207.5, 307.5, t))]
+    let own = |k: usize, t: f64| along_table(&SEODONGTAN.map(|r| [r[0], r[k]]), t);
+    let down = if t > SEODONGTAN[0][0] { own(1, t) } else { down };
+    [down, seodongtan_link(t, &|t| gap_at(c, st.d + t * c.dir), &|t| held_road(c, st.d + t * c.dir, true), &|t| own(2, t))]
+}
+/// 병점에서 `t`만큼 남쪽의 서동탄 상행. `main`은 본선, `refuge`는 4번의 선로와 거기서 본선으로 가는 대피선, `own`은 표의 값이다.
+fn seodongtan_link(t: f64, main: &dyn Fn(f64) -> f64, refuge: &dyn Fn(f64) -> Option<f64>, own: &dyn Fn(f64) -> f64) -> f64 {
+    let [leave, straight, bend, on, off, table] = LINK;
+    let middle = |_: f64| LINK_ROAD;
+    // 대피선이 없는 선형에서는 표를 그대로 쓴다.
+    let shared = |t: f64| refuge(t).unwrap_or_else(|| own(t));
+    match t {
+        t if t < leave => main(t),
+        t if t < straight => eased(t, [leave, straight], [main, &middle]),
+        t if t < bend => LINK_ROAD,
+        t if t < on => eased(t, [bend, on], [&middle, &shared]),
+        t if t < off => shared(t),
+        t if t < table => eased(t, [off, table], [&shared, own]),
+        t => own(t),
+    }
+}
+/// 두 선로 사이를 두 끝의 자리와 방향이 이어지게 옮겨 가는 길.
+fn eased(t: f64, [a, z]: Pair, [from, to]: [&dyn Fn(f64) -> f64; 2]) -> f64 {
+    let (run, u) = (z - a, (t - a) / (z - a));
+    let slope = |road: &dyn Fn(f64) -> f64, at: f64| (road(at + 1.) - road(at - 1.)) / 2. * run;
+    let (u2, u3) = (u * u, u * u * u);
+    from(a) * (2. * u3 - 3. * u2 + 1.) + slope(from, a) * (u3 - 2. * u2 + u) + to(z) * (3. * u2 - 2. * u3) + slope(to, z) * (u3 - u2)
 }
 fn onto_loop(c: &Course, d: f64, code: &str) -> Pair {
     [if c.nearest(d).stop.code == code { siding_at(c, d) } else { 0. }, gap_at(c, d)]

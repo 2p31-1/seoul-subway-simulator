@@ -10,6 +10,7 @@ use seoul_port::scene::land::{Land, SideTrack, Surface};
 use seoul_port::scene::seoul_land::SeoulLand;
 use seoul_port::scene::way::{gap_at, side_roads};
 use seoul_port::scene::siding_map::spans;
+use seoul_port::scene::wide_yards::onto_refuge_road;
 use seoul_port::scene::wayside::{cross_section, road_axes};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -693,7 +694,9 @@ fn every_siding_wire_ends_on_a_mast() {
             let rows = (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b))).filter_map(|cell| land.data.yards.get(&cell)).flatten();
             let own = |[a, b, u, v]: [f64; 4]| {
                 let (dx, dz) = (u - a, v - b);
-                (close([a, b]) || close([u, v])) && land.envelope.floor((a + u) / 2., (b + v) / 2., 5., dx.hypot(dz), -dx.atan2(dz)) != f64::NEG_INFINITY
+                // 대피선의 마디는 앱이 열차의 자리로 옮겨 그린다. 지도의 자리가 아니라 옮긴 자리에서 잰다.
+                let [p, q, r, s] = onto_refuge_road(&c, [a, b, u, v]);
+                (close([p, q]) || close([r, s])) && land.envelope.floor((a + u) / 2., (b + v) / 2., 5., dx.hypot(dz), -dx.atan2(dz)) != f64::NEG_INFINITY
             };
             if arm {
                 held += 1;

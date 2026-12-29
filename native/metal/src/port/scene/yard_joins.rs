@@ -11,7 +11,7 @@ use super::suwon_mains;
 use super::sidetrack_support::wire_fed;
 use super::geumjeong_links::{far_of, from_line_four, links};
 use super::other_lines::mate_roads;
-use super::turnout::{junction, rail_centre};
+use super::turnout::{HEAD_WIDTH, junction, rail_centre};
 use super::verge::verge_land;
 use super::wayside::road_axes;
 use super::yongsan_north_yard::yongsan_north_axes;
@@ -606,6 +606,53 @@ fn left_bare(q: f64, roads: &[f64]) -> Option<[f64; 2]> {
     let [lo, hi] = roads.iter().fold([q - TIE, q + TIE], |[lo, hi], x| if *x < q { [js::max(lo, x + TIE), hi] } else { [lo, js::min(hi, x - TIE)] });
     (hi - lo > 0.12).then_some([lo, hi])
 }
+/// 대피선으로 가는 이음과 한 선로를 쓰다가 갈라지는 다른 노선의 선로. 병점 남쪽의 서동탄 상행이고, 그 노선의 선로로 이미 그린다.
+fn shared_road(c: &Course, join: &Join) -> Option<usize> {
+    /// 이만큼 가까우면 한 선로다.
+    const SAME: f64 = 0.03;
+    if WEB_LOOK || !c.line.shared || !c.line.code.starts_with("K1") {
+        return None;
+    }
+    let [first, last] = span(join);
+    other_roads(c).filter(|(_, [u, v])| *u < last && *v > first).find_map(|(i, [u, v])| {
+        let on = |d: &f64| {
+            let x = join_offset(join, *d);
+            js::abs(super::other_lines::axis(c, i, *d) - x) < SAME
+                && js::abs(super::other_lines::rise(c, i, *d) - rise_at(c, join, *d)) < LEVEL
+                && near_refuge(c, *d, x).is_some()
+        };
+        js::through(js::max(u, first), js::min(v, last), 1.).find(on).map(|_| i)
+    })
+}
+/// `from`에서 `to`까지에서 `covered`인 데를 뺀 나머지. 토막의 경계와 상관없이 같은 자리에서 잘리도록 눈금을 노선의 거리로 센다.
+fn uncovered(from: f64, to: f64, covered: &dyn Fn(f64) -> bool) -> Vec<[f64; 2]> {
+    const STEP: f64 = 0.25;
+    let mut out: Vec<[f64; 2]> = vec![];
+    for n in js::range_to((from / STEP).floor(), (to / STEP).floor()) {
+        let [u, v] = [js::max(from, n * STEP), js::min(to, (n + 1.) * STEP)];
+        if v - u < 1e-6 || covered((n + 0.5) * STEP) {
+            continue;
+        }
+        match out.last_mut() {
+            Some(last) if last[1] == u => last[1] = v,
+            _ => out.push([u, v]),
+        }
+    }
+    out
+}
+/// 한 선로에서 `x`가 `road`를 떠나는 분기기 둘: 텅레일의 자리와, 크로싱을 지나 벌어진 자리.
+fn parting_switches([first, last]: [f64; 2], x: &dyn Fn(f64) -> f64, road: &dyn Fn(f64) -> f64) -> Vec<[f64; 2]> {
+    const SAME: f64 = 0.03;
+    const APART: f64 = 1.7;
+    let gap = |d: f64| js::abs(x(d) - road(d));
+    let on: Vec<f64> = js::through(first, last, 0.5).filter(|d| gap(*d) < SAME).collect();
+    let (Some(&north), Some(&south)) = (on.first(), on.last()) else { return vec![] };
+    let heel = |toe: f64, dir: f64, room: f64| {
+        let end = js::through(1., js::min(60., room), 0.5).map(|u| toe + dir * u).find(|d| gap(*d) > APART)?;
+        Some([toe, end])
+    };
+    [heel(north, -1., north - first), heel(south, 1., last - south)].into_iter().flatten().collect()
+}
 pub fn draw_joins(b: &Batch, a: f64, z: f64) {
     let c = b.course.clone();
     let all = joins_between(&c, a, z);
@@ -681,13 +728,28 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
             P(1.41, -0.258), P(BROAD, RAISED), P(BROAD + 0.02, under), P(2.13, -0.56),
         ];
         let form = || Sweep { shift: Some(&run), height: Some(&stone), ..Sweep::default() };
+        // 다른 노선과 한 선로인 데서는 그 노선이 자갈과 레일을 놓는다. 이음은 두 레일의 머리가 겹치지 않을 만큼 벌어진 데부터 놓는다.
+        let shared = shared_road(&c, &join).filter(|_| !b.part);
+        let other = |d: f64| {
+            let i = shared.filter(|i| other_roads(&c).any(|(j, [u, v])| j == *i && (u..=v).contains(&d)));
+            i.map_or(f64::INFINITY, |i| super::other_lines::axis(&c, i, d))
+        };
+        let free = |from: f64, to: f64, covered: &dyn Fn(f64) -> bool| if shared.is_some() { uncovered(from, to, covered) } else { vec![[from, to]] };
         // 넘친 몫은 따로 놓아, 이음의 끝에서 윗면이 꺾인다.
-        for [u, v] in [[start, from], [from, to], [to, end]] {
+        for [u, v] in [vec![[start, from]], free(from, to, &|d| js::abs(other(d) - x(d)) < HEAD_WIDTH), vec![[to, end]]].concat() {
             if v - u > 0.001 {
                 b.sweep_with(ballast(&b.kit), u, v, &profile, STONE, 1.8, 1.28, form());
             }
         }
         for q in [-g, g] {
+            /// 크로싱에서 바퀴의 플랜지가 지나는 틈. 추정이다.
+            const FLANGE: f64 = 0.045;
+            // 같은 쪽의 레일은 텅레일에서, 맞은편 레일은 크로싱에서 만난다.
+            let met = |d: f64| {
+                let away = other(d) - x(d);
+                js::abs(away) < HEAD_WIDTH || js::abs(away - 2. * q) < HEAD_WIDTH + FLANGE
+            };
+            let runs = free(from, to, &met);
             let web = [
                 P(q - 0.067, -0.163),
                 P(q - 0.014, -0.14),
@@ -696,11 +758,13 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
                 P(q + 0.014, -0.14),
                 P(q + 0.067, -0.163),
             ];
-            b.sweep_with(Mat::RAIL_WEB, from, to, &web, 0x724c36, 1., 1.25, along());
             let head = [P(q - 0.034, -0.019), P(q - 0.0335, 0.), P(q + 0.0335, 0.), P(q + 0.034, -0.019)];
-            b.sweep_with(Mat::CHROME, from, to, &head, 0xd7c9b5, 1., 1.25, along());
+            for [u, v] in runs {
+                b.sweep_with(Mat::RAIL_WEB, u, v, &web, 0x724c36, 1., 1.25, along());
+                b.sweep_with(Mat::CHROME, u, v, &head, 0xd7c9b5, 1., 1.25, along());
+            }
         }
-        // 같은 높이로 침목이 겹칠 만큼 가까운 옆 선로: 갈라지는 측선, 앞서 그린 이음, 병점의 대피선이 가로지르는 서동탄 상행.
+        // 같은 높이로 침목이 겹칠 만큼 가까운 옆 선로: 갈라지는 측선, 앞서 그린 이음, 병점의 대피선과 만나는 서동탄 상행.
         let link = WEB_LOOK || far_of(&c, &join).is_some();
         let sidings = if link { vec![] } else { tracks_about(&c, (from + to) / 2., x((from + to) / 2.), (to - from) / 2. + 8.) };
         let laid = |d: f64, q: f64| -> Vec<f64> {
@@ -760,6 +824,14 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
         if let Some([toe, heel]) = switch_of(&join, &road).filter(|[toe, _]| !WEB_LOOK && (a..z).contains(toe) && (open..=shut).contains(toe)) {
             junction(b, toe, heel, &road, &x);
         }
+        if let Some(i) = shared {
+            let road = |d: f64| super::other_lines::axis(&c, i, d);
+            let ends = other_roads(&c).find(|(j, _)| *j == i).map(|(_, [u, v])| [js::max(u, first), js::min(v, last)]);
+            let switches = ends.map_or(vec![], |ends| parting_switches(ends, &x, &road));
+            for [toe, heel] in switches.into_iter().filter(|[toe, _]| (a..z).contains(toe) && (open..=shut).contains(toe)) {
+                junction(b, toe, heel, &road, &x);
+            }
+        }
         if let Some(k) = far_of(&c, &join) {
             let far = |d: f64| far_road(&c, &join, d).map_or(f64::NAN, |[x, _]| x);
             if let Some([toe, heel]) = switch_of(&join, &far).filter(|[toe, _]| (a..z).contains(toe)) {
@@ -791,6 +863,23 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 한 선로를 쓰다가 양쪽에서 갈라지면 분기기가 둘이고, 겹친 레일은 토막의 경계와 상관없이 같은 데서 빠진다.
+    #[test]
+    fn a_shared_road_has_a_switch_at_either_end() {
+        let road = |_: f64| 0.;
+        let x = |d: f64| (js::pow(js::max(0., 100. - d), 2.) - js::pow(js::max(0., d - 110.), 2.)) / 300.;
+        let switches = parting_switches([0., 200.], &x, &road);
+        assert_eq!(switches, [[97.5, 77.], [112.5, 133.]]);
+        assert!(parting_switches([0., 60.], &x, &road).is_empty());
+        let covered = |d: f64| js::abs(x(d)) < HEAD_WIDTH;
+        let whole = uncovered(60., 180., &covered);
+        assert_eq!(whole.len(), 2, "{whole:?}");
+        assert!(whole.iter().flatten().all(|d| !covered(*d) || js::abs(js::abs(x(*d)) - HEAD_WIDTH) < 0.01), "{whole:?}");
+        let halves = [uncovered(60., 90.1, &covered), uncovered(90.1, 180., &covered)].concat();
+        assert_eq!([halves[0][0], halves[halves.len() - 2][1]], whole[0]);
+        assert_eq!(halves[halves.len() - 1], whole[1]);
+    }
 
     /// 본선에 붙는 끝에서 갈라지기 시작하고, 두 레일이 엇갈리는 1.43 m를 지나서 끝난다.
     #[test]

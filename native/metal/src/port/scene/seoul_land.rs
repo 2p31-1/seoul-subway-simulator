@@ -1973,7 +1973,7 @@ impl SeoulLand {
         let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls };
         let mut out = yard_joins(c, &map, i, j, near, &|d| road_axes(c, d, false));
         // 지도의 옆 선로를 따라가다 다른 노선의 본선에 올라타기도 한다(금정). 그 레일은 그 노선이 제 높이에
-        // 그린다. 완행이 비키는 대피선은 서동탄으로 가는 상행을 병점 남쪽에서 가로지르므로 그 위의 마디는 세지 않는다.
+        // 그린다. 완행이 비키는 대피선은 서동탄에서 오는 상행과 병점 남쪽에서 한 선로를 쓰므로 그 위의 마디는 세지 않는다.
         let refuge = |d: f64, x: f64| crate::seoul::map::l1::held_road(c, d, x > 0.).is_some_and(|road| js::abs(road - x) < 0.6);
         out.retain(|join| !join.points.iter().any(|&[d, x]| on_other_rails(c, d, x) && !refuge(d, x)));
         out
