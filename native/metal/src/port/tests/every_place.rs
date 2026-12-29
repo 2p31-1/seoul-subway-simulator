@@ -920,6 +920,8 @@ fn the_hall_boards_of_ganseok_name_both_platforms() {
     }
 }
 /// 간석은 개찰구 밖에서 보아 왼쪽이 4번이고(30864), 오류동은 오른쪽이 4번이다(30902).
+/// 동두천은 오른쪽이 소요산 방면 3·4번이고(29397, 31230), 가산디지털단지는 왼쪽이 병점·신창 방면이다(19205).
+/// 중동(30892), 도화(30855), 안양(31692), 성균관대(31881), 봉명(31556)은 왼쪽이 서울 방면이다.
 /// 어느 방향의 열차에서 보아도 대합실은 같은 자리에 있어야 한다.
 #[test]
 #[ignore = "검사소의 every-place로 맡긴다"]
@@ -929,7 +931,9 @@ fn the_halls_of_line_1_face_as_photographed() {
     let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
     let net = Arc::new(seoul_network(&db));
     let halls = [("K1", "155", true), ("K1", "144", false), ("K1", "102", true), ("K1", "105", true), ("K1", "114", true), ("K1", "154", true)];
-    for (key, code, four_left) in halls.into_iter().chain([("K1S", "P173", true), ("K1S", "P174", true)]) {
+    let north = [("K1", "101", true), ("K1", "149", false), ("K1", "157", false)];
+    let south = [("P142", true), ("P147", false), ("P153", false), ("P170", false), ("P173", true), ("P174", true)];
+    for (key, code, four_left) in halls.into_iter().chain(north).chain(south.map(|(code, left)| ("K1S", code, left))) {
         let mut gates = vec![];
         for dir in [1., -1.] {
             let mut sim = local(&db, &net, key, dir);
