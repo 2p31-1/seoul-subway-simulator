@@ -389,7 +389,7 @@ impl OtherTrains {
         let own = [&self.other].into_iter().chain(&self.passing).chain(self.same.values()).chain(self.beyond.values());
         for one in own {
             for (i, at) in visible(&one.cars) {
-                one.train.shade(sink, i, shelter.share(&at, one.train.spec.length));
+                one.train.light_outside(sink, i, shelter.share(&at, one.train.spec.length));
             }
         }
         for t in self.guests() {

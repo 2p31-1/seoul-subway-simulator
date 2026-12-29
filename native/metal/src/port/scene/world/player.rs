@@ -232,7 +232,7 @@ impl Player {
         self.own.update(kit, sink, &print);
     }
     pub fn shade(&self, sink: &mut dyn SceneSink, car: usize, share: f64) {
-        self.own.train.shade(sink, car, share);
+        self.own.train.light_outside(sink, car, share);
     }
     /// `Motion::cab` of the coatings.
     pub fn light_cab(&mut self, kit: &Surfaces, level: [f64; 2]) {

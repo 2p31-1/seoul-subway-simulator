@@ -637,7 +637,7 @@ impl Train {
         }
     }
     /// 차의 겉면이 역의 등을 받는 몫.
-    pub fn shade(&self, sink: &mut dyn SceneSink, car: usize, share: f64) {
+    pub fn light_outside(&self, sink: &mut dyn SceneSink, car: usize, share: f64) {
         if let Stage::Shown(id) = self.shells {
             sink.set_node_shade(id, car + 1, share);
         }
