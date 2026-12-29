@@ -42,7 +42,7 @@ use super::open_bank::{CUTTING_CAP, CUTTING_RECESS, CUTTING_WALL, RIB_TOP, grass
 use super::hapjeong_hood::draw_hapjeong_hood;
 use super::oryu_yard::{oryu_limits, oryu_section, oryu_yard};
 use super::rail_ground::{
-    PierSite, rail_abutment, rail_bank, rail_crosshead, rail_decks, rail_foot, bank_foot, rail_pier_site, rail_viaduct, sided, suburban_bank,
+    PierSite, grid_start, rail_abutment, rail_bank, rail_crosshead, rail_decks, rail_foot, bank_foot, rail_pier_site, rail_viaduct, sided, suburban_bank,
     carried,
 };
 use super::rigid_ocs::{rigid_ocs, tunnel_ocs};
@@ -1743,7 +1743,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                     b.box_(Mat::COLUMN, d, x + at, (foot + top) / 2., 1.8, top - foot, 1.69, 0x969086);
                 }
             },
-            0.,
+            grid_start(c, 23.),
         );
         return;
     }

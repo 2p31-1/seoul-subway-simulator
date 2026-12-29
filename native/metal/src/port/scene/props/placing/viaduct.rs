@@ -466,6 +466,70 @@ pub(super) mod tests {
         // 꾸민 차도의 가장자리에 몇 cm로 걸린 자리는 두 방향의 표본 차이로 갈릴 수 있다.
         assert!(wrong.len() * 50 <= seen, "{} of {seen}: {wrong:?}", wrong.len());
     }
+    /// 의정부 경전철, 자기부상, 공항철도와 옆 노선의 고가도 그렇다. 그린 기둥을 그대로 견준다.
+    #[test]
+    fn piers_of_the_other_viaducts_stand_at_one_place_too() {
+        use crate::scene::arex_west::arex_west_at;
+        use crate::scene::other_lines::{line_code, other_roads, rise};
+        use crate::scene::stations::neighbour::neighbour_roads;
+        use crate::scene::way::viaduct;
+        if WEB_LOOK {
+            return;
+        }
+        let kit = Surfaces::open();
+        let own = |b: &Batch, a: f64, z: f64| viaduct(b, a, z);
+        let beside = |b: &Batch, a: f64, z: f64| {
+            for road in neighbour_roads(&b.course, a, z).into_iter().filter(|r| !r.self_drawn(&b.course, (a + z) / 2.)) {
+                if let Some(lift) = road.lift() {
+                    b.raised(lift, || road.bank(b));
+                }
+            }
+        };
+        // 노선, 토막의 길이, 있어야 할 기둥과 차도를 피한 기둥의 수.
+        for (line, long, least, aside) in [("Kj", 40., 200, 20), ("Kp", 40., 100, 10), ("Ke", 40., 25, 3), ("Kd", 20., 6, 1)] {
+            let [down, up] = courses(line);
+            let lane = up.track.lane.as_ref().expect("the up trains share the course");
+            let high = |d: f64| {
+                let over = |i: usize| line_code(&down, i) == Some("K4") && rise(&down, i, d) > 3.2;
+                other_roads(&down).any(|(i, [a, z])| (a..=z).contains(&d) && over(i))
+            };
+            let here = |mid: f64| match line {
+                "Ke" => arex_west_at(&down, mid) && !down.tunnel(mid),
+                "Kd" => high(mid),
+                _ => true,
+            };
+            // 토막의 끝이 기둥의 자리와 겹치지 않게 어중간한 데서 시작한다.
+            let parts: Vec<[f64; 2]> = js::upto(1.3, down.length - long, long).map(|a| [a, a + long]).filter(|[a, z]| here((a + z) / 2.)).collect();
+            let feet = |c: &Arc<Course>, parts: &[[f64; 2]], open: bool| {
+                let street = move |x: f64, z: f64, _: f64| open || js::sin(x / 17.) * js::cos(z / 23.) > -0.3;
+                set_verge_land(c, VergeLand { rail_pier_clear: Some(Box::new(street)), ..flat(0., 9.) });
+                let mut out: Vec<[f64; 2]> = vec![];
+                for &[a, z] in parts {
+                    let b = Batch::new(c, &kit, "piers");
+                    if line == "Kd" { beside(&b, a, z) } else { own(&b, a, z) }
+                    let draws = b.finish().draws;
+                    let key = if line == "Kd" { Mat::CEMENT } else { Mat::COLUMN };
+                    for i in draws.iter().filter(|r| r.material == key).flat_map(|r| &r.instances) {
+                        let [w, h, l] = [0, 1, 2].map(|k| js::hypot(&i.columns[k].map(f64::from)));
+                        let shaft = if line == "Kd" { js::abs(w - 2.) < 0.01 && js::abs(l - 1.9) < 0.01 } else { js::min(w, l) > 1.4 };
+                        if shaft && h > 0.5 {
+                            out.push([f64::from(i.columns[3][0]), f64::from(i.columns[3][2])]);
+                        }
+                    }
+                }
+                out
+            };
+            let back: Vec<[f64; 2]> = parts.iter().map(|[a, z]| [lane.reference(*z), lane.reference(*a)]).collect();
+            let (one, other, plain) = (feet(&down, &parts, false), feet(&up, &back, false), feet(&down, &parts, true));
+            let lone = |p: &[f64; 2], all: &[[f64; 2]]| !all.iter().any(|q| js::hypot(&[p[0] - q[0], p[1] - q[1]]) < 0.3);
+            let moved = one.iter().filter(|p| lone(p, &plain)).count();
+            let wrong: Vec<_> = one.iter().filter(|p| lone(p, &other)).chain(other.iter().filter(|p| lone(p, &one))).collect();
+            println!("{line}: 기둥 {}와 {}, 차도를 피한 것 {moved}, 어긋난 것 {wrong:.1?}", one.len(), other.len());
+            assert!(one.len() >= least && other.len() >= least && moved >= aside, "{line} {} {} {moved}", one.len(), other.len());
+            // 꾸민 차도의 가장자리에 몇 cm로 걸린 자리는 갈릴 수 있다. 한 기둥이 갈리면 양쪽에서 하나씩 센다.
+            assert!(wrong.len() <= 2 + one.len() / 25, "{line}: {} of {}: {wrong:.1?}", wrong.len(), one.len());
+        }
+    }
     /// The row of piers between the platforms of Seongsu and its junction stands under the same
     /// four roads as the first row of the junction, and at one place for the trains either way.
     #[test]

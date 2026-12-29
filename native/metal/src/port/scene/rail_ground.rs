@@ -1082,6 +1082,10 @@ pub struct PierSite {
 pub fn grid_start(c: &Course, pitch: f64) -> f64 {
     c.track.lane.as_ref().map_or(0., |lane| lane.reference(0.).rem_euclid(pitch))
 }
+/// 하행에서 본 앞뒤와 좌우를 이 방향의 것으로 바꾸는 부호.
+pub fn grid_turn(c: &Course) -> f64 {
+    if c.track.lane.is_some() { -1. } else { 1. }
+}
 // Resolve each station on a route-wide grid, including neighbours whose
 // suggested adjustment could put them in the adjacent streaming section.
 /// The nominal post is `[0]` by default.
@@ -1102,7 +1106,7 @@ pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Opti
         shifts.extend([-12., 12.]);
     }
     // 상행은 앞뒤와 좌우가 뒤집혀 있다. 하행과 같은 차례로 찾아야 두 방향이 같은 교각을 본다.
-    let turn = if c.track.lane.is_some() { -1. } else { 1. };
+    let turn = grid_turn(c);
     for delta in &mut shifts {
         *delta *= turn;
     }
