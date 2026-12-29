@@ -509,6 +509,12 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
             1.,
             3.2,
         );
+        // 트인 끝으로 벽의 타일과 몸통의 안쪽이 한 면에 겹쳐 비쳤다. 막은 꼴은 추정이다.
+        if !crate::material::WEB_LOOK {
+            for d in [a + 0.06, z - 0.06] {
+                b.box_(Mat::CEMENT, d, centre, (q.y + y - 0.73) / 2., width, y - q.y + 0.47, 0.12, 0xaaa598);
+            }
+        }
         b.sweep(Mat::GRANITE, a, z, &[P(l, y - 0.13), P(l, y), P(r, y), P(r, y - 0.13)], lower.floor.unwrap_or(0xdad8ce), 1., 3.2);
         let own = [-s];
         for &side in if i == 1. { &[-1., 1.][..] } else { &own } {
