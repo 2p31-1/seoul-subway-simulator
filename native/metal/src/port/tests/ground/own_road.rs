@@ -1020,3 +1020,71 @@ fn places_once_bare_have_rails_and_ties() {
     }
     assert!(bad.is_empty(), "{bad:#?}");
 }
+
+/// 구일의 구로 쪽에서 급행 하행은 8.8 m 위의 완행 하행 밑을 비껴 지난다. 높이가 다른 두 선로는 분기기의 긴 침목을 함께 쓰지 않는다.
+/// 급행 장면에서 침목이 고가의 선로 쪽으로 뻗어 자갈 밖으로 나오고, 그 선로의 받침이 급행의 두 레일 사이에 놓였다.
+#[test]
+fn ties_at_guil_do_not_reach_for_the_road_overhead() {
+    use seoul_port::geom::Matrix4;
+    /// 역에서 하행으로 잰 두 끝. 급행이 완행에서 2.47 m 안에 있는 구간은 약 -201~-107 m다(셈).
+    const CROSSING: [f64; 2] = [-230., -60.];
+    /// 보통 침목의 길이와, 받침의 너비.
+    const TIE: f64 = 2.47;
+    const PAD: f64 = 0.169;
+    const RAIL: f64 = 0.751;
+    /// 굽은 곳에서 선로가 기울어 침목과 받침이 옆으로 가는 몫.
+    const SLACK: f64 = 0.06;
+    let kit = Surfaces::open();
+    seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
+    let all = trains("K1");
+    let mut bad = vec![];
+    for dir in [1., -1.] {
+        let express = |t: &&Train| t.dir == dir && t.booking.as_ref().is_some_and(|b| b.run.type_ == "급행");
+        let local = all.iter().find(|t| t.dir == dir && t.booking.is_none()).unwrap();
+        for train in [local, all.iter().find(express).unwrap()] {
+            let (plan, tracks) = departure(&db(), "K1", train.index, dir, train.booking.as_ref(), None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let at = c.stations.iter().find(|s| s.stop.code == "142").unwrap().d;
+            let [p, q] = CROSSING.map(|t| at + t * dir);
+            let (lo, hi) = (p.min(q), p.max(q));
+            let (mut ties, mut pads) = (0, 0);
+            for i in (lo / SECTION) as usize..=(hi / SECTION) as usize {
+                let (a, z) = (i as f64 * SECTION, (i + 1) as f64 * SECTION);
+                let model = track_section(&c, &kit, a, z).model;
+                let parts = model.draws.iter().filter(|d| d.material == Mat::SLEEPER || d.material == Mat::RUBBER);
+                for (draw, instance) in parts.flat_map(|d| d.instances.iter().map(move |i| (d, i))) {
+                    let e = Matrix4::new().multiply_matrices(model.world(draw.node), instance.matrix()).elements;
+                    let wide = e[0].hypot(e[1]).hypot(e[2]);
+                    let mut d = (a + z) / 2.;
+                    for _ in 0..8 {
+                        let p = c.frame(d);
+                        d += (e[12] - p.x) * p.dx + (e[14] - p.z) * p.dz;
+                    }
+                    let p = c.frame(d);
+                    let (across, y) = ((e[14] - p.z) * p.dx - (e[12] - p.x) * p.dz, e[13] - p.y);
+                    if !(lo..=hi).contains(&d) || across.abs() > 32. {
+                        continue;
+                    }
+                    let place = || format!("{} {:+.1} m: 옆 {across:+.2} m, 높이 {y:+.2} m, 너비 {wide:.2} m", train.name, (d - at) * dir);
+                    if draw.material == Mat::SLEEPER && wide > 2. {
+                        ties += 1;
+                        if wide > TIE + 0.01 {
+                            bad.push(format!("긴 침목 {}", place()));
+                        }
+                    }
+                    // 달리는 선로의 받침.
+                    if draw.material == Mat::RUBBER && (wide - PAD).abs() < 0.002 && across.abs() < 2.4 && (-0.4..0.).contains(&y) {
+                        pads += 1;
+                        if (across.abs() - RAIL).abs() > SLACK {
+                            bad.push(format!("레일 밖의 받침 {}", place()));
+                        }
+                    }
+                }
+            }
+            println!("{}: 침목 {ties}개, 달리는 선로의 받침 {pads}개", train.name);
+            // 상행 급행의 장면은 하행 급행의 것이고, 거기서 상행의 선로는 받침 없는 조각이다(`beside::piece`).
+            assert!(ties > 200 && (dir < 0. || pads > 200), "{}: {ties} {pads}", train.name);
+        }
+    }
+    assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
+}
