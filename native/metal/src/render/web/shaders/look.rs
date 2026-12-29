@@ -685,6 +685,13 @@ fn cab_prints(text: &Arc<str>) -> String {
     )
 }
 
+/// 실내등을 켠 밤에 앞유리에 비치는 운전실. 유리는 앞뒤 두 면에서 4%씩 되비춘다(굴절률 1.52의 셈). 전에는 그 두 배였다.
+const VEIL: f64 = 0.08;
+/// 등은 천장에서 아래를 비추므로 천장은 벽에서 되비친 빛만 받는다. 벽에 견준 밝기이고 추정이다.
+const CEILING: f64 = 0.6;
+/// 비친 등이 천장보다 밝은 만큼. 실제로는 훨씬 밝지만 유리에 흰 막대가 뜨지 않게 낮춘다.
+const TUBE: f64 = 1.0;
+
 /// 좌석 끝의 반투명 아크릴(`geometry::FROST`). 점무늬 유리와 달리 고르게 흐리고 정점의 색을 쓴다.
 /// 뒤의 좌석 색이 옅게 비친다. 객실 등이 꺼지면 함께 어두워진다.
 fn frost(text: &Arc<str>) -> String {
@@ -705,26 +712,29 @@ fn frost(text: &Arc<str>) -> String {
     let text = swap(
         &text,
         "  if(windscreen&&outside>.5) {",
-        "  if(!windscreen&&outside<.1&&vCar.z<railCab.y)outgoingLight*=mix(.06,1.0,railCab.x);
-  if(windscreen&&outside<.5&&railCab.z>0.0&&railCab.y>-railSize.z&&r.z>.05){
+        &format!(
+            "  if(!windscreen&&outside<.1&&vCar.z<railCab.y)outgoingLight*=mix(.06,1.0,railCab.x);
+  if(windscreen&&outside<.5&&railCab.z>0.0&&railCab.y>-railSize.z&&r.z>.05){{
     // 밤에 운전실 등을 켜면 안벽과 천장, 등이 앞유리에 비쳐 밖이 잘 보이지 않는다. 세기는 어림이다.
     float back=(railCab.y-vCar.z)/r.z;
     float wall=(railSize.x-.12-sign(r.x)*vCar.x)/max(.01,abs(r.x));
     float roof=(2.12-vHeight)/max(.01,r.y);
     vec3 hit=vec3(vCar.xy,vHeight)+min(back,min(wall,roof))*vec3(r.xy,r.y);
     vec3 room=vec3(.42,.42,.39);
-    if(roof<min(back,wall)){
+    if(roof<min(back,wall)){{
       vec2 tube=abs(vec2(hit.x,vCar.z+roof*r.z-railCab.y+.75))-vec2(.3,.07);
-      room+=vec3(2.2)*(1.0-smoothstep(.0,.05,max(tube.x,tube.y)));
-    }else if(wall<back)room*=.62*mix(.55,1.0,smoothstep(.0,.4,back-wall));
+      room*=mix(.45,1.0,smoothstep(.0,.3,min(back,wall)-roof));
+      room+=vec3({TUBE:?})*(1.0-smoothstep(.0,.05,max(tube.x,tube.y)));
+    }}else if(wall<back)room*=.62*mix(.55,1.0,smoothstep(.0,.4,back-wall));
     else room*=mix(.45,1.0,smoothstep(.0,.3,min(railSize.x-.12-abs(hit.x),2.12-hit.z)));
-    // 천장의 등에 가까울수록 밝다. 고른 회색 막으로 보이지 않게 한다.
-    room*=mix(.35,1.25,smoothstep(.8,2.1,hit.z))*smoothstep(.72,1.0,hit.z);
-    float veil=railCab.z*(.17+.3*graze);
+    // 벽은 등이 비스듬히 닿는 눈높이 위에서 가장 밝고 아래와 천장 쪽으로 어둡다. 고른 회색 막으로 보이지 않게 한다.
+    room*=mix(.35,1.0,smoothstep(.8,1.7,hit.z))*mix(1.0,{CEILING:?},smoothstep(1.7,2.12,hit.z))*smoothstep(.72,1.0,hit.z);
+    float veil=railCab.z*({VEIL:?}+.3*graze);
     outgoingLight=mix(outgoingLight*diffuseColor.a,room,veil)/max(.01,diffuseColor.a+veil*(1.0-diffuseColor.a));
     diffuseColor.a+=veil*(1.0-diffuseColor.a);
-  }
-  if(windscreen&&outside>.5) {",
+  }}
+  if(windscreen&&outside>.5) {{"
+        ),
     );
     let text = swap(
         &text,
@@ -1209,6 +1219,37 @@ mod tests {
         let glass = patched("MeshStandardMaterial", "rail-v3-glass").unwrap();
         let ghost = glass.fragment.lines().find(|l| l.contains("float boxEdge=")).unwrap();
         assert!(ghost.contains("vHeight"), "{ghost}");
+    }
+
+    /// 실내등을 켜도 앞유리의 비침은 밖을 가리지 않고, 비친 등도 희지 않다. 등을 끈 때와 낮에는(railCab.z가 0) 없다.
+    #[test]
+    fn the_lit_cab_is_faint_on_the_windscreen() {
+        use super::{CEILING, TUBE, VEIL};
+        use crate::{program::{Lights, Params}, translate};
+        let glass = patched("MeshStandardMaterial", "rail-v3-glass").unwrap();
+        let text = &glass.fragment;
+        let gate = text.find("if(windscreen&&outside<.5&&railCab.z>0.0&&").unwrap();
+        let veil = text.find(&format!("float veil=railCab.z*({VEIL:?}+.3*graze);")).unwrap();
+        assert!(gate < veil);
+        // `composite.frag`의 톤 곡선과 화면의 감마를 지난 값(0~255). 밤의 노출은 1.01이다.
+        let shown = |x: f64| {
+            let c = x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14);
+            255. * (1.055 * c.powf(1. / 2.4) - 0.055)
+        };
+        let wall = 0.42;
+        let [bulb, ceiling, wall] = [(wall + TUBE) * CEILING, wall * CEILING, wall].map(|room| shown(1.01 * VEIL * room));
+        assert!(ceiling < wall && wall < 60., "{ceiling:.0} {wall:.0}");
+        assert!(bulb < 90., "{bulb:.0}");
+        let params = Params {
+            kind: "MeshStandardMaterial".into(),
+            colors: true,
+            normals: true,
+            fog: true,
+            coach: true,
+            lights: Lights { hemisphere: 1, ..Default::default() },
+            ..Default::default()
+        };
+        translate(&params, "rail-v3-glass", &glass).unwrap_or_else(|e| panic!("{e}"));
     }
 
     /// 어두운 운전실의 단추와 눈금은 운전대의 면에서만 밝아진다. 유리는 그 빛을 모르고, 벽은 전처럼 어둡다.
