@@ -1438,6 +1438,12 @@ pub fn exit_numbers(c: &Course, st: &Platform) -> Vec<&'static str> {
     list.truncate(12);
     list
 }
+/// 표지에 적는 출구 번호. 송내는 지도에 번호 있는 출구가 없고, 사진의 표지에서 읽은 것은 남광장의 1번뿐이다(27761, 34223,
+/// 30886). 북쪽 출구의 번호는 읽지 못해 적지 않는다. 대합실의 크기를 정하는 출구 수에는 넣지 않는다.
+fn board_exits(c: &Course, st: &Platform) -> Vec<&'static str> {
+    let list = exit_numbers(c, st);
+    if list.is_empty() && !WEB_LOOK && c.line.code.starts_with("K1") && &*st.stop.code == "150" { vec!["1"] } else { list }
+}
 /// How many exits a station has, 0 where that is not known. The map lacks many
 /// of them, so the highest number counts, and a few only where none is missing.
 fn exit_count(c: &Course, st: &Platform, exits: &[&str]) -> usize {
@@ -1792,7 +1798,7 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool, ways: Optio
             })
         })
     });
-    let list = exit_numbers(c, st);
+    let list = board_exits(c, st);
     let way_out = |name: &str, to: f64| sign(&format!("{id} {name}"), 1024., 96., &|p| {
         let ink = if nine { "#ffc91c" } else { INK };
         let dark = nine || late && !super::stations::k8_end::white_way_out(code) || amber;
@@ -2256,6 +2262,25 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
         fence(right - 0.72, right - 0.06);
     }
     ends_at
+}
+/// 하남시청의 1회용 발매기와 보증금 환급기는 벽이 아니라 갈린 개찰구 사이의 난간 바로 밖에 나란히 서서 밖을 본다(42813, 42946,
+/// 44438). 밖에서 보아 왼쪽이 발매기다. 꼴과 크기는 9호선 뒤 구간의 것이고 난간에서 띄운 거리는 추정이다.
+fn machines_amid_gates(b: &Batch, hall: &Hall) {
+    let &Hall { y, gate, left, right, .. } = hall;
+    // 앞면의 그림만 만든다. 벽에는 세우지 않는다.
+    nine_late::tickets(b, left, y, gate, 1., |_, _| false);
+    let hand = -turned_sign(&b.course, hall.turned(), gate);
+    let back = gate + 0.12;
+    const GAP: f64 = 0.02;
+    let mut at = -(0.9 + GAP + 0.65) / 2.;
+    for (face, wide) in [(mat("nine-late-ticket"), 0.9), (mat("nine-late-refund"), 0.65)] {
+        let x = (left + right) / 2. + hand * (at + wide / 2.);
+        at += wide + GAP;
+        b.box_(Mat::PAINT, back + 0.33, x, y + 0.985, wide - 0.02, 1.93, 0.66, 0x2d3b7c);
+        b.box_(Mat::STEEL, back + 0.68, x, y + 0.985, wide, 1.95, 0.05, 0xc3c7c8);
+        b.box_(Mat::RUBBER, back + 0.34, x, y + 0.012, wide - 0.06, 0.024, 0.68, 0x3a3c3e);
+        b.face(face, back + 0.7075, x, y + 0.985, wide - 0.012, 1.94, PI, WHITE, 0.);
+    }
 }
 /// New gates of Seoul Metro: slim steel housings with black tops that slope to
 /// both ends, a blue lamp and an arrow on the ends, a dark plate for the cards,
@@ -2776,7 +2801,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let track = if hall.turn.is_some() { left + right } else { 0. };
     let own_stairs = flights.iter().map(|f| f.x).min_by(|p, q| js::abs(p - track).total_cmp(&js::abs(q - track))).unwrap_or(0.);
     let swap = own_stairs < flights.iter().map(|f| f.x).sum::<f64>() / js::max(1., flights.len() as f64);
-    let rail_print = rail.map(|_| rail_halls::rail_prints(b, st, &exit_numbers(&b.course, st), swap));
+    let rail_print = rail.map(|_| rail_halls::rail_prints(b, st, &board_exits(&b.course, st), swap));
     if let Some(own) = &rail_print {
         print.tracks = own.tracks;
         print.each = None;
@@ -3669,7 +3694,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     } else {
         fare_machines::make(&b.course.line, id)
     };
-    if let Some(make) = sold {
+    if split.is_some() && id == "557" {
+        machines_amid_gates(b, hall);
+    } else if let Some(make) = sold {
         fare_machines::machines(b, make, [left, y], gate + 2.55, count, fits);
     }
     for i in js::range(0., if kept || sold.is_some() { 0. } else { count }) {
@@ -4817,6 +4844,17 @@ mod tests {
                 // 몸의 반지름은 0.22 m다. 두 꼭대기 사이를 가로지르는 줄과 넓은 개찰구로 가는 줄.
                 assert!(js::abs(d - middle) > r + 0.22 + 0.35, "{dir}: 건너는 길에서 {:.2}", js::abs(d - middle));
                 assert!(d < middle || js::abs(x - lane) > r + 0.22 + 0.3, "{dir}: 개찰구로 가는 길에서 {:.2}", js::abs(x - lane));
+            }
+            // 발매기와 환급기는 두 무리 사이의 난간 바로 밖에 서고, 개찰구의 몸통에서 사람이 지날 만큼 떨어진다.
+            *b.boxes.borrow_mut() = Some(vec![]);
+            machines_amid_gates(&b, hall);
+            let boxes = b.boxes.take().unwrap();
+            let gap = gate_split("K5", "557").unwrap().gap;
+            assert_eq!(boxes.len(), 6, "{dir}");
+            for q in boxes {
+                let aside = js::abs(q.x - (hall.left + hall.right) / 2.) + js::abs(q.w) / 2.;
+                assert!(aside < gap / 2. - 0.17 - 0.6, "{dir}: 옆으로 {aside:.2}");
+                assert!(q.d - q.l / 2. > hall.gate + 0.05 && q.d + q.l / 2. < hall.gate + 1., "{dir}: {:.2}", q.d - hall.gate);
             }
         }
     }
