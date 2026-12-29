@@ -15,7 +15,7 @@ use super::{
     windscreen::Windscreen,
 };
 use seoul_port::scene::{windscreen::Drops, world::cabin::Cabin};
-use std::sync::Arc;
+use std::{sync::Arc, thread::JoinHandle};
 use wgpu as g;
 
 pub const HDR: g::TextureFormat = g::TextureFormat::Rgba16Float;
@@ -65,6 +65,14 @@ pub struct Spare {
     gloss: Option<Gloss>,
     wide: bool,
     samples: u32,
+}
+
+/// 첫 필름이 물려받을 파이프라인을 앱을 열 때 뒤에서 만든다. 하나씩 차례로 만드는 것이라 첫 화면에서 하면 그 시간이
+/// 그대로 더해진다. 함께 생기는 그림은 한 화소뿐이다.
+pub fn ahead(device: &g::Device, gate: &Arc<Gate>, high: bool) -> std::io::Result<JoinHandle<Spare>> {
+    let (device, gate) = (device.clone(), gate.clone());
+    let work = move || Film::new(&device, &gate, [1; 2], [1; 2], if high { 4 } else { 1 }, high, false, Upscale::Off, None).spare();
+    std::thread::Builder::new().name("film".into()).spawn(work)
 }
 
 impl Film {

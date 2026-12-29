@@ -67,6 +67,23 @@ fn only_the_temporal_way_gathers_pictures() {
     renderer.wait();
 }
 
+/// 앱을 열 때 만든 파이프라인을 첫 필름이 그대로 쓰고, 그림은 제 크기로 새로 잡는다.
+#[test]
+#[ignore = "GPU가 필요하다"]
+fn the_first_film_takes_what_was_made_ahead() {
+    let renderer = Renderer::headless(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../assets").into()).unwrap();
+    let (device, gate) = (&renderer.gpu.device, &renderer.gpu.gate);
+    for (high, samples) in [(true, 4), (false, 1)] {
+        let early = super::ahead(device, gate, high).unwrap().join().unwrap();
+        assert_eq!(early.gloss.is_some(), high);
+        let pipelines = (early.stretch.clone(), early.resolve.clone());
+        let film = Film::new(device, gate, [400, 300], [400, 300], samples, high, false, Upscale::Off, Some(early));
+        assert_eq!([film.output.width(), film.output.height()], [400, 300]);
+        assert_eq!([film.linear_scene.width(), film.linear_scene.height()], [400, 300]);
+        assert!((film.stretch, film.resolve) == pipelines);
+    }
+}
+
 /// 새 필름을 만들기 전에 옛 그림의 메모리가 GPU에서 풀리고, 파이프라인은 그대로 이어 쓴다.
 #[test]
 #[ignore = "GPU가 필요하다"]

@@ -282,6 +282,7 @@ impl Job {
         // The first picture waits for the shaders it needs. The others are
         // still being made behind it.
         stages::time(Lap::Draw, || {
+            let _hold = renderer.gpu.warmer.hold();
             draw(renderer, &mut world, &sim, self.preferences.quality, &self.preferences, &self.upscale, self.step, &self.window);
             renderer.wait();
         });

@@ -4,7 +4,7 @@ use super::{
     canvas::Canvases,
     environment::{Filtered, Filters, Sifting},
     between::Between,
-    film::{Film, HDR},
+    film::{self, Film, HDR, Spare},
     frame::{DAY, FLOOR, Fold, HALL, Memory, SKIES, slant},
     gloss::{Floor, Lens},
     glsl::{Dimension, SHARP},
@@ -42,7 +42,7 @@ use wgpu::{self as g, util::DeviceExt};
 const WOVEN: [(&str, usize, usize); 4] = [("position", 0, 3), ("normal", 3, 3), ("uv", 6, 2), ("color", 8, 3)];
 const WOVEN_STRIDE: usize = 11;
 /// 이미 그린 하늘에 다른 하늘을 더한다. 알파는 그대로 둔다.
-const ADDED: g::BlendState = g::BlendState {
+pub(super) const ADDED: g::BlendState = g::BlendState {
     color: g::BlendComponent { src_factor: g::BlendFactor::One, dst_factor: g::BlendFactor::One, operation: g::BlendOperation::Add },
     alpha: g::BlendComponent { src_factor: g::BlendFactor::Zero, dst_factor: g::BlendFactor::One, operation: g::BlendOperation::Add },
 };
@@ -622,6 +622,8 @@ pub struct Renderer {
     patient: bool,
     /// 셰이더를 미리 만들기 시작한 화질. 높음, 낮음 순서다.
     warmed: [bool; 2],
+    /// 첫 필름이 물려받을 것을 만드는 스레드.
+    early: Option<std::thread::JoinHandle<Spare>>,
     /// [`Self::live`]을 불렀다.
     streaming: bool,
     /// 지난 프레임에 미룬 그리기가 있었다.
@@ -967,6 +969,7 @@ impl Renderer {
             drawing: [0; 2],
             patient: true,
             warmed: [false; 2],
+            early: None,
             streaming: false,
             late: false,
             retry: vec![],
@@ -2913,7 +2916,8 @@ impl Renderer {
                 if let Some(between) = self.between.take() {
                     deepen = Some(between.spare());
                 }
-                let old = self.film.take().map(Film::spare);
+                let early = self.early.take().and_then(|made| made.join().ok());
+                let old = self.film.take().map(Film::spare).or(early);
                 if heavy && turned {
                     _ = self.gpu.device.poll(g::PollType::wait_indefinitely());
                 }
@@ -3587,6 +3591,10 @@ impl Renderer {
     pub fn warm_for(&mut self, from: super::warm::Origin, low: bool) {
         self.warmed[usize::from(low)] = true;
         self.gpu.warmer.start(&self.gpu.device, &self.gpu.gate, super::warm::order(from, low));
+        if self.film.is_none() && self.early.is_none() {
+            // 스레드를 띄우지 못하면 첫 필름이 만든다.
+            self.early = film::ahead(&self.gpu.device, &self.gpu.gate, !low).ok();
+        }
     }
 
     /// 주행 중에 화질을 바꾸기 전에 그 화질의 셰이더를 만든다. 다 되어 바꿔도 빠지는 물체가 없으면
