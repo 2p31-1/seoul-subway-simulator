@@ -175,7 +175,7 @@ fn warps(data: &Track, n: usize) -> Arc<[Warp]> {
             let d = lane.reference(at(i));
             c.frame(d).warp.aside(crate::scene::way::gap_at(c, d) * c.layout_sign(d)).back()
         };
-        return (0..n).map(seen).collect();
+        return crate::spread::map(n, seen).into();
     }
     if data.trunks.iter().all(|on| on.course.warps.is_empty()) {
         return data.warp.clone().unwrap_or_default();
@@ -391,9 +391,9 @@ impl Course {
             let d = i as f64 * STEP - MARGIN;
             crate::seoul::trunk::on_trunk(&data.trunks, d).map(|(on, w)| (on, d, w))
         };
-        for i in 0..n {
-            if let Some((on, d, w)) = on_trunk(i) {
-                let [x, z, y] = on.place(d);
+        let laid = if data.trunks.is_empty() { vec![] } else { crate::spread::map(n, |i| on_trunk(i).map(|(on, d, w)| (on.place(d), w))) };
+        for (i, at) in laid.into_iter().enumerate() {
+            if let Some(([x, z, y], w)) = at {
                 (xx[i], zz[i], yy[i]) = (mix(xx[i], x, w), mix(zz[i], z, w), mix(yy[i] as f64, y, w) as f32);
             }
         }

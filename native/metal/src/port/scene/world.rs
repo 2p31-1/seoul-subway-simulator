@@ -280,6 +280,10 @@ impl RailWorld {
             let blocks = s.spawn(Blocks::load);
             let timetable = s.spawn(|| free_timetable(&sim.plan, c, net, |f| read(&format!("data/{f}")).ok()));
             let across = s.spawn(|| Across::open(c, net, |f| read(&format!("data/{f}")).ok()));
+            // 옆 노선과 갈라지는 노선의 선형은 간격 검사와 땅이 차례로 찾는다. 기다리지 않게 함께 만들기 시작한다.
+            for beside in [&map.track.others, &map.track.fork].into_iter().flatten() {
+                s.spawn(|| beside.courses().len());
+            }
             let envelope = s.spawn(|| Arc::new(Clearance::new(&map)));
             fn done<T>(thread: std::thread::ScopedJoinHandle<T>) -> T {
                 thread.join().unwrap_or_else(|e| std::panic::resume_unwind(e))

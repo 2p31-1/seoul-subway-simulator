@@ -54,7 +54,22 @@ pub struct Database {
     /// K2 and K2S in directions 1 and -1, for the junction at Seongsu.
     seongsu: OnceLock<[Arc<Course>; 4]>,
     /// The local trains of the lines whose rails others share, by code.
-    trunks: Mutex<HashMap<String, [Arc<Course>; 2]>>,
+    trunks: Kept<[Arc<Course>; 2]>,
+    /// 다른 열차가 옆 선로를 재는 급행의 선형. 하나를 만드는 데 몇 초가 걸려 한 번만 만든다.
+    expresses: Kept<Arc<Course>>,
+}
+/// 이름마다 한 번만 만드는 값. 만드는 동안 다른 이름은 막지 않고, 같은 이름을 찾는 스레드만 기다린다.
+struct Kept<T>(Mutex<HashMap<String, Arc<OnceLock<T>>>>);
+impl<T> Default for Kept<T> {
+    fn default() -> Self {
+        Self(Mutex::default())
+    }
+}
+impl<T: Clone> Kept<T> {
+    fn get(&self, key: &str, make: impl FnOnce() -> T) -> T {
+        let slot = self.0.lock().unwrap().entry(key.into()).or_default().clone();
+        slot.get_or_init(make).clone()
+    }
 }
 impl Database {
     /// `json` is the contents of `native/assets/data/seoul.json`.
@@ -80,19 +95,15 @@ impl Database {
             }
         }
         let InOrder(routes) = serde_json::from_slice(json)?;
-        Ok(Arc::new(Self { routes, seongsu: OnceLock::new(), trunks: Mutex::default() }))
+        Ok(Arc::new(Self { routes, seongsu: OnceLock::new(), trunks: Kept::default(), expresses: Kept::default() }))
     }
     pub fn route(&self, key: &str) -> &Route {
         &self.routes.iter().find(|r| r.0 == key).unwrap_or_else(|| panic!("no route {key}")).1
     }
     /// Both directions of the line that others share the rails of (seoul/trunk.rs).
     pub fn trunk(self: &Arc<Self>, key: &str) -> [Arc<Course>; 2] {
-        if let Some(pair) = self.trunks.lock().unwrap().get(key) {
-            return pair.clone();
-        }
-        // A trunk may itself run over another, so the lock is free meanwhile.
-        let pair = trunk_pair(self, key);
-        self.trunks.lock().unwrap().entry(key.into()).or_insert(pair).clone()
+        // 줄기가 다른 줄기 위를 달리기도 하지만 서로 물고 돌지는 않는다.
+        self.trunks.get(key, || trunk_pair(self, key))
     }
     fn seongsu(self: &Arc<Self>) -> [Arc<Course>; 4] {
         let build = || {
@@ -1572,12 +1583,24 @@ fn guro_shuttle(db: &Database, base: &Route, legs: &Legs, back: bool) -> Legs {
         join_express_leg(&result, y)
     }
 }
+/// 서로 기대지 않는 선형을 나란히 만든다. 차례는 `list`의 차례 그대로다.
+fn each<K: Sync>(list: &[K], make: impl Fn(&K) -> Arc<Course> + Sync) -> Vec<Arc<Course>> {
+    let make = &make;
+    std::thread::scope(|s| {
+        let run = |key| std::thread::Builder::new().name("course".into()).stack_size(8 << 20).spawn_scoped(s, move || make(key));
+        let jobs: Vec<_> = list.iter().map(|key| run(key).expect("no thread for a course")).collect();
+        jobs.into_iter().map(|job| job.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
+    })
+}
 /// 경부 본선을 달리는 서울 급행의 하행 선형. 자리만 읽으므로 시각은 뜻이 없다.
 pub(crate) fn seoul_express(db: &Arc<Database>, dir: Dir) -> Arc<Course> {
     express(db, "K1S", "서울 급행", &["서울역", "영등포", "안양", "수원", "천안"], dir)
 }
 /// 수원의 3번에서 급행을 먼저 보내는 하행 완행.
 fn held_at_suwon(db: &Arc<Database>) -> Arc<Course> {
+    db.expresses.get("수원 대피", || make_held_at_suwon(db))
+}
+fn make_held_at_suwon(db: &Arc<Database>) -> Arc<Course> {
     let stops = &db.route("K1S").stops;
     let at = stops.iter().position(|s| s.name == "수원").expect("수원이 없음");
     let calls = (at - 1..=at + 1).zip(1..).map(|(i, n)| {
@@ -1594,6 +1617,9 @@ const EXPRESS_CALLS: [&str; 5] = ["용산", "영등포", "신도림", "구로", 
 /// A train that calls at some of the stations. Only its roads and its calls
 /// matter, so the times are arbitrary.
 fn express(db: &Arc<Database>, key: &str, kind: &str, names: &[&str], dir: Dir) -> Arc<Course> {
+    db.expresses.get(&format!("{key} {kind} {names:?} {dir}"), || make_express(db, key, kind, names, dir))
+}
+fn make_express(db: &Arc<Database>, key: &str, kind: &str, names: &[&str], dir: Dir) -> Arc<Course> {
     let stops = &db.route(key).stops;
     let mut at: Vec<usize> = names.iter().map(|name| stops.iter().position(|s| s.name == *name).expect("a call of the express")).collect();
     if dir < 0. {
@@ -1895,7 +1921,7 @@ fn depart(
         if !beside.is_empty() {
             let db = db.clone();
             pair[0].others = Some(Others::new(move || {
-                beside.iter().map(|key| db.trunk(key)[0].clone()).collect()
+                each(&beside, |key| db.trunk(key)[0].clone())
             }));
         }
         // 강동을 지나 5호선의 상자에서 갈라지는 마천지선.
@@ -1906,7 +1932,7 @@ fn depart(
         if key == "K1" {
             let db = db.clone();
             pair[0].fork = Some(Others::new(move || {
-                vec![db.trunk("K1S")[0].clone(), seoul_express(&db, 1.), db.trunk("K1G")[0].clone()]
+                each(&["K1S", "", "K1G"], |key| if key.is_empty() { seoul_express(&db, 1.) } else { db.trunk(key)[0].clone() })
             }));
         }
         pair[0].guests = super::map::guests(key)
@@ -1931,13 +1957,13 @@ fn depart(
         }
         if key == "K1" {
             let db = db.clone();
-            let courses = Others::new(move || [1., -1.].map(|dir| express(&db, "K1", "급행", &EXPRESS_CALLS, dir)).to_vec());
+            let courses = Others::new(move || each(&[1., -1.], |dir| express(&db, "K1", "급행", &EXPRESS_CALLS, *dir)));
             pair[0].guests.extend(EXPRESS_CALLS.map(|name| Guests { from: name, to: name, courses: courses.clone() }));
         }
         if key == "K1S" {
             let db = db.clone();
             // 줄기의 두 선로(2번과 9번) 말고도 3번과 8번에 열차가 선다.
-            let courses = Others::new(move || vec![held_at_suwon(&db), seoul_express(&db, -1.)]);
+            let courses = Others::new(move || each(&[true, false], |held| if *held { held_at_suwon(&db) } else { seoul_express(&db, -1.) }));
             pair[0].guests.push(Guests { from: "수원", to: "수원", courses });
         }
         if key == "Ke" {
@@ -1977,6 +2003,21 @@ fn depart(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn an_express_beside_the_line_is_built_once() {
+        static MADE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let kept = Kept::<u32>::default();
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| {
+                    // 만드는 동안 다른 이름을 찾아도 막히지 않는다.
+                    let make = || kept.get("줄기", || 1) + MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    assert_eq!(kept.get("급행", make), 1);
+                });
+            }
+        });
+        assert_eq!(MADE.load(std::sync::atomic::Ordering::Relaxed), 1);
+    }
 
     #[test]
     fn platform_numbers_follow_service_and_direction() {

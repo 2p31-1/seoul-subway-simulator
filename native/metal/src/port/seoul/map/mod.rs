@@ -314,6 +314,6 @@ pub fn warps(c: &Course) -> Option<Arc<[Warp]>> {
         roads.iter_mut().flatten().for_each(|x| *x *= sign);
         Some(if l1::crosses(c, at(i)) { Warp::crossing(&mut roads) } else { Warp::new(&mut roads) })
     };
-    let out: Vec<Warp> = (0..c.samples()).map(|i| own(i).unwrap_or_default()).collect();
+    let out: Vec<Warp> = crate::spread::map(c.samples(), |i| own(i).unwrap_or_default());
     out.iter().any(Warp::moves).then(|| out.into())
 }
