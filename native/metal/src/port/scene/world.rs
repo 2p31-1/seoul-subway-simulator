@@ -53,7 +53,7 @@ use super::cityscape::{self, Blocks, City, Skyline, near_daylight};
 use super::clearance::Clearance;
 use super::concourse::Upstairs;
 use super::cut_sides::own_sides;
-use super::far_bridges::FarBridges;
+use super::far_bridges::{BridgeLight, FarBridges};
 use super::derailment::Surroundings;
 use super::emergency::{Site, Street as Way};
 use super::flight::{FlightMode, Stand};
@@ -67,7 +67,7 @@ use super::distant_city;
 use super::evening_lights::{self, Lit};
 use super::far_corridor::{CORRIDOR, corridor_level, corridor_light};
 use super::materials::{LightMode, Turn, by_light, by_sun, daylight_left, lighting_mode, sun_height, turning};
-use super::riverbus::RiverBus;
+use super::riverbus::{self, RiverBus};
 use super::platform_finish::CANOPY_LAMP;
 use super::rail_signals::places;
 use super::stations::line2_campus::WINDOW_GLARE;
@@ -763,6 +763,8 @@ impl RailWorld {
         if self.kit.has(CORRIDOR) {
             corridor_light(&self.kit, level(corridor_level));
         }
+        // 먼 마을의 불빛은 창과 함께 켜진다.
+        ground::town_light(&self.kit, level(ground::town_level) * self.lit.windows);
         if rain > 0. {
             wet_roads(&self.kit, rain, level(road_sky));
         }
@@ -993,7 +995,8 @@ impl RailWorld {
             let rank = if matches!(job, cityscape::Job::Tile(..)) { Rank::Town } else { Rank::Distant };
             self.work.request(Key::Town(job), rank as u8, Job::Plain);
         }
-        self.far_bridges.update(sink, x, z, self.day, active && prefs.roads, Some((c, d)));
+        let light = BridgeLight::at(self.lit, self.turn, self.day, daylight_left(self.sun));
+        self.far_bridges.update(sink, x, z, light, active && prefs.roads, Some((c, d)));
 
         // `Rivers.update`, after the streets have moved on.
         for (i, q) in spans(c).iter().enumerate() {
@@ -1303,6 +1306,7 @@ impl RailWorld {
         self.parade.look_through(self.view.eye.fov);
         self.parade.update(self.ground.walkers(), eye, sim.elapsed, clock, people, low, sink);
         self.river_bus.update(sink, &self.kit, [eye.x, eye.y, eye.z], clock, self.day, low);
+        riverbus::evening(&self.kit, std::array::from_fn(|i| by_sun(turn, self.day, left, |day| riverbus::brightness(day)[i])));
 
         self.reflection = Reflection::default();
         if !low {

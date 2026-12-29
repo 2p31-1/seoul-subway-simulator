@@ -1,10 +1,13 @@
 //! src/scene/far-bridges.ts
 use super::bridges::{Span, spans};
 use super::dongho_truss::{DONGHO_PIERS, dongho_truss};
+use super::evening_glow::steps;
+use super::evening_lights::Lit;
 use super::han_crossings::{HAN_SPANS, HanSpan, deck_level, deck_offset};
-use super::materials::LightMode;
+use super::materials::{LightMode, Turn, by_light, by_sun};
 use crate::course::Course;
 use crate::js;
+use crate::lines::smoothstep;
 use crate::geom::{BoxGeometry, Color, Euler, Geometry, Matrix4, Quaternion, Vector3, v3};
 use crate::material::{Mat, Material, Program, Side, Surfaces, mat};
 use crate::model::{Draw, Instance, Model, ModelId, SceneSink};
@@ -532,6 +535,35 @@ static SHAPE: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
     Arc::new(g)
 });
 
+/// 다리에 비치는 하늘과 다리의 등. 등은 가로등과 같은 때에 켜진다.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BridgeLight {
+    ambient: f64,
+    glow: f64,
+    /// 켜진 등의 몫.
+    share: f64,
+}
+impl BridgeLight {
+    /// 색은 인스턴스에 있어 달라질 때마다 다시 써야 한다. 그래서 1초쯤에 한 번 바뀌는 계단으로 준다.
+    pub fn at(lit: Lit, turn: Option<Turn>, day: LightMode, left: f64) -> Self {
+        let turn = steps(turn);
+        Self {
+            ambient: by_sun(turn, day, left, |mode| match mode {
+                LightMode::Day => 1.,
+                LightMode::Dusk => 0.42,
+                LightMode::Night => 0.078,
+            }),
+            glow: by_light(turn, day, |mode| if mode == LightMode::Night { 1.4 } else { 0.49 }),
+            share: (lit.lamps * 64.).round() / 64.,
+        }
+    }
+    /// 등 하나의 밝기. 셰이더의 가로등처럼 저마다 조금씩 늦게 켜진다. 늦는 차례는 추정이다.
+    fn lamp(&self, i: usize) -> f64 {
+        let late = (i as f64 * 0.618034).fract();
+        self.glow * smoothstep(0., 1., self.share * 3. - late * 2.)
+    }
+}
+
 /// One crossing as instances of the unit box.
 pub struct Silhouette {
     instances: Vec<Instance>,
@@ -544,19 +576,12 @@ impl Silhouette {
         let Parts { instances, day, lights, .. } = parts(span, coarse);
         Self { instances, day, lights }
     }
-    pub fn illuminate(&mut self, mode: LightMode) {
-        let night = match mode {
-            LightMode::Day => None,
-            LightMode::Dusk => Some((0.42, 0.49)),
-            LightMode::Night => Some((0.078, 1.4)),
-        };
-        for ((i, &day), &light) in self.instances.iter_mut().zip(&self.day).zip(&self.lights) {
+    pub fn illuminate(&mut self, now: &BridgeLight) {
+        for (n, ((i, &day), &light)) in self.instances.iter_mut().zip(&self.day).zip(&self.lights).enumerate() {
             let mut color = Color::of(day);
-            if let Some((ambient, glow)) = night {
-                color.multiply_scalar(ambient);
-                if light != 0 {
-                    color.add(*Color::of(light).multiply_scalar(glow));
-                }
+            color.multiply_scalar(now.ambient);
+            if light != 0 && now.share > 0. {
+                color.add(*Color::of(light).multiply_scalar(now.lamp(n)));
             }
             i.color = color.to_array().map(|v| v as f32);
         }
@@ -582,7 +607,7 @@ struct Deck {
     shape: Silhouette,
     coarse: bool,
     visible: bool,
-    mode: LightMode,
+    light: BridgeLight,
 }
 /// The silhouettes of every crossing the player is not driving over.
 pub struct FarBridges {
@@ -605,7 +630,7 @@ impl FarBridges {
         let active = HAN_SPANS.iter().map(|s| near.iter().find(|v| std::ptr::eq(v.0, s)).map(|v| v.1)).collect();
         Self { decks: HAN_SPANS.iter().map(|_| None).collect(), active }
     }
-    pub fn update(&mut self, sink: &mut dyn SceneSink, x: f64, z: f64, mode: LightMode, visible: bool, d: Option<(&Course, f64)>) {
+    pub fn update(&mut self, sink: &mut dyn SceneSink, x: f64, z: f64, light: BridgeLight, visible: bool, d: Option<(&Course, f64)>) {
         let squared = |v: f64| v * v;
         for ((s, deck), detail) in HAN_SPANS.iter().zip(&mut self.decks).zip(&self.active) {
             // The same limits as Rivers.update, including the discontinuous
@@ -629,9 +654,9 @@ impl FarBridges {
                         m.visible = true;
                         sink.set_draw_visible(m.id, 0, true);
                     }
-                    if m.mode != mode {
-                        m.mode = mode;
-                        m.shape.illuminate(mode);
+                    if m.light != light {
+                        m.light = light;
+                        m.shape.illuminate(&light);
                         sink.write_instances(m.id, 0, 0, &m.shape.instances);
                     }
                 }
@@ -640,8 +665,8 @@ impl FarBridges {
                         sink.remove(m.id);
                     }
                     let mut shape = Silhouette::new(s, coarse);
-                    shape.illuminate(mode);
-                    *deck = Some(Deck { id: sink.insert(shape.model(s)), shape, coarse, visible: true, mode });
+                    shape.illuminate(&light);
+                    *deck = Some(Deck { id: sink.insert(shape.model(s)), shape, coarse, visible: true, light });
                 }
             }
         }
@@ -650,5 +675,47 @@ impl FarBridges {
         for deck in self.decks.iter_mut().filter_map(Option::take) {
             sink.remove(deck.id);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::WEB_LOOK;
+    use crate::scene::materials::daylight_left;
+
+    /// 낮과 한밤의 색은 전과 같고, 등은 가로등이 켜지기 전에는 꺼져 있으며 빛은 뛰지 않는다.
+    #[test]
+    fn lamps_of_far_bridges_wait_for_the_street_lamps() {
+        if WEB_LOOK {
+            return;
+        }
+        let mut shape = Silhouette::new(&HAN_SPANS[0], true);
+        let mut shown = |l: BridgeLight| {
+            shape.illuminate(&l);
+            shape.instances.iter().map(|i| i.color.map(f64::from)).collect::<Vec<_>>()
+        };
+        let lit = |sun: f64, turn, day| BridgeLight::at(Lit::at(sun), turn, day, daylight_left(sun));
+        let (noon, night) = (shown(lit(40., None, LightMode::Day)), shown(lit(-30., None, LightMode::Night)));
+        let evening = [6.4, 5., 0., -1.3].map(|sun| shown(lit(sun, None, LightMode::Dusk)));
+        let (day, lights) = (&shape.day, &shape.lights);
+        let near = |a: f64, b: f64| js::abs(a - b) < 1e-6;
+        for (n, (&day, &light)) in day.iter().zip(lights).enumerate() {
+            let (day, light) = (Color::of(day).to_array(), if light == 0 { [0.; 3] } else { Color::of(light).to_array() });
+            for k in 0..3 {
+                assert!(near(noon[n][k], day[k]) && near(night[n][k], 0.078 * day[k] + 1.4 * light[k]), "{n}");
+                // 등이 켜지기 전에는 모든 면이 같은 몫으로 어두워진다.
+                for (now, sun) in evening.iter().zip([6.4, 5., 0., -1.3]) {
+                    let left = daylight_left(sun);
+                    assert!(near(now[n][k], day[k] * (0.42 + 0.58 * left)), "{n} {sun}");
+                }
+            }
+        }
+        assert!(lights.iter().any(|l| *l != 0));
+        // 켜지는 동안에는 등마다 다르고, 다 켜지면 같다.
+        let half = lit(-1.5, None, LightMode::Dusk);
+        assert!(half.lamp(0) > half.lamp(1) && half.lamp(0) <= half.glow);
+        let all = lit(-2., None, LightMode::Dusk);
+        assert!((0..200).all(|i| near(all.lamp(i), 0.49)));
     }
 }

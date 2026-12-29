@@ -1,4 +1,5 @@
 //! src/scene. One file per web module, named in snake case.
+pub mod evening_glow;
 pub mod evening_lights;
 pub mod exit_seen;
 pub mod exit_shape;

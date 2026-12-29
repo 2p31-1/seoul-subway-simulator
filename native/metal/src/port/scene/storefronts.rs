@@ -5,6 +5,7 @@ use crate::operators;
 use crate::js;
 use crate::material::{mat, Blending, Mat, Material, Surfaces};
 use crate::model::Draw;
+use crate::scene::evening_glow::{Glow, follow};
 use crate::scene::geometry::{random, Batch};
 use crate::scene::land::Land;
 use crate::scene::materials::LightMode;
@@ -257,11 +258,27 @@ fn graphics(c: &Pen) {
         label(x + 69., 990., 24., css("#223341"), ["행사 상품", "이달의 추천", "갓 내린 커피", "접수 가능"][i], 118.);
     }
 }
+/// How bright a convenience store is inside and on its signs.
+pub(super) fn store_light(mode: LightMode) -> f64 {
+    match mode {
+        LightMode::Night => 1.38,
+        LightMode::Dusk => 0.96,
+        LightMode::Day => 0.31,
+    }
+}
+/// 문 앞 바닥의 불빛. 낮에는 없다.
+pub(super) fn entrance_pool(mode: LightMode) -> f64 {
+    match mode {
+        LightMode::Night => 0.34,
+        LightMode::Dusk => 0.14,
+        LightMode::Day => 0.,
+    }
+}
 fn material(kit: &Surfaces, mode: LightMode) -> Mat {
-    let (name, emissive_intensity) = match mode {
-        LightMode::Night => ("Convenience stores night", 1.38),
-        LightMode::Dusk => ("Convenience stores dusk", 0.96),
-        LightMode::Day => ("Convenience stores day", 0.31),
+    let name = match mode {
+        LightMode::Night => "Convenience stores night",
+        LightMode::Dusk => "Convenience stores dusk",
+        LightMode::Day => "Convenience stores day",
     };
     let key = mat(name);
     if kit.has(key) {
@@ -269,15 +286,15 @@ fn material(kit: &Surfaces, mode: LightMode) -> Mat {
     }
     let map = kit.memo.get(|| Sheet(Arc::new(canvas_map(1024., 1024., |c, _, _| graphics(c))))).0.clone();
     let lit = Material { map: Some(map.clone()), roughness: 0.62, emissive_map: Some(map), ..Material::standard() };
-    kit.set(name, Material { emissive: color(0xffffff), emissive_intensity, ..lit })
+    follow(kit, kit.set(name, Material { emissive: color(0xffffff), emissive_intensity: store_light(mode), ..lit }), Glow::Store)
 }
 /// The pool of light in front of a door after dark, shared by its module.
-pub(super) fn glow(kit: &Surfaces, name: &str, opacity: f64) -> Mat {
+pub(super) fn glow(kit: &Surfaces, name: &str, opacity: f64, kind: Glow) -> Mat {
     let key = mat(name);
     if !kit.has(key) {
         let map = kit.material(Mat::SHADOW).map.clone();
         let glow = Material { map, transparent: true, opacity, ..Material::basic() };
-        kit.set(name, Material { blending: Blending::Additive, depth_write: false, ..glow });
+        follow(kit, kit.set(name, Material { blending: Blending::Additive, depth_write: false, ..glow }), kind);
     }
     key
 }
@@ -443,9 +460,8 @@ impl Storefronts {
             );
         }
         if mode != LightMode::Day {
-            let (name, opacity) =
-                if mode == LightMode::Night { ("Shop entrance night", 0.34) } else { ("Shop entrance dusk", 0.14) };
-            let key = glow(&b.kit, name, opacity);
+            let name = if mode == LightMode::Night { "Shop entrance night" } else { "Shop entrance dusk" };
+            let key = glow(&b.kit, name, entrance_pool(mode), Glow::StorePool);
             // Sample the visible terrain, not the height at the building's centre.
             let ground = |u: f64, v: f64| pavement(land, ax(u, v), az(u, v));
             let sx = ground(w * 0.5, 1.8) - ground(-w * 0.5, 1.8);

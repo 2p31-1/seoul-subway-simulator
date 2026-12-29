@@ -3,11 +3,12 @@
 //! Walls, windows and roofs for named buildings beside the line. Plans are in
 //! metres of the common map, heights above the local ground. A window costs
 //! two triangles.
+use super::super::evening_glow::kindled;
 use super::super::geometry::Batch;
 use super::super::materials::LightMode;
 use crate::geom::{Vector2, Vector3, triangulate_shape};
 use crate::js::{self, PI};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 
 /// `[x, z]` on the map.
 pub type Spot = [f64; 2];
@@ -117,9 +118,11 @@ impl Pen<'_> {
     /// are lit when it is not day.
     pub fn pane_out(&self, [a, z]: [Spot; 2], [from, to]: [f64; 2], tall: [f64; 2], color: u32, seed: f64, out: f64) {
         let on = |u: f64| [a[0] + (z[0] - a[0]) * u, a[1] + (z[1] - a[1]) * u];
-        let share = if self.mode == LightMode::Night { 0.34 } else { 0.22 };
+        // 저녁에 켜질 창은 밤에 켜져 있는 창과 같다. 켜지는 때는 재질이 정한다.
+        let share = if WEB_LOOK && self.mode == LightMode::Dusk { 0.22 } else { 0.34 };
         let lit = self.mode != LightMode::Day && hash([from, tall[0], seed]) < share;
-        let (key, color) = if lit { (Mat::LIGHT, 0xffdca6) } else { (Mat::PAINT, color) };
+        let off = (Mat::PAINT, color);
+        let (key, color) = if lit { kindled(&self.b.kit, self.mode, off, (Mat::LIGHT, 0xffdca6)) } else { off };
         self.sheet(key, [on(from), on(to)], tall, color, out);
     }
 }

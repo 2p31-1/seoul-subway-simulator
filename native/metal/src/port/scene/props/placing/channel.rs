@@ -11,9 +11,10 @@ use super::*;
 use crate::geom::{Geometry, Has, Vector2, Vertex, color, triangulate_shape, v2};
 use crate::material::{Mat, Material, Surfaces, mat};
 use crate::operators;
+use crate::scene::evening_glow::{Glow, follow};
 use crate::scene::materials::LightMode;
 use crate::scene::shop_map::ShopKind;
-use crate::scene::shopfronts::{Front, SERIF_DROP};
+use crate::scene::shopfronts::{Front, SERIF_DROP, sign_light};
 use seoul_canvas::ffi::{CGPathApply, CGPathCreateCopyByStrokingPath, Cf, Element, Ref};
 use seoul_canvas::font::{Spec, primary, words};
 use seoul_canvas::surface::outline;
@@ -254,17 +255,18 @@ fn letters(s: &Front, size: [f64; 2]) -> Option<Arc<Letters>> {
 
 /// As bright as the sheet of the flat signs (`finish` in shopfronts.rs).
 fn lit(kit: &Surfaces, ink: u32, mode: LightMode) -> Mat {
-    let (light, emissive_intensity) = match mode {
-        LightMode::Night => ("night", 1.19),
-        LightMode::Dusk => ("dusk", 0.73),
-        LightMode::Day => ("day", 0.2),
+    let light = match mode {
+        LightMode::Night => "night",
+        LightMode::Dusk => "dusk",
+        LightMode::Day => "day",
     };
     let name = format!("Raised letters {ink:06x} {light}");
     let key = mat(&name);
     if kit.has(key) {
         return key;
     }
-    kit.set(&name, Material { color: color(ink), emissive: color(ink), emissive_intensity, roughness: 0.56, ..Material::standard() })
+    let paint = Material { color: color(ink), emissive: color(ink), roughness: 0.56, ..Material::standard() };
+    follow(kit, kit.set(&name, Material { emissive_intensity: sign_light(mode), ..paint }), Glow::Sign)
 }
 fn darker(ink: u32) -> u32 {
     [16, 8, 0].into_iter().fold(0, |c, k| c | ((f64::from(ink >> k & 255) * SIDE) as u32) << k)

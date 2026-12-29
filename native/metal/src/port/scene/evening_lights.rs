@@ -4,11 +4,13 @@
 //! (`render/web/shaders/look.rs`) 장면을 다시 짓지 않는다. 켜지는 높이와 폭은 모두 추정이다.
 use super::cheongdam::cheongdam_lighting;
 use super::distant_city::BLOCKS;
+use super::evening_glow;
 use super::korean_stalls::COUNTERS;
 use super::materials::{LightMode, Turn, by_light, by_sun};
 use super::seoul_facades::{EVENING_FACADES, window_light};
 use super::seoul_icons::{ICONS, icon_night};
-use super::street_finish::{LED, POOLS, lamp_level, lamp_off, pool_level};
+use super::stair_pit::{self, stairwell_level, stairwell_lighting};
+use super::street_finish::{HEADLAMPS, LED, PANELS, POOLS, lamp_level, lamp_off, pool_level, sign_glow};
 use crate::geom::rgb;
 use crate::lines::{mix, smoothstep};
 use crate::material::{Mat, Param, Surfaces, WEB_LOOK};
@@ -70,6 +72,21 @@ pub fn light(kit: &Surfaces, lit: Lit, turn: Option<Turn>, day: LightMode, left:
     set(kit, ICONS, "windowDark", dark);
     set(kit, ICONS, "iconNight", by_sun(turn, day, left, icon_night));
 
+    evening_glow::light(kit, lit, turn, day, left);
+    // 길가의 표지판과 지하 출구의 계단. 자동차 앞의 불빛은 낮의 0에서 시작한다.
+    let soft = evening_glow::steps(turn);
+    let plates = by_sun(soft, day, left, |mode| sign_glow(mode, false));
+    if kit.has(PANELS) && kit.material(PANELS).emissive_intensity != plates {
+        kit.edit(PANELS, false, |m| m.emissive_intensity = plates);
+    }
+    if kit.has(stair_pit::LAMPS) {
+        stairwell_lighting(kit, by_sun(soft, day, left, stairwell_level));
+    }
+    let beams = by_sun(soft, day, left, |mode| if mode == LightMode::Day { 0. } else { pool_level(mode) }) * (1. + 0.32 * rain.min(1.));
+    if kit.has(HEADLAMPS) && kit.material(HEADLAMPS).opacity != beams {
+        kit.edit(HEADLAMPS, false, |m| m.opacity = beams);
+    }
+
     // 켜지는 동안 재질의 색은 모든 등의 평균이고, 등마다의 차이는 `lampTurn`이 준다. 청담대교의 조명이 이 색을 읽는다.
     let (off, on, share) = (by_sun(turn, day, left, lamp_off), level(lamp_level), lit.lamps);
     let turning = share > 0. && share < 1.;
@@ -105,7 +122,7 @@ mod tests {
     use crate::js;
     use crate::scene::materials::{lighting_mode, sun_height, turning};
     use crate::scene::seoul_facades::seoul_facade;
-    use crate::scene::street_finish::{HEADLAMPS, street_lighting, street_materials};
+    use crate::scene::street_finish::{street_lighting, street_materials};
 
     fn near(a: f64, b: f64) -> bool {
         js::abs(a - b) < 1e-9

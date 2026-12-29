@@ -1,5 +1,6 @@
 //! `src/scene/seoul-landmarks.ts`: the buildings of Seoul that are known by
 //! shape, and the rules for which of them stay visible from afar.
+use super::evening_glow::kindled;
 use super::geometry::{Batch, PI, UNITS};
 use super::hanyang_seoul::on_hanyang_hill;
 use super::land::Surface;
@@ -214,6 +215,11 @@ pub fn noryangjin_market(b: &Batch, ground: f64, mode: LightMode) {
         b.block(key, p.x, p.y, p.z, w, rise, d, color, yaw);
     };
     let slab = |u: f64, v: f64, h: f64, w: f64, d: f64, rise: f64, color: u32| part(u, v, h, w, d, rise, color, Mat::BASE);
+    // 꺼진 색과 켜진 색.
+    let lamp = |u: f64, v: f64, h: f64, w: f64, d: f64, rise: f64, [off, on]: [u32; 2]| {
+        let (key, color) = kindled(&b.kit, mode, (Mat::BASE, off), (Mat::LIGHT, on));
+        part(u, v, h, w, d, rise, color, key);
+    };
     let (white, slate) = (0xe0e1dc, 0x35464e);
     let rim = |a: f64, y: f64, end: f64, top: f64, v: f64, depth: f64| {
         let q = *Quaternion::default().set_from_euler(Euler::ordered(0., yaw, js::atan2(top - y, end - a), Order::YXZ));
@@ -243,7 +249,7 @@ pub fn noryangjin_market(b: &Batch, ground: f64, mode: LightMode) {
                 j += 8.;
             }
             if !day {
-                part(u, z, 15.8, w, 0.26, 0.18, 0xffe0a6, Mat::LIGHT);
+                lamp(u, z, 15.8, w, 0.26, 0.18, [slate, 0xffe0a6]);
             }
         }
     }
@@ -273,7 +279,7 @@ pub fn noryangjin_market(b: &Batch, ground: f64, mode: LightMode) {
         }
         slab(u, 17.23, 13.6, 7.3, 0.33, 0.59, 0x738089);
         if !day && i % 3 != 0 {
-            part(u, 16.99, 5.35, 4.81, 0.11, 0.19, 0xffdba6, Mat::LIGHT);
+            lamp(u, 16.99, 5.35, 4.81, 0.11, 0.19, [slate, 0xffdba6]);
         }
     }
     let sign = market_lettering(b);
@@ -298,8 +304,12 @@ pub fn noryangjin_market(b: &Batch, ground: f64, mode: LightMode) {
                     if y + 0.7 >= h {
                         continue;
                     }
-                    let lit = !day && (j * 7 + k * 5) % 6 == 0;
-                    part(u(x + 1.65), z + f * 0.13, y, 1.71, 0.26, 1.29, if lit { 0xffdfac } else { 0x273e4d }, if lit { Mat::LIGHT } else { Mat::BASE });
+                    let place = (u(x + 1.65), z + f * 0.13);
+                    if (j * 7 + k * 5) % 6 == 0 {
+                        lamp(place.0, place.1, y, 1.71, 0.26, 1.29, [0x273e4d, 0xffdfac]);
+                    } else {
+                        slab(place.0, place.1, y, 1.71, 0.26, 1.29, 0x273e4d);
+                    }
                 }
             }
         }
@@ -328,7 +338,7 @@ pub fn noryangjin_market(b: &Batch, ground: f64, mode: LightMode) {
                 slab(u(-0.53), z + dx, 13.8, 0.14, 0.12, 2.67, white);
             }
             if !day && i % 2 != 0 {
-                part(u(-0.52), z, 14.34, 0.14, 5.77, 0.34, 0xc5dbde, Mat::LIGHT);
+                lamp(u(-0.52), z, 14.34, 0.14, 5.77, 0.34, [0x526b77, 0xc5dbde]);
             }
         }
         let tilt = js::atan2(4.5, top - 20.45);
@@ -348,18 +358,12 @@ pub fn noryangjin_market(b: &Batch, ground: f64, mode: LightMode) {
 pub fn office_crown(b: &Batch, row: &SeoulBlock, base: f64, mode: LightMode) {
     let SeoulBlock { x, z, w, l, yaw, h: height, .. } = *row;
     let Some(kind) = tower_type(x, z) else { return };
-    let day = mode == LightMode::Day;
-    let (edge, lit) = (finish(&b.kit, false), finish(&b.kit, !day));
+    let edge = finish(&b.kit, false);
     let top = base + height;
     let parc = kind == Tower::Parc;
     let trim = if parc { 0xbb3c32 } else { 0x95acba };
-    let lamp = if day {
-        trim
-    } else if parc {
-        0xfd6b46
-    } else {
-        0xb7d8f4
-    };
+    let shining = |off: u32, on: u32| kindled(&b.kit, mode, (edge, off), (finish(&b.kit, true), on));
+    let (lit, lamp) = shining(trim, if parc { 0xfd6b46 } else { 0xb7d8f4 });
     if let Some(ring) = &row.outline {
         for i in (0..ring.len()).step_by(2) {
             let (a, d) = (x + ring[i], z + ring[i + 1]);
@@ -385,7 +389,8 @@ pub fn office_crown(b: &Batch, row: &SeoulBlock, base: f64, mode: LightMode) {
         for sign in [-1., 1.] {
             let (a, d) = (x + sign * js::cos(angle) * 8., z - sign * js::sin(angle) * 8.);
             b.block(edge, a, top + 6.3, d, 1., 5., 1., 0x5b6373, 0.);
-            b.block(lit, a, top + 9., d, 1.36, 1.3, 1.36, 0xff4541, 0.);
+            let (beacon, red) = shining(0xff4541, 0xff4541);
+            b.block(beacon, a, top + 9., d, 1.36, 1.3, 1.36, red, 0.);
         }
         let m = *Matrix4::new().make_scale(15., 1.8, 15.).set_position(x, top + 5., z);
         b.add(&PAD, edge, &m, 0x7d8b96);

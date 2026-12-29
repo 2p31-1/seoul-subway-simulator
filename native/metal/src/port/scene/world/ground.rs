@@ -403,6 +403,20 @@ fn in_order(streets: &HashMap<Cell, Street>) -> impl Iterator<Item = &Street> {
     tiles.sort_by_key(|t| t.serial);
     tiles.into_iter()
 }
+/// How bright the lights of the towns on the distant land are.
+pub fn town_level(mode: LightMode) -> f64 {
+    match mode {
+        LightMode::Night => 0.012,
+        LightMode::Dusk => 0.006,
+        LightMode::Day => 0.,
+    }
+}
+pub fn town_light(kit: &Surfaces, light: f64) {
+    // 같은 값은 다시 쓰지 않는다.
+    if !kit.has(FAR) || !kit.material(FAR).params.contains(&("townLight", light.into())) {
+        kit.edit(FAR, false, |m| m.set_param("townLight", light));
+    }
+}
 /// The viewer and the settings the ground depends on.
 #[derive(Clone, Copy)]
 pub struct GroundView {
@@ -544,12 +558,7 @@ impl GroundStream {
         if self.light != Some(mode) {
             self.light = Some(mode);
             corridor_light(kit, corridor_level(mode));
-            let lights = match mode {
-                LightMode::Night => 0.012,
-                LightMode::Dusk => 0.006,
-                LightMode::Day => 0.,
-            };
-            kit.edit(FAR, false, |m| m.set_param("townLight", lights));
+            town_light(kit, town_level(mode));
         }
         let distant = active && clear;
         if distant {

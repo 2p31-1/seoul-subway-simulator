@@ -5,6 +5,7 @@ use crate::operators;
 use crate::js;
 use crate::material::{Mat, Material, WEB_LOOK};
 use crate::model::Draw;
+use crate::scene::evening_glow::{Glow, follow, strip};
 use crate::scene::geometry::Batch;
 use crate::scene::props::placing::{self, Wall};
 use crate::scene::korean_cafes::{self, CafeFronts};
@@ -750,16 +751,8 @@ impl Shopfronts {
         } else {
             box_(0., 0.48, head - 0.061, w, 0.98, 0.12, frame, Mat::BASE);
         }
-        box_(
-            0.,
-            0.63,
-            head - 0.25,
-            w * 0.84,
-            0.09,
-            0.04,
-            if mode == LightMode::Day { 0xb8b8ae } else { 0xffeec5 },
-            Mat::LIGHT,
-        );
+        let (tube, tone) = strip(&b.kit, mode, 0xb8b8ae, 0xffeec5);
+        box_(0., 0.63, head - 0.25, w * 0.84, 0.09, 0.04, tone, tube);
     }
     fn sheet(&self) -> Sheet {
         // Upper floors have no interior, so two sets of signs share one cell.
@@ -811,11 +804,7 @@ impl Shopfronts {
         }
         let map = canvas_map(width, height, |c, _, _| self.draw(c, &origins));
         let map = Arc::new(map);
-        let emissive_intensity = match self.mode {
-            Some(LightMode::Night) => 1.19,
-            Some(LightMode::Dusk) => 0.73,
-            _ => 0.2,
-        };
+        let emissive_intensity = sign_light(self.mode.unwrap_or(LightMode::Day));
         // Each tile has its own sheet, released with the tile.
         let name = format!("Seoul shop signs {}", map.id);
         let lit = Material { map: Some(map.clone()), roughness: 0.56, emissive_map: Some(map), ..Material::standard() };
@@ -824,10 +813,19 @@ impl Shopfronts {
             &name,
             Material { name: "Seoul shop signs".into(), emissive: color(0xffffff), emissive_intensity, ..lit },
         );
+        follow(&b.kit, key, Glow::Sign);
         b.push(Draw::new(g.compute_vertex_normals().bound(), key));
         self.tenants.clear();
         self.blades.clear();
         self.uv.clear();
+    }
+}
+/// How bright the signs are, flat or raised.
+pub(super) fn sign_light(mode: LightMode) -> f64 {
+    match mode {
+        LightMode::Night => 1.19,
+        LightMode::Dusk => 0.73,
+        LightMode::Day => 0.2,
     }
 }
 /// A material outside the shared table of the web: it keeps its own name and

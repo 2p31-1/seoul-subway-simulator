@@ -908,17 +908,29 @@ pub struct Frame {
     pub boats: Vec<Boat>,
     sailings: Vec<Sailing>,
 }
+/// Lights, signs and foam.
+pub fn brightness(mode: LightMode) -> [f64; 3] {
+    match mode {
+        LightMode::Night => [1.45, 1.42, 0.135],
+        LightMode::Dusk => [1.2, 1., 0.64],
+        LightMode::Day => [0.86, 1., 1.],
+    }
+}
+/// 때와 때 사이의 밝기. 때가 바뀌면 `RiverBus::update`가 다시 쓰므로 그 다음에 부른다.
+pub fn evening(kit: &Surfaces, levels: [f64; 3]) {
+    for (key, v) in [LIGHTS, SIGNS, FOAM].into_iter().zip(levels) {
+        if kit.has(key) && kit.material(key).color != rgb(v, v, v) {
+            kit.edit(key, false, |m| m.color = rgb(v, v, v));
+        }
+    }
+}
 impl Frame {
     /// Refills the frame. False when the river is out of sight.
     pub fn update(&mut self, [x, y, z]: Point, clock: f64, mode: LightMode, low: bool) -> bool {
         if !(y > 2. && x > -14800. && x < 12600. && z > -4100. && z < 9880.) {
             return false;
         }
-        (self.lights, self.signs, self.foam) = match mode {
-            LightMode::Night => (1.45, 1.42, 0.135),
-            LightMode::Dusk => (1.2, 1., 0.64),
-            LightMode::Day => (0.86, 1., 1.),
-        };
+        [self.lights, self.signs, self.foam] = brightness(mode);
         let squared = |u: f64, v: f64| (x - u) * (x - u) + (z - v) * (z - v);
         let range: f64 = if low { 2100. } else { 3200. };
         self.terminals = std::array::from_fn(|id| squared(PIERS[id].x, PIERS[id].z) < range * range);

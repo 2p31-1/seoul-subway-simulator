@@ -5,6 +5,7 @@ use crate::operators;
 use crate::js;
 use crate::material::{Mat, Material};
 use crate::model::Draw;
+use crate::scene::evening_glow::{Glow, follow};
 use crate::scene::geometry::{Batch, random};
 use crate::scene::land::Land;
 use crate::scene::materials::LightMode;
@@ -297,6 +298,23 @@ pub struct CafeFronts {
     geometry: Geometry,
     /// V in pixels of the sheet, whose height is known at the end.
     v: Vec<f64>,
+    mode: Option<LightMode>,
+}
+/// How bright the signs and the rooms behind the glass are.
+pub(super) fn cafe_light(mode: LightMode) -> f64 {
+    match mode {
+        LightMode::Night => 1.49,
+        LightMode::Dusk => 1.15,
+        LightMode::Day => 0.86,
+    }
+}
+/// 문 앞 바닥의 불빛. 낮에는 없다.
+pub(super) fn cafe_pool(mode: LightMode) -> f64 {
+    match mode {
+        LightMode::Night => 0.28,
+        LightMode::Dusk => 0.12,
+        LightMode::Day => 0.,
+    }
 }
 impl CafeFronts {
     pub fn add(&mut self, b: &Batch, s: &Site, ceiling: f64, land: &dyn Land, mode: LightMode) -> bool {
@@ -383,11 +401,9 @@ impl CafeFronts {
                 indices.extend([start, start + 1, start + 2, start + 1, start + 3, start + 2]);
             }
         };
-        let light = match mode {
-            LightMode::Night => 1.49,
-            LightMode::Dusk => 1.15,
-            LightMode::Day => 0.86,
-        };
+        // 때마다의 밝기는 재질이 갖고, 정점에는 면마다의 차이만 남긴다.
+        let light = 1.;
+        self.mode = Some(mode);
         let depth = y - low + 0.1;
         box_(Mat::BASE, 0., 0.734, -depth * 0.5, w, 1.476, depth, 0x98978e);
         box_(Mat::BASE, 0., 0.5, 0.035, w, 1., 0.07, 0xbeb1a2);
@@ -546,9 +562,8 @@ impl CafeFronts {
             );
         }
         if mode != LightMode::Day && b.kit.has(Mat::SHADOW) {
-            let (name, opacity) =
-                if mode == LightMode::Night { ("Cafe glow night", 0.28) } else { ("Cafe glow dusk", 0.12) };
-            let key = glow(&b.kit, name, opacity);
+            let name = if mode == LightMode::Night { "Cafe glow night" } else { "Cafe glow dusk" };
+            let key = glow(&b.kit, name, cafe_pool(mode), Glow::CafePool);
             let grade = |u: f64, v: f64| pavement(land, ax(u, v), az(u, v));
             let floor = *Matrix4::new().set([
                 dx * w,
@@ -593,7 +608,9 @@ impl CafeFronts {
         // keeping a one-tenant tile to 512 × 320 pixels, including the interior.
         let map = Arc::new(canvas_map(SHEET_WIDTH * SCALE, height * SCALE, |c, _, _| self.draw(c)));
         let name = format!("Korean café signs and interiors {}", map.id);
-        let key = own_material(b, &name, Material { map: Some(map), vertex_colors: true, ..Material::basic() });
+        let light = self.mode.map_or(1., cafe_light);
+        let key = own_material(b, &name, Material { map: Some(map), color: rgb(light, light, light), vertex_colors: true, ..Material::basic() });
+        follow(&b.kit, key, Glow::Cafe);
         b.push(Draw::new(g.bound(), key));
         self.rows.clear();
     }

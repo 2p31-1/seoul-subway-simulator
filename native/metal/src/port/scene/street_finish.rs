@@ -441,7 +441,7 @@ pub fn street_materials(kit: &Surfaces) {
 /// and no lamp of the street reaches them in the scene, so after dark this
 /// stands for what falls on them: half of what `POOLS` adds to pavers that
 /// return four tenths, est. Headlamps of the train come on top of it.
-fn sign_glow(mode: LightMode, web: bool) -> f64 {
+pub(super) fn sign_glow(mode: LightMode, web: bool) -> f64 {
     match mode {
         LightMode::Night if web => 0.38,
         LightMode::Dusk if web => 0.26,
@@ -480,11 +480,6 @@ pub fn pool_level(mode: LightMode) -> f64 {
 }
 /// `rain` is 1 at the usual strength and 2 at the most.
 pub fn street_lighting(kit: &Surfaces, mode: LightMode, rain: f64) {
-    let by = |night: f64, dusk: f64, day: f64| match mode {
-        LightMode::Night => night,
-        LightMode::Dusk => dusk,
-        LightMode::Day => day,
-    };
     wet_roads(kit, rain, road_sky(mode));
     if kit.has(LED) {
         let k = if mode == LightMode::Day { lamp_off(mode) } else { lamp_level(mode) };
@@ -505,7 +500,7 @@ pub fn street_lighting(kit: &Surfaces, mode: LightMode, rain: f64) {
         kit.edit(PANELS, false, |m| m.emissive_intensity = sign_glow(mode, WEB_LOOK));
     }
     cheongdam_lighting(kit);
-    super::stair_pit::stairwell_lighting(kit, by(2.6, 1.6, 1.));
+    super::stair_pit::stairwell_lighting(kit, super::stair_pit::stairwell_level(mode));
 }
 /// The light of lamps on the ground. The material belongs to the route's surface kit.
 pub fn road_light_material(kit: &Surfaces) -> Mat {
