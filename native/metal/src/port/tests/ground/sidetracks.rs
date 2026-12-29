@@ -6,6 +6,8 @@ use seoul_port::model::Model;
 use seoul_port::scene::daebang::underpass_roof;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::{Land, SideTrack, Surface};
+use seoul_port::scene::sidetrack_support::forks_level;
+use seoul_port::scene::siding_forks::{Place, fork_at};
 use seoul_port::scene::way::{gap_at, side_roads};
 use seoul_port::scene::wayside::cross_section;
 use std::collections::{HashMap, HashSet};
@@ -23,10 +25,16 @@ fn middle(m: &Columns) -> [i64; 2] {
     [0, 2].map(|k| (m[3][k] * 50.).round() as i64)
 }
 
+/// 레일 한 가닥의 끝: 방향, 선로의 가운데가 놓인 쪽, 높이.
+struct RailEnd {
+    way: [f64; 2],
+    side: f64,
+    y: f64,
+}
 #[test]
 fn side_tracks_lie_on_the_ground_and_join() {
     let kit: Arc<Surfaces> = Surfaces::open();
-    let (mut failed, mut looked) = (vec![], [0_usize; 2]);
+    let (mut failed, mut looked, mut first) = (vec![], [0_usize; 2], [0_usize; 2]);
     for key in lines(&["K1", "Kc", "Kf"]) {
         for dir in [1., -1.] {
             let (c, land) = land(&key, dir);
@@ -42,12 +50,18 @@ fn side_tracks_lie_on_the_ground_and_join() {
                 }
             }
             let (mut beds, mut spans, mut floating, mut joined, mut widest) = (0, 0, vec![], 0, (0f64, [0; 2]));
-            // The level of the rails at each end of a track, by its place.
-            let mut ends: HashMap<[i64; 2], Vec<f64>> = HashMap::new();
+            // The level of the rails at each end of a track, by its place. 지도의 마디에 닿는 끝은 그 마디에 모은다.
+            // 갈라진 두 선로가 옆으로 겹치는 자리는 같은 마디가 아니므로 아래에서 따로 본다.
+            let mut ends: HashMap<[i64; 2], Vec<RailEnd>> = HashMap::new();
+            // 그려진 칸의 두 끝에서 받침의 높이.
+            let mut drawn: HashMap<[u64; 2], f64> = HashMap::new();
             for cell in cells {
                 let over = land.over_roads(cell);
                 // 짧은 다리는 바닥판과 보로 받치고 땅에 닿지 않는다.
                 let decks = land.siding_bridges(cell);
+                let tracks = land.background_tracks(cell);
+                let nodes: Vec<[f64; 2]> = tracks.iter().chain(&decks).flat_map(|t| [[t.x, t.z], [t.u, t.v]]).collect();
+                drawn.extend(tracks.iter().flat_map(|t| [([t.x, t.z], t.y), ([t.u, t.v], t.h)]).map(|(at, y)| (at.map(f64::to_bits), y)));
                 let b = Batch::new(&c, &kit, "");
                 land.sidetracks(&b, cell);
                 let model = b.finish();
@@ -85,18 +99,26 @@ fn side_tracks_lie_on_the_ground_and_join() {
                 let rail = |m: &Columns| [m[0], m[1]].iter().all(|v| (long(*v) - 1.).abs() < 1e-4);
                 for [_, _, along, at] in placed(&model, Mat::CHROME).into_iter().filter(rail) {
                     let share = 0.5 * (1. - 0.04 / long(along));
-                    let normal = [along[2], -along[0]].map(|v| v / along[0].hypot(along[2]));
+                    let way = [along[0], along[2]].map(|v| v / along[0].hypot(along[2]));
                     for sign in [-share, share] {
                         let q: [f64; 3] = std::array::from_fn(|k| at[k] + sign * along[k]);
                         // Both rails of a pair meet at the mapped node.
                         for side in [-0.751, 0.751] {
-                            let node = [q[0] + normal[0] * side, q[2] + normal[1] * side].map(|v| (v * 50.).round() as i64);
-                            ends.entry(node).or_default().push(q[1]);
+                            let middle = [q[0] + way[1] * side, q[2] - way[0] * side];
+                            let near = nodes.iter().map(|n| ((n[0] - middle[0]).hypot(n[1] - middle[1]), *n)).min_by(|a, b| a.0.total_cmp(&b.0));
+                            let place = near.filter(|n| n.0 < 0.1).map_or(middle, |n| n.1);
+                            ends.entry(place.map(|v| (v * 50.).round() as i64)).or_default().push(RailEnd { way, side, y: q[1] });
                         }
                     }
                 }
             }
-            for (node, levels) in ends.iter().filter(|(_, l)| l.len() >= 4) {
+            for (node, all) in &ends {
+                // 옆 선로의 레일 하나가 우연히 여기를 가운데로 삼을 수 있다. 나란한 짝이 맞은편에 있는 레일만 이 선로의 것이다.
+                let paired = |e: &&RailEnd| all.iter().any(|o| o.side != e.side && (o.way[0] * e.way[1] - o.way[1] * e.way[0]).abs() < 0.005);
+                let levels: Vec<f64> = all.iter().filter(paired).map(|e| e.y).collect();
+                if levels.len() < 4 {
+                    continue;
+                }
                 let (low, high) = levels.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), y| (a.min(*y), b.max(*y)));
                 joined += 1;
                 if high - low > widest.0 {
@@ -107,14 +129,42 @@ fn side_tracks_lie_on_the_ground_and_join() {
             for (at, gap) in floating.iter().take(5) {
                 println!("  {at:?} {gap:.2} m");
             }
+            // 한 마디에서 갈라진 두 선로는 크로싱까지 같은 높이에 있다. 두 갈래가 모두 그려진 자리만 본다.
+            let (mut forks, mut even, mut apart, mut kept) = (0, 0, (0f64, [0.; 2]), (0, 0f64));
+            for node in drawn.keys().map(|k| k.map(f64::from_bits)) {
+                let Some(fork) = fork_at(&land.data.yards, node) else { continue };
+                forks += 1;
+                let level = |Place { ends: [p, q], t }: Place| {
+                    let [y, h] = [p, q].map(|at| drawn.get(&at.map(f64::to_bits)).copied());
+                    Some(y? + (h? - y?) * t)
+                };
+                let steps = fork.level_places().into_iter().filter_map(|[p, q]| Some((level(p)? - level(q)?).abs()));
+                let Some(step) = steps.reduce(f64::max) else { continue };
+                if !forks_level(&c, node[0], node[1]) {
+                    kept = (kept.0 + 1, kept.1.max(step));
+                    continue;
+                }
+                even += 1;
+                if step > apart.0 {
+                    apart = (step, node);
+                }
+            }
+            println!(
+                "{key} {dir}: 분기기 {forks}곳, 맞춘 {even}곳의 크로싱까지 높이 차 최대 {:.3} m {:.0?}, 맞추지 않는 {}곳 {:.3} m",
+                apart.0, apart.1, kept.0, kept.1
+            );
+            if key.starts_with("K1") {
+                first = [first[0] + 1, first[1] + even];
+            }
             looked[0] += beds;
             looked[1] += joined;
-            if !floating.is_empty() || widest.0 > 0.02 {
+            if !floating.is_empty() || widest.0 > 0.02 || apart.0 > 0.02 {
                 failed.push(format!("{key} {dir}"));
             }
         }
     }
     assert!(looked.iter().all(|n| *n > 0), "본 측선 칸과 이음: {looked:?}");
+    assert!(first[0] == 0 || first[1] > 0, "1호선에서 본 분기기가 없음");
     assert!(failed.is_empty(), "{failed:?}");
 }
 

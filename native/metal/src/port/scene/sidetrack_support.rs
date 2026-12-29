@@ -6,6 +6,7 @@ use super::geumjeong::gyeongbu_rail;
 use super::land::{Surface, Yards};
 use super::other_lines::partners;
 use super::pits::platforms;
+use super::siding_forks::{Place, fork_at};
 use super::split_side::split_aprons;
 use super::way::{gap_at, side_roads};
 use super::wide_yards::four_aprons;
@@ -243,9 +244,23 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
     if c.line.code == "Kc" {
         yongsan_level(ground, c, &mut nodes);
     }
-    // Carry high points out along the rails, raising only the lower end
-    // of a steep segment. 8% is a scenery limit, not a surveyed gradient.
-    let mut queue: Vec<usize> = (0..nodes.len()).collect();
+    let all = (0..nodes.len()).collect();
+    carry(&mut nodes, all);
+    let forks: Vec<usize> = (0..nodes.len()).filter(|n| nodes[*n].edges.len() == 3 && forks_level(c, nodes[*n].x, nodes[*n].z)).collect();
+    let mut pairs: Vec<([f64; 2], Vec<[Place; 2]>)> = vec![];
+    for n in forks {
+        let at = [nodes[n].x, nodes[n].z];
+        pairs.extend(fork_at(yards, at).map(|fork| (at, fork.level_places())));
+    }
+    level_forks(&mut nodes, &|[x, z]| known.get(&key(x, z)).copied(), pairs);
+    meet_mains(ground, c, &mut nodes);
+    nodes
+}
+/// Carry high points out along the rails, raising only the lower end
+/// of a steep segment. 8% is a scenery limit, not a surveyed gradient.
+/// `queue`에는 높이가 바뀐 점과 그 이웃만 넣어도 된다. 나머지는 이미 비탈 한도 안이다. 결과는 한도를 지키는 가장 낮은
+/// 높이라 큐의 차례에 매이지 않는다.
+fn carry(nodes: &mut [Node], mut queue: Vec<usize>) {
     let mut n = 0;
     while n < queue.len() {
         let p = queue[n];
@@ -258,8 +273,72 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
         }
         n += 1;
     }
-    meet_mains(ground, c, &mut nodes);
-    nodes
+}
+/// 갈래의 높이를 크로싱까지 맞추지 않는 구내: 가운데와 반지름. 남영(북쪽의 `meet_mains` 구간까지), 용산, 영등포, 구로,
+/// 두정~천안. 반지름은 어림으로 넉넉히 잡았다.
+const FORKS_KEPT: [[f64; 3]; 5] =
+    [[-600., 2400., 1000.], [-1295., 4136., 1200.], [-6365., 5637., 900.], [-8535., 7029., 1000.], [15000., 82600., 2300.]];
+/// 이 점에서 갈라지는 두 측선의 높이를 크로싱까지 맞추는가. 다른 노선에서는 5 cm 넘게 바뀌는 자리가 있어 1호선에만 듣는다.
+pub fn forks_level(c: &Course, x: f64, z: f64) -> bool {
+    !WEB_LOOK && c.line.code.starts_with("K1") && FORKS_KEPT.iter().all(|[a, b, r]| js::hypot(&[x - a, z - b]) > *r)
+}
+/// 한 점에서 갈라진 두 측선은 크로싱까지 같은 침목에 놓인다. 두 갈래의 높이는 저마다 다음 점까지 곧게 변해, 점의
+/// 자리가 다르면 그 사이에서 어긋난다. 어긋난 몫을 두 갈래의 점에 나누어 없애기를 되풀이한다. 점의 좌표 차례로 풀므로
+/// 묶음의 어느 점에서 들어왔는지에 매이지 않는다.
+fn level_forks(nodes: &mut [Node], index: &dyn Fn([f64; 2]) -> Option<usize>, mut forks: Vec<([f64; 2], Vec<[Place; 2]>)>) {
+    /// 풀린 것으로 보는 높이 차.
+    const EVEN: f64 = 0.002;
+    /// 처음 높이에서 이보다 더 낮추지 않아 자갈이 땅에 묻히지 않는다. 추정.
+    const SINK: f64 = 0.1;
+    /// 이어진 분기기가 많은 구내도 빨리 풀리게 어긋난 몫보다 더 옮긴다.
+    const OVER: f64 = 1.5;
+    const ROUNDS: usize = 600;
+    js::sort_by(&mut forks, |(p, _), (q, _)| if p[0] == q[0] { p[1] - q[1] } else { p[0] - q[0] });
+    // 짝마다, 두 자리의 높이 차를 이루는 점과 그 몫.
+    let mut even: Vec<Vec<(usize, f64)>> = vec![];
+    for pair in forks.iter().flat_map(|f| &f.1) {
+        let mut parts: Vec<(usize, f64)> = vec![];
+        for (Place { ends, t }, sign) in pair.iter().zip([1., -1.]) {
+            for (at, part) in ends.iter().zip([1. - t, *t]) {
+                let Some(n) = index(*at) else { continue };
+                match parts.iter_mut().find(|p| p.0 == n) {
+                    Some(p) => p.1 += sign * part,
+                    None => parts.push((n, sign * part)),
+                }
+            }
+        }
+        // 두 자리가 모두 묶음의 점에 매여 있으면 몫의 합이 0이다.
+        if parts.iter().map(|p| p.1).sum::<f64>().abs() < 1e-9 && parts.iter().any(|p| js::abs(p.1) > 1e-6) {
+            even.push(parts);
+        }
+    }
+    let low: Vec<f64> = nodes.iter().map(|p| p.y - SINK).collect();
+    for _ in 0..ROUNDS {
+        let (mut still, mut moved) = (true, vec![]);
+        for parts in &even {
+            let off: f64 = parts.iter().map(|(n, part)| nodes[*n].y * part).sum();
+            if js::abs(off) < EVEN {
+                continue;
+            }
+            still = false;
+            let sum: f64 = parts.iter().map(|(_, part)| part * part).sum();
+            for (n, part) in parts {
+                let y = js::max(nodes[*n].y - OVER * off * part / sum, low[*n]);
+                if y != nodes[*n].y {
+                    nodes[*n].y = y;
+                    moved.push(*n);
+                }
+            }
+        }
+        if still {
+            break;
+        }
+        // 오른 점은 이웃을 끌어올리고, 내린 점은 이웃이 끌어올린다.
+        let mut queue: Vec<usize> = moved.iter().flat_map(|n| nodes[*n].edges.iter().map(|e| e.to).chain([*n])).collect();
+        queue.sort_unstable();
+        queue.dedup();
+        carry(nodes, queue);
+    }
 }
 /// 줄기가 그리는 경부 본선은 남영 북쪽에서 끝나고 배경 선로가 이어받는다. 그 끝에서 두 선로의 높이를 맞추고,
 /// 옆으로 45 m에 걸쳐 배경 선로의 높이로 돌아간다. 서울역 쪽으로는 서울 급행이 달리는 높이를 승강장까지 따른다.
@@ -394,6 +473,43 @@ pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surfac
 mod tests {
     use super::*;
 
+    /// 점의 간격이 다른 두 갈래. 처음에는 크로싱에서 15 cm쯤 어긋나고, 풀면 2 cm 안에서 만난다. 8 %와 낮추는
+    /// 한도도 지킨다.
+    #[test]
+    fn the_legs_of_a_fork_are_level_up_to_the_crossing() {
+        let places = [([0., 0.], 1.), ([-18., 0.], 1.), ([17.4, 0.], 1.5), ([34.8, 0.], 1.9), ([12.6, 1.6], 1.2), ([25.2, 3.2], 1.3)];
+        let links = [(1, 0), (0, 2), (2, 3), (0, 4), (4, 5)];
+        let solve = |order: [usize; 6]| {
+            let mut nodes: Vec<Node> = order.map(|i| Node { x: places[i].0[0], z: places[i].0[1], y: places[i].1, edges: vec![] }).into();
+            let of = |i: usize| order.iter().position(|k| *k == i).unwrap();
+            for (a, b) in links {
+                let (a, b) = (of(a), of(b));
+                let drop = 0.08 * js::hypot(&[nodes[a].x - nodes[b].x, nodes[a].z - nodes[b].z]);
+                nodes[a].edges.push(Link { to: b, drop });
+                nodes[b].edges.push(Link { to: a, drop });
+            }
+            let place = |i: usize, t: f64| Place { ends: [places[0].0, places[i].0], t };
+            let index = |at: [f64; 2]| order.iter().position(|i| places[*i].0 == at);
+            level_forks(&mut nodes, &index, vec![(places[0].0, vec![[place(2, 11.8 / 17.4), place(4, 11.8 / 12.6)]])]);
+            (0..6).map(|i| nodes[of(i)].y).collect::<Vec<f64>>()
+        };
+        let apart = |y: &[f64]| js::abs(mix(y[0], y[2], 11.8 / 17.4) - mix(y[0], y[4], 11.8 / 12.6));
+        let before = places.map(|p| p.1);
+        assert!(apart(&before) > 0.1);
+        let y = solve([0, 1, 2, 3, 4, 5]);
+        assert!(apart(&y) < 0.02, "{y:?}");
+        for (p, q) in y.iter().zip(before) {
+            assert!(*p >= q - 0.1 - 1e-9 && *p < q + 0.15, "{y:?}");
+        }
+        for (a, b) in links {
+            let ([x, z], [u, v]) = (places[a].0, places[b].0);
+            assert!(js::abs(y[a] - y[b]) <= 0.08 * js::hypot(&[x - u, z - v]) + 1e-9, "{y:?}");
+        }
+        // 들어온 자리가 달라도 같다.
+        for (p, q) in solve([5, 3, 1, 4, 2, 0]).iter().zip(&y) {
+            assert!(js::abs(p - q) < 1e-9);
+        }
+    }
     #[test]
     fn rail_fed_yards_hold_their_side_tracks() {
         let yards = crate::seoul::pack::yards();
