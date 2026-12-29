@@ -1813,6 +1813,55 @@ mod tests {
         assert!(seen[0] > 40 && seen[1] > 60, "{seen:?}");
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
+    /// 급행과 삼각선의 노반이 벌어진 뒤 고가가 시작할 때까지 그 사이는 급행의 메움이 덮어, 두 벽 사이에 도랑이 없다. 두 선로의
+    /// 전주는 겹치지 않는다.
+    #[test]
+    fn no_ditch_is_left_between_the_express_and_the_triangle() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [k1, _] = db.trunk("K1");
+        let kit = crate::material::Surfaces::open();
+        for c in [k1.clone(), k1.track.fork.as_ref().unwrap().courses()[0].clone()] {
+            let j = guro_bounds(&c).unwrap();
+            let plan = layout(&c, &j);
+            // 재료가 `key`인 상자들의 가로, 위, 세로와 가운데.
+            let boxes = |id: f64, key: Mat| -> Vec<[[f64; 3]; 4]> {
+                let road = plan.roads.iter().find(|r| r.id == id).unwrap();
+                let b = Batch::new(&c, &kit, "");
+                draw_roads(&b, j.a, j.b, &j, std::slice::from_ref(road), &plan, None);
+                let model = b.finish();
+                let own = model.draws.iter().filter(|d| d.material == key).flat_map(|d| &d.instances);
+                own.map(|i| i.columns.map(|p| p.map(f64::from))).collect()
+            };
+            let fill = boxes(7., ballast(&kit));
+            let covered = |p: Vector3| {
+                fill.iter().any(|[across, up, along, at]| {
+                    let part = |way: &[f64; 3]| ((p.x - at[0]) * way[0] + (p.z - at[2]) * way[2]) / (way[0] * way[0] + way[2] * way[2]);
+                    js::abs(part(across)) < 0.51 && js::abs(part(along)) < 0.51 && js::abs(at[1] + up[1] / 2. - p.y + 0.6) < 0.3
+                })
+            };
+            let nodes = &plan.roads.iter().find(|r| r.id == LEG_ID).unwrap().nodes;
+            let (mut seen, mut open) = (0, vec![]);
+            for w in nodes.windows(2).filter(|w| (w[0].own + w[1].own) / 2. < LIFT) {
+                let p = *w[0].p.clone().lerp(w[1].p, 0.5);
+                let normal = *v3(w[0].p.z - w[1].p.z, 0., w[1].p.x - w[0].p.x).normalize();
+                let x = across(&plan.express, p, normal).unwrap();
+                // 삼각선의 벽에서 급행의 벽까지 0.3 m마다.
+                for off in js::upto(1.95, js::abs(x) - 1.95, 0.3) {
+                    let mut q = *p.clone().add_scaled_vector(normal, js::sign(x) * off);
+                    q.y = plan.express[0].y;
+                    seen += 1;
+                    if !covered(q) {
+                        open.push(format!("{:.1}, {:.1}: 삼각선에서 {off:.2} m", q.x, q.z));
+                    }
+                }
+            }
+            assert!(seen > 20 && open.is_empty(), "{} {seen}: {open:#?}", c.line.code);
+            let masts = |id: f64| boxes(id, Mat::STEEL).into_iter().filter(|m| js::abs(m[1][1] - 6.74) < 0.01).map(|m| m[3]).collect::<Vec<_>>();
+            let (own, others) = (masts(LEG_ID), masts(7.));
+            let near = own.iter().flat_map(|p| others.iter().map(move |q| js::hypot(&[p[0] - q[0], p[2] - q[2]]))).fold(f64::INFINITY, js::min);
+            assert!(own.len() > 4 && others.len() > 4 && near > 2., "{}: 전주 사이 {near:.2} m", c.line.code);
+        }
+    }
     /// 장면을 짓는 선형이 바뀌는 곳을 지나면서도 삼각선의 마디 사이마다 전선이 꼭 한 벌이다.
     #[test]
     fn the_triangle_is_drawn_once_by_every_train() {
