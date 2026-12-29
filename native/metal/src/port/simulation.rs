@@ -402,7 +402,7 @@ impl Simulation {
         if !on {
             self.signals = None;
         } else if self.signals.is_none() {
-            self.signals = Signals::new(&self.course, &self.plan, self.last, self.position, self.service_time(), self.environment_start / 1000. + 32400.);
+            self.signals = Signals::new(&self.course, &self.plan, self.last, [self.position, self.speed], self.service_time(), self.environment_start / 1000. + 32400.);
         }
     }
     /// Braking to count on from here to a place ahead.

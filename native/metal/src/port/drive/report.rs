@@ -100,6 +100,8 @@ impl Signals {
         let i = self.plan.heads.partition_point(|h| h.d <= front);
         let (red, next) = (self.plan.heads.get(i)?.d, self.plan.heads.get(i + 1)?.d);
         let safe = matches!(self.cab.cause, Cause::Train | Cause::Guest | Cause::Fault);
+        // 간선열차가 먼저 들어올 합류점이 그 사이에 있으면 비어 있어도 보내지 않는다.
+        let safe = safe && self.guests_of(ME).and_then(|g| g.claimed(front)).is_none_or(|join| join > next + 20.);
         (safe && self.cab.gap > next - front + 20.).then_some([red, next])
     }
     /// Whether the train stands before a stop signal beside the track.
