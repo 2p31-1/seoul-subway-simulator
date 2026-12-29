@@ -116,7 +116,7 @@ impl Windscreen {
         }
     }
 
-    /// `scene` 위에 방울을 얹는다. `depth`는 표본을 하나로 줄인 깊이다.
+    /// `scene` 위에 방울을 얹는다. `size`는 그 크기이고, `depth`는 표본을 하나로 줄인 깊이로 더 작아도 된다.
     #[expect(clippy::too_many_arguments)]
     pub fn draw(
         &mut self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, scene: &g::TextureView, depth: &g::TextureView, size: [u32; 2], lens: &Lens, glass: &Drops,

@@ -7,6 +7,9 @@ struct Scene {
     sky: mat4x4f,
     size: vec2f,
     planes: vec2f,
+    // 그림을 밀어 그린 화소 수. 물체의 움직임이 아니므로 뺀다.
+    nudge: vec2f,
+    spare: vec2f,
 };
 struct Mover {
     // 물체에서 지금의 시점 좌표로. 앞의 것은 지금의 자리, 뒤의 것은 앞 장의 자리다.
@@ -40,7 +43,7 @@ fn place(clip: vec4f) -> vec2f {
     var was = s.past * here;
     if d >= 1. { was = s.sky * here; }
     if was.w <= 0. { return vec2f(0.); }
-    return place(was) - at.xy;
+    return place(was) - at.xy + s.nudge;
 }
 
 struct Place {
@@ -114,7 +117,7 @@ fn old_row(k: i32, who: u32) -> vec4f { return textureLoad(old_poses, vec2i(k, i
     let seen = s.planes.x * s.planes.y / (s.planes.y - d * (s.planes.y - s.planes.x));
     // 장면에서 가려진 곳은 앞의 것에 맡긴다. 다중 표본의 첫 표본은 화소의 가운데가 아니라 기울기만큼 봐준다.
     if abs(seen - v.away) > m.shape.w + .004 * v.away + slope || v.was.w <= 0. { discard; }
-    return place(v.was) - v.at.xy;
+    return place(v.was) - v.at.xy + s.nudge;
 }
 
 // 눈으로 보는 그림. 방향은 색, 빠르기는 짙기이고 멈춘 곳은 회색이다.

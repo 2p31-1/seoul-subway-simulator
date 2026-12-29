@@ -132,7 +132,8 @@ fn driven(p: vec2f, pixel: f32) -> Drop {
     // 화소 하나의 너비(m).
     let pixel = max(length(dpdx(p)), length(dpdy(p)));
     let far = c.lens.y;
-    let z = textureLoad(depth, vec2i(v.at.xy), 0).x;
+    // 확대한 그림에 그릴 때는 깊이가 그림보다 작다.
+    let z = textureLoad(depth, vec2i(v.at.xy * vec2f(textureDimensions(depth)) / c.lens.zw), 0).x;
     if c.lens.x * far / (far - z * (far - c.lens.x)) < v.away - .012 { discard; }
     let uv = v.at.xy / c.lens.zw;
     let here = textureSampleLevel(water, smp, (p - c.pane.xy) / c.pane.zw, 0.);

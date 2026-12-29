@@ -78,11 +78,18 @@ static PLAIN_FILM: LazyLock<BTreeMap<&str, Source>> = glsl! {
     "dissolve": "dissolve", "dissolve";
 };
 /// `composite-wide`는 빛나는 것을 화면의 흰색보다 밝게 내보낸다. 나머지는 `composite`와 같다.
+/// `shade`는 시간 방식으로 늘리기 전에 그늘만 넣고, `composite-wide-grown`은 늘린 그림에 빛나는 것의 표시가
+/// 없으므로 늘리기 전의 것에서 읽는다.
 pub static FILM: LazyLock<BTreeMap<&str, Source>> = LazyLock::new(|| {
     let mut film = PLAIN_FILM.clone();
     let mut wide = film["composite"].clone();
     wide.defines.insert("WIDE".into(), 1.into());
-    film.insert("composite-wide", wide);
+    film.insert("composite-wide", wide.clone());
+    wide.defines.insert("MARK".into(), 1.into());
+    film.insert("composite-wide-grown", wide);
+    let mut shade = film["composite"].clone();
+    shade.defines.insert("SHADE".into(), 1.into());
+    film.insert("shade", shade);
     film
 });
 /// 구름과 비, 유리의 물방울.
@@ -628,6 +635,17 @@ mod tests {
         let peak = |name: &str| made(name).blocks.iter().any(|b| b.slots.contains_key("peak"));
         assert!(peak("composite-wide") && !peak("composite"));
         assert!(made("composite-wide").fragment.contains("beyond") && !made("composite").fragment.contains("beyond"));
+    }
+
+    /// 시간 방식으로 늘리는 화면만 따로 읽는 것이 있다. 그늘은 톤 곡선과 디더 앞에서 멈춘다.
+    #[test]
+    fn the_scene_is_shaded_before_it_is_enlarged() {
+        let made = |name: &str| build(&Params::film(name), &FILM[name]);
+        let reads = |name: &str, map: &str| made(name).textures.iter().any(|t| t.name == map);
+        assert!(reads("composite-wide-grown", "mark") && !reads("composite-wide", "mark") && !reads("composite", "mark"));
+        assert!(reads("shade", "occlusionMap") && !reads("shade", "halo"));
+        let slot = |name: &str| made("shade").blocks.iter().any(|b| b.slots.contains_key(name));
+        assert!(slot("exposure") && !slot("daylight"));
     }
 
     #[test]

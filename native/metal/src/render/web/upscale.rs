@@ -1,4 +1,4 @@
-//! MetalFX의 공간 확대. 작게 그린 그림을 화면 크기로 늘리면서 윤곽을 살린다.
+//! MetalFX의 공간 확대. 작게 그린 그림을 화면 크기로 늘리면서 윤곽을 살린다. 시간 방식은 `temporal.rs`에 있다.
 //!
 //! 프레임워크는 실행 중에 연다. 열리지 않거나 기기가 지원하지 않으면 없는 것으로 보고, 필름은 전처럼 선형으로
 //! 늘린다. 서식은 MTLFXSpatialScaler.h(iOS 16, macOS 13부터)의 것이다.
@@ -15,14 +15,29 @@ use std::{
 };
 use wgpu as g;
 
+pub use super::temporal::reach;
+
 type Metal = g::hal::api::Metal;
 
+/// 화면보다 작게 그린 그림을 늘리는 방법.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Upscale {
+    /// 선형으로 늘린다.
+    #[default]
+    Off,
+    /// 다 그린 그림 한 장만으로 늘린다.
+    Spatial,
+    /// 앞의 여러 장과 합쳐 늘린다. 표본 하나로 그린다.
+    Temporal,
+}
+
+const DESCRIPTOR: &CStr = c"MTLFXSpatialScalerDescriptor";
 /// `MTLPixelFormat`과 `MTLTextureUsage`의 값.
 const RGBA8: usize = 70;
 const RGBA16F: usize = 115;
-const SHADER_READ: usize = 1;
-const SHADER_WRITE: usize = 2;
-const RENDER_TARGET: usize = 4;
+pub(super) const SHADER_READ: usize = 1;
+pub(super) const SHADER_WRITE: usize = 2;
+pub(super) const RENDER_TARGET: usize = 4;
 /// 부호화된 값, 그리고 1을 넘는 값.
 const PERCEPTUAL: isize = 0;
 const BEYOND_ONE: isize = 2;
@@ -30,7 +45,7 @@ const BEYOND_ONE: isize = 2;
 /// 확대한 그림이 받는 텍스처의 쓰임. 확대기가 어느 쪽으로 적든 받는다.
 pub const USAGE: g::TextureUsages = g::TextureUsages::STORAGE_BINDING;
 
-fn class() -> Option<&'static AnyClass> {
+pub(super) fn class(name: &CStr) -> Option<&'static AnyClass> {
     static OPEN: Once = Once::new();
     unsafe extern "C" {
         fn dlopen(path: *const c_char, mode: c_int) -> *mut c_void;
@@ -39,12 +54,12 @@ fn class() -> Option<&'static AnyClass> {
     const PATH: &CStr = c"/System/Library/Frameworks/MetalFX.framework/MetalFX";
     // SAFETY: OS에 든 공개 프레임워크를 열고 닫지 않는다. 없으면 널을 돌려주고 클래스도 찾지 못한다.
     OPEN.call_once(|| _ = unsafe { dlopen(PATH.as_ptr(), LAZY) });
-    AnyClass::get(c"MTLFXSpatialScalerDescriptor")
+    AnyClass::get(name)
 }
 
 /// 이 기기의 GPU가 지원하는지.
 pub fn supported(device: &g::Device) -> bool {
-    let Some(class) = class() else { return false };
+    let Some(class) = class(DESCRIPTOR) else { return false };
     // SAFETY: 기기를 빌려 묻기만 한다. 공개된 클래스 메서드다.
     unsafe { device.as_hal::<Metal>().is_some_and(|d| msg_send![class, supportsDevice: &**d.raw_device()]) }
 }
@@ -78,7 +93,7 @@ impl Upscaler {
         // SAFETY: 머리 파일에 적힌 속성과 메서드를 그 형식대로 부른다. 텍스처는 같은 기기의 것이고
         // wgpu의 텍스처는 `MTLStorageModePrivate`다. 확대기가 텍스처를 붙잡는다.
         autoreleasepool(|_| unsafe {
-            let raw: Allocated<AnyObject> = msg_send![class()?, alloc];
+            let raw: Allocated<AnyObject> = msg_send![class(DESCRIPTOR)?, alloc];
             let plan: Retained<AnyObject> = msg_send![raw, init];
             let _: () = msg_send![&plan, setColorTextureFormat: from];
             let _: () = msg_send![&plan, setOutputTextureFormat: to];

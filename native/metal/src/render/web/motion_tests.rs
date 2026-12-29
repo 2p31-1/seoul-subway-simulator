@@ -33,6 +33,38 @@ fn a_still_point_is_found_where_it_was() {
     assert!(((found / found.w).as_dvec4() - there).truncate().truncate().length() * 1300. < 0.01);
 }
 
+/// 멈춘 시점에서 그림만 밀면 움직임이 없고, 움직인 시점에서는 밀지 않은 만큼이 나온다.
+#[test]
+fn the_nudge_of_a_picture_is_not_a_motion() {
+    let size = [860u32, 1864];
+    let place = |c: DVec4| [(c.x / c.w * 0.5 + 0.5) * f64::from(size[0]), (c.y / c.w * 0.5 + 0.5) * f64::from(size[1])];
+    let home = DVec3::new(60_000., 12., -41_000.);
+    let now = lens(home, 0.);
+    for was in [now, lens(home + DVec3::new(0.1, 0., -0.4), 0.01)] {
+        for nudge in [[0., 0.], [0.31, -0.44], [-0.5, 0.25]] {
+            let shaken = Lens { projection: nudged(&now.projection, nudge, size), ..now };
+            let [_, past, sky] = paths(&shaken, &was).map(|m| m.as_mat4());
+            for p in [DVec3::new(1., -1., -6.), DVec3::new(-9., 4., -80.), DVec3::new(30., 20., -900.)] {
+                let (plain, here) = (place(seen(&now, home + p)), place(seen(&shaken, home + p)));
+                // 그림이 화소 수만큼 밀린다.
+                assert!((0..2).all(|k| (here[k] - plain[k] - nudge[k]).abs() < 1e-6), "{p}");
+                // 셰이더의 `still`과 같은 셈이다.
+                let there = place((past * seen(&shaken, home + p).as_vec4()).as_dvec4());
+                let want = place(seen(&was, home + p));
+                for k in 0..2 {
+                    let got = there[k] - here[k] + nudge[k];
+                    assert!((got - (want[k] - plain[k])).abs() < 0.02, "{p} {nudge:?}: {got}");
+                }
+            }
+            let far = place((sky * DVec4::new(0.2, 0.3, 1., 1.).as_vec4()).as_dvec4());
+            if was.view == now.view {
+                let here = place(DVec4::new(0.2, 0.3, 1., 1.));
+                assert!((0..2).all(|k| (far[k] - here[k] + nudge[k]).abs() < 0.02));
+            }
+        }
+    }
+}
+
 #[test]
 fn only_a_jump_of_the_eye_is_a_cut() {
     let home = DVec3::new(500., 2., 0.);
@@ -114,10 +146,10 @@ fn a_wall_and_a_moving_board_point_back() {
     let mut moves = Moves::default();
     let gate = Gate::default();
     let mut encoder = device.create_command_encoder(&Default::default());
-    moves.draw(device, &gate, None, &mut encoder, &view, size, &was);
+    moves.draw(device, &gate, None, &mut encoder, &view, size, &was, [0.; 2]);
     assert!(moves.cut);
     moves.list = vec![board];
-    moves.draw(device, &gate, None, &mut encoder, &view, size, &now);
+    moves.draw(device, &gate, None, &mut encoder, &view, size, &now, [0.; 2]);
     assert!(!moves.cut);
     queue.submit([encoder.finish()]);
     // `read`는 위에서 아래로 읽고, 자료의 0행은 아래쪽이다.

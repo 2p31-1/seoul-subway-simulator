@@ -8,14 +8,16 @@ use super::{
     glsl::Dimension,
     gpu::{DEPTH, Feed, Gpu, Input, Map, Object, State, Values, floats, write},
     material::{Material, Side},
-    motion::{Mover, Moves, Rail},
+    motion::{Mover, Moves, Rail, nudged},
     native::{NATIVE, Native},
     planar::{self, Planar},
     profile::{Profiler, Stamp},
     program::{LIBRARY, Lights, Params, Source, hash, origin},
     scn::{self, Background, Bundle, Frustum, Kind, Light, Pass},
     shafts::{Beam, Shafts},
+    temporal::Gather,
     texture::{self, Look, Mipper},
+    upscale::Upscale,
     windscreen::Windscreen,
 };
 use glam::{DMat3, DMat4, DVec3, DVec4};
@@ -439,7 +441,9 @@ pub struct Renderer {
     /// 전등과 해처럼 빛나는 것이 화면의 흰색보다 몇 배까지 밝은지. 없으면 흰색까지만 그린다.
     pub peak: Option<f64>,
     /// 화면보다 작게 그린 그림을 MetalFX로 늘린다. `upscale::supported`일 때만 켠다.
-    pub upscale: bool,
+    pub upscale: Upscale,
+    /// 시간 방식으로 한 변을 늘릴 수 있는 배율, `upscale::reach`의 값. 없으면 시간 방식 대신 공간 방식으로 늘린다.
+    pub reach: Option<f64>,
     /// 거울로 삼을 바닥. 있으면 장면을 뒤집어 작게 한 번 더 그린다. 화질 낮음에서는 듣지 않는다.
     pub floor: Option<FloorPlane>,
     pub(super) planar: Option<Planar>,
@@ -771,7 +775,8 @@ impl Renderer {
             blank,
             film: None,
             peak: None,
-            upscale: false,
+            upscale: Upscale::Off,
+            reach: None,
             floor: None,
             planar: None,
             shafts: false,
@@ -2558,18 +2563,36 @@ impl Renderer {
         } else {
             size
         };
-        self.samples = if self.frame.quality == "low" { 1 } else { 4 };
-        let stale = |f: &Film| (f.size, f.shown, f.samples, f.wide, f.sharp) != (inner, size, self.samples, self.peak.is_some(), self.upscale);
-        if self.film.as_ref().is_none_or(stale) {
-            self.film = Some(Film::new(&self.gpu.device, &self.gpu.gate, inner, size, self.samples, self.peak.is_some(), self.upscale, self.film.as_ref()));
+        let gathers = |f: &Option<Film>| f.as_ref().is_some_and(|f| f.gather.is_some());
+        let before = self.film.is_some().then(|| gathers(&self.film));
+        let (high, wide) = (self.frame.quality != "low", self.peak.is_some());
+        loop {
+            let way = if self.upscale == Upscale::Temporal && self.reach.is_none() { Upscale::Spatial } else { self.upscale };
+            // 시간 방식은 여러 장이 표본을 대신한다.
+            self.samples = if high && way != Upscale::Temporal { 4 } else { 1 };
+            let stale = |f: &Film| (f.size, f.shown, f.samples, f.high, f.wide, f.way) != (inner, size, self.samples, high, wide, way);
+            if self.film.as_ref().is_none_or(stale) {
+                self.film = Some(Film::new(&self.gpu.device, &self.gpu.gate, inner, size, self.samples, high, wide, way, self.film.as_ref()));
+            }
+            if way != Upscale::Temporal || gathers(&self.film) {
+                break;
+            }
+            // 된다고 답한 기기에서 만들지 못했다. 다시 묻지 않고 공간 방식으로 그린다.
+            self.reach = None;
+        }
+        // 시간 방식을 켜거나 끄면 표본 수가 바뀌어 모든 재질의 파이프라인이 달라진다. 그 한 장은 물체를 빼지 않고 기다린다.
+        let hurry = !self.patient && high && before.is_some_and(|b| b != gathers(&self.film));
+        if hurry {
+            self.patient(true);
         }
         if self.drawing != inner {
             // 점 크기가 그리는 높이를 따른다.
             self.drawing = inner;
             self.blocks.clear();
         }
-        if self.motion != self.moves.is_some() {
-            self.moves = self.motion.then(Moves::default);
+        let follows = self.motion || gathers(&self.film);
+        if follows != self.moves.is_some() {
+            self.moves = follows.then(Moves::default);
         }
         self.sync_surfaces();
         self.receive_photos(false);
@@ -2583,7 +2606,13 @@ impl Renderer {
         self.sift(&mut encoder);
         let mut arena = Arena::default();
         let mut materials = Map::default();
-        let passes = std::mem::take(&mut self.passes);
+        let mut passes = std::mem::take(&mut self.passes);
+        // 시간 방식은 본 화면만 장마다 화소 안에서 조금씩 밀어 그린다. 다 그리면 되돌린다.
+        let nudge = self.film.as_mut().and_then(|f| f.gather.as_mut()).map(Gather::step);
+        let straight = passes.last().map(|p| p.camera.projection);
+        if let (Some(nudge), Some(main)) = (nudge, passes.last_mut()) {
+            main.camera.projection = nudged(&main.camera.projection, nudge, inner);
+        }
 
         // 그림자 지도는 본 화면의 조명으로 한 번 만든다. 웹에서 먼저 도는 반사와
         // CCTV 패스는 직전 지도를 쓰는데, 정지 화면에서는 두 지도가 같다.
@@ -2696,8 +2725,9 @@ impl Renderer {
             arena.data.len() >> 20
         );
         self.uploads.push(&self.uniform, 0, &arena.data);
-        let mut grown = None;
-        if let Some(main) = passes.last() {
+        // `encoder`의 바로 뒤에 이 차례로 보낸다.
+        let mut after: Vec<g::CommandBuffer> = vec![];
+        if let (Some(main), Some(straight)) = (passes.last(), straight) {
             let mut film = self.film.take().unwrap();
             film.deep = self.moves.is_some();
             let eye = &main.camera;
@@ -2706,6 +2736,9 @@ impl Renderer {
             let floor = floor.map(|f| Floor { plane: f.plane, image: self.target_view(FLOOR) });
             let mut glass = self.drops.take().map(|drops| (self.windscreen.get_or_insert_with(|| Windscreen::new(&self.gpu.device, &self.gpu.gate)), drops));
             let shine = (self.shiny && self.grade.reflections == 0).then_some((&lens, floor.as_ref()));
+            let steady = Lens { projection: straight, ..lens };
+            // 시간 방식에서는 방울을 늘린 뒤에 얹는다.
+            let mut late = if nudge.is_some() { glass.take() } else { None };
             let glass = glass.as_mut().map(|(windscreen, drops)| (&mut **windscreen, &lens, &**drops));
             // 켜는 순간에 셰이더를 만들어 두어, 달리다 터널에 들 때 멈추지 않는다.
             if self.shafts && self.frame.high {
@@ -2718,12 +2751,30 @@ impl Renderer {
                 (Some(air), Some(beam)) => self.shadows.get(&beam.map).map(|(_, map)| (air, beam, map)),
                 _ => None,
             };
-            grown = film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, shine, air, glass, self.peak.unwrap_or(1.));
+            let scene = film.light(&mut self.gpu, &mut encoder, &self.frame, shine, air, glass);
             if let Some(moves) = &mut self.moves {
                 let stamp = self.gpu.stamp("움직임");
-                moves.draw(&self.gpu.device, &self.gpu.gate, stamp, &mut encoder, &film.flat_depth, film.size, &lens);
+                moves.draw(&self.gpu.device, &self.gpu.gate, stamp, &mut encoder, &film.flat_depth, film.size, &steady, nudge.unwrap_or_default());
+            }
+            let peak = self.peak.unwrap_or(1.);
+            let motion = self.moves.as_ref().and_then(|m| Some((m.texture()?, m.cut)));
+            if let (Some(nudge), Some((motion, cut))) = (nudge, motion) {
+                after.extend(film.grow(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, &scene, motion, nudge, cut));
+                // 확대기의 명령 뒤에 와야 하므로 따로 적는다.
+                let mut tail = self.gpu.device.create_command_encoder(&Default::default());
+                let scene = film.gather.as_ref().map_or(scene, |g| g.grown.clone());
+                if let Some((windscreen, drops)) = &mut late {
+                    windscreen.draw(&mut self.gpu, &mut tail, &scene, &film.flat_depth, film.shown, &steady, drops);
+                }
+                film.develop(&mut self.gpu, &mut tail, &self.frame, eye.near, eye.far, &scene, nudge, peak);
+                after.push(tail.finish());
+            } else {
+                after.extend(film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, &scene, [0.; 2], peak));
             }
             self.film = Some(film);
+        }
+        if let (Some(straight), Some(main)) = (straight, passes.last_mut()) {
+            main.camera.projection = straight;
         }
         self.passes = passes;
         self.drawn = true;
@@ -2735,11 +2786,13 @@ impl Renderer {
             stats.behind = !late.finish(&mut |texture, rect, pixels| self.write_texture(texture, rect, pixels));
             stats.awaited = start.elapsed().as_secs_f64() * 1e3;
         }
-        let scaler = self.film.as_ref().and_then(|f| f.scaler.clone()).filter(|_| grown.is_some());
-        self.gpu.gate.send(&self.gpu.queue, uploads.into_iter().chain([commands]).chain(grown));
+        let film = self.film.as_ref().filter(|_| !after.is_empty());
+        let scaler = film.and_then(|f| f.scaler.clone());
+        let gather = film.and_then(|f| f.gather.as_ref()).map(Gather::held);
+        self.gpu.gate.send(&self.gpu.queue, uploads.into_iter().chain([commands]).chain(after));
         // wgpu의 명령은 텍스처와 확대기를 붙잡지 않는다. 크기가 바뀌어 필름이 바뀌어도 GPU가 끝낼 때까지 살려 둔다.
-        if let Some(scaler) = scaler {
-            self.gpu.queue.on_submitted_work_done(move || drop(scaler));
+        if scaler.is_some() || gather.is_some() {
+            self.gpu.queue.on_submitted_work_done(move || drop((scaler, gather)));
         }
         // 확대한 그림 위에 덮어야 하므로 따로 보낸다.
         if self.motion_shown
@@ -2753,7 +2806,7 @@ impl Renderer {
         stats.skipped = self.failures.clone();
         stats.waiting = std::mem::take(&mut self.waiting);
         self.late = stats.waiting > 0;
-        if self.streaming && self.patient {
+        if hurry || self.streaming && self.patient {
             self.patient(false);
         }
         stats
@@ -3141,6 +3194,11 @@ impl Renderer {
     /// 아직 건너뛰는 것이 있어, 장면이 그대로여도 다시 그려야 한다.
     pub fn unfinished(&self) -> bool {
         self.late || !self.retry.is_empty() || !self.wanted.is_empty() || self.memory.waiting.is_some()
+    }
+
+    /// 시간 방식이 아직 한 바퀴를 모으지 못했다. 장면이 멈춰 있어도 더 그려야 고와진다.
+    pub fn settling(&self) -> bool {
+        self.film.as_ref().and_then(|f| f.gather.as_ref()).is_some_and(|g| g.settling() || self.late)
     }
 
     pub fn profile(&mut self, on: bool) {
