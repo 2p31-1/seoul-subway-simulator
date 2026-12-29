@@ -232,6 +232,13 @@ impl Renderer {
         self.prepare_frames();
     }
 
+    /// 다음 장은 다른 시점에서 본 것이라 앞 장과 잇지 않는다. 가까운 두 시점은 거리만으로 가릴 수 없다.
+    pub fn cut(&mut self) {
+        if let Some(moves) = &mut self.moves {
+            moves.forget();
+        }
+    }
+
     /// 웹 묶음의 재질과 바꿔 비교할 때 그 재질이 그려지던 차례를 준다. 깊이가 같은 면에서 드러난다.
     /// 모델을 넣기 전에 부른다.
     #[cfg(feature = "oracle")]
@@ -1020,6 +1027,9 @@ impl SceneSink for Renderer {
             if let Some(s) = self.native.shapes.get_mut(&p.shape) {
                 s.users -= 1;
                 if s.users == 0 {
+                    if let Some(moves) = &mut self.moves {
+                        moves.drop_shape(s.id);
+                    }
                     if self.geometry.remove(&s.id).is_some_and(|g| g.morph.is_some()) {
                         morphed.push(s.id);
                     }
@@ -1108,7 +1118,11 @@ impl SceneSink for Renderer {
         if let Some(t) = &mut self.tracer {
             t.stir(geometry);
         }
-        self.uploads.push(&shape.woven, (first * size_of::<CoachVertex>()) as u64, bytemuck::cast_slice(vertices));
+        let at = (first * size_of::<CoachVertex>()) as u64;
+        if let Some(moves) = &mut self.moves {
+            moves.bend(&self.gpu.device, &mut self.uploads, geometry, &shape.woven, [at, size_of_val(vertices) as u64]);
+        }
+        self.uploads.push(&shape.woven, at, bytemuck::cast_slice(vertices));
     }
 
     fn write_instances(&mut self, id: ModelId, draw: usize, first: usize, instances: &[Instance]) {

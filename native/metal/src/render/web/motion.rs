@@ -89,6 +89,34 @@ struct Before {
     state: State,
 }
 
+/// 고쳐 쓴 정점의 첫 바이트와 길이.
+type Span = [u64; 2];
+
+/// 형상 하나에서 지난번과 이번 장에 고쳐 쓴 구간. 앞 장의 정점은 지난번 구간만 뒤처져 있다.
+#[derive(Default)]
+struct Spans {
+    last: Vec<Span>,
+    now: Vec<Span>,
+}
+
+impl Spans {
+    /// 이번 장에 `span`을 고친다. 그 전에 앞 장의 정점으로 옮길 구간을 돌려준다.
+    fn touch(&mut self, span: Span) -> Vec<Span> {
+        let late = if self.now.is_empty() { std::mem::take(&mut self.last) } else { vec![] };
+        if !self.now.contains(&span) {
+            self.now.push(span);
+        }
+        late
+    }
+
+    /// 한 장이 끝났다.
+    fn turn(&mut self) {
+        if !self.now.is_empty() {
+            self.last = std::mem::take(&mut self.now);
+        }
+    }
+}
+
 /// 앞 장의 인스턴스.
 pub(super) struct Old<'a> {
     pub buffer: &'a g::Buffer,
@@ -100,6 +128,8 @@ pub(super) struct Old<'a> {
 pub(super) struct Mover {
     /// 버퍼와 첫 바이트.
     pub vertices: g::Buffer,
+    /// 객차의 정점을 이번 장에 고쳐 썼으면 앞 장의 정점.
+    pub bent: Option<g::Buffer>,
     pub stride: u32,
     pub base: u32,
     pub index: Option<(g::Buffer, g::IndexFormat, u32)>,
@@ -124,6 +154,7 @@ struct Tools {
     /// 정점이 40바이트인 것.
     coach: g::RenderPipeline,
     rail: g::RenderPipeline,
+    bent: g::RenderPipeline,
     rider: g::RenderPipeline,
     /// 인스턴스가 없는 물체의 자리.
     one: g::Buffer,
@@ -147,6 +178,8 @@ pub(super) struct Moves {
     /// 인스턴스의 이름과, 이번 장에 이름으로 지은 짝.
     names: Map<u32, Vec<u64>>,
     pairs: Map<u32, Vec<Run>>,
+    /// 정점을 고쳐 쓴 적이 있는 형상과 그 앞 장의 정점.
+    bent: Map<u32, (g::Buffer, Spans)>,
     last: Option<(Lens, [u32; 2])>,
     tools: Option<Tools>,
     picture: Option<Picture>,
@@ -194,9 +227,10 @@ fn floats(m: &DMat4) -> [f32; 16] {
 }
 
 impl Moves {
-    /// 다음 장을 이어지지 않는 것으로 본다. 장면을 새로 열 때 부른다.
+    /// 다음 장을 이어지지 않는 것으로 본다. 장면을 새로 열거나 시점을 바꿀 때 부른다.
     pub fn forget(&mut self) {
         self.last = None;
+        self.bent.clear();
     }
 
     /// 없어진 그리기.
@@ -205,6 +239,32 @@ impl Moves {
         self.before.remove(&id);
         self.names.remove(&id);
         self.pairs.remove(&id);
+    }
+
+    /// 없어진 형상.
+    pub fn drop_shape(&mut self, id: u32) {
+        self.bent.remove(&id);
+    }
+
+    /// 형상 `id`의 정점 `woven`을 고쳐 쓰기 전에 앞 장의 것을 남긴다. `uploads`에 고칠 자료보다 먼저 넣어야 한다.
+    pub fn bend(&mut self, device: &g::Device, uploads: &mut Uploads, id: u32, woven: &g::Buffer, span: Span) {
+        let (buffer, spans) = self.bent.entry(id).or_insert_with(|| {
+            let made = device.create_buffer(&g::BufferDescriptor {
+                label: Some("vertices before"),
+                size: woven.size(),
+                usage: g::BufferUsages::VERTEX | g::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            (made, Spans { last: vec![[0, woven.size()]], now: vec![] })
+        });
+        for [at, size] in spans.touch(span) {
+            uploads.keep(Keep::Buffer { from: woven.clone(), at, to: buffer.clone(), spot: at, size });
+        }
+    }
+
+    /// 이번 장에 정점을 고쳐 쓴 형상의 앞 장 정점.
+    pub fn bent(&self, id: u32) -> Option<&g::Buffer> {
+        self.bent.get(&id).filter(|b| !b.1.now.is_empty()).map(|b| &b.0)
     }
 
     /// 보이지 않게 된 인스턴스는 다시 나타날 때 새것이다.
@@ -332,6 +392,7 @@ impl Moves {
         for (k, m) in list.iter().enumerate() {
             let pipeline = match (&m.rider, &m.rail, m.stride) {
                 (Some(_), ..) => &tools.rider,
+                _ if m.bent.is_some() => &tools.bent,
                 (_, Some(_), _) => &tools.rail,
                 (.., 40) => &tools.coach,
                 _ => &tools.plain,
@@ -348,6 +409,9 @@ impl Moves {
                 for (slot, buffer) in streams.iter().enumerate() {
                     pass.set_vertex_buffer(slot as u32 + 3, buffer.slice(..));
                 }
+            }
+            if let Some(was) = &m.bent {
+                pass.set_vertex_buffer(3, was.slice(..));
             }
             if let Some((buffer, format, _)) = &m.index {
                 pass.set_index_buffer(buffer.slice(..), *format);
@@ -366,6 +430,7 @@ impl Moves {
         self.slid.clear();
         self.pairs.clear();
         self.before.values_mut().for_each(|b| b.state = State::Same);
+        self.bent.values_mut().for_each(|b| b.1.turn());
     }
 
     /// 움직임을 색으로 바꿔 `to`에 채운다.
@@ -498,6 +563,7 @@ impl Tools {
         let position = [field(0, F::Float32x3, 0)];
         // `CoachVertex`의 자리.
         let sliding = [field(0, F::Float32x3, 0), field(9, F::Uint8x4, 32), field(10, F::Snorm16x2, 36)];
+        let was = [field(11, F::Float32x3, 0)];
         let (bones, weights) = ([field(9, F::Float32x4, 0)], [field(10, F::Float32x3, 0)]);
         let build = |vertex: &str, fragment: &str, layout: &g::PipelineLayout, buffers: &[Option<g::VertexBufferLayout>], solid: bool| {
             firm(device, gate, "motion", || {
@@ -525,6 +591,7 @@ impl Tools {
             plain: build("plain", "moved", &few, &[corner(44, &position[..]), placed(&now[..]), placed(&old[..])], true),
             coach: build("plain", "moved", &few, &[corner(40, &position[..]), placed(&now[..]), placed(&old[..])], true),
             rail: build("rail", "moved", &few, &[corner(40, &sliding[..]), placed(&now[..]), placed(&old[..])], true),
+            bent: build("bent", "moved", &few, &[corner(40, &sliding[..]), placed(&now[..]), placed(&old[..]), corner(40, &was[..])], true),
             rider: build("rider", "moved", &many, &[corner(44, &position[..]), placed(&now[..]), placed(&old[..]), corner(16, &bones[..]), corner(12, &weights[..])], true),
             one: device.create_buffer_init(&g::util::BufferInitDescriptor {
                 label: Some("motion"),

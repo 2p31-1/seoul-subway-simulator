@@ -25,7 +25,7 @@ use seoul_port::{
         controls::Stagehand,
         floor_plane::floor_in_view,
         lighting::{Reflection, probe_position},
-        view::{Mode as Camera, buffer_size},
+        view::{Mode as Camera, Shot, buffer_size},
     },
     seoul::environment::{Preferences, Quality, environmental_start},
     session::Pick,
@@ -167,6 +167,8 @@ pub struct Native {
     upscale: String,
     /// Whether it was drawn with `Preferences::floor_mirror`.
     mirrors: bool,
+    /// The camera of the last picture.
+    shot: Option<Shot>,
     /// Milliseconds from one refresh of the screen to the next.
     pub refresh: f64,
     /// The last frame has made a picture between its own and the one before.
@@ -347,6 +349,7 @@ impl Native {
             headroom: [1.; 2],
             upscale: "off".into(),
             mirrors: false,
+            shot: None,
             refresh: 1000. / 60.,
             made: false,
             making: 0.,
@@ -801,6 +804,10 @@ impl Native {
         renderer.interpolate = interpolate;
         renderer.clock = self.now / 1000.;
         renderer.rays = rays;
+        let shot = Some(world.view.shot());
+        if std::mem::replace(&mut self.shot, shot) != shot {
+            renderer.cut();
+        }
         let mut made = draw(renderer, world, &game.sim, quality, &game.preferences, &self.upscale, step, &self.window);
         if self.steady {
             // More than any way to enlarge pictures puts together.

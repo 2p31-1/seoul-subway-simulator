@@ -2188,7 +2188,8 @@ impl Renderer {
         let slid = rail.map(|now| [now, moves.slid.get(&id).copied().unwrap_or(now)]);
         let old = item.instances.and_then(|i| moves.before(i));
         let world = [draw.world, moves.worlds.get(&item.draw).copied().unwrap_or(draw.world)];
-        if old.is_none() && world[0] == world[1] && slid.is_none_or(|[now, old]| now == old) {
+        let bent = moves.bent(item.geometry).filter(|_| std::ptr::eq(geometry.layout, &COACH));
+        if old.is_none() && bent.is_none() && world[0] == world[1] && slid.is_none_or(|[now, old]| now == old) {
             return None;
         }
         let instances = item.instances.and_then(|i| self.instances.get(&i));
@@ -2207,6 +2208,7 @@ impl Renderer {
         };
         Some(Mover {
             vertices: geometry.woven.clone(),
+            bent: bent.cloned(),
             stride: geometry.layout.stride,
             base: geometry.base,
             index: geometry.index.as_ref().map(|i| (i.buffer.clone(), i.format, i.first)),

@@ -43,7 +43,7 @@ pub struct Film {
     /// 다중 표본을 합친 장면.
     pub scene: g::TextureView,
     pub linear_scene: g::Texture,
-    /// 첫 표본만 남긴 깊이. [`Film::deep`]이거나 높은 화질일 때, 또는 앞유리가 젖었을 때 채운다.
+    /// 첫 표본만 남긴 깊이. [`Film::deep`]이나 [`Film::wide`]이거나 높은 화질일 때, 또는 앞유리가 젖었을 때 채운다.
     pub flat_depth: g::TextureView,
     /// 화질과 상관없이 [`Film::flat_depth`]를 채운다.
     pub deep: bool,
@@ -230,7 +230,7 @@ impl Film {
         air: Option<(&mut Shafts, &Beam, &g::TextureView)>, blur: Option<(&mut Moves, &mut Blur, &Lens, Option<&Cabin>)>,
         glass: Option<(&mut Windscreen, &Lens, &Drops)>,
     ) -> g::TextureView {
-        if frame.high || glass.is_some() || self.deep {
+        if frame.high || glass.is_some() || self.deep || self.wide {
             let source = gpu.device.create_bind_group(&g::BindGroupDescriptor {
                 label: None,
                 layout: &self.resolve.get_bind_group_layout(0),
@@ -385,6 +385,9 @@ impl Film {
             values.push(("peak", &peak));
         }
         let mut textures = vec![("frame", scene, &self.linear), ("halo", a, &self.linear), ("occlusionMap", &self.occlusion, &self.nearest)];
+        if self.wide {
+            textures.push(("zMap", &self.flat_depth, &self.nearest));
+        }
         let mut name = if self.wide { "composite-wide" } else { "composite" };
         if let Some(gather) = self.gather.as_ref().filter(|_| self.wide) {
             values.push(("nudge", &nudge));

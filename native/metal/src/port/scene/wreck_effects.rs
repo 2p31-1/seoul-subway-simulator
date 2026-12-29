@@ -88,6 +88,8 @@ pub struct WreckEffects {
     /// Where smoke keeps rising after everything has stopped.
     vents: Vec<Vector3>,
     lists: Lists,
+    /// Which pieces and sparks those are. The lists close up as sparks go out.
+    names: [Vec<u64>; DUST_DRAW],
 }
 struct Maker<'a> {
     wreck: &'a Wreck,
@@ -136,7 +138,7 @@ impl Maker<'_> {
 
 impl WreckEffects {
     pub fn new(wreck: &Wreck, length: f64, width: f64) -> Self {
-        let out = Self { sparks: vec![], puffs: vec![], pieces: vec![], vents: vec![], lists: Default::default() };
+        let out = Self { sparks: vec![], puffs: vec![], pieces: vec![], vents: vec![], lists: Default::default(), names: Default::default() };
         let mut m = Maker { wreck, width, rng: random(4211.), out };
         for hit in &wreck.impacts {
             let v = m.speed(hit.car, hit.at);
@@ -245,9 +247,11 @@ impl WreckEffects {
     /// `t` runs on after the train has stopped. `glow`: brightness of the day.
     pub fn arrange(&mut self, t: f64, eye: Vector3, glow: f64) -> &Lists {
         self.lists.iter_mut().for_each(Vec::clear);
+        self.names.iter_mut().for_each(Vec::clear);
         let [pieces, sparks, dust @ ..] = &mut self.lists;
+        let [which_piece, which_spark] = &mut self.names;
         let place = |at: Vector3, turn: Quaternion, size: Vector3, color: [f64; 3]| Instance::new(Matrix4::new().compose(at, turn, size), color);
-        for s in &self.sparks {
+        for (s, who) in self.sparks.iter().zip(0..) {
             let age = t - s.at;
             if age < 0. {
                 break;
@@ -266,6 +270,7 @@ impl WreckEffects {
             let turn = *Quaternion::default().set_from_unit_vectors(FORWARD, *way.divide_scalar(v));
             let thin = 0.018 + 0.014 * left;
             let glare = [0.25 + 0.75 * left, (0.12 + 0.88 * left) * left, left * left * left];
+            which_spark.push(who);
             sparks.push(place(v3(s.from.x + s.speed.x * age, y, s.from.z + s.speed.z * age), turn, v3(thin, thin, 0.05 + v * 0.026 * left), glare));
         }
         let mut puff = |p: &Puff, age: f64| {
@@ -317,7 +322,7 @@ impl WreckEffects {
                 puff(&Puff { at, life: 7., from: v3(x, v.y, z), vx, vz, rise, small: 0.45, large, spin, dark: 0.68 }, t - at);
             }
         }
-        for p in &self.pieces {
+        for (p, who) in self.pieces.iter().zip(0..) {
             let age = t - p.at;
             if age < 0. {
                 continue;
@@ -334,16 +339,76 @@ impl WreckEffects {
             } else {
                 *Quaternion::default().set_from_axis_angle(p.axis, p.turn * air)
             };
+            which_piece.push(who);
             pieces.push(place(at, turn, p.size, p.color));
         }
         &self.lists
     }
     pub fn update(&mut self, sink: &mut dyn SceneSink, id: ModelId, t: f64, eye: Vector3, glow: f64) {
-        for (i, list) in self.arrange(t, eye, glow).iter().enumerate() {
+        self.arrange(t, eye, glow);
+        let follows = sink.follows();
+        for (i, list) in self.lists.iter().enumerate() {
             if !list.is_empty() {
+                if let Some(names) = self.names.get(i).filter(|_| follows) {
+                    sink.name_instances(id, i, names);
+                }
                 sink.write_instances(id, i, 0, list);
             }
             sink.set_instance_count(id, i, list.len());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    /// Where each spark was, by its name.
+    #[derive(Default)]
+    struct Roll {
+        names: Vec<u64>,
+        places: HashMap<u64, f32>,
+    }
+    impl SceneSink for Roll {
+        fn insert(&mut self, _: Model) -> ModelId {
+            ModelId(0)
+        }
+        fn remove(&mut self, _: ModelId) {}
+        fn set_transform(&mut self, _: ModelId, _: usize, _: &Matrix4) {}
+        fn set_node_visible(&mut self, _: ModelId, _: usize, _: bool) {}
+        fn set_draw_visible(&mut self, _: ModelId, _: usize, _: bool) {}
+        fn follows(&self) -> bool {
+            true
+        }
+        fn name_instances(&mut self, _: ModelId, draw: usize, who: &[u64]) {
+            assert_eq!(draw, 1);
+            self.names = who.to_vec();
+        }
+        fn write_instances(&mut self, _: ModelId, _: usize, _: usize, instances: &[Instance]) {
+            let names = std::mem::take(&mut self.names);
+            assert_eq!(names.len(), instances.len());
+            for (who, i) in names.into_iter().zip(instances) {
+                let x = i.columns[3][0];
+                assert_eq!(*self.places.entry(who).or_insert(x), x, "another spark");
+            }
+        }
+        fn set_instance_count(&mut self, _: ModelId, _: usize, _: usize) {}
+        fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
+        fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
+    }
+
+    #[test]
+    fn a_spark_keeps_its_name_when_others_go_out() {
+        let spark = |life, x| Spark { at: 0., life, from: v3(x, 1., 0.), speed: v3(0., 1., 0.), floor: 0. };
+        let sparks = vec![spark(0.3, 0.), spark(1., 0.5), spark(0.6, 1.), spark(1., 1.5)];
+        let mut effects = WreckEffects { sparks, puffs: vec![], pieces: vec![], vents: vec![], lists: Default::default(), names: Default::default() };
+        let mut roll = Roll::default();
+        for (t, left) in [(0.1, 4), (0.4, 3), (0.8, 2)] {
+            effects.update(&mut roll, ModelId(0), t, v3(0., 2., 9.), 1.);
+            assert_eq!(effects.lists[1].len(), left);
+        }
+        assert_eq!(roll.places.len(), 4);
+        assert_eq!(effects.names[1], [1, 3]);
     }
 }

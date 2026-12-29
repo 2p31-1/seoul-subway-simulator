@@ -309,6 +309,36 @@ fn turned_by(c: &Course, d: f64, (mode, sitting): (Mode, bool), crash: Option<&A
     [(a.x * b.z - a.z * b.x).atan2(a.x * b.x + a.z * b.z), high - low]
 }
 
+/// Pictures of two cameras must not be blended, also where they are near each other.
+#[test]
+fn another_camera_is_another_shot() {
+    let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+    let (plan, tracks) = departure(&db, "K3", 5, 1., None, None);
+    let c = Course::new(&plan.line, plan.dir, &tracks);
+    let sim = Motion { position: c.stations[5].d, ..Default::default() };
+    let body = body(&c, v3(-0.6, c.line.train.floor + 1.5, -c.line.train.length / 2. + 1.4));
+    let mut view = View::new(&c, Mode::Cab, 1.6);
+    let mut last = view.shot();
+    for mode in [Mode::Front, Mode::Passenger, Mode::Window, Mode::Exterior, Mode::Drone, Mode::Free, Mode::Cab] {
+        view.switch_to(&c, &Bare, &sim, mode);
+        assert_ne!(view.shot(), last, "{mode:?}");
+        last = view.shot();
+        view.turn_head(0.2, 0.1);
+        assert_eq!(view.shot(), last, "{mode:?}: only turned");
+    }
+    view.focus_dispatch(&c);
+    assert_ne!(view.shot(), last);
+    view.switch_to(&c, &Bare, &sim, Mode::Passenger);
+    last = view.shot();
+    view.passenger_choice(&c, &Bare, &sim, &body, 0, true);
+    assert_ne!(view.shot(), last);
+    // Somebody takes off.
+    view.switch_to(&c, &Bare, &sim, Mode::Free);
+    last = view.shot();
+    view.mode = Mode::Glide;
+    assert_eq!(view.shot(), last);
+}
+
 /// A finger stays on what it touches in the middle, on every screen and also
 /// zoomed in: what lies a tenth of the width beside the middle comes there.
 #[test]

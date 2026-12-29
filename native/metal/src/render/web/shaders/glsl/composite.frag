@@ -9,6 +9,8 @@ uniform float contrast;
 uniform float fx;
 #ifdef WIDE
 uniform float peak;
+// The depth of the scene as it was drawn: 1 where only the sky is.
+uniform sampler2D zMap;
 #endif
 #ifdef MARK
 // The scene before it was enlarged with those before it, for its alpha, and
@@ -71,10 +73,11 @@ void main(){
   // the headlight is brighter than a signal by day. The sun is told by it, and only where nothing stands
   // before the sky: its glints on a desk or a rail stay white.
   float source=max(hdr.r,max(hdr.g,hdr.b));
-  float sky=fx>.5?step(.92,texture2D(occlusionMap,tc).g):1.;
 #ifdef MARK
+  float sky=step(1.,textureLod(zMap,tc+nudge,0.).x);
   float beyond=max(clamp(texture2D(mark,tc+nudge).a-1.,0.,1.),sky*clamp(daylight,0.,1.)*smoothstep(2.,8.,source));
 #else
+  float sky=fx>.5?step(.92,texture2D(occlusionMap,tc).g):step(1.,textureLod(zMap,tc,0.).x);
   float beyond=max(clamp(texture2D(frame,tc).a-1.,0.,1.),sky*clamp(daylight,0.,1.)*smoothstep(2.,8.,source));
 #endif
 #endif

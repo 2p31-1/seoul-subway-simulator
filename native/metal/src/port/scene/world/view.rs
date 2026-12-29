@@ -220,6 +220,9 @@ pub struct View {
     ease: Ease,
 }
 
+/// The camera of a picture, see [`View::shot`].
+pub type Shot = (Mode, [bool; 3]);
+
 impl View {
     pub fn new(course: &Course, mode: Mode, aspect: f64) -> Self {
         let korean = course.line.code.starts_with('K');
@@ -257,6 +260,13 @@ impl View {
     }
     pub fn flying(&self) -> bool {
         self.mode.flight().is_some()
+    }
+    /// Stays the same as long as the eye goes on without a jump, however near
+    /// the next place is. Taking off and landing on foot is one way, and so is
+    /// walking to the next car.
+    pub fn shot(&self) -> Shot {
+        let mode = if self.mode == Mode::Glide { Mode::Free } else { self.mode };
+        (mode, [self.sitting, self.desk, self.outlook.is_some()])
     }
     /// `listenerCar`: the coach whose interior is shown and heard.
     pub fn listener_car(&self) -> usize {

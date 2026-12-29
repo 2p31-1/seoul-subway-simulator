@@ -99,6 +99,27 @@ fn a_door_is_known_by_the_values_of_its_car() {
     assert_eq!(Rail::of(&values), Some(Rail { doors: [0.4, 0.], sway: [1., 2., 3.], height: 2.5, plug: 0.6 }));
 }
 
+/// 고칠 때마다 앞 장의 정점이 바로 앞 장의 것과 같다. 고치지 않은 장이 끼어도, 한 장에 두 번 고쳐도 같다.
+#[test]
+fn bent_vertices_stay_one_picture_behind() {
+    let (mut now, mut old) = (vec![0u32; 12], vec![9u32; 12]);
+    let mut spans = Spans { last: vec![[0, 12]], now: vec![] };
+    let frames: [&[Span]; 7] = [&[[2, 3]], &[[2, 3], [7, 2]], &[], &[[7, 2]], &[[0, 4], [2, 3], [2, 3]], &[], &[[10, 2]]];
+    for (k, writes) in frames.into_iter().enumerate() {
+        let before = now.clone();
+        for (n, span) in writes.iter().enumerate() {
+            for [at, size] in spans.touch(*span) {
+                let part = at as usize..(at + size) as usize;
+                old[part.clone()].copy_from_slice(&now[part]);
+            }
+            now[span[0] as usize..(span[0] + span[1]) as usize].fill((k * 10 + n + 1) as u32);
+        }
+        assert_eq!(spans.now.is_empty(), writes.is_empty());
+        assert!(writes.is_empty() || old == before, "{k}: {old:?} {before:?}");
+        spans.turn();
+    }
+}
+
 /// 앞으로 간 시점에서 벽의 화소가 앞 장의 자리를 가리킨다. 옆으로 움직인 판은 제 움직임을 더한다.
 #[test]
 #[ignore = "GPU가 필요하다"]
@@ -133,6 +154,7 @@ fn a_wall_and_a_moving_board_point_back() {
     let place = |y: f64| DMat4::from_translation(DVec3::new(0.1, 0.2 + y, -10.5));
     let board = Mover {
         vertices,
+        bent: None,
         stride: 44,
         base: 0,
         index: None,
@@ -143,28 +165,53 @@ fn a_wall_and_a_moving_board_point_back() {
         named: false,
         runs: vec![[(0, 6), (0, 1)]],
     };
-    let mut moves = Moves::default();
-    let gate = Gate::default();
-    let mut encoder = device.create_command_encoder(&Default::default());
-    moves.draw(device, &gate, None, &mut encoder, &view, size, &was, [0.; 2]);
-    assert!(moves.cut);
-    moves.list = vec![board];
-    moves.draw(device, &gate, None, &mut encoder, &view, size, &now, [0.; 2]);
-    assert!(!moves.cut);
-    queue.submit([encoder.finish()]);
-    // `read`는 위에서 아래로 읽고, 자료의 0행은 아래쪽이다.
-    let bytes = renderer.read(moves.texture().unwrap(), 4);
-    let half = |b: &[u8]| f64::from(texture::from_half(u16::from_le_bytes([b[0], b[1]])));
-    for (x, y, lift) in [(20u32, 60u32, 0.), (70, 150, 0.3)] {
-        let i = (((size[1] - 1 - y) * size[0] + x) * 4) as usize;
-        let got = [half(&bytes[i..]), half(&bytes[i + 2..])];
-        let [w, h] = size.map(f64::from);
-        let flat = [(f64::from(x) + 0.5) / w * 2. - 1., (f64::from(y) + 0.5) / h * 2. - 1.];
-        let p = &now.projection;
-        let there = DVec3::new(0.1 + flat[0] * 10. / p.x_axis.x, 0.2 + flat[1] * 10. / p.y_axis.y - lift, -10.5);
-        let old = seen(&was, there);
-        let want = [(old.x - flat[0]) * 0.5 * w, (old.y - flat[1]) * 0.5 * h];
-        assert!((got[0] - want[0]).abs() < 0.02 && (got[1] - want[1]).abs() < 0.02, "{x} {y}: {got:?} {want:?}");
+    // 같은 만큼을 정점으로 고쳐 쓴 판.
+    let coach = |lift: f32| {
+        let woven: Vec<[f32; 10]> = corners.iter().map(|c| [c[0], c[1] + lift, 0., 0., 0., 0., 0., 0., 0., 0.]).collect();
+        device.create_buffer_init(&g::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(&woven), usage: g::BufferUsages::VERTEX })
+    };
+    let bent = Mover {
+        vertices: coach(0.),
+        bent: Some(coach(-0.3)),
+        stride: 40,
+        base: 0,
+        index: None,
+        placed: None,
+        rider: None,
+        rail: None,
+        world: [place(0.); 2],
+        named: false,
+        runs: vec![[(0, 6), (0, 1)]],
+    };
+    for board in [board, bent] {
+        let mut moves = Moves::default();
+        let gate = Gate::default();
+        let mut encoder = device.create_command_encoder(&Default::default());
+        moves.draw(device, &gate, None, &mut encoder, &view, size, &was, [0.; 2]);
+        assert!(moves.cut);
+        moves.list = vec![board];
+        moves.draw(device, &gate, None, &mut encoder, &view, size, &now, [0.; 2]);
+        assert!(!moves.cut);
+        queue.submit([encoder.finish()]);
+        // `read`는 위에서 아래로 읽고, 자료의 0행은 아래쪽이다.
+        let bytes = renderer.read(moves.texture().unwrap(), 4);
+        let half = |b: &[u8]| f64::from(texture::from_half(u16::from_le_bytes([b[0], b[1]])));
+        for (x, y, lift) in [(20u32, 60u32, 0.), (70, 150, 0.3)] {
+            let i = (((size[1] - 1 - y) * size[0] + x) * 4) as usize;
+            let got = [half(&bytes[i..]), half(&bytes[i + 2..])];
+            let [w, h] = size.map(f64::from);
+            let flat = [(f64::from(x) + 0.5) / w * 2. - 1., (f64::from(y) + 0.5) / h * 2. - 1.];
+            let p = &now.projection;
+            let there = DVec3::new(0.1 + flat[0] * 10. / p.x_axis.x, 0.2 + flat[1] * 10. / p.y_axis.y - lift, -10.5);
+            let old = seen(&was, there);
+            let want = [(old.x - flat[0]) * 0.5 * w, (old.y - flat[1]) * 0.5 * h];
+            assert!((got[0] - want[0]).abs() < 0.02 && (got[1] - want[1]).abs() < 0.02, "{x} {y}: {got:?} {want:?}");
+        }
+        // 시점을 바꾸면 가까워도 잇지 않는다.
+        let mut encoder = device.create_command_encoder(&Default::default());
+        moves.forget();
+        moves.draw(device, &gate, None, &mut encoder, &view, size, &now, [0.; 2]);
+        assert!(moves.cut);
     }
 }
 
@@ -282,6 +329,7 @@ fn the_edge_of_what_rides_along_is_still() {
         moves.draw(device, &gate, None, &mut encoder, &flat, size, &was, nudge);
         moves.list = vec![Mover {
             vertices: vertices.clone(),
+            bent: None,
             stride: 44,
             base: 0,
             index: None,

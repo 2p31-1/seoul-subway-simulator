@@ -96,6 +96,11 @@ fn slide(p: vec3f, way: vec2f, part: u32, doors: vec2f, sway: vec4f) -> vec3f {
     return put(slide(p, way, finish.w, m.doors.xy, m.sway), slide(p, way, finish.w, m.doors.zw, m.old_sway), i);
 }
 
+// 정점을 고쳐 쓴 것: 와이퍼와 칸 사이의 문. 앞 장의 정점을 따로 받는다.
+@vertex fn bent(@location(0) p: vec3f, @location(11) was: vec3f, @location(9) finish: vec4u, @location(10) way: vec2f, i: Place) -> Seen {
+    return put(slide(p, way, finish.w, m.doors.xy, m.sway), slide(was, way, finish.w, m.doors.zw, m.old_sway), i);
+}
+
 // 사람은 뼈만 옮긴다. 옷자락과 관절을 고치는 몇 cm는 두 장에서 거의 같으므로 뺀다.
 fn row(k: i32, who: u32) -> vec4f { return textureLoad(poses, vec2i(k, i32(who)), 0); }
 fn old_row(k: i32, who: u32) -> vec4f { return textureLoad(old_poses, vec2i(k, i32(who)), 0); }
