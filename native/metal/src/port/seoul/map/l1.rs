@@ -294,6 +294,12 @@ const SUWON_LEAD: f64 = 50.;
 /// 뒤의 것은 8번에서 나온 상행이 완행 상행에 붙는 자리다. 모든 상행이 지나므로 50 m이던 것을 100 m로 늘여, 가장 급한 곳의
 /// 반지름이 235 m에서 515 m로 커졌다. 지도의 중심선과는 0.6 m 안에서 같다.
 const NORTH_CROSS: [Pair; 2] = [[-582., -532.], [-402., -302.]];
+/// 앞의 것에서 서울 급행의 상행이 지나는 길: 완행 상행에 접하는 호이고, 이 자리에서 이 반지름으로 갈라진다. 50 m 안에서 고르게 섞던
+/// 때에는 본선이 다가오는 기울기에 섞는 몫이 더해져 반지름이 207 m까지 줄었다. 지도의 8번 줄은 여기서 400 m이다. 자리와 반지름은
+/// 지도의 줄에서 0.42 m 안에 들고 본선의 기울기에 맞게 셈한 추정이다.
+const NORTH_TURN: Pair = [-536., 450.];
+/// 본선의 줄에서 그 호로 넘어가는 구간. 두 줄은 여기서 0.13 m 안에 있다.
+const NORTH_ONTO: Pair = [NORTH_CROSS[0][0], -570.];
 /// 옆에서 따로 달리는 계통: 병점 남쪽에서 갈라지는 서동탄 가지.
 /// 광명셔틀은 영등포의 건넘선과 구로~가산디지털단지, 금천구청 남쪽에서 제 선로를 달린다.
 pub const BESIDE: &[(&str, &[&str])] =
@@ -1604,9 +1610,11 @@ pub fn limited(c: &Course, d: f64) -> Pair {
     if past > CROSS[1][1] {
         return rapid(c, d);
     }
-    let to = [0., gap_at(c, d)];
+    // 호가 시작하는 자리의 남쪽에서는 완행 상행의 자리 그대로다. 멀리서는 쓰이지 않으므로 길이를 막아 둔다.
+    let before = js::min(js::max(0., NORTH_TURN[0] - past), 100.);
+    let to = [0., gap_at(c, d) - before * before / (2. * NORTH_TURN[1])];
     let mains = ridden_mains(c, d).unwrap_or_else(|| main_line(c, d));
-    let [out, back] = NORTH_CROSS.map(|[from, to]| smoothstep(from, to, past));
+    let [out, back] = [NORTH_ONTO, NORTH_CROSS[1]].map(|[from, to]| smoothstep(from, to, past));
     let up = js::max(out * (1. - back), smoothstep(CROSS[0][0], CROSS[0][1], past));
     [mix(mains[0], to[0], smoothstep(SUWON_IN[0], SUWON_IN[1], past)), mix(mains[1], to[1], up)]
 }
@@ -3804,6 +3812,40 @@ mod tests {
         let middle = c.length - (from + to) / 2.;
         assert!(crossovers(&back, middle)[0].is_some_and(|x| x > 1. && x < gap_at(&back, middle) - 1.));
         assert!([from - 1., to + 1.].into_iter().all(|d| crossovers(&c, d).iter().all(Option::is_none)));
+    }
+    /// 수원 8번에서 북쪽으로 나간 상행은 완행이든 서울 급행이든 반지름 300 m보다 급하게 굽지 않고, 급행이 완행 상행에서 갈라지는
+    /// 자리의 앞뒤에서 레일이 한 줄로 이어진다. 50 m 만에 옮겨 가던 데에서 완행은 287 m, 급행은 207 m였다.
+    #[test]
+    fn the_up_roads_north_of_suwon_bend_gently() {
+        /// 지도의 본선이 8번 줄로 휘는 곳이 334 m이다(±10 m의 현). 거기에 여유를 둔 값이다.
+        const TIGHT: f64 = 300.;
+        const CHORD: f64 = 10.;
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [c, _] = db.trunk("K1S");
+        let at = c.stations.iter().find(|s| s.stop.code == "P155").unwrap().d;
+        let mut bad = vec![];
+        let roads: [(&str, f64, &dyn Fn(f64) -> f64); 2] =
+            [("서울 급행", -700., &|d| limited(&c, d)[1]), ("완행", NORTH_CROSS[1][0], &|d| suwon_roads(&c, d)[1])];
+        for (name, from, road) in roads {
+            let mut worst = [0., 0.];
+            for t in js::through(from, -150., 1.) {
+                let [p, q, r] = [-CHORD, 0., CHORD].map(|u| c.place(at + t + u, road(at + t + u) * c.layout_sign(at + t + u), 0.));
+                let (s, w) = ([q.x - p.x, q.z - p.z], [r.x - q.x, r.z - q.z]);
+                let bend = js::abs(s[0] * w[1] - s[1] * w[0]) / (js::hypot(&s) * js::hypot(&w)) / CHORD;
+                if bend > worst[0] {
+                    worst = [bend, t];
+                }
+            }
+            println!("{name}: 가장 급한 곳 {:+.0} m, R {:.0} m", worst[1], 1. / worst[0]);
+            if worst[0] > 1. / TIGHT {
+                bad.push(format!("{name} {:+.0} m: R {:.0} m", worst[1], 1. / worst[0]));
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+        for t in js::through(NORTH_TURN[0], NORTH_CROSS[1][0], 2.) {
+            let off = js::abs(limited(&c, at + t)[1] - gap_at(&c, at + t));
+            assert!(off < 1e-6, "{t:+.0} m: 완행 상행에서 {off:.3} m");
+        }
     }
     /// 따로 잰 대피선은 분기기의 곡선보다 급하게 굽지 않는다. 표가 분기점을 짧게 적었을 때 신창 앞은 68 m였다.
     #[test]
