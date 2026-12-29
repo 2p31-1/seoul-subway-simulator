@@ -808,6 +808,57 @@ mod tests {
             assert!(buried.is_empty(), "{dir}: 묻힌 길 {buried:?}");
         }
     }
+    /// 지도의 건물이 고가 옆의 계단과 건대입구 1번 통로를 덮지 않는다. 전에는 1번의 위 계단과 승강기가 19층 건물 속에 있었다.
+    #[test]
+    fn no_building_covers_the_stairs() {
+        use crate::scene::building_clearance::{fit_building, inside_building};
+        use crate::scene::infill::load_seoul_buildings;
+        use crate::scene::subway_entrances::clear_entrances;
+        let maps = LandData::load().unwrap();
+        let mut spots: Vec<(String, [f64; 2])> = vec![];
+        for e in &EXITS {
+            let (dx, dz) = (e.landing[0] - e.foot[0], e.landing[1] - e.foot[1]);
+            let long = js::hypot(&[dx, dz]);
+            let (dx, dz) = (dx / long, dz / long);
+            for t in js::through(0., 18., 0.5) {
+                for u in [-WIDE, 0., WIDE] {
+                    spots.push((format!("{} {}", e.station, e.number), [e.foot[0] + dx * t - dz * u, e.foot[1] + dz * t + dx * u]));
+                }
+            }
+        }
+        // `line2_walls.rs`의 통로가 닿는 점에서 선로를 따라, 또 바깥으로 잰 네모. 바깥 거리는 승강장 벽을 그 점에서
+        // 8.6 m로 어림한 값이다.
+        const AT: [f64; 2] = [8019., 2801.5];
+        const ALONG: [f64; 2] = [0.9237, 0.3831];
+        for (name, [t0, t1], [o0, o1]) in [
+            ("통로", [-3.7, 3.7], [-8., 6.9]),
+            ("위 계단", [-2.5, 0.1], [7.1, 17.3]),
+            ("아래 계단", [-7.9, -5.3], [7.1, 17.3]),
+            ("계단참", [-7.9, 0.1], [17.3, 19.7]),
+            ("승강기", [0.4, 2.9], [7., 9.4]),
+        ] {
+            for (i, j) in (0..=20).flat_map(|i| (0..=20).map(move |j| (f64::from(i) / 20., f64::from(j) / 20.))) {
+                let (t, o) = (t0 + (t1 - t0) * i, o0 + (o1 - o0) * j);
+                spots.push((format!("건대입구 1 {name}"), [AT[0] + ALONG[0] * t + ALONG[1] * o, AT[1] + ALONG[1] * t - ALONG[0] * o]));
+            }
+        }
+        let (mut seen, mut wrong) = (0, std::collections::BTreeSet::new());
+        for mut row in load_seoul_buildings().unwrap() {
+            let far = row.w + row.l;
+            let near: Vec<_> = spots.iter().filter(|(_, p)| js::abs(p[0] - row.x) < far && js::abs(p[1] - row.z) < far).collect();
+            if near.is_empty() {
+                continue;
+            }
+            seen += 1;
+            clear_entrances(&mut row);
+            if let Some(ring) = fit_building(&row, &maps.streets) {
+                row.outline = Some(ring);
+            }
+            wrong.extend(near.into_iter().filter(|(_, p)| inside_building(&row, p[0], p[1])).map(|(name, _)| format!("{name}: 건물 ({}, {})", row.x, row.z)));
+        }
+        println!("계단 가까이의 건물 {seen}채");
+        assert!(seen > 10 && wrong.is_empty(), "{wrong:?}");
+    }
     /// 교각은 어느 격자에서 시작하든 계단을 뚫지 않고, 계단 곁에서도 고가를 받친다.
     #[test]
     fn no_pier_stands_in_the_stairs() {
