@@ -196,16 +196,12 @@ pub const TEMPORAL: &str = "temporal";
 /// Until the host has asked the GPU.
 pub const NO_UPSCALE: &str = "이 기기는 MetalFX를 지원하지 않습니다.";
 pub const NO_TEMPORAL: &str = "이 기기는 MetalFX의 시간 방식을 지원하지 않습니다.";
-<<<<<<< /Volumes/SSD1/scratch/metal-parity/claude1/merge-ours
 /// The same for pictures between the drawn ones: the GPU cannot, or the system is too old.
 pub const NO_INTERPOLATION: &str = "이 기기는 MetalFX의 프레임 보간을 지원하지 않습니다.";
 pub const OLD_INTERPOLATION: &str = if cfg!(target_os = "ios") { "iOS 26 이상에서 쓸 수 있습니다." } else { "macOS 26 이상에서 쓸 수 있습니다." };
-||||||| /Volumes/SSD1/scratch/metal-parity/claude1/merge-base
-=======
 /// The same for rays, and where only the system is too old.
 pub const NO_RAYS: &str = "이 기기는 하드웨어 레이트레이싱을 지원하지 않습니다.";
 pub const NO_RAYS_YET: &str = "iOS 18, macOS 15 이상에서 쓸 수 있습니다.";
->>>>>>> /Volumes/SSD1/scratch/metal-parity/claude1/merge-theirs
 /// Why lights cannot be brighter than white, until the host has asked the display.
 pub const NO_HDR: &str = "이 화면은 HDR을 지원하지 않습니다.";
 pub const QUALITIES: [(&str, &str); 4] = [("auto", "자동"), ("high", "높음"), ("medium", "보통"), ("low", "낮음")];

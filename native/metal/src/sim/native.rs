@@ -44,13 +44,7 @@ use seoul_ui::{
     core,
     desk::Window,
     interface::{Event, Phase},
-<<<<<<< /Volumes/SSD1/scratch/metal-parity/claude1/merge-ours
-    prefs::{NO_HDR, NO_INTERPOLATION, NO_TEMPORAL, OLD_INTERPOLATION, TEMPORAL},
-||||||| /Volumes/SSD1/scratch/metal-parity/claude1/merge-base
-    prefs::{NO_HDR, NO_TEMPORAL, TEMPORAL},
-=======
-    prefs::{NO_HDR, NO_RAYS_YET, NO_TEMPORAL, TEMPORAL},
->>>>>>> /Volumes/SSD1/scratch/metal-parity/claude1/merge-theirs
+    prefs::{NO_HDR, NO_INTERPOLATION, NO_TEMPORAL, OLD_INTERPOLATION, TEMPORAL, NO_RAYS_YET},
     touch::trip::Glide,
 };
 use std::{
@@ -793,13 +787,9 @@ impl Native {
         renderer.skin = skin;
         renderer.shafts = shafts;
         renderer.blur = blur;
-<<<<<<< /Volumes/SSD1/scratch/metal-parity/claude1/merge-ours
         renderer.interpolate = interpolate;
         renderer.clock = self.now / 1000.;
-||||||| /Volumes/SSD1/scratch/metal-parity/claude1/merge-base
-=======
         renderer.rays = rays;
->>>>>>> /Volumes/SSD1/scratch/metal-parity/claude1/merge-theirs
         let mut made = draw(renderer, world, &game.sim, quality, &game.preferences, &self.upscale, step, &self.window);
         if self.steady {
             // More than any way to enlarge pictures puts together.
@@ -960,12 +950,8 @@ impl Native {
             renderer.skin = self.session.ui.prefs.skin;
             renderer.shafts = self.session.ui.prefs.shafts;
             renderer.blur = self.session.ui.prefs.motion_blur;
-<<<<<<< /Volumes/SSD1/scratch/metal-parity/claude1/merge-ours
             renderer.interpolate = self.interpolates();
-||||||| /Volumes/SSD1/scratch/metal-parity/claude1/merge-base
-=======
             renderer.rays = self.traced();
->>>>>>> /Volumes/SSD1/scratch/metal-parity/claude1/merge-theirs
             let ticket = job.ticket;
             // Its first picture waits for all shaders.
             self.quality = job.preferences.quality;

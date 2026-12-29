@@ -2852,15 +2852,11 @@ impl Renderer {
             } else {
                 after.extend(film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, &scene, [0.; 2], peak, rays));
             }
-<<<<<<< /Volumes/SSD1/scratch/metal-parity/claude1/merge-ours
             // 톤 곡선과 확대까지 끝난 그림에서 만든다. 깊이와 벡터는 장면을 그린 크기 그대로다.
             if let (Some(between), Some((motion, cut))) = (&mut self.between, motion) {
                 after.extend(between.encode(&self.gpu.device, &film.flat_depth, motion, &steady, nudge.unwrap_or_default(), self.clock, cut));
             }
-||||||| /Volumes/SSD1/scratch/metal-parity/claude1/merge-base
-=======
             self.tracer = tracer;
->>>>>>> /Volumes/SSD1/scratch/metal-parity/claude1/merge-theirs
             self.film = Some(film);
         }
         if let (Some(straight), Some(main)) = (straight, passes.last_mut()) {
