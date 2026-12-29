@@ -122,11 +122,14 @@ impl Beds<'_> {
         if rows.iter().all(|row| *row == last) {
             return left;
         }
+        let back = if [last[0], last[1]] == at { [last[2], last[3]] } else { [last[0], last[1]] };
         let on = rows.into_iter().filter(|row| *row != last).map(|row| {
             let [from, to] = [[row[0], row[1]], [row[2], row[3]]];
             let (own, next) = if from == at { (side, to) } else { (3 - side, from) };
             let long = js::hypot(&[row[2] - row[0], row[3] - row[1]]);
-            if long < 0.01 || (self.sides)(row) & own == 0 {
+            // 두 선로가 모이는 점에서 되돌아 나가는 옆 가지는 이 비탈의 이음이 아니다.
+            let ahead = (at[0] - back[0]) * (next[0] - at[0]) + (at[1] - back[1]) * (next[1] - at[1]) > 0.;
+            if long < 0.01 || !ahead || (self.sides)(row) & own == 0 {
                 return 0.;
             }
             long + self.onward(row, next, side, left - long)
@@ -244,6 +247,18 @@ mod tests {
         // 막힌 끝은 비탈로 닫히므로 짧아도 둔다.
         assert_eq!(left(&[0]), [0]);
         assert_eq!(left(&[4, 5]), [4, 5]);
+    }
+    /// 모이는 점에서 뒤로 갈라져 나가는 옆 가지의 비탈은 이 칸을 길게 하지 않는다.
+    #[test]
+    fn a_bank_does_not_turn_back_at_a_fork() {
+        let alone = [0., 0., 15., 0.];
+        let branch = [[15., 0., 0., 5.], [0., 5., -15., 10.], [-15., 10., -30., 15.]];
+        let rows = [[-15., 0., 0., 0.], alone, [15., 0., 30., 0.], branch[0], branch[1], branch[2]];
+        let joined = |at: [f64; 2]| rows.into_iter().filter(|r| [r[0], r[1]] == at || [r[2], r[3]] == at).collect::<Vec<_>>();
+        let sides = |r: [f64; 4]| if r == alone || branch.contains(&r) { 3 } else { 0 };
+        let beds = Beds { joined: &joined, sides: &sides };
+        assert_eq!(beds.lasting(alone, [0., 1.], 3), 0);
+        assert_eq!(beds.lasting(branch[0], [0., 1.], 3), 3);
     }
     /// 막힌 끝의 비탈은 위에서 자갈의 너비로 시작해 바깥으로만 내려가고, 면이 모두 밖을 본다.
     #[test]
