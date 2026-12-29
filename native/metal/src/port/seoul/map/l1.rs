@@ -2923,6 +2923,15 @@ pub fn crosses(c: &Course, d: f64) -> bool {
     let st = c.nearest(d);
     reference(c) && c.line.code == "K1" && st.stop.code == "142" && d < st.d
 }
+/// `a`에서 `z`까지의 토막이 수원에서 8번의 배치가 7번에 가까운 데에 걸치는가. 레일은 제 선로를 따르지만(`beside_eighth`) 침목 끝
+/// 밖의 자갈은 7번 쪽 비탈에 놓여, 땅에서 4~4.6 m 떨어진 7번의 침목 위까지 끌려가 0.1 m 솟았다.
+pub fn crowded(c: &Course, a: f64, z: f64) -> bool {
+    /// 역에서 하행으로 잰다. 이 밖에서는 자갈의 끝(2.04 m)도 제자리에서 0.12 m 안에 있다.
+    const REACH: Pair = [-165., 70.];
+    let st = c.nearest((a + z) / 2.);
+    let [p, q] = [a, z].map(|d| (d - st.d) * c.dir);
+    c.line.code.starts_with("K1") && st.stop.code == "P155" && js::min(p, q) < REACH[1] && js::max(p, q) > REACH[0]
+}
 /// 역의 배치는 승강장의 것이므로 곧게 두고, 승강장을 벗어나면서 OSM의 간격으로 옮겨 간다.
 /// 0이면 역의 배치, 1이면 OSM이다.
 fn open(c: &Course, d: f64) -> f64 {

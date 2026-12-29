@@ -10270,6 +10270,8 @@
 {"id": "l54-cut-cheonan", "route": "K1S", "dir": 1, "station": "천안", "offset": -895, "view": "drone", "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "백석로의 두 다리가 직결선 위로"},
 {"id": "l54-guro-triangle-landing", "route": "K1S", "dir": 1, "station": "구로", "view": "free", "world": [-8660, 45, 7990, -8705, 21, 8075], "fov": 60, "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "구로삼각선의 고가가 끝나 상행과 같은 높이로 내려오는가. 셈한 자리, 그려 보지 않음"},
 {"id": "l54-guro-triangle-toe", "route": "K1", "dir": 1, "station": "구로", "view": "free", "world": [-9206, 25, 7548, -9168, 17.5, 7519], "fov": 60, "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "구로삼각선이 급행에서 갈라지는 전철기와 크로싱. 셈한 자리, 그려 보지 않음"},
-{"id": "l54-guro-triangle-lift", "route": "K1", "dir": 1, "station": "구로", "view": "free", "world": [-9122, 32, 7525, -9141, 18, 7506], "fov": 60, "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "구로삼각선의 자갈이 급행에서 벌어지고 고가가 시작하는 곳. 셈한 자리, 그려 보지 않음"}
+{"id": "l54-guro-triangle-lift", "route": "K1", "dir": 1, "station": "구로", "view": "free", "world": [-9122, 32, 7525, -9141, 18, 7506], "fov": 60, "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "구로삼각선의 자갈이 급행에서 벌어지고 고가가 시작하는 곳. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-bed-suwon", "route": "K1S", "dir": 1, "station": "수원", "offset": 0, "view": "free", "spot": [-141, 51.4, 2.6], "yaw": 0, "pitch": -14, "fov": 50, "time": "12:00", "trains": false, "tags": ["l54"], "note": "수원 -135~-90 m, 7번(왼쪽)과 8번(오른쪽) 사이. 8번의 자갈이 7번 쪽으로 번져 그 침목을 덮거나, 침목 그늘이 옆으로 늘어나 있지 않은가. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-bed-suwon-cab", "route": "K1S", "dir": -1, "station": "수원", "offset": -55, "view": "front", "pitch": -8, "time": "12:00", "trains": false, "tags": ["l54"], "note": "수원 -60~-130 m의 8번을 달리는 상행 운전실. 오른쪽 7번과의 사이에서 자갈이 두 선로에 저마다 나뉘어 있는가. 셈한 자리, 그려 보지 않음"}
 ]
 }

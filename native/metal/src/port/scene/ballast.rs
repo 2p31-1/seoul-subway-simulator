@@ -788,7 +788,7 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
             height: Some(&height),
             lum: Some(&lum),
             banked: true,
-            rigid: crate::seoul::map::l1::crosses(&b.course, (a + z) / 2.),
+            rigid: crate::seoul::map::l1::crosses(&b.course, (a + z) / 2.) || crate::seoul::map::l1::crowded(&b.course, a, z),
             uv_origin: origin,
             u_start: ACROSS - run_to_middle(&profile),
             ..Sweep::default()
