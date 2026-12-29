@@ -2,7 +2,8 @@
 //! 자리는 `turnout::turnouts`가 정하고, 텅레일이 차지하는 레일은 `way::running_rail`이 비워 둔다.
 use super::geometry::{Batch, coord};
 use super::road_rail::Cars;
-use super::turnout::{Road, Turnout, rail_centre, turnouts, HEAD_WIDTH, TIP};
+use super::turnout::{Road, Turnout, crossing_turnouts, rail_centre, turnouts, HEAD_WIDTH, TIP};
+use super::way::common;
 use crate::course::Course;
 use crate::drive::signals::Signals;
 /// 한쪽에서 다른 쪽으로 옮겨 가는 시간(초). 신호는 다 옮긴 뒤에 진행을 낸다.
@@ -13,6 +14,8 @@ use crate::js;
 use crate::lines::clamp;
 use crate::material::Mat;
 use crate::model::{Instance, Model, ModelId, SceneSink, Shape};
+use crate::seoul::map::l1::CROSSOVER;
+use crate::seoul::trunk::Home;
 use std::sync::{Arc, LazyLock};
 
 /// 텅레일 끝에서 열린 틈. 국내 선로전환기의 동정에 가까운 어림값. 추정.
@@ -71,7 +74,7 @@ pub fn blades(c: &Course, t: &Turnout) -> Option<[Blade; 2]> {
 struct Blades(Vec<(Turnout, [Blade; 2])>);
 /// 움직이는 분기기 모두의 텅레일. 노선마다 한 번만 셈한다.
 fn moving(c: &Course) -> &[(Turnout, [Blade; 2])] {
-    &c.memo.peek(|| Blades(turnouts(c).iter().filter(|t| t.moves).filter_map(|t| Some((*t, blades(c, t)?))).collect())).0
+    &c.memo.peek(|| Blades(turnouts(c).iter().chain(crossing_turnouts(c)).filter(|t| t.moves).filter_map(|t| Some((*t, blades(c, t)?))).collect())).0
 }
 /// `a`에서 `z`까지의 레일에서 텅레일이 차지하는 곳을 뺀 나머지.
 pub fn between_blades(c: &Course, a: f64, z: f64, x: f64, x0: &dyn Fn(f64) -> f64) -> Vec<[f64; 2]> {
@@ -177,12 +180,38 @@ fn turn(c: &Course, road: Road, toe: f64, dir: f64) -> f64 {
 
 impl TongueMotion {
     /// 이 노선의 분기기. 강동을 지나는 마천지선에서는 5호선이 지은 분기기를 갈라지는 열차로서 지난다.
-    pub fn of(c: &Course, a: f64, z: f64, model: &Model) -> Option<Self> {
+    /// 두정과 천안의 건넘선은 장면을 짓는 기준 선형에만 있어, 다른 열차에서는 그 토막의 분기기를 모두 거기서 찾는다.
+    pub fn of(c: &Arc<Course>, a: f64, z: f64, model: &Model) -> Option<Self> {
+        if let Some(motion) = Self::at_crossings(c, a, z, model) {
+            return Some(motion);
+        }
         let Some((trunk, [from, to], toe)) = crate::seoul::map::nose_turnout(c, a, z) else { return Self::new(c, a, z, model) };
         let mut motion = Self::new(&trunk, from, to, model)?;
         for t in &mut motion.tongues {
             (t.lent, t.toe, t.aside) = (true, toe, None);
             t.own = [t.turnout.main, t.turnout.branch].iter().position(|r| *r == Road::Macheon);
+        }
+        Some(motion)
+    }
+    fn at_crossings(c: &Arc<Course>, a: f64, z: f64, model: &Model) -> Option<Self> {
+        if !c.line.code.starts_with("K1") {
+            return None;
+        }
+        let home = Home::of(c, a, z, common);
+        let [from, to] = home.span(a, z);
+        let list = crossing_turnouts(&home.course);
+        let here = |t: &Turnout| blades(&home.course, t).is_some_and(|pair| pair.iter().any(|blade| !blade.pieces(from, to).is_empty()));
+        if Arc::ptr_eq(&home.course, c) || !list.iter().any(here) {
+            return None;
+        }
+        let mut motion = Self::new(&home.course, from, to, model)?;
+        for t in &mut motion.tongues {
+            // 이 열차의 신호는 기준 선형의 분기기를 모른다. 열차가 달리는 선로는 갈라진 자리에서 잰다.
+            let [toe, end] = [t.turnout.start, t.turnout.end].map(|d| home.back(d, d)[0]);
+            let own = home.road(c, end) * home.course.layout_sign(t.turnout.end);
+            let on = |road: &Road| (road.at(&home.course, t.turnout.end) - own).abs() < 0.3;
+            (t.lent, t.toe, t.aside) = (true, toe, None);
+            t.own = [t.turnout.main, t.turnout.branch].iter().position(on);
         }
         Some(motion)
     }
@@ -209,6 +238,9 @@ impl TongueMotion {
                 (first - n, n, heel, angle)
             });
             let find = |kind: Road| roads.iter().position(|r| *r == kind);
+            // 건넘선으로 가는 열차는 없다. 그 분기기는 늘 열차가 다니는 선로로 열려 있다.
+            let ridden = |r: Road| matches!(r, Road::Own | Road::Gap);
+            let still = crossing_turnouts(c).contains(&t).then(|| usize::from(!ridden(t.main) && ridden(t.branch)));
             let near = point(t.main, t.start);
             tongues.push(Tongue {
                 turnout: t,
@@ -216,13 +248,17 @@ impl TongueMotion {
                 place: [near.x, near.z],
                 dir,
                 ways: roads.map(|road| {
+                    // 건넘선의 끝은 다른 본선과 겹친다. 거기 있는 열차를 이 분기기의 열차로 세지 않는다.
+                    if still.is_some() && matches!(road, Road::Crossed(i) if i >= CROSSOVER) {
+                        return vec![];
+                    }
                     let on = |u: f64| point(road, t.end + dir * u);
                     js::through(0., 240., 8.).map(on).map(|p| [p.x, p.z]).collect()
                 }),
                 own: find(Road::Own),
                 aside: find(Road::Siding),
                 lent: false,
-                normal: usize::from(turn(c, t.branch, t.start, dir) < turn(c, t.main, t.start, dir)),
+                normal: still.unwrap_or_else(|| usize::from(turn(c, t.branch, t.start, dir) < turn(c, t.main, t.start, dir))),
                 now: f64::NAN,
                 parts,
             });
@@ -373,6 +409,38 @@ mod tests {
         // 평소에 어느 쪽인지는 두 선로의 굽이가 정한다. 열차가 오면 갈라지는 쪽이다.
         println!("평소 {}", now(st.d - 5000., 0.));
         assert_eq!(now(st.d, 100.), 1.);
+    }
+    /// 두정과 천안의 건넘선에서도 텅레일의 자리는 네 레일 가운데 둘에서만 비우고, 그 자리를 텅레일이 채운다. 상행 열차에서도
+    /// 텅레일이 움직이며, 열차가 다니는 선로로 열려 있다.
+    #[test]
+    fn the_crossovers_of_line_one_have_tongues() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [c, up] = db.trunk("K1S");
+        let half = rail_centre(c.line.train.gauge);
+        let list = crossing_turnouts(&c);
+        assert!(!list.is_empty());
+        for t in list {
+            let (p, q) = (t.start - 5. * js::sign(t.end - t.start), t.end);
+            let (a, z) = (js::min(p, q), js::max(p, q));
+            let cut = [t.main, t.branch].map(|road| [-1., 1.].map(|s| between_blades(&c, a, z, s * half, &|d| road.at(&c, d)).len()));
+            // 다른 분기기의 텅레일이 같은 레일에 있을 수 있어, 이 분기기의 두 레일이 끊겼는지만 본다.
+            let side = js::sign(t.branch.at(&c, t.end) - t.main.at(&c, t.end));
+            let own = [cut[0][usize::from(side > 0.)], cut[1][usize::from(side < 0.)]];
+            assert!(own.iter().all(|n| *n > 1), "{t:?} {cut:?}");
+        }
+        // 천안 남쪽 시저스의 하행 쪽 끝. 상행에서 보면 그 토막은 하행의 기준 선형이 짓는다.
+        let t = list.iter().find(|t| t.main == Road::Own && c.nearest(t.start).stop.code == "P169").unwrap();
+        let kit = Surfaces::open();
+        crate::scene::seoul_facades::load_seoul_trees(&kit);
+        let toe = up.length - t.start;
+        for (course, a, z) in [(&c, t.start - 30., t.start + 30.), (&up, toe - 30., toe + 30.)] {
+            let mut model = track_beside(course, &kit, a, z, None).model;
+            let mut motion = TongueMotion::of(course, a, z, &model).expect("no tongues");
+            let i = motion.tongues.iter().position(|u| u.turnout == *t).unwrap();
+            let trains = Trains { course, position: (a + z) / 2. - 300., half: course.half_train, signals: None, time: 0., cars: &[] };
+            motion.update(&trains, ModelId(0), &mut Writer(&mut model));
+            assert_eq!(motion.tongues[i].now, 0., "{} {:?}", course.dir, motion.tongues[i].own);
+        }
     }
     /// 중랑의 네 분기기: 통과선이 정위이고, 내 열차가 대피선으로 오면 그쪽으로 옮겨 간다.
     #[test]

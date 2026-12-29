@@ -189,7 +189,7 @@ fn roads(c: &Course, d: f64) -> Vec<f64> {
     // 영등포 5번에서 본선 상행으로 가는 연결 선로. 줄기가 본선과 함께 그린다(way.rs).
     out.extend(calling_road(c, d));
     out.extend(yard_links(c, d).into_iter().flatten());
-    // 두정 북쪽의 건넘선도 본선과 함께 그린다.
+    // 두정 북쪽과 천안의 건넘선도 본선과 함께 그린다.
     out.extend(crossovers(c, d).into_iter().flatten());
     // 발곡의 건넘선. 줄기가 곧은 두 선로와 함께 그린다(guideway.rs).
     out.extend(balgok_cross(c, d));

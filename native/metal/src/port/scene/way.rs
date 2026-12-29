@@ -3174,6 +3174,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
             parallel_tracks(b, start, end, in_platform);
         }
         beside_pairs(b, start, end);
+        crossover_roads(b, start, end);
         draw_mapped(b, start, end);
         super::props::placing::clipped_shrubs(b, start, end);
         if !underground {
@@ -3856,27 +3857,6 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
             let wire = |d: f64| yard_links(c, d)[which].or_else(|| open_roads(c, d).map(|r| r[joined][0])).unwrap_or(f64::NAN);
             aerial(b, a, z, &wire);
         }
-        // 두정 북쪽의 건넘선. 전선은 아직 없다: 문형이 그 선을 잡지 않아 공중에 뜬다.
-        for which in 0..4 {
-            let mid = (a + z) / 2.;
-            let Some(middle) = crossovers(c, mid)[which] else { continue };
-            // 상행의 토막은 줄기의 끝을 몇 m 넘기도 한다. 거기서는 끝의 자리를 그대로 잇는다.
-            let axis = |d: f64| {
-                let d = js::max(from, js::min(to, d));
-                js::through(0., 50., 1.).find_map(|i| crossovers(c, d + (mid - d) * i / 50.)[which]).unwrap_or(middle)
-            };
-            TrackBeds::new(b, a, z, 1., &axis).lay(&axis, |x| *x);
-            for q in [-0.751, 0.751] {
-                leaning_rail(b, a, z, q, &axis);
-            }
-            // 분기기에서는 본선의 침목이 받친다.
-            interval(a, z, 0.625, &mut |d, _| {
-                let [own, up, down, back] = roads(d);
-                if [own, up, down, back, siding_at(c, d)].into_iter().all(|x| js::abs(axis(d) - x) > 1.3) {
-                    askew::sleeper(b, a, z, d, &axis, 0.751);
-                }
-            }, 0.);
-        }
         if level_mains(c, (a + z) / 2.) || on_loops(c, (a + z) / 2.) {
             return;
         }
@@ -3909,6 +3889,39 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
                 support(b, d, &rails, lo, hi);
             }
         });
+    });
+}
+/// 두정 북쪽과 천안의 건넘선. 줄기의 완행과 같은 높이에 놓는다. 천안에는 `open_roads`가 없어 `beside_pairs`와 따로 그린다.
+/// 전선은 아직 없다: 문형이 그 선을 잡지 않아 공중에 뜬다.
+fn crossover_roads(b: &Batch, a: f64, z: f64) {
+    let c = &*b.course;
+    let mid = (a + z) / 2.;
+    let here = crossovers(c, mid);
+    if here.iter().all(Option::is_none) {
+        return;
+    }
+    let (from, to) = (a + 1e-6, z - 1e-6);
+    b.raised((BESIDE, |c, _, d| trunk_pair(c, d)[0][1]), || {
+        for (which, middle) in here.into_iter().enumerate() {
+            let Some(middle) = middle else { continue };
+            // 상행의 토막은 줄기의 끝을 몇 m 넘기도 한다. 거기서는 끝의 자리를 그대로 잇는다.
+            let axis = |d: f64| {
+                let d = js::max(from, js::min(to, d));
+                js::through(0., 50., 1.).find_map(|i| crossovers(c, d + (mid - d) * i / 50.)[which]).unwrap_or(middle)
+            };
+            TrackBeds::new(b, a, z, 1., &axis).lay(&axis, |x| *x);
+            for q in [-0.751, 0.751] {
+                leaning_rail(b, a, z, q, &axis);
+            }
+            // 분기기와 마름모 교차에서는 본선과 대피선의 침목이 받친다.
+            interval(a, z, 0.625, &mut |d, _| {
+                let open = open_roads(c, js::max(from, js::min(to, d)));
+                let roads = trunk_pair(c, d).into_iter().chain(open.into_iter().flatten()).map(|[x, _]| x);
+                if roads.chain([siding_at(c, d), far_siding_at(c, d)]).all(|x| js::abs(axis(d) - x) > 1.3) {
+                    askew::sleeper(b, a, z, d, &axis, 0.751);
+                }
+            }, 0.);
+        }
     });
 }
 /// Ballast between the two mains, and the shoulders, cable troughs and fences outside of them,
