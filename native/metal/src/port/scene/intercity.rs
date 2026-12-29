@@ -1073,8 +1073,9 @@ impl IntercityTraffic {
                 let spot = |d: f64| axis(d).map(|x| [x, level(d, x)]).or_else(|| self.roads.into_the_mouth(c, path, d));
                 let Some([a, low]) = spot(rear) else { continue };
                 let Some([b, high]) = spot(front) else { continue };
-                // 거기서는 한 차의 두 끝도 이보다 멀다.
-                if (a - b).abs() > 3.5 && mains.into_iter().flatten().all(|main| main.axis(center).is_none()) {
+                // 거기서는 한 차의 두 끝도 이보다 멀다. 용산의 12·13번이 본선 상행으로 모이는 남쪽 목에서도 5 m까지 벌어진다.
+                let fan = || path.berth.is_some_and(|number| yongsan_berth(c, center, number).is_some());
+                if (a - b).abs() > 3.5 && mains.into_iter().flatten().all(|main| main.axis(center).is_none()) && !fan() {
                     continue;
                 }
                 if self.roads.walled_off(c, center, (a + b) / 2.) {
@@ -1638,6 +1639,7 @@ mod tests {
             let mut traffic = IntercityTraffic::new(&c).unwrap();
             let mut passed = std::collections::BTreeSet::new();
             let mut wrong = std::collections::BTreeSet::new();
+            let mut slanted = 0;
             for t in (0..2 * 86400).step_by(5) {
                 let sim = state(&c, &plan, t as f64, at);
                 traffic.update(&sim, &[], None);
@@ -1653,6 +1655,13 @@ mod tests {
                         if !shown.iter().any(|(_, (p, _))| p.calls == path.calls) {
                             wrong.insert(format!("{} 옆을 지나는 {}가 숨음", stands.number, path.number));
                         }
+                    }
+                }
+                // 완행에서 비스듬한 선로를 지날 때도 편성의 가운데 차가 빠지지 않는다.
+                for (train, (p, _)) in shown.iter().filter(|(_, (p, d))| p.berth.is_some() && js::abs(d - at) < 450.) {
+                    slanted += 1;
+                    if train.cars.windows(2).any(|w| w[1].car != w[0].car + 1) {
+                        wrong.insert(format!("{}의 가운데 차가 빠짐", p.number));
                     }
                 }
                 for (i, (one, (p, _))) in shown.iter().enumerate() {
@@ -1672,7 +1681,7 @@ mod tests {
                 }
             }
             println!("용산 {:+}: 선 열차 옆을 지난 짝 {}: {passed:?}", c.dir, passed.len());
-            assert!(!passed.is_empty() && wrong.is_empty(), "{:+} {} {wrong:#?}", c.dir, passed.len());
+            assert!(slanted > 1000 && !passed.is_empty() && wrong.is_empty(), "{:+} {slanted} {} {wrong:#?}", c.dir, passed.len());
         }
     }
 
