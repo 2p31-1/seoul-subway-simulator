@@ -1221,7 +1221,7 @@ mod tests {
                     seen.insert((words.number, words.goal));
                 }
             }
-            println!("{key} {station}: {}편", seen.len());
+            println!("{key} {station}: {}편 {seen:?}", seen.len());
             for (number, goal) in known {
                 assert!(seen.contains(&(number.to_string(), goal.to_string())), "{key} {number} {goal}");
             }
@@ -1416,6 +1416,10 @@ mod tests {
                     let Some(x) = roads.axis(&c, &path, d) else {
                         // 급행이 바로 그 선로에 있거나 완행에서도 그리지 않는 곳만 비운다.
                         row.1[if own { 2 } else { 3 }] += 1;
+                        if !own && part.contains("완행 구로") {
+                            let (at, main) = ((d - st.d) * dir, mains_at_guro(&c, d).map(|m| m[usize::from(!down)]));
+                            println!("빔 {dir:+} {way:+} {at:+.0} m: 본선 {main:.1?}, 맞은편 {:.1} m 높이 {:.1}", gap_at(&c, d), c.beside(d));
+                        }
                         // 급행의 맞은편 선로가 본선이면 마주 오는 간선열차가 거기 있어야 한다.
                         let gap = gap_at(&c, d);
                         if way < 0. && is_limited(&c) && js::abs(gap) >= 3.6 && off(&mains[usize::from(!down)], &c, d, gap) < 1. {
@@ -1848,8 +1852,15 @@ mod tests {
                     }
                     let mut on = 0;
                     let seen = &mut best[usize::from(path.forward < 0.)];
-                    for car in &train.cars {
-                        let (off, high, k, rest) = nearest(car.position);
+                    // 굽은 선로에서 차체의 가운데는 레일의 안쪽으로 들어간다. 레일 위에 있는 두 대차의 자리를 잰다.
+                    let lengths = path.kind.lengths();
+                    let bogies = train.cars.iter().flat_map(|car| {
+                        let ([up, turn, _], span) = (car.rotation, lengths[car.car] * 0.35);
+                        let ahead = [js::sin(turn), 0., js::cos(turn)].map(|v| v * js::cos(up) * span);
+                        [1., -1.].map(|s| (car, [0, 1, 2].map(|i| car.position[i] + if i == 1 { -s * js::sin(up) * span } else { s * ahead[i] })))
+                    });
+                    for (car, point) in bogies {
+                        let (off, high, k, rest) = nearest(point);
                         // 어귀에 걸친 차와 갈림에 있는 차는 레일의 끝과 견줄 수 없다.
                         if off > 9. || k < 14 || rest < 14 {
                             if off < 9. && rest < 14 {
@@ -1862,7 +1873,7 @@ mod tests {
                         }
                         on += 1;
                     }
-                    seen.0 = seen.0.max(on);
+                    seen.0 = seen.0.max(on / 2);
                 }
             }
             println!("{label}: 연결선 위의 차 {best:?}, 어귀의 레일 {bottom:.2} m");
