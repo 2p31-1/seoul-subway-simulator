@@ -25,6 +25,12 @@ fn middle(m: &Columns) -> [i64; 2] {
     [0, 2].map(|k| (m[3][k] * 50.).round() as i64)
 }
 
+/// 레일 한 가닥의 끝: 방향, 선로의 가운데가 놓인 쪽, 높이.
+struct RailEnd {
+    way: [f64; 2],
+    side: f64,
+    y: f64,
+}
 #[test]
 fn side_tracks_lie_on_the_ground_and_join() {
     let kit: Arc<Surfaces> = Surfaces::open();
@@ -46,7 +52,7 @@ fn side_tracks_lie_on_the_ground_and_join() {
             let (mut beds, mut spans, mut floating, mut joined, mut widest) = (0, 0, vec![], 0, (0f64, [0; 2]));
             // The level of the rails at each end of a track, by its place. 지도의 마디에 닿는 끝은 그 마디에 모은다.
             // 갈라진 두 선로가 옆으로 겹치는 자리는 같은 마디가 아니므로 아래에서 따로 본다.
-            let mut ends: HashMap<[i64; 2], Vec<f64>> = HashMap::new();
+            let mut ends: HashMap<[i64; 2], Vec<RailEnd>> = HashMap::new();
             // 그려진 칸의 두 끝에서 받침의 높이.
             let mut drawn: HashMap<[u64; 2], f64> = HashMap::new();
             for cell in cells {
@@ -93,16 +99,26 @@ fn side_tracks_lie_on_the_ground_and_join() {
                 let rail = |m: &Columns| [m[0], m[1]].iter().all(|v| (long(*v) - 1.).abs() < 1e-4);
                 for [_, _, along, at] in placed(&model, Mat::CHROME).into_iter().filter(rail) {
                     let share = 0.5 * (1. - 0.04 / long(along));
+                    let way = [along[0], along[2]].map(|v| v / along[0].hypot(along[2]));
                     for sign in [-share, share] {
                         let q: [f64; 3] = std::array::from_fn(|k| at[k] + sign * along[k]);
                         // Both rails of a pair meet at the mapped node.
-                        let near = nodes.iter().map(|n| ((n[0] - q[0]).hypot(n[1] - q[2]), *n)).min_by(|a, b| a.0.total_cmp(&b.0));
-                        let at = near.filter(|n| n.0 < 0.1).map_or([q[0], q[2]], |n| n.1);
-                        ends.entry(at.map(|v| (v * 50.).round() as i64)).or_default().push(q[1]);
+                        for side in [-0.751, 0.751] {
+                            let middle = [q[0] + way[1] * side, q[2] - way[0] * side];
+                            let near = nodes.iter().map(|n| ((n[0] - middle[0]).hypot(n[1] - middle[1]), *n)).min_by(|a, b| a.0.total_cmp(&b.0));
+                            let place = near.filter(|n| n.0 < 0.1).map_or(middle, |n| n.1);
+                            ends.entry(place.map(|v| (v * 50.).round() as i64)).or_default().push(RailEnd { way, side, y: q[1] });
+                        }
                     }
                 }
             }
-            for (node, levels) in ends.iter().filter(|(_, l)| l.len() >= 2) {
+            for (node, all) in &ends {
+                // 옆 선로의 레일 하나가 우연히 여기를 가운데로 삼을 수 있다. 나란한 짝이 맞은편에 있는 레일만 이 선로의 것이다.
+                let paired = |e: &&RailEnd| all.iter().any(|o| o.side != e.side && (o.way[0] * e.way[1] - o.way[1] * e.way[0]).abs() < 0.005);
+                let levels: Vec<f64> = all.iter().filter(paired).map(|e| e.y).collect();
+                if levels.len() < 4 {
+                    continue;
+                }
                 let (low, high) = levels.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), y| (a.min(*y), b.max(*y)));
                 joined += 1;
                 if high - low > widest.0 {
