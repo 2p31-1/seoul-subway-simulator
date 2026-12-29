@@ -292,7 +292,9 @@ pub(super) fn things(line: &str, stop: &str) -> &'static [(Thing, f64)] {
         ("K2", "206") => &[(Lamps, ANY), (Bottle, NEXT), (Pillar, ANY)],
         // A machine, the relief case and a bottle in a row (780; 40149). The row
         // is parted: the short platform has no such gap.
-        ("K2S", "211-4") => &[(Case(BLUE), ANY), (Bottle, NEXT), (Drinks(0xe9ebec), ANY)],
+        // 두 방향이 한 모형을 보면서 이름판이 한쪽 끝에만 남아 자판기에 이름판 옆자리가 없다.
+        // 그래서 전에 서던 자리를 거리로 적는다. 추정.
+        ("K2S", "211-4") => &[(Case(BLUE), ANY), (Bottle, NEXT), (Drinks(0xe9ebec), -40.45)],
         // Below one end of a name board (5519; 3572; 2625).
         ("K3", "322") | ("K4", "418" | "432") => &[(Lamps, ANY)],
         // Lamps beside a name board, the bottle at the end of a bench (20108).
