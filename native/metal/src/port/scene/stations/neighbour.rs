@@ -539,9 +539,11 @@ pub fn bush_beside(c: &Course, d: f64, x: f64, width: f64) -> Option<f64> {
     let fit = js::min(width, (near - 1.65) / 0.95);
     (fit > 0.6).then_some(fit)
 }
+/// 다른 선로의 가운데에서 이보다 가까운 울타리와 벽은 그 선로에 자리를 내준다.
+pub const BESIDE_ROAD: f64 = 2.4;
 /// Stretches of a trackside fence that stay clear of the neighbouring tracks.
 pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
-    open_parts(c, [0., c.length], a, z, x)
+    open_parts(c, [0., c.length], a, z, BESIDE_ROAD, x)
 }
 /// The same for the side tracks of the map alone. Those are there on every line.
 fn off_sidings(c: &Course, within: [f64; 2], a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
@@ -562,12 +564,12 @@ fn off_sidings(c: &Course, within: [f64; 2], a: f64, z: f64, x: impl Fn(f64) -> 
     without_stubs(c, within, [a, z], out, &x)
 }
 /// The parts of a wall of the tables. The tracks of other lines pass through it on the shared
-/// map only, and the side tracks everywhere.
-pub fn wall_parts(c: &Course, within: [f64; 2], a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
-    if c.line.shared { open_parts(c, within, a, z, x) } else { off_sidings(c, within, a, z, x) }
+/// map only, and the side tracks everywhere. `room` is what they need from the middle of the wall.
+pub fn wall_parts(c: &Course, within: [f64; 2], a: f64, z: f64, room: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
+    if c.line.shared { open_parts(c, within, a, z, room, x) } else { off_sidings(c, within, a, z, x) }
 }
 /// The same for a wall that begins and ends at `within`.
-pub fn open_parts(c: &Course, within: [f64; 2], a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
+pub fn open_parts(c: &Course, within: [f64; 2], a: f64, z: f64, room: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
     let mut roads = neighbour_roads(c, a, z);
     // Not the roads in a bore below or on a deck above.
     let mid = (a + z) / 2.;
@@ -579,14 +581,14 @@ pub fn open_parts(c: &Course, within: [f64; 2], a: f64, z: f64, x: impl Fn(f64) 
     // Line 1 runs beside its own express pair and mains.
     let on_mains = |d: f64| {
         let d = js::max(a + 1e-6, js::min(z - 1e-6, d));
-        mains && open_roads(c, d).is_some_and(|r| r.iter().any(|[axis, up]| js::abs(axis - x(d)) < 2.4 && js::abs(*up) < 1.5))
+        mains && open_roads(c, d).is_some_and(|r| r.iter().any(|[axis, up]| js::abs(axis - x(d)) < room && js::abs(*up) < 1.5))
     };
     let n = js::ceil((z - a) / 2.);
     let mut out: Vec<(f64, f64)> = vec![];
     for i in js::range(0., n) {
         let (u, v) = (a + (z - a) * i / n, a + (z - a) * (i + 1.) / n);
-        let joined = || joins_around(c, (u + v) / 2.).iter().any(|r| js::abs(r - x((u + v) / 2.)) < 2.4);
-        let covered = roads.iter().any(|r| u < r.z && v > r.a && [u, v].iter().any(|&d| js::abs(r.axis(c, d) - x(d)) < 2.4));
+        let joined = || joins_around(c, (u + v) / 2.).iter().any(|r| js::abs(r - x((u + v) / 2.)) < room);
+        let covered = roads.iter().any(|r| u < r.z && v > r.a && [u, v].iter().any(|&d| js::abs(r.axis(c, d) - x(d)) < room));
         if covered || on_mains(u) || on_mains(v) || joined() || on_siding(c, u, x(u)) || on_siding(c, v, x(v)) {
             continue;
         }

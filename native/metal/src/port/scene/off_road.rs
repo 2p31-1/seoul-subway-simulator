@@ -141,7 +141,7 @@ mod tests {
     use crate::scene::seoul_land::{LandData, line_roads};
     use crate::scene::stations::bank_scrub::{cut_banks, slope_top};
     use crate::scene::stations::neighbour::{beside_neighbours, wall_parts};
-    use crate::scene::verge::{barriers, stands_at};
+    use crate::scene::verge::{barriers, room_beyond, stands_at};
     use crate::scene::way::{FENCE, FENCE_REACH, track_beside, track_section};
     use crate::scene::wayside::cross_section;
     use crate::scene::yard_joins::join_openings;
@@ -184,7 +184,7 @@ mod tests {
         for run in barriers(c, a, z) {
             let sides = if run.side == 0. { vec![-1., 1.] } else { vec![run.side] };
             for side in sides {
-                for (u, v) in wall_parts(c, [run.first, run.last], run.a, run.z, |d| stands_at(c, &run, side, d).0) {
+                for (u, v) in wall_parts(c, [run.first, run.last], run.a, run.z, room_beyond(run.style), |d| stands_at(c, &run, side, d).0) {
                     for d in js::through(u, v, 2.) {
                         let (x, reach) = stands_at(c, &run, side, d);
                         out.push((run.style, d, x, reach));

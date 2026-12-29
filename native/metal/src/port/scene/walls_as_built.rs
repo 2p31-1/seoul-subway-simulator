@@ -16,8 +16,9 @@ use super::rail_signals::plan_head;
 use super::road_rail::level_openings;
 use super::seongsu::{Screen, screen_at};
 use super::seoul_facades::load_seoul_trees;
+use super::stations::chowol_viaduct::{tower_line, tower_sites};
 use super::stations::neighbour::open_parts;
-use super::verge::{Barrier, barriers, open_fence, route_barriers, stands_at, stands_beside};
+use super::verge::{Barrier, barriers, open_fence, room_beyond, route_barriers, stands_at, stands_beside};
 use super::way::{common, outer_axis, track_section};
 use super::wayside::post_position;
 use super::wayside_plan::{Control, MarkerKind, SignalRole, WaysidePlan, WaysideSite};
@@ -257,6 +258,18 @@ fn aside(c: &Course, d: f64, all: &[Piece]) -> Vec<bool> {
     all.iter().map(of_one).collect()
 }
 
+/// 초월과 곤지암 사이 사장교의 탑인 조각. 난간벽이 그 속으로 들어가므로 탑의 바깥 면은 둘째 벽이 아니다. 탑의
+/// 가운데에 놓인 상자만 센다.
+fn towers(c: &Course, d: f64, all: &[Piece]) -> Vec<bool> {
+    let (f, sign) = (c.frame(d), c.layout_sign(d));
+    let near: Vec<f64> = tower_sites(c).into_iter().filter(|t| (t - d).abs() < 4.0_f64).collect();
+    let of_one = |p: &Piece| {
+        let Some([x, y, z]) = p.origin.filter(|_| p.draw.material == Mat::CEMENT) else { return false };
+        let [t, at, _] = place(&f, sign, &v3(x, y, z));
+        near.iter().any(|site| (t - (site - d)).abs() < 0.05_f64 && [-1.0_f64, 1.0_f64].into_iter().any(|side| (at - tower_line(c, *site, side)).abs() < 0.05_f64))
+    };
+    all.iter().map(of_one).collect()
+}
 /// What is wrong with one wall in one cross section: the kind and the numbers.
 type Fault = (&'static str, String);
 fn look(c: &Course, run: &Barrier, side: f64, d: f64, all: &[Piece]) -> Vec<Fault> {
@@ -332,7 +345,9 @@ fn look_at(c: &Course, run: &Barrier, side: f64, d: f64, Spot { x, reach: [low, 
             && !hidden(*f)
             && !(apart && (f[0] - plain).abs() < 0.25_f64)
     };
-    if let Some([p, y]) = faces(&lines).into_iter().filter(second).max_by(|p, q| p[1].total_cmp(&q[1])) {
+    let towers = towers(c, d, all);
+    let walls: Vec<Line> = lines.iter().filter(|l| !towers[l.piece]).copied().collect();
+    if let Some([p, y]) = faces(&walls).into_iter().filter(second).max_by(|p, q| p[1].total_cmp(&q[1])) {
         out.push(("two walls", format!("concrete up to {y:.2} m at {p:.2}, the wall at {x:.2}")));
     }
     out
@@ -367,7 +382,7 @@ fn meant(c: &Course, run: &Barrier, side: f64, d: f64) -> bool {
     !c.tunnel(d)
         && !of_the_main
         && station_model(c, d).is_none()
-        && whole(&open_parts(c, [run.first, run.last], a, z, |d| spot(c, run, side, d).x))
+        && whole(&open_parts(c, [run.first, run.last], a, z, room_beyond(run.style), |d| spot(c, run, side, d).x))
         && opened(c, side, [a, z]).iter().map(|[u, v]| v - u).sum::<f64>() > z - a - 0.01_f64
         && (yard || !line_beside(c, d, edge) && !spur_beside(c, d, edge))
 }
@@ -596,6 +611,33 @@ fn each_fault_is_seen() {
             }
             assert_eq!(crossed(&[], mesh), None, "{dir} {mesh}");
             assert_eq!(crossed(&[1.5_f64], mesh), None, "{dir} {mesh}");
+        }
+    }
+}
+
+/// 사장교의 탑은 둘째 벽이 아니고, 탑에서 0.2 m 비켜 선 같은 상자는 둘째 벽이다.
+#[test]
+fn a_tower_of_the_bridge_is_no_second_wall() {
+    if WEB_LOOK {
+        return;
+    }
+    let kit = Surfaces::open();
+    load_seoul_trees(&kit);
+    let c = course("Kh", 1.0_f64);
+    let sites = tower_sites(&c);
+    assert_eq!(sites.len(), 2);
+    for d in sites {
+        let run = barriers(&c, d - 1.0_f64, d + 1.0_f64).into_iter().find(|r| r.style == "bridgeWall").expect("난간벽이 없음");
+        for side in sides(&run) {
+            let (x, [_, high]) = stands_at(&c, &run, side, d);
+            let kinds = |along: f64| -> Vec<&'static str> {
+                let b = Batch::new(&c, &kit, "walls");
+                b.box_(Mat::CEMENT, d, x, (high - 1.0_f64) / 2.0_f64, 0.1_f64, high + 1.0_f64, 6.0_f64, 0xffffff_u32);
+                b.box_(Mat::CEMENT, d + along, tower_line(&c, d, side), 5.3_f64, 0.95_f64, 6.2_f64, 2.1_f64, 0xffffff_u32);
+                look(&c, &run, side, d, &solid(&b.finish())).into_iter().map(|f| f.0).collect()
+            };
+            assert!(kinds(0.0_f64).is_empty(), "{side:+} {d:.0}: {:?}", kinds(0.0_f64));
+            assert_eq!(kinds(0.2_f64), ["two walls"], "{side:+} {d:.0}");
         }
     }
 }

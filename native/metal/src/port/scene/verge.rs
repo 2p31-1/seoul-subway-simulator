@@ -8,7 +8,7 @@ use super::geometry::{Batch, P, P3, ProfilePoint, Random, Sweep, random, tint};
 use super::ground_walls::{self, LAND, ONE_WALL};
 use super::hapjeong_hood::hapjeong_hood;
 use super::open_concrete::cement;
-use super::off_tracks::on_siding;
+use super::off_tracks::{ROOM, on_siding};
 use super::other_lines::pair_beyond;
 use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
 use super::gyeongwon_yard::gyeongwon_extra;
@@ -16,7 +16,7 @@ use super::props::placing::{POSTS, THIN, grass_in_cases, off_bush, thinned, two_
 use super::rail_ground::{AIR, rail_decks, shoulder_level};
 use super::seoul_facades::tree;
 use super::stations::bank_scrub::cut_at;
-use super::stations::neighbour::{bush_beside, neighbour_roads, on_neighbour, wall_parts};
+use super::stations::neighbour::{BESIDE_ROAD, bush_beside, neighbour_roads, on_neighbour, wall_parts};
 use super::turnout::Axis;
 use super::wall_wear::{Bays, PLINTH, dirt, laid};
 use super::way::{gap_at, outer_axis};
@@ -620,6 +620,16 @@ pub(super) fn open_fence(style: &str) -> bool {
     )
 }
 
+/// 표의 벽이 다른 선로에 자리를 내주는 거리. 벽의 가운데가 아니라 바깥 면에서 열차의 자리를 잰다. 담쟁이는
+/// 가운데에서 0.16 m 나온다. 레일 위 0.4 m보다 낮은 것은 열차에 닿지 않는다.
+pub(super) fn room_beyond(style: &str) -> f64 {
+    if WEB_LOOK {
+        return BESIDE_ROAD;
+    }
+    let strips = &SECTIONS.iter().find(|s| s.0 == style).unwrap().1.strips;
+    let out = strips.iter().flat_map(|s| &s.points).filter(|p| p[1] > 0.4).map(|p| p[0]).fold(0., js::max);
+    js::max(BESIDE_ROAD, ROOM + out)
+}
 /// A wall with its own line and level, instead of one beside the outer rail.
 pub(super) struct Place<'a> {
     pub x: &'a dyn Fn(f64) -> f64,
@@ -822,7 +832,7 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
     // through it.
     let cut = place.is_none();
     if cut {
-        let parts = wall_parts(c, [run.first, run.last], a, z, x);
+        let parts = wall_parts(c, [run.first, run.last], a, z, room_beyond(style), x);
         if parts.iter().map(|(u, v)| v - u).sum::<f64>() < z - a - 0.01 {
             for (a, z) in parts {
                 barrier(b, &Barrier { a, z, ..*run }, side, axis, None);

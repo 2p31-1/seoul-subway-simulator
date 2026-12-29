@@ -77,6 +77,10 @@ pub fn tower_sites(c: &Course) -> Vec<f64> {
     }
     c.stations.iter().find(|s| s.stop.code == "K414").map_or(vec![], |st| TOWERS.map(|t| st.d + c.dir * t).to_vec())
 }
+/// The middle of the tower on one side at `d`, to the right of the course. The parapets run into them.
+pub fn tower_line(c: &Course, d: f64, side: f64) -> f64 {
+    (if side < 0. { 0. } else { gap_at(c, d) }) + side * 3.55
+}
 /// Two pairs of short towers that widen at the top, with fans of white stays
 /// down to the solid parapets.
 pub fn stay_towers(b: &Batch, a: f64, z: f64) {
@@ -86,7 +90,7 @@ pub fn stay_towers(b: &Batch, a: f64, z: f64) {
             continue;
         }
         for side in [-1., 1.] {
-            let at = |s: f64| (if side < 0. { 0. } else { gap_at(c, s) }) + side * 3.55;
+            let at = |s: f64| tower_line(c, s, side);
             let x = at(d);
             let concrete = 0xe6ecef;
             b.box_(Mat::CEMENT, d, x, (WALL - 1.6) / 2., 1.15, WALL + 1.6, 3.2, concrete);

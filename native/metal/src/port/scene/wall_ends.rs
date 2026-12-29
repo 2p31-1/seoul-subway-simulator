@@ -20,12 +20,13 @@ const DOORS: [(&str, [[f64; 2]; 2]); 1] = [("월계", [[7138.7, -7318.5], [7138.
 
 /// From the middle of a station to the end of its platform, towards the sign of `way`.
 pub(super) fn reach(c: &Course, st: &Platform, way: f64) -> f64 {
-    // Trains of the inner pair have the platforms between them and the loops. A wall stands
-    // outside the loops.
-    if WEB_LOOK || st.siding.as_deref() == Some("inner") {
-        return st.half;
-    }
-    js::max(st.half, platform_reach(c, st, way))
+    if WEB_LOOK { st.half } else { js::max(st.half, platform_reach(c, st, way)) }
+}
+/// From the end of the platform to where a wall may begin. Trains of the inner pair have the
+/// platforms between them and the loops, and a wall stands outside the loops. It comes up to the
+/// end of the platform (부발, 사진 682). `way.rs` draws none beside it.
+fn clear(st: &Platform) -> f64 {
+    if st.siding.as_deref() == Some("inner") { 0. } else { CLEAR }
 }
 /// Side of the track and from where to where `DOORS` leaves it open.
 struct Openings(Vec<(f64, [f64; 2])>);
@@ -58,7 +59,7 @@ pub(super) fn off_platforms(c: &Course, mut runs: Vec<NoiseRun>) -> Vec<NoiseRun
         if back <= st.half && on <= st.half {
             continue;
         }
-        runs = without(runs, None, [st.d - back - CLEAR, st.d + on + CLEAR]);
+        runs = without(runs, None, [st.d - back - clear(st), st.d + on + clear(st)]);
     }
     for (side, open) in openings(c) {
         runs = without(runs, Some(*side), *open);
@@ -127,6 +128,32 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// 가운데 선로의 열차가 서는 역에서도 표의 벽은 승강장 옆에 없고, 부발의 녹색 판은 여주 쪽 승강장 끝까지 온다.
+    #[test]
+    fn walls_outside_the_loops_stop_at_the_platforms() {
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1.0_f64, -1.0_f64] {
+            let start = if dir > 0.0_f64 { 0 } else { data.route("Kh").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "Kh", start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let runs = route_barriers(&c);
+            for st in c.stations.iter().filter(|s| s.siding.as_deref() == Some("inner")) {
+                let [lo, hi] = [-1.0_f64, 1.0_f64].map(|way| st.d + way * platform_reach(&c, st, way));
+                let beside: Vec<_> = runs.iter().filter(|r| r.last > lo + 0.01_f64 && r.first < hi - 0.01_f64).map(|r| (r.style, r.first - st.d, r.last - st.d)).collect();
+                assert!(beside.is_empty(), "{dir:+} {}: {beside:?}", st.stop.name);
+            }
+            let bubal = c.stations.iter().find(|s| s.stop.name == "부발").unwrap();
+            assert_eq!(bubal.siding.as_deref(), Some("inner"));
+            // 세종대왕릉 쪽의 끝. 이천 쪽의 벽은 표에서 승강장보다 멀리 끝난다.
+            let end: f64 = bubal.d + dir * platform_reach(&c, bubal, dir);
+            let up_to = |r: &&NoiseRun| r.style == "greenBoard" && js::min((r.first - end).abs(), (r.last - end).abs()) < 0.01_f64;
+            assert!(runs.iter().any(|r| up_to(&r)), "{dir:+}: 부발의 벽이 승강장 끝까지 오지 않음");
+        }
     }
 
     /// 표의 벽은 구일의 고가에서 끊기고, 개봉 쪽에서는 고가의 끝까지 온다.
