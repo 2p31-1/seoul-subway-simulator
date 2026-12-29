@@ -2479,6 +2479,13 @@ fn up_on_the_map(c: &Course, d: f64, own: f64) -> f64 {
     let Some((x, _, w)) = past_geumcheon(c, js::max(d, gate)) else { return own };
     mix(own, x[2], w * smoothstep(-RAMP, 0., d - gate))
 }
+/// 구로의 구내 배치가 끝난 뒤에는 역의 간격으로 돌아가지 않고 그 끝에서 갈림의 간격으로 잇는다. 배치는 그 자리에서만 셈한다.
+fn past_the_layout(c: &Course, d: f64, own: f64) -> f64 {
+    if c.line.code != "K1" || c.nearest(d).stop.code != "141" || d <= yard_end(c) {
+        return own;
+    }
+    guro_layout(c, js::min(d, yard_end(c))).map_or(own, |g| g.gap)
+}
 fn gap_of_table(c: &Course, d: f64, own: f64) -> f64 {
     if !reference(c) || d < -MARGIN {
         return own;
@@ -2488,8 +2495,7 @@ fn gap_of_table(c: &Course, d: f64, own: f64) -> f64 {
     }
     // 네 선로가 모인 뒤에는 역의 간격이 아니다.
     let own = at_guil(c, d, 3).or_else(|| hall(c, d).filter(|_| joined(c, d)).map(|h| h[2])).unwrap_or(own);
-    // 구로의 구내 배치가 끝난 뒤에는 역의 간격으로 돌아가지 않고 그 끝에서 갈림의 간격으로 잇는다.
-    let own = guro_layout(c, js::min(d, yard_end(c))).filter(|_| c.line.code == "K1" && c.nearest(d).stop.code == "141" && d > yard_end(c)).map_or(own, |g| g.gap);
+    let own = past_the_layout(c, d, own);
     // `own`은 표준 간격에 셋째 선로의 거리를 더한 값이다.
     let own = third(c.nearest(d)).map_or(own, |[siding, up]| {
         let x = siding_at(c, d);
@@ -2609,6 +2615,23 @@ mod tests {
             }
         }
         assert!(parts["K1"] > 400 && parts["K1S"] > 1500 && parts["6"] > 150, "{parts:?}");
+    }
+    /// 구내의 배치를 먼저 셈하고 버리던 때와 값이 같다.
+    #[test]
+    fn the_layout_of_guro_is_asked_only_past_its_end() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for key in ["K1", "K1S"] {
+            let [c, _] = db.trunk(key);
+            let mut used = 0;
+            for d in js::through(-300., c.length + 300., 3.) {
+                let own = 4. + d * 1e-5;
+                let past = c.line.code == "K1" && c.nearest(d).stop.code == "141" && d > yard_end(&c);
+                let before = guro_layout(&c, js::min(d, yard_end(&c))).filter(|_| past).map_or(own, |g| g.gap);
+                assert_eq!(before.to_bits(), past_the_layout(&c, d, own).to_bits(), "{key} {d}");
+                used += usize::from(before != own);
+            }
+            assert_eq!(used > 0, key == "K1", "{key}: {used}");
+        }
     }
     #[test]
     fn the_curve_passes_through_the_points() {

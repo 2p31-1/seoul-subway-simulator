@@ -5,7 +5,7 @@ use super::roads::{self, Road};
 use crate::course::{Course, Platform, Track, TrackStop, elevation};
 use crate::js;
 use crate::lines::{Line, clamp, mix, smoothstep};
-use crate::scene::bridges::spans;
+use crate::scene::bridges::{Span, spans};
 use crate::scene::turnout::platform_reach;
 use crate::scene::way::{gap_at, siding_at};
 use crate::seoul::lanes::{mapped_spread, spread_at};
@@ -631,7 +631,9 @@ pub(super) fn off_bridge(c: &Course, d: f64) -> f64 {
         let (from, ease) = if room < 30. { (room - EASE, EASE) } else { (0., room.min(EASE)) };
         smoothstep(from, from + ease, out)
     };
-    spans(c).iter().map(|s| side(s.a, s.a - d).max(side(s.b, d - s.b))).fold(1., f64::min)
+    // 다리의 끝에서 `EASE`보다 멀면 1이라 셈하지 않는다. 1 m는 반올림의 여유다.
+    let near = |s: &&Span| s.a - d < EASE + 1. && d - s.b < EASE + 1.;
+    spans(c).iter().filter(near).map(|s| side(s.a, s.a - d).max(side(s.b, d - s.b))).fold(1., f64::min)
 }
 /// 지상에서 가운데 두 본선이 곧고 바깥의 대피선이 갈라지는 역. OSM에서 쟀다.
 struct Refuge {
@@ -802,6 +804,32 @@ mod tests {
     use crate::scene::way::far_siding_at;
     use crate::seoul::network::Database;
 
+    /// 먼 다리를 거르지 않고 모두 셈한 것과 비트까지 같다.
+    #[test]
+    fn far_bridges_do_not_change_the_share() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
+        let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        for key in ["K2", "K3", "K4", "K7"] {
+            for c in db.trunk(key) {
+                let all = |d: f64| {
+                    let side = |edge: f64, out: f64| {
+                        let s = c.nearest(edge);
+                        let room = (edge - s.d).abs() - platform_reach(&c, s, edge - s.d) - 1.;
+                        let (from, ease) = if room < 30. { (room - 60., 60.) } else { (0., room.min(60.)) };
+                        smoothstep(from, from + ease, out)
+                    };
+                    spans(&c).iter().map(|s| side(s.a, s.a - d).max(side(s.b, d - s.b))).fold(1., f64::min)
+                };
+                let mut on = 0;
+                for d in js::through(-300., c.length + 300., 1.3) {
+                    let share = off_bridge(&c, d);
+                    assert_eq!(share.to_bits(), all(d).to_bits(), "{key} {d}");
+                    on += usize::from(share < 1.);
+                }
+                assert!(on > 0, "{key}: no bridge");
+            }
+        }
+    }
     /// 인천 2호선의 두 선로는 지상과 고가에서 3.5 m보다 가까워지지 않고, 간격이 갑자기 바뀌지 않는다.
     #[test]
     fn the_roads_of_incheon_2_keep_apart() {

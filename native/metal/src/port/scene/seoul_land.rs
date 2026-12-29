@@ -1319,9 +1319,14 @@ pub struct SeoulLand {
     bores: Vec<super::underpass::Bore>,
     /// 부본선에 붙은 조각이 동강인지. 한 번 본 것을 적어 둔다.
     stubs: Mutex<HashMap<[u64; 4], bool>>,
+    /// 지도의 조각을 놓은 모습(`laid`). `LAID`개까지만 적어 둔다.
+    pieces: Mutex<HashMap<[u64; 4], Result<SideTrack, &'static str>>>,
     /// 칸마다 깔린 보도.
     walks: WalkMap,
 }
+/// `SeoulLand::pieces`에 적어 두는 조각의 수. 한 조각이 89바이트라 표는 1.5 MB를 넘지 않는다. 서울역에서 구로까지의
+/// 칸에 놓인 조각이 모두 11,602개다.
+const LAID: usize = 14_336;
 /// Middles of two short pieces that touch no other track in OpenStreetMap and
 /// lie more than 20 m from the nearest one: ways 1162787856 and 990706383.
 const LOOSE: [[f64; 2]; 2] = [[-31879.5, -8089.7], [65366., -35602.6]];
@@ -1402,10 +1407,13 @@ impl SeoulLand {
             dug: HashMap::new(),
             bores: vec![],
             stubs: Mutex::default(),
+            pieces: Mutex::default(),
             walks: WalkMap::default(),
         };
         out.surface.streams = Streams::new(|x, z| out.surface.coarse(x, z));
         out.dig();
+        // 땅을 다 파기 전에 물은 것은 남기지 않는다.
+        out.pieces = Mutex::default();
         Arc::new(out)
     }
     /// Open the ground at the entrances that can have real stairs.
@@ -1654,7 +1662,22 @@ impl SeoulLand {
         self.stubs.lock().unwrap().insert(key, stub);
         stub
     }
+    /// 조각마다 정해진 값인데, 그 조각과 양 끝의 이웃을 볼 때마다 선형과 스레드를 바꿔 가며 다시 묻는다.
     fn laid(&self, row: [f64; 4]) -> Result<SideTrack, &'static str> {
+        let key = row.map(f64::to_bits);
+        if let Some(known) = self.pieces.lock().unwrap().get(&key) {
+            return *known;
+        }
+        // 셈하는 동안에는 잠그지 않는다. 두 스레드가 함께 셈해도 값은 같다.
+        let track = self.lay(row);
+        let mut pieces = self.pieces.lock().unwrap();
+        if pieces.len() >= LAID {
+            pieces.clear();
+        }
+        pieces.insert(key, track);
+        track
+    }
+    fn lay(&self, row: [f64; 4]) -> Result<SideTrack, &'static str> {
         let c = &*self.course;
         let code = &*c.line.code;
         let overlay = if matches!(code, "K4" | "Kd") {
@@ -2492,6 +2515,31 @@ pub(crate) mod tests {
         assert!((230. ..275.).contains(&long), "{long}");
         // 경부2선의 상행.
         assert!(!on_suwon_siding(1768.7, 32981.3) && !on_suwon_siding(1757.6, 32937.6));
+    }
+
+    /// 적어 둔 조각이 새로 셈한 것과 비트까지 같고, 숨긴 까닭도 같다.
+    #[test]
+    fn a_piece_is_laid_the_same_when_asked_again() {
+        let db = crate::seoul::network::Database::read(&read("data/seoul.json").unwrap()).unwrap();
+        let maps = LandData::load().unwrap();
+        let bits = |t: Result<SideTrack, &'static str>| t.map(|t| [t.x, t.z, t.u, t.v, t.y, t.h].map(f64::to_bits));
+        for key in ["K1", "K1S"] {
+            let [c, _] = db.trunk(key);
+            let land = SeoulLand::new(&c, &maps, &Arc::new(Clearance::new(&c)));
+            let from = c.stations.iter().find(|s| s.stop.name == if key == "K1" { "용산" } else { "수원" }).unwrap().d;
+            let mut near: Vec<Cell> = upto(from - 3000., from + 3000., 100.).map(|d| c.frame(d)).map(|p| ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32)).collect();
+            near.sort_unstable();
+            near.dedup();
+            let rows: Vec<[f64; 4]> = near.iter().filter_map(|cell| maps.yards.get(cell)).flatten().copied().collect();
+            let first: Vec<_> = rows.iter().rev().map(|row| bits(land.laid(*row))).collect();
+            for (row, first) in rows.iter().rev().zip(first) {
+                assert_eq!(first, bits(land.lay(*row)), "{key} {row:?}");
+                assert_eq!(first, bits(land.laid(*row)), "{key} {row:?}");
+            }
+            let shown = rows.iter().filter(|row| land.laid(**row).is_ok()).count();
+            assert!(shown > 100 && shown < rows.len(), "{key}: {shown} of {}", rows.len());
+            assert!(land.pieces.lock().unwrap().len() <= LAID);
+        }
     }
 
     /// `cargo test --release -- --ignored --nocapture seoul_land::tests::timing`

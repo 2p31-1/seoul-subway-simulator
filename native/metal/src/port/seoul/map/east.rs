@@ -232,7 +232,7 @@ fn open(c: &Course, d: f64) -> f64 {
 const NARROWEST: f64 = 4.;
 /// 표의 값을 얼마나 쓰는지. 굴 안과 표의 바깥은 0이다.
 fn trust(c: &Course, d: f64) -> f64 {
-    spread(c).at(d, BACK).map_or(0., |(_, left)| smoothstep(0., EASE, js::min(left, open(c, d))))
+    spread(c).left(d, BACK).map_or(0., |left| smoothstep(0., EASE, js::min(left, open(c, d))))
 }
 /// 망우선은 광운대부터 상봉 앞 이만큼까지 단선이다(OSM 404546111 등). 거기 분기기(404546098,
 /// 404546114)에서 두 선로로 갈라진다. 텅레일의 자리는 OSM의 갈라지는 점에서 곡선의 반만큼 앞이다.
