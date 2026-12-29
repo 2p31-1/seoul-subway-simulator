@@ -1953,6 +1953,7 @@
 {"id": "map-k1s-baebang-u", "route": "K1S", "dir": -1, "station": "배방", "offset": 430, "view": "free", "world": [6990.1, 60, 87305.9, 6873.9, 26, 87374.6], "fov": 50, "tags": ["map"], "note": "배방의 가운데 본선과 대피선, 상행"},
 {"id": "map-k1s-seodongtan-d", "route": "K1S", "dir": 1, "station": "병점", "offset": 330, "view": "free", "world": [5049.4, 59, 40294.3, 4998.3, 25, 40169.3], "fov": 50, "tags": ["map"], "note": "병점에서 갈라지는 서동탄 지선, 하행"},
 {"id": "map-k1s-seodongtan-u", "route": "K1S", "dir": -1, "station": "병점", "offset": -330, "view": "free", "world": [5049.4, 59, 40294.3, 4998.3, 25, 40169.3], "fov": 50, "tags": ["map"], "note": "병점에서 갈라지는 서동탄 지선, 상행"},
+{"id": "l54-guil-seats-fast", "route": "K1", "dir": 1, "station": "구로", "offset": 1146, "view": "free", "spot": [137, 0.3, 1.7], "pitch": -16, "fov": 50, "service": "09:57", "time": "12:00", "trains": false, "tags": ["l54"], "note": "급행에서 본 구일의 구로 쪽 승강장 끝 앞(구일에서 -107.5 m). 왼쪽 레일의 체결구와 받침이 모두 레일 밑에 있고, 두 레일 사이에 떨어진 것이 없어야 한다. 셈한 자리, 그려 보지 않음"},
 {"id": "map-k1-guro-fast", "route": "K1", "dir": 1, "station": "구로", "offset": 330, "view": "front", "service": "09:57", "time": "12:00", "tags": ["map"], "note": "급행에서 본 구로 남쪽의 갈림"},
 {"id": "map-k1-guro-slow", "route": "K1", "dir": 1, "station": "구로", "offset": 330, "view": "front", "time": "12:00", "tags": ["map"], "note": "완행에서 본 구로 남쪽의 갈림"},
 {"id": "map-k1s-guro-slow", "route": "K1S", "dir": 1, "station": "구로", "offset": 700, "view": "front", "time": "12:00", "tags": ["map"], "note": "경부선 완행에서 본 구로 남쪽의 갈림"},
