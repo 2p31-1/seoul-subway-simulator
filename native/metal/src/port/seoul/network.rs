@@ -172,11 +172,16 @@ fn gyeongwon_level(code: &str) -> Option<f64> {
 /// The U Line passes over Line 1 at Hoeryong, where its platforms span the
 /// tracks, and again between Heungseon and Uijeongbu Jungang. Extra height of
 /// the viaduct leaves 7.5 m between the rails, an estimate for wires and deck.
+/// Incheon Line 2 crosses over the airport line 83 m before Geomam (OSM layer 2,
+/// photo 46867). The frames of the feeders there reach 8.25 m above the rails and
+/// the deck reaches 1.56 m below its own, over four tracks that it crosses while it
+/// still climbs. An estimate too. The platforms then lie 14.6 m over the street;
+/// in photo 27909 they look 15 to 17 m high.
 fn viaduct(key: &str, code: &str) -> f64 {
     match code {
-        _ if !key.starts_with("Kj") => 0.,
-        "U111" => 5.5,
-        "U117" => 6.,
+        "I207" if key == "Kb" => 7.,
+        "U111" if key.starts_with("Kj") => 5.5,
+        "U117" if key.starts_with("Kj") => 6.,
         _ => 0.,
     }
 }

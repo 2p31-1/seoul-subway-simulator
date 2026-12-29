@@ -1,8 +1,8 @@
 //! 지도의 측선이 땅에서 뜨지 않고 서로 이어지는지 본다. 자리와 모양은 그려지는
 //! 그대로 읽는다. 측선은 배경이고 열차가 다니지 않는다.
-use super::{land, lines};
+use super::{FILES, land, lines};
 use seoul_port::course::Course;
-use seoul_port::material::{Mat, Surfaces, mat};
+use seoul_port::material::{Mat, Material, Surfaces, mat};
 use seoul_port::model::Model;
 use seoul_port::scene::daebang::underpass_roof;
 use seoul_port::scene::geometry::Batch;
@@ -1151,4 +1151,29 @@ fn the_airport_line_runs_on_under_geomam() {
         }
     }
     assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// 검암에서 승강장의 계단은 고가에 매달린 대합실의 바닥에서 끝나고, 그 대합실은 밑의 길에 닿지 않는다.
+#[test]
+fn the_stairs_of_geomam_end_in_the_hall_over_the_street() {
+    // 레일 윗면에서 대합실 밑면까지(incheon2.rs의 HALL_BOTTOM).
+    const BOTTOM: f64 = 5.62;
+    for dir in [1., -1.] {
+        let (c, land) = land("Kb", dir);
+        let kit = Surfaces::open();
+        kit.set("Seoul foliage", Material::standard());
+        let st = c.stations.iter().find(|s| s.stop.code == "I207").unwrap();
+        let _station = seoul_port::scene::station::Station::new(&c, &kit, st, &FILES.net);
+        let hall = seoul_port::scene::concourse::station_hall(&c, st).expect("대합실이 없다");
+        let exits = seoul_port::scene::platform_access::platform_exits(&c, st);
+        assert!(!exits.is_empty(), "{dir}: 계단이 없다");
+        for e in exits.iter() {
+            assert!((e.end_y - hall.y).abs() < 0.05, "{dir}: 계단 끝 {:.2}, 대합실 바닥 {:.2}", e.end_y, hall.y);
+        }
+        for t in [-20., -10., 0., 10., 20.] {
+            let f = c.frame(st.d + t);
+            let room = f.y - BOTTOM - land.ground(f.x, f.z);
+            assert!((4.7..9.).contains(&room), "{dir} {t:+}: 대합실 밑의 높이 {room:.2}");
+        }
+    }
 }

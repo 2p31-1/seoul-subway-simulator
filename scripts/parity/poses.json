@@ -1903,8 +1903,8 @@
 {"id": "map-k7-onsu-up-u", "route": "K7", "dir": -1, "station": "온수", "offset": 250, "view": "free", "world": [-13725.4, 13.4, 8190.1, -13661.2, 12.6, 8210.9], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 상행 열차"},
 {"id": "map-ka-bakchon-d", "route": "Ka", "dir": 1, "station": "박촌", "offset": 250, "view": "free", "world": [-20594.6, 2.7, 1419.0, -20569.5, 1.9, 1353.3], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 하행 열차"},
 {"id": "map-ka-bakchon-u", "route": "Ka", "dir": -1, "station": "박촌", "offset": 250, "view": "free", "world": [-20594.6, 2.7, 1419.0, -20569.5, 1.9, 1353.3], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 상행 열차"},
-{"id": "map-kb-geomam-d", "route": "Kb", "dir": 1, "station": "검암", "offset": 250, "view": "free", "world": [-26724.0, 19.2, -296.9, -26734.2, 18.4, -320.6], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 하행 열차"},
-{"id": "map-kb-geomam-u", "route": "Kb", "dir": -1, "station": "검암", "offset": 250, "view": "free", "world": [-26724.0, 19.2, -296.9, -26734.2, 18.4, -320.6], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 상행 열차"},
+{"id": "map-kb-geomam-d", "route": "Kb", "dir": 1, "station": "검암", "offset": 250, "view": "free", "world": [-26724.0, 26.2, -296.9, -26734.2, 25.4, -320.6], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 하행 열차"},
+{"id": "map-kb-geomam-u", "route": "Kb", "dir": -1, "station": "검암", "offset": 250, "view": "free", "world": [-26724.0, 26.2, -296.9, -26734.2, 25.4, -320.6], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 상행 열차"},
 {"id": "map-kb-juan-d", "route": "Kb", "dir": 1, "station": "주안", "offset": 250, "view": "free", "world": [-26428.8, -1.3, 11203.5, -26420.2, -2.1, 11178.7], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 하행 열차"},
 {"id": "map-kb-juan-u", "route": "Kb", "dir": -1, "station": "주안", "offset": 250, "view": "free", "world": [-26428.8, -1.3, 11203.5, -26420.2, -2.1, 11178.7], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 상행 열차"},
 {"id": "map-kk-giheung-d", "route": "Kk", "dir": 1, "station": "기흥", "offset": 420, "view": "free", "world": [12297.1, 75.2, 32249.2, 12285.8, 74.4, 32249.8], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 하행 열차"},
@@ -10217,6 +10217,9 @@
 {"id": "rc5-sleeper-solsaem-d", "route": "Kl", "dir": 1, "station": "솔샘", "offset": 415, "view": "front", "pitch": -14, "time": "12:00", "tags": ["map"]},
 {"id": "rc5-sleeper-samyang-d", "route": "Kl", "dir": 1, "station": "삼양", "offset": 275, "view": "front", "pitch": -14, "time": "12:00", "tags": ["map"]},
 {"id": "l55-geomam-under", "route": "Kb", "dir": 1, "station": "검암", "offset": -200, "view": "free", "world": [-26715, 14, -330, -26762, 9, -358], "fov": 62, "time": "12:00", "trains": false, "tags": ["l55", "track"], "note": "인천2호선 장면. 고가 밑에서 공항철도의 네 선로가 끊기지 않고 이어진다. 셈한 자리, 그려 보지 않음"},
-{"id": "l55-geomam-over", "route": "Ke", "dir": 1, "station": "검암", "offset": -300, "view": "free", "world": [-26700, 22, -325, -26762, 14, -358], "fov": 62, "time": "12:00", "trains": false, "tags": ["l55", "track"], "note": "공항철도 장면의 같은 자리. 인천2호선 고가는 아직 없다(고친 것이 아님). 셈한 자리, 그려 보지 않음"}
+{"id": "l55-geomam-over", "route": "Ke", "dir": 1, "station": "검암", "offset": -300, "view": "free", "world": [-26700, 22, -325, -26762, 14, -358], "fov": 62, "time": "12:00", "trains": false, "tags": ["l55", "track"], "note": "공항철도 장면의 같은 자리. 인천2호선 고가는 아직 없다(고친 것이 아님). 셈한 자리, 그려 보지 않음"},
+{"id": "l55-geomam-rise-street", "route": "Kb", "dir": 1, "station": "검암", "view": "free", "world": [-26775, 12, -235, -26723, 20, -279], "fov": 70, "time": "12:00", "trains": false, "tags": ["l55", "station"], "note": "7 m 올린 검암을 길에서. 대합실이 기둥 위에 떠 있고 땅과 기둥 사이에 틈이 없어야 한다. 사진 27909, 46869. 셈한 자리, 그려 보지 않음"},
+{"id": "l55-geomam-rise-in", "route": "Kb", "dir": 1, "station": "검암", "offset": -160, "view": "front", "time": "12:00", "trains": false, "tags": ["l55", "track"], "note": "공항철도를 건너 검암으로 들어가는 고가의 비탈. 셈한 자리, 그려 보지 않음"},
+{"id": "l55-geomam-rise-side", "route": "Kb", "dir": 1, "station": "검암", "offset": -160, "view": "free", "world": [-26850, 24, -300, -26750, 16, -350], "fov": 62, "time": "12:00", "trains": false, "tags": ["l55", "track"], "note": "공항철도 위의 고가를 옆에서. 배경 전선과 바닥판이 떨어져 있어야 한다. 셈한 자리, 그려 보지 않음"}
 ]
 }
