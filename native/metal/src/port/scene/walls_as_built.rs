@@ -297,6 +297,7 @@ fn check(line: &str, walled: bool) {
         return;
     }
     let kit = Surfaces::open();
+    kit.set("Seoul foliage", crate::material::Material::standard());
     let mut wrong: Vec<String> = vec![];
     let mut asked = 0_usize;
     let mut done: Vec<(String, f64, f64)> = vec![];
@@ -409,6 +410,7 @@ fn each_fault_is_seen() {
         return;
     }
     let kit = Surfaces::open();
+    kit.set("Seoul foliage", crate::material::Material::standard());
     for dir in [1.0_f64, -1.0_f64] {
         let c = course("K1", dir);
         let rows = route_barriers(&c).into_iter().filter(|r| r.style == "grey" && r.last - r.first > 40.0_f64);

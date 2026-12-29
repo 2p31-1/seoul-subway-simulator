@@ -35,7 +35,8 @@ pub fn lean(axis: Axis, a: f64, z: f64, d: f64) -> f64 {
 }
 /// 그 토막에 고칠 만큼 비스듬한 데가 있는가.
 pub fn askew(axis: Axis, a: f64, z: f64) -> bool {
-    [a, (a + z) / 2., z].into_iter().any(|d| lean(axis, a, z, d) != 0.)
+    // 셈의 끝자리 때문에 꼭 `PLAIN`만큼 기운 선로가 비스듬한 것으로 세이지 않게 한다.
+    [a, (a + z) / 2., z].into_iter().any(|d| js::abs(lean(axis, a, z, d)) > 1e-6)
 }
 /// 배치의 자리 `x`가 땅에서 놓이는 옆 거리. `side`는 `layout_sign`이다.
 fn onto(p: &Frame, side: f64, x: f64) -> f64 {

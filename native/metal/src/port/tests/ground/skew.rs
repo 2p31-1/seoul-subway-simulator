@@ -3,7 +3,7 @@
 use super::clearance::{Stretch, extent, line_one_train, seoul_expresses};
 use super::{FILES, land, lines};
 use seoul_port::course::Course;
-use seoul_port::material::{Mat, Surfaces};
+use seoul_port::material::{Mat, Material, Surfaces};
 use seoul_port::scene::wayside::road_axes;
 use seoul_port::scene::wide_yards::suwon_main;
 use seoul_port::scene::way::{far_siding_at, gap_at, siding_at, track_section};
@@ -167,6 +167,8 @@ fn no_rail_jumps_to_the_next_road() {
     let mut found = vec![];
     for key in lines(&usual) {
         let kit = Surfaces::open();
+        // 앱에서는 거리의 나무가 올리는 재질이다. 없으면 풀을 심는 노선에서 멈춘다.
+        kit.set("Seoul foliage", Material::standard());
         for dir in [1., -1.] {
             let (c, _ground) = land(&key, dir);
             found.extend(along(&format!("{key} {dir}"), &c, &kit, |_| true));
