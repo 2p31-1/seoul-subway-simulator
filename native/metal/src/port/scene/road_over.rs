@@ -50,8 +50,9 @@ struct Tracks {
     level: Box<dyn Fn(f64, f64) -> f64 + Send + Sync>,
 }
 impl SideTracks {
-    /// `ground`는 도로를 깎기 전의 땅이다. 측선 둘레의 땅은 돋우지 않으므로 그 위의
-    /// 측선도 여기서 구한 높이를 넘지 않는다.
+    /// `ground`는 도로를 깎기 전의 땅이다. 측선 둘레의 땅은 돋우지 않으므로 그려지는 측선은 대개 여기서 구한 높이
+    /// 이하다. 다만 갈래의 두 선로는 높이 차를 나누어 맞추므로, 한쪽 땅이 깎이면 다른 쪽이 조금 오를 수 있다. 1호선에서
+    /// 어림한 값은 1 cm 아래이고 도로 밑에서는 1 mm를 넘지 않아, `OVER`에 든 틈 0.3 m로 넉넉하다.
     pub fn new(c: &Arc<Course>, data: &Arc<LandData>, ground: Arc<dyn Surface>, envelope: &Arc<Clearance>) -> Self {
         let (c, yards, envelope, levels) = (c.clone(), data.clone(), envelope.clone(), SidetrackLevels::default());
         let level = move |x: f64, z: f64| {
