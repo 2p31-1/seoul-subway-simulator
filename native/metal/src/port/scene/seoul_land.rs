@@ -119,6 +119,8 @@ fn portals(c: &Course) -> Vec<f64> {
 /// `tunnelFrame.z` above which the ground is left out at any height, not only
 /// as high as a tunnel: between the retaining walls of an open cut.
 const SKY: f64 = 100.;
+/// 구멍의 끝을 닫는 꼭짓점의 값.
+const SHUT: f64 = -10.;
 /// 옹벽을 그리기 시작하는 땅의 높이(레일 위). `way.rs`의 옹벽과 `rail_ground.rs`의 다리가 여기서 갈린다.
 const SILL: f64 = -0.8;
 /// 굴 안에서 땅이 그려지지 않는 높이의 끝(레일 위).
@@ -985,7 +987,7 @@ impl Heights {
                 let s = d + dx * p.dx + dz * p.dz;
                 let x = ((dz * p.dx - dx * p.dz) * c.layout_sign(d) - centre) * scale * facing;
                 let inside = if range > 64. * 64. {
-                    -10.
+                    SHUT
                 } else if c.tunnel(s) {
                     inside(c, s, portals, walled)
                 } else {
@@ -996,34 +998,62 @@ impl Heights {
         }
     }
 }
+/// 구멍의 가장자리가 놓일 점. 그 점을 담은 땅 삼각형의 꼭짓점과 그 몫, 움직여도 되는가.
+struct Foot {
+    near: [((i32, i32), f64, bool); 3],
+    /// 거기서 나와야 할 값과 1 m의 값.
+    x: f64,
+    scale: f64,
+    /// 맞추기 전에 벽에 못 미친 거리와, 옹벽 앞으로 드러나지 않는 가장 먼 거리.
+    first: f64,
+    front: f64,
+}
+impl Foot {
+    /// 구멍이 그 점에 못 미치면 +이고, 벽 뒤로 넘으면 -이다(m).
+    fn short(&self, nodes: &TerrainNodes) -> f64 {
+        let now: f64 = self.near.iter().map(|(at, part, _)| nodes[at].x * part).sum();
+        (now - self.x) * js::sign(self.x) / self.scale
+    }
+}
 impl Heights {
     /// 벽 사이의 구멍을 옹벽에 맞춘다. 꼭짓점은 24 m마다의 단면 가운데 가까운 것의 폭을 따르므로, 두 선로의 간격이 바뀌는 곳에서는
     /// 폭이 다른 꼭짓점 사이를 셰이더가 곧게 이어 가장자리가 옹벽 앞으로 1 m 가까이 들어오고, 그 크기가 단면이 놓인 자리에 따라
     /// 바뀐다. 폭을 넉넉히 잡으면 그만큼 벽 뒤가 파인다. 그래서 4 m마다 가장자리가 놓일 점을 정하고, 그 점을 담은 삼각형의 세
-    /// 꼭짓점을 번갈아 고친다. `given`은 이 노선이 비우기 전부터 있던 꼭짓점과 그 거리다. 그것과 굴 안의 꼭짓점은 두고 잰다.
+    /// 꼭짓점을 번갈아 고친다. 구멍의 끝에서는 닫힌 꼭짓점도 가장자리를 함께 정하므로 같이 고친다. 끝으로, 고치기 전보다 나빠져
+    /// 눈에 띄는 점이 없을 때까지 그 둘레를 처음 값 쪽으로 물린다.
+    /// `given`은 이 노선이 비우기 전부터 있던 꼭짓점과 그 거리다. 그것과 굴 안의 꼭짓점은 두고 잰다.
     fn fit_to_walls(&mut self, c: &Course, given: &HashMap<(i32, i32), f64>) {
-        /// 가장자리가 놓일 점에서 선로 쪽과 바깥쪽으로 이만큼은 벗어나도 된다. 옹벽의 앞면은 그 점에서 0.38 m 안쪽이고, 표의
-        /// 벽(`verge::holding`)은 그 점이 벽의 가운데라 0.15 m 안쪽이다.
+        /// 가장자리가 놓일 점에서 선로 쪽과 바깥쪽으로 이만큼은 벗어나도 된다.
         const LOOSE: [f64; 2] = [0.2, 0.3];
         const ROUNDS: usize = 8;
-        /// 가장자리가 놓일 점. 삼각형의 꼭짓점과 그 몫, 움직여도 되는가. 거기서 나와야 할 값과 1 m의 값.
-        struct Foot {
-            near: [((i32, i32), f64, bool); 3],
-            x: f64,
-            scale: f64,
-        }
+        /// 벽 뒤가 이보다 더 비면 도랑으로 보인다. 추정.
+        const BEHIND: f64 = 0.6;
+        /// 처음 값으로 조금씩 물리는 횟수. 그 뒤로는 한 번에 되돌리므로 언젠가 끝난다.
+        const GENTLY: usize = 20;
+        let node = |x: f64| js::round(x / 32.) as i32;
+        // 두 선로를 따로 비우는 곳의 꼭짓점은 한 선로에서 잰 값이다. 단면에서 64 m 안의 것을 둔다.
+        let mut apart: HashSet<(i32, i32)> = HashSet::new();
         let mut feet: Vec<Foot> = vec![];
-        for d in upto(0., c.length, 4.) {
-            // 두 선로를 따로 비우는 곳은 폭이 바뀌지 않는다.
-            if c.tunnel(d) || crate::seoul::map::own_decks(c, d) || ![-32., 0., 32.].into_iter().any(|e| c.frame(d + e).warp.moves()) {
-                continue;
-            }
+        let mut moved: Vec<bool> = vec![];
+        let open: Vec<f64> = upto(0., c.length, 4.)
+            .filter(|d| {
+                let p = c.frame(*d);
+                !c.tunnel(*d) && self.nodes.contains_key(&(node(p.x), node(p.z)))
+            })
+            .collect();
+        for &d in open.iter().filter(|d| crate::seoul::map::own_decks(c, **d)) {
+            let p = c.frame(d);
+            let (i, j) = (node(p.x), node(p.z));
+            apart.extend((i - 2..=i + 2).flat_map(|u| (j - 2..=j + 2).map(move |v| (u, v))));
+        }
+        let mine = |at: &(i32, i32)| {
+            let own = |n: &TunnelNode| (n.inside > SKY || n.inside == SHUT) && given.get(at) != Some(&n.range);
+            self.nodes.get(at).is_some_and(own) && !apart.contains(at)
+        };
+        for &d in open.iter().filter(|d| !crate::seoul::map::own_decks(c, **d)) {
             let (p, sign) = (c.frame(d), c.layout_sign(d));
-            let open = |at: &(i32, i32)| self.nodes.get(at).is_some_and(|n| n.inside > SKY && given.get(at) != Some(&n.range));
-            if !open(&(js::round(p.x / 32.) as i32, js::round(p.z / 32.) as i32)) {
-                continue;
-            }
             let (centre, scale) = on_ground(&p, sign, opening(c, d, None));
+            let shifted = [-32., 0., 32.].into_iter().any(|e| c.frame(d + e).warp.moves());
             for x in [-6.4, 6.4] {
                 let across = (centre + x / scale) * sign;
                 let (u, v) = ((p.x - p.dz * across) / 32., (p.z + p.dx * across) / 32.);
@@ -1035,30 +1065,65 @@ impl Heights {
                 } else {
                     [((i + 1, j + 1), u + v - 1.), ((i + 1, j), 1. - v), ((i, j + 1), 1. - u)]
                 };
-                let near = near.map(|(at, part)| (at, part, open(&at)));
+                let near = near.map(|(at, part)| (at, part, mine(&at)));
+                // 구멍이 이 점까지 이어지는가. 셰이더는 이 값이 0을 넘는 곳만 비운다.
+                let inside: Option<f64> = near.iter().map(|(at, part, _)| Some(self.nodes.get(at)?.inside * part)).sum();
+                if !near.iter().any(|n| n.2) || inside.is_none_or(|inside| inside <= 0.) {
+                    continue;
+                }
+                // 옹벽의 앞면은 이 점에서 0.38 m, 인천 2호선은 0.58 m 안쪽이다. 표의 벽은 이 점이 벽의 가운데다.
+                let front = if slab_line(c) {
+                    0.55
+                } else if holding(c, d, js::sign(x)).is_some() {
+                    LOOSE[0]
+                } else {
+                    0.35
+                };
+                let foot = Foot { near, x, scale, first: 0., front };
+                let first = foot.short(&self.nodes);
                 // 움직일 꼭짓점의 몫이 작으면 조금 고치려고 그 값을 크게 바꾸게 된다.
-                let free: f64 = near.iter().filter(|n| n.2).map(|n| n.1).sum();
-                if free >= 0.5 && near.iter().all(|n| self.nodes.contains_key(&n.0)) {
-                    feet.push(Foot { near, x, scale });
+                moved.push(shifted && near.iter().filter(|n| n.2).map(|n| n.1).sum::<f64>() >= 0.5);
+                feet.push(Foot { first, ..foot });
+            }
+        }
+        let free = feet.iter().flat_map(|f| &f.near).filter(|n| n.2);
+        let start: HashMap<(i32, i32), f64> = free.map(|n| (n.0, self.nodes[&n.0].x)).collect();
+        for round in 0..ROUNDS {
+            for k in 0..feet.len() {
+                let k = if round % 2 == 0 { k } else { feet.len() - 1 - k };
+                let foot = &feet[k];
+                let short = foot.short(&self.nodes);
+                let over = short - short.clamp(-LOOSE[1], LOOSE[0]);
+                if !moved[k] || over == 0. {
+                    continue;
+                }
+                let whole: f64 = foot.near.iter().filter(|n| n.2).map(|n| n.1 * n.1).sum();
+                for (at, part, _) in foot.near.iter().filter(|n| n.2) {
+                    if let Some(node) = self.nodes.get_mut(at) {
+                        node.x -= js::sign(foot.x) * over * foot.scale * part / whole;
+                    }
                 }
             }
         }
-        for round in 0..ROUNDS {
-            for k in 0..feet.len() {
-                let Foot { near, x, scale } = &feet[if round % 2 == 0 { k } else { feet.len() - 1 - k }];
-                let now: f64 = near.iter().map(|(at, part, _)| self.nodes[at].x * part).sum();
-                // 구멍이 벽에 못 미치면 +이고, 벽 뒤로 넘으면 -이다.
-                let short = (now - x) * js::sign(*x) / scale;
-                let over = short - short.clamp(-LOOSE[1], LOOSE[0]);
-                if over == 0. {
+        for round in 0.. {
+            let mut back = false;
+            for foot in &feet {
+                let short = foot.short(&self.nodes);
+                let limit = if short > 0. { js::max(foot.front, foot.first) } else { js::min(-BEHIND, foot.first) };
+                if (short - limit) * js::sign(short) <= 0.01 {
                     continue;
                 }
-                let free: f64 = near.iter().filter(|n| n.2).map(|n| n.1 * n.1).sum();
-                for (at, part, _) in near.iter().filter(|n| n.2) {
-                    if let Some(node) = self.nodes.get_mut(at) {
-                        node.x -= js::sign(*x) * over * scale * part / free;
+                let keep = if round < GENTLY { 0.98 * (limit - foot.first) / (short - foot.first) } else { 0. };
+                for (at, _, _) in foot.near.iter().filter(|n| n.2) {
+                    let Some(node) = self.nodes.get_mut(at) else { continue };
+                    if node.x != start[at] {
+                        node.x = start[at] + (node.x - start[at]) * keep;
+                        back = true;
                     }
                 }
+            }
+            if !back {
+                break;
             }
         }
     }

@@ -9,8 +9,9 @@ use seoul_port::scene::ground_walls::{foot, stands};
 use seoul_port::scene::land::Surface;
 use seoul_port::scene::seoul_facades::load_seoul_trees;
 use seoul_port::scene::seoul_land::SeoulLand;
-use seoul_port::scene::way::track_section;
+use seoul_port::scene::way::{track_section, walls_elsewhere};
 use seoul_port::seoul::map::own_decks;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 const STEP: f64 = 12.;
@@ -40,7 +41,9 @@ fn covered(built: &[Slice], x: f64, up: f64) -> bool {
     })
 }
 /// 벽을 잰 자리의 수, 벽이 서야 하는데 그려진 것을 찾지 못한 자리의 수와 그 구간, 벽 앞에 드러난 땅.
+/// 벽을 다른 데서 짓거나 짓지 않는 자리는 못 찾은 수에 넣지 않고 까닭마다 세어 적는다.
 fn look(c: &Arc<Course>, land: &SeoulLand) -> (usize, usize, Runs, Runs) {
+    let mut elsewhere: BTreeMap<&str, usize> = BTreeMap::new();
     let kit = Surfaces::open();
     load_seoul_trees(&kit);
     let (mut looked, mut lost) = (0, 0);
@@ -66,6 +69,10 @@ fn look(c: &Arc<Course>, land: &SeoulLand) -> (usize, usize, Runs, Runs) {
         let (p, sign) = (c.frame(d), c.layout_sign(d));
         for (bed, side) in sides {
             let Some([front, low]) = face(&walls, side, foot(c, d, bed, apart, side) * side) else {
+                if let Some(why) = walls_elsewhere(c, d) {
+                    *elsewhere.entry(why).or_default() += 1;
+                    continue;
+                }
                 lost += 1;
                 gone.note(if side < 0. { "왼쪽 벽을 못 찾음" } else { "오른쪽 벽을 못 찾음" }, d, 0., STEP * 1.5);
                 continue;
@@ -83,6 +90,9 @@ fn look(c: &Arc<Course>, land: &SeoulLand) -> (usize, usize, Runs, Runs) {
             }
         }
     }
+    if !elsewhere.is_empty() {
+        println!("  {} 벽을 여기서 짓지 않는 자리 {elsewhere:?}", c.line.code);
+    }
     (looked, lost, gone, runs)
 }
 /// 벽을 잰 자리와 못 찾은 자리의 수, 걸린 구간의 수. 구간마다 역과 거리, 벽 밑에서 잰 높이를 적는다.
@@ -98,7 +108,7 @@ fn count(key: &str) -> [usize; 3] {
 #[test]
 fn incheon_two_shows_no_land_before_its_walls() {
     let [looked, lost, bare] = count("Kb");
-    assert!(looked > 0, "벽을 재지 못함. 찾지 못한 자리 {lost}");
+    assert!(looked > 0 && lost == 0, "벽을 {looked}곳에서 쟀고 {lost}곳에서 찾지 못함");
     assert_eq!(bare, 0, "옹벽 앞에 땅이 드러남");
 }
 
@@ -117,6 +127,7 @@ fn no_wall_shows_land_before_its_face() {
     }
     println!("모두: 벽 {all}곳을 재고 {missing}곳은 찾지 못함");
     // 벽이 없는 노선만 `PLACES`로 부르면 잴 것이 없다.
-    assert!(all > 0 || missing == 0 && std::env::var_os("PLACES").is_some(), "벽을 하나도 재지 못함. 찾지 못한 자리 {missing}");
+    assert!(all > 0 || std::env::var_os("PLACES").is_some(), "벽을 하나도 재지 못함");
+    assert_eq!(missing, 0, "서야 할 옹벽이 그려지지 않음");
     assert!(bad.is_empty(), "옹벽 앞에 땅이 드러난 노선과 구간의 수: {bad:?}");
 }

@@ -1,5 +1,5 @@
 //! `src/scene/way.ts`.
-use super::arex_west::{arex_west, arex_west_cuts};
+use super::arex_west::{arex_west, arex_west_at, arex_west_cuts};
 use super::askew;
 use super::byeollae_bore;
 use super::gangdong::{dark_end, macheon_mouth, third_mouth};
@@ -2853,6 +2853,58 @@ fn track_along(
         lamps.attach(&model);
     }
     TrackSection { model, lamps }
+}
+
+/// `ground_walls::stands`가 참이어도 그 벽을 여기서 짓지 않는 까닭. `track_span`과 `viaduct`가 벽을 짓기 전에 다른 데로
+/// 가는 갈래를 그대로 적은 것이다. 없으면 벽이 그려져 있어야 한다.
+pub fn walls_elsewhere(c: &Course, d: f64) -> Option<&'static str> {
+    let code = c.line.code.as_str();
+    let st = c.nearest(d);
+    let past = |at: f64| (d - at) * c.dir;
+    let within = |a: f64, z: f64| (a..=z).contains(&d);
+    let station = |code: &str| c.stations.iter().find(|s| s.stop.code == code);
+    let flyover = |s: &Platform| s.stop.name == "용산" && (-965. ..-185.).contains(&past(s.d));
+    let cells = || [seongsu_cell(c, d - 0.01, d + 0.01), yard_cell(c, d - 0.01, d + 0.01)];
+    let yard = |j: &crate::seoul::seongsu::Junction| (d - j.start) * j.sign > 0. && ((d - j.end) * j.sign < 0. || j.yard.is_some() && j.branch);
+    let hall = || station("P144-1").map(|s| gwangmyeong_layout(s.d, c.dir)).is_some_and(|h| within(h.start, h.end));
+    let branch = |from: f64| past(from) < 0. && js::abs(d - st.d) < js::abs(from - st.d);
+    if underground_at(c, d) {
+        Some("굴")
+    } else if beside_view(c, d).is_some() {
+        Some("줄기 노선이 지음")
+    } else if !st.absent && js::abs(st.d - d) < platform_reach(c, st, d - st.d) {
+        Some("승강장")
+    } else if cells().iter().flatten().any(|j| yard(j)) {
+        Some("성수 구내")
+    } else if incheon_start(c).is_some_and(|turn| past(turn) >= 0.) {
+        Some("인천역")
+    } else if guil_limits(c).is_some_and(|g| within(g.a, g.b)) {
+        Some("구일")
+    } else if guro_bounds(c).is_some_and(|f| within(f.a, f.b)) || guro_layout(c, d).is_some() {
+        Some("구로 구내")
+    } else if code.starts_with("K1") && station("139").is_some_and(|s| js::abs(d - s.d) < 475.) {
+        Some("영등포 구내")
+    } else if code == "K1G" && (hall() || gwangmyeong_yard::yard(c).is_some_and(|[a, z]| within(a, z))) {
+        Some("광명")
+    } else if crate::seoul::map::party_ends(c).is_some_and(|[from, _]| branch(from)) {
+        Some("갈라진 굴")
+    } else if code == "K8" && st.stop.code == "821" {
+        Some("남위례")
+    } else if yeongjong_span(c).is_some_and(|s| within(s.a, s.b)) {
+        Some("영종대교")
+    } else if in_trough(c, d) {
+        Some("지도의 선로가 지나는 골")
+    } else if code == "Ke" && arex_west_at(c, d) {
+        Some("공항철도 서쪽")
+    } else if on_han(c, d) || han_layout(c, d).is_some() {
+        Some("한강과 그 둘레")
+    } else if code == "Kc" && if c.line.shared { c.stations.iter().any(flyover) } else { flyover(st) } {
+        Some("용산 북쪽의 고가")
+    } else if oryu_section(c, d) {
+        Some("오류동 구내")
+    } else {
+        None
+    }
 }
 
 /// Distances where the track changes its structure within one section.
