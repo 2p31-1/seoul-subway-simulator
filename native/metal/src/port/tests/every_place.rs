@@ -951,6 +951,33 @@ fn the_halls_of_line_1_face_as_photographed() {
         assert!(apart < 4., "{code}: 두 방향의 개찰구가 {apart:.1} m 떨어져 있다");
     }
 }
+/// 연천의 개찰구는 건물의 남쪽 끝에 있고 계단도 남쪽으로 내려간다(26096, 28753). 어느 방향의 열차에서 보아도 같다.
+#[test]
+fn the_gates_of_yeoncheon_are_at_the_south_end() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+    seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let mut gates = vec![];
+    for dir in [1., -1.] {
+        let mut sim = local(&db, &net, "K1", dir);
+        let course = sim.course.clone();
+        let c = &*course;
+        let st = c.stations.iter().find(|st| st.stop.code == "100-3").unwrap();
+        place(&mut sim, st.d);
+        let (mut world, mut stage) = open(&sim, &net);
+        world.switch_to(&sim, Mode::Free, &mut stage);
+        let mut now = 1e6;
+        draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+        let hall = station_hall(c, st).expect("대합실");
+        let [stairs, gate, back] = [hall.a, hall.gate, hall.z].map(|d| hall.place(c, d, (hall.left + hall.right) / 2., 0.));
+        // z는 남쪽으로 커진다.
+        assert!(stairs.z > gate.z + 5. && gate.z > back.z + 5., "{dir}: {:.1} {:.1} {:.1}", stairs.z, gate.z, back.z);
+        gates.push([gate.x, gate.z]);
+    }
+    let apart = (gates[0][0] - gates[1][0]).hypot(gates[0][1] - gates[1][1]);
+    assert!(apart < 4., "두 방향의 개찰구가 {apart:.1} m 떨어져 있다");
+}
 /// 가산디지털단지의 계단은 가운데 줄로 끝까지 올라야 한다. 문이 없던 때에는 옆줄에서 지붕 밑의 보에 막혀 거리로
 /// 나갔고, `every_stair_can_be_walked`는 그것을 닿은 것으로 세었다.
 #[cfg(feature = "app-look")]

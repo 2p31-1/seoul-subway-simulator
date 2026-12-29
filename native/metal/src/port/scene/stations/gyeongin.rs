@@ -987,11 +987,13 @@ fn flanged(code: &str) -> bool {
 }
 /// Whether one looks down the line from outside the gates, with the platform of the trains
 /// down the line on the left. The boards over the gates tell it: Bucheon (30896), Ganseok
-/// (30864), Dangjeong (31890) and Osan Univ. (31593). The others look up the line, which
+/// (30864), Dangjeong (31890) and Osan Univ. (31593). At Yeoncheon the window behind the gates
+/// (26096) has the red roofs, the chimney and the ridge of 28753, which looks into the sun along
+/// the tracks and so to the south. The others look up the line, which
 /// 30902, 31893, 31583, 29649 and 31563 show and the rest is an estimate. It only matters
 /// where stairs reach both ends of the building.
 fn gates_face_down(code: &str) -> bool {
-    matches!(code, "148" | "155" | "P151" | "P159")
+    matches!(code, "100-3" | "148" | "155" | "P151" | "P159")
 }
 /// Bupyeong (#24557, #4328): the beige band sits over the name plates and has
 /// a narrower navy one on top.
