@@ -207,12 +207,16 @@ pub enum Toggle {
     Shade,
     /// Shadows of the sun blur with distance.
     SoftShadows,
+    /// Light spreads under the skin of people.
+    Skin,
     /// The scene is mirrored in the floor of a station.
     FloorMirror,
     /// Lights brighter than white.
     Hdr,
     /// The beam of the headlight in the air.
     Shafts,
+    /// What moves fast is smeared along its way.
+    MotionBlur,
     /// The wipers follow the rain.
     Wipers,
     Captions,

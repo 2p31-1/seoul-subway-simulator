@@ -154,6 +154,8 @@ pub(super) struct Moves {
     pub list: Vec<Mover>,
     /// 이번 장은 앞 장과 이어지지 않는다. 벡터는 모두 0이고, 읽는 쪽도 쌓아 둔 그림을 버려야 한다.
     pub cut: bool,
+    /// 눈도 물체도 그대로다. 벡터는 모두 0이다.
+    pub quiet: bool,
 }
 
 /// 지금의 시점 좌표에서 앞 장의 화면으로, 지금의 화면에서 앞 장의 화면으로, 하늘의 것.
@@ -263,6 +265,7 @@ impl Moves {
         let was = was.unwrap_or(*lens);
         let list = std::mem::take(&mut self.list);
         let list = if self.cut { vec![] } else { list };
+        self.quiet = list.is_empty() && (was.view, was.projection) == (lens.view, lens.projection);
         if self.picture.as_ref().is_none_or(|p| p.size != size) {
             self.picture = Some(Picture::new(device, size));
         }
@@ -383,6 +386,11 @@ impl Moves {
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &group, &[]);
         pass.draw(0..3, 0..1);
+    }
+
+    /// 마지막으로 그린 움직임을 읽는 면.
+    pub fn view(&self) -> Option<&g::TextureView> {
+        self.picture.as_ref().map(|p| &p.view)
     }
 
     /// 마지막으로 그린 움직임. 0행이 아래쪽이다. 확대기를 잇기 전에는 시험만 읽는다.

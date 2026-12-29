@@ -77,6 +77,8 @@ pub struct Material {
     pub rank: u64,
     /// 유니폼 이름과 값. 맵의 변환 행렬은 텍스처에서 온다.
     pub values: Values,
+    /// 움직임 흐림에서 붙잡아 두는지와 그때 키우는 배율. 0이면 흐린다.
+    pub steady: f64,
 }
 
 impl std::ops::Deref for Material {
@@ -290,7 +292,7 @@ impl From<scn::Material> for Material {
             maps: m.maps,
             textures,
         };
-        Self { structure, rank: m.id as u64, values }
+        Self { structure, rank: m.id as u64, values, steady: 0. }
     }
 }
 
@@ -375,7 +377,7 @@ impl Material {
             maps,
             textures,
         };
-        Self { structure, rank, values }
+        Self { structure, rank, values, steady: m.steady }
     }
 }
 

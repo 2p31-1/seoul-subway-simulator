@@ -1,5 +1,6 @@
 //! 장면 패스. 정렬, 제외, 그림자, 유니폼 값을 three.js r187의 `WebGLRenderer`에 맞춘다.
 use super::{
+    blur::{Blur, Held},
     canvas::Canvases,
     environment::{Filtered, Filters, Sifting},
     film::{Film, HDR},
@@ -21,7 +22,7 @@ use super::{
 use glam::{DMat3, DMat4, DVec3, DVec4};
 use seoul_port::{
     model::{Part, SceneSink},
-    scene::{windscreen::Drops, world::floor_plane::FloorPlane},
+    scene::{windscreen::Drops, world::{cabin::Cabin, floor_plane::FloorPlane}},
 };
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -440,6 +441,8 @@ pub struct Renderer {
     pub peak: Option<f64>,
     /// 화면보다 작게 그린 그림을 MetalFX로 늘린다. `upscale::supported`일 때만 켠다.
     pub upscale: bool,
+    /// 살갗의 빛 번짐을 색마다 달리한다. 화질 낮음에서는 듣지 않는다.
+    pub skin: bool,
     /// 거울로 삼을 바닥. 있으면 장면을 뒤집어 작게 한 번 더 그린다. 화질 낮음에서는 듣지 않는다.
     pub floor: Option<FloorPlane>,
     pub(super) planar: Option<Planar>,
@@ -447,6 +450,12 @@ pub struct Renderer {
     pub shafts: bool,
     /// 빛줄기를 켠 동안만 있다.
     air: Option<Shafts>,
+    /// 움직임 흐림. 화질 낮음에서는 듣지 않는다.
+    pub blur: bool,
+    /// 흐림을 켠 동안만 있다. 움직임 벡터도 이때 함께 만든다.
+    smear: Option<Blur>,
+    /// 눈이 타고 있는 차. 그 안은 흐리지 않는다.
+    pub cabin: Option<Cabin>,
     /// 화소마다 앞 장의 자리로 가는 움직임을 남긴다.
     pub motion: bool,
     /// 장면 대신 그 움직임을 색으로 보인다. [`Self::motion`]과 함께 켜는 개발용이다.
@@ -772,10 +781,14 @@ impl Renderer {
             film: None,
             peak: None,
             upscale: false,
+            skin: false,
             floor: None,
             planar: None,
             shafts: false,
             air: None,
+            blur: false,
+            smear: None,
+            cabin: None,
             motion: false,
             motion_shown: false,
             moves: None,
@@ -2013,6 +2026,27 @@ impl Renderer {
         })
     }
 
+    /// 움직임 흐림에서 붙잡아 둘 글자판이나 신호기면 그 표시를 그릴 자료.
+    fn held(&self, item: &Item) -> Option<Held> {
+        let draw = self.draws.get(&item.draw)?;
+        let m = self.materials.get(&(item.keys[1] as u32)).filter(|m| m.steady > 0.)?;
+        let geometry = self.geometry.get(&item.geometry)?;
+        if draw.kind != Kind::Mesh || m.kind == "ShaderMaterial" || geometry.morph.is_some() {
+            return None;
+        }
+        let instances = item.instances.and_then(|i| self.instances.get(&i));
+        Some(Held {
+            vertices: geometry.woven.clone(),
+            stride: geometry.layout.stride,
+            base: geometry.base,
+            index: geometry.index.as_ref().map(|i| (i.buffer.clone(), i.format, i.first)),
+            placed: instances.map(|i| (i.buffer.clone(), u64::from(i.first) * size_of::<Placed>() as u64)),
+            world: draw.world,
+            steady: m.steady,
+            runs: item.runs.clone(),
+        })
+    }
+
     fn sphere(&self, d: &scn::Draw) -> Option<[f64; 4]> {
         let instances = d.instances.and_then(|i| self.instances.get(&i));
         instances
@@ -2319,6 +2353,8 @@ impl Renderer {
         // 거울과 감시 화면은 다시 장면 안에 비치므로 흰색까지만 그린다.
         let wide = self.peak.is_some() && p.target.is_none();
         values.insert("web_wide".into(), vec![f64::from(u8::from(wide))]);
+        let skin = self.skin && self.frame.high && p.target.is_none();
+        values.insert("web_skin".into(), vec![f64::from(u8::from(skin))]);
         let reach = p.environment.and_then(|id| self.environment(encoder, id));
         if let Some((lod, _)) = reach {
             values.insert("web_envMapMaxLod".into(), vec![lod as f64]);
@@ -2568,8 +2604,12 @@ impl Renderer {
             self.drawing = inner;
             self.blocks.clear();
         }
-        if self.motion != self.moves.is_some() {
-            self.moves = self.motion.then(Moves::default);
+        let blurs = self.blur && self.frame.high;
+        if blurs != self.smear.is_some() {
+            self.smear = blurs.then(Blur::default);
+        }
+        if (self.motion || blurs) != self.moves.is_some() {
+            self.moves = (self.motion || blurs).then(Moves::default);
         }
         self.sync_surfaces();
         self.receive_photos(false);
@@ -2718,8 +2758,11 @@ impl Renderer {
                 (Some(air), Some(beam)) => self.shadows.get(&beam.map).map(|(_, map)| (air, beam, map)),
                 _ => None,
             };
-            grown = film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, shine, air, glass, self.peak.unwrap_or(1.));
-            if let Some(moves) = &mut self.moves {
+            // 흐리려면 벡터가 먼저 있어야 하므로 `develop`이 함께 그린다.
+            let smears = self.smear.is_some();
+            let blur = self.moves.as_mut().zip(self.smear.as_mut()).map(|(moves, blur)| (moves, blur, &lens, self.cabin.as_ref()));
+            grown = film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, shine, air, blur, glass, self.peak.unwrap_or(1.));
+            if let Some(moves) = self.moves.as_mut().filter(|_| !smears) {
                 let stamp = self.gpu.stamp("움직임");
                 moves.draw(&self.gpu.device, &self.gpu.gate, stamp, &mut encoder, &film.flat_depth, film.size, &lens);
             }
@@ -2806,6 +2849,10 @@ impl Renderer {
         {
             moves.list = items.iter().filter_map(|i| self.mover(&moves, i)).collect();
             self.moves = Some(moves);
+            if let Some(mut blur) = self.smear.take() {
+                blur.list = items.iter().filter_map(|i| self.held(i)).collect();
+                self.smear = Some(blur);
+            }
         }
         if p.name == "main" {
             let polish = |i: &Item| self.materials.get(&(i.keys[1] as u32)).map_or(0., |m| {

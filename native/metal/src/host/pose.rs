@@ -121,12 +121,16 @@ struct Choices {
     /// `Preferences::shade`와 `soft_shadows`. 없으면 화질을 따른다.
     shade: Option<bool>,
     soft: Option<bool>,
+    /// 살갗의 빛 번짐.
+    skin: bool,
     /// `Preferences::floor_mirror`.
     mirror: bool,
     /// 화면의 흰색보다 밝은 곳을 붉게 칠한 그림을 남긴다.
     hdr: bool,
     /// 전조등의 빛줄기.
     shafts: bool,
+    /// 움직임 흐림. `--frames`를 2 이상 준다.
+    blur: bool,
     /// 화소마다 앞 장에서 움직인 쪽과 빠르기를 색으로 칠한 그림을 남긴다. `--frames`를 2 이상 준다.
     motion: bool,
     /// 앱의 촬영에서만 듣는다.
@@ -137,7 +141,7 @@ struct Choices {
 }
 impl Default for Choices {
     fn default() -> Self {
-        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true, wipers: true, shade: None, soft: None, mirror: false, hdr: false, shafts: false, motion: false, upscale: None }
+        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true, wipers: true, shade: None, soft: None, skin: false, mirror: false, hdr: false, shafts: false, blur: false, motion: false, upscale: None }
     }
 }
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
@@ -441,6 +445,7 @@ impl Posed {
             grade: Grade::default().only(self.prefs.effects()),
         };
         renderer.floor = self.prefs.floor_mirror.then(|| floor_in_view(course, &world.view)).flatten();
+        renderer.cabin = world.view.cabin(&world.player.body);
         renderer.frame(&frame, size)
     }
 }
@@ -557,7 +562,9 @@ fn capture(args: &[String], public: &Path) -> Result<(), String> {
     let mut renderer = Renderer::headless(public.to_path_buf())?;
     println!("렌더러 {:.0} ms", ms(start));
     renderer.peak = pose.prefs.hdr.then_some(4.);
+    renderer.skin = pose.prefs.skin;
     renderer.shafts = pose.prefs.shafts;
+    renderer.blur = pose.prefs.blur;
     (renderer.motion, renderer.motion_shown) = (pose.prefs.motion, pose.prefs.motion);
     let start = Instant::now();
     let mut posed = Posed::open(&pose, size[0] as f64 / size[1] as f64, &mut renderer)?;

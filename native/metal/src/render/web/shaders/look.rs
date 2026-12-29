@@ -764,7 +764,7 @@ mod tests {
 
     #[test]
     fn own_passes_are_valid() {
-        for source in [crate::GLOSS, &crate::planar(), crate::WINDSCREEN, crate::SHAFTS] {
+        for source in [crate::GLOSS, &crate::planar(), crate::WINDSCREEN, crate::SHAFTS, crate::BLUR] {
             let module = naga::front::wgsl::parse_str(source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
             let mut check = naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::empty());
             check.validate(&module).unwrap_or_else(|e| panic!("{e:?}"));
