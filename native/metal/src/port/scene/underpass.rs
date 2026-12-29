@@ -74,18 +74,89 @@ const HIDDEN: [(f64, &str, [[f64; 2]; 2]); 2] = [
     (900301., "봉영로", [[4685.2, 38830.3], [4632.5, 38959.3]]),
     (900302., "봉영로", [[4659.5, 38966.8], [4709.9, 38844.5]]),
 ];
-/// 지도의 줄이 빠져 지하차도 앞에서 끊긴 길: 줄기, 잇는 마디. 세평지하차도의 두 길이 덕영대로에 10~18 m 못 미쳐
-/// 1.9 m 깊이에서 끊겼다. 마디는 지도의 길이 이미 가진 끝점이고 (2236.9, 33731.6)만 덕영대로와 만나는 곳을 셈한 것이다.
-/// 이어진다는 것과 그 선은 추정이고, 폭과 차로 수는 앞뒤의 길과 같다.
-const JOINS: [(f64, &[[f64; 2]]); 2] = [
-    (900303., &[[2240., 33730.], [2236.9, 33731.6], [2226.9, 33736.8]]),
-    (900304., &[[2231.1, 33744.], [2241.1, 33740.9], [2245., 33741.7], [2248.4, 33740.4]]),
+/// 지도의 줄이 빠져 지하차도 앞에서 끊긴 길. 40 m가 넘는 토막은 넣을 때 나눈다(`nodes`).
+struct Join {
+    salt: f64,
+    width: f64,
+    /// 앞으로 가는 차로와 돌아오는 차로.
+    lanes: [f64; 2],
+    name: &'static str,
+    /// 이것도 굴인가. 두 어귀는 첫 마디와 끝 마디다.
+    under: bool,
+    points: &'static [[f64; 2]],
+}
+const JOINS: [Join; 7] = [
+    // 세평지하차도의 두 길이 덕영대로에 10~18 m 못 미쳐 1.9 m 깊이에서 끊겼다. 마디는 지도의 길이 이미 가진 끝점이고
+    // (2236.9, 33731.6)만 덕영대로와 만나는 곳을 셈한 것이다. 이어진다는 것과 그 선은 추정이고, 폭과 차로 수는 앞뒤의 길과 같다.
+    Join { salt: 900303., width: 7., lanes: [2., 0.], name: "", under: false, points: &[[2240., 33730.], [2236.9, 33731.6], [2226.9, 33736.8]] },
+    Join {
+        salt: 900304.,
+        width: 7.,
+        lanes: [2., 0.],
+        name: "",
+        under: false,
+        points: &[[2231.1, 33744.], [2241.1, 33740.9], [2245., 33741.7], [2248.4, 33740.4]],
+    },
+    // 남위례의 북쪽 굴. 자료에 공사 중인 길(OSM 1472778024, 1472778028)이 빠져 양쪽이 3.2 m와 3.5 m 깊이에서 끊겼다. 선은 OSM을
+    // 따르고, 남쪽 끝만 6 m 옮겨 헌릉로의 마디에 잇는다. 지금 길이 놓였다는 것과 폭은 추정이다.
+    Join { salt: 900305., width: 5., lanes: [1., 1.], name: "", under: false, points: &[[14093., 11457.], [14127., 11401.]] },
+    Join { salt: 900306., width: 5., lanes: [1., 1.], name: "", under: false, points: &[[14142., 11376.], [14182., 11301.]] },
+    // 곤지암 동쪽의 굴에서 나와 선로와 나란히 가는 농로(OSM 584256525). 2.2 m 깊이에서 끊겼다. OSM에서는 어귀 앞에서 한 번에
+    // 꺾이지만 옹벽이 이어지도록 모서리를 (33071.6, 24118.8)로 깎았다. 깎은 자리와 폭은 추정이다.
+    Join {
+        salt: 900307.,
+        width: 5.,
+        lanes: [1., 1.],
+        name: "",
+        under: false,
+        points: &[[33068., 24115.], [33071.6, 24118.8], [33101., 24128.4], [33156.6, 24145.5], [33244.7, 24176.9], [33284., 24186.]],
+    },
+    // 상천과 가평 사이의 달전제3 B함(OSM 980755817, layer -1)과 이어지는 달전천벚꽃길(980446696). 둘 다 자료에 없어 앞의 길이
+    // 2.8 m 깊이에서 끊겼다. 선과 이름은 OSM을 따르고 폭은 이웃한 달전제2 B함과 같다고 추정했다.
+    Join {
+        salt: 900308.,
+        width: 5.,
+        lanes: [1., 1.],
+        name: "달전제3 B함",
+        under: true,
+        points: &[[45446., -25652.], [45443.4, -25659.9], [45441.2, -25668.6]],
+    },
+    Join {
+        salt: 900309.,
+        width: 5.,
+        lanes: [1., 1.],
+        name: "달전천벚꽃길",
+        under: false,
+        points: &[
+            [45441.2, -25668.6],
+            [45440.7, -25678.2],
+            [45443.5, -25693.4],
+            [45447.5, -25703.9],
+            [45453.3, -25730.4],
+            [45463.9, -25781.3],
+            [45471.5, -25818.5],
+            [45481.2, -25857.3],
+            [45492., -25900.5],
+        ],
+    },
 ];
-/// `JOINS`에 이어지는 지도의 두 길이 시작하는 마디.
+/// 이음의 마디. 40 m가 넘는 토막은 나눈다. 이웃한 토막의 끝이 비트까지 같도록 마디를 먼저 정한다.
+fn nodes(points: &[[f64; 2]]) -> Vec<[f64; 2]> {
+    let mut out = vec![points[0]];
+    for w in points.windows(2) {
+        let n = js::ceil(js::hypot(&[w[1][0] - w[0][0], w[1][1] - w[0][1]]) / 40.);
+        for i in js::range(1., n) {
+            out.push([0, 1].map(|k| js::round(mix(w[0][k], w[1][k], i / n) * 10.) / 10.));
+        }
+        out.push(w[1]);
+    }
+    out
+}
+/// 세평지하차도의 이음(`JOINS`)에 이어지는 지도의 두 길이 시작하는 마디.
 const APPROACHES: [[f64; 2]; 2] = [[2226.9, 33736.8], [2216.1, 33751.]];
 /// 큰길까지 짧게 올라와야 해서 좁은 길의 비탈(11.5%)을 쓰는 길. 여느 폭의 8.5%로는 덕영대로가 1 m 넘게 꺼진다. 추정이다.
 pub fn steep(r: &Road) -> bool {
-    JOINS.iter().any(|j| j.0 == r.salt) || r.width == 7. && !r.bridge && APPROACHES.contains(&[r.x, r.z])
+    JOINS.iter().any(|j| j.salt == r.salt) || r.width == 7. && !r.bridge && APPROACHES.contains(&[r.x, r.z])
 }
 fn hidden(r: &Road) -> bool {
     buried(r) && HIDDEN.iter().any(|h| h.0 == r.salt)
@@ -165,7 +236,8 @@ pub fn underpasses(roads: &mut RoadNetwork) {
             roads.push(road.cell(), road);
         }
     }
-    for (salt, points) in JOINS {
+    for &Join { salt, width, lanes: [forward, back], name, under, points } in &JOINS {
+        let points = nodes(points);
         let yaw = |w: &[[f64; 2]]| js::atan2(w[1][0] - w[0][0], w[0][1] - w[1][1]);
         // 이음 안에서 꺾이는 각(1/100 rad).
         let turns: Vec<f64> = points.windows(3).map(|w| js::round(100. * (yaw(&w[1..]) - yaw(w)))).collect();
@@ -174,7 +246,13 @@ pub fn underpasses(roads: &mut RoadNetwork) {
             let ([x, z], [u, v]) = (w[0], w[1]);
             let begin = if i == 0 { 0. } else { turns[i - 1] };
             let end = turns.get(i).copied().unwrap_or(0.);
-            let road = Road { x, z, u, v, width: 7., chained: true, forward: 2., salt, chain: js::round(chain * 10.), begin, end, ..Road::default() };
+            let mut road = Road { x, z, u, v, width, forward, back, salt, chain: js::round(chain * 10.), begin, end, ..Road::default() };
+            // 지도의 좁은 길에는 차가 다니지 않는다.
+            road.chained = width >= 6. || under;
+            road.name = (!name.is_empty()).then(|| name.into());
+            if under {
+                road.kind = RoadKind::Under { mouths: [points[0], points[points.len() - 1]] };
+            }
             chain += road.length();
             roads.push(road.cell(), road);
         }
@@ -1000,7 +1078,7 @@ mod tests {
         let from = |p: [f64; 2]| near.iter().filter(|r| [r.x, r.z] == p).count();
         // 들어가는 길의 첫 마디와 나오는 길의 끝 마디.
         assert!(into([2226.9, 33736.8]) > 0 && from([2231.1, 33744.]) > 0);
-        for (salt, points) in JOINS {
+        for &Join { salt, points, .. } in &JOINS[..2] {
             let own: Vec<&&Road> = near.iter().filter(|r| r.salt == salt).collect();
             assert_eq!(own.len(), points.len() - 1);
             assert!(own.iter().all(|r| steep(r) && r.length() > 3. && r.length() < 48.));
@@ -1008,7 +1086,32 @@ mod tests {
             let mapped = |p: &[f64; 2]| near.iter().any(|r| r.salt != salt && ([r.x, r.z] == *p || [r.u, r.v] == *p));
             assert!(points.iter().all(|p| mapped(p) || *p == [2236.9, 33731.6]), "{salt}");
         }
-        assert_eq!(near.iter().filter(|r| steep(r) && JOINS.iter().all(|j| j.0 != r.salt)).count(), 2);
+        assert_eq!(near.iter().filter(|r| steep(r) && JOINS.iter().all(|j| j.salt != r.salt)).count(), 2);
+    }
+    /// 남위례, 곤지암, 가평의 끊겼던 길: 토막이 빠짐없이 이어지고, 첫 마디와 끝 마디가 다른 길의 끝에 닿는다.
+    #[test]
+    fn the_roads_cut_short_beyond_line_one_reach_the_next_street() {
+        let mut roads = RoadNetwork::new(MAP.clone());
+        let before = roads.len();
+        underpasses(&mut roads);
+        let cells: Vec<_> = roads.cells().collect();
+        let all: Vec<&Road> = cells.into_iter().flat_map(|c| roads.cell(c)).map(|id| &roads[id]).collect();
+        // 벚꽃길은 지도 자료의 어느 길에도 닿지 않고 땅 위에서 끝난다.
+        const LAST: [f64; 2] = [45492., -25900.5];
+        for Join { salt, width, under, points, .. } in &JOINS[2..] {
+            let mut own: Vec<&Road> = (before..roads.len()).map(|id| &roads[id as RoadId]).filter(|r| r.salt == *salt).collect();
+            own.sort_by(|a, b| a.chain.total_cmp(&b.chain));
+            let nodes = nodes(points);
+            assert_eq!(own.len(), nodes.len() - 1, "{salt}");
+            for (r, w) in own.iter().zip(nodes.windows(2)) {
+                assert!([r.x, r.z] == w[0] && [r.u, r.v] == w[1] && r.length() > 3. && r.length() < 41., "{r:?}");
+                assert!(r.width == *width && buried(r) == *under && r.forward == 1. && r.back == 1., "{r:?}");
+            }
+            for p in [nodes[0], nodes[nodes.len() - 1]] {
+                let met = all.iter().any(|r| r.salt != *salt && !r.bridge && ends(r).contains(&p));
+                assert!(met || p == LAST, "{salt} {p:?}");
+            }
+        }
     }
     #[test]
     fn every_underpass_joins_a_street_at_both_mouths() {
