@@ -26,7 +26,7 @@ use super::wayside_plan::{Beacon, BeaconKind, Control, MarkerKind, Signal, Signa
 use super::yard_joins::{join_axes, joins_beside};
 use super::yeongdeungpo::{yeongdeungpo_layout, yeongdeungpo_sidings};
 use super::yongsan_north_yard::yongsan_north_axes;
-use crate::seoul::map::l1::{calling_road, open_roads, shuttle_axes, trunk_pair, yard_links};
+use crate::seoul::map::l1::{calling_road, crossovers, open_roads, shuttle_axes, trunk_pair, yard_links};
 use crate::course::Course;
 use crate::geom::{color, rgb, v3, CircleGeometry, Color, CylinderGeometry, Geometry, Vector3};
 use crate::js;
@@ -266,6 +266,7 @@ pub fn road_axes(c: &Course, d: f64, joins: bool) -> Vec<f64> {
     out.extend(open_roads(c, d).into_iter().flatten().map(|[x, _]| x));
     out.extend(calling_road(c, d));
     out.extend(yard_links(c, d).into_iter().flatten());
+    out.extend(crossovers(c, d).into_iter().flatten());
     out.extend(crate::seoul::map::balgok_cross(c, d));
     out.extend(gyeongwon_extra(c, d));
     out.extend(susaek_rails(c, d));

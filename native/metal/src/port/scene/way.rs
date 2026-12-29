@@ -97,7 +97,7 @@ use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
 use super::yongsan_flyover::yongsan_flyover;
 use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard, yongsan_yard_beside};
-use crate::seoul::map::l1::{calling_road, locals, on_held_loop, on_loops, open_level, open_limits, open_roads, shuttle_axes, trunk_pair, unused, yard_links};
+use crate::seoul::map::l1::{calling_road, crossovers, locals, on_held_loop, on_loops, open_level, open_limits, open_roads, shuttle_axes, trunk_pair, unused, yard_links};
 use crate::seoul::map::{beside, fit_far, fit_gap, fit_siding, uneven};
 use crate::seoul::trunk::{Home, beside_view, trunk_far, trunk_gap, trunk_roads, trunk_siding, up_aside};
 use crate::canvas::{Align, Baseline, Font, LATIN, canvas_map, css};
@@ -1002,6 +1002,15 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
                 }
             };
             if (single && second || siding != 0) && js::abs(spread) < 2.47 {
+                return;
+            }
+            // 천안의 두 대피선은 한 선로로 모였다가 상행에 합쳐진다. 거기서는 먼저 놓은 선로의 침목만 둔다.
+            let shared = match siding {
+                1 => js::abs(x - gap_at(c, d)) < 0.3,
+                2 => js::abs(x - siding_at(c, d)) < 0.3,
+                _ => false,
+            };
+            if shared && c.line.code == "K1S" && m.stop.code == "P169" {
                 return;
             }
             if axis.is_some() && on_map(c, d) && js::min(js::abs(x), js::abs(x - gap_at(c, d))) < 2.47 {
@@ -2614,7 +2623,7 @@ pub(super) fn off_sidings(c: &Course, a: f64, z: f64, x: Axis) -> Vec<(f64, f64)
         let p = c.place(d, x(d) * c.layout_sign(d), 0.);
         // Nor does the fence run through a platform of the main line, as at Anyang.
         yard.is_some_and(|yard| yard(p.x, p.z)) || !WEB_LOOK && on_mainline_island(p.x, p.z, 0.2) || super::off_tracks::on_siding(c, d, x(d))
-            || yard_links(c, d).into_iter().flatten().any(|road| js::abs(road - x(d)) < super::off_tracks::ROOM)
+            || yard_links(c, d).into_iter().chain(crossovers(c, d)).flatten().any(|road| js::abs(road - x(d)) < super::off_tracks::ROOM)
     };
     let mut out: Vec<(f64, f64)> = vec![];
     for i in js::range(0., n) {
@@ -3846,6 +3855,27 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
             }, 0.);
             let wire = |d: f64| yard_links(c, d)[which].or_else(|| open_roads(c, d).map(|r| r[joined][0])).unwrap_or(f64::NAN);
             aerial(b, a, z, &wire);
+        }
+        // 두정 북쪽의 건넘선. 전선은 아직 없다: 문형이 그 선을 잡지 않아 공중에 뜬다.
+        for which in 0..4 {
+            let mid = (a + z) / 2.;
+            let Some(middle) = crossovers(c, mid)[which] else { continue };
+            // 상행의 토막은 줄기의 끝을 몇 m 넘기도 한다. 거기서는 끝의 자리를 그대로 잇는다.
+            let axis = |d: f64| {
+                let d = js::max(from, js::min(to, d));
+                js::through(0., 50., 1.).find_map(|i| crossovers(c, d + (mid - d) * i / 50.)[which]).unwrap_or(middle)
+            };
+            TrackBeds::new(b, a, z, 1., &axis).lay(&axis, |x| *x);
+            for q in [-0.751, 0.751] {
+                leaning_rail(b, a, z, q, &axis);
+            }
+            // 분기기에서는 본선의 침목이 받친다.
+            interval(a, z, 0.625, &mut |d, _| {
+                let [own, up, down, back] = roads(d);
+                if [own, up, down, back, siding_at(c, d)].into_iter().all(|x| js::abs(axis(d) - x) > 1.3) {
+                    askew::sleeper(b, a, z, d, &axis, 0.751);
+                }
+            }, 0.);
         }
         if level_mains(c, (a + z) / 2.) || on_loops(c, (a + z) / 2.) {
             return;
