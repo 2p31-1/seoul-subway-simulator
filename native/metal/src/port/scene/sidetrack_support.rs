@@ -218,7 +218,8 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
     if c.line.code == "Kc" {
         yongsan_level(ground, c, &mut nodes);
     }
-    carry(&mut nodes);
+    let all = (0..nodes.len()).collect();
+    carry(&mut nodes, all);
     let forks: Vec<usize> = (0..nodes.len()).filter(|n| nodes[*n].edges.len() == 3 && forks_level(c, nodes[*n].x, nodes[*n].z)).collect();
     let mut pairs: Vec<([f64; 2], Vec<[Place; 2]>)> = vec![];
     for n in forks {
@@ -231,8 +232,9 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
 }
 /// Carry high points out along the rails, raising only the lower end
 /// of a steep segment. 8% is a scenery limit, not a surveyed gradient.
-fn carry(nodes: &mut [Node]) {
-    let mut queue: Vec<usize> = (0..nodes.len()).collect();
+/// `queue`에는 높이가 바뀐 점과 그 이웃만 넣어도 된다. 나머지는 이미 비탈 한도 안이다. 결과는 한도를 지키는 가장 낮은
+/// 높이라 큐의 차례에 매이지 않는다.
+fn carry(nodes: &mut [Node], mut queue: Vec<usize>) {
     let mut n = 0;
     while n < queue.len() {
         let p = queue[n];
@@ -286,7 +288,7 @@ fn level_forks(nodes: &mut [Node], index: &dyn Fn([f64; 2]) -> Option<usize>, mu
     }
     let low: Vec<f64> = nodes.iter().map(|p| p.y - SINK).collect();
     for _ in 0..ROUNDS {
-        let mut still = true;
+        let (mut still, mut moved) = (true, vec![]);
         for parts in &even {
             let off: f64 = parts.iter().map(|(n, part)| nodes[*n].y * part).sum();
             if js::abs(off) < EVEN {
@@ -295,13 +297,21 @@ fn level_forks(nodes: &mut [Node], index: &dyn Fn([f64; 2]) -> Option<usize>, mu
             still = false;
             let sum: f64 = parts.iter().map(|(_, part)| part * part).sum();
             for (n, part) in parts {
-                nodes[*n].y = js::max(nodes[*n].y - OVER * off * part / sum, low[*n]);
+                let y = js::max(nodes[*n].y - OVER * off * part / sum, low[*n]);
+                if y != nodes[*n].y {
+                    nodes[*n].y = y;
+                    moved.push(*n);
+                }
             }
         }
         if still {
             break;
         }
-        carry(nodes);
+        // 오른 점은 이웃을 끌어올리고, 내린 점은 이웃이 끌어올린다.
+        let mut queue: Vec<usize> = moved.iter().flat_map(|n| nodes[*n].edges.iter().map(|e| e.to).chain([*n])).collect();
+        queue.sort_unstable();
+        queue.dedup();
+        carry(nodes, queue);
     }
 }
 /// 줄기가 그리는 경부 본선은 남영 북쪽에서 끝나고 배경 선로가 이어받는다. 그 끝에서 두 선로의 높이를 맞추고,
