@@ -275,12 +275,27 @@ impl Roads {
     }
     /// `intercityAxis`: `None` where no separate road is modelled.
     pub fn axis(&self, c: &Course, path: &Path, d: f64) -> Option<f64> {
+        self.road(c, path, d, false)
+    }
+    /// 서울 급행과 같은 방향의 열차가 달리는 본선. 급행이 바로 그 선로에 있는 곳에서는 0이다. 둘이 겹치지 않는지는 `keep_apart`가
+    /// 본다.
+    fn same_road(&self, c: &Course, path: &Path, d: f64) -> Option<f64> {
+        /// 수원 북쪽에서 급행이 본선을 떠나는 건넘선보다 앞이다. 거기까지는 급행의 선로가 곧 본선이다.
+        const LEAVES: f64 = -760.;
+        let link = || path.via_gm && past_branch(c, d, usize::from(path.forward * c.dir < 0.)).is_some();
+        let north = || c.stations.iter().find(|s| s.stop.code == "P155").is_some_and(|s| (d - s.d) * c.dir < LEAVES);
+        let own = || ((0. ..=c.length).contains(&d) && !c.tunnel(d) && north() && !link()).then_some(0.);
+        self.road(c, path, d, true).or_else(own)
+    }
+    /// `own`이면 플레이어의 선로와 겹치는 본선도 준다.
+    fn road(&self, c: &Course, path: &Path, d: f64, own: bool) -> Option<f64> {
         let down = path.forward * c.dir > 0.;
         let one = c.line.code.starts_with("K1");
         let clear = |x: f64, distance: f64| (distance >= 3.6).then_some(x);
         // The other direction of a Seoul express has the main itself.
         let limited = one && is_limited(c);
         let across = |x: f64, gap: f64| if limited { f64::INFINITY } else { (x - gap).abs() };
+        let mine = |x: f64| if own { f64::INFINITY } else { x.abs() };
         if path.kind == IntercityKind::Cheongchun && c.line.code != "Kc" {
             // The Gyeongchun line has two tracks for all trains. They take the
             // platform road where they call and the through road elsewhere.
@@ -308,13 +323,14 @@ impl Roads {
             }
             let mains = north(c, d).unwrap_or([han.positions[4], han.positions[5]]);
             let x = mains[usize::from(!down)];
-            return clear(x, x.abs().min(across(x, han.gap)).min((mains[0] - mains[1]).abs()));
+            let pair = if own { f64::INFINITY } else { (mains[0] - mains[1]).abs() };
+            return clear(x, mine(x).min(across(x, han.gap)).min(pair));
         }
         let station = c.nearest(d);
         let code = station.stop.code.as_str();
         if code == "139" && one && (d - station.d).abs() < 475. {
             let x = yeongdeungpo_axis(c, station, d, down);
-            return clear(x, x.abs().min(across(x, gap_at(c, d))));
+            return clear(x, mine(x).min(across(x, gap_at(c, d))));
         }
         if c.line.code == "K1G" && station.stop.name == "광명" {
             if !path.via_gm {
@@ -373,12 +389,12 @@ impl Roads {
         // 광명을 지나는 고속열차는 금천구청 남쪽에서 연결선으로 들고, 굴의 어귀를 지나서는 보이지 않는다.
         if path.via_gm && past_branch(c, d, usize::from(!down)).is_some() {
             let x = branch_axis(c, d, usize::from(!down))?;
-            return clear(x, js::min(x.abs(), across(x, gap_at(c, d)))).filter(|_| path.forward < 0. || !rides_the_mains(c));
+            return clear(x, js::min(mine(x), across(x, gap_at(c, d)))).filter(|_| own || path.forward < 0. || !rides_the_mains(c));
         }
         // 두정 남쪽에서 줄기가 그리던 본선이 끝나면 지도의 본선을 따라 천안의 동쪽 승강장으로 간다. 완행은 고가로 그 위를 넘는다.
         if one && let Some(x) = gyeongbu_main(c, path).and_then(|main| main.axis(d)) {
             let apart = js::abs(self.level(c, path, d)) > 4.5;
-            return clear(x, if apart { f64::INFINITY } else { js::abs(x) }).filter(|_| path.forward < 0. || !rides_the_mains(c));
+            return clear(x, if apart { f64::INFINITY } else { mine(x) }).filter(|_| own || path.forward < 0. || !rides_the_mains(c));
         }
         if one && leaves_at_cheonan(c, path, d) {
             return None;
@@ -391,7 +407,7 @@ impl Roads {
                     Some([main(true)?, main(false)?])
                 };
                 let x = seen(c, d, &|map, at| seen(map, at, &mains).or_else(|| mains(map, at)))?[usize::from(!down)];
-                return clear(x, x.abs());
+                return clear(x, mine(x));
             }
             return suwon_main(c, station, d, down);
         }
@@ -403,25 +419,26 @@ impl Roads {
         if let Some(mains) = open_roads(c, d).filter(|_| one && c.line.shared) {
             let south = code.strip_prefix('P').and_then(|n| n.parse::<u32>().ok()).is_some_and(|n| n > 144);
             let x = mains[if down { 2 } else { 3 }][0];
-            return clear(x, js::min(x.abs(), across(x, gap_at(c, d)))).filter(|_| !(path.via_gm && south));
+            return clear(x, js::min(mine(x), across(x, gap_at(c, d)))).filter(|_| !(path.via_gm && south));
         }
         // 구로의 구내와 갈림에서는 거기서 레일을 그리는 표가 본선의 자리를 안다. 완행의 고가 밑을 지나는 곳에서는 부딪치지 않는다.
         if let Some(mains) = mains_at_guro(c, d).filter(|_| one) {
             let [x, y] = mains[usize::from(!down)];
             let apart = |other: f64, level: f64| if js::abs(level - y) > 4.5 { f64::INFINITY } else { js::abs(x - other) };
             let mate = if limited { f64::INFINITY } else { apart(gap_at(c, d), c.beside(d)) };
-            return clear(x, js::min(apart(0., 0.), mate));
+            return clear(x, js::min(if own { f64::INFINITY } else { apart(0., 0.) }, mate));
         }
         // The Seoul express is on the mains itself, and the roads beside it are the local ones. The trains
         // the same way are on its own road.
         if let Some(x) = facing_main(c, d).filter(|_| one && c.line.shared) {
             let south = code.strip_prefix('P').and_then(|n| n.parse::<u32>().ok()).is_some_and(|n| n > 144);
-            return clear(x, x.abs()).filter(|_| path.forward < 0. && !(path.via_gm && south));
+            let x = if own { 0. } else { x };
+            return clear(x, mine(x)).filter(|_| (own || path.forward < 0.) && !(path.via_gm && south));
         }
         // Where one trunk hands over to the next, the roads beside the express are those of its own course.
         if limited && under(c, d).is_none() && [-40., 40.].iter().any(|o| facing_main(c, d + o).is_some()) {
-            let x = gap_at(c, d);
-            return clear(x, x.abs()).filter(|_| path.forward < 0.);
+            let x = if own { 0. } else { gap_at(c, d) };
+            return clear(x, mine(x)).filter(|_| own || path.forward < 0.);
         }
         siding?;
         if one {
@@ -516,7 +533,7 @@ impl Roads {
         /// 가장 긴 차(26.25 m)의 앞 대차가 여기까지 가면 뒤 끝도 어귀에 닿는다.
         const INSIDE: f64 = 24.;
         const RUN: f64 = 8.;
-        if !path.via_gm || path.forward > 0. && rides_the_mains(c) {
+        if !path.via_gm {
             return None;
         }
         let road = usize::from(path.forward * c.dir < 0.);
@@ -534,6 +551,64 @@ impl Roads {
         let ([x, y], [u, v]) = (spot(0.01)?, spot(RUN)?);
         let t = past / (RUN - 0.01);
         Some([x + (x - u) * t, y + (y - v) * t])
+    }
+
+    /// 서울 급행과 같은 방향의 열차를 놓을 자리. 급행과 겹치거나 뚫고 지나게 되면 None이다. `at`은 시각표의 자리, `was`는 바로
+    /// 앞 화면에 보이던 자리다. 시각표의 시각은 1분 단위로 어림한 것이고 급행은 늦거나 이를 수 있으므로 두 열차의 간격을 여기서
+    /// 다시 본다.
+    fn keep_apart(&self, c: &Course, path: &Path, at: f64, sim: &DriveState, was: Option<Fellow>, signals: Option<&Signals>) -> Option<Fellow> {
+        /// 정지 신호와 앞차 꼬리 사이(drive/signals.rs의 `block`과 같은 추정).
+        const SLIP: f64 = 50.;
+        /// 신호를 끄면 폐색을 모르므로 이만큼 떨어져야 한다. 추정.
+        const ALONE: f64 = 400.;
+        let [rear, front] = [sim.position - c.half_train, sim.position + c.half_train];
+        // 플레이어의 선로에 걸리는 자리인가.
+        let meets = |d: f64| self.same_road(c, path, d).is_some_and(|x| js::abs(x) < ABREAST && (js::abs(x) < 1. || js::abs(self.level(c, path, d)) < 4.5));
+        let lengths = path.kind.lengths();
+        let half = lengths.iter().sum::<f64>() / 2.;
+        let main = gyeongbu_main(c, path);
+        // 같은 선로에 있는 앞차의 꼬리까지. 앞에 없으면 무한대이고, 겹치거나 바로 뒤에서 따라오면 None이다.
+        let room = |at: f64| {
+            let (mut room, mut left) = (f64::INFINITY, half);
+            for length in lengths {
+                let run = left - length / 2.;
+                left -= length;
+                let center = main.and_then(|main| main.along(at, run)).unwrap_or(at + run);
+                if center < rear - BEHIND || center > front + AHEAD {
+                    continue;
+                }
+                let [a, z] = [center - length / 2., center + length / 2.];
+                if ![a, center, z].into_iter().any(&meets) {
+                    continue;
+                }
+                if a >= front {
+                    room = js::min(room, a - front);
+                } else if z > rear || meets(rear) {
+                    return None;
+                }
+            }
+            Some(room)
+        };
+        // 앞으로 밀어 둔 열차는 시각표의 자리로 물러나지 않는다.
+        let at = js::max(at, was.map_or(at, |w| w.at));
+        let free = room(at)?;
+        let Some(was) = was else {
+            // 같은 선로의 앞차는 그 뒤의 정지 신호 앞에 설 수 있을 만큼 떨어져 있을 때만 나타난다. 감속도는 drive/guests.rs와 같다.
+            let way = sim.speed * sim.speed / 1.2;
+            let seen = match signals {
+                _ if free == f64::INFINITY => true,
+                Some(s) => s.heads().any(|d| d >= front + way && d + SLIP <= front + free),
+                None => free >= js::max(ALONE, way + SLIP),
+            };
+            return seen.then_some(Fellow { at, least: (free < f64::INFINITY).then(|| js::min(free, SLIP)) });
+        };
+        if free == f64::INFINITY {
+            return Some(Fellow { at, ..was });
+        }
+        // 멀리 있던 열차는 `SLIP`에서, 옆에서 들어온 열차는 들어올 때의 간격에서 더 가까워지지 않는다. 급행이 다가가면 그만큼 앞서 간다.
+        let least = was.least.unwrap_or(js::min(free, SLIP));
+        let at = at + js::max(0., least - free);
+        room(at).map(|_| Fellow { at, least: Some(least) })
     }
 
     /// Reserve the whole formation before adding any cars. Through trains can
@@ -614,6 +689,15 @@ fn pose(car: usize, p: &Frame, q: &Frame, forward: Dir) -> CarPose {
         ],
     }
 }
+/// 서울 급행과 같은 방향으로 보이는 열차의 자리와, 같은 선로에서 그 꼬리까지 두는 가장 짧은 거리.
+#[derive(Clone, Copy, Debug)]
+struct Fellow {
+    at: f64,
+    least: Option<f64>,
+}
+/// 열차의 뒤와 앞으로 이만큼까지 차를 그린다.
+const BEHIND: f64 = 90.;
+const AHEAD: f64 = 600.;
 struct Occupied {
     center: f64,
     half: f64,
@@ -629,6 +713,11 @@ pub struct IntercityTraffic {
     active: Vec<TrainId>,
     occupied: Vec<Occupied>,
     poses: Vec<CarPose>,
+    /// 서울 급행과 같은 방향의 열차: 바로 앞 화면에 보이던 것과, 겹치게 되어 화면에서 멀어질 때까지 그리지 않는 것. `paths`의 번호다.
+    fellows: Vec<(usize, Fellow)>,
+    barred: Vec<usize>,
+    /// 바로 앞 화면의 시각과 플레이어의 자리.
+    last: Option<[f64; 2]>,
 }
 impl IntercityTraffic {
     /// `None` on lines that share no corridor with intercity trains.
@@ -641,6 +730,9 @@ impl IntercityTraffic {
             active: vec![],
             occupied: vec![],
             poses: vec![],
+            fellows: vec![],
+            barred: vec![],
+            last: None,
         })
     }
     /// The kinds of train that can turn up here.
@@ -690,6 +782,14 @@ impl IntercityTraffic {
         let position = sim.position;
         self.active.clear();
         self.occupied.clear();
+        let rides = rides_the_mains(c);
+        let (mut before, mut barred) = (std::mem::take(&mut self.fellows), std::mem::take(&mut self.barred));
+        // 운행을 새로 시작하거나 자리를 건너뛰면 앞 화면과 이어지지 않는다.
+        let goes_on = |[t, d]: [f64; 2]| (t..=t + 5.).contains(&sim.elapsed) && js::abs(position - d) < 200.;
+        if !self.last.replace([sim.elapsed, position]).is_some_and(goes_on) {
+            before.clear();
+            barred.clear();
+        }
         for index in 0..self.paths.len() {
             let path = &self.paths[index];
             let planned = position_on_day(&path.calls, path.forward, path.days, clock);
@@ -707,6 +807,17 @@ impl IntercityTraffic {
                 continue;
             }
             let (kind, forward) = (path.kind, path.forward);
+            let (same, planned) = (rides && forward > 0., at);
+            let mut fellow = None;
+            if same {
+                let was = before.iter().find(|f| f.0 == index).map(|f| f.1);
+                fellow = self.roads.keep_apart(c, path, at, sim, was, signals).filter(|_| !barred.contains(&index));
+                if fellow.is_none() {
+                    self.barred.push(index);
+                    continue;
+                }
+            }
+            let at = fellow.map_or(at, |f| f.at);
             let lengths = kind.lengths();
             let half = lengths.iter().fold(0., |a, b| a + b) / 2.;
             // Coupled services can appear under two numbers in the published
@@ -740,8 +851,8 @@ impl IntercityTraffic {
                 let center = along(at, forward * (remaining - length / 2.));
                 remaining -= length;
                 if !whole {
-                    let behind = if yard { 800. } else { 90. };
-                    let ahead = if yard { 800. } else if c.tunnel(center) { 310. } else { 600. };
+                    let behind = if yard { 800. } else { BEHIND };
+                    let ahead = if yard { 800. } else if c.tunnel(center) { 310. } else { AHEAD };
                     if center < position - c.half_train - behind || center > position + c.half_train + ahead {
                         continue;
                     }
@@ -749,10 +860,13 @@ impl IntercityTraffic {
                 let span = length * 0.35 * forward;
                 let axis = |d: f64| match beside {
                     Some([from, to]) if d > from && d < to => Some(siding_at(c, d)),
+                    _ if same => self.roads.same_road(c, path, d),
                     _ => self.roads.axis(c, path, d),
                 };
+                // 플레이어의 선로에서는 플레이어의 레일 높이다.
+                let level = |d: f64, x: f64| self.roads.level(c, path, d) * if same { smoothstep(1., 3., js::abs(x)) } else { 1. };
                 let [rear, front] = [along(center, -span), along(center, span)];
-                let spot = |d: f64| axis(d).map(|x| [x, self.roads.level(c, path, d)]).or_else(|| self.roads.into_the_mouth(c, path, d));
+                let spot = |d: f64| axis(d).map(|x| [x, level(d, x)]).or_else(|| self.roads.into_the_mouth(c, path, d));
                 let Some([a, low]) = spot(rear) else { continue };
                 let Some([b, high]) = spot(front) else { continue };
                 // 두정 남쪽의 본선은 완행과 비껴가므로 한 차의 두 끝도 이보다 멀다.
@@ -779,7 +893,8 @@ impl IntercityTraffic {
             if self.poses.is_empty() || whole && self.poses.len() + hidden != lengths.len() {
                 continue;
             }
-            let open = standing(&path.calls, path.days, clock).map_or(0., opening);
+            // 플레이어 앞에서 시각표보다 앞서 가는 열차는 역에 서 있지 않다.
+            let open = standing(&path.calls, path.days, clock).filter(|_| js::abs(at - planned) < 1.).map_or(0., opening);
             let side = if open > 0. { self.roads.platform_side(c, path, at) } else { None };
             let doors = side.map_or([0.; 2], |side| if side > 0. { [0., open] } else { [open, 0.] });
             let edge = side.zip(self.roads.axis(c, path, at)).map(|(side, x)| {
@@ -789,6 +904,7 @@ impl IntercityTraffic {
             });
             self.place(TrainId::Road(index), kind, doors, edge);
             self.occupied.push(Occupied { center: at, half, forward });
+            self.fellows.extend(fellow.map(|f| (index, f)));
         }
         if let Some(id) = self.flyover(sim, clock) {
             self.place(id, IntercityKind::Eum, [0.; 2], None);
@@ -1270,6 +1386,165 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{}곳 {:#?}", wrong.len(), wrong);
+    }
+
+    /// 서울 급행의 화면에 보이는 같은 방향의 열차를 따라가며, 플레이어와 겹치거나 화면 가운데에서 나타나고 사라지거나 튀는 것을 적는다.
+    struct Watch {
+        label: String,
+        /// 바로 앞 화면의 시각과, 보이던 차의 자리.
+        last: Option<(f64, std::collections::HashMap<(TrainId, usize), [f64; 3]>)>,
+        /// 가장 가까웠던 앞차와 보인 열차의 번호.
+        nearest: f64,
+        seen: std::collections::BTreeMap<&'static str, usize>,
+        wrong: Vec<String>,
+    }
+    impl Watch {
+        fn new(label: String) -> Self {
+            Self { label, last: None, nearest: f64::INFINITY, seen: Default::default(), wrong: vec![] }
+        }
+        fn look(&mut self, traffic: &IntercityTraffic, sim: &DriveState) {
+            let (c, t) = (sim.course, sim.elapsed);
+            let me: Vec<Frame> = js::through(-c.half_train, c.half_train, 5.).map(|u| c.frame(sim.position + u)).collect();
+            let head = c.frame(sim.position);
+            // 플레이어의 가운데에서 앞으로 잰 거리와 레일의 높이차.
+            let place = |p: &[f64; 3]| [(p[0] - head.x) * head.dx + (p[2] - head.z) * head.dz, p[1] - head.y];
+            // 차를 그리는 두 끝과 시흥연결선의 굴 어귀에서만 나타나고 사라진다. 굽은 선로에서는 곧게 잰 거리가 조금 짧다.
+            let edge = |p: &[f64; 3]| {
+                let [ahead, high] = place(p);
+                ahead > c.half_train + 480. || ahead < -c.half_train - 60. || high < -5.
+            };
+            let mut now = std::collections::HashMap::new();
+            for train in traffic.trains() {
+                let Some((path, center)) = traffic.run(train.id).filter(|r| r.0.forward > 0.) else { continue };
+                *self.seen.entry(path.number).or_default() += 1;
+                for car in &train.cars {
+                    let half = train.kind.lengths()[car.car] / 2.;
+                    let near = me.iter().filter(|p| js::abs(p.y - car.position[1]) < 4.).map(|p| js::hypot(&[p.x - car.position[0], p.z - car.position[2]]));
+                    let near = near.fold(f64::INFINITY, f64::min);
+                    // 옆 선로의 차와는 3.4 m, 같은 선로의 차와는 반 량보다 멀다.
+                    if near < ABREAST - 0.05 || traffic.roads.same_road(c, path, center).is_some_and(|x| x.abs() < 1.) && near < half {
+                        self.wrong.push(format!("{} {} {t:.1}초 {}호차: 플레이어에서 {near:.1} m", self.label, path.number, car.car));
+                    }
+                    self.nearest = js::min(self.nearest, near);
+                    now.insert((train.id, car.car), car.position);
+                }
+            }
+            if let Some((before, last)) = self.last.replace((t, now.clone())) {
+                for (id, p) in &now {
+                    match last.get(id) {
+                        Some(q) => {
+                            let run = js::hypot(&[p[0] - q[0], p[1] - q[1], p[2] - q[2]]);
+                            // 시속 300 km와 어림한 자리의 1 m.
+                            if run > 83. * (t - before) + 1. {
+                                self.wrong.push(format!("{} {id:?} {t:.1}초: 한 번에 {run:.1} m를 감", self.label));
+                            }
+                        }
+                        None if !edge(p) => self.wrong.push(format!("{} {id:?} {t:.1}초: {:.0?}에 갑자기 나타남", self.label, place(p))),
+                        None => {}
+                    }
+                }
+                for (id, p) in last.iter().filter(|(id, p)| !now.contains_key(*id) && !edge(*p)) {
+                    self.wrong.push(format!("{} {id:?} {t:.1}초: {:.0?}에서 갑자기 사라짐", self.label, place(p)));
+                }
+            }
+        }
+    }
+    /// 시각표의 서울 급행 셋이 서울역과 수원 사이를 제시간에 달릴 때, 같은 방향의 간선열차는 시각표에서 가까이 있는 것만 보이고
+    /// 급행과 겹치거나 튀지 않는다. 상행 K1904에서는 광명에서 온 고속열차 202가 앞에서 본선으로 들어온다.
+    #[test]
+    fn the_seoul_express_meets_the_trains_of_its_own_way_by_the_timetable() {
+        use crate::seoul::city::read;
+        use crate::seoul::network::{Database, departure};
+        use crate::seoul::service::{Booking, read_runs, runs_file};
+        let data = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+        let runs = read_runs(&read(&format!("data/{}", runs_file("K1S", 0.))).unwrap(), "K1S").unwrap();
+        let mut wrong = vec![];
+        let mut met = std::collections::BTreeSet::new();
+        for run in runs.iter().filter(|r| r.type_ == "서울 급행") {
+            let booking = Booking { run: run.clone(), day: 0., at: 0, runs: runs.clone() };
+            let (journey, tracks) = departure(&data, "K1S", run.calls[0].station as usize, run.dir, Some(&booking), None);
+            let c = Course::new(&journey.line, run.dir, &tracks);
+            assert!(rides_the_mains(&c), "{}", run.number);
+            // 급행도 시각표의 시각에서 자리를 어림한다.
+            let service = journey.service.as_ref().unwrap();
+            let (start, passes) = (service.start, service.pass_times.as_ref());
+            let mut calls: Vec<Call> = vec![];
+            for s in &c.stations {
+                let pass = passes.and_then(|p| p.get(&s.i)).map(|t| (*t, true));
+                let stop = service.times.get(&s.i).map(|t| (if t.arr > 0. { t.arr } else { t.dep }, false));
+                if let Some((time, pass)) = stop.or(pass).filter(|(t, _)| calls.last().is_none_or(|q| *t > q.time)) {
+                    calls.push(Call { at: s.d, time, pass });
+                }
+            }
+            let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+            let (a, z) = (js::min(at("서울역"), at("수원")), js::max(at("서울역"), at("수원")) + 1000.);
+            let mut traffic = IntercityTraffic::new(&c).unwrap();
+            let mut watch = Watch::new(run.number.clone());
+            for t in js::upto(calls[0].time, calls[calls.len() - 1].time, 1.) {
+                let spot = |t: f64| intercity_position(&calls, 1., t);
+                let Some((position, next)) = spot(t).zip(spot(t + 1.)).filter(|p| (a..z).contains(&p.0)) else { continue };
+                let sim = DriveState { speed: next - position, ..state(&c, &journey, t - start, position) };
+                let clock = intercity_clock(&sim);
+                let close = |p: &&Path| p.forward > 0. && position_on_day(&p.calls, 1., p.days, clock).is_some_and(|q| js::abs(q - position) < 1100.);
+                if !traffic.paths().iter().any(|p| close(&p)) {
+                    watch.last = None;
+                    continue;
+                }
+                traffic.update(&sim, &[], None);
+                watch.look(&traffic, &sim);
+            }
+            println!("{}: 같은 방향으로 보인 열차와 초 {:?}, 가장 가까운 차 {:.0} m", run.number, watch.seen, watch.nearest);
+            met.extend(watch.seen.keys().map(|n| format!("{} {n}", run.number)));
+            wrong.extend(watch.wrong);
+        }
+        wrong.truncate(30);
+        assert!(wrong.is_empty(), "{wrong:#?}");
+        // 202와 252는 이어 달리는 한 열차라 한 번만 나온다.
+        assert!(met.contains("K1904 202") || met.contains("K1904 252"), "{met:?}");
+    }
+    /// 시각표에 없는 만남: 늦거나 이른 서울 급행의 앞뒤와 옆에 다른 열차를 놓는다. 앞차는 다가가도 사라지거나 뚫리지 않고, 가까운
+    /// 앞뒤의 열차는 처음부터 그리지 않으며, 수원에 선 급행의 옆은 열차가 본선에서 본선으로 끊기지 않고 지나간다.
+    #[test]
+    fn a_train_of_the_same_way_never_runs_through_the_seoul_express() {
+        use crate::seoul::network::{Database, seoul_express};
+        let data = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong = vec![];
+        for dir in [1., -1.] {
+            let c = seoul_express(&data, dir);
+            let plan = plan(&c, None);
+            let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+            // 이름, 급행의 처음 자리와 속도, 다른 열차의 가운데까지와 속도, 보여야 하는가. 이 급행에는 시각표가 없어 폐색도 없다.
+            let cases = [
+                ("앞차에 다가감", at("관악"), 14., 650., 8., true),
+                ("바로 앞의 열차", at("관악"), 14., 300., 14., false),
+                ("뒤에서 따라잡음", at("관악"), 14., -400., 25., false),
+                ("겹친 자리", at("관악"), 0., 0., 20., false),
+                ("수원에서 옆을 지나감", at("수원"), 0., -430., 25., true),
+            ];
+            for (label, from, speed, gap, pace, shown) in cases {
+                let mut traffic = IntercityTraffic::new(&c).unwrap();
+                let find = |p: &&Path| p.forward > 0. && !p.via_gm && p.kind == IntercityKind::Itx;
+                let sample = traffic.paths.iter().find(find).unwrap().clone();
+                // 화면의 시각은 아침 9시부터다.
+                let clock = intercity_clock(&state(&c, &plan, 0., from));
+                let call = |t: f64| Call { at: from + gap + pace * t, time: clock.time + t, pass: true };
+                traffic.paths = vec![Path { days: Days(0xff), calls: vec![call(-60.), call(400.)], ..sample }];
+                let mut watch = Watch::new(format!("{dir:+} {label}"));
+                for t in js::upto(0., 100., 0.5) {
+                    let sim = DriveState { speed, ..state(&c, &plan, t, from + speed * t) };
+                    traffic.update(&sim, &[], None);
+                    watch.look(&traffic, &sim);
+                }
+                let seen = watch.seen.values().sum::<usize>();
+                println!("{dir:+} {label}: {seen}번 보임, 가장 가까운 차 {:.1} m", watch.nearest);
+                if shown != (seen > 0) {
+                    watch.wrong.push(format!("{dir:+} {label}: {seen}번 보임"));
+                }
+                wrong.extend(watch.wrong);
+            }
+        }
+        wrong.truncate(30);
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     /// 광명을 지나는 고속열차는 금천구청 남쪽에서 경부 본선을 떠나 연결선의 레일 위를 굴의 어귀까지 달리고, 다른
