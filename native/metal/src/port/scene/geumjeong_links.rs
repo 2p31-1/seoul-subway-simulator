@@ -80,7 +80,7 @@ fn link(c: &Course, &(far, map): &(usize, &[[f64; 2]])) -> Option<Join> {
         let near = js::abs(points[k][0] - knots[0][0]) < EASE + 1.;
         points[k][1] = if near { own(points[k][0]) } else { theirs(points[k][0])?[0] };
     }
-    Some(Join { points, rise: [0.; 2], side, merges: true, meets: [false; 2], wired: true, decks: vec![] })
+    Some(Join { points, rise: [0.; 2], side, between: false, merges: true, meets: [false; 2], wired: true, decks: vec![] })
 }
 /// 금정에 드는 열차가 제 선로에서 만나는 건넘선의 분기기.
 pub struct Entry {

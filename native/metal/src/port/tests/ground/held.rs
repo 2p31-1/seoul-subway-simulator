@@ -212,8 +212,10 @@ fn the_refuge_road_at_byeongjeom_bends_alike_in_both_scenes() {
 fn a_local_goes_onto_a_refuge_road_along_its_points() {
     /// 토막의 길이(scene/world/stream.rs의 `SECTION`).
     const SECTION: f64 = 60.;
-    /// 조각이 가려져 이음만 있는 거리. 여기서는 레일이 열차 밑에 꼭 맞아야 한다.
+    /// 본선에 이만큼 다가간 데부터는 레일이 열차 밑에 꼭 맞아야 한다. 조각은 접촉한계(seoul_land.rs의 `runs_beside`, 3.55 m)까지
+    /// 그려지고 그 안에는 이음만 있으므로, 여기서도 둘 가운데 하나가 맞으면 된다.
     const CLOSE: f64 = 4.;
+    const EXACT: f64 = 0.2;
     /// 대피선의 어디서나 열차의 가운데와 레일의 가운데가 이보다 가깝다. 측선의 곧은 칸이 굽은 선로에서 벗어나는 몫이 들어 있다.
     const MIDDLE: f64 = 0.3;
     let db = db();
@@ -262,8 +264,21 @@ fn a_local_goes_onto_a_refuge_road_along_its_points() {
                         continue;
                     }
                     count += 1;
-                    let room = if away < CLOSE { 0.2 } else { 0.6 };
-                    if near > room && (away < CLOSE || !land.siding_drawn([p.x, p.z], [p.y - 0.15, p.y + 0.15], 0.8)) {
+                    // 조각의 두 끝을 잇는 곧은 줄이 아니라 레일의 곡선까지 잰다.
+                    let on_rails = || {
+                        land.sidings_about([p.x, p.z], 3.).iter().any(|road| {
+                            let line: Vec<[f64; 2]> = (0..=20).map(|k| road.curve.at(f64::from(k) / 20.)).collect();
+                            line.windows(2).any(|w| {
+                                let ([a, b], [u, v]) = (w[0], w[1]);
+                                let (dx, dz) = (u - a, v - b);
+                                let k = (((p.x - a) * dx + (p.z - b) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
+                                (a + k * dx - p.x).hypot(b + k * dz - p.z) < EXACT
+                            })
+                        })
+                    };
+                    let drawn = |room: f64| land.siding_drawn([p.x, p.z], [p.y - 0.15, p.y + 0.15], room);
+                    let held = if away < CLOSE { near <= EXACT || drawn(MIDDLE) && on_rails() } else { near <= 0.6 || drawn(0.8) };
+                    if !held {
                         off.push(t);
                     }
                 }
@@ -386,8 +401,9 @@ fn the_walls_of_the_seodongtan_up_road_keep_off_the_refuge_road() {
                 if walls.iter().any(|[p, q]| p[0] < refuge + 1.4 && q[0] > refuge - 1.4 && p[1].max(q[1]) > -0.3 && p[1].min(q[1]) < 1.) {
                     bad.push(format!("{key} {dir:+} {t:+} m: 대피선 위의 콘크리트"));
                 }
-                // 둑의 가장자리(2.44 m)와 옹벽의 바깥 면(3.05 m) 사이에 선 면의 밑과 위.
-                let level = rise(&trunk, road, at);
+                // 둑의 가장자리(2.44 m)와 옹벽의 바깥 면(3.05 m) 사이에 선 면의 밑과 위. 단면의 높이는 이 열차의 레일에서 재므로 상행의
+                // 레일도 거기서 잰다. 서동탄 상행의 장면에서는 이 열차가 내려가는 선로를 달려 0이다.
+                let level = trunk.frame(at).y + rise(&trunk, road, at) - c.frame(d).y;
                 let faces = model.across(d, |m| m == SHOULDER || m == Mat::CEMENT);
                 let outside = faces.iter().filter(|[p, q]| [p, q].iter().all(|p| (2.3..3.2).contains(&((p[0] - up) * side))));
                 let (low, high) = outside.fold((0f64, f64::NEG_INFINITY), |(low, high), [p, q]| (low.min(p[1]).min(q[1]), high.max(p[1]).max(q[1])));

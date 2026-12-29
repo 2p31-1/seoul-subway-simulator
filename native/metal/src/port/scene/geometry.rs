@@ -121,6 +121,8 @@ pub struct Sweep<'a> {
     /// Brightness at (d, x, y).
     pub lum: Option<&'a dyn Fn(f64, f64, f64) -> f64>,
     pub banked: bool,
+    /// 단면을 `shift`의 자리에서 제 모양대로 놓는다. 다른 높이로 비껴 지나는 선로의 옮김에 끌려가지 않는다.
+    pub rigid: bool,
     /// Width factor at a distance.
     pub stretch: Option<&'a dyn Fn(f64) -> f64>,
     pub uv_origin: f64,
@@ -737,7 +739,7 @@ impl Batch {
                 let y = o.height.map_or(h, |f| f(d, xx, h));
                 let x = (xx * width * cosine + offset) * sign - y * sine;
                 let brightness = k * o.lum.map_or(1., |f| f(d, x, y));
-                let right = p.onto(x);
+                let right = if o.rigid { p.onto(offset * sign) + x - offset * sign } else { p.onto(x) };
                 let at = [p.x - p.dz * right, p.y + y * cosine + xx * sign * sine, p.z + p.dx * right];
                 let u = if spread { points[0][0] * width + offset + run[j] * width.abs() } else { diffs[j] + o.u_start };
                 let uv = [u / tile, way * (d - origin) / tile];
