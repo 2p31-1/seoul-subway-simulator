@@ -62,6 +62,7 @@ use super::gyeongwon_river::CrossingMotion;
 use super::points::{self, TongueMotion};
 use super::land::{Land, Surface};
 use super::distant_city;
+use super::evening_lights::{self, Lit};
 use super::far_corridor::{CORRIDOR, corridor_level, corridor_light};
 use super::materials::{LightMode, Turn, by_light, by_sun, daylight_left, lighting_mode, sun_height, turning};
 use super::riverbus::RiverBus;
@@ -205,6 +206,8 @@ pub struct RailWorld {
     sun: f64,
     /// 낮과 저녁, 저녁과 밤 사이를 넘어가는 동안만 있다.
     turn: Option<Turn>,
+    /// 켜진 창과 가로등의 몫.
+    lit: Lit,
     /// 먼 시가지에 지난번 쓴 밝기가 넘어가는 동안이나 낮이 남은 저녁의 것이다.
     turned: bool,
     disaster: Option<Disaster>,
@@ -363,6 +366,7 @@ impl RailWorld {
             day: LightMode::Day,
             sun: 90.,
             turn: None,
+            lit: Lit::chosen(LightMode::Day),
             turned: false,
             disaster: None,
             net: net.clone(),
@@ -741,6 +745,7 @@ impl RailWorld {
             self.ground.set_clock(state::clock(sim));
             self.day = lighting_mode(choice, clock);
         }
+        self.lit = if choice.is_some() { Lit::chosen(self.day) } else { Lit::at(self.sun) };
         // A station ahead may add the daylit surface at any moment.
         airport_light(&self.kit, self.day);
     }
@@ -1132,6 +1137,7 @@ impl RailWorld {
             self.view.outlook = disaster.outlook;
         }
         self.advance(sim, prefs, until, sink);
+        evening_lights::light(&self.kit, self.lit, self.turn, self.day, daylight_left(self.sun), super::weather::rain(prefs));
         if !std::mem::take(&mut self.strolled) {
             self.pace = 0.;
         }

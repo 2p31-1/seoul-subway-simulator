@@ -16,7 +16,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-const TRAFFIC: [&str; 4] = ["Seoul road vehicles", "Vehicle brake lamps", "Street lighting", "shadow"];
+const TRAFFIC: [&str; 5] = ["Seoul road vehicles", "Vehicle brake lamps", "Street lighting", "Headlamp pools", "shadow"];
 
 /// All of a mesh as one number. The passengers' are made anew whenever they
 /// are read, as the renderer keeps the only copy.

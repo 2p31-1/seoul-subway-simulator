@@ -629,6 +629,16 @@ const FACADES: [(Mat, &str); 3] = [
     (mat("Seoul buildings dusk"), "Seoul buildings dusk"),
     (mat("Seoul buildings night"), "Seoul buildings night"),
 ];
+/// 창의 불이 켜지는 두 재질. 밝기와 켜진 몫은 `evening_lights`가 정한다.
+pub const EVENING_FACADES: [Mat; 2] = [FACADES[1].0, FACADES[2].0];
+/// How bright the lit windows are.
+pub fn window_light(mode: LightMode) -> f64 {
+    match mode {
+        LightMode::Day => 0.,
+        LightMode::Dusk => 0.67,
+        LightMode::Night => 1.72,
+    }
+}
 /// The key of the facade material for a light mode, made on first use.
 pub fn seoul_facade(kit: &Surfaces, mode: LightMode) -> Mat {
     let (key, name) = FACADES[mode as usize];
@@ -643,15 +653,12 @@ pub fn seoul_facade(kit: &Surfaces, mode: LightMode) -> Mat {
         roughness: 0.74,
         emissive_map: (!day).then(|| tex.emission.clone()),
         emissive: color(0xffffff),
-        emissive_intensity: match mode {
-            LightMode::Day => 0.,
-            LightMode::Dusk => 0.67,
-            LightMode::Night => 1.72,
-        },
+        emissive_intensity: window_light(mode),
         ..Material::standard()
     };
     let program = Program(if day { "seoul-blocks-day-v5" } else { "seoul-blocks-lit-v5" });
-    kit.set(name, material.with_program(program, vec![]))
+    let params = if day { vec![] } else { vec![("windowDark", 0f64.into())] };
+    kit.set(name, material.with_program(program, params))
 }
 /// Darkening where a wall meets the ground.
 fn contact_material(kit: &Surfaces) -> Mat {

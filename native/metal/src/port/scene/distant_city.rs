@@ -13,7 +13,7 @@ use std::sync::OnceLock;
 /// The street and station meshes take over inside the existing 176 m and
 /// 250 m neighbourhoods. Index only mapped high rises for distant views.
 const SPAN: f64 = 1408.;
-const BLOCKS: Mat = mat("distant-seoul");
+pub const BLOCKS: Mat = mat("distant-seoul");
 
 pub fn tower_visible(distance: f64, h: f64, low: bool) -> bool {
     distance < 11800. && h >= js::max(22., (distance - 1800.) * if low { 0.0072 } else { 0.0053 } + 22.)
@@ -130,7 +130,7 @@ impl DistantCity {
             if kit.has(BLOCKS) {
                 kit.edit(BLOCKS, false, |m| m.set_param("evening", night));
             } else {
-                kit.set("distant-seoul", Material::basic().with_program(Program("distant-seoul"), vec![("evening", night.into())]));
+                kit.set("distant-seoul", Material::basic().with_program(Program("distant-seoul"), vec![("evening", night.into()), ("windowDark", 0f64.into())]));
                 // Not one of the shared surfaces on the web, which are double sided.
                 kit.edit(BLOCKS, false, |m| (m.side, m.force_single_pass) = (Side::Front, false));
             }

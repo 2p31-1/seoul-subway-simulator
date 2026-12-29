@@ -4,7 +4,7 @@ use super::road_crossing::RoadCrossings;
 use super::road_flow::{Crossing, Lane, RoadFlow, Visit};
 use super::props::road_cars::street::{self, LAST_BEAM, LAST_BRAKE, Patch, Spec, delivery, delivery_spec, road_body, shared, spec, standing};
 use super::road_models::{fleet_material, RoadVehicle, FLEET};
-use super::street_finish::{road_light_material, MARKING};
+use super::street_finish::{headlamp_material, MARKING};
 use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, Material, Surfaces};
@@ -350,7 +350,7 @@ impl RoadTraffic {
             out.push(pool_draw(shared(kind, true), fleet, 660));
         }
         out.push(pool_draw(&MARKING, Mat::SHADOW, 440));
-        out.push(pool_draw(&MARKING, road_light_material(kit), 750));
+        out.push(pool_draw(&MARKING, headlamp_material(kit), 750));
         let lamps = kit.set_apart("Vehicle brake lamps", Material { color: rgb(4., 0.065, 0.024), ..Material::basic() });
         out.push(pool_draw(&Arc::new(BoxGeometry(&[]).bound()), lamps, 480));
         for (distant, limit) in [false, true].into_iter().zip(BIKE_ROOM) {

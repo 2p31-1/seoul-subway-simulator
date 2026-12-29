@@ -505,7 +505,15 @@ impl Cluster {
     }
 }
 
-const ICONS: Mat = mat("seoul-icons");
+pub const ICONS: Mat = mat("seoul-icons");
+/// How far the towers have gone dark and their windows have come on.
+pub fn icon_night(mode: LightMode) -> f64 {
+    match mode {
+        LightMode::Day => 0.,
+        LightMode::Dusk => 0.47,
+        LightMode::Night => 1.,
+    }
+}
 /// All towers share a single draw, as on the web. Which far versions stand in
 /// for detailed blocks changes only when the viewer crosses a line some
 /// kilometres away, so the indices of the active ones are sent anew then.
@@ -533,18 +541,14 @@ impl SeoulIcons {
         &mut self, sink: &mut dyn SceneSink, kit: &Surfaces, ground: &dyn Fn(f64, f64) -> f64, x: f64, z: f64, mode: LightMode,
         visible: bool,
     ) {
-        let night = match mode {
-            LightMode::Day => 0.,
-            LightMode::Dusk => 0.47,
-            LightMode::Night => 1.,
-        };
+        let night = icon_night(mode);
         if night != self.night {
             self.night = night;
             if kit.has(ICONS) {
                 kit.edit(ICONS, false, |m| m.set_param("iconNight", night));
             } else {
                 let material = Material { vertex_colors: true, ..Material::basic() };
-                kit.set("seoul-icons", material.with_program(Program("seoul-icons"), vec![("iconNight", night.into())]));
+                kit.set("seoul-icons", material.with_program(Program("seoul-icons"), vec![("iconNight", night.into()), ("windowDark", 0f64.into())]));
             }
         }
         let on = if visible { Self::visible(x, z) } else { [false; SITES.len()] };

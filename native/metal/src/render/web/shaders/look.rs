@@ -295,6 +295,7 @@ pub fn own(kind: &str, name: &str) -> Option<Source> {
         "seoul-clipped" => super::program::written(kind, "seoul-canopy").map(super::clipped::leaves),
         "seoul-grass" => Some(Source { fragment: super::season::grass(&plain.fragment).into(), ..plain }),
         "seoul-tunnel-lamp" => Some(tunnel_lamp(plain)),
+        "seoul-street-lamp" => Some(street_lamp(plain)),
         "seoul-bark" => Some(super::season::bark(plain)),
         "seoul-leaves" => Some(super::season::leaves(plain)),
         "seoul-twigs" => Some(super::season::twigs(plain)),
@@ -356,6 +357,24 @@ fn tunnel_lamp(plain: Source) -> Source {
   #endif",
     );
     Source { vertex: vertex.into(), ..plain }
+}
+
+/// 가로등과 그 바닥의 불빛. `lampTurn`은 꺼진 밝기, 켜진 밝기, 켜진 몫이다. 등마다 자리에서 얻은 만큼 늦게 켜지기
+/// 시작해 전체의 3분의 1 동안 밝아진다. 자리에 따라 매끄럽게 달라지므로 등과 그 불빛이 함께 켜진다.
+fn street_lamp(plain: Source) -> Source {
+    let vertex = swap(
+        &plain.vertex,
+        "#include <color_vertex>",
+        "#include <color_vertex>
+  #if defined( USE_INSTANCING ) && defined( USE_INSTANCING_COLOR )
+  {
+    vec2 lampSpot=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xz;
+    float lampLate=.5+.25*(sin(dot(lampSpot,vec2(.11,.07)))+sin(dot(lampSpot,vec2(-.06,.13))));
+    vColor.rgb*=mix(lampTurn.x,lampTurn.y,smoothstep(0.,1.,lampTurn.z*3.-lampLate*2.));
+  }
+  #endif",
+    );
+    Source { vertex: format!("uniform vec3 lampTurn;\n{vertex}").into(), ..plain }
 }
 
 /// 옆 선로의 노반. 상자를 선로 길이로 늘여 깔므로 무늬 자리를 지도의 미터로 다시 잡고,
@@ -479,7 +498,22 @@ pub fn source(name: &str, source: Source) -> Source {
         },
         "seoul-terrain" => Source { fragment: super::season::ground(&ground(&source.fragment)).into(), ..source },
         "seoul-blocks-day-v5" | "seoul-blocks-lit-v5" => {
-            Source { vertex: swap(&source.vertex, "void main() {", WALL_PLACE).into(), fragment: bricks(&source.fragment).into(), ..source }
+            let text = bricks(&source.fragment);
+            let text = if name == "seoul-blocks-lit-v5" { waking(&text) } else { text };
+            Source { vertex: swap(&source.vertex, "void main() {", WALL_PLACE).into(), fragment: text.into(), ..source }
+        }
+        // 먼 건물의 창은 불이 켜지는 창을 고르던 값의 문턱을 내려, 값이 큰 창부터 켠다. 다 켜지면 전과 같은 창이다.
+        "distant-seoul" => {
+            let text = swap(&source.fragment, "step(.58,occupancy)", "step(.58+.42*windowDark,occupancy)");
+            let text = swap(&text, "mix(.018+.29*step(.70,cluster),", "mix(.018*(1.-windowDark)+.29*step(.70+.30*windowDark,cluster),");
+            Source { fragment: format!("uniform float windowDark;\n{text}").into(), ..source }
+        }
+        "seoul-icons" => {
+            let text = swap(&source.fragment, "smoothstep(.72,.79,lit)", "smoothstep(.72+.28*windowDark,.79+.28*windowDark,lit)");
+            let text = swap(&text, "smoothstep(.61,.99,occupied)", "smoothstep(.61+.39*windowDark,.99+.39*windowDark,occupied)");
+            let text = swap(&text, "mix(vec3(.012,.018,.03),", "mix(vec3(.012,.018,.03)*(1.-windowDark),");
+            let text = swap(&text, "mix(vec3(.112,.11,.103),", "mix(vec3(.112,.11,.103)*(1.-windowDark),");
+            Source { fragment: format!("uniform float windowDark;\n{text}").into(), ..source }
         }
         "Street paving" => {
             let text: Arc<str> = super::wet::puddles(&source.fragment).into();
@@ -740,6 +774,30 @@ fn bricks(text: &Arc<str>) -> String {
     )
 }
 
+/// 해가 지며 창이 한 칸씩 켜진다. `windowDark`는 아직 켜지지 않은 몫이고, 0이면 원문과 같다. 칸마다 켜지는 차례는
+/// 원문이 칸의 밝기와 색을 정하던 값에서 얻으므로 언제나 같다. 한 칸이 화소보다 작아지면 켜진 몫의 평균으로
+/// 옮겨 가물거리지 않게 한다. 가게의 간판은 칸으로 나뉘면 글이 잘리므로 함께 밝아진다.
+fn waking(text: &str) -> String {
+    let glow = "totalEmissiveRadiance*=textureGrad(emissiveMap,offset,dx,dy).rgb*(.36+variation.x);";
+    let text = swap(
+        text,
+        glow,
+        &format!(
+            "{glow}
+        if(windowDark>0.){{
+          float woken=1.-windowDark;
+          vec2 cellPixel=(abs(dx)+abs(dy))/scale*grid;
+          float turnOn=fract(dot(variation,vec2(73.17,41.53)));
+          float litCell=clamp((woken*1.01-turnOn)*100.,0.,1.);
+          litCell=mix(litCell,woken,smoothstep(.35,1.1,max(cellPixel.x,cellPixel.y)));
+          if(region.x>2.5&&region.y>.5)litCell=smoothstep(.15,.4,woken);
+          totalEmissiveRadiance*=litCell;
+        }}"
+        ),
+    );
+    format!("uniform float windowDark;\n{text}")
+}
+
 /// 도로와 보도 판의 옆면. 무늬의 좌표가 위에서 본 자리라서 옆면에서는 세로로 늘어난다.
 /// 옆면은 고른 콘크리트로 칠한다. 색은 연석보다 조금 어두운 어림값이다.
 fn slab_side(stain: &str) -> String {
@@ -923,6 +981,29 @@ mod tests {
             let source = patched("MeshStandardMaterial", name).unwrap();
             assert!(source.fragment.contains("float seam("), "{name}");
         }
+    }
+
+    /// 창과 가로등의 셰이더가 옮겨지고, 앱이 채우는 이름을 읽는다.
+    #[test]
+    fn windows_and_lamps_read_how_many_are_lit() {
+        use crate::{program::Params, translate};
+        let maps = |names: &[&str]| names.iter().map(|n| (n.to_string(), 0)).collect::<Vec<_>>();
+        let standard = Params { kind: "MeshStandardMaterial".into(), maps: maps(&["map", "emissiveMap"]), colors: true, normals: true, fog: true, opaque: true, double: true, ..Default::default() };
+        let far = Params { kind: "MeshBasicMaterial".into(), instancing: true, instance_color: true, normals: true, fog: true, opaque: true, ..Default::default() };
+        let icons = Params { instancing: false, instance_color: false, colors: true, ..far.clone() };
+        let pools = Params { maps: maps(&["map"]), opaque: false, double: true, ..far.clone() };
+        let list = [
+            ("seoul-blocks-lit-v5", &standard, "windowDark"),
+            ("distant-seoul", &far, "windowDark"),
+            ("seoul-icons", &icons, "windowDark"),
+            ("seoul-street-lamp", &far, "lampTurn"),
+            ("seoul-street-lamp", &pools, "lampTurn"),
+        ];
+        for (name, params, value) in list {
+            let made = translate(params, name, &patched(&params.kind, name).unwrap()).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert!(made.blocks.iter().any(|b| b.slots.contains_key(value)), "{name}");
+        }
+        assert!(!patched("MeshStandardMaterial", "seoul-blocks-day-v5").unwrap().fragment.contains("windowDark"));
     }
 
     /// 도로와 보도의 굴곡은 해의 그림자가 있는 화질에서만 셈한다. 화질 낮음의 셰이더는 굴곡이 없는 원문의 것과 같고,

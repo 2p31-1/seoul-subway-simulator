@@ -19,7 +19,9 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 static DECAL: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(PlaneGeometry(&[1., 1.]).bound()));
 pub static MARKING: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(PlaneGeometry(&[1., 1.]).rotate_x(-PI / 2.).bound()));
-const POOLS: Mat = mat("Street lighting");
+pub const POOLS: Mat = mat("Street lighting");
+/// 자동차 전조등이 길에 만드는 불빛. 가로등과 켜지는 때가 다르다.
+pub const HEADLAMPS: Mat = mat("Headlamp pools");
 pub const PANELS: Mat = mat("Street signage");
 pub const LED: Mat = mat("Street LEDs");
 pub const ASPHALT: Mat = mat("Street paving");
@@ -415,18 +417,19 @@ pub fn street_materials(kit: &Surfaces) {
         let tile = Material { map: Some(Arc::new(pavers.repeating())), roughness: 0.89, ..Material::standard() };
         kit.set("Sidewalk pavers", tile.with_program(Program("Sidewalk pavers"), vec![]));
         let map = canvas_map(128., 128., draw_pool);
-        kit.set(
-            "Street lighting",
-            Material {
-                map: Some(Arc::new(map)),
-                transparent: true,
-                opacity: 0.,
-                blending: Blending::Additive,
-                depth_write: false,
-                ..Material::basic()
-            },
-        );
-        kit.set("Street LEDs", Material { color: color(0xbfc3c0), ..Material::basic() });
+        let pool = Material {
+            map: Some(Arc::new(map)),
+            transparent: true,
+            opacity: 0.,
+            blending: Blending::Additive,
+            depth_write: false,
+            ..Material::basic()
+        };
+        kit.set("Headlamp pools", pool.clone());
+        // 켜지는 동안만 등마다 밝기가 다르다(`evening_lights`).
+        let lamp = |m: Material| if WEB_LOOK { m } else { m.with_program(Program("seoul-street-lamp"), vec![("lampTurn", vec![1.; 3].into())]) };
+        kit.set("Street lighting", lamp(pool));
+        kit.set("Street LEDs", lamp(Material { color: color(0xbfc3c0), ..Material::basic() }));
         if !WEB_LOOK {
             // Before any stall is built, so that `street_lighting` finds it.
             counter_glow(kit);
@@ -463,6 +466,18 @@ pub fn wet_roads(kit: &Surfaces, rain: f64, sky: f64) {
         }
     }
 }
+/// 켜진 가로등의 밝기. 저녁에 켜지므로 낮의 값은 쓰이지 않는다.
+pub fn lamp_level(mode: LightMode) -> f64 {
+    if mode == LightMode::Night { 2.91 } else { 1.42 }
+}
+/// 꺼진 등의 갓. 빛을 받지 않는 재질이라 해가 낮으면 스스로 어두워져야 한다. 저녁의 값은 추정이다.
+pub fn lamp_off(mode: LightMode) -> f64 {
+    if mode == LightMode::Day { 0.6 } else { 0.28 }
+}
+/// How strong the light on the ground is.
+pub fn pool_level(mode: LightMode) -> f64 {
+    if mode == LightMode::Night { 0.106 } else { 0.047 }
+}
 /// `rain` is 1 at the usual strength and 2 at the most.
 pub fn street_lighting(kit: &Surfaces, mode: LightMode, rain: f64) {
     let by = |night: f64, dusk: f64, day: f64| match mode {
@@ -472,14 +487,16 @@ pub fn street_lighting(kit: &Surfaces, mode: LightMode, rain: f64) {
     };
     wet_roads(kit, rain, road_sky(mode));
     if kit.has(LED) {
-        let k = by(2.91, 1.42, 0.6);
+        let k = if mode == LightMode::Day { lamp_off(mode) } else { lamp_level(mode) };
         kit.edit(LED, false, |m| m.color = rgb(k, k, k));
     }
-    if kit.has(POOLS) {
-        kit.edit(POOLS, false, |m| {
-            m.visible = mode != LightMode::Day;
-            m.opacity = by(0.106, 0.047, 0.047) * (1. + 0.32 * rain.min(1.));
-        });
+    for key in [POOLS, HEADLAMPS] {
+        if kit.has(key) {
+            kit.edit(key, false, |m| {
+                m.visible = mode != LightMode::Day;
+                m.opacity = pool_level(mode) * (1. + 0.32 * rain.min(1.));
+            });
+        }
     }
     if !WEB_LOOK && kit.has(COUNTERS) {
         kit.edit(COUNTERS, false, |m| m.visible = mode != LightMode::Day);
@@ -490,11 +507,16 @@ pub fn street_lighting(kit: &Surfaces, mode: LightMode, rain: f64) {
     cheongdam_lighting(kit);
     super::stair_pit::stairwell_lighting(kit, by(2.6, 1.6, 1.));
 }
-/// Headlamp pools share the time-of-day fade and radial falloff of the
-/// street luminaires. The material belongs to the route's surface kit.
+/// The light of lamps on the ground. The material belongs to the route's surface kit.
 pub fn road_light_material(kit: &Surfaces) -> Mat {
     street_materials(kit);
     POOLS
+}
+/// Headlamp pools share the radial falloff of the street luminaires, but
+/// burn from the evening on, whether or not those are lit yet.
+pub fn headlamp_material(kit: &Surfaces) -> Mat {
+    street_materials(kit);
+    HEADLAMPS
 }
 /// Web defaults: width 10, length 14.
 pub fn lamp_pool(b: &Batch, at: Vector3, rotation: Quaternion, width: f64, length: f64) {
