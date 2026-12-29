@@ -4,6 +4,7 @@ use super::{
     environment::face,
     grade::Grade,
     native::NATIVE,
+    planar::{self, Planar},
     scene::{Renderer, Stats},
     scn::{self, Background, Camera, Light, Pass, PassTarget, Shadow, ShadowCamera},
     texture::Pixels,
@@ -65,6 +66,8 @@ const BLEND: u32 = NATIVE + 5;
 const MIRROR: u32 = NATIVE + 6;
 const FEED: u32 = NATIVE + 7;
 const DUSK: u32 = NATIVE + 8;
+/// 고른 바닥에 비친 장면.
+pub(super) const FLOOR: u32 = NATIVE + 9;
 /// 예약한 번호의 수.
 pub(super) const RESERVED: u32 = 16;
 
@@ -296,6 +299,24 @@ impl Renderer {
         }
     }
 
+    /// 바닥에 비친 장면을 그릴 카메라. 고른 바닥이 없으면 그림의 메모리도 놓는다.
+    fn reflect_floor(&mut self, eye: &Camera, f: &Frame) -> Option<Camera> {
+        let ready = self.planar.take().is_some_and(|p| p.ready);
+        // 반사를 빼는 단계에서는 이 그림을 읽는 곳도 없다.
+        let floor = self.floor.filter(|_| !f.low && f.grade.reflections == 0);
+        let Some(made) = floor.and_then(|floor| Planar::new(eye, &floor)) else {
+            self.drop_target(FLOOR);
+            return None;
+        };
+        let size = planar::size(f.size);
+        if self.target_size(FLOOR) != Some(size) {
+            self.make_plain(FLOOR, size);
+        }
+        let camera = made.camera.clone();
+        self.planar = Some(Planar { ready, ..made });
+        Some(camera)
+    }
+
     /// 한 프레임을 그린다. `output`은 창의 화소 수이고 결과는 [`Self::output`]에 남는다.
     pub fn frame(&mut self, f: &Frame, output: [u32; 2]) -> Stats {
         self.weather(f);
@@ -457,6 +478,15 @@ impl Renderer {
         let turn = glam::DQuat::from_xyzw(q.x, q.y, q.z, q.w);
         let world = DMat4::from_rotation_translation(turn, vector(e.position));
         let eye = camera(world.inverse(), matrix(&e.projection()), e.near, e.far, 1);
+        if let Some(below) = self.reflect_floor(&eye, f) {
+            let target = PassTarget {
+                id: FLOOR,
+                face: 0,
+                viewport: None,
+                scissor: None,
+            };
+            passes.push(pass(planar::PASS, Some(target), below));
+        }
         passes.push(Pass { shadows, ..pass("main", None, eye) });
         self.set_passes(
             passes,

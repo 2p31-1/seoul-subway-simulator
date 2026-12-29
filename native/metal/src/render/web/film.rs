@@ -1,7 +1,7 @@
 //! 웹 `src/scene/post.ts`의 `Film`. 셰이더 원문은 빌드 때 그 파일에서 가져온다.
 use super::{
     gate::Gate,
-    gloss::{Gloss, Lens},
+    gloss::{Floor, Gloss, Lens},
     gpu::{Fill, Gpu, Shape, Values, firm},
     program::{FILM, Params},
     scn::Frame,
@@ -205,10 +205,10 @@ impl Film {
 
     /// `peak`는 [`Film::wide`]일 때 가장 밝은 빛이 화면의 흰색의 몇 배인지다.
     /// 돌려주는 명령은 `encoder`의 바로 뒤에 보낸다.
-    /// `shine`는 광택에 주변을 비출 때, `glass`는 앞유리가 젖었을 때만 있다.
+    /// `shine`는 광택에 주변을 비출 때 있고, 바닥을 골라 따로 그렸으면 그 그림도 담는다. `glass`는 앞유리가 젖었을 때만 있다.
     #[expect(clippy::too_many_arguments)]
     pub fn develop(
-        &self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, near: f64, far: f64, shine: Option<&Lens>,
+        &self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, near: f64, far: f64, shine: Option<(&Lens, Option<&Floor>)>,
         glass: Option<(&mut Windscreen, &Lens, &Drops)>, peak: f64,
     ) -> Option<g::CommandBuffer> {
         let (w, h) = (self.size[0] as f64, self.size[1] as f64);
@@ -267,8 +267,8 @@ impl Film {
         }
         // 광택 있는 재질이 보일 때만 비친 것을 더한다.
         let scene = match (&self.gloss, shine) {
-            (Some(gloss), Some(lens)) if frame.high => {
-                gloss.draw(gpu, encoder, &self.scene, &self.flat_depth, self.size, lens);
+            (Some(gloss), Some(shine)) if frame.high => {
+                gloss.draw(gpu, encoder, &self.scene, &self.flat_depth, self.size, shine);
                 &gloss.scene
             }
             _ => &self.scene,

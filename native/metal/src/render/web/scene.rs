@@ -3,12 +3,13 @@ use super::{
     canvas::Canvases,
     environment::{Filtered, Filters, Sifting},
     film::{Film, HDR},
-    frame::{DAY, Fold, HALL, Memory, SKIES},
-    gloss::Lens,
+    frame::{DAY, FLOOR, Fold, HALL, Memory, SKIES},
+    gloss::{Floor, Lens},
     glsl::Dimension,
     gpu::{DEPTH, Feed, Gpu, Input, Map, Object, State, Values, floats, write},
     material::{Material, Side},
     native::{NATIVE, Native},
+    planar::{self, Planar},
     profile::{Profiler, Stamp},
     program::{LIBRARY, Lights, Params, Source, hash, origin},
     scn::{self, Background, Bundle, Frustum, Kind, Light, Pass},
@@ -18,7 +19,7 @@ use super::{
 use glam::{DMat3, DMat4, DVec3, DVec4};
 use seoul_port::{
     model::{Part, SceneSink},
-    scene::windscreen::Drops,
+    scene::{windscreen::Drops, world::floor_plane::FloorPlane},
 };
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -365,6 +366,8 @@ struct Slot {
 pub struct Stats {
     pub draws: usize,
     pub triangles: u64,
+    /// 바닥에 비친 장면의 그리기. `draws`에는 넣지 않는다.
+    pub mirrored: usize,
     pub skipped: BTreeMap<String, usize>,
     /// 셰이더가 아직 준비되지 않아 이번에 미룬 그리기. [`Renderer::patient`]를 끌 때만 생긴다.
     pub waiting: usize,
@@ -412,6 +415,9 @@ pub struct Renderer {
     pub peak: Option<f64>,
     /// 화면보다 작게 그린 그림을 MetalFX로 늘린다. `upscale::supported`일 때만 켠다.
     pub upscale: bool,
+    /// 거울로 삼을 바닥. 있으면 장면을 뒤집어 작게 한 번 더 그린다. 화질 낮음에서는 듣지 않는다.
+    pub floor: Option<FloorPlane>,
+    pub(super) planar: Option<Planar>,
     samples: u32,
     pub(super) grade: super::grade::Grade,
     drawing: [u32; 2],
@@ -732,6 +738,8 @@ impl Renderer {
             film: None,
             peak: None,
             upscale: false,
+            floor: None,
+            planar: None,
             samples: 4,
             grade: Default::default(),
             drawing: [0; 2],
@@ -1221,6 +1229,22 @@ impl Renderer {
             samples: 0,
         });
         self.show_target(id, name);
+    }
+
+    /// 이름 없이 필름과 같은 형식의 평면 렌더 타깃을 만든다.
+    pub(super) fn make_plain(&mut self, id: u32, size: [u32; 2]) {
+        self.load_target(&scn::Target {
+            id,
+            kind: "flat".into(),
+            width: size[0],
+            height: size[1],
+            scalar: "f16".into(),
+            samples: 0,
+        });
+    }
+
+    pub(super) fn drop_target(&mut self, id: u32) {
+        self.targets.remove(&id);
     }
 
     pub(super) fn make_cube(&mut self, id: u32, size: u32) {
@@ -2207,7 +2231,12 @@ impl Renderer {
         if let Some((lod, _)) = reach {
             values.insert("web_envMapMaxLod".into(), vec![lod as f64]);
         }
-        let least = self.grade.least();
+        let floor = self.planar.as_ref().filter(|_| p.name == planar::PASS);
+        let least = if floor.is_some() { self.grade.least().max(planar::LEAST) } else { self.grade.least() };
+        // 거리에 따라 다른 모형은 본 화면의 눈으로 고른다. 뒤집힌 눈으로 고르면 본 화면의 것까지 바뀐다.
+        let eye = floor.map_or(p.camera.world.w_axis.truncate(), |f| f.eye);
+        let whole = p.camera.projection * p.camera.view;
+        let whole = if floor.is_some() { planar::order(whole) } else { whole };
         let mut c = Context {
             values,
             view: p.camera.view,
@@ -2223,8 +2252,8 @@ impl Renderer {
         };
         let class = self.class(&c);
         let mut list = p.list.clone();
-        self.add_native(&mut list, &p.hidden, p.camera.layers as u32, p.camera.world.w_axis.truncate());
-        let [solid, clear] = self.visible(&list, &(p.camera.projection * p.camera.view), &c.frustum);
+        self.add_native(&mut list, &p.hidden, p.camera.layers as u32, eye);
+        let [solid, clear] = self.visible(&list, &whole, &c.frustum);
         let mut list = vec![];
         for id in solid.into_iter().chain(clear) {
             let d = self.draws[&id].clone();
@@ -2534,6 +2563,7 @@ impl Renderer {
         let mut stats = Stats {
             draws: 0,
             triangles: 0,
+            mirrored: 0,
             skipped: BTreeMap::new(),
             waiting: 0,
             awaited: 0.,
@@ -2551,6 +2581,12 @@ impl Renderer {
         for p in passes.iter().filter(|p| !self.drawn || p.target.is_none()).collect::<Vec<_>>() {
             let before = self.waiting;
             self.run(&mut encoder, &mut arena, &mut materials, p, &maps, &mut stats);
+            if p.name == planar::PASS
+                && self.waiting == before
+                && let Some(floor) = &mut self.planar
+            {
+                floor.ready = true;
+            }
             if p.name == "probe" {
                 let face = |p: &Pass| p.target.as_ref().map(|t| (t.id, t.face));
                 self.retry.retain(|r| face(r) != face(p));
@@ -2570,8 +2606,10 @@ impl Renderer {
             let film = self.film.take().unwrap();
             let eye = &main.camera;
             let lens = Lens { view: eye.view, projection: eye.projection, near: eye.near, far: eye.far };
+            let floor = self.planar.as_ref().filter(|f| f.ready && self.has_target(FLOOR));
+            let floor = floor.map(|f| Floor { plane: f.plane, image: self.target_view(FLOOR) });
             let mut glass = self.drops.take().map(|drops| (self.windscreen.get_or_insert_with(|| Windscreen::new(&self.gpu.device, &self.gpu.gate)), drops));
-            let shine = (self.shiny && self.grade.reflections == 0).then_some(&lens);
+            let shine = (self.shiny && self.grade.reflections == 0).then_some((&lens, floor.as_ref()));
             let glass = glass.as_mut().map(|(windscreen, drops)| (&mut **windscreen, &lens, &**drops));
             grown = film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, shine, glass, self.peak.unwrap_or(1.));
             self.film = Some(film);
@@ -2656,6 +2694,8 @@ impl Renderer {
                 .flat_map(|i| &i.runs)
                 .map(|[range, copies]| (range.1 - range.0) as u64 / 3 * (copies.1 - copies.0) as u64)
                 .sum();
+        } else if p.name == planar::PASS {
+            stats.mirrored = items.len();
         }
         let sky = match &p.background {
             Some(Background::Texture { texture }) => self.sky(encoder, *texture).map(|_| *texture),

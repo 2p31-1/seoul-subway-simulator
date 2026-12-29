@@ -20,7 +20,7 @@ use seoul_port::session::Pick;
 use seoul_port::geom::v3;
 use seoul_port::model::SceneSink;
 use seoul_port::scene::flight::Stand;
-use seoul_port::scene::world::{RailWorld, lighting::probe_position, view::{Mode, buffer_size}};
+use seoul_port::scene::world::{RailWorld, floor_plane::floor_in_view, lighting::probe_position, view::{Mode, buffer_size}};
 use seoul_port::seoul::city::set_source_dir;
 use seoul_port::seoul::environment::{Preferences, Quality, Weather, environmental_start};
 use seoul_port::seoul::network::{Database, boardable, departure, seoul_network};
@@ -121,6 +121,8 @@ struct Choices {
     /// `Preferences::shade`와 `soft_shadows`. 없으면 화질을 따른다.
     shade: Option<bool>,
     soft: Option<bool>,
+    /// `Preferences::floor_mirror`.
+    mirror: bool,
     /// 화면의 흰색보다 밝은 곳을 붉게 칠한 그림을 남긴다.
     hdr: bool,
     /// 앱의 촬영에서만 듣는다.
@@ -131,7 +133,7 @@ struct Choices {
 }
 impl Default for Choices {
     fn default() -> Self {
-        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true, wipers: true, shade: None, soft: None, hdr: false, upscale: None }
+        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true, wipers: true, shade: None, soft: None, mirror: false, hdr: false, upscale: None }
     }
 }
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
@@ -315,6 +317,7 @@ impl Posed {
             quality: quality(&pose.prefs.quality)?,
             shade: pose.prefs.shade,
             soft_shadows: pose.prefs.soft,
+            floor_mirror: pose.prefs.mirror,
             terrain: pose.prefs.terrain,
             roads: pose.prefs.roads,
             cars: pose.prefs.cars,
@@ -433,6 +436,7 @@ impl Posed {
             low: self.prefs.quality == Quality::Low,
             grade: Grade::default().only(self.prefs.effects()),
         };
+        renderer.floor = self.prefs.floor_mirror.then(|| floor_in_view(course, &world.view)).flatten();
         renderer.frame(&frame, size)
     }
 }

@@ -207,6 +207,8 @@ pub enum Toggle {
     Shade,
     /// Shadows of the sun blur with distance.
     SoftShadows,
+    /// The scene is mirrored in the floor of a station.
+    FloorMirror,
     /// Lights brighter than white.
     Hdr,
     /// The wipers follow the rain.

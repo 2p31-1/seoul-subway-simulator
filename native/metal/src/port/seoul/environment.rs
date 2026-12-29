@@ -50,6 +50,9 @@ pub struct Preferences {
     /// distance. None goes by the quality.
     pub shade: Option<bool>,
     pub soft_shadows: Option<bool>,
+    /// The scene is drawn once more, upside down, for its image in the floor
+    /// of a station.
+    pub floor_mirror: bool,
     /// `None` follows the clock.
     pub light: Option<LightMode>,
     pub assist: bool,
@@ -109,6 +112,7 @@ impl Default for Preferences {
             quality: Quality::Auto,
             shade: None,
             soft_shadows: None,
+            floor_mirror: false,
             light: None,
             assist: false,
             shake: true,

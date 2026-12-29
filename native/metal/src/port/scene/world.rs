@@ -7,6 +7,7 @@ pub mod build;
 mod circle;
 pub mod controls;
 pub mod disaster;
+pub mod floor_plane;
 pub mod footing;
 pub mod ground;
 #[cfg(test)]
