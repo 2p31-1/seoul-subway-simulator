@@ -244,22 +244,8 @@ fn running_axis(c: &Course, d: f64, reverse: bool) -> Option<f64> {
 // Every road beside the player's in this cross section, whichever model
 // draws it. A mast has to stand clear of all of them.
 pub fn road_axes(c: &Course, d: f64, joins: bool) -> Vec<f64> {
-    if let Some(han) = han_layout(c, d) {
-        return han.positions.iter().copied().chain(han_siding(c, d)).collect();
-    }
-    if let Some(north) = yongsan_north_axes(c, d) {
-        return north;
-    }
-    let st = c.nearest(d);
-    if st.stop.code == "139" && c.line.code.starts_with("K1") && (d - st.d).abs() < 475. {
-        return yeongdeungpo_layout(c, st, d).into_iter().chain(yeongdeungpo_sidings(c, st, d)).collect();
-    }
-    if let Some(guro) = guro_layout(c, d) {
-        return guro.positions.to_vec();
-    }
-    if let Some(fork) = gaebong_at(c, d) {
-        let roads = (0..4).map(|i| fork.road(c, i, d));
-        return std::iter::once(0.).chain(roads).chain((0..2).map(|i| fork.link(c, i, d))).collect();
+    if let Some(yard) = modelled_axes(c, d) {
+        return yard;
     }
     let mut out = vec![0., gap_at(c, d)];
     out.extend(side_roads(c, d));
@@ -286,6 +272,45 @@ pub fn road_axes(c: &Course, d: f64, joins: bool) -> Vec<f64> {
         }
     }
     out
+}
+/// `road_axes(c, d, false)`에 `x`에서 `near` 안인 선로가 있는가. 거의 언제나 앞의 두 선로이므로, 찾으면 나머지는 재지 않는다.
+pub fn has_axis(c: &Course, d: f64, x: f64, near: f64) -> bool {
+    let here = |axis: f64| js::abs(axis - x) < near;
+    if let Some(yard) = modelled_axes(c, d) {
+        return yard.into_iter().any(here);
+    }
+    here(0.)
+        || here(gap_at(c, d))
+        || side_roads(c, d).any(here)
+        || open_roads(c, d).into_iter().flatten().any(|[x, _]| here(x))
+        || calling_road(c, d).is_some_and(here)
+        || yard_links(c, d).into_iter().flatten().any(here)
+        || crate::seoul::map::balgok_cross(c, d).is_some_and(here)
+        || gyeongwon_extra(c, d).into_iter().any(here)
+        || susaek_rails(c, d).into_iter().any(here)
+        || incheon_spur(c, d).is_some_and(here)
+        || yeoju_roads(c, d).is_some_and(here)
+}
+/// The roads where the model of a yard or a fork lays them all.
+fn modelled_axes(c: &Course, d: f64) -> Option<Vec<f64>> {
+    if let Some(han) = han_layout(c, d) {
+        return Some(han.positions.iter().copied().chain(han_siding(c, d)).collect());
+    }
+    if let Some(north) = yongsan_north_axes(c, d) {
+        return Some(north);
+    }
+    let st = c.nearest(d);
+    if st.stop.code == "139" && c.line.code.starts_with("K1") && (d - st.d).abs() < 475. {
+        return Some(yeongdeungpo_layout(c, st, d).into_iter().chain(yeongdeungpo_sidings(c, st, d)).collect());
+    }
+    if let Some(guro) = guro_layout(c, d) {
+        return Some(guro.positions.to_vec());
+    }
+    if let Some(fork) = gaebong_at(c, d) {
+        let roads = (0..4).map(|i| fork.road(c, i, d));
+        return Some(std::iter::once(0.).chain(roads).chain((0..2).map(|i| fork.link(c, i, d))).collect());
+    }
+    None
 }
 /// The roads on either side of Seongsu apart from the two of the course itself, which that
 /// drawing may lay a few centimetres away from `gap_at`.

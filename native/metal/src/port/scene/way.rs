@@ -235,31 +235,33 @@ pub fn far_siding_at(c: &Course, d: f64) -> f64 {
     if let Some((trunk, at)) = down_road(c, d) {
         return gap_at(trunk, at) - siding_at(trunk, at);
     }
-    gap_at(c, d) - siding_at(c, d) + lopsided(c, d)
+    let (gap, siding) = (gap_at(c, d), siding_at(c, d));
+    gap - siding + lopsided(c, d, gap, siding)
 }
 /// How much further the inner road of the trains back lies than the mirror
-/// image of the one out, on a reference course with four roads.
-fn lopsided(c: &Course, d: f64) -> f64 {
+/// image of the one out, on a reference course with four roads. `gap` and `siding` are
+/// those of this place, which every caller has measured already.
+fn lopsided(c: &Course, d: f64, gap: f64, siding: f64) -> f64 {
     if !crate::seoul::map::has_far(&c.line) {
         return 0.;
     }
     // Beside the trunk its own two roads are the inner ones.
     let own = || {
-        let even = gap_at(c, d) - fit_siding(c, d, own_siding(c, d));
+        let even = gap - fit_siding(c, d, own_siding(c, d));
         fit_far(c, d, even)
     };
     if let Some(far) = trunk_far(c, d, own) {
-        return far - (gap_at(c, d) - siding_at(c, d));
+        return far - (gap - siding);
     }
     if let Some((trunk, at, _)) = beside_view(c, d) {
-        return if trunk.track.lane.is_none() { lopsided(trunk, at) } else { 0. };
+        let own = trunk.track.lane.is_none() && crate::seoul::map::has_far(&trunk.line);
+        return if own { lopsided(trunk, at, gap_at(trunk, at), siding_at(trunk, at)) } else { 0. };
     }
-    let siding = siding_at(c, d);
     // The two refuge roads of the southern lines may end at different places.
     if siding == 0. && c.line.code.starts_with("K1") && !crate::seoul::map::l1::measured_loops(c, d) || lone_road(c.nearest(d)).is_some() {
         return 0.;
     }
-    let even = gap_at(c, d) - siding;
+    let even = gap - siding;
     fit_far(c, d, even) - even
 }
 fn own_siding(c: &Course, d: f64) -> f64 {

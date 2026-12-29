@@ -341,6 +341,13 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
         let track = Arc::new(track);
         Arc::new(Course::new(line, dir, &HashMap::from([(line.code.clone(), [track.clone(), track])])))
     };
+    // 다듬은 평면과 높이가 `like`와 같은 선형. 1호선은 `rise`가 생기면 더 바짝 다듬으므로 그때는 처음부터 짓는다.
+    let relay = |like: &Course, track: Track| {
+        if line.code.starts_with("K1") && like.track.rise.is_some() != track.rise.is_some() {
+            return build(1., track);
+        }
+        Arc::new(like.relaid(Arc::new(track)))
+    };
     let circle = line.code == "K2" && line.stops[0].code == line.stops[line.stops.len() - 1].code;
     let round = down.stops.last().filter(|_| circle).map(|last| last.d);
     // 상행 자료의 거리. 역과 역 사이는 비례로 옮긴다.
@@ -354,7 +361,7 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
     let mut rough = build(1., down.clone());
     if MEASURED.contains(&line.code.as_str()) {
         let spread = spreads(&rough, up, old).into();
-        rough = build(1., Track { spread: Some(spread), ..down.clone() });
+        rough = relay(&rough, Track { spread: Some(spread), ..down.clone() });
     }
     let rise: Samples<f64> = rises(&rough, |d| elevation(&up.profile, old(d))).into();
     // 두 선로를 지나는 차체가 모두 닿지 않는 승강장 끝선을 두 방향이 함께 쓴다.
@@ -369,12 +376,14 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
         b.ahead[1] += apart;
     }
     let up = &up;
+    let mut like = rough.clone();
     if line.code == "K1" || line.code == "K1S" || super::map::pairs::LINES.contains(&line.code.as_str()) {
         // 옆 노선을 떼고 짓는다. 구내의 배치가 옆 노선을 물으면 그 노선이 다시 이 선형을 짓는다.
         let bare = Track { others: None, fork: None, guests: vec![], ..shared.clone() };
-        shared.warp = super::map::warps(&build(1., bare));
+        like = relay(&like, bare);
+        shared.warp = super::map::warps(&like);
     }
-    let front = build(1., shared.clone());
+    let front = relay(&like, shared.clone());
     let back = build(-1., mirrored(up, &shared, opposite(front.clone())));
     for (k, stop) in shared.stops.iter_mut().enumerate() {
         let own = || front.stations[k].edge.max(back.stations[back.stations.len() - 1 - k].edge);

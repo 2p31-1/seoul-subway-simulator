@@ -264,6 +264,21 @@ fn along(run: &[f64], d: f64, metres: f64) -> f64 {
     let start = at(d);
     (0..3).fold(d + metres, |e, _| e + metres - (at(e) - start))
 }
+/// Eased bends are shorter than the surveyed line. Trains on both roads
+/// measure along the rails once they share the course.
+fn runs(data: &Track) -> bool {
+    data.lane.is_some() || data.rise.is_some() || data.trunks.iter().any(|on| !on.measured())
+}
+/// The length of the rails up to each sample.
+fn lengths(x: &[f64], z: &[f64]) -> Vec<f64> {
+    let mut sum = 0.;
+    let step = |i: usize| {
+        let k = i.saturating_sub(1);
+        sum += js::hypot(&[x[i] - x[k], z[i] - z[k]]);
+        sum
+    };
+    (0..x.len()).map(step).collect()
+}
 /// Physical metres along the chosen directional track. East +X, north -Z.
 pub struct Course {
     pub line: Arc<Line>,
@@ -275,6 +290,9 @@ pub struct Course {
     pub length_of_car: f64,
     /// For `WeakMap<Course, …>`.
     pub memo: Memo,
+    /// 표본과 역의 자리만으로 정해지는 표. 표본을 나눠 쓰는 선형(`again`, `relaid`)끼리 함께 쓴다. 승강장 끝선, 옮김(`warps`),
+    /// 건너편 열차, 옆 노선에 기대는 값은 여기에 두지 않고 `memo`에 둔다.
+    pub shape: Arc<Memo>,
     x: Samples<f64>,
     z: Samples<f64>,
     y: Samples<f32>,
@@ -501,7 +519,6 @@ impl Course {
                 }
             }
         }
-        let mut run = vec![];
         if let Some(lane) = &data.lane {
             // Offsets are measured across the reference course.
             hh = lane.points[3].to_vec();
@@ -512,18 +529,7 @@ impl Course {
                 hh[i] = mix_angle(hh[i], on.course.frame(on.at(d)).yaw, w);
             }
         }
-        // Eased bends are shorter than the surveyed line. Trains on both roads
-        // measure along the rails once they share the course.
-        if data.lane.is_some() || data.rise.is_some() || data.trunks.iter().any(|on| !on.measured()) {
-            let mut sum = 0.;
-            run = (0..n)
-                .map(|i| {
-                    let k = i.saturating_sub(1);
-                    sum += js::hypot(&[xx[i] - xx[k], zz[i] - zz[k]]);
-                    sum
-                })
-                .collect();
-        }
+        let run = if runs(&data) { lengths(&xx, &zz) } else { vec![] };
         let mut course = Self {
             line: line.clone(),
             dir,
@@ -533,6 +539,7 @@ impl Course {
             half_train,
             length_of_car: line.train.length,
             memo: Memo::default(),
+            shape: Arc::default(),
             x: xx.into(),
             z: zz.into(),
             y: yy.into(),
@@ -545,13 +552,19 @@ impl Course {
             run: run.into(),
             warps: warps(&data, n),
         };
-        course.stations = course.platforms();
+        course.stations = course.platforms(None);
         course
     }
     /// 표본에 들지 않는 것(승강장 끝선, `beside_run`, `facing`)만 다른 선로의 선형. 표본은 이 선형의 것을 함께 쓴다.
     pub fn again(&self, track: Arc<Track>) -> Self {
+        let mut course = self.sampled(track);
+        course.stations = course.platforms(None);
+        course
+    }
+    /// 표본을 함께 쓰고 역은 아직 없는 선형.
+    fn sampled(&self, track: Arc<Track>) -> Self {
         debug_assert!(track.path.len() == self.track.path.len() && track.stops.len() == self.track.stops.len());
-        let mut course = Self {
+        Self {
             line: self.line.clone(),
             dir: self.dir,
             stations: vec![],
@@ -559,6 +572,7 @@ impl Course {
             half_train: self.half_train,
             length_of_car: self.length_of_car,
             memo: Memo::default(),
+            shape: self.shape.clone(),
             x: self.x.clone(),
             z: self.z.clone(),
             y: self.y.clone(),
@@ -571,24 +585,44 @@ impl Course {
             run: self.run.clone(),
             warps: self.warps.clone(),
             track,
-        };
-        course.stations = course.platforms();
+        }
+    }
+    /// 평면과 높이를 다듬는 데 드는 값은 그대로이고 `rise`, `spread`, `warp`, 열차가 서는 자리(`ahead`)만 다른 선로의 선형.
+    /// 다듬은 표본은 이 선형의 것을 쓰고, 레일을 따라 잰 길이와 옮김만 새로 셈한다. 1호선은 `rise`가 있으면 더 바짝
+    /// 다듬으므로(rail_curves.rs) 그것이 새로 생길 때는 쓰지 못한다.
+    pub fn relaid(&self, track: Arc<Track>) -> Self {
+        let same = self.track.rise.is_some() == track.rise.is_some();
+        debug_assert!(same || !self.line.code.starts_with("K1"));
+        debug_assert!(self.track.lane.is_none() && track.lane.is_none());
+        let mut course = self.sampled(track);
+        if !same {
+            // 기준 선형인지에 따라 달라지는 표가 있다.
+            course.shape = Arc::default();
+        }
+        if runs(&course.track) != self.has_run() {
+            course.run = if self.has_run() { Samples::default() } else { lengths(&self.x, &self.z).into() };
+        }
+        course.warps = warps(&course.track, self.samples());
+        course.stations = course.platforms(Some(self));
         course
     }
-    fn platforms(&self) -> Vec<Platform> {
+    /// `like`는 표본이 같은 선형이다. 레일을 따라 잰 길이와 서는 자리도 같은 역의 끝선은 거기서 가져온다.
+    fn platforms(&self, like: Option<&Self>) -> Vec<Platform> {
         let (course, data, line, length) = (self, &self.track, &self.line, self.length);
         data.stops
             .iter()
             .enumerate()
             .map(|(index, s)| {
                 let half = half_platform(s, self.half_train);
+                let known = like.filter(|c| c.has_run() == course.has_run()).map(|c| &c.stations[index]);
+                let known = known.filter(|p| p.track.edge.is_none() && p.half == half && (p.d, p.side, p.ahead[0]) == (s.d, s.side, s.ahead[0]));
                 Platform {
                     track: s.clone(),
                     stop: line.stops[s.i].clone(),
                     half,
                     index,
                     outside: !course.tunnel(s.d),
-                    edge: s.edge.unwrap_or_else(|| course.platform_edge(s, half)),
+                    edge: s.edge.unwrap_or_else(|| known.map_or_else(|| course.platform_edge(s, half), |p| p.edge)),
                     berth: if s.ahead[0] == 0. { s.d } else { course.shift(s.d, s.ahead[0]) },
                     meets: match &data.lane {
                         _ if s.ahead[1] == 0. => s.d,

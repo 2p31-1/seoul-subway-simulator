@@ -603,9 +603,14 @@ fn curve(points: &[[f64; 2]], x: f64) -> f64 {
 }
 /// 이 자리가 드는 갈라진 구간과, 거기서 역 중심으로부터 하행 쪽으로 간 거리.
 fn apart_at(c: &Course, d: f64) -> Option<(&'static Apart, f64)> {
-    APART.iter().filter(|p| p.line == c.line.code).find_map(|p| {
-        let s = c.stations.iter().find(|s| s.stop.code == p.code)?;
-        let out = (d - s.d) * c.dir;
+    /// 이 노선의 줄과 그 역의 거리. 거리마다 묻는 값이라 역은 한 번만 찾는다.
+    struct Rows(Vec<(&'static Apart, f64)>);
+    let find = || {
+        let rows = APART.iter().filter(|p| p.line == c.line.code);
+        Rows(rows.filter_map(|p| Some((p, c.stations.iter().find(|s| s.stop.code == p.code)?.d))).collect())
+    };
+    c.shape.peek(find).0.iter().find_map(|&(p, at)| {
+        let out = (d - at) * c.dir;
         (out > p.points[0][0] && out < p.points[p.points.len() - 1][0]).then_some((p, out))
     })
 }
