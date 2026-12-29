@@ -1,5 +1,6 @@
 //! 지도의 측선 가운데 `seoul-yards.bin`의 토막이 담지 못한 것: 다리, 막힌 끝, 전차선이 없는 선로.
 //! `scripts/seoul/sidings.py`가 OpenStreetMap에서 뽑는다. Map data © OpenStreetMap contributors, ODbL.
+use super::asan_viaduct;
 use super::siding_leads::{around, aside, crossing, is_lead, near_aside};
 use crate::js;
 use std::collections::HashMap;
@@ -14,7 +15,8 @@ const TUNNEL: u16 = 8;
 const FREIGHT: u16 = 5;
 /// 첫 점과 마지막 점에 지도가 차막이를 적었는가.
 const STOPS: [u16; 2] = [128, 256];
-/// 이보다 긴 다리는 옆 선로의 것이 아니라 따로 그리는 고가다. 기지 인입선과 본선 옆에 따로 선 고가(`siding_leads`)만 다르다.
+/// 이보다 긴 다리는 옆 선로의 것이 아니라 따로 그리는 고가다. 기지 인입선과 본선 옆에 따로 선 고가(`siding_leads`), 아산의 고속선
+/// (`asan_viaduct`)만 다르다.
 const LONGEST: f64 = 250.;
 /// `seoul-yards.bin`에도 든 짧은 다리의 두 끝(0.1 m): 남영 철교의 선로(OSM 380059556, scripts/seoul/yards.py의 `BRIDGES`). 1호선의
 /// 장면은 두 본선 사이의 이 선로를 구내의 토막으로만 그린다(`between_mains`). 여기서도 내면 본선이 없는 4호선의 장면에 두 벌이 놓인다.
@@ -53,6 +55,8 @@ struct SidingMap {
     bridges: Vec<Bridges>,
     /// 칸마다 가운데가 그 안에 있는 다리의 토막.
     spans: HashMap<Cell, Vec<Span>>,
+    /// 아산의 고속선 고가에 놓인 선로들.
+    high: Vec<Vec<P2>>,
     /// 전철화하지 않은 선로의 토막, 20 m 칸으로 나눈 것.
     bare: HashMap<Cell, Vec<[f64; 4]>>,
     /// 지도에 대피선, 유치선, 지선으로 적힌 선로와 화물 지선의 토막. 나눈 칸은 `bare`와 같다.
@@ -119,7 +123,11 @@ static MAP: LazyLock<SidingMap> = LazyLock::new(|| {
             out.ends.entry(cell(at, 250.)).or_default().push(End { at, inward, stop });
         }
         let ends = [points[0], points[last]];
-        let kept = long(&points) <= LONGEST || kind != 0 && is_lead(ends) || aside(ends).is_some();
+        let high = flags & BRIDGE != 0 && asan_viaduct::high(ends);
+        if high {
+            out.high.push(points.clone());
+        }
+        let kept = high || long(&points) <= LONGEST || kind != 0 && is_lead(ends) || aside(ends).is_some();
         if flags & BRIDGE != 0 && !IN_YARDS.contains(&[raw[0], raw[last]]) && kept {
             decks.push(([raw[0], raw[last]], points.clone()));
         }
@@ -213,9 +221,14 @@ impl Bridges {
         let line = self.line(way);
         aside([line[0], line[line.len() - 1]])
     }
-    /// 긴 다리인가. 인입선의 무리에서 짧은 다리는 본선과 잇는 건넘선이다.
+    /// 긴 다리인가. 인입선의 무리에서 짧은 다리는 본선과 잇는 건넘선이다. 아산의 고속선은 상판과 기둥을 따로 그리므로 세지 않는다.
     pub fn long(&self, way: usize) -> bool {
-        self.length(way) > LONGEST
+        self.length(way) > LONGEST && !self.high(way)
+    }
+    /// 아산의 고속선 고가 위의 선로인가.
+    pub fn high(&self, way: usize) -> bool {
+        let line = self.line(way);
+        asan_viaduct::high([line[0], line[line.len() - 1]])
     }
     /// 본선들의 위를 넘는 다리이면 넘는 동안의 거리.
     pub fn crossing(&self, way: usize) -> Option<[f64; 2]> {
@@ -284,6 +297,12 @@ pub fn spans(at: Cell) -> &'static [Span] {
 }
 pub fn bridges(group: usize) -> &'static Bridges {
     &MAP.bridges[group]
+}
+/// 아산의 고속선 고가에서 이 `z`를 지나는 선로들의 가장 서쪽과 동쪽 `x`.
+pub fn high_reach(z: f64) -> Option<[f64; 2]> {
+    let rows = MAP.high.iter().flat_map(|line| line.windows(2)).filter(|w| (w[0][1] - z) * (w[1][1] - z) < 0.);
+    let at = rows.map(|w| w[0][0] + (w[1][0] - w[0][0]) * (z - w[0][1]) / (w[1][1] - w[0][1]));
+    at.fold(None, |out, x| Some(out.map_or([x, x], |[a, b]: [f64; 2]| [js::min(a, x), js::max(b, x)])))
 }
 /// 이 조각이 다리의 토막이면 그것.
 pub fn span_of(row: [f64; 4]) -> Option<&'static Span> {

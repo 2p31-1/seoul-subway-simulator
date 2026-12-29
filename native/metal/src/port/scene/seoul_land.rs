@@ -6,6 +6,7 @@
 //! that is drawn, carved by the roads. What other modules know about a line
 //! comes in through `Rails`.
 use super::arex_west::arex_west_at;
+use super::asan_viaduct;
 use super::bridges::{Span, spans};
 use super::campus::{campus_network, read_ways};
 use super::clearance::{Clearance, past_ends};
@@ -2083,6 +2084,9 @@ impl SeoulLand {
         for track in self.siding_bridges(cell) {
             self.sidetrack(b, [track.x, track.z, track.u, track.v], track, true);
         }
+        if !WEB_LOOK {
+            asan_viaduct::draw(b, &PAVING, cell, &|x, z| self.high_foot(x, z));
+        }
         // 다른 선로의 위에서 끝나는 노반은 바닥판이라 비탈을 두지 않는다.
         let bank = |at: [f64; 2], out: [f64; 2], rail: f64| {
             let row = [at[0], at[1], at[0] + out[0] * 5., at[1] + out[1] * 5.];
@@ -2158,7 +2162,12 @@ impl SeoulLand {
         }
         let beside_main = if lead { siding_leads::BESIDE } else { 2.3 };
         // 다리 끝이 이 장면의 본선에 붙기도 한다.
+        let high = group.high(span.way);
         let ground = |[x, z]: [f64; 2]| {
+            // 고속선은 땅의 선로에 닿지 않아 높이를 따로 정한다.
+            if high {
+                return Some(asan_viaduct::RAIL);
+            }
             let room = if siding_leads::aside_end([x, z]) { siding_leads::ASIDE_ROOM } else { beside_main };
             let main = || Some(self.envelope.adjacent(x, z)).filter(|p| p.distance < room).map(|p| p.height);
             self.siding_level(x, z).or_else(main)
@@ -2423,6 +2432,15 @@ impl SeoulLand {
             let long = js::hypot(&[x - a, z - c]);
             siding_leads::draw_pier(b, &PAVING, [x, z], [(x - a) / long, (z - c) / long], y, self.surface.ground(x, z));
         }
+    }
+    /// 아산의 고속선 고가의 기둥이 설 수 있으면 그 자리의 땅 높이. 1호선의 역과 선로, 길, 물을 비킨다.
+    fn high_foot(&self, x: f64, z: f64) -> Option<f64> {
+        let clear = |r: &Road| buried(r) || off_lane([r.x, r.z, r.u, r.v], x, z, r.width * 0.5 + 1.3);
+        let free = !asan_viaduct::in_station(x, z)
+            && !self.envelope.road_below(x, z, asan_viaduct::RAIL)
+            && !self.water(x, z)
+            && cells(x, z, 50.).all(|cell| self.roads.cell(cell).all(|id| clear(&self.roads[id])));
+        free.then(|| self.surface.ground(x, z))
     }
     /// 위를 지나는 굴의 지붕. 이 조각의 받침은 거기까지만 내려간다.
     fn roof_under(&self, [x, z, u, v]: [f64; 4], y: f64, h: f64) -> Option<f64> {
@@ -2791,6 +2809,7 @@ impl Land for SeoulLand {
             && !on_mainline_island(x, z, 0.3 * width)
             && (WEB_LOOK || !super::stations::jangam_now::on_old_road(x, z, 0.3 * width))
             && !super::jichuk::over(&self.course, x, z, 0.3 * width)
+            && (WEB_LOOK || !asan_viaduct::over(x, z, 0.3 * width))
             // A trunk in front of an exit bars the way, and its crown hides the sign.
             && !super::subway_entrances::at_entrance(x, z, js::min(width * 0.25, 1.5))
             && !super::props::placing::taken(x, z, js::min(width * 0.25, 1.5))
