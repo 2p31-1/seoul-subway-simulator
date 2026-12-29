@@ -30,6 +30,8 @@ const SILL: f64 = 3.35;
 const APEX: f64 = 6.85;
 const FOLD: (f64, f64) = (2.3, 6.95);
 const RIDGE: f64 = 10.02;
+/// 두 끝에서 바깥벽이 안으로 꺾여 드는 길이. 바깥벽에서 4.7 m 안에 있는 북쪽 끝의 7호선 선로에서 열차 옆으로 0.2 m를 남긴다(추정).
+const END: f64 = 2.9;
 
 /// `rail` is the level of Line 7.
 pub fn line7_shed(b: &Batch, rail: f64) {
@@ -124,8 +126,8 @@ pub fn line7_shed(b: &Batch, rail: f64) {
             b.rod(Mat::BASE, at(t, k, 0., SILL), at(t, k, FOLD.0, FOLD.1 - 0.1), 0.17, PALE, 0.3);
             b.rod(Mat::BASE, at(t, k, FOLD.0, FOLD.1 - 0.1), at(t, k, h, RIDGE - 0.1), 0.17, PALE, 0.3);
             b.rod(Mat::BASE, at(t, k, 0.3, SILL - 0.1), at(t, k, h - 0.4, RIDGE - 1.1), 0.12, PALE, 0.24);
-            b.quad(Mat::CEMENT, at(t, k, 0., -1.4), at(t, k, 3.6, -1.4), at(t, k, 3.6, 1.1), at(t, k, 0., 1.1), 0xb9b5ad, 2.4);
-            b.quad(Mat::BASE, at(t, k, 0., 1.1), at(t, k, 3.4, 1.1), at(t, k, 3.4, SILL), at(t, k, 0., SILL), 0xe3dfd2, 1.);
+            b.quad(Mat::CEMENT, at(t, k, 0., -1.4), at(t, k, END, -1.4), at(t, k, END, 1.1), at(t, k, 0., 1.1), 0xb9b5ad, 2.4);
+            b.quad(Mat::BASE, at(t, k, 0., 1.1), at(t, k, END, 1.1), at(t, k, END, SILL), at(t, k, 0., SILL), 0xe3dfd2, 1.);
         }
     }
 }

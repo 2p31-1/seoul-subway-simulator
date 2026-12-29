@@ -232,6 +232,8 @@ pub fn station_over(b: &Batch, rail: f64, ground: f64, seven: Option<(Vector3, f
             if !WEB_LOOK && u == 0. && s > 40. {
                 continue;
             }
+            // 두 본선이 서쪽으로 휘고 동쪽 대피선이 따라 다가온다. 맨 남쪽 기둥은 그 둘의 가운데에 선다(추정).
+            let u = if !WEB_LOOK && s > 40. { 5.6 } else { u };
             part(Mat::BASE, [s - 0.42, s + 0.42], [u - half, u + half], [foot(s, u), 7.35], 0xb4b6b3);
         }
     }

@@ -10071,6 +10071,12 @@
 {"id": "l54-express-202", "route": "K1S", "dir": -1, "station": "금천구청", "offset": -1200, "view": "front", "train": "K1904", "date": "2026-06-10", "time": "07:46", "elapsed": 2, "speed": 72, "tags": ["service", "l54"], "note": "제시간의 상행 서울 급행이 지나가도록 연결선에서 멈추려는 KTX-산천 202"},
 {"id": "l54-express-202-top", "route": "K1S", "dir": -1, "station": "금천구청", "offset": -1200, "view": "drone", "train": "K1904", "date": "2026-06-10", "time": "07:46", "elapsed": 2, "speed": 72, "tags": ["service", "l54"], "note": "같은 때를 위에서 봄"},
 {"id": "l54-ganseok-round", "route": "K1", "dir": 1, "station": "간석", "view": "free", "spot": [22.0, 14.6, 9.32], "yaw": 180.0, "pitch": 2.0, "fov": 70, "tags": ["station", "k1hall", "l54"], "note": "간석 개찰구 밖의 둥근 쇠기둥 두 굵기. 사진 29167. 셈한 자리, 그려 보지 않음"},
-{"id": "l54-ganseok-gates", "route": "K1", "dir": 1, "station": "간석", "view": "free", "spot": [14.5, 14.6, 9.32], "yaw": 0.0, "pitch": 2.0, "fov": 78, "tags": ["station", "k1hall", "l54"], "note": "간석 대합실의 천장과 바닥 밝기, 둥근 기둥과 네모 기둥. 사진 30864, 29167. 셈한 자리, 그려 보지 않음"}
+{"id": "l54-ganseok-gates", "route": "K1", "dir": 1, "station": "간석", "view": "free", "spot": [14.5, 14.6, 9.32], "yaw": 0.0, "pitch": 2.0, "fov": 78, "tags": ["station", "k1hall", "l54"], "note": "간석 대합실의 천장과 바닥 밝기, 둥근 기둥과 네모 기둥. 사진 30864, 29167. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-clear-dujeong-south", "route": "K1S", "dir": -1, "station": "두정", "offset": -140, "view": "front", "time": "12:00", "tags": ["map", "l54"], "note": "두정 상행이 승강장 남쪽 끝의 가장자리와 나란한가. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-clear-dujeong-north", "route": "K1S", "dir": -1, "station": "두정", "offset": 60, "view": "front", "time": "12:00", "tags": ["map", "l54"], "note": "두정 상행이 승강장 북쪽 끝에서 곧게 나가는가. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-clear-asan-up", "route": "K1S", "dir": 1, "station": "아산", "offset": 480, "view": "front", "time": "12:00", "tags": ["map", "l54"], "note": "아산 남쪽 +504 m에서 옆 상행의 레일이 끊기지 않는가. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-clear-geumjeong-post", "route": "K1S", "dir": -1, "station": "금정", "offset": 30, "view": "front", "time": "12:00", "tags": ["map", "l54"], "note": "금정 북쪽 대합실의 바깥 기둥이 4호선 선로를 비키는가. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-clear-dobongsan-post", "route": "K1S", "dir": 1, "station": "도봉산", "offset": 95, "view": "front", "time": "12:00", "tags": ["map", "l54"], "note": "도봉산 역사의 맨 남쪽 기둥이 본선과 동쪽 대피선 사이에 서는가. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-clear-gasan-bush", "route": "K1S", "dir": -1, "station": "가산디지털단지", "offset": 1430, "view": "front", "time": "12:00", "tags": ["map", "l54"], "note": "가산 북쪽 고가의 열차에 닿던 떨기나무가 없는가. 셈한 자리, 그려 보지 않음"}
 ]
 }

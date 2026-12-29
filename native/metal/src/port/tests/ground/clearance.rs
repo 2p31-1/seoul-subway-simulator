@@ -9,6 +9,9 @@
 //! 제 선로는 레일이 없는 곳에서도 열차가 지나는 자리를 본다. 끊긴 레일과 빈 노반은
 //! KNOWN에 적힌 만큼까지만 모든 계통에서 봐준다.
 //! seam, span, bearing은 structures.rs에 있다.
+//!
+//! 한 계통의 전 구간은 두 시간까지 걸린다. 고친 역의 둘레만 잴 때는 `around`를 쓴다. 전 구간의 통과를 대신하지 않는다.
+//! `PLACES=K1S AROUND=두정,천안 cargo test --release -p seoul-port --test ground -- clearance::around::places --nocapture`
 use super::structures::Structures;
 use super::{land, land_of, lines, Runs, FILES, db};
 use seoul_port::course::{Course, Platform};
@@ -620,7 +623,8 @@ impl<'a> Ride<'a> {
         }
         found
     }
-    fn track(&mut self) {
+    /// `first`에서 `past` 앞까지의 토막을 잰다.
+    fn track(&mut self, [first, past]: [usize; 2]) {
         let c = self.c;
         let count = (c.length / SECTION).ceil() as usize;
         let mut structures = Structures::new(c);
@@ -631,8 +635,8 @@ impl<'a> Ride<'a> {
         let mut missing = [[[0f64; 2]; 2]; 2];
         let kit = self.kit.clone();
         let model = |i: usize| (i < count).then(|| track_section(c, &kit, i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION)).model);
-        let (mut last, mut next) = (None, model(0));
-        for i in 0..count {
+        let (mut last, mut next) = (first.checked_sub(1).and_then(&model), model(first));
+        for i in first..past {
             let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
             let now = next.expect("no section");
             next = model(i + 1);
@@ -747,17 +751,24 @@ impl<'a> Ride<'a> {
                 }
             }
         }
-        structures.close();
-        (self.out.seam, self.out.span, self.out.bearing) = (structures.seam, structures.span, structures.bearing);
+        // 다리는 끝까지 보아야 틈을 셀 수 있다.
+        if [first, past] == [0, count] {
+            structures.close();
+        }
+        self.out.seam += structures.seam;
+        self.out.span += structures.span;
+        self.out.bearing += structures.bearing;
         self.runs.0.append(&mut structures.runs.0);
         // A rail that never comes back is the end of the road, but not before
         // the train has got there.
+        let end = c.length.min(past as f64 * SECTION);
+        let reach = self.reach[1].min(end);
         for [length, left] in if self.special { [[0.; 2]; 2] } else { missing[0] } {
-            let from = c.length - length;
-            if self.reach[1] - from > left / 0.9 + 0.5 {
-                self.out.gap += self.reach[1] - from;
-                self.own_gap += self.reach[1] - from;
-                self.runs.note("gap on its own road", from, self.reach[1] - from, 0.);
+            let from = end - length;
+            if reach - from > left / 0.9 + 0.5 {
+                self.out.gap += reach - from;
+                self.own_gap += reach - from;
+                self.runs.note("gap on its own road", from, reach - from, 0.);
             }
         }
         for o in close.iter().filter(|o| o[1] - o[0] >= 90.) {
@@ -767,8 +778,9 @@ impl<'a> Ride<'a> {
         // 강동을 지나 상행 마천지선은 끝벽의 어귀로 들고(+104 m), 하행은 5호선에서 갈라진다(+240 m). 거기서
         // 옆 선로는 제 굴로 들어가 보이지 않는다(그림 dive-gangdong-*, nose-gangdong-*).
         let mouths: Vec<f64> = c.stations.iter().filter_map(|st| third_end(c, st)).chain(part_ends(c).into_iter().take(2)).collect();
-        let mut x = siding_at(c, 0.);
-        for d in (1..).map(f64::from).take_while(|d| *d < c.length) {
+        let start = first as f64 * SECTION;
+        let mut x = siding_at(c, start);
+        for d in (1..).map(|i| start + f64::from(i)).take_while(|d| *d < end) {
             let next = siding_at(c, d);
             // 신도림의 4번 선로는 방의 벽에 난 어귀에서 끝나고, 그 너머의 기지로 가는 굴은 짓지 않는다.
             let walled = outer_end(c, c.nearest(d)).is_some_and(|end| end > d - 1.01 && end < d + 0.01) && c.dir < 0.;
@@ -780,9 +792,10 @@ impl<'a> Ride<'a> {
             x = next;
         }
     }
-    fn stations(&mut self) {
+    /// `from`에서 `to`까지에 있는 역을 잰다.
+    fn stations(&mut self, [from, to]: [f64; 2]) {
         let c = self.c;
-        for st in &c.stations {
+        for st in c.stations.iter().filter(|st| (from..=to).contains(&st.d)) {
             let model = Station::new(c, &self.kit, st, &FILES.net).model;
             // The model may be that of longer trains, about another middle.
             let mut ends = [st.d - st.half, st.d + st.half];
@@ -1197,15 +1210,57 @@ const HELD: &[&str] = &[
     "Ko", "KoS",
 ];
 
-/// 두 방향의 선로와 역을 끝까지 잰다.
+/// 구간만 잴 때 역의 앞뒤로 보는 길이.
+const AROUND: f64 = 1500.;
+/// 그 역들의 앞뒤 `AROUND`에 드는 토막들. 겹치면 하나로 잇는다.
+fn sections_around(c: &Course, names: &[&str]) -> Vec<[usize; 2]> {
+    let count = (c.length / SECTION).ceil() as usize;
+    let mut out: Vec<[usize; 2]> = vec![];
+    for st in c.stations.iter().filter(|st| names.contains(&&*st.stop.name)) {
+        let (first, past) = (((st.d - AROUND) / SECTION).floor().max(0.) as usize, (((st.d + AROUND) / SECTION).ceil() as usize).min(count));
+        match out.last_mut() {
+            Some(last) if first <= last[1] => last[1] = last[1].max(past),
+            _ => out.push([first, past]),
+        }
+    }
+    out
+}
+
+/// 두 방향의 선로와 역을 끝까지 잰다. `AROUND`가 있으면 재지 않고 실패한다. 구간만 재고 전 구간의 이름으로 통과하면 안 된다.
 fn measure(key: &str) {
+    assert!(std::env::var_os("AROUND").is_none(), "AROUND는 clearance::around::places에서만 쓴다. 이 시험은 전 구간을 잰다");
+    measure_at(key, None);
+}
+/// `names`가 있으면 그 역들의 둘레만 잰다. 출력의 계통 이름에 구간만이라고 적는다. 한도는 전 구간과 같다.
+fn measure_at(key: &str, names: Option<&[&str]>) {
     let (mut failed, mut blocked) = (vec![], vec![]);
     for dir in [1., -1.] {
         let (c, ground) = land(key, dir);
         let mut ride = Ride::new(&c);
         ride.land = Some(ground);
-        ride.track();
-        ride.stations();
+        let label = if names.is_some() { format!("[구간만] {key}") } else { key.to_string() };
+        let mut parts = vec![[0, (c.length / SECTION).ceil() as usize]];
+        if let Some(names) = names {
+            let missing: Vec<_> = names.iter().filter(|name| !c.stations.iter().any(|st| &*st.stop.name == **name)).collect();
+            assert!(!names.is_empty() && missing.is_empty(), "{key}에 없는 역 {missing:?}");
+            parts = sections_around(&c, names);
+            let ends = |[first, past]: &[usize; 2]| [*first as f64 * SECTION, c.length.min(*past as f64 * SECTION)];
+            let long: f64 = parts.iter().map(ends).map(|[a, z]| z - a).sum();
+            let row = format!(
+                "[구간만] {key} {dir}: {} 앞뒤 {AROUND:.0} m, 전 구간 {:.1} km 가운데 {:.1} km만 잼. 다리의 틈(span)은 보지 않음. 전 구간의 통과가 아님",
+                names.join(", "),
+                c.length / 1000.,
+                long / 1000.
+            );
+            println!("{row}");
+            let _ = writeln!(std::io::stderr(), "{row}");
+        }
+        for [first, past] in parts {
+            ride.track([first, past]);
+            ride.stations([first as f64 * SECTION, past as f64 * SECTION]);
+        }
+        let known_as = key;
+        let key = &*label;
         println!("{key} {dir} {:.2?}", ride.out);
         // 묶음이 끝나기 전에도 볼 수 있게, 시험이 붙잡아 두는 출력과 따로 바로 적는다.
         let runs: Vec<String> = ride.runs.0.iter().filter(|r| r.kind.contains("hit") || r.kind.contains("gap") || r.kind == "bare").map(|r| {
@@ -1220,7 +1275,7 @@ fn measure(key: &str) {
         if ride.own_hit > OWN {
             blocked.push(format!("{key} {dir}: {:.2} m on its own road", ride.own_hit));
         }
-        let known = KNOWN.iter().find(|k| k.0 == key && k.1 == dir).map_or((0., 0.), |k| (k.2, k.3));
+        let known = KNOWN.iter().find(|k| k.0 == known_as && k.1 == dir).map_or((0., 0.), |k| (k.2, k.3));
         for (what, found, known) in [("rail", ride.out.gap, known.0), ("bed", ride.out.bare, known.1)] {
             if found > known + 0.6 {
                 blocked.push(format!("{key} {dir}: {found:.1} m without {what}, {known:.1} m known"));
@@ -1232,6 +1287,45 @@ fn measure(key: &str) {
     }
     assert!(blocked.is_empty(), "{blocked:#?}");
     assert!(failed.is_empty() || !HELD.contains(&key), "{failed:#?}");
+}
+
+/// 고친 역의 둘레만 재는 시험. 이름으로 부르는 것과, `PLACES`와 `AROUND`로 계통과 역을 정하는 `places`가 있다.
+/// 여기의 통과는 그 역들의 앞뒤 1.5 km뿐이고, 전 구간은 `line`이 잰다.
+mod around {
+    use super::{lines, measure_at};
+    #[test]
+    fn places() {
+        let Ok(names) = std::env::var("AROUND") else {
+            println!("AROUND가 없어 아무 데도 재지 않음");
+            return;
+        };
+        let names: Vec<&str> = names.split(',').map(str::trim).filter(|name| !name.is_empty()).collect();
+        let keys = lines(&[]);
+        assert!(!keys.is_empty(), "PLACES에 계통을 적어야 한다");
+        for key in keys {
+            measure_at(&key, Some(&names));
+        }
+    }
+    #[test]
+    fn cheonan_and_dujeong() {
+        measure_at("K1S", Some(&["두정", "천안"]));
+    }
+    #[test]
+    fn asan() {
+        measure_at("K1S", Some(&["아산"]));
+    }
+    #[test]
+    fn geumjeong() {
+        measure_at("K1S", Some(&["금정"]));
+    }
+    #[test]
+    fn dobongsan() {
+        measure_at("K1S", Some(&["도봉산"]));
+    }
+    #[test]
+    fn gasan() {
+        measure_at("K1S", Some(&["가산디지털단지"]));
+    }
 }
 
 /// 계통마다 시험 하나. `clearance::line::Kc`처럼 골라서 돌린다.

@@ -33,6 +33,15 @@ fn width(c: &Course, st: &Platform) -> f64 {
     let rooms = js::through(st.d - st.half, st.d + st.half, 10.).into_iter().filter_map(room);
     rooms.reduce(js::min).unwrap_or(WIDTH)
 }
+/// `own`의 두 선로와, `a`에서 `z` 사이를 지나는 두 노선의 선로 가운데 가장 바깥의 둘. 1호선 장면의 4호선은 승강장 끝을 지나
+/// 바깥으로 벌어지므로, 승강장 가운데의 간격으로 세운 대합실의 바깥 기둥은 그 열차 안에 섰다.
+fn outermost(c: &Course, [a, z]: [f64; 2], own: [f64; 2]) -> [f64; 2] {
+    if WEB_LOOK {
+        return own;
+    }
+    let roads = js::through(a, z, 2.).into_iter().flat_map(|d| mate_pair(c, d).into_iter().flatten().chain([0., gap_at(c, d)]));
+    roads.fold(own, |[l, r], x| [js::min(l, x), js::max(r, x)])
+}
 /// Whether either line lays its own roads through the station.
 fn shared(c: &Course) -> bool {
     mate_pair(c, c.stations.iter().find(|s| s.stop.name == "금정").map_or(-1., |s| s.d)).is_some()
@@ -1333,15 +1342,10 @@ pub fn geumjeong_station(
     for t in [-1., 1.] {
         // The stairs end inside the first wall.
         let foot = st.d + t * 58.52;
-        concourse(
-            b,
-            &mids,
-            foot,
-            st.d + t * (if t * c.dir < 0. { 61. } else { 70. }),
-            gap / 2.,
-            gap + 2. * reach + 6.4,
-            t * c.dir < 0.,
-        );
+        let (out, half) = if t * c.dir < 0. { (61., 2.56) } else { (70., 12.) };
+        let d = st.d + t * out;
+        let [left, right] = outermost(c, [d - half, d + half], [-reach, gap + reach]);
+        concourse(b, &mids, foot, d, (left + right) / 2., right - left + 6.4, t * c.dir < 0.);
     }
     supports_on(&b.course, a, z, |d, _| {
         let u = (d - st.d) * c.dir;
