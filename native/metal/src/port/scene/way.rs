@@ -23,7 +23,7 @@ use super::geumjeong_links::falls;
 use super::ground_walls;
 use super::gyeongui::{cutting_end, gyeongui_footbridge};
 use super::gyeongwon_river::{gyeongwon_cuts, gyeongwon_river, gyeongwon_shoulder};
-use super::gyeongwon_yard::{gyeongwon_extra, spur_openings};
+use super::gyeongwon_yard::{gyeongwon_extra, spur_openings, yard_wall_openings};
 use super::han::{JUNGANG_END, JUNGANG_LEVEL, han_layout, jungang_apart, on_han, sidings};
 use super::hanyang_yard::hanyang_side;
 use super::incheon2_track::{centre_walk, cut_wall, parapet_end, slab_line, slab_mouth, slab_parapet, slab_track};
@@ -2212,6 +2212,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         let open = |[u, v]: [f64; 2]| if c.line.shared { beside_neighbours(c, u, v, |d| x0(d) + side * 2.6) } else { vec![(u, v)] };
         let bare = bare.into_iter().flat_map(open).map(|(u, v)| [u, v]);
         let bare = bare.flat_map(|edge| super::props::placing::platform::ends_decks::opened(c, side, edge));
+        // 땅이 높아 옹벽이 상판 위로 이어지는 곳에는 난간을 겹쳐 세우지 않는다.
+        let alone = |[u, v]: [f64; 2]| if deck { ground_walls::clear_of(c, u, v, side, x0) } else { vec![(u, v)] };
+        let bare = bare.flat_map(alone).map(|(u, v)| [u, v]);
         for [u, v] in bare.flat_map(|edge| super::props::placing::barred_parts(c, edge)) {
             if super::props::placing::brown_railing(b, u, v, side, x0) {
                 continue;
@@ -2283,6 +2286,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         let mut openings = join_openings(c, a, z, side);
         openings.extend(depot_openings(c, a, z, side));
         openings.extend(spur_openings(c, a, z, side, x0));
+        openings.extend(yard_wall_openings(c, a, z, side, x0));
         js::sort_by(&mut openings, |p, q| p[0] - q[0]);
         for [p, q] in openings {
             if p - from > 0.05 {

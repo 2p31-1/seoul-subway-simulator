@@ -6,12 +6,13 @@ use crate::material::{Mat, WEB_LOOK};
 use crate::scene::ballast::{ballast, beside};
 use crate::scene::catenary::{aerial, strung, supports_on};
 use crate::scene::geometry::*;
+use crate::scene::ground_walls;
 use crate::scene::land::{TerrainNodes, TunnelNode};
 use crate::scene::other_lines::{apart, partners, rise_of};
 use crate::scene::rail_ground::bank_foot;
 use crate::scene::turnout::{Axis, junction, rail_centre};
 use crate::scene::verge::grass_clump;
-use crate::scene::way::{gap_at, siding_at};
+use crate::scene::way::{gap_at, outer_axis, siding_at};
 
 /// 서빙고에서 미군기지로 가는 군용선의 OSM 번호.
 const BASE_SPUR: f64 = 319981385.;
@@ -245,6 +246,50 @@ pub fn spur_openings(c: &Course, a: f64, z: f64, side: f64, x: &dyn Fn(f64) -> f
     for i in js::range(0., steps) {
         let [u, v] = [i, i + 1.].map(|i| a + (z - a) * i / steps);
         if !on(js::max(a + 1e-6, u)) && !on(js::min(z - 1e-6, v)) {
+            continue;
+        }
+        match out.last_mut() {
+            Some(last) if u - last[1] < 0.01 => last[1] = v,
+            _ => out.push([u, v]),
+        }
+    }
+    out
+}
+/// 경의중앙선의 바깥 선로에서 `yard_bed`의 옹벽까지. `gap`은 그 선로에서 수인분당선의 가까운 선로까지다.
+fn bed_wall(gap: f64) -> f64 {
+    // From the near main to the wall, and the widest bed before there is another road on it.
+    const WALL: f64 = 3.;
+    const WIDE: f64 = 8.5;
+    js::max(2.68, js::min(WIDE, gap - WALL))
+}
+/// `yard_bed`가 놓이는 구간. 경의중앙선의 왕십리에서 잰 거리다.
+const BED: [f64; 2] = [-640., 294.];
+/// 수인분당선의 벽이 설 `x`에 경의중앙선 노반의 옹벽(`yard_bed`)이 이미 서서 그 높이까지의 땅을 받치는가.
+pub fn yard_wall_beside(c: &Course, d: f64, x: f64) -> bool {
+    /// 두 벽의 갓돌이 겹치는 거리.
+    const SAME: f64 = 0.6;
+    /// 옹벽의 갓돌 윗면과, 옹벽이 적어도 내려가는 깊이. 경의중앙선의 레일에서 잰다.
+    const TOP: f64 = -0.33;
+    const DEPTH: f64 = 2.7;
+    let Some((o, u, t, q)) = across_yard(c, d, x) else { return false };
+    let up = -sunk(o, u);
+    if !(BED[0]..=BED[1]).contains(&t) || !(0.02..DEPTH).contains(&up) {
+        return false;
+    }
+    let near = local(o, u, outer_axis(o, u, o.dir));
+    let wall = near + bed_wall(offset(&wang(o)[0], t) - near);
+    js::abs(wall - q) < SAME && ground_walls::rise(c, d) < up + TOP
+}
+/// 그 옹벽이 대신 서는 부분. 수인분당선의 울타리와 노반의 가장자리도 두지 않는다.
+pub fn yard_wall_openings(c: &Course, a: f64, z: f64, side: f64, x: &dyn Fn(f64) -> f64) -> Vec<[f64; 2]> {
+    const PITCH: f64 = ground_walls::PIECE;
+    let mut out: Vec<[f64; 2]> = vec![];
+    if c.line.code != "Kd" || !shared(c) {
+        return out;
+    }
+    for i in js::range(js::floor(a / PITCH + 1e-9), js::ceil(z / PITCH - 1e-9)) {
+        let (mid, u, v) = ((i + 0.5) * PITCH, js::max(a, i * PITCH), js::min(z, (i + 1.) * PITCH));
+        if v - u < 1e-4 || !yard_wall_beside(c, mid, x(mid) + side * ground_walls::OFF) {
             continue;
         }
         match out.last_mut() {
@@ -737,11 +782,8 @@ fn siding(b: &Batch, yard: &Yard, path: &Branch, a: f64, z: f64) {
 fn yard_bed(b: &Batch, yard: &Yard, a: f64, z: f64, side: f64, axis: Axis) {
     let c = &b.course;
     let low = [a, (a + z) / 2., z].iter().any(|d| sunk(c, *d) < -0.02);
-    // From the near main to the wall, and the widest bed before there is another road on it.
-    const WALL: f64 = 3.;
-    const WIDE: f64 = 8.5;
     let near = |d: f64| axis(d);
-    let wall = |d: f64| near(d) + js::max(2.68, js::min(WIDE, side * (axis_of(c, yard, 0, d) - near(d)) - WALL)) * side;
+    let wall = |d: f64| near(d) + bed_wall(side * (axis_of(c, yard, 0, d) - near(d))) * side;
     let last = |d: f64| near(d) + side * (gyeongwon_extra(c, d).iter().map(|x| side * (x - near(d))).fold(0., js::max) + 2.68);
     let bed = |from: Axis, to: Axis, slope: bool| {
         let centre = |d: f64| (from(d) + to(d)) / 2.;
@@ -813,8 +855,8 @@ pub fn gyeongwon_yard_shoulder(b: &Batch, a: f64, z: f64, side: f64, axis: Axis)
         if y.seob {
             return if side == c.dir { t >= -649. && t <= 404. } else { t >= -253. && t <= -162. };
         }
-        let first = if shared(c) { -640. } else { -567. };
-        if side == c.dir { t >= first && t <= 294. } else { t >= -300. && t <= 270. }
+        let first = if shared(c) { BED[0] } else { -567. };
+        if side == c.dir { t >= first && t <= BED[1] } else { t >= -300. && t <= 270. }
     });
     let Some(section) = section else { return false };
     if !section.seob && side == c.dir && shared(c) {

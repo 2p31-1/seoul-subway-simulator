@@ -6,7 +6,7 @@
 use super::cut_sides::{land_rise, own_sides};
 use super::geometry::Batch;
 use super::gwangun_verge::gwangun_cover;
-use super::gyeongwon_yard::spur_beside;
+use super::gyeongwon_yard::{spur_beside, yard_wall_beside};
 use super::off_tracks::on_siding;
 use super::geumjeong_links::level_with_line_one;
 use super::other_lines::line_beside;
@@ -64,6 +64,7 @@ pub fn holds(c: &Course, d: f64, side: f64, x: f64) -> bool {
         && !line_beside(c, d, x)
         && !level_with_line_one(c, d, side, x)
         && !spur_beside(c, d, x)
+        && !yard_wall_beside(c, d, x)
         && road_beside(c, d, x).is_none()
         && ![d - PIECE / 2. + 0.01, d, d + PIECE / 2. - 0.01].into_iter().any(mains)
 }
