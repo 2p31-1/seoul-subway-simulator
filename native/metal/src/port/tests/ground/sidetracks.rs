@@ -1608,6 +1608,7 @@ fn siding_grips_need_contact_at_both_ends() {
 #[test]
 fn every_siding_wire_ends_on_a_mast() {
     use seoul_port::scene::byeongjeom_yard::under_portals;
+    use seoul_port::scene::other_lines::{axis, line_code, other_roads};
     let kit: Arc<Surfaces> = Surfaces::open();
     let all: Vec<&str> = super::FILES.net.iter().map(|l| &*l.code).collect();
     let mut failed = vec![];
@@ -1674,10 +1675,12 @@ fn every_siding_wire_ends_on_a_mast() {
         let (mut held, mut taken, mut loose) = (0, 0, vec![]);
         // 측선과 본선을 잇는 선로가 측선에 닿는 끝과, 거기 전선이 있는지.
         let mut links = vec![];
+        // 석계의 가지는 측선이 아니라 망우선에서 갈라진다. 그 끝의 전선은 망우선의 것이라 측선에서 찾지 않는다.
+        let on_mangu = |[d, x]: [f64; 2]| other_roads(&c).any(|(i, [a, z])| line_code(&c, i) == Some("KfG") && (a..=z).contains(&d) && (axis(&c, i, d) - x).abs() < 0.01);
         for (cell, d) in &cells {
             for join in land.joins(&c, *cell, *d) {
                 for (at, meets) in [join.points[0], join.points[join.points.len() - 1]].into_iter().zip(join.meets) {
-                    if meets {
+                    if meets && !(key.starts_with("K1") && on_mangu(at)) {
                         let p = c.place(at[0], at[1] * c.layout_sign(at[0]), 0.);
                         links.push(([p.x, p.z], join.wired));
                     }
