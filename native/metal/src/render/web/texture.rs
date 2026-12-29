@@ -665,7 +665,7 @@ pub fn table(
             sample_count: 1,
             dimension: g::TextureDimension::D2,
             format,
-            usage: g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST,
+            usage: g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST | g::TextureUsages::COPY_SRC,
             view_formats: &[],
         },
         g::util::TextureDataOrder::LayerMajor,

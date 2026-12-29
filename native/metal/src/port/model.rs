@@ -326,6 +326,14 @@ pub trait SceneSink {
     fn write_vertices(&mut self, _id: ModelId, _draw: usize, _first: usize, _vertices: &[CoachVertex]) {}
     /// Overwrite instances from `first` on.
     fn write_instances(&mut self, id: ModelId, draw: usize, first: usize, instances: &[Instance]);
+    /// Whether the renderer follows things from one frame to the next, and
+    /// wants [`SceneSink::name_instances`].
+    fn follows(&self) -> bool {
+        false
+    }
+    /// Who the instances are that `write_instances` is about to bring, all of
+    /// them from the first on. Only for lists that change their order.
+    fn name_instances(&mut self, _id: ModelId, _draw: usize, _who: &[u64]) {}
     /// Draw only the first `count` instances.
     fn set_instance_count(&mut self, id: ModelId, draw: usize, count: usize);
     fn write_morph_weights(&mut self, id: ModelId, draw: usize, weights: &[f32]);

@@ -34,7 +34,10 @@ pub struct Film {
     /// 다중 표본을 합친 장면.
     pub scene: g::TextureView,
     pub linear_scene: g::Texture,
-    flat_depth: g::TextureView,
+    /// 첫 표본만 남긴 깊이. [`Film::deep`]이거나 높은 화질일 때, 또는 앞유리가 젖었을 때 채운다.
+    pub flat_depth: g::TextureView,
+    /// 화질과 상관없이 [`Film::flat_depth`]를 채운다.
+    pub deep: bool,
     glow: [g::TextureView; 2],
     occlusion: g::TextureView,
     pub output: g::Texture,
@@ -193,6 +196,7 @@ impl Film {
             scene: scene.create_view(&Default::default()),
             linear_scene: scene,
             flat_depth: view(w, h, g::TextureFormat::R32Float, 1),
+            deep: false,
             glow: std::array::from_fn(|_| view(w >> 2, h >> 2, HDR, 1)),
             occlusion: view(w, h, g::TextureFormat::Rg16Float, 1),
             output,
@@ -237,7 +241,7 @@ impl Film {
                 },
             );
         };
-        if frame.high || glass.is_some() {
+        if frame.high || glass.is_some() || self.deep {
             let source = gpu.device.create_bind_group(&g::BindGroupDescriptor {
                 label: None,
                 layout: &self.resolve.get_bind_group_layout(0),

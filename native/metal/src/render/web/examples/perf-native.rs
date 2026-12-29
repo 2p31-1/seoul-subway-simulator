@@ -579,6 +579,12 @@ impl SceneSink for Tally<'_> {
     fn write_instances(&mut self, id: ModelId, draw: usize, first: usize, instances: &[Instance]) {
         self.time(3, |r| r.write_instances(id, draw, first, instances));
     }
+    fn follows(&self) -> bool {
+        self.0.follows()
+    }
+    fn name_instances(&mut self, id: ModelId, draw: usize, who: &[u64]) {
+        self.0.name_instances(id, draw, who);
+    }
     fn set_instance_count(&mut self, id: ModelId, draw: usize, count: usize) {
         self.0.set_instance_count(id, draw, count);
     }
