@@ -74,6 +74,8 @@ pub struct Prefs {
     /// drawn before it is enlarged. temporal: as small as quality, and put
     /// together from several pictures.
     pub upscale: String,
+    /// Shade in the gaps also by rays, on GPUs which are made for them.
+    pub rays: bool,
     /// auto, landscape or portrait: how a phone or a tablet turns the screen.
     pub turn: String,
     /// real, day, dusk or night
@@ -144,6 +146,7 @@ impl Default for Prefs {
             motion_blur: false,
             interpolate: false,
             upscale: "off".into(),
+            rays: false,
             turn: TURNS[0].0.into(),
             light: "real".into(),
             assist: false,
@@ -193,9 +196,16 @@ pub const TEMPORAL: &str = "temporal";
 /// Until the host has asked the GPU.
 pub const NO_UPSCALE: &str = "이 기기는 MetalFX를 지원하지 않습니다.";
 pub const NO_TEMPORAL: &str = "이 기기는 MetalFX의 시간 방식을 지원하지 않습니다.";
+<<<<<<< /Volumes/SSD1/scratch/metal-parity/claude1/merge-ours
 /// The same for pictures between the drawn ones: the GPU cannot, or the system is too old.
 pub const NO_INTERPOLATION: &str = "이 기기는 MetalFX의 프레임 보간을 지원하지 않습니다.";
 pub const OLD_INTERPOLATION: &str = if cfg!(target_os = "ios") { "iOS 26 이상에서 쓸 수 있습니다." } else { "macOS 26 이상에서 쓸 수 있습니다." };
+||||||| /Volumes/SSD1/scratch/metal-parity/claude1/merge-base
+=======
+/// The same for rays, and where only the system is too old.
+pub const NO_RAYS: &str = "이 기기는 하드웨어 레이트레이싱을 지원하지 않습니다.";
+pub const NO_RAYS_YET: &str = "iOS 18, macOS 15 이상에서 쓸 수 있습니다.";
+>>>>>>> /Volumes/SSD1/scratch/metal-parity/claude1/merge-theirs
 /// Why lights cannot be brighter than white, until the host has asked the display.
 pub const NO_HDR: &str = "이 화면은 HDR을 지원하지 않습니다.";
 pub const QUALITIES: [(&str, &str); 4] = [("auto", "자동"), ("high", "높음"), ("medium", "보통"), ("low", "낮음")];
@@ -315,6 +325,7 @@ impl Prefs {
             Toggle::Skin => &mut self.skin,
             Toggle::FloorMirror => &mut self.floor_mirror,
             Toggle::Hdr => &mut self.hdr,
+            Toggle::Rays => &mut self.rays,
             Toggle::Shafts => &mut self.shafts,
             Toggle::MotionBlur => &mut self.motion_blur,
             Toggle::Interpolate => &mut self.interpolate,
@@ -348,6 +359,7 @@ impl Prefs {
             (Toggle::Skin, self.skin),
             (Toggle::FloorMirror, self.floor_mirror),
             (Toggle::Hdr, self.hdr),
+            (Toggle::Rays, self.rays),
             (Toggle::Shafts, self.shafts),
             (Toggle::MotionBlur, self.motion_blur),
             (Toggle::Interpolate, self.interpolate),
@@ -442,6 +454,13 @@ mod tests {
             let p = Prefs { upscale: value.into(), ..Prefs::default() };
             assert_eq!(Prefs::read(&p.write()).upscale, value);
         }
+    }
+    #[test]
+    fn rays_stay_off_until_they_are_chosen() {
+        let mut p = Prefs::read("{}");
+        assert!(!p.rays && !p.on(true).contains(&Toggle::Rays));
+        p.toggle(Toggle::Rays, true);
+        assert!(Prefs::read(&p.write()).on(true).contains(&Toggle::Rays));
     }
     #[test]
     fn keeps_the_web_format() {

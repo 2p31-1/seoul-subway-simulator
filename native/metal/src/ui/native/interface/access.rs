@@ -102,6 +102,7 @@ impl Act {
             Self::Toggle(Toggle::Skin) => "살갗의 명암 경계가 붉고 부드럽게 넘어가고, 귀와 콧방울에 뒷빛이 조금 비칩니다",
             Self::Toggle(Toggle::FloorMirror) => "승강장과 대합실의 바닥에 화면 밖의 천장, 기둥, 열차까지 비칩니다. 장면을 한 번 더 그려 느려질 수 있습니다",
             Self::Toggle(Toggle::Hdr) => "전조등, 신호등, 해처럼 빛나는 것을 흰색보다 밝게 보여 줍니다. 글자와 버튼의 밝기는 그대로입니다",
+            Self::Toggle(Toggle::Rays) => "구석의 그늘을 GPU의 광선으로 더 정확하게 그립니다. 느려지고 메모리를 더 씁니다",
             Self::Toggle(Toggle::Shafts) => "터널과 밤, 안개와 비에서 전조등의 빛이 공기에 비쳐 보입니다. 느려질 수 있습니다",
             Self::Toggle(Toggle::MotionBlur) => "빠르게 지나가는 바깥 풍경이 사진처럼 번집니다. 차 안과 신호기, 표지는 또렷합니다. 느려질 수 있습니다",
             Self::Toggle(Toggle::Interpolate) => "그린 두 장 사이에 한 장을 만들어 넣어 더 부드럽게 움직입니다. 조작한 것이 조금 늦게 보이고, 기기에 따라 느려질 수 있습니다",

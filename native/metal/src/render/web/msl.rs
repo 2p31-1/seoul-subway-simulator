@@ -20,6 +20,8 @@ use std::{
 const NEWEST: usize = if cfg!(target_os = "ios") { 2 << 16 | 3 } else { 2 << 16 | 2 };
 /// 무게중심 좌표를 읽지 않는 셰이더의 상한. 2.3은 2.2보다 컴파일이 1.5배쯤 길다.
 const PLAIN: usize = 2 << 16 | 2;
+/// `intersection_query`가 있는 첫 판. iOS 15, macOS 12부터 쓴다.
+const RAYS: usize = 2 << 16 | 4;
 
 thread_local! {
     /// 이 스레드에서 지금 만드는 셰이더의 상한.
@@ -61,6 +63,11 @@ pub fn plain<T>(make: impl FnOnce() -> T) -> T {
     under(PLAIN, make)
 }
 
+/// 광선을 쏘는 셰이더를 만든다. 이때만 상한을 올린다.
+pub fn rays<T>(make: impl FnOnce() -> T) -> T {
+    under(RAYS, make)
+}
+
 fn under<T>(cap: usize, make: impl FnOnce() -> T) -> T {
     /// 만들다 패닉해도 일꾼 스레드는 살아남아 다음 셰이더를 만들므로 되돌려 놓는다.
     struct Back(usize);
@@ -93,6 +100,13 @@ mod tests {
         assert_eq!(under(old, || version(4 << 16)), old);
         assert_eq!(version(4 << 16), NEWEST);
         std::panic::catch_unwind(|| under(old, || panic!("컴파일 실패"))).unwrap_err();
+        assert_eq!(version(4 << 16), NEWEST);
+    }
+
+    #[test]
+    fn rays_get_a_newer_version() {
+        limit();
+        assert_eq!(rays(|| version(4 << 16)), RAYS);
         assert_eq!(version(4 << 16), NEWEST);
     }
 

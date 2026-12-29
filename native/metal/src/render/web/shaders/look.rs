@@ -772,6 +772,13 @@ mod tests {
     }
 
     #[test]
+    fn rays_are_valid() {
+        let module = naga::front::wgsl::parse_str(crate::RAYS).unwrap_or_else(|e| panic!("{}", e.emit_to_string(crate::RAYS)));
+        let mut check = naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::RAY_QUERY);
+        check.validate(&module).unwrap_or_else(|e| panic!("{e:?}"));
+    }
+
+    #[test]
     fn brick_walls_and_pavers_are_translated() {
         for name in ["seoul-blocks-day-v5", "seoul-blocks-lit-v5", "Sidewalk pavers"] {
             let source = patched("MeshStandardMaterial", name).unwrap();

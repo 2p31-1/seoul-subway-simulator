@@ -6,6 +6,7 @@ use super::{
     gpu::{Fill, Gpu, Shape, Values, firm},
     motion::Moves,
     program::{FILM, Params},
+    rays::Rays,
     scn::Frame,
     shafts::{Beam, Shafts},
     temporal::Gather,
@@ -287,7 +288,8 @@ impl Film {
     }
 
     /// 틈의 그늘을 [`Film::occlusion`]에 그린다. 그리지 않는 화질이면 거짓이다.
-    fn occlude(&self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, near: f64, far: f64) -> bool {
+    /// `rays`는 광선으로 그늘을 더할 때만 있고, 시점은 깊이를 그린 것과 같이 밀려 있어야 한다.
+    fn occlude(&self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, near: f64, far: f64, rays: Option<(&mut Rays, &Lens)>) -> bool {
         let shaded = frame.high && !frame.flat;
         if shaded {
             let [w, h] = self.size.map(f64::from);
@@ -300,6 +302,9 @@ impl Film {
                 &self.occlusion,
                 g::TextureFormat::Rg16Float,
             );
+            if let Some((rays, lens)) = rays {
+                rays.draw(gpu, encoder, &self.flat_depth, &self.occlusion, self.size, lens);
+            }
         }
         shaded
     }
@@ -309,10 +314,10 @@ impl Film {
     #[expect(clippy::too_many_arguments)]
     pub fn grow(
         &mut self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, near: f64, far: f64, scene: &g::TextureView, motion: &g::Texture,
-        nudge: [f64; 2], cut: bool,
+        nudge: [f64; 2], cut: bool, rays: Option<(&mut Rays, &Lens)>,
     ) -> Option<g::CommandBuffer> {
         let lit = self.gather.as_ref()?.lit.clone();
-        let shaded = self.occlude(gpu, encoder, frame, near, far);
+        let shaded = self.occlude(gpu, encoder, frame, near, far, rays);
         let [w, h] = self.size.map(f64::from);
         run(
             gpu,
@@ -333,6 +338,7 @@ impl Film {
     #[expect(clippy::too_many_arguments)]
     pub fn develop(
         &self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, near: f64, far: f64, scene: &g::TextureView, nudge: [f64; 2], peak: f64,
+        rays: Option<(&mut Rays, &Lens)>,
     ) -> Option<g::CommandBuffer> {
         let (w, h) = (self.size[0] as f64, self.size[1] as f64);
         let pixel = [1. / w, 1. / h];
@@ -368,7 +374,7 @@ impl Film {
             );
         }
         // 늘린 장면에는 그늘이 이미 들어 있다.
-        let shaded = self.gather.is_none() && self.occlude(gpu, encoder, frame, near, far);
+        let shaded = self.gather.is_none() && self.occlude(gpu, encoder, frame, near, far, rays);
         let dot = if self.gather.is_some() { self.shown.map(|v| 1. / f64::from(v)) } else { pixel };
         let nudge = [nudge[0] / w, nudge[1] / h];
         let (exposure, daylight, contrast) = ([frame.exposure], [frame.daylight], [frame.contrast]);

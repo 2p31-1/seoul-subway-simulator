@@ -37,7 +37,7 @@ const preferences=pose=>({muted:true,quality:'high',light:'real',time:pose.time,
 async function play(pose,file,script){
   const list=file+'.play'
   await writeFile(list,[...script,'shot '+file].join('\n')+'\n')
-  const args=['--native','--mute',...(!pose.hud&&!pose.screen?['--hide-hud']:[]),'--size',pose.size.join('x'),'--wall',String(Date.parse(pose.date+'T12:00:00+09:00')),
+  const args=['--native','--mute',...(!pose.hud&&!pose.screen?['--hide-hud']:[]),...(pose.prefs?.rays?['--soft-rays']:[]),'--size',pose.size.join('x'),'--wall',String(Date.parse(pose.date+'T12:00:00+09:00')),
     '--prefs',JSON.stringify(preferences(pose)),'--play',list]
   try{
     const {stdout,stderr}=await run(binary,args,{timeout:600000,maxBuffer:1e7})

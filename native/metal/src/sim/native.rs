@@ -36,6 +36,7 @@ use seoul_render::{
     frame::Frame,
     gate::Gate,
     grade::Step,
+    rays,
     scene::{Renderer, Stats},
     upscale::{self, Upscale},
 };
@@ -43,7 +44,13 @@ use seoul_ui::{
     core,
     desk::Window,
     interface::{Event, Phase},
+<<<<<<< /Volumes/SSD1/scratch/metal-parity/claude1/merge-ours
     prefs::{NO_HDR, NO_INTERPOLATION, NO_TEMPORAL, OLD_INTERPOLATION, TEMPORAL},
+||||||| /Volumes/SSD1/scratch/metal-parity/claude1/merge-base
+    prefs::{NO_HDR, NO_TEMPORAL, TEMPORAL},
+=======
+    prefs::{NO_HDR, NO_RAYS_YET, NO_TEMPORAL, TEMPORAL},
+>>>>>>> /Volumes/SSD1/scratch/metal-parity/claude1/merge-theirs
     touch::trip::Glide,
 };
 use std::{
@@ -290,6 +297,11 @@ impl Native {
         if upscale::supported(&device) {
             session.ui.no_upscale = "";
         }
+        if rays::supported(&device) {
+            session.ui.no_rays = "";
+        } else if rays::hardware(&device) {
+            session.ui.no_rays = NO_RAYS_YET;
+        }
         let low = session.preferences().quality == Quality::Low;
         let renderer = renderer(&device, &queue, public, low);
         if renderer.reach.is_some() {
@@ -431,6 +443,11 @@ impl Native {
         let ui = &self.session.ui;
         let able = ui.no_upscale.is_empty() && (ui.prefs.upscale != TEMPORAL || ui.no_temporal.is_empty());
         if able { ui.prefs.upscale.clone() } else { "off".into() }
+    }
+    /// `Prefs::rays`, as far as the GPU can and with the shade they add to.
+    fn traced(&self) -> bool {
+        let ui = &self.session.ui;
+        ui.no_rays.is_empty() && ui.prefs.rays && ui.prefs.shade.unwrap_or(true)
     }
     /// The display has told what it can do.
     pub fn display(&mut self, headroom: [f64; 2]) {
@@ -733,6 +750,7 @@ impl Native {
         let skin = self.session.ui.prefs.skin;
         let shafts = self.session.ui.prefs.shafts;
         let blur = self.session.ui.prefs.motion_blur;
+        let rays = self.traced();
         let Some(game) = self.session.game().filter(|_| self.session.riding()) else { return };
         let (Some(world), Some(renderer)) = (self.world.as_deref_mut(), self.renderer.as_deref_mut()) else { return };
         // Almost every shader differs between the qualities. Until those of a
@@ -741,7 +759,7 @@ impl Native {
         let wanted = game.preferences.quality;
         let low = |q| q == Quality::Low;
         let ready = low(wanted) == low(self.quality) || self.patient || renderer.warm_quality(low(wanted));
-        let changed = ready && wanted != self.quality || peak.is_some() != renderer.peak.is_some() || upscale != self.upscale || shafts != renderer.shafts || blur != renderer.blur || skin != renderer.skin;
+        let changed = ready && wanted != self.quality || peak.is_some() != renderer.peak.is_some() || upscale != self.upscale || shafts != renderer.shafts || blur != renderer.blur || skin != renderer.skin || rays != renderer.rays;
         self.upscale = upscale;
         if ready {
             self.quality = wanted;
@@ -775,8 +793,13 @@ impl Native {
         renderer.skin = skin;
         renderer.shafts = shafts;
         renderer.blur = blur;
+<<<<<<< /Volumes/SSD1/scratch/metal-parity/claude1/merge-ours
         renderer.interpolate = interpolate;
         renderer.clock = self.now / 1000.;
+||||||| /Volumes/SSD1/scratch/metal-parity/claude1/merge-base
+=======
+        renderer.rays = rays;
+>>>>>>> /Volumes/SSD1/scratch/metal-parity/claude1/merge-theirs
         let mut made = draw(renderer, world, &game.sim, quality, &game.preferences, &self.upscale, step, &self.window);
         if self.steady {
             // More than any way to enlarge pictures puts together.
@@ -796,6 +819,9 @@ impl Native {
             && let Some(mut lines) = self.pace.lines(adapts, renderer.size())
         {
             lines.push(format!("그리기 {} · 바닥 반사 {} · 삼각형 {:.2}백만", made.draws, made.mirrored, made.triangles as f64 / 1e6));
+            if let Some([used, most]) = renderer.rays_bytes() {
+                lines.push(format!("광선 {:.1}/{:.0} MB", used as f64 / 1e6, most as f64 / 1e6));
+            }
             self.session.debug = lines;
         }
         // The GPU has said that it could, and then could not.
@@ -934,7 +960,12 @@ impl Native {
             renderer.skin = self.session.ui.prefs.skin;
             renderer.shafts = self.session.ui.prefs.shafts;
             renderer.blur = self.session.ui.prefs.motion_blur;
+<<<<<<< /Volumes/SSD1/scratch/metal-parity/claude1/merge-ours
             renderer.interpolate = self.interpolates();
+||||||| /Volumes/SSD1/scratch/metal-parity/claude1/merge-base
+=======
+            renderer.rays = self.traced();
+>>>>>>> /Volumes/SSD1/scratch/metal-parity/claude1/merge-theirs
             let ticket = job.ticket;
             // Its first picture waits for all shaders.
             self.quality = job.preferences.quality;
