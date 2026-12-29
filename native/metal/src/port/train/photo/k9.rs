@@ -160,9 +160,21 @@ fn apron(m: &CoachMesh, g: &CarSpace, z: f64) {
         m.tube(RUBBER, rgb(0x44474b), &[inner[1], sill(0.033), outer[1], bevel[1], side[1]], 0.005, 6., false);
         m.box_(TRIM, rgb(0x4b525b), [d * 0.479, 0.749, a + 0.254], [0.137, 0.196, 0.185]);
         m.box_(RUBBER, rgb(0x111719), [d * 0.479, 0.749, a + 0.157], [0.062, 0.127, 0.017]);
-        m.box_(TRIM, rgb(0x4f5357), [d * 0.345, 0.638, a + 0.218], [0.419, 0.048, 0.114]);
+        // Gaehwa, 9512 and 9520: daylight below the coupler arms. The
+        // stepped carrier is clearer on 9023 (Commons: 9호선 열차.JPG).
+        // Mirror the visible arm; its section and inset are estimates.
+        let section = |x: f64, y: f64| [[-d, -1.], [d, -1.], [d, 1.], [-d, 1.]].map(|[u, v]| profile(x, y + u * 0.033, 0.218 + v * 0.05));
+        let arm = [section(0.118, 0.765), section(0.268, 0.765), section(0.392, 0.702), section(0.448, 0.702)];
+        for pair in arm.windows(2) {
+            m.loft(TRIM, rgb(0x82868a), &pair[0], &pair[1], true);
+        }
+        if !m.distant {
+            m.rod(TRIM, rgb(0xa3a7ab), profile(0.236, 0.765, 0.179), profile(0.236, 0.765, 0.154), 0.019, 6., 0.019, true);
+        }
     }
-    m.box_(RUBBER, rgb(0x121519), [0., 0.693, front + 0.167], [1.19, 1.004, 0.091]);
+    // Keep the fixed head anchored to the underframe without blanking
+    // the entire opening with a solid black panel.
+    m.box_(TRIM, rgb(0x34383c), [0., 0.895, front + 0.167], [0.416, 0.6, 0.091]);
     m.box_(TRIM, rgb(0x242831), [0., 0.37, a + 0.26], [0.944, 0.032, 0.361]);
     // The head hangs inside the well, not before it.
     let a = a + 0.19;
@@ -174,12 +186,12 @@ fn apron(m: &CoachMesh, g: &CarSpace, z: f64) {
     m.rod(TRIM, rgb(0x8d8882), [0.06, 0.827, a - 0.221], [0.06, 0.818, a - 0.324], 0.084, 9., 0.04, true);
     m.rod(TRIM, rgb(0x393d3e), [0.06, 0.818, a - 0.324], [0.06, 0.818, a - 0.327], 0.021, 9., 0.021, true);
     m.box_(TRIM, rgb(0x646865), [-0.093, 0.824, a - 0.239], [0.085, 0.132, 0.046]);
-    m.housing(TRIM, rgb(0x62686e), [0., 0.53, a - 0.087], [0.372, 0.179, 0.221], 0.019, 'z', 4.);
+    m.housing(TRIM, rgb(0x91969a), [0., 0.53, a - 0.087], [0.372, 0.179, 0.221], 0.019, 'z', 4.);
     for d in SIDES {
         let x = 0.085 * d;
         m.fill(PAINT, rgb(0xffcb23), &flat_at(a - 0.201), &[[x - 0.021, 0.506], [x + 0.021, 0.506], [x, 0.549]]);
+        m.box_(TRIM, rgb(0x565b60), [d * 0.151, 0.678, a - 0.078], [0.049, 0.156, 0.165]);
         if !m.distant {
-            m.box_(TRIM, rgb(0x43494e), [d * 0.151, 0.644, a - 0.078], [0.049, 0.074, 0.165]);
             for y in [0.468, 0.59, 0.721, 0.933] {
                 m.rod(CHROME, rgb(0xa7a9a6), [d * 0.149, y, a - 0.196], [d * 0.149, y, a - 0.233], 0.012, 6., 0.012, true);
             }
@@ -356,4 +368,44 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         m.rod(RUBBER, BLACK, arm(-0.371, 2.146), arm(0.196, 2.134), 0.011, 8., 0.011, true);
     });
     apron(m, g, z);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::train::{fleet::get_train_spec, shell::car_space};
+
+    #[test]
+    fn fixed_head_and_arms_leave_two_open_sides() {
+        let f = get_train_spec("K9", None);
+        let g = car_space(&f, true);
+        for (detailed, distant) in [(true, false), (false, false), (false, true)] {
+            let m = CoachMesh::new(detailed, distant, false);
+            apron(&m, &g, -f.length / 2. + 0.117);
+            let body = m.take().body;
+            assert!(body.indices.len() / 3 <= if distant { 852 } else { 1092 });
+            // Project the actual triangles along the track. Edge-on faces
+            // have no projected area; a solid cap behind the arms does.
+            let covered = |x: f32, y: f32| {
+                body.indices.chunks_exact(3).any(|t| {
+                    let p = [0_usize, 1, 2].map(|k| body.vertices[t[k] as usize].position);
+                    let cross = [0_usize, 1, 2].map(|i| {
+                        let [a, b, _] = p[i];
+                        let [u, v, _] = p[(i + 1) % 3];
+                        (u - a) * (y - b) - (v - b) * (x - a)
+                    });
+                    cross.iter().sum::<f32>().abs() > 1e-9 && (cross.iter().all(|&c| c >= 0.) || cross.iter().all(|&c| c <= 0.))
+                })
+            };
+            assert!(covered(0., 0.827) && covered(0., 0.53));
+            for d in [-1., 1.] {
+                assert!(covered(d * 0.236, 0.765) && covered(d * 0.38, 0.71));
+                for x in [0.25, 0.31, 0.37] {
+                    for y in [0.46, 0.53, 0.58] {
+                        assert!(!covered(d * x, y), "blocked at {} {y}", d * x);
+                    }
+                }
+            }
+        }
+    }
 }

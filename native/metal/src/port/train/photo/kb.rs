@@ -162,6 +162,22 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
         let hole = door + js::sign(mid - door) * f.door_width / 4.;
         coat(m, MASK, &p, [z0, z1], [b + top, b + 1.857], hole, b, &light);
         m.sheet(PAINT, rgb(0x8d9096), &p, z0, b + 0.015, z1, b + 0.678, None);
+    } else if !m.distant {
+        // 61a-40203.jpg: each exposed lower guide extends about 74 px
+        // beside a 169 px doorway. Keep it on the wall behind the leaf.
+        let side = js::sign(x);
+        for (edge, away) in [(z0, 1.), (z1, -1.)] {
+            let center = edge - away * f.door_width / 2.;
+            if !f.doors.iter().any(|d| (center - d).abs() < 0.001) {
+                continue;
+            }
+            let z = edge + away * 0.345;
+            m.box_(ALLOY, rgb(0xc9cbd0), [x + side * 0.005, b + 0.055, z], [0.014, 0.035, 0.57]);
+            if m.detailed {
+                let groove = side_at(x + side * 0.014);
+                m.sheet(TRIM, rgb(0x54595e), &groove, z + side * 0.272, b + 0.049, z - side * 0.272, b + 0.056, None);
+            }
+        }
     }
     let sill = if door.is_some() { top } else { HIGH_LIGHT[0] - HIGH_LIGHT[1] / 2. + 0.002 };
     for [c, a, t] in [[rgb(0xffffff), 0.678, 0.746], [ORANGE, 0.746, top], [MASK, top, sill]] {
@@ -186,6 +202,56 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
         }
         if end < z1 {
             m.sheet(PAINT, c, &p, end, b + a, z1, b + t, None);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::train::{fleet::get_train_spec, shell};
+
+    #[test]
+    fn both_fixed_guides_clear_the_jambs_and_outside_leaves() {
+        let f = get_train_spec("Kb", None);
+        let g = shell::car_space(&f, true);
+        for (detail, distant, rear) in [(true, false, false), (true, false, true), (false, false, false), (false, true, false)] {
+            let m = CoachMesh::new(detail, distant, rear);
+            shell::sides_and_doors(&m, &f, &g, true, rear);
+            let body = m.take().body;
+            for side in SIDES {
+                for &door in &f.doors {
+                    for away in SIDES {
+                        let mut span = [f64::INFINITY, f64::NEG_INFINITY];
+                        let mut stroke = 0_f64;
+                        for vertex in &body.vertices {
+                            let [x, y, z] = vertex.position.map(f64::from);
+                            let out = side * x - g.half;
+                            let u = away * (z - door);
+                            if out < -0.003 || !(0.01..=0.08).contains(&(y - f.floor)) || !(0.0..1.4).contains(&u) {
+                                continue;
+                            }
+                            if vertex.slide != [0, 0] {
+                                // A leaf only moves along Z. Its inboard lip must
+                                // clear the full 14 mm projection throughout.
+                                assert!(out >= 0.0199);
+                                let travel = f64::from(vertex.slide[0]) + f64::from(vertex.slide[1]);
+                                stroke = stroke.max(away * travel / 32767.);
+                            } else if u > f.door_width / 2. + 0.055 && out > 0.011 {
+                                assert!(out <= 0.0141);
+                                span = [span[0].min(u), span[1].max(u)];
+                            }
+                        }
+                        assert!((stroke - 0.642).abs() < 0.0001);
+                        if distant {
+                            assert!(span[0].is_infinite());
+                        } else {
+                            assert!((span[0] - 0.71).abs() < 0.0001 && (span[1] - 1.28).abs() < 0.0001);
+                            assert!(span[0] > f.door_width / 2. + 0.0535 && span[1] < f.door_width / 2. + stroke);
+                        }
+                    }
+                }
+            }
         }
     }
 }
