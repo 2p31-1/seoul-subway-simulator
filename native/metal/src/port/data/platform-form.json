@@ -416,6 +416,5 @@
 {"route":"K3","ids":["328"],"lift":"one","flightWidth":1.9},
 {"route":"K7","ids":["735"],"lift":true},
 {"route":"K6","ids":["610"],"lift":true},
-{"route":"K6","ids":["630","635","636"],"lift":"one"},
-{"route":"K7","ids":["744"],"lift":"pair"}
+{"route":"K6","ids":["630","635","636"],"lift":"one"}
 ]

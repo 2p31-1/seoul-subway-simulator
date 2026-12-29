@@ -4077,3 +4077,25 @@ mod pier_tests {
         assert_eq!(pier_size("K3", false, 4.3), [0.34, 0.66, 5.6]);
     }
 }
+
+#[cfg(test)]
+mod lift_tests {
+    use super::*;
+
+    /// 천장이 있는 7·8호선의 옆 승강장에서는 이동계단 두 줄이 계단의 폭을 나눠 쓴다.
+    /// 기둥 줄 뒤가 좁으면 계단의 폭이 0보다 작아지고 이동계단이 벽 속에 선다.
+    #[test]
+    fn paired_escalators_leave_room_for_the_steps() {
+        for (&(route, id), form) in FORMS.iter() {
+            if form.lift != Lifts::Pair || form.ceiling.is_none() || !matches!(route, "K7" | "K8") || form.flight_width.is_some() {
+                continue;
+            }
+            let Some(width) = form.width else { continue };
+            let room = (width - form.row.unwrap_or(2.35) - 1.06).clamp(1.64, 4.4);
+            let steps = room + 0.44 + if form.tilt { super::super::lean_wall::LEAN_DEPTH } else { 0. } - 2. * LIFT_WIDTH;
+            assert!(steps > 1.2, "{route} {id}: 계단 폭 {steps:.2} m");
+        }
+        // 대림 7호선은 벽을 따라 오르는 보통 계단이다(83).
+        assert_eq!(platform_form("K7", "744").unwrap().lift, Lifts::None);
+    }
+}

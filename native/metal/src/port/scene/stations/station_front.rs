@@ -13,7 +13,7 @@ use crate::canvas::{Align, Baseline, Font, canvas_map, css, hex};
 use crate::course::{Course, Platform};
 use crate::geom::Vector3;
 use crate::js;
-use crate::material::{Mat, Material, mat};
+use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::scene::geometry::*;
 use crate::scene::platform_access::{UNDERPASS_DROP, below_concourse};
 use crate::scene::platform_finish::{ROOF_DECK, Wall};
@@ -302,6 +302,18 @@ const PORTAL_OUT: f64 = 2.8;
 const PORCH_HEAD: f64 = 5.6;
 /// How far the stairs start in front of the wall.
 const PORCH_OUT: f64 = 2.6;
+
+/// 신길온천에서 승강장을 보는 벽의 작은 창: 가운데 높이(승강장 바닥에서), 폭, 키, 간격.
+/// 높이와 간격은 6698에서 어림했다.
+const PEEP_ROWS: [f64; 2] = [1.6, 3.4];
+const PEEP: [f64; 2] = [0.5, 0.6];
+const PEEP_PITCH: f64 = 2.5;
+/// 길이 `length`인 벽에서 창의 자리(벽 가운데에서)와 높이. `room`은 바닥에서 벽 위 끝까지다.
+fn peep_holes(length: f64, room: f64) -> Vec<[f64; 2]> {
+    let n = js::floor((length / 2. - 1.) / PEEP_PITCH);
+    let rows = PEEP_ROWS.into_iter().filter(|h| h + PEEP[1] / 2. < room - 0.2);
+    rows.flat_map(|h| js::range_to(-n, n).map(move |i| [i * PEEP_PITCH, h])).collect()
+}
 
 fn station_front_of(c: &Course, st: &Platform) -> Option<Front> {
     if st.stop.code == "K256" {
@@ -1477,8 +1489,18 @@ fn front(b: &Batch, st: &Platform, f: &Front, lo: f64, hi: f64) {
             b.sweep(Mat::CEMENT, a, z, &[P(out, y(f.top)), P(inner, y(f.top))], 0x9a9b97, 2., 6.);
             if f.gap.is_some() {
                 b.sweep(finish, a, z, &[P(inner, y(f.top)), P(inner, y(low))], f.wall, pitch, 6.);
-                // The same windows face the platform.
-                for &(sill, head, color) in f.ribbons {
+                // 신길온천의 역사는 승강장 쪽이 작은 창만 난 타일 벽이다(6698, 46525).
+                let peeps = !WEB_LOOK && station_key(&c.line.code, &st.stop.code) == ("K4", "454");
+                if peeps {
+                    let floor = c.line.train.floor - 0.026;
+                    for [t, h] in peep_holes(f.length, y(f.top) - floor) {
+                        let (d, [w, tall]) = (face.at(t), PEEP);
+                        b.box_(Mat::STEEL, d, inner - s * 0.02, floor + h, 0.04, tall + 0.1, w + 0.1, 0x767c7d);
+                        b.box_(Mat::BASE, d, inner - s * 0.03, floor + h, 0.04, tall, w, 0x2b3437);
+                    }
+                }
+                // Elsewhere the same windows face the platform.
+                for &(sill, head, color) in f.ribbons.iter().filter(|_| !peeps) {
                     let x = inner - s * 0.03;
                     b.sweep(Mat::BASE, a + 0.6, z - 0.6, &[P(x, y(head)), P(x, y(sill))], color, 2., 6.);
                     for h in [sill, head, (sill + head) / 2.] {
@@ -1734,5 +1756,22 @@ fn front(b: &Batch, st: &Platform, f: &Front, lo: f64, hi: f64) {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn small_windows_stay_inside_the_wall() {
+        let holes = peep_holes(36., 4.4);
+        assert_eq!(holes.len(), 26);
+        for [t, h] in holes {
+            assert!(js::abs(t) + PEEP[0] / 2. < 18. - 0.3 && h - PEEP[1] / 2. > 1.2 && h + PEEP[1] / 2. < 4.4);
+        }
+        // 낮은 벽에는 윗줄이 없다.
+        assert_eq!(peep_holes(36., 3.).len(), 13);
+        assert!(peep_holes(36., 1.5).is_empty());
     }
 }
