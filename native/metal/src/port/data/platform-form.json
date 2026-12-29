@@ -382,7 +382,7 @@
 {"route":"K3","ids":["326"],"lift":"one","flightWidth":1.9},
 {"route":"K3","ids":["345"],"lift":"one","flightWidth":1.9},
 {"route":"K3","ids":["346"],"lift":"one","flightWidth":1.7},
-{"route":"K3","ids":["351"],"flightKind":"lift"},
+{"route":"K3","ids":["351"],"width":7,"row":2.35,"jut":[16.45,5.3],"narrowAt":[2.01],"flightKind":"pair","flightWidth":2.6},
 {"route":"K4","ids":["405"],"flightKind":"pair","flightWidth":2.6},
 {"route":"K4","ids":["421"],"lift":"one","flightWidth":2.4},
 {"route":"K4","ids":["424"],"lift":"one","flightWidth":2},

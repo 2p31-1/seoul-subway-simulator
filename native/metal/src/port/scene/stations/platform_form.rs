@@ -3397,7 +3397,9 @@ pub const DADO_BAND: f64 = 0.06;
 /// Stone base along the wall, up to a handrail. Name boards sit above it.
 #[allow(clippy::too_many_arguments)]
 pub fn form_dado(b: &Batch, form: &Form, a: f64, z: f64, x: f64, s: f64, f: f64, tile: u32, centre: f64) {
-    if form.bow {
+    // 경찰병원의 휜 판은 승강장이 좁은 곳에만 있고(18762) 계단 둘레의 깊은 곳은 벽이 곧다(28548).
+    let deep = |[from, _]: [f64; 2]| if s > 0. { a < centre + from - 0.01 } else { z > centre - from + 0.01 };
+    if form.bow && !form.jut.is_some_and(deep) {
         // The panels stand forward at the floor, lean back to the wall at the
         // height of the lettering and close over the aisle below hidden tubes.
         let bow = [[0.12, 0.34], [0.4, 0.16], [0.8, 0.06], [1.35, 0.03], [1.95, 0.06], [2.25, 0.17], [2.55, 0.33], [2.9, 0.6]];
@@ -3408,6 +3410,15 @@ pub fn form_dado(b: &Batch, form: &Form, a: f64, z: f64, x: f64, s: f64, f: f64,
         b.sweep_with(wall.material(), a, z, &line(0.), tile, wall.pitch(), 1.6, from_station(centre, wall.pitch()));
         b.sweep(Mat::RUBBER, a, z, &[P(x + s * 0.36, f), P(x + s * 0.36, f + 0.12), P(x + s * 0.3, f + 0.13)], 0x2b2c2e, 1., 3.2);
         b.sweep(Mat::STRIP, a, z, &[P(x + s * 0.58, f + 2.91), P(x + s * 0.3, f + form.height - 0.04)], 0xf4f7ff, 1., 3.2);
+        if form.jut.is_some() {
+            // 벽이 앞으로 나온 자리에서는 판의 옆이 보인다. 판과 벽 사이를 막는다.
+            let d = if s > 0. { a } else { z };
+            let side: Vec<[f64; 2]> = [[0., 0.36]].into_iter().chain(bow).chain([[form.height - 0.04, 0.3]]).collect();
+            for p in side.windows(2) {
+                let [[lo, u], [hi, v]] = [p[0], p[1]];
+                b.quad(wall.material(), b.coord(d, x, f + hi), b.coord(d, x, f + lo), b.coord(d, x + s * u, f + lo), b.coord(d, x + s * v, f + hi), tint(tile, 0.9), wall.pitch());
+            }
+        }
         // A ring of dark marble closes every fourth bay.
         for d in js::upto(centre - js::floor((centre - a - 9.4) / 18.8) * 18.8 - 9.4, z - 0.3, 18.8) {
             if d > a + 0.3 {
@@ -4148,6 +4159,29 @@ mod lift_tests {
         let mut glass: Vec<_> = belts.filter(|((line, stop), _)| matches!(belt_side(line, stop), Side::Glass(_))).map(|(key, _)| *key).collect();
         glass.sort_unstable();
         assert_eq!(glass, [("K3", "351"), ("K3", "352"), ("K5", "557")]);
+    }
+
+    /// 경찰병원의 두 승강장에는 디딤계단 없이 이동계단 두 줄이 있다(41439는 오금행, 41438은 대화행). 계단 둘레의 깊이
+    /// 7 m는 28548에서 어림했고, 오금 쪽의 휜 벽 앞은 5.3 m로 좁다(18762). 좁아지는 자리는 추정이다.
+    /// 벽에서 0.44 m 떨어진 두 줄과 네모 기둥 사이로 한 사람이 지나갈 수 있어야 한다.
+    #[test]
+    fn the_belts_of_police_hospital_stand_in_pairs_behind_the_posts() {
+        // 네모 기둥의 반폭.
+        const POST: f64 = 0.48 * 0.8;
+        let form = platform_form("K3", "351").unwrap();
+        assert!(matches!(form.flight_kind, Some(Flight::Pair)), "두 줄이 아니다");
+        let (depth, stairs) = (form.width.unwrap(), form.flight_width.unwrap());
+        assert!(stairs > 2. * LIFT_WIDTH - 0.01, "두 줄의 폭 {stairs:.2} m");
+        let free = depth - form.flight_gap.unwrap_or(0.44) - stairs - form.row.unwrap_or(2.35) - POST;
+        assert!(free >= 0.9, "기둥과 이동계단 사이 {free:.2} m");
+        // 두 벽 모두 발치(-9.5 m)부터 계단이 천장을 지나는 데까지는 깊고, 자기 열차의 앞쪽 끝에서 좁아진다.
+        for s in [1., -1.] {
+            let runs = wall_runs(Some(&form), -98., 98., 0., 0., s, Some(1.));
+            let deep = runs.iter().find(|run| run.x == 0.).unwrap();
+            assert!(deep.a <= -10. && deep.z >= 10., "{s}: 깊은 벽 {:.1}~{:.1} m", deep.a, deep.z);
+            let narrow = runs.iter().find(|run| run.x != 0.).expect("좁아지는 벽");
+            assert!((depth - (narrow.x * s) - 5.3).abs() < 1e-9 && (narrow.a + narrow.z) * s > 0., "{s}: 좁은 벽 {narrow:?}");
+        }
     }
 
     /// 천장이 있는 7·8호선의 옆 승강장에서는 이동계단이 계단의 폭을 나눠 쓴다(station.rs의 `stair_width`).

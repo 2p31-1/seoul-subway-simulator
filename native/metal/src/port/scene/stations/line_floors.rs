@@ -292,7 +292,7 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         // National Police Hospital and Ogeum: a narrow line runs along the platform
         // inside the doors (18762, 28548, 24704, 28468). Its distance and width are
         // estimates.
-        ("K3", "351") => (9.4, vec![strip(1.1, 5.7, 0., 0.6, 0x434449), strip(1.8, 1.92, 0., 9.4, 0x6c6e70)]),
+        ("K3", "351") => (9.4, vec![strip(1.1, 7., 0., 0.6, 0x434449), strip(1.8, 1.92, 0., 9.4, 0x6c6e70)]),
         ("K3", "352") => (0., vec![strip(1.8, 1.92, 0., 0., 0x6c6e70)]),
         // Ichon: dark granite panels between pale bars, as long as five slabs.
         ("K4", "430") => (3.2, vec![strip(1.7, 4.1, 0., 2.6, 0x85847f)]),
