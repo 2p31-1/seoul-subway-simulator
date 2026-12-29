@@ -94,13 +94,13 @@ pub fn wear(name: &str) -> [f64; 2] {
 /// 줄눈의 때, 천장의 물 자국과 먼지, 녹의 짙기.
 pub fn grime(name: &str) -> [f64; 3] {
     match kind(name) {
-        Some(Kind::Wall) => [0.16, 0., 0.],
-        Some(Kind::Post) => [0.12, 0., 0.],
-        Some(Kind::Floor) => [0.09, 0., 0.],
-        Some(Kind::Worn) => [0.16, 0., 0.],
-        Some(Kind::Ceiling) => [0., 0.12, 0.],
-        Some(Kind::Deck) => [0., 0.22, 0.],
-        Some(Kind::Concrete) => [0., 0.22, 0.],
+        Some(Kind::Wall) => [0.24, 0., 0.],
+        Some(Kind::Post) => [0.18, 0., 0.],
+        Some(Kind::Floor) => [0.16, 0., 0.],
+        Some(Kind::Worn) => [0.26, 0., 0.],
+        Some(Kind::Ceiling) => [0., 0.22, 0.],
+        Some(Kind::Deck) => [0., 0.4, 0.],
+        Some(Kind::Concrete) => [0., 0.3, 0.],
         Some(Kind::Iron) => [0., 0., 0.35],
         None => [0.; 3],
     }
