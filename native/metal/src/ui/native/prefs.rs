@@ -60,6 +60,8 @@ pub struct Prefs {
     pub soft_shadows: Option<bool>,
     /// Lights are brighter than white on displays which can show it.
     pub hdr: bool,
+    /// The beam of the headlight shows in the air of tunnels, in fog and in rain.
+    pub shafts: bool,
     /// off, quality or speed: how much smaller than the screen the scene is
     /// drawn before it is enlarged.
     pub upscale: String,
@@ -127,6 +129,7 @@ impl Default for Prefs {
             shade: None,
             soft_shadows: None,
             hdr: false,
+            shafts: false,
             upscale: "off".into(),
             turn: TURNS[0].0.into(),
             light: "real".into(),
@@ -291,6 +294,7 @@ impl Prefs {
             Toggle::Shade => self.shade.get_or_insert(true),
             Toggle::SoftShadows => self.soft_shadows.get_or_insert(self.quality != "medium"),
             Toggle::Hdr => &mut self.hdr,
+            Toggle::Shafts => &mut self.shafts,
             Toggle::Terrain => &mut self.terrain,
             Toggle::Roads => &mut self.roads,
             Toggle::Cars => &mut self.cars,
@@ -319,6 +323,7 @@ impl Prefs {
             (Toggle::Shade, self.shade.unwrap_or(true)),
             (Toggle::SoftShadows, self.soft_shadows.unwrap_or(self.quality != "medium")),
             (Toggle::Hdr, self.hdr),
+            (Toggle::Shafts, self.shafts),
             (Toggle::Terrain, self.terrain),
             (Toggle::Roads, self.roads),
             (Toggle::Cars, self.cars),
@@ -359,6 +364,16 @@ mod tests {
         p.toggle(Toggle::Shade, true);
         assert_eq!(has(&p), [false, true]);
         assert_eq!(has(&Prefs::default()), [true, true]);
+    }
+    #[test]
+    fn beams_in_the_air_are_off_until_they_are_chosen() {
+        let has = |p: &Prefs| p.on(true).contains(&Toggle::Shafts);
+        let mut p = Prefs::read(r#"{"quality":"high","hdr":true}"#);
+        assert!(!has(&p) && !has(&Prefs::default()));
+        p.toggle(Toggle::Shafts, true);
+        assert!(has(&Prefs::read(&p.write())));
+        p.toggle(Toggle::Shafts, true);
+        assert!(!has(&p));
     }
     #[test]
     fn keeps_the_web_format() {

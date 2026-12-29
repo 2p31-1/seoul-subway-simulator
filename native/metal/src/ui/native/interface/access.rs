@@ -100,6 +100,7 @@ impl Act {
             Self::Toggle(Toggle::Shade) => "벽과 바닥이 만나는 구석과 좁은 틈을 어둡게 그립니다. 느려질 수 있습니다",
             Self::Toggle(Toggle::SoftShadows) => "물체에서 멀어질수록 해의 그림자 가장자리가 흐려집니다. 느려질 수 있습니다",
             Self::Toggle(Toggle::Hdr) => "전조등, 신호등, 해처럼 빛나는 것을 흰색보다 밝게 보여 줍니다. 글자와 버튼의 밝기는 그대로입니다",
+            Self::Toggle(Toggle::Shafts) => "터널과 밤, 안개와 비에서 전조등의 빛이 공기에 비쳐 보입니다. 느려질 수 있습니다",
             Self::Toggle(Toggle::Wipers) => "비나 눈이 오면 와이퍼가 저절로 움직입니다. 직접 돌리면 그 운행 동안은 손으로 조작합니다",
             Self::Toggle(Toggle::Trains) => "시간표로 달릴 때 앞뒤 열차에 맞춰 신호와 허용 속도가 바뀝니다",
             Self::Toggle(Toggle::Radio) => "관제의 지시를 받고 복창합니다. 꺼도 신호와 규칙은 그대로입니다",

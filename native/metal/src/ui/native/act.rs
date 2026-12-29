@@ -209,6 +209,8 @@ pub enum Toggle {
     SoftShadows,
     /// Lights brighter than white.
     Hdr,
+    /// The beam of the headlight in the air.
+    Shafts,
     /// The wipers follow the rain.
     Wipers,
     Captions,

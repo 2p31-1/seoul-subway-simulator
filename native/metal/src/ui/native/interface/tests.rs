@@ -957,7 +957,7 @@ fn the_pointer_is_one_point_wide() {
     let area = |act| ui.tree.nodes[ui.place(act).unwrap()].area();
     let (hdr, fps, times) = (area(Act::Toggle(Toggle::Hdr)), area(Act::Toggle(Toggle::Fps)), area(Act::Toggle(Toggle::Times)));
     // The switches stand in one table, without a gap in it.
-    assert!(hdr[1] == fps[1] && fps[0] > hdr[0] + hdr[2] && times[1] == hdr[1] + hdr[3] + 10.);
+    assert!(fps[1] == times[1] && times[0] > fps[0] + fps[2] && times[1] == hdr[1] + hdr[3] + 10.);
     let at = |y| ui.at(times[0] + 9., y).map(|u| u.0);
     assert_ne!(at(times[1] - 1.), Some(Act::Toggle(Toggle::Times)));
     assert_eq!(at(times[1] - 0.75), Some(Act::Toggle(Toggle::Times)));

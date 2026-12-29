@@ -12,6 +12,7 @@ use super::{
     profile::{Profiler, Stamp},
     program::{LIBRARY, Lights, Params, Source, hash, origin},
     scn::{self, Background, Bundle, Frustum, Kind, Light, Pass},
+    shafts::{Beam, Shafts},
     texture::{self, Look, Mipper},
     windscreen::Windscreen,
 };
@@ -412,6 +413,10 @@ pub struct Renderer {
     pub peak: Option<f64>,
     /// 화면보다 작게 그린 그림을 MetalFX로 늘린다. `upscale::supported`일 때만 켠다.
     pub upscale: bool,
+    /// 전조등의 빛줄기를 그린다. 화질 낮음에서는 듣지 않는다.
+    pub shafts: bool,
+    /// 빛줄기를 켠 동안만 있다.
+    air: Option<Shafts>,
     samples: u32,
     pub(super) grade: super::grade::Grade,
     drawing: [u32; 2],
@@ -466,12 +471,12 @@ fn rotation(e: [f64; 3]) -> Vec<f64> {
     m.transpose().to_cols_array().to_vec()
 }
 
-struct ShadowView {
-    view: DMat4,
-    projection: DMat4,
+pub(super) struct ShadowView {
+    pub(super) view: DMat4,
+    pub(super) projection: DMat4,
 }
 
-fn shadow_view(light: &Light, shadow: &scn::Shadow) -> ShadowView {
+pub(super) fn shadow_view(light: &Light, shadow: &scn::Shadow) -> ShadowView {
     let c = &shadow.camera;
     let projection = if light.kind == "spot" {
         let far = if light.distance > 0. { light.distance } else { c.far };
@@ -732,6 +737,8 @@ impl Renderer {
             film: None,
             peak: None,
             upscale: false,
+            shafts: false,
+            air: None,
             samples: 4,
             grade: Default::default(),
             drawing: [0; 2],
@@ -2573,7 +2580,18 @@ impl Renderer {
             let mut glass = self.drops.take().map(|drops| (self.windscreen.get_or_insert_with(|| Windscreen::new(&self.gpu.device, &self.gpu.gate)), drops));
             let shine = (self.shiny && self.grade.reflections == 0).then_some(&lens);
             let glass = glass.as_mut().map(|(windscreen, drops)| (&mut **windscreen, &lens, &**drops));
-            grown = film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, shine, glass, self.peak.unwrap_or(1.));
+            // 켜는 순간에 셰이더를 만들어 두어, 달리다 터널에 들 때 멈추지 않는다.
+            if self.shafts && self.frame.high {
+                self.air.get_or_insert_with(|| Shafts::new(&self.gpu.device, &self.gpu.gate));
+            } else {
+                self.air = None;
+            }
+            let beam = self.air.as_ref().and_then(|_| Beam::new(main, film.size));
+            let air = match (&mut self.air, &beam) {
+                (Some(air), Some(beam)) => self.shadows.get(&beam.map).map(|(_, map)| (air, beam, map)),
+                _ => None,
+            };
+            grown = film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, shine, air, glass, self.peak.unwrap_or(1.));
             self.film = Some(film);
         }
         self.passes = passes;
