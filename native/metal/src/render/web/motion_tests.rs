@@ -214,6 +214,7 @@ fn the_edge_of_what_rides_along_is_still() {
                 .into(),
         ),
     });
+    let whole_target = [Some(g::TextureFormat::R32Float.into())];
     let build = |entry, buffers: &[Option<g::VertexBufferLayout>], samples| {
         let solid = samples > 1;
         device.create_render_pipeline(&g::RenderPipelineDescriptor {
@@ -229,7 +230,7 @@ fn the_edge_of_what_rides_along_is_still() {
                 bias: Default::default(),
             }),
             multisample: g::MultisampleState { count: samples, ..Default::default() },
-            fragment: (!solid).then(|| g::FragmentState { module: &module, entry_point: Some("one"), compilation_options: Default::default(), targets: &[Some(g::TextureFormat::R32Float.into())] }),
+            fragment: (!solid).then(|| g::FragmentState { module: &module, entry_point: Some("one"), compilation_options: Default::default(), targets: &whole_target }),
             multiview_mask: None,
             cache: None,
         })
