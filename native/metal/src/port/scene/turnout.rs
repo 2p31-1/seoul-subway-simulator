@@ -1,13 +1,13 @@
 //! `src/scene/turnout.ts`.
-use super::geometry::{Batch, P, Sweep};
-use super::other_lines::{axis, one_hall, other_roads, rise};
+use super::geometry::{Batch, Lift, P, Sweep};
+use super::other_lines::{axis, crosses, one_hall, other_roads, rise};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::platform_access::{BACK_ACCESS, stairs_back};
 use crate::scene::points::lay_blades;
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
-use crate::seoul::map::l1::{crossed_at, crossing_diamonds, crossing_toes};
+use crate::seoul::map::l1::{CROSSOVER, crossed_at, crossing_diamonds, crossing_toes};
 use crate::seoul::map::{leaving_by, nose, uneven};
 use crate::seoul::rail_map::GYEONGBU_ENDS;
 
@@ -162,7 +162,8 @@ pub enum Road {
     Line(usize),
     /// 강동을 지나 5호선에서 갈라지는 마천지선.
     Macheon,
-    /// 두정과 천안, 병점의 건넘선, 거기서 붙는 경부1선의 본선. `crossed_at`의 번호.
+    /// 두정과 천안, 병점의 건넘선, 거기서 붙는 경부1선의 본선. `crossed_at`의 번호. 서동탄의 장면에서는 건넘선도 옆 노선의
+    /// 선로라, `CROSSOVER`에 `other_roads`의 번호를 더한 것이다.
     Crossed(usize),
 }
 impl Road {
@@ -173,6 +174,7 @@ impl Road {
             Self::Siding => siding_at(c, d),
             Self::Far => far_siding_at(c, d),
             Self::Line(i) => axis(c, i, d),
+            Self::Crossed(i) if c.line.code == "K1D" => axis(c, i - CROSSOVER, d),
             Self::Crossed(i) => crossed_at(c, d, i),
             Self::Macheon => match &c.track.lane {
                 Some(lane) => gap_at(c, d) + leaving_by(&lane.course, lane.reference(d)),
@@ -212,10 +214,9 @@ pub fn turnouts(c: &Course) -> &[Turnout] {
 }
 /// 두정 북쪽과 천안, 병점 남쪽의 건넘선에 딸린 분기기. 장면을 짓는 1호선의 기준 선형에만 있다. 신호의 진로와 지상자, 전선이 읽는 `turnouts`에는
 /// 넣지 않는다: 건넘선으로 가는 열차가 없어 진로로 세면 안 된다. 장내신호기의
-/// 자리(home_signals.rs)만 이것도 본다.
+/// 자리(home_signals.rs)만 이것도 본다. 서동탄의 장면에는 가지가 떠난 뒤의 병점 건넘선 셋이 들어 있다. 두 끝이 모두 옆 노선의
+/// 선로라 그 신호기의 자리와는 상관없다.
 pub fn crossing_turnouts(c: &Course) -> &[Turnout] {
-    const LONGEST: f64 = 100.;
-    const APART: f64 = 2.2;
     struct Crossings(Vec<Turnout>);
     let road = |i: usize| match i {
         0 => Road::Own,
@@ -224,13 +225,40 @@ pub fn crossing_turnouts(c: &Course) -> &[Turnout] {
         5 => Road::Far,
         _ => Road::Crossed(i),
     };
-    let make = |(start, way, roads): (f64, f64, [usize; 2])| {
-        let [main, branch] = roads.map(road);
-        let apart = |d: f64| js::abs(branch.at(c, d) - main.at(c, d));
-        let end = js::through(10., LONGEST, 1.).map(|u| start + way * u).find(|d| apart(*d) > APART)?;
-        Some(Turnout { start, end, main, branch, moves: c.beside(start) == 0. })
-    };
-    &c.memo.peek(|| Crossings(crossing_toes(c).into_iter().filter_map(make).collect())).0
+    let own = |(start, way, roads): (f64, f64, [usize; 2])| crossing_turnout(c, start, way, roads.map(road), c.beside(start) == 0.);
+    &c.memo.peek(|| Crossings(crossing_toes(c).into_iter().filter_map(own).chain(crossings_beside(c)).collect())).0
+}
+/// `start`에서 `way` 쪽으로 벌어지는 건넘선의 분기기.
+fn crossing_turnout(c: &Course, start: f64, way: f64, [main, branch]: [Road; 2], moves: bool) -> Option<Turnout> {
+    const LONGEST: f64 = 100.;
+    const APART: f64 = 2.2;
+    let apart = |d: f64| js::abs(branch.at(c, d) - main.at(c, d));
+    let end = js::through(10., LONGEST, 1.).map(|u| start + way * u).find(|d| apart(*d) > APART)?;
+    Some(Turnout { start, end, main, branch, moves })
+}
+/// 서동탄의 장면에서 옆 노선의 두 선로를 잇는 건넘선의 분기기. 건넘선의 끝마다 거기서 만나는 선로가 곧은 쪽이다.
+fn crossings_beside(c: &Course) -> Vec<Turnout> {
+    /// 건넘선은 본선에서 1~2 cm 떨어진 데서 시작한다.
+    const NEAR: f64 = 0.05;
+    if c.line.code != "K1D" || c.track.lane.is_some() {
+        return vec![];
+    }
+    let (links, roads): (Vec<_>, Vec<_>) = other_roads(c).partition(|(i, _)| crosses(c, *i));
+    let mut out = vec![];
+    for (i, [from, to]) in links {
+        for (start, way) in [(from, 1.), (to, -1.)] {
+            let meets = |(j, [a, z]): &&(usize, [f64; 2])| {
+                (*a..=*z).contains(&start) && js::abs(axis(c, *j, start) - axis(c, i, start)) < NEAR && js::abs(rise(c, *j, start) - rise(c, i, start)) < 0.2
+            };
+            let main = roads.iter().find(meets).map(|(j, _)| Road::Line(*j));
+            out.extend(main.and_then(|main| crossing_turnout(c, start, way, [main, Road::Crossed(CROSSOVER + i)], true)));
+        }
+    }
+    out
+}
+/// 옆 노선의 선로에 놓이는 분기기의 높이. 그 선로의 레일과 같다.
+fn beside_level(t: &Turnout) -> Option<Lift> {
+    if let Road::Line(i) = t.main { Some((i, rise)) } else { None }
 }
 /// 마천지선이 5호선의 하행에서 갈라지는 분기기. 상행에서는 반대 선로에 있다.
 fn macheon_turnout(c: &Course) -> Option<Turnout> {
@@ -354,13 +382,22 @@ pub fn switches(b: &Batch, a: f64, z: f64) {
         return;
     }
     for t in turnouts(c).iter().chain(crossing_turnouts(c)).filter(|t| t.start >= a && t.start < z) {
-        junction(b, t.start, t.end, &|d| t.main.at(c, d), &|d| t.branch.at(c, d));
+        let draw = || junction(b, t.start, t.end, &|d| t.main.at(c, d), &|d| t.branch.at(c, d));
+        match beside_level(t) {
+            Some(lift) => b.raised(lift, draw),
+            None => draw(),
+        }
     }
     for (near, [r, t]) in crossing_diamonds(c).into_iter().filter(|(near, _)| *near >= a && *near < z) {
         diamond(b, near, &|d| crossed_at(c, d, r), &|d| crossed_at(c, d, t));
     }
     // 텅레일은 레일을 비운 토막마다 제 몫을 놓는다. 시작점과 다른 토막에 걸치기도 한다.
-    lay_blades(b, a, z);
+    // 옆 노선의 건넘선이 있는 토막에는 이 노선의 분기기가 없으므로 통째로 그 높이에 놓는다.
+    let across = |t: &&Turnout| js::min(t.start, t.end) < z && js::max(t.start, t.end) > a;
+    match crossing_turnouts(c).iter().filter(across).find_map(beside_level) {
+        Some(lift) => b.raised(lift, || lay_blades(b, a, z)),
+        None => lay_blades(b, a, z),
+    }
 }
 
 /// A road of another line that leaves one of this line's.
@@ -630,6 +667,76 @@ mod tests {
             // 두 선로가 정말로 만나고 궤간의 두 배로 벌어지는 자리인가. 적어 둔 자리는 지도의 마디에서 왔다.
             if off.iter().any(|x| *x > 0.01) || js::abs(middle - near) > 5. {
                 bad.push(format!("마름모 {:+.0} m: {off:?}", middle - st));
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    /// 병점 남쪽의 건넘선 셋은 서동탄의 장면에서도 신창 계통의 장면과 땅 위의 같은 자리에 분기기가 하나씩 있다. 텅레일은 가지가
+    /// 아니라 경부선의 레일 높이에 놓이고, 같은 토막에 이 노선의 분기기는 없다. 신호가 읽는 `turnouts`에는 들지 않는다.
+    #[test]
+    fn the_crossovers_beside_the_seodongtan_branch_have_the_same_points() {
+        use crate::material::Surfaces;
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let ([map, _], [branch, _]) = (db.trunk("K1S"), db.trunk("K1D"));
+        let stop = |c: &Course| c.stations.iter().find(|s| s.stop.code == "P157").unwrap().d;
+        let (st, there) = (stop(&map), stop(&branch));
+        // 텅레일 끝의 본선과, 크로싱의 두 선로.
+        let places = |c: &Course, t: &Turnout| {
+            let s = switch_geometry(t.start, t.end, &|d| t.branch.at(c, d) - t.main.at(c, d), c.line.train.gauge);
+            [(s.tip, t.main), (s.crossing, t.main), (s.crossing, t.branch)].map(|(d, road)| {
+                let p = c.place(d, road.at(c, d) * c.layout_sign(d), 0.);
+                [p.x, p.z]
+            })
+        };
+        let far = |p: [f64; 2], q: [f64; 2]| js::hypot(&[p[0] - q[0], p[1] - q[1]]);
+        let here: Vec<[[f64; 2]; 3]> = crossing_turnouts(&map).iter().filter(|t| (380. ..620.).contains(&(t.start - st))).map(|t| places(&map, t)).collect();
+        let list = crossing_turnouts(&branch);
+        assert_eq!((here.len(), list.len()), (6, 6), "{list:?}");
+        let mut bad = vec![];
+        for p in &here {
+            let away = list.iter().map(|t| {
+                let q = places(&branch, t);
+                [far(p[0], q[0]), js::max(far(p[1], q[1]), far(p[2], q[2]))]
+            });
+            let best = away.min_by(|a, b| a[1].total_cmp(&b[1])).unwrap();
+            println!("텅레일 끝 {:.2} m, 크로싱 {:.2} m 차이", best[0], best[1]);
+            // 옮긴 선로는 4 m마다의 점이라, 1 cm로 재는 텅레일 끝은 셈으로 0.8 m까지 움직인다.
+            if best[0] > 1.5 || best[1] > 0.5 {
+                bad.push(format!("{p:?}: {best:.2?}"));
+            }
+        }
+        for t in list {
+            if !t.moves || super::super::points::blades(&branch, t).is_none() {
+                bad.push(format!("{t:?}: 텅레일이 없음"));
+            }
+        }
+        let (from, to) = (there + 370., there + 620.);
+        for t in turnouts(&branch) {
+            let near = js::max(t.start, t.end) > from && js::min(t.start, t.end) < to;
+            if near || [t.main, t.branch].iter().any(|r| matches!(r, Road::Crossed(_))) {
+                bad.push(format!("{t:?}: 신호가 읽는 목록에 있음"));
+            }
+        }
+        let kit = Surfaces::open();
+        let b = Batch::new(&branch, &kit, "Track");
+        switches(&b, from, to);
+        let model = b.finish();
+        // 전철기의 모형은 보이는 거리가 따로 있다.
+        let heads = model.draws.iter().filter(|d| d.material == Mat::CHROME && d.range.is_none()).flat_map(|d| &d.instances);
+        let heads: Vec<[f64; 3]> = heads.map(|i| i.columns[3].map(f64::from)).collect();
+        for t in list {
+            let tip = places(&branch, t)[0];
+            if !heads.iter().any(|h| far([h[0], h[2]], tip) < 2.) {
+                bad.push(format!("{t:?}: 그린 텅레일이 없음"));
+            }
+        }
+        for [x, y, z] in &heads {
+            let d = super::super::other_lines::settle(&map, st + 480., *x, *z);
+            let up = y - map.frame(d).y;
+            // 머리의 가운데는 레일의 윗면에서 7 mm 밑이다.
+            if js::abs(up + 0.007) > 0.03 {
+                bad.push(format!("병점에서 {:+.1} m의 텅레일: 경부선의 레일에서 {up:+.3} m", d - st));
             }
         }
         assert!(bad.is_empty(), "{bad:#?}");
