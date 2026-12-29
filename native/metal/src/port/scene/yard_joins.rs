@@ -4,7 +4,7 @@ use super::catenary::{aerial_down, strung};
 use super::geometry::{Batch, Sweep, P};
 use super::guro_yard::guro_layout;
 use super::han::han_layout;
-use super::mapped_roads::on_map;
+use super::mapped_roads::in_trough;
 use super::rail_ground::bank_foot;
 use super::siding_map::{side_way, span_of, spans};
 use super::suwon_mains;
@@ -82,7 +82,8 @@ impl YardMap<'_> {
 // Yards with a model of their own bring all their roads together.
 pub(super) fn modelled(c: &Course, d: f64) -> bool {
     let st = c.nearest(d);
-    on_map(c, d)
+    // 광명셔틀이 금천구청 남쪽에서 달리는 지도의 선로 옆에도 측선이 붙는다. 셔틀이 비탈로 내려간 데부터는 이음을 그리지 않는다.
+    in_trough(c, d)
         || han_layout(c, d).is_some()
         || yongsan_north_axes(c, d).is_some()
         || guro_layout(c, d).is_some()
@@ -355,6 +356,8 @@ fn trace(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, turned: 
     let (mut points, mut decks) = (vec![[start.d, start.x]], vec![]);
     let (mut from, mut at, mut rise, mut merges, mut done) = (row, map_node(c, row, piece, end), 0., false, false);
     let mut wired = WEB_LOOK || wire_fed(row);
+    // 지나온 조각과, 저마다 들어선 마디.
+    let mut legs: Vec<(Row, [f64; 2])> = vec![];
     for _ in 0..24 {
         if done {
             break;
@@ -415,6 +418,7 @@ fn trace(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, turned: 
                 done = true;
             }
         }
+        legs.push((r, at));
         from = r;
         at = to;
     }
@@ -440,8 +444,24 @@ fn trace(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, turned: 
     if js::abs(lift) > FLUSH && !WEB_LOOK && !gentle(span(&join), &|d| c.frame(d).y + rise_at(c, &join, d)) {
         return Err(STEP_UP);
     }
+    // 먼 끝에서 거꾸로 걸어도 이 조각들을 지나는가. 도중의 분기기에서 본선에 더 가까운 가지로 가면 이 가지는 여기서만 찾는다
+    // (금천구청 OSM 315014327, 의왕 476901609). 함께 지나는 마디까지는 `own_part`가 하나만 그린다.
+    let found_from_there = || {
+        legs.windows(2).rev().all(|w| {
+            let ((before, _), (r, node)) = (w[0], w[1]);
+            let here = project(c, node[0], node[1], start.d).d;
+            let back = except(around(map, node[0], node[1]), r).into_iter().filter(|q| (map.fouls)(*q)).filter_map(|q| {
+                let [x, z] = if [q[0], q[1]] == node { [q[2], q[3]] } else { [q[0], q[1]] };
+                let p = project(c, x, z, here);
+                ((here - p.d) * heading > 0.5).then(|| (q, outside(p.d, p.x)))
+            });
+            back.reduce(|a, b| if b.1 < a.1 { b } else { a }).is_some_and(|(q, _)| q == before)
+        })
+    };
+    // 다른 모형이 그리는 가지까지 잇지 않게, 살펴본 구간에서 본선의 여유에 걸린 측선만 본다.
+    let only_here = || yards_between(c, start.d) && side_way(row) && legs.first().is_some_and(|(r, _)| (map.barred)(*r)) && !found_from_there();
     // Two ends of the same stretch find each other. Keep the first.
-    if !merges && heading < 0. {
+    if !merges && heading < 0. && !only_here() {
         return Err(if wired { "반대쪽 끝에서 이음" } else { "반대쪽 끝에서 전선 없이 이음" });
     }
     Ok(join)
