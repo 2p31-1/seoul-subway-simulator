@@ -35,6 +35,9 @@ const REFLECTED: &str = "reflectedCity";
 
 const _: () = assert!(size_of::<Instance>() == size_of::<Placed>() && size_of::<CoachVertex>() == 40);
 
+/// 인스턴스 버퍼의 쓰임. 고쳐 쓰기 전에 앞 장의 것을 옮겨 갈 수 있다.
+const PLACES: g::BufferUsages = g::BufferUsages::VERTEX.union(g::BufferUsages::COPY_DST).union(g::BufferUsages::COPY_SRC);
+
 /// 셰이더의 `#define`.
 type Defines = BTreeMap<String, serde_json::Value>;
 
@@ -215,6 +218,9 @@ impl Renderer {
     /// 장면의 재질표를 잇는다. 이후의 변경은 [`Self::render`]가 프레임마다 읽는다.
     pub fn surfaces(&mut self, kit: Arc<Surfaces>) {
         self.clear_models();
+        if let Some(moves) = &mut self.moves {
+            moves.forget();
+        }
         self.native.kit = Some(kit);
         (self.native.seen, self.native.swept) = (0, 0);
         self.prepare_frames();
@@ -831,7 +837,7 @@ impl SceneSink for Renderer {
         }
         let vertices = self.buffer(bytemuck::cast_slice(&vertices), g::BufferUsages::VERTEX);
         let indices = self.indices(&indices);
-        let shared = self.buffer(bytemuck::cast_slice(&instances), g::BufferUsages::VERTEX | g::BufferUsages::COPY_DST);
+        let shared = self.buffer(bytemuck::cast_slice(&instances), PLACES);
 
         let nodes = model.nodes.iter().map(|n| Node {
             parent: n.parent,
@@ -874,8 +880,7 @@ impl SceneSink for Renderer {
             if count > 0 {
                 let own = targets > 0 || !d.instance_extra.is_empty() || !d.poses.is_empty();
                 let (buffer, at) = if own {
-                    let usage = g::BufferUsages::VERTEX | g::BufferUsages::COPY_DST;
-                    (self.buffer(bytemuck::cast_slice(&d.instances), usage), 0)
+                    (self.buffer(bytemuck::cast_slice(&d.instances), PLACES), 0)
                 } else {
                     (shared.clone(), first)
                 };
@@ -962,6 +967,9 @@ impl SceneSink for Renderer {
         let kit = self.native.kit.clone();
         let (mut gone, mut posed, mut morphed) = (vec![], vec![], vec![]);
         for p in &model.parts {
+            if let Some(moves) = &mut self.moves {
+                moves.drop_draw(p.id);
+            }
             self.draws.remove(&p.id);
             if self.instances.remove(&p.id).is_some_and(|i| i.morph.is_some() || i.poses.is_some()) {
                 posed.push(p.id);
@@ -999,6 +1007,9 @@ impl SceneSink for Renderer {
         let dirty = m.refresh(node);
         for p in m.parts.iter().filter(|p| dirty[p.node]) {
             if let Some(d) = self.draws.get_mut(&p.id) {
+                if let Some(moves) = &mut self.moves {
+                    moves.worlds.entry(p.id).or_insert(d.world);
+                }
                 Arc::make_mut(d).world = m.nodes[p.node].world;
             }
         }
@@ -1036,11 +1047,17 @@ impl SceneSink for Renderer {
     }
 
     fn write_instances(&mut self, id: ModelId, draw: usize, first: usize, instances: &[Instance]) {
-        let Some(i) = self.part(id, draw).and_then(|id| self.instances.get_mut(&id)) else {
+        let Some(part) = self.part(id, draw) else {
+            return;
+        };
+        let Some(i) = self.instances.get_mut(&part) else {
             return;
         };
         i.clusters.clear();
         assert!(first + instances.len() <= i.capacity as usize, "인스턴스가 처음 개수를 넘습니다.");
+        if let Some(moves) = &mut self.moves {
+            moves.keep(&self.gpu.device, &mut self.uploads, part, i);
+        }
         let at = (i.first as usize + first) * size_of::<Instance>();
         self.uploads.push(&i.buffer, at as u64, bytemuck::cast_slice(instances));
         if self.uploads.is_heavy() {
@@ -1049,7 +1066,22 @@ impl SceneSink for Renderer {
         }
     }
 
+    fn follows(&self) -> bool {
+        self.moves.is_some()
+    }
+
+    fn name_instances(&mut self, id: ModelId, draw: usize, who: &[u64]) {
+        let part = self.part(id, draw);
+        if let (Some(part), Some(moves)) = (part, &mut self.moves) {
+            moves.name(part, who);
+        }
+    }
+
     fn set_instance_count(&mut self, id: ModelId, draw: usize, count: usize) {
+        let part = self.part(id, draw).filter(|_| count == 0);
+        if let (Some(part), Some(moves)) = (part, &mut self.moves) {
+            moves.hide(part);
+        }
         if let Some(i) = self.part(id, draw).and_then(|id| self.instances.get_mut(&id)) {
             i.count = (count as u32).min(i.capacity);
         }

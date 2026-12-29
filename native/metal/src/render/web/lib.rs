@@ -10,6 +10,7 @@ mod gloss;
 pub mod gpu;
 pub mod grade;
 mod material;
+mod motion;
 mod msl;
 mod native;
 mod photos;

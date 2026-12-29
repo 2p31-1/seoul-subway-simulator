@@ -206,6 +206,61 @@ fn the_next_car_shows_through_its_end() {
     assert!(rig::length(rig::sub(there, cars[2].to_world(1., 1.1, -4.))) < 1e-9);
     assert!((all[2].yaw - 0.1).abs() < 1e-12);
 }
+/// Checks that a name always stands for the same place.
+#[derive(Default)]
+struct Roll {
+    screen: Screen,
+    names: HashMap<(u64, usize), Vec<u64>>,
+    /// Where each name stood the last time.
+    places: HashMap<(u64, usize, u64), [[f32; 3]; 4]>,
+    known: usize,
+}
+impl SceneSink for Roll {
+    fn insert(&mut self, model: Model) -> ModelId {
+        self.screen.insert(model)
+    }
+    fn remove(&mut self, id: ModelId) {
+        self.screen.remove(id);
+    }
+    fn set_transform(&mut self, _: ModelId, _: usize, _: &Matrix4) {}
+    fn set_node_visible(&mut self, _: ModelId, _: usize, _: bool) {}
+    fn set_draw_visible(&mut self, _: ModelId, _: usize, _: bool) {}
+    fn follows(&self) -> bool {
+        true
+    }
+    fn name_instances(&mut self, id: ModelId, draw: usize, who: &[u64]) {
+        self.names.insert((id.0, draw), who.to_vec());
+    }
+    fn write_instances(&mut self, id: ModelId, draw: usize, first: usize, instances: &[Instance]) {
+        // The shades on the ground have no names.
+        let Some(names) = self.names.remove(&(id.0, draw)) else { return };
+        assert_eq!((first, names.len()), (0, instances.len()));
+        for (name, i) in names.into_iter().zip(instances) {
+            if let Some(old) = self.places.insert((id.0, draw, name), i.columns) {
+                assert_eq!(old, i.columns, "somebody else's place");
+                self.known += 1;
+            }
+        }
+    }
+    fn set_instance_count(&mut self, _: ModelId, _: usize, _: usize) {}
+    fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
+    fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
+}
+/// Whoever stays keeps the name when others come before them.
+#[test]
+fn names_stay_with_people() {
+    let (mut roll, mut cast) = (Roll::default(), Cast::new(false));
+    for skipped in [None, Some(2), Some(0)] {
+        roll.known = 0;
+        cast.begin(Matrix4::new());
+        for who in (0..12).filter(|who| Some(*who) != skipped) {
+            let l = look(who, false);
+            cast.add(&l, &act::standing(&l, 0., 0.), [who as f64, 1., 2.], 0.3, 3., false, Lamps::default());
+        }
+        cast.sync(&mut roll);
+        assert_eq!(roll.known > 0, skipped.is_some());
+    }
+}
 /// Old meshes of whole people, still made for others to look at.
 #[test]
 fn whole_figures_are_whole() {

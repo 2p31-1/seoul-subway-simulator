@@ -8,6 +8,7 @@ use super::{
     glsl::Dimension,
     gpu::{DEPTH, Feed, Gpu, Input, Map, Object, State, Values, floats, write},
     material::{Material, Side},
+    motion::{Mover, Moves, Rail},
     native::{NATIVE, Native},
     planar::{self, Planar},
     profile::{Profiler, Stamp},
@@ -68,7 +69,7 @@ pub(super) static COACH: Layout = Layout {
 
 /// 인스턴스 하나: 행렬의 열 넷에서 위 세 행, 그다음 선형 색. 이식한 장면의 `Instance`와 같다.
 pub(super) type Placed = [f32; 15];
-const PLACED: Placed = [1., 0., 0., 0., 1., 0., 0., 0., 1., 0., 0., 0., 1., 1., 1.];
+pub(super) const PLACED: Placed = [1., 0., 0., 0., 1., 0., 0., 0., 1., 0., 0., 0., 1., 1., 1.];
 
 /// 고정 배치에 없는 정점 속성과 인스턴스별 속성.
 pub(super) struct Stream {
@@ -193,6 +194,7 @@ struct Blank {
 
 /// 그리기 하나에 필요한 모든 자리 번호. 유니폼 버퍼를 채운 뒤 한꺼번에 기록한다.
 struct Item {
+    draw: u32,
     pipeline: usize,
     shader: usize,
     offsets: [u32; 3],
@@ -258,6 +260,15 @@ enum Upload {
     Buffer { to: g::Buffer, at: u64, size: usize },
     /// 표의 첫 줄부터 `rows`개. 줄은 256바이트의 배수로 벌려 놓았다.
     Table { to: g::Texture, stride: u32, rows: u32 },
+    Keep(Keep),
+}
+
+/// 고쳐 쓰기 전에 앞 장의 것을 남기는 일. 자료 없이 차례만 지킨다.
+pub(super) enum Keep {
+    Buffer { from: g::Buffer, at: u64, to: g::Buffer, spot: u64, size: u64 },
+    Clear { to: g::Buffer, spot: u64, size: u64 },
+    /// 표의 `row`번째 줄부터 `rows`개를 `spot`번째 줄로 옮긴다.
+    Rows { from: g::Texture, row: u32, to: g::Texture, spot: u32, rows: u32 },
 }
 
 impl Uploads {
@@ -284,6 +295,11 @@ impl Uploads {
             self.data.extend_from_slice(line);
             self.data.resize(self.data.len() + stride - row, 0);
         }
+    }
+
+    /// 뒤에 넣는 자료보다 먼저 옮긴다.
+    pub fn keep(&mut self, step: Keep) {
+        self.list.push((self.data.len(), Upload::Keep(step)));
     }
 
     /// 그리지 않는 동안 많이 쌓였는지.
@@ -317,6 +333,14 @@ impl Uploads {
                         depth_or_array_layers: 1,
                     };
                     encoder.copy_buffer_to_texture(g::TexelCopyBufferInfo { buffer: &staging, layout }, to.as_image_copy(), size);
+                }
+                Upload::Keep(Keep::Buffer { from, at, to, spot, size }) => encoder.copy_buffer_to_buffer(&from, at, &to, spot, size),
+                Upload::Keep(Keep::Clear { to, spot, size }) => encoder.clear_buffer(&to, spot, Some(size)),
+                Upload::Keep(Keep::Rows { from, row, to, spot, rows }) => {
+                    let (mut source, mut place) = (from.as_image_copy(), to.as_image_copy());
+                    (source.origin.y, place.origin.y) = (row, spot);
+                    let size = g::Extent3d { width: to.width(), height: rows, depth_or_array_layers: 1 };
+                    encoder.copy_texture_to_texture(source, place, size);
                 }
             }
         }
@@ -423,6 +447,11 @@ pub struct Renderer {
     pub shafts: bool,
     /// 빛줄기를 켠 동안만 있다.
     air: Option<Shafts>,
+    /// 화소마다 앞 장의 자리로 가는 움직임을 남긴다.
+    pub motion: bool,
+    /// 장면 대신 그 움직임을 색으로 보인다. [`Self::motion`]과 함께 켜는 개발용이다.
+    pub motion_shown: bool,
+    pub(super) moves: Option<Moves>,
     samples: u32,
     pub(super) grade: super::grade::Grade,
     drawing: [u32; 2],
@@ -747,6 +776,9 @@ impl Renderer {
             planar: None,
             shafts: false,
             air: None,
+            motion: false,
+            motion_shown: false,
+            moves: None,
             samples: 4,
             grade: Default::default(),
             drawing: [0; 2],
@@ -1179,6 +1211,11 @@ impl Renderer {
 
     pub(super) fn set_values(&mut self, id: u32, values: Values) {
         if let Some(m) = self.materials.get_mut(&id) {
+            if let Some(moves) = &mut self.moves
+                && let Some(rail) = Rail::of(&m.values)
+            {
+                moves.slid.entry(id).or_insert(rail);
+            }
             m.values = values;
             self.blocks.remove(&id);
         }
@@ -1914,6 +1951,7 @@ impl Renderer {
         }
         let offsets = [frame, mine, placed];
         Some(Item {
+            draw: d.id,
             pipeline: ready.pipeline,
             shader: ready.shader,
             offsets,
@@ -1928,6 +1966,50 @@ impl Renderer {
             geometry: d.geometry,
             instances: d.instances,
             runs,
+        })
+    }
+
+    /// 앞 장에서 움직인 불투명한 물체면 그것을 다시 그릴 자료. 유리와 비처럼 깊이를 쓰지 않는 것은 뒤의 것을 따른다.
+    fn mover(&self, moves: &Moves, item: &Item) -> Option<Mover> {
+        let draw = self.draws.get(&item.draw)?;
+        let id = item.keys[1] as u32;
+        let (m, geometry) = (self.materials.get(&id)?, self.geometry.get(&item.geometry)?);
+        if draw.kind != Kind::Mesh || !m.depth_write || !m.depth_test || m.kind == "ShaderMaterial" || geometry.morph.is_some() {
+            return None;
+        }
+        let rail = Rail::of(&m.values).filter(|_| std::ptr::eq(geometry.layout, &COACH));
+        let slid = rail.map(|now| [now, moves.slid.get(&id).copied().unwrap_or(now)]);
+        let old = item.instances.and_then(|i| moves.before(i));
+        let world = [draw.world, moves.worlds.get(&item.draw).copied().unwrap_or(draw.world)];
+        if old.is_none() && world[0] == world[1] && slid.is_none_or(|[now, old]| now == old) {
+            return None;
+        }
+        let instances = item.instances.and_then(|i| self.instances.get(&i));
+        let placed = instances.map(|i| {
+            let now = (i.buffer.clone(), u64::from(i.first) * size_of::<Placed>() as u64);
+            let then = old.as_ref().map_or_else(|| now.clone(), |o| (o.buffer.clone(), 0));
+            [now, then]
+        });
+        let rider = match instances.and_then(|i| i.poses.as_ref()) {
+            Some((_, now)) => {
+                let stream = |name: &str| geometry.streams.get(name).map(|s| s.buffer.clone());
+                let then = old.as_ref().and_then(|o| o.poses).unwrap_or(now);
+                Some(([stream("riderBones")?, stream("riderWeights")?], [now.clone(), then.clone()]))
+            }
+            None => None,
+        };
+        Some(Mover {
+            vertices: geometry.woven.clone(),
+            stride: geometry.layout.stride,
+            base: geometry.base,
+            index: geometry.index.as_ref().map(|i| (i.buffer.clone(), i.format, i.first)),
+            placed,
+            rider,
+            rail: slid,
+            world,
+            // 이번 장에 다시 늘어놓지 않았으면 마디만 옮긴 것이다.
+            named: old.as_ref().is_none_or(|o| o.named),
+            runs: item.runs.clone(),
         })
     }
 
@@ -2486,6 +2568,9 @@ impl Renderer {
             self.drawing = inner;
             self.blocks.clear();
         }
+        if self.motion != self.moves.is_some() {
+            self.moves = self.motion.then(Moves::default);
+        }
         self.sync_surfaces();
         self.receive_photos(false);
         self.pack_next();
@@ -2613,7 +2698,8 @@ impl Renderer {
         self.uploads.push(&self.uniform, 0, &arena.data);
         let mut grown = None;
         if let Some(main) = passes.last() {
-            let film = self.film.take().unwrap();
+            let mut film = self.film.take().unwrap();
+            film.deep = self.moves.is_some();
             let eye = &main.camera;
             let lens = Lens { view: eye.view, projection: eye.projection, near: eye.near, far: eye.far };
             let floor = self.planar.as_ref().filter(|f| f.ready && self.has_target(FLOOR));
@@ -2633,6 +2719,11 @@ impl Renderer {
                 _ => None,
             };
             grown = film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, shine, air, glass, self.peak.unwrap_or(1.));
+            grown = film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, shine, glass, self.peak.unwrap_or(1.));
+            if let Some(moves) = &mut self.moves {
+                let stamp = self.gpu.stamp("움직임");
+                moves.draw(&self.gpu.device, &self.gpu.gate, stamp, &mut encoder, &film.flat_depth, film.size, &lens);
+            }
             self.film = Some(film);
         }
         self.passes = passes;
@@ -2650,6 +2741,14 @@ impl Renderer {
         // wgpu의 명령은 텍스처와 확대기를 붙잡지 않는다. 크기가 바뀌어 필름이 바뀌어도 GPU가 끝낼 때까지 살려 둔다.
         if let Some(scaler) = scaler {
             self.gpu.queue.on_submitted_work_done(move || drop(scaler));
+        }
+        // 확대한 그림 위에 덮어야 하므로 따로 보낸다.
+        if self.motion_shown
+            && let (Some(moves), Some(film)) = (&mut self.moves, &self.film)
+        {
+            let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
+            moves.show(&self.gpu.device, &self.gpu.gate, &mut encoder, &film.output);
+            self.gpu.gate.submit(&self.gpu.queue, encoder);
         }
         self.gpu.clock.sent();
         stats.skipped = self.failures.clone();
@@ -2702,6 +2801,12 @@ impl Renderer {
         self.make_ready(&mut items);
         for item in &items {
             self.bind(item, maps);
+        }
+        if p.name == "main"
+            && let Some(mut moves) = self.moves.take()
+        {
+            moves.list = items.iter().filter_map(|i| self.mover(&moves, i)).collect();
+            self.moves = Some(moves);
         }
         if p.name == "main" {
             let polish = |i: &Item| self.materials.get(&(i.keys[1] as u32)).map_or(0., |m| {
