@@ -4,7 +4,7 @@ use super::{
     gate::Gate,
     gloss::{Floor, Gloss, Lens},
     gpu::{Fill, Gpu, Shape, Values, firm},
-    motion::Moves,
+    motion::{Moves, first},
     program::{FILM, Params},
     rays::Rays,
     scn::Frame,
@@ -275,7 +275,7 @@ impl Film {
         let scene = match (blur, &self.gloss) {
             (Some((moves, blur, lens, cabin)), Some(gloss)) => {
                 let stamp = gpu.stamp("움직임");
-                moves.draw(&gpu.device, &gpu.gate, stamp, encoder, &self.flat_depth, self.size, lens, [0.; 2]);
+                moves.draw(&gpu.device, &gpu.gate, stamp, encoder, &self.flat_depth, self.size, lens, first(self.samples));
                 let out = if std::ptr::eq(scene, &self.scene) { &gloss.scene } else { &self.scene };
                 if blur.draw(gpu, encoder, scene, out, &self.flat_depth, moves, self.size, lens, cabin) { out } else { scene }
             }

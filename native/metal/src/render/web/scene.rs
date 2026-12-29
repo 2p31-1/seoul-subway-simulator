@@ -10,7 +10,7 @@ use super::{
     glsl::Dimension,
     gpu::{DEPTH, Feed, Gpu, Input, Map, Object, State, Values, floats, write},
     material::{Material, Side},
-    motion::{Mover, Moves, Rail, nudged},
+    motion::{Mover, Moves, Rail, first, nudged},
     native::{NATIVE, Native},
     planar::{self, Planar},
     profile::{Profiler, Stamp},
@@ -2860,7 +2860,7 @@ impl Renderer {
             let scene = film.light(&mut self.gpu, &mut encoder, &self.frame, shine, air, blur, glass);
             if let Some(moves) = self.moves.as_mut().filter(|_| !smears) {
                 let stamp = self.gpu.stamp("움직임");
-                moves.draw(&self.gpu.device, &self.gpu.gate, stamp, &mut encoder, &film.flat_depth, film.size, &steady, nudge.unwrap_or_default());
+                moves.draw(&self.gpu.device, &self.gpu.gate, stamp, &mut encoder, &film.flat_depth, film.size, &steady, nudge.unwrap_or_else(|| first(film.samples)));
             }
             let peak = self.peak.unwrap_or(1.);
             // 시간 방식에서는 `grow`가, 아니면 `develop`이 그늘을 한 번만 그린다. `lens`는 깊이처럼 밀려 있다.

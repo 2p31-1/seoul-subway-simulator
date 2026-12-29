@@ -167,3 +167,138 @@ fn a_wall_and_a_moving_board_point_back() {
         assert!((got[0] - want[0]).abs() < 0.02 && (got[1] - want[1]).abs() < 0.02, "{x} {y}: {got:?} {want:?}");
     }
 }
+
+/// 눈과 함께 움직이는 판은 가장자리까지 움직임이 없다. 네 표본의 깊이에서 첫 표본만 남기므로, 그 자리를 맞추지 않으면
+/// 가장자리의 화소가 땅에 서 있는 것의 벡터를 받는다.
+#[test]
+#[ignore = "GPU가 필요하다"]
+fn the_edge_of_what_rides_along_is_still() {
+    let renderer = Renderer::headless(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../assets").into()).unwrap();
+    let (device, queue) = (&renderer.gpu.device, &renderer.gpu.queue);
+    let size = [230u32, 500];
+    let (was, now) = (lens(DVec3::ZERO, 0.), lens(DVec3::new(0., 0., -0.5), 0.));
+    let corners = [[-0.4f32, -0.7, 0.], [0.5, -0.5, 0.], [0.1, 0.9, 0.]];
+    let place = |l: &Lens| l.view.inverse() * DMat4::from_translation(DVec3::new(0., 0., -2.));
+    // 장면처럼 세로를 뒤집어 그린다.
+    let clip: Vec<[f32; 4]> = corners
+        .iter()
+        .map(|c| {
+            let p = now.projection * now.view * place(&now) * DVec4::new(c[0].into(), c[1].into(), 0., 1.);
+            [p.x, -p.y, (p.z + p.w) * 0.5, p.w].map(|v| v as f32)
+        })
+        .collect();
+    let make = |format, samples, usage| {
+        let made = device.create_texture(&g::TextureDescriptor {
+            label: None,
+            size: g::Extent3d { width: size[0], height: size[1], depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: samples,
+            dimension: g::TextureDimension::D2,
+            format,
+            usage: g::TextureUsages::RENDER_ATTACHMENT | usage,
+            view_formats: &[],
+        });
+        made.create_view(&Default::default())
+    };
+    let deep = make(DEPTH, 4, g::TextureUsages::TEXTURE_BINDING);
+    let flat = make(g::TextureFormat::R32Float, 1, g::TextureUsages::TEXTURE_BINDING);
+    let module = device.create_shader_module(g::ShaderModuleDescriptor {
+        label: None,
+        source: g::ShaderSource::Wgsl(
+            "@group(0) @binding(0) var deep: texture_depth_multisampled_2d;
+            @vertex fn board(@location(0) p: vec4f) -> @builtin(position) vec4f { return p; }
+            @vertex fn whole(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+                return vec4f(f32(i << 1u & 2u) * 2. - 1., 1. - f32(i & 2u) * 2., 0., 1.);
+            }
+            @fragment fn one(@builtin(position) at: vec4f) -> @location(0) vec4f { return vec4f(textureLoad(deep, vec2u(at.xy), 0)); }"
+                .into(),
+        ),
+    });
+    let build = |entry, buffers: &[Option<g::VertexBufferLayout>], samples| {
+        let solid = samples > 1;
+        device.create_render_pipeline(&g::RenderPipelineDescriptor {
+            label: None,
+            layout: None,
+            vertex: g::VertexState { module: &module, entry_point: Some(entry), buffers, compilation_options: Default::default() },
+            primitive: Default::default(),
+            depth_stencil: solid.then(|| g::DepthStencilState {
+                format: DEPTH,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(g::CompareFunction::LessEqual),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: g::MultisampleState { count: samples, ..Default::default() },
+            fragment: (!solid).then(|| g::FragmentState { module: &module, entry_point: Some("one"), compilation_options: Default::default(), targets: &[Some(g::TextureFormat::R32Float.into())] }),
+            multiview_mask: None,
+            cache: None,
+        })
+    };
+    let attributes = [g::VertexAttribute { format: g::VertexFormat::Float32x4, offset: 0, shader_location: 0 }];
+    let board = build("board", &[Some(g::VertexBufferLayout { array_stride: 16, step_mode: g::VertexStepMode::Vertex, attributes: &attributes })], 4);
+    let whole = build("whole", &[], 1);
+    let buffer = |contents: &[u8]| device.create_buffer_init(&g::util::BufferInitDescriptor { label: None, contents, usage: g::BufferUsages::VERTEX });
+    let drawn = buffer(bytemuck::cast_slice(&clip));
+    let group = device.create_bind_group(&g::BindGroupDescriptor {
+        label: None,
+        layout: &whole.get_bind_group_layout(0),
+        entries: &[g::BindGroupEntry { binding: 0, resource: g::BindingResource::TextureView(&deep) }],
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    {
+        let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
+            label: None,
+            depth_stencil_attachment: Some(g::RenderPassDepthStencilAttachment {
+                view: &deep,
+                depth_ops: Some(g::Operations { load: g::LoadOp::Clear(1.), store: g::StoreOp::Store }),
+                stencil_ops: None,
+            }),
+            ..Default::default()
+        });
+        pass.set_pipeline(&board);
+        pass.set_vertex_buffer(0, drawn.slice(..));
+        pass.draw(0..3, 0..1);
+    }
+    {
+        let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
+            label: None,
+            color_attachments: &[Some(g::RenderPassColorAttachment { view: &flat, depth_slice: None, resolve_target: None, ops: Default::default() })],
+            ..Default::default()
+        });
+        pass.set_pipeline(&whole);
+        pass.set_bind_group(0, &group, &[]);
+        pass.draw(0..3, 0..1);
+    }
+    queue.submit([encoder.finish()]);
+
+    let woven: Vec<[f32; 11]> = corners.iter().map(|c| [c[0], c[1], c[2], 0., 0., 0., 0., 0., 0., 0., 0.]).collect();
+    let vertices = buffer(bytemuck::cast_slice(&woven));
+    // 앞으로만 갔으니 하늘도 판도 벡터가 0이다. 0이 아닌 화소는 판의 깊이를 땅에 서 있는 것으로 읽은 것이다.
+    let wrong = [first(4), [0.; 2]].map(|nudge| {
+        let mut moves = Moves::default();
+        let gate = Gate::default();
+        let mut encoder = device.create_command_encoder(&Default::default());
+        moves.draw(device, &gate, None, &mut encoder, &flat, size, &was, nudge);
+        moves.list = vec![Mover {
+            vertices: vertices.clone(),
+            stride: 44,
+            base: 0,
+            index: None,
+            placed: None,
+            rider: None,
+            rail: None,
+            world: [place(&now), place(&was)],
+            named: false,
+            runs: vec![[(0, 3), (0, 1)]],
+        }];
+        moves.draw(device, &gate, None, &mut encoder, &flat, size, &now, nudge);
+        assert!(!moves.cut);
+        queue.submit([encoder.finish()]);
+        let bytes = renderer.read(moves.texture().unwrap(), 4);
+        let far = |b: &[u8]| texture::from_half(u16::from_le_bytes([b[0], b[1]])).abs();
+        bytes.chunks_exact(4).filter(|p| far(p) > 0.05 || far(&p[2..]) > 0.05).count()
+    });
+    println!("벡터가 틀린 화소: 첫 표본에 맞추면 {}, 가운데로 보면 {}", wrong[0], wrong[1]);
+    // 가장자리에 꼭 걸친 표본은 반올림으로 갈릴 수 있다.
+    assert!(wrong[1] > 40 && wrong[0] * 20 <= wrong[1], "{wrong:?}");
+}

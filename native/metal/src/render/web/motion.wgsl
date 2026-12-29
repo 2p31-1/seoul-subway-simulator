@@ -115,7 +115,7 @@ fn old_row(k: i32, who: u32) -> vec4f { return textureLoad(old_poses, vec2i(k, i
     let slope = fwidth(v.away);
     let d = textureLoad(depth, vec2i(v.at.xy), 0).x;
     let seen = s.planes.x * s.planes.y / (s.planes.y - d * (s.planes.y - s.planes.x));
-    // 장면에서 가려진 곳은 앞의 것에 맡긴다. 다중 표본의 첫 표본은 화소의 가운데가 아니라 기울기만큼 봐준다.
+    // 장면에서 가려진 곳은 앞의 것에 맡긴다. 깊이와 같은 자리를 보지만 기운 면의 셈이 조금 다를 수 있어 기울기만큼 봐준다.
     if abs(seen - v.away) > m.shape.w + .004 * v.away + slope || v.was.w <= 0. { discard; }
     return place(v.was) - v.at.xy + s.nudge;
 }

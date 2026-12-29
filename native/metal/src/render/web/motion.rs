@@ -174,6 +174,15 @@ fn cuts(now: &Lens, was: &Lens) -> bool {
     turn.w_axis.truncate().length() > 15. || turn.z_axis.z < 0.5 || !(0.67..1.5).contains(&zoom)
 }
 
+/// 표본을 하나로 줄인 깊이가 밀려 있는 화소 수. 다중 표본의 첫 표본은 화소의 가운데에서 왼쪽 위로 비켜 있어, 그만큼
+/// 오른쪽 아래로 밀어 그린 그림과 같다. 자리는 WebGPU와 Metal이 정해 둔 것이다.
+///
+/// 가운데로 맞춰 보면 물체의 가장자리에서 깊이는 물체의 것인데 벡터는 물체가 덮지 않아, 함께 달리는 객실이 땅에 서 있는
+/// 것처럼 크게 움직인 벡터를 받는다.
+pub(super) fn first(samples: u32) -> [f64; 2] {
+    if samples == 4 { [0.125, 0.375] } else { [0.; 2] }
+}
+
 /// 그림을 `nudge` 화소만큼 밀어 그리는 투영.
 pub(super) fn nudged(projection: &DMat4, nudge: [f64; 2], size: [u32; 2]) -> DMat4 {
     let by = |k: usize| 2. * nudge[k] / f64::from(size[k]);
