@@ -7,6 +7,7 @@ use super::han::han_layout;
 use super::mapped_roads::on_map;
 use super::rail_ground::bank_foot;
 use super::siding_map::{span_of, spans};
+use super::suwon_mains;
 use super::sidetrack_support::wire_fed;
 use super::geumjeong_links::{far_of, from_line_four, links};
 use super::other_lines::mate_roads;
@@ -87,6 +88,10 @@ fn outermost(roads: Vec<f64>, side: f64) -> f64 {
 fn edge_road(c: &Course, d: f64, side: f64) -> f64 {
     outermost(road_axes(c, d, false), side)
 }
+/// 이음이 붙는 선로. 수원의 두 이음은 바깥 선로가 아니라 급행의 선로에서 갈라진다.
+fn own_road(c: &Course, j: &Join, d: f64) -> f64 {
+    suwon_mains::road(c, j, d).unwrap_or_else(|| edge_road(c, d, j.side))
+}
 fn around(map: &YardMap, x: f64, z: f64) -> Vec<Row> {
     let cells = |q: f64| ((q - 10.) / 250.).floor() as i32..=((q + 10.) / 250.).floor() as i32;
     let mut out = vec![];
@@ -147,6 +152,9 @@ pub fn loose_ends(c: &Course, map: &YardMap, i: i32, j: i32, near: f64, roads: &
 pub fn led_on(c: &Course, map: &YardMap, row: [f64; 4], end: bool, roads: &dyn Fn(f64) -> Vec<f64>) -> bool {
     let Some(piece) = (map.shown)(row) else { return true };
     let (x, z) = if end { (row[2], row[3]) } else { (row[0], row[1]) };
+    if suwon_mains::meets(x, z) {
+        return true;
+    }
     let Some([d, own]) = on_course(c, x, z) else { return true };
     if !roads(d).into_iter().any(|q| (q - own).abs() <= 17.) {
         return true;
@@ -388,7 +396,7 @@ fn joins_on(home: &Course, c: &Course, a: f64, z: f64) -> Vec<Join> {
             }
         }
     }
-    out.extend(links(c).iter().filter(|j| span(j)[0] < z && span(j)[1] > a).cloned());
+    out.extend(links(c).iter().chain(suwon_mains::leads(c)).filter(|j| span(j)[0] < z && span(j)[1] > a).cloned());
     out
 }
 /// 건넘선이 붙는 옆 노선의 선로: 좌우 자리와 높이.
@@ -401,7 +409,7 @@ pub fn join_axes(c: &Course, d: f64) -> Vec<f64> {
 }
 fn axes_on(home: &Course, c: &Course, d: f64) -> Vec<f64> {
     let joins = joins_on(home, c, d, d + 0.01);
-    joins.iter().map(|j| (join_offset(j, d), edge_road(c, d, j.side))).filter(|(x, road)| (x - road).abs() > 0.05).map(|(x, _)| x).collect()
+    joins.iter().map(|j| (join_offset(j, d), own_road(c, j, d))).filter(|(x, road)| (x - road).abs() > 0.05).map(|(x, _)| x).collect()
 }
 /// The same with the joins of the lines that run beside this one on the shared map.
 pub fn joins_beside(c: &Course, d: f64) -> Vec<f64> {
@@ -448,7 +456,7 @@ pub fn rise_at(c: &Course, j: &Join, d: f64) -> f64 {
     // 건넘선은 두 노선의 분기기에서 저마다의 레일 높이에 있고, 그 사이에서 오르내린다.
     if let Some([x, up]) = far_road(c, j, d) {
         const ROOM: f64 = 3.6;
-        let (q, own) = (join_offset(j, d), edge_road(c, d, j.side));
+        let (q, own) = (join_offset(j, d), own_road(c, j, d));
         let (near, far) = (js::abs(q - own), js::abs(q - x));
         return up * smoothstep(0., 1., (near - ROOM) / js::max(0.1, near + far - 2. * ROOM));
     }
@@ -456,7 +464,7 @@ pub fn rise_at(c: &Course, j: &Join, d: f64) -> f64 {
     // A siding is level with the running road before a train there could touch it.
     if j.merges && c.line.shared {
         const ROOM: f64 = 3.6;
-        let clear = |d: f64| js::abs(join_offset(j, d) - edge_road(c, d, j.side)) > ROOM;
+        let clear = |d: f64| js::abs(join_offset(j, d) - own_road(c, j, d)) > ROOM;
         let long = last - first;
         let steps = js::ceil(long / 4.);
         let far = |k: f64| if j.rise[1] == 0. { first + long * k / steps } else { last - long * k / steps };
@@ -482,7 +490,7 @@ pub fn with_joins(c: &Course, d: f64, rails: &mut Vec<f64>, left: &mut f64, righ
         }
     }
     for j in joins_between(c, d, d + 0.01) {
-        if parted && !under.iter().any(|x| js::abs(x - edge_road(c, d, j.side)) < 0.1) {
+        if parted && !under.iter().any(|x| js::abs(x - own_road(c, &j, d)) < 0.1) {
             continue;
         }
         // A siding that climbs away has wires at its own height.
@@ -494,7 +502,7 @@ pub fn with_joins(c: &Course, d: f64, rails: &mut Vec<f64>, left: &mut f64, righ
         if far_road(c, &j, d).is_some_and(|[far, _]| js::abs(x - far) < 5.5) {
             continue;
         }
-        if j.wired && (x - edge_road(c, d, j.side)).abs() > 1.5 {
+        if j.wired && (x - own_road(c, &j, d)).abs() > 1.5 {
             rails.push(x);
         }
         if j.side < 0. {
@@ -507,7 +515,8 @@ pub fn with_joins(c: &Course, d: f64, rails: &mut Vec<f64>, left: &mut f64, righ
 /// Where walls and fences on one side make room for a join.
 pub fn join_openings(c: &Course, a: f64, z: f64, side: f64) -> Vec<[f64; 2]> {
     let joins = joins_between(c, a, z);
-    joins.iter().filter(|j| j.side == side).map(span).map(|[p, q]| [js::max(a, p - 2.), js::min(z, q + 2.)]).collect()
+    // 줄기의 선로들 사이에 있는 이음은 바깥의 담을 지나지 않는다.
+    joins.iter().filter(|j| j.side == side && suwon_mains::road(c, j, a).is_none()).map(span).map(|[p, q]| [js::max(a, p - 2.), js::min(z, q + 2.)]).collect()
 }
 
 /// 이음의 한 구간을 땅 위와 다리 위로 나눈다.
@@ -570,7 +579,7 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
             Some([far, _]) if (far - x(d)) * join.side < bank(d) + 2.44 => far - join.side * 1.6,
             _ => x(d) + join.side * bank(d),
         };
-        let road = |d: f64| edge_road(&c, d, join.side);
+        let road = |d: f64| own_road(&c, &join, d);
         let near = |d: f64| road(d) + join.side * 1.6;
         // The bed goes up and down with the siding. A slope fills the room beside the running road.
         let falls = c.line.shared;

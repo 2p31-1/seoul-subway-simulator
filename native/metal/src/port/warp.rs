@@ -22,6 +22,12 @@ const TOGETHER: [f64; 2] = [0.5, 2.5];
 /// 두 선로의 사이를 배치의 이만큼보다 좁히지 않는다.
 const LEAST: f64 = 0.4;
 
+/// 안쪽 선로에서 배치로 `apart`, 땅에서 `there` 떨어진 선로를 제자리로 옮기는 몫. 나머지는 안쪽 선로와 함께 옮긴다.
+pub fn own_share(apart: f64, there: f64) -> f64 {
+    // 땅에서 더 벌어져 있으면 배치의 두 배까지는 그만큼 떨어진 것으로 본다.
+    smoothstep(TOGETHER[0], TOGETHER[1], js::max(apart, js::min(2. * apart, there)))
+}
+
 /// 한 단면의 옮김. 좌우는 레일의 오른쪽이 +인 좌표이고, `axis`와 `turn`은 이 자리의 원점과 앞쪽이 단면의
 /// 어디에서 어느 쪽을 보는가이다.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -63,9 +69,7 @@ impl Warp {
         let k = left;
         let beside = |[at, to]: [f64; 2], [near, there]: [f64; 2], side: f64| {
             let apart = (at - near) * side;
-            // 땅에서 더 벌어져 있으면 배치의 두 배까지는 그만큼 떨어진 것으로 본다.
-            let far = js::max(apart, js::min(2. * apart, (to - there) * side));
-            let by = mix(there - near, to - at, smoothstep(TOGETHER[0], TOGETHER[1], far));
+            let by = mix(there - near, to - at, own_share(apart, (to - there) * side));
             [at, there + side * js::max((at + by - there) * side, least * apart)]
         };
         for i in k + 1..roads.len() {

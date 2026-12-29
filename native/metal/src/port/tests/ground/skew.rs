@@ -4,10 +4,12 @@ use super::clearance::{Stretch, extent, line_one_train, seoul_expresses};
 use super::{FILES, land, lines};
 use seoul_port::course::Course;
 use seoul_port::material::{Mat, Material, Surfaces};
-use seoul_port::scene::wayside::road_axes;
+use seoul_port::scene::land::Land;
+use seoul_port::scene::seoul_land::SeoulLand;
+use seoul_port::scene::wayside::{cross_section, road_axes};
 use seoul_port::scene::wide_yards::suwon_main;
 use seoul_port::scene::way::{far_siding_at, gap_at, siding_at, track_section};
-use seoul_port::seoul::map::l1::{open_roads, yard_links};
+use seoul_port::seoul::map::l1::{open_roads, under, yard_links};
 use std::sync::Arc;
 
 const SECTION: f64 = 60.;
@@ -455,11 +457,11 @@ fn the_mains_beside_the_express_north_of_suwon_keep_their_rails() {
     let (c, ground) = land("K1S", 1.);
     let st = c.stations.iter().find(|s| s.stop.code == "P155").unwrap();
     let mut bare = vec![];
-    for (down, from) in [(true, -405.), (false, -565.)] {
+    for (down, from) in [(true, -405.), (false, -580.)] {
         for t in (0..60).map(|k| from + f64::from(k) * 5.).filter(|t| *t < -305.) {
             let d = st.d + t * c.dir;
             let p = c.place(d, suwon_main(&c, st, d, down).unwrap() * c.layout_sign(d), 0.);
-            if !ground.siding_drawn([p.x, p.z], [p.y - 0.7, p.y + 0.7], 0.8) {
+            if !ground.siding_drawn([p.x, p.z], [p.y - 0.7, p.y + 0.7], 0.1) {
                 bare.push(format!("하행 {down} {t:+.0} m"));
             }
         }
@@ -467,14 +469,83 @@ fn the_mains_beside_the_express_north_of_suwon_keep_their_rails() {
     assert!(bare.is_empty(), "{}곳 {bare:?}", bare.len());
 }
 
+/// 수원을 지나는 완행과 서울 급행의 두 방향. 줄기에는 마지막에 지은 땅만 남으므로 땅은 하나씩 짓는다.
+fn at_suwon() -> impl Iterator<Item = (String, Arc<Course>, Arc<SeoulLand>)> {
+    let locals = [1., -1.].map(|dir| land("K1S", dir)).into_iter();
+    let limited = seoul_expresses().into_iter().map(|c| (c.clone(), super::land_of(&c)));
+    let named = |name: &'static str| move |(c, ground): (Arc<Course>, Arc<SeoulLand>)| (format!("{name} {:+}", c.dir), c, ground);
+    locals.map(named("완행")).chain(limited.map(named("서울 급행")))
+}
+
+/// 수원의 북쪽에서 두 본선을 그리는 지도의 조각은 장면이 그리는 선로와 겹치지 않고, 끝마다 다음 조각이나 장면의 선로에 닿는다.
+/// 서울 급행의 장면에서는 상행 본선이 33 m 동안 두 벌이었고, 북쪽 끝은 어느 장면에서나 옆 선로의 1.0 m와 1.2 m 옆에서 끊겼다.
+#[test]
+fn the_mains_north_of_suwon_are_drawn_once_and_lead_on() {
+    // 레일의 머리가 0.07 m다. 두 배보다 벌어지면 이어진 것으로 보이지 않는다. 높이는 이음의 비탈을 더해 그보다 작게 본다.
+    const MEETS: f64 = 0.15;
+    const LEVEL: f64 = 0.1;
+    // 궤간보다 가까운 채로 한 칸을 함께 가면 두 벌이다.
+    const DOUBLE: f64 = 1.;
+    let mut failed = vec![];
+    for (key, c, ground) in at_suwon() {
+        let map = c.map();
+        let own = map.stations.iter().find(|s| s.stop.code == "P155").unwrap().d;
+        // 선로를 짓는 줄기의 선형.
+        let (home, _) = under(&map, own - 500.).unwrap_or((&*map, own - 500.));
+        let suwon = home.stations.iter().find(|s| s.stop.code == "P155").unwrap();
+        let st = suwon.d;
+        let cells: std::collections::HashSet<(i32, i32)> = (0..12)
+            .map(|k| home.frame(st - 750. + f64::from(k) * 50.))
+            .flat_map(|p| (-1..=1).flat_map(move |i| (-1..=1).map(move |j| ((p.x / 250.).floor() as i32 + i, (p.z / 250.).floor() as i32 + j))))
+            .collect();
+        // 두 끝이 모두 한 본선 위인 조각. 끝마다 줄기의 거리, 좌우 거리, 레일의 높이를 적는다.
+        let end = |x: f64, y: f64, z: f64| {
+            let (d, q) = cross_section(home, x, z, st - 450.);
+            (d, q, y + 0.593 - home.frame(d).y)
+        };
+        let mut rows = vec![];
+        for t in cells.into_iter().flat_map(|cell| ground.background_tracks(cell)) {
+            let ends = [end(t.x, t.y, t.z), end(t.u, t.h, t.v)];
+            let on = |down: bool| ends.iter().all(|(d, q, _)| (-720. ..-210.).contains(&(d - st)) && suwon_main(home, suwon, *d, down).is_some_and(|x| (x - q).abs() < 0.8));
+            if on(true) || on(false) {
+                rows.push(ends);
+            }
+        }
+        rows.sort_by(|p, q| p.partial_cmp(q).unwrap());
+        rows.dedup();
+        let away = |d: f64, q: f64| road_axes(home, d, true).into_iter().map(|x| (x - q).abs()).fold(f64::INFINITY, f64::min);
+        for (i, ends) in rows.iter().enumerate() {
+            let [(a, p, _), (b, q, _)] = *ends;
+            if [(a, p), ((a + b) / 2., (p + q) / 2.), (b, q)].into_iter().all(|(d, x)| away(d, x) < DOUBLE) {
+                failed.push(format!("{key} {:+.0}~{:+.0} m: 장면의 선로와 겹침", a - st, b - st));
+            }
+            for (d, x, y) in *ends {
+                let next = rows.iter().enumerate().any(|(j, r)| j != i && r.iter().any(|(e, z, _)| (e - d).hypot(z - x) < MEETS));
+                // 남쪽은 구내의 조각이 이어받는다.
+                if next || d - st > -240. {
+                    continue;
+                }
+                let gap = [-1., 0., 1.].into_iter().map(|u| away(d + u, x)).fold(f64::INFINITY, f64::min);
+                if gap > MEETS || y.abs() > LEVEL {
+                    failed.push(format!("{key} {:+.1} m: 옆으로 {gap:.2} m, 위로 {y:.2} m 떨어져 끝남", d - st));
+                }
+            }
+        }
+        println!("{key}: 본선의 조각 {}칸", rows.len());
+        assert!(rows.len() > 20, "{key}: 견줄 칸이 없다({})", rows.len());
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
 /// 수원의 북쪽에서 간선열차가 달리는 두 본선 밑에 레일이 그려져 있는가. 열차는 본선의 중심선을 따르고 레일은 줄기의
-/// 옆 선로와 지도의 측선이 나누어 그리므로, 어느 쪽도 그리지 않는 틈이 남을 수 있다.
+/// 옆 선로와 이음, 지도의 측선이 나누어 그리므로, 어느 쪽도 그리지 않는 틈이 남을 수 있다. 완행과 서울 급행의 두 방향에서 본다.
 #[test]
 fn the_mains_north_of_suwon_have_rails() {
     let kit = Surfaces::open();
+    // 앱에서는 거리의 나무가 올리는 재질이다. 없으면 풀을 심는 노선에서 멈춘다.
+    kit.set("Seoul foliage", seoul_port::material::Material::standard());
     let (mut found, mut seen) = (vec![], 0);
-    for dir in [1., -1.] {
-        let (c, _ground) = land("K1S", dir);
+    for (key, c, ground) in at_suwon() {
         let st = c.stations.iter().find(|s| s.stop.code == "P155").unwrap();
         let mut parts: Option<(f64, Stretch)> = None;
         for k in 0..78 {
@@ -491,13 +562,15 @@ fn the_mains_north_of_suwon_have_rails() {
             for down in [true, false] {
                 seen += 1;
                 let Some(x) = suwon_main(&c, st, d, down) else {
-                    found.push(format!("{dir:+} {t:+.0} m 하행 {down}: 자리 없음"));
+                    found.push(format!("{key} {t:+.0} m 하행 {down}: 자리 없음"));
                     continue;
                 };
                 let near = [-0.751, 0.751].into_iter().filter(|q| heads.iter().any(|[l, r]| l[0] < x + q + 0.1 && r[0] > x + q - 0.1)).count();
-                if near < 2 {
+                // 줄기가 그리지 않는 데서는 지도의 측선이 같은 한도 안에 있어야 한다.
+                let p = c.place(d, x * c.layout_sign(d), 0.);
+                if near < 2 && !ground.siding_drawn([p.x, p.z], [p.y - 0.7, p.y + 0.7], 0.1) {
                     let around: Vec<String> = part.rails(d).iter().filter(|r| (r[0] - x).abs() < 4.).map(|r| format!("{:.2}", r[0] - x)).collect();
-                    found.push(format!("{dir:+} {t:+.0} m 하행 {down}: 본선 {x:.2}, 대피선 {:.2}/{:.2}, 간격 {:.2}, 둘레의 레일 {around:?}", siding_at(&c, d), far_siding_at(&c, d), gap_at(&c, d)));
+                    found.push(format!("{key} {t:+.0} m 하행 {down}: 본선 {x:.2}, 대피선 {:.2}/{:.2}, 간격 {:.2}, 둘레의 레일 {around:?}", siding_at(&c, d), far_siding_at(&c, d), gap_at(&c, d)));
                 }
             }
         }

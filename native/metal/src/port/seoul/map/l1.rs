@@ -27,6 +27,7 @@ use crate::seoul::rail_map::{GYEONGBU_ENDS, beside_line_one, road_points};
 use crate::seoul::service::Run;
 use crate::seoul::trunk::{REFUGE, TAPER, beside_view};
 use crate::seoul::daebang_profile::{NORTH, SOUTH, UNDERPASS_LEVEL};
+use crate::warp::own_share;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -2388,6 +2389,21 @@ fn down_to_seoul(c: &Course, d: f64, table: f64) -> f64 {
     }
     mix(table, x, w)
 }
+/// 수원 북쪽에서 급행의 하행과 상행이 본선을 떠나 3번과 8번으로 갈라지기 시작하는 자리. 역에서 하행으로 잰다. 지도의 분기점은
+/// 상행이 -619~-615 m(OSM 495578246)이고, 그 앞의 곡선은 추정이다.
+pub const SUWON_FORKS: Pair = [-480., -638.];
+/// 갈라지기 전에는 본선 위에 있고, 갈라진 뒤에는 제 중심선으로 간다. 8번의 중심선은 갈라지기 150 m 앞부터 본선에서 0.14~0.62 m
+/// 벗어나 있는데, 지도의 상행(OSM 770798672)은 본선의 중심선과 0.07 m 안에서 같다.
+fn from_the_main(past: f64, i: usize, main: f64, own: f64) -> f64 {
+    /// 8번이 본선을 떠나는 곡선의 반지름.
+    const RADIUS: f64 = 400.;
+    let to = [[-480., -440.], [-615., -580.]][i];
+    if past >= to[1] {
+        return own;
+    }
+    let out = if i == 1 { js::pow(js::max(0., past - SUWON_FORKS[1]), 2.) / (2. * RADIUS) } else { 0. };
+    mix(main + out, own, smoothstep(to[0], to[1], past))
+}
 /// 네 선로 구간의 가운데 하행, 가운데 상행, 완행 상행.
 pub fn four(c: &Course, d: f64) -> Option<[f64; 3]> {
     struct Four(Vec<Row<3>>);
@@ -2419,7 +2435,7 @@ pub fn four(c: &Course, d: f64) -> Option<[f64; 3]> {
     let out = std::array::from_fn(|i| {
         let main = on_centre(c, d, own[i], row[i]);
         let own = |i: usize| mix(on_centre(c, d, SUWON_FAST[i], row[i]), row[i], if i == 0 { bent } else { 0. });
-        if i < 2 && w < 1. { mix(own(i), main, w) } else { main }
+        if i < 2 && w < 1. { mix(from_the_main(past, i, main, own(i)), main, w) } else { main }
     });
     Some(if c.nearest(d).stop.code == "P169" { together(out) } else { out })
 }
@@ -2488,9 +2504,17 @@ pub fn own_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     let loops = if trunk { [None; 2] } else { super::pairs::loops(c, d) };
     let other = [[gap, gap + by[2]], [0.; 2]];
     let beside = |side: usize, by: f64, main: [f64; 2]| loops[side].map_or(by, |own| super::pairs::aside_early(laid[side], main, Some(super::pairs::clear(own, laid[side], other[side]))));
+    // 수원의 승강장 끝에서는 배치의 8번이 7번에서 1.1 m라, `Warp`가 8번을 7번과 조금 함께 옮겨 제 중심선에서 0.09 m 벗어났다.
+    // 7번은 옮기지 않으므로 그 몫만큼 더 옮겨 둔다.
+    let seventh = suwon_yard(c, d).map(|yard| yard[3]).filter(|q| laid[1] > *q);
+    let whole = |by: f64| {
+        let share = seventh.map_or(1., |q| own_share(laid[1] - q, laid[1] + by - q));
+        // 두 선로가 한 선로로 모이는 데서는 함께 옮기는 것이 맞다.
+        by / mix(1., share, smoothstep(0.5, 0.8, share))
+    };
     let inner = [
         (near, laid[0], beside(0, by[0] * part(near), [0.; 2])),
-        (far, laid[1], beside(1, mix(by[2], by[1], part(far)), [gap, by[2]])),
+        (far, laid[1], whole(beside(1, mix(by[2], by[1], part(far)), [gap, by[2]]))),
     ];
     let inner = inner.into_iter().filter(|(away, ..)| *away > 0.5).map(|(_, x, by)| [x, x + by]);
     let up = (gap > 0.5).then_some([gap, gap + by[2]]);

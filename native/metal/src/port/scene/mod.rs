@@ -269,6 +269,7 @@ pub mod street_trees;
 pub mod street_walkers;
 pub mod streams;
 pub mod subway_entrances;
+mod suwon_mains;
 pub mod teal_overpass;
 pub mod terminal_markers;
 pub mod track_boards;

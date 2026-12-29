@@ -5,6 +5,7 @@ use super::geometry::{Batch, P, P3, PI, ProfilePoint, Sweep, WHITE, random};
 use super::open_station::Apron;
 use super::platform_finish::{BLOCK_PAVING, OPEN_PAVING, ROOF_DECK};
 use super::seoul_facades::{FOLIAGE, tree};
+use super::suwon_mains;
 use super::way::{far_siding_at, gap_at, siding_at};
 use crate::seoul::map::l1::{mains_to_suwon, open_roads, suwon_mains, suwon_yard};
 use crate::course::{Course, Frame, Platform};
@@ -409,7 +410,8 @@ pub fn on_suwon_siding(x: f64, z: f64) -> bool {
     })
 }
 /// 수원 북쪽에서 급행의 안쪽 선로와 갈라져 나란히 달리는 경부 본선의 조각인가. 둘은 4~5.8 m 떨어져 있어 보통의 여유로는 가려지는데, 줄기는
-/// 급행의 선로만 그려 간선열차 밑의 레일이 상행에서 220 m, 하행에서 50 m쯤 비었다.
+/// 급행의 선로만 그려 간선열차 밑의 레일이 상행에서 220 m, 하행에서 50 m쯤 비었다. 갈라지는 자리부터 본선의 첫 칸까지는
+/// 이음이 그리므로(suwon_mains.rs) 거기서 시작한다. 그보다 북쪽의 조각을 남기면 서울 급행의 장면에서 레일이 두 벌이 된다.
 pub fn on_suwon_main(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
     /// 본선의 하행과 상행이 지나는 점.
     struct Mains([Vec<[f64; 2]>; 2]);
@@ -423,7 +425,7 @@ pub fn on_suwon_main(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
             let p = c.place(d, mains_to_suwon(c, d)?[road] * c.layout_sign(d), 0.);
             Some([p.x, p.z])
         };
-        Mains([0, 1].map(|road| js::through(-640., -300., 10.).filter_map(|t| place(t, road)).collect()))
+        Mains([0, 1].map(|road| js::upto(suwon_mains::FROM[road], -291., 10.).chain([-291.]).filter_map(|t| place(t, road)).collect()))
     };
     let on = |road: &[[f64; 2]], x: f64, z: f64| {
         road.windows(2).any(|w| {
@@ -435,6 +437,31 @@ pub fn on_suwon_main(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
     };
     c.memo.peek(make).0.iter().any(|road| [0., 0.5, 1.].into_iter().all(|t| on(road, x + (u - x) * t, z + (v - z) * t)))
 }
+/// 수원 북쪽에서 두 본선의 조각을 중심선에 옮긴다. 지도의 하행은 -400~-305 m에서만 중심선과 0.62 m까지 다른데, 두 본선의 간격도
+/// 거기서만 4.7 m에서 5.4 m로 부푼다. 중심선의 간격은 4.55~4.8 m로 고르고, 간선열차도 중심선을 달린다. 한 끝만 본선에 닿는
+/// 조각은 그 끝만 따라 옮긴다. 구내의 표가 시작하는 데부터는 지도의 자리 그대로다.
+fn onto_suwon_mains(c: &Course, row: [f64; 4], at: &Spot) -> Option<([f64; 4], bool)> {
+    /// 한 선로로 볼 옆 거리.
+    const SAME: f64 = 0.8;
+    if WEB_LOOK || !c.line.shared || at.st.stop.code != "P155" || !(-600. ..-150.).contains(&at.t) {
+        return None;
+    }
+    let end = |x: f64, z: f64| {
+        let e = locate(c, x, z)?;
+        [true, false].into_iter().find_map(|down| {
+            let p = c.place(e.d, suwon_main(c, e.st, e.d, down)? * c.layout_sign(e.d), 0.);
+            let to = if on_the_map(c, e.st, e.d).is_none() { [p.x, p.z] } else { [x, z] };
+            (js::hypot(&[p.x - x, p.z - z]) < SAME).then_some((down, to))
+        })
+    };
+    let (a, b) = (end(row[0], row[1]), end(row[2], row[3]));
+    let ([x, z], [u, v]) = (a.map_or([row[0], row[1]], |a| a.1), b.map_or([row[2], row[3]], |b| b.1));
+    match (a, b) {
+        (Some(a), Some(b)) if a.0 == b.0 => Some(([x, z, u, v], true)),
+        (None, None) => None,
+        _ => (at.t < FIRST).then_some(([x, z, u, v], false)),
+    }
+}
 /// A mapped side track between the Line 1 roads, and whether it is one of the
 /// Gyeongbu roads. These stay and the rest give way to the modelled sidings.
 pub fn wide_row(c: &Course, row: [f64; 4]) -> Option<([f64; 4], bool)> {
@@ -443,6 +470,9 @@ pub fn wide_row(c: &Course, row: [f64; 4]) -> Option<([f64; 4], bool)> {
         return four_row(c, row, plan, &at);
     }
     let plan = at.plan?;
+    if let Some(main) = onto_suwon_mains(c, row, &at) {
+        return Some(main);
+    }
     if at.st.stop.code == "P168" && (on_dujeong_middle(row) || on_path(&DUJEONG_LEAVING, row) || on_path(&DUJEONG_STRAIGHT, row)) {
         return Some((row, true));
     }

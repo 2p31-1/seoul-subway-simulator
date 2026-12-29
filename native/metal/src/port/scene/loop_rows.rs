@@ -1,6 +1,7 @@
 //! 장면이 스스로 그리는 부본선(대피선, 수원 남쪽의 바깥 본선) 위에 놓인 지도의 조각을 찾는다.
 //! 지도와 다듬은 선형은 1 m쯤 어긋나므로, 그대로 두면 한 선로가 두 벌로 보인다.
 use super::way::{far_siding_at, side_roads, siding_at};
+use super::yard_joins::join_offset;
 use crate::course::Course;
 use crate::js;
 use crate::lines::mix;
@@ -45,6 +46,7 @@ fn loops(c: &Course) -> Loops {
         let mut add = |p: [f64; 4]| cells.entry(cell(p[0], p[1])).or_default().push(p);
         replaced(o, &mut add);
         passed(o, &mut add);
+        led(o, &mut add);
     }
     Loops(cells)
 }
@@ -87,6 +89,20 @@ fn passed(o: &Course, add: &mut dyn FnMut([f64; 4])) {
         for k in [0, 1] {
             let p = o.place(d, here[k] * o.layout_sign(d), 0.);
             let turn = (ahead[k] - behind[k]) / 2. * o.layout_sign(d);
+            let long = js::hypot(&[1., turn]);
+            add([p.x, p.z, (p.dx - p.dz * turn) / long, (p.dz + p.dx * turn) / long]);
+        }
+    }
+}
+
+/// 수원 북쪽에서 본선이 급행의 선로와 갈라지는 두 이음도 줄기가 그린다.
+fn led(o: &Course, add: &mut dyn FnMut([f64; 4])) {
+    for join in super::suwon_mains::leads(o) {
+        let [from, to] = [join.points[0][0], join.points[join.points.len() - 1][0]];
+        for d in js::through(from, to, STEP) {
+            let at = |d: f64| join_offset(join, d);
+            let p = o.place(d, at(d) * o.layout_sign(d), 0.);
+            let turn = (at(d + 1.) - at(d - 1.)) / 2. * o.layout_sign(d);
             let long = js::hypot(&[1., turn]);
             add([p.x, p.z, (p.dx - p.dz * turn) / long, (p.dz + p.dx * turn) / long]);
         }
