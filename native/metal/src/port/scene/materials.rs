@@ -47,6 +47,22 @@ pub fn turning(choice: Option<LightMode>, time: f64) -> Option<Turn> {
 pub fn by_light(turn: Option<Turn>, day: LightMode, value: impl Fn(LightMode) -> f64) -> f64 {
     turn.map_or_else(|| value(day), |t| mix(value(t.from), value(t.to), t.share))
 }
+/// 해가 이 높이(도)에 있을 때 저녁의 빛에 남은 낮의 몫. 낮과 섞기 시작하는 6.5도에서 1이고, 밤과 섞기 시작하는 -4.5도에서
+/// 0이라 밤은 전과 같다. 눈에 보이는 밝기가 고르게 줄도록 굽혔다(추정). 재질을 프레임마다 고치지 않게 계단으로 준다.
+pub fn daylight_left(height: f64) -> f64 {
+    if WEB_LOOK {
+        return 0.;
+    }
+    let (low, high) = (NIGHT + TURNING, EVENING + TURNING);
+    (js::pow(((height - low) / (high - low)).clamp(0., 1.), 1.2) * 512.).round() / 512.
+}
+/// `by_light`와 같되, 저녁의 값에 낮의 값을 `left`만큼 남긴다.
+pub fn by_sun(turn: Option<Turn>, day: LightMode, left: f64, value: impl Fn(LightMode) -> f64) -> f64 {
+    by_light(turn, day, |mode| match mode {
+        LightMode::Dusk if left > 0. => mix(value(mode), value(LightMode::Day), left),
+        _ => value(mode),
+    })
+}
 /// `lightingMode`: `choice` is None for 'real'. `time` is in milliseconds.
 pub fn lighting_mode(choice: Option<LightMode>, time: f64) -> LightMode {
     if let Some(choice) = choice {
@@ -499,5 +515,32 @@ mod daylight {
         let dusk = 1781449200000. + (19. * 60. + 15.) * 60000.;
         assert!(turning(None, dusk).is_some());
         assert_eq!(turning(Some(LightMode::Dusk), dusk), None);
+    }
+
+    /// 낮의 몫은 6.5도에서 -4.5도까지 튀지 않고 줄고, 그 밖에서는 바뀌지 않는다. 낮과 밤의 값에는 닿지 않는다.
+    #[test]
+    fn the_day_lingers_into_the_evening() {
+        if WEB_LOOK {
+            return;
+        }
+        for (height, want) in [(60., 1.), (6.5, 1.), (-4.5, 0.), (-5., 0.), (-40., 0.)] {
+            assert!(js::abs(daylight_left(height) - want) < 1e-9, "{height}");
+        }
+        let mut last = daylight_left(6.5);
+        for k in 1..=1100 {
+            let now = daylight_left(6.5 - 0.01 * f64::from(k));
+            assert!(now <= last && last - now < 0.004, "{k}: {last} {now}");
+            last = now;
+        }
+        assert!(daylight_left(5.) > 0.75 && daylight_left(-3.) < 0.15);
+        let value = |m| match m {
+            LightMode::Day => 1.,
+            LightMode::Dusk => 0.4,
+            LightMode::Night => 0.1,
+        };
+        for (mode, want) in [(LightMode::Day, 1.), (LightMode::Dusk, 0.7), (LightMode::Night, 0.1)] {
+            assert!(js::abs(by_sun(None, mode, 0.5, value) - want) < 1e-9, "{mode:?}");
+            assert!(js::abs(by_sun(None, mode, 0., value) - value(mode)) < 1e-9, "{mode:?}");
+        }
     }
 }

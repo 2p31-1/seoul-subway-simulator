@@ -70,9 +70,9 @@ pub fn evening(mode: LightMode) -> f64 {
         LightMode::Dusk => 0.48,
     }
 }
-/// 넘어가는 동안의 `evening`.
+/// 넘어가는 동안과 저녁의 `evening`. 같은 값은 다시 쓰지 않는다.
 pub fn dim(kit: &Surfaces, evening: f64) {
-    if kit.has(BLOCKS) {
+    if kit.has(BLOCKS) && !kit.material(BLOCKS).params.contains(&("evening", evening.into())) {
         kit.edit(BLOCKS, false, |m| m.set_param("evening", evening));
     }
 }

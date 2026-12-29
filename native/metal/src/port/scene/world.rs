@@ -63,7 +63,7 @@ use super::points::{self, TongueMotion};
 use super::land::{Land, Surface};
 use super::distant_city;
 use super::far_corridor::{CORRIDOR, corridor_level, corridor_light};
-use super::materials::{LightMode, Turn, by_light, lighting_mode, sun_height, turning};
+use super::materials::{LightMode, Turn, by_light, by_sun, daylight_left, lighting_mode, sun_height, turning};
 use super::riverbus::RiverBus;
 use super::platform_finish::CANOPY_LAMP;
 use super::rail_signals::places;
@@ -205,7 +205,7 @@ pub struct RailWorld {
     sun: f64,
     /// 낮과 저녁, 저녁과 밤 사이를 넘어가는 동안만 있다.
     turn: Option<Turn>,
-    /// 먼 시가지에 지난번 쓴 밝기가 넘어가는 동안의 것이다.
+    /// 먼 시가지에 지난번 쓴 밝기가 넘어가는 동안이나 낮이 남은 저녁의 것이다.
     turned: bool,
     disaster: Option<Disaster>,
     net: Arc<Network>,
@@ -744,13 +744,14 @@ impl RailWorld {
         // A station ahead may add the daylit surface at any moment.
         airport_light(&self.kit, self.day);
     }
-    /// 조명을 받지 않아 제 밝기를 갖는 먼 건물과 길, 젖은 길에 비친 하늘. 넘어가는 동안과 그 바로 뒤에만 쓴다.
-    fn turn_far(&mut self, rain: f64) {
-        let before = std::mem::replace(&mut self.turned, self.turn.is_some());
-        if !before && self.turn.is_none() {
+    /// 조명을 받지 않아 제 밝기를 갖는 먼 건물과 길, 젖은 길에 비친 하늘. 넘어가는 동안과 낮이 `left`만큼
+    /// 남은 저녁, 그 바로 뒤에만 쓴다.
+    fn turn_far(&mut self, rain: f64, left: f64) {
+        let before = std::mem::replace(&mut self.turned, self.turn.is_some() || left > 0.);
+        if !before && !self.turned {
             return;
         }
-        let level = |value: fn(LightMode) -> f64| by_light(self.turn, self.day, value);
+        let level = |value: fn(LightMode) -> f64| by_sun(self.turn, self.day, left, value);
         distant_city::dim(&self.kit, level(distant_city::evening));
         if self.kit.has(CORRIDOR) {
             corridor_light(&self.kit, level(corridor_level));
@@ -1006,8 +1007,6 @@ impl RailWorld {
                 sink.set_draw_visible(self.water, i, now);
             }
         }
-        self.rivers.light(&self.kit, sim.elapsed, self.day, self.turn, prefs.weather);
-        self.turn_far(rain);
 
         // The first station with trains of another line takes seconds to work out.
         if self.loaded && d + PREPARED / 2. > self.prepared.0 && self.prepared.1.as_ref().is_none_or(|t| t.is_finished()) {
@@ -1106,7 +1105,7 @@ impl RailWorld {
     /// jump. The lamp shows in the windscreen where it is dark outside, and little at a lit platform.
     fn light_cab(&mut self, lamp: bool, now: f64, settle: bool) {
         let [daylight, bulb, then] = self.cab_light;
-        let sky = by_light(self.turn, self.day, |day| self.lighting.cab(day, self.view.eye.position));
+        let sky = by_sun(self.turn, self.day, self.lighting.left, |day| self.lighting.cab(day, self.view.eye.position));
         let to = [sky, f64::from(lamp)];
         let step = |tau: f64| if settle { 1. } else { 1. - (-(now - then).clamp(0., 250.) / tau).exp() };
         let daylight = daylight + (to[0] - daylight) * step(350.);
@@ -1173,10 +1172,15 @@ impl RailWorld {
         let lamps = Switches { headlight: sim.headlight && lit, foglight: sim.foglight && lit };
         let turn = self.turn;
         let day = turn.map_or(self.day, |t| t.from);
-        let hour = |day| lights(c, &self.portals, &self.view, &motion, lamps, self.player.body.floor, day);
+        let left = daylight_left(self.sun);
+        let hour = |day| lights(c, &self.portals, &self.view, &motion, lamps, self.player.body.floor, day, left);
         // 넘어가는 동안은 두 때의 빛을 따로 정해 마지막에 섞는다.
         let mut later = turn.map(|t| (t, hour(t.to)));
         self.lighting = hour(day);
+        // 굴속에서는 0이다. 밝은 굴 밖의 재질도 빛과 같은 몫을 쓴다.
+        let left = later.as_ref().map_or(self.lighting.left, |(_, to)| js::max(self.lighting.left, to.left));
+        self.rivers.light(&self.kit, sim.elapsed, self.day, turn, left, prefs.weather);
+        self.turn_far(super::weather::rain(prefs), left);
         if let (Some(color), Some((t, to))) = (&mut self.lighting.glazing, &later)
             && let Some(last) = to.glazing
         {
@@ -1190,7 +1194,7 @@ impl RailWorld {
             }
         }
         if self.kit.has(CANOPY_LAMP) {
-            let tube = by_light(turn, self.day, |day| match day {
+            let tube = by_sun(turn, self.day, left, |day| match day {
                 LightMode::Night => 3.6,
                 LightMode::Dusk => 2.4,
                 LightMode::Day => 0.62,
@@ -1203,7 +1207,7 @@ impl RailWorld {
             }
         }
         if self.kit.has(WINDOW_GLARE) {
-            let glare = by_light(turn, self.day, |day| match day {
+            let glare = by_sun(turn, self.day, left, |day| match day {
                 LightMode::Night => 0.012,
                 LightMode::Dusk => 0.34,
                 LightMode::Day => 1.5,
@@ -1220,7 +1224,7 @@ impl RailWorld {
             if let Some((_, to)) = &mut later {
                 disaster.light(to);
             }
-            let day = by_light(turn, self.day, |day| match day {
+            let day = by_sun(turn, self.day, left, |day| match day {
                 LightMode::Night => 0.12,
                 LightMode::Dusk => 0.42,
                 LightMode::Day => 1.,
@@ -1240,8 +1244,11 @@ impl RailWorld {
         let sun = self.sun;
         let finish = |weather: &mut WeatherEffects, light: &mut Lighting, day: LightMode| {
             weather.update(&WeatherFrame { day, ..frame }, light);
-            if day == LightMode::Dusk && !low && !WEB_LOOK {
-                light.lower_sun(sun);
+            if day == LightMode::Dusk && !WEB_LOOK {
+                light.keep_day();
+                if !low {
+                    light.lower_sun(sun);
+                }
             }
         };
         finish(&mut self.weather, &mut self.lighting, day);

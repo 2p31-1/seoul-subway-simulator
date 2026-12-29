@@ -209,6 +209,8 @@ pub struct Lighting {
     pub probe_intensity: f64,
     pub reflection_yaw: f64,
     pub exposure: f64,
+    /// 저녁의 빛에 남은 낮의 몫. 지붕 없는 곳에서만 있다.
+    pub left: f64,
     pub daylight: f64,
     /// How far the picture takes the contrast of a camera out of doors.
     pub contrast: f64,
@@ -281,8 +283,9 @@ pub struct Lamps {
 }
 
 /// `lights` up to the weather, which the caller applies next, followed by
-/// [`Lighting::reflect_station`].
-pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: Lamps, floor: f64, day: LightMode) -> Lighting {
+/// [`Lighting::reflect_station`]. `left`는 `daylight_left`이고 저녁에만 쓴다.
+#[allow(clippy::too_many_arguments)]
+pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: Lamps, floor: f64, day: LightMode, left: f64) -> Lighting {
     let palette = &*PALETTE;
     let seoul = c.line.code.starts_with('K');
     let head = sim.position + c.half_train;
@@ -375,9 +378,14 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     } else {
         Backdrop::Dark
     };
-    let mut backdrop_intensity = pick(0.022, 0.72, 0.64) * sky;
     let surface = seoul && (!underground || open > 0.5);
     let surface = seoul && !underground && closed < 0.5;
+    // 저녁의 값을 해의 높이만큼 낮의 값 쪽에 둔다. 굴속과 역 안에서는 0이라 전과 같고, 굴 어귀에서는
+    // `lower_sun`처럼 밖으로 나오며 서서히 는다.
+    let left = if dusk && surface && !WEB_LOOK { left * smoothstep(0.55, 1., outside) } else { 0. };
+    let pick = |at_night: f64, at_dusk: f64, by_day: f64| pick(at_night, mix(at_dusk, by_day, left), by_day);
+    let sun = pick(0.028, 0.42, 1.);
+    let mut backdrop_intensity = pick(0.022, 0.72, 0.64) * sky;
     let reflection = match day {
         LightMode::Dusk if surface && !WEB_LOOK => Reflection::Dusk,
         LightMode::Day | LightMode::Dusk if surface => Reflection::Day,
@@ -404,7 +412,8 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     // fifth less of its light than from the higher sun of the web. Part of that comes back from
     // the sun and part from the sky. 287 frames filmed from the fronts of trains by day have
     // medians of 47, 117 and 183 at a tenth, half and three quarters; this gave 39, 108 and 172.
-    let (high, wide) = if surface && day == LightMode::Day && !WEB_LOOK { (1.12, 1.16) } else { (1., 1.) };
+    let (high, wide) =
+        if surface && day == LightMode::Day && !WEB_LOOK { (1.12, 1.16) } else { (mix(1., 1.12, left), mix(1., 1.16, left)) };
     let ambient = Ambient {
         sky: palette.sky_light,
         ground: *palette.ground_light.clone().lerp(palette.pale_floor, js::max(fittings, room)).multiply_scalar(1. - returned),
@@ -590,6 +599,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         reflection_yaw: if surface { 0. } else { pt.yaw + PI * 0.25 },
         probe_intensity: 0.,
         exposure: mix(mix(0.94 - 0.17 * station, pick(1.01, 0.81, 0.57), outside), 0.77, room),
+        left,
         daylight: if seoul { outside } else { 0. },
         contrast: if seoul && !WEB_LOOK { pick(0., 0.5, 1.) * outside * (1. - room) } else { 0. },
         outside,
@@ -670,6 +680,19 @@ fn low_light(h: f64) -> [f64; 3] {
 }
 
 impl Lighting {
+    /// 낮에서 이어지는 저녁의 세기를 해가 진 하늘의 그림에 맞춘다. 하늘과 비치는 하늘은 낮과 같은 밝기로 두고, 그 그림이
+    /// 낮의 것보다 땅에 덜 주는 빛은 하늘빛으로 돌려준다. 날씨까지 정한 뒤, `lower_sun` 앞에 부른다.
+    pub fn keep_day(&mut self) {
+        if self.left <= 0. || self.reflection != Reflection::Dusk {
+            return;
+        }
+        let same = sky_level(Backdrop::Day) / sky_level(Backdrop::Dusk);
+        let lost = PI * self.reflection_intensity * (glow_level(Reflection::Day) - same * glow_level(Reflection::Dusk));
+        let sky = self.ambient.sky;
+        self.ambient.intensity += self.left * lost / (0.2126 * sky.r + 0.7152 * sky.g + 0.0722 * sky.b);
+        self.reflection_intensity *= mix(1., same, self.left);
+        self.backdrop_intensity *= mix(1., same, self.left);
+    }
     /// 저녁의 햇빛을 낮은 데서 오게 하고, 해의 높이 `height`(도)만큼 약하고 붉게 한다. 날씨까지 정한 뒤에 부른다.
     /// 굴속과 역 안의 등은 그대로 두고, 굴 어귀에서는 밖으로 나오며 서서히 바뀐다.
     pub fn lower_sun(&mut self, height: f64) {
@@ -784,6 +807,7 @@ impl Lighting {
         self.fog.density = mix(self.fog.density, to.fog.density, share);
         self.backdrop_color.lerp(to.backdrop_color, share);
         self.exposure = mix(self.exposure, to.exposure, share);
+        self.left = js::max(self.left, to.left);
         self.contrast = mix(self.contrast, to.contrast, share);
 
         let (a, b) = (self.backdrop_intensity, to.backdrop_intensity);
@@ -825,7 +849,14 @@ pub fn probe_position(c: &Course, index: usize) -> Vector3 {
 
 #[cfg(test)]
 mod tests {
+    use super::super::view::{Body, Mode};
     use super::*;
+    use crate::geom::Quaternion;
+    use crate::scene::derailment::Pose;
+    use crate::scene::materials::daylight_left;
+    use crate::scene::weather::{WeatherEffects, WeatherFrame};
+    use crate::seoul::environment::Weather;
+    use crate::seoul::network::{Database, departure};
 
     /// 트인 곳의 맑은 저녁. 세기와 색은 `lights`의 저녁과 같다.
     fn evening() -> Lighting {
@@ -1028,6 +1059,92 @@ mod tests {
         let glow = city_night(1.).glow;
         for (now, set) in [(glow.r, CITY_GLOW.r), (glow.g, CITY_GLOW.g), (glow.b, CITY_GLOW.b)] {
             assert!(js::abs(now - set) < 1e-12, "{now} {set}");
+        }
+    }
+
+    /// 2호선의 `d`에서 `mode`로 본 맑은 때의 빛. 장면과 같은 차례로 정한다.
+    fn seen_from(c: &Course, d: f64, mode: Mode, day: LightMode, height: f64, left: f64) -> Lighting {
+        let body = Body {
+            cars: 10,
+            length: 20.,
+            width: 3.12,
+            height: 3.8,
+            floor: 1.1,
+            cab: Vector3::default(),
+            passenger: Vector3::default(),
+            last_doors: [0.; 2],
+            reach: [0.; 2],
+        };
+        let mut view = View::new(c, mode, 1.6);
+        view.coaches = vec![Pose { position: Vector3::default(), rotation: Quaternion::default() }; 10];
+        view.eye_distance = d;
+        let motion = Motion { position: d - c.half_train, ..Motion::default() };
+        let mut l = lights(c, &portals(c), &view, &motion, Lamps::default(), body.floor, day, left);
+        let frame =
+            WeatherFrame { course: c, view: &view, body: &body, speed: 0., doors: 0., weather: Weather::Clear, fall: 40., day };
+        WeatherEffects::default().update(&frame, &mut l);
+        if day == LightMode::Dusk {
+            l.keep_day();
+            l.lower_sun(height);
+        }
+        l
+    }
+    /// 땅과 하늘과 안개의 밝기에 노출을 곱한 값.
+    fn shown(l: &Lighting) -> [f64; 3] {
+        let bright = |c: Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+        let sun = l.sun.intensity * bright(l.sun.color) * toward(l)[1];
+        let ground = l.ambient.intensity * bright(l.ambient.sky) + sun + PI * l.reflection_intensity * glow_level(l.reflection);
+        [ground, l.backdrop_intensity * sky_level(l.backdrop), bright(l.fog.color)].map(|v| v * l.exposure)
+    }
+
+    /// 해가 6.5도에서 -4.5도로 내려가는 동안 땅이 낮에서 전의 저녁까지 끊기지 않고 어두워진다. 낮과 밤, 굴속은
+    /// 낮의 몫이 있어도 그대로다.
+    #[test]
+    fn the_evening_darkens_with_the_sun() {
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = departure(&db, "K2", 0, 1., None, None);
+        let c = Course::new(&plan.line, 1., &tracks);
+        let all = portals(&c);
+        // 굴 어귀와 역에서 먼 곳.
+        let place = |tunnel: bool| {
+            let clear = |d: &f64| {
+                c.tunnel(*d) == tunnel && all.iter().all(|p| js::abs(p.at - d) > 300.) && c.nearest(*d).away(*d) > 60.
+            };
+            (50..).map(|k| 10. * f64::from(k)).take_while(|d| *d < c.length - 500.).find(clear).unwrap()
+        };
+        let (open, deep) = (place(false), place(true));
+        let evening = |height: f64| shown(&seen_from(&c, open, Mode::Cab, LightMode::Dusk, height, daylight_left(height)));
+
+        let day = shown(&seen_from(&c, open, Mode::Cab, LightMode::Day, 7., 0.));
+        let start = evening(6.5);
+        assert!(start[0] > 0.8 * day[0] && start[0] < 1.05 * day[0], "{day:?} {start:?}");
+        assert!((1..3).all(|i| js::abs(start[i] - day[i]) < 0.05 * day[i]), "{day:?} {start:?}");
+        let mut last = start;
+        for k in 1..=110 {
+            let now = evening(6.5 - 0.1 * f64::from(k));
+            assert!(now[0] < last[0] + 1e-9 && last[0] - now[0] < 0.03 * last[0], "{k}: {last:?} {now:?}");
+            assert!((1..3).all(|i| js::abs(now[i] - last[i]) < 0.02 * last[i]), "{k}: {last:?} {now:?}");
+            last = now;
+        }
+        let old = shown(&seen_from(&c, open, Mode::Cab, LightMode::Dusk, -4.5, 0.));
+        assert!(old.iter().zip(last).all(|(a, b)| js::abs(a - b) < 1e-9), "{old:?} {last:?}");
+        assert!(evening(5.)[0] > 2. * old[0]);
+
+        for (d, mode, day) in [
+            (open, Mode::Cab, LightMode::Day),
+            (open, Mode::Cab, LightMode::Night),
+            (deep, Mode::Cab, LightMode::Dusk),
+            (deep, Mode::Passenger, LightMode::Dusk),
+        ] {
+            let [a, b] = [0., 0.8].map(|left| seen_from(&c, d, mode, day, 5., left));
+            let list = |l: &Lighting| {
+                let [ground, sky, fog] = shown(l);
+                [ground, sky, fog, l.exposure, l.contrast, l.sun.intensity, l.ambient.intensity, l.reflection_intensity, l.dots[1].intensity]
+            };
+            assert!(list(&a).iter().zip(list(&b)).all(|(a, b)| js::abs(a - b) < 1e-12) && b.left <= 0., "{mode:?} {day:?}");
         }
     }
 

@@ -457,7 +457,8 @@ pub fn road_sky(mode: LightMode) -> f64 {
 }
 pub fn wet_roads(kit: &Surfaces, rain: f64, sky: f64) {
     for key in [ASPHALT, PAINTED].into_iter().chain(super::town::SURFACES) {
-        if kit.has(key) {
+        // 같은 값은 다시 쓰지 않는다.
+        if kit.has(key) && !kit.material(key).params.contains(&("roadRain", v2(rain, sky).into())) {
             kit.edit(key, false, |m| m.set_param("roadRain", v2(rain, sky)));
         }
     }

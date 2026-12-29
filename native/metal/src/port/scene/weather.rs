@@ -12,6 +12,7 @@ use super::yeongjong::yeongjong_span;
 use crate::course::Course;
 use crate::js::{self, PI};
 use crate::drive::fall::Fall;
+use crate::lines::mix;
 use crate::material::{Mat, Surfaces, WEB_LOOK, mat};
 use crate::seoul::environment::Weather;
 use crate::geom::{Color, Quaternion, Vector3, Vector4, v3};
@@ -416,13 +417,24 @@ impl WeatherEffects {
         // The base illumination is restored each frame. Increase the
         // sky contribution in daylight, keeping the cab instruments emissive
         // and allowing the existing portal adaptation to finish gradually.
-        if day == LightMode::Day {
-            let open = ease(outside, 0.5, 1.);
+        // 저녁에는 남은 낮의 몫만큼만 한다.
+        let part = match day {
+            LightMode::Day => 1.,
+            LightMode::Dusk => light.left,
+            LightMode::Night => 0.,
+        };
+        if part > 0. {
+            let open = ease(outside, 0.5, 1.) * part;
             light.ambient.intensity *= 1. + 0.38 * open;
             light.sun.intensity *= 1. + 0.14 * open;
             light.reflection_intensity *= 1. + 0.21 * open;
             light.backdrop_intensity *= 1. + 0.9 * open;
-            if weather == Weather::Clear {
+            if weather == Weather::Clear && day == LightMode::Dusk {
+                // 노을의 색은 두고 밝기만 낮의 안개에 맞춘다.
+                let bright = |c: Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+                let more = bright(palette.haze) / bright(light.fog.color);
+                light.fog.color.multiply_scalar(mix(1., more, open));
+            } else if weather == Weather::Clear {
                 light.fog.color.lerp(palette.haze, open);
                 light.fog.density += open * js::max(0., 0.00104 - light.fog.density);
             }
@@ -433,7 +445,7 @@ impl WeatherEffects {
         let mood = &palette.moods[weather as usize - 1];
         let tint = match day {
             LightMode::Day => mood.day,
-            LightMode::Dusk => mood.dusk,
+            LightMode::Dusk => *mood.dusk.clone().lerp(mood.day, light.left),
             LightMode::Night => mood.night,
         };
         // The sky and the haze beyond a mouth are cloudy from inside as well.
@@ -499,7 +511,7 @@ impl WeatherEffects {
         }
         let shade = match day {
             LightMode::Night => 0.48,
-            LightMode::Dusk => 0.72,
+            LightMode::Dusk => mix(0.72, 1.4, light.left),
             LightMode::Day => 1.4,
         };
         let opening = if flying { Some(weather_opening(course, d)) } else { weather_reach::flakes(course, d) };

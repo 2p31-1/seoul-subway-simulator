@@ -181,11 +181,20 @@ impl Rivers {
     pub fn visible<'a>(&'a self, c: &'a Course, d: f64) -> impl Iterator<Item = bool> + 'a {
         self.sections.iter().map(move |s| s.level != HAN_LEVEL && c.within([s.a, s.b], d, 2160.))
     }
-    /// `phase` and `tint` of the shader.
-    pub fn light(&self, kit: &Surfaces, time: f64, mode: LightMode, turn: Option<Turn>, weather: Weather) {
-        let [mut tint, mut murky] = Self::tints(turn.map_or(mode, |t| t.from), weather);
+    /// `phase` and `tint` of the shader. `left`는 저녁에 남은 낮의 몫이다.
+    pub fn light(&self, kit: &Surfaces, time: f64, mode: LightMode, turn: Option<Turn>, left: f64, weather: Weather) {
+        let tints = |mode| {
+            let mut own = Self::tints(mode, weather);
+            if mode == LightMode::Dusk && left > 0. {
+                for (tint, day) in own.iter_mut().zip(Self::tints(LightMode::Day, weather)) {
+                    tint.lerp(day, left);
+                }
+            }
+            own
+        };
+        let [mut tint, mut murky] = tints(turn.map_or(mode, |t| t.from));
         if let Some(t) = turn {
-            let to = Self::tints(t.to, weather);
+            let to = tints(t.to);
             tint.lerp(to[0], t.share);
             murky.lerp(to[1], t.share);
         }

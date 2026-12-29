@@ -45,7 +45,10 @@ pub fn corridor_level(mode: LightMode) -> f64 {
     }
 }
 pub fn corridor_light(kit: &Surfaces, light: f64) {
-    kit.edit(CORRIDOR, false, |m| m.set_param("corridorLight", light));
+    // 같은 값은 다시 쓰지 않는다.
+    if !kit.has(CORRIDOR) || !kit.material(CORRIDOR).params.contains(&("corridorLight", light.into())) {
+        kit.edit(CORRIDOR, false, |m| m.set_param("corridorLight", light));
+    }
 }
 
 /// A point of a ribbon and the unit vector to its right.
