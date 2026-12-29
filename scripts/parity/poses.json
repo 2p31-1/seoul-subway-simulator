@@ -10178,6 +10178,11 @@
 {"id": "l54-cheonan-lower-mast", "route": "K1S", "dir": 1, "station": "천안", "offset": -400, "view": "free", "world": [15010.0, 46.5, 83260.0, 15001.5, 41.8, 83270.5], "fov": 50, "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "천안 북쪽(-628~-616 m)에서 문형의 오른쪽 기둥이 본선보다 낮은 측선의 레일 위에 서지 않는가. 앞 판의 그림에서 받침이 레일을 덮었음. 셈한 자리, 그려 보지 않음"},
 {"id": "l54-uijeongbu-crossover", "route": "K1", "dir": 1, "station": "의정부", "offset": 100, "view": "free", "world": [6064, 58, -18590, 6058, 47, -18625], "fov": 60, "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "의정부 남쪽(+411~+478 m)에서 비던 건넘선이 이어지는가. 셈한 자리, 높이는 어림, 그려 보지 않음"},
 {"id": "l54-gwangun-mangu", "route": "K1", "dir": 1, "station": "광운대", "offset": 600, "view": "free", "world": [7749, 36, -5502, 7758, 25, -5465], "fov": 60, "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "광운대 남쪽(+1009~+1047 m)에서 건넘선이 망우선에 붙는가. 셈한 자리, 높이는 어림, 그려 보지 않음"},
-{"id": "l54-dongducheon-sidings", "route": "K1", "dir": -1, "station": "동두천", "offset": -319, "view": "drone", "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "한 분기기로 모이는 두 측선이 모두 상행까지 이어지는가. 셈한 자리, 그려 보지 않음"}
+{"id": "l54-dongducheon-sidings", "route": "K1", "dir": -1, "station": "동두천", "offset": -319, "view": "drone", "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "한 분기기로 모이는 두 측선이 모두 상행까지 이어지는가. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-lean-cheonan", "route": "K1S", "dir": 1, "station": "천안", "offset": 40, "view": "drone", "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "상행 옆의 측선이 침목과 자갈이 겹치지 않고 양옆 선로 사이를 지나는가. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-lean-suwon", "route": "K1S", "dir": 1, "station": "수원", "offset": 390, "view": "drone", "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "본선 옆의 측선과 바깥 측선이 고르게 벌어지는가. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-lean-suwon-south", "route": "K1S", "dir": 1, "station": "수원", "offset": 645, "view": "drone", "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "옮겨진 이음(OSM 495578269)이 꺾여 보이지 않는가. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-lean-uijeongbu", "route": "K1", "dir": 1, "station": "의정부", "offset": 200, "view": "drone", "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "본선 옆의 측선이 물결치지 않고 이어지는가. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-narrow-geumcheon", "route": "K1S", "dir": 1, "station": "금천구청", "offset": -106, "view": "drone", "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "고치지 않은 자리. 2.5 m로 나란한 두 선로의 자갈이 겹쳐 보이는가. 그려 보지 않음"}
 ]
 }

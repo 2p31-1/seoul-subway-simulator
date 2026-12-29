@@ -903,6 +903,55 @@ fn the_sidings_right_beside_the_mains_are_drawn_once() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 본선의 중심선이 지도보다 측선 쪽으로 치우친 자리에서도 측선을 잇는 선로는 본선에서 떨어져 달리고, 두 끝은 그려진 측선에 닿는다.
+/// 지도의 마디를 그대로 지나 본선과 2.48 m, 3.01 m, 2.53 m, 3.12 m였다. 자리는 가장 가깝던 마디다.
+#[test]
+fn the_joins_beside_leaning_mains_keep_their_distance() {
+    use seoul_port::scene::yard_joins::join_offset;
+    use seoul_port::seoul::trunk::scenery;
+    const NODES: [(&str, &str, [f64; 2], f64); 4] = [
+        ("K1S", "천안 624255511", [14865.7, 83903.4], 3.4),
+        ("K1", "의정부 762165623", [6059.1, -18865.2], 3.3),
+        ("K1S", "수원 477092657", [2118.5, 33621.5], 3.1),
+        ("K1S", "수원 495578269", [2194., 33875.1], 3.4),
+    ];
+    const MEETS: f64 = 0.15;
+    let mut failed = vec![];
+    for (key, name, [x, z], least) in NODES {
+        for dir in [1., -1.] {
+            let (c, land) = land(key, dir);
+            // 땅과 이음은 두 방향이 함께 쓰는 선형의 것이다.
+            let c = scenery(&c).course;
+            let away = |d: &f64| (c.frame(*d).x - x).hypot(c.frame(*d).z - z);
+            let near = (0..).map(|i| f64::from(i) * 10.).take_while(|d| *d < c.length).min_by(|p, q| away(p).total_cmp(&away(q))).unwrap();
+            let (d, q) = cross_section(&c, x, z, near);
+            let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+            let cells: Vec<(i32, i32)> = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))).collect();
+            let ends = |p: &[[f64; 2]]| [p[0], p[p.len() - 1]];
+            let own = |p: &[[f64; 2]]| ends(p)[0][0] < d && d < ends(p)[1][0];
+            let mut joins = cells.iter().flat_map(|cell| land.joins(&c, *cell, near));
+            // 지도의 마디에서 바깥으로 1.1 m까지 옮겨진다.
+            let found = joins.find(|j| !j.merges && own(&j.points) && (join_offset(j, d) - q).abs() < 1.3);
+            let Some(join) = found else {
+                failed.push(format!("{name} {dir:+}: 이음이 없다 {:?}", land.why_cut(&c, x, z, near)));
+                continue;
+            };
+            let gap = road_axes(&c, d, false).into_iter().map(|r| (r - join_offset(&join, d)).abs()).fold(f64::INFINITY, f64::min);
+            let drawn = cells.iter().flat_map(|cell| land.background_tracks(*cell).into_iter().chain(land.siding_bridges(*cell)));
+            let drawn: Vec<[f64; 2]> = drawn.flat_map(|t| [[t.x, t.z], [t.u, t.v]]).collect();
+            let loose = ends(&join.points).map(|[d, x]| {
+                let p = c.place(d, x * c.layout_sign(d), 0.);
+                drawn.iter().map(|[x, z]| (p.x - x).hypot(p.z - z)).fold(f64::INFINITY, f64::min)
+            });
+            println!("{name} {dir:+}: 본선과 {gap:.2} m, 두 끝은 측선에서 {loose:.2?} m");
+            if gap < least || loose.into_iter().any(|m| m > MEETS) {
+                failed.push(format!("{name} {dir:+}: 본선과 {gap:.2} m, 두 끝은 측선에서 {loose:.2?} m"));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
 /// 금천구청의 하행 쪽 두 측선은 세 노선의 장면에서 모두 갈라지는 마디부터 본선에 붙는 분기기 앞까지 이어진다. 앞의 것은 남쪽 138 m에서
 /// 갑자기 시작했고, 광명셔틀의 장면에서는 두 측선 모두 남쪽 끝이 본선에 닿지 않았다. 뒤의 것은 두 측선이 갈라진 31 m가 비었다.
 #[test]

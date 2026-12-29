@@ -353,6 +353,48 @@ fn gentle([first, last]: [f64; 2], rail: &dyn Fn(f64) -> f64) -> bool {
     let step = (last - first) / steps;
     js::through(1., steps, 1.).all(|k| js::abs(rail(first + step * k) - rail(first + step * (k - 1.))) <= STEEP * step)
 }
+/// 본선이 지도보다 이음 쪽으로 치우친 자리에서 이음의 마디 `[d, x]`를 그만큼 바깥으로 옮긴 옆 자리. `road`는 이음의 `side` 반대쪽에 있는
+/// 본선이다. 본선은 곧은 선과 원으로 맞춘 중심선을 따르고 이음은 지도의 마디를 지나므로, 중심선이 지도에서 벗어난 데서는 둘이 다가간다.
+/// 천안의 상행은 지도보다 2.0 m 바깥이라 4.5 m 옆의 측선(OSM 624255511)과 2.5 m로 70 m를 달렸다. 지도의 두 선로가 본디 가까운
+/// 자리는 옮기지 않는다.
+fn off_leaning_road(c: &Course, map: &YardMap, [d, x]: [f64; 2], road: f64, side: f64) -> f64 {
+    /// 측선이 그려지기 시작하는 거리(seoul_land.rs `runs_beside`). 여기까지만 벌리므로 두 끝은 측선에 이어진 채 남는다.
+    const CONTACT: f64 = 3.55;
+    /// 중심선의 보통 오차는 두고, 이만큼부터 모두 되돌린다.
+    const LEAN: [f64; 2] = [0.2, 0.4];
+    /// 지도의 같은 본선으로 볼 거리.
+    const SAME: f64 = 2.5;
+    const REACH: f64 = 40.;
+    let gap = (x - road) * side;
+    if gap >= CONTACT {
+        return x;
+    }
+    let p = c.place(d, x * c.layout_sign(d), 0.);
+    let cells = |q: f64| ((q - REACH) / 250.).floor() as i32..=((q + REACH) / 250.).floor() as i32;
+    let rows = cells(p.x).flat_map(|i| cells(p.z).map(move |j| (i, j))).flat_map(|cell| map.rows(cell));
+    let rows = rows.filter(|r| js::hypot(&[(r[0] + r[2]) / 2. - p.x, (r[1] + r[3]) / 2. - p.z]) < REACH);
+    // 이 단면을 지나는 지도의 선로.
+    let across = rows.filter_map(|r| {
+        let (a, b) = (project(c, r[0], r[1], d), project(c, r[2], r[3], d));
+        ((a.d <= d) != (b.d <= d)).then(|| (r, mix(a.x, b.x, (d - a.d) / (b.d - a.d))))
+    });
+    let (mut main, mut next) = (f64::NAN, f64::INFINITY);
+    for (r, q) in across {
+        let out = (q - x) * side;
+        if out > 0.5 {
+            next = js::min(next, out);
+        } else if out < -1.7 && js::abs(q - road) < SAME && !side_way(r) && (main.is_nan() || js::abs(q - road) < js::abs(main - road)) {
+            main = q;
+        }
+    }
+    if main.is_nan() {
+        return x;
+    }
+    let lean = (road - main) * side;
+    // 바깥의 다음 선로에도 그보다 다가가지 않는다.
+    let by = js::min(js::min(lean * smoothstep(LEAN[0], LEAN[1], lean), CONTACT - gap), next - CONTACT);
+    x + side * js::max(by, 0.)
+}
 /// 조각의 한쪽 끝에서 지도를 따라, 본선에 붙는 자리나 다시 그려지는 자리까지 간다. `turned`면 그 끝에서 뒤로 갈라져
 /// 완행의 대피선으로 본선에 붙는 길만 찾는다.
 #[allow(clippy::too_many_arguments)]
@@ -471,6 +513,13 @@ fn trace(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, turned: 
     let on_map = points.len() - usize::from(merges);
     for p in points[..on_map].iter_mut().filter(|_| !WEB_LOOK) {
         p[1] = near_refuge(c, p[0], p[1]).unwrap_or(p[1]);
+    }
+    // 두 끝이 모두 측선에 이어지는 이음만 본다. 본선에 붙는 이음은 분기기라 가까운 것이 맞다.
+    if !WEB_LOOK && !merges && !between && c.line.shared && c.line.code.starts_with("K1") {
+        let last = points.len() - 1;
+        for p in points[..last].iter_mut().skip(1).filter(|p| near_refuge(c, p[0], p[1]).is_none()) {
+            p[1] = off_leaning_road(c, map, *p, road_by(p[0], p[1]), side);
+        }
     }
     match (merges && !between).then(|| onto_refuge(c, &points, side, heading, roads)).flatten() {
         Some(refuge) => points = refuge,
