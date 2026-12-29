@@ -41,6 +41,11 @@ use wgpu::{self as g, util::DeviceExt};
 /// 이식한 장면의 `Vertex`(44바이트)와 같다. 알파가 있는 정점색은 따로 둔다.
 const WOVEN: [(&str, usize, usize); 4] = [("position", 0, 3), ("normal", 3, 3), ("uv", 6, 2), ("color", 8, 3)];
 const WOVEN_STRIDE: usize = 11;
+/// 이미 그린 하늘에 다른 하늘을 더한다. 알파는 그대로 둔다.
+const ADDED: g::BlendState = g::BlendState {
+    color: g::BlendComponent { src_factor: g::BlendFactor::One, dst_factor: g::BlendFactor::One, operation: g::BlendOperation::Add },
+    alpha: g::BlendComponent { src_factor: g::BlendFactor::Zero, dst_factor: g::BlendFactor::One, operation: g::BlendOperation::Add },
+};
 
 /// 엮은 정점 버퍼의 배치.
 pub(super) struct Layout {
@@ -1359,6 +1364,13 @@ impl Renderer {
         self.probes.insert(p.id, p);
     }
 
+    /// 다 쓴 환경맵을 놓는다.
+    pub(super) fn drop_probe(&mut self, id: u32) {
+        self.environments.remove(&id);
+        self.binds.retain(|k, _| k.1 != 0 || k.2 != id as u64 + 1);
+        self.probes.remove(&id);
+    }
+
     /// 푼 파노라마를 배경 텍스처와 환경맵의 원본으로 둔다.
     pub(super) fn set_panorama(&mut self, id: u32, pixels: &texture::Pixels) {
         let record = scn::Texture {
@@ -2167,10 +2179,10 @@ impl Renderer {
         if self.textures.contains_key(&DAY) && !SKIES.iter().any(|id| self.skies.contains_key(id)) {
             let main = self.passes.last().and_then(|p| p.background.as_ref());
             let shown = match main {
-                Some(Background::Texture { texture }) => *texture,
+                Some(Background::Texture { texture, .. }) => *texture,
                 _ => DAY,
             };
-            self.sky(encoder, shown);
+            self.sky(encoder, shown, None);
         }
         if before != (self.environments.len(), self.skies.len()) {
             self.gpu.turn(encoder);
@@ -2515,7 +2527,28 @@ impl Renderer {
         items
     }
 
-    fn sky(&mut self, encoder: &mut g::CommandEncoder, id: u32) -> Option<()> {
+    /// 하늘의 큐브를 마련한다. `second`는 그 위에 더하는 하늘이다.
+    fn sky(&mut self, encoder: &mut g::CommandEncoder, id: u32, second: Option<u32>) -> Option<()> {
+        self.sky_cube(encoder, id)?;
+        let second = second.filter(|id| self.sky_cube(encoder, *id).is_some());
+        if SKIES.contains(&id) && self.memory.sky != Some((id, second)) {
+            self.memory.sky = Some((id, second));
+            self.fold_rest();
+        }
+        Some(())
+    }
+
+    /// 큐브 하나가 50 MB라 보이는 하늘만 큐브로 둔다. 다른 하늘은 다시 푼 평면 텍스처가
+    /// 올 때까지 큐브를 쥐고 있으므로, 곧바로 되돌아가도 기다리지 않는다.
+    fn fold_rest(&mut self) {
+        for other in SKIES {
+            if !self.memory.shows(other) && self.skies.contains_key(&other) {
+                self.fold_panorama(other);
+            }
+        }
+    }
+
+    fn sky_cube(&mut self, encoder: &mut g::CommandEncoder, id: u32) -> Option<()> {
         if !self.skies.contains_key(&id) {
             let view = self.textures.get(&id)?.view.clone();
             if view == self.blank.flat {
@@ -2526,16 +2559,6 @@ impl Renderer {
             self.skies.insert(id, cube);
             if id >= NATIVE {
                 self.drop_flat(id);
-            }
-        }
-        if SKIES.contains(&id) && self.memory.sky != Some(id) {
-            self.memory.sky = Some(id);
-            // 큐브 하나가 50 MB라 보이는 하늘만 큐브로 둔다. 다른 하늘은 다시 푼 평면 텍스처가
-            // 올 때까지 큐브를 쥐고 있으므로, 곧바로 되돌아가도 기다리지 않는다.
-            for other in SKIES {
-                if other != id && self.skies.contains_key(&other) {
-                    self.fold_panorama(other);
-                }
             }
         }
         Some(())
@@ -2551,7 +2574,7 @@ impl Renderer {
 
     /// 보이지 않는 하늘의 큐브를 다시 푼 평면 텍스처로 바꾸기 시작한다.
     pub(super) fn fold(&mut self, id: u32, pixels: texture::Pixels) {
-        if self.memory.sky != Some(id) && self.skies.contains_key(&id) {
+        if !self.memory.shows(id) && self.skies.contains_key(&id) {
             let size = (pixels.width, pixels.height, pixels.half);
             let texture = texture::empty(&self.gpu.device, size, &Look::PANORAMA);
             self.memory.folding = Some(Fold { id, pixels, texture, rows: 0 });
@@ -2560,7 +2583,7 @@ impl Renderer {
 
     /// 한 프레임의 몫만 올린다. 16 MB를 한 번에 올리면 화면이 멈춘다. 그사이 다시 보이면 그만둔다.
     fn fold_on(&mut self) {
-        let Some(mut f) = self.memory.folding.take().filter(|f| self.memory.sky != Some(f.id)) else {
+        let Some(mut f) = self.memory.folding.take().filter(|f| !self.memory.shows(f.id)) else {
             return;
         };
         f.rows += texture::write_rows(&self.gpu.queue, &f.texture, &f.pixels, f.rows, 32);
@@ -2569,11 +2592,13 @@ impl Renderer {
         } else if let Some(t) = self.textures.get_mut(&f.id) {
             t.view = f.texture.create_view(&Default::default());
             self.skies.remove(&f.id);
+            // 두 하늘을 함께 놓으면 뒤에 온 것이 먼저 것을 밀어낸다. 밀려난 것을 다시 부탁한다.
+            self.fold_rest();
         }
     }
 
-    /// `WebGLBackground`의 상자. 장면보다 먼저, 깊이 없이 그린다.
-    fn background(&mut self, pass: &mut g::RenderPass, p: &Pass, id: u32, output: Output) {
+    /// `WebGLBackground`의 상자. 장면보다 먼저, 깊이 없이 그린다. `over`면 이미 그린 하늘에 더한다.
+    fn background(&mut self, pass: &mut g::RenderPass, p: &Pass, (id, intensity): (u32, f64), over: bool, output: Output) {
         let params = Params::background();
         let source = &LIBRARY.library["BackgroundCubeMaterial"];
         let shader = self.gpu.shader(&params, "", 0, source).unwrap_or_else(|e| panic!("{e}"));
@@ -2589,7 +2614,7 @@ impl Renderer {
                 from: Feed::Own,
             })
             .collect();
-        let pipeline = self.gpu.pipeline(State {
+        let plain = State {
             shader,
             inputs,
             topology: g::PrimitiveTopology::TriangleList,
@@ -2602,7 +2627,15 @@ impl Renderer {
             color: output.color,
             samples: output.samples,
             fragment: true,
-        });
+        };
+        let mut pipeline = self.gpu.pipeline(plain.clone());
+        // 달리다가 하늘이 겹치기 시작할 때 만들면 화면이 멈추므로 첫 하늘과 함께 만든다. 화질 낮음은 겹치지 않는다.
+        if self.frame.quality != "low" {
+            let added = self.gpu.pipeline(State { blend: Some(ADDED), ..plain });
+            if over {
+                pipeline = added;
+            }
+        }
         let world = DMat4::from_translation(p.camera.world.w_axis.truncate());
         // 상자는 카메라를 따라다니므로 시점 행렬의 이동이 사라진다.
         let model = DMat4::from_mat3(DMat3::from_mat4(p.camera.view));
@@ -2612,7 +2645,7 @@ impl Renderer {
                 "modelViewMatrix" => model.to_cols_array().to_vec(),
                 "viewMatrix" => p.camera.view.to_cols_array().to_vec(),
                 "projectionMatrix" => p.camera.projection.to_cols_array().to_vec(),
-                "backgroundIntensity" => vec![p.background_intensity],
+                "backgroundIntensity" => vec![intensity],
                 "backgroundRotation" => rotation(p.background_rotation),
                 _ => return None,
             })
@@ -3008,7 +3041,10 @@ impl Renderer {
             stats.mirrored = items.len();
         }
         let sky = match &p.background {
-            Some(Background::Texture { texture }) => self.sky(encoder, *texture).map(|_| *texture),
+            Some(Background::Texture { texture, second }) => {
+                let second = *second;
+                self.sky(encoder, *texture, second.map(|s| s.0)).map(|_| (*texture, second))
+            }
             _ => None,
         };
         let clear = match &p.background {
@@ -3097,8 +3133,11 @@ impl Renderer {
             if let Some(([x, y, w, h], false, ..)) = &place {
                 pass.set_viewport((x % 2) as f32, (y % 2) as f32, *w as f32, *h as f32, 0., 1.);
             }
-            if let Some(id) = sky {
-                self.background(&mut pass, p, id, output);
+            if let Some((id, second)) = sky {
+                self.background(&mut pass, p, (id, p.background_intensity), false, output);
+                if let Some(second) = second.filter(|s| self.skies.contains_key(&s.0)) {
+                    self.background(&mut pass, p, second, true, output);
+                }
             }
             self.encode(&mut pass, &items);
         }

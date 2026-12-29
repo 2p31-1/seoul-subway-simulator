@@ -369,7 +369,12 @@ pub struct Camera {
 #[derive(Deserialize, Clone, Debug)]
 #[serde(untagged)]
 pub enum Background {
-    Texture { texture: u32 },
+    Texture {
+        texture: u32,
+        /// 그 위에 더하는 다른 하늘과 그 세기.
+        #[serde(skip)]
+        second: Option<(u32, f64)>,
+    },
     Color { color: [f64; 3] },
 }
 

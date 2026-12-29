@@ -61,7 +61,9 @@ use super::solids::Shell;
 use super::gyeongwon_river::CrossingMotion;
 use super::points::{self, TongueMotion};
 use super::land::{Land, Surface};
-use super::materials::{LightMode, lighting_mode, sun_height};
+use super::distant_city;
+use super::far_corridor::{CORRIDOR, corridor_level, corridor_light};
+use super::materials::{LightMode, Turn, by_light, lighting_mode, sun_height, turning};
 use super::riverbus::RiverBus;
 use super::platform_finish::CANOPY_LAMP;
 use super::rail_signals::places;
@@ -75,7 +77,7 @@ use super::station::Station;
 use super::town::Town;
 use super::gimpo_trains::Across;
 use super::traffic::free_timetable;
-use super::street_finish::{SignSheet, street_lighting, street_materials};
+use super::street_finish::{SignSheet, road_sky, street_lighting, street_materials, wet_roads};
 use super::street_walkers::Parade;
 use super::train_contact::Contact;
 use super::way::{Gap, flatten};
@@ -201,6 +203,10 @@ pub struct RailWorld {
     pub day: LightMode,
     /// 해의 높이(도).
     sun: f64,
+    /// 낮과 저녁, 저녁과 밤 사이를 넘어가는 동안만 있다.
+    turn: Option<Turn>,
+    /// 먼 시가지에 지난번 쓴 밝기가 넘어가는 동안의 것이다.
+    turned: bool,
     disaster: Option<Disaster>,
     net: Arc<Network>,
     air: Air,
@@ -356,6 +362,8 @@ impl RailWorld {
             settings: 0,
             day: LightMode::Day,
             sun: 90.,
+            turn: None,
+            turned: false,
             disaster: None,
             net: net.clone(),
             air: Air(city.clone(), land.clone(), Footing::new(workshop.clone())),
@@ -727,6 +735,7 @@ impl RailWorld {
         let minute = (clock / 60000.).floor();
         let choice = prefs.light.filter(|_| prefs.time.is_empty());
         self.sun = if choice.is_some() { lighting::CHOSEN_SUN } else { sun_height(clock) };
+        self.turn = turning(choice, clock);
         if self.minute != Some(minute) {
             self.minute = Some(minute);
             self.ground.set_clock(state::clock(sim));
@@ -734,6 +743,21 @@ impl RailWorld {
         }
         // A station ahead may add the daylit surface at any moment.
         airport_light(&self.kit, self.day);
+    }
+    /// 조명을 받지 않아 제 밝기를 갖는 먼 건물과 길, 젖은 길에 비친 하늘. 넘어가는 동안과 그 바로 뒤에만 쓴다.
+    fn turn_far(&mut self, rain: f64) {
+        let before = std::mem::replace(&mut self.turned, self.turn.is_some());
+        if !before && self.turn.is_none() {
+            return;
+        }
+        let level = |value: fn(LightMode) -> f64| by_light(self.turn, self.day, value);
+        distant_city::dim(&self.kit, level(distant_city::evening));
+        if self.kit.has(CORRIDOR) {
+            corridor_light(&self.kit, level(corridor_level));
+        }
+        if rain > 0. {
+            wet_roads(&self.kit, rain, level(road_sky));
+        }
     }
     fn drop_station(&mut self, i: usize, sink: &mut dyn SceneSink) {
         if self.work.cancel(Key::Station(i)) {
@@ -982,7 +1006,8 @@ impl RailWorld {
                 sink.set_draw_visible(self.water, i, now);
             }
         }
-        self.rivers.light(&self.kit, sim.elapsed, self.day, prefs.weather);
+        self.rivers.light(&self.kit, sim.elapsed, self.day, self.turn, prefs.weather);
+        self.turn_far(rain);
 
         // The first station with trains of another line takes seconds to work out.
         if self.loaded && d + PREPARED / 2. > self.prepared.0 && self.prepared.1.as_ref().is_none_or(|t| t.is_finished()) {
@@ -1081,7 +1106,8 @@ impl RailWorld {
     /// jump. The lamp shows in the windscreen where it is dark outside, and little at a lit platform.
     fn light_cab(&mut self, lamp: bool, now: f64, settle: bool) {
         let [daylight, bulb, then] = self.cab_light;
-        let to = [self.lighting.cab(self.day, self.view.eye.position), f64::from(lamp)];
+        let sky = by_light(self.turn, self.day, |day| self.lighting.cab(day, self.view.eye.position));
+        let to = [sky, f64::from(lamp)];
         let step = |tau: f64| if settle { 1. } else { 1. - (-(now - then).clamp(0., 250.) / tau).exp() };
         let daylight = daylight + (to[0] - daylight) * step(350.);
         let bulb = bulb + (to[1] - bulb) * step(90.);
@@ -1145,7 +1171,17 @@ impl RailWorld {
 
         let lit = power[0] > 0.5;
         let lamps = Switches { headlight: sim.headlight && lit, foglight: sim.foglight && lit };
-        self.lighting = lights(c, &self.portals, &self.view, &motion, lamps, self.player.body.floor, self.day);
+        let turn = self.turn;
+        let day = turn.map_or(self.day, |t| t.from);
+        let hour = |day| lights(c, &self.portals, &self.view, &motion, lamps, self.player.body.floor, day);
+        // 넘어가는 동안은 두 때의 빛을 따로 정해 마지막에 섞는다.
+        let mut later = turn.map(|t| (t, hour(t.to)));
+        self.lighting = hour(day);
+        if let (Some(color), Some((t, to))) = (&mut self.lighting.glazing, &later)
+            && let Some(last) = to.glazing
+        {
+            color.lerp(last, t.share);
+        }
         if let Some(color) = self.lighting.glazing
             && self.kit.has(GLAZING)
         {
@@ -1154,11 +1190,11 @@ impl RailWorld {
             }
         }
         if self.kit.has(CANOPY_LAMP) {
-            let tube = match self.day {
+            let tube = by_light(turn, self.day, |day| match day {
                 LightMode::Night => 3.6,
                 LightMode::Dusk => 2.4,
                 LightMode::Day => 0.62,
-            };
+            });
             let color = *Color::default().set_rgb(tube, tube * 0.99, tube * 0.94);
             if self.kit.vertex_material(CANOPY_LAMP).color != color {
                 for copy in [false, true] {
@@ -1167,11 +1203,11 @@ impl RailWorld {
             }
         }
         if self.kit.has(WINDOW_GLARE) {
-            let glare = match self.day {
+            let glare = by_light(turn, self.day, |day| match day {
                 LightMode::Night => 0.012,
                 LightMode::Dusk => 0.34,
                 LightMode::Day => 1.5,
-            };
+            });
             let color = *Color::default().set_rgb(glare * 0.93, glare * 0.98, glare * 1.04);
             if self.kit.vertex_material(WINDOW_GLARE).color != color {
                 for copy in [false, true] {
@@ -1181,11 +1217,14 @@ impl RailWorld {
         }
         if let Some(disaster) = &mut self.disaster {
             disaster.light(&mut self.lighting);
-            let day = match self.day {
+            if let Some((_, to)) = &mut later {
+                disaster.light(to);
+            }
+            let day = by_light(turn, self.day, |day| match day {
                 LightMode::Night => 0.12,
                 LightMode::Dusk => 0.42,
                 LightMode::Day => 1.,
-            };
+            });
             disaster.animate(sink, self.view.eye.position, self.lighting.outside, day);
         }
         let frame = WeatherFrame {
@@ -1196,11 +1235,21 @@ impl RailWorld {
             doors: sim.doors,
             weather: prefs.weather,
             fall: prefs.fall,
-            day: self.day,
+            day,
         };
-        self.weather.update(&frame, &mut self.lighting);
-        if self.day == LightMode::Dusk && !low && !WEB_LOOK {
-            self.lighting.lower_sun(self.sun);
+        let sun = self.sun;
+        let finish = |weather: &mut WeatherEffects, light: &mut Lighting, day: LightMode| {
+            weather.update(&WeatherFrame { day, ..frame }, light);
+            if day == LightMode::Dusk && !low && !WEB_LOOK {
+                light.lower_sun(sun);
+            }
+        };
+        finish(&mut self.weather, &mut self.lighting, day);
+        if let Some((t, to)) = &mut later {
+            let mut weather = self.weather;
+            finish(&mut weather, to, t.to);
+            self.weather.turn_to(&weather, t.share);
+            self.lighting.turn_to(to, t.share, low);
         }
         let night = match self.day {
             LightMode::Night => 1.,
@@ -1242,7 +1291,10 @@ impl RailWorld {
             let e = &self.view.eye;
             let camera = rivers::Eye { position: e.position, quaternion: e.rotation, fov: e.fov, aspect: e.aspect, far: e.far };
             let d = if self.view.flying() { self.view.eye_distance } else { sim.position };
-            self.reflection = self.rivers.reflect(&camera, d, self.day, self.lighting.fog.density, now, self.sparing);
+            // 안개가 달라지면 거울을 다시 찍는다. 넘어가는 동안 프레임마다 찍지 않게 계단으로 준다.
+            let haze = self.lighting.fog.density;
+            let haze = if turn.is_some() { (haze * 2e4).round() / 2e4 } else { haze };
+            self.reflection = self.rivers.reflect(&camera, d, self.day, haze, now, self.sparing);
         }
         let Reflection { strength, level, mirror } = self.reflection;
         self.kit.edit(WATER, false, |m| {

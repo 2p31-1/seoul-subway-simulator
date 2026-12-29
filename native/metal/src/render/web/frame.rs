@@ -66,6 +66,8 @@ const BLEND: u32 = NATIVE + 5;
 const MIRROR: u32 = NATIVE + 6;
 const FEED: u32 = NATIVE + 7;
 const DUSK: u32 = NATIVE + 8;
+/// 낮과 저녁, 저녁과 밤 사이의 환경맵.
+const TURNING: u32 = NATIVE + 10;
 /// 고른 바닥에 비친 장면.
 pub(super) const FLOOR: u32 = NATIVE + 9;
 /// 예약한 번호의 수.
@@ -105,10 +107,28 @@ pub struct Memory {
     mixed: Option<(f64, f64)>,
     /// 나눠 거르는 중인 역 환경맵과 그 원본 타깃.
     pub(super) waiting: Option<(u32, u32)>,
-    /// 마지막으로 보인 하늘.
-    pub(super) sky: Option<u32>,
+    /// 낮과 저녁, 저녁과 밤 사이에서 마지막으로 섞은 환경맵.
+    turning: Option<(bool, f64)>,
+    /// 마지막으로 보인 하늘과 그 위에 더한 하늘.
+    pub(super) sky: Option<(u32, Option<u32>)>,
     pub(super) folding: Option<Fold>,
     weather: Option<ModelId>,
+}
+
+impl Memory {
+    /// 지금 보이는 하늘인지.
+    pub(super) fn shows(&self, id: u32) -> bool {
+        self.sky.is_some_and(|(sky, second)| sky == id || second == Some(id))
+    }
+}
+
+fn panorama(sky: Backdrop) -> Option<u32> {
+    match sky {
+        Backdrop::Day => Some(DAY),
+        Backdrop::Dusk => Some(DUSK),
+        Backdrop::Dark => Some(DARK),
+        Backdrop::None => None,
+    }
 }
 
 fn vector(v: Vector3) -> DVec3 {
@@ -337,20 +357,44 @@ impl Renderer {
         self.grade = f.grade;
         self.set_plain(f.low);
         let l = f.lighting;
-        let background = match l.backdrop {
-            Backdrop::Day => Background::Texture { texture: DAY },
-            Backdrop::Dusk => Background::Texture { texture: DUSK },
-            Backdrop::Dark => Background::Texture { texture: DARK },
-            Backdrop::None => Background::Color {
+        let background = match panorama(l.backdrop) {
+            Some(texture) => Background::Texture {
+                texture,
+                second: l.second.and_then(|(sky, light)| Some((panorama(sky)?, light))),
+            },
+            None => Background::Color {
                 color: rgb(l.backdrop_color).to_array(),
             },
         };
+        if self.memory.turning.is_some() && !matches!(l.reflection, Reflection::Turning { .. }) {
+            self.memory.turning = None;
+            self.drop_probe(TURNING);
+        }
         self.memory.waiting = None;
         let mut turn = l.reflection_yaw;
         let environment = match l.reflection {
             Reflection::Day => DAY,
             Reflection::Dusk => DUSK,
             Reflection::Hall => HALL,
+            Reflection::Turning { day, weight } => {
+                // 5분 남짓에 많아야 128번만 다시 섞는다. 한 번에 바뀌는 빛은 눈에 띄지 않는다. 저녁의 것이 바탕이라
+                // 크기는 한 면 256이다.
+                let mixed = (day, (weight * 128.).round() / 128.);
+                if self.memory.turning != Some(mixed) {
+                    self.memory.turning = Some(mixed);
+                    self.set_probe(scn::Probe {
+                        id: TURNING,
+                        kind: "blend".into(),
+                        base: Some(DUSK),
+                        station: Some(if day { DAY } else { HALL }),
+                        image: None,
+                        target: None,
+                        weight: mixed.1,
+                        yaw: 0.,
+                    });
+                }
+                TURNING
+            }
             Reflection::Probe { index, weight, yaw } => {
                 let taken = self.memory.station == Some((index, f.settings));
                 // 큐브가 그대로면 걸러 둔 역 환경맵도 그대로다. 섞는 비율만 바뀔 때 버리지 않는다.
@@ -736,6 +780,19 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// 겹쳐 보이는 두 하늘은 모두 큐브로 남고, 남은 하나만 평면으로 되돌린다.
+    #[test]
+    fn both_skies_stay_while_the_light_turns() {
+        let shown = |sky| {
+            let memory = Memory { sky, ..Memory::default() };
+            SKIES.map(|id| memory.shows(id))
+        };
+        assert_eq!(shown(None), [false; 3]);
+        assert_eq!(shown(Some((DAY, None))), [true, false, false]);
+        assert_eq!(shown(Some((DAY, Some(DUSK)))), [true, true, false]);
+        assert_eq!(shown(Some((DUSK, Some(DARK)))), [false, true, true]);
     }
 
     #[test]

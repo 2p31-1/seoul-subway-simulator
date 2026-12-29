@@ -2,6 +2,7 @@
 use crate::canvas::{Gradient, Pen, canvas_map, css, hex};
 use crate::geom::{color, rgb, v2};
 use crate::js;
+use crate::lines::{mix, smoothstep};
 use crate::material::{Blending, Mat, Material, Param, Program, Surfaces, WEB_LOOK, mat};
 use crate::scene::concrete_weathering::cast_finish;
 use crate::scene::geometry::random;
@@ -16,6 +17,36 @@ pub enum LightMode {
     Dusk,
     Night,
 }
+/// 낮과 저녁, 저녁과 밤이 갈리는 해의 높이(도).
+const EVENING: f64 = 6.;
+const NIGHT: f64 = -5.;
+/// 두 경계의 위아래로 이만큼(도)은 앞뒤의 빛을 섞는다. 서울의 해는 이 1도를 5분에서 6분 10초에 지난다. 때는 1분마다
+/// 바뀌므로 반쪽이 해가 1분에 가는 0.2도보다 넓어야 섞는 동안에 바뀐다.
+const TURNING: f64 = 0.5;
+
+/// 낮과 저녁, 저녁과 밤 사이를 넘어가는 중. `from`이 늘 더 밝은 쪽이라 새벽에는 `share`가 1에서 0으로 간다.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Turn {
+    pub from: LightMode,
+    pub to: LightMode,
+    /// `to`의 몫.
+    pub share: f64,
+}
+/// 시각만으로 정해져, 같은 시각의 그림은 앞에 무엇을 보았든 같다. 빛을 직접 고르면 없다.
+pub fn turning(choice: Option<LightMode>, time: f64) -> Option<Turn> {
+    if WEB_LOOK || choice.is_some() {
+        return None;
+    }
+    let height = sun_height(time);
+    [(EVENING, LightMode::Day, LightMode::Dusk), (NIGHT, LightMode::Dusk, LightMode::Night)]
+        .into_iter()
+        .find(|(edge, ..)| js::abs(height - edge) < TURNING)
+        .map(|(edge, from, to)| Turn { from, to, share: 1. - smoothstep(edge - TURNING, edge + TURNING, height) })
+}
+/// 때마다 정한 값. 넘어가는 동안은 그 사이다.
+pub fn by_light(turn: Option<Turn>, day: LightMode, value: impl Fn(LightMode) -> f64) -> f64 {
+    turn.map_or_else(|| value(day), |t| mix(value(t.from), value(t.to), t.share))
+}
 /// `lightingMode`: `choice` is None for 'real'. `time` is in milliseconds.
 pub fn lighting_mode(choice: Option<LightMode>, time: f64) -> LightMode {
     if let Some(choice) = choice {
@@ -25,8 +56,8 @@ pub fn lighting_mode(choice: Option<LightMode>, time: f64) -> LightMode {
     if !WEB_LOOK {
         // 서울의 가로등은 해가 진 뒤 곧 켜진다. 해가 6도 아래로 내려오면 저녁, 지평선 밑 5도를 지나면 밤이다.
         return match sun_height(time) {
-            h if h > 6. => LightMode::Day,
-            h if h > -5. => LightMode::Dusk,
+            h if h > EVENING => LightMode::Day,
+            h if h > NIGHT => LightMode::Dusk,
             _ => LightMode::Night,
         };
     }
@@ -429,5 +460,44 @@ mod daylight {
             assert_eq!(lighting_mode(None, time), mode, "{day} {hour}:{minute}");
         }
         assert_eq!(lighting_mode(Some(Night), june + 43200000.), Night);
+    }
+
+    /// 하루에 네 번, 5분에서 6분 남짓만 섞는다. 그 양 끝에서는 섞지 않은 때와 같고, 사이에서 튀지 않는다.
+    #[test]
+    fn the_light_turns_slowly_and_only_at_the_edges() {
+        if WEB_LOOK {
+            return;
+        }
+        let value = |m| match m {
+            LightMode::Day => 0.,
+            LightMode::Dusk => 1.,
+            LightMode::Night => 2.,
+        };
+        let at = |time: f64| by_light(turning(None, time), lighting_mode(None, time), value);
+        // 2026년 3월 20일, 6월 15일, 12월 15일 0시(한국 표준시).
+        for midnight in [1773932400000., 1781449200000., 1797260400000.] {
+            let (mut runs, mut long, mut last) = (vec![], 0, at(midnight));
+            for second in 1..86400 {
+                let time = midnight + f64::from(second) * 1000.;
+                let now = at(time);
+                assert!(js::abs(now - last) < 0.006, "{midnight} {second}: {last} {now}");
+                last = now;
+                match turning(None, time) {
+                    Some(t) => {
+                        assert!((0. ..=1.).contains(&t.share));
+                        assert!([t.from, t.to].contains(&lighting_mode(None, time)));
+                        long += 1;
+                    }
+                    None if long > 0 => runs.push(std::mem::take(&mut long)),
+                    None => {}
+                }
+            }
+            assert_eq!(runs.len(), 4, "{midnight}");
+            assert!(runs.iter().all(|s| (290..=380).contains(s)), "{midnight}: {runs:?}");
+        }
+        // 6월 15일 19시 15분. 고른 빛은 그대로다.
+        let dusk = 1781449200000. + (19. * 60. + 15.) * 60000.;
+        assert!(turning(None, dusk).is_some());
+        assert_eq!(turning(Some(LightMode::Dusk), dusk), None);
     }
 }

@@ -447,6 +447,21 @@ fn sign_glow(mode: LightMode, web: bool) -> f64 {
         LightMode::Day => 0.096,
     }
 }
+/// How bright the sky is that wet roads mirror.
+pub fn road_sky(mode: LightMode) -> f64 {
+    match mode {
+        LightMode::Night => 0.109,
+        LightMode::Dusk => 0.38,
+        LightMode::Day => 1.,
+    }
+}
+pub fn wet_roads(kit: &Surfaces, rain: f64, sky: f64) {
+    for key in [ASPHALT, PAINTED].into_iter().chain(super::town::SURFACES) {
+        if kit.has(key) {
+            kit.edit(key, false, |m| m.set_param("roadRain", v2(rain, sky)));
+        }
+    }
+}
 /// `rain` is 1 at the usual strength and 2 at the most.
 pub fn street_lighting(kit: &Surfaces, mode: LightMode, rain: f64) {
     let by = |night: f64, dusk: f64, day: f64| match mode {
@@ -454,11 +469,7 @@ pub fn street_lighting(kit: &Surfaces, mode: LightMode, rain: f64) {
         LightMode::Dusk => dusk,
         LightMode::Day => day,
     };
-    for key in [ASPHALT, PAINTED].into_iter().chain(super::town::SURFACES) {
-        if kit.has(key) {
-            kit.edit(key, false, |m| m.set_param("roadRain", v2(rain, by(0.109, 0.38, 1.))));
-        }
-    }
+    wet_roads(kit, rain, road_sky(mode));
     if kit.has(LED) {
         let k = by(2.91, 1.42, 0.6);
         kit.edit(LED, false, |m| m.color = rgb(k, k, k));

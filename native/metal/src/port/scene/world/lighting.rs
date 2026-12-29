@@ -151,6 +151,8 @@ pub enum Reflection {
     Day,
     /// The panorama of a clear sky just after sunset.
     Dusk,
+    /// 저녁의 하늘과, `day`면 낮의 하늘, 아니면 역 안의 파노라마. `weight`는 뒤의 것의 몫이다.
+    Turning { day: bool, weight: f64 },
     /// A probe taken in station `index`, over the hall panorama turned by
     /// `yaw`. `weight` is the share of the probe.
     Probe { index: usize, weight: f64, yaw: f64 },
@@ -173,6 +175,8 @@ pub struct Lighting {
     pub backdrop: Backdrop,
     pub backdrop_color: Color,
     pub backdrop_intensity: f64,
+    /// 낮과 저녁, 저녁과 밤 사이에서 `backdrop` 위에 더하는 하늘과 그 세기.
+    pub second: Option<(Backdrop, f64)>,
     pub reflection: Reflection,
     pub reflection_intensity: f64,
     /// The same before a station is mixed in, as it is while the probe of
@@ -554,6 +558,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         backdrop,
         backdrop_color: palette.dark,
         backdrop_intensity,
+        second: None,
         reflection,
         reflection_intensity: 0.065 + 0.285 * interior + if surface { 0.27 } else { 0.36 } * exterior_light,
         reflection_yaw: if surface { 0. } else { pt.yaw + PI * 0.25 },
@@ -660,6 +665,120 @@ impl Lighting {
         self.ambient.intensity += SKY_SHARE * lost / bright(self.ambient.sky);
     }
 }
+/// 하늘 그림의 가운데 밝기. 높이 2도에서 60도까지를 파노라마에서 쟀고, 낮은 배경에서 누른 뒤의 값이다.
+fn sky_level(sky: Backdrop) -> f64 {
+    match sky {
+        Backdrop::Day => 0.26,
+        Backdrop::Dusk => 0.33,
+        _ => 1.18,
+    }
+}
+/// 반사의 파노라마가 위를 보는 면에 주는 빛. 역시 쟀다.
+fn glow_level(from: Reflection) -> f64 {
+    match from {
+        Reflection::Day => 0.92,
+        Reflection::Dusk => 0.29,
+        _ => 3.42,
+    }
+}
+/// 그림을 한 장만 쓸 때. 가운데에서 바꾸되, 세기에 그림의 밝기를 곱한 값은 끊기지 않게 한다.
+/// `from`과 `to`는 세기와 그림의 밝기다. 참이면 `to`의 그림을 쓴다.
+fn carry(from: [f64; 2], to: [f64; 2], share: f64) -> (bool, f64) {
+    let (a, b) = (from[0] * from[1], to[0] * to[1]);
+    let light = if a > 0. && b > 0. { a * js::pow(b / a, share) } else { mix(a, b, share) };
+    let late = share >= 0.5;
+    (late, light / if late { to[1] } else { from[1] })
+}
+/// 색과 세기의 곱이 고르게 바뀌도록 옮긴다.
+fn shift(color: &mut Color, intensity: &mut f64, to: (Color, f64), share: f64) {
+    let sum = mix(*intensity, to.1, share);
+    if sum > 0. {
+        color.lerp(to.0, to.1 * share / sum);
+    }
+    *intensity = sum;
+}
+impl Spot {
+    fn turn_to(&mut self, to: &Self, share: f64) {
+        shift(&mut self.color, &mut self.intensity, (to.color, to.intensity), share);
+        self.position.lerp(to.position, share);
+        self.target.lerp(to.target, share);
+        self.distance = mix(self.distance, to.distance, share);
+        self.angle = mix(self.angle, to.angle, share);
+        self.penumbra = mix(self.penumbra, to.penumbra, share);
+        self.decay = mix(self.decay, to.decay, share);
+    }
+}
+impl Sun {
+    fn turn_to(&mut self, to: &Self, share: f64) {
+        if self.position != to.position {
+            let dark = |s: &Self| s.intensity * (s.color.r + s.color.g + s.color.b) <= 0.;
+            // 해가 진 저녁의 빛은 없으므로 그 방향도 뜻이 없다. 밤의 빛은 제 방향에서 서서히 켜진다.
+            let share = if dark(self) {
+                1.
+            } else if dark(to) {
+                0.
+            } else {
+                share
+            };
+            let (mut way, mut end) = (*self.position.clone().sub(self.target), *to.position.clone().sub(to.target));
+            let far = mix(way.length(), end.length(), share);
+            way.normalize().lerp(*end.normalize(), share).set_length(far);
+            self.position = *way.add(self.target);
+        }
+        shift(&mut self.color, &mut self.intensity, (to.color, to.intensity), share);
+    }
+}
+impl Lighting {
+    /// 두 때의 사이로 옮긴다. `to`는 같은 곳의 뒤의 때이고, 둘 다 날씨와 낮은 해까지 정한 것이다. 같은 값은 그대로
+    /// 남으므로 굴속은 바뀌지 않는다. `glazing`은 재질이라 부르는 쪽이 섞는다. `single`이면 하늘과 반사의 그림을
+    /// 한 장씩만 써서 그리는 일이 늘지 않는다.
+    pub fn turn_to(&mut self, to: &Self, share: f64, single: bool) {
+        self.ambient.sky.lerp(to.ambient.sky, share);
+        self.ambient.ground.lerp(to.ambient.ground, share);
+        self.ambient.intensity = mix(self.ambient.intensity, to.ambient.intensity, share);
+        self.sun.turn_to(&to.sun, share);
+        self.lamp.turn_to(&to.lamp, share);
+        self.fill.turn_to(&to.fill, share);
+        for (a, b) in self.dots.iter_mut().zip(&to.dots) {
+            shift(&mut a.color, &mut a.intensity, (b.color, b.intensity), share);
+        }
+        self.fog.color.lerp(to.fog.color, share);
+        self.fog.density = mix(self.fog.density, to.fog.density, share);
+        self.backdrop_color.lerp(to.backdrop_color, share);
+        self.exposure = mix(self.exposure, to.exposure, share);
+        self.contrast = mix(self.contrast, to.contrast, share);
+
+        let (a, b) = (self.backdrop_intensity, to.backdrop_intensity);
+        if self.backdrop == to.backdrop {
+            self.backdrop_intensity = mix(a, b, share);
+        } else if single {
+            let (late, light) = carry([a, sky_level(self.backdrop)], [b, sky_level(to.backdrop)], share);
+            self.backdrop_intensity = light;
+            if late {
+                self.backdrop = to.backdrop;
+            }
+        } else {
+            self.backdrop_intensity = a * (1. - share);
+            self.second = Some((to.backdrop, b * share));
+        }
+
+        let (a, b) = (self.reflection_intensity, to.reflection_intensity);
+        if self.reflection == to.reflection {
+            self.reflection_intensity = mix(a, b, share);
+        } else if single {
+            let (late, light) = carry([a, glow_level(self.reflection)], [b, glow_level(to.reflection)], share);
+            self.reflection_intensity = light;
+            if late {
+                self.reflection = to.reflection;
+            }
+        } else {
+            let day = self.reflection == Reflection::Day;
+            let rest = if day { a * (1. - share) } else { b * share };
+            self.reflection_intensity = mix(a, b, share);
+            self.reflection = Reflection::Turning { day, weight: rest / self.reflection_intensity };
+        }
+    }
+}
 /// Where the probe of a station is taken.
 pub fn probe_position(c: &Course, index: usize) -> Vector3 {
     let at = c.frame(c.stations[index].d);
@@ -744,6 +863,102 @@ mod tests {
             assert!(now > 0.8 * before && now < before, "{k}: {now} {before}");
             assert!(js::abs(now - last) < 0.01 * before, "{k}: {last} {now}");
             last = now;
+        }
+    }
+
+    /// 트인 곳의 맑은 낮, 저녁, 밤. 6월의 경계에서 `lights`와 날씨가 정하는 값이다.
+    fn hours() -> [Lighting; 3] {
+        let palette = &*PALETTE;
+        let dusk = |height| Lighting {
+            exposure: 0.81,
+            backdrop: Backdrop::Dusk,
+            backdrop_intensity: 1.0656,
+            reflection: Reflection::Dusk,
+            reflection_intensity: 0.178,
+            fog: Fog { color: palette.dusk, density: 0.00073 },
+            ..lowered(height)
+        };
+        let mut day = Lighting {
+            exposure: 0.57,
+            backdrop: Backdrop::Day,
+            backdrop_intensity: 1.8,
+            reflection: Reflection::Day,
+            reflection_intensity: 0.405,
+            fog: Fog { color: palette.sky_blue, density: 0.00104 },
+            ..evening()
+        };
+        (day.ambient.intensity, day.sun.intensity, day.sun.color) = (1.967, 2.572, palette.sunlit);
+        let mut night = Lighting {
+            exposure: 1.01,
+            backdrop: Backdrop::Dark,
+            backdrop_intensity: 0.022,
+            reflection: Reflection::Hall,
+            reflection_intensity: 0.0726,
+            fog: Fog { color: palette.night, density: 0.00104 },
+            ..evening()
+        };
+        (night.ambient.intensity, night.sun.intensity, night.sun.color) = (0.123, 0.105, palette.moonlit);
+        [day, dusk(-5.), night]
+    }
+
+    /// 넘어가는 5분 동안 트인 땅의 밝기, 하늘과 반사의 세기가 1초에 2% 넘게 바뀌지 않고, 양 끝은 앞뒤의 때와 같다.
+    #[test]
+    fn the_light_turns_without_a_jump() {
+        let bright = |c: Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+        let sky = |l: &Lighting| {
+            l.backdrop_intensity * sky_level(l.backdrop) + l.second.map_or(0., |(sky, light)| light * sky_level(sky))
+        };
+        let glow = |l: &Lighting| {
+            l.reflection_intensity
+                * match l.reflection {
+                    Reflection::Turning { day, weight } => {
+                        mix(glow_level(Reflection::Dusk), glow_level(if day { Reflection::Day } else { Reflection::Hall }), weight)
+                    }
+                    one => glow_level(one),
+                }
+        };
+        let seen = |l: &Lighting| {
+            let sun = l.sun.intensity * bright(l.sun.color) * toward(l)[1];
+            let ground = l.ambient.intensity * bright(l.ambient.sky) + sun + PI * glow(l);
+            [ground, sky(l), glow(l)].map(|v| v * l.exposure)
+        };
+        let [day, _, night] = hours();
+        for (from, to) in [(day, Lighting { sun: lowered(6.).sun, ambient: lowered(6.).ambient, ..hours()[1] }), (hours()[1], night)] {
+            for single in [false, true] {
+                let at = |share: f64| {
+                    let mut l = from;
+                    l.turn_to(&to, share, single);
+                    l
+                };
+                for (end, whole) in [(at(0.), from), (at(1.), to)] {
+                    for (a, b) in seen(&end).iter().zip(seen(&whole)) {
+                        assert!(js::abs(a - b) < 1e-9, "{single}: {a} {b}");
+                    }
+                    assert!(js::abs(bright(end.fog.color) - bright(whole.fog.color)) < 1e-9);
+                }
+                let mut last = at(0.);
+                for second in 1..=302 {
+                    let now = at(smoothstep(0., 302., f64::from(second)));
+                    for (a, b) in seen(&now).iter().zip(seen(&last)) {
+                        assert!(js::abs(a - b) < 0.02 * js::max(*a, b), "{single} {second}: {b} {a}");
+                    }
+                    assert!(now.sun.intensity * bright(now.sun.color) < 1e-3 || js::abs(toward(&now)[1] - toward(&last)[1]) < 0.005);
+                    assert_eq!(now.second.is_some(), !single);
+                    last = now;
+                }
+            }
+        }
+    }
+
+    /// 굴속에서는 때가 달라도 값이 같고, 넘어가는 동안에도 한 치도 바뀌지 않는다.
+    #[test]
+    fn the_turn_leaves_the_tunnels_alone() {
+        let mut tunnel = evening();
+        (tunnel.outside, tunnel.sun.extent, tunnel.exposure, tunnel.lamp.intensity) = (0., 16., 0.94, 132.);
+        for share in [0.01, 0.37, 0.5, 0.99] {
+            let mut l = tunnel;
+            l.turn_to(&tunnel, share, false);
+            assert_eq!(format!("{l:?}"), format!("{tunnel:?}"), "{share}");
         }
     }
 

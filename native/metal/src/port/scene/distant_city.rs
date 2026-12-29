@@ -62,6 +62,20 @@ pub struct View {
     /// The low quality setting.
     pub low: bool,
 }
+/// How far the windows of the towers have come on and their walls have gone dark.
+pub fn evening(mode: LightMode) -> f64 {
+    match mode {
+        LightMode::Day => 0.,
+        LightMode::Night => 1.,
+        LightMode::Dusk => 0.48,
+    }
+}
+/// 넘어가는 동안의 `evening`.
+pub fn dim(kit: &Surfaces, evening: f64) {
+    if kit.has(BLOCKS) {
+        kit.edit(BLOCKS, false, |m| m.set_param("evening", evening));
+    }
+}
 #[derive(Default)]
 pub struct DistantCity {
     tiles: HashMap<(i32, i32), Tile>,
@@ -110,11 +124,7 @@ impl DistantCity {
         if !view.visible {
             return;
         }
-        let night = match view.mode {
-            LightMode::Day => 0.,
-            LightMode::Night => 1.,
-            LightMode::Dusk => 0.48,
-        };
+        let night = evening(view.mode);
         if self.night != Some(night) {
             self.night = Some(night);
             if kit.has(BLOCKS) {

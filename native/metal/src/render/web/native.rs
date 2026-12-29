@@ -262,7 +262,9 @@ impl Renderer {
 
     /// 큐브로 둔 하늘을 평면으로 되돌리려고 다시 푼다. 다 풀면 [`Self::fold`]가 바꾼다.
     pub(super) fn fold_panorama(&mut self, id: u32) {
-        self.native.folding.insert(id);
+        if !self.native.folding.insert(id) {
+            return;
+        }
         let (_, path) = PANORAMAS.into_iter().find(|p| p.0 == id).expect("파노라마");
         self.photos().request(path);
     }

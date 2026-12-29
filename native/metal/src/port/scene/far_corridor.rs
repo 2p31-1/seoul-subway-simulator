@@ -37,12 +37,14 @@ pub fn corridor_material(kit: &Surfaces) {
     let light = vec![("corridorLight", Param::from(1.))];
     kit.set(name, Material { side: Side::Double, ..Material::basic().with_program(Program(name), light) });
 }
-pub fn corridor_light(kit: &Surfaces, mode: LightMode) {
-    let light = match mode {
+pub fn corridor_level(mode: LightMode) -> f64 {
+    match mode {
         LightMode::Night => 0.18,
         LightMode::Dusk => 0.55,
         LightMode::Day => 1.,
-    };
+    }
+}
+pub fn corridor_light(kit: &Surfaces, light: f64) {
     kit.edit(CORRIDOR, false, |m| m.set_param("corridorLight", light));
 }
 

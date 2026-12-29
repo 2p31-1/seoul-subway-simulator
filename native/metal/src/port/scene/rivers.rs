@@ -3,7 +3,7 @@
 //!
 //! The branches for lines outside Seoul (Warren trusses, levees) are not
 //! ported. The bridges themselves come from `seoul_bridges` and `magok`.
-use super::materials::LightMode;
+use super::materials::{LightMode, Turn};
 use super::cheonggye::cheonggye_water;
 use crate::seoul::environment::Weather;
 use super::guil::{guil_limits, guil_water};
@@ -182,7 +182,21 @@ impl Rivers {
         self.sections.iter().map(move |s| s.level != HAN_LEVEL && c.within([s.a, s.b], d, 2160.))
     }
     /// `phase` and `tint` of the shader.
-    pub fn light(&self, kit: &Surfaces, time: f64, mode: LightMode, weather: Weather) {
+    pub fn light(&self, kit: &Surfaces, time: f64, mode: LightMode, turn: Option<Turn>, weather: Weather) {
+        let [mut tint, mut murky] = Self::tints(turn.map_or(mode, |t| t.from), weather);
+        if let Some(t) = turn {
+            let to = Self::tints(t.to, weather);
+            tint.lerp(to[0], t.share);
+            murky.lerp(to[1], t.share);
+        }
+        for (key, tint) in [(WATER, tint), (STREAM, murky)] {
+            kit.edit(key, false, |m| {
+                m.set_param("phase", time % 2056.);
+                m.set_param("tint", vec![tint.r, tint.g, tint.b]);
+            });
+        }
+    }
+    fn tints(mode: LightMode, weather: Weather) -> [Color; 2] {
         let mut tint = Color::of(match mode {
             LightMode::Day => 0xe0efff,
             LightMode::Dusk => 0xc5a18e,
@@ -198,12 +212,7 @@ impl Rivers {
             LightMode::Day => rgb(1.02, 0.86, 0.66),
             _ => rgb(tint.r, tint.g * 0.95, tint.b * 0.82),
         };
-        for (key, tint) in [(WATER, tint), (STREAM, murky)] {
-            kit.edit(key, false, |m| {
-                m.set_param("phase", time % 2056.);
-                m.set_param("tint", vec![tint.r, tint.g, tint.b]);
-            });
-        }
+        [tint, murky]
     }
     /// Render the skyline and bridge from below the waterline. Reuse the
     /// small view between updates, while the waves themselves move every

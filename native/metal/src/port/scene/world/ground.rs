@@ -9,7 +9,7 @@ use crate::material::{Mat, Material, Param, Program, Side, Surfaces, WEB_LOOK, m
 use crate::model::{Draw, Model, SceneSink};
 use crate::scene::depots::fence::{fence_material, fences};
 use crate::scene::depots::{hall::halls, stabled, stabled_material};
-use crate::scene::far_corridor::{CORRIDOR, CorridorView, FarCorridor, Strip, corridor_light, corridor_material, corridor_reach};
+use crate::scene::far_corridor::{CORRIDOR, CorridorView, FarCorridor, Strip, corridor_level, corridor_light, corridor_material, corridor_reach};
 use crate::scene::far_land::{FarLand, Hills, decode_hills};
 use crate::scene::farmland::{Lot, farm_structures, jeongok_lots};
 use crate::scene::fields::land_mask;
@@ -543,7 +543,7 @@ impl GroundStream {
         // `FarCorridor.update`
         if self.light != Some(mode) {
             self.light = Some(mode);
-            corridor_light(kit, mode);
+            corridor_light(kit, corridor_level(mode));
             let lights = match mode {
                 LightMode::Night => 0.012,
                 LightMode::Dusk => 0.006,

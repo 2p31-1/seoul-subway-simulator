@@ -349,6 +349,15 @@ pub struct GroundCover {
     cover: Cover,
 }
 impl WeatherEffects {
+    /// 구름과 비의 색을 `other`의 때로 `share`만큼 옮긴다. 나머지는 때와 상관없다.
+    pub fn turn_to(&mut self, other: &Self, share: f64) {
+        if let (Some(a), Some(b)) = (&mut self.clouds, &other.clouds) {
+            a.horizon.lerp(b.horizon, share);
+        }
+        if let (Some(a), Some(b)) = (&mut self.field, &other.field) {
+            a.color.lerp(b.color, share);
+        }
+    }
     /// Give the outdoor materials what their shaders need for wetness and
     /// snow. They take part from the first rain on, and are dry without it.
     /// `last` is the result for the frame before.
