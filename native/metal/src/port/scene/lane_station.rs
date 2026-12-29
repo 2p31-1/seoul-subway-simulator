@@ -8,6 +8,7 @@ use crate::scene::stop_guide::indicator_distance;
 use crate::scene::turnout::{between_islands, lone_road, platform_end, platform_reach};
 use crate::scene::wayside::cross_section;
 use crate::js;
+use crate::material::WEB_LOOK;
 use crate::seoul::eungam::approach;
 use crate::seoul::lanes::Lane;
 use crate::seoul::track_spacing::shared_route;
@@ -89,6 +90,11 @@ fn on_lane(c: &Course, down: &Platform, up: &Platform) -> Option<bool> {
     // Two islands and three roads, of which the other two lie on one side of this one.
     if between_islands(down) {
         return Some(false);
+    }
+    // 역 모형의 계단은 모형이 선 선형의 앞쪽으로 오르고 개찰구도 그쪽에 선다. 대림(7호선)은 두 승강장의 계단이 모두
+    // 신풍 쪽으로 오르고 개찰구도 신풍 쪽이라(83, 45885, 52096~52109) 신풍으로 가는 상행의 선형에 짓는다.
+    if !WEB_LOOK && c.line.code == "K7" && down.stop.code == "744" {
+        return Some(true);
     }
     // The island beside a third road is modelled by the train that stops there.
     if lone_road(up) == Some(1) {

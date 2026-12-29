@@ -605,6 +605,47 @@ fn the_end_stairs_at_daerim_lead_towards_namguro() {
     assert!(failed.is_empty(), "막힌 자리: {failed:#?}");
 }
 
+/// 대림(7호선)의 가운데 계단은 두 승강장 모두 남구로 쪽에 발치가 있고 신풍 쪽으로 오르며, 개찰구도 신풍 쪽에 있다.
+#[cfg(feature = "app-look")]
+#[test]
+fn the_middle_stairs_at_daerim_lead_towards_sinpung() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+    seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let mut sim = local(&db, &net, "K7", dir);
+        let course = sim.course.clone();
+        let c = &*course;
+        let st = c.stations.iter().find(|st| st.stop.code == "744").unwrap();
+        let next = c.stations.iter().find(|st| st.stop.name == "신풍").unwrap();
+        let ahead = (next.d - st.d).signum();
+        place(&mut sim, st.d.clamp(0., c.length));
+        let (mut world, mut stage) = open(&sim, &net);
+        world.switch_to(&sim, Mode::Free, &mut stage);
+        let mut now = 1e6;
+        draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+        let hall = station_hall(c, st).expect("대림의 대합실");
+        if (hall.track_d(hall.gate) - st.d) * ahead <= 0. {
+            failed.push(format!("{dir} 개찰구가 신풍 쪽에 없다"));
+        }
+        let exits = platform_exits(c, st);
+        let middle: Vec<_> = exits.iter().filter(|e| (e.d - st.d).abs() < st.half).collect();
+        assert_eq!(middle.len(), 1, "{dir}: 가운데 계단의 수");
+        if (middle[0].end_d - middle[0].d) * ahead <= 0. {
+            failed.push(format!("{dir} 가운데 계단이 신풍 쪽으로 오르지 않는다"));
+        }
+        walk_stair(&mut world, &mut stage, &sim, &mut now, middle[0], |walk, world, stage| {
+            if !walk.good() {
+                println!("{dir} 가운데 계단 {}: 남은 거리 {:.1} m. {}{}", walk.way, walk.left, walk.by, blockers(world, stage));
+                failed.push(format!("{dir} {}", walk.way));
+            }
+        });
+    }
+    assert!(failed.is_empty(), "어긋난 자리: {failed:#?}");
+}
+
 /// 대합실로 이어지지 않는 계단을 끝까지 오르고, 끝에서 더 걸으면 거리로 나간다. 서울숲에서는 계단 위의 판이,
 /// 운연에서는 승강장 지붕이 낮아 도중에 머리가 걸리고 거리로 옮겨졌다. 운연의 계단참을 지나 마주 보는
 /// 에스컬레이터로 도로 내려가도 안 된다. 광교, 영종, 청라국제도시, 인천공항1터미널에서는 역사와 통로의 바닥, 등,
