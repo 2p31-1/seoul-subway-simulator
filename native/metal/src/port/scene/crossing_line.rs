@@ -3,6 +3,7 @@
 //! 열차와 역은 여기서 그리지 않는다.
 use super::other_lines::settle;
 use super::turnout::platform_end;
+use super::way::gap_at;
 use crate::course::Course;
 use crate::js;
 use crate::material::WEB_LOOK;
@@ -39,6 +40,19 @@ pub fn over(c: &Course, a: f64, z: f64) -> Option<(Arc<Course>, [f64; 2])> {
     let o = courses(c).first()?;
     let (at, span) = c.memo.peek(|| place(c, o)).0?;
     (a <= at && at < z).then(|| (o.clone(), span))
+}
+/// 위를 건너는 상판이 지나는 땅인가. 나무의 우듬지가 상판을 뚫지 않게 거기에는 심지 않는다. `room`은 우듬지의 반지름.
+pub fn under(c: &Course, x: f64, z: f64, room: f64) -> bool {
+    /// 두 선로를 싣는 상판의 가운데에서 난간 밖까지보다 조금 넓다(추정).
+    const HALF: f64 = 6.;
+    /// 상판의 자취. 8 m마다 하나라 그 사이에서도 0.4 m 안이다.
+    struct Trail(Vec<[f64; 2]>);
+    let Some(o) = courses(c).first().filter(|_| !WEB_LOOK) else { return false };
+    let trail = || {
+        let Some((_, [from, to])) = place(c, o).0 else { return Trail(vec![]) };
+        Trail(js::through(from, to, 8.).map(|d| o.place(d, gap_at(o, d) / 2. * o.layout_sign(d), 0.)).map(|p| [p.x, p.z]).collect())
+    };
+    c.memo.peek(trail).0.iter().any(|p| js::hypot(&[p[0] - x, p[1] - z]) < HALF + room)
 }
 
 #[cfg(test)]
