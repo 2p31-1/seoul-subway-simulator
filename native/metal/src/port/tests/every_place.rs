@@ -1493,6 +1493,30 @@ fn around(world: &RailWorld, stage: &Stage, (x, z): (f64, f64), reach: f64) -> V
     }
     out
 }
+/// `x`, `z`의 발이 닿는 둘레에서 두 높이 사이에 있는 것. 출구 앞의 무언가에 올라선 사람은 그것을 이미 밟고 있어 `around`에는
+/// 나오지 않는다. 재질과, 닿은 삼각형들의 자리와 높이(세계 좌표)를 적는다.
+fn underfoot(world: &RailWorld, stage: &Stage, (x, z): (f64, f64), [low, high]: [f64; 2]) -> Vec<String> {
+    // 사람의 발은 0.28 m까지 닿는다.
+    const REACH: f64 = 0.3;
+    let (mut whole, mut out) = (stage.whole(), vec![]);
+    for draw in std::mem::take(&mut whole.draws) {
+        let name = world.kit.material(draw.material).name.to_string();
+        whole.draws = vec![draw];
+        let mut solids = Solids::default();
+        solids.clear(x, low, z, 0);
+        shells(&whole).iter().for_each(|s| solids.add(s));
+        if solids.touch(x, z, low, high, REACH).is_none() {
+            continue;
+        }
+        let found = solids.touching(x, z, low, high, REACH);
+        let span = |k: usize| {
+            let all = || found.iter().flat_map(move |t| [t[k], t[k + 3], t[k + 6]]);
+            format!("{:.2}~{:.2}", all().fold(f64::INFINITY, f64::min), all().fold(f64::NEG_INFINITY, f64::max))
+        };
+        out.push(format!("{name} (x {}, 높이 {}, z {}, 삼각형 {}개)", span(0), span(1), span(2), found.len()));
+    }
+    out
+}
 /// 멈춰 선 사람의 바로 앞에 있는 것.
 fn blockers(world: &RailWorld, stage: &Stage) -> String {
     let person = &world.view.flight.person;
@@ -1665,6 +1689,8 @@ fn every_exit_can_be_entered() {
                 settle(&mut world, &mut stage);
                 let mouth = (e.x - e.yaw.sin() * e.length / 2., way[0].feet.y, e.z - e.yaw.cos() * e.length / 2.);
                 let began = seen(&world, mouth, e.yaw.sin_cos());
+                let start = world.view.flight.person.eye;
+                let raised = world.view.flight.person.feet;
                 // 지나가더라도 출구 앞 끝에서 이만큼(m) 안에 있는 것을 적는다. 두 방향을 견줄 때 쓴다.
                 if let Some(reach) = std::env::var("LOOK").ok().and_then(|v| v.parse().ok()) {
                     println!("  둘레 {}", around(&world, &stage, (mouth.0, mouth.2), reach).join(", "));
@@ -1676,6 +1702,11 @@ fn every_exit_can_be_entered() {
                     println!("  막은 것: {}", blockers(&world, &stage));
                     println!("  걸은 길(0.2초마다): {}", trail.borrow().join(" "));
                     println!("  출구 둘레 1.5 m: {}", around(&world, &stage, (mouth.0, mouth.2), 1.5).join(", "));
+                    // 한 걸음(0.6 m)보다 높은 곳에서 떠났으면 무엇을 밟고 섰는지 적는다. 바닥은 `mouth.1`보다 0.2 m 낮다.
+                    if raised > mouth.1 + 0.4 {
+                        let under = underfoot(&world, &stage, (start.x, start.z), [mouth.1 - 0.1, raised + 0.05]);
+                        println!("  밟고 선 것: {}", under.join(", "));
+                    }
                     continue;
                 }
                 settle(&mut world, &mut stage);
