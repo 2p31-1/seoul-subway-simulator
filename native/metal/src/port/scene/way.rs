@@ -4133,8 +4133,14 @@ fn grouped_ties(c: &Course, d: f64) -> TieGroups {
     let (gap, up) = (gap_at(c, d), c.beside(d));
     let lone = lone_road(c.nearest(d));
     let refuge = |axis: Placed, absent: u8| if four_roads(c, d) && lone != Some(absent) { axis(c, d) } else { f64::NAN };
-    let mut roads = vec![[0., 0.], [gap, up], [refuge(siding_at, 2), 0.], [refuge(far_siding_at, 1), up]];
-    for road in trunk_pair(c, d).into_iter().chain(open_roads(c, d).into_iter().flatten()) {
+    let [down, other] = trunk_pair(c, d);
+    // 구일의 구로 쪽에서는 인천행 완행만 8.8 m 위로 급행 하행을 비껴 넘고, 나머지 셋은 상행 완행의 높이에 있다. 급행에게는 그 완행이
+    // 대피선의 자리에 있어, 같은 높이로 보면 급행의 침목이 100 m 가까이 고가의 선로 쪽으로 자갈 밖까지 뻗었다.
+    let crossed = c.line.code == "K1" && c.nearest(d).stop.code == "142";
+    let level = |x: f64, own: f64| if !crossed { own } else if js::abs(x - down[0]) < 1. { down[1] } else { other[1] };
+    let [near, far] = [refuge(siding_at, 2), refuge(far_siding_at, 1)];
+    let mut roads = vec![[0., 0.], [gap, up], [near, level(near, 0.)], [far, level(far, up)]];
+    for road in [down, other].into_iter().chain(open_roads(c, d).into_iter().flatten()) {
         if !roads.iter().any(|r| js::abs(r[0] - road[0]) <= 0.02) {
             roads.push(road);
         }
