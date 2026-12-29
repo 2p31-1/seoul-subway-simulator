@@ -788,21 +788,17 @@ impl Batch {
         let p = self.frame(d);
         let k = self.layout_sign(d);
         // Along the wall, out from it and up.
-        let local = |q: Vector3| {
+        let axis = |q: Vector3, i: usize| {
             let (u, v) = (q.x - p.x, q.z - p.z);
-            [u * p.dx + v * p.dz, ((v * p.dx - u * p.dz) * k - x) * s, q.y - p.y]
+            match i {
+                0 => u * p.dx + v * p.dz,
+                1 => ((v * p.dx - u * p.dz) * k - x) * s,
+                _ => q.y - p.y,
+            }
         };
         let (from, to) = ([-half, near, low], [half, far, high]);
-        let outside = |corners: &[Vector3]| {
-            let mut span = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
-            for &c in corners {
-                for (i, v) in local(c).into_iter().enumerate() {
-                    span[0][i] = js::min(span[0][i], v);
-                    span[1][i] = js::max(span[1][i], v);
-                }
-            }
-            (0..3).any(|i| span[1][i] <= from[i] || span[0][i] >= to[i])
-        };
+        // 거의 모두 첫 축에서 갈리므로 나머지 축은 물을 때만 셈한다.
+        let outside = |corners: &[Vector3]| (0..3).any(|i| corners.iter().all(|c| axis(*c, i) <= from[i]) || corners.iter().all(|c| axis(*c, i) >= to[i]));
         let empty = |shape: &Geometry, at: Option<&Instance>| {
             let shape = &*shape.whole();
             let point = |v: &Vertex| {
@@ -823,7 +819,13 @@ impl Batch {
         let close = |i: &Instance| {
             let [a, b, c] = &i.columns[3];
             let long = |v: &[f32; 3]| js::hypot(&[v[0] as f64, v[1] as f64, v[2] as f64]);
-            let at = local(v3(*a as f64, *b as f64, *c as f64));
+            let q = v3(*a as f64, *b as f64, *c as f64);
+            let at = [0, 1, 2].map(|i| axis(q, i));
+            // 빗변은 한 변보다 짧지 않고, 세 열의 길이는 성분의 합보다 길지 않다. 1 cm는 반올림의 몫이다.
+            let sum: f64 = i.columns[..3].iter().flatten().map(|v| js::abs(*v as f64)).sum();
+            if at.iter().any(|v| js::abs(*v) > half + far + js::abs(low) + js::abs(high) + 2. * sum + 0.01) {
+                return false;
+            }
             js::hypot(&at) - half - far - js::abs(low) - js::abs(high) < 2. * (long(&i.columns[0]) + long(&i.columns[1]) + long(&i.columns[2]))
         };
         self.collections.borrow().iter().all(|c| c.instances.iter().filter(|i| close(i)).all(|i| empty(&c.shape, Some(i))))
@@ -1042,4 +1044,95 @@ pub fn slide_along(instances: &mut [Instance], ways: &[[f64; 2]], moved: &mut f6
         }
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::seoul::city;
+    use crate::seoul::network::{Database, departure};
+
+    fn slow(b: &Batch, d: f64, x: f64, s: f64, half: f64, [near, far]: [f64; 2], [low, high]: [f64; 2]) -> bool {
+        let p = b.frame(d);
+        let k = b.layout_sign(d);
+        // Along the wall, out from it and up.
+        let local = |q: Vector3| {
+            let (u, v) = (q.x - p.x, q.z - p.z);
+            [u * p.dx + v * p.dz, ((v * p.dx - u * p.dz) * k - x) * s, q.y - p.y]
+        };
+        let (from, to) = ([-half, near, low], [half, far, high]);
+        let outside = |corners: &[Vector3]| {
+            let mut span = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
+            for &c in corners {
+                for (i, v) in local(c).into_iter().enumerate() {
+                    span[0][i] = js::min(span[0][i], v);
+                    span[1][i] = js::max(span[1][i], v);
+                }
+            }
+            (0..3).any(|i| span[1][i] <= from[i] || span[0][i] >= to[i])
+        };
+        let empty = |shape: &Geometry, at: Option<&Instance>| {
+            let shape = &*shape.whole();
+            let point = |v: &Vertex| {
+                let [a, b, c] = v.position;
+                let q = at.map_or([a, b, c], |i| std::array::from_fn(|r| i.columns[0][r] * a + i.columns[1][r] * b + i.columns[2][r] * c + i.columns[3][r]));
+                v3(q[0] as f64, q[1] as f64, q[2] as f64)
+            };
+            // A shape that lies outside as a whole needs no closer look.
+            if at.is_some() && outside(&shape.vertices.iter().map(point).collect::<Vec<_>>()) {
+                return true;
+            }
+            if shape.indices.is_empty() {
+                return shape.vertices.chunks_exact(3).all(|t| outside(&[point(&t[0]), point(&t[1]), point(&t[2])]));
+            }
+            shape.indices.chunks_exact(3).all(|t| outside(&[0, 1, 2].map(|i| point(&shape.vertices[t[i] as usize]))))
+        };
+        // Far instances are left out by their place alone.
+        let close = |i: &Instance| {
+            let [a, b, c] = &i.columns[3];
+            let long = |v: &[f32; 3]| js::hypot(&[v[0] as f64, v[1] as f64, v[2] as f64]);
+            let at = local(v3(*a as f64, *b as f64, *c as f64));
+            js::hypot(&at) - half - far - js::abs(low) - js::abs(high) < 2. * (long(&i.columns[0]) + long(&i.columns[1]) + long(&i.columns[2]))
+        };
+        b.collections.borrow().iter().all(|c| c.instances.iter().filter(|i| close(i)).all(|i| empty(&c.shape, Some(i))))
+            && b.meshes.borrow().iter().all(|(_, g)| empty(g, None))
+            && b.model.borrow().draws.iter().all(|draw| match &draw.shape {
+                Shape::Standard(g) if draw.instances.is_empty() => empty(g, None),
+                Shape::Standard(g) => draw.instances.iter().all(|i| empty(g, Some(i))),
+                Shape::Coach(_) => true,
+            })
+    }
+    /// 먼 것을 먼저 거른 답이 모든 축과 거리를 셈한 답과 같다.
+    #[test]
+    fn far_parts_are_passed_over_without_a_change() {
+        let db = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = departure(&db, "K3", 5, 1., None, None);
+        let c = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
+        let d = c.stations[3].d;
+        let rng = random(35.);
+        let near = |r: f64| (rng.next() * 2. - 1.) * r;
+        let mut seen = [0; 2];
+        for round in 0..40 {
+            let b = Batch::new(&c, &Arc::new(Surfaces::default()), "test");
+            for _ in 0..30 {
+                let size = [(); 3].map(|_| 0.05 + rng.next() * rng.next() * 4.);
+                b.box_r(Mat::BASE, d + near(30.), near(8.), near(4.), size[0], size[1], size[2], 0xffffff, near(3.), near(1.), near(1.));
+            }
+            let (x, y) = (near(6.), near(3.));
+            b.sweep(Mat::BASE, d - 20., d + near(15.), &[P(x, y), P(x + near(2.), y + near(2.))], 0xffffff, 1., 3.2);
+            if round % 2 == 0 {
+                let moved = b.collections.borrow()[0].instances.iter().take(9).cloned().collect();
+                b.push(Draw::instanced(&UNITS.tube, Mat::BASE, moved));
+            }
+            for _ in 0..200 {
+                let (d, x, s) = (d + near(24.), near(7.), if rng.next() < 0.5 { 1. } else { -1. });
+                let (half, from, low) = (0.1 + rng.next(), near(0.5), near(2.));
+                let ask = ([from, from + 0.1 + rng.next() * 2.], [low, low + 0.1 + rng.next() * 2.]);
+                let clear = b.clear(d, x, s, half, ask.0, ask.1);
+                assert_eq!(clear, slow(&b, d, x, s, half, ask.0, ask.1), "{round} {d} {x} {s} {half} {ask:?}");
+                seen[usize::from(clear)] += 1;
+            }
+        }
+        assert!(seen.iter().all(|n| *n > 200), "{seen:?}");
+    }
 }
