@@ -11,7 +11,7 @@ use crate::course::{Course, Frame, Platform};
 use crate::js;
 use crate::lines::{clamp, smoothstep};
 use crate::canvas::{Align, Font, Pen, Stack, canvas_map, css};
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use std::sync::Arc;
 
 const SANS: Stack = &["sans-serif"];
