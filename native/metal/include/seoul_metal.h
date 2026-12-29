@@ -85,6 +85,9 @@ void seoul_metal_app_set_comfort(const SeoulMetalApp *app, bool still, bool stea
 /* What a finger on the lever should feel, once: 0 nothing, 1 a step,
  * 2 neutral, 3 emergency brake. */
 uint32_t seoul_metal_app_haptic(const SeoulMetalApp *app);
+/* How many refreshes of the screen a second the engine has a use for: 60, or
+ * 120 while every other picture is made from its neighbours. */
+uint32_t seoul_metal_app_rate(const SeoulMetalApp *app);
 /* What changed since the last call. */
 #define SEOUL_METAL_APP_STATE (1u << 0)
 #define SEOUL_METAL_APP_ELEMENTS (1u << 1)

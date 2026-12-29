@@ -183,17 +183,23 @@ impl Meter {
     fn reset(&mut self, on: bool) {
         *self = Self { text: on.then(|| "— FPS".into()), ..Self::default() };
     }
-    fn frame(&mut self, now: f64) {
+    /// `between` counts the pictures made between the drawn ones, if any are.
+    fn frame(&mut self, now: f64, between: &mut Option<u32>) {
         if self.text.is_none() {
             return;
         }
         let Some(start) = self.start else {
             self.start = Some(now);
+            *between = between.map(|_| 0);
             return;
         };
         self.frames += 1;
         if now - start >= 1000. {
-            self.text = Some(format!("{} FPS", (f64::from(self.frames) * 1000. / (now - start)).round()));
+            let rate = |count: u32| (f64::from(count) * 1000. / (now - start)).round();
+            self.text = Some(match between {
+                Some(made) => format!("{} + 보간 {} FPS", rate(self.frames), rate(std::mem::take(made))),
+                None => format!("{} FPS", rate(self.frames)),
+            });
             (self.start, self.frames) = (Some(now), 0);
         }
     }
@@ -221,6 +227,9 @@ pub struct Session {
     shelf: names::Shelf,
     /// Measured by the app for the debug mode, one reading per line.
     pub debug: Vec<String>,
+    /// Pictures shown between the drawn ones since the counter was last read.
+    /// None while none are made.
+    pub between: Option<u32>,
     /// Milliseconds since 1970.
     wall: f64,
     now: f64,
@@ -253,6 +262,7 @@ impl Session {
             meter: Meter::default(),
             shelf: names::Shelf::default(),
             debug: Vec::new(),
+            between: None,
             wall: 0.,
             now: 0.,
             wheeled: 0.,
@@ -906,7 +916,7 @@ impl Session {
             self.come_round(scene);
         }
         self.effects(scene.as_deref_mut());
-        self.meter.frame(now);
+        self.meter.frame(now, &mut self.between);
         self.shelf.save(now);
         let prefs = &self.ui.prefs;
         if let Some(ride) = &mut self.ride {

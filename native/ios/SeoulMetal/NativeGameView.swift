@@ -108,11 +108,26 @@ final class NativeGameView: UIView {
         link = nil
         guard window != nil else { return }
         let link = CADisplayLink(target: LinkTarget(self), selector: #selector(LinkTarget.tick))
-        // A screen with 120 Hz would get warm for little gain. No less than
-        // 60 either: the engine draws less before the system has to slow down.
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 60, preferred: 60)
+        rate = 60
+        ask(link)
         link.add(to: .main, forMode: .common)
         self.link = link
+    }
+
+    /// Refreshes a second the link was last asked for.
+    private var rate: Float = 60
+    /// A screen with 120 Hz would get warm for little gain, unless every other
+    /// picture is made and not drawn. No less than 60 either: the engine draws
+    /// less before the system has to slow down.
+    private func ask(_ link: CADisplayLink) {
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: rate, maximum: rate, preferred: rate)
+    }
+    private func keepRate() {
+        guard let link, let screen = window?.windowScene?.screen else { return }
+        let wanted = max(60, min(Float(seoul_metal_app_rate(app)), Float(screen.maximumFramesPerSecond)))
+        guard wanted != rate else { return }
+        rate = wanted
+        ask(link)
     }
 
     /// CADisplayLink retains its target.
@@ -215,6 +230,7 @@ final class NativeGameView: UIView {
         guard app != nil else { return }
         brighten()
         seoul_metal_app_frame(app, time)
+        keepRate()
         pulse(seoul_metal_app_haptic(app))
         let news = seoul_metal_app_news(app)
         if news & UInt32(SEOUL_METAL_APP_STATE) != 0 { readState() }

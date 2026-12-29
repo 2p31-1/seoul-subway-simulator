@@ -68,6 +68,8 @@ pub struct Prefs {
     pub shafts: bool,
     /// What moves fast is smeared along its way.
     pub motion_blur: bool,
+    /// A picture is made between every two drawn ones.
+    pub interpolate: bool,
     /// off, quality or speed: how much smaller than the screen the scene is
     /// drawn before it is enlarged. temporal: as small as quality, and put
     /// together from several pictures.
@@ -140,6 +142,7 @@ impl Default for Prefs {
             hdr: false,
             shafts: false,
             motion_blur: false,
+            interpolate: false,
             upscale: "off".into(),
             turn: TURNS[0].0.into(),
             light: "real".into(),
@@ -190,6 +193,9 @@ pub const TEMPORAL: &str = "temporal";
 /// Until the host has asked the GPU.
 pub const NO_UPSCALE: &str = "이 기기는 MetalFX를 지원하지 않습니다.";
 pub const NO_TEMPORAL: &str = "이 기기는 MetalFX의 시간 방식을 지원하지 않습니다.";
+/// The same for pictures between the drawn ones: the GPU cannot, or the system is too old.
+pub const NO_INTERPOLATION: &str = "이 기기는 MetalFX의 프레임 보간을 지원하지 않습니다.";
+pub const OLD_INTERPOLATION: &str = if cfg!(target_os = "ios") { "iOS 26 이상에서 쓸 수 있습니다." } else { "macOS 26 이상에서 쓸 수 있습니다." };
 /// Why lights cannot be brighter than white, until the host has asked the display.
 pub const NO_HDR: &str = "이 화면은 HDR을 지원하지 않습니다.";
 pub const QUALITIES: [(&str, &str); 4] = [("auto", "자동"), ("high", "높음"), ("medium", "보통"), ("low", "낮음")];
@@ -311,6 +317,7 @@ impl Prefs {
             Toggle::Hdr => &mut self.hdr,
             Toggle::Shafts => &mut self.shafts,
             Toggle::MotionBlur => &mut self.motion_blur,
+            Toggle::Interpolate => &mut self.interpolate,
             Toggle::Terrain => &mut self.terrain,
             Toggle::Roads => &mut self.roads,
             Toggle::Cars => &mut self.cars,
@@ -343,6 +350,7 @@ impl Prefs {
             (Toggle::Hdr, self.hdr),
             (Toggle::Shafts, self.shafts),
             (Toggle::MotionBlur, self.motion_blur),
+            (Toggle::Interpolate, self.interpolate),
             (Toggle::Terrain, self.terrain),
             (Toggle::Roads, self.roads),
             (Toggle::Cars, self.cars),
@@ -379,6 +387,14 @@ mod tests {
         let mut p = Prefs::read(r#"{"quality":"high"}"#);
         assert!(!has(&p) && !has(&Prefs::default()));
         p.toggle(Toggle::MotionBlur, true);
+        assert!(has(&Prefs::read(&p.write())));
+    }
+    #[test]
+    fn no_picture_is_put_between_until_it_is_chosen() {
+        let has = |p: &Prefs| p.on(true).contains(&Toggle::Interpolate);
+        let mut p = Prefs::read(r#"{"quality":"high","motionBlur":true}"#);
+        assert!(!has(&p) && !has(&Prefs::default()));
+        p.toggle(Toggle::Interpolate, true);
         assert!(has(&Prefs::read(&p.write())));
     }
     #[test]

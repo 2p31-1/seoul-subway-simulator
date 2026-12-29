@@ -366,6 +366,16 @@ impl<'a> Replay<'a> {
         }
         self.screen.save(self.game.scene(), file)
     }
+    /// Two pictures one after the other and the one made between them:
+    /// `file.before.png`, `file.png` and `file.after.png`.
+    fn between(&mut self, file: &Path) -> Result<(), String> {
+        self.step();
+        self.screen.save(self.game.scene(), &file.with_extension("before.png"))?;
+        self.step();
+        let made = self.game.between().ok_or("사이의 그림이 없습니다. 달리는 중이고 `interpolate`가 켜져 있어야 합니다. 시간 방식이면 --adapt도 줍니다.")?;
+        self.screen.save(Some(made), file)?;
+        self.screen.save(self.game.scene(), &file.with_extension("after.png"))
+    }
     fn step(&mut self) {
         let running = self.game.session.game().is_some_and(|g| g.stage == Stage::On);
         if !(self.still && running) {
@@ -623,6 +633,8 @@ impl<'a> Replay<'a> {
 ///   `expect <name> = <value>` fails the replay with the line
 ///   `print <names>`    see `Replay::value`
 ///   `shot <file.png>`, `memory <label>` of this process
+///   `between <file.png>` during a drive, with `interpolate` in the settings:
+///                      the made picture, and the drawn ones around it
 ///   `spare` as on a phone with little memory left, and `relieve` only gives
 ///                      back what malloc keeps. Both print the time taken
 ///   `mark`             leaves the frames so far out of the times at the end
@@ -741,6 +753,7 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
                 println!("state {}", r.state());
             }
             "shot" => r.shot(Path::new(rest))?,
+            "between" => r.between(Path::new(rest))?,
             "memory" => println!(
                 "메모리 {rest}: {:.0} MB, 힙에서 쓰는 중 {:.0} MB",
                 super::measure::footprint(),
@@ -791,6 +804,8 @@ struct Live {
     hold: Hold,
     pointing: bool,
     typing: bool,
+    /// The last drawn picture waits, as one made before it is on the screen.
+    held: bool,
     error: Option<String>,
 }
 
@@ -812,6 +827,7 @@ fn window(setup: Setup) -> Result<(), String> {
         hold: Hold::default(),
         pointing: false,
         typing: false,
+        held: false,
         error: None,
     };
     event_loop.run_app(&mut live).map_err(|e| e.to_string())?;
@@ -894,6 +910,9 @@ impl Live {
         game.session.ui.still(less_motion());
         let refresh = window.current_monitor().and_then(|m| m.refresh_rate_millihertz());
         super::cadence::keep(refresh.map(|hz| f64::from(hz) / 1e3));
+        if let Some(hz) = refresh.filter(|hz| *hz > 0) {
+            game.refresh = 1e6 / f64::from(hz);
+        }
         window.request_redraw();
         (self.game, self.screen, self.window) = (Some(game), Some(screen), Some(window));
         Ok(())
@@ -909,6 +928,11 @@ impl Live {
     fn step(&mut self) {
         self.point();
         let (Some(game), Some(screen), Some(window)) = (&mut self.game, &mut self.screen, &self.window) else { return };
+        if std::mem::take(&mut self.held) {
+            screen.present(game.scene());
+            window.request_redraw();
+            return;
+        }
         game.display(if screen.deep() { headroom() } else { [1.; 2] });
         screen.hdr(game.peak().is_some());
         for patch in game.frame(self.start.elapsed().as_secs_f64() * 1e3, wall_clock()) {
@@ -921,7 +945,8 @@ impl Live {
             game.key(press, true);
             game.key(press, false);
         }
-        screen.present(game.scene());
+        self.held = game.between().is_some();
+        screen.present(game.between().or(game.scene()));
         for request in game.requests() {
             match request {
                 Request::Save(settings) => {
@@ -1011,6 +1036,7 @@ impl ApplicationHandler for Live {
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                 let size = window.inner_size();
                 if size.width != 0 && size.height != 0 {
+                    self.held = false;
                     game.resize(bounds(&window), false, [0.; 4]);
                     if let Some(screen) = &mut self.screen {
                         screen.resize(size.width, size.height);
