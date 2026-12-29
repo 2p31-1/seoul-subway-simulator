@@ -203,6 +203,11 @@ fn address(sim: &Simulation, view: &View) -> f64 {
     if leak < 0.005 { 0. } else { leak }
 }
 
+/// 첫 차의 앞머리. 차와 같이 레일의 길이로 잰다.
+fn nose(sim: &Simulation) -> f64 {
+    sim.course.shift(sim.position, sim.course.half_train)
+}
+
 pub fn around(sim: &Simulation, view: &View, fall: Fall, volume: f64, screens: Option<&Screens>) -> Around {
     let c = &*sim.course;
     let on = |weather| if fall.weather == weather { fall.strength() } else { 0. };
@@ -229,7 +234,7 @@ pub fn around(sim: &Simulation, view: &View, fall: Fall, volume: f64, screens: O
             bridge: bridge(c, d),
             sky: f64::from(away && open),
             seated: (view.mode == Mode::Passenger).then_some(view.sitting),
-            tunnel: tunnel::tunnel(c, d, sim.position + c.half_train),
+            tunnel: tunnel::tunnel(c, d, nose(sim)),
             ..base
         };
     };
@@ -252,7 +257,7 @@ pub fn around(sim: &Simulation, view: &View, fall: Fall, volume: f64, screens: O
         wall: screens.map_or(0., |s| own_wall(sim, view, s)),
         sky: f64::from(flight.sky),
         // The street above a tunnel is not in it.
-        tunnel: if flight.sky { Tunnel::default() } else { tunnel::tunnel(c, d, sim.position + c.half_train) },
+        tunnel: if flight.sky { Tunnel::default() } else { tunnel::tunnel(c, d, nose(sim)) },
         hall,
         walls: f64::from(!flight.sky),
         pace: if mode == FlightMode::Free && person.grounded { person.speed() } else { 0. },
@@ -418,6 +423,29 @@ mod tests {
         let grip = around(&sim, &view, RAIN, 0.7, None).grip;
         assert_eq!((grip.motor, grip.flat), (2., 12.));
         assert_eq!(grip.wheels, if near == car { 2. } else { -1. });
+    }
+
+    /// 굴 어귀의 바람 소리는 첫 차의 앞머리가 어귀를 지날 때 난다. 이촌과 동작 사이의 어귀는 굽은 곳에 있어, 거리로
+    /// 더하면 거의 2 m 늦었다.
+    #[test]
+    fn the_air_gives_way_as_the_nose_passes_a_portal() {
+        let (mut sim, view) = ride("K4");
+        let c = sim.course.clone();
+        let (mut seen, mut slip) = (0, 0_f64);
+        for d in 200..c.length as usize - 200 {
+            let sides = [d as f64 + 0.5, d as f64 + 1.5];
+            if c.tunnel(sides[0]) == c.tunnel(sides[1]) {
+                continue;
+            }
+            seen += 1;
+            for at in sides {
+                sim.position = c.shift(at, -c.half_train);
+                slip = slip.max((at - sim.position - c.half_train).abs());
+                assert_eq!(around(&sim, &view, Fall::default(), 0.7, None).tunnel.nose, c.tunnel(at), "{at}");
+            }
+        }
+        println!("{seen} portals, up to {slip:.2} m apart");
+        assert!(seen > 5 && slip > 1., "{seen} {slip:.2}");
     }
 
     #[test]

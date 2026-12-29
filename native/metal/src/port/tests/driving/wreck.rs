@@ -109,6 +109,26 @@ fn cars_start_where_they_ran_and_stay_coupled() {
     }
 }
 
+/// 굽은 곳에서 탈선해도 달리던 자리에서 앞으로 미끄러진다. 거리로 더한 앞머리에서 시작하면 반 초 안에 몇 m를
+/// 거슬러 옮겨 갔다.
+#[test]
+fn a_derailed_train_slides_on_from_where_it_ran_in_bends() {
+    let c = start("K3", 1., Some("종로3가"), Mode::Drive).course;
+    let slip = |d: f64| c.shift(d, c.half_train) - d - c.half_train;
+    let bent: Vec<f64> = (10..(c.length / 40.) as usize - 10).map(|k| 40. * k as f64).filter(|d| slip(*d) > 5.).collect();
+    assert!(!bent.is_empty());
+    for at in bent {
+        let w = Wreck::new(&c, &Incident { cause: Cause::Overspeed, speed: 36., position: at, side: 1., car: 0 }, &Around(None));
+        let from = c.coach(c.car(at, 0.));
+        let gone = |t| {
+            let p = pose(&w, 0, t).position;
+            (p.x - from.x) * from.dx + (p.z - from.z) * from.dz
+        };
+        // 10 m/s로 반 초를 넘지 못한다.
+        assert!(gone(0.).abs() < 1e-6 && (1. ..5.5).contains(&gone(0.5)), "{at}: {:.2} m, {:.2} m apart", gone(0.5), slip(at));
+    }
+}
+
 #[test]
 fn a_slow_train_barely_leaves_the_rails_and_a_fast_one_folds() {
     let (slow, fast) = (wreck(Cause::Overspeed, 36., 1.), wreck(Cause::Overspeed, 114., 1.));

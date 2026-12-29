@@ -170,7 +170,8 @@ pub fn acoustic_frame(sim: &Simulation, hearing: &Hearing) -> Frame {
     let mut pump_at = f64::INFINITY;
     let count = train.count as usize;
     for i in (0..count).filter(|i| blend.is_some() && compressor_car(count, *i)) {
-        let at = sim.position + course.half_train - course.length_of_car * (i as f64 + 0.5) - ear;
+        // 차 사이는 레일의 길이다. 굽은 곳에서 선형의 거리로 재면 몇 m 다르다.
+        let at = course.length_of_car * (car as f64 - i as f64) - (ear - centre);
         if at.abs() < pump_at.abs() {
             pump_at = at;
         }
@@ -402,6 +403,30 @@ mod tests {
             assert!(radio_reach(Mode::Drive, place) > 0.5 && radio_reach(Mode::Ride, place) == 0.);
         }
         assert_eq!([Mode::Drive, Mode::Ride].map(|mode| radio_reach(mode, Cab)), [1.; 2]);
+    }
+
+    /// 압축기는 차에 달려 있으므로 굽은 곳에서도 듣는 이에게서 늘 같은 거리에 있다.
+    #[test]
+    fn the_compressor_stays_as_far_from_the_ear_in_bends() {
+        use crate::course::Course;
+        use crate::seoul::network::{Database, departure};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks): (Journey, _) = departure(&db, "K3", 6, 1., None, None);
+        let c = Arc::new(Course::new(&plan.line, 1., &tracks));
+        let mut sim = Simulation::new(c.clone(), Arc::new(plan), Mode::Ride).unwrap();
+        assert!(sim.brakes.is_some() && c.line.train.count == 10.);
+        let mut slip = 0_f64;
+        for k in 0..(c.length / 20.) as usize {
+            sim.position = 20. * k as f64;
+            slip = slip.max((c.shift(sim.position, c.half_train) - sim.position - c.half_train).abs());
+            for (listener, car, away) in [(Listener::Cab, 0, -0.4), (Listener::Passenger, 0, 0.), (Listener::Passenger, 2, 2.), (Listener::Passenger, 7, 2.)] {
+                let hearing = Hearing { listener, paused: false, volume: 0.7, chosen: 0.7, rate: 1., car, passing: f64::INFINITY, after: 0., quiet: false };
+                let heard = acoustic_frame(&sim, &hearing).pump_at;
+                assert!((heard.abs() - f64::abs(away * c.length_of_car)).abs() < 1e-6, "{listener:?} {car} {}: {heard:.2} m", sim.position);
+            }
+        }
+        // 거리로 쟀으면 어긋났을 만큼 굽은 곳을 지났다.
+        assert!(slip > 1., "{slip:.2} m");
     }
 
     /// The crew speaks before the doors move, and once.

@@ -104,7 +104,7 @@ fn a_walker_falls_onto_the_land_and_returns_to_the_train_on_reset() {
     t.run(1., &[Forward]);
     assert!(t.f.position.distance_to(from) > 3.5);
     t.f.reset(&t.c, &t.land, Free, d + 60., None);
-    assert!((t.f.distance - d - 60. - t.c.half_train - 1.).abs() < 14.);
+    assert!((t.f.distance - t.c.shift(d + 60., t.c.half_train) - 1.).abs() < 14.);
 }
 
 #[test]
@@ -144,7 +144,7 @@ fn a_flight_starts_high_above_the_track_or_goes_on_from_another_view() {
 fn at_a_station_the_walk_starts_beside_the_first_car() {
     let (c, d) = course("K4", "사당", 1.);
     let t = Trip::new(c, yard(|_, _| f64::INFINITY, &[]), Free, d);
-    let front = d + t.c.half_train - 14.;
+    let front = t.c.shift(d, t.c.half_train) - 14.;
     let platform = t.c.nearest(front);
     let rail = t.c.frame(front);
     let beside = (t.f.position.x - rail.x) * -rail.dz + (t.f.position.z - rail.z) * rail.dx;
@@ -157,7 +157,7 @@ fn at_a_station_the_walk_starts_beside_the_first_car() {
 fn in_a_tunnel_the_drone_stays_ahead_of_the_cab_without_a_surface_map() {
     let (c, _) = course("K5", "여의도", 1.);
     let d = open_air(&c, true);
-    let nose = d + c.half_train;
+    let nose = c.shift(d, c.half_train);
     let mut t = Trip::new(c, yard(|_, _| f64::INFINITY, &[]), Drone, d);
     assert!(t.f.distance > nose && t.f.distance <= nose + 18.);
     assert!(!t.f.sky);
@@ -167,6 +167,31 @@ fn in_a_tunnel_the_drone_stays_ahead_of_the_cab_without_a_surface_map() {
     t.f.reset(&t.c, &t.land, Free, d, None);
     assert!(!t.f.sky);
     assert!((t.f.position.y - t.c.frame(t.f.distance).y - 2.55).abs() < 0.05);
+}
+
+/// 굽은 굴에서도 첫 차의 앞에 있다. 3호선에서는 거리로 더한 앞머리가 8 m 뒤여서 드론도 걷는 이도 차 안에 놓였다.
+#[test]
+fn in_a_bent_tunnel_the_drone_and_the_walker_stay_out_of_the_train() {
+    let (c, _) = course("K3", "종로3가", 1.);
+    let slip = |d: f64| c.shift(d, c.half_train) - d - c.half_train;
+    let bent: Vec<f64> = (10..(c.length / 40.) as usize - 10)
+        .map(|k| 40. * k as f64)
+        .filter(|d| {
+            let nose = c.shift(*d, c.half_train);
+            slip(*d).abs() > 3. && c.tunnel(nose) && c.nearest(nose).away(nose) > 40.
+        })
+        .collect();
+    assert!(!bent.is_empty());
+    let land = yard(|_, _| f64::INFINITY, &[]);
+    for d in bent {
+        let car = c.coach(c.car(d, 0.));
+        for (mode, near, far) in [(Drone, 5., 9.), (Free, 0.5, 1.5)] {
+            let mut f = Flight::default();
+            f.reset(&c, &land, mode, d, None);
+            let ahead = (f.position.x - car.x) * car.dx + (f.position.z - car.z) * car.dz - c.length_of_car / 2.;
+            assert!((near..far).contains(&ahead), "{mode:?} {d}: {ahead:.2} m, {:.2} m apart", slip(d));
+        }
+    }
 }
 
 #[test]

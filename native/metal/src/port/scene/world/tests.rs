@@ -428,3 +428,93 @@ fn a_drag_and_the_arrows_turn_every_view_the_same_way() {
     assert!(places >= 8 && signs.contains(&1.) && signs.contains(&-1.), "{places} {signs:?}");
     assert!(bad.is_empty(), "{bad:#?}");
 }
+
+/// 눈의 거리와 바깥 시점은 굽은 곳에서도 차를 따른다. 거리로 더하면 3호선에서 8 m까지 뒤로 처져, 굴의 등이 눈앞에서
+/// 어두워지고 바깥 시점은 첫 차 안에 들어갔다.
+#[test]
+fn the_eye_keeps_to_the_train_in_bends() {
+    let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+    let stops = db.route("K3").stops.len();
+    for dir in [1., -1.] {
+        let (plan, tracks) = departure(&db, "K3", if dir == 1. { 0 } else { stops - 1 }, dir, None, None);
+        let c = Course::new(&plan.line, dir, &tracks);
+        let body = body(&c, v3(-0.6, c.line.train.floor + 1.5, -c.line.train.length / 2. + 1.4));
+        let mut slip = 0_f64;
+        for (mode, car) in [(Mode::Cab, 0), (Mode::Front, 0), (Mode::Passenger, 0), (Mode::Passenger, 7), (Mode::Exterior, 0)] {
+            let mut view = View::new(&c, mode, 16. / 9.);
+            view.switch_to(&c, &Bare, &Motion::default(), mode);
+            view.car = car;
+            for k in 0..((c.length - 200.) / 20.) as usize {
+                let sim = Motion { position: 20. * k as f64, ..Motion::default() };
+                view.locate(&c, &Bare, &body, &sim, false, |_, side| (side, 0.));
+                slip = slip.max((c.shift(sim.position, c.half_train) - sim.position - c.half_train).abs());
+                let eye = view.eye.position;
+                let name = format!("{dir:+} {mode:?} {car} {}", sim.position);
+                if mode == Mode::Exterior {
+                    let first = c.coach(c.car(sim.position, 0.));
+                    let ahead = (eye.x - first.x) * first.dx + (eye.z - first.z) * first.dz - body.length / 2.;
+                    assert!((3. ..6.).contains(&ahead), "{name}: {ahead:.2} m ahead of the nose");
+                } else {
+                    let p = c.frame(view.eye_distance);
+                    let off = (eye.x - p.x) * p.dx + (eye.z - p.z) * p.dz;
+                    assert!(off.abs() < 0.2, "{name}: {off:.2} m");
+                }
+            }
+        }
+        // 거리로 더했으면 어긋났을 만큼 굽은 곳을 지났다.
+        assert!(slip > 1., "{dir:+}: {slip:.2} m");
+    }
+}
+
+/// 거리가 곧 레일의 길이인 선형에서는 거리로 더한 값 그대로다.
+#[test]
+fn the_eye_is_where_it_was_where_distances_are_lengths() {
+    use crate::scene::exterior::exterior;
+    use crate::seoul::network::make_departure;
+    let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+    let (plan, tracks) = make_departure(&db, "K3", 0, 1., None, None, false);
+    let c = Course::new(&plan.line, 1., &tracks);
+    assert!(!c.has_run());
+    let body = body(&c, v3(-0.6, c.line.train.floor + 1.5, -c.line.train.length / 2. + 1.4));
+    let mut view = View::new(&c, Mode::Cab, 16. / 9.);
+    for k in 0..((c.length - 200.) / 100.) as usize {
+        let sim = Motion { position: 100. * k as f64, ..Motion::default() };
+        let front = sim.position + c.half_train;
+        for (mode, want) in [
+            (Mode::Cab, front - 0.5 * body.length - body.cab.z),
+            (Mode::Exterior, exterior(&c, front, c.stations[0].side, 0., 0., 0.).d),
+        ] {
+            view.switch_to(&c, &Bare, &sim, mode);
+            view.locate(&c, &Bare, &body, &sim, false, |_, side| (side, 0.));
+            assert!((view.eye_distance - want).abs() < 1e-9, "{mode:?} {}: {} {want}", sim.position, view.eye_distance);
+        }
+    }
+}
+
+/// 앞유리의 비는 유리가 굴에 드는 자리에서 그친다.
+#[test]
+fn the_rain_leaves_the_glass_at_the_portal() {
+    let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+    let stops = db.route("K4").stops.len();
+    let (mut seen, mut wet, mut slip) = (0, 0, 0_f64);
+    for dir in [1., -1.] {
+        let (plan, tracks) = departure(&db, "K4", if dir == 1. { 0 } else { stops - 1 }, dir, None, None);
+        let c = Course::new(&plan.line, dir, &tracks);
+        for d in 200..c.length as usize - 200 {
+            let sides = [d as f64 + 0.5, d as f64 + 1.5];
+            if c.tunnel(sides[0]) == c.tunnel(sides[1]) {
+                continue;
+            }
+            seen += 1;
+            for at in sides {
+                let position = c.shift(at, -c.half_train);
+                slip = slip.max((at - position - c.half_train).abs());
+                let open = super::glass_in_the_open(&c, position);
+                // 역의 지붕이나 다리의 밑은 굴 밖에서도 마르다.
+                assert!(!(open && c.tunnel(at)), "{dir:+} {at}");
+                wet += usize::from(open);
+            }
+        }
+    }
+    assert!(seen > 10 && wet > 5 && slip > 1., "{seen} {wet} {slip:.2}");
+}

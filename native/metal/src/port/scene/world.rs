@@ -250,7 +250,7 @@ pub struct RailWorld {
     windscreen: Option<Windscreen>,
     /// Of this frame, while the glass is wet.
     drops: Option<Arc<Drops>>,
-    /// `Simulation::elapsed` and the front of the train when the glass was
+    /// `Simulation::elapsed` and the place of the train when the glass was
     /// last looked at.
     wiped: Option<[f64; 2]>,
     /// How far the doors to the next cars are open, in front and at the back.
@@ -1422,29 +1422,18 @@ impl RailWorld {
     fn wet(&mut self, sim: &Simulation, prefs: &Preferences, sink: &mut dyn SceneSink) {
         let Some(screen) = &mut self.windscreen else { return };
         let c = &*self.course;
-        let front = sim.position + c.half_train;
         let strength = if sim.derailment.is_none() { prefs.falling().strength() } else { 0. };
         let falls = strength > 0.;
-        let open = || {
-            let st = c.nearest(front);
-            if c.tunnel(front) || st.away(front) < 0. {
-                return false;
-            }
-            let (p, mut cover) = (c.frame(front), Cover::default());
-            bridge_cover(c, front, p.y, p.pitch, &mut cover);
-            let under = |v: crate::geom::Vector4| v.x <= 0. && v.y >= 0. && v.z.abs() < v.w;
-            !under(cover.deck) && !under(cover.road)
-        };
         let shower = Shower {
-            strength: if falls && open() { strength } else { 0. },
+            strength: if falls && glass_in_the_open(c, sim.position) { strength } else { 0. },
             snow: prefs.weather == Weather::Snow,
             speed: sim.speed,
             auto: prefs.wipers,
         };
         // At the start of a trip, or somewhere else at once, it has rained
         // for a while.
-        match self.wiped.replace([sim.elapsed, front]) {
-            Some([then, there]) if (0. ..10.).contains(&(sim.elapsed - then)) && (front - there).abs() < 400. => {
+        match self.wiped.replace([sim.elapsed, sim.position]) {
+            Some([then, there]) if (0. ..10.).contains(&(sim.elapsed - then)) && (sim.position - there).abs() < 400. => {
                 screen.step((sim.elapsed - then).min(0.25), shower)
             }
             _ => screen.settle(shower),
@@ -1526,6 +1515,18 @@ impl RailWorld {
         self.far_bridges.dispose(sink);
         sink.remove(self.water);
     }
+}
+/// 앞유리에 비나 눈이 닿는가. 유리의 자리는 차와 같이 레일의 길이로 잰다.
+fn glass_in_the_open(c: &Course, position: f64) -> bool {
+    let front = c.shift(position, c.half_train);
+    let st = c.nearest(front);
+    if c.tunnel(front) || st.away(front) < 0. {
+        return false;
+    }
+    let (p, mut cover) = (c.frame(front), Cover::default());
+    bridge_cover(c, front, p.y, p.pitch, &mut cover);
+    let under = |v: crate::geom::Vector4| v.x <= 0. && v.y >= 0. && v.z.abs() < v.w;
+    !under(cover.deck) && !under(cover.road)
 }
 fn dispatch(sim: &Simulation, net: &Network) -> Dispatch {
     let state = sim.state();
