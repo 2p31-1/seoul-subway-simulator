@@ -556,7 +556,7 @@ impl Roads {
     /// 서울 급행과 같은 방향의 열차를 놓을 자리. 급행과 겹치거나 뚫고 지나게 되면 None이다. `at`은 시각표의 자리, `was`는 바로
     /// 앞 화면에 보이던 자리다. 시각표의 시각은 1분 단위로 어림한 것이고 급행은 늦거나 이를 수 있으므로 두 열차의 간격을 여기서
     /// 다시 본다.
-    fn keep_apart(&self, c: &Course, path: &Path, at: f64, sim: &DriveState, was: Option<Fellow>, signals: Option<&Signals>) -> Option<Fellow> {
+    fn keep_apart(&self, c: &Course, path: &Path, at: f64, sim: &DriveState, was: Option<Fellow>, dt: f64, signals: Option<&Signals>) -> Option<Fellow> {
         /// 정지 신호와 앞차 꼬리 사이(drive/signals.rs의 `block`과 같은 추정).
         const SLIP: f64 = 50.;
         /// 신호를 끄면 폐색을 모르므로 이만큼 떨어져야 한다. 추정.
@@ -589,6 +589,15 @@ impl Roads {
             }
             Some(room)
         };
+        // 연결선에서 본선으로 들어올 열차는 급행이 그 앞에 있거나 곧 지나가면 합류점 앞에서 기다린다. 한번 기다리면 급행이 멀어질
+        // 때까지 그대로 있다. 본선의 신호는 그동안 급행의 것이다.
+        let held = was.map_or_else(|| self.waits_to_join(c, path, at + half, sim, &meets).map(|nose| nose - half), |w| w.held);
+        if let Some(stop) = held {
+            let last = was.map_or(at, |w| w.at);
+            // 감속도는 drive/guests.rs와 같다.
+            let run = js::sqrt(1.2 * js::max(0., stop - last)) * dt;
+            return Some(Fellow { at: js::max(last, js::min(at, js::min(last + run, stop))), least: None, held });
+        }
         // 앞으로 밀어 둔 열차는 시각표의 자리로 물러나지 않는다.
         let at = js::max(at, was.map_or(at, |w| w.at));
         let free = room(at)?;
@@ -600,7 +609,7 @@ impl Roads {
                 Some(s) => s.heads().any(|d| d >= front + way && d + SLIP <= front + free),
                 None => free >= js::max(ALONE, way + SLIP),
             };
-            return seen.then_some(Fellow { at, least: (free < f64::INFINITY).then(|| js::min(free, SLIP)) });
+            return seen.then_some(Fellow { at, least: (free < f64::INFINITY).then(|| js::min(free, SLIP)), held: None });
         };
         if free == f64::INFINITY {
             return Some(Fellow { at, ..was });
@@ -608,7 +617,28 @@ impl Roads {
         // 멀리 있던 열차는 `SLIP`에서, 옆에서 들어온 열차는 들어올 때의 간격에서 더 가까워지지 않는다. 급행이 다가가면 그만큼 앞서 간다.
         let least = was.least.unwrap_or(js::min(free, SLIP));
         let at = at + js::max(0., least - free);
-        room(at).map(|_| Fellow { at, least: Some(least) })
+        room(at).map(|_| Fellow { at, least: Some(least), held: None })
+    }
+    /// 시흥연결선의 상행 열차가 본선에 들기 전에 머리를 세울 자리. 그대로 들어가도 되면 None이다. `nose`는 지금의 머리이고
+    /// `meets`는 급행의 선로에 걸리는 자리인가를 답한다.
+    fn waits_to_join(&self, c: &Course, path: &Path, nose: f64, sim: &DriveState, meets: &dyn Fn(f64) -> bool) -> Option<f64> {
+        /// 연결선을 지나는 빠르기. 시각표의 어림(seoul/intercity_schedule.rs)과 같다.
+        const PACE: f64 = 25.;
+        /// 합류점 앞에 남기는 거리와, 앞뒤 열차 사이에 비우는 거리. 뒤의 것은 신호기의 간격(scene/wayside_plan.rs)인 480 m와
+        /// 정지 신호 뒤의 50 m다. 모두 추정.
+        const BEFORE: f64 = 20.;
+        const CLEAR: f64 = 530.;
+        if !path.via_gm || path.forward * c.dir > 0. || meets(nose) {
+            return None;
+        }
+        past_branch(c, nose, 1)?;
+        // 여기서부터 줄이면 합류점 앞에 선다.
+        let brake = PACE * PACE / 1.2;
+        let join = js::through(nose, nose + brake + 80., 5.).find(|d| meets(*d))?;
+        let v = sim.speed;
+        let then = sim.position + v * (join - nose) / PACE;
+        let near = then + c.half_train > join - v * v / 1.2 - CLEAR && then - c.half_train < join + CLEAR;
+        near.then(|| js::max(nose, join - BEFORE))
     }
 
     /// Reserve the whole formation before adding any cars. Through trains can
@@ -694,6 +724,8 @@ fn pose(car: usize, p: &Frame, q: &Frame, forward: Dir) -> CarPose {
 struct Fellow {
     at: f64,
     least: Option<f64>,
+    /// 연결선에서 본선으로 들어오지 않고 기다리는 열차의 가운데가 설 자리.
+    held: Option<f64>,
 }
 /// 열차의 뒤와 앞으로 이만큼까지 차를 그린다.
 const BEHIND: f64 = 90.;
@@ -786,10 +818,12 @@ impl IntercityTraffic {
         let (mut before, mut barred) = (std::mem::take(&mut self.fellows), std::mem::take(&mut self.barred));
         // 운행을 새로 시작하거나 자리를 건너뛰면 앞 화면과 이어지지 않는다.
         let goes_on = |[t, d]: [f64; 2]| (t..=t + 5.).contains(&sim.elapsed) && js::abs(position - d) < 200.;
-        if !self.last.replace([sim.elapsed, position]).is_some_and(goes_on) {
+        let past = self.last.replace([sim.elapsed, position]).filter(|last| goes_on(*last));
+        if past.is_none() {
             before.clear();
             barred.clear();
         }
+        let dt = past.map_or(0., |[t, _]| sim.elapsed - t);
         for index in 0..self.paths.len() {
             let path = &self.paths[index];
             let planned = position_on_day(&path.calls, path.forward, path.days, clock);
@@ -803,15 +837,21 @@ impl IntercityTraffic {
             // The station at Gwangmyeong is looked through from one tunnel to the
             // other. Its trains leave the scene only deep in the dark.
             let yard = c.line.code == "K1G" && path.via_gm;
-            if at < position - if yard { 1000. } else { 440. } || at > position + if yard { 1000. } else { 850. } {
+            let was = before.iter().find(|f| f.0 == index).map(|f| f.1);
+            // 기다리는 열차는 시각표의 자리가 아니라 서 있는 자리에서 잰다.
+            let there = was.filter(|w| w.held.is_some()).map_or(at, |w| w.at);
+            if there < position - if yard { 1000. } else { 440. } || there > position + if yard { 1000. } else { 850. } {
+                // 급행이 두고 간 열차의 시각표 자리는 이미 급행의 앞일 수 있다. 거기에 다시 나타나지 않는다.
+                if was.is_some_and(|w| w.held.is_some()) {
+                    self.barred.push(index);
+                }
                 continue;
             }
             let (kind, forward) = (path.kind, path.forward);
             let (same, planned) = (rides && forward > 0., at);
             let mut fellow = None;
             if same {
-                let was = before.iter().find(|f| f.0 == index).map(|f| f.1);
-                fellow = self.roads.keep_apart(c, path, at, sim, was, signals).filter(|_| !barred.contains(&index));
+                fellow = self.roads.keep_apart(c, path, at, sim, was, dt, signals).filter(|_| !barred.contains(&index));
                 if fellow.is_none() {
                     self.barred.push(index);
                     continue;
@@ -891,6 +931,8 @@ impl IntercityTraffic {
                 self.poses.push(pose(i, &p, &q, forward));
             }
             if self.poses.is_empty() || whole && self.poses.len() + hidden != lengths.len() {
+                // 굴 안에서 멈추기 시작한 열차도 이어서 센다.
+                self.fellows.extend(fellow.filter(|f| f.held.is_some()).map(|f| (index, f)));
                 continue;
             }
             // 플레이어 앞에서 시각표보다 앞서 가는 열차는 역에 서 있지 않다.
@@ -1449,8 +1491,9 @@ mod tests {
             }
         }
     }
-    /// 시각표의 서울 급행 셋이 서울역과 수원 사이를 제시간에 달릴 때, 같은 방향의 간선열차는 시각표에서 가까이 있는 것만 보이고
-    /// 급행과 겹치거나 튀지 않는다. 상행 K1904에서는 광명에서 온 고속열차 202가 앞에서 본선으로 들어온다.
+    /// 시각표의 서울 급행 셋이 서울역과 수원 사이를 달릴 때, 같은 방향의 간선열차는 시각표에서 가까이 있는 것만 보이고 급행과
+    /// 겹치거나 튀지 않는다. 상행 K1904는 금천구청 남쪽의 합류점을 광명에서 온 고속열차 202와 몇 초 사이에 지나므로, 급행이 2분
+    /// 이르거나 3분 늦을 때까지 본다. 제시간이면 202가 연결선에서 기다리고, 많이 늦으면 앞서 들어온다.
     #[test]
     fn the_seoul_express_meets_the_trains_of_its_own_way_by_the_timetable() {
         use crate::seoul::city::read;
@@ -1478,24 +1521,27 @@ mod tests {
             }
             let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
             let (a, z) = (js::min(at("서울역"), at("수원")), js::max(at("서울역"), at("수원")) + 1000.);
-            let mut traffic = IntercityTraffic::new(&c).unwrap();
-            let mut watch = Watch::new(run.number.clone());
-            for t in js::upto(calls[0].time, calls[calls.len() - 1].time, 1.) {
-                let spot = |t: f64| intercity_position(&calls, 1., t);
-                let Some((position, next)) = spot(t).zip(spot(t + 1.)).filter(|p| (a..z).contains(&p.0)) else { continue };
-                let sim = DriveState { speed: next - position, ..state(&c, &journey, t - start, position) };
-                let clock = intercity_clock(&sim);
-                let close = |p: &&Path| p.forward > 0. && position_on_day(&p.calls, 1., p.days, clock).is_some_and(|q| js::abs(q - position) < 1100.);
-                if !traffic.paths().iter().any(|p| close(&p)) {
-                    watch.last = None;
-                    continue;
+            let lates: &[f64] = if run.number == "K1904" { &[-120., -60., -30., 0., 30., 60., 90., 120., 180.] } else { &[0.] };
+            for &late in lates {
+                let mut traffic = IntercityTraffic::new(&c).unwrap();
+                let mut watch = Watch::new(format!("{} {late:+}초", run.number));
+                for t in js::upto(calls[0].time + js::max(0., late), calls[calls.len() - 1].time, 1.) {
+                    let spot = |t: f64| intercity_position(&calls, 1., t - late);
+                    let Some((position, next)) = spot(t).zip(spot(t + 1.)).filter(|p| (a..z).contains(&p.0)) else { continue };
+                    let sim = DriveState { speed: next - position, ..state(&c, &journey, t - start, position) };
+                    let clock = intercity_clock(&sim);
+                    let close = |p: &&Path| p.forward > 0. && position_on_day(&p.calls, 1., p.days, clock).is_some_and(|q| js::abs(q - position) < 1100.);
+                    if !traffic.paths().iter().any(|p| close(&p)) {
+                        watch.last = None;
+                        continue;
+                    }
+                    traffic.update(&sim, &[], None);
+                    watch.look(&traffic, &sim);
                 }
-                traffic.update(&sim, &[], None);
-                watch.look(&traffic, &sim);
+                println!("{} {late:+}초: 같은 방향으로 보인 열차와 초 {:?}, 가장 가까운 차 {:.0} m", run.number, watch.seen, watch.nearest);
+                met.extend(watch.seen.keys().map(|n| format!("{} {n}", run.number)));
+                wrong.extend(watch.wrong);
             }
-            println!("{}: 같은 방향으로 보인 열차와 초 {:?}, 가장 가까운 차 {:.0} m", run.number, watch.seen, watch.nearest);
-            met.extend(watch.seen.keys().map(|n| format!("{} {n}", run.number)));
-            wrong.extend(watch.wrong);
         }
         wrong.truncate(30);
         assert!(wrong.is_empty(), "{wrong:#?}");
