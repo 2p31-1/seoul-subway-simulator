@@ -23,6 +23,7 @@ mod one_ground;
 mod one_scene;
 mod sidetracks;
 mod skew;
+mod slabs;
 mod signals;
 mod street_props;
 mod twice;

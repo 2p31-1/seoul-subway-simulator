@@ -51,7 +51,7 @@ use super::seoul_tunnel::{
     bore_at, bore_portal, bore_spacing, city_vaults, early_bores, line_nine_shield, saetgang_cuts, saetgang_portal, seoul_tunnel, shared_arch,
     level_ends, line_nine_vaults, sillim_cuts, sillim_portal,
 };
-use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
+use super::goldline_tunnel::{goldline_cuts, goldline_open_slab, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
 use super::stations::everline_yard::{depot_openings, service_walk};
 use super::other_lines::{YONGSAN_FAN, along, along_within, apart, axis, line_beside, between_level, handovers, mate_roads, other_roads, past_third, rise, third_dark};
 use super::sunk_beside::{slab_beside, risen_way, sunk, sunk_way};
@@ -837,7 +837,11 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
     let deck = on_han(c, (a + z) / 2.);
     let covered = covered_cheongdam(c, (a + z) / 2.);
     let bridge = ground && (deck || c.line.code == "T" && on_truss(c, (a + z) / 2.));
-    let stone = ground && c.line.code != "G" && !bridge && t.code != "Kk";
+    // 양촌의 바깥은 굴 어귀부터 승강장 끝까지 굴 안과 같은 콘크리트 판이다.
+    let open_slab = ground && goldline_open_slab(c, (a + z) / 2.);
+    let stone = ground && c.line.code != "G" && !bridge && t.code != "Kk" && !open_slab;
+    // 두 방향이 한 장면을 달리므로 반대쪽 본선과 대피선에도 체결구가 있어야 한다. 축을 따로 받은 옆 선로는 뺀다.
+    let bare = second && (WEB_LOOK || !korean || axis.is_some());
     let width = 1.82;
     // On the Byeollae extension both have to agree: Jangja Lake Park has sleepers, and so has
     // the end towards the old Line 8.
@@ -897,12 +901,15 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
     } else if t.code == "Kk" {
         guideway_deck(b, a, z, x0, second);
     } else if slab {
-        // The slab lies level between two shallow gutters.
+        // The slab lies between two shallow gutters. 레일과 함께 기울고, 홈의 바닥은 평평하게 남는다(추정).
+        let lean = |d: f64| if WEB_LOOK { 0. } else { js::sin(b.frame(d).roll) * b.layout_sign(d) };
+        let tilted = |d: f64, x: f64, y: f64| if y > -0.3 { y + x * lean(d) } else { y };
         let bed = [P(-width, -0.34), P(-1.36, -0.34), P(-1.36, -0.2), P(1.36, -0.2), P(1.36, -0.34), P(width, -0.34)];
-        b.sweep_with(Mat::CEMENT, a, z, &bed, 0x8d897f, 2.4, 2.5, Sweep { shift: Some(x0), lum: Some(&pat), ..Sweep::default() });
+        let form = Sweep { shift: Some(x0), lum: Some(&pat), height: Some(&tilted), ..Sweep::default() };
+        b.sweep_with(Mat::CEMENT, a, z, &bed, 0x8d897f, 2.4, 2.5, form);
     } else {
         b.sweep_with(
-            if stone { Mat::STONE } else { Mat::BED },
+            if stone { Mat::STONE } else if open_slab { Mat::CEMENT } else { Mat::BED },
             a,
             z,
             &[
@@ -965,9 +972,11 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
     }
     // The Goldline and Ui-Sinseol bores carry the rails on plain slabs,
     // without sleepers.
-    let poured = !ground && (goldline_slab(c) || c.line.code == "Kl");
+    let poured = open_slab || !ground && (goldline_slab(c) || c.line.code == "Kl");
     if poured {
-        let bed = [P3(-1.18, -0.34, 0.6), P(-1.14, -0.154), P(1.14, -0.154), P3(1.18, -0.34, 0.6)];
+        // 굽은 곳에서 들린 쪽의 밑이 바닥에서 뜨지 않게 더 깊이 묻는다.
+        let foot = if WEB_LOOK { -0.34 } else { -0.4 };
+        let bed = [P3(-1.18, foot, 0.6), P(-1.14, -0.154), P(1.14, -0.154), P3(1.18, foot, 0.6)];
         let along = Sweep { shift: Some(x0), lum: Some(&pat), banked: true, ..Sweep::default() };
         b.sweep_with(Mat::CEMENT, a, z, &bed, 0x8d8b85, 3., 2.5, along);
     }
@@ -1030,13 +1039,14 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
                 return line_one_sleeper(b, d, x, extra, g);
             }
             if t.code == "Kk" && extra == 0. {
-                return plinth(b, d, x, g, roll, !second);
+                return plinth(b, d, x, g, roll, !bare);
             }
             if borne(d, x) {
                 // Its rails rest on the bearers of a turnout.
             } else if slab && extra == 0. {
                 for side in [-1., 1.] {
-                    b.box_r(Mat::CEMENT, d, x + side * g, -0.205, 0.7, 0.1, 0.3, 0xa39e90, 0., 0., roll);
+                    let h = if WEB_LOOK { 0. } else { side * g * js::sin(roll) };
+                    b.box_r(Mat::CEMENT, d, x + side * g, h - 0.205, 0.7, 0.1, 0.3, 0xa39e90, 0., 0., roll);
                 }
             } else if !poured {
             b.box_r(
@@ -1056,7 +1066,7 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
                 roll,
             );
             }
-            if second {
+            if bare {
                 return;
             }
             for side in [-1., 1.] {
