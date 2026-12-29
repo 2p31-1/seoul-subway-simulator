@@ -926,8 +926,9 @@ impl Heights {
     fn level_gongwon(&mut self, c: &Course) {
         const HILL: [f64; 2] = [-7968., 6720.];
         const LEVEL: f64 = 16.3;
-        // 측선이 지나는 칸의 꼭짓점. 고르면 측선이 0.1 m 내려앉으므로 그대로 둔다.
-        const KEPT: [(i32, i32); 3] = [(-128, 107), (-127, 106), (-124, 104)];
+        // 측선이 지나는 칸의 꼭짓점. 고르면 측선이 0.1 m 내려앉으므로 그대로 둔다. (-124, 104)도 그런 칸에 있지만 고른다. 거기의
+        // 측선은 본선에서 20 m 안이라 본선의 높이를 따르고, 남기면 고른 땅 가운데 16 m 높이의 봉우리가 아파트 밑에 선다(셈).
+        const KEPT: [(i32, i32); 2] = [(-128, 107), (-127, 106)];
         if WEB_LOOK || !c.line.code.starts_with("K1") || !c.stations.iter().any(|s| &*s.stop.name == "신도림") {
             return;
         }
