@@ -7,7 +7,7 @@
 //! are estimates.
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::concourse::Dress;
 use crate::scene::geometry::*;
 use super::metro_gates::{Body, Trim, metro_gate_at};
@@ -43,6 +43,8 @@ pub fn ui_pit(c: &Course, st: &Platform) -> Option<[f64; 3]> {
 const RISER: f64 = 0.157;
 const TREAD: f64 = 0.292;
 const STEPS: f64 = 13.;
+/// 계단 끝의 평평한 자리. 끝 벽이 마지막 단에 붙으면 두 단을 남기고 거리로 나간다. 사진에 없어 길이는 추정이다.
+const LANDING: f64 = if WEB_LOOK { 0. } else { 1.4 };
 const LIME: u32 = 0xa3c62f;
 const DARK: u32 = 0x2a2d2f;
 #[allow(clippy::too_many_arguments)]
@@ -119,7 +121,15 @@ pub fn ui_gates(b: &Batch, opening: [f64; 2], wall: f64, s: f64, f: f64, y: f64,
         0xd5d6d5,
         1.,
     );
-    sheet(Mat::BASE, [end, x(near)], [end, x(far)], f + rise, top + rise, 0x9ea3a5, 1.);
+    let back = d(half + STEPS * TREAD + LANDING);
+    if LANDING > 0. {
+        flat(PAVING, [end, back], [near, far], f + rise, dress.floor, PAVING_PITCH, 1.);
+        flat(Mat::BASE, [end, back], [near, far], top + rise, 0xd5d6d5, 1., 1.);
+        for u in [near, far] {
+            sheet(key, [end, x(u)], [back, x(u)], f + rise, top + rise, dress.wall, pitch);
+        }
+    }
+    sheet(Mat::BASE, [back, x(near)], [back, x(far)], f + rise, top + rise, 0x9ea3a5, 1.);
     let tile = |k: Mat, along: [f64; 2], across: [f64; 2]| flat(k, along, across, f + 0.014, 0xf4e2b4, 0.3, 1.);
     tile(Mat::BUMPS, [d(half - 0.75), d(half - 0.15)], [near, far]);
     // Six housings leave five ways, the last one wide. They stand across the

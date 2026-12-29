@@ -2879,7 +2879,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
                 b.sweep(dado_key, p, q, &[P(x + s * 0.008, y + 0.13), P(x + s * 0.008, y + dado_top)], dado, dado_pitch, 3.2);
             }
         }
-        sheets.draw(dado_key, a + 0.008, left, right, y + 0.13, y + dado_top, dado, dado_pitch);
+        // 계단이 문으로 드는 벽에서는 문 사이에만 붙인다(오류동). 문을 가로지르면 그 높이의 턱이 길을 막는다.
+        if WEB_LOOK || !hall.doors {
+            sheets.draw(dado_key, a + 0.008, left, right, y + 0.13, y + dado_top, dado, dado_pitch);
+        }
     }
     // Outside the gates some halls are open to the storey above. A pale beam
     // runs round the opening at the height of its floor.
@@ -2908,6 +2911,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         }
         sheets.draw(key, a, from, l, y, top, wall, pitch);
         sheets.draw(Mat::BASE, a + 0.012, side, l, y, y + 0.13, foot_color(b), 1.);
+        if let Some(dado) = shades.dado.filter(|_| !WEB_LOOK && hall.doors && l - side > 0.01) {
+            sheets.draw(dado_key, a + 0.008, side, l, y + 0.13, y + dado_top, dado, dado_pitch);
+        }
         if r > l {
             sheets.draw(key, a, l, r, y + DOOR_HEAD, top, wall, pitch);
             for x in [l, r] {

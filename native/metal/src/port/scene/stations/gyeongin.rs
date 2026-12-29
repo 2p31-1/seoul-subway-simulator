@@ -1497,9 +1497,27 @@ struct Over<'a> {
     /// Upright name on the pavement.
     blade: Option<Mat>,
     upper: Option<&'a concourse::Hall>,
+    /// 승강장에서 이 건물로 오르는 계단. 끝나는 자리와 오르는 쪽이다.
+    flights: &'a [(f64, f64)],
+}
+/// 대합실이 없는 쪽 끝 벽의 문 안. 빈 건물이 들여다보이지 않게 벽과 천장으로 막은 방이고, 걷는 사람은 안쪽
+/// 벽에서 거리로 나간다. 안의 모양을 본 사진이 없어 `build_shaft`의 방처럼 꾸민다. `into`는 건물 안쪽이다.
+fn far_lobby(b: &Batch, at: f64, into: f64, deep: f64, [l, r]: [f64; 2]) {
+    let (y, high) = (SLAB + 1.16, SLAB + 1.16 + DOOR_HEAD);
+    let end = at + into * deep;
+    let [a, z] = span(at - into * 0.2, end);
+    b.sweep(Mat::CEMENT, a, z, &[P(l, y + 0.004), P(r, y + 0.004)], 0xb5b3ad, 2.4, 3.2);
+    b.sweep(Mat::BASE, a, z, &[P(l, high), P(r, high)], 0xe2e1dc, 2.4, 3.2);
+    for x in [l, r] {
+        b.sweep(Mat::BASE, a, z, &[P(x, y), P3(x, high, 0.8)], 0xd8d6cf, 2.4, 3.2);
+        b.box_(Mat::STEEL, at, x, y + DOOR_HEAD / 2., 0.08, DOOR_HEAD, 0.2, 0xb9bdbe);
+    }
+    b.box_(Mat::STEEL, at, (l + r) / 2., high, r - l + 0.08, 0.08, 0.2, 0xb9bdbe);
+    b.quad(Mat::BASE, b.coord(end, l, y), b.coord(end, r, y), b.coord(end, r, high), b.coord(end, l, high), 0xd8d6cf, 2.4);
+    b.box_(Mat::LAMP, at + into * deep / 2., (l + r) / 2., high - 0.03, 1.2, 0.03, 0.2, TUBE);
 }
 fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, over: Over) {
-    let Over { name, band, blade, upper } = over;
+    let Over { name, band, blade, upper, flights } = over;
     // The building beside the hall comes without boards. The name on the roof
     // does not tell them apart: Suwon and Anyang have none on the hall either.
     let beside = name.is_none() && band.is_none();
@@ -1560,11 +1578,38 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
     }
     let mut gaps = [&*doors, &*panes].concat();
     js::sort_by(&mut gaps, |u, v| u[0] - v[0]);
+    // 반대쪽 끝에서 오른 계단도 문으로 끝난다. 대합실이 그 끝까지 차 있으면 그 앞까지만 들어간다(전곡).
+    let far = upper.zip(door).filter(|_| !WEB_LOOK && cut.is_none()).and_then(|(h, door)| {
+        let at = first + last - door;
+        let into = js::sign(door - at);
+        if !flights.iter().any(|(d, _)| js::abs(d - at) < 0.5) {
+            return None;
+        }
+        let turned = |x: f64| if h.turn.is_none() { x } else { h.left + h.right - x };
+        let reach = |[u, v]: [f64; 2]| {
+            let out = h.mouths.iter().any(|&x| js::abs(turned(x) - (u + v) / 2.) < (v - u + concourse::MOUTH_WIDTH) / 2. + 0.1);
+            (h.track_d(h.z + if out { h.mouth_run() } else { 0. }) - at) * into - 0.1
+        };
+        let own = |m: f64| aprons.iter().any(|p| js::abs((p.left + p.right) / 2. - m) < 0.6);
+        let ways: Vec<_> = doors.iter().filter(|[u, v]| own((u + v) / 2.)).map(|&way| (way, js::min(3., reach(way)))).filter(|(_, deep)| *deep > 1.2).collect();
+        (!ways.is_empty()).then_some((at, into, ways))
+    });
+    let far_gaps: Vec<[f64; 2]> = far.iter().flat_map(|(_, _, ways)| ways.iter().map(|(way, _)| *way)).collect();
+    // 끝 벽마다 뚫린 자리.
+    let gaps_at = |d: f64| -> &[[f64; 2]] {
+        if door.is_some_and(|door| js::abs(d - door) < 0.01) {
+            &gaps
+        } else if far.as_ref().is_some_and(|(at, ..)| js::abs(d - at) < 0.01) {
+            &far_gaps
+        } else {
+            &[]
+        }
+    };
     let pieces = |d: f64, left: f64, right: f64, low: f64| {
         let mut out = vec![];
         let mut from = left;
-        if door.is_some_and(|door| js::abs(d - door) < 0.01) && low < SLAB + 1.16 + DOOR_HEAD {
-            for [u, v] in &gaps {
+        if low < SLAB + 1.16 + DOOR_HEAD {
+            for [u, v] in gaps_at(d) {
                 out.push([from, *u]);
                 from = *v;
             }
@@ -1574,7 +1619,7 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
         out
     };
     let mut ends = vec![a + 0.15, z - 0.15];
-    ends.retain(|&d| door.is_none_or(|door| js::abs(d - door) > 0.01) && !at_cut(d));
+    ends.retain(|&d| door.is_none_or(|door| js::abs(d - door) > 0.01) && !at_cut(d) && far_gaps.is_empty());
     shell_with(b, a + 0.15, z - 0.15, l + 0.15, r - 0.15, top, hall.top, hall.wall, &axis, FRONT_PANEL, &ends);
     if let Some(cut) = cut {
         // The ticket hall runs on below; the block shows above the curved roof.
@@ -1585,7 +1630,8 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
         let open = door.filter(|_| !doors.is_empty()).map(|door| [doors[0][0] - axis(door), doors[doors.len() - 1][1] - axis(door)]);
         curved_end(b, st.d, c.dir, top, hall, &axis, &free, open);
     }
-    if let Some(door) = door.filter(|&door| door > a && door < z) {
+    let near = door.filter(|&door| door > a && door < z);
+    for door in near.into_iter().chain(far.as_ref().map(|(at, ..)| *at)) {
         let x = axis(door);
         let y = SLAB + 1.16;
         let head = y + DOOR_HEAD;
@@ -1604,8 +1650,13 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
         for [u, v] in pieces(door, x + l + 0.15, x + r - 0.15, y) {
             wall(u, v, top, head);
         }
-        for &[u, v] in &panes {
+        for &[u, v] in panes.iter().filter(|_| near == Some(door)) {
             wall(u, v, top, y + SILL);
+        }
+    }
+    if let Some((at, into, ways)) = &far {
+        for &(way, deep) in ways {
+            far_lobby(b, *at, *into, deep, way);
         }
     }
     let eave = hall.eave.unwrap_or(0.12);
@@ -1661,7 +1712,7 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
             let n = js::floor((r - l - 2.6) / 3.1);
             for j in js::through(0., n, 1.) {
                 let x = axis(d) + (l + r) / 2. + (j - n / 2.) * 3.1;
-                if i == 0. && door == Some(d) && gaps.iter().any(|[u, v]| x > u - 0.2 && x < v + 0.2) {
+                if i == 0. && gaps_at(d).iter().any(|[u, v]| x > u - 0.2 && x < v + 0.2) {
                     continue;
                 }
                 b.box_(Mat::BASE, d + s * 0.07, x, mid, 0.34, h + 0.05, 0.12, hall.wall);
@@ -2826,7 +2877,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         }
     }
     if let Some(hall) = hall {
-        let over = Over { name: labels.roof_name, band: labels.line1_entrance, blade: labels.pylon, upper: upper.as_deref() };
+        let over = Over { name: labels.roof_name, band: labels.line1_entrance, blade: labels.pylon, upper: upper.as_deref(), flights: &flights };
         hall_over(b, st, hall, aprons, f, over);
     } else {
         under_station(b, st, aprons, labels.pole, labels.roof_name, labels.line1_entrance);

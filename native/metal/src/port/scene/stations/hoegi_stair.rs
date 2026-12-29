@@ -5,7 +5,7 @@
 //! folded sheets on a glazed side, and end below an arched hood. Lengths are
 //! estimates from the photographs.
 use crate::js::{self, PI};
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::geometry::{Batch, P, Sweep, WHITE};
 
 const OUTER: f64 = 4.5;
@@ -90,7 +90,12 @@ pub fn hoegi_stair(b: &Batch, top: f64, x: f64, s: f64, high: f64, axis: &dyn Fn
     let z = foot + 4.8;
     let n = 10.;
     let far = OUTER + 1.3;
-    let arc = |i: f64| [a + (z - a) * i / n, LOW + 2.75 + 1.35 * js::sin(PI * (0.12 + 0.88 * i / n))];
+    // 낮은 쪽 끝이 내려오는 사람의 머리에 걸리지 않게 계단 지붕의 밑면보다 낮추지 않는다.
+    let soffit = |t: f64| if WEB_LOOK { f64::NEG_INFINITY } else { LOW + js::max(0., foot - t) / go * rise + 2.5 };
+    let arc = |i: f64| {
+        let t = a + (z - a) * i / n;
+        [t, js::max(LOW + 2.75 + 1.35 * js::sin(PI * (0.12 + 0.88 * i / n)), soffit(t))]
+    };
     for i in js::range(0., n) {
         let [p, h] = arc(i);
         let [q, g] = arc(i + 1.);

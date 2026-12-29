@@ -2,7 +2,7 @@
 use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::ballast::ballast;
 use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
@@ -19,6 +19,7 @@ use crate::scene::stations::gonjiam::gonjiam_walls;
 use crate::scene::stations::gyeonggang_fronts::{Openings, Plot, gwangju_hall, hall_paving, has_street_hall, samdong_hall, street_hall};
 use crate::scene::stations::gyeonggang_canopy::{gull_room, gull_room_at, gull_waiting};
 use crate::scene::stations::sindun::{sindun, sindun_station};
+use crate::scene::subway_entrances::at_entrance;
 use crate::scene::turnout::{platform_access, platform_end};
 use crate::scene::way::{gap_at, siding_at};
 
@@ -339,6 +340,11 @@ fn undercroft(b: &Batch, st: &Platform, mid: f64, r: f64, a: f64, z: f64) {
         }
         let kind = if seed.next() < 0.34 { RoadVehicle::Suv } else { RoadVehicle::Sedan };
         let color = paint[(seed.next() * paint.len() as f64).floor() as usize];
+        // 출구 앞에 선 차에는 나온 사람이 올라서고, 거기서는 출구의 지붕으로 걸어간다(경기광주 2번).
+        let p = b.coord(d, x, y);
+        if !WEB_LOOK && at_entrance(p.x, p.z, 2.4) {
+            return;
+        }
         gwe_parked(b, d, x, y + 0.012, yaw, kind, color);
     };
     for s in [-1., 1.] {

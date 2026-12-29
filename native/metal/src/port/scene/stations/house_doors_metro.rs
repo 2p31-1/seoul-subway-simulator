@@ -68,6 +68,9 @@ const DOORS: [(&str, &[&str], [f64; 3]); 23] = [
 /// (24479, 42456, 42747), which only the airport railway draws.
 const HALL: &str = "+검암 A07";
 const HALL_DOOR: [f64; 3] = [-26901.08, -325.07, -3.0994];
+/// 건대입구 2번. 자료는 동쪽으로 들어간다고 적었으나 `line2_exits`의 에스컬레이터는 이 발치에서 선로를 따라
+/// 서쪽으로 오른다. 자료대로면 들어가는 자리가 에스컬레이터의 옆벽 안이라 거리에서 닿지 못한다.
+const KONKUK: (&str, [f64; 3]) = ("3401331716", [8167.75, 2869.14, -1.9706]);
 pub fn hall_door(line: &str, e: &Entrance) -> bool {
     e.node == HALL && line.starts_with("Ke")
 }
@@ -85,6 +88,10 @@ pub fn settle(all: &mut Vec<Entrance<'static>>) {
         if let Some((_, _, [x, z, yaw])) = DOORS.iter().find(|(name, ..)| *name == e.station) {
             (e.x, e.z, e.yaw) = (*x, *z, *yaw);
         }
+    }
+    let (node, [x, z, yaw]) = KONKUK;
+    for e in all.iter_mut().filter(|e| e.node == node) {
+        (e.x, e.z, e.yaw) = (x, z, yaw);
     }
     let [x, z, yaw] = HALL_DOOR;
     all.push(Entrance {
