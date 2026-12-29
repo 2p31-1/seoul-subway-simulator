@@ -247,7 +247,13 @@ fn there(c: &Course, built: &Stretch, d: f64) -> [bool; 3] {
                 .iter()
                 .any(|s| covers(s, x) && s[0][1].max(s[1][1]).abs() < CANT)
         });
-        tie = (0..=(TIE * 8.) as usize).any(|i| {
+        // 측선의 침목은 제 선로에 직각이다. 줄기가 놓는 것은 `askew::lean`이 고치는 몫만 돌아 있어 완만한 갈래에서는 단면에 나란하고, 여러
+        // 선로를 받치는 긴 침목은 언제나 그렇다. 그 사이를 하나로만 보면 영등포 남쪽의 광명셔틀(기울기 0.12)에서 한 레일은 침목을,
+        // 다른 레일은 침목 사이를 읽는다.
+        let turned = lean * seoul_port::lines::smoothstep(0.1, 0.16, lean.abs());
+        // 더 비스듬한 선로에서는 단면에 나란한 침목을 받아들이지 않는다. 노량진 북쪽에서 15도 어긋난 침목이 그것이었다.
+        let flat = if lean.abs() < 0.16 { 0. } else { lean };
+        tie = [lean, turned, flat].into_iter().any(|lean| (0..=(TIE * 8.) as usize).any(|i| {
             let beds = |x: f64| {
                 built.across(d - TIE + i as f64 / 4. - lean * x, |m| {
                     m == Mat::SLEEPER || m == Mat::CEMENT
@@ -262,7 +268,7 @@ fn there(c: &Course, built: &Stretch, d: f64) -> [bool; 3] {
                     .iter()
                     .any(|s| covers(s, x) && (-0.6..-0.1).contains(&(level(s, x) - head)))
             })
-        });
+        }));
     }
     // 광명역 구내의 전차선은 역 모형이 그리고, 개화의 차량기지 쪽 끝에는 걸지 않는다.
     let st = c.nearest(d);
@@ -698,6 +704,8 @@ fn crossovers_have_a_pad_under_each_rail() {
     const SLACK: f64 = 0.012;
     /// 이보다 가까운 레일은 받침 하나를 함께 쓴다.
     const JOINED: f64 = 0.25;
+    /// 이보다 가까운 두 레일은 `shared_sleeper`가 앞선 선로의 받침에 놓는다.
+    const SHARED: f64 = 0.1;
     let kit = Surfaces::open();
     seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
     let last = FILES.net.iter().find(|l| l.code == "K1S").unwrap().stops.len() - 1;
@@ -711,13 +719,21 @@ fn crossovers_have_a_pad_under_each_rail() {
             let (lo, hi) = (p.min(q), p.max(q));
             for i in (lo / SECTION) as usize..=(hi / SECTION) as usize {
                 let (a, z) = (i as f64 * SECTION, (i + 1) as f64 * SECTION);
-                let built = Stretch::new(&track_section(&c, &kit, a, z).model, &c, a, z);
-                let ties = (1..(SECTION / PITCH) as usize).map(|k| a + k as f64 * PITCH);
-                for d in ties.filter(|d| (lo..=hi).contains(d)) {
+                let model = track_section(&c, &kit, a, z).model;
+                let built = Stretch::new(&model, &c, a, z);
+                let ties = tie_places(&c, &model, [a, z]);
+                bad.extend(wide_gaps(&ties, [lo, hi], PITCH).into_iter().map(|d| format!("{dir:+} {} {:+.1} m: 다음 침목이 없음", st.stop.name, (d - st.d) * dir)));
+                for d in ties.into_iter().filter(|d| (lo..=hi).contains(d)) {
                     let (p, side) = (c.frame(d), c.layout_sign(d));
                     let heads = built.rails(d);
+                    let mains = [0., gap_at(&c, d), siding_at(&c, d), far_siding_at(&c, d)];
                     for y in crossovers(&c, d).into_iter().flatten() {
-                        for x in [-0.751, 0.751].map(|q| p.flat(p.onto(y * side) + q) * side) {
+                        for q in [-0.751, 0.751] {
+                            // 크로싱에서 다른 선로의 레일과 겹치면 두 머리가 하나로 읽힌다. 캔트가 다른 두 레일이 받침 하나를 함께 쓴다.
+                            if mains.iter().any(|r| [-0.751, 0.751].iter().any(|s| (r + s - y - q).abs() < SHARED)) {
+                                continue;
+                            }
+                            let x = p.flat(p.onto(y * side) + q) * side;
                             // 텅레일과 크로싱처럼 다른 레일이 붙은 데는 뺀다.
                             let near: Vec<_> = heads.iter().filter(|r| (r[0] - x).abs() < JOINED).collect();
                             let [head] = near[..] else { continue };
@@ -739,6 +755,34 @@ fn crossovers_have_a_pad_under_each_rail() {
     println!("건넘선의 레일 {seen}곳");
     assert!(seen > 1000, "{seen}");
     assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
+}
+/// `a`에서 `z`까지의 토막에 침목이 놓인 거리들. 두 끝의 0.5 m는 뺀다. 상행의 장면은 하행의 거리로 짓기 때문에, 침목이 상행의 거리로는
+/// 0.625의 곱에 있지 않다.
+fn tie_places(c: &Course, model: &Model, [a, z]: [f64; 2]) -> Vec<f64> {
+    use seoul_port::geom::Matrix4;
+    let sleepers = model.draws.iter().filter(|d| d.material == Mat::SLEEPER);
+    let mut out: Vec<f64> = vec![];
+    for (node, instance) in sleepers.flat_map(|d| d.instances.iter().map(move |i| (d.node, i))) {
+        let e = Matrix4::new().multiply_matrices(model.world(node), instance.matrix()).elements;
+        let mut d = (a + z) / 2.;
+        for _ in 0..8 {
+            let p = c.frame(d);
+            d += (e[12] - p.x) * p.dx + (e[14] - p.z) * p.dz;
+        }
+        let p = c.frame(d);
+        let across = (e[14] - p.z) * p.dx - (e[12] - p.x) * p.dz;
+        if (a + 0.5..z - 0.5).contains(&d) && across.abs() < 32. {
+            out.push(d);
+        }
+    }
+    out.sort_by(f64::total_cmp);
+    // 여러 선로의 침목은 같은 거리에 있다.
+    out.dedup_by(|p, q| (*p - *q).abs() < 0.1);
+    out
+}
+/// 침목이 놓인 거리들 가운데 `lo`에서 `hi`까지에서 `pitch`보다 벌어진 곳.
+fn wide_gaps(ties: &[f64], [lo, hi]: [f64; 2], pitch: f64) -> Vec<f64> {
+    ties.windows(2).filter(|w| w[0] >= lo && w[1] <= hi && w[1] - w[0] > pitch + 0.1).map(|w| w[0]).collect()
 }
 /// `d`의 앞뒤에서 레일 `head` 밑에 있는 가장 높은 윗면. 레일 머리에서 잰다. 없으면 음의 무한대다.
 fn seat_under(built: &Stretch, d: f64, head: &[f64; 2], wanted: Mat) -> f64 {
@@ -798,10 +842,17 @@ fn ties_under_the_ridden_road_step_down_gently_beside_crossovers() {
                     row.push((d, if half > 0. { [end(-1.), end(1.)] } else { [end(1.), end(-1.)] }));
                 }
                 let built = Stretch::new(&model, &c, a, z);
-                for d in (1..(SECTION / PITCH) as usize).map(|k| a + k as f64 * PITCH).filter(|d| (lo..=hi).contains(d)) {
+                let ties = tie_places(&c, &model, [a, z]);
+                bad.extend(wide_gaps(&ties, [lo, hi], PITCH).into_iter().map(|d| format!("{dir:+} {} {:+.1} m: 다음 침목이 없음", st.stop.name, (d - st.d) * dir)));
+                for d in ties.into_iter().filter(|d| (lo..=hi).contains(d)) {
                     let apart = (-2..=2).all(|k| crossovers(&c, d + REACH * f64::from(k) / 2.).iter().all(Option::is_none));
                     let heads = built.rails(d);
+                    let across: Vec<f64> = crossovers(&c, d).into_iter().flatten().flat_map(|y| [y - 0.751, y + 0.751]).collect();
                     for q in [-0.751, 0.751] {
+                        // 건넘선이 아직 제 선로에 붙은 데서는 기울지 않은 레일이 겹쳐, 그 높은 머리로 읽힌다.
+                        if across.iter().any(|x| (x - q).abs() < 0.1) {
+                            continue;
+                        }
                         // 분기기의 레일이 붙은 데는 받침이 여러 레일의 것이라 뺀다.
                         let near: Vec<_> = heads.iter().filter(|r| (r[0] - q).abs() < 0.25).collect();
                         let [head] = near[..] else { continue };

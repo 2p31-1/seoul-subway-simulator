@@ -4161,6 +4161,7 @@ const SAME_ROAD: f64 = 0.02;
 /// `trunk_ties`와, 그 뒤에 이어 적은 영등포 남쪽의 연결 선로와 측선, `joining_roads`의 것. 줄기의 선로가 앞서므로 긴 침목은 되도록 줄기가 놓는다. 뒤의 수는 줄기의
 /// 선로의 수다.
 fn grouped_ties(c: &Course, d: f64) -> TieGroups {
+    const TIE: f64 = 2.47;
     let (gap, up) = (gap_at(c, d), c.beside(d));
     let lone = lone_road(c.nearest(d));
     let refuge = |axis: Placed, absent: u8| if four_roads(c, d) && lone != Some(absent) { axis(c, d) } else { f64::NAN };
@@ -4188,6 +4189,7 @@ fn grouped_ties(c: &Course, d: f64) -> TieGroups {
         roads.extend(yard.map(|x| [x, open_level(c, d, 2)]));
         roads.extend(joining_roads(c, d, &roads));
     }
+    let crossed = crossovers(c, d).iter().any(Option::is_some);
     let mut out: Vec<(f64, Option<[f64; 2]>)> = roads.iter().map(|r| (r[0], None)).collect();
     let mut left: Vec<usize> = (0..roads.len()).filter(|i| !roads[*i][0].is_nan()).collect();
     while !left.is_empty() {
@@ -4203,6 +4205,15 @@ fn grouped_ties(c: &Course, d: f64) -> TieGroups {
         }
         let at = || group.iter().map(|i| roads[*i][0]);
         let (lo, hi) = (js::min_of(at()), js::max_of(at()));
+        // 천안 남쪽의 시저스에서는 대피선을 사이에 두고 완행의 두 선로가 한 묶음이 된다. 통째로 하행의 캔트로 기울이면 4 m 옆의 상행에서
+        // 침목이 9 cm 높다. 두 선로가 저마다 제 침목을 놓고, 하행의 침목 끝에서 맞댄다.
+        let between = js::min(0., gap) - SAME_ROAD..=js::max(0., gap) + SAME_ROAD;
+        if crossed && first == 0 && group.contains(&1) && js::abs(gap) >= TIE && at().all(|x| between.contains(&x)) {
+            // 보이지 않는 길이만큼 길다고 적어, 함께 놓이는 대피선의 레일을 평평한 침목으로 받친다.
+            out[0].1 = Some([0., js::sign(gap) * 1e-6]);
+            out[1].1 = Some([gap, js::sign(gap) * TIE - gap]);
+            continue;
+        }
         // 한데 모인 두 선로는 셈의 꼬리만큼 어긋난다. 그만큼 긴 침목으로 보면 건넘선 쪽으로 뻗지 못한다.
         out[first].1 = Some(match roads[first][0] {
             x if hi - lo <= SAME_ROAD => [x, 0.],
@@ -4233,6 +4244,10 @@ fn ties_under(b: &Batch, d: f64, y: f64) -> Ties {
     let ends = |[x, long]: &[f64; 2]| [x + js::min(*long, 0.) - TIE / 2., x + js::max(*long, 0.) + TIE / 2.];
     let laid: Vec<[f64; 2]> = roads.iter().map(ends).collect();
     let bare: Vec<f64> = [y - RAIL, y + RAIL].into_iter().filter(|r| !laid.iter().any(|[lo, hi]| lo < r && r < hi)).collect();
+    // 레일의 발이 침목 끝에 반만 걸쳐도, 뻗을 침목이 있으면 뻗는다.
+    let holds = |x: f64| laid.iter().any(|[lo, hi]| *lo < x && x < *hi);
+    let resting = bare.is_empty();
+    let bare: Vec<f64> = if resting { [y - RAIL, y + RAIL].into_iter().filter(|r| !holds(r - RAIL_FOOT) || !holds(r + RAIL_FOOT)).collect() } else { bare };
     if bare.is_empty() {
         return Ties::Laid;
     }
@@ -4251,7 +4266,8 @@ fn ties_under(b: &Batch, d: f64, y: f64) -> Ties {
     };
     let mut free: Vec<f64> = roads.iter().filter(|[x, long]| *long == 0. && js::abs(x - y) < TIE).map(|r| r[0]).collect();
     js::sort_by(&mut free, |p, q| js::abs(p - y) - js::abs(q - y));
-    free.into_iter().find_map(grown).map_or(Ties::Own, Ties::From)
+    let grown = free.into_iter().filter_map(grown).find(|[_, long]| !resting || js::abs(*long) > 1e-6);
+    grown.map_or(if resting { Ties::Laid } else { Ties::Own }, Ties::From)
 }
 /// 침목 하나의 윗면. 옆 선로의 자갈이 넘지 말아야 할 높이다.
 #[derive(Clone, Copy)]
@@ -4340,7 +4356,7 @@ fn every_tie_top(b: &Batch, d: f64) -> Vec<TieTop> {
     let laid = all.iter().zip(&lies).enumerate().filter_map(|(i, ((_, ties), lie))| Some((i, (*ties)?, *lie)));
     let mut out: Vec<TieTop> = laid.map(|(i, [start, long], [level, slope])| {
         let long = if long == 0. && i < *trunk { crossing_bearer(b, d, start) } else { long };
-        let low = lowered_by(b, d, i) - (start - pivot(c, d, i, start)) * slope;
+        let low = lowered_by(b, d, i) - (start - pivot(c, d, all[i].0, start)) * slope;
         TieTop { start, long, level, slope, low }
     }).collect();
     let level = trunk_pair(c, d)[0][1];
@@ -4350,10 +4366,13 @@ fn every_tie_top(b: &Batch, d: f64) -> Vec<TieTop> {
 }
 /// 선로의 가운데에서 레일의 가운데까지.
 const RAIL_AT: f64 = 0.751;
-/// `known_ties`의 `i`째 선로가 놓는 침목이 기우는 축. 침목이 시작하는 선로이지만, 건넘선이 지나는 곳에서 달리는 선로가 여러 선로의
-/// 가운데에 있으면 달리는 선로다: 천안 북쪽의 상행에서 제 두 레일이 침목과 4 cm까지 어긋났다.
-fn pivot(c: &Course, d: f64, i: usize, start: f64) -> f64 {
-    if i == 0 && crossovers(c, d).iter().any(Option::is_some) { 0. } else { start }
+/// 레일 발의 너비의 반.
+const RAIL_FOOT: f64 = 0.07;
+/// 선로 `own`이 놓는 침목이 기우는 축. 침목이 시작하는 선로 `start`이지만, 건넘선이 지나는 곳에서는 놓는 선로다. 놓는 선로가 묶음의
+/// 가운데이거나 끝의 선로와 셈의 꼬리만큼 어긋나면 침목이 다른 선로에서 시작해, 천안의 상행에서 제 두 레일이 침목과 4 cm까지
+/// 어긋나고 침목이 한 칸마다 4 cm까지 오르내렸다.
+fn pivot(c: &Course, d: f64, own: f64, start: f64) -> f64 {
+    if crossovers(c, d).iter().any(Option::is_some) { own } else { start }
 }
 /// `known_ties`의 `i`째 선로가 놓는 침목에 함께 놓인 선로들의 번호. `grouped_ties`의 묶음이고 제 번호가 맨 앞이다.
 fn tied_roads(b: &Batch, d: f64, i: usize, lies: &[[f64; 2]]) -> Vec<usize> {
@@ -4371,10 +4390,10 @@ fn tied_roads(b: &Batch, d: f64, i: usize, lies: &[[f64; 2]]) -> Vec<usize> {
     }
     group
 }
-/// `d`에서 양 끝이 `lo`와 `hi`인 침목에 놓이는 건넘선의 레일들.
+/// `d`에서 양 끝이 `lo`와 `hi`인 침목에 놓이는 건넘선의 레일들. 발만 걸친 것도 있다.
 fn crossing_rails(b: &Batch, d: f64, lo: f64, hi: f64) -> Vec<f64> {
     let across = crossovers(&b.course, d).into_iter().flatten().filter(|y| !matches!(ties_under(b, d, *y), Ties::Own));
-    across.flat_map(|y| [y - RAIL_AT, y + RAIL_AT]).filter(|x| lo < *x && *x < hi).collect()
+    across.flat_map(|y| [y - RAIL_AT, y + RAIL_AT]).filter(|x| lo - RAIL_FOOT < *x && *x < hi + RAIL_FOOT).collect()
 }
 /// 선로 하나의 자리와, 그것을 받치는 침목.
 #[derive(Clone, Copy)]
@@ -4409,9 +4428,9 @@ fn buried_roads(b: &Batch, d: f64) -> Arc<[Buried]> {
             let [level, slope] = lies[i];
             let group = tied_roads(b, d, i, &lies);
             let main = |x: f64| group.iter().any(|j| js::abs(js::abs(x - all[*j].0) - RAIL_AT) < BLADE);
-            let axis = pivot(c, d, i, start);
+            let axis = pivot(c, d, all[i].0, start);
             let [lo, hi] = [start + js::min(long, 0.) - TieTop::HALF, start + js::max(long, 0.) + TieTop::HALF];
-            let over = crossing_rails(b, d, lo, hi).into_iter().filter(|x| !main(*x)).map(|x| level - flat + (x - axis) * slope - SPARE);
+            let over = crossing_rails(b, d, lo, hi).into_iter().filter(|x| !main(*x)).map(|x| level - flat + (js::max(lo, js::min(hi, x)) - axis) * slope - SPARE);
             // 높이가 다른 선로의 침목에는 건넘선이 놓이지 않는다.
             let deep = if js::abs(level - flat) < 0.06 { over.fold(0., js::max) } else { 0. };
             for &j in &group {

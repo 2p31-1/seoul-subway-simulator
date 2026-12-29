@@ -175,7 +175,8 @@ pub fn shared_sleeper(b: &Batch, d: f64, x: f64, extra: f64, low: f64, feet: &[R
     // 자리, 받침의 밑면과 윗면.
     let mut pads: Vec<[f64; 3]> = vec![];
     for &[at, foot] in feet {
-        if at <= left || at >= right || pads.iter().any(|p| js::abs(p[0] - at) < SAME) {
+        // 침목 끝에 발만 걸친 레일도 걸친 만큼 받친다.
+        if at + FOOT <= left || at - FOOT >= right || pads.iter().any(|p| js::abs(p[0] - at) < SAME) {
             continue;
         }
         let under = (at - x) * slope - 0.161 - low;
@@ -190,6 +191,9 @@ pub fn shared_sleeper(b: &Batch, d: f64, x: f64, extra: f64, low: f64, feet: &[R
             } else if p[0] > at {
                 hi = js::min(hi, p[0] - FOOT);
             }
+        }
+        if hi - lo < 0.005 {
+            continue;
         }
         let middle = (lo + hi) / 2.;
         b.box_r(Mat::RUBBER, d, middle, (under + top) / 2. + (middle - at) * slope, hi - lo, top - under, 0.193, 0x382e26, 0., 0., roll);
