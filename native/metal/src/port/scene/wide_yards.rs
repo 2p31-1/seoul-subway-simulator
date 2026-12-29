@@ -168,6 +168,12 @@ fn four_of(c: &Course, st: &Platform) -> Option<&'static Four> {
         _ => None,
     }
 }
+/// From the two Line 1 roads to the loops beyond the high islands, as drawn along the platforms.
+pub fn outer_loops(c: &Course, st: &Platform) -> Option<[f64; 2]> {
+    four_of(c, st).map(|plan| plan.loops)
+}
+/// How far from the middle of the station the loops leave that place, and where they are back on the map.
+pub const LOOP_FADE: [f64; 2] = [129., 269.];
 /// Distance to the Gyeongbu road next to the player's, for scaling the usual one.
 pub fn near_road(c: &Course, st: &Platform) -> f64 {
     four_of(c, st).map_or(4.15, |plan| plan.near)
@@ -448,7 +454,7 @@ fn four_row(c: &Course, row: [f64; 4], plan: &Four, at: &Spot) -> Option<([f64; 
         // The loop itself goes exactly to its place, and roads beyond it keep
         // their distance from it.
         let (from, to) = if at.x < 0. { (-l, -own) } else { (m + r, gap + far) };
-        let fade = 1. - smoothstep(129., 269., js::abs(e.t));
+        let fade = 1. - smoothstep(LOOP_FADE[0], LOOP_FADE[1], js::abs(e.t));
         let shift = fade * if js::abs(e.x - from) < 1.3 { to - e.x } else { to - from };
         [x - shift * e.p.dz, z + shift * e.p.dx]
     };

@@ -97,9 +97,9 @@ use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
 use super::yongsan_flyover::yongsan_flyover;
 use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard, yongsan_yard_beside};
-use crate::seoul::map::l1::{calling_road, locals, on_loops, open_level, open_limits, open_roads, shuttle_axes, trunk_pair, unused, yard_links};
+use crate::seoul::map::l1::{calling_road, locals, on_held_loop, on_loops, open_level, open_limits, open_roads, shuttle_axes, trunk_pair, unused, yard_links};
 use crate::seoul::map::{beside, fit_far, fit_gap, fit_siding, uneven};
-use crate::seoul::trunk::{Home, beside_view, trunk_far, trunk_gap, trunk_roads, trunk_siding};
+use crate::seoul::trunk::{Home, beside_view, trunk_far, trunk_gap, trunk_roads, trunk_siding, up_aside};
 use crate::canvas::{Align, Baseline, Font, LATIN, canvas_map, css};
 use crate::course::{Course, Platform};
 use crate::geom::*;
@@ -214,7 +214,7 @@ fn four_roads(c: &Course, d: f64) -> bool {
 }
 pub fn siding_at(c: &Course, d: f64) -> f64 {
     if let Some((trunk, at)) = down_road(c, d) {
-        return if lone_road(trunk.nearest(at)).is_some() { siding_at(trunk, at) } else { gap_at(trunk, at) - far_siding_at(trunk, at) };
+        return if lone_road(trunk.nearest(at)).is_some() && !up_aside(trunk, at) { siding_at(trunk, at) } else { gap_at(trunk, at) - far_siding_at(trunk, at) };
     }
     trunk_siding(c, d, || fit_siding(c, d, own_siding(c, d)))
 }
@@ -2666,9 +2666,10 @@ pub fn laid(c: &Course, d: f64) -> bool {
     // 구로에서 떠나거나 끝나는 경부선 열차는 줄기가 광명셔틀의 것으로 그리는 선로를 달린다.
     let line = if crate::seoul::map::l1::turns_at_guro(c).is_some() { "K1G" } else { &*c.line.code };
     let branch = || beside(&trunk.line.code).contains(&line) && neighbour_roads(trunk, at - 0.1, at + 0.1).iter().any(|r| near(r.axis(trunk, at)));
+    // 오산과 평택 같은 역의 바깥 대피선은 지도의 측선으로 이미 놓여 있다.
     // 용산 북쪽의 구내에서는 `road_axes`가 승강장에서 뻗은 자리를 준다. 줄기가 놓는 선로는 구내의 표에 있다.
     let yard = || yongsan_north_axes(trunk, at).is_some_and(|roads| roads.into_iter().any(near));
-    own == 0. || unused(trunk, at, own) || road_axes(trunk, at, false).into_iter().any(near) || yard() || branch()
+    own == 0. || unused(trunk, at, own) || on_held_loop(trunk, at, own) || road_axes(trunk, at, false).into_iter().any(near) || yard() || branch()
 }
 /// `track_section` beside the roads that were on screen when it was asked for.
 pub fn track_beside(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64, streets: Option<OnStreet>) -> TrackSection {

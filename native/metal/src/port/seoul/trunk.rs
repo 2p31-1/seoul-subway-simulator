@@ -335,6 +335,13 @@ pub fn trunk_rise(c: &Course, d: f64, own: f64) -> f64 {
     };
     mix(own, rise, w)
 }
+/// 이 역에서 상행만 줄기의 상행이 아닌 선로로 비켜 서는 열차인가. 그 옆 선로는 하행 쪽 셋째 선로가 아니라 줄기의 상행이다.
+pub fn up_aside(c: &Course, d: f64) -> bool {
+    on(c, d).filter(|(on, w)| *w == 1. && on.one_stop).is_some_and(|(on, _)| {
+        let [down, up] = on.roads(d);
+        down == 0. && js::abs(up - gap_at(&on.course, on.at(d))) > 1e-6
+    })
+}
 /// 줄기에서 정한 승강장 끝선.
 pub fn trunk_edge(trunks: &[On], d: f64) -> Option<f64> {
     let (on, _) = on_trunk(trunks, d).filter(|(on, w)| *w == 1. && !on.row.between())?;

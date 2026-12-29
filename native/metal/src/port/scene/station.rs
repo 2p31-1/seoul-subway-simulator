@@ -943,7 +943,11 @@ impl Core {
             } else {
                 -edge - form.as_ref().and_then(|form| form.width).unwrap_or(clamp(js::or(st.width.unwrap_or(0.), 5.3), 4.1, 7.7))
             };
-        let mut far_wall = if mixed {
+        // 병점의 3번 뒤에는 벽이 아니라 4번이 있다.
+        let fourth = crate::seoul::map::l1::fourth_at_byeongjeom(c, st);
+        let mut far_wall = if let Some(road) = fourth {
+            here + road - edge
+        } else if mixed {
             here + edge + form.as_ref().and_then(|form| form.width).unwrap_or(5.8)
         } else if !stacked {
             here - wall
@@ -1761,7 +1765,8 @@ impl Core {
             apron(gap + e, far_wall, Some(1.));
         } else if self.mixed {
             apron(e, gap - e, None);
-            apron(gap_at(&self.c, st.d) + e, far_wall, Some(1.));
+            let fourth = crate::seoul::map::l1::fourth_at_byeongjeom(&self.c, st);
+            apron(gap_at(&self.c, st.d) + e, far_wall, Some(if fourth.is_some() { 0. } else { 1. }));
         } else if matches!(st.siding.as_deref(), Some("outer" | "middle")) {
             let right = gap_at(&self.c, st.d);
             let bars = bar_edge(&self.c, st);

@@ -160,7 +160,9 @@ fn a_late_local_and_the_train_beside_it_do_not_wait_for_each_other() {
         let day = |b: &&seoul_port::seoul::service::Booking| (7. ..21.).contains(&(b.run.calls[b.at].dep / 3600.)) && b.run.calls.len() - b.at > 1;
         // How far behind the player the other is when the doors may close. The player needs half a
         // minute from there to the points, in which the other covers some 600 to 1200 m.
-        let ride = |b: &seoul_port::seoul::service::Booking, away: f64| {
+        // 출발신호는 옆의 열차가 대피선 앞에서 설 수 있을 때만 열리므로, 제 속도로 떠난 완행은 언제나 먼저 분기기에 닿는다.
+        // 두 열차가 나란해지는 것은 문을 닫고 떠난 완행이 천천히 나갈 때다. `slowly`이면 분기기까지 시속 7 km로 간다.
+        let ride = |b: &seoul_port::seoul::service::Booking, away: f64, slowly: bool| {
             let mut s = board("Kc", index, dir, Some(b), Mode::Ride);
             s.set_signals(true);
             s.set_radio(true, Fall::default());
@@ -180,7 +182,11 @@ fn a_late_local_and_the_train_beside_it_do_not_wait_for_each_other() {
                 assert_eq!(signals.overlap_of(s.position), None, "{name} {dir} {} at {:.0} s", b.run.number, s.elapsed);
                 if freed.is_none() && next.is_some_and(|d| d < -away && d > -away - 200.) {
                     freed = Some(s.elapsed);
-                    s.radio.as_mut().unwrap().rules.clear();
+                    let rules = &mut s.radio.as_mut().unwrap().rules;
+                    rules.clear();
+                    if let Some(t) = points.filter(|_| slowly) {
+                        rules.push((Kind::SlowZone, Rule::Slow { from, to: t.start - course.half_train, limit: 9. }));
+                    }
                     continue;
                 }
                 let front = s.position + course.half_train;
@@ -195,26 +201,13 @@ fn a_late_local_and_the_train_beside_it_do_not_wait_for_each_other() {
                 still = if s.speed == 0. && s.phase == Phase::Driving { still + 0.1 } else { 0. };
                 assert!(still < 240., "{name} {dir} {} {away}: stands at {:+.0} m: {:?}", b.run.number, s.position - from, signals.cab);
             }
-            println!("{name} {dir} {} {away}: free at {freed:.0?} s, beside {beside}, nearest {nearest:.0} m, {:+.0} m at {:.0} s", b.run.number, s.position - from, s.elapsed);
+            println!("{name} {dir} {} {away}{}: free at {freed:.0?} s, beside {beside}, nearest {nearest:.0} m, {:+.0} m at {:.0} s", b.run.number, if slowly { " 천천히" } else { "" }, s.position - from, s.elapsed);
             assert!(freed.is_none() || s.position >= from + 1500. || s.phase == Phase::End, "{name} {dir} {}: never got away", b.run.number);
-            (freed.is_some(), beside, nearest)
+            (freed.is_some(), beside)
         };
         for (b, away) in trips.iter().filter(day).step_by(5).zip([500., 700., 900., 1200., 1500., 2200.]) {
-            let (freed, mut beside, nearest) = ride(b, away);
-            // The other came up behind but stayed out of reach. Let the player go later, halfway each
-            // time between too early and too late, until the two run side by side.
-            if freed && !beside && nearest > -1000. {
-                let (mut late, mut early) = (300., away);
-                for _ in 0..5 {
-                    let middle = (late + early) / 2.;
-                    let (freed, met, nearest) = ride(b, middle);
-                    beside = met;
-                    if beside || !freed {
-                        break;
-                    }
-                    *(if nearest.is_finite() { &mut early } else { &mut late }) = middle;
-                }
-            }
+            let (freed, beside) = ride(b, away, false);
+            let beside = beside || freed && ride(b, away, true).1;
             level += usize::from(beside);
         }
     }

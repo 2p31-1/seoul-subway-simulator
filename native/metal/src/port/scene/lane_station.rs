@@ -142,7 +142,9 @@ impl Stand {
         let same = beside || WHOLE.contains(&&*st.stop.code);
         // 수원의 상행은 하행이 제 선로에 있는 동안에도 완행의 안쪽 선로(8번)에 선다.
         let inner = back && road == 0. && self.st.siding.as_deref() == Some("inner") && there.siding.as_deref() == Some("outer");
-        let aside = aside || road != 0. || third || past || inner || st.absent;
+        // 오산과 평택의 상행 완행은 급행을 먼저 보낼 때만 섬 너머의 대피선에, 병점에서는 4번에 선다.
+        let held = back && road == 0. && self.st.siding.as_deref() == Some("outer") && matches!(there.siding.as_deref(), Some("through" | "beside"));
+        let aside = aside || road != 0. || third || past || inner || held || st.absent;
         ((same || st.absent) && !there.absent).then_some(Self { home, st: there, aside, guest: true })
     }
     /// Whether the model is on the lane of the pair this course belongs to.
