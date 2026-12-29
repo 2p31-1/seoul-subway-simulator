@@ -1267,6 +1267,11 @@ impl Core {
         let shift = stair_shift(&self.c.line.code, &self.st.stop.code);
         self.hall.get().filter(|_| shift > 0.).map(|hall| [self.st.d - 9.5 - shift, hall.well[1]])
     }
+    /// 대합실의 안쪽 승강기가 사진대로 서는 역에서 그 승강기가 내려오는 자리.
+    fn hall_lift(&self) -> Option<f64> {
+        let at = super::stations::k4_gwacheon::inner_lift(&self.c.line.code, &self.st.stop.code)?;
+        self.hall.get().map(|hall| hall.track_d(hall.gate + at))
+    }
     /// 둘째 계단의 꼭대기와 발치.
     fn second_flight(&self) -> Option<[f64; 2]> {
         self.hall.get()?.opposite_flight()
@@ -2333,6 +2338,10 @@ impl Core {
                     continue;
                 }
                 if self.moved_flight().is_some_and(|[foot, head]| d + 2. > foot && d - 2. < head) {
+                    continue;
+                }
+                // 대합실에서 내려온 승강기가 이 칸에 선다.
+                if self.hall_lift().is_some_and(|at| js::abs(d - at) < 3.3) {
                     continue;
                 }
                 let index = index as f64;
@@ -5542,7 +5551,9 @@ impl Core {
             // Away from the stairs in the middle, first the way the platform's
             // own train runs.
             let far = js::min(14., js::floor((st.half - 24.) / 2.4));
-            let spot = js::upto(0., far, 1.).flat_map(|i| [s, -s].map(|way| st.d + way * (18. + i * 2.4))).find_map(room);
+            let usual = js::upto(0., far, 1.).flat_map(|i| [s, -s].map(|way| st.d + way * (18. + i * 2.4)));
+            // 대합실의 승강기가 있으면 먼저 그 바로 아래를 본다.
+            let spot = self.hall_lift().into_iter().chain(usual).find_map(room);
             if let Some((d, x)) = spot {
                 lift(b, d, x, s, f, [deep, js::min(high, 3.4)]);
             }

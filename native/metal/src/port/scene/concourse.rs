@@ -2891,8 +2891,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     // Whether `half` on both sides of `d` is free on the left or right wall.
     // 마주 보는 계단이 있으면 두 구멍과 그 사이의 벽도 비워 둔다.
     let shut = opposite.map(|[_, r1]| [w0 - 0.2, r1 + 0.2]);
+    // 사진대로 세우는 안쪽 승강기의 자리에는 광고와 노선도를 걸지 않는다.
+    let shaft = super::stations::k4_gwacheon::inner_lift(code, id).map(|at| [gate + at - 1.3, gate + at + 1.3]);
     let bare = |d: f64, half: f64, side: usize| {
-        bays[side].iter().all(|bay| d + half < bay.u || d - half > bay.v) && shut.iter().all(|&[u, v]| d + half < u || d - half > v)
+        bays[side].iter().all(|bay| d + half < bay.u || d - half > bay.v) && shut.iter().chain(&shaft).all(|&[u, v]| d + half < u || d - half > v)
     };
     // Walls with a black skirting and a stripe of the line colour.
     for (i, (x, s)) in [(left, 1.), (right, -1.)].into_iter().enumerate() {
