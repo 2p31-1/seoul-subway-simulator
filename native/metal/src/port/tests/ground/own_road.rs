@@ -451,6 +451,59 @@ fn crossovers_rest_on_ties() {
     assert!(bad.is_empty(), "{bad:#?}");
 }
 
+/// 천안의 건넘선을 받치는 긴 침목은 옆 선로의 침목에 닿으면 멈춘다. 같은 높이의 두 침목이 2.0 m까지 겹쳐 있었다. 대피선이 본선에
+/// 모이는 곳(-440~-407 m, +282~+318 m)에서는 건넘선이 없어도 두 선로의 보통 침목이 겹쳐, 여기서 재지 않는다.
+#[test]
+fn long_ties_at_cheonan_stop_at_the_next_road() {
+    use seoul_port::geom::Matrix4;
+    let kit = Surfaces::open();
+    seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
+    let last = FILES.net.iter().find(|l| l.code == "K1S").unwrap().stops.len() - 1;
+    let (mut ties, mut bad) = (0, vec![]);
+    for (dir, start) in [(1., 0), (-1., last)] {
+        let (plan, tracks) = departure(&db(), "K1S", start, dir, None, None);
+        let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+        let st = c.stations.iter().find(|s| s.stop.code == "P169").unwrap();
+        for ends in [[-404., -376.], [320., 335.]] {
+            let [p, q] = ends.map(|t| st.d + t * dir);
+            let (lo, hi) = (p.min(q), p.max(q));
+            for i in (lo / SECTION) as usize..=(hi / SECTION) as usize {
+                let (a, end) = (i as f64 * SECTION, (i + 1) as f64 * SECTION);
+                let model = track_section(&c, &kit, a, end).model;
+                // 침목마다 달리는 거리, 옆 거리, 높이, 길이의 반.
+                let mut row: Vec<[f64; 4]> = vec![];
+                let sleepers = model.draws.iter().filter(|d| d.material == Mat::SLEEPER);
+                for (node, instance) in sleepers.flat_map(|d| d.instances.iter().map(move |i| (d.node, i))) {
+                    let e = Matrix4::new().multiply_matrices(model.world(node), instance.matrix()).elements;
+                    let (x, y, z) = (e[12], e[13], e[14]);
+                    let mut d = (a + end) / 2.;
+                    for _ in 0..8 {
+                        let p = c.frame(d);
+                        d += (x - p.x) * p.dx + (z - p.z) * p.dz;
+                    }
+                    let p = c.frame(d);
+                    let (across, half) = ((z - p.z) * p.dx - (x - p.x) * p.dz, e[0].hypot(e[1]).hypot(e[2]) / 2.);
+                    if (lo..=hi).contains(&d) && (a..end).contains(&d) && half > 1. && across.abs() < 14. {
+                        row.push([d, across, y, half]);
+                    }
+                }
+                ties += row.len();
+                for (n, s) in row.iter().enumerate() {
+                    for r in &row[n + 1..] {
+                        let over = s[3] + r[3] - (s[1] - r[1]).abs();
+                        if (s[0] - r[0]).abs() < 0.2 && (s[2] - r[2]).abs() < 0.1 && s[3].max(r[3]) > 1.3 && over > 0.1 {
+                            bad.push(format!("{dir:+} {:+.1} m: {over:.2} m", (s[0] - st.d) * dir));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("침목 {ties}개");
+    assert!(ties > 200, "{ties}");
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
 /// 검사에 걸렸던 자리만 다시 본다: 계통, 열차의 번호(비면 방향의 기본 열차), 방향, 역, 거기서 잰 두 끝.
 const ONCE_BARE: [(&str, &str, f64, &str, [f64; 2]); 8] = [
     ("K1", "", 1., "구일", [-112., -98.]),

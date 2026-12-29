@@ -3994,17 +3994,18 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
 enum Ties {
     /// 옆 선로의 침목이 이미 두 레일 밑에 있다.
     Laid,
-    /// 이 자리에 있는 선로의 침목이 여기까지 뻗는다.
-    From(f64),
+    /// 이 자리에 있는 선로의 침목이 여기까지 뻗는다: 선로의 자리와 뻗는 거리.
+    From([f64; 2]),
     /// 제 침목을 놓는다.
     Own,
 }
 /// 줄기의 선로에서 `y`만큼 옆에 있는 건넘선을 무엇이 받치는가. 본선의 침목은 2.47 m라, 0.45 m 넘게 벌어지면 바깥 레일이 침목
-/// 밖이다. 거기서부터 2.47 m까지는 가장 가까운 선로의 침목이 분기기의 긴 침목이 되고, 그 밖에서는 제 침목을 놓는다.
+/// 밖이다. 거기서부터 2.47 m까지는 가장 가까운 선로의 침목이 분기기의 긴 침목이 되고, 그 밖에서는 제 침목을 놓는다. 두 레일은
+/// 서로 다른 선로의 침목에 나누어 놓여도 된다. 긴 침목은 옆 침목의 끝에서 멈춘다: 넘으면 같은 높이의 두 벌이 겹친다.
 fn ties_under(c: &Course, d: f64, y: f64) -> Ties {
     const TIE: f64 = 2.47;
-    /// 선로의 가운데에서 레일 머리의 바깥 면까지.
-    const HEADS: f64 = 0.785;
+    /// 선로의 가운데에서 레일의 가운데까지.
+    const RAIL: f64 = 0.751;
     let gap = gap_at(c, d);
     let (near, far) = if four_roads(c, d) { (siding_at(c, d), far_siding_at(c, d)) } else { (0., gap) };
     // 침목을 놓는 선로와, 대피선이 갈라지는 동안 그 본선의 침목이 이미 뻗은 거리.
@@ -4022,20 +4023,33 @@ fn ties_under(c: &Course, d: f64, y: f64) -> Ties {
     if js::abs(far - gap) >= TIE && js::abs(far - near) >= 0.3 {
         roads.push([far, 0.]);
     }
-    let under = |[x, long]: &[f64; 2]| {
-        let (lo, hi) = (x + js::min(*long, 0.) - TIE / 2., x + js::max(*long, 0.) + TIE / 2.);
-        lo < y - HEADS + 0.02 && hi > y + HEADS - 0.02
-    };
-    if roads.iter().any(under) {
+    let ends = |[x, long]: &[f64; 2]| [x + js::min(*long, 0.) - TIE / 2., x + js::max(*long, 0.) + TIE / 2.];
+    let laid: Vec<[f64; 2]> = roads.iter().map(ends).collect();
+    let bare: Vec<f64> = [y - RAIL, y + RAIL].into_iter().filter(|r| !laid.iter().any(|[lo, hi]| lo < r && r < hi)).collect();
+    if bare.is_empty() {
         return Ties::Laid;
     }
-    let free = roads.iter().filter(|[x, long]| *long == 0. && js::abs(x - y) < TIE).map(|r| r[0]);
-    free.min_by(|p, q| js::abs(p - y).total_cmp(&js::abs(q - y))).map_or(Ties::Own, Ties::From)
+    // `x`의 침목이 건넘선 쪽으로, 다음 침목의 앞까지 뻗는 거리. 그 끝에 이미 다른 침목이 겹쳐 있으면 뻗지 않는다.
+    let grown = |x: f64| {
+        let s = if y > x { 1. } else { -1. };
+        let tip = TIE / 2.;
+        let others = || {
+            laid.iter().zip(&roads).filter(move |(_, r)| r[0] != x).map(move |([lo, hi], _)| if s > 0. { [lo - x, hi - x] } else { [x - hi, x - lo] })
+        };
+        if others().any(|[near, far]| near < tip && far > tip) {
+            return None;
+        }
+        let end = others().map(|[near, _]| near).filter(|near| *near >= tip).fold((y - x) * s + tip, js::min);
+        bare.iter().all(|r| (-tip..=end).contains(&((r - x) * s))).then_some([x, (end - tip) * s])
+    };
+    let mut free: Vec<f64> = roads.iter().filter(|[x, long]| *long == 0. && js::abs(x - y) < TIE).map(|r| r[0]).collect();
+    js::sort_by(&mut free, |p, q| js::abs(p - y) - js::abs(q - y));
+    free.into_iter().find_map(grown).map_or(Ties::Own, Ties::From)
 }
 /// 줄기의 선로 `x`의 침목이 옆의 건넘선을 받치러 뻗는 거리.
 fn crossing_bearer(c: &Course, d: f64, x: f64) -> f64 {
-    let carried = |y: &f64| matches!(ties_under(c, d, *y), Ties::From(from) if js::abs(from - x) < 0.05);
-    crossovers(c, d).into_iter().flatten().find(carried).map_or(0., |y| y - x)
+    let carried = |y: f64| if let Ties::From([from, long]) = ties_under(c, d, y) { (js::abs(from - x) < 0.05).then_some(long) } else { None };
+    crossovers(c, d).into_iter().flatten().find_map(carried).unwrap_or(0.)
 }
 /// 두정 북쪽과 천안의 건넘선. 줄기의 완행과 같은 높이에 놓는다. 천안에는 `open_roads`가 없어 `beside_pairs`와 따로 그린다.
 /// 전선은 아직 없다: 문형이 그 선을 잡지 않아 공중에 뜬다.

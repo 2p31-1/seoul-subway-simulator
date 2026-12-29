@@ -73,8 +73,9 @@ use super::siding_masts::{SidingMasts, on_bridge};
 use super::siding_floor::draw_floors;
 use super::siding_leads;
 use super::siding_forks::{self, Road as SidingRoad, draw_fork};
+use super::{catenary::supports_on, catenary_types::{SupportType, support_type}, gyeongbu_masts::tall_beams, road_rail::off_the_road};
 use super::siding_slopes::{draw_bank, draw_end};
-use super::yard_joins::{Join, Piece, YardMap, led_on, loose_ends, yard_joins};
+use super::yard_joins::{Join, Piece, YardMap, led_on, loose_ends, on_course, yard_joins};
 use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
@@ -2298,6 +2299,32 @@ impl SeoulLand {
         }
         false
     }
+    /// 달리는 두 선로 사이에 놓인 본선에서, 문형의 빔 밑인데 어깨에 기둥 설 틈이 없는 자리(칸의 가운데에서 잰 몫)와 노반에서 잰 빔의
+    /// 높이. 수원 상행은 급행의 8번과 나란한 170 m에서 어느 기둥도 서지 못해, 전선이 받침 없이 지났다.
+    fn beam_drops(&self, [x, z, u, v]: [f64; 4], [y, h]: [f64; 2]) -> Vec<[f64; 2]> {
+        let c = &*self.course;
+        let (Some([a, p]), Some([e, q])) = (on_course(c, x, z), on_course(c, u, v)) else { return vec![] };
+        let long = js::hypot(&[u - x, v - z]);
+        let (nx, nz) = ((v - z) / long, (x - u) / long);
+        let mut out = vec![];
+        supports_on(c, js::min(a, e) - 12., js::max(a, e) + 12., |d, _| {
+            // 문형은 건널목을 비켜 선다.
+            let d = off_the_road(c, d);
+            let t = (d - a) / (e - a);
+            let across = mix(p, q, t);
+            if !(0. ..1.).contains(&t) || across * (across - gap_at(c, d)) >= 0. {
+                return;
+            }
+            let (ex, ez) = (mix(x, u, t), mix(z, v, t));
+            if SHOULDERS.iter().any(|q| self.mast_room(ex + nx * q, ez + nz * q)) {
+                return;
+            }
+            // 빔의 아랫면(catenary.rs의 `beam_level`).
+            let tall = matches!(support_type(c, d), SupportType::Crossbeam | SupportType::Low) && tall_beams(c, d);
+            out.push([t - 0.5, c.frame(d).y + if tall { 7.1 } else { 6.36 } - mix(y, h, t)]);
+        });
+        out
+    }
     /// 기지 인입선의 토막 뒤쪽 끝에 서는 기둥. 길과, 밑을 지나는 선로를 비킨다.
     fn lead_pier(&self, b: &Batch, row: [f64; 4], y: f64) {
         let Some(span) = super::siding_map::span_of(row) else { return };
@@ -2455,6 +2482,18 @@ impl SeoulLand {
                 bar([0.7, from[1]], [0., contact], 0.014, 0xb4b8b0);
             }
         }
+        // 기둥 설 틈이 없는 본선은 그 위를 건너는 급행의 문형에 매단다. 이 자리의 사진이 없어 매단 것과 그 꼴은 추정이다.
+        if wired && on_suwon_main(&self.course, [x, z, u, v]) {
+            for [t, beam] in self.beam_drops([x, z, u, v], [y, h]) {
+                let at = t * span;
+                block(Mat::STEEL, at, 0., 5.65, v3(0.055, 0.95, 0.055), 0x484542);
+                block(Mat::RUBBER, at, 0., 6.38, v3(0.134, 0.6, 0.14), 0x50432f);
+                // 매단 막대의 위 끝은 빔 속으로 조금 들어간다.
+                if beam > 6.68 {
+                    block(Mat::BASE, at, 0., (6.68 + beam + 0.05) / 2., v3(0.055, beam + 0.05 - 6.68, 0.055), 0x999b94);
+                }
+            }
+        }
         let curve = self.siding_curve(map, [x, z, u, v], WEB_LOOK || bridge);
         // 레일 한 도막의 두 끝을 곡선 위에 놓는다. 옆 도막과 끝을 나눈다.
         let along = |key: Mat, [from, to]: [[f64; 2]; 2], [low, high]: [f64; 2], level: f64, [w, t, more]: [f64; 3], color: u32| {
@@ -2528,13 +2567,16 @@ impl SeoulLand {
             return;
         }
         let room = |[x, z]: [f64; 2]| {
-            sidetrack_clear(&self.data.yards, x, z, 1.25)
+            // 옮겨 그린 측선은 그린 자리에서 비킨다. 조각은 20 m를 넘지 않는다.
+            let near = |r: &&[f64; 4]| js::abs(r[0] - x) < 24. && js::abs(r[1] - z) < 24.;
+            let rows = cells(x, z, 24.).filter_map(|cell| self.data.yards.get(&cell)).flatten().filter(near);
+            rows.map(|r| self.piece(*r).map_or(*r, |p| [p.x, p.z, p.u, p.v])).all(|r| off_lane(r, x, z, 1.25))
                 && self.envelope.floor(x, z, 1.5, 1.5, 0.) == f64::NEG_INFINITY
                 && !on_platform(&self.course, x, z)
                 && !on_mainline_island(x, z, 0.3)
         };
         for end in 0..2 {
-            if let Some(fork) = siding_forks::fork(&self.data.yards, &|row| self.siding_road(row), own.row, end) {
+            if let Some(fork) = siding_forks::fork(&self.data.yards, &|row| self.siding_road(row), map, end) {
                 draw_fork(b, &PAVING, &fork, &room);
             }
         }
@@ -2692,32 +2734,65 @@ pub(crate) mod tests {
         assert!(!on_suwon_siding(1768.7, 32981.3) && !on_suwon_siding(1757.6, 32937.6));
     }
 
-    /// 중심선으로 옮겨 그리는 수원 북쪽의 두 본선은 조각마다 전선이 끝나지 않는다. 끝난다고 보면 마디마다 기둥이 두 벌씩 선다.
+    /// 중심선으로 옮겨 그리는 수원 북쪽의 두 본선에서 전선은 조각마다 끝나지 않고, 60 m 안마다 기둥이나 문형에 매달린다. 끝난다고
+    /// 보면 마디마다 두 벌씩 매달리고, 기둥 설 틈이 없는 상행에서는 빔이 옆 선로를 가로질러 선다.
     #[test]
     fn the_wires_run_on_over_the_moved_mains_north_of_suwon() {
-        use crate::scene::yard_joins::project;
+        use crate::scene::yard_joins::on_course;
+        use crate::seoul::map::l1::mains_to_suwon;
+        /// 역에서 하행으로 재어 두 본선의 칸이 시작하는 자리와, 함께 보는 끝.
+        const FROM: [f64; 2] = [-412., -587.];
+        const TO: f64 = -310.;
         let db = crate::seoul::network::Database::read(&read("data/seoul.json").unwrap()).unwrap();
         let data = LandData::load().unwrap();
+        let kit = Surfaces::open();
         for c in db.trunk("K1S") {
             let land = SeoulLand::new(&c, &data, &Arc::new(Clearance::new(&c)));
             let st = c.stations.iter().find(|s| s.stop.code == "P155").unwrap();
-            let (mut moved, mut ends) = (0, vec![]);
-            for &row in data.yards.values().flat_map(|r| r.iter()) {
-                let (x, z) = ((row[0] + row[2]) / 2., (row[1] + row[3]) / 2.);
-                if js::hypot(&[x - st.stop.x, z - st.stop.y]) > 700. || !wire_fed(row) {
-                    continue;
-                }
-                let t = (project(&c, x, z, st.d - 450. * c.dir).d - st.d) * c.dir;
-                let Some(p) = land.side_track(row).filter(|_| (-590. ..-310.).contains(&t)) else { continue };
-                if [p.x, p.z, p.u, p.v] != row {
-                    moved += 1;
-                    if land.wire_ends(row) != [false; 2] {
-                        ends.push(format!("{t:.0} m"));
+            let close = |cell: &&Cell| {
+                let [x, z] = [cell.0, cell.1].map(|i| (f64::from(i) + 0.5) * 250.);
+                js::hypot(&[x - st.stop.x, z - st.stop.y]) < 900.
+            };
+            // 전선을 잡은 자리: 기둥의 팔에서 내린 활과, 빔에서 내린 막대. 빔은 그 가운데와 반너비다.
+            let (mut masts, mut drops, mut beams) = ([vec![], vec![]], [vec![], vec![]], vec![]);
+            for cell in data.yards.keys().filter(close) {
+                let b = Batch::new(&c, &kit, "Street");
+                land.sidetracks(&b, *cell);
+                let model = b.finish();
+                for (key, instance) in model.draws.iter().flat_map(|draw| draw.instances.iter().map(move |i| (draw.material, i))) {
+                    let m = instance.columns.map(|v| v.map(f64::from));
+                    let size = [0, 1, 2].map(|k| js::hypot(&m[k]));
+                    let like = |k: usize, want: f64| js::abs(size[k] - want) < 1e-4;
+                    let bow = key == Mat::BASE && like(0, 0.028) && like(2, 0.028);
+                    let drop = key == Mat::STEEL && like(0, 0.055) && like(1, 0.95) && like(2, 0.055);
+                    let beam = key == Mat::BASE && size[0] > 1.3 && like(1, 0.09) && like(2, 0.2);
+                    if !(bow || drop || beam) {
+                        continue;
+                    }
+                    let Some([d, x]) = on_course(&c, m[3][0], m[3][2]) else { continue };
+                    let t = (d - st.d) * c.dir;
+                    let Some(mains) = mains_to_suwon(&c, d).filter(|_| (-600. ..TO).contains(&t)) else { continue };
+                    if beam {
+                        beams.push((t, x, size[0] / 2.));
+                        continue;
+                    }
+                    for (k, main) in mains.into_iter().enumerate() {
+                        if t > FROM[k] - 1. && js::abs(x - main) < 0.6 {
+                            if bow { masts[k].push(t) } else { drops[k].push((t, main)) }
+                        }
                     }
                 }
             }
-            println!("{:+}: 옮긴 조각 {moved}개", c.dir);
-            assert!(moved > 10 && ends.is_empty(), "{:+}: {moved}개, 전선이 끝나는 조각 {}", c.dir, ends.join(", "));
+            for (k, name) in ["하행", "상행"].into_iter().enumerate() {
+                let over = |(t, x): &(f64, f64)| beams.iter().any(|(u, at, half)| js::abs(t - u) < 0.5 && js::abs(at - x) < *half);
+                let loose = drops[k].iter().filter(|p| over(p)).count();
+                let mut held: Vec<f64> = masts[k].iter().copied().chain(drops[k].iter().map(|p| p.0)).chain([FROM[k], TO]).collect();
+                js::sort_by(&mut held, |p, q| p - q);
+                let bare = held.windows(2).map(|w| w[1] - w[0]).fold(0., js::max);
+                println!("{:+} {name}: 기둥 {:.0?}, 문형에 매단 곳 {:.0?}, 가장 긴 빈 칸 {bare:.0} m", c.dir, masts[k], drops[k]);
+                assert!(loose == 0, "{:+} {name}: 옆 선로를 가로지르는 빔 {loose}개", c.dir);
+                assert!(held.len() - 2 <= 12 && bare < 60., "{:+} {name}: 받침 {}개, 빈 칸 {bare:.0} m", c.dir, held.len() - 2);
+            }
         }
     }
 

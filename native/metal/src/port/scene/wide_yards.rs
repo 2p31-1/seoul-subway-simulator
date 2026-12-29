@@ -506,8 +506,11 @@ pub fn wide_row(c: &Course, row: [f64; 4]) -> Option<([f64; 4], bool)> {
 }
 /// The loops follow the high islands, which are drawn straight and evenly wide.
 fn four_row(c: &Course, row: [f64; 4], plan: &Four, at: &Spot) -> Option<([f64; 4], bool)> {
+    /// 지도의 조각은 20 m를 넘지 않아, 가운데가 이만큼 먼 조각의 두 끝은 옮기지 않는다.
+    const HALF: f64 = 10.;
     let middle = js::abs(at.t) < 170.;
-    if js::abs(at.t) >= 250. {
+    // 옮기는 몫이 0이 되는 데까지 셈한다. 그 앞에서 끊으면 이어진 두 조각의 끝이 0.6 m까지 어긋난다.
+    if js::abs(at.t) >= LOOP_FADE[1] + HALF {
         return Some((row, false));
     }
     let read = |t: f64| {
@@ -798,6 +801,44 @@ mod low_tests {
         println!("{seen:?}칸, 갈라지는 {parting}칸");
         assert!(seen.iter().all(|n| *n > 100) && parting <= 2, "{seen:?} {parting}");
         assert!(bad.is_empty(), "{}칸 {bad:#?}", bad.len());
+    }
+
+    /// 네 역에서 옮겨 그리는 측선은 지도에서 이어진 조각끼리 그린 자리에서도 만난다. 서정리에서 0.6 m까지 어긋나 있었다.
+    #[test]
+    fn the_moved_sidings_of_the_four_stations_meet_end_to_end() {
+        /// 본선에 걸려 그리지 않는 조각의 거리.
+        const FOULED: f64 = 5.8;
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let yards = crate::seoul::pack::yards();
+        for c in db.trunk("K1S") {
+            for st in c.stations.iter().filter(|st| four_of(&c, st).is_some()) {
+                let mut nodes: std::collections::HashMap<[u64; 2], Vec<[f64; 2]>> = Default::default();
+                let (mut moved, mut worst) = (0, (0., 0.));
+                for row in yards.values().flat_map(|r| r.iter()).copied() {
+                    let ([x, z, u, v], wide) = match wide_row(&c, row) {
+                        Some(drawn) if js::hypot(&[row[0] - st.stop.x, row[1] - st.stop.y]) < 330. => drawn,
+                        _ => continue,
+                    };
+                    let at = locate(&c, (x + u) / 2., (z + v) / 2.).unwrap();
+                    if !wide && at.x > -FOULED && at.x < gap_at(&c, at.d) + FOULED {
+                        continue;
+                    }
+                    moved += usize::from([x, z, u, v] != row);
+                    for (map, end) in [([row[0], row[1]], [x, z]), ([row[2], row[3]], [u, v])] {
+                        let met = nodes.entry(map.map(f64::to_bits)).or_default();
+                        for q in met.iter() {
+                            let apart = js::hypot(&[q[0] - end[0], q[1] - end[1]]);
+                            if apart > worst.0 {
+                                worst = (apart, at.t);
+                            }
+                        }
+                        met.push(end);
+                    }
+                }
+                println!("{:+} {}: 옮긴 조각 {moved}, 가장 어긋난 끝 {:.3} m ({:+.0} m)", c.dir, st.stop.name, worst.0, worst.1);
+                assert!(moved > 80 && worst.0 < 0.02, "{:+} {}: {moved} {worst:?}", c.dir, st.stop.name);
+            }
+        }
     }
 
     /// 두정의 가운데 측선은 구내의 표가 끝나는 자리에서 끊기지 않고 두 끝의 분기기까지 이어진다.

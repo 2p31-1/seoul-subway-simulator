@@ -22,6 +22,8 @@ const ALONG: f64 = 0.94;
 const LEVEL: f64 = 0.06;
 /// 표준궤의 레일 두 줄 가운데에서 선로 중심까지.
 const GAUGE: f64 = 1.435;
+/// 옮겨 그린 두 칸의 끝이 만난 것으로 보는 거리. 칸마다 따로 셈해 아주 조금 다를 수 있다.
+const MEETS: f64 = 0.02;
 /// 분기기에서 크로싱을 찾는 거리.
 const LONGEST: f64 = 60.;
 /// 측선의 받침 높이에서 레일 윗면까지.
@@ -206,11 +208,16 @@ fn meeting(yards: &Yards, row: Row, end: usize) -> Vec<(Row, usize)> {
     let others = joined(yards, node[0], node[1]).filter(|r| **r != row);
     others.map(|r| (*r, usize::from([r[0], r[1]] != node))).collect()
 }
+/// 토막의 `end` 쪽 끝.
+fn tip(row: Row, end: usize) -> P2 {
+    [row[2 * end], row[2 * end + 1]]
+}
 /// 두 방향이 한 선로로 곧게 이어지는 정도. 1이면 곧다.
 fn through(a: P2, b: P2) -> f64 {
     -dot(a, b)
 }
-/// `row`의 `end` 쪽 끝이 두 갈래로 갈리는 분기기이면 그 자리. `road`는 그려진 칸이고, 그리지 않는 칸에서는 없다.
+/// 지도의 토막 `row`의 `end` 쪽 끝이 두 갈래로 갈리는 분기기이면 그 자리. `road`는 지도의 토막이 그려진 칸이고, 그리지 않는
+/// 칸에서는 없다. 이웃은 지도의 마디로 찾고 자리는 그린 칸에서 재므로, 옮겨 그린 칸에서도 크로싱이 레일 위에 선다.
 /// 갈래의 끝에서 물을 때만 나오므로 분기기마다 하나다.
 pub fn fork(yards: &Yards, road: &dyn Fn(Row) -> Option<Road>, row: Row, end: usize) -> Option<Fork> {
     let own = out(row, end);
@@ -219,13 +226,17 @@ pub fn fork(yards: &Yards, road: &dyn Fn(Row) -> Option<Road>, row: Row, end: us
         return None;
     }
     js::sort_by(&mut legs, |p, q| through(own, out(q.0, q.1)) - through(own, out(p.0, p.1)));
+    let stem = tip(road(row)?.row, end);
     // 갈래를 따라 가장 곧은 쪽으로 간다.
     let lane = |(mut row, mut near): (Row, usize)| {
-        let (mut roads, mut s) = (vec![], 0.);
+        let (mut roads, mut s, mut at) = (vec![], 0., stem);
         while s < LONGEST {
-            let Some(here) = road(row).filter(|r| r.row == row) else { break };
+            // 그린 끝이 앞 칸의 끝에서 떨어진 칸은 이어진 레일이 아니다.
+            let meets = |r: &Road| js::hypot(&less(tip(r.row, near), at)) < MEETS;
+            let Some(here) = road(row).filter(meets) else { break };
+            at = tip(here.row, 1 - near);
+            s += js::hypot(&less(tip(here.row, 1), tip(here.row, 0)));
             roads.push((here, near));
-            s += js::hypot(&[row[2] - row[0], row[3] - row[1]]);
             let back = out(row, 1 - near);
             let on = meeting(yards, row, 1 - near).into_iter().map(|(r, e)| (through(back, out(r, e)), r, e));
             let Some((_, next, e)) = on.filter(|p| p.0 > ALONG).max_by(|p, q| p.0.total_cmp(&q.0)) else { break };
@@ -334,6 +345,28 @@ mod tests {
             assert!((1.5..1.54).contains(&apart) && js::abs(p.at[0] - q.at[0]) < 1e-6, "{fork:?}");
             assert!((52. ..58.).contains(&p.at[0]), "{fork:?}");
         }
+    }
+    /// 지도에서 옮겨 그린 칸에서도 분기기는 하나이고 크로싱은 그린 레일 위에 선다. 그린 끝이 떨어진 갈래에는 놓지 않는다.
+    #[test]
+    fn a_fork_of_moved_sidings_stands_where_they_are_drawn() {
+        let yards = yard(0.1);
+        let off = |x: f64| 0.4 + 0.005 * x;
+        let find = |gap: f64| {
+            // `gap`: 분기기 너머의 칸을 줄기에서 더 떼어 놓는 거리.
+            let drawn = |[x, z, u, v]: Row| {
+                let more = if x >= 40. { gap } else { 0. };
+                let row = [x, z + off(x) + more, u, v + off(u) + more];
+                Some(Road { row, curve: Curve::new([[row[0], row[1]], [row[2], row[3]]], [out(row, 0), out(row, 1)]), rise: [3.; 2] })
+            };
+            let rows = yards[&(0, 0)].iter().flat_map(|row| [(*row, 0), (*row, 1)]);
+            rows.filter_map(|(row, end)| fork(&yards, &drawn, row, end)).collect::<Vec<_>>()
+        };
+        let found = find(0.);
+        let [fork] = &found[..] else { panic!("{found:?}") };
+        let [main, branch] = fork.crossing;
+        assert!(js::abs(main.at[1] - 50. - off(main.at[0])) < 1e-6 && (52. ..58.).contains(&main.at[0]), "{fork:?}");
+        assert!(js::abs(branch.at[1] - 50. - off(branch.at[0]) - 0.1 * (branch.at[0] - 40.)) < 1e-6, "{fork:?}");
+        assert!(find(0.3).is_empty());
     }
     /// 두 선로의 침목이 겹치는 자리마다 하나만 남고, 그 하나가 두 선로의 레일을 모두 받친다.
     #[test]
