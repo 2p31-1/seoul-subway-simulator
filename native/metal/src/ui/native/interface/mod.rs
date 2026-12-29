@@ -17,7 +17,7 @@ use crate::{
     desk::{self, Layer, Show, Window},
     edit::{Clock, Edit, Key, Line, Part},
     names::{self, Ask, Names},
-    prefs::{LIGHTS, MANUAL, NO_HDR, NO_TEMPORAL, NO_UPSCALE, NOTCH_WAYS, Prefs, QUALITIES, TEMPORAL, TURNS, UPSCALES, WEATHERS, valid_time},
+    prefs::{LIGHTS, MANUAL, NO_HDR, NO_INTERPOLATION, NO_TEMPORAL, NO_UPSCALE, NOTCH_WAYS, Prefs, QUALITIES, TEMPORAL, TURNS, UPSCALES, WEATHERS, valid_time},
     sheet::{self, stations::{self, Place}, NamesSheet, Popup, Search, Settings, Sheet, Table, chart_size},
     start::{
         self, Space, Start,
@@ -242,6 +242,10 @@ pub struct Interface {
     pub no_upscale: &'static str,
     /// Why they cannot be put together from several ones. Empty if they can.
     pub no_temporal: &'static str,
+    /// Why no pictures can be put between the drawn ones. Empty if they can.
+    pub no_interpolation: &'static str,
+    /// It has turned out to take longer than there is time for.
+    pub slow_interpolation: bool,
     /// Announcements can be heard, as far as is known.
     pub voiced: bool,
     /// Rain or snow of so many percent in words, for its slider.
@@ -401,6 +405,8 @@ impl Interface {
             no_hdr: NO_HDR,
             no_upscale: NO_UPSCALE,
             no_temporal: NO_TEMPORAL,
+            no_interpolation: NO_INTERPOLATION,
+            slow_interpolation: false,
             voiced: true,
             falling: |_, percent| format!("{percent:.0}%"),
             saved: None,
@@ -1158,6 +1164,8 @@ impl Interface {
                         no_hdr: self.no_hdr,
                         no_upscale: self.no_upscale,
                         no_temporal: self.no_temporal,
+                        no_interpolation: self.no_interpolation,
+                        slow_interpolation: self.slow_interpolation,
                         upscale: UPSCALES.iter().find(|q| q.0 == self.prefs.upscale).map_or("", |q| q.1),
                         light: LIGHTS[scenery.light].1,
                         time: &scenery.time,

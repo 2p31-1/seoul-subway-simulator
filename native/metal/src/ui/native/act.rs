@@ -217,6 +217,8 @@ pub enum Toggle {
     Shafts,
     /// What moves fast is smeared along its way.
     MotionBlur,
+    /// A picture between every two drawn ones.
+    Interpolate,
     /// The wipers follow the rain.
     Wipers,
     Captions,

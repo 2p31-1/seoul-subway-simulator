@@ -1,6 +1,7 @@
 //! 웹 장면을 그리는 렌더러. three.js의 WebGL 렌더러와 같은 규칙으로 그린다. 형상과 배치는
 //! 웹 장면 묶음이나 이식한 Rust 장면에서 온다.
 mod astc;
+pub mod between;
 mod blur;
 mod canvas;
 mod environment;

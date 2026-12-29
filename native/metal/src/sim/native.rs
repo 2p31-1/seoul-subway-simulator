@@ -8,7 +8,10 @@
 use super::about;
 use crate::audio::{Reception, Sound};
 use crate::host::pose::{Pose, place};
-use crate::sim::pace::{Cost, Pace};
+use crate::sim::{
+    beat,
+    pace::{Cost, Pace},
+};
 use seoul_play::{Held, Order, Session};
 use seoul_port::{
     around::{Neighbours, Wiper, around, through},
@@ -29,6 +32,7 @@ use seoul_port::{
     simulation::{self, Cause, Mode, Simulation},
 };
 use seoul_render::{
+    between::{self, Lack},
     frame::Frame,
     gate::Gate,
     grade::Step,
@@ -39,7 +43,7 @@ use seoul_ui::{
     core,
     desk::Window,
     interface::{Event, Phase},
-    prefs::{NO_HDR, NO_TEMPORAL, TEMPORAL},
+    prefs::{NO_HDR, NO_INTERPOLATION, NO_TEMPORAL, OLD_INTERPOLATION, TEMPORAL},
     touch::trip::Glide,
 };
 use std::{
@@ -159,6 +163,14 @@ pub struct Native {
     pub headroom: [f64; 2],
     /// How the last picture was enlarged, see `Prefs::upscale`.
     upscale: String,
+    /// Milliseconds from one refresh of the screen to the next.
+    pub refresh: f64,
+    /// The last frame has made a picture between its own and the one before.
+    made: bool,
+    /// What that takes the GPU, and the whole of a picture over the last ones,
+    /// in milliseconds.
+    making: f64,
+    load: f64,
     /// How long the last scene took, see `Scenery`.
     pub took: [Duration; 3],
     /// How long the last frame took: the trip, its scene and the interface,
@@ -283,6 +295,11 @@ impl Native {
         if renderer.reach.is_some() {
             session.ui.no_temporal = "";
         }
+        session.ui.no_interpolation = match between::lack(&device) {
+            None => "",
+            Some(Lack::System) => OLD_INTERPOLATION,
+            Some(Lack::Device) => NO_INTERPOLATION,
+        };
         Ok(Self {
             session,
             gate: renderer.gate(),
@@ -314,6 +331,10 @@ impl Native {
             complete: false,
             headroom: [1.; 2],
             upscale: "off".into(),
+            refresh: 1000. / 60.,
+            made: false,
+            making: 0.,
+            load: 0.,
             took: [Duration::ZERO; 3],
             spent: [Duration::ZERO; 2],
             drawn: 0,
@@ -329,6 +350,21 @@ impl Native {
     pub fn scene(&self) -> Option<&g::Texture> {
         let shown = self.session.riding() && self.world.is_some() && self.opening.is_none();
         self.renderer.as_ref().filter(|_| shown)?.output()
+    }
+    /// The picture halfway between the last two of the trip, to be shown before
+    /// [`Self::scene`]. None if the last frame has made none.
+    pub fn between(&self) -> Option<&g::Texture> {
+        self.scene()?;
+        self.renderer.as_ref().filter(|_| self.made)?.between()
+    }
+    /// `Prefs::interpolate`, as far as the GPU can.
+    fn interpolates(&self) -> bool {
+        self.session.ui.prefs.interpolate && self.session.ui.no_interpolation.is_empty()
+    }
+    /// The trip moves and every other picture of the screen is to be made.
+    pub fn doubles(&self) -> bool {
+        let running = self.session.game().is_some_and(|g| matches!(g.stage, Stage::On | Stage::Finish));
+        running && self.interpolates() && self.scene().is_some()
     }
     pub fn world(&self) -> Option<&RailWorld> {
         self.world.as_deref()
@@ -688,6 +724,12 @@ impl Native {
     }
     fn draw(&mut self) {
         let (moved, peak, upscale) = (std::mem::take(&mut self.moved), self.peak(), self.enlarged());
+        self.made = false;
+        let interpolate = self.interpolates();
+        if !interpolate {
+            self.session.between = None;
+            (self.making, self.load) = (0., 0.);
+        }
         let skin = self.session.ui.prefs.skin;
         let shafts = self.session.ui.prefs.shafts;
         let blur = self.session.ui.prefs.motion_blur;
@@ -719,7 +761,12 @@ impl Native {
         let quality = self.quality;
         let adapts = quality == Quality::Auto && !self.steady;
         if running {
-            let cost = Cost { cpu: self.spent.iter().sum::<Duration>().as_secs_f64() * 1e3, gpu: renderer.gpu.clock.take() };
+            self.pace.part = if interpolate { beat::part(self.refresh) } else { 1. };
+            self.making = renderer.between_took().unwrap_or(self.making);
+            let cost = Cost { cpu: self.spent.iter().sum::<Duration>().as_secs_f64() * 1e3, gpu: renderer.gpu.clock.take().map(|ms| ms + self.making) };
+            if let Some(ms) = cost.gpu {
+                self.load += (ms - self.load) * 0.02;
+            }
             self.pace.picture(self.now, cost, adapts);
         }
         let step = self.pace.step();
@@ -728,6 +775,8 @@ impl Native {
         renderer.skin = skin;
         renderer.shafts = shafts;
         renderer.blur = blur;
+        renderer.interpolate = interpolate;
+        renderer.clock = self.now / 1000.;
         let mut made = draw(renderer, world, &game.sim, quality, &game.preferences, &self.upscale, step, &self.window);
         if self.steady {
             // More than any way to enlarge pictures puts together.
@@ -739,6 +788,8 @@ impl Native {
             }
         }
         self.drawn += 1;
+        self.made = running && renderer.between().is_some();
+        let failed = interpolate && !renderer.interpolate;
         if !game.preferences.debug {
             self.session.debug.clear();
         } else if !self.steady
@@ -750,6 +801,13 @@ impl Native {
         // The GPU has said that it could, and then could not.
         if self.upscale == TEMPORAL && renderer.reach.is_none() {
             self.session.ui.no_temporal = NO_TEMPORAL;
+        }
+        if failed {
+            self.session.ui.no_interpolation = NO_INTERPOLATION;
+        } else if interpolate {
+            *self.session.between.get_or_insert(0) += u32::from(self.made);
+            // The drawn and the made picture have to be done within two refreshes.
+            self.session.ui.slow_interpolation = self.load > 1000. / 60. * self.pace.part;
         }
     }
     fn hearing(&self) -> Option<Hearing> {
@@ -876,6 +934,7 @@ impl Native {
             renderer.skin = self.session.ui.prefs.skin;
             renderer.shafts = self.session.ui.prefs.shafts;
             renderer.blur = self.session.ui.prefs.motion_blur;
+            renderer.interpolate = self.interpolates();
             let ticket = job.ticket;
             // Its first picture waits for all shaders.
             self.quality = job.preferences.quality;

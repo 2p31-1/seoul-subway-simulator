@@ -3,6 +3,7 @@ use super::{
     blur::{Blur, Held},
     canvas::Canvases,
     environment::{Filtered, Filters, Sifting},
+    between::Between,
     film::{Film, HDR},
     frame::{DAY, FLOOR, Fold, HALL, Memory, SKIES},
     gloss::{Floor, Lens},
@@ -445,6 +446,12 @@ pub struct Renderer {
     pub upscale: Upscale,
     /// 시간 방식으로 한 변을 늘릴 수 있는 배율, `upscale::reach`의 값. 없으면 시간 방식 대신 공간 방식으로 늘린다.
     pub reach: Option<f64>,
+    /// 앞 장과의 가운데 장을 MetalFX로 만든다. `between::lack`이 없을 때만 켠다. 만들지 못하면 꺼진다.
+    pub interpolate: bool,
+    /// 이번 장의 시각(초). 앞 장과의 간격을 잰다.
+    pub clock: f64,
+    /// 보간을 켠 동안만 있다. 움직임 벡터도 이때 함께 만든다.
+    between: Option<Between>,
     /// 살갗의 빛 번짐을 색마다 달리한다. 화질 낮음에서는 듣지 않는다.
     pub skin: bool,
     /// 거울로 삼을 바닥. 있으면 장면을 뒤집어 작게 한 번 더 그린다. 화질 낮음에서는 듣지 않는다.
@@ -786,6 +793,9 @@ impl Renderer {
             peak: None,
             upscale: Upscale::Off,
             reach: None,
+            interpolate: false,
+            clock: 0.,
+            between: None,
             skin: false,
             floor: None,
             planar: None,
@@ -2632,7 +2642,16 @@ impl Renderer {
         if blurs != self.smear.is_some() {
             self.smear = blurs.then(Blur::default);
         }
-        let follows = self.motion || blurs || gathering;
+        // 크기나 형식이 바뀌면 새로 만들고, 그 한 장은 앞 장과 잇지 않는다.
+        if !self.interpolate {
+            self.between = None;
+        } else if let Some(film) = &self.film
+            && self.between.as_ref().is_none_or(|b| !b.fits(film.size, &film.output))
+        {
+            self.between = Between::new(&self.gpu.device, &self.gpu.gate, film.size, &film.output, self.between.take());
+            self.interpolate = self.between.is_some();
+        }
+        let follows = self.motion || blurs || gathering || self.between.is_some();
         if follows != self.moves.is_some() {
             self.moves = follows.then(Moves::default);
         }
@@ -2816,6 +2835,10 @@ impl Renderer {
             } else {
                 after.extend(film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, &scene, [0.; 2], peak));
             }
+            // 톤 곡선과 확대까지 끝난 그림에서 만든다. 깊이와 벡터는 장면을 그린 크기 그대로다.
+            if let (Some(between), Some((motion, cut))) = (&mut self.between, motion) {
+                after.extend(between.encode(&self.gpu.device, &film.flat_depth, motion, &steady, nudge.unwrap_or_default(), self.clock, cut));
+            }
             self.film = Some(film);
         }
         if let (Some(straight), Some(main)) = (straight, passes.last_mut()) {
@@ -2834,10 +2857,11 @@ impl Renderer {
         let film = self.film.as_ref().filter(|_| !after.is_empty());
         let scaler = film.and_then(|f| f.scaler.clone());
         let gather = film.and_then(|f| f.gather.as_ref()).map(Gather::held);
+        let between = self.between.as_ref().map(Between::held);
         self.gpu.gate.send(&self.gpu.queue, uploads.into_iter().chain([commands]).chain(after));
         // wgpu의 명령은 텍스처와 확대기를 붙잡지 않는다. 크기가 바뀌어 필름이 바뀌어도 GPU가 끝낼 때까지 살려 둔다.
-        if scaler.is_some() || gather.is_some() {
-            self.gpu.queue.on_submitted_work_done(move || drop((scaler, gather)));
+        if scaler.is_some() || gather.is_some() || between.is_some() {
+            self.gpu.queue.on_submitted_work_done(move || drop((scaler, gather, between)));
         }
         // 확대한 그림 위에 덮어야 하므로 따로 보낸다.
         if self.motion_shown
@@ -3054,6 +3078,16 @@ impl Renderer {
     /// sRGB로 부호화된 최종 화면. 0행이 아래쪽이다.
     pub fn output(&self) -> Option<&g::Texture> {
         self.film.as_ref().map(|f| &f.output)
+    }
+
+    /// 마지막으로 그린 장과 그 앞 장의 가운데. [`Self::output`]과 같은 형식이다. 두 장이 이어지지 않으면 없다.
+    pub fn between(&self) -> Option<&g::Texture> {
+        self.between.as_ref()?.picture()
+    }
+
+    /// 가운데 장을 만드는 데 GPU가 쓴 ms. 잰 것이 있을 때 한 번만 준다.
+    pub fn between_took(&mut self) -> Option<f64> {
+        self.between.as_mut()?.took()
     }
 
     /// 최종 화면을 `view`에 바로 선 방향으로 옮긴다. `format`은 sRGB 형식이어야 한다.

@@ -139,6 +139,8 @@ struct Shared {
     public: Mutex<Public>,
     news: AtomicU32,
     haptic: AtomicU32,
+    /// Refreshes of the screen the engine has a use for, a second.
+    rate: AtomicU32,
 }
 
 /// Later calls still work after a panic on the other side.
@@ -595,6 +597,13 @@ pub unsafe extern "C" fn seoul_metal_app_set_comfort(app: *const App, still: boo
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn seoul_metal_app_haptic(app: *const App) -> u32 {
     unsafe { with(app, 0, |a| a.shared.haptic.swap(0, Ordering::Acquire)) }
+}
+
+/// # Safety
+/// See above.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn seoul_metal_app_rate(app: *const App) -> u32 {
+    unsafe { with(app, 60, |a| a.shared.rate.load(Ordering::Relaxed).max(60)) }
 }
 
 /// # Safety

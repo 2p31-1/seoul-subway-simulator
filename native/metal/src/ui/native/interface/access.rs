@@ -104,6 +104,7 @@ impl Act {
             Self::Toggle(Toggle::Hdr) => "전조등, 신호등, 해처럼 빛나는 것을 흰색보다 밝게 보여 줍니다. 글자와 버튼의 밝기는 그대로입니다",
             Self::Toggle(Toggle::Shafts) => "터널과 밤, 안개와 비에서 전조등의 빛이 공기에 비쳐 보입니다. 느려질 수 있습니다",
             Self::Toggle(Toggle::MotionBlur) => "빠르게 지나가는 바깥 풍경이 사진처럼 번집니다. 차 안과 신호기, 표지는 또렷합니다. 느려질 수 있습니다",
+            Self::Toggle(Toggle::Interpolate) => "그린 두 장 사이에 한 장을 만들어 넣어 더 부드럽게 움직입니다. 조작한 것이 조금 늦게 보이고, 기기에 따라 느려질 수 있습니다",
             Self::Toggle(Toggle::Wipers) => "비나 눈이 오면 와이퍼가 저절로 움직입니다. 직접 돌리면 그 운행 동안은 손으로 조작합니다",
             Self::Toggle(Toggle::Trains) => "시간표로 달릴 때 앞뒤 열차에 맞춰 신호와 허용 속도가 바뀝니다",
             Self::Toggle(Toggle::Radio) => "관제의 지시를 받고 복창합니다. 꺼도 신호와 규칙은 그대로입니다",

@@ -87,6 +87,9 @@ pub struct Cost {
 
 #[derive(Debug)]
 pub struct Pace {
+    /// How many times longer than usual a drawn picture may take. More than 1
+    /// where every other picture of the screen is made and not drawn.
+    pub part: f64,
     level: usize,
     heat: Heat,
     last: Option<f64>,
@@ -114,6 +117,7 @@ pub struct Pace {
 impl Default for Pace {
     fn default() -> Self {
         Self {
+            part: 1.,
             level: 0,
             heat: Heat::Nominal,
             last: None,
@@ -165,6 +169,7 @@ impl Pace {
         }
         self.span += dt;
         self.count += 1;
+        let (dt, last) = (dt / self.part, Cost { cpu: last.cpu / self.part, gpu: last.gpu.map(|ms| ms / self.part) });
         self.gpu.extend(last.gpu);
         self.cpu.push(last.cpu);
         // Fewer pixels do not help a picture that waited for the CPU.
@@ -232,7 +237,7 @@ impl Pace {
     }
     /// Lines for the debug mode, new every second.
     pub fn lines(&mut self, adapts: bool, size: [u32; 2]) -> Option<Vec<String>> {
-        let r = self.reading.due()?;
+        let r = self.reading.due(self.part)?;
         let grade = if adapts { format!("자동 {}/{}{}", self.level, LADDER.len() - 1, if self.busy { "+CPU" } else { "" }) } else { "고정".into() };
         let gpu = r.gpu.map_or("—".into(), |ms| format!("{ms:.1}"));
         let left = left().map_or(String::new(), |b| format!(" (남음 {} MB)", b >> 20));
@@ -270,7 +275,8 @@ impl Reading {
             self.frames.pop_front();
         }
     }
-    fn due(&mut self) -> Option<Summary> {
+    /// A picture may take `part` times longer than usual.
+    fn due(&mut self, part: f64) -> Option<Summary> {
         let now = self.frames.back()?.0;
         if now - self.shown < 1000. {
             return None;
@@ -286,7 +292,7 @@ impl Reading {
         Some(Summary {
             frame: high(&mut frame, 0.95)?,
             rare: high(&mut frame, 0.99)?,
-            hitches: frame.iter().filter(|ms| **ms > HITCH).count(),
+            hitches: frame.iter().filter(|ms| **ms > HITCH * part).count(),
             count: frame.len(),
             most: *frame.last()?,
             cpu: high(&mut cpu, 0.99)?,
@@ -416,6 +422,18 @@ mod tests {
         now += 33.3;
         pace.picture(now, Cost::default(), false);
         assert_eq!(pace.level, 0);
+    }
+
+    #[test]
+    fn half_as_many_pictures_may_take_twice_as_long() {
+        for (part, steady) in [(1., false), (2., true)] {
+            let (mut pace, mut now) = (Pace { part, ..Pace::default() }, 1.);
+            for _ in 0..300 {
+                now += 1e3 / 30.;
+                pace.picture(now, Cost { cpu: 11., gpu: Some(24.) }, true);
+            }
+            assert_eq!(pace.step() == LADDER[0], steady, "{part}");
+        }
     }
 
     #[test]

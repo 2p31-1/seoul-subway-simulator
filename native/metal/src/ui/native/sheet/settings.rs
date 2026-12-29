@@ -42,6 +42,10 @@ pub struct Settings<'a> {
     pub no_upscale: &'a str,
     /// Why one of its ways is closed, or empty.
     pub no_temporal: &'a str,
+    /// Why no pictures can be put between the drawn ones, or empty.
+    pub no_interpolation: &'a str,
+    /// It has turned out to be too much for this device.
+    pub slow_interpolation: bool,
 }
 const LABEL: Type = Type::new(13., 650., css("#c2ccda"));
 const TWO: [Track; 2] = [Track::Share(1.); 2];
@@ -146,6 +150,7 @@ impl Settings<'_> {
             self.switch(ui, space, Toggle::FloorMirror, None, "바닥 반사");
             self.switch(ui, space, Toggle::MotionBlur, None, "움직임 흐림");
         }
+        self.switch(ui, space, Toggle::Interpolate, None, "프레임 보간");
         if space.touch {
             self.switch(ui, space, Toggle::LookAlong, None, "끌기 방향 반대로");
         } else {
@@ -181,6 +186,12 @@ impl Settings<'_> {
             if !self.no_hdr.is_empty() {
                 ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(2., 0., 0., 0.) }, &format!("HDR: {}", self.no_hdr));
             }
+            let between = match self.no_interpolation {
+                "" if self.slow_interpolation => "이 기기에서는 느려질 수 있습니다.",
+                "" => "그린 두 장 사이에 한 장을 만들어 넣습니다. 조작한 것이 조금 늦게 보입니다.",
+                why => why,
+            };
+            ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(2., 0., 0., 0.) }, &format!("프레임 보간: {between}"));
             for text in WHAT {
                 ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(2., 0., 0., 0.) }, text);
             }
@@ -296,7 +307,8 @@ impl Settings<'_> {
         let row = if space.small() { Style { min: [Auto, Px(45.)], ..ROW.gaps(4.).pad(sides(9., 7.)) } } else { ROW.gaps(8.).pad(sides(12., 11.)) };
         // Both are ways to follow the radio.
         let idle = matches!(toggle, Toggle::RadioVoice | Toggle::RadioCaptions) && !self.on.contains(&Toggle::Radio)
-            || toggle == Toggle::Hdr && !self.no_hdr.is_empty();
+            || toggle == Toggle::Hdr && !self.no_hdr.is_empty()
+            || toggle == Toggle::Interpolate && !self.no_interpolation.is_empty();
         let style = Style { opacity: if idle { 0.44 } else { 1. }, ..row.round(10.).fill(css("#1b2635")).line(1., css("#334150")) };
         ui.on(on).control(Act::Toggle(toggle), !idle, style, |ui| {
             if let Some(icon) = icon.filter(|_| space.width > 410.) {

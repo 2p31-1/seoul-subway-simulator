@@ -1502,6 +1502,23 @@ fn a_way_to_enlarge_pictures_is_closed_where_it_is_missing() {
     }
 }
 
+/// Where the system or the GPU has no way to make them, the switch does nothing.
+#[test]
+fn pictures_between_are_closed_where_they_are_missing() {
+    let act = Act::Toggle(Toggle::Interpolate);
+    let missing = interface().no_interpolation;
+    assert!(!missing.is_empty());
+    for why in [missing, ""] {
+        let mut ui = interface();
+        ui.no_interpolation = why;
+        ui.settings();
+        frame(&mut ui);
+        let element = ui.all_elements().into_iter().find(|e| e.id == act.id()).unwrap();
+        assert_eq!(element.disabled, !why.is_empty());
+        assert!(ui.tree.nodes.iter().any(|n| n.action == Some(act)));
+    }
+}
+
 /// Also above the wheels of a time on a tablet, and where the settings are
 /// higher than the window. What gets the keyboard is not behind it.
 #[test]
