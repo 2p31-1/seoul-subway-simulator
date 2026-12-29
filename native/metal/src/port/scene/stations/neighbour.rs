@@ -5,7 +5,7 @@ use crate::lines::{Line, smoothstep};
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::byeongjeom_dive::way;
 use crate::scene::cut_ends::without_stubs;
-use crate::scene::guro_junction::guro_beside;
+use crate::scene::guro_junction::{guro_beside, landed_leg};
 use crate::scene::guro_yard::guro_layout;
 use crate::scene::geometry::{BESIDE, Batch, Lift, P, P3, ProfilePoint, Sweep};
 use crate::scene::off_tracks::on_siding;
@@ -404,13 +404,13 @@ pub fn on_neighbour(c: &Course, d: f64, x: f64, y: f64) -> bool {
     neighbour_roads(c, d - 0.1, d + 0.1).iter().any(|r| {
         let up = r.rise(c, d);
         js::abs(r.axis(c, d) - x) < 1.95 && y > up - 1.5 && y < up + 4.
-    }) || joins_around(c, d).iter().any(|r| js::abs(r - x) < 1.95)
+    }) || joins_around(c, d).into_iter().chain(landed_leg(c, d)).any(|r| js::abs(r - x) < 1.95)
 }
 /// Axis of a neighbouring track whose trains would brush a mast at `x`.
 pub fn road_beside(c: &Course, d: f64, x: f64) -> Option<f64> {
     let roads = neighbour_roads(c, d - 0.1, d + 0.1);
     let merging = if c.line.shared { merging_roads(c, d) } else { vec![] };
-    roads.iter().map(|r| r.axis(c, d)).chain(joins_beside(c, d)).chain(merging).find(|r| js::abs(r - x) < BRUSH)
+    roads.iter().map(|r| r.axis(c, d)).chain(joins_beside(c, d)).chain(landed_leg(c, d)).chain(merging).find(|r| js::abs(r - x) < BRUSH)
 }
 /// The roads of other lines that run into the player's own just before or after `d`. Their
 /// drawing stops where the rails would lie on each other, but their trains go on.
@@ -431,7 +431,7 @@ const LEVEL: f64 = 1.5;
 pub fn level_roads(c: &Course, d: f64) -> Vec<f64> {
     let others = neighbour_roads(c, d - 0.1, d + 0.1);
     let others = others.iter().filter(|r| js::abs(r.rise(c, d)) < LEVEL).map(|r| r.axis(c, d));
-    [0., gap_at(c, d)].into_iter().chain(others).chain(joins_beside(c, d)).chain(merging_roads(c, d)).collect()
+    [0., gap_at(c, d)].into_iter().chain(others).chain(joins_beside(c, d)).chain(landed_leg(c, d)).chain(merging_roads(c, d)).collect()
 }
 /// The place of the outer mast of a portal over `rails` that would stand at `x`, on the side
 /// `side`, without reaching over a road that climbs or falls away: behind the last road on the
@@ -443,7 +443,7 @@ pub fn mast_beside(c: &Course, d: f64, rails: &[f64], x: f64, side: f64) -> Opti
     }
     let base = portal_level(c, d, rails);
     let mut level = rails.to_vec();
-    level.extend(joins_beside(c, d));
+    level.extend(joins_beside(c, d).into_iter().chain(landed_leg(c, d)));
     let mut away = vec![];
     for r in neighbour_roads(c, d - 0.1, d + 0.1) {
         let up = r.rise(c, d) - base;
@@ -535,7 +535,7 @@ pub fn bush_beside(c: &Course, d: f64, x: f64, width: f64) -> Option<f64> {
     // The yard at Guro and the fork south of it, which the station and the junction draw.
     let yard = guro_layout(c, d).map(|g| g.positions.to_vec()).unwrap_or_default();
     let fork = if c.line.shared { guro_beside(c, d) } else { vec![] }.into_iter().filter(|[_, up]| js::abs(*up) < 4.).map(|[x, _]| x);
-    let near = others.chain(open).chain(own).chain(yard).chain(fork).chain(joins_around(c, d)).fold(f64::INFINITY, |near, r| js::min(near, js::abs(r - x)));
+    let near = others.chain(open).chain(own).chain(yard).chain(fork).chain(joins_around(c, d)).chain(landed_leg(c, d)).fold(f64::INFINITY, |near, r| js::min(near, js::abs(r - x)));
     let fit = js::min(width, (near - 1.65) / 0.95);
     (fit > 0.6).then_some(fit)
 }
@@ -587,7 +587,7 @@ pub fn open_parts(c: &Course, within: [f64; 2], a: f64, z: f64, room: f64, x: im
     let mut out: Vec<(f64, f64)> = vec![];
     for i in js::range(0., n) {
         let (u, v) = (a + (z - a) * i / n, a + (z - a) * (i + 1.) / n);
-        let joined = || joins_around(c, (u + v) / 2.).iter().any(|r| js::abs(r - x((u + v) / 2.)) < room);
+        let joined = || joins_around(c, (u + v) / 2.).iter().chain(&landed_leg(c, (u + v) / 2.)).any(|r| js::abs(r - x((u + v) / 2.)) < room);
         let covered = roads.iter().any(|r| u < r.z && v > r.a && [u, v].iter().any(|&d| js::abs(r.axis(c, d) - x(d)) < room));
         if covered || on_mains(u) || on_mains(v) || joined() || on_siding(c, u, x(u)) || on_siding(c, v, x(v)) {
             continue;
