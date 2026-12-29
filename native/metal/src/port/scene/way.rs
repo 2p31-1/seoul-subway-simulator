@@ -4306,9 +4306,13 @@ fn mains_edges(b: &Batch, a: f64, z: f64, roads: &dyn Fn(f64) -> [f64; 4], walle
             b.sweep_with(Mat::CEMENT, u, v, &trough, 0xb5afa1, 1., 2., along());
             interval(u, v, 1.54, &mut |d, _| b.box_(Mat::BASE, d, edge(d) + q, -0.18, 0.44, 0.025, 0.021, 0x413e36), 0.);
             let x = side * FENCE;
-            interval(u, v, 3.2, &mut |d, _| b.box_(Mat::STEEL, d, edge(d) + x, -0.52, 0.07, 2.11, 0.07, 0x767971), 0.);
-            for y in [-0.44, 0.03, 0.48] {
-                b.sweep_with(Mat::STEEL, u, v, &[P(x, y - 0.019), P(x, y + 0.019), P(x + 0.032, y + 0.019)], 0x888782, 1., 2., along());
+            // 지도의 측선이 지나가는 데는 비운다.
+            let open = if WEB_LOOK { vec![(u, v)] } else { off_sidings(c, u, v, &|d| edge(d) + x) };
+            for (u, v) in open {
+                interval(u, v, 3.2, &mut |d, _| b.box_(Mat::STEEL, d, edge(d) + x, -0.52, 0.07, 2.11, 0.07, 0x767971), 0.);
+                for y in [-0.44, 0.03, 0.48] {
+                    b.sweep_with(Mat::STEEL, u, v, &[P(x, y - 0.019), P(x, y + 0.019), P(x + 0.032, y + 0.019)], 0x888782, 1., 2., along());
+                }
             }
         }
     }

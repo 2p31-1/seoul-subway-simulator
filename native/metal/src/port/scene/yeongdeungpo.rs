@@ -7,7 +7,7 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::seoul::map::l1::{reference, seen, six};
-use crate::material::{mat, Mat};
+use crate::material::{mat, Mat, WEB_LOOK};
 use crate::scene::ballast::{TrackBeds, ballast, concrete_tie, line_one_sleeper};
 use crate::scene::catenary::{double_cantilever, drop_pairs, strung, supports_on, suspension};
 use crate::scene::geometry::{tint, Batch, Sweep, HALF, P, PI, WHITE};
@@ -58,8 +58,11 @@ pub fn yeongdeungpo_layout(c: &Course, st: &Platform, d: f64) -> [f64; ROADS] {
     // their places between them.
     let near = 1. - smoothstep(300., 475., js::abs(d - st.d));
     let Some([down, up, main, back, _]) = six(c, d).filter(|_| near < 1. && reference(c)) else { return own };
+    // 9번은 신도림 쪽에서 475 m부터 지도의 측선이 된다. 그 측선은 본선 하행에서 7.5 m 떨어져 있다.
+    // 웹의 모습과 신길 쪽에서는 7번과 8번의 간격을 늘린 자리다.
+    let last = if !WEB_LOOK && d > st.d { main - 7.5 } else { back + (main - back) * (own[8] - own[6]) / (own[7] - own[6]) };
     // Roads 5 and 6 lie where OSM has them.
-    let knots = [(own[1], own[1]), (own[2], up), (own[3], down), (own[4], own[4]), (own[5], own[5]), (own[6], back), (own[7], main)];
+    let knots = [(own[1], own[1]), (own[2], up), (own[3], down), (own[4], own[4]), (own[5], own[5]), (own[6], back), (own[7], main), (own[8], last)];
     own.map(|x| {
         let i = knots[1..knots.len() - 1].iter().filter(|k| x < k.0).count();
         let ((a, p), (b, q)) = (knots[i], knots[i + 1]);
