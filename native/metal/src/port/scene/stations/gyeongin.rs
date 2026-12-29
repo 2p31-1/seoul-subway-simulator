@@ -1531,11 +1531,14 @@ struct Gate {
 /// 오산의 서쪽 정면은 2번 출구의 문이 있는 벽이다. 벽을 축에서만 재면 상행과 하행의 벽이 땅 위에서 1 m쯤 어긋나고,
 /// 하행에서는 벽이 문 앞을 막는다. 출구에서 재어 두 방향 모두 같은 자리에 세운다. 출구의 어귀가 정면의 기둥보다
 /// 조금 나온다. 이 문을 밖에서 찍은 사진이 없어 벽과 문의 앞뒤 자리는 추정이다.
-fn osan_gate(c: &Course, st: &Platform, [l, r]: [f64; 2]) -> Option<Gate> {
-    if WEB_LOOK || st.stop.code != "P160" {
-        return None;
-    }
-    let e = entrances().find(|e| e.station == "오산" && e.exit == "2")?;
+/// 평택지제의 서쪽 2번 출구도 이렇게 세운다. 사진(52903)의 문은 계단집 밑에 있어 유리 칸의 정면과는 모양이 다르다.
+fn west_gate(c: &Course, st: &Platform, [l, r]: [f64; 2]) -> Option<Gate> {
+    let station = match &*st.stop.code {
+        "P160" if !WEB_LOOK => "오산",
+        "P164" if !WEB_LOOK => "평택지제",
+        _ => return None,
+    };
+    let e = entrances().find(|e| e.station == station && e.exit == "2")?;
     let (d, _) = cross_section(c, e.x, e.z, st.d);
     // 벽은 출구의 바깥 끝보다 0.25 m 밖이다. 배치와 땅의 옆 거리가 달라 그 점을 따로 옮긴다.
     let out = e.length / 2. + 0.25;
@@ -1559,7 +1562,7 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
     let z = cut.filter(|_| c.dir > 0.).unwrap_or(last);
     let at_cut = |d: f64| cut.is_some_and(|cut| js::abs(d - cut) < 0.2);
     let [l, r] = if c.dir > 0. { [hall.left, hall.right] } else { [-hall.right, -hall.left] };
-    let gate = osan_gate(c, st, [l, r]);
+    let gate = west_gate(c, st, [l, r]);
     let [l, r] = match &gate {
         Some(gate) if c.dir > 0. => [l, gate.edge],
         Some(gate) => [gate.edge, r],
@@ -3192,20 +3195,28 @@ mod tests {
     /// 오산의 서쪽 벽과 문 칸이 두 방향에서 지도의 2번 출구 앞, 같은 땅 위에 선다.
     #[test]
     fn the_west_front_of_osan_stands_at_exit_2_both_ways() {
+        west_front_stands_at_exit_2("P160", "오산");
+    }
+    /// 평택지제의 서쪽 벽과 문 칸도 옮긴 2번 출구 앞에 선다.
+    #[test]
+    fn the_west_front_of_jije_stands_at_exit_2_both_ways() {
+        west_front_stands_at_exit_2("P164", "평택지제");
+    }
+    fn west_front_stands_at_exit_2(code: &str, station: &str) {
         use crate::seoul::network::{Database, departure};
         if WEB_LOOK {
             return;
         }
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
-        let e = entrances().find(|e| e.station == "오산" && e.exit == "2").unwrap();
+        let e = entrances().find(|e| e.station == station && e.exit == "2").unwrap();
         for dir in [1., -1.] {
             let start = if dir > 0. { 0 } else { db.route("K1S").stops.len() - 1 };
             let (plan, tracks) = departure(&db, "K1S", start, dir, None, None);
             let c = Course::new(&plan.line, dir, &tracks);
-            let st = c.stations.iter().find(|st| st.stop.code == "P160").unwrap();
-            let hall = form_of("P160").unwrap().hall.as_ref().unwrap();
+            let st = c.stations.iter().find(|st| st.stop.code == code).unwrap();
+            let hall = form_of(code).unwrap().hall.as_ref().unwrap();
             let sides = if dir > 0. { [hall.left, hall.right] } else { [-hall.right, -hall.left] };
-            let gate = osan_gate(&c, st, sides).expect("출구가 벽에서 멀다");
+            let gate = west_gate(&c, st, sides).expect("출구가 벽에서 멀다");
             let [first, last] = span(st.d + dir * hall.from, st.d + dir * hall.to);
             assert!(gate.d - gate.half > first + 2. && gate.d + gate.half < last - 2., "{dir}: 문이 정면을 벗어남");
             let p = c.place(gate.d, (middle(&c, gate.d) + gate.edge) * c.layout_sign(gate.d), 0.);
