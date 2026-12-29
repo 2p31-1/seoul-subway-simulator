@@ -621,9 +621,14 @@ pub fn made(name: &str, base: impl Fn() -> Source) -> Option<Source> {
     Some(Source { vertex: vertex.into(), fragment: fragment.into(), ..base })
 }
 
+/// 어두운 운전실에서 운전대에 더하는 빛. 면의 색에 곱한다. 앞은 가린 등, 뒤는 단추의 속빛이다. 어림이다.
+const SHELF: f64 = 0.11;
+const BUTTON: f64 = 0.11;
 const CAB: (&str, &str) = ("uniform vec2 railPower;", "uniform vec2 railPower;\n        uniform vec3 railCab;");
 /// 운전실이 어두우면(railCab.x) 벽과 천장은 계기에서 나오는 푸른 빛만 받는다. railCab.y는 뒷벽의 자리다.
 /// 스스로 빛나는 단추, 등, 화면은 그대로다. 밝기는 어림이다.
+/// 단추와 눈금은 계기판 밑의 가린 등과 단추의 속빛으로 읽힌다. 등을 새로 두지 않고 운전대의 면에만 더하므로
+/// 벽과 유리는 밝아지지 않는다. 운전실 안에서 볼 때만 있고, 전원이 끊기면 꺼진다.
 fn dark_cab(text: &Arc<str>) -> String {
     let last = "  if(lumen>.13&&abs(coat-14.0)>.25&&railPower.x<1.0){";
     // 전조등, 후미등, 문의 표시등이 내는 빛. 흰색을 넘길 만큼인지는 `opaque_fragment`가 정한다.
@@ -640,6 +645,17 @@ fn dark_cab(text: &Arc<str>) -> String {
     float near=1.0/(1.0+2.6*dot(glow,glow));
     float desk=step(5.5,coat)*step(coat,7.5);
     vec3 night=outgoingLight*(.035+.22*desk)+diffuseColor.rgb*vec3(.55,.78,1.0)*.075*near;
+    vec3 viewer=vCar+vCarEye;
+    float deep=vCar.z+railSize.z;
+    if(fitting&&deep<1.14&&abs(viewer.x)<railSize.x&&viewer.z>-railSize.z&&viewer.z<railCab.y+.5){{
+      float shelf=smoothstep(.68,.71,vHeight)*(1.0-smoothstep(.84,.96,vHeight))
+        *smoothstep(.66,.74,deep)*(1.0-smoothstep(1.06,1.14,deep))*(1.0-smoothstep(railSize.x-.30,railSize.x-.13,abs(vCar.x)));
+      // 색이 있는 단추만 속에서 빛난다. 켜진 표시등보다 훨씬 어둡다.
+      float most=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b));
+      float least=min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b));
+      float button=smoothstep(.35,.70,(most-least)/max(.001,most))*step(6.5,coat)*step(coat,7.5)*step(.2,lumen);
+      night+=diffuseColor.rgb*railPower.x*(vec3(1.0,.93,.82)*{SHELF}*shelf*(.35+.65*max(0.0,localN.y))+{BUTTON}*button);
+    }}
     outgoingLight=mix(night,outgoingLight,railCab.x);
   }}else if(vCar.z<railCab.y&&railCab.x-railCab.z<1.0&&lumen<=.13&&vHeight>.4){{
     // 우리 전조등의 빛은 유리 안쪽의 창틀에 닿지 않는다. 앞으로 비추는 등이 셈에서는 가려지지 않아 희게 탔다.
@@ -663,7 +679,7 @@ fn cab_prints(text: &Arc<str>) -> String {
   vec3 seenFrom=vCar+vCarEye;
   if(vCar.z<railCab.y&&railCab.x<1.0&&abs(seenFrom.x)<railSize.x&&seenFrom.z>-railSize.z){{
     float desk=(1.0-smoothstep(1.35,1.5,vCar.y-railSize.y))*(1.0-smoothstep(1.3,1.6,vCar.z+railSize.z));
-    outgoingLight*=mix(lumen>1.15?.34:mix(.05,.3,desk),1.0,railCab.x);
+    outgoingLight*=mix(lumen>1.15?.34:mix(.05,.45,desk),1.0,railCab.x);
   }}"
         ),
     )
@@ -1193,6 +1209,37 @@ mod tests {
         let glass = patched("MeshStandardMaterial", "rail-v3-glass").unwrap();
         let ghost = glass.fragment.lines().find(|l| l.contains("float boxEdge=")).unwrap();
         assert!(ghost.contains("vHeight"), "{ghost}");
+    }
+
+    /// 어두운 운전실의 단추와 눈금은 운전대의 면에서만 밝아진다. 유리는 그 빛을 모르고, 벽은 전처럼 어둡다.
+    #[test]
+    fn the_dark_desk_is_read_by_its_own_light() {
+        use crate::{program::{Lights, Params}, translate};
+        let get = |name: &str| patched("MeshStandardMaterial", name).unwrap();
+        let body = get("rail-v3-body");
+        let text = &body.fragment;
+        let (from, to) = (text.find("float shelf=").unwrap(), text.find("night+=").unwrap());
+        // 낮과 실내등을 켠 때(railCab.x가 1)는 이 갈래에 들어오지 않는다.
+        let dark = text.find("railCab.x<1.0&&lumen<1.2").unwrap();
+        let inside = text.find("if(fitting&&deep<1.14&&abs(viewer.x)<railSize.x").unwrap();
+        assert!(dark < inside && inside < from && from < to);
+        assert!(text[to..].starts_with("night+=diffuseColor.rgb*railPower.x*"));
+        assert!(text.contains("vec3 night=outgoingLight*(.035+.22*desk)+diffuseColor.rgb*vec3(.55,.78,1.0)*.075*near;"));
+        assert!(!get("rail-v3-glass").fragment.contains("shelf"));
+        // 가장 흰 면도 번짐이 시작되는 밝기(`bright.frag`의 0.81)에 못 미치고, HDR의 표시는 `lamps`의 등에만 붙는다.
+        const { assert!(SHELF + BUTTON < 0.5 * 0.81) };
+        assert_eq!(text.matches("totalEmissiveRadiance=").count(), 1);
+        let params = Params {
+            kind: "MeshStandardMaterial".into(),
+            colors: true,
+            normals: true,
+            fog: true,
+            opaque: true,
+            coach: true,
+            lights: Lights { hemisphere: 1, ..Default::default() },
+            ..Default::default()
+        };
+        translate(&params, "rail-v3-body", &body).unwrap_or_else(|e| panic!("{e}"));
     }
 
     #[test]
