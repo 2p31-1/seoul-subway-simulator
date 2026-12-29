@@ -658,6 +658,46 @@ fn the_mainline_trains_keep_to_the_rails_drawn_through_cheonan() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 본선에서 4 m 넘게 떨어져 나란한 측선은 한 벌로 그려진다. 본선의 여유(5.8 m)로 가려져, 드나드는 끝까지 그 안에 든 선로는 이음도
+/// 그리지 못하고 통째로 빠졌다. 자리는 그런 칸의 가운데다.
+#[test]
+fn the_sidings_right_beside_the_mains_are_drawn_once() {
+    const SIDINGS: [(&str, &str, [f64; 2]); 8] = [
+        ("K1S", "천안 624255511", [14892.4, 83731.3]),
+        ("K1S", "천안 624255497", [14959., 83578.9]),
+        ("K1S", "오산 624401451", [7763.6, 47383.2]),
+        ("K1S", "평택 624370851", [10097.6, 64620.2]),
+        ("K1S", "병점 476324291", [4842.6, 39736.5]),
+        ("K1S", "수원 477092657", [2032.8, 33432.5]),
+        ("K1", "광운대 425371622", [7385.9, -6493.9]),
+        ("K1", "의정부 455657944", [6074., -18467.]),
+    ];
+    let mut failed = vec![];
+    for (key, name, [x, z]) in SIDINGS {
+        for dir in [1., -1.] {
+            let (c, land) = land(key, dir);
+            let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+            let tracks = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))).flat_map(|cell| land.background_tracks(cell));
+            let off = |t: &SideTrack| {
+                let (dx, dz) = (t.u - t.x, t.v - t.z);
+                let k = (((x - t.x) * dx + (z - t.z) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
+                (t.x + k * dx - x).hypot(t.z + k * dz - z)
+            };
+            let n = tracks.filter(|t| off(t) < 1.5).count();
+            // 장면의 선로에서 옆으로 떨어진 거리.
+            let away = |d: &f64| (c.frame(*d).x - x).hypot(c.frame(*d).z - z);
+            let near = (0..).map(|i| f64::from(i) * 10.).take_while(|d| *d < c.length).min_by(|p, q| away(p).total_cmp(&away(q))).unwrap();
+            let (d, q) = cross_section(&c, x, z, near);
+            let beside = road_axes(&c, d, false).into_iter().map(|r| (r - q).abs()).fold(f64::INFINITY, f64::min);
+            println!("{name} {dir:+}: {n}벌, 가장 가까운 선로와 {beside:.2} m");
+            if n != 1 || beside < 3.4 {
+                failed.push(format!("{name} {dir:+}: {n}벌, 선로와 {beside:.2} m {:?}", land.why_cut(&c, x, z, near)));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
 /// 지도의 조각이 장면이 그리는 대피선이나 바깥 본선 위에 한 번 더 놓이지 않는다. 두 선형은 1 m쯤
 /// 어긋나므로 겹치면 레일이 두 벌로 보인다.
 #[test]

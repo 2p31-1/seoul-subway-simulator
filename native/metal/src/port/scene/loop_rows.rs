@@ -161,10 +161,17 @@ pub fn loop_row(c: &Course, row: [f64; 4]) -> bool {
 pub fn close_row(c: &Course, row: [f64; 4]) -> bool {
     within(c, row, CLOSE)
 }
-fn within(c: &Course, [x, z, u, v]: [f64; 4], most: f64) -> bool {
+/// 이 조각의 처음, 가운데, 끝 가운데 하나라도 나란한 부본선에서 `most` 안인가.
+pub fn near_loop(c: &Course, row: [f64; 4], most: f64) -> bool {
+    beside(c, row, most).contains(&true)
+}
+fn within(c: &Course, row: [f64; 4], most: f64) -> bool {
+    beside(c, row, most) == [true; 3]
+}
+fn beside(c: &Course, [x, z, u, v]: [f64; 4], most: f64) -> [bool; 3] {
     let length = js::hypot(&[u - x, v - z]);
     if WEB_LOOK || length < 0.1 {
-        return false;
+        return [false; 3];
     }
     let loops = &c.memo.peek(|| loops(c)).0;
     let (dx, dz) = ((u - x) / length, (v - z) / length);
@@ -177,5 +184,5 @@ fn within(c: &Course, [x, z, u, v]: [f64; 4], most: f64) -> bool {
             js::abs(p * dx + q * dz) < STEP && js::abs(q * dx - p * dz) < most && js::abs(s * dz - w * dx) < 0.15
         })
     };
-    [0., 0.5, 1.].into_iter().all(on)
+    [0., 0.5, 1.].map(on)
 }

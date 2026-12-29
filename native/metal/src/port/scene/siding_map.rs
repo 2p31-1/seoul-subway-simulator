@@ -53,6 +53,8 @@ struct SidingMap {
     spans: HashMap<Cell, Vec<Span>>,
     /// 전철화하지 않은 선로의 토막, 20 m 칸으로 나눈 것.
     bare: HashMap<Cell, Vec<[f64; 4]>>,
+    /// 지도에 대피선, 유치선, 지선으로 적힌 선로의 토막. 나눈 칸은 `bare`와 같다.
+    side: HashMap<Cell, Vec<[f64; 4]>>,
 }
 fn cell([x, z]: P2, size: f64) -> Cell {
     (js::floor(x / size) as i32, js::floor(z / size) as i32)
@@ -117,14 +119,15 @@ static MAP: LazyLock<SidingMap> = LazyLock::new(|| {
         if flags & BRIDGE != 0 && !IN_YARDS.contains(&[raw[0], raw[last]]) && (long(&points) <= LONGEST || kind != 0 && is_lead([points[0], points[last]])) {
             decks.push(([raw[0], raw[last]], points.clone()));
         }
-        if flags & NO_WIRE != 0 {
+        let lists = [(flags & NO_WIRE != 0, &mut out.bare), (matches!(kind, 1..=3), &mut out.side)];
+        for (_, list) in lists.into_iter().filter(|l| l.0) {
             for w in points.windows(2) {
                 let ([a, b], [u, v]) = (w[0], w[1]);
                 let n = js::max(1., js::ceil(far(w[0], w[1]) / BARE));
                 for k in 0..n as i32 {
                     let at = |k: f64| [a + (u - a) * k / n, b + (v - b) * k / n];
                     let (p, q) = (at(k as f64), at(k as f64 + 1.));
-                    out.bare.entry(cell([(p[0] + q[0]) / 2., (p[1] + q[1]) / 2.], BARE)).or_default().push([p[0], p[1], q[0], q[1]]);
+                    list.entry(cell([(p[0] + q[0]) / 2., (p[1] + q[1]) / 2.], BARE)).or_default().push([p[0], p[1], q[0], q[1]]);
                 }
             }
         }
@@ -302,9 +305,17 @@ fn off([a, b, u, v]: [f64; 4], x: f64, z: f64) -> f64 {
 }
 /// 지도에 전철화하지 않았다고 적힌 선로 위인가.
 pub fn unwired(x: f64, z: f64) -> bool {
+    on(&MAP.bare, x, z, 0.4)
+}
+/// 구내의 조각이 지도에 대피선, 유치선, 지선으로 적힌 선로인가. 본선과 건넘선은 아니다. 꺾인 점을 둥글린 조각(yard_curves.rs)은
+/// 지도에서 조금 벗어난다.
+pub fn side_way([x, z, u, v]: [f64; 4]) -> bool {
+    [(x, z), ((x + u) / 2., (z + v) / 2.), (u, v)].into_iter().all(|(x, z)| on(&MAP.side, x, z, 0.6))
+}
+fn on(rows: &HashMap<Cell, Vec<[f64; 4]>>, x: f64, z: f64, room: f64) -> bool {
     let (i, j) = cell([x, z], BARE);
-    let near = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))).filter_map(|k| MAP.bare.get(&k)).flatten();
-    near.into_iter().any(|row| off(*row, x, z) < 0.4)
+    let near = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))).filter_map(|k| rows.get(&k)).flatten();
+    near.into_iter().any(|row| off(*row, x, z) < room)
 }
 
 #[cfg(test)]

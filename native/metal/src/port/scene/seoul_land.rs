@@ -26,7 +26,7 @@ use super::streams::Streams;
 use super::hanyang_seoul::{HILL_GRID, campus_offset, hanyang_roads, hill_level, on_hanyang_hill, refine_hanyang};
 use super::daebang_platforms::{beside_island, on_island};
 use super::hanyang_yard::{Overlay, hanyang_overlay};
-use super::loop_rows::{after_passing, close_row, loop_row};
+use super::loop_rows::{after_passing, close_row, loop_row, near_loop};
 use super::stations::neighbour::neighbour_mapped;
 use super::wide_yards::{on_cheonan_island, on_suwon_island, on_suwon_main, on_suwon_siding, onto_refuge_road, refuge_way, wide_row};
 pub use super::land::{Land, SideTrack, Surface};
@@ -68,7 +68,7 @@ use super::dujeong_flyover;
 use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
 use super::wayside::road_axes;
-use super::siding_map::Span as SidingSpan;
+use super::siding_map::{Span as SidingSpan, side_way};
 use super::siding_masts::{CLEAR, SidingMasts, on_bridge};
 use super::siding_floor::draw_floors;
 use super::siding_leads;
@@ -1968,7 +1968,34 @@ impl SeoulLand {
         let (cx, cz) = ((x + u) / 2., (z + v) / 2.);
         let wide = if at_mainline_face(cx, cz) || on_suwon_siding(cx, cz) { 1. } else { 5. };
         let near = || self.envelope.floor(cx, cz, wide, js::hypot(&[dx, dz]), -js::atan2(dx, dz)) != f64::NEG_INFINITY;
-        !on_suwon_main(&self.course, [x, z, u, v]) && near()
+        !on_suwon_main(&self.course, [x, z, u, v]) && near() && !self.runs_beside([x, z, u, v])
+    }
+    /// 1호선의 본선과 나란한 따로 된 측선인가. 구내의 선로는 4~5 m 사이로 놓이는데, 여유(5.8 m)로만 가리면 본선 바로 옆의 측선이
+    /// 수백 m씩 빠졌다(천안 OSM 624255511, 사진 52847). 더 가까운 칸은 분기기의 것이라 이음이 그린다. 본선은 다른 모형이 그리기도
+    /// 하므로 지도에 측선으로 적힌 것만 본다. 선로들 사이의 측선은 이음이 붙이지 못해 끝이 끊겨 보이므로 빼고, 다른 노선은 살펴보지
+    /// 않았다.
+    fn runs_beside(&self, row: [f64; 4]) -> bool {
+        /// 접촉한계: 두 선로의 열차가 서로 닿지 않는 사이.
+        const CONTACT: f64 = 3.55;
+        #[derive(Default)]
+        struct Seen(Mutex<HashMap<[u64; 4], bool>>);
+        let c = &*self.course;
+        if WEB_LOOK || !c.line.code.starts_with("K1") {
+            return false;
+        }
+        let (key, seen) = (row.map(f64::to_bits), c.memo.peek(Seen::default));
+        if let Some(known) = seen.0.lock().unwrap().get(&key) {
+            return *known;
+        }
+        let outside = || {
+            on_course(c, (row[0] + row[2]) / 2., (row[1] + row[3]) / 2.).is_some_and(|[d, x]| {
+                let roads = road_axes(c, d, false);
+                roads.iter().all(|r| x > *r) || roads.iter().all(|r| x < *r)
+            })
+        };
+        let beside = self.envelope.apart(row, CONTACT) && !near_loop(c, row, CONTACT) && side_way(row) && outside();
+        seen.0.lock().unwrap().insert(key, beside);
+        beside
     }
     /// 부본선과 겹쳐 숨긴 조각의 전선이 지도에 있는 끝까지 오는 것은 아니다.
     fn fouls(&self, row: [f64; 4]) -> bool {

@@ -241,6 +241,21 @@ impl Clearance {
         };
         [-BEYOND, 0., length / 2., length, length + BEYOND].into_iter().all(on)
     }
+    /// 배경 선로 한 칸이 달리는 선로들에서 옆으로 `least`보다 떨어져 있고, 승강장이 서는 자리에도 걸리지 않는가. 승강장의 잣대는
+    /// `floor`에 너비 5 m를 준 것과 같다.
+    pub fn apart(&self, [x, z, u, v]: [f64; 4], least: f64) -> bool {
+        // 표본은 3 m마다 있다.
+        const BESIDE: f64 = 1.8;
+        const REACH: f64 = 7.;
+        let length = js::hypot(&[u - x, v - z]);
+        let (dx, dz) = ((u - x) / length, (v - z) / length);
+        let bins = |a: f64, b: f64| js::floor((js::min(a, b) - REACH) / SIZE) as i64..=js::floor((js::max(a, b) + REACH) / SIZE) as i64;
+        let near = bins(x, u).flat_map(|a| bins(z, v).map(move |b| cell(a as f64, b as f64))).filter_map(|k| self.bins.get(&k)).flatten();
+        !near.into_iter().any(|p| {
+            let (t, q) = ((p.x - x) * dx + (p.z - z) * dz, js::abs((p.z - z) * dx - (p.x - x) * dz));
+            t > -BESIDE && t < length + BESIDE && q < if p.track { least } else { 2.5 + p.r }
+        })
+    }
     pub fn floor(&self, x: f64, z: f64, w: f64, l: f64, rotation: f64) -> f64 {
         #[cfg(test)]
         if let Some(floor) = &self.sampled {
