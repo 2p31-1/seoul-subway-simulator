@@ -3,7 +3,7 @@
 use super::geometry::{Batch, coord};
 use super::road_rail::Cars;
 use super::turnout::{Road, Turnout, crossing_turnouts, rail_centre, turnouts, HEAD_WIDTH, TIP};
-use super::way::common;
+use super::way::{common, gap_at};
 use crate::course::Course;
 use crate::drive::signals::Signals;
 /// 한쪽에서 다른 쪽으로 옮겨 가는 시간(초). 신호는 다 옮긴 뒤에 진행을 낸다.
@@ -167,6 +167,20 @@ pub struct Trains<'a> {
     pub cars: &'a [Cars],
 }
 
+/// 장면을 지은 선형의 분기기 `t`가 이 열차의 선형에서는 어느 것인가. 신호는 제 선형의 분기기만 안다.
+fn own_turnout(c: &Course, home: &Home, t: &Turnout) -> Option<Turnout> {
+    let map = &*home.course;
+    let same = |u: &&Turnout| {
+        let [toe, end] = [u.start, u.end].map(|d| home.reference(d));
+        let near = |r: Road, s: Road| {
+            let p = c.place(u.end, r.at(c, u.end) * c.layout_sign(u.end), 0.);
+            let q = map.place(end, s.at(map, end) * map.layout_sign(end), 0.);
+            js::hypot(&[p.x - q.x, p.z - q.z]) < 0.5
+        };
+        u.moves && (toe - t.start).abs() < 5. && (end - toe) * (t.end - t.start) > 0. && near(u.main, t.main) && near(u.branch, t.branch)
+    };
+    turnouts(c).iter().find(same).copied()
+}
 /// 텅레일에서 꺾이는 각. 본선은 곡선이어도 앞뒤가 이어져 작다.
 fn turn(c: &Course, road: Road, toe: f64, dir: f64) -> f64 {
     let at = |u: f64| c.place(toe + dir * u, road.at(c, toe + dir * u) * c.layout_sign(toe), 0.);
@@ -206,7 +220,13 @@ impl TongueMotion {
         }
         let mut motion = Self::new(&home.course, from, to, model)?;
         for t in &mut motion.tongues {
-            // 이 열차의 신호는 기준 선형의 분기기를 모른다. 열차가 달리는 선로는 갈라진 자리에서 잰다.
+            // 역의 분기기는 이 열차의 선형에도 있다. 건넘선이 없는 토막에서처럼 신호를 따른다.
+            if let Some(u) = own_turnout(c, &home, &t.turnout) {
+                let find = |kind: Road| [u.main, u.branch].iter().position(|r| *r == kind);
+                (t.toe, t.own, t.aside, t.turnout) = (u.start, find(Road::Own), find(Road::Siding), u);
+                continue;
+            }
+            // 나머지는 이 열차의 신호가 모른다. 열차가 달리는 선로는 갈라진 자리에서 잰다.
             let [toe, end] = [t.turnout.start, t.turnout.end].map(|d| home.back(d, d)[0]);
             let own = home.road(c, end) * home.course.layout_sign(t.turnout.end);
             let on = |road: &Road| (road.at(&home.course, t.turnout.end) - own).abs() < 0.3;
@@ -252,8 +272,13 @@ impl TongueMotion {
                     if still.is_some() && matches!(road, Road::Crossed(i) if i >= CROSSOVER) {
                         return vec![];
                     }
+                    // 대피선이 다른 본선에 붙은 뒤로는 그 본선의 열차가 다닌다.
+                    let alone = |u: &f64| {
+                        let (d, x) = (t.end + dir * u, road.at(c, t.end + dir * u));
+                        still.is_none() || ridden(road) || (x.abs() > 1. && (x - gap_at(c, d)).abs() > 1.)
+                    };
                     let on = |u: f64| point(road, t.end + dir * u);
-                    js::through(0., 240., 8.).map(on).map(|p| [p.x, p.z]).collect()
+                    js::through(0., 240., 8.).take_while(alone).map(on).map(|p| [p.x, p.z]).collect()
                 }),
                 own: find(Road::Own),
                 aside: find(Road::Siding),
@@ -441,6 +466,63 @@ mod tests {
             motion.update(&trains, ModelId(0), &mut Writer(&mut model));
             assert_eq!(motion.tongues[i].now, 0., "{} {:?}", course.dir, motion.tongues[i].own);
         }
+    }
+    /// 건넘선과 한 토막에 있는 역의 분기기는, 기준 선형이 지은 장면을 달리는 열차에서도 제 선형의 분기기로서 신호를 따른다.
+    #[test]
+    fn station_turnouts_beside_the_crossovers_keep_to_the_signals() {
+        use crate::seoul::network::make_departure;
+        use crate::seoul::service::{Booking, read_runs, runs_file};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [map, up] = db.trunk("K1S");
+        // 하행의 각역 열차는 스스로 장면을 짓고, 급행은 그 선형의 장면을 빌린다.
+        let runs = read_runs(&crate::seoul::city::read(&format!("data/{}", runs_file("K1S", 0.))).unwrap(), "K1S").unwrap();
+        let last = db.route("K1S").stops.len() - 1;
+        let run = runs.iter().find(|r| r.key == "K1S" && r.type_ == "급행" && r.dir > 0. && r.calls.last().unwrap().station as usize == last).unwrap();
+        let booking = Booking { run: run.clone(), day: 0., at: 0, runs: runs.clone() };
+        let (plan, tracks) = make_departure(&db, "K1S", run.calls[0].station as usize, 1., Some(&booking), None, true);
+        let down = Arc::new(Course::new(&plan.line, 1., &tracks));
+        let kit = Surfaces::open();
+        crate::scene::seoul_facades::load_seoul_trees(&kit);
+        for c in [&down, &up] {
+            let mut seen = 0;
+            for u in turnouts(c).iter().filter(|u| u.moves && (u.main, u.branch) == (Road::Own, Road::Siding)) {
+                let (a, z) = (u.start - 30., u.start + 30.);
+                let home = Home::of(c, a, z, common);
+                let toe = home.reference(u.start);
+                if home.course.line.code != map.line.code || Arc::ptr_eq(&home.course, c) || !crossing_turnouts(&home.course).iter().any(|t| (t.start - toe).abs() < 25.) {
+                    continue;
+                }
+                seen += 1;
+                let model = track_beside(c, &kit, a, z, None).model;
+                let motion = TongueMotion::of(c, a, z, &model).expect("no tongues");
+                let t = motion.tongues.iter().find(|t| t.turnout == *u);
+                let t = t.unwrap_or_else(|| panic!("{:+} {u:?}: {:?}", c.dir, motion.tongues.iter().map(|t| t.turnout).collect::<Vec<_>>()));
+                println!("{:+} {} {:+.0} m", c.dir, c.nearest(u.start).stop.name, (u.start - c.nearest(u.start).d) * c.dir);
+                assert!(!t.lent && t.toe == u.start && t.own == Some(0) && t.aside == Some(1), "{:+} {u:?}", c.dir);
+            }
+            assert!(seen > 0, "{:+}", c.dir);
+        }
+    }
+    /// 대피선이 하행에 붙은 뒤의 열차를, 상행에서 그 대피선이 갈라지는 분기기의 열차로 세지 않는다.
+    #[test]
+    fn trains_on_the_down_main_leave_the_points_of_the_up_main() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [c, _] = db.trunk("K1S");
+        let st = c.stations.iter().find(|s| s.stop.code == "P169").unwrap().d;
+        let t = crossing_turnouts(&c).iter().find(|t| (t.main, t.branch) == (Road::Gap, Road::Siding) && t.end < t.start).unwrap();
+        let kit = Surfaces::open();
+        crate::scene::seoul_facades::load_seoul_trees(&kit);
+        let (a, z) = (t.start - 30., t.start + 30.);
+        let model = track_beside(&c, &kit, a, z, None).model;
+        let motion = TongueMotion::new(&c, a, z, &model).expect("no tongues");
+        let tongue = motion.tongues.iter().find(|u| u.turnout == *t).unwrap();
+        let side = |d: f64, x: f64| {
+            let p = c.place(d, x * c.layout_sign(d), 0.);
+            let cars: [Cars; 1] = [vec![[p.x, p.z, p.dx, p.dz]]];
+            tongue.route(&Trains { course: &c, position: -9999., half: c.half_train, signals: None, time: 0., cars: &cars })
+        };
+        assert_eq!(side(st - 600., 0.), 0);
+        assert_eq!(side(st - 514., siding_at(&c, st - 514.)), 1);
     }
     /// 중랑의 네 분기기: 통과선이 정위이고, 내 열차가 대피선으로 오면 그쪽으로 옮겨 간다.
     #[test]

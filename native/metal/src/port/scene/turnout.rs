@@ -579,8 +579,8 @@ mod tests {
         let st = c.stations.iter().find(|s| s.stop.code == "P169").unwrap().d;
         let (list, gauge) = (crossing_turnouts(&c), c.line.train.gauge);
         let mut bad = vec![];
-        // 건넘선 여섯의 두 끝과, 천안의 시저스에서 줄기의 선로끼리 갈라지는 셋.
-        if list.len() != 15 {
+        // 건넘선 여섯의 두 끝과, 천안에서 줄기의 선로끼리 갈라지는 다섯.
+        if list.len() != 17 {
             bad.push(format!("분기기 {}곳", list.len()));
         }
         for t in list {
@@ -613,6 +613,48 @@ mod tests {
             }
         }
         assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    /// 완행의 두 선로에서 지상자는 건넘선의 분기기와 마름모 교차에 걸리지 않는다. 지상자의 계획은 그 분기기를 모르므로, 신호기의
+    /// 자리가 바뀌면 여기서 걸린다.
+    #[test]
+    fn no_beacon_lies_in_the_crossovers_of_line_one() {
+        use crate::scene::wayside_plan::{WaysidePlan, WaysideSite};
+        // 가드레일은 크로싱의 3.2 m 앞뒤까지이고, 지상자의 길이는 반이 0.32 m다.
+        const PAST: f64 = 3.2 + 0.32;
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [map, up] = db.trunk("K1S");
+        let gauge = map.line.train.gauge;
+        let mut spans: Vec<(Road, [f64; 2])> = vec![];
+        for t in crossing_turnouts(&map) {
+            let s = switch_geometry(t.start, t.end, &|d| t.branch.at(&map, d) - t.main.at(&map, d), 2. * rail_centre(gauge) - HEAD_WIDTH);
+            let end = s.crossing + s.dir * PAST;
+            spans.extend([t.main, t.branch].map(|road| (road, [js::min(t.start, end), js::max(t.start, end)])));
+        }
+        for (near, [i, j]) in crossing_diamonds(&map) {
+            let ([_, before, after], _) = diamond_places(near, &|d| crossed_at(&map, d, i), &|d| crossed_at(&map, d, j), gauge);
+            // 두 마름모 가운데 완행의 선로에 있는 것은 상행의 하나다.
+            let road = if i == 3 || j == 3 { Road::Gap } else { Road::Siding };
+            spans.push((road, [before - PAST, after + PAST]));
+        }
+        let (mut bad, mut least) = (vec![], f64::INFINITY);
+        for c in [&map, &up] {
+            let lane = c.track.lane.as_ref();
+            for site in &WaysidePlan::of(c).sites {
+                let WaysideSite::Beacon(beacon) = site else { continue };
+                let d = lane.map_or(beacon.d, |lane| lane.reference(beacon.d));
+                let road = if beacon.reverse == lane.is_some() { Road::Own } else { Road::Gap };
+                for (_, [a, z]) in spans.iter().filter(|(on, _)| *on == road) {
+                    let away = js::max(a - d, d - z);
+                    least = js::min(least, away);
+                    if away < 0. {
+                        bad.push(format!("{} {:+.1} m {road:?}", map.nearest(d).stop.name, d - map.nearest(d).d));
+                    }
+                }
+            }
+        }
+        println!("가장 가까운 지상자까지 {least:.1} m");
+        assert!(least.is_finite() && bad.is_empty(), "{bad:#?}");
     }
 
     /// 역의 분기기와 다른 노선의 분기기가 한자리에 두 번 놓이지 않는다.
