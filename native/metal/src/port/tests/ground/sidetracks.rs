@@ -4,6 +4,7 @@ use super::{FILES, land, lines};
 use seoul_port::course::Course;
 use seoul_port::material::{Mat, Material, Surfaces, mat};
 use seoul_port::model::Model;
+use seoul_port::scene::airport_beside::{airport, on_line};
 use seoul_port::scene::daebang::underpass_roof;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::{Land, SideTrack, Surface};
@@ -1121,7 +1122,7 @@ fn every_siding_wire_ends_on_a_mast() {
 }
 
 /// 인천2호선 장면에서 공항철도의 네 선로는 검암의 고가 밑에서도 끊기지 않고, 한 자리에 한 벌씩만 놓인다. 고가의 건축한계에 드는 칸을
-/// 숨겨 네 선로가 저마다 17~36 m씩 비었다.
+/// 숨겨 네 선로가 저마다 17~36 m씩 비었다. 레일은 공항철도 제 선형의 높이에 있다.
 #[test]
 fn the_airport_line_runs_on_under_geomam() {
     let mut failed = vec![];
@@ -1145,12 +1146,86 @@ fn the_airport_line_runs_on_under_geomam() {
             found.sort_by(|a, b| a[0].total_cmp(&b[0]));
             let apart = found.windows(2).all(|w| w[1][0] - w[0][0] > 3.5);
             let low = found.iter().all(|p| deck.iter().filter(|f| (f.x - x).hypot(f.z - p[0]) < 8.).all(|f| f.y - p[1] > 5.5));
-            if found.len() != 4 || !apart || !low {
+            let level = found.iter().all(|p| on_line(&c, x, p[0]).is_some_and(|q| (q.course.frame(q.d).y - p[1]).abs() < 0.1));
+            if found.len() != 4 || !apart || !low || !level {
                 failed.push(format!("{dir:+} x {x:.1}: {found:.2?}"));
             }
         }
     }
     assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// 인천2호선 장면에서 검암 둘레의 공항철도는 제 선형의 높이와 자리에 한 벌만 있고, 둑이 받치며, 두 끝에서 턱 없이 배경 선로로
+/// 이어진다. 전에는 땅을 따라 6 m까지 낮았다.
+#[test]
+fn the_airport_line_keeps_its_own_level_at_geomam() {
+    // 땅보다 높은 구간. 그 밖에서는 땅을 따른다.
+    const RAISED: std::ops::Range<f64> = -1020. ..760.;
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, land) = land("Kb", dir);
+        let o = airport(&c).expect("공항철도의 선형이 없다");
+        let own = o.stations.iter().find(|s| s.stop.code == "A07").unwrap().d;
+        let cells = (-113..=-102).flat_map(|i| (-3..=-1).map(move |j| (i, j)));
+        let tracks: Vec<SideTrack> = cells.flat_map(|cell| land.background_tracks(cell)).collect();
+        // 토막의 두 끝: 자리와 받침의 높이.
+        let ends: Vec<[f64; 3]> = tracks.iter().flat_map(|t| [[t.x, t.z, t.y], [t.u, t.v, t.h]]).collect();
+        let mut seen = 0;
+        for &[x, z, y] in &ends {
+            let Some(p) = on_line(&c, x, z) else { continue };
+            // 만나는 토막들의 끝은 높이도 같다.
+            if ends.iter().any(|e| (e[0] - x).hypot(e[1] - z) < 0.02 && (e[2] - y).abs() > 0.01) {
+                failed.push(format!("{dir:+} 턱 {:.0}: {x:.1} {z:.1}", p.t));
+            }
+            if RAISED.contains(&p.t) {
+                seen += 1;
+                let off = y + 0.593 - o.frame(p.d).y;
+                if off.abs() > 0.1 {
+                    failed.push(format!("{dir:+} 높이 {:.0}: {off:+.2}", p.t));
+                }
+                // 받침 밑의 틈. 둑의 윗면은 받침의 높이보다 0.21 m 낮다.
+                let gap = y - land.under_siding(x, z);
+                if gap > 0.4 {
+                    failed.push(format!("{dir:+} 뜸 {:.0}: {gap:.2}", p.t));
+                }
+            }
+        }
+        assert!(seen > 600, "{dir:+}: 본 끝 {seen}");
+        for t in &tracks {
+            let on = on_line(&c, t.x, t.z).is_some() && on_line(&c, t.u, t.v).is_some();
+            let long = (t.u - t.x).hypot(t.v - t.z);
+            // 배경 선로에 허용하는 8 %를 넘지 않는다.
+            if on && long > 0.5 && (t.h - t.y).abs() > 0.081 * long {
+                failed.push(format!("{dir:+} 비탈 {:.1} {:.1}: {:.3}", t.x, t.z, (t.h - t.y) / long));
+            }
+        }
+        // 한 자리에 한 벌: 승강장 옆에서는 네 선로, 계양 쪽의 두 선로가 저마다 공항철도의 선로 위에 있다.
+        let places = (-5..=5).map(|k| (f64::from(k) * 20., 4)).chain((0..=24).map(|k| (-1000. + f64::from(k) * 20., 2)));
+        for (t, count) in places {
+            let p = o.frame(own + t * o.dir);
+            let ahead = |x: f64, z: f64| (x - p.x) * p.dx + (z - p.z) * p.dz;
+            let mut found: Vec<f64> = tracks
+                .iter()
+                .filter_map(|t| {
+                    let (a, b) = (ahead(t.x, t.z), ahead(t.u, t.v));
+                    if (a > 0.) == (b > 0.) {
+                        return None;
+                    }
+                    let k = a / (a - b);
+                    on_line(&c, t.x + (t.u - t.x) * k, t.z + (t.v - t.z) * k).map(|q| q.x)
+                })
+                .collect();
+            found.sort_by(f64::total_cmp);
+            let mut axes = road_axes(o, own + t * o.dir, false);
+            axes.sort_by(f64::total_cmp);
+            axes.dedup_by(|a, b| (*a - *b).abs() < 0.1);
+            let same = found.len() == count && axes.len() == count && found.iter().zip(&axes).all(|(a, b)| (a - b).abs() < 0.15);
+            if !same {
+                failed.push(format!("{dir:+} 자리 {t:.0}: {found:.2?}, 선형 {axes:.2?}"));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{} {:#?}", failed.len(), &failed[..failed.len().min(40)]);
 }
 
 /// 검암에서 승강장의 계단은 고가에 매달린 대합실의 바닥에서 끝나고, 그 대합실은 밑의 길에 닿지 않는다.

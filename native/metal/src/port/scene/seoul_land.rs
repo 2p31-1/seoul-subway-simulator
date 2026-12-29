@@ -5,6 +5,7 @@
 //! railways, the road grades are solved on that, and `Ground` is the surface
 //! that is drawn, carved by the roads. What other modules know about a line
 //! comes in through `Rails`.
+use super::airport_beside::{self, Bank, airport};
 use super::arex_west::arex_west_at;
 use super::bridges::{Span, spans};
 use super::campus::{campus_network, read_ways};
@@ -1516,6 +1517,8 @@ pub struct SeoulLand {
     bores: Vec<super::underpass::Bore>,
     /// 부본선에 붙은 조각이 동강인지. 한 번 본 것을 적어 둔다.
     stubs: Mutex<HashMap<[u64; 4], bool>>,
+    /// 검암에서 인천2호선 밑을 지나는 공항철도의 둑.
+    airport_bank: OnceLock<Option<Bank>>,
     /// 지도의 조각을 놓은 모습(`laid`). `LAID`개까지만 적어 둔다.
     pieces: Mutex<HashMap<[u64; 4], Result<SideTrack, &'static str>>>,
     /// 칸마다 깔린 보도.
@@ -1605,6 +1608,7 @@ impl SeoulLand {
             dug: HashMap::new(),
             bores: vec![],
             stubs: Mutex::default(),
+            airport_bank: OnceLock::new(),
             pieces: Mutex::default(),
             walks: WalkMap::default(),
         };
@@ -1972,7 +1976,7 @@ impl SeoulLand {
         if self.on_junction(cx, (y + h) / 2. + 0.593, cz, false) {
             return Err("용산 갈림");
         }
-        let [x, z, u, v] = if first { onto_refuge_road(c, row) } else { row };
+        let [x, z, u, v] = if first { onto_refuge_road(c, row) } else { airport_beside::onto_road(c, &self.data.yards, row) };
         Ok(SideTrack { x, z, u, v, y, h })
     }
     /// 지도에는 이어지는 측선이 한 점에서 끊긴 까닭: 그 점에 닿는 조각을 저마다 숨긴 까닭과, 본선에
@@ -2070,8 +2074,24 @@ impl SeoulLand {
         let SideTrack { y, h, .. } = self.side_track(*row)?;
         Some(y + (h - y) * t + 0.593)
     }
+    fn airport_bank(&self) -> Option<&Bank> {
+        airport(&self.course)?;
+        let bank = self.airport_bank.get_or_init(|| {
+            let tracks: Vec<SideTrack> = Bank::cells().flat_map(|cell| self.background_tracks(cell)).collect();
+            Bank::new(&self.course, &tracks, &|x, z| self.surface.ground(x, z), &|x, z, level| self.open_to_bank(x, z, level))
+        });
+        bank.as_ref()
+    }
+    /// 배경 선로의 받침이 서는 높이: 땅, 또는 공항철도의 둑 윗면.
+    pub fn under_siding(&self, x: f64, z: f64) -> f64 {
+        let ground = self.surface.ground(x, z);
+        self.airport_bank().and_then(|bank| bank.top(&self.course, x, z)).map_or(ground, |top| js::max(ground, top))
+    }
     /// The mapped side tracks of a 250 m cell.
     pub fn sidetracks(&self, b: &Batch, cell: Cell) {
+        if let Some(bank) = self.airport_bank() {
+            bank.draw(b, cell);
+        }
         for &row in self.data.yards.get(&cell).into_iter().flatten() {
             if let Some(track) = self.side_track(row) {
                 self.sidetrack(b, row, track, false);
@@ -2084,7 +2104,7 @@ impl SeoulLand {
         let bank = |at: [f64; 2], out: [f64; 2], rail: f64| {
             let row = [at[0], at[1], at[0] + out[0] * 5., at[1] + out[1] * 5.];
             if !WEB_LOOK && self.bed_parts(row, rail - 0.593, rail - 0.593).iter().all(|part| part.1.is_none()) {
-                draw_end(b, &PAVING, &self.surface, at, out, rail - 0.593, &|x, z, level| self.open_to_bank(x, z, level));
+                draw_end(b, &PAVING, &|x: f64, z: f64| self.under_siding(x, z), at, out, rail - 0.593, &|x, z, level| self.open_to_bank(x, z, level));
             }
         };
         super::siding_ends::siding_ends(b, cell, |x, z| self.siding_level(x, z), bank);
@@ -2301,7 +2321,7 @@ impl SeoulLand {
                 return own;
             }
             // 대피선 위의 끝은 이웃 토막이 아니라 열차가 달리는 방향을 따른다.
-            if let Some(way) = refuge_way(&self.course, at, own) {
+            if let Some(way) = refuge_way(&self.course, at, own).or_else(|| airport_beside::way(&self.course, at, own)) {
                 return way;
             }
             let others: Vec<[f64; 2]> = joined(&self.data.yards, map[2 * end], map[2 * end + 1])
@@ -2434,7 +2454,7 @@ impl SeoulLand {
         let sides = self.side_track(map).map_or(0, |SideTrack { x, z, u, v, y, h }| {
             let row = [x, z, u, v];
             let over = self.roof_under(row, y, h).is_some() || self.bed_parts(row, y, h).iter().any(|part| part.1.is_some());
-            if over { 0 } else { bank_sides(&self.surface, row, y, h, &|x, z, level| self.open_to_bank(x, z, level)) }
+            if over { 0 } else { bank_sides(&|x: f64, z: f64| self.under_siding(x, z), row, y, h, &|x, z, level| self.open_to_bank(x, z, level)) }
         });
         self.banks.lock().unwrap().insert(key, sides);
         sides
@@ -2503,10 +2523,10 @@ impl SeoulLand {
                     if !WEB_LOOK && roof.is_none() {
                         draw_floors(b, [x, z, u, v], y, h, &|x, z| self.surface.ground(x, z), &|x, z, level| self.open_to_bank(x, z, level));
                     }
-                    if !WEB_LOOK && roof.is_none() && draw_bank(b, &self.surface, [x, z, u, v], y, h, &|x, z, level| self.open_to_bank(x, z, level), &|sides| beds.lasting(map, [s, t], sides), edges) {
+                    if !WEB_LOOK && roof.is_none() && draw_bank(b, &|x: f64, z: f64| self.under_siding(x, z), [x, z, u, v], y, h, &|x, z, level| self.open_to_bank(x, z, level), &|sides| beds.lasting(map, [s, t], sides), edges) {
                         continue;
                     }
-                    let ground = |a: f64, b: f64| roof.map_or_else(|| self.surface.ground(a, b), |roof| js::max(roof, self.surface.ground(a, b)));
+                    let ground = |a: f64, b: f64| roof.map_or_else(|| self.under_siding(a, b), |roof| js::max(roof, self.under_siding(a, b)));
                     draw_sidetrack_bed(b, &PAVING, &ground, [x, z, u, v], y, h, roof.is_some(), edges);
                 }
             }

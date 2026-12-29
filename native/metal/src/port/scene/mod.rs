@@ -5,6 +5,7 @@ pub mod exit_seen;
 pub mod exit_shape;
 pub mod acoustic_wall;
 pub mod adaptive;
+pub mod airport_beside;
 pub mod airport_stations;
 pub mod arex_west;
 pub mod askew;

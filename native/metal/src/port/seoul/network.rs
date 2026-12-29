@@ -1986,6 +1986,11 @@ fn depart(
             let db = db.clone();
             pair[0].crossed = Some(Others::new(move || vec![db.trunk("Kb")[0].clone()]));
         }
+        // 거꾸로, 검암에서 인천2호선의 밑을 지나는 공항철도.
+        if key == "Kb" {
+            let db = db.clone();
+            pair[0].beneath = Some(Others::new(move || vec![db.trunk("Ke")[0].clone()]));
+        }
         if key == "K1" {
             let db = db.clone();
             pair[0].fork = Some(Others::new(move || {

@@ -222,6 +222,10 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
                 // The Gyeongbu line keeps its own level where Line 4 goes under and over it.
                 y = mix(y, js::max(level, rail - 0.58), part);
             }
+            // 인천2호선 밑의 공항철도는 제 선형의 높이에 있다. 여기서 올려야 그 위를 건너는 도로의 다리도 함께 오른다.
+            if let Some(bed) = super::airport_beside::bed(c, x, z) {
+                y = js::max(y, bed);
+            }
             nodes.push(Node { x, z, y, edges: vec![] });
             nodes.len() - 1
         })
