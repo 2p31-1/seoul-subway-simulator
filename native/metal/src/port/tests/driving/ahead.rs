@@ -1,13 +1,13 @@
 //! 서울 급행이 본선에서 간선열차를 만날 때의 신호. 신호는 경부선의 간선열차를 모르므로, 화면의 열차가 급행의 앞을 막지 않아야
 //! 진행 신호와 맞는다.
 use crate::{board, runs, stop};
-use seoul_port::drive::signals::Cause;
-use seoul_port::scene::intercity::{IntercityTraffic, TrainId};
+use seoul_port::scene::intercity::{IntercityTraffic, TrainId, intercity_clock, position_on_day};
 use seoul_port::seoul::service::departures;
 use seoul_port::simulation::{Mode, Phase};
 
 /// 상행 K1904를 안양에서 시각표대로 보낸다. 광명에서 온 고속열차 202와 252(이어 달리는 한 열차)가 금천구청 남쪽에서 본선으로
-/// 들어오는 때다. 그 열차는 신호를 바꾸지 않고, 급행의 선로에서 급행보다 앞에 보이지도 않으며, 급행은 제시간에 금천구청을 떠난다.
+/// 들어오는 때다. 신호는 그 열차를 모르므로 그 열차가 연결선에서 기다린다. 한 번호로만 보이고 급행의 앞을 막지 않으며, 급행은
+/// 제시간에 금천구청을 떠난다.
 #[test]
 fn the_seoul_express_keeps_its_time_past_the_link_from_gwangmyeong() {
     let runs = runs("K1S", 0.);
@@ -21,6 +21,8 @@ fn the_seoul_express_keeps_its_time_past_the_link_from_gwangmyeong() {
     let due = s.plan.service.as_ref().unwrap().times[&geumcheon.i].dep;
     let mut traffic = IntercityTraffic::new(&c).unwrap();
     let (mut last, mut still, mut left, mut nearest) = (None, 0., None, f64::INFINITY);
+    // 보인 번호와, 시각표의 자리보다 가장 많이 뒤처진 거리.
+    let (mut seen, mut waited) = (std::collections::BTreeSet::new(), 0f64);
     while s.elapsed < 900. && s.phase != Phase::End && s.position < geumcheon.d + 1500. {
         s.step(0.1);
         traffic.update(&s.state(), &[], s.signals.as_ref());
@@ -42,9 +44,13 @@ fn the_seoul_express_keeps_its_time_past_the_link_from_gwangmyeong() {
                 assert!(!ahead, "{:.0}초 {:+.0} m: {}이 앞을 막음", s.service_time(), s.position - geumcheon.d, path.number);
             }
             link.push((path.number, train.cars.len()));
+            seen.insert(path.number);
+            let planned = position_on_day(&path.calls, path.forward, path.days, intercity_clock(&s.state()));
+            if let Some((planned, (_, center))) = planned.zip(traffic.run(train.id)) {
+                waited = waited.max(planned - center);
+            }
         }
         let cab = &s.signals.as_ref().unwrap().cab;
-        assert_ne!(cab.cause, Cause::Guest);
         let now = (cab.cause, cab.limit, link);
         if last.as_ref() != Some(&now) {
             println!("{:.0}초 금천구청 {:+.0} m, 시속 {:.0} km: {:?}, 신호 {}, 앞 {:.0} m, 보이는 열차 {:?}", s.service_time(), s.position - geumcheon.d, s.speed * 3.6, now.0, now.1, cab.free, now.2);
@@ -57,7 +63,9 @@ fn the_seoul_express_keeps_its_time_past_the_link_from_gwangmyeong() {
             left = Some(s.service_time());
         }
     }
-    println!("금천구청 출발 {left:?}초(시각표 {due}), 가장 가까운 차 {nearest:.1} m");
+    println!("금천구청 출발 {left:?}초(시각표 {due}), 가장 가까운 차 {nearest:.1} m, 보인 번호 {seen:?}, 시각표보다 {waited:.0} m 뒤");
+    assert!(seen.len() == 1 && seen.contains("202"), "{seen:?}");
+    assert!(waited > 50., "{waited:.0} m");
     // 문을 닫고 떠나 5 m를 가는 데 드는 시간까지.
     assert!(left.is_some_and(|t| t < due + 40.), "{left:?} {due}");
     assert!(nearest > 3.35, "{nearest:.2} m");
