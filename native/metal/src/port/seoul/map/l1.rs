@@ -157,6 +157,10 @@ fn held_down(c: &Course, d: f64) -> Pair {
 fn held_up(c: &Course, d: f64) -> Pair {
     [0., held_loops(c, d).map_or_else(|| gap_at(c, d), |[_, up]| up)]
 }
+/// 급행을 먼저 보내는 각역 열차만 들어가는 선로의 줄인가. 그 열차의 배경은 줄기의 땅에서 짓는다(`trunk::scenery`).
+pub fn takes_refuge(row: &Shared) -> bool {
+    HELD_ROADS.iter().map(|(road, _)| road).chain(&SUWON_HELD).any(|road| std::ptr::eq(road, row))
+}
 /// 이 완행이 시각표에서 `name`에 서 있는 동안 뒤의 급행이 먼저 떠나는가.
 fn held_at(name: &str, stops: &[&str], run: &Run) -> bool {
     let here = |c: &&crate::seoul::service::Call| stops.get(c.station as usize) == Some(&name);
@@ -3075,6 +3079,48 @@ mod tests {
             assert!(seen > 1000, "{key}: {seen}");
         }
         assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
+    }
+    /// 비키는 완행의 배경은 줄기의 땅이고, 비켜 서는 역의 밖에서는 두 선형이 같은 자리를 같은 거리로 지난다.
+    #[test]
+    fn a_local_that_is_overtaken_shares_the_land_of_the_trunk() {
+        use crate::course::Course;
+        use crate::seoul::network::make_departure;
+        use crate::seoul::service::{Booking, read_runs, runs_file};
+        use crate::seoul::trunk::{on_trunk, scenery};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [trunk, _] = db.trunk("K1S");
+        let names: Vec<String> = db.route("K1S").stops.iter().map(|s| s.name.clone()).collect();
+        let stops: Vec<&str> = names.iter().map(String::as_str).collect();
+        let mut seen = std::collections::HashSet::new();
+        for day in [0., 1.] {
+            let runs = read_runs(&crate::seoul::city::read(&format!("data/{}", runs_file("K1S", day))).unwrap(), "K1S").unwrap();
+            for run in runs.iter().filter(|r| r.key == "K1S") {
+                let held = held_stances("K1S", &stops, run);
+                // 수원에서 비키는 상행은 줄기의 선로에 남는다.
+                let fresh = held.iter().filter(|s| s.down || s.name != SUWON).filter(|s| seen.insert((s.name, s.down))).count();
+                if fresh == 0 {
+                    continue;
+                }
+                let booking = Booking { run: run.clone(), day, at: 0, runs: runs.clone() };
+                let (plan, tracks) = make_departure(&db, "K1S", run.calls[0].station as usize, run.dir, Some(&booking), None, true);
+                let c = std::sync::Arc::new(Course::new(&plan.line, run.dir, &tracks));
+                let (own, home) = (c.map(), scenery(&c));
+                assert!(std::sync::Arc::ptr_eq(&home.course, &trunk), "{}: {home:?}", run.number);
+                let mut count = 0;
+                for d in js::through(0., c.length, 50.) {
+                    let at = if run.dir > 0. { d } else { c.length - d };
+                    if on_trunk(&own.track.trunks, at).is_some() {
+                        continue;
+                    }
+                    let (p, q) = (own.frame(at), trunk.frame(home.reference(d)));
+                    let off = js::hypot(&[p.x - q.x, p.z - q.z]);
+                    assert!(off < 0.3, "{} {} {at:.0} m: {off:.2} m", run.number, own.nearest(at).stop.name);
+                    count += 1;
+                }
+                assert!(count > 500, "{}: {count}", run.number);
+            }
+        }
+        assert_eq!(seen.len(), HELD_ROADS.len() + 1, "{seen:?}");
     }
     /// 급행을 먼저 보내는 완행은 바깥 대피선에 서고, 드나드는 동안 지도의 측선 위를 달리며, 급행은 줄기를 달린다.
     #[test]

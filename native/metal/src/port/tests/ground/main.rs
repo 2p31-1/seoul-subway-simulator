@@ -14,6 +14,7 @@ mod floating;
 mod fronts;
 mod gallery;
 mod gauge;
+mod held;
 mod feeder_survey;
 mod junctions;
 mod levels;
@@ -91,8 +92,8 @@ fn land(key: &str, dir: f64) -> (Arc<Course>, Arc<SeoulLand>) {
 }
 /// 이 열차가 보는 땅.
 fn land_of(c: &Arc<Course>) -> Arc<SeoulLand> {
-    // 앱(world.rs)과 같이 상행에서도 그 노선의 한 장면으로 땅을 짓는다.
-    let map = c.map();
+    // 앱(world.rs)과 같이 상행에서도 그 노선의 한 장면으로 땅을 짓는다. 급행을 먼저 보내는 완행은 줄기의 땅을 쓴다.
+    let map = seoul_port::seoul::trunk::scenery(c).course;
     let land = SeoulLand::new(&map, &FILES.land, &Arc::new(Clearance::new(&map)));
     land.attach_verges();
     land.attach_to(c);

@@ -434,6 +434,19 @@ impl Home {
     }
 }
 
+/// 배경(땅, 건물, 지도의 측선)을 지을 선형. 두 방향이 한 벌을 쓴다. 급행을 먼저 보내는 완행의 기준 선형은 그 역에서 대피선으로
+/// 옮겨 가는데, 줄기는 그 대피선을 그리지 않고 지도의 측선에 맡긴다. 배경까지 그 선형에서 지으면 측선은 열차가 달리는 자리라
+/// 가려지고 열차 밑에 레일이 없다. 그래서 줄기의 땅을 쓴다. 다른 곳에서는 두 선형이 같다.
+pub fn scenery(c: &Arc<Course>) -> Home {
+    let home = Home::own(c).turned().filter(|_| c.track.lane.is_some()).unwrap_or_else(|| Home::own(c));
+    let own = home.course.clone();
+    let aside = |on: &&On| on.one_stop && on.course.line.code == own.line.code && map::l1::takes_refuge(on.row);
+    match own.track.trunks.iter().find(aside) {
+        Some(on) => Home { course: on.course.clone(), sign: home.sign, shift: home.shift + on.shift },
+        None => home,
+    }
+}
+
 /// 어느 역부터 어느 역까지 어느 줄기를 따르는가. 역은 하행 순서의 번호다.
 pub struct Plan {
     row: &'static Shared,
