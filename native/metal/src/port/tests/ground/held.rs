@@ -477,6 +477,58 @@ fn the_gravel_on_the_roof_lies_under_the_gyeongbu_roads() {
     assert!(bad.is_empty(), "{} {bad:#?}", bad.len());
 }
 
+/// 서동탄 열차의 장면에서 굴의 상자는 경부선의 레일 위로 솟지 않는다. 경부선의 선로가 굴을 건너는 4 m쯤마다 그 선로의 높이에 상자를
+/// 하나씩 더 지어, 지붕의 자갈이 네 선로의 레일에서 6 m 위에 떠 있었다. 위의 시험은 레일의 둘레만 읽어 그것을 보지 못한다.
+#[test]
+fn no_bore_stands_on_the_gyeongbu_roads() {
+    const SECTION: f64 = 60.;
+    const WIDE: f64 = 110.;
+    let kit = Surfaces::open();
+    seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
+    let db = db();
+    let [trunk, _] = db.trunk("K1S");
+    let stop = trunk.stations.iter().find(|s| s.stop.name == "병점").unwrap().d;
+    let last = FILES.net.iter().find(|l| l.code == "K1D").unwrap().stops.len() - 1;
+    let (mut under, mut bad) = (0, vec![]);
+    for (dir, start) in [(1., 0), (-1., last)] {
+        let (plan, tracks) = departure(&db, "K1D", start, dir, None, None);
+        let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+        let near = c.stations.iter().find(|s| s.stop.name == "병점").unwrap().d;
+        let build = |i: i64| {
+            let span = |j: i64| [j as f64 * SECTION, (j + 1) as f64 * SECTION];
+            let [a, z] = span(i);
+            let part = |j: i64| {
+                let [u, v] = span(j);
+                Stretch::within(&track_section(&c, &kit, u, v).model, &[], &c, a, z, WIDE)
+            };
+            part(i).with(part(i - 1)).with(part(i + 1))
+        };
+        let mut built: HashMap<i64, Stretch> = HashMap::new();
+        for t in (594..=672).step_by(2).map(f64::from) {
+            let at = stop + t;
+            let [a, b] = passing_mains(&trunk, at).unwrap();
+            for (name, road) in [("하행", 0.), ("본선 하행", a), ("본선 상행", b), ("상행", gap_at(&trunk, at))] {
+                let p = trunk.place(at, road * trunk.layout_sign(at), 0.);
+                let d = settle(&c, near + (at - stop) * c.dir, p.x, p.z);
+                let q = c.frame(d);
+                let x = q.flat((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(d);
+                let i = (d / SECTION).floor() as i64;
+                let cuts = built.entry(i).or_insert_with(|| build(i)).across(d, |m| m == mat("ballast"));
+                let here = cuts.iter().filter(|[p, q]| p[0] <= x && x < q[0]);
+                for y in here.map(|[u, v]| u[1] + (v[1] - u[1]) * (x - u[0]) / (v[0] - u[0]) - (p.y - q.y)) {
+                    if (0.5..8.).contains(&y) {
+                        bad.push(format!("{dir:+} {t:+} m: {name}의 레일에서 {y:+.2} m"));
+                    }
+                    under += usize::from((-0.7..0.).contains(&y));
+                }
+            }
+        }
+    }
+    // 경부선 밑의 제 굴은 그대로 있다.
+    assert!(under >= 24, "{under}");
+    assert!(bad.is_empty(), "{} {bad:#?}", bad.len());
+}
+
 /// 서동탄 열차의 장면에서도 병점 남쪽의 경부선 네 선로는 가지가 갈라진 뒤까지 끊기지 않는다. 가지가 줄기를 떠나는 토막에서 네 선로가
 /// 모두, 그 뒤 300 m에서는 가운데 두 본선이 비어 있었다. 네 선로는 한 벌이고 밑에 자갈과 노반이 있으며, 그 사이의 건넘선 셋도 이어진다.
 /// 건넘선은 지도의 동강만 15 m쯤씩 떠 있었다.
