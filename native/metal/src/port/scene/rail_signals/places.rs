@@ -18,7 +18,7 @@ use crate::scene::nine_loop::loop_roads;
 use crate::scene::oryu_yard::oryu_axes;
 use crate::scene::signal_traffic::gyeongin_road;
 use crate::scene::stations::neighbour::neighbour_roads;
-use crate::scene::verge::verge_land;
+use crate::scene::verge::{VergeLand, same_land, verge_land};
 use crate::scene::way::{gap_at, outer_axis, siding_at};
 use crate::scene::wayside::{cross_section, drawn_beside, lens_count, post_position, road_axes};
 use crate::scene::wayside_plan::{Control, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
@@ -519,19 +519,19 @@ fn beyond(c: &Course, p: &Placed) -> Option<[f64; 3]> {
     best
 }
 
-type Kept<T> = Mutex<Option<(u8, Arc<T>)>>;
-/// Kept with a course until the land is there. The mapped sidings are only known then.
-fn keep<T>(slot: &Kept<T>, land: u8, make: impl FnOnce() -> T) -> Arc<T> {
+/// The land of a course and that of its `Course::map`.
+type Lands = [Option<Arc<VergeLand>>; 2];
+type Kept<T> = Mutex<Option<(Lands, Arc<T>)>>;
+/// Kept with a course until other land is there. The mapped sidings are only known with the
+/// land, and those that are hidden differ from scene to scene.
+fn keep<T>(slot: &Kept<T>, land: Lands, make: impl FnOnce() -> T) -> Arc<T> {
     let mut slot = slot.lock().unwrap();
-    if let Some((_, known)) = slot.as_ref().filter(|(known, _)| *known == land) {
+    if let Some((_, known)) = slot.as_ref().filter(|(known, _)| known.iter().zip(&land).all(|(a, b)| same_land(a, b))) {
         return known.clone();
     }
     let made = Arc::new(make());
     *slot = Some((land, made.clone()));
     made
-}
-fn land(c: &Course) -> u8 {
-    verge_land(c).is_some_and(|l| l.joins.is_some()) as u8
 }
 #[derive(Default)]
 struct Yard(Kept<Vec<(String, Placed)>>);
@@ -543,7 +543,7 @@ struct Straight(RwLock<Vec<(f64, f64, u8)>>);
 
 /// The signals of the stations in the table whose roads belong to this line.
 fn yards(map: &Arc<Course>) -> Arc<Vec<(String, Placed)>> {
-    keep(&map.memo.get(Yard::default).0, land(map), || {
+    keep(&map.memo.get(Yard::default).0, [verge_land(map), None], || {
         let mut out = vec![];
         let mut posts: Option<Posts> = None;
         for st in &map.stations {
@@ -698,8 +698,7 @@ fn build(c: &Arc<Course>) -> Vec<Placed> {
     out
 }
 pub(crate) fn placed(c: &Arc<Course>) -> Arc<Vec<Placed>> {
-    let known = land(c) + 2 * land(&c.map());
-    keep(&c.memo.get(Sites::default).0, known, || {
+    keep(&c.memo.get(Sites::default).0, [verge_land(c), verge_land(&c.map())], || {
         let all = build(c);
         let ways = all.iter().filter_map(|p| p.straight.map(|way| (p.site.d, p.site.dir, way)));
         *c.memo.get(Straight::default).0.write().unwrap() = ways.collect();

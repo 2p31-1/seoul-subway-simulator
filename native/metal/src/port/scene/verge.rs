@@ -66,6 +66,30 @@ pub fn verge_land(c: &Course) -> Option<Arc<VergeLand>> {
 pub fn set_verge_land(c: &Course, land: VergeLand) {
     *c.memo.get(Slot::default).0.write().unwrap() = Some(Arc::new(land));
 }
+/// 같은 장면의 땅인가. 줄기의 선형은 장면이 바뀌어도 그대로이므로, 땅을 보고 셈한 기억은 그 땅을 함께 들고 이것으로 견준다.
+pub(crate) fn same_land(a: &Option<Arc<VergeLand>>, b: &Option<Arc<VergeLand>>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+        (None, None) => true,
+        _ => false,
+    }
+}
+/// 이음만 아는 땅.
+#[cfg(test)]
+pub(crate) fn land_of_joins(joins: impl Fn(&Course, i32, i32, f64) -> Vec<Join> + Send + Sync + 'static) -> VergeLand {
+    VergeLand {
+        planting_clear: Box::new(|_, _, _| true),
+        ground: None,
+        rail_pier_clear: None,
+        under: None,
+        water: None,
+        roof_at: None,
+        street: None,
+        yard: None,
+        joins: Some(Box::new(joins)),
+        bores: None,
+    }
+}
 
 // Distances are estimated fractions of each station interval. Side is relative to a
 // train in the order of the two names, never to the driver's choice of local/express

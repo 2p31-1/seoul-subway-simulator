@@ -2639,7 +2639,7 @@ pub struct Gap {
 }
 #[derive(Default)]
 struct Gaps(RwLock<Vec<Gap>>);
-/// For the sections built from now on.
+/// For the sections built from now on. 줄기에도 적히므로, 새 장면은 빈 목록으로 앞 장면의 것을 지우고 시작한다.
 pub fn flatten(c: &Course, list: Vec<Gap>) {
     if let Some(lane) = &c.track.lane {
         // 어느 방향에서 보아도 반대 선로가 +쪽이다.
@@ -2681,7 +2681,7 @@ pub(super) fn off_sidings(c: &Course, a: f64, z: f64, x: Axis) -> Vec<(f64, f64)
     }
     out
 }
-fn standing(c: &Course, side: f64, a: f64, z: f64) -> Vec<(f64, f64)> {
+pub(super) fn standing(c: &Course, side: f64, a: f64, z: f64) -> Vec<(f64, f64)> {
     let mut out = vec![(a, z)];
     for g in c.memo.get(Gaps::default).0.read().unwrap().iter().filter(|g| g.side == side) {
         let left = |(p, q): (f64, f64)| {

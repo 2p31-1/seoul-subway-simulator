@@ -13,7 +13,7 @@ use crate::scene::oryu_yard::oryu_axes;
 use crate::scene::stations::everline_yard::everline_axes;
 use crate::scene::tunnel_links::link_axes;
 use crate::scene::turnout::{platform_reach, rail_centre};
-use crate::scene::verge::verge_land;
+use crate::scene::verge::{VergeLand, same_land, verge_land};
 use crate::scene::way::depot_lead;
 use crate::scene::wayside::road_axes;
 use crate::scene::yard_joins::{Join, join_offset, joins_between};
@@ -175,7 +175,8 @@ fn find(c: &Course, a: f64, z: f64) -> Vec<Turnout> {
 const LENGTH: f64 = 500.;
 #[derive(Default)]
 struct Known {
-    land: bool,
+    /// 이음을 본 땅.
+    land: Option<Arc<VergeLand>>,
     parts: HashMap<i64, Arc<Vec<Turnout>>>,
 }
 #[derive(Default)]
@@ -187,10 +188,10 @@ pub fn turnouts_between(c: &Course, a: f64, z: f64) -> Vec<Turnout> {
     if !c.line.code.starts_with('K') || matches!(c.line.train.code.as_str(), "Kj" | "Kn" | "Kp") {
         return vec![];
     }
-    // The mapped sidings are only known once the land is there.
-    let land = verge_land(c).is_some_and(|l| l.joins.is_some());
+    // The mapped sidings are only known once the land is there, and each scene hides others.
+    let land = verge_land(c);
     let mut known = c.memo.peek(Cache::default).0.lock().unwrap();
-    if known.land != land {
+    if !same_land(&known.land, &land) {
         *known = Known { land, ..Known::default() };
     }
     let mut out = vec![];
@@ -201,4 +202,38 @@ pub fn turnouts_between(c: &Course, a: f64, z: f64) -> Vec<Turnout> {
         i += 1.;
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::verge::{land_of_joins, set_verge_land};
+    use crate::seoul::city;
+    use crate::seoul::network::{Database, make_departure};
+
+    /// 줄기의 선형에 다음 장면의 땅이 붙으면 분기기도 그 땅의 이음에서 다시 찾는다.
+    #[test]
+    fn the_turnouts_are_those_of_the_land_last_attached() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = make_departure(&data, "K1S", 0, 1., None, None, true);
+        let c = Course::new(&plan.line, 1., &tracks);
+        // 역에서 먼 땅 위에서, 다른 선로가 없는 쪽에서 본선에 드는 측선.
+        let free = |at: f64, side: f64| {
+            js::through(at - 10., at + 70., 2.).all(|d| {
+                !c.tunnel(d) && js::abs(c.nearest(d).d - d) > 500. && road_axes(&c, d, false).iter().all(|x| x * side < 0.1)
+            })
+        };
+        let from = c.stations.iter().find(|s| s.stop.name == "수원").unwrap().d;
+        let places = js::through(from, c.length - 200., 100.).flat_map(|at| [(at, 1.), (at, -1.)]);
+        let (at, side) = { places }.find(|(at, side)| free(*at, *side)).expect("한쪽이 빈 자리");
+        let points = vec![[at, 6. * side], [at + 30., 3. * side], [at + 46., 0.]];
+        let siding = Join { points, rise: [0.; 2], side, merges: true, meets: [true, false], wired: false, decks: vec![] };
+        let found = || turnouts_between(&c, at, at + 60.).iter().any(|t| t.side == side && (at + 38. ..at + 47.).contains(&t.toe));
+        set_verge_land(&c, land_of_joins(|_, _, _, _| vec![]));
+        assert!(!found());
+        set_verge_land(&c, land_of_joins(move |_, _, _, _| vec![siding.clone()]));
+        assert!(found(), "새 땅의 측선에 분기기가 없다");
+        set_verge_land(&c, land_of_joins(|_, _, _, _| vec![]));
+        assert!(!found(), "앞 장면의 분기기가 남았다");
+    }
 }

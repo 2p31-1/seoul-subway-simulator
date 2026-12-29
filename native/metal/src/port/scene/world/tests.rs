@@ -398,3 +398,36 @@ fn a_drag_and_the_arrows_turn_every_view_the_same_way() {
     assert!(places >= 8 && signs.contains(&1.) && signs.contains(&-1.), "{places} {signs:?}");
     assert!(bad.is_empty(), "{bad:#?}");
 }
+
+/// 탈선으로 쓰러진 울타리는 그 장면에서만 쓰러져 있다. 되돌리지 않고 새로 출발하면 줄기의 울타리도 다시 서 있다.
+#[test]
+fn a_new_scene_begins_with_its_fences_up() {
+    use super::RailWorld;
+    use super::stage::Stage;
+    use crate::scene::way::{Gap, flatten, standing};
+    use crate::simulation::{self, Simulation};
+    let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let ride = || {
+        let (plan, tracks) = departure(&db, "K1D", 0, 1., None, None);
+        let course = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
+        Simulation::new(course, Arc::new(plan), simulation::Mode::Drive).unwrap_or_else(|_| panic!("terminal"))
+    };
+    let (before, next) = (ride(), ride());
+    let c = &before.course;
+    let on = c.track.trunks.iter().find(|on| next.course.track.trunks.iter().any(|o| Arc::ptr_eq(&o.course, &on.course))).expect("함께 쓰는 줄기");
+    let d = (0..).map(|i| f64::from(i) * 100.).take_while(|d| *d < c.length).find(|d| on.weight(*d) == 1. && on.weight(d + 20.) == 1.).unwrap();
+    let (from, to) = (on.at(d), on.at(d + 20.));
+    let whole = || [1., -1.].into_iter().all(|side| standing(&on.course, side, from, to) == [(from, to)]);
+    let gap = Gap { side: 1., a: d, z: d + 20. };
+    flatten(c, vec![gap]);
+    assert!(!whole());
+    let mut stage = Stage::default();
+    let mut world = RailWorld::open(&next, &net, Mode::Cab, 16. / 9., &mut stage).unwrap();
+    assert!(whole(), "앞 장면에서 쓰러진 울타리가 남았다");
+    // 같은 장면에서는 되돌릴 때까지 쓰러져 있다.
+    world.run_down(vec![gap]);
+    assert!(!whole());
+    world.run_down(vec![]);
+    assert!(whole());
+}

@@ -293,6 +293,8 @@ impl RailWorld {
         let ((land, data, hills, power), blocks) = (ground?, blocks?);
         land.attach_verges();
         land.attach_to(&course);
+        // 탈선한 열차를 되돌리지 않고 떠났으면, 함께 쓰는 줄기에 그때 쓰러진 울타리가 적혀 있다.
+        flatten(&course, vec![]);
         let grounds = Grounds::new(&land, &kit, hills, power);
         let (floor, sky) = (grounds.clearance(), grounds.clone());
         let city = City::new(
