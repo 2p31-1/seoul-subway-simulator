@@ -10149,6 +10149,8 @@
 {"id": "l54-gyooe-ganeung", "route": "K1", "dir": 1, "station": "가능", "view": "free", "world": [5800.0, 72.0, -20440.0, 5822.0, 57.0, -20330.0], "fov": 55, "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "가능 승강장 옆에 교외선의 두 선로가 따로 된 고가로 이어지고 본선과 높이가 같아야 한다. 사진 26459. 셈한 자리, 그려 보지 않음"},
 {"id": "l54-gyooe-ganeung-front", "route": "K1", "dir": 1, "station": "가능", "view": "free", "world": [5790.0, 56.0, -20195.0, 5840.0, 56.0, -20232.0], "fov": 55, "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "가능의 정면이 교외선 고가의 바깥에 서고 1번 출구가 기둥 밑에 있어야 한다. 레일과 기둥이 정면을 뚫지 않아야 한다. 사진 31609. 셈한 자리, 그려 보지 않음"},
 {"id": "l54-gyooe-switch", "route": "K1", "dir": 1, "station": "가능", "view": "free", "world": [5795.0, 80.0, -20350.0, 5811.0, 57.0, -20385.0], "fov": 55, "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "교외선의 두 선로가 갈라지는 짧은 다리. 침목이 겹치지 않아야 한다. 셈한 자리, 그려 보지 않음"},
-{"id": "l54-decks-deokjeong", "route": "K1", "dir": 1, "station": "덕정", "view": "free", "world": [7340.0, 100.0, -31000.0, 7352.0, 83.0, -30925.0], "fov": 55, "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "덕정 대피선 밖의 측선 고가. 끊기거나 떠 있는 조각이 없어야 한다. 셈한 자리, 그려 보지 않음"}
+{"id": "l54-decks-deokjeong", "route": "K1", "dir": 1, "station": "덕정", "view": "free", "world": [7340.0, 100.0, -31000.0, 7352.0, 83.0, -30925.0], "fov": 55, "time": "12:00", "trains": false, "tags": ["map", "l54"], "note": "덕정 대피선 밖의 측선 고가. 끊기거나 떠 있는 조각이 없어야 한다. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-gauge-sinchang", "route": "K1S", "dir": 1, "station": "신창", "offset": -245, "view": "front", "time": "12:00", "tags": ["map", "l54"], "note": "신창 북쪽의 분기기에서 본선과 대피선 사이의 안쪽 레일이 곧고 궤간이 좁아지지 않는가. 셈한 자리, 그려 보지 않음"},
+{"id": "l54-gauge-onyang", "route": "K1S", "dir": 1, "station": "온양온천", "offset": -217, "view": "front", "time": "12:00", "tags": ["map", "l54"], "note": "온양온천 북쪽의 분기기에서 본선과 대피선 사이의 안쪽 레일이 곧고 궤간이 좁아지지 않는가. 셈한 자리, 그려 보지 않음"}
 ]
 }
