@@ -20,7 +20,7 @@ use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::material::{Mat, WEB_LOOK};
 use super::land::Yards;
-use super::off_tracks::tracks_about;
+use super::off_tracks::{ROOM, tracks_about};
 use super::other_lines::{along_within, other_roads};
 use super::siding_forks::{LEVEL, RAIL, level_beside};
 use crate::seoul::map::l1::{held_ends, held_road, near_refuge, open_roads};
@@ -591,6 +591,7 @@ pub fn with_joins(c: &Course, d: f64, rails: &mut Vec<f64>, left: &mut f64, righ
     // Line 1 has portals of their own over its mains. A siding of the mains hangs from those only.
     let parted = c.line.shared && open_roads(c, d).is_some();
     let under = rails.clone();
+    let mut lower = vec![];
     // 4호선의 기둥은 건넘선을 비켜 서고, 가까운 건넘선의 전선도 잡는다.
     for x in from_line_four(c, d) {
         let away = js::min_of(under.iter().map(|r| js::abs(x - r)));
@@ -605,13 +606,18 @@ pub fn with_joins(c: &Course, d: f64, rails: &mut Vec<f64>, left: &mut f64, righ
         if parted && !under.iter().any(|x| js::abs(x - own_road(c, &j, d)) < 0.1) {
             continue;
         }
-        // A siding that climbs away has wires at its own height.
-        if rise_at(c, &j, d).abs() > 0.4 {
-            continue;
-        }
         let x = join_offset(&j, d);
         // 다른 노선에 가까운 곳은 그 노선의 기둥이 잡는다.
         if far_road(c, &j, d).is_some_and(|[far, _]| js::abs(x - far) < 5.5) {
+            continue;
+        }
+        // A siding that climbs away has wires at its own height.
+        let up = js::abs(rise_at(c, &j, d));
+        if up > 0.4 {
+            // 기둥은 비킨다. 텅레일에서는 아직 본선과 한 선로다.
+            if !WEB_LOOK && up < OVERHEAD && js::abs(x - own_road(c, &j, d)) > 0.05 {
+                lower.push((x, j.side));
+            }
             continue;
         }
         if j.wired && (x - own_road(c, &j, d)).abs() > 1.5 {
@@ -623,6 +629,28 @@ pub fn with_joins(c: &Course, d: f64, rails: &mut Vec<f64>, left: &mut f64, righ
             *right = js::max(*right, x + 2.5);
         }
     }
+    // 전선을 잡지 않는 이음까지 문형을 넓힐 까닭은 없다. 가까운 것부터, 기둥이 걸릴 때만 옮긴다.
+    lower.sort_by(|p, q| (p.0 * p.1).total_cmp(&(q.0 * q.1)));
+    for (x, side) in lower {
+        let leg = if side < 0. { &mut *left } else { &mut *right };
+        *leg = leg_beside(rails, x, *leg, side);
+    }
+}
+/// 이보다 높거나 낮은 이음은 기둥의 위나 밑을 지난다. 열차의 높이에 여유를 더한 값이다.
+const OVERHEAD: f64 = 5.;
+/// `side` 쪽의 바깥 기둥 `leg`가, 전선을 받지 않고 지나는 이음 `x`를 비켜 설 자리. 이음과 문형의 선로 사이에 자리가 있으면 그
+/// 가운데이고, 없으면 이음의 바깥이다.
+fn leg_beside(rails: &[f64], x: f64, leg: f64, side: f64) -> f64 {
+    /// 열차 너비의 반과 받침의 반은 1.93 m다(catenary.rs의 `off_roads`).
+    const LEAST: f64 = 2.;
+    if js::abs(leg - x) >= ROOM {
+        return leg;
+    }
+    let inner = rails.iter().map(|r| (x - r) * side).filter(|t| *t > 0.05).fold(f64::INFINITY, js::min);
+    if (x - leg) * side > 0. && inner.is_finite() && inner >= 2. * LEAST {
+        return x - side * inner / 2.;
+    }
+    side * js::max(leg * side, x * side + 2.5)
 }
 /// Where walls and fences on one side make room for a join.
 pub fn join_openings(c: &Course, a: f64, z: f64, side: f64) -> Vec<[f64; 2]> {
@@ -979,6 +1007,66 @@ mod tests {
         assert_eq!(found(), [37.], "앞 장면의 이음이 남았다");
         assert_eq!(second.load(Ordering::Relaxed), asked);
         assert!(around(37.) && !around(31.));
+    }
+
+    /// 본선보다 2 m 낮은 이음의 옆에서도 기둥은 비켜 서고, 그 이음에 전선을 매달지는 않는다. 5 m 넘게 밑을 지나는 것은 비키지 않는다.
+    #[test]
+    fn masts_make_room_for_a_siding_that_runs_lower() {
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = make_departure(&data, "K1S", 0, 1., None, None, true);
+        let c = Course::new(&plan.line, 1., &tracks);
+        let at = c.stations.iter().find(|s| s.stop.name == "오산").unwrap().d + 1500.;
+        let roads = road_axes(&c, at, false);
+        for side in [-1., 1.] {
+            let own = outermost(roads.clone(), side);
+            // 본선에서 이음까지, 이음의 높이, 전과 뒤의 기둥이 본선에서 떨어진 거리.
+            for (away, rise, leg, stands) in [
+                (4.5, -2., 2.41, 2.25),
+                (4.5, 2., 2.41, 2.25),
+                (3.8, -2., 2.41, 6.3),
+                (7., -2., 2.41, 2.41),
+                (4.5, -6., 2.41, 2.41),
+                (4.5, 0., 2.41, 7.),
+            ] {
+                let x = own + side * away;
+                let find = move |_: &Course, _: i32, _: i32, _: f64| {
+                    let points = vec![[at - 40., x], [at, x], [at + 40., x]];
+                    vec![Join { points, rise: [rise; 2], side, merges: false, meets: [true; 2], wired: true, decks: vec![] }]
+                };
+                set_verge_land(&c, VergeLand {
+                    planting_clear: Box::new(|_, _, _| true),
+                    ground: None,
+                    rail_pier_clear: None,
+                    under: None,
+                    water: None,
+                    roof_at: None,
+                    street: None,
+                    yard: None,
+                    joins: Some(Box::new(find)),
+                    bores: None,
+                });
+                let far = own - side * 60.;
+                let (mut rails, mut left, mut right) = (roads.clone(), js::min(far, own + side * leg), js::max(far, own + side * leg));
+                with_joins(&c, at, &mut rails, &mut left, &mut right);
+                let mast = if side < 0. { left } else { right };
+                assert!(js::abs((mast - own) * side - stands) < 1e-6, "{side:+} {away} {rise}: {:.2}, {stands}이 아님", (mast - own) * side);
+                assert_eq!(rails.len() > roads.len(), rise == 0., "{side:+} {away} {rise}: 전선");
+            }
+        }
+    }
+    /// 낮은 이음 둘이 나란하면, 안쪽 것과 본선의 사이에 선 기둥은 바깥쪽 것을 비킬 까닭이 없다(천안 -628~-616 m의 두 거리).
+    #[test]
+    fn a_mast_stays_before_two_lower_sidings() {
+        let mut leg = 7.11;
+        for x in [9., 12.2] {
+            leg = leg_beside(&[0., 4.7], x, leg, 1.);
+        }
+        assert!(js::abs(leg - 6.85) < 1e-9, "{leg}");
+        assert!(js::abs(leg_beside(&[0., 4.7], 9., 9.3, 1.) - 11.5) < 1e-9);
+        assert!(js::abs(leg_beside(&[0., 4.7], -4.4, -2.41, -1.) + 2.2) < 1e-9);
     }
 
     /// 한 선로를 쓰다가 양쪽에서 갈라지면 분기기가 둘이고, 겹친 레일은 토막의 경계와 상관없이 같은 데서 빠진다.
