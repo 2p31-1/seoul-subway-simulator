@@ -446,6 +446,25 @@ fn the_express_roads_go_on_south_of_yeongdeungpo() {
     assert!(found.is_empty(), "{found:?}");
 }
 
+/// 수원의 북쪽에서 두 본선이 급행의 안쪽 선로와 갈라진 뒤에도 그 밑에 지도의 레일이 이어지는가. 급행의 여유에 가려져
+/// 간선열차가 레일 없는 자갈 위를 달렸다. 줄기가 그리지 않는 구간만 본다.
+#[test]
+fn the_mains_beside_the_express_north_of_suwon_keep_their_rails() {
+    let (c, ground) = land("K1S", 1.);
+    let st = c.stations.iter().find(|s| s.stop.code == "P155").unwrap();
+    let mut bare = vec![];
+    for (down, from) in [(true, -405.), (false, -565.)] {
+        for t in (0..60).map(|k| from + f64::from(k) * 5.).filter(|t| *t < -305.) {
+            let d = st.d + t * c.dir;
+            let p = c.place(d, suwon_main(&c, st, d, down).unwrap() * c.layout_sign(d), 0.);
+            if !ground.siding_drawn([p.x, p.z], [p.y - 0.7, p.y + 0.7], 0.8) {
+                bare.push(format!("하행 {down} {t:+.0} m"));
+            }
+        }
+    }
+    assert!(bare.is_empty(), "{}곳 {bare:?}", bare.len());
+}
+
 /// 수원의 북쪽에서 간선열차가 달리는 두 본선 밑에 레일이 그려져 있는가. 열차는 본선의 중심선을 따르고 레일은 줄기의
 /// 옆 선로와 지도의 측선이 나누어 그리므로, 어느 쪽도 그리지 않는 틈이 남을 수 있다.
 #[test]

@@ -28,7 +28,7 @@ use super::daebang_platforms::{beside_island, on_island};
 use super::hanyang_yard::{Overlay, hanyang_overlay};
 use super::loop_rows::{after_passing, close_row, loop_row};
 use super::stations::neighbour::neighbour_mapped;
-use super::wide_yards::{on_cheonan_island, on_suwon_island, on_suwon_siding, wide_row};
+use super::wide_yards::{on_cheonan_island, on_suwon_island, on_suwon_main, on_suwon_siding, wide_row};
 pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
@@ -1957,8 +1957,8 @@ impl SeoulLand {
         // 간선 승강장이 서는 선로와 수원 북쪽의 측선은 본선에 가까워도 남긴다.
         let (cx, cz) = ((x + u) / 2., (z + v) / 2.);
         let wide = if at_mainline_face(cx, cz) || on_suwon_siding(cx, cz) { 1. } else { 5. };
-        self.envelope.floor((x + u) / 2., (z + v) / 2., wide, js::hypot(&[dx, dz]), -js::atan2(dx, dz)) != f64::NEG_INFINITY
-            || loop_row(&self.course, [x, z, u, v])
+        let near = || self.envelope.floor((x + u) / 2., (z + v) / 2., wide, js::hypot(&[dx, dz]), -js::atan2(dx, dz)) != f64::NEG_INFINITY;
+        !on_suwon_main(&self.course, [x, z, u, v]) && near() || loop_row(&self.course, [x, z, u, v])
     }
     /// Sidings of one tile that run on into the player's formation.
     pub fn joins(&self, c: &Course, (i, j): Cell, near: f64) -> Vec<Join> {

@@ -408,6 +408,33 @@ pub fn on_suwon_siding(x: f64, z: f64) -> bool {
         js::hypot(&[a + t * dx - x, b + t * dz - z]) < 0.8
     })
 }
+/// 수원 북쪽에서 급행의 안쪽 선로와 갈라져 나란히 달리는 경부 본선의 조각인가. 둘은 4~5.8 m 떨어져 있어 보통의 여유로는 가려지는데, 줄기는
+/// 급행의 선로만 그려 간선열차 밑의 레일이 상행에서 220 m, 하행에서 50 m쯤 비었다.
+pub fn on_suwon_main(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
+    /// 본선의 하행과 상행이 지나는 점.
+    struct Mains([Vec<[f64; 2]>; 2]);
+    if WEB_LOOK || !c.line.shared {
+        return false;
+    }
+    let make = || {
+        let Some(st) = c.stations.iter().find(|st| st.stop.code == "P155") else { return Mains([vec![], vec![]]) };
+        let place = |t: f64, road: usize| {
+            let d = st.d + t * c.dir;
+            let p = c.place(d, mains_to_suwon(c, d)?[road] * c.layout_sign(d), 0.);
+            Some([p.x, p.z])
+        };
+        Mains([0, 1].map(|road| js::through(-640., -300., 10.).filter_map(|t| place(t, road)).collect()))
+    };
+    let on = |road: &[[f64; 2]], x: f64, z: f64| {
+        road.windows(2).any(|w| {
+            let ([a, b], [u, v]) = (w[0], w[1]);
+            let (dx, dz) = (u - a, v - b);
+            let t = clamp(((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz), 0., 1.);
+            js::hypot(&[a + t * dx - x, b + t * dz - z]) < 0.8
+        })
+    };
+    c.memo.peek(make).0.iter().any(|road| [0., 0.5, 1.].into_iter().all(|t| on(road, x + (u - x) * t, z + (v - z) * t)))
+}
 /// A mapped side track between the Line 1 roads, and whether it is one of the
 /// Gyeongbu roads. These stay and the rest give way to the modelled sidings.
 pub fn wide_row(c: &Course, row: [f64; 4]) -> Option<([f64; 4], bool)> {
@@ -458,7 +485,11 @@ fn four_row(c: &Course, row: [f64; 4], plan: &Four, at: &Spot) -> Option<([f64; 
         let [l, m, r] = [0, 1, 2].map(|n| between(|k| plan.mapped[k][n], plan.mapped.len(), u));
         if c.dir == 1. { [l, m, r] } else { [r, m, l] }
     };
-    let [_, across, _] = read(at.t);
+    // 반대쪽 본선은 배치의 자리에서 잰다. 지도의 간격은 승강장을 따라 4 m 넘게 바뀌는데 배치의 간격은 승강장 옆에서 한결같고, 땅에
+    // 놓을 때 지도의 자리로 옮겨진다(warp.rs). 지도의 간격과 섬의 간격을 그대로 쓰면 오산 북쪽에서 레일이 대피선을 달리는 열차에서
+    // 3.4 m까지 벗어났다.
+    let opposite = |d: f64, web: f64| if WEB_LOOK { web } else { gap_at(c, d) };
+    let across = opposite(at.d, read(at.t)[1]);
     if at.x > -2.6 && at.x < across + 2.6 {
         return (!middle).then_some((row, false));
     }
@@ -466,7 +497,7 @@ fn four_row(c: &Course, row: [f64; 4], plan: &Four, at: &Spot) -> Option<([f64; 
     let end = |x: f64, z: f64| {
         let Some(e) = locate(c, x, z) else { return [x, z] };
         let [l, m, r] = read(e.t);
-        let gap = 4.3 + 2. * plan.near;
+        let (m, gap) = (opposite(e.d, m), opposite(e.d, 4.3 + 2. * plan.near));
         // The loop itself goes exactly to its place, and roads beyond it keep
         // their distance from it.
         let (from, to) = if at.x < 0. { (-l, -own) } else { (m + r, gap + far) };
@@ -697,6 +728,40 @@ mod low_tests {
             }
         }
         assert!(seen >= 16, "{seen}");
+    }
+
+    /// 오산, 평택, 성환의 섬 너머 대피선은 옆 본선에서 지도의 거리와 승강장 옆의 거리 사이에 놓인다. 급행을 먼저 보내는 완행이
+    /// 그 거리로 달리므로(l1.rs의 `held_loops`), 벗어나면 열차가 레일 밖을 달린다.
+    #[test]
+    fn the_loops_beyond_the_islands_keep_beside_their_own_road() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let yards = crate::seoul::pack::yards();
+        let (mut seen, mut bad) = ([0; 2], vec![]);
+        for c in db.trunk("K1S") {
+            for st in c.stations.iter().filter(|st| matches!(&*st.stop.code, "P160" | "P165" | "P166")) {
+                let sides = four_of(&c, st).unwrap().sides(&c);
+                let close = |r: &[f64; 4]| js::hypot(&[r[0] - st.stop.x, r[1] - st.stop.y]) < 330.;
+                // 가운데 점의 역에서 잰 거리와, 가까운 본선에서 바깥으로 잰 거리.
+                let away = |r: [f64; 4]| {
+                    let at = locate(&c, (r[0] + r[2]) / 2., (r[1] + r[3]) / 2.).unwrap();
+                    (at.t, usize::from(at.x > 0.), if at.x > 0. { at.x - gap_at(&c, at.d) } else { -at.x })
+                };
+                for row in yards.values().flat_map(|r| r.iter()).copied().filter(close) {
+                    let (t, side, mapped) = away(row);
+                    if js::abs(t) > 200. || js::abs(mapped - sides[side]) > 1.6 {
+                        continue;
+                    }
+                    let drawn = away(wide_row(&c, row).unwrap().0).2;
+                    seen[side] += 1;
+                    if drawn < js::min(mapped, sides[side]) - 0.3 || drawn > js::max(mapped, sides[side]) + 0.3 {
+                        bad.push(format!("{} {} {t:+.0} m: 지도 {mapped:.2}, 섬 {:.2}, 그림 {drawn:.2}", c.dir, st.stop.name, sides[side]));
+                    }
+                }
+            }
+        }
+        println!("{seen:?}칸");
+        assert!(seen.iter().all(|n| *n > 100), "{seen:?}");
+        assert!(bad.is_empty(), "{}칸 {bad:#?}", bad.len());
     }
 
     /// 두정의 가운데 측선은 구내의 표가 끝나는 자리에서 끊기지 않고 두 끝의 분기기까지 이어진다.
