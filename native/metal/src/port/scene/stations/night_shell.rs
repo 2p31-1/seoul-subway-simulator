@@ -2,10 +2,11 @@
 //!
 //! 위에서 내려다본 높이표를 만들어 면마다 위가 트였는지 본다. 위를 보는 면은 제 자리가, 선 면은 바로
 //! 앞이 트여야 겉이다. 지붕 없는 승강장은 승강장의 등이 비추므로 사람 키 위까지 안으로 둔다.
+//! 한 장으로 이은 지붕과 벽은 안에서도 보이므로, 눈이 역보다 높이 오를 때만 밤하늘의 빛으로 옮겨 간다.
 //! 높이와 거리의 기준은 모두 추정이다.
 use crate::geom::Geometry;
 use crate::material::{Lighting, Mat, Surfaces};
-use crate::model::{Draw, Instance, Model, NightParts, Part, Shape, Topology};
+use crate::model::{Draw, Instance, Model, NightParts, Part, Rising, Shape, Topology};
 use crate::scene::geometry::{Batch, UNITS};
 use crate::scene::open_concrete::skyward;
 use crate::scene::open_station::Apron;
@@ -23,15 +24,26 @@ const FAR: f64 = 450.;
 const SAME: f64 = 0.008;
 /// 승강장 바닥에서 이 높이까지는 승강장의 등이 비춘다.
 const HEAD: f64 = 2.8;
+/// 한 장으로 이은 것은 승강장 바닥에서 이보다 높아야 지붕이다.
+const SHEET: f64 = 1.9;
 /// 이 아래에서 지붕 밑에 매달린 것은 겉이 아니다.
 const LOW_ROOF: f64 = 5.;
+/// 승강장에서 이보다 높은 벽은 지붕 밑이 아니라 역사의 벽이다.
+const ALOFT: f64 = 8.;
+/// 눈이 승강장에서 이만큼 높아질 때까지는 등만 비춘다. 선로 위의 대합실에 선 눈보다 높다.
+const HALL: f64 = 12.;
+/// 거기서 이만큼 더 오르면 지붕이 밤하늘의 빛만 받는다.
+const RISE: f64 = 10.;
+/// 지붕 없는 승강장은 더 천천히 어두워지고, 등의 몫이 이만큼 남는다.
+const DECK_RISE: f64 = 24.;
+const DECK_LAMPS: f64 = 0.35;
 /// 난간이 없는 쪽에서 승강장의 등이 닿는 거리.
 const BESIDE: f64 = 4.;
 /// 이보다 가는 것은 아래를 가리지 않는다.
 const THIN: f64 = 0.2;
 /// 한 그리기에서 따로 그리는 상자 면의 조합. 나머지는 그 일부만 겉으로 둔다.
-const KINDS: usize = 6;
-/// 비치는 지붕은 차례를 바꿀 수 없으므로, 안팎이 이보다 여러 번 갈리면 나누지 않는다.
+const KINDS: usize = 10;
+/// 비치는 지붕은 차례를 바꿀 수 없으므로, 안팎이 이보다 여러 번 갈리면 통째로 겉이거나 안이다.
 const TURNS: usize = 48;
 /// 겉의 넓이가 이보다 작은 그리기는 나누지 않는다.
 const LEAST: f64 = 2.;
@@ -119,12 +131,17 @@ struct Layers {
     next: Vec<f32>,
     /// 등이 비추는 승강장 바닥의 높이. 승강장이 아니면 NaN이다.
     deck: Vec<f32>,
+    /// 역 가운데의 승강장 높이.
+    floor: f64,
 }
 impl Layers {
     fn new(model: &Model, decks: &LitDecks) -> Option<Self> {
         let (mut low, mut high) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-        covers(model, |t| {
-            for p in t {
+        // 넓이만 재므로 삼각형마다가 아니라 정점마다 한 번씩만 본다.
+        covering(model, |g, m| {
+            for v in &g.vertices {
+                let p = v.position.map(f64::from);
+                let p = m.map_or(p, |m| placed(m, p));
                 for (k, v) in [p[0], p[2]].into_iter().enumerate() {
                     low[k] = low[k].min(v);
                     high[k] = high[k].max(v);
@@ -142,8 +159,9 @@ impl Layers {
         let step = STEP.max((w * h / CELLS).sqrt());
         let size = [w, h].map(|v| (v / step).ceil() as usize);
         let empty = || vec![f32::NEG_INFINITY; size[0] * size[1]];
-        let mut out = Self { from: low, step, size, top: empty(), next: empty(), deck: vec![f32::NAN; size[0] * size[1]] };
-        covers(model, |t| out.lay(t));
+        let mut out = Self { from: low, step, size, top: empty(), next: empty(), deck: vec![f32::NAN; size[0] * size[1]], floor: decks.middle[1] };
+        let mut found = vec![];
+        covers(model, |t| out.lay(t, &mut found));
         out.find_decks(decks);
         Some(out)
     }
@@ -180,10 +198,10 @@ impl Layers {
             }
         }
     }
-    fn lay(&mut self, t: [V; 3]) {
-        let mut found = vec![];
+    /// `found`는 삼각형마다 새로 마련하지 않으려고 돌려쓰는 자리다.
+    fn lay(&mut self, t: [V; 3], found: &mut Vec<(usize, f32)>) {
         self.under(t, |c, y| found.push((c, y as f32)));
-        for (c, y) in found {
+        for (c, y) in found.drain(..) {
             let (top, next) = (&mut self.top[c], &mut self.next[c]);
             if y > *top + SAME as f32 {
                 *next = *top;
@@ -240,17 +258,19 @@ impl Layers {
         let [x, z] = self.centre(c);
         Some((c, p[1] - (n[0] * (x - p[0]) + n[2] * (z - p[2])) / n[1]))
     }
-    /// 위를 보는 면의 한 점이 하늘을 보는가.
-    fn sees_up(&self, p: V, n: V, slack: f64) -> bool {
+    /// 위를 보는 면의 한 점이 하늘을 보는가. 승강장 위에서는 바닥에서 `head`보다 높아야 한다.
+    fn sees_up(&self, p: V, n: V, slack: f64, head: f64) -> bool {
         let Some((c, y)) = self.level(p, n) else { return true };
         if f64::from(self.top[c]) > y + slack {
             return false;
         }
-        self.deck([p[0], p[2]]).is_none_or(|floor| y >= floor + HEAD && self.roofed([p[0], p[2]], floor))
+        self.deck([p[0], p[2]]).is_none_or(|floor| y >= floor + head && self.roofed([p[0], p[2]], floor))
     }
-    /// 그 면 바로 밑에 다른 면이 있어 뒤쪽이 보이지 않는가.
-    fn lined(&self, p: V, n: V) -> bool {
-        self.level(p, n).is_some_and(|(c, y)| (y - 1.2..y - SAME * 1.5).contains(&f64::from(self.next[c])))
+    /// 지붕 없는 승강장의 바닥이나 옆면인가.
+    fn bare(&self, p: V) -> bool {
+        let at = [p[0], p[2]];
+        let floor = self.deck(at).filter(|floor| (floor - 1.6..floor + 0.3).contains(&p[1]));
+        floor.is_some_and(|floor| self.top(at) <= floor + 0.3 && !self.roofed(at, floor))
     }
     /// `n` 쪽을 보고 선 면의 한 점이 트인 곳을 보는가.
     fn sees_out(&self, p: V, n: V) -> bool {
@@ -262,7 +282,8 @@ impl Layers {
             Some(floor) if p[1] < floor + HEAD => false,
             Some(floor) => {
                 let hung = p[1] < floor + LOW_ROOF && p[1] < self.top(at(-0.3)) - 0.6;
-                free(near) && !hung && self.roofed(at(-0.3), floor)
+                // 역사의 높은 벽은 승강장이 그 밑을 지나도 처마 밑까지 겉이다.
+                (free(near) || p[1] >= floor + ALOFT && free(1.3)) && !hung && self.roofed(at(-0.3), floor)
             }
             // 처마 밑의 벽도 겉이다.
             None => free(near) || free(1.3),
@@ -271,6 +292,7 @@ impl Layers {
     /// 상자의 여섯 면 가운데 겉인 것. 면의 차례는 색인의 차례와 같다.
     fn box_faces(&self, m: &[V; 4], slack: f64) -> (u8, f64) {
         let (mut mask, mut below, mut shut, mut area) = (0_u8, 0_u8, false, 0_f64);
+        let foot = m[3][1] - (0..3).map(|k| m[k][1].abs() / 2.).sum::<f64>();
         for k in 0..6_usize {
             let (axis, way) = (k / 2, if k % 2 == 0 { 1. } else { -1. });
             let Some(n) = unit(m[axis].map(|v| v * way)) else { continue };
@@ -285,10 +307,11 @@ impl Layers {
                 for j in 0..b {
                     let (s, t) = ((i as f64 + 0.5) / a as f64 - 0.5, (j as f64 + 0.5) / b as f64 - 0.5);
                     let p: V = std::array::from_fn(|c| m[3][c] + m[axis][c] * way * 0.5 + u[c] * s + v[c] * t);
-                    seen += usize::from(if n[1] >= 0.3 { self.sees_up(p, n, slack) } else { self.sees_out(p, n) });
+                    seen += usize::from(if n[1] >= 0.3 { self.sees_up(p, n, slack, HEAD) } else { self.sees_out(p, n) });
                 }
             }
-            if enough(seen, a * b, n[1]) {
+            // 높은 벽은 앞의 낮은 건물에 묻힌 데가 많아도 나머지가 겉이다.
+            if enough(seen, a * b, if foot >= self.floor + ALOFT { 1. } else { n[1] }) {
                 mask |= 1_u8 << k;
                 area += length(u) * length(v);
             } else {
@@ -332,27 +355,16 @@ fn enough(seen: usize, all: usize, up: f64) -> bool {
     seen as f64 >= all as f64 * if up.abs() >= 0.3 { 0.4 } else { 0.6 }
 }
 
-/// 아래를 가리는 삼각형. 유리도 지붕이므로 센다.
-fn covers(model: &Model, mut each: impl FnMut([V; 3])) {
+/// 아래를 가리는 형상과 그것이 놓인 자리. 유리도 지붕이므로 센다.
+fn covering(model: &Model, mut each: impl FnMut(&Arc<Geometry>, Option<&[V; 4]>)) {
     for d in &model.draws {
         let near = d.range.is_none_or(|r| r.near == 0.);
         let Shape::Standard(g) = &d.shape else { continue };
         if !near || !plain(d) || g.later.is_some() || d.material == Mat::SHADOW {
             continue;
         }
-        let boxed = Arc::ptr_eq(g, &UNITS.unit_box);
-        let whole = |m: Option<&[V; 4]>, each: &mut dyn FnMut([V; 3])| {
-            for n in 0..corners(g) / 3 {
-                // 상자의 밑면은 세지 않는다. 세면 저 자신이 받치는 것으로 보인다.
-                let face = n / 2;
-                if boxed && m.and_then(|m| unit(m[face / 2])).is_some_and(|v| if face % 2 == 0 { v[1] < -0.3 } else { v[1] > 0.3 }) {
-                    continue;
-                }
-                each([0, 1, 2].map(|k| corner(g, 3 * n + k)).map(|p| m.map_or(p, |m| placed(m, p))));
-            }
-        };
         if d.instances.is_empty() {
-            whole(None, &mut each);
+            each(g, None);
             continue;
         }
         // 잘게 나뉜 모형은 지붕이 아니라 물건이다.
@@ -364,10 +376,24 @@ fn covers(model: &Model, mut each: impl FnMut([V; 3])) {
             let mut size: V = std::array::from_fn(|k| length(m[k]) * (high[k] - low[k]));
             size.sort_by(f64::total_cmp);
             if size[1] >= THIN {
-                whole(Some(&m), &mut each);
+                each(g, Some(&m));
             }
         }
     }
+}
+/// 그 삼각형들.
+fn covers(model: &Model, mut each: impl FnMut([V; 3])) {
+    covering(model, |g, m| {
+        let boxed = Arc::ptr_eq(g, &UNITS.unit_box);
+        for n in 0..corners(g) / 3 {
+            // 상자의 밑면은 세지 않는다. 세면 저 자신이 받치는 것으로 보인다.
+            let face = n / 2;
+            if boxed && m.and_then(|m| unit(m[face / 2])).is_some_and(|v| if face % 2 == 0 { v[1] < -0.3 } else { v[1] > 0.3 }) {
+                continue;
+            }
+            each([0, 1, 2].map(|k| corner(g, 3 * n + k)).map(|p| m.map_or(p, |m| placed(m, p))));
+        }
+    });
 }
 /// 제자리에 서서 늘 보이는 삼각형.
 fn plain(d: &Draw) -> bool {
@@ -446,32 +472,49 @@ fn part_instances(l: &Layers, d: &mut Draw, g: &Geometry, slack: f64) {
     d.instances = order.iter().map(|i| d.instances[*i]).collect();
     let masks: Vec<u8> = order.iter().map(|i| masks[*i]).collect();
     let [inside, outside] = runs(&masks, corners(g) as u32, boxed);
-    d.night = Some(Arc::new(NightParts { inside, outside, above: f64::NEG_INFINITY }));
+    d.night = Some(Arc::new(NightParts { inside, outside, rising: vec![], ordered: false }));
 }
 
-/// 한 장으로 이은 면은 양쪽에서 보인다. 뒤쪽이 역 안에서 보이는 것은 안으로 둔다. 비치는 지붕(`clear`)은
-/// 차례를 그대로 두고, 눈이 그 위에 있을 때만 나누게 한다.
-fn part_mesh(l: &Layers, d: &mut Draw, high: f64, slack: f64, clear: bool) {
+/// 한 장으로 이은 면이 받을 빛. 색인을 이 차례로 모은다.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Lit {
+    /// 늘 역의 등.
+    Lamps,
+    /// 역의 지붕과 벽.
+    Roof,
+    /// 눈이 `HALL`보다 높아도 밑에서 보일 수 있는 높은 지붕과 벽.
+    Tall,
+    /// 지붕 없는 승강장.
+    Deck,
+}
+
+/// 한 장으로 이은 면은 양쪽에서 보이므로, 하늘을 보는 것도 눈이 역보다 높이 올라야 밤하늘의 빛을 받는다.
+/// 비치는 지붕(`clear`)은 차례를 그대로 둔다.
+fn part_mesh(l: &Layers, d: &mut Draw, slack: f64, clear: bool) {
     let Shape::Standard(shape) = &mut d.shape else { return };
-    let Some(g) = Arc::get_mut(shape).filter(|g| g.groups.is_empty() && !g.indices.is_empty()) else { return };
+    if Arc::strong_count(shape) != 1 || shape.later.is_some() || !shape.groups.is_empty() || shape.indices.is_empty() {
+        return;
+    }
+    let g: &Geometry = shape;
     let tri = |n: usize| [0, 1, 2].map(|k| corner(g, 3 * n + k));
     let normal = |t: &[V; 3]| cross(minus(t[1], t[0]), minus(t[2], t[0]));
     let shares = |a: usize, b: usize| g.indices[3 * a..3 * a + 3].iter().filter(|i| g.indices[3 * b..3 * b + 3].contains(i)).count() >= 2;
     let count = g.indices.len() / 3;
-    // 같은 쪽이 이어지는 구간과 겉의 가장 높은 곳.
-    let mut stretches: Vec<(bool, [usize; 2])> = vec![];
+    let hall = l.floor + HALL;
+    // 같은 빛이 이어지는 구간과 겉의 가장 높은 곳.
+    let mut stretches: Vec<(Lit, [usize; 2])> = vec![];
     let mut crest = f64::NEG_INFINITY;
-    let (mut n, mut area) = (0, 0.);
+    let (mut n, mut area, mut whole) = (0, 0., 0.);
     while n < count {
         let first = tri(n);
         let mut faces = 1;
-        let mut outside = false;
+        let mut lit = Lit::Lamps;
         if let Some(up) = unit(normal(&first)) {
             // 네모의 두 삼각형은 함께 정해 비스듬한 금이 가지 않게 한다.
             if n + 1 < count && shares(n, n + 1) && unit(normal(&tri(n + 1))).is_some_and(|v| v[0] * up[0] + v[1] * up[1] + v[2] * up[2] > 0.9) {
                 faces = 2;
             }
-            let (mut seen, mut all, mut size) = (0, 0, 0.);
+            let (mut seen, mut bare, mut all, mut size) = (0, 0, 0, 0.);
             for t in (n..n + faces).map(tri) {
                 let across = normal(&t);
                 size += length(across) / 2.;
@@ -481,44 +524,70 @@ fn part_mesh(l: &Layers, d: &mut Draw, high: f64, slack: f64, clear: bool) {
                     let [u, v] = [i, j].map(|k| (k as f64 + 1. / 3.) / parts as f64);
                     let p: V = std::array::from_fn(|k| t[0][k] + u * (t[1][k] - t[0][k]) + v * (t[2][k] - t[0][k]));
                     all += 1;
-                    seen += usize::from(if up[1].abs() >= 0.3 {
-                        l.sees_up(p, across, slack) && (clear || p[1] < high || l.lined(p, across))
+                    if !clear && l.bare(p) {
+                        bare += 1;
+                    } else if up[1].abs() >= 0.3 {
+                        seen += usize::from(l.sees_up(p, across, slack, SHEET));
                     } else {
-                        !clear && l.sees_out(p, across) && l.sees_out(p, across.map(|v| -v))
-                    });
+                        seen += usize::from(l.sees_out(p, across) || l.sees_out(p, across.map(|v| -v)));
+                    }
                 }
             }
-            outside = enough(seen, all, up[1]);
-            if outside {
+            let peak = (n..n + faces).flat_map(tri).map(|p| p[1]).fold(f64::NEG_INFINITY, f64::max);
+            whole += size;
+            if enough(bare, all, 1.) {
+                lit = Lit::Deck;
+            } else if enough(seen, all, up[1]) {
+                lit = if clear || peak <= hall { Lit::Roof } else { Lit::Tall };
+                crest = crest.max(peak);
+            }
+            if lit != Lit::Lamps {
                 area += size;
-                crest = (n..n + faces).flat_map(tri).map(|p| p[1]).fold(crest, f64::max);
             }
         }
         let end = 3 * (n + faces);
         match stretches.last_mut() {
-            Some(last) if last.0 == outside => last.1[1] = end,
-            _ => stretches.push((outside, [3 * n, end])),
+            Some(last) if last.0 == lit => last.1[1] = end,
+            _ => stretches.push((lit, [3 * n, end])),
         }
         n += faces;
     }
     if area < LEAST {
         return;
     }
-    let of = |side: bool| stretches.iter().filter(move |s| s.0 == side).map(|s| s.1);
     let part = |[from, to]: [usize; 2]| Part { indices: [from as u32, to as u32], instances: [0, 1] };
-    let night = if clear {
+    let above = |parts: Vec<Part>, from: f64| Rising { parts, from, to: from + RISE, least: 0. };
+    if clear {
         if stretches.len() > TURNS {
-            return;
+            if area < whole / 2. {
+                return;
+            }
+            stretches = vec![(Lit::Roof, [0, 3 * count])];
         }
-        NightParts { inside: of(false).map(part).collect(), outside: of(true).map(part).collect(), above: crest }
-    } else {
-        let whole = g.indices.len();
-        let list: Vec<u32> = of(false).chain(of(true)).flat_map(|[from, to]| g.indices[from..to].iter().copied()).collect();
-        let first = of(false).map(|[from, to]| to - from).sum::<usize>();
-        g.indices = list;
-        let one = |from: usize, to: usize| if to > from { vec![part([from, to])] } else { vec![] };
-        NightParts { inside: one(0, first), outside: one(first, whole), above: f64::NEG_INFINITY }
-    };
+        let of = |lit: Lit| stretches.iter().filter(|s| s.0 == lit).map(|s| part(s.1)).collect::<Vec<_>>();
+        let night = NightParts { inside: of(Lit::Lamps), outside: vec![], rising: vec![above(of(Lit::Roof), crest.max(hall))], ordered: true };
+        d.night = Some(Arc::new(night));
+        return;
+    }
+    let mut night = NightParts { inside: vec![], outside: vec![], rising: vec![], ordered: false };
+    let mut list: Vec<u32> = Vec::with_capacity(g.indices.len());
+    for lit in [Lit::Lamps, Lit::Roof, Lit::Tall, Lit::Deck] {
+        let from = list.len();
+        stretches.iter().filter(|s| s.0 == lit).for_each(|(_, [a, z])| list.extend_from_slice(&g.indices[*a..*z]));
+        if list.len() == from {
+            continue;
+        }
+        let parts = vec![part([from, list.len()])];
+        match lit {
+            Lit::Lamps => night.inside = parts,
+            Lit::Roof => night.rising.push(above(parts, hall)),
+            Lit::Tall => night.rising.push(above(parts, crest)),
+            Lit::Deck => night.rising.push(Rising { parts, from: hall, to: hall + DECK_RISE, least: DECK_LAMPS }),
+        }
+    }
+    // 부딪는 모형(`solids::shells`)이 먼저 약한 참조를 남기므로 `Arc::get_mut`은 늘 없다고 한다. 강한 참조가
+    // 하나뿐이면 `make_mut`은 정점을 베끼지 않고 옮긴다.
+    Arc::make_mut(shape).indices = list;
     d.night = Some(Arc::new(night));
 }
 
@@ -540,7 +609,7 @@ pub fn part_night(model: &mut Model, kit: &Surfaces, decks: &LitDecks) {
         // 멀리서만 보이는 꼴은 가까운 꼴과 높이가 조금 다르다.
         let slack = if d.range.is_some_and(|r| r.near > 0.) { 0.3 } else { SAME };
         if d.instances.is_empty() {
-            part_mesh(&l, d, decks.middle[1] + 2., slack, m.transparent);
+            part_mesh(&l, d, slack, m.transparent);
         } else if let Shape::Standard(g) = &d.shape
             && g.later.is_none()
         {
@@ -555,6 +624,7 @@ mod tests {
     use super::*;
     use crate::material::Material;
     use crate::scene::geometry::P;
+    use crate::scene::solids::shells;
     use crate::scene::storefronts::testing::batch;
 
     /// 바닥이 1.1 m인 섬식 승강장. 지붕은 가운데 40 m에만 있다.
@@ -576,17 +646,17 @@ mod tests {
         let mut model = b.finish();
         part_night(&mut model, &kit, &decks);
         let d = &model.draws[0];
-        let NightParts { inside, outside, above } = &**d.night.as_ref().expect("갈리지 않음");
-        assert!(*above == f64::NEG_INFINITY);
+        let NightParts { inside, outside, rising, ordered } = &**d.night.as_ref().expect("갈리지 않음");
+        assert!(rising.is_empty() && !ordered);
         assert_eq!(inside[..], [part([0, 36], [0, 2]), part([18, 24], [2, 3])]);
         assert_eq!(outside[..], [part([0, 18], [2, 3]), part([24, 36], [2, 3])]);
         // 지붕이 맨 뒤로 갔다.
         assert!((f64::from(d.instances[2].columns[3][1]) - 5.).abs() < 1e-4);
     }
 
-    /// 두 겹으로 이은 지붕은 위의 겹만 겉이고, 한 겹은 밑에서도 보이므로 안이다.
+    /// 이은 지붕은 위의 겹만 눈의 높이를 따른다. 부딪는 모형을 먼저 만들어도 갈리고, 정점은 그대로다.
     #[test]
-    fn a_single_sheet_stays_with_the_lamps() {
+    fn a_sheet_darkens_as_the_eye_rises() {
         for lined in [true, false] {
             let b = batch();
             b.sweep(Mat::BASE, 480., 520., &[P(2., 5.14), P(10., 5.14)], 0xffffff_u32, 1., 3.2);
@@ -595,17 +665,29 @@ mod tests {
             }
             let (decks, kit) = (decks(&b), b.kit.clone());
             let mut model = b.finish();
+            let solid = shells(&model);
+            let Shape::Standard(g) = &model.draws[0].shape else { panic!("다른 형상") };
+            let (all, vertices) = (g.indices.len() as u32, g.vertices.as_ptr());
             part_night(&mut model, &kit, &decks);
+            assert!(!solid.is_empty());
             let d = &model.draws[0];
-            assert_eq!(d.night.is_some(), lined);
-            let (Some(night), Shape::Standard(g)) = (&d.night, &d.shape) else { continue };
-            let half = g.indices.len() as u32 / 2;
-            assert_eq!(night.outside[..], [part([half, 2 * half], [0, 1])]);
-            assert!(g.indices[half as usize..].iter().all(|i| (g.vertices[*i as usize].position[1] - 5.14).abs() < 1e-3));
+            let Shape::Standard(g) = &d.shape else { panic!("다른 형상") };
+            let night = d.night.as_ref().expect("갈리지 않음");
+            let first = if lined { all / 2 } else { 0 };
+            assert!(night.outside.is_empty() && night.inside.len() == usize::from(lined));
+            let [roof] = &night.rising[..] else { panic!("{:?}", night.rising) };
+            assert_eq!(roof.parts[..], [part([first, all], [0, 1])]);
+            assert!(g.indices[first as usize..].iter().all(|i| (g.vertices[*i as usize].position[1] - 5.14).abs() < 1e-3));
+            assert!(g.vertices.as_ptr() == vertices, "정점을 베꼈다");
+            // 승강장과 선로 위의 대합실에서는 그대로이고, 오르는 동안 끊기지 않는다.
+            assert!([1.1 + 1.7, 1.1 + 9., 5.2].iter().all(|eye| roof.lamps(*eye) == 1.));
+            assert!(roof.lamps(1.1 + 54.) == 0.);
+            let steps: Vec<f64> = (0..600).map(|k| roof.lamps(f64::from(k) * 0.1)).collect();
+            assert!(steps.windows(2).all(|s| s[0] >= s[1] && s[0] - s[1] < 0.02));
         }
     }
 
-    /// 비치는 지붕은 그리는 차례를 바꾸지 않고, 눈이 그 위로 올라가야 나뉜다.
+    /// 비치는 지붕은 그리는 차례를 바꾸지 않는다.
     #[test]
     fn a_clear_roof_keeps_its_order() {
         let b = batch();
@@ -623,9 +705,39 @@ mod tests {
         let Shape::Standard(after) = &d.shape else { panic!("다른 형상") };
         assert_eq!(old, after.indices);
         let (night, half) = (d.night.as_ref().expect("갈리지 않음"), old.len() as u32 / 2);
-        assert_eq!(night.outside[..], [part([0, half], [0, 1])]);
+        assert!(night.ordered && night.outside.is_empty() && night.rising.len() == 1);
+        assert_eq!(night.rising[0].parts[..], [part([0, half], [0, 1])]);
         assert_eq!(night.inside[..], [part([half, 2 * half], [0, 1])]);
-        assert!((night.above - 5.14).abs() < 1e-3);
+        assert!((night.rising[0].from - 1.1 - HALL).abs() < 1e-3);
+    }
+
+    /// 지붕 없는 승강장은 거기 선 눈에는 그대로이고, 멀리 높은 데서는 등의 몫이 줄지만 다 없어지지 않는다.
+    #[test]
+    fn a_bare_platform_dims_only_from_above() {
+        let b = batch();
+        b.sweep(Mat::BASE, 460., 500., &[P(2., 5.14), P(10., 5.14)], 0xffffff_u32, 1., 3.2);
+        b.sweep(Mat::BASE, 540., 580., &[P(2., 1.1), P(10., 1.1)], 0xffffff_u32, 1., 3.2);
+        let (decks, kit) = (decks(&b), b.kit.clone());
+        let mut model = b.finish();
+        part_night(&mut model, &kit, &decks);
+        let night = model.draws[0].night.as_ref().expect("갈리지 않음");
+        let [_, deck] = &night.rising[..] else { panic!("{:?}", night.rising) };
+        assert!(night.inside.is_empty() && deck.least == DECK_LAMPS);
+        assert!(deck.lamps(1.1 + 1.7) == 1. && (deck.lamps(1.1 + 102.) - DECK_LAMPS).abs() < 1e-9);
+    }
+
+    /// 승강장이 밑을 지나는 역사의 높은 벽도 처마 밑까지 겉이다.
+    #[test]
+    fn a_wall_high_over_a_platform_is_outside() {
+        let b = batch();
+        b.box_(Mat::BASE, 500., 6., 20., 8., 10., 40., 0xffffff_u32);
+        b.box_(Mat::BASE, 500., 6., 25., 9.6, 0.2, 41.6, 0xffffff_u32);
+        let decks = decks(&b);
+        let model = b.finish();
+        let l = Layers::new(&model, &decks).unwrap();
+        let wall = columns(&model.draws[0].instances[0]);
+        // 양옆과 앞뒤의 네 면.
+        assert_eq!(l.box_faces(&wall, SAME).0 & 0b11_0011, 0b11_0011);
     }
 
     /// 굴속의 역은 손대지 않는다.

@@ -25,7 +25,7 @@ use super::{
 };
 use glam::{DMat3, DMat4, DVec3, DVec4};
 use seoul_port::{
-    model::{Part, SceneSink},
+    model::{NightParts, Part, SceneSink},
     scene::{windscreen::Drops, world::{cabin::Cabin, floor_plane::FloorPlane}},
 };
 use std::{
@@ -203,6 +203,7 @@ struct Blank {
 }
 
 /// 그리기 하나에 필요한 모든 자리 번호. 유니폼 버퍼를 채운 뒤 한꺼번에 기록한다.
+#[derive(Clone)]
 struct Item {
     draw: u32,
     pipeline: usize,
@@ -226,6 +227,33 @@ impl Item {
         self.runs = shared(&self.runs, parts);
         (!self.runs.is_empty()).then_some(self)
     }
+}
+/// 역의 안과, 눈의 높이를 따르는 것을 등의 몫이 같은 무리로 묶는다. `shades`는 `rising`마다의 몫이다.
+/// 비치는 것은 색인의 차례를 지키고, 이어진 구간은 하나로 합쳐 그리기를 늘리지 않는다.
+fn lots(night: &NightParts, shades: &[u8]) -> Vec<(u8, Vec<Part>)> {
+    let rising = night.rising.iter().zip(shades).flat_map(|(r, shade)| r.parts.iter().map(move |p| (*shade, *p)));
+    let mut all: Vec<(u8, Part)> = night.inside.iter().map(|p| (scn::SHADES, *p)).chain(rising).collect();
+    if night.ordered {
+        all.sort_by_key(|p| p.1.indices[0]);
+    } else {
+        all.sort_by_key(|p| std::cmp::Reverse(p.0));
+    }
+    let mut out: Vec<(u8, Vec<Part>)> = vec![];
+    for (shade, part) in all {
+        let Some((_, parts)) = out.last_mut().filter(|l| l.0 == shade) else {
+            out.push((shade, vec![part]));
+            continue;
+        };
+        match parts.last_mut() {
+            Some(last) if last.instances == part.instances && last.indices[1] == part.indices[0] => last.indices[1] = part.indices[1],
+            _ => parts.push(part),
+        }
+    }
+    out
+}
+/// 눈의 높이. 보는 행렬은 돌리고 옮기기만 하므로 뒤집지 않고 셈한다.
+fn eye_height(view: &DMat4) -> f64 {
+    -view.y_axis.truncate().dot(view.w_axis.truncate())
 }
 /// 두 구간 목록이 함께 덮는 구간.
 fn shared(runs: &[[(u32, u32); 2]], parts: &[Part]) -> Vec<[(u32, u32); 2]> {
@@ -2105,26 +2133,43 @@ impl Renderer {
         })
     }
 
-    /// 받을 빛에 맞춘 항목. 지붕 없는 곳의 밤에, 등 밑에 다 들지 않은 차와 역만 안과 겉의 둘로 나눈다.
-    fn lit_items(&mut self, (c, open): (&mut Context, Option<&mut Outdoors>), arena: &mut Arena, materials: &mut Map<(usize, u32), u32>, class: u32, d: &scn::Draw, material: u32, side: Side) -> [Option<Item>; 2] {
-        match (open, d.outside) {
-            (Some(open), _) if !d.sheltered => [self.item(&mut open.sky, arena, materials, class, d, material, side), None],
-            (Some(open), _) if d.night.as_ref().is_some_and(|n| n.above == f64::NEG_INFINITY || c.view.inverse().w_axis.y > n.above) => {
-                let night = d.night.as_ref().unwrap();
-                let lit = self.item(c, arena, materials, class, d, material, side);
-                let sky = self.item(&mut open.sky, arena, materials, class, d, material, side);
-                [lit.and_then(|i| i.within(&night.inside)), sky.and_then(|i| i.within(&night.outside))]
+    /// 받을 빛에 맞춘 항목을 `items`에 더한다. 지붕 없는 곳의 밤에, 등 밑에 다 들지 않은 차와 역만 안과 겉으로 나눈다.
+    fn lit_items(&mut self, items: &mut Vec<Item>, (c, open): (&mut Context, Option<&mut Outdoors>), arena: &mut Arena, materials: &mut Map<(usize, u32), u32>, class: u32, d: &scn::Draw, material: u32, side: Side) {
+        match (open, d.outside, d.night.as_deref()) {
+            (Some(open), ..) if !d.sheltered => items.extend(self.item(&mut open.sky, arena, materials, class, d, material, side)),
+            (Some(open), _, Some(night)) => {
+                let eye = eye_height(&c.view);
+                let shades: Vec<u8> = night.rising.iter().map(|r| (r.lamps(eye) * f64::from(scn::SHADES)).round() as u8).collect();
+                if night.outside.is_empty() && shades.iter().all(|s| *s == scn::SHADES) {
+                    items.extend(self.item(c, arena, materials, class, d, material, side));
+                    return;
+                }
+                let mut made: Vec<(u8, Option<Item>)> = vec![];
+                for (shade, parts) in lots(night, &shades) {
+                    let at = made.iter().position(|m| m.0 == shade).unwrap_or_else(|| {
+                        let light = if shade < scn::SHADES { open.shaded(c, shade) } else { &mut *c };
+                        made.push((shade, self.item(light, arena, materials, class, d, material, side)));
+                        made.len() - 1
+                    });
+                    items.extend(made[at].1.clone().and_then(|i| i.within(&parts)));
+                }
+                if !night.outside.is_empty() {
+                    let sky = self.item(&mut open.sky, arena, materials, class, d, material, side);
+                    items.extend(sky.and_then(|i| i.within(&night.outside)));
+                }
             }
-            (Some(open), Some(first)) if d.shade < scn::SHADES => {
+            (Some(open), Some(first), _) if d.shade < scn::SHADES => {
                 let outside = self.item(open.shaded(c, d.shade), arena, materials, class, d, material, side);
                 if first == 0 {
-                    return [outside, None];
+                    items.extend(outside);
+                    return;
                 }
                 let count = self.geometry[&d.geometry].index.as_ref().map_or(0, |i| i.count);
                 let inside = self.item(c, arena, materials, class, d, material, side);
-                [inside.map(|i| i.over(count, count + first)), outside.map(|i| i.over(count + first, 2 * count))]
+                items.extend(inside.map(|i| i.over(count, count + first)));
+                items.extend(outside.map(|i| i.over(count + first, 2 * count)));
             }
-            _ => [self.item(c, arena, materials, class, d, material, side), None],
+            _ => items.extend(self.item(c, arena, materials, class, d, material, side)),
         }
     }
 
@@ -2561,7 +2606,7 @@ impl Renderer {
         let straight = self.straight(p);
         let (late, now): (Vec<_>, Vec<_>) = list.iter().partition(|l| straight.is_some() && self.falls(l.1));
         for (d, material, side) in now {
-            items.extend(self.lit_items((&mut c, open.as_mut()), arena, materials, class, d, *material, *side).into_iter().flatten());
+            self.lit_items(&mut items, (&mut c, open.as_mut()), arena, materials, class, d, *material, *side);
         }
         if let Some(straight) = straight.filter(|_| !late.is_empty()) {
             // 다음에 쓸 때 새 투영으로 다시 만든다.
@@ -2573,7 +2618,7 @@ impl Renderer {
                 c.numbers.clear();
             }
             for (d, material, side) in late {
-                items.extend(self.lit_items((&mut c, open.as_mut()), arena, materials, class, d, *material, *side).into_iter().flatten());
+                self.lit_items(&mut items, (&mut c, open.as_mut()), arena, materials, class, d, *material, *side);
             }
         }
         items
@@ -3518,6 +3563,7 @@ fn custom_discards(source: &Source, kind: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use seoul_port::model::Rising;
 
     /// 밤에 지붕 없는 곳의 것은 환경맵과 하늘빛만 다르게 받고, 원래의 값은 그대로다.
     #[test]
@@ -3594,6 +3640,27 @@ mod tests {
         let sum = |list: &[[(u32, u32); 2]]| list.iter().map(|[a, b]| (a.1 - a.0) * (b.1 - b.0)).sum::<u32>();
         assert_eq!(sum(&shared(&runs, &inside)) + sum(&shared(&runs, &outside)), sum(&runs));
         assert!(shared(&runs[..1], &outside).is_empty());
+    }
+
+    /// 눈이 낮으면 역 전체를 한 번에 그리고, 높으면 등의 몫이 같은 것끼리 묶는다. 비치는 것은 차례를 지킨다.
+    #[test]
+    fn what_the_eye_rises_above_keeps_its_place() {
+        let part = |from, to| Part { indices: [from, to], instances: [0, 1] };
+        let rising = |parts| Rising { parts, from: 10., to: 20., least: 0. };
+        let solid = NightParts { inside: vec![part(0, 30)], outside: vec![], rising: vec![rising(vec![part(30, 60)]), rising(vec![part(60, 90)])], ordered: false };
+        assert_eq!(lots(&solid, &[64, 64]), [(64, vec![part(0, 90)])]);
+        assert_eq!(lots(&solid, &[0, 64]), [(64, vec![part(0, 30), part(60, 90)]), (0, vec![part(30, 60)])]);
+        let clear = NightParts { inside: vec![part(6, 12), part(18, 24)], outside: vec![], rising: vec![rising(vec![part(0, 6), part(12, 18)])], ordered: true };
+        assert_eq!(lots(&clear, &[8]), [(8, vec![part(0, 6)]), (64, vec![part(6, 12)]), (8, vec![part(12, 18)]), (64, vec![part(18, 24)])]);
+    }
+
+    /// 보는 행렬에서 바로 셈한 눈의 높이는 뒤집어 얻은 것과 같다. 거울의 눈도 그렇다.
+    #[test]
+    fn the_height_of_the_eye_comes_from_its_view() {
+        let world = DMat4::from_translation(DVec3::new(120., 37.5, -80.)) * DMat4::from_rotation_y(0.7) * DMat4::from_rotation_x(-0.4);
+        assert!((eye_height(&world.inverse()) - 37.5).abs() < 1e-9);
+        let mirror = DMat4::from_scale(DVec3::new(1., -1., 1.));
+        assert!((eye_height(&(mirror * world).inverse()) + 37.5).abs() < 1e-9);
     }
 
     #[test]

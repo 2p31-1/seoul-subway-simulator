@@ -371,8 +371,27 @@ pub struct NightParts {
     pub inside: Vec<Part>,
     /// 밤하늘이 비추는 것.
     pub outside: Vec<Part>,
-    /// 눈이 이보다 높을 때만 나눈다. 비치는 지붕은 밑에서도 같은 면이 보인다.
-    pub above: f64,
+    /// 눈이 높이 오르면 밤하늘의 빛으로 옮겨 가는 것.
+    pub rising: Vec<Rising>,
+    /// 비치는 것이라 색인의 차례대로 그린다.
+    pub ordered: bool,
+}
+
+/// 밑에서도 같은 면이 보여, 눈의 높이로 받을 빛을 정하는 것. 눈이 `from`보다 낮으면 역의 등만 받고,
+/// `to`까지 오르는 동안 등의 몫이 `least`로 고르게 줄어든다.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rising {
+    pub parts: Vec<Part>,
+    pub from: f64,
+    pub to: f64,
+    pub least: f64,
+}
+impl Rising {
+    /// 눈의 높이가 `eye`일 때 역의 등을 받는 몫.
+    pub fn lamps(&self, eye: f64) -> f64 {
+        let t = ((eye - self.from) / (self.to - self.from)).clamp(0., 1.);
+        1. - (1. - self.least) * t * t * (3. - 2. * t)
+    }
 }
 
 pub trait SceneSink {
