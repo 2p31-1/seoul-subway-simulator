@@ -1,6 +1,7 @@
 //! 인천2호선의 장면에서 검암 둘레를 지나는 공항철도의 선로. 지도의 배경 선로를 공항철도의 기준 선형에 맞는 높이와 자리에 놓고,
 //! 그 밑에 네 선로를 함께 받치는 둑을 짓는다. 배경 선로를 따로 짓지 않으므로 레일과 전차선은 한 벌이다.
-//! 공항철도의 장면에서 인천2호선을 그리는 것은 crossing_line.rs다. 열차와 역은 여기서 그리지 않는다.
+//! 공항철도의 장면에서 인천2호선을 그리는 것은 crossing_line.rs다. 공항철도의 검암역은 인천2호선의 검암역에 함께 붙고
+//! (`crossing_line::station_beside`), 여기서는 둑과 전주가 그 자리를 비운다. 열차는 그리지 않는다.
 //!
 //! 둑의 비탈과 어깨의 폭은 추정이다. 땅의 메시는 돋우지 않는다. 32 m 칸이라 돋우면 옆의 길과 역 밑의 땅까지 함께 오른다.
 use super::ballast::shoulder_stone;
@@ -8,6 +9,7 @@ use super::geometry::Batch;
 use super::land::{Cell, SideTrack, Yards};
 use super::rail_ground::bank_surface;
 use super::sidetrack_support::{RAIL_TOP, joined};
+use super::turnout::platform_end;
 use super::wayside::road_axes;
 use super::yard_joins::{beside, on_course};
 use crate::course::Course;
@@ -61,6 +63,28 @@ pub fn on_line(c: &Course, x: f64, z: f64) -> Option<Spot<'_>> {
 }
 fn middle(o: &Course) -> Option<f64> {
     o.stations.iter().find(|s| s.stop.code == "A07").map(|s| s.d)
+}
+/// 검암의 둥근 지붕(stations/arex_geomam.rs)의 벽 밑 턱이 바깥 선로의 중심에서 나온 거리.
+const WALL: f64 = 3.5;
+/// 남쪽 대합실(stations/arex_hall_geomam.rs): 역의 가운데에서 앞뒤로 벽의 끝까지, 바깥 선로에서 차양의 끝까지.
+const HALL: [f64; 2] = [52., 17.1];
+/// 공항철도 검암역의 건물이 덮는 자리인가. 둥근 지붕과 남쪽 대합실이다. `room`은 더 비울 거리.
+pub fn in_station(c: &Course, x: f64, z: f64, room: f64) -> bool {
+    let [across, along] = AROUND;
+    if !(across[0]..across[1]).contains(&x) || !(along[0]..along[1]).contains(&z) {
+        return false;
+    }
+    let inside = || {
+        let o = airport(c)?;
+        let st = o.stations.iter().find(|s| s.stop.code == "A07")?;
+        let [d, q] = on_course(o, x, z)?;
+        let axes = || road_axes(o, st.d, false).into_iter().filter(|axis| axis.is_finite());
+        let (left, right) = (js::min_of(axes()), js::max_of(axes()));
+        let roof = d > platform_end(o, st, -1.) - room && d < platform_end(o, st, 1.) + room && q > left - WALL - room && q < right + WALL + room;
+        let hall = js::abs(d - st.d) < HALL[0] + room && q > left - HALL[1] - room && q < left;
+        Some(roof || hall)
+    };
+    inside().unwrap_or(false)
 }
 /// 이 자리를 지나는 공항철도의 노반 높이(`SideTrack::y`). 네 선로와 유치선은 한 노반에 있다고 본다(추정).
 pub fn bed(c: &Course, x: f64, z: f64) -> Option<f64> {
@@ -129,6 +153,12 @@ const GRAVEL: f64 = 3.32 - RAIL_TOP - UNDER;
 /// 비탈의 끝을 찾아 나가는 걸음과 한도.
 const REACH: f64 = 0.5;
 const WIDEST: f64 = 14.;
+/// 남쪽 대합실의 뒷벽은 바깥 선로에서 3.55 m에 있다. 그 앞에서는 비탈이 이만큼만 나가고 옹벽이 받친다.
+const BEHIND: f64 = 0.5;
+/// 승강장의 계단이 둑 속으로 내려가는 구간. 역의 가운데에서 앞뒤로 넉넉히 잡은 추정이다.
+const WELLS: f64 = 15.;
+/// 거기서 어깨에 남기는 윗면의 너비. 역의 바닥판(`lay_deck`)은 바깥 선로에서 2.3 m까지라 그 밑으로 조금 들어간다.
+const LIP: f64 = 0.6;
 /// 비탈의 끝을 땅속에 묻는 깊이.
 const SUNK: f64 = 0.3;
 /// 무늬를 재는 바탕. 좌표가 커서 무늬가 떨리지 않게 한다.
@@ -145,6 +175,8 @@ struct Section {
 /// 공항철도의 선로들을 함께 받치는 둑. 선로마다 옹벽을 세우면 그 사이가 도랑이 된다.
 pub struct Bank {
     course: Arc<Course>,
+    /// 검암역의 가운데.
+    middle: f64,
     first: f64,
     sections: Vec<Option<Section>>,
 }
@@ -195,8 +227,10 @@ impl Bank {
                 if soil(edges[side]) >= level {
                     return 0.;
                 }
+                // 거리의 왼쪽이 남쪽이다.
+                let widest = if side == 0 && js::abs(d - own) <= HALL[0] + STEP { BEHIND } else { WIDEST };
                 let mut run = 0.;
-                while run + REACH <= WIDEST {
+                while run + REACH <= widest {
                     let next = run + REACH;
                     let ([x, z], y) = (point(&course, d, edges[side] + out * next), level - next / RUN);
                     if !clear(x, z, y) {
@@ -228,7 +262,7 @@ impl Bank {
                 js::min(s.level - s.runs[side] / RUN, ground(x, z)) - SUNK
             });
         }
-        Some(Self { course, first, sections })
+        Some(Self { course, middle: own, first, sections })
     }
     /// 이 자리의 둑 윗면. 비탈과 둑 밖에는 없다.
     pub fn top(&self, c: &Course, x: f64, z: f64) -> Option<f64> {
@@ -265,8 +299,18 @@ impl Bank {
             };
             let (from, to) = (outline(s, d), outline(t, d + STEP));
             let (stone, tone) = shoulder_stone(&b.kit, 0x988b75);
-            for k in 0..7 {
-                let corners = [from[k], from[k + 1], to[k + 1], to[k]];
+            let mut strips: Vec<(usize, [Vector3; 4])> = (0..7).map(|k| (k, [from[k], from[k + 1], to[k + 1], to[k]])).collect();
+            if js::abs(d + STEP / 2. - self.middle) < WELLS {
+                // 계단이 지나는 데서는 윗면을 두 어깨에만 둔다. 그 사이는 역의 바닥판이 덮는다.
+                let (_, [a, b, c, e]) = strips.remove(3);
+                let inward = |p: Vector3, q: Vector3| {
+                    let part = LIP / p.distance_to(q);
+                    v3(mix(p.x, q.x, part), mix(p.y, q.y, part), mix(p.z, q.z, part))
+                };
+                strips.push((3, [a, inward(a, b), inward(e, c), e]));
+                strips.push((3, [inward(b, a), b, c, inward(c, e)]));
+            }
+            for (k, corners) in strips {
                 if js::max(corners[0].distance_to(corners[1]), corners[3].distance_to(corners[2])) < 0.01 {
                     continue;
                 }

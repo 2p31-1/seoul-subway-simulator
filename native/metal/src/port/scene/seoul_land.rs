@@ -1701,6 +1701,10 @@ impl SeoulLand {
             self.attach_roads(o);
             self.attach_one(o);
         }
+        // 밑을 지나는 공항철도의 검암역도 이 땅에 선다. 그 선로는 배경 선로로 그리므로 길과 선로는 붙이지 않는다.
+        if let Some(o) = airport(course) {
+            self.attach_one(o);
+        }
         // 그 밖의 옆 노선은 철망만 그린다(between_lines.rs). 철망은 이 땅의 길과 옆 선로를 비킨다.
         for o in lines_beside(course) {
             self.attach_roads(o);
@@ -2417,6 +2421,8 @@ impl SeoulLand {
         self.envelope.floor(x, z, 1.52, 1.52, 0.) == f64::NEG_INFINITY
             && self.sidings_clear(x, z, room)
             && !on_platform(&self.course, x, z)
+            // 공항철도 검암의 전차선은 역의 지붕에 매달린다.
+            && !airport_beside::in_station(&self.course, x, z, 0.4)
             && !on_island(&self.course, x, z)
             && !on_suwon_island(&self.course, x, z)
             && (WEB_LOOK || !on_cheonan_island(&self.course, x, z))
@@ -2878,6 +2884,7 @@ impl Land for SeoulLand {
             && !super::jichuk::over(&self.course, x, z, 0.3 * width)
             && (WEB_LOOK || !asan_viaduct::over(x, z, 0.3 * width))
             && !super::crossing_line::under(&self.course, x, z, 0.63 * width)
+            && !airport_beside::in_station(&self.course, x, z, 0.63 * width)
             // A trunk in front of an exit bars the way, and its crown hides the sign.
             && !super::subway_entrances::at_entrance(x, z, js::min(width * 0.25, 1.5))
             && !super::props::placing::taken(x, z, js::min(width * 0.25, 1.5))

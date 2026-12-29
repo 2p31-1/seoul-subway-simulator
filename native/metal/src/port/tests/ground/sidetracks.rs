@@ -1,10 +1,10 @@
 //! 지도의 측선이 땅에서 뜨지 않고 서로 이어지는지 본다. 자리와 모양은 그려지는
 //! 그대로 읽는다. 측선은 배경이고 열차가 다니지 않는다.
-use super::{FILES, land, lines};
+use super::{Built, FILES, land, lines};
 use seoul_port::course::Course;
 use seoul_port::material::{Mat, Material, Surfaces, mat};
 use seoul_port::model::Model;
-use seoul_port::scene::airport_beside::{airport, on_line};
+use seoul_port::scene::airport_beside::{airport, in_station, on_line};
 use seoul_port::scene::daebang::underpass_roof;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::{Land, SideTrack, Surface};
@@ -1780,6 +1780,8 @@ fn masts_keep_off_the_moved_airport_line() {
             tracks.extend(land.background_tracks(cell));
         }
         masts.retain(|m| on_line(&c, m[0], m[2]).is_some());
+        // 역 안의 전차선은 지붕에 매달리므로 승강장과 대합실에는 서지 않는다.
+        bad.extend(masts.iter().filter(|m| in_station(&c, m[0], m[2], 0.)).map(|m| format!("{dir:+} 역 안의 전주 {:.1} {:.1}", m[0], m[2])));
         for [x, _, z] in &masts {
             let off = |t: &SideTrack| {
                 let (dx, dz) = (t.u - t.x, t.v - t.z);
@@ -1821,4 +1823,96 @@ fn the_stairs_of_geomam_end_in_the_hall_over_the_street() {
             assert!((4.7..9.).contains(&room), "{dir} {t:+}: 대합실 밑의 높이 {room:.2}");
         }
     }
+}
+
+/// 검암의 두 역은 상대 노선의 장면에도 제 선형의 자리와 높이에 한 벌씩만 있고, 어느 선로의 열차 자리에도 들지 않는다.
+#[test]
+fn each_scene_of_geomam_has_the_other_station_once() {
+    use seoul_port::scene::station::Station;
+    // 레일에서 잰 열차 몸체의 밑과 위, 그리고 반너비에서 봐주는 몫. 모두 clearance.rs와 같다(0.02를 더하고 0.06까지 봐준다).
+    const BODY: std::ops::Range<f64> = 0.42..3.9;
+    const SPARE: f64 = 0.04;
+    let kit = Surfaces::open();
+    kit.set("Seoul foliage", Material::standard());
+    let stop = |c: &Course, code: &str| c.stations.iter().find(|s| s.stop.code == code).unwrap().clone();
+    let build = |c: &Arc<Course>, code: &str| Built::new(&Station::new(c, &kit, &stop(c, code), &FILES.net).model);
+    // 두 선로의 가운데를 지나는 면의 높이: 바닥판과 지붕.
+    let heights = |model: &Built, c: &Course, d: f64| {
+        let axis = gap_at(c, d) / 2.;
+        let cuts = model.at(c, d);
+        let over = cuts.iter().filter(|[a, b]| a[0] <= axis && axis < b[0]);
+        let mut out: Vec<f64> = over.map(|[a, b]| a[1] + (b[1] - a[1]) * (axis - a[0]) / (b[0] - a[0])).filter(|y| (-1.5..-0.3).contains(y) || *y > 4.).collect();
+        out.sort_by(f64::total_cmp);
+        out
+    };
+    let mut failed = vec![];
+    for (key, code, there) in [("Ke", "A07", "I207"), ("Kb", "I207", "A07")] {
+        for dir in [1., -1.] {
+            let (c, _land) = land(key, dir);
+            let trunk = c.track.lane.as_ref().map_or(&c, |lane| &lane.course);
+            let (o, st) = seoul_port::scene::crossing_line::station_beside(trunk, code).expect("상대 역이 없다");
+            let (scene, alone) = (build(&c, code), build(o, there));
+            for t in [-31.3, -11.3, 13.7, 33.7] {
+                let (found, own) = (heights(&scene, o, st.d + t), heights(&alone, o, st.d + t));
+                if own.is_empty() || found.len() != own.len() || found.iter().zip(&own).any(|(a, b)| (a - b).abs() > 0.02) {
+                    failed.push(format!("{key} {dir:+} {there} {t:+}: {found:.2?}, 제 장면 {own:.2?}"));
+                }
+            }
+            // 두 노선의 선로마다, 두 역의 둘레에서.
+            for (line, at) in [(trunk, stop(trunk, code).d), (o, st.d)] {
+                for t in (-20..=20).map(|k| f64::from(k) * 9.7) {
+                    let cuts = scene.at(line, at + t);
+                    let half = line.line.train.width / 2. - SPARE;
+                    for axis in road_axes(line, at + t, false) {
+                        let inside = |[a, b]: &[[f64; 2]; 2]| {
+                            let count = ((b[0] - a[0]).hypot(b[1] - a[1]) / 0.2).ceil().max(1.) as usize;
+                            (0..=count).map(|i| i as f64 / count as f64).any(|k| {
+                                let (x, y) = (a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k);
+                                (x - axis).abs() < half && BODY.contains(&y)
+                            })
+                        };
+                        if let Some(cut) = cuts.iter().find(|cut| inside(cut)) {
+                            failed.push(format!("{key} {dir:+} {} {t:+.0} 선로 {axis:.1}: {cut:.2?}", line.line.code));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{} {:#?}", failed.len(), &failed[..failed.len().min(40)]);
+}
+
+/// 인천2호선 장면에서 공항철도의 둑은 검암역의 남쪽 대합실로 들지 않고, 승강장의 계단을 막지 않는다.
+#[test]
+fn the_airport_bank_leaves_room_for_geomam() {
+    let kit: Arc<Surfaces> = Surfaces::open();
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, land) = land("Kb", dir);
+        let o = airport(&c).expect("공항철도의 선형이 없다");
+        let own = o.stations.iter().find(|s| s.stop.code == "A07").unwrap().d;
+        let mut ground = vec![];
+        for cell in (-109..=-106).flat_map(|i| (-3..=-1).map(move |j| (i, j))) {
+            let b = Batch::new(&c, &kit, "");
+            land.sidetracks(&b, cell);
+            ground.push(Built::new(&b.finish()));
+        }
+        for t in (-10..=10).map(|k| f64::from(k) * 5. + 0.7) {
+            let d = own + t;
+            let axes = road_axes(o, d, false);
+            let (low, high) = (axes.iter().copied().fold(f64::INFINITY, f64::min), axes.iter().copied().fold(f64::NEG_INFINITY, f64::max));
+            let cuts: Vec<_> = ground.iter().flat_map(|g| g.at(o, d)).collect();
+            // 대합실의 뒷벽은 바깥 선로에서 3.55 m, 유리면은 거기서 8.3 m다.
+            if let Some(cut) = cuts.iter().find(|[a, b]| b[0] > low - 11.8 && a[0] < low - 3.5) {
+                failed.push(format!("{dir:+} 대합실 {t:+}: {cut:.2?}"));
+            }
+            // 두 섬의 가운데. 계단은 앞뒤로 7 m다.
+            for x in [low / 2., (gap_at(o, d) + high) / 2.] {
+                if let Some(cut) = cuts.iter().find(|[a, b]| t.abs() < 8. && a[0] < x + 1. && b[0] > x - 1.) {
+                    failed.push(format!("{dir:+} 계단 {t:+} {x:.1}: {cut:.2?}"));
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
 }

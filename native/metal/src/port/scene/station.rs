@@ -657,7 +657,8 @@ impl Station {
         };
         // The platforms of the lines beside this one, the same from either.
         if !part {
-            for (c, st) in partners(c, &st.stop.name) {
+            let crossing = super::crossing_line::station_beside(c, &st.stop.code);
+            for (c, st) in partners(c, &st.stop.name).into_iter().chain(crossing) {
                 let other = Self::build(c, kit, st, net, None, true);
                 let rows = other.rows.into_iter().flat_map(|r| r.leaves).map(|l| l.model);
                 if let Some(all) = &mut *core.batch.fittings.borrow_mut() {
