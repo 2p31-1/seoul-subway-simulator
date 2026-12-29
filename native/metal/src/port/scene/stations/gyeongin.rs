@@ -1503,20 +1503,43 @@ struct Over<'a> {
     flights: &'a [(f64, f64)],
 }
 /// 대합실이 없는 쪽 끝 벽의 문 안. 빈 건물이 들여다보이지 않게 벽과 천장으로 막은 방이고, 걷는 사람은 안쪽
-/// 벽에서 거리로 나간다. 안의 모양을 본 사진이 없어 `build_shaft`의 방처럼 꾸민다. `into`는 건물 안쪽이다.
+/// 벽에서 거리로 나간다. 방의 크기는 추정이라 `build_shaft`의 방처럼 꾸미고, 벽과 바닥만 `far_finish`를 따른다.
+/// `into`는 건물 안쪽이다.
 fn far_lobby(b: &Batch, at: f64, into: f64, deep: f64, [l, r]: [f64; 2]) {
+    let plain = (Mat::BASE, 2.4, 0xd8d6cf, Mat::CEMENT, 0xb5b3ad);
+    let code = &b.course.line.code;
+    let id = &b.course.nearest(at).stop.code;
+    let (side, pitch, wall, stone, floor) = far_finish(id).map_or(plain, |(clad, wall, floor)| {
+        (clad.material(), clad.pitch(), wall, super::floor_hue::hall_stone(code, id, false).0, super::rail_halls::cool_stone(floor))
+    });
     let (y, high) = (SLAB + 1.16, SLAB + 1.16 + DOOR_HEAD);
     let end = at + into * deep;
     let [a, z] = span(at - into * 0.2, end);
-    b.sweep(Mat::CEMENT, a, z, &[P(l, y + 0.004), P(r, y + 0.004)], 0xb5b3ad, 2.4, 3.2);
+    b.sweep(stone, a, z, &[P(l, y + 0.004), P(r, y + 0.004)], floor, 2.4, 3.2);
     b.sweep(Mat::BASE, a, z, &[P(l, high), P(r, high)], 0xe2e1dc, 2.4, 3.2);
     for x in [l, r] {
-        b.sweep(Mat::BASE, a, z, &[P(x, y), P3(x, high, 0.8)], 0xd8d6cf, 2.4, 3.2);
+        b.sweep(side, a, z, &[P(x, y), P3(x, high, 0.8)], wall, pitch, 3.2);
         b.box_(Mat::STEEL, at, x, y + DOOR_HEAD / 2., 0.08, DOOR_HEAD, 0.2, 0xb9bdbe);
     }
     b.box_(Mat::STEEL, at, (l + r) / 2., high, r - l + 0.08, 0.08, 0.2, 0xb9bdbe);
-    b.quad(Mat::BASE, b.coord(end, l, y), b.coord(end, r, y), b.coord(end, r, high), b.coord(end, l, high), 0xd8d6cf, 2.4);
+    b.quad(side, b.coord(end, l, y), b.coord(end, r, y), b.coord(end, r, high), b.coord(end, l, high), wall, pitch);
     b.box_(Mat::LAMP, at + into * deep / 2., (l + r) / 2., high - 0.03, 1.2, 0.03, 0.2, TUBE);
+}
+/// 계단 위를 사진으로 본 역에서 그 방의 벽 마감과 벽, 바닥의 색. 네 역 모두 계단이 대합실로 바로 트여 있어
+/// 대합실의 마감이 계단 머리까지 이어진다. 색은 concourse.json의 값이다.
+fn far_finish(id: &str) -> Option<(platform_finish::Wall, u32, u32)> {
+    use platform_finish::Wall::{Panel, Square};
+    Some(match id {
+        // 흰 판벽과 밝은 바닥 (31246, 18873).
+        "100-2" => (Panel, 0xe8e8e4, 0xcdc5b6),
+        // 흰 판벽과 밝은 회색 돌 (31240, 26096).
+        "100-3" => (Panel, 0xe6e7e5, 0xb6b5b1),
+        // 베이지색 네모 타일과 갈색 도는 회색 돌 (30900, 35864).
+        "146" => (Square, 0xd2c3b0, 0x978c83),
+        // 회색 판벽과 짙은 회색 돌. 사진(31693)의 계단 둘레는 유리벽이라 벽은 대합실의 색을 따른 추정이다.
+        "P147" => (Panel, 0xcfd2d1, 0x9a938c),
+        _ => return None,
+    })
 }
 /// 거리로 난 벽을 지도의 출구에 맞춘 자리.
 struct Gate {
@@ -3190,6 +3213,21 @@ mod tests {
         }
         assert_eq!(clear_of(&posts, 4.), 4.);
         assert_eq!(clear_of(&[], 4.), 4.);
+    }
+
+    /// 반대쪽 끝 방의 벽과 바닥은 같은 역의 대합실과 같은 색이다. 대합실의 색을 고치면 여기도 고친다.
+    #[test]
+    fn the_far_lobbies_match_their_halls() {
+        let rows: Vec<serde_json::Value> = serde_json::from_str(include_str!("../../data/concourse.json")).unwrap();
+        for id in ["100-2", "100-3", "146", "P147"] {
+            let (_, wall, floor) = far_finish(id).unwrap();
+            let own = |row: &&serde_json::Value| row["route"] == "K1" && row["ids"].as_array().unwrap().iter().any(|v| v == id);
+            let row = rows.iter().find(own).unwrap();
+            assert_eq!(row["wall"], format!("#{wall:06x}"), "{id}");
+            assert_eq!(row["floor"], format!("#{floor:06x}"), "{id}");
+        }
+        // 사진으로 보지 않은 역은 그대로 둔다.
+        assert!(far_finish("101").is_none());
     }
 
     /// 오산의 서쪽 벽과 문 칸이 두 방향에서 지도의 2번 출구 앞, 같은 땅 위에 선다.
