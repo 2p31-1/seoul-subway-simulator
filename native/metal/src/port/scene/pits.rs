@@ -6,6 +6,7 @@ use super::gyeongin_station::gyeongin_aprons;
 use super::gyeongwon_station::gyeongwon_access;
 use super::lane_station::on_map;
 use super::open_station::{stair_wells, well_centre};
+use super::other_lines::partners;
 use super::platform_access::{STAIR_HALF, UNDERPASS_DROP, stairs_way};
 use super::split_side::split_aprons;
 use super::stations::bridge_hall::under_hall;
@@ -119,6 +120,22 @@ pub fn platforms(c: &Course, st: &Platform) -> Vec<[f64; 2]> {
     }
 }
 
+/// 계단이 지나는 구멍. 승강장마다 하나씩이다.
+fn well_pits(c: &Course, st: &Platform, spans: &[[f64; 2]]) -> Vec<Pit> {
+    let f = c.line.train.floor - 0.026;
+    // The foot of the stairs needs a little more.
+    let back = if stairs_way(c, st) < 0. { 0.2 } else { 0. };
+    let mut out = vec![];
+    for well in stair_wells(c, st) {
+        for &[left, right] in spans {
+            let x = well.x.unwrap_or_else(|| well_centre(c, st, left, right));
+            let half = js::max(well.half, STAIR_HALF);
+            out.push(Pit::new(c, [well.d - well.run - back, well.d + well.run + 0.2 - back], [x - half, x + half], f - UNDERPASS_DROP - 0.2, f64::INFINITY));
+        }
+    }
+    out
+}
+
 /// The holes of all stations where the land is higher than the foot of the
 /// stairs down.
 pub fn pits(c: &Arc<Course>, ground: impl Fn(f64, f64) -> f64) -> Vec<Pit> {
@@ -128,21 +145,19 @@ pub fn pits(c: &Arc<Course>, ground: impl Fn(f64, f64) -> f64) -> Vec<Pit> {
         // stairs are those of the model, which stands on Line 1.
         let stand = if &*st.stop.code == "119" { on_map(c, st) } else { None };
         let (c, st) = stand.as_ref().map_or((&**c, st), |stand| (&*stand.home.course, &stand.st));
+        // 광운대는 1호선과 망우선의 모형을 어느 장면에서나 함께 짓는다(other_lines.rs의 `PARTNERS`). 옆 노선의 계단도
+        // 땅 밑으로 내려가므로 그 자리도 판다. 옆 노선의 대합실 방은 그리지 않으므로 계단만이다.
+        if &*st.stop.code == "119" {
+            for (beside, at) in partners(c, &st.stop.name) {
+                out.append(&mut well_pits(beside, at, &platforms(beside, at)));
+            }
+        }
         let f = c.line.train.floor - 0.026;
-        let wells = stair_wells(c, st);
-        if wells.is_empty() {
+        if stair_wells(c, st).is_empty() {
             continue;
         }
         let spans = platforms(c, st);
-        // The foot of the stairs needs a little more.
-        let back = if stairs_way(c, st) < 0. { 0.2 } else { 0. };
-        for well in &wells {
-            for &[left, right] in &spans {
-                let x = well.x.unwrap_or_else(|| well_centre(c, st, left, right));
-                let half = js::max(well.half, STAIR_HALF);
-                out.push(Pit::new(c, [well.d - well.run - back, well.d + well.run + 0.2 - back], [x - half, x + half], f - UNDERPASS_DROP - 0.2, f64::INFINITY));
-            }
-        }
+        out.append(&mut well_pits(c, st, &spans));
         // As `open_station` plans it.
         let access = gyeongwon_access(c, st).unwrap_or_else(|| platform_access(c, st));
         if sangbong(&c.line.code, &st.stop.code) || access != st.d && c.line.code != "Kh" {
