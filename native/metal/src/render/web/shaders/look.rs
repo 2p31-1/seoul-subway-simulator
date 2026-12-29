@@ -705,6 +705,9 @@ const VEIL: f64 = 0.08;
 const CEILING: f64 = 0.6;
 /// 비친 등이 천장보다 밝은 만큼. 실제로는 훨씬 밝지만 유리에 흰 막대가 뜨지 않게 낮춘다.
 const TUBE: f64 = 1.0;
+/// 운전실의 옆 유리에 비치는 맞은편 창과, 앞쪽(앞유리, 검은 틀, 운전대, 밝은 기둥)의 밝기. 벽에 견준 값이고 추정이다.
+const DARK_PANE: f64 = 0.15;
+const FRONT: f64 = 0.25;
 
 /// 좌석 끝의 반투명 아크릴(`geometry::FROST`). 점무늬 유리와 달리 고르게 흐리고 정점의 색을 쓴다.
 /// 뒤의 좌석 색이 옅게 비친다. 객실 등이 꺼지면 함께 어두워진다.
@@ -748,6 +751,32 @@ fn frost(text: &Arc<str>) -> String {
     diffuseColor.a+=veil*(1.0-diffuseColor.a);
   }}
   if(windscreen&&outside>.5) {{"
+        ),
+    );
+    // 운전실과 객실 사이에는 벽이 있다. 등을 켜면 옆 유리에 객실의 등과 좌석이 아니라 운전실의 벽과 천장, 등이 비친다.
+    // 세기는 앞유리와 같다. 등을 끈 때와 낮에는(railCab.z가 0) 전과 같고, 객실의 창은 railCab.y의 뒤에 있어 그대로다.
+    let text = swap(
+        &text,
+        "    outgoingLight+=room*.55+vec3(.021,.028,.03)*second;",
+        &format!(
+            "    vec3 seen=room*.55+vec3(.021,.028,.03)*second;
+    if(vCar.z<railCab.y&&railCab.z>.02){{
+      float end=(r.z>0.0?railCab.y-vCar.z:vCar.z+railSize.z-.2)/max(.01,abs(r.z));
+      float wall=(railSize.x-.12-sign(r.x)*vCar.x)/max(.01,abs(r.x));
+      float roof=(2.12-vHeight)/max(.01,r.y);
+      vec3 hit=vec3(vCar.x,vHeight,vCar.z)+min(end,min(wall,roof))*r;
+      vec3 cabin=vec3(.42,.42,.39);
+      if(roof<min(end,wall)){{
+        vec2 tube=abs(vec2(hit.x,hit.z-railCab.y+.75))-vec2(.3,.07);
+        cabin+=vec3({TUBE:?})*(1.0-smoothstep(.0,.05,max(tube.x,tube.y)));
+      }}else if(wall<end){{
+        float pane=smoothstep(.78,.84,hit.y)*(1.0-smoothstep(1.66,1.72,hit.y))*(1.0-smoothstep(-.22,-.16,hit.z-railCab.y));
+        cabin*=.62*mix(1.0,{DARK_PANE:?},pane);
+      }}else if(r.z<0.0)cabin*={FRONT:?};
+      cabin*=mix(.35,1.0,smoothstep(.8,1.7,hit.y))*mix(1.0,{CEILING:?},smoothstep(1.7,2.12,hit.y))*smoothstep(.72,1.0,hit.y);
+      seen=mix(seen,cabin*({VEIL:?}+.3*graze)/max(.01,diffuseColor.a),smoothstep(.02,.1,railCab.z));
+    }}
+    outgoingLight+=seen;"
         ),
     );
     let text = swap(
@@ -1284,6 +1313,40 @@ mod tests {
         let [bulb, ceiling, wall] = [(wall + TUBE) * CEILING, wall * CEILING, wall].map(|room| shown(1.01 * VEIL * room));
         assert!(ceiling < wall && wall < 60., "{ceiling:.0} {wall:.0}");
         assert!(bulb < 90., "{bulb:.0}");
+        let params = Params {
+            kind: "MeshStandardMaterial".into(),
+            colors: true,
+            normals: true,
+            fog: true,
+            coach: true,
+            lights: Lights { hemisphere: 1, ..Default::default() },
+            ..Default::default()
+        };
+        translate(&params, "rail-v3-glass", &glass).unwrap_or_else(|e| panic!("{e}"));
+    }
+
+    /// 실내등을 켠 운전실의 옆 유리에는 객실의 등이 비치지 않는다. 객실의 창과, 등을 끈 때와 낮의 셈은 그대로다.
+    #[test]
+    fn the_saloon_lamps_are_not_seen_in_the_side_glass_of_the_cab() {
+        use super::{CEILING, DARK_PANE, FRONT, TUBE, VEIL};
+        use crate::{program::{Lights, Params}, translate};
+        let glass = patched("MeshStandardMaterial", "rail-v3-glass").unwrap();
+        let text = &glass.fragment;
+        let at = |part: &str| {
+            assert_eq!(text.matches(part).count(), 1, "{part}");
+            text.find(part).unwrap()
+        };
+        let strip = at("room+=vec3(1.15)*(1.0-smoothstep(.056,.114,abs(abs(x)-.56)));");
+        let saloon = at("vec3 seen=room*.55+vec3(.021,.028,.03)*second;");
+        let gate = at("if(vCar.z<railCab.y&&railCab.z>.02){");
+        let cab = at("seen=mix(seen,cabin*(0.08+.3*graze)/max(.01,diffuseColor.a),smoothstep(.02,.1,railCab.z));");
+        let out = at("outgoingLight+=seen;");
+        assert!(strip < saloon && saloon < gate && gate < cab && cab < out);
+        // 유리에 비쳐 더해지는 빛. 곧게 볼 때 옆 유리의 알파는 0.115다.
+        let [strip, bulb] = [0.115 * 0.55 * (0.48 + 1.15), VEIL * (0.42 + TUBE) * CEILING];
+        assert!(bulb < 0.7 * strip, "{bulb} {strip}");
+        // 운전석에서 앞쪽으로 본 옆 유리에는 앞쪽만 비친다. 옅게라도 보이되 벽보다 어둡다.
+        const { assert!(0. < DARK_PANE && DARK_PANE < FRONT && FRONT < 0.62) };
         let params = Params {
             kind: "MeshStandardMaterial".into(),
             colors: true,
