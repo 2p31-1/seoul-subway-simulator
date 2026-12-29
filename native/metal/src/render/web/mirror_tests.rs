@@ -59,6 +59,36 @@ fn cars_beside_the_eye_are_mirrors_once() {
     assert_eq!(out[first..first + 12], [1., 0., 0., 1.5, 0., 0., 1., 10., 5., -2., 0., 3.8]);
 }
 
+/// 화면에 한 점이라도 드는 옆면은 남기고, 눈 뒤에 이어진 칸은 뺀다.
+#[test]
+fn cars_out_of_the_picture_are_left_out() {
+    let eye = DVec3::new(0., 2., 0.);
+    let lens = DMat4::perspective_rh_gl(1., 1.6, 0.035, 13000.);
+    let whole = |turn: f64| lens * DMat4::from_rotation_y(turn) * DMat4::from_translation(-eye);
+    let car = |x: f64, z: f64| Car::of(&coach(), &DMat4::from_translation(DVec3::new(x, 0., z)), eye);
+    // 눈이 앞 칸의 운전실에 있을 때의 둘째 칸. 돌아보면 보인다.
+    let next = car(0., 29.5).unwrap();
+    assert!(!next.shown(&whole(0.)) && next.shown(&whole(std::f64::consts::PI)));
+    // 옆 선로의 차는 앞쪽 끝만 보여도 남고, 먼 옆의 차는 빠진다.
+    assert!(car(5., 0.).unwrap().shown(&whole(0.)) && !car(30., 0.).unwrap().shown(&whole(0.)));
+    let (mut kept, mut left) = (0, 0);
+    for k in 0..12 * 11 * 11 {
+        let (turn, x, z) = (f64::from(k / 121) * 0.5, f64::from(k / 11 % 11) * 6. - 30., f64::from(k % 11) * 7. - 35.);
+        let (Some(c), whole) = (car(x, z), whole(turn)) else { continue };
+        // 셰이더가 옆면으로 치는 두께의 안팎이다.
+        let seen = (0..2 * 2 * 5 * 41).any(|p| {
+            let (side, thick) = (f64::from(p % 2) * 2. - 1., f64::from(p / 2 % 2) * 0.38 - 0.3);
+            let (y, along) = (0.5 + f64::from(p / 4 % 5) * 0.75, f64::from(p / 20) / 2. - 10.);
+            let at = whole * DVec4::new(x + side * (1.5 + thick), y, z + along, 1.);
+            at.truncate().abs().max_element() <= at.w
+        });
+        let shown = c.shown(&whole);
+        assert!(shown || !seen, "{turn} {x} {z}");
+        (kept, left) = (kept + usize::from(shown), left + usize::from(!shown));
+    }
+    assert!(kept > 100 && left > 100, "{kept} {left}");
+}
+
 /// 셰이더의 배열과 표가 여기의 수와 같다.
 #[test]
 fn the_shader_agrees_on_the_sizes() {

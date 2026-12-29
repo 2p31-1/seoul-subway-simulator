@@ -23,6 +23,28 @@ pub struct Lens {
     pub far: f64,
 }
 
+/// 셰이더의 `Lens`. 화소 안에서 밀어 그린 투영이면 민 화소 수도 담아, 셰이더가 깊이의 자리를 바로 읽게 한다.
+fn numbers(lens: &Lens, size: [u32; 2]) -> Vec<f32> {
+    let (v, p) = (lens.view, lens.projection);
+    let eye = v.inverse().w_axis;
+    let axis = |k: usize| [v.col(k).x, v.col(k).y, v.col(k).z, 0.];
+    // 먼 곳에서도 타일의 자리가 흔들리지 않게 큰 좌표는 덜어 낸다. 타일 너비의 배수여야 한다.
+    let home = |v: f64| v.rem_euclid(480.);
+    let [w, h] = size.map(f64::from);
+    [
+        [p.x_axis.x, p.y_axis.y, lens.near, lens.far],
+        [w, h, -p.z_axis.x * w / 2., -p.z_axis.y * h / 2.],
+        axis(0),
+        axis(1),
+        axis(2),
+        [home(eye.x), eye.y, home(eye.z), 0.],
+    ]
+    .concat()
+    .iter()
+    .map(|v| *v as f32)
+    .collect()
+}
+
 /// 바닥 하나를 거울로 삼아 뒤집어 그린 그림과 그 바닥(`planar.rs`).
 pub struct Floor {
     /// 법선과 거기서 눈까지의 높이.
@@ -118,28 +140,12 @@ impl Gloss {
 
     /// `scene`에 비친 것을 더해 [`Self::scene`]에 남긴다. `depth`는 표본을 하나로 줄인 깊이다.
     /// 고른 바닥이 있으면 거기서는 그 그림을 읽는다. `seen`은 광선으로도 찾을 때만 있다.
+    /// `lens`의 투영은 그 깊이를 그린 것이어야 한다. 화소 안에서 밀어 그렸으면 밀린 투영이다.
     pub fn draw(&self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, scene: &g::TextureView, depth: &g::TextureView, size: [u32; 2], (lens, floor, seen): (&Lens, Option<&Floor>, Option<&Seen>)) {
-        let (v, p) = (lens.view, lens.projection);
-        let eye = v.inverse().w_axis;
-        let axis = |k: usize| [v.col(k).x, v.col(k).y, v.col(k).z, 0.];
-        // 먼 곳에서도 타일의 자리가 흔들리지 않게 큰 좌표는 덜어 낸다. 타일 너비의 배수여야 한다.
-        let home = |v: f64| v.rem_euclid(480.);
-        let numbers: Vec<f32> = [
-            [p.x_axis.x, p.y_axis.y, lens.near, lens.far],
-            [size[0] as f64, size[1] as f64, 0., 0.],
-            axis(0),
-            axis(1),
-            axis(2),
-            [home(eye.x), eye.y, home(eye.z), 0.],
-        ]
-        .concat()
-        .iter()
-        .map(|v| *v as f32)
-        .collect();
         // 이 값은 프레임마다 한 번만 쓰고, 명령 버퍼는 그 뒤에 보낸다.
         let staged = gpu.device.create_buffer_init(&g::util::BufferInitDescriptor {
             label: Some("gloss"),
-            contents: bytemuck::cast_slice(&numbers),
+            contents: bytemuck::cast_slice(&numbers(lens, size)),
             usage: g::BufferUsages::COPY_SRC,
         });
         encoder.copy_buffer_to_buffer(&staged, 0, &self.values, 0, 96);

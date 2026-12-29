@@ -17,8 +17,8 @@
     // 다른 높이의 바닥, 벽, 유리는 전처럼 화면에서 찾는다.
     let off = abs(rise) / (.04 + .002 * z);
     if off > 1. || up < .9 { return trace(pixel); }
-    // 그림은 좌우가 뒤집혀 있다. 바닥의 점은 두 그림에서 같은 자리다.
-    let uv = pixel.xy * 2. / c.size;
+    // 그림은 좌우가 뒤집혀 있고 밀지 않은 시점의 것이다. 민 만큼을 빼면 바닥의 점은 두 그림에서 같은 자리다.
+    let uv = (pixel.xy * 2. - c.nudge) / c.size;
     let to = vec2f(1. - uv.x, uv.y);
     let d = .5 / vec2f(textureDimensions(below));
     let light = min(.25 * (textureSampleLevel(below, smp, to + d, 0.).rgb + textureSampleLevel(below, smp, to - d, 0.).rgb

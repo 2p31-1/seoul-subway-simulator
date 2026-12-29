@@ -704,6 +704,8 @@ impl Renderer {
         };
         if some {
             let eye = main.camera.world.w_axis.truncate();
+            let whole = main.camera.projection * main.camera.view;
+            cars.retain(|c| c.shown(&whole));
             let numbers = mirror::numbers(eye, &main.lights, [main.environment_intensity, main.environment_rotation[1]], &mut cars);
             let t = &mut *tracer;
             let later = t.mirror.fill(self, encoder, &t.painted, &numbers, self.is_patient());

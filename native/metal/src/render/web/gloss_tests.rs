@@ -1,11 +1,41 @@
 //! 고른 바닥에서 뒤집어 그린 그림을 읽는 시험.
 use super::*;
 use crate::{
+    motion::nudged,
     scene::Renderer,
     texture::{from_half, to_half},
 };
+use glam::DVec3;
+
+/// 셰이더의 `place`와 `project`를 그대로 셈한다. 밀어 그린 그림에서도 화소와 자리가 서로 맞는다.
+#[test]
+fn a_nudged_picture_is_read_where_it_was_drawn() {
+    let (at, size) = (DVec3::new(0.3, -0.2, -4.), [640, 360]);
+    let straight = DMat4::perspective_rh_gl(1., 16. / 9., 0.1, 100.);
+    let read = |nudge| numbers(&Lens { view: DMat4::IDENTITY, projection: nudged(&straight, nudge, size), near: 0.1, far: 100. }, size);
+    let still = read([0.; 2]);
+    assert_eq!(still[4..8], [640., 360., 0., 0.]);
+    for nudge in [[0.; 2], [0.4, -0.3]] {
+        let n = read(nudge);
+        // 민 화소 수 말고는 밀지 않은 것과 같다.
+        assert_eq!((&n[..6], &n[8..]), (&still[..6], &still[8..]));
+        let clip = nudged(&straight, nudge, size) * at.extend(1.);
+        for k in 0..2 {
+            let [scale, side, push] = [n[k], n[4 + k], n[6 + k]].map(f64::from);
+            let pixel = (clip[k] / clip.w * 0.5 + 0.5) * side;
+            let place = ((pixel - push) / side * 2. - 1.) / scale * -at.z;
+            let project = (at[k] * scale / -at.z * 0.5 + 0.5) * side + push;
+            assert!((place - at[k]).abs() < 1e-5 && (project - pixel).abs() < 1e-3, "{nudge:?} {place} {project}");
+        }
+    }
+    let planar = seoul_shaders::planar();
+    for part in ["(at - c.nudge) / c.size", "* c.size + c.nudge;", "(pixel.xy * 2. - c.nudge) / c.size"] {
+        assert!(planar.contains(part), "{part}");
+    }
+}
 
 /// 화면의 맨 끝까지 비치고, 고른 면에서 조금 벗어난 바닥은 천천히 넘어가며, 다른 높이의 바닥은 비추지 않는다.
+/// 화소 안에서 밀어 그린 화면에서는 비친 그림도 그만큼 함께 밀린다.
 #[test]
 #[ignore = "GPU가 필요하다"]
 fn the_floor_is_mirrored_up_to_the_edge_of_the_screen() {
@@ -42,22 +72,31 @@ fn the_floor_is_mirrored_up_to_the_edge_of_the_screen() {
     // 광택은 0.94다. 비친 그림은 온통 흰색이고 화면에는 비칠 것이 없다.
     let scene = make(&renderer.gpu, HDR, 8, &plain([0., 0., 0., 0.06]));
     let below = make(&renderer.gpu, HDR, 8, &plain([1.; 4]));
+    // 오른쪽으로 갈수록 고르게 밝아지는 그림. 좌우가 뒤집혀 비치므로 0.4화소를 밀면 그만큼 밝아진다.
+    let ramp: Vec<u8> = (0..SIDE * SIDE).flat_map(|k| [((k % SIDE) as f32 + 0.5) / SIDE as f32; 4]).flat_map(|v| to_half(v).to_le_bytes()).collect();
+    let ramp = make(&renderer.gpu, HDR, 8, &ramp);
     let depth = make(&renderer.gpu, g::TextureFormat::R32Float, 4, bytemuck::cast_slice(&rows));
     let gloss = Gloss::new(&renderer.gpu.device, &renderer.gpu.gate, [SIDE; 2], None);
     let projection = DMat4::perspective_rh_gl(std::f64::consts::FRAC_PI_2, 1., near, far);
     let lens = Lens { view: DMat4::IDENTITY, projection, near, far };
-    // 바닥이 고른 면에서 `off`만큼 떠 있을 때, 절반 크기 그림의 아래 열 줄에서 가장 어두운 값과 가장 밝은 값.
-    let mut seen = |off: f64| {
-        let floor = Floor { plane: [0., 1., 0., HEIGHT + off], image: below.clone() };
+    // 바닥이 고른 면에서 `off`만큼 떠 있을 때, 절반 크기 그림의 아래 열 줄.
+    let mut shot = |lens: &Lens, image: &g::TextureView, off: f64| -> Vec<f64> {
+        let floor = Floor { plane: [0., 1., 0., HEIGHT + off], image: image.clone() };
         let mut encoder = renderer.gpu.device.create_command_encoder(&Default::default());
-        gloss.draw(&mut renderer.gpu, &mut encoder, &scene, &depth, [SIDE; 2], (&lens, Some(&floor), None));
+        gloss.draw(&mut renderer.gpu, &mut encoder, &scene, &depth, [SIDE; 2], (lens, Some(&floor), None));
         renderer.gpu.queue.submit([encoder.finish()]);
         let bytes = renderer.read(gloss.halves[0].texture(), 8);
         // `read`는 위에서 아래로 준다.
         let last = &bytes[bytes.len() - (SIDE / 2 * 10 * 8) as usize..];
-        let red = last.chunks_exact(8).map(|t| f64::from(from_half(u16::from_le_bytes([t[0], t[1]]))));
-        red.fold([f64::INFINITY, 0.], |[a, b], v| [a.min(v), b.max(v)])
+        last.chunks_exact(8).map(|t| f64::from(from_half(u16::from_le_bytes([t[0], t[1]])))).collect()
     };
+    let pushed = Lens { projection: nudged(&projection, [0.4, 0.], [SIDE; 2]), ..lens };
+    let (before, after) = (shot(&lens, &ramp, 0.), shot(&pushed, &ramp, 0.));
+    for (k, (a, b)) in before.iter().zip(&after).enumerate().filter(|(k, _)| (4..28).contains(&(k % 32))) {
+        assert!((b - a - 0.4 / f64::from(SIDE)).abs() < 0.002, "{k} {a} {b}");
+    }
+    // 가장 어두운 값과 가장 밝은 값.
+    let mut seen = |off: f64| shot(&lens, &below, off).into_iter().fold([f64::INFINITY, 0.], |[a, b], v| [a.min(v), b.max(v)]);
     let [least, most] = seen(0.);
     assert!(least > 0.99 && most < 1.01, "{least} {most}");
     let [least, most] = seen(0.037);

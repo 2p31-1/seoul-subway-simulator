@@ -13,7 +13,7 @@ use super::{
     scene::{COMMON, Renderer},
     scn::Light,
 };
-use glam::{DMat4, DVec3};
+use glam::{DMat4, DVec3, DVec4};
 use std::collections::HashMap;
 use wgpu::{self as g, util::DeviceExt};
 
@@ -90,6 +90,20 @@ impl Car {
         let away = x.hypot(z);
         (away > 0. && away < FAR).then_some(Self { world: *world, size: [wide, long, high], away })
     }
+    /// 화면에 옆면이 들 수 있는지. `whole`은 세계에서 화면으로 가는 행렬이다. 운전실에서는 제 열차의 뒤 칸이 늘 가깝지만
+    /// 눈 뒤에 있다. 셰이더는 화소의 자리로 옆면을 가려내므로 화면 밖의 차를 빼도 그림은 같다.
+    pub fn shown(&self, whole: &DMat4) -> bool {
+        /// 셰이더의 `coated`가 옆면으로 치는 두께와 깊이의 오차보다 넓다(m).
+        const SPARE: f64 = 0.3;
+        let [wide, long, high] = self.size.map(|v| v + SPARE);
+        let place = *whole * self.world;
+        let corners: [DVec4; 8] = std::array::from_fn(|k| {
+            let pick = |bit: usize, low: f64, top: f64| if k >> bit & 1 == 0 { low } else { top };
+            place * DVec4::new(pick(0, -wide, wide), pick(1, -SPARE, high), pick(2, -long, long), 1.)
+        });
+        // 여덟 꼭짓점이 모두 화면의 한 면 밖이면 보이지 않는다.
+        !(0..3).any(|k| corners.iter().all(|c| c[k] > c.w) || corners.iter().all(|c| c[k] < -c.w))
+    }
     /// 한 칸은 재질마다 따로 그리므로 여러 번 온다.
     pub fn keep(self, list: &mut Vec<Self>) {
         if list.iter().all(|c| c.world.w_axis.distance_squared(self.world.w_axis) > 0.25) {
@@ -156,7 +170,7 @@ pub struct Mirror {
     patterns: Map<u32, Option<bool>>,
     /// 평균색을 처음부터 다시 담는다.
     blank: bool,
-    /// 이번 프레임에 비출 차가 있다.
+    /// 이번 프레임의 화면에 비출 차가 있다.
     beside: bool,
 }
 
@@ -337,7 +351,7 @@ pub struct Seen<'a> {
 }
 
 impl<'a> Seen<'a> {
-    /// 광택 있는 재질이 없어도 비출 차가 곁에 있다.
+    /// 광택 있는 재질이 없어도 비출 차가 화면에 있다.
     pub fn beside(&self) -> bool {
         self.mirror.beside
     }
