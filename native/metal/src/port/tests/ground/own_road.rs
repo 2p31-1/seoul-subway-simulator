@@ -406,3 +406,76 @@ fn short_runs_keep_their_wire() {
     assert!(seen.len() > 60, "{}", seen.len());
     assert!(bad.is_empty(), "{bad:#?}");
 }
+
+/// 검사에 걸렸던 자리만 다시 본다: 계통, 열차의 번호(비면 방향의 기본 열차), 방향, 역, 거기서 잰 두 끝.
+const ONCE_BARE: [(&str, &str, f64, &str, [f64; 2]); 8] = [
+    ("K1", "", 1., "구일", [-112., -98.]),
+    ("Kf", "K8056", -1., "평내호평", [250., 275.]),
+    ("K1S", "K1902", -1., "대방", [60., 220.]),
+    ("K1S", "K1945", 1., "대방", [-220., -40.]),
+    ("K1S", "K1945", 1., "대방", [20., 220.]),
+    // 한강 구내의 배치가 끝나고 열린 구간의 본선이 시작하는 자리. 한쪽 레일이 4.5 m까지 비었던 까닭을 아직 모른다.
+    ("K1S", "K1902", -1., "노량진", [-520., -450.]),
+    ("K1S", "K1945", 1., "노량진", [450., 520.]),
+    // 신길 앞
+    ("K1S", "K1945", 1., "신길", [-230., -10.]),
+];
+/// 레일이나 침목이 `SHORT`보다 길게 비지 않고, 구일과 평내호평에서는 체결구가 놓이는 자리가 땅에서도 레일 밑이다. 온 노선을 재는 위의 시험은
+/// 30분이 넘게 걸린다.
+#[test]
+fn places_once_bare_have_rails_and_ties() {
+    let kit = Surfaces::open();
+    seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
+    let mut bad = vec![];
+    for (key, number, dir, name, [from, to]) in ONCE_BARE {
+        let booking = (!number.is_empty()).then(|| {
+            let found = [0., 1.].into_iter().find_map(|day| {
+                let file = seoul_port::seoul::city::read(&format!("data/{}", runs_file(key, day))).unwrap();
+                let runs = read_runs(&file, key).unwrap();
+                let run = runs.iter().find(|r| r.number == number)?.clone();
+                Some(Booking { run, day, at: 0, runs })
+            });
+            found.unwrap_or_else(|| panic!("{number} 열차가 시각표에 없음"))
+        });
+        let index = booking.as_ref().map_or(0, |b| b.run.calls[0].station as usize);
+        let (plan, tracks) = departure(&db(), key, index, dir, booking.as_ref(), None);
+        let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+        let what = format!("{key} {number} {name} {from:+}~{to:+} m");
+        let st = c.stations.iter().find(|s| s.stop.name == name).unwrap_or_else(|| panic!("{what}: 역이 없음"));
+        let (at, before) = (st.d, bad.len());
+        let (lo, hi) = ((at + from).max(0.), (at + to).min(c.length));
+        let mut gaps = Gaps::default();
+        for i in (lo / SECTION) as usize..=(hi / SECTION) as usize {
+            let build = |i: usize| track_section(&c, &kit, i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION)).model;
+            let around = [build(i.saturating_sub(1)), build(i + 1)];
+            let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
+            let built = Stretch::beside(&build(i), &[&around[0], &around[1]], &c, a, z);
+            for d in (0..).map(|j| a + STEP / 2. + f64::from(j) * STEP).take_while(|d| *d < z).filter(|d| (lo..=hi).contains(d)) {
+                let [rail, tie, _] = there(&c, &built, d);
+                gaps.note(&c, &what, [rail, tie, true], d, &mut bad);
+            }
+        }
+        for k in 0..NAMES.len() {
+            gaps.flush(&c, &what, k, &mut bad);
+        }
+        // 경부 본선은 옮김의 목록에 없고 체결구를 땅에서 재어 놓으므로(askew.rs) 여기서 보지 않는다.
+        if key == "K1S" {
+            eprintln!("{what}: 걸린 곳 {}", bad.len() - before);
+            continue;
+        }
+        // 침목은 0.625 m마다 있다(way.rs).
+        let (rail, mut worst) = ((c.line.train.gauge + 0.067) / 2., 0f64);
+        for d in ((lo / 0.625).ceil() as i64..=(hi / 0.625) as i64).map(|i| i as f64 * 0.625) {
+            let p = c.frame(d);
+            for x in [-rail, rail] {
+                let off = (p.onto(x) - x).abs();
+                worst = worst.max(off);
+                if off > 0.01 {
+                    bad.push(format!("{what}: {:+.2} m의 체결구가 레일에서 {off:.3} m", d - at));
+                }
+            }
+        }
+        eprintln!("{what}: 걸린 곳 {}, 체결구의 가장 큰 어긋남 {worst:.3} m", bad.len() - before);
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}

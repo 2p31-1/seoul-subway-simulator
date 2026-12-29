@@ -27,6 +27,8 @@ const LEAST: f64 = 0.4;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Warp {
     roads: u8,
+    /// 높이가 다른 선로가 비껴 지나는 단면(`crossing`)인가.
+    crosses: bool,
     turn: f64,
     axis: f64,
     /// 배치에서 선로의 자리. 작은 값부터.
@@ -36,7 +38,7 @@ pub struct Warp {
 }
 impl Default for Warp {
     fn default() -> Self {
-        Self { roads: 0, turn: 1., axis: 0., at: [0.; ROADS], by: [0.; ROADS] }
+        Self { roads: 0, crosses: false, turn: 1., axis: 0., at: [0.; ROADS], by: [0.; ROADS] }
     }
 }
 impl Warp {
@@ -47,7 +49,7 @@ impl Warp {
     }
     /// 높이가 다른 선로가 위아래로 비껴 지나는 곳. 땅에서는 두 선로가 얼마든지 가까워지므로 사이의 하한을 두지 않는다.
     pub fn crossing(roads: &mut [[f64; 2]]) -> Self {
-        Self::laid(roads, 0.)
+        Self { crosses: true, ..Self::laid(roads, 0.) }
     }
     fn laid(roads: &mut [[f64; 2]], least: f64) -> Self {
         let Some(&own) = roads.first() else { return Self::default() };
@@ -137,9 +139,19 @@ impl Warp {
     fn points(&self) -> impl Iterator<Item = [f64; 2]> + '_ {
         let n = self.roads as usize;
         let road = move |i: usize| [f64::from(self.at[i]), f64::from(self.by[i])];
+        // 이웃한 두 선로가 저마다 함께 옮기는 폭: 왼쪽 선로의 오른편과 오른쪽 선로의 왼편.
         let hold = move |i: usize| {
             let apart = f64::from(self.at[i + 1] - self.at[i]);
-            js::max(js::min(HOLD, SHARE * apart), js::min(RAILS[0], RAILS[1] * apart))
+            let share = js::max(js::min(HOLD, SHARE * apart), js::min(RAILS[0], RAILS[1] * apart));
+            let [p, q] = [self.by[i], self.by[i + 1]];
+            // 급행이 제자리에 있는 완행 밑으로 들어오면 두 몫이 땅에서 겹치고, 완행의 레일까지 급행을 따라간다. 구일에서는 거기 놓인
+            // 체결구가 레일에서 0.15 m 벗어났다. 높이가 다르므로 레일을 나눌 것이 없다. 완행의 레일까지를 먼저 떼어 준다.
+            if !self.crosses || apart < RAILS[0] || (p == 0.) == (q == 0.) {
+                return [share; 2];
+            }
+            let kept = js::max(share, RAILS[0]);
+            let rest = js::min(share, apart - kept);
+            if p == 0. { [kept, rest] } else { [rest, kept] }
         };
         (0..2 * n + 2).map(move |k| match k {
             0 => [road(0)[0] - BEYOND[1]; 2],
@@ -149,9 +161,9 @@ impl Warp {
                 let [at, by] = road(i);
                 let x = match k % 2 {
                     1 if i == 0 => at - BEYOND[0],
-                    1 => at - hold(i - 1),
+                    1 => at - hold(i - 1)[1],
                     _ if i + 1 == n => at + BEYOND[0],
-                    _ => at + hold(i),
+                    _ => at + hold(i)[0],
                 };
                 [x, x + by]
             }
@@ -246,6 +258,27 @@ mod tests {
             }
         }
         assert!((Warp::new(&mut roads.clone()).onto(5.1) - LEAST * 5.1).abs() < 1e-5);
+    }
+    /// 구일의 승강장 끝에서 급행의 배치는 표본 한 칸(2 m)에 1.05 m에서 5.1 m로 바뀐다. 그 칸의 어디에서도 완행의 레일과
+    /// 체결구는 제자리다.
+    #[test]
+    fn the_upper_road_keeps_its_rails_while_the_lower_one_moves_away() {
+        for side in [1., -1.] {
+            let section = |roads: [[f64; 2]; 4]| Warp::crossing(&mut roads.map(|r| r.map(|x| x * side)));
+            let a = section([[0., 0.], [1.054, 1.054], [11.546, 11.546], [20.382, 16.127]]);
+            let b = section([[0., 0.], [5.098, 1.223], [15.598, 11.75], [20.398, 16.306]]);
+            for f in js::through(0., 1., 0.0125) {
+                let w = a.between(&b, f);
+                for rail in [-0.784, -0.751, -0.717, 0.717, 0.751, 0.784] {
+                    assert!((w.onto(rail) - rail).abs() < 1e-6, "{side} {f} {rail}: {}", w.onto(rail));
+                }
+            }
+            // 침목이 놓이는 자리에서는 급행의 가운데도 제 선로에 있다.
+            let w = a.between(&b, 0.125);
+            let at = [1.054, 5.098].map(|x| x * side);
+            let to = [1.054, 1.223].map(|x| x * side);
+            assert!((w.onto(mix(at[0], at[1], 0.125)) - mix(to[0], to[1], 0.125)).abs() < 1e-5);
+        }
     }
     /// 지도의 분기기가 배치보다 앞에 있어 대피선이 배치보다 가까이 와도, 제 선로의 두 레일은 제자리에 있다.
     #[test]
