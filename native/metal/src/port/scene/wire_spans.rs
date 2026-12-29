@@ -12,6 +12,7 @@ use super::way::{far_siding_at, gap_at, siding_at};
 use super::wire_height::wire_beside;
 use crate::course::Course;
 use crate::js;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 /// 직선과 큰 곡선에서 좌우로, 작은 곡선에서 바깥쪽으로 두는 편위.
 const STAGGER: f64 = 0.2;
@@ -68,12 +69,23 @@ pub(super) fn contact_point(c: &Course, d: f64, axis: f64, height: f64, off: f64
 }
 
 /// 가운데 받침과 그 양쪽의 추가 받침. 그리는 쪽과 경간을 찾는 쪽이 이 표를 함께 읽는다.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Extra {
     center: bool,
     sides: [bool; 2],
 }
-struct Tight(Vec<Extra>);
+impl Extra {
+    fn bits(self) -> u8 {
+        u8::from(self.center) | u8::from(self.sides[0]) << 1 | u8::from(self.sides[1]) << 2
+    }
+    fn of(bits: u8) -> Self {
+        Self { center: bits & 1 != 0, sides: [bits & 2 != 0, bits & 4 != 0] }
+    }
+}
+/// 칸마다 `Extra::bits`. 처음 묻는 칸만 셈한다. 긴 노선은 5천 칸이 넘는데 신호기와 표지는 그 일부만 묻는다.
+struct Tight(Vec<AtomicU8>);
+/// 아직 셈하지 않은 칸.
+const UNKNOWN: u8 = u8::MAX;
 
 /// 옆선의 두 실제 고정점을 이은 가닥을 집전판 단면으로 돌려 본다.
 /// 여기서 Run이나 가닥 전환표를 조회하면 받침 표를 만드는 중에 다시 이곳으로 들어온다.
@@ -115,10 +127,13 @@ fn needs_support(c: &Course, a: f64, z: f64) -> bool {
     stray && !super::road_rail::level_openings(c).iter().any(|[d, half]| (d - mid).abs() < *half)
 }
 
-fn find_tight(c: &Course) -> Tight {
+fn bays(c: &Course) -> usize {
+    js::max(0., js::ceil((c.length - ORIGIN) / span(c))) as usize
+}
+/// 격자의 `i`번째 칸. 선형과 `i`만 보므로 언제 어느 스레드가 물어도 같다.
+fn tight(c: &Course, i: usize) -> Extra {
     let s = span(c);
     let most = |long: f64| long * long / (8. * least_radius(s));
-    let count = js::max(0., js::ceil((c.length - ORIGIN) / s)) as usize;
     // 두 끝의 편위까지 넣은 전선이 칸 안에서 선로에서 벗어나는 길이. 굽은 쪽이 바뀌는 칸에서 크다.
     let strays = |a: f64, z: f64, axis: Axis| {
         let ends = [a, z].map(|d| point(c, d, axis(d) + stagger(c, d, axis(d))));
@@ -131,35 +146,41 @@ fn find_tight(c: &Course) -> Tight {
         let next = joins.partition_point(|d| *d <= a - 12.);
         joins.get(next).is_none_or(|d| *d >= z + 12.)
     };
-    let tight = |i: usize| {
-        let (a, z) = (post(c, i as f64), post(c, (i + 1) as f64));
-        let mid = (a + z) / 2.;
-        // 아치의 갈비 사이는 넓어도 비워 둔다.
-        if z - a > 1.3 * s || c.tunnel(mid) {
-            return Extra::default();
+    let (a, z) = (post(c, i as f64), post(c, (i + 1) as f64));
+    let mid = (a + z) / 2.;
+    // 아치의 갈비 사이는 넓어도 비워 둔다.
+    if z - a > 1.3 * s || c.tunnel(mid) {
+        return Extra::default();
+    }
+    // 굴에는 전주가 없다. 두 선로 가운데 하나라도 급하면 둘 다 받친다.
+    let roads: [Axis; 2] = [&|_| 0., &|d| gap_at(c, d)];
+    let center = roads.into_iter().any(|axis| bow(c, a, z, axis) > most(z - a) || strays(a, z, axis));
+    let mut extra = Extra { center, ..Extra::default() };
+    // 어귀에서 옮긴 받침, 강체와 접속하는 칸은 기존대로 둔다.
+    if variable && z <= c.length && z - a == s && !moved(c, i as f64) && !moved(c, (i + 1) as f64)
+        && clear(a, z) && !super::rigid_ocs::rigid_section(c, mid) && middle(c, i as f64) == mid
+    {
+        extra.center = center || needs_support(c, a, z);
+        if extra.center {
+            extra.sides = [needs_support(c, a, mid), needs_support(c, mid, z)];
         }
-        // 굴에는 전주가 없다. 두 선로 가운데 하나라도 급하면 둘 다 받친다.
-        let roads: [Axis; 2] = [&|_| 0., &|d| gap_at(c, d)];
-        let center = roads.into_iter().any(|axis| bow(c, a, z, axis) > most(z - a) || strays(a, z, axis));
-        let mut extra = Extra { center, ..Extra::default() };
-        // 어귀에서 옮긴 받침, 강체와 접속하는 칸은 기존대로 둔다.
-        if variable && z <= c.length && z - a == s && !moved(c, i as f64) && !moved(c, (i + 1) as f64)
-            && clear(a, z) && !super::rigid_ocs::rigid_section(c, mid) && middle(c, i as f64) == mid
-        {
-            extra.center = center || needs_support(c, a, z);
-            if extra.center {
-                extra.sides = [needs_support(c, a, mid), needs_support(c, mid, z)];
-            }
-        }
-        extra
-    };
-    Tight((0..count).map(tight).collect())
+    }
+    extra
 }
 fn extra(c: &Course, i: f64) -> Extra {
-    let tight = &c.memo.peek(|| find_tight(c)).0;
+    let known = &c.memo.peek(|| Tight((0..bays(c)).map(|_| AtomicU8::new(UNKNOWN)).collect())).0;
     // 한 바퀴를 도는 노선의 이음 너머는 반대쪽 끝이다.
-    let i = if c.closed_circuit() && !tight.is_empty() { i.rem_euclid(js::round(c.length / span(c))) } else { i };
-    if i >= 0. { tight.get(i as usize).copied().unwrap_or_default() } else { Extra::default() }
+    let i = if c.closed_circuit() && !known.is_empty() { i.rem_euclid(js::round(c.length / span(c))) } else { i };
+    let Some(bay) = known.get(i as usize).filter(|_| i >= 0.) else { return Extra::default() };
+    match bay.load(Ordering::Relaxed) {
+        UNKNOWN => {
+            // 두 스레드가 함께 셈해도 같은 값을 적는다. 기다리지 않는다.
+            let extra = tight(c, i as usize);
+            bay.store(extra.bits(), Ordering::Relaxed);
+            extra
+        }
+        bits => Extra::of(bits),
+    }
 }
 /// 가운데 받침이 있는 칸(네 등분한 곳 포함)은 가닥을 바꾸는 데 쓰지 않는다.
 pub(super) fn halved(c: &Course, i: f64) -> bool {
@@ -416,6 +437,42 @@ mod tests {
     }
     fn open(c: &Course, d: f64) -> bool {
         !c.tunnel(d) && !rigid_section(c, d)
+    }
+
+    /// 칸을 처음 물을 때 셈해도, 앞에서부터 모두 셈한 표와 같다. 여러 스레드가 다른 차례로 묻는다.
+    #[test]
+    fn bays_do_not_depend_on_who_asks_first() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let mut seen = [0; 3];
+        for (key, dir) in [("K1S", 1.), ("K1S", -1.), ("Kf", 1.), ("Kc", 1.), ("K2", 1.), ("K4", -1.)] {
+            let start = if dir > 0. || key == "K2" { 0 } else { data.route(key).stops.len() - 1 };
+            let (plan, tracks) = departure(&data, key, start, dir, None, None);
+            let [whole, asked] = [(); 2].map(|_| Course::new(&plan.line, dir, &tracks));
+            let n = bays(&whole);
+            let table: Vec<Extra> = (0..n).map(|i| tight(&whole, i)).collect();
+            for t in &table {
+                assert_eq!(Extra::of(t.bits()), *t);
+                seen[0] += usize::from(t.center);
+                seen[1] += usize::from(t.sides[0] || t.sides[1]);
+                seen[2] += usize::from(!t.center);
+            }
+            let check = |i: usize| assert_eq!(extra(&asked, i as f64), table[i], "{key} {dir} {i}");
+            std::thread::scope(|s| {
+                s.spawn(|| (0..n).rev().for_each(check));
+                s.spawn(|| (0..n).step_by(7).for_each(check));
+                (0..n).for_each(check);
+            });
+            // 다시 물으면 적어 둔 값이다.
+            (0..n).for_each(check);
+            let beyond = [extra(&asked, -1.), extra(&asked, n as f64)];
+            let ends = if asked.closed_circuit() {
+                [-1., n as f64].map(|i: f64| table[i.rem_euclid(js::round(asked.length / span(&asked))) as usize])
+            } else {
+                [Extra::default(); 2]
+            };
+            assert_eq!(beyond, ends, "{key} {dir}");
+        }
+        assert!(seen.iter().all(|n| *n > 0), "{seen:?}");
     }
 
     /// 대곡과 능곡 사이처럼 대피선의 값이 한 점에서 0으로 튀는 곳은 본선에 붙은 것이 아니다.
