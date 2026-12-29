@@ -2021,11 +2021,13 @@ impl SeoulLand {
     }
     /// The mapped side tracks of a 250 m cell.
     pub fn sidetracks(&self, b: &Batch, cell: Cell) {
-        for track in self.background_tracks(cell) {
-            self.sidetrack(b, track, false);
+        for &row in self.data.yards.get(&cell).into_iter().flatten() {
+            if let Some(track) = self.side_track(row) {
+                self.sidetrack(b, row, track, false);
+            }
         }
         for track in self.siding_bridges(cell) {
-            self.sidetrack(b, track, true);
+            self.sidetrack(b, [track.x, track.z, track.u, track.v], track, true);
         }
         // 다른 선로의 위에서 끝나는 노반은 바닥판이라 비탈을 두지 않는다.
         let bank = |at: [f64; 2], out: [f64; 2], rail: f64| {
@@ -2218,8 +2220,10 @@ impl SeoulLand {
             && cells(x, z, 50.).all(|cell| self.roads.cell(cell).map(|id| &self.roads[id]).all(|r| buried(r) || off_lane([r.x, r.z, r.u, r.v], x, z, r.width * 0.5 + 0.3)))
     }
     /// 이 토막의 레일이 놓이는 곡선. 두 끝에서, 그려지는 이웃 토막과 방향이 이어진다.
-    fn siding_curve(&self, [x, z, u, v]: [f64; 4], straight: bool) -> Curve {
+    fn siding_curve(&self, map: [f64; 4], [x, z, u, v]: [f64; 4], straight: bool) -> Curve {
         let ends = [[x, z], [u, v]];
+        // 옮긴 두 조각이 만나는 끝은 저마다 셈해 아주 조금 다를 수 있다.
+        let same = |a: [f64; 2], b: [f64; 2]| js::hypot(&[a[0] - b[0], a[1] - b[1]]) < 0.02;
         let away = |from: [f64; 2], to: [f64; 2]| {
             let (dx, dz) = (to[0] - from[0], to[1] - from[1]);
             let long = js::hypot(&[dx, dz]);
@@ -2230,11 +2234,12 @@ impl SeoulLand {
             if straight {
                 return own;
             }
-            let others: Vec<[f64; 2]> = joined(&self.data.yards, at[0], at[1])
+            let others: Vec<[f64; 2]> = joined(&self.data.yards, map[2 * end], map[2 * end + 1])
+                .filter(|r| **r != map)
                 .filter_map(|r| self.piece(*r))
                 .filter_map(|p| match ([p.x, p.z], [p.u, p.v]) {
-                    (a, b) if a == at => Some(b),
-                    (a, b) if b == at => Some(a),
+                    (a, b) if same(a, at) => Some(b),
+                    (a, b) if same(b, at) => Some(a),
                     _ => None,
                 })
                 .filter(|far| *far != ends[1 - end])
@@ -2245,10 +2250,10 @@ impl SeoulLand {
         Curve::new(ends, out)
     }
     /// 지도의 토막이 그려진 칸과 그 곡선.
-    fn siding_road(&self, row: [f64; 4]) -> Option<SidingRoad> {
-        let Piece { x, z, u, v, y, h } = self.piece(row)?;
+    fn siding_road(&self, map: [f64; 4]) -> Option<SidingRoad> {
+        let Piece { x, z, u, v, y, h } = self.piece(map)?;
         let row = [x, z, u, v];
-        Some(SidingRoad { row, curve: self.siding_curve(row, WEB_LOOK), rise: [y, h] })
+        Some(SidingRoad { row, curve: self.siding_curve(map, row, WEB_LOOK), rise: [y, h] })
     }
     /// 측선의 전주가 이 자리에 설 수 있는가.
     fn mast_room(&self, x: f64, z: f64) -> bool {
@@ -2277,7 +2282,7 @@ impl SeoulLand {
             if own == row && at == end {
                 return true;
             }
-            let [x, z, u, v] = own;
+            let [x, z, u, v] = self.piece(own).map_or(own, |p| [p.x, p.z, p.u, p.v]);
             // 문형 빔이 전선을 받치는 자리에는 전주가 더 필요하지 않다.
             if under_portals((x + u) / 2., (z + v) / 2.) {
                 return false;
@@ -2308,8 +2313,9 @@ impl SeoulLand {
             siding_leads::draw_pier(b, &PAVING, [x, z], [(x - a) / long, (z - c) / long], y, self.surface.ground(x, z));
         }
     }
+    /// `map`: 지도의 조각. 옮겨 그리는 조각의 이웃은 지도의 자리로 찾는다.
     /// `bridge`: 밑을 채우지 않고 바닥판과 양옆의 보로 받친다.
-    fn sidetrack(&self, b: &Batch, SideTrack { x, z, u, v, y, h }: SideTrack, bridge: bool) {
+    fn sidetrack(&self, b: &Batch, map: [f64; 4], SideTrack { x, z, u, v, y, h }: SideTrack, bridge: bool) {
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
         let length = js::hypot(&[dx, dz]);
         let mut dir = v3(dx, h - y, dz);
@@ -2384,10 +2390,10 @@ impl SeoulLand {
                 block(Mat::BASE, ((n as f64 + 0.5) / stands - 0.5) * span, 1.4, 0.44, v3(0.12, 0.3, 0.12), 0x8f8a80);
             }
         }
-        let last = if wired && !WEB_LOOK { self.wire_ends([x, z, u, v]) } else { [false; 2] };
+        let last = if wired && !WEB_LOOK { self.wire_ends(map) } else { [false; 2] };
         // 전주는 선로를 따라 고르게 서고(siding_masts.rs), 전차선이 끝나는 자리에는 어느 끝이든 선다.
         for (i, last) in last.into_iter().enumerate() {
-            if !wired || under_portals(cx, cz) || !(last || self.siding_mast([x, z, u, v], i, bridge, span)) {
+            if !wired || under_portals(cx, cz) || !(last || self.siding_mast(map, i, bridge, span)) {
                 continue;
             }
             let (ex, ez) = if i == 0 { (x, z) } else { (u, v) };
@@ -2447,7 +2453,7 @@ impl SeoulLand {
                 bar([0.7, from[1]], [0., contact], 0.014, 0xb4b8b0);
             }
         }
-        let curve = self.siding_curve([x, z, u, v], WEB_LOOK || bridge);
+        let curve = self.siding_curve(map, [x, z, u, v], WEB_LOOK || bridge);
         // 레일 한 도막의 두 끝을 곡선 위에 놓는다. 옆 도막과 끝을 나눈다.
         let along = |key: Mat, [from, to]: [[f64; 2]; 2], [low, high]: [f64; 2], level: f64, [w, t, more]: [f64; 3], color: u32| {
             let mut way = v3(to[0] - from[0], high - low, to[1] - from[1]);
@@ -2682,6 +2688,35 @@ pub(crate) mod tests {
         assert!((230. ..275.).contains(&long), "{long}");
         // 경부2선의 상행.
         assert!(!on_suwon_siding(1768.7, 32981.3) && !on_suwon_siding(1757.6, 32937.6));
+    }
+
+    /// 중심선으로 옮겨 그리는 수원 북쪽의 두 본선은 조각마다 전선이 끝나지 않는다. 끝난다고 보면 마디마다 기둥이 두 벌씩 선다.
+    #[test]
+    fn the_wires_run_on_over_the_moved_mains_north_of_suwon() {
+        use crate::scene::yard_joins::project;
+        let db = crate::seoul::network::Database::read(&read("data/seoul.json").unwrap()).unwrap();
+        let data = LandData::load().unwrap();
+        for c in db.trunk("K1S") {
+            let land = SeoulLand::new(&c, &data, &Arc::new(Clearance::new(&c)));
+            let st = c.stations.iter().find(|s| s.stop.code == "P155").unwrap();
+            let (mut moved, mut ends) = (0, vec![]);
+            for &row in data.yards.values().flat_map(|r| r.iter()) {
+                let (x, z) = ((row[0] + row[2]) / 2., (row[1] + row[3]) / 2.);
+                if js::hypot(&[x - st.stop.x, z - st.stop.y]) > 700. || !wire_fed(row) {
+                    continue;
+                }
+                let t = (project(&c, x, z, st.d - 450. * c.dir).d - st.d) * c.dir;
+                let Some(p) = land.side_track(row).filter(|_| (-590. ..-310.).contains(&t)) else { continue };
+                if [p.x, p.z, p.u, p.v] != row {
+                    moved += 1;
+                    if land.wire_ends(row) != [false; 2] {
+                        ends.push(format!("{t:.0} m"));
+                    }
+                }
+            }
+            println!("{:+}: 옮긴 조각 {moved}개", c.dir);
+            assert!(moved > 10 && ends.is_empty(), "{:+}: {moved}개, 전선이 끝나는 조각 {}", c.dir, ends.join(", "));
+        }
     }
 
     /// `cargo test --release -- --ignored --nocapture seoul_land::tests::timing`
