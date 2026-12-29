@@ -5,7 +5,7 @@ use crate::operators;
 use crate::js;
 use crate::material::{mat, Blending, Mat, Material, Surfaces};
 use crate::model::Draw;
-use crate::scene::evening_glow::{Glow, follow};
+use crate::scene::evening_glow::{Glow, follow, strip};
 use crate::scene::geometry::{random, Batch};
 use crate::scene::land::Land;
 use crate::scene::materials::LightMode;
@@ -429,16 +429,8 @@ impl Storefronts {
         panel(0., 1.124, h - 0.395, w - 0.1, 0.767, [3., number * 96. + 2., 900., 92.], 0.);
         box_(Mat::BASE, 0., 1.23, lintel - 0.052, w + 0.06, 0.62, 0.1, if brand == 1 { shell } else { frame });
         box_(Mat::PAINT, 0., 1.55, lintel - 0.076, w + 0.06, 0.04, 0.084, trim);
-        box_(
-            Mat::LIGHT,
-            0.,
-            1.28,
-            lintel - 0.108,
-            w * 0.91,
-            0.073,
-            0.025,
-            if mode == LightMode::Day { 0xfff5db } else { 0xfffcea },
-        );
+        let (tube, tone) = strip(&b.kit, mode, 0xfff5db, 0xfffcea);
+        box_(tube, 0., 1.28, lintel - 0.108, w * 0.91, 0.073, 0.025, tone);
         if brand == 1 {
             let rotation = *Quaternion::default().set_from_euler(Euler::ordered(0.51, -angle, 0., Order::YXZ));
             let centre = v3(ax(door, 1.16), y + lintel - 0.21, az(door, 1.16));
@@ -547,5 +539,54 @@ pub(super) mod testing {
         let line = Arc::new(Line { code: "K2".into(), stops: vec![Stop::default()], ..Line::default() });
         let course = Course::new(&line, 1., &[("K2".to_string(), [track.clone(), track])].into());
         Batch::new(&Arc::new(course), &Surfaces::open(), "")
+    }
+}
+
+#[cfg(test)]
+mod evening {
+    use super::testing::{Ground, batch};
+    use super::*;
+    use crate::material::WEB_LOOK;
+    use crate::scene::evening_glow;
+    use crate::scene::evening_lights::Lit;
+    use crate::scene::materials::{daylight_left, lighting_mode, sun_height, turning};
+
+    /// 처마의 등은 낮과 밤에 전과 같은 재질과 색이고, 저녁에는 낮의 색에서 밤의 색으로 튀지 않고 간다.
+    #[test]
+    fn the_lamp_under_the_canopy_brightens_without_a_jump() {
+        if WEB_LOOK {
+            return;
+        }
+        let build = |mode: LightMode| {
+            let (b, land) = (batch(), Ground::new(true));
+            let site = Site { x: 0., z: 0., angle: 0., width: 8., brand: 0 };
+            assert!(Storefronts::default().add(&b, &site, pavement(&land, 0., 0.) + 4.5, &land, mode));
+            let kit = b.kit.clone();
+            (kit, b.finish().draws.iter().map(|d| d.material).collect::<Vec<_>>())
+        };
+        let own = mat("Evening light fff5db fffcea");
+        for (mode, evening) in [(LightMode::Day, false), (LightMode::Dusk, true), (LightMode::Night, false)] {
+            let (kit, draws) = build(mode);
+            assert_eq!((draws.contains(&own), draws.contains(&Mat::LIGHT)), (evening, !evening), "{mode:?}");
+            assert_eq!(kit.has(own), evening, "{mode:?}");
+        }
+        let (kit, _) = build(LightMode::Dusk);
+        // 2026년 3월 20일 정오(한국 표준시)부터 22시까지.
+        let shown = |second: f64| {
+            let time = 1773932400000. + 43200e3 + second * 1000.;
+            let sun = sun_height(time);
+            evening_glow::light(&kit, Lit::at(sun), turning(None, time), lighting_mode(None, time), daylight_left(sun));
+            let mut tint = kit.material(own).color;
+            tint.multiply(color(0xfffcea)).to_array()
+        };
+        let near = |a: [f64; 3], b: [f64; 3], gap: f64| a.iter().zip(b).all(|(a, b)| js::abs(a - b) < gap);
+        let mut last = shown(0.);
+        assert!(near(last, color(0xfff5db).to_array(), 1e-9));
+        for i in 1..=7200 {
+            let now = shown(5. * f64::from(i));
+            assert!(near(now, last, 0.003), "{i}: {last:?} {now:?}");
+            last = now;
+        }
+        assert!(near(last, color(0xfffcea).to_array(), 1e-9));
     }
 }

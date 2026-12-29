@@ -1,10 +1,10 @@
 //! src/scene/airport-stations.ts
 use crate::course::Platform;
-use crate::geom::color;
+use crate::geom::{Color, color};
 use crate::js;
 use crate::material::{Mat, Material, Surfaces, mat};
 use crate::scene::geometry::*;
-use crate::scene::materials::LightMode;
+use crate::scene::materials::{LightMode, Turn, into_night};
 use crate::scene::open_station::{Apron, Bench};
 use crate::scene::signs::Signs;
 use crate::scene::platform_details::platform_details;
@@ -17,18 +17,31 @@ const INK: u32 = 0x262e38;
 
 pub const DAYLIGHT: Mat = mat("arex-skylight");
 
-pub fn airport_light(kit: &Surfaces, mode: LightMode) {
+/// 천창에 비친 하늘. `turn`은 하늘이 넘어가는 중(`sky_turn`)이고 `left`는 저녁에 남은 낮의 몫이다. 낮과 밤은 정한 색
+/// 그대로이고, 그 사이는 강물처럼 하늘을 따른다. 사이의 색은 추정이다.
+fn pane_sky(mode: LightMode, turn: Option<Turn>, left: f64) -> Color {
+    let tone = |mode| match mode {
+        LightMode::Day => color(0xc5e7ff),
+        LightMode::Dusk => {
+            let mut own = color(0xffc7a1);
+            if left > 0. {
+                own.lerp(color(0xc5e7ff), left);
+            }
+            own
+        }
+        LightMode::Night => color(0x27374e),
+    };
+    let Some(t) = turn else { return tone(mode) };
+    into_night(tone(t.from), tone(t.to), t.share, if t.to == LightMode::Night { 1. } else { 0. })
+}
+pub fn airport_light(kit: &Surfaces, mode: LightMode, turn: Option<Turn>, left: f64) {
     if !kit.has(DAYLIGHT) {
         return;
     }
-    let sky = match mode {
-        LightMode::Day => 0xc5e7ff,
-        LightMode::Dusk => 0xffc7a1,
-        LightMode::Night => 0x27374e,
-    };
+    let sky = pane_sky(mode, turn, left);
     // Called for every frame. An edit would upload the material again.
-    if kit.material(DAYLIGHT).color != color(sky) {
-        kit.edit(DAYLIGHT, false, |m| m.color = color(sky));
+    if kit.material(DAYLIGHT).color != sky {
+        kit.edit(DAYLIGHT, false, |m| m.color = sky);
     }
 }
 
@@ -278,5 +291,38 @@ pub fn airport_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sign
             b.face(labels.name_for(s > 0.), d + 2., x - s * 0.188, 2.52, 3.82, 0.79, -s * HALF, 0xffffff, 0.);
         }
         b.box_(Mat::CEMENT, if s < 0. { a } else { z }, gap / 2., 6.53, gap + 5.3, 0.74, 0.24, 0x969792);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::WEB_LOOK;
+    use crate::scene::materials::{daylight_left, lighting_mode, sky_turn, sun_height};
+
+    /// 정오와 22시의 천창은 정한 색 그대로이고, 그 사이는 5초에 100분의 1을 넘게 뛰지 않는다.
+    #[test]
+    fn skylights_follow_the_sky_without_a_jump() {
+        if WEB_LOOK {
+            return;
+        }
+        // 2026년 3월 20일, 6월 15일, 12월 15일 0시(한국 표준시).
+        for midnight in [1773932400000., 1781449200000., 1797260400000.] {
+            let kit = Surfaces::open();
+            kit.set("arex-skylight", Material::basic());
+            let at = |second: f64| {
+                let time = midnight + second * 1000.;
+                airport_light(&kit, lighting_mode(None, time), sky_turn(None, time), daylight_left(sun_height(time)));
+                kit.material(DAYLIGHT).color
+            };
+            let mut last = at(43200.);
+            assert_eq!(last, color(0xc5e7ff));
+            for i in 1..=7200 {
+                let now = at(43200. + 5. * f64::from(i));
+                assert!(now.to_array().iter().zip(last.to_array()).all(|(a, b)| js::abs(a - b) < 0.01), "{midnight} {i}: {last:?} {now:?}");
+                last = now;
+            }
+            assert_eq!(last, color(0x27374e));
+        }
     }
 }

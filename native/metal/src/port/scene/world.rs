@@ -776,7 +776,7 @@ impl RailWorld {
         }
         self.lit = if choice.is_some() { Lit::chosen(self.day) } else { Lit::at(self.sun) };
         // A station ahead may add the daylit surface at any moment.
-        airport_light(&self.kit, self.day);
+        airport_light(&self.kit, self.day, self.sky, daylight_left(self.sun));
     }
     /// 조명을 받지 않아 제 밝기를 갖는 먼 건물과 길, 젖은 길에 비친 하늘. 넘어가는 동안과 낮이 `left`만큼
     /// 남은 저녁, 그 바로 뒤에만 쓴다.

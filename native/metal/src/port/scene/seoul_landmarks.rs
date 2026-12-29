@@ -473,3 +473,51 @@ pub fn rural_roof(b: &Batch, row: &SeoulBlock, top: f64, spans: f64, shed: bool)
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::WEB_LOOK;
+    use crate::scene::evening_glow;
+    use crate::scene::evening_lights::Lit;
+    use crate::scene::storefronts::testing::batch;
+
+    /// 노량진 시장의 등은 저녁마다 꺼진 채 나타나 창과 함께 밝아진다. 수는 밤과 같다.
+    #[test]
+    fn the_lamps_of_the_market_start_dark() {
+        if WEB_LOOK {
+            return;
+        }
+        let lamps = |mode: LightMode| {
+            let b = batch();
+            noryangjin_market(&b, 0., mode);
+            let kit = b.kit.clone();
+            let mut keys = vec![];
+            for d in b.finish().draws {
+                if d.material == Mat::LIGHT || kit.material(d.material).name.starts_with("Evening ") {
+                    keys.extend(vec![d.material; d.instances.len()]);
+                }
+            }
+            (kit, keys)
+        };
+        assert!(lamps(LightMode::Day).1.is_empty());
+        let night = lamps(LightMode::Night).1;
+        let (kit, dusk) = lamps(LightMode::Dusk);
+        assert!(!night.is_empty() && night.iter().all(|k| *k == Mat::LIGHT));
+        assert!(dusk.len() == night.len() && !dusk.contains(&Mat::LIGHT));
+        let level = |sun: f64| {
+            evening_glow::light(&kit, Lit::at(sun), None, LightMode::Dusk, 0.);
+            let now = kit.material(dusk[0]).emissive_intensity;
+            assert!(dusk.iter().all(|k| kit.material(*k).emissive_intensity == now));
+            now
+        };
+        let mut last = level(6.);
+        assert_eq!(last, 0.);
+        for i in 1..=1150 {
+            let now = level(6. - 0.01 * f64::from(i));
+            assert!(now >= last && now - last < 0.01, "{i}: {last} {now}");
+            last = now;
+        }
+        assert_eq!(last, 1.);
+    }
+}
