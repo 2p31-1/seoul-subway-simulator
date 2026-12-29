@@ -68,6 +68,8 @@ pub struct YardMap<'a> {
     pub shown: &'a dyn Fn(Row) -> Option<Piece>,
     /// Left out because of the player's own clearance, not for a model.
     pub fouls: &'a dyn Fn(Row) -> bool,
+    /// 본선의 여유에 걸린 것이 숨긴 까닭인가. `fouls`는 다른 모형이 그려 숨긴 조각에서도 참일 수 있다.
+    pub barred: &'a dyn Fn(Row) -> bool,
 }
 impl YardMap<'_> {
     /// 한 칸의 지도 조각. 지도의 토막에 빠져 있는 짧은 다리도 잇는다.
@@ -162,9 +164,14 @@ pub fn loose_ends(c: &Course, map: &YardMap, i: i32, j: i32, near: f64, roads: &
             let (x, z) = if end { (piece.u, piece.v) } else { (piece.x, piece.z) };
             let node = map_node(c, row, &piece, end);
             let others = except(around(map, node[0], node[1]), row);
-            let starts = || !others.iter().any(|r| (map.shown)(*r).is_some()) || leads_on(c, map, row, node, &others, mid.d) || crosses_over(c, map, row, node, &others, mid.d);
-            if !others.is_empty() && starts() {
+            if others.is_empty() {
+                continue;
+            }
+            let ends = !others.iter().any(|r| (map.shown)(*r).is_some()) || leads_on(c, map, row, node, &others, mid.d);
+            if ends || branches_off(c, map, row, node, &others, mid.d) {
                 out.push(([x, z], follow(c, map, row, &piece, end, false, mid.d, roads)));
+            }
+            if ends {
                 // 평택 북쪽의 상행 대피선은 측선이 이어지는 마디에서 뒤쪽으로 갈라져 본선에 붙는다.
                 if let Ok(join) = follow(c, map, row, &piece, end, true, mid.d, roads) {
                     out.push(([x, z], Ok(join)));
@@ -204,11 +211,17 @@ fn leads_on(c: &Course, map: &YardMap, row: Row, at: [f64; 2], others: &[Row], n
     let rank = |r: &Row| (!wire_fed(*r), *r);
     shown.iter().all(|r| way(r) == back && rank(&row) <= rank(r)) && hidden.iter().any(|r| way(r) == -back && (map.fouls)(**r))
 }
-/// 곧은 쪽은 그려지고 건너가는 쪽만 가려진 분기기인가. 곧은 쪽이 보여 끝으로 세지 않으면, 인천의 엇갈린 두 건넘선(OSM 231020831,
-/// 231020833) 가운데 하나만 그려진다. 다른 구내의 갈래는 그 구내의 모형이 그리기도 해 살펴본 인천에만 둔다.
-fn crosses_over(c: &Course, map: &YardMap, row: Row, at: [f64; 2], others: &[Row], near: f64) -> bool {
+/// 서울역부터 구로까지는 구내의 모형들이 본선 옆의 선로를 저마다 그린다. 거기의 빈 가지는 살펴보지 않았다.
+const OWN_YARDS: [&str; 9] = ["133", "134", "135", "136", "137", "138", "139", "140", "141"];
+/// 그려진 측선에서 본선으로 가는 가지만 가려진 분기기인가. 곧은 쪽이나 옆에서 모이는 측선이 보여 끝으로 세지 않으면 가지가 통째로
+/// 빈다(인천 OSM 231020831, 의왕 493442100). 한 마디로 모이는 측선 가운데 하나만 참이다. 줄기의 선로 위에 놓인 조각과 다른
+/// 모형이 그리는 조각은 여기서 시작하면 두 벌이 되므로 뺀다.
+fn branches_off(c: &Course, map: &YardMap, row: Row, at: [f64; 2], others: &[Row], near: f64) -> bool {
+    /// 분기기에서 갈라진 레일이 상대 선로의 레일을 벗어나는 거리(loop_rows.rs `NEAR`).
+    const RIDES: f64 = 1.65;
+    let line_one = c.line.shared && c.line.code.starts_with("K1");
     let node = project(c, at[0], at[1], near);
-    if WEB_LOOK || super::incheon_terminal::incheon_spur(c, node.d).is_none() {
+    if WEB_LOOK || !line_one || OWN_YARDS.contains(&&*c.nearest(node.d).stop.code) || !side_way(row) {
         return false;
     }
     let way = |r: &Row| {
@@ -216,8 +229,14 @@ fn crosses_over(c: &Course, map: &YardMap, row: Row, at: [f64; 2], others: &[Row
         js::sign(project(c, x, z, node.d).d - node.d)
     };
     let ahead = -way(&row);
-    let (shown, hidden): (Vec<&Row>, Vec<&Row>) = others.iter().filter(|r| way(r) == ahead).partition(|r| (map.shown)(**r).is_some());
-    !shown.is_empty() && hidden.iter().any(|r| (map.fouls)(**r))
+    // 전선이 있는 측선에서 잇는다.
+    let rank = |r: &Row| (!wire_fed(*r), *r);
+    let first = || others.iter().filter(|r| way(r) != ahead && side_way(**r) && (map.shown)(**r).is_some()).all(|r| rank(&row) <= rank(r));
+    let ridden = |r: &Row| {
+        let mid = project(c, (r[0] + r[2]) / 2., (r[1] + r[3]) / 2., node.d);
+        js::abs(nearest_road(road_axes(c, mid.d, false), mid.x) - mid.x) < RIDES
+    };
+    others.iter().any(|r| way(r) == ahead && (map.barred)(*r) && !ridden(r)) && first()
 }
 /// 본선에 막힌 조각의 끝을 본선 쪽의 선로가 넘겨받는지. 넘겨받지 않으면 측선이 거기서 끝난다.
 /// 이 노선에서 먼 끝과 따로 만든 구내는 가리지 못하므로 넘겨받는 것으로 본다.

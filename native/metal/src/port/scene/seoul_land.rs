@@ -36,6 +36,7 @@ use super::mountain_tunnel::{self, mountain_section};
 use super::other_lines::{along, bay_of_seoul, dug, line_code, lines_beside, on_other_rails, other_roads, parted_mapped, under_flyover};
 use super::pits::{Pit, cut_land, finish_land, mouth_pits, pits};
 use super::incheon2_track::{WALL_BACK, slab_line};
+use super::incheon_terminal::incheon_spur;
 use super::namwirye::namwirye_wall;
 use super::oksu_bank::{oksu_ground, oksu_rail_level};
 use super::oksu_station::oksu_mapped;
@@ -1546,6 +1547,8 @@ const SHOULDERS: [f64; 4] = [2.32, -2.32, 2., -2.];
 /// 다리의 무리마다, 다리들의 양 끝 높이와 본선을 넘는 동안의 높이.
 #[derive(Default)]
 struct BridgeLevels(Mutex<HashMap<usize, Arc<Vec<Option<[f64; 2]>>>>>, Mutex<HashMap<(usize, usize), Option<f64>>>);
+/// 본선의 여유 안이라 숨긴 조각의 까닭. 이음은 이 까닭으로 빈 가지에서만 새로 시작한다.
+const BARRED: &str = "본선에 걸림";
 impl SeoulLand {
     pub fn new(course: &Arc<Course>, data: &Arc<LandData>, envelope: &Arc<Clearance>) -> Arc<Self> {
         let c = &**course;
@@ -1919,7 +1922,7 @@ impl SeoulLand {
         // 넓은 구내의 본선도 장면이 부본선으로 그리는 자리에서는 한 번 더 놓지 않는다.
         let taken = || if wide { loop_row(c, row) } else { self.fouls(row) };
         if next.is_none() && lead.is_none() && !apart && over.is_none() && taken() && !between_mains(c, row) {
-            return Err(if loop_row(c, row) { "대피선 위" } else { "본선에 걸림" });
+            return Err(if loop_row(c, row) { "대피선 위" } else { BARRED });
         }
         let level = |x: f64, z: f64| {
             let bed = super::base_crossing::bed(x, z, &|x, z| self.formation(x, z));
@@ -1946,7 +1949,8 @@ impl SeoulLand {
         let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
         let shown = |row| self.piece(row);
         let fouls = |row| self.fouls(row);
-        let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls };
+        let barred = |row| matches!(self.placed(row), Err(BARRED));
+        let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls, barred: &barred };
         let mut out = vec![];
         for cell in (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))) {
             let rows = self.data.yards.get(&cell).into_iter().flatten().filter(|r| at(r[0], r[1]) || at(r[2], r[3]));
@@ -1993,7 +1997,14 @@ impl SeoulLand {
                 yards_between(c, d) || roads.iter().all(|r| x > *r) || roads.iter().all(|r| x < *r)
             })
         };
-        let beside = self.envelope.apart(row, CONTACT) && !near_loop(c, row, CONTACT) && side_way(row) && joined();
+        // 인천의 3번 선로는 따로 만든 모형이 그려 위의 두 표에 없다. 지도에 있는 같은 선로(OSM 317148744, 317148743)가 그 옆에
+        // 한 벌 더 놓이지 않게 한다.
+        let modelled = || {
+            [(row[0], row[1]), ((row[0] + row[2]) / 2., (row[1] + row[3]) / 2.), (row[2], row[3])].into_iter().any(|(x, z)| {
+                on_course(c, x, z).is_some_and(|[d, q]| incheon_spur(c, d).is_some_and(|spur| js::abs(q - spur) < CONTACT))
+            })
+        };
+        let beside = self.envelope.apart(row, CONTACT) && !near_loop(c, row, CONTACT) && side_way(row) && joined() && !modelled();
         seen.0.lock().unwrap().insert(key, beside);
         beside
     }
@@ -2005,7 +2016,8 @@ impl SeoulLand {
     pub fn joins(&self, c: &Course, (i, j): Cell, near: f64) -> Vec<Join> {
         let shown = |row| self.piece(row);
         let fouls = |row| self.fouls(row);
-        let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls };
+        let barred = |row| matches!(self.placed(row), Err(BARRED));
+        let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls, barred: &barred };
         let mut out = yard_joins(c, &map, i, j, near, &|d| road_axes(c, d, false));
         // 지도의 옆 선로를 따라가다 다른 노선의 본선에 올라타기도 한다(금정). 그 레일은 그 노선이 제 높이에
         // 그린다. 완행이 비키는 대피선은 서동탄에서 오는 상행과 병점 남쪽에서 한 선로를 쓰므로 그 위의 마디는 세지 않는다.
@@ -2214,7 +2226,8 @@ impl SeoulLand {
     fn wire_ends(&self, row: [f64; 4]) -> [bool; 2] {
         let shown = |row| self.piece(row);
         let fouls = |row| self.fouls(row);
-        let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls };
+        let barred = |row| matches!(self.placed(row), Err(BARRED));
+        let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls, barred: &barred };
         [false, true].map(|end| {
             let [x, z] = if end { [row[2], row[3]] } else { [row[0], row[1]] };
             // 넓은 구내에 맞추어 옮긴 토막은 그린 자리에서 전철화 여부와 끝의 접촉을 모두 확인한다.
