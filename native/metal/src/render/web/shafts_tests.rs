@@ -124,6 +124,26 @@ fn the_middle_of_the_beam_falls_on_the_middle_of_its_map() {
     }
 }
 
+/// 시간 방식이 화소 안에서 밀어 그린 그림에서도 등을 보는 시선은 등이 그려진 화소를 지난다.
+#[test]
+fn a_nudged_picture_keeps_the_beam_in_its_place() {
+    let size = [1206, 2622];
+    for nudge in [[0.; 2], [0.4, -0.3]] {
+        let mut p = cab(74., 0.0045);
+        p.camera.projection = super::super::motion::nudged(&p.camera.projection, nudge, size);
+        let n: Vec<f64> = Beam::new(&p, size, 0.).unwrap().numbers.iter().map(|v| f64::from(*v)).collect();
+        let lamp = DVec3::new(n[8], n[9], n[10]);
+        let clip = p.camera.projection * lamp.extend(1.);
+        for k in 0..2 {
+            assert!((n[6 + k] - nudge[k]).abs() < 1e-3, "{nudge:?} {}", n[6 + k]);
+            let pixel = (clip[k] / clip.w * 0.5 + 0.5) * n[4 + k];
+            // 셰이더의 `sight`.
+            let way = ((pixel - n[6 + k]) / n[4 + k] * 2. - 1.) / n[k];
+            assert!((way * -lamp.z - lamp[k]).abs() < 1e-5, "{nudge:?} {way} {lamp}");
+        }
+    }
+}
+
 /// 아이폰 15 Pro Max를 세운 크기에서 더 드는 메모리.
 #[test]
 fn the_small_pictures_stay_under_two_megabytes() {

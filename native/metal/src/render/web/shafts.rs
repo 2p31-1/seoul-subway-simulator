@@ -75,9 +75,10 @@ impl Beam {
         let half = DMat4::from_translation(DVec3::splat(0.5)) * DMat4::from_scale(DVec3::splat(0.5));
         // 원점에서 먼 좌표는 여기서 덜어 낸다.
         let shadow = half * v.projection * v.view * eye.world;
+        let [w, h] = size.map(f64::from);
         let numbers = [
             [eye.projection.x_axis.x, eye.projection.y_axis.y, eye.near, eye.far],
-            [f64::from(size[0]), f64::from(size[1]), 0., 0.],
+            [w, h, -eye.projection.z_axis.x * w / 2., -eye.projection.z_axis.y * h / 2.],
             [at.x, at.y, at.z, l.decay],
             [axis.x, axis.y, axis.z, l.distance],
             [l.angle.cos(), (l.angle * (1. - l.penumbra)).cos(), thick, power],
