@@ -168,6 +168,14 @@ fn there(c: &Course, built: &Stretch, d: f64) -> [bool; 3] {
     let rails = !["Kj", "Kn", "Kp"].contains(&train.code.as_str());
     let half = (train.gauge + 0.067) / 2.;
     let covers = |s: &[[f64; 2]; 2], x: f64| s[0][0] - 0.05 < x && s[1][0] + 0.05 > x;
+    // 줄기의 옆 선로를 달리는 열차의 단면은 제 선로가 아니라 줄기에 직각이다. 대방의 서울 급행은 완행과 15도로 엇갈려,
+    // 제 선로에 직각인 침목의 양 끝이 단면에서 0.4 m 앞뒤에 있다. 레일마다 그만큼 옮겨 본다.
+    let (p, side) = (c.frame(d), c.layout_sign(d));
+    let (q, r) = (c.frame(d - 1.), c.frame(d + 1.));
+    let (u, v) = (r.x - q.x, r.z - q.z);
+    let lean = (v * p.dx - u * p.dz) / (u * p.dx + v * p.dz) * side;
+    // 두 레일이 땅에 있어야 할 자리를 `Stretch`의 좌표로.
+    let roads = [-half, half].map(|x| (x, p.flat(x * side) * side));
     // `x`에서의 높이.
     let level = |s: &[[f64; 2]; 2], x: f64| {
         let [[p, y], [q, v]] = *s;
@@ -177,21 +185,24 @@ fn there(c: &Course, built: &Stretch, d: f64) -> [bool; 3] {
     let (mut rail, mut tie) = (true, true);
     if rails {
         let heads = built.across(d, |m| m == Mat::CHROME);
-        rail = [-half, half].iter().all(|&x| {
+        rail = roads.iter().all(|&(_, x)| {
             heads
                 .iter()
                 .any(|s| covers(s, x) && s[0][1].max(s[1][1]).abs() < CANT)
         });
         tie = (0..=(TIE * 8.) as usize).any(|i| {
-            let beds = built.across(d - TIE + i as f64 / 4., |m| {
-                m == Mat::SLEEPER || m == Mat::CEMENT
-            });
+            let beds = |x: f64| {
+                built.across(d - TIE + i as f64 / 4. - lean * x, |m| {
+                    m == Mat::SLEEPER || m == Mat::CEMENT
+                })
+            };
             // 캔트가 있는 곳에서는 바닥이 레일과 함께 기운다. 두 레일의 머리를 잇는 선에서 잰다.
-            [-half, half].iter().all(|&x| {
+            roads.iter().all(|&(ground, x)| {
                 let head = heads.iter().filter(|s| covers(s, x)).map(|s| level(s, x));
                 let head = head.filter(|y| y.abs() < CANT).fold(f64::NAN, f64::max);
                 let head = if head.is_nan() { 0. } else { head };
-                beds.iter()
+                beds(ground)
+                    .iter()
                     .any(|s| covers(s, x) && (-0.6..-0.1).contains(&(level(s, x) - head)))
             })
         });

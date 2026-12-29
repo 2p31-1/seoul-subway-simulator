@@ -736,8 +736,17 @@ pub fn running_rail(b: &Batch, a: f64, z: f64, x: f64, x0: Axis, korean: bool, b
 }
 /// `running_rail`과 같지만 비스듬히 엇갈리는 선로에서도 궤간을 지킨다. 침목은 `askew::sleeper`로 놓는다.
 fn leaning_rail(b: &Batch, a: f64, z: f64, x: f64, x0: Axis) {
-    let wide = |d: f64| askew::widening(askew::lean(x0, a, z, d));
-    let stretch: Option<Axis> = if askew::askew(x0, a, z) { Some(&wide) } else { None };
+    if askew::squeezed(b, x0, a, z) {
+        let shift = |d: f64| askew::rail(b, x0, a, z, d, x)[0];
+        let stretch = |d: f64| askew::rail(b, x0, a, z, d, x)[1];
+        for [u, v] in between_blades(&b.course, a, z, x, x0) {
+            whole_rail(b, u, v, x, &shift, true, true, Some(&stretch));
+        }
+        return;
+    }
+    let ground = |d: f64| askew::on_ground(b, x0, d);
+    let wide = |d: f64| askew::widening(askew::lean(&ground, a, z, d));
+    let stretch: Option<Axis> = if askew::askew(&ground, a, z) { Some(&wide) } else { None };
     for [u, v] in between_blades(&b.course, a, z, x, x0) {
         whole_rail(b, u, v, x, x0, true, true, stretch);
     }
