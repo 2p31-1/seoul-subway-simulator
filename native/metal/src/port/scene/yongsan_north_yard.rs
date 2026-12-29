@@ -9,17 +9,17 @@ use crate::scene::ballast::{TrackBeds, ballast, line_one_sleeper};
 use crate::scene::buffer_stop_model::stop;
 use crate::scene::catenary::aerial;
 use crate::scene::geometry::{Batch, Sweep, P};
-use crate::scene::han::{BAY_END, bay_shift, han_layout, han_siding};
+use crate::scene::han::{BAY_END, bay_shift, han_layout, han_siding, sidings};
 use crate::scene::other_lines::line_one;
 use crate::scene::rail_ground::rail_foot;
 use crate::scene::way::{gap_at, interval, north_yard_portals, running_rail};
-use crate::seoul::map::l1::{along_table, reference, trunk_pair, under};
+use crate::seoul::map::l1::{along_table, main_line, reference, seen, trunk_pair, under};
 use crate::seoul::trunk::beside_view;
 use crate::scene::yongsan_tracks::{yongsan_tracks, YongsanTrack};
 use std::sync::Arc;
 
 // Sections normal to OSM 308993740, in metres before Yongsan station.
-// From east to west: Gyeongbu I down (27694985), relief (380059565),
+// From east to west: Gyeongbu I down (27694985), road 7 (380059565),
 // three sorting tracks (380059562/550/551), Gyeongbu I up (770798673).
 // Small offsets under the skew bridges leave clearance for the wall piers.
 const SECTIONS: [[f64; 7]; 19] = [
@@ -69,7 +69,7 @@ pub fn yongsan_north_pairs(c: &Course, d: f64) -> Option<[[f64; 2]; 2]> {
     let tracks = roads(c);
     // Beyond the survey they keep their distance.
     let at = js::max(s, SECTIONS[0][0]);
-    // The road beside the down one (column 2) is a relief road without a name.
+    // The road beside the down one (column 2) is road 7 of the station.
     let mains = [1, 6].map(|column| {
         let road = tracks.lines.iter().find(|r| matches!(r.route, Route::Survey { column: k, .. } if k == column && r.from == START));
         road.map_or(0., |r| tracks.x(c, r, at) * c.dir)
@@ -318,6 +318,59 @@ pub fn yongsan_north_main(c: &Course, d: f64, position: usize) -> Option<Option<
     let same = tracks.lines.iter().filter(|r| column(r) == column(own));
     let road = std::iter::once(own).chain(same).find(|r| s >= r.from && s < r.to);
     Some(road.map(|r| tracks.x(c, r, s) * c.dir))
+}
+/// 구내 모형의 북쪽에서 두 본선 사이의 선로(OSM 380059565, 428893917)가 하행 본선에서 떨어진 거리. 용산에서 하행으로 잰 자리다.
+/// 배경 선로로 그려진 그 레일을 쟀다. 3.2~3.5 m인 곳(-1270 m 둘레와 -1210 m의 남쪽)은 옆 열차와 스치지 않게 3.5 m로 둔다.
+#[rustfmt::skip]
+const RELIEF: [[f64; 2]; 22] = [
+    [-2000., 4.1], [-1960., 4.13], [-1920., 4.], [-1860., 4.07], [-1800., 4.03], [-1740., 4.1], [-1700., 4.39], [-1670., 4.57], [-1640., 4.29],
+    [-1610., 3.84], [-1540., 3.85], [-1480., 3.86], [-1420., 3.9], [-1360., 4.23], [-1320., 3.99], [-1300., 3.73], [-1280., 3.5], [-1250., 3.5],
+    [-1225., 3.8], [-1205., 3.5], [-1130., 3.5], [START, 4.5],
+];
+/// 서울역에서 오는 열차가 하행 본선에서 그 선로로 옮기는 자리. 추정이다. 지도에서 남쪽으로 가며 드는 길은 남영 북쪽의 X자
+/// 건넘선뿐인데, 그리로 가면 상행 본선을 달리게 된다. 그래서 거꾸로 놓인 건넘선이 있는 이 자리에서 옮긴다. 여기에는 레일이 없다.
+const LINK: [f64; 2] = [-2000., -1908.];
+/// 승강장의 선로가 두 본선에 닿은 자리(scene/han.rs의 남쪽 표).
+const JOINED: f64 = 530.;
+/// 용산의 저상 승강장 선로 `number`에 드나드는 열차가 `d`에서 달리는 자리. 레일을 그리는 표를 그대로 읽고, 북쪽 구내에서는 갈라지기
+/// 전의 본선 상행도 준다. 그 밖에서 본선을 달릴 때는 None이다. 줄기를 타는 다른 열차에서는 줄기의 것을 본다.
+pub fn yongsan_berth(c: &Course, d: f64, number: u8) -> Option<f64> {
+    if let Some([x]) = seen(c, d, &|map, at| yongsan_berth(map, at, number).map(|x| [x])) {
+        return Some(x);
+    }
+    let h = c.track.han.as_ref().filter(|h| c.line.code == "K1" && h.road == "local" && reference(c))?;
+    let s = d - h.yongsan;
+    let down = number < 10;
+    if s >= JOINED || s < if down { LINK[0] } else { START } {
+        return None;
+    }
+    if s >= END {
+        let slot = match number {
+            7 => 5,
+            8 => 2,
+            9 => 3,
+            12 => 6,
+            13 => 7,
+            _ => return None,
+        };
+        return Some(sidings(c, d, &han_layout(c, d)?)[slot]);
+    }
+    if s < START {
+        return Some(main_line(c, d)[0] + along_table(&RELIEF, s) * smoothstep(LINK[0], LINK[1], s));
+    }
+    let tracks = roads(c);
+    // 갈라지기 전에는 갈라져 나온 선로에 있다: 8·9번은 7번, 13번은 12번, 12번은 본선 상행.
+    let fan = |i: usize| tracks.lines.iter().filter(|r| matches!(r.route, Route::Path { .. })).nth(i).filter(|r| s >= r.from);
+    let survey = |column: usize| tracks.lines.iter().find(|r| matches!(r.route, Route::Survey { column: k, .. } if k == column));
+    let road = match number {
+        7 => survey(2),
+        8 => fan(0).or_else(|| survey(2)),
+        9 => fan(1).or_else(|| survey(2)),
+        12 => fan(3).or_else(|| survey(6)),
+        13 => fan(4).or_else(|| fan(3)).or_else(|| survey(6)),
+        _ => None,
+    };
+    road.map(|r| tracks.x(c, r, s))
 }
 // Feed the same axes to both of way.ts's overhead-support passes. Using
 // only the playable pair here puts poles in the diverging switch tracks.

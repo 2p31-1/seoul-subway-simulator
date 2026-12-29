@@ -3691,7 +3691,7 @@ fn yongsan_ceiling(t: f64) -> f64 {
 /// The islands of Yongsan at `d` on the shared map, centre and width, by their place on the
 /// old regular grid: 2·3, 4·5, 6 and the mainline islands 458500959, 458500958 and 428895606.
 /// Each fills the way between its two roads. There is no island at 48, where two roads lie side by side.
-fn yongsan_island(c: &Course, d: f64, off: f64) -> (f64, f64) {
+pub(super) fn yongsan_island(c: &Course, d: f64, off: f64) -> (f64, f64) {
     let layout = han_layout(c, d).expect("Yongsan lies on the Han layout");
     // Last two siding slots are the Noryangjin throat, not Yongsan.
     let mut row = layout.positions.to_vec();

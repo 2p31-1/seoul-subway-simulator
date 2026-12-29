@@ -4,6 +4,7 @@
 use super::drive_state::DriveState;
 use crate::course::Course;
 use crate::js;
+use crate::lines::Dir;
 use serde::{Deserialize, Deserializer};
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -138,6 +139,8 @@ pub struct Path {
     /// Calls at platform 3 or 6 of Cheongnyangni, beside the mains (cheongnyangni_yard.rs). The Jungang
     /// trains from Seoul Station are coupled to one for Gangneung.
     pub beside: bool,
+    /// 용산에서 서는 저상 승강장의 선로 번호(`berths`). 1호선에서만 있다.
+    pub berth: Option<u8>,
 }
 impl Path {
     /// 시각표에서 이 열차의 줄.
@@ -436,9 +439,32 @@ fn paths(c: &Course, rows: &[Row], gwangmyeong: Option<f64>, through: bool) -> V
             rest(&mut calls, stops, end);
         }
         let beside = kind == IntercityKind::Eum && (row.line == "강릉선" || has("서울역"));
-        paths.push(Path { number: row.number, kind, days, calls, forward, via_gm, stop_gm, beside });
+        paths.push(Path { number: row.number, kind, days, calls, forward, via_gm, stop_gm, beside, berth: None });
+    }
+    if one && let Some(yongsan) = positions.get("용산") {
+        berths(&mut paths, yongsan, c.dir);
     }
     paths
+}
+/// 용산에 서는 열차의 선로를 정한다. 선로의 번호와 자리는 지도의 것이지만, 어느 열차가 어디에 서는지는 추정이다. 9·10번 섬에만
+/// 온 편성이 드는 하행 KTX는 9번, 나머지 하행은 시각 차례로 8·7번, 상행은 12·13번이다. 시각이 같은 두 번호는 이어 달리는
+/// 열차이므로 같은 선로에 선다.
+fn berths(paths: &mut [Path], yongsan: f64, dir: Dir) {
+    let time = |p: &Path| p.calls.iter().find(|q| !q.pass && q.at == yongsan).map(|q| q.time);
+    let down = |p: &Path| p.forward * dir > 0.;
+    let long = |p: &Path| down(p) && p.kind == IntercityKind::Ktx;
+    for (way, roads) in [(true, [8, 7]), (false, [12, 13])] {
+        let turns = |p: &Path| down(p) == way && !long(p);
+        let mut times: Vec<f64> = paths.iter().filter(|p| turns(p)).filter_map(time).collect();
+        times.sort_by(f64::total_cmp);
+        times.dedup();
+        for p in paths.iter_mut().filter(|p| turns(p)) {
+            p.berth = time(p).and_then(|t| times.iter().position(|q| *q == t)).map(|i| roads[i % 2]);
+        }
+    }
+    for p in paths.iter_mut().filter(|p| long(p)) {
+        p.berth = time(p).map(|_| 9);
+    }
 }
 
 /// Trains that begin or end at Cheongnyangni, Chuncheon or Pangyo stand at the platform for a
@@ -561,6 +587,33 @@ pub(crate) mod tests {
         // 표의 번호는 모두 지금 시각표에서 수도권을 떠나는 열차다.
         for number in ENDS.keys() {
             assert!(number % 2 == 1 && ROWS.iter().any(|r| r.number == number.to_string()), "{number}");
+        }
+    }
+
+    /// 용산에 서는 열차는 어느 방향에서 보아도 같은 선로에 서고, 시각이 같은 두 번호는 한 선로에 선다.
+    #[test]
+    fn every_train_that_calls_at_yongsan_has_a_berth() {
+        let data = crate::seoul::network::Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for key in ["K1", "K1S"] {
+            for c in data.trunk(key) {
+                let yongsan = c.stations.iter().find(|s| s.stop.name == "용산").unwrap().d;
+                let paths = intercity_paths(&c, &ROWS, None);
+                let mut seen: HashMap<(bool, bool, u64), u8> = HashMap::new();
+                let mut count = HashMap::new();
+                for p in &paths {
+                    let call = p.calls.iter().find(|q| !q.pass && q.at == yongsan);
+                    assert_eq!(call.is_some(), p.berth.is_some(), "{}", p.number);
+                    let (Some(call), Some(berth)) = (call, p.berth) else { continue };
+                    let down = p.forward * c.dir > 0.;
+                    let long = down && p.kind == IntercityKind::Ktx;
+                    assert!(if long { berth == 9 } else if down { [7, 8].contains(&berth) } else { [12, 13].contains(&berth) }, "{} {berth}", p.number);
+                    assert_eq!(*seen.entry((down, long, call.time.to_bits())).or_insert(berth), berth, "{}", p.number);
+                    *count.entry(berth).or_insert(0) += 1;
+                }
+                println!("{key} {:+} 용산: {count:?}", c.dir);
+                assert_eq!(count.values().sum::<i32>(), 173);
+                assert_eq!(paths.iter().find(|p| p.number == "429").unwrap().berth, Some(7));
+            }
         }
     }
 

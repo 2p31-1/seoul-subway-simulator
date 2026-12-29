@@ -1167,10 +1167,20 @@ mod tests {
             up: [[f64; 2]; 2],
             left: Option<&'static str>,
         }
+        /// 용산의 저상 선로와 그 섬: 7·8번 OSM 458500959, 9번 458500958, 12·13번 428895606. 마지막 섬은 폭이 12.8 m라 가운데
+        /// 줄이 두 선로에서 8.1 m로 아래의 허용값을 넘는다. 그래서 면마다 선로에서 4.7 m 안쪽의 줄을 적는다. 그 두 줄은 지도에서
+        /// 읽은 것이 아니라 9·10번 섬의 두 끝과 선로의 표(scene/han.rs)로 셈한 자리다.
+        #[rustfmt::skip]
+        const BERTHS: [(&[u8], [[f64; 2]; 2]); 4] = [
+            (&[7, 8], [[-1373.5, 4166.7], [-1063.0, 3883.3]]),
+            (&[9], [[-1356.9, 4129.8], [-1046.1, 3844.1]]),
+            (&[12], [[-1376.1, 4118.8], [-1059.0, 3829.8]]),
+            (&[13], [[-1380.8, 4113.8], [-1063.5, 3824.7]]),
+        ];
         #[rustfmt::skip]
         let stands = [
-            // OSM 458500959, 458500958
-            Stand { line: "K1S", name: "용산", janghang: false, down: [[-1373.5, 4166.7], [-1063.0, 3883.3]], up: [[-1356.9, 4129.8], [-1046.1, 3844.1]], left: Some("맡지 않은 역: KTX는 7·8번에서 북쪽으로 약 16 m 나간다") },
+            // 용산은 선로마다 섬이 달라 아래의 `BERTHS`를 본다.
+            Stand { line: "K1S", name: "용산", janghang: false, down: BERTHS[0].1, up: BERTHS[2].1, left: None },
             // OSM 315166255, 315166253
             Stand { line: "K1S", name: "영등포", janghang: false, down: [[-6155.4, 5594.5], [-6551.4, 5801.5]], up: [[-6163.8, 5579.0], [-6571.4, 5794.3]], left: Some("맡지 않은 역: 섬이 신도림 쪽으로 치우쳐 KTX는 약 118 m, 무궁화호는 약 4 m 나간다") },
             // OSM 624436707, 624436706
@@ -1258,7 +1268,9 @@ mod tests {
                         let down = path.forward * dir > 0.;
                         seen[usize::from(down)] += 1;
                         let half = path.kind.lengths().iter().sum::<f64>() / 2.;
-                        let [p, q] = (if down { stand.down } else { stand.up }).map(place);
+                        let berth = path.berth.filter(|_| stand.name == "용산");
+                        let island = berth.map(|n| BERTHS.iter().find(|b| b.0.contains(&n)).unwrap().1);
+                        let [p, q] = island.unwrap_or(if down { stand.down } else { stand.up }).map(place);
                         let (a, z) = (js::min(p[0], q[0]), js::max(p[0], q[0]));
                         // 승강장 밖으로 나간 길이. 안이면 음수다.
                         let out = |a: f64, z: f64| js::max(a - (call.at - half), call.at + half - z);
@@ -1282,9 +1294,10 @@ mod tests {
                             faults.push(format!("문 쪽의 승강장까지 {beside:.1?}"));
                         }
                         let what = format!(
-                            "{line} {dir:+} {} {} {:?}: 열차 {:+.0}±{half:.0}, 승강장 {:+.0}~{:+.0} {faults:?} {}",
+                            "{line} {dir:+} {} {}{} {:?}: 열차 {:+.0}±{half:.0}, 승강장 {:+.0}~{:+.0} {faults:?} {}",
                             stand.name,
                             if down { "하행" } else { "상행" },
+                            berth.map_or(String::new(), |n| format!(" {n}번")),
                             path.kind,
                             call.at - st.d,
                             a - st.d,

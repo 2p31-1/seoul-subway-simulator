@@ -309,8 +309,8 @@ impl<'a> Ride<'a> {
         let hall = c.stations.iter().find(|s| s.stop.name == "광명" && c.line.code == "K1G");
         let center = hall.map(|s| gwangmyeong_layout(s.d, c.dir).center);
         for path in intercity_paths(c, &ROWS, center) {
-            // 천안에서는 장항선의 열차만 1호선의 두 선로 사이에 선다.
-            let way = |p: &Path| (p.forward > 0., p.via_gm, p.stop_gm, p.kind == IntercityKind::Cheongchun, p.beside, to_janghang(c, p));
+            // 천안에서는 장항선의 열차만 1호선의 두 선로 사이에 선다. 용산에서는 선로마다 따로 잰다.
+            let way = |p: &Path| (p.forward > 0., p.via_gm, p.stop_gm, p.kind == IntercityKind::Cheongchun, p.beside, p.berth, to_janghang(c, p));
             let at = path.calls.iter().map(|call| call.at);
             let (from, to) = (at.clone().fold(f64::INFINITY, f64::min), at.fold(f64::NEG_INFINITY, f64::max));
             match paths.iter_mut().find(|p| way(&p.0) == way(&path)) {
