@@ -161,6 +161,12 @@ fn held_at(name: &str, stops: &[&str], run: &Run) -> bool {
     let here = |c: &&crate::seoul::service::Call| stops.get(c.station as usize) == Some(&name);
     run.type_.starts_with("일반") && run.calls.iter().find(here).is_some_and(|c| c.pass_at.is_some_and(js::truthy))
 }
+/// 이 열차가 뒤의 급행을 먼저 보내려고 비켜 서는 자리. 역마다 하나이고, 비키지 않으면 없다. 줄기의 선로에 남는 병점 하행은 들지 않는다.
+pub fn held_stances(key: &str, stops: &[&str], run: &Run) -> Vec<Stance> {
+    let down = run.dir > 0.;
+    let held = HELD_ROADS.iter().map(|(_, stance)| *stance).filter(|s| key == "K1S" && run.key == key && s.down == down && held_at(s.name, stops, run));
+    held.chain((matches!(key, "K1S" | "K1D") && held_at(SUWON, stops, run)).then(|| at_suwon(down, true))).collect()
+}
 /// 이 열차가 한 역에서만 옮겨 서는 선로와, 역마다 서는 자리. 시간표 없이 달리는 열차는 `run`이 없다.
 pub fn own_roads(key: &str, stops: &[&str], dir: f64, run: Option<&Run>) -> (Vec<&'static Shared>, Vec<Stance>) {
     let (mut rows, mut stances) = (vec![], vec![]);
@@ -642,13 +648,14 @@ pub fn into_seodongtan(leg: &mut Vec<[f64; 2]>) {
     leg.extend(EAST);
 }
 /// 서동탄 하행에서 잰 상행. 북쪽의 건넘선(OSM 625380193)에서 하행과 하나가 되었다가 섬의 북쪽에서 다시 갈라진다.
-/// 두 선로는 승강장 옆에서 12~16 m로 벌어지는데, 곧은 승강장이라 가운데 값 하나로 둔다. 상행은 OSM에서 2.5 m까지 벗어난다.
+/// 두 선로는 승강장 옆에서 12~16 m로 벌어지는데, 곧은 승강장이라 가운데 값 하나로 둔다. 상행은 OSM에서 2.6 m까지 벗어난다.
+/// 가운데 값은 승강장의 끝(105 m)보다 한 표본(2 m) 바깥부터다. 그보다 안에서 휘기 시작하면 상행의 선로가 곧은 가장자리에서 벗어난다.
 #[rustfmt::skip]
 const SEODONGTAN_ISLAND: [Pair; 37] = [
     [-870., 4.3], [-850., 4.4], [-830., 4.4], [-815., 4.2], [-803., 3.6], [-793., 2.75], [-783., 1.95], [-773., 1.2], [-763., 0.6], [-753., 0.2],
     [-743., 0.03], [-733., 0.], [-424., 0.], [-414., 0.2], [-404., 0.9], [-394., 1.8], [-384., 2.7], [-374., 3.4], [-360., 4.04], [-340., 4.57],
-    [-320., 5.1], [-300., 5.63], [-280., 6.15], [-260., 6.7], [-240., 7.5], [-220., 8.3], [-200., 9.], [-180., 9.9], [-160., 11.05], [-150., 11.75],
-    [-140., 12.5], [-130., 13.25], [-120., 13.9], [-112., 14.35], [-105., 14.55], [-98., 14.6], [160., 14.6],
+    [-320., 5.1], [-300., 5.63], [-280., 6.15], [-260., 6.7], [-240., 7.5], [-220., 8.35], [-200., 9.15], [-180., 10.15], [-160., 11.46], [-150., 12.2],
+    [-140., 12.93], [-130., 13.62], [-124., 14.02], [-118., 14.35], [-112., 14.55], [-107., 14.6], [160., 14.6],
 ];
 fn from_byeongjeom(c: &Course, d: f64) -> Option<f64> {
     c.stations.iter().find(|s| s.stop.code == "P157").map(|s| (d - s.d) * c.dir)
@@ -1333,6 +1340,17 @@ fn held_and_local(c: &Course, d: f64) -> Option<Pair> {
 pub fn passed_at(c: &Course, d: f64) -> Option<f64> {
     let [outer, local] = outer_and_local(c, d).or_else(|| held_and_local(c, d))?;
     Some(if js::abs(outer) > js::abs(local) { outer } else { local })
+}
+/// 맞은편에서 비켜 선 열차(`held_stances`)의 선로를 이 열차에서 본 좌우 거리. 그 역이 가장 가까운 동안만 묻는다. 갈라지는 곳의
+/// 밖에서는 완행의 선로다. `gap_at`은 비키지 않는 열차의 자리(수원의 2번과 8번)라 비켜 선 열차에는 맞지 않는다.
+pub fn refuge_across(c: &Course, d: f64, stance: &Stance) -> Option<f64> {
+    fn suwon(c: &Course, d: f64) -> Option<Pair> {
+        (c.line.code == "K1S" && reference(c) && c.nearest(d).stop.code == "P155").then(|| [suwon_held(c, d)[0], gap_at(c, d)])
+    }
+    fn roads(c: &Course, d: f64) -> Option<Pair> {
+        seen(c, d, &roads).or_else(|| held_loops(c, d)).or_else(|| suwon(c, d))
+    }
+    roads(c, d).map(|[down, up]| if stance.down { down } else { up })
 }
 /// 군포의 하행·상행 대피선과 완행 하행·상행.
 fn loops_and_locals(c: &Course, d: f64) -> Option<[f64; 4]> {
@@ -2899,7 +2917,7 @@ mod tests {
         use crate::seoul::network::make_departure;
         use crate::seoul::service::{Booking, read_runs, runs_file};
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
-        let [trunk, _] = db.trunk("K1S");
+        let [trunk, back] = db.trunk("K1S");
         let names: Vec<String> = db.route("K1S").stops.iter().map(|s| s.name.clone()).collect();
         let stops: Vec<&str> = names.iter().map(String::as_str).collect();
         let yards = crate::seoul::pack::yards();
@@ -2914,6 +2932,8 @@ mod tests {
                         continue;
                     }
                     let what = format!("{} {}", stance.name, run.number);
+                    assert!(held_stances("K1S", &stops, run).contains(stance), "{what}");
+                    let across = if stance.down { &back } else { &trunk };
                     let booking = Booking { run: run.clone(), day, at: 0, runs: runs.clone() };
                     let (plan, tracks) = make_departure(&db, "K1S", run.calls[0].station as usize, run.dir, Some(&booking), None, true);
                     let c = Course::new(&plan.line, run.dir, &tracks);
@@ -2937,6 +2957,10 @@ mod tests {
                     for t in js::through(ends[0], ends[1], 5.) {
                         let [road, main] = own(t);
                         let q = trunk.place(on_trunk(t), road * trunk.layout_sign(on_trunk(t)), 0.);
+                        // 맞은편의 열차에서 보아도 그 자리다.
+                        let e = if stance.down { back.length - on_trunk(t) } else { on_trunk(t) };
+                        let r = across.place(e, refuge_across(across, e, stance).unwrap() * across.layout_sign(e), 0.);
+                        assert!(js::hypot(&[r.x - q.x, r.z - q.z]) < 0.1, "{what} {t} m: 맞은편에서 {:.2} m", js::hypot(&[r.x - q.x, r.z - q.z]));
                         // 이 열차의 선형에서 같은 자리.
                         let mut d = st.d + t * run.dir;
                         for _ in 0..8 {
@@ -3352,9 +3376,10 @@ mod tests {
         assert!(seen.len() == 7, "{seen:?}");
     }
     /// 수원에서 상행은 8번, 하행은 2번에 서고, 뒤의 급행이 앞서 가는 완행만 9번과 3번으로 비킨다. 번호, 문 쪽과 레일의
-    /// 자리를 함께 본다. 시각표에 비키는 상행은 없어 하나를 만들어 본다.
+    /// 자리를 함께 본다. 시각표에 비키는 상행은 없어 하나를 만들어 본다. 다른 열차에서 보는 자리도 같은 네 선로에 견준다.
     #[test]
     fn trains_at_suwon_stand_where_the_timetable_puts_them() {
+        use crate::scene::traffic::island_between;
         use crate::scene::way::{far_siding_at, siding_at};
         use crate::seoul::network::make_departure;
         use crate::seoul::service::{Booking, read_runs, runs_file};
@@ -3408,17 +3433,38 @@ mod tests {
                     let st = c.stations.iter().find(|s| s.stop.code == "P155").unwrap();
                     assert_eq!(st.platform.as_deref(), Some(number.to_string().as_str()), "{what}");
                     assert_eq!(st.side, side, "{what}");
+                    // 섬 너머의 열차는 이쪽을 보고 문을 연다.
+                    assert!(island_between(&c, st), "{what}");
+                    let (own, down) = (number, run.dir > 0.);
+                    let refuge = held_stances(key, &stops, &run);
+                    assert_eq!(refuge.iter().any(|s| s.name == SUWON && s.berth.1 == own), held, "{what}: {refuge:?}");
                     for t in [-90., 0., 90.] {
-                        let p = c.frame(st.d + t);
-                        let d = along(&trunk, [p.x, p.z], home);
-                        let x = match number {
-                            2 => 0.,
-                            3 => siding_at(&trunk, d),
-                            8 => far_siding_at(&trunk, d),
-                            _ => gap_at(&trunk, d),
+                        let d = st.d + t;
+                        // 이 열차에서 옆으로 `x`인 자리가 `number`번 선로에서 벗어난 거리.
+                        let off = |x: f64, number: u32| {
+                            let p = c.place(d, x * c.layout_sign(d), 0.);
+                            let d = along(&trunk, [p.x, p.z], home);
+                            let x = match number {
+                                2 => 0.,
+                                3 => siding_at(&trunk, d),
+                                8 => far_siding_at(&trunk, d),
+                                _ => gap_at(&trunk, d),
+                            };
+                            let q = trunk.place(d, x * trunk.layout_sign(d), 0.);
+                            js::hypot(&[p.x - q.x, p.z - q.z])
                         };
-                        let q = trunk.place(d, x * trunk.layout_sign(d), 0.);
-                        assert!(js::hypot(&[p.x - q.x, p.z - q.z]) < 0.1, "{what} {t} m: {:.2} m", js::hypot(&[p.x - q.x, p.z - q.z]));
+                        // 같은 섬의 열차(앞지르는 급행이나 비켜 선 완행), 맞은편의 비키지 않는 열차와 비켜 선 열차.
+                        let beside = match own {
+                            2 => 3,
+                            3 => 2,
+                            8 => 9,
+                            _ => 8,
+                        };
+                        let [plain, held] = if down { [8, 9] } else { [2, 3] };
+                        let aside = refuge_across(&c, d, &at_suwon(!down, true)).unwrap();
+                        for (x, number) in [(0., own), (siding_at(&c, d), beside), (gap_at(&c, d), plain), (aside, held)] {
+                            assert!(off(x, number) < 0.1, "{what} {t} m: {number}번에서 {:.2} m", off(x, number));
+                        }
                     }
                     let mut bend = (0., 0.);
                     for t in js::through(-1100., 1100., 5.) {
@@ -3483,6 +3529,21 @@ mod tests {
             last = now;
         }
         assert!(bad.is_empty(), "{}곳 {:#?}", bad.len(), bad.iter().step_by(1 + bad.len() / 60).collect::<Vec<_>>());
+    }
+    /// 서동탄의 섬은 하행의 자리에서 한 번 짓는다. 상행이 제 선로에서 본 가장자리의 두 끝도 거기다.
+    #[test]
+    fn the_island_of_seodongtan_is_straight_to_both_ends() {
+        use crate::scene::turnout::platform_end;
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [down, up] = db.trunk("K1D");
+        let [a, b] = [&down, &up].map(|c| c.stations.iter().find(|s| s.stop.code == "P157-1").unwrap());
+        for side in [-1., 1.] {
+            let (d, e) = (platform_end(&down, a, side), platform_end(&up, b, -side));
+            let p = down.place(d, (gap_at(&down, a.d) - a.side * a.edge) * down.layout_sign(d), 0.);
+            let q = up.place(e, b.side * b.edge * up.layout_sign(e), 0.);
+            let off = js::hypot(&[p.x - q.x, p.z - q.z]);
+            assert!(off < 0.005, "{side:+}: {off:.4} m");
+        }
     }
     /// 서동탄에서는 하행이 섬의 동쪽, 상행이 서쪽 선로에 서고, 그 앞의 단선에서는 두 방향이 한 선로를 달린다.
     #[test]
