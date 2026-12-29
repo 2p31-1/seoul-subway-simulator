@@ -894,6 +894,12 @@ impl Builder<'_> {
                             if on_rails(middle, gap, 1.3) || streets.contains(middle.x, middle.z, 0.) || land.on_track(middle.x, middle.z, gap, gap, 0.) {
                                 continue;
                             }
+                            // 두 차도 사이로 지하차도가 내려가면 그 위를 흙으로 덮지 않는다. 평택지제 남쪽에서 내려가는 길이 흙에 묻혔다.
+                            let between = |[p, q, r, s]: [f64; 4], k: f64, w: f64| (p + (q - p) * k) * (1. - w) + (r + (s - r) * k) * w;
+                            let sunk = |k: f64, w: f64| land.hollow(between([a.x, c.x, b.x, d.x], k, w), between([a.z, c.z, b.z, d.z], k, w));
+                            if !crate::material::WEB_LOOK && [0.1, 0.5, 0.9].iter().any(|k| [0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95].iter().any(|w| sunk(*k, *w))) {
+                                continue;
+                            }
                             let soil = gap >= 1.2;
                             street.quad(Mat::CEMENT, *a, *c, *d, *b, if soil { 0x6b6246 } else { 0xa9a79e }, 2.);
                             if !soil {
