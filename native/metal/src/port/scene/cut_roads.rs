@@ -1,5 +1,5 @@
 //! Streets beside a ramp, kept off its retaining walls. Those of no width go. See scripts/seoul/cut-roads.mjs.
-use super::road_network::{Edit, Road, RoadNetwork};
+use super::road_network::{Cell, Edit, Road, RoadNetwork};
 use crate::course::Course;
 use crate::js;
 use std::collections::HashMap;
@@ -65,12 +65,69 @@ pub fn cut_roads(c: &Course, roads: &mut RoadNetwork) {
             Edit::Replace(Box::new(Road { x: x1, z: z1, u: u1, v: v1, width: js::min(width, row.width), ..row.clone() }))
         });
     }
+    fit_relaned(roads, NARROWED.get(&*c.line.code).map_or(&[][..], Vec::as_slice));
     // What the ramps of the line moved no longer matches the map and stays.
     for &[x, z, u, v, x1, z1, u1, v1, width, chain] in &*BESIDE_YARDS {
         change(roads, [x, z, u, v], |row| {
             Edit::Replace(Box::new(Road { x: x1, z: z1, u: u1, v: v1, width: js::min(width, row.width), chain, ..row.clone() }))
         });
     }
+}
+/// `relane`이 끝을 옮긴 도로는 표에 적힌 지도의 끝으로 찾을 수 없어 표가 듣지 않았다(인천 2호선 검바위의 옹벽 옆).
+/// 지도의 끝으로 찾아, 좁아진 차도가 표의 폭 안에 들 만큼만 옮긴다. 그 끝에 이어진 다른 도로도 함께 옮긴다.
+fn fit_relaned(roads: &mut RoadNetwork, table: &[[f64; 9]]) {
+    let mut moves: Vec<([f64; 2], [f64; 2], f64)> = vec![];
+    let mut around: Vec<Cell> = vec![];
+    for &[x, z, u, v, x1, z1, u1, v1, width] in table.iter().filter(|row| row[8] > 0.) {
+        let ends = [x, z, u, v];
+        let (i, j) = middle_cell(ends);
+        let Some(id) = roads.cell((i, j)).find(|id| roads[*id].map_ends() == ends) else { continue };
+        let row = &roads[id];
+        let now = [row.x, row.z, row.u, row.v];
+        // 옮기지 않은 도로는 위에서 이미 고쳤다.
+        if now == ends || now == [x1, z1, u1, v1] {
+            continue;
+        }
+        let spare = js::max(0., (width - row.width) / 2.);
+        for ([a, b], [p, q]) in [([row.x, row.z], [x1, z1]), ([row.u, row.v], [u1, v1])] {
+            let far = js::hypot(&[p - a, q - b]);
+            let step = far - spare;
+            if step < 0.05 {
+                continue;
+            }
+            let to = [a + (p - a) * step / far, b + (q - b) * step / far];
+            // 두 줄이 만나는 끝에서는 더 옮기는 쪽을 따른다.
+            match moves.iter_mut().find(|m| m.0 == [a, b]) {
+                Some(m) if m.2 < step => (m.1, m.2) = (to, step),
+                Some(_) => {}
+                None => moves.push(([a, b], to, step)),
+            }
+        }
+        let near = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
+        around.extend(near);
+        roads.edit((i, j), |row| {
+            if row.map_ends() != ends || row.width <= width {
+                return Edit::Keep;
+            }
+            Edit::Replace(Box::new(Road { width, ..row.clone() }))
+        });
+    }
+    around.sort_unstable();
+    around.dedup();
+    let place = |at: [f64; 2]| moves.iter().find(|m| m.0 == at).map_or(at, |m| m.1);
+    for cell in around {
+        roads.edit(cell, |row| {
+            let ([x, z], [u, v]) = (place([row.x, row.z]), place([row.u, row.v]));
+            if [x, z, u, v] == [row.x, row.z, row.u, row.v] {
+                return Edit::Keep;
+            }
+            Edit::Replace(Box::new(Road { x, z, u, v, ..row.clone() }))
+        });
+    }
+}
+/// 지도에서 두 끝의 가운데가 든 칸.
+fn middle_cell([x, z, u, v]: [f64; 4]) -> Cell {
+    (((x + u) / 500.).floor() as i32, ((z + v) / 500.).floor() as i32)
 }
 /// The first road of the map between these ends.
 fn change(roads: &mut RoadNetwork, [x, z, u, v]: [f64; 4], with: impl Fn(&Road) -> Edit) {
@@ -112,6 +169,18 @@ mod tests {
             let x = b[0] + (b[2] - b[0]) * (z - b[1]) / (b[3] - b[1]);
             let apart = js::abs(x - (a[0] + a[2]) / 2.);
             assert!(apart > (width(*a) + width(*b)) / 2., "{a:?}: {apart}");
+        }
+    }
+
+    /// 표의 줄은 모두 지도의 도로를 가리킨다. 차로를 고치며 옮긴 도로도 지도의 끝으로 찾는다.
+    #[test]
+    fn every_narrowed_road_is_on_the_map() {
+        use super::super::road_network::tests::MAP;
+        for (line, rows) in &*NARROWED {
+            for &[x, z, u, v, ..] in rows {
+                let ends = [x, z, u, v];
+                assert!(MAP.range(middle_cell(ends)).any(|id| MAP[id].map_ends() == ends), "{line} {ends:?}");
+            }
         }
     }
 

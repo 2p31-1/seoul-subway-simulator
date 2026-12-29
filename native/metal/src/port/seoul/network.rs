@@ -574,7 +574,16 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         distances[guro] += super::map::SHUTTLE_STOP;
     }
     // Heights and water along a leg were read as fractions between the mapped stops.
-    let surveyed = distances.clone();
+    let mut surveyed = distances.clone();
+    // 종점을 승강장의 가운데로 옮긴 만큼 되돌린다. 그대로 두면 신창 앞의 땅 높이가 굴 어귀에서 62 m 밀려, 옹벽이 땅보다 높이 선다.
+    if on {
+        if let Some(m) = terminal_centre(key, &labels[0].name) {
+            surveyed[0] += m;
+        }
+        if let Some(m) = terminal_centre(key, &labels[labels.len() - 1].name) {
+            *surveyed.last_mut().expect("no stops") += m;
+        }
+    }
     if on {
         for i in (0..labels.len()).filter(|&i| !(down && fixed[i])) {
             distances[i] += recentred(key, &labels[i].code).map_or(0., |m| m * dir);
