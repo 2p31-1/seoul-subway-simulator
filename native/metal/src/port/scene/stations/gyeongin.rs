@@ -21,7 +21,7 @@ use super::seryu_front::seryu_front;
 use super::sinchang_front::sinchang_front;
 use super::songnae_front::{songnae_deck, songnae_south};
 use super::street_face::StreetFace;
-use super::forecourt::pylon;
+use super::forecourt::{pylon, street};
 use super::gasan_hall::{gasan_posts, gasan_street};
 use super::gyeongin_halls::{Form, Hall, Roof, SLAB, Wall, beside_yard, form_of, gyeongin_form, middle, oryu_deck, shed};
 use super::hall_front::{
@@ -54,6 +54,8 @@ use crate::scene::board_sizes::hang_board;
 use crate::scene::track_boards::{hang_track_boards, has_boards};
 use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports_on, suspension};
 use crate::scene::concourse::{self, DOOR_HEAD, door_span};
+use crate::scene::subway_entrances::entrances;
+use crate::scene::wayside::cross_section;
 use crate::scene::gaehwa;
 use crate::scene::geometry::*;
 use crate::scene::open_concrete;
@@ -1516,6 +1518,33 @@ fn far_lobby(b: &Batch, at: f64, into: f64, deep: f64, [l, r]: [f64; 2]) {
     b.quad(Mat::BASE, b.coord(end, l, y), b.coord(end, r, y), b.coord(end, r, high), b.coord(end, l, high), 0xd8d6cf, 2.4);
     b.box_(Mat::LAMP, at + into * deep / 2., (l + r) / 2., high - 0.03, 1.2, 0.03, 0.2, TUBE);
 }
+/// 거리로 난 벽을 지도의 출구에 맞춘 자리.
+struct Gate {
+    /// 출구 가운데의 거리.
+    d: f64,
+    /// 축에서 잰 벽의 자리. 문 칸의 유리는 이보다 0.45 m 안에 선다.
+    edge: f64,
+    /// 뚫린 자리의 반폭과, 벽에서 안쪽 막음벽까지의 깊이.
+    half: f64,
+    deep: f64,
+}
+/// 오산의 서쪽 정면은 2번 출구의 문이 있는 벽이다. 벽을 축에서만 재면 상행과 하행의 벽이 땅 위에서 1 m쯤 어긋나고,
+/// 하행에서는 벽이 문 앞을 막는다. 출구에서 재어 두 방향 모두 같은 자리에 세운다. 출구의 어귀가 정면의 기둥보다
+/// 조금 나온다. 이 문을 밖에서 찍은 사진이 없어 벽과 문의 앞뒤 자리는 추정이다.
+fn osan_gate(c: &Course, st: &Platform, [l, r]: [f64; 2]) -> Option<Gate> {
+    if WEB_LOOK || st.stop.code != "P160" {
+        return None;
+    }
+    let e = entrances().find(|e| e.station == "오산" && e.exit == "2")?;
+    let (d, _) = cross_section(c, e.x, e.z, st.d);
+    // 벽은 출구의 바깥 끝보다 0.25 m 밖이다. 배치와 땅의 옆 거리가 달라 그 점을 따로 옮긴다.
+    let out = e.length / 2. + 0.25;
+    let (at, x) = cross_section(c, e.x - js::sin(e.yaw) * out, e.z - js::cos(e.yaw) * out, d);
+    let edge = x - middle(c, at);
+    // 선형이 바뀌어 출구가 벽에서 멀어지면 벽을 끌고 가지 않는다.
+    let near = js::abs(edge - if c.dir > 0. { r } else { l }) < 3.;
+    near.then_some(Gate { d, edge, half: e.width / 2. + 0.1, deep: e.length + 0.45 })
+}
 fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, over: Over) {
     let Over { name, band, blade, upper, flights } = over;
     // The building beside the hall comes without boards. The name on the roof
@@ -1530,6 +1559,12 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
     let z = cut.filter(|_| c.dir > 0.).unwrap_or(last);
     let at_cut = |d: f64| cut.is_some_and(|cut| js::abs(d - cut) < 0.2);
     let [l, r] = if c.dir > 0. { [hall.left, hall.right] } else { [-hall.right, -hall.left] };
+    let gate = osan_gate(c, st, [l, r]);
+    let [l, r] = match &gate {
+        Some(gate) if c.dir > 0. => [l, gate.edge],
+        Some(gate) => [gate.edge, r],
+        None => [l, r],
+    };
     let sweep = |key: Mat, a: f64, z: f64, points: &[ProfilePoint], color: u32, tile: f64| {
         b.sweep_with(key, a, z, points, color, tile, 8., Sweep { shift: Some(&axis), ..Default::default() });
     };
@@ -2035,7 +2070,24 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
             continue;
         }
         let [q, v] = if s < 0. { [l + 0.5, -near] } else { [near, r - 0.5] };
-        shell(b, a + 0.8, z - 0.8, q, v, -3.6, SLAB, hall.wall, &axis, FRONT_PANEL);
+        let gate = gate.as_ref().filter(|_| s == c.dir);
+        if let Some(gate) = gate {
+            // 문 칸을 비운 네 덩이. 양옆의 끝 벽이 문 안의 옆벽이 되고, 뒤의 덩이가 막음벽, 위의 덩이가 천장이 된다.
+            let (p, u) = (gate.d - gate.half, gate.d + gate.half);
+            for [from, to] in [[a + 0.8, p], [u, z - 0.8]] {
+                shell(b, from, to, q, v, -3.6, SLAB, hall.wall, &axis, FRONT_PANEL);
+            }
+            let back = edge - s * gate.deep;
+            if back * s > near + 0.1 {
+                shell(b, p, u, js::min(s * near, back), js::max(s * near, back), -3.6, SLAB, hall.wall, &axis, FRONT_PANEL);
+            }
+            // 출구의 지붕은 땅에서 3 m 남짓 위에 있다.
+            let head = js::max(1.5, street(b, gate.d, axis(gate.d) + edge) + 3.2);
+            let wall = edge - s * 0.5;
+            shell(b, p, u, js::min(back, wall), js::max(back, wall), head, SLAB, hall.wall, &axis, FRONT_PANEL);
+        } else {
+            shell(b, a + 0.8, z - 0.8, q, v, -3.6, SLAB, hall.wall, &axis, FRONT_PANEL);
+        }
         if bay {
             continue;
         }
@@ -2064,11 +2116,15 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
             sweep(FRONT_PANEL, a, z, &[P(edge + s * 0.3, -1.7), P(edge + s * 0.3, hall.top)], hall.wall, 2.4);
             continue;
         }
-        sweep(Mat::STEEL, a + 2., z - 2., &[P(edge - s * 0.45, -1.7), P(edge - s * 0.45, 1.2)], hall.glass, 1.);
+        let panes = gate.map_or(vec![[a + 2., z - 2.]], |gate| vec![[a + 2., gate.d - gate.half], [gate.d + gate.half, z - 2.]]);
+        for [p, q] in panes {
+            sweep(Mat::STEEL, p, q, &[P(edge - s * 0.45, -1.7), P(edge - s * 0.45, 1.2)], hall.glass, 1.);
+        }
         // A front of its own carries the name instead.
         let (bowed, swept) = (hall.bowed == Some(s * c.dir), hall.swept == Some(s * c.dir));
         let common = hall.block.is_none() && arch.is_none() && !bowed && !swept;
-        hall_front(b, a + 0.8, z - 0.8, edge - s * 0.45, s, hall, &axis, band.filter(|_| common));
+        let opening = gate.map(|gate| [gate.d, gate.half]);
+        hall_front(b, a + 0.8, z - 0.8, edge - s * 0.45, s, hall, &axis, band.filter(|_| common), opening);
         if bowed {
             bowed_front(b, centre, edge, s, (z - a) / 2. - 2., hall, &axis, band);
         }
@@ -3131,5 +3187,32 @@ mod tests {
         }
         assert_eq!(clear_of(&posts, 4.), 4.);
         assert_eq!(clear_of(&[], 4.), 4.);
+    }
+
+    /// 오산의 서쪽 벽과 문 칸이 두 방향에서 지도의 2번 출구 앞, 같은 땅 위에 선다.
+    #[test]
+    fn the_west_front_of_osan_stands_at_exit_2_both_ways() {
+        use crate::seoul::network::{Database, departure};
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let e = entrances().find(|e| e.station == "오산" && e.exit == "2").unwrap();
+        for dir in [1., -1.] {
+            let start = if dir > 0. { 0 } else { db.route("K1S").stops.len() - 1 };
+            let (plan, tracks) = departure(&db, "K1S", start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let st = c.stations.iter().find(|st| st.stop.code == "P160").unwrap();
+            let hall = form_of("P160").unwrap().hall.as_ref().unwrap();
+            let sides = if dir > 0. { [hall.left, hall.right] } else { [-hall.right, -hall.left] };
+            let gate = osan_gate(&c, st, sides).expect("출구가 벽에서 멀다");
+            let [first, last] = span(st.d + dir * hall.from, st.d + dir * hall.to);
+            assert!(gate.d - gate.half > first + 2. && gate.d + gate.half < last - 2., "{dir}: 문이 정면을 벗어남");
+            let p = c.place(gate.d, (middle(&c, gate.d) + gate.edge) * c.layout_sign(gate.d), 0.);
+            // 출구에서 잰 옆과 안쪽. 벽은 바깥 끝보다 0.25 m 밖이다.
+            let (x, z, s, k) = (p.x - e.x, p.z - e.z, js::sin(e.yaw), js::cos(e.yaw));
+            let (side, into) = (k * x - s * z, s * x + k * z);
+            assert!(js::abs(side) < 0.1 && js::abs(into + e.length / 2. + 0.25) < 0.05, "{dir}: {side:.2} {into:.2}");
+        }
     }
 }

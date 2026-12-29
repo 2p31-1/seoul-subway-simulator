@@ -71,7 +71,9 @@ const HALL_DOOR: [f64; 3] = [-26901.08, -325.07, -3.0994];
 /// 건대입구 2번. 자료는 동쪽으로 들어간다고 적었으나 실제 계단은 역 동쪽 네거리를 보고 입을 벌리고, 고가를
 /// 왼쪽에 두고 역 쪽인 서쪽으로 오른다(1378, 20076, 21306, 23999). `line2_exits`의 계단도 그렇게 오른다.
 /// 자료대로면 들어가는 자리가 계단의 옆벽 안이라 거리에서 닿지 못한다.
-const KONKUK: (&str, [f64; 3]) = ("3401331716", [8167.75, 2869.14, -1.9706]);
+/// 5번도 자료가 거꾸로다. 고가 건너편에서 2번과 나란히, 네거리 쪽 발치에서 서쪽으로 오른다(7603, 20076, 21305,
+/// 21307, 21308). 둘 다 돌려 놓으면 왼쪽과 오른쪽이 바뀌므로 앞바닥의 두 옆 폭도 바꾼다.
+const KONKUK: [(&str, [f64; 3]); 2] = [("3401331716", [8167.75, 2869.14, -1.9706]), ("3401331717", [8160.44, 2897.79, -1.9706])];
 pub fn hall_door(line: &str, e: &Entrance) -> bool {
     e.node == HALL && line.starts_with("Ke")
 }
@@ -90,9 +92,11 @@ pub fn settle(all: &mut Vec<Entrance<'static>>) {
             (e.x, e.z, e.yaw) = (*x, *z, *yaw);
         }
     }
-    let (node, [x, z, yaw]) = KONKUK;
-    for e in all.iter_mut().filter(|e| e.node == node) {
-        (e.x, e.z, e.yaw) = (x, z, yaw);
+    for (node, [x, z, yaw]) in KONKUK {
+        for e in all.iter_mut().filter(|e| e.node == node) {
+            (e.x, e.z, e.yaw) = (x, z, yaw);
+            e.apron.swap(0, 1);
+        }
     }
     let [x, z, yaw] = HALL_DOOR;
     all.push(Entrance {
@@ -130,5 +134,22 @@ mod tests {
         assert!(WEB_LOOK || geomam.len() == 2 && geomam.iter().filter(|e| hall_door("Ke", e)).count() == 1);
         assert!(!geomam.iter().any(|e| hall_door("Kb", e)));
         assert!(!built("K6", "석계", "") && !built("K2", "한양대", "1"));
+    }
+
+    /// 건대입구 2번과 5번의 바깥 끝이 `line2_exits` 계단의 발치에 있고, 들어가는 쪽이 오르는 쪽이다.
+    #[test]
+    fn the_ways_in_at_konkuk_follow_the_stairs() {
+        let stairs: [(&str, [f64; 2], [f64; 2]); 2] = [("2", [8171.2, 2870.6], [8124., 2850.]), ("5", [8163.3, 2899.], [8138.7, 2889.5])];
+        for (exit, foot, landing) in stairs {
+            if WEB_LOOK {
+                continue;
+            }
+            let e = entrances().find(|e| e.station == "건대입구" && e.exit == exit).unwrap();
+            let (s, c) = (e.yaw.sin(), e.yaw.cos());
+            let front: [f64; 2] = [e.x - s * e.length / 2., e.z - c * e.length / 2.];
+            assert!((front[0] - foot[0]).hypot(front[1] - foot[1]) < 0.1, "{exit}: {front:?}");
+            let (dx, dz): (f64, f64) = (landing[0] - foot[0], landing[1] - foot[1]);
+            assert!((dx * s + dz * c) / dx.hypot(dz) > 0.99, "{exit}");
+        }
     }
 }
