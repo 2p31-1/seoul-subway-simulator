@@ -261,6 +261,18 @@ impl Clearance {
             t > -BESIDE && t < length + BESIDE && q < if p.track { least } else { 2.5 + p.r }
         })
     }
+    /// 너비가 `wide`인 이 칸이 달리는 선로의 여유에 걸리는가. 잣대는 `floor`와 같고, 승강장이 서는 자리만 세지 않는다.
+    pub fn by_track(&self, [x, z, u, v]: [f64; 4], wide: f64) -> bool {
+        const REACH: f64 = 7.;
+        let length = js::hypot(&[u - x, v - z]);
+        let (dx, dz, cx, cz) = ((u - x) / length, (v - z) / length, (x + u) / 2., (z + v) / 2.);
+        let bins = |a: f64, b: f64| js::floor((js::min(a, b) - REACH) / SIZE) as i64..=js::floor((js::max(a, b) + REACH) / SIZE) as i64;
+        let mut near = bins(x, u).flat_map(|a| bins(z, v).map(move |b| cell(a as f64, b as f64))).filter_map(|k| self.bins.get(&k)).flatten();
+        near.any(|p| {
+            let (t, q) = ((p.x - cx) * dx + (p.z - cz) * dz, (p.z - cz) * dx - (p.x - cx) * dz);
+            p.track && js::abs(t) <= length / 2. + p.r && js::abs(q) <= wide / 2. + p.r
+        })
+    }
     pub fn floor(&self, x: f64, z: f64, w: f64, l: f64, rotation: f64) -> f64 {
         #[cfg(test)]
         if let Some(floor) = &self.sampled {

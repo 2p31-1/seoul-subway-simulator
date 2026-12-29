@@ -2273,7 +2273,10 @@ impl SeoulLand {
         let drawn = self.on_junction((x + u) / 2., (y + h) / 2. + 0.593, (z + v) / 2., true);
         // 인입선은 본선의 상판에 붙어 달리므로, 열차에 닿을 만큼 가까운 토막과 대피선이 대신하는 토막만 뺀다.
         let own = || self.envelope.on_track((x + u) / 2., (z + v) / 2., siding_leads::SAME) || loop_row(&self.course, row);
-        let fouls = if lead { own() } else { beside && self.fouls(row) };
+        // 본선 옆에 따로 선 긴 고가는 승강장이 서는 자리에 걸려도 남긴다. 가능에서는 안쪽 고가가 상행에서 14 m 안으로 들어오는 데부터
+        // 승강장의 여유에 걸려 끊겼다.
+        let stands = || group.aside(span.way).is_some() && !loop_row(&self.course, row) && !self.envelope.by_track(row, 5.);
+        let fouls = if lead { own() } else { beside && self.fouls(row) && !stands() };
         // 위를 넘는 토막은 밑의 본선과 같은 자리에 있어도 다른 선로다.
         let above = over.is_some() && near.distance < 60. && y + 0.593 - near.height > 5.;
         let taken = drawn || !above && (fouls || neighbour_mapped(&self.course, row) || parted_mapped(&self.course, row));

@@ -506,8 +506,10 @@ pub fn wide_row(c: &Course, row: [f64; 4]) -> Option<([f64; 4], bool)> {
     if at.st.stop.code == "P155" && at.t > LAST && at.t < JOINED {
         let inner = siding_at(c, at.d);
         let (near, far) = (at.x - inner, far_siding_at(c, at.d) - at.x);
+        // 상행은 8번에서 나와 두 선로의 사이를 달린다. 그 선로는 줄기가 그리므로 지도의 조각을 한 벌 더 놓지 않는다.
+        let own = !WEB_LOOK && js::abs(at.x) < 1.5;
         // Roads 4 and 7 run on beside the express ones until they join them.
-        return Some((row, js::min(near, far) > 1.5));
+        return Some((row, !own && js::min(near, far) > 1.5));
     }
     if at.t < plan.roads[0][0] || at.t > plan.roads[plan.roads.len() - 1][0] {
         return Some((row, false));
