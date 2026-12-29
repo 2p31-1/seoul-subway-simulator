@@ -12,7 +12,7 @@ use super::{
     profile::Stamp,
     scene::{Instances, Keep, Placed, Uploads},
 };
-use glam::{DMat3, DMat4};
+use glam::{DMat3, DMat4, DVec3};
 use std::collections::HashMap;
 use wgpu::{self as g, util::DeviceExt};
 
@@ -172,6 +172,12 @@ fn cuts(now: &Lens, was: &Lens) -> bool {
     turn.w_axis.truncate().length() > 15. || turn.z_axis.z < 0.5 || !(0.67..1.5).contains(&zoom)
 }
 
+/// 그림을 `nudge` 화소만큼 밀어 그리는 투영.
+pub(super) fn nudged(projection: &DMat4, nudge: [f64; 2], size: [u32; 2]) -> DMat4 {
+    let by = |k: usize| 2. * nudge[k] / f64::from(size[k]);
+    DMat4::from_translation(DVec3::new(by(0), by(1), 0.)) * *projection
+}
+
 fn floats(m: &DMat4) -> [f32; 16] {
     m.to_cols_array().map(|v| v as f32)
 }
@@ -256,8 +262,9 @@ impl Moves {
     }
 
     /// 표본을 하나로 줄인 깊이에서 이번 장의 움직임을 그리고, 다음 장을 위해 지금의 시점을 남긴다.
+    /// `lens`는 밀지 않은 시점이고, 깊이는 `nudge` 화소만큼 밀어 그린 것이다. 벡터에는 민 만큼이 들지 않는다.
     #[expect(clippy::too_many_arguments)]
-    pub fn draw(&mut self, device: &g::Device, gate: &Gate, stamp: Option<Stamp>, encoder: &mut g::CommandEncoder, depth: &g::TextureView, size: [u32; 2], lens: &Lens) {
+    pub fn draw(&mut self, device: &g::Device, gate: &Gate, stamp: Option<Stamp>, encoder: &mut g::CommandEncoder, depth: &g::TextureView, size: [u32; 2], lens: &Lens, nudge: [f64; 2]) {
         let was = self.last.filter(|(was, old)| *old == size && !cuts(lens, was)).map(|l| l.0);
         self.cut = was.is_none();
         let was = was.unwrap_or(*lens);
@@ -269,9 +276,11 @@ impl Moves {
         let tools = self.tools.get_or_insert_with(|| Tools::new(device, gate));
         let picture = self.picture.as_ref().unwrap();
 
-        let [back, past, sky] = paths(lens, &was);
-        let mut scene: Vec<f32> = [lens.projection, back, past, sky].iter().flat_map(floats).collect();
+        let seen = Lens { projection: nudged(&lens.projection, nudge, size), ..*lens };
+        let [back, past, sky] = paths(&seen, &was);
+        let mut scene: Vec<f32> = [seen.projection, back, past, sky].iter().flat_map(floats).collect();
         scene.extend([size[0] as f32, size[1] as f32, lens.near as f32, lens.far as f32]);
+        scene.extend([nudge[0] as f32, nudge[1] as f32, 0., 0.]);
         let uniform = |data: &[u8]| device.create_buffer_init(&g::util::BufferInitDescriptor { label: Some("motion"), contents: data, usage: g::BufferUsages::UNIFORM });
         let scene = uniform(bytemuck::cast_slice(&scene));
         let mut data = vec![];
@@ -385,8 +394,7 @@ impl Moves {
         pass.draw(0..3, 0..1);
     }
 
-    /// 마지막으로 그린 움직임. 0행이 아래쪽이다. 확대기를 잇기 전에는 시험만 읽는다.
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// 마지막으로 그린 움직임. 0행이 아래쪽이다.
     pub fn texture(&self) -> Option<&g::Texture> {
         self.picture.as_ref().map(|p| &p.texture)
     }

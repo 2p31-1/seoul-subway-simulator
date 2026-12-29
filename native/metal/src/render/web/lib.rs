@@ -20,6 +20,7 @@ mod ready;
 pub mod scene;
 pub mod scn;
 mod shafts;
+mod temporal;
 pub mod texture;
 pub mod tool;
 pub mod upscale;

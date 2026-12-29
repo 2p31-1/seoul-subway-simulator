@@ -10,6 +10,12 @@ uniform float fx;
 #ifdef WIDE
 uniform float peak;
 #endif
+#ifdef MARK
+// The scene before it was enlarged with those before it, for its alpha, and
+// how far it was moved to take other samples.
+uniform sampler2D mark;
+uniform vec2 nudge;
+#endif
 varying vec2 vUv;
 float h(vec2 p){return fract(52.982*(fract(dot(p,vec2(.06711056,.00583715)))));}
 // Only average contact light, never the underlying colours. Depth in
@@ -44,13 +50,19 @@ void main(){
   vec2 tc=vUv;
   vec2 v=(tc-.5);
   vec3 hdr=texture2D(frame,tc).rgb;
+#ifndef SHADE
   vec3 glow=texture2D(halo,tc).rgb;
+#endif
   float ao=fx>.5?filterAO(tc):1.;
   // The shade between things takes away the light of the sky, not that of the sun or of a lamp.
   // What is still bright in the picture has such a light on it, or glows by itself.
   // Sunlit concrete lies near .15 to .35 out of doors (an estimate), where contrast is on. Halls keep the shade.
   vec2 lit=mix(vec2(.45,1.5),vec2(.10,.32),clamp(contrast,0.,1.));
   ao=mix(ao,1.,.75*smoothstep(lit.x,lit.y,dot(hdr,vec3(.2126,.7152,.0722))*exposure));
+#ifdef SHADE
+  // Only the shade, before the scene is enlarged. One endless pixel would stay in the pictures to come.
+  gl_FragColor=vec4(clamp(hdr*ao,vec3(0.),vec3(1000.)),texture2D(frame,tc).a);
+#else
   hdr=hdr*ao+glow*.201;
   hdr*=exposure*(1.04-mix(.76,.14,daylight)*dot(v,v));
   hdr*=vec3(1.,1.008,1.025);
@@ -58,7 +70,11 @@ void main(){
   // What glows says so itself, in the alpha above 1. Its brightness alone does not tell: a white panel in
   // the headlight is brighter than a signal by day. The sun and its glints are told by it, out of doors only.
   float source=max(hdr.r,max(hdr.g,hdr.b));
+#ifdef MARK
+  float beyond=max(clamp(texture2D(mark,tc+nudge).a-1.,0.,1.),clamp(daylight,0.,1.)*smoothstep(2.,8.,source));
+#else
   float beyond=max(clamp(texture2D(frame,tc).a-1.,0.,1.),clamp(daylight,0.,1.)*smoothstep(2.,8.,source));
+#endif
 #endif
   if(contrast>0.)hdr=mix(hdr,camera(hdr),contrast);
   vec3 c=curve(hdr);
@@ -71,4 +87,5 @@ void main(){
   gl_FragColor=vec4(max(c,vec3(.0012)),1.);
   #include <colorspace_fragment>
   gl_FragColor.rgb+=(h(tc/px)-.5)*.0095;
+#endif
 }

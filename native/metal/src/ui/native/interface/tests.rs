@@ -1486,6 +1486,22 @@ fn a_problem_can_be_told_from_the_pause() {
     }
 }
 
+/// The GPU may know some ways to enlarge pictures and not the last one.
+#[test]
+fn a_way_to_enlarge_pictures_is_closed_where_it_is_missing() {
+    let mut ui = interface();
+    ui.settings();
+    ui.no_upscale = "";
+    let missing = ui.no_temporal;
+    assert!(!missing.is_empty());
+    for why in [missing, ""] {
+        ui.no_temporal = why;
+        let (names, closed, at) = ui.entries(Choice::Upscale).unwrap();
+        assert_eq!((names.len(), at), (4, 0));
+        assert_eq!(closed, [false, false, false, !why.is_empty()]);
+    }
+}
+
 /// Also above the wheels of a time on a tablet, and where the settings are
 /// higher than the window. What gets the keyboard is not behind it.
 #[test]

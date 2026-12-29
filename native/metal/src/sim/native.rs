@@ -33,12 +33,13 @@ use seoul_render::{
     gate::Gate,
     grade::Step,
     scene::{Renderer, Stats},
+    upscale::{self, Upscale},
 };
 use seoul_ui::{
     core,
     desk::Window,
     interface::{Event, Phase},
-    prefs::NO_HDR,
+    prefs::{NO_HDR, NO_TEMPORAL, TEMPORAL},
     touch::trip::Glide,
 };
 use std::{
@@ -176,6 +177,7 @@ pub struct Native {
 fn renderer(device: &g::Device, queue: &g::Queue, public: &Path, low: bool) -> Box<Renderer> {
     let mut renderer = Renderer::new(device.clone(), queue.clone(), public.into());
     renderer.warm_for(seoul_render::warm::Origin::Native, low);
+    renderer.reach = upscale::reach(device);
     Box::new(renderer)
 }
 fn pixels(w: &Window) -> [u32; 2] {
@@ -184,9 +186,14 @@ fn pixels(w: &Window) -> [u32; 2] {
 fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, quality: Quality, prefs: &Preferences, upscale: &str, step: Step, window: &Window) -> Stats {
     let (w, h, scale) = (f64::from(window.width), f64::from(window.height), f64::from(window.scale));
     let shown = pixels(window);
-    renderer.upscale = upscale != "off";
-    let [width, height] = if renderer.upscale {
-        smaller(buffer_size(w, h, scale, quality, 1.).into(), shown, upscale == "speed", step.scale)
+    renderer.upscale = match upscale {
+        "off" => Upscale::Off,
+        TEMPORAL => Upscale::Temporal,
+        _ => Upscale::Spatial,
+    };
+    let [width, height] = if renderer.upscale != Upscale::Off {
+        let size = smaller(buffer_size(w, h, scale, quality, 1.).into(), shown, upscale == "speed", step.scale);
+        renderer.reach.filter(|_| renderer.upscale == Upscale::Temporal).map_or(size, |most| within(size, shown, most))
     } else {
         buffer_size(w, h, scale, quality, step.scale).into()
     };
@@ -222,6 +229,10 @@ fn smaller(buffer: [u32; 2], shown: [u32; 2], fast: bool, step: f64) -> [u32; 2]
     const FAST: f64 = 1. / 1.7;
     let ratio = (f64::from(buffer[0]) / f64::from(shown[0])).min(if fast { FAST } else { FINE }) * step;
     shown.map(|v| ((f64::from(v) * ratio).round() as u32).max(1))
+}
+/// Not so small that a side would have to grow more than `most` times.
+fn within(size: [u32; 2], shown: [u32; 2], most: f64) -> [u32; 2] {
+    std::array::from_fn(|k| size[k].max((f64::from(shown[k]) / most).ceil() as u32))
 }
 
 impl Job {
@@ -263,11 +274,14 @@ impl Native {
     pub fn new(public: &Path, settings: &str, window: Window, device: g::Device, queue: g::Queue, sound: Option<Sound>) -> Result<Self, String> {
         let mut session = Session::new(public, settings, window)?;
         session.ui.app = about::app();
-        if seoul_render::upscale::supported(&device) {
+        if upscale::supported(&device) {
             session.ui.no_upscale = "";
         }
         let low = session.preferences().quality == Quality::Low;
         let renderer = renderer(&device, &queue, public, low);
+        if renderer.reach.is_some() {
+            session.ui.no_temporal = "";
+        }
         Ok(Self {
             session,
             gate: renderer.gate(),
@@ -378,7 +392,8 @@ impl Native {
     /// `Prefs::upscale`, as far as the GPU can.
     fn enlarged(&self) -> String {
         let ui = &self.session.ui;
-        if ui.no_upscale.is_empty() { ui.prefs.upscale.clone() } else { "off".into() }
+        let able = ui.no_upscale.is_empty() && (ui.prefs.upscale != TEMPORAL || ui.no_temporal.is_empty());
+        if able { ui.prefs.upscale.clone() } else { "off".into() }
     }
     /// The display has told what it can do.
     pub fn display(&mut self, headroom: [f64; 2]) {
@@ -688,7 +703,9 @@ impl Native {
         }
         let running = matches!(game.stage, Stage::On | Stage::Finish);
         if !running {
-            if !moved && !changed {
+            // Pictures put together from several ones need those also while
+            // the trip stands still.
+            if !moved && !changed && !renderer.settling() {
                 return;
             }
             world.render(&game.sim, &game.preferences, self.now, 0., false, renderer);
@@ -706,7 +723,16 @@ impl Native {
         world.sparing = step.grade.reflections > 0;
         renderer.peak = peak;
         renderer.shafts = shafts;
-        let made = draw(renderer, world, &game.sim, quality, &game.preferences, &self.upscale, step, &self.window);
+        let mut made = draw(renderer, world, &game.sim, quality, &game.preferences, &self.upscale, step, &self.window);
+        if self.steady {
+            // More than any way to enlarge pictures puts together.
+            for _ in 0..80 {
+                if !renderer.settling() {
+                    break;
+                }
+                made = draw(renderer, world, &game.sim, quality, &game.preferences, &self.upscale, step, &self.window);
+            }
+        }
         self.drawn += 1;
         if !game.preferences.debug {
             self.session.debug.clear();
@@ -715,6 +741,10 @@ impl Native {
         {
             lines.push(format!("그리기 {} · 바닥 반사 {} · 삼각형 {:.2}백만", made.draws, made.mirrored, made.triangles as f64 / 1e6));
             self.session.debug = lines;
+        }
+        // The GPU has said that it could, and then could not.
+        if self.upscale == TEMPORAL && renderer.reach.is_none() {
+            self.session.ui.no_temporal = NO_TEMPORAL;
         }
     }
     fn hearing(&self) -> Option<Hearing> {
@@ -908,6 +938,10 @@ mod tests {
         assert_eq!([false, true].map(|fast| smaller([2560, 1600], [2560, 1600], fast, 1.)), [[1969, 1231], [1506, 941]]);
         // The pace of the trip still counts.
         assert_eq!(smaller([804, 1748], [1206, 2622], true, 0.5), [355, 771]);
+        // As far as the GPU can enlarge it.
+        assert_eq!(within([355, 771], [1206, 2622], 2.), [603, 1311]);
+        assert_eq!(within([804, 1748], [1206, 2622], 2.), [804, 1748]);
+        assert_eq!(within([100, 100], [1001, 1001], 3.), [334, 334]);
     }
 
     /// The frames of a drive, then those of a derailment up to its report, on
