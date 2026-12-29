@@ -4,14 +4,17 @@
 //! (405047382). 옹벽의 두께와 높이, 굴의 머리벽은 추정이다. 옆 노선의 장면에서는 1호선이 내려가는 길을,
 //! 1호선의 장면에서는 옆 노선을 받치는 옹벽과 흙을 이 파일로 짓는다. 남영에서 서울역(지상)으로 오르는 서울
 //! 급행의 장면에서도 그 옆에서 굴로 내려가는 1호선을 같은 모형으로 짓는다.
+//! 금천구청의 남쪽에서 두 경부 본선 사이를 내려가는 시흥연결선(OSM 310013691, 310013692)도 여기에 있다.
 use super::ballast::ballast;
 use super::geometry::*;
 use super::other_lines::{axis, line_code, other_roads, rise};
 use super::rail_ground::{bank_surface, rail_street};
-use super::way::{interval, outer_axis};
-use crate::course::Course;
+use super::way::{far_siding_at, gap_at, interval, outer_axis, siding_at};
+use crate::course::{Course, Frame};
 use crate::js;
+use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
+use crate::seoul::map::l1::open_roads;
 
 /// 이 노선의 레일에서 이만큼 낮아지면 옹벽 사이로 본다.
 const LOWER: f64 = -0.15;
@@ -122,6 +125,12 @@ pub fn in_ramp(c: &Course, x: f64, z: f64, room: f64) -> bool {
             let Some(s) = sunk(c, d) else { continue };
             let (near, far) = (axis(c, s.near, d), s.far(c, d));
             out.extend([near, (near + far) / 2., far].map(|x| c.place(d, x * c.layout_sign(d), 0.)).map(|p| [p.x, p.z]));
+        }
+        if let Some(link) = link(c) {
+            for d in js::upto(link.ends[0], link.ends[1], 4.) {
+                let [l, r] = link.axes(c, d);
+                out.extend([l, (l + r) / 2., r].map(|x| c.place(d, x * c.layout_sign(d), 0.)).map(|p| [p.x, p.z]));
+            }
         }
         Way(out)
     };
@@ -280,10 +289,193 @@ pub fn sunk_way(b: &Batch, a: f64, z: f64) {
     }
 }
 
+/// 두 본선 사이에서 굴로 내려가는 시흥연결선. 고속열차와 광명셔틀이 다닌다. 사진(2024년 3월, 금천구청 남쪽)에는 두 선로가 함께
+/// 드는 넓고 납작한 네모난 어귀가 있고, 그 위에 밝은 콘크리트 보와 난간이 있으며, 양옆의 본선과의 사이는 평평한 자갈이다.
+/// 비탈 안쪽은 사진에 보이지 않아 옹벽의 두께와 높이, 난간의 꼴, 어귀의 높이는 추정이다.
+#[derive(Clone, Copy)]
+struct Link {
+    /// 왼쪽과 오른쪽 선로의 `other_lines` 번호.
+    roads: [usize; 2],
+    /// 굴의 어귀.
+    mouth: f64,
+    /// 본선과 같은 높이로 갈라져 있는 자리에서 어귀까지. 작은 값이 먼저다.
+    ends: [f64; 2],
+}
+impl Link {
+    fn axes(&self, c: &Course, d: f64) -> [f64; 2] {
+        self.roads.map(|i| axis(c, i, d))
+    }
+    fn up(&self, c: &Course, d: f64) -> f64 {
+        js::min(rise(c, self.roads[0], d), rise(c, self.roads[1], d))
+    }
+    /// 양옆의 가장 가까운 본선.
+    fn mains(&self, c: &Course, d: f64) -> [f64; 2] {
+        let [l, r] = self.axes(c, d);
+        let mut roads = vec![0., gap_at(c, d), siding_at(c, d), far_siding_at(c, d)];
+        roads.extend(open_roads(c, d).into_iter().flatten().map(|road| road[0]));
+        let left = roads.iter().copied().filter(|x| *x < l - 1.).reduce(js::max);
+        let right = roads.iter().copied().filter(|x| *x > r + 1.).reduce(js::min);
+        [left.unwrap_or(l - 6.), right.unwrap_or(r + 6.)]
+    }
+    /// 두 옹벽의 안쪽 면. 본선이 바로 옆이면 그 사이의 좁은 틈에 선다.
+    fn faces(&self, c: &Course, d: f64) -> [f64; 2] {
+        let ([l, r], [p, q]) = (self.axes(c, d), self.mains(c, d));
+        let room = |gap: f64| js::max(1.85, js::min(2.75, gap - 1.95));
+        [l - room(l - p), r + room(q - r)]
+    }
+}
+fn link(c: &Course) -> Option<Link> {
+    /// 금천구청에서 두 선로가 모두 본선에서 벗어나 있는 자리와, 어귀에서 비탈 앞까지.
+    const APART: f64 = 600.;
+    const FRONT: f64 = 300.;
+    struct Found(Option<Link>);
+    if !c.line.shared || !matches!(&*c.line.code, "K1S" | "K1D") {
+        return None;
+    }
+    let find = || {
+        let at = c.stations.iter().find(|s| s.stop.code == "P144")?.d + APART * c.dir;
+        let here = |(i, [a, z]): &(usize, [f64; 2])| line_code(c, *i) == Some("K1G") && *a < at && at < *z;
+        let mut roads: Vec<_> = other_roads(c).filter(here).collect();
+        js::sort_by(&mut roads, |p, q| axis(c, p.0, at) - axis(c, q.0, at));
+        let [(i, [a, z]), (j, [p, q])] = roads[..] else { return None };
+        let mouth = if c.dir > 0. { js::min(z, q) } else { js::max(a, p) };
+        let front = mouth - FRONT * c.dir;
+        Some(Link { roads: [i, j], mouth, ends: [js::min(front, mouth), js::max(front, mouth)] })
+    };
+    c.memo.peek(|| Found(find())).0
+}
+/// 땅을 비울 자리: 그 연결선의 어귀까지 두 옹벽 사이의 가운데.
+pub struct Trough {
+    /// 어귀까지 남은 거리.
+    pub ahead: f64,
+    /// 두 선로 사이의 가운데. 높이는 레일의 것이다.
+    pub middle: Frame,
+    /// 가운데에서 옹벽 속까지.
+    pub half: f64,
+}
+pub fn link_trough(c: &Course) -> Vec<Trough> {
+    /// 땅은 레일보다 2 m 낮게 골라 둔다. 연결선이 거기까지 내려가는 자리보다 앞에서 비우기 시작하되, 땅의 칸
+    /// 때문에 64 m 더 앞까지 비어도 바닥의 자갈(`ends`)이 있는 만큼만이다.
+    const DUG: f64 = 230.;
+    const STEP: f64 = 8.;
+    let Some(link) = link(c) else { return vec![] };
+    let spot = |ahead: f64| {
+        let d = link.mouth - ahead * c.dir;
+        let [l, r] = link.faces(c, d);
+        Trough { ahead, middle: c.place(d, (l + r) / 2. * c.layout_sign(d), link.up(c, d)), half: (r - l) / 2. + 0.12 }
+    };
+    js::upto(0., DUG, STEP).map(spot).collect()
+}
+/// 그 비탈의 바닥과 두 옹벽, 본선까지의 자갈, 굴의 어귀.
+pub fn link_way(b: &Batch, a: f64, z: f64) {
+    const THICK: f64 = 0.24;
+    const TOP: f64 = -0.44;
+    let c = &*b.course;
+    let Some(link) = link(c) else { return };
+    let (a, z) = (js::max(a, link.ends[0]), js::min(z, link.ends[1]));
+    if z - a < 0.05 {
+        return;
+    }
+    let (left, right) = (|d: f64| link.faces(c, d)[0], |d: f64| link.faces(c, d)[1]);
+    let (centre, wide) = (|d: f64| (left(d) + right(d)) / 2., |d: f64| right(d) - left(d));
+    let floor = |d: f64| link.up(c, d) - 0.56;
+    // 아직 본선과 같은 높이인 곳에는 옹벽이 없다.
+    let brim = |d: f64| mix(floor(d), TOP, smoothstep(0., 0.3, -link.up(c, d)));
+    let height = |d: f64, _: f64, y: f64| match y as i32 {
+        0 => floor(d),
+        1 => brim(d),
+        _ => floor(d) - 1.,
+    };
+    let bed = wide((a + z) / 2.);
+    let t = THICK / bed;
+    for points in [[P(-0.5 - t, 3.), P(-0.5 - t, 1.), P(-0.5, 1.), P(-0.5, 0.)], [P(0.5, 0.), P(0.5, 1.), P(0.5 + t, 1.), P(0.5 + t, 3.)]] {
+        let form = Sweep { shift: Some(&centre), stretch: Some(&wide), height: Some(&height), ..Sweep::default() };
+        b.sweep_with(Mat::CEMENT, a, z, &points, CONCRETE, 2., 2.5, form);
+    }
+    // 무늬가 옆으로 늘어나지 않게 제 폭으로 깐다.
+    let form = Sweep { shift: Some(&centre), stretch: Some(&|d| wide(d) / bed), height: Some(&height), ..Sweep::default() };
+    b.sweep_with(ballast(&b.kit), a, z, &[P(-bed / 2., 0.), P(bed / 2., 0.)], 0xb9b2a4, 1.48, 2.5, form);
+    for (k, side) in [(0, -1.), (1, 1.)] {
+        // 본선의 자갈에서 옹벽까지.
+        let from = |d: f64| link.mains(c, d)[k] - side * 2.4;
+        let to = |d: f64| link.faces(c, d)[k] + side * THICK / 2.;
+        let width = |d: f64| js::max(0.01, (from(d) - to(d)) * side);
+        let w = js::max(width(a), width(z));
+        if w > 0.05 {
+            let middle = |d: f64| to(d) + side * width(d) / 2.;
+            let form = Sweep { shift: Some(&middle), stretch: Some(&|d| width(d) / w), ..Sweep::default() };
+            b.sweep_with(ballast(&b.kit), a, z, &[P(-w / 2., -0.5), P(w / 2., -0.5)], 0xb5ad9f, 1.48, 2.5, form);
+        }
+        // 이어 친 자리의 줄눈과, 깊은 곳의 난간.
+        let face = |d: f64| link.faces(c, d)[k];
+        interval(
+            a,
+            z,
+            10.,
+            &mut |d, _| b.box_(Mat::BASE, d, face(d) - side * 0.005, (brim(d) + floor(d)) / 2., 0.02, brim(d) - floor(d), 0.04, 0x77736a),
+            0.,
+        );
+        interval(
+            a,
+            z,
+            2.,
+            &mut |d, _| {
+                if link.up(c, d) > -1.6 {
+                    return;
+                }
+                b.box_(Mat::STEEL, d, to(d), TOP + 0.55, 0.05, 1.1, 0.05, 0x8b9091);
+                let next = js::min(z, d + 2.);
+                for y in [0.55, 1.08].into_iter().filter(|_| next - d > 0.05) {
+                    b.rod(Mat::STEEL, b.coord(d, to(d), TOP + y), b.coord(next, to(next), TOP + y), 0.02, 0x9aa0a1, 0.04);
+                }
+            },
+            0.,
+        );
+    }
+    let (d, out) = (link.mouth, c.dir);
+    if !(a - 0.01..=z + 0.01).contains(&d) {
+        return;
+    }
+    // 어귀: 두 선로를 함께 덮는 보와 그 위의 난간. 안쪽은 어둡다. 어두운 판은 레일의 끝 뒤에 두어, 드는 차가 그 속으로 사라진다.
+    let (up, w) = (link.up(c, d), wide(d));
+    let top = js::max(TOP, up + SOFFIT + 0.6);
+    b.box_(Mat::BASE, d + out * 0.3, centre(d), up + SOFFIT / 2. - 0.3, w, SOFFIT + 0.6, 0.1, 0x020202);
+    b.box_(Mat::CEMENT, d - out * 0.4, centre(d), (up + SOFFIT + top) / 2., w + 2. * THICK, top - up - SOFFIT, 1.6, 0xbfbcb2);
+    b.box_(Mat::CEMENT, d - out * 0.4, centre(d), top + 0.06, w + 2. * THICK + 0.2, 0.12, 1.7, 0xc9c6bc);
+    let at = d - out;
+    for y in [0.65, 1.18] {
+        b.rod(Mat::STEEL, b.coord(at, left(d), top + y), b.coord(at, right(d), top + y), 0.02, 0x9aa0a1, 0.04);
+    }
+    for i in 0..=6 {
+        b.box_(Mat::STEEL, at, left(d) + w * f64::from(i) / 6., top + 0.65, 0.05, 1.1, 0.05, 0x8b9091);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::seoul::network::{Database, departure_of};
+
+    /// 시흥연결선은 어귀까지 5 m 넘게 내려가고, 두 옹벽은 연결선의 차와 양옆의 본선에 닿지 않는다.
+    #[test]
+    fn the_link_to_gwangmyeong_goes_down_between_the_mains() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for c in ["K1S", "K1D"].into_iter().flat_map(|key| db.trunk(key)) {
+            let c = &*c;
+            let label = format!("{} {:+}", c.line.code, c.dir);
+            let link = link(c).unwrap_or_else(|| panic!("{label}: 연결선이 없음"));
+            let st = c.stations.iter().find(|s| s.stop.code == "P144").unwrap().d;
+            // OSM의 어귀는 금천구청에서 844 m다.
+            assert!(((link.mouth - st) * c.dir - 844.).abs() < 30., "{label} {:.0}", (link.mouth - st) * c.dir);
+            assert!(link.up(c, link.mouth) < -5., "{label}");
+            for t in js::upto(0., 230., 2.) {
+                let d = link.mouth - t * c.dir;
+                let ([l, r], [p, q], [a, z]) = (link.axes(c, d), link.mains(c, d), link.faces(c, d));
+                assert!(l - a > 1.84 && z - r > 1.84, "{label} {t}: [{a:.2}, {z:.2}]와 연결선 [{l:.2}, {r:.2}]");
+                assert!(a - 0.24 - p >= 1.7 && q - z - 0.24 >= 1.7, "{label} {t}: [{a:.2}, {z:.2}]와 본선 [{p:.2}, {q:.2}]");
+            }
+        }
+    }
 
     /// 굴의 어귀가 어느 토막에 걸려도 비탈은 어귀까지 이어진다.
     #[test]

@@ -196,6 +196,16 @@ fn branch_axis(c: &Course, d: f64, road: usize) -> Option<f64> {
     let view = seen(c, d, &|map, at| seen(map, at, &on).or_else(|| on(map, at)));
     view.or_else(|| on(c, d)).map(|[x]| x)
 }
+/// 이 열차가 스스로 경부 본선을 달리는가. 같은 방향의 간선열차는 그때 제 선로 위에 있으므로 그리지 않는다. `is_limited`는
+/// 구로에서 떠나는 완행처럼 줄기의 완행 선로를 달리는 열차에서도 참이라, 금천구청에서 어느 선로에 있는지 본다.
+fn rides_the_mains(c: &Course) -> bool {
+    struct Rides(bool);
+    if !is_limited(c) {
+        return false;
+    }
+    let find = || c.stations.iter().find(|s| s.stop.code == "P144").is_some_and(|s| facing_main(c, s.d).is_some());
+    c.memo.peek(|| Rides(find())).0
+}
 /// 1호선이 장항선을 따라 떠나는 천안의 목보다 남쪽인가. 경부선, 호남선, 전라선의 열차는 거기서 동쪽의 제 승강장으로 간다.
 /// 완행의 두 선로 사이에 있는 것은 장항선의 선로다(OSM 624255510과 624255509).
 fn leaves_at_cheonan(c: &Course, path: &Path, d: f64) -> bool {
@@ -363,12 +373,12 @@ impl Roads {
         // 광명을 지나는 고속열차는 금천구청 남쪽에서 연결선으로 들고, 굴의 어귀를 지나서는 보이지 않는다.
         if path.via_gm && past_branch(c, d, usize::from(!down)).is_some() {
             let x = branch_axis(c, d, usize::from(!down))?;
-            return clear(x, js::min(x.abs(), across(x, gap_at(c, d)))).filter(|_| !limited || path.forward < 0.);
+            return clear(x, js::min(x.abs(), across(x, gap_at(c, d)))).filter(|_| path.forward < 0. || !rides_the_mains(c));
         }
         // 두정 남쪽에서 줄기가 그리던 본선이 끝나면 지도의 본선을 따라 천안의 동쪽 승강장으로 간다. 완행은 고가로 그 위를 넘는다.
         if one && let Some(x) = gyeongbu_main(c, path).and_then(|main| main.axis(d)) {
             let apart = js::abs(self.level(c, path, d)) > 4.5;
-            return clear(x, if apart { f64::INFINITY } else { js::abs(x) }).filter(|_| !limited || path.forward < 0.);
+            return clear(x, if apart { f64::INFINITY } else { js::abs(x) }).filter(|_| path.forward < 0. || !rides_the_mains(c));
         }
         if one && leaves_at_cheonan(c, path, d) {
             return None;
@@ -499,6 +509,31 @@ impl Roads {
         let mains = open_roads(c, d).filter(|_| c.line.shared && c.line.code.starts_with("K1"));
         let guro = || mains_at_guro(c, d).filter(|_| c.line.code.starts_with("K1")).map_or(0., |r| r[0][1]);
         mains.map_or_else(guro, |r| r[2][1])
+    }
+    /// 시흥연결선의 굴 어귀를 막 지난 자리의 좌우 거리와 높이. 레일은 어귀에서 끝나지만, 차가 어둠 속에 다 들기 전에
+    /// 사라지지 않도록 어귀 앞의 곧은 비탈을 그만큼 늘인다.
+    fn into_the_mouth(&self, c: &Course, path: &Path, d: f64) -> Option<[f64; 2]> {
+        /// 가장 긴 차(26.25 m)의 앞 대차가 여기까지 가면 뒤 끝도 어귀에 닿는다.
+        const INSIDE: f64 = 24.;
+        const RUN: f64 = 8.;
+        if !path.via_gm || path.forward > 0. && rides_the_mains(c) {
+            return None;
+        }
+        let road = usize::from(path.forward * c.dir < 0.);
+        let (trunk, at) = past_branch(c, d, road)?;
+        let past = at - branch(trunk)?.ends[road][1];
+        if !(0. ..INSIDE).contains(&past) {
+            return None;
+        }
+        // 상행은 줄기와 반대로 거리를 센다.
+        let back = if c.track.lane.is_some() { -1. } else { 1. };
+        let spot = |before: f64| {
+            let d = d - back * (past + before);
+            Some([branch_axis(c, d, road)?, self.level(c, path, d)])
+        };
+        let ([x, y], [u, v]) = (spot(0.01)?, spot(RUN)?);
+        let t = past / (RUN - 0.01);
+        Some([x + (x - u) * t, y + (y - v) * t])
     }
 
     /// Reserve the whole formation before adding any cars. Through trains can
@@ -706,8 +741,9 @@ impl IntercityTraffic {
                     _ => self.roads.axis(c, path, d),
                 };
                 let [rear, front] = [along(center, -span), along(center, span)];
-                let Some(a) = axis(rear) else { continue };
-                let Some(b) = axis(front) else { continue };
+                let spot = |d: f64| axis(d).map(|x| [x, self.roads.level(c, path, d)]).or_else(|| self.roads.into_the_mouth(c, path, d));
+                let Some([a, low]) = spot(rear) else { continue };
+                let Some([b, high]) = spot(front) else { continue };
                 // 두정 남쪽의 본선은 완행과 비껴가므로 한 차의 두 끝도 이보다 멀다.
                 if (a - b).abs() > 3.5 && main.is_none_or(|main| main.axis(center).is_none()) {
                     continue;
@@ -725,8 +761,8 @@ impl IntercityTraffic {
                         continue;
                     }
                 }
-                let p = c.place(rear, a * c.layout_sign(rear), self.roads.level(c, path, rear));
-                let q = c.place(front, b * c.layout_sign(front), self.roads.level(c, path, front));
+                let p = c.place(rear, a * c.layout_sign(rear), low);
+                let q = c.place(front, b * c.layout_sign(front), high);
                 self.poses.push(pose(i, &p, &q, forward));
             }
             if self.poses.is_empty() || whole && self.poses.len() + hidden != lengths.len() {
@@ -1221,6 +1257,112 @@ mod tests {
                 // OSM의 굴 어귀는 금천구청에서 850 m 앞이다.
                 if on < 50 || end > 1000. || low > -5. {
                     wrong.push(format!("{label} {:+} {way:+}: {on}곳, {end:.0} m까지, {low:.1} m", c.dir));
+                }
+            }
+        }
+        wrong.truncate(30);
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// `update`가 광명을 지나는 열차를 시흥연결선의 레일 위에 실제로 놓고, 차마다 굴의 어귀를 지나서야 없앤다. 구로에서 떠나는
+    /// 완행은 제 선로가 완행 선로인데도 급행처럼 다루어져 같은 방향의 열차가 모두 빠졌으므로 시각표의 열차로도 본다.
+    #[test]
+    fn trains_for_gwangmyeong_are_placed_on_the_link_down_to_its_mouth() {
+        use crate::seoul::city::read;
+        use crate::seoul::network::{Database, departure, seoul_express};
+        use crate::seoul::service::{departures, read_runs, runs_file};
+        use std::sync::Arc;
+        let data = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+        let stops = &data.route("K1S").stops;
+        let doksan = stops.iter().position(|s| s.name == "독산").unwrap();
+        let runs = read_runs(&read(&format!("data/{}", runs_file("K1S", 0.))).unwrap(), "K1S").unwrap();
+        let booked = departures(&runs, "K1S", doksan, 1., 0.).into_iter().find(|b| b.run.number == "K647").unwrap();
+        let (journey, tracks) = departure(&data, "K1S", doksan, 1., Some(&booked), None);
+        // 시각표 없이 달리면 하루를 모두, K647은 독산을 떠난 뒤 15분을 본다.
+        let mut cases = vec![("K647".to_string(), Arc::new(Course::new(&journey.line, 1., &tracks)), Some(journey))];
+        for dir in [1., -1.] {
+            for key in ["K1S", "K1D"] {
+                let start = if dir > 0. { 0 } else { data.route(key).stops.len() - 1 };
+                let (plan, tracks) = departure(&data, key, start, dir, None, None);
+                cases.push((format!("{key} {dir:+}"), Arc::new(Course::new(&plan.line, dir, &tracks)), None));
+            }
+            cases.push((format!("급행 {dir:+}"), seoul_express(&data, dir), None));
+        }
+        assert!(is_limited(&cases[0].1) && !rides_the_mains(&cases[0].1));
+        let mut wrong = vec![];
+        for (label, c, journey) in cases {
+            let booked = journey.is_some();
+            let journey = journey.unwrap_or_else(|| plan(&c, None));
+            let st = c.stations.iter().find(|s| s.stop.code == "P144").unwrap().d;
+            // 장면에 그려진 두 선로. 갈림에서 떨어진 400 m부터 어귀까지다. 급행과 구로에서 떠나는 완행도 줄기의 장면을 본다.
+            let [shown, _] = data.trunk(if c.line.code == "K1D" { "K1D" } else { "K1S" });
+            let from = shown.stations.iter().find(|s| s.stop.code == "P144").unwrap().d + 400.;
+            let rails: Vec<Vec<[f64; 3]>> = other_roads(&shown)
+                .filter(|(i, [a, z])| line_code(&shown, *i) == Some("K1G") && *a < from + 200. && from + 200. < *z)
+                .map(|(i, [_, z])| {
+                    let point = |d: f64| {
+                        let p = shown.place(d, other_axis(&shown, i, d) * shown.layout_sign(d), rise(&shown, i, d));
+                        [p.x, p.y, p.z]
+                    };
+                    js::upto(from, z, 1.).chain([z]).map(point).collect()
+                })
+                .collect();
+            assert_eq!(rails.len(), 2, "{label}");
+            // 레일에서 떨어진 거리와, 레일을 따라 400 m 자리부터 잰 거리.
+            let nearest = |p: [f64; 3]| {
+                let all = rails.iter().flat_map(|r| r.windows(2).enumerate().map(move |(k, w)| (w, k, r.len())));
+                let off = all.map(|(w, k, n)| {
+                    let ([a, b], rest) = ([w[0], w[1]], n - k);
+                    let (dx, dz) = (b[0] - a[0], b[2] - a[2]);
+                    let u = ((p[0] - a[0]) * dx + (p[2] - a[2]) * dz) / js::max(1e-9, dx * dx + dz * dz);
+                    let u = js::max(0., js::min(1., u));
+                    let q = [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * u);
+                    (js::hypot(&[q[0] - p[0], q[2] - p[2]]), js::abs(q[1] - p[1]), k, rest)
+                });
+                off.min_by(|a, b| a.0.total_cmp(&b.0)).unwrap()
+            };
+            let bottom = rails.iter().map(|r| r[r.len() - 1][1]).fold(f64::INFINITY, f64::min);
+            // 뒤로는 앞보다 짧게 보이므로 상행은 어귀에 더 가까이 둔다.
+            let position = st + if c.dir > 0. { 330. } else { -700. };
+            let mut traffic = IntercityTraffic::new(&c).unwrap();
+            // 두 방향마다 한꺼번에 레일 위에 있던 차의 수와 가장 낮은 차.
+            let mut best = [(0, f64::INFINITY); 2];
+            let (step, until) = if booked { (1, 900) } else { (10, 86400) };
+            for t in (0..until).step_by(step) {
+                traffic.update(&state(&c, &journey, f64::from(t), position), &[], None);
+                for train in traffic.trains() {
+                    let TrainId::Road(i) = train.id else { continue };
+                    let path = &traffic.paths()[i];
+                    if !path.via_gm || booked && path.number != "545" {
+                        continue;
+                    }
+                    let mut on = 0;
+                    let seen = &mut best[usize::from(path.forward < 0.)];
+                    for car in &train.cars {
+                        let (off, high, k, rest) = nearest(car.position);
+                        // 어귀에 걸친 차와 갈림에 있는 차는 레일의 끝과 견줄 수 없다.
+                        if off > 9. || k < 14 || rest < 14 {
+                            if off < 9. && rest < 14 {
+                                seen.1 = js::min(seen.1, car.position[1]);
+                            }
+                            continue;
+                        }
+                        if off > 0.15 || high > 0.15 {
+                            wrong.push(format!("{label} {} {t}초 {}호차: 레일에서 옆 {off:.2}, 위아래 {high:.2} m", path.number, car.car));
+                        }
+                        on += 1;
+                    }
+                    seen.0 = seen.0.max(on);
+                }
+            }
+            println!("{label}: 연결선 위의 차 {best:?}, 어귀의 레일 {bottom:.2} m");
+            for (k, (on, low)) in best.into_iter().enumerate() {
+                // 본선을 달리는 급행은 맞은편 열차만, K647은 545만 본다.
+                if k == 0 && rides_the_mains(&c) || k == 1 && booked {
+                    continue;
+                }
+                if on < 15 || low > bottom {
+                    wrong.push(format!("{label} 방향 {k}: 한꺼번에 {on}량, 가장 낮은 차 {low:.2} m, 어귀 {bottom:.2} m"));
                 }
             }
         }

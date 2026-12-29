@@ -61,7 +61,7 @@ use super::rail_ground::{project, rail_decks};
 use super::sindap_bank::bank_reach;
 use super::stations::sindun::walled_cut;
 use super::byeongjeom_dive::{crossed, trench};
-use super::sunk_beside::in_ramp;
+use super::sunk_beside::{in_ramp, link_trough};
 use super::byeongjeom_yard::{under_portals, yard_portals};
 use super::underpass::{buried, underpasses};
 use super::dujeong_flyover;
@@ -259,6 +259,7 @@ impl Heights {
         out.cut_far_road(c);
         out.cut_dive(c);
         out.cut_ramp(c);
+        out.cut_link(c);
         out.cover_tunnels(c, [0., c.length], &water);
         dug.iter().for_each(|(o, span)| out.cover_tunnels(o, *span, &water));
         out.clear_mouths(c);
@@ -757,6 +758,38 @@ impl Heights {
         for (at, node) in &mut self.nodes {
             if (0. ..SKY).contains(&node.inside) && before.get(at) != Some(&node.range) {
                 node.y -= DEEP;
+            }
+        }
+    }
+    /// 금천구청 남쪽에서 두 본선 사이를 내려가는 시흥연결선. 땅은 1호선의 레일을 따라 골라져 있어 그 비탈을 덮는다. 두 옹벽
+    /// 사이만 비우고, 굴은 짓지 않으므로 어귀 뒤의 땅은 그대로 둔다.
+    fn cut_link(&mut self, c: &Course) {
+        // 가려지는 높이에서 이만큼 벗어난 땅은 비우지 않는다.
+        const DEEP: f64 = 100.;
+        let path = link_trough(c);
+        for (k, spot) in path.iter().enumerate() {
+            let p = &spot.middle;
+            let (i, j) = (js::round(p.x / 32.) as i32, js::round(p.z / 32.) as i32);
+            for u in i - 4..=i + 4 {
+                for v in j - 4..=j + 4 {
+                    let (dx, dz) = (u as f64 * 32. - p.x, v as f64 * 32. - p.z);
+                    let range = dx * dx + dz * dz;
+                    if range > 112. * 112. || self.nodes.get(&(u, v)).is_some_and(|n| range >= n.range) {
+                        continue;
+                    }
+                    // 어귀까지 남은 거리. 어귀에서 `SKY`를 지나야 구멍이 머리벽에서 끝난다.
+                    let left = spot.ahead - (dx * p.dx + dz * p.dz) * c.dir;
+                    let before = k == path.len() - 1 && left > spot.ahead;
+                    let (inside, y) = if range > 64. * 64. || before {
+                        (-10., p.y)
+                    } else if left > 0. {
+                        (SKY + js::max(0.01, js::min(1., left / 32.)), p.y)
+                    } else {
+                        (SKY - js::max(0.01, js::min(1., -left / 32.)), p.y - DEEP)
+                    };
+                    let x = p.flat(dz * p.dx - dx * p.dz) * 6.4 / spot.half;
+                    self.nodes.insert((u, v), TunnelNode { range, x, y, inside });
+                }
             }
         }
     }
