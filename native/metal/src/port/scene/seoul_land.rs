@@ -66,7 +66,7 @@ use super::stations::sindun::walled_cut;
 use super::byeongjeom_dive::{crossed, trench};
 use super::sunk_beside::{in_ramp, link_trough};
 use super::byeongjeom_yard::{under_portals, yard_portals};
-use super::underpass::{buried, underpasses};
+use super::underpass::{buried, split_gongwon, underpasses};
 use super::dujeong_flyover;
 use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
@@ -1548,6 +1548,7 @@ pub fn line_roads(c: &Course, data: &LandData) -> Arc<RoadNetwork> {
     match &*c.line.code {
         "K7" => ttukseom_roads(&mut roads),
         "Kc" => gyeongwon_roads(&mut roads),
+        code if code.starts_with("K1") => split_gongwon(&mut roads),
         _ if c.closed_circuit() => {
             hanyang_roads(&mut roads);
             metro_bridge_roads(c, &mut roads);

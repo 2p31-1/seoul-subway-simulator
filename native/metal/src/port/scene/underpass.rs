@@ -7,6 +7,7 @@
 //! 벽의 두께와 난간의 높이는 실제로 잰 값이 아니다. 깊이는 버스가 지나는 높이에 맞춘 어림이고, OSM에 더 낮은
 //! 통과 높이가 적힌 굴(`LIMITS`)만 그 값을 따른다.
 use super::geometry::Batch;
+use super::rail_ground::on_bank;
 use super::road_bank::{Banks, Brink};
 use super::road_corner::footway;
 use super::road_grade::{Ground, RoadGrade};
@@ -151,6 +152,39 @@ fn nodes(points: &[[f64; 2]]) -> Vec<[f64; 2]> {
         out.push(w[1]);
     }
     out
+}
+/// 신도림과 구로 사이 공원로의 굴을 1호선의 장면에서 다시 나눈 마디: 줄기, 마디, 굴로 남는 마디의 차례. 지도(OSM 468577893)의
+/// 굴은 144.6 m로 네거리 밑까지 이어지지만, 1호선의 레일에서 잰 깊이는 1 m 안팎이라 네거리의 길과 같은 땅에 놓인다. 굴로 두면 3%로밖에
+/// 오르지 못해 네거리의 길보다 2 m 낮고, 그 길의 풀 비탈이 차도를 덮었다. 둑 밑의 43 m만 굴로 두고 나머지는 땅 위의 길로 잇는다. 굴의 두
+/// 끝은 선로의 바깥에서 8~9 m 떨어진 자리로 잡은 추정이다. (-8067.1, 6722.1)은 유턴하는 길의 가운데 줄과 만나는 곳을 셈한 것이다.
+/// 2호선의 장면에서는 굴이 네거리 밑 깊은 곳을 지나므로 지도대로 둔다.
+const GONGWON: (f64, [[f64; 2]; 7], [usize; 2]) = (
+    900079.,
+    [[-8142., 6619.], [-8119.6, 6649.9], [-8107., 6667.2], [-8094.4, 6684.5], [-8080.8, 6703.3], [-8067.1, 6722.1], [-8057., 6736.]],
+    [1, 3],
+);
+/// 공원로의 굴을 `GONGWON`대로 나눈다.
+pub fn split_gongwon(roads: &mut RoadNetwork) {
+    let (salt, points, [from, to]) = GONGWON;
+    let mut old = None;
+    for cell in (-34..=-32).flat_map(|i| (25..=27).map(move |j| (i, j))) {
+        roads.edit(cell, |r| {
+            if r.salt != salt || !buried(r) {
+                return Edit::Keep;
+            }
+            old.get_or_insert_with(|| r.clone());
+            Edit::Drop
+        });
+    }
+    let Some(old) = old else { return };
+    let mut chain = 0.;
+    for (i, w) in points.windows(2).enumerate() {
+        let ([x, z], [u, v]) = (w[0], w[1]);
+        let kind = if (from..to).contains(&i) { RoadKind::Under { mouths: [points[from], points[to]] } } else { RoadKind::Mapped };
+        let road = Road { x, z, u, v, chain: js::round(chain * 10.), kind, mapped: None, ..old.clone() };
+        chain += road.length();
+        roads.push(road.cell(), road);
+    }
 }
 /// 세평지하차도의 이음(`JOINS`)에 이어지는 지도의 두 길이 시작하는 마디.
 const APPROACHES: [[f64; 2]; 2] = [[2226.9, 33736.8], [2216.1, 33751.]];
@@ -354,6 +388,40 @@ fn railed(grade: &RoadGrade, r: &Road, [from, to]: [f64; 2], y: f64) -> bool {
     let near = |rail: f64| rail != f64::NEG_INFINITY && rail < y + 14.;
     near((grade.clearance)(x, z, w, long, turn)) || near(grade.tracks.below(x, z, w, long, turn))
 }
+/// 토막을 길이를 따라 나눈 칸의 두 끝.
+fn pieces(length: f64) -> Vec<[f64; 2]> {
+    let n = js::max(1., js::ceil(length / STEP));
+    js::range(0., n).map(|i| [length * i / n, length * (i + 1.) / n]).collect()
+}
+/// 둘레의 땅에서는 얕아도 선로를 받친 흙둑을 뚫고 지나는 굴의 토막. 지붕과 어귀가 없으면 길이 둑에 박힌다(신도림과 구로 사이의
+/// 공원로). 달리는 선로가 다리나 고가로 건너는 굴은 한 칸이라도 있으면 통째로 빼서 땅 위의 길로 둔다(대림로). 선로가 위에 없는
+/// 토막도 땅 위의 길로 남는다.
+fn banked(grade: &RoadGrade, ids: &[RoadId]) -> HashSet<RoadId> {
+    // 굴마다 달리는 선로가 건너는 칸이 모두 둑인가.
+    let mut banks: HashMap<i64, bool> = HashMap::new();
+    let mut under = vec![];
+    for &id in ids.iter().filter(|id| buried(&grade.roads[**id]) && !hidden(&grade.roads[**id])) {
+        let (r, Some(g)) = (&grade.roads[id], grade.known(id)) else { continue };
+        let l = r.length();
+        let turn = -js::atan2(r.u - r.x, r.v - r.z);
+        let mut seen = false;
+        for step in pieces(l) {
+            let t = (step[0] + step[1]) / 2. / l;
+            let (x, z) = (mix(r.x, r.u, t), mix(r.z, r.v, t));
+            if !railed(grade, r, step, mix(g.a, g.b, t)) {
+                continue;
+            }
+            seen = true;
+            if (grade.clearance)(x, z, r.width, step[1] - step[0], turn) != f64::NEG_INFINITY {
+                *banks.entry(r.salt as i64).or_insert(true) &= on_bank(&grade.course, x, z);
+            }
+        }
+        if seen {
+            under.push(id);
+        }
+    }
+    under.into_iter().filter(|id| banks.get(&(grade.roads[*id].salt as i64)) == Some(&true)).collect()
+}
 /// 토막이 차지하는 자리에서 가장 낮은 땅.
 fn lowest(grade: &RoadGrade, r: &Road) -> f64 {
     let (l, w) = (r.length(), half(r) + THICK);
@@ -414,7 +482,8 @@ pub fn trenches(grade: &RoadGrade, ids: &[RoadId]) -> HashMap<RoadId, Trench> {
             open.push_back((id, start(id)));
         }
     }
-    if found.is_empty() {
+    let mut shallow = banked(grade, ids);
+    if found.is_empty() && shallow.is_empty() {
         return HashMap::new();
     }
     let mut meets: HashMap<(u64, u64), Vec<RoadId>> = HashMap::new();
@@ -458,6 +527,9 @@ pub fn trenches(grade: &RoadGrade, ids: &[RoadId]) -> HashMap<RoadId, Trench> {
             }
         }
     }
+    // 얕은 굴은 앞뒤의 길이 땅 위에 있으므로 거기까지 옹벽을 찾아 나가지 않는다.
+    shallow.retain(|id| !found.contains(id));
+    found.extend(&shallow);
     let covered = |id: RoadId| matches!(roads[id].kind, RoadKind::Under { .. });
     let of = |id: RoadId| {
         let r = &roads[id];
@@ -488,14 +560,15 @@ pub fn trenches(grade: &RoadGrade, ids: &[RoadId]) -> HashMap<RoadId, Trench> {
         out
     };
     let mut out: HashMap<_, _> = found.iter().map(|&id| (id, of(id))).collect();
-    // 지붕이 땅 위로 드러나고 위에 아무것도 없는 칸은 옹벽만 세워 하늘을 연다.
+    // 지붕이 땅 위로 드러나고 위에 아무것도 없는 칸은 옹벽만 세워 하늘을 연다. 얕은 굴은 선로 밑의 칸만 덮는다. 위로 길이
+    // 지난다고 덮으면 그 길에 맞춰 굴을 4 m 넘게 내리게 된다.
     let open = |id: RoadId| {
         let (r, g, trench) = (&roads[id], grade.known(id)?, out.get(&id)?);
         let run = Run { row: r, trench, ends: [g.a, g.b], length: r.length() };
         let bare = |step: [f64; 2]| {
             let t = (step[0] + step[1]) / 2.;
             let over = run.roof(t, &*grade.ground)[1] - run.soil(t, &*grade.ground);
-            over > BARE && !railed(grade, r, step, run.level(t)) && !carries(grade, r, step, run.level(t))
+            !railed(grade, r, step, run.level(t)) && (shallow.contains(&id) || over > BARE && !carries(grade, r, step, run.level(t)))
         };
         Some(run.steps().into_iter().map(bare).collect::<Vec<_>>())
     };
@@ -558,8 +631,7 @@ impl<'a> Run<'a> {
         v3(x, y, z)
     }
     fn steps(&self) -> Vec<[f64; 2]> {
-        let n = js::max(1., js::ceil(self.length / STEP));
-        js::range(0., n).map(|i| [self.length * i / n, self.length * (i + 1.) / n]).collect()
+        pieces(self.length)
     }
     /// 천장이 있는 칸인가.
     fn roofed(&self, step: usize) -> bool {
@@ -714,6 +786,8 @@ impl Walls {
         };
         let joined = |t: f64, side: f64| met(run.place(t, side * (w - 0.15)), run.level(t));
         let steps = run.steps();
+        // 바깥 면의 밑. 땅이 도로보다 낮은 둑의 굴에서도 벽이 땅에 묻힌다.
+        let sill = |y: f64, soil: f64| js::min(y - 0.5, soil - 0.3);
         let over = streets_over(grade, &run);
         for (i, [from, to]) in steps.iter().copied().enumerate() {
             let covered = run.roofed(i);
@@ -761,7 +835,7 @@ impl Walls {
                 let o = side * (w + THICK);
                 face(stone, [run.at(from, q, h0), run.at(to, q, h1), run.at(to, q, t1), run.at(from, q, t0)], inward, [1.; 4], COPING);
                 face(stone, [run.at(from, q, t0), run.at(to, q, t1), run.at(to, o, t1), run.at(from, o, t0)], up, [1.; 4], COPING);
-                face(stone, [run.at(from, o, h0 - 0.5), run.at(to, o, h1 - 0.5), run.at(to, o, t1), run.at(from, o, t0)], outward, [0.9, 0.9, 1., 1.], COPING);
+                face(stone, [run.at(from, o, sill(h0, g0)), run.at(to, o, sill(h1, g1)), run.at(to, o, t1), run.at(from, o, t0)], outward, [0.9, 0.9, 1., 1.], COPING);
                 if js::min(g0 - y0, g1 - y1) > 0.8 {
                     let m = side * (w + THICK / 2.);
                     beam(stone, &run, [from, to], m, [t0 + 0.42, t1 + 0.42], [0.035, 0.05]);
@@ -782,7 +856,11 @@ impl Walls {
                 }
                 for side in [-1., 1.] {
                     let q = side * o;
-                    face(stone, [run.at(from, q, y0 - 0.5), run.at(to, q, y1 - 0.5), run.at(to, q, b), run.at(from, q, a)], v3(-dz * side, 0., dx * side), [0.85, 0.85, 1., 1.], CONCRETE);
+                    let [g0, g1] = [from, to].map(|t| {
+                        let [x, z] = run.place(t, side * (o + 0.3));
+                        ground(x, z)
+                    });
+                    face(stone, [run.at(from, q, sill(y0, g0)), run.at(to, q, sill(y1, g1)), run.at(to, q, b), run.at(from, q, a)], v3(-dz * side, 0., dx * side), [0.85, 0.85, 1., 1.], CONCRETE);
                 }
             }
         }
@@ -1110,6 +1188,33 @@ mod tests {
             for p in [nodes[0], nodes[nodes.len() - 1]] {
                 let met = all.iter().any(|r| r.salt != *salt && !r.bridge && ends(r).contains(&p));
                 assert!(met || p == LAST, "{salt} {p:?}");
+            }
+        }
+    }
+    /// 1호선의 장면에서 다시 나눈 공원로: 둑 밑의 두 토막만 굴이고, 여섯 토막이 지도의 두 어귀 사이를 빠짐없이 잇는다.
+    #[test]
+    fn gongwon_ro_is_a_bore_only_under_the_bank() {
+        let mut roads = RoadNetwork::new(MAP.clone());
+        underpasses(&mut roads);
+        let own = |roads: &RoadNetwork| -> Vec<Road> {
+            let cells = (-34..=-32).flat_map(|i| (25..=27).map(move |j| (i, j)));
+            let mut out: Vec<_> = cells.flat_map(|c| roads.cell(c)).map(|id| roads[id].clone()).filter(|r| r.salt == GONGWON.0).collect();
+            out.sort_by(|a, b| a.chain.total_cmp(&b.chain));
+            out
+        };
+        let before = own(&roads);
+        assert!(before.len() == 4 && before.iter().all(buried));
+        split_gongwon(&mut roads);
+        let after = own(&roads);
+        assert_eq!(after.iter().map(buried).collect::<Vec<_>>(), [false, true, true, false, false, false]);
+        assert!(after.windows(2).all(|w| [w[0].u, w[0].v] == [w[1].x, w[1].z]));
+        let (first, last) = (&after[0], &after[5]);
+        assert_eq!([first.x, first.z, last.u, last.v], [before[0].x, before[0].z, before[3].u, before[3].v]);
+        for r in &after {
+            assert!(r.length() > 15. && r.length() < 41. && [r.width, r.forward, r.back] == [14., 2., 2.] && r.chained, "{r:?}");
+            // 새 마디가 지도의 곧은 줄에서 벗어나지 않는다.
+            for [x, z] in ends(r) {
+                assert!(beside(&Road { u: last.u, v: last.v, ..first.clone() }, x, z) < 0.1, "{x} {z}");
             }
         }
     }

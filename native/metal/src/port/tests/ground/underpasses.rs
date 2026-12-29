@@ -9,6 +9,58 @@ const TILE: f64 = 4096.;
 /// 모든 운행. 양평의 지하차도에서 장면을 만들다 멈춘 것을 놓친 적이 있어 노선을 고르지 않는다.
 const ALL: &[&str] = &["K1", "K1S", "K1D", "K1G", "K2", "K2S", "K2D", "K3", "K4", "K5", "K5M", "K6", "K7", "K8", "K9", "Ka", "Kb", "Kc", "KcS", "KcN", "KcD", "Kd", "Ke", "Kf", "KfG", "Kg", "Kh", "Ki", "Kj", "KjD", "Kp", "Kk", "Kl", "Km", "Kn", "Ko", "KoS"];
 
+/// 둘레의 땅에서는 얕아도 선로의 둑을 지나는 굴에는 지붕과 어귀가 있고, 땅 위에 놓인 그 앞뒤의 길에는 옹벽이 없다. 고가와 다리
+/// 밑의 굴은 땅 위의 길로 남는다.
+#[test]
+fn shallow_bores_through_the_bank_are_roofed() {
+    /// 신도림과 구로 사이 공원로의 줄기와, 선로의 두 옆에서 땅 위로 이어지는 자리.
+    const GONGWON: f64 = 900079.;
+    const OPEN: [[f64; 2]; 2] = [[-8131., 6634.], [-8080.8, 6703.3]];
+    /// 다리와 고가 밑의 굴: 노선, 줄기.
+    const BELOW_DECKS: [(&str, f64); 2] = [("K1", 900057.), ("K2", 900062.)];
+    fn all(land: &seoul_port::scene::seoul_land::SeoulLand, salt: f64) -> Vec<RoadId> {
+        let ids = land.roads.cells().flat_map(|c| land.roads.corrected(c).collect::<Vec<_>>());
+        ids.filter(|id| land.roads[*id].salt == salt).collect()
+    }
+    for key in lines(&["K1", "K1S", "K1D", "K1G"]) {
+        for dir in [1., -1.] {
+            let (_, land) = land(&key, dir);
+            let grade = &land.grade;
+            let bores = seoul_port::scene::underpass::bores(grade, &|x, z| seoul_port::scene::land::Surface::ground(&land.surface, x, z));
+            let mut under = 0;
+            for id in all(&land, GONGWON) {
+                let r = &land.roads[id];
+                let bored = matches!(r.kind, RoadKind::Under { .. });
+                assert_eq!(grade.trenches.contains_key(&id), bored, "{key} {dir}: ({:.0}, {:.0})", r.x, r.z);
+                if !bored {
+                    continue;
+                }
+                under += 1;
+                let g = grade.profile(id);
+                for t in [0.05, 0.5, 0.95] {
+                    let (x, z, y) = (r.x + (r.u - r.x) * t, r.z + (r.v - r.z) * t, g.a + (g.b - g.a) * t);
+                    let roof = bores.iter().map(|b| b.near(x, z)).find(|(gap, roof)| *gap < 0. && roof.is_some()).and_then(|(_, roof)| roof);
+                    let roof = roof.unwrap_or_else(|| panic!("{key} {dir}: ({x:.0}, {z:.0})에 지붕이 없음"));
+                    println!("{key} {dir}: ({x:.0}, {z:.0}) 도로 {y:.2}, 지붕 {roof:.2}, 땅 {:.2}", (grade.ground)(x, z));
+                    assert!((4.4..5.2).contains(&(roof - y)), "{key} {dir}: 지붕이 도로에서 {:.2} m", roof - y);
+                }
+            }
+            assert_eq!(under, 2, "{key} {dir}");
+            for [x, z] in OPEN {
+                assert!(bores.iter().all(|b| b.near(x, z).0 > 0.), "{key} {dir}: ({x:.0}, {z:.0})에 쓸데없는 옹벽");
+            }
+        }
+    }
+    for (key, salt) in BELOW_DECKS {
+        for key in lines(&[key]).iter().filter(|k| *k == key) {
+            let (_, land) = land(key, 1.);
+            let ids = all(&land, salt);
+            assert!(!ids.is_empty(), "{key} {salt}");
+            assert!(ids.iter().all(|id| !land.grade.trenches.contains_key(id)), "{key}: 다리 밑의 길 {salt}에 옹벽이 섬");
+        }
+    }
+}
+
 #[test]
 fn streets_pass_under_the_railway() {
     let mut failed = vec![];

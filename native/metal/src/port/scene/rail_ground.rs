@@ -21,6 +21,7 @@ pub use super::turnout::Axis;
 use super::turnout::platform_access;
 use super::verge::{FOLIAGE, grass_clump, verge, verge_land};
 use super::way::outer_axis;
+use super::bridges::spans;
 use crate::course::{Course, Platform};
 use crate::js;
 use super::underpass::Bore;
@@ -311,6 +312,19 @@ pub fn project(c: &Course, x: f64, z: f64) -> Option<f64> {
         }
     }
     at
+}
+
+/// 이 자리를 지나는 선로가 흙둑에 놓였는가. 다리와 고가, 굴, 승강장 옆이면 아니다.
+pub fn on_bank(c: &Course, x: f64, z: f64) -> bool {
+    /// 승강장 끝에서 이만큼은 역의 구조물이 둑을 대신한다. 어림이다.
+    const PLATFORM: f64 = 12.;
+    // 경전철 넷은 둑을 놓지 않는다.
+    if matches!(&*c.line.code, "Kj" | "KjD" | "Kk" | "Kp") {
+        return false;
+    }
+    let Some(d) = project(c, x, z) else { return false };
+    let on = |[a, z]: [f64; 2]| d > a && d < z;
+    !c.tunnel(d) && c.nearest(d).away(d) >= PLATFORM && !rail_decks(c).iter().any(|q| on([q.a, q.z])) && !spans(c).iter().any(|s| on([s.a, s.b]))
 }
 
 // OpenStreetMap railway=rail, bridge=yes. Distances are projections
