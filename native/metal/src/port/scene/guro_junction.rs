@@ -1045,8 +1045,11 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
             let last = nodes[i as usize];
             let t = (first.t + last.t) * 0.5;
             let d = j.start + c.dir * t;
-            let part = [js::max(first.t, from), js::min(last.t, to)];
-            if part[1] - part[0] < 0.01 || plan.retold(id, t) {
+            // 삼각선의 거리는 옆 선로의 것이라 앞의 300 m에서는 거꾸로 간다. 토막의 끝에서 자르지 않고 가운데가 든 토막이 모두 그린다.
+            let whole = id == ATLAS.len() as f64;
+            let part = if whole { [first.t, last.t] } else { [js::max(first.t, from), js::min(last.t, to)] };
+            let away = if whole { d < a || d >= z } else { part[1] - part[0] < 0.01 };
+            if away || plan.retold(id, t) {
                 continue;
             }
             let u = first.p;
@@ -1325,6 +1328,41 @@ mod tests {
             for id in [0., 2., 4., 8.] {
                 assert_eq!(roads.iter().filter(|r| r.0 == id).count(), 1, "{t} m의 {id}번: {roads:?}");
             }
+        }
+    }
+    /// 구로삼각선은 급행에서 갈라져 상행에 닿을 때까지 모든 마디 사이에 상판이 하나씩 있다. 거리가 거꾸로 가는 앞의 300 m도 그렇다.
+    #[test]
+    fn the_triangle_has_a_deck_all_the_way() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [k1, _] = db.trunk("K1");
+        let kit = crate::material::Surfaces::open();
+        let main = k1.track.fork.as_ref().unwrap().courses()[0].clone();
+        for c in [k1.clone(), main] {
+            let j = guro_bounds(&c).unwrap();
+            let plan = layout(&c, &j);
+            let road = plan.roads.iter().find(|r| r.id == ATLAS.len() as f64).unwrap();
+            let mut decks: Vec<[f64; 3]> = vec![];
+            for n in 0..(c.length / 60.) as usize {
+                let (a, z) = (n as f64 * 60., (n + 1) as f64 * 60.);
+                if z <= j.a || a >= j.b {
+                    continue;
+                }
+                let b = Batch::new(&c, &kit, "");
+                draw_roads(&b, a, z, &j, std::slice::from_ref(road), &plan, None);
+                let model = b.finish();
+                let slabs = model.draws.iter().filter(|d| d.material == Mat::CEMENT).flat_map(|d| &d.instances);
+                decks.extend(slabs.map(|i| i.columns[3].map(f64::from)));
+            }
+            let mut bare = vec![];
+            for w in road.nodes.windows(2) {
+                let p = *w[0].p.clone().lerp(w[1].p, 0.5);
+                let on = |q: &&[f64; 3]| js::hypot(&[q[0] - p.x, q[2] - p.z]) < 0.8 && js::abs(q[1] - p.y + 0.655) < 0.02;
+                let count = decks.iter().filter(on).count();
+                if count != 1 {
+                    bare.push(format!("{:.0}, {:.0}: 상판 {count}개", p.x, p.z));
+                }
+            }
+            assert!(road.nodes.len() > 150 && bare.is_empty(), "{} {}: {bare:#?}", c.line.code, road.nodes.len());
         }
     }
     /// 두 상행의 고가는 어느 열차의 장면에서도 같은 자리에서 끝난다.
