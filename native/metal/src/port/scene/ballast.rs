@@ -455,6 +455,9 @@ struct Shoulder {
     alone: Form,
     /// 다리나 고가 위.
     high: bool,
+    /// 옆 선로가 배치보다 가까이 놓여 두 침목 끝 사이를 메우는 몫과, 땅에서 잰 두 선로의 사이. 그런 데가 없으면 비어 있다.
+    fill: Vec<f64>,
+    gap: Vec<f64>,
 }
 impl Shoulder {
     /// 왼쪽과 오른쪽.
@@ -462,14 +465,15 @@ impl Shoulder {
         let c = &*b.course;
         let n = js::max(1., js::ceil((z - a) / 2.5));
         let step = (z - a) / n;
-        let gaps: Vec<[f64; 2]> = (0..=n as usize)
+        // 왼쪽과 오른쪽 선로까지 땅에서 잰 거리와 배치의 거리.
+        let gaps: Vec<[[f64; 2]; 2]> = (0..=n as usize)
             .map(|i| {
                 let d = a + i as f64 * step;
                 // 배치의 자리를 선로마다의 중심선으로 옮긴 뒤 땅 위의 간격을 잰다.
                 let (frame, sign) = (c.frame(d), c.layout_sign(d));
                 let ground = |x: f64| frame.onto(x * sign) * sign;
                 let own = ground(axis(d));
-                let mut out = [f64::INFINITY; 2];
+                let mut out = [[f64::INFINITY; 2]; 2];
                 // 구일의 고가 밑을 지나는 선로는 어깨에 닿지 않는다.
                 // `rails`의 급행은 승강장 옆에서 그려진 자리와 1 m쯤 다르므로, 가장 가까운 선로의 높이를 읽는다.
                 let roads = crate::scene::guil::guil_limits(c).filter(|g| (g.a..g.b).contains(&d)).and_then(|_| crate::scene::guil::gyeongin_axes(c, d));
@@ -482,7 +486,9 @@ impl Shoulder {
                     let gap = ground(x) - own;
                     if gap.abs() > 0.05 && (level(x) - height).abs() < 1. {
                         let side = (gap > 0.) as usize;
-                        out[side] = js::min(out[side], gap.abs());
+                        if gap.abs() < out[side][0] {
+                            out[side] = [gap.abs(), (x - axis(d)).abs()];
+                        }
                     }
                 }
                 out
@@ -492,19 +498,46 @@ impl Shoulder {
         let alone = if c.tunnel((a + z) / 2.) || c.line.code.starts_with("K2") { Form::Flat } else { Form::Mound };
         // 맞은편 선로가 다른 높이로 지나면 메우지 않는다.
         let level = [a, z].iter().all(|d| c.beside(*d).abs() < 0.05);
-        [0, 1].map(|side| Self {
-            a,
-            step,
-            share: gaps.iter().map(|g| smoothstep(g[side], BESIDE_TIES[0], BESIDE_TIES[1])).collect(),
-            form: if level && gaps.iter().all(|g| g[side] > BESIDE_TIES[1] && g[side] < PAIR) { Form::Joined } else { alone },
-            alone,
-            high: c.frame((a + z) / 2.).y - c.surface_level((a + z) / 2.) > HIGH,
+        [0, 1].map(|side| {
+            let share = |g: f64| smoothstep(g, BESIDE_TIES[0], BESIDE_TIES[1]);
+            let fill = |g: f64| smoothstep(g, SEAM[0], SEAM[1]) * (1. - share(g));
+            // 배치대로 놓인 곳의 단면은 그대로 둔다.
+            let squeezed = !WEB_LOOK && gaps.iter().any(|g| fill(g[side][0]) > 0. && g[side][1] > g[side][0] + 0.05);
+            let every = |f: &dyn Fn(f64) -> f64| if squeezed { gaps.iter().map(|g| f(g[side][0])).collect() } else { vec![] };
+            Self {
+                a,
+                step,
+                share: gaps.iter().map(|g| share(g[side][0])).collect(),
+                form: if level && gaps.iter().all(|g| g[side][0] > BESIDE_TIES[1] && g[side][0] < PAIR) { Form::Joined } else { alone },
+                alone,
+                high: c.frame((a + z) / 2.).y - c.surface_level((a + z) / 2.) > HIGH,
+                fill: every(&fill),
+                gap: every(&|g| js::min(g, PAIR)),
+            }
         })
     }
     fn at(&self, d: f64) -> f64 {
-        let t = ((d - self.a) / self.step).clamp(0., (self.share.len() - 1) as f64);
-        let i = (t as usize).min(self.share.len() - 2);
-        self.share[i] + (self.share[i + 1] - self.share[i]) * (t - i as f64)
+        self.read(&self.share, d)
+    }
+    fn read(&self, list: &[f64], d: f64) -> f64 {
+        let t = ((d - self.a) / self.step).clamp(0., (list.len() - 1) as f64);
+        let i = (t as usize).min(list.len() - 2);
+        list[i] + (list[i + 1] - list[i]) * (t - i as f64)
+    }
+    /// 선로에서 배치로 `x` 떨어진 절점이 땅에서 `there`에 놓일 때, 단면을 읽을 자리와 거기서 더 낮출 높이. `tilt`는 바깥으로 1 m에
+    /// 캔트로 오르는 높이다.
+    ///
+    /// 분기 앞에서 배치가 땅보다 넓게 벌어져 있으면 두 침목 끝 사이가 눌린다. 평내호평에서는 배치의 3.9 m가 2.6 m로 줄어, 0.8 m에 걸쳐
+    /// 내려가는 두 비탈이 몇 cm 안에 떨어져 좁고 깊은 틈이 남았다. 거기서는 땅에서 잰 자리의 높이를 읽는다.
+    fn squeezed(&self, d: f64, x: f64, there: f64, tilt: f64) -> [f64; 2] {
+        if self.fill.is_empty() || there >= x {
+            return [x, 0.];
+        }
+        let (fill, gap) = (self.read(&self.fill, d), self.read(&self.gap, d));
+        let e = x + (there - x) * fill;
+        // 캔트로 바깥이 높으면 옆 선로의 침목은 이 선로의 면보다 그만큼 낮다. 제 침목을 벗어나면서 낮은 면으로 내려가야 그 침목을 덮지
+        // 않는다. 반대쪽에서는 옆 선로의 자갈이 이 선로의 면으로 내려온다. 메우기 시작하는 데서는 높이보다 먼저 내린다.
+        [e, (x - e) * tilt + js::min(1., 3. * fill) * js::max(0., gap * tilt)]
     }
 
     /// 분기에서 둔덕을 눕힌 구간에는 마루의 그늘을 그리지 않는다.
@@ -885,6 +918,11 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
     if reach.is_some() {
         shoulders.iter_mut().for_each(|s| s.form = s.alone);
     }
+    let rigid = crate::seoul::map::l1::crosses(&b.course, (a + z) / 2.) || crate::seoul::map::l1::crowded(&b.course, a, z);
+    // 벽에 잘리는 바닥, 제 선로와 함께만 옮기는 바닥, 비스듬한 선로의 바닥은 눌리지 않거나 다른 식으로 놓인다.
+    if reach.is_some() || rigid || lean.is_some() {
+        shoulders.iter_mut().for_each(|s| s.fill.clear());
+    }
     // 구로와 구일의 바닥은 제 모형이 폭과 침목을 정한다.
     let under = reach.is_none().then(|| Arc::new(Under::new(b, a, z, axis)));
     let limit = |d: f64, own: f64, x: f64| under.as_ref().map_or(f64::INFINITY, |u| u.limit(b, d, own, x));
@@ -923,6 +961,23 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
     if shoulders[1].form == Form::Joined {
         profile.push(P3(JOINED, -0.414, end));
     }
+    // 눌린 쪽도 두 선로의 가운데까지 닿게 편다. 배치의 4.3 m가 2.7 m로 줄면 2.04 m의 끝이 가운데에 1 cm 못 미친다.
+    let foot = surface_light(JOINED) * (1. + pale * 0.38);
+    if !shoulders[0].fill.is_empty() {
+        profile.insert(0, P3(-JOINED, -0.414, foot));
+    }
+    if !shoulders[1].fill.is_empty() {
+        profile.push(P3(JOINED, -0.414, foot));
+    }
+    let squeezed = |d: f64, x: f64| {
+        let (side, way) = (&shoulders[usize::from(x > 0.)], x.signum());
+        if x.abs() <= TOE_START || side.fill.is_empty() {
+            return [x.abs(), 0.];
+        }
+        let (p, sign, own) = (b.frame(d), b.layout_sign(d), axis(d));
+        let ground = |q: f64| p.onto(q * sign) * sign;
+        side.squeezed(d, x.abs(), (ground(own + x) - ground(own)) * way, js::sin(p.roll) * sign * way)
+    };
     let shape = |d: f64, x: f64, y: f64| {
         if x.abs() <= TOE_START {
             return y;
@@ -933,14 +988,28 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
         if x.abs() > 1.54 && let Some(width) = side.open_width(d, x.signum(), reach.is_some()) {
             return heap_height(TOE_START + (x.abs() - TOE_START) / width, 1., Form::Mound);
         }
+        let [from, sunk] = squeezed(d, x);
+        // 메우지 않는 데서는 늘인 끝을 바닥에 묻는다.
+        let buried = if side.fill.is_empty() || x.abs() < JOINED { 0. } else { 0.1 * (1. - side.read(&side.fill, d)) };
         // 흙과 만나는 가장자리는 들쭉날쭉하다.
-        let edge = if side.form == Form::Joined { 0. } else { smoothstep(x.abs(), 1.65, 2.) * 0.03 * (js::sin(d * 1.9 + x) + js::sin(d * 0.73 + 2. * x)) };
-        heap_height(x, side.at(d), side.form) + edge
+        let edge = if side.form == Form::Joined { 0. } else { smoothstep(from, 1.65, 2.) * 0.03 * (js::sin(d * 1.9 + x) + js::sin(d * 0.73 + 2. * x)) };
+        heap_height(from, side.at(d), side.form) + edge - sunk - buried
     };
     let height = |d: f64, x: f64, y: f64| js::min(shape(d, x, y), limit(d, axis(d), x));
     // 역에 선 열차의 밑은 가운데가 기름에 젖어 어둡다.
     let oiled = [a, z].iter().any(|d| stopped(&b.course, *d) > 0.);
-    let lum = |d: f64, _: f64, _: f64| dim * if oiled { 1. - 0.16 * stopped(&b.course, d) } else { 1. };
+    // 눌린 쪽은 밝기도 높이를 읽은 자리의 것이다. 비탈 끝의 그늘을 두면 메운 데가 도로 검은 줄이 된다.
+    let evened = |d: f64, x: f64, y: f64| {
+        if shoulders.iter().all(|s| s.fill.is_empty()) {
+            return 1.;
+        }
+        let (sine, cosine) = js::sin_cos(b.frame(d).roll);
+        let own = ((x + y * sine) * b.layout_sign(d) - axis(d)) / cosine;
+        let [from, _] = squeezed(d, own);
+        let more = surface_light(from) / surface_light(own.abs());
+        more + (1. - more) * relief[usize::from(own > 0.)]
+    };
+    let lum = |d: f64, x: f64, y: f64| dim * evened(d, x, y) * if oiled { 1. - 0.16 * stopped(&b.course, d) } else { 1. };
     // 단면은 열차의 선로에 직각이라 비스듬한 선로의 자갈은 그만큼 넓혀야 제 너비다. 레일 밑의 녹도 넓힌 레일(`leaning_rail`) 밑에 온다.
     let wide = |d: f64| lean.map_or(1., |lean| super::askew::widening(lean(d)));
     let stretch: Option<Axis> = if lean.is_some() { Some(&wide) } else { None };
@@ -958,7 +1027,7 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
             height: Some(&height),
             lum: Some(&lum),
             banked: true,
-            rigid: crate::seoul::map::l1::crosses(&b.course, (a + z) / 2.) || crate::seoul::map::l1::crowded(&b.course, a, z),
+            rigid,
             uv_origin: origin,
             u_start: ACROSS - run_to_middle(&profile),
             stretch,
@@ -1092,6 +1161,8 @@ mod tests {
             form: Form::Mound,
             alone: Form::Mound,
             high: false,
+            fill: vec![],
+            gap: vec![],
         };
         let mut heap = Heap {
             spot: Spot {
@@ -1163,6 +1234,8 @@ mod tests {
             form: Form::Mound,
             alone: Form::Mound,
             high: false,
+            fill: vec![],
+            gap: vec![],
         };
         for high in [false, true] {
             side.high = high;
@@ -1187,6 +1260,43 @@ mod tests {
         assert!(mound_light(1.54) > mound_light(1.38));
         assert!(mound_light(1.54) > mound_light(1.70));
         assert!(mound_light(1.82) < mound_light(2.04));
+    }
+
+    /// 배치의 사이가 땅에서 줄어드는 분기 앞. 두 침목 끝 사이가 침목 윗면 바로 밑까지 차고, 어느 쪽 침목 위로도 솟지 않는다.
+    #[test]
+    fn a_squeezed_seam_is_filled_up_to_the_tie_ends() {
+        for (apart, there) in [(3.9, 2.6), (3.55, 2.34), (4.3, 2.7)] {
+            let warp = Warp::new(&mut [[0., 0.], [apart, there]]);
+            let mut side = Shoulder { a: 0., step: 2.5, share: vec![0.; 3], form: Form::Mound, alone: Form::Mound, high: false, fill: vec![], gap: vec![] };
+            // 단면의 절점마다 땅의 자리와, 제 레일에서 잰 높이.
+            let laid = |side: &Shoulder, tilt: f64| -> Vec<[f64; 2]> {
+                let knots = [1.24, 1.38, 1.54, 1.70, 1.93, 2.04, JOINED];
+                let place = |x: f64| {
+                    let u = warp.onto(x);
+                    let [from, sunk] = side.squeezed(2.5, x, u, tilt);
+                    [u, heap_height(from, side.at(2.5), side.form) - sunk + x * tilt]
+                };
+                knots.map(place).to_vec()
+            };
+            let lowest = |line: &[[f64; 2]]| line.iter().filter(|p| p[0] < there / 2.).map(|p| p[1]).fold(0., f64::min);
+            assert!(lowest(&laid(&side, 0.)) < -0.33, "{apart}: 고치기 전의 틈이 없다");
+            (side.fill, side.gap) = (vec![1.; 3], vec![there; 3]);
+            let line = laid(&side, 0.);
+            assert!(lowest(&line) > -0.21, "{apart}: {line:?}");
+            assert!(line[line.len() - 1][0] > there / 2., "{apart}: 두 자갈이 만나지 않는다 {line:?}");
+            for tilt in [-0.06, 0., 0.06] {
+                for [u, y] in laid(&side, tilt) {
+                    // 침목 끝의 윗면. 가운데를 넘으면 옆 선로의 것이다.
+                    let own = if u > there / 2. { u - there } else { u };
+                    let tie = own * tilt - 0.179;
+                    assert!(y < tie, "{apart} {tilt}: {u:.3} m에서 {y:.3}, 침목 {tie:.3}");
+                }
+            }
+        }
+        // 옆 선로가 배치대로 놓이거나 더 벌어진 데서는 읽는 자리가 그대로다.
+        let side = Shoulder { a: 0., step: 2.5, share: vec![0.; 3], form: Form::Mound, alone: Form::Mound, high: false, fill: vec![1.; 3], gap: vec![2.6; 3] };
+        assert_eq!(side.squeezed(2.5, 1.7, 1.7, 0.05), [1.7, 0.]);
+        assert_eq!(side.squeezed(2.5, 1.7, 1.8, 0.05), [1.7, 0.]);
     }
 
     #[test]
