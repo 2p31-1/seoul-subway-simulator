@@ -21,6 +21,7 @@ use crate::scene::concourse::{Flight, station_hall};
 use crate::scene::geometry::*;
 use crate::scene::nine_signs::SignKey;
 use crate::scene::open_station::Apron;
+use crate::scene::platform_access::PlatformExit;
 use crate::scene::platform_details::platform_details;
 use crate::scene::platform_finish::{GLOSS_PAVING, OWN_GLOW};
 use crate::scene::signs::Signs;
@@ -163,6 +164,16 @@ const SHAFT: f64 = FOOT - 1.9;
 const RISE: f64 = 0.157;
 const RUN: f64 = 0.292;
 const STEPS: f64 = 33.;
+/// 계단의 마지막 단과 마주 보는 에스컬레이터 사이의 계단참.
+pub const LANDING: f64 = 1.9;
+/// `access`가 지은 계단인지. 계단참을 지나면 마주 보는 에스컬레이터가 같은 승강장으로 도로 내려가므로, 위에
+/// 대합실이 없는 쪽에서는 계단참이 길의 끝이다. 역 이름 대신 단의 수와 높이, 길이로 알아본다.
+pub fn turns_back(c: &Course, r: &PlatformExit) -> bool {
+    matches!(&*c.line.code, "Ka" | "Kb" | "Ki")
+        && r.steps == STEPS
+        && js::abs(r.end_y - r.y - STEPS * RISE) < 0.05
+        && js::abs(js::abs(r.end_d - r.d) - STEPS * RUN) < 0.3
+}
 
 /// Offsets from the middle of a station that keep their place on the ground
 /// in both running directions, though local chainage runs the other way on
@@ -644,7 +655,7 @@ fn deck(b: &Batch, [a, z]: [f64; 2], middle: f64, x: Lateral, width: f64, y: f64
 pub fn bank_flight(d: f64, x: f64, width: f64) -> (Flight, f64, [f64; 2]) {
     let top = d - FOOT + STEPS * RUN;
     let flight = Flight { d: d - FOOT + RUN / 2., x, width: width - 0.22, low: js::ceil(3.55 / RISE), count: STEPS };
-    (flight, d - SHAFT, [top + 1.9, d + SHAFT])
+    (flight, d - SHAFT, [top + LANDING, d + SHAFT])
 }
 /// Height at which the ticket hall takes over the lining of the stairs.
 pub fn hall_sill(f: f64) -> f64 {
@@ -733,7 +744,7 @@ pub fn access(
     }
     // Escalators, stationary: dark step bands between glass balusters.
     let start = FOOT - 0.4;
-    let finish = top + 1.9;
+    let finish = top + LANDING;
     let moving = |start: f64, finish: f64, lanes: &[f64], wide: f64, rails: &[f64]| {
         let (from, to) = (at(start), at(finish));
         let out = js::sign(start - finish);

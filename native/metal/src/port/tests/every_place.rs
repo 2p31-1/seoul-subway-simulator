@@ -27,6 +27,7 @@ use seoul_port::scene::platform_access::{PlatformExit, platform_exits};
 use seoul_port::scene::clearance::Clearance;
 use seoul_port::scene::seoul_land::{LandData, SeoulLand};
 use seoul_port::scene::solids::{Solids, shells};
+use seoul_port::scene::stations::arex_hall_cheongna::passage_end;
 use seoul_port::scene::cityscape::beside_building;
 use seoul_port::scene::subway_entrances::{Entry, at_entrance, doorstep, entrance_levels, entrances};
 use seoul_port::scene::way::gap_at;
@@ -572,6 +573,9 @@ fn the_stairs_at_giheung_lead_down() {
 /// 운연에서는 승강장 지붕이 낮아 도중에 머리가 걸리고 거리로 옮겨졌다. 운연의 계단참을 지나 마주 보는
 /// 에스컬레이터로 도로 내려가도 안 된다. 광교, 영종, 청라국제도시, 인천공항1터미널에서는 역사와 통로의 바닥, 등,
 /// 계단 위의 판이 도중에 머리에 걸렸다. 이 네 역은 계단마다 보고, 위의 통로를 지나 벽에 닿을 때까지 걷는다.
+/// 청라국제도시에서는 옆 통로도 끝까지 걸어 역사의 벽에서 거리로 나가는지 본다.
+/// 박촌, 작전, 계산, 원종에서는 대합실이 없는 쪽의 계단만 보며, 계단참을 옆줄로도 걷고 마주 보는 에스컬레이터 쪽에서도
+/// 걸어 넘는다. 이 네 역에서 끝까지 올랐는지는 `every_stair_can_be_walked`와 같은 기준(`Walk::good`)으로 본다.
 #[cfg(feature = "app-look")]
 #[test]
 fn stairs_without_a_hall_can_be_climbed_to_the_end() {
@@ -581,8 +585,16 @@ fn stairs_without_a_hall_can_be_climbed_to_the_end() {
     let net = Arc::new(seoul_network(&db));
     let mut failed = vec![];
     let long = [("Kg", "광교"), ("Ke", "영종"), ("Ke", "청라국제도시"), ("Ke", "인천공항1터미널")];
-    for (key, name) in [("Kd", "서울숲"), ("Kb", "운연")].into_iter().chain(long) {
-        let (count, frames) = if long.contains(&(key, name)) { (usize::MAX, 300) } else { (1, 90) };
+    let banks = [("Ka", "박촌"), ("Ka", "작전"), ("Ka", "계산"), ("Ki", "원종")];
+    for (key, name) in [("Kd", "서울숲"), ("Kb", "운연")].into_iter().chain(long).chain(banks) {
+        let bank = banks.contains(&(key, name));
+        let (count, frames) = if long.contains(&(key, name)) {
+            (usize::MAX, 300)
+        } else if bank {
+            (usize::MAX, 90)
+        } else {
+            (1, 90)
+        };
         for dir in [1., -1.] {
             let mut sim = local(&db, &net, key, dir);
             let course = sim.course.clone();
@@ -595,27 +607,55 @@ fn stairs_without_a_hall_can_be_climbed_to_the_end() {
             draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
             let exits = platform_exits(c, st);
             assert!(!exits.is_empty(), "{name} {dir}: 계단이 없다");
-            for (i, e) in exits.iter().take(count).enumerate() {
+            // 대합실로 오르는 은행은 계단과 에스컬레이터의 꼭대기가 모두 그 계단의 발치에서 15 m 안이고, 다른 은행은 38 m 넘게 떨어진다.
+            let hall = station_hall(c, st).filter(|_| bank);
+            let to_hall = |e: &PlatformExit| hall.as_ref().is_some_and(|hall| hall.feet().any(|d| (hall.track_d(d) - e.end_d).abs() < 15.));
+            assert!(exits.iter().any(|e| !to_hall(e)), "{name} {dir}: 대합실이 없는 쪽의 계단이 없다");
+            for (i, e) in exits.iter().take(count).enumerate().filter(|(_, e)| !to_hall(e)) {
                 walk_stair(&mut world, &mut stage, &sim, &mut now, e, |walk, world, stage| {
-                    if walk.left >= 0.8 {
+                    if if bank { !walk.good() } else { walk.left >= 0.8 } {
                         println!("{name} {dir} {i} {}: 남은 거리 {:.1} m. {}{}", walk.way, walk.left, walk.by, blockers(world, stage));
                         failed.push(format!("{name} {dir} {i} {} {:.1} m", walk.way, walk.left));
                     }
                 });
                 let ahead = (e.end_d - e.d).signum();
-                let (p, q) = (c.place(e.d, e.x, e.y), c.place(e.end_d - ahead * 0.3, e.end_x, e.end_y));
-                let yaw = (p.x - q.x).atan2(p.z - q.z);
-                world.arrive(Arrival { feet: v3(q.x, q.y + 0.1, q.z), yaw, d: e.end_d, way: None });
+                // 계단 끝에서 잰 앞뒤 자리, 옆으로 비킨 거리, 계단 쪽으로 되돌아 걷는지.
+                let mut starts = vec![(-0.3, 0., false)];
+                if bank && e.width > 1.5 {
+                    starts.extend([-0.25, 0.25].into_iter().flat_map(|lane| [(-0.3, lane * e.width, false), (2.6, lane * e.width, true)]));
+                }
+                for (past, aside, back) in starts {
+                    let (p, q) = (c.place(e.d, e.x + aside, e.y), c.place(e.end_d + ahead * past, e.end_x + aside, e.end_y));
+                    let yaw = if back { (q.x - p.x).atan2(q.z - p.z) } else { (p.x - q.x).atan2(p.z - q.z) };
+                    world.arrive(Arrival { feet: v3(q.x, q.y + 0.1, q.z), yaw, d: e.end_d, way: None });
+                    draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                    draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                    let left = (0..frames).any(|_| {
+                        let eye = world.view.flight.person.eye;
+                        world.step_flight(&sim, 1. / 30., Controls { forward: true, ..Controls::default() });
+                        let next = world.view.flight.person.eye;
+                        (next.x - eye.x).hypot(next.z - eye.z) > 3.
+                    });
+                    if !left {
+                        failed.push(format!("{name} {dir} {i} 계단 끝에서 거리로 나가지 못함 (앞뒤 {past}, 옆 {aside:.1})"));
+                    }
+                }
+            }
+            // 계단 위에서 옆 통로로 들어가 역사까지 걷는다. 137 m에 960프레임쯤 걸린다.
+            if let Some(([_, end], d)) = passage_end(c, st) {
+                let q = c.place(d, exits[0].end_x, exits[0].end_y);
+                let yaw = (q.x - end.x).atan2(q.z - end.z);
+                world.arrive(Arrival { feet: v3(q.x, q.y + 0.1, q.z), yaw, d, way: None });
                 draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
                 draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
-                let left = (0..frames).any(|_| {
+                let left = (0..1200).find_map(|_| {
                     let eye = world.view.flight.person.eye;
                     world.step_flight(&sim, 1. / 30., Controls { forward: true, ..Controls::default() });
                     let next = world.view.flight.person.eye;
-                    (next.x - eye.x).hypot(next.z - eye.z) > 3.
+                    ((next.x - eye.x).hypot(next.z - eye.z) > 3.).then(|| (eye.x - end.x).hypot(eye.z - end.z))
                 });
-                if !left {
-                    failed.push(format!("{name} {dir} {i} 계단 끝에서 거리로 나가지 못함"));
+                if left.is_none_or(|far| far > 7.) {
+                    failed.push(format!("{name} {dir} 옆 통로의 끝에서 거리로 나가지 못함 (나간 자리에서 끝까지 {left:?} m)"));
                 }
             }
         }

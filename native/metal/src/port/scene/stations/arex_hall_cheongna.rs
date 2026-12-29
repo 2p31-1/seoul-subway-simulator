@@ -1,6 +1,8 @@
 //! src/scene/stations/arex-hall-cheongna.ts
 use super::arex_hall_parts::{bar, front, ground, mass, panel, pillar, title};
 use super::arex_parts::{Seat, Shed, across, along, turn_of};
+use crate::course::{Course, Platform};
+use crate::geom::{Vector3, v3};
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::open_station::Apron;
@@ -19,6 +21,34 @@ const FLOOR: f64 = 7.62;
 const TOP: f64 = 11.2;
 /// 가운데 계단의 마지막 단이 끝나는 자리. 통로의 바닥은 여기서 시작한다. 더 앞에서 시작하면 오르는 사람의 머리에 걸린다.
 const HEAD: f64 = 6.42;
+/// 옆 통로의 양옆 벽(선로를 따라 잰 자리)과, 통로가 역사의 유리벽에 닿는 끝(선로를 가로질러 잰 자리).
+const PASSAGE: [f64; 2] = [8.4, 19.];
+const BACK: f64 = -131.;
+/// 돌아오는 방향에서 가로 자리를 뒤집는 값.
+pub const ANCHOR: f64 = 13.6;
+/// 옆 통로의 끝과 그 10 m 앞, 선로를 따라 잰 거리. 실제 통로는 역사 위층으로 이어져 계단으로 개찰구와 1번 출구에
+/// 내려간다(역 안내도 54089, 통로 26311과 30752, 계단 33105와 23516). 앱의 역사는 속이 없어 여기가 길의 끝이다.
+pub fn passage_end(c: &Course, st: &Platform) -> Option<([Vector3; 2], f64)> {
+    if WEB_LOOK || c.line.code != "Ke" || st.stop.code != "A071" {
+        return None;
+    }
+    let d = st.d + (PASSAGE[0] + PASSAGE[1]) / 2. * c.dir;
+    let at = |q: f64| {
+        let x = if c.dir > 0. { q } else { ANCHOR - q };
+        let p = c.place(d, x * c.layout_sign(d), FLOOR - 0.03);
+        v3(p.x, p.y, p.z)
+    };
+    Some(([at(BACK + 10.), at(BACK)], d))
+}
+/// 통로 끝의 벽 앞에서 역사 쪽으로 걷는지. `wish`는 걷는 방향이다.
+pub fn at_the_house([inner, end]: [Vector3; 2], [x, feet, z]: [f64; 3], wish: (f64, f64)) -> bool {
+    let (dx, dz) = (end.x - inner.x, end.z - inner.z);
+    let run = js::hypot(&[dx, dz]);
+    let (u, v) = (dx / run, dz / run);
+    let on = (x - end.x) * u + (z - end.z) * v;
+    let off = (x - end.x) * v - (z - end.z) * u;
+    on > -1.5 && on < 1. && off.abs() < (PASSAGE[1] - PASSAGE[0]) / 2. && (feet - end.y).abs() < 1. && wish.0 * u + wish.1 * v > 0.5
+}
 /// Middle of the same outline among the records of the city, which has no height
 /// there and would put up a block of flats around the hall.
 const RECORD: [f64; 2] = [-31169., 1205.];
@@ -36,12 +66,12 @@ pub fn cheongna_hall(s: &Shed, lo: f64) {
     let Apron { left, right, .. } = s.aprons[0];
     let m = across(s, (left + right) / 2.);
     let shed = js::min(across(s, lo), across(s, s.gap - lo));
-    let back = -131.;
+    let back = BACK;
     let face = -163.;
     // Enclosed landing over the stairs, open towards the platform below.
     let a = -7.4;
     let knee = 2.4;
-    let z = 19.;
+    let z = PASSAGE[1];
     let w = 2.5;
     let low = |t: f64| {
         if t < knee { 4.9 + (FLOOR - 5.35) * js::max(0., (t + 1.5) / (knee + 1.5)) } else { FLOOR - 0.45 }
@@ -98,8 +128,8 @@ pub fn cheongna_hall(s: &Shed, lo: f64) {
     // Passage across the southern track, with rounded cream window frames.
     let span = m - w - back;
     let centre = (m - w + back) / 2.;
-    let wide = z - 8.4;
-    let axis = (z + 8.4) / 2.;
+    let wide = z - PASSAGE[0];
+    let axis = (z + PASSAGE[0]) / 2.;
     mass(s, Mat::CEMENT, axis, centre, FLOOR - 0.28, span, 0.5, wide, 0xb2b4b0);
     mass(s, Mat::BASE, axis, centre, TOP + 0.12, span, 0.3, wide + 0.5, 0xaab0b1);
     for t in [8.4, z] {
