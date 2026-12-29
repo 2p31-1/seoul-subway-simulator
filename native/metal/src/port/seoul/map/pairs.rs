@@ -111,6 +111,19 @@ pub fn aside(x: f64, [main, by]: [f64; 2], own: Option<f64>) -> f64 {
     let Some(own) = own.filter(|own| js::abs(own - x) < FAR) else { return by };
     mix(by, own - x, smoothstep(PART[0], PART[1], js::abs(x - main)))
 }
+/// 중심선이 배치보다 본선에 가까울 때 배치의 간격에서 이만큼은 남긴다. 다 다가가면 목에서 두 선로의 레일이 겹친다. 추정.
+const HELD: f64 = 0.5;
+/// `aside`와 같지만 지도의 분기기가 배치보다 승강장에 가까운 곳(천안~신창)에서는 목에서부터 중심선을 따른다. 본선과 함께
+/// 옮기다가 `PART`의 20 m 남짓에서 한꺼번에 중심선으로 가면, 벌어지던 대피선이 되돌아왔다가 다시 벌어지는 S자가 된다.
+pub fn aside_early(x: f64, [main, by]: [f64; 2], own: Option<f64>) -> f64 {
+    let Some(own) = own.filter(|own| js::abs(own - x) < FAR) else { return by };
+    let (side, apart) = (js::sign(x - main), js::abs(x - main));
+    let there = (own - main - by) * side;
+    if there >= apart {
+        return aside(x, [main, by], Some(own));
+    }
+    main + by + side * js::max(there, HELD * apart) - x
+}
 /// 지도의 꺾인 점을 피해 굽이를 정해 둔 대피선(south.rs의 `BENDS`)은 승강장 옆에서만 중심선을 따른다. 승강장 끝에서 옮긴 거리를
 /// 이만큼 나가는 동안 그쪽 본선이 옮긴 거리로 바꾸어, 정해 둔 굽이를 그대로 지난다.
 const LEAVE: f64 = 120.;
