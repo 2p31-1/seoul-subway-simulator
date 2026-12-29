@@ -354,6 +354,40 @@ fn forks_north_of_the_seoul_platforms_are_level() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 두정과 천안 구내에서 갈라지는 측선만 본다. 1호선의 신창 방면 장면에만 있어 아래의 시험이 보지 않는다. 천안 북쪽의
+/// [14860.1, 83748.8]에서 0.07 m 어긋났다.
+#[test]
+fn forks_between_dujeong_and_cheonan_are_level() {
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, land) = land("K1S", dir);
+        let mut drawn: HashMap<[u64; 2], f64> = HashMap::new();
+        let mut steep = (0., [0.; 2]);
+        for cell in (58..=61).flat_map(|i| (321..=339).map(move |j| (i, j))) {
+            for t in land.background_tracks(cell) {
+                drawn.extend([([t.x, t.z], t.y), ([t.u, t.v], t.h)].map(|(at, y)| (at.map(f64::to_bits), y)));
+                let long = (t.u - t.x).hypot(t.v - t.z);
+                if long > 1. && (t.h - t.y).abs() / long > steep.0 {
+                    steep = ((t.h - t.y).abs() / long, [t.x, t.z]);
+                }
+            }
+        }
+        let (mut looked, mut known, mut most) = (0, false, 0_f64);
+        for node in drawn.keys().map(|k| k.map(f64::from_bits)).filter(|[x, z]| forks_level(&c, *x, *z)) {
+            let Some(step) = fork_at(&land.data.yards, node).and_then(|fork| fork_step(&fork, &drawn)) else { continue };
+            looked += 1;
+            most = most.max(step);
+            known |= (node[0] - 14860.1).hypot(node[1] - 83748.8) < 1.;
+            if step > 0.02 {
+                failed.push(format!("{dir:+} {node:.1?}: {step:.3} m"));
+            }
+        }
+        println!("K1S {dir:+}: 분기기 {looked}곳, 턱 최대 {most:.3} m, 가장 급한 칸 {:.1}‰ {:.1?}", steep.0 * 1000., steep.1);
+        assert!(known, "{dir:+}: [14860.1, 83748.8]의 분기기가 없다({looked}곳)");
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
 #[test]
 fn side_tracks_lie_on_the_ground_and_join() {
     let kit: Arc<Surfaces> = Surfaces::open();

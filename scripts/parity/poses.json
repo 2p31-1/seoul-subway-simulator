@@ -10365,6 +10365,7 @@
 {"id": "l55-wallend-yeokgok", "route": "K1", "dir": -1, "station": "역곡", "offset": 983, "view": "front", "time": "12:00", "trains": false, "tags": ["l55"], "note": "역곡에서 온수 쪽 999 m. 모래색 벽과 돌색 벽의 이음 0.34 m. 셈한 자리, 그려 보지 않음"},
 {"id": "l55-wallend-onyang", "route": "K1S", "dir": 1, "station": "온양온천", "offset": 184, "view": "front", "time": "12:00", "trains": false, "tags": ["l55"], "note": "온양온천에서 200 m. 파란 접이판과 낮은 유리의 이음 0.34 m, 양쪽. 셈한 자리, 그려 보지 않음"},
 {"id": "l55-wallend-buram", "route": "K4", "dir": 1, "station": "불암산", "offset": 960, "view": "front", "time": "12:00", "trains": false, "tags": ["l55"], "note": "불암산에서 상계 쪽 977 m. 낮은 골판과 유리 벽의 이음 0.34 m, 양쪽. 셈한 자리, 그려 보지 않음"},
-{"id": "l55-wallend-geomdan", "route": "Kb", "dir": 1, "station": "검단오류", "offset": 742, "view": "front", "time": "12:00", "trains": false, "tags": ["l55"], "note": "검단오류에서 왕길 쪽 758 m. 낮은 유리와 높은 판의 이음 0.34 m. 셈한 자리, 그려 보지 않음"}
+{"id": "l55-wallend-geomdan", "route": "Kb", "dir": 1, "station": "검단오류", "offset": 742, "view": "front", "time": "12:00", "trains": false, "tags": ["l55"], "note": "검단오류에서 왕길 쪽 758 m. 낮은 유리와 높은 판의 이음 0.34 m. 셈한 자리, 그려 보지 않음"},
+{"id": "l55-forks-cheonan", "route": "K1S", "dir": 1, "station": "천안", "view": "free", "world": [14862.5, 40.5, 83725, 14856, 37.1, 83782], "fov": 50, "time": "12:00", "trains": false, "tags": ["map", "l55"], "note": "천안 북쪽의 측선이 갈라지는 x 14860, z 83749와 다시 만나는 x 14853, z 83817을 북쪽에서. 갈라지는 두 선로의 레일이 크로싱까지 한 높이이고, 침목과 자갈에 턱이 없어야 한다. 눈의 높이와 방향은 어림, 셈한 자리, 그려 보지 않음"}
 ]
 }

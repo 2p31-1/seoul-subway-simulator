@@ -28,7 +28,7 @@ struct Node {
     x: f64,
     z: f64,
     y: f64,
-    /// 줄기가 그리는 본선의 높이를 받은 점. 갈래를 맞출 때 움직이지 않는다.
+    /// 줄기가 그리는 본선의 높이를 받은 점과, 천안의 경부 본선과 부본선의 점. 갈래를 맞출 때 움직이지 않는다.
     held: bool,
     edges: Vec<Link>,
 }
@@ -253,6 +253,10 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
     carry(&mut nodes, all);
     // 갈래보다 먼저 한다. 서울역 승강장의 북쪽은 땅이 본선보다 4~10 m 높아, 나중에 하면 맞춘 점을 저마다의 땅으로 되돌린다.
     meet_mains(ground, c, &mut nodes);
+    // 간선 열차는 이 선로의 높이를 표에서 바로 읽는다. 갈래를 맞추며 점을 옮기면 레일이 바퀴에서 떨어진다.
+    for p in &mut nodes {
+        p.held |= super::dujeong_flyover::on_road(c, p.x, p.z);
+    }
     let forks: Vec<usize> = (0..nodes.len()).filter(|n| nodes[*n].edges.len() == 3 && forks_level(c, nodes[*n].x, nodes[*n].z)).collect();
     let mut pairs: Vec<([f64; 2], Vec<[Place; 2]>)> = vec![];
     for n in forks {
@@ -280,10 +284,10 @@ fn carry(nodes: &mut [Node], mut queue: Vec<usize>) {
         n += 1;
     }
 }
-/// 갈래의 높이를 크로싱까지 맞추지 않는 구내: 가운데와 반지름. 남영(북쪽의 `meet_mains` 구간까지), 용산, 영등포, 구로,
-/// 두정~천안. 반지름은 어림으로 넉넉히 잡았다.
-const FORKS_KEPT: [[f64; 3]; 5] =
-    [[-600., 2400., 1000.], [-1295., 4136., 1200.], [-6365., 5637., 900.], [-8535., 7029., 1000.], [15000., 82600., 2300.]];
+/// 갈래의 높이를 크로싱까지 맞추지 않는 구내: 가운데와 반지름. 남영(북쪽의 `meet_mains` 구간까지), 용산, 영등포, 구로.
+/// 반지름은 어림으로 넉넉히 잡았다.
+const FORKS_KEPT: [[f64; 3]; 4] =
+    [[-600., 2400., 1000.], [-1295., 4136., 1200.], [-6365., 5637., 900.], [-8535., 7029., 1000.]];
 /// 이 점에서 갈라지는 두 측선의 높이를 크로싱까지 맞추는가. 다른 노선에서는 5 cm 넘게 바뀌는 자리가 있어 1호선에만 듣는다.
 pub fn forks_level(c: &Course, x: f64, z: f64) -> bool {
     !WEB_LOOK && c.line.code.starts_with("K1") && FORKS_KEPT.iter().all(|[a, b, r]| js::hypot(&[x - a, z - b]) > *r)
