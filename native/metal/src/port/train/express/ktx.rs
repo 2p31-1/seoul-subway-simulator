@@ -267,8 +267,10 @@ pub fn power_near(style: &Style) -> Shapes {
     power_shell(&m, false);
     shell(&glass, finish(0.05, 0., 0., 10.), WHITE, 0.72, 5.6, 0.012, false);
     lamps(&m);
+    m.outdoors();
     cab(&m);
     blinds(&m);
+    m.indoors();
     for z in [TIP + 5.64, TIP + 19.86] {
         for s in SIDES {
             // 모래관과 배장기 뒤의 배관
@@ -308,6 +310,7 @@ pub fn power_near(style: &Style) -> Shapes {
         let number = |z: f64, y: f64| power_side(s, z - TIP, y, 0.006);
         label(&text, style.print("set"), &number, s, TIP + 2.69, 1.67, 0.42, 0.20);
     }
+    m.outdoors();
     Shapes::pack(m, glass, text)
 }
 /// 집전장치 바탕틀의 가운데 z와 지붕 높이.
@@ -544,9 +547,12 @@ pub fn coach_near(kind: Kind, seed: u32, number: usize) -> Shapes {
     for s in SIDES {
         flank(&glass, finish(0.05, 0., 0., 11. + kind.code()), s, [1.7, 2.6], &[-kind.stop(), kind.stop()], -0.012);
     }
+    m.outdoors();
     saloon(&m, kind, seed, number);
+    m.indoors();
     under(&m, kind);
     roof(&m, kind);
+    m.outdoors();
     Shapes::pack(m, glass, empty())
 }
 fn under(m: &CoachMesh, kind: Kind) {

@@ -165,6 +165,8 @@ pub struct Open {
     pub intensity: f64,
     /// 도시의 불빛. `ambient`에 더한다.
     pub glow: Color,
+    /// 불 켜진 역에 든 열차의 겉이 `glow` 대신 받는 빛. 역 안의 것이 받는 밝기와 같다.
+    pub lit: Color,
 }
 /// 도시의 밤하늘. 그림은 해가 진 하늘을 그대로 쓰고 세기만 낮춘다. 지붕은 저녁 8시의 0.55배로 밝고, 비치는 하늘은
 /// 저녁보다 어둡다. 불빛의 색은 나트륨등과 흰 등의 사이로 잡았다. 모두 셈으로 정한 추정이다.
@@ -172,13 +174,16 @@ const CITY_SKY: f64 = 0.12;
 const CITY_GLOW: Color = rgb(0.174, 0.146, 0.111);
 /// 굴 어귀에서 `Hall`이 위를 보는 면에 주던 빛 가운데 `CITY_SKY`를 뺀 나머지. 파노라마에서 쟀다.
 const MOUTH_GLOW: Color = rgb(0.744, 0.639, 0.405);
+/// 굴에서 떨어진 곳에서 `Hall`이 주는 빛의 나머지. 그곳의 세기는 어귀의 1.05배이고, 여기서는 `CITY_SKY`를 뺀
+/// `MOUTH_GLOW`의 1.04배다.
+const LIT_GLOW: Color = rgb(0.774, 0.665, 0.421);
 /// 굴을 막 나온 눈의 `outside`.
 const MOUTH: f64 = 0.54;
 /// 굴에서 나오며 밤의 빛으로 서서히 옮긴다. 어귀에서는 굴속에서 보던 밝기와 같다.
 fn city_night(outside: f64) -> Open {
     let mut glow = MOUTH_GLOW;
     glow.lerp(CITY_GLOW, smoothstep(MOUTH, 1., outside));
-    Open { reflection: Reflection::Dusk, intensity: CITY_SKY, glow }
+    Open { reflection: Reflection::Dusk, intensity: CITY_SKY, glow, lit: LIT_GLOW }
 }
 
 /// Everything the renderer needs to light one frame.
@@ -780,7 +785,7 @@ impl Sun {
 impl Lighting {
     /// 지붕 없는 곳의 것이 받는 빛.
     fn in_the_open(&self) -> Open {
-        let same = Open { reflection: self.reflection, intensity: self.reflection_intensity, glow: rgb(0., 0., 0.) };
+        let same = Open { reflection: self.reflection, intensity: self.reflection_intensity, glow: rgb(0., 0., 0.), lit: rgb(0., 0., 0.) };
         self.open.unwrap_or(same)
     }
     /// 두 때의 사이로 옮긴다. `to`는 같은 곳의 뒤의 때이고, 둘 다 날씨와 낮은 해까지 정한 것이다. 같은 값은 그대로
@@ -792,6 +797,7 @@ impl Lighting {
             let (mut now, end) = (self.in_the_open(), to.in_the_open());
             now.intensity = mix(now.intensity, end.intensity, share);
             now.glow.lerp(end.glow, share);
+            now.lit.lerp(end.lit, share);
             now
         });
         self.ambient.sky.lerp(to.ambient.sky, share);
@@ -1039,6 +1045,17 @@ mod tests {
         // 역과 차와 사람이 받는 빛은 전과 같다.
         assert!(night.reflection == Reflection::Hall && night.reflection_intensity == 0.0726);
         assert!(dusk.open.is_none());
+    }
+
+    /// 역에 다 들어온 차가 역 안의 빛으로 갈아탈 때 지붕의 밝기가 튀지 않는다.
+    #[test]
+    fn a_car_enters_the_lit_station_smoothly() {
+        let bright = |c: Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+        let [_, _, night] = hours();
+        let open = night.in_the_open();
+        let hall = PI * night.reflection_intensity * glow_level(night.reflection);
+        let under = bright(open.lit) + PI * open.intensity * glow_level(open.reflection);
+        assert!(js::abs(under - hall) < 0.03 * hall, "{hall} {under}");
     }
 
     /// 굴 어귀에서 밤의 빛으로 갈아탈 때 땅의 밝기가 튀지 않는다.

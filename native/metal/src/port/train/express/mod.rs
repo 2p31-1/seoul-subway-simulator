@@ -215,6 +215,21 @@ fn plug_position(home: Matrix4, t: f64, across: f64, travel: f64) -> Matrix4 {
     *Matrix4::new().multiply_matrices(home, shift)
 }
 
+/// 겉만 있는 중간 단계와 차체 밖의 부품을 하늘 밑에 드러난 것으로 적는다.
+/// 가까운 차체는 속과 한 모양이라 만들 때 `CoachMesh::outdoors`로 가른다. 유리와 글자는 그대로다.
+fn expose(kit: &Surfaces, set: &mut Detail) {
+    let mut chosen = vec![false; set.model.draws.len()];
+    for car in &set.cars {
+        let doors = car.leaves.iter().flatten().map(|l| l.0);
+        let nodes: Vec<usize> = doors.chain(car.joints.iter().map(|j| j.node)).collect();
+        car.middle.iter().chain(&car.steps).for_each(|d| chosen[*d] = true);
+        for d in &car.near {
+            chosen[*d] |= nodes.contains(&set.model.draws[*d].node);
+        }
+    }
+    set.model.expose(|i, draw| chosen[i] && !kit.material(draw.material).transparent);
+}
+
 impl Car {
     pub fn show(&self, sink: &mut dyn crate::model::SceneSink, id: crate::model::ModelId, level: Level, open: bool) {
         let lists = [(&self.near, level == Level::Near), (&self.driver, level == Level::Near), (&self.middle, level == Level::Middle), (&self.steps, level == Level::Near && open)];
@@ -257,11 +272,13 @@ impl Car {
 /// 가까운 두 단계. 차 `i`의 마디는 `i + 1`이라 먼 모형과 같다. 처음에는 모두 숨어 있다.
 pub fn make_detail(kit: &Surfaces, kind: IntercityKind) -> Option<Detail> {
     furnish(kit);
-    match kind {
-        IntercityKind::Itx => Some(itx::make(kit)),
-        IntercityKind::Maeum => Some(maeum::make(kit)),
-        _ => Some(make_with_controls(kit, kind)?.0),
-    }
+    let mut set = match kind {
+        IntercityKind::Itx => itx::make(kit),
+        IntercityKind::Maeum => maeum::make(kit),
+        _ => return Some(make_with_controls(kit, kind)?.0),
+    };
+    expose(kit, &mut set);
+    Some(set)
 }
 
 /// 차의 순번(0부터), 조작부 이름, 마디, 기준 자세, 그 자세에 대한 변위.
@@ -293,6 +310,7 @@ pub fn make_with_controls(kit: &Surfaces, kind: IntercityKind) -> Option<(Detail
     };
     let fitted = cab_models::fit(kind, &mut set, &controls);
     debug_assert!(fitted, "{kind:?}의 운전대 부품을 붙이지 못함");
+    expose(kit, &mut set);
     Some((set, controls))
 }
 

@@ -340,7 +340,16 @@ pub struct Draw {
     /// 패스의 `open`을 받지 않는다.
     #[serde(default)]
     pub sheltered: bool,
+    /// `sheltered`여도 `open`을 받는 겉면이 있는 차. 형상의 색인 뒤에 차 안과 겉을 갈라 모은 차례가 한 벌 더 있고,
+    /// 이 수는 거기서 겉이 시작하는 자리다. 0이면 모두 겉이라 따로 모으지 않았다.
+    #[serde(default)]
+    pub outside: Option<u32>,
+    /// 겉면이 역의 등을 받는 몫. `SHADES`면 안팎을 나누지 않는다.
+    #[serde(default)]
+    pub shade: u8,
 }
+/// `shade`의 끝. 한 칸이 눈에 띄지 않을 만큼 잘다.
+pub const SHADES: u8 = 64;
 
 /// 지붕 없는 곳의 것이 패스의 환경맵 대신 받는 빛.
 #[derive(Clone, Copy, Debug)]
@@ -348,6 +357,8 @@ pub struct Open {
     pub environment: u32,
     pub intensity: f64,
     pub glow: [f64; 3],
+    /// 불 켜진 역에 든 차의 겉이 `glow` 대신 받는 빛.
+    pub lit: [f64; 3],
 }
 
 #[derive(Deserialize, Clone, Debug)]

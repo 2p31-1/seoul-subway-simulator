@@ -49,6 +49,8 @@ struct Node {
     visible: bool,
     /// 위쪽 마디까지 모두 보이는지.
     shown: bool,
+    /// 마지막으로 받은 `set_node_shade`.
+    shade: u8,
 }
 
 struct Part {
@@ -126,6 +128,8 @@ struct Surface {
 struct Solid {
     id: u32,
     users: usize,
+    /// 차체의 갈라 모은 색인에서 바깥 면이 시작하는 자리. 바깥 면이 없으면 None.
+    outside: Option<u32>,
     _pin: Weak<dyn Any + Send + Sync>,
 }
 
@@ -363,8 +367,13 @@ impl Renderer {
         }
     }
 
-    /// 객차는 양자화한 정점을 그대로 올린다.
-    fn coach(&self, s: &CoachGeometry) -> Geometry {
+    /// 객차는 양자화한 정점을 그대로 올린다. 안팎을 가른 차례 `split`은 원래 색인의 뒤에 두고 개수에 넣지 않으므로,
+    /// 그것을 찾지 않는 그리기와 그림자와 광선은 원래의 차례 그대로다.
+    fn coach(&self, s: &CoachGeometry, split: Option<&[u32]>) -> Geometry {
+        let index = match split {
+            Some(split) => Indices { count: s.indices.len() as u32, ..self.indices(&[&s.indices[..], split].concat()) },
+            None => self.indices(&s.indices),
+        };
         let names = [("position", 3), ("uv", 2), ("normal", 3), ("color", 3), ("railFinish", 4), ("railSlide", 2)];
         Geometry {
             woven: self.mesh_buffer(bytemuck::cast_slice(&s.vertices), PLACES),
@@ -372,7 +381,7 @@ impl Renderer {
             base: 0,
             attributes: names.into_iter().map(|(n, c)| (n.into(), c)).collect(),
             streams: HashMap::new(),
-            index: Some(self.indices(&s.indices)),
+            index: Some(index),
             vertices: s.vertices.len() as u32,
             range: (0, None),
             instances: None,
@@ -855,30 +864,36 @@ impl SceneSink for Renderer {
             world: DMat4::IDENTITY,
             visible: n.visible,
             shown: true,
+            shade: 0,
         });
         let mut placement = Placement { nodes: nodes.collect(), parts: vec![] };
         placement.refresh(0);
         let mut first = 0;
         for d in model.draws {
             let key = address(&d.shape);
-            let geometry = match self.native.shapes.get_mut(&key) {
+            let (geometry, outside) = match self.native.shapes.get_mut(&key) {
                 Some(s) => {
                     s.users += 1;
-                    s.id
+                    (s.id, s.outside)
                 }
                 None => {
                     let id = self.number();
                     let place = pooled.get(&key).map(|(v, i)| Slice { vertices: (&vertices, *v), indices: (&indices, *i) });
-                    let (made, pin): (_, Weak<dyn Any + Send + Sync>) = match &d.shape {
-                        Shape::Standard(s) => (self.solid(s, place), Arc::downgrade(&(s.clone() as Arc<dyn Any + Send + Sync>))),
-                        Shape::Coach(s) => (self.coach(s), Arc::downgrade(&(s.clone() as Arc<dyn Any + Send + Sync>))),
+                    let (made, outside, pin): (_, _, Weak<dyn Any + Send + Sync>) = match &d.shape {
+                        Shape::Standard(s) => (self.solid(s, place), None, Arc::downgrade(&(s.clone() as Arc<dyn Any + Send + Sync>))),
+                        Shape::Coach(s) => {
+                            let (indices, first) = s.parted();
+                            let outside = (first < indices.len()).then_some(first as u32);
+                            let split = outside.filter(|first| *first > 0).map(|_| &indices[..]);
+                            (self.coach(s, split), outside, Arc::downgrade(&(s.clone() as Arc<dyn Any + Send + Sync>)))
+                        }
                     };
                     if let (Some(t), Shape::Coach(s)) = (&mut self.tracer, &d.shape) {
                         t.board(id, &s.vertices);
                     }
                     self.geometry.insert(id, made);
-                    self.native.shapes.insert(key, Solid { id, users: 1, _pin: pin });
-                    id
+                    self.native.shapes.insert(key, Solid { id, users: 1, outside, _pin: pin });
+                    (id, outside)
                 }
             };
             let material = (d.material, d.vertex_colors);
@@ -959,6 +974,9 @@ impl SceneSink for Renderer {
                 morph: (count == 0 && targets > 0).then(|| d.morph_weights.iter().map(|v| *v as f64).collect()),
                 depth: shadow,
                 sheltered: model.sheltered && !skyward(d.material),
+                // 비치는 것은 차례가 그림을 바꾸므로 나누지 않는다.
+                outside: outside.filter(|_| !self.materials[&surface].transparent),
+                shade: 0,
             };
             self.draws.insert(id, Arc::new(record));
             placement.parts.push(Part {
@@ -1042,6 +1060,20 @@ impl SceneSink for Renderer {
         {
             m.nodes[node].visible = visible;
             m.refresh(node);
+        }
+    }
+
+    fn set_node_shade(&mut self, id: ModelId, node: usize, share: f64) {
+        let shade = (share.clamp(0., 1.) * f64::from(scn::SHADES)).round() as u8;
+        let Some(m) = self.native.models.get_mut(&id.0).filter(|m| m.nodes[node].shade != shade) else {
+            return;
+        };
+        m.nodes[node].shade = shade;
+        let below = m.refresh(node);
+        for p in m.parts.iter().filter(|p| below[p.node]) {
+            if let Some(d) = self.draws.get_mut(&p.id).filter(|d| d.outside.is_some()) {
+                Arc::make_mut(d).shade = shade;
+            }
         }
     }
 

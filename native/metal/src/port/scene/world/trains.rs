@@ -2,6 +2,7 @@
 //! overtakes at a station, and the intercity trains.
 use super::build::Builder;
 use super::player::distant_canvases;
+use super::shelter::Shelter;
 use crate::course::Course;
 use crate::geom::{Euler, Matrix4, Order, Quaternion, Vector3, v3};
 use crate::material::Surfaces;
@@ -377,6 +378,27 @@ impl OtherTrains {
                 && guest.levels.contains(&Level::Near)
             {
                 screen.update(kit, path, intercity_clock(sim), at, elapsed);
+            }
+        }
+    }
+    /// 보이는 차마다 역의 등을 받는 몫을 넘긴다.
+    pub fn shade(&self, sink: &mut dyn SceneSink, shelter: &Shelter) {
+        let visible = |cars: &[Coach]| -> Vec<(usize, Matrix4)> {
+            cars.iter().enumerate().filter(|(_, car)| car.visible).map(|(i, car)| (i, car.anchor)).collect()
+        };
+        let own = [&self.other].into_iter().chain(&self.passing).chain(self.same.values()).chain(self.beyond.values());
+        for one in own {
+            for (i, at) in visible(&one.cars) {
+                one.train.shade(sink, i, shelter.share(&at, one.train.spec.length));
+            }
+        }
+        for t in self.guests() {
+            let Some(guest) = self.guests.get(&t.id) else { continue };
+            for (i, at) in visible(&guest.cars) {
+                let share = shelter.share(&at, t.kind.lengths()[i]);
+                for id in [Some(guest.id), guest.detail].into_iter().flatten() {
+                    sink.set_node_shade(id, i + 1, share);
+                }
             }
         }
     }

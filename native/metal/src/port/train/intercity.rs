@@ -89,7 +89,9 @@ pub fn make_intercity(kit: &Surfaces, kind: IntercityKind) -> (Model, Vec<f64>) 
             kit.set(name, paint.with_program(Program(program), vec![]));
         }
     }
-    if let Some(model) = super::express::make_far(kit, kind) {
+    // 먼 모형은 겉뿐이다. 창의 불빛은 밝기가 있어 그대로 남는다.
+    if let Some(mut model) = super::express::make_far(kit, kind) {
+        model.expose(|_, _| true);
         return (model, intercity_lengths(kind));
     }
     let cars = intercity_cars(kind);
@@ -111,6 +113,7 @@ pub fn make_intercity(kit: &Surfaces, kind: IntercityKind) -> (Model, Vec<f64>) 
         draw.receive_shadow = true;
         model.push(draw);
     }
+    model.expose(|_, _| true);
     (model, cars.iter().map(|c| c.length).collect())
 }
 

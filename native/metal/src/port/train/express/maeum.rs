@@ -1679,6 +1679,7 @@ fn shell(i: usize, range: Range, lights: Lights, wind: &CoachMesh) -> Shapes {
     }
     roof(&m, i, range);
     chassis(&m, i, range);
+    m.outdoors();
     if range == Near {
         interior(&m, &g, i, lights);
     }

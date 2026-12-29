@@ -1422,6 +1422,7 @@ fn shell(car: Coach, view: View, lights: Lights) -> Shapes {
     roof(&sh, car);
     underframe(&sh, car);
     let m = &sh.body;
+    m.outdoors();
     if sh.near() {
         interior(&sh, car);
     }

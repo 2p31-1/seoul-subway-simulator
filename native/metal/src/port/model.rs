@@ -3,6 +3,8 @@
 use crate::geom::{Box3, Extra, Geometry, Matrix4, Sphere, Vector3, v3};
 use crate::js;
 use crate::material::Mat;
+use std::borrow::Cow;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// One instance as the GPU reads it: the first three rows of the columns of
@@ -43,7 +45,7 @@ fn wide(v: &[f32; 3]) -> Vector3 {
 pub struct CoachVertex {
     pub position: [f32; 3],
     pub uv: [f32; 2],
-    /// Normalised; the fourth number is padding.
+    /// Normalised. 넷째 수는 셰이더가 읽지 않는다. 하늘 밑에 드러난 면이면 `OUTSIDE`다.
     pub normal: [i16; 4],
     /// Normalised; the fourth number is padding.
     pub color: [u8; 4],
@@ -51,6 +53,20 @@ pub struct CoachVertex {
     pub finish: [u8; 4],
     /// `railSlide`, normalised.
     pub slide: [i16; 2],
+}
+impl CoachVertex {
+    const OUTSIDE: i16 = 1;
+    /// 밝기 칸이 이보다 크면 등이나 등이 비추는 실내의 면이다.
+    const UNLIT: u8 = 4;
+    /// 하늘 밑에 드러난 면으로 적는다. 스스로 빛나는 면과 실내의 면은 그대로 둔다.
+    pub fn expose(&mut self) {
+        if self.finish[2] <= Self::UNLIT {
+            self.normal[3] = Self::OUTSIDE;
+        }
+    }
+    pub fn outside(&self) -> bool {
+        self.normal[3] == Self::OUTSIDE
+    }
 }
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CoachGeometry {
@@ -61,6 +77,23 @@ pub struct CoachGeometry {
     pub wipers: Vec<Wiper>,
     /// Doors to the next car among them.
     pub leaves: Vec<Leaf>,
+}
+impl CoachGeometry {
+    /// 차 안의 삼각형을 앞에, 하늘 밑의 것을 뒤에 모은 차례와 뒤쪽이 시작하는 자리.
+    /// 두 무리 안의 차례는 그대로다.
+    pub fn parted(&self) -> (Cow<'_, [u32]>, usize) {
+        let outside = |t: &[u32]| t.iter().all(|i| self.vertices[*i as usize].outside());
+        let count = self.indices.chunks_exact(3).filter(|t| outside(t)).count() * 3;
+        let first = self.indices.len() - count;
+        if count == 0 || first == 0 {
+            return (Cow::Borrowed(&self.indices), first);
+        }
+        let mut list = Vec::with_capacity(self.indices.len());
+        for side in [false, true] {
+            self.indices.chunks_exact(3).filter(|t| outside(t) == side).for_each(|t| list.extend_from_slice(t));
+        }
+        (Cow::Owned(list), first)
+    }
 }
 /// A door between two cars, as it stands closed.
 #[derive(Clone, Debug, PartialEq)]
@@ -265,6 +298,22 @@ impl Model {
         self.sheltered = true;
         self
     }
+    /// 고른 그리기의 차체를 모두 하늘 밑에 드러난 것으로 적는다. 함께 쓰는 모양은 계속 함께 쓴다.
+    pub fn expose(&mut self, chosen: impl Fn(usize, &Draw) -> bool) {
+        let mut done: HashMap<*const CoachGeometry, Arc<CoachGeometry>> = HashMap::new();
+        for (i, draw) in self.draws.iter_mut().enumerate() {
+            if !chosen(i, draw) {
+                continue;
+            }
+            let Shape::Coach(shape) = &mut draw.shape else { continue };
+            let made = done.entry(Arc::as_ptr(shape)).or_insert_with(|| {
+                let mut made = CoachGeometry::clone(shape);
+                made.vertices.iter_mut().for_each(CoachVertex::expose);
+                Arc::new(made)
+            });
+            *shape = made.clone();
+        }
+    }
     pub fn node(&mut self, parent: usize, local: Matrix4) -> usize {
         self.nodes.push(Node { parent: Some(parent), local, visible: true });
         self.nodes.len() - 1
@@ -321,6 +370,8 @@ pub trait SceneSink {
     fn remove(&mut self, id: ModelId);
     fn set_transform(&mut self, id: ModelId, node: usize, local: &Matrix4);
     fn set_node_visible(&mut self, id: ModelId, node: usize, visible: bool);
+    /// 밤에 그 마디 아래의 겉면이 역의 등을 받는 몫. 0이면 밤하늘만, 1이면 등만 받는다.
+    fn set_node_shade(&mut self, _id: ModelId, _node: usize, _share: f64) {}
     fn set_draw_visible(&mut self, id: ModelId, draw: usize, visible: bool);
     /// `castShadow` and `receiveShadow` of a draw already shown. The default
     /// body only serves the recorders in tests that never get the call.
@@ -390,5 +441,50 @@ fn bound_is_the_union_of_every_part() {
         let mut plain = Sphere::default();
         parts.iter().for_each(|i| drop(plain.union(*shape.sphere.unwrap().apply_matrix4(i.matrix()))));
         assert_eq!(Draw::instanced(&shape, Mat::BASE, parts).sphere, Some(plain), "round {round}");
+    }
+}
+
+#[cfg(test)]
+mod outside {
+    use super::*;
+
+    fn corner(x: f32, glow: u8) -> CoachVertex {
+        CoachVertex { position: [x, 0., 0.], uv: [0.; 2], normal: [0; 4], color: [255; 4], finish: [0, 0, glow, 0], slide: [0; 2] }
+    }
+    /// 삼각형마다 정점 셋.
+    fn shape(glows: &[u8]) -> CoachGeometry {
+        let vertices: Vec<_> = glows.iter().enumerate().flat_map(|(k, glow)| [k as f32; 3].map(|x| corner(x, *glow))).collect();
+        CoachGeometry { indices: (0..vertices.len() as u32).collect(), vertices, ..Default::default() }
+    }
+
+    #[test]
+    fn faces_part_without_losing_their_order() {
+        let mut g = shape(&[0; 5]);
+        assert_eq!(g.parted().1, 15);
+        for k in [0, 1, 2, 9, 10, 11] {
+            g.vertices[k].expose();
+        }
+        // 한 모서리만 적힌 삼각형은 차 안의 것이다.
+        g.vertices[6].expose();
+        let (list, first) = g.parted();
+        assert_eq!((&list[..], first), (&[3, 4, 5, 6, 7, 8, 12, 13, 14, 0, 1, 2, 9, 10, 11][..], 9));
+        g.vertices.iter_mut().for_each(CoachVertex::expose);
+        assert_eq!(g.parted().1, 0);
+        assert_eq!(&g.parted().0[..], &g.indices[..]);
+    }
+    #[test]
+    fn a_model_keeps_shared_shapes_and_lamps() {
+        let shared = Arc::new(shape(&[0, 5, 255]));
+        let mut model = Model::default();
+        for _ in 0..3 {
+            model.push(Draw::new(Shape::Coach(shared.clone()), Mat(0)));
+        }
+        model.expose(|i, _| i < 2);
+        let at = |i: usize| match &model.draws[i].shape {
+            Shape::Coach(g) => g,
+            _ => panic!(),
+        };
+        assert!(Arc::ptr_eq(at(0), at(1)) && Arc::ptr_eq(at(2), &shared));
+        assert_eq!((at(0).parted().1, at(2).parted().1), (6, 9));
     }
 }

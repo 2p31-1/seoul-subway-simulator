@@ -215,6 +215,13 @@ struct Item {
     /// 그릴 것: 형상의 구간과 인스턴스의 구간.
     runs: Vec<[(u32, u32); 2]>,
 }
+impl Item {
+    /// 형상의 구간을 갈라 모은 색인의 `from`부터 `to` 앞까지로 바꾼다.
+    fn over(mut self, from: u32, to: u32) -> Self {
+        self.runs.iter_mut().for_each(|run| run[0] = (from, to));
+        self
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct Output {
@@ -254,6 +261,25 @@ impl Context {
         Self { values, environment: Some(open.environment), reach: Some(reach), blocks: Map::default(), table: vec![], numbers: vec![], ..*self }
     }
 
+    /// `share`만큼 불 켜진 역에 든 차의 겉이 받는 빛. 다 들면 위를 보는 면이 `self`에서와 같이 밝다.
+    /// 차체의 셰이더는 하늘빛의 초록이 `DAWN`을 넘으면 낮으로 치므로, 그 넘는 몫과 역의 몫은 방향 없는 빛으로 준다.
+    fn beside_the_lamps(&self, open: &scn::Open, reach: (u32, u32), share: f64) -> Self {
+        let room = match open.glow[1] * (1. - share) {
+            green if green > 0. => ((DAWN - self.sky_green()) / green).clamp(0., 1.),
+            _ => 1.,
+        };
+        let sky = open.glow.map(|g| g * (1. - share) * room);
+        let mut made = self.in_the_open(&scn::Open { glow: sky, ..*open }, reach);
+        let around = made.values.entry("ambientLightColor".into()).or_insert_with(|| vec![0.; 3]);
+        for (k, v) in around.iter_mut().enumerate().take(3) {
+            *v += open.glow[k] * (1. - share) + open.lit[k] * share - sky[k];
+        }
+        made
+    }
+    fn sky_green(&self) -> f64 {
+        self.values.get("hemisphereLights[0].skyColor").map_or(0., |v| v[1])
+    }
+
     fn block(&mut self, gpu: &Gpu, shader: usize) -> Vec<u8> {
         let shader = &gpu.shaders[shader];
         let mut out = vec![0; shader.program.blocks[0].size as usize];
@@ -269,6 +295,33 @@ impl Context {
             write(&mut out, slot, &self.numbers[from..to]);
         }
         out
+    }
+}
+
+/// 차체의 셰이더(rail-v3-body)가 낮으로 치기 시작하는 하늘빛은 0.48이다.
+const DAWN: f64 = 0.47;
+
+/// 지붕 없는 곳의 빛. 역에 걸친 차의 몫은 처음 쓸 때 만든다.
+struct Outdoors {
+    light: scn::Open,
+    reach: (u32, u32),
+    sky: Context,
+    shades: Vec<(u8, Context)>,
+}
+impl Outdoors {
+    fn new(c: &Context, light: scn::Open, reach: (u32, u32)) -> Self {
+        Self { light, reach, sky: c.in_the_open(&light, reach), shades: vec![] }
+    }
+    fn shaded(&mut self, hall: &Context, shade: u8) -> &mut Context {
+        if shade == 0 && self.sky.sky_green() <= DAWN {
+            return &mut self.sky;
+        }
+        let at = self.shades.iter().position(|s| s.0 == shade).unwrap_or_else(|| {
+            let share = f64::from(shade) / f64::from(scn::SHADES);
+            self.shades.push((shade, hall.beside_the_lamps(&self.light, self.reach, share)));
+            self.shades.len() - 1
+        });
+        &mut self.shades[at].1
     }
 }
 
@@ -2042,6 +2095,23 @@ impl Renderer {
         })
     }
 
+    /// 받을 빛에 맞춘 항목. 지붕 없는 곳의 밤에, 등 밑에 다 들지 않은 차만 안과 겉의 둘로 나눈다.
+    fn lit_items(&mut self, (c, open): (&mut Context, Option<&mut Outdoors>), arena: &mut Arena, materials: &mut Map<(usize, u32), u32>, class: u32, d: &scn::Draw, material: u32, side: Side) -> [Option<Item>; 2] {
+        match (open, d.outside) {
+            (Some(open), _) if !d.sheltered => [self.item(&mut open.sky, arena, materials, class, d, material, side), None],
+            (Some(open), Some(first)) if d.shade < scn::SHADES => {
+                let outside = self.item(open.shaded(c, d.shade), arena, materials, class, d, material, side);
+                if first == 0 {
+                    return [outside, None];
+                }
+                let count = self.geometry[&d.geometry].index.as_ref().map_or(0, |i| i.count);
+                let inside = self.item(c, arena, materials, class, d, material, side);
+                [inside.map(|i| i.over(count, count + first)), outside.map(|i| i.over(count + first, 2 * count))]
+            }
+            _ => [self.item(c, arena, materials, class, d, material, side), None],
+        }
+    }
+
     /// 앞 장에서 움직인 불투명한 물체면 그것을 다시 그릴 자료. 유리와 비처럼 깊이를 쓰지 않는 것은 뒤의 것을 따른다.
     fn mover(&self, moves: &Moves, item: &Item) -> Option<Mover> {
         let draw = self.draws.get(&item.draw)?;
@@ -2452,7 +2522,7 @@ impl Renderer {
         };
         // 환경맵이 둘 다 있어야 셰이더가 같다.
         let sky = p.open.filter(|_| reach.is_some()).and_then(|o| Some((o, self.environment(encoder, o.environment)?)));
-        let mut open = sky.map(|(o, reach)| c.in_the_open(&o, reach));
+        let mut open = sky.map(|(o, reach)| Outdoors::new(&c, o, reach));
         let class = self.class(&c);
         let mut list = p.list.clone();
         self.add_native(&mut list, &p.hidden, p.camera.layers as u32, eye);
@@ -2475,19 +2545,19 @@ impl Renderer {
         let straight = self.straight(p);
         let (late, now): (Vec<_>, Vec<_>) = list.iter().partition(|l| straight.is_some() && self.falls(l.1));
         for (d, material, side) in now {
-            let c = open.as_mut().filter(|_| !d.sheltered).unwrap_or(&mut c);
-            items.extend(self.item(c, arena, materials, class, d, *material, *side));
+            items.extend(self.lit_items((&mut c, open.as_mut()), arena, materials, class, d, *material, *side).into_iter().flatten());
         }
         if let Some(straight) = straight.filter(|_| !late.is_empty()) {
-            for c in std::iter::once(&mut c).chain(&mut open) {
+            // 다음에 쓸 때 새 투영으로 다시 만든다.
+            open.iter_mut().for_each(|o| o.shades.clear());
+            for c in std::iter::once(&mut c).chain(open.as_mut().map(|o| &mut o.sky)) {
                 c.values.insert("projectionMatrix".into(), straight.to_cols_array().to_vec());
                 c.blocks.clear();
                 c.table.clear();
                 c.numbers.clear();
             }
             for (d, material, side) in late {
-                let c = open.as_mut().filter(|_| !d.sheltered).unwrap_or(&mut c);
-                items.extend(self.item(c, arena, materials, class, d, *material, *side));
+                items.extend(self.lit_items((&mut c, open.as_mut()), arena, materials, class, d, *material, *side).into_iter().flatten());
             }
         }
         items
@@ -3451,12 +3521,47 @@ mod tests {
             table: vec![],
             numbers: vec![],
         };
-        let open = hall.in_the_open(&scn::Open { environment: 9, intensity: 0.12, glow: [0.2, 0.1, 0.] }, (4, 128));
+        let open = hall.in_the_open(&scn::Open { environment: 9, intensity: 0.12, glow: [0.2, 0.1, 0.], lit: [0.; 3] }, (4, 128));
         assert_eq!((open.environment, open.reach), (Some(9), Some((4, 128))));
         assert_eq!((open.values["envMapIntensity"][0], open.values["fogDensity"][0]), (0.12, 0.001));
         let near = |name: &str, want: [f64; 3]| open.values[name].iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-12);
         assert!(near("hemisphereLights[0].skyColor", [0.3, 0.2, 0.1]) && near("hemisphereLights[0].groundColor", [0.12, 0.07, 0.02]));
         assert_eq!((hall.values["envMapIntensity"][0], hall.values["hemisphereLights[0].skyColor"][0]), (0.0726, 0.1));
+    }
+
+    /// 역에 드는 동안 겉이 받는 빛은 밤하늘의 빛에서 역의 빛으로 고르게 옮겨 가고, 하늘빛은 낮으로 보일 만큼 밝아지지 않는다.
+    #[test]
+    fn the_lamps_take_over_evenly() {
+        let hall = Context {
+            values: Values::from([("hemisphereLights[0].skyColor", vec![0.1; 3]), ("hemisphereLights[0].groundColor", vec![0.02; 3])].map(|(k, v)| (k.to_string(), v))),
+            view: DMat4::IDENTITY,
+            lights: Lights::default(),
+            frustum: Frustum::new(DMat4::IDENTITY),
+            fog: true,
+            environment: Some(1),
+            reach: Some((5, 256)),
+            output: Output { color: None, samples: 1 },
+            blocks: Map::default(),
+            table: vec![],
+            numbers: vec![],
+        };
+        let lit = [0.774, 0.665, 0.421];
+        // 트인 곳과 굴 어귀.
+        for glow in [[0.174, 0.146, 0.111], [0.744, 0.639, 0.405]] {
+            let mut open = Outdoors::new(&hall, scn::Open { environment: 9, intensity: 0.12, glow, lit }, (4, 128));
+            for shade in 0..=scn::SHADES {
+                let share = f64::from(shade) / f64::from(scn::SHADES);
+                let c = open.shaded(&hall, shade);
+                let of = |name: &str, k: usize| c.values.get(name).map_or(0., |v| v[k]);
+                for k in 0..3 {
+                    let up = of("hemisphereLights[0].skyColor", k) + of("ambientLightColor", k);
+                    let want = 0.1 + glow[k] * (1. - share) + lit[k] * share;
+                    assert!((up - want).abs() < 1e-9, "{shade} {k}: {up} {want}");
+                }
+                assert!(of("hemisphereLights[0].skyColor", 1) < 0.48 && c.environment == Some(9), "{shade}");
+            }
+        }
+        assert!(!hall.values.contains_key("ambientLightColor"));
     }
 
     #[test]

@@ -19,6 +19,7 @@ pub mod lighting;
 pub mod pieces;
 pub mod player;
 pub mod seam;
+pub mod shelter;
 #[cfg(any(test, feature = "oracle"))]
 pub mod stage;
 pub mod state;
@@ -39,6 +40,7 @@ use self::lighting::{Lamps as Switches, Lighting, Portal, lights, portals};
 use self::pieces::Shown;
 use self::player::Player;
 use self::seam::{Seam, Viewer};
+use self::shelter::Shelter;
 use self::stream::{Change, SECTION, Stream, urgent};
 use self::stroll::{HURRY, PACE};
 use self::trains::OtherTrains;
@@ -1291,6 +1293,9 @@ impl RailWorld {
         self.others.board(sink, c, state::clock(sim), &sight);
         self.open_screens(sim, sink);
         self.lighting.oncoming(self.others.traffic.light);
+        if self.lighting.open.is_some() {
+            self.shade_trains(c, sink);
+        }
         self.light_cab(sim.cab_lamp(), now, settle);
         let (eye, clock) = (self.view.eye.position, state::clock(sim));
         // The people of a street are hidden with it.
@@ -1322,6 +1327,18 @@ impl RailWorld {
         let watched = self.view.mode == Mode::Cab && self.disaster.is_none() && !busy;
         self.feed = if watched { self.player.feed(now, low || self.sparing) } else { None };
         self.player.finish(sink, settle);
+    }
+    /// 밤에 불 켜진 역과 굴에 든 차의 겉은 등의 빛에, 트인 선로의 차는 밤하늘에 둔다.
+    fn shade_trains(&self, c: &Course, sink: &mut dyn SceneSink) {
+        let view = &self.view;
+        let shelter = Shelter::new(c, &self.portals, if view.flying() { view.flight.distance } else { view.eye_distance });
+        // 타고 있는 차는 안에서만 보이므로 앞머리와 창틀까지 등의 빛 그대로 한 번에 그린다.
+        let aboard = ((view.mode.riding() || view.mode == Mode::Cab) && view.outlook.is_none()).then(|| view.listener_car());
+        for (i, car) in view.coaches.iter().enumerate() {
+            let share = if aboard == Some(i) { 1. } else { shelter.share(&car.matrix(), self.player.body.length) };
+            self.player.shade(sink, i, share);
+        }
+        self.others.shade(sink, &shelter);
     }
     /// The car a passenger sees through the end of their own: always where the
     /// way is open, and near the door or its window where there is one.

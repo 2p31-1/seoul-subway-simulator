@@ -471,6 +471,7 @@ impl Renderer {
                 },
                 intensity: o.intensity,
                 glow: rgb(o.glow).to_array(),
+                lit: rgb(o.lit).to_array(),
             }),
             fog: Some(scn::Fog {
                 color: rgb(l.fog.color).to_array(),
