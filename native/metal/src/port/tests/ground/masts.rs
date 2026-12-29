@@ -364,6 +364,84 @@ fn nothing_stands_on_a_rail_before_the_seoul_express() {
     assert!(found.is_empty(), "{}곳\n{}", found.len(), found.join("\n"));
 }
 
+/// `c`의 장면에서 역의 앞뒤(하행으로 잰 거리)에 그려진 선로마다, 두 레일 사이에 콘크리트의 기초가 서 있는 자리. 위의 시험은 레일의
+/// 머리 위만 보아, 0.72 m 너비의 기초가 두 레일 사이 한가운데에 서면 놓친다.
+fn standing_between_rails(name: &str, c: &std::sync::Arc<Course>, ground: &seoul_port::scene::seoul_land::SeoulLand, ends: [f64; 2]) -> Vec<String> {
+    use super::clearance::Stretch;
+    use seoul_port::material::{Mat, Surfaces};
+    use seoul_port::scene::geometry::Batch;
+    use seoul_port::scene::way::track_section;
+    use std::collections::HashMap;
+    const SECTION: f64 = 60.;
+    const WIDE: f64 = 24.;
+    /// 선로의 가운데에서 레일의 가운데까지.
+    const HALF: f64 = 0.75;
+    let kit = Surfaces::open();
+    let st = c.stations.iter().find(|s| &*s.stop.name == name && !s.absent).unwrap();
+    let [p, q] = ends.map(|t| st.d + t * c.dir);
+    let (lo, hi) = (p.min(q).max(0.), p.max(q).min(c.length));
+    let mut cells = HashMap::new();
+    let (mut seen, mut found) = (0, vec![]);
+    for i in (lo / SECTION) as usize..(hi / SECTION).ceil() as usize {
+        let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
+        let mut parts = vec![Stretch::new(&track_section(c, &kit, a, z).model, c, a, z)];
+        let mut near: Vec<(i32, i32)> = [a, (a + z) / 2., z].iter().flat_map(|d| {
+            let p = c.frame(*d);
+            [-WIDE, WIDE].into_iter().flat_map(move |e| [-WIDE, WIDE].map(|f| (((p.x + e) / 250.).floor() as i32, ((p.z + f) / 250.).floor() as i32)))
+        }).collect();
+        near.sort_unstable();
+        near.dedup();
+        for cell in near {
+            let model = cells.entry(cell).or_insert_with(|| {
+                let b = Batch::new(&ground.course, &kit, "");
+                ground.sidetracks(&b, cell);
+                b.finish()
+            });
+            parts.push(Stretch::new(model, c, a, z));
+        }
+        let mut last: Vec<(f64, f64)> = vec![];
+        for k in 0..((z - a) / 0.3) as usize {
+            let d = a + 0.15 + k as f64 * 0.3;
+            let rails: Vec<[f64; 2]> = parts.iter().flat_map(|p| p.rails(d)).filter(|r| r[0].abs() < WIDE).collect();
+            let blocks: Vec<_> = parts.iter().flat_map(|p| p.across(d, |m| m == Mat::CEMENT)).filter(|[p, q]| q[0] - p[0] > 0.05).collect();
+            for [x, y] in &rails {
+                // 표준궤의 짝이 되는 레일.
+                let Some([far, _]) = rails.iter().find(|r| (r[0] - x - 2. * HALF).abs() < 0.08 && (r[1] - y).abs() < 0.1) else { continue };
+                seen += 1;
+                let middle = (x + far) / 2.;
+                let on = |[p, q]: &&[[f64; 2]; 2]| q[0] > middle - HALF && p[0] < middle + HALF && (0.15..2.5).contains(&(p[1].max(q[1]) - y));
+                let Some([p, q]) = blocks.iter().find(on) else { continue };
+                let at = c.place(d, middle * c.layout_sign(d), 0.);
+                if at_a_blind_end(at.x, at.z) {
+                    continue;
+                }
+                // 한 물건은 한 번만 적는다.
+                if !last.iter().any(|(was, side)| d - was < 0.7 && (side - middle).abs() < 0.3) {
+                    found.push(format!("{name} {:+}: {:+.1} m [{:.1}, {:.1}] 옆 {middle:+.2} m의 선로에 {:+.2}~{:+.2} m, 레일 위 {:.2} m", c.dir, (d - st.d) * c.dir, at.x, at.z, p[0], q[0], p[1].max(q[1]) - y));
+                }
+                last.push((d, middle));
+            }
+        }
+    }
+    println!("{name} {:+}: 선로의 단면 {seen}개를 봄, 두 레일 사이에 선 것 {}개", c.dir, found.len());
+    assert!(seen > 1000, "{name}: 본 선로가 {seen}뿐입니다");
+    found
+}
+/// 구내가 넓은 네 역의 문형 기둥과 전주는 어느 선로의 두 레일 사이에도 서지 않는다. 두정에서는 문형의 가운데 기둥이 +216 m의 측선에 섰다.
+#[test]
+fn no_footing_stands_between_the_rails_of_four_yards() {
+    let mut found = vec![];
+    for (key, places) in [("K1S", &[("두정", [-530., 300.]), ("천안", [-660., 460.]), ("의왕", [-400., 400.])][..]), ("K1", &[("석계", [-400., 400.])][..])] {
+        for dir in [1., -1.] {
+            let (c, ground) = super::land(key, dir);
+            for (name, ends) in places {
+                found.extend(standing_between_rails(name, &c, &ground, *ends));
+            }
+        }
+    }
+    assert!(found.is_empty(), "{}곳\n{}", found.len(), found.join("\n"));
+}
+
 #[test]
 #[ignore = "한 지도로 옮긴 1호선과 2호선의 토막을 모두 짓는다"]
 fn nothing_stands_on_a_rail_of_the_shared_lines() {

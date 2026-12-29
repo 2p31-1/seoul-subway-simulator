@@ -54,6 +54,60 @@ fn no_bank_stands_alone_north_of_suwon() {
     assert!(long >= 3, "여주역 앞의 비탈 {long}칸");
 }
 
+/// 측선의 전주를 가까이 보는 구내: 노선, 역, 거기에 서는 전주의 가장 적은 수.
+const MAST_YARDS: [(&str, &str, usize); 4] = [("K1", "석계", 50), ("K1S", "의왕", 50), ("K1S", "천안", 50), ("K1S", "두정", 5)];
+/// 측선 전주의 기초는 어느 측선의 두 레일 사이에도 없고, 두 선로 사이가 4 m를 넘으면 양쪽에서 2 m를 비운다. 4.1~4.3 m인 의왕에서는
+/// 제 선로에서 2.32 m를 비우느라 옆 선로에서 1.8 m에 섰다. 4 m가 안 되는 곳은 비킬 자리가 없어 수만 적는다.
+#[test]
+fn siding_masts_keep_off_the_next_siding() {
+    let kit: Arc<Surfaces> = Surfaces::open();
+    let mut bad = vec![];
+    for (key, name, least) in MAST_YARDS {
+        let (c, land) = land(key, 1.);
+        let p = c.frame(c.stations.iter().find(|s| &*s.stop.name == name && !s.absent).unwrap().d);
+        let (i, j) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
+        let (mut masts, mut rows) = (vec![], vec![]);
+        for cell in (i - 4..=i + 4).flat_map(|a| (j - 4..=j + 4).map(move |b| (a, b))) {
+            let b = Batch::new(&c, &kit, "");
+            land.sidetracks(&b, cell);
+            // 전주의 기초는 0.42 m 너비에 높이 1.12 m인 상자다.
+            let size = |m: &Columns| (long(m[0]) - 0.42).abs() < 0.005 && (long(m[1]) - 1.12).abs() < 0.005 && (long(m[2]) - 0.42).abs() < 0.005;
+            masts.extend(placed(&b.finish(), Mat::CEMENT).into_iter().filter(size).map(|m| m[3]));
+            rows.extend(land.background_tracks(cell).into_iter().chain(land.siding_bridges(cell)));
+        }
+        let mut narrow = 0;
+        for [x, y, z] in &masts {
+            // 둘레의 측선까지: 거리와 그 쪽.
+            let near: Vec<(f64, [f64; 2])> = rows
+                .iter()
+                .filter(|t| (t.x - x).abs() < 30. && (t.z - z).abs() < 30.)
+                .filter_map(|t| {
+                    let (dx, dz) = (t.u - t.x, t.v - t.z);
+                    let k = (((x - t.x) * dx + (z - t.z) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
+                    let (a, b) = (t.x + k * dx - x, t.z + k * dz - z);
+                    let off = a.hypot(b);
+                    (off < 6. && (t.y + (t.h - t.y) * k + 0.73 - y).abs() < 1.5).then(|| (off, [a / off.max(1e-9), b / off.max(1e-9)]))
+                })
+                .collect();
+            let Some((first, way)) = near.iter().copied().min_by(|a, b| a.0.total_cmp(&b.0)) else { continue };
+            // 선로의 가운데에서 0.75 m 안에 기초가 걸치는가.
+            if first < 0.75 + 0.21 {
+                bad.push(format!("{name} {x:.1} {z:.1}: 두 레일 사이, 가운데에서 {first:.2} m"));
+            }
+            if first < 1.99 {
+                narrow += 1;
+                // 제 선로는 어깨의 거리(2.0 m나 2.32 m)에 있다.
+                let across = near.iter().filter(|(_, w)| w[0] * way[0] + w[1] * way[1] < -0.9).map(|q| q.0).fold(f64::INFINITY, f64::min);
+                if across < 2.34 && first + across > 4.05 {
+                    bad.push(format!("{name} {x:.1} {z:.1}: 한쪽은 {first:.2} m, 다른 쪽은 {across:.2} m"));
+                }
+            }
+        }
+        println!("{name}: 측선 전주 {}본, 옆 측선까지 2 m가 안 되는 것 {narrow}본", masts.len());
+        assert!(masts.len() >= least, "{name}: {}", masts.len());
+    }
+    assert!(bad.is_empty(), "{}곳\n{}", bad.len(), bad[..bad.len().min(20)].join("\n"));
+}
 /// 짧은 다리 위의 측선 가운데 두 선로가 갈라지는 곳: 노선과 그 한가운데.
 const DECKS: [(&str, &str, [f64; 2]); 4] = [
     ("K1", "가능", [5811., -20385.]),
