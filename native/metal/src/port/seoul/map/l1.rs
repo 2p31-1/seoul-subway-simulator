@@ -1219,15 +1219,19 @@ pub fn yard_links(c: &Course, d: f64) -> [Option<f64>; 2] {
     [0, 1].map(|which| yard_link(c, d, which))
 }
 /// 줄기가 그리는 선로들을 잇는 건넘선. 두정 북쪽의 넷(OSM 624334377, 624334374, 932866835, 1205424182)과, 천안의 두 시저스에서
-/// 본선이나 대피선이 아닌 다리 하나씩(북쪽 624334415, 남쪽 624334430)이다. 역과, 거기서 하행으로 잰 두 끝, 그 끝에서 붙는
+/// 본선이나 대피선이 아닌 다리 하나씩(북쪽 624334415, 남쪽 624334430)이다. 뒤의 셋은 병점 남쪽에서 완행과 경부1선의 본선을 잇는다.
+/// 역과, 거기서 하행으로 잰 두 끝, 그 끝에서 붙는
 /// 선로다. 통째로 본선의 여유 안이라 지도의 측선으로는 그려지지 않는다. 선로의 번호는 `crossed_road`의 것이다.
-const CROSSOVERS: [(&str, Pair, [usize; 2]); 6] = [
+const CROSSOVERS: [(&str, Pair, [usize; 2]); 9] = [
     ("P168", [-980., -884.1], [1, 2]),
     ("P168", [-884.5, -808.6], [1, 0]),
     ("P168", [-639.4, -546.4], [2, 3]),
     ("P168", [-640.1, -544.9], [1, 4]),
     ("P169", [-442.7, -377.2], [5, 4]),
     ("P169", [268.2, 348.3], [0, 3]),
+    ("P157", [411.5, 470.5], [0, 1]),
+    ("P157", [425., 477.8], [3, 2]),
+    ("P157", [514.5, 558.5], [2, 1]),
 ];
 /// 두정의 하행 쪽 대피선에서 지도의 측선으로 나가는 두 갈래(북쪽 OSM 624334366, 남쪽 770547913). 본선의 여유 안이라 지도의 첫 칸은
 /// 그려지지 않고 측선이 대피선의 1.0 m와 1.7 m 옆에서 시작하므로, 거기까지를 줄기가 그린다. 두정에서 하행으로 잰 두 끝과, 배경의
@@ -1292,6 +1296,8 @@ fn lead_table(c: &Course, ([from, to], line): (Pair, [Pair; 2])) -> Option<Vec<P
 fn crossover_tables(c: &Course) -> Option<&[Vec<Pair>; CROSSED_ROADS]> {
     /// 지도의 꺾인 점을 앞뒤 이만큼씩 고르게 휜다. 가장 급한 곳이 반지름 260 m쯤이다. 추정.
     const EASE: f64 = 10.;
+    /// 병점의 셋은 짧아 더 급하게 꺾인다. 이만큼 휘면 가장 급한 곳이 반지름 245 m쯤이다. 추정.
+    const BYEONGJEOM_EASE: f64 = 12.;
     const PITCH: f64 = 2.;
     struct Crossovers([Vec<Pair>; CROSSED_ROADS]);
     if c.line.code != "K1S" || !reference(c) {
@@ -1300,6 +1306,7 @@ fn crossover_tables(c: &Course) -> Option<&[Vec<Pair>; CROSSED_ROADS]> {
     let make = |(code, [from, to], [first, last]): (&str, Pair, [usize; 2])| -> Option<Vec<Pair>> {
         let st = c.stations.iter().find(|s| s.stop.code == code)?;
         let (from, to) = (st.d + from, st.d + to);
+        let ease = if code == "P157" { BYEONGJEOM_EASE } else { EASE };
         let spot = |d: f64, road: usize| Some(c.place(d, crossed_road(c, d, road)? * c.layout_sign(d), 0.));
         let (p, q) = (spot(from, first)?, spot(to, last)?);
         // 두 끝 사이는 지도처럼 땅 위에서 곧다. 완행이 굽어, 옆 거리를 고르게 나누면 0.9 m까지 어긋난다.
@@ -1314,11 +1321,11 @@ fn crossover_tables(c: &Course) -> Option<&[Vec<Pair>; CROSSED_ROADS]> {
             let [[a, x], [b, y]] = [&p, &q].map(|e| [(e.x - f.x) * f.dx + (e.z - f.z) * f.dz, (e.z - f.z) * f.dx - (e.x - f.x) * f.dz]);
             Some(f.flat(mix(x, y, a / (a - b))) * c.layout_sign(d))
         };
-        let steps = js::ceil((to - from + 2. * EASE) / PITCH);
+        let steps = js::ceil((to - from + 2. * ease) / PITCH);
         let mut points: Vec<Pair> = vec![];
         for i in js::through(0., steps, 1.) {
-            let d = mix(from - EASE, to + EASE, i / steps);
-            let near: Vec<f64> = js::through(-EASE, EASE, PITCH).map(|u| raw(d + u)).collect::<Option<_>>()?;
+            let d = mix(from - ease, to + ease, i / steps);
+            let near: Vec<f64> = js::through(-ease, ease, PITCH).map(|u| raw(d + u)).collect::<Option<_>>()?;
             points.push([d, near.iter().sum::<f64>() / near.len() as f64]);
         }
         let rides = |[d, x]: &Pair, road: usize| crossed_road(c, *d, road).is_none_or(|own| js::abs(x - own) < TIP);
@@ -3518,16 +3525,19 @@ mod tests {
         }
         assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
     }
-    /// 두정 북쪽의 건넘선 넷과 천안의 둘은 두 끝에서 제 선로에 닿고, 지도의 자리에 있으며, 분기기로 달릴 만큼만 굽는다.
+    /// 두정 북쪽의 건넘선 넷과 천안의 둘, 병점 남쪽의 셋은 두 끝에서 제 선로에 닿고, 지도의 자리에 있으며, 분기기로 달릴 만큼만 굽는다.
     #[test]
     fn the_crossovers_north_of_dujeong_join_their_roads() {
-        const MAP: [[[f64; 2]; 2]; 6] = [
+        const MAP: [[[f64; 2]; 2]; 9] = [
             [[14998.78, 80260.42], [15007.92, 80356.19]],
             [[15014.59, 80354.63], [15032.01, 80428.63]],
             [[15045.02, 80597.97], [15051.62, 80691.46]],
             [[15051.98, 80596.11], [15067.61, 80690.01]],
             [[14969.21, 83430.69], [14960.37, 83495.89]],
             [[14871.79, 84135.09], [14855.11, 84213.55]],
+            [[5044.5, 40261.1], [5062.0, 40315.8]],
+            [[5032.7, 40272.4], [5057.8, 40318.3]],
+            [[5075.6, 40357.4], [5097.9, 40398.2]],
         ];
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let [c, _] = db.trunk("K1S");

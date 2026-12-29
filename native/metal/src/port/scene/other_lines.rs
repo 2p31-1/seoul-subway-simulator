@@ -7,7 +7,7 @@ use crate::scene::han::{YARD_ROADS, yard_road};
 use crate::scene::turnout::{far_turnout_end, lone_road, platform_end, turnout_end};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::scene::wayside::road_axes;
-use crate::seoul::map::l1::{PORTAL, gyeongbu_mains, passing_mains, seoul_bay};
+use crate::seoul::map::l1::{PORTAL, crossovers, gyeongbu_mains, passing_mains, seoul_bay};
 use crate::seoul::map::{outer_end, party_ends};
 use crate::seoul::trunk::{keeps_loop, shares, trunk_roads};
 use std::collections::HashMap;
@@ -154,8 +154,8 @@ impl Spur {
         [x, mix(a[2], b[2], u)]
     }
 }
-/// 끊기지 않고 이어진 한 선로.
-pub struct Road(Vec<Point>, Option<Arc<Line>>);
+/// 끊기지 않고 이어진 한 선로. 셋째는 두 선로를 잇는 건넘선인가이다.
+pub struct Road(Vec<Point>, Option<Arc<Line>>, bool);
 impl Road {
     pub fn ends(&self) -> [f64; 2] {
         [self.0[0][0], self.0[self.0.len() - 1][0]]
@@ -176,7 +176,7 @@ fn of(c: &Course) -> &[Road] {
         for o in lines() {
             // 앞의 계통과 함께 쓰는 선로는 한 번만 그린다.
             let more = beside(c, o, &out);
-            out.extend(more.into_iter().map(|road| Road(road.0, Some(o.line.clone()))));
+            out.extend(more.into_iter().map(|road| Road(road.0, Some(o.line.clone()), road.2)));
             out.extend(spurs(c, o));
         }
         Roads(out)
@@ -205,6 +205,14 @@ pub fn other_roads(c: &Course) -> impl Iterator<Item = (usize, [f64; 2])> + '_ {
 /// 그 선로를 내준 노선.
 pub fn line_code(c: &Course, i: usize) -> Option<&str> {
     of(home(c))[i].1.as_ref().map(|line| &*line.code)
+}
+/// 그 노선의 두 선로를 잇는 건넘선인가. 달리는 열차가 없어 전선도 문형의 팔도 없다.
+pub fn crosses(c: &Course, i: usize) -> bool {
+    of(home(c))[i].2
+}
+/// `x`를 지나는 선로가 그 건넘선인가.
+pub fn crossover_at(c: &Course, d: f64, x: f64) -> bool {
+    other_roads(c).any(|(i, [a, z])| crosses(c, i) && (a..=z).contains(&d) && js::abs(axis(c, i, d) - x) < 1e-6)
 }
 /// 배치 좌표의 좌우 거리.
 pub fn axis(c: &Course, i: usize, d: f64) -> f64 {
@@ -826,6 +834,13 @@ fn beside(c: &Course, o: &Course, before: &[Road]) -> Vec<Road> {
             let main = |u: f64| passing_mains(o, u).map(|m| [m[k] * o.layout_sign(u), 0., 0.]);
             out.extend(trace(c, o, &grid, [at, at + PARTED + 800.], reach(c, o), &main, &|p| p[0] > left));
         }
+        // 네 선로를 잇는 건넘선도 신창 계통의 장면과 같은 자리에 놓는다. 지도의 조각은 가운데가 본선에 가까운 칸이 숨어 15 m쯤의
+        // 동강만 남는다.
+        for i in 0..crossovers(o, at).len() {
+            let cross = |u: f64| crossovers(o, u)[i].map(|x| [x * o.layout_sign(u), 0., 0.]);
+            let roads = trace(c, o, &grid, [at, at + PARTED], reach(c, o), &cross, &|p| p[0] > left);
+            out.extend(roads.into_iter().map(|road| Road(road.0, None, true)));
+        }
     }
     out.iter_mut().for_each(|road| doubled(c, &mut road.0));
     out.retain(|road| road.0.len() > 1);
@@ -1086,7 +1101,7 @@ fn close(run: &mut Vec<Point>, out: &mut Vec<Road>) {
         points.push(end);
     }
     if points.len() > 5 {
-        out.push(Road(points, None));
+        out.push(Road(points, None, false));
     }
 }
 

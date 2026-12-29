@@ -584,13 +584,13 @@ fn short_runs_keep_their_wire() {
     assert!(bad.is_empty(), "{bad:#?}");
 }
 
-/// 두정과 천안의 건넘선 여섯, 두정의 두 갈래에서 두 레일 밑에는 어디에나 침목이 있다. 본선의 침목 끝에서 0.8 m까지 벗어난 채
+/// 두정과 천안, 병점의 건넘선 아홉, 두정의 두 갈래에서 두 레일 밑에는 어디에나 침목이 있다. 본선의 침목 끝에서 0.8 m까지 벗어난 채
 /// 7~20 m씩 비어 있었다.
 #[test]
 fn crossovers_rest_on_ties() {
     let kit = Surfaces::open();
     seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
-    let places = [("P168", [-985., -805.]), ("P168", [-645., -500.]), ("P168", [155., 192.]), ("P169", [-445., -374.]), ("P169", [265., 351.])];
+    let places = [("P157", [398., 574.]), ("P168", [-985., -805.]), ("P168", [-645., -500.]), ("P168", [155., 192.]), ("P169", [-445., -374.]), ("P169", [265., 351.])];
     let last = FILES.net.iter().find(|l| l.code == "K1S").unwrap().stops.len() - 1;
     let mut bad = vec![];
     for (dir, start) in [(1., 0), (-1., last)] {
@@ -623,7 +623,7 @@ fn crossovers_rest_on_ties() {
             }
         }
         println!("K1S {dir:+}: {seen:?}");
-        assert_eq!(seen.len(), 8, "{dir:+}: {seen:?}");
+        assert_eq!(seen.len(), 11, "{dir:+}: {seen:?}");
     }
     assert!(bad.is_empty(), "{bad:#?}");
 }

@@ -162,7 +162,7 @@ pub enum Road {
     Line(usize),
     /// 강동을 지나 5호선에서 갈라지는 마천지선.
     Macheon,
-    /// 두정과 천안의 건넘선, 거기서 붙는 경부1선의 본선. `crossed_at`의 번호.
+    /// 두정과 천안, 병점의 건넘선, 거기서 붙는 경부1선의 본선. `crossed_at`의 번호.
     Crossed(usize),
 }
 impl Road {
@@ -210,7 +210,7 @@ pub fn turnouts(c: &Course) -> &[Turnout] {
         Turnouts(list)
     }).0
 }
-/// 두정 북쪽과 천안의 건넘선에 딸린 분기기. 장면을 짓는 1호선의 기준 선형에만 있다. 신호의 진로와 지상자, 전선이 읽는 `turnouts`에는
+/// 두정 북쪽과 천안, 병점 남쪽의 건넘선에 딸린 분기기. 장면을 짓는 1호선의 기준 선형에만 있다. 신호의 진로와 지상자, 전선이 읽는 `turnouts`에는
 /// 넣지 않는다: 건넘선으로 가는 열차가 없어 진로로 세면 안 된다. 장내신호기의
 /// 자리(home_signals.rs)만 이것도 본다.
 pub fn crossing_turnouts(c: &Course) -> &[Turnout] {
@@ -590,7 +590,7 @@ mod tests {
         assert!(there.is_empty(), "{there:?}");
     }
 
-    /// 두정과 천안의 건넘선은 갈라지는 끝마다 분기기가 하나씩 있고, 텅레일과 크로싱이 건넘선 안에 든다. 천안의 두 시저스는
+    /// 두정과 천안, 병점의 건넘선은 갈라지는 끝마다 분기기가 하나씩 있고, 텅레일과 크로싱이 건넘선 안에 든다. 천안의 두 시저스는
     /// 가운데에서 마름모로 엇갈린다. 역의 분기기와 겹치지 않는다.
     #[test]
     fn the_crossovers_of_dujeong_and_cheonan_have_their_points() {
@@ -599,8 +599,8 @@ mod tests {
         let st = c.stations.iter().find(|s| s.stop.code == "P169").unwrap().d;
         let (list, gauge) = (crossing_turnouts(&c), c.line.train.gauge);
         let mut bad = vec![];
-        // 건넘선 여섯의 두 끝, 두정의 대피선에서 측선으로 나가는 갈래 둘, 천안에서 줄기의 선로끼리 갈라지는 다섯.
-        if list.len() != 19 {
+        // 건넘선 아홉의 두 끝, 두정의 대피선에서 측선으로 나가는 갈래 둘, 천안에서 줄기의 선로끼리 갈라지는 다섯.
+        if list.len() != 25 {
             bad.push(format!("분기기 {}곳", list.len()));
         }
         for t in list {
