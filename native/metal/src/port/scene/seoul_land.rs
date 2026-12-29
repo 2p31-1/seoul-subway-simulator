@@ -75,7 +75,7 @@ use super::siding_leads;
 use super::siding_forks::{self, Road as SidingRoad, draw_fork};
 use super::{catenary::supports_on, catenary_types::{SupportType, support_type}, gyeongbu_masts::tall_beams, road_rail::off_the_road};
 use super::siding_slopes::{Beds, bank_sides, draw_bank, draw_end};
-use super::yard_joins::{Join, Piece, YardMap, led_on, loose_ends, on_course, yard_joins};
+use super::yard_joins::{Join, Piece, YardMap, led_on, loose_ends, on_course, yard_joins, yards_between};
 use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
@@ -1972,8 +1972,8 @@ impl SeoulLand {
     }
     /// 1호선의 본선과 나란한 따로 된 측선인가. 구내의 선로는 4~5 m 사이로 놓이는데, 여유(5.8 m)로만 가리면 본선 바로 옆의 측선이
     /// 수백 m씩 빠졌다(천안 OSM 624255511, 사진 52847). 더 가까운 칸은 분기기의 것이라 이음이 그린다. 본선은 다른 모형이 그리기도
-    /// 하므로 지도에 측선으로 적힌 것만 본다. 선로들 사이의 측선은 이음이 붙이지 못해 끝이 끊겨 보이므로 빼고, 다른 노선은 살펴보지
-    /// 않았다.
+    /// 하므로 지도에 측선으로 적힌 것과 어느 노선도 달리지 않는 화물 지선만 본다. 선로들 사이의 측선(천안 OSM 624255495)은 이음이
+    /// 가까운 선로에 붙이는 곳에서만 그리고, 다른 노선은 살펴보지 않았다.
     fn runs_beside(&self, row: [f64; 4]) -> bool {
         /// 접촉한계: 두 선로의 열차가 서로 닿지 않는 사이.
         const CONTACT: f64 = 3.55;
@@ -1987,13 +1987,13 @@ impl SeoulLand {
         if let Some(known) = seen.0.lock().unwrap().get(&key) {
             return *known;
         }
-        let outside = || {
+        let joined = || {
             on_course(c, (row[0] + row[2]) / 2., (row[1] + row[3]) / 2.).is_some_and(|[d, x]| {
                 let roads = road_axes(c, d, false);
-                roads.iter().all(|r| x > *r) || roads.iter().all(|r| x < *r)
+                yards_between(c, d) || roads.iter().all(|r| x > *r) || roads.iter().all(|r| x < *r)
             })
         };
-        let beside = self.envelope.apart(row, CONTACT) && !near_loop(c, row, CONTACT) && side_way(row) && outside();
+        let beside = self.envelope.apart(row, CONTACT) && !near_loop(c, row, CONTACT) && side_way(row) && joined();
         seen.0.lock().unwrap().insert(key, beside);
         beside
     }

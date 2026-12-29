@@ -10,6 +10,8 @@ type P2 = [f64; 2];
 const NO_WIRE: u16 = 1;
 const BRIDGE: u16 = 4;
 const TUNNEL: u16 = 8;
+/// 종류 가운데 어느 노선의 열차도 달리지 않는 화물 지선(scripts/seoul/sidings.py의 `FREIGHT`).
+const FREIGHT: u16 = 5;
 /// 첫 점과 마지막 점에 지도가 차막이를 적었는가.
 const STOPS: [u16; 2] = [128, 256];
 /// 이보다 긴 다리는 옆 선로의 것이 아니라 따로 그리는 고가다. 기지 인입선(`siding_leads`)만 다르다.
@@ -53,7 +55,7 @@ struct SidingMap {
     spans: HashMap<Cell, Vec<Span>>,
     /// 전철화하지 않은 선로의 토막, 20 m 칸으로 나눈 것.
     bare: HashMap<Cell, Vec<[f64; 4]>>,
-    /// 지도에 대피선, 유치선, 지선으로 적힌 선로의 토막. 나눈 칸은 `bare`와 같다.
+    /// 지도에 대피선, 유치선, 지선으로 적힌 선로와 화물 지선의 토막. 나눈 칸은 `bare`와 같다.
     side: HashMap<Cell, Vec<[f64; 4]>>,
 }
 fn cell([x, z]: P2, size: f64) -> Cell {
@@ -119,7 +121,7 @@ static MAP: LazyLock<SidingMap> = LazyLock::new(|| {
         if flags & BRIDGE != 0 && !IN_YARDS.contains(&[raw[0], raw[last]]) && (long(&points) <= LONGEST || kind != 0 && is_lead([points[0], points[last]])) {
             decks.push(([raw[0], raw[last]], points.clone()));
         }
-        let lists = [(flags & NO_WIRE != 0, &mut out.bare), (matches!(kind, 1..=3), &mut out.side)];
+        let lists = [(flags & NO_WIRE != 0, &mut out.bare), (matches!(kind, 1..=3 | FREIGHT), &mut out.side)];
         for (_, list) in lists.into_iter().filter(|l| l.0) {
             for w in points.windows(2) {
                 let ([a, b], [u, v]) = (w[0], w[1]);
@@ -307,7 +309,7 @@ fn off([a, b, u, v]: [f64; 4], x: f64, z: f64) -> f64 {
 pub fn unwired(x: f64, z: f64) -> bool {
     on(&MAP.bare, x, z, 0.4)
 }
-/// 구내의 조각이 지도에 대피선, 유치선, 지선으로 적힌 선로인가. 본선과 건넘선은 아니다. 꺾인 점을 둥글린 조각(yard_curves.rs)은
+/// 구내의 조각이 지도에 대피선, 유치선, 지선으로 적힌 선로나 화물 지선인가. 본선과 건넘선은 아니다. 꺾인 점을 둥글린 조각(yard_curves.rs)은
 /// 지도에서 조금 벗어난다.
 pub fn side_way([x, z, u, v]: [f64; 4]) -> bool {
     [(x, z), ((x + u) / 2., (z + v) / 2.), (u, v)].into_iter().all(|(x, z)| on(&MAP.side, x, z, 0.6))
@@ -322,6 +324,14 @@ fn on(rows: &HashMap<Cell, Vec<[f64; 4]>>, x: f64, z: f64, room: f64) -> bool {
 mod tests {
     use super::*;
 
+    /// 남부화물기지선과 평택선은 어느 노선도 달리지 않아 구내의 조각으로 그린다. 망우선은 경춘선의 열차가 달려 그 노선이 그리므로,
+    /// 여기에 들면 레일이 두 벌이 된다.
+    #[test]
+    fn only_the_branches_without_trains_are_side_tracks() {
+        assert!(side_way([-2452., 25433.4, -2437.5, 25423.7]), "남부화물기지선");
+        assert!(side_way([9155.1, 63386.4, 9165., 63398.5]), "평택선");
+        assert!(!side_way([7741.6, -5509.5, 7736.2, -5525.3]), "망우선");
+    }
     /// 다리 위의 분기기는 세 끝의 높이 사이에 놓이고, 닿는 곳 없는 가지는 그리지 않는다.
     #[test]
     fn a_switch_on_a_bridge_lies_between_its_ends() {

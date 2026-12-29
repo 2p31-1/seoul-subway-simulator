@@ -662,7 +662,7 @@ fn the_mainline_trains_keep_to_the_rails_drawn_through_cheonan() {
 /// 그리지 못하고 통째로 빠졌다. 자리는 그런 칸의 가운데다.
 #[test]
 fn the_sidings_right_beside_the_mains_are_drawn_once() {
-    const SIDINGS: [(&str, &str, [f64; 2]); 8] = [
+    const SIDINGS: [(&str, &str, [f64; 2]); 13] = [
         ("K1S", "천안 624255511", [14892.4, 83731.3]),
         ("K1S", "천안 624255497", [14959., 83578.9]),
         ("K1S", "오산 624401451", [7763.6, 47383.2]),
@@ -671,6 +671,11 @@ fn the_sidings_right_beside_the_mains_are_drawn_once() {
         ("K1S", "수원 477092657", [2032.8, 33432.5]),
         ("K1", "광운대 425371622", [7385.9, -6493.9]),
         ("K1", "의정부 455657944", [6074., -18467.]),
+        ("K1S", "의왕 남부화물기지선 481594603", [-2612.7, 27551.3]),
+        ("K1S", "평택 평택선 624370807", [9179.8, 63416.6]),
+        ("K1S", "천안 624255495", [14879.7, 84045.6]),
+        ("K1S", "수원 495578257", [2370.4, 34226.3]),
+        ("K1S", "직산 624352436", [14765., 77407.]),
     ];
     let mut failed = vec![];
     for (key, name, [x, z]) in SIDINGS {
@@ -692,6 +697,45 @@ fn the_sidings_right_beside_the_mains_are_drawn_once() {
             println!("{name} {dir:+}: {n}벌, 가장 가까운 선로와 {beside:.2} m");
             if n != 1 || beside < 3.4 {
                 failed.push(format!("{name} {dir:+}: {n}벌, 선로와 {beside:.2} m {:?}", land.why_cut(&c, x, z, near)));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// 선로들 사이에 있는 측선도 허공에서 끝나지 않고 가까운 선로에 붙는다. 자리는 본선에서 2 m쯤 떨어진 지도의 마디라, 구내의 조각은
+/// 그려지지 않고 이음만 지난다. 이음은 그 자리에서 떠나는 쪽의 선로 위에서 끝난다.
+#[test]
+fn the_sidings_between_the_roads_run_onto_one() {
+    use seoul_port::scene::yard_joins::{join_offset, joins_between};
+    const SWITCHES: [(&str, [f64; 2]); 8] = [
+        ("천안 624255495", [14875.2, 84100.2]),
+        ("수원 495578257", [2253., 33969.1]),
+        ("수원 495578258", [2259.6, 33995.5]),
+        ("수원 495578259", [2299.2, 34080.6]),
+        ("직산 624352436 북쪽", [14752.4, 77364.8]),
+        ("직산 624352438 북쪽", [14732.1, 77372.1]),
+        ("직산 624352436 남쪽", [14777.7, 77449.2]),
+        ("직산 624352438 남쪽", [14769.1, 77452.4]),
+    ];
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, land) = land("K1S", dir);
+        for (name, [x, z]) in SWITCHES {
+            let away = |d: &f64| (c.frame(*d).x - x).hypot(c.frame(*d).z - z);
+            let near = (0..).map(|i| f64::from(i) * 10.).take_while(|d| *d < c.length).min_by(|p, q| away(p).total_cmp(&away(q))).unwrap();
+            let (d, q) = cross_section(&c, x, z, near);
+            let joins = joins_between(&c, d - 0.5, d + 0.5);
+            let Some(join) = joins.iter().find(|j| (join_offset(j, d) - q).abs() < 0.3) else {
+                failed.push(format!("{dir:+} {name}: 이음이 없다 {:?}", land.why_cut(&c, x, z, near)));
+                continue;
+            };
+            // 본선에 붙는 끝은 측선에 이어지지 않는 쪽이다.
+            let end = if join.meets[0] { join.points[join.points.len() - 1] } else { join.points[0] };
+            let gap = road_axes(&c, end[0], false).into_iter().map(|r| (r - end[1]).abs()).fold(f64::INFINITY, f64::min);
+            println!("{dir:+} {name}: {:.0} m, 끝에서 선로와 {gap:.2} m", (end[0] - d).abs());
+            if !join.merges || join.meets == [true; 2] || gap > 0.05 {
+                failed.push(format!("{dir:+} {name}: 끝에서 선로와 {gap:.2} m, {:?}", join.meets));
             }
         }
     }

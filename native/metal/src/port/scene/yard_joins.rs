@@ -6,7 +6,7 @@ use super::guro_yard::guro_layout;
 use super::han::han_layout;
 use super::mapped_roads::on_map;
 use super::rail_ground::bank_foot;
-use super::siding_map::{span_of, spans};
+use super::siding_map::{side_way, span_of, spans};
 use super::suwon_mains;
 use super::sidetrack_support::wire_fed;
 use super::geumjeong_links::{far_of, from_line_four, links};
@@ -41,6 +41,8 @@ pub struct Join {
     /// Height above the running rails at either end.
     pub rise: [f64; 2],
     pub side: f64,
+    /// 선로들의 사이에 있어, 바깥 선로가 아니라 `side`의 반대쪽에서 가장 가까운 선로에 붙는지.
+    pub between: bool,
     pub merges: bool,
     /// 두 끝이 그려진 측선에 이어지는지. 아니면 본선에 올라탄다.
     pub meets: [bool; 2],
@@ -90,8 +92,24 @@ fn outermost(roads: Vec<f64>, side: f64) -> f64 {
 fn edge_road(c: &Course, d: f64, side: f64) -> f64 {
     outermost(road_axes(c, d, false), side)
 }
+/// `x`에 가장 가까운 선로.
+fn nearest_road(roads: Vec<f64>, x: f64) -> f64 {
+    roads.into_iter().reduce(|a, b| if js::abs(b - x) < js::abs(a - x) { b } else { a }).unwrap_or(f64::NAN)
+}
+/// 선로들 사이의 측선까지 보이고 잇는 자리인가. 가산디지털단지 남쪽의 경부선만 살펴보았다.
+pub(super) fn yards_between(c: &Course, d: f64) -> bool {
+    let from = || c.stations.iter().find(|s| s.stop.code == "P142");
+    !WEB_LOOK && c.line.shared && c.line.code.starts_with("K1") && from().is_some_and(|st| (d - st.d) * c.dir > 0.)
+}
 /// 이음이 붙는 선로. 수원의 두 이음은 바깥 선로가 아니라 급행의 선로에서 갈라진다.
 fn own_road(c: &Course, j: &Join, d: f64) -> f64 {
+    if j.between {
+        /// 텅레일에서 곡선이 선로를 이만큼 넘을 수 있다.
+        const OVER: f64 = 0.3;
+        let (x, roads) = (join_offset(j, d), road_axes(c, d, false));
+        let behind: Vec<f64> = roads.iter().copied().filter(|r| (x - r) * j.side > -OVER).collect();
+        return nearest_road(if behind.is_empty() { roads } else { behind }, x);
+    }
     suwon_mains::road(c, j, d).unwrap_or_else(|| edge_road(c, d, j.side))
 }
 fn around(map: &YardMap, x: f64, z: f64) -> Vec<Row> {
@@ -268,11 +286,22 @@ fn trace(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, turned: 
     let side = js::sign(start.x - first);
     let back = if end { project(c, piece.x, piece.z, near) } else { project(c, piece.u, piece.v, near) };
     let heading = js::sign(start.d - back.d) * if turned { -1. } else { 1. };
-    // Only a siding outside of every road can be joined at the edge.
-    if side == 0. || heading == 0. || here.iter().any(|q| (q - first) * side > 0.5) {
+    /// 선로들 사이에서는 두 선로의 열차가 닿지 않을 만큼 떨어진 끝만 잇는다. 더 가까이에서 시작하는 측선(두정)은 줄기가 그 분기기를
+    /// 그려, 이으면 두 벌이 된다.
+    const CLEAR: f64 = 3.5;
+    let between = here.iter().any(|q| (q - first) * side > 0.5);
+    let joins_there = || !turned && yards_between(c, start.d) && side_way(row) && js::abs(start.x - first) > CLEAR;
+    if side == 0. || heading == 0. || between && !joins_there() {
         return Err("본선 사이");
     }
-    let outside = |d: f64, x: f64| (x - outermost(roads(d), side)) * side;
+    // A siding outside of every road is joined at the edge, one between them to the nearest.
+    let road_by = |d: f64, x: f64| if between { nearest_road(roads(d), x) } else { outermost(roads(d), side) };
+    let outside = |d: f64, x: f64| {
+        let off = x - road_by(d, x);
+        if between { js::abs(off) } else { off * side }
+    };
+    // 선로들 사이에서는 처음에 가까운 선로가 아니라 맞은편 선로에 붙기도 한다.
+    let mut facing = side;
     let (mut points, mut decks) = (vec![[start.d, start.x]], vec![]);
     let (mut from, mut at, mut rise, mut merges, mut done) = (row, [x, z], 0., false, false);
     let mut wired = WEB_LOOK || wire_fed(row);
@@ -304,19 +333,27 @@ fn trace(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, turned: 
         }
         // Beside a platform the running road itself can swing out to meet it.
         let steps = ((p.d - d0).abs() / 2.).ceil();
+        let across = |d: f64| x0 + (p.x - x0) * (d - d0) / (p.d - d0);
         let meet = js::through(1., steps, 1.)
             .find(|k| outside(d0 + (p.d - d0) * k / steps, x0 + (p.x - x0) * k / steps) < 1.7)
             .map(|k| d0 + (p.d - d0) * k / steps)
             // 붙을 본선이 텅레일의 끝까지 이어져야 한다. 남영 북쪽의 경부 본선처럼 그 앞에서 배경 선로로 넘어가면, 이음이
             // 14 m 옆의 완행을 본선으로 알고 비스듬히 가로질렀다. 그런 측선은 다시 그려지는 칸까지 지도를 따라간다.
-            .filter(|meet| js::abs(outermost(roads(meet + 16. * heading), side) - outermost(roads(*meet), side)) < 6.);
+            .filter(|meet| {
+                let own = road_by(*meet, across(*meet));
+                js::abs(road_by(meet + 16. * heading, own) - own) < if between { 2. } else { 6. }
+            });
         if let Some(meet) = meet {
             // The last metre and a half closes at the angle of a turnout.
             let blade = meet + 16. * heading;
             if modelled(c, blade) {
                 return Err("따로 만든 구내에 듦");
             }
-            points.push([blade, outermost(roads(blade), side)]);
+            let own = road_by(meet, across(meet));
+            if between {
+                facing = if across(meet) < own { -1. } else { 1. };
+            }
+            points.push([blade, road_by(blade, own)]);
             merges = true;
             done = true;
         } else {
@@ -339,7 +376,7 @@ fn trace(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, turned: 
     for p in points[..on_map].iter_mut().filter(|_| !WEB_LOOK) {
         p[1] = near_refuge(c, p[0], p[1]).unwrap_or(p[1]);
     }
-    match merges.then(|| onto_refuge(c, &points, side, heading, roads)).flatten() {
+    match (merges && !between).then(|| onto_refuge(c, &points, side, heading, roads)).flatten() {
         Some(refuge) => points = refuge,
         None if turned => return Err("대피선이 아님"),
         None => {}
@@ -349,7 +386,7 @@ fn trace(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, turned: 
         points.reverse();
     }
     let meets = if heading < 0. { [!merges, true] } else { [true, !merges] };
-    let join = Join { points, rise: if heading < 0. { [rise, lift] } else { [lift, rise] }, side, merges, meets, wired, decks };
+    let join = Join { points, rise: if heading < 0. { [rise, lift] } else { [lift, rise] }, side: facing, between, merges, meets, wired, decks };
     if js::abs(lift) > FLUSH && !WEB_LOOK && !gentle(span(&join), &|d| c.frame(d).y + rise_at(c, &join, d)) {
         return Err(STEP_UP);
     }
@@ -656,7 +693,7 @@ fn leg_beside(rails: &[f64], x: f64, leg: f64, side: f64) -> f64 {
 pub fn join_openings(c: &Course, a: f64, z: f64, side: f64) -> Vec<[f64; 2]> {
     let joins = joins_between(c, a, z);
     // 줄기의 선로들 사이에 있는 이음은 바깥의 담을 지나지 않는다.
-    joins.iter().filter(|j| j.side == side && suwon_mains::road(c, j, a).is_none()).map(span).map(|[p, q]| [js::max(a, p - 2.), js::min(z, q + 2.)]).collect()
+    joins.iter().filter(|j| j.side == side && !j.between && suwon_mains::road(c, j, a).is_none()).map(span).map(|[p, q]| [js::max(a, p - 2.), js::min(z, q + 2.)]).collect()
 }
 
 /// 이음의 한 구간을 땅 위와 다리 위로 나눈다.
@@ -979,7 +1016,7 @@ mod tests {
             let find = move |_: &Course, _: i32, _: i32, _: f64| {
                 count.fetch_add(1, Ordering::Relaxed);
                 let points = vec![[at - 40., x], [at, x], [at + 40., x]];
-                vec![Join { points, rise: [0.; 2], side: 1., merges: false, meets: [true; 2], wired: false, decks: vec![] }]
+                vec![Join { points, rise: [0.; 2], side: 1., between: false, merges: false, meets: [true; 2], wired: false, decks: vec![] }]
             };
             set_verge_land(&c, VergeLand {
                 planting_clear: Box::new(|_, _, _| true),
@@ -1034,7 +1071,7 @@ mod tests {
                 let x = own + side * away;
                 let find = move |_: &Course, _: i32, _: i32, _: f64| {
                     let points = vec![[at - 40., x], [at, x], [at + 40., x]];
-                    vec![Join { points, rise: [rise; 2], side, merges: false, meets: [true; 2], wired: true, decks: vec![] }]
+                    vec![Join { points, rise: [rise; 2], side, between: false, merges: false, meets: [true; 2], wired: true, decks: vec![] }]
                 };
                 set_verge_land(&c, VergeLand {
                     planting_clear: Box::new(|_, _, _| true),
@@ -1095,7 +1132,7 @@ mod tests {
         ] {
             let road = if toe == 46. { 0. } else { 4.3 };
             let side = if toe == 46. { -1. } else { 1. };
-            let mut join = Join { points, rise: [0., 0.], side, merges: true, meets, wired: false, decks: vec![] };
+            let mut join = Join { points, rise: [0., 0.], side, between: false, merges: true, meets, wired: false, decks: vec![] };
             let [start, end] = switch_of(&join, &|_| road).unwrap();
             assert_eq!(start, toe);
             assert!((join_offset(&join, end) - road).abs() > 1.5 && (end - start).abs() < 30., "{start} {end}");
@@ -1122,7 +1159,7 @@ mod tests {
     /// 한 선로로 모인 두 이음은 모이는 마디까지만 저마다 그리고, 그 뒤는 하나만 그린다. 빠지는 구간은 없다.
     #[test]
     fn sidings_that_come_together_are_drawn_once_from_there() {
-        let join = |points: &[[f64; 2]], meets| Join { points: points.to_vec(), rise: [0.; 2], side: 1., merges: true, meets, wired: true, decks: vec![] };
+        let join = |points: &[[f64; 2]], meets| Join { points: points.to_vec(), rise: [0.; 2], side: 1., between: false, merges: true, meets, wired: true, decks: vec![] };
         let long = join(&[[0., 12.], [40., 9.], [70., 8.], [100., 4.]], [true, false]);
         let short = join(&[[20., 14.], [40.01, 9.], [70., 8.01], [100., 4.]], [true, false]);
         let apart = join(&[[10., 20.], [60., 15.], [100., 4.]], [true, false]);
@@ -1146,7 +1183,7 @@ mod tests {
     /// 측선에 이어지는 끝에서만 자갈이 넓어지고, 본선에 올라타는 끝은 그대로다.
     #[test]
     fn the_ballast_widens_only_where_a_siding_goes_on() {
-        let join = Join { points: vec![[100., 0.], [140., 5.]], rise: [0.; 2], side: 1., merges: true, meets: [false, true], wired: false, decks: vec![] };
+        let join = Join { points: vec![[100., 0.], [140., 5.]], rise: [0.; 2], side: 1., between: false, merges: true, meets: [false, true], wired: false, decks: vec![] };
         assert_eq!([100., 120., 137.].map(|d| broadened(&join, d)), [0.; 3]);
         assert_eq!(broadened(&join, 140.), 1.);
         assert!((0.4..0.6).contains(&broadened(&join, 138.5)));

@@ -227,7 +227,7 @@ mod tests {
         let places = js::through(from, c.length - 200., 100.).flat_map(|at| [(at, 1.), (at, -1.)]);
         let (at, side) = { places }.find(|(at, side)| free(*at, *side)).expect("한쪽이 빈 자리");
         let points = vec![[at, 6. * side], [at + 30., 3. * side], [at + 46., 0.]];
-        let siding = Join { points, rise: [0.; 2], side, merges: true, meets: [true, false], wired: false, decks: vec![] };
+        let siding = Join { points, rise: [0.; 2], side, between: false, merges: true, meets: [true, false], wired: false, decks: vec![] };
         let found = || turnouts_between(&c, at, at + 60.).iter().any(|t| t.side == side && (at + 38. ..at + 47.).contains(&t.toe));
         set_verge_land(&c, land_of_joins(|_, _, _, _| vec![]));
         assert!(!found());
