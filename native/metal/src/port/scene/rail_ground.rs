@@ -1078,6 +1078,10 @@ pub struct PierSite {
     pub d: f64,
     pub posts: Vec<f64>,
 }
+/// 상행은 하행의 선형을 거꾸로 달린다. 하행의 거리에서 `pitch`마다 놓은 자리와 만나는 첫 거리.
+pub fn grid_start(c: &Course, pitch: f64) -> f64 {
+    c.track.lane.as_ref().map_or(0., |lane| lane.reference(0.).rem_euclid(pitch))
+}
 // Resolve each station on a route-wide grid, including neighbours whose
 // suggested adjustment could put them in the adjacent streaming section.
 /// The nominal post is `[0]` by default.
@@ -1097,6 +1101,11 @@ pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Opti
     if c.line.train.code != "Kj" {
         shifts.extend([-12., 12.]);
     }
+    // 상행은 앞뒤와 좌우가 뒤집혀 있다. 하행과 같은 차례로 찾아야 두 방향이 같은 교각을 본다.
+    let turn = if c.track.lane.is_some() { -1. } else { 1. };
+    for delta in &mut shifts {
+        *delta *= turn;
+    }
     // 고가 옆의 계단은 교각이 뚫지 않는다. 문형 교각의 다리는 계단 바깥에 선다.
     let climbs = climbs_near(c, d);
     let climb = |s: f64, x: f64| climbs.iter().any(|k| k.meets(s, x));
@@ -1113,7 +1122,7 @@ pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Opti
         }
         // A slightly eccentric head at the nominal station avoids bunching
         // several bents against the same edge of a diagonal crossing.
-        for offset in [-1., 1., -2., 2., -3., 3., -4., 4., -5., 5., -6., 6.] {
+        for offset in [-1., 1., -2., 2., -3., 3., -4., 4., -5., 5., -6., 6.].map(|x| x * turn) {
             if available(offset) {
                 return Some(PierSite { d: s, posts: vec![offset] });
             }
@@ -1263,7 +1272,7 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         return;
     }
     let pitch = if js::truthy(length) { length / js::max(1., js::round(length / 27.)) } else { 27. };
-    let origin = deck.map_or(0., |p| p.a + pitch / 2.);
+    let origin = deck.map_or_else(|| grid_start(c, pitch), |p| p.a + pitch / 2.);
     // Between the platforms of Seongsu and its junction the search for a free place led out from
     // under the deck to the foot of the houses, and elsewhere for the trains back.
     let bay = if crate::material::WEB_LOOK || platform.is_some() { None } else { west_bay(c) };

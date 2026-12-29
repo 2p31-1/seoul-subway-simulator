@@ -414,6 +414,58 @@ pub(super) mod tests {
             assert!(portals >= 2, "{} {} {portals}", c.line.code, c.dir);
         }
     }
+    /// 두 방향의 열차가 고가 밑에서 같은 교각을 본다. 차도의 자리는 땅의 좌표로 꾸민 것이라 두 방향에 같다.
+    #[test]
+    fn piers_stand_at_one_place_for_both_directions() {
+        use crate::scene::rail_ground::{grid_start, rail_decks, rail_pier_site};
+        use crate::scene::way::gap_at;
+        if WEB_LOOK {
+            return;
+        }
+        let (mut seen, mut moved, mut wrong) = (0, 0, vec![]);
+        for line in ["K2", "K7"] {
+            let [down, up] = courses(line);
+            if up.track.lane.is_none() {
+                continue;
+            }
+            // 역마다 앞뒤 `reach`까지의 기둥을 땅의 좌표로.
+            let feet = |c: &Arc<Course>, code: &str, reach: f64| {
+                let street = |x: f64, z: f64, _: f64| js::sin(x / 17.) * js::cos(z / 23.) > -0.3;
+                set_verge_land(c, VergeLand { rail_pier_clear: Some(Box::new(street)), ..flat(0., 9.) });
+                let st = c.stations.iter().find(|s| &*s.stop.code == code)?;
+                let centre = |d: f64| gap_at(c, d) / 2.;
+                let deck = rail_decks(c).iter().find(|p| st.d >= p.a && st.d < p.z).copied();
+                let pitch = deck.map_or(27., |p| (p.z - p.a) / js::max(1., js::round((p.z - p.a) / 27.)));
+                let origin = deck.map_or_else(|| grid_start(c, pitch), |p| p.a + pitch / 2.);
+                let mut out = vec![];
+                let mut i = js::ceil((st.d - reach - origin) / pitch);
+                while origin + i * pitch < st.d + reach {
+                    let at = origin + i * pitch;
+                    i += 1.;
+                    let Some(site) = rail_pier_site(c, at, &centre, &[0.]) else { continue };
+                    for x in &site.posts {
+                        let p = c.place(site.d, (centre(site.d) + x) * c.layout_sign(site.d), 0.);
+                        out.push(([p.x, p.z], js::abs(site.d - at) > 1. || *x != 0.));
+                    }
+                }
+                Some(out)
+            };
+            for st in down.stations.iter().filter(|s| s.outside) {
+                let (Some(one), Some(other)) = (feet(&down, &st.stop.code, 100.), feet(&up, &st.stop.code, 180.)) else { continue };
+                for (p, shifted) in one {
+                    seen += 1;
+                    moved += usize::from(shifted);
+                    if !other.iter().any(|(q, _)| js::hypot(&[p[0] - q[0], p[1] - q[1]]) < 0.3) {
+                        wrong.push(format!("{line} {} {:.1} {:.1}", st.stop.name, p[0], p[1]));
+                    }
+                }
+            }
+        }
+        println!("기둥 {seen}, 차도를 피한 것 {moved}, 어긋난 것 {wrong:?}");
+        assert!(seen > 50 && moved > 10, "{seen} {moved}");
+        // 꾸민 차도의 가장자리에 몇 cm로 걸린 자리는 두 방향의 표본 차이로 갈릴 수 있다.
+        assert!(wrong.len() * 50 <= seen, "{} of {seen}: {wrong:?}", wrong.len());
+    }
     /// The row of piers between the platforms of Seongsu and its junction stands under the same
     /// four roads as the first row of the junction, and at one place for the trains either way.
     #[test]
