@@ -426,7 +426,8 @@ impl Heights {
         let guarded = if slab_line(c) { SILL } else { 3. };
         // 어귀 앞 옹벽의 단면은 굴 위의 점을 낮추지 않는다. 낮추면 64 m 격자에서 어귀 바로 앞의 벽 뒤까지 함께 꺼진다(온양온천에서
         // 신창 쪽 3,142 m에서 6 m). 벽이 막 시작하는 곳은 단면의 간격보다 짧을 수 있어 앞뒤 단면도 본다. 트인 줄에는 벽이 없다.
-        let before_mouth = |d: f64| !WEB_LOOK && own_sides(c, d) != Some(Sides::Open) && [-24., 0., 24.].iter().any(|e| walled(d + e));
+        // 2호선 본선에서는 `clear_mouths`가 솟은 땅을 갓돌로 낮추지 않으므로 단면이 그대로 낮춘다. 두면 대림에서 4.8 m 솟는다(셈).
+        let before_mouth = |d: f64| !WEB_LOOK && !c.closed_circuit() && own_sides(c, d) != Some(Sides::Open) && [-24., 0., 24.].iter().any(|e| walled(d + e));
         let mut nearest: HashMap<(i32, i32), (f64, f64)> = HashMap::new();
         for d in upto(start, to, 24.).filter(|d| *d >= from) {
             if c.closed_circuit() && (d < 0. || d > c.length) || c.tunnel(d) && !walled(d) || past_bay(c, d) {
