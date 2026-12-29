@@ -192,6 +192,18 @@ fn the_mains_run_on_into_the_mapped_tracks_north_of_namyeong() {
                     let mut ends: Vec<[f64; 3]> = ends.map(|([a, b], y)| [(a - x) * dx + (b - z) * dz, (b - z) * dx - (a - x) * dz, y + 0.593 - rail]).collect();
                     ends.sort_by(|p, q| p[0].hypot(p[1] - 2. * side).total_cmp(&q[0].hypot(q[1] - 2. * side)));
                     failed.push(format!("{key} {dir} {side} [{x:.1}, {z:.1}] 방향 [{dx:.3}, {dz:.3}]: 턱 {step:.2} m, 가까운 끝 {:.2?}", &ends[..ends.len().min(5)]));
+                    // 그 둘레의 지도 조각과, 숨겼다면 그 까닭.
+                    let away = |d: &f64| (c.frame(*d).x - x).hypot(c.frame(*d).z - z);
+                    let near = (0..).map(|i| f64::from(i) * 10.).take_while(|d| *d < c.length).min_by(|p, q| away(p).total_cmp(&away(q))).unwrap();
+                    let cells = (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b)));
+                    for row in cells.filter_map(|cell| land.data.yards.get(&cell)).flatten() {
+                        let at = |a: f64, b: f64| [(a - x) * dx + (b - z) * dz, (b - z) * dx - (a - x) * dz];
+                        let [p, q] = [at(row[0], row[1]), at(row[2], row[3])];
+                        let (low, high) = (p[0].min(q[0]), p[0].max(q[0]));
+                        if low < 30. && high > -30. && p[1].abs().min(q[1].abs()) < 5. {
+                            println!("{key} {dir} 조각 {p:.1?}~{q:.1?}: {:?} {:?}", land.why_cut(&c, row[0], row[1], near), land.why_cut(&c, row[2], row[3], near));
+                        }
+                    }
                 }
             }
         }
