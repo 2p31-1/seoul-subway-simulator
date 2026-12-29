@@ -249,6 +249,10 @@ const SCISSORS: [([f64; 3], [usize; 2]); 3] = [
     ([200., 228., 257.], [0, 1]), // 625534088/089
     ([200., 228., 257.], [2, 3]), // 625534090/091
 ];
+/// 건대입구에서 성수로 드는 본선의 열차가 처음 만나는 건넘선의 끝. 역에서 동쪽으로 잰 거리다.
+pub fn east_entry(c: &Course) -> Option<f64> {
+    (c.line.code == "K2" && c.track.seongsu.is_some()).then(|| SCISSORS.iter().fold(0., |far, (at, _)| js::max(far, at[2])))
+}
 pub fn east_yard(c: &Course) -> Option<Junction> {
     let sources = c.track.seongsu.as_ref()?;
     let branch = c.line.code == "K2S";

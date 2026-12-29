@@ -460,7 +460,7 @@ fn station_pair(
     // A single road that ends just beyond the station behind is not one of this station.
     let approach = last.filter(|last| (last - end) * dir < 0. && js::abs(last - end) < js::abs(last - start)).map_or(end, |last| last - dir * 54.);
     // 2호선의 신호기도 분기기 안쪽에는 서지 않는다. 지하철의 규정은 찾지 못해 같은 거리를 쓴다(추정).
-    let approach = if guards || c.line.code == "K2" { home_signals::home(c, s, t, reverse, approach) } else { approach };
+    let approach = if guards || matches!(&*c.line.code, "K2" | "K2S") { home_signals::home(c, s, t, reverse, approach) } else { approach };
     let span = (approach - start) * dir;
     if span < 32. {
         return;
