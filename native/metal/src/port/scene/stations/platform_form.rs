@@ -3436,9 +3436,10 @@ pub fn form_dado(b: &Batch, form: &Form, a: f64, z: f64, x: f64, s: f64, f: f64,
 
 /// Usual balustrades of an escalator.
 pub const GREEN_SIDE: Side = Side::Tint(0x4f8f72);
-/// 계단 대신 놓인 이동계단의 옆판. 하남시청에서는 유리다(18783, 42814, 44441). 다른 역은 견주어 보지 않았다.
+/// 계단 대신 놓인 이동계단의 옆판. 하남시청(18783, 42814, 44441), 경찰병원(32076, 41438, 41439), 오금(41628, 46962)에서는
+/// 유리다. 가락시장(20115), 진접(29575, 31453), 별내별가람(32443)은 사진이 흐려 가리지 못했다.
 pub fn belt_side(line: &str, stop: &str) -> Side {
-    if !WEB_LOOK && (line, stop) == ("K5", "557") { Side::Glass(0xa3babc) } else { BRUSHED }
+    if !WEB_LOOK && matches!((line, stop), ("K3", "351" | "352") | ("K5", "557")) { Side::Glass(0xa3babc) } else { BRUSHED }
 }
 /// Lane of one escalator with its balustrades.
 pub const LIFT_WIDTH: f64 = 1.3;
@@ -4137,15 +4138,16 @@ mod lamp_tests {
 mod lift_tests {
     use super::*;
 
-    /// 계단 대신 이동계단이 놓인 역 가운데 하남시청만 옆판이 유리다(18783).
+    /// 계단 대신 이동계단이 놓인 역 가운데 사진으로 확인한 세 역만 옆판이 유리다(41438, 46962, 18783).
     #[test]
-    fn the_belts_of_hanam_city_hall_have_glass_sides() {
+    fn belts_have_glass_sides_where_photographs_show_them() {
         if WEB_LOOK {
             return;
         }
         let belts = FORMS.iter().filter(|(_, form)| matches!(form.flight_kind, Some(Flight::Lift | Flight::Pair)));
-        let glass: Vec<_> = belts.filter(|((line, stop), _)| matches!(belt_side(line, stop), Side::Glass(_))).map(|(key, _)| *key).collect();
-        assert_eq!(glass, [("K5", "557")]);
+        let mut glass: Vec<_> = belts.filter(|((line, stop), _)| matches!(belt_side(line, stop), Side::Glass(_))).map(|(key, _)| *key).collect();
+        glass.sort_unstable();
+        assert_eq!(glass, [("K3", "351"), ("K3", "352"), ("K5", "557")]);
     }
 
     /// 천장이 있는 7·8호선의 옆 승강장에서는 이동계단이 계단의 폭을 나눠 쓴다(station.rs의 `stair_width`).
