@@ -140,7 +140,8 @@ float stainCloud( vec2 p ) {
 #endif
 ";
 /// 색에 한 번만 곱한다. 투명도와 스스로 내는 빛은 그대로다. `groundWear`가 있으면 벽을 타고 흐른
-/// 자국을 더하고 그 자리를 덜 거칠게 한다. 자국의 무늬는 땅의 자리로만 정해 위아래로 이어진다.
+/// 자국을 더하고 그 자리를 덜 거칠게 한다. 자국의 무늬는 땅의 자리로만 정해 위아래로 이어지되,
+/// 짙기를 높이에 따라 바꿔 커튼 주름처럼 끝까지 곧게 이어지지 않게 한다.
 /// 자국 하나가 화소보다 작아지는 먼 벽과 비스듬한 벽에서는 떨리지 않게 넓은 얼룩만 남긴다.
 /// 0.35는 자국의 평균에 가까운 값이라, 자국이 있어도 벽 전체의 밝기는 거의 그대로다.
 const STAINED: &str = "float roughnessFactor = roughness;
@@ -162,6 +163,7 @@ const STAINED: &str = "float roughnessFactor = roughness;
 \t\t\tfloat wide = stainCloud( stained.xz / 2.3 + stained.y * vec2( 0.31, 0.22 ) + 7.3 );
 \t\t\tfloat trail = stainCloud( stained.xz / 0.37 + stained.y * 0.06 ) * fine.x;
 \t\t\tif ( fine.y > 0.0 ) trail += 0.7 * stainCloud( stained.xz / 0.11 + stained.y * 0.17 + 3.1 ) * fine.y;
+\t\t\ttrail *= 0.55 + 0.75 * stainCloud( stained.xz / 0.9 + stained.y * vec2( 0.95, -0.7 ) + 11.9 );
 \t\t\tfloat damp = smoothstep( -0.3, 0.6, 0.55 * wide + 0.55 * trail );
 \t\t\tdiffuseColor.rgb *= 1.0 + vec3( 0.90, 0.96, 1.0 ) * groundWear.x * ( 0.35 - damp ) * wall;
 \t\t\troughnessFactor -= groundWear.y * damp;
