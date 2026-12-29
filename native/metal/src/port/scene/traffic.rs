@@ -21,6 +21,8 @@ use crate::seoul::trunk::{beside_view, refuge};
 use crate::train::fleet::get_train_spec;
 
 mod following;
+#[cfg(test)]
+mod live_tests;
 pub use following::FreeDay;
 use following::{Observed, second_road};
 

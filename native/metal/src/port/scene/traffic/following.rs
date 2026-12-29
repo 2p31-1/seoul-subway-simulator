@@ -112,8 +112,13 @@ impl Traffic {
             };
             (number, t.reverse, t.at, t.speed, false)
         });
-        let intervals = self.trains.iter().filter(|t| t.dwell <= TURN).map(|t| (None, true, t.at, t.v, true));
+        let intervals = self.interval_runs().map(|(_, at, speed)| (None, true, at, speed, true));
         scheduled.chain(intervals)
+    }
+
+    /// Headway estimates kept by the live scene, without reassigning IDs at pause.
+    pub fn interval_runs(&self) -> impl Iterator<Item = (usize, f64, f64)> + '_ {
+        self.trains.iter().filter(|t| t.dwell <= TURN).map(|t| (t.id, t.at, t.v))
     }
 }
 

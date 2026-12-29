@@ -6,6 +6,8 @@ use crate::scene::{other_lines, traffic, wire_height::at_shoe};
 use crate::seoul::{seongsu::seongsu_bounds, service::{read_runs, runs_file}};
 use std::sync::Arc;
 
+mod yongsan;
+
 pub(super) struct Branch {
     course: Arc<Course>,
     stop: usize,
@@ -81,6 +83,7 @@ pub(super) fn open(c: &Course, net: &Network, read: impl Fn(&str) -> Option<Vec<
             });
         }
     }
+    roads.extend(yongsan::through(c, &read));
     (!roads.is_empty()).then_some(Across { roads })
 }
 
@@ -92,7 +95,8 @@ impl Branch {
     pub(super) fn pose(&self, shown: &mut Shown, host: &Platform, s: f64, v: f64, stands: Option<[f64; 2]>) {
         let c = &self.course;
         let st = &c.stations[self.stop];
-        let centre = c.shift(st.berth, s);
+        let through = c.line.code == "K1S" && st.stop.name == "용산";
+        let centre = if through { c.on_the_way(st.d + s, false) } else { c.shift(st.berth, s) };
         if (centre - st.d).abs() > self.extent + c.half_train {
             return;
         }
@@ -122,7 +126,7 @@ impl Branch {
             right: if side > 0. { door } else { 0. },
             station: host.index,
             standing: stands.is_some(),
-            limit: SPEED * 3.6,
+            limit: if through { c.limit(centre) } else { SPEED * 3.6 },
         };
     }
 }
@@ -149,7 +153,12 @@ mod tests {
                 let (plan, tracks) = departure(&db, host, from, dir, None, None);
                 let c = Course::new(&plan.line, dir, &tracks);
                 let mut across = Across::open(&c, &net, read).unwrap();
-                assert_eq!(across.roads.len(), count, "{host} {dir}");
+                // Separate, non-stopping surface express at Yongsan, checked in yongsan.rs.
+                assert_eq!(across.roads.len(), count + usize::from(host == "K1"), "{host} {dir}");
+                if host == "K1" {
+                    assert_eq!(across.roads[count].line.code, "K1S");
+                    assert_eq!(across.roads[count].station.stop.name, "용산");
+                }
                 for i in 0..count {
                     let st = across.roads[i].station.clone();
                     let key = across.roads[i].line.code.clone();

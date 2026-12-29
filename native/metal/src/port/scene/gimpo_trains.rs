@@ -28,6 +28,8 @@ const STAY: f64 = 30.;
 enum Visit {
     Stop([f64; 2]),
     Pass(f64),
+    /// The two adjoining scheduled segments on an independently known road.
+    Through { time: f64, speeds: [f64; 2] },
 }
 impl Visit {
     /// The call of a run at a station. A train that only passes has no arrival there.
@@ -50,6 +52,10 @@ impl Visit {
             (v * v / (2. * BRAKE) + SPEED * js::max(0., t - SPEED / BRAKE), v)
         };
         match self {
+            Self::Through { time: pass, speeds } => {
+                let v = speeds[usize::from(time >= pass)];
+                ((time - pass) * v, v, None)
+            }
             Self::Pass(t) => ((time - t) * SPEED, SPEED, None),
             Self::Stop([arr, _]) if time < arr => {
                 let (s, v) = away(arr - time);
