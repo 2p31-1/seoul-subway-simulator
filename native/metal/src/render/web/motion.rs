@@ -476,6 +476,7 @@ impl Tools {
         let layout = |groups: &[Option<&g::BindGroupLayout>]| {
             device.create_pipeline_layout(&g::PipelineLayoutDescriptor { label: Some("motion"), bind_group_layouts: groups, immediate_size: 0 })
         };
+        let alone = layout(&[Some(&scene)]);
         let few = layout(&[Some(&scene), Some(&mover)]);
         let many = layout(&[Some(&scene), Some(&mover), Some(&poses)]);
 
@@ -511,7 +512,7 @@ impl Tools {
             })
         };
         Self {
-            still: build("cover", "still", &few, &[], false),
+            still: build("cover", "still", &alone, &[], false),
             plain: build("plain", "moved", &few, &[corner(44, &position[..]), placed(&now[..]), placed(&old[..])], true),
             coach: build("plain", "moved", &few, &[corner(40, &position[..]), placed(&now[..]), placed(&old[..])], true),
             rail: build("rail", "moved", &few, &[corner(40, &sliding[..]), placed(&now[..]), placed(&old[..])], true),

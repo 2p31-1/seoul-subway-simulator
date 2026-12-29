@@ -62,6 +62,7 @@ fn clear_days_have_none_and_tunnels_nights_and_fog_do() {
     }
     for (what, intensity, thick) in [("터널", 73.7, 0.0045), ("맑은 밤", 40., 0.00104), ("안개 낀 낮", 4.47, 0.0102), ("비 오는 밤", 40., 0.00292)] {
         assert_eq!(visible(intensity, thick), 1., "{what}");
+        assert_eq!(drops(intensity, thick) > 1., what == "비 오는 밤", "{what}");
     }
 }
 

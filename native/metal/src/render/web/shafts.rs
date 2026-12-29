@@ -33,6 +33,16 @@ fn visible(intensity: f64, thick: f64) -> f64 {
     x * x * (3. - 2. * x)
 }
 
+/// 빗방울과 눈송이가 빛을 더 흩는 정도. 장면의 짙기는 먼 풍경이 흐려지는 정도라 가까운 빗속의 빛에는 모자란다.
+/// 굴의 등은 더 밝고(73.7) 낮의 등은 어두우며(4.47), 맑은 밤과 안개는 짙기가 이 사이에 들지 않는다. 값은 추정이다.
+fn drops(intensity: f64, thick: f64) -> f64 {
+    let step = |a: f64, b: f64, v: f64| {
+        let x = ((v - a) / (b - a)).clamp(0., 1.);
+        x * x * (3. - 2. * x)
+    };
+    1. + 7. * step(0.0014, 0.0026, thick) * (1. - step(0.004, 0.008, thick)) * step(10., 30., intensity) * (1. - step(45., 65., intensity))
+}
+
 /// 걷는 그림의 크기.
 fn reduced(size: [u32; 2]) -> [u32; 2] {
     size.map(|v| v.div_ceil(SMALL).max(1))
@@ -52,7 +62,7 @@ impl Beam {
         let s = l.shadow.as_ref()?;
         let thick = p.fog.as_ref()?.density;
         let bright = l.color.max_element();
-        let power = l.intensity * bright * visible(l.intensity, thick);
+        let power = l.intensity * bright * visible(l.intensity, thick) * drops(l.intensity, thick);
         if power <= 0. {
             return None;
         }
