@@ -460,8 +460,8 @@ fn chance(id: usize, station: usize, start: f64) -> f64 {
 
 impl Signals {
     /// None without a timetable or without other trains.
-    /// `wall` is the clock at the start in seconds, for a trip without one.
-    pub fn new(c: &Course, journey: &Journey, last: usize, at: f64, time: f64, wall: f64) -> Option<Self> {
+    /// `wall` is the clock at the start in seconds, for a trip without one. `v` is the speed of the player's train.
+    pub fn new(c: &Course, journey: &Journey, last: usize, [at, v]: [f64; 2], time: f64, wall: f64) -> Option<Self> {
         let guests = Guests::new(c, journey.service.as_deref(), wall);
         if journey.service.is_none() && guests.is_none() {
             return None;
@@ -515,6 +515,8 @@ impl Signals {
         out.part();
         // 경부 본선에서는 첫 화면부터 열차가 보인다. 다른 노선에서는 첫 걸음에 들어온다.
         if out.guests.as_ref().is_some_and(Guests::mains) {
+            // 달리는 중에 켜면 이미 설 수 없는 급행일 수 있다. 서 있는 것으로 보면 간선열차가 그 앞의 진로를 잡는다.
+            out.others[ME].v = v;
             out.lead_guests(c, true);
         }
         out.cab.head = out.plan.head(at + out.plan.half);

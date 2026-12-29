@@ -243,3 +243,31 @@ fn the_train_ahead_stays_when_the_trip_or_the_signals_begin_again() {
     }
     assert!(last.is_some());
 }
+
+/// 달리는 급행이 합류점에 다가가는 동안 신호를 켜도 눈앞의 신호가 갑자기 정지로 바뀌지 않는다. 전에는 급행을 서 있는 것으로 보아
+/// 202가 진로를 잡았고, 급행은 설 수 없는 정지 신호를 하나 지났다.
+#[test]
+fn signals_that_begin_under_way_let_the_express_stop() {
+    let mut s = express("K1904", -1., "안양");
+    let (mut next, mut tried) = (28006., 0);
+    while s.service_time() < 28036. {
+        s.step(0.1);
+        if s.service_time() < next {
+            continue;
+        }
+        next += 2.;
+        tried += 1;
+        assert!(s.speed > 10., "{:.0}초: 급행이 달리고 있지 않음", s.service_time());
+        let from = s.service_time();
+        let mut again = s.clone();
+        again.set_signals(false);
+        again.set_signals(true);
+        for _ in 0..1200 {
+            again.step(0.1);
+            let signals = again.signals.as_ref().unwrap();
+            assert_eq!(signals.cab.passed, 0, "{from:.0}초에 켬, {:.0}초: 정지 신호를 지남", again.service_time());
+            assert_eq!(signals.overlap_of(again.position), None, "{from:.0}초에 켬");
+        }
+    }
+    assert!(tried >= 14, "{tried}");
+}
