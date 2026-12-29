@@ -2,6 +2,7 @@
 //! as long as the trains need them. Some are drawn longer (`platform_reach`), and there a wall
 //! beside the track would stand on the slab: at Jungnang and Samdong, which have a platform on
 //! either side of all tracks, and by a hand's breadth at the halls of the EverLine.
+use super::guil::guil_limits;
 use super::turnout::platform_reach;
 use super::wayside::cross_section;
 use crate::course::{Course, Platform};
@@ -61,6 +62,10 @@ pub(super) fn off_platforms(c: &Course, mut runs: Vec<NoiseRun>) -> Vec<NoiseRun
     }
     for (side, open) in openings(c) {
         runs = without(runs, Some(*side), *open);
+    }
+    // 구일의 고가는 `guil_track`이 난간까지 모두 짓고 표의 벽은 세우지 않는다.
+    if let Some(guil) = guil_limits(c) {
+        runs = without(runs, None, [guil.a, guil.b]);
     }
     runs
 }
@@ -122,6 +127,26 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// 표의 벽은 구일의 고가에서 끊기고, 개봉 쪽에서는 고가의 끝까지 온다.
+    #[test]
+    fn walls_stop_at_the_viaduct_of_guil() {
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1.0_f64, -1.0_f64] {
+            let start = if dir > 0.0_f64 { 0 } else { data.route("K1").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "K1", start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let guil = guil_limits(&c).unwrap();
+            let runs = route_barriers(&c);
+            let on: Vec<_> = runs.iter().filter(|r| r.last > guil.a + 0.01_f64 && r.first < guil.b - 0.01_f64).map(|r| (r.style, r.first, r.last)).collect();
+            assert!(on.is_empty(), "{dir:+}: {:.1}..{:.1}, {on:?}", guil.a, guil.b);
+            let up_to = |r: &NoiseRun| (if dir > 0.0_f64 { r.first - guil.b } else { guil.a - r.last }).abs() < 0.01_f64;
+            assert!(runs.iter().any(up_to), "{dir:+}: 개봉 쪽의 벽이 고가까지 오지 않음");
+        }
     }
 
     /// The wall at Wolgye leaves the doorway of exit 3 open and goes on at either side of it.

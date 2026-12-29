@@ -2034,8 +2034,8 @@ mod tests {
             let p = c.frame(st.d);
             let past = (x - p.x) * p.dx + (z - p.z) * p.dz;
             assert!(past.abs() < 6., "{dir}: {past:.1} m from the middle");
-            // 짧은 쪽인 8번 승강장(197 m, OSM 624352475)에도 열 량이 다 들어온다.
-            assert!(past.abs() + c.half_train <= 98.5, "{dir}: {past:.1} + {} m past the platform", c.half_train);
+            // 짧은 쪽인 8번 승강장은 197 m라 200 m인 열 량의 차체는 다 들 수 없다. 모든 문이 그 안에서 열리는지는
+            // `every_door_of_line_one_opens_within_the_platform`이 잰다.
         }
     }
     /// The Gyeongin expresses have platforms 1 and 2 at Daebang and Singil, the locals 3 and 4.

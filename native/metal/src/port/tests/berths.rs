@@ -6,6 +6,7 @@ use seoul_port::model::Model;
 use seoul_port::scene::gates::Sliding;
 use seoul_port::scene::lane_station::{calls, on_map};
 use seoul_port::scene::station::Station;
+use seoul_port::scene::turnout::platform_end;
 use seoul_port::seoul::network::{Database, departure, seoul_network};
 use seoul_port::seoul::service::{Booking, Call, corridor, read_runs, runs_file};
 use seoul_port::seoul::trunk::on_trunk;
@@ -221,6 +222,69 @@ fn the_doors_of_a_train_on_another_road_are_at_its_own_screens() {
         }
     }
     for at in [("K1", "신도림"), ("K1", "구로"), ("K1S", "구로")] {
+        assert!(seen.contains(&(at.0, at.1.to_string())), "{at:?}를 보지 않음");
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// 1호선 계통의 열차가 서는 모든 역에서 모든 문이 승강장의 두 끝 안에서 열린다. 문은 폭까지 잰다. 옆 선로에 서는
+/// 열차는 그려진 승강장의 선로로 옮겨 잰다. 굽은 역에서는 그 자리가 몇 m까지 밀린다(아산).
+#[test]
+fn every_door_of_line_one_opens_within_the_platform() {
+    /// 짧은 쪽인 천안 8번 승강장(197 m, OSM 624352475)의 절반과 두 승강장의 가운데.
+    const CHEONAN: (f64, [f64; 2]) = (98.5, [14891.9, 83867.1]);
+    let db = database();
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data");
+    let (mut seen, mut wrong) = (HashSet::new(), vec![]);
+    for key in ["K1", "K1S", "K1D", "K1G"] {
+        let runs = read_runs(&std::fs::read(format!("{root}/{}", runs_file(key, 0.))).unwrap(), key).unwrap();
+        for dir in [1., -1.] {
+            let mut trains = vec![("모든 역".to_string(), course(&db, key, dir))];
+            // 종류마다 가장 많은 역에 서는 열차. 급행은 다른 선로에 선다.
+            let mut longest: BTreeMap<&str, _> = BTreeMap::new();
+            for run in runs.iter().filter(|r| r.dir == dir && r.key == corridor(key) && r.calls.len() > 1) {
+                let best = longest.entry(run.type_.as_str()).or_insert(run);
+                if run.calls.len() > best.calls.len() {
+                    *best = run;
+                }
+            }
+            for (kind, run) in longest {
+                let booking = Booking { run: run.clone(), day: 0., at: 0, runs: runs.clone() };
+                let (plan, tracks) = departure(&db, key, run.calls[0].station as usize, dir, Some(&booking), None);
+                trains.push((kind.to_string(), Arc::new(Course::new(&plan.line, dir, &tracks))));
+            }
+            for (kind, c) in trains {
+                for st in c.stations.iter().filter(|s| !s.absent && calls(&c, s)) {
+                    let name = format!("{key} {dir:+} {kind} {}", st.stop.name);
+                    let (home, there) = on_map(&c, st).map_or_else(|| (c.clone(), st.clone()), |s| (s.home.course.clone(), s.st));
+                    let [a, z] = [-1., 1.].map(|side| platform_end(&home, &there, side));
+                    let half = c.line.train.door_width / 2.;
+                    let mut room = f64::INFINITY;
+                    for p in doors(&c, st) {
+                        let mut d = there.d;
+                        for _ in 0..12 {
+                            let q = home.frame(d);
+                            d += (p[0] - q.x) * q.dx + (p[1] - q.z) * q.dz;
+                        }
+                        room = room.min(d - half - a).min(z - d - half);
+                    }
+                    if st.stop.code == "P169" {
+                        // 그린 승강장은 실제보다 길다. 실제 길이에도 견준다.
+                        let (reach, [x, y]) = CHEONAN;
+                        for p in doors(&c, st) {
+                            room = room.min(reach - half - ((p[0] - x) * p[2] + (p[1] - y) * p[3]).abs());
+                        }
+                    }
+                    println!("{name}: 끝 문에서 승강장의 끝까지 {room:.2} m");
+                    seen.insert((key, st.stop.name.clone()));
+                    if room < 0. {
+                        wrong.push(format!("{name}: {:.2} m 밖", -room));
+                    }
+                }
+            }
+        }
+    }
+    for at in [("K1", "구로"), ("K1S", "천안"), ("K1S", "아산"), ("K1G", "영등포")] {
         assert!(seen.contains(&(at.0, at.1.to_string())), "{at:?}를 보지 않음");
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
