@@ -274,8 +274,10 @@ const STABLING: [Pair; 3] = [[-8699., 8150.2], [-8699.1, 8181.1], [-8700.8, 8237
 const LANDING: f64 = 1277.;
 /// 삼각선이 급행에서 갈라지는 첫 두 칸(OSM 311725616)의 마디. `ATLAS`와 같은 좌표다. 첫 마디는 급행(311725619)의 마디이기도 하다.
 const START: [Pair; 3] = [[926.86, 154.48], [871.84, 130.61], [844.39, 117.88]];
-/// 고가가 시작하는 곳(OSM 187632629의 첫 마디)을 `LANDING`처럼 적은 것. 그 앞의 두 칸에는 지도에 다리 표시가 없다.
-const LIFT: f64 = 399.;
+/// 고가가 시작하는 곳(OSM 187632629의 첫 마디)을 `LANDING`처럼 적은 것. 그 앞의 두 칸에는 지도에 다리 표시가 없다. 그 마디는
+/// 405.5 m와 409.8 m 사이에 있다. 399로 두었을 때 상판이 두 칸 더 놓인 것과 칸의 길이(4.32 m, 4.38 m)로 셈한 범위이고, 이 값은
+/// 그 안의 어디라도 앞뒤 칸의 가운데 사이에 든다. 시험 `the_triangle_has_a_deck_all_the_way`가 칸마다 본다.
+const LIFT: f64 = 407.66;
 type Pair = [f64; 2];
 const DEPOT_END: f64 = 740.;
 /// Where the two depot roads run into the mapped tracks of the yard:
@@ -1728,7 +1730,12 @@ mod tests {
             let plan = layout(&c, &j);
             let nodes = &plan.roads.iter().find(|r| r.id == LEG_ID).unwrap().nodes;
             let [toe, arc] = leg_toe(&c).unwrap();
-            assert!((970. ..985.).contains(&toe) && (25. ..37.).contains(&arc), "{name}: {toe:.1} {arc:.1}");
+            // 거리는 굽이의 안쪽인 완행 하행을 따라 잰다. 거기서 셈한 첨단은 965 m쯤이다(급행을 따라 재면 978 m).
+            assert!((957.5..972.5).contains(&toe) && (25. ..37.).contains(&arc), "{name}: {toe:.1} {arc:.1}");
+            // 호는 지도에서 급행과 만나는 마디를 가운데에 둔다. 그 마디는 급행의 가운데에서 8 cm 벗어나 1 m쯤 어긋난다.
+            let bend = world(START[0]);
+            let before = js::hypot(&[nodes[0].p.x - bend.x, nodes[0].p.z - bend.z]);
+            assert!(js::abs(before - arc / 2.) < 2., "{name}: 첨단 {toe:.1} m, 호 {arc:.1} m, 마디까지 {before:.1} m");
             assert!(nodes[0].p.distance_to(on_shared_map(&c, 7., toe).unwrap()) < 0.01, "{name}");
             for w in nodes.windows(2).take(30) {
                 let normal = *v3(w[0].p.z - w[1].p.z, 0., w[1].p.x - w[0].p.x).normalize();
