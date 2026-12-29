@@ -630,9 +630,15 @@ pub fn replace(
 }
 
 pub fn sampler(device: &g::Device, t: &Look) -> g::Sampler {
+    sharper(device, t, 0.)
+}
+
+/// `bias`만큼 치우친 밉을 읽는다. 밉이 없는 그림에는 듣지 않는다.
+pub fn sharper(device: &g::Device, t: &Look, bias: f32) -> g::Sampler {
     let linear = g::FilterMode::Linear;
     let smooth = t.mip == Some(g::MipmapFilterMode::Linear) && t.min == linear && t.mag == linear;
-    device.create_sampler(&g::SamplerDescriptor {
+    let bias = if t.mip.is_some() { bias } else { 0. };
+    super::bias::with(bias, || device.create_sampler(&g::SamplerDescriptor {
         address_mode_u: t.wrap[0],
         address_mode_v: t.wrap[1],
         mag_filter: t.mag,
@@ -641,7 +647,7 @@ pub fn sampler(device: &g::Device, t: &Look) -> g::Sampler {
         lod_max_clamp: if t.mip.is_some() { 32. } else { 0. },
         anisotropy_clamp: if smooth { t.anisotropy.clamp(1, 16) } else { 1 },
         ..Default::default()
-    })
+    }))
 }
 
 /// 모프 대상과 가중치처럼 셰이더가 `texelFetch`로만 읽는 실수 자료.

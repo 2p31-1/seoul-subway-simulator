@@ -2251,9 +2251,10 @@ impl Renderer {
         Some(nudged(&p.camera.projection, back, film.size))
     }
 
-    /// 비와 눈, 창의 물방울. 빠르게 움직이지만 깊이도 벡터도 남기지 않아, 앞 장들과 섞으면 지워진다.
+    /// 비와 눈, 창의 물방울. 빠르게 움직이지만 깊이도 벡터도 남기지 않아, 앞 장들과 섞으면 지워진다. 먼지는 끌린다.
+    /// HDR에서는 빛나는 것의 표시를 늘리기 전의 그림에서 읽으므로, 먼지 뒤의 등이 비치지 않게 먼지를 거기 둔다.
     fn falls(&self, material: u32) -> bool {
-        self.materials.get(&material).is_some_and(|m| matches!(m.key.as_str(), "shader:weather-field" | "shader:weather-beads"))
+        self.materials.get(&material).is_some_and(|m| m.airy && self.peak.is_none() || matches!(m.key.as_str(), "shader:weather-field" | "shader:weather-beads"))
     }
 
     /// 움직임 흐림에서 붙잡아 둘 글자판이나 신호기면 그 표시를 그릴 자료.
@@ -2916,6 +2917,7 @@ impl Renderer {
         if follows != self.moves.is_some() {
             self.moves = follows.then(Moves::default);
         }
+        self.sharpen();
         self.sync_surfaces();
         self.receive_photos(false);
         self.pack_next();

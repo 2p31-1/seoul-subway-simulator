@@ -72,7 +72,7 @@ fn effect_materials(kit: &Surfaces) -> [Mat; BANDS] {
         let map = Arc::new(canvas_map(128., 128., draw_cloud));
         for i in 0..BANDS {
             let opacity = 0.8 * js::pow((i as f64 + 1.) / BANDS as f64, 1.35);
-            let dust = Material { map: Some(map.clone()), transparent: true, depth_write: false, opacity, ..Material::basic() };
+            let dust = Material { map: Some(map.clone()), transparent: true, depth_write: false, opacity, airy: true, ..Material::basic() };
             kit.set(&name(i), dust);
         }
     }
@@ -396,6 +396,20 @@ mod tests {
         fn set_instance_count(&mut self, _: ModelId, _: usize, _: usize) {}
         fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
         fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
+    }
+
+    /// The renderer takes the dust out of the list and draws it last, so nothing may come after it.
+    #[test]
+    fn only_the_dust_is_airy_and_it_comes_last() {
+        let kit = Surfaces::open();
+        let model = WreckEffects::model(&kit);
+        assert_eq!(model.draws.len(), DUST_DRAW + BANDS);
+        let last = model.draws.iter().map(|d| d.order).fold(0., f64::max);
+        for (i, d) in model.draws.iter().enumerate() {
+            let m = kit.material(d.material);
+            assert_eq!(m.airy, i >= DUST_DRAW, "{i}");
+            assert!(!m.airy || m.transparent && !m.depth_write && d.order == last, "{i}");
+        }
     }
 
     #[test]

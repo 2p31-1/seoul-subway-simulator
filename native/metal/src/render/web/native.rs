@@ -4,6 +4,7 @@
 //! 모델 하나의 정점, 인덱스, 인스턴스는 버퍼 세 개에 이어 붙인다. 그리기마다 버퍼를 바꿔 걸지
 //! 않고, 모델을 지우면 버퍼도 함께 사라진다.
 use super::{
+    bias,
     frame::{PANORAMAS, RESERVED},
     gpu::Map,
     material::{Material, kind_name, program_key},
@@ -170,6 +171,8 @@ pub struct Native {
     programs: HashMap<(String, String), (u32, Defines)>,
     /// 화질 낮음. [`DETAILED`]의 줄눈 맵을 빼고 전처럼 그린다.
     plain: bool,
+    /// 지금 재질의 그림을 읽는 밉의 치우침. 늘리지 않으면 0이다.
+    bias: f32,
 }
 
 /// 줄눈과 홈을 노멀맵과 거칠기 맵으로도 나타낸 재질.
@@ -462,7 +465,7 @@ impl Renderer {
         let m = t.matrix().elements;
         let loaded = Texture {
             view: view.unwrap_or_else(|| self.blank_view()),
-            sampler: texture::sampler(&self.gpu.device, &look),
+            sampler: texture::sharper(&self.gpu.device, &look, self.native.bias),
             channel: t.channel as u8,
             matrix: m,
         };
@@ -474,6 +477,24 @@ impl Renderer {
         let record = Loaded { id, users: 1, look, picture: key, target };
         self.native.textures.insert(t.id, record);
         id
+    }
+
+    /// 작게 그려 MetalFX로 늘리는 동안 재질의 그림을 그만큼 또렷한 밉에서 읽는다. 배율이 바뀐 장에만 샘플러를
+    /// 새로 만들고, 셰이더는 그대로 쓴다.
+    pub(super) fn sharpen(&mut self) {
+        let grown = self.film.as_ref().filter(|f| f.scaler.is_some() || f.gather.is_some());
+        let bias = grown.filter(|_| bias::able()).map_or(0., |f| bias::of(f.size, f.shown));
+        if std::mem::replace(&mut self.native.bias, bias) == bias {
+            return;
+        }
+        let mut users = vec![];
+        for t in self.native.textures.values().filter(|t| t.look.mip.is_some()) {
+            if let Some(shown) = self.textures.get_mut(&t.id) {
+                shown.sampler = texture::sharper(&self.gpu.device, &t.look, bias);
+                users.push(t.id);
+            }
+        }
+        self.rebind(&users);
     }
 
     fn upload_native(&mut self, key: &(Source, [bool; 4]), image: &port::Image, look: &Look) -> g::Texture {
