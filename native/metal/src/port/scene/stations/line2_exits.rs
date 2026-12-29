@@ -707,6 +707,7 @@ fn fence(way: &Way, from: [f64; 3], to: [f64; 3]) {
 mod tests {
     use super::*;
     use crate::scene::clearance::Clearance;
+    use crate::scene::land::Surface;
     use crate::scene::rail_ground::rail_pier_site;
     use crate::scene::seoul_land::{LandData, SeoulLand, rail_pier_clear};
     use crate::scene::way::gap_at;
@@ -740,6 +741,72 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{wrong:?}");
+    }
+    /// 네거리의 보도에서 건대입구 2번 출구 앞까지 한 걸음보다 높은 턱이 없고, 둘레의 큰길이 땅에 묻히지 않는다.
+    #[test]
+    fn the_pavement_at_konkuk_meets_the_forecourt() {
+        /// 사람이 한 번에 오르내리는 높이(person.rs의 `STRIDE`).
+        const STRIDE: f64 = 0.6;
+        /// 큰길이 깎기 전의 땅보다 낮아도 되는 깊이와, 네거리에서 살피는 거리.
+        const BURIED: f64 = 0.5;
+        const AROUND: f64 = 448.;
+        let maps = LandData::load().unwrap();
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1., -1.] {
+            let start = if dir > 0. { 0 } else { db.route("K2").stops.len() - 1 };
+            let (plan, tracks) = departure(&db, "K2", start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let land = SeoulLand::new(&c, &maps, &Arc::new(Clearance::new(&c)));
+            // 출구의 가운데와 방향(house_doors_metro.rs의 표).
+            let ([x, z], (s, k)) = ([8167.75, 2869.14], (-1.9706f64).sin_cos());
+            let at = |u: f64, v: f64| [x + k * u + s * v, z - s * u + k * v];
+            let door = at(0., -4.75);
+            let foot = land.ground(door[0], door[1]);
+            let (mut seen, mut high) = (0, vec![]);
+            for (u, v) in (-8..=12).flat_map(|u| (-32..=0).map(move |v| (f64::from(u) / 2., f64::from(v) / 2.))) {
+                let [x, z] = at(u, v);
+                let top = land.pavement(x, z);
+                if top.is_finite() {
+                    seen += 1;
+                    if (top - foot).abs() > STRIDE {
+                        high.push(format!("({u}, {v}) {:+.2}", top - foot));
+                    }
+                }
+            }
+            assert!(seen > 20 && high.is_empty(), "{dir}: 보도 {seen}곳, 문 앞 {foot:.2} m에서 {high:?}");
+            // 0.5 m 옆의 보도나 땅과의 턱.
+            let top = |u: i32, v: i32| {
+                let [x, z] = at(f64::from(u) / 2., f64::from(v) / 2.);
+                let walk = land.pavement(x, z);
+                (js::max(walk, land.ground(x, z)), walk.is_finite())
+            };
+            let mut steps = vec![];
+            for (u, v) in (-8..=12).flat_map(|u| (-32..=0).map(move |v| (u, v))) {
+                let (y, paved) = top(u, v);
+                for (p, q) in [(u + 1, v), (u, v + 1)] {
+                    let (o, other) = top(p, q);
+                    if (paved || other) && (y - o).abs() > STRIDE {
+                        steps.push(format!("({}, {}) {:.2}", f64::from(u) / 2., f64::from(v) / 2., (y - o).abs()));
+                    }
+                }
+            }
+            assert!(steps.is_empty(), "{dir}: 보도의 턱 {steps:?}");
+            let mut buried = vec![];
+            for id in (30..=34).flat_map(|i| (9..=13).map(move |j| (i, j))).flat_map(|cell| land.roads.corrected(cell)) {
+                let r = &land.roads[id];
+                if r.width < 6. || r.bridge || r.is_campus() || land.grade.trenches.contains_key(&id) {
+                    continue;
+                }
+                let g = land.grade.profile(id);
+                for (x, z, y) in [(r.x, r.z, g.a), (r.u, r.v, g.b)] {
+                    let under = (land.grade.ground)(x, z) - y;
+                    if (x - 8189.5).hypot(z - 2894.6) < AROUND && under > BURIED {
+                        buried.push(format!("({x}, {z}) {under:.2}"));
+                    }
+                }
+            }
+            assert!(buried.is_empty(), "{dir}: 묻힌 길 {buried:?}");
+        }
     }
     /// 교각은 어느 격자에서 시작하든 계단을 뚫지 않고, 계단 곁에서도 고가를 받친다.
     #[test]

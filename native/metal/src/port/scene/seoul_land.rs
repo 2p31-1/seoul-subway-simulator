@@ -296,6 +296,7 @@ impl Heights {
         }
         out.level_yeongdeungpo(c);
         out.level_anyang(c);
+        out.level_konkuk(c);
         // The local DEM includes the bridge deck and surrounding ramps.
         // Lower the bed under the narrow Anyangcheon channel at Guil only.
         if &*c.line.code == "K1" {
@@ -910,6 +911,26 @@ impl Heights {
                 let beside = project(c, x, z).is_some();
                 let (level, top) = (self.level(i, j), LEVEL + 0.02 * js::max(0., away - 64.));
                 if level > top && away < 448. && !beside {
+                    self.cut.insert((i, j), mix(top, level, smoothstep(256., 448., away)));
+                }
+            }
+        }
+    }
+    /// 거친 높이 자료는 2호선 건대입구의 동쪽 네거리를 약 21 m, 그 남쪽을 32 m로 재지만, 서울교통공사가 공표한 땅은 2호선
+    /// 역이 11.14 m, 7호선 역이 13.4 m다. 고가 밑만 공표 높이로 파여 130 m 밖까지 17%의 비탈이 생겼고, 7%로밖에
+    /// 내려오지 못한 능동로가 네거리에서 땅보다 3 m 높았다. 네거리 둘레를 공표 높이로 고르고 멀어지며 되돌린다. 2%의
+    /// 오르막과 반지름은 안양처럼 잡은 어림이다. 높이는 올리지 않는다.
+    fn level_konkuk(&mut self, c: &Course) {
+        const CROSSROADS: [f64; 2] = [8189.5, 2894.6];
+        const LEVEL: f64 = 11.14;
+        if WEB_LOOK || c.line.code != "K2" {
+            return;
+        }
+        for i in 120..=135 {
+            for j in 38..=53 {
+                let away = js::hypot(&[i as f64 * 64. - CROSSROADS[0], j as f64 * 64. - CROSSROADS[1]]);
+                let (level, top) = (self.level(i, j), LEVEL + 0.02 * js::max(0., away - 64.));
+                if level > top && away < 448. {
                     self.cut.insert((i, j), mix(top, level, smoothstep(256., 448., away)));
                 }
             }
