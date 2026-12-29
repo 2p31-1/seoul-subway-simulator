@@ -1202,6 +1202,27 @@ fn the_sidings_between_the_roads_run_onto_one() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 동두천 남쪽에서 한 분기기로 모이는 두 측선이 모두 본선까지 이어진다. 두 이음은 본선 쪽 끝과 마디의 수가 같아, 하나를 다른 하나로 알고
+/// 버리면 그 측선의 끝 13~15 m가 빈다. 자리는 이음이 측선에서 시작하는 지도의 마디다.
+#[test]
+fn both_sidings_from_the_switch_at_dongducheon_are_joined() {
+    use seoul_port::scene::yard_joins::joins_between;
+    const ENDS: [(&str, [f64; 2]); 2] = [("471514888", [6740.8, -40437.2]), ("471514890", [6742., -40439.9])];
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, land) = land("K1", dir);
+        let near = c.stations.iter().find(|s| s.stop.code == "101").unwrap().d;
+        for (name, [x, z]) in ENDS {
+            let (d, q) = cross_section(&c, x, z, near);
+            let ends = |p: &[f64; 2]| (p[0] - d).abs() < 0.3 && (p[1] - q).abs() < 0.3;
+            if !joins_between(&c, d - 0.5, d + 0.5).iter().any(|j| j.merges && (ends(&j.points[0]) || ends(&j.points[j.points.len() - 1]))) {
+                failed.push(format!("{dir:+} {name}: 이음이 없다 {:?}", land.why_cut(&c, x, z, near)));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
 /// 지도의 조각이 장면이 그리는 대피선이나 바깥 본선 위에 한 번 더 놓이지 않는다. 두 선형은 1 m쯤
 /// 어긋나므로 겹치면 레일이 두 벌로 보인다.
 #[test]

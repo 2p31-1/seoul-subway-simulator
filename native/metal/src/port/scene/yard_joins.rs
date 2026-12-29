@@ -649,9 +649,13 @@ fn joins_on(home: &Course, c: &Course, a: f64, z: f64) -> Vec<Join> {
                 seen.push(id);
                 let list = tiles.at(&land, id, || find(c, i, j, closest(c, i, j, id.3)));
                 for join in list.iter() {
+                    /// 두 타일에서 저마다 찾은 같은 이음의 마디가 어긋날 수 있는 거리보다 넉넉하고, 갈라진 두 측선의 끝보다는 가깝다.
+                    const SAME: f64 = 0.5;
                     let [from, to] = span(join);
+                    // 한 분기기로 모이는 두 측선의 이음은 본선 쪽 끝도 마디의 수도 같을 수 있다(동두천 OSM 471514888, 471514890).
+                    let nodes = |o: &Join| o.points.iter().zip(&join.points).all(|(p, q)| js::abs(p[0] - q[0]) < SAME && js::abs(p[1] - q[1]) < SAME);
                     let same = |o: &Join| {
-                        (o.points[0][0] - from).abs() < 0.01 && o.side == join.side && o.points.len() == join.points.len()
+                        (o.points[0][0] - from).abs() < 0.01 && o.side == join.side && o.points.len() == join.points.len() && (WEB_LOOK || nodes(o))
                     };
                     if from < z && to > a && !out.iter().any(same) {
                         out.push(join.clone());
@@ -1177,6 +1181,37 @@ mod tests {
         assert_eq!(found(), [37.], "앞 장면의 이음이 남았다");
         assert_eq!(second.load(Ordering::Relaxed), asked);
         assert!(around(37.) && !around(31.));
+    }
+    /// 한 분기기로 모이는 두 측선의 이음은 마디의 수가 같아도 둘 다 남고, 여러 타일에서 찾은 같은 이음은 하나만 남는다.
+    #[test]
+    fn two_sidings_from_one_switch_are_both_kept() {
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = make_departure(&data, "K1S", 0, 1., None, None, true);
+        let c = Course::new(&plan.line, 1., &tracks);
+        let at = c.stations.iter().find(|s| s.stop.name == "오산").unwrap().d + 1500.;
+        let find = move |_: &Course, _: i32, _: i32, _: f64| {
+            let to = |end: [f64; 2]| Join { points: vec![[at - 40., 34.], [at, 38.], end], rise: [0.; 2], side: 1., between: false, merges: true, meets: [false, true], wired: true, decks: vec![] };
+            vec![to([at + 14., 39.4]), to([at + 15., 41.])]
+        };
+        set_verge_land(&c, VergeLand {
+            planting_clear: Box::new(|_, _, _| true),
+            ground: None,
+            rail_pier_clear: None,
+            under: None,
+            water: None,
+            roof_at: None,
+            street: None,
+            yard: None,
+            joins: Some(Box::new(find)),
+            bores: None,
+        });
+        let mut ends: Vec<f64> = joins_between(&c, at - 1., at + 1.).iter().map(|j| j.points[2][0] - at).collect();
+        ends.sort_by(f64::total_cmp);
+        assert_eq!(ends.len(), 2, "{ends:?}");
+        assert!(js::abs(ends[0] - 14.) < 1e-6 && js::abs(ends[1] - 15.) < 1e-6, "{ends:?}");
     }
 
     /// 본선보다 2 m 낮은 이음의 옆에서도 기둥은 비켜 서고, 그 이음에 전선을 매달지는 않는다. 5 m 넘게 밑을 지나는 것은 비키지 않는다.
