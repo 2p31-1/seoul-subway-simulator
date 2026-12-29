@@ -1321,6 +1321,7 @@ mod tests {
     fn both_faces_of_the_island_at_sangbong_have_a_track() {
         use crate::course::Course;
         use crate::scene::clearance::Clearance;
+        use crate::scene::other_lines::{axis, other_roads, rise};
         use crate::scene::seoul_land::{LandData, SeoulLand};
         use crate::seoul::network::{Database, departure};
         use std::sync::Arc;
@@ -1330,6 +1331,7 @@ mod tests {
         let data = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let maps = LandData::load().unwrap();
         let i = &SANGBONG[0];
+        let [mx, mz] = i.map(0., 170.);
         let mut bare = vec![];
         for line in ["Kc", "Kf"] {
             for dir in [1.0_f64, -1.0_f64] {
@@ -1337,12 +1339,31 @@ mod tests {
                 let (plan, tracks) = departure(&data, line, start, dir, None, None);
                 let c = Arc::new(Course::new(&plan.line, dir, &tracks));
                 let land = SeoulLand::new(&c, &maps, &Arc::new(Clearance::new(&c)));
+                // 3번 승강장의 대피선은 지도의 조각 대신 옆 선로의 표로 그린다.
+                let mut drawn: Vec<[[f64; 3]; 2]> = vec![];
+                for (k, [a, z]) in other_roads(&c) {
+                    let points: Vec<[f64; 3]> = js::through(a, z, 3.)
+                        .map(|d| {
+                            let p = c.place(d, axis(&c, k, d) * c.layout_sign(d), rise(&c, k, d));
+                            [p.x, p.y, p.z]
+                        })
+                        .collect();
+                    let near = |w: &&[[f64; 3]]| js::hypot(&[w[0][0] - mx, w[0][2] - mz]) < 400.;
+                    drawn.extend(points.windows(2).filter(near).map(|w| [w[0], w[1]]));
+                }
+                let beside = |x: f64, z: f64, rail: f64| {
+                    drawn.iter().any(|[[a, y, b], [u, h, v]]| {
+                        let (dx, dz) = (u - a, v - b);
+                        let t = (((x - a) * dx + (z - b) * dz) / js::or(dx * dx + dz * dz, 1.)).clamp(0., 1.);
+                        js::hypot(&[a + t * dx - x, b + t * dz - z]) < 0.8 && js::abs(y + (h - y) * t - rail) < 0.7
+                    })
+                };
                 for s in js::upto(5., 335., 5.) {
                     let [l, r] = i.edges(s);
                     for (face, x) in [("북쪽", l - RIM), ("남쪽", r + RIM)] {
                         let [x, z] = i.map(x, s);
                         let rail = land.envelope.adjacent(x, z).height;
-                        if !land.siding_drawn([x, z], [rail - 0.7, rail + 0.7], 0.8) {
+                        if !land.siding_drawn([x, z], [rail - 0.7, rail + 0.7], 0.8) && !beside(x, z, rail) {
                             bare.push(format!("{line} {dir:+} {face} {s:.0} m"));
                         }
                     }

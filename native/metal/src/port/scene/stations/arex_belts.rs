@@ -425,12 +425,21 @@ mod tests {
                 }
                 // The platform of the train is on the left in layout coordinates.
                 assert_eq!(st.side, -1.0_f64, "{code} {dir}");
-                let holes = stair_holes(&c, st, gap_at(&c, st.d));
-                let half = gap_at(&c, st.d) / 2.0_f64;
-                for [l, r] in &holes {
-                    let (near, far) = (l.abs().min(r.abs()) - half - st.edge, l.abs().max(r.abs()) - half - st.edge);
-                    assert!(near > 1.1_f64, "{code} {dir} {near}");
-                    assert!(far < st.width.unwrap() - 0.3_f64, "{code} {dir} {far}");
+                // 구멍은 바깥 두 선로의 가운데에서 잰다. 검암은 섬이 정차 선로와 바깥 본선 사이에 있다.
+                let gap = gap_at(&c, st.d);
+                let inner = st.siding.as_deref() == Some("inner");
+                let across = if inner { gap - 2.0_f64 * crate::scene::way::siding_at(&c, st.d) } else { gap };
+                let holes = stair_holes(&c, st, across);
+                let decks = platforms(&c, st);
+                assert!(holes.len() == 2 && decks.len() == 2, "{code} {dir} {holes:?} {decks:?}");
+                for (k, ([l, r], [left, right])) in holes.iter().zip(&decks).enumerate() {
+                    let ends = [l + gap / 2.0_f64 - left, right - r - gap / 2.0_f64];
+                    // 섬은 두 가장자리에 모두 선로가 있고, 그 밖의 승강장은 선로 쪽의 반대편이 벽이다.
+                    let wall = if st.siding.is_some() { None } else { Some(k) };
+                    for (side, room) in ends.into_iter().enumerate() {
+                        let least = if wall == Some(side) { 0.3_f64 } else { 1.1_f64 };
+                        assert!(room > least, "{code} {dir} {k} {side} {room}");
+                    }
                 }
                 // Mirrored for the other direction.
                 let own = if dir > 0.0_f64 { holes[1] } else { [-holes[0][1], -holes[0][0]] };
