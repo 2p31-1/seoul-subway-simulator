@@ -735,8 +735,9 @@ pub fn running_rail(b: &Batch, a: f64, z: f64, x: f64, x0: Axis, korean: bool, b
     }
 }
 /// `running_rail`과 같지만 비스듬히 엇갈리는 선로에서도 궤간을 지킨다. 침목은 `askew::sleeper`로 놓는다.
-fn leaning_rail(b: &Batch, a: f64, z: f64, x: f64, x0: Axis) {
-    if askew::squeezed(b, x0, a, z) {
+/// `unlisted`는 옮기는 목록에 없는 본선이다(`mains_unlisted`).
+fn leaning_rail(b: &Batch, a: f64, z: f64, x: f64, x0: Axis, unlisted: bool) {
+    if askew::squeezed(b, x0, a, z, unlisted) {
         let shift = |d: f64| askew::rail(b, x0, a, z, d, x)[0];
         let stretch = |d: f64| askew::rail(b, x0, a, z, d, x)[1];
         for [u, v] in between_blades(&b.course, a, z, x, x0) {
@@ -3815,9 +3816,11 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
                 continue;
             }
             let axis = |d: f64| roads(d)[i];
+            // 뒤의 둘이 경부 본선이다.
+            let unlisted = i >= 2 && [from, mid, to].into_iter().any(|d| crate::seoul::map::l1::mains_unlisted(c, d));
             beds.lay(&axis, |r| r[i]);
             for q in [-0.751, 0.751] {
-                leaning_rail(b, a, z, q, &axis);
+                leaning_rail(b, a, z, q, &axis, unlisted);
             }
             interval(a, z, 0.625, &mut |d, _| askew::sleeper(b, a, z, d, &axis, 0.751), 0.);
             // 받침이 묶음의 밖에 있을 수 있어 끝에서 자르지 않은 자리를 준다.
@@ -3847,7 +3850,7 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
             // The road from platform 5 of Yeongdeungpo to the up main.
             TrackBeds::new(b, a, z, 1., &calling).lay(&calling, |x| *x);
             for q in [-0.751, 0.751] {
-                leaning_rail(b, a, z, q, &calling);
+                leaning_rail(b, a, z, q, &calling, false);
             }
             // Next to the points the long sleepers of the main carry it.
             interval(a, z, 0.625, &mut |d, _| {
@@ -3866,7 +3869,7 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
             let axis = |d: f64| yard_links(c, js::max(from, js::min(to, d)))[which].unwrap_or_else(|| roads(d)[joined]);
             TrackBeds::new(b, a, z, 1., &axis).lay(&axis, |x| *x);
             for q in [-0.751, 0.751] {
-                leaning_rail(b, a, z, q, &axis);
+                leaning_rail(b, a, z, q, &axis, false);
             }
             interval(a, z, 0.625, &mut |d, _| {
                 if js::abs(axis(d) - roads(d)[joined]) > 1.3 {
@@ -3930,7 +3933,7 @@ fn crossover_roads(b: &Batch, a: f64, z: f64) {
             };
             TrackBeds::new(b, a, z, 1., &axis).lay(&axis, |x| *x);
             for q in [-0.751, 0.751] {
-                leaning_rail(b, a, z, q, &axis);
+                leaning_rail(b, a, z, q, &axis, false);
             }
             // 분기기와 마름모 교차에서는 본선과 대피선의 침목이 받친다.
             interval(a, z, 0.625, &mut |d, _| {

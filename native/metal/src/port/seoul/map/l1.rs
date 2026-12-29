@@ -2567,6 +2567,17 @@ fn mains_below(c: &Course, d: f64) -> bool {
     let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).map(|s| s.d);
     at("136").zip(at("138")).is_some_and(|(from, to)| d > from + 460. && d < to)
 }
+/// 여기의 경부 본선이 땅으로 옮기는 목록(`yard_places`)에 없는가. 목록에 있는 선로는 두 레일이 함께 옮겨지지만, 없는 선로는
+/// 옆의 급행과 승강장을 옮긴 몫 때문에 두 레일의 사이가 달라진다.
+pub fn mains_unlisted(c: &Course, d: f64) -> bool {
+    if let Some(lane) = &c.track.lane {
+        return mains_unlisted(&lane.course, lane.reference(d));
+    }
+    if let Some((trunk, at, _)) = beside_view(c, d) {
+        return mains_unlisted(trunk, at);
+    }
+    c.line.code == "K1" && reference(c) && mains_below(c, d)
+}
 /// 구일의 구로 쪽. 급행 하행이 고가의 완행 하행 밑을 비껴 지나, 승강장 끝에서 벌써 1 m까지 다가간다.
 pub fn crosses(c: &Course, d: f64) -> bool {
     let st = c.nearest(d);

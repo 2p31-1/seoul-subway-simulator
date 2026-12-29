@@ -13,6 +13,7 @@ mod grades;
 mod floating;
 mod fronts;
 mod gallery;
+mod gauge;
 mod feeder_survey;
 mod junctions;
 mod levels;

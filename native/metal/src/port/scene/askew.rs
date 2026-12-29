@@ -54,8 +54,9 @@ fn scale(p: &Frame, side: f64, x: f64) -> f64 {
 pub fn on_ground(b: &Batch, axis: Axis, d: f64) -> f64 {
     onto(&b.frame(d), b.layout_sign(d), axis(d))
 }
-/// 비스듬한 선로 `axis`의 레일 사이가 배치를 옮기면서 달라지는 토막인가. 분기기처럼 완만한 곳은 전과 같이 놓는다.
-pub fn squeezed(b: &Batch, axis: Axis, a: f64, z: f64) -> bool {
+/// 선로 `axis`의 레일 사이가 배치를 옮기면서 달라지는 토막인가. 분기기처럼 완만한 곳은 전과 같이 놓는다. `unlisted`는 옮기는
+/// 목록에 없는 본선이고, 나란히 달려도 달라진다(대방과 신길의 남쪽에서 1.86 m까지 벌어졌다).
+pub fn squeezed(b: &Batch, axis: Axis, a: f64, z: f64, unlisted: bool) -> bool {
     let ground = |d: f64| on_ground(b, axis, d);
     js::through(a, z, 2.).any(|d| {
         let (p, side) = (b.frame(d), b.layout_sign(d));
@@ -64,7 +65,7 @@ pub fn squeezed(b: &Batch, axis: Axis, a: f64, z: f64) -> bool {
         }
         let x = axis(d);
         let wide = onto(&p, side, x + HEADS) - onto(&p, side, x - HEADS);
-        js::abs(wide - 2. * HEADS) > SQUEEZED && lean(&ground, a, z, d) != 0.
+        js::abs(wide - 2. * HEADS) > SQUEEZED && (unlisted || lean(&ground, a, z, d) != 0.)
     })
 }
 /// 그런 토막에서 가운데로부터 `q`인 레일 하나. 단면(가운데가 `q`에 있다)을 옮길 거리와 늘일 배수이고, 땅에 놓인 뒤에
@@ -106,6 +107,21 @@ mod tests {
                 assert!((r - l - 1.502).abs() < 1e-6 && (l + r - 2. * road).abs() < 1e-6, "{road}: {l} {r}");
             }
             assert!(narrow < 0.8, "{narrow}");
+        }
+    }
+
+    /// 급행에서 12~30 m 떨어져 나란한 본선. 옮긴 몫이 풀리는 데라 배치의 궤간은 땅에서 벌어지고, 땅의 자리에 놓으면 그대로다.
+    #[test]
+    fn a_road_beyond_the_express_keeps_its_gauge() {
+        for side in [1., -1.] {
+            let mut roads = [[0., 0.], [-16.5, -11.], [-12.2, -7.], [4., 4.]].map(|r| r.map(|x: f64| x * side));
+            let p = Frame { warp: Warp::new(&mut roads), ..Frame::default() };
+            for road in [-26., -31.] {
+                let x = flat(&p, side, road);
+                assert!(onto(&p, side, x + 0.751) - onto(&p, side, x - 0.751) > 1.8, "{road}");
+                let [l, r] = [-0.751, 0.751].map(|q| onto(&p, side, flat(&p, side, onto(&p, side, x) + q)));
+                assert!((r - l - 1.502).abs() < 1e-6 && (l + r - 2. * road).abs() < 1e-6, "{road}: {l} {r}");
+            }
         }
     }
 
