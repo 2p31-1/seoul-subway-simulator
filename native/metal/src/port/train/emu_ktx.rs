@@ -5,7 +5,7 @@
 use crate::js;
 use crate::operators::{Operator, Slot, paint};
 use crate::train::geometry::*;
-use crate::train::intercity::{CarModel, IntercityCar};
+use crate::train::intercity::{CarModel, IntercityCar, saloon};
 use crate::train::util::rgb;
 use dimensions::*;
 
@@ -430,8 +430,8 @@ fn doors_and_windows(m: &CoachMesh, nose: &Nose, dragon: bool, cab: bool, turned
         for i in 0..count {
             let z = u(first + window_pitch(superior) * i as f64);
             m.round(WINDOW, GLAZING, &face, z, y, 2. * w, 2. * h, r, 1.);
-            let glow = if i % 4 == 1 { rgb(0x5a6870) } else { rgb(0x88999f) };
-            m.sheet(MONITOR, glow, &pane, z - w + 0.05, y - h + 0.06, z + w - 0.05, y + h - 0.06, None);
+            let (level, glow) = if i % 4 == 1 { (0.10, rgb(0x5a6870)) } else { (0.12, rgb(0x88999f)) };
+            m.sheet(saloon(level), glow, &pane, z - w + 0.05, y - h + 0.06, z + w - 0.05, y + h - 0.06, None);
         }
     }
 }

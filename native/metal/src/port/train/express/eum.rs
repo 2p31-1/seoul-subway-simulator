@@ -3320,7 +3320,7 @@ mod tests {
                 }
                 assert!(has(spec.door() + s * DOOR_WINDOW[1], DOOR_WINDOW[0] + DOOR_WINDOW[2] - DOOR_WINDOW[3]));
             }
-            let windows: Vec<_> = g.vertices.iter().filter(|v| v.finish[2] == 48).collect();
+            let windows: Vec<_> = g.vertices.iter().filter(|v| (52..60).contains(&v.finish[2])).collect();
             let panes: Vec<_> = spec.windows().into_iter().chain(spec.spare()).collect();
             assert_eq!(windows.len(), 8 * panes.len());
             for z in panes {

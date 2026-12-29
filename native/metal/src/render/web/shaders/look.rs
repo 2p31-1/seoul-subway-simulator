@@ -548,6 +548,7 @@ pub fn source(name: &str, source: Source) -> Source {
             .into(),
             ..source
         },
+        "intercity" | "intercity-rear" => Source { fragment: swap(&source.fragment, LAMP, &format!("{LAMP}{ROOM}")).into(), ..source },
         "depot grass" => Source { fragment: super::season::grass(&source.fragment).into(), ..source },
         "seoul-canopy" => Source {
             fragment: super::season::canopy(&source.fragment).into(),
@@ -587,6 +588,20 @@ pub fn source(name: &str, source: Source) -> Source {
     }
 }
 
+/// 배경 열차의 등.
+const LAMP: &str = "if(vStock.z>40.)totalEmissiveRadiance=diffuseColor.rgb*(vStock.z>100.?1.:vStock.z>60.?.5:.3);";
+/// 170 m 밖의 간선열차에서 객실이 비치는 창(`intercity::saloon`). 밤과 굴에서는 창의 칠이 아니라 마감에 적힌
+/// 밝기로 빛난다. 하늘빛이 있는 낮에는 `night`가 0이라 원문의 값이 그대로 나간다.
+const ROOM: &str = "
+  if(vStock.z>51.5&&vStock.z<59.5){
+    float night=0.;
+    #if NUM_HEMI_LIGHTS > 0
+      night=1.-smoothstep(.48,.66,hemisphereLights[0].skyColor.g);
+    #endif
+    totalEmissiveRadiance=mix(totalEmissiveRadiance,vec3(1.,.99,.93)*(vStock.z-51.)*.02,night);
+    diffuseColor.rgb*=mix(1.,.25,night);
+  }";
+
 /// 웹에 없는 재질. 배경 열차의 원문에 고속열차의 겉과 유리를 끼워 만든다.
 pub fn made(name: &str, base: impl Fn() -> Source) -> Option<Source> {
     let (glass, shared, own) = match name {
@@ -600,8 +615,7 @@ pub fn made(name: &str, base: impl Fn() -> Source) -> Option<Source> {
     let vertex = swap(&base.vertex, "varying vec3 vStock;", "varying vec3 vPlace; varying vec4 vPart;");
     let vertex = swap(&vertex, "vStock=railFinish.xyz;", "vPlace=position; vPart=railFinish;");
     let fragment = swap(&base.fragment, "varying vec3 vStock;", shared);
-    let lamp = "if(vStock.z>40.)totalEmissiveRadiance=diffuseColor.rgb*(vStock.z>100.?1.:vStock.z>60.?.5:.3);";
-    let fragment = swap(&fragment, lamp, own);
+    let fragment = swap(&fragment, &format!("{LAMP}{ROOM}"), own);
     let fragment = swap(&fragment, "roughnessFactor=vStock.x/255.;", if glass { "roughnessFactor=.045;" } else { "roughnessFactor=rough;" });
     let fragment = swap(&fragment, "metalnessFactor=vStock.y/255.;", if glass { "metalnessFactor=0.;" } else { "metalnessFactor=metal;" });
     let fragment = if glass {
@@ -1204,6 +1218,36 @@ mod tests {
         // 차선과 다른 땅에는 넣지 않는다.
         for name in ["Street markings", "seoul-terrain", "seoul-lawn", "seoul-ballast", "built-surface-v1"] {
             assert!(!patched("MeshStandardMaterial", name).unwrap().fragment.contains("vec3 relief"), "{name}");
+        }
+    }
+
+    /// 먼 간선열차의 객실 창은 밤과 굴에서만 밝아진다. 낮의 하늘빛은 지붕 밑에서도 0.70이라 `night`가 꼭 0이다.
+    #[test]
+    fn far_saloons_light_up_only_in_the_dark() {
+        use crate::{program::{Lights, Params}, translate};
+        for name in ["intercity", "intercity-rear", "express", "sancheon"] {
+            let source = patched("MeshStandardMaterial", name).unwrap();
+            let text = &source.fragment;
+            assert_eq!(text.matches("night=1.-smoothstep(.48,.66,hemisphereLights[0].skyColor.g);").count(), 1, "{name}");
+            assert_eq!(text.matches("totalEmissiveRadiance=mix(totalEmissiveRadiance,").count(), 1, "{name}");
+            assert_eq!(text.matches(",night);").count(), if name == "sancheon" { 1 } else { 2 }, "{name}");
+            for hemisphere in [0, 1] {
+                let params = Params {
+                    kind: "MeshStandardMaterial".into(),
+                    colors: true,
+                    normals: true,
+                    fog: true,
+                    opaque: true,
+                    coach: true,
+                    lights: Lights { hemisphere, ..Default::default() },
+                    ..Default::default()
+                };
+                translate(&params, name, &source).unwrap_or_else(|e| panic!("{name}: {e}"));
+            }
+        }
+        // 유리는 고치지 않는다.
+        for name in ["express-glass", "sancheon-glass"] {
+            assert!(!patched("MeshStandardMaterial", name).unwrap().fragment.contains("float night"), "{name}");
         }
     }
 
