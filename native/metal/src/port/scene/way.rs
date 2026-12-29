@@ -118,7 +118,7 @@ use std::sync::{Arc, LazyLock, RwLock};
 fn underground_at(c: &Course, d: f64) -> bool {
     if c.line.code.starts_with('K') { c.track.zones.iter().rfind(|z| z[0] <= d).unwrap_or(&c.track.zones[0])[1] == 1. } else { c.tunnel(d) }
 }
-fn metro_deck(c: &Course, d: f64) -> bool {
+pub(super) fn metro_deck(c: &Course, d: f64) -> bool {
     matches!(c.line.code.as_str(), "K2" | "K3" | "K4" | "K7") && spans(c).iter().any(|s| s.a <= d && d <= s.b)
 }
 // Section coordinates are relative to the player's road. At a passing

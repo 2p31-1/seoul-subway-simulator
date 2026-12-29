@@ -186,6 +186,37 @@ fn no_low_wall_stands_on_a_bridge() {
     }
 }
 
+/// 강을 건너는 다리의 상판에는 제 난간이 있다. 여기의 벽은 그 위에 없고, 동호대교의 남쪽에서는 상판의 끝에서 바로 시작한다.
+#[test]
+fn walls_begin_where_the_deck_of_a_metro_bridge_ends() {
+    if WEB_LOOK {
+        return;
+    }
+    let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+    for line in ["K2", "K3", "K4", "K7"] {
+        for c in data.trunk(line).into_iter().chain(courses(&data, line)) {
+            let decks: Vec<_> = crate::scene::bridges::spans(&c).iter().filter(|s| metro_deck(&c, s.mid)).copied().collect();
+            assert!(!decks.is_empty(), "{line} {:+}: no bridge", c.dir);
+            for deck in decks {
+                for side in [-1.0_f64, 1.0_f64] {
+                    for (u, v) in pieces(&c, deck.a - 12.0_f64, deck.b + 12.0_f64, 0, side) {
+                        assert!(v <= deck.a + 1e-6_f64 || u >= deck.b - 1e-6_f64, "{line} {:+} {side:+}: {u:.1} to {v:.1}", c.dir);
+                    }
+                    for d in js::through(deck.a + 0.5_f64, deck.b - 0.5_f64, PIECE) {
+                        assert!(!stands(&c, d, 0, side) && !before_fence(&c, d, side, &|d| outer_axis(&c, d, side)), "{line} {:+} {side:+} {d:.1}", c.dir);
+                    }
+                }
+            }
+        }
+    }
+    let [c, _] = data.trunk("K3");
+    let end = crate::scene::bridges::spans(&c)[0].b;
+    for side in [-1.0_f64, 1.0_f64] {
+        let first = pieces(&c, end - 12.0_f64, end + 12.0_f64, 0, side).first().copied();
+        assert!(first.is_some_and(|(u, _)| js::abs(u - end) < 1e-6_f64), "{side:+}: {first:?}, the deck ends at {end:.1}");
+    }
+}
+
 /// In the sections where a wall begins or ends: its coping lies on the ground all along, the end is
 /// closed, no wire fence runs behind it, and a fence that begins there is turned in to it.
 #[test]

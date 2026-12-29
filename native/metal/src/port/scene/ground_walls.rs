@@ -17,7 +17,7 @@ use super::stations::pungsan::stone_cut;
 use super::stations::sindun::{open_fields, walled_cut};
 use super::turnout::{Axis, platform_reach};
 use super::verge::{free_of_tables, in_tables};
-use super::way::{gap_at, outer_axis};
+use super::way::{gap_at, metro_deck, outer_axis};
 use super::yard_joins::join_openings;
 use crate::course::Course;
 use crate::js;
@@ -144,8 +144,22 @@ fn kept(i: f64, land: impl Fn(f64) -> Option<f64>) -> bool {
 fn taken(c: &Course, d: f64, bed: usize, side: f64) -> bool {
     in_tables(c, d, side, foot(c, d, bed, own_decks(c, d), side))
 }
+/// `way.rs`가 난간이 있는 제 상판을 놓아 여기의 벽을 그리지 않는 다리(2, 3, 4, 7호선이 강을 건너는 다리)를 뺀 부분.
+/// 벽은 상판의 끝에서 시작한다. 동호대교의 남쪽 끝에서는 땅이 상판 위에서부터 레일 높이로 올라온다.
+fn off_metro(c: &Course, part: (f64, f64)) -> Vec<(f64, f64)> {
+    let mut out = vec![part];
+    for span in super::bridges::spans(c).iter().filter(|s| metro_deck(c, s.mid)) {
+        let rest = |(u, v): (f64, f64)| [(u, js::min(v, span.a)), (js::max(u, span.b), v)];
+        out = out.into_iter().flat_map(rest).filter(|(u, v)| v - u > 1e-4).collect();
+    }
+    out
+}
 /// Whether the piece at `d` is there.
 pub fn stands(c: &Course, d: f64, bed: usize, side: f64) -> bool {
+    !metro_deck(c, d) && in_row(c, d, bed, side)
+}
+/// 상판이 그 자리를 차지하는지는 보지 않는다. 상판 끝에 걸친 조각의 나머지도 줄에 든다.
+fn in_row(c: &Course, d: f64, bed: usize, side: f64) -> bool {
     let land = |i: f64| (held(c, i, bed, side) && !taken(c, middle(i), bed, side)).then(|| rise(c, middle(i)));
     kept(number(d), land) && !taken(c, d, bed, side)
 }
@@ -153,8 +167,8 @@ pub fn stands(c: &Course, d: f64, bed: usize, side: f64) -> bool {
 pub fn pieces(c: &Course, a: f64, z: f64, bed: usize, side: f64) -> Vec<(f64, f64)> {
     let shown = |i: f64| {
         // A row goes on up to a wall of the tables that begins in the middle of a piece.
-        let next = || held(c, i, bed, side) && [-1., 1.].into_iter().any(|way| stands(c, middle(i + way), bed, side));
-        stands(c, middle(i), bed, side) || taken(c, middle(i), bed, side) && next()
+        let next = || held(c, i, bed, side) && [-1., 1.].into_iter().any(|way| in_row(c, middle(i + way), bed, side));
+        in_row(c, middle(i), bed, side) || taken(c, middle(i), bed, side) && next()
     };
     let parts = |i: f64| {
         let (u, v) = (js::max(a, i * PIECE), js::min(z, (i + 1.) * PIECE));
@@ -162,7 +176,8 @@ pub fn pieces(c: &Course, a: f64, z: f64, bed: usize, side: f64) -> Vec<(f64, f6
             return vec![];
         }
         let d = (u + v) / 2.;
-        free_of_tables(c, u, v, side, foot(c, d, bed, own_decks(c, d), side))
+        let free = free_of_tables(c, u, v, side, foot(c, d, bed, own_decks(c, d), side));
+        free.into_iter().flat_map(|part| off_metro(c, part)).collect()
     };
     js::range(number(a), js::ceil(z / PIECE - 1e-9)).flat_map(parts).collect()
 }
@@ -173,7 +188,7 @@ fn before_fence(c: &Course, d: f64, side: f64, x0: Axis) -> bool {
     /// The fence of another edge, beyond a siding or a ramp, is not behind this wall.
     const SAME: f64 = 0.3;
     let st = c.nearest(d);
-    if c.tunnel(d) || !st.absent && js::abs(d - st.d) < platform_reach(c, st, d - st.d) {
+    if c.tunnel(d) || metro_deck(c, d) || !st.absent && js::abs(d - st.d) < platform_reach(c, st, d - st.d) {
         return false;
     }
     let apart = own_decks(c, d);
