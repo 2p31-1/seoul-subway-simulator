@@ -6,7 +6,7 @@
 //! it must. The order of the trains is that of the timetable, station by
 //! station, so nobody waits for a train that waits for them.
 use super::effort::{INVERTER, Response, stops_within};
-use super::guests::{Body, Guests};
+use super::guests::{Body, Guests, too_late};
 #[path = "points.rs"]
 pub mod points;
 #[path = "report.rs"]
@@ -513,6 +513,10 @@ impl Signals {
         };
         let mut out = Self { plan: Arc::new(plan), others, clock: (time / TICK).floor() * TICK, cab, fault: None, guests, points: Default::default() };
         out.part();
+        // 경부 본선에서는 첫 화면부터 열차가 보인다. 다른 노선에서는 첫 걸음에 들어온다.
+        if out.guests.as_ref().is_some_and(Guests::mains) {
+            out.lead_guests(c, true);
+        }
         out.cab.head = out.plan.head(at + out.plan.half);
         Some(out)
     }
@@ -557,13 +561,17 @@ impl Signals {
         }
         self.near(t.at).is_some_and(|s| t.v < 0.3 && (t.state == State::Standing || r == ME) && plan.passed(r, s))
     }
+    /// 열차 `r`과 선로를 함께 쓰는 간선열차. 경부 본선의 것은 서울 급행만 만난다.
+    fn guests_of(&self, r: usize) -> Option<&Guests> {
+        self.guests.as_ref().filter(|g| !g.mains() || self.plan.rows[r].limited)
+    }
     /// In the loop, out of the way of the intercity trains only.
     fn refuged(&self, r: usize) -> bool {
         self.refuge_of(r).is_some()
     }
     fn refuge_of(&self, r: usize) -> Option<f64> {
         let t = &self.others[r];
-        self.guests.as_ref()?;
+        self.guests.as_ref().filter(|g| !g.mains())?;
         let s = self.near(t.at).filter(|s| self.plan.refuge[*s] && self.plan.waits(r, *s))?;
         (t.v < 0.3 && (t.state == State::Standing || r == ME)).then_some(self.plan.d[s])
     }
@@ -575,7 +583,7 @@ impl Signals {
             return false;
         }
         let d = plan.d[first];
-        self.guests.as_ref().is_some_and(|g| g.between(d - 700., d + 4. * plan.half + 30.))
+        self.guests_of(r).is_some_and(|g| g.between(d - 700., d + 4. * plan.half + 30.))
             || self.others.iter().enumerate().any(|(o, x)| {
                 let past = x.at - plan.d[first];
                 o != r && matches!(x.state, State::Running | State::Standing) && past > 2. && past < 4. * plan.half + 30. && plan.shares(r, o, x.at, x.at)
@@ -636,8 +644,12 @@ impl Signals {
             end = nearer(end, plan.heads[i].d - 8., Cause::Fault, None);
         }
         let here = self.near(t.at).filter(|s| t.at <= plan.d[*s] + 2.);
-        if let Some(s) = here.filter(|s| self.guests.as_ref().is_some_and(|g| g.passes(plan.d[*s], plan.waits(r, *s)))) {
+        if let Some(s) = here.filter(|s| self.guests_of(r).is_some_and(|g| g.passes(plan.d[*s], plan.waits(r, *s)))) {
             end = nearer(end, plan.d[s] + plan.half + 25., Cause::GuestPasses, None);
+        }
+        // 간선열차가 먼저 진로를 잡은 합류점.
+        if let Some(join) = self.guests_of(r).and_then(|g| g.claimed(t.at + plan.half)) {
+            end = nearer(end, plan.block(join), Cause::Guest, None);
         }
         // One that went ahead against the signals.
         let gap = self.gap(r);
@@ -664,7 +676,7 @@ impl Signals {
     /// one that is past it altogether is ahead.
     fn guest_rear(&self, r: usize) -> Option<f64> {
         let body = Body { at: self.others[r].at, half: self.plan.half };
-        let rear = self.guests.as_ref()?.rear(body)?;
+        let rear = self.guests_of(r)?.rear(body)?;
         (rear > body.at + body.half || !self.aside(r) && !self.refuged(r)).then_some(rear)
     }
     /// Speed of the train ahead when the front of this one touches it.
@@ -702,12 +714,33 @@ impl Signals {
         let f = clamp((time - self.clock) / TICK, 0., 1.);
         self.guests.as_ref()?.trains(f).find(|g| g.0 == path).map(|g| (g.1, g.2))
     }
-    /// The intercity trains on the player's road.
+    /// The intercity trains on the player's road, for the signals of both roads. 경부 본선의 것은 옆 완행의 신호기와 상관없으므로
+    /// 빠지고, 급행의 신호기에는 `shown_at`이 넣는다.
     pub fn guests(&self, time: f64) -> impl Iterator<Item = Shown> + '_ {
         let f = clamp((time - self.clock) / TICK, 0., 1.);
-        self.guests.iter().flat_map(move |g| g.shown(f))
+        self.guests.iter().filter(|g| !g.mains()).flat_map(move |g| g.shown(f))
     }
 
+    /// 간선열차를 한 걸음 움직인다. `begins`이면 움직이지 않고 시각표의 자리에 놓기만 한다.
+    fn lead_guests(&mut self, c: &Course, begins: bool) {
+        if self.guests.is_none() {
+            return;
+        }
+        let on = |r: &usize| self.guests_of(*r).is_some() && matches!(self.others[*r].state, State::Running | State::Standing) && (*r == ME || !self.aside(*r)) && !self.refuged(*r);
+        let runs: Vec<Other> = (0..self.others.len()).filter(on).map(|r| self.others[r]).collect();
+        let waits = self.refuge_of(ME);
+        let (half, plan, now) = (self.plan.half, self.plan.clone(), self.clock);
+        let bodies: Vec<Body> = runs.iter().map(|t| Body { at: t.at, half }).collect();
+        let block = |rear: f64| plan.block(rear);
+        let holds = |i: usize, join: f64| runs[i].at - half < join && too_late(runs[i].at + half, runs[i].v, plan.block(join));
+        if let Some(guests) = &mut self.guests {
+            if begins {
+                guests.begin(c, now, &bodies, block, holds);
+            } else {
+                guests.step(c, now, TICK, &bodies, waits, block, holds);
+            }
+        }
+    }
     /// `at` and `v` are those of the player.
     pub(crate) fn step(&mut self, c: &Course, time: f64, at: f64, v: f64) {
         (self.others[ME].at, self.others[ME].v) = (at, v);
@@ -716,15 +749,7 @@ impl Signals {
             for r in 1..self.others.len() {
                 self.drive(c, r);
             }
-            if self.guests.is_some() {
-                let on = |r: &usize| matches!(self.others[*r].state, State::Running | State::Standing) && (*r == ME || !self.aside(*r)) && !self.refuged(*r);
-                let bodies: Vec<Body> =
-                    (0..self.others.len()).filter(on).map(|r| Body { at: self.others[r].at, half: self.plan.half }).collect();
-                let waits = self.refuge_of(ME);
-                if let Some(guests) = &mut self.guests {
-                    guests.step(c, self.clock, TICK, &bodies, waits, |rear| self.plan.block(rear));
-                }
-            }
+            self.lead_guests(c, false);
             self.turn_points(c);
         }
         let front = at + self.plan.half;
@@ -761,7 +786,7 @@ impl Signals {
                 let clear = row.first > 0
                     || self.others.iter().enumerate().all(|(o, x)| o == r || matches!(x.state, State::Done | State::Waiting) || x.at - t.at > 3. * plan.half);
                 let begins = Body { at: plan.d[row.first], half: plan.half };
-                let clear = clear && (row.first > 0 || self.guests.as_ref().is_none_or(|g| !g.takes(begins)));
+                let clear = clear && (row.first > 0 || self.guests_of(r).is_none_or(|g| !g.takes(begins)));
                 if now >= dep - 60. && clear {
                     (t.state, t.since, t.leave) = (State::Standing, now, dep.max(now + 15.));
                     (t.at, t.v, t.was) = (plan.d[row.first], 0., plan.d[row.first]);
@@ -887,6 +912,20 @@ impl Signals {
     /// What the signal at `d` shows, 0 for stop. None where the signal has
     /// nothing to do with trains of this road.
     pub fn shown_at(&self, d: f64) -> Option<f64> {
+        self.own_at(d).or_else(|| self.beyond(d))
+    }
+    /// 급행이 지난 신호기와 첫 정지 신호 너머의 신호기에서, 그 뒤 세 폐색에 있는 간선열차가 만드는 현시. 없으면 None이다.
+    fn beyond(&self, d: f64) -> Option<f64> {
+        let guests = self.guests.as_ref().filter(|g| g.mains())?;
+        let i = self.plan.heads.iter().position(|h| (h.post - d).abs() < 0.01)?;
+        let at = |k: usize| self.plan.heads.get(i + k).map_or(f64::INFINITY, |h| h.d);
+        let me = self.others[ME].at;
+        let taken = |k: usize| guests.within(at(k), at(k + 1)) || me + self.plan.half >= at(k) && me - self.plan.half < at(k + 1);
+        let first = guests.within(at(0), at(3)).then(|| (0..3).find(|k| taken(*k))).flatten()?;
+        Some([0., Y, YG][first])
+    }
+    /// 급행 앞의 첫 정지 신호까지. 그 밖의 신호기에서는 None이다.
+    fn own_at(&self, d: f64) -> Option<f64> {
         let i = self.plan.heads.iter().position(|h| (h.post - d).abs() < 0.01)?;
         let front = self.others[ME].at + self.plan.half;
         let ahead = self.plan.heads[i].d >= front;
@@ -1135,11 +1174,9 @@ impl Signals {
         let on: Vec<usize> = (0..self.others.len())
             .filter(|&r| matches!(self.others[r].state, State::Running | State::Standing) && !self.aside(r))
             .collect();
-        if let Some(guests) = &self.guests {
+        if self.guests.is_some() {
             for &r in &on {
-                if self.refuged(r) {
-                    continue;
-                }
+                let Some(guests) = self.guests_of(r).filter(|_| !self.refuged(r)) else { continue };
                 if let Some(g) = guests.overlap_of(Body { at: at(r), half: self.plan.half }) {
                     return Some(format!("an intercity train at {g:.0} and {r} {:?}", self.others[r]));
                 }
