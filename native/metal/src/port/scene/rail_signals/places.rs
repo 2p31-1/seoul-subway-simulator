@@ -8,7 +8,7 @@
 //! No distance is from a survey.
 use super::models::{above, half, width};
 use super::{Kind, Mount, Plate, Site, Watch, plan_head};
-use crate::course::Course;
+use crate::course::{Course, Platform};
 use crate::js;
 use crate::scene::catenary::from_mast;
 use crate::scene::guro_junction::guro_beside;
@@ -18,6 +18,7 @@ use crate::scene::nine_loop::loop_roads;
 use crate::scene::oryu_yard::oryu_axes;
 use crate::scene::signal_traffic::gyeongin_road;
 use crate::scene::stations::neighbour::neighbour_roads;
+use crate::scene::turnout::turnouts;
 use crate::scene::verge::verge_land;
 use crate::scene::way::{gap_at, outer_axis, siding_at};
 use crate::scene::wayside::{cross_section, drawn_beside, lens_count, post_position, road_axes};
@@ -550,17 +551,45 @@ struct Sites(Kept<Vec<Placed>>);
 #[derive(Default)]
 struct Straight(RwLock<Vec<(f64, f64, u8)>>);
 
+/// Whether the signals of the station are in the table and for this line to place.
+fn places_at(map: &Arc<Course>, st: &Platform) -> bool {
+    // The line whose rails it uses places them.
+    !st.absent && !map.tunnel(st.d) && table::row(&map.line.code, &st.stop.name).is_some() && Home::own(map).on_trunk(st.d).is_none()
+}
+/// `build`가 노선마다 처음 묻는 분기기를 미리 찾는다. 그 노선의 옆 노선이 모두 지어져야 하므로 오래 걸린다. 분기기는
+/// 땅을 묻지 않으므로 땅보다 먼저 찾아도 같다. 땅을 묻는 자리(`plan_posts`)는 여기서 셈하지 않는다.
+pub(crate) fn warm(map: &Arc<Course>) {
+    if !korail(map) {
+        return;
+    }
+    fn beside(c: &Course) -> &[Arc<Course>] {
+        c.track.others.as_ref().map_or(&[], |others| others.courses())
+    }
+    // 1호선의 경부선은 `fork`에 있는데, 거기의 급행이 가장 늦게 지어진다. 같은 선형이 광명셔틀의 옆에도 있다.
+    let shuttle = beside(map).iter().find(|o| map.line.code == "K1" && o.line.code == "K1G");
+    let south = || shuttle.and_then(|o| beside(o).iter().find(|o| o.line.code == "K1S"));
+    let find = |c: &Arc<Course>| {
+        if Arc::ptr_eq(c, map) || c.stations.iter().any(|st| places_at(c, st)) {
+            turnouts(c);
+        }
+    };
+    let find = &find;
+    std::thread::scope(|s| {
+        for c in std::iter::once(map).chain(beside(map)).filter(|c| korail(c)) {
+            let _ = std::thread::Builder::new().name("early".into()).stack_size(8 << 20).spawn_scoped(s, move || find(c));
+        }
+        if let Some(c) = south() {
+            find(c);
+        }
+    });
+}
 /// The signals of the stations in the table whose roads belong to this line.
 fn yards(map: &Arc<Course>) -> Arc<Vec<(String, Placed)>> {
     keep(&map.memo.get(Yard::default).0, land(map), || {
         let mut out = vec![];
         let mut posts: Option<Posts> = None;
         for st in &map.stations {
-            if st.absent || map.tunnel(st.d) || table::row(&map.line.code, &st.stop.name).is_none() {
-                continue;
-            }
-            // The line whose rails it uses places them.
-            if Home::own(map).on_trunk(st.d).is_some() {
+            if !places_at(map, st) {
                 continue;
             }
             let posts = posts.get_or_insert_with(|| all_posts(map));

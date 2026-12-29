@@ -48,6 +48,7 @@ use super::bridges::spans;
 use super::cityscape::{self, Blocks, City, Skyline, near_daylight};
 use super::clearance::Clearance;
 use super::concourse::Upstairs;
+use super::cut_sides::own_sides;
 use super::far_bridges::FarBridges;
 use super::derailment::Surroundings;
 use super::emergency::{Site, Street as Way};
@@ -60,7 +61,9 @@ use super::points::{self, TongueMotion};
 use super::land::{Land, Surface};
 use super::materials::{LightMode, lighting_mode};
 use super::riverbus::RiverBus;
+use super::passengers::Passengers;
 use super::platform_finish::CANOPY_LAMP;
+use super::rail_signals::places;
 use super::stations::line2_campus::WINDOW_GLARE;
 use super::rivers::{self, Reflection, Rivers, WATER, water_material};
 use super::road_rail::crossing_poses;
@@ -256,6 +259,11 @@ fn threads() -> usize {
     std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(1, 6))
 }
 
+/// 뒤에서 기다릴 값을 미리 셈하는 스레드. 만들지 못하면 그 값은 묻는 쪽이 셈한다.
+fn early<'s>(s: &'s std::thread::Scope<'s, '_>, work: impl FnOnce() + Send + 's) {
+    let _ = std::thread::Builder::new().name("early".into()).stack_size(8 << 20).spawn_scoped(s, work);
+}
+
 impl RailWorld {
     /// Everything of the line that takes reading files or long sums. It may
     /// run on any thread, before the first `render`.
@@ -284,6 +292,13 @@ impl RailWorld {
             for beside in [&map.track.others, &map.track.fork].into_iter().flatten() {
                 s.spawn(|| beside.courses().len());
             }
+            // 땅을 깎고, 승객의 재질을 만들고, 첫 화면의 신호기를 세우며 차례로 기다리던 것. 땅을 묻지 않는 값이라 옆
+            // 노선을 기다리는 동안 셈한다.
+            early(s, || {
+                own_sides(&map, 0.);
+            });
+            early(s, Passengers::read_heads);
+            early(s, || places::warm(&map));
             let envelope = s.spawn(|| Arc::new(Clearance::new(&map)));
             fn done<T>(thread: std::thread::ScopedJoinHandle<T>) -> T {
                 thread.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
