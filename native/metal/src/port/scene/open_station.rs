@@ -4146,6 +4146,105 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
         b.box_(Mat::CEMENT, d, q, 6.97, 119.4, 0.37, 1.21, 0x888d8d);
     }
 }
+/// 경의중앙선에서 본 용산. 1호선은 역사만 공유하고 1번과 2·3번의 계단은
+/// 경의중앙선이 놓는다. 굽은 디딤판의 자리를 직선인 역사 상자의 좌표로 옮긴다.
+fn yongsan_jungang_wells(c: &Course, st: &Platform, part: bool, frame: &crate::course::Frame) -> Vec<[super::stations::landing::Block; 2]> {
+    if WEB_LOOK || !part || c.line.code != "K1" || st.stop.name != "용산" {
+        return vec![];
+    }
+    let Some((line, stop)) = partners(c, &st.stop.name).into_iter().find(|(o, s)| super::stations::neighbour::yongsan_jungang(&o.line.code, &s.stop.code)) else {
+        return vec![];
+    };
+    let aprons = super::stations::neighbour::yongsan_jungang_aprons(line, stop, gap_at(line, stop.d));
+    let access = platform_access(line, stop);
+    let floor = line.line.train.floor - 0.026;
+    let pitch = 14.4 / js::ceil((8.2 - floor) / 0.163);
+    let last = access - 7.8 + 14.4 - pitch;
+    well_centres(line, stop, &aprons).into_iter().map(|q| {
+        let at = |d: f64| {
+            let p = line.place(d, q * line.layout_sign(d), 8.2);
+            let (x, z) = (p.x - frame.x, p.z - frame.z);
+            [st.d + x * frame.dx + z * frame.dz, z * frame.dx - x * frame.dz, p.y - frame.y]
+        };
+        // 1호선 계단과 같은 머리 여유·폭(양쪽 10 cm)과 한 계단 폭의 참을 둔다.
+        let [start, x, _] = at(access - 1.8);
+        let [end, y, top] = at(last);
+        let mut sides = [x.min(y), x.max(y)];
+        for d in js::upto(access - 1.8, last, pitch) {
+            let across = at(d)[1];
+            sides = [sides[0].min(across), sides[1].max(across)];
+        }
+        let opening = |landing: f64| {
+            let lip = end + (end - start).signum() * (pitch / 2. + landing);
+            [[start.min(lip), start.max(lip)], [sides[0] - 1.17, sides[1] + 1.17], [5.8, top.max(8.22) + HEAD]]
+        };
+        [opening(0.), opening(2.14)]
+    }).collect()
+}
+
+#[cfg(test)]
+#[test]
+fn both_jungang_stairs_clear_the_yongsan_deck() {
+    use super::stations::landing::{Block, carve};
+    if WEB_LOOK {
+        return;
+    }
+    let db = crate::seoul::network::Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let [c, _] = db.trunk("K1");
+    let st = c.stations.iter().find(|st| st.stop.name == "용산").unwrap();
+    let frame = c.frame(st.d);
+    assert!(yongsan_jungang_wells(&c, st, false, &frame).is_empty());
+    let wells = yongsan_jungang_wells(&c, st, true, &frame);
+    assert_eq!(wells.len(), 2);
+    let shafts = wells.iter().map(|w| w[0]).collect::<Vec<_>>();
+    let rooms = wells.iter().map(|w| w[1]).collect::<Vec<_>>();
+    let axis = han_layout(&c, st.d).unwrap().positions[4] + 2. * c.dir;
+    let centre = frame.onto(axis * c.layout_sign(st.d));
+    let slab = |d: f64, l: f64, w: f64, low: f64, high: f64, holes: &[Block]| {
+        carve([[st.d + d - l / 2., st.d + d + l / 2.], [centre - w / 2., centre + w / 2.], [low, high]], holes)
+    };
+    let deck = slab(0., 197., 166., 6.74, 8.22, &shafts);
+    let mut solid = slab(0., 195., 165., 8.115, 20.665, &rooms);
+    solid.extend_from_slice(&deck);
+    for d in [-15., 0., 15.] {
+        solid.extend(slab(d, 1.04, 166., 6.05, 6.79, &shafts));
+        solid.extend(slab(d, 1.26, 166., 5.905, 6.075, &shafts));
+        solid.extend(slab(d + 7.5, 0.54, 166., 6.015, 6.705, &shafts));
+    }
+    let [line, _] = db.trunk("Kc");
+    let stop = line.stations.iter().find(|s| s.stop.code == "K110").unwrap();
+    let aprons = super::stations::neighbour::yongsan_jungang_aprons(&line, stop, gap_at(&line, stop.d));
+    let base = platform_access(&line, stop) - 7.8;
+    let floor = line.line.train.floor - 0.026;
+    let n = js::ceil((8.2 - floor) / 0.163);
+    let pitch = 14.4 / n;
+    for q in well_centres(&line, stop, &aprons) {
+        for lane in [-0.25, 0., 0.25] {
+            let place = |d: f64, h: f64| {
+                let p = line.place(d, (q + lane * 2.14) * line.layout_sign(d), h);
+                let (x, z) = (p.x - frame.x, p.z - frame.z);
+                [st.d + x * frame.dx + z * frame.dz, z * frame.dx - x * frame.dz, p.y - frame.y]
+            };
+            let covers = |b: &Block, d: f64, x: f64| b[0][0] <= d && d <= b[0][1] && b[1][0] <= x && x <= b[1][1];
+            let clear = |[d, x, y]: [f64; 3]| {
+                assert!(!solid.iter().any(|b| covers(b, d, x) && b[2][0] < y + 1.8 && b[2][1] > y + 0.001), "계단 {q} 줄 {lane}: {d} {x} {y}");
+            };
+            for j in js::upto(0., n, 1.) {
+                clear(place(base + j * pitch, floor + (j + 1.) * (8.2 - floor) / n));
+            }
+            // 참에 설 바닥이 남아 있고 마지막 단과의 차이가 한 단 이내인지 본다.
+            let [_, _, top] = place(base + 14.4 - pitch, 8.2);
+            let [d, x, _] = place(base + 14.4 + 0.8, 8.2);
+            let landing = deck.iter().find(|b| covers(b, d, x)).expect("용산 계단참")[2][1];
+            assert!((top - landing).abs() <= 0.163, "계단 {q} 줄 {lane}: 마지막 단 {top}, 참 {landing}");
+            clear([d, x, landing]);
+            if lane == 0. {
+                println!("용산 경의중앙선 계단 {q:.2}, 마지막 단 {top:.3} m, 참 {landing:.3} m");
+            }
+        }
+    }
+}
+
 fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64, aprons: &[Apron]) {
     let c = &*b.course;
     // Left to right on the Namyeong approach: Gyeongui–Jungang,
@@ -4218,14 +4317,20 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64, ap
             })
             .collect::<Vec<_>>()
     };
-    let shafts = holes(0.);
-    let rooms = holes(2.14);
+    let mut shafts = holes(0.);
+    let mut rooms = holes(2.14);
+    let own = shafts.len();
+    for [shaft, room] in yongsan_jungang_wells(c, st, b.part, &frame) {
+        shafts.push(shaft);
+        rooms.push(room);
+    }
     let cut = |key: Mat, d: f64, h: f64, w: f64, height: f64, l: f64, color: u32| {
-        if shafts.is_empty() || d != mid {
+        // 옆 노선의 계단은 역사 중심에서 벗어날 수 있다. 1호선의 구멍은 중앙 보에만 낸다.
+        let openings = if d != mid { &shafts[own..] } else if h > 8.22 { &rooms[..] } else { &shafts[..] };
+        if !openings.iter().any(|o| o[0][0] < d + l / 2. && o[0][1] > d - l / 2.) {
             return shell(key, d, x, h, w, height, l, color);
         }
         let block = [[d - l / 2., d + l / 2.], [across(x) - w / 2., across(x) + w / 2.], [h - height / 2., h + height / 2.]];
-        let openings = if h > 8.22 { &rooms } else { &shafts };
         for [[a, z], [left, right], [low, high]] in super::stations::landing::carve(block, openings) {
             let q = frame.flat((left + right) / 2.) * sign;
             shell(key, (a + z) / 2., q, (low + high) / 2., right - left, high - low, z - a, color);
@@ -4251,7 +4356,7 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64, ap
         let d = mid + n * 15.;
         cut(Mat::BASE, d, 6.42, span, 0.74, 1.04, 0x494a4a);
         cut(Mat::STEEL, d, 5.99, span, 0.17, 1.26, 0x4e5255);
-        shell(Mat::BASE, d + 7.5, x, 6.36, span, 0.69, 0.54, 0x545556);
+        cut(Mat::BASE, d + 7.5, 6.36, span, 0.69, 0.54, 0x545556);
         for k in [-1., 1.] {
             let tray = origin + k * 3.06 + if n == 0. { detour(k) } else { 0. };
             b.box_(Mat::STEEL, d, tray, 5.51, 0.65, 0.103, 0.082, 0x858689);

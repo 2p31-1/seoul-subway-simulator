@@ -352,11 +352,17 @@ pub fn cab_wall(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
         Pane::Dark => m.round(RUBBER, rgb(0x14181a), &glass, door, b + height, pane_width, pane_height, 0.03, 3.),
         Pane::Brown => m.round(LINING, rgb(0x5b4c40), &glass, door, b + height, pane_width, pane_height, 0.03, 3.),
     }
-    // The handle is on the side nearer the middle of the car.
-    let grip = door - k * (wall.width / 2. - 0.07);
+    // Looking towards cab 1 from the saloon, the lever runs from the right
+    // stile towards the left. The other face and the far cab were not seen.
+    // References above include 371006 and 391016 from the corresponding batches.
+    let gyeonggang = f.code == "Kh" && f.number == "371012" && !m.reversed;
+    let inward = gyeonggang
+        || (!m.reversed && matches!((f.code.as_str(), f.number.as_str()), ("Kc", "321017") | ("Kf", "361004") | ("Ki", "391017")));
     for (d, out) in [(-0.012, 0.045), (inside + 0.006, -0.045)] {
+        let direction = if inward && out > 0. { -k } else { k };
+        let grip = door - direction * (wall.width / 2. - 0.07);
         m.box_(RAIL, STEEL, [grip, b + 0.99, z + d + out * 0.2], [0.05, 0.15, 0.012]);
-        m.rod(RAIL, STEEL, [grip, b + 1., z + d + out], [grip + k * 0.11, b + 1., z + d + out], 0.009, 8., 0.009, true);
+        m.rod(RAIL, STEEL, [grip, b + 1., z + d + out], [grip + direction * 0.11, b + 1., z + d + out], 0.009, 8., 0.009, true);
         m.rod(RAIL, STEEL, [grip, b + 1., z + d], [grip, b + 1., z + d + out], 0.009, 8., 0.009, true);
     }
     m.sheet(RAIL, STEEL, &at(0.002), -w, b, left, b + 0.05, None);
@@ -388,9 +394,26 @@ pub fn cab_wall(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     for (i, &[x, y, width, height]) in wall.hatches.iter().enumerate() {
         let x = k * x;
         m.ring(RAIL, SEAM, &flat_at(front + 0.002), x, b + y, width, height, 0.008, 0.005);
-        if let Some(side) = single_lock.filter(|_| i == 0) {
+        // On 371006 the tall hatch has two left catches about one fifth
+        // of its height from either end. The hatch beside the extinguisher
+        // has a single right catch. Keep the split upper doors as drawn.
+        let catch = |side: f64, level: f64| {
             let lock = x + k * side * (width / 2. - 0.045);
-            m.rod(RUBBER, rgb(0x22272a), [lock, b + y, front + 0.001], [lock, b + y, front + 0.006], 0.016, 10., 0.016, true);
+            let y = b + level;
+            m.rod(RUBBER, rgb(0x22272a), [lock, y, front + 0.001], [lock, y, front + 0.006], 0.016, 10., 0.016, true);
+        };
+        if gyeonggang && i == 0 {
+            for v in SIDES {
+                catch(-1., y + v * 0.30 * height);
+            }
+            continue;
+        }
+        if gyeonggang && i == 2 {
+            catch(1., y);
+            continue;
+        }
+        if let Some(side) = single_lock.filter(|_| i == 0) {
+            catch(side, y);
             continue;
         }
         // Two leaves with a recessed pull alongside the centre seam.
@@ -633,14 +656,61 @@ mod tests {
         }
     }
     fn wall_probe(f: &TrainSpec, reversed: bool) -> impl Fn(f64, f64, f64) -> bool + '_ {
+        partition_probe(f, reversed, true)
+    }
+    fn partition_probe(f: &TrainSpec, reversed: bool, detailed: bool) -> impl Fn(f64, f64, f64) -> bool + '_ {
         let g = car_space(f, true);
-        let m = CoachMesh::new(true, false, reversed);
+        let m = CoachMesh::new(detailed, false, reversed);
         cab_wall(&m, f, &g);
         let body = m.take().body;
         move |x: f64, y: f64, z: f64| body.vertices.iter().any(|v| {
             let [a, b, c] = v.position.map(f64::from);
             (a - x).abs() < 0.001 && (b - f.floor - y).abs() < 0.001 && (c - g.cab_back - z).abs() < 0.001
         })
+    }
+    #[test]
+    fn the_lever_points_left_only_from_the_documented_saloons() {
+        for (code, number, right, left) in
+            [("Kc", "321017", 1.23, 0.83), ("Kf", "361004", 1.23, 0.83), ("Kh", "371012", 1.19, 0.77), ("Ki", "391017", 1.19, 0.77)]
+        {
+            let mut f = get_train_spec(code, None);
+            assert_eq!(f.number, number);
+            let w = wall(&f).unwrap();
+            assert!(right + 0.025 < w.door + w.width / 2.);
+            assert!(1.065 < w.window[0] - w.window[2] / 2. - 0.015);
+            for reversed in [false, true] {
+                for detailed in [false, true] {
+                    let has = partition_probe(&f, reversed, detailed);
+                    for (x, sign, saloon, cab) in [(right, -1., !reversed, false), (left, 1., reversed, true)] {
+                        let tip = x + sign * 0.11;
+                        assert_eq!(has(x, 1., 0.033), saloon, "{code} pivot");
+                        assert_eq!(has(tip, 1., 0.033), saloon, "{code} tip");
+                        assert_eq!(has(x, 1., -0.079), cab, "{code} cab pivot");
+                        assert_eq!(has(tip, 1., -0.079), cab, "{code} cab tip");
+                    }
+                }
+            }
+            // A different unit of the same fleet does not inherit this fitting.
+            f.number = "000000".into();
+            let has = wall_probe(&f, false);
+            assert!(has(left, 1., 0.033) && !has(right, 1., 0.033));
+        }
+    }
+    #[test]
+    fn the_tall_and_lower_hatches_follow_cab_one_of_gyeonggang_only() {
+        for (code, number) in [("Kh", None), ("Kd", None), ("K1", Some("5111"))] {
+            let f = get_train_spec(code, number);
+            for reversed in [false, true] {
+                let observed = code == "Kh" && !reversed;
+                let has = wall_probe(&f, reversed);
+                for (x, y) in [(-1.165, 0.358), (-1.165, 1.042), (0.195, 0.46)] {
+                    assert_eq!(has(x, y, 0.006), observed, "{code} at {x}, {y}");
+                }
+                for (x, y) in [(-0.65, 0.19), (-0.65, 1.21), (0.2, 0.2), (0.2, 0.72)] {
+                    assert_eq!(has(x, y, 0.006), !observed, "{code} at {x}, {y}");
+                }
+            }
+        }
     }
     #[test]
     fn gyeonggang_cab_one_has_a_split_hatch_and_four_banks_of_slots() {
