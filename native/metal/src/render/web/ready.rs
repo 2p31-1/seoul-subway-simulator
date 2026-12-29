@@ -12,6 +12,14 @@ const DATA: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/shaders.bin"));
 /// 실행 중에 옮긴 변형의 수. 늘 0에 가까워야 한다.
 pub static TRANSLATED: AtomicUsize = AtomicUsize::new(0);
 
+/// 앱에 든 묶음을 구별하는 값. 색인에 원문의 해시와 옮긴 글의 길이가 있다.
+pub fn digest() -> u64 {
+    use std::hash::{DefaultHasher, Hasher};
+    let mut h = DefaultHasher::new();
+    h.write(INDEX);
+    h.finish()
+}
+
 pub fn find(params: &Params, origin: u64) -> Option<glsl::Program> {
     // 무게중심 좌표가 없는 기기에서는 셰이더가 다르다.
     if !glsl::SEPARATE.load(Relaxed) {

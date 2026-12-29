@@ -5,6 +5,7 @@ pub mod between;
 mod blur;
 mod canvas;
 mod environment;
+mod filled;
 mod film;
 pub mod frame;
 pub mod gate;
