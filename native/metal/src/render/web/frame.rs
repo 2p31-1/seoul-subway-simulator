@@ -12,7 +12,7 @@ use super::{
 use glam::{DMat4, DVec3};
 use seoul_port::{
     geom::{Color, Geometry, Matrix4, PlaneGeometry, SphereGeometry, Vector3, v3},
-    material::{Blending, Mat, Material, Program, Side, mat},
+    material::{Blending, Mat, Material, Program, Side, WEB_LOOK, mat},
     model::{Draw, Instance, Model, ModelId, SceneSink},
     scene::{
         rivers::{MIRROR_SIZE, Mirror},
@@ -128,6 +128,18 @@ fn panorama(sky: Backdrop) -> Option<u32> {
         Backdrop::Dusk => Some(DUSK),
         Backdrop::Dark => Some(DARK),
         Backdrop::None => None,
+    }
+}
+
+/// 반사에 비치는 구름: 눈에 보이는 구름(`WeatherEffects::clouds`)의 색 셋과 무늬의 세기, 지붕 밑과 트인 곳에서 맑은 하늘의
+/// 그림을 가리는 몫, 두 곳에서의 세기. 구름이 없으면 모두 0이고 셰이더는 환경맵의 값을 그대로 쓴다.
+fn overcast(weather: &WeatherEffects, light: &Lighting) -> [f64; 8] {
+    match &weather.clouds {
+        Some(c) if !WEB_LOOK => {
+            let [under, open] = light.cloud_light(c.horizon);
+            [c.horizon.r, c.horizon.g, c.horizon.b, c.texture, c.cover * light.reflection.sky(), c.cover, under, open]
+        }
+        _ => [0.; 8],
     }
 }
 
@@ -355,6 +367,7 @@ impl Renderer {
     pub fn frame(&mut self, f: &Frame, output: [u32; 2]) -> Stats {
         self.weather(f);
         self.wet = if f.weather.field.is_some() { f.lighting.outside } else { 0. };
+        self.overcast = overcast(f.weather, f.lighting);
         self.grade = f.grade;
         self.set_plain(f.low);
         let l = f.lighting;
@@ -691,6 +704,34 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 비치는 구름은 보이는 구름의 값 그대로다. 맑은 날에는 아무것도 바뀌지 않고, 역 안의 그림에는 구름이 들지 않는다.
+    #[test]
+    fn the_reflections_take_the_clouds_in_view() {
+        if WEB_LOOK {
+            return;
+        }
+        let under = |reflection, reflection_intensity| Lighting { reflection, reflection_intensity, ..Lighting::default() };
+        let blend = Reflection::Turning { day: false, weight: 0.3 };
+        let hall = Reflection::Probe { index: 0, weight: 1., yaw: 0. };
+        for from in [Reflection::Day, Reflection::Dusk, Reflection::Hall, blend, hall] {
+            assert_eq!(overcast(&WeatherEffects::default(), &under(from, 0.3)), [0.; 8]);
+        }
+        let horizon = seoul_port::geom::rgb(0.4, 0.47, 0.53);
+        let clouds = seoul_port::scene::weather::Clouds { horizon, cover: 0.89, texture: 0.65 };
+        let grey = WeatherEffects { clouds: Some(clouds), ..WeatherEffects::default() };
+        for from in [Reflection::Day, Reflection::Dusk, Reflection::Turning { day: true, weight: 0.3 }] {
+            let made = overcast(&grey, &under(from, 9.));
+            assert_eq!(made, [0.4, 0.47, 0.53, 0.65, 0.89, 0.89, 1., 1.]);
+            // 맑은 하늘이 주던 빛보다 밝아지지 않는다.
+            assert!(overcast(&grey, &under(from, 0.1))[6..].iter().all(|v| *v > 0. && *v < 0.3));
+        }
+        for from in [Reflection::Hall, hall] {
+            assert_eq!(overcast(&grey, &under(from, 0.3))[4..6], [0., 0.89]);
+        }
+        let part = overcast(&grey, &under(blend, 0.3))[4];
+        assert!(part > 0. && part < 0.89, "{part}");
+    }
 
     /// 시점이 조금씩 움직여도 땅의 한 점은 그림자 지도의 화소 안에서 늘 같은 자리에 온다.
     #[test]

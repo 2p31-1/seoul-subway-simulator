@@ -110,6 +110,16 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
 \t}
 #endif",
     );
+    // 환경맵은 맑은 하늘의 그림뿐이다. 구름이 낀 만큼 눈에 보이는 구름의 색으로 바꾼다.
+    at(
+        chunks,
+        "envmap_common_pars_fragment",
+        "\t#ifdef ENVMAP_TYPE_PMREM\n",
+        "\t#ifdef ENVMAP_TYPE_PMREM\n\t\tuniform vec4 web_clouds;\n\t\tuniform vec2 web_overcast;\n",
+    );
+    at(chunks, "envmap_physical_pars_fragment", "vec3 getIBLRadiance( const in", "vec3 clearRadiance( const in");
+    let next = "\t#ifdef USE_RETROREFLECTION\n\t\tvec3 getIBLRetroRadiance(";
+    at(chunks, "envmap_physical_pars_fragment", next, &format!("{OVERCAST}{next}"));
     // HDR 화면에서 흰색보다 밝게 보일 등은 1을 넘는 알파로 표시한다. 광택은 0에서 1 사이만 쓴다. 꺼진 등과
     // 전광판의 어두운 바탕은 표시하지 않는다. HDR이 꺼져 있으면 `web_wide`가 0이라 알파는 전과 같다.
     at(
@@ -119,6 +129,36 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
         "#ifdef OPAQUE\nuniform float web_wide;\n#ifndef STANDARD\nuniform float glare;\n#endif\n#endif\n#ifdef USE_FOG\n\tuniform vec3 fogColor;",
     );
 }
+
+/// 구름이 비친 빛. 색과 밝기는 `glsl/clouds.frag`의 식 그대로이고, 흐르는 무늬만 그 평균으로 둔다. `web_clouds`는 구름의
+/// 색과 무늬의 세기, `web_overcast`는 구름의 몫과 빛의 세기다. 맑으면 몫이 0이라 환경맵의 값이 그대로 나간다.
+/// 지평선 밑에는 구름이 없으므로 환경맵의 어두운 땅을 남긴다. 거친 면은 하늘과 땅을 함께 비춰 그 경계가 넓고, 해 쪽의
+/// 밝은 데도 퍼진다. 경계의 높이와 퍼지는 비율은 추정이다.
+const OVERCAST: &str = "\t#ifdef ENVMAP_TYPE_PMREM
+\tvec3 cloudRadiance( const in vec3 d, const in float spread ) {
+\t\tfloat high=smoothstep(-.06,.46,d.y);
+\t\tfloat sunBreak=pow(max(0.,dot(d,normalize(vec3(.6375,.6157,.4632)))),7.)*mix(1.,.22,spread);
+\t\tvec3 clouds=mix(vec3(1.),vec3(.64,.71,.78)+web_clouds.a*.1365,high)+sunBreak*web_clouds.a*.865;
+\t\treturn web_clouds.rgb*clouds;
+\t}
+\t#endif
+\tvec3 getIBLRadiance( const in vec3 viewDir, const in vec3 normal, const in float roughness ) {
+\t\tvec3 seen = clearRadiance( viewDir, normal, roughness );
+\t\t#ifdef ENVMAP_TYPE_PMREM
+\t\tif ( web_overcast.x > 0.0 ) {
+\t\t\tvec3 d = reflect( - viewDir, normal );
+\t\t\td = normalize( mix( d, normal, pow4( roughness ) ) );
+\t\t\td = transformDirectionByInverseViewMatrix( d, viewMatrix );
+\t\t\tfloat spread = roughness * roughness;
+\t\t\tfloat edge = -.175 * ( 1.0 - spread );
+\t\t\tfloat reach = mix( .075, 1.0, spread );
+\t\t\tfloat above = smoothstep( edge - reach, edge + reach, d.y );
+\t\t\tseen = mix( seen, cloudRadiance( d, spread ) * web_overcast.y, web_overcast.x * above );
+\t\t}
+\t\t#endif
+\t\treturn seen;
+\t}
+";
 
 /// 낮 하늘에서 해 둘레와 지평선이 넓게 하얗게 날아가지 않도록 밝은 쪽을 누른다. 어두운 파란 하늘과 해
 /// 자체는 그대로다. 배경에만 쓰고, 반사와 빛은 원래 파노라마를 읽는다. 열차 앞에서 찍은 낮의 영상 287장에서
@@ -930,6 +970,63 @@ mod tests {
     fn gloss_is_written_only_by_opaque_standard_materials() {
         let chunk = &LIBRARY.chunks["opaque_fragment"];
         assert!(chunk.contains("1.0 - polish") && chunk.contains("defined( STANDARD )"));
+    }
+
+    /// 구름이 없으면 환경맵을 읽는 원문의 값이 그대로 나간다. 더한 것은 모두 구름의 몫이 0보다 클 때만 셈한다.
+    #[test]
+    fn a_clear_sky_is_reflected_as_before() {
+        let raw: serde_json::Value = serde_json::from_str(include_str!("three.json")).unwrap();
+        let chunk = |name: &str| LIBRARY.chunks[name].clone();
+        let whole = raw["chunks"]["envmap_physical_pars_fragment"].as_str().unwrap();
+        let made = chunk("envmap_physical_pars_fragment");
+        assert_eq!(made.replacen(super::OVERCAST, "", 1).replacen("clearRadiance(", "getIBLRadiance(", 1), whole);
+        let whole = raw["chunks"]["envmap_common_pars_fragment"].as_str().unwrap();
+        let made = chunk("envmap_common_pars_fragment");
+        assert_eq!(made.replacen("\t\tuniform vec4 web_clouds;\n\t\tuniform vec2 web_overcast;\n", "", 1), whole);
+        let (before, after) = super::OVERCAST.split_once("if ( web_overcast.x > 0.0 ) {").unwrap();
+        assert!(before.contains("vec3 seen = clearRadiance( viewDir, normal, roughness );"));
+        assert_eq!(after.matches("seen =").count(), 1);
+    }
+
+    /// 비치는 구름은 눈에 보이는 구름과 같은 식이고, 무늬는 그 평균이다.
+    #[test]
+    fn the_reflected_clouds_are_the_ones_in_the_sky() {
+        let sky = include_str!("glsl/clouds.frag");
+        for part in ["smoothstep(-.06,.46,d.y)", "pow(max(0.,dot(d,normalize(vec3(.6375,.6157,.4632)))),7.)", "vec3(.64,.71,.78)"] {
+            assert!(sky.contains(part) && super::OVERCAST.contains(part), "{part}");
+        }
+        assert!(sky.contains("cl=0.,w=.505;") && sky.contains("i<5") && sky.contains("w*=.51;"));
+        assert!(sky.contains("(cl-.41)*1.56") && sky.contains("max(0.,.93-cl)*2."));
+        let mean = 0.5 * (0..5).map(|k| 0.505 * 0.51f64.powi(k)).sum::<f64>();
+        assert!(((mean - 0.41) * 1.56 - 0.1365).abs() < 1e-3 && ((0.93 - mean) * 2. - 0.865).abs() < 1e-3, "{mean}");
+    }
+
+    /// 구름의 값은 앱이 패스마다 채우는 묶음에 남는다. 젖은 길과 열차도 옮겨진다.
+    #[test]
+    fn the_clouds_reach_every_shiny_material() {
+        use crate::{program::{Lights, Params, source}, translate};
+        for name in ["", "Street paving-weather-0.50", "rail-v3-body"] {
+            let given = source("MeshStandardMaterial", name).unwrap().1;
+            let road = name.starts_with("Street");
+            let params = Params {
+                kind: "MeshStandardMaterial".into(),
+                environment: true,
+                normals: true,
+                fog: true,
+                opaque: true,
+                shadows: true,
+                colors: road,
+                instancing: road,
+                coach: name.starts_with("rail-v3"),
+                maps: if road { vec![("map".into(), 0)] } else { vec![] },
+                lights: Lights { directional: 1, spot: 2, point: 5, hemisphere: 1, directional_shadows: 1, spot_shadows: 1 },
+                ..Default::default()
+            };
+            let made = translate(&params, name, &given).unwrap_or_else(|e| panic!("{name}: {e}"));
+            for value in ["web_clouds", "web_overcast"] {
+                assert!(made.blocks[0].slots.contains_key(value), "{name} {value}");
+            }
+        }
     }
 
     /// 해의 그림자가 읽는 값이 앱이 채우는 이름 그대로 남는다.

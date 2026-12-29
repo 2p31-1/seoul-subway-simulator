@@ -290,6 +290,10 @@ impl Context {
         values.insert("envMapIntensity".into(), vec![open.intensity]);
         values.insert("envMapRotation".into(), rotation([0.; 3]));
         values.insert("web_envMapMaxLod".into(), vec![reach.0 as f64]);
+        // 트인 곳은 하늘만 비추므로 구름의 몫이 다 든다.
+        if let Some(cover) = self.values.get("web_overcastOpen") {
+            values.insert("web_overcast".into(), cover.clone());
+        }
         // 불빛은 위에서 더 많이 온다. 땅에서 돌아오는 몫은 추정이다.
         for (side, share) in [("skyColor", 1.), ("groundColor", 0.5)] {
             if let Some(v) = values.get_mut(&format!("hemisphereLights[0].{side}")) {
@@ -310,15 +314,17 @@ impl Context {
         let sky = open.glow.map(|g| g * (1. - share) * room);
         let kept = if self.environment.is_some() && self.reach.is_some() { (2. * share - 1.).max(0.) } else { 0. };
         let mut made = self.in_the_open(&scn::Open { glow: sky, intensity: open.intensity * (1. - 2. * share).max(0.), ..*open }, reach);
+        made.values.entry("web_overcast".into()).and_modify(|v| v[1] *= (1. - 2. * share).max(0.));
         if kept > 0. {
             (made.environment, made.reach) = (self.environment, self.reach);
-            for name in ["envMapIntensity", "envMapRotation", "web_envMapMaxLod"] {
+            for name in ["envMapIntensity", "envMapRotation", "web_envMapMaxLod", "web_overcast"] {
                 match self.values.get(name) {
                     Some(v) => made.values.insert(name.into(), v.clone()),
                     None => made.values.remove(name),
                 };
             }
             made.values.entry("envMapIntensity".into()).and_modify(|v| v.iter_mut().for_each(|v| *v *= kept));
+            made.values.entry("web_overcast".into()).and_modify(|v| v[1] *= kept);
         }
         let around = made.values.entry("ambientLightColor".into()).or_insert_with(|| vec![0.; 3]);
         for (k, v) in around.iter_mut().enumerate().take(3) {
@@ -586,6 +592,8 @@ pub struct Renderer {
     pub shafts: bool,
     /// 비나 눈이 올 때 시점이 바깥에 있는 몫. 마른 날과 굴속에서는 0이다. 빛줄기가 읽는다.
     pub(super) wet: f64,
+    /// 반사에 비치는 구름(`frame.rs`의 `overcast`). 맑으면 모두 0이다.
+    pub(super) overcast: [f64; 8],
     /// 빛줄기를 켠 동안만 있다.
     air: Option<Shafts>,
     /// 움직임 흐림. 화질 낮음에서는 듣지 않는다.
@@ -941,6 +949,7 @@ impl Renderer {
             planar: None,
             shafts: false,
             wet: 0.,
+            overcast: [0.; 8],
             air: None,
             blur: false,
             smear: None,
@@ -2576,6 +2585,10 @@ impl Renderer {
         values.insert("web_wide".into(), vec![f64::from(u8::from(wide))]);
         let skin = self.skin && self.frame.high && p.target.is_none();
         values.insert("web_skin".into(), vec![f64::from(u8::from(skin))]);
+        let [clouds @ .., under, open, dim, bright] = self.overcast;
+        values.insert("web_clouds".into(), clouds.to_vec());
+        values.insert("web_overcast".into(), vec![under, dim]);
+        values.insert("web_overcastOpen".into(), vec![open, bright]);
         let reach = p.environment.and_then(|id| self.environment(encoder, id));
         if let Some((lod, _)) = reach {
             values.insert("web_envMapMaxLod".into(), vec![lod as f64]);
@@ -3609,6 +3622,33 @@ mod tests {
         let near = |name: &str, want: [f64; 3]| open.values[name].iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-12);
         assert!(near("hemisphereLights[0].skyColor", [0.3, 0.2, 0.1]) && near("hemisphereLights[0].groundColor", [0.12, 0.07, 0.02]));
         assert_eq!((hall.values["envMapIntensity"][0], hall.values["hemisphereLights[0].skyColor"][0]), (0.0726, 0.1));
+    }
+
+    /// 비치는 구름의 세기는 환경맵의 세기와 늘 같은 비율로 옮겨 간다. 트인 곳에는 구름의 몫이 다 들고, 역의 그림에는 들지 않는다.
+    #[test]
+    fn the_clouds_fade_with_the_picture_they_cover() {
+        let hall = Context {
+            values: Values::from([("envMapIntensity", vec![0.8]), ("web_overcast", vec![0.25, 1.]), ("web_overcastOpen", vec![0.9, 1.])].map(|(k, v)| (k.to_string(), v))),
+            view: DMat4::IDENTITY,
+            lights: Lights::default(),
+            frustum: Frustum::new(DMat4::IDENTITY),
+            fog: true,
+            environment: Some(1),
+            reach: Some((5, 256)),
+            output: Output { color: None, samples: 1 },
+            blocks: Map::default(),
+            table: vec![],
+            numbers: vec![],
+        };
+        let light = scn::Open { environment: 9, intensity: 0.12, glow: [0.2, 0.1, 0.], lit: [0.; 3] };
+        assert_eq!(hall.in_the_open(&light, (4, 128)).values["web_overcast"], [0.9, 1.]);
+        for k in 0..=16 {
+            let c = hall.beside_the_lamps(&light, (4, 128), f64::from(k) / 16.);
+            let (cover, whole) = if c.environment == Some(9) { (0.9, 0.12) } else { (0.25, 0.8) };
+            let now = &c.values["web_overcast"];
+            assert_eq!(now[0], cover, "{k}");
+            assert!((now[1] - c.values["envMapIntensity"][0] / whole).abs() < 1e-12, "{k}: {now:?}");
+        }
     }
 
     /// 역에 드는 동안 겉이 받는 빛은 밤하늘의 빛에서 역의 빛으로 고르게 옮겨 가고, 하늘빛은 낮으로 보일 만큼 밝아지지 않는다.
