@@ -15,6 +15,8 @@ const CORNER: &str = "@location(29)";
 type Tokens = Vec<String>;
 
 const POINT: &str = "web_PointCoord";
+/// [`sharpened`]에서 밉의 치우침을 담는 유니폼. [`crate::translate`]도 이 이름을 적는다.
+pub const SHARP: &str = "web_sharp";
 
 fn word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
@@ -684,7 +686,7 @@ pub fn group(name: &str) -> Group {
         | "directionalShadowMatrix" | "spotLightMatrix" | "directionalShadowMap"
         | "spotShadowMap" | "directionalShadowMap_0" | "spotShadowMap_0" | "fogColor"
         | "fogDensity" | "dfgLUT" | "envMap" | "envMapRotation" | "envMapIntensity" | "web_envMapMaxLod" | "toneMappingExposure"
-        | "web_viewport" | "web_wide" | "web_depth" | "web_skin" | "web_clouds" | "web_overcast" => Group::Frame,
+        | "web_viewport" | "web_wide" | "web_depth" | "web_skin" | "web_clouds" | "web_overcast" | SHARP => Group::Frame,
         _ => Group::Material,
     }
 }
@@ -748,6 +750,43 @@ pub struct Program {
     pub attributes: Vec<Attribute>,
     pub blocks: [Block; 3],
     pub textures: Vec<Texture>,
+}
+
+/// 재질의 그림인지. 땅의 쓰임을 적은 표와 강에 비친 화면은 그림이 아니다.
+pub fn pictured(t: &Texture) -> bool {
+    t.group == Group::Material && t.dimension == Dimension::D2 && !matches!(t.name.as_str(), "landUse" | "reflectedCity")
+}
+
+/// `pictures`를 읽는 곳에 치우침을 더한다. 밉을 스스로 고른 `textureLod`와, 칸을 하나씩 집어 표처럼 읽는 것은 그대로 둔다.
+fn sharpen(t: &[String], pictures: &HashSet<&str>) -> Tokens {
+    let mut out = vec![];
+    let mut i = 0;
+    while i < t.len() {
+        let call = matches!(t[i].as_str(), "texture" | "textureGrad") && t.get(i + 1).is_some_and(|x| x == "(");
+        let Some((args, next)) = call.then(|| arguments(t, i + 1)).flatten() else {
+            out.push(t[i].clone());
+            i += 1;
+            continue;
+        };
+        let mut args: Vec<Tokens> = args.iter().map(|a| sharpen(a, pictures)).collect();
+        let picture = matches!(args.first().map(Vec::as_slice), Some([name]) if pictures.contains(name.as_str()));
+        match args.len() {
+            2 if picture && args[1].iter().all(|x| x != "floor") => args.push(vec![SHARP.into()]),
+            // 미분을 함께 줄이면 그만큼 앞의 밉을 읽는다.
+            4 if picture => {
+                for d in &mut args[2..] {
+                    d.insert(0, "(".into());
+                    d.extend([")", "*", "exp2", "(", SHARP, ")"].map(String::from));
+                }
+            }
+            _ => {}
+        }
+        out.extend([t[i].clone(), "(".into()]);
+        out.extend(args.join(&",".to_string()));
+        out.push(")".into());
+        i = next;
+    }
+    out
 }
 
 struct Uniforms {
@@ -834,7 +873,15 @@ fn emit(
             _ => None,
         })
         .collect();
-    let list = specialise(list, &samplers)?;
+    let mut list = specialise(list, &samplers)?;
+    if used.contains(SHARP) {
+        let pictures = uniforms.textures.iter().filter(|t| pictured(t)).map(|t| t.name.as_str()).collect();
+        for item in &mut list {
+            if let Item::Function { body, .. } = item {
+                *body = sharpen(body, &pictures);
+            }
+        }
+    }
     let mut out = String::from("#version 450\n");
     for (name, body) in &uniforms.structs {
         if uniforms.blocks.iter().flatten().any(|v| &v.ty == name) {
@@ -844,7 +891,8 @@ fn emit(
     for (g, block) in uniforms.blocks.iter().enumerate() {
         if block.iter().any(|v| used.contains(&v.name)) {
             out += &format!("layout(set={g}, binding=0, std140) uniform Block{g} {{\n");
-            for v in block {
+            // 치우침은 조각 셰이더만 읽고 블록의 맨 끝에 있다. 정점 쪽에서 빼면 정점의 글이 짝과 같다.
+            for v in block.iter().filter(|v| !vertex || v.name != SHARP) {
                 // 불리언과 실수 배열은 블록에 그대로 둘 수 없어 감싸 놓고 쓸 때 푼다.
                 let (ty, size) = match (v.ty.as_str(), &v.size) {
                     ("bool", _) => ("int".into(), String::new()),
@@ -1212,7 +1260,19 @@ fn shadow_sums(vertex: &str) -> Result<String, String> {
 
 /// WebGLProgram이 컴파일하는 최종 GLSL 한 쌍을 옮긴다.
 pub fn translate(vertex: &str, fragment: &str) -> Result<Program, String> {
-    let (mut v, f) = (load(&shadow_sums(vertex)?)?, load(fragment)?);
+    convert(vertex, fragment, false)
+}
+
+/// [`translate`]와 같되 재질의 그림은 `web_sharp`만큼 치우친 밉에서 읽는다. 정점 셰이더와 자리는 그대로다.
+pub fn sharpened(vertex: &str, fragment: &str) -> Result<Program, String> {
+    convert(vertex, fragment, true)
+}
+
+fn convert(vertex: &str, fragment: &str, sharp: bool) -> Result<Program, String> {
+    let (mut v, mut f) = (load(&shadow_sums(vertex)?)?, load(fragment)?);
+    if sharp {
+        f.push(Item::Uniform(Variable { ty: "float".into(), name: SHARP.into(), size: None }));
+    }
     let points = v.iter().any(|i| matches!(i, Item::Function { body, .. } if body.iter().any(|t| t == "gl_PointSize")));
     if points {
         v.push(Item::Uniform(Variable {
@@ -1428,6 +1488,34 @@ mod tests {
         assert_eq!(slots["shadows[1].bias"].offset % 16, 0);
         assert!(p.vertex.contains("@vertex") && p.fragment.contains("@fragment"));
         assert!(p.blocks[Group::Frame as usize].slots.contains_key("web_depth"));
+    }
+
+    /// 재질의 그림을 저절로 고른 밉에서 읽는 곳만 달라진다.
+    #[test]
+    fn only_the_pictures_of_a_material_are_sharpened() {
+        let source = "
+            #define varying in
+            layout(location = 0) out highp vec4 pc_fragColor;
+            uniform sampler2D map; uniform sampler2D landUse; uniform sampler2D dfgLUT; uniform samplerCube envMap; uniform float amount;
+            varying vec2 at[ 2 ];
+            vec4 twice( sampler2D source, vec2 p ){ return texture( source, p ) + texture( source, texture( landUse, p ).xy ); }
+            void main(){
+                pc_fragColor = amount * twice( map, at[ 0 ] ) + textureGrad( map, at[ 1 ], vec2( .1 ), vec2( .2 ) );
+                pc_fragColor += textureLod( map, at[ 0 ], 5. ) + texture( map, floor( at[ 1 ] ) );
+                pc_fragColor += texture( dfgLUT, at[ 0 ] ) + textureLod( envMap, vec3( at[ 0 ], 1. ), 2. );
+            }";
+        let (plain, sharp) = (translate(VERTEX, source).unwrap(), sharpened(VERTEX, source).unwrap());
+        let count = |p: &Program| ["textureSample(", "textureSampleBias(", "textureSampleGrad(", "textureSampleLevel("].map(|call| p.fragment.matches(call).count());
+        assert_eq!((count(&plain), count(&sharp)), ([5, 0, 1, 2], [3, 2, 1, 2]), "{}", sharp.fragment);
+        assert!(!plain.fragment.contains(SHARP) && !plain.fragment.contains("exp2"));
+        assert_eq!(sharp.fragment.matches("exp2(").count(), 2);
+        assert_eq!(plain.vertex, sharp.vertex);
+        assert_eq!(format!("{:?}", plain.textures), format!("{:?}", sharp.textures));
+        // 새 값은 맨 끝에 놓여 다른 값의 자리를 밀지 않는다.
+        for (old, new) in plain.blocks.iter().zip(&sharp.blocks) {
+            assert!(old.slots.iter().all(|(name, slot)| new.slots[name].offset == slot.offset));
+        }
+        assert!(sharp.blocks[Group::Frame as usize].slots.contains_key(SHARP));
     }
 
     #[test]

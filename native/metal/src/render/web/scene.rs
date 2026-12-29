@@ -7,7 +7,7 @@ use super::{
     film::{Film, HDR},
     frame::{DAY, FLOOR, Fold, HALL, Memory, SKIES, slant},
     gloss::{Floor, Lens},
-    glsl::Dimension,
+    glsl::{Dimension, SHARP},
     gpu::{DEPTH, Feed, Gpu, Input, Map, Object, State, Values, floats, write},
     material::{Material, Side},
     motion::{Mover, Moves, Rail, first, nudged},
@@ -277,6 +277,8 @@ struct Context {
     environment: Option<u32>,
     reach: Option<(u32, u32)>,
     output: Output,
+    /// 재질의 그림을 또렷한 밉에서 읽는다. 늘릴 본 화면에서만 참이다.
+    sharp: bool,
     blocks: Map<usize, u32>,
     /// 번호로 찾는 `values`. 처음 쓰는 이름만 문자열로 찾아 `numbers`에 옮긴다.
     table: Vec<Option<(usize, usize)>>,
@@ -1855,6 +1857,7 @@ impl Renderer {
             depth_packing: shadow.then_some(3200),
             srgb_output: false,
             lights: c.lights,
+            sharp: false,
         };
         let (from, mut source) = match custom {
             Some((from, source)) => (*from, source.clone()),
@@ -2009,6 +2012,18 @@ impl Renderer {
         }
     }
 
+    /// 그림을 또렷한 밉에서 읽는 짝. 처음이면 뒤에 부탁하고, 다 될 때까지는 `plain`으로 그린다.
+    fn sharper(&mut self, c: &Context, d: &scn::Draw, slot: Slot, plain: Prepared) -> Prepared {
+        if self.gpu.lacks_twin(plain.pipeline) {
+            let made = self.materials.get(&slot.material).and_then(|m| self.variant(c, d, m, slot).ok());
+            let what = made.map(|(params, key, origin, source)| (params, key.to_string(), origin, source));
+            if let Some(what) = what {
+                self.gpu.ask_twin(plain.pipeline, plain.shader, what);
+            }
+        }
+        self.gpu.twin(plain.pipeline).map_or(plain, |(shader, pipeline)| Prepared { shader, pipeline })
+    }
+
     fn item(&mut self, c: &mut Context, arena: &mut Arena, materials: &mut Map<(usize, u32), u32>, class: u32, d: &scn::Draw, material: u32, side: Side) -> Option<Item> {
         let slot = Slot {
             draw: d.id,
@@ -2043,6 +2058,7 @@ impl Renderer {
                 made
             }
         }?;
+        let ready = if c.sharp { self.sharper(c, d, slot, ready) } else { ready };
         let geometry = &self.geometry[&d.geometry];
         let instances = d.instances.and_then(|i| self.instances.get(&i));
         let copies = match instances {
@@ -2594,6 +2610,11 @@ impl Renderer {
         if let Some((lod, _)) = reach {
             values.insert("web_envMapMaxLod".into(), vec![lod as f64]);
         }
+        // 거울과 감시 화면은 늘리지 않는다.
+        let sharp = self.native.bias != 0. && p.target.is_none();
+        if sharp {
+            values.insert(SHARP.into(), vec![f64::from(self.native.bias)]);
+        }
         let floor = self.planar.as_ref().filter(|_| p.name == planar::PASS);
         let least = if floor.is_some() { self.grade.least().max(planar::LEAST) } else { self.grade.least() };
         // 거리에 따라 다른 모형은 본 화면의 눈으로 고른다. 뒤집힌 눈으로 고르면 본 화면의 것까지 바뀐다.
@@ -2609,6 +2630,7 @@ impl Renderer {
             environment: p.environment.filter(|_| reach.is_some()),
             reach,
             output,
+            sharp,
             blocks: Map::default(),
             table: vec![],
             numbers: vec![],
@@ -2645,6 +2667,8 @@ impl Renderer {
             open.iter_mut().for_each(|o| o.shades.clear());
             for c in std::iter::once(&mut c).chain(open.as_mut().map(|o| &mut o.sky)) {
                 c.values.insert("projectionMatrix".into(), straight.to_cols_array().to_vec());
+                // 이미 화면 크기다.
+                c.sharp = false;
                 c.blocks.clear();
                 c.table.clear();
                 c.numbers.clear();
@@ -2672,6 +2696,7 @@ impl Renderer {
                 color: None,
                 samples: 1,
             },
+            sharp: false,
             blocks: Map::default(),
             table: vec![],
             numbers: vec![],
@@ -2929,7 +2954,7 @@ impl Renderer {
         if follows != self.moves.is_some() {
             self.moves = follows.then(Moves::default);
         }
-        self.sharpen();
+        self.sharpen(self.patient && !hurry);
         self.sync_surfaces();
         self.receive_photos(false);
         self.pack_next();
@@ -3589,9 +3614,9 @@ impl Renderer {
         self.late || !self.retry.is_empty() || !self.wanted.is_empty() || self.memory.waiting.is_some()
     }
 
-    /// 시간 방식이 아직 한 바퀴를 모으지 못했거나 광선에 담을 것이 남았다. 장면이 멈춰 있어도 더 그려야 고와진다.
+    /// 시간 방식이 아직 한 바퀴를 모으지 못했거나 광선에 담을 것, 또렷한 짝이 남았다. 장면이 멈춰 있어도 더 그려야 고와진다.
     pub fn settling(&self) -> bool {
-        self.tracer.as_ref().is_some_and(|t| !t.settled()) || self.film.as_ref().and_then(|f| f.gather.as_ref()).is_some_and(|g| g.settling() || self.late)
+        self.gpu.makes_twins() || self.tracer.as_ref().is_some_and(|t| !t.settled()) || self.film.as_ref().and_then(|f| f.gather.as_ref()).is_some_and(|g| g.settling() || self.late)
     }
 
     pub fn profile(&mut self, on: bool) {
@@ -3634,6 +3659,7 @@ mod tests {
             environment: Some(1),
             reach: Some((5, 256)),
             output: Output { color: None, samples: 1 },
+            sharp: false,
             blocks: Map::default(),
             table: vec![],
             numbers: vec![],
@@ -3658,6 +3684,7 @@ mod tests {
             environment: Some(1),
             reach: Some((5, 256)),
             output: Output { color: None, samples: 1 },
+            sharp: false,
             blocks: Map::default(),
             table: vec![],
             numbers: vec![],
@@ -3685,6 +3712,7 @@ mod tests {
             environment: Some(1),
             reach: Some((5, 256)),
             output: Output { color: None, samples: 1 },
+            sharp: false,
             blocks: Map::default(),
             table: vec![],
             numbers: vec![],

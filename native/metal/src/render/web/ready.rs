@@ -40,7 +40,10 @@ pub fn translate(params: &Params, key: &str, origin: u64, source: &Source) -> Re
     if let Some(program) = find(params, origin) {
         return Ok(program);
     }
-    TRANSLATED.fetch_add(1, Relaxed);
+    // 치우친 짝은 켠 뒤에 그리는 스레드 밖에서만 옮기므로 세지 않는다.
+    if !params.sharp {
+        TRANSLATED.fetch_add(1, Relaxed);
+    }
     seoul_shaders::translate(params, key, source)
 }
 

@@ -214,6 +214,9 @@ pub struct Params {
     /// 화면에 바로 쓰는 패스만 sRGB로 내보낸다.
     pub srgb_output: bool,
     pub lights: Lights,
+    /// 재질의 그림을 치우친 밉에서 읽는 짝. 거짓이면 적지 않아, 미리 만든 셰이더의 이름이 달라지지 않는다.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sharp: bool,
 }
 
 impl Params {

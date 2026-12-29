@@ -338,7 +338,7 @@ fn raise(queue: &mut VecDeque<Task>, names: &HashSet<Name>, made: impl Fn(&Name)
 }
 
 /// 만들다 패닉해도 일꾼이 남아 로딩 화면이 끝나게 한다.
-fn survive<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+pub(super) fn survive<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|_| Err("만들다 멈췄습니다.".into()))
 }
 
@@ -374,7 +374,7 @@ fn once<T: Clone>(twin: &Twin<T>, make: impl FnOnce() -> Result<T, String>) -> R
 }
 
 /// 이 스레드를 화면을 그리는 스레드 뒤로 물린다. iPhone에서는 효율 코어로 간다.
-fn behind() {
+pub(super) fn behind() {
     #[cfg(target_vendor = "apple")]
     {
         unsafe extern "C" {
@@ -531,6 +531,28 @@ mod tests {
             }
             assert!(list[..i].iter().all(|o| (&o.params, &o.key) != (&e.params, &e.key)));
         }
+        }
+    }
+
+    /// 끈 때의 글과 이름에는 치우침이 없고, 켠 때의 짝은 정점 셰이더와 자리가 같다.
+    #[test]
+    fn every_listed_shader_has_a_sharper_twin() {
+        for e in [Origin::Native, Origin::Packets].into_iter().flat_map(|from| order(from, false)).flatten() {
+            assert!(!serde_json::to_string(&e.params).unwrap().contains("sharp"));
+            let (_, source) = named(&e.params, &e.key).unwrap();
+            let make = |sharp| seoul_shaders::translate(&Params { sharp, ..e.params.clone() }, &e.key, &source).unwrap_or_else(|e| panic!("{e}"));
+            let (plain, twin) = (make(false), make(true));
+            for text in [&plain.vertex, &plain.fragment] {
+                assert!(!text.contains(glsl::SHARP) && !text.contains("textureSampleBias"), "{} {}", e.params.kind, e.key);
+            }
+            assert_eq!(plain.vertex, twin.vertex);
+            let places = |p: &glsl::Program| format!("{:?} {:?}", p.attributes, p.textures);
+            assert_eq!(places(&plain), places(&twin));
+            for (old, new) in plain.blocks.iter().zip(&twin.blocks) {
+                assert!(old.slots.iter().all(|(name, slot)| new.slots[name].offset == slot.offset));
+            }
+            let sharper = twin.fragment.contains("textureSampleBias(") || twin.fragment.contains("exp2(");
+            assert!(sharper || !plain.textures.iter().any(glsl::pictured), "{} {}", e.params.kind, e.key);
         }
     }
 

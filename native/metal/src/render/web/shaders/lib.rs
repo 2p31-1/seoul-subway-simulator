@@ -51,7 +51,14 @@ pub fn translate(params: &Params, key: &str, source: &Source) -> Result<glsl::Pr
     if let Some(skin) = skins::find(key) {
         (skin.patch)(&mut vertex, &mut fragment);
     }
-    glsl::translate(&vertex, &fragment).map_err(|e| format!("{} {key} {}: {e}", params.kind, params.name))
+    let made = if params.sharp { glsl::sharpened(&vertex, &follow(&fragment)) } else { glsl::translate(&vertex, &fragment) };
+    made.map_err(|e| format!("{} {key} {}: {e}", params.kind, params.name))
+}
+
+/// 먼 밉에서 옅어진 잎과 머리카락을 밉의 단계만큼 되살리는 셈. 치우친 밉을 읽으면 이것도 그 밉을 따라야 한다.
+fn follow(fragment: &str) -> String {
+    const LEVELS: [&str; 2] = ["log2(max(length(dFdx(texel)),length(dFdy(texel))))", "log2( max( riderTexel.x, riderTexel.y ) )"];
+    LEVELS.iter().fold(fragment.to_string(), |text, level| text.replace(level, &format!("{level} + {}", glsl::SHARP)))
 }
 
 /// 미리 옮긴 셰이더를 찾는 값. 원문이 달라지면 값도 달라진다.
@@ -79,4 +86,17 @@ pub fn passes() -> Vec<(Params, &'static Source)> {
     out.push((Params::faces("Station radiance"), &FILM["dissolve"]));
     out.push((Params::background(), &LIBRARY.library["BackgroundCubeMaterial"]));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_fades_with_the_level_follows_the_sharper_one() {
+        for name in ["seoul-leaves", "seoul-twigs", "rider-hair"] {
+            let source = program::patched("MeshStandardMaterial", name).unwrap();
+            assert_eq!(follow(&source.fragment).matches(glsl::SHARP).count(), 1, "{name}");
+        }
+    }
 }
