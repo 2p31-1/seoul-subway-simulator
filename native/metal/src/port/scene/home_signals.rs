@@ -99,7 +99,8 @@ fn beside(c: &Course, st: &Platform, side: f64, dir: f64, reverse: bool, loops: 
         out > 0. && out < far && c.nearest(t.start).index == st.index && (t.main == road || t.branch == road)
     };
     let own = turnouts(c).iter().filter(|t| near(t, FAR));
-    // 두정과 천안의 건넘선도 그 역의 구내다. 두정의 것은 승강장에서 700 m쯤까지 있다.
+    // 두정과 천안의 건넘선도 그 역의 구내다. 두정의 것은 승강장에서 700 m쯤까지 있다. 병점 상행의 장내신호기는 남쪽 건넘선의
+    // 바깥으로 나가는데, 그 자리는 분기기에서 정한 추정이다.
     let drawn = own.chain(crossing_turnouts(c).iter().filter(|t| near(t, f64::INFINITY))).filter_map(|t| Points::new(c, t, dir));
     let yard = (side != dir).then(|| yard_points(c, st, dir, reverse)).flatten();
     drawn.chain(loops.then(|| held_points(c, st, side, dir, reverse)).flatten()).chain(yard).collect()
@@ -214,7 +215,7 @@ mod tests {
         let [map, _] = db.trunk("K1S");
         let plan = WaysidePlan::of(&map);
         let (mut bad, mut seen) = (vec![], 0);
-        for st in map.stations.iter().filter(|s| matches!(&*s.stop.code, "P168" | "P169")) {
+        for st in map.stations.iter().filter(|s| matches!(&*s.stop.code, "P157" | "P168" | "P169")) {
             for (reverse, dir) in [(false, 1.), (true, -1.)] {
                 let homes = plan.sites.iter().filter_map(|s| match s {
                     WaysideSite::Signal(h) if h.role == SignalRole::Home && h.station == st.index && h.reverse == reverse => Some(h.d),

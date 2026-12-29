@@ -5,13 +5,14 @@ use super::clearance::Stretch;
 use super::{FILES, db, land, land_of};
 use seoul_port::course::Course;
 use seoul_port::scene::land::Surface;
-use seoul_port::material::{Mat, Surfaces};
+use seoul_port::material::{Mat, Surfaces, mat};
 use seoul_port::scene::ballast::SHOULDER;
 use seoul_port::scene::other_lines::{axis, line_code, other_roads, rise, settle};
+use seoul_port::scene::rail_ground::rail_decks;
 use seoul_port::scene::way::{common, gap_at, track_section};
 use seoul_port::scene::yard_joins::{join_offset, joins_between};
 use seoul_port::seoul::city;
-use seoul_port::seoul::map::l1::{Stance, held_ends, held_road, held_stances, passing_mains};
+use seoul_port::seoul::map::l1::{Stance, crossovers, held_ends, held_road, held_stances, passing_mains};
 use seoul_port::seoul::network::departure;
 use seoul_port::seoul::service::{Booking, read_runs, runs_file};
 use seoul_port::seoul::trunk::{Home, on_trunk};
@@ -401,19 +402,26 @@ fn the_walls_of_the_seodongtan_up_road_keep_off_the_refuge_road() {
 }
 
 /// 서동탄 열차의 장면에서도 병점 남쪽의 경부선 네 선로는 가지가 갈라진 뒤까지 끊기지 않는다. 가지가 줄기를 떠나는 토막에서 네 선로가
-/// 모두, 그 뒤 300 m에서는 가운데 두 본선이 비어 있었다.
+/// 모두, 그 뒤 300 m에서는 가운데 두 본선이 비어 있었다. 네 선로는 한 벌이고 밑에 자갈과 노반이 있으며, 그 사이의 건넘선 셋도 이어진다.
+/// 건넘선은 지도의 동강만 15 m쯤씩 떠 있었다.
 #[test]
 fn the_four_gyeongbu_roads_run_on_beside_the_seodongtan_branch() {
     const SECTION: f64 = 60.;
     // 상행은 경부선의 서쪽으로 45 m까지 나간다.
     const WIDE: f64 = 110.;
+    /// 제 레일에서 이 안에 다른 레일이 이만큼 거푸 있으면 두 벌이다. 분기기의 두 레일은 20 m 안에 벌어진다. 3 m마다 잰다.
+    const TWIN: f64 = 0.6;
+    const LONG: usize = 10;
+    /// 가지가 네 선로의 노반을 까는 구간. 그 앞뒤는 줄기의 바닥판이 대신하고, 뒤의 굴 위에서는 굴의 지붕이 대신한다.
+    const PACKED: [f64; 2] = [380., 570.];
     let kit = Surfaces::open();
     seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
     let db = db();
     let [trunk, _] = db.trunk("K1S");
     let stop = trunk.stations.iter().find(|s| s.stop.name == "병점").unwrap().d;
     let last = FILES.net.iter().find(|l| l.code == "K1D").unwrap().stops.len() - 1;
-    let (mut seen, mut bad) = (0, vec![]);
+    let (mut seen, mut beds, mut bad) = (0, 0, vec![]);
+    let mut crossed: HashMap<(bool, usize), usize> = HashMap::new();
     for (dir, start) in [(1., 0), (-1., last)] {
         let (plan, tracks) = departure(&db, "K1D", start, dir, None, None);
         let c = Arc::new(Course::new(&plan.line, dir, &tracks));
@@ -429,26 +437,76 @@ fn the_four_gyeongbu_roads_run_on_beside_the_seodongtan_branch() {
             part(i).with(part(i - 1)).with(part(i + 1))
         };
         let mut built: HashMap<i64, Stretch> = HashMap::new();
+        let mut twins: HashMap<&str, usize> = HashMap::new();
+        // 신창 하행의 `at`에서 좌우로 `x`인 자리: 토막, 이 장면의 거리와 좌우 거리, 레일의 높이.
+        let spot = |at: f64, x: f64| {
+            let p = trunk.place(at, x * trunk.layout_sign(at), 0.);
+            let d = settle(&c, near + (at - stop) * c.dir, p.x, p.z);
+            let q = c.frame(d);
+            let x = q.flat((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(d);
+            ((d / SECTION).floor() as i64, d, x, p.y - q.y)
+        };
         for t in (300..=720).step_by(3).map(f64::from) {
             let at = stop + t;
             let [a, b] = passing_mains(&trunk, at).unwrap();
             for (name, road) in [("하행", 0.), ("본선 하행", a), ("본선 상행", b), ("상행", gap_at(&trunk, at))] {
-                let bare = [-0.751, 0.751].into_iter().any(|side| {
-                    let p = trunk.place(at, (road + side) * trunk.layout_sign(at), 0.);
-                    let d = settle(&c, near + t * c.dir, p.x, p.z);
-                    let q = c.frame(d);
-                    let x = q.flat((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(d);
-                    let i = (d / SECTION).floor() as i64;
-                    let heads = built.entry(i).or_insert_with(|| build(i)).rail_heads(d);
-                    !heads.iter().any(|r| r[0] - 0.1 < x && x < r[1] + 0.1 && (r[2] - (p.y - q.y)).abs() < 0.3)
-                });
+                let (mut bare, mut twin) = (false, false);
+                for side in [-0.751, 0.751] {
+                    let (i, d, x, up) = spot(at, road + side);
+                    let mut heads = built.entry(i).or_insert_with(|| build(i)).rail_heads(d);
+                    heads.retain(|r| (r[2] - up).abs() < 0.3 && r[0] - TWIN < x && x < r[1] + TWIN);
+                    bare |= !heads.iter().any(|r| r[0] - 0.1 < x && x < r[1] + 0.1);
+                    // 맞닿은 두 레일은 하나로 넓게 읽힌다.
+                    twin |= heads.len() > 1 || heads.iter().any(|r| r[1] - r[0] > 0.12);
+                }
                 seen += 1;
                 if bare {
                     bad.push(format!("{dir:+} {t:+} m: {name}의 레일이 없음"));
                 }
+                let run = twins.entry(name).or_default();
+                *run = if twin { *run + 1 } else { 0 };
+                if *run == LONG {
+                    bad.push(format!("{dir:+} {t:+} m까지: {name}의 레일이 두 벌"));
+                }
+                // 다리에는 자갈도 둑도 없을 수 있다.
+                let (i, d, x, up) = spot(at, road);
+                if [(&trunk, at), (&c, d)].into_iter().any(|(k, d)| rail_decks(k).iter().any(|s| s.a < d && d < s.z)) {
+                    continue;
+                }
+                let stretch = built.entry(i).or_insert_with(|| build(i));
+                let under = |wanted: Mat, low: f64, high: f64| {
+                    let cuts = stretch.across(d, |m| m == wanted);
+                    let here = cuts.iter().filter(|[p, q]| p[0] <= x && x < q[0]);
+                    here.map(|[p, q]| p[1] + (q[1] - p[1]) * (x - p[0]) / (q[0] - p[0]) - up).any(|y| low < y && y < high)
+                };
+                beds += 1;
+                if !under(mat("track-ballast"), -0.3, -0.1) {
+                    bad.push(format!("{dir:+} {t:+} m: {name}의 자갈이 없음"));
+                }
+                if (PACKED[0]..=PACKED[1]).contains(&t) && !under(SHOULDER, -0.75, -0.4) {
+                    bad.push(format!("{dir:+} {t:+} m: {name}의 노반이 없음"));
+                }
+                // 가지의 높이에 깐 노반이 경부선의 레일보다 높았다.
+                if under(SHOULDER, -0.15, 3.) {
+                    bad.push(format!("{dir:+} {t:+} m: {name}을 노반이 덮음"));
+                }
+            }
+            for (which, road) in crossovers(&trunk, at).into_iter().enumerate().filter_map(|(i, x)| Some((i, x?))) {
+                *crossed.entry((dir > 0., which)).or_default() += 1;
+                for side in [-0.751, 0.751] {
+                    let (i, d, x, up) = spot(at, road + side);
+                    let heads = built.entry(i).or_insert_with(|| build(i)).rail_heads(d);
+                    if !heads.iter().any(|r| r[0] - 0.1 < x && x < r[1] + 0.1 && (r[2] - up).abs() < 0.3) {
+                        bad.push(format!("{dir:+} {t:+} m: 건넘선 {which}의 레일이 없음"));
+                    }
+                }
             }
         }
     }
+    println!("노반을 본 자리 {beds}, 건넘선 {crossed:?}");
     assert_eq!(seen, 2 * 141 * 4);
+    assert!(beds > seen / 2, "{beds}");
+    // 두 방향에서 건넘선 셋씩. 하나가 65 m보다 길다.
+    assert!(crossed.len() == 6 && crossed.values().all(|n| *n > 20), "{crossed:?}");
     assert!(bad.is_empty(), "{} {bad:#?}", bad.len());
 }

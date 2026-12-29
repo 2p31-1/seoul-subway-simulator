@@ -53,7 +53,7 @@ use super::seoul_tunnel::{
 };
 use super::goldline_tunnel::{goldline_cuts, goldline_open_slab, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
 use super::stations::everline_yard::{depot_openings, service_walk};
-use super::other_lines::{YONGSAN_FAN, along, along_within, apart, axis, line_beside, between_level, handovers, leaves_gyeongbu, mate_roads, other_roads, past_third, rise, third_dark};
+use super::other_lines::{YONGSAN_FAN, along, along_within, apart, axis, crosses, crossover_at, line_beside, between_level, handovers, leaves_gyeongbu, mate_roads, other_roads, past_third, rise, self_drawn, third_dark};
 use super::sunk_beside::{link_way, slab_beside, risen_way, sunk, sunk_way};
 use super::stations::neighbour::{Neighbour, beside_neighbours, neighbour_roads};
 use super::split_side::split_side;
@@ -1128,6 +1128,10 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
                 return;
             }
         }
+        // 건넘선의 전선은 줄기의 장면에서처럼 없다(`crossover_roads`).
+        if axis.is_some() && crossover_at(c, (a + z) / 2., x0((a + z) / 2.)) {
+            return;
+        }
         contact_run(b, a, z, x0);
     } else if t.code == "Kk" {
         // The rail changes over to the walkway side along a side platform.
@@ -2078,7 +2082,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         }
     } else if dives {
         for pack in &packs {
-            rail_bank(b, a, z, &|d| pack.edge(c, d, -1.), &|d| pack.edge(c, d, 1.));
+            pack.level(b, || rail_bank(b, a, z, &|d| pack.edge(c, d, -1.), &|d| pack.edge(c, d, 1.)));
         }
     } else if own_decks {
         between_cuts(b, a, z);
@@ -2248,8 +2252,10 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         b.raised(grounded, || flank(1., &right, a, z, true));
     } else if dives {
         for pack in &packs {
-            flank(-1., &|d| pack.edge(c, d, -1.), a, z, open_bank);
-            flank(1., &|d| pack.edge(c, d, 1.), a, z, open_bank);
+            pack.level(b, || {
+                flank(-1., &|d| pack.edge(c, d, -1.), a, z, open_bank);
+                flank(1., &|d| pack.edge(c, d, 1.), a, z, open_bank);
+            });
         }
     } else if own_decks {
         flank(1., &left, a, z, open_bank);
@@ -2503,6 +2509,19 @@ impl Pack {
         let at = |road: &Option<usize>| road.map_or(0., |i| axis(c, i, d));
         self.roads.iter().map(at).reduce(|p, q| if (q - p) * side > 0. { q } else { p }).unwrap_or(0.)
     }
+    /// 제 하행이 없는 묶음의 노반은 그 선로들의 높이에 깐다. 가지가 벌어지며 먼저 올라, 가지의 높이에 깔면 노반이 경부선의 침목과
+    /// 레일까지 덮는다.
+    fn level(&self, b: &Batch, draw: impl FnOnce()) {
+        match self.roads.iter().copied().collect::<Option<Vec<usize>>>() {
+            Some(roads) => b.raised((roads[0], under_road), draw),
+            None => draw(),
+        }
+    }
+}
+/// 선로마다 가지에서 잰 높이가 몇 cm씩 다르고, 넘기는 자리의 몇 m는 옆 노선이 짓는 둑과 겹친다. 같은 면이 되지 않게 조금 낮춘다.
+/// 추정.
+fn under_road(c: &Course, i: usize, d: f64) -> f64 {
+    rise(c, i, d) - 0.06
 }
 fn level_packs(b: &Batch, a: f64, z: f64) -> Vec<Pack> {
     // 두 선로 사이가 이보다 넓으면 노반이 나뉜다.
@@ -2510,7 +2529,7 @@ fn level_packs(b: &Batch, a: f64, z: f64) -> Vec<Pack> {
     let c = &*b.course;
     let mid = (a + z) / 2.;
     let mut all: Vec<(f64, Option<usize>)> = vec![(0., None)];
-    let near = |i: usize| js::abs(rise(c, i, mid)) < 0.8 && js::abs(axis(c, i, mid)) < 90.;
+    let near = |i: usize| js::abs(rise(c, i, mid)) < 0.8 && js::abs(axis(c, i, mid)) < 90. && !crosses(c, i);
     let past = crate::seoul::map::dive_ends(c).is_some_and(|[_, _, end, _]| (mid - end) * c.dir > 0.);
     // 가지가 줄기를 떠나는 자리에서 시작하는 선로는 그 자리보다 1 cm까지 뒤에서 찾아진다.
     let others = other_roads(c).filter(|(i, [from, to])| !past && *from <= a + 0.1 && z <= *to && near(*i));
@@ -2525,6 +2544,8 @@ fn level_packs(b: &Batch, a: f64, z: f64) -> Vec<Pack> {
         }
         last = x;
     }
+    // 옆 노선이 모두 넘겨받은 묶음은 그 노선이 노반까지 스스로 짓는다. 여기서도 깔면 굴의 끝까지 10 m가 두 벌이다.
+    out.retain(|pack| pack.roads.iter().any(|road| road.is_none_or(|i| !self_drawn(c, i, mid))));
     out
 }
 
@@ -4166,7 +4187,7 @@ fn crossing_bearer(b: &Batch, d: f64, x: f64) -> f64 {
     };
     roads().find_map(carried).unwrap_or_else(|| if roads().any(beside) || crossed() { FLAT } else { 0. })
 }
-/// 두정 북쪽과 천안의 건넘선. 줄기의 완행과 같은 높이에 놓는다. 천안에는 `open_roads`가 없어 `beside_pairs`와 따로 그린다.
+/// 두정 북쪽과 천안, 병점 남쪽의 건넘선. 줄기의 완행과 같은 높이에 놓는다. 천안에는 `open_roads`가 없어 `beside_pairs`와 따로 그린다.
 /// 전선은 아직 없다: 문형이 그 선을 잡지 않아 공중에 뜬다.
 fn crossover_roads(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
