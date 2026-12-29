@@ -8,6 +8,7 @@
 pub mod convert;
 pub mod names;
 pub mod readings;
+mod train_map;
 #[cfg(test)]
 mod tests;
 
@@ -108,6 +109,7 @@ const WHEEL: f64 = 40.;
 /// A trip and what is shown of it.
 struct Ride {
     game: Game,
+    history: train_map::History,
     pick: Pick,
     journey: trip::Journey,
     /// What `journey` was read from.
@@ -152,10 +154,13 @@ impl Ride {
             caption: String::new(),
             wiper: trip::Wiper::default(),
         };
-        Self { journey: readings::journey(sim), plan: sim.plan.clone(), trip: readings::trip(sim, clock), show, clock, scored: None, branches: Vec::new(), to: None, pick, game }
+        let mut history = train_map::History::default();
+        history.observe(sim);
+        Self { journey: readings::journey(sim), plan: sim.plan.clone(), trip: readings::trip(sim, clock), show, clock, scored: None, branches: Vec::new(), to: None, pick, game, history }
     }
     fn read(&mut self) {
         let sim = &self.game.sim;
+        self.history.observe(sim);
         // A train of the circle has a new number and new times on each lap.
         if !Arc::ptr_eq(&self.plan, &sim.plan) {
             (self.plan, self.journey) = (sim.plan.clone(), readings::journey(sim));
@@ -718,6 +723,12 @@ impl Session {
         }
         let Some(scene) = scene else { return };
         match act {
+            Act::TrainMap => {
+                if ride.game.stage == Stage::Pause && !self.ui.takes_keys() {
+                    let snapshot = train_map::snapshot(ride, &self.railway, self.ui.catalog(), &*scene);
+                    self.ui.train_map(snapshot);
+                }
+            }
             Act::Pace(faster) => self.pace(faster),
             Act::Hold(upright) => {
                 // The owner turns the screen by the settings.

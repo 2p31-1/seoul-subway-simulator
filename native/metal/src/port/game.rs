@@ -28,6 +28,11 @@ const COUNTED: [FlightKey; 3] = [FlightKey::Up, FlightKey::Forward, FlightKey::C
 
 /// The world around the train, as far as the controls reach into it.
 pub trait Scene {
+    /// The last rendered frame. A paused query must not tick the simulation
+    /// or refresh the scene. A scene without traffic can leave this out.
+    fn paused_trains(&self) -> Option<&crate::scene::world::trains::OtherTrains> {
+        None
+    }
     fn mode(&self) -> View;
     /// The coach looked at from inside, and whether the passenger sits.
     fn car(&self) -> usize;

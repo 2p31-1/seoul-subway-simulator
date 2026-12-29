@@ -66,6 +66,62 @@ fn shows(ui: &Interface, act: Act) -> bool {
 }
 
 #[test]
+fn paused_train_map_keeps_the_departure_and_uses_one_selection_across_tabs() {
+    use crate::train_map::{Tab, data::{Call as Visit, Role, Train}};
+    let calls = vec![
+        Visit { stop: 0, dep: Some(43160.), ..Default::default() },
+        Visit { stop: 1, d: 1000., dep: Some(43220.), pass: true, ..Default::default() },
+        Visit { stop: 2, d: 2000., arr: Some(43280.), ..Default::default() },
+    ];
+    let player = Train { number: "T1".into(), kind: "급행".into(), role: Role::Player, dir: 1, next: Some(1), pos: Some([680., 0.]), d: 680., calls, ..Default::default() };
+    let other = Train { number: "T2".into(), role: Role::Ahead, pos: Some([1500., 0.]), d: 1500., ..player.clone() };
+    let data = Snapshot { routes: vec![0, 1], trains: vec![player, other], now: 43200., ..Default::default() };
+    for (w, h, touch, insets) in [
+        (320., 568., true, [20., 0., 0., 0.]), (568., 320., true, [0.; 4]),
+        (430., 932., true, [59., 0., 34., 0.]), (932., 430., true, [0., 59., 21., 59.]),
+        (744., 1133., true, [24., 0., 20., 0.]), (1440., 900., false, [0.; 4]),
+    ] {
+        let mut ui = interface();
+        ui.resize(Window { width: w, height: h, scale: 2. }, touch, insets);
+        ui.trip();
+        let before = (ui.pick(), ui.map_look());
+        ui.train_map(data.clone());
+        frame(&mut ui);
+        assert_eq!(ui.sheet_name(), "열차 위치");
+        let action = Act::Traffic;
+        let tab = |t| action(Traffic::Tab(t));
+        for act in [Act::CloseSheet, tab(Tab::Map), tab(Tab::Plan), tab(Tab::Graph), action(Traffic::Language)] {
+            let [x, y, width, height] = ui.tree.nodes[ui.place(act).unwrap()].area();
+            assert!(x >= insets[3] && x + width <= w - insets[1] + 0.5, "{w}×{h} {act:?} {x} {width}");
+            assert!(y >= insets[0] && y + height <= h - insets[2] + 0.5, "{w}×{h} {act:?} {y} {height}");
+            assert!(height >= 43.5 && width >= 43.5);
+        }
+        let (x, y) = middle(&ui, action(Traffic::Canvas));
+        assert!(ui.event(Event::Wheel { x, y, dx: 0., dy: -12. }));
+        frame(&mut ui);
+        click(&mut ui, action(Traffic::List));
+        click(&mut ui, action(Traffic::Select(1)));
+        click(&mut ui, tab(Tab::Plan));
+        let contains = |ui: &Interface, s: &str| ui.all_elements().iter().any(|e| e.label.contains(s));
+        assert!(contains(&ui, "T2") && contains(&ui, "▷ 통과"));
+        click(&mut ui, action(Traffic::Stops));
+        assert!(!contains(&ui, "▷ 통과"));
+        click(&mut ui, action(Traffic::Language));
+        click(&mut ui, tab(Tab::Graph));
+        assert!(contains(&ui, "T2") && contains(&ui, "Train graph"));
+        click(&mut ui, action(Traffic::Day));
+        click(&mut ui, action(Traffic::Mine));
+        assert!(contains(&ui, "T1"));
+        ui.event(Event::Key(Key::Escape));
+        assert!(!ui.takes_keys());
+        assert_eq!(ui.ring, Some(Act::TrainMap));
+        assert_eq!((ui.pick(), ui.map_look()), before);
+        assert!(ui.booking.is_none());
+        assert!(!ui.requests.iter().any(|r| matches!(r, Request::Depart { .. } | Request::Return | Request::Tap(Act::Resume))));
+    }
+}
+
+#[test]
 fn a_trip_is_chosen_and_started() {
     let mut ui = interface();
     let (x, y) = middle(&ui, Act::Group(0));

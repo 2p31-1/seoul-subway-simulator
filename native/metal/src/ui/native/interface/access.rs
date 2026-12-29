@@ -1,5 +1,6 @@
 //! What assistive technology and tests of the application see.
 use crate::touch::Fly;
+use crate::train_map::Control as Traffic;
 use super::{Interface, Open, Phase, Screen};
 use crate::{
     act::{Act, Bar, Choice, Toggle, Word},
@@ -40,6 +41,7 @@ impl Act {
         matches!(
             self,
             Self::Plan | Self::Aside | Self::Shade | Self::Board | Self::Around | Self::Foot | Self::NameOf(_) | Self::Brakes | Self::Cars | Self::Sheet | Self::Results | Self::Trains | Self::Stops | Self::Options | Self::Chart
+                | Self::Traffic(Traffic::Canvas | Traffic::Rows | Traffic::Info)
         )
     }
     /// Explained after a moment, with the key which does the same.
@@ -201,6 +203,16 @@ impl Interface {
         n.children.iter().for_each(|&c| self.words(c, out));
     }
     pub(super) fn label(&self, act: Act, index: usize) -> String {
+        if let Some(Open::TrainMap(board)) = &self.open {
+            let en = board.english();
+            match act {
+                Act::CloseSheet if en => return "Close".into(),
+                Act::Traffic(Traffic::Zoom(true)) => return if en { "Zoom in" } else { "확대" }.into(),
+                Act::Traffic(Traffic::Zoom(false)) => return if en { "Zoom out" } else { "축소" }.into(),
+                Act::Traffic(Traffic::Language) => return if en { "한국어" } else { "English" }.into(),
+                _ => (),
+            }
+        }
         if let Act::Group(i) = act {
             return self.catalog.routes[usize::from(i)].name.clone();
         }

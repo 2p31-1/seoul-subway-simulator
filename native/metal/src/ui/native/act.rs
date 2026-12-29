@@ -16,6 +16,9 @@ pub enum Act {
     /// Hide or show the instruments.
     Hide,
     Map,
+    /// Read the paused trip without changing the selected departure.
+    TrainMap,
+    Traffic(crate::train_map::Control),
     PreviousCar,
     NextCar,
     Seat,

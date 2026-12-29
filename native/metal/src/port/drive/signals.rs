@@ -1115,6 +1115,19 @@ impl Signals {
             .min_by(|&a, &b| self.others[a].at.total_cmp(&self.others[b].at))
             .map(|o| (self.plan.rows[o].id, self.others[o].at - me))
     }
+    /// The nearest following train on the same road. A parallel express
+    /// or a train waiting in a loop is not the follower.
+    pub fn behind(&self) -> Option<usize> {
+        let me = self.others[ME].at;
+        (1..self.others.len())
+            .filter(|&o| {
+                let t = &self.others[o];
+                matches!(t.state, State::Running | State::Standing)
+                    && t.at < me && !self.aside(o) && !self.refuged(o) && self.plan.shares(ME, o, me, t.at)
+            })
+            .max_by(|&a, &b| self.others[a].at.total_cmp(&self.others[b].at))
+            .map(|o| self.plan.rows[o].id)
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shown {

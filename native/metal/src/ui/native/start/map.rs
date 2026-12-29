@@ -5,7 +5,7 @@ use crate::canvas::{
     pen::{Cap, Font, Join, Outline, Pen, Stack},
     surface::{Image, Surface},
 };
-use std::{collections::HashMap, sync::mpsc, thread};
+use std::{collections::HashMap, sync::{Arc, Mutex, mpsc}, thread};
 
 const SANS: Stack = &["sans-serif"];
 /// Lines 1 to 9.
@@ -28,7 +28,7 @@ type Box4 = [f64; 4];
 /// The first place in the window for a name of this width which is free of what
 /// is `occupied` and covers no marker of the `others`. One which `must` be seen
 /// may cover such a marker when there is no better place.
-pub(super) fn place(places: &[[f64; 2]], width: f64, window: [f64; 2], occupied: &[Box4], others: &[[f64; 2]], must: bool) -> Option<[f64; 2]> {
+pub(crate) fn place(places: &[[f64; 2]], width: f64, window: [f64; 2], occupied: &[Box4], others: &[[f64; 2]], must: bool) -> Option<[f64; 2]> {
     let mut second = None;
     for &[left, top] in places {
         let (right, below) = (left + width, top + 19.);
@@ -94,9 +94,14 @@ struct Ground {
 }
 impl Ground {
     fn draw(&self, job: Job) -> Base {
-        let (z, [w, h]) = (job.zoom, job.size);
+        let [w, h] = job.size;
         let p = Pen::screen((w * job.ratio).round(), (h * job.ratio).round(), 0.);
         p.set_transform(job.ratio, 0., 0., job.ratio, 0., 0.);
+        self.paint(&p, &job, true);
+        Base { pixels: p.into_surface(), job }
+    }
+    fn paint(&self, p: &Pen, job: &Job, roads: bool) {
+        let (z, [w, h]) = (job.zoom, job.size);
         p.set_fill_style(css("#101b28"));
         p.fill_rect(0., 0., w, h);
         p.translate(w / 2. - job.center[0] * z, h / 2. - job.center[1] * z);
@@ -104,7 +109,8 @@ impl Ground {
         p.set_line_join(Join::Round);
         p.set_line_cap(Cap::Round);
         let widths = [0.8, 1.55, (z * 68.).max(2.), (z * 810.).max(4.)];
-        for ((layer, width), ink) in self.layers.iter().zip(widths).zip(["#1b2a39", "#223343", "#1d405e", "#1b435f"]) {
+        let layers = self.layers.iter().zip(widths).zip(["#1b2a39", "#223343", "#1d405e", "#1b435f"]);
+        for ((layer, width), ink) in layers.skip(if roads { 0 } else { 2 }) {
             p.set_line_width(width / z);
             p.set_stroke_style(css(ink));
             // What can be seen, with half of the width of a line around.
@@ -127,11 +133,11 @@ impl Ground {
             p.set_line_width(if active { 5.4 } else if near { 3.5 } else { 2.65 } / z);
             p.stroke_path(&self.lines[i]);
         }
-        Base { pixels: p.into_surface(), job }
     }
 }
 /// Draws bases on a thread of its own, one after the other.
 struct Painter {
+    ground: Arc<Mutex<Ground>>,
     jobs: mpsc::Sender<Job>,
     bases: mpsc::Receiver<Base>,
     /// Jobs whose base did not come back yet.
@@ -139,17 +145,21 @@ struct Painter {
 }
 impl Painter {
     fn new(ground: Ground) -> Self {
+        // Both maps use the same paths. A Core Graphics path may travel
+        // between threads, but is never drawn on two threads at once.
+        let paths = Arc::new(Mutex::new(ground));
+        let ground = Arc::clone(&paths);
         let (jobs, orders) = mpsc::channel();
         let (done, bases) = mpsc::channel();
         let work = move || {
             for job in orders {
-                if done.send(ground.draw(job)).is_err() {
+                if done.send(ground.lock().unwrap().draw(job)).is_err() {
                     break;
                 }
             }
         };
         thread::Builder::new().name("map".into()).spawn(work).expect("지도 스레드");
-        Self { jobs, bases, open: 0 }
+        Self { ground: paths, jobs, bases, open: 0 }
     }
     fn begin(&mut self, job: Job) {
         self.jobs.send(job).expect("지도 스레드");
@@ -230,6 +240,15 @@ const SPACING: f64 = -0.35;
 /// What the first map shows in the middle, in metres.
 const OVERVIEW: [f64; 2] = [900., 2850.];
 impl Map {
+    /// Draw the paused line and its branches without changing the start
+    /// screen's camera, station selection, jobs or cached pictures.
+    pub(crate) fn train_background(&self, p: &Pen, catalog: &Catalog, routes: &[usize], route: usize, center: [f64; 2], zoom: f64, size: [f64; 2]) {
+        let mut order: Vec<_> = routes.iter().copied().map(|i| (i, true, color(&catalog.routes[i]))).collect();
+        order.sort_by_key(|&(i, ..)| i == route);
+        p.save();
+        self.painter.ground.lock().unwrap().paint(p, &Job { center, zoom, size, ratio: 1., route, order }, false);
+        p.restore();
+    }
     /// `ground` is data/seoul-map.json.
     pub fn new(catalog: &Catalog, ground: &[Vec<Vec<[f64; 2]>>], pick: Pick) -> Self {
         let outline = |points: &[[f64; 2]]| {
