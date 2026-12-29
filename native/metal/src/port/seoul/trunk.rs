@@ -5,7 +5,7 @@
 //! 가져온다. 거리는 줄기의 거리에 상수를 더한 값이므로 `역 + 몇 m`도 같은 자리다.
 //! 반대 방향의 열차는 기준 선형의 차선이라 따로 적지 않는다. docs/rail-map.md 참고.
 use super::map;
-use super::network::{Database, Label, Legs, XY, departure_of};
+use super::network::{Database, Label, Legs, XY};
 use super::rail_map::mapped_roads;
 use crate::course::{Course, MARGIN, Platform, Track};
 use crate::js;
@@ -167,11 +167,11 @@ impl On {
     pub fn turn(&self, c: &Course, d: f64) -> f64 {
         self.course.layout_sign(self.at(d)) * c.layout_sign(d)
     }
-    /// 평면 위치와 레일 높이.
-    pub fn place(&self, d: f64) -> [f64; 3] {
+    /// 평면 위치와 레일 높이, 그리고 그 자리의 `warp`.
+    pub fn laid(&self, d: f64) -> ([f64; 3], crate::warp::Warp) {
         let at = self.at(d);
         let p = self.course.place(at, self.roads(d)[0] * self.course.layout_sign(at), 0.);
-        [p.x, p.z, self.levels(d).map_or(p.y, |y| y[0])]
+        ([p.x, p.z, self.levels(d).map_or(p.y, |y| y[0])], p.warp)
     }
     /// 줄기가 배치를 옮기는 것을 이 선형의 선로에서 본 것.
     pub fn warp(&self, d: f64) -> crate::warp::Warp {
@@ -629,11 +629,4 @@ pub fn join_trunks(plans: Vec<Plan>, track: &mut Track) {
             one_stop,
         });
     }
-}
-/// 줄기로 쓰는 각역 열차의 두 방향.
-pub fn trunk_pair(db: &Arc<Database>, key: &str) -> [Arc<Course>; 2] {
-    let (plan, tracks) = departure_of(db, key);
-    // 두 방향은 서로 기대지 않는다.
-    let pair = crate::spread::long(2, |i| Arc::new(Course::new(&plan.line, [1., -1.][i], &tracks)));
-    pair.try_into().unwrap_or_else(|_| unreachable!())
 }

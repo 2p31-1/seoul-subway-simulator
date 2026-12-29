@@ -172,26 +172,13 @@ fn mix_angle(a: f64, b: f64, t: f64) -> f64 {
     a + js::atan2(js::sin(b - a), js::cos(b - a)) * t
 }
 
-/// 기준 선형은 제 표에서, 그 옆이나 위를 달리는 선형은 그 기준 선형에서 가져온다.
-fn warps(data: &Track, n: usize) -> Arc<[Warp]> {
-    let at = |i: usize| i as f64 * STEP - MARGIN;
-    if let Some(lane) = &data.lane {
-        let c = &lane.course;
-        if c.warps.is_empty() {
-            return Arc::default();
-        }
-        let seen = |i: usize| {
-            let d = lane.reference(at(i));
-            c.frame(d).warp.aside(crate::scene::way::gap_at(c, d) * c.layout_sign(d)).back()
-        };
-        return crate::spread::map(n, seen).into();
-    }
+/// 기준 선형의 옮김. 줄기를 타는 표본에서는 줄기의 것(`trunk`)이고, 나머지에서는 제 표다.
+fn warps(data: &Track, n: usize, trunk: impl Fn(usize) -> Option<Warp>) -> Arc<[Warp]> {
     if data.trunks.iter().all(|on| on.course.warps.is_empty()) {
         return data.warp.clone().unwrap_or_default();
     }
-    // 줄기를 타는 곳에서는 줄기의 것이고, 나머지에서는 제 표다.
     let own = |i: usize| data.warp.as_ref().and_then(|w| w.get(i)).copied().unwrap_or_default();
-    crate::spread::map(n, |i| crate::seoul::trunk::on_trunk(&data.trunks, at(i)).map_or_else(|| own(i), |(on, w)| on.warp(at(i)).eased(w))).into()
+    (0..n).map(|i| trunk(i).unwrap_or_else(|| own(i))).collect()
 }
 
 // The same constraint must apply from either end of an S-bend. Pin a
@@ -420,12 +407,17 @@ impl Course {
             let d = i as f64 * STEP - MARGIN;
             crate::seoul::trunk::on_trunk(&data.trunks, d).map(|(on, w)| (on, d, w))
         };
-        let laid = if data.trunks.is_empty() { vec![] } else { crate::spread::map(n, |i| on_trunk(i).map(|(on, d, w)| (on.place(d), w))) };
-        for (i, at) in laid.into_iter().enumerate() {
-            if let Some(([x, z, y], w)) = at {
+        let laid = if data.trunks.is_empty() { vec![] } else { crate::spread::map(n, |i| on_trunk(i).map(|(on, d, w)| (on.laid(d), w))) };
+        for (i, at) in laid.iter().enumerate() {
+            if let Some((([x, z, y], _), w)) = *at {
                 (xx[i], zz[i], yy[i]) = (mix(xx[i], x, w), mix(zz[i], z, w), mix(yy[i] as f64, y, w) as f32);
             }
         }
+        let warps = match &data.lane {
+            Some(lane) => lane.warps(n),
+            None => warps(&data, n, |i| laid[i].map(|((_, warp), w)| warp.eased(w))),
+        };
+        drop(laid);
         for i in 0..n {
             let (a, b) = (i.saturating_sub(3), (i + 3).min(n - 1));
             let raw = js::atan2(xx[a] - xx[b], zz[a] - zz[b]);
@@ -516,14 +508,14 @@ impl Course {
             if let Some(lane) = &data.lane {
                 const LEVEL: f64 = 0.3;
                 for (i, v) in bank.iter_mut().enumerate() {
-                    let p = lane.course.frame(lane.reference(i as f64 * STEP - MARGIN));
-                    let own = smoothstep(0., LEVEL, (p.y - yy[i] as f64).abs());
-                    *v = mix(-p.roll, *v as f64, own) as f32;
+                    let [y, _, roll] = lane.course.tilt(lane.reference(i as f64 * STEP - MARGIN));
+                    let own = smoothstep(0., LEVEL, (y - yy[i] as f64).abs());
+                    *v = mix(-roll, *v as f64, own) as f32;
                 }
             }
             for (i, v) in bank.iter_mut().enumerate() {
                 if let Some((on, d, w)) = on_trunk(i) {
-                    *v = mix(*v as f64, on.course.frame(on.at(d)).roll, w) as f32;
+                    *v = mix(*v as f64, on.course.tilt(on.at(d))[2], w) as f32;
                 }
             }
         }
@@ -534,7 +526,7 @@ impl Course {
         for i in 0..n {
             if let Some((on, d, w)) = on_trunk(i) {
                 // So are those of a line that follows another.
-                hh[i] = mix_angle(hh[i], on.course.frame(on.at(d)).yaw, w);
+                hh[i] = mix_angle(hh[i], on.course.tilt(on.at(d))[1], w);
             }
         }
         let run = if runs(&data) { lengths(&xx, &zz) } else { vec![] };
@@ -559,7 +551,7 @@ impl Course {
             advisory: signs.into(),
             tunnels: tt.into(),
             run: run.into(),
-            warps: warps(&data, n),
+            warps,
         };
         course.stations = course.platforms(None);
         course
@@ -612,7 +604,16 @@ impl Course {
         if runs(&course.track) != self.has_run() {
             course.run = if self.has_run() { Samples::default() } else { lengths(&self.x, &self.z).into() };
         }
-        course.warps = warps(&course.track, self.samples());
+        // 줄기는 그대로이므로 줄기를 타는 표본의 옮김도 그대로다.
+        let kept = match (&self.track.warp, &course.track.warp) {
+            (None, None) => true,
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        };
+        if !kept {
+            let trunk = |i: usize| crate::seoul::trunk::on_trunk(&course.track.trunks, i as f64 * STEP - MARGIN).map(|_| self.warps[i]);
+            course.warps = warps(&course.track, self.samples(), trunk);
+        }
         course.stations = course.platforms(Some(self));
         course
     }
@@ -779,6 +780,10 @@ impl Course {
     pub fn has_run(&self) -> bool {
         !self.run.is_empty()
     }
+    /// 옮김의 표가 있는가.
+    pub fn has_warps(&self) -> bool {
+        !self.warps.is_empty()
+    }
     pub fn samples(&self) -> usize {
         self.x.len()
     }
@@ -847,10 +852,22 @@ impl Course {
         let i = self.ix(d);
         (self.y[i + 1] as f64 - self.y[i - 1] as f64) / (2. * STEP)
     }
-    pub fn frame(&self, d: f64) -> Frame {
+    /// `d` 앞의 표본과, 거기서 다음 표본까지의 몫.
+    fn between(&self, d: f64) -> (usize, f64) {
         let t = clamp((d + MARGIN) / STEP, 1., (self.x.len() - 2) as f64);
-        let i = t as usize;
-        let f = t - i as f64;
+        (t as usize, t - (t as usize) as f64)
+    }
+    /// `frame`의 y, yaw, roll만. 표본마다 물을 때 쓰지 않을 옮김과 각도를 셈하지 않는다.
+    fn tilt(&self, d: f64) -> [f64; 3] {
+        let (i, f) = self.between(d);
+        [
+            mix(self.y[i] as f64, self.y[i + 1] as f64, f),
+            mix(self.heading[i], self.heading[i + 1], f),
+            mix(self.bank[i] as f64, self.bank[i + 1] as f64, f),
+        ]
+    }
+    pub fn frame(&self, d: f64) -> Frame {
+        let (i, f) = self.between(d);
         let yaw = mix(self.heading[i], self.heading[i + 1], f);
         let (sin, cos) = js::sin_cos(yaw);
         Frame {
@@ -877,6 +894,48 @@ impl Course {
     }
 }
 
+#[cfg(test)]
+impl Course {
+    /// 표본, 옮김, 역이 비트까지 같은가.
+    pub(crate) fn assert_same(&self, other: &Self, what: &str) {
+        let wide = |c: &Self| [&c.x, &c.z, &c.heading, &c.run].map(|list| list.iter().map(|v| v.to_bits()).collect::<Vec<_>>());
+        let narrow = |c: &Self| [&c.y, &c.bank, &c.curves, &c.speed, &c.advisory].map(|list| list.iter().map(|v| v.to_bits()).collect::<Vec<_>>());
+        assert!(wide(self) == wide(other), "{what}: x, z, heading, run");
+        assert!(narrow(self) == narrow(other), "{what}: y, bank, curves, speed, advisory");
+        assert!(self.tunnels[..] == other.tunnels[..], "{what}: tunnels");
+        assert_eq!((self.dir, self.length, self.half_train, self.length_of_car), (other.dir, other.length, other.half_train, other.length_of_car), "{what}");
+        assert_eq!(self.warps.len(), other.warps.len(), "{what}: warps");
+        // 글로 적으면 0과 -0도 갈린다.
+        for (i, (a, b)) in self.warps.iter().zip(&*other.warps).enumerate() {
+            assert_eq!(format!("{a:?}"), format!("{b:?}"), "{what}: warp {i}");
+        }
+        assert_eq!(format!("{:?}", self.stations), format!("{:?}", other.stations), "{what}: stations");
+    }
+}
+/// 상행이 받아 둔 옮김은 기준 선형에서 그 자리마다 본 것이고, `tilt`는 `frame`의 값이다.
+#[test]
+fn a_lane_sees_the_shifts_of_its_reference() {
+    use crate::seoul::network::Database;
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let mut moved = 0;
+    for key in ["K1S", "K4", "K6"] {
+        let [_, up] = db.trunk(key);
+        let lane = up.track.lane.as_ref().unwrap();
+        let c = &lane.course;
+        assert_eq!(up.has_warps(), c.has_warps(), "{key}");
+        for (i, w) in up.warps.iter().enumerate() {
+            let d = lane.reference(i as f64 * STEP - MARGIN);
+            let plain = c.frame(d).warp.aside(crate::scene::way::gap_at(c, d) * c.layout_sign(d)).back();
+            assert_eq!(format!("{w:?}"), format!("{plain:?}"), "{key} {d}");
+            moved += usize::from(w.moves());
+        }
+        for d in js::through(-MARGIN - 10., c.length + MARGIN + 10., 7.3) {
+            let p = c.frame(d);
+            assert_eq!(c.tilt(d).map(f64::to_bits), [p.y, p.yaw, p.roll].map(f64::to_bits), "{key} {d}");
+        }
+    }
+    assert!(moved > 0, "옮기는 자리가 없음");
+}
 /// 스레드에 나눈 셈이 하나씩 셈한 것과 비트까지 같다.
 #[test]
 fn shared_sums_are_those_of_a_plain_loop() {

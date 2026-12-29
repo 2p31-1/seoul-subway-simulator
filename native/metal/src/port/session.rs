@@ -1,11 +1,10 @@
 //! Setting out on trips: `play` of src/seoul/main.ts without the page.
-use crate::course::Course;
 use crate::game::Game;
 use crate::lines::{Dir, Journey, Line, Network, terminal};
 use crate::seoul::branches::{Branch, branch_options};
 use crate::seoul::city;
 use crate::seoul::environment::Preferences;
-use crate::seoul::network::{Database, boardable, departure, seoul_network};
+use crate::seoul::network::{Database, boardable, departure_course, seoul_network};
 use crate::seoul::service::{Booking, EUNGAM, Runs, departures, read_runs, runs_file};
 use crate::simulation::saved::Look;
 use crate::simulation::{AtTerminal, Mode, Phase, Simulation};
@@ -131,10 +130,9 @@ impl Railway {
         wall: f64,
         previous: Option<&Simulation>,
     ) -> Result<Game, AtTerminal> {
-        let (plan, tracks) =
-            departure(&self.db, &pick.key, pick.index, pick.dir, pick.booking.as_ref(), Some(&pick.vehicle));
-        let course = Course::new(&plan.line, plan.dir, &tracks);
-        let mut game = Game::new(course.into(), plan.into(), mode, preferences, wall)?;
+        let (plan, course) =
+            departure_course(&self.db, &pick.key, pick.index, pick.dir, pick.booking.as_ref(), Some(&pick.vehicle));
+        let mut game = Game::new(course, plan.into(), mode, preferences, wall)?;
         if let Some(previous) = previous {
             game.continue_trip(previous);
         }

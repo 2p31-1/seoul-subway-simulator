@@ -11,7 +11,7 @@ use super::rail_map::{fit_roads, grade_roads, over_roads};
 use super::seongsu::{MARKER, Roads, seongsu_profile};
 use super::service::{Booking, Call, Run, apply_booking};
 use super::stock::{seoul_label, stock};
-use super::trunk::{REFUGE, join_trunks, over_trunks, trunk_pair};
+use super::trunk::{REFUGE, join_trunks, over_trunks};
 use super::track_spacing::{JUNGNANG_FORK, fit_sections, loop_station};
 use super::yongsan_profile::{align_ramp, yongsan_profile};
 use crate::scene::lane_station::Guests;
@@ -103,13 +103,16 @@ impl Database {
     /// Both directions of the line that others share the rails of (seoul/trunk.rs).
     pub fn trunk(self: &Arc<Self>, key: &str) -> [Arc<Course>; 2] {
         // 줄기가 다른 줄기 위를 달리기도 하지만 서로 물고 돌지는 않는다.
-        self.trunks.get(key, || trunk_pair(self, key))
+        self.trunks.get(key, || {
+            let laid = depart(self, key, 0, 1., None, None, true, true);
+            [1., -1.].map(|dir| laid.course(dir))
+        })
     }
     fn seongsu(self: &Arc<Self>) -> [Arc<Course>; 4] {
         let build = || {
             let pair = |key: &str| {
-                let (plan, tracks) = departure(self, key, 0, 1., None, None);
-                [1., -1.].map(|dir| Arc::new(Course::new(&plan.line, dir, &tracks)))
+                let laid = depart(self, key, 0, 1., None, None, super::map::on(key), false);
+                [1., -1.].map(|dir| laid.course(dir))
             };
             let ([a, b], [c, d]) = (pair("K2"), pair("K2S"));
             [a, b, c, d]
@@ -1609,8 +1612,7 @@ fn make_held_at_suwon(db: &Arc<Database>) -> Arc<Course> {
     });
     let run = Run { type_: "일반".into(), key: "K1S".into(), dir: 1., calls: calls.collect(), ..Run::default() };
     let booking = Booking { run: Arc::new(run), day: 0., at: 0, runs: Arc::default() };
-    let (plan, tracks) = depart(db, "K1S", at - 1, 1., Some(&booking), None, true, false);
-    Arc::new(Course::new(&plan.line, 1., &tracks))
+    depart(db, "K1S", at - 1, 1., Some(&booking), None, true, false).course(1.)
 }
 /// The express to Dongincheon at the stations where it has a platform of its own.
 const EXPRESS_CALLS: [&str; 5] = ["용산", "영등포", "신도림", "구로", "동인천"];
@@ -1620,6 +1622,9 @@ fn express(db: &Arc<Database>, key: &str, kind: &str, names: &[&str], dir: Dir) 
     db.expresses.get(&format!("{key} {kind} {names:?} {dir}"), || make_express(db, key, kind, names, dir))
 }
 fn make_express(db: &Arc<Database>, key: &str, kind: &str, names: &[&str], dir: Dir) -> Arc<Course> {
+    lay_express(db, key, kind, names, dir).course(dir)
+}
+fn lay_express(db: &Arc<Database>, key: &str, kind: &str, names: &[&str], dir: Dir) -> Departed {
     let stops = &db.route(key).stops;
     let mut at: Vec<usize> = names.iter().map(|name| stops.iter().position(|s| s.name == *name).expect("a call of the express")).collect();
     if dir < 0. {
@@ -1628,8 +1633,7 @@ fn make_express(db: &Arc<Database>, key: &str, kind: &str, names: &[&str], dir: 
     let calls = at.iter().zip(1..).map(|(&i, n)| Call::new(i as f64, 3600. * n as f64, 3600. * n as f64 + 60.));
     let run = Run { type_: kind.into(), key: key.into(), dir, calls: calls.collect(), ..Run::default() };
     let booking = Booking { run: Arc::new(run), day: 0., at: 0, runs: Arc::default() };
-    let (plan, tracks) = make_departure(db, key, at[0], dir, Some(&booking), None, true);
-    Arc::new(Course::new(&plan.line, dir, &tracks))
+    depart(db, key, at[0], dir, Some(&booking), None, true, false)
 }
 fn prepare(db: &Database, key: &str, start: usize, dir: Dir, booking: Option<&Booking>, shared: bool) -> Prepared {
     let base = db.route(if key == "K9X" { "K9" } else { key });
@@ -1804,6 +1808,24 @@ fn connect(db: &Database, line: &mut Line) {
     }
 }
 
+/// 여정과 두 방향의 선로.
+struct Departed {
+    plan: Journey,
+    tracks: Tracks,
+    /// 선로를 놓으며 지은, 두 방향의 표본을 가진 선형(`share_track`).
+    laid: Option<[Arc<Course>; 2]>,
+}
+impl Departed {
+    /// `Course::new(&plan.line, dir, &tracks)`와 같은 선형. 이미 셈한 표본이 있으면 나눠 쓴다.
+    fn course(&self, dir: Dir) -> Arc<Course> {
+        let side = usize::from(dir < 0.);
+        let line = &self.plan.line;
+        Arc::new(match &self.laid {
+            Some(laid) => laid[side].again(self.tracks[&line.code][side].clone()),
+            None => Course::new(line, dir, &self.tracks),
+        })
+    }
+}
 /// The journey from a station and the tracks it runs on. `vehicle` is the
 /// number of the leading car, for the lines with several kinds of train.
 pub fn departure(
@@ -1814,15 +1836,35 @@ pub fn departure(
     booking: Option<&Booking>,
     vehicle: Option<&str>,
 ) -> (Journey, Tracks) {
-    let (plan, mut tracks) = depart(db, key, index, dir, booking, vehicle, super::map::on(key), false);
-    if key == "K6" && dir == 1. && super::map::on(key) {
-        tracks.get_mut(key).expect("no K6")[0] = Arc::new(super::eungam::entered(db));
-    }
+    let Departed { plan, tracks, .. } = set_out(db, key, index, dir, booking, vehicle);
     (plan, tracks)
+}
+/// `departure`의 여정과, 그 열차가 달리는 선형.
+pub fn departure_course(
+    db: &Arc<Database>,
+    key: &str,
+    index: usize,
+    dir: Dir,
+    booking: Option<&Booking>,
+    vehicle: Option<&str>,
+) -> (Journey, Arc<Course>) {
+    let out = set_out(db, key, index, dir, booking, vehicle);
+    let course = out.course(out.plan.dir);
+    (out.plan, course)
+}
+fn set_out(db: &Arc<Database>, key: &str, index: usize, dir: Dir, booking: Option<&Booking>, vehicle: Option<&str>) -> Departed {
+    let mut out = depart(db, key, index, dir, booking, vehicle, super::map::on(key), false);
+    if key == "K6" && dir == 1. && super::map::on(key) {
+        out.tracks.get_mut(key).expect("no K6")[0] = Arc::new(super::eungam::entered(db));
+        // 지어 둔 것과 다른 선로다.
+        out.laid = None;
+    }
+    out
 }
 /// The local trains of a line as the others that share its rails see them.
 pub fn departure_of(db: &Arc<Database>, key: &str) -> (Journey, Tracks) {
-    depart(db, key, 0, 1., None, None, true, true)
+    let Departed { plan, tracks, .. } = depart(db, key, 0, 1., None, None, true, true);
+    (plan, tracks)
 }
 /// Where a local train that calls on the inner mains takes the loop instead, to let
 /// another train pass. Line 9 and the airport line have roads of their own for that.
@@ -1839,6 +1881,7 @@ fn refuges(key: &str, stops: &[Label], booking: Option<&Booking>) -> Vec<String>
     stops.filter(|s| !k1 || s.code == super::map::l1::DOBONGSAN).map(|s| s.name.clone()).collect()
 }
 /// Without `shared`, each direction keeps the path of its own OSM ways.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn make_departure(
     db: &Arc<Database>,
     key: &str,
@@ -1848,7 +1891,8 @@ pub(crate) fn make_departure(
     vehicle: Option<&str>,
     shared: bool,
 ) -> (Journey, Tracks) {
-    depart(db, key, index, dir, booking, vehicle, shared, false)
+    let Departed { plan, tracks, .. } = depart(db, key, index, dir, booking, vehicle, shared, false);
+    (plan, tracks)
 }
 /// `trunk`: 다른 열차가 옆 선로를 재는 줄기 자신이다. 어느 역에서도 옮겨 서지 않는다.
 #[allow(clippy::too_many_arguments)]
@@ -1861,7 +1905,7 @@ fn depart(
     vehicle: Option<&str>,
     shared: bool,
     trunk: bool,
-) -> (Journey, Tracks) {
+) -> Departed {
     let booked = booking.map(|b| b.run.type_.as_str());
     let fast = booked.is_some_and(|t| t != "일반" && t != "경원 급행");
     let mut route = prepare(db, key, index, dir, booking, shared);
@@ -1913,6 +1957,7 @@ fn depart(
         pair[0].seongsu = Some(roads.clone());
         pair[1].seongsu = Some(roads);
     }
+    let mut laid = None;
     if shared && key == "K6" && dir < 0. {
         pair[1] = super::eungam::returning(db, &pair[1]);
     } else if shared {
@@ -1981,8 +2026,7 @@ fn depart(
                     let calls = at.iter().enumerate().map(|(n, &i)| Call::new(i as f64, 3600. * (n + 1) as f64, 3600. * (n + 1) as f64 + 60.));
                     let run = Run { type_: "직통".into(), key: "Ke".into(), dir, calls: calls.collect(), ..Run::default() };
                     let booking = Booking { run: Arc::new(run), day: 0., at: 0, runs: Arc::default() };
-                    let (plan, tracks) = make_departure(&db, "Ke", at[0], dir, Some(&booking), None, true);
-                    Arc::new(Course::new(&plan.line, dir, &tracks))
+                    depart(&db, "Ke", at[0], dir, Some(&booking), None, true, false).course(dir)
                 };
                 [1., -1.].map(nonstop).to_vec()
             });
@@ -1990,19 +2034,46 @@ fn depart(
                 pair[0].guests.push(Guests { from, to, courses: courses.clone() });
             }
         }
-        share_track(&line, &mut pair);
+        laid = share_track(&line, &mut pair);
     }
     let mut plan = Journey { service: None, line, start, dir, stop_indices, train: None };
     if let Some(booking) = booking {
         apply_booking(&mut plan, &mut pair[if dir == 1. { 0 } else { 1 }], booking, index);
     }
     let tracks = HashMap::from([(key.to_string(), pair.map(Arc::new))]);
-    (plan, tracks)
+    Departed { plan, tracks, laid }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// 선로를 놓으며 지은 표본을 나눠 쓴 선형이 처음부터 지은 것과 비트까지 같다.
+    #[test]
+    fn a_course_on_laid_samples_is_the_one_built_anew() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let same = |out: &Departed, dir: Dir, what: &str| {
+            let (kept, anew) = (out.course(dir), Course::new(&out.plan.line, dir, &out.tracks));
+            kept.assert_same(&anew, &format!("{what} {dir}"));
+            assert!(Arc::ptr_eq(&kept.track, &anew.track), "{what} {dir}");
+        };
+        for key in ["K1", "K1S", "K1G", "K2", "K4", "K6", "K9", "Kc", "Kd", "Ke"] {
+            let out = depart(&db, key, 0, 1., None, None, true, true);
+            assert!(out.laid.is_some(), "{key}");
+            [1., -1.].iter().for_each(|dir| same(&out, *dir, key));
+        }
+        // 줄기 옆을 달리고 시각표가 붙은 급행.
+        for dir in [1., -1.] {
+            let out = lay_express(&db, "K1S", "서울 급행", &["서울역", "영등포", "안양", "수원", "천안"], dir);
+            assert!(out.laid.is_some() && out.tracks["K1S"][usize::from(dir < 0.)].service.is_some());
+            same(&out, dir, "서울 급행");
+        }
+        // 응암순환에 드는 열차는 다른 선로를 달리므로 새로 짓는다.
+        for dir in [1., -1.] {
+            let out = set_out(&db, "K6", 0, dir, None, None);
+            assert!(out.laid.is_none(), "K6 {dir}");
+            same(&out, dir, "K6");
+        }
+    }
     #[test]
     fn an_express_beside_the_line_is_built_once() {
         static MADE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
