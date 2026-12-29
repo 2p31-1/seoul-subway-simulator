@@ -507,6 +507,15 @@ const PARTED: f64 = 671.5;
 fn at_byeongjeom(c: &Course) -> Option<f64> {
     c.stations.iter().find(|s| s.stop.code == "P157").map(|s| s.d)
 }
+/// 서동탄 가지가 경부선의 줄기를 떠나는 거리. 그 뒤로 줄기의 네 선로는 모두 옆 노선의 것이다.
+pub fn leaves_gyeongbu(c: &Course) -> Option<f64> {
+    if c.line.code != "K1D" {
+        return None;
+    }
+    let at = at_byeongjeom(c)?;
+    let ends = c.track.trunks.iter().filter(|on| on.course.line.code == "K1S").map(|on| on.end());
+    ends.into_iter().find(|d| (0. ..PARTED).contains(&(d - at)))
+}
 /// 그 구간의 양 끝. 가지는 상행이 땅 위로 다 올라온 뒤까지, 경부선은 가지에서 멀리 보이는 데까지 짓는다.
 fn parted(c: &Course, o: &Course) -> Option<[[f64; 2]; 2]> {
     let branch = |k: &Course| k.line.code == "K1D";
@@ -524,10 +533,12 @@ pub fn handovers(c: &Course) -> Vec<f64> {
     let rows = along(c).iter().filter(|row| parting(c, &c.line.code, &row.course.line.code));
     let ends = |row: &Along| {
         let (o, [own, theirs]) = (row.course.clone(), row.spans[0]);
-        [0., gap_at(&o, theirs[0])].map(|x| {
+        let roads = [0., gap_at(&o, theirs[0])].into_iter().chain(passing_mains(&o, theirs[0]).into_iter().flatten());
+        let at = |x: f64| {
             let p = o.place(theirs[0], x * o.layout_sign(theirs[0]), 0.);
             settle(c, own[0], p.x, p.z)
-        })
+        };
+        roads.map(at).collect::<Vec<_>>()
     };
     rows.filter(|row| !row.spans.is_empty()).flat_map(ends).collect()
 }
@@ -808,6 +819,14 @@ fn beside(c: &Course, o: &Course, before: &[Road]) -> Vec<Road> {
     let sides = [&down as Side, &up, &near, &far, &mains[0], &mains[1]];
     let all = sides.into_iter().map(|side| (side, reach(c, o))).chain(yards.iter().map(|y| (y as Side, YARD_REACH)));
     let mut out: Vec<Road> = all.flat_map(|(side, far)| trace(c, o, &grid, [-LEAD, o.length + LEAD], far, side, &keep)).collect();
+    // 가지가 줄기를 떠나면 완행 두 선로 사이의 경부 본선도 옆 노선의 선로다. 지도의 조각은 줄기가 그리는 것으로 보아
+    // 숨긴다(loop_rows.rs).
+    if let Some((left, at)) = leaves_gyeongbu(c).filter(|_| o.line.code == "K1S").zip(at_byeongjeom(o)) {
+        for k in [0, 1] {
+            let main = |u: f64| passing_mains(o, u).map(|m| [m[k] * o.layout_sign(u), 0., 0.]);
+            out.extend(trace(c, o, &grid, [at, at + PARTED + 800.], reach(c, o), &main, &|p| p[0] > left));
+        }
+    }
     out.iter_mut().for_each(|road| doubled(c, &mut road.0));
     out.retain(|road| road.0.len() > 1);
     if crossing(c, o) {
@@ -1049,7 +1068,9 @@ fn same_road(c: &Course) -> f64 {
 fn own(c: &Course, d: f64, x: f64, up: f64) -> bool {
     let (gap, siding) = (gap_at(c, d), siding_at(c, d));
     let same = |road: f64, level: f64| js::abs(x - road) < same_road(c) && js::abs(up - level) < 1.;
-    same(0., 0.) || same(gap, c.beside(d)) || same(siding, 0.) || same(far_siding_at(c, d), 0.)
+    // 줄기를 떠난 가지의 대피선 자리는 40 m에 걸쳐 0으로 돌아가는 셈일 뿐, 거기에 그리는 레일은 없다.
+    let left = leaves_gyeongbu(c).is_some_and(|at| d > at);
+    same(0., 0.) || same(gap, c.beside(d)) || !left && (same(siding, 0.) || same(far_siding_at(c, d), 0.))
 }
 fn close(run: &mut Vec<Point>, out: &mut Vec<Road>) {
     let mut points = std::mem::take(run);
