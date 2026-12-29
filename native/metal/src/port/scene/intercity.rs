@@ -445,7 +445,7 @@ impl Roads {
     /// Which side the platform is on, 1 for the right of the formation. The
     /// low islands at Yeongdeungpo, Gwangmyeong, Suwon and further south lie
     /// outside the two main roads, so it is the side away from the other one.
-    fn platform_side(&self, c: &Course, path: &Path, at: f64) -> Option<f64> {
+    pub(crate) fn platform_side(&self, c: &Course, path: &Path, at: f64) -> Option<f64> {
         if let Some(side) = self.jungang.and_then(|_| ends::platform_side(c, at, path.forward * c.dir > 0.)) {
             return Some(side);
         }

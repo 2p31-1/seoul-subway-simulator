@@ -104,9 +104,8 @@ const JOINED: f64 = 650.;
 const UP_JOINED: f64 = 780.;
 const FIRST: f64 = -300.;
 const LAST: f64 = 300.;
-// The low platforms. Their length is an estimate for the longest trains.
-const FROM: f64 = -170.;
-const TO: f64 = 215.;
+/// 수원의 낮은 섬 4·5번과 6·7번의 두 끝(OSM 624413020, 624413022). 정차점에서 서울의 반대쪽으로 잰다.
+const SUWON_LOW: [[f64; 2]; 2] = [[-137., 286.], [-137., 260.]];
 const HEIGHT: f64 = 0.5;
 const RIM: f64 = 1.72;
 /// Room for a mast.
@@ -232,8 +231,8 @@ const CHEONAN_SOUTH: [[f64; 4]; 18] = [
     [-28., -40., -44.1, -55.9], [-28., -40., -44.1, -55.9], [-28., -40., -44.1, -55.3], [-28., -40., -44.2, -54.3],
     [-28.1, -40., -44.3, -53.2], [-28.1, -40., -44.4, -52.2],
 ];
-/// Both ends of the low islands there (OSM 624352454 and 624352457).
-const CHEONAN_LOW: [f64; 2] = [-146., 254.];
+/// Both ends of the low islands there (OSM 624352454 and 624352457). 정차점에서 잰다.
+const CHEONAN_LOW: [f64; 2] = [-83., 317.];
 fn beside_road(c: &Course, st: &Platform, d: f64, n: usize) -> f64 {
     // 섬은 배경 선로와 열차가 놓이는 지도의 마디에 맞춘다. 웹의 표는 남쪽에서 5 m, 북쪽 끝에서 2 m까지 벗어나 본선이 섬을 지난다.
     if !WEB_LOOK && let Some(x) = super::dujeong_flyover::road_at_cheonan(c, n - 1, d) {
@@ -481,11 +480,14 @@ fn four_row(c: &Course, row: [f64; 4], plan: &Four, at: &Spot) -> Option<([f64; 
 /// On one of the low platforms, with some room for a mast.
 pub fn on_suwon_island(c: &Course, x: f64, z: f64) -> bool {
     let Some(at) = locate(c, x, z) else { return false };
-    if at.st.stop.code != "P155" || at.t < FROM - ROOM || at.t > TO + ROOM {
+    if at.st.stop.code != "P155" {
         return false;
     }
     let Some(plan) = at.plan else { return false };
-    [1, 3].into_iter().any(|n| {
+    [1, 3].into_iter().zip(SUWON_LOW).any(|(n, [from, to])| {
+        if at.t < from - ROOM || at.t > to + ROOM {
+            return false;
+        }
         let (a, b) = (wide_road(c, at.st, plan, at.d, n), wide_road(c, at.st, plan, at.d, n + 1));
         at.x > js::min(a, b) + 1.2 - ROOM && at.x < js::max(a, b) - 1.2 + ROOM
     })
@@ -550,12 +552,12 @@ pub fn wide_yards(b: &Batch, a: f64, z: f64) {
             b.sweep_with(ballast(&b.kit), s, e, &[P(-half, -0.6), P(half, -0.6)], 0xb9b2a4, 1.48, 2., bed);
         }
         if st.stop.code == "P155" {
-            for n in [1, 3] {
+            for (n, [from, to]) in [1, 3].into_iter().zip(SUWON_LOW) {
                 let road = |d: f64, n: usize| wide_road(c, st, plan, d, n);
                 let axis = |d: f64| (road(d, n) + road(d, n + 1)) / 2.;
                 let half = |d: f64| js::abs(road(d, n + 1) - road(d, n)) / 2. - RIM;
                 let hall = Some([-161., -57.]);
-                low_platform(b, st, a, z, Low { wrap: false, from: FROM, to: TO, hall, paving: 0xbfc2b8, arched: Some([0x5d9a70, 0x557f67]), axis: &axis, half: &half });
+                low_platform(b, st, a, z, Low { wrap: false, from, to, hall, paving: 0xbfc2b8, arched: Some([0x5d9a70, 0x557f67]), axis: &axis, half: &half });
             }
         }
     }
@@ -649,6 +651,18 @@ fn low_ends(c: &Course, st: &Platform, plan: &Four, away: bool) -> [f64; 2] {
     })
 }
 
+/// 그 방향의 간선열차가 서는 낮은 섬의 두 끝을 그린 대로, 노선의 거리로 작은 쪽부터.
+#[cfg(test)]
+pub(crate) fn low_island(c: &Course, st: &Platform, down: bool) -> Option<[f64; 2]> {
+    let ends = match &*st.stop.code {
+        "P155" => SUWON_LOW[usize::from(!down)],
+        "P169" => CHEONAN_LOW,
+        _ => low_ends(c, st, four_of(c, st)?, down != (c.dir == 1.)),
+    };
+    let [a, z] = ends.map(|t| st.d + c.dir * t);
+    Some([js::min(a, z), js::max(a, z)])
+}
+
 #[cfg(test)]
 mod low_tests {
     use super::*;
@@ -714,7 +728,7 @@ mod low_tests {
                 let p = c.frame(d);
                 [p.x - p.dz * p.onto(x), p.z + p.dx * p.onto(x)]
             };
-            for t in [-133., -63., 57., 137., 237.] {
+            for t in [-70., 0., 120., 200., 300.] {
                 let d = st.d + c.dir * t;
                 for n in [1, 3] {
                     let (a, b) = (beside_road(&c, st, d, n), beside_road(&c, st, d, n + 1));

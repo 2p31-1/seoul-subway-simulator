@@ -165,8 +165,13 @@ const OFFSETS: [(&str, f64); 9] = [
 ];
 /// 안양에서 일반열차는 전철 승강장이 아니라 그 북쪽의 낮은 섬 둘(2번과 3번, OSM 624436706, 624436707)에 선다.
 /// 전철 승강장의 안쪽 면은 울타리로 막혀 있었고(27950), 호차 번호판과 안내판은 낮은 섬에 있다(29740, 31694, 31695).
-/// 전철의 정차점에서 두 섬의 가운데까지는 327 m와 329 m다. 섬의 가운데에 선다는 것은 추정이다.
-const ANYANG_LOW: f64 = 328.;
+/// 앱의 정차점(전철 승강장의 가운데)에서 두 섬의 가운데까지는 217 m와 219 m다. 지도의 정차 마디에서 재면 110 m가 더 나온다.
+/// 섬의 가운데에 선다는 것은 추정이다.
+const ANYANG_LOW: f64 = 218.;
+/// 수원에서 KTX(388 m)는 전철의 정차점이 아니라 그 남쪽에 선다. 지도의 낮은 섬(OSM 624413020, 624413022)은 정차점의 북쪽
+/// 137 m에서 남쪽 286 m와 260 m까지라, 편성이 두 섬 안에 다 드는 가운데는 57~66 m뿐이다. 그 사이의 어디인지는 추정이다.
+/// 짧은 열차는 정차점에 서도 섬 안이고, 실제로 어디에 서는지 몰라 그대로 둔다.
+const SUWON_KTX: f64 = 62.;
 pub fn supported(key: &str) -> bool {
     key.starts_with("K1") || matches!(key, "Kc" | "Kf" | "KfG" | "Kh" | "KoS")
 }
@@ -345,6 +350,8 @@ fn paths(c: &Course, rows: &[Row], gwangmyeong: Option<f64>, through: bool) -> V
                 continue;
             }
             if let Some(at) = positions.get(name) {
+                let long = one && name == "수원" && kind == IntercityKind::Ktx;
+                let at = if long { at + SUWON_KTX * c.dir } else { at };
                 calls.push(Call { at, time, pass: false });
             }
         }
@@ -600,7 +607,8 @@ pub(crate) mod tests {
             let paths = intercity_paths(&c, &ROWS, None);
             let mut count = 0;
             for path in paths.iter().filter(fast).filter(|p| !p.via_gm) {
-                let own = |d: f64| path.calls.iter().find(|q| (q.at - d).abs() < 1.).unwrap_or_else(|| panic!("{}", path.number));
+                // 수원에서는 긴 편성이 정차점의 남쪽에 선다.
+                let own = |d: f64| path.calls.iter().find(|q| (q.at - d).abs() < SUWON_KTX + 1.).unwrap_or_else(|| panic!("{}", path.number));
                 let (stop, pass) = (own(suwon), own(cheonan));
                 assert!(!stop.pass && pass.pass);
                 let down = path.forward * c.dir > 0.;
