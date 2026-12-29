@@ -230,7 +230,7 @@ fn onto_refuge(c: &Course, points: &[[f64; 2]], side: f64, heading: f64, roads: 
 const STEP_UP: &str = "본선과 높이가 다름";
 /// 본선과 이만큼까지 높이가 다른 끝은 비탈을 따지지 않고 잇는다.
 const FLUSH: f64 = 1.6;
-/// `trace`가 찾은 길. 천안 북쪽의 측선들은 고가에서 내려오는 완행보다 2~3.6 m 낮다. `FLUSH`보다 높이가 다른 끝은 레일이 측선의
+/// `trace`가 찾은 길. `FLUSH`보다 높이가 다른 끝은 레일이 측선의
 /// 비탈 안에서 이어질 때만 잇는다. 고가의 밑이나 위를 지나는 측선은 잇지 않는다.
 #[allow(clippy::too_many_arguments)]
 fn follow(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, turned: bool, near: f64, roads: &dyn Fn(f64) -> Vec<f64>) -> Result<Join, &'static str> {
@@ -1057,7 +1057,7 @@ mod tests {
             }
         }
     }
-    /// 낮은 이음 둘이 나란하면, 안쪽 것과 본선의 사이에 선 기둥은 바깥쪽 것을 비킬 까닭이 없다(천안 -628~-616 m의 두 거리).
+    /// 낮은 이음 둘이 나란하면, 안쪽 것과 본선의 사이에 선 기둥은 바깥쪽 것을 비킬 까닭이 없다(완행이 높던 때의 천안 -628~-616 m의 두 거리).
     #[test]
     fn a_mast_stays_before_two_lower_sidings() {
         let mut leg = 7.11;

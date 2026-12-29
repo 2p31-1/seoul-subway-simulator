@@ -82,7 +82,7 @@ fn yard_points(c: &Course, st: &Platform, dir: f64, reverse: bool) -> Option<Poi
         // 개봉과 오류동 사이에서 급행의 선로가 완행의 선로로 건너는 자리.
         ("144", false) => get_gaebong(c).map(|g| facing(g.start)),
         ("144", true) if c.line.code == "K1" && beside_view(c, st.d).is_none() => oryu_entry(c).map(facing),
-        ("211", true) => east_entry(c).map(facing),
+        ("211", true) => east_entry(c).map(|run| facing(st.d - dir * run)),
         ("211-1" | "211-2", false) if c.line.code == "K2S" => branch_points(c, st, dir),
         _ => match geumjeong_links::entry(c, st, dir, up, FOUL) {
             Some(p) => Some(Points { facing: p.facing, toe: p.toe, foul: p.foul }),
