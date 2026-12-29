@@ -393,8 +393,7 @@ impl OtherTrains {
                         let name = format!("{:?}", t.id);
                         guest.screen = guide::Live::new(kit, &name, &mut model);
                         let service = self.intercity.as_ref().and_then(|list| list.service(t.id));
-                        let words = service.map_or_else(signs::Words::default, |(number, end)| signs::Words::new(number, end));
-                        guest.sign = signs::Live::new(kit, &name, &mut model, stock(t.kind), words);
+                        guest.sign = signs::Live::for_service(kit, &name, &mut model, stock(t.kind), service);
                         guest.detail = Some(sink.insert(model.under_roof()));
                     }
                 }
