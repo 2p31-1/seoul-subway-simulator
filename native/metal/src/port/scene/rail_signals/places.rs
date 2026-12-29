@@ -172,8 +172,7 @@ fn mains(c: &Course) -> Vec<(Signal, f64)> {
 }
 /// 한 선로의 것을 장면, 구내, 빌려 쓰는 신호기가 저마다 묻는다.
 fn plan_posts(c: &Course) -> Arc<Posts> {
-    let known = verge_land(c).is_some() as u8 + land(c);
-    keep(&c.memo.get(Planted::default).0, known, || plant(c))
+    keep(&c.memo.get(Planted::default).0, [verge_land(c), None], || plant(c))
 }
 fn plant(c: &Course) -> Posts {
     let mut out: Posts = mains(c).iter().map(|(h, x)| [h.d, *x]).collect();
