@@ -1273,7 +1273,11 @@ mod tests {
                         // 문은 승강장이 있는 쪽으로 연다. 선로의 가운데에서 승강장의 가운데까지는 넓은 섬에서도 8 m 안이다.
                         let middle = p[1] + (q[1] - p[1]) * (call.at - p[0]) / (q[0] - p[0]);
                         let door = roads.axis(&c, path, call.at).zip(roads.platform_side(&c, path, call.at));
-                        let beside = door.map(|(x, side)| (middle - x * c.layout_sign(call.at)) * side * path.forward);
+                        // 두 선로가 비스듬한 곳에서는 배치의 자리와 땅의 옆 거리가 달라, 선로도 땅의 자리로 옮겨 잰다.
+                        let beside = door.map(|(x, side)| {
+                            let road = c.place(call.at, x * c.layout_sign(call.at), 0.);
+                            (middle - place([road.x, road.z])[1]) * side * path.forward
+                        });
                         if !beside.is_some_and(|m| m > 1. && m < 8.) {
                             faults.push(format!("문 쪽의 승강장까지 {beside:.1?}"));
                         }
