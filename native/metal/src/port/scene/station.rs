@@ -277,6 +277,8 @@ struct Core {
     others: Vec<Head>,
     /// Every train that calls here, in the same order whichever the player drives.
     callers: Vec<Caller>,
+    /// 돌려 그린 둘째 계단. 거기에 거는 표지까지 그린 뒤에 끝낸다.
+    second: RefCell<Vec<Batch>>,
     /// The signs of the line at the far face of a shared island, with the way its trains go.
     island: Vec<(f64, Signs)>,
     /// Columns of the platforms, by distance, lateral place and radius, and the
@@ -634,16 +636,20 @@ impl Station {
         } else {
             set_platform_exits(c, st, exits);
         }
+        let second = core.second.take();
         // `finish` looks the materials up. At Gayang those of the station are in use already.
         let unpainted: Vec<_> = if core.gayang { core.sheets.extract_if(.., |s| !kit.has(s.key)).collect() } else { vec![] };
         {
             let parts = [&core.batch, &core.slide_a, &core.slide_b, &core.steps];
             let gates = core.batch.gates.borrow();
             let across = core.others.iter().map(|h| &h.batch).chain(core.callers.iter().map(|h| &h.batch));
-            paint_shown(kit, if core.gayang { &unpainted } else { &core.sheets }, &parts.into_iter().chain(&head).chain(across).chain(gates.iter().flat_map(|g| &g.leaves)).collect::<Vec<_>>());
+            paint_shown(kit, if core.gayang { &unpainted } else { &core.sheets }, &parts.into_iter().chain(&head).chain(&second).chain(across).chain(gates.iter().flat_map(|g| &g.leaves)).collect::<Vec<_>>());
         }
         if let Some(head) = head {
             core.batch.append(head.finish());
+        }
+        for part in second {
+            core.batch.append(part.finish());
         }
         for other in std::mem::take(&mut core.others) {
             core.batch.append(other.batch.finish());
@@ -1108,6 +1114,7 @@ impl Core {
             turned: false,
             others: vec![],
             callers: vec![],
+            second: RefCell::default(),
             island: vec![],
             posts: RefCell::default(),
             seats: RefCell::default(),
@@ -4047,7 +4054,7 @@ impl Core {
                 if let Some(list) = &mut *b.lamps.borrow_mut() {
                     list.extend(lamps.into_iter().flatten().map(|lamp| Lamp { d: 2. * middle - lamp.d, x: side - lamp.x, ..lamp }));
                 }
-                b.append(part.finish());
+                self.second.borrow_mut().push(part);
             }
         }
         if let Some(down) = &down {
