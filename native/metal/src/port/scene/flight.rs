@@ -93,6 +93,25 @@ impl Default for Flight {
     }
 }
 
+/// Along the track and across it.
+const AROUND: [(f64, f64); 8] = [(1., 0.), (-1., 0.), (0., 1.), (0., -1.), (0.7, 0.7), (-0.7, 0.7), (0.7, -0.7), (-0.7, -0.7)];
+/// 몸이 겨우 드는 자리에서 어느 쪽으로든 걸어 나갈 수 있는지. 속이 빈 기둥 안에서는 나갈 수 없다.
+fn leads_on(person: &mut Person, land: &impl Terrain, [dx, dz]: [f64; 2], [x, feet, z]: [f64; 3]) -> bool {
+    // 걸음마다 몸의 너비보다 짧게 나아가야 얇은 벽을 건너뛰지 않는다.
+    const STEP: f64 = 0.3;
+    const DROP: f64 = 0.6;
+    let Some(floor) = person.footing(land, x, feet, z, DROP, None) else { return false };
+    AROUND.into_iter().any(|(a, b)| {
+        let mut at = floor;
+        (1..=6).all(|i| {
+            let r = f64::from(i) * STEP;
+            let next = person.footing(land, x + (dx * a - dz * b) * r, at, z + (dz * a + dx * b) * r, DROP, None);
+            at = next.unwrap_or(at);
+            next.is_some()
+        })
+    })
+}
+
 impl Flight {
     /// Yaw, pitch, radius and height, for comparisons.
     pub(crate) fn aim(&self) -> [f64; 4] {
@@ -194,16 +213,18 @@ impl Flight {
                 }
             }
         }
+        let p = c.frame(self.distance);
+        let street = js::abs(feet - land.ground(x, z) - 0.2) < 0.01;
+        let narrow = !WEB_LOOK && !street && way.is_none() && leads_on(person, land, [p.dx, p.dz], [x, feet, z]);
         // The wide room keeps out of hollow columns, too.
-        let mut up_to = |x: f64, y: f64, z: f64, room: Option<f64>, most: f64| {
-            let floor = person.footing(land, x, y, z, 1.6, room).filter(|floor| *floor <= most);
+        let mut to = |x: f64, y: f64, z: f64, room: Option<f64>| {
+            let floor = person.footing(land, x, y, z, 1.6, room);
             if let Some(floor) = floor {
                 person.eye.set(x, floor + EYES, z);
                 person.feet = floor;
             }
             floor.is_some()
         };
-        let mut to = |x: f64, y: f64, z: f64, room: Option<f64>| up_to(x, y, z, room, f64::INFINITY);
         if let Some(way) = way {
             let mut last = false;
             'walk: for (k, leg) in way.windows(2).enumerate() {
@@ -224,29 +245,26 @@ impl Flight {
                 return;
             }
         }
-        let p = c.frame(self.distance);
         if to(x, feet, z, Some(0.45)) {
             return;
         }
         // The pavement of a street may lie well above the land it was laid on.
         // Whoever comes out of a station stands on it, not in it.
-        let street = js::abs(feet - land.ground(x, z) - 0.2) < 0.01;
         if street && to(x, feet + 1.2, z, Some(0.45)) {
             return;
         }
-        // 계단 끝에서는 에스컬레이터의 손잡이나 난간 턱 위도 발이 닿는 높이다. 거기 올라서면 손잡이를 타고 내려가다
-        // 천장에 걸리므로, 가까이에 바닥이 있으면 먼저 거기에 선다.
-        const PERCH: f64 = 0.3;
-        for (far, most) in [(if WEB_LOOK || street { 0. } else { 2.5 }, feet + PERCH), (8., f64::INFINITY)] {
-            let mut r = 0.8;
-            while r < far {
-                for (a, b) in [(1., 0.), (-1., 0.), (0., 1.), (0., -1.), (0.7, 0.7), (-0.7, 0.7), (0.7, -0.7), (-0.7, -0.7)] {
-                    if up_to(x + (p.dx * a - p.dz * b) * r, feet, z + (p.dz * a + p.dx * b) * r, Some(0.45), most) {
-                        return;
-                    }
+        // 폭이 1 m가 안 되는 계단과 에스컬레이터에서는 넓은 자리가 벽 너머의 대합실 바닥이나 승강장 덮개 위에만 있다.
+        if narrow && to(x, feet, z, None) {
+            return;
+        }
+        let mut r = 0.8;
+        while r < 8. {
+            for (a, b) in AROUND {
+                if to(x + (p.dx * a - p.dz * b) * r, feet, z + (p.dz * a + p.dx * b) * r, Some(0.45)) {
+                    return;
                 }
-                r += 0.8;
             }
+            r += 0.8;
         }
     }
     pub fn look(&mut self, mode: FlightMode, dx: f64, dy: f64) {

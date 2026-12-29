@@ -374,6 +374,8 @@ struct Walk {
     /// 걸은 줄. 가운데가 0이고, 옆줄은 너비의 몇 배만큼 비켰는지다.
     lane: f64,
     goal: f64,
+    /// 자리가 바뀌었을 때 떠난 자리와 닿은 자리. 끝까지 걷고 나간 것과 도중에 옮겨진 것을 가린다.
+    went: String,
     /// 거리로 나가기 전에 앞을 막고 서 있던 것. 나간 뒤에는 찾을 수 없다.
     by: String,
 }
@@ -413,7 +415,7 @@ fn walk_stair(world: &mut RailWorld, stage: &mut Stage, sim: &Simulation, now: &
                 draw(world, stage, sim, &noon(), now, 0.);
             };
             arrive(world, start);
-            let mut walk = Walk { way, left: f64::INFINITY, passed: false, walled: false, lane, goal: q.y, by: String::new() };
+            let mut walk = Walk { way, left: f64::INFINITY, passed: false, walled: false, lane, goal: q.y, went: String::new(), by: String::new() };
             for _ in 0..30 * 40 {
                 let (eye, feet) = (world.view.flight.person.eye, world.view.flight.person.feet);
                 walk.left = walk.left.min((eye.x - q.x).hypot(eye.z - q.z).max((feet - q.y).abs()));
@@ -427,6 +429,17 @@ fn walk_stair(world: &mut RailWorld, stage: &mut Stage, sim: &Simulation, now: &
                 walk.passed = (next.x - eye.x).hypot(next.z - eye.z) > 3.;
                 if walk.passed {
                     let at = v3(eye.x, feet, eye.z);
+                    let after = world.view.flight.person.feet;
+                    let local = |x: f64, y: f64, z: f64| {
+                        let mut d = e.d;
+                        for _ in 0..20 {
+                            let p = c.frame(d);
+                            d += (x - p.x) * p.dx + (z - p.z) * p.dz;
+                        }
+                        let p = c.frame(d);
+                        format!("({:+.2}, {:.2}, {:.2})", d - e.d, (z - p.z) * p.dx - (x - p.x) * p.dz, y - p.y)
+                    };
+                    walk.went = format!("{} -> {}", local(eye.x, feet, eye.z), local(next.x, after, next.z));
                     arrive(world, at);
                     world.step_flight(sim, 1. / 30., Controls::default());
                     walk.walled = world.view.flight.person.walled(yaw);
@@ -493,6 +506,9 @@ fn every_stair_can_be_walked() {
                     };
                     let lane = if walk.lane == 0. { String::new() } else { format!(", 가운데는 막히고 {:+} 줄", walk.lane) };
                     println!("{key} {dir} {} 계단 {i} {way}: {how}{lane}", st.stop.name);
+                    if walk.passed {
+                        println!("    옮겨진 자리 (계단 발치에서): {}", walk.went);
+                    }
                     if !walk.good() {
                         blocked(world, c, st.d, walk.goal);
                         println!("    막은 것: {}{}", walk.by, blockers(world, stage));
