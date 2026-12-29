@@ -9,6 +9,7 @@ pub mod course;
 pub mod drive;
 pub mod game;
 pub mod geom;
+pub mod glare;
 pub mod i18n;
 pub mod identity;
 pub mod js;

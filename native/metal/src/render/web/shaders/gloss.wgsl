@@ -208,7 +208,8 @@ fn smear(pixel: vec2f, second: bool) -> vec4f {
     let at = vec2i(pixel.xy);
     let here = textureLoad(image, at, 0);
     let gloss = 1. - here.a;
-    if gloss < .02 { return vec4f(here.rgb, 1.); }
+    // 1을 넘는 알파는 등이 남긴 표시다(look.rs). 화면을 합칠 때 읽는다.
+    if gloss < .02 { return vec4f(here.rgb, max(here.a, 1.)); }
     let z = away(at);
     let p = place(pixel.xy, z);
     let n = facing(at, p);
