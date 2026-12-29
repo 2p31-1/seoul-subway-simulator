@@ -1171,6 +1171,60 @@ fn the_oryu_portal_clears_both_express_and_local_roads() {
     }
 }
 
+/// 기본 상행에서 옆에 보이는 급행선을 평일 K1002로 직접 달린다. 온수와 오류동은 모두 통과한다.
+#[test]
+fn k1002_clears_the_oryu_portal_on_its_own_road() {
+    use seoul_port::seoul::map::l1::trunk_pair;
+    use seoul_port::seoul::network::departure;
+    use seoul_port::seoul::service::{Booking, read_runs, runs_file};
+
+    let db = db();
+    let day = 0.;
+    let file = seoul_port::seoul::city::read(&format!("data/{}", runs_file("K1", day))).unwrap();
+    let runs = read_runs(&file, "K1").unwrap();
+    let run = runs.iter().find(|r| r.key == "K1" && r.number == "K1002" && r.type_ == "급행" && r.dir == -1.).unwrap();
+    let stops = &db.route("K1").stops;
+    let first = run.calls[0].station as usize;
+    let last = run.calls.last().unwrap().station as usize;
+    assert_eq!((stops[first].name.as_str(), stops[last].name.as_str()), ("부천", "용산"));
+    let passes = run.calls.windows(2).find(|w| stops[w[0].station as usize].name == "온수" && stops[w[1].station as usize].name == "오류동").unwrap();
+    assert!(passes.iter().all(|call| call.arr == 0. && call.dep > 0.));
+    let booking = Booking { run: run.clone(), day, at: 0, runs: runs.clone() };
+    let (plan, tracks) = departure(&db, "K1", first, run.dir, Some(&booking), None);
+    let c = Arc::new(Course::new(&plan.line, run.dir, &tracks));
+    let booked = c.track.service.as_ref().and_then(|s| s.booking.as_ref()).unwrap();
+    assert_eq!(booked.run.number, "K1002");
+    let at = |i: usize| c.stations.iter().find(|s| s.track.i as usize == i).unwrap().d;
+    let center = at(passes[0].station as usize) + 1513.;
+    let (lo, hi) = (center - SECTION, center + SECTION);
+    assert!(at(first) < lo && hi < at(passes[1].station as usize) && hi < at(last));
+    let wanted: Vec<bool> = (0..(c.length / SECTION).ceil() as usize).map(|i| {
+        let a = i as f64 * SECTION;
+        a < hi && a + SECTION > lo
+    }).collect();
+    let i = (center / SECTION).floor() as usize;
+    assert!(wanted[i]);
+    let _land = land_of(&c);
+    let mut ride = Ride::new(&c);
+    let gaps = ride.own_road(&wanted, [lo, hi]);
+    assert!(gaps.is_empty(), "K1002 온수~오류동 레일 끊김 {gaps:?}");
+    assert_eq!(ride.own_hit, 0., "K1002 온수~오류동 자기 선로 침범");
+
+    // 급행의 제 축은 두 레일의 가운데다. 문제가 된 문형의 기초와 받침,
+    // 표찰은 상행 완행과 제 축 사이에 남아 있어야 한다.
+    let a = i as f64 * SECTION;
+    let built = Stretch::new(&track_section(&c, &ride.kit, a, a + SECTION).model, &c, a, a + SECTION);
+    assert!(ride.roads(&built, center).iter().any(|r| r[0].abs() < 0.05 && r[1].abs() < CANT));
+    let [_, [local, _]] = trunk_pair(&c, center);
+    assert!(local < 0., "K1002 상행 완행의 위치 {local}");
+    for part in [Mat::CEMENT, Mat::BASE, mat("kr-mast-plates")] {
+        let visible = built.pieces.iter().filter(|p| p.material == part).any(|p| {
+            p.at.iter().any(|&[d, x, y]| (d - center).abs() <= SLAB && (LOW..HIGH).contains(&y) && local < x && x < 0.)
+        });
+        assert!(visible, "K1002 온수 +1513 m 상행 문형 {part:?}");
+    }
+}
+
 // 다른 높이로 넘어가는 선로를 제 선로와 잇지 않는지 본다. 구로와 가산디지털단지 사이에서는 고가 선로가
 // 광명셔틀과 비스듬히 엇갈린다. 둘을 이으면 제 선로의 침목이 앞을 막은 것으로 나온다. 어디서 건너는지는
 // 선형에 따라 달라지므로 찾아서 본다. 셔틀의 하행은 경부 본선 위를 10~14도로 건너므로, 제 선로에 직각으로
