@@ -97,11 +97,30 @@ impl Grip {
                 all[leg(1, 0)] += low * (1. - left);
             }
         }
-        let mut order: Vec<usize> = (0..BONES).collect();
-        order.sort_by(|a, b| all[*b].total_cmp(&all[*a]));
-        let sum: f64 = order[..3].iter().map(|i| all[*i]).sum();
+        let order = heaviest(&all);
+        let sum: f64 = order.iter().map(|i| all[*i]).sum();
         ([0, 1, 2].map(|i| order[i] as u8), [0, 1, 2].map(|i| (all[order[i]] / sum) as f32))
     }
+}
+
+/// 몫이 가장 큰 뼈 셋을 큰 것부터. 같으면 번호가 앞선 것이 먼저라, 순서를 지키는 정렬의 앞 셋과 같다.
+fn heaviest(all: &[f64; BONES]) -> [usize; 3] {
+    let more = |a: usize, b: usize| all[a].total_cmp(&all[b]).is_gt();
+    let mut top = [0; 3];
+    for i in 0..BONES {
+        // 이미 든 것 가운데 `i`보다 작은 것만 뒤로 민다.
+        let mut at = i.min(3);
+        while at > 0 && more(i, top[at - 1]) {
+            if at < 3 {
+                top[at] = top[at - 1];
+            }
+            at -= 1;
+        }
+        if at < 3 {
+            top[at] = i;
+        }
+    }
+    top
 }
 
 /// The bones of a vertex from elsewhere.
@@ -459,4 +478,35 @@ fn dressed(vertices: Vec<Vertex>, indices: Vec<u32>, shares: &[Share], zones: &[
     let extra = vec![Extra::f32("riderBones", 4, bones), Extra::f32("riderWeights", 3, weights)];
     let has = Has { normal: true, uv: false, color: true };
     Geometry { vertices, indices, has, extra, ..Geometry::default() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sorted(all: &[f64; BONES]) -> [usize; 3] {
+        let mut order: Vec<usize> = (0..BONES).collect();
+        order.sort_by(|a, b| all[*b].total_cmp(&all[*a]));
+        [order[0], order[1], order[2]]
+    }
+    #[test]
+    fn the_heaviest_bones_are_the_first_of_all_sorted() {
+        // 같은 몫과 0, -0, 음수가 자주 섞이게 한다.
+        const SHARES: [f64; 8] = [0., 0., -0., 1., 0.5, 0.25, -1e-17, 1e-17];
+        let mut seed = 1u64;
+        let mut next = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as usize
+        };
+        for n in 0..40_000 {
+            let all = std::array::from_fn(|_| if n % 2 == 0 { SHARES[next() % 8] } else { next() as f64 / 1e9 });
+            assert_eq!(heaviest(&all), sorted(&all), "{all:?}");
+        }
+        for b in 0..BONES {
+            let mut all = [0.; BONES];
+            all[b] = 1.;
+            assert_eq!(heaviest(&all), sorted(&all));
+        }
+        assert_eq!(heaviest(&[0.; BONES]), [0, 1, 2]);
+    }
 }

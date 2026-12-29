@@ -162,6 +162,8 @@ pub fn set_rail(names: [&str; 2]) {
 struct Library {
     fonts: HashMap<(FaceId, u32, bool, bool), Rc<Font>>,
     shapes: HashMap<(Spec, String, bool), Rc<Shape>>,
+    /// `primary`의 답. 배치는 같은 글꼴을 낱말과 줄마다 다시 묻는다. 한 칸은 약 50바이트이고 `FIRSTS`개를 넘으면 비운다.
+    first: HashMap<Spec, Rc<Font>>,
     /// Of `RAIL`, when the shapes were made.
     rail: u64,
 }
@@ -171,6 +173,7 @@ fn library<T>(call: impl FnOnce(&mut Library) -> T) -> T {
         let rail = RAIL_EDITION.load(Ordering::Acquire);
         if l.rail != rail {
             l.shapes.clear();
+            l.first.clear();
             l.rail = rail;
         }
         call(l)
@@ -191,11 +194,19 @@ pub fn words(spec: &Spec, text: &str) -> Rc<Shape> {
 /// The first available face, whose metrics set the line box.
 pub fn primary(spec: &Spec) -> Rc<Font> {
     library(|l| {
-        let mut all = FACES.lock().unwrap();
-        let faces = all.faces(spec);
-        l.font(&all, faces[0], spec)
+        if let Some(font) = l.first.get(spec) {
+            return font.clone();
+        }
+        let font = l.look_up(spec);
+        if l.first.len() >= FIRSTS {
+            l.first.clear();
+        }
+        l.first.insert(spec.clone(), font.clone());
+        font
     })
 }
+/// 스레드마다 `Library::first`에 두는 글꼴의 수.
+const FIRSTS: usize = 256;
 
 const NEO: &str = "Apple SD Gothic Neo";
 /// The family of `signs`, in place of the Lucida Grande of macOS.
@@ -512,6 +523,12 @@ impl Faces {
     }
 }
 impl Library {
+    /// The first face of the list, found by its names.
+    fn look_up(&mut self, spec: &Spec) -> Rc<Font> {
+        let mut all = FACES.lock().unwrap();
+        let faces = all.faces(spec);
+        self.font(&all, faces[0], spec)
+    }
     fn font(&mut self, all: &Faces, id: FaceId, spec: &Spec) -> Rc<Font> {
         if let Some(font) = self.fonts.get(&(id, spec.size, spec.tabular, spec.spaced)) {
             return font.clone();
@@ -820,6 +837,27 @@ mod tests {
                 assert_ne!(glyph(text, at, 0.), glyph(&alone, 0, 0.), "{text}");
             }
         }
+    }
+
+    /// 적어 둔 글꼴은 이름으로 다시 찾은 것과 같은 하나다.
+    #[test]
+    fn a_first_face_is_the_one_its_names_give() {
+        for families in [&["Inter Variable", NEO, "sans-serif"][..], &["Barlow Condensed"], &[NEO, "sans-serif"], &["없는 글꼴"]] {
+            for (weight, size) in [(400., 13.), (640., 13.), (700., 20.5)] {
+                for (tabular, by) in [(false, 0.), (true, 0.), (false, 0.08), (true, 0.08)] {
+                    let list: Vec<String> = families.iter().map(|s| s.to_string()).collect();
+                    // 같은 목록을 새로 만들어 물어도 같다.
+                    let ask = || Spec::new(list.clone().into(), weight, false, size, tabular).spaced(by);
+                    let first = primary(&ask());
+                    assert!(Rc::ptr_eq(&first, &primary(&ask())));
+                    assert!(Rc::ptr_eq(&first, &library(|l| l.look_up(&ask()))), "{families:?} {weight} {size}");
+                }
+            }
+        }
+        for i in 0..2 * FIRSTS {
+            primary(&spec(&[NEO], 400., 10. + i as f32 / 64.));
+        }
+        assert!(library(|l| l.first.len()) <= FIRSTS);
     }
 
     #[test]

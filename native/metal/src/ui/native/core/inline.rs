@@ -161,15 +161,18 @@ pub fn lines(items: &[Item], strut: &Type, wrap: Wrap, limit: f32, grid: f32) ->
         }
     }
     let mut top = 0.;
+    let empty = metrics(strut, None, grid);
+    let mut extents: Vec<Option<Extent>> = items.iter().map(|_| None).collect();
     rows.into_iter()
         .map(|row| {
-            let (mut ascent, mut descent) = metrics(strut, None, grid);
+            let (mut ascent, mut descent) = empty;
             let mut line = Line { top, ..Line::default() };
             let mut x = 0.;
             let space = row.last().map_or(0., |c| c.space);
             for c in row {
                 let item = &items[c.item];
-                let (a, d) = metrics(&item.style, Some((&item.shape, c.range.clone())), grid);
+                let extent = extents[c.item].get_or_insert_with(|| Extent::new(&item.style, Some(&item.shape), grid));
+                let (a, d) = extent.of(&c.range);
                 (ascent, descent) = (ascent.max(a), descent.max(d));
                 match line.fragments.last_mut() {
                     Some(f) if f.item == c.item && f.range.end == c.range.start => {
@@ -220,33 +223,118 @@ pub fn on_letters(items: &[Item], lines: &[Line], corner: [f32; 2], [x, y]: [f32
     })
 }
 
+/// 한 글이 기준선 위아래로 차지하는 자리. 줄마다 달라지는 것은 그 줄에 놓인 대체 글꼴뿐이라, 글꼴은 글마다 한 번만 찾는다.
+struct Extent<'a> {
+    first: (f32, f32),
+    /// 첫 글꼴보다 큰 자리를 차지하는 것만: 그 글자들과 자리.
+    others: Vec<(&'a [usize], (f32, f32))>,
+}
+impl<'a> Extent<'a> {
+    fn new(t: &Type, shape: Option<&'a Shape>, grid: f32) -> Self {
+        let f = font::primary(&t.spec());
+        let height = match t.line {
+            LineHeight::Normal => {
+                let spaced = |f: &font::Font| {
+                    let [ascent, descent, gap] = f.enlarged(grid);
+                    let gap = gap.round();
+                    let half = (gap / 2.).floor();
+                    ((ascent + half) / grid, (descent + gap - half) / grid)
+                };
+                let first = spaced(&f);
+                let runs = shape.map(|s| &s.runs[..]).unwrap_or_default();
+                let others = runs.iter().map(|r| (&r.source[..], spaced(&r.font)));
+                return Self { first, others: others.filter(|(_, o)| o.0 > first.0 || o.1 > first.1).collect() };
+            }
+            LineHeight::Number(n) => n * t.size,
+            LineHeight::Px(v) => v,
+        };
+        let [ascent, descent, _] = f.enlarged(grid);
+        // Layout positions are multiples of 1/64 px.
+        let height = (height * grid * 64. + 0.01).floor() / 64.;
+        let ascent = ascent + ((height - ascent - descent) / 2.).floor();
+        Self { first: (ascent / grid, (height - ascent) / grid), others: vec![] }
+    }
+    /// 이 글자들이 한 줄에 놓일 때.
+    fn of(&self, range: &Range<usize>) -> (f32, f32) {
+        let there = self.others.iter().filter(|(source, _)| source.iter().any(|s| range.contains(s)));
+        there.fold(self.first, |m, (_, f)| (m.0.max(f.0), m.1.max(f.1)))
+    }
+}
 /// Space a type claims above and below the baseline. Browsers round it to
 /// pixels of the screen, of which `grid` make a point.
 pub fn metrics(t: &Type, text: Option<(&Shape, Range<usize>)>, grid: f32) -> (f32, f32) {
-    let f = font::primary(&t.spec());
-    let height = match t.line {
-        LineHeight::Normal => {
-            let spaced = |f: &font::Font| {
-                let [ascent, descent, gap] = f.enlarged(grid);
-                let gap = gap.round();
-                let half = (gap / 2.).floor();
-                ((ascent + half) / grid, (descent + gap - half) / grid)
-            };
-            let first = spaced(&f);
-            let Some((shape, range)) = text else { return first };
-            return shape
-                .runs
-                .iter()
-                .filter(|r| r.source.iter().any(|s| range.contains(s)))
-                .map(|r| spaced(&r.font))
-                .fold(first, |m, f| (m.0.max(f.0), m.1.max(f.1)));
+    match text {
+        Some((shape, range)) => Extent::new(t, Some(shape), grid).of(&range),
+        None => Extent::new(t, None, grid).first,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::canvas::color::Color;
+
+    /// `metrics`를 줄과 낱말마다 처음부터 잰 것.
+    fn slowly(t: &Type, text: Option<(&Shape, Range<usize>)>, grid: f32) -> (f32, f32) {
+        let f = font::primary(&t.spec());
+        let height = match t.line {
+            LineHeight::Normal => {
+                let spaced = |f: &font::Font| {
+                    let [ascent, descent, gap] = f.enlarged(grid);
+                    let gap = gap.round();
+                    let half = (gap / 2.).floor();
+                    ((ascent + half) / grid, (descent + gap - half) / grid)
+                };
+                let first = spaced(&f);
+                let Some((shape, range)) = text else { return first };
+                let there = shape.runs.iter().filter(|r| r.source.iter().any(|s| range.contains(s)));
+                return there.map(|r| spaced(&r.font)).fold(first, |m, f| (m.0.max(f.0), m.1.max(f.1)));
+            }
+            LineHeight::Number(n) => n * t.size,
+            LineHeight::Px(v) => v,
+        };
+        let [ascent, descent, _] = f.enlarged(grid);
+        let height = (height * grid * 64. + 0.01).floor() / 64.;
+        let ascent = ascent + ((height - ascent - descent) / 2.).floor();
+        (ascent / grid, (height - ascent) / grid)
+    }
+    fn bits(v: (f32, f32)) -> [u32; 2] {
+        [v.0.to_bits(), v.1.to_bits()]
+    }
+
+    #[test]
+    fn lines_are_as_high_as_measured_word_by_word() {
+        let small = Type::new(13., 500., Color::CLEAR);
+        let mut items = vec![];
+        push(&mut items, "1호선 Seoul 서울역 ↔ 清凉里 12:00\n\nゆ 끝", small);
+        push(&mut items, " 큰 글 Ag 漢字 ", Type::new(21.5, 700., Color::CLEAR));
+        push(&mut items, "좁은 줄 tight", small.line(1.2));
+        push(&mut items, "px 줄", Type { line: LineHeight::Px(30.), ..small });
+        for grid in [1., 2., 3.] {
+            for item in &items {
+                assert_eq!(bits(metrics(&item.style, None, grid)), bits(slowly(&item.style, None, grid)));
+                let n = item.chars.len();
+                for (a, z) in (0..=n).flat_map(|a| (a..=n).map(move |z| (a, z))) {
+                    let of = || Some((&*item.shape, a..z));
+                    assert_eq!(bits(metrics(&item.style, of(), grid)), bits(slowly(&item.style, of(), grid)), "{:?} {a}..{z}", item.chars);
+                }
+            }
+            for wrap in [Wrap::Normal, Wrap::Words, Wrap::Anywhere, Wrap::WordsAnywhere, Wrap::None] {
+                for limit in [0., 40., 90., 200., f32::INFINITY] {
+                    let mut top = 0.;
+                    for line in lines(&items, &small, wrap, limit, grid) {
+                        // 한 줄의 조각은 낱말을 이어 붙인 것이라, 낱말마다 잰 것의 가장 큰 값과 같다.
+                        let own = |f: &Fragment| {
+                            let item = f.item;
+                            f.range.clone().map(move |i| (item, i..i + 1))
+                        };
+                        let all = line.fragments.iter().flat_map(own).map(|(i, r)| slowly(&items[i].style, Some((&items[i].shape, r)), grid));
+                        let (a, d) = all.fold(slowly(&small, None, grid), |m, f| (m.0.max(f.0), m.1.max(f.1)));
+                        assert_eq!([line.top, line.height, line.baseline].map(f32::to_bits), [top, a + d, top + a].map(f32::to_bits));
+                        top += line.height;
+                    }
+                }
+            }
         }
-        LineHeight::Number(n) => n * t.size,
-        LineHeight::Px(v) => v,
-    };
-    let [ascent, descent, _] = f.enlarged(grid);
-    // Layout positions are multiples of 1/64 px.
-    let height = (height * grid * 64. + 0.01).floor() / 64.;
-    let ascent = ascent + ((height - ascent - descent) / 2.).floor();
-    (ascent / grid, (height - ascent) / grid)
+    }
 }
