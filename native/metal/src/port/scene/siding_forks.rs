@@ -4,7 +4,7 @@
 use super::geometry::Batch;
 use super::land::Yards;
 use super::sidetrack_support::joined;
-use super::siding_curve::Curve;
+use super::siding_curve::{Curve, way_out};
 use super::turnout::{TIP, rail_centre};
 use crate::geom::{Geometry, Matrix4, Quaternion, v3};
 use crate::js;
@@ -50,6 +50,8 @@ struct Beside {
     off: f64,
     way: P2,
     y: f64,
+    /// 선로 한 칸에서의 몫.
+    t: f64,
 }
 impl Road {
     /// `at`에서 `way`에 직각인 선이 이 선로를 지나는 자리.
@@ -76,7 +78,7 @@ impl Road {
         }
         let off = less(self.curve.at(t), at);
         let on = if along < 0. { [-own[0], -own[1]] } else { own };
-        Some(Beside { off: off[0] * way[1] - off[1] * way[0], way: on, y: mix(self.rise[0], self.rise[1], t) })
+        Some(Beside { off: off[0] * way[1] - off[1] * way[0], way: on, y: mix(self.rise[0], self.rise[1], t), t })
     }
 }
 
@@ -175,6 +177,41 @@ pub struct Fork {
     pub toe: Spot,
     /// 크로싱의 옆, 곧은 선로와 갈라지는 선로에서.
     pub crossing: [Spot; 2],
+    /// 마디에서 크로싱까지, 곧은 선로와 갈라지는 선로.
+    legs: [Leg; 2],
+}
+/// 분기기의 한 갈래.
+#[derive(Debug)]
+struct Leg {
+    /// 지나는 지도의 점과 마디에서 잰 거리. 첫 점은 마디다.
+    points: Vec<(P2, f64)>,
+    /// 마디에서 크로싱까지.
+    reach: f64,
+}
+/// 지도의 두 점 사이의 한 자리: 두 점과 첫 점에서 잰 몫.
+#[derive(Clone, Copy, Debug)]
+pub struct Place {
+    pub ends: [P2; 2],
+    pub t: f64,
+}
+impl Leg {
+    fn place(&self, s: f64) -> Option<Place> {
+        let span = self.points.windows(2).find(|w| s <= w[1].1)?;
+        Some(Place { ends: [span[0].0, span[1].0], t: (s - span[0].1) / (span[1].1 - span[0].1) })
+    }
+}
+impl Fork {
+    /// 두 갈래에서 높이가 같아야 하는 자리의 짝: 크로싱과, 거기까지 두 갈래가 저마다 지나는 지도의 점. 갈래의
+    /// 높이는 점 사이에서 곧게 변하므로 이 자리들이 같으면 그 사이도 모두 같다.
+    pub fn level_places(&self) -> Vec<[Place; 2]> {
+        let [main, branch] = &self.legs;
+        let mut out: Vec<[Place; 2]> = main.place(main.reach).zip(branch.place(branch.reach)).map(|(p, q)| [p, q]).into_iter().collect();
+        let least = js::min(main.reach, branch.reach);
+        for (_, s) in main.points.iter().chain(&branch.points).filter(|p| p.1 > 0. && p.1 < least) {
+            out.extend(main.place(*s).zip(branch.place(*s)).map(|(p, q)| [p, q]));
+        }
+        out
+    }
 }
 /// 마디에서 나가는 선로: 토막들과, 저마다 마디에서 가까운 끝.
 struct Lane(Vec<(Road, usize)>);
@@ -194,6 +231,32 @@ impl Lane {
     }
     fn beside(&self, p: &Spot) -> Option<Beside> {
         self.0.iter().filter_map(|(road, _)| road.beside(p.at, p.way)).min_by(|a, b| js::abs(a.off).total_cmp(&js::abs(b.off)))
+    }
+    /// 마디에서 `reach`까지의 갈래.
+    fn leg(&self, reach: f64) -> Leg {
+        let (mut points, mut s) = (vec![], 0.);
+        for (Road { row, .. }, near) in &self.0 {
+            let ends = [[row[0], row[1]], [row[2], row[3]]];
+            if points.is_empty() {
+                points.push((ends[*near], 0.));
+            }
+            s += js::hypot(&less(ends[1], ends[0]));
+            points.push((ends[1 - *near], s));
+        }
+        Leg { points, reach }
+    }
+    /// `p`의 옆에서 이 선로가 마디에서 떨어진 거리.
+    fn along(&self, p: &Spot) -> Option<f64> {
+        let mut s = 0.;
+        let mut best: Option<(f64, f64)> = None;
+        for (road, near) in &self.0 {
+            let long = js::hypot(&[road.row[2] - road.row[0], road.row[3] - road.row[1]]);
+            if let Some(q) = road.beside(p.at, p.way).filter(|q| best.is_none_or(|b| js::abs(q.off) < b.0)) {
+                best = Some((js::abs(q.off), s + long * if *near == 0 { q.t } else { 1. - q.t }));
+            }
+            s += long;
+        }
+        best.map(|b| b.1)
     }
 }
 /// 토막의 `end` 쪽 끝에서 안쪽으로 향하는 방향.
@@ -257,16 +320,28 @@ pub fn fork(yards: &Yards, road: &dyn Fn(Row) -> Option<Road>, row: Row, end: us
         if apart >= 2. * half {
             let side = js::sign(other.off);
             let crossing = Spot { at: p.beside(other.off), way: other.way, y: other.y };
-            return Some(Fork { side, toe: toe?, crossing: [p, crossing] });
+            let legs = [main.leg(s), branch.leg(branch.along(&p)?)];
+            return Some(Fork { side, toe: toe?, crossing: [p, crossing], legs });
         }
     }
     None
+}
+/// 지도의 점에서 갈라지는 분기기. 높이를 풀기 전이라 받침의 높이는 모두 0이고, 장면이 숨기는 토막도 센다.
+pub fn fork_at(yards: &Yards, [x, z]: P2) -> Option<Fork> {
+    let mapped = |row: Row| {
+        let ways = [0, 1].map(|end| {
+            let others: Vec<P2> = meeting(yards, row, end).into_iter().map(|(r, e)| out(r, e)).collect();
+            way_out(out(row, end), &others)
+        });
+        Some(Road { row, curve: Curve::new([[row[0], row[1]], [row[2], row[3]]], ways), rise: [0.; 2] })
+    };
+    joined(yards, x, z).find_map(|row| fork(yards, &mapped, *row, usize::from([row[0], row[1]] != [x, z])))
 }
 
 /// `shape`는 한 변이 1 m인 상자다. `room`은 전철기의 자리가 비었는지 알려 준다.
 pub fn draw_fork(b: &Batch, shape: &Arc<Geometry>, fork: &Fork, room: &dyn Fn(P2) -> bool) {
     let half = rail_centre(GAUGE);
-    let Fork { side: s, toe, crossing } = fork;
+    let Fork { side: s, toe, crossing, .. } = fork;
     // `u`는 나아가는 쪽, `q`는 옆, `level`은 레일 윗면에서의 높이. `turn`은 1 m마다 옆으로 비끼는 몫이다.
     let block = |p: &Spot, key: Mat, [u, q, level]: [f64; 3], size: [f64; 3], turn: f64, color: u32| {
         let long = js::hypot(&[1., turn]);
@@ -367,6 +442,22 @@ mod tests {
         assert!(js::abs(main.at[1] - 50. - off(main.at[0])) < 1e-6 && (52. ..58.).contains(&main.at[0]), "{fork:?}");
         assert!(js::abs(branch.at[1] - 50. - off(branch.at[0]) - 0.1 * (branch.at[0] - 40.)) < 1e-6, "{fork:?}");
         assert!(find(0.3).is_empty());
+    }
+    /// 높이를 맞출 자리는 두 갈래에서 마디로부터 같은 거리에 있고, 크로싱은 곧은 갈래의 그 자리와 같다.
+    #[test]
+    fn the_places_to_level_run_up_to_the_crossing() {
+        let yards = yard(0.1);
+        assert!(fork_at(&yards, [25., 50.]).is_none());
+        let fork = fork_at(&yards, [40., 50.]).unwrap();
+        let places = fork.level_places();
+        assert!(!places.is_empty());
+        for (i, pair) in places.iter().enumerate() {
+            let [p, q] = pair.map(|Place { ends: [a, b], t }| [mix(a[0], b[0], t), mix(a[1], b[1], t)]);
+            assert!(js::abs(p[0] - q[0]) < 0.3 && p[0] > 40., "{pair:?}");
+            if i == 0 {
+                assert!(js::abs(p[0] - fork.crossing[0].at[0]) < 0.01, "{pair:?} {fork:?}");
+            }
+        }
     }
     /// 두 선로의 침목이 겹치는 자리마다 하나만 남고, 그 하나가 두 선로의 레일을 모두 받친다.
     #[test]
