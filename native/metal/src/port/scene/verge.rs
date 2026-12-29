@@ -119,8 +119,9 @@ pub(crate) fn walls(from: &str, to: &str) -> &'static [Run] {
         ("온수", "오류동") if !WEB_LOOK => &[(0., 0.07, -1., "sand"), (0.07, 0.35, -1., "lowSlate"), (0.35, 0.65, -1., "sand"), (0.06, 0.54, 1., "greyRibs")],
         ("온수", "오류동") => &[(0., 0.65, -1., "sand"), (0.13, 0.54, 1., "glass")],
         // A tall white wall on the north from the end of the park over the tracks (1085, 1067). Its ends are estimates.
+        // 오류동 구내(0.416까지)의 바깥에 서는 부분은 far_walls.rs에 있다. 여기의 흰 벽은 그 너머이고 사진에서 확인하지 못함.
         // 남쪽: 추정, 확인하지 못함.
-        ("오류동", "개봉") if !WEB_LOOK => &[(0.14, 0.72, 1., "grey"), (0.25, 0.8, -1., "tallWhite")],
+        ("오류동", "개봉") if !WEB_LOOK => &[(0.14, 0.72, 1., "grey"), (0.42, 0.8, -1., "tallWhite")],
         ("오류동", "개봉") => &[(0.14, 0.72, 1., "grey"), (0.54, 0.94, -1., "grey")],
         // Tall slotted beige boards beside the platform (4829). The rest is an estimate.
         // 구일의 고가(`guil_track`, 구일에서 855 m까지)에는 난간만 있으므로 그 앞에서 멈춘다. 고가 위의 벽은

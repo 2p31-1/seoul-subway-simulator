@@ -23,6 +23,10 @@
 //! - Before the house of Wollong, from its platforms (25042): mint sheets under clear ones, right
 //!   behind the outermost of the mapped sidings (OSM 402356437 and 402356442 to 402356444), 3.2 m
 //!   from it. The photograph shows some 25 m beside the house. The rest is an estimate.
+//! - 오류동 구내의 북쪽. 선로를 덮은 공원의 끝에서 개봉 쪽으로 역에서 약 410 m까지, 가장 바깥 측선 너머의 풀띠
+//!   뒤에 흰 벽이 길게 선다(1085). 도로 고가보다 앞에서 끝난다. 측선에서 벽 밑까지는 공원 쪽에서 약 6.5 m, 고가 쪽에서 7~9 m다. 구내의 너비를 자로 삼아 사진에서
+//!   잰 추정이고 2~3 m는 틀릴 수 있다. 개봉 쪽 끝도 30 m쯤 틀릴 수 있다. 전철주와 견준 높이는 5~8 m로, 있는 꼴 가운데
+//!   가장 가까운 5 m 벽을 쓴다.
 use super::far_fence::level;
 use super::geometry::Batch;
 use super::rail_ground::rail_street;
@@ -44,7 +48,13 @@ const CHUNCHEON: [&str; 2] = ["춘천", "춘천"];
 const NET: &[[f64; 2]] =
     &[[65196.4, -35189.5], [65183.5, -35162.4], [65170.5, -35135.4], [65157.6, -35108.0], [65140.9, -35071.7], [65124.1, -35035.3]];
 const MANGU_LINE: [&str; 2] = ["광운대", "상봉"];
-const ROWS: [Row; 11] = [
+const ROWS: [Row; 12] = [
+    Row {
+        line: "K1",
+        between: ["오류동", "오류동"],
+        style: "tallWhite",
+        points: &[[-11626.4, 7860.1], [-11558.0, 7841.0], [-11479.4, 7817.5], [-11409.9, 7795.0]],
+    },
     Row {
         line: "Kc",
         between: ["월롱", "월롱"],
@@ -302,7 +312,9 @@ mod tests {
         let mut wrong: Vec<String> = vec![];
         // Line, whether on the shared map, number of walls, metres of them all, and the least and
         // greatest offset. The crossover of the shuttle lies elsewhere on the shared map.
-        let rows: [(&str, bool, usize, f64, [f64; 2]); 5] = [
+        let rows: [(&str, bool, usize, f64, [f64; 2]); 7] = [
+            ("K1", false, 1_usize, 226.0_f64, [28.0_f64, 60.0_f64]),
+            ("K1", true, 1_usize, 226.0_f64, [28.0_f64, 60.0_f64]),
             ("Kc", true, 1_usize, 504.0_f64, [14.0_f64, 34.0_f64]),
             ("K1G", false, 2_usize, 472.0_f64, [11.0_f64, 30.0_f64]),
             ("K1G", true, 2_usize, 472.0_f64, [2.55_f64, 40.0_f64]),
