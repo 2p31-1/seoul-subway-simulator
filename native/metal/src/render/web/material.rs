@@ -205,7 +205,7 @@ struct Basics {
 impl Basics {
     fn values(self, side: Side) -> Values {
         let sign = if side == Side::Back { -1. } else { 1. };
-        let list: [(&str, &[f64]); 17] = [
+        let list: [(&str, &[f64]); 18] = [
             ("diffuse", &self.color),
             ("emissive", &self.emissive),
             ("roughness", &[self.roughness]),

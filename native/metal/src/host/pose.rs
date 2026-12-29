@@ -137,9 +137,7 @@ struct Choices {
 }
 impl Default for Choices {
     fn default() -> Self {
-        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true, wipers: true, shade: None, soft: None, mirror: false, hdr: false, upscale: None }
-        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true, wipers: true, shade: None, soft: None, hdr: false, shafts: false, upscale: None }
-        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true, wipers: true, shade: None, soft: None, hdr: false, motion: false, upscale: None }
+        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true, wipers: true, shade: None, soft: None, mirror: false, hdr: false, shafts: false, motion: false, upscale: None }
     }
 }
 #[derive(Clone, Copy, Debug, Default, Deserialize)]

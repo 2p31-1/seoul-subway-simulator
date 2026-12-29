@@ -211,15 +211,10 @@ impl Film {
     /// `peak`는 [`Film::wide`]일 때 가장 밝은 빛이 화면의 흰색의 몇 배인지다.
     /// 돌려주는 명령은 `encoder`의 바로 뒤에 보낸다.
     /// `shine`는 광택에 주변을 비출 때 있고, 바닥을 골라 따로 그렸으면 그 그림도 담는다. `glass`는 앞유리가 젖었을 때만 있다.
+    /// `air`는 빛줄기를 켰고 보일 때만 있다. `air`의 끝은 전조등의 그림자 지도다.
     #[expect(clippy::too_many_arguments)]
     pub fn develop(
         &self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, near: f64, far: f64, shine: Option<(&Lens, Option<&Floor>)>,
-        glass: Option<(&mut Windscreen, &Lens, &Drops)>, peak: f64,
-    /// `shine`는 광택에 주변을 비출 때, `air`는 빛줄기를 켰고 보일 때, `glass`는 앞유리가 젖었을 때만 있다.
-    /// `air`의 끝은 전조등의 그림자 지도다.
-    #[expect(clippy::too_many_arguments)]
-    pub fn develop(
-        &self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, near: f64, far: f64, shine: Option<&Lens>,
         air: Option<(&mut Shafts, &Beam, &g::TextureView)>, glass: Option<(&mut Windscreen, &Lens, &Drops)>, peak: f64,
     ) -> Option<g::CommandBuffer> {
         let (w, h) = (self.size[0] as f64, self.size[1] as f64);

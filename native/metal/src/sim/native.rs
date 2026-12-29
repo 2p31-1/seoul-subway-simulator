@@ -705,9 +705,8 @@ impl Native {
         let step = self.pace.step();
         world.sparing = step.grade.reflections > 0;
         renderer.peak = peak;
-        let made = draw(renderer, world, &game.sim, quality, &game.preferences, &self.upscale, step, &self.window);
         renderer.shafts = shafts;
-        let made = draw(renderer, world, &game.sim, quality, game.preferences.effects(), &self.upscale, step, &self.window);
+        let made = draw(renderer, world, &game.sim, quality, &game.preferences, &self.upscale, step, &self.window);
         self.drawn += 1;
         if !game.preferences.debug {
             self.session.debug.clear();

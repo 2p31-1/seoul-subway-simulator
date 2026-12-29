@@ -2719,7 +2719,6 @@ impl Renderer {
                 _ => None,
             };
             grown = film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, shine, air, glass, self.peak.unwrap_or(1.));
-            grown = film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, shine, glass, self.peak.unwrap_or(1.));
             if let Some(moves) = &mut self.moves {
                 let stamp = self.gpu.stamp("움직임");
                 moves.draw(&self.gpu.device, &self.gpu.gate, stamp, &mut encoder, &film.flat_depth, film.size, &lens);
