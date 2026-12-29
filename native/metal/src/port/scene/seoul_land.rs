@@ -28,7 +28,7 @@ use super::daebang_platforms::{beside_island, on_island};
 use super::hanyang_yard::{Overlay, hanyang_overlay};
 use super::loop_rows::{after_passing, close_row, loop_row};
 use super::stations::neighbour::neighbour_mapped;
-use super::wide_yards::{on_cheonan_island, on_suwon_island, on_suwon_main, on_suwon_siding, onto_refuge_road, wide_row};
+use super::wide_yards::{on_cheonan_island, on_suwon_island, on_suwon_main, on_suwon_siding, onto_refuge_road, refuge_way, wide_row};
 pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
@@ -2243,6 +2243,10 @@ impl SeoulLand {
             let (at, own) = (ends[end], away(ends[end], ends[1 - end]));
             if straight {
                 return own;
+            }
+            // 대피선 위의 끝은 이웃 토막이 아니라 열차가 달리는 방향을 따른다.
+            if let Some(way) = refuge_way(&self.course, at, own) {
+                return way;
             }
             let others: Vec<[f64; 2]> = joined(&self.data.yards, map[2 * end], map[2 * end + 1])
                 .filter(|r| **r != map)

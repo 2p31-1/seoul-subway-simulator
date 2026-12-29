@@ -81,6 +81,130 @@ fn a_local_on_a_refuge_road_has_its_rails_on_the_ground() {
     assert!(bad.is_empty(), "{bad:#?}");
 }
 
+/// 대피선에 놓인 측선의 토막은 두 끝뿐 아니라 그 사이의 레일도 열차가 달리는 자리에 있다. 위의 시험은 레일이 아니라 두 끝을 잇는
+/// 곧은 줄을 0.8 m까지, 아래의 시험은 0.3 m까지 보아, 분기기의 둘레에서 레일이 0.18 m까지 벗어난 것을 지나쳤다. 거기서 갈라지거나
+/// 이음으로 이어지는 토막도 마디에서 꺾이지 않고 열차의 방향으로 떠난다.
+#[test]
+fn the_rails_of_a_refuge_road_bend_with_the_trains() {
+    /// 열차의 가운데와 레일의 가운데 사이.
+    const NEAR: f64 = 0.06;
+    /// 토막의 끝이 대피선에 놓인 것으로 보는 거리.
+    const ON: f64 = 0.05;
+    /// 마디에서 레일과 열차의 방향이 이루는 각의 사인. 0.6도쯤이다.
+    const KINK: f64 = 0.01;
+    /// 갈라지는 토막이 열차의 방향과 이루는 각이 이보다 크면 분기기로 보지 않는다. 8도이고, 그 안에서는 접선을 다 돌린다
+    /// (siding_curve.rs의 `way_along`).
+    const LEAD: f64 = 0.139;
+    let db = db();
+    let names: Vec<String> = db.route("K1S").stops.iter().map(|s| s.name.clone()).collect();
+    let stops: Vec<&str> = names.iter().map(String::as_str).collect();
+    let (mut seen, mut bad) = (HashSet::new(), vec![]);
+    for day in [0., 1.] {
+        let runs = read_runs(&city::read(&format!("data/{}", runs_file("K1S", day))).unwrap(), "K1S").unwrap();
+        for run in runs.iter().filter(|r| r.key == "K1S") {
+            let held = held_stances("K1S", &stops, run).into_iter().filter(|s| s.name != "수원");
+            let fresh: Vec<Stance> = held.filter(|s| seen.insert((s.name, s.down))).collect();
+            if fresh.is_empty() {
+                continue;
+            }
+            let booking = Booking { run: run.clone(), day, at: 0, runs: runs.clone() };
+            let (plan, tracks) = departure(&db, "K1S", run.calls[0].station as usize, run.dir, Some(&booking), None);
+            let c = Arc::new(Course::new(&plan.line, run.dir, &tracks));
+            let land = land_of(&c);
+            for stance in fresh {
+                let what = format!("{} {}", stance.name, run.number);
+                let st = c.stations.iter().find(|s| s.stop.name == stance.name).unwrap();
+                let (mut pieces, mut long, mut most) = (HashSet::new(), 0., 0_f64);
+                for t in (0..).map(|i| f64::from(i) * 5. - REACH).take_while(|t| *t <= REACH) {
+                    // 열차의 거리와, 거기서 옆으로 떨어진 거리.
+                    let beside = |[x, z]: [f64; 2]| {
+                        let d = settle(&c, st.d + t, x, z);
+                        let p = c.frame(d);
+                        [d, p.flat((z - p.z) * p.dx - (x - p.x) * p.dz)]
+                    };
+                    let p = c.frame(st.d + t);
+                    for road in land.sidings_about([p.x, p.z], 3.) {
+                        if !pieces.insert(road.row.map(f64::to_bits)) {
+                            continue;
+                        }
+                        let [x, z, u, v] = road.row;
+                        let ends = [beside([x, z]), beside([u, v])];
+                        let length = (u - x).hypot(v - z);
+                        for (k, [d, q]) in ends.into_iter().enumerate() {
+                            if q.abs() > ON {
+                                continue;
+                            }
+                            let (from, to) = (c.frame(d - 0.5), c.frame(d + 0.5));
+                            let (dx, dz) = (to.x - from.x, to.z - from.z);
+                            let off = |[a, b]: [f64; 2]| ((a * dz - b * dx) / dx.hypot(dz)).abs();
+                            if off([(u - x) / length, (v - z) / length]) < LEAD && off(road.curve.way(k as f64)) > KINK {
+                                bad.push(format!("{what} {:+.0} m의 마디에서 꺾임", d - st.d));
+                            }
+                        }
+                        if ends.iter().any(|[_, q]| q.abs() > ON) {
+                            continue;
+                        }
+                        long += length;
+                        let inside = (1..20).map(|k| beside(road.curve.at(f64::from(k) / 20.)));
+                        let [d, q] = inside.max_by(|a, b| a[1].abs().total_cmp(&b[1].abs())).unwrap();
+                        most = most.max(q.abs());
+                        if q.abs() > NEAR {
+                            bad.push(format!("{what} {:+.0} m의 레일이 {q:+.2} m 벗어남", d - st.d));
+                        }
+                    }
+                }
+                println!("{what}: 대피선에 놓인 토막 {long:.0} m, 가장 크게 벗어난 거리 {most:.3} m");
+                assert!(long > 400., "{what}: {long}");
+            }
+        }
+    }
+    assert_eq!(seen.len(), 6, "{seen:?}");
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// 병점의 상행 대피선에 놓인 측선은 신창 열차에서 보든 서동탄 열차에서 보든 같은 곡선이다. 두 장면에서 가려지는 이웃이 달라도 그렇다.
+#[test]
+fn the_refuge_road_at_byeongjeom_bends_alike_in_both_scenes() {
+    let db = db();
+    let [trunk, _] = db.trunk("K1S");
+    let st = trunk.stations.iter().find(|s| s.stop.name == "병점").unwrap();
+    // 두 끝이 대피선에 놓인 토막의 [한 끝, 가운데, 다른 끝].
+    let [one, other] = ["K1S", "K1D"].map(|key| {
+        let (_, land) = land(key, 1.);
+        let (mut pieces, mut out) = (HashSet::new(), vec![]);
+        for t in (-460..=200).step_by(5).map(f64::from) {
+            let d = st.d + t;
+            let Some(road) = held_road(&trunk, d, true) else { continue };
+            let p = trunk.place(d, road * trunk.layout_sign(d), 0.);
+            for road in land.sidings_about([p.x, p.z], 3.) {
+                let on = |at: [f64; 2]| {
+                    let d = settle(&trunk, d, at[0], at[1]);
+                    let p = trunk.frame(d);
+                    let x = p.flat((at[1] - p.z) * p.dx - (at[0] - p.x) * p.dz) * trunk.layout_sign(d);
+                    held_road(&trunk, d, true).is_some_and(|road| (road - x).abs() < 0.05)
+                };
+                let [x, z, u, v] = road.row;
+                if on([x, z]) && on([u, v]) && pieces.insert(road.row.map(f64::to_bits)) {
+                    out.push([0., 0.5, 1.].map(|t| road.curve.at(t)));
+                }
+            }
+        }
+        out
+    });
+    let away = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]);
+    let (mut both, mut bad) = (0, vec![]);
+    for a in &one {
+        let Some(b) = other.iter().find(|b| away(a[0], b[0]) < 0.05 && away(a[2], b[2]) < 0.05) else { continue };
+        both += 1;
+        if away(a[1], b[1]) > 0.05 {
+            bad.push(format!("{:.1?}: {:.2} m", a[1], away(a[1], b[1])));
+        }
+    }
+    println!("K1S {}, K1D {}, 두 장면에 다 있는 것 {both}", one.len(), other.len());
+    assert!(both > 20, "{both}");
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
 /// 대피선으로 드나드는 두 끝에서도 완행이 레일 위를 달린다. 본선 가까이에서는 이음이 레일을 놓는다. 선로 토막은 모두 줄기에서
 /// 짓고, 첨단은 표의 대피선이 본선에 닿는 자리에 있다.
 #[test]

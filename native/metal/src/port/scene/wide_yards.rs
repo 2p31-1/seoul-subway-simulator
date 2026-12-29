@@ -9,6 +9,7 @@ use super::seoul_facades::{FOLIAGE, tree};
 use super::suwon_mains;
 use super::way::{far_siding_at, gap_at, siding_at};
 use crate::seoul::map::l1::{crossovers, mains_to_suwon, near_refuge, open_roads, suwon_mains, suwon_yard};
+use super::siding_curve::way_along;
 use crate::course::{Course, Frame, Platform};
 use crate::js;
 use crate::lines::{clamp, smoothstep};
@@ -564,15 +565,28 @@ pub fn onto_refuge_road(c: &Course, [x, z, u, v]: [f64; 4]) -> [f64; 4] {
     if WEB_LOOK {
         return [x, z, u, v];
     }
-    let end = |x: f64, z: f64| {
-        let to = locate(c, x, z).filter(|e| matches!(&*e.st.stop.code, "P157" | "P160" | "P165" | "P166")).and_then(|e| {
-            let shift = near_refuge(c, e.d, e.x)? - e.x;
-            Some([x - shift * e.p.dz, z + shift * e.p.dx])
-        });
-        to.unwrap_or([x, z])
-    };
+    let end = |x: f64, z: f64| on_refuge(c, [x, z]).unwrap_or([x, z]);
     let ([x, z], [u, v]) = (end(x, z), end(u, v));
     [x, z, u, v]
+}
+/// 그 대피선에서 0.6 m 안의 점이면, 그 옆에서 열차가 달리는 자리.
+fn on_refuge(c: &Course, [x, z]: [f64; 2]) -> Option<[f64; 2]> {
+    let e = locate(c, x, z).filter(|e| matches!(&*e.st.stop.code, "P157" | "P160" | "P165" | "P166"))?;
+    let shift = near_refuge(c, e.d, e.x)? - e.x;
+    Some([x - shift * e.p.dz, z + shift * e.p.dx])
+}
+/// `onto_refuge_road`가 옮긴 끝 `at`에서 `own` 쪽으로 나가는 레일의 방향. 두 끝만 옮기고 방향을 이웃 토막에서 얻으면, 분기기의
+/// 둘레에서 레일이 갈라지는 선로 쪽으로 굽어 열차에서 0.18 m까지 벗어났다(셈). 대피선에 놓이지 않은 끝에서는 없다.
+pub fn refuge_way(c: &Course, at: [f64; 2], own: [f64; 2]) -> Option<[f64; 2]> {
+    /// 앞뒤로 이만큼 떨어진 두 자리를 잇는다.
+    const HALF: f64 = 0.5;
+    if WEB_LOOK {
+        return None;
+    }
+    let beside = |s: f64| on_refuge(c, [at[0] + own[0] * s, at[1] + own[1] * s]);
+    let ([x, z], [u, v]) = (beside(-HALF)?, beside(HALF)?);
+    let long = js::hypot(&[u - x, v - z]);
+    Some(way_along(own, [(u - x) / long, (v - z) / long]))
 }
 /// On one of the low platforms, with some room for a mast.
 pub fn on_suwon_island(c: &Course, x: f64, z: f64) -> bool {

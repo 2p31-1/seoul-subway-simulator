@@ -37,6 +37,16 @@ pub fn way_out(own: P2, others: &[P2]) -> P2 {
     let way = unit([through[0] - mate[0], through[1] - mate[1]]);
     turned(own, turn(own, way).clamp(-MOST, MOST))
 }
+/// 달리는 선로 위의 한 점에서 `own`으로 나가는 토막의 접선. `road`는 그 점에서 달리는 선로의 방향이고 앞뒤를 가리지 않는다. 그
+/// 선로의 토막은 표의 곡선에 놓이고, 거기서 갈라지는 토막은 분기기의 첨단에서 그 선로와 나란히 떠난다.
+pub fn way_along(own: P2, road: P2) -> P2 {
+    /// 갈라지는 토막은 한쪽 끝만 돌므로 `MOST`보다 크게 둔다. 20 m 토막이 0.44 m 비켜, 침목의 끝(1.24 m)이 자갈의 어깨(1.7 m) 안에
+    /// 남는다.
+    const LEAD: f64 = 8.5;
+    let ahead = if own[0] * road[0] + own[1] * road[1] < 0. { [-road[0], -road[1]] } else { road };
+    let off = turn(own, ahead);
+    if js::abs(off) > APART { own } else { turned(own, off.clamp(-LEAD, LEAD)) }
+}
 
 /// 두 끝과 거기서의 접선을 지나는 곡선.
 pub struct Curve {
@@ -96,6 +106,19 @@ mod tests {
         assert!(js::abs(turn(way_out(off, &[from, on]), on)) < 1e-9);
         assert!(js::abs(turn(way_out(on, &[from, off]), on)) < 1e-9);
         assert!(js::abs(turn(way_out(from, &[on, off]), from)) < 1e-9);
+    }
+    /// 달리는 선로에서 나가는 토막은 앞뒤 어느 쪽으로 적힌 방향이든 그 선로를 따르고, 가로지르는 토막은 따르지 않는다.
+    #[test]
+    fn a_piece_leaves_along_the_running_road() {
+        let own = heading(7.);
+        for road in [heading(0.), heading(180.)] {
+            assert!(js::abs(turn(way_along(own, road), heading(0.))) < 1e-9);
+        }
+        assert_eq!(way_along(own, heading(60.)), own);
+        // 가장 크게 돌린 20 m 토막도 침목의 끝이 자갈의 어깨를 넘지 않는다.
+        let c = Curve::new([[0., 0.], [20., 0.]], [way_along([1., 0.], heading(12.)), [-1., 0.]]);
+        let off = js::max_of((0..=20).map(|k| js::abs(c.at(f64::from(k) / 20.)[1])));
+        assert!((0.4..1.7 - 1.235).contains(&off), "{off}");
     }
     /// 끝점은 그대로이고, 가장 크게 돌려도 노반의 어깨를 벗어나지 않는다.
     #[test]
