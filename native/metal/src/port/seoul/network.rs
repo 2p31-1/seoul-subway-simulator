@@ -1981,6 +1981,11 @@ fn depart(
             let db = db.clone();
             pair[0].fork = Some(Others::new(move || vec![db.trunk("K5M")[0].clone()]));
         }
+        // 검암에서 공항철도의 위를 건너는 인천2호선.
+        if key == "Ke" {
+            let db = db.clone();
+            pair[0].crossed = Some(Others::new(move || vec![db.trunk("Kb")[0].clone()]));
+        }
         if key == "K1" {
             let db = db.clone();
             pair[0].fork = Some(Others::new(move || {

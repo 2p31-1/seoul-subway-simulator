@@ -1688,6 +1688,11 @@ impl SeoulLand {
             self.attach_roads(&row.course);
             self.attach_one(&row.course);
         }
+        // 위를 건너는 노선의 기둥도 이 땅에 서고, 이 땅의 길과 선로를 비킨다.
+        for o in super::crossing_line::courses(course) {
+            self.attach_roads(o);
+            self.attach_one(o);
+        }
         // 그 밖의 옆 노선은 철망만 그린다(between_lines.rs). 철망은 이 땅의 길과 옆 선로를 비킨다.
         for o in lines_beside(course) {
             self.attach_roads(o);

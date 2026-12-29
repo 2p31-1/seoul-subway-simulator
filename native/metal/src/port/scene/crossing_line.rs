@@ -1,0 +1,72 @@
+//! 다른 계통이 이 선로의 위를 건너는 자리. 그 계통의 기준 선형으로 레일과 상판, 기둥을 놓으므로 어느 쪽 장면에서도
+//! 같은 곳에 있다. 검암의 독정 쪽에서 인천2호선이 공항철도의 위를 지나는 곳에만 있다(OSM layer 2, 사진 46867).
+//! 열차와 역은 여기서 그리지 않는다.
+use super::other_lines::settle;
+use super::turnout::platform_end;
+use crate::course::Course;
+use crate::js;
+use crate::material::WEB_LOOK;
+use std::sync::Arc;
+
+/// 두 하행 선로가 만나는 자리: 공항철도 검암에서 계양 쪽으로, 인천2호선 검암에서 독정 쪽으로(OSM).
+const MEETS: [f64; 2] = [144., 83.];
+/// 인천2호선 승강장의 끝에서 독정 쪽으로 그리는 길이. 어디까지 보이는지로 정한 추정이다.
+const REACH: f64 = 420.;
+
+/// 위를 건너는 계통들의 기준 선형.
+pub fn courses(c: &Course) -> &[Arc<Course>] {
+    c.track.crossed.as_ref().map_or(&[], |crossed| crossed.courses())
+}
+/// 이 선형에서 건너는 자리와, 그리는 구간의 두 끝(건너는 계통의 거리).
+struct Place(Option<(f64, [f64; 2])>);
+fn place(c: &Course, o: &Course) -> Place {
+    let find = || {
+        let own = c.stations.iter().find(|s| s.stop.code == "A07")?;
+        let st = o.stations.iter().find(|s| s.stop.code == "I207")?;
+        let p = o.frame(st.d - o.dir * MEETS[1]);
+        let at = settle(c, own.d - c.dir * MEETS[0], p.x, p.z);
+        let end = platform_end(o, st, -o.dir);
+        let far = end - o.dir * REACH;
+        Some((at, [js::min(end, far), js::max(end, far)]))
+    };
+    Place(find())
+}
+/// `a`~`z`에서 위를 건너는 계통과 그리는 구간. 건너는 자리가 든 토막 하나만 받는다.
+pub fn over(c: &Course, a: f64, z: f64) -> Option<(Arc<Course>, [f64; 2])> {
+    if WEB_LOOK {
+        return None;
+    }
+    let o = courses(c).first()?;
+    let (at, span) = c.memo.peek(|| place(c, o)).0?;
+    (a <= at && at < z).then(|| (o.clone(), span))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::seoul::network::Database;
+
+    #[test]
+    fn one_section_of_the_airport_line_carries_the_viaduct() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let c = &db.trunk("Ke")[0];
+        let found: Vec<_> = js::upto(0., c.length, 60.).filter_map(|a| Some((a, over(c, a, a + 60.)?))).collect();
+        assert_eq!(found.len(), 1);
+        let (a, (o, [from, to])) = &found[0];
+        assert_eq!(&*o.line.code, "Kb");
+        // 상판은 이 토막의 선로 위를 지난다.
+        let meets = js::through(*from, *to, 1.).any(|u| {
+            let p = o.frame(u);
+            js::through(*a, a + 60., 1.).any(|d| {
+                let q = c.frame(d);
+                js::hypot(&[p.x - q.x, p.z - q.z]) < 1.5 && p.y - q.y > 9.
+            })
+        });
+        assert!(meets, "{from} {to}");
+        // 승강장은 넣지 않는다.
+        let st = o.stations.iter().find(|s| s.stop.code == "I207").unwrap();
+        assert!(js::abs((from + to) / 2. - st.d) > st.half + REACH / 2. - 1.);
+        // 인천2호선의 장면에는 건너는 계통이 없다.
+        assert!(courses(o).is_empty());
+    }
+}
