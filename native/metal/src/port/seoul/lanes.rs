@@ -380,7 +380,9 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
         let own = || front.stations[k].edge.max(back.stations[back.stations.len() - 1 - k].edge);
         stop.edge = Some(trunk_edge(&rough.track.trunks, stop.d).unwrap_or_else(own));
     }
-    let lane = opposite(build(1., shared.clone()));
+    // 아래의 선형들은 표본이 같고 승강장 끝선과 건너편 열차만 다르다.
+    let again = |like: &Course, track: Track| Arc::new(like.again(Arc::new(track)));
+    let lane = opposite(again(&front, shared.clone()));
     let mut length = 0.;
     let [x, z, ..] = &lane.points;
     let step = |i: usize| {
@@ -393,12 +395,12 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
     // 서로를 붙잡아 지워지지 않는 고리가 되지 않게, 그 건너편은 한 겹에서 끝난다.
     let points = lane.points;
     let over = |facing: Option<Facing>| {
-        let course = build(1., Track { facing, ..shared.clone() });
+        let course = again(&front, Track { facing, ..shared.clone() });
         mirrored(up, &shared, Lane { course, points: points.clone() })
     };
-    let across = Facing(build(-1., over(None)));
-    pair[1] = over(Some(across));
-    shared.facing = Some(Facing(build(-1., pair[1].clone())));
+    let across = build(-1., over(None));
+    pair[1] = over(Some(Facing(across.clone())));
+    shared.facing = Some(Facing(again(&across, pair[1].clone())));
     pair[0] = shared;
 }
 /// 기준 `down`을 뒤집어 차선 위의 상행으로 만든다.
