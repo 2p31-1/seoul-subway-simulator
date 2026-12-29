@@ -646,8 +646,8 @@ fn the_middle_stairs_at_daerim_lead_towards_sinpung() {
     assert!(failed.is_empty(), "어긋난 자리: {failed:#?}");
 }
 
-/// 하남시청, 삼산체육관, 산곡의 승강장에는 서로 반대로 오르는 계단이 둘 있고 꼭대기가 마주 본다. 개찰구는 하남검단산,
-/// 상동, 부평구청 쪽 끝에 있다. 두 승강장에서 한 계단으로 올라가 다른 계단으로 내려오고, 두 계단 모두에서 개찰구
+/// 마두, 하남시청, 삼산체육관, 산곡의 승강장에는 서로 반대로 오르는 계단이 둘 있고 꼭대기가 마주 본다. 개찰구는 백석,
+/// 하남검단산, 상동, 부평구청 쪽 끝에 있다. 두 승강장에서 한 계단으로 올라가 다른 계단으로 내려오고, 두 계단 모두에서 개찰구
 /// 밖까지 나갔다 돌아온다. 걷다가 거리로 자리가 바뀌어도 실패다.
 #[cfg(feature = "app-look")]
 #[test]
@@ -657,7 +657,7 @@ fn two_flights_face_each_other_inside_the_gates() {
     let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
     let net = Arc::new(seoul_network(&db));
     let mut failed = vec![];
-    for (key, code, gates) in [("K5", "557", "하남검단산"), ("K7", "757", "상동"), ("K7", "760", "부평구청")] {
+    for (key, code, gates) in [("K3", "312", "백석"), ("K5", "557", "하남검단산"), ("K7", "757", "상동"), ("K7", "760", "부평구청")] {
         for dir in [1., -1.] {
             let mut sim = local(&db, &net, key, dir);
             let course = sim.course.clone();

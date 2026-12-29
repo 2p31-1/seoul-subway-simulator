@@ -8089,6 +8089,7 @@
 {"id": "doorname-incheon2-seoknam", "route": "Kb", "dir": 1, "station": "I213", "view": "free", "spot": [-10, 4.4, 2.75], "yaw": -28, "pitch": 8, "tags": ["doorname"]},
 {"id": "doorname-unyeon", "route": "Kb", "dir": 1, "station": "I227", "view": "free", "spot": [-10, 4.4, 2.75], "yaw": -28, "pitch": 8, "tags": ["doorname"]},
 {"id": "doorname-madu", "route": "K3", "dir": 1, "station": "312", "view": "free", "spot": [-10, 3.0, 2.75], "yaw": -28, "pitch": 8, "tags": ["doorname"]},
+{"id": "l54-two-stairs-312", "route": "K3", "dir": -1, "station": "마두", "view": "free", "headlight": false, "spot": [-26, 3.2, 2.75], "yaw": 8, "pitch": 3, "fov": 66, "time": "12:00", "tags": ["l54", "station", "platform"], "note": "셈한 값, 그려 보지 않음. 대화행 승강장에서 가는 쪽을 봄. 정발산 쪽으로 오르는 계단의 발치가 앞 10 m에 있어야 한다. 견줄 사진 18750"},
 {"id": "vendor-yaksu", "route": "K3", "dir": -1, "station": "333", "view": "free", "spot": [-31, -4.6, 2.75], "yaw": -24, "tags": ["vendor"], "note": "자판기 앞면: 사진 38330, 25204"},
 {"id": "south-suin-parting-omokcheon", "route": "Kd", "dir": 1, "station": "오목천", "offset": 2900, "view": "front", "time": "12:00", "headlight": false, "note": "두 본선이 벌어지는 둑. 영상 9Ea7jFvnkZQ 18~66초는 사이가 평평한 자갈", "tags": ["map-south", "track"]},
 {"id": "south-suin-parting-eocheon", "route": "Kd", "dir": 1, "station": "어천", "offset": 1000, "view": "front", "time": "12:00", "headlight": false, "note": "두 본선이 벌어지는 둑. 영상 9Ea7jFvnkZQ 18~66초는 사이가 평평한 자갈", "tags": ["map-south", "track"]},
