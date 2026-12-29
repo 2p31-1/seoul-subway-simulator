@@ -6,6 +6,8 @@ use super::bores::{BoreForm, bore_form};
 use super::cheongnyangni_yard::Yard;
 use super::intercity_ends as ends;
 use super::gwangmyeong::gwangmyeong_layout;
+use super::guro_junction::{guro_bounds, guro_roads};
+use super::guro_yard::guro_layout;
 use super::gwangmyeong_yard;
 use super::wide_yards::suwon_main;
 use super::han::han_layout;
@@ -94,6 +96,38 @@ fn suseo(c: &Course) -> Option<Corridor> {
     let at = |name: &str| Some(c.stations.iter().find(|s| s.stop.name == name)?.d * c.dir);
     let (a, b) = (at("수서").filter(|_| c.line.code == "KoS")?, at("동탄")?);
     Some(Corridor { west: a.min(b) + SUSEO_JOIN, east: a.max(b) - SUSEO_CLEAR })
+}
+
+/// 구로의 구내와 그 남쪽 갈림에서 경부 본선의 하행과 상행: 좌우 거리와 이 열차의 레일에서 잰 높이.
+/// 갈림에서는 레일을 그리는 그 표(guro_junction.rs)를 5 m마다 읽어 둔다. 열차마다 칸마다 묻는 값이라 그때그때 셈하지 않는다.
+fn mains_at_guro(c: &Course, d: f64) -> Option<[[f64; 2]; 2]> {
+    const STEP: f64 = 5.;
+    /// 선로의 번호. 하행이 10번, 상행이 9번이다.
+    const ROADS: [usize; 2] = [10, 9];
+    struct Fork(Vec<Option<[[f64; 2]; 2]>>);
+    if !c.line.shared {
+        return None;
+    }
+    if let Some(yard) = guro_layout(c, d) {
+        return Some(ROADS.map(|i| [yard.positions[i], 0.]));
+    }
+    let j = guro_bounds(c).filter(|j| d > j.a && d < j.b)?;
+    let rows = &c.memo.peek(|| {
+        // 끝점은 갈림의 바깥이라, 조금 안쪽에서 읽는다.
+        let at = |i: usize| js::min(js::max(j.a + i as f64 * STEP, j.a + 0.01), j.b - 0.01);
+        let row = |i: usize| {
+            let roads = guro_roads(c, at(i));
+            // 본선을 달리는 열차의 제 선로는 그 표에 없다.
+            let road = |id: usize| if j.player == id as f64 { Some([0.; 2]) } else { roads.iter().find(|r| r.0 == id as f64).map(|r| r.1) };
+            Some([road(ROADS[0])?, road(ROADS[1])?])
+        };
+        Fork((0..=((j.b - j.a) / STEP).ceil() as usize).map(row).collect())
+    }).0;
+    let u = (d - j.a) / STEP;
+    let i = u as usize;
+    let (p, q) = ((*rows.get(i)?)?, (*rows.get(i + 1)?)?);
+    let f = u - i as f64;
+    Some(std::array::from_fn(|k| std::array::from_fn(|n| p[k][n] + (q[k][n] - p[k][n]) * f)))
 }
 
 /// The lateral positions of the roads intercity trains run on.
@@ -261,6 +295,13 @@ impl Roads {
             let x = mains[if down { 2 } else { 3 }][0];
             return clear(x, js::min(x.abs(), across(x, gap_at(c, d)))).filter(|_| !(path.via_gm && south));
         }
+        // 구로의 구내와 갈림에서는 거기서 레일을 그리는 표가 본선의 자리를 안다. 완행의 고가 밑을 지나는 곳에서는 부딪치지 않는다.
+        if let Some(mains) = mains_at_guro(c, d).filter(|_| one) {
+            let [x, y] = mains[usize::from(!down)];
+            let apart = |other: f64, level: f64| if js::abs(level - y) > 4.5 { f64::INFINITY } else { js::abs(x - other) };
+            let mate = if limited { f64::INFINITY } else { apart(gap_at(c, d), c.beside(d)) };
+            return clear(x, js::min(apart(0., 0.), mate));
+        }
         // The Seoul express is on the mains itself, and the roads beside it are the local ones. The trains
         // the same way are on its own road.
         if let Some(x) = facing_main(c, d).filter(|_| one && c.line.shared) {
@@ -341,7 +382,8 @@ impl Roads {
     /// How far the mains lie above the player's rails, as beside the ramps of the local roads.
     pub fn level(&self, c: &Course, d: f64) -> f64 {
         let mains = open_roads(c, d).filter(|_| c.line.shared && c.line.code.starts_with("K1"));
-        mains.map_or(0., |r| r[2][1])
+        let guro = || mains_at_guro(c, d).filter(|_| c.line.code.starts_with("K1")).map_or(0., |r| r[0][1]);
+        mains.map_or_else(guro, |r| r[2][1])
     }
 
     /// Reserve the whole formation before adding any cars. Through trains can
@@ -357,7 +399,8 @@ impl Roads {
                 return false;
             }
             previous = Some(x);
-            if x.abs() < ABREAST && (d - position).abs() < c.half_train + 6. {
+            // 고가의 위아래로 엇갈리는 열차는 가까워도 부딪치지 않는다.
+            if x.abs() < ABREAST && (d - position).abs() < c.half_train + 6. && self.level(c, d).abs() < 4.5 {
                 return false;
             }
             if !opposing.is_empty() && (x - gap_at(c, d)).abs() < ABREAST {
@@ -969,6 +1012,10 @@ mod tests {
                     }
                 }
                 for (part, [all, shown, own, none, bad], far) in rows {
+                    // 완행 옆의 본선은 구로와 수원의 앞뒤에서도 끊기지 않는다.
+                    if none > 0 && (part.contains("완행 구로") || part.contains("완행 수원")) {
+                        wrong.push(format!("{dir:+} {way:+} {part}: {all}곳 가운데 {none}곳이 비어 있음"));
+                    }
                     println!("본선 {dir:+} {way:+} {part}: {all}곳, 그림 {shown}, 제 선로 {own}, 빔 {none}, 틀림 {bad}, 가장 먼 곳 {far:.2} m");
                 }
             }
