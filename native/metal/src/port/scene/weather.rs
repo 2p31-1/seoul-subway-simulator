@@ -448,6 +448,10 @@ impl WeatherEffects {
         light.contrast *= 1. - 0.6 * sunlight * (1. - mood.sun);
         light.ambient.intensity *= 1. + sunlight * (mood.ambient - 1.);
         light.reflection_intensity *= 1. - 0.16 * sunlight;
+        if let Some(open) = &mut light.open {
+            open.intensity *= 1. - 0.16 * sunlight;
+            open.glow.multiply_scalar(1. + sunlight * (mood.ambient - 1.));
+        }
         light.fog.color.lerp(tint, hazy);
         // How far one sees depends on how thick it falls.
         let strength = Fall { weather, amount: frame.fall }.strength();

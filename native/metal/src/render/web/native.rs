@@ -18,6 +18,7 @@ use seoul_port::{
     geom::{self, Extra, ExtraData, Matrix4, Sphere},
     material::{Change, Mat, Surfaces, mat},
     model::{CoachGeometry, CoachVertex, Instance, LateTextures, Model, ModelId, Range, SceneSink, Shape, Topology},
+    scene::open_concrete::skyward,
     texture as port,
 };
 use std::{
@@ -957,6 +958,7 @@ impl SceneSink for Renderer {
                 culled: d.culled,
                 morph: (count == 0 && targets > 0).then(|| d.morph_weights.iter().map(|v| *v as f64).collect()),
                 depth: shadow,
+                sheltered: model.sheltered && !skyward(d.material),
             };
             self.draws.insert(id, Arc::new(record));
             placement.parts.push(Part {

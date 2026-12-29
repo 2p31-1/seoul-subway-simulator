@@ -44,6 +44,7 @@ fn cab(intensity: f64, thick: f64) -> Pass {
         environment: None,
         environment_intensity: 1.,
         environment_rotation: [0.; 3],
+        open: None,
         fog: Some(Fog { color: [0.; 3], density: thick }),
         shadows: true,
         lights: vec![lamp],

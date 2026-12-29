@@ -780,7 +780,7 @@ fn slide(sink: &mut dyn SceneSink, id: ModelId, (leaves, last): &mut (Vec<Ajar>,
 }
 fn insert(stage: &mut Stage, sink: &mut dyn SceneSink) -> ModelId {
     let id = match std::mem::replace(stage, Stage::Missing) {
-        Stage::Ready(model) => sink.insert(model),
+        Stage::Ready(model) => sink.insert(model.under_roof()),
         Stage::Shown(id) => id,
         Stage::Missing => panic!("nothing to show"),
     };

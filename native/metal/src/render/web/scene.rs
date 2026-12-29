@@ -239,6 +239,21 @@ struct Context {
 }
 
 impl Context {
+    /// 같은 곳을 `open`의 빛으로 그린다. `reach`는 그 환경맵의 크기다.
+    fn in_the_open(&self, open: &scn::Open, reach: (u32, u32)) -> Self {
+        let mut values = self.values.clone();
+        values.insert("envMapIntensity".into(), vec![open.intensity]);
+        values.insert("envMapRotation".into(), rotation([0.; 3]));
+        values.insert("web_envMapMaxLod".into(), vec![reach.0 as f64]);
+        // 불빛은 위에서 더 많이 온다. 땅에서 돌아오는 몫은 추정이다.
+        for (side, share) in [("skyColor", 1.), ("groundColor", 0.5)] {
+            if let Some(v) = values.get_mut(&format!("hemisphereLights[0].{side}")) {
+                v.iter_mut().zip(open.glow).for_each(|(v, g)| *v += share * g);
+            }
+        }
+        Self { values, environment: Some(open.environment), reach: Some(reach), blocks: Map::default(), table: vec![], numbers: vec![], ..*self }
+    }
+
     fn block(&mut self, gpu: &Gpu, shader: usize) -> Vec<u8> {
         let shader = &gpu.shaders[shader];
         let mut out = vec![0; shader.program.blocks[0].size as usize];
@@ -2435,6 +2450,9 @@ impl Renderer {
             table: vec![],
             numbers: vec![],
         };
+        // 환경맵이 둘 다 있어야 셰이더가 같다.
+        let sky = p.open.filter(|_| reach.is_some()).and_then(|o| Some((o, self.environment(encoder, o.environment)?)));
+        let mut open = sky.map(|(o, reach)| c.in_the_open(&o, reach));
         let class = self.class(&c);
         let mut list = p.list.clone();
         self.add_native(&mut list, &p.hidden, p.camera.layers as u32, eye);
@@ -2457,15 +2475,19 @@ impl Renderer {
         let straight = self.straight(p);
         let (late, now): (Vec<_>, Vec<_>) = list.iter().partition(|l| straight.is_some() && self.falls(l.1));
         for (d, material, side) in now {
-            items.extend(self.item(&mut c, arena, materials, class, d, *material, *side));
+            let c = open.as_mut().filter(|_| !d.sheltered).unwrap_or(&mut c);
+            items.extend(self.item(c, arena, materials, class, d, *material, *side));
         }
         if let Some(straight) = straight.filter(|_| !late.is_empty()) {
-            c.values.insert("projectionMatrix".into(), straight.to_cols_array().to_vec());
-            c.blocks.clear();
-            c.table.clear();
-            c.numbers.clear();
+            for c in std::iter::once(&mut c).chain(&mut open) {
+                c.values.insert("projectionMatrix".into(), straight.to_cols_array().to_vec());
+                c.blocks.clear();
+                c.table.clear();
+                c.numbers.clear();
+            }
             for (d, material, side) in late {
-                items.extend(self.item(&mut c, arena, materials, class, d, *material, *side));
+                let c = open.as_mut().filter(|_| !d.sheltered).unwrap_or(&mut c);
+                items.extend(self.item(c, arena, materials, class, d, *material, *side));
             }
         }
         items
@@ -3408,6 +3430,34 @@ fn custom_discards(source: &Source, kind: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 밤에 지붕 없는 곳의 것은 환경맵과 하늘빛만 다르게 받고, 원래의 값은 그대로다.
+    #[test]
+    fn the_open_changes_only_its_own_light() {
+        let values = Values::from(
+            [("envMapIntensity", vec![0.0726]), ("hemisphereLights[0].skyColor", vec![0.1; 3]), ("hemisphereLights[0].groundColor", vec![0.02; 3]), ("fogDensity", vec![0.001])]
+                .map(|(k, v)| (k.to_string(), v)),
+        );
+        let hall = Context {
+            values,
+            view: DMat4::IDENTITY,
+            lights: Lights::default(),
+            frustum: Frustum::new(DMat4::IDENTITY),
+            fog: true,
+            environment: Some(1),
+            reach: Some((5, 256)),
+            output: Output { color: None, samples: 1 },
+            blocks: Map::default(),
+            table: vec![],
+            numbers: vec![],
+        };
+        let open = hall.in_the_open(&scn::Open { environment: 9, intensity: 0.12, glow: [0.2, 0.1, 0.] }, (4, 128));
+        assert_eq!((open.environment, open.reach), (Some(9), Some((4, 128))));
+        assert_eq!((open.values["envMapIntensity"][0], open.values["fogDensity"][0]), (0.12, 0.001));
+        let near = |name: &str, want: [f64; 3]| open.values[name].iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-12);
+        assert!(near("hemisphereLights[0].skyColor", [0.3, 0.2, 0.1]) && near("hemisphereLights[0].groundColor", [0.12, 0.07, 0.02]));
+        assert_eq!((hall.values["envMapIntensity"][0], hall.values["hemisphereLights[0].skyColor"][0]), (0.0726, 0.1));
+    }
 
     #[test]
     fn clusters_hold_every_instance() {

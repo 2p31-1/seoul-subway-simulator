@@ -331,7 +331,7 @@ impl OtherTrains {
             let guest = self.guests.entry(t.id).or_insert_with(|| {
                 let hidden = |s: &Shell| Coach { visible: false, anchor: Matrix4::new(), body: s.turn, shell: s.bounds };
                 let cars: Vec<Coach> = shells.iter().map(hidden).collect();
-                let id = sink.insert(model.clone());
+                let id = sink.insert(model.clone().under_roof());
                 (0..cars.len()).for_each(|i| sink.set_node_visible(id, i + 1, false));
                 Guest { id, levels: vec![Level::Far; cars.len()], cars, detail: None, screen: None, doors: [0.; 2] }
             });
@@ -353,7 +353,7 @@ impl OtherTrains {
                     if level != Level::Far && guest.detail.is_none() {
                         let mut model = detail.model.clone();
                         guest.screen = guide::Live::new(kit, &format!("{:?}", t.id), &mut model);
-                        guest.detail = Some(sink.insert(model));
+                        guest.detail = Some(sink.insert(model.under_roof()));
                     }
                 }
                 if shown != car.visible || now != level {

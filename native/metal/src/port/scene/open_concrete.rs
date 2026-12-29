@@ -27,6 +27,10 @@ pub(super) fn load(kit: &Surfaces) {
 }
 /// The upper side of a folded deck. "roof-deck" itself is the ceiling below it as well.
 pub const DECK: Mat = mat("roof-deck-open");
+/// 지붕의 위쪽이라, 역의 것이라도 등이 아니라 하늘이 비추는 재질.
+pub fn skyward(key: Mat) -> bool {
+    key == ROOF || key == DECK
+}
 /// The material to use in place of "roof-deck" for the sheets of a canopy seen from above.
 pub(super) fn deck(b: &Batch) -> Mat {
     if b.kit.has(DECK) { DECK } else { super::platform_finish::ROOF_DECK }

@@ -158,6 +158,29 @@ pub enum Reflection {
     Probe { index: usize, weight: f64, yaw: f64 },
 }
 
+/// 밤에 지붕 없는 곳의 것이 `reflection` 대신 받는 빛. 역과 차와 사람은 전처럼 등이 있는 파노라마를 비춘다.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Open {
+    pub reflection: Reflection,
+    pub intensity: f64,
+    /// 도시의 불빛. `ambient`에 더한다.
+    pub glow: Color,
+}
+/// 도시의 밤하늘. 그림은 해가 진 하늘을 그대로 쓰고 세기만 낮춘다. 지붕은 저녁 8시의 0.55배로 밝고, 비치는 하늘은
+/// 저녁보다 어둡다. 불빛의 색은 나트륨등과 흰 등의 사이로 잡았다. 모두 셈으로 정한 추정이다.
+const CITY_SKY: f64 = 0.12;
+const CITY_GLOW: Color = rgb(0.174, 0.146, 0.111);
+/// 굴 어귀에서 `Hall`이 위를 보는 면에 주던 빛 가운데 `CITY_SKY`를 뺀 나머지. 파노라마에서 쟀다.
+const MOUTH_GLOW: Color = rgb(0.744, 0.639, 0.405);
+/// 굴을 막 나온 눈의 `outside`.
+const MOUTH: f64 = 0.54;
+/// 굴에서 나오며 밤의 빛으로 서서히 옮긴다. 어귀에서는 굴속에서 보던 밝기와 같다.
+fn city_night(outside: f64) -> Open {
+    let mut glow = MOUTH_GLOW;
+    glow.lerp(CITY_GLOW, smoothstep(MOUTH, 1., outside));
+    Open { reflection: Reflection::Dusk, intensity: CITY_SKY, glow }
+}
+
 /// Everything the renderer needs to light one frame.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Lighting {
@@ -179,6 +202,8 @@ pub struct Lighting {
     pub second: Option<(Backdrop, f64)>,
     pub reflection: Reflection,
     pub reflection_intensity: f64,
+    /// 밤에만 있다. 없으면 모두 `reflection`을 비춘다.
+    pub open: Option<Open>,
     /// The same before a station is mixed in, as it is while the probe of
     /// the station is taken.
     pub probe_intensity: f64,
@@ -561,6 +586,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         second: None,
         reflection,
         reflection_intensity: 0.065 + 0.285 * interior + if surface { 0.27 } else { 0.36 } * exterior_light,
+        open: (surface && night && !WEB_LOOK).then(|| city_night(outside)),
         reflection_yaw: if surface { 0. } else { pt.yaw + PI * 0.25 },
         probe_intensity: 0.,
         exposure: mix(mix(0.94 - 0.17 * station, pick(1.01, 0.81, 0.57), outside), 0.77, room),
@@ -729,10 +755,22 @@ impl Sun {
     }
 }
 impl Lighting {
+    /// 지붕 없는 곳의 것이 받는 빛.
+    fn in_the_open(&self) -> Open {
+        let same = Open { reflection: self.reflection, intensity: self.reflection_intensity, glow: rgb(0., 0., 0.) };
+        self.open.unwrap_or(same)
+    }
     /// 두 때의 사이로 옮긴다. `to`는 같은 곳의 뒤의 때이고, 둘 다 날씨와 낮은 해까지 정한 것이다. 같은 값은 그대로
     /// 남으므로 굴속은 바뀌지 않는다. `glazing`은 재질이라 부르는 쪽이 섞는다. `single`이면 하늘과 반사의 그림을
     /// 한 장씩만 써서 그리는 일이 늘지 않는다.
     pub fn turn_to(&mut self, to: &Self, share: f64, single: bool) {
+        // 저녁과 밤은 같은 하늘을 비추므로 세기만 옮긴다.
+        self.open = (self.open.is_some() || to.open.is_some()).then(|| {
+            let (mut now, end) = (self.in_the_open(), to.in_the_open());
+            now.intensity = mix(now.intensity, end.intensity, share);
+            now.glow.lerp(end.glow, share);
+            now
+        });
         self.ambient.sky.lerp(to.ambient.sky, share);
         self.ambient.ground.lerp(to.ambient.ground, share);
         self.ambient.intensity = mix(self.ambient.intensity, to.ambient.intensity, share);
@@ -894,6 +932,7 @@ mod tests {
             backdrop_intensity: 0.022,
             reflection: Reflection::Hall,
             reflection_intensity: 0.0726,
+            open: Some(city_night(1.)),
             fog: Fog { color: palette.night, density: 0.00104 },
             ..evening()
         };
@@ -919,8 +958,10 @@ mod tests {
         };
         let seen = |l: &Lighting| {
             let sun = l.sun.intensity * bright(l.sun.color) * toward(l)[1];
-            let ground = l.ambient.intensity * bright(l.ambient.sky) + sun + PI * glow(l);
-            [ground, sky(l), glow(l)].map(|v| v * l.exposure)
+            let ground = l.ambient.intensity * bright(l.ambient.sky) + sun;
+            let open = l.open.map_or(glow(l), |o| o.intensity * glow_level(o.reflection));
+            let city = l.open.map_or(0., |o| bright(o.glow));
+            [ground + PI * glow(l), sky(l), glow(l), ground + city + PI * open, open].map(|v| v * l.exposure)
         };
         let [day, _, night] = hours();
         for (from, to) in [(day, Lighting { sun: lowered(6.).sun, ambient: lowered(6.).ambient, ..hours()[1] }), (hours()[1], night)] {
@@ -948,6 +989,43 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// 트인 땅은 해가 진 저녁보다 밤에 어둡되 알아볼 만큼은 밝고, 하늘도 저녁보다 덜 비친다.
+    #[test]
+    fn the_open_night_is_darker_than_the_evening() {
+        let bright = |c: Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+        let [_, dusk, night] = hours();
+        let ground = |l: &Lighting| {
+            let o = l.in_the_open();
+            let sun = l.sun.intensity * bright(l.sun.color) * toward(l)[1];
+            (l.ambient.intensity * bright(l.ambient.sky) + sun + bright(o.glow) + PI * o.intensity * glow_level(o.reflection)) * l.exposure
+        };
+        let share = ground(&night) / ground(&dusk);
+        assert!(share > 0.45 && share < 0.65, "{share}");
+        let sky = |l: &Lighting| l.in_the_open().intensity * l.exposure;
+        assert!(night.in_the_open().reflection == Reflection::Dusk && sky(&night) < sky(&dusk));
+        // 역과 차와 사람이 받는 빛은 전과 같다.
+        assert!(night.reflection == Reflection::Hall && night.reflection_intensity == 0.0726);
+        assert!(dusk.open.is_none());
+    }
+
+    /// 굴 어귀에서 밤의 빛으로 갈아탈 때 땅의 밝기가 튀지 않는다.
+    #[test]
+    fn the_night_opens_smoothly_at_a_mouth() {
+        let bright = |c: Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+        let light = |o: Open| bright(o.glow) + PI * o.intensity * glow_level(o.reflection);
+        // `lights`가 어귀에서 `Hall`에 주는 세기.
+        let before = PI * (0.065 + 0.27 * 0.028 * MOUTH) * glow_level(Reflection::Hall);
+        let mut last = light(city_night(MOUTH));
+        assert!(js::abs(last - before) < 0.03 * before, "{before} {last}");
+        // 0.1 m씩.
+        for k in 1..=170 {
+            let now = light(city_night(smoothstep(-19., 17., 0.1 * f64::from(k))));
+            assert!(now <= last + 1e-9 && last - now < 0.02 * before, "{k}: {last} {now}");
+            last = now;
+        }
+        assert_eq!(city_night(1.).glow, CITY_GLOW);
     }
 
     /// 굴속에서는 때가 달라도 값이 같고, 넘어가는 동안에도 한 치도 바뀌지 않는다.

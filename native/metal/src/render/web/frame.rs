@@ -463,6 +463,15 @@ impl Renderer {
             environment: Some(environment),
             environment_intensity: l.reflection_intensity,
             environment_rotation: [0., turn, 0.],
+            open: l.open.map(|o| scn::Open {
+                environment: match o.reflection {
+                    Reflection::Day => DAY,
+                    Reflection::Dusk => DUSK,
+                    _ => HALL,
+                },
+                intensity: o.intensity,
+                glow: rgb(o.glow).to_array(),
+            }),
             fog: Some(scn::Fog {
                 color: rgb(l.fog.color).to_array(),
                 density: l.fog.density,
@@ -495,6 +504,7 @@ impl Renderer {
                     environment: Some(HALL),
                     environment_intensity: l.probe_intensity,
                     environment_rotation: [0., yaw, 0.],
+                    open: None,
                     lights: lights(l, shadows, false),
                     hidden: f.hidden_from_probe.iter().map(|m| m.0).collect(),
                     ..pass("probe", Some(target), camera(turn * at, projection, 0.2, 94., 1))

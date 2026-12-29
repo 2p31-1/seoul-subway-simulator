@@ -795,10 +795,10 @@ impl RailWorld {
             (Key::Station(i), Piece::Station(built)) => {
                 let (mut station, [body, shaft]) = *built;
                 self.air.2.station(i, body, shaft, station.shaft.is_none());
-                let rows = station.rows.iter().map(|r| r.leaves.each_ref().map(|l| sink.insert(l.model.clone()))).collect();
-                let shaft = station.shaft.take().map(|m| Shown::new(m, sink));
-                let body = Shown::new(std::mem::take(&mut station.model), sink);
-                let slides = [&station.slide_a, &station.slide_b, &station.steps].map(|s| sink.insert(s.model.clone()));
+                let rows = station.rows.iter().map(|r| r.leaves.each_ref().map(|l| sink.insert(l.model.clone().under_roof()))).collect();
+                let shaft = station.shaft.take().map(|m| Shown::new(m.under_roof(), sink));
+                let body = Shown::new(std::mem::take(&mut station.model).under_roof(), sink);
+                let slides = [&station.slide_a, &station.slide_b, &station.steps].map(|s| sink.insert(s.model.clone().under_roof()));
                 self.stations.insert(i, Stop { station: Box::new(station), rows, shaft, body, slides, hall: None, open: false });
             }
             (Key::Hall(i), Piece::Hall(hall)) => {
@@ -806,7 +806,7 @@ impl RailWorld {
                 let stop = self.stations.get_mut(&i).expect("a hall outlives its station");
                 // `visit` shows it.
                 model.nodes[0].visible = false;
-                stop.hall = Some(Shown::new(model, sink));
+                stop.hall = Some(Shown::new(model.under_roof(), sink));
                 self.air.2.hall(i, shells);
             }
             (Key::Bridge(i), Piece::Bridge(model)) => {

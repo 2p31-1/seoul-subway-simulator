@@ -359,7 +359,7 @@ impl Cast {
                 // First, so that nobody makes the mesh again once it is taken.
                 SHOWN[Slot::kind(i)].fetch_add(1, Ordering::Relaxed);
                 // The old one goes last, or the geometry would go with it.
-                if let Some((old, _)) = s.model.replace((sink.insert(model), room)) {
+                if let Some((old, _)) = s.model.replace((sink.insert(model.under_roof()), room)) {
                     sink.remove(old);
                     SHOWN[Slot::kind(i)].fetch_sub(1, Ordering::Relaxed);
                 }

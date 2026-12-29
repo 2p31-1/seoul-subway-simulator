@@ -337,6 +337,17 @@ pub struct Draw {
     pub culled: bool,
     pub morph: Option<Vec<f64>>,
     pub depth: Option<u32>,
+    /// 패스의 `open`을 받지 않는다.
+    #[serde(default)]
+    pub sheltered: bool,
+}
+
+/// 지붕 없는 곳의 것이 패스의 환경맵 대신 받는 빛.
+#[derive(Clone, Copy, Debug)]
+pub struct Open {
+    pub environment: u32,
+    pub intensity: f64,
+    pub glow: [f64; 3],
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -397,6 +408,8 @@ pub struct Pass {
     pub environment: Option<u32>,
     pub environment_intensity: f64,
     pub environment_rotation: [f64; 3],
+    #[serde(skip)]
+    pub open: Option<Open>,
     pub fog: Option<Fog>,
     pub shadows: bool,
     pub lights: Vec<Light>,
@@ -492,6 +505,7 @@ impl Bundle {
 
 /// three.js `Frustum.setFromProjectionMatrix`(WebGL 깊이 범위)와 같은 여섯 평면.
 /// 뒤의 둘은 화면 깊이를 주는 행과, 깊이 1에서 이만큼은 커야 하는 반지름이다.
+#[derive(Clone, Copy)]
 pub struct Frustum([DVec4; 6], DVec4, f64);
 
 impl Frustum {

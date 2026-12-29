@@ -252,13 +252,19 @@ pub struct Model {
     pub draws: Vec<Draw>,
     /// Signs to release with `Surfaces::drop_sign` when the model goes.
     pub signs: Vec<Mat>,
+    /// 지붕 밑이나 차 안의 것. 밤에도 등이 비추므로 하늘의 빛으로 바꾸지 않는다.
+    pub sheltered: bool,
 }
 impl Default for Model {
     fn default() -> Self {
-        Self { nodes: vec![Node { parent: None, local: Matrix4::new(), visible: true }], draws: vec![], signs: vec![] }
+        Self { nodes: vec![Node { parent: None, local: Matrix4::new(), visible: true }], draws: vec![], signs: vec![], sheltered: false }
     }
 }
 impl Model {
+    pub fn under_roof(mut self) -> Self {
+        self.sheltered = true;
+        self
+    }
     pub fn node(&mut self, parent: usize, local: Matrix4) -> usize {
         self.nodes.push(Node { parent: Some(parent), local, visible: true });
         self.nodes.len() - 1
