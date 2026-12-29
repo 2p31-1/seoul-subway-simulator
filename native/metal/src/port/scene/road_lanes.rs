@@ -20,6 +20,16 @@ struct Lanes {
     bends: [i8; 2],
     bus: u8,
 }
+/// 지하차도의 어귀에 닿은 길. 표를 만들 때 끊긴 갈래로 잘못 보고 옆 큰길의 가장자리로 끌어가, 이미 옮긴 굴의
+/// 어귀와 천천지하차도에서 4.4 m, 평택지제 남쪽에서 5.9 m 어긋났다. 끌기 전의 두 끝과 꺾임으로 되돌린다. 값은 표에서 거꾸로 셈했다.
+/// scripts/seoul/road-lanes.py도 고쳤으므로 표를 다시 만들면 이 줄들은 없어도 된다.
+#[rustfmt::skip]
+const MOUTHS: [(Ends, Ends, [i8; 2]); 4] = [
+    ([-30780, 357853, -30349, 357853], [-30780, 357808, -30349, 357809], [0, 0]),
+    ([-30349, 357853, -29919, 357845], [-30349, 357809, -29920, 357810], [0, 0]),
+    ([84894, 616560, 84524, 616310], [84882, 616577, 84512, 616328], [-1, 0]),
+    ([85253, 616811, 84894, 616560], [85243, 616826, 84882, 616577], [1, -1]),
+];
 static TABLE: LazyLock<HashMap<Ends, Lanes>> = LazyLock::new(|| {
     let mut text = vec![];
     flate2::read::GzDecoder::new(&include_bytes!("../data/road-lanes.bin")[..]).read_to_end(&mut text).expect("road lanes");
@@ -27,7 +37,13 @@ static TABLE: LazyLock<HashMap<Ends, Lanes>> = LazyLock::new(|| {
     let row = |(x, z, u, v, a, b, c, d, width, forward, chain, begin, end, bus)| {
         ([x, z, u, v], Lanes { ends: [a, b, c, d], width, forward, chain, bends: [begin, end], bus })
     };
-    rows.into_iter().map(row).collect()
+    let mut table: HashMap<Ends, Lanes> = rows.into_iter().map(row).collect();
+    for (key, ends, bends) in MOUTHS {
+        if let Some(lanes) = table.get_mut(&key) {
+            (lanes.ends, lanes.bends) = (ends, bends);
+        }
+    }
+    table
 });
 fn key(ends: [f64; 4]) -> Ends {
     ends.map(|v| js::round(v * 10.) as i32)

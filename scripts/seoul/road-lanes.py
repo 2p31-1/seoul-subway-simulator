@@ -407,6 +407,8 @@ for key, row in table.items():
 under = defaultdict(list)
 for row, _ in json.loads((PORT/'road-underpasses.json').read_text()):
     under[row[11]].append(row)
+# 지하차도는 rows_of_map에 없어, 그 어귀에 닿은 끝이 끊긴 끝으로 세어진다.
+mouths = {tuple(p) for rows in under.values() for p in (rows[0][:2], rows[-1][2:4])}
 for rows in under.values():
     a, b = (ends.get(tuple(p)) for p in (rows[0][:2], rows[-1][2:4]))
     if not a and not b or rows[0][10]:
@@ -467,7 +469,7 @@ for line in chains:
     for r, i in ((line[0], 0), (line[-1], 2)):
         key, p = tuple(r.key), tuple(r.key[i:i + 2])
         row = table.get(key)
-        if uses[p] > 1 or p in fixed or r.bridge or not (row and row[4]):
+        if uses[p] > 1 or p in fixed or p in mouths or r.bridge or not (row and row[4]):
             continue
         close = [c for c in grid[int(p[0]//50), int(p[1]//50)] if len(c[2]) < 10 or c[2][9] != r.salt]
         if not any(off(*c[0], *p)[0] == 0 for c in close):

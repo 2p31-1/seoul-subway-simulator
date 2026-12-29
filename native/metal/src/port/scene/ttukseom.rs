@@ -1404,6 +1404,10 @@ static RAMPS: LazyLock<Vec<Road>> = LazyLock::new(|| {
     }
     rows
 });
+/// 여기서 만든 램프와 진입로인가. 이어지는 길과는 모두 끝점을 나눈다.
+pub fn ramp_row(r: &Road) -> bool {
+    (FIRST_RAMP..FIRST_RAMP + 7.).contains(&r.salt)
+}
 pub fn jayang_ramp_rows() -> impl Iterator<Item = &'static Road> {
     RAMPS.iter().filter(|r| r.salt == STATION_SALT)
 }
