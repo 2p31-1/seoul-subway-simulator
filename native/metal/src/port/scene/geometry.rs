@@ -244,6 +244,15 @@ pub fn heard(key: Mat, face: [f64; 6]) {
     });
 }
 #[allow(clippy::too_many_arguments)]
+/// `Batch::grid_gap` at a place `far` metres from the origin along either axis.
+fn grid_gap_at(far: f64) -> f64 {
+    match far {
+        _ if far >= 32768. => 0.015,
+        _ if far >= 16384. && !crate::material::WEB_LOOK => 0.008,
+        _ => 0.,
+    }
+}
+
 impl Batch {
     pub fn new(course: &Arc<Course>, kit: &Arc<Surfaces>, name: &'static str) -> Self {
         Self {
@@ -554,10 +563,11 @@ impl Batch {
     /// What a picture needs beyond its gap of some millimetres to stay before its
     /// board. From 2^15 m the f32 grid of the places is 3.9 mm, and 7.8 mm from
     /// 2^16 m, so either may land behind the other, as at Asin, Yongmun, Cheonan,
-    /// Namchuncheon or Dongducheon.
+    /// Namchuncheon or Dongducheon. From 2^14 m it is 2 mm, and moving the corners to the eye
+    /// rounds several times over: the board of Singiloncheon hid a tenth of its picture.
     pub fn grid_gap(&self, d: f64) -> f64 {
         let p = self.frame(d);
-        if js::max(js::abs(p.x), js::abs(p.z)) >= 32768. { 0.015 } else { 0. }
+        grid_gap_at(js::max(js::abs(p.x), js::abs(p.z)))
     }
     /// Face mounted on an object at `d`, raised along its own normal by `out`.
     /// Offsetting `d` instead sinks the face into its board on the inside of
@@ -1042,4 +1052,23 @@ pub fn slide_along(instances: &mut [Instance], ways: &[[f64; 2]], moved: &mut f6
         }
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A corner is rounded to the grid of its place, then twice more on its way to the eye. A board and its picture, 4 mm
+    /// apart at the least, are both off by that much.
+    #[test]
+    fn pictures_stay_before_their_boards_far_from_the_origin() {
+        if crate::material::WEB_LOOK {
+            return;
+        }
+        for far in [16384., 25000., 32767., 32768., 60000.] {
+            let grid = f64::from((far as f32).next_up() - far as f32);
+            assert!(0.004 + grid_gap_at(far) > 4. * grid, "{far}: {grid}");
+        }
+        assert_eq!(grid_gap_at(9000.), 0.);
+    }
 }
