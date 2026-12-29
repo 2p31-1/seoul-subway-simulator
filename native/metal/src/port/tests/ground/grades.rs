@@ -2,7 +2,7 @@
 //! 오르막이 19%를 넘지 않고, 땅 밑으로 들어가지 않아야 한다.
 //! 영등포 남쪽의 한 칸(2호선)은 가운데가 땅보다 조금 낮다.
 use super::{land, lines};
-use seoul_port::scene::land::Surface;
+use seoul_port::scene::land::{Land, Surface};
 use std::collections::HashMap;
 
 #[test]
@@ -56,6 +56,33 @@ fn roads_near_the_line_join_without_steps_and_stay_on_the_land() {
         }
     }
     assert!(failed.is_empty(), "{failed:?}");
+}
+
+/// 신도림과 구로 사이 공원로 네거리의 길이 언덕에 걸려 다리처럼 뜨거나 묻히지 않는다.
+#[test]
+fn the_crossing_on_gongwon_ro_lies_on_the_ground() {
+    /// 네거리의 가운데와, 거기서 만나는 길의 줄기.
+    const CROSSING: [f64; 2] = [-8060., 6723.];
+    const SALTS: [f64; 3] = [2052., 4923., 625.];
+    for key in lines(&["K1", "K1S", "K1D", "K1G"]) {
+        let (_, land) = land(&key, 1.);
+        let level = land.road_base(CROSSING[0], CROSSING[1]);
+        assert!((12. ..18.).contains(&level), "{key}: 네거리의 땅 {level:.1} m");
+        let far = |x: f64, z: f64| (x - CROSSING[0]).hypot(z - CROSSING[1]);
+        let mut seen = 0;
+        for id in (-34..=-31).flat_map(|i| (25..=28).map(move |j| (i, j))).flat_map(|cell| land.roads.corrected(cell)) {
+            let r = &land.roads[id];
+            if !SALTS.contains(&r.salt) || r.length() < 1. || far(r.x, r.z).min(far(r.u, r.v)) > 75. {
+                continue;
+            }
+            seen += 1;
+            let g = land.grade.profile(id);
+            let over = (g.a + g.b) / 2. - land.road_base((r.x + r.u) / 2., (r.z + r.v) / 2.);
+            println!("{key} ({:.0}, {:.0})-({:.0}, {:.0}) 땅에서 {over:.2} m", r.x, r.z, r.u, r.v);
+            assert!((-1. ..1.5).contains(&over), "{key} ({:.0}, {:.0}) 땅에서 {over:.2} m", r.x, r.z);
+        }
+        assert!(seen >= 8, "{key}: {seen}");
+    }
 }
 
 /// 굴 위의 마두역 앞에서 강석로로 나오는 골목이 땅에 덮이지 않고, 어귀가 큰길 밑으로 꺼지지 않는다.

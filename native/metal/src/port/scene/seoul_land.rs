@@ -297,6 +297,7 @@ impl Heights {
         }
         out.level_yeongdeungpo(c);
         out.level_anyang(c);
+        out.level_gongwon(c);
         out.level_konkuk(c);
         out.level_seoul_yard(c);
         // The local DEM includes the bridge deck and surrounding ramps.
@@ -914,6 +915,28 @@ impl Heights {
                 let (level, top) = (self.level(i, j), LEVEL + 0.02 * js::max(0., away - 64.));
                 if level > top && away < 448. && !beside {
                     self.cut.insert((i, j), mix(top, level, smoothstep(256., 448., away)));
+                }
+            }
+        }
+    }
+    /// 거친 높이 자료는 신도림과 구로 사이 공원로 네거리의 동쪽 아파트(높이 60~76 m)를 땅으로 재어 32~40 m까지 솟는다. 공표한
+    /// 땅은 신도림 13 m, 구로 20 m이고 둘레의 자료도 12~17 m다. 네거리의 길이 그 비탈에 얹혀 땅에서 12 m까지 떴다. 언덕을
+    /// 두 역의 공표 높이를 네거리까지 이은 값으로 고르고 멀어지며 되돌린다. 아파트를 땅으로 쟀다는 것, 2%의 오르막, 가운데와
+    /// 반지름은 어림이다. 높이는 올리지 않는다.
+    fn level_gongwon(&mut self, c: &Course) {
+        const HILL: [f64; 2] = [-7968., 6720.];
+        const LEVEL: f64 = 16.3;
+        // 측선이 지나는 칸의 꼭짓점. 고르면 측선이 0.1 m 내려앉으므로 그대로 둔다.
+        const KEPT: [(i32, i32); 3] = [(-128, 107), (-127, 106), (-124, 104)];
+        if WEB_LOOK || !c.line.code.starts_with("K1") || !c.stations.iter().any(|s| &*s.stop.name == "신도림") {
+            return;
+        }
+        for i in -130..=-119 {
+            for j in 100..=110 {
+                let away = js::hypot(&[i as f64 * 64. - HILL[0], j as f64 * 64. - HILL[1]]);
+                let (level, top) = (self.level(i, j), LEVEL + 0.02 * js::max(0., away - 64.));
+                if level > top && away < 320. && !KEPT.contains(&(i, j)) {
+                    self.cut.insert((i, j), mix(top, level, smoothstep(192., 320., away)));
                 }
             }
         }

@@ -178,6 +178,11 @@ pub fn survey(road: &Road) -> Option<Road> {
     if salt == 1884. && forward == 5. && width == 17. && z > 2580. && v > 2580. {
         return Some(Road { width: 7., forward: 2., ..road.clone() });
     }
+    // 세평지하차도로 들어가는 길이 덕영대로에서 갈라지는 6 m 토막. 다섯 차로로 적혀 있으나 이어지는 길은 두 차로다. 이 폭이
+    // 네거리를 평평하게 눌러 옆 합류에 1 m 턱을 만든다. 두 차로는 이어지는 길에 맞춘 추정이다.
+    if salt == 5258. && forward == 5. && width == 17. && x == 2245. && z == 33727. {
+        return Some(Road { width: 7., forward: 2., ..road.clone() });
+    }
     if salt == 3861. && width == 6. && forward == 1. {
         let &(_, [near, far], [begin, end]) = WOLGYE_BENDS.iter().find(|(start, ..)| *start == z)?;
         let lane = |moved: bool, x: f64| if moved { WOLGYE_LANE } else { x };
@@ -261,6 +266,15 @@ mod tests {
         // 7번 출구 앞의 북쪽 차도 끝에서 상가의 앞면(z 5803.7)까지 보도가 남는다.
         let (_, front) = rows.iter().find(|(r, _)| r.salt == 8025. && r.x == -3341.1).unwrap();
         assert!(front.forward == 4. && front.z - front.width / 2. - 5803.7 > 5., "{front:?}");
+    }
+    /// 덕영대로에서 세평지하차도로 갈라지는 토막은 이어지는 길과 같은 두 차로다.
+    #[test]
+    fn the_turn_into_sepyeong_underpass_is_as_wide_as_the_road_after_it() {
+        let map = RoadMap::open();
+        let near: Vec<&Road> = map.range((8, 134)).map(|id| &map[id]).filter(|r| [r.x, r.z, r.u, r.v] == [2245., 33727., 2240., 33730.]).collect();
+        assert_eq!(near.len(), 1, "{near:?}");
+        let turn = survey(near[0]).expect("고친 토막");
+        assert!(turn.width == 7. && turn.forward == 2. && [turn.x, turn.z, turn.u, turn.v] == [2245., 33727., 2240., 33730.], "{turn:?}");
     }
     /// 월계로53길은 옮긴 뒤에도 토막이 이어지고, 승강장 옆에서 3번 출구의 벽(x 7134.7)에 닿지 않는다.
     #[test]

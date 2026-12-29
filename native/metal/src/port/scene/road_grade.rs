@@ -15,7 +15,7 @@ use super::seoul_bridges::metro_deck_level;
 use super::stations::hall_stands::plain_halls;
 use super::subway_entrances::to_entrance;
 use super::teal_overpass::{TEAL_DEPTH, teal_span};
-use super::underpass::{LOW, Trench, buried, climb, headroom, mouth_level, sinks, trenches, uncovered};
+use super::underpass::{LOW, Trench, buried, climb, headroom, mouth_level, sinks, steep, trenches, uncovered};
 use super::ttukseom::ttukseom_road_level;
 use crate::course::Course;
 use crate::js;
@@ -509,7 +509,7 @@ impl RoadGrade {
             0.055
         } else if bridge || w >= 12. || crest {
             0.07
-        } else if w >= 6. {
+        } else if w >= 6. && !steep(r) {
             0.085
         } else {
             0.115

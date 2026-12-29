@@ -74,6 +74,19 @@ const HIDDEN: [(f64, &str, [[f64; 2]; 2]); 2] = [
     (900301., "봉영로", [[4685.2, 38830.3], [4632.5, 38959.3]]),
     (900302., "봉영로", [[4659.5, 38966.8], [4709.9, 38844.5]]),
 ];
+/// 지도의 줄이 빠져 지하차도 앞에서 끊긴 길: 줄기, 잇는 마디. 세평지하차도의 두 길이 덕영대로에 10~18 m 못 미쳐
+/// 1.9 m 깊이에서 끊겼다. 마디는 지도의 길이 이미 가진 끝점이고 (2236.9, 33731.6)만 덕영대로와 만나는 곳을 셈한 것이다.
+/// 이어진다는 것과 그 선은 추정이고, 폭과 차로 수는 앞뒤의 길과 같다.
+const JOINS: [(f64, &[[f64; 2]]); 2] = [
+    (900303., &[[2240., 33730.], [2236.9, 33731.6], [2226.9, 33736.8]]),
+    (900304., &[[2231.1, 33744.], [2241.1, 33740.9], [2245., 33741.7], [2248.4, 33740.4]]),
+];
+/// `JOINS`에 이어지는 지도의 두 길이 시작하는 마디.
+const APPROACHES: [[f64; 2]; 2] = [[2226.9, 33736.8], [2216.1, 33751.]];
+/// 큰길까지 짧게 올라와야 해서 좁은 길의 비탈(11.5%)을 쓰는 길. 여느 폭의 8.5%로는 덕영대로가 1 m 넘게 꺼진다. 추정이다.
+pub fn steep(r: &Road) -> bool {
+    JOINS.iter().any(|j| j.0 == r.salt) || r.width == 7. && !r.bridge && APPROACHES.contains(&[r.x, r.z])
+}
 fn hidden(r: &Road) -> bool {
     buried(r) && HIDDEN.iter().any(|h| h.0 == r.salt)
 }
@@ -152,6 +165,20 @@ pub fn underpasses(roads: &mut RoadNetwork) {
             roads.push(road.cell(), road);
         }
     }
+    for (salt, points) in JOINS {
+        let yaw = |w: &[[f64; 2]]| js::atan2(w[1][0] - w[0][0], w[0][1] - w[1][1]);
+        // 이음 안에서 꺾이는 각(1/100 rad).
+        let turns: Vec<f64> = points.windows(3).map(|w| js::round(100. * (yaw(&w[1..]) - yaw(w)))).collect();
+        let mut chain = 0.;
+        for (i, w) in points.windows(2).enumerate() {
+            let ([x, z], [u, v]) = (w[0], w[1]);
+            let begin = if i == 0 { 0. } else { turns[i - 1] };
+            let end = turns.get(i).copied().unwrap_or(0.);
+            let road = Road { x, z, u, v, width: 7., chained: true, forward: 2., salt, chain: js::round(chain * 10.), begin, end, ..Road::default() };
+            chain += road.length();
+            roads.push(road.cell(), road);
+        }
+    }
 }
 /// `SHORT`의 어귀를 옮긴다. 앞의 길을 그만큼 줄이고 굴에 한 토막을 더한다.
 fn lengthen(roads: &mut RoadNetwork, road: &mut Road) {
@@ -175,8 +202,10 @@ fn lengthen(roads: &mut RoadNetwork, road: &mut Road) {
 pub struct Trench {
     /// 철길 밑이라 천장이 있다.
     pub covered: bool,
-    /// 두 끝에서 옆으로 1 m 나간 자리. 꺾이는 곳에서 이웃 토막의 벽과 만난다.
-    across: [[f64; 2]; 2],
+    /// 두 끝에서 옆으로 1 m 나간 자리를 왼쪽(`q`가 음수)과 오른쪽에 따로 둔다. 꺾이는 곳에서 이웃 토막의 벽과 만난다.
+    across: [[[f64; 2]; 2]; 2],
+    /// 더 좁은 길로 이어지는 끝에서 폭이 줄어드는 자리를 막는 벽이 시작하는 거리. 왼쪽과 오른쪽.
+    shoulder: [Option<[f64; 2]>; 2],
     /// 곧게 이어지는 토막.
     next: [Option<RoadId>; 2],
     /// 천장이 시작하거나 끝나는 끝.
@@ -186,6 +215,26 @@ pub struct Trench {
 }
 fn ends(r: &Road) -> [[f64; 2]; 2] {
     [[r.x, r.z], [r.u, r.v]]
+}
+/// 길이 꺾여 이어지는 끝에서 옆으로 1 m 나간 자리(왼쪽, 오른쪽)와, 폭이 줄어드는 자리를 막는 벽이 시작하는 거리.
+/// `own`은 길의 방향, `away`는 이 끝에서 바깥, `q`는 이어지는 길의 방향이다. `narrower`는 두 길의 반폭.
+fn bend(own: [f64; 2], away: [f64; 2], q: [f64; 2], first: bool, narrower: Option<[f64; 2]>) -> ([[f64; 2]; 2], Option<[f64; 2]>) {
+    let cos = q[0] * away[0] + q[1] * away[1];
+    // 두 방향의 가운데에 수직인 쪽으로, 벽이 도로와 나란하도록 늘인다.
+    let on = if first { [-away[0] - q[0], -away[1] - q[1]] } else { [q[0] + away[0], q[1] + away[1]] };
+    let n = js::or(js::hypot(&on), 1.);
+    let grow = 1. / js::max(0.8, js::sqrt((1. + cos) / 2.));
+    let mitre = [-on[1] / n * grow, on[0] / n * grow];
+    let Some([wide, small]) = narrower.filter(|[wide, small]| small / cos + 0.3 < *wide) else { return ([mitre; 2], None) };
+    // 넓은 길의 꺾이는 안쪽은 비스듬히 자르면 제 모서리가 땅에 덮인다. 좁은 길의 벽은 거기까지 닿지 않으므로 곧게 자른다.
+    let square = [-own[1], own[0]];
+    let inner = square[0] * q[0] + square[1] * q[1];
+    let (mut across, mut from) = ([mitre; 2], [small; 2]);
+    if inner != 0. {
+        let side = usize::from(inner > 0.);
+        (across[side], from[side]) = (square, small / cos);
+    }
+    (across, Some(from))
 }
 pub fn half(r: &Road) -> f64 {
     r.width / 2. + LEDGE
@@ -335,7 +384,7 @@ pub fn trenches(grade: &RoadGrade, ids: &[RoadId]) -> HashMap<RoadId, Trench> {
     let of = |id: RoadId| {
         let r = &roads[id];
         let own = heading(id, 0);
-        let mut out = Trench { covered: covered(id), across: [[-own[1], own[0]]; 2], next: [None; 2], mouth: [covered(id); 2], open: vec![] };
+        let mut out = Trench { covered: covered(id), across: [[[-own[1], own[0]]; 2]; 2], shoulder: [None; 2], next: [None; 2], mouth: [covered(id); 2], open: vec![] };
         for (i, p) in ends(r).into_iter().enumerate() {
             // 이 끝에서 곧게 이어지는 토막.
             let away = heading(id, i);
@@ -345,16 +394,14 @@ pub fn trenches(grade: &RoadGrade, ids: &[RoadId]) -> HashMap<RoadId, Trench> {
                 let cos = -(q[0] * away[0] + q[1] * away[1]);
                 (cos > 0.5).then_some((o, q, cos))
             });
-            let Some((o, q, cos)) = straight.max_by(|a, b| a.2.total_cmp(&b.2)) else { continue };
+            let Some((o, q, _)) = straight.max_by(|a, b| a.2.total_cmp(&b.2)) else { continue };
             out.next[i] = Some(o);
             if found.contains(&o) {
                 out.mouth[i] &= !covered(o);
             }
-            // 두 방향의 가운데에 수직인 쪽으로, 벽이 도로와 나란하도록 늘인다.
-            let on = if i == 0 { [away[0] - q[0], away[1] - q[1]] } else { [q[0] - away[0], q[1] - away[1]] };
-            let n = js::or(js::hypot(&on), 1.);
-            let grow = 1. / js::max(0.8, js::sqrt((1. + cos) / 2.));
-            out.across[i] = [-on[1] / n * grow, on[0] / n * grow];
+            // 굴의 어귀에는 윗벽이 있으므로 하늘이 열린 두 길 사이에서만 폭의 차이를 막는다.
+            let narrower = (found.contains(&o) && !covered(id) && !covered(o)).then(|| [half(r), half(&roads[o])]);
+            (out.across[i], out.shoulder[i]) = bend(own, away.map(|v| -v), q, i == 0, narrower);
         }
         // 이 토막의 높이가 없는 이웃은 벽을 세울 근거가 없다.
         for i in 0..2 {
@@ -425,7 +472,7 @@ impl<'a> Run<'a> {
         mix(self.ends[0], self.ends[1], t / self.length)
     }
     fn place(&self, t: f64, q: f64) -> [f64; 2] {
-        let (r, k, [a, b]) = (self.row, t / self.length, self.trench.across);
+        let (r, k, [a, b]) = (self.row, t / self.length, self.trench.across.map(|end| end[usize::from(q > 0.)]));
         [mix(r.x + a[0] * q, r.u + b[0] * q, k), mix(r.z + a[1] * q, r.v + b[1] * q, k)]
     }
     fn at(&self, t: f64, q: f64, y: f64) -> Vector3 {
@@ -476,8 +523,12 @@ pub fn wells(grade: &RoadGrade, ground: &dyn Fn(f64, f64) -> f64) -> Vec<[[f64; 
     ids.sort_unstable();
     for run in ids.into_iter().filter_map(|id| Run::new(grade, id)) {
         let w = half(run.row) + THICK - 0.06;
+        // 두 옆을 달리 자른 토막은 가운데에서 나눠야 폭의 차이를 막는 벽 뒤까지 비지 않는다.
+        let split = run.trench.across.iter().any(|[a, b]| a != b);
+        let sides: &[[f64; 2]] = if split { &[[-w, 0.], [0., w]] } else { &[[-w, w]] };
         for (_, step) in run.steps().into_iter().enumerate().filter(|(i, s)| run.cut(run.roofed(*i), *s, ground)) {
-            out.push([run.place(step[0], -w), run.place(step[0], w), run.place(step[1], w), run.place(step[1], -w)]);
+            // `place`는 가운데(0)에서 왼쪽을 고르지만 거기서는 두 쪽이 같은 점이다.
+            out.extend(sides.iter().map(|[a, b]| [run.place(step[0], *a), run.place(step[0], *b), run.place(step[1], *b), run.place(step[1], *a)]));
         }
     }
     out
@@ -575,8 +626,7 @@ impl Walls {
         };
         // 다른 도로가 들어오는 쪽에는 벽이 없다.
         let near = near_roads(grade, id);
-        let joined = |t: f64, side: f64| {
-            let ([x, z], y) = (run.place(t, side * (w - 0.15)), run.level(t));
+        let met = |[x, z]: [f64; 2], y: f64| {
             near.iter().any(|(o, g)| {
                 let l = o.length();
                 let (ex, ez) = ((o.u - o.x) / l, (o.v - o.z) / l);
@@ -584,6 +634,7 @@ impl Walls {
                 (-0.5..=l + 0.5).contains(&s) && js::abs(q) < o.width / 2. + 0.3 && js::abs(mix(g[0], g[1], js::min(1., js::max(0., s / l))) - y) < 1.4
             })
         };
+        let joined = |t: f64, side: f64| met(run.place(t, side * (w - 0.15)), run.level(t));
         let steps = run.steps();
         let over = streets_over(grade, &run);
         for (i, [from, to]) in steps.iter().copied().enumerate() {
@@ -681,6 +732,36 @@ impl Walls {
         for (i, t) in [0., run.length].into_iter().enumerate() {
             if run.trench.mouth[i] {
                 portal(stone, &run, t, if i == 0 { 1. } else { -1. }, ground);
+            }
+        }
+        // 더 좁은 길로 이어지는 끝에서 폭이 줄어드는 자리를 가로막는 벽. 옆의 옹벽과 같은 꼴이다.
+        for (i, t) in [0., run.length].into_iter().enumerate() {
+            let Some(from) = run.trench.shoulder[i] else { continue };
+            let sign = if i == 0 { -1. } else { 1. };
+            let (y, out, back) = (run.level(t), v3(dx * sign, 0., dz * sign), v3(-dx * sign, 0., -dz * sign));
+            for side in [-1., 1.] {
+                let a = from[usize::from(side > 0.)];
+                let p = |q: f64, y: f64, far: f64| {
+                    let [x, z] = run.place(t, side * q);
+                    v3(x + out.x * far, y, z + out.z * far)
+                };
+                if [0.25, 0.5, 0.75].iter().any(|k| met(run.place(t, side * mix(a, w, *k)), y)) {
+                    continue;
+                }
+                let [g0, g1] = [a, w].map(|q| {
+                    let p = p(q, 0., THICK + 0.3);
+                    ground(p.x, p.z)
+                });
+                if js::max(g0, g1) - y <= LEAST {
+                    continue;
+                }
+                let [h0, h1] = [g0, g1].map(|g| js::max(g, y + KERB));
+                let [t0, t1] = [(g0, h0), (g1, h1)].map(|(g, h)| h + js::min(PARAPET, js::max(0.04, (g - y) * 0.9)));
+                let k = light(false, t, y - js::max(g0, g1));
+                face(stone, [p(a, y - 0.1, 0.), p(w, y - 0.1, 0.), p(w, h1, 0.), p(a, h0, 0.)], back, [k, k, 1., 1.], CONCRETE);
+                face(stone, [p(a, h0, 0.), p(w, h1, 0.), p(w, t1, 0.), p(a, t0, 0.)], back, [1.; 4], COPING);
+                face(stone, [p(a, t0, 0.), p(w, t1, 0.), p(w, t1, THICK), p(a, t0, THICK)], up, [1.; 4], COPING);
+                face(stone, [p(a, h0 - 0.5, THICK), p(w, h1 - 0.5, THICK), p(w, t1, THICK), p(a, t0, THICK)], out, [0.9, 0.9, 1., 1.], COPING);
             }
         }
         for i in 1..steps.len() {
@@ -843,7 +924,7 @@ mod tests {
     fn bored(test: impl Fn(&Run)) {
         let kind = RoadKind::Under { mouths: [[1e6, 0.], [1e6, 20.]] };
         let row = Road { x: 1e6, u: 1e6, v: 20., width: 14., kind, ..Road::default() };
-        let trench = Trench { covered: true, across: [[-1., 0.]; 2], next: [None; 2], mouth: [true; 2], open: vec![] };
+        let trench = Trench { covered: true, across: [[[-1., 0.]; 2]; 2], shoulder: [None; 2], next: [None; 2], mouth: [true; 2], open: vec![] };
         test(&Run { row: &row, trench: &trench, ends: [10.; 2], length: 20. });
     }
     #[test]
@@ -875,6 +956,59 @@ mod tests {
         assert!(!tree(None, 30., 0.), "하늘이 열렸다");
         assert!(!tree(None, 30., 9.) && tree(None, 30., 9.3), "벽에서 떨어진 자리");
         assert!(rooted(&bore(Some([14.5; 2])), 14.8, 0., 10., 0.2), "작은 것은 얕은 흙에도 선다");
+    }
+    /// 폭 14 m인 길이 26.7도 꺾이며 7 m로 줄어드는 자리((3716, 36956)). 넓은 길의 꺾이는 안쪽 모서리가 비운 땅 안에 든다.
+    #[test]
+    fn a_wide_road_keeps_its_inner_corner_where_it_narrows() {
+        let row = Road { u: 27., v: -10., width: 14., ..Road::default() };
+        let (l, turn) = (row.length(), 26.7f64.to_radians());
+        let own = [row.u / l, row.v / l];
+        let square = [-own[1], own[0]];
+        // 왼쪽(`q`가 음수)으로 꺾인다.
+        let next = [0, 1].map(|k| -own[k] * turn.cos() - square[k] * turn.sin());
+        // 넓은 길의 모서리를 비우는가.
+        let clear = |narrower: Option<[f64; 2]>| {
+            let (across, shoulder) = bend(own, own.map(|v| -v), next, true, narrower);
+            let trench = Trench { covered: false, across: [across, [square; 2]], shoulder: [shoulder, None], next: [None; 2], mouth: [false; 2], open: vec![] };
+            let run = Run { row: &row, trench: &trench, ends: [0.; 2], length: l };
+            let w = half(&row) + THICK - 0.06;
+            let well = [run.place(0., -w), run.place(0., 0.), run.place(4., 0.), run.place(4., -w)];
+            // 시험 `streets_pass_under_the_railway`가 보는 첫 점.
+            let [x, z] = [0, 1].map(|k| own[k] * 0.75 + square[k] * (0.2 - row.width / 2.));
+            let turned = [0, 1, 2, 3].map(|i| {
+                let ([a, b], [c, d]) = (well[i], well[(i + 1) % 4]);
+                (c - a) * (z - b) - (d - b) * (x - a)
+            });
+            (turned.iter().all(|v| *v >= 0.) || turned.iter().all(|v| *v <= 0.), shoulder)
+        };
+        assert_eq!(clear(None), (false, None));
+        let small = half(&Road { width: 7., ..Road::default() });
+        let (free, shoulder) = clear(Some([half(&row), small]));
+        let [left, right] = shoulder.expect("폭이 줄어드는 자리의 벽");
+        assert!(free && right == small && (left - small / turn.cos()).abs() < 1e-9 && left < half(&row));
+        // 폭이 같으면 전처럼 두 옆을 함께 비스듬히 자른다.
+        assert_eq!(clear(Some([half(&row); 2])), (false, None));
+    }
+    /// 세평지하차도로 들어가는 길과 나오는 길이 덕영대로까지 끊기지 않는다.
+    #[test]
+    fn the_roads_of_sepyeong_underpass_reach_the_avenue() {
+        let mut roads = RoadNetwork::new(MAP.clone());
+        underpasses(&mut roads);
+        let cells: Vec<_> = (7..=9).flat_map(|i| (133..=136).map(move |j| (i, j))).collect();
+        let near: Vec<&Road> = cells.into_iter().flat_map(|c| roads.cell(c)).map(|id| &roads[id]).filter(|r| !r.bridge && r.width >= 5.).collect();
+        let into = |p: [f64; 2]| near.iter().filter(|r| [r.u, r.v] == p).count();
+        let from = |p: [f64; 2]| near.iter().filter(|r| [r.x, r.z] == p).count();
+        // 들어가는 길의 첫 마디와 나오는 길의 끝 마디.
+        assert!(into([2226.9, 33736.8]) > 0 && from([2231.1, 33744.]) > 0);
+        for (salt, points) in JOINS {
+            let own: Vec<&&Road> = near.iter().filter(|r| r.salt == salt).collect();
+            assert_eq!(own.len(), points.len() - 1);
+            assert!(own.iter().all(|r| steep(r) && r.length() > 3. && r.length() < 48.));
+            // 마디는 셈한 교차점 하나를 빼고 모두 지도의 길이 가진 끝점이다.
+            let mapped = |p: &[f64; 2]| near.iter().any(|r| r.salt != salt && ([r.x, r.z] == *p || [r.u, r.v] == *p));
+            assert!(points.iter().all(|p| mapped(p) || *p == [2236.9, 33731.6]), "{salt}");
+        }
+        assert_eq!(near.iter().filter(|r| steep(r) && JOINS.iter().all(|j| j.0 != r.salt)).count(), 2);
     }
     #[test]
     fn every_underpass_joins_a_street_at_both_mouths() {
