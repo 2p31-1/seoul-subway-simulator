@@ -365,6 +365,8 @@ impl Surfaces {
             kit.edit(Mat::RAIL_WEB, vertex, |m| m.program = Some(Program("oxidised-rail")));
         }
         kit.set("column", standard(0.83, 0.));
+        kit.set("cast-pier", standard(0.78, 0.));
+        kit.set("ironwork", standard(0.34, 0.19));
         cast_finish(&kit, Mat::SEOUL_PIER);
         cast_finish(&kit, Mat::CAST_PANEL);
         for (key, amount) in [
@@ -374,6 +376,8 @@ impl Surfaces {
             (Mat::PAINT, 0.085),
             (Mat::CHROME, 0.051),
             (Mat::COLUMN, 0.38),
+            (Mat::PIER, 0.3),
+            (Mat::IRON, 0.085),
         ] {
             kit.edit(key, false, |m| {
                 m.program = Some(Program("built-surface-v1"));

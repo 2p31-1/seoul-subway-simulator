@@ -1746,7 +1746,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         let width = gap_at(c, (a + z) / 2.);
         for [x, s] in [[-2.42, -1.], [width + 2.42, 1.]] {
             b.sweep(Mat::STEEL, a, z, &[P(x - 0.52, -0.24), P(x - 0.52, -0.14), P(x + 0.52, -0.14), P(x + 0.52, -0.24)], 0x8c8984, 1., 3.2);
-            b.sweep(Mat::PAINT, a, z, &[P(x - 0.43, -0.84), P(x - 0.43, -0.44), P(x + 0.43, -0.44), P(x + 0.43, -0.84)], 0x828c90, 1., 3.2);
+            b.sweep(Mat::IRON, a, z, &[P(x - 0.43, -0.84), P(x - 0.43, -0.44), P(x + 0.43, -0.44), P(x + 0.43, -0.84)], 0x828c90, 1., 3.2);
             for y in [0.32, 0.7, 0.99] {
                 b.sweep(
                     Mat::STEEL,
@@ -1762,7 +1762,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             interval(a, z, 0.89, &mut |d, _| b.box_(Mat::RUBBER, d, x, -0.13, 1.04, 0.018, 0.015, 0x474342), 0.);
         }
         b.sweep(Mat::GRIME, a, z, &[P(1.47, -0.22), P(1.47, -0.12), P(width - 1.47, -0.12), P(width - 1.47, -0.22)], 0x938777, 1.18, 3.2);
-        interval(a, z, 2.575, &mut |d, _| b.box_(Mat::PAINT, d, width * 0.5, -0.613, width + 5.84, 0.569, 0.244, 0x778489), 0.);
+        interval(a, z, 2.575, &mut |d, _| b.box_(Mat::IRON, d, width * 0.5, -0.613, width + 5.84, 0.569, 0.244, 0x778489), 0.);
         return;
     }
     // From an open portal the rails climb through a concrete cutting before

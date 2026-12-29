@@ -74,6 +74,10 @@ impl Mat {
     pub const COLUMN: Self = mat("column");
     pub const SEOUL_PIER: Self = mat("seoul-pier");
     pub const CAST_PANEL: Self = mat("cast-panel");
+    /// 두 선로 사이의 기둥처럼 매끈하게 마감한 콘크리트. `BASE`는 표지와 가구도 쓰므로 때를 넣지 못한다.
+    pub const PIER: Self = mat("cast-pier");
+    /// 지상 구조물의 칠한 철. `PAINT`는 문과 표지도 쓰므로 녹을 넣지 못한다.
+    pub const IRON: Self = mat("ironwork");
 }
 /// Keys are hashes already.
 #[derive(Clone, Copy, Default)]
@@ -206,6 +210,8 @@ pub struct Material {
     pub stain: [f64; 3],
     /// Darkness of the trails down a wall and how much smoother they are. See stain.rs.
     pub wear: [f64; 2],
+    /// Dirt in the joints of tiles, water marks on a ceiling and rust. See stain.rs.
+    pub grime: [f64; 3],
     /// How far an unlit surface goes beyond white on an HDR display, 0 to 1. See glare.rs.
     pub glare: f64,
     /// Whether motion blur leaves the surface sharp, and how much larger it is drawn then. See steady.rs.
@@ -262,6 +268,7 @@ impl Material {
             polish: 0.,
             stain: [0.; 3],
             wear: [0.; 2],
+            grime: [0.; 3],
             glare: 0.,
             steady: 0.,
             flat_shading: false,
@@ -438,6 +445,7 @@ impl Surfaces {
         }
         material.stain = crate::stain::stain(name);
         material.wear = crate::stain::wear(name);
+        material.grime = crate::stain::grime(name);
         material.glare = crate::glare::glare(name);
         if material.steady == 0. {
             material.steady = crate::steady::steady(name);

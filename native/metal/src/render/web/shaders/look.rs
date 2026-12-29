@@ -86,6 +86,8 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
     );
     at(chunks, "roughnessmap_pars_fragment", "#ifdef USE_ROUGHNESSMAP", &format!("uniform float polish;\n{STAIN}#ifdef USE_ROUGHNESSMAP"));
     at(chunks, "roughnessmap_fragment", "float roughnessFactor = roughness;", STAINED);
+    // 무늬를 스스로 읽는 재질에는 `sampledDiffuseColor`가 없다. 줄눈의 때는 있는 재질에서만 셈한다.
+    at(chunks, "map_fragment", "diffuseColor *= sampledDiffuseColor;", "diffuseColor *= sampledDiffuseColor;\n\t#define STAIN_MAP");
     at(
         chunks,
         "opaque_fragment",
@@ -143,6 +145,7 @@ pub fn sky(source: Source) -> Source {
 const STAIN: &str = "#if defined( STANDARD ) && NUM_DIR_LIGHT_SHADOWS > 0
 uniform vec3 groundStain;
 uniform vec2 groundWear;
+uniform vec3 groundGrime;
 float stainHash( vec2 p ) {
 \tvec3 q = fract( p.xyx * vec3( 0.1031, 0.1030, 0.0973 ) );
 \tq += dot( q, q.yzx + 33.33 );
@@ -161,13 +164,17 @@ float stainCloud( vec2 p ) {
 /// 짙기를 높이에 따라 바꿔 커튼 주름처럼 끝까지 곧게 이어지지 않게 한다.
 /// 자국 하나가 화소보다 작아지는 먼 벽과 비스듬한 벽에서는 떨리지 않게 넓은 얼룩만 남긴다.
 /// 0.35는 자국의 평균에 가까운 값이라, 자국이 있어도 벽 전체의 밝기는 거의 그대로다.
+///
+/// `groundGrime`은 줄눈의 때, 천장의 물 자국, 칠한 철의 녹이다. 줄눈은 무늬가 그 둘레의 평균색과 다른
+/// 자리로 찾으므로, 멀어져 무늬가 뭉개지면 때도 함께 사라진다. 물 자국과 녹은 한 점이 화소보다 작아지는
+/// 거리에서 옅어진다. 녹은 부재의 두 끝에 더 많다. 끝은 상자와 막대로 놓는 재질(`STAIN_MOULD`)에서만 안다.
 const STAINED: &str = "float roughnessFactor = roughness;
 #if defined( STANDARD ) && NUM_DIR_LIGHT_SHADOWS > 0
 \tif ( groundStain.z > 0.0 ) {
 \t\tvec3 stained = cameraPosition - vViewPosition * mat3( viewMatrix );
 \t\tvec2 at = stained.xz + stained.y * vec2( 0.83, 0.56 );
 \t\tdiffuseColor.rgb *= 1.0 + groundStain.z * ( 0.61 * stainCloud( at / groundStain.x ) + 0.39 * stainCloud( at.yx / groundStain.y + 19.7 ) );
-\t\tif ( groundWear.y > 0.0 ) {
+\t\tif ( groundWear.x + groundWear.y + groundGrime.x + groundGrime.y + groundGrime.z > 0.0 ) {
 #ifdef FLAT_SHADED
 \t\t\tvec3 facing = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) );
 #else
@@ -176,6 +183,7 @@ const STAINED: &str = "float roughnessFactor = roughness;
 \t\t\tfloat wall = 1.0 - smoothstep( 0.35, 0.75, abs( inverseTransformDirection( facing, viewMatrix ).y ) );
 \t\t\tfloat far = length( vViewPosition );
 \t\t\tfloat pixel = 0.0012 * far * far / max( abs( dot( facing, vViewPosition ) ), 0.02 * far );
+\t\t\tif ( groundWear.x + groundWear.y > 0.0 ) {
 \t\t\tvec2 fine = wall * ( 1.0 - smoothstep( vec2( 0.12, 0.035 ), vec2( 0.4, 0.12 ), vec2( pixel ) ) );
 \t\t\tfloat wide = stainCloud( stained.xz / 2.3 + stained.y * vec2( 0.31, 0.22 ) + 7.3 );
 \t\t\tfloat trail = stainCloud( stained.xz / 0.37 + stained.y * 0.06 ) * fine.x;
@@ -184,6 +192,43 @@ const STAINED: &str = "float roughnessFactor = roughness;
 \t\t\tfloat damp = smoothstep( -0.3, 0.6, 0.55 * wide + 0.55 * trail );
 \t\t\tdiffuseColor.rgb *= 1.0 + vec3( 0.90, 0.96, 1.0 ) * groundWear.x * ( 0.35 - damp ) * wall;
 \t\t\troughnessFactor -= groundWear.y * damp;
+\t\t\t}
+#ifdef STAIN_MAP
+\t\t\tif ( groundGrime.x > 0.0 ) {
+\t\t\t\tfloat even = dot( textureLod( map, vMapUv, 5.0 ).rgb, vec3( 0.3333 ) );
+\t\t\t\tfloat joint = smoothstep( 0.12, 0.5, abs( dot( sampledDiffuseColor.rgb, vec3( 0.3333 ) ) - even ) / max( even, 0.02 ) );
+\t\t\t\tjoint *= groundGrime.x * ( 0.6 + 0.6 * stainCloud( at / 0.8 + 5.1 ) );
+\t\t\t\tdiffuseColor.rgb *= 1.0 - vec3( 0.86, 0.94, 1.0 ) * joint;
+\t\t\t\troughnessFactor += joint;
+\t\t\t}
+#endif
+\t\t\tif ( groundGrime.y > 0.0 ) {
+\t\t\t\tfloat over = inverseTransformDirection( facing * sign( dot( facing, vViewPosition ) ), viewMatrix ).y;
+\t\t\t\tfloat under = smoothstep( 0.55, 0.9, - over ) * ( 1.0 - smoothstep( 0.5, 1.6, pixel ) );
+\t\t\t\tif ( under > 0.0 ) {
+\t\t\t\t\tfloat pool = 0.68 * stainCloud( stained.xz / 1.7 + 2.9 ) + 0.32 * stainCloud( stained.xz / 0.43 + 8.7 ) * ( 1.0 - smoothstep( 0.12, 0.4, pixel ) );
+\t\t\t\t\tfloat wet = smoothstep( 0.2, 0.42, pool );
+\t\t\t\t\tfloat rim = wet * ( 1.0 - smoothstep( 0.42, 0.6, pool ) );
+\t\t\t\t\tfloat dust = 0.5 + 0.5 * stainCloud( stained.xz / 4.1 + 13.3 );
+\t\t\t\t\tdiffuseColor.rgb *= 1.0 - groundGrime.y * under * ( vec3( 0.55, 0.78, 1.0 ) * ( 0.5 * wet + 0.5 * rim ) + 0.4 * dust );
+\t\t\t\t}
+\t\t\t}
+\t\t\tif ( groundGrime.z > 0.0 ) {
+\t\t\t\tvec2 spot = stained.xz + stained.y * vec2( 0.71, -0.53 );
+\t\t\t\tfloat bloom = 0.6 * stainCloud( spot / 0.55 + 4.3 ) + 0.4 * stainCloud( spot / 0.13 + 9.1 ) * ( 1.0 - smoothstep( 0.03, 0.1, pixel ) );
+#ifdef STAIN_MOULD
+\t\t\t\tif ( abs( vScale.x - 1.0 ) + abs( vScale.y - 1.0 ) + abs( vScale.z - 1.0 ) > 0.001 ) {
+\t\t\t\t\tvec3 rest = ( 0.5 - abs( vMould ) ) * vScale;
+\t\t\t\t\tfloat tip = rest.z;
+\t\t\t\t\tif ( vScale.x > vScale.z ) tip = rest.x;
+\t\t\t\t\tif ( vScale.y >= max( vScale.x, vScale.z ) ) tip = rest.y;
+\t\t\t\t\tbloom += 0.38 * step( -0.001, tip ) * ( 1.0 - smoothstep( 0.0, 0.35, tip ) );
+\t\t\t\t}
+#endif
+\t\t\t\tfloat rust = groundGrime.z * smoothstep( 0.42, 0.72, bloom ) * ( 1.0 - smoothstep( 0.2, 0.8, pixel ) );
+\t\t\t\tdiffuseColor.rgb = mix( diffuseColor.rgb, 0.35 * diffuseColor.rgb + vec3( 0.105, 0.045, 0.019 ), rust );
+\t\t\t\troughnessFactor += 0.4 * rust;
+\t\t\t}
 \t\t}
 \t}
 #endif";
@@ -373,6 +418,8 @@ impl Crevices for Source {
 /// 이름으로 찾는 원문을 고친다.
 pub fn source(name: &str, source: Source) -> Source {
     match name {
+        // 상자와 막대의 크기를 알므로 녹이 두 끝에 모인다.
+        "built-surface-v1" => Source { fragment: format!("#define STAIN_MOULD\n{}", source.fragment).into(), ..source },
         // 침목 폭 안의 돌은 갈색이고 어깨의 돌은 밝은 회색이다. 값은 `ballast/section.rs`의 INNER, OUTER와 같다.
         "seoul-ballast" => Source {
             fragment: swap(

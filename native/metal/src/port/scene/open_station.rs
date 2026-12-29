@@ -1796,7 +1796,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         0x687573, 1., 3.2,
                     );
                     for d in js::upto(a, z, 3.12) {
-                        b.rod(Mat::PAINT, b.coord(d, u, y), b.coord(d, v, h), 0.089, 0x63726f, 0.183);
+                        b.rod(Mat::IRON, b.coord(d, u, y), b.coord(d, v, h), 0.089, 0x63726f, 0.183);
                     }
                 }
             } else {
@@ -2035,14 +2035,14 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     for j in js::upto(0., count, 1.) {
                         let x = left + (j + 0.5) * pitch;
                         b.sweep(
-                            Mat::PAINT, start, end,
+                            Mat::IRON, start, end,
                             &[P(x - 0.024, roof), P(x - 0.024, roof - 0.094), P(x + 0.024, roof - 0.094), P(x + 0.024, roof)],
                             color, 1., 3.2,
                         );
                     }
                     if mesh {
                         for d in js::upto(start + pitch / 2., end, pitch) {
-                            b.box_(Mat::PAINT, d, center, roof - 0.052, w, 0.103, 0.04, color);
+                            b.box_(Mat::IRON, d, center, roof - 0.052, w, 0.103, 0.04, color);
                         }
                     }
                 }
@@ -2072,7 +2072,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 }
             }
             for d in [a, z] {
-                b.box_(Mat::PAINT, d, center, roof + 0.126, span, 0.32, 0.12, fascia);
+                b.box_(Mat::IRON, d, center, roof + 0.126, span, 0.32, 0.12, fascia);
                 b.box_(Mat::STEEL, d, center, roof - 0.039, span, 0.041, 0.14, 0x919698);
             }
             for s in [-1., 1.] {
@@ -2083,7 +2083,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     vec![(a, z)]
                 } {
                     b.sweep(
-                        Mat::PAINT,
+                        Mat::IRON,
                         u,
                         v,
                         &[P3(x, roof - 0.064, 0.52), P(x, roof + 0.244), P(x - s * 0.07, roof + 0.244)],
@@ -2326,7 +2326,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             };
             if uline {
                 let x = (if fence < 0. { left } else { right }) - fence * 0.28;
-                b.box_(Mat::PAINT, d, x, (f + U_LINE_EAVE) / 2., 0.44, U_LINE_EAVE - f, 0.49, survey.post_color.unwrap_or(0xadbac0));
+                b.box_(Mat::IRON, d, x, (f + U_LINE_EAVE) / 2., 0.44, U_LINE_EAVE - f, 0.49, survey.post_color.unwrap_or(0xadbac0));
                 b.box_(Mat::STEEL, d, x, f + plinth / 2., 0.45, plinth, 0.51, survey.base.unwrap_or(0x868b91));
                 b.box_(Mat::RUBBER, d, x - fence * 0.227, U_LINE_EAVE - 0.97, 0.027, 0.31, 0.086, 0x343336);
                 b.face(labels.pole, d, x - fence * 0.232, f + 1.72, 0.34, 1.24, -fence * HALF, WHITE, 0.);
@@ -2373,7 +2373,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 for k in [-1., 1.] {
                     let x = center + k * js::min(1.75, w / 2. - 1.9);
                     let top = if under_deck_hall(c, st, d) { 6.46 } else { h };
-                    b.pole(Mat::PAINT, d, x, (f + top) / 2., 0.36, top - f, 0xdedfdc);
+                    b.pole(Mat::IRON, d, x, (f + top) / 2., 0.36, top - f, 0xdedfdc);
                     b.pole(Mat::STEEL, d, x, f + 0.11, 0.375, 0.22, 0xa3a6a6);
                 }
             }
@@ -2498,7 +2498,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     let own = seongsu_roofed(c, st);
                     let low = low_canopy(st, d).filter(|_| own);
                     let top = low.unwrap_or(if own { seongsu_height(c, st, lo, hi, x) - 0.2 } else { 7.64 });
-                    b.box_(Mat::PAINT, d, x, (sleeve + top) / 2., 0.3, top - sleeve, 0.3, survey.beam.unwrap_or(0x237046));
+                    b.box_(Mat::IRON, d, x, (sleeve + top) / 2., 0.3, top - sleeve, 0.3, survey.beam.unwrap_or(0x237046));
                     for u in [f + 1.36, sleeve] {
                         b.pole(Mat::STEEL, d, x, u, 0.275, 0.03, 0x7d8384);
                     }
@@ -2508,7 +2508,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         }
                         let head = if own { seongsu_height(c, st, lo, hi, x + k * 1.48) - 0.2 } else { 7.42 };
                         b.rod(
-                            Mat::PAINT,
+                            Mat::IRON,
                             b.coord(d, x, 5.36),
                             b.coord(d, x + k * 1.48, head),
                             0.084,
@@ -2530,14 +2530,14 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     b.pole(Mat::PAINT, d, x, f + 1.78, r + 0.006, 0.45, survey.band.unwrap_or(0x285b86));
                 } else if let (true, Some(shed)) = (drum, cover) {
                     // White drums around the foot of the square Dongjak columns.
-                    b.pole(Mat::PAINT, d, x, f + 1.03, r, 2.06, survey.post_color.unwrap_or(0xe2ded8));
-                    b.box_(Mat::PAINT, d, x, (top + f + 2.06) / 2., 0.3, top - f - 2.06, 0.3, shed.steel);
+                    b.pole(Mat::IRON, d, x, f + 1.03, r, 2.06, survey.post_color.unwrap_or(0xe2ded8));
+                    b.box_(Mat::IRON, d, x, (top + f + 2.06) / 2., 0.3, top - f - 2.06, 0.3, shed.steel);
                 } else if let Some(round) = survey.round {
                     let color = survey.post_color.unwrap_or(if hanyang { 0x38828a } else { 0x909493 });
                     if round {
                         let polished = own.as_ref().is_some_and(|own| own.polished);
                         // Sprayed granite grains on both halves at Cheongnyangni (#24103, #42003).
-                        let skin = if polished { Mat::CHROME } else if lobby && !WEB_LOOK { mat("post-stone") } else { Mat::PAINT };
+                        let skin = if polished { Mat::CHROME } else if lobby && !WEB_LOOK { mat("post-stone") } else { Mat::IRON };
                         b.pole(skin, d, x, (top + f) / 2., r, top - f, color);
                         // Buramsan: joints in pairs between the panels (#2983, #28493).
                         if !WEB_LOOK && &*c.line.code == "K4" && &*st.stop.code == "409" {
@@ -2546,11 +2546,11 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                             }
                         }
                     } else {
-                        b.box_(Mat::PAINT, d, x, (top + f) / 2., r * 2., top - f, r * 2., color);
+                        b.box_(Mat::IRON, d, x, (top + f) / 2., r * 2., top - f, r * 2., color);
                     }
                 } else {
                     b.box_(
-                        Mat::PAINT,
+                        Mat::IRON,
                         d,
                         x,
                         (top + f) / 2.,
@@ -2646,8 +2646,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         } else if survey.brace.unwrap_or_default() && !stair_bay {
                             let reach = (w / 2. - 0.56).min(1.94);
                             let mid = x + o * reach * 0.55;
-                            b.rod(Mat::PAINT, b.coord(d, x, h - 0.96), b.coord(d, x + o * reach, h - 0.17), 0.084, color, 0.153);
-                            b.rod(Mat::PAINT, b.coord(d, mid, h - 0.53), b.coord(d, mid, h - 0.18), 0.046, color, 0.091);
+                            b.rod(Mat::IRON, b.coord(d, x, h - 0.96), b.coord(d, x + o * reach, h - 0.17), 0.084, color, 0.153);
+                            b.rod(Mat::IRON, b.coord(d, mid, h - 0.53), b.coord(d, mid, h - 0.18), 0.046, color, 0.091);
                         } else {
                             b.rod(Mat::STEEL, b.coord(d, x, h - 0.88), b.coord(d, x + o * 1.23, h - 0.18), 0.06, color, 0.118);
                         }
@@ -3210,7 +3210,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         curved_canopy(b, a, z, lo - 0.74, hi + 0.74, 5.95, 2.68, rib, Glazed::Full, None);
         for x in [lo, hi] {
             for d in js::through(a, z, 6.24) {
-                b.box_(Mat::PAINT, d, x, 2.77, 0.267, 6.88, 0.243, rib);
+                b.box_(Mat::IRON, d, x, 2.77, 0.267, 6.88, 0.243, rib);
             }
             b.sweep(Mat::GLASS, a, z, &[P(x, 1.27), P(x, 5.94)], 0x9dc7b1, 1., 3.2);
         }
@@ -4607,7 +4607,7 @@ fn bosan_shed(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64, f: f64
         b.sweep(Mat::GLASS, a, z, &[P(wall, 3.94), P(wall, 4.81)], 0x9fbbcc, 1., 3.2);
         b.sweep(Mat::STEEL, a, z, &[P(wall, 4.81), P(wall, 5.75)], 0x555956, 1., 3.2);
         for y in [f + 0.24, 3.94, 4.81] {
-            b.sweep(Mat::PAINT, a, z, &[P(q - s * 0.02, y - 0.05), P(q - s * 0.02, y + 0.05)], 0x6d756e, 1., 3.2);
+            b.sweep(Mat::IRON, a, z, &[P(q - s * 0.02, y - 0.05), P(q - s * 0.02, y + 0.05)], 0x6d756e, 1., 3.2);
         }
         let roof = [(0., 7.82), (1.75, 7.69), (5.3, 6.98), (r, 5.75)];
         for i in 1..roof.len() {
@@ -4619,10 +4619,10 @@ fn bosan_shed(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64, f: f64
                 b.sweep(Mat::BASE, a, z, &[P3(x(v), h - 0.02, 3.4), P3(x(u), y - 0.02, 3.4)], 0x8fe0c6, 1., 6.);
                 for t in [0.02, 0.36, 0.7] {
                     let low = y + (h - y) * t - 0.07;
-                    b.sweep(Mat::PAINT, a, z, &[P(x(v * t - 0.02), low), P(x(v * t + 0.02), low)], 0xe6ebe6, 1., 3.2);
+                    b.sweep(Mat::IRON, a, z, &[P(x(v * t - 0.02), low), P(x(v * t + 0.02), low)], 0xe6ebe6, 1., 3.2);
                 }
                 for d in js::upto(a + 1.32, z, 1.32) {
-                    b.box_(Mat::PAINT, d, x(v / 2.), (y + h) / 2. - 0.05, v, 0.05, 0.05, 0xe6ebe6);
+                    b.box_(Mat::IRON, d, x(v / 2.), (y + h) / 2. - 0.05, v, 0.05, 0.05, 0xe6ebe6);
                 }
             } else {
                 let top = [P(x(u), y), P(x(v), h)];
@@ -4631,20 +4631,20 @@ fn bosan_shed(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64, f: f64
             if let (Some(ceiling), true) = (ceiling, i > 1) {
                 b.sweep(Mat::BASE, a, z, &[P(x(u), y - LINING), P(x(v), h - LINING)], ceiling, 1., 3.2);
             }
-            b.sweep(Mat::PAINT, a, z, &[P(x(v), h), P(x(v), h - 0.16), P(x(v - 0.08), h - 0.16), P(x(v - 0.08), h)], beam, 1., 3.2);
+            b.sweep(Mat::IRON, a, z, &[P(x(v), h), P(x(v), h - 0.16), P(x(v - 0.08), h - 0.16), P(x(v - 0.08), h)], beam, 1., 3.2);
             for j in js::through(0., n, 1.) {
                 let d = a + (z - a) * j / n;
-                b.rod(Mat::PAINT, b.coord(d, x(u), y - 0.17), b.coord(d, x(v), h - 0.17), 0.103, beam, 0.26);
+                b.rod(Mat::IRON, b.coord(d, x(u), y - 0.17), b.coord(d, x(v), h - 0.17), 0.103, beam, 0.26);
             }
         }
         for j in js::through(0., n, 1.) {
             let d = a + (z - a) * j / n;
             if survey.round.unwrap_or_default() {
-                b.pole(Mat::PAINT, d, q, (f + 5.75) / 2., 0.12, 5.75 - f, survey.post_color.unwrap_or(beam));
+                b.pole(Mat::IRON, d, q, (f + 5.75) / 2., 0.12, 5.75 - f, survey.post_color.unwrap_or(beam));
             } else {
-                b.box_(Mat::PAINT, d, q, (f + 5.75) / 2., 0.23, 5.75 - f, 0.22, survey.post_color.unwrap_or(beam));
+                b.box_(Mat::IRON, d, q, (f + 5.75) / 2., 0.23, 5.75 - f, 0.22, survey.post_color.unwrap_or(beam));
             }
-            b.rod(Mat::PAINT, b.coord(d, q, 4.78), b.coord(d, x(r - 1.24), 5.92), 0.092, beam, 0.17);
+            b.rod(Mat::IRON, b.coord(d, q, 4.78), b.coord(d, x(r - 1.24), 5.92), 0.092, beam, 0.17);
             b.box_(Mat::STEEL, d, x(5.3), 6.05, 0.04, 1.53, 0.04, 0x515657);
             b.pole(Mat::LAMP, d, x(5.3), 5.28, 0.16, 0.082, 0xfff4dd);
         }
@@ -4656,7 +4656,7 @@ fn bosan_shed(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64, f: f64
                 let h = 1.31 * (1. - (j + 0.5) / 12.);
                 b.box_(Mat::BASE, d, x(4.85 + width * (j + 0.5) / 12.), 5.75 + h / 2., width / 12., h, 0.15, tile);
             }
-            b.rod(Mat::PAINT, b.coord(d, x(4.85), 5.69), b.coord(d, x(4.85), 7.01), 0.088, beam, 0.16);
+            b.rod(Mat::IRON, b.coord(d, x(4.85), 5.69), b.coord(d, x(4.85), 7.01), 0.088, beam, 0.16);
             for y in js::upto(f + 0.63, 5.75, 0.66) {
                 b.box_(Mat::STEEL, d, x(r - width / 2.), y, width, 0.015, 0.161, 0x777c76);
             }
@@ -4680,15 +4680,15 @@ fn glazed_shed(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, steel: u32, panel: u
         let glass = (i as f64 - 7.5).abs() < 3.;
         let top = [P(u, h), P(v, k)];
         b.sweep(if glass { Mat::GLASS } else { open_concrete::sheet(b, &top) }, a, z, &top, if glass { 0xdbe8ec } else { panel }, 1., 3.2);
-        b.sweep(Mat::PAINT, a, z, &[P(u - 0.029, h), P(u - 0.029, h - 0.081), P(u + 0.029, h - 0.081), P(u + 0.029, h)], steel, 1., 3.2);
+        b.sweep(Mat::IRON, a, z, &[P(u - 0.029, h), P(u - 0.029, h - 0.081), P(u + 0.029, h - 0.081), P(u + 0.029, h)], steel, 1., 3.2);
         for j in 0..=n {
             let d = a + j as f64 * pitch;
-            b.rod(Mat::PAINT, b.coord(d, u, h - 0.127), b.coord(d, v, k - 0.127), 0.086, steel, 0.14);
+            b.rod(Mat::IRON, b.coord(d, u, h - 0.127), b.coord(d, v, k - 0.127), 0.086, steel, 0.14);
         }
     }
     for j in (0..n).step_by(4) {
         for side in [-1., 1.] {
-            b.rod(Mat::PAINT, b.coord(a + j as f64 * pitch, x(8. + 3. * side), height(11.) - 0.23),
+            b.rod(Mat::IRON, b.coord(a + j as f64 * pitch, x(8. + 3. * side), height(11.) - 0.23),
                 b.coord(a + (j + 1) as f64 * pitch, x(8. - 3. * side), height(11.) - 0.23), 0.048, steel, 0.055);
         }
     }
@@ -4735,7 +4735,7 @@ fn curved_canopy(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, y: f64, rise: f64,
             b.sweep(Mat::BASE, a, z, &[P(x, h - LINING), P(x + width, next - LINING)], ceiling, 1., 3.2);
         }
         b.sweep(
-            Mat::PAINT,
+            Mat::IRON,
             a,
             z,
             &[P(x, h - 0.12), P(x + 0.071, h - 0.12), P(x + 0.071, h + 0.03), P(x, h + 0.03)],
@@ -4745,7 +4745,7 @@ fn curved_canopy(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, y: f64, rise: f64,
         );
         for d in js::upto(a, z, if glazed == Glazed::None { 6.24 } else { 3.12 }) {
             b.rod(
-                Mat::PAINT,
+                Mat::IRON,
                 b.coord(d, x, h - 0.154),
                 b.coord(d, x + width, next - 0.154),
                 0.073,
@@ -4814,7 +4814,7 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
                 b.sweep(Mat::BASE, a, z, &[P(x, y - LINING), P(xx, h - LINING)], ceiling, 1., 3.2);
             }
             b.sweep(
-                Mat::PAINT,
+                Mat::IRON,
                 a,
                 z,
                 &[
@@ -4829,13 +4829,13 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
             );
             if light && j == 1 {
                 for d in [a, z] {
-                    b.box_(Mat::PAINT, d, (x + xx) / 2., y - 0.28, slit, 0.124, 0.272, metal);
+                    b.box_(Mat::IRON, d, (x + xx) / 2., y - 0.28, slit, 0.124, 0.272, metal);
                 }
                 b.sweep(Mat::LAMP, a, z, &[P(x, y - 0.06), P(x + k * 0.153, y - 0.076)], 0xdde8df, 1., 3.2);
             }
             for i in js::through(0., n, 1.) {
                 let d = a + i * pitch;
-                b.rod(Mat::PAINT, b.coord(d, x, y - 0.11), b.coord(d, xx, h - 0.11), 0.085, frame, 0.198);
+                b.rod(Mat::IRON, b.coord(d, x, y - 0.11), b.coord(d, xx, h - 0.11), 0.085, frame, 0.198);
                 if !light {
                     b.rod(Mat::BASE, b.coord(d, x, y - 0.37), b.coord(d, xx, h - 0.37), 0.065, 0x485453, 0.147);
                     b.rod(Mat::BASE, b.coord(d, xx, h - 0.37), b.coord(d, xx, h - 0.14), 0.077, frame, 0.216);
@@ -4868,7 +4868,7 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
         }
         for i in js::through(0., n, 1.) {
             let d = a + i * pitch;
-            b.box_(Mat::PAINT, d, wall, (top - 1.21) / 2., 0.258, top + 1.23, 0.215, frame);
+            b.box_(Mat::IRON, d, wall, (top - 1.21) / 2., 0.258, top + 1.23, 0.215, frame);
             if i < n {
                 for j in js::upto(1., 4., 1.) {
                     let at = d + j * pitch / 4.;
@@ -4883,7 +4883,7 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
                 let (x, y) = shape[j - 1];
                 let (xx, h) = shape[j];
                 b.rod(
-                    Mat::PAINT,
+                    Mat::IRON,
                     b.coord(d, side(x), y - 0.085),
                     b.coord(d, side(xx), h - 0.085),
                     0.227,

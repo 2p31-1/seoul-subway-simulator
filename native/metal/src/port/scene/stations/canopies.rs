@@ -611,7 +611,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             }
             for &[q, y, _] in line[row.open.max(1)..line.len() - 1].iter().filter(|_| !row.sweep) {
                 b.sweep_with(
-                    Mat::PAINT,
+                    Mat::IRON,
                     u,
                     v,
                     &[P(s * q - 0.035, y - 0.07), P(s * q - 0.035, y - 0.17), P(s * q + 0.035, y - 0.17), P(s * q + 0.035, y - 0.07)],
@@ -625,7 +625,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             let near = Some(line[0]).filter(|p| p[0] != 0.);
             for [q, y, _] in near.into_iter().chain([last]) {
                 b.sweep_with(
-                    Mat::PAINT,
+                    Mat::IRON,
                     u,
                     v,
                     &[P(s * q - 0.05, y + 0.07), P(s * q - 0.05, y - 0.23), P(s * q + 0.05, y - 0.23), P(s * q + 0.05, y + 0.07)],
@@ -640,7 +640,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 // across once per frame.
                 let [q, y, _] = line[0];
                 b.sweep_with(
-                    Mat::PAINT,
+                    Mat::IRON,
                     u,
                     v,
                     &[P(s * q - 0.03, y + 0.05), P(s * q - 0.03, y - 0.5), P(s * q + 0.03, y - 0.5), P(s * q + 0.03, y + 0.05)],
@@ -702,17 +702,17 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 }
                 let ([u, y, _], [v, h, _]) = (line[j as usize - 1], line[j as usize]);
                 if row.rib == Rib::Tube {
-                    b.rod(Mat::PAINT, at(d, u, y - drop - 0.1), at(d, v, h - drop - 0.1), r, paint, 0.);
+                    b.rod(Mat::IRON, at(d, u, y - drop - 0.1), at(d, v, h - drop - 0.1), r, paint, 0.);
                 } else {
-                    b.rod(Mat::PAINT, at(d, u, y - drop), at(d, v, h - drop), r, paint, if row.rib == Rib::Truss { 0.1 } else { 0.24 });
+                    b.rod(Mat::IRON, at(d, u, y - drop), at(d, v, h - drop), r, paint, if row.rib == Rib::Truss { 0.1 } else { 0.24 });
                 }
                 if row.rib != Rib::Truss {
                     continue;
                 }
                 let low = |k: f64| line[k as usize][1] - drop - row.girder.unwrap_or(0.52) * js::sin(PI * (0.12 + 0.76 * k / (line.len() as f64 - 1.)));
-                b.rod(Mat::PAINT, at(d, u, low(j - 1.)), at(d, v, low(j)), 0.05, paint, 0.09);
+                b.rod(Mat::IRON, at(d, u, low(j - 1.)), at(d, v, low(j)), 0.05, paint, 0.09);
                 b.rod(
-                    Mat::PAINT,
+                    Mat::IRON,
                     at(d, if j % 2. != 0. { u } else { v }, if j % 2. != 0. { y - drop } else { h - drop }),
                     at(d, if j % 2. != 0. { v } else { u }, low(if j % 2. != 0. { j } else { j - 1. })),
                     0.032,
@@ -722,7 +722,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             }
             if row.tie && s > 0. {
                 let [q, y, _] = line[0];
-                b.rod(Mat::PAINT, at(d, -q, y - drop), at(d, q, y - drop), r, paint, 0.2);
+                b.rod(Mat::IRON, at(d, -q, y - drop), at(d, q, y - drop), r, paint, 0.2);
             }
             let stair = !row.wide && !row.sweep && js::abs(d - access) < 11.;
             let x = centre(d) + s * post;
@@ -743,9 +743,9 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                         continue;
                     }
                     let p = |t: f64| at(d + o, foot + (head - foot) * t, f + (top - f) * t);
-                    b.rod(Mat::PAINT, p(0.), p(1.), 0.35, post_color.unwrap_or(paint), 0.);
+                    b.rod(Mat::IRON, p(0.), p(1.), 0.35, post_color.unwrap_or(paint), 0.);
                     for t in [0.36, 0.68] {
-                        b.rod(Mat::PAINT, p(t - 0.004), p(t + 0.004), 0.362, 0x8d9193, 0.);
+                        b.rod(Mat::IRON, p(t - 0.004), p(t + 0.004), 0.362, 0x8d9193, 0.);
                     }
                     b.box_(Mat::BASE, d + o, centre(d + o) + s * (foot - 0.04), f + 0.3, 0.92, 0.6, 0.92, 0xb3aea6);
                 }
@@ -783,7 +783,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 b.upright(d, x, if row.twin { 0.15 } else { 0.21 }, f);
             }
             if stair {
-                b.box_(Mat::PAINT, d, x, row.h, 2. * beside + 0.38, 0.2, 0.22, paint);
+                b.box_(Mat::IRON, d, x, row.h, 2. * beside + 0.38, 0.2, 0.22, paint);
                 // At Yadang, Mangu and Yongmun square panels box in the columns
                 // beside the stairs (27756, 33098, 6001, 19369, 30605, 34070).
                 if matches!(&*st.stop.code, "K328" | "K121" | "K137") {
@@ -804,10 +804,10 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                         let casing = if banded { Some(0xe6e7e4) } else { row.casing.or(post_color) };
                         jacket(b, &st.stop.code, d, x + s * o, f, 0.3, casing.unwrap_or(0xded6c9));
                         if banded {
-                            b.pole(Mat::PAINT, d, x + s * o, f + 2.72, 0.306, 0.24, 0x2c4d70);
+                            b.pole(Mat::IRON, d, x + s * o, f + 2.72, 0.306, 0.24, 0x2c4d70);
                         }
                         if let Some(bare) = if row.cap { Some(paint) } else { row.pipes } {
-                            b.box_(Mat::PAINT, d, x + s * o, (f + 2.9 + row.h) / 2., 0.42, row.h - f - 2.9, 0.42, bare);
+                            b.box_(Mat::IRON, d, x + s * o, (f + 2.9 + row.h) / 2., 0.42, row.h - f - 2.9, 0.42, bare);
                         }
                     }
                 }
@@ -816,7 +816,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 let top = level(&line, post + o) - 0.2;
                 if top > row.h && (!row.mast || stair) {
                     b.box_(
-                        Mat::PAINT,
+                        Mat::IRON,
                         d,
                         x + s * o,
                         (row.h + top) / 2.,
@@ -828,10 +828,10 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 }
                 // Munsan and Hoegi (3172): the green shaft shows above the white casing.
                 if row.cap && !stair {
-                    b.box_(Mat::PAINT, d, x + s * o, (f + 2.9 + row.h) / 2., 0.46, row.h - f - 2.9, 0.46, paint);
+                    b.box_(Mat::IRON, d, x + s * o, (f + 2.9 + row.h) / 2., 0.46, row.h - f - 2.9, 0.46, paint);
                 }
                 if let Some(pipes) = row.pipes.filter(|_| !stair) {
-                    b.box_(Mat::PAINT, d, x + s * o, (f + 2.9 + row.h) / 2., 0.44, row.h - f - 2.9, 0.44, pipes);
+                    b.box_(Mat::IRON, d, x + s * o, (f + 2.9 + row.h) / 2., 0.44, row.h - f - 2.9, 0.44, pipes);
                 }
                 if let Some(mat) = row.mat.filter(|_| !stair) {
                     b.box_(Mat::BASE, d, x + s * o, f + 0.001, 1.25, 0.014, 1.25, mat);
@@ -841,9 +841,9 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                     // Deokso ties a red band with yellow edges below every other
                     // name strip (24723, 33363).
                     if st.stop.code == "K126" && i % 2. == 1. {
-                        b.pole(Mat::PAINT, d, x + s * o, f + 1.27, 0.376, 0.26, 0xb5422e);
+                        b.pole(Mat::IRON, d, x + s * o, f + 1.27, 0.376, 0.26, 0xb5422e);
                         for y in [1.12, 1.42] {
-                            b.pole(Mat::PAINT, d, x + s * o, f + y, 0.377, 0.045, 0xd9a24a);
+                            b.pole(Mat::IRON, d, x + s * o, f + y, 0.377, 0.045, 0xd9a24a);
                         }
                     }
                 }
@@ -855,7 +855,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             }
             if let Some(skirt) = row.skirt {
                 for &o in posts {
-                    b.pole(Mat::PAINT, d, x + s * o, f + 0.71, 0.2, 1.42, skirt);
+                    b.pole(Mat::IRON, d, x + s * o, f + 0.71, 0.2, 1.42, skirt);
                 }
             }
             if let Some(girder) = row.girder.filter(|_| !stair) {
@@ -866,34 +866,34 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                     let low = |e: f64| at(e, o, top(o) - girder);
                     let high = |e: f64| at(e, o, top(o) - 0.06);
                     if i < bays - 1. && !(cut && js::abs(d + pitch - access) < clear + 0.1) {
-                        b.rod(Mat::PAINT, low(d), low(d + pitch), 0.08, paint, 0.);
+                        b.rod(Mat::IRON, low(d), low(d + pitch), 0.08, paint, 0.);
                         for j in js::range(0., 4.) {
                             let (e, g) = (d + pitch * j / 4., d + pitch * (j + 1.) / 4.);
                             let (from, to) = if j % 2. != 0. { (low(e), high(g)) } else { (high(e), low(g)) };
-                            b.rod(Mat::PAINT, from, to, 0.05, paint, 0.);
+                            b.rod(Mat::IRON, from, to, 0.05, paint, 0.);
                         }
                         // Pipes fan out from the girder to a chord under the eaves,
                         // and cross the middle between the two girders.
                         let k = js::sign(o);
                         let edge = js::min(js::abs(far - post), js::abs(near - post)) - 0.7;
                         let eave = |e: f64| at(e, k * edge, top(k * edge) - 0.16);
-                        b.rod(Mat::PAINT, eave(d), eave(d + pitch), 0.05, paint, 0.);
+                        b.rod(Mat::IRON, eave(d), eave(d + pitch), 0.05, paint, 0.);
                         for j in [0., 1.] {
                             for end in [j, j + 1.] {
-                                b.rod(Mat::PAINT, low(d + pitch * (j + 0.5) / 2.), eave(d + pitch * end / 2.), 0.045, paint, 0.);
+                                b.rod(Mat::IRON, low(d + pitch * (j + 0.5) / 2.), eave(d + pitch * end / 2.), 0.045, paint, 0.);
                             }
                         }
                         if o > 0. {
                             let other = |e: f64| at(e, -o, top(-o) - girder);
                             for j in [0., 0.5] {
-                                b.rod(Mat::PAINT, low(d + pitch * j), other(d + pitch * (j + 0.5)), 0.045, paint, 0.);
-                                b.rod(Mat::PAINT, low(d + pitch * (j + 0.5)), other(d + pitch * j), 0.045, paint, 0.);
+                                b.rod(Mat::IRON, low(d + pitch * j), other(d + pitch * (j + 0.5)), 0.045, paint, 0.);
+                                b.rod(Mat::IRON, low(d + pitch * (j + 0.5)), other(d + pitch * j), 0.045, paint, 0.);
                             }
                         }
                     }
                     let k = js::sign(o);
                     let end = js::min(js::abs(far - post), js::abs(near - post)) - 0.4;
-                    b.rod(Mat::PAINT, at(d, o, f + 2.95), at(d, k * end, top(k * end) - 0.05), 0.085, paint, 0.);
+                    b.rod(Mat::IRON, at(d, o, f + 2.95), at(d, k * end, top(k * end) - 0.05), 0.085, paint, 0.);
                 }
             }
             if let Some(block) = row.block {
@@ -907,18 +907,18 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 let ring = |i: f64, r: f64, y: f64| b.coord(d + js::cos(i * PI / 6.) * r, x + js::sin(i * PI / 6.) * r, f + y);
                 for i in js::range(0., 12.) {
                     let foot = [ring(i, 0.39, 0.), ring(i + 1., 0.39, 0.)];
-                    b.quad(Mat::PAINT, foot[0], foot[1], ring(i + 1., 0.2, 0.36), ring(i, 0.2, 0.36), cone, 1.);
+                    b.quad(Mat::IRON, foot[0], foot[1], ring(i + 1., 0.2, 0.36), ring(i, 0.2, 0.36), cone, 1.);
                 }
             }
             if st.stop.code == "P134" {
                 // White to head height under a turquoise collar (511, 26758).
                 for &o in posts {
-                    b.pole(Mat::PAINT, d, x + s * o, f + 2.74, 0.36, 0.34, 0x4f9fa8);
-                    b.pole(Mat::PAINT, d, x + s * o, f + 1.22, 0.27, 2.44, 0xd5d8d6);
+                    b.pole(Mat::IRON, d, x + s * o, f + 2.74, 0.36, 0.34, 0x4f9fa8);
+                    b.pole(Mat::IRON, d, x + s * o, f + 1.22, 0.27, 2.44, 0xd5d8d6);
                 }
             }
             if let Some(rim) = row.rim.filter(|_| s > 0.) {
-                b.box_(Mat::PAINT, d, centre(d), line[0][1] - 0.2, 2. * line[0][0], 0.14, 0.12, rim);
+                b.box_(Mat::IRON, d, centre(d), line[0][1] - 0.2, 2. * line[0][0], 0.14, 0.12, rim);
             }
             if row.tubes && !stair {
                 // Those of Geumgok end below the roof (567, 5325, 33412).
@@ -928,8 +928,8 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 // Blue to shoulder height at Cheongpyeong.
                 for k in [-1., 1.] {
                     for t in [-1., 1.] {
-                        b.pole(Mat::PAINT, d + t * 0.42, x + k * 0.42, (f + row.h) / 2., 0.085, row.h - f, post_color.unwrap_or(paint));
-                        b.pole(Mat::PAINT, d + t * 0.42, x + k * 0.42, f + 1.05, 0.092, 2.1, 0x3a88c4);
+                        b.pole(Mat::IRON, d + t * 0.42, x + k * 0.42, (f + row.h) / 2., 0.085, row.h - f, post_color.unwrap_or(paint));
+                        b.pole(Mat::IRON, d + t * 0.42, x + k * 0.42, f + 1.05, 0.092, 2.1, 0x3a88c4);
                         // Each tube stands on its own stone (37256).
                         b.box_(Mat::BASE, d + t * 0.42, x + k * 0.42, f + 0.09, 0.44, 0.18, 0.44, 0xaaa7a0);
                     }
@@ -937,7 +937,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 for y in [2.2, 3.1] {
                     for k in [-1., 1.] {
                         b.rod(
-                            Mat::PAINT,
+                            Mat::IRON,
                             b.coord(d - 0.42, x + k * 0.42, f + y),
                             b.coord(d + 0.42, x + k * 0.42, f + y + 0.75),
                             0.04,
@@ -945,7 +945,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                             0.07,
                         );
                         b.rod(
-                            Mat::PAINT,
+                            Mat::IRON,
                             b.coord(d + k * 0.42, x - 0.42, f + y),
                             b.coord(d + k * 0.42, x + 0.42, f + y + 0.75),
                             0.04,
@@ -972,16 +972,16 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 let color = post_color.unwrap_or(paint);
                 b.box_(Mat::BASE, d, x, f + 0.17, 1.16, 0.34, 0.62, 0xb7b5b0);
                 for k in [-0.33, 0.33] {
-                    b.pole(Mat::PAINT, d, x + k, (f + 0.34 + row.h) / 2., 0.15, row.h - f - 0.34, color);
+                    b.pole(Mat::IRON, d, x + k, (f + 0.34 + row.h) / 2., 0.15, row.h - f - 0.34, color);
                 }
                 for y in js::upto(1.05, row.h - f - 0.4, 0.95) {
-                    b.box_(Mat::PAINT, d, x, f + y, 0.4, 0.2, 0.2, color);
+                    b.box_(Mat::IRON, d, x, f + y, 0.4, 0.2, 0.2, color);
                 }
             }
             if !stair && row.pair.is_none() && !row.limbs && !row.forks && !row.lattice && !row.tubes {
                 for k in [-1., 1.] {
                     b.rod(
-                        Mat::PAINT,
+                        Mat::IRON,
                         b.coord(d, x, row.h - 0.62),
                         at(d, post + k * 1.36, level(&line, post + k * 1.36) - 0.26),
                         0.065,
@@ -1008,9 +1008,9 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                         for j in js::range(0., 3.) {
                             let [u, y] = bend(j / 3.);
                             let [v, h] = bend((j + 1.) / 3.);
-                            b.rod(Mat::PAINT, at(d, post + from + out * u, y), at(d, post + from + out * v, h), 0.13, color, 0.);
+                            b.rod(Mat::IRON, at(d, post + from + out * u, y), at(d, post + from + out * v, h), 0.13, color, 0.);
                             for e in [-1., 1.] {
-                                b.rod(Mat::PAINT, at(d + e * SPREAD * u, post + from, y - sag * j / 3.), at(d + e * SPREAD * v, post + from, h - sag * (j + 1.) / 3.), 0.12, color, 0.);
+                                b.rod(Mat::IRON, at(d + e * SPREAD * u, post + from, y - sag * j / 3.), at(d + e * SPREAD * v, post + from, h - sag * (j + 1.) / 3.), 0.12, color, 0.);
                             }
                         }
                         continue;
@@ -1018,11 +1018,11 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                     // Ungilsan: the struts start from twin columns tied by a beam.
                     let twin = k * row.pair.unwrap_or(0.);
                     if twin > 0. {
-                        b.box_(Mat::PAINT, d, x, foot + 0.3, 2. * twin + 0.5, 0.22, 0.26, color);
+                        b.box_(Mat::IRON, d, x, foot + 0.3, 2. * twin + 0.5, 0.22, 0.26, color);
                     }
-                    b.rod(Mat::PAINT, at(d, post + twin, foot), at(d, q, level(&line, q) - 0.3), 0.13, color, 0.);
+                    b.rod(Mat::IRON, at(d, post + twin, foot), at(d, q, level(&line, q) - 0.3), 0.13, color, 0.);
                     b.rod(
-                        Mat::PAINT,
+                        Mat::IRON,
                         at(d, post + twin + (k * reach - twin) * 0.5, foot + (level(&line, q) - 0.3 - foot) * 0.5),
                         at(d, post + k * reach * 0.42, level(&line, post + k * reach * 0.42) - 0.3),
                         0.08,
@@ -1039,7 +1039,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 let ways: &[f64] = if beyond.is_some() { &[] } else { &[-1., 1.] };
                 for &k in ways {
                     b.rod(
-                        Mat::PAINT,
+                        Mat::IRON,
                         at(d, far - 0.2, f + 1.5),
                         at(d + k * 2.35, far + 0.45, level(&line, far + 0.45) - 0.45),
                         0.085,
@@ -1048,12 +1048,12 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                     );
                 }
                 if beyond.is_none() {
-                    b.rod(Mat::PAINT, at(d, far - 0.2, f), at(d, far - 0.2, f + 1.55), 0.12, paint, 0.);
+                    b.rod(Mat::IRON, at(d, far - 0.2, f), at(d, far - 0.2, f + 1.55), 0.12, paint, 0.);
                 }
                 if !stair {
                     for k in [-1., 1.] {
                         b.rod(
-                            Mat::PAINT,
+                            Mat::IRON,
                             b.coord(d, x, f + 3.2),
                             at(d, post + k * 1.75, level(&line, post + k * 1.75) - 0.55),
                             0.12,
@@ -1071,10 +1071,10 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 let n = 7.;
                 for j in js::range(0., n) {
                     let p = |k: f64| at(d, from + (end - from) * k / n, 4.55 + 1.85 * js::sin(PI * (0.1 + 0.8 * k / n)));
-                    b.rod(Mat::PAINT, p(j), p(j + 1.), 0.075, paint, 0.);
+                    b.rod(Mat::IRON, p(j), p(j + 1.), 0.075, paint, 0.);
                 }
-                b.rod(Mat::PAINT, at(d, end, -0.45), at(d, end, 6.75), 0.1, paint, 0.);
-                b.rod(Mat::PAINT, at(d, far + 0.1, 6.05), at(d, end + 0.3, 6.75), 0.055, paint, 0.);
+                b.rod(Mat::IRON, at(d, end, -0.45), at(d, end, 6.75), 0.1, paint, 0.);
+                b.rod(Mat::IRON, at(d, far + 0.1, 6.05), at(d, end + 0.3, 6.75), 0.055, paint, 0.);
             }
         }
         for &[u, v] in spans.iter().filter(|_| row.mast) {
@@ -1082,11 +1082,11 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             let n = js::ceil((v - u) / 2.1);
             for y in [0.42, 0.78, 1.12] {
                 let rail = [P(s * q - 0.022, f + y), P(s * q, f + y + 0.044), P(s * q + 0.022, f + y)];
-                b.sweep_with(Mat::PAINT, u, v, &rail, 0x35568a, 1., 3.2, Sweep { shift: Some(&centre), ..Sweep::default() });
+                b.sweep_with(Mat::IRON, u, v, &rail, 0x35568a, 1., 3.2, Sweep { shift: Some(&centre), ..Sweep::default() });
             }
             for j in js::range_to(0., n) {
                 let d = u + (v - u) * j / n;
-                b.box_(Mat::PAINT, d, centre(d) + s * q, f + 0.56, 0.045, 1.12, 0.045, 0x35568a);
+                b.box_(Mat::IRON, d, centre(d) + s * q, f + 0.56, 0.045, 1.12, 0.045, 0x35568a);
             }
         }
         if let Some(color) = row.screen {

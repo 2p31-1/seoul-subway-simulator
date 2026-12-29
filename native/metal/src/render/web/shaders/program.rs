@@ -593,6 +593,22 @@ mod tests {
         assert!(!has(&p));
     }
 
+    /// 줄눈의 때는 무늬가 있을 때만, 부재 끝의 녹은 크기를 아는 재질에서만 셈한다. 화질 낮음에서는 모두 빠진다.
+    #[test]
+    fn grime_goes_only_where_its_parts_are_known() {
+        let plain = LIBRARY.library["MeshStandardMaterial"].clone();
+        let moulded = patched("MeshStandardMaterial", "built-surface-v1").unwrap();
+        let mapped = Params { maps: vec![("map".into(), 0)], ..standard() };
+        let boxes = Params { instancing: true, instance_color: true, ..standard() };
+        for (p, source) in [(&standard(), &plain), (&mapped, &plain), (&boxes, &moulded)] {
+            let has = |p: &Params| build(p, source).blocks.iter().any(|b| b.slots.contains_key("groundGrime"));
+            assert!(has(p) && !has(&p.clone().without_shadows()));
+        }
+        // 무늬를 스스로 읽는 재질도 옮겨진다.
+        let own = patched("MeshStandardMaterial", "Street paving").unwrap();
+        build(&Params { colors: true, ..mapped }, &own);
+    }
+
     #[test]
     fn standard_variants_translate() {
         let source = &LIBRARY.library["MeshStandardMaterial"];

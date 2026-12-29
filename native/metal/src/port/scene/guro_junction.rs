@@ -1082,7 +1082,7 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
             // Towards Gasan the spans are grey concrete boxes on round piers (#54176,
             // #54177, #54178). Green girders cross the stream only (#54179).
             let concrete = t > 860. || id >= 100.;
-            let (key, girder, flange) = if concrete { (Mat::CEMENT, 0xa3a099, 0x96938c) } else { (Mat::PAINT, STEEL, EDGE) };
+            let (key, girder, flange) = if concrete { (Mat::CEMENT, 0xa3a099, 0x96938c) } else { (Mat::IRON, STEEL, EDGE) };
             // The deck ends short of the trains on a lower road close by, and so does the bed of a
             // road that has come down to the ground but still lies higher than the mains beside it.
             // The other road closes in along the five metres, so both ends count, with the

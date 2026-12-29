@@ -31,21 +31,21 @@ pub fn daeyami_roof(b: &Batch, a: f64, z: f64, x: f64, reach: f64, y: f64, sheet
         b.sweep(open_concrete::sheet(b, &skin), a, z, &skin, 0x858c8c, 1., 3.2);
         b.sweep(platform_finish::ROOF_DECK, a, z, &line(0.), sheet, 0.8, 3.2);
         let (edge, top) = (x + s * reach, y + RISE);
-        b.sweep(Mat::PAINT, a, z, &[P(edge, top - 0.1), P(edge, top + 0.24), P(edge - s * 0.07, top + 0.24)], fascia, 1., 3.2);
+        b.sweep(Mat::IRON, a, z, &[P(edge, top - 0.1), P(edge, top + 0.24), P(edge - s * 0.07, top + 0.24)], fascia, 1., 3.2);
         for t in [0.3, 0.62, 0.94] {
             let (q, h) = (x + s * reach * t, y + lift(t));
-            b.sweep(Mat::PAINT, a, z, &[P(q - 0.05, h), P(q - 0.05, h - 0.12), P(q + 0.05, h - 0.12), P(q + 0.05, h)], steel, 1., 3.2);
+            b.sweep(Mat::IRON, a, z, &[P(q - 0.05, h), P(q - 0.05, h - 0.12), P(q + 0.05, h - 0.12), P(q + 0.05, h)], steel, 1., 3.2);
         }
     }
     let girder = [P(x - 0.16, y + 0.1), P(x - 0.16, y - 0.24), P(x + 0.16, y - 0.24), P(x + 0.16, y + 0.1)];
-    b.sweep(Mat::PAINT, a, z, &girder, steel, 1., 3.2);
+    b.sweep(Mat::IRON, a, z, &girder, steel, 1., 3.2);
 }
 /// The pair of ribs at `d`.
 pub fn daeyami_ribs(b: &Batch, d: f64, x: f64, reach: f64, y: f64, steel: u32) {
     for s in [-1., 1.] {
         for i in js::range(0., PARTS) {
             let (t, u) = (i / PARTS, (i + 1.) / PARTS);
-            cross_beam(b, Mat::PAINT, d, x + s * reach * t, y + lift(t) - 0.16, x + s * reach * u, y + lift(u) - 0.16, 0.14, 0.24, steel);
+            cross_beam(b, Mat::IRON, d, x + s * reach * t, y + lift(t) - 0.16, x + s * reach * u, y + lift(u) - 0.16, 0.14, 0.24, steel);
         }
     }
 }

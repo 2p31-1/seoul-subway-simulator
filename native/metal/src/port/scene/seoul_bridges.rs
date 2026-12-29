@@ -178,7 +178,7 @@ pub fn seoul_bridge(b: Batch, start: f64, end: f64) -> Model {
     let edge = gap_at(c, (start + end) / 2.);
     let middle = edge / 2.;
     let beam = |a: f64, x: f64, y: f64, z: f64, u: f64, v: f64, w: f64, h: f64, color: u32| {
-        b.rod(Mat::PAINT, b.coord(a, x, y), b.coord(z, u, v), h / 2., color, w);
+        b.rod(Mat::IRON, b.coord(a, x, y), b.coord(z, u, v), h / 2., color, w);
     };
     // A tangent box per panel opens a wedge at every outside corner of a
     // curve. Shared cross-sections keep the underside and parapets closed,
@@ -206,7 +206,7 @@ pub fn seoul_bridge(b: Batch, start: f64, end: f64) -> Model {
     let y = 0.66;
     for side in [-1., 1.] {
         let x = middle + side * (middle + 2.93);
-        member(Mat::PAINT, x, -0.7, 0.33, 1.95, blue);
+        member(Mat::IRON, x, -0.7, 0.33, 1.95, blue);
         member(Mat::STEEL, x, 0.32, 0.46, 0.1, 0x727e7d);
         if roadway {
             let centre = x + side * lateral;
@@ -225,7 +225,7 @@ pub fn seoul_bridge(b: Batch, start: f64, end: f64) -> Model {
                 // (Commons "Dongho Bridge, Seoul (14864091874).jpg" and
                 // "Donghodaegyo 1.jpg").
                 member(Mat::CEMENT, centre - side * (width / 2. - 0.2), y + 0.37, 0.36, 0.86, 0xc0bfb5);
-                member(Mat::PAINT, centre + side * width / 2., y - 0.95, 0.26, 1.43, blue);
+                member(Mat::IRON, centre + side * width / 2., y - 0.95, 0.26, 1.43, blue);
                 member(strip, centre + side * (width / 2. + 0.15), y - 0.63, 0.086, 0.33, tone(strip, 0x497dff, 0x335abb));
             }
             if cycle {
@@ -293,7 +293,7 @@ pub fn seoul_bridge(b: Batch, start: f64, end: f64) -> Model {
         // from the river banks (Commons "동호대교 20180823 155644.jpg" and
         // "압구정동 동호대교 밑 20190728 122623.jpg"). Depth is an estimate.
         for x in [0., edge] {
-            member(Mat::PAINT, x, -2.31, 0.52, 1.2, 0x8c4232);
+            member(Mat::IRON, x, -2.31, 0.52, 1.2, 0x8c4232);
         }
         let extension = at(21.9);
         let mut places = vec![extension];
@@ -325,7 +325,7 @@ pub fn seoul_bridge(b: Batch, start: f64, end: f64) -> Model {
         for side in [-1., 1.] {
             let x = middle + side * (middle + 2.93);
             for n in [-1., 0., 1.] {
-                b.box_(Mat::PAINT, d + panel * n / 3., x, -0.68, 0.53, 1.9, 0.093, 0x5b7170);
+                b.box_(Mat::IRON, d + panel * n / 3., x, -0.68, 0.53, 1.9, 0.093, 0x5b7170);
             }
             if arch {
                 let n = (i - arch_start) % 16.;
@@ -333,8 +333,8 @@ pub fn seoul_bridge(b: Batch, start: f64, end: f64) -> Model {
                 beam(a, x, height(n), z, x, height(n + 1.), 0.74, 0.9, blue);
                 beam(a, x, height(n) + 0.44, z, x, height(n + 1.) + 0.44, 0.84, 0.07, 0x6badca);
                 if n != 0. {
-                    b.box_(Mat::PAINT, a, x, height(n) / 2., 0.18, height(n), 0.21, blue);
-                    b.box_(Mat::PAINT, a, x, 0.72, 0.45, 0.64, 0.39, 0x386c8a);
+                    b.box_(Mat::IRON, a, x, height(n) / 2., 0.18, height(n), 0.21, blue);
+                    b.box_(Mat::IRON, a, x, 0.72, 0.45, 0.64, 0.39, 0x386c8a);
                 }
                 if n >= 4. && n <= 12. {
                     beam(a, x, height(n), a, middle, height(n), 0.38, 0.4, blue);
@@ -476,15 +476,15 @@ fn han_bridge(b: Batch, h: &HanCrossing) -> Model {
             }
             // Both faces of the final span need a floor beam and end portal.
             if !joined || i == 0 {
-                b.box_(Mat::PAINT, a, mid, -1.13, width, 0.98, 0.44, paint);
+                b.box_(Mat::IRON, a, mid, -1.13, width, 0.98, 0.44, paint);
             }
             if truss {
-                b.box_(Mat::PAINT, a, x, height, half * 2., 0.39, 0.38, paint);
+                b.box_(Mat::IRON, a, x, height, half * 2., 0.39, 0.38, paint);
             }
             if truss && pier && !single {
                 // Deep transverse portal at the ends of the double-track spans.
-                b.box_(Mat::PAINT, a, x, height - 0.24, half * 2., 1.33, 0.54, paint);
-                b.box_(Mat::PAINT, a, x, height - 0.89, half * 2., 0.1, 0.78, dark);
+                b.box_(Mat::IRON, a, x, height - 0.24, half * 2., 1.33, 0.54, paint);
+                b.box_(Mat::IRON, a, x, height - 0.89, half * 2., 0.1, 0.78, dark);
                 for r in -4..=4 {
                     detail(a, x + r as f64 * 1.04, height - 0.24, 0.082, 1.27, 0.64, dark);
                 }
@@ -494,7 +494,7 @@ fn han_bridge(b: Batch, h: &HanCrossing) -> Model {
                     let edge = x + side * half;
                     b.box_(Mat::STEEL, a, edge - side * if joined { 1.72 } else { 0.35 }, -1.73, 0.83, 0.34, 1.08, dark);
                     if truss && (single || terminal) {
-                        b.box_(Mat::PAINT, a, edge, height / 2., 0.4, height, 0.42, paint);
+                        b.box_(Mat::IRON, a, edge, height / 2., 0.4, height, 0.42, paint);
                     }
                 }
             }
@@ -515,7 +515,7 @@ fn han_bridge(b: Batch, h: &HanCrossing) -> Model {
                 let mut m = *Matrix4::new().make_basis(across, *Vector3::default().cross_vectors(axis, across), axis);
                 let at = *start.lerp(end, 0.5);
                 m.scale(v3(w, height, length + 0.032)).set_position(at.x, at.y, at.z);
-                b.add(section, Mat::PAINT, &m, col);
+                b.add(section, Mat::IRON, &m, col);
             };
             let beam = |x: f64, y: f64, u: f64, v: f64, w: f64, h: f64, col: u32| beam_of(x, y, u, v, w, h, col, steel_section);
             // Longitudinal plate girders and floor beams support all six tracks.
@@ -555,13 +555,13 @@ fn han_bridge(b: Batch, h: &HanCrossing) -> Model {
                 beam_of(left, height + 0.25, right, height + 0.25, 0.68, 0.06, dark, trim);
                 if single {
                     let apex = b.coord((a + z) / 2., (left + right) / 2., height);
-                    b.rod(Mat::PAINT, here.coord(left, 0.24), apex, 0.2, paint, 0.38);
-                    b.rod(Mat::PAINT, apex, next.coord(right, 0.24), 0.2, paint, 0.38);
+                    b.rod(Mat::IRON, here.coord(left, 0.24), apex, 0.2, paint, 0.38);
+                    b.rod(Mat::IRON, apex, next.coord(right, 0.24), 0.2, paint, 0.38);
                 } else {
                     beam(left, 0.24, right, height, 0.38, 0.41, paint);
                     beam(left, height, right, 0.24, 0.24, 0.26, paint);
-                    b.box_(Mat::PAINT, a, left, height * 0.5, 0.37, height, 0.35, paint);
-                    b.rod(Mat::PAINT, here.coord(left, height - 1.6), here.coord(left - s * 1.64, height), 0.115, paint, 0.26);
+                    b.box_(Mat::IRON, a, left, height * 0.5, 0.37, height, 0.35, paint);
+                    b.rod(Mat::IRON, here.coord(left, height - 1.6), here.coord(left - s * 1.64, height), 0.115, paint, 0.26);
                 }
                 beam(left, height, u - s * half, height, 0.13, 0.16, dark);
                 for level in [0.35, height] {

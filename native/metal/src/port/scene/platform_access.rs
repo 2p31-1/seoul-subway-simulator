@@ -393,7 +393,7 @@ fn tread(call: &BoxCall, least: f64) -> Option<Tread> {
     if turned || w < least || w > 5.6 || h < 0.065 || l < 0.21 || l > 1.55 {
         return None;
     }
-    let solid = [Mat::GRANITE, Mat::CEMENT, Mat::BASE, Mat::STEEL, Mat::PAINT, Mat::TILE, Mat::RUBBER, Mat::LIGHT].contains(&key);
+    let solid = [Mat::GRANITE, Mat::CEMENT, Mat::BASE, Mat::STEEL, Mat::PAINT, Mat::PIER, Mat::IRON, Mat::TILE, Mat::RUBBER, Mat::LIGHT].contains(&key);
     solid.then_some(Tread { d, x, y: y + h / 2., w, l })
 }
 /// The exits of a station that was built on another course.
