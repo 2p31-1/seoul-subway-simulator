@@ -419,7 +419,10 @@ impl Shoulder {
                 let roads = crate::scene::guil::gyeongin_axes(c, d);
                 let level = |x: f64| roads.and_then(|r| r.into_iter().filter(|q| (q.x - x).abs() < 0.2).map(|q| q.y).min_by(|p, q| p.abs().total_cmp(&q.abs()))).unwrap_or(0.);
                 let height = level(axis(d));
-                for x in rails(c, d) {
+                // 남영 북쪽에서 본선을 건너는 배경 선로. 본선의 어깨가 그 침목을 덮지 않는다. 0.3 m 안은 지도가 어긋난 같은 선로다.
+                let across = crate::seoul::map::l1::roads_across_the_mains(c, d).into_iter();
+                let across = across.filter(|x| (0.3..BESIDE_TIES[1]).contains(&(ground(*x) - own).abs()));
+                for x in rails(c, d).into_iter().chain(across) {
                     let gap = ground(x) - own;
                     if gap.abs() > 0.05 && (level(x) - height).abs() < 1. {
                         let side = (gap > 0.) as usize;

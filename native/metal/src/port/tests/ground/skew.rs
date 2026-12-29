@@ -252,6 +252,81 @@ fn no_rail_ends_between_the_sleepers_north_of_namyeong() {
     assert!(found.is_empty(), "{}곳", found.len());
 }
 
+/// 남영 북쪽의 X자 건넘선은 두 갈래의 레일이 모두 보이는 침목에 놓인다. 본선과 배경 선로의 자갈이 두 본선 사이를 메우며 그 침목을
+/// 묻어, 레일이 자갈 위에 놓인 것처럼 보였다. 본선이 배경 선로로 바뀌는 z 1,875 m의 양쪽을 다 본다.
+#[test]
+fn the_scissors_north_of_namyeong_rest_on_ties_above_the_ballast() {
+    use seoul_port::material::mat;
+    use seoul_port::scene::geometry::Batch;
+    use std::collections::HashSet;
+    /// 건넘선 두 갈래의 마디(지도의 z, x). 그린 자리와 0.1 m 안에서 같다.
+    const ROADS: [[[f64; 2]; 6]; 2] = [
+        [[1839., -603.6], [1853.1, -604.2], [1867.2, -604.8], [1881.4, -605.4], [1898.8, -606.1], [1916.3, -606.8]],
+        [[1839.3, -608.1], [1853.3, -607.2], [1867.3, -606.3], [1881.4, -605.4], [1898.8, -604.2], [1916.3, -603.1]],
+    ];
+    /// 침목 두 칸. 이만큼 가는 동안 레일 밑에 보이는 침목이 하나는 있어야 한다.
+    const TWO: f64 = 1.25;
+    const BY: f64 = 0.1;
+    let kit = Surfaces::open();
+    let (mut seen, mut bad) = (0, vec![]);
+    let locals = [1., -1.].map(|dir| line_one_train("일반", dir));
+    let all = seoul_expresses().into_iter().map(|c| ("서울 급행", c)).chain(locals.into_iter().map(|c| ("완행", c)));
+    for (name, c) in all {
+        let ground = super::land_of(&c);
+        let inside = |d: f64| {
+            let p = c.frame(d);
+            (1844. ..1912.).contains(&p.z) && p.x.abs() < 1000. && !c.tunnel(d)
+        };
+        let at: Vec<f64> = (0..(c.length / BY) as usize).map(|i| i as f64 * BY + 0.03).filter(|d| inside(*d)).collect();
+        let (from, to) = (at[0], at[at.len() - 1]);
+        let sections = (from / SECTION) as usize..=(to / SECTION) as usize;
+        let mut models: Vec<_> = sections.map(|i| track_section(&c, &kit, i as f64 * SECTION, (i + 1) as f64 * SECTION).model).collect();
+        let cells: HashSet<_> = at.iter().flat_map(|d| {
+            let p = c.frame(*d);
+            [-30., 30.].map(|x| (((p.x + x) / 250.).floor() as i32, (p.z / 250.).floor() as i32))
+        }).collect();
+        for cell in cells {
+            let b = Batch::new(&ground.course, &kit, "");
+            ground.sidetracks(&b, cell);
+            models.push(b.finish());
+        }
+        let parts: Vec<Stretch> = models.iter().map(|m| Stretch::new(m, &c, from, to)).collect();
+        let top = |d: f64, x: f64, wanted: &dyn Fn(Mat) -> bool| {
+            let cuts = parts.iter().flat_map(|p| p.across(d, wanted)).filter(|[p, q]| p[0] < x && x < q[0]);
+            cuts.map(|[p, q]| p[1] + (q[1] - p[1]) * (x - p[0]) / (q[0] - p[0])).filter(|y| y.abs() < 0.5).fold(f64::NEG_INFINITY, f64::max)
+        };
+        // 단면 `d`에서 갈래가 지나는 옆 자리.
+        let across = |road: &[[f64; 2]; 6], d: f64| {
+            let p = c.frame(d);
+            let local = |[z, x]: [f64; 2]| [(x - p.x) * p.dx + (z - p.z) * p.dz, (z - p.z) * p.dx - (x - p.x) * p.dz];
+            road.windows(2).find_map(|w| {
+                let ([u, a], [v, b]) = (local(w[0]), local(w[1]));
+                (u * v <= 0. && u != v).then(|| p.flat(a + (b - a) * u / (u - v)) * c.layout_sign(d))
+            })
+        };
+        for (which, road) in ROADS.iter().enumerate() {
+            for rail in [-0.751, 0.751] {
+                for span in at.chunks_exact((TWO / BY).round() as usize) {
+                    seen += 1;
+                    let over = |d: &f64| {
+                        let x = across(road, *d)? + rail;
+                        let stone = top(*d, x, &|m| [mat("track-ballast"), mat("yard-ballast"), mat("ballast")].contains(&m));
+                        Some(top(*d, x, &|m| m == Mat::SLEEPER) - stone)
+                    };
+                    let best = span.iter().filter_map(over).fold(f64::NEG_INFINITY, f64::max);
+                    if best <= 0. {
+                        let p = c.frame(span[0]);
+                        bad.push(format!("{name} {:+}: 갈래 {which}, 레일 {rail:+}, z {:.1}: 침목이 자갈보다 {:.1} mm", c.dir, p.z, best * 1000.));
+                    }
+                }
+            }
+        }
+    }
+    println!("견준 자리 {seen}, 침목이 보이지 않는 자리 {}", bad.len());
+    assert!(seen > 600, "{seen}");
+    assert!(bad.is_empty(), "{}곳\n{}", bad.len(), bad.join("\n"));
+}
+
 /// 토막이 이어지는 자리에서 앞 토막의 레일과 뒤 토막의 레일이 옆이나 위로 어긋난 자리와, 맞은편에 레일이 없는 자리의 수.
 /// 두 토막의 레일을 이음까지 곧게 늘려 견준다. 레일의 면은 짓는 선로에 직각으로 끝나, 이음에서 바로 재면 비어 있다.
 fn joints(name: &str, c: &Arc<Course>, kit: &Arc<Surfaces>, want: impl Fn(f64) -> bool) -> (usize, usize, Vec<String>) {
