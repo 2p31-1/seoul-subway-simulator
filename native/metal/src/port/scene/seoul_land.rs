@@ -418,6 +418,9 @@ impl Heights {
         // cut before and behind it, down to a river say, would strip the walls.
         // 인천 2호선의 어귀는 옹벽이 100 m 남짓에 걸쳐 낮아지므로 낮은 벽의 뒤도 지킨다.
         let guarded = if slab_line(c) { SILL } else { 3. };
+        // 어귀 앞 옹벽의 단면은 굴 위의 점을 낮추지 않는다. 낮추면 64 m 격자에서 어귀 바로 앞의 벽 뒤까지 함께 꺼진다(온양온천에서
+        // 신창 쪽 3,142 m에서 6 m). 벽이 막 시작하는 곳은 단면의 간격보다 짧을 수 있어 앞뒤 단면도 본다. 트인 줄에는 벽이 없다.
+        let before_mouth = |d: f64| !WEB_LOOK && own_sides(c, d) != Some(Sides::Open) && [-24., 0., 24.].iter().any(|e| walled(d + e));
         let mut nearest: HashMap<(i32, i32), (f64, f64)> = HashMap::new();
         for d in upto(start, to, 24.).filter(|d| *d >= from) {
             if c.closed_circuit() && (d < 0. || d > c.length) || c.tunnel(d) && !walled(d) || past_bay(c, d) {
@@ -516,7 +519,7 @@ impl Heights {
                     } else if !yard_range.contains_key(&k) {
                         let own = nearest.get(&k).map_or(d, |n| n.1);
                         if (own - d).abs() >= (if walled(d) { 48. } else { 1. })
-                            && !c.tunnel(own)
+                            && (!c.tunnel(own) || before_mouth(d))
                             && walled(own)
                             && cut_rise(c, own) > guarded
                         {
@@ -616,6 +619,9 @@ impl Heights {
     fn clear_mouths(&mut self, c: &Course) {
         const FRONT: f64 = 160.;
         const BELOW: f64 = 1.5;
+        /// 이보다 높은 옹벽의 뒤에서, 바깥 선로에서 이만큼 떨어진 땅은 갓돌보다 높지 않다. 벽의 바깥 면은 3.02 m다.
+        const TALL: f64 = 3.;
+        const BEHIND: f64 = 4.5;
         if c.closed_circuit() {
             return;
         }
@@ -627,6 +633,22 @@ impl Heights {
                 // 옹벽의 안쪽 면은 바깥 선로에서 2.64 m다. 그 뒤의 땅은 벽에 가린다. 인천 2호선은 굽은
                 // 어귀가 많아, 32 m 칸으로 비운 자리가 벽에 조금 못 미쳐도 열차 자리만 비었으면 된다.
                 let reach = if cut_rise(c, d) <= SILL { 3. } else if slab_line(c) { 2. } else { 2.6 };
+                // 굴 위에 남긴 언덕의 비탈이 어귀 앞의 벽을 넘지 않게 한다.
+                let plain = !WEB_LOOK && own_sides(c, d).is_none() && walled_cut(c, d).is_none() && stone_cut(c, d).is_none() && !arex_west_at(c, d);
+                if plain && cut_rise(c, d) > TALL {
+                    let at = |x: f64| {
+                        let q = c.place(d, x * c.layout_sign(d), 0.);
+                        [q.x, q.z]
+                    };
+                    let [x, z] = at((left + right) / 2.);
+                    if self.left_out(x, z) == Some(f64::INFINITY) {
+                        for [x, z] in [left - BEHIND, right + BEHIND].map(at) {
+                            if self.left_out(x, z).is_none() {
+                                spots.push([x, z, c.frame(d).y + cut_rise(c, d)]);
+                            }
+                        }
+                    }
+                }
                 for k in 0..=4 {
                     let across = |reach: f64| {
                         let q = c.place(d, mix(left - reach, right + reach, f64::from(k) / 4.) * c.layout_sign(d), 0.);
