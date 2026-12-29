@@ -1211,7 +1211,7 @@ const CROSSOVERS: [(&str, Pair, [usize; 2]); 6] = [
 /// 하행에 붙는 것은 대피선의 끝이라 `turnouts`에 이미 있다.
 /// 뒤의 둘은 시저스의 바깥이다. -464 m에서 하행 쪽 대피선(624334424)이 상행과 함께 쓰던 624334410을 떠나 하행으로 가고, +218 m에서
 /// 두 대피선(624255510, 624255509)이 624255508로 모인다. 앱의 두 선로는 레일이 붙은 채로 +227 m까지 온다. 하행 쪽이 더 곧다.
-const SCISSORS: [(f64, f64, [usize; 2]); 5] =
+const CHEONAN_FORKS: [(f64, f64, [usize; 2]); 5] =
     [(-452., 1., [4, 3]), (-374., -1., [5, 3]), (271., 1., [3, 4]), (-461., -1., [3, 4]), (230., -1., [4, 5])];
 /// 그 시저스에서 두 다리가 평면으로 엇갈리는 자리와 두 선로.
 const DIAMONDS: [(f64, [usize; 2]); 2] = [(-408., [CROSSOVER + 4, 3]), (311., [CROSSOVER + 5, 4])];
@@ -1305,7 +1305,7 @@ pub fn crossing_toes(c: &Course) -> Vec<(f64, f64, [usize; 2])> {
         let [from, to] = CROSSOVERS[i].2;
         out.extend([(first[0], 1., [from, CROSSOVER + i]), (last[0], -1., [to, CROSSOVER + i])]);
     }
-    out.extend(scissors_station(c).into_iter().flat_map(|st| SCISSORS.map(|(t, way, roads)| (st.d + t, way, roads))));
+    out.extend(scissors_station(c).into_iter().flat_map(|st| CHEONAN_FORKS.map(|(t, way, roads)| (st.d + t, way, roads))));
     out
 }
 /// 천안의 시저스에서 두 선로가 평면으로 엇갈리는 자리와 그 번호.
