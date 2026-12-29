@@ -5,6 +5,7 @@
 //! railways, the road grades are solved on that, and `Ground` is the surface
 //! that is drawn, carved by the roads. What other modules know about a line
 //! comes in through `Rails`.
+use super::airport_beside::{self, Bank, airport};
 use super::arex_west::arex_west_at;
 use super::asan_viaduct;
 use super::bridges::{Span, spans};
@@ -1353,6 +1354,11 @@ pub fn rail_pier_clear(roads: &RoadNetwork, yards: &Yards, x: f64, z: f64, radiu
         }) && yards.get(&cell).is_none_or(|rows| rows.iter().all(|row| clear(*row, 4.)))
     })
 }
+/// 검암의 독정 쪽에서 인천2호선 고가의 밑을 지나는 공항철도의 네 선로인가. 지도(OSM)에서 고가는 layer 2의 다리이고 이 선로들은
+/// 땅 위에 있다. 고가의 건축한계에 드는 칸을 숨기면 네 선로가 고가 밑에서만 끊긴다. 이 상자에 다른 선로는 없다.
+fn under_geomam(c: &Course, x: f64, z: f64) -> bool {
+    !WEB_LOOK && c.line.code == "Kb" && (-26800. ..-26715.).contains(&x) && (-385. ..-330.).contains(&z)
+}
 /// `plantingClear`. The road renderer indexes only resident tiles. Check
 /// the source segments here so even distant crowns and the first tile
 /// loaded obey the same mask. roads.py splits at 48 m, with a maximum 34 m
@@ -1513,6 +1519,8 @@ pub struct SeoulLand {
     bores: Vec<super::underpass::Bore>,
     /// 부본선에 붙은 조각이 동강인지. 한 번 본 것을 적어 둔다.
     stubs: Mutex<HashMap<[u64; 4], bool>>,
+    /// 검암에서 인천2호선 밑을 지나는 공항철도의 둑.
+    airport_bank: OnceLock<Option<Bank>>,
     /// 지도의 조각을 놓은 모습(`laid`). `LAID`개까지만 적어 둔다.
     pieces: Mutex<HashMap<[u64; 4], Result<SideTrack, &'static str>>>,
     /// 칸마다 깔린 보도.
@@ -1604,6 +1612,7 @@ impl SeoulLand {
             dug: HashMap::new(),
             bores: vec![],
             stubs: Mutex::default(),
+            airport_bank: OnceLock::new(),
             pieces: Mutex::default(),
             walks: WalkMap::default(),
         };
@@ -1686,6 +1695,11 @@ impl SeoulLand {
         for row in along(course) {
             self.attach_roads(&row.course);
             self.attach_one(&row.course);
+        }
+        // 위를 건너는 노선의 기둥도 이 땅에 서고, 이 땅의 길과 선로를 비킨다.
+        for o in super::crossing_line::courses(course) {
+            self.attach_roads(o);
+            self.attach_one(o);
         }
         // 그 밖의 옆 노선은 철망만 그린다(between_lines.rs). 철망은 이 땅의 길과 옆 선로를 비킨다.
         for o in lines_beside(course) {
@@ -1939,7 +1953,8 @@ impl SeoulLand {
         // both sides of Geumjeong.
         let other = daebang_rail(c, cx, cz).or_else(|| super::geumjeong::gyeongbu_rail(c, cx, cz).map(|(rail, _)| rail));
         // 이 장면의 선로 자신도 지도에 있다. 그것을 위로 지나는 선로로 보면 제 머리 위에 한 번 더 그려진다.
-        let apart = other.is_some_and(|rail| (self.envelope.adjacent(cx, cz).height - rail).abs() > 5.5) && !self.envelope.traces(row);
+        let beneath = || under_geomam(c, cx, cz).then(|| self.formation(cx, cz) + RAIL_TOP);
+        let apart = other.or_else(beneath).is_some_and(|rail| (self.envelope.adjacent(cx, cz).height - rail).abs() > 5.5) && !self.envelope.traces(row);
         // The Gyeongbu Line runs on over the bore of the Seodongtan branch.
         let over = crossed(c, cx, cz);
         if length < 0.4 {
@@ -1965,7 +1980,7 @@ impl SeoulLand {
         if self.on_junction(cx, (y + h) / 2. + 0.593, cz, false) {
             return Err("용산 갈림");
         }
-        let [x, z, u, v] = if first { onto_refuge_road(c, row) } else { row };
+        let [x, z, u, v] = if first { onto_refuge_road(c, row) } else { airport_beside::onto_road(c, &self.data.yards, row) };
         Ok(SideTrack { x, z, u, v, y, h })
     }
     /// 지도에는 이어지는 측선이 한 점에서 끊긴 까닭: 그 점에 닿는 조각을 저마다 숨긴 까닭과, 본선에
@@ -2099,8 +2114,24 @@ impl SeoulLand {
         let SideTrack { y, h, .. } = self.side_track(*row)?;
         Some(y + (h - y) * t + 0.593)
     }
+    fn airport_bank(&self) -> Option<&Bank> {
+        airport(&self.course)?;
+        let bank = self.airport_bank.get_or_init(|| {
+            let tracks: Vec<SideTrack> = Bank::cells().flat_map(|cell| self.background_tracks(cell)).collect();
+            Bank::new(&self.course, &tracks, &|x, z| self.surface.ground(x, z), &|x, z, level| self.open_to_bank(x, z, level))
+        });
+        bank.as_ref()
+    }
+    /// 배경 선로의 받침이 서는 높이: 땅, 또는 공항철도의 둑 윗면.
+    pub fn under_siding(&self, x: f64, z: f64) -> f64 {
+        let ground = self.surface.ground(x, z);
+        self.airport_bank().and_then(|bank| bank.top(&self.course, x, z)).map_or(ground, |top| js::max(ground, top))
+    }
     /// The mapped side tracks of a 250 m cell.
     pub fn sidetracks(&self, b: &Batch, cell: Cell) {
+        if let Some(bank) = self.airport_bank() {
+            bank.draw(b, cell);
+        }
         for &row in self.data.yards.get(&cell).into_iter().flatten() {
             if let Some(track) = self.side_track(row) {
                 self.sidetrack(b, row, track, false);
@@ -2116,7 +2147,7 @@ impl SeoulLand {
         let bank = |at: [f64; 2], out: [f64; 2], rail: f64| {
             let row = [at[0], at[1], at[0] + out[0] * 5., at[1] + out[1] * 5.];
             if !WEB_LOOK && self.bed_parts(row, rail - 0.593, rail - 0.593).iter().all(|part| part.1.is_none()) {
-                draw_end(b, &PAVING, &self.surface, at, out, rail - 0.593, &|x, z, level| self.open_to_bank(x, z, level));
+                draw_end(b, &PAVING, &|x: f64, z: f64| self.under_siding(x, z), at, out, rail - 0.593, &|x, z, level| self.open_to_bank(x, z, level));
             }
         };
         super::siding_ends::siding_ends(b, cell, |x, z| self.siding_level(x, z), bank);
@@ -2339,7 +2370,7 @@ impl SeoulLand {
                 return own;
             }
             // 대피선 위의 끝은 이웃 토막이 아니라 열차가 달리는 방향을 따른다.
-            if let Some(way) = refuge_way(&self.course, at, own) {
+            if let Some(way) = refuge_way(&self.course, at, own).or_else(|| airport_beside::way(&self.course, at, own)) {
                 return way;
             }
             let others: Vec<[f64; 2]> = joined(&self.data.yards, map[2 * end], map[2 * end + 1])
@@ -2370,10 +2401,21 @@ impl SeoulLand {
         let rows = cells(x, z, reach).filter_map(|cell| self.data.yards.get(&cell)).flatten().filter(|r| !off_lane(**r, x, z, reach));
         rows.filter_map(|r| self.siding_road(*r)).collect()
     }
+    /// 배경 선로의 가운데까지 `room`이 비는가. 검암 둘레에서는 공항철도의 선로를 지도의 자리에서 1.1 m까지 옮겨 그리므로, 옮긴
+    /// 자리에서 잰다. 지도의 자리로 재면 전주가 옮겨 온 선로의 1.4 m 옆에 선다.
+    fn sidings_clear(&self, x: f64, z: f64, room: f64) -> bool {
+        if airport_beside::on_line(&self.course, x, z).is_none() {
+            return sidetrack_clear(&self.data.yards, x, z, room);
+        }
+        // 한 토막은 18 m쯤이라, 가운데가 이보다 멀면 닿지 않는다.
+        let near = |r: &&[f64; 4]| js::abs((r[0] + r[2]) / 2. - x) < 14. && js::abs((r[1] + r[3]) / 2. - z) < 14.;
+        let mut rows = cells(x, z, 14.).filter_map(|cell| self.data.yards.get(&cell)).flatten().filter(near);
+        rows.all(|r| off_lane(self.piece(*r).map_or(*r, |p| [p.x, p.z, p.u, p.v]), x, z, room))
+    }
     /// 측선의 전주가 이 자리에 설 수 있는가. `room`은 측선의 가운데까지 비울 거리다(`CLEAR`).
     fn mast_room(&self, x: f64, z: f64, room: f64) -> bool {
         self.envelope.floor(x, z, 1.52, 1.52, 0.) == f64::NEG_INFINITY
-            && sidetrack_clear(&self.data.yards, x, z, room)
+            && self.sidings_clear(x, z, room)
             && !on_platform(&self.course, x, z)
             && !on_island(&self.course, x, z)
             && !on_suwon_island(&self.course, x, z)
@@ -2481,7 +2523,7 @@ impl SeoulLand {
         let sides = self.side_track(map).map_or(0, |SideTrack { x, z, u, v, y, h }| {
             let row = [x, z, u, v];
             let over = self.roof_under(row, y, h).is_some() || self.bed_parts(row, y, h).iter().any(|part| part.1.is_some());
-            if over { 0 } else { bank_sides(&self.surface, row, y, h, &|x, z, level| self.open_to_bank(x, z, level)) }
+            if over { 0 } else { bank_sides(&|x: f64, z: f64| self.under_siding(x, z), row, y, h, &|x, z, level| self.open_to_bank(x, z, level)) }
         });
         self.banks.lock().unwrap().insert(key, sides);
         sides
@@ -2550,10 +2592,10 @@ impl SeoulLand {
                     if !WEB_LOOK && roof.is_none() {
                         draw_floors(b, [x, z, u, v], y, h, &|x, z| self.surface.ground(x, z), &|x, z, level| self.open_to_bank(x, z, level));
                     }
-                    if !WEB_LOOK && roof.is_none() && draw_bank(b, &self.surface, [x, z, u, v], y, h, &|x, z, level| self.open_to_bank(x, z, level), &|sides| beds.lasting(map, [s, t], sides), edges) {
+                    if !WEB_LOOK && roof.is_none() && draw_bank(b, &|x: f64, z: f64| self.under_siding(x, z), [x, z, u, v], y, h, &|x, z, level| self.open_to_bank(x, z, level), &|sides| beds.lasting(map, [s, t], sides), edges) {
                         continue;
                     }
-                    let ground = |a: f64, b: f64| roof.map_or_else(|| self.surface.ground(a, b), |roof| js::max(roof, self.surface.ground(a, b)));
+                    let ground = |a: f64, b: f64| roof.map_or_else(|| self.under_siding(a, b), |roof| js::max(roof, self.under_siding(a, b)));
                     draw_sidetrack_bed(b, &PAVING, &ground, [x, z, u, v], y, h, roof.is_some(), edges);
                 }
             }
@@ -2835,6 +2877,7 @@ impl Land for SeoulLand {
             && (WEB_LOOK || !super::stations::jangam_now::on_old_road(x, z, 0.3 * width))
             && !super::jichuk::over(&self.course, x, z, 0.3 * width)
             && (WEB_LOOK || !asan_viaduct::over(x, z, 0.3 * width))
+            && !super::crossing_line::under(&self.course, x, z, 0.63 * width)
             // A trunk in front of an exit bars the way, and its crown hides the sign.
             && !super::subway_entrances::at_entrance(x, z, js::min(width * 0.25, 1.5))
             && !super::props::placing::taken(x, z, js::min(width * 0.25, 1.5))

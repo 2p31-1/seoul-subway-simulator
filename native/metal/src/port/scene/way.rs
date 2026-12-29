@@ -2873,6 +2873,15 @@ fn track_along(
         }
         model.append(0, b.finish());
     }
+    // The viaduct of another line over this one, as at Geomam.
+    if let Some((o, [from, to])) = super::crossing_line::over(c, a, z) {
+        let mut b = Batch::new(&o, kit, "Track beside");
+        b.section = Some([from, to]);
+        b.part = true;
+        b.streets = streets.clone();
+        track_span(&b, from, to, |_, _, _| None);
+        model.append(0, b.finish());
+    }
     // The bore of the other line past the wall beyond Gangdong.
     if let Some((o, [from, to], end)) = crate::seoul::map::past_nose(c, a, z) {
         let mut b = Batch::new(&o, kit, "Track beside");
