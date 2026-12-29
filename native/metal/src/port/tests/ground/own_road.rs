@@ -2,13 +2,16 @@
 //! 포함), 전차선을 따로 센다. 그림은 그리지 않고 `track_section`이 지은 삼각형만 읽는다.
 //! `cargo test --release -p seoul-port --test ground own_road -- --nocapture`
 //! PLACES=K9,Kd처럼 적으면 그 계통만 본다.
-use super::clearance::Stretch;
-use super::{FILES, db, lines};
+//! 급행을 먼저 보내는 완행의 대피선은 땅이 지도의 측선으로 그린다. 그 열차에서는 앱과 같은 땅을 지어 측선과 이음도 읽는다.
+use super::clearance::{Piece, Stretch};
+use super::{FILES, db, land_of, lines};
 use seoul_port::course::Course;
 use seoul_port::material::{Mat, Surfaces};
 use seoul_port::model::Model;
+use seoul_port::scene::geometry::Batch;
+use seoul_port::scene::seoul_land::SeoulLand;
 use seoul_port::scene::way::{far_siding_at, gap_at, laid, siding_at, track_section};
-use seoul_port::seoul::map::l1::{crossovers, road_kind, south_turn};
+use seoul_port::seoul::map::l1::{Stance, crossovers, held_stances, road_kind, south_turn};
 use seoul_port::seoul::network::departure;
 use seoul_port::seoul::service::{Booking, corridor, local, read_runs, runs_file};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -260,6 +263,58 @@ impl Gaps {
     }
 }
 
+/// 이 열차가 급행을 먼저 보내려고 드는 대피선 가운데 지도의 측선으로 놓이는 것. 수원의 것은 줄기가 그린다.
+fn refuges(key: &str, train: &Train) -> Vec<Stance> {
+    let Some(booking) = &train.booking else { return vec![] };
+    let db = db();
+    let stops: Vec<&str> = db.route(key).stops.iter().map(|s| s.name.as_str()).collect();
+    held_stances(key, &stops, &booking.run).into_iter().filter(|s| s.name != "수원").collect()
+}
+/// 측선이 그리는 것 가운데 달리는 선로일 수 있는 것: 침목과, 열차와 나란한 레일과 전선. 비스듬히 건너는 측선의 레일도 한 점에서는
+/// 두 레일의 자리에 놓이므로, 세면 끊긴 자리를 둘로 나누어 짧아 보이게 한다.
+fn along_the_road(p: &Piece) -> bool {
+    /// 열차의 방향에서 이만큼까지 기운다. 4도이고, 분기기에서 갈라지는 각(8번은 7도)보다 작다.
+    const LEAN: f64 = 0.07;
+    let sides = [(0, 1), (1, 2), (2, 0)].map(|(i, k)| [0, 1].map(|n| (p.at[i][n] - p.at[k][n]).abs()));
+    // 짧은 도막에서는 삼각형의 빗변이 레일의 너비만큼 기운다. 길이가 비슷한 두 변 가운데 덜 기운 것이 레일의 방향이다.
+    let most = sides.iter().map(|s| s[0]).fold(0., f64::max);
+    let lean = sides.iter().filter(|s| s[0] > 0.5 * most).map(|s| s[1] / s[0]).fold(f64::INFINITY, f64::min);
+    match p.material {
+        Mat::SLEEPER => true,
+        Mat::CHROME | Mat::STEEL => lean < LEAN,
+        _ => false,
+    }
+}
+/// 이 열차가 보는 땅과, 거기 그려지는 측선. 땅이 있으면 선로 토막에는 측선과 본선을 잇는 이음도 들어 있다.
+struct Yard {
+    land: Arc<SeoulLand>,
+    /// 250 m 칸마다 지은 측선.
+    cells: HashMap<(i32, i32), Model>,
+}
+impl Yard {
+    fn new(c: &Arc<Course>) -> Self {
+        Self { land: land_of(c), cells: HashMap::new() }
+    }
+    /// 선로 토막 `track`에 그 옆의 측선을 더한다.
+    fn beside(&mut self, track: Stretch, kit: &Arc<Surfaces>, c: &Course, a: f64, z: f64) -> Stretch {
+        let corners = [a, (a + z) / 2., z].into_iter().flat_map(|d| {
+            let p = c.frame(d);
+            [(-30., -30.), (-30., 30.), (30., -30.), (30., 30.)].map(|(x, z)| [p.x + x, p.z + z].map(|v: f64| (v / 250.).floor() as i32))
+        });
+        let near: HashSet<(i32, i32)> = corners.map(|[i, j]| (i, j)).collect();
+        self.cells.retain(|cell, _| near.contains(cell));
+        let land = &self.land;
+        near.into_iter().fold(track, |built, cell| {
+            let model = self.cells.entry(cell).or_insert_with(|| {
+                let b = Batch::new(&land.course, kit, "");
+                land.sidetracks(&b, cell);
+                b.finish()
+            });
+            built.with(Stretch::new(model, c, a, z).only(along_the_road))
+        })
+    }
+}
+
 /// 한 열차가 달리는 동안을 본다.
 fn ride(
     key: &str,
@@ -294,10 +349,16 @@ fn ride(
     let span = |i: usize| (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
     let mut models: HashMap<usize, Model> = HashMap::new();
     let mut gaps = Gaps::default();
+    let refuge = !refuges(key, train).is_empty();
+    let mut yard: Option<Yard> = None;
     for i in (lo / SECTION) as usize..=((hi / SECTION) as usize).min(last) {
         let (a, z) = span(i);
         if !seen.insert(signature(&c, &train.kind, a, z)) {
             continue;
+        }
+        // 이음은 땅이 있어야 그려지므로 선로보다 먼저 짓는다.
+        if refuge && yard.is_none() {
+            yard = Some(Yard::new(&c));
         }
         let near = i.saturating_sub(1)..=(i + 1).min(last);
         models.retain(|k, _| near.contains(k));
@@ -308,7 +369,11 @@ fn ride(
                 .or_insert_with(|| track_section(&c, kit, a, z).model);
         }
         let around: Vec<&Model> = near.filter(|k| *k != i).map(|k| &models[&k]).collect();
-        let built = Stretch::beside(&models[&i], &around, &c, a, z);
+        let track = Stretch::beside(&models[&i], &around, &c, a, z);
+        let built = match &mut yard {
+            Some(yard) => yard.beside(track, kit, &c, a, z),
+            None => track,
+        };
         let places = (0..)
             .map(|j| a + STEP / 2. + f64::from(j) * STEP)
             .take_while(|d| *d < z);
@@ -332,14 +397,27 @@ fn every_train_has_its_own_road() {
         seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
         let (mut seen, mut out) = (HashSet::new(), vec![]);
         let trains = trains(&key);
-        for train in &trains {
+        let mut measure = |train: &Train, kit: &Arc<Surfaces>| {
             if catch_unwind(AssertUnwindSafe(|| {
-                ride(&key, train, &kit, &mut seen, &mut out)
+                ride(&key, train, kit, &mut seen, &mut out)
             }))
             .is_err()
             {
                 out.push(format!("{} | 짓다가 멈춤", train.name));
             }
+        };
+        let (held, others): (Vec<&Train>, Vec<&Train>) = trains.iter().partition(|t| !refuges(&key, t).is_empty());
+        others.into_iter().for_each(|train| measure(train, &kit));
+        // 땅은 여러 열차가 함께 쓰는 줄기에도 붙는다. 다른 열차가 재는 것이 달라지지 않게, 비키는 완행은 노선 자료를 따로 읽는
+        // 스레드에서 맨 뒤에 잰다. 앞에서 잰 토막은 건너뛰므로 대피선과 그 둘레만 새로 짓는다.
+        if !held.is_empty() {
+            std::thread::scope(|s| {
+                s.spawn(|| {
+                    let kit = Surfaces::open();
+                    seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
+                    held.into_iter().for_each(|train| measure(train, &kit));
+                });
+            });
         }
         eprintln!(
             "{key}: 열차 {}, 토막 {}, 걸린 구간 {}",
@@ -355,6 +433,66 @@ fn every_train_has_its_own_road() {
         }
     }
     assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// 병점, 오산, 평택, 성환에서 급행을 먼저 보내는 완행은 대피선에서도 제 레일과 침목, 전차선을 따라 달린다. 온 노선을 재는 위의
+/// 시험은 30분이 넘게 걸려, 비키는 역의 둘레만 같은 간격과 허용값으로 본다.
+#[test]
+fn locals_that_wait_have_their_own_road() {
+    /// 역에서 대피선이 끝나는 데까지보다 멀다(가장 긴 평택의 남쪽이 830 m쯤이다).
+    const REACH: f64 = 860.;
+    let kit = Surfaces::open();
+    seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
+    let (mut seen, mut bad) = (HashSet::new(), vec![]);
+    for train in trains("K1S") {
+        let fresh: Vec<Stance> = refuges("K1S", &train).into_iter().filter(|s| seen.insert((s.name, s.down))).collect();
+        if fresh.is_empty() {
+            continue;
+        }
+        let (plan, tracks) = departure(&db(), "K1S", train.index, train.dir, train.booking.as_ref(), None);
+        let c = Arc::new(Course::new(&plan.line, train.dir, &tracks));
+        let mut yard = Yard::new(&c);
+        for stance in fresh {
+            let st = c.stations.iter().find(|s| s.stop.name == stance.name).unwrap();
+            let what = format!("{} {}", stance.name, train.name);
+            let (lo, hi) = ((st.d - REACH).max(0.), (st.d + REACH).min(c.length));
+            let (mut gaps, mut lent, before) = (Gaps::default(), 0, bad.len());
+            for i in (lo / SECTION) as usize..=(hi / SECTION) as usize {
+                let span = |i: usize| (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
+                let build = |i: usize| track_section(&c, &kit, span(i).0, span(i).1).model;
+                let (a, z) = span(i);
+                let around = [build(i.saturating_sub(1)), build(i + 1)];
+                let track = Stretch::beside(&build(i), &[&around[0], &around[1]], &c, a, z);
+                let places = (0..).map(|j| a + STEP / 2. + f64::from(j) * STEP).take_while(|d| *d < z);
+                let places: Vec<f64> = places.filter(|d| (lo..=hi).contains(d)).collect();
+                let bare: Vec<bool> = places.iter().map(|d| !there(&c, &track, *d)[0]).collect();
+                let built = yard.beside(track, &kit, &c, a, z);
+                for (d, bare) in places.into_iter().zip(bare) {
+                    let found = there(&c, &built, d);
+                    lent += usize::from(bare && found[0]);
+                    gaps.note(&c, &what, found, d, &mut bad);
+                }
+            }
+            for k in 0..NAMES.len() {
+                gaps.flush(&c, &what, k, &mut bad);
+            }
+            println!("{what}: 측선의 레일로 달리는 거리 {lent} m, 걸린 곳 {}", bad.len() - before);
+            // 승강장의 길이(200 m)보다는 길다. 짧으면 측선을 읽지 못한 것이다.
+            assert!(lent > 200, "{what}: {lent}");
+        }
+    }
+    assert_eq!(seen.len(), 6, "{seen:?}");
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+/// 측선의 레일은 열차와 나란할 때만 제 선로로 센다.
+#[test]
+fn a_siding_across_the_road_is_not_its_rail() {
+    let rail = |lean: f64, material: Mat| Piece { at: [[0., 0.72, 0.], [2., 0.72 + 2. * lean, 0.], [2., 0.76 + 2. * lean, 0.]], material };
+    assert!(along_the_road(&rail(0., Mat::CHROME)) && along_the_road(&rail(-0.03, Mat::STEEL)));
+    assert!(!along_the_road(&rail(0.12, Mat::CHROME)) && !along_the_road(&rail(-0.12, Mat::STEEL)));
+    let short = Piece { at: [[0., 0.72, 0.], [0.3, 0.72, 0.], [0.3, 0.76, 0.]], material: Mat::CHROME };
+    assert!(along_the_road(&short));
+    assert!(along_the_road(&rail(0.12, Mat::SLEEPER)) && !along_the_road(&rail(0., Mat::CEMENT)));
 }
 
 /// 구로와 용산에서 떠나거나 끝나는 1호선 열차의 전차선. 굴을 지나지 않는 이 열차들은 영등포, 구일, 개봉에서 전차선을 잃은

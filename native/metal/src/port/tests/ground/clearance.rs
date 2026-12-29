@@ -161,8 +161,14 @@ impl Stretch {
             [d, p.flat((z - pz) * p.dx - (x - px) * p.dz) * sign, y - p.y - along * c.grade(d)]
         }
     }
+    /// 단면에서 `wanted`인 것만 읽는다.
+    pub(super) fn only(mut self, wanted: impl Fn(&Piece) -> bool) -> Self {
+        let pieces = &self.pieces;
+        self.slabs.values_mut().for_each(|list| list.retain(|i| wanted(&pieces[*i as usize])));
+        self
+    }
     /// `other`가 그린 것까지 더한다. 같은 토막의 좌표로 만든 것이어야 한다.
-    fn with(mut self, other: Self) -> Self {
+    pub(super) fn with(mut self, other: Self) -> Self {
         assert_eq!(self.from, other.from);
         let first = self.pieces.len() as u32;
         for (k, list) in other.slabs {
