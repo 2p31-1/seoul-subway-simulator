@@ -131,6 +131,60 @@ fn trains(key: &str) -> Vec<Train> {
     out
 }
 
+/// 우이신설선과 김포골드라인의 터널은 침목 대신 기운 콘크리트 판에 레일을 고정한다.
+/// 김포공항 상행에서는 맞은편 건넘선의 긴 받침목이 보여도 내 선로의 체결구가 빠진 적이 있다.
+#[test]
+fn light_rail_curves_keep_slab_and_clips() {
+    let kit = Surfaces::open();
+    let db = db();
+    for (key, station, dir, camera) in [
+        ("Kl", "S115", 1., 275.),  // 삼양
+        ("Kl", "S117", 1., 415.),  // 솔샘
+        ("Km", "G108", 1., 5320.), // 고촌
+        ("Km", "G109", -1., 205.), // 김포공항
+    ] {
+        let start = if dir > 0. { 0 } else { db.route(key).stops.len() - 1 };
+        let (plan, tracks) = departure(&db, key, start, dir, None, None);
+        let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+        let st = c.stations.iter().find(|s| &*s.stop.code == station).unwrap();
+        // 전면 화면의 15 m 앞에서 잰다. 체결구 한 간격을 같은 토막에서 보도록 이음은 피한다.
+        let at = st.d + camera + 15.;
+        let a = (at / SECTION).floor() * SECTION;
+        let z = a + SECTION;
+        let d = at.clamp(a + 1., z - 1.);
+        assert!(c.tunnel(d), "{key} {station} {d:.1}: 터널 밖");
+        let built = Stretch::new(&track_section(&c, &kit, a, z).model, &c, a, z);
+        let heads = built.rails(d);
+        let slab = built.across(d, |m| m == Mat::CEMENT);
+        let half = seoul_port::scene::turnout::rail_centre(c.line.train.gauge);
+        for x in [-half, half] {
+            let &[rail, top] = heads.iter()
+                .find(|r| (r[0] - x).abs() < 0.06 && r[1].abs() < CANT)
+                .unwrap_or_else(|| panic!("{key} {station} {x:+.2}: 레일 없음"));
+            // 판의 양 끝이 아닌 각 레일 바로 밑에서 윗면까지의 깊이를 확인한다.
+            let supported = slab.iter().any(|&[[p, y], [q, v]]| {
+                if p > rail || q < rail || q - p < 1e-6 {
+                    return false;
+                }
+                let bed = y + (v - y) * (rail - p) / (q - p);
+                (top - bed - 0.154).abs() < 0.01
+            });
+            assert!(supported, "{key} {station} {rail:+.2}: 콘크리트 판 높이");
+            // 0.625 m 간격으로 놓인 체결구의 양쪽 클립을 같은 단면에서 찾는다.
+            let held = (-14..=14).any(|i| {
+                let clips = built.across(d + f64::from(i) * 0.025, |m| m == Mat::BASE);
+                [-1., 1.].iter().all(|side| {
+                    let target = rail + side * 0.092;
+                    clips.iter().any(|[p, q]| {
+                        p[0] <= target && target <= q[0] && (0.07..0.17).contains(&(top - p[1]))
+                    })
+                })
+            });
+            assert!(held, "{key} {station} {rail:+.2}: 체결구 없음");
+        }
+    }
+}
+
 /// 그려지는 것이 같을 토막은 한 번만 잰다. 종별이 다르면 따로 잰다.
 fn signature(c: &Course, kind: &str, a: f64, z: f64) -> u64 {
     let mut h = DefaultHasher::new();
