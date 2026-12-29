@@ -30,8 +30,8 @@ struct Yard {
 const SHORT: f64 = 6.;
 #[rustfmt::skip]
 const YARDS: [Yard; 1] = [
-    // 지도의 간격은 5.99~6.12 m, 땅의 표고는 78.0 m다. 역의 레일은 땅에 6.5 m를 얹은 추정(83.5 m)이라, 승강장의 높이가 바뀌지
-    // 않도록 노선의 한도(30‰)보다 조금 덜 내리면 80.8 m에서 넘어간다. 땅까지 다 내리려면 평균 44‰라야 한다.
+    // 지도의 간격은 5.99~6.12 m, 땅의 표고는 78.0 m다. 사진(46511, 53828)에서 역의 선로와 기지의 선로가 한 높이에 있어 역의
+    // 레일도 78.6 m에 둔다(height.json, 추정). 그래서 지금은 내려가지 않고 평평하게 넘어간다. `fall`은 역이 더 높을 때의 한도다.
     Yard {
         line: "Kg", code: "D19", name: "광교", out: 1., end: 180.4,
         lead: &[
@@ -167,7 +167,8 @@ mod tests {
             }
         }
     }
-    /// 선형을 옮기는 표는 승강장에 닿지 않고, 역의 레일은 땅에 6.5 m를 얹은 전의 높이다.
+    /// 선형을 옮기는 표는 승강장에 닿지 않는다. 역의 레일은 지상역의 공통값(땅 위 6.5 m)이 아니라, 사진에서 땅과 거의 같은
+    /// 높이로 보여 구내 선로에 맞춘 땅 위 1.6 m다. 넘겨주는 자리까지 그대로 평평하다.
     #[test]
     fn the_platforms_of_the_terminals_stay_where_they_were() {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
@@ -176,7 +177,9 @@ mod tests {
             let st = if y.out > 0. { c.stations.last() } else { c.stations.first() }.unwrap();
             assert_eq!(st.stop.code, y.code);
             assert!(st.half <= y.parting[0], "{} {}", y.name, st.half);
-            assert!((c.frame(st.d).y - st.track.ground.unwrap() - 6.5).abs() < 0.01, "{} {}", y.name, c.frame(st.d).y);
+            let level = c.frame(st.d).y;
+            assert!((level - st.track.ground.unwrap() - 1.6).abs() < 0.01, "{} {level}", y.name);
+            assert!((c.frame(end(&c).unwrap()[0]).y - level).abs() < 0.01, "{}", y.name);
             for run in js::through(-st.half, c.length, 1.) {
                 assert_eq!(aside(&c.line, &c.track, st.d - y.out * run), 0., "{} {run}", y.name);
             }
