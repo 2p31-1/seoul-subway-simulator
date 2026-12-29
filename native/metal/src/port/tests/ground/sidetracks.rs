@@ -1,11 +1,13 @@
 //! 지도의 측선이 땅에서 뜨지 않고 서로 이어지는지 본다. 자리와 모양은 그려지는
 //! 그대로 읽는다. 측선은 배경이고 열차가 다니지 않는다.
 use super::{land, lines};
+use seoul_port::course::Course;
 use seoul_port::material::{Mat, Surfaces, mat};
 use seoul_port::model::Model;
 use seoul_port::scene::daebang::underpass_roof;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::{Land, SideTrack, Surface};
+use seoul_port::scene::seoul_land::SeoulLand;
 use seoul_port::scene::way::{gap_at, side_roads};
 use seoul_port::scene::siding_map::spans;
 use seoul_port::scene::wayside::{cross_section, road_axes};
@@ -206,6 +208,40 @@ fn the_mains_run_on_into_the_mapped_tracks_north_of_namyeong() {
                         }
                     }
                 }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// 남영 북쪽에서 완행 상행을 떠나는 측선(OSM 309151503)은 어느 장면에서나 마디마다 배경 선로 하나로 이어진다. 한 칸이라도
+/// 숨으면 이음이 그 칸을 곧은 선로로 메우고, 줄기를 함께 쓰는 다음 장면에서 레일이 두 벌이 된다.
+#[test]
+fn the_siding_north_of_namyeong_is_drawn_once_in_every_scene() {
+    const NODES: [[f64; 2]; 5] = [[-591.9, 1884.], [-592.9, 1867.9], [-593.9, 1854.6], [-594.9, 1841.3], [-595.2, 1831.9]];
+    const CELL: (i32, i32) = (-3, 7);
+    let mut scenes: Vec<(String, Arc<Course>, Arc<SeoulLand>)> = vec![];
+    for key in ["K1", "K1S", "K1D"] {
+        for dir in [1., -1.] {
+            let (c, land) = land(key, dir);
+            scenes.push((format!("{key} {dir:+}"), c, land));
+        }
+    }
+    for c in super::clearance::seoul_expresses() {
+        let land = super::land_of(&c);
+        scenes.push((format!("서울 급행 {:+}", c.dir), c, land));
+    }
+    let mut failed = vec![];
+    for (name, c, land) in &scenes {
+        let tracks = land.background_tracks(CELL);
+        let at = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]) < 0.05;
+        for w in NODES.windows(2) {
+            let same = |t: &&SideTrack| at([t.x, t.z], w[0]) && at([t.u, t.v], w[1]) || at([t.x, t.z], w[1]) && at([t.u, t.v], w[0]);
+            let n = tracks.iter().filter(same).count();
+            if n != 1 {
+                let away = |d: &f64| (c.frame(*d).x - w[0][0]).hypot(c.frame(*d).z - w[0][1]);
+                let near = (0..).map(|i| f64::from(i) * 10.).take_while(|d| *d < c.length).min_by(|p, q| away(p).total_cmp(&away(q))).unwrap();
+                failed.push(format!("{name} {w:?}: {n}칸, {:?}", land.why_cut(c, w[0][0], w[0][1], near)));
             }
         }
     }
@@ -439,7 +475,8 @@ fn no_side_track_doubles_a_loop() {
             at.into_iter().fold(0., f64::max)
         };
         // 옆 선로가 없는 곳의 `side_roads`는 달리는 상행 자체를 준다. 상행의 축에서 시작해 벌어지며 떠나는 칸은 그 위에 한 번
-        // 더 놓인 것이 아니라 분기의 첫 칸이다(남영 북쪽의 OSM 309151503, 496108972). 나란한 칸은 양 끝의 거리가 비슷하다.
+        // 더 놓인 것이 아니라 분기의 첫 칸이다(남영 북쪽의 OSM 309151503, 496108972). 한 칸의 길이는 지도의 마디에 달렸으므로
+        // 이어지는 칸까지 따라가, 그려진 선로가 끊기거나 도로 다가오지 않고 60 m 안에서 상행을 3 m 벗어나는지 본다.
         // 양 끝에서 옆 선로까지와 상행까지의 거리.
         let ends = |[x, z, u, v]: [f64; 4], near: f64| {
             [[x, z], [u, v]].map(|[x, z]| {
@@ -449,9 +486,37 @@ fn no_side_track_doubles_a_loop() {
             })
         };
         let leaves = |row: [f64; 4], near: f64| {
+            const OUT: f64 = 3.;
+            const WITHIN: f64 = 60.;
             let [a, b] = ends(row, near);
-            let clear = a.0 > 3. && b.0 > 3.;
-            clear && a.1.min(b.1) < 0.3 && a.1.max(b.1) > 0.8
+            if a.0 <= OUT || b.0 <= OUT || a.1.min(b.1) >= 0.3 {
+                return false;
+            }
+            let (i, j) = ((row[0] / 250.).floor() as i32, (row[1] / 250.).floor() as i32);
+            let cells = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
+            let tracks: Vec<[f64; 4]> = cells.flat_map(|cell| land.background_tracks(cell)).map(|t| [t.x, t.z, t.u, t.v]).collect();
+            let same = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]) < 0.05;
+            // 상행에서 먼 끝을 앞으로 둔다.
+            let onward = |r: [f64; 4], ahead: bool| if ahead { [r[2], r[3]] } else { [r[0], r[1]] };
+            let (mut from, mut at) = (row, onward(row, a.1 < b.1));
+            let (mut last, mut out, mut run) = (a.1.min(b.1), a.1.max(b.1), 0.);
+            loop {
+                let long = (from[2] - from[0]).hypot(from[3] - from[1]);
+                if out <= last {
+                    return false;
+                }
+                // 3 m에 닿는 자리까지의 길이.
+                if out > OUT {
+                    return run + long * (OUT - last) / (out - last) <= WITHIN;
+                }
+                run += long;
+                let next = tracks.iter().filter(|r| **r != from).find_map(|r| {
+                    let ahead = same([r[0], r[1]], at);
+                    (ahead || same([r[2], r[3]], at)).then_some((*r, ahead))
+                });
+                let Some((r, ahead)) = next.filter(|_| run < WITHIN) else { return false };
+                (from, at, last, out) = (r, onward(r, ahead), out, ends(r, near)[usize::from(ahead)].1);
+            }
         };
         let (mut left, mut twice, mut leads) = (0., vec![], vec![]);
         for (cell, near) in cells {

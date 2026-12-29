@@ -81,7 +81,7 @@ use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
 use super::yongsan_scissors::straights;
 use super::yongsan_tracks::{YongsanPoint, yongsan_tracks};
-use crate::seoul::map::l1::{FLAT_END, PORTAL, between_mains, flat_north, from_north_end, past_bay, seoul_bay};
+use crate::seoul::map::l1::{FLAT_END, PORTAL, between_mains, flat_north, from_north_end, leaves_the_up_road, past_bay, seoul_bay};
 use crate::course::Course;
 use crate::geom::{BoxGeometry, Euler, Extra, Geometry, Matrix4, Order, PlaneGeometry, Quaternion, Vector3, v3};
 use crate::js::{self, through, upto};
@@ -1871,7 +1871,7 @@ impl SeoulLand {
             ("용산 북쪽", &|| yongsan_north_mapped(c, cx, cz)),
             ("경원 구내", &|| gyeongwon_mapped(c, cx, cz)),
             ("옥수", &|| oksu_mapped(c, cx, cz)),
-            ("옆 노선의 역", &|| neighbour_mapped(c, row)),
+            ("옆 노선의 역", &|| !(next.is_some() && leaves_the_up_road(row)) && neighbour_mapped(c, row)),
             ("갈라진 본선", &|| parted_mapped(c, row)),
             ("한 지도의 선로", &|| mapped_row(c, cx, cz)),
             ("영등포", &|| first && yeongdeungpo_mapped(cx, cz)),

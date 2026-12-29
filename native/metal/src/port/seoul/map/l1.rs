@@ -1852,6 +1852,10 @@ pub fn bay_roads(c: &Course, d: f64) -> Vec<f64> {
     };
     LEADS.iter().chain(&BESIDE_BAY).chain([&WEST_ROAD]).filter_map(|lead| lead.windows(2).find_map(cut)).collect()
 }
+/// 완행 상행에서 갈라지는 두 선로의 한 칸인가.
+pub fn leaves_the_up_road(row: [f64; 4]) -> bool {
+    on_leads(&LEADS, row)
+}
 /// 지도의 한 칸이 이 선로들 위에 있는가. 본선이나 급행의 길에 가까워 여유에 걸린다.
 fn on_leads(leads: &[&[[f64; 2]]], row: [f64; 4]) -> bool {
     let on = |lead: &[[f64; 2]], [x, z]: [f64; 2]| {
