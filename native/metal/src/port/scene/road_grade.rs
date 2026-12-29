@@ -15,7 +15,7 @@ use super::seoul_bridges::metro_deck_level;
 use super::stations::hall_stands::plain_halls;
 use super::subway_entrances::to_entrance;
 use super::teal_overpass::{TEAL_DEPTH, teal_span};
-use super::underpass::{LOW, Trench, buried, headroom, mouth_level, sinks, trenches};
+use super::underpass::{LOW, Trench, buried, climb, headroom, mouth_level, sinks, trenches, uncovered};
 use super::ttukseom::ttukseom_road_level;
 use crate::course::Course;
 use crate::js;
@@ -191,6 +191,26 @@ fn spans_all(r: &Road) -> bool {
     let &Road { x, z, u, v, bridge, salt, .. } = r;
     let here = |[x0, x1, z0, z1]: [f64; 4]| x.min(u) >= x0 && x.max(u) <= x1 && z.min(v) >= z0 && z.max(v) <= z1;
     !crate::material::WEB_LOOK && bridge && OVER_ALL.iter().any(|(salts, place)| salts.contains(&salt) && here(*place))
+}
+/// 철교 밑으로 내린 길 `lowered`가 그 위를 지나는 다리에 매달리지 않게 한다. 마디를 나누지 않고 만나는 길로 센 짝
+/// `loose`에서, 그 자리를 지나 계속되는 다리와 내린 길의 줄기를 묶은 것을 뺀다. 석계의 화랑로는 7.3 m 옆을 지나는
+/// 북부간선도로 램프(도로면 약 29.5 m)에 묶여, 내린 뒤에도 그 비탈만큼 들려 있었다.
+fn part(roads: &RoadNetwork, ids: &[RoadId], lowered: &[&Road], loose: &mut Vec<([(usize, usize); 2], f64)>) {
+    const NEAR: f64 = 150.;
+    if lowered.is_empty() {
+        return;
+    }
+    let ends = |r: &Road| [node(r.x, r.z), node(r.u, r.v)];
+    let apart = |(n, end): (usize, usize), m: usize| {
+        let (deck, street) = (&roads[ids[n]], &roads[ids[m]]);
+        let near = |r: &&Road| r.salt == street.salt && js::hypot(&[r.x - street.x, r.z - street.z]) < NEAR;
+        if !deck.bridge || street.bridge || street.salt == 0. || !lowered.iter().any(near) {
+            return false;
+        }
+        let at = ends(deck)[end];
+        ids.iter().any(|id| *id != ids[n] && roads[*id].bridge && roads[*id].salt == deck.salt && ends(&roads[*id]).contains(&at))
+    };
+    loose.retain(|([a, b], _)| !apart(*a, b.0) && !apart(*b, a.0));
 }
 /// 끊긴 길을 잇는 높이.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -514,7 +534,7 @@ impl RoadGrade {
         let level = |x: f64, z: f64| mouth_level(&*self.ground, r, x, z).unwrap_or(0.);
         let (a, b) = (level(r.x, r.z), level(r.u, r.v));
         let ends = [a, b].map(|y| Point { local: false, base: y, cap, ..Point::default() });
-        Edge { initial: Grade { a: js::min(a, cap), b: js::min(b, cap), upper: false, overpass: false, roof }, ends, drop: length * 0.03, crossing: false }
+        Edge { initial: Grade { a: js::min(a, cap), b: js::min(b, cap), upper: false, overpass: false, roof }, ends, drop: length * climb(r), crossing: false }
     }
     /// The roads near the line, each once, in a fixed order: bridges far
     /// from the track first, then the cells along it.
@@ -563,7 +583,7 @@ impl RoadGrade {
         let mut edges: Vec<Edge> = ids.par_iter().map(|id| self.edge(&self.roads[*id])).collect();
         let crossed = ids.par_iter().zip(&edges).filter(|(_, edge)| edge.crossing);
         self.crossings = crossed.flat_map_iter(|(id, _)| self.tracks.held(&self.roads[*id])).map(|([x, z], y)| (node(x, z), y)).collect();
-        let loose = unjoined(&self.roads, &ids);
+        let mut loose = unjoined(&self.roads, &ids);
         for (edge, drop) in edges.iter_mut().zip(level_junctions(&self.roads, &ids, &loose)) {
             edge.drop = js::min(edge.drop, js::max(drop, edge.drop - LOSS));
         }
@@ -582,8 +602,11 @@ impl RoadGrade {
         let sinks = sinks(self, &ids);
         let mends = self.mends(&ids, &edges);
         if lifts.iter().chain(&sinks).all(Option::is_none) && tilts.iter().all(|y| *y == 0.) && mends.iter().all(Option::is_none) {
-            return;
+            return self.uncover(&ids, &mut edges, &loose);
         }
+        let lowered = |n: &usize| matches!(mends[*n], Some(Mend::Under(_)));
+        let lowered: Vec<&Road> = (0..ids.len()).filter(lowered).map(|n| &self.roads[ids[n]]).collect();
+        part(&self.roads, &ids, &lowered, &mut loose);
         for (edge, mend) in edges.iter_mut().zip(mends) {
             for p in &mut edge.ends {
                 match mend {
@@ -607,6 +630,29 @@ impl RoadGrade {
             }
         }
         self.settle(&ids, &edges, &loose);
+        self.uncover(&ids, &mut edges, &loose);
+    }
+    /// 1호선에서 지붕이 길 위로 드러난 지하차도를 그만큼 내린다. 한 토막이 내려가면 이웃도 따라 내려가 다른 곳이
+    /// 드러날 수 있어 몇 번 되풀이한다.
+    fn uncover(&mut self, ids: &[RoadId], edges: &mut [Edge], loose: &[([(usize, usize); 2], f64)]) {
+        if crate::material::WEB_LOOK || !self.course.line.code.starts_with("K1") {
+            return;
+        }
+        for _ in 0..4 {
+            self.trenches = trenches(self, ids);
+            let deeper = uncovered(self);
+            if deeper.is_empty() {
+                return;
+            }
+            for (id, edge) in ids.iter().zip(&mut *edges) {
+                let Some(more) = deeper.get(id) else { continue };
+                let g = self.solved[id];
+                for (p, y) in edge.ends.iter_mut().zip([g.a, g.b]) {
+                    p.cap = js::min(p.cap, y - more);
+                }
+            }
+            self.settle(ids, edges, loose);
+        }
     }
     /// How much lower a sloping road under the line has to lie: the roof of a
     /// bus reaches past its axles, so on a slope one end of it stands higher.
@@ -1134,6 +1180,31 @@ mod tests {
             };
             assert!(!grade(a, b, roof).blocked(), "{a} {b} {roof}");
         }
+    }
+
+    /// 내린 길은 위로 지나는 다리에서만 떨어지고, 다리가 끝나 땅의 길과 만나는 곳은 그대로 묶인다.
+    #[test]
+    fn a_lowered_street_lets_go_of_the_bridge_above_it() {
+        let mut roads = RoadNetwork::default();
+        let road = |x: f64, z: f64, u: f64, v: f64, bridge, salt| Road { x, z, u, v, width: 7., bridge, chained: true, salt, ..Road::default() };
+        // 석계의 램프 두 토막, 그 밑의 화랑로와 철교 밑으로 내린 토막.
+        let rows = [
+            road(7860.9, -5465.4, 7824.9, -5456.6, true, 3289.),
+            road(7824.9, -5456.6, 7788.8, -5447.7, true, 3289.),
+            road(7842., -5466., 7828., -5450., false, 6451.),
+            road(7802., -5402., 7781., -5389., false, 6451.),
+        ];
+        let ids: Vec<RoadId> = rows.into_iter().map(|r| roads.push((0, 0), r)).collect();
+        let pair = || vec![([(0, 1), (2, 1)], 7.29)];
+        let kept = |ids: &[RoadId], lowered: &[&Road]| {
+            let mut loose = pair();
+            part(&roads, ids, lowered, &mut loose);
+            loose.len()
+        };
+        assert_eq!(kept(&ids, &[&roads[ids[3]]]), 0);
+        assert_eq!(kept(&ids, &[]), 1);
+        // 램프의 다음 토막이 없으면 다리는 여기서 끝난다.
+        assert_eq!(kept(&[ids[0], ids[3], ids[2]], &[&roads[ids[3]]]), 1);
     }
 
 }
