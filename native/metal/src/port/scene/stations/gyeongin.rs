@@ -9,7 +9,7 @@ use super::dobongsan_shed::line7_shed;
 use super::dobongsan_transfer::station_over;
 use super::dongincheon::{dongincheon_north, draw_dongincheon};
 use super::jije_front::jije_front;
-use super::osandae_front::osandae_front;
+use super::osandae_front::{self, osandae_front};
 use super::uiwang_front::uiwang_front;
 use super::seodongtan_front::seodongtan_front;
 use super::{bongmyeong_front::bongmyeong_front, bugae_front::bugae_front, dangjeong_stairs::dangjeong_stairs, doksan_front::doksan_front, gaebong_front::{ROOM, gaebong_front}, geumcheon_front::geumcheon_front, gwanak_exit::gwanak_exit, hoeryong_stair::hoeryong_stair, hwaseo_stairs::hwaseo_stairs, jeongok_front::jeongok_front, namyeong_bridge::namyeong_bridge, nokcheon_north::nokcheon_north, nokcheon_south::nokcheon_south, onyang_front::onyang_front, seojeongri_front::seojeongri_front, seokgye_exit::seokgye_exit, seoksu_wings::seoksu_wings, singil_front::singil_front, songtan_front::songtan_front, sosa_front::sosa_front, wolgye_exit::wolgye_exit, yeoncheon_house::yeoncheon_house};
@@ -2014,7 +2014,7 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
         if !WEB_LOOK && st.stop.code == "P159" && s == -c.dir {
             // Only 24 m of the hall come forward to the square in the east. The wall
             // stands 14.4 m from the middle, so that the doors of the stairs fit.
-            let front = StreetFace::new(b, st.d + c.dir * 1.3, edge, s, &axis);
+            let front = StreetFace::new(b, st.d + c.dir * osandae_front::MIDDLE, edge, s, &axis);
             sweep(FRONT_PANEL, a, z, &[P(edge + s * 0.1, SLAB - 0.6), P(edge + s * 0.1, hall.top)], hall.wall, 2.4);
             osandae_front(&front, 11.7, SLAB + 0.05 - front.level);
             continue;

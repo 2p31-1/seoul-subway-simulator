@@ -293,7 +293,7 @@ static FORMS: [(&str, Form); 82] = [
     ("P158", form(if WEB_LOOK { Roof::Wing } else { Roof::Shed }, 1)),
     // Curved ribs from one girder here (#993, #20505), at Osan (#29658), Seojeongni (#5328),
     // Pyeongtaek-Jije (#37459) and, less clearly seen, Jinwi (#284).
-    ("P159", Form { hall: Some(hall([-13.2, 40., if WEB_LOOK { -26.1 } else { -14.4 }, 36.], 13.4, [0xd2d4d2, 0x98a09f, 0xb9bcba, 0x4e7e7d, 0xe0dfd9])), ..form(if WEB_LOOK { Roof::Wing } else { Roof::Gull }, 1) }),
+    ("P159", Form { hall: Some(hall([-23.5, 29.7, if WEB_LOOK { -26.1 } else { -14.4 }, 36.], 13.4, [0xd2d4d2, 0x98a09f, 0xb9bcba, 0x4e7e7d, 0xe0dfd9])), ..form(if WEB_LOOK { Roof::Wing } else { Roof::Gull }, 1) }),
     ("P160", Form { hall: Some(Hall { panel: true, belt: Some(0xb46a58), ..hall([-98.1, -46.2, -46.1, 32.7], 14.8, [0xe0dfd8, 0xb7b6ad, 0xb4b5b0, 0x485963, 0xe6dcc8]) }), ..form(if WEB_LOOK { Roof::Wing } else { Roof::Gull }, 1) }),
     ("P161", Form { hall: Some(Hall { bowed: Some(-1.), ..hall([-6.8, 33.6, -24.2, 28.1], 14.4, [0xcfc5c0, 0xb9aaa6, 0xbab6b0, 0x5b9a92, 0xe7dedc]) }), ..form(if WEB_LOOK { Roof::Wing } else { Roof::Gull }, 1) }),
     ("P162", Form { hall: Some(Hall { plain: true, ceiling: Some(0xa3a6a9), ..hall([47.1, 101.2, -14., 22.3], 13.8, [0xd8d7d2, 0xd5795a, 0xc4c5c1, 0x5b8f92, 0xe0dccf]) }), ..form(Roof::Gull, 1) }),
