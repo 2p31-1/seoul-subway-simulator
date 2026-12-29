@@ -1177,7 +1177,8 @@ impl Interface {
             sheet::loading(&mut ui, title, note, if turn > 1. { 2. - turn } else { turn });
         }
         if let Some(Open::TrainMap(board)) = &mut self.open {
-            center = board.show(&mut ui, &self.catalog, &self.map, &self.space, offset(Act::Traffic(Traffic::Rows)), offset(Act::Traffic(Traffic::Info)));
+            let rows = if board.picking() { Traffic::Picker } else { Traffic::Rows };
+            center = board.show(&mut ui, &self.catalog, &self.map, &self.space, offset(Act::Traffic(rows)), offset(Act::Traffic(Traffic::Info)));
         } else if let Some(open) = &self.open {
             let lit = (self.now - self.blink) % 1000. < 500.;
             let focus = self.focus == Some(Focus::Query);
@@ -2005,7 +2006,7 @@ impl Interface {
 
     fn key(&mut self, key: Key) -> bool {
         if key == Key::Escape && let Some(Open::TrainMap(board)) = &mut self.open && board.back() {
-            self.scrolls.remove(&Act::Traffic(Traffic::Rows));
+            self.scrolls.remove(&Act::Traffic(Traffic::Picker));
             self.pan = None;
             return true;
         }
@@ -2490,8 +2491,9 @@ impl Interface {
         };
         if takes && matches!(self.open, Some(Open::TrainMap(_))) {
             let rows = Act::Traffic(Traffic::Rows);
+            let picker = Act::Traffic(Traffic::Picker);
             let info = Act::Traffic(Traffic::Info);
-            if let Some(i) = self.place(rows).or_else(|| self.place(info)) {
+            if let Some(i) = self.place(picker).or_else(|| self.place(rows)).or_else(|| self.place(info)) {
                 let node = &self.tree.nodes[i];
                 let by = match key {
                     Key::Home => -node.scroll,
@@ -2537,10 +2539,12 @@ impl Interface {
                 let origin = self.place(act).map_or([0.; 4], |i| self.tree.nodes[i].area());
                 if let Some(Open::TrainMap(board)) = &mut self.open {
                     self.pan = None;
-                    if !matches!(control, Traffic::Language | Traffic::Zoom(_)) {
+                    board.choose(control, [(x - origin[0]).into(), (y - origin[1]).into()]);
+                    if matches!(control, Traffic::List | Traffic::Branch) || board.picking() && control == Traffic::Canvas {
+                        self.scrolls.remove(&Act::Traffic(Traffic::Picker));
+                    } else if !matches!(control, Traffic::Language | Traffic::Zoom(_)) {
                         self.scrolls.retain(|a, _| !matches!(a, Act::Traffic(_)));
                     }
-                    board.choose(control, [(x - origin[0]).into(), (y - origin[1]).into()]);
                 }
             }
             Act::Group(i) => self.choose(self.catalog.choose(i.into(), None, 1), true),

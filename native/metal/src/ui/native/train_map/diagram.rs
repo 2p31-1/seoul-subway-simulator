@@ -1,6 +1,6 @@
 //! Time–distance diagram of a paused game. Keep the plan, recorded trip
 //! and current positions separate, including when the player runs late.
-use super::data::{Snapshot, Source, Train};
+use super::data::{Call, Snapshot, Source, Train};
 use crate::{
     canvas::{
         color::{Color, css},
@@ -13,12 +13,14 @@ use crate::{
 type Point = [f64; 2];
 const DAY: f64 = 86_400.;
 const OPEN: f64 = 3. * 3600.;
+const HOUR: f64 = 3600.;
 const LOCAL: Color = css("#56d3c6");
 const EXPRESS: Color = css("#ffa766");
 const LIMITED: Color = css("#cb9cff");
 const MINE: Color = css("#ffdf74");
 const ACTUAL: Color = css("#f7fbff");
 const NOW: Color = css("#b3ef65");
+const ESTIMATE: Color = css("#98d7ff");
 const LABEL: Color = css("#c3d3e5");
 const BG: Color = css("#0b1724");
 
@@ -28,6 +30,9 @@ const BG: Color = css("#0b1724");
 struct Window {
     start: f64,
     span: f64,
+    /// Part of the initial half-hour on either side outside the service day.
+    /// Negative at the opening edge and positive at the closing edge.
+    overscan: f64,
     top: f64,
     depth: f64,
 }
@@ -37,13 +42,18 @@ impl Window {
         if !now.is_finite() {
             return Self::day();
         }
-        Self { start: now - 1800., span: 3600., top: 0., depth: 1. }
+        let start = now - HOUR / 2.;
+        let overscan = start - start.clamp(OPEN, OPEN + DAY - HOUR);
+        Self { start, span: HOUR, overscan, top: 0., depth: 1. }
     }
     fn day() -> Self {
-        Self { start: OPEN, span: DAY, top: 0., depth: 1. }
+        Self { start: OPEN, span: DAY, overscan: 0., top: 0., depth: 1. }
     }
     fn restrict(&mut self) {
-        self.start = self.start.clamp(OPEN, OPEN + DAY - self.span);
+        // The first drag (even a vertical one) must not jump by nearly
+        // half an hour at 03:00. Remove the margin as we zoom out to a day.
+        let margin = self.overscan * ((DAY - self.span) / (DAY - HOUR)).min(1.);
+        self.start = self.start.clamp(OPEN + margin.min(0.), OPEN + DAY - self.span + margin.max(0.));
         self.top = self.top.clamp(0., 1. - self.depth);
     }
     fn zoom(&mut self, factor: f64, anchor: Point) {
@@ -100,6 +110,14 @@ impl Axes {
     }
     fn visible(&self, t: f64) -> bool {
         t >= self.view.start && t < self.view.start + self.view.span
+    }
+    fn estimated_pass(&self, road: &Projection, call: &Call) -> Option<Point> {
+        let time = call.dep?;
+        if !call.pass || !call.estimated || !self.visible(time) {
+            return None;
+        }
+        let point = [self.x(time), self.y(road.stop(call.stop, call.d)?)];
+        self.area.contains(point).then_some(point)
     }
     fn add(&self, out: &mut Vec<Section>, train: usize, a: Point, b: Point) {
         if a[0] > b[0] || b[0] < self.view.start || a[0] >= self.view.start + self.view.span {
@@ -212,6 +230,18 @@ impl Projection {
             Self::Other => None,
         }
     }
+    /// Two branches can share a road while a particular trip stays
+    /// entirely beyond the junction. Inspect the actual visits as well.
+    fn serves(&self, route: &Route, train: &Train) -> bool {
+        match self {
+            Self::Same => true,
+            Self::Other => false,
+            Self::Shared(_) => {
+                train.pos.is_some() && self.position(route, train.d).is_some()
+                    || train.calls.iter().any(|call| self.stop(call.stop, call.d).is_some())
+            }
+        }
+    }
     fn position(&self, route: &Route, d: f64) -> Option<f64> {
         if !d.is_finite() {
             return None;
@@ -316,6 +346,7 @@ impl Diagram {
         p.rect(frame.left - 2., frame.top - 3., frame.width + 4., frame.height + 6.);
         p.clip();
         let mut any_plan = false;
+        let mut selected_visible = false;
         let mut planned = None;
         for i in order() {
             let train = &trains[i];
@@ -331,6 +362,7 @@ impl Diagram {
             }
             any_plan = true;
             if i == selected {
+                selected_visible = true;
                 planned = path.iter().find_map(|s| s.height_at(axes.x(data.now)));
             }
             let (color, dash) = service(&train.kind);
@@ -350,6 +382,17 @@ impl Diagram {
             stroke(&p, path, BG, 4., &[]);
             stroke(&p, path, ACTUAL, 2.2, &[]);
         }
+        let mut estimates = false;
+        if let Some(train) = trains.get(selected)
+            && let Some(road) = roads.get(train.route)
+        {
+            for call in &train.calls {
+                if let Some(point) = axes.estimated_pass(road, call) {
+                    estimates = true;
+                    triangle(&p, point);
+                }
+            }
+        }
         if axes.visible(data.now) {
             let x = axes.x(data.now);
             p.set_fill_style(NOW);
@@ -367,6 +410,7 @@ impl Diagram {
                 if !frame.contains(point) {
                     continue;
                 }
+                selected_visible |= i == selected;
                 if i == selected
                     && let Some(plan) = planned
                     && (plan - point[1]).abs() > 9.
@@ -385,17 +429,26 @@ impl Diagram {
             }
         }
         p.restore();
+        if estimates {
+            triangle(&p, [10., 28.]);
+            p.set_fill_style(ESTIMATE);
+            p.fill_text(if en { "Estimated" } else { "추정" }, 18., 28., (frame.left - 21.).max(1.));
+        }
         if let Some(train) = trains.get(selected)
             && let Some(road) = roads.get(train.route)
         {
-            let outside = matches!(road, Projection::Other);
+            let outside = !road.serves(&catalog.routes[train.route], train);
             let notice = match (outside, train.calls.is_empty(), any_plan, en) {
                 (true, _, _, true) => Some("Not on this branch"),
                 (true, _, _, false) => Some("선택 열차는 다른 갈래입니다"),
+                (_, true, _, true) if data.timetable_missing => Some("Timetable unavailable"),
+                (_, true, _, false) if data.timetable_missing => Some("시각표를 읽을 수 없습니다"),
                 (_, true, _, true) => Some("No plan for this train"),
                 (_, true, _, false) => Some("선택 열차의 운행 계획 없음"),
                 (_, _, false, true) => Some("No trips in this view"),
                 (_, _, false, false) => Some("현재 범위에 운행 계획 없음"),
+                (_, _, _, true) if !selected_visible => Some("Selected train outside view"),
+                (_, _, _, false) if !selected_visible => Some("선택 열차는 화면 밖에 있습니다"),
                 _ => None,
             };
             if let Some(text) = notice {
@@ -473,6 +526,19 @@ fn stroke(p: &Pen, sections: &[Section], color: Color, width: f64, dash: &[f64])
     p.set_line_dash(&[]);
 }
 
+fn triangle(p: &Pen, [x, y]: Point) {
+    p.set_fill_style(BG);
+    p.set_stroke_style(ESTIMATE);
+    p.set_line_width(1.4);
+    p.begin_path();
+    p.move_to(x - 3., y - 3.5);
+    p.line_to(x + 4., y);
+    p.line_to(x - 3., y + 3.5);
+    p.close_path();
+    p.fill();
+    p.stroke();
+}
+
 fn marker(p: &Pen, [x, y]: Point, train: &Train, mine: bool, selected: bool) {
     let color = if mine { MINE } else { service(&train.kind).0 };
     if selected {
@@ -522,6 +588,23 @@ fn step(view: Window, width: f64) -> f64 {
         .unwrap_or(DAY)
 }
 
+fn ticks(view: Window, interval: f64) -> impl Iterator<Item = f64> {
+    let first = (view.start / interval).ceil() * interval;
+    (0..=(view.span / interval).ceil() as usize).map(move |i| first + interval * i as f64).take_while(move |&t| t <= view.start + view.span)
+}
+
+fn now_label(axes: Axes, now: f64, en: bool) -> String {
+    let label = if en { "Now" } else { "지금" };
+    let time = clock(now, axes.view.span <= 600.);
+    if now < axes.view.start {
+        format!("← {label} {time}")
+    } else if !axes.visible(now) {
+        format!("{label} {time} →")
+    } else {
+        format!("{label} {time}")
+    }
+}
+
 fn grid(p: &Pen, axes: Axes, route: &Route, now: f64, en: bool) {
     let frame = axes.area;
     let view = axes.view;
@@ -530,33 +613,42 @@ fn grid(p: &Pen, axes: Axes, route: &Route, now: f64, en: bool) {
     p.set_fill_style(css("#122438"));
     p.fill_rect(frame.left, frame.top, frame.width, frame.height);
     let tick = step(view, frame.width);
-    let mut t = (view.start / tick).ceil() * tick;
+    // Keep midnight legible even when it lies at the right edge and the
+    // preceding tick could take the space needed by the next-day label.
+    let center_at = |t, half: f64| axes.x(t).max(frame.left + half).min(right - half);
+    let midnight = if view.start <= DAY && DAY <= view.start + view.span {
+        let half = p.measure_text(&clock(DAY, tick < 60.)).width / 2.;
+        center_at(DAY, half) - half
+    } else {
+        f64::INFINITY
+    };
     let mut last_label = -100.;
     p.set_text_align(Align::Center);
-    while t <= view.start + view.span {
+    for t in ticks(view, tick) {
         let x = axes.x(t);
-        p.set_fill_style(css("#2b4053"));
-        p.fill_rect(x, frame.top, 0.7, frame.height);
+        p.set_fill_style(if t == DAY { css("#587c9d") } else { css("#2b4053") });
+        p.fill_rect(x, frame.top, if t == DAY { 1.5 } else { 0.7 }, frame.height);
         let value = clock(t, tick < 60.);
         let half = p.measure_text(&value).width / 2.;
-        let center = x.max(frame.left + half).min(right - half);
+        let center = center_at(t, half);
+        if t < DAY && center + half + 5. >= midnight {
+            continue;
+        }
         if half * 2. <= frame.width && center - half > last_label + 5. {
-            p.set_fill_style(LABEL);
+            p.set_fill_style(if t == DAY { ACTUAL } else { LABEL });
             p.fill_text(&value, center, 11., None);
             last_label = center + half;
         }
-        t += tick;
     }
     p.set_fill_style(LABEL);
     p.set_text_align(Align::Left);
     p.fill_text(if en { "Station" } else { "역" }, 6., 11., frame.left - 12.);
-    if axes.visible(now) {
-        let value = format!("{} {}", if en { "Now" } else { "지금" }, clock(now, view.span <= 600.));
+    if now.is_finite() {
+        let value = now_label(axes, now, en);
         let half = (p.measure_text(&value).width / 2. + 3.).min(frame.width / 2.);
-        p.set_fill_style(NOW);
+        p.set_fill_style(if axes.visible(now) { NOW } else { LABEL });
         p.set_text_align(Align::Center);
-        let x = axes.x(now).max(frame.left + half).min(right - half);
-        p.fill_text(&value, x, 29., 2. * half);
+        p.fill_text(&value, center_at(now, half), 29., 2. * half);
     }
     let mut previous = frame.top - 20.;
     p.set_text_align(Align::Right);
@@ -643,6 +735,7 @@ fn labels(p: &Pen, axes: Axes, train: &Train, road: &Projection) {
     let a = axes.area;
     let mut previous = None;
     let mut last_tag = None;
+    let mut last_lap = f64::NEG_INFINITY;
     for c in &train.calls {
         let Some(d) = road.stop(c.stop, c.d) else {
             previous = None;
@@ -657,8 +750,9 @@ fn labels(p: &Pen, axes: Axes, train: &Train, road: &Projection) {
                 let remaining: f64 = if diff > 0. { d0 } else { axes.length - d0 };
                 let length = axes.length - diff.abs();
                 let time = if length > 0. { t0 + (t1 - t0) * remaining / length } else { t1 };
-                if axes.visible(time) {
-                    let x = axes.x(time).max(a.left + 32.).min(a.left + a.width - 32.);
+                let x = axes.x(time).max(a.left + 32.).min(a.left + a.width - 32.);
+                if axes.visible(time) && x - last_lap >= 66. {
+                    last_lap = x;
                     let text = format!("↻ {}", train.number);
                     for y in [axes.y(0.) + 10., axes.y(axes.length) - 10.] {
                         if a.contains([x, y]) {
@@ -687,12 +781,12 @@ fn labels(p: &Pen, axes: Axes, train: &Train, road: &Projection) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{start::catalog::Stop, train_map::data::Call};
+    use crate::start::catalog::Stop;
 
     fn axes() -> Axes {
         Axes {
             area: Plot { left: 0., top: 0., width: 100., height: 100. },
-            view: Window { start: 0., span: 100., top: 0., depth: 1. },
+            view: Window { start: 0., span: 100., overscan: 0., top: 0., depth: 1. },
             length: 100.,
             circular: false,
         }
@@ -739,6 +833,89 @@ mod tests {
         assert_eq!(clock(DAY + 7200., false), "+1 02:00");
         chart.reset();
         assert!(chart.window.is_none());
+    }
+
+    #[test]
+    fn zoom_and_vertical_drag_preserve_the_frozen_second_near_three_am() {
+        for now in [OPEN, OPEN + 10.25, OPEN + DAY - 10.25, OPEN + DAY - 0.01] {
+            let mut chart = Diagram { window: Some(Window::hour(now)), area: axes().area, ..Diagram::default() };
+            chart.pan(0., -1.);
+            close(chart.window.unwrap().start, now - 1800.);
+            chart.zoom(1.5, [50., 50.]);
+            let zoomed = chart.window.unwrap();
+            close(zoomed.start + zoomed.span / 2., now);
+            chart.zoom(1. / 1.5, [50., 50.]);
+            close(chart.window.unwrap().start, now - 1800.);
+            chart.zoom(0.001, [50., 50.]);
+            let day = chart.window.unwrap();
+            close(day.start, OPEN);
+            close(day.span, DAY);
+        }
+    }
+
+    #[test]
+    fn midnight_is_one_tick_and_panning_points_back_to_the_frozen_second() {
+        let mut axis = Axes { view: Window::hour(DAY - 0.125), ..axes() };
+        for width in [210., 338., 712., 1080.] {
+            let interval = step(axis.view, width);
+            assert_eq!(ticks(axis.view, interval).filter(|&t| t == DAY).count(), 1);
+        }
+        axis.view.zoom(10., [0.5, 0.5]);
+        assert_eq!(now_label(axis, DAY - 0.125, true), "Now 23:59:59");
+        assert_eq!(now_label(axis, DAY, false), "지금 +1 00:00:00");
+        assert_eq!(now_label(axis, DAY - 300., false), "← 지금 23:55:00");
+        assert_eq!(now_label(axis, DAY + 300., true), "Now +1 00:05:00 →");
+    }
+
+    #[test]
+    fn a_lap_crossing_midnight_keeps_a_single_selection_and_never_cuts_across_the_diagram() {
+        let axis = Axes { view: Window::hour(DAY), circular: true, ..axes() };
+        let mut drawn = Vec::new();
+        axis.add(&mut drawn, 12, [DAY - 30., 98.], [DAY + 30., 2.]);
+        assert_eq!(drawn.len(), 2);
+        close_point(drawn[0].to, [50., 100.]);
+        close_point(drawn[1].from, [50., 0.]);
+        let graph = Diagram { area: axis.area, sections: drawn, ..Diagram::default() };
+        assert_eq!(graph.hit([50., 100.]), Some(12));
+        assert_eq!(graph.hit([50., 0.]), Some(12));
+        assert_eq!(graph.hit([50., 50.]), None);
+    }
+
+    #[test]
+    fn mark_only_visible_estimated_passages_on_the_selected_road() {
+        let axis = axes();
+        let mut call = Call { pass: true, estimated: true, dep: Some(55.), d: 41., ..Call::default() };
+        close_point(axis.estimated_pass(&Projection::Same, &call).unwrap(), [55., 41.]);
+        assert_eq!(axis.estimated_pass(&Projection::Other, &call), None);
+        call.estimated = false;
+        assert_eq!(axis.estimated_pass(&Projection::Same, &call), None);
+        call.estimated = true;
+        call.pass = false;
+        assert_eq!(axis.estimated_pass(&Projection::Same, &call), None);
+        call.pass = true;
+        for dep in [None, Some(-1.), Some(100.), Some(f64::NAN)] {
+            call.dep = dep;
+            assert_eq!(axis.estimated_pass(&Projection::Same, &call), None);
+        }
+    }
+
+    #[test]
+    fn a_trip_after_the_junction_does_not_serve_the_other_branch() {
+        let main = route("K1", &[("140", 0.), ("141", 120.), ("142", 300.)]);
+        let fork = route("K1S", &[("140", 0.), ("141", 120.), ("P142", 240.), ("P143", 455.)]);
+        let road = Projection::new(&fork, &main);
+        let mut train =
+            Train { calls: vec![Call { stop: 2, d: 240., ..Call::default() }, Call { stop: 3, d: 455., ..Call::default() }], ..Train::default() };
+        assert!(!road.serves(&fork, &train));
+        train.calls[0].stop = 1;
+        train.calls[0].d = 120.;
+        assert!(road.serves(&fork, &train));
+        train.calls.clear();
+        train.pos = Some([0., 0.]);
+        train.d = 80.;
+        assert!(road.serves(&fork, &train));
+        train.d = 180.;
+        assert!(!road.serves(&fork, &train));
     }
 
     #[test]

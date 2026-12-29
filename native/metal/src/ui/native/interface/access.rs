@@ -41,7 +41,7 @@ impl Act {
         matches!(
             self,
             Self::Plan | Self::Aside | Self::Shade | Self::Board | Self::Around | Self::Foot | Self::NameOf(_) | Self::Brakes | Self::Cars | Self::Sheet | Self::Results | Self::Trains | Self::Stops | Self::Options | Self::Chart
-                | Self::Traffic(Traffic::Canvas | Traffic::Rows | Traffic::Info)
+                | Self::Traffic(Traffic::Canvas | Traffic::Rows | Traffic::Picker | Traffic::Info)
         )
     }
     /// Explained after a moment, with the key which does the same.
@@ -218,6 +218,12 @@ impl Interface {
                 Act::Traffic(Traffic::Zoom(true)) => return if en { "Zoom in" } else { "확대" }.into(),
                 Act::Traffic(Traffic::Zoom(false)) => return if en { "Zoom out" } else { "축소" }.into(),
                 Act::Traffic(Traffic::Language) => return if en { "한국어" } else { "English" }.into(),
+                Act::Traffic(Traffic::Branch) => {
+                    let mut words = Vec::new();
+                    self.words(index, &mut words);
+                    let label = if en { "Choose branch" } else { "갈래 선택" };
+                    return format!("{label} · {}", words.join(" ").trim_end_matches(" ▾"));
+                }
                 _ => (),
             }
         }
@@ -281,6 +287,15 @@ impl Interface {
             let act = n.action.filter(|a| !a.silent());
             let Some(act) = act else {
                 // The Tab key does not stop at the map.
+                if !tab && n.action == Some(Act::Traffic(Traffic::Canvas))
+                    && let Some(Open::TrainMap(board)) = &self.open
+                {
+                    out.push((None, Element {
+                        id: Act::Traffic(Traffic::Canvas).id(), kind: "image", label: board.description().into(),
+                        value: String::new(), rect, disabled: false, on: false, hidden: !seen,
+                    }));
+                    continue;
+                }
                 if n.action == Some(Act::Plan) && !tab {
                     out.push((None, Element { id: Act::Plan.id(), kind: "image", label: "수도권 전철 지도".into(), value: String::new(), rect, disabled: false, on: false, hidden: !seen }));
                     continue;
