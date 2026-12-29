@@ -87,6 +87,8 @@ pub(super) struct Between {
     deepen: g::RenderPipeline,
     /// 한 번이라도 적었다. 그 앞에는 앞 장이 없다.
     begun: bool,
+    /// 앞 장이 새로 이은 첫 장이다. 보간기는 그다음 짝에서 이번 장을 그대로 내놓으므로 보이지 않는다.
+    fresh: bool,
     /// 앞 장의 시각(초).
     last: f64,
     made: bool,
@@ -166,6 +168,7 @@ impl Between {
             size,
             deepen: old.map_or_else(|| deepen(device, gate), |b| b.deepen),
             begun: false,
+            fresh: true,
             last: 0.,
             made: false,
             sent: None,
@@ -281,7 +284,8 @@ impl Between {
             keep(&mut last);
             all.push(last.finish());
         }
-        (self.begun, self.last, self.made) = (true, now, !cut);
+        self.made = !cut && !self.fresh;
+        (self.begun, self.fresh, self.last) = (true, cut, now);
         all
     }
 }

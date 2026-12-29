@@ -165,7 +165,8 @@ fn a_moving_edge_is_halfway_between() {
         let line = |k: u32| move |x: f64, _: f64| if x < START + STEP * f64::from(k) { bright } else { DIM };
         assert!(bench.show(0, 0., false, &line(0)).is_none(), "앞 장이 없다");
         let (low, high) = (bench.stored(DIM), bench.stored(bright));
-        for k in 1..6 {
+        assert!(bench.show(1, -STEP, false, &line(1)).is_none(), "이은 뒤의 첫 짝은 이번 장과 같다");
+        for k in 2..6 {
             let (got, apart) = bench.show(k, -STEP, false, &line(k)).expect("a picture between");
             let row = &got[(shown[1] / 2 * shown[0]) as usize..][..shown[0] as usize];
             let (edge, light) = (row.iter().map(|v| (v - low) / (high - low)).sum::<f64>() / grow, row[20]);
@@ -179,28 +180,25 @@ fn a_moving_edge_is_halfway_between() {
             }
         }
         assert!(bench.show(6, -STEP, true, &line(6)).is_none(), "이어지지 않는다");
-        assert!(bench.show(7, -STEP, false, &line(7)).is_some());
+        assert!(bench.show(7, -STEP, false, &line(7)).is_none());
+        assert!(bench.show(8, -STEP, false, &line(8)).is_some());
         assert!(bench.show(60, -STEP, false, &line(60)).is_none(), "너무 오래 뒤의 장이다");
 
-        // 앞 장을 가리키는 벡터와 그 반대.
-        let sums = [-STEP, STEP].map(|back| {
+        // 앞 장을 가리키는 벡터와 그 반대. 이런 무늬는 보간기가 벡터 없이도 맞추어 자리로는 부호를 가리지 못한다. 부호는
+        // motion_tests.rs가 지킨다.
+        for back in [-STEP, STEP] {
             let mut bench = Bench::new(&renderer, shown, format);
             let board = |k: u32| move |x: f64, y: f64| DIM + (bright - DIM) * speckle(x - STEP * f64::from(k), y);
             assert!(bench.show(0, 0., false, &board(0)).is_none());
-            let mut sum = 0.;
-            for k in 1..6 {
+            assert!(bench.show(1, back, false, &board(1)).is_none());
+            for k in 2..6 {
                 let (got, apart) = bench.show(k, back, false, &board(k)).expect("a picture between");
                 let by = slip(&got, shown, &board(k));
                 println!("  무늬 {k}, 벡터 {back:+}: 이번 장에서 {by:+.2}(바른 자리 {:+.2}), 이번 장과의 차이 {apart:.5}", -STEP / 2.);
-                sum += (by + STEP / 2.).abs();
                 if back < 0. && (by + STEP / 2.).abs() > 1. {
                     wrong.push(format!("{shown:?} {format:?} 무늬 {k}: {by}"));
                 }
             }
-            sum
-        });
-        if sums[0] >= sums[1] {
-            wrong.push(format!("{shown:?} {format:?}: 벡터를 뒤집은 쪽이 낫거나 같다 {sums:?}"));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");

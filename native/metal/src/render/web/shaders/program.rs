@@ -606,7 +606,7 @@ mod tests {
         }
         // 무늬를 스스로 읽는 재질도 옮겨진다.
         let own = patched("MeshStandardMaterial", "Street paving").unwrap();
-        build(&Params { colors: true, ..mapped }, &own);
+        build(&Params { colors: true, instancing: true, ..mapped }, &own);
     }
 
     #[test]
