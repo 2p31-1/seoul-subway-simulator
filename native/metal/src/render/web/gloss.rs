@@ -90,7 +90,8 @@ impl Gloss {
                 sample_count: 1,
                 dimension: g::TextureDimension::D2,
                 format: HDR,
-                usage: g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::TEXTURE_BINDING,
+                // 시험에서만 되읽는다.
+                usage: g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::TEXTURE_BINDING | if cfg!(test) { g::TextureUsages::COPY_SRC } else { g::TextureUsages::empty() },
                 view_formats: &[],
             });
             texture.create_view(&Default::default())
@@ -191,3 +192,7 @@ impl Gloss {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "gloss_tests.rs"]
+mod tests;

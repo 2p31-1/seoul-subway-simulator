@@ -414,6 +414,16 @@ impl Rays {
     pub(super) fn stir(&mut self, id: u32) {
         self.stirred.insert(id);
     }
+    /// 장면이 비었다. 다음 장면을 짓는 동안은 그리지 않아 [`Self::fill`]이 버릴 틈이 없으므로 여기서 놓는다.
+    pub(super) fn leave(&mut self, device: &g::Device) {
+        self.drop_solids(|_, _| true);
+        self.weights.clear();
+        self.settled = false;
+        // 위 단계도 담은 것을 붙잡는다.
+        if std::mem::take(&mut self.filled) > 0 {
+            self.tlas = tlas(device);
+        }
+    }
     pub(super) fn settled(&self) -> bool {
         self.settled
     }

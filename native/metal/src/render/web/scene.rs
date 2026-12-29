@@ -571,6 +571,8 @@ pub struct Renderer {
     pub(super) planar: Option<Planar>,
     /// 전조등의 빛줄기를 그린다. 화질 낮음에서는 듣지 않는다.
     pub shafts: bool,
+    /// 비나 눈이 올 때 시점이 바깥에 있는 몫. 마른 날과 굴속에서는 0이다. 빛줄기가 읽는다.
+    pub(super) wet: f64,
     /// 빛줄기를 켠 동안만 있다.
     air: Option<Shafts>,
     /// 움직임 흐림. 화질 낮음에서는 듣지 않는다.
@@ -925,6 +927,7 @@ impl Renderer {
             floor: None,
             planar: None,
             shafts: false,
+            wet: 0.,
             air: None,
             blur: false,
             smear: None,
@@ -3039,7 +3042,7 @@ impl Renderer {
             } else {
                 self.air = None;
             }
-            let beam = self.air.as_ref().and_then(|_| Beam::new(main, film.size));
+            let beam = self.air.as_ref().and_then(|_| Beam::new(main, film.size, self.wet));
             let air = match (&mut self.air, &beam) {
                 (Some(air), Some(beam)) => self.shadows.get(&beam.map).map(|(_, map)| (air, beam, map)),
                 _ => None,

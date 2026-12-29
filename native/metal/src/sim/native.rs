@@ -165,6 +165,8 @@ pub struct Native {
     pub headroom: [f64; 2],
     /// How the last picture was enlarged, see `Prefs::upscale`.
     upscale: String,
+    /// Whether it was drawn with `Preferences::floor_mirror`.
+    mirrors: bool,
     /// Milliseconds from one refresh of the screen to the next.
     pub refresh: f64,
     /// The last frame has made a picture between its own and the one before.
@@ -344,6 +346,7 @@ impl Native {
             complete: false,
             headroom: [1.; 2],
             upscale: "off".into(),
+            mirrors: false,
             refresh: 1000. / 60.,
             made: false,
             making: 0.,
@@ -760,8 +763,9 @@ impl Native {
         let wanted = game.preferences.quality;
         let low = |q| q == Quality::Low;
         let ready = low(wanted) == low(self.quality) || self.patient || renderer.warm_quality(low(wanted));
-        let changed = ready && wanted != self.quality || peak.is_some() != renderer.peak.is_some() || upscale != self.upscale || shafts != renderer.shafts || blur != renderer.blur || skin != renderer.skin || rays != renderer.rays;
+        let changed = ready && wanted != self.quality || peak.is_some() != renderer.peak.is_some() || upscale != self.upscale || shafts != renderer.shafts || blur != renderer.blur || skin != renderer.skin || rays != renderer.rays || game.preferences.floor_mirror != self.mirrors;
         self.upscale = upscale;
+        self.mirrors = game.preferences.floor_mirror;
         if ready {
             self.quality = wanted;
         }

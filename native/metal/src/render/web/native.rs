@@ -1039,6 +1039,11 @@ impl SceneSink for Renderer {
         }
         self.forget_draws(&gone);
         self.forget_poses(&posed, &morphed);
+        if self.native.models.is_empty()
+            && let Some(t) = &mut self.tracer
+        {
+            t.leave(&self.gpu.device);
+        }
     }
 
     fn set_transform(&mut self, id: ModelId, node: usize, local: &Matrix4) {

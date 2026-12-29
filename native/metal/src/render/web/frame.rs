@@ -354,6 +354,7 @@ impl Renderer {
     /// 한 프레임을 그린다. `output`은 창의 화소 수이고 결과는 [`Self::output`]에 남는다.
     pub fn frame(&mut self, f: &Frame, output: [u32; 2]) -> Stats {
         self.weather(f);
+        self.wet = if f.weather.field.is_some() { f.lighting.outside } else { 0. };
         self.grade = f.grade;
         self.set_plain(f.low);
         let l = f.lighting;

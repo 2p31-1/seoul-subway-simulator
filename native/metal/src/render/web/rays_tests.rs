@@ -195,4 +195,12 @@ fn a_floor_shades_the_foot_of_a_wall() {
     assert!(foot < 0.85, "벽 아래 {foot}");
     assert!(top > 0.98, "벽 위 {top}");
     assert!((at(18, 1) - 1.).abs() < 1e-3, "거리는 그대로 남는다");
+
+    // 장면을 비우면 그리지 않아도 놓고, 다음 장면에서 다시 만든다.
+    rays.leave(&gpu.device);
+    assert!(rays.solids.is_empty() && rays.filled == 0 && rays.due() > 0 && !rays.settled());
+    let mut encoder = gpu.device.create_command_encoder(&Default::default());
+    let list = vec![Found { key: (NATIVE, 0, 6), away: 0., place: rows(&DMat4::IDENTITY, DVec3::ZERO) }];
+    assert_eq!(rays.fill(&gpu, &mut encoder, list, &geometry, [N; 2], true), Ok(true));
+    assert_eq!((rays.solids.len(), rays.due()), (1, 0));
 }
