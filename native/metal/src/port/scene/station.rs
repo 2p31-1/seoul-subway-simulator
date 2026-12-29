@@ -89,7 +89,7 @@ use super::stations::seohae::{bar_edge, bar_fence};
 use super::stations::platform_charts::{hanging_displays, wall_cabinet, wall_chart, wall_phone, wire_basket};
 use super::stations::platform_form::{tile_head, 
     LEAN_STEP, bent_plate, wall_lean,
-    AGED_YELLOW, GREEN_SIDE, apart_runs, edge_ceiling, escalator, flight_sides, form_between, form_ceiling, form_dado, form_floor, foot_path, form_materials, form_outer, form_piers, form_spine, form_step,
+    AGED_YELLOW, GREEN_SIDE, apart_runs, belt_side, edge_ceiling, escalator, flight_sides, form_between, form_ceiling, form_dado, form_floor, foot_path, form_materials, form_outer, form_piers, form_spine, form_step,
     grille_materials, platform_form, wall_runs, Form, Openings, Room, Spine, SpineBoard, WallRun, Ceiling, Flight as FlightKind, Lifts, LIFT_WIDTH,
 };
 use super::stations::moving_stairs::BRUSHED;
@@ -4497,7 +4497,7 @@ impl Core {
         // The board hangs under the ceiling at the foot of the stairs.
         let top = self.form.filter(|p| p.ceiling.is_some()).map_or(y, |p| js::min(y, f + p.height + 0.33));
         if let Some(kind) = kind {
-            flight_sides(b, kind, d, x, f, count as usize, width);
+            flight_sides(b, kind, d, x, f, count as usize, width, belt_side(&self.c.line.code, &self.st.stop.code));
         }
         let moving = matches!(kind, Some(FlightKind::Lift | FlightKind::Pair));
         let steps = if moving || self.moving_only() { 0. } else { count };

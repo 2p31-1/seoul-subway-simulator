@@ -2848,7 +2848,7 @@ pub(crate) mod tests {
                 if [tip[0], tip[2]] == [x, z] {
                     assert!(land.wire_ends(placed)[end], "{name} {placed:?}");
                     tips.push(tip);
-                    land.sidetrack(&b, t, false);
+                    land.sidetrack(&b, row, t, false);
                 }
             }
             assert_eq!(tips.len(), 1, "{name} {tips:?}");

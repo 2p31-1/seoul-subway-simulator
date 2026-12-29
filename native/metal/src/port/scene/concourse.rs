@@ -622,7 +622,7 @@ struct Paints {
     /// Broad shafts that lean out to the walls, see line56_halls.rs.
     #[serde(skip)]
     leaning: bool,
-    /// 개찰구 안쪽과 바로 바깥의 기둥은 가운데에 한 줄로 선다.
+    /// 개찰구 안쪽과 바로 바깥의 기둥은 가운데에 한 줄로 선다. 하남시청은 안쪽에만 있다(`columns`).
     #[serde(skip)]
     spine: bool,
 }
@@ -1244,7 +1244,11 @@ fn line_five(paint: &mut Paints, id: &str) {
             paint.clean = true;
         }
         // Glass railings round the upper floor. 42768, 44440.
-        "557" => paint.gallery = Some(Gallery::Glass),
+        // 안쪽 기둥은 가운데에 한 줄이다. 42813, 42946과 6683, 44441.
+        "557" => {
+            paint.gallery = Some(Gallery::Glass);
+            paint.spine = !WEB_LOOK;
+        }
         // Small beige tiles round the feet of the columns. 42581, 45724, 45734.
         "558" => paint.hoops = &[(0.45, 0.9, 0xa89c86)],
         _ => {}
@@ -4062,9 +4066,21 @@ fn columns(
     // the usual lens and 2.9 m of height. Ceilings laid out for the wider
     // spacing keep it.
     let set = crown.is_some() || paint.coffer || shades.lattice.is_some() || shades.tree.is_some() || !hall_metro(&b.course.line.code);
-    let pitch = if plain_halls() || set { 7. } else { BAY };
+    // 하남시청의 굵은 기둥은 개찰구 곁에 하나(42813, 42946), 첫 구멍들 사이의 끝 벽 앞에 하나 보인다(6683, 44441).
+    // 개찰구 밖의 높은 천장 밑에는 없다(44434, 44438, 46670). 두 기둥의 간격은 구멍의 자리에 맞춘 추정이다.
+    let sparse = paint.spine && paint.gallery.is_some();
+    let pitch = if sparse {
+        2. * BAY
+    } else if plain_halls() || set {
+        7.
+    } else {
+        BAY
+    };
     for k in js::range(0., 8.) {
         for s in [-1., 1.] {
+            if sparse && (s > 0. || k > 1.) {
+                continue;
+            }
             let centre = middle.filter(|_| k == 7. && s > 0.);
             let d = centre.map_or(gate + s * 3.9 + s * k * pitch, |o| o.d);
             if d < a + 1.2 || d > z - 2.4 || d < since || d > until {
@@ -4535,6 +4551,45 @@ mod tests {
         // 가운데의 계단은 벽의 물건과 겹치지 않는다.
         let island = Hall { flights: vec![flight(0., 2., 2.4, 5.)], ..hall };
         assert!(!island.over_stairs(3., 0.5, 0) && !island.over_stairs(3., 0.5, 1));
+    }
+    /// 하남시청의 기둥은 개찰구 안쪽의 가운데에 둘뿐이고(42813, 6683, 44441), 두 계단에서 넓은 개찰구로 가는 길을 비킨다.
+    #[test]
+    fn the_columns_of_hanam_city_hall_stand_in_the_middle() {
+        use crate::scene::station::Station;
+        use crate::seoul::network::seoul_network;
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        let line = net.iter().find(|l| l.code == "K5").unwrap();
+        let from = line.stops.iter().position(|s| s.code == "556").unwrap();
+        for dir in [1., -1.] {
+            let from = if dir > 0. { from } else { from + 2 };
+            let (plan, tracks) = departure(&db, "K5", from, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let kit = Surfaces::open();
+            // The city sets this one.
+            kit.set("Seoul foliage", Material::standard());
+            let st = c.stations.iter().find(|st| st.stop.code == "557").unwrap();
+            let station = Station::new(&c, &kit, st, &net);
+            let up = station.upstairs.as_ref().unwrap();
+            let hall = &*up.hall;
+            let b = Batch::new(&c, &kit, "Ticket hall").turned(hall.turned());
+            let paint = paint("K5", "557").unwrap();
+            let crown = Some((Crown::Well, crown_oval(Crown::Well, hall.gate, hall.z, hall.left, hall.right)));
+            let landing = hall.opposite().unwrap()[1];
+            let aisle = (hall.right - hall.left) * 0.34;
+            let posts = columns(&b, hall, "557", &up.dress, &paint, aisle, landing, [f64::NEG_INFINITY, f64::INFINITY], &crown, &|_| 3.);
+            assert_eq!(posts.len(), 2, "{dir}: {posts:?}");
+            let (middle, lane) = (hall.middle().unwrap(), wide_gate(&c, st, hall));
+            for [d, x, r, _] in posts {
+                assert!(d < hall.gate && js::abs(x - (hall.left + hall.right) / 2.) < 0.01, "{dir}: {:.2}, {x:.2}", d - hall.gate);
+                // 몸의 반지름은 0.22 m다. 두 꼭대기 사이를 가로지르는 줄과 넓은 개찰구로 가는 줄.
+                assert!(js::abs(d - middle) > r + 0.22 + 0.35, "{dir}: 건너는 길에서 {:.2}", js::abs(d - middle));
+                assert!(d < middle || js::abs(x - lane) > r + 0.22 + 0.3, "{dir}: 개찰구로 가는 길에서 {:.2}", js::abs(x - lane));
+            }
+        }
     }
     /// 대합실에 놓은 물건이 계단의 구멍 위에 서지 않는다. 모든 노선을 한 방향으로 지으며 대합실의 네모난 상자만 본다.
     /// 땅과 거리, 열차는 짓지 않는다. 둥근 물건과 0.3 m보다 얇은 판, 난간은 세지 않는다. 한 노선만 보려면 `LINES=K7`.
