@@ -2352,10 +2352,21 @@ impl SeoulLand {
         let rows = cells(x, z, reach).filter_map(|cell| self.data.yards.get(&cell)).flatten().filter(|r| !off_lane(**r, x, z, reach));
         rows.filter_map(|r| self.siding_road(*r)).collect()
     }
+    /// 배경 선로의 가운데까지 `room`이 비는가. 검암 둘레에서는 공항철도의 선로를 지도의 자리에서 1.1 m까지 옮겨 그리므로, 옮긴
+    /// 자리에서 잰다. 지도의 자리로 재면 전주가 옮겨 온 선로의 1.4 m 옆에 선다.
+    fn sidings_clear(&self, x: f64, z: f64, room: f64) -> bool {
+        if airport_beside::on_line(&self.course, x, z).is_none() {
+            return sidetrack_clear(&self.data.yards, x, z, room);
+        }
+        // 한 토막은 18 m쯤이라, 가운데가 이보다 멀면 닿지 않는다.
+        let near = |r: &&[f64; 4]| js::abs((r[0] + r[2]) / 2. - x) < 14. && js::abs((r[1] + r[3]) / 2. - z) < 14.;
+        let mut rows = cells(x, z, 14.).filter_map(|cell| self.data.yards.get(&cell)).flatten().filter(near);
+        rows.all(|r| off_lane(self.piece(*r).map_or(*r, |p| [p.x, p.z, p.u, p.v]), x, z, room))
+    }
     /// 측선의 전주가 이 자리에 설 수 있는가. `room`은 측선의 가운데까지 비울 거리다(`CLEAR`).
     fn mast_room(&self, x: f64, z: f64, room: f64) -> bool {
         self.envelope.floor(x, z, 1.52, 1.52, 0.) == f64::NEG_INFINITY
-            && sidetrack_clear(&self.data.yards, x, z, room)
+            && self.sidings_clear(x, z, room)
             && !on_platform(&self.course, x, z)
             && !on_island(&self.course, x, z)
             && !on_suwon_island(&self.course, x, z)

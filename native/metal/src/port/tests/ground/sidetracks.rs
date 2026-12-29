@@ -1228,6 +1228,42 @@ fn the_airport_line_keeps_its_own_level_at_geomam() {
     assert!(failed.is_empty(), "{} {:#?}", failed.len(), &failed[..failed.len().min(40)]);
 }
 
+/// 검암 둘레의 측선 전주는 공항철도의 자리로 옮겨 그린 선로에서도 1.8 m를 비운다. 지도의 자리로 재어 역에서 계양 쪽 155 m쯤의 두 본이
+/// 옮긴 선로의 1.4 m와 1.7 m 옆에 섰다(셈).
+#[test]
+fn masts_keep_off_the_moved_airport_line() {
+    let kit: Arc<Surfaces> = Surfaces::open();
+    let mut bad = vec![];
+    for dir in [1., -1.] {
+        let (c, land) = land("Kb", dir);
+        let (mut masts, mut tracks) = (vec![], vec![]);
+        for cell in (-113..=-102).flat_map(|i| (-3..=-1).map(move |j| (i, j))) {
+            let b = Batch::new(&c, &kit, "");
+            land.sidetracks(&b, cell);
+            // 전주의 기초는 0.42 m 너비에 높이 1.12 m인 상자다.
+            let size = |m: &Columns| (long(m[0]) - 0.42).abs() < 0.005 && (long(m[1]) - 1.12).abs() < 0.005 && (long(m[2]) - 0.42).abs() < 0.005;
+            masts.extend(placed(&b.finish(), Mat::CEMENT).into_iter().filter(size).map(|m| m[3]));
+            tracks.extend(land.background_tracks(cell));
+        }
+        masts.retain(|m| on_line(&c, m[0], m[2]).is_some());
+        for [x, _, z] in &masts {
+            let off = |t: &SideTrack| {
+                let (dx, dz) = (t.u - t.x, t.v - t.z);
+                let k = (((x - t.x) * dx + (z - t.z) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
+                (t.x + k * dx - x).hypot(t.z + k * dz - z)
+            };
+            let first = tracks.iter().map(off).fold(f64::INFINITY, f64::min);
+            // 기울기만큼 상자가 옆으로 비끼고 좌표가 f32라 1 cm를 뺀다.
+            if first < 1.79 {
+                bad.push(format!("{dir:+} {x:.1} {z:.1}: {first:.2} m"));
+            }
+        }
+        println!("Kb {dir:+}: 공항철도 선로 옆의 전주 {}본", masts.len());
+        assert!(masts.len() > 100, "{dir:+}: 전주 {}본", masts.len());
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
 /// 검암에서 승강장의 계단은 고가에 매달린 대합실의 바닥에서 끝나고, 그 대합실은 밑의 길에 닿지 않는다.
 #[test]
 fn the_stairs_of_geomam_end_in_the_hall_over_the_street() {
