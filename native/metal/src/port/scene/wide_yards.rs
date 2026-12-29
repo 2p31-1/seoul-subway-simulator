@@ -235,6 +235,10 @@ const CHEONAN_SOUTH: [[f64; 4]; 18] = [
 /// Both ends of the low islands there (OSM 624352454 and 624352457).
 const CHEONAN_LOW: [f64; 2] = [-146., 254.];
 fn beside_road(c: &Course, st: &Platform, d: f64, n: usize) -> f64 {
+    // 섬은 배경 선로와 열차가 놓이는 지도의 마디에 맞춘다. 웹의 표는 남쪽에서 5 m, 북쪽 끝에서 2 m까지 벗어나 본선이 섬을 지난다.
+    if !WEB_LOOK && let Some(x) = super::dujeong_flyover::road_at_cheonan(c, n - 1, d) {
+        return x;
+    }
     let t = (d - st.d) * c.dir;
     let u = clamp((t - CHEONAN_FIRST) / 50., 0., 6.);
     let at = |n: usize| between(|k| CHEONAN[k][n - 1], CHEONAN.len(), u);

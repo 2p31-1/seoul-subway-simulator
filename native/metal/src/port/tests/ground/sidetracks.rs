@@ -269,6 +269,57 @@ fn the_tracks_run_on_without_a_gap_at_dujeong() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 두정 남쪽에서 천안을 지날 때까지 경부선의 열차 밑에는 그려진 배경 선로나 다리가 있고, 열차는 그 레일의 높이에 있다.
+#[test]
+fn the_mainline_trains_keep_to_the_rails_drawn_through_cheonan() {
+    use seoul_port::scene::intercity::{ROWS, Roads, intercity_paths, to_janghang};
+    /// 레일에서 벗어나도 되는 옆 거리와 높이.
+    const OFF: [f64; 2] = [0.3, 0.3];
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, land) = land("K1S", dir);
+        let mut rows = vec![];
+        for cell in (58..=61).flat_map(|i| (325..=339).map(move |j| (i, j))) {
+            rows.extend(land.background_tracks(cell));
+            rows.extend(land.siding_bridges(cell));
+        }
+        let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).unwrap().d;
+        let (dujeong, cheonan) = (at("P168"), at("P169"));
+        let (roads, paths) = (Roads::new(&c), intercity_paths(&c, &ROWS, None));
+        for way in [1., -1.] {
+            let path = paths.iter().find(|p| p.forward == way && !p.via_gm && !to_janghang(&c, p)).unwrap();
+            let (mut looked, mut worst, mut bare) = (0, [0f64; 2], vec![]);
+            // 줄기의 본선은 두정에서 300 m에 끝난다.
+            for t in (0..).map(|i| 302. + f64::from(i) * 2.).take_while(|t| *t < (cheonan - dujeong).abs() + 498.) {
+                let d = dujeong + t * dir;
+                let Some(x) = roads.axis(&c, path, d) else {
+                    bare.push(format!("{t:.0} m: 열차 없음"));
+                    continue;
+                };
+                let p = c.place(d, x * c.layout_sign(d), roads.level(&c, path, d));
+                let near = rows.iter().map(|r| {
+                    let (dx, dz) = (r.u - r.x, r.v - r.z);
+                    let k = (((p.x - r.x) * dx + (p.z - r.z) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
+                    [(r.x + k * dx - p.x).hypot(r.z + k * dz - p.z), (r.y + (r.h - r.y) * k + 0.593 - p.y).abs()]
+                });
+                let [off, up] = near.min_by(|a, b| a[0].total_cmp(&b[0])).unwrap();
+                looked += 1;
+                if off > OFF[0] || up > OFF[1] {
+                    bare.push(format!("{t:.0} m: 옆으로 {off:.2}, 높이 {up:.2}"));
+                } else {
+                    worst = [worst[0].max(off), worst[1].max(up)];
+                }
+            }
+            println!("{dir:+} {way:+} 경부 본선: {looked}곳, 가장 먼 곳 옆 {:.2} m, 높이 {:.2} m, 틀린 곳 {}", worst[0], worst[1], bare.len());
+            assert!(looked > 1000, "본 곳이 {looked}뿐이다");
+            if !bare.is_empty() {
+                failed.push(format!("{dir:+} {way:+} {}곳: {:?}", bare.len(), &bare[..bare.len().min(8)]));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
 /// 지도의 조각이 장면이 그리는 대피선이나 바깥 본선 위에 한 번 더 놓이지 않는다. 두 선형은 1 m쯤
 /// 어긋나므로 겹치면 레일이 두 벌로 보인다.
 #[test]
