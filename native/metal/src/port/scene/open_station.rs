@@ -3420,7 +3420,7 @@ fn glass_well(b: &Batch, d: f64, x: f64, f: f64, labels: &Signs, roof: f64, out:
         b.box_(Mat::STEEL, d - s * 7.15, x + o, (roof + f + 2.39) / 2., 0.047, roof - f - 2.39, 0.044, 0x34383c);
     }
     b.box_(Mat::RUBBER, d - s * 7.15, x, f + 2.39, 2.35, 0.57, 0.19, 0x141e26);
-    b.face(labels.exit, d - s * 7.25, x, f + 2.39, 2.28, 0.535, if s > 0. { 0. } else { PI }, WHITE, 0.);
+    b.face(labels.exit, d - s * (7.25 + b.grid_gap(d)), x, f + 2.39, 2.28, 0.535, if s > 0. { 0. } else { PI }, WHITE, 0.);
     if !WEB_LOOK {
         super::stations::ku_survey::exit_lamp(b, d - s * 7.15, x - out * 1.56, f, roof);
     }
@@ -3506,7 +3506,7 @@ pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, h
             );
         }
         b.box_(Mat::RUBBER, d - way * 7.15, x, f + 2.39, 2.35, 0.57, 0.19, 0x141e26);
-        b.face(labels.exit, d - way * 7.25, x, f + 2.39, 2.28, 0.535, if way > 0. { 0. } else { PI }, WHITE, 0.);
+        b.face(labels.exit, d - way * (7.25 + b.grid_gap(d)), x, f + 2.39, 2.28, 0.535, if way > 0. { 0. } else { PI }, WHITE, 0.);
         if !screen {
             b.box_(Mat::STEEL, d + way * 7., x, f + 0.54, 2.24, 1.08, 0.116, 0xb5bbbd);
         }

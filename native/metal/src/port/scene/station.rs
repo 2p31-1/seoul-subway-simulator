@@ -4591,7 +4591,7 @@ impl Core {
         let [drop, shift] = bent.unwrap_or([0., 0.]);
         let (x, h) = (x + turn * shift, top - 0.7 - drop);
         b.box_(Mat::RUBBER, d - 0.48, x, h, board + 0.29, 0.56, 0.14, 0x22252a);
-        b.plate(self.labels.exit, d - 0.48, x, h, board + 0.19, 0.51, 0., 0.076, WHITE);
+        b.plate(self.labels.exit, d - 0.48, x, h, board + 0.19, 0.51, 0., 0.076 + b.grid_gap(d), WHITE);
         // The lamp would be inside the leaning wall.
         if !WEB_LOOK && bent.is_none() && self.c.line.code.starts_with('K') && !self.outdoor {
             exit_lamp(b, d - 0.48, x - turn * (board / 2. + 0.44), top - 0.6, top);
@@ -5299,8 +5299,9 @@ impl Core {
                         Some([left, right]) => [right, left],
                         None => [key; 2],
                     };
-                    b.plate(guide.unwrap_or(front), d, x, h, width - 0.097, 0.494, 0., 0.076, WHITE);
-                    b.plate(back, d, x, h, width - 0.097, 0.494, PI, 0.076, WHITE);
+                    let out = 0.076 + b.grid_gap(d);
+                    b.plate(guide.unwrap_or(front), d, x, h, width - 0.097, 0.494, 0., out, WHITE);
+                    b.plate(back, d, x, h, width - 0.097, 0.494, PI, out, WHITE);
                     for off in [-0.76, 0.76] {
                         b.box_(Mat::STEEL, d, x + off, (y + h) / 2., 0.035, y - h, 0.035, 0x7f888b);
                     }

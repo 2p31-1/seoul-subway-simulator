@@ -243,16 +243,18 @@ pub fn heard(key: Mat, face: [f64; 6]) {
         }
     });
 }
-#[allow(clippy::too_many_arguments)]
 /// `Batch::grid_gap` at a place `far` metres from the origin along either axis.
 fn grid_gap_at(far: f64) -> f64 {
     match far {
+        // Seonghwan to Sinchang, and Namchuncheon.
+        _ if far >= 65536. && !crate::material::WEB_LOOK => 0.03,
         _ if far >= 32768. => 0.015,
         _ if far >= 16384. && !crate::material::WEB_LOOK => 0.008,
         _ => 0.,
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 impl Batch {
     pub fn new(course: &Arc<Course>, kit: &Arc<Surfaces>, name: &'static str) -> Self {
         Self {
@@ -1065,7 +1067,7 @@ mod tests {
         if crate::material::WEB_LOOK {
             return;
         }
-        for far in [16384., 25000., 32767., 32768., 60000.] {
+        for far in [16384., 25000., 32767., 32768., 65535., 65536., 100000.] {
             let grid = f64::from((far as f32).next_up() - far as f32);
             assert!(0.004 + grid_gap_at(far) > 4. * grid, "{far}: {grid}");
         }
