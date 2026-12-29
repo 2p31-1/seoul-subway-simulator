@@ -1271,8 +1271,10 @@ fn the_ballast_at_suwon_stays_beside_its_own_road() {
 }
 
 /// 검사에 걸렸던 자리만 다시 본다: 계통, 열차의 번호(비면 방향의 기본 열차), 방향, 역, 거기서 잰 두 끝.
-const ONCE_BARE: [(&str, &str, f64, &str, [f64; 2]); 11] = [
+const ONCE_BARE: [(&str, &str, f64, &str, [f64; 2]); 12] = [
     ("K1", "", 1., "구일", [-112., -98.]),
+    // 대피선에서 떠나는 완행이다. 본선에 붙는 목에서 제 레일이 8 m 빈 것으로 나왔다.
+    ("Kc", "K5015", 1., "국수", [315., 337.]),
     ("Kf", "K8056", -1., "평내호평", [250., 275.]),
     ("K1S", "K1902", -1., "대방", [60., 220.]),
     ("K1S", "K1945", 1., "대방", [-220., -40.]),
@@ -1289,8 +1291,18 @@ const ONCE_BARE: [(&str, &str, f64, &str, [f64; 2]); 11] = [
     ("K1G", "K7002", -1., "신도림", [890., 1000.]),
     ("K1S", "K1902", -1., "신도림", [890., 1000.]),
 ];
-/// 레일이나 침목이 `SHORT`보다 길게 비지 않고, 구일과 평내호평에서는 체결구가 놓이는 자리가 땅에서도 레일 밑이다. 온 노선을 재는 위의 시험은
-/// 30분이 넘게 걸린다.
+/// 달리는 선로의 레일이 `STEP`마다 한 곳도 비지 않아야 하는 역. 5.5~8 m가 비었던 곳이라, `SHORT`까지 봐주면 절반쯤 되돌아가도
+/// 모른다. 뒤의 값은 옆에 나란한 선로의 레일도 보는가이다. 구일의 옆 선로는 8.8 m 아래의 급행이라 보지 않는다.
+const WHOLE: [(&str, bool); 3] = [("국수", true), ("평내호평", true), ("구일", false)];
+/// `siding_at`의 선로에 두 레일이 다 있는가.
+fn beside_there(c: &Course, built: &Stretch, d: f64) -> bool {
+    let (x, half) = (siding_at(c, d), (c.line.train.gauge + 0.067) / 2.);
+    let heads = built.across(d, |m| m == Mat::CHROME);
+    let head = |x: f64| heads.iter().any(|s| s[0][0] - 0.05 < x && s[1][0] + 0.05 > x && s[0][1].max(s[1][1]).abs() < CANT);
+    x.abs() > half && head(x - half) && head(x + half)
+}
+/// 레일이나 침목이 `SHORT`보다 길게 비지 않고, 국수, 구일, 평내호평에서는 체결구가 놓이는 자리가 땅에서도 레일 밑이다.
+/// 온 노선을 재는 위의 시험은 30분이 넘게 걸린다.
 #[test]
 fn places_once_bare_have_rails_and_ties() {
     let kit = Surfaces::open();
@@ -1314,6 +1326,8 @@ fn places_once_bare_have_rails_and_ties() {
         let (at, before) = (st.d, bad.len());
         let (lo, hi) = ((at + from).max(0.), (at + to).min(c.length));
         let mut gaps = Gaps::default();
+        let whole = WHOLE.iter().find(|w| w.0 == name);
+        let mut seen = 0;
         for i in (lo / SECTION) as usize..=(hi / SECTION) as usize {
             let build = |i: usize| track_section(&c, &kit, i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION)).model;
             let around = [build(i.saturating_sub(1)), build(i + 1)];
@@ -1321,12 +1335,22 @@ fn places_once_bare_have_rails_and_ties() {
             let built = Stretch::beside(&build(i), &[&around[0], &around[1]], &c, a, z);
             for d in (0..).map(|j| a + STEP / 2. + f64::from(j) * STEP).take_while(|d| *d < z).filter(|d| (lo..=hi).contains(d)) {
                 let [rail, tie, _] = there(&c, &built, d);
+                if let Some((_, both)) = whole {
+                    seen += 1;
+                    if !rail {
+                        bad.push(format!("{what}: {:+.1} m에 제 레일이 없음", d - at));
+                    }
+                    if *both && !beside_there(&c, &built, d) {
+                        bad.push(format!("{what}: {:+.1} m에 옆 선로({:+.2} m)의 레일이 없음", d - at, siding_at(&c, d)));
+                    }
+                }
                 gaps.note(&c, &what, [rail, tie, true], d, &mut bad);
             }
         }
         for k in 0..NAMES.len() {
             gaps.flush(&c, &what, k, &mut bad);
         }
+        assert!(whole.is_none() || seen >= 13, "{what}: {seen}곳만 봄");
         // 경부 본선은 옮김의 목록에 없고 체결구를 땅에서 재어 놓으므로(askew.rs) 여기서 보지 않는다.
         if matches!(key, "K1S" | "K1G") {
             eprintln!("{what}: 걸린 곳 {}", bad.len() - before);
