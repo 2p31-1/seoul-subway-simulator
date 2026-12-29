@@ -803,6 +803,47 @@ fn the_low_sidings_north_of_cheonan_run_on() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 인천에 드는 목에서는 유치선과 3번 선로 사이의 두 건넘선이 X자로 엇갈린다. 둘 다 그려지고, 저마다 3번 선로의 가운데에 붙는다.
+#[test]
+fn both_crossovers_before_incheon_are_drawn() {
+    use seoul_port::scene::incheon_terminal::incheon_spur;
+    use seoul_port::scene::yard_joins::join_offset;
+    /// 건넘선이 유치선에서 시작하는 마디와 둘이 엇갈리는 마디.
+    const STARTS: [[f64; 2]; 2] = [[-31901.0, 9744.7], [-31906.9, 9769.5]];
+    const CROSSING: [f64; 2] = [-31903.1, 9759.9];
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, land) = land("K1", dir);
+        let st = c.stations.iter().find(|s| &*s.stop.name == "인천").unwrap().d;
+        let (i, j) = ((CROSSING[0] / 250.).floor() as i32, (CROSSING[1] / 250.).floor() as i32);
+        let cells = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
+        let joins: Vec<_> = cells.flat_map(|cell| land.joins(&c, cell, st)).collect();
+        let (middle, across) = cross_section(&c, CROSSING[0], CROSSING[1], st);
+        for [x, z] in STARTS {
+            let at = |[d, q]: [f64; 2]| {
+                let p = c.place(d, q * c.layout_sign(d), 0.);
+                (p.x - x).hypot(p.z - z) < 0.3
+            };
+            let ends = joins.iter().filter(|join| join.merges).filter_map(|join| {
+                let (p, q) = (join.points[0], join.points[join.points.len() - 1]);
+                [(p, q), (q, p)].into_iter().find(|(start, _)| at(*start)).map(|(_, end)| (join, end))
+            });
+            let found: Vec<_> = ends.collect();
+            let [(join, end)] = found[..] else {
+                failed.push(format!("{dir:+} {x} {z}: 이음 {}개 {:?}", found.len(), land.why_cut(&c, x, z, st)));
+                continue;
+            };
+            let off = (incheon_spur(&c, end[0]).expect("3번 선로") - end[1]).abs();
+            let beside = (join_offset(join, middle) - across).abs();
+            println!("{dir:+} {x} {z}: 끝에서 {off:.3} m, 엇갈리는 자리에서 {beside:.3} m");
+            if off > 0.05 || beside > 0.5 {
+                failed.push(format!("{dir:+} {x} {z}: 끝에서 {off:.2} m, 엇갈리는 자리에서 {beside:.2} m"));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
 /// 두정 남쪽에서 천안을 지날 때까지 경부선의 열차 밑에는 그려진 배경 선로나 다리가 있고, 열차는 그 레일의 높이에 있다.
 #[test]
 fn the_mainline_trains_keep_to_the_rails_drawn_through_cheonan() {
