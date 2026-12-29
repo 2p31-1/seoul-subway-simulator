@@ -34,10 +34,14 @@ fn walls(r: &Room) -> [(f64, f64); 2] {
 }
 /// Tiles of another colour along both walls, at `rows` of height and depth.
 fn lines(b: &Batch, r: &Room, rows: &[(f64, f64)], color: u32) {
+    lines_by(b, r, rows, color, 3.2);
+}
+/// 같은 줄을 `step` 미터마다 꺾어 굽은 벽을 따라가게 한다.
+fn lines_by(b: &Batch, r: &Room, rows: &[(f64, f64)], color: u32, step: f64) {
     for (x, s) in walls(r) {
         for &(at, deep) in rows {
             let line = [P(x + s * 0.007, r.y + at - deep / 2.), P(x + s * 0.007, r.y + at + deep / 2.)];
-            b.sweep(Mat::PAINT, r.a, r.z, &line, color, 1., 3.2);
+            b.sweep(Mat::PAINT, r.a, r.z, &line, color, 1., step);
         }
     }
 }
@@ -265,7 +269,9 @@ fn cascade(b: &Batch, r: &Room) {
 }
 /// Sookmyung Women's University: brown lines in pairs, crossed by threes.
 fn plaid(b: &Batch, r: &Room) {
-    lines(b, r, &[(0.95, 0.1), (1.2, 0.1), (2.1, 0.1), (2.35, 0.1)], 0xa48872);
+    // 선로가 반지름 760 m쯤으로 굽는다(셈). 3.2 m 토막이면 `hall_walls`가 잰 자리에서 끝이 12 mm 넘게 떠 물건으로 보일 수
+    // 있고, 그러면 왼쪽 벽에 승강기가 서지 않는다.
+    lines_by(b, r, &[(0.95, 0.1), (1.2, 0.1), (2.1, 0.1), (2.35, 0.1)], 0xa48872, 1.6);
     for (x, s) in walls(r) {
         for d in js::upto(r.gate - js::floor((r.gate - r.a - 1.) / 6.4) * 6.4 + 3.2, r.z - 1., 6.4) {
             for o in [-0.32, 0., 0.32] {

@@ -163,10 +163,13 @@ mod tests {
     }
     /// The course as the trains run now and, while the line is not yet on the shared map, there.
     fn courses(line: &str, dir: f64) -> Vec<Arc<Course>> {
-        let start = if dir > 0. { 0 } else { DATA.route(line).stops.len() - 1 };
+        courses_of(&DATA, line, dir)
+    }
+    fn courses_of(data: &Arc<Database>, line: &str, dir: f64) -> Vec<Arc<Course>> {
+        let start = if dir > 0. { 0 } else { data.route(line).stops.len() - 1 };
         let maps: &[bool] = if on(line) { &[true] } else { &[false, true] };
         let course = |shared: &bool| {
-            let (plan, tracks) = make_departure(&DATA, line, start, dir, None, None, *shared);
+            let (plan, tracks) = make_departure(data, line, start, dir, None, None, *shared);
             Arc::new(Course::new(&plan.line, dir, &tracks))
         };
         maps.iter().map(course).collect()
@@ -427,10 +430,13 @@ mod tests {
         }
         let kit = Surfaces::open();
         load_seoul_trees(&kit);
+        // 계통들이 함께 타는 줄기는 자료 하나에 한 벌이고 땅은 거기에 약하게 붙는다. 함께 도는 다른 시험이 제 땅을 붙였다가
+        // 버리면 심을 때 길을 묻지 못하므로, 자료를 따로 읽는다.
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
         let mut wrong: Vec<String> = vec![];
         let (mut opened, mut seen) = (0_usize, 0_usize);
         for line in lines {
-            for c in [1., -1.].into_iter().flat_map(|dir| courses(line, dir)) {
+            for c in [1., -1.].into_iter().flat_map(|dir| courses_of(&data, line, dir)) {
                 let name = format!("{line} {:+} shared {}", c.dir, c.line.shared);
                 let open: Vec<f64> = js::through(0., c.length - 60., 60.).filter(|a| !c.tunnel(*a) || !c.tunnel(a + 60.)).collect();
                 if open.is_empty() {
