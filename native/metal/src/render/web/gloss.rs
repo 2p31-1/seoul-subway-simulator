@@ -7,6 +7,7 @@ use super::{
     film::HDR,
     gate::Gate,
     gpu::{Gpu, firm},
+    mirror::Seen,
     profile::Stamp,
 };
 use glam::DMat4;
@@ -116,8 +117,8 @@ impl Gloss {
     }
 
     /// `scene`에 비친 것을 더해 [`Self::scene`]에 남긴다. `depth`는 표본을 하나로 줄인 깊이다.
-    /// 고른 바닥이 있으면 거기서는 그 그림을 읽는다.
-    pub fn draw(&self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, scene: &g::TextureView, depth: &g::TextureView, size: [u32; 2], (lens, floor): (&Lens, Option<&Floor>)) {
+    /// 고른 바닥이 있으면 거기서는 그 그림을 읽는다. `seen`은 광선으로도 찾을 때만 있다.
+    pub fn draw(&self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, scene: &g::TextureView, depth: &g::TextureView, size: [u32; 2], (lens, floor, seen): (&Lens, Option<&Floor>, Option<&Seen>)) {
         let (v, p) = (lens.view, lens.projection);
         let eye = v.inverse().w_axis;
         let axis = |k: usize| [v.col(k).x, v.col(k).y, v.col(k).z, 0.];
@@ -154,7 +155,7 @@ impl Gloss {
         // 패스마다 앞 패스의 그림을 읽는다.
         let [hits, soft, wide] = &self.halves;
         let steps = [(hits, None), (soft, Some(hits)), (wide, Some(soft)), (&self.scene, Some(wide))];
-        for (pipeline, (view, before)) in self.pipelines.iter().zip(steps) {
+        for (k, (pipeline, (view, before))) in self.pipelines.iter().zip(steps).enumerate() {
             let mut entries = vec![
                 g::BindGroupEntry { binding: 0, resource: self.values.as_entire_binding() },
                 g::BindGroupEntry { binding: 1, resource: g::BindingResource::TextureView(scene) },
@@ -168,6 +169,10 @@ impl Gloss {
                 pipeline = planar;
                 entries.push(g::BindGroupEntry { binding: 5, resource: plane.as_entire_binding() });
                 entries.push(g::BindGroupEntry { binding: 6, resource: g::BindingResource::TextureView(image) });
+            }
+            if let Some(seen) = seen {
+                pipeline = seen.step(k, floor.is_some());
+                entries.extend(seen.entries(k));
             }
             let group = gpu.device.create_bind_group(&g::BindGroupDescriptor {
                 label: Some("gloss"),

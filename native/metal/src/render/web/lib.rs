@@ -14,6 +14,7 @@ mod gloss;
 pub mod gpu;
 pub mod grade;
 mod material;
+mod mirror;
 mod motion;
 mod msl;
 mod native;

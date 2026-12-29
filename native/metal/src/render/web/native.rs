@@ -638,6 +638,13 @@ impl Renderer {
         }
     }
 
+    /// 벽이나 바닥처럼 되풀이되는 그림인지. 아직 올라오지 않았으면 없다. 반사의 평균색이 묻는다.
+    pub(super) fn pattern(&self, id: u32) -> Option<bool> {
+        let t = self.native.textures.values().find(|t| t.id == id)?;
+        self.native.pictures.get(t.picture.as_ref()?)?.texture.as_ref()?;
+        Some(t.look.wrap == [g::AddressMode::Repeat; 2])
+    }
+
     fn release_texture(&mut self, key: u64) {
         let Some(t) = self.native.textures.get_mut(&key) else {
             return;

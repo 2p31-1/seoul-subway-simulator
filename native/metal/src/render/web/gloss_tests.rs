@@ -50,7 +50,7 @@ fn the_floor_is_mirrored_up_to_the_edge_of_the_screen() {
     let mut seen = |off: f64| {
         let floor = Floor { plane: [0., 1., 0., HEIGHT + off], image: below.clone() };
         let mut encoder = renderer.gpu.device.create_command_encoder(&Default::default());
-        gloss.draw(&mut renderer.gpu, &mut encoder, &scene, &depth, [SIDE; 2], (&lens, Some(&floor)));
+        gloss.draw(&mut renderer.gpu, &mut encoder, &scene, &depth, [SIDE; 2], (&lens, Some(&floor), None));
         renderer.gpu.queue.submit([encoder.finish()]);
         let bytes = renderer.read(gloss.halves[0].texture(), 8);
         // `read`는 위에서 아래로 준다.

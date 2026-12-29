@@ -1,4 +1,6 @@
-//! 하드웨어 광선으로 그리는 구석의 그늘. 화면의 깊이로만 구한 그늘은 화면 밖이나 앞 물체에 가린 것을
+//! 하드웨어 광선으로 그리는 구석의 그늘. 같은 가속 구조로 열차 옆면과 안전문 유리의 반사도 채운다(`mirror.rs`).
+//!
+//! 화면의 깊이로만 구한 그늘은 화면 밖이나 앞 물체에 가린 것을
 //! 모른다. 가까운 물체를 가속 구조에 담고 보이는 면에서 짧은 광선을 쏘아 그 빈 곳을 채운다.
 //!
 //! 절반 크기에서 화소마다 두 줄기를 쏘고 두 방향으로 흐린 뒤, 화면에서 구한 그늘과 견주어 더 어두운 쪽을
@@ -13,6 +15,7 @@ use super::{
     gate::Gate,
     gloss::Lens,
     gpu::{Gpu, Map, firm},
+    mirror::{self, Car, Mirror, Paint, Seen},
     msl,
     native::NATIVE,
     profile::Stamp,
@@ -86,7 +89,7 @@ pub fn hardware(device: &g::Device) -> bool {
 }
 
 /// 형상의 번호와 그 안의 구간(첫 색인, 수). 이식한 형상의 번호는 다시 쓰이지 않는다.
-type Key = (u32, u32, u32);
+pub(super) type Key = (u32, u32, u32);
 
 /// 가까이 있는 물체 하나.
 #[derive(Clone, Debug, PartialEq)]
@@ -95,6 +98,7 @@ struct Found {
     away: f64,
     /// 눈을 원점으로 한 변환. 위 세 행을 행부터 적는다.
     place: [f32; 12],
+    paint: Paint,
 }
 
 /// 물체를 감싼 구까지의 거리.
@@ -109,11 +113,11 @@ fn rows(m: &DMat4, eye: DVec3) -> [f32; 12] {
     let [a, b, c] = [0, 1, 2].map(row);
     std::array::from_fn(|k| [a, b, c][k / 4][k % 4])
 }
-/// 인스턴스의 자리. 네 열을 세 수씩 적는다. 색은 버린다.
-type Place = [f32; 12];
+/// 인스턴스의 자리와 색. 네 열을 세 수씩 적고 색이 뒤따른다.
+type Place = Placed;
 
 fn spots(instances: &[Placed]) -> impl Iterator<Item = Place> {
-    instances.iter().map(|p| std::array::from_fn(|k| p[k]))
+    instances.iter().copied()
 }
 fn placed(p: &Place) -> DMat4 {
     let column = |c: usize, w: f64| DVec4::new(p[c * 3] as f64, p[c * 3 + 1] as f64, p[c * 3 + 2] as f64, w);
@@ -289,6 +293,9 @@ pub struct Rays {
     halves: Option<([u32; 2], [g::TextureView; 2])>,
     values: g::Buffer,
     tlas: g::Tlas,
+    /// `tlas`에 넣은 차례대로 그 물체와 색.
+    painted: Vec<(Key, Paint)>,
+    mirror: Mirror,
     /// 지난번에 `tlas`에 넣은 수.
     filled: usize,
     solids: HashMap<Key, Solid>,
@@ -363,6 +370,8 @@ impl Rays {
                 mapped_at_creation: false,
             }),
             tlas: tlas(device),
+            painted: vec![],
+            mirror: Mirror::new(device, gate),
             filled: 0,
             solids: HashMap::new(),
             weights: HashMap::new(),
@@ -382,7 +391,7 @@ impl Rays {
         let [w, h] = halved(size).map(u64::from);
         let places: usize = self.places.values().map(|p| p.len() * size_of::<Place>()).sum();
         // 절반 크기의 그림은 화소마다 네 바이트로 둘이다.
-        self.top + places as u64 + w * h * 8
+        self.top + places as u64 + w * h * 8 + mirror::BYTES
     }
     fn due(&self) -> u64 {
         self.dues.iter().map(|d| d.0).sum()
@@ -418,6 +427,8 @@ impl Rays {
     pub(super) fn leave(&mut self, device: &g::Device) {
         self.drop_solids(|_, _| true);
         self.weights.clear();
+        self.painted.clear();
+        self.mirror.leave();
         self.settled = false;
         // 위 단계도 담은 것을 붙잡는다.
         if std::mem::take(&mut self.filled) > 0 {
@@ -426,6 +437,10 @@ impl Rays {
     }
     pub(super) fn settled(&self) -> bool {
         self.settled
+    }
+    /// 이번 프레임의 반사에 쓸 것. `sky`는 걸러 둔 환경맵이다.
+    pub(super) fn seen<'a>(&'a self, sky: &'a g::TextureView) -> Seen<'a> {
+        Seen { mirror: &self.mirror, things: &self.tlas, sky }
     }
 
     /// 버린 것의 바이트는 이번 프레임까지 GPU가 끝내야 돌아온다.
@@ -486,9 +501,11 @@ impl Rays {
 
         let before = self.filled;
         self.filled = 0;
+        self.painted.clear();
         for f in &found {
             if let Some(s) = self.solids.get(&f.key).filter(|s| s.ready.load(Ordering::Acquire)) {
-                self.tlas[self.filled] = Some(g::TlasInstance::new(&s.blas, f.place, 0, 0xff));
+                self.tlas[self.filled] = Some(g::TlasInstance::new(&s.blas, f.place, self.filled as u32, 0xff));
+                self.painted.push((f.key, f.paint));
                 self.filled += 1;
             }
         }
@@ -680,11 +697,18 @@ impl Renderer {
             self.starved = true;
             return false;
         };
-        let found = self.around(main, &tracer);
+        let (found, mut cars) = self.around(main, &tracer);
         let Ok(some) = tracer.fill(&self.gpu, encoder, found, &self.geometry, size, self.is_patient()) else {
             self.starved = true;
             return false;
         };
+        if some {
+            let eye = main.camera.world.w_axis.truncate();
+            let numbers = mirror::numbers(eye, &main.lights, [main.environment_intensity, main.environment_rotation[1]], &mut cars);
+            let t = &mut *tracer;
+            let later = t.mirror.fill(self, encoder, &t.painted, &numbers, self.is_patient());
+            t.settled &= !later;
+        }
         self.tracer = Some(tracer);
         some
     }
@@ -762,34 +786,43 @@ impl Renderer {
         self.starved |= self.tracer.take().is_some();
     }
 
-    fn around(&mut self, main: &Pass, tracer: &Rays) -> Vec<Found> {
+    /// 가까운 물체와, 옆면에 주변을 비출 차.
+    fn around(&mut self, main: &Pass, tracer: &Rays) -> (Vec<Found>, Vec<Car>) {
         let eye = main.camera.world.w_axis.truncate();
         let mut list = vec![];
         self.add_native(&mut list, &main.hidden, main.camera.layers as u32, eye);
-        let mut out = vec![];
+        let (mut out, mut cars) = (vec![], vec![]);
         for d in list.iter().filter_map(|id| self.draws.get(id)) {
+            // 문이 열려 가속 구조에서 빠진 차도 주변은 비춘다.
+            if d.instances.is_none()
+                && let Some(car) = self.materials.get(&d.material).and_then(|m| Car::of(m, &d.world, eye))
+            {
+                car.keep(&mut cars);
+            }
             let Some(key) = self.solid_key(d, tracer) else { continue };
-            let Some(sphere) = self.geometry[&d.geometry].sphere else { continue };
-            let mut add = |world: &DMat4| {
+            let shape = &self.geometry[&d.geometry];
+            let Some(sphere) = shape.sphere else { continue };
+            let paint = Paint::of(&self.materials[&d.material], !std::ptr::eq(shape.layout, &COACH));
+            let mut add = |world: &DMat4, tint: [f32; 3]| {
                 let away = gap(eye, world, sphere);
                 // 크기를 0으로 줄여 감춘 것은 담지 않는다.
                 if away < REACH + RAY && world.determinant().abs() > 1e-12 {
-                    out.push(Found { key, away, place: rows(world, eye) });
+                    out.push(Found { key, away, place: rows(world, eye), paint: paint.times(tint) });
                 }
             };
             let Some((id, i)) = d.instances.and_then(|id| Some((id, self.instances.get(&id)?))) else {
-                add(&d.world);
+                add(&d.world, [1.; 3]);
                 continue;
             };
             let Some(places) = tracer.places.get(&id) else { continue };
             let count = (i.count as usize).min(places.len());
             for (k, part) in places[..count].chunks(CLUSTER).enumerate() {
                 if i.clusters.get(k).is_none_or(|ball| gap(eye, &d.world, *ball) < REACH + RAY) {
-                    part.iter().for_each(|p| add(&(d.world * placed(p))));
+                    part.iter().for_each(|p| add(&(d.world * placed(p)), [p[12], p[13], p[14]]));
                 }
             }
         }
-        out
+        (out, cars)
     }
 
     /// 버퍼에 든 정점 그대로 서 있는 불투명한 물체만 담는다. 나머지는 그린 자리와 광선이 닿는 자리가 다르다.

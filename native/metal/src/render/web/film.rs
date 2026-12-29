@@ -4,6 +4,7 @@ use super::{
     gate::Gate,
     gloss::{Floor, Gloss, Lens},
     gpu::{Fill, Gpu, Shape, Values, firm},
+    mirror::Seen,
     motion::{Moves, first},
     program::{FILM, Params},
     rays::Rays,
@@ -226,7 +227,7 @@ impl Film {
     /// `air`는 빛줄기를 켰고 보일 때만 있다. `air`의 끝은 전조등의 그림자 지도다.
     #[expect(clippy::too_many_arguments)]
     pub fn light(
-        &self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, shine: Option<(&Lens, Option<&Floor>)>,
+        &self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, shine: Option<(&Lens, Option<&Floor>, Option<&Seen>)>,
         air: Option<(&mut Shafts, &Beam, &g::TextureView)>, blur: Option<(&mut Moves, &mut Blur, &Lens, Option<&Cabin>)>,
         glass: Option<(&mut Windscreen, &Lens, &Drops)>,
     ) -> g::TextureView {

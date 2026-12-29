@@ -3061,7 +3061,10 @@ impl Renderer {
             let floor = self.planar.as_ref().filter(|f| f.ready && self.has_target(FLOOR));
             let floor = floor.map(|f| Floor { plane: f.plane, image: self.target_view(FLOOR) });
             let mut wet = self.drops.take().map(|drops| (self.windscreen.take().unwrap_or_else(|| Windscreen::new(&self.gpu.device, &self.gpu.gate)), drops));
-            let shine = (self.shiny && self.grade.reflections == 0).then_some((&lens, floor.as_ref()));
+            let sky = main.environment.filter(|_| traced).and_then(|id| self.environments.get(&id)).map(|e| e.view.clone());
+            let seen = tracer.as_deref().zip(sky.as_ref()).map(|(t, sky)| t.seen(sky));
+            let shiny = self.shiny || seen.as_ref().is_some_and(|s| s.beside());
+            let shine = (shiny && self.grade.reflections == 0).then_some((&lens, floor.as_ref(), seen.as_ref()));
             let steady = Lens { projection: straight, ..lens };
             // 시간 방식에서는 방울을 늘린 뒤에 얹는다.
             let mut late = if nudge.is_some() { wet.take() } else { None };
