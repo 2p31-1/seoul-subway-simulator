@@ -736,6 +736,66 @@ fn the_sidings_right_beside_the_mains_are_drawn_once() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 신호기와 선로 곁의 표지는 본선 옆에 그려지는 측선의 열차에 닿지 않는다. 두 선로 사이가 좁아 어디에 세워도 닿는 자리는 따로
+/// 적는다. 측선의 자리는 기둥을 비키는 셈(off_tracks.rs)이 아니라 땅이 그리는 칸에서 바로 읽는다.
+#[test]
+fn signals_and_boards_keep_off_the_side_tracks_of_line_one() {
+    use seoul_port::scene::lane_station::drawn_reach;
+    use seoul_port::scene::rail_signals::models::layout::half;
+    use seoul_port::scene::rail_signals::{Mount, places, plan_head};
+    use seoul_port::scene::wayside::post_position;
+    use seoul_port::scene::wayside_plan::{MarkerKind, WaysidePlan, WaysideSite};
+    // 기둥을 옮길 만한 자리로 세려면 두 열차의 차체에서 이만큼은 더 비어야 한다.
+    const SPARE: f64 = 0.1;
+    let (mut wrong, mut count, mut near) = (vec![], 0, 0);
+    for key in ["K1", "K1S"] {
+        for dir in [1., -1.] {
+            let (c, land) = land(key, dir);
+            let mut posts: Vec<(f64, f64, f64, String)> = vec![];
+            for site in &WaysidePlan::of(&c).sites {
+                match site {
+                    WaysideSite::Signal(h) if plan_head::applies(&c, h) => {
+                        posts.extend(plan_head::place(&c, h, false).map(|p| (h.d, p.x, plan_head::SLIM, format!("신호 {:?} {}", h.role, h.reverse))));
+                    }
+                    WaysideSite::Marker(m) => {
+                        let margin = if matches!(m.kind, MarkerKind::Metres { .. }) { 0.124 } else { 0.345 };
+                        let d = m.post.unwrap_or(m.d);
+                        posts.extend(post_position(&c, d, false, margin, 2.12, false).map(|x| (d, x, margin, format!("표지 {:?}", m.kind))));
+                    }
+                    _ => {}
+                }
+            }
+            let yard = places::sites(&c, 0., c.length).into_iter().filter(|s| s.mount != Mount::Wall);
+            posts.extend(yard.map(|s| (s.d, s.x, half(&s), format!("구내 {:?} {:?}", s.kind, s.mount))));
+            for (d, x, half, what) in posts {
+                let st = c.nearest(d);
+                if c.tunnel(d) || (st.d - d).abs() < drawn_reach(&c, st, d - st.d) + 1.2 {
+                    continue;
+                }
+                count += 1;
+                let rail = c.frame(d).y;
+                let body = c.line.train.width / 2. + half;
+                let on = |x: f64, room: f64| {
+                    let p = c.place(d, x * c.layout_sign(d), 0.);
+                    land.siding_drawn([p.x, p.z], [rail - 4., rail + 4.], room)
+                };
+                near += usize::from(on(x, body + 1.));
+                if !on(x, body) {
+                    continue;
+                }
+                // 같은 두 선로 사이의 다른 자리.
+                let roads = road_axes(&c, d, true);
+                let same = |at: f64| roads.iter().all(|r| (r - x) * (r - at) > 0. && (r - at).abs() >= body + SPARE);
+                let room = (-50..=50).map(|k| x + f64::from(k) * 0.02).any(|at| same(at) && !on(at, body + SPARE));
+                let line = format!("{key} {dir:+} {} {:+.0} m {what}: {x:.2}", st.stop.name, d - st.d);
+                if room { wrong.push(line) } else { println!("자리가 없음: {line}") }
+            }
+        }
+    }
+    println!("기둥 {count}개, 측선 가까이 {near}개");
+    assert!(near > 0 && wrong.is_empty(), "{count} {near} {wrong:#?}");
+}
+
 /// 선로들 사이에 있는 측선도 허공에서 끝나지 않고 가까운 선로에 붙는다. 자리는 본선에서 2 m쯤 떨어진 지도의 마디라, 구내의 조각은
 /// 그려지지 않고 이음만 지난다. 이음은 그 자리에서 떠나는 쪽의 선로 위에서 끝난다.
 #[test]

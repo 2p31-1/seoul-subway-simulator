@@ -80,6 +80,10 @@ impl Road {
         Some(Beside { off: off[0] * way[1] - off[1] * way[0], way: on, y: mix(self.rise[0], self.rise[1], t) })
     }
 }
+/// `at`에서 `way`에 직각인 선이 이 측선을 지나는 자리: 거리(`Curve::beside`의 방향)와 레일 윗면의 높이.
+pub fn across(road: &Road, at: P2, way: P2) -> Option<[f64; 2]> {
+    road.beside(at, way).map(|p| [p.off, p.y + RAIL])
+}
 /// `at`에서 `way`에 직각인 선에서 받침 높이가 `y`인 이 측선까지의 거리(`Curve::beside`의 방향). 높이가 다르면 없다.
 pub fn level_beside(road: &Road, at: P2, way: P2, y: f64) -> Option<f64> {
     road.beside(at, way).filter(|p| js::abs(p.y - y) < LEVEL).map(|p| p.off)

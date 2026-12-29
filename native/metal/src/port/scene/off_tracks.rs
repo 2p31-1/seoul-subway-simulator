@@ -2,8 +2,9 @@
 //! map. Such a track is drawn as far as some 5.8 m from a running road, and `yard_joins.rs` leads
 //! it on from there. The openings for that lead begin at the last drawn piece, while a wall 3.2 m
 //! or a fence 4 m from the road already stands in the way of a train on it.
-use super::siding_forks::Road;
+use super::siding_forks::{Road, across};
 use crate::course::Course;
+use crate::js;
 use crate::material::WEB_LOOK;
 use std::sync::RwLock;
 
@@ -34,6 +35,55 @@ pub fn tracks_about(c: &Course, d: f64, x: f64, reach: f64) -> Vec<Road> {
     let known = c.memo.peek(Laid::default).0.read().unwrap();
     known.as_ref().map_or_else(Vec::new, |about| about([p.x, p.z], reach))
 }
+/// `d`의 단면에서 `x`의 둘레 `reach` 안을 지나는, 그려지는 측선들의 가운데. 레일의 높이가 `LEVEL` 안인 것만이다.
+pub fn tracks_across(c: &Course, d: f64, x: f64, reach: f64) -> Vec<f64> {
+    if WEB_LOOK || c.tunnel(d) {
+        return vec![];
+    }
+    #[cfg(test)]
+    if BLIND.get() {
+        return vec![];
+    }
+    let p = c.frame(d);
+    let met = tracks_about(c, d, x, reach).into_iter().filter_map(|road| across(&road, [p.x, p.z], [p.dx, p.dz]));
+    met.filter(|[_, y]| js::abs(y - p.y) < LEVEL).map(|[off, _]| p.flat(-off) * c.layout_sign(d)).collect()
+}
+/// 신호기나 표지의 기둥이 `x`에서 비켜 설 자리. `half`는 그 반너비, `height`는 높이, `roads`는 이미 아는 선로들이다.
+///
+/// 이웃한 두 선로 사이를 벗어나지 않으므로 기둥은 제 선로의 같은 쪽에 남는다. 두 선로에 보통의 여유가 있으면 가장 조금 옮기고,
+/// 없으면 두 열차에서 똑같이 떨어진 가운데에 세운다. 그래도 차체에 닿을 만큼 좁으면 그대로 둔다.
+pub fn aside(c: &Course, d: f64, x: f64, roads: &[f64], half: f64, height: f64) -> f64 {
+    /// 두 선로의 여유와 가장 넓은 표지의 반에, 기운 차체의 몫을 더한 것보다 멀다.
+    const REACH: f64 = 3.;
+    /// 이보다 가까우면 이미 아는 선로를 지도가 한 번 더 그린 것이다.
+    const SAME: f64 = 1.;
+    let known = |t: &f64| roads.iter().any(|r| js::abs(r - t) < SAME);
+    let tracks: Vec<f64> = tracks_across(c, d, x, REACH).into_iter().filter(|t| !known(t)).collect();
+    if tracks.is_empty() {
+        return x;
+    }
+    // `wayside::post_position`과 같은 여유다.
+    let lean = -height * js::sin(c.frame(d).roll) * c.layout_sign(d);
+    let overhang = js::abs(c.curvature(d)) * js::pow(c.line.train.length, 2.) * 0.066;
+    let body = |side: f64| c.line.train.width * 0.5 + js::max(0., lean * side) + overhang + 0.045 + half;
+    let usual = |side: f64| js::max(1.7 + half, body(side));
+    if tracks.iter().all(|t| js::abs(x - t) >= usual(js::sign(x - t)) - 1e-9) {
+        return x;
+    }
+    let near = |side: f64| roads.iter().chain(&tracks).map(|r| (r - x) * side).filter(|u| *u > 0.).fold(f64::INFINITY, js::min);
+    let (left, right) = (x - near(-1.), x + near(1.));
+    let between = |room: &dyn Fn(f64) -> f64| Some([left + room(1.), right - room(-1.)]).filter(|[a, z]| a <= z);
+    match (between(&usual), between(&body)) {
+        (Some([a, z]), _) => js::max(a, js::min(z, x)),
+        (None, Some([a, z])) => (a + z) / 2.,
+        _ => x,
+    }
+}
+/// 반너비가 `half`인 것이 `x`에 서면 그려지는 측선의 열차에 닿는가.
+pub fn touches(c: &Course, d: f64, x: f64, half: f64) -> bool {
+    let room = c.line.train.width * 0.5 + 0.02 + half;
+    tracks_across(c, d, x, room + 0.5).iter().any(|t| js::abs(t - x) < room)
+}
 #[cfg(test)]
 thread_local! {
     /// Leaves the side tracks out, for a look at what stands on them without the cuts.
@@ -58,11 +108,48 @@ pub fn on_siding(c: &Course, d: f64, x: f64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::js;
     use crate::scene::stations::neighbour::beside_neighbours;
     use crate::scene::way::FENCE;
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure};
+
+    /// 본선 옆에 측선이 그려지면 신호기와 표지의 기둥은 제 선로의 같은 쪽에서 두 열차를 모두 비킨다. 사이가 좁으면 가운데에
+    /// 서고, 어디에 서도 차체에 닿을 만큼 좁으면 옮기지 않는다.
+    #[test]
+    fn a_post_stands_between_the_main_and_a_side_track() {
+        use crate::scene::rail_signals::places::fit;
+        use crate::scene::siding_curve::Curve;
+        use crate::scene::wayside::post_position;
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = departure(&data, "Kf", 0, 1.0_f64, None, None);
+        let c = Course::new(&plan.line, 1.0_f64, &tracks);
+        let [p, q] = ["퇴계원", "사릉"].map(|name| c.stations.iter().find(|s| s.stop.name == name).unwrap().d);
+        // 곧고 기울지 않은 자리.
+        let level = |d: &f64| c.curvature(*d).abs() < 1e-4 && c.frame(*d).roll.abs() < 1e-3 && !c.tunnel(*d) && post_position(&c, *d, false, 0.24, 3.8, false) == Some(-2.168);
+        let d: f64 = js::through(p + 300.0_f64, q - 300.0_f64, 5.0_f64).find(level).unwrap();
+        let lay = |off: f64, up: f64| {
+            let (at, sign, y) = (move |u: f64| (d + u, off), c.layout_sign(d), c.frame(d).y + up - crate::scene::siding_forks::RAIL);
+            let ends = [-10.0_f64, 10.0_f64].map(|u| c.place(at(u).0, at(u).1 * sign, 0.)).map(|p| [p.x, p.z]);
+            set_tracks(&c, Box::new(move |_, _| {
+                let [a, b] = ends;
+                let long = js::hypot(&[b[0] - a[0], b[1] - a[1]]);
+                let way = [(b[0] - a[0]) / long, (b[1] - a[1]) / long];
+                vec![Road { row: [a[0], a[1], b[0], b[1]], curve: Curve::new(ends, [way, [-way[0], -way[1]]]), rise: [y, y] }]
+            }));
+            let signal = post_position(&c, d, false, 0.24, 3.8, false).unwrap();
+            // 구내의 신호기를 놓는 셈도 같은 자리를 고른다.
+            assert!((fit(&c, d, 0., 1., 0.24, 3.8, &[0.]).unwrap() - signal).abs() < 1e-6, "{off} {up}");
+            signal
+        };
+        // 측선의 자리, 레일의 높이 차, 기둥의 자리. 넉넉한 곳, 조금 옮기는 곳, 가운데에 서는 곳, 자리가 없는 곳, 위로 지나는 측선.
+        for (off, up, at) in [(-5., 0., -2.168), (-4., 0., -2.06), (-3.8, 0., -1.9), (-3.6, 0., -2.168), (-4., 6., -2.168)] {
+            let x = lay(off, up);
+            assert!((x - at).abs() < 0.02, "측선 {off}, 높이 {up}: 기둥 {x:.3}, {at}이어야 한다");
+        }
+    }
 
     /// A track that crosses the fence at the level of the rails opens it on both sides, and one
     /// on a bridge leaves it as it is.
