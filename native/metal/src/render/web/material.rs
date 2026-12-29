@@ -199,6 +199,7 @@ struct Basics {
     polish: f64,
     stain: [f64; 3],
     wear: [f64; 2],
+    glare: f64,
 }
 
 impl Basics {
@@ -222,6 +223,7 @@ impl Basics {
             ("polish", &[self.polish]),
             ("groundStain", &self.stain),
             ("groundWear", &self.wear),
+            ("glare", &[self.glare]),
         ];
         list.into_iter().map(|(name, v)| (name.into(), v.to_vec())).collect()
     }
@@ -244,6 +246,7 @@ impl From<scn::Material> for Material {
             polish: 0.,
             stain: [0.; 3],
             wear: [0.; 2],
+            glare: 0.,
         };
         let mut values = basics.values(side);
         let mut textures = BTreeMap::new();
@@ -325,6 +328,7 @@ impl Material {
             polish: m.polish,
             stain: m.stain,
             wear: m.wear,
+            glare: m.glare,
         };
         let mut values = basics.values(side);
         let mut textures = BTreeMap::new();

@@ -621,6 +621,15 @@ mod tests {
         assert!(patched("MeshBasicMaterial", "seoul-ballast").is_none());
     }
 
+    /// HDR을 끈 화면은 넘치는 밝기를 셈하지 않는다.
+    #[test]
+    fn only_the_wide_picture_goes_beyond_white() {
+        let made = |name: &str| build(&Params::film(name), &FILM[name]);
+        let peak = |name: &str| made(name).blocks.iter().any(|b| b.slots.contains_key("peak"));
+        assert!(peak("composite-wide") && !peak("composite"));
+        assert!(made("composite-wide").fragment.contains("beyond") && !made("composite").fragment.contains("beyond"));
+    }
+
     #[test]
     fn weather_and_wet_ground_translate() {
         let custom = Params {

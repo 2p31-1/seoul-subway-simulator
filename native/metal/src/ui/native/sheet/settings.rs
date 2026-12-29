@@ -164,7 +164,7 @@ impl Settings<'_> {
             }
         });
         ui.add(COLUMN.margin(8., 0., 0., 0.).fixed(), |ui| {
-            let upscale = if self.no_upscale.is_empty() { "장면을 화면보다 작게 그리고 MetalFX로 늘립니다. 속도는 더 작게 그립니다." } else { self.no_upscale };
+            let upscale = if self.no_upscale.is_empty() { "장면을 화면보다 작게 그리고 MetalFX로 늘립니다. 속도는 조금 더 작게 그립니다. 화질이 이미 그만큼 작게 그리면 품질과 같습니다." } else { self.no_upscale };
             ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(2., 0., 0., 0.) }, &format!("업스케일링: {upscale}"));
             if !self.no_hdr.is_empty() {
                 ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(2., 0., 0., 0.) }, &format!("HDR: {}", self.no_hdr));

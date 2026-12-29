@@ -55,8 +55,10 @@ void main(){
   hdr*=exposure*(1.04-mix(.76,.14,daylight)*dot(v,v));
   hdr*=vec3(1.,1.008,1.025);
 #ifdef WIDE
-  // Lamps, signals and the sun are many times as bright as anything they light.
+  // What glows says so itself, in the alpha above 1. Its brightness alone does not tell: a white panel in
+  // the headlight is brighter than a signal by day. The sun and its glints are told by it, out of doors only.
   float source=max(hdr.r,max(hdr.g,hdr.b));
+  float beyond=max(clamp(texture2D(frame,tc).a-1.,0.,1.),clamp(daylight,0.,1.)*smoothstep(2.,8.,source));
 #endif
   if(contrast>0.)hdr=mix(hdr,camera(hdr),contrast);
   vec3 c=curve(hdr);
@@ -64,7 +66,7 @@ void main(){
   c=mix(vec3(l),c,1.048);
   c+=(vec3(-.003,.001,.006)*(1.-l));
 #ifdef WIDE
-  c*=1.+(peak-1.)*smoothstep(2.,8.,source);
+  c*=1.+(peak-1.)*beyond;
 #endif
   gl_FragColor=vec4(max(c,vec3(.0012)),1.);
   #include <colorspace_fragment>

@@ -206,6 +206,8 @@ pub struct Material {
     pub stain: [f64; 3],
     /// Darkness of the trails down a wall and how much smoother they are. See stain.rs.
     pub wear: [f64; 2],
+    /// How far an unlit surface goes beyond white on an HDR display, 0 to 1. See glare.rs.
+    pub glare: f64,
     pub flat_shading: bool,
     /// Of points.
     pub size: f64,
@@ -258,6 +260,7 @@ impl Material {
             polish: 0.,
             stain: [0.; 3],
             wear: [0.; 2],
+            glare: 0.,
             flat_shading: false,
             size: 1.,
             size_attenuation: true,
@@ -432,6 +435,7 @@ impl Surfaces {
         }
         material.stain = crate::stain::stain(name);
         material.wear = crate::stain::wear(name);
+        material.glare = crate::glare::glare(name);
         let key = mat(name);
         let mut items = self.items.write().unwrap();
         let entry = items.entry(key).or_default();

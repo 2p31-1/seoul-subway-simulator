@@ -97,7 +97,24 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
 #else
 \tgl_FragColor.a = 1.0 - polish;
 #endif
+#endif
+#ifdef OPAQUE
+\tif ( web_wide > 0.0 ) {
+#ifdef STANDARD
+\t\tgl_FragColor.a += smoothstep( 2.4, 4.8, max( totalEmissiveRadiance.r, max( totalEmissiveRadiance.g, totalEmissiveRadiance.b ) ) );
+#else
+\t\tgl_FragColor.a += glare * smoothstep( 0.2, 0.8, max( outgoingLight.r, max( outgoingLight.g, outgoingLight.b ) ) );
+#endif
+\t}
 #endif",
+    );
+    // HDR 화면에서 흰색보다 밝게 보일 등은 1을 넘는 알파로 표시한다. 광택은 0에서 1 사이만 쓴다. 꺼진 등과
+    // 전광판의 어두운 바탕은 표시하지 않는다. HDR이 꺼져 있으면 `web_wide`가 0이라 알파는 전과 같다.
+    at(
+        chunks,
+        "fog_pars_fragment",
+        "#ifdef USE_FOG\n\tuniform vec3 fogColor;",
+        "#ifdef OPAQUE\nuniform float web_wide;\n#ifndef STANDARD\nuniform float glare;\n#endif\n#endif\n#ifdef USE_FOG\n\tuniform vec3 fogColor;",
     );
 }
 
@@ -470,8 +487,11 @@ const CAB: (&str, &str) = ("uniform vec2 railPower;", "uniform vec2 railPower;\n
 /// 스스로 빛나는 단추, 등, 화면은 그대로다. 밝기는 어림이다.
 fn dark_cab(text: &Arc<str>) -> String {
     let last = "  if(lumen>.13&&abs(coat-14.0)>.25&&railPower.x<1.0){";
+    // 전조등, 후미등, 문의 표시등이 내는 빛. 흰색을 넘길 만큼인지는 `opaque_fragment`가 정한다.
+    let lamps = "  if(abs(coat-14.0)<.25||abs(coat-8.0)<.25||abs(coat-10.0)<.25||lumen>1.85)totalEmissiveRadiance=outgoingLight;";
+    let text = swap(text, "#include <opaque_fragment>", &format!("{lamps}\n#include <opaque_fragment>"));
     swap(
-        &swap(text, CAB.0, CAB.1),
+        &swap(&text, CAB.0, CAB.1),
         last,
         &format!(
             "  // 운전대의 크롬과 고무는 스스로 빛나는 값이 작아 자리로 가려낸다.
@@ -718,6 +738,28 @@ mod tests {
     fn gloss_is_written_only_by_opaque_standard_materials() {
         let chunk = &LIBRARY.chunks["opaque_fragment"];
         assert!(chunk.contains("1.0 - polish") && chunk.contains("defined( STANDARD )"));
+    }
+
+    /// 빛나는 것의 표시는 HDR에서만 남고, 비치는 재질은 남기지 않는다.
+    #[test]
+    fn lamps_are_marked_above_the_gloss() {
+        use crate::{program::Params, translate};
+        let made = |kind: &str, name: &str, opaque| {
+            let source = if name.is_empty() { LIBRARY.library[kind].clone() } else { patched(kind, name).unwrap() };
+            translate(&Params { kind: kind.into(), opaque, fog: true, normals: true, coach: name.starts_with("rail-v3"), ..Default::default() }, name, &source).unwrap()
+        };
+        let has = |p: &crate::glsl::Program, group: usize, name: &str| p.blocks[group].slots.contains_key(name);
+        let lamp = made("MeshBasicMaterial", "", true);
+        assert!(has(&lamp, 0, "web_wide") && has(&lamp, 1, "glare"));
+        let pane = made("MeshBasicMaterial", "", false);
+        assert!(!has(&pane, 0, "web_wide") && !has(&pane, 1, "glare"));
+        for name in ["", "rail-v3-body"] {
+            let train = made("MeshStandardMaterial", name, true);
+            assert!(has(&train, 0, "web_wide") && !has(&train, 1, "glare"), "{name}");
+        }
+        let chunk = &LIBRARY.chunks["opaque_fragment"];
+        assert!(chunk.contains("if ( web_wide > 0.0 ) {"));
+        assert!(patched("MeshStandardMaterial", "rail-v3-body").unwrap().fragment.contains("totalEmissiveRadiance=outgoingLight;"));
     }
 
     #[test]

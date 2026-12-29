@@ -2203,6 +2203,9 @@ impl Renderer {
             None => self.drawing.map(f64::from),
         };
         values.insert("web_viewport".into(), size.to_vec());
+        // 거울과 감시 화면은 다시 장면 안에 비치므로 흰색까지만 그린다.
+        let wide = self.peak.is_some() && p.target.is_none();
+        values.insert("web_wide".into(), vec![f64::from(u8::from(wide))]);
         let reach = p.environment.and_then(|id| self.environment(encoder, id));
         if let Some((lod, _)) = reach {
             values.insert("web_envMapMaxLod".into(), vec![lod as f64]);
