@@ -208,8 +208,10 @@ impl Passages {
                     // Past the gates at the end of the island of Terminal 1 the floor goes on
                     // under the dome, with no wall to press against.
                     let gates = c.line.code == "Kp" && st.stop.code == "101" && on > run - 0.3;
+                    // 운연의 계단참 너머는 마주 보는 에스컬레이터다. 대합실이 없으므로 그리로 도로 내려가기 전에 나간다.
+                    let landing = !WEB_LOOK && c.line.code == "Kb" && st.stop.code == "I227" && on > run + 0.6;
                     // A slit behind the last step is no end.
-                    gates || on <= run + 0.5 && [0.4, 0.7].map(ahead).into_iter().all(|(x, y, z)| who.brink(around, x, y, z))
+                    gates || landing || on <= run + 0.5 && [0.4, 0.7].map(ahead).into_iter().all(|(x, y, z)| who.brink(around, x, y, z))
                 };
                 // At Oksu the stairs from both halves of the platform meet in one hall. Somebody
                 // who climbs one and walks straight on would go down the other again.

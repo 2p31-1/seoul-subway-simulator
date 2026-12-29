@@ -16,7 +16,7 @@ use super::tower_cooler::tower_cooler;
 use crate::course::{Course, Platform};
 use crate::geom::Color;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::concourse::{Flight, station_hall};
 use crate::scene::geometry::*;
 use crate::scene::nine_signs::SignKey;
@@ -300,7 +300,7 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
         hood(b, a, z, &x, f, roof, y, plan.deck, dimmed(white, if plan.deck { 0.8 } else { FACE }), true);
         door_lamps(b, st, &x, s, f, labels.led, if near { labels.header } else { labels.far_header });
         if plan.deck {
-            deck(b, a, z, &x, width, y, f);
+            deck(b, [a, z], st.d, &x, width, y, f);
         } else {
             ceiling(b, plan, &x, width, roof, pale, &line, end);
         }
@@ -592,16 +592,24 @@ pub fn tubes(b: &Batch, d: f64, x: f64, roof: f64, long: f64, cross: bool) {
 }
 
 // Unyeon: corrugated deck on steel beams, cable trays and bare tubes.
-fn deck(b: &Batch, a: f64, z: f64, x: Lateral, width: f64, y: f64, f: f64) {
+/// 계단 위에는 `access`의 벽과 뚜껑이 지붕 위로 솟으므로, 그 자리의 강판과 보와 선반은 비운다.
+/// 막혀 있으면 계단 한가운데에서 머리가 걸린다. `middle`은 계단의 가운데다.
+fn deck(b: &Batch, [a, z]: [f64; 2], middle: f64, x: Lateral, width: f64, y: f64, f: f64) {
     let under = y - 0.5;
-    b.sweep(Mat::BASE, a, z, &[P3(x(-0.2), y, 0.7), P3(x(width), y, 0.7)], 0x9b9fa2, 1., 3.2);
-    for u in js::upto(0.2, width, 0.72) {
-        let rib =
-            [P3(x(u), y - 0.002, 0.55), P3(x(u + 0.1), y - 0.08, 0.8), P3(x(u + 0.34), y - 0.08, 0.8), P3(x(u + 0.44), y - 0.002, 0.55)];
-        b.sweep(Mat::BASE, a, z, &rib, 0xa6aaad, 1., 3.2);
+    let (from, to) = (middle - SHAFT, middle + SHAFT);
+    // 길이 방향의 토막마다 승강장 끝에서 덮는 폭.
+    let parts = if WEB_LOOK { vec![(a, z, width)] } else { vec![(a, from, width), (from, to, AISLE), (to, z, width)] };
+    for &(a, z, reach) in &parts {
+        b.sweep(Mat::BASE, a, z, &[P3(x(-0.2), y, 0.7), P3(x(reach), y, 0.7)], 0x9b9fa2, 1., 3.2);
+        for u in js::upto(0.2, width, 0.72).filter(|u| reach == width || u + 0.44 <= reach) {
+            let rib =
+                [P3(x(u), y - 0.002, 0.55), P3(x(u + 0.1), y - 0.08, 0.8), P3(x(u + 0.34), y - 0.08, 0.8), P3(x(u + 0.44), y - 0.002, 0.55)];
+            b.sweep(Mat::BASE, a, z, &rib, 0xa6aaad, 1., 3.2);
+        }
     }
     for d in js::upto(a + 1.4, z, 4.2) {
-        b.box_(Mat::STEEL, d, x(width / 2.), y - 0.25, width, 0.38, 0.2, 0x73777b);
+        let reach = if !WEB_LOOK && d > from - 0.1 && d < to + 0.1 { AISLE } else { width };
+        b.box_(Mat::STEEL, d, x(reach / 2.), y - 0.25, reach, 0.38, 0.2, 0x73777b);
     }
     for u in [1.15, 3.1] {
         let h = f + 3.5;
@@ -624,7 +632,9 @@ fn deck(b: &Batch, a: f64, z: f64, x: Lateral, width: f64, y: f64, f: f64) {
         b.sweep(Mat::STEEL, a, z, &pipe, 0xb4b7b8, 1., 3.2);
     }
     let tray = [P(x(3.5), under + 0.1), P(x(3.5), under), P(x(4.05), under), P(x(4.05), under + 0.1)];
-    b.sweep(Mat::STEEL, a, z, &tray, 0x8c9092, 1., 3.2);
+    for &(a, z, _) in parts.iter().filter(|part| part.2 == width) {
+        b.sweep(Mat::STEEL, a, z, &tray, 0x8c9092, 1., 3.2);
+    }
 }
 
 /// What the common ticket hall needs to know of a bank of stairs that climbs
