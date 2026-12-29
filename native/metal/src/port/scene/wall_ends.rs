@@ -85,10 +85,17 @@ fn without(runs: Vec<NoiseRun>, side: Option<f64>, [lo, hi]: [f64; 2]) -> Vec<No
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::material::Surfaces;
+    use crate::model::Model;
+    use crate::scene::geometry::Batch;
+    use crate::scene::guil::{guil_axis, guil_track};
+    use crate::scene::pieces::pieces;
     use crate::scene::subway_entrances::entrances;
-    use crate::scene::verge::{barriers, route_barriers, stands_at};
+    use crate::scene::verge::{Barrier, barrier, barriers, route_barriers, stands_at};
+    use crate::scene::way::outer_axis;
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure};
+    use std::sync::Arc;
 
     /// No wall stands on a platform, and those of these stations still come up to it.
     #[test]
@@ -174,6 +181,104 @@ mod tests {
             let up_to = |r: &NoiseRun| (if dir > 0.0_f64 { r.first - guil.b } else { guil.a - r.last }).abs() < 0.01_f64;
             assert!(runs.iter().any(up_to), "{dir:+}: 개봉 쪽의 벽이 고가까지 오지 않음");
         }
+    }
+
+    /// `at`에 선로와 직각으로 서서 `from`에서 `to`까지 막는 상자들의 가장 높은 윗면(레일 위).
+    fn closed(c: &Course, model: &Model, at: f64, [from, to]: [f64; 2]) -> f64 {
+        let (lo, hi) = (js::min(from, to) + 0.05_f64, js::max(from, to) - 0.05_f64);
+        let mut top: f64 = f64::NEG_INFINITY;
+        for p in pieces(model).iter().filter(|p| p.origin.is_some()) {
+            let on: Vec<(f64, f64)> = p.points.iter().map(|q| cross_section(c, q.x, q.z, at)).collect();
+            let across = on.iter().map(|q| q.1).fold([f64::INFINITY, f64::NEG_INFINITY], |[a, z], x| [a.min(x), z.max(x)]);
+            if on.iter().all(|q| (q.0 - at).abs() < 0.2_f64) && across[0] <= lo && across[1] >= hi {
+                top = top.max(p.levels()[1] - c.frame(at).y);
+            }
+        }
+        top
+    }
+    /// 구일 고가의 난간 끝과 개봉 쪽 벽 사이로 바닥이 들여다보이지 않는다.
+    #[test]
+    fn the_viaduct_of_guil_is_closed_up_to_the_wall() {
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1.0_f64, -1.0_f64] {
+            let start = if dir > 0.0_f64 { 0 } else { data.route("K1").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "K1", start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let g = guil_limits(&c).unwrap();
+            let (end, inward) = if dir > 0.0_f64 { (g.b, -1.0_f64) } else { (g.a, 1.0_f64) };
+            let b = Batch::new(&c, &Surfaces::open(), "");
+            guil_track(&b, js::min(end, end + inward * 8.0_f64), js::max(end, end + inward * 8.0_f64), &g);
+            let model = b.finish();
+            let mut seen: usize = 0;
+            for run in barriers(&c, end - 0.1_f64, end + 0.1_f64) {
+                for (i, side) in [(0.0_f64, -dir), (3.0_f64, dir)].into_iter().filter(|(_, s)| run.side == 0.0_f64 || run.side == *s) {
+                    seen += 1;
+                    let rail: f64 = guil_axis(&c, &g, end, i).x + side * 2.03_f64;
+                    let wall: f64 = stands_at(&c, &run, side, end).0;
+                    let top: f64 = closed(&c, &model, end, [rail, wall]);
+                    println!("{dir:+} {}: {rail:.2} to {wall:.2}, {top:.2} m high", run.style);
+                    assert!(top > 1.0_f64, "{dir:+} {}: open from {rail:.2} to {wall:.2}, {top:.2}", run.style);
+                }
+            }
+            assert!(seen > 0_usize, "{dir:+}: 고가의 끝에 닿는 벽이 없음");
+        }
+    }
+
+    /// 바로 이어지지만 서로 다른 선에 서는 두 벽의 이음은 낮은 벽의 높이까지 막혀 있다.
+    #[test]
+    fn walls_on_two_lines_are_joined() {
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong: Vec<String> = vec![];
+        // 노선, 이어지는 두 벽, 그런 이음의 수(온수 뒤에는 둘).
+        let rows: [(&str, [&str; 2], usize); 6] = [
+            ("K1", ["slopeSheets", "sand"], 1_usize),
+            ("K1", ["lowSlate", "sand"], 2_usize),
+            ("K1", ["stoneSlots", "sand"], 1_usize),
+            ("K1S", ["blueFold", "lowGlass"], 1_usize),
+            ("K4", ["ribCast", "foldPane"], 1_usize),
+            ("Kb", ["clearPane", "skyGlass"], 1_usize),
+        ];
+        for (line, styles, many) in rows {
+            for dir in [1.0_f64, -1.0_f64] {
+                let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&data, line, start, dir, None, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let runs: Vec<Barrier> = barriers(&c, 0.0_f64, c.length).into_iter().filter(|r| styles.contains(&r.style)).collect();
+                let mut seen: usize = 0;
+                for p in &runs {
+                    for q in runs.iter().filter(|q| q.style != p.style && (q.first - p.last).abs() < 0.05_f64) {
+                        for side in [-1.0_f64, 1.0_f64].into_iter().filter(|s| [p, q].iter().all(|r| r.side == 0.0_f64 || r.side == *s)) {
+                            seen += 1;
+                            let at: f64 = p.last;
+                            let [[from, low], [to, high]] = [p, q].map(|r| {
+                                let (x, [_, top]) = stands_at(&c, r, side, at);
+                                [x, top]
+                            });
+                            let b = Batch::new(&c, &Surfaces::open(), "");
+                            for run in [Barrier { a: at - 3.0_f64, ..*p }, Barrier { z: at + 3.0_f64, ..*q }] {
+                                barrier(&b, &run, side, &|d| outer_axis(&c, d, side), None);
+                            }
+                            let (need, top) = (js::min(low, high) - 0.05_f64, closed(&c, &b.finish(), at, [from, to]));
+                            let st = c.nearest(at);
+                            println!("{line} {dir:+} {} {:+.0}: {from:.2} to {to:.2}, {top:.2} of {need:.2}", st.stop.name, at - st.d);
+                            if top < need {
+                                wrong.push(format!("{line} {dir:+} {} {:+.0} {styles:?}: {from:.2} to {to:.2} open above {top:.2}", st.stop.name, at - st.d));
+                            }
+                        }
+                    }
+                }
+                if seen < many {
+                    wrong.push(format!("{line} {dir:+} {styles:?}: {seen} of {many} joins"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     /// The wall at Wolgye leaves the doorway of exit 3 open and goes on at either side of it.

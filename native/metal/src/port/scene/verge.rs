@@ -28,7 +28,7 @@ use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::model::{Draw, Model, Range, Shape};
 use crate::seoul::noise_w5::scrub_leg;
 use crate::seoul::seongsu::yard_cell;
-use crate::seoul::noise::{ABSORBER, ACRYLIC, CREEPER, DANGSAN_LENGTH, NoiseRun, Run, SECTIONS, SMOKE, Section, centre, dangsan, noise_runs};
+use crate::seoul::noise::{ABSORBER, ACRYLIC, CREEPER, DANGSAN_LENGTH, Face, NoiseRun, Run, SECTIONS, SMOKE, Section, centre, dangsan, noise_runs};
 use crate::texture::{Filter, Format, Texture};
 use std::sync::{Arc, LazyLock, RwLock};
 
@@ -840,6 +840,56 @@ pub(crate) fn foot_face(c: &Course, run: &Barrier, side: f64, d: f64, level: f64
     let above = foot > level || look_of(run.style).is_some();
     (!mounted && above).then(|| foot_line(c, run.style, d, side, outer_axis(c, d, side), offset) - side * KERB)
 }
+/// 표에서 바로 이어지는 두 벽이 서로 다른 선에 서면 이음이 옆으로 벌어져 그 사이로 뒤의 땅이 보인다(도원 뒤
+/// 1.24 m, 온수 뒤 2.44 m). 그 틈을 막을 벽이면 `run`의 끝 `at`에서 이웃 벽의 가운데까지의 자리를 준다. 둘 가운데
+/// 낮은 벽이 막는다. 실제 이음을 가까이서 본 사진은 없어 막은 꼴은 추정이다.
+fn step_at(c: &Course, run: &Barrier, side: f64, at: f64, axis: Axis) -> Option<f64> {
+    /// 이보다 좁으면 두 벽의 받침과 기둥이 거의 맞닿고, 이보다 넓으면 한 벽의 이음이 아니다. 추정.
+    const STEP: std::ops::Range<f64> = 0.3..3.;
+    let section = |r: &Barrier| &SECTIONS.iter().find(|s| s.0 == r.style).unwrap().1;
+    let plain = |r: &Barrier| !open_fence(r.style) && !on_land(r.style) && section(r).parapet.is_none() && !stand(c, r).mounted;
+    if WEB_LOOK || c.tunnel(at) || !plain(run) {
+        return None;
+    }
+    let on = at == run.last;
+    let meets = |r: &Barrier| js::abs(if on { r.first } else { r.last } - at) < 0.05 && (r.side == 0. || r.side == side);
+    let other = barriers(c, at - 0.1, at + 0.1).into_iter().find(|r| meets(r) && plain(r))?;
+    // 어느 쪽으로 달려도 같은 벽이 막는다.
+    let (own, next) = (section(run).top, section(&other).top);
+    if own > next || own == next && run.style >= other.style {
+        return None;
+    }
+    let offset = stand(c, &other).offset;
+    let line = |d: f64| foot_line(c, other.style, d, side, axis(d), offset);
+    // 옆 선로에 자리를 내주고 끊긴 벽에는 잇지 않는다.
+    let (u, v) = if on { (at, at + 1.) } else { (at - 1., at) };
+    let there = wall_parts(c, [other.first, other.last], u, v, room_beyond(other.style), line);
+    if there.iter().map(|(u, v)| v - u).sum::<f64>() < 0.99 {
+        return None;
+    }
+    let gap = js::abs(line(at) - foot_line(c, run.style, at, side, axis(at), stand(c, run).offset));
+    STEP.contains(&gap).then(|| line(at))
+}
+/// 그 틈을 선로에 직각인 벽으로 막는다. 받침과 판의 높이와 색은 낮은 벽의 것이고, 유리 대신 기둥 색의 판을 쓴다.
+fn close_step(b: &Batch, section: &Section, at: f64, [from, to]: [f64; 2], base: f64, lift: f64) {
+    /// 윗면이 벽의 갓이나 받침과 한 면에 겹치지 않게 낮추는 만큼.
+    const UNDER: f64 = 0.01;
+    let (x, wide) = ((from + to) / 2., js::abs(to - from));
+    let mut low = section.foot + lift - UNDER;
+    if low > base {
+        b.box_(cement(b), at, x, (base + low) / 2., wide, low - base, 0.2, 0xa49c8f);
+    }
+    for (top, color, face) in section.panels.iter().copied() {
+        let high = top + lift - UNDER;
+        let (key, color) = match face {
+            Face::Slab | Face::Cast | Face::Concrete => (cement(b), color),
+            Face::Glass | Face::Smoke => (Mat::PAINT, section.post),
+            _ => (Mat::PAINT, color),
+        };
+        b.box_(key, at, x, (low + high) / 2., wide, high - low, 0.1, color);
+        low = high;
+    }
+}
 pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Option<Place>) {
     let Barrier { a, z, style, .. } = *run;
     let Section { strips, ribs, cast, top, knee, foot, bend, pitch, post, parapet, .. } = &SECTIONS.iter().find(|s| s.0 == style).unwrap().1;
@@ -878,6 +928,14 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
         None if holds => held_lift(c, d, foot),
         None => 0.,
     };
+    if cut {
+        for at in [(run.first, a <= run.first), (run.last, z >= run.last)].into_iter().filter(|e| e.1).map(|e| e.0) {
+            if let Some(to) = step_at(c, run, side, at, axis) {
+                let section = &SECTIONS.iter().find(|s| s.0 == style).unwrap().1;
+                close_step(b, section, at, [x(at), to], plinth_base(c, (a + z) / 2., side, offset, style), lift(at));
+            }
+        }
+    }
     // Concrete of the wall itself. The web counts it from the start of the track.
     let own = Sweep { shift: Some(&x), uv_origin: if WEB_LOOK { 0. } else { origin }, back, ..Sweep::default() };
     let free = || Reach { first: run.first, last: run.last, step: place.as_ref().map_or_else(|| free_ends(c, run, side), |p| p.free) };
