@@ -1634,6 +1634,17 @@ fn between_shoulders(most: f64) -> impl Iterator<Item = f64> {
     let steps = if WEB_LOOK { 0. } else { js::round((most - 2.) / STEP) };
     js::through(1., steps, 1.).flat_map(|k| [2. + k * STEP, -2. - k * STEP])
 }
+/// 신내의 셋째 인입선(OSM 864037260)이 승강장 옆을 지나는 동안, 옆 유치선들이 4 m 안에서 갈라져 어깨에 전주를 세울 틈이 없는 두 마디.
+/// 정차점에서 기지 쪽으로 35 m와 63 m다. 유치선 너머의 기둥에서 빔을 내어 그 밑의 전선들을 매단다.
+const DEPOT_BEAMS: [[f64; 2]; 2] = [[11230., -5142.2], [11256.3, -5131.5]];
+/// `depot_beam`이 고른 꼴. 자리는 모두 칸의 끝에서 옆으로 잰다.
+struct DepotBeam {
+    post: f64,
+    /// 빔이 본선 쪽에서 끝나는 자리.
+    near: f64,
+    /// 매다는 전선마다의 자리와, 이 칸에서 잰 그 선로의 높이.
+    hung: Vec<[f64; 2]>,
+}
 /// 다리의 무리마다, 다리들의 양 끝 높이와 본선을 넘는 동안의 높이.
 #[derive(Default)]
 struct BridgeLevels(Mutex<HashMap<usize, Arc<Vec<Option<[f64; 2]>>>>>, Mutex<HashMap<(usize, usize), Option<f64>>>);
@@ -2556,6 +2567,46 @@ impl SeoulLand {
         }
         false
     }
+    /// 칸의 `end` 쪽 끝이 `DEPOT_BEAMS`의 마디이면 거기 놓을 빔. 마디를 나누는 두 칸 가운데 기지 쪽 칸이 놓는다. `at`과 `level`은 그
+    /// 끝의 자리와 노반, `normal`은 옆 방향이다. 신내기지의 유치선들은 여러 선로를 건너는 빔에 전선이 매여 있다(사진 45529). 승강장
+    /// 옆의 사진은 없어 이 자리에 둔 것과 그 꼴은 추정이다.
+    fn depot_beam(&self, map: [f64; 4], end: usize, [x, z]: [f64; 2], [nx, nz]: [f64; 2], level: f64) -> Option<DepotBeam> {
+        /// 본선에서 승강장 지붕의 옆면까지(stations/sinnae.rs `open_side`)와, 빔이 그 속으로 들어가는 길이.
+        const EAVES: f64 = 3.2;
+        const INTO: f64 = 0.05;
+        /// 두 레일의 높이 차가 이 안이면 빔의 두 켜가 모두 옆면에 닿는다.
+        const LEVEL: std::ops::Range<f64> = -0.05..0.5;
+        let (own, other) = ([map[2 * end], map[2 * end + 1]], map[2 * (1 - end)]);
+        let here = |p: &[f64; 2]| js::hypot(&[p[0] - own[0], p[1] - own[1]]) < 0.05;
+        if WEB_LOOK || other < own[0] || !DEPOT_BEAMS.iter().any(here) {
+            return None;
+        }
+        // 기지는 본선의 북쪽이다.
+        let side = if nz < 0. { 1. } else { -1. };
+        let post = js::through(6.4, 16., 0.6).map(|q| side * q).find(|q| self.mast_room(x + nx * q, z + nz * q, CLEAR[0]))?;
+        let c = &*self.course;
+        let hall = c.stations.iter().find(|s| c.line.code == "K6" && s.stop.code == "648").and_then(|st| {
+            // 노선이 끝난 너머라 `on_course`로는 찾지 못한다.
+            let [d, q] = from_course(c, x, z, st.d);
+            (js::abs(d - st.d) < st.half && LEVEL.contains(&(level + RAIL_TOP - c.frame(d).y))).then(|| js::abs(q) - EAVES + INTO)
+        });
+        let mut hung = vec![[0., 0.]];
+        for row in cells(x, z, 24.).filter_map(|cell| self.data.yards.get(&cell)).flatten().filter(|r| !off_lane(**r, x, z, js::abs(post)) && wire_fed(**r)) {
+            let Some(p) = self.piece(*row) else { continue };
+            // 옆으로 잰 자리와 선로를 따라 잰 자리.
+            let to = |u: f64, v: f64| [(u - x) * nx + (v - z) * nz, (u - x) * nz - (v - z) * nx];
+            let ([q, s], [r, t]) = (to(p.x, p.z), to(p.u, p.v));
+            if (s < 0.) == (t < 0.) {
+                continue;
+            }
+            let k = s / (s - t);
+            let (at, rise) = (mix(q, r, k), mix(p.y, p.h, k) - level);
+            if at * side > 1. && at * side < js::abs(post) && js::abs(rise) < 0.2 {
+                hung.push([at, rise]);
+            }
+        }
+        Some(DepotBeam { post, near: -side * hall.unwrap_or(0.6), hung })
+    }
     /// 달리는 두 선로 사이에 놓인 본선에서, 문형의 빔 밑인데 어깨에 기둥 설 틈이 없는 자리(칸의 가운데에서 잰 몫)와 노반에서 잰 빔의
     /// 높이. 수원 상행은 급행의 8번과 나란한 170 m에서 어느 기둥도 서지 못해, 전선이 받침 없이 지났다.
     fn beam_drops(&self, [x, z, u, v]: [f64; 4], [y, h]: [f64; 2]) -> Vec<[f64; 2]> {
@@ -2752,6 +2803,29 @@ impl SeoulLand {
             }
         }
         let last = if wired && !WEB_LOOK { self.wire_ends(map) } else { [false; 2] };
+        // 기둥들과 그 위의 빔, 거기 매단 전선의 받침. `lift`만큼 빔을 높인다. `hung`은 전선의 자리와 이 칸에서 잰 그 높이다.
+        let beam = |end: f64, posts: &[f64], [from, to]: [f64; 2], lift: f64, hung: &[[f64; 2]]| {
+            for &q in posts {
+                block(Mat::BASE, end, q, 3.6 + lift / 2., v3(0.3, 6.9 + lift, 0.3), 0x979a95);
+                block(Mat::CEMENT, end, q, 0.45, v3(0.7, 0.9, 0.7), 0x938f84);
+            }
+            for level in [6.72, 7.02] {
+                block(Mat::BASE, end, (from + to) / 2., level + lift, v3(to - from + 0.3, 0.09, 0.2), 0x999b94);
+            }
+            let count = js::ceil((to - from) / 0.8);
+            for n in 0..=count as i32 {
+                let q = from + (to - from) * f64::from(n) / count;
+                block(Mat::BASE, end, q, 6.87 + lift, v3(0.06, 0.3, 0.12), 0x999b94);
+            }
+            for &[q, rise] in hung {
+                block(Mat::RUBBER, end, q, 6.38 + rise, v3(0.134, 0.6, 0.14), 0x50432f);
+                block(Mat::STEEL, end, q, 5.65 + rise, v3(0.055, 0.95, 0.055), 0x484542);
+                // 높인 빔까지 남는 사이.
+                if lift - rise > 0.01 {
+                    block(Mat::BASE, end, q, 6.7 + (lift + rise) / 2., v3(0.055, 0.04 + lift - rise, 0.055), 0x999b94);
+                }
+            }
+        };
         // 전주는 선로를 따라 고르게 서고(siding_masts.rs), 전차선이 끝나는 자리에는 어느 끝이든 선다.
         for (i, last) in last.into_iter().enumerate() {
             if !wired || under_portals(cx, cz) || !(last || self.siding_mast(map, i, bridge, span)) {
@@ -2781,20 +2855,7 @@ impl SeoulLand {
                 let (from, to) = (posts[0].unwrap_or(-0.6), posts[1].unwrap_or(0.6));
                 if to - from > 1.3 {
                     let end = if i == 0 { -span / 2. } else { span / 2. };
-                    for q in posts.into_iter().flatten() {
-                        block(Mat::BASE, end, q, 3.6, v3(0.3, 6.9, 0.3), 0x979a95);
-                        block(Mat::CEMENT, end, q, 0.45, v3(0.7, 0.9, 0.7), 0x938f84);
-                    }
-                    for level in [6.72, 7.02] {
-                        block(Mat::BASE, end, (from + to) / 2., level, v3(to - from + 0.3, 0.09, 0.2), 0x999b94);
-                    }
-                    let count = js::ceil((to - from) / 0.8);
-                    for n in 0..=count as i32 {
-                        let q = from + (to - from) * f64::from(n) / count;
-                        block(Mat::BASE, end, q, 6.87, v3(0.06, 0.3, 0.12), 0x999b94);
-                    }
-                    block(Mat::RUBBER, end, 0., 6.38, v3(0.134, 0.6, 0.14), 0x50432f);
-                    block(Mat::STEEL, end, 0., 5.65, v3(0.055, 0.95, 0.055), 0x484542);
+                    beam(end, &posts.into_iter().flatten().collect::<Vec<_>>(), [from, to], 0., &[[0., 0.]]);
                 }
             }
             if let Some(q) = at {
@@ -2823,6 +2884,12 @@ impl SeoulLand {
                 // 활의 두 끝은 아랫관과 전차선의 중심에 물린다.
                 bar([0.7, from[1]], [0., contact], 0.014, 0xb4b8b0);
             }
+        }
+        for (i, (at, level)) in [([x, z], y), ([u, v], h)].into_iter().enumerate().filter(|_| wired) {
+            let Some(DepotBeam { post, near, hung }) = self.depot_beam(map, i, at, [normal.x, normal.z], level) else { continue };
+            // 빔의 두 켜가 지붕의 옆면(레일 위 6.2~7.3 m)에 닿도록 높인다.
+            const LIFT: f64 = 0.2;
+            beam(if i == 0 { -span / 2. } else { span / 2. }, &[post], [js::min(post, near), js::max(post, near)], LIFT, &hung);
         }
         // 기둥 설 틈이 없는 본선은 그 위를 건너는 급행의 문형에 매단다. 이 자리의 사진이 없어 매단 것과 그 꼴은 추정이다.
         if wired && on_suwon_main(&self.course, [x, z, u, v]) {

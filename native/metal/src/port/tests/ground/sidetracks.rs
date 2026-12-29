@@ -1557,6 +1557,57 @@ fn the_third_depot_lead_at_sinnae_passes_the_platform() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 신내의 셋째 인입선의 전선은 승강장 옆에서도 받침 사이가 측선의 간격(50 m)을 넘지 않는다. 전에는 옆의 유치선들이 전주 설 자리를 막아
+/// 정차점의 +5 m에서 +90 m까지 85 m가 비었다.
+#[test]
+fn the_wire_of_the_third_lead_at_sinnae_is_held() {
+    /// 승강장 앞에서 동쪽 끝 너머까지의 마디.
+    const LEAD: [[f64; 2]; 6] =
+        [[11082.1, -5201.1], [11131.5, -5181.8], [11216.8, -5147.6], [11256.3, -5131.5], [11269.4, -5126.1], [11293.1, -5117.7]];
+    const SPAN: f64 = 50.;
+    let kit: Arc<Surfaces> = Surfaces::open();
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, land) = land("K6", dir);
+        let mut grips: Vec<[f64; 3]> = vec![];
+        for cell in (43..=46).flat_map(|i| (-22..=-20).map(move |j| (i, j))) {
+            let b = Batch::new(&c, &kit, "");
+            land.sidetracks(&b, cell);
+            let model = b.finish();
+            let hanger = |m: &Columns| (long(m[0]) - 0.055).abs() < 1e-4 && (long(m[1]) - 0.95).abs() < 1e-4 && (long(m[2]) - 0.055).abs() < 1e-4;
+            grips.extend(placed(&model, Mat::STEEL).into_iter().filter(hanger).map(|m| m[3]));
+            let tubes = |diameter: f64| {
+                let round = move |m: &Columns| (long(m[0]) - diameter).abs() < 1e-4 && (long(m[2]) - diameter).abs() < 1e-4;
+                placed(&model, Mat::BASE).into_iter().filter(round).collect::<Vec<_>>()
+            };
+            let bars = tubes(0.036);
+            grips.extend(tubes(0.028).into_iter().filter_map(|bow| seated_bow(bow, &bars)));
+        }
+        // 인입선 위에 있는 받침까지, 처음 마디에서 잰 거리.
+        let (mut held, mut run) = (vec![], 0.);
+        for w in LEAD.windows(2) {
+            let ([a, b], [u, v]) = (w[0], w[1]);
+            let (dx, dz) = (u - a, v - b);
+            let size = dx.hypot(dz);
+            for [x, _, z] in &grips {
+                let t = ((x - a) * dx + (z - b) * dz) / size;
+                // 그린 선로는 이 마디들을 이은 선에서 조금 벗어난다. 가장 가까운 유치선은 1.4 m 옆이다.
+                if (0. ..=size).contains(&t) && (((x - a) * dz - (z - b) * dx) / size).abs() < 0.6 {
+                    held.push(run + t);
+                }
+            }
+            run += size;
+        }
+        held.sort_by(f64::total_cmp);
+        println!("{dir:+}: 받침 {held:.0?}, 마디 사이 {run:.0} m");
+        let ends = [0.].into_iter().chain(held.iter().copied()).chain([run]).collect::<Vec<_>>();
+        if let Some(w) = ends.windows(2).find(|w| w[1] - w[0] > SPAN) {
+            failed.push(format!("{dir:+}: {:.0}~{:.0} m에 받침이 없다", w[0], w[1]));
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
 /// 신호기와 선로 곁의 표지는 본선 옆에 그려지는 측선의 열차에 닿지 않는다. 두 선로 사이가 좁아 어디에 세워도 닿는 자리는 따로
 /// 적는다. 측선의 자리는 기둥을 비키는 셈(off_tracks.rs)이 아니라 땅이 그리는 칸에서 바로 읽는다.
 #[test]
@@ -2032,6 +2083,8 @@ fn siding_grips_need_contact_at_both_ends() {
 /// 본선이나 그리로 드는 선로가 넘겨받는 자리는 따로 센다.
 #[test]
 fn every_siding_wire_ends_on_a_mast() {
+    use seoul_port::scene::yard_joins::project;
+    use seoul_port::seoul::map::l1::{from_north_end, meets_north_mains};
     use seoul_port::scene::byeongjeom_yard::under_portals;
     use seoul_port::scene::other_lines::{axis, line_code, other_roads};
     let kit: Arc<Surfaces> = Surfaces::open();
@@ -2132,9 +2185,22 @@ fn every_siding_wire_ends_on_a_mast() {
                 let [p, q, r, s] = onto_refuge_road(&c, [a, b, u, v]);
                 (close([p, q]) || close([r, s])) && land.envelope.floor((a + u) / 2., (b + v) / 2., 5., dx.hypot(dz), -dx.atan2(dz)) != f64::NEG_INFINITY
             };
+            // 남영 북쪽에서 본선에 닿는 갈래(`MIDDLE_ROADS`)는 그 끝을 장면의 본선까지 0.8 m쯤 옮겨 그린다. 그 갈래의 마디만, 옮긴 끝에서 재고,
+            // 끝이 정말 본선 위에 있을 때만 본선에 넘긴 것으로 센다. 0.16 m는 텅레일의 끝이 기본레일에 붙은 것으로 보는 폭이다.
+            let on_main = |[x, z]: [f64; 2]| {
+                let spot = project(&c, x, z, cells[&(i, j)]);
+                road_axes(&c, spot.d, false).iter().any(|q| (q - spot.x).abs() < 0.16)
+            };
+            let moved = |row: [f64; 4]| {
+                let [a, b, u, v] = row;
+                (meets_north_mains(a, b) || meets_north_mains(u, v))
+                    && from_north_end(&c, row).is_some_and(|[p, q, r, s]| {
+                        [([a, b], [p, q]), ([u, v], [r, s])].into_iter().any(|(node, tip)| meets_north_mains(node[0], node[1]) && close(tip) && on_main(tip))
+                    })
+            };
             if arm {
                 held += 1;
-            } else if under_portals(x, z) || rows.copied().any(own) && !links.iter().any(|(p, wired)| !wired && close(*p)) {
+            } else if under_portals(x, z) || rows.clone().copied().any(moved) || rows.copied().any(own) && !links.iter().any(|(p, wired)| !wired && close(*p)) {
                 taken += 1;
             } else {
                 loose.push([x, z].map(f64::round));
