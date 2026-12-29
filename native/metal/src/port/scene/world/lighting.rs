@@ -768,13 +768,17 @@ impl Reflection {
 }
 /// 구름이 위를 보는 면에 주는 빛을 지평선 쪽 구름의 밝기로 나눈 것. 추정이다.
 const CLOUD_GLOW: f64 = 0.85;
-/// 그림을 한 장만 쓸 때. 가운데에서 바꾸되, 세기에 그림의 밝기를 곱한 값은 끊기지 않게 한다.
-/// `from`과 `to`는 세기와 그림의 밝기다. 참이면 `to`의 그림을 쓴다.
-fn carry(from: [f64; 2], to: [f64; 2], share: f64) -> (bool, f64) {
+/// 화질 낮음에서 배경의 그림이 바뀐 몫. 1도 동안의 `share` 가운데 0.09도에서만 바꾸므로 두 장을 그리는 것은 30~40초다.
+/// 한순간에 바꾸면 지평선의 색이 튄다. 셈으로 6도에서 색차 14, -11.5도에서도 14다. 길이는 추정이다.
+fn brief(share: f64) -> f64 {
+    smoothstep(0.43, 0.57, share)
+}
+/// 낮과 저녁의 그림을 잠깐만 겹칠 때의 두 세기. 세기에 그림의 밝기를 곱한 값은 `share`만큼 고르게 옮기고 그림은
+/// `swap`만큼 바꾼다. `from`과 `to`는 세기와 그림의 밝기다.
+fn carry(from: [f64; 2], to: [f64; 2], share: f64, swap: f64) -> [f64; 2] {
     let (a, b) = (from[0] * from[1], to[0] * to[1]);
     let light = if a > 0. && b > 0. { a * js::pow(b / a, share) } else { mix(a, b, share) };
-    let late = share >= 0.5;
-    (late, light / if late { to[1] } else { from[1] })
+    [light * (1. - swap) / from[1], light * swap / to[1]]
 }
 /// 해가 진 뒤 그림을 바꾸는 몫. 밝기는 -12도까지 이어져 옮기고, 그림은 두 장을 겹치는 동안의 메모리와 셈이 늘지 않게
 /// 1도 동안에만 바꾼다. 높이는 추정이다.
@@ -850,11 +854,10 @@ impl Lighting {
     }
     /// 두 때의 사이로 옮긴다. `to`는 같은 곳의 뒤의 때이고, 둘 다 날씨와 낮은 해까지 정한 것이다. 같은 값은 그대로
     /// 남으므로 굴속은 바뀌지 않는다. `glazing`은 재질이라 부르는 쪽이 섞는다. `single`이면 배경의 하늘을
-    /// 한 장만 써서 화면을 덮는 그림이 늘지 않는다. 반사는 섞어 둔 환경맵 하나를 읽으므로 그때에도 잇는다.
+    /// 한 장만 쓰고, 바꾸는 30~40초에만 겹친다(`brief`). 반사는 섞어 둔 환경맵 하나를 읽으므로 그때에도 잇는다.
     /// `swap`은 저녁과 밤 사이에만 있고, 없으면 그림도 `share`만큼 바뀐다.
     pub fn turn_to(&mut self, to: &Self, share: f64, swap: Option<SkySwap>, single: bool) {
-        // 배경을 한 장만 쓰면 가운데에서 바꾼다.
-        let swap = swap.map(|s| if single { SkySwap { backdrop: s.backdrop.round(), ..s } } else { s });
+        let swap = swap.map(|s| if single { SkySwap { backdrop: brief(s.backdrop), ..s } } else { s });
         // 안개는 하늘을 따라 파래진다. 굴속에서는 고르게 섞기만 한다.
         let part = swap.map_or(0., |_| self.outside);
         if swap.is_some() {
@@ -898,10 +901,13 @@ impl Lighting {
                 self.second = (s.backdrop > 0.).then_some((to.backdrop, second));
             }
         } else if single {
-            let (late, light) = carry([a, sky_level(self.backdrop)], [b, sky_level(to.backdrop)], share);
-            self.backdrop_intensity = light;
-            if late {
-                self.backdrop = to.backdrop;
+            let late = brief(share);
+            let [first, second] = carry([a, sky_level(self.backdrop)], [b, sky_level(to.backdrop)], share, late);
+            if late >= 1. {
+                (self.backdrop, self.backdrop_intensity) = (to.backdrop, second);
+            } else {
+                self.backdrop_intensity = first;
+                self.second = (late > 0.).then_some((to.backdrop, second));
             }
         } else {
             self.backdrop_intensity = a * (1. - share);
@@ -1096,15 +1102,57 @@ mod tests {
                 }
                 let mut last = at(0.);
                 for second in 1..=302 {
-                    let now = at(smoothstep(0., 302., f64::from(second)));
+                    let share = smoothstep(0., 302., f64::from(second));
+                    let now = at(share);
                     for (a, b) in seen(&now).iter().zip(seen(&last)) {
                         assert!(js::abs(a - b) < 0.02 * js::max(*a, b), "{single} {second}: {b} {a}");
                     }
                     assert!(now.sun.intensity * bright(now.sun.color) < 1e-3 || js::abs(toward(&now)[1] - toward(&last)[1]) < 0.005);
-                    assert_eq!(now.second.is_some(), !single);
+                    assert_eq!(now.second.is_some(), !single || share > 0.43 && share < 0.57);
                     last = now;
                 }
             }
+        }
+    }
+
+    /// 화질 낮음의 하늘은 1초에 20분의 1도 바뀌지 않고, 두 장을 겹치는 것은 40초를 넘지 않는다. 겹치는 하늘의 하나는
+    /// 늘 저녁의 것이라 그리는 쪽이 큐브를 한 장만 든다.
+    #[test]
+    fn the_low_sky_crosses_briefly() {
+        let [day, _, night] = hours();
+        let dusk = |height: f64| Lighting { sun: lowered(height).sun, ambient: lowered(height).ambient, ..hours()[1] };
+        for (edge, late) in [(6., false), (-11.5, true)] {
+            // 해가 1도를 6분에 간다.
+            let at = |second: i32| {
+                let height = edge + 0.5 - f64::from(second) / 360.;
+                let (mut l, to) = if late { (dusk(height), night) } else { (day, dusk(height)) };
+                if late {
+                    l.turn_to(&to, nightfall(height), Some(SkySwap::at(height)), true);
+                } else {
+                    l.turn_to(&to, 1. - smoothstep(edge - 0.5, edge + 0.5, height), None, true);
+                }
+                l
+            };
+            let (from, to) = (at(0).backdrop, at(360).backdrop);
+            assert!(from != to && at(0).second.is_none() && at(360).second.is_none());
+            // 화면의 빛 가운데 뒤의 하늘이 낸 몫.
+            let part = |l: &Lighting| match l.second {
+                Some((sky, light)) => {
+                    assert!(l.backdrop == from && sky == to && (from == Backdrop::Dusk) != (to == Backdrop::Dusk));
+                    let (a, b) = (l.backdrop_intensity * sky_level(from), light * sky_level(to));
+                    b / (a + b)
+                }
+                None => f64::from(l.backdrop == to),
+            };
+            let (mut last, mut both) = (0., 0);
+            for second in 0..=360 {
+                let l = at(second);
+                let now = part(&l);
+                assert!(now >= last && now - last < 0.05, "{edge} {second}: {last} {now}");
+                both += i32::from(l.second.is_some());
+                last = now;
+            }
+            assert!(last >= 1. && both > 25 && both <= 40, "{edge}: {both}");
         }
     }
 
@@ -1323,7 +1371,7 @@ mod tests {
     }
 
     /// 해가 0도에서 -12도로 내려가는 동안 하늘, 트인 땅, 안개는 어두워지기만 하고 튀지 않는다. 지붕 밑도 갑자기 바뀌지
-    /// 않는다. 두 끝은 저녁과 밤 그대로이고, 그림이 겹치는 것은 1도씩뿐이다.
+    /// 않는다. 두 끝은 저녁과 밤 그대로이고, 그림이 겹치는 것은 1도씩, 화질 낮음의 배경은 0.1도 안쪽뿐이다.
     #[test]
     fn the_twilight_fades_with_the_sun() {
         if WEB_LOOK {
@@ -1369,7 +1417,8 @@ mod tests {
                     assert!(js::abs(a - b) < 0.02 * b && (i == 3 || *a < b * 1.0005), "{single} {height} {i}: {b} {a}");
                 }
                 let blend = matches!(l.reflection, Reflection::Turning { .. });
-                assert_eq!(l.second.is_some(), !single && height < -11.001 && height > -11.999, "{height}");
+                let reach = if single { 0.047 } else { 0.499 };
+                assert_eq!(l.second.is_some(), js::abs(height + 11.5) < reach, "{single} {height}");
                 assert!(!blend || height < -1.499 && height > -2.501, "{height}");
                 last = now;
             }

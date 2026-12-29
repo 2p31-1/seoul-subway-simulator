@@ -5,7 +5,7 @@ use super::{
     environment::{Filtered, Filters, Sifting},
     between::Between,
     film::{self, Film, HDR, Spare},
-    frame::{DAY, FLOOR, Fold, HALL, Memory, SKIES, slant},
+    frame::{DAY, DUSK, FLOOR, Fold, HALL, Memory, SKIES, slant},
     gloss::{Floor, Lens},
     glsl::{Dimension, SHARP},
     gpu::{DEPTH, Feed, Gpu, Input, Map, Object, State, Values, floats, write},
@@ -2751,6 +2751,19 @@ impl Renderer {
         Some(())
     }
 
+    /// 그릴 하늘. `lent`면 큐브 대신 저녁의 환경맵에서 가장 또렷한 단계를 빌린다.
+    fn sky_view(&self, id: u32, lent: bool) -> Option<g::TextureView> {
+        if !lent {
+            return self.skies.get(&id).cloned();
+        }
+        let sharp = g::TextureViewDescriptor {
+            dimension: Some(g::TextureViewDimension::Cube),
+            mip_level_count: Some(1),
+            ..Default::default()
+        };
+        Some(self.environments.get(&id)?.texture.create_view(&sharp))
+    }
+
     /// 큐브 하나가 50 MB라 보이는 하늘만 큐브로 둔다. 다른 하늘은 다시 푼 평면 텍스처가
     /// 올 때까지 큐브를 쥐고 있으므로, 곧바로 되돌아가도 기다리지 않는다.
     fn fold_rest(&mut self) {
@@ -2811,7 +2824,7 @@ impl Renderer {
     }
 
     /// `WebGLBackground`의 상자. 장면보다 먼저, 깊이 없이 그린다. `over`면 이미 그린 하늘에 더한다.
-    fn background(&mut self, pass: &mut g::RenderPass, p: &Pass, (id, intensity, tint, fade): (u32, f64, [f64; 3], [f64; 2]), over: bool, output: Output) {
+    fn background(&mut self, pass: &mut g::RenderPass, p: &Pass, (sky, intensity, tint, fade): (&g::TextureView, f64, [f64; 3], [f64; 2]), over: bool, output: Output) {
         let params = Params::background();
         let source = &LIBRARY.library["BackgroundCubeMaterial"];
         let shader = self.gpu.shader(&params, "", 0, source).unwrap_or_else(|e| panic!("{e}"));
@@ -2842,12 +2855,10 @@ impl Renderer {
             fragment: true,
         };
         let mut pipeline = self.gpu.pipeline(plain.clone());
-        // 달리다가 하늘이 겹치기 시작할 때 만들면 화면이 멈추므로 첫 하늘과 함께 만든다. 화질 낮음은 겹치지 않는다.
-        if self.frame.quality != "low" {
-            let added = self.gpu.pipeline(State { blend: Some(ADDED), ..plain });
-            if over {
-                pipeline = added;
-            }
+        // 달리다가 하늘이 겹치기 시작할 때 만들면 화면이 멈추므로 첫 하늘과 함께 만든다.
+        let added = self.gpu.pipeline(State { blend: Some(ADDED), ..plain });
+        if over {
+            pipeline = added;
         }
         let world = DMat4::from_translation(p.camera.world.w_axis.truncate());
         // 상자는 카메라를 따라다니므로 시점 행렬의 이동이 사라진다.
@@ -2876,7 +2887,7 @@ impl Renderer {
                 contents: &data,
                 usage: g::BufferUsages::UNIFORM,
             });
-            let group = shader.bind(&self.gpu.device, k, &buffer, &|_| (&self.skies[&id], &self.blank.sampler));
+            let group = shader.bind(&self.gpu.device, k, &buffer, &|_| (sky, &self.blank.sampler));
             let used = shader.program.blocks[k].size > 0;
             pass.set_bind_group(k as u32, &group, if used { &[0] } else { &[] });
         }
@@ -3275,7 +3286,9 @@ impl Renderer {
         let sky = match &p.background {
             Some(Background::Texture { texture, second, tint, fade }) => {
                 let (second, tint, fade) = (*second, *tint, *fade);
-                self.sky(encoder, *texture, second.map(|s| s.0)).map(|_| (*texture, second, tint, fade))
+                let low = self.frame.quality == "low";
+                let (cube, other) = cubes(low, *texture, second.map(|s| s.0));
+                self.sky(encoder, cube, other).map(|_| (*texture, second, tint, fade, low && second.is_some()))
             }
             _ => None,
         };
@@ -3365,10 +3378,14 @@ impl Renderer {
             if let Some(([x, y, w, h], false, ..)) = &place {
                 pass.set_viewport((x % 2) as f32, (y % 2) as f32, *w as f32, *h as f32, 0., 1.);
             }
-            if let Some((id, second, tint, fade)) = sky {
-                self.background(&mut pass, p, (id, p.background_intensity, tint, fade), false, output);
-                if let Some((id, light)) = second.filter(|s| self.skies.contains_key(&s.0)) {
-                    self.background(&mut pass, p, (id, light, [1.; 3], [0.; 2]), true, output);
+            if let Some((id, second, tint, fade, lends)) = sky {
+                if let Some(view) = self.sky_view(id, lends && id == DUSK) {
+                    self.background(&mut pass, p, (&view, p.background_intensity, tint, fade), false, output);
+                }
+                if let Some((id, light)) = second
+                    && let Some(view) = self.sky_view(id, lends && id == DUSK)
+                {
+                    self.background(&mut pass, p, (&view, light, [1.; 3], [0.; 2]), true, output);
                 }
             }
             self.encode(&mut pass, &items);
@@ -3641,6 +3658,16 @@ impl Renderer {
     }
 }
 
+/// 배경에 큐브로 둘 하늘과 그 위에 더할 하늘. 화질 낮음은 겹치는 동안 저녁의 하늘을 늘 들고 있는 환경맵에서 빌려
+/// (`sky_view`) 큐브가 늘지 않는다. 그 환경맵은 한 면이 256이고, 저녁의 그림이 1024×512라 또렷하기가 거의 같다.
+fn cubes(low: bool, id: u32, second: Option<u32>) -> (u32, Option<u32>) {
+    match second {
+        Some(other) if low && id == DUSK => (other, None),
+        Some(DUSK) if low => (id, None),
+        _ => (id, second),
+    }
+}
+
 /// 고친 깊이 재질이 화소를 버리는지. 버리지 않으면 깊이만 쓴다.
 fn custom_discards(source: &Source, kind: &str) -> bool {
     kind == "MeshDepthMaterial" && source.fragment.contains("discard")
@@ -3650,6 +3677,20 @@ fn custom_discards(source: &Source, kind: &str) -> bool {
 mod tests {
     use super::*;
     use seoul_port::model::Rising;
+
+    /// 화질 낮음은 하늘이 겹치는 동안에도 큐브를 한 장만 두고, 높은 화질은 전과 같이 두 장을 둔다.
+    #[test]
+    fn low_quality_keeps_one_sky_cube() {
+        let [day, dusk, dark] = SKIES;
+        assert_eq!(dusk, DUSK);
+        for low in [false, true] {
+            assert!(SKIES.iter().all(|id| cubes(low, *id, None) == (*id, None)));
+        }
+        for (from, to, kept) in [(day, dusk, day), (dusk, dark, dark)] {
+            assert_eq!(cubes(false, from, Some(to)), (from, Some(to)));
+            assert_eq!(cubes(true, from, Some(to)), (kept, None));
+        }
+    }
 
     /// 밤에 지붕 없는 곳의 것은 환경맵과 하늘빛만 다르게 받고, 원래의 값은 그대로다.
     #[test]

@@ -645,11 +645,12 @@ mod tests {
     /// 배경은 하늘 둘을 겹치는 파이프라인도 첫 하늘과 함께 만든다. 목록에 없으면 첫 화면이 그것을 기다린다.
     #[test]
     fn a_sky_over_another_is_ready() {
-        let [high, _] = order(Origin::Native, false);
-        let sky = high.iter().find(|e| e.params == Params::background()).unwrap();
-        assert!(sky.states.iter().any(|s| s.samples == 4));
-        for s in sky.states.iter().filter(|s| s.blend.is_none()) {
-            assert!(sky.states.contains(&State { blend: Some(super::super::scene::ADDED), ..s.clone() }), "{s:?}");
+        for (list, samples) in order(Origin::Native, false).iter().zip([4, 1]) {
+            let sky = list.iter().find(|e| e.params == Params::background()).unwrap();
+            assert!(sky.states.iter().any(|s| s.samples == samples));
+            for s in sky.states.iter().filter(|s| s.blend.is_none()) {
+                assert!(sky.states.contains(&State { blend: Some(super::super::scene::ADDED), ..s.clone() }), "{s:?}");
+            }
         }
     }
 

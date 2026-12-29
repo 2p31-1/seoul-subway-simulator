@@ -65,7 +65,7 @@ const STATION: u32 = NATIVE + 4;
 const BLEND: u32 = NATIVE + 5;
 const MIRROR: u32 = NATIVE + 6;
 const FEED: u32 = NATIVE + 7;
-const DUSK: u32 = NATIVE + 8;
+pub(super) const DUSK: u32 = NATIVE + 8;
 /// 낮과 저녁, 저녁과 밤 사이의 환경맵.
 const TURNING: u32 = NATIVE + 10;
 /// 고른 바닥에 비친 장면.
