@@ -2054,6 +2054,16 @@ pub fn suwon_mains(c: &Course, d: f64) -> Option<Pair> {
     let north = c.stations.iter().find(|s| s.stop.code == "P155").is_some_and(|s| (-305. ..-150.).contains(&(d - s.d)));
     north.then(|| MAIN.map(|road| on_centre(c, d, road, 0.)))
 }
+/// 그보다 북쪽에서 화서까지 본선의 하행과 상행. 줄기의 안쪽 두 선로는 여기서 3번과 8번으로 옮겨 가므로 본선의 자리가 아니다.
+/// 옆의 선로를 따라 옮겨지지 않게 중심선을 배치의 좌표로 되돌린다.
+pub fn mains_to_suwon(c: &Course, d: f64) -> Option<Pair> {
+    if c.line.code != "K1S" || !reference(c) {
+        return seen(c, d, &mains_to_suwon);
+    }
+    let (p, sign) = (c.frame(d), c.layout_sign(d));
+    let past = d - c.stations.iter().find(|s| s.stop.code == "P155")?.d;
+    (-1200. ..-290.).contains(&past).then(|| MAIN.map(|road| p.flat(on_centre(c, d, road, 0.) * sign) * sign))
+}
 /// 남영 앞뒤의 경부 본선 하행과 상행.
 fn namyeong(c: &Course, d: f64) -> Option<Pair> {
     struct North(Vec<Row<2>>);

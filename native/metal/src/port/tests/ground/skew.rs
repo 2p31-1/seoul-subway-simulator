@@ -5,6 +5,7 @@ use super::{FILES, land, lines};
 use seoul_port::course::Course;
 use seoul_port::material::{Mat, Surfaces};
 use seoul_port::scene::wayside::road_axes;
+use seoul_port::scene::wide_yards::suwon_main;
 use seoul_port::scene::way::{far_siding_at, gap_at, siding_at, track_section};
 use seoul_port::seoul::map::l1::{open_roads, yard_links};
 use std::sync::Arc;
@@ -390,4 +391,43 @@ fn the_express_roads_go_on_south_of_yeongdeungpo() {
         }
     }
     assert!(found.is_empty(), "{found:?}");
+}
+
+/// 수원의 북쪽에서 간선열차가 달리는 두 본선 밑에 레일이 그려져 있는가. 열차는 본선의 중심선을 따르고 레일은 줄기의
+/// 옆 선로와 지도의 측선이 나누어 그리므로, 어느 쪽도 그리지 않는 틈이 남을 수 있다.
+#[test]
+fn the_mains_north_of_suwon_have_rails() {
+    let kit = Surfaces::open();
+    let (mut found, mut seen) = (vec![], 0);
+    for dir in [1., -1.] {
+        let (c, _ground) = land("K1S", dir);
+        let st = c.stations.iter().find(|s| s.stop.code == "P155").unwrap();
+        let mut parts: Option<(f64, Stretch)> = None;
+        for k in 0..78 {
+            let t = -1060. + f64::from(k) * 10.;
+            // 토막의 끝을 비켜 잰다.
+            let d = st.d + t * c.dir + 0.3;
+            let i = (d / SECTION).floor();
+            if parts.as_ref().is_none_or(|(n, _)| *n != i) {
+                let (a, z) = (i * SECTION, (i + 1.) * SECTION);
+                parts = Some((i, Stretch::within(&track_section(&c, &kit, a, z).model, &[], &c, a, z, 60.)));
+            }
+            let part = &parts.as_ref().unwrap().1;
+            let heads = part.across(d, |m| m == Mat::CHROME);
+            for down in [true, false] {
+                seen += 1;
+                let Some(x) = suwon_main(&c, st, d, down) else {
+                    found.push(format!("{dir:+} {t:+.0} m 하행 {down}: 자리 없음"));
+                    continue;
+                };
+                let near = [-0.751, 0.751].into_iter().filter(|q| heads.iter().any(|[l, r]| l[0] < x + q + 0.1 && r[0] > x + q - 0.1)).count();
+                if near < 2 {
+                    let around: Vec<String> = part.rails(d).iter().filter(|r| (r[0] - x).abs() < 4.).map(|r| format!("{:.2}", r[0] - x)).collect();
+                    found.push(format!("{dir:+} {t:+.0} m 하행 {down}: 본선 {x:.2}, 대피선 {:.2}/{:.2}, 간격 {:.2}, 둘레의 레일 {around:?}", siding_at(&c, d), far_siding_at(&c, d), gap_at(&c, d)));
+                }
+            }
+        }
+    }
+    println!("{seen}곳을 봄");
+    assert!(found.is_empty(), "{}곳\n{}", found.len(), found.join("\n"));
 }

@@ -479,7 +479,7 @@ mod tests {
         let mut worst: (f64, String) = (0., String::new());
         for c in db.trunk("K1S") {
             let st = c.stations.iter().find(|s| s.stop.code == "P155").unwrap();
-            for t in js::through(-295., 200., 5.) {
+            for t in js::through(-1050., 200., 5.) {
                 let d = st.d + t * c.dir;
                 for (name, down) in [("main1-down", true), ("main1-up", false)] {
                     let p = c.place(d, suwon_main(&c, st, d, down).unwrap() * c.layout_sign(d), 0.);

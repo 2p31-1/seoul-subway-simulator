@@ -6,7 +6,7 @@ use super::open_station::Apron;
 use super::platform_finish::{BLOCK_PAVING, OPEN_PAVING, ROOF_DECK};
 use super::seoul_facades::{FOLIAGE, tree};
 use super::way::{far_siding_at, gap_at, siding_at};
-use crate::seoul::map::l1::{open_roads, suwon_mains, suwon_yard};
+use crate::seoul::map::l1::{mains_to_suwon, open_roads, suwon_mains, suwon_yard};
 use crate::course::{Course, Frame, Platform};
 use crate::js;
 use crate::lines::{clamp, smoothstep};
@@ -293,7 +293,7 @@ pub fn suwon_main(c: &Course, st: &Platform, d: f64, down: bool) -> Option<f64> 
     let near = down == (c.dir == 1.);
     let inner = siding_at(c, d);
     if t < FIRST {
-        return None;
+        return mains_to_suwon(c, d).filter(|_| c.line.shared).map(|mains| mains[usize::from(!down)]);
     }
     let join = if near { inner } else { far_siding_at(c, d) };
     if t >= if down { JOINED } else { UP_JOINED } {
