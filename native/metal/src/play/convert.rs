@@ -163,7 +163,9 @@ pub fn preferences(p: &Prefs) -> Preferences {
         muted: p.muted,
         // The slider has steps of a hundredth. 0.74 has to stay 0.74.
         volume: (f64::from(p.volume) * 1000.).round() / 1000.,
-        quality: [Quality::Auto, Quality::High, Quality::Low].into_iter().find(|q| q.key() == p.quality).unwrap_or_default(),
+        quality: [Quality::Auto, Quality::High, Quality::Medium, Quality::Low].into_iter().find(|q| q.key() == p.quality).unwrap_or_default(),
+        shade: p.shade,
+        soft_shadows: p.soft_shadows,
         light: match &*p.light {
             "day" => Some(LightMode::Day),
             "dusk" => Some(LightMode::Dusk),

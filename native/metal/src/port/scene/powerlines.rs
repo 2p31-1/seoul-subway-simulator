@@ -63,6 +63,8 @@ fn stripes() -> Geometry {
     // Omit the middle row of faces, leaving the black backing visible.
     let y = |i: u32| g.vertices[i as usize].position[1] as f64;
     g.indices = g.indices.chunks(3).filter(|t| js::abs(y(t[0]) + y(t[1]) + y(t[2])) > 0.2).flatten().copied().collect();
+    // The open cylinder has one material group, now covering just the two outer rows.
+    g.groups[0].count = g.indices.len();
     for v in &mut g.vertices {
         v.position[1] = (v.position[1] as f64 + v.position[0] as f64 * 0.86) as f32;
     }
@@ -402,4 +404,27 @@ pub fn build(site: Site, power: &Power, block: &PowerCell, high: bool) -> Model 
         draw.receive_shadow = false;
     }
     model
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reflector_group_covers_only_the_two_stripes() {
+        let g = stripes();
+        assert_eq!(g.vertices.len(), 52);
+        assert_eq!(g.indices.len(), 144);
+        assert_eq!(g.groups.len(), 1);
+        let band = g.groups[0];
+        assert_eq!((band.start, band.count, band.material_index), (0, 144, 0));
+        // Same two triangles per outer row and angular segment, with the middle row absent.
+        for x in 0..12 {
+            for (row, offset) in [(0, 0), (2, 6)] {
+                let i = (row * 13 + x) as u32;
+                let start = x * 12 + offset;
+                assert_eq!(&g.indices[start..start + 6], &[i, i + 13, i + 1, i + 13, i + 14, i + 1]);
+            }
+        }
+    }
 }

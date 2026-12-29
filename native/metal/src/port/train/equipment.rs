@@ -649,21 +649,27 @@ pub fn equipment(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
 
 // Single-arm current collector. Supply shoe lines use bogie-mounted gear instead.
 pub fn pantograph(m: &CoachMesh, f: &TrainSpec) {
+    pantograph_parts([m; 4], f);
+}
+
+pub(super) fn pantograph_parts([m, lower, upper, shoe]: [&CoachMesh; 4], f: &TrainSpec) {
     let y = f.height;
     let z = -(f.length / 2. - 2.63);
     let top = f.wire;
+    let [[_, by, bz], [_, ky, kz], [_, hy, hz]] = super::collector::hinges(f);
     for d in SIDES {
         for a in SIDES {
             m.rod(ENAMEL, rgb(0xe3ddd1), [d * 0.407, y - 0.032, z + a * 0.651], [d * 0.407, y + 0.145, z + a * 0.651], 0.064, 7., 0.064, true);
         }
         m.box_(TRIM, STEEL, [d * 0.407, y + 0.163, z], [0.066, 0.07, 1.669]);
-        m.rod(TRIM, FRAME, [d * 0.22, y + 0.195, z + 0.479], [d * 0.22, y + (top - y) * 0.504, z - 0.855], 0.031, 7., 0.031, true);
-        m.rod(TRIM, STEEL, [d * 0.22, y + (top - y) * 0.504, z - 0.855], [d * 0.263, top - 0.139, z + 0.187], 0.022, 7., 0.022, true);
-        m.box_(TRIM, rgb(0x484342), [0., top - 0.023, z + 0.185 + d * 0.14], [1.511, 0.046, 0.066]);
+        lower.rod(TRIM, FRAME, [d * 0.22, by, bz], [d * 0.22, ky, kz], 0.031, 7., 0.031, true);
+        upper.rod(TRIM, STEEL, [d * 0.22, ky, kz], [d * 0.263, hy, hz], 0.022, 7., 0.022, true);
+        let contact = -super::collector::shoe_offset(f.length) + d * 0.14;
+        shoe.box_(TRIM, rgb(0x484342), [0., top - 0.023, contact], [1.511, 0.046, 0.066]);
         for k in SIDES {
-            m.rod(TRIM, FRAME, [k * 0.75, top - 0.025, z + 0.185 + d * 0.14], [k * 0.925, top - 0.128, z + 0.185 + d * 0.14], 0.019, 6., 0.019, true);
+            shoe.rod(TRIM, FRAME, [k * 0.75, top - 0.025, contact], [k * 0.925, top - 0.128, contact], 0.019, 6., 0.019, true);
         }
     }
-    m.box_(ALLOY, STEEL, [0., top - 0.089, z + 0.173], [0.756, 0.069, 0.361]);
+    shoe.box_(ALLOY, STEEL, [0., top - 0.089, z + 0.173], [0.756, 0.069, 0.361]);
     m.rod(TRIM, FRAME, [-0.431, y + 0.201, z + 0.48], [0.431, y + 0.201, z + 0.48], 0.048, 8., 0.048, true);
 }

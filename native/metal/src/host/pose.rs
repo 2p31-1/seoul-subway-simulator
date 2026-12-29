@@ -10,6 +10,7 @@
 //! on.
 use seoul_render::{
     frame::Frame,
+    grade::Grade,
     scene::{Renderer, Stats},
     tool::save,
 };
@@ -117,12 +118,15 @@ struct Choices {
     terrain: bool,
     roads: bool,
     cars: bool,
+    /// `Preferences::shade`와 `soft_shadows`. 없으면 화질을 따른다.
+    shade: Option<bool>,
+    soft: Option<bool>,
     passengers: bool,
     wipers: bool,
 }
 impl Default for Choices {
     fn default() -> Self {
-        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true, wipers: true }
+        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true, wipers: true, shade: None, soft: None }
     }
 }
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
@@ -262,6 +266,7 @@ pub fn noon(date: &str) -> Option<f64> {
 fn quality(name: &str) -> Result<Quality, String> {
     match name {
         "high" => Ok(Quality::High),
+        "medium" => Ok(Quality::Medium),
         "low" => Ok(Quality::Low),
         other => Err(format!("화질 {other}")),
     }
@@ -303,6 +308,8 @@ impl Posed {
         let mut sim = made.map_err(|_| "종점에서 출발할 수 없음")?;
         let prefs = Preferences {
             quality: quality(&pose.prefs.quality)?,
+            shade: pose.prefs.shade,
+            soft_shadows: pose.prefs.soft,
             terrain: pose.prefs.terrain,
             roads: pose.prefs.roads,
             cars: pose.prefs.cars,
@@ -419,7 +426,7 @@ impl Posed {
             hidden_from_probe: &hidden,
             size: [width, height],
             low: self.prefs.quality == Quality::Low,
-            grade: Default::default(),
+            grade: Grade::default().only(self.prefs.effects()),
         };
         renderer.frame(&frame, size)
     }

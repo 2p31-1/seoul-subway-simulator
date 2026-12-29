@@ -6,6 +6,7 @@ use super::guil::{Guil, guil_axis, guil_limits};
 use super::guro_junction::guro_traffic;
 use super::guro_yard::guro_layout;
 use super::way::{gap_at, is_tube, far_siding_at, siding_at};
+use super::wire_height::at_shoe;
 use crate::course::{Course, Frame, Platform};
 use crate::drive::signals::{self, Signals};
 use crate::js;
@@ -23,6 +24,8 @@ use crate::train::fleet::get_train_spec;
 pub struct CarPose {
     /// Place in the formation, from the leading end.
     pub car: usize,
+    /// 이 량의 집전판 위치에서 레일 윗면부터 전선까지의 거리.
+    pub wire: f64,
     pub position: [f64; 3],
     /// Radians about x, y and z, applied in the order YXZ.
     pub rotation: [f64; 3],
@@ -255,6 +258,7 @@ impl Traffic {
             let (pos, a, b) = (point(at), point(at - 4.), point(at + 4.));
             self.passing.cars.push(CarPose {
                 car,
+                wire: at_shoe(c, at, true),
                 position: [pos.x, pos.y, pos.z],
                 rotation: [pos.pitch, js::atan2(a.x - b.x, a.z - b.z), c.frame(at).roll],
             });
@@ -322,7 +326,7 @@ impl Traffic {
                 }
                 let (pos, a, b) = (point(at), point(at - 4.), point(at + 4.));
                 let rotation = [pos.pitch, js::atan2(a.x - b.x, a.z - b.z), c.frame(at).roll];
-                shown.cars.push(CarPose { car, position: [pos.x, pos.y, pos.z], rotation });
+                shown.cars.push(CarPose { car, wire: at_shoe(c, at, true), position: [pos.x, pos.y, pos.z], rotation });
             }
             let door = t.standing.map_or(0., |[since, left]| clamp((since - 1.).min(left - 3.) / 1.9, 0., 1.));
             let side = c.door_side(station) * if beside && passed_at(c, station.d).is_none() && island_between(c, station) { -1. } else { 1. };
@@ -462,7 +466,7 @@ impl Traffic {
             let frame = c.frame(center);
             let (dx, dz) = (b[0] - a[0], b[2] - a[2]);
             let pitch = if guil.is_some() { js::atan2(b[1] - a[1], js::hypot(&[dx, dz])) } else { frame.pitch };
-            self.other.cars.push(CarPose { car, position: p, rotation: [-pitch, js::atan2(dx, dz), -frame.roll] });
+            self.other.cars.push(CarPose { car, wire: at_shoe(c, center, false), position: p, rotation: [-pitch, js::atan2(dx, dz), -frame.roll] });
         }
         if self.other.cars.is_empty() {
             return;

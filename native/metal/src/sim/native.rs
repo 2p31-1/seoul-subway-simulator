@@ -173,7 +173,7 @@ fn renderer(device: &g::Device, queue: &g::Queue, public: &Path, low: bool) -> B
 fn pixels(w: &Window) -> [u32; 2] {
     [w.width, w.height].map(|v| ((v * w.scale).round() as u32).max(1))
 }
-fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, quality: Quality, step: Step, window: &Window) -> Stats {
+fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, quality: Quality, effects: [bool; 2], step: Step, window: &Window) -> Stats {
     let (w, h, scale) = (f64::from(window.width), f64::from(window.height), f64::from(window.scale));
     let (width, height) = buffer_size(w, h, scale, quality, step.scale);
     let probe = match world.lighting.reflection {
@@ -193,7 +193,7 @@ fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, qualit
         hidden_from_probe: &world.hidden_from_probe(),
         size: [width.max(1), height.max(1)],
         low: quality == Quality::Low,
-        grade: step.grade,
+        grade: step.grade.only(effects),
     };
     renderer.frame(&frame, pixels(window))
 }
@@ -224,7 +224,7 @@ impl Job {
         renderer.settle();
         // The first picture waits for the shaders it needs. The others are
         // still being made behind it.
-        draw(renderer, &mut world, &sim, self.preferences.quality, self.step, &self.window);
+        draw(renderer, &mut world, &sim, self.preferences.quality, self.preferences.effects(), self.step, &self.window);
         renderer.wait();
         let took = [opened, built, start.elapsed()];
         Ok((Box::new(world), took))
@@ -346,7 +346,7 @@ impl Native {
             self.ahead += 250.;
             world.render(&game.sim, &game.preferences, self.now + self.ahead, game.after, true, renderer);
             renderer.settle();
-            draw(renderer, world, &game.sim, game.preferences.quality, self.pace.step(), &self.window);
+            draw(renderer, world, &game.sim, game.preferences.quality, game.preferences.effects(), self.pace.step(), &self.window);
         }
         renderer.wait();
         Ok(())
@@ -652,7 +652,7 @@ impl Native {
         }
         let step = self.pace.step();
         world.sparing = step.grade.reflections > 0;
-        let made = draw(renderer, world, &game.sim, quality, step, &self.window);
+        let made = draw(renderer, world, &game.sim, quality, game.preferences.effects(), step, &self.window);
         self.drawn += 1;
         if !game.preferences.debug {
             self.session.debug.clear();

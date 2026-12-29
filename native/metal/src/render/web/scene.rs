@@ -555,6 +555,10 @@ fn light_values(lights: &[Light], view: &DMat4) -> (Values, Lights) {
             set(group, i, "shadowNormalBias", vec![s.normal_bias]);
             set(group, i, "shadowRadius", vec![s.radius]);
             set(group, i, "shadowMapSize", s.size.map(f64::from).to_vec());
+            if let (false, Some(left), Some(right)) = (spot, s.camera.left, s.camera.right) {
+                // 깊이 1만큼 떨어진 물체의 가장자리가 지도에서 번지는 반지름.
+                set(group, i, "shadowSpread", vec![s.disc * (s.camera.far - s.camera.near) / (right - left)]);
+            }
             let v = shadow_view(l, s);
             let half = DMat4::from_translation(DVec3::splat(0.5)) * DMat4::from_scale(DVec3::splat(0.5));
             matrices[spot as usize].extend((half * v.projection * v.view).to_cols_array());
@@ -2298,7 +2302,7 @@ impl Renderer {
                 return None;
             }
             let height = view.texture().height();
-            let cube = self.filters.sky(&mut self.gpu, encoder, &view, height);
+            let cube = self.filters.sky(&mut self.gpu, encoder, &view, height, id == DAY);
             self.skies.insert(id, cube);
             if id >= NATIVE {
                 self.drop_flat(id);

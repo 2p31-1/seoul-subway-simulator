@@ -34,7 +34,7 @@ use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
 use super::mountain_tunnel::{self, mountain_section};
 use super::other_lines::{along, bay_of_seoul, dug, line_code, lines_beside, on_other_rails, other_roads, parted_mapped, under_flyover};
-use super::pits::{Pit, cut, mouth_pits, pits};
+use super::pits::{Pit, cut_land, finish_land, mouth_pits, pits};
 use super::incheon2_track::{WALL_BACK, slab_line};
 use super::namwirye::namwirye_wall;
 use super::oksu_bank::{oksu_ground, oksu_rail_level};
@@ -1264,14 +1264,15 @@ impl Ground {
         }
         geometry.extra.push(Extra::f32("tunnelFrame", 3, frames));
         let mut geometry = geometry.compute_vertex_normals();
-        cut(&mut geometry, &self.pits, [ox, oz]);
+        cut_land(&mut geometry, &self.pits, [ox, oz]);
         for (k, wells) in &self.wells {
             let near = |k: i32, o: f64| js::abs((f64::from(k) + 0.5) * WELL_TILE - o) < SIZE / 2. + WELL_TILE;
             if near(k.0, ox) && near(k.1, oz) {
-                cut(&mut geometry, wells, [ox, oz]);
+                cut_land(&mut geometry, wells, [ox, oz]);
             }
         }
         self.streams.cut(&mut geometry, [ox, oz], SIZE);
+        finish_land(&mut geometry);
         geometry.bound()
     }
 }
@@ -1960,14 +1961,18 @@ impl SeoulLand {
         out.dedup();
         out
     }
-    /// 지도의 조각이 열차가 지나는 자리에 들거나, 장면이 그리는 부본선과 같은 선로인가.
-    fn fouls(&self, [x, z, u, v]: [f64; 4]) -> bool {
+    /// 지도의 조각이 본선의 건축한계에 들어가는가.
+    fn in_main_clearance(&self, [x, z, u, v]: [f64; 4]) -> bool {
         let (dx, dz) = (u - x, v - z);
         // 간선 승강장이 서는 선로와 수원 북쪽의 측선은 본선에 가까워도 남긴다.
         let (cx, cz) = ((x + u) / 2., (z + v) / 2.);
         let wide = if at_mainline_face(cx, cz) || on_suwon_siding(cx, cz) { 1. } else { 5. };
-        let near = || self.envelope.floor((x + u) / 2., (z + v) / 2., wide, js::hypot(&[dx, dz]), -js::atan2(dx, dz)) != f64::NEG_INFINITY;
-        !on_suwon_main(&self.course, [x, z, u, v]) && near() || loop_row(&self.course, [x, z, u, v])
+        let near = || self.envelope.floor(cx, cz, wide, js::hypot(&[dx, dz]), -js::atan2(dx, dz)) != f64::NEG_INFINITY;
+        !on_suwon_main(&self.course, [x, z, u, v]) && near()
+    }
+    /// 부본선과 겹쳐 숨긴 조각의 전선이 지도에 있는 끝까지 오는 것은 아니다.
+    fn fouls(&self, row: [f64; 4]) -> bool {
+        self.in_main_clearance(row) || loop_row(&self.course, row)
     }
     /// Sidings of one tile that run on into the player's formation.
     pub fn joins(&self, c: &Course, (i, j): Cell, near: f64) -> Vec<Join> {
@@ -2182,8 +2187,17 @@ impl SeoulLand {
         let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls };
         [false, true].map(|end| {
             let [x, z] = if end { [row[2], row[3]] } else { [row[0], row[1]] };
-            let on = |next: &[f64; 4]| *next != row && wire_fed(*next) && self.piece(*next).is_some();
-            let blocked = |next: &[f64; 4]| *next != row && self.fouls(*next);
+            // 넓은 구내에 맞추어 옮긴 토막은 그린 자리에서 전철화 여부와 끝의 접촉을 모두 확인한다.
+            // 성환에서는 같은 지도 마디의 이웃이 비전화 선로 쪽으로 옮겨져 전선이 그려지지 않았다.
+            let on = |next: &[f64; 4]| {
+                if *next == row {
+                    return false;
+                }
+                let Some(p) = shown(*next) else { return false };
+                let other = [p.x, p.z, p.u, p.v];
+                other != row && wire_fed(other) && ([p.x, p.z] == [x, z] || [p.u, p.v] == [x, z])
+            };
+            let blocked = |next: &[f64; 4]| *next != row && self.in_main_clearance(*next) && shown(*next).is_none();
             let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
             let mut cells = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
             // 짧은 다리는 칸의 표에 없다. 그 끝은 표의 자리와 몇 cm 다를 수 있다.
@@ -2773,6 +2787,60 @@ pub(crate) mod tests {
         assert!((700. ..800.).contains(&long), "{long}");
         for [x, z] in [[37439.3, 5488.8], [37152., 5568.8], [36964.9, 5620.1]] {
             assert!(!not_in_photos(x, z), "{x} {z}");
+        }
+    }
+
+    /// 성환에서는 옮긴 이웃 선로에 전선이 없고 국수에서는 부본선과 겹쳐 이웃 선로를 숨긴다.
+    /// 실제로 남은 전선에만 끝 받침을 놓는다.
+    #[test]
+    fn siding_wire_stops_at_seonghwan_and_guksu() {
+        use crate::seoul::network::{Database, departure};
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+        let data = LandData::load().unwrap();
+        let kit = Surfaces::open();
+        for (key, name, x, z) in [("K1S", "성환", 13121.9, 71878.), ("Kc", "국수", 37485.1, 5453.9)] {
+            let (plan, tracks) = departure(&db, key, 0, 1., None, None);
+            let c = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
+            let map = c.map();
+            let land = SeoulLand::new(&map, &data, &Arc::new(Clearance::new(&map)));
+            land.attach_verges();
+            land.attach_to(&c);
+            let b = Batch::new(&c, &kit, "");
+            let mut tips = vec![];
+            for &row in joined(&land.data.yards, x, z) {
+                let Some(t) = land.side_track(row) else { continue };
+                let placed = [t.x, t.z, t.u, t.v];
+                if !wire_fed(placed) {
+                    continue;
+                }
+                let end = usize::from([row[2], row[3]] == [x, z]);
+                let tip = if end == 0 { [t.x, t.y + 5.19, t.z] } else { [t.u, t.h + 5.19, t.v] };
+                if [tip[0], tip[2]] == [x, z] {
+                    assert!(land.wire_ends(placed)[end], "{name} {placed:?}");
+                    tips.push(tip);
+                    land.sidetrack(&b, t, false);
+                }
+            }
+            assert_eq!(tips.len(), 1, "{name} {tips:?}");
+            // 끝에서 가동 브래킷의 활 또는 문형 빔의 수직 걸이가 전선에 닿는다.
+            let mut held = 0;
+            for draw in b.finish().draws {
+                for m in &draw.instances {
+                    let [across, up, along, at] = m.columns.map(|v| v.map(f64::from));
+                    let size = |v: [f64; 3], d: f64| (js::hypot(&v) - d).abs() < 1e-4;
+                    let bow = draw.material == Mat::BASE && size(across, 0.028) && size(along, 0.028);
+                    let drop = draw.material == Mat::STEEL && size(across, 0.055) && size(up, 0.95) && size(along, 0.055);
+                    if bow || drop {
+                        let end = if bow { 0.5 } else { -0.46 / 0.95 };
+                        let diff = [0, 1, 2].map(|k| at[k] + end * up[k] - tips[0][k]);
+                        held += usize::from(js::hypot(&diff) < 0.022);
+                    }
+                }
+            }
+            assert_eq!(held, 1, "{name} {tips:?}");
         }
     }
 

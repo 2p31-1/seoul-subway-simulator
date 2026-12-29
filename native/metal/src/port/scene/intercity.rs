@@ -89,7 +89,7 @@ fn city(c: &Course) -> Option<f64> {
 /// How far from Suseo the roads of the GTX-A and of the high speed trains join. Until there each
 /// has a pair and a tunnel of its own, 15 to 45 m apart (OSM 1106264478, 1106264479, 1262631295
 /// and 1262631296, which end at 330060684 and 588474657).
-const SUSEO_JOIN: f64 = 4450.;
+pub(super) const SUSEO_JOIN: f64 = 4450.;
 const SUSEO_CLEAR: f64 = 700.;
 /// The tunnel the GTX-A shares with the high speed trains from Suseo. Those that call at Dongtan come
 /// in to the platforms there (stations/dongtan.rs) and go on for as far as the rails reach. The others

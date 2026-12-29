@@ -444,12 +444,17 @@ fn shroud(m: &CoachMesh, a: f64, b: f64, w: f64, h: f64) {
 }
 
 /// 세 관절을 정지 자세로만 계산한다. 뒤집힌 차는 접어 두며 원경에서 차체를 다시 돌리지 않는다.
-fn collector(m: &CoachMesh, turned: bool) {
+fn collector(m: &CoachMesh, turned: bool, wire: Option<f64>) {
     let up = if turned { 0. } else { 1. };
     let [a, b, _] = PANTO_TURNS.map(|[home, angle]| home + up * angle);
     let [_, y, z] = PANTO_ROOT;
     let (ey, ez) = (y + ARMS[0] * js::sin(a), z - ARMS[0] * js::cos(a));
     let (hy, hz) = (ey - ARMS[1] * js::sin(a + b), ez + ARMS[1] * js::cos(a + b));
+    let rest = [PANTO_ROOT, [0., ey, ez], [0., hy, hz]];
+    let [_, [_, ey, ez], [_, hy, hz]] = match wire {
+        Some(wire) if !turned => super::collector::raised(rest, wire - 0.093),
+        _ => rest,
+    };
     m.box_(TRIM, FRAME, [0., TOP + 0.005, COLLECTOR], [1.75, 0.03, 3.3]);
     m.box_(TRIM, SEAL, [0., y - 0.032, z], [1.05, 0.064, 0.14]);
     m.rod(ALLOY, FRAME, [0., y, z], [0., ey, ez], 0.05, 6., 0.038, false);
@@ -481,7 +486,7 @@ fn gangway(m: &CoachMesh, from: f64, to: f64) {
     m.box_(RUBBER, SEAL, [0., 2.32, (from + to) * 0.5], [1.52, 2.28, (to - from).abs()]);
 }
 
-pub(super) fn car(m: &CoachMesh, dragon: bool, cab: bool, pickup: bool, turned: bool) {
+pub(super) fn car(m: &CoachMesh, dragon: bool, cab: bool, pickup: bool, turned: bool, wire: Option<f64>) {
     let nose = if dragon { &DRAGON_NOSE } else { &EUM_NOSE };
     let end = if cab { CAB_END } else { MID_END };
     let plane = half(dragon, cab);
@@ -494,7 +499,7 @@ pub(super) fn car(m: &CoachMesh, dragon: bool, cab: bool, pickup: bool, turned: 
         gangway(m, -end, -plane);
         if pickup {
             shroud(m, -3.9, -0.4, 0.92, 0.17);
-            collector(m, turned);
+            collector(m, turned, wire);
         } else {
             shroud(m, -end + 0.6, -end + 4.4, 0.92, 0.17);
         }

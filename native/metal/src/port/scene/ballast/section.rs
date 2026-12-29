@@ -103,6 +103,16 @@ pub(super) const HEAP_PROFILE: [[f64; 4]; 7] = [
 ];
 /// 옆 선로까지 이어진 자갈이 닿는 거리. 두 선로의 것이 가운데에서 엇갈려 겹친다.
 pub(super) const JOINED: f64 = 2.56;
+/// 침목 끝을 고정하고 그 밖의 비탈만 넓히거나 좁힌다.
+pub(super) const TOE_START: f64 = HEAP_PROFILE[0][0];
+
+/// 곡산 393·백마 52876. 선간을 메운 자갈은 얕은 두 어깨가 낮은 골로 이어진다.
+/// 비탈 끝의 진한 그늘을 채움면 중간에 그리지 않는다. 밝기는 추정이다.
+pub(super) fn joined_light(x: f64) -> f64 {
+    let x = x.abs();
+    1. + 0.075 * super::smoothstep(x, TOE_START, 1.63)
+        - 0.125 * super::smoothstep(x, 1.63, JOINED)
+}
 
 /// 구로 27484·세류 27563. 침목 끝의 골에서 밝은 마루를 지나 바깥 비탈이 어두워지고,
 /// 흩돌이 닿는 발치에서는 넓은 자갈 바닥에 가까워진다. 반사율의 상대값은 추정이다.

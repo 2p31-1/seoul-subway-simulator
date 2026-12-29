@@ -140,8 +140,8 @@ impl Pace {
             return step;
         }
         // Fewer views and objects help the CPU. Fewer pixels do not.
-        let Grade { reflections, shadows, far } = step.grade;
-        Step { grade: Grade { reflections: reflections.max(1), shadows, far: far.max(1) }, ..step }
+        let Grade { reflections, far, .. } = step.grade;
+        Step { grade: Grade { reflections: reflections.max(1), far: far.max(1), ..step.grade }, ..step }
     }
     fn clear(&mut self) {
         (self.span, self.count, self.late) = (0., 0, 0);
@@ -430,7 +430,7 @@ mod tests {
         run(&mut pace, 4., 5);
         assert_eq!(pace.step(), LADDER[0]);
         run(&mut pace, 11., 2);
-        assert_eq!(pace.step(), Step { scale: 1., grade: Grade { reflections: 1, shadows: 0, far: 1 } });
+        assert_eq!(pace.step(), Step { scale: 1., grade: Grade { reflections: 1, far: 1, ..Grade::default() } });
         // Not calm enough yet, then it is.
         run(&mut pace, 7., 30);
         assert!(pace.busy);

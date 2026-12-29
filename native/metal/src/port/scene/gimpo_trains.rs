@@ -161,7 +161,7 @@ impl Road {
             }
             let (p, front, back) = (point(at), point(at + self.way * 4.), point(at - self.way * 4.));
             let yaw = js::atan2(back.x - front.x, back.z - front.z);
-            self.shown.cars.push(CarPose { car, position: [p.x, p.y, p.z], rotation: [self.way * p.pitch, yaw, 0.] });
+            self.shown.cars.push(CarPose { car, wire: t.wire, position: [p.x, p.y, p.z], rotation: [self.way * p.pitch, yaw, 0.] });
         }
         if self.shown.cars.is_empty() {
             return;

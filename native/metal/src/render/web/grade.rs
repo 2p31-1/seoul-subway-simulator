@@ -12,9 +12,17 @@ pub struct Grade {
     pub shadows: u8,
     /// 1과 2는 화면에서 아주 작은 물체를 뺀다.
     pub far: u8,
+    /// 1이면 틈의 그늘을 그리지 않는다. 설정에서 끈 때다.
+    pub shade: u8,
+    /// 1이면 해의 그림자가 거리에 따라 흐려지지 않는다. 화질 보통이거나 설정에서 끈 때다.
+    pub soft: u8,
 }
 
 impl Grade {
+    /// 설정이 끈 효과도 뺀다. 차례는 틈의 그늘, 흐려지는 그림자다.
+    pub fn only(self, [shade, soft]: [bool; 2]) -> Self {
+        Self { shade: self.shade.max((!shade).into()), soft: self.soft.max((!soft).into()), ..self }
+    }
     /// 반지름이 이 화소 수에 못 미치는 물체는 그리지 않는다.
     pub fn least(self) -> f64 {
         [0., 0.75, 1.5][usize::from(self.far.min(2))]
@@ -33,7 +41,7 @@ pub struct Step {
 }
 
 const fn step(scale: f64, reflections: u8, shadows: u8, far: u8) -> Step {
-    Step { scale, grade: Grade { reflections, shadows, far } }
+    Step { scale, grade: Grade { reflections, shadows, far, shade: 0, soft: 0 } }
 }
 
 /// 해상도, 반사, 그림자, 먼 물체의 순서로 내려간다. 효과를 줄이는 것만으로는 장면에 따라 빨라지지 않으므로
@@ -64,5 +72,8 @@ mod tests {
         }
         assert_eq!(LADDER.last().unwrap().grade.shadow(2048), 1024);
         assert_eq!(Grade::default().least(), 0.);
+        assert_eq!(Grade::default().only([true; 2]), Grade::default());
+        let off = LADDER[5].grade.only([true, false]);
+        assert_eq!((off.shadows, off.shade, off.soft), (1, 0, 1));
     }
 }

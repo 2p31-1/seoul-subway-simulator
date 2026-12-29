@@ -19,7 +19,7 @@ use crate::seoul::calendar::service_clock;
 use crate::seoul::drive_state::DriveState;
 use crate::seoul::service::{Call, Service};
 use crate::train::index::{Train, make_train, train_spec};
-use crate::train::express::{Detail, Level, guide, make_detail, signs};
+use crate::train::express::{Detail, Level, guide, make_detail, pickup, signs};
 use crate::train::seated_load::seat_density;
 use crate::train::intercity::{self, make_intercity};
 use crate::train::printing::{RunLabels, StopLabel};
@@ -81,10 +81,11 @@ impl Consist {
                 car.visible = pose.is_some();
                 self.train.set_car_visible(sink, i, car.visible);
             }
-            if let Some(CarPose { position, rotation, .. }) = pose {
+            if let Some(CarPose { position, rotation, wire, .. }) = pose {
                 car.anchor = matrix(*position, *rotation);
                 car.body = *Matrix4::new().multiply_matrices(car.anchor, self.turns[i]);
                 self.train.place(sink, i, car.anchor);
+                self.train.touch(sink, i, *wire);
             }
         }
         // It may run on while none of its cars is in range.
@@ -116,6 +117,7 @@ impl Consist {
 
 struct Guest {
     id: ModelId,
+    high: bool,
     cars: Vec<Coach>,
     /// The two closer levels, added when the train first comes near.
     detail: Option<ModelId>,
@@ -129,6 +131,8 @@ struct Guest {
 /// Everything ready to be shown of one kind of intercity train.
 struct Stand {
     model: Model,
+    /// 별도 원경은 고속선을 함께 쓰는 두 계통에서만 보관한다.
+    high: Option<Model>,
     shells: Arc<[Shell]>,
     /// The two closer levels of one set are 25 to 60 MB, so they are made when a train of the
     /// kind turns up, half a kilometre away, and go some time after the last one has.
@@ -204,13 +208,24 @@ impl OtherTrains {
         timetable: Option<[Vec<Vec<Call>>; 2]>,
     ) -> Self {
         let shared = kit.clone();
+        let shared_fast_line = crate::train::collector::variable(&c.line.code);
         let mut works = Builder::new(1, move |key, order: Option<Labels>| match key {
             Stock::Passing | Stock::Same(_) | Stock::Across(_) => Made::Train(Box::new(assemble(&shared, order.expect("the labels of the train")))),
             Stock::Intercity(kind) => {
-                let (model, lengths) = make_intercity(&shared, stock(kind));
+                let kind = stock(kind);
+                let (mut model, lengths) = make_intercity(&shared, kind);
+                // 이음·청룡은 정지 자세의 습판이 기존선 높이와도 조금 달라 함께 맞춘다.
+                if matches!(kind, intercity::IntercityKind::Eum | intercity::IntercityKind::Cheongryong) {
+                    model = pickup::far(&model, kind, pickup::NORMAL).expect("an EMU with a collector");
+                }
+                let high = if shared_fast_line {
+                    pickup::far(&model, kind, crate::scene::gwangmyeong_yard::WIRE)
+                } else {
+                    None
+                };
                 let shells = shells(&model, &lengths);
                 shared.draw_maps(&model);
-                Made::Intercity(Box::new(Stand { model, shells, detail: None, seen: 0. }))
+                Made::Intercity(Box::new(Stand { model, high, shells, detail: None, seen: 0. }))
             }
             Stock::Closer(kind) => {
                 let detail = make_detail(&shared, stock(kind)).expect("closer levels of every kind");
@@ -318,9 +333,17 @@ impl OtherTrains {
             stand.detail = None;
         }
         self.close_up(sink, eye);
-        let trains = self.intercity.as_ref().map_or(&[][..], |list| list.trains());
+        let Some(list) = &self.intercity else { return };
+        let trains = list.trains();
+        // 수서 쪽은 합류한 뒤에만, 광명 쪽은 구내에서만 배경 고속열차가 보인다.
+        // 같은 열번이 기존선에서 사라진 뒤 광명에서 다시 나타나도 그 구간의 원경을 고른다.
+        let high = |id| match c.line.code.as_str() {
+            "KoS" => true,
+            "K1G" => list.run(id).is_some_and(|(path, d)| path.via_gm && c.nearest(d).stop.code == "P144-1"),
+            _ => false,
+        };
         self.guests.retain(|id, guest| {
-            let stays = trains.iter().any(|t| t.id == *id);
+            let stays = trains.iter().any(|t| t.id == *id) && guest.high == high(*id);
             if !stays {
                 sink.remove(guest.id);
                 guest.detail.into_iter().for_each(|id| sink.remove(id));
@@ -330,13 +353,15 @@ impl OtherTrains {
             stays
         });
         for t in trains {
-            let Stand { model, shells, detail, .. } = &self.stock[&t.kind];
+            let Stand { model, high: fast, shells, detail, .. } = &self.stock[&t.kind];
+            let high = high(t.id);
             let guest = self.guests.entry(t.id).or_insert_with(|| {
                 let hidden = |s: &Shell| Coach { visible: false, anchor: Matrix4::new(), body: s.turn, shell: s.bounds };
                 let cars: Vec<Coach> = shells.iter().map(hidden).collect();
+                let model = if high { fast.as_ref().unwrap_or(model) } else { model };
                 let id = sink.insert(model.clone());
                 (0..cars.len()).for_each(|i| sink.set_node_visible(id, i + 1, false));
-                Guest { id, levels: vec![Level::Far; cars.len()], cars, detail: None, screen: None, sign: None, doors: [0.; 2] }
+                Guest { id, high, levels: vec![Level::Far; cars.len()], cars, detail: None, screen: None, sign: None, doors: [0.; 2] }
             });
             let moved = guest.doors != t.doors;
             guest.doors = t.doors;
@@ -355,6 +380,8 @@ impl OtherTrains {
                     level = Level::at(v3(x, y + 1.8, z).distance_to(eye) - t.kind.lengths()[i] / 2., now);
                     if level != Level::Far && guest.detail.is_none() {
                         let mut model = detail.model.clone();
+                        let wire = if high { crate::scene::gwangmyeong_yard::WIRE } else { pickup::NORMAL };
+                        pickup::align(&mut model, &detail.cars, stock(t.kind), wire);
                         let name = format!("{:?}", t.id);
                         guest.screen = guide::Live::new(kit, &name, &mut model);
                         let service = self.intercity.as_ref().and_then(|list| list.service(t.id));
@@ -379,7 +406,7 @@ impl OtherTrains {
                 }
                 guest.levels[i] = level;
             }
-            let run = self.intercity.as_ref().and_then(|list| list.run(t.id));
+            let run = list.run(t.id);
             if let (Some(screen), Some((path, at))) = (&mut guest.screen, run)
                 && guest.levels.contains(&Level::Near)
             {

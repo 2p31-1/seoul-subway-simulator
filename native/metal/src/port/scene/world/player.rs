@@ -199,6 +199,10 @@ impl Player {
         for (i, (Pose { position, rotation }, shadow)) in view.coaches.iter().zip(&view.contacts).enumerate() {
             let world = *Matrix4::new().compose(*position, *rotation, v3(1., 1., 1.));
             self.own.place(sink, i, world);
+            if crate::train::collector::variable(&sim.course.line.code) {
+                let center = sim.course.car(sim.position, i as f64);
+                self.own.train.touch(sink, i, crate::scene::wire_height::at_shoe(&sim.course, center, true));
+            }
             let car = &mut self.cars[i];
             car.anchor = world;
             car.body = *Matrix4::new().multiply_matrices(world, self.turns[i]);

@@ -4,7 +4,7 @@
 //! KR E-03060 Rev.3(전철주의 경간)에서 가져왔다.
 //! https://www.codil.or.kr/filebank/moctroadguide/RR/CIKCRR213974/CIKCRR213974.pdf
 //! 받침의 자리는 추정이다. 전주의 격자는 그대로 두고, 굽은 칸의 가운데와 옆선이 급히 벌어지는 반쪽에만 더한다.
-use super::catenary::{ORIGIN, span};
+use super::catenary::{ORIGIN, run_in, span};
 use super::props::placing::front_reach;
 use super::stations::bubal_arch::masts_around;
 use super::turnout::Axis;
@@ -75,25 +75,34 @@ struct Extra {
 }
 struct Tight(Vec<Extra>);
 
-/// 옆선의 두 실제 고정점을 이은 가닥을 집전판 단면으로 돌려 본다.
+/// 실제 고정점을 이은 가닥을 집전판 단면으로 돌려 본다. 전환 후보에서는 두 가닥의 간격도 넣는다.
 /// 여기서 Run이나 가닥 전환표를 조회하면 받침 표를 만드는 중에 다시 이곳으로 들어온다.
-fn needs_support(c: &Course, a: f64, z: f64) -> bool {
-    let axis = |d| gap_at(c, d);
-    let mid = (a + z) / 2.;
-    let [x, y, w] = [a, mid, z].map(axis);
-    if ![x, y, w].into_iter().all(f64::is_finite) || (x - y).abs().max((y - w).abs()) < MERGED {
+pub(super) fn strays_between(c: &Course, a: f64, z: f64, axis: Axis, shift: [f64; 2]) -> bool {
+    let [x, y, w] = [a, (a + z) / 2., z].map(axis);
+    if ![x, y, w].into_iter().all(f64::is_finite) {
+        return false;
+    }
+    let fade = [a, z].map(|d| run_in(c, d));
+    let changing = (x - y).abs().max((y - w).abs()) >= MERGED;
+    if !changing && fade == [1., 1.] && shift == [0., 0.] {
         return false;
     }
     let [lo, hi] = [wire_beside(c, a, x), wire_beside(c, z, w)];
-    let ends = [contact_point(c, a, x, lo, stagger(c, a, x)), contact_point(c, z, w, hi, stagger(c, z, w))];
-    let outside = |d: f64, x: f64| {
+    let start = stagger(c, a, x) * fade[0] + shift[0];
+    let end = stagger(c, z, w) * fade[1] + shift[1];
+    let ends = [contact_point(c, a, x, lo, start), contact_point(c, z, w, hi, end)];
+    let outside = |d: f64, at: f64| {
         let roll = c.frame(d).roll * c.layout_sign(d);
-        let h = crate::lines::mix(lo, hi, (d - a) / (z - a));
-        let off = (crossing(c, d, ends) - x + h * js::sin(roll)) / js::cos(roll);
-        off.abs() > STRAY
+        let t = (d - a) / (z - a);
+        let h = crate::lines::mix(lo, hi, t);
+        let off = (crossing(c, d, ends) - at + h * js::sin(roll)) / js::cos(roll);
+        // 넓은 구내를 나가며 선간격이 바뀌면 기둥의 가로보를 기준으로 한 꺾임도 제한한다.
+        // 양쪽 본선이 함께 휘면 한쪽의 평면 좌표에서는 그 꺾임이 상쇄될 수 있다.
+        off.abs() > STRAY || changing && (crate::lines::mix(x + start, w + end, t) - at).abs() > STRAY
     };
     let mut last = x * c.layout_sign(a);
-    let mut stray = false;
+    // 합류하면 옆 가닥은 도중에 본선의 전선에 붙는다. 한 칸을 그대로 건너지 않게 한다.
+    let mut stray = (x.abs() < MERGED) != (w.abs() < MERGED);
     let n = js::ceil((z - a) / PROBE);
     let step = (z - a) / n;
     for j in 1..=n as i32 {
@@ -112,7 +121,7 @@ fn needs_support(c: &Course, a: f64, z: f64) -> bool {
             stray = outside(d, x) || (at > d - step && at < d && outside(at, axis(at)));
         }
     }
-    stray && !super::road_rail::level_openings(c).iter().any(|[d, half]| (d - mid).abs() < *half)
+    stray
 }
 
 fn find_tight(c: &Course) -> Tight {
@@ -124,12 +133,10 @@ fn find_tight(c: &Course) -> Tight {
         let ends = [a, z].map(|d| point(c, d, axis(d) + stagger(c, d, axis(d))));
         [0.25, 0.4, 0.5, 0.6, 0.75].iter().map(|t| a + (z - a) * t).any(|d| js::abs(crossing(c, d, ends) - axis(d)) > STRAY)
     };
-    // 이들 계통에서만 지상의 가변 간격 구간을 대조했다. 다른 계통의 지지물은 보존한다.
-    let variable = !crate::material::WEB_LOOK && matches!(&*c.line.code, "K1S" | "K1D" | "Kc" | "Kf" | "KfG");
     let joins = super::catenary::wire_joins(c);
     let clear = |a: f64, z: f64| {
-        let next = joins.partition_point(|d| *d <= a - 12.);
-        joins.get(next).is_none_or(|d| *d >= z + 12.)
+        let next = joins.partition_point(|d| *d <= a);
+        joins.get(next).is_none_or(|d| *d >= z)
     };
     let tight = |i: usize| {
         let (a, z) = (post(c, i as f64), post(c, (i + 1) as f64));
@@ -142,13 +149,22 @@ fn find_tight(c: &Course) -> Tight {
         let roads: [Axis; 2] = [&|_| 0., &|d| gap_at(c, d)];
         let center = roads.into_iter().any(|axis| bow(c, a, z, axis) > most(z - a) || strays(a, z, axis));
         let mut extra = Extra { center, ..Extra::default() };
-        // 어귀에서 옮긴 받침, 강체와 접속하는 칸은 기존대로 둔다.
-        if variable && z <= c.length && z - a == s && !moved(c, i as f64) && !moved(c, (i + 1) as f64)
+        // 어귀에서 옮긴 받침과, 칸 안에 강체 접속점이 있는 구간은 보존한다.
+        if !crate::material::WEB_LOOK && z <= c.length && z - a == s && !moved(c, i as f64) && !moved(c, (i + 1) as f64)
             && clear(a, z) && !super::rigid_ocs::rigid_section(c, mid) && middle(c, i as f64) == mid
         {
-            extra.center = center || needs_support(c, a, z);
+            // 세 발 틀을 쓰는 구내의 승강장 끝도 짧은 경간으로 받친다. 이곳에서 승강장용
+            // 편위가 끝나고 바깥 선로의 간격도 바뀐다. 받침 사이 거리는 추정이다.
+            let st = c.nearest(mid);
+            let edge = st.d + js::sign(mid - st.d) * st.half;
+            let frame = !st.absent && super::catenary::three_legs(c, mid);
+            let needs = |p: f64, q: f64| {
+                (frame && (p..q).contains(&edge) || roads.into_iter().any(|axis| strays_between(c, p, q, axis, [0.; 2])))
+                    && !super::road_rail::level_openings(c).iter().any(|[d, half]| (d - (p + q) / 2.).abs() < *half)
+            };
+            extra.center = center || needs(a, z);
             if extra.center {
-                extra.sides = [needs_support(c, a, mid), needs_support(c, mid, z)];
+                extra.sides = [needs(a, mid), needs(mid, z)];
             }
         }
         extra
@@ -552,6 +568,37 @@ mod tests {
                         let off = (x - axis(d) + wire_beside(&c, d, axis(d)) * js::sin(roll)) / js::cos(roll);
                         assert!(off.abs() <= 0.35, "{name} {d} #{road} {off}");
                     }
+                }
+            }
+        }
+    }
+
+    /// 격자 가운데만 보면 놓치는 곳들. 가닥 전환·합류·굴 어귀에서도 그려진 가닥을 직접 잰다.
+    #[test]
+    fn the_strip_carries_the_wire_at_changes_merges_and_portals() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for (key, dir, cases) in [
+            ("K1", -1., &[("동인천", -789., 0), ("전곡", 329., 1)][..]),
+            ("K4", -1., &[("오이도", 138., 1)][..]),
+            ("K9", 1., &[("개화", 112., 1)][..]),
+            ("Kc", 1., &[("운길산", -1104., 1)][..]),
+            ("Ke", 1., &[("검암", -472., 1)][..]),
+            ("Kf", -1., &[("가평", -1944., 0)][..]),
+            ("KfG", -1., &[("가평", -1944., 0)][..]),
+        ] {
+            let start = if dir > 0. { 0 } else { data.route(key).stops.len() - 1 };
+            let (plan, tracks) = departure(&data, key, start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            for &(name, from, road) in cases {
+                let station = c.stations.iter().find(|s| s.stop.name == name).unwrap();
+                let at = js::round((station.d + from) / PROBE) * PROBE;
+                let axis = |d| trunk(&c, d, road);
+                assert!(open(&c, at), "{key} {name} {at}");
+                for d in js::through(at - PROBE, at + PROBE, 0.5).filter(|&d| open(&c, d)) {
+                    let roll = c.frame(d).roll * c.layout_sign(d);
+                    let x = overhead_along(&c, d, &axis).x;
+                    let off = (x - axis(d) + wire_beside(&c, d, axis(d)) * js::sin(roll)) / js::cos(roll);
+                    assert!(off.abs() <= 0.35, "{key} {name} {d} {off}");
                 }
             }
         }

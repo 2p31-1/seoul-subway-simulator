@@ -1512,7 +1512,7 @@ fn the_settings_can_be_closed_without_scrolling() {
             ui.scrolls.remove(&Act::Sheet);
             frame(&mut ui);
             let mut seen = Vec::new();
-            for _ in 0..40 {
+            for _ in 0..50 {
                 key(&mut ui, Key::Tab);
                 frame(&mut ui);
                 // Behind the last one it leaves the window for a moment.

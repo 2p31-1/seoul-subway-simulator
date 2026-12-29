@@ -234,8 +234,11 @@ pub fn mouth_pits(c: &Course, portals: &[f64], ground: impl Fn(f64, f64) -> f64)
 }
 
 /// A corner of a triangle with everything that is interpolated over it.
+/// Only an unchanged corner can still refer to the vertex of the source
+/// triangle. Never infer sharing from a position: UVs, colour, normals and
+/// tunnel masks may differ on opposite sides of the same edge.
 #[derive(Clone)]
-struct Corner(Vertex, Vec<f32>);
+struct Corner(Vertex, Vec<f32>, Option<u32>);
 impl Corner {
     fn mix(&self, to: &Self, t: f64) -> Self {
         fn all<const N: usize>(a: [f32; N], b: [f32; N], t: f32) -> [f32; N] {
@@ -248,16 +251,122 @@ impl Corner {
             uv: all(a.uv, b.uv, t),
             color: all(a.color, b.color, t),
         };
-        Self(vertex, self.1.iter().zip(&to.1).map(|(p, q)| p + (q - p) * t).collect())
+        Self(vertex, self.1.iter().zip(&to.1).map(|(p, q)| p + (q - p) * t).collect(), None)
     }
 }
 
-/// Cut the holes out of a mesh whose middle lies at `(ox, oz)`. Over a hall the
-/// land is laid on the roof instead.
-pub fn cut(geometry: &mut Geometry, pits: &[Pit], [ox, oz]: [f64; 2]) {
+/// Streams cut a subset while holding indices for the rest of the tile.
+/// Never renumber vertices there, even if the subset disappears entirely.
+pub fn cut(geometry: &mut Geometry, pits: &[Pit], origin: [f64; 2]) {
+    clip(geometry, pits, origin, None, |_, _, _| {});
+}
+
+const PACK_INTERVAL: usize = 131_072;
+
+/// For a complete indexed terrain tile, collect superseded vertices between
+/// cuts. Keep the full list of pits for the doors in `walls`.
+pub(super) fn cut_land(g: &mut Geometry, pits: &[Pit], origin: [f64; 2]) {
+    #[cfg(feature = "oracle")]
+    let (mut high, mut vertices, mut passes) = (0usize, 0usize, 0usize);
+    clip(g, pits, origin, Some(PACK_INTERVAL), |_mesh, _scratch, _packing| {
+        #[cfg(feature = "oracle")]
+        {
+            high = high.max(working_bytes(_mesh, _scratch, _packing));
+            vertices = vertices.max(_mesh.vertices.len());
+            passes += usize::from(_packing);
+        }
+    });
+    #[cfg(feature = "oracle")]
+    if passes > 0 {
+        eprintln!("land {origin:?} cuts={} packs={passes} max_cut_vertices={vertices} cut_boundary_buffer_B={high}", pits.len());
+    }
+}
+
+// Vec storage at a complete cut, including the input index buffer and the
+// exact bit/prefix array lengths for the next pack. Not process RSS or
+// temporary overlap during reallocation.
+#[cfg(any(test, feature = "oracle"))]
+fn working_bytes(g: &Geometry, scratch: usize, packing: bool) -> usize {
+    let extra: usize = g
+        .extra
+        .iter()
+        .map(|e| match &e.data {
+            ExtraData::F32(v) => v.capacity() * 4,
+            _ => unreachable!(),
+        })
+        .sum();
+    let bits = if packing { g.vertices.len().div_ceil(64) * 12 } else { 0 };
+    g.vertices.capacity() * size_of::<Vertex>() + (g.indices.capacity() + scratch) * 4 + extra + bits
+}
+
+/// Pack in source order. Each 64 vertices need one word and one prefix
+/// count, not another vertex array or one full index per vertex.
+fn pack(g: &mut Geometry) {
+    let n = g.vertices.len();
+    debug_assert!(g.morphs.is_empty() && g.later.is_none());
+    let mut live = vec![0u64; n.div_ceil(64)];
+    for &i in &g.indices {
+        live[i as usize / 64] |= 1u64 << (i % 64);
+    }
+    let mut prefix = Vec::with_capacity(live.len());
+    let mut count = 0u32;
+    for &bits in &live {
+        prefix.push(count);
+        count += bits.count_ones();
+    }
+    if count as usize == n {
+        return;
+    }
+    for i in &mut g.indices {
+        let word = *i as usize / 64;
+        let below = (1u64 << (*i % 64)) - 1;
+        *i = prefix[word] + (live[word] & below).count_ones();
+    }
+    for (word, &bits) in live.iter().enumerate() {
+        let mut left = bits;
+        let mut to = prefix[word] as usize;
+        while left != 0 {
+            let from = word * 64 + left.trailing_zeros() as usize;
+            if to != from {
+                g.vertices[to] = g.vertices[from];
+                for e in &mut g.extra {
+                    let ExtraData::F32(values) = &mut e.data else { panic!("{} is not made of floats", e.name) };
+                    values.copy_within(from * e.size..(from + 1) * e.size, to * e.size);
+                }
+            }
+            to += 1;
+            left &= left - 1;
+        }
+    }
+    g.vertices.truncate(count as usize);
+    for e in &mut g.extra {
+        let ExtraData::F32(values) = &mut e.data else { panic!("{} is not made of floats", e.name) };
+        assert_eq!(values.len(), n * e.size);
+        values.truncate(count as usize * e.size);
+    }
+}
+
+/// Only after the stream banks and their saved triangles have been joined.
+/// Empty indices must leave no vertices to draw as a non-indexed mesh.
+pub(super) fn finish_land(g: &mut Geometry) {
+    pack(g);
+    g.indices.shrink_to_fit();
+    g.vertices.shrink_to_fit();
+    for e in &mut g.extra {
+        if let ExtraData::F32(values) = &mut e.data {
+            values.shrink_to_fit();
+        }
+    }
+}
+
+fn clip(geometry: &mut Geometry, pits: &[Pit], [ox, oz]: [f64; 2], interval: Option<usize>, mut after_cut: impl FnMut(&Geometry, usize, bool)) {
+    let mut source = Vec::new();
+    let mut packed_at = geometry.vertices.len();
     let at = |v: &Vertex| [ox + f64::from(v.position[0]), oz + f64::from(v.position[2])];
     for pit in pits {
-        let source = std::mem::take(&mut geometry.indices);
+        // Reuse the two index buffers across the two-metre portal pieces.
+        source.clear();
+        std::mem::swap(&mut source, &mut geometry.indices);
         for t in source.as_chunks::<3>().0 {
             let places = t.map(|i| at(&geometry.vertices[i as usize]));
             let apart = pit.edges().any(|(p, q)| places.iter().all(|&r| side(p, q, r) <= 0.))
@@ -278,7 +387,7 @@ pub fn cut(geometry: &mut Geometry, pits: &[Pit], [ox, oz]: [f64; 2]) {
                     ExtraData::F32(v) => &v[i as usize * e.size..][..e.size],
                     _ => panic!("{} is not made of floats", e.name),
                 });
-                Corner(geometry.vertices[i as usize], extra.copied().collect())
+                Corner(geometry.vertices[i as usize], extra.copied().collect(), Some(i))
             };
             let mut inside = t.map(corner).to_vec();
             let mut kept = vec![];
@@ -306,25 +415,43 @@ pub fn cut(geometry: &mut Geometry, pits: &[Pit], [ox, oz]: [f64; 2]) {
             if let Some(lid) = pit.lid.filter(|_| inside.len() > 2) {
                 kept.extend(walls(pit, lid, &inside, pits, &at));
                 let top = (pit.high + COVER) as f32;
-                inside.iter_mut().for_each(|v| v.0.position[1] = v.0.position[1].max(top));
+                for v in &mut inside {
+                    v.0.position[1] = v.0.position[1].max(top);
+                    v.2 = None;
+                }
                 kept.push(inside);
             }
             for ring in kept {
-                let first = geometry.vertices.len() as u32;
-                for Corner(vertex, extra) in &ring {
-                    geometry.vertices.push(*vertex);
-                    let mut from = 0;
-                    for e in &mut geometry.extra {
-                        if let ExtraData::F32(v) = &mut e.data {
-                            v.extend(&extra[from..from + e.size]);
+                let (mut first, mut previous) = (0, 0);
+                for (k, Corner(vertex, extra, original)) in ring.iter().enumerate() {
+                    let index = if let Some(old) = original.filter(|_| interval.is_some()) {
+                        old
+                    } else {
+                        let next = geometry.vertices.len() as u32;
+                        geometry.vertices.push(*vertex);
+                        let mut from = 0;
+                        for e in &mut geometry.extra {
+                            if let ExtraData::F32(v) = &mut e.data {
+                                v.extend(&extra[from..from + e.size]);
+                            }
+                            from += e.size;
                         }
-                        from += e.size;
+                        next
+                    };
+                    if k == 0 {
+                        first = index;
+                    } else if k >= 2 {
+                        geometry.indices.extend([first, previous, index]);
                     }
-                }
-                for i in 1..ring.len() as u32 - 1 {
-                    geometry.indices.extend([first, first + i, first + i + 1]);
+                    previous = index;
                 }
             }
+        }
+        let packing = interval.is_some_and(|step| geometry.vertices.len() >= packed_at + step);
+        after_cut(geometry, source.capacity(), packing);
+        if packing {
+            pack(geometry);
+            packed_at = geometry.vertices.len();
         }
     }
 }
@@ -397,6 +524,142 @@ mod tests {
         };
         g.indices.as_chunks::<3>().0.iter().map(|t| side(at(t[0]), at(t[1]), at(t[2])) / 2.).sum()
     }
+    // Compare the GPU-visible data *in index order*, so changes to winding,
+    // seams, hard normals, signed zero or a single mask component are caught.
+    fn same_triangles(a: &Geometry, b: &Geometry) {
+        assert_eq!(a.has, b.has);
+        assert_eq!(a.groups, b.groups);
+        assert_eq!(a.indices.len(), b.indices.len());
+        assert_eq!(a.extra.len(), b.extra.len());
+        let mut referenced = vec![false; b.vertices.len()];
+        for (&i, &j) in a.indices.iter().zip(&b.indices) {
+            let (i, j) = (i as usize, j as usize);
+            referenced[j] = true;
+            assert_eq!(bytemuck::bytes_of(&a.vertices[i]), bytemuck::bytes_of(&b.vertices[j]));
+            for (x, y) in a.extra.iter().zip(&b.extra) {
+                assert_eq!((x.name, x.size, x.normalized), (y.name, y.size, y.normalized));
+                let stride = x.size * 4;
+                assert_eq!(y.bytes().len(), b.vertices.len() * stride);
+                assert_eq!(&x.bytes()[i * stride..][..stride], &y.bytes()[j * stride..][..stride]);
+            }
+        }
+        assert!(referenced.iter().all(|x| *x));
+        assert_eq!(b.vertices.capacity(), b.vertices.len());
+        assert_eq!(b.indices.capacity(), b.indices.len());
+        for e in &b.extra {
+            let ExtraData::F32(values) = &e.data else { panic!() };
+            assert_eq!(values.capacity(), values.len());
+            assert_eq!(values.len(), e.size * b.vertices.len());
+        }
+    }
+
+    fn tile() -> Geometry {
+        let mut g = PlaneGeometry(&[96., 96., 12., 12.]).rotate_x(-js::PI / 2.);
+        let mut masks = Vec::new();
+        let mut flags = Vec::new();
+        for (i, v) in g.vertices.iter_mut().enumerate() {
+            v.color = [v.uv[1], i as f32, 0.75];
+            masks.extend([v.position[0], v.position[2], i as f32]);
+            flags.push(if i % 2 == 0 { 0. } else { -0. });
+        }
+        g.has.color = true;
+        g.extra.push(Extra::f32("tunnelFrame", 3, masks));
+        g.extra.push(Extra::f32("flag", 1, flags));
+        g
+    }
+
+    #[test]
+    fn cutting_a_tile_preserves_each_triangle_and_all_its_attributes() {
+        let mut pits = vec![Pit {
+            corners: [[-4., -6.], [12., -6.], [12., 6.], [-4., 6.]],
+            low: -2.,
+            high: 1.,
+            lid: Some(Lid { first: true, last: true, sides: true }),
+            turned: false,
+        }];
+        pits.push(Pit::over([[-2., -12.], [2., -12.], [2., -4.], [-2., -4.]]));
+        // Each two-metre section cuts through a triangle from the previous one.
+        for i in 0..36 {
+            let x = -36. + 2. * i as f64;
+            pits.push(Pit::over([[x - 0.02, 17.1], [x + 2.02, 17.1], [x + 2.02, 21.2], [x - 0.02, 21.2]]));
+        }
+        let base = tile();
+        let (mut original, mut packed) = (base.clone(), base.clone());
+        let mut peak = [0; 2];
+        for (k, g) in [&mut original, &mut packed].into_iter().enumerate() {
+            clip(g, &pits, [0., 0.], (k == 1).then_some(1), |g, scratch, packing| {
+                peak[k] = peak[k].max(working_bytes(g, scratch, packing));
+            });
+        }
+        finish_land(&mut packed);
+        same_triangles(&original, &packed);
+        assert!(packed.vertices.len() < original.vertices.len());
+        eprintln!("cuts={} working arrays at cut boundaries, bytes: {peak:?}", pits.len());
+        assert!(peak[1] < 1_048_576, "{peak:?}");
+        assert!(packed.vertices.capacity() < original.vertices.capacity());
+        let sphere = packed.bounding_sphere();
+        assert!(packed.vertices.iter().all(|v| sphere.center.distance_to_squared(v.p()) <= sphere.radius * sphere.radius + 1e-7));
+    }
+
+    #[test]
+    fn land_reuses_only_the_original_corners_and_keeps_fan_order() {
+        let vertex = |x, z| Vertex::at([x, 0., z], [0., 0.]);
+        let mut g = Geometry {
+            vertices: vec![vertex(-1., -1.), vertex(1., -1.), vertex(1., 1.), vertex(1., 1.)],
+            indices: vec![0, 1, 2, 0, 1, 3],
+            ..Geometry::default()
+        };
+        let west = Pit::over([[-10., -10.], [0., -10.], [0., 10.], [-10., 10.]]);
+        cut_land(&mut g, &[west], [0., 0.]);
+        finish_land(&mut g);
+        // Both triangles use vertex 0. Vertices 1 and 2 were coincident but
+        // independent. The two new intersections on each retain fan order.
+        assert_eq!(g.indices, [3, 0, 1, 3, 1, 4, 5, 0, 2, 5, 2, 6]);
+        assert_eq!(g.vertices, [vertex(1., -1.), vertex(1., 1.), vertex(1., 1.), vertex(0., -1.), vertex(0., 0.), vertex(0., -1.), vertex(0., 0.),]);
+    }
+
+    #[test]
+    fn a_large_cut_is_packed_before_the_next_one() {
+        // Force a collection at the production interval without loading a city.
+        let mut base = Geometry {
+            vertices: [[-1., -1.], [1., -1.], [1., 1.]].map(|[x, z]| Vertex::at([x, 0., z], [0., 0.])).to_vec(),
+            indices: [0, 1, 2].repeat(65_536),
+            ..Geometry::default()
+        };
+        base.extra.push(Extra::f32("tunnelFrame", 3, vec![1.; 9]));
+        let west = Pit::over([[-10., -10.], [0., -10.], [0., 10.], [-10., 10.]]);
+        let (mut before, mut after) = (base.clone(), base.clone());
+        let mut peak = [0; 2];
+        for (k, g) in [&mut before, &mut after].into_iter().enumerate() {
+            clip(g, std::slice::from_ref(&west), [0., 0.], (k == 1).then_some(PACK_INTERVAL), |g, scratch, packing| {
+                assert_eq!(packing, k == 1);
+                peak[k] = working_bytes(g, scratch, packing);
+            });
+        }
+        assert_eq!(after.vertices.len(), 131_074);
+        assert!(peak[1] < peak[0] && peak[1] < 16_000_000, "{peak:?}");
+        finish_land(&mut after);
+        same_triangles(&before, &after);
+    }
+
+    #[test]
+    fn banks_keep_the_indices_held_aside_and_an_empty_tile_has_no_faces() {
+        let mut g = tile();
+        let all = [Pit::over([[-50., -50.], [50., -50.], [50., 50.], [-50., 50.]])];
+        let rest = g.indices.split_off(3);
+        let mut expected = g.clone();
+        expected.indices.clone_from(&rest);
+        cut(&mut g, &all, [0., 0.]);
+        assert!(g.indices.is_empty());
+        g.indices.extend(rest);
+        finish_land(&mut g);
+        same_triangles(&expected, &g);
+        cut_land(&mut g, &all, [0., 0.]);
+        finish_land(&mut g);
+        assert!(g.indices.is_empty() && g.vertices.is_empty());
+        assert!(g.extra.iter().all(|e| e.bytes().is_empty()));
+    }
+
     #[test]
     fn a_hole_has_the_area_of_the_pit() {
         let mut g = PlaneGeometry(&[96., 96., 3., 3.]).rotate_x(-js::PI / 2.);

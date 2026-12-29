@@ -280,7 +280,6 @@ fn loops(b: &Batch, a: f64, z: f64, axis: Axis, grid: [f64; 2]) {
 /// 한 줄의 가운데를 천장에 비스듬히 매어 흐르지 않게 한다. 설비시설지침의 강체 흐름방지장치이고 꼴은 추정이다.
 fn held_still(b: &Batch, a: f64, z: f64, axis: Axis, grid: [f64; 2], top: &dyn Fn(f64, f64) -> f64) {
     let c = b.course.clone();
-    let h = wire_height(&c, (a + z) / 2.);
     for (bar, _, _) in bars(&c, a, z) {
         let [from, to] = bar.ends;
         // 받침 사이의 가운데에 둔다.
@@ -289,6 +288,7 @@ fn held_still(b: &Batch, a: f64, z: f64, axis: Axis, grid: [f64; 2], top: &dyn F
             continue;
         }
         let x = bar.at(&c, d, axis, grid);
+        let h = wire_height(&c, d);
         let roll = b.frame(d).roll * c.layout_sign(d);
         let y = (h + 0.16) * js::cos(roll);
         let x = x - (h + 0.16) * js::sin(roll);
@@ -310,16 +310,22 @@ type Ceiling<'a> = &'a dyn Fn(f64, f64) -> f64;
 /// Both conductors follow the banked axis of their own running road.
 fn conductor(b: &Batch, a: f64, z: f64, axis: Axis, grid: [f64; 2], color: u32, points: &[ProfilePoint]) {
     let c = b.course.clone();
+    // 단면의 기준 높이는 묶음 가운데다. 경사 구간에서는 겹침과 묶음 경계 양쪽 모두 실제 거리에서 맞춘다.
+    let reference = wire_height(&c, (a + z) / 2.);
+    let sloping = wire_height(&c, a) != wire_height(&c, z);
     for (bar, from, to) in bars(&c, a, z) {
         let shift = |d: f64| bar.at(&c, d, axis, grid);
-        let height = |d: f64, _: f64, h: f64| h + bar.lift(d);
+        let height = |d: f64, _: f64, h: f64| {
+            let rise = if sloping { wire_height(&c, d) - reference } else { 0. };
+            h + rise + bar.lift(d)
+        };
         // 겹치는 짧은 끝에는 들린 모양이 나오게 촘촘히 놓는다.
         let lay = |from: f64, to: f64, step: f64, height: Option<&dyn Fn(f64, f64, f64) -> f64>| {
             b.sweep_with(Mat::STEEL, from, to, points, color, 1., step, Sweep { shift: Some(&shift), banked: true, height, ..Default::default() });
         };
         let [first, last] = [bar.ends[0] + if bar.laps[0] { LAP } else { 0. }, bar.ends[1] - if bar.laps[1] { LAP } else { 0. }];
         lay(from, js::min(to, first), 0.6, Some(&height));
-        lay(js::max(from, first), js::min(to, last), 2., None);
+        lay(js::max(from, first), js::min(to, last), 2., if sloping { Some(&height) } else { None });
         lay(js::max(js::max(from, first), last), to, 0.6, Some(&height));
     }
 }
@@ -343,6 +349,7 @@ fn r_bar(b: &Batch, a: f64, z: f64, axis: Axis, roof: f64, ceiling: Option<Ceili
     // Offset the joint grid by one metre so a clamp never shares a joint.
     let mut d = 1. + 12. * js::ceil((a - 1.) / 12.);
     while d < z {
+        let h = wire_height(&c, d);
         let roll = b.frame(d).roll * c.layout_sign(d);
         let bar = Bar::around(&c, d);
         let at = bar.at(&c, d, axis, grid);
@@ -354,6 +361,7 @@ fn r_bar(b: &Batch, a: f64, z: f64, axis: Axis, roof: f64, ceiling: Option<Ceili
         d += 12.;
     }
     for (d, track) in seats(&c, a, z, axis, grid) {
+        let h = wire_height(&c, d);
         let side = if axis(d) > 0. { 1. } else { -1. };
         let roll = b.frame(d).roll * c.layout_sign(d);
         let (x, y) = (track - (h + 0.142) * js::sin(roll), (h + 0.142) * js::cos(roll));
@@ -363,6 +371,20 @@ fn r_bar(b: &Batch, a: f64, z: f64, axis: Axis, roof: f64, ceiling: Option<Ceili
             Some(ceiling) => ceiling(d, post),
             None => roof + if js::abs(station.d - d) <= station.half { 0.39 } else { -0.015 },
         };
+        // 높은 강체를 둥근 굴에 넣으면 옆 팔의 절연봉이 벽을 뚫을 수 있다.
+        // 그런 곳은 강체 바로 위의 짧은 매달림으로 추정했다. 아래 죔쇠 높이는 그대로 둔다.
+        if h > c.line.train.wire && top < arm + 0.2 && let Some(ceiling) = ceiling {
+            let roof = ceiling(d, x);
+            let foot = y + 0.08;
+            b.box_r(Mat::BASE, d, x, y, 0.168, 0.049, 0.202, ALUMINIUM, 0., 0., roll);
+            b.box_(Mat::BASE, d, x, y + 0.043, 0.104, 0.1, 0.131, SHADOW);
+            b.box_(Mat::BASE, d, x, roof - 0.035, 0.26, 0.07, 0.25, ZINC);
+            let length = roof - 0.05 - foot;
+            if length > 0. {
+                b.place_r(&LONG_ROD, Mat::BASE, d, x, foot + length / 2., 1., length, 1., 0x443e36, 0., 0., 0.);
+            }
+            continue;
+        }
         // Roof plate, flanges and web of the H-shaped drop support.
         b.box_(Mat::BASE, d, post, top - 0.041, 0.43, 0.119, 0.34, ZINC);
         for f in [-1., 1.] {
@@ -495,6 +517,68 @@ mod tests {
     use super::*;
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure, seoul_network};
+
+    /// 기울기가 있는 곳에서 그리기 묶음을 둘로 나눈다. 양쪽 끝의 실제 구리선 꼭짓점이
+    /// 같은 높이에 있는지, 강체가 갈아타는 곳에서만 두 줄이고 적어도 하나가 닿는지 검사한다.
+    #[test]
+    fn the_copper_stays_continuous_between_batches_and_through_the_laps() {
+        use crate::model::Shape;
+        use crate::scene::way::{is_tube, proportions};
+        let db = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = crate::material::Surfaces::open();
+        for code in ["K1G", "KoS"] {
+            for c in db.trunk(code) {
+                let grid = [10., 0.];
+                let axis = |_: f64| 0.;
+                let slope = |d: f64| (wire_height(&c, d + 1.) - wire_height(&c, d)).abs();
+                let clear = |d: f64| handovers(&c).iter().all(|&m| (m - d).abs() > 25.);
+                let mid = js::upto(0., c.length, 10.).find(|&d| slope(d) > 0.0005 && clear(d)).unwrap();
+                assert!(!direct(&c, mid));
+                let want = c.frame(mid).y + wire_height(&c, mid) * c.frame(mid).roll.cos();
+                for (a, z) in [(mid - 20., mid), (mid, mid + 20.)] {
+                    let b = Batch::new(&c, &kit, "copper");
+                    let y = wire_height(&c, (a + z) / 2.);
+                    conductor(&b, a, z, &axis, grid, 0xbe8256, &[P(-0.011, y + 0.021), P(0., y), P(0.011, y + 0.021)]);
+                    let model = b.finish();
+                    let [draw] = model.draws.as_slice() else { panic!("one conductor per road") };
+                    let Shape::Standard(g) = &draw.shape else { panic!() };
+                    let i = if mid == a { 1 } else { g.vertices.len() - 2 };
+                    let actual = g.vertices[i].position[1] as f64;
+                    assert!((actual - want).abs() < 1e-4, "{code} {} {mid} {actual} {want}", c.dir);
+                }
+                let mut laps = 0;
+                let dim = proportions(&c);
+                for &m in handovers(&c).iter().filter(|&&d| slope(d) > 1e-8) {
+                    let pieces = bars(&c, m - 4., m + 4.);
+                    for i in -15..=15 {
+                        let d = m + f64::from(i) * 0.25;
+                        let mut lowest = f64::INFINITY;
+                        let mut count = 0;
+                        for &(bar, a, z) in &pieces {
+                            if d < a || d > z {
+                                continue;
+                            }
+                            count += 1;
+                            lowest = lowest.min(bar.lift(d));
+                            let x = bar.at(&c, d, &axis, grid);
+                            assert!(x.abs() <= 0.35);
+                            let h = wire_height(&c, d) + bar.lift(d);
+                            if is_tube(&c, d) {
+                                let roll = c.frame(d).roll * c.layout_sign(d);
+                                let side = x - h * roll.sin();
+                                let top = dim.cy + (dim.tube_r.powi(2) - side.powi(2)).sqrt();
+                                assert!(top > h * roll.cos() + 0.137, "{code} {d} {top} {h}");
+                            }
+                        }
+                        assert_eq!(count, if (d - m).abs() < LAP { 2 } else { 1 });
+                        assert_eq!(lowest, 0.);
+                    }
+                    laps += 1;
+                }
+                assert!(laps > 0, "{code} {}", c.dir);
+            }
+        }
+    }
 
     /// 굴 안의 줄이 한도보다 길지 않고, 습판 안에 있고, 갈아타는 자리에서 두 줄이 함께 닿는지.
     #[test]
