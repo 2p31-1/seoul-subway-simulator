@@ -4,9 +4,9 @@
 //! 밝기를 갖게 하면 새 칸이 들어와도 튀지 않는다. 여기서는 재질의 값만 바꾼다. 때마다의 밝기는 그 재질을 만드는
 //! 곳에 있고, 그 사이를 잇는 때와 저녁의 중간값은 추정이다.
 use super::evening_lights::Lit;
-use super::korean_cafes::{cafe_light, cafe_pool};
+use super::korean_cafes::{cafe_light, cafe_pool, shut_cafe_light};
 use super::materials::{LightMode, Turn, by_sun};
-use super::shopfronts::sign_light;
+use super::shopfronts::{shut_sign_light, sign_light};
 use super::storefronts::{entrance_pool, store_light};
 use crate::geom::{Color, color, rgb};
 use crate::lines::mix;
@@ -22,6 +22,9 @@ pub enum Glow {
     Sign,
     /// 카페와 빵집의 안과 간판. 조명을 받지 않는다.
     Cafe,
+    /// 영업이 끝난 가게의 간판과 카페. 낮에는 연 가게와 같고 저녁에 꺼진다.
+    ShutSign,
+    ShutCafe,
     /// 편의점과 카페 문 앞 바닥의 불빛.
     StorePool,
     CafePool,
@@ -39,6 +42,8 @@ struct Levels {
     store: f64,
     sign: f64,
     cafe: f64,
+    /// 영업이 끝난 간판과 카페.
+    shut: [f64; 2],
     pools: [f64; 2],
     strip: f64,
     lamp: f64,
@@ -52,6 +57,7 @@ impl Levels {
             store: level(store_light),
             sign: level(sign_light),
             cafe: level(cafe_light),
+            shut: [level(shut_sign_light), level(shut_cafe_light)],
             pools: [level(entrance_pool), level(cafe_pool)],
             strip: level(|mode| if mode == LightMode::Day { 0. } else { 1. }),
             lamp: (lit.windows * 512.).round() / 512.,
@@ -83,6 +89,8 @@ impl Levels {
             Glow::Store => shine(false, self.store),
             Glow::Sign => shine(false, self.sign),
             Glow::Cafe => paint(false, rgb(self.cafe, self.cafe, self.cafe)),
+            Glow::ShutSign => shine(false, self.shut[0]),
+            Glow::ShutCafe => paint(false, rgb(self.shut[1], self.shut[1], self.shut[1])),
             Glow::StorePool => spread(self.pools[0]),
             Glow::CafePool => spread(self.pools[1]),
             Glow::Strip(day) => paint(false, between(day)),
@@ -224,6 +232,24 @@ mod tests {
             }
             last = now;
         }
+    }
+
+    /// 닫힌 가게는 낮에 연 가게와 같은 밝기로 시작해 어두워지기만 하고, 밤에는 연 가게보다 훨씬 어둡다.
+    #[test]
+    fn shut_shops_go_dark_with_the_sun() {
+        if WEB_LOOK {
+            return;
+        }
+        let noon = at(MIDNIGHT + 43200e3);
+        assert!(near(noon.shut[0], noon.sign) && near(noon.shut[1], noon.cafe));
+        let mut last = noon.shut;
+        for i in 1..=4280 {
+            let now = at(MIDNIGHT + 43200e3 + f64::from(i) * 10e3).shut;
+            assert!(last.iter().zip(now).all(|(a, b)| b <= a + 1e-9 && a - b < 0.05), "{i}: {last:?} {now:?}");
+            last = now;
+        }
+        let night = at(MIDNIGHT + 86000e3);
+        assert!(near(last[0], 0.) && night.shut[1] < night.cafe * 0.1);
     }
 
     /// 어느 때에 지은 칸이든 같은 순간에는 같은 밝기이고, 바뀐 것이 없으면 쓰지 않는다.

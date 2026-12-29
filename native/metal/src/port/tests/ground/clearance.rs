@@ -910,7 +910,7 @@ impl Ride<'_> {
             houses.retain(|k, _| near.contains(k));
             for k in near {
                 let tile = houses.entry(k).or_insert_with(|| {
-                    let job = cityscape::Job::Tile(k, LightMode::Day, cell);
+                    let job = cityscape::Job::Tile(k, LightMode::Day, cell, None);
                     shop.make(Key::Town(job), Job::Plain)
                 });
                 out.houses = out.houses.max(self.block(tile.models(), a, z, "house"));

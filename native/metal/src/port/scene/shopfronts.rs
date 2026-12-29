@@ -3,7 +3,7 @@ use crate::canvas::{canvas_map, css, hex, Align, Baseline, Font, Ink, Pen};
 use crate::geom::*;
 use crate::operators;
 use crate::js;
-use crate::material::{Mat, Material, WEB_LOOK};
+use crate::material::{Mat, Material, Surfaces, WEB_LOOK, mat};
 use crate::model::Draw;
 use crate::scene::evening_glow::{Glow, follow, strip};
 use crate::scene::geometry::Batch;
@@ -13,6 +13,7 @@ use crate::scene::land::Land;
 use crate::scene::materials::LightMode;
 use crate::scene::seoul_facades::SeoulBlock;
 use crate::scene::seoul_landmarks::pavement;
+use crate::scene::shop_hours::{Trade, after_hours};
 use crate::scene::shop_map::{ShopKind, ShopSite};
 use std::sync::{Arc, LazyLock};
 
@@ -574,6 +575,8 @@ pub struct Shopfronts {
     coffee: CafeFronts,
     /// Each tenant with the index of its first vertex.
     tenants: Vec<(Front, usize)>,
+    /// 간판이 꺼진 가게들의 `tenants` 안의 자리.
+    dark: Vec<usize>,
     vertices: Vec<Vertex>,
     uv: Vec<[f64; 2]>,
     mode: Option<LightMode>,
@@ -581,18 +584,20 @@ pub struct Shopfronts {
     blades: Vec<(Vector3, f64)>,
 }
 impl Shopfronts {
-    pub fn add(&mut self, b: &Batch, sites: &[Front], skirt: f64, pitch: f64, land: &dyn Land, mode: LightMode) {
+    pub fn add(&mut self, b: &Batch, sites: &[Front], skirt: f64, pitch: f64, land: &dyn Land, (mode, trade): (LightMode, Option<Trade>)) {
         self.mode = Some(mode);
         for s in sites {
             let ceiling = skirt + s.floor * pitch - 0.05;
-            if s.floor == 1. && cafes(s.kind) && self.coffee.add(b, &cafe(s), ceiling, land, mode) {
+            // 카페에는 셔터가 없다. 영업이 끝나면 불만 꺼진다.
+            let open = || trade.is_none_or(|now| !after_hours(s.kind, s.seed, now));
+            if s.floor == 1. && cafes(s.kind) && self.coffee.add(b, &cafe(s), ceiling, land, mode, open()) {
                 apron(b, s, land, 1.42);
                 continue;
             }
-            self.shop(b, s, ceiling, pitch, land, mode);
+            self.shop(b, s, ceiling, pitch, land, (mode, trade));
         }
     }
-    fn shop(&mut self, b: &Batch, s: &Front, mut ceiling: f64, pitch: f64, land: &dyn Land, mode: LightMode) {
+    fn shop(&mut self, b: &Batch, s: &Front, mut ceiling: f64, pitch: f64, land: &dyn Land, (mode, trade): (LightMode, Option<Trade>)) {
         let Front { x, z, width: w, angle, floor, seed, density, .. } = *s;
         if land.on_track(x, z, w + 0.5, 3.4, angle) || land.water(x, z) {
             return;
@@ -647,9 +652,12 @@ impl Shopfronts {
         }
         self.tenants.push((s.clone(), start));
         let tones = [tone, accent, frame];
-        let wall = Wall { high, ceiling, raw, pitch, wide, tones, mode, land };
+        let wall = Wall { high, ceiling, raw, pitch, wide, tones, mode, trade, land };
         let dressed = if crate::material::WEB_LOOK { None } else { placing::front(b, s, &wall, &mut self.blades, &mut panel) };
         let awning = dressed.as_ref().is_some_and(|d| d.awning);
+        if dressed.as_ref().is_some_and(|d| d.dark) {
+            self.dark.push(self.tenants.len() - 1);
+        }
         let h = match &dressed {
             Some(d) => d.h,
             None if ground => js::min(0.93, (ceiling - high) * 0.25),
@@ -799,22 +807,30 @@ impl Shopfronts {
                 v.uv = [((uv[0] + origin[0]) / width) as f32, (1. - (uv[1] + origin[1]) / height) as f32];
             }
         }
-        for k in (0..g.vertices.len() as u32).step_by(4) {
-            g.indices.extend([k, k + 1, k + 2, k + 1, k + 3, k + 2]);
+        // 꺼진 간판은 같은 그림을 쓰되 따로 그린다.
+        let mut dark = Geometry { has: g.has, ..Geometry::default() };
+        for i in self.dark.drain(..).rev() {
+            let end = self.tenants.get(i + 1).map_or(g.vertices.len(), |t| t.1);
+            dark.vertices.extend(g.vertices.drain(self.tenants[i].1..end));
         }
         let map = canvas_map(width, height, |c, _, _| self.draw(c, &origins));
         let map = Arc::new(map);
         let emissive_intensity = sign_light(self.mode.unwrap_or(LightMode::Day));
+        let shut_intensity = shut_sign_light(self.mode.unwrap_or(LightMode::Day));
         // Each tile has its own sheet, released with the tile.
-        let name = format!("Seoul shop signs {}", map.id);
-        let lit = Material { map: Some(map.clone()), roughness: 0.56, emissive_map: Some(map), ..Material::standard() };
-        let key = own_material(
-            b,
-            &name,
-            Material { name: "Seoul shop signs".into(), emissive: color(0xffffff), emissive_intensity, ..lit },
-        );
-        follow(&b.kit, key, Glow::Sign);
-        b.push(Draw::new(g.compute_vertex_normals().bound(), key));
+        for (mut g, emissive_intensity, glow, tail) in [(g, emissive_intensity, Glow::Sign, ""), (dark, shut_intensity, Glow::ShutSign, SHUT)] {
+            if g.vertices.is_empty() {
+                continue;
+            }
+            for k in (0..g.vertices.len() as u32).step_by(4) {
+                g.indices.extend([k, k + 1, k + 2, k + 1, k + 3, k + 2]);
+            }
+            let name = format!("{SIGNS} {}{tail}", map.id);
+            let lit = Material { map: Some(map.clone()), roughness: 0.56, emissive_map: Some(map.clone()), ..Material::standard() };
+            let key = own_material(b, &name, Material { name: SIGNS.into(), emissive: color(0xffffff), emissive_intensity, ..lit });
+            follow(&b.kit, key, glow);
+            b.push(Draw::new(g.compute_vertex_normals().bound(), key));
+        }
         self.tenants.clear();
         self.blades.clear();
         self.uv.clear();
@@ -827,6 +843,19 @@ pub(super) fn sign_light(mode: LightMode) -> f64 {
         LightMode::Dusk => 0.73,
         LightMode::Day => 0.2,
     }
+}
+/// 영업이 끝난 간판. 낮에는 연 가게와 같고 저녁부터 꺼진다.
+pub(super) fn shut_sign_light(mode: LightMode) -> f64 {
+    if mode == LightMode::Day { sign_light(mode) } else { 0. }
+}
+/// 칸마다 제 그림을 갖는 재질의 이름. 그림의 번호가 붙고, 꺼진 것은 `SHUT`으로 끝난다.
+pub(super) const SIGNS: &str = "Seoul shop signs";
+pub(super) const SHUT: &str = " shut";
+/// 한 칸만 쓰는 간판의 재질인지. 칸이 사라질 때 놓아도 되는 것은 이것뿐이다.
+pub(super) fn own_sheet(kit: &Surfaces, key: Mat) -> bool {
+    kit.material(key).map.as_ref().is_some_and(|map| {
+        [SIGNS, korean_cafes::SHEET].iter().any(|title| ["", SHUT].iter().any(|tail| mat(&format!("{title} {}{tail}", map.id)) == key))
+    })
 }
 /// A material outside the shared table of the web: it keeps its own name and
 /// side, and goes with the model that shows it. `name` tells it from others.
@@ -850,6 +879,60 @@ impl Front {
 }
 #[cfg(test)]
 impl Shopfronts {
+}
+
+#[cfg(test)]
+mod shutting {
+    use super::*;
+    use crate::scene::shop_hours::testing::{DECEMBER, at};
+    use crate::scene::storefronts::testing::{Ground, batch};
+    use crate::scene::subway_entrances::entrances;
+
+    /// 용산의 한 벽에 선 가게와 카페를 그린 칸의 재질들.
+    fn street(mode: LightMode, trade: Option<Trade>) -> (Arc<Surfaces>, Vec<Mat>, Vec<Mat>) {
+        let e = entrances().find(|e| e.station == "용산").unwrap();
+        let land = Ground::new(true);
+        let front = |i: usize, kind: ShopKind| Front {
+            x: e.x + 9. * i as f64, z: e.z, angle: 0., width: 7., offset: 0., edge: 0., name: "느티상점", kind, density: 0., floor: 1., floors: 1.,
+            known: true, seed: 1000. + i as f64,
+        };
+        let sites = [ShopKind::Estate, ShopKind::Bar, ShopKind::Cafe].into_iter().enumerate().map(|(i, k)| front(i, k)).collect::<Vec<_>>();
+        let b = batch();
+        let mut shops = Shopfronts::default();
+        for s in &sites {
+            // 땅이 기울어 가게마다 제 바닥에 세운다.
+            shops.add(&b, std::slice::from_ref(s), pavement(&land, s.x, s.z), 3.6, &land, (mode, trade));
+        }
+        shops.finish(&b);
+        let kit = b.kit.clone();
+        let m = b.finish();
+        (kit, m.draws.iter().map(|d| d.material).collect(), m.signs)
+    }
+    /// 낮에는 간판의 그림이 하나씩이고, 밤에 닫힌 가게가 있으면 꺼진 것이 같은 그림으로 더해진다.
+    #[test]
+    fn shut_signs_share_the_sheet_of_the_tile() {
+        if WEB_LOOK {
+            return;
+        }
+        let dark = |kit: &Surfaces, keys: &[Mat]| {
+            keys.iter().filter(|k| kit.material(**k).map.as_ref().is_some_and(|m| [SIGNS, korean_cafes::SHEET].iter().any(|t| mat(&format!("{t} {}{SHUT}", m.id)) == **k))).count()
+        };
+        for (mode, trade, want) in [
+            (LightMode::Day, None, 0),
+            (LightMode::Day, Some(at(DECEMBER, 12.)), 0),
+            (LightMode::Night, None, 0),
+            // 술집만 열려 있다.
+            (LightMode::Night, Some(at(DECEMBER, 24.5)), 2),
+        ] {
+            let (kit, draws, signs) = street(mode, trade);
+            assert_eq!(dark(&kit, &draws), want, "{mode:?} {trade:?}");
+            assert!(signs.len() >= 2 && signs.iter().all(|k| own_sheet(&kit, *k)), "{mode:?} {trade:?}");
+            // 칸과 함께 놓으면 남지 않는다.
+            let before = kit.names().len();
+            signs.iter().for_each(|k| kit.drop_sign(*k));
+            assert_eq!(kit.names().len(), before - signs.len());
+        }
+    }
 }
 
 #[cfg(test)]

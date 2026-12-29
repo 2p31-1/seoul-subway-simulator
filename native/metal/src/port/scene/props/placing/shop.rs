@@ -9,6 +9,7 @@ use crate::model::Range;
 use crate::scene::land::Land;
 use crate::scene::materials::LightMode;
 use crate::scene::seoul_landmarks::pavement;
+use crate::scene::shop_hours::{Trade, after_hours};
 use crate::scene::shop_map::ShopKind;
 use crate::scene::shopfronts::{Front, palette};
 use std::cell::RefCell;
@@ -25,6 +26,8 @@ pub(crate) struct Wall<'a> {
     /// Panel, accent and window frame.
     pub tones: [u32; 3],
     pub mode: LightMode,
+    /// None when the light was chosen without a time.
+    pub trade: Option<Trade>,
     pub land: &'a dyn Land,
 }
 pub(crate) struct Dressed {
@@ -32,6 +35,8 @@ pub(crate) struct Dressed {
     pub h: f64,
     pub awning: bool,
     pub closed: bool,
+    /// 영업시간이 있을 때 닫힌 가게의 간판은 저녁부터 꺼진다.
+    pub dark: bool,
 }
 /// `panel` of the host: u, v, y, width, height, cell of the sheet, turn.
 type Letter<'a> = &'a mut dyn FnMut(f64, f64, f64, f64, f64, [f64; 4], f64);
@@ -77,6 +82,8 @@ fn awnings(k: ShopKind) -> u32 {
         _ => 10,
     }
 }
+/// Without a time of day. With one, `after_hours` knows, and the few closed by
+/// day have their day off.
 /// Night does not tell the evening from the small hours, so it stays low.
 fn shut(k: ShopKind, mode: LightMode) -> u32 {
     match (mode, k) {
@@ -113,7 +120,13 @@ pub(crate) fn front(b: &Batch, s: &Front, wall: &Wall<'_>, blades: &mut Vec<(Vec
     let [tone, accent, trim] = wall.tones;
     let wide = wall.wide;
     let f = Frame::new(b, v3(s.x, 0., s.z), yaw);
-    let closed = ground && roll(s, 1) < shut(s.kind, wall.mode);
+    let closed = ground
+        && match wall.trade {
+            Some(now) => roll(s, 1) < shut(s.kind, LightMode::Day) || after_hours(s.kind, s.seed, now),
+            None => roll(s, 1) < shut(s.kind, wall.mode),
+        };
+    // 낮의 간판은 스스로 빛나는 것이 거의 없어 나누지 않는다.
+    let dark = closed && wall.trade.is_some() && wall.mode != LightMode::Day;
 
     // The sign over the window.
     let clear = wall.ceiling - wall.high;
@@ -174,7 +187,7 @@ pub(crate) fn front(b: &Batch, s: &Front, wall: &Wall<'_>, blades: &mut Vec<(Vec
             .map(|(kind, p, size, paint)| {
                 let list = model(b, *p, yaw, lod, *kind, *size, *paint, !closed);
                 if lod == Lod::Near && *kind == Frontage::Plate {
-                    list.iter().for_each(|face| channel::raise(b, s, face, palette(s)[1], wall.mode));
+                    list.iter().for_each(|face| channel::raise(b, s, face, palette(s)[1], wall.mode, dark));
                 }
                 (*kind, list)
             })
@@ -186,7 +199,7 @@ pub(crate) fn front(b: &Batch, s: &Front, wall: &Wall<'_>, blades: &mut Vec<(Vec
             write(s, &face, cell, &mut *letter);
         }
     }
-    Some(Dressed { h, awning, closed })
+    Some(Dressed { h, awning, closed, dark })
 }
 
 /// The part of the tenant's cell (`lettering` in shopfronts.rs) on a face.

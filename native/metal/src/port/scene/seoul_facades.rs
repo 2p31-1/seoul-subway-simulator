@@ -14,6 +14,7 @@ use super::seoul_landmarks::{
     yeoncheon_form, ESTATES,
 };
 use super::shop_map::shops_at;
+use super::shop_hours::Trade;
 use super::shopfronts::{Shopfronts, shop_layout};
 use super::stations::gyeongin_halls::gyeongin_hall_row;
 use super::stations::hall_stands::plain_halls;
@@ -875,6 +876,8 @@ pub struct SeoulBlocks {
     station: Option<Footprint>,
     fronts: Option<Storefronts>,
     shops: Option<Shopfronts>,
+    /// 가게의 영업시간. 없으면 빛이 정한다.
+    pub trade: Option<Trade>,
     walls: Facades,
     contact: Contact,
     material: Mat,
@@ -886,6 +889,7 @@ impl SeoulBlocks {
             station: station_footprint(course),
             fronts: None,
             shops: None,
+            trade: None,
             walls: Facades::default(),
             contact: Contact::default(),
             material: Mat::BASE,
@@ -1072,6 +1076,7 @@ impl SeoulBlocks {
         if at(&[(-1868., 4557.)]) {
             return self.saenamteo(ground, mode);
         }
+        let trade = self.trade;
         let Self { batch, fronts, shops, walls, contact, .. } = self;
         let b: &Batch = batch;
         let rng = block_random(row);
@@ -1125,7 +1130,7 @@ impl SeoulBlocks {
             if tenanted {
                 let layout = shop_layout(row, tenants, floors);
                 if !layout.is_empty() {
-                    shops.get_or_insert_with(Shopfronts::default).add(&b, &layout, ground + sill, (h - sill) / floors, land, mode);
+                    shops.get_or_insert_with(Shopfronts::default).add(&b, &layout, ground + sill, (h - sill) / floors, land, (mode, trade));
                 }
             }
         }

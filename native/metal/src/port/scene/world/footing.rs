@@ -154,7 +154,7 @@ impl Footing {
                 Near::Street(cell) => (Key::Plot(Plot::Street(cell)), Job::Plot(Order::Street(ground.tiles_now()))),
                 Near::Town(k) => {
                     let street = ((x / BLOCK).floor() as i32, (z / BLOCK).floor() as i32);
-                    (Key::Town(cityscape::Job::Tile(k, LightMode::Day, street)), Job::Plain)
+                    (Key::Town(cityscape::Job::Tile(k, LightMode::Day, street, None)), Job::Plain)
                 }
                 Near::Bridge(i) => (Key::Bridge(i), Job::Beside(ground.streets_now())),
             };

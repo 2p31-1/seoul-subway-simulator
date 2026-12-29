@@ -70,6 +70,7 @@ use super::far_corridor::{CORRIDOR, corridor_level, corridor_light};
 use super::materials::{LightMode, Turn, by_light, by_sun, darkness, daylight_left, lighting_mode, sky_turn, sun_height, turning};
 use super::riverbus::{self, RiverBus};
 use super::platform_finish::CANOPY_LAMP;
+use super::shop_hours::{Trade, trade};
 use super::rail_signals::places;
 use super::stations::line2_campus::WINDOW_GLARE;
 use super::rivers::{self, Reflection, Rivers, WATER, water_material};
@@ -205,6 +206,8 @@ pub struct RailWorld {
     /// Goes up when the reflections of the station have to be taken again.
     pub settings: u32,
     pub day: LightMode,
+    /// 가게의 영업시간. `day`와 함께 1분마다 본다.
+    trade: Option<Trade>,
     /// 해의 높이(도).
     sun: f64,
     /// 낮과 저녁, 저녁과 밤 사이를 넘어가는 동안만 있다. 켜지는 창과 등이 따른다.
@@ -369,6 +372,7 @@ impl RailWorld {
             sparing: false,
             settings: 0,
             day: LightMode::Day,
+            trade: None,
             sun: 90.,
             turn: None,
             sky: None,
@@ -751,6 +755,7 @@ impl RailWorld {
             self.minute = Some(minute);
             self.ground.set_clock(state::clock(sim));
             self.day = lighting_mode(choice, clock);
+            self.trade = trade(choice, clock);
         }
         self.lit = if choice.is_some() { Lit::chosen(self.day) } else { Lit::at(self.sun) };
         // A station ahead may add the daylit surface at any moment.
@@ -990,6 +995,7 @@ impl RailWorld {
             z,
             active,
             mode: self.day,
+            trade: self.trade,
             clear: prefs.weather == Weather::Clear,
             low: prefs.quality == Quality::Low,
             terrain: prefs.terrain,

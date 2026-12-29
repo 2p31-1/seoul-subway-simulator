@@ -238,6 +238,7 @@ pub mod seoul_landmarks;
 pub mod seoul_roads;
 pub mod lamp_pools;
 pub mod seoul_tunnel;
+pub mod shop_hours;
 pub mod shop_map;
 pub mod shopfronts;
 pub mod sidetrack_support;

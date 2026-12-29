@@ -16,6 +16,9 @@ use super::road_network::RoadNetwork;
 use super::seoul_facades::{BARK, SeoulBlock, SeoulBlocks, dangsan_infill, seoul_roof_height};
 use super::seoul_icons::{SeoulIcons, seoul_icon};
 use super::seoul_landmarks::{noryangjin_market, on_horizon};
+use super::shop_hours::Trade;
+use super::shop_map::shops_at;
+use super::shopfronts::own_sheet;
 use super::stations::arex_hall_cheongna::cheongna_site;
 use super::stations::exit_walk::exit_walks;
 use super::stations::guil_house::{guil_house, guil_tile};
@@ -31,7 +34,7 @@ use super::subway_entrances::{clear_entrances, has_entrance, subway_entrances};
 use super::town::{self, Town};
 use crate::course::Course;
 use crate::js;
-use crate::material::Surfaces;
+use crate::material::{Mat, Surfaces};
 use crate::model::{Model, ModelId, SceneSink};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -263,10 +266,19 @@ impl City {
     fn stands_afar(&self, row: &SeoulBlock) -> bool {
         self.stands(row, (self.clearance)(row.x, row.z, row.w + 0.2, row.l + 0.23, row.yaw * 0.001))
     }
+    /// 1층일 수 있는 가게가 있어, 영업시간이 바뀌면 모습이 달라질 수 있는 칸.
+    fn trades(&self, k: Key) -> bool {
+        self.blocks.tiles.get(&k).is_some_and(|t| t.all().any(|b| shops_at(b.x, b.z).iter().any(|p| p.floor < 2.)))
+    }
     /// One detailed tile with its shops, stairwells and trees, for a viewer
     /// in the cell `near` of the roads.
     pub fn tile(&self, k: Key, mode: LightMode, near: Cell) -> Model {
+        self.tile_at(k, mode, near, None)
+    }
+    /// `tile`과 같되 가게가 영업시간을 따른다. 시각이 없으면 `mode`가 정한다.
+    pub fn tile_at(&self, k: Key, mode: LightMode, near: Cell, trade: Option<Trade>) -> Model {
         let mut b = self.blocks("Seoul tile", near);
+        b.trade = trade;
         let land = &*self.land;
         let floor = &self.clearance;
         for (i, row) in self.blocks.tile(k).iter().enumerate() {
@@ -418,7 +430,7 @@ impl City {
     }
     pub fn make(&self, job: Job) -> Piece {
         match job {
-            Job::Tile(k, mode, near) => Piece::Tile(self.tile(k, mode, near)),
+            Job::Tile(k, mode, near, trade) => Piece::Tile(self.tile_at(k, mode, near, trade)),
             Job::Horizon([x, z], mode) => Piece::Horizon(self.horizon(f64::from_bits(x), f64::from_bits(z), mode)),
         }
     }
@@ -432,15 +444,15 @@ pub struct Horizon {
 /// Something to build on another thread with `City::make`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Job {
-    /// With the cell of the roads the viewer is in.
-    Tile(Key, LightMode, Cell),
+    /// With the cell of the roads the viewer is in, and the hours of the shops.
+    Tile(Key, LightMode, Cell, Option<Trade>),
     /// The bits of the viewer's x and z.
     Horizon([u64; 2], LightMode),
 }
 impl std::hash::Hash for Job {
     fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
         match *self {
-            Self::Tile(k, mode, near) => (k, mode as u8, near).hash(h),
+            Self::Tile(k, mode, near, trade) => (k, mode as u8, near, trade).hash(h),
             Self::Horizon(at, mode) => (at, mode as u8).hash(h),
         }
     }
@@ -458,6 +470,8 @@ pub struct View {
     /// False deep inside a tunnel.
     pub active: bool,
     pub mode: LightMode,
+    /// 가게의 영업시간. 빛을 직접 고르면 없다.
+    pub trade: Option<Trade>,
     pub clear: bool,
     pub low: bool,
     pub terrain: bool,
@@ -469,20 +483,39 @@ pub fn near_daylight(c: &Course, d: f64) -> bool {
     !c.tunnel(d) || !c.tunnel(d + 335.) || !c.tunnel(d - 335.)
 }
 
+/// 칸을 지은 때의 빛과 영업시간.
+type Hour = (LightMode, Option<Trade>);
+/// 화면에 있는 칸.
+struct Built {
+    hour: Hour,
+    id: ModelId,
+    /// 이 칸만 쓰는 간판의 그림. 칸과 함께 놓지 않으면 다시 지을 때마다 쌓인다.
+    sheets: Vec<Mat>,
+}
+impl Built {
+    fn remove(self, kit: &Surfaces, sink: &mut dyn SceneSink) {
+        sink.remove(self.id);
+        self.sheets.into_iter().for_each(|key| kit.drop_sign(key));
+    }
+}
+fn sheets(kit: &Surfaces, model: &Model) -> Vec<Mat> {
+    model.signs.iter().copied().filter(|key| own_sheet(kit, *key)).collect()
+}
+
 pub struct Skyline {
     pub city: Arc<City>,
     distant: DistantCity,
     icons: SeoulIcons,
-    built: HashMap<Key, (LightMode, ModelId)>,
-    /// Tiles on their way, by the mode they are built for.
-    asked: HashMap<Key, LightMode>,
+    built: HashMap<Key, Built>,
+    /// Tiles on their way, by the mode and the hours they are built for.
+    asked: HashMap<Key, Hour>,
     horizon: Option<[ModelId; 3]>,
     /// The centre of the horizon on screen.
     origin: (f64, f64),
     /// Tile and mode the horizon was last asked for, and that request.
     far: Option<(Key, LightMode)>,
     pending: Option<Job>,
-    last: Option<(Key, LightMode, bool)>,
+    last: Option<(Key, Hour, bool)>,
     shown: [bool; 3],
     bark: Option<bool>,
 }
@@ -521,7 +554,8 @@ impl Skyline {
     }
     /// Move the viewer. Returns what to build; hand each result to `accept`.
     pub fn update(&mut self, sink: &mut dyn SceneSink, view: View) -> Vec<Job> {
-        let View { x, z, active, mode, .. } = view;
+        let View { x, z, active, mode, trade, .. } = view;
+        let hour = (mode, trade);
         let city = self.city.clone();
         let kit = &city.kit;
         let here = key(x, z);
@@ -541,32 +575,35 @@ impl Skyline {
         }
         self.far_parts(sink, view);
         self.show(sink, [active, active && view.roads, active && view.cars]);
-        if self.last == Some((here, mode, active)) {
+        if self.last == Some((here, hour, active)) {
             return jobs;
         }
-        self.last = Some((here, mode, active));
+        self.last = Some((here, hour, active));
         let need: HashSet<Key> = if active {
             (here.0 - 3..=here.0 + 3).flat_map(|a| (here.1 - 3..=here.1 + 3).map(move |b| (a, b))).collect()
         } else {
             HashSet::new()
         };
-        self.built.retain(|k, (_, id)| {
-            let keep = need.contains(k);
-            if !keep {
-                sink.remove(*id);
+        for (_, old) in self.built.extract_if(|k, _| !need.contains(k)) {
+            old.remove(kit, sink);
+        }
+        // 가게가 없는 칸은 영업시간이 바뀌어도 그대로 쓴다.
+        for (k, b) in &mut self.built {
+            if b.hour != hour && b.hour.0 == mode && !city.trades(*k) {
+                b.hour = hour;
             }
-            keep
-        });
+        }
         self.asked.retain(|k, _| need.contains(k));
         let mut missing: Vec<Key> = need
             .into_iter()
-            .filter(|k| self.built.get(k).is_none_or(|b| b.0 != mode) && self.asked.get(k) != Some(&mode))
+            .filter(|k| self.built.get(k).is_none_or(|b| b.hour != hour))
+            .filter(|k| self.asked.get(k).is_none_or(|a| *a != hour && (a.0 != mode || city.trades(*k))))
             .filter(|k| !city.blocks.tile(*k).is_empty() || has_entrance(*k) || has_landmark(*k) || has_line34_landmark(*k) || guil_tile(*k) || dome_tile(*k) || city.town.has(*k) || super::stations::plaza::has(*k))
             .collect();
         missing.sort_by_key(|k| ((k.0 - here.0).abs().max((k.1 - here.1).abs()), *k));
         for k in missing {
-            self.asked.insert(k, mode);
-            jobs.push(Job::Tile(k, mode, street_cell(x, z)));
+            self.asked.insert(k, hour);
+            jobs.push(Job::Tile(k, mode, street_cell(x, z), trade));
         }
         jobs
     }
@@ -602,14 +639,17 @@ impl Skyline {
     /// Put a finished piece on screen, unless the viewer has moved on.
     pub fn accept(&mut self, sink: &mut dyn SceneSink, job: Job, piece: Piece) {
         match (job, piece) {
-            (Job::Tile(k, mode, _), Piece::Tile(model)) => {
-                if self.asked.get(&k) != Some(&mode) {
+            (Job::Tile(k, mode, _, trade), Piece::Tile(model)) => {
+                let (city, hour) = (self.city.clone(), (mode, trade));
+                let sheets = sheets(&city.kit, &model);
+                if self.asked.get(&k) != Some(&hour) {
+                    sheets.into_iter().for_each(|key| city.kit.drop_sign(key));
                     return;
                 }
                 self.asked.remove(&k);
                 let id = sink.insert(model);
-                if let Some((_, old)) = self.built.insert(k, (mode, id)) {
-                    sink.remove(old);
+                if let Some(old) = self.built.insert(k, Built { hour, id, sheets }) {
+                    old.remove(&city.kit, sink);
                 }
             }
             (Job::Horizon([x, z], _), Piece::Horizon(h)) => {
@@ -634,8 +674,8 @@ impl Skyline {
     pub fn dispose(&mut self, sink: &mut dyn SceneSink) {
         self.icons.dispose(sink);
         self.distant.dispose(sink);
-        for (_, id) in self.built.drain().map(|b| b.1) {
-            sink.remove(id);
+        for (_, old) in self.built.drain() {
+            old.remove(&self.city.kit, sink);
         }
         for id in self.horizon.take().into_iter().flatten() {
             sink.remove(id);

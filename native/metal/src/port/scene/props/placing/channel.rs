@@ -14,7 +14,7 @@ use crate::operators;
 use crate::scene::evening_glow::{Glow, follow};
 use crate::scene::materials::LightMode;
 use crate::scene::shop_map::ShopKind;
-use crate::scene::shopfronts::{Front, SERIF_DROP, sign_light};
+use crate::scene::shopfronts::{Front, SERIF_DROP, shut_sign_light, sign_light};
 use seoul_canvas::ffi::{CGPathApply, CGPathCreateCopyByStrokingPath, Cf, Element, Ref};
 use seoul_canvas::font::{Spec, primary, words};
 use seoul_canvas::surface::outline;
@@ -254,19 +254,21 @@ fn letters(s: &Front, size: [f64; 2]) -> Option<Arc<Letters>> {
 }
 
 /// As bright as the sheet of the flat signs (`finish` in shopfronts.rs).
-fn lit(kit: &Surfaces, ink: u32, mode: LightMode) -> Mat {
+/// `dark`면 영업이 끝나 꺼진 간판이다.
+fn lit(kit: &Surfaces, ink: u32, mode: LightMode, dark: bool) -> Mat {
     let light = match mode {
         LightMode::Night => "night",
         LightMode::Dusk => "dusk",
         LightMode::Day => "day",
     };
-    let name = format!("Raised letters {ink:06x} {light}");
+    let name = format!("Raised letters {ink:06x} {light}{}", if dark { " shut" } else { "" });
     let key = mat(&name);
     if kit.has(key) {
         return key;
     }
     let paint = Material { color: color(ink), emissive: color(ink), roughness: 0.56, ..Material::standard() };
-    follow(kit, kit.set(&name, Material { emissive_intensity: sign_light(mode), ..paint }), Glow::Sign)
+    let (emissive_intensity, glow) = if dark { (shut_sign_light(mode), Glow::ShutSign) } else { (sign_light(mode), Glow::Sign) };
+    follow(kit, kit.set(&name, Material { emissive_intensity, ..paint }), glow)
 }
 fn darker(ink: u32) -> u32 {
     [16, 8, 0].into_iter().fold(0, |c, k| c | ((f64::from(ink >> k & 255) * SIDE) as u32) << k)
@@ -278,14 +280,14 @@ fn ours(s: &Front) -> bool {
 
 /// Stands the words of a sign on its panel `face`. For the level of detail up
 /// to 25 m only. `ink` is the colour of the flat letters.
-pub(super) fn raise(b: &Batch, s: &Front, face: &TextFace, ink: u32, mode: LightMode) {
+pub(super) fn raise(b: &Batch, s: &Front, face: &TextFace, ink: u32, mode: LightMode, dark: bool) {
     if !ours(s) {
         return;
     }
     let Some(letters) = letters(s, [face.width, face.height]) else { return };
     let (p, one) = (face.center, v3(1., 1., 1.));
     letters.sides.scaled(b, p, face.yaw, one, darker(ink));
-    b.solid(&letters.face, lit(&b.kit, ink, mode), p.x, p.y, p.z, 1., 1., 1., 0xffffff, face.yaw);
+    b.solid(&letters.face, lit(&b.kit, ink, mode, dark), p.x, p.y, p.z, 1., 1., 1., 0xffffff, face.yaw);
 }
 
 #[cfg(test)]
@@ -352,7 +354,7 @@ mod tests {
                 let hung = v3(s.x + sin * 0.04, 3., s.z + cos * 0.04);
                 let panel = model(&batch(), hung, -s.angle, Lod::Near, Frontage::Plate, size, 0x335577, true).remove(0);
                 let b = batch();
-                raise(&b, &s, &panel, 0xfff3d9, LightMode::Night);
+                raise(&b, &s, &panel, 0xfff3d9, LightMode::Night, false);
                 let m = b.finish();
                 assert_eq!(m.draws.len(), 2, "{name}");
                 let (mut near, mut far) = (f64::MAX, f64::MIN);
@@ -383,7 +385,7 @@ mod tests {
         }
         let b = batch();
         let face = TextFace { center: v3(0., 3., 0.), yaw: 0., width: 3.4, height: 0.46 };
-        raise(&b, &shop("다른가게", ShopKind::Fashion, 1.), &face, 0xffffff, LightMode::Day);
+        raise(&b, &shop("다른가게", ShopKind::Fashion, 1.), &face, 0xffffff, LightMode::Day, false);
         assert!(b.finish().draws.is_empty());
     }
 
@@ -391,9 +393,10 @@ mod tests {
     fn faces_glow_like_the_flat_signs() {
         let kit = Surfaces::open();
         for (mode, light) in [(LightMode::Night, 1.19), (LightMode::Dusk, 0.73), (LightMode::Day, 0.2)] {
-            let m = kit.material(lit(&kit, 0xffca48, mode));
+            let m = kit.material(lit(&kit, 0xffca48, mode, false));
             assert_eq!((m.emissive_intensity, m.emissive, m.color), (light, color(0xffca48), color(0xffca48)));
         }
+        assert_eq!(kit.material(lit(&kit, 0xffca48, LightMode::Night, true)).emissive_intensity, 0.);
         assert_eq!(darker(0xff8000), 0x8c4600);
     }
 }

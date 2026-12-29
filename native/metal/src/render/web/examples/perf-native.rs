@@ -791,7 +791,7 @@ fn pieces(s: &Setup, length: f64) -> Result<(), String> {
         };
         if let Some((x, z)) = towns.iter().find(|p| close(p)) {
             let near = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
-            jobs.push(("건물 칸", format!("{k:?}"), Box::new(move || (Part::Town(cityscape::Job::Tile(k, LightMode::Day, near)), Job::Plain))));
+            jobs.push(("건물 칸", format!("{k:?}"), Box::new(move || (Part::Town(cityscape::Job::Tile(k, LightMode::Day, near, None)), Job::Plain))));
         }
     }
     for (cell, x, z) in horizons {
