@@ -68,12 +68,14 @@ void main(){
   hdr*=vec3(1.,1.008,1.025);
 #ifdef WIDE
   // What glows says so itself, in the alpha above 1. Its brightness alone does not tell: a white panel in
-  // the headlight is brighter than a signal by day. The sun and its glints are told by it, out of doors only.
+  // the headlight is brighter than a signal by day. The sun is told by it, and only where nothing stands
+  // before the sky: its glints on a desk or a rail stay white.
   float source=max(hdr.r,max(hdr.g,hdr.b));
+  float sky=fx>.5?step(.92,texture2D(occlusionMap,tc).g):1.;
 #ifdef MARK
-  float beyond=max(clamp(texture2D(mark,tc+nudge).a-1.,0.,1.),clamp(daylight,0.,1.)*smoothstep(2.,8.,source));
+  float beyond=max(clamp(texture2D(mark,tc+nudge).a-1.,0.,1.),sky*clamp(daylight,0.,1.)*smoothstep(2.,8.,source));
 #else
-  float beyond=max(clamp(texture2D(frame,tc).a-1.,0.,1.),clamp(daylight,0.,1.)*smoothstep(2.,8.,source));
+  float beyond=max(clamp(texture2D(frame,tc).a-1.,0.,1.),sky*clamp(daylight,0.,1.)*smoothstep(2.,8.,source));
 #endif
 #endif
   if(contrast>0.)hdr=mix(hdr,camera(hdr),contrast);

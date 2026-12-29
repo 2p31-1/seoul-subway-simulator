@@ -109,7 +109,7 @@ fn the_wall_smears_and_the_cab_does_not() {
     let (mut moves, mut blur) = (Moves::default(), Blur::default());
     let mut encoder = renderer.gpu.device.create_command_encoder(&Default::default());
     let mut step = |renderer: &mut Renderer, encoder: &mut g::CommandEncoder, lens: &Lens| {
-        moves.draw(&renderer.gpu.device, &renderer.gpu.gate, None, encoder, &depth, size, lens);
+        moves.draw(&renderer.gpu.device, &renderer.gpu.gate, None, encoder, &depth, size, lens, [0.; 2]);
         blur.draw(&mut renderer.gpu, encoder, &image, &to, &depth, &moves, size, lens, Some(&room))
     };
     // 첫 장은 앞 장이 없고, 끝 장은 아무것도 움직이지 않는다.

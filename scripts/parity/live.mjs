@@ -29,7 +29,8 @@ export async function captureNative(pose,file){
 }
 
 // The app calls some settings by another name than the poses.
-const named=({soft,...rest}={})=>soft===undefined?rest:{...rest,softShadows:soft}
+const names={soft:'softShadows',mirror:'floorMirror',blur:'motionBlur'}
+const named=(prefs={})=>Object.fromEntries(Object.entries(prefs).map(([key,value])=>[names[key]??key,value]))
 const preferences=pose=>({muted:true,quality:'high',light:'real',time:pose.time,weather:pose.weather,shake:false,assist:false,
   terrain:true,roads:true,cars:true,passengers:true,fps:false,mouseLook:false,...named(pose.prefs)})
 
