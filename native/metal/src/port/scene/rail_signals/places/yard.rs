@@ -3,7 +3,7 @@
 //! A road without trains has a shunting signal there. Where the road parts, a route
 //! indicator hangs under the starting signal. It stays dark like the signal.
 use super::table::{Road, SAME, Use, roads};
-use super::{Placed, fit, free, level, plan_head, rails, top, width};
+use super::{Placed, all_heads, fit, free, level, plan_head, rails, top, width};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::scene::off_tracks::touches;
@@ -161,14 +161,16 @@ pub(super) fn station(c: &Course, st: &Platform, posts: &[[f64; 2]]) -> Vec<Plac
             });
             // By itself a few metres before the post, on the same side. Est.
             let before = low_one.and_then(|_| {
+                let heads = all_heads(c);
                 let (kind, mount, low) = (Kind::Shunt { low: true, route: false }, Mount::Ground, 0.725);
                 (1..=6).filter_map(|k| i.checked_sub(k)).find_map(|j| {
                     let (s, axis) = (&sections[j], trace.x[j]);
                     let x = fit(c, s.d, axis, side, width(kind, mount), top(kind, mount, low), &s.all)?;
                     let up = level(c, s.d, axis);
                     let site = Site { d: s.d, x, kind, mount, base: up - 0.27, low: up + low, plate: None, ..site.clone() };
-                    // Not beyond the post that the block plan has on the road.
-                    let after = posts.iter().any(|p| (p[1] - x).abs() < 0.6 && (-13. ..0.).contains(&((p[0] - s.d) * side)));
+                    // Not beyond the post that the block plan has on the road. 거리표나 곡선표는 그 앞이든 뒤든 상관없고,
+                    // 기둥이 겹치는지만 `free`가 본다.
+                    let after = heads.iter().any(|p| (p[1] - x).abs() < 0.6 && (-13. ..0.).contains(&((p[0] - s.d) * side)));
                     (!after && free(c, s.d, x, posts)).then_some(Placed { site, road: axis, straight: None })
                 })
             });
