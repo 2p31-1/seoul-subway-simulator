@@ -16,11 +16,30 @@ const STEEP: f64 = 0.25;
 /// 레일 머리의 폭보다 넉넉히 넓은 옆 이동.
 const ASIDE: f64 = 0.3;
 
+/// 레일을 읽는 폭. 판정은 `NEAR`까지만 한다. 거기까지만 읽으면, 가장자리를 비스듬히 넘어가는 레일의 다음 마디가 없어
+/// 끊긴 것으로 보인다.
+const READ: f64 = 60.;
+/// 이보다 멀리 있는 레일은 판정하지 않는다.
+const NEAR: f64 = 40.;
+
 /// 텅레일의 끝보다 크게 꺾인 레일. 분기기의 텅레일은 1/20보다 완만하게 벌어진다. 추정.
 const KINK: f64 = 0.12;
 
+/// 면 `q`가 거리 `d`를 지나 양쪽으로 이어지면, 거기서의 옆 자리와 높이. 가장 긴 변에서 잰다.
+fn passing(q: &[[f64; 3]; 3], d: f64) -> Option<[f64; 2]> {
+    let long = |[i, j]: &[usize; 2]| (q[*j][0] - q[*i][0]).hypot(q[*j][1] - q[*i][1]);
+    let [i, j] = [[0, 1], [1, 2], [2, 0]].into_iter().max_by(|a, b| long(a).total_cmp(&long(b))).unwrap();
+    let (a, b) = (q[i], q[j]);
+    let inside = a[0].min(b[0]) < d && d < a[0].max(b[0]);
+    inside.then(|| [1, 2].map(|k| a[k] + (b[k] - a[k]) * (d - a[0]) / (b[0] - a[0])))
+}
+
 /// 이 면의 두 끝에 닿은 다른 레일과 이룬 꺾임 가운데 큰 것. 입체로 건너는 선로는 비스듬해도 앞뒤가 매끈하게 이어진다.
 /// `rails`에는 이웃 토막의 레일도 들어 있다. 토막의 끝(`bounds`)에서 배경 선로로 이어지는 것은 세지 않는다. 토막 안에서 어디에도 닿지 않는 비스듬한 레일은 튄 것이다.
+///
+/// 구로 남쪽의 갈림은 선로마다 제 거리로 토막을 끊는다. 비스듬한 선로가 끊긴 데는 이 열차의 단면으로 토막의 끝에서 수십 m
+/// 떨어져 있고, 앞뒤 토막의 레일이 거기서 3 m를 겹친다(`guro_links.rs`의 `LAP`). 그래서 끝끼리 만나지 않고 다른 토막의 레일이
+/// 그 끝을 지나간다. 같은 자리와 높이로 지나가는 레일도 닿은 것으로 보고, 꺾임은 똑같이 잰다.
 fn kink(at: &[[f64; 3]; 3], rails: &[[[f64; 3]; 3]], bounds: [f64; 2]) -> f64 {
     let ((a, z), (l, r)) = (extent(at, 0), extent(at, 1));
     // 가장 긴 두 변의 하나가 레일의 방향이다.
@@ -31,12 +50,14 @@ fn kink(at: &[[f64; 3]; 3], rails: &[[[f64; 3]; 3]], bounds: [f64; 2]) -> f64 {
     };
     let own = way(at);
     let ends = [a, z].map(|d| {
-        let x = at.iter().min_by(|p, q| (p[0] - d).abs().total_cmp(&(q[0] - d).abs())).unwrap()[1];
+        let [_, x, y0] = *at.iter().min_by(|p, q| (p[0] - d).abs().total_cmp(&(q[0] - d).abs())).unwrap();
         let touching = rails.iter().filter(|q| {
             let ((b, y), (m, s)) = (extent(*q, 0), extent(*q, 1));
             // 같은 면의 다른 삼각형은 두 끝이 같다.
             let same = (b - a).abs() < 0.05 && (y - z).abs() < 0.05 && (m - l).abs() < 0.2 && (s - r).abs() < 0.2;
-            !same && y - b > 0.5 && q.iter().any(|p| (p[0] - d).abs() < 0.2 && (p[1] - x).abs() < 0.2)
+            let ends = || q.iter().any(|p| (p[0] - d).abs() < 0.2 && (p[1] - x).abs() < 0.2);
+            let passes = || passing(q, d).is_some_and(|[u, h]| (u - x).abs() < 0.2 && (h - y0).abs() < 0.1);
+            !same && y - b > 0.5 && (ends() || passes())
         });
         let off = touching.map(|q| (way(q) - own).abs()).fold(f64::INFINITY, f64::min);
         if bounds.iter().any(|b| (b - d).abs() < 1.) && off.is_infinite() { 0. } else { off }
@@ -50,7 +71,7 @@ fn jumps(built: &Stretch, around: &[Stretch], bounds: [f64; 2]) -> Vec<[f64; 4]>
     for p in built.pieces.iter().filter(|p| p.material == Mat::CHROME) {
         let ((a, z), (l, r), (low, high)) = (extent(&p.at, 0), extent(&p.at, 1), extent(&p.at, 2));
         // 세운 거울이나 표지의 면은 레일이 아니다.
-        if r - l < ASIDE || r - l < STEEP * (z - a) || high - low > 0.5 || l.abs().min(r.abs()) > 40. {
+        if r - l < ASIDE || r - l < STEEP * (z - a) || high - low > 0.5 || l.abs().min(r.abs()) > NEAR {
             continue;
         }
         if kink(&p.at, &rails, bounds) < KINK {
@@ -70,7 +91,7 @@ fn along(name: &str, c: &Arc<Course>, kit: &Arc<Surfaces>, want: impl Fn(f64) ->
         if z - a < 1. || !want((a + z) / 2.) {
             continue;
         }
-        let part = |from: f64, to: f64| Stretch::new(&track_section(c, kit, from, to).model, c, a, z);
+        let part = |from: f64, to: f64| Stretch::within(&track_section(c, kit, from, to).model, &[], c, a, z, READ);
         let built = part(a, z);
         // 비스듬히 멀어지는 선로는 그 선로에 직각으로 잘려, 토막의 끝에서 몇 m 떨어져 끝난다. 앞뒤 두 토막까지 놓고 이어지는지 본다.
         // 비스듬한 레일이 있는 토막에서만 이웃을 짓는다.
@@ -93,6 +114,38 @@ fn along(name: &str, c: &Arc<Course>, kit: &Arc<Surfaces>, want: impl Fn(f64) ->
         }
     }
     found
+}
+
+/// 두 토막이 겹쳐 놓은 레일은 이어진 것이고, 옆 선로로 튄 레일은 겹쳐 있어도 튄 것이다.
+#[test]
+fn a_cut_rail_goes_on_but_a_jump_does_not() {
+    /// 두 점을 이은 레일 머리의 두 면.
+    fn rail([a, l]: [f64; 2], [z, r]: [f64; 2], y: f64) -> [[[f64; 3]; 3]; 2] {
+        const HALF: f64 = 0.0335;
+        let p = [[a, l - HALF, y], [a, l + HALF, y], [z, r + HALF, y], [z, r - HALF, y]];
+        [[p[0], p[1], p[2]], [p[0], p[2], p[3]]]
+    }
+    let bounds = [0., 60.];
+    let worst = |own: [[[f64; 3]; 3]; 2], around: &[[[[f64; 3]; 3]; 2]]| {
+        let all: Vec<_> = around.iter().chain([&own]).flatten().copied().collect();
+        own.iter().map(|p| kink(p, &all, bounds)).fold(0., f64::max)
+    };
+    // 기울기 0.3의 한 선로를 거리 31.5에서 끊고 앞뒤로 1.5 m씩 늘였다.
+    let on = |d: f64| [d, 10. + 0.3 * d];
+    let (before, cut) = (rail(on(25.), on(30.), 0.), rail(on(30.), on(33.), 0.));
+    let (over, after) = (rail(on(30.), on(35.), 0.), rail(on(35.), on(40.), 0.));
+    assert!(worst(cut, &[before, over, after]) < KINK);
+    // 다음 토막의 레일이 없거나 다른 높이에 있으면 이어지지 않는다.
+    assert!(worst(cut, &[before]) > KINK);
+    assert!(worst(cut, &[before, rail(on(30.), on(35.), -5.), after]) > KINK);
+    // 곧은 두 선로 사이를 4 m 가는 동안 건너뛴 레일. 가운데에서 두 토막이 겹쳐도 두 끝에서 꺾인다.
+    let (left, right) = (rail([20., 0.], [30., 0.], 0.), rail([34., 4.], [44., 4.], 0.));
+    let across = |d: f64| [d, d - 30.];
+    assert!(worst(rail(across(30.), across(34.), 0.), &[left, right]) > KINK);
+    assert!(worst(rail(across(30.), across(33.), 0.), &[left, right, rail(across(31.), across(34.), 0.)]) > KINK);
+    assert!(worst(rail(across(31.), across(34.), 0.), &[left, right, rail(across(30.), across(33.), 0.)]) > KINK);
+    // 건너뛴 레일의 끝을 곧은 레일이 지나가도 마찬가지다.
+    assert!(worst(rail(across(30.), across(34.), 0.), &[rail([20., 0.], [50., 0.], 0.), rail([10., 4.], [44., 4.], 0.)]) > KINK);
 }
 
 #[test]
