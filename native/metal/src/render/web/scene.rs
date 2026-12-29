@@ -301,16 +301,29 @@ impl Context {
 
     /// `share`만큼 불 켜진 역에 든 차의 겉이 받는 빛. 다 들면 위를 보는 면이 `self`에서와 같이 밝다.
     /// 차체의 셰이더는 하늘빛의 초록이 `DAWN`을 넘으면 낮으로 치므로, 그 넘는 몫과 역의 몫은 방향 없는 빛으로 준다.
+    /// 비치는 그림은 둘을 섞을 수 없어, 역의 것이 절반까지 옅어져 사라진 뒤에 밤하늘의 것이 짙어진다.
     fn beside_the_lamps(&self, open: &scn::Open, reach: (u32, u32), share: f64) -> Self {
         let room = match open.glow[1] * (1. - share) {
             green if green > 0. => ((DAWN - self.sky_green()) / green).clamp(0., 1.),
             _ => 1.,
         };
         let sky = open.glow.map(|g| g * (1. - share) * room);
-        let mut made = self.in_the_open(&scn::Open { glow: sky, ..*open }, reach);
+        let kept = if self.environment.is_some() && self.reach.is_some() { (2. * share - 1.).max(0.) } else { 0. };
+        let mut made = self.in_the_open(&scn::Open { glow: sky, intensity: open.intensity * (1. - 2. * share).max(0.), ..*open }, reach);
+        if kept > 0. {
+            (made.environment, made.reach) = (self.environment, self.reach);
+            for name in ["envMapIntensity", "envMapRotation", "web_envMapMaxLod"] {
+                match self.values.get(name) {
+                    Some(v) => made.values.insert(name.into(), v.clone()),
+                    None => made.values.remove(name),
+                };
+            }
+            made.values.entry("envMapIntensity".into()).and_modify(|v| v.iter_mut().for_each(|v| *v *= kept));
+        }
         let around = made.values.entry("ambientLightColor".into()).or_insert_with(|| vec![0.; 3]);
         for (k, v) in around.iter_mut().enumerate().take(3) {
-            *v += open.glow[k] * (1. - share) + open.lit[k] * share - sky[k];
+            // 역의 그림이 남은 만큼은 그 그림이 밝힌다.
+            *v += open.glow[k] * (1. - share) + open.lit[k] * (share - kept) - sky[k];
         }
         made
     }
@@ -3602,7 +3615,7 @@ mod tests {
     #[test]
     fn the_lamps_take_over_evenly() {
         let hall = Context {
-            values: Values::from([("hemisphereLights[0].skyColor", vec![0.1; 3]), ("hemisphereLights[0].groundColor", vec![0.02; 3])].map(|(k, v)| (k.to_string(), v))),
+            values: Values::from([("envMapIntensity", vec![0.8]), ("hemisphereLights[0].skyColor", vec![0.1; 3]), ("hemisphereLights[0].groundColor", vec![0.02; 3])].map(|(k, v)| (k.to_string(), v))),
             view: DMat4::IDENTITY,
             lights: Lights::default(),
             frustum: Frustum::new(DMat4::IDENTITY),
@@ -3618,17 +3631,30 @@ mod tests {
         // 트인 곳과 굴 어귀.
         for glow in [[0.174, 0.146, 0.111], [0.744, 0.639, 0.405]] {
             let mut open = Outdoors::new(&hall, scn::Open { environment: 9, intensity: 0.12, glow, lit }, (4, 128));
+            let mut last: Option<[f64; 2]> = None;
             for shade in 0..=scn::SHADES {
                 let share = f64::from(shade) / f64::from(scn::SHADES);
                 let c = open.shaded(&hall, shade);
                 let of = |name: &str, k: usize| c.values.get(name).map_or(0., |v| v[k]);
                 for k in 0..3 {
-                    let up = of("hemisphereLights[0].skyColor", k) + of("ambientLightColor", k);
+                    let up = of("hemisphereLights[0].skyColor", k) + of("ambientLightColor", k) + lit[k] * (2. * share - 1.).max(0.);
                     let want = 0.1 + glow[k] * (1. - share) + lit[k] * share;
                     assert!((up - want).abs() < 1e-9, "{shade} {k}: {up} {want}");
                 }
-                assert!(of("hemisphereLights[0].skyColor", 1) < 0.48 && c.environment == Some(9), "{shade}");
+                assert!(of("hemisphereLights[0].skyColor", 1) < 0.48, "{shade}");
+                // 비치는 그림의 세기: 역의 것과 밤하늘의 것. 한 단계에 끊기지 않는다.
+                let shine = of("envMapIntensity", 0);
+                let now = match (c.environment, c.reach) {
+                    (Some(1), Some((5, 256))) => [shine, 0.],
+                    (Some(9), Some((4, 128))) => [0., shine],
+                    other => panic!("{shade}: {other:?}"),
+                };
+                if let Some(last) = last {
+                    assert!((0..2).all(|k| (now[k] - last[k]).abs() < 0.03), "{shade}: {last:?} {now:?}");
+                }
+                last = Some(now);
             }
+            assert!(last.is_some_and(|l| (l[0] - 0.8).abs() < 1e-9));
         }
         assert!(!hall.values.contains_key("ambientLightColor"));
     }
