@@ -4,6 +4,7 @@ use seoul_port::course::{Course, Platform};
 use seoul_port::material::{Material, Surfaces};
 use seoul_port::model::Model;
 use seoul_port::scene::gates::Sliding;
+use seoul_port::scene::incheon_terminal::incheon_island;
 use seoul_port::scene::lane_station::{calls, on_map};
 use seoul_port::scene::station::Station;
 use seoul_port::scene::turnout::platform_end;
@@ -257,7 +258,9 @@ fn every_door_of_line_one_opens_within_the_platform() {
                 for st in c.stations.iter().filter(|s| !s.absent && calls(&c, s)) {
                     let name = format!("{key} {dir:+} {kind} {}", st.stop.name);
                     let (home, there) = on_map(&c, st).map_or_else(|| (c.clone(), st.clone()), |s| (s.home.course.clone(), s.st));
-                    let [a, z] = [-1., 1.].map(|side| platform_end(&home, &there, side));
+                    // 인천의 섬은 1번 선로의 정차점에서 앞뒤로 길이가 다르고, 상행은 64 m 안쪽의 2번 선로에 선다. 그려진 섬의 끝으로 잰다.
+                    let island = home.line.code == "K1" && there.stop.code == "161";
+                    let [a, z] = if island { incheon_island(&home, &there) } else { [-1., 1.].map(|side| platform_end(&home, &there, side)) };
                     let half = c.line.train.door_width / 2.;
                     let mut room = f64::INFINITY;
                     for p in doors(&c, st) {

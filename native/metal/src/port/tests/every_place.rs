@@ -1366,7 +1366,11 @@ fn stairs_without_a_hall_can_be_climbed_to_the_end() {
                 world.arrive(Arrival { feet: v3(q.x, q.y + 0.1, q.z), yaw, d, way: None });
                 draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
                 draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
-                let left = (0..1200).find_map(|_| {
+                let left = (0..1200).find_map(|i| {
+                    // 앱처럼 걷는 동안에도 앞의 거리와 건물을 불러온다. 다 오지 않은 자리에서는 사람이 멈춘다.
+                    if i % 90 == 89 {
+                        draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                    }
                     let eye = world.view.flight.person.eye;
                     world.step_flight(&sim, 1. / 30., Controls { forward: true, ..Controls::default() });
                     let next = world.view.flight.person.eye;
