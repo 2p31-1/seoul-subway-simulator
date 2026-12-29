@@ -93,6 +93,31 @@ pub fn junction_faces(c: &Course) -> Vec<(f64, [f64; 3])> {
     }
     out
 }
+/// 표의 벽 하나가 갈림목이나 구내에서 서는 자리.
+#[cfg(test)]
+pub(super) struct Screen {
+    /// 제 선로에서 오른쪽으로.
+    pub x: f64,
+    /// 제 레일에서 잰 가장 낮은 점과 가장 높은 점.
+    pub reach: [f64; 2],
+    /// 벽이 따라 서는 선로.
+    pub road: f64,
+    /// 네 선로의 옆 자리와 레일의 높이.
+    pub roads: [[f64; 2]; 4],
+}
+/// `junction_screens`가 `d`에 벽을 세우는 자리. 그 밖의 곳에서는 None이다.
+#[cfg(test)]
+pub(super) fn screen_at(c: &Course, run: &Barrier, side: f64, d: f64) -> Option<Screen> {
+    let junction = [seongsu_cell(c, d, d), yard_cell(c, d, d)].into_iter().flatten().find(|j| !j.branch)?;
+    let line = ScreenLine::new(c, &junction, side);
+    let (cut, end) = (line.chainage(line.split), line.chainage(junction.rows.len() - 1));
+    let main = cut != end && (d - cut) * junction.sign >= 0.;
+    let [road, up] = line.at(if main { line.main } else { line.branch }, d);
+    let section = &SECTIONS.iter().find(|s| s.0 == run.style).unwrap().1;
+    let x = road + side * (section.setback - if main { line.inset(d) } else { 0. });
+    let deep = if main { 0.55 } else { 1.58 };
+    Some(Screen { x, reach: [up - deep, up + section.top], road, roads: std::array::from_fn(|k| line.at(k, d)) })
+}
 /// 성수지선의 장면에 본선의 방음벽을 세운다. 벽의 표와 자리는 본선의 것이라 어느 열차에서 보아도 같다.
 pub fn screens_of_the_main(c: &Course, kit: &Arc<Surfaces>, a: f64, z: f64) -> Option<Batch> {
     if WEB_LOOK || !c.line.shared {
@@ -335,19 +360,37 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
             let edge = outside * 2.32;
             // The deck carries on to the foot of the screen in place of a railing.
             let beside = |s: &ScreenLine| k as usize == if (i as usize) < s.split { s.branch } else { s.main };
-            if screened.iter().any(beside) && !barriers(&b.course, d, d + 0.1).is_empty() {
+            let walled = |[s, t]: [f64; 2]| {
                 // Where the screen of the mains steps in from the branch below, so does its foot.
                 let main = k == 1. || k == 2.;
-                let [u, v] = [d, d + sign * 5.].map(|d| {
-                    let inset = screened.iter().filter(|s| main && beside(s)).map(|s| s.inset(d)).fold(0., js::max);
+                let [u, v] = [s, t].map(|t| {
+                    let inset = screened.iter().filter(|s| main && beside(s)).map(|s| s.inset(d + sign * 5. * t)).fold(0., js::max);
                     (3.5 - inset) * outside
                 });
                 let x = 2.45 * outside;
-                b.quad(Mat::CEMENT, p(x, -0.46), q(x, -0.46), q(v, -0.46), p(u, -0.46), 0xa8a398, 1.);
+                let at = |t: f64, r: f64| *p(r, -0.46).lerp(q(r, -0.46), t);
+                b.quad(Mat::CEMENT, at(s, x), at(t, x), at(t, v), at(s, u), 0xa8a398, 1.);
+            };
+            let railed = |[s, t]: [f64; 2]| {
+                let at = |t: f64, h: f64| *p(edge, h).lerp(q(edge, h), t);
+                b.quad(Mat::CEMENT, at(s, -0.45), at(t, -0.45), at(t, 0.25), at(s, 0.25), 0x98968b, 1.);
+                b.rod(Mat::STEEL, at(s, 0.93), at(t, 0.93), 0.04, 0x707571, 0.);
+                b.rod(Mat::STEEL, at(s, 0.24), at(s, 0.93), 0.04, 0x707571, 0.);
+            };
+            if !screened.iter().any(beside) {
+                railed([0., 1.]);
+            } else if WEB_LOOK {
+                if barriers(&b.course, d, d + 0.1).is_empty() { railed([0., 1.]) } else { walled([0., 1.]) }
             } else {
-                strip(Mat::CEMENT, edge, -0.45, edge, 0.25, 0x98968b);
-                b.rod(Mat::STEEL, p(edge, 0.93), q(edge, 0.93), 0.04, 0x707571, 0.);
-                b.rod(Mat::STEEL, p(edge, 0.24), p(edge, 0.93), 0.04, 0x707571, 0.);
+                // 벽이 칸의 중간에서 시작하거나 끝나면 난간도 거기까지만 놓는다. 구내의 어귀에서 난간이 벽 앞으로 2.7 m 더 나갔다.
+                let far = d + sign * 5.;
+                let runs = barriers(&b.course, js::min(d, far), js::max(d, far));
+                let mut cuts: Vec<f64> = runs.iter().flat_map(|r| [r.a, r.z]).map(|e| (e - d) * sign / 5.).chain([0., 1.]).collect();
+                js::sort_by(&mut cuts, |s, t| s - t);
+                for part in cuts.windows(2).map(|w| [w[0], w[1]]).filter(|w| w[1] - w[0] > 1e-3) {
+                    let mid = d + sign * 2.5 * (part[0] + part[1]);
+                    if runs.iter().any(|r| r.a < mid && r.z > mid) { walled(part) } else { railed(part) }
+                }
             }
             if !yard && i % bay == 0. {
                 let x = pulled(i);
