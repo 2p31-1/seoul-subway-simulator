@@ -84,7 +84,7 @@ use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
 use super::yongsan_scissors::straights;
 use super::yongsan_tracks::{YongsanPoint, yongsan_tracks};
-use crate::seoul::map::l1::{FLAT_END, PORTAL, between_mains, flat_north, from_north_end, leaves_the_up_road, past_bay, seoul_bay};
+use crate::seoul::map::l1::{FLAT_END, PORTAL, between_mains, flat_north, from_north_end, leaves_the_up_road, north_end, north_end_level, past_bay, seoul_bay};
 use crate::course::Course;
 use crate::geom::{BoxGeometry, Euler, Extra, Geometry, Matrix4, Order, PlaneGeometry, Quaternion, Vector3, v3};
 use crate::js::{self, through, upto};
@@ -298,6 +298,7 @@ impl Heights {
         out.level_yeongdeungpo(c);
         out.level_anyang(c);
         out.level_konkuk(c);
+        out.level_seoul_yard(c);
         // The local DEM includes the bridge deck and surrounding ramps.
         // Lower the bed under the narrow Anyangcheon channel at Guil only.
         if &*c.line.code == "K1" {
@@ -914,6 +915,27 @@ impl Heights {
                 if level > top && away < 448. && !beside {
                     self.cut.insert((i, j), mix(top, level, smoothstep(256., 448., away)));
                 }
+            }
+        }
+    }
+    /// 거친 높이 자료는 서울역 지상 구내의 서쪽 유치선(x -725~-640)을 28~31 m의 언덕으로, 그 옆의 1호선 어귀를 판 자리는
+    /// 20 m까지 낮게 둔다. 그 사이에 놓인 측선이 80‰로 기울고 갈래가 0.22 m 어긋났다. 구내는 평평하므로 땅을 옆 본선의
+    /// 레일 밑 0.85 m(용산 구내와 같은 값)로 고른다. 북쪽(z 1490 너머)으로는 2%, 서쪽(x -712 너머)으로는 4%로 올라 표고에
+    /// 닿는다. 범위와 두 비탈은 추정이다. 표고보다 높이지 않는다.
+    fn level_seoul_yard(&mut self, c: &Course) {
+        let Some(([_, end], [_, dz], _)) = north_end(c).filter(|_| !WEB_LOOK) else { return };
+        for j in 20..=29 {
+            let z = j as f64 * 64.;
+            let Some(rail) = north_end_level(c, (z - end) / dz) else { continue };
+            let base = rail - 0.85;
+            for i in -12..=-10 {
+                let top = base + 0.02 * js::max(0., 1490. - z) + 0.04 * js::max(0., -712. - i as f64 * 64.);
+                let mut level = js::min(self.level(i, j), top);
+                // 본선 바로 옆의 점은 어귀를 파며 함께 낮아졌다. 돋우지 않으면 고른 측선이 높은 벽 위에 선다.
+                if i == -10 && j >= 23 {
+                    level = js::max(level, js::min(base, self.raw(i, j)));
+                }
+                self.cut.insert((i, j), level);
             }
         }
     }

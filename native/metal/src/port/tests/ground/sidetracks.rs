@@ -446,24 +446,73 @@ fn forks_at_yongsan_yeongdeungpo_and_guro_are_level() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
-/// 구로에서 기지로 가는 두 선로(6번과 11번)는 모형이 지상의 높이(17.5 m)로 끝내고 지도의 측선이 이어받는다. 완행과 광명셔틀이 옆의
-/// 고가를 달리는 장면에서 측선이 그 높이를 받으면 여기서 레일이 위로 끊긴다. 갈래의 턱과 비탈만 보는 위의 시험은 구내가 통째로
-/// 떠올라도 붙는다.
+/// 서울역 지상 구내의 서쪽 유치선과 남영 구내의 측선은 갈래에서 한 높이이다. 유치선은 25‰보다 가파르지도 않다. 표고의 언덕에
+/// 놓여 갈래가 0.22 m 어긋나고 80‰로 기울었다.
+#[test]
+fn forks_between_seoul_and_namyeong_are_level() {
+    let inside = |[x, z]: &[f64; 2]| (x + 600.).hypot(z - 2400.) <= 1000.;
+    let west = |[x, z]: &[f64; 2]| (-725. ..-612.).contains(x) && (1480. ..1960.).contains(z);
+    let mut failed = vec![];
+    for key in ["K1", "K1S", "K1D"] {
+        for dir in [1., -1.] {
+            let (_, land) = land(key, dir);
+            let mut drawn: HashMap<[u64; 2], f64> = HashMap::new();
+            let (mut steep, mut pieces) = ((0., [0.; 2]), 0);
+            for cell in (-7..=1).flat_map(|i| (5..=13).map(move |j| (i, j))) {
+                for t in land.background_tracks(cell) {
+                    drawn.extend([([t.x, t.z], t.y), ([t.u, t.v], t.h)].map(|(at, y)| (at.map(f64::to_bits), y)));
+                    let long = (t.u - t.x).hypot(t.v - t.z);
+                    // 본선에 붙이는 이음은 빼고 지도의 칸만 본다.
+                    let mapped = land.data.yards.get(&cell).is_some_and(|rows| rows.contains(&[t.x, t.z, t.u, t.v]));
+                    if mapped && [[t.x, t.z], [t.u, t.v]].iter().all(west) && long > 1. {
+                        pieces += 1;
+                        if (t.h - t.y).abs() / long > steep.0 {
+                            steep = ((t.h - t.y).abs() / long, [t.x, t.z]);
+                        }
+                    }
+                }
+            }
+            let (mut looked, mut known, mut most) = (0, false, 0_f64);
+            // `forks_level`로 거르지 않는다. 맞추지 않는 구내로 되돌아가면 턱으로 떨어진다.
+            for node in drawn.keys().map(|k| k.map(f64::from_bits)).filter(inside) {
+                let Some(step) = fork_at(&land.data.yards, node).and_then(|fork| fork_step(&fork, &drawn)) else { continue };
+                looked += 1;
+                most = most.max(step);
+                known |= (node[0] + 687.9).hypot(node[1] - 1684.6) < 1.;
+                if step > 0.02 {
+                    failed.push(format!("{key} {dir:+} {node:.1?}: {step:.3} m"));
+                }
+            }
+            println!("{key} {dir:+}: 분기기 {looked}곳, 턱 최대 {most:.3} m, 유치선 {pieces}칸, 가장 급한 칸 {:.1}‰ {:.1?}", steep.0 * 1000., steep.1);
+            assert!(known && pieces > 0, "{key} {dir:+}: [-687.9, 1684.6]의 분기기나 유치선이 없다({looked}곳, {pieces}칸)");
+            // 25‰에 셈의 끝자리만 더한다.
+            if steep.0 > 0.02501 {
+                failed.push(format!("{key} {dir:+} {:.1?}: {:.1}‰", steep.1, steep.0 * 1000.));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// 구로에서 기지로 가는 두 선로(6번과 11번)는 모형이 지상의 높이(17.5 m)로 끝내고 지도의 측선이 이어받는다. 두 레일은 한 자리에서
+/// 한 높이로 만난다. 측선이 땅이나 옆 고가의 높이를 따르면 여기서 레일이 끊긴다. 갈래의 턱과 비탈만 보는 위의 시험은 구내가
+/// 통째로 떠올라도 붙는다.
 #[test]
 fn the_depot_leads_at_guro_meet_the_mapped_tracks() {
-    /// 두 레일의 높이 차. 이음을 맞춘 값이 아니라 고가의 높이가 섞였는지를 가르는 값이고, 셈으로 정한 추정이다. 제대로일 때 가장
-    /// 큰 차는 0.85 m(광명셔틀)이고, 고가의 높이가 섞이면 가장 작은 차가 2.26 m(광명셔틀)라 그 가운데로 잡았다.
-    const MOST: f64 = 1.5;
+    /// 두 레일의 높이 차. 갈래의 턱과 같은 한도다.
+    const MOST: f64 = 0.02;
     // 지도의 측선이 시작하는 마디(OSM 311725619, 311725692).
     let joints: [(f64, [f64; 2]); 2] = [(6., [-8815.2, 7573.2]), (11., [-8811.5, 7572.8])];
     let mut failed = vec![];
-    for key in ["K1S", "K1D", "K1G"] {
+    for key in ["K1", "K1S", "K1D", "K1G"] {
         for dir in [1., -1.] {
             let (c, land) = land(key, dir);
             let plan = guro_junction_layout(&c, &guro_bounds(&c).unwrap());
             for (id, [x, z]) in joints {
                 let lead = plan.roads.iter().find(|r| r.id == id).and_then(|r| r.nodes.last()).unwrap().p;
-                assert!((lead.x - x).hypot(lead.z - z) < 5., "{key} {dir:+} {id}번: 모형이 [{:.1}, {:.1}]에서 끝난다", lead.x, lead.z);
+                if (lead.x - x).hypot(lead.z - z) > 0.05 {
+                    failed.push(format!("{key} {dir:+} {id}번: 모형이 [{:.1}, {:.1}]에서 끝난다", lead.x, lead.z));
+                }
                 let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
                 let cells = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
                 let ends = cells.flat_map(|cell| land.background_tracks(cell)).flat_map(|t| [(t.x, t.z, t.y), (t.u, t.v, t.h)]);
