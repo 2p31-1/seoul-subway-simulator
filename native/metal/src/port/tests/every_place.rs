@@ -11,11 +11,11 @@
 //! `every_exit_can_be_walked`는 만들다 멈추는 자리만 찾고, 어디에 닿았는지는 보지 않는다.
 //! `PLACES=K1S,Kc cargo test --release -p seoul-port --features oracle --test every_place -- --ignored --nocapture`
 #![cfg(feature = "oracle")]
-use seoul_port::course::Course;
+use seoul_port::course::{Course, Platform};
 use seoul_port::geom::{Vector3, v3};
 use seoul_port::lines::Network;
 use seoul_port::material::{Material, Param, kind_name, mat, program_key};
-use seoul_port::scene::concourse::{gate_lanes, hall_ways, platform_pair, station_hall, way_through_gates};
+use seoul_port::scene::concourse::{Hall, gate_lanes, hall_ways, platform_pair, station_hall, way_through_gates};
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::hall_places::{facing, hall_places, spot};
 use seoul_port::scene::land::{Land, Surface};
@@ -1846,6 +1846,16 @@ fn the_hall_boards_of_ganseok_name_both_platforms() {
         assert_eq!(platform_pair(&c, st), pair, "{dir}");
     }
 }
+/// 대합실을 만든 노선에서 본 선형과 역, 대합실. 옆 선로의 열차는 기준 노선의 대합실을 함께 쓰므로, 좌우와 앞뒤는
+/// 기준 노선에서 물어야 한다.
+fn reference(c: &Arc<Course>, st: &Platform, hall: &Hall) -> Option<(Arc<Course>, Platform, Hall)> {
+    let mut hall = hall.clone();
+    let Some(lane) = hall.lane.take() else { return Some((c.clone(), st.clone(), hall)) };
+    let home = lane.course.clone();
+    let at = lane.reference(st.d);
+    let found = home.stations.iter().filter(|s| s.stop.name == st.stop.name).min_by(|a, b| (a.d - at).abs().total_cmp(&(b.d - at).abs()))?.clone();
+    Some((home, found, hall))
+}
 /// 간석은 개찰구 밖에서 보아 왼쪽이 4번이고(30864), 오류동은 오른쪽이 4번이다(30902).
 /// 동두천은 오른쪽이 소요산 방면 3·4번이고(29397, 31230), 가산디지털단지는 왼쪽이 병점·신창 방면이다(19205).
 /// 역곡(30899), 중동(30892), 도화(30855), 안양(31692), 성균관대(31881), 봉명(31556)은 왼쪽이 서울 방면이다.
@@ -1873,8 +1883,11 @@ fn the_halls_of_line_1_face_as_photographed() {
             let mut now = 1e6;
             draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
             let hall = station_hall(c, st).expect("대합실");
-            let ways = hall_ways(c, st, &hall).expect("두 승강장의 계단");
-            assert_eq!(ways.own_right == (dir > 0.), !four_left, "{code} {dir}: {ways:?}");
+            // 상행은 하행이 만든 대합실을 함께 쓴다. 좌우는 만든 노선에서 묻는다.
+            let (home, at, own) = reference(&course, st, &hall).expect("기준 노선의 역");
+            let ways = hall_ways(&home, &at, &own).expect("두 승강장의 계단");
+            println!("{code} {dir}: 만든 노선 {} {}, {ways:?}", home.line.code, home.dir);
+            assert_eq!(ways.own_right == (home.dir > 0.), !four_left, "{code} {dir}: {ways:?}");
             let p = hall.place(c, hall.gate, (hall.left + hall.right) / 2., 0.);
             gates.push([p.x, p.z]);
         }

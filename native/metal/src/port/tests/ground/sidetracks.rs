@@ -398,11 +398,13 @@ fn forks_between_dujeong_and_cheonan_are_level() {
 /// 거기서 측선이 고가의 높이를 받아 1.2 m까지 어긋났다. 온 노선은 아래의 시험이 본다.
 #[test]
 fn forks_at_yongsan_yeongdeungpo_and_guro_are_level() {
-    /// 이름, 가운데와 반지름, 전에 어긋났던 갈래.
-    type Yard = (&'static str, [f64; 3], [f64; 2]);
-    let yongsan: Yard = ("용산", [-1120., 3900., 600.], [-937.3, 3701.5]);
-    let yeongdeungpo: Yard = ("영등포", [-6365., 5637., 900.], [-7106.9, 6065.3]);
-    let guro: Yard = ("구로", [-8535., 7029., 1000.], [-8521., 7075.7]);
+    /// 이름, 가운데와 반지름, 전에 어긋났던 갈래. 지도의 마디라도 구로의 모형이 선로를 그리는 곳(`guro_right_of_way`)에서는 배경의
+    /// 측선이 없으므로, 배경으로 그려지는 갈래만 적는다. 구로의 것은 K1에서 0.06 m, K1S에서 1.1 m 어긋났다(셈). 영등포에서 한도를
+    /// 넘던 갈래는 모두 모형이나 본선에 가려 있었고, 그려지는 갈래는 고치기 전에도 0.012 m 안이었다(셈).
+    type Yard = (&'static str, [f64; 3], Option<[f64; 2]>);
+    let yongsan: Yard = ("용산", [-1120., 3900., 600.], Some([-937.3, 3701.5]));
+    let yeongdeungpo: Yard = ("영등포", [-6365., 5637., 900.], None);
+    let guro: Yard = ("구로", [-8535., 7029., 1000.], Some([-8814.5, 7586.6]));
     let mut failed = vec![];
     for (key, yards) in [("K1", vec![yongsan, yeongdeungpo, guro]), ("K1S", vec![guro])] {
         for dir in [1., -1.] {
@@ -423,19 +425,21 @@ fn forks_at_yongsan_yeongdeungpo_and_guro_are_level() {
                         }
                     }
                 }
-                let (mut looked, mut known, mut most) = (0, false, 0_f64);
+                let (mut looked, mut known, mut most) = (0, seen.is_none(), 0_f64);
                 // `forks_level`로 거르지 않는다. 맞추지 않는 구내로 되돌아가면 본 갈래가 없어지는 것이 아니라 턱으로 떨어진다.
                 for node in drawn.keys().map(|k| k.map(f64::from_bits)).filter(inside) {
                     let Some(step) = fork_at(&land.data.yards, node).and_then(|fork| fork_step(&fork, &drawn)) else { continue };
                     looked += 1;
                     most = most.max(step);
-                    known |= (node[0] - seen[0]).hypot(node[1] - seen[1]) < 1.;
+                    known |= seen.is_some_and(|[x, z]| (node[0] - x).hypot(node[1] - z) < 1.);
                     if step > 0.02 {
                         failed.push(format!("{key} {dir:+} {name} {node:.1?}: {step:.3} m"));
                     }
                 }
                 println!("{key} {dir:+} {name}: 분기기 {looked}곳, 턱 최대 {most:.3} m, 가장 급한 칸 {:.1}‰ {:.1?}", steep.0 * 1000., steep.1);
                 assert!(known, "{key} {dir:+} {name}: {seen:?}의 분기기가 없다({looked}곳)");
+                // 1호선 하행의 기록에서 용산이 5곳, 영등포가 7곳이었다.
+                assert!(looked >= 4, "{key} {dir:+} {name}: 분기기를 {looked}곳만 보았다");
                 // 25‰에 셈의 끝자리만 더한다.
                 if steep.0 > 0.02501 {
                     failed.push(format!("{key} {dir:+} {name} {:.1?}: {:.1}‰", steep.1, steep.0 * 1000.));
