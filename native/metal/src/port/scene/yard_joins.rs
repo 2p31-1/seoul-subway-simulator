@@ -132,6 +132,46 @@ pub(super) fn onto_mangu(c: &Course, j: &Join) -> Option<usize> {
     let [d, x] = if j.meets[0] { j.points[j.points.len() - 1] } else { j.points[0] };
     mangu_beside(c, d).filter(|i| js::abs(super::other_lines::axis(c, *i, d) - x) < ON)
 }
+/// 석계에서 망우선을 떠나 1호선 하행으로 가는 가지(OSM 425371618)가 시작하는 망우선의 칸. 뒤의 것이 갈라지는 마디다. 망우선 위의 칸은
+/// 그 노선이 그리느라 숨어 있어, 그려진 측선의 끝에서는 이 가지를 찾지 못한다.
+const FROM_MANGU: [[f64; 2]; 2] = [[7605.9, -5877.6], [7609.5, -5866.6]];
+/// 이음이 `FROM_MANGU`에서 망우선을 떠나면 그 선로. `meets`가 참인 끝이 망우선 위에 있다.
+pub(super) fn leaves_mangu(c: &Course, j: &Join) -> Option<usize> {
+    const ON: f64 = 0.01;
+    if j.between || !j.merges || j.meets[0] == j.meets[1] {
+        return None;
+    }
+    let [d, x] = if j.meets[0] { j.points[0] } else { j.points[j.points.len() - 1] };
+    let i = mangu_beside(c, d).filter(|i| js::abs(super::other_lines::axis(c, *i, d) - x) < ON)?;
+    let [_, [u, v]] = FROM_MANGU;
+    (js::abs(project(c, u, v, d).d - d) < 0.5).then_some(i)
+}
+/// `row`가 `FROM_MANGU`의 칸이면 갈라지는 마디와 거기서 본선까지의 이음. 망우선 쪽의 끝은 그 선로의 자리와 높이에 놓는다. 지도의
+/// 마디는 망우선의 중심선에서 0.26 m 옆이다.
+fn from_mangu(c: &Course, map: &YardMap, row: Row, near: f64, roads: &dyn Fn(f64) -> Vec<f64>) -> Option<([f64; 2], Result<Join, &'static str>)> {
+    /// 지도의 자리는 0.1 m로 적혀 있다.
+    const SAME: f64 = 0.05;
+    let [x, z, u, v] = row;
+    let [before, node] = FROM_MANGU;
+    let at = |p: [f64; 2], q: [f64; 2]| js::abs(p[0] - q[0]) < SAME && js::abs(p[1] - q[1]) < SAME;
+    let end = at([x, z], before) && at([u, v], node);
+    if !end && !(at([u, v], before) && at([x, z], node)) {
+        return None;
+    }
+    let spot = project(c, node[0], node[1], near);
+    let i = mangu_beside(c, spot.d)?;
+    let y = spot.y + super::other_lines::rise(c, i, spot.d) - 0.58;
+    let found = follow(c, map, row, &Piece { x, z, u, v, y, h: y }, end, false, near, roads);
+    let found = found.and_then(|mut join| {
+        if !join.merges {
+            return Err("본선에 붙지 않음");
+        }
+        let k = if join.meets[0] { 0 } else { join.points.len() - 1 };
+        join.points[k][1] = super::other_lines::axis(c, i, join.points[k][0]);
+        Ok(join)
+    });
+    Some((node, found))
+}
 /// 이음이 붙는 선로. 수원의 두 이음은 바깥 선로가 아니라 급행의 선로에서 갈라진다.
 fn own_road(c: &Course, j: &Join, d: f64) -> f64 {
     if let Some(i) = onto_mangu(c, j) {
@@ -190,7 +230,10 @@ pub fn loose_ends(c: &Course, map: &YardMap, i: i32, j: i32, near: f64, roads: &
         if mid.d < 0. || mid.d > c.length || js::min_of(roads(mid.d).into_iter().map(|x| (x - mid.x).abs())) > 17. {
             continue;
         }
-        let Some(piece) = (map.shown)(row) else { continue };
+        let Some(piece) = (map.shown)(row) else {
+            out.extend(from_mangu(c, map, row, mid.d, roads));
+            continue;
+        };
         for end in [false, true] {
             let (x, z) = if end { (piece.u, piece.v) } else { (piece.x, piece.z) };
             let node = map_node(c, row, &piece, end);
@@ -934,12 +977,16 @@ fn left_bare(q: f64, roads: &[f64]) -> Option<[f64; 2]> {
     let [lo, hi] = roads.iter().fold([q - TIE, q + TIE], |[lo, hi], x| if *x < q { [js::max(lo, x + TIE), hi] } else { [lo, js::min(hi, x - TIE)] });
     (hi - lo > 0.12).then_some([lo, hi])
 }
-/// 대피선으로 가는 이음과 한 선로를 쓰다가 갈라지는 다른 노선의 선로. 병점 남쪽의 서동탄 상행이고, 그 노선의 선로로 이미 그린다.
+/// 이음과 한 선로를 쓰다가 갈라지는 다른 노선의 선로. 병점 남쪽에서 대피선으로 가는 이음의 서동탄 상행과 석계의 망우선이고, 그 노선의
+/// 선로로 이미 그린다.
 fn shared_road(c: &Course, join: &Join) -> Option<usize> {
     /// 이만큼 가까우면 한 선로다.
     const SAME: f64 = 0.03;
     if WEB_LOOK || !c.line.shared || !c.line.code.starts_with("K1") {
         return None;
+    }
+    if let Some(i) = leaves_mangu(c, join) {
+        return Some(i);
     }
     let [first, last] = span(join);
     other_roads(c).filter(|(_, [u, v])| *u < last && *v > first).find_map(|(i, [u, v])| {
@@ -981,6 +1028,15 @@ fn parting_switches([first, last]: [f64; 2], x: &dyn Fn(f64) -> f64, road: &dyn 
     };
     [heel(north, -1., north - first), heel(south, 1., last - south)].into_iter().flatten().collect()
 }
+/// 이음이 망우선(`road`)을 떠나는 분기기: 갈라지기 시작하는 자리와, 크로싱을 지나 벌어진 자리.
+fn mangu_switch(join: &Join, road: &dyn Fn(f64) -> f64) -> Option<[f64; 2]> {
+    const APART: f64 = 1.7;
+    let [first, last] = span(join);
+    let (toe, dir) = if join.meets[0] { (first, 1.) } else { (last, -1.) };
+    let apart = |d: &f64| js::abs(join_offset(join, *d) - road(*d)) > APART;
+    let heel = js::through(1., js::min(60., last - first), 0.5).map(|u| toe + dir * u).find(apart)?;
+    Some([toe, heel])
+}
 pub fn draw_joins(b: &Batch, a: f64, z: f64) {
     let c = b.course.clone();
     let all = joins_between(&c, a, z);
@@ -995,9 +1051,13 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
         let x = |d: f64| join_offset(&join, d);
         let rise = |d: f64| rise_at(&c, &join, d);
         let height = |d: f64, _x: f64, y: f64| y + rise(d);
+        // 망우선을 떠나는 끝에는 이어지는 측선이 없어, 자갈이 넓어지거나 넘치지 않고 전선도 측선의 높이로 내려오지 않는다.
+        let leaves = leaves_mangu(&c, &join);
+        let meets = if leaves.is_some() { [false; 2] } else { join.meets };
+        let broad = |d: f64| if leaves.is_some() { 0. } else { broadened(&join, d) };
         // One bed as far as the running road, on a bank or wall down to the ground.
         // 측선에 이어지는 끝에서는 둑의 어깨도 측선의 노반만큼 좁아진다.
-        let bank = |d: f64| 2.44 - (2.44 - BROAD) * broadened(&join, d);
+        let bank = |d: f64| 2.44 - (2.44 - BROAD) * broad(d);
         // 옆 노선의 분기기에서는 그 노반까지 자갈을 메운다.
         let edge = |d: f64| match far_road(&c, &join, d) {
             Some([far, _]) if (far - x(d)) * join.side < bank(d) + 2.44 => far - join.side * 1.6,
@@ -1046,7 +1106,7 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
         let slope = |x: f64| -0.56 + (2.13 - x) / (2.13 - 1.41) * (0.56 - 0.258);
         let (under, brink) = (slope(BROAD + 0.02), slope(BROAD));
         let stone = |d: f64, x: f64, y: f64| {
-            let full = if js::abs(js::abs(x) - BROAD) < 1e-6 { mix(brink, y, broadened(&join, d)) } else { y };
+            let full = if js::abs(js::abs(x) - BROAD) < 1e-6 { mix(brink, y, broad(d)) } else { y };
             height(d, x, full) - if d < first || d > last { 0.015 } else { 0. }
         };
         // 이음은 달리는 선로에, 측선의 노반은 제 방향에 직각으로 끝난다. 비스듬한 만큼 바깥 모서리가 벌어지므로
@@ -1055,8 +1115,8 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
         let (head, tail) = (lean(first, 1.), lean(last, -1.));
         let run = |d: f64| if d < first { x(first) + head * (d - first) } else if d > last { x(last) + tail * (d - last) } else { x(d) };
         let past = |lean: f64| 0.05 + BROAD * js::abs(lean);
-        let start = if join.meets[0] && from <= first { from - past(head) } else { from };
-        let end = if join.meets[1] && to >= last { to + past(tail) } else { to };
+        let start = if meets[0] && from <= first { from - past(head) } else { from };
+        let end = if meets[1] && to >= last { to + past(tail) } else { to };
         let profile = [
             P(-2.13, -0.56), P(-BROAD - 0.02, under), P(-BROAD, RAISED), P(-1.41, -0.258),
             P(1.41, -0.258), P(BROAD, RAISED), P(BROAD + 0.02, under), P(2.13, -0.56),
@@ -1098,7 +1158,7 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
                 b.sweep_with(Mat::CHROME, u, v, &head, 0xd7c9b5, 1., 1.25, along());
             }
         }
-        // 같은 높이로 침목이 겹칠 만큼 가까운 옆 선로: 갈라지는 측선, 앞서 그린 이음, 병점의 대피선과 만나는 서동탄 상행.
+        // 같은 높이로 침목이 겹칠 만큼 가까운 옆 선로: 갈라지는 측선, 앞서 그린 이음, 병점의 대피선과 만나는 서동탄 상행, 석계의 망우선.
         let link = WEB_LOOK || far_of(&c, &join).is_some();
         let sidings = if link { vec![] } else { tracks_about(&c, (from + to) / 2., x((from + to) / 2.), (to - from) / 2. + 8.) };
         let laid = |d: f64, q: f64| -> Vec<f64> {
@@ -1111,7 +1171,7 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
                 sidings.iter().filter_map(|s| level_beside(s, [at.x, at.z], [p.dx, p.dz], p.y + up - RAIL)).map(|away| q - away * sign).collect();
             let before = all[..k].iter().zip(&parts).filter(|(o, [u, v])| (*u..*v).contains(&d) && js::abs(rise_at(&c, o, d) - up) < LEVEL);
             roads.extend(before.map(|(o, _)| join_offset(o, d)));
-            if near_refuge(&c, d, q).is_some() {
+            if leaves.is_some() || near_refuge(&c, d, q).is_some() {
                 let level = |i: usize| js::abs(super::other_lines::rise(&c, i, d) - up) < LEVEL;
                 let others = other_roads(&c).filter(|(i, [u, v])| (*u..=*v).contains(&d) && level(*i));
                 roads.extend(others.map(|(i, _)| super::other_lines::axis(&c, i, d)));
@@ -1158,7 +1218,12 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
         if let Some([toe, heel]) = switch_of(&join, &road).filter(|[toe, _]| !WEB_LOOK && (a..z).contains(toe) && (open..=shut).contains(toe)) {
             junction(b, toe, heel, &road, &x);
         }
-        if let Some(i) = shared {
+        if let Some(i) = leaves.filter(|_| !b.part) {
+            let road = |d: f64| super::other_lines::axis(&c, i, d);
+            if let Some([toe, heel]) = mangu_switch(&join, &road).filter(|[toe, _]| (a..z).contains(toe) && (open..=shut).contains(toe)) {
+                b.raised((i, super::other_lines::rise), || junction(b, toe, heel, &road, &x));
+            }
+        } else if let Some(i) = shared {
             let road = |d: f64| super::other_lines::axis(&c, i, d);
             let ends = other_roads(&c).find(|(j, _)| *j == i).map(|(_, [u, v])| [js::max(u, first), js::min(v, last)]);
             let switches = ends.map_or(vec![], |ends| parting_switches(ends, &x, &road));
@@ -1176,14 +1241,14 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
             continue;
         }
         // 측선에 이어지는 끝에서는 전선도 거기서 끝나, 측선의 전선이 시작하는 가운데로 온다.
-        let own = |d: f64| if join.meets[0] && d < first - 1e-6 || join.meets[1] && d > last + 1e-6 { f64::NAN } else { x(d) };
+        let own = |d: f64| if meets[0] && d < first - 1e-6 || meets[1] && d > last + 1e-6 { f64::NAN } else { x(d) };
         if js::max_of(join.rise.iter().map(|r| r.abs())) <= 0.4 {
-            aerial_down(b, from, to, &own, [join.meets[0].then_some(first), join.meets[1].then_some(last)]);
+            aerial_down(b, from, to, &own, [meets[0].then_some(first), meets[1].then_some(last)]);
         } else {
             let taut = |d: f64| strung(&c, d, &own);
             // 레일을 따라 오르내리다가 측선 앞 30 m에서 그 전선의 높이로 내려온다. 길이는 추정이다.
             let near = |d: f64| {
-                let [p, q] = [(join.meets[0], d - first), (join.meets[1], last - d)].map(|(meets, away)| if meets { 1. - away / 30. } else { 0. });
+                let [p, q] = [(meets[0], d - first), (meets[1], last - d)].map(|(meets, away)| if meets { 1. - away / 30. } else { 0. });
                 js::max(0., js::max(p, q))
             };
             let height = |d: f64, x: f64, y: f64| height(d, x, y) - 0.593 * near(d);

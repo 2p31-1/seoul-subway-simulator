@@ -10309,6 +10309,7 @@
 {"id": "l55-yongsan-6-fence", "route": "K1", "dir": 1, "station": "용산", "view": "free", "spot": [20, 9, 2.75], "yaw": 65, "fov": 65, "time": "16:08", "tags": ["l55"], "note": "6번 승강장에서 본 서쪽 난간과 그 너머. 429가 난간에 닿아 서지 않고 본선 하나 건너 7번에 있는가. 셈한 자리, 그려 보지 않음"},
 {"id": "l55-yongsan-north-fan", "route": "K1", "dir": 1, "station": "용산", "view": "free", "spot": [-190, 38, 30], "offset": -300, "yaw": 0, "pitch": -14, "fov": 60, "time": "12:00", "tags": ["l55"], "note": "북쪽 구내에서 7·8·9번이 본선 하행 옆으로, 12·13번이 본선 상행에서 갈라지는 곳. 셈한 자리, 그려 보지 않음"},
 {"id": "l55-yongsan-south-fan", "route": "K1", "dir": 1, "station": "용산", "view": "free", "spot": [260, 30, 30], "offset": 300, "yaw": 180, "pitch": -14, "fov": 60, "time": "12:00", "tags": ["l55"], "note": "남쪽에서 저상 선로들이 두 본선으로 모이는 곳. 셈한 자리, 그려 보지 않음"},
-{"id": "l55-yongsan-north-link", "route": "K1", "dir": 1, "station": "남영", "view": "free", "spot": [-90, 18, 12], "offset": -480, "yaw": 0, "pitch": -8, "fov": 50, "time": "09:00", "tags": ["l55"], "note": "남영 북쪽 약 480 m. 하행 본선에서 두 본선 사이의 선로로 옮기는 추정한 이음. 레일 없는 곳을 비껴가는 것이 눈에 띄는가. 셈한 자리, 그려 보지 않음"}
+{"id": "l55-yongsan-north-link", "route": "K1", "dir": 1, "station": "남영", "view": "free", "spot": [-90, 18, 12], "offset": -480, "yaw": 0, "pitch": -8, "fov": 50, "time": "09:00", "tags": ["l55"], "note": "남영 북쪽 약 480 m. 하행 본선에서 두 본선 사이의 선로로 옮기는 추정한 이음. 레일 없는 곳을 비껴가는 것이 눈에 띄는가. 셈한 자리, 그려 보지 않음"},
+{"id": "l55-seokgye-mangu-branch", "route": "K1", "dir": 1, "station": "석계", "view": "free", "spot": [100, -4, 13], "offset": -580, "yaw": 0, "pitch": -16, "fov": 55, "time": "12:00", "tags": ["l55"], "note": "석계에서 광운대 쪽 454~379 m. 망우선을 떠나 1호선 하행에 붙는 가지(OSM 425371618)의 두 분기기와 레일, 침목, 전주. 셈한 자리, 그려 보지 않음"}
 ]
 }
