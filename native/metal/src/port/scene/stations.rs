@@ -151,6 +151,7 @@ pub mod refuge_rail;
 pub mod refuge_walls;
 pub mod road_boxes;
 pub mod roof_sky;
+pub mod night_shell;
 pub mod seohyeon_wall;
 pub mod shell_roof;
 pub mod smoke_glass;

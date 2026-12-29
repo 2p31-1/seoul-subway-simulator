@@ -18,6 +18,7 @@ use crate::scene::seoul_bridges::seoul_bridge;
 use crate::scene::seoul_facades::MIRROR_LAYER;
 use crate::scene::solids::{Shell, shells};
 use crate::scene::station::Station;
+use crate::scene::stations::night_shell::part_night;
 use crate::scene::way::track_beside;
 use crate::scene::wayside::Lamps;
 use std::sync::Arc;
@@ -139,9 +140,10 @@ impl Workshop {
                 Piece::Section(Section { model: s.model, shells, lamps: s.lamps, crossing, tongues })
             }
             (Key::Station(i), job) => {
-                let station = Station::beside(c, kit, &c.stations[i], &self.net, job.streets());
+                let mut station = Station::beside(c, kit, &c.stations[i], &self.net, job.streets());
                 let solid = station.models().skip(usize::from(station.shaft.is_some())).flat_map(shells).collect();
                 let shaft = station.shaft.as_ref().map_or(vec![], shells);
+                part_night(&mut station.model, kit, &station.decks);
                 Piece::Station(Box::new((station, [solid, shaft])))
             }
             (Key::Hall(_), Job::Hall(upstairs)) => {

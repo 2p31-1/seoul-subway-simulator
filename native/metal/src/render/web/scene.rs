@@ -221,6 +221,16 @@ impl Item {
         self.runs.iter_mut().for_each(|run| run[0] = (from, to));
         self
     }
+    /// `parts`에 드는 것만 남긴다. 화면 밖이라 빠진 묶음은 그대로 빠진다.
+    fn within(mut self, parts: &[Part]) -> Option<Self> {
+        self.runs = shared(&self.runs, parts);
+        (!self.runs.is_empty()).then_some(self)
+    }
+}
+/// 두 구간 목록이 함께 덮는 구간.
+fn shared(runs: &[[(u32, u32); 2]], parts: &[Part]) -> Vec<[(u32, u32); 2]> {
+    let both = |(a, b): (u32, u32), [c, d]: [u32; 2]| Some((a.max(c), b.min(d))).filter(|r| r.0 < r.1);
+    runs.iter().flat_map(|[range, copies]| parts.iter().filter_map(|p| Some([both(*range, p.indices)?, both(*copies, p.instances)?]))).collect()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -2095,10 +2105,16 @@ impl Renderer {
         })
     }
 
-    /// 받을 빛에 맞춘 항목. 지붕 없는 곳의 밤에, 등 밑에 다 들지 않은 차만 안과 겉의 둘로 나눈다.
+    /// 받을 빛에 맞춘 항목. 지붕 없는 곳의 밤에, 등 밑에 다 들지 않은 차와 역만 안과 겉의 둘로 나눈다.
     fn lit_items(&mut self, (c, open): (&mut Context, Option<&mut Outdoors>), arena: &mut Arena, materials: &mut Map<(usize, u32), u32>, class: u32, d: &scn::Draw, material: u32, side: Side) -> [Option<Item>; 2] {
         match (open, d.outside) {
             (Some(open), _) if !d.sheltered => [self.item(&mut open.sky, arena, materials, class, d, material, side), None],
+            (Some(open), _) if d.night.as_ref().is_some_and(|n| n.above == f64::NEG_INFINITY || c.view.inverse().w_axis.y > n.above) => {
+                let night = d.night.as_ref().unwrap();
+                let lit = self.item(c, arena, materials, class, d, material, side);
+                let sky = self.item(&mut open.sky, arena, materials, class, d, material, side);
+                [lit.and_then(|i| i.within(&night.inside)), sky.and_then(|i| i.within(&night.outside))]
+            }
             (Some(open), Some(first)) if d.shade < scn::SHADES => {
                 let outside = self.item(open.shaded(c, d.shade), arena, materials, class, d, material, side);
                 if first == 0 {
@@ -3562,6 +3578,20 @@ mod tests {
             }
         }
         assert!(!hall.values.contains_key("ambientLightColor"));
+    }
+
+    /// 화면에 든 묶음과 역의 안, 겉이 겹치는 곳만 그리고, 둘을 합치면 빠지거나 겹치는 것이 없다.
+    #[test]
+    fn both_sides_of_a_station_make_up_the_whole() {
+        let part = |indices, instances| Part { indices, instances };
+        let inside = [part([0, 36], [0, 10]), part([18, 24], [10, 20])];
+        let outside = [part([0, 18], [10, 20]), part([24, 36], [10, 20])];
+        let runs = [[(0, 36), (0, 8)], [(0, 36), (8, 16)]];
+        assert_eq!(shared(&runs, &inside), [[(0, 36), (0, 8)], [(0, 36), (8, 10)], [(18, 24), (10, 16)]]);
+        assert_eq!(shared(&runs, &outside), [[(0, 18), (10, 16)], [(24, 36), (10, 16)]]);
+        let sum = |list: &[[(u32, u32); 2]]| list.iter().map(|[a, b]| (a.1 - a.0) * (b.1 - b.0)).sum::<u32>();
+        assert_eq!(sum(&shared(&runs, &inside)) + sum(&shared(&runs, &outside)), sum(&runs));
+        assert!(shared(&runs[..1], &outside).is_empty());
     }
 
     #[test]

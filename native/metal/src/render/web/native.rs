@@ -977,6 +977,7 @@ impl SceneSink for Renderer {
                 // 비치는 것은 차례가 그림을 바꾸므로 나누지 않는다.
                 outside: outside.filter(|_| !self.materials[&surface].transparent),
                 shade: 0,
+                night: d.night,
             };
             self.draws.insert(id, Arc::new(record));
             placement.parts.push(Part {

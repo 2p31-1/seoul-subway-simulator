@@ -57,6 +57,7 @@ use super::stations::incheon2_underground::{AISLE, bank_flight, incheon2_hall, i
 use super::stations::seohae_underground::{SEOHAE_BANK, seohae_interior, seohae_lane, seohae_underground};
 use super::stations::line34_props::{centre_block, centre_block_at, foot_seat, foot_seat_stop, info_stand, info_stand_stop, plum_fascia, relief_case, twin_bench, twin_bench_color, twin_bench_on, vending_paint, wall_shop};
 use super::stations::platform_furniture::platform_shop;
+use super::stations::night_shell::LitDecks;
 use super::stations::platform_lift::{ISLAND_LIFT, island_lift, lift_shaft, platform_lift};
 use super::stations::lean_wall::{LEAN_DEPTH, LeanWall, lean_wall};
 use super::stations::loop_rail::{loop_rail as chained_rail, railed_loop};
@@ -337,6 +338,8 @@ pub struct Station {
     /// What lights the people on the platforms at night.
     pub fittings: Fittings,
     lamps: Vec<[f64; 4]>,
+    /// 밤에도 등이 비추는 승강장.
+    pub(super) decks: LitDecks,
     /// Where the player's train calls.
     edge: Edge,
     /// What the doors keep from the ears of those on the platforms.
@@ -648,6 +651,10 @@ impl Station {
         for caller in std::mem::take(&mut core.callers) {
             core.batch.append(caller.batch.finish());
         }
+        let mut decks = {
+            let open = (st.outside || stop == "P144-1") && !super::world::lighting::enclosed(c, st);
+            LitDecks::new(&core.batch, open, st.d, &core.aprons.borrow(), [core.a, core.z], core.floor)
+        };
         // The platforms of the lines beside this one, the same from either.
         if !part {
             for (c, st) in partners(c, &st.stop.name) {
@@ -663,6 +670,7 @@ impl Station {
                     core.batch.append(model);
                 }
                 core.labels.keep(&other.labels);
+                decks.join(other.decks);
             }
         }
         let own_hall = |hall: Arc<concourse::Hall>| match &shared {
@@ -723,6 +731,7 @@ impl Station {
             upstairs,
             fittings: Fittings::new(&lamps, station_floor),
             lamps,
+            decks,
             model: batch.finish(),
             slide_a,
             slide_b: Sliding::leaves(slide_b),

@@ -190,6 +190,8 @@ pub struct Draw {
     pub layers: u32,
     pub range: Option<Range>,
     pub visible: bool,
+    /// 역의 등이 비추는 안과, 밤하늘이 비추는 겉. 없으면 모두 모형을 따른다. `stations::night_shell`이 적는다.
+    pub night: Option<Arc<NightParts>>,
 }
 impl Draw {
     pub fn new(shape: impl Into<Shape>, material: Mat) -> Self {
@@ -213,6 +215,7 @@ impl Draw {
             layers: 1,
             range: None,
             visible: true,
+            night: None,
         }
     }
     /// An instanced draw with its culling sphere.
@@ -359,6 +362,17 @@ pub struct ModelId(pub u64);
 pub struct Part {
     pub indices: [u32; 2],
     pub instances: [u32; 2],
+}
+
+/// 밤에 다른 빛을 받는 두 무리. 합치면 그리기 전체다.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NightParts {
+    /// 역의 등이 비추는 것.
+    pub inside: Vec<Part>,
+    /// 밤하늘이 비추는 것.
+    pub outside: Vec<Part>,
+    /// 눈이 이보다 높을 때만 나눈다. 비치는 지붕은 밑에서도 같은 면이 보인다.
+    pub above: f64,
 }
 
 pub trait SceneSink {

@@ -1,8 +1,10 @@
 //! 장면 묶음(`docs/metal-parity/scn-format.md`)을 읽고 변경분을 쌓아 둔다.
 use glam::{DMat4, DVec3, DVec4};
+use seoul_port::model::NightParts;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// 렌더러는 형식의 모든 항목을 받되 쓰지 않는 항목은 무시한다.
 #[derive(Deserialize, Clone, Debug)]
@@ -347,6 +349,9 @@ pub struct Draw {
     /// 겉면이 역의 등을 받는 몫. `SHADES`면 안팎을 나누지 않는다.
     #[serde(default)]
     pub shade: u8,
+    /// `sheltered`인 역에서 등을 받는 안과 `open`을 받는 겉. 열차의 `outside`와 달리 색인과 인스턴스가 이미 그 차례다.
+    #[serde(skip)]
+    pub night: Option<Arc<NightParts>>,
 }
 /// `shade`의 끝. 한 칸이 눈에 띄지 않을 만큼 잘다.
 pub const SHADES: u8 = 64;
