@@ -204,8 +204,14 @@ impl RoadTile {
             halts: median_stop::halts(roads, cell),
         };
         let mut walls = underpass::Walls::default();
+        // 지하차도의 지붕 옆에 흙 비탈을 놓을 수 없는 자리. 보도 옆의 비탈과 같다.
+        let taken = |x: f64, z: f64| {
+            let (y, roof) = (land.ground(x, z), clearance(x, z, 0., 0., 0.));
+            let rails = y < roof && y + 1.3 > roof - TRAINS;
+            rails || streets.contains(x, z, 0.1) || land.on_track(x, z, 1., 1., 0.) || land.water(x, z) || at_entrance(x, z, 0.05) || road_bank::stood(x, z)
+        };
         for id in roads.corrected(cell) {
-            walls.add(grade, id, &|x, z| land.ground(x, z));
+            walls.add(grade, id, &|x, z| land.ground(x, z), &taken, &mut tile.banks);
             tile.segment(id, stops.get(&id).map_or(&[], Vec::as_slice));
         }
         std::mem::take(&mut tile.banks).place(&tile.street);
@@ -247,6 +253,8 @@ struct Builder<'a> {
     /// 이 칸에 닿는 중앙 정류장.
     halts: Vec<Halt>,
 }
+/// `Clearance`의 지붕에서 레일까지.
+const TRAINS: f64 = 6.7;
 /// 눕힌 끝을 이웃의 도로면보다 이만큼 낮게 놓아 두 면이 다투지 않게 한다.
 const LAID: f64 = 0.004;
 /// From the top of a narrow road down to the grass at its edge. More than this
@@ -552,11 +560,10 @@ impl Builder<'_> {
             }
         }
         // 길가의 기둥, 난간, 가로등은 열차의 자리에 서지 않는다. 레일보다 한참 낮은 고가 밑의 길과, 지붕보다
-        // 높은 길은 여기에 들지 않는다. `ROOF`는 `Clearance`의 지붕에서 레일까지이고, `height`는 세우는 것의 높이다.
+        // 높은 길은 여기에 들지 않는다. `height`는 세우는 것의 높이다.
         let on_rails = |p: Vector3, size: f64, height: f64| {
-            const ROOF: f64 = 6.7;
             let roof = floor(p.x, p.z, size, size, 0.);
-            p.y < roof && p.y + height > roof - ROOF
+            p.y < roof && p.y + height > roof - TRAINS
         };
         // 신호등은 정지선이 아니라 횡단보도가 있는 토막이 맡는다.
         let sites: Vec<Option<Arc<SignalSite>>> = meeting

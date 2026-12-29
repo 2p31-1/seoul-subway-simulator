@@ -2477,6 +2477,15 @@ fn station_access_exits() {
     street_walks(None, Some(&["Kh", "K9", "K9X"]));
 }
 
+/// 자료에는 있지만 모형을 짓지 못하는 출구와 그 까닭. 여기에 없는 출구를 건너뛰면 실패로 친다.
+const UNBUILT: [(&str, &str, &str); 5] = [
+    ("두정", "1", "지도의 자리가 구내 선로에서 0.93 m다. 다리 높이의 바닥이 있어야 할 것으로 본다(추정)"),
+    ("성균관대", "1", "지도의 자리가 구내 선로에서 1.41 m다. 다리 높이의 바닥이 있어야 할 것으로 본다(추정)"),
+    ("구리", "3", "지도의 자리가 구내 선로에서 0.35 m다"),
+    ("초월", "2", "지도의 자리가 구내 선로에서 1.85 m다"),
+    ("한양대", "1", "까닭을 가리지 못했다. 구내 선로는 가까이 없고, 같은 역의 이름 없는 문은 걷는다"),
+];
+
 fn street_walks(wanted: Option<&str>, routes: Option<&[&str]>) {
     static LAND: OnceLock<Arc<LandData>> = OnceLock::new();
     for_lines(routes, |db, net, key, dir, failed| {
@@ -2489,6 +2498,7 @@ fn street_walks(wanted: Option<&str>, routes: Option<&[&str]>) {
             _ => ("당산", &["5", "6", "7", "8", "9", "10", "11", "12", "13"]),
         };
         let mut attempted = BTreeMap::new();
+        let mut skipped = vec![];
         for (i, st) in c.stations.iter().enumerate() {
             if routes.is_some() && st.stop.name != station {
                 continue;
@@ -2513,7 +2523,12 @@ fn street_walks(wanted: Option<&str>, routes: Option<&[&str]>) {
                 let name = if e.exit.is_empty() { e.node } else { e.exit };
                 // 선로 위나 벼랑이라 모형을 만들지 않는 출구다.
                 if entrance_levels(&*land, e).is_none() {
-                    println!("{key} {dir} {} 출구 {name} 짓지 않음", st.stop.name);
+                    let known = UNBUILT.iter().find(|(at, exit, _)| *at == st.stop.name && *exit == name);
+                    println!("{key} {dir} {} 출구 {name} 짓지 않음: {}", st.stop.name, known.map_or("까닭이 적히지 않음", |k| k.2));
+                    skipped.push(format!("{} {name}", st.stop.name));
+                    if known.is_none() {
+                        failed.push(format!("{key} {dir} {} 출구 {name} 짓지 않아 걷지 못함", st.stop.name));
+                    }
                     continue;
                 }
                 let mut settle = |world: &mut RailWorld, stage: &mut Stage| {
@@ -2676,6 +2691,7 @@ fn street_walks(wanted: Option<&str>, routes: Option<&[&str]>) {
                 say("나오기", left);
             }
         }
+        println!("{key} {dir} 짓지 않아 건너뛴 출구 {}곳: {}", skipped.len(), skipped.join(", "));
         if routes.is_some() {
             let tested = attempted.values().flatten().flatten().count();
             let stuck = attempted.values().flatten().filter(|v| **v == Some(false)).count();

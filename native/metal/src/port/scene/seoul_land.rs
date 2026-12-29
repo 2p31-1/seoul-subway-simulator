@@ -2926,6 +2926,8 @@ impl Land for SeoulLand {
             && !super::props::placing::taken(x, z, js::min(width * 0.25, 1.5))
             && self.surface.streams.planting_clear(x, z, 0.3 * width)
             && planting_clear(|x, z| self.water(x, z), &self.roads, &self.data.yards, x, z, width)
+            // 지하차도의 얕은 지붕 위와 하늘이 열린 길.
+            && (WEB_LOOK || super::underpass::rooted(&self.bores, self.surface.ground(x, z), x, z, width))
     }
     fn rail_pier_clear(&self, x: f64, z: f64, radius: f64, ignore_paths: bool) -> bool {
         // 지하차도로 적혀 있어도 고가 밑에서 땅 위에 놓인 길에는 기둥을 세우지 않는다(신대방역 밑의 대림로).

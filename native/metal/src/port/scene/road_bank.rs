@@ -106,6 +106,24 @@ impl Banks {
             part.vertices.push(Vertex::at([u, p.y, v], [u / SIZE + 0.5, 0.5 - v / SIZE]).with_normal([normal.x, normal.y, normal.z]));
         }
     }
+    /// 땅의 그물이 비어 있는 자리를 땅과 같은 겉면으로 메운다. 네 점은 둘레를 따라 이어진다.
+    pub fn lay(&mut self, [a, b, c, d]: [Vector3; 4]) {
+        for [p, q, r] in [[a, b, c], [a, c, d]] {
+            let up = (q.z - p.z) * (r.x - p.x) - (q.x - p.x) * (r.z - p.z);
+            if js::abs(up) > 1e-3 {
+                self.triangle(if up > 0. { [p, q, r] } else { [p, r, q] }, false);
+            }
+        }
+    }
+    /// 놓인 세모의 모든 꼭짓점.
+    #[cfg(test)]
+    pub fn points(&self) -> Vec<Vector3> {
+        let own = |(cell, part): (&Cell, &Geometry)| {
+            let [x, z] = [cell.0, cell.1].map(|k| (f64::from(k) + 0.5) * SIZE);
+            part.vertices.iter().map(|v| v.p()).map(|p| v3(p.x + x, p.y, p.z + z)).collect::<Vec<_>>()
+        };
+        self.parts.iter().flat_map(own).collect()
+    }
     /// `low`에서 `high`까지 비탈을 놓는다.
     pub fn add(&mut self, side: &Brink, low: f64, high: f64) {
         let n = js::max(1., js::ceil((high - low) / STEP));
@@ -195,6 +213,21 @@ mod tests {
             let [a, c, _, p] = face(sign, row(0.), row(4.));
             let (u, v) = (*c.clone().sub(a), *p.clone().sub(a));
             assert!(u.z * v.x - u.x * v.z > 0., "{sign}");
+        }
+    }
+
+    #[test]
+    fn laid_ground_looks_up() {
+        let [a, b, c, d] = [v3(0., 1., 0.), v3(2., 1., 0.), v3(2., 1.2, 2.), v3(0., 1.2, 2.)];
+        for quad in [[a, b, c, d], [d, c, b, a]] {
+            let mut banks = Banks::default();
+            banks.lay(quad);
+            let part = banks.parts.values().next().unwrap();
+            assert_eq!(part.indices.len(), 6);
+            for t in part.vertices.chunks(3) {
+                let [p, q, r] = [0, 1, 2].map(|k| t[k].p());
+                assert!((q.z - p.z) * (r.x - p.x) - (q.x - p.x) * (r.z - p.z) > 0.);
+            }
         }
     }
 
