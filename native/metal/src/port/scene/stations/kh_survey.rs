@@ -131,7 +131,7 @@ pub fn foot_label(leaf: &Batch, st: &Platform, door: f64, mid: f64, px: f64, s: 
         });
         leaf.kit.sign(id, &Arc::new(map), 0.92);
     }
-    leaf.face(key, mid, px + s * 0.017, f + 0.32, 0.76, 0.19, s * js::PI / 2., 0xffffff, 0.);
+    leaf.face(key, mid, px + s * (0.017 + leaf.print_gap(mid)), f + 0.32, 0.76, 0.19, s * js::PI / 2., 0xffffff, 0.);
 }
 
 /// The college under the name: Gonjiam (674, 7408, 34119, 19773, 46491),

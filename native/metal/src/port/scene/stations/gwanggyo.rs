@@ -107,7 +107,7 @@ pub fn name_panel(b: &Batch, d: f64, x: f64, s: f64, f: f64) -> bool {
     });
     let y = f + 1.01 + HIGH / 2.;
     b.box_(Mat::STEEL, d, x - s * 0.112, y, 0.012, HIGH + 0.04, WIDE + 0.04, 0xc3c7c8);
-    b.face(key, d, x - s * 0.122, y, WIDE, HIGH, -s * HALF, WHITE, 0.);
+    b.face(key, d, x - s * (0.122 + b.print_gap(d)), y, WIDE, HIGH, -s * HALF, WHITE, 0.);
     true
 }
 

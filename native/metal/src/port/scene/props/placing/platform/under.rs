@@ -786,7 +786,7 @@ pub(super) fn plate(b: &Batch, d: f64, x: f64, s: f64, f: f64, color: u32) {
     let key = if color == PINK { Mat::LIGHT } else { Mat::PAINT };
     b.box_(key, d, out, y, 0.36, 0.36, 0.03, color);
     for o in [-1., 1.] {
-        b.face(sign, d + o * 0.018, out, y, 0.33, 0.33, if o < 0. { 0. } else { js::PI }, 0xffffff, 0.);
+        b.face(sign, d + o * (0.018 + b.print_gap(d)), out, y, 0.33, 0.33, if o < 0. { 0. } else { js::PI }, 0xffffff, 0.);
     }
 }
 /// White handset over the letters.

@@ -84,5 +84,5 @@ pub fn wall_maps(b: &Batch, t: f64, face: f64, s: f64, f: f64) {
     }
     b.own_sign(key);
     b.box_(Mat::RUBBER, t, face + s * 0.03, f + 1.62, 0.06, H + 0.06, W + 0.06, 0x25292e);
-    b.face(key, t, face + s * 0.066, f + 1.62, W, H, s * HALF, WHITE, 0.);
+    b.face(key, t, face + s * (0.066 + b.print_gap(t)), f + 1.62, W, H, s * HALF, WHITE, 0.);
 }

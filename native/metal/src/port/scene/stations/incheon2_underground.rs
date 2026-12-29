@@ -347,7 +347,7 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
             let u = depth(t);
             let h = f + PLATE;
             b.box_(Mat::PAINT, at(t), x(u) + s * 0.035, h, 0.07, 0.69, 1.2, 0xe0692a);
-            b.face(labels.name_for(!near), at(t), x(u) + s * 0.074, h, 1.17, 0.66, yaw, WHITE, 0.);
+            b.face(labels.name_for(!near), at(t), x(u) + s * (0.074 + b.print_gap(at(t))), h, 1.17, 0.66, yaw, WHITE, 0.);
             for k in [-1., 1.] {
                 for h in [-1., 1.] {
                     b.box_(Mat::STEEL, at(t + k * 0.42), x(u) + s * 0.08, f + PLATE + h * 0.33, 0.03, 0.06, 0.04, 0xc7c8c6);
@@ -367,7 +367,7 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
         }
         for t in if plan.posts.is_none() { [-19.2, 20.9] } else { [-17.6, 21.7] } {
             b.box_(Mat::RUBBER, at(t), x(AISLE) + s * 0.05, f + 1.62, 0.1, 1.32, 2.7, CHARCOAL);
-            b.face(labels.map, at(t), x(AISLE) + s * 0.103, f + 1.52, 2.6, 0.65, yaw, WHITE, 0.);
+            b.face(labels.map, at(t), x(AISLE) + s * (0.103 + b.print_gap(at(t))), f + 1.52, 2.6, 0.65, yaw, WHITE, 0.);
             b.box_(Mat::STRIP, at(t), x(AISLE) + s * 0.1, f + 2.18, 0.012, 0.12, 2.6, 0xd9e6e8);
         }
         // The purifier stands where a bench does elsewhere, and the bench begins

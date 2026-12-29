@@ -571,6 +571,10 @@ impl Batch {
         let p = self.frame(d);
         grid_gap_at(js::max(js::abs(p.x), js::abs(p.z)))
     }
+    /// 판에서 몇 mm만 띄운 글자 면에 더할 `grid_gap`. 웹의 모습은 그대로 둔다.
+    pub fn print_gap(&self, d: f64) -> f64 {
+        if crate::material::WEB_LOOK { 0. } else { self.grid_gap(d) }
+    }
     /// Face mounted on an object at `d`, raised along its own normal by `out`.
     /// Offsetting `d` instead sinks the face into its board on the inside of
     /// a curve.

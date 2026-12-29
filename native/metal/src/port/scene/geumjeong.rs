@@ -691,7 +691,7 @@ fn communication(b: &Batch, labels: &Signs, d: f64, x: f64, s: f64, f: f64) {
         if let Some(sos) = labels.geumjeong_sos {
             b.face(
                 sos,
-                d + k * 0.037,
+                d + k * (0.037 + b.print_gap(d)),
                 side,
                 3.845,
                 0.484,

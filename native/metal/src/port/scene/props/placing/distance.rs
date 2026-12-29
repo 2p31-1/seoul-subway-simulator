@@ -129,7 +129,7 @@ pub(crate) fn distance_post(b: &Batch, sign: Mat, d: f64, x: f64, [w, h]: [f64; 
     let top = LOW_PLATE + h / 2.;
     b.pole(Mat::STEEL, d, x, (foot + top) / 2., POST, top - foot, 0xacafb2);
     b.box_(Mat::BASE, d - 0.030, x, LOW_PLATE, w + 0.01, h + 0.01, 0.010, 0x666d72);
-    b.face(sign, d - 0.037, x, LOW_PLATE, w, h, 0., 0xffffff, 0.);
+    b.face(sign, d - 0.037 - b.print_gap(d), x, LOW_PLATE, w, h, 0., 0xffffff, 0.);
 }
 
 #[cfg(test)]

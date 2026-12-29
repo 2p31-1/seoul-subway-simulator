@@ -1473,7 +1473,7 @@ fn tunnel(b: &Batch, a: f64, z: f64, tube: bool) {
             let key = plate(&b.kit, &format!("km{}", js::string(km)), &js::to_fixed(km / 10., 1), false);
             b.own_sign(key);
             b.box_(Mat::PAINT, d, x, 1.83, 0.38, 0.22, 0.045, 0x433f39);
-            b.face(key, d - 0.026, x, 1.83, 0.35, 0.185, 0., WHITE, 0.);
+            b.face(key, d - 0.026 - b.print_gap(d), x, 1.83, 0.35, 0.185, 0., WHITE, 0.);
         },
         0.,
     );

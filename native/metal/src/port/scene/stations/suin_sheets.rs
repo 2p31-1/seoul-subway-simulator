@@ -70,7 +70,7 @@ pub fn panel(stop: &Stop) -> Panel {
 /// One sheet at `d`, `y` on a wall at `x` that faces the way of `o`.
 fn sheet(b: &Batch, st: &Platform, labels: &Signs, d: f64, x: f64, y: f64, o: f64) {
     b.box_(Mat::STEEL, d, x + o * 0.015, y, 0.03, HIGH + 0.03, WIDE + 0.03, 0xc9ccce);
-    b.face(labels.name_for(o == st.side), d, x + o * 0.036, y, WIDE, HIGH, o * HALF, 0xffffff, 0.);
+    b.face(labels.name_for(o == st.side), d, x + o * (0.036 + b.print_gap(d)), y, WIDE, HIGH, o * HALF, 0xffffff, 0.);
 }
 
 /// In every third window of Eocheon, above the sliding panes. `suin.rs` parts

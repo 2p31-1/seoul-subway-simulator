@@ -393,7 +393,7 @@ pub fn platform(b: &Batch, id: &str, [centre, x]: [f64; 2], s: f64, f: f64) {
     let d = centre + 35.6;
     b.box_(Mat::PAINT, d, x + s * 0.03, f + 1.68, 0.06, 1.42, 2.9, tint(0xb9bbb9, 1.3));
     b.box_(Mat::PAINT, d, x + s * 0.045, f + 2.16, 0.07, 0.05, 2.9, tint(0xb5202c, 1.3));
-    b.face(sheets, d, x + s * 0.066, f + 1.54, 2.8, 1.05, s * HALF, WHITE, 0.);
+    b.face(sheets, d, x + s * (0.066 + b.print_gap(d)), f + 1.54, 2.8, 1.05, s * HALF, WHITE, 0.);
     if id == "D11" {
         // Steel doors under one end of it.
         b.box_(Mat::STEEL, d + 0.8, x + s * 0.02, f + 0.58, 0.04, 0.66, 1.2, 0xb4b9bb);

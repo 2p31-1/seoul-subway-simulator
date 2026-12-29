@@ -137,7 +137,7 @@ pub(super) fn walls(line: &str, stop: &str) -> &'static [(Thing, f64, Way)] {
 fn rescue(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
     let front = print(b, "under-rescue", 840., 688., doors);
     b.box_(Mat::STEEL, d, x + s * 0.07, f + 0.97, 0.14, 1.74, 2.12, 0xa9adae);
-    b.face(front, d, x + s * 0.144, f + 0.97, 2.1, 1.72, s * js::PI / 2., 0xffffff, 0.);
+    b.face(front, d, x + s * (0.144 + b.print_gap(d)), f + 0.97, 2.1, 1.72, s * js::PI / 2., 0xffffff, 0.);
     let tape: u32 = 0xc8323a;
     for o in [-1., 1.] {
         b.face(Mat::PAINT, d + o * 1.05, x + s * 0.45, f + 0.028, 0.58, 0.1, 0., tape, -js::PI / 2.);

@@ -292,7 +292,7 @@ fn platform(b: &Batch, hall: &Layout, l: f64, r: f64, h: f64, numbers: &[f64], l
             b.pole(Mat::STEEL, d, a, h + 1.51, 0.063, 3., 0x606872);
             b.box_(Mat::PAINT, d, a, h + 3., 3.2, 0.554, 0.139, NAVY);
             for k in [-1., 1.] {
-                b.face(sign, d - k * 0.071, a, h + 3., 3.14, 0.512, if k == 1. { 0. } else { PI }, NO_TINT, 0.);
+                b.face(sign, d - k * (0.071 + b.print_gap(d)), a, h + 3., 3.14, 0.512, if k == 1. { 0. } else { PI }, NO_TINT, 0.);
             }
         }
     }
@@ -520,21 +520,21 @@ fn shuttle_platform(b: &Batch, hall: &Layout, [l, r]: [f64; 2], h: f64, number: 
         b.box_(Mat::STEEL, d, post + side * 1.5, low + 2.66, 3., 0.07, 0.09, 0xc4c7c8);
         b.box_(Mat::PAINT, d, post + side * 1.6, low + 2.98, 3.2, 0.554, 0.139, NAVY);
         for k in [-1., 1.] {
-            b.face(sign, d - k * 0.071, post + side * 1.6, low + 2.98, 3.14, 0.512, if k == 1. { 0. } else { PI }, NO_TINT, 0.);
+            b.face(sign, d - k * (0.071 + b.print_gap(d)), post + side * 1.6, low + 2.98, 3.14, 0.512, if k == 1. { 0. } else { PI }, NO_TINT, 0.);
         }
     }
     for j in (-4..=4).map(f64::from) {
         let d = center + j * 36.;
         let post = wall + side * 0.083;
         b.box_(Mat::STEEL, d, post, low + 1.99, 0.135, 0.876, 2.48, 0x545965);
-        b.face(labels.name_for((side < 0.) != up), d, post + side * 0.071, low + 1.99, 2.4, 0.8, side * HALF, NO_TINT, 0.);
+        b.face(labels.name_for((side < 0.) != up), d, post + side * (0.071 + b.print_gap(d)), low + 1.99, 2.4, 0.8, side * HALF, NO_TINT, 0.);
         let map = j % 2. == 0.;
         let w = if map { 2.2 } else { 1.42 };
         b.box_(Mat::PAINT, d + 14., post, low + 1.72, 0.14, 1.45, w + 0.08, 0x555859);
         b.face(
             if map { labels.map } else { labels.ads[(js::abs(j) % 4.) as usize] },
             d + 14.,
-            post + side * 0.073,
+            post + side * (0.073 + b.print_gap(d + 14.)),
             low + 1.72,
             w,
             1.34,

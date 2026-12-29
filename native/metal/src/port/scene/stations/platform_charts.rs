@@ -183,7 +183,7 @@ pub fn wall_chart(b: &Batch, charts: &Charts, d: f64, x: f64, s: f64, f: f64, wi
     let tilt = js::atan((high - low) / h);
     let q = x + s * (low + high) / 2.;
     b.box_r(Mat::STEEL, d, q + s * 0.035, y, 0.07, h + 0.07, w + 0.07, 0xa4a8a9, 0., 0., -s * tilt);
-    b.face(print, d, q + s * 0.074, y, w, h, s * HALF, WHITE, tilt);
+    b.face(print, d, q + s * (0.074 + b.print_gap(d)), y, w, h, s * HALF, WHITE, tilt);
 }
 /// Red box square to the wall and a yellow telephone under it.
 pub fn wall_phone(b: &Batch, charts: &Charts, d: f64, x: f64, s: f64, f: f64, lean: Option<Leaning>) {
@@ -192,7 +192,7 @@ pub fn wall_phone(b: &Batch, charts: &Charts, d: f64, x: f64, s: f64, f: f64, le
     let x = x + s * depth(lean, 1.4);
     b.box_(Mat::PAINT, d, out, y, 0.36, 0.32, 0.09, 0xa81e1b);
     for o in [-1., 1.] {
-        b.face(charts.sos, d + o * 0.047, out, y, 0.34, 0.3, if o < 0. { 0. } else { PI }, WHITE, 0.);
+        b.face(charts.sos, d + o * (0.047 + b.print_gap(d)), out, y, 0.34, 0.3, if o < 0. { 0. } else { PI }, WHITE, 0.);
     }
     b.box_(Mat::STEEL, d, x + s * 0.02, f + 1.4, 0.04, 0.5, 0.3, 0x9da1a2);
     b.box_(Mat::PAINT, d, x + s * 0.08, f + 1.4, 0.1, 0.36, 0.22, 0xe0b81f);

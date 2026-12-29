@@ -256,7 +256,7 @@ fn canopy(b: &Batch, st: &Platform, a: f64, z: f64, m: f64, w: f64, f: f64, labe
                 b.rod(Mat::BASE, b.coord(d, m, f + 2.52), b.coord(d, m + s * w * 0.38, h - 0.055), 0.071, detail.beam.unwrap_or(ICE), 0.131);
                 b.rod(Mat::STEEL, b.coord(d, m, h + 0.14), b.coord(d, m + s * w * 0.49, h - 0.09), 0.072, detail.beam.unwrap_or(METAL), 0.115);
             }
-            b.face(labels.pole, d, m + s * (if round { 0.304 } else { 0.125 }), f + 1.62, 0.36, 0.49, s * HALF, 0xffffff, 0.);
+            b.face(labels.pole, d, m + s * (b.print_gap(d) + if round { 0.304 } else { 0.125 }), f + 1.62, 0.36, 0.49, s * HALF, 0xffffff, 0.);
         }
         if j % 3 == 0 {
             // The board of the other platforms of Line 1 (3542).
@@ -498,7 +498,7 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
             let d = road.centre + v;
             let q = edge + s * 0.36;
             b.box_(Mat::BASE, d, q, f + 2.58, 0.08, 0.57, 0.58, ICE);
-            b.face(key, d, q - s * 0.046, f + 2.58, 0.54, 0.54, -s * HALF, 0xffffff, 0.);
+            b.face(key, d, q - s * (0.046 + b.print_gap(d)), f + 2.58, 0.54, 0.54, -s * HALF, 0xffffff, 0.);
         }
         for j in [-1., 1.] {
             let start = road.centre + j * (half + 4.5);

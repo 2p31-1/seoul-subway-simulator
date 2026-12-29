@@ -116,14 +116,14 @@ pub fn on_bar(b: &Batch, words: Words, d: f64, q: f64, s: f64, y: f64, h: f64, l
     // Shrink both ways, so that letters keep their shape.
     let k = min(1., min(h / high, (l - 0.2) / wide));
     if l > 0.7 {
-        b.face(key, d, q + s * 0.019, y, wide * k, high * k, s * HALF, WHITE, 0.);
+        b.face(key, d, q + s * (0.019 + b.print_gap(d)), y, wide * k, high * k, s * HALF, WHITE, 0.);
     }
 }
 /// Red plate with the word at the end `o` of a pane.
 #[allow(clippy::too_many_arguments)]
 pub fn plate_at(b: &Batch, d: f64, q: f64, s: f64, y: f64, l: f64, o: f64) {
     let key = print(b, "exit band plate", 384., 192., plate);
-    b.face(key, d + o * (l / 2. - 0.19), q + s * 0.021, y, 0.22, 0.11, s * HALF, WHITE, 0.);
+    b.face(key, d + o * (l / 2. - 0.19), q + s * (0.021 + b.print_gap(d)), y, 0.22, 0.11, s * HALF, WHITE, 0.);
 }
 /// The notice over the handle, `y` its middle.
 pub fn notice_at(b: &Batch, d: f64, q: f64, s: f64, y: f64, l: f64, o: f64) {

@@ -199,7 +199,7 @@ pub fn exit_lamp(b: &Batch, d: f64, x: f64, y: f64, top: f64) {
         b.box_(Mat::STEEL, d, x + o, (y + 0.12 + top) / 2., 0.014, js::max(0.02, top - y - 0.12), 0.014, 0x8e8f8c);
     }
     for (o, yaw) in [(-1., 0.), (1., js::PI)] {
-        b.face(crate::material::mat("exit-lamp"), d + o * 0.037, x, y, 0.4, 0.22, yaw, 0xffffff, 0.);
+        b.face(crate::material::mat("exit-lamp"), d + o * (0.037 + b.print_gap(d)), x, y, 0.4, 0.22, yaw, 0xffffff, 0.);
     }
 }
 

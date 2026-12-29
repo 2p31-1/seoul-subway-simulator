@@ -821,7 +821,7 @@ pub fn arch_front(
     }
     let Some(band) = band else { return };
     b.box_(Mat::PAINT, d, face + s * 0.06, head + 0.68, 0.12, 0.9, 7.2, 0xb9bebf);
-    b.face(band, d, face + s * 0.125, head + 0.68, 7.06, 0.82, s * HALF, WHITE, 0.);
+    b.face(band, d, face + s * (0.125 + b.print_gap(d)), head + 0.68, 7.06, 0.82, s * HALF, WHITE, 0.);
 }
 /// Bowed front of pale panels with a raised middle, Jinwi (#24953, #19096):
 /// glazing in three rows and an open bay with a green glass shaft at the
@@ -887,7 +887,7 @@ pub fn bowed_front(b: &Batch, d: f64, x: f64, s: f64, half: f64, hall: &Hall, ax
     }
     let Some(band) = band else { return };
     b.box_(Mat::PAINT, d, q + s * 0.1, low + h * 0.35, 0.16, 1.02, 8.2, 0xb9bebf);
-    b.face(band, d, q + s * 0.185, low + h * 0.35, 8.06, 0.94, s * HALF, WHITE, 0.);
+    b.face(band, d, q + s * (0.185 + b.print_gap(d)), low + h * 0.35, 8.06, 0.94, s * HALF, WHITE, 0.);
 }
 /// Dark roof before Dongducheon (#18960): flat over the doors at one end, it
 /// climbs along the front to a peak above the eaves at the other. `k` points
@@ -958,7 +958,7 @@ pub fn swept_roof(b: &Batch, d: f64, x: f64, s: f64, k: f64, half: f64, hall: &H
     let Some(band) = band else { return };
     let e = d + k * 0.72 * half;
     b.box_(Mat::PAINT, e, axis(e) + x + s * (deep + 0.09), 1.7 + thick / 2., 0.14, 0.78, 6.4, 0xb9bebf);
-    b.face(band, e, axis(e) + x + s * (deep + 0.165), 1.7 + thick / 2., 6.3, 0.735, s * HALF, WHITE, 0.);
+    b.face(band, e, axis(e) + x + s * (deep + 0.165 + b.print_gap(e)), 1.7 + thick / 2., 6.3, 0.735, s * HALF, WHITE, 0.);
 }
 /// Glazed bay standing out from the hall over the square, Juan (#19391,
 /// #25136): rounded ends, a tiled skirt with a salmon edge, a dark slit in the

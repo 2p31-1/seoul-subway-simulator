@@ -1549,7 +1549,7 @@ impl Room<'_> {
         let &Self { b, f, st, labels, .. } = self;
         b.box_(Mat::STEEL, d, x + s * 0.025, f + 1.62, 0.05, 1.26, 0.94, 0xb4b8ba);
         let plate = if s == -st.side { labels.pole } else { labels.far_pole };
-        b.face(plate, d, x + s * 0.056, f + 1.62, 0.88, 1.2, s * HALF, WHITE, 0.);
+        b.face(plate, d, x + s * (0.056 + b.print_gap(d)), f + 1.62, 0.88, 1.2, s * HALF, WHITE, 0.);
     }
 
     fn fittings(&self, at: At, width: f64) {
@@ -1919,7 +1919,7 @@ impl Room<'_> {
                 }
             }
             b.box_(Mat::PAINT, d, x + s * 0.09, h, 0.07, 0.74, 1.42, 0x55472d);
-            b.face(labels.name_for(s < 0.), d, x + s * 0.13, h, 1.34, 0.66, s * HALF, WHITE, 0.);
+            b.face(labels.name_for(s < 0.), d, x + s * (0.13 + b.print_gap(d)), h, 1.34, 0.66, s * HALF, WHITE, 0.);
         }
         if width < 3. {
             return;
@@ -2493,8 +2493,9 @@ impl Room<'_> {
                 }
             }
         };
-        b.face(front, d - 0.069, x, level, w, h, 0., WHITE, 0.);
-        b.face(back, d + 0.069, x, level, w, h, PI, WHITE, 0.);
+        let out = 0.069 + b.print_gap(d);
+        b.face(front, d - out, x, level, w, h, 0., WHITE, 0.);
+        b.face(back, d + out, x, level, w, h, PI, WHITE, 0.);
         for o in [-1., 1.] {
             b.box_(Mat::RUBBER, d, x + o * w * 0.36, (lid + level + h / 2.) / 2., 0.045, lid - level - h / 2. + 0.05, 0.045, 0x26282b);
         }

@@ -202,7 +202,7 @@ fn ad_frame(b: &Batch, d: f64, x: f64, s: f64, f: f64, w: f64, print: Option<Mat
     b.box_(Mat::STEEL, d, x + s * 0.075, y, 0.13, h + 0.1, w + 0.1, 0xaeb3b3);
     b.box_(Mat::STRIP, d, x + s * 0.143, y, 0.008, h, w, if print.is_none() { 0xe3e8e8 } else { 0xf3f5f4 });
     if let Some(print) = print {
-        b.face(print, d, x + s * 0.149, y, js::min(w, h) - 0.04, h - 0.04, s * HALF, WHITE, 0.);
+        b.face(print, d, x + s * (0.149 + b.print_gap(d)), y, js::min(w, h) - 0.04, h - 0.04, s * HALF, WHITE, 0.);
     }
 }
 
@@ -228,6 +228,8 @@ pub fn station_doors(
     let line = line as u32;
     let x = edge + s * 0.18;
     let top = f + 2.27;
+    // 글자 면을 유리와 띠에서 더 띄울 값. 한 줄의 문이 모두 같게 양 끝 가운데 큰 쪽을 쓴다.
+    let proud = js::max(b.print_gap(a), b.print_gap(z));
     let kh = b.course.line.code == "Kh";
     let kk = b.course.line.code == "Kk";
     let st = c.nearest((a + z) / 2.);
@@ -801,7 +803,7 @@ pub fn station_doors(
                     b.box_(Mat::PAINT, d, pane, f + 1.02, 0.034, 0.018, 0.52, 0xeccfce);
                 }
             } else if panes.is_none() && !labels.korail && j == 0. && l > 0.7 && !sillim {
-                b.face(labels.operator, d, pane + s * 0.021, f + 1.31, 0.407, 0.11, s * HALF, WHITE, 0.);
+                b.face(labels.operator, d, pane + s * (0.021 + proud), f + 1.31, 0.407, 0.11, s * HALF, WHITE, 0.);
             }
         }
     };
@@ -961,7 +963,7 @@ pub fn station_doors(
                     leaf.box_(Mat::PAINT, mid, px, f + 1.1, 0.033, 0.085, span - 0.106, 0x3c4f57);
                 }
                 if panes.is_none_or(|p| p.pill) {
-                    leaf.face(caution, mid, px + s * 0.018, f + 1.38, 0.62, 0.155, s * HALF, WHITE, 0.);
+                    leaf.face(caution, mid, px + s * (0.018 + proud), f + 1.38, 0.62, 0.155, s * HALF, WHITE, 0.);
                 }
                 let left = o * s * b.layout_sign(d) < 0.;
                 if let (Some(color), Some(rush)) = (panes.and_then(|p| p.strip), labels.rush) {
@@ -972,16 +974,16 @@ pub fn station_doors(
                         leaf.box_(Mat::PAINT, mid, px, f + 1.1, 0.033, 0.085, span - 0.106, color);
                     }
                     if left {
-                        leaf.face(rush, mid, px + s * 0.0185, f + 1.1, 0.7, 0.07, s * HALF, WHITE, 0.);
+                        leaf.face(rush, mid, px + s * (0.0185 + proud), f + 1.1, 0.7, 0.07, s * HALF, WHITE, 0.);
                     }
                 }
                 if let Some(slide) = labels.slide {
-                    leaf.face(slide[usize::from(!left)], d + o * 0.2, px + s * 0.018, f + 0.93, 0.11, 0.11, s * HALF, WHITE, 0.);
+                    leaf.face(slide[usize::from(!left)], d + o * 0.2, px + s * (0.018 + proud), f + 0.93, 0.11, 0.11, s * HALF, WHITE, 0.);
                 }
                 // Lines 5 and 6, the first doors of Line 7 and the Byeollae extension repeat it at the
                 // foot of the glass (#18798, #18526).
                 if panes.is_some_and(|p| p.foot) || byeollae {
-                    leaf.face(caution, mid, px + s * 0.018, f + 0.31, 0.62, 0.155, s * HALF, WHITE, 0.);
+                    leaf.face(caution, mid, px + s * (0.018 + proud), f + 0.31, 0.62, 0.155, s * HALF, WHITE, 0.);
                 }
             } else if refit {
                 leaf.box_(Mat::PAINT, mid, px, f + 1.036, 0.033, 0.085, span - 0.106, 0x9c4543);
@@ -1038,13 +1040,13 @@ pub fn station_doors(
                 // The name of the operator in blue on each leaf, without a ground
                 // (#4829, #4827, #2200, #274, #785, #20628, #2059).
                 if let Some(word) = labels.glass_word {
-                    leaf.face(word, d + o * 0.36, px + s * 0.019, f + if red { 1.2 } else { 0.86 }, 0.36, 0.1, s * HALF, WHITE, 0.);
+                    leaf.face(word, d + o * 0.36, px + s * (0.019 + proud), f + if red { 1.2 } else { 0.86 }, 0.36, 0.1, s * HALF, WHITE, 0.);
                 }
                 // Dark band with the gap warning at the foot, on the airport railway
                 // (#39347, #36893, #36555, #40372, #6411).
                 if let Some(caution) = labels.caution.filter(|_| c.line.code == "Ke") {
                     leaf.box_(Mat::PAINT, mid, px, f + 0.27, 0.034, 0.15, span - 0.106, 0x3a3f42);
-                    leaf.face(caution, mid, px + s * 0.019, f + 0.27, 0.56, 0.14, s * HALF, WHITE, 0.);
+                    leaf.face(caution, mid, px + s * (0.019 + proud), f + 0.27, 0.56, 0.14, s * HALF, WHITE, 0.);
                 }
                 // Yellow gap warning along the foot of each EverLine leaf.
                 if kk {
@@ -1097,7 +1099,7 @@ pub fn station_doors(
         // Name strips belong on the passenger side of the door head. Keep
         // the rail side clear for the maintenance covers and pilot lights.
         if let Some(map) = labels.head_map.filter(|_| uline && i % 4 == 1) {
-            b.face(map, d, x + s * 0.132, top + 0.35, 3.4, 0.5, s * HALF, WHITE, 0.);
+            b.face(map, d, x + s * (0.132 + proud), top + 0.35, 3.4, 0.5, s * HALF, WHITE, 0.);
         }
         // Lines 7 and 8 name every door (7245, 4205, 555, 4204, 837, 301).
         let each = !WEB_LOOK && matches!(&*c.line.code, "K7" | "K8");
@@ -1106,7 +1108,7 @@ pub fn station_doors(
                 // The red lamp under the display (5466, 5636, 6959).
                 b.box_(Mat::LIGHT, d, x + s * 0.136, top + 0.1, 0.02, 0.035, 0.3, 0xb3202a);
             }
-            b.face(header, d, x + s * if flush.is_some() { 0.134 } else { 0.132 }, top + 0.33, if sillim { 3.33 } else { 2.22 }, 0.37, s * HALF, WHITE, 0.);
+            b.face(header, d, x + s * (proud + if flush.is_some() { 0.134 } else { 0.132 }), top + 0.33, if sillim { 3.33 } else { 2.22 }, 0.37, s * HALF, WHITE, 0.);
         }
         // A pair of screens set into the head of the later phases, one door in
         // four: photos 33257, 31168, 33792 and 33773. The spacing is estimated.
@@ -3420,7 +3422,7 @@ fn glass_well(b: &Batch, d: f64, x: f64, f: f64, labels: &Signs, roof: f64, out:
         b.box_(Mat::STEEL, d - s * 7.15, x + o, (roof + f + 2.39) / 2., 0.047, roof - f - 2.39, 0.044, 0x34383c);
     }
     b.box_(Mat::RUBBER, d - s * 7.15, x, f + 2.39, 2.35, 0.57, 0.19, 0x141e26);
-    b.face(labels.exit, d - s * (7.25 + b.grid_gap(d)), x, f + 2.39, 2.28, 0.535, if s > 0. { 0. } else { PI }, WHITE, 0.);
+    b.face(labels.exit, d - s * (7.25 + b.print_gap(d)), x, f + 2.39, 2.28, 0.535, if s > 0. { 0. } else { PI }, WHITE, 0.);
     if !WEB_LOOK {
         super::stations::ku_survey::exit_lamp(b, d - s * 7.15, x - out * 1.56, f, roof);
     }
@@ -3506,7 +3508,7 @@ pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, h
             );
         }
         b.box_(Mat::RUBBER, d - way * 7.15, x, f + 2.39, 2.35, 0.57, 0.19, 0x141e26);
-        b.face(labels.exit, d - way * (7.25 + b.grid_gap(d)), x, f + 2.39, 2.28, 0.535, if way > 0. { 0. } else { PI }, WHITE, 0.);
+        b.face(labels.exit, d - way * (7.25 + b.print_gap(d)), x, f + 2.39, 2.28, 0.535, if way > 0. { 0. } else { PI }, WHITE, 0.);
         if !screen {
             b.box_(Mat::STEEL, d + way * 7., x, f + 0.54, 2.24, 1.08, 0.116, 0xb5bbbd);
         }

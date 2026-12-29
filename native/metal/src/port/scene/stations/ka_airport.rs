@@ -48,7 +48,7 @@ fn train(p: &Pen, [x, y]: [f64; 2], r: f64) {
 fn cross_plate(b: &Batch, key: Mat, [d, x, y]: [f64; 3], [wide, high]: [f64; 2], back: u32) {
     b.box_(Mat::PAINT, d, x, y, wide + 0.03, high + 0.03, 0.07, back);
     for o in [-1., 1.] {
-        b.face(key, d + o * 0.041, x, y, wide, high, if o > 0. { PI } else { 0. }, WHITE, 0.);
+        b.face(key, d + o * (0.041 + b.print_gap(d)), x, y, wide, high, if o > 0. { PI } else { 0. }, WHITE, 0.);
     }
 }
 /// The black dice with the number of a platform (6801, 7976, 24756, 44808).
@@ -150,7 +150,7 @@ pub fn yeongjong_post(s: &Shed, m: f64, d: f64, i: f64) {
         b.box_(Mat::STEEL, at, m, f + 0.12 + k * 0.13, 0.32, 0.03, LONG + 0.1, 0x4a4e51);
     }
     for o in [-1., 1.] {
-        b.face(key, at, m + o * 0.156, f + 1.47, LONG, HIGH, o * HALF, WHITE, 0.);
+        b.face(key, at, m + o * (0.156 + b.print_gap(at)), f + 1.47, LONG, HIGH, o * HALF, WHITE, 0.);
     }
     super::arex_city_sites::basket(b, at + LONG / 2. + 0.4, m, f);
 }
@@ -375,7 +375,7 @@ fn lit_stand(b: &Batch, d: f64, x: f64, f: f64) {
     });
     b.box_(Mat::PAINT, d, x, f + 1.02, 1.36, 2.04, 0.34, 0x24282d);
     for o in [-1., 1.] {
-        b.face(key, d + o * 0.176, x, f + 1.12, 1.26, 1.5, if o > 0. { PI } else { 0. }, WHITE, 0.);
+        b.face(key, d + o * (0.176 + b.print_gap(d)), x, f + 1.12, 1.26, 1.5, if o > 0. { PI } else { 0. }, WHITE, 0.);
     }
 }
 

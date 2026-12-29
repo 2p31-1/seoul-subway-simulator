@@ -416,7 +416,7 @@ pub fn passing_rails(b: &Batch, edge: f64, s: f64, a: f64, z: f64, f: f64, marke
         }
         if marked && i % 8. == 3. {
             b.box_(Mat::STEEL, d, x + s * 0.045, f + 0.66, 0.02, 0.64, 0.86, 0xb8bbb9);
-            b.face(mat("caution-plate"), d, x + s * 0.058, f + 0.66, 0.84, 0.62, s * HALF, WHITE, 0.);
+            b.face(mat("caution-plate"), d, x + s * (0.058 + b.print_gap(d)), f + 0.66, 0.84, 0.62, s * HALF, WHITE, 0.);
         }
     }
 }

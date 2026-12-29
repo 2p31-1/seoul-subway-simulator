@@ -95,7 +95,7 @@ pub fn islands(
             for t in [-58.8, -8.4, 8.4, 58.8] {
                 let q = mid + s * 0.6;
                 b.box_(Mat::RUBBER, at(t), q, f + c, 0.12, h + 0.08, w + 0.08, style.plaque.back.unwrap_or(0x2a2c2f));
-                b.face(labels.name_inside(far, inward), at(t), q + s * 0.066, f + c, w, h, s * HALF, WHITE, 0.);
+                b.face(labels.name_inside(far, inward), at(t), q + s * (0.066 + b.print_gap(at(t))), f + c, w, h, s * HALF, WHITE, 0.);
             }
             for t in [-12.6, 12.6] {
                 b.face(labels.map, at(t), mid + s * 0.034, f + 1.5, 2.4, 0.6, s * HALF, WHITE, 0.);

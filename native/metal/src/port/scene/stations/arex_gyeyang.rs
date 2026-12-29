@@ -297,7 +297,7 @@ pub fn gyeyang_roof(s: &Shed) {
                 }
                 b.face(Mat::SHADOW, d, m, f + 0.03, 3.4, 3.4, 0., 0xffffff, -HALF);
                 b.box_(Mat::BASE, d, m - k * (radius + 0.012), f + 1.66, 0.03, 0.78, 0.6, 0x4a3f57);
-                b.face(labels.pole, d, m - k * (radius + 0.03), f + 1.66, 0.56, 0.75, -k * HALF, WHITE, 0.);
+                b.face(labels.pole, d, m - k * (radius + 0.03 + b.print_gap(d)), f + 1.66, 0.56, 0.75, -k * HALF, WHITE, 0.);
             }
             if i % 2. == 0. {
                 stools(b, d + step / 2., wall - k * 0.55, f, 6., 0x926044);

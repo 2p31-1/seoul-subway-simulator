@@ -4165,10 +4165,10 @@ impl Core {
         b.box_(Mat::RUBBER, d, x, f + 0.05, w + 0.01, 0.1, l + 0.01, 0x23272b);
         let label = mat("locker");
         for o in [-1., 1.] {
-            b.face(label, d + o * (l / 2. + 0.006), x, f + 1.3, 0.38, 1.235, if o < 0. { 0. } else { PI }, WHITE, 0.);
+            b.face(label, d + o * (l / 2. + 0.006 + b.print_gap(d)), x, f + 1.3, 0.38, 1.235, if o < 0. { 0. } else { PI }, WHITE, 0.);
         }
         if s != 0. {
-            b.face(label, d, x + s * (w / 2. + 0.006), f + 1.3, 0.38, 1.235, s * HALF, WHITE, 0.);
+            b.face(label, d, x + s * (w / 2. + 0.006 + b.print_gap(d)), f + 1.3, 0.38, 1.235, s * HALF, WHITE, 0.);
         }
     }
     /// Lines 7 and 8 have a glazed case beside one blue end panel. The
@@ -4185,7 +4185,7 @@ impl Core {
         let at = d - 0.62;
         b.box_(Mat::PAINT, at, q, f + 1.04, 0.62, 2.08, 0.26, 0x1c4f9c);
         for o in [-1., 1.] {
-            b.plate(mat("locker"), at, q, f + 1.3, 0.38, 1.235, if o < 0. { 0. } else { PI }, 0.136, WHITE);
+            b.plate(mat("locker"), at, q, f + 1.3, 0.38, 1.235, if o < 0. { 0. } else { PI }, 0.136 + b.print_gap(at), WHITE);
         }
         let mid = d + 0.17;
         b.box_(Mat::STEEL, mid, q, f + 0.96, 0.52, 1.86, 1.3, 0xb9bdbd);
@@ -4591,7 +4591,7 @@ impl Core {
         let [drop, shift] = bent.unwrap_or([0., 0.]);
         let (x, h) = (x + turn * shift, top - 0.7 - drop);
         b.box_(Mat::RUBBER, d - 0.48, x, h, board + 0.29, 0.56, 0.14, 0x22252a);
-        b.plate(self.labels.exit, d - 0.48, x, h, board + 0.19, 0.51, 0., 0.076 + b.grid_gap(d), WHITE);
+        b.plate(self.labels.exit, d - 0.48, x, h, board + 0.19, 0.51, 0., 0.076 + b.print_gap(d), WHITE);
         // The lamp would be inside the leaning wall.
         if !WEB_LOOK && bent.is_none() && self.c.line.code.starts_with('K') && !self.outdoor {
             exit_lamp(b, d - 0.48, x - turn * (board / 2. + 0.44), top - 0.6, top);
@@ -5299,7 +5299,7 @@ impl Core {
                         Some([left, right]) => [right, left],
                         None => [key; 2],
                     };
-                    let out = 0.076 + b.grid_gap(d);
+                    let out = 0.076 + b.print_gap(d);
                     b.plate(guide.unwrap_or(front), d, x, h, width - 0.097, 0.494, 0., out, WHITE);
                     b.plate(back, d, x, h, width - 0.097, 0.494, PI, out, WHITE);
                     for off in [-0.76, 0.76] {
