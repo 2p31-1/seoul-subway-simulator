@@ -3,7 +3,7 @@
 use super::rig::{Motion, Part};
 use super::{Car, ktx, sancheon, srt};
 use crate::geom::Matrix4;
-use crate::model::{Model, Shape};
+use crate::model::{CoachVertex, Model, Shape};
 use crate::train::collector::{angles, raised};
 use crate::train::intercity::{CarModel, IntercityKind, intercity_cars};
 use std::sync::Arc;
@@ -52,13 +52,15 @@ pub fn far(model: &Model, kind: IntercityKind, wire: f64) -> Option<Model> {
         _ => false,
     };
     let first = (0..cars.len()).find(|&i| powered(i))?;
-    let shape = match kind {
+    let mut shape = match kind {
         Ktx => Arc::new(ktx::far::power_body(true, wire)),
         Sancheon => sancheon::power_at(&sancheon::LOOK, Some(wire)).body,
         Srt => sancheon::power_at(&srt::LOOK, Some(wire)).body,
         Eum | Cheongryong => Arc::new(cars[first].model.build_at(Some(wire))),
         _ => return None,
     };
+    // `make_intercity`처럼 겉으로 적는다. 그러지 않으면 밤에 이 차만 실내의 빛을 받는다.
+    Arc::make_mut(&mut shape).vertices.iter_mut().for_each(CoachVertex::expose);
     let mut fitted = model.clone();
     for i in (first..cars.len()).filter(|&i| powered(i)) {
         // 첫 그리기는 차체다. 뒤집은 차체는 방향을 바꾼 마디 아래에 있다.

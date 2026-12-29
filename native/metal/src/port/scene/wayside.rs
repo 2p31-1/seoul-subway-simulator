@@ -286,6 +286,7 @@ pub fn has_axis(c: &Course, d: f64, x: f64, near: f64) -> bool {
         || open_roads(c, d).into_iter().flatten().any(|[x, _]| here(x))
         || calling_road(c, d).is_some_and(here)
         || yard_links(c, d).into_iter().flatten().any(here)
+        || crossovers(c, d).into_iter().flatten().any(here)
         || crate::seoul::map::balgok_cross(c, d).is_some_and(here)
         || gyeongwon_extra(c, d).into_iter().any(here)
         || susaek_rails(c, d).into_iter().any(here)

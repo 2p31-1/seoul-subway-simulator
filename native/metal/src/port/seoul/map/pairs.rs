@@ -99,7 +99,7 @@ pub fn loops(c: &Course, d: f64) -> [Option<f64>; 2] {
 }
 /// 그 두 중심선이 끝나는 데까지의 거리. 중심선이 없는 곳에서는 0이다.
 pub fn loop_room(c: &Course, d: f64) -> [f64; 2] {
-    let roads = &c.memo.peek(|| Loops::of(c)).0[c.nearest(d).index];
+    let roads = &c.shape.peek(|| Loops::of(c)).0[c.nearest(d).index];
     [0, 1].map(|side| roads[side].as_ref().map_or(0., |road| road.room(d)))
 }
 /// 옆 선로의 중심선이 반대쪽 본선에 합쳐지는 역(의정부의 북쪽, 천안의 남쪽)이 있다. 배치는 옆 선로를 제 쪽 본선에 붙이므로,
