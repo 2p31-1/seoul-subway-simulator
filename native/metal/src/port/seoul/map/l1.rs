@@ -27,7 +27,7 @@ use crate::seoul::rail_map::{GYEONGBU_ENDS, beside_line_one, road_points};
 use crate::seoul::service::Run;
 use crate::seoul::trunk::{REFUGE, TAPER, beside_view};
 use crate::seoul::daebang_profile::{NORTH, SOUTH, UNDERPASS_LEVEL};
-use crate::warp::{Warp, own_share};
+use crate::warp::own_share;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -2076,51 +2076,91 @@ fn refuge(c: &Course, d: f64, up: bool) -> Option<f64> {
 ///
 /// 표의 분기점은 중심선의 것보다 승강장에서 멀다. 그 차이를 땅에 놓을 때 옮기면, 두 선로가 0.5~1.7 m 떨어진 목에서 본선의 안쪽
 /// 레일이 대피선을 따라가 궤간이 1.23 m까지 좁아졌다(온양온천, 신창). 배치에서 두 선로의 레일이 이미 엇갈려 있어 옮기는 폭을
-/// 바꾸어서는 풀리지 않는다. 그래서 승강장을 나와서는 땅에 놓이던 자리를 그대로 배치로 삼는다. 대피선이 땅에서 놓이는 자리는
-/// 전과 같고, 옮길 것이 없으므로 레일, 텅레일, 크로싱, 가드레일, 침목, 체결구가 모두 제 모양대로 놓인다.
+/// 바꾸어서는 풀리지 않는다. 그래서 목에서는 땅에 놓을 자리를 그대로 배치로 삼는다. 옮길 것이 없으므로 레일, 텅레일, 크로싱,
+/// 가드레일, 침목, 체결구가 모두 제 모양대로 놓인다. 승강장 옆의 배치는 역 모형의 것 그대로다.
 fn settled(c: &Course, d: f64) -> Option<[Pair; 2]> {
-    /// 승강장 끝에서 이만큼 가는 동안 역 모형의 배치에서 옮겨 간다. 추정. 거기까지는 두 선로가 멀어 레일이 좁아지지 않는다.
-    const LEAVE: f64 = 60.;
-    /// 줄기의 표본마다 옮길 거리. 첫 표본의 번호부터다.
-    struct Settled(usize, Vec<Pair>);
     if crate::material::WEB_LOOK || c.line.code != "K1S" || !reference(c) {
         return None;
     }
     let st = c.nearest(d);
     loops_of(st)?;
-    let make = || {
-        let first = c.stations.iter().position(|s| loops_of(s).is_some()).unwrap_or(0);
-        let from = (c.stations[first.saturating_sub(1)].d + MARGIN) / STEP;
-        let from = js::max(0., js::floor(from)) as usize;
-        Settled(from, (from..c.samples()).map(|i| loop_shifts(c, i as f64 * STEP - MARGIN)).collect())
-    };
-    let Settled(from, rows) = c.memo.peek(make);
-    let at = (d + MARGIN) / STEP - *from as f64;
-    let row = |i: f64| rows.get(i as usize).copied().unwrap_or_default();
-    let (p, q) = (row(js::floor(at)), row(js::floor(at) + 1.));
-    let own = [0, 1].map(|side| mix(p[side], q[side], at - js::floor(at)));
-    let w = smoothstep(0., LEAVE, js::abs(d - st.d) - platform_reach(c, st, d - st.d));
-    Some([own.map(|x| x * w), own.map(|x| x * (1. - w))])
+    let Settled { from, by, to } = c.memo.peek(|| Settled::of(c));
+    let to = read_rows(to, *from, d);
+    let beside = js::abs(d - st.d) <= platform_reach(c, st, d - st.d);
+    let by = if beside { [0.; 2] } else { read_rows(by, *from, d) };
+    Some([by, [to[0] - by[0], to[1] - by[1]]])
 }
-/// 표본 `d`에서 표의 두 대피선이 땅에 놓이는 자리까지의 거리. 상행 쪽은 상행이 옮겨 가는 거리를 뺀 것이다.
-fn loop_shifts(c: &Course, d: f64) -> Pair {
-    let (Some(_), Some(down), Some(up)) = (loops_of(c.nearest(d)), refuge(c, d, false), refuge(c, d, true)) else { return [0.; 2] };
+/// 줄기의 표본 `from`부터 적은 값을 거리 `d`에서 읽는다. 적지 않은 곳은 0이다.
+fn read_rows(rows: &[Pair], from: usize, d: f64) -> Pair {
+    let at = (d + MARGIN) / STEP - from as f64;
+    if at < 0. {
+        return [0.; 2];
+    }
+    let i = at as usize;
+    let [p, q] = [i, i + 1].map(|i| rows.get(i).copied().unwrap_or_default());
+    [0, 1].map(|side| mix(p[side], q[side], at - i as f64))
+}
+/// 표본마다 두 대피선의 배치를 표에서 옮길 거리와, 땅에 놓을 자리까지의 거리. 저마다 그쪽 본선에서 잰다.
+struct Settled {
+    from: usize,
+    by: Vec<Pair>,
+    to: Vec<Pair>,
+}
+impl Settled {
+    fn of(c: &Course) -> Self {
+        /// 두 선로가 이보다 가까우면 레일이 겹친다. 거기서부터는 배치가 땅의 자리다. 레일 두 가닥의 폭 1.74 m에 여유를 둔 값이다.
+        const NECK: f64 = 2.;
+        /// 목이 멀어도 이만큼 가는 동안에는 다 옮긴다. 추정.
+        const LONG: f64 = 120.;
+        let first = c.stations.iter().position(|s| loops_of(s).is_some()).unwrap_or(0);
+        let from = js::max(0., js::floor((c.stations[first.saturating_sub(1)].d + MARGIN) / STEP)) as usize;
+        let at = |i: usize| (from + i) as f64 * STEP - MARGIN;
+        let places: Vec<[Pair; 2]> = (from..c.samples()).map(|i| loop_places(c, i as f64 * STEP - MARGIN)).collect();
+        let ground: Vec<Pair> = places.iter().map(|p| p.map(|[_, to]| to)).collect();
+        let to: Vec<Pair> = places.iter().map(|p| p.map(|[x, to]| to - x)).collect();
+        let mut by = to.clone();
+        for st in c.stations.iter().filter(|s| loops_of(s).is_some()) {
+            for (way, road) in [(-1., 0), (-1., 1), (1., 0), (1., 1)] {
+                let reach = platform_reach(c, st, way);
+                let near = |u: &f64| js::abs(read_rows(&ground, from, st.d + way * (reach + u))[road]) >= NECK;
+                let long = js::through(STEP, LONG, STEP).take_while(near).last().unwrap_or(STEP);
+                // 승강장 끝에서 배치가 땅의 자리에서 벗어난 거리와 기울기를 이어받아 목에서 0으로 끝나는 3차 곡선. 정한 거리에 풀면
+                // 신창 앞에서 배치의 반지름이 94 m까지 줄었다.
+                let off = |u: f64| -read_rows(&to, from, st.d + way * (reach + u))[road];
+                let (start, slope) = (off(0.), (off(0.) - off(-STEP)) / STEP * long);
+                let left = |t: f64| start * (1. + t * t * (2. * t - 3.)) + slope * t * (1. - t) * (1. - t);
+                for (i, by) in by.iter_mut().enumerate() {
+                    let away = (at(i) - st.d) * way - reach;
+                    if away > 0. && away < long {
+                        by[road] += left(away / long);
+                    }
+                }
+            }
+        }
+        Self { from, by, to }
+    }
+}
+/// `d`에서 두 대피선(하행 쪽, 상행 쪽)의 `[표의 자리, 땅에 놓을 자리]`. 저마다 그쪽 본선에서 잰다.
+fn loop_places(c: &Course, d: f64) -> [Pair; 2] {
+    /// 중심선이 분기점 바로 앞에서 끝나는 곳(배방)에서는 이만큼 앞에서부터 표의 자리로 돌아온다.
+    const ENDS: f64 = 60.;
+    let st = c.nearest(d);
+    let (Some(_), Some(down), Some(up)) = (loops_of(st), refuge(c, d, false), refuge(c, d, true)) else { return [[0.; 2]; 2] };
     let gap = gap_at(c, d);
     let laid = [-down, gap + up];
     // `shifts`의 상행과 같은 값이다.
     let up = Some(on_centre(c, d, LOCAL_UP, gap) - gap).filter(|by| js::abs(*by) < 8.).unwrap_or(0.);
-    let own = super::pairs::loops(c, d);
+    let (own, room) = (super::pairs::loops(c, d), super::pairs::loop_room(c, d));
     let mains = [[0.; 2], [gap, up]];
     let other = [[gap, gap + up], [0.; 2]];
-    let by = |side: usize| match own[side] {
-        Some(own) => super::pairs::aside_early(laid[side], mains[side], Some(super::pairs::clear(own, laid[side], other[side]))),
-        None => mains[side][1] * (1. - smoothstep(0.5, 2.5, js::abs(laid[side] - mains[side][0]))),
-    };
-    let beside = [0, 1].into_iter().filter(|side| js::abs(laid[*side] - mains[*side][0]) > 0.5).map(|side| [laid[side], laid[side] + by(side)]);
-    let mut roads: Vec<Pair> = std::iter::once([0.; 2]).chain(beside).chain((gap > 0.5).then_some([gap, gap + up])).collect();
-    let ground = Warp::new(&mut roads);
-    let by = |x: f64| ground.onto(x) - x;
-    [by(laid[0]), by(laid[1]) - by(gap)]
+    let beside = js::abs(d - st.d) <= platform_reach(c, st, d - st.d);
+    [0, 1].map(|side| {
+        let [main, with] = mains[side];
+        let own = own[side].map(|own| super::pairs::clear(own, laid[side], other[side]));
+        let by = super::pairs::aside_rounded(laid[side], mains[side], own) - with;
+        let x = laid[side] - main;
+        [x, x + if beside { by } else { by * smoothstep(0., ENDS, room[side]) }]
+    })
 }
 /// 표에 적힌 그대로의 두 대피선(하행 쪽, 상행 쪽)을 기준 선형에서 잰 좌우 거리. 장면의 대피선은 승강장 둘레에서
 /// 이 자리를 몇 m 벗어나지만, 지도의 그 선로를 대신한다.
