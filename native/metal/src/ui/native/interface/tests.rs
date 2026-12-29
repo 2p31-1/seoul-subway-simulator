@@ -1830,19 +1830,8 @@ fn long_names_leave_the_figures_of_the_pause() {
     }
 }
 
-/// Pictures of the lever over a plain scene: LEVER_OUTPUT=<folder>. The name
-/// tells the window, the size and the place in percent, and the hand.
-#[test]
-#[ignore = "그림"]
-fn pictures_of_the_lever() {
-    use crate::touch::trip::{Journey, Mode, Phase as Stage, Scene, Timing, Trip, View as Seen};
-    let folder = PathBuf::from(std::env::var_os("LEVER_OUTPUT").expect("LEVER_OUTPUT"));
-    let all: serde_json::Value = serde_json::from_str(include_str!("../../touch/gestures.json")).unwrap();
-    let journey: Journey = serde_json::from_value(all["journey"].clone()).unwrap();
-    let mut trip: Trip = serde_json::from_value(all["trip"].clone()).unwrap();
-    let mut scene: Scene = serde_json::from_value(all["show"].clone()).unwrap();
-    (trip.phase, trip.notch, scene.view) = (Stage::Driving, -5, Seen::Cab);
-    let save = |ui: &mut Interface, view: Option<&View>, name: String| {
+fn plain_scene(folder: PathBuf) -> impl Fn(&mut Interface, Option<&View>, String) {
+    move |ui: &mut Interface, view: Option<&View>, name: String| {
         let (w, h) = (ui.surface.width, ui.surface.height);
         // The whole picture anew, as the host puts it together.
         ui.painter.reset();
@@ -1867,7 +1856,21 @@ fn pictures_of_the_lever() {
         let mut png = png::Encoder::new(file, w as u32, h as u32);
         png.set_color(png::ColorType::Rgb);
         png.write_header().unwrap().write_image_data(&rgb).unwrap();
-    };
+    }
+}
+
+/// Pictures of the lever over a plain scene: LEVER_OUTPUT=<folder>. The name
+/// tells the window, the size and the place in percent, and the hand.
+#[test]
+#[ignore = "그림"]
+fn pictures_of_the_lever() {
+    use crate::touch::trip::{Journey, Mode, Phase as Stage, Scene, Timing, Trip, View as Seen};
+    let save = plain_scene(PathBuf::from(std::env::var_os("LEVER_OUTPUT").expect("LEVER_OUTPUT")));
+    let all: serde_json::Value = serde_json::from_str(include_str!("../../touch/gestures.json")).unwrap();
+    let journey: Journey = serde_json::from_value(all["journey"].clone()).unwrap();
+    let mut trip: Trip = serde_json::from_value(all["trip"].clone()).unwrap();
+    let mut scene: Scene = serde_json::from_value(all["show"].clone()).unwrap();
+    (trip.phase, trip.notch, scene.view) = (Stage::Driving, -5, Seen::Cab);
     for (width, height, insets) in [(393., 852., [59., 0., 34., 0.]), (852., 393., [0., 59., 21., 59.]), (320., 568., [20., 0., 0., 0.]), (667., 375., [0.; 4])] {
         for (size, place, lefty) in [(80., 0., false), (100., 0., false), (140., 0., false), (220., 0., false), (140., 1., false), (220., 0., true)] {
             let mut ui = interface();
@@ -2004,4 +2007,71 @@ fn line_three() -> Vec<Place> {
         _ => stations::By::Same,
     };
     names.into_iter().enumerate().map(|(index, name)| Place { index, name: name.into(), code: format!("{}", 309 + index), here: index == 6, by: by(index) }).collect()
+}
+
+/// The radio rang over the last row of the menu at Oksu. Check the very
+/// first layout on opening, rotating each way and closing, for either hand.
+#[test]
+fn the_menu_leaves_the_radio_and_the_lever_clear() {
+    use crate::touch::{Part as Key, Sheet as Panel, trip::{Mode, Phase as Stage, Radio, View as Seen}};
+    let all: serde_json::Value = serde_json::from_str(include_str!("../../touch/gestures.json")).unwrap();
+    let journey: Journey = serde_json::from_value(all["journey"].clone()).unwrap();
+    let mut trip: Trip = serde_json::from_value(all["trip"].clone()).unwrap();
+    let mut scene: Scene = serde_json::from_value(all["show"].clone()).unwrap();
+    let call = "옥수역 무선 감도 점검입니다. 감도 어떻습니까? 이상.";
+    trip.radio = Some(Radio { text: call.into(), driver: false, since: 0., open: true, count: 1, score: None });
+    (trip.mode, trip.phase, scene.view) = (Mode::Drive, Stage::Driving, Seen::Cab);
+    let picture = std::env::var_os("LEVER_OUTPUT").filter(|p| !p.is_empty()).map(|p| plain_scene(PathBuf::from(p)));
+    let toggle = Key::Toggle(Panel::Menu);
+    for (width, height, insets) in [(402., 874., [62., 0., 34., 0.]), (320., 568., [20., 0., 0., 0.])] {
+        for lefty in [false, true] {
+            let mut ui = interface();
+            ui.prefs.radio_captions = true;
+            (ui.prefs.lefty, scene.lefty) = (lefty, lefty);
+            (scene.fullscreen, scene.turns) = (true, lefty);
+            let view = View { journey: &journey, trip: &trip, scene: &scene, layer: None };
+            let portrait = Window { width, height, scale: 2. };
+            ui.resize(portrait, true, insets);
+            ui.trip();
+            let frame = |ui: &mut Interface, open: bool| {
+                ui.frame(ui.now + 16., 43200., Some(&view));
+                let hud = ui.fingers().unwrap();
+                assert_eq!(hud.sheet(), open.then_some(Panel::Menu));
+                let text = |n: &&crate::core::layout::Node<Act>| matches!(&n.content, Content::Text(items) if items.iter().flat_map(|i| &i.chars).collect::<String>().contains(call));
+                let [x, y, w, h] = ui.tree.nodes.iter().rfind(text).expect("관제 자막").area();
+                let tag = format!("{:?} left={lefty} open={open}: {x} {y} {w} {h}", (ui.window.width, ui.window.height));
+                assert!(w > 0. && h > 0. && x >= 0. && y >= 0. && x + w <= ui.window.width && y + h <= ui.window.height, "{tag}");
+                for s in hud.spots().iter().filter(|s| s.sheet || matches!(s.part, Key::Lever | Key::Answer | Key::Handle(_))) {
+                    let a = s.area;
+                    assert!(x + w <= a.x || x >= a.right() || y + h <= a.y || y >= a.bottom(), "{tag} {:?}", s.part);
+                }
+                let can_tap = |part| {
+                    let a = hud.spots().iter().find(|s| s.part == part && s.enabled).unwrap_or_else(|| panic!("{tag} {part:?}")).area;
+                    assert_eq!(hud.at(a.x + a.w / 2., a.y + a.h / 2.).map(|s| s.part), Some(part), "{tag}");
+                };
+                can_tap(Key::Answer);
+                can_tap(toggle);
+                can_tap(Key::Handle(touch::Press::Brake));
+                if open {
+                    for part in [Key::Settings, Key::Help, Key::Fullscreen, Key::HideInstruments] {
+                        can_tap(part);
+                    }
+                }
+                y
+            };
+            ui.frame(ui.now + 16., 43200., Some(&view));
+            let closed = frame(&mut ui, false);
+            ui.small.as_mut().unwrap().hud.tap(toggle, ui.now);
+            assert!(frame(&mut ui, true) > closed);
+            if let Some(save) = &picture {
+                save(&mut ui, Some(&view), format!("menu-61-{width}x{height}-{}", if lefty { "left" } else { "right" }));
+            }
+            ui.resize(Window { width: height, height: width, scale: 2. }, true, [0., insets[0], 0., insets[0]]);
+            frame(&mut ui, true);
+            ui.resize(portrait, true, insets);
+            assert!(frame(&mut ui, true) > closed);
+            ui.small.as_mut().unwrap().hud.tap(toggle, ui.now);
+            assert_eq!(frame(&mut ui, false), closed);
+        }
+    }
 }

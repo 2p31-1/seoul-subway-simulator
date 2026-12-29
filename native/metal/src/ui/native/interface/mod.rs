@@ -856,6 +856,15 @@ impl Interface {
             list.into_iter().map(|n| n.1).collect()
         });
         self.forget_letters();
+        // Subtitles need the menu as it is *now*, even on the first frame
+        // after opening, turning or closing it. Update the touch layout once.
+        let menu = !self.layered && self.open.is_none() && self.screen == Screen::Trip
+            && self.small.as_ref().is_some_and(|s| s.hud.sheet() == Some(touch::Sheet::Menu)
+                || s.hud.spots().iter().any(|p| p.part == touch::Part::Toggle(touch::Sheet::Menu) && p.on == Some(true)));
+        if menu && let Some(v) = view.filter(|v| v.trip.fault.is_none()) && let Some(small) = &mut self.small {
+            small.hud.fit(self.prefs.lever(), self.prefs.pad_size / 100.);
+            small.hud.update(v.journey, v.trip, v.scene, now);
+        }
         self.build(clock, view);
         let bare = view.is_some_and(|v| v.scene.hidden);
         if std::mem::replace(&mut self.bare, bare) != bare
@@ -918,11 +927,13 @@ impl Interface {
         if let Some(small) = &mut self.small {
             match view.filter(|v| self.screen == Screen::Trip && v.trip.fault.is_none()) {
                 Some(v) => {
-                    small.hud.fit(self.prefs.lever(), self.prefs.pad_size / 100.);
-                    if self.layered || self.open.is_some() {
-                        small.hud.halt();
+                    if !menu {
+                        small.hud.fit(self.prefs.lever(), self.prefs.pad_size / 100.);
+                        if self.layered || self.open.is_some() {
+                            small.hud.halt();
+                        }
+                        small.hud.update(v.journey, v.trip, v.scene, now);
                     }
-                    small.hud.update(v.journey, v.trip, v.scene, now);
                     self.requests.extend(std::mem::take(&mut small.hud.commands).into_iter().map(Request::Touch));
                     small.trip = Some(v.trip.clone());
                     small.shown = true;
@@ -1060,6 +1071,13 @@ impl Interface {
             tree.nodes.last().map_or(0., |n| n.area()[1] + n.area()[3])
         });
 
+        // An upright menu can have three or four rows. The last panel is
+        // the sheet itself, after any groups of controls underneath.
+        let menu_bottom = self.small.as_ref()
+            .filter(|s| height >= width && width < 700. && !self.layered && self.open.is_none() && s.hud.sheet() == Some(touch::Sheet::Menu))
+            .and_then(|s| s.hud.spots().iter().rfind(|p| p.part == touch::Part::Panel))
+            .map_or(0., |p| p.area.bottom());
+        let message = message.max(menu_bottom);
         let (lever, pad) = self.thumbs().unzip();
         let mut ui = Ui::new(BLOCK.width(width).height(height), &mut self.hands, scale);
         if self.space.touch {
@@ -1069,7 +1087,17 @@ impl Interface {
         match (&self.screen, view) {
             (Screen::Trip, Some(v)) => {
                 let bare = self.small.is_some();
-                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied(), board: offset(Act::Board), touch: self.space.touch, insets: self.space.insets, message, mute_radio: !self.prefs.radio_captions, sample: self.now < self.sample, talk: self.talk, lever: lever.map(|l| l.area) };
+                // Below the menu the text can reach the lever. Reserve its
+                // column for captions only, without moving the control.
+                let beside = lever.map(|l| {
+                    let mut area = l.area;
+                    if menu_bottom > 0. {
+                        area.h = area.bottom();
+                        area.y = 0.;
+                    }
+                    area
+                });
+                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied(), board: offset(Act::Board), touch: self.space.touch, insets: self.space.insets, message, mute_radio: !self.prefs.radio_captions, sample: self.now < self.sample, talk: self.talk, lever: beside };
                 let (next, list, said) = desk::build(ui, self.window, &show);
                 (ui, center, spoken) = (next, list.filter(|_| show.scroll.is_none()), said);
             }
