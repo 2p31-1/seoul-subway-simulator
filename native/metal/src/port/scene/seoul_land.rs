@@ -1552,6 +1552,13 @@ fn not_in_photos(x: f64, z: f64) -> bool {
 
 /// 측선의 가운데에서 그 전주까지의 거리, 먼저 고를 것부터.
 const SHOULDERS: [f64; 4] = [2.32, -2.32, 2., -2.];
+/// `SHOULDERS`에 넉넉한 틈이 없을 때 `most`까지 촘촘히 찾는 자리. 두 선로 사이가 4.05 m만 되어도 둘을 넉넉히 비우는 자리가 하나는
+/// 든다. 드문드문 보면 틈이 있는데도 좁은 자리로 물러났다(천안).
+fn between_shoulders(most: f64) -> impl Iterator<Item = f64> {
+    const STEP: f64 = 0.05;
+    let steps = if WEB_LOOK { 0. } else { js::round((most - 2.) / STEP) };
+    js::through(1., steps, 1.).flat_map(|k| [2. + k * STEP, -2. - k * STEP])
+}
 /// 다리의 무리마다, 다리들의 양 끝 높이와 본선을 넘는 동안의 높이.
 #[derive(Default)]
 struct BridgeLevels(Mutex<HashMap<usize, Arc<Vec<Option<[f64; 2]>>>>>, Mutex<HashMap<(usize, usize), Option<f64>>>);
@@ -2394,7 +2401,7 @@ impl SeoulLand {
         }
         let masts = self.course.memo.peek(SidingMasts::default);
         let Some(places) = masts.at(&self.data.yards, row, end) else { return false };
-        for room in CLEAR {
+        for (room, close) in [(CLEAR[0], false), (CLEAR[0], true), (CLEAR[1], false)] {
             for &(own, at) in places.iter() {
                 let asked = own == row && at == end;
                 let [x, z, u, v] = self.piece(own).map_or(own, |p| [p.x, p.z, p.u, p.v]);
@@ -2405,7 +2412,9 @@ impl SeoulLand {
                 let long = js::hypot(&[u - x, v - z]);
                 let (nx, nz) = ((v - z) / long, (x - u) / long);
                 let (ex, ez) = if at == 0 { (x, z) } else { (u, v) };
-                if SHOULDERS.iter().any(|q| self.mast_room(ex + nx * q, ez + nz * q, room)) && (asked || wire_fed(own) && self.piece(own).is_some()) {
+                let free = |q: f64| self.mast_room(ex + nx * q, ez + nz * q, room);
+                let open = if close { between_shoulders(SHOULDERS[0]).any(free) } else { SHOULDERS.into_iter().any(free) };
+                if open && (asked || wire_fed(own) && self.piece(own).is_some()) {
                     return asked;
                 }
             }
@@ -2605,7 +2614,9 @@ impl SeoulLand {
             // 끝나는 전차선은 멀리 선 전주의 긴 팔에라도 묶는다. 먼 거리는 추정이다.
             let far = [2.8, -2.8, 3.3, -3.3, 3.8, -3.8, 4.4, -4.4, 5., -5., 5.7, -5.7];
             let far = far.into_iter().filter(|_| last);
-            let at = CLEAR.into_iter().find_map(|room| SHOULDERS.into_iter().chain(far.clone()).find(|q| free(*q, room)));
+            let usual = |room: f64| SHOULDERS.into_iter().chain(far.clone()).find(|q| free(*q, room));
+            let close = || between_shoulders(if last { 5.7 } else { SHOULDERS[0] }).find(|q| free(*q, CLEAR[0]));
+            let at = usual(CLEAR[0]).or_else(close).or_else(|| usual(CLEAR[1]));
             // 선로가 빽빽하면 가까운 빈자리의 두 기둥이 빔을 받치고, 전차선은 거기 매인다. 꼴은 추정이다.
             if at.is_none() && last {
                 let post = |side: f64| CLEAR.into_iter().find_map(|room| js::through(6.4, 16., 0.6).map(|q| side * q).find(|q| free(*q, room)));
@@ -2711,7 +2722,7 @@ impl SeoulLand {
                 block(Mat::CEMENT, 0., side * 2.19, level, v3(0.52, tall, span + 0.04), 0x99968c);
             }
         }
-        let count = if WEB_LOOK { (span / 0.71).ceil() } else { js::max(1., js::round(span / 0.625)) };
+        let count = if WEB_LOOK { (span / 0.71).ceil() } else { siding_forks::ties(span) };
         let lie = |t: f64, q: f64| {
             let ([a, c], [p, r]) = (curve.beside(t, q), curve.way(t));
             (v3(a, mix(y, h, t) + RAIL_TOP, c), v3(p, (h - y) / length, r))
