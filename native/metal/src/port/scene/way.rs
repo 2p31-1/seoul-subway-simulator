@@ -3941,6 +3941,15 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
     };
     b.raised((BESIDE, |c, _, d| open_level(c, d, 2)), || {
         lay(&[2, 3]);
+        // 본선 옆에 따로 놓는 선로의 침목. 본선이나 광명셔틀과 겹칠 만큼 가까운 동안은 그 묶음의 긴 침목에 놓인다.
+        let tied = |axis: &dyn Fn(f64) -> f64, joined: usize| {
+            interval(a, z, 0.625, &mut |d, _| match joining_ties(c, js::max(from, js::min(to, d)), axis(d)) {
+                Some(Some([start, long])) if long != 0. => line_one_sleeper(b, d, start, long, 0.751),
+                Some(None) => {}
+                None if js::abs(axis(d) - roads(d)[joined]) <= 1.3 => {}
+                _ => askew::sleeper(b, a, z, d, axis, 0.751),
+            }, 0.);
+        };
         let calls = calling_road(c, (a + z) / 2.).is_some();
         let calling = |d: f64| calling_road(c, js::max(from, js::min(to, d))).unwrap_or_else(|| roads(d)[3]);
         if calls {
@@ -3950,11 +3959,7 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
                 leaning_rail(b, a, z, q, &calling, false);
             }
             // Next to the points the long sleepers of the main carry it.
-            interval(a, z, 0.625, &mut |d, _| {
-                if js::abs(calling(d) - roads(d)[3]) > 1.3 {
-                    askew::sleeper(b, a, z, d, &calling, 0.751);
-                }
-            }, 0.);
+            tied(&calling, 3);
             let wire = |d: f64| calling_road(c, d).or_else(|| open_roads(c, d).map(|r| r[3][0])).unwrap_or(f64::NAN);
             aerial(b, a, z, &wire);
         }
@@ -3968,11 +3973,7 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
             for q in [-0.751, 0.751] {
                 leaning_rail(b, a, z, q, &axis, false);
             }
-            interval(a, z, 0.625, &mut |d, _| {
-                if js::abs(axis(d) - roads(d)[joined]) > 1.3 {
-                    askew::sleeper(b, a, z, d, &axis, 0.751);
-                }
-            }, 0.);
+            tied(&axis, joined);
             let wire = |d: f64| yard_links(c, d)[which].or_else(|| open_roads(c, d).map(|r| r[joined][0])).unwrap_or(f64::NAN);
             aerial(b, a, z, &wire);
         }
@@ -4020,7 +4021,7 @@ fn trunk_ties(c: &Course, d: f64) -> Vec<(f64, Option<[f64; 2]>)> {
     all.truncate(trunk);
     all
 }
-/// 줄기의 선로와 침목을 나누는 다른 노선의 선로 `x`가 놓을 침목. 바깥의 None은 침목이 겹칠 만큼 가까운 선로가 없는 것이고, 안의 None은
+/// 줄기의 선로와 침목을 나누는 다른 노선의 선로나 영등포 남쪽의 연결 선로와 측선 `x`가 놓을 침목. 바깥의 None은 침목이 겹칠 만큼 가까운 선로가 없는 것이고, 안의 None은
 /// 다른 선로의 긴 침목에 놓이는 것이다.
 fn joining_ties(c: &Course, d: f64, x: f64) -> Option<Option<[f64; 2]>> {
     if !c.line.shared || !c.line.code.starts_with("K1") {
@@ -4049,7 +4050,7 @@ fn joining_roads(c: &Course, d: f64, roads: &[[f64; 2]]) -> Vec<[f64; 2]> {
     let yard = || c.stations.iter().any(|s| s.stop.code == "139" && js::abs(d - s.d) < 475.);
     if near.is_empty() || yard() { vec![] } else { near }
 }
-/// `trunk_ties`와, 그 뒤에 이어 적은 `joining_roads`의 것. 줄기의 선로가 앞서므로 긴 침목은 되도록 줄기가 놓는다. 뒤의 수는 줄기의
+/// `trunk_ties`와, 그 뒤에 이어 적은 영등포 남쪽의 연결 선로와 측선, `joining_roads`의 것. 줄기의 선로가 앞서므로 긴 침목은 되도록 줄기가 놓는다. 뒤의 수는 줄기의
 /// 선로의 수다.
 fn grouped_ties(c: &Course, d: f64) -> (Vec<(f64, Option<[f64; 2]>)>, usize) {
     let (gap, up) = (gap_at(c, d), c.beside(d));
@@ -4068,6 +4069,9 @@ fn grouped_ties(c: &Course, d: f64) -> (Vec<(f64, Option<[f64; 2]>)>, usize) {
     let trunk = roads.len();
     // 지도의 선로를 놓는 광명 앞에서는 `mapped_bearer`가 나눈다.
     if !alone && !deck && c.line.shared && c.line.code.starts_with("K1") && !on_map(c, d) {
+        // 이 선로들은 `beside_pairs`가 본선의 높이에 놓는다.
+        let yard = [calling_road(c, d)].into_iter().chain(yard_links(c, d)).flatten();
+        roads.extend(yard.map(|x| [x, open_level(c, d, 2)]));
         roads.extend(joining_roads(c, d, &roads));
     }
     let mut out: Vec<(f64, Option<[f64; 2]>)> = roads.iter().map(|r| (r[0], None)).collect();

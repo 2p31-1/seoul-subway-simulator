@@ -87,16 +87,20 @@ pub fn level_beside(road: &Road, at: P2, way: P2, y: f64) -> Option<f64> {
 
 /// `own`의 `t`에 놓일 침목이 옆으로 덮는 폭. 옆 선로의 침목과 겹치면 하나가 모두를 받치고, 그 몫을 맡지 않은
 /// 선로에서는 없다. 한쪽에 겹치는 선로가 있으면 물러나고, 맡은 선로는 다른 쪽으로 겹치는 데까지 이어 덮는다.
+/// 다리 위에서도 같다.
 /// `others`는 `around`로 모은 선로다.
 pub fn tie(own: &Road, t: f64, others: &[Road]) -> Option<[f64; 2]> {
-    // 직각 방향이 선로마다 조금씩 달라, 맡은 쪽에서는 이만큼 더 먼 선로까지 덮는다. 측선 자료의 1/8에서
-    // 세어, 아무도 맡지 않는 침목이 5 %에서 0.2 %로 줄어드는 값이다.
+    // 직각 방향이 선로마다 조금씩 달라, 맡은 쪽에서는 이만큼 더 먼 선로까지 본다. 측선 자료의 1/8에서
+    // 세어, 아무도 맡지 않는 침목이 5 %에서 0.2 %로 줄어드는 값이다. 그 선로가 제 쪽에서 재어 물러날 때만 덮는다.
+    // 보지 않고 덮으면 물러나지 않은 선로의 침목이 긴 침목에 통째로 겹친다.
     const SPARE: f64 = 0.2;
+    // 두 선로의 침목은 0.3 m까지 앞뒤로 어긋나, 물러나는지를 이만큼 넉넉히 본다.
+    const SLACK: f64 = 0.02;
     let (at, way) = (own.curve.at(t), own.curve.way(t));
     let y = mix(own.rise[0], own.rise[1], t);
-    let beside: Vec<(Beside, Row)> = others
+    let beside: Vec<(Beside, &Road)> = others
         .iter()
-        .filter_map(|road| Some((road.beside(at, way)?, road.row)))
+        .filter_map(|road| Some((road.beside(at, way)?, road)))
         .filter(|(p, _)| js::abs(p.y - y) < LEVEL)
         .collect();
     let over = || beside.iter().filter(|(p, _)| js::abs(p.off) < 2. * TIE);
@@ -104,17 +108,20 @@ pub fn tie(own: &Road, t: f64, others: &[Road]) -> Option<[f64; 2]> {
     let sum = over().fold(way, |s, (p, _)| [s[0] + p.way[0], s[1] + p.way[1]]);
     let hand = if sum[0] < 0. || sum[0] == 0. && sum[1] < 0. { -1. } else { 1. };
     // 같은 자리에 겹친 선로는 토막의 값으로 가린다.
-    if over().any(|(p, row)| p.off * hand > 1e-6 || js::abs(p.off) <= 1e-6 && *row < own.row) {
+    if over().any(|(p, road)| p.off * hand > 1e-6 || js::abs(p.off) <= 1e-6 && road.row < own.row) {
         return None;
     }
-    let mut far = 0.;
-    loop {
-        let reach = beside.iter().map(|(p, _)| -p.off * hand).filter(|q| *q < far + 2. * TIE + SPARE);
-        let next = js::max_of(reach);
-        if next <= far {
+    let mut outer: Vec<&(Beside, &Road)> = beside.iter().filter(|(p, _)| p.off * hand < 0.).collect();
+    js::sort_by(&mut outer, |(p, _), (q, _)| js::abs(p.off) - js::abs(q.off));
+    let (mut far, mut last) = (0., own);
+    for (p, road) in outer {
+        let q = js::abs(p.off);
+        let foot = [at[0] + way[1] * p.off, at[1] - way[0] * p.off];
+        let yields = || last.beside(foot, p.way).is_some_and(|back| js::abs(back.off) < 2. * TIE + SLACK);
+        if q >= far + 2. * TIE + SPARE || q >= far + 2. * TIE && !yields() {
             break;
         }
-        far = next;
+        (far, last) = (q, *road);
     }
     Some(if hand > 0. { [-far - TIE, TIE] } else { [-TIE, far + TIE] })
 }
@@ -431,6 +438,15 @@ mod tests {
         let kept: Vec<_> = ties[..3].iter().flatten().collect();
         assert!(kept.len() == 1 && js::abs(kept[0][1] - kept[0][0] - 4. - 2. * TIE) < 1e-9, "{ties:?}");
         assert_eq!(ties[3], Some([-TIE, TIE]));
+    }
+    /// 침목이 겹치지 않을 만큼 떨어진 옆 선로는 제 침목을 놓으므로, 긴 침목이 그리로 뻗지 않는다.
+    #[test]
+    fn a_long_tie_stops_before_a_road_with_its_own() {
+        let rows = [[10., 50., 28., 50.], [10., 52.55, 28., 52.55]];
+        let straight = |row: Row| Road { row, curve: Curve::new([[row[0], row[1]], [row[2], row[3]]], [out(row, 0), out(row, 1)]), rise: [3.; 2] };
+        for (own, other) in [(rows[0], rows[1]), (rows[1], rows[0])] {
+            assert_eq!(tie(&straight(own), 0.5, &[straight(other)]), Some([-TIE, TIE]));
+        }
     }
     /// 높이가 다르거나 엇갈려 건너는 선로와는 침목을 나누지 않는다.
     #[test]

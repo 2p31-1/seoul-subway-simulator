@@ -54,6 +54,50 @@ fn no_bank_stands_alone_north_of_suwon() {
     assert!(long >= 3, "여주역 앞의 비탈 {long}칸");
 }
 
+/// 짧은 다리 위의 측선 가운데 두 선로가 갈라지는 곳: 노선과 그 한가운데.
+const DECKS: [(&str, &str, [f64; 2]); 4] = [
+    ("K1", "가능", [5811., -20385.]),
+    ("K1", "의정부", [5991., -19406.]),
+    ("K1S", "천안", [15015., 83281.]),
+    ("K1S", "아산", [11267., 85946.]),
+];
+/// 거기서도 가까운 두 선로는 긴 침목 하나에 놓인다. 다리의 칸이 옆 선로를 보지 않아 온전한 침목이 2.4 m까지 겹쳤다.
+#[test]
+fn side_tracks_on_short_bridges_share_their_ties() {
+    let kit: Arc<Surfaces> = Surfaces::open();
+    let mut bad = vec![];
+    for (key, name, [x, z]) in DECKS {
+        let (c, land) = land(key, 1.);
+        let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+        let cells: Vec<_> = (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b))).collect();
+        let decks = cells.iter().flat_map(|cell| land.siding_bridges(*cell)).filter(|t| ((t.x + t.u) / 2. - x).hypot((t.z + t.v) / 2. - z) < 45.).count();
+        assert!(decks > 1, "{name}: 다리의 칸 {decks}");
+        let mut ties = vec![];
+        for cell in cells {
+            let b = Batch::new(&c, &kit, "");
+            land.sidetracks(&b, cell);
+            ties.extend(placed(&b.finish(), Mat::SLEEPER).into_iter().filter(|m| (m[3][0] - x).hypot(m[3][2] - z) < 45. && long(m[0]) > 2.));
+        }
+        println!("{name}: 다리의 칸 {decks}, 침목 {}개", ties.len());
+        assert!(ties.len() > 60, "{name}: {}", ties.len());
+        for (n, p) in ties.iter().enumerate() {
+            let half = long(p[0]) / 2.;
+            let across = p[0].map(|v| v / (2. * half));
+            for q in &ties[n + 1..] {
+                let off: [f64; 3] = std::array::from_fn(|k| q[3][k] - p[3][k]);
+                let same = (across[0] * q[0][0] + across[2] * q[0][2]).abs() > 0.94 * long(q[0]);
+                let side = (off[0] * across[0] + off[2] * across[2]).abs();
+                let ahead = (off[0] * across[2] - off[2] * across[0]).abs();
+                let over = half + long(q[0]) / 2. - side;
+                if same && ahead < 0.2 && off[1].abs() < 0.1 && over > 0.1 {
+                    bad.push(format!("{name} {:.0} {:.0}: {over:.2} m", p[3][0], p[3][2]));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}곳 {:#?}", bad.len(), &bad[..bad.len().min(20)]);
+}
+
 #[test]
 fn side_tracks_lie_on_the_ground_and_join() {
     let kit: Arc<Surfaces> = Surfaces::open();

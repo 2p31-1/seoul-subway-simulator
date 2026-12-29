@@ -2405,10 +2405,6 @@ impl SeoulLand {
         match roof {
             _ if bridge => {
                 draw_sidetrack_bed(b, &PAVING, &|_: f64, _: f64| f64::INFINITY, [x, z, u, v], y, h, true, [Edge::Deck; 2]);
-                // 보의 치수는 추정이다. 윗면이 자갈의 턱이 된다.
-                for q in [-2.19, 2.19] {
-                    block(Mat::CEMENT, 0., q, -0.225, v3(0.52, 1.35, span + 0.04), 0x99968c);
-                }
                 self.lead_pier(b, [x, z, u, v], h);
             }
             Some(roof) => draw_sidetrack_bed(b, &PAVING, &move |_: f64, _: f64| roof, [x, z, u, v], y, h, true, edges),
@@ -2560,16 +2556,31 @@ impl SeoulLand {
             }
         }
         let own = SidingRoad { row: [x, z, u, v], curve, rise: [y, h] };
-        // 침목이 겹칠 만큼 가까운 옆 측선.
-        let apart = !WEB_LOOK && !bridge;
-        let others: Vec<SidingRoad> = if apart {
-            let rows = cells(cx, cz, 72.).filter_map(|cell| self.data.yards.get(&cell)).flatten().copied();
+        // 침목이 겹칠 만큼 가까운 옆 측선. 짧은 다리는 칸의 표에 없어 따로 더한다.
+        let others: Vec<SidingRoad> = if !WEB_LOOK {
+            let ground = cells(cx, cz, 72.).filter_map(|cell| self.data.yards.get(&cell)).flatten().copied();
+            let rows = ground.chain(cells(cx, cz, 72.).flat_map(super::siding_map::spans).map(|span| span.row));
             let near = |r: &[f64; 4]| js::abs(r[0] + r[2] - 2. * cx) < 144. && js::abs(r[1] + r[3] - 2. * cz) < 144.;
             let rows: Vec<_> = rows.filter(near).collect();
             siding_forks::around(own.row, &rows).into_iter().filter_map(|r| self.siding_road(r)).collect()
         } else {
             vec![]
         };
+        if bridge {
+            // 옆 다리의 선로가 이 쪽에 있어 그 침목이나 긴 침목이 보의 자리를 지나는가.
+            let crowded = |side: f64| {
+                [0., 0.5, 1.].into_iter().any(|t| {
+                    let (at, way, level) = (own.curve.at(t), own.curve.way(t), mix(y, h, t));
+                    let near = |road: &SidingRoad| siding_forks::level_beside(road, at, way, level).is_some_and(|off| (0.01..2.45 + siding_forks::TIE).contains(&(off * side)));
+                    others.iter().any(near)
+                })
+            };
+            // 보의 치수는 추정이다. 윗면이 자갈의 턱이 된다. 두 다리가 붙은 쪽의 보는 침목 밑에서 끝난다.
+            for side in [-1., 1.] {
+                let (level, tall) = if crowded(side) { (-0.35, 1.1) } else { (-0.225, 1.35) };
+                block(Mat::CEMENT, 0., side * 2.19, level, v3(0.52, tall, span + 0.04), 0x99968c);
+            }
+        }
         let curve = &own.curve;
         let count = if WEB_LOOK { (span / 0.71).ceil() } else { js::max(1., js::round(span / 0.625)) };
         let lie = |t: f64, q: f64| {
@@ -2599,8 +2610,8 @@ impl SeoulLand {
             let places: Vec<_> = (0..count as i32).map(|n| n as f64 / count).filter(|t| single(js::max(0., t - half)) && single(t + half)).map(|t| lie(t, 0.)).collect();
             beside::stones(b, &places, edges);
         }
-        // 고무 바퀴의 선로에는 텅레일도 크로싱도 없다.
-        if !apart || yard_feed(cx, cz) == Feed::Guide {
+        // 고무 바퀴의 선로에는 텅레일도 크로싱도 없다. 다리 위의 분기기에도 놓지 않는다.
+        if WEB_LOOK || bridge || yard_feed(cx, cz) == Feed::Guide {
             return;
         }
         let room = |[x, z]: [f64; 2]| {

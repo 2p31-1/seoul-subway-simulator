@@ -625,6 +625,19 @@ fn roads_of_other_lines_share_the_ties_where_they_part() {
     }
     assert!(bad.is_empty(), "{bad:#?}");
 }
+/// 영등포 남쪽의 연결 선로와 두 측선, 광명셔틀이 본선과 급행 선로에 붙는 곳과, 구로 남쪽에서 셔틀이 신창 하행에 붙는 곳에서도 침목은
+/// 하나다. 연결 선로와 측선이 묶음에 없어 셔틀의 침목과 2.4 m까지 겹쳤다.
+#[test]
+fn roads_south_of_yeongdeungpo_and_guro_share_their_ties() {
+    let mut bad = vec![];
+    for (key, places) in [("K1", &[("139", [480., 770.])][..]), ("K1S", &[("139", [480., 770.]), ("141", [1540., 1640.])][..])] {
+        let (ties, found) = overlapping_ties(key, places);
+        println!("{key}: 침목 {ties}개, 겹침 {}", found.len());
+        assert!(ties > 200, "{key}: {ties}");
+        bad.extend(found);
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
 /// 겹친 침목을 나누면서 빠뜨린 것이 없다: 그려진 레일마다 그 밑에 침목이 있다.
 #[test]
 fn every_rail_has_a_tie_where_other_lines_part() {
