@@ -205,6 +205,8 @@ fn on_ground(p: &crate::course::Frame, sign: f64, (centre, scale): (f64, f64)) -
 pub struct Heights {
     raster: Arc<Raster>,
     pub cut: KeyMap<(i32, i32), f64>,
+    /// 언덕을 고른 자리의 점. 선로를 따라 판 점도 그 안에 들면 넣는다. 빼면 먼 땅에서 거기만 표고로 솟는다.
+    flat: HashSet<(i32, i32)>,
     /// Signed place in the tunnel section of the 32 m vertices near one.
     pub nodes: TerrainNodes,
 }
@@ -222,6 +224,10 @@ impl Heights {
     }
     fn level(&self, i: i32, j: i32) -> f64 {
         self.cut.get(&(i, j)).copied().unwrap_or_else(|| self.raw(i, j))
+    }
+    /// 먼 땅이 표고 대신 쓸 높이. 고른 자리의 밖에서는 없다.
+    fn leveled(&self, i: i32, j: i32) -> Option<f64> {
+        self.flat.contains(&(i, j)).then(|| self.level(i, j))
     }
     pub fn road_base(&self, x: f64, z: f64) -> f64 {
         // 중랑천의 둑은 32 m 격자점에서 돋운다. 길도 돋운 땅에 놓아야, 길 밑을 깎을 때 둑이 도로 낮아지지 않는다.
@@ -254,7 +260,7 @@ impl Heights {
 
     /// `shapeTerrain`.
     pub fn new(c: &Course, raster: &Arc<Raster>, cover: &Cover, rails: Rails) -> Self {
-        let mut out = Self { raster: raster.clone(), cut: KeyMap::default(), nodes: rails.nodes };
+        let mut out = Self { raster: raster.clone(), cut: KeyMap::default(), flat: HashSet::new(), nodes: rails.nodes };
         let water = |x: f64, z: f64| is_water(cover, rails.anyang_x, x, z);
         out.cut_rivers(c, &water);
         // 금정과 용산에서는 낮게 달리는 옆 노선도 같은 땅을 판다. 노선마다 따로 깎고 낮은 쪽을 두어,
@@ -914,6 +920,7 @@ impl Heights {
                 let r = (q + 31. + js::max(0., -t - 216.) * 0.33).abs();
                 let edge = js::max(smoothstep(410., 503., t.abs()), smoothstep(130., 190., r));
                 if edge < 1. {
+                    self.flat.insert((i, j));
                     self.cut.insert((i, j), mix(base, self.level(i, j), edge));
                 }
             }
@@ -932,6 +939,9 @@ impl Heights {
             for j in 279..=293 {
                 let (x, z) = (i as f64 * 64., j as f64 * 64.);
                 let away = js::hypot(&[x - SQUARE[0], z - SQUARE[1]]);
+                if away < 448. {
+                    self.flat.insert((i, j));
+                }
                 // 45 m 안에 선로가 있는 점.
                 let beside = project(c, x, z).is_some();
                 let (level, top) = (self.level(i, j), LEVEL + 0.02 * js::max(0., away - 64.));
@@ -944,21 +954,27 @@ impl Heights {
     /// 거친 높이 자료는 신도림과 구로 사이 공원로 네거리의 동쪽 아파트(높이 60~76 m)를 땅으로 재어 32~40 m까지 솟는다. 공표한
     /// 땅은 신도림 13 m, 구로 20 m이고 둘레의 자료도 12~17 m다. 네거리의 길이 그 비탈에 얹혀 땅에서 12 m까지 떴다. 언덕을
     /// 두 역의 공표 높이를 네거리까지 이은 값으로 고르고 멀어지며 되돌린다. 아파트를 땅으로 쟀다는 것, 2%의 오르막, 가운데와
-    /// 반지름은 어림이다. 높이는 올리지 않는다.
+    /// 반지름은 어림이다. 높이는 올리지 않는다. 400 m 옆을 지나는 2호선과 신정지선의 장면에서도 같은 땅을 본다.
     fn level_gongwon(&mut self, c: &Course) {
         const HILL: [f64; 2] = [-7968., 6720.];
         const LEVEL: f64 = 16.3;
         // 측선이 지나는 칸의 꼭짓점. 고르면 측선이 0.1 m 내려앉으므로 그대로 둔다. (-124, 104)도 그런 칸에 있지만 고른다. 거기의
         // 측선은 본선에서 20 m 안이라 본선의 높이를 따르고, 남기면 고른 땅 가운데 16 m 높이의 봉우리가 아파트 밑에 선다(셈).
+        // 2호선의 장면은 1호선 둘레를 파지 않아, 남기면 두 점이 28~29 m로 솟는다. 거기서는 둘도 고른다.
         const KEPT: [(i32, i32); 2] = [(-128, 107), (-127, 106)];
-        if WEB_LOOK || !c.line.code.starts_with("K1") || !c.stations.iter().any(|s| &*s.stop.name == "신도림") {
+        let first = c.line.code.starts_with("K1");
+        let near = first || matches!(&*c.line.code, "K2" | "K2D");
+        if WEB_LOOK || !near || !c.stations.iter().any(|s| &*s.stop.name == "신도림") {
             return;
         }
         for i in -130..=-119 {
             for j in 100..=110 {
                 let away = js::hypot(&[i as f64 * 64. - HILL[0], j as f64 * 64. - HILL[1]]);
+                if away < 320. {
+                    self.flat.insert((i, j));
+                }
                 let (level, top) = (self.level(i, j), LEVEL + 0.02 * js::max(0., away - 64.));
-                if level > top && away < 320. && !KEPT.contains(&(i, j)) {
+                if level > top && away < 320. && !(first && KEPT.contains(&(i, j))) {
                     self.cut.insert((i, j), mix(top, level, smoothstep(192., 320., away)));
                 }
             }
@@ -981,6 +997,7 @@ impl Heights {
                 if i == -10 && j >= 23 {
                     level = js::max(level, js::min(base, self.raw(i, j)));
                 }
+                self.flat.insert((i, j));
                 self.cut.insert((i, j), level);
             }
         }
@@ -988,7 +1005,9 @@ impl Heights {
     /// 거친 높이 자료는 2호선 건대입구의 동쪽 네거리를 약 21 m, 그 남쪽을 32 m로 재지만, 서울교통공사가 공표한 땅은 2호선
     /// 역이 11.14 m, 7호선 역이 13.4 m다. 고가 밑만 공표 높이로 파여 130 m 밖까지 17%의 비탈이 생겼고, 7%로밖에
     /// 내려오지 못한 능동로가 네거리에서 땅보다 3 m 높았다. 네거리 둘레를 공표 높이로 고르고 멀어지며 되돌린다. 2%의
-    /// 오르막과 반지름은 안양처럼 잡은 어림이다. 높이는 올리지 않는다.
+    /// 오르막과 반지름은 안양처럼 잡은 어림이다. 높이는 올리지 않는다. 땅 밑을 지나는 7호선의 장면은 고르지 않는다. 그대로
+    /// 고르면 역에서 자양 쪽으로 120~440 m의 굴 지붕이 땅 위로 최대 3.9 m 드러나고, 굴을 다시 덮어도 땅이 레일에서 8.1 m라
+    /// 대합실이 들어갈 높이가 모자란다(셈).
     fn level_konkuk(&mut self, c: &Course) {
         const CROSSROADS: [f64; 2] = [8189.5, 2894.6];
         const LEVEL: f64 = 11.14;
@@ -998,6 +1017,9 @@ impl Heights {
         for i in 120..=135 {
             for j in 38..=53 {
                 let away = js::hypot(&[i as f64 * 64. - CROSSROADS[0], j as f64 * 64. - CROSSROADS[1]]);
+                if away < 448. {
+                    self.flat.insert((i, j));
+                }
                 let (level, top) = (self.level(i, j), LEVEL + 0.02 * js::max(0., away - 64.));
                 if level > top && away < 448. {
                     self.cut.insert((i, j), mix(top, level, smoothstep(256., 448., away)));
@@ -3068,6 +3090,9 @@ impl Surface for SeoulLand {
     }
     fn uncut(&self, x: f64, z: f64) -> f64 {
         self.surface.land(x, z)
+    }
+    fn leveled(&self, i: i32, j: i32) -> Option<f64> {
+        if WEB_LOOK { None } else { self.surface.heights.leveled(i, j) }
     }
 }
 impl Land for SeoulLand {

@@ -1,7 +1,7 @@
 //! 1호선의 세 계통이 같은 역에서 같은 땅을 보는지 잰다. 역 앞의 건물과 다리는 땅 높이에 맞춰 서므로, 보는 계통에
 //! 따라 땅이 다르면 어느 한 계통에서만 건물이 선로로 솟는다.
 use super::land;
-use seoul_port::scene::land::Surface;
+use seoul_port::scene::land::{Land, Surface};
 use std::collections::HashMap;
 
 /// 이만큼 다르면 건물이 눈에 띄게 뜨거나 묻힌다. 추정.
@@ -47,4 +47,24 @@ fn trains_of_line_one_see_the_same_ground_at_a_station() {
     }
     println!("{}", rows.join("\n"));
     assert!(rows.is_empty(), "{}곳", rows.len());
+}
+
+/// 2호선과 신정지선의 장면도 공원로 네거리의 언덕을 1호선처럼 고른 땅으로 본다. 표고로 두면 13 m 높다.
+#[test]
+fn line_two_sees_the_same_ground_at_gongwon_ro() {
+    // 어느 선로에서도 180 m 넘게 떨어져 1호선이 파지 않는 두 점.
+    const HILL: [[f64; 2]; 2] = [[-7936., 6784.], [-7872., 6720.]];
+    let (_, first) = land("K1", 1.);
+    let mut rows = vec![];
+    for (key, dir) in ["K2", "K2D"].into_iter().flat_map(|key| [1., -1.].map(|dir| (key, dir))) {
+        let (_, second) = land(key, dir);
+        for [x, z] in HILL {
+            let [a, b] = [&first, &second].map(|land| land.road_base(x, z));
+            println!("{key} {dir}: [{x}, {z}]의 땅 {b:.2} m, 1호선에서 {a:.2} m");
+            if (a - b).abs() > APART {
+                rows.push(format!("{key} {dir}: [{x}, {z}]의 땅 {b:.1} m, 1호선에서 {a:.1} m"));
+            }
+        }
+    }
+    assert!(rows.is_empty(), "{}", rows.join("\n"));
 }

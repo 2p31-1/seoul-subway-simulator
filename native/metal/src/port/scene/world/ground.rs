@@ -820,6 +820,49 @@ mod tests {
     use crate::scene::world::stage::Stage;
     use crate::seoul::network::{Database, departure, seoul_network};
 
+    /// 고른 언덕은 먼 땅에서도 고른 높이다. 표고로 두면 가까운 땅으로 바뀔 때 공원로의 언덕이 27 m 꺼진다. 고른 자리가
+    /// 없는 노선의 먼 땅은 표고를 그대로 쓴다.
+    #[test]
+    fn the_far_land_stands_on_the_levelled_ground() {
+        use crate::scene::land::Surface;
+        fn far<'a, G: Surface + ?Sized>(land: &'a SeoulLand, hills: &'a Hills, ground: &'a G) -> FarLand<'a, G> {
+            let data = &land.data;
+            FarLand { course: &land.course, ground, raster: &data.raster, cover: &land.cover.cover, hills, water: &data.water }
+        }
+        let (data, hills, _) = Grounds::load_files().unwrap();
+        let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+        let lay = |code: &str| {
+            let (plan, tracks) = departure(&db, code, 0, 1., None, None);
+            let c = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
+            SeoulLand::new(&c, &data, &Arc::new(Clearance::new(&c)))
+        };
+        // 공원로 네거리 동쪽 아파트 밑의 두 마디. 표고는 44 m와 29 m다.
+        const HILL: [[f64; 2]; 2] = [[-7936., 6656.], [-7936., 6784.]];
+        const TILE: Cell = (-2, 1);
+        for code in ["K1", "K2"] {
+            let land = lay(code);
+            let tile = far(&land, &hills, &*land).tile(TILE);
+            for [x, z] in HILL {
+                let at = [x - f64::from(TILE.0) * SIZE, z - f64::from(TILE.1) * SIZE].map(|v| v as f32);
+                let node = tile.vertices.iter().find(|v| [v.position[0], v.position[2]] == at).expect("먼 땅의 마디");
+                let (y, near) = (f64::from(node.position[1]), land.road_base(x, z));
+                println!("{code} ({x}, {z}) 먼 땅 {y:.2} m, 가까운 땅 {near:.2} m");
+                assert!((y - near).abs() < 0.01, "{code} ({x}, {z}) 먼 땅 {y:.2} m, 가까운 땅 {near:.2} m");
+            }
+        }
+        let land = lay("K3");
+        // 고른 높이를 모르는 땅. 가장자리만 노선의 땅에서 읽는다.
+        let plain = |x: f64, z: f64| land.uncut(x, z);
+        let (own, raw) = (far(&land, &hills, &*land), far(&land, &hills, &plain));
+        let p = land.course.frame(land.course.length / 2.);
+        let keys = own.wanted(p.x, p.z, |_| false);
+        assert!(keys.contains(&TILE), "{keys:?}");
+        for key in keys {
+            let bits = |g: Geometry| g.vertices.iter().map(|v| v.position.map(f32::to_bits)).collect::<Vec<_>>();
+            assert!(bits(own.tile(key)) == bits(raw.tile(key)), "K3의 먼 땅이 달라짐 {key:?}");
+        }
+    }
+
     /// A hill and the textured tile in its place never share a frame, and
     /// every tile in sight is there as one of the two.
     #[test]

@@ -10,6 +10,10 @@ pub trait Surface: Send + Sync {
     fn uncut(&self, x: f64, z: f64) -> f64 {
         self.ground(x, z)
     }
+    /// 언덕을 고른 자리에 든 64 m 격자점의 높이. 먼 땅도 거기서는 표고 대신 이 높이를 쓴다.
+    fn leveled(&self, _i: i32, _j: i32) -> Option<f64> {
+        None
+    }
 }
 impl<F: Fn(f64, f64) -> f64 + Send + Sync> Surface for F {
     fn ground(&self, x: f64, z: f64) -> f64 {
