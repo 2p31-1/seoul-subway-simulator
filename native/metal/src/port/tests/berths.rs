@@ -289,3 +289,103 @@ fn every_door_of_line_one_opens_within_the_platform() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// 옆 선로가 있어 끝 칸의 문이 안전문과 어긋날 수 있던 열한 역과 천안. 종류마다, 또 뒤의 열차를 먼저 보내느라 비켜 서는 것마다
+/// 한 열차씩 세워, 모든 문이 승강장의 두 끝 안에 있고 그 앞의 안전문 가운데에 오는지 잰다. 안전문은 그 역의 모형이 선 선로의
+/// 길이로 놓이므로, 굽은 역에서는 옆 선로에 선 열차의 끝 문이 밀린다.
+#[test]
+fn the_end_doors_at_the_stations_with_side_roads_are_at_their_screens() {
+    const PLACES: [(&str, &[&str]); 6] = [
+        ("K1", &["창동", "동두천"]),
+        ("K1S", &["천안", "아산", "세마", "수원", "창동", "동두천"]),
+        ("K1D", &["수원", "창동"]),
+        ("Kc", &["강매", "팔당", "양정"]),
+        ("KcS", &["강매"]),
+        ("K9", &["동작", "사평", "삼성중앙"]),
+    ];
+    /// 아직 고치지 않은 자리. 강매의 안쪽 두 면은 서울역 계통만 서는데 안전문은 바깥 선로의 길이로 놓여 있다. 좌표로 셈한
+    /// 차이는 0.44 m이고, 여기서 더 벌어지지 않는지만 본다.
+    const KNOWN: (&str, &str, f64) = ("KcS", "강매", 0.5);
+    /// 비켜 선 열차의 앞에 안전문이 아니라 문 자리가 트인 난간이 있는 역(사진 25830).
+    const RAILING: (&str, &str) = ("Kc", "팔당");
+    let db = database();
+    let net = Arc::new(seoul_network(&db));
+    let kit = Surfaces::open();
+    kit.set("Seoul foliage", Material::standard());
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data");
+    let (mut seen, mut wrong) = (HashSet::new(), vec![]);
+    for (key, names) in PLACES {
+        let stops = &net.iter().find(|l| l.code == key).unwrap().stops;
+        let runs = read_runs(&std::fs::read(format!("{root}/{}", runs_file(key, 0.))).unwrap(), key).unwrap();
+        for dir in [1., -1.] {
+            let mut own: Vec<_> = runs.iter().filter(|r| r.dir == dir && r.key == corridor(key) && r.calls.len() > 1).collect();
+            // 많은 역에 서는 열차부터 보아 짓는 선형의 수를 줄인다.
+            own.sort_by_key(|r| std::cmp::Reverse(r.calls.len()));
+            let mut taken = HashSet::new();
+            for run in own {
+                let last = run.calls.len() - 1;
+                let mut here = vec![];
+                for (j, call) in run.calls.iter().enumerate() {
+                    let i = call.station as usize;
+                    if !names.contains(&&*stops[i].name) || j > 0 && call.arr == 0. {
+                        continue;
+                    }
+                    let waits = call.pass_at.is_some_and(|t| t != 0.) || j > 0 && j < last && call.dep - call.arr >= 120.;
+                    if taken.insert((i, run.type_.clone(), waits)) {
+                        here.push((i, waits));
+                    }
+                }
+                if here.is_empty() {
+                    continue;
+                }
+                let booking = Booking { run: run.clone(), day: 0., at: 0, runs: runs.clone() };
+                let (plan, tracks) = departure(&db, key, run.calls[0].station as usize, dir, Some(&booking), None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                for (i, waits) in here {
+                    let Some(st) = c.stations.iter().find(|s| s.i == i && !s.absent && calls(&c, s)) else { continue };
+                    let stop = &*st.stop.name;
+                    let name = format!("{key} {dir:+} {}{} {stop}", run.type_, if waits { "(비킴)" } else { "" });
+                    seen.insert((key, stop.to_string()));
+                    // 문의 두 모서리에서 그려진 승강장의 두 끝까지.
+                    let (home, there) = on_map(&c, st).map_or_else(|| (c.clone(), st.clone()), |s| (s.home.course.clone(), s.st));
+                    let [a, z] = [-1., 1.].map(|side| platform_end(&home, &there, side));
+                    let half = c.line.train.door_width / 2.;
+                    let doors = doors(&c, st);
+                    let room = doors.iter().map(|p| {
+                        let mut d = there.d;
+                        for _ in 0..12 {
+                            let q = home.frame(d);
+                            d += (p[0] - q.x) * q.dx + (p[1] - q.z) * q.dz;
+                        }
+                        (d - half - a).min(z - d - half)
+                    });
+                    let room = room.fold(f64::INFINITY, f64::min);
+                    if room < 0. {
+                        wrong.push(format!("{name}: 문이 승강장 밖으로 {:.2} m", -room));
+                    }
+                    let station = Station::new(&c, &kit, st, &net);
+                    if !station.screens.faces().iter().any(|x| (x - st.side * st.edge).abs() < 1.) {
+                        println!("{name}: 끝까지 {room:.2} m, 안전문 없음");
+                        if (key, stop) != RAILING || !waits {
+                            wrong.push(format!("{name}: 안전문이 없음"));
+                        }
+                        continue;
+                    }
+                    let off: Vec<f64> = doors.iter().map(|q| middle(&station, q)).collect();
+                    let most = off.iter().copied().fold(0., f64::max);
+                    println!("{name}: 끝까지 {room:.2} m, 안전문과의 차이 {most:.2} m까지, 문마다 {off:.2?}");
+                    let limit = if (key, stop) == (KNOWN.0, KNOWN.1) { KNOWN.2 } else { DOOR };
+                    if most > limit {
+                        wrong.push(format!("{name}: 안전문과 {most:.2} m"));
+                    }
+                }
+            }
+        }
+    }
+    for (key, names) in PLACES {
+        for name in names {
+            assert!(seen.contains(&(key, name.to_string())), "{key} {name}을 보지 않음");
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
