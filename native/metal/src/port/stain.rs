@@ -30,9 +30,9 @@ pub fn stain(name: &str) -> [f64; 3] {
 /// 흘러내린 자국의 짙기와 거칠기가 줄어드는 폭.
 pub fn wear(name: &str) -> [f64; 2] {
     match name {
-        "cement" | "liner" => [0.30, 0.22],
-        "cement-open" => [0.20, 0.10],
-        "column" => [0.24, 0.16],
+        "cement" | "liner" => [0.50, 0.28],
+        "cement-open" => [0.30, 0.10],
+        "column" => [0.45, 0.20],
         "bed" => [0., 0.20],
         _ => [0.; 2],
     }
