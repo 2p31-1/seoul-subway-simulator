@@ -1464,6 +1464,11 @@ mod around {
     fn asan() {
         measure_at("K1S", Some(&["아산"]));
     }
+    /// 배치를 옮긴 대피선이 승강장 밖에서 최대 0.43 m 움직인 세 역.
+    #[test]
+    fn baebang_to_sinchang() {
+        measure_at("K1S", Some(&["배방", "온양온천", "신창"]));
+    }
     #[test]
     fn geumjeong() {
         measure_at("K1S", Some(&["금정"]));
