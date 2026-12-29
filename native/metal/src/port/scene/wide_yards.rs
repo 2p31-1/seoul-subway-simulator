@@ -736,7 +736,7 @@ mod low_tests {
     fn the_loops_beyond_the_islands_keep_beside_their_own_road() {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let yards = crate::seoul::pack::yards();
-        let (mut seen, mut bad) = ([0; 2], vec![]);
+        let (mut seen, mut parting, mut bad) = ([0; 2], 0, vec![]);
         for c in db.trunk("K1S") {
             for st in c.stations.iter().filter(|st| matches!(&*st.stop.code, "P160" | "P165" | "P166")) {
                 let sides = four_of(&c, st).unwrap().sides(&c);
@@ -751,6 +751,12 @@ mod low_tests {
                     if js::abs(t) > 200. || js::abs(mapped - sides[side]) > 1.6 {
                         continue;
                     }
+                    // 대피선에서 바깥 측선으로 갈라져 나가는 분기의 칸은 한 끝만 대피선이고 다른 끝은 측선과 함께 밀린다(평택 -154 m).
+                    let ends = away([row[0], row[1], row[0], row[1]]).2 - away([row[2], row[3], row[2], row[3]]).2;
+                    if js::abs(ends) > 0.08 * js::hypot(&[row[2] - row[0], row[3] - row[1]]) {
+                        parting += 1;
+                        continue;
+                    }
                     let drawn = away(wide_row(&c, row).unwrap().0).2;
                     seen[side] += 1;
                     if drawn < js::min(mapped, sides[side]) - 0.3 || drawn > js::max(mapped, sides[side]) + 0.3 {
@@ -759,8 +765,8 @@ mod low_tests {
                 }
             }
         }
-        println!("{seen:?}칸");
-        assert!(seen.iter().all(|n| *n > 100), "{seen:?}");
+        println!("{seen:?}칸, 갈라지는 {parting}칸");
+        assert!(seen.iter().all(|n| *n > 100) && parting <= 2, "{seen:?} {parting}");
         assert!(bad.is_empty(), "{}칸 {bad:#?}", bad.len());
     }
 
