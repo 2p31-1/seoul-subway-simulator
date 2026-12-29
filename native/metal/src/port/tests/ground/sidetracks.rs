@@ -1182,6 +1182,45 @@ fn the_sidings_at_geumcheon_run_from_switch_to_switch() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 신내기지의 두 인입선은 본선에서 갈라진다. 땅이 본선보다 2.5 m 낮아 이음이 빠지고, 두 선로가 갈림에서 40 m와 66 m쯤 떨어진 맨땅에서 끝났다.
+/// 자리는 지도에서 갈라진 뒤의 마디다.
+#[test]
+fn the_depot_leads_at_sinnae_reach_the_main() {
+    use seoul_port::scene::yard_joins::join_offset;
+    use seoul_port::seoul::trunk::scenery;
+    const LEADS: [(&str, [f64; 2]); 2] = [("378591432", [10980., -5250.]), ("837543067", [10977.7, -5248.9])];
+    /// 이음의 곡선은 지도의 마디를 이은 선에서 조금 벗어난다.
+    const OFF: f64 = 0.6;
+    const LEVEL: f64 = 0.3;
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, land) = land("K6", dir);
+        // 땅과 이음은 두 방향이 함께 쓰는 선형의 것이다.
+        let c = scenery(&c).course;
+        for (name, [x, z]) in LEADS {
+            let away = |d: &f64| (c.frame(*d).x - x).hypot(c.frame(*d).z - z);
+            let near = (0..).map(|i| f64::from(i) * 10.).take_while(|d| *d < c.length).min_by(|p, q| away(p).total_cmp(&away(q))).unwrap();
+            let (d, q) = cross_section(&c, x, z, near);
+            let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+            let mut joins = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))).flat_map(|cell| land.joins(&c, cell, near));
+            let last = |points: &[[f64; 2]]| points[points.len() - 1];
+            let found = joins.find(|j| j.merges && j.points[0][0] < d && d < last(&j.points)[0] && (join_offset(j, d) - q).abs() < OFF);
+            let Some(join) = found else {
+                failed.push(format!("{name} {dir:+}: 이음이 없다"));
+                continue;
+            };
+            // 본선에 붙는 끝은 측선에 이어지지 않는 쪽이다.
+            let end = if join.meets[0] { last(&join.points) } else { join.points[0] };
+            let gap = road_axes(&c, end[0], false).into_iter().map(|r| (r - end[1]).abs()).fold(f64::INFINITY, f64::min);
+            println!("{name} {dir:+}: 끝에서 선로와 {gap:.3} m, 두 끝의 높이 차 {:.2?}", join.rise);
+            if gap > 0.05 || join.rise.iter().any(|y| y.abs() > LEVEL) {
+                failed.push(format!("{name} {dir:+}: 끝에서 선로와 {gap:.2} m, 높이 차 {:.2?}", join.rise));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
 /// 신호기와 선로 곁의 표지는 본선 옆에 그려지는 측선의 열차에 닿지 않는다. 두 선로 사이가 좁아 어디에 세워도 닿는 자리는 따로
 /// 적는다. 측선의 자리는 기둥을 비키는 셈(off_tracks.rs)이 아니라 땅이 그리는 칸에서 바로 읽는다.
 #[test]

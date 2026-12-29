@@ -209,7 +209,9 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
         // Line 4 shares the Ansan line's embankments south of Geumjeong.
         || c.line.code == "K4" && z > 21000.
         // The leads of the depot at Jangam meet Line 7 on its own bank, 2 m above the field.
-        || c.line.code == "K7" && c.line.shared;
+        || c.line.code == "K7" && c.line.shared
+        // 신내기지의 인입선도 6호선의 둑에서 갈라진다. 사진 45537에서 승강장의 선로와 기지의 선로는 한 높이다.
+        || !WEB_LOOK && c.line.code == "K6" && c.line.shared;
     let mut point = |nodes: &mut Vec<Node>, x: f64, z: f64| -> usize {
         *known.entry(key(x, z)).or_insert_with(|| {
             let level = ground.ground(x, z);
