@@ -979,7 +979,8 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
         &profile,
         tone,
         TILE,
-        1.65,
+        // 담의 모서리를 자갈의 긴 면이 질러 나가지 않게 한다.
+        if by_stairs { 0.5 } else { 1.65 },
         // 이어진 왼쪽이 넓어진 만큼 무늬와 침목 그늘의 자리를 되돌린다.
         Sweep {
             shift: Some(axis),
