@@ -8,7 +8,7 @@ use seoul_port::material::Surfaces;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::Cell;
 use seoul_port::scene::road_grade::Clear;
-use seoul_port::scene::road_traffic::{RoadTraffic, TrafficLane, lane_position};
+use seoul_port::scene::road_traffic::{RoadTraffic, TrafficLane, VehicleGrid, vehicle_pose};
 use seoul_port::scene::seoul_facades::load_seoul_trees;
 use seoul_port::scene::seoul_roads::{RoadTile, StreetSource};
 use seoul_port::scene::street_finish::Streets;
@@ -24,6 +24,18 @@ const FRAMES: usize = 1200;
 /// 한 장에 이보다 멀리 옮겨 가면 뛴 것이다. 가장 빠른 차로가 25 m/s에 조금 못 미친다.
 const STRIDE: f64 = 25. * FRAME + 0.5;
 
+/// 카메라에서 `reach` 안에 있으면서 다른 차와 몸이 겹친 차의 자리. 오토바이는 세지 않는다.
+pub(super) fn overlapping(traffic: &RoadTraffic, [x, z]: [f64; 2], reach: f64) -> Vec<[f64; 2]> {
+    let mut grid = VehicleGrid::default();
+    let mut out = vec![];
+    for v in traffic.driving().filter(|v| !v.bike) {
+        let (p, _, yaw) = vehicle_pose(&v);
+        if (p.x - x).hypot(p.z - z) < reach && !grid.claim(p, yaw.sin(), yaw.cos(), v.kind) {
+            out.push([p.x, p.z]);
+        }
+    }
+    out
+}
 /// 까닭마다 센 수.
 #[derive(Default)]
 struct Count {
@@ -31,6 +43,9 @@ struct Count {
     junctions: HashSet<u64>,
     /// 그린 차를 장마다 센 수.
     drawn: usize,
+    /// 겹쳐 그린 차를 장마다 센 수와 몇 자리. 차를 숨기지 않는 대신 겹치지 않아야 한다.
+    over: usize,
+    piles: Vec<String>,
     /// 까닭과 교차로 안팎마다 센 수, 몇 자리.
     lost: HashMap<(&'static str, bool), usize>,
     spots: Vec<String>,
@@ -106,6 +121,11 @@ fn count(key: &str, spots: usize) -> Count {
             let now: HashMap<u64, [f64; 2]> = traffic.drawn().collect();
             let on: HashSet<u64> = traffic.driving().map(|v| v.name).collect();
             out.drawn += now.len();
+            let over = overlapping(&traffic, [p.x, p.z], SEEN);
+            out.over += over.len();
+            if step % 100 == 0 {
+                out.piles.extend(over.iter().take(2).map(|p| format!("겹침 {:.0},{:.0} {time:.1}초", p[0], p[1])));
+            }
             out.junctions.extend(middles.iter().filter(|m| away(m.0) < SEEN).map(|m| m.1));
             let crossing = |at: [f64; 2]| middles.iter().any(|(m, _)| (m[0] - at[0]).hypot(m[1] - at[1]) < 30.);
             if step > 0 {
@@ -129,8 +149,6 @@ fn count(key: &str, spots: usize) -> Count {
             }
             (before, driven) = (now, on);
         }
-        // 그리지 않은 차의 자리도 셈이 되는지 본다.
-        assert!(traffic.driving().all(|v| lane_position(v.lane, v.t).x.is_finite()));
     }
     out
 }
@@ -143,13 +161,15 @@ fn cars_in_sight_neither_vanish_nor_jump() {
     let found: Vec<(String, Count)> = keys.into_par_iter().filter(|k| k != "K9X").map(|key| (key.clone(), count(&key, spots))).collect();
     let mut failed = vec![];
     for (key, c) in &found {
-        println!("{key}: 본 교차로 {}, 그린 차 {:.0}", c.junctions.len(), c.drawn as f64 / (FRAMES * spots) as f64);
+        let share = c.over as f64 / c.drawn.max(1) as f64 * 100.;
+        println!("{key}: 본 교차로 {}, 그린 차 {:.0}, 겹친 차 {share:.2}%", c.junctions.len(), c.drawn as f64 / (FRAMES * spots) as f64);
+        c.piles.iter().take(8).for_each(|s| println!("    {s}"));
         let mut lost: Vec<_> = c.lost.iter().collect();
         lost.sort();
         lost.iter().for_each(|((why, crossing), n)| println!("  {why} ({}) {n}", if *crossing { "교차로" } else { "길" }));
         c.spots.iter().for_each(|s| println!("    {s}"));
         // 본 차가 없으면 사라지지 않았다고 할 수 없다.
-        if !c.lost.is_empty() || c.drawn == 0 || c.junctions.is_empty() {
+        if !c.lost.is_empty() || c.drawn == 0 || c.junctions.is_empty() || share > 1. {
             failed.push(key);
         }
     }

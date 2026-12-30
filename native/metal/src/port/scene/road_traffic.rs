@@ -169,6 +169,19 @@ pub fn lane_position(lane: &TrafficLane, t: f64) -> Vector3 {
     v3(x + dx * d - dz * q, a + (b - a) * t, z + dz * d + dx * q)
 }
 
+/// 차의 자리, 앞뒤 기울기, 바라보는 쪽.
+pub fn vehicle_pose(v: &Visit) -> (Vector3, f64, f64) {
+    if let Some((point, [dx, dz], pitch)) = v.bend {
+        return (point, pitch, js::atan2(dx, dz));
+    }
+    let (lane, t) = (v.lane, v.t);
+    let mut point = lane_position(lane, t);
+    (point.x, point.z) = (point.x - lane.dz * v.aside, point.z + lane.dx * v.aside);
+    let &TrafficLane { dx, dz, sign, entry, exit, length, a, b, .. } = lane;
+    let turn = entry * js::max(0., 0.5 - t * length / 10.) - exit * js::max(0., 0.5 - (1. - t) * length / 10.);
+    (point, -js::atan2((b - a) * sign, length), js::atan2(dx * sign, dz * sign) + turn)
+}
+
 #[derive(Clone, Copy)]
 struct Footprint {
     x: f64,
@@ -200,6 +213,15 @@ impl VehicleGrid {
         self.take(p, dx, dz, spec(kind))
     }
     fn take(&mut self, p: Vector3, dx: f64, dz: f64, spec: &Spec) -> bool {
+        if !self.free(p, dx, dz, spec) {
+            return false;
+        }
+        let (at, (w, l)) = (((p.x / 14.).floor() as i32, (p.z / 14.).floor() as i32), spec.claim());
+        let next = self.bins.insert(at, self.items.len() as u32);
+        self.items.push(Footprint { x: p.x, y: p.y, z: p.z, dx, dz, w, l, next });
+        true
+    }
+    fn free(&self, p: Vector3, dx: f64, dz: f64, spec: &Spec) -> bool {
         let (i, j) = ((p.x / 14.).floor() as i32, (p.z / 14.).floor() as i32);
         let (w, l) = spec.claim();
         for u in i - 1..=i + 1 {
@@ -223,8 +245,6 @@ impl VehicleGrid {
                 }
             }
         }
-        let next = self.bins.insert((i, j), self.items.len() as u32);
-        self.items.push(Footprint { x: p.x, y: p.y, z: p.z, dx, dz, w, l, next });
         true
     }
 }
@@ -396,6 +416,7 @@ impl RoadTraffic {
             return false;
         }
         self.lamps_on = lamps_on;
+        self.flow.look([x, z], &self.standing);
         self.flow.update(&self.lanes, time, changed || force, &self.shut);
         self.last_time = time;
         self.occupied.clear();
@@ -405,9 +426,9 @@ impl RoadTraffic {
         self.pools.iter_mut().for_each(Pool::clear);
         self.routes.values_mut().for_each(|b| b.pool.clear());
         let Self { flow, occupied, pools, routes, .. } = self;
-        for Visit { name, lane, t, aside, kind, bike, seed, braking, route } in flow.vehicles() {
-            let mut point = lane_position(lane, t);
-            (point.x, point.z) = (point.x - lane.dz * aside, point.z + lane.dx * aside);
+        for visit in flow.vehicles() {
+            let (point, pitch, heading) = vehicle_pose(&visit);
+            let Visit { name, kind, bike, seed, braking, route, .. } = visit;
             let distance = (point.x - x) * (point.x - x) + (point.z - z) * (point.z - z);
             let Some(distant) = street::distant_at(distance) else { continue };
             let near = !distant;
@@ -422,13 +443,10 @@ impl RoadTraffic {
             if pool.room() == 0 {
                 continue;
             }
-            let &TrafficLane { dx, dz, sign, entry, exit, length, a, b, .. } = lane;
-            let turn = entry * js::max(0., 0.5 - t * length / 10.) - exit * js::max(0., 0.5 - (1. - t) * length / 10.);
-            let pitch = -js::atan2((b - a) * sign, length);
-            let heading = js::atan2(dx * sign, dz * sign) + turn;
             let mut matrix = *Matrix4::new().make_rotation_from_euler(Euler::ordered(pitch, heading, 0., Order::YXZ));
             let spec = if bike { delivery_spec() } else { spec(kind) };
-            if !occupied.take(point, matrix.elements[8], matrix.elements[10], spec) {
+            // 달리는 차끼리는 서로 비키므로 겹쳤다고 숨기지 않는다. 구급차가 선 자리의 차만 그리지 않는다.
+            if !occupied.free(point, matrix.elements[8], matrix.elements[10], spec) {
                 continue;
             }
             matrix.set_position(point.x, point.y, point.z);
