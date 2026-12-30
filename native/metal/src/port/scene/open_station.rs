@@ -1368,6 +1368,50 @@ pub(super) fn window_wall(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f
     true
 }
 
+/// At Dongjak the flat blue-edged sheets cover the full width of the
+/// stainless pier casing (#1240, #2512). The seat bays and roof bays
+/// have different pitches. A nominal wall sheet that overlaps a pier
+/// must sit on its front. Keep the rest of the sheets on the wall.
+fn dongjak_sheet([a, z]: [f64; 2], mid: f64, width: f64, roof: Option<&super::stations::line_sheds::Shed>) -> [f64; 3] {
+    // Along the platform, projection of the casing, width of the casing.
+    let wall = [mid, 0.165, 1.02];
+    let Some(shed) = roof else { return wall };
+    let Some((pier, _)) = shed.pier else { return wall };
+    let pitch = (z - a) / js::ceil((z - a) / shed.bay);
+    let i = js::round((mid - a) / pitch);
+    let d = a + i * pitch;
+    if i % shed.pier_every != 0. || js::abs(mid - d) > (wall[2] + pier) / 2. {
+        return wall;
+    }
+    // One centimetre of cladding in front of the structural steel.
+    [d, shed.pier_deep + 0.01, width + 0.02]
+}
+
+#[cfg(test)]
+#[test]
+fn dongjak_upright_sheets_clear_the_wall_piers_from_both_directions() {
+    let db = crate::seoul::network::Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    for c in db.trunk("K4") {
+        let st = c.stations.iter().find(|st| st.stop.code == "431").unwrap();
+        let board = super::stations::line_plaques::line_plaque(&c.line, st).unwrap();
+        let shed = line_shed(&c, st).unwrap();
+        let (pier, _) = shed.pier.unwrap();
+        let (a, z) = (platform_end(&c, st, -1.), platform_end(&c, st, 1.));
+        let pitch = (z - a) / js::ceil((z - a) / shed.bay);
+        let at = a + js::round((st.d - a) / pitch) * pitch;
+        // Either edge of a sheet or the middle can meet the same pier.
+        for mid in [at - board.width / 2., at, at + board.width / 2.] {
+            let [d, front, span] = dongjak_sheet([a, z], mid, board.width, Some(shed));
+            assert!((d - at).abs() < 1e-6);
+            assert!(span >= pier && (span - board.width - 0.02).abs() < 1e-6);
+            assert!(front > shed.pier_deep && front + 0.01 - 0.015 > shed.pier_deep);
+        }
+        let middle = at + pitch / 2.;
+        assert_eq!(dongjak_sheet([a, z], middle, board.width, Some(shed)), [middle, 0.165, 1.02]);
+        assert_eq!(dongjak_sheet([a, z], at, board.width, None), [at, 0.165, 1.02]);
+    }
+}
+
 pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64, gap: f64, bench: Bench) {
     fittings::open_b::furnish(b, st, aprons, gap, f);
     if st.stop.name == "금정" && st.layout.as_deref() == Some("twin") && aprons.len() == 2 {
@@ -2835,10 +2879,13 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             } else if let (true, Some(board)) = (key == ("K4", "431") && fence != 0., &labels.plaque) {
                 // Dongjak: a bright steel pier in the wall carries the upright sheet.
                 if i % 3. == 0. {
-                    let x = center + fence * (w * 0.5 - 0.14);
-                    b.box_(Mat::STEEL, mid, x, f + 1.5, 0.05, 3., 1.02, 0xc9cbcc);
-                    b.box_(Mat::PAINT, mid, x - fence * 0.035, f + 1.66, 0.03, board.height + 0.02, board.width + 0.02, 0x2c7fbd);
-                    b.face(labels.name_for(fence != st.side), mid, x - fence * 0.054, f + 1.66, board.width, board.height, -fence * HALF, WHITE, 0.);
+                    let [at, front, span] = dongjak_sheet([a, z], mid, board.width, cover.filter(|_| !WEB_LOOK));
+                    let wall = center + fence * w * 0.5;
+                    let depth = front - 0.115;
+                    let x = wall - fence * front;
+                    b.box_(Mat::STEEL, at, x + fence * depth / 2., f + 1.5, depth, 3., span, 0xc9cbcc);
+                    b.box_(Mat::PAINT, at, x - fence * 0.01, f + 1.66, 0.03, board.height + 0.02, board.width + 0.02, 0x2c7fbd);
+                    b.face(labels.name_for(fence != st.side), at, x - fence * 0.029, f + 1.66, board.width, board.height, -fence * HALF, WHITE, 0.);
                 }
             } else if i % 3. == 0. && super::stations::kf_survey::pylon(b, st, mid, center, f, near == (c.dir > 0.)) {
                 // So do those of Pyeongnae-Hopyeong.
