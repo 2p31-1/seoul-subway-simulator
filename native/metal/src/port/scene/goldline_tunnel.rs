@@ -33,14 +33,15 @@ pub fn goldline_slab(c: &Course) -> bool {
     c.line.code == "Km"
 }
 /// 양촌에서 콘크리트 판이 끝나고 차량기지 쪽 자갈이 시작하는 자리와, 거기서 구래 쪽을 가리키는 부호. 승강장 끝을
-/// 조금 지난 데서 바뀌는 것은 사진 45545와 46774에서 보았고, 5 m는 추정이다.
+/// 지나 선로를 덮은 건물(`wash_house.rs`)의 앞면 1.5 m쯤 앞에서 바뀌는 것은 사진 45545와 46774에서 보았다. 건물은 지도에서
+/// 정차점의 28.5 m 너머이고, 8.5 m는 거기서 어림한 추정이다.
 fn slab_end(c: &Course) -> Option<[f64; 2]> {
     if WEB_LOOK || c.line.code != "Km" {
         return None;
     }
     let st = c.stations.iter().find(|s| &*s.stop.code == "G100")?;
     let way = js::sign(place(c, "G101")? - st.d);
-    Some([st.d - way * (st.half + 5.), way])
+    Some([st.d - way * (st.half + 8.5), way])
 }
 /// 양촌의 바깥에서 두 선로가 자갈 없이 콘크리트 판에 놓인 곳인가. 굴 어귀부터 승강장 끝까지 그렇다
 /// (사진 45541~45546, 46768, 46774).

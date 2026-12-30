@@ -44,11 +44,13 @@ use crate::course::Course;
 use crate::geom::{Geometry, Has, Matrix4, Vertex};
 use crate::material::Mat;
 use crate::model::Range;
+use crate::scene::avenue_trees::{self, WOOD};
 use crate::scene::building_clearance::inside_building;
 use crate::scene::clipped_leaves::LEAVES;
 use crate::scene::flora::{Shrub, pose};
 use crate::scene::geometry::random;
 use crate::scene::land::Land;
+use crate::scene::props::trees_kr::Species;
 use crate::scene::season::turf;
 use crate::scene::seoul_facades::{FOLIAGE, SeoulBlock, tree};
 use crate::scene::street_finish::{LED, road_light_material};
@@ -704,7 +706,7 @@ fn stand(b: &Batch, land: &dyn Land, e: &Entry, spots: &[Spot]) {
                 let part = Batch::new(&b.course, &b.kit, "Station planter");
                 for p in places {
                     draw(&part, p, yaw, seed(p.at), (lod, [Detail::Plain; 2]), thing, Row::default());
-                    grown(&part, p.at, thing);
+                    grown(&part, p.at, yaw, thing);
                 }
                 let mut model = part.finish();
                 super::verge::limit(&mut model, Range { center: middle, near, far, hysteresis: 0. });
@@ -713,7 +715,7 @@ fn stand(b: &Batch, land: &dyn Land, e: &Entry, spots: &[Spot]) {
             continue;
         }
         for p in places {
-            grown(b, p.at, thing);
+            grown(b, p.at, yaw, thing);
         }
         let front = if let Metro(extra) = thing { extra.shines() } else { None };
         let pools: Vec<_> = places.iter().filter_map(|p| pool(b, land, &aprons, p, yaw, front?)).collect();
@@ -731,10 +733,14 @@ fn stand(b: &Batch, land: &dyn Land, e: &Entry, spots: &[Spot]) {
     }
 }
 /// The tree of a thing, which is seen from further away than the thing.
-fn grown(b: &Batch, p: Vector3, thing: Thing) {
+fn grown(b: &Batch, p: Vector3, yaw: f64, thing: Thing) {
+    if thing == Ring {
+        old_tree(b, p, yaw);
+    }
     let (height, width, up) = match thing {
         Planter => (2.6, 1.5, 1.3),
-        Ring => (8., 5., 0.),
+        // 갈라진 굵은 가지의 끝에 `old_tree`가 수관을 얹는다.
+        Ring if !b.kit.has(WOOD) => (8., 5., 0.),
         _ => return,
     };
     if b.kit.has(FOLIAGE) {
@@ -1003,22 +1009,101 @@ fn planter(f: &mut Form, near: bool) {
     }
     f.rod(MATTE, 0x6d5a48, [0., 0.8, 0.], [0., 2.1, 0.], 0.035, if near { 8 } else { 4 });
 }
-/// 2.2 m across, est., with the trunk of an old tree inside.
+/// 2.1 m across, est. The seat is one ring of boards and the back leans in to the tree
+/// (#34349). The tint is that of the photograph, a little lighter.
 fn ring(f: &mut Form, near: bool) {
-    let wood = 0x93503f;
-    let n = if near { 20 } else { 10 };
-    f.turned(MATTE, 0x7d7263, [0., -FOOT, 0.], &[(0.46, 0.), (0.4, 0.7), (0.34, 2.9)], if near { 14 } else { 7 });
+    let wood = 0x8a6867;
+    let (n, gap) = if near { (24, 0.012) } else { (16, 0.) };
+    // Radius and height, seen from the end of a board.
+    let seat = [[1.06, 0.42], [0.62, 0.42], [0.62, 0.465], [1.06, 0.465]];
+    let back = [[0.72, 0.44], [0.68, 0.44], [0.535, 0.8], [0.575, 0.8]];
     for i in 0..n {
-        let turn = f64::from(i) / f64::from(n) * 2. * js::PI;
-        // Boards meet on the inside and leave a gap on the outside.
-        let wide = |r: f64| 2. * r * js::sin(js::PI / f64::from(n));
-        f.at([0., 0., 0.], turn, |f| {
-            f.block(MATTE, wood, [0., 0.44, 0.86], [wide(0.66), 0.045, 0.4], 0.);
-            f.block(MATTE, wood, [0., 0.66, 0.6], [wide(0.58), 0.4, 0.035], 0.);
-            if i % (n / 5) == 0 {
-                f.block(METAL, 0x5c6062, [0., 0.21 - FOOT / 2., 0.92], [0.05, 0.42 + FOOT, 0.05], 0.);
-            }
+        let at = |i: f64| js::sin_cos(i / f64::from(n) * 2. * js::PI);
+        for board in [seat, back] {
+            let end = |(s, c): (f64, f64)| board.map(|[r, y]| [r * s, y, r * c]).to_vec();
+            f.loft(MATTE, wood, &[end(at(f64::from(i) + gap)), end(at(f64::from(i) + 1. - gap))], [true; 2]);
+        }
+    }
+    for i in 0..8 {
+        f.at([0.; 3], f64::from(i) / 4. * js::PI, |f| {
+            f.block(METAL, 0x8b9093, [0., 0.21 - FOOT / 2., 0.93], [0.05, 0.42 + FOOT, 0.05], 0.);
         });
+    }
+    if near {
+        let hoop: Vec<[f64; 3]> = (0..=24).map(|i| js::sin_cos(f64::from(i % 24) / 12. * js::PI)).map(|(s, c)| [0.99 * s, 0.4, 0.99 * c]).collect();
+        f.pipe(METAL, 0x5c6062, &hoop, [0.025; 2], 6);
+    }
+}
+
+/// 석수역 앞 벤치 가운데의 늙은 나무. 껍질이 있는 굵은 줄기가 위로 가며 조금 가늘어졌다가 2 m 위에서 두 가지로
+/// 갈라진다(#34349). 치수는 벤치의 너비를 2.1 m로 보고 사진에서 잰 어림이고, 사진 밖인 3 m 위는 추정이다. 한 줄은
+/// 높이, 가운데의 옆과 앞, 옆과 앞의 반너비다. 옆의 -쪽에 자전거 지붕이 있다.
+const STEM: [[f64; 5]; 8] = [
+    [-FOOT, 0., 0., 0.57, 0.56],
+    [0., 0., 0., 0.55, 0.54],
+    [0.35, 0., 0., 0.49, 0.49],
+    [0.85, 0., 0., 0.47, 0.47],
+    [1.3, 0.03, 0., 0.47, 0.46],
+    [1.7, 0.12, 0., 0.56, 0.45],
+    [2., 0.2, 0., 0.6, 0.41],
+    [2.2, 0.25, 0., 0.42, 0.28],
+];
+const LIMBS: [[[f64; 5]; 8]; 2] = [
+    [
+        [1.2, 0.02, 0., 0.36, 0.36],
+        [1.75, -0.1, 0.02, 0.42, 0.4],
+        [2.3, -0.24, 0.04, 0.43, 0.41],
+        [2.9, -0.32, 0.07, 0.39, 0.38],
+        [3.35, -0.4, 0.1, 0.31, 0.31],
+        [3.7, -0.47, 0.12, 0.23, 0.23],
+        [4.05, -0.54, 0.14, 0.155, 0.155],
+        [4.3, -0.58, 0.15, 0.115, 0.115],
+    ],
+    [
+        [1.2, 0.08, 0., 0.32, 0.34],
+        [1.75, 0.42, -0.02, 0.36, 0.36],
+        [2.3, 0.8, -0.05, 0.36, 0.36],
+        [2.9, 1.02, -0.08, 0.33, 0.33],
+        [3.35, 1.09, -0.1, 0.27, 0.27],
+        [3.7, 1.14, -0.12, 0.2, 0.2],
+        [4.05, 1.19, -0.14, 0.145, 0.145],
+        [4.3, 1.22, -0.15, 0.115, 0.115],
+    ],
+];
+/// 가지 끝에 얹는 수관의 너비와 높이. 모형의 줄기는 반지름이 너비의 0.03배라 가지의 끝과 이어진다.
+const CROWN: [f64; 2] = [3.4, 3.7];
+fn old_trunk(f: &mut Form, near: bool) {
+    let sides = if near { 18 } else { 9 };
+    let limbs = LIMBS.iter().map(|limb| &limb[..]);
+    for (part, rings) in std::iter::once(&STEM[..]).chain(limbs).enumerate() {
+        let rings: Vec<Vec<[f64; 3]>> = rings
+            .iter()
+            .map(|&[y, x, z, wide, deep]| {
+                (0..sides)
+                    .map(|i| {
+                        let turn = f64::from(i) / f64::from(sides) * 2. * js::PI;
+                        // 늙은 줄기의 골과 혹.
+                        let knots = 1. + 0.05 * js::sin(3. * turn + 1.7 * y + part as f64) + 0.03 * js::sin(5. * turn - 2.9 * y);
+                        let (s, c) = js::sin_cos(turn);
+                        [x + s * wide * knots, y, z + c * deep * knots]
+                    })
+                    .collect()
+            })
+            .collect();
+        f.loft(MATTE, 0x94897c, &rings, [false, true]);
+    }
+}
+/// 줄기는 수관이 보이는 데까지 보인다. 껍질의 결은 가로수의 목질 재질이 낸다.
+fn old_tree(b: &Batch, p: Vector3, yaw: f64) {
+    let bark = if b.kit.has(WOOD) { WOOD } else { MATTE };
+    for (lod, range) in [(Lod::Near, [0., 45.]), (Lod::Mid, [45., 1e6])] {
+        super::verge::ranged(b, p, "Old tree", range, |b| mesh_of("old forked trunk", lod, old_trunk).clad(b, p, yaw, bark));
+    }
+    if bark == WOOD {
+        let (f, chance) = (Frame::new(b, p, yaw), random(p.x * 211. + p.z * 1319.));
+        for [.., [y, x, z, ..]] in LIMBS {
+            avenue_trees::graft(b, Species::Plane, f.at(x, y, z), CROWN, [chance.next(), chance.next()]);
+        }
     }
 }
 /// 1.1 m across and 0.72 m high without the flowers, est.
@@ -1486,6 +1571,68 @@ mod tests {
         // The cycles too, with their handlebars.
         let [low, high] = mesh(Street::Cycle, Lod::Near).bounds();
         assert!(1.5 + high[0].max(-low[0]) < BAY / 2. && 0.08 + high[2].max(-low[2]) <= 1.);
+    }
+
+    /// 석수의 늙은 나무: 굵은 줄기가 벤치 위에서 두 가지로 갈라지고, 가지는 가늘어지며 수관으로 이어진다.
+    #[test]
+    fn the_old_tree_of_seoksu_forks_into_its_crowns() {
+        use crate::material::WEB_LOOK;
+        use crate::scene::seoul_facades::load_seoul_trees;
+        if WEB_LOOK {
+            return;
+        }
+        let s = SQUARES.iter().find(|s| s.station == "석수").unwrap();
+        let b = batch();
+        load_seoul_trees(&b.kit);
+        square(&b, &Plain(true), entry(s));
+        let draws = b.finish().draws;
+        let mut reach = 0.;
+        for (lod, most) in [(Lod::Near, 1000), (Lod::Mid, 500)] {
+            let made = mesh_of("old forked trunk", lod, old_trunk);
+            assert!(made.triangles() <= most && super::super::super::form::volume(&made) > 0., "{lod:?} {}", made.triangles());
+            let own: Vec<_> = draws.iter().filter(|d| matches!(&d.shape, crate::model::Shape::Standard(shape) if made.has(shape))).collect();
+            assert!(own.len() == 1 && own[0].instances.len() == 1 && own[0].material == WOOD, "{lod:?} {}", own.len());
+            // 두 모형이 틈 없이 이어 보인다.
+            let range = own[0].range.unwrap();
+            assert_eq!(range.near, reach);
+            reach = range.far;
+            let m = own[0].instances[0].matrix();
+            for [.., [y, x, z, ..]] in LIMBS {
+                let tip = *v3(x, y, z).apply_matrix4(m);
+                let grafted = draws.iter().filter(|d| d.material == WOOD).flat_map(|d| &d.instances).any(|i| {
+                    let [x, y, z] = i.columns[3].map(f64::from);
+                    tip.distance_to(v3(x, y, z)) < 0.1
+                });
+                assert!(grafted, "{lod:?} {tip:?}");
+            }
+        }
+        assert!(reach > 1e5, "{reach}");
+        // 벤치의 등받이 안에 들고, 갈라진 뒤에는 두 가지 사이가 비고, 끝은 밑동보다 훨씬 가늘다.
+        assert!(STEM.iter().filter(|r| (0.3..0.9).contains(&r[0])).all(|r| r[3] * 1.08 < 0.535));
+        let [[left, _], [_, right]] = LIMBS.map(|limb| [1., -1.].map(|side| limb[3][1] + side * limb[3][3] * 1.08));
+        assert!(right - left > 0.2, "{left} {right}");
+        for limb in LIMBS {
+            assert!(limb[2..].windows(2).all(|r| r[1][3] < r[0][3]) && limb[7][3] < STEM[3][3] / 3.);
+        }
+    }
+    /// 둥근 벤치의 앉는 판은 고리 하나이고 등받이는 나무 쪽으로 기운다. 빛깔은 바랜 분홍 갈색이다(#34349).
+    #[test]
+    fn the_round_bench_has_a_leaning_back_and_a_faded_tint() {
+        for lod in [Lod::Near, Lod::Mid] {
+            let made = mesh_of("round bench", lod, ring);
+            assert!(super::super::super::form::volume(&made) > 0.);
+            let b = batch();
+            made.put(&b, v3(0., 0., 0.), 0.);
+            let draws = b.finish().draws;
+            let boards = draws.iter().find(|d| d.material == MATTE).unwrap();
+            let crate::model::Shape::Standard(shape) = &boards.shape else { panic!("a mesh of its own") };
+            let radii = |low: f64, high: f64| -> Vec<f64> {
+                shape.vertices.iter().map(|v| v.p()).filter(|p| (low..high).contains(&p.y)).map(|p| js::hypot(&[p.x, p.z])).collect()
+            };
+            let (top, foot) = (radii(0.79, 0.81), radii(0.435, 0.445));
+            assert!(!top.is_empty() && js::max_of(top.iter().copied()) < 0.6 && js::min_of(foot.iter().copied()) > 0.65, "{top:?} {foot:?}");
+            assert!(shape.vertices.iter().all(|v| v.color[0] < 2.2 * v.color[1]));
+        }
     }
 
     /// Neither rain nor snow gets into a telephone box, but both lie on its top.

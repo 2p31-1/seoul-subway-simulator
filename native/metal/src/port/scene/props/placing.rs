@@ -98,6 +98,7 @@ mod unlike;
 mod verge;
 mod viaduct;
 mod walk_steps;
+mod wash_house;
 mod water_towers;
 #[cfg(test)]
 mod whole_trees;
