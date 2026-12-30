@@ -1316,7 +1316,7 @@ impl RailWorld {
 
         // After a derailment the other trains stand still.
         if sim.derailment.is_none() {
-            self.others.update(&self.kit, sink, &sim.state(), sim.signals.as_ref(), self.view.eye.position);
+            self.others.update(&self.kit, sink, &sim.state(), sim.signals.as_ref(), self.view.eye.position, prefs.detailed_trains);
         }
         let eye = &self.view.eye;
         let sight = super::passengers::others::Sight { eye: eye.position, fov: eye.fov, now: sim.elapsed, enabled: prefs.passengers && sim.derailment.is_none() };
