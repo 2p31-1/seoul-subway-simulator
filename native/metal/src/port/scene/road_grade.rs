@@ -225,8 +225,8 @@ enum Mend {
     Under(f64),
 }
 /// 열차 자리의 꼭대기 `roof`에 막힌 길을 이을 높이. `level`은 두 끝의 도로면이고, `bridge`와 `tunnel`은 그 끝이 다리나
-/// 지하차도에 닿는지, `across`는 선로를 가로지르는지다. 한 끝이 이미 선로의 위나 밑으로 비켜 있으면 다른 끝도 그만큼만
-/// 옮긴다. `under`는 꼭대기에서 철교 밑의 도로면까지다. 선로와 나란한 길은 높이로 비킬 수 없어 그대로 둔다.
+/// 지하차도에 닿는지, `across`는 선로를 가로지르는지다. 굴 위의 길은 두 끝을 모두 다리에 닿은 것으로 본다. 한 끝이 이미
+/// 선로의 위나 밑으로 비켜 있으면 다른 끝도 그만큼만 옮긴다. `under`는 꼭대기에서 철교 밑의 도로면까지다. 선로와 나란한 길은 높이로 비킬 수 없어 그대로 둔다.
 fn mend(roof: f64, level: [f64; 2], bridge: [bool; 2], tunnel: [bool; 2], under: f64, across: impl FnOnce() -> bool) -> Option<Mend> {
     /// 열차 자리의 꼭대기에서 레일까지.
     const RAIL: f64 = 6.69;
@@ -315,7 +315,9 @@ impl RoadGrade {
         matches!((side(0., -1.), side(length, 1.)), (Some(a), Some(b)) if a * b < 0. && js::min(js::abs(a), js::abs(b)) > 6.)
     }
     /// 한 번 푼 높이로도 열차 자리에 막혀 그려지지 않는 길들을 이을 높이. 1호선이 아닌 노선에서는 한 끝이 지하차도에 닿아
-    /// 이미 충분히 낮은 길만 잇는다(왕십리와 청량리 사이의 마장로는 0.23 m가 모자라 끊겼다). 다른 까닭으로 막힌 길은 살펴보지 않았다.
+    /// 이미 충분히 낮은 길과, 굴 위에 있고 한 끝이 이미 충분히 높은 길만 잇는다(왕십리와 청량리 사이의 마장로는 0.23 m가 모자라
+    /// 끊겼다). 굴 어귀 뒤의 땅이 레일보다 낮게 깎이면 굴 위의 길을 고가 밑의 길로 잘못 보아 누른다. 옥수 북쪽의 독서당로는
+    /// 그래서 0.36 m가 모자라 끊겼다. 다른 까닭으로 막힌 길은 살펴보지 않았다.
     fn mends(&self, ids: &[RoadId], edges: &[Edge]) -> Vec<Option<Mend>> {
         if crate::material::WEB_LOOK {
             return vec![None; ids.len()];
@@ -334,7 +336,11 @@ impl RoadGrade {
                     return None;
                 }
                 let at = |set: &HashSet<Node>| ends(r).map(|n| set.contains(&n));
-                let bridged = if first { at(&bridges) } else { [false; 2] };
+                let bridged = match over_bore(&self.course, r) {
+                    true => [true; 2],
+                    false if first => at(&bridges),
+                    false => [false; 2],
+                };
                 mend(g.roof, [g.a, g.b], bridged, at(&tunnels), under(&self.course), || first && self.reaches_across(r))
             })
             .collect()

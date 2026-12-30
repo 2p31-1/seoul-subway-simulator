@@ -484,6 +484,10 @@ fn over_seoul_roads(gangmae: f64, profile: &mut Vec<[f64; 3]>) {
 /// (OSM) 모두 중앙선의 높이다. 상봉 정차점에서 잰 거리.
 const SANGBONG: &[(f64, f64)] =
     &[(-446., 30.23), (-406., 30.33), (-366., 30.66), (-326., 31.06), (-286., 31.45), (-246., 31.84), (-206., 32.23), (-166., 32.49)];
+/// 경춘선 망우 동쪽의 레일 높이. 갈라지기 전 1.1 km를 경의중앙선과 한 자갈밭에서 나란히 달리므로(전면 주행 영상
+/// xd6NO3G6Lh8의 2751초) 그 높이에 맞춘다. 앞서는 신내의 추정 높이로 곧게 이어져 능산에서 1.5 m 낮았다.
+/// 망우 정차점에서 잰 거리. 높이는 경의중앙선의 높이표에서 셈한 추정이고 잰 값이 아니다.
+const MANGU_EAST: &[(f64, f64)] = &[(1120., 41.2)];
 /// 서해선은 능곡 남쪽 약 830 m에서 굴에 들어가 약 950 m에서 경의선 밑을 지난다(OSM
 /// layer -4). 경의선 레일보다 약 10 m 낮게 두었다. 내려가기 전에는 나란한 경의선과 같은
 /// 높이다. 기울기는 28‰ 아래. 추정.
@@ -505,6 +509,7 @@ pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec
         "Kc" if dir > 0. => find("강매").into_iter().for_each(|d| over_seoul_roads(d, profile)),
         "Kf" | "KfG" => {
             find("상봉").into_iter().for_each(|d| level(d, dir, SANGBONG, profile));
+            find("망우").into_iter().for_each(|d| level(d, dir, MANGU_EAST, profile));
             if let Some(d) = find("광운대").filter(|_| key == "KfG") {
                 let own = elevation(profile, d + dir * 2700.);
                 let points: Vec<_> = super::l1::MANGU.iter().copied().chain([(2700., own)]).collect();
@@ -557,6 +562,27 @@ mod tests {
                 println!("  반지름 {:.0} m", 1. / most);
                 assert!(most < 1. / 180., "반지름 {:.0} m", 1. / most);
             }
+        }
+    }
+
+    /// 경춘선은 망우 동쪽에서 갈라질 때까지 경의중앙선과 한 노반을 달린다. 높이가 다르면 한 노선의 장면에 맞춘
+    /// 능산지하차도에 다른 노선의 레일이 걸린다.
+    #[test]
+    fn the_gyeongchun_line_keeps_level_with_the_jungang_line_past_mangu() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [kc, _] = db.trunk("Kc");
+        for key in ["Kf", "KfG"] {
+            let [kf, _] = db.trunk(key);
+            let mangu = kf.stations.iter().find(|s| s.stop.name == "망우").unwrap().d;
+            let mut most: f64 = 0.;
+            for u in (100..=1050).step_by(10) {
+                let d = mangu + f64::from(u);
+                let p = kf.frame(d);
+                let apart = p.y - kc.frame(nearest_on(&kc, p.x, p.z).unwrap()).y;
+                assert!(apart.abs() < 0.3, "{key}: 망우 +{u} m에서 {apart:.2} m");
+                most = most.max(apart.abs());
+            }
+            println!("{key}: 가장 큰 차 {most:.2} m");
         }
     }
 }

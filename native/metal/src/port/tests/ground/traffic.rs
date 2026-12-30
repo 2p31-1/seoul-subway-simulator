@@ -619,6 +619,7 @@ fn roads_stay_out_of_the_way_of_trains() {
 }
 
 /// 1호선의 선로에 막혀 그려지지 않던 길들이 이어졌는가. 월계로53길은 승강장과 나란한 두 토막이다.
+/// 3호선의 독서당로는 옥수 북쪽의 굴 위를 지난다.
 #[test]
 fn streets_across_line_one_are_drawn() {
     type Place = (&'static str, [f64; 4]);
@@ -643,8 +644,9 @@ fn streets_across_line_one_are_drawn() {
         ("명학 시민대로", [-3692., 20282., -3664., 20285.]),
         ("관악 안양로", [-6454., 15715., -6435., 15702.]),
     ];
+    const K3: &[Place] = &[("옥수 독서당로", [3396., 2360., 3419., 2340.])];
     let mut wrong = vec![];
-    for (key, places) in [("K1", K1), ("K1S", K1S)] {
+    for (key, places) in [("K1", K1), ("K1S", K1S), ("K3", K3)] {
         let (_, land) = land(key, 1.);
         let grade = &land.grade;
         for (name, [x, z, u, v]) in places {
