@@ -10634,6 +10634,7 @@
 {"id": "l56-borewalls-dongjak", "route": "Kc", "dir": 1, "station": "서빙고", "view": "free", "world": [463.5, 22, 5134, 472.5, 16, 5170], "fov": 60, "time": "12:00", "trains": false, "tags": ["map", "l56"], "note": "동작대교 하부 건널목의 길을 남쪽 이음매에서 북쪽으로 본다. 꺾인 포장 위에 풀과 나무와 울타리가 없어야 한다. 셈한 자리, 그려 보지 않음"},
 {"id": "l56-borewalls-taean", "route": "K1D", "dir": 1, "station": "서동탄", "view": "free", "world": [5229, 31, 40575, 5190, 22, 40549.5], "fov": 60, "time": "12:00", "trains": false, "tags": ["map", "l56"], "note": "태안로가 지하차도로 내려가는 길. 가운데 줄을 따라 땅의 가는 조각이 남지 않아야 한다. 셈한 자리, 그려 보지 않음"},
 {"id": "l56-sigposts-namyeong-sky", "route": "K1", "dir": 1, "station": "남영", "view": "free", "world": [-597.8, 50, 2765.2, -598.3, 24, 2700.0], "fov": 60, "time": "12:00", "trains": false, "tags": ["map", "l56"], "note": "남영 승강장의 북쪽 끝. 완행 상행과 본선 하행의 사이가 4 m쯤이고, 승강장 끝이 완행 상행을 따라야 한다. 셈한 자리, 그려 보지 않음"},
-{"id": "l56-sigposts-namyeong-up", "route": "K1", "dir": -1, "station": "남영", "offset": 60, "view": "cab", "time": "12:00", "trains": false, "tags": ["map", "l56"], "note": "남영을 떠나는 상행 운전실. 선로가 꺾이지 않고 승강장 끝과의 틈이 한결같아야 한다. 셈한 자리, 그려 보지 않음"}
+{"id": "l56-sigposts-namyeong-up", "route": "K1", "dir": -1, "station": "남영", "offset": 60, "view": "cab", "time": "12:00", "trains": false, "tags": ["map", "l56"], "note": "남영을 떠나는 상행 운전실. 선로가 꺾이지 않고 승강장 끝과의 틈이 한결같아야 한다. 셈한 자리, 그려 보지 않음"},
+{"id": "l56-railgaps-yangchon-set", "route": "Km", "dir": -1, "station": "양촌", "view": "free", "world": [-31985, 24, -8150, -31946, 10.5, -8081], "fov": 60, "time": "12:00", "trains": false, "tags": ["map", "l56"], "note": "김포한강기지에서 검수고와 입고선 사이의 빈 유치선(OSM). 양촌 승강장 앞의 본선 위에 적혀 서지 못하던 2량 한 편성이 이 선로의 남동쪽 끝, 왼쪽 유치 열차들과 나란히 레일 위에 서 있어야 한다. 눈의 높이와 방향은 어림. 셈한 자리, 그려 보지 않음"}
 ]
 }

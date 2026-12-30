@@ -299,7 +299,7 @@ mod tests {
             assert!(level.is_some_and(|y| (y - rail).abs() < 0.3), "{x} {z}: {rail} {level:?}");
         }
     }
-    /// 양촌 너머의 본선도 그렇다. 기지의 편성은 역에 바로 붙은 하나만 빠진다.
+    /// 양촌 너머의 본선도 그렇다. 기지의 편성은 모두 제 유치선에 선다. 하나는 승강장 앞의 본선 위에 적혀 있어 늘 빠졌다.
     #[test]
     fn the_mains_of_yangchon_run_on_into_the_depot() {
         use crate::scene::clearance::Clearance;
@@ -318,7 +318,7 @@ mod tests {
             assert!(level.is_some_and(|y| (y - rail).abs() < 0.3), "{x} {z}: {rail} {level:?}");
         }
         let away: Vec<_> = SETS.iter().filter(|s| s.code == "Km" && standing(&land, s).is_none()).map(|s| s.ends[0]).collect();
-        assert_eq!(away, [[-32082., -8356.7]]);
+        assert!(away.is_empty(), "{away:?}");
     }
     #[test]
     fn cars_keep_their_pitch_and_stay_clear_of_each_other() {
