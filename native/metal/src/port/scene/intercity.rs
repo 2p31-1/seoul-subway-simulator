@@ -439,6 +439,12 @@ impl Roads {
         let limited = one && is_limited(c);
         let across = |x: f64, gap: f64| if limited { f64::INFINITY } else { (x - gap).abs() };
         let mine = |x: f64| if own { f64::INFINITY } else { x.abs() };
+        // 두 선로가 땅에서 떨어진 거리. 배치의 간격은 역 모형에 맞춘 값이라 레일과 열차가 놓이는 자리보다 좁은 곳이 있다.
+        // 신도림 둘레의 두 본선은 배치에서 3.5 m, 땅에서 3.8~4.0 m다.
+        let ground = |x: f64, other: f64| {
+            let (p, sign) = (c.frame(d), c.layout_sign(d));
+            js::abs(p.onto(x * sign) - p.onto(other * sign))
+        };
         if path.kind == IntercityKind::Cheongchun && c.line.code != "Kc" {
             // The Gyeongchun line has two tracks for all trains. They take the
             // platform road where they call and the through road elsewhere.
@@ -566,13 +572,25 @@ impl Roads {
         // Beside the local roads the trunk draws the mains themselves.
         if let Some(mains) = open_roads(c, d).filter(|_| one && c.line.shared) {
             let south = code.strip_prefix('P').and_then(|n| n.parse::<u32>().ok()).is_some_and(|n| n > 144);
-            let x = mains[if down { 2 } else { 3 }][0];
-            return clear(x, js::min(mine(x), across(x, gap_at(c, d)))).filter(|_| !(path.via_gm && south));
+            let [x, y] = mains[if down { 2 } else { 3 }];
+            // 대방 북쪽의 지하도에서는 본선이 완행의 7 m 밑을 지나므로 부딪치지 않는다. 신길에서는 옆 승강장의 옮김이 급행이 달리는
+            // 두 본선의 배치를 좁힌다.
+            let apart = |other: f64, level: f64| {
+                if js::abs(level - y) > 4.5 {
+                    f64::INFINITY
+                } else if limited {
+                    ground(x, other)
+                } else {
+                    js::abs(x - other)
+                }
+            };
+            let mate = if limited { f64::INFINITY } else { apart(gap_at(c, d), c.beside(d)) };
+            return clear(x, js::min(if own { f64::INFINITY } else { apart(0., 0.) }, mate)).filter(|_| !(path.via_gm && south));
         }
         // 구로의 구내와 갈림에서는 거기서 레일을 그리는 표가 본선의 자리를 안다. 완행의 고가 밑을 지나는 곳에서는 부딪치지 않는다.
         if let Some(mains) = mains_at_guro(c, d).filter(|_| one) {
             let [x, y] = mains[usize::from(!down)];
-            let apart = |other: f64, level: f64| if js::abs(level - y) > 4.5 { f64::INFINITY } else { js::abs(x - other) };
+            let apart = |other: f64, level: f64| if js::abs(level - y) > 4.5 { f64::INFINITY } else { ground(x, other) };
             let mate = if limited { f64::INFINITY } else { apart(gap_at(c, d), c.beside(d)) };
             return clear(x, js::min(if own { f64::INFINITY } else { apart(0., 0.) }, mate));
         }
@@ -1122,7 +1140,9 @@ impl IntercityTraffic {
                 let Some([b, high]) = spot(front) else { continue };
                 // 거기서는 한 차의 두 끝도 이보다 멀다. 용산의 12·13번이 본선 상행으로 모이는 남쪽 목에서도 5 m까지 벌어진다.
                 let fan = || path.berth.is_some_and(|number| yongsan_berth(c, center, number).is_some());
-                if (a - b).abs() > 3.5 && mains.into_iter().flatten().all(|main| main.axis(center).is_none()) && !fan() {
+                // 노량진과 대방 사이의 본선은 완행과 17도까지 비껴 지난다. 가운데가 두 끝의 가운데에 있으면 다른 선로로 튄 것이 아니다.
+                let slants = || c.line.code.starts_with("K1") && axis(center).is_some_and(|x| js::abs(x - (a + b) / 2.) < 0.5);
+                if (a - b).abs() > 3.5 && mains.into_iter().flatten().all(|main| main.axis(center).is_none()) && !fan() && !slants() {
                     continue;
                 }
                 if self.roads.walled_off(c, center, (a + b) / 2.) {
@@ -1956,6 +1976,162 @@ mod tests {
             }
             println!("구로 남쪽 {key} {dir:+}: 차 사이 {looked}곳, 가장 어긋난 곳 {worst:.2} m");
             assert!(looked > 1000, "{looked}");
+        }
+        assert!(wrong.is_empty(), "{}곳 {:#?}", wrong.len(), &wrong[..wrong.len().min(20)]);
+    }
+
+    /// 서울 급행이 달리는 두 본선은 신도림과 신길에서 배치의 간격이 3.6 m보다 좁지만 땅에서는 더 떨어져 있다. 마주 오는 간선열차는
+    /// 거기서도 끊기지 않고, 지도의 중심선(레일)에 있고, 급행과 겹치지 않는다.
+    #[test]
+    fn oncoming_trains_stay_beside_the_seoul_express_at_sindorim_and_singil() {
+        use crate::seoul::map::centre::{across, centre};
+        use crate::seoul::network::{Database, seoul_express};
+        /// 구내의 중심선 시험(centre.rs)과 같은 값.
+        const RAIL: f64 = 0.3;
+        let data = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong = vec![];
+        for dir in [1., -1.] {
+            let c = seoul_express(&data, dir);
+            let (journey, roads) = (plan(&c, None), Roads::new(&c));
+            let mut traffic = IntercityTraffic::new(&c).unwrap();
+            let path = traffic.paths().iter().find(|p| p.forward < 0. && !p.via_gm && p.kind != IntercityKind::Cheongchun).unwrap().clone();
+            let road = centre("gyeongbu", if dir > 0. { "main1-up" } else { "main1-down" });
+            // 역에서 남쪽으로 잰 구간과, 급행을 세워 두고 볼 자리.
+            for (name, [from, to], stand) in [("구로", [-1400., -120.], -1000.), ("신길", [-300., 100.], -50.)] {
+                let st = c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+                let (mut bare, mut least, mut most) = (0, f64::INFINITY, 0f64);
+                let mut last: Option<[f64; 2]> = None;
+                for t in js::upto(from, to, 2.) {
+                    let d = st + t * dir;
+                    let Some(x) = roads.axis(&c, &path, d) else {
+                        (last, bare) = (None, bare + 1);
+                        continue;
+                    };
+                    let (me, p) = (c.frame(d), c.place(d, x * c.layout_sign(d), 0.));
+                    let apart = js::hypot(&[p.x - me.x, p.z - me.z]);
+                    least = least.min(apart);
+                    if apart < roads.room {
+                        wrong.push(format!("{dir:+} {name} {t:+.0} m: 급행에서 {apart:.2} m"));
+                    }
+                    match across(road, road.nearest([p.x, p.z]), [p.x, p.z], [p.dx, p.dz]) {
+                        Some((_, off)) => most = most.max(js::abs(off)),
+                        None => wrong.push(format!("{dir:+} {name} {t:+.0} m: 옆에 중심선이 없음")),
+                    }
+                    if let Some(q) = last.replace([p.x, p.z]).filter(|q| js::hypot(&[p.x - q[0], p.z - q[1]]) > 3.) {
+                        wrong.push(format!("{dir:+} {name} {t:+.0} m: {q:.1?}에서 [{:.1}, {:.1}]로 뜀", p.x, p.z));
+                    }
+                }
+                println!("마주 옴 {dir:+} {name}: 빔 {bare}, 급행에서 {least:.2} m, 중심선에서 {most:.2} m");
+                if bare > 0 || most > RAIL {
+                    wrong.push(format!("{dir:+} {name}: 2 m마다 {bare}곳이 비어 있음, 중심선에서 {most:.2} m"));
+                }
+                // 그 구간에 있는 차는 빠짐없이 보이고, 서 있는 급행에 닿지 않는다.
+                let ends = [from, to].map(|t| c.frame(st + t * dir));
+                let inside = |p: [f64; 3]| {
+                    let [a, b] = [&ends[0], &ends[1]].map(|f| ((p[0] - f.x) * f.dx + (p[2] - f.z) * f.dz) * dir);
+                    a > 0. && b < 0.
+                };
+                let at = st + stand * dir;
+                let me: Vec<Frame> = js::through(-c.half_train, c.half_train, 5.).map(|u| c.frame(at + u)).collect();
+                let (mut looked, mut met, mut near) = (0, None::<i32>, f64::INFINITY);
+                for t in (0..86400).step_by(10) {
+                    traffic.update(&state(&c, &journey, f64::from(t), at), &[], None);
+                    for train in traffic.trains() {
+                        if traffic.run(train.id).is_none_or(|r| r.0.forward > 0.) {
+                            continue;
+                        }
+                        for car in train.cars.iter().filter(|car| inside(car.position)) {
+                            let [x, _, z] = car.position;
+                            let close = me.iter().map(|p| js::hypot(&[p.x - x, p.z - z])).fold(f64::INFINITY, f64::min);
+                            if close < 6. {
+                                met.get_or_insert(t);
+                            }
+                            near = near.min(close);
+                        }
+                        for w in train.cars.windows(2).filter(|w| w.iter().all(|car| inside(car.position))) {
+                            looked += 1;
+                            if w[1].car != w[0].car + 1 {
+                                wrong.push(format!("{dir:+} {name} {t}초: {}호차와 {}호차 사이가 비어 있음", w[0].car, w[1].car));
+                            }
+                        }
+                    }
+                }
+                println!("마주 옴 {dir:+} {name}: 차 사이 {looked}곳, 가장 가까운 차 {near:.2} m, 처음 만난 때 {met:?}초");
+                if looked < 100 || met.is_none() || near < ABREAST - 0.05 {
+                    wrong.push(format!("{dir:+} {name}: 차 사이 {looked}곳, 가장 가까운 차 {near:.2} m, 만난 때 {met:?}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}곳 {:#?}", wrong.len(), &wrong[..wrong.len().min(20)]);
+    }
+    /// 경부 본선은 대방의 북쪽에서 완행의 7 m 밑을 비껴 지난다. 간선열차는 거기서 끊기지 않고 차도 빠지지 않는다. 높이가 비슷한데 완행과
+    /// 겹치는 자리에서는 그대로 숨는다.
+    #[test]
+    fn mainline_trains_pass_under_the_locals_at_daebang() {
+        use crate::seoul::network::{Database, departure};
+        const FROM: f64 = -600.;
+        const TO: f64 = -100.;
+        let data = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong = vec![];
+        for (key, dir) in [("K1S", 1.), ("K1S", -1.), ("K1", 1.), ("K1", -1.)] {
+            let start = if dir > 0. { 0 } else { data.route(key).stops.len() - 1 };
+            let (local, tracks) = departure(&data, key, start, dir, None, None);
+            let c = Course::new(&local.line, dir, &tracks);
+            let (journey, roads) = (plan(&c, None), Roads::new(&c));
+            let bare = Roads { room: f64::NEG_INFINITY, ..roads };
+            let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+            let mut traffic = IntercityTraffic::new(&c).unwrap();
+            for way in [1., -1.] {
+                let path = traffic.paths().iter().find(|p| p.forward == way && !p.via_gm && p.kind != IntercityKind::Cheongchun).unwrap();
+                // 완행의 두 선로 가운데 `room`보다 가까운 것과의 높이차. 없으면 무한대다.
+                let above = |d: f64, x: f64| {
+                    let y = roads.level(&c, path, d);
+                    let tracks = [[0., 0.], [gap_at(&c, d), c.beside(d)]];
+                    tracks.into_iter().filter(|r| js::abs(r[0] - x) < roads.room).map(|r| js::abs(r[1] - y)).fold(f64::INFINITY, f64::min)
+                };
+                let (mut empty, mut crossed, mut low) = (0, 0, f64::INFINITY);
+                for t in js::upto(FROM, TO, 2.) {
+                    let d = at("대방") + t * dir;
+                    let Some(x) = roads.axis(&c, path, d) else {
+                        empty += 1;
+                        continue;
+                    };
+                    let high = above(d, x);
+                    if high.is_finite() {
+                        (crossed, low) = (crossed + 1, low.min(high));
+                    }
+                }
+                println!("대방 북쪽 {key} {dir:+} {way:+}: 빔 {empty}, 엇갈림 {crossed}곳, 높이차 {low:.2} m부터");
+                if empty > 0 || crossed == 0 || low < 4.5 {
+                    wrong.push(format!("{key} {dir:+} {way:+}: 2 m마다 {empty}곳이 비어 있음, 엇갈림 {crossed}곳, 높이차 {low:.2} m"));
+                }
+                let [a, b] = [at("남영") - 300. * dir, at("신길")];
+                for d in js::upto(js::min(a, b), js::max(a, b), 2.) {
+                    let Some(x) = bare.axis(&c, path, d) else { continue };
+                    if above(d, x) < 4.5 && roads.axis(&c, path, d).is_some() {
+                        wrong.push(format!("{key} {dir:+} {way:+} {d:.0} m: 완행과 겹치는데 보임"));
+                    }
+                }
+            }
+            let ends = [FROM, TO].map(|t| c.frame(at("대방") + t * dir));
+            let inside = |p: [f64; 3]| {
+                let [a, b] = [&ends[0], &ends[1]].map(|f| ((p[0] - f.x) * f.dx + (p[2] - f.z) * f.dz) * dir);
+                a > 0. && b < 0.
+            };
+            let mut looked = 0;
+            for t in (0..86400).step_by(20) {
+                traffic.update(&state(&c, &journey, f64::from(t), at("대방") - 250. * dir), &[], None);
+                for train in traffic.trains() {
+                    for w in train.cars.windows(2).filter(|w| w.iter().all(|car| inside(car.position))) {
+                        looked += 1;
+                        if w[1].car != w[0].car + 1 {
+                            wrong.push(format!("{key} {dir:+} {:?} {t}초: {}호차와 {}호차 사이가 비어 있음", train.id, w[0].car, w[1].car));
+                        }
+                    }
+                }
+            }
+            println!("대방 북쪽 {key} {dir:+}: 차 사이 {looked}곳");
+            assert!(looked > 100, "{key} {dir:+}: {looked}");
         }
         assert!(wrong.is_empty(), "{}곳 {:#?}", wrong.len(), &wrong[..wrong.len().min(20)]);
     }
