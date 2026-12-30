@@ -3020,8 +3020,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let plan = hall_plan(code, id).filter(|_| paint.garden.is_none());
     let bays = hall_bays(hall, plan.as_deref());
     // Whether `half` on both sides of `d` is free on the left or right wall.
-    // 마주 보는 계단이 있으면 두 구멍과 그 사이의 벽도 비워 둔다.
-    let shut = opposite.map(|[_, r1]| [w0 - 0.2, r1 + 0.2]);
+    // 마주 보는 계단이 있으면 두 구멍과 그 사이의 벽도 비워 둔다. 끝 벽의 문으로 들면 첫 구멍이 없으므로 문 뒤의 벽은 쓴다.
+    let shut = opposite.map(|[r0, r1]| [if hall.doors { r0 } else { w0 } - 0.2, r1 + 0.2]);
     // 사진대로 세우는 안쪽 승강기의 자리에는 광고와 노선도를 걸지 않는다.
     let shaft = super::stations::k4_gwacheon::inner_lift(code, id).map(|at| [gate + at - 1.3, gate + at + 1.3]);
     // 충무로에서는 왼쪽 벽에만 선다.
@@ -4321,6 +4321,8 @@ fn columns(
     // 하남시청의 굵은 기둥은 개찰구 곁에 하나(42813, 42946), 첫 구멍들 사이의 끝 벽 앞에 하나 보인다(6683, 44441).
     // 개찰구 밖의 높은 천장 밑에는 없다(44434, 44438, 46670). 두 기둥의 간격은 구멍의 자리에 맞춘 추정이다.
     let sparse = paint.spine && paint.gallery.is_some();
+    // 끝 벽의 문과 둘째 계단 사이의 바닥은 두 길이 만나 가로지르는 자리라 기둥이 서지 않는다.
+    let first = hall.opposite().filter(|_| hall.doors).map_or(a + 1.2, |[r0, _]| r0);
     let pitch = if sparse {
         2. * BAY
     } else if plain_halls() || set {
@@ -4335,7 +4337,7 @@ fn columns(
             }
             let centre = middle.filter(|_| k == 7. && s > 0.);
             let d = centre.map_or(gate + s * 3.9 + s * k * pitch, |o| o.d);
-            if d < a + 1.2 || d > z - 2.4 || d < since || d > until {
+            if d < first || d > z - 2.4 || d < since || d > until {
                 continue;
             }
             let row = match centre {
