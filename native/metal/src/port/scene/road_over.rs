@@ -53,7 +53,7 @@ struct Tracks {
     course: Arc<Course>,
     /// 대방, 금정, 옥수와 서빙고로 건널목의 높이를 얹기 전의 노반.
     natural: Arc<dyn Fn(f64, f64) -> f64 + Send + Sync>,
-    level: Box<dyn Fn(f64, f64) -> f64 + Send + Sync>,
+    level: Arc<dyn Fn(f64, f64) -> f64 + Send + Sync>,
     /// 열차가 달리는 선로.
     running: Arc<Clearance>,
 }
@@ -71,7 +71,7 @@ impl SideTracks {
             let bed = daebang_rail(&c, x, z).map_or_else(|| super::base_crossing::bed(x, z, &*base), |rail| rail - 0.58);
             geumjeong_level(&c, x, z, oksu_rail_level(&c, x, z, bed))
         };
-        Self(Some(Tracks { data: data.clone(), course, natural, level: Box::new(level), running }))
+        Self(Some(Tracks { data: data.clone(), course, natural, level: Arc::new(level), running }))
     }
     /// 바닥 자리(가운데, 폭, 길이, 회전) 밑에 있는 측선 가운데 가장 높은 노반. 없으면 -∞.
     pub fn below(&self, x: f64, z: f64, w: f64, l: f64, turn: f64) -> f64 {
@@ -91,6 +91,10 @@ impl SideTracks {
     /// 지도의 측선. 땅만 아는 도로망에는 없다.
     pub fn yards(&self) -> Option<&super::land::Yards> {
         self.0.as_ref().map(|t| &t.data.yards)
+    }
+    /// 측선의 마디에서 길을 내느라 땅을 깎기 전의 노반.
+    pub fn bed(&self) -> Option<Arc<dyn Fn(f64, f64) -> f64 + Send + Sync>> {
+        self.0.as_ref().map(|t| t.level.clone())
     }
     /// 측선의 철교 밑을 지나는 도로가 넘지 못할 높이.
     pub fn cap(&self, r: &Road) -> Option<f64> {
