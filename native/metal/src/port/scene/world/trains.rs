@@ -756,6 +756,9 @@ fn stock(kind: IntercityKind) -> intercity::IntercityKind {
 }
 
 #[cfg(test)]
+mod visibility;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
