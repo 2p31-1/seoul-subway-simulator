@@ -182,7 +182,7 @@ fn from_mangu(c: &Course, map: &YardMap, row: Row, near: f64, roads: &dyn Fn(f64
 const CROSSED: [(&str, [f64; 2], [[f64; 2]; 2]); 1] = [("Kf", [9397.5, -3414.2], [[9342.7, -3401.], [9452.4, -3427.4]])];
 /// `d`가 그런 자리인가.
 fn crossed_at(c: &Course, d: f64) -> bool {
-    near_any(c, d, &CROSSED)
+    near_any(c, d, &CROSSED.map(|(line, at, _)| (line, at)))
 }
 /// 두 건넘선이 두 본선 사이에서 X로 엇갈리는(가위 모양) 자리 가운데 살펴본 것: 노선과, 지도에서 두 건넘선이 만나는 점. 여기서는 두 건넘선이
 /// 저마다 `lone_crossover`의 조건에 들고 서로 짝일 때만(`mate_of`) 둘을 함께 그린다. 상록수의 반월 쪽 하나다: 네 끝이 모두 분기기의
