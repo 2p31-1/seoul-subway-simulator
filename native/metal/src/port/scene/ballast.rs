@@ -934,6 +934,34 @@ mod tests {
     }
 
     #[test]
+    fn grains_and_track_use_the_same_actual_rain_and_snow_cover() {
+        use crate::material::Param;
+        use crate::scene::weather::{GROUND_COVER, WeatherEffects};
+
+        let (_, _, bed) = GROUND_COVER.into_iter().find(|&(key, copy, _)| key == TRACK_BALLAST && copy).unwrap();
+        let (_, _, stones, scale) = COVER.into_iter().find(|&(key, copy, ..)| key == HEAP && copy).unwrap();
+        assert_eq!(bed, 0.81);
+        assert_eq!((stones, scale), (bed, [1.; 2]));
+
+        // 숨긴 채 비가 오기 시작한 뒤 다시 켜도 바닥과 같은 강수량을 받아야 한다.
+        let kit = Surfaces::default();
+        let mut last = None;
+        for (on, ground) in [(false, [0.7, 0.]), (true, [0.7, 0.]), (true, [0., 0.45]), (true, [0., 0.])] {
+            show_grains(&kit, on);
+            let effects = WeatherEffects { ground, ..Default::default() };
+            last = effects.cover_ground(&kit, std::iter::empty(), last);
+            assert!(last.is_some());
+            let precipitation = ("precipitation", Param::Numbers(ground.to_vec()));
+            for (key, visible) in [(HEAP, on), (TRACK_BALLAST, true)] {
+                let material = kit.vertex_material(key);
+                assert_eq!(material.visible, visible);
+                assert_eq!(material.weather, Some(bed));
+                assert!(material.params.contains(&precipitation), "{key:?} {ground:?}");
+            }
+        }
+    }
+
+    #[test]
     fn a_whole_bunch_covers_every_grain_past_a_hundred_metres() {
         let center = v3(173., -1., 240.);
         let mut layer = Layer::new(center, GRAIN_END);
