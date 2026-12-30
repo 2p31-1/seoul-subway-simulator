@@ -774,7 +774,21 @@ impl RoadFlow {
                 let at = path.spot(s).at;
                 js::hypot(&[at.x - e[0], at.z - e[1]]) < reach
             });
-            path.seen = [seen(path.start, SIGHT), seen(path.end, if path.on_track { SIGHT + FLUSH } else { SIGHT })];
+            path.seen = [seen(path.start, SIGHT), seen(path.end, if path.on_track || path.merge().is_some() { SIGHT + FLUSH } else { SIGHT })];
+        }
+        // 합칠 자리를 지나친 뒤에 끝이 보이게 된 차는 합치지도 나가지도 못하고 옆 차로까지 세운다. 아직 보이지 않는 동안 뺀다.
+        if let Some(e) = eye {
+            for i in 0..self.paths.len() {
+                let path = &self.paths[i];
+                let Some(turn) = path.merge().filter(|_| path.seen[1] && !path.on_track) else { continue };
+                let last = js::max(turn.at + 0.05, turn.at + self.paths[turn.path].end - 2. - turn.to);
+                let late = |d: &&Driver| {
+                    let at = path.spot(d.s).at;
+                    d.bend.is_none() && d.s >= last && js::hypot(&[at.x - e[0], at.z - e[1]]) >= SIGHT
+                };
+                let late = path.drivers.iter().take_while(late).count();
+                self.paths[i].drivers.drain(..late);
+            }
         }
         if eye.is_some() {
             self.field.fill(&self.paths, &self.still);
@@ -800,7 +814,7 @@ impl RoadFlow {
             let boxed = front.is_some_and(|d| path.gates.iter().any(|g| g.junction.is_some() && g.stop < d.s + d.half - 0.5 && d.s - d.half < g.clear));
             let last = path.turns.iter().find(|t| t.end).filter(|_| boxed);
             let soon = if last.is_some() { 0.5 } else { 5. };
-            let ask = last.or(path.merge()).copied().zip(front).filter(|(t, d)| path.seen[1] && d.v < 0.1 && d.s >= t.waits(d.half) - 0.05);
+            let ask = last.or(path.merge()).copied().zip(front).filter(|(t, d)| path.seen[1] && d.v < 0.1 && d.s >= t.waits(d.half) - 0.05 && path.fits(t, d, &self.paths[t.path]));
             let asks = if ask.is_some() { path.asks + dt } else { 0. };
             self.paths[i].asks = asks;
             if let Some((t, d)) = ask.filter(|_| asks > soon) {
