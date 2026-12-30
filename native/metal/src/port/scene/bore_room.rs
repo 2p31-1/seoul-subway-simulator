@@ -5,6 +5,7 @@ use super::underpass::Bore;
 use crate::geom::{Geometry, Matrix4, Vector3, Vertex, v3};
 use crate::js;
 use crate::lines::mix;
+use crate::material::Mat;
 use crate::model::{Draw, Model, Shape, Topology};
 use std::sync::Arc;
 
@@ -196,6 +197,10 @@ pub fn clear_bores(model: &mut Model, bores: &[Bore]) {
     clear(model, &rooms);
 }
 fn cleared(mut draw: Draw, worlds: &[Matrix4], rooms: &[&Room]) -> Vec<Draw> {
+    // 선로는 어떤 굴에서도 자르지 않는다. 자갈은 둑이 굴을 막은 데가 있어 자른다.
+    if [Mat::CHROME, Mat::RAIL_WEB, Mat::SLEEPER].contains(&draw.material) {
+        return vec![draw];
+    }
     let Shape::Standard(shape) = &draw.shape else { return vec![draw] };
     let shape = shape.clone();
     // 꼭짓점마다 다른 값이 딸린 것, 움직이는 것, 묶음을 나누어 그리는 것은 자르지 않는다. 벽과 비탈에는 없다.
@@ -253,7 +258,6 @@ fn cleared(mut draw: Draw, worlds: &[Matrix4], rooms: &[&Room]) -> Vec<Draw> {
 mod tests {
     use super::*;
     use crate::geom::{BoxGeometry, Quaternion};
-    use crate::material::Mat;
     use crate::model::Instance;
 
     /// 폭 10 m, 길이 20 m, 높이 5 m인 굴. 바닥은 10 m에 있고 끝으로 1 m 오른다.
@@ -326,5 +330,16 @@ mod tests {
         model.push(Draw::instanced(&shape, Mat::CEMENT, vec![inside]));
         clear(&mut model, &[&room()]);
         assert!(model.draws.is_empty());
+    }
+    /// 낮게 지나는 선로의 레일과 침목은 굴 안에 들어도 그대로 둔다.
+    #[test]
+    fn rails_and_ties_are_never_cut() {
+        let shape = Arc::new(BoxGeometry(&[]).bound());
+        for material in [Mat::CHROME, Mat::RAIL_WEB, Mat::SLEEPER] {
+            let mut model = Model::default();
+            model.push(Draw::instanced(&shape, material, vec![Instance::new(&at([100., 13., 10.], [1.; 3]), [1.; 3])]));
+            clear(&mut model, &[&room()]);
+            assert_eq!(model.draws.len(), 1);
+        }
     }
 }

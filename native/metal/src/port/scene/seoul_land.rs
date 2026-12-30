@@ -2307,6 +2307,10 @@ impl SeoulLand {
     pub fn sidetracks(&self, b: &Batch, cell: Cell) {
         /// 칸에 적힌 측선이 칸의 밖으로 나가는 거리보다 넉넉하다.
         const OUT: f64 = 60.;
+        // 짧은 다리는 밑으로 내려가는 벽이 없고, 자르면 보가 뚫린다.
+        for track in self.siding_bridges(cell) {
+            self.sidetrack(b, [track.x, track.z, track.u, track.v], track, true);
+        }
         let [low, high] = [0, 1].map(|k| [cell.0, cell.1].map(|v| f64::from(v + k) * 250. + if k == 0 { -OUT } else { OUT }));
         let rooms: Vec<&Room> = self.rooms().filter(|room| !WEB_LOOK && room.over(low, high)).collect();
         if rooms.is_empty() {
@@ -2327,9 +2331,6 @@ impl SeoulLand {
             if let Some(track) = self.side_track(row) {
                 self.sidetrack(b, row, track, false);
             }
-        }
-        for track in self.siding_bridges(cell) {
-            self.sidetrack(b, [track.x, track.z, track.u, track.v], track, true);
         }
         if !WEB_LOOK {
             asan_viaduct::draw(b, &PAVING, cell, &|x, z| self.high_foot(x, z));
