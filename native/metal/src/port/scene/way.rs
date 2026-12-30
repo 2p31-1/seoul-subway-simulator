@@ -43,7 +43,7 @@ use super::open_bank::{CUTTING_CAP, CUTTING_RECESS, CUTTING_WALL, RIB_TOP, grass
 use super::hapjeong_hood::draw_hapjeong_hood;
 use super::oryu_yard::{oryu_limits, oryu_section, oryu_yard};
 use super::rail_ground::{
-    PierSite, rail_abutment, rail_bank, rail_crosshead, rail_decks, rail_foot, bank_foot, rail_pier_site, rail_viaduct, sided, suburban_bank,
+    PierSite, WallFoot, rail_abutment, rail_bank, rail_crosshead, rail_decks, rail_foot, bank_foot, rail_pier_site, rail_viaduct, sided, suburban_bank,
     carried,
 };
 use super::rigid_ocs::{rigid_ocs, tunnel_ocs};
@@ -1543,6 +1543,7 @@ fn ramp_half(c: &Course, d: f64, x: f64, side: f64) -> f64 {
 }
 /// The approach of one road to its own bridge, between upright walls because
 /// other roads run close beside it. The walls are an estimate.
+/// 굴이 밑을 지나는 자리에서는 벽이 그 지붕 위에 선다. 가마산로의 굴이 30 m 깊이의 이 벽에 막혔다.
 fn walled_ramp(b: &Batch, a: f64, z: f64, axis: Axis) {
     const DEEP: f64 = 30.;
     let wide = |d: f64, side: f64| ramp_half(&b.course, d, axis(d), side);
@@ -1550,16 +1551,36 @@ fn walled_ramp(b: &Batch, a: f64, z: f64, axis: Axis) {
     let stretch = |d: f64| (wide(d, 1.) + wide(d, -1.)) / 6.;
     let foot = bank_foot(b, axis, None, DEEP);
     let line = [P(-3., -DEEP), P(-3., -0.45), P(3., -0.45), P(3., -DEEP)];
-    let form = Sweep { shift: Some(&middle), stretch: Some(&stretch), height: Some(&foot), ..Sweep::default() };
-    b.sweep_with(Mat::CEMENT, a, z, &line, *PALE_CEMENT, 2., 2.5, form);
+    let bores = WallFoot::new(b, a, z);
+    let edge = |d: f64, side: f64| axis(d) + side * wide(d, side);
+    for (u, v) in bores.parts(a, z, &|d| [-1., 1.].map(|side| [d, edge(d, side)])) {
+        let mid = (u + v) / 2.;
+        let over = [-1., 1.].map(|side| bores.over(mid, edge(mid, side)));
+        let foot = |d: f64, x: f64, y: f64| if y == -DEEP && over[usize::from(x > 0.)] { bores.level(d, edge(d, js::sign(x))) } else { foot(d, x, y) };
+        let form = Sweep { shift: Some(&middle), stretch: Some(&stretch), height: Some(&foot), ..Sweep::default() };
+        b.sweep_with(Mat::CEMENT, u, v, &line, *PALE_CEMENT, 2., if over.contains(&true) { 0.7 } else { 2.5 }, form);
+    }
     // 고가가 비탈에 닿는 끝을 막는다. 장면마다 그 자리가 달라 토막마다 두고, 이어진 곳에서는 비탈 속에 묻힌다.
     let head = a + 0.15;
     let low = js::min(-1., rail_foot(&b.course, head, axis(head), -DEEP, 0., 0.));
-    b.box_(Mat::CEMENT, head, middle(head), (low - 0.5) / 2., wide(head, 1.) + wide(head, -1.) - 0.04, -0.5 - low, 0.2, *PALE_CEMENT);
+    let half = (wide(head, 1.) + wide(head, -1.) - 0.04) / 2.;
+    for (p, q) in bores.parts(-half, half, &|x| [[head, middle(head) + x]]) {
+        let over = bores.over(head, middle(head) + (p + q) / 2.);
+        // 지붕은 길을 따라 기울므로 그 위에서는 잘게 나눈다.
+        let n = if over { js::ceil((q - p) / 0.7) } else { 1. };
+        for i in js::range(0., n) {
+            let x = middle(head) + (p + (q - p) * (i + 0.5) / n);
+            let low = if over { bores.level(head, x) } else { low };
+            if low < -0.5 {
+                b.box_(Mat::CEMENT, head, x, (low - 0.5) / 2., (q - p) / n, -0.5 - low, 0.2, *PALE_CEMENT);
+            }
+        }
+    }
     // A coping along the top and a joint between the pours.
     for side in [-1., 1.] {
         let cap = [P(side * -0.02, -0.85), P(side * 0.1, -0.85), P(side * 0.1, -0.4), P(side * -0.02, -0.4)];
-        let edge = |d: f64| axis(d) + side * wide(d, side);
+        let edge = |d: f64| edge(d, side);
+        // 굴의 지붕은 레일에서 1 m 넘게 밑이라 갓돌에 닿지 않는다.
         b.sweep_with(Mat::CEMENT, a, z, &cap, *PALE_CEMENT, 2., 2.5, Sweep { shift: Some(&edge), ..Sweep::default() });
         interval(
             a,
@@ -1567,8 +1588,10 @@ fn walled_ramp(b: &Batch, a: f64, z: f64, axis: Axis) {
             10.,
             &mut |d, _| {
                 let x = edge(d);
-                let low = js::min(-1., rail_foot(&b.course, d, x, -DEEP, 0., 0.));
-                b.box_(Mat::BASE, d, x, (low - 0.85) / 2., 0.03, -0.85 - low, 0.05, 0x77736a);
+                let low = if bores.over(d, x) { bores.level(d, x) } else { js::min(-1., rail_foot(&b.course, d, x, -DEEP, 0., 0.)) };
+                if low < -0.86 {
+                    b.box_(Mat::BASE, d, x, (low - 0.85) / 2., 0.03, -0.85 - low, 0.05, 0x77736a);
+                }
             },
             0.,
         );

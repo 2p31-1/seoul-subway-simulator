@@ -9,7 +9,7 @@ use super::ballast::{ballast, shoulder_stone};
 use super::catenary::aerial;
 use super::geometry::*;
 use super::other_lines::settle;
-use super::rail_ground::{bank_foot, bank_surface, rail_street};
+use super::rail_ground::{WallFoot, bank_foot, bank_surface, rail_street};
 use super::turnout::Axis;
 use super::way::{gap_at, interval};
 use crate::course::{Course, Frame};
@@ -377,14 +377,30 @@ fn coping(c: &Course, x0: Axis, d: f64, side: f64, deep: f64) -> f64 {
 }
 fn open(b: &Batch, c: &Course, a: f64, z: f64, x0: Axis) {
     const TOP: f64 = 50.;
+    const LOW: f64 = -2.;
     let deep = depth(c, x0, a, z);
     let along = || Sweep { shift: Some(x0), ..Sweep::default() };
     let brim = |d: f64, side: f64| coping(c, x0, js::max(a + 0.01, js::min(z - 0.01, d)), side, deep(d));
-    let high = |d: f64, x: f64, y: f64| if y == TOP { brim(d, js::sign(x)) } else { y };
     let walls = [
-        P(-OUTER, -2.), P(-OUTER, TOP), P(-INNER, TOP), P(-INNER, FLOOR), P(INNER, FLOOR), P(INNER, TOP), P(OUTER, TOP), P(OUTER, -2.),
+        P(-OUTER, LOW), P(-OUTER, TOP), P(-INNER, TOP), P(-INNER, FLOOR), P(INNER, FLOOR), P(INNER, TOP), P(OUTER, TOP), P(OUTER, LOW),
     ];
-    b.sweep_with(Mat::CEMENT, a, z, &walls, CONCRETE, 2., 2.5, Sweep { height: Some(&high), ..along() });
+    // 다 올라오기 앞의 밑으로 구목포지하차도가 지난다. 거기서는 벽의 뿌리가 굴 안으로 내려가지 않는다.
+    let bores = WallFoot::new(b, a, z);
+    let outer = |d: f64, side: f64| x0(d) + side * OUTER;
+    for (u, v) in bores.parts(a, z, &|d| [-1., 1.].map(|side| [d, outer(d, side)])) {
+        let mid = (u + v) / 2.;
+        let over = [-1., 1.].map(|side| bores.over(mid, outer(mid, side)));
+        let high = |d: f64, x: f64, y: f64| {
+            if y == TOP {
+                brim(d, js::sign(x))
+            } else if y == LOW && over[usize::from(x > 0.)] {
+                js::max(LOW, bores.level(d, outer(d, js::sign(x))))
+            } else {
+                y
+            }
+        };
+        b.sweep_with(Mat::CEMENT, u, v, &walls, CONCRETE, 2., 2.5, Sweep { height: Some(&high), ..along() });
+    }
     // 이어 친 자리의 줄눈과 바닥 옆의 물길.
     interval(
         a,

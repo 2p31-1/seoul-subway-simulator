@@ -226,6 +226,101 @@ fn medians_leave_out_only_the_ways_down() {
     assert!(buried.is_empty(), "내려가는 길이 덮임 {}점", buried.len());
 }
 
+/// 달리는 선로를 받친 벽이 그 밑의 굴을 가로막지 않고, 굴의 지붕까지는 내려온다. 구로 남쪽의 비탈은 레일 밑 30 m까지 이어진
+/// 콘크리트로 가마산로의 굴을 막았고, 병점 남쪽에서 올라오는 상행의 옹벽은 뿌리가 구목포지하차도의 천장을 뚫었다.
+#[test]
+fn walls_of_the_line_stand_on_the_roofs_of_the_bores() {
+    use seoul_port::scene::rail_ground::project;
+    use seoul_port::scene::way::{gap_at, track_section};
+    /// 노선, 굴의 줄기, 상행의 벽인가.
+    const UNDER: [(&str, f64, bool); 4] = [("K1S", 900004., false), ("K1D", 900004., false), ("K1G", 900004., false), ("K1D", 900046., true)];
+    /// 선로의 가운데에서 벽의 바깥 면(3.05 m)까지보다 조금 넓다.
+    const REACH: f64 = 3.6;
+    /// 도로면에서 재는 높이. 버스의 지붕은 3.4 m다. 그 위는 천장(4.42 m)까지 선로의 바닥판이 조금 내려오는 데가 있어 보지 않는다.
+    const HEIGHTS: [f64; 3] = [0.5, 2., 3.4];
+    /// 선분이 세모를 지나는가. 벽은 곧게 서 있어 위에서 내려다보는 `height`로는 잡히지 않는다.
+    fn hits([a, b, c]: &[[f64; 3]; 3], p: [f64; 3], q: [f64; 3]) -> bool {
+        let less = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let cross = |a: [f64; 3], b: [f64; 3]| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+        let (e, f, way, from) = (less(*b, *a), less(*c, *a), less(q, p), less(p, *a));
+        let h = cross(way, f);
+        let det = dot(e, h);
+        if det.abs() < 1e-9 {
+            return false;
+        }
+        let k = cross(from, e);
+        let (u, v, t) = (dot(from, h) / det, dot(way, k) / det, dot(f, k) / det);
+        u >= 0. && v >= 0. && u + v <= 1. && (0. ..=1.).contains(&t)
+    }
+    let kit = Surfaces::open();
+    load_seoul_trees(&kit);
+    let mut failed = vec![];
+    for key in lines(&["K1S", "K1D", "K1G"]) {
+        let cases: Vec<_> = UNDER.iter().filter(|u| u.0 == key).collect();
+        if cases.is_empty() {
+            continue;
+        }
+        let (c, land) = land(&key, 1.);
+        let grade = &land.grade;
+        let bores = seoul_port::scene::underpass::bores(grade, &|x, z| Surface::ground(&land.surface, x, z));
+        for (_, salt, up) in cases {
+            // 선로를 따라 잰 거리와, 벽이 받친 선로의 가운데에서 옆으로 벗어난 거리.
+            let aside = |x: f64, z: f64| {
+                let d = project(&c, x, z)?;
+                let p = c.frame(d);
+                let side = p.flat((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d);
+                Some((d, side - if *up { gap_at(&c, d) } else { 0. }))
+            };
+            let mut ids: Vec<RoadId> = land.roads.cells().flat_map(|c| land.roads.corrected(c).collect::<Vec<_>>()).filter(|id| land.roads[*id].salt == *salt).collect();
+            ids.sort_unstable();
+            ids.dedup();
+            // 굴의 바닥을 차로의 가운데와 두 가장자리에서 1 m쯤씩 나눈 선분: 몇째 줄인가, 두 끝.
+            let mut runs = vec![];
+            for id in ids {
+                let (r, Some(g)) = (&land.roads[id], grade.known(id)) else { continue };
+                let l = r.length();
+                let (dx, dz, n) = ((r.u - r.x) / l, (r.v - r.z) / l, l.ceil().max(1.));
+                for (line, q) in [0.5 - r.width / 2., 0., r.width / 2. - 0.5].into_iter().enumerate() {
+                    let at = |t: f64| [r.x + dx * t - dz * q, g.a + (g.b - g.a) * t / l, r.z + dz * t + dx * q];
+                    runs.extend((0..n as usize).map(|i| (line, [at(l * i as f64 / n), at(l * (i + 1) as f64 / n)])));
+                }
+            }
+            let middle = |[p, q]: &[[f64; 3]; 2]| [(p[0] + q[0]) / 2., (p[2] + q[2]) / 2.];
+            let below: Vec<_> = runs.iter().filter_map(|(line, run)| {
+                let [x, z] = middle(run);
+                let (d, side) = aside(x, z)?;
+                (side.abs() < REACH).then_some((*line, *run, d))
+            }).collect();
+            assert!(!below.is_empty(), "{key} {salt}: 굴이 선로를 건너지 않음");
+            let d = below.iter().map(|b| b.2).sum::<f64>() / below.len() as f64;
+            let model = track_section(&c, &kit, d - 30., d + 30.).model;
+            let walls: Vec<[[f64; 3]; 3]> = Built::of(&model, |m| m == Mat::CEMENT || m == Mat::BASE).0.into_iter().map(|t| t.map(|p| p.map(f64::from))).collect();
+            let raised = |p: [f64; 3], y: f64| [p[0], p[1] + y, p[2]];
+            let mut met = [0; 3];
+            for (line, [p, q], d) in &below {
+                let [x, z] = middle(&[*p, *q]);
+                for h in HEIGHTS {
+                    if walls.iter().any(|t| hits(t, raised(*p, h), raised(*q, h))) {
+                        failed.push(format!("{key} {salt} {d:.0} m ({x:.1}, {z:.1}): 도로에서 {h} m 높이가 막힘"));
+                    }
+                }
+                // 지붕의 바로 위에서는 벽을 만난다. 만나지 못하면 벽과 지붕 사이에 틈이 있다.
+                let roof = bores.iter().map(|b| b.near(x, z)).min_by(|a, b| a.0.total_cmp(&b.0)).and_then(|(_, roof)| roof);
+                if let Some(roof) = roof {
+                    let [p, q] = [*p, *q].map(|p| [p[0], roof + 0.02, p[2]]);
+                    met[*line] += usize::from(walls.iter().any(|t| hits(t, p, q)));
+                }
+            }
+            println!("{key} {salt}: 벽 밑의 선분 {}, 지붕 바로 위에서 만난 벽 {met:?}", below.len());
+            if met.iter().any(|n| *n < 2) {
+                failed.push(format!("{key} {salt}: 지붕 바로 위에서 만난 벽 {met:?}, 두 면이어야 함"));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
 #[test]
 fn streets_pass_under_the_railway() {
     let mut failed = vec![];

@@ -715,6 +715,65 @@ impl<'a> Streets<'a> {
         over.map(|(_, roof)| js::min(-0.5, roof.map_or(-0.5, |top| top - y))).fold(f64::NEG_INFINITY, js::max)
     }
 }
+/// 굴 위에 서는 곧은 벽의 밑. 둑의 비탈은 굴 앞에서 접히지만 벽은 접을 수 없으므로, 굴이 지나는 만큼만 밑을 지붕의 윗면까지
+/// 올린다. 굴은 선로와 비스듬히 만나므로 벽의 면마다 드나드는 자리가 다르다.
+pub(super) struct WallFoot<'a> {
+    b: &'a Batch,
+    streets: Streets<'a>,
+}
+impl<'a> WallFoot<'a> {
+    pub fn new(b: &'a Batch, a: f64, z: f64) -> Self {
+        Self { b, streets: Streets::new(&b.course, a, z) }
+    }
+    /// 가장 깊이 든 굴의 바깥 벽까지의 거리(안쪽은 음수)와 그 지붕. 이웃한 토막의 둥근 끝도 이 자리에 걸치므로 하나만 고른다.
+    fn bore(&self, d: f64, x: f64) -> Option<(f64, Option<f64>)> {
+        let (u, v) = self.streets.at(d, x);
+        self.streets.bores.iter().map(|b| b.near(u, v)).min_by(|p, q| p.0.total_cmp(&q.0))
+    }
+    /// 이 자리가 굴 위인가. 벽이 끊기는 모서리는 굴의 벽(두께 0.28 m) 속에 숨는다.
+    pub fn over(&self, d: f64, x: f64) -> bool {
+        const HIDDEN: f64 = 0.14;
+        self.bore(d, x).is_some_and(|(gap, _)| gap < -HIDDEN)
+    }
+    /// 레일에서 잰 벽의 밑. 틈이 보이지 않게 지붕(두께 0.1 m 이상)의 속에서 끝난다. 지붕이 없으면 선로의 바닥판에서 끝난다.
+    pub fn level(&self, d: f64, x: f64) -> f64 {
+        const SUNK: f64 = 0.05;
+        const BED: f64 = -0.5;
+        let roof = self.bore(d, x).and_then(|(_, roof)| roof);
+        roof.map_or(BED, |top| js::min(BED, top - SUNK - self.b.frame(d).y))
+    }
+    /// `from`~`to`를 `at`이 주는 자리(거리와 옆) 가운데 하나라도 굴에 드나드는 데서 나눈다. 굴이 없으면 통째다.
+    pub fn parts<const N: usize>(&self, from: f64, to: f64, at: &dyn Fn(f64) -> [[f64; 2]; N]) -> Vec<(f64, f64)> {
+        const STEP: f64 = 0.25;
+        if self.streets.bores.is_empty() || to <= from {
+            return vec![(from, to)];
+        }
+        let state = |t: f64| at(t).map(|[d, x]| self.over(d, x));
+        let n = js::max(1., js::ceil((to - from) / STEP));
+        let (mut out, mut start, mut now, mut last) = (vec![], from, state(from), from);
+        for i in js::range(1., n + 1.) {
+            let end = if i == n { to } else { from + (to - from) * i / n };
+            // 한 걸음 안에서 두 면이 잇따라 드나들 수도 있다.
+            while state(end) != now {
+                let (mut lo, mut hi) = (last, end);
+                for _ in 0..16 {
+                    let mid = (lo + hi) / 2.;
+                    if state(mid) == now { lo = mid } else { hi = mid }
+                }
+                if hi - start > 0.001 {
+                    out.push((start, hi));
+                    start = hi;
+                }
+                (now, last) = (state(hi), hi);
+            }
+            last = end;
+        }
+        if to - start > 0.001 {
+            out.push((start, to));
+        }
+        out
+    }
+}
 /// The profile of one side: mirrored and reversed for side -1.
 pub fn sided(side: f64, profile: &[ProfilePoint]) -> Vec<ProfilePoint> {
     let mut points: Vec<ProfilePoint> = profile.iter().map(|[x, y, k]| [side * x, *y, *k]).collect();
