@@ -14,7 +14,7 @@ use super::stairwell::{ESCALATOR_WELL, STAIRWELL, stairwell_materials};
 use super::stations::exit_form::{Lane, Site, exit_form, glazed, lanes, pole_place};
 use super::exit_shape::{Shape, exit_shape};
 use super::stations::hall_stands::plain_halls;
-use super::subway_entrances::{Entrance, Entry};
+use super::subway_entrances::{Entrance, Entry, entrances_near};
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css, hex};
 use crate::geom::{Color, Euler, Geometry, Has, Matrix4, Order, Quaternion, Vector3, Vertex, rgb, v3};
 use crate::js;
@@ -37,6 +37,13 @@ const BRINK: f64 = 2.15;
 const STEEP: f64 = 0.5774;
 /// 디딤판 끝을 이은 선에서 천장까지.
 const HEADROOM: f64 = 2.1;
+/// 디딤판 위에 비워 두는 높이.
+const CLEAR: f64 = 2.;
+/// 정면 보의 두께. 천장의 밑면은 문턱에서 적어도 이만큼 낮다.
+const LINTEL: f64 = 0.3;
+/// 길이 4.6 m의 출구에서는 보에 닿을 때까지 계단이 2.16 m만 내려가, 보가 0.3 m이면 디딤에서 1.86 m에 걸린다.
+/// 그런 출구의 보는 얇다. 두께는 추정이다.
+const THIN: f64 = 0.15;
 /// 이보다 멀면 판이 구멍을 덮는다.
 const NEAR: f64 = 45.;
 
@@ -54,11 +61,13 @@ pub fn digs(e: &Entrance) -> bool {
     let lean = matches!(exit_shape(e).shape, Shape::Lean(_));
     !(plain_halls() || e.above || e.roof == "wall" || lean || exit_form(e).round) && deep_enough(e)
 }
+/// 보에서 디딤판 끝을 이은 선까지 적어도 이만큼은 빈다. 디딤판은 그 선보다 한 단까지 더 낮다.
+const LEAST: f64 = 1.83;
 /// 짧은 출구에서는 정면 보에 닿기 전에 계단이 사람 키만큼 내려가지 못한다. 거기에는 판을 그대로 둔다(한티 3).
 fn deep_enough(e: &Entrance) -> bool {
     let list = lanes(e.width, exit_form(e).mouth.unwrap_or("s"));
     let back = e.length - 0.21;
-    e.length > 3.5 && list.iter().all(|l| ceiling(&list, back, back) - line(l, back) > 1.7)
+    e.length > 3.5 && list.iter().all(|l| ceiling(&list, back, back) - line(l, back) > LEAST)
 }
 /// 땅과 보도에서 비우는 자리.
 /// `far`: `behind`가 잰 구멍의 뒤끝.
@@ -122,13 +131,61 @@ fn deepest() -> f64 {
 fn escalator_line(v: f64) -> f64 {
     js::max(-deepest(), -js::max(0., v - BRINK) * STEEP)
 }
-fn line(lane: &Lane, v: f64) -> f64 {
+/// 이 칸의 디딤판 끝을 이은 선. 문턱에서 잰다. 실제 디딤판은 이 선이나 그 한 단 아래에 있다.
+pub fn line(lane: &Lane, v: f64) -> f64 {
     if lane.lift { escalator_line(v) } else { stairs_line(v) }
 }
 /// 천장의 밑면. `back`은 정면 보의 자리다.
 fn ceiling(list: &[Lane], back: f64, v: f64) -> f64 {
     let highest = |v: f64| list.iter().map(|l| line(l, v)).fold(f64::NEG_INFINITY, js::max);
-    js::min(-0.3, highest(js::max(v, back)) + HEADROOM)
+    let lintel = if highest(back) - RISER + CLEAR > -LINTEL { THIN } else { LINTEL };
+    js::min(-lintel, highest(js::max(v, back)) + HEADROOM)
+}
+/// 문턱에서 계단의 끝 벽까지. 등을 맞댄 출구의 계단은 땅 밑에서 서로를 뚫고 지나갔다(삼각지 7과 8, 종각 5와 6). 그런 자리는
+/// 제 문턱에서 더 가까운 출구의 것이고, 다른 출구는 그 앞의 디딤에서 벽으로 막는다. 두 문턱의 높이는 같다고 본다.
+pub fn last(e: &Entrance) -> f64 {
+    const LAST: f64 = START + END;
+    const STEP: f64 = 0.1;
+    /// 두 끝 벽 사이에 남기는 흙의 절반.
+    const EARTH: f64 = 0.15;
+    // 이 깊이에서 계단이 차지하는 높이: 디딤판 밑에서 천장이나 문턱까지.
+    let body = |e: &Entrance, list: &[Lane], v: f64| {
+        let back = e.length - 0.21;
+        let top = if v < back { 0. } else { ceiling(list, back, v) };
+        [js::min_of(list.iter().map(|l| line(l, v))) - 0.45, top]
+    };
+    let lanes_of = |e: &Entrance| lanes(e.width, exit_form(e).mouth.unwrap_or("s"));
+    let others = entrances_near(e.x, e.z).filter(|o| {
+        let far = js::hypot(&[o.x - e.x, o.z - e.z]);
+        far > 0.01 && far < 30. && digs(o)
+    });
+    let others: Vec<(&Entry, Vec<Lane>)> = others.map(|o| (o, lanes_of(o))).collect();
+    if others.is_empty() {
+        return LAST;
+    }
+    let list = lanes_of(e);
+    let (s, c) = js::sin_cos(e.yaw);
+    for v in js::upto(e.length, LAST, STEP) {
+        let [low, high] = body(e, &list, v);
+        let met = [-0.5, -0.25, 0., 0.25, 0.5].into_iter().any(|k| {
+            let (u, w) = (k * e.width, v - e.length / 2.);
+            let (x, z) = (e.x + c * u + s * w, e.z - s * u + c * w);
+            others.iter().any(|(o, list)| {
+                let ((s, c), dx, dz) = (js::sin_cos(o.yaw), x - o.x, z - o.z);
+                let (u, w) = (c * dx - s * dz, s * dx + c * dz + o.length / 2.);
+                if js::abs(u) >= o.width / 2. || w <= START || w > v {
+                    return false;
+                }
+                let [under, over] = body(o, list, w);
+                low < over && under < high
+            })
+        });
+        if met {
+            // 디딤판을 중간에서 자르지 않는다.
+            return START + js::floor((v - EARTH - START) / TREAD) * TREAD;
+        }
+    }
+    LAST
 }
 /// 문턱에서 `v` 들어간 곳에서 비어 있어야 하는 높이: 디딤판 바로 위에서 문턱이나 천장까지. 문턱에서 잰다.
 pub fn room(e: &Entry, v: f64) -> Option<[f64; 2]> {
@@ -316,7 +373,7 @@ pub fn stair_pit(b: &Batch, e: &Entrance, s: &Site, list: &[Lane]) {
     far(b, e, s, list, center);
     let (half, back, lining) = (half(e), e.length - 0.21, Color::of(wall_tint(e)));
     let well = Well { point: s.point, front: -e.length / 2., back };
-    let end = START + END;
+    let end = last(e);
     let (mut tiles, mut stone, mut metal, mut lamps) = (Sheet::new(), Sheet::new(), Sheet::new(), Sheet::new());
     let [granite, nosing, dark, skirting] = [0x9f9d97, 0xe4e1d8, 0x4d4c49, 0x5b5a57].map(Color::of);
     let roof = |v: f64| ceiling(list, back, v);
@@ -336,7 +393,7 @@ pub fn stair_pit(b: &Batch, e: &Entrance, s: &Site, list: &[Lane]) {
         well.along(&mut tiles, u, [back, end], &bottom, &roof, lining);
         well.along(&mut stone, u - side * 0.012, [START, end], &bottom, &|v| floor(v) + 0.17, skirting);
         // 손잡이. 계단참에서는 평평하게 꺾인다.
-        let bends: Vec<f64> = if lane.lift { vec![] } else { vec![START, START + FLIGHTS[0] * TREAD, START + FLIGHTS[0] * TREAD + REST, START + END - 3.0, end - 0.3] };
+        let bends: Vec<f64> = if lane.lift { vec![] } else { [START, START + FLIGHTS[0] * TREAD, START + FLIGHTS[0] * TREAD + REST, START + END - 3.0].into_iter().filter(|v| *v < end - 0.31).chain([end - 0.3]).collect() };
         let u = u - side * 0.075;
         let path: Vec<_> = bends.iter().map(|v| [u, floor(*v) + 0.86, *v]).collect();
         well.bar(&mut metal, &path, 0.021, Color::of(0xc4c8c8));
@@ -362,12 +419,16 @@ pub fn stair_pit(b: &Batch, e: &Entrance, s: &Site, list: &[Lane]) {
         let mut h = 0.;
         for (flight, count) in FLIGHTS.into_iter().enumerate() {
             for i in js::range(0., count) {
+                if v > end - 0.01 {
+                    break;
+                }
                 let last = i + 1. == count;
                 let deep = match (last, flight) {
                     (false, _) => TREAD,
                     (true, 0) => TREAD + REST,
                     _ => end - v,
                 };
+                let deep = js::min(deep, end - v);
                 well.across(&mut stone, wide, [h, v], [h - RISER, v], granite, 0.62);
                 h -= RISER;
                 // 챌판 바로 앞은 윗단의 그늘이 진다.
@@ -389,12 +450,14 @@ pub fn stair_pit(b: &Batch, e: &Entrance, s: &Site, list: &[Lane]) {
             well.along(&mut stone, u, [START, end], &low, &high, Color::of(0x8b8d8d));
         } else if !a.lift {
             let floor = |v: f64| stairs_line(v);
-            let bends = [START + 2., START + FLIGHTS[0] * TREAD, START + FLIGHTS[0] * TREAD + REST, START + END - 3.0];
+            let foot = js::min(START + END - 3.0, end - 0.3);
+            let bends = [START + 2., START + FLIGHTS[0] * TREAD, START + FLIGHTS[0] * TREAD + REST].into_iter().filter(|v| *v < foot - 0.01).chain([foot]);
+            let bends: Vec<f64> = bends.collect();
             for rise in [0.9, 0.62] {
                 let path: Vec<_> = bends.iter().map(|v| [u, floor(*v) + rise, *v]).collect();
                 well.bar(&mut metal, &path, 0.024, Color::of(0xc4c8c8));
             }
-            for v in js::upto(START + 2., START + END - 3., 1.5) {
+            for v in js::upto(START + 2., foot, 1.5) {
                 well.bar(&mut metal, &[[u, floor(v) - 0.15, v], [u + 0.001, floor(v) + 0.9, v]], 0.02, Color::of(0xb4b8b8));
             }
         }
@@ -433,12 +496,18 @@ fn escalator(well: &Well, stone: &mut Sheet, metal: &mut Sheet, lane: &Lane, wid
     let inner = [l + 0.28, r - 0.28];
     for i in js::range(0., steps) {
         let (v, h) = (BRINK + i * STEP, -i * STEP * STEEP);
+        if v > end - 0.1 {
+            break;
+        }
+        let far = js::min(v + STEP, end);
         let low = js::max(h - STEP * STEEP, -deepest());
         well.across(stone, inner, [h, v], [low, v], riser, 0.9);
-        well.across(stone, inner, [low, v], [low, v + STEP], tread, 1.);
-        well.across(stone, inner, [low + 0.003, v + STEP - 0.045], [low + 0.003, v + STEP - 0.01], yellow, 1.);
+        well.across(stone, inner, [low, v], [low, far], tread, 1.);
+        well.across(stone, inner, [low + 0.003, far - 0.045], [low + 0.003, far - 0.01], yellow, 1.);
     }
-    well.across(stone, wide, [-deepest(), js::min(foot, end)], [-deepest(), end], plate, 1.);
+    if foot < end - 0.01 {
+        well.across(stone, wide, [-deepest(), foot], [-deepest(), end], plate, 1.);
+    }
     // 옆 덮개와 검은 손잡이. 문턱의 것은 `escalator_heads`가 그린다.
     for side in [-1., 1.] {
         let u = lane.u + side * (lane.width / 2. - 0.16);
@@ -569,11 +638,51 @@ mod tests {
             let mut v = back;
             while v < START + END {
                 let room = ceiling(&list, back, v) - list.iter().map(|l| line(l, v)).fold(f64::NEG_INFINITY, js::max);
-                // 짧은 출구는 보 바로 밑이 낮다. 사람이 걸려 들어가는 값은 아니어야 한다.
-                assert!(room > 1.7, "{} {} {v:.1}: {room:.2}", e.station, e.exit);
+                // 짧은 출구는 보 바로 밑이 낮다. 디딤판은 이 선보다 낮아 거기서 재면 2 m가 넘는다.
+                assert!(room > LEAST, "{} {} {v:.1}: {room:.2}", e.station, e.exit);
                 v += 0.3;
             }
         }
+    }
+
+    /// 디딤판 자리마다 그 위의 보와 천장까지 2 m가 빈다.
+    #[test]
+    fn two_metres_are_free_over_every_tread() {
+        for e in crate::scene::subway_entrances::entrances().filter(|e| digs(e)) {
+            let list = lanes(e.width, exit_form(e).mouth.unwrap_or("s"));
+            let back = e.length - 0.21;
+            for l in list.iter().filter(|l| !l.lift) {
+                let (mut v, mut h) = (START, 0.);
+                for (flight, count) in FLIGHTS.into_iter().enumerate() {
+                    for i in 0..count as usize {
+                        h -= RISER;
+                        let end = v + TREAD + if flight == 0 && i + 1 == count as usize { REST } else { 0. };
+                        // 천장은 안으로 갈수록 낮으므로 디딤판의 안쪽 끝에서 잰다.
+                        if end > back {
+                            let room = ceiling(&list, back, end) - h;
+                            assert!(room > CLEAR - 1e-9, "{} {} {v:.1} {} m: {room:.2}", e.station, e.exit, l.width);
+                        }
+                        v = end;
+                    }
+                }
+            }
+        }
+    }
+
+    /// 땅 밑에서 만나는 두 계단은 서로의 앞에서 끝나고, 막힌 데 없는 계단은 끝까지 간다.
+    #[test]
+    fn stairs_of_two_exits_do_not_run_through_each_other() {
+        let mut cut = 0;
+        for e in crate::scene::subway_entrances::entrances().filter(|e| digs(e)) {
+            let end = last(e);
+            // 계단참까지는 어디서나 내려간다. 그보다 짧으면 어귀에서 벽이 보인다.
+            assert!(end > START + FLIGHTS[0] * TREAD + REST && end <= START + END, "{} {} {end:.2}", e.station, e.exit);
+            cut += usize::from(end < START + END);
+        }
+        // 지금 자료에서 셈한 값은 스물한 곳이다.
+        assert!((2..60).contains(&cut), "{cut}");
+        let of = |station: &str, exit: &str| last(crate::scene::subway_entrances::entrances().find(|e| e.station == station && e.exit == exit).unwrap());
+        assert!(of("종각", "5") + of("종각", "6") < 23. && of("삼각지", "7") + of("삼각지", "8") < 20.6);
     }
 
     #[test]
