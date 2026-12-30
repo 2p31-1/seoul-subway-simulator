@@ -9,7 +9,7 @@ use super::guil::{guil_axis, guil_limits};
 use super::guro_junction::{guro_beside, guro_bounds, guro_roads};
 use super::guro_yard::guro_layout;
 use super::gyeongin_station::gaebong_at;
-use super::gyeongwon_yard::{gyeongwon_extra, spur_axes};
+use super::gyeongwon_yard::{gyeongwon_extra, spur_axes, tail_axis};
 use super::han::{han_layout, han_siding, on_han};
 use super::incheon_terminal::incheon_spur;
 use super::lane_station::drawn_reach;
@@ -263,6 +263,7 @@ pub fn road_axes(c: &Course, d: f64, joins: bool) -> Vec<f64> {
         out.extend(join_axes(c, d));
         out.extend(yard_axes(c, d));
         out.extend(spur_axes(c, d));
+        out.extend(tail_axis(c, d));
         // Trains on the mains, the express roads and the link of Yeongdeungpo pass the two roads
         // of the locals, which are neither their own pair nor in `open_roads`.
         if c.line.shared && c.line.code.starts_with("K1") {

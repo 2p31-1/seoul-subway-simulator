@@ -2,13 +2,14 @@
 use crate::scene::wire_height::wire_height;
 use crate::course::Course;
 use crate::js;
+use crate::lines::smoothstep;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::ballast::{ballast, beside};
 use crate::scene::catenary::{aerial, strung, supports_on};
 use crate::scene::geometry::*;
 use crate::scene::ground_walls;
 use crate::scene::land::{TerrainNodes, TunnelNode};
-use crate::scene::other_lines::{apart, partners, rise_of};
+use crate::scene::other_lines::{self, apart, crosses, line_code, other_roads, partners, rise_of};
 use crate::scene::rail_ground::{WallFoot, bank_foot};
 use crate::scene::turnout::{Axis, junction, rail_centre};
 use crate::scene::verge::grass_clump;
@@ -148,7 +149,8 @@ static WANG: &[Branch] = &[
 ];
 
 /// The same yard on the shared map. The two Bundang mains come from the line itself
-/// (scene/other_lines.rs), so their rows only lead the turnouts and the shoulders.
+/// (scene/other_lines.rs), so their rows only lead the turnouts and the shoulders. `cut` here only
+/// marks them as such: their level is that of the line, not `bundang_cut_depth`.
 /// They are measured every 10 m on its course; the rest are the OSM ways above.
 #[rustfmt::skip]
 static WANG_SHARED: &[Branch] = &[
@@ -165,10 +167,12 @@ static WANG_SHARED: &[Branch] = &[
         ..PLAIN
     },
     Branch {
-        // OSM joins it to the Bundang main at -257. That main is still 4 m down in its cutting
-        // there: its climb out from under the river is an estimate. The track ends before the wall.
+        // 지도(OSM)에서는 -257 m의 마디에서 수인분당선 상행에 붙는다. 텅레일의 끝은 그보다 3 m 앞에 둔다(추정).
+        // 수인분당선이 역에서 205 m까지 땅 가까이를 달리므로(`WANGSIMNI_BRINK`, 추정) 두 노선의 높이는 그 마디에서
+        // 0.2 m쯤만 다르다. 남은 차이는 `tail_level`이 메운다.
         id: TAIL,
-        points: &[[-554., 9.1], [-336., 8.96], [-318., 9.4]],
+        to: Some(405479643.),
+        points: &[[-554., 9.1], [-336., 8.96], [-320., 9.25], [-304., 10.4], [-275., 14.], [-254., 15.3]],
         ..PLAIN
     },
     Branch {
@@ -192,13 +196,48 @@ static WANG_SHARED: &[Branch] = &[
         ..PLAIN
     },
 ];
-/// The tail track between the two lines.
+/// The tail track between the two lines, which leaves the nearer Bundang main.
 const TAIL: f64 = 1465570749.;
+/// 이 자리까지는 측선의 전선을 경의중앙선의 문형 빔에 함께 매단다. 그 너머에서는 빔이 수인분당선까지 닿게 되어,
+/// 측선을 비켜 서는 수인분당선의 전주에 맡긴다.
+const HUNG: f64 = -318.;
+/// 측선이 경의중앙선의 높이에서 수인분당선의 높이로 옮겨 가는 구간. 추정이다. 끝은 두 선로의 크로싱이 놓이는
+/// 자리의 앞이고, 처음은 비탈이 본선의 한도(35‰)를 넘지 않게 잡았다.
+const FALL: [f64; 2] = [-335., -275.];
+/// 측선이 건너가느라 `yard_bed`의 옹벽이 비는 구간. 뒤의 끝은 두 노선의 높이가 같아진 자리다.
+const OPEN: [f64; 2] = [-306., -240.];
 /// The spurs beyond the Bundang mains, which they leave.
 const SPURS: [f64; 2] = [778783885., 672855094.];
-/// How far the Bundang mains beside the yard lie below the Jungang rails, 0 or less.
+/// How far the Bundang mains beside the yard lie below the Jungang rails, 0 or less. 서울숲 쪽에서는 -240 m까지 같고,
+/// -257 m에서 0.2 m, -300 m에서 1.4 m, -400 m에서 4.3 m 낮다. 두 노선의 높이가 모두 추정이라 이 값도 추정이다.
 fn sunk(c: &Course, d: f64) -> f64 {
     js::min(0., rise_of(c, "Kd", d).unwrap_or(0.))
+}
+/// 측선이 경의중앙선의 레일보다 낮은 만큼, 0 이하.
+fn tail_level(c: &Course, d: f64) -> f64 {
+    let Some(yard) = yards(c).0.iter().find(|y| !y.seob).copied() else { return 0. };
+    let t = yard.along(c, d);
+    if t <= FALL[0] { 0. } else { sunk(c, d) * smoothstep(FALL[0], FALL[1], t) }
+}
+fn tail_track(c: &Course) -> &'static Branch {
+    wang(c).iter().find(|p| p.id == TAIL).expect("왕십리의 측선")
+}
+/// `path`의 자리. 측선은 붙는 데로 갈수록 표가 아니라 수인분당선이 실제로 놓은 선로를 따른다. 표의 상행은 그 선로와
+/// 0.1 m쯤 어긋나, 그대로 두면 텅레일이 본선의 레일 옆에 뜬다.
+fn laid_axis(c: &Course, yard: &Yard, path: &Branch, d: f64) -> f64 {
+    let x = axis(c, yard, path, d);
+    if path.id != TAIL || !shared(c) {
+        return x;
+    }
+    let share = smoothstep(OPEN[0], FALL[1], yard.along(c, d));
+    if share > 0. { x + laid_off(c, yard, d) * share } else { x }
+}
+/// 수인분당선이 놓은 상행이 표의 상행에서 벗어난 거리.
+fn laid_off(c: &Course, yard: &Yard, d: f64) -> f64 {
+    let table = axis_of(c, yard, 0, d);
+    let theirs = |i: usize| line_code(c, i) == Some("Kd") && !crosses(c, i);
+    let off = other_roads(c).filter(|(i, [a, z])| theirs(*i) && (*a..=*z).contains(&d)).map(|(i, _)| other_lines::axis(c, i, d) - table);
+    off.filter(|off| js::abs(*off) < 1.).min_by(|p, q| js::abs(*p).total_cmp(&js::abs(*q))).unwrap_or(0.)
 }
 /// The Jungang course and its distance beside the Bundang one at `x`, near the yard at Wangsimni.
 fn across_yard(c: &Course, d: f64, x: f64) -> Option<(&Course, f64, f64, f64)> {
@@ -219,20 +258,30 @@ fn across_yard(c: &Course, d: f64, x: f64) -> Option<(&Course, f64, f64, f64)> {
     let q = local(o, u, p.flat((at.z - p.z) * p.dx - (at.x - p.x) * p.dz) * o.layout_sign(u));
     Some((o, u, (u - st.d) * o.dir, q))
 }
-/// Whether the wall of `c` at `x` would stand on a spur of the yard at Wangsimni.
+/// Whether the wall of `c` at `x` would stand on a spur of the yard at Wangsimni, or on its tail track.
 pub fn spur_beside(c: &Course, d: f64, x: f64) -> bool {
     let Some((o, _, t, q)) = across_yard(c, d, x) else { return false };
-    wang(o).iter().any(|r| SPURS.contains(&r.id) && active(r, t) && js::abs(offset(r, t) - q) < 2.4)
+    wang(o).iter().any(|r| (SPURS.contains(&r.id) || r.id == TAIL) && active(r, t) && js::abs(offset(r, t) - q) < 2.4)
 }
 /// Those spurs in the cross section of the Bundang course.
 pub fn spur_axes(c: &Course, d: f64) -> Vec<f64> {
     let Some((o, u, t, _)) = across_yard(c, d, 0.) else { return vec![] };
-    let here = c.frame(d);
-    let across = |r: &Branch| {
-        let p = o.place(u, local(o, u, offset(r, t)) * o.layout_sign(u), 0.);
-        here.flat((p.z - here.z) * here.dx - (p.x - here.x) * here.dz) * c.layout_sign(d)
-    };
-    wang(o).iter().filter(|r| SPURS.contains(&r.id) && active(r, t)).map(across).collect()
+    wang(o).iter().filter(|r| SPURS.contains(&r.id) && active(r, t)).map(|r| seen_across(c, d, o, u, offset(r, t))).collect()
+}
+/// `o`의 `u`에서 `q`만큼 옆인 자리를 `c`의 `d`에서 잰 배치 좌표.
+fn seen_across(c: &Course, d: f64, o: &Course, u: f64, q: f64) -> f64 {
+    let (here, p) = (c.frame(d), o.place(u, local(o, u, q) * o.layout_sign(u), 0.));
+    here.flat((p.z - here.z) * here.dx - (p.x - here.x) * here.dz) * c.layout_sign(d)
+}
+/// 두 노선의 단면에서 본 측선. `gyeongwon_extra`가 내지 않는, 두 노선의 사이를 건너가는 부분만이다.
+pub fn tail_axis(c: &Course, d: f64) -> Option<f64> {
+    let crossing = |c: &Course, t: f64| t > HUNG && active(tail_track(c), t);
+    if c.line.code == "Kc" && shared(c) {
+        let yard = yards(c).0.iter().find(|y| !y.seob).copied()?;
+        return crossing(c, yard.along(c, d)).then(|| axis(c, &yard, tail_track(c), d));
+    }
+    let (o, u, t, _) = across_yard(c, d, 0.)?;
+    crossing(o, t).then(|| seen_across(c, d, o, u, offset(tail_track(o), t)))
 }
 /// Where the wall beside the track at `x` leaves room for those spurs.
 pub fn spur_openings(c: &Course, a: f64, z: f64, side: f64, x: &dyn Fn(f64) -> f64) -> Vec<[f64; 2]> {
@@ -256,6 +305,7 @@ pub fn spur_openings(c: &Course, a: f64, z: f64, side: f64, x: &dyn Fn(f64) -> f
     out
 }
 /// 경의중앙선의 바깥 선로에서 `yard_bed`의 옹벽까지. `gap`은 그 선로에서 수인분당선의 가까운 선로까지다.
+/// 측선은 `OPEN`의 앞 끝까지 이 옹벽의 안쪽에 있고, 거기서부터는 옹벽이 없다.
 fn bed_wall(gap: f64) -> f64 {
     // From the near main to the wall, and the widest bed before there is another road on it.
     const WALL: f64 = 3.;
@@ -264,7 +314,8 @@ fn bed_wall(gap: f64) -> f64 {
 }
 /// `yard_bed`가 놓이는 구간. 경의중앙선의 왕십리에서 잰 거리다.
 const BED: [f64; 2] = [-640., 294.];
-/// 수인분당선의 벽이 설 `x`에 경의중앙선 노반의 옹벽(`yard_bed`)이 이미 서서 그 높이까지의 땅을 받치는가.
+/// 수인분당선의 벽이 설 `x`에 경의중앙선 노반의 옹벽(`yard_bed`)이 이미 서서 그 높이까지의 땅을 받치는가. 측선이 건너가는
+/// `OPEN`에서는 옹벽 대신 두 노반을 잇는 자갈의 비탈이 받치므로 거기서도 참이다.
 pub fn yard_wall_beside(c: &Course, d: f64, x: f64) -> bool {
     /// 두 벽의 갓돌이 겹치는 거리.
     const SAME: f64 = 0.6;
@@ -410,7 +461,7 @@ pub fn gyeongwon_extra(c: &Course, d: f64) -> Vec<f64> {
             continue;
         }
         for p in yard.tracks(c) {
-            if !active(p, t) || p.cut && (t < -295. || shared(c)) {
+            if !active(p, t) || p.cut && (t < -295. || shared(c)) || p.id == TAIL && t > HUNG && shared(c) {
                 continue;
             }
             let x = axis(c, yard, p, d);
@@ -630,6 +681,13 @@ fn cut_wires(b: &Batch, yard: &Yard, a: f64, z: f64, track: &Branch, x: Axis) {
     });
 }
 
+/// 이어지는 선로가 없는 끝에 차막이가 서는가. `s`는 처음이면 1, 끝이면 -1이다. 왕십리의 측선에서는 지도에 차막이
+/// (railway=buffer_stop)가 적힌 응봉 쪽 끝이다.
+fn buffered(c: &Course, path: &Branch, s: f64) -> bool {
+    let id = if s > 0. { path.from } else { path.to };
+    let old = SEOB.iter().any(|p| p.id == path.id);
+    id.is_none() && (old && path.id != BASE_SPUR || shared(c) && path.id == TAIL)
+}
 fn siding(b: &Batch, yard: &Yard, path: &Branch, a: f64, z: f64) {
     let c = &b.course;
     let st = yard;
@@ -640,7 +698,7 @@ fn siding(b: &Batch, yard: &Yard, path: &Branch, a: f64, z: f64) {
     if to <= from {
         return;
     }
-    let x = |d: f64| axis(c, yard, path, d);
+    let x = |d: f64| laid_axis(c, yard, path, d);
     let depth = |d: f64| if path.cut { bundang_cut_depth((d - st.d) * c.dir) } else { 0. };
     let height = |d: f64, _q: f64, y: f64| y - depth(d);
     let g = rail_centre(c.line.train.gauge);
@@ -743,7 +801,7 @@ fn siding(b: &Batch, yard: &Yard, path: &Branch, a: f64, z: f64) {
             continue;
         }
         let Some(id) = id else {
-            if old && path.id != BASE_SPUR || shared(c) && path.id == TAIL && s < 0. {
+            if buffered(c, path, s) {
                 b.box_(Mat::STEEL, d, x(d), 0.31, 2.17, 0.82, 0.39, 0x594630);
                 b.box_(Mat::PAINT, d, x(d), 0.74, 2.24, 0.23, 0.46, 0xc6422f);
                 b.box_(Mat::PAINT, d, x(d), 0.74, 0.58, 0.23, 0.51, 0xeee5d6);
@@ -757,6 +815,7 @@ fn siding(b: &Batch, yard: &Yard, path: &Branch, a: f64, z: f64) {
         };
         let parent = yard.tracks(c).iter().find(|p| p.id == id);
         let main = |q: f64| match parent {
+            Some(parent) if path.id == TAIL && shared(c) => axis(c, yard, parent, q) + laid_off(c, yard, q),
             Some(parent) => axis(c, yard, parent, q),
             None => local(
                 c,
@@ -787,10 +846,20 @@ fn toe(b: &Batch, bores: &WallFoot, [a, z]: [f64; 2], edge: Axis, side: f64, (st
         b.sweep_with(stone, u, v, &line, tone, 1.8, 1.55, Sweep { shift: Some(edge), height: Some(&foot), ..Sweep::default() });
     }
 }
-/// The bed beside the Jungang roads on the shared map. While the Bundang mains climb out of their
-/// cutting it ends at the wall above them, and they and their spurs lie on a bed at their own level.
+/// The bed beside the Jungang roads on the shared map. Where the Bundang mains lie lower it ends at the
+/// wall above them, and they and their spurs lie on a bed at their own level. 측선이 그 옹벽의 자리를 건너가는 `OPEN`에는
+/// 벽이 없고, 두 노반을 자갈이 잇는다. 2014~15년의 항공사진(22250, 22251)에도 두 노선 사이에 벽이 없다.
 fn yard_bed(b: &Batch, yard: &Yard, a: f64, z: f64, side: f64, axis: Axis) {
     let c = &b.course;
+    if let Some(cut) = OPEN.iter().map(|t| yard.d + t * c.dir).find(|d| *d > a + 1e-6 && *d < z - 1e-6) {
+        yard_bed(b, yard, a, cut, side, axis);
+        yard_bed(b, yard, cut, z, side, axis);
+        return;
+    }
+    let mid = yard.along(c, (a + z) / 2.);
+    let open = mid > OPEN[0] && mid < OPEN[1];
+    // 측선과 함께 내려가기 시작한, 옹벽 앞의 노반.
+    let falling = mid < OPEN[0] && js::max(yard.along(c, a), yard.along(c, z)) > FALL[0];
     let low = [a, (a + z) / 2., z].iter().any(|d| sunk(c, *d) < -0.02);
     let near = |d: f64| axis(d);
     let wall = |d: f64| near(d) + bed_wall(side * (axis_of(c, yard, 0, d) - near(d))) * side;
@@ -811,6 +880,13 @@ fn yard_bed(b: &Batch, yard: &Yard, a: f64, z: f64, side: f64, axis: Axis) {
                 continue;
             }
             // 내려가는 수인분당선을 내려다보는 옆면은 콘크리트 옹벽이다. 갓돌의 크기는 추정이다.
+            if falling {
+                // 윗면은 아래에서 따로 놓는다. 선로 쪽의 옆면은 그 밑에 묻힌다.
+                let lowered = |d: f64, x: f64, y: f64| if y == -0.489 { y + tail_level(c, d) } else { foot(d, x, y) };
+                let face = if side > 0. { &top[2..] } else { &top[..2] };
+                b.sweep_with(Mat::CEMENT, u, v, face, 0xb7b4aa, 2.42, 2.5, Sweep { height: Some(&lowered), ..form });
+                continue;
+            }
             b.sweep_with(ballast(&b.kit), u, v, &top[1..3], 0xaba08f, 1.54, 1.6, form);
             for face in [&top[..2], &top[2..]] {
                 b.sweep_with(Mat::CEMENT, u, v, face, 0xb7b4aa, 2.42, 2.5, form);
@@ -819,7 +895,8 @@ fn yard_bed(b: &Batch, yard: &Yard, a: f64, z: f64, side: f64, axis: Axis) {
         if !slope {
             let coping = [P(-0.3, -0.5), P(-0.3, -0.33), P(0.06, -0.33), P(0.06, -0.55)].map(|[x, y, l]| [x * side, y, l]);
             let coping: Vec<_> = if side < 0. { coping.into_iter().rev().collect() } else { coping.to_vec() };
-            b.sweep_with(Mat::CEMENT, a, z, &coping, 0xc4c1b6, 2.42, 2.5, Sweep { shift: Some(to), ..Sweep::default() });
+            let level = |d: f64, _x: f64, y: f64| if falling { y + tail_level(c, d) } else { y };
+            b.sweep_with(Mat::CEMENT, a, z, &coping, 0xc4c1b6, 2.42, 2.5, Sweep { shift: Some(to), height: Some(&level), ..Sweep::default() });
         }
         if slope {
             toe(b, &bores, [a, z], to, side, (ballast(&b.kit), 0xaba08f));
@@ -827,6 +904,35 @@ fn yard_bed(b: &Batch, yard: &Yard, a: f64, z: f64, side: f64, axis: Axis) {
     };
     if !low {
         return bed(&near, &last, true);
+    }
+    if falling || open {
+        /// 자갈 모형이 덮는 반너비보다 조금 넓게 잡은, 선로마다의 평평한 자리.
+        const FLAT: f64 = 2.13;
+        /// 수인분당선의 자갈 밑으로 조금 들어가는 자리.
+        const UNDER: f64 = 1.9;
+        let (tail, main) = (|d: f64| laid_axis(c, yard, tail_track(c), d), |d: f64| axis_of(c, yard, 0, d));
+        let strip = |from: Axis, to: Axis, levels: [Axis; 2]| {
+            let centre = |d: f64| (from(d) + to(d)) / 2.;
+            let width = |d: f64| js::max(0.01, side * (to(d) - from(d)) / 2.);
+            let height = |d: f64, x: f64, y: f64| y + levels[usize::from(x * side > 0.)](d);
+            let form = Sweep { shift: Some(&centre), stretch: Some(&width), height: Some(&height), ..Sweep::default() };
+            b.sweep_with(ballast(&b.kit), a, z, &[P(-1., -0.489), P(1., -0.489)], 0xaba08f, 1.54, 1.6, form);
+        };
+        let (flat, level, their) = (|_: f64| 0., |d: f64| tail_level(c, d), |d: f64| sunk(c, d));
+        let brow = |d: f64| near(d) + side * FLAT;
+        let inner = |d: f64| side * js::max(side * brow(d), side * tail(d) - FLAT);
+        strip(&near, &brow, [&flat, &flat]);
+        strip(&brow, &inner, [&flat, &level]);
+        if open {
+            let outer = |d: f64| tail(d) + side * FLAT;
+            let foot = |d: f64| side * js::max(side * outer(d), side * main(d) - UNDER);
+            strip(&inner, &outer, [&level, &level]);
+            strip(&outer, &foot, [&level, &their]);
+        } else {
+            strip(&inner, &wall, [&level, &level]);
+            bed(&near, &wall, false);
+        }
+        return;
     }
     bed(&near, &wall, false);
     // The far bed begins where the first spur leaves the mains.
@@ -931,6 +1037,8 @@ pub fn gyeongwon_yard(b: &Batch, a: f64, z: f64) {
             if shared(c) && SPURS.contains(&p.id) {
                 // They leave the Bundang mains at the level those have there.
                 b.raised((BESIDE, |c, _, d| sunk(c, d)), || siding(b, yard, p, a, z));
+            } else if shared(c) && p.id == TAIL {
+                b.raised((BESIDE, |c, _, d| tail_level(c, d)), || siding(b, yard, p, a, z));
             } else {
                 siding(b, yard, p, a, z);
             }
@@ -959,6 +1067,62 @@ mod tests {
                 }
             }
         }
-        assert_eq!(seen, 17);
+        assert_eq!(seen, 18);
+    }
+
+    /// 왕십리의 측선은 지도에서처럼 수인분당선의 상행에 붙고, 붙는 자리에서는 그 선로와 자리도 높이도 같다. 어느 노선, 어느
+    /// 방향에서 봐도 같다. 옹벽과 전주는 측선을 비키고, 차막이는 막힌 끝에만 선다.
+    #[test]
+    fn the_tail_track_runs_onto_the_bundang_main() {
+        use crate::seoul::network::Database;
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for c in db.trunk("Kc") {
+            let c = &*c;
+            let yard = yards(c).0.iter().find(|y| !y.seob).copied().expect("왕십리");
+            let (tail, at) = (tail_track(c), |t: f64| yard.d + t * c.dir);
+            let end = tail.points[tail.points.len() - 1][0];
+            assert!((-260. ..=-250.).contains(&end) && tail.to == Some(405479643.), "지도의 마디는 -257 m다: {end}");
+            // 수인분당선이 놓은 상행 위에서 끝나고, 거기서 두 선로의 높이가 같다.
+            let road = other_roads(c).filter(|(i, [a, z])| line_code(c, *i) == Some("Kd") && !crosses(c, *i) && (*a..=*z).contains(&at(end)));
+            let off = road.map(|(i, _)| js::abs(other_lines::axis(c, i, at(end)) - laid_axis(c, &yard, tail, at(end)))).fold(f64::INFINITY, js::min);
+            assert!(off < 0.03, "{:+}: 본선에서 {off:.3} m", c.dir);
+            for t in js::through(FALL[1], end, 1.) {
+                assert!(js::abs(tail_level(c, at(t)) - sunk(c, at(t))) < 1e-9, "{:+} {t}", c.dir);
+            }
+            assert!(sunk(c, at(end)) > -0.5, "{:+}: 본선이 {:.2} m 낮다", c.dir, sunk(c, at(end)));
+            assert_eq!(tail_level(c, at(FALL[0])), 0.);
+            // 두 노선의 비탈에 드는 가장 급한 기울기(35‰)를 넘지 않는다.
+            let y = |t: f64| c.frame(at(t)).y + tail_level(c, at(t));
+            let steep = js::through(FALL[0], end - 1., 1.).map(|t| js::abs(y(t + 1.) - y(t))).fold(0., js::max);
+            assert!(steep < 0.035, "{:+}: {:.1}‰", c.dir, steep * 1000.);
+            // 옹벽이 서는 데까지는 측선의 자갈이 그 안쪽에 있다.
+            for t in js::through(-554., OPEN[0], 1.) {
+                let near = local(c, at(t), outer_axis(c, at(t), c.dir));
+                let wall = near + bed_wall(offset(&wang(c)[0], t) - near);
+                assert!(offset(tail, t) + beside::HALF < wall, "{:+} {t}: 옹벽 {wall:.2}", c.dir);
+            }
+            assert!(buffered(c, tail, 1.) && !buffered(c, tail, -1.));
+            // 문형 빔은 두 노선 사이를 건너가는 부분까지 뻗지 않고, 그 부분도 다른 물건이 비킬 선로로 센다.
+            let hung = |t: f64| gyeongwon_extra(c, at(t)).iter().any(|x| js::abs(x - axis(c, &yard, tail, at(t))) < 0.01);
+            assert!(hung(HUNG - 1.) && !hung(HUNG + 1.));
+            for t in [HUNG + 1., -290., end - 1.] {
+                let roads = crate::scene::wayside::road_axes(c, at(t), true);
+                assert!(roads.iter().any(|x| js::abs(x - axis(c, &yard, tail, at(t))) < 0.01), "{:+} {t}", c.dir);
+            }
+        }
+        for c in db.trunk("Kd") {
+            let st = c.stations.iter().find(|s| s.stop.name == "왕십리").expect("왕십리").d;
+            let mut met = 0;
+            for d in js::through(st - 420., st + 420., 1.) {
+                // 두 노선이 조금 비스듬해, 두 끝에서는 노선마다 재는 자리가 갈린다.
+                if [d - 2., d + 2.].into_iter().any(|d| tail_axis(&c, d).is_none()) {
+                    continue;
+                }
+                let x = tail_axis(&c, d).expect("측선");
+                assert!(spur_beside(&c, d, x) && crate::scene::wayside::road_axes(&c, d, true).contains(&x), "{:+} {d}", c.dir);
+                met += 1;
+            }
+            assert!(met > 50, "{:+}: {met}", c.dir);
+        }
     }
 }
