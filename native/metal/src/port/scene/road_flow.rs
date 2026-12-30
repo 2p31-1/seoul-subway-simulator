@@ -1232,16 +1232,18 @@ mod tests {
         far[0].gates = vec![LaneGate { stop: 12., clear: 24., rule: Rule::Signal, axis: 0, junction: Some(1), site: None }];
         let (near, far): (Vec<Lane>, Vec<Lane>) = (near.into_iter().map(Arc::new).collect(), far.into_iter().map(Arc::new).collect());
         let both: Vec<Lane> = near.iter().chain(&far).cloned().collect();
+        /// 뒤의 토막 600 m를 초속 8.3 m로 지나 신호에 줄을 서기까지 이어 둔다(장).
+        const WHOLE: i32 = 1200;
         let (mut joined, mut parted) = (0, 0);
         for change in 0..40 {
             let mut flow = RoadFlow::default();
             let mut last: HashMap<u64, ([f64; 2], f64)> = HashMap::new();
             let join = 300 + change * 23;
-            for step in 0..join + 700 {
+            for step in 0..join + WHOLE + 100 {
                 // 이음이 보이지 않는 데서 차가 들어온 뒤에 다가간다.
                 let eye = if step < 300 { 900. } else { 300. };
-                let whole = (join..join + 600).contains(&step);
-                let turned = [0, join, join + 600].contains(&step);
+                let whole = (join..join + WHOLE).contains(&step);
+                let turned = [0, join, join + WHOLE].contains(&step);
                 flow.look([eye, 10.], &[]);
                 flow.update(if whole { &both } else { &far }, 100. + f64::from(step) * 0.1, turned, &[]);
                 let mut now = HashMap::new();
