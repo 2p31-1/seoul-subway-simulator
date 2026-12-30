@@ -12,6 +12,7 @@ use super::road_bank::{Banks, Brink};
 use super::road_corner::footway;
 use super::road_grade::{Ground, RoadGrade};
 use super::road_network::{Edit, Road, RoadId, RoadKind, RoadNetwork};
+use super::road_over::{DOWN, under};
 use super::stair_pit::{LAMPS, STONE, Sheet, materials};
 use super::subway_entrances::to_entrance;
 use crate::geom::{Color, Vector3, rgb, v3};
@@ -388,6 +389,21 @@ fn railed(grade: &RoadGrade, r: &Road, [from, to]: [f64; 2], y: f64) -> bool {
     let near = |rail: f64| rail != f64::NEG_INFINITY && rail < y + 14.;
     near((grade.clearance)(x, z, w, long, turn)) || near(grade.tracks.below(x, z, w, long, turn))
 }
+/// 칸을 건너는 선로 가운데 지붕보다 낮게 깔린 것이 있는가. 굴의 깊이는 토막에서 가장 높은 선로에 맞추는데, 달리는 선로에서 23 m
+/// 넘게 떨어진 측선은 둘레의 땅까지 내려온다. 거기에 지붕을 놓으면 구내의 선로 위로 상자가 솟는다(용산의 새창로).
+fn low_tracks(grade: &RoadGrade, r: &Road, [from, to]: [f64; 2], y: f64) -> bool {
+    /// 지붕이 자갈 속으로 이만큼 들어가는 것은 보이지 않는다. 어림이다.
+    const SUNK: f64 = 0.3;
+    let (l, roof) = (r.length(), y + headroom(r) + LID);
+    let turn = -js::atan2(r.u - r.x, r.v - r.z);
+    [from, (from + to) / 2., to].into_iter().any(|t| {
+        let (x, z) = (mix(r.x, r.u, t / l), mix(r.z, r.v, t / l));
+        // 레일에서 노반까지는 달리는 선로도 측선과 같다.
+        let own = (grade.clearance)(x, z, r.width, 0., turn) - under(&grade.course) + DOWN;
+        let bed = js::max(own, grade.tracks.below(x, z, r.width, 0., turn));
+        bed != f64::NEG_INFINITY && bed < roof - SUNK
+    })
+}
 /// 토막을 길이를 따라 나눈 칸의 두 끝.
 fn pieces(length: f64) -> Vec<[f64; 2]> {
     let n = js::max(1., js::ceil(length / STEP));
@@ -395,7 +411,7 @@ fn pieces(length: f64) -> Vec<[f64; 2]> {
 }
 /// 둘레의 땅에서는 얕아도 선로를 받친 흙둑을 뚫고 지나는 굴의 토막. 지붕과 어귀가 없으면 길이 둑에 박힌다(신도림과 구로 사이의
 /// 공원로). 달리는 선로가 다리나 고가로 건너는 굴은 한 칸이라도 있으면 통째로 빼서 땅 위의 길로 둔다(대림로). 선로가 위에 없는
-/// 토막도 땅 위의 길로 남는다.
+/// 토막과 지붕보다 낮은 측선만 지나는 토막도 땅 위의 길로 남는다.
 fn banked(grade: &RoadGrade, ids: &[RoadId]) -> HashSet<RoadId> {
     // 굴마다 달리는 선로가 건너는 칸이 모두 둑인가.
     let mut banks: HashMap<i64, bool> = HashMap::new();
@@ -411,7 +427,7 @@ fn banked(grade: &RoadGrade, ids: &[RoadId]) -> HashSet<RoadId> {
             if !railed(grade, r, step, mix(g.a, g.b, t)) {
                 continue;
             }
-            seen = true;
+            seen |= !low_tracks(grade, r, step, mix(g.a, g.b, t));
             if (grade.clearance)(x, z, r.width, step[1] - step[0], turn) != f64::NEG_INFINITY {
                 *banks.entry(r.salt as i64).or_insert(true) &= on_bank(&grade.course, x, z);
             }
@@ -560,15 +576,16 @@ pub fn trenches(grade: &RoadGrade, ids: &[RoadId]) -> HashMap<RoadId, Trench> {
         out
     };
     let mut out: HashMap<_, _> = found.iter().map(|&id| (id, of(id))).collect();
-    // 지붕이 땅 위로 드러나고 위에 아무것도 없는 칸은 옹벽만 세워 하늘을 연다. 얕은 굴은 선로 밑의 칸만 덮는다. 위로 길이
-    // 지난다고 덮으면 그 길에 맞춰 굴을 4 m 넘게 내리게 된다.
+    // 지붕이 땅 위로 드러나고 위에 아무것도 없는 칸은 옹벽만 세워 하늘을 연다. 얕은 굴은 선로 밑의 칸만 덮고, 지붕보다
+    // 낮은 측선이 지나는 칸은 연다. 위로 길이 지난다고 덮으면 그 길에 맞춰 굴을 4 m 넘게 내리게 된다.
     let open = |id: RoadId| {
         let (r, g, trench) = (&roads[id], grade.known(id)?, out.get(&id)?);
         let run = Run { row: r, trench, ends: [g.a, g.b], length: r.length() };
         let bare = |step: [f64; 2]| {
             let t = (step[0] + step[1]) / 2.;
             let over = run.roof(t, &*grade.ground)[1] - run.soil(t, &*grade.ground);
-            !railed(grade, r, step, run.level(t)) && (shallow.contains(&id) || over > BARE && !carries(grade, r, step, run.level(t)))
+            let (y, rails) = (run.level(t), railed(grade, r, step, run.level(t)));
+            if shallow.contains(&id) { !rails || low_tracks(grade, r, step, y) } else { !rails && over > BARE && !carries(grade, r, step, y) }
         };
         Some(run.steps().into_iter().map(bare).collect::<Vec<_>>())
     };
@@ -744,6 +761,12 @@ const PANEL: u32 = 0xd6d5cd;
 const SOFFIT: u32 = 0x77756f;
 const PIPE: u32 = 0x8f9698;
 
+/// 굴 안의 벽을 이루는 띠: 밑, 두 끝의 위, 빛깔. 천장이 흰 판보다 낮은 굴(행당지하보차도, 답십리굴다리)에서는 판이 천장에서 끝난다.
+fn bands(ceiling: [f64; 2]) -> impl Iterator<Item = (f64, [f64; 2], u32)> {
+    const TOP: f64 = 3.1;
+    let rows = [(KERB, [1.1; 2], CONCRETE), (1.1, ceiling.map(|c| js::min(TOP, c)), PANEL), (TOP, ceiling, CONCRETE)];
+    rows.into_iter().filter(|(low, high, _)| js::max(high[0], high[1]) > *low)
+}
 /// 바라보는 쪽이 `toward`인 사각형.
 fn face(sheet: &mut Sheet, p: [Vector3; 4], toward: Vector3, light: [f64; 4], tint: u32) {
     let [a, b, c, d] = p;
@@ -813,9 +836,9 @@ impl Walls {
                     let band = |sheet: &mut Sheet, low: f64, [h0, h1]: [f64; 2], tint: u32| {
                         face(sheet, [run.at(from, q, y0 + low), run.at(to, q, y1 + low), run.at(to, q, y1 + h1), run.at(from, q, y0 + h0)], inward, [k0, k1, k1, k0], tint);
                     };
-                    band(stone, KERB, [1.1; 2], CONCRETE);
-                    band(stone, 1.1, [3.1; 2], PANEL);
-                    band(stone, 3.1, [c0, c1], CONCRETE);
+                    for (low, high, tint) in bands([c0, c1]) {
+                        band(stone, low, high, tint);
+                    }
                     if side > 0. || r.width >= 6. {
                         let (a, b) = (mix(from, to, 0.3), mix(from, to, 0.68));
                         let y = |t: f64| run.level(t) + mix(c0, c1, (t - from) / (to - from)) - 0.03;
@@ -1074,6 +1097,17 @@ mod tests {
             let road = Road { salt: *salt, kind: RoadKind::Under { mouths: [[0.; 2]; 2] }, ..Road::default() };
             assert!((headroom(&road) - limit - SPARE).abs() < 1e-9);
             assert_eq!(headroom(&Road { salt: *salt, ..Road::default() }), LOW);
+        }
+    }
+    /// 벽의 띠가 턱에서 천장까지 빈틈없이 이어지고, 낮은 굴에서도 천장을 넘지 않는다.
+    #[test]
+    fn the_walls_of_a_bore_end_at_the_ceiling() {
+        let limits = LIMITS.iter().map(|l| js::min(LOW, l.2 + SPARE));
+        for c in limits.chain([LOW, ROOM]) {
+            let rows: Vec<_> = bands([c; 2]).collect();
+            assert!(rows[0].0 == KERB && rows[rows.len() - 1].1 == [c; 2], "{c}");
+            assert!(rows.windows(2).all(|w| w[0].1 == [w[1].0; 2]), "{c}");
+            assert!(rows.iter().all(|(low, high, _)| high.iter().all(|h| h > low && *h <= c)), "{c}");
         }
     }
     /// 길이 20 m, 폭 14 m인 굴. 도로면은 10 m에 있다. 도시에서 떨어져 출구가 없는 자리다.

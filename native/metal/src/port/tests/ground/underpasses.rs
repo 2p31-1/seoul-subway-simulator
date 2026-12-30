@@ -61,6 +61,37 @@ fn shallow_bores_through_the_bank_are_roofed() {
     }
 }
 
+/// 달리는 선로에서 먼 구내의 측선은 둘레의 땅까지 내려온다. 얕은 굴의 지붕이 그 선로 위로 솟지 않는다.
+#[test]
+fn shallow_roofs_stay_below_the_side_tracks() {
+    /// 측선이 달리는 선로에서 23 m 넘게 떨어져 지나는 굴: 노선, 줄기.
+    const YARDS: [(&str, f64); 6] = [("K1", 900013.), ("K1", 900044.), ("Kc", 900013.), ("Kc", 900044.), ("Kc", 900176.), ("Kf", 900031.)];
+    let mut failed = vec![];
+    for (key, salt) in YARDS {
+        for key in lines(&[key]).iter().filter(|k| *k == key) {
+            let (_, land) = land(key, 1.);
+            let grade = &land.grade;
+            let bores = seoul_port::scene::underpass::bores(grade, &|x, z| seoul_port::scene::land::Surface::ground(&land.surface, x, z));
+            let mut roofed = 0;
+            for r in land.roads.cells().flat_map(|c| land.roads.corrected(c).collect::<Vec<_>>()).map(|id| &land.roads[id]).filter(|r| r.salt == salt) {
+                let (n, turn) = ((r.length() / 4.).ceil().max(1.) as usize, -(r.u - r.x).atan2(r.v - r.z));
+                for t in (0..n).map(|i| (i as f64 + 0.5) / n as f64) {
+                    let (x, z) = (r.x + (r.u - r.x) * t, r.z + (r.v - r.z) * t);
+                    let Some(roof) = bores.iter().map(|b| b.near(x, z)).filter(|(gap, _)| *gap < 0.).find_map(|(_, roof)| roof) else { continue };
+                    roofed += 1;
+                    let bed = grade.tracks.below(x, z, r.width, 0., turn);
+                    if bed != f64::NEG_INFINITY && bed < roof - 0.31 {
+                        failed.push(format!("{key} {salt} ({x:.0}, {z:.0}): 지붕 {roof:.2}, 측선의 노반 {bed:.2}"));
+                    }
+                }
+            }
+            println!("{key} {salt}: 지붕이 있는 칸 {roofed}");
+            assert!(roofed > 0 || key != "K1", "{key} {salt}: 달리는 선로 밑에 지붕이 없음");
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
 #[test]
 fn streets_pass_under_the_railway() {
     let mut failed = vec![];
