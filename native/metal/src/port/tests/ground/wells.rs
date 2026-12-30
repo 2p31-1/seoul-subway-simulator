@@ -46,6 +46,8 @@ struct Found {
     courts: Vec<String>,
     /// 디딤을 잰 자리.
     treads: usize,
+    /// 천장 밑으로 내려왔는지 보려고 보도블록의 높이를 잰 자리.
+    paving: usize,
 }
 /// 땅과 길을 짓는 데 오래 걸려, 두 시험이 한 번 잰 것을 나누어 본다.
 static FOUND: LazyLock<Found> = LazyLock::new(measure);
@@ -74,8 +76,9 @@ fn two_metres_are_free_over_the_stairs_from_the_street() {
 /// 출구 뒤의 앞바닥과 길이 낮은 땅을 따라 정면 보와 천장 밑으로 내려오지 않는다. 동대문 4번에서는 보 밑에 보도블록이 비스듬히 보였다.
 #[test]
 fn no_paving_hangs_below_the_ceiling_of_the_stairs() {
-    let Found { made, sunk, courts, .. } = &*FOUND;
-    println!("출구 {made}곳을 봄");
+    let Found { made, sunk, courts, paving, .. } = &*FOUND;
+    println!("출구 {made}곳에서 보도블록의 자리 {paving}곳을 봄");
+    assert!(*paving > 0, "잰 보도블록이 없다");
     courts.iter().for_each(|f| println!("  적기만 함 {f}"));
     sunk.iter().for_each(|f| println!("  드러남 {f}"));
     assert!(sunk.is_empty(), "천장 밑으로 보도블록이 드러난 출구 {}곳", sunk.len());
@@ -229,24 +232,25 @@ fn measure() -> Found {
                     let around: BTreeSet<(i32, i32)> = entrances_near(e.x, e.z).filter(|o| (o.x - e.x).hypot(o.z - e.z) < 30.).map(block).collect();
                     parts.extend(around.iter().filter_map(|at| exits.get(at)).flatten().map(|(what, b)| (format!("출구 {what}"), near(&b.0, e))));
                     // 출구의 바닥에 깐 보도블록이 보에서 끝 벽까지 천장 밑으로 얼마나 내려왔는지 잰다.
-                    let mut under = 0_f64;
+                    let (mut under, mut paving) = (0_f64, 0);
                     for v in (0..46).map(|i| e.length - 0.15 + f64::from(i) * 0.15).filter(|v| *v < last(e)) {
                         let Some([low, high]) = room(e, v) else { continue };
                         for side in [-0.8, -0.4, 0., 0.4, 0.8] {
                             let (u, w) = (side * (e.width / 2. - 0.3), v - e.length / 2.);
                             let (x, z) = (e.x + k * u + s * w, e.z - s * u + k * w);
                             let faces = parts[built..].iter().filter(|(what, _)| what.contains(&paved)).flat_map(|(_, list)| list);
-                            under = faces.filter_map(|t| height(t, x, z)).map(|y| y - level).filter(|y| *y > low && *y < high).fold(under, |most, y| most.max(high - y));
+                            under = faces.filter_map(|t| height(t, x, z)).inspect(|_| paving += 1).map(|y| y - level).filter(|y| *y > low && *y < high).fold(under, |most, y| most.max(high - y));
                         }
                     }
                     let sunk = if under > 0. { vec![format!("천장보다 {under:.2} 낮음")] } else { vec![] };
                     let (treads, low) = covered(e, level, &parts, built);
-                    Some((*e, stray, treads, told(&low), told(&sunk)))
+                    Some((*e, stray, [treads, paving], told(&low), told(&sunk)))
                 })
                 .collect();
-            for (e, stray, treads, low, sunk) in found {
+            for (e, stray, [treads, paving], low, sunk) in found {
                 out.stray.extend(stray);
                 out.treads += treads;
+                out.paving += paving;
                 let to = if apart(&key, e.station) { &mut out.later } else { &mut out.low };
                 to.extend(low);
                 let to = if walk(e).is_some() { &mut out.courts } else { &mut out.sunk };

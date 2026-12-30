@@ -914,9 +914,11 @@ pub fn fronts(bores: &[Bore]) -> Vec<Room> {
     }
     out
 }
-/// 굴로 적혀 있어도 하늘이 열린 칸의 가운데 줄: x, 도로면, z. 칸은 4 m를 넘지 않고, 칸마다 두 끝과 가운데를 준다.
+/// 새창로에서 굴로 적혀 있어도 하늘이 열린 칸의 가운데 줄: x, 도로면, z. 칸은 4 m를 넘지 않고, 칸마다 두 끝과 가운데를 준다. 여기에
+/// 걸친 건물은 통째로 빠지므로, 길을 막고 선 집을 확인한 길에서만 본다.
 pub fn daylit(grade: &RoadGrade) -> Vec<[f64; 3]> {
-    let mut ids: Vec<_> = grade.trenches.keys().copied().collect();
+    const BLOCKED: [f64; 2] = [900013., 900044.];
+    let mut ids: Vec<_> = grade.trenches.keys().copied().filter(|id| BLOCKED.contains(&grade.roads[*id].salt)).collect();
     ids.sort_unstable();
     let mut out = vec![];
     for run in ids.into_iter().filter_map(|id| Run::new(grade, id)).filter(|run| run.trench.covered) {

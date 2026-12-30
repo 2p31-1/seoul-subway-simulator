@@ -653,13 +653,14 @@ fn the_alley_over_heungseon_stays_above_the_ceiling() {
         let mut ids: Vec<RoadId> = ids.filter(|id| land.roads[*id].salt == TUBE).collect();
         ids.sort_unstable();
         ids.dedup();
-        let mut seen = 0;
+        let (mut seen, mut mouths) = (0, 0);
         for id in ids.into_iter().filter(|id| land.grade.trenches.contains_key(id)) {
             let (r, g) = (&land.roads[id], land.grade.profile(id));
             let l = r.length();
             let (dx, dz) = ((r.u - r.x) / l, (r.v - r.z) / l);
             // 지도의 서쪽 어귀에서는 그 앞의 하늘이 열린 길도 본다.
             let before: &[f64] = if (r.x - WEST[0]).hypot(r.z - WEST[1]) < 1. { &[-1.5, -0.8, -0.3] } else { &[] };
+            mouths += usize::from(!before.is_empty());
             for t in before.iter().copied().chain((0..(l * 2.) as usize).map(|i| 0.25 + i as f64 * 0.5)) {
                 for q in [-2.5, -1.25, 0., 1.25, 2.5] {
                     let (x, z, y) = (r.x + dx * t - dz * q, r.z + dz * t + dx * q, g.a + (g.b - g.a) * t.max(0.) / l);
@@ -672,6 +673,7 @@ fn the_alley_over_heungseon_stays_above_the_ceiling() {
         }
         println!("{key}: 본 자리 {seen}, 걸린 자리 모두 {}", failed.len());
         assert!(seen > 300, "{key}: 굴을 찾지 못함");
+        assert_eq!(mouths, 1, "{key}: 서쪽 어귀를 찾지 못함");
     }
     assert!(failed.is_empty(), "{} {:#?}", failed.len(), &failed[..failed.len().min(40)]);
 }
