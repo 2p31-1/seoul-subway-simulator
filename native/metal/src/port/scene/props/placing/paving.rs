@@ -214,11 +214,8 @@ fn quad(faces: &mut Vec<[Vector3; 3]>, [a, b, c, d]: [Vector3; 4]) {
     faces.extend([[a, b, c], [a, c, d]]);
 }
 /// What `subway_entrances` keeps to itself, which the test below compares: the
-/// tread of the steps down to the pavement, the drop that needs a landing with
-/// rails and the deepest one with steps.
+/// tread of the steps down to the pavement.
 const TREAD: f64 = 0.3;
-const DROP: f64 = 0.6;
-const STEPS: f64 = 1.5;
 /// As `subway_entrances` lays it. The new exits with a forecourt of their own
 /// and those built as a part of a station are left out.
 fn laid(line: &str, land: &dyn Land, e: &Entry) -> Option<Laid> {
@@ -229,22 +226,16 @@ fn laid(line: &str, land: &dyn Land, e: &Entry) -> Option<Laid> {
     let sill = threshold(land, e)?;
     let (s, c) = js::sin_cos(e.yaw);
     let at = |u: f64, y: f64, v: f64| v3(e.x + c * u + s * v, y, e.z - s * u + c * v);
-    let earth = |u: f64, v: f64| {
-        let p = at(u, 0., v);
-        land.ground(p.x, p.z)
-    };
     let walk = |u: f64, v: f64| {
         let p = at(u, 0., v);
         land.paving(p.x, p.z)
     };
-    let around = |u: f64, v: f64| js::max(earth(u, v), walk(u, v));
     let raised = high > highest + 0.01;
     if !raised && (matches!(exit_shape(e).shape, Shape::Lean(_)) || crate::scene::stations::exit_court::walk(e).is_some()) {
         return None;
     }
-    let (half, front, back) = (e.width / 2., -e.length / 2., e.length / 2.);
+    let (half, front) = (e.width / 2., -e.length / 2.);
     let floor = exit_floor(land, e)?;
-    let [left, right, ahead, rear] = floor.apron.out;
     let (beside, brink, lifted) = (floor.apron.beside, floor.apron.brink, floor.apron.flat.is_some());
     let middle = (front + brink) / 2.;
     let mut faces = vec![];
@@ -296,36 +287,13 @@ fn laid(line: &str, land: &dyn Land, e: &Entry) -> Option<Laid> {
     }
     faces.extend(sloped);
     if lifted {
-        // Steps down from the edges of the landing to a pavement not far below.
-        let (from, to, before, behind) = (-half - left, half + right, front - ahead, back + rear);
-        let edges = [
-            ([from, before], [from, behind], [-1., 0.], left),
-            ([to, before], [to, behind], [1., 0.], right),
-            ([from, before], [to, before], [0., -1.], ahead),
-            ([from, behind], [to, behind], [0., 1.], rear),
-        ];
-        for ([u0, v0], [u1, v1], out, _) in edges.into_iter().filter(|edge| edge.3 > 0.3) {
-            let (wide, deep) = (u1 - u0, v1 - v0);
-            let n = js::max(1., js::round((wide + deep) / 1.2));
-            let place = |i: f64| (u0 + wide * i / n - out[0] * 0.12, v0 + deep * i / n - out[1] * 0.12);
-            let open = |(u, v): (f64, f64)| {
-                let beyond = [0.1, 0.4, 0.8].map(|d| (u + out[0] * d, v + out[1] * d));
-                beyond.into_iter().any(|(u, v)| around(u, v) > high - DROP || walk(u, v) > high - STEPS)
-            };
-            for i in js::range_to(0., n) {
-                let (u, v) = place(i + 0.5);
-                let drop = high - around(u + out[0] * 0.5, v + out[1] * 0.5);
-                let treads = js::ceil(drop / 0.18) - 1.;
-                let paved = [0.5, 0.5 + treads * 0.3].map(|d| walk(u + out[0] * d, v + out[1] * d).is_finite());
-                if drop <= 0.3 || drop >= STEPS || paved[0] != paved[1] || ![0.1, 0.5, 0.9].into_iter().any(|k| open(place(i + k))) {
-                    continue;
-                }
-                let (a, b) = (js::max(0.3, js::abs(wide) / n) / 2., js::max(0.3, js::abs(deep) / n) / 2.);
-                for k in js::range_to(0., treads) {
-                    let (reach, y) = (0.27 + k * 0.3, high - drop * (k + 1.) / (treads + 1.));
-                    let (u, v) = (u + out[0] * reach, v + out[1] * reach);
-                    quad(&mut faces, [at(u - a, y, v - b), at(u + a, y, v - b), at(u + a, y, v + b), at(u - a, y, v + b)]);
-                }
+        // Steps down from the edges of the landing to a pavement not far below, as `landing_cells` has
+        // them. The first flight leads up to the mouth itself.
+        for flight in floor.flights.iter().skip(usize::from(floor.steps > 0.)) {
+            let ([u, v], [p, q], half) = (flight.from, flight.way, flight.half);
+            for &[from, to, y] in &flight.treads {
+                let on = |t: f64, o: f64| at(u + p * t - q * o, y, v + q * t + p * o);
+                quad(&mut faces, [on(from, -half), on(to, -half), on(to, half), on(from, half)]);
             }
         }
     }
@@ -449,8 +417,9 @@ mod tests {
             if walk { self.ground(x, z) + self.lift } else { f64::NEG_INFINITY }
         }
     }
-    /// The paving among the draws, as triangles, and the tops of the steps
-    /// beside a landing and around a high one.
+    /// The paving among the draws, as triangles, the tops of the steps beside a
+    /// landing and around a high one, and the stone floor between a mouth and
+    /// the steps before it, which has no blocks on it.
     fn drawn(draws: &[Draw]) -> Vec<[Vector3; 3]> {
         let mut out = vec![];
         for draw in draws {
@@ -463,7 +432,8 @@ mod tests {
                 }
                 let side = |x: f64, z: f64| (at(x, 0., z) - at(0., 0., 0.)).length();
                 let beside = js::abs(side(1., 0.) - TREAD) < 1e-3 && js::abs(side(0., 1.) - 1.8) < 1e-3;
-                if draw.material == Mat::BASE && (beside || i.color == tint(0xa7a7a0)) {
+                let stone = js::abs(side(0., 1.) - 1.8) < 1e-3 && i.color == tint(0xb8b5ae);
+                if draw.material == Mat::BASE && (beside || stone || i.color == tint(0xa7a7a0)) {
                     quad(&mut out, [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(|[x, z]| at(x, 0.5, z)));
                 }
             }

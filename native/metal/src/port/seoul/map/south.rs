@@ -730,9 +730,9 @@ pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f6
     let code = &line.stops[s.i].code;
     -nine_loop(code, s) * spread(code, s, d - s.d, js::abs(d - s.d) - half(s)) * track.opposite.unwrap_or(1.)
 }
-/// 검암의 하행 본선을 배치의 자리에서 옮기는 거리(배치의 좌표). 그 밖에서는 0이다. 표는 하행 일반열차가 다듬은 선형에서
-/// 이만큼 비켜 달릴 때 본선이 곧도록 잰 것이다. 이제 기준 선형이 일반열차의 중심선에 놓이므로(pairs.rs의 `hold`) 일반열차까지
-/// 비키면 두 번 옮겨져, 상행과의 사이가 3.2 m까지 좁아진다. 일반열차는 중심선에 두고 본선만 옮긴다.
+/// 검암의 하행 본선을 배치의 자리에서 옮기는 거리(배치의 좌표). 그 밖에서는 0이다. 기준 선형은 일반열차의
+/// 중심선에 놓이므로(pairs.rs의 `hold`) 일반열차는 그대로 두고 본선만 옮긴다. 일반열차까지 비키면 상행과의 사이가 3.2 m까지
+/// 좁아진다. 승강장 옆에서는 섬의 폭을 두 쪽의 평균으로 두므로, 지도의 본선까지 남는 거리를 이것이 메운다.
 pub fn straight_main(c: &Course, d: f64) -> f64 {
     let s = c.nearest(d);
     if c.line.code != "Ke" || s.stop.code != "A07" {
@@ -929,6 +929,7 @@ mod tests {
     /// 검암의 바깥 본선은 갈라지는 곳에서도 꺾이지 않는다. 지도의 본선도 2도 굽는 계양 쪽 370 m가 가장 급하다.
     #[test]
     fn the_main_line_at_geomam_runs_straight() {
+        use crate::seoul::map::centre::{across, centre};
         let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
         let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
         let [c, _] = db.trunk("Ke");
@@ -946,5 +947,17 @@ mod tests {
             println!("검암 {}: 가장 급한 곳 R {:.0} m", if up { "상행 본선" } else { "하행 본선" }, 1. / most);
             assert!(most < 1. / 1000., "{most}");
         }
+        // 곧기만 하고 지도에서 벗어나지 않게, 하행 본선은 제 중심선과도 견준다.
+        let road = centre("Ke", "검암-down");
+        let mut bad = vec![];
+        for t in (-35..=30).map(|k| f64::from(k) * 10.) {
+            let d = s.d + t;
+            let (p, way) = (c.place(d, siding_at(&c, d) * c.layout_sign(d), 0.), c.frame(d));
+            let off = across(road, road.nearest([p.x, p.z]), [p.x, p.z], [way.dx, way.dz]).map_or(f64::INFINITY, |(_, x)| x.abs());
+            if off > 0.4 {
+                bad.push(format!("{t:+}: 중심선에서 {off:.2} m"));
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
     }
 }

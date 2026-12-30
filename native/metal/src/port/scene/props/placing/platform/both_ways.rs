@@ -197,18 +197,24 @@ fn nothing_is_sold_before_the_stairs() {
 /// Noryangjin, Yeongdeungpo, Sindorim, Guro and Geumjeong too, which have files of their own.
 /// Guil and Incheon have none on the platforms. Nothing that is sold or stored, and none of the
 /// things at the end of a platform, stands in the flight or within two metres of the strip
-/// before its foot, or of the foot where there is no strip.
+/// before its foot, or of the foot where there is no strip. What stands beyond the head, below the
+/// hall, blocks nobody, but it is seen all the same. The panel of the gate at the edge of a
+/// platform is in the way only where it reaches in front of the flight.
 #[test]
 fn nothing_is_sold_before_the_stairs_of_a_hall() {
     const OWN: [&str; 6] = ["136", "139", "140", "141", "P149", "443"];
     const FREE: f64 = 2.;
     const ENDS: [&str; 7] = ["gate", "steps", "stripes", "hut", "danger", "warning", "closing"];
+    // Half of the widest flight of `gyeongin.rs` (`flight_width`, 3.8 m), with the rails outside it.
+    const HALF: f64 = 3.8 / 2. + 0.24;
     let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
     let net = seoul_network(&db);
     let kit = Surfaces::open();
     // The app has the trees before any station (`Grounds::new`).
     crate::scene::seoul_facades::load_seoul_trees(&kit);
     let mut nearest: BTreeMap<String, f64> = BTreeMap::new();
+    // Stations with a thing on the platform of a flight, wherever it stands along it.
+    let mut seen = BTreeSet::new();
     let mut asked = BTreeSet::new();
     let mut unasked = BTreeSet::new();
     let mut close = vec![];
@@ -239,7 +245,12 @@ fn nothing_is_sold_before_the_stairs_of_a_hall() {
                     }
                     // Yeongdeungpo gives no list of its platforms.
                     let same = |u: f64| if floors.is_empty() { js::abs(u - x) < 6. } else { floor(u) == floor(x) };
-                    for &[foot, head, _, strip] in flights.iter().filter(|p| same(p[2])) {
+                    for &[foot, head, middle, strip] in flights.iter().filter(|p| same(p[2])) {
+                        seen.insert(code.to_string());
+                        // The width of the flights with files of their own is not known here.
+                        if what == "warning" && !OWN.contains(&code) && js::abs(x - middle) > HALF {
+                            continue;
+                        }
                         let before = foot + js::sign(foot - head) * strip;
                         // Beyond the head there is the wall of the hall.
                         let past = js::sign(foot - head) * (d - before) - half;
@@ -267,7 +278,7 @@ fn nothing_is_sold_before_the_stairs_of_a_hall() {
     }
     for code in ["143", "144", "149", "150", "151", "158", "P142", "P150", "P151", "P159", "P164"] {
         assert!(asked.contains(code), "no flight seen at {code}: {asked:?}");
-        assert!(nearest.keys().any(|k| k.split(' ').nth(1) == Some(code)), "nothing seen at {code}");
+        assert!(seen.contains(code), "nothing seen at {code}");
     }
     assert!(close.is_empty(), "{} too close: {close:#?}", close.len());
 }

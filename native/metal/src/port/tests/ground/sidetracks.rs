@@ -2951,6 +2951,8 @@ fn masts_keep_off_the_moved_airport_line() {
 }
 
 /// 검암에서 승강장의 계단은 고가에 매달린 대합실의 바닥에서 끝나고, 그 대합실은 밑의 길에 닿지 않는다.
+/// 닿지 않는지는 그려진 땅에서 재고, 고가가 지나치게 높지 않은지는 역의 높이를 정한 지표에서 잰다. 그려진 땅은 고가 밑을
+/// 지나는 공항철도의 둑과 도로에 맞추어 깎여 지표보다 1 m 넘게 낮은 곳이 있고, 그것은 고가의 높이와 상관이 없다.
 #[test]
 fn the_stairs_of_geomam_end_in_the_hall_over_the_street() {
     // 레일 윗면에서 대합실 밑면까지(incheon2.rs의 HALL_BOTTOM).
@@ -2970,7 +2972,9 @@ fn the_stairs_of_geomam_end_in_the_hall_over_the_street() {
         for t in [-20., -10., 0., 10., 20.] {
             let f = c.frame(st.d + t);
             let room = f.y - BOTTOM - land.ground(f.x, f.z);
-            assert!((4.7..9.).contains(&room), "{dir} {t:+}: 대합실 밑의 높이 {room:.2}");
+            assert!(room >= 4.7, "{dir} {t:+}: 대합실 밑의 높이 {room:.2}");
+            let rise = f.y - BOTTOM - c.surface_level(st.d + t);
+            assert!(rise < 9., "{dir} {t:+}: 지표에서 대합실 밑까지 {rise:.2}");
         }
     }
 }
