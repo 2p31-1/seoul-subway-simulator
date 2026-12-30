@@ -338,10 +338,13 @@ fn nothing_stands_across_the_roads_in_the_bores() {
     let kit = Surfaces::open();
     load_seoul_trees(&kit);
     let (mut failed, mut count) = (vec![], 0);
+    // 노선마다 보지 않은 선분: 높이가 2.2 m가 안 되는 낮은 굴의 것과, 비운 자리에 온전히 들지 않는 것.
+    let mut left_out = vec![];
     for key in lines(ALL) {
         let (c, land) = land(&key, 1.);
         let grade = &land.grade;
         let rooms: Vec<_> = land.rooms().collect();
+        let [mut low, mut outside] = [0; 2];
         // 줄기, 두 끝, 지붕 밑인가. 땅 위의 길로 둔 지하차도에서는 다리의 교대가 아니라 측선만 본다.
         let mut runs: Vec<(i64, [[f64; 3]; 2], bool)> = vec![];
         for id in grade.bored() {
@@ -354,14 +357,19 @@ fn nothing_stands_across_the_roads_in_the_bores() {
                 for i in 0..n as usize {
                     let ends = [at(l * i as f64 / n), at(l * (i + 1) as f64 / n)];
                     let inside = |p: [f64; 3]| rooms.iter().any(|room| room.holds([p[0], p[1] + 1., p[2]]));
-                    if headroom(r) > 2.2 && ends.into_iter().all(inside) {
+                    if headroom(r) <= 2.2 {
+                        low += 1;
+                    } else if ends.into_iter().all(inside) {
                         runs.push((r.salt as i64, ends, grade.trenches.contains_key(&id)));
+                    } else {
+                        outside += 1;
                     }
                 }
             }
         }
         let salts: std::collections::BTreeSet<i64> = runs.iter().map(|r| r.0).collect();
-        println!("{key}: 지하차도 {}, 선분 {}", salts.len(), runs.len());
+        println!("{key}: 지하차도 {}, 선분 {}, 보지 않은 선분은 낮은 굴 {low}, 비운 자리 밖 {outside}", salts.len(), runs.len());
+        left_out.push(format!("{key} {low}+{outside}/{}", runs.len() + low + outside));
         count += salts.len();
         if key == "K1" {
             failed.extend(BLOCKED.iter().filter(|s| !salts.contains(s)).map(|s| format!("K1 {s}: 살필 자리가 없음")));
@@ -428,7 +436,124 @@ fn nothing_stands_across_the_roads_in_the_bores() {
             failed.push(format!("{key} {salt} ({x:.1}, {y:.1}, {z:.1}): {what} {n}번"));
         }
     }
+    let left_out = left_out.join(", ");
+    println!("보지 않은 선분(낮은 굴+비운 자리 밖/모두): {left_out}");
     assert!(count > 0 || std::env::var_os("PLACES").is_some(), "살핀 지하차도가 없음");
+    assert!(failed.is_empty(), "{}곳, 보지 않은 선분 {left_out}\n{}", failed.len(), failed.join("\n"));
+}
+
+/// `c`와, 그 토막을 대신 짓는 기준 선형과 줄기의 땅에서 굴을 지운다. 나머지는 그대로다.
+fn forget_bores(c: &Course) {
+    use seoul_port::scene::verge::{VergeLand, set_verge_land, verge_land};
+    if let Some(old) = verge_land(c) {
+        let [planting, ground, pier, under, water, roof, street, yard, joins] = [(); 9].map(|_| old.clone());
+        set_verge_land(c, VergeLand {
+            planting_clear: Box::new(move |x, z, w| (planting.planting_clear)(x, z, w)),
+            ground: Some(Box::new(move |x, z| ground.ground.as_ref().map_or(0., |f| f(x, z)))),
+            rail_pier_clear: Some(Box::new(move |x, z, r| pier.rail_pier_clear.as_ref().is_none_or(|f| f(x, z, r)))),
+            under: Some(Box::new(move |x, z, level| under.under.as_ref().is_some_and(|f| f(x, z, level)))),
+            water: Some(Box::new(move |x, z| water.water.as_ref().is_some_and(|f| f(x, z)))),
+            roof_at: Some(Box::new(move |x, z| roof.roof_at.as_ref().map_or(f64::NEG_INFINITY, |f| f(x, z)))),
+            street: Some(Box::new(move |x, z| street.street.as_ref().is_some_and(|f| f(x, z)))),
+            yard: Some(Box::new(move |x, z| yard.yard.as_ref().is_some_and(|f| f(x, z)))),
+            joins: Some(Box::new(move |c, i, j, near| joins.joins.as_ref().map_or(vec![], |f| f(c, i, j, near)))),
+            bores: None,
+        });
+    }
+    let lane = c.track.lane.iter().map(|lane| &lane.course);
+    for home in lane.chain(c.track.trunks.iter().map(|on| &on.course)) {
+        forget_bores(home);
+    }
+}
+
+/// 굴을 비워도 달리는 선로 밑의 자갈과 바닥판은 그대로다. 굴이 없는 땅에서 지은 토막과 견주어, 굴 위의 선로 밑에서 레일에 가장 가까운
+/// 면이 사라지거나 내려앉지 않는지 본다. 밑면이 잘리는 것은 굴의 천장이 가리므로 보지 않는다.
+#[test]
+fn the_running_roads_keep_their_beds_over_the_bores() {
+    use seoul_port::scene::ballast::{ballast, shoulder_stone};
+    use seoul_port::scene::rail_ground::project;
+    use seoul_port::scene::underpass::bores;
+    use seoul_port::scene::way::{gap_at, track_section};
+    use seoul_port::seoul::map::l1::open_roads;
+    /// 앱이 선로를 짓는 토막의 길이.
+    const LONG: f64 = 60.;
+    /// 선로의 가운데에서 침목의 끝까지보다 조금 좁다.
+    const NEAR: f64 = 1.15;
+    /// 레일 면에서 자갈과 바닥판의 윗면을 찾는 데. 본선의 바닥판은 레일 밑 1.56 m에서 끝난다.
+    const DEEP: [f64; 2] = [-1.5, 0.05];
+    let kit = Surfaces::open();
+    load_seoul_trees(&kit);
+    let bed = [Mat::STONE, Mat::CEMENT, ballast(&kit), shoulder_stone(&kit, 0).0];
+    let (mut failed, mut count) = (vec![], 0);
+    for key in lines(ALL) {
+        let (c, land) = land(&key, 1.);
+        let grade = &land.grade;
+        let bores = bores(grade, &|x, z| Surface::ground(&land.surface, x, z));
+        let mut ids: Vec<RoadId> = grade.trenches.iter().filter(|(_, t)| t.covered).map(|(id, _)| *id).collect();
+        ids.sort_unstable();
+        // 토막마다, 지붕 위에서 달리는 선로가 지나는 자리: 줄기, 땅의 점, 레일의 높이.
+        let mut spots: BTreeMap<i32, Vec<(i64, [f64; 2], f64)>> = BTreeMap::new();
+        for id in ids {
+            let r = &land.roads[id];
+            let l = r.length();
+            let (dx, dz, n, wide) = ((r.u - r.x) / l, (r.v - r.z) / l, l.ceil().max(1.), (r.width / 2.).floor() as i32);
+            for t in (0..n as usize).map(|i| l * (i as f64 + 0.5) / n) {
+                for q in (-wide..=wide).map(f64::from) {
+                    let (x, z) = (r.x + dx * t - dz * q, r.z + dz * t + dx * q);
+                    if !bores.iter().any(|b| matches!(b.near(x, z), (gap, Some(_)) if gap < 0.)) {
+                        continue;
+                    }
+                    let Some(d) = project(&c, x, z).filter(|d| (0. ..c.length).contains(d) && !c.tunnel(*d)) else { continue };
+                    let p = c.frame(d);
+                    let side = p.flat((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d);
+                    let own = [[0., 0.], [gap_at(&c, d), c.beside(d)]];
+                    let roads = own.into_iter().chain(open_roads(&c, d).into_iter().flatten());
+                    // 토막의 이음매 바로 위에서는 어느 쪽도 답이 없을 수 있다.
+                    let inside = (0.2..LONG - 0.2).contains(&d.rem_euclid(LONG));
+                    for [_, up] in roads.filter(|[at, _]| inside && (at - side).abs() < NEAR) {
+                        spots.entry((d / LONG).floor() as i32).or_default().push((r.salt as i64, [x, z], p.y + up));
+                    }
+                }
+            }
+        }
+        // 자리마다 레일에 가장 가까운 윗면.
+        let tops = || -> Vec<Vec<Option<f64>>> {
+            let one = |(span, list): (&i32, &Vec<(i64, [f64; 2], f64)>)| {
+                let a = f64::from(*span) * LONG;
+                let model = track_section(&c, &kit, a, (a + LONG).min(c.length)).model;
+                let faces: Vec<[[f64; 3]; 3]> = Built::of(&model, |m| bed.contains(&m)).0.into_iter().map(|t| t.map(|p| p.map(f64::from))).collect();
+                let top = |(_, [x, z], rail): &(i64, [f64; 2], f64)| {
+                    let found = faces.iter().filter_map(|t| height(t, *x, *z)).filter(|h| (DEEP[0]..DEEP[1]).contains(&(h - rail)));
+                    found.max_by(f64::total_cmp)
+                };
+                list.iter().map(top).collect()
+            };
+            spots.iter().map(one).collect()
+        };
+        let cleared = tops();
+        forget_bores(&c);
+        let whole = tops();
+        // 줄기의 선형은 다른 장면도 함께 쓰므로 땅을 되돌린다.
+        land.attach_to(&c);
+        let mut found: BTreeMap<i64, ([f64; 2], usize, f64)> = BTreeMap::new();
+        let (mut seen, mut bare) = (0, 0);
+        for ((salt, at, rail), (now, before)) in spots.values().flatten().zip(cleared.iter().flatten().zip(whole.iter().flatten())) {
+            let Some(before) = before else {
+                bare += 1;
+                continue;
+            };
+            seen += 1;
+            let lost = now.map_or(before - rail - DEEP[0], |now| before - now);
+            if lost > 0.02 {
+                let e = found.entry(*salt).or_insert((*at, 0, 0.));
+                (e.1, e.2) = (e.1 + 1, e.2.max(lost));
+            }
+        }
+        println!("{key}: 굴 위의 자리 {seen}, 자갈도 바닥판도 없는 자리 {bare}");
+        count += seen;
+        failed.extend(found.into_iter().map(|(salt, ([x, z], n, lost))| format!("{key} {salt} ({x:.1}, {z:.1}): {n}점, {lost:.2} m까지 내려앉음")));
+    }
+    assert!(count > 0 || std::env::var_os("PLACES").is_some(), "굴 위의 선로를 찾지 못함");
     assert!(failed.is_empty(), "{}곳\n{}", failed.len(), failed.join("\n"));
 }
 
