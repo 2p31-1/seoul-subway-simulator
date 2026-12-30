@@ -1,8 +1,9 @@
 //! 길에서 길로 옮겨 가는 차와, 다른 길의 차에 부딪치지 않게 하는 셈.
-use super::{Driver, Path, Watch};
+use super::{Driver, FLUSH, Path, Watch};
 use crate::geom::{Vector3, v3};
 use crate::js;
 use crate::material::KeyMap;
+use std::collections::{HashMap, HashSet};
 
 /// 카메라에서 이 안쪽에서는 차를 지우거나 새로 내지 않는다. 거리의 조각은 적어도 500 m까지 있다.
 pub(super) const SIGHT: f64 = 500.;
@@ -37,6 +38,8 @@ pub(super) struct Bend {
     pub speed: f64,
     /// 나란한 차로로 옮긴다. 거리의 기준이 새 길과 같다.
     pub along: bool,
+    /// 열두 토막으로 나눈 데까지의 길이. 굽은 길 위에서도 빠르기대로 가게 한다.
+    lengths: [f64; 13],
 }
 impl Bend {
     fn new(p: Spot, q: Spot, to: f64, speed: f64) -> Self {
@@ -53,13 +56,14 @@ impl Bend {
         };
         let c = [a[0] + p.dir[0] * hands[0], a[1] + p.dir[1] * hands[0]];
         let d = [b[0] - q.dir[0] * hands[1], b[1] - q.dir[1] * hands[1]];
-        let mut out = Self { p: [a, c, d, b], y: [p.at.y, q.at.y], to, arc: 1., speed, along: cos > 0.8 };
+        let mut out = Self { p: [a, c, d, b], y: [p.at.y, q.at.y], to, arc: 1., speed, along: cos > 0.8, lengths: [0.; 13] };
         let mut length = 0.;
         let mut last = a;
         for i in 1..=12 {
-            let next = out.point(f64::from(i) / 12.);
+            let next = out.point(i as f64 / 12.);
             length += js::hypot(&[next[0] - last[0], next[1] - last[1]]);
             last = next;
+            out.lengths[i] = length;
         }
         out.arc = js::max(length, 1.);
         out
@@ -73,7 +77,11 @@ impl Bend {
         self.to - self.arc
     }
     pub fn spot(&self, s: f64) -> Spot {
-        let k = js::max(0., js::min(1., (s - self.from()) / self.arc));
+        let gone = js::max(0., js::min(self.arc, s - self.from()));
+        let i = self.lengths[1..12].partition_point(|l| *l < gone);
+        let piece = self.lengths[i + 1] - self.lengths[i];
+        let part = if piece > 1e-9 { js::max(0., js::min(1., (gone - self.lengths[i]) / piece)) } else { 0. };
+        let k = (i as f64 + part) / 12.;
         let (j, [a, b, c, d]) = (1. - k, self.p);
         let v = [0, 1].map(|i| j * j * (b[i] - a[i]) + 2. * j * k * (c[i] - b[i]) + k * k * (d[i] - c[i]));
         let n = js::max(js::hypot(&v), 1e-6);
@@ -96,6 +104,8 @@ pub(super) struct Turn {
     pub end: bool,
     /// 가로지르는 길로 돌 때 두 차로가 만나는 점에서 물러난 거리. 나란한 길이면 없다.
     pub radius: Option<f64>,
+    /// 길의 끝에서 같은 쪽으로 가는 옆 차로에 합친다.
+    pub side: bool,
 }
 impl Turn {
     /// 자리를 기다리는 곳. 긴 차는 들어갈 차로에 앞을 내밀지 않게 물러선다.
@@ -118,10 +128,10 @@ impl Path {
         let i = self.links.partition_point(|l| l.start <= s).max(1) - 1;
         let link = &self.links[i];
         let lane = &link.lane;
-        let t = js::max(0., js::min(1., (s - link.start) / lane.length));
+        let t = js::max(0., js::min(1. + super::OVER / lane.length, (s - link.start) / lane.length));
         let mut at = super::super::road_traffic::lane_position(lane, if lane.sign > 0. { t } else { 1. - t });
-        let aside = self.aside(s) * lane.sign;
-        (at.x, at.z) = (at.x - lane.dz * aside, at.z + lane.dx * aside);
+        let [x, z] = self.aside(s);
+        (at.x, at.z) = (at.x + x, at.z + z);
         Spot { at, dir: [lane.dx * lane.sign, lane.dz * lane.sign] }
     }
     fn place(&self, d: &Driver, s: f64) -> Spot {
@@ -144,9 +154,16 @@ impl Path {
             || d.s <= turn.at + 0.05
             || there.to < to.end - 2. && !self.crosses(turn.at, d.s + d.half - 0.05) && !to.crosses(from - (d.s - turn.at), from + d.half - 0.05)
     }
-    /// 건널목 앞으로 물러난 자리에서 옆 차로에 합치는 끝.
+    /// 옆 차로에 합치는 끝.
     pub(super) fn merge(&self) -> Option<&Turn> {
-        self.turns.iter().find(|t| t.end && t.radius.is_none() && t.at < self.end - 1.)
+        self.turns.iter().find(|t| t.end && t.side)
+    }
+    /// 막다른 길의 끝이 카메라에서 가까운가. 거기에는 새 차를 들이지 않는다.
+    pub(super) fn closed_off(&self, eye: Option<[f64; 2]>) -> bool {
+        self.dead && eye.is_some_and(|e| {
+            let at = self.spot(self.end).at;
+            js::hypot(&[at.x - e[0], at.z - e[1]]) < SIGHT + FLUSH
+        })
     }
     /// 이 구간에 걸리는 첫 건널목의 정지선. 없으면 무한대다.
     fn barred(&self, a: f64, b: f64) -> f64 {
@@ -169,8 +186,92 @@ impl Path {
     }
 }
 
-/// 길의 끝마다 이어 갈 길을, 길의 첫머리마다 들어올 길을 찾는다.
-pub(super) fn turns(paths: &[Path]) -> Vec<Vec<Turn>> {
+/// 길의 끝에서 이어 갈 수 있는 자리 하나. 값이 작을수록 먼저 고른다.
+struct Way {
+    cost: f64,
+    turn: Turn,
+    /// 돌아 나간다.
+    back: bool,
+}
+/// 끝까지 간 차가 갈 데가 없는 길을 가려, 길마다 끝에서 옮겨 갈 자리를 고른다. 자리가 없으면 참을 함께 준다.
+/// 이어 갈 길이 다시 막다른 길이면 차가 거기에 갇히므로 그 길로는 보내지 않는다.
+fn ends(paths: &[Path], ways: &[Vec<Way>], limits: &[(bool, f64)]) -> Vec<(Option<Turn>, bool)> {
+    const TILE: f64 = 250.;
+    let cell = |x: f64, z: f64| ((x / TILE).floor() as i32, (z / TILE).floor() as i32);
+    let tiles: HashSet<(i32, i32)> = paths.iter().flat_map(|p| &p.links).map(|l| cell(l.lane.x + l.lane.dx * l.lane.length * 0.5, l.lane.z + l.lane.dz * l.lane.length * 0.5)).collect();
+    // 받아 둔 조각의 가장자리에서 끊긴 길은 막다른 길이 아니다. 그 너머를 아직 모른다.
+    let inner = |p: &Path| {
+        let Spot { at, dir } = p.spot(p.end);
+        [1., 12., 24.].iter().all(|k| tiles.contains(&cell(at.x + dir[0] * k, at.z + dir[1] * k)))
+    };
+    let inner: Vec<bool> = paths.iter().map(inner).collect();
+    let mut dead = vec![false; paths.len()];
+    let choose = |i: usize, dead: &[bool]| ways[i].iter().find(|w| !dead[w.turn.path]).map(|w| (w.turn, w.back));
+    let mut pick: Vec<Option<(Turn, bool)>> = vec![None; paths.len()];
+    loop {
+        let mut more = false;
+        for i in 0..paths.len() {
+            if dead[i] {
+                continue;
+            }
+            pick[i] = choose(i, &dead);
+            if pick[i].is_none() && inner[i] {
+                (dead[i], more) = (true, true);
+            }
+        }
+        if !more {
+            break;
+        }
+    }
+    // 끝이 막혔거나 돌아 나가야 하는 차로의 차는 그 앞에서, 나갈 데가 있는 옆 차로에 합친다.
+    let last = |p: &Path| p.links[p.links.len() - 1].lane.clone();
+    let key = |l: &super::TrafficLane, by: f64| (l.salt.to_bits(), (l.lane + by) as i32, l.sign > 0., js::round(l.offset * 10.) as i64);
+    let beside: HashMap<_, usize> = paths.iter().enumerate().map(|(i, p)| (key(&last(p), 0.), i)).collect();
+    let mut order: Vec<usize> = (0..paths.len()).collect();
+    order.sort_by(|a, b| last(&paths[*b]).lane.total_cmp(&last(&paths[*a]).lane));
+    for (by, blind) in [(1., false), (-1., true)] {
+        for &i in &order {
+            let path = &paths[i];
+            if limits[i].0 || !(dead[i] || !blind && pick[i].is_some_and(|p| p.1)) {
+                continue;
+            }
+            let Some(&j) = beside.get(&key(&last(path), by)) else { continue };
+            let Some((next, _)) = pick[j].filter(|_| !dead[j] && !limits[j].0 && limits[j].1 >= limits[i].1) else { continue };
+            let other = &paths[j];
+            let (tail, end) = (path.spot(path.end), other.spot(other.end));
+            let gap = [tail.at.x - end.at.x, tail.at.z - end.at.z];
+            let reach = js::max(14., js::abs(cross(end.dir, gap)) * 5.);
+            let foot = other.end + dot(end.dir, gap);
+            let back = js::max(0., foot + reach - (next.at - 6.));
+            let (at, to) = (path.end - back, foot - back + reach);
+            // 교차로 안이나 건널목 위에서 자리를 기다리지 않는다.
+            let boxed = path.gates.iter().any(|g| g.junction.is_some() && g.stop < at + 3. && g.clear > at - 9.);
+            if at < path.start + 12. || to - reach < other.start || boxed || path.on_rails(at - 9., at + 1.) {
+                continue;
+            }
+            let (p, q) = (path.spot(at), other.spot(to));
+            let bend = Bend::new(p, q, to, path.speed);
+            if !bend.along || js::hypot(&[q.at.x - p.at.x, q.at.z - p.at.z]) > 40. || js::abs(q.at.y - p.at.y) > 1.5 || other.on_rails(to - bend.arc, to + 9.) {
+                continue;
+            }
+            dead[i] = false;
+            pick[i] = Some((Turn { at, path: j, to, arc: bend.arc, speed: path.speed, end: true, radius: None, side: true }, false));
+        }
+        order.reverse();
+    }
+    // 다시 열린 차로로 이어지는 길.
+    for _ in 0..3 {
+        for i in 0..paths.len() {
+            if dead[i] && let Some(way) = choose(i, &dead) {
+                (pick[i], dead[i]) = (Some(way), false);
+            }
+        }
+    }
+    pick.into_iter().zip(dead).map(|(p, dead)| (p.map(|p| p.0).filter(|_| !dead), dead)).collect()
+}
+
+/// 길의 끝마다 이어 갈 길을, 길의 첫머리마다 들어올 길을 찾는다. 끝에서 갈 데가 없는 길이면 참을 함께 준다.
+pub(super) fn turns(paths: &[Path]) -> Vec<(Vec<Turn>, bool)> {
     const BIN: f64 = 64.;
     let cell = |x: f64, z: f64| ((x / BIN).floor() as i32, (z / BIN).floor() as i32);
     let mut bins: KeyMap<(i32, i32), Vec<(u32, u32)>> = KeyMap::default();
@@ -196,13 +297,15 @@ pub(super) fn turns(paths: &[Path]) -> Vec<Vec<Turn>> {
         out.dedup();
         out
     };
-    let mut out: Vec<Vec<Turn>> = vec![vec![]; paths.len()];
+    let mut ways: Vec<Vec<Way>> = Vec::with_capacity(paths.len());
+    // 첫머리마다 들어올 길과 그 자리.
+    let mut entries: Vec<(usize, usize, Turn)> = vec![];
     // 길마다 버스전용차로인지와 가장 낮은 통과 높이.
     let limits: Vec<(bool, f64)> = paths.iter().map(|p| (p.reserved(), p.links.iter().map(|l| l.lane.height).fold(f64::INFINITY, js::min))).collect();
     for (i, path) in paths.iter().enumerate() {
         let (first, last) = (&path.links[0].lane, &path.links[path.links.len() - 1].lane);
         let (tail, head) = (path.spot(path.end), path.spot(path.start));
-        let mut best: Option<(f64, Turn)> = None;
+        let mut found: Vec<Way> = vec![];
         for (j, k) in near(tail.at) {
             let (other, link) = (&paths[j as usize], &paths[j as usize].links[k as usize]);
             let lane = &link.lane;
@@ -262,7 +365,7 @@ pub(super) fn turns(paths: &[Path]) -> Vec<Vec<Turn>> {
             }
             let (at, to) = (at - back, js::max(to - back, other.start + 0.1));
             let short = if other.end - to < 40. { 50. } else { 0. };
-            if at < path.start + 1. || to > other.end - 2. || best.as_ref().is_some_and(|b| b.0 <= cost + short) {
+            if at < path.start + 1. || to > other.end - 2. {
                 continue;
             }
             let q = other.spot(to);
@@ -274,9 +377,10 @@ pub(super) fn turns(paths: &[Path]) -> Vec<Vec<Turn>> {
             if arc > 70. || path.on_rails(at - 9., at + 1.) || other.on_rails(to - arc, to + 9.) {
                 continue;
             }
-            best = Some((cost + short, Turn { at, path: j as usize, to, arc, speed, end: true, radius }));
+            found.push(Way { cost: cost + short, turn: Turn { at, path: j as usize, to, arc, speed, end: true, radius, side: cos > 0.8 }, back: cos < -0.8 });
         }
-        out[i].extend(best.map(|b| b.1));
+        found.sort_by(|a, b| a.cost.total_cmp(&b.cost));
+        ways.push(found);
         // 첫머리로 들어올 길. 둘까지만 고른다.
         if limits[i].0 {
             continue;
@@ -325,14 +429,19 @@ pub(super) fn turns(paths: &[Path]) -> Vec<Vec<Turn>> {
             if arc > 70. || other.on_rails(at - 9., at + 1.) || path.on_rails(to - arc, to + 9.) {
                 continue;
             }
-            feeds.push((cost, j as usize, Turn { at, path: i, to, arc, speed, end: false, radius }));
+            feeds.push((cost, j as usize, Turn { at, path: i, to, arc, speed, end: false, radius, side: false }));
         }
         feeds.sort_by(|a, b| a.0.total_cmp(&b.0));
-        for (_, j, turn) in feeds.into_iter().take(2) {
-            out[j].push(turn);
+        entries.extend(feeds.into_iter().take(2).map(|(_, j, turn)| (i, j, turn)));
+    }
+    let mut out: Vec<(Vec<Turn>, bool)> = ends(paths, &ways, &limits).into_iter().map(|(turn, dead)| (turn.into_iter().collect(), dead)).collect();
+    for (i, j, turn) in entries {
+        // 막다른 길로는 돌아 들지 않는다.
+        if !out[i].1 {
+            out[j].0.push(turn);
         }
     }
-    for list in &mut out {
+    for (list, _) in &mut out {
         list.sort_by(|a, b| a.at.total_cmp(&b.at));
     }
     out
@@ -439,6 +548,36 @@ impl Field {
     }
     pub fn at(&self, i: usize, k: usize) -> Vector3 {
         self.list[self.first[i] as usize + k].at
+    }
+    /// 길 `i`의 차가 `bend`를 지나는 동안 가로지르는 차가 지금의 빠르기로 와도 부딪치지 않는가. 들어설 길의 차는
+    /// `Path::room`이 본다.
+    pub fn swept(&self, path: &Path, i: usize, d: &Driver, to: usize, bend: &Bend) -> bool {
+        const STEPS: u32 = 6;
+        let me = Body::of(path, i, d);
+        let spots: [(Spot, f64); STEPS as usize] = std::array::from_fn(|k| {
+            let s = bend.arc * (k + 1) as f64 / f64::from(STEPS);
+            (bend.spot(bend.from() + s), s / bend.speed)
+        });
+        let (u, v) = Self::cell(me.at);
+        (u - 3..=u + 3).flat_map(|a| (v - 3..=v + 3).map(move |b| (a, b))).all(|c| {
+            let mut next = self.bins.get(&c).copied();
+            while let Some(n) = next {
+                let o = &self.list[n as usize];
+                next = o.next;
+                if o.path.is_none_or(|p| p as usize == i || p as usize == to) {
+                    continue;
+                }
+                let hit = spots.iter().any(|(spot, time)| {
+                    let mut there = *o;
+                    (there.at.x, there.at.z) = (o.at.x + o.dir[0] * o.v * time, o.at.z + o.dir[1] * o.v * time);
+                    Body { at: spot.at, dir: spot.dir, ..me }.covers(&there)
+                });
+                if hit {
+                    return false;
+                }
+            }
+            true
+        })
     }
     /// `look` 안에서 서 있는 구급차에 닿기까지 갈 수 있는 거리. 굽은 길에서도 멀리서부터 줄이도록 갈 길을 따라가 본다.
     pub fn parked(&self, path: &Path, i: usize, k: usize, d: &Driver, look: f64) -> f64 {

@@ -96,6 +96,8 @@ struct Driver {
     skip: f64,
     /// 다른 길의 차에 막혀 선 시간.
     wait: f64,
+    /// 양보하는 정지선이나 길의 끝에서 자리를 기다린 시간.
+    idle: f64,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Watch {
@@ -133,6 +135,8 @@ impl Gate {
 struct Busy {
     inside: [u32; 2],
     coming: [bool; 2],
+    /// 양보하는 길의 차가 오래 기다려, 큰길의 차가 한 번 들여보낸다.
+    begged: bool,
 }
 /// A lane of one street tile. The same lane stays the same `Arc` for as long
 /// as its tile is kept.
@@ -145,8 +149,8 @@ struct Link {
 struct Path {
     links: Vec<Link>,
     gates: Vec<Gate>,
-    /// 차로 수가 바뀌는 곳에서 옆으로 옮겨 이은 자리와 그 거리.
-    shifts: Vec<(f64, f64)>,
+    /// 토막이 어긋나게 이어진 자리마다 그 자리, 새 토막으로 옮겨 가는 거리, 지도에서 어긋난 만큼.
+    shifts: Vec<(f64, f64, [f64; 2])>,
     /// 시작점을 품은 교차로. 그 신호를 받아 새 차가 들어온다.
     source: Option<usize>,
     /// Front of the queue first.
@@ -159,24 +163,47 @@ struct Path {
     /// 지난 걸음에서 본, 앞차들이 다음 정지선에 모두 멈추면 맨 뒤 범퍼가 놓일 자리.
     rest: f64,
     turns: Vec<Turn>,
+    /// 끝에서 갈 데가 없다. 보이는 곳이면 차를 들이지 않는다.
+    dead: bool,
     /// 첫머리와 끝이 보이는가. 보이는 곳에서는 차가 새로 나거나 없어지지 않는다.
     seen: [bool; 2],
     /// 건널목의 선로 위나 그 바로 뒤에서 끝난다. 차를 들이지 않고, 이미 든 차는 그 위에 세우지 않는다. 그 차가 다 빠진 뒤에
     /// 끝이 보이도록 `seen`의 끝은 `FLUSH`만큼 먼저 본다.
     on_track: bool,
-    /// 건널목 앞에서 합칠 차가 옆 차로에 틈이 없어 선 시간.
+    /// 합칠 차가 옆 차로에 틈이 없어 선 시간. 교차로 안에서 자리를 기다린 시간도 여기에 센다.
     asks: f64,
     /// 그런 차를 들이려고 이 길의 차가 앞을 비우고 기다릴 자리.
     hold: f64,
 }
 impl Path {
-    /// 이은 자리에서 옛 차로에 있던 만큼 벗어났다가 새 차로로 옮겨 간다. 가는 방향의 오른쪽이 양이다.
-    fn aside(&self, s: f64) -> f64 {
-        let ease = |(at, aside): &(f64, f64)| {
-            let k = (s - at) / EASE;
-            if (0. ..1.).contains(&k) { aside * (1. - k * k * (3. - 2. * k)) } else { 0. }
+    /// 이은 자리에서 앞 토막의 끝에 있던 만큼 벗어났다가 새 토막의 차로로 옮겨 간다. 지도의 X와 Z다.
+    fn aside(&self, s: f64) -> [f64; 2] {
+        let past = self.shifts.partition_point(|shift| shift.0 <= s);
+        let mut out = [0.; 2];
+        for (at, reach, [x, z]) in self.shifts[..past].iter().rev().take_while(|shift| s - shift.0 < EASE[1]) {
+            let k = (s - at) / reach;
+            if k < 1. {
+                let left = 1. - k * k * (3. - 2. * k);
+                out = [out[0] + x * left, out[1] + z * left];
+            }
+        }
+        out
+    }
+    /// 토막의 이음마다 앞 토막의 차로와 새 토막의 차로가 어긋난 만큼을 적는다. 한 도로 안에서 폭만 바뀌어도 어긋난다.
+    fn level_joints(&mut self) {
+        let at = |link: &Link, s: f64| {
+            let t = (s - link.start) / link.lane.length;
+            super::road_traffic::lane_position(&link.lane, if link.lane.sign > 0. { t } else { 1. - t })
         };
-        self.shifts.iter().map(ease).sum()
+        for pair in self.links.windows(2) {
+            let s = pair[1].start;
+            let (p, q) = (at(&pair[0], s), at(&pair[1], s));
+            let gap = [p.x - q.x, p.z - q.z];
+            let far = js::hypot(&gap);
+            if far > 0.02 {
+                self.shifts.push((s, js::max(EASE[0], js::min(EASE[1], far * 7.)), gap));
+            }
+        }
     }
     /// 중앙 버스전용차로를 지나는 길. 차로를 바꾸지 않으므로 처음부터 버스만 들어온다.
     fn reserved(&self) -> bool {
@@ -210,7 +237,7 @@ fn body(path: &Path, id: f64) -> (RoadVehicle, u32, bool, f64) {
 fn car(path: &Path, id: f64, s: f64, born: &mut u64) -> Driver {
     *born += 1;
     let (kind, seed, bike, half) = body(path, id);
-    let mut vehicle = Driver { name: *born, s, stuck: 0., v: path.speed, half, kind, bike, seed, route: None, bend: None, skip: f64::NEG_INFINITY, wait: 0. };
+    let mut vehicle = Driver { name: *born, s, stuck: 0., v: path.speed, half, kind, bike, seed, route: None, bend: None, skip: f64::NEG_INFINITY, wait: 0., idle: 0. };
     // Choose from stops near the actual spawn position only once. A change
     // of OSM edge, a stream update or a LOD switch must not repaint the bus.
     if matches!(kind, RoadVehicle::Blue | RoadVehicle::Green) {
@@ -231,8 +258,14 @@ fn car(path: &Path, id: f64, s: f64, born: &mut u64) -> Driver {
     vehicle
 }
 
-/// 차로 수가 바뀌는 곳에서 옆으로 옮겨 가는 거리(m).
-const EASE: f64 = 22.;
+/// 어긋난 이음을 지나 새 차로로 옮겨 가는 거리(m)의 가장 짧은 것과 긴 것. 그사이에서는 어긋난 만큼의 일곱 배다(어림).
+const EASE: [f64; 2] = [22., 45.];
+/// 토막 사이가 벌어졌으면 앞 토막을 곧게 늘여 간다. `join`이 잇는 틈보다 조금 길다.
+const OVER: f64 = 5.;
+/// 양보하는 차가 이만큼 기다리면 큰길의 차가 들여보내고, 그래도 못 들어가면 처음부터 다시 센다(초, 어림).
+const BEG: [f64; 2] = [15., 27.];
+/// 길의 끝에서 이만큼 기다린 차는 가로지르는 차의 틈을 더 보지 않고 돈다(초, 어림).
+const BOLD: f64 = 20.;
 /// 이 앞 차가 다음 정지선에서 멈출 때의 간격.
 const GAP: f64 = 1.86;
 
@@ -342,6 +375,7 @@ fn routes(lanes: &[Lane]) -> Vec<Path> {
                     rest: f64::INFINITY,
                     source: None,
                     turns: vec![],
+                    dead: false,
                     seen: [false; 2],
                     on_track: false,
                     asks: 0.,
@@ -356,6 +390,7 @@ fn routes(lanes: &[Lane]) -> Vec<Path> {
     }
     let mut paths = join(paths);
     for path in &mut paths {
+        path.level_joints();
         let zones = rails(path);
         // 정지선이 이은 자리의 앞이나 뒤로 밀려 어느 토막에도 적히지 않은 건널목.
         for &(site, [a, b]) in &zones {
@@ -394,7 +429,7 @@ fn join(mut paths: Vec<Path>) -> Vec<Path> {
             let (x, z) = (p[0] - q[0], p[2] - q[2]);
             let (along, aside) = (x * e[0] + z * e[1], z * e[0] - x * e[1]);
             if *j != i && d[0] * e[0] + d[1] * e[1] > 0.8 && js::abs(along) < 4. && js::abs(aside) < 4.2 && js::abs(p[1] - q[1]) < 1.2 {
-                pairs.push((js::hypot(&[along, aside]), i, *j, aside));
+                pairs.push((js::hypot(&[along, aside]), i, *j, along));
             }
         }
     }
@@ -409,11 +444,11 @@ fn join(mut paths: Vec<Path>) -> Vec<Path> {
         }
         i
     }
-    for (_, i, j, aside) in pairs {
+    for (_, i, j, along) in pairs {
         if next[i].is_some() || before[j] || tail(&mut last, j) == i {
             continue;
         }
-        (next[i], before[j]) = (Some((j, aside)), true);
+        (next[i], before[j]) = (Some((j, along)), true);
         last[i] = j;
     }
     let mut parts: Vec<Option<Path>> = paths.drain(..).map(Some).collect();
@@ -424,10 +459,11 @@ fn join(mut paths: Vec<Path>) -> Vec<Path> {
         }
         let mut path = parts[i].take().unwrap();
         let mut at = i;
-        while let Some((j, aside)) = next[at] {
+        while let Some((j, along)) = next[at] {
             let part = parts[j].take().unwrap();
-            let move_by = path.end - part.start;
-            path.shifts.push((path.end, aside));
+            // 두 토막이 겹치거나 벌어진 만큼도 거리로 센다. 그러지 않으면 차가 이음에서 그만큼 뛴다.
+            let along = js::min(along, path.links[path.links.len() - 1].lane.length - 0.5);
+            let move_by = path.end - along - part.start;
             path.links.extend(part.links.into_iter().map(|l| Link { start: l.start + move_by, end: l.end + move_by, ..l }));
             path.gates.extend(part.gates.into_iter().map(|g| Gate { stop: g.stop + move_by, clear: g.clear + move_by, ..g }));
             path.end = part.end + move_by;
@@ -489,7 +525,8 @@ impl Sight<'_> {
                 Watch::Road(Rule::Signal) => halt && d < 25. && !self.free(g) && patient(g),
                 // 앞 교차로에 꼬리가 남은 차는 달려오는 차를 기다리느라 그 안에 서지 않는다.
                 Watch::Road(Rule::Yield) => !self.free(g) && patient(g) || !held && now[g.place].coming[0],
-                _ => false,
+                Watch::Road(Rule::Major) => halt && now[g.place].begged,
+                Watch::Rail(_) => false,
             };
             crossed || light == Aspect::Red || light == Aspect::Amber && halt && !held
         };
@@ -515,8 +552,8 @@ impl Sight<'_> {
     }
 }
 /// `now`는 지난 걸음에서 본 교차로들이고, 이번에 본 것은 `then`에 적는다.
-/// `leave`는 이 길의 끝에서 옮겨 갈 자리다. `field`가 있으면 다른 길의 차도 본다.
-fn advance(path: &mut Path, time: f64, dt: f64, shut: &[bool], now: &[Busy], then: &mut [Busy], born: &mut u64, leave: Option<(f64, bool)>, mut field: Option<(&mut Field, usize)>, eye: Option<[f64; 2]>) {
+/// `leave`는 이 길의 끝에서 옮겨 갈 자리다. `field`가 있으면 다른 길의 차도 본다. `closed_off`이면 새 차를 들이지 않는다.
+fn advance(path: &mut Path, time: f64, dt: f64, shut: &[bool], now: &[Busy], then: &mut [Busy], born: &mut u64, leave: Option<(f64, bool)>, mut field: Option<(&mut Field, usize)>, eye: Option<[f64; 2]>, closed_off: bool) {
     let speed = path.speed;
     let sight = Sight { time, speed, shut, now };
     // Do not admit traffic onto a link that is already full.
@@ -528,7 +565,7 @@ fn advance(path: &mut Path, time: f64, dt: f64, shut: &[bool], now: &[Busy], the
     let id = js::floor(time / path.interval);
     // 이번에 들어오는 차는 `field`에 없다. 다음 걸음부터 다른 길의 차를 본다.
     let known = path.drivers.len();
-    if time >= path.spawn && room && open && !path.seen[0] && sight.enters(path, id) {
+    if time >= path.spawn && room && open && !path.seen[0] && !closed_off && sight.enters(path, id) {
         let next = car(path, id, path.start, born);
         path.drivers.push_back(next);
         path.spawn = time + path.interval;
@@ -614,6 +651,15 @@ fn advance(path: &mut Path, time: f64, dt: f64, shut: &[bool], now: &[Busy], the
                 free = field.clear(path, *i, k, driver);
             }
         }
+        let begs = gates.get(gate).filter(|g| g.watch == Watch::Road(Rule::Yield) && g.stop - front < 1.5);
+        let ends = leave.is_some_and(|(at, _)| driver.s >= at - 0.1);
+        driver.idle = if driver.v < 0.1 && (begs.is_some() || ends) { driver.idle + dt } else { 0. };
+        if let Some(g) = begs {
+            if driver.idle > BEG[1] {
+                driver.idle = 0.;
+            }
+            then[g.place].begged |= driver.idle > BEG[0];
+        }
         driver.wait = wait(driver.wait, free < 0.5 && driver.v < 0.3, dt);
         if driver.wait >= 0. {
             limit = js::min(limit, free);
@@ -647,8 +693,8 @@ pub struct Visit<'a> {
     pub lane: &'a TrafficLane,
     /// Share of the lane's length, in the direction of the map.
     pub t: f64,
-    /// 차로 한가운데에서 오른쪽(지도 방향)으로 벗어난 거리.
-    pub aside: f64,
+    /// 차로 한가운데에서 벗어난 만큼. 지도의 X와 Z다.
+    pub aside: [f64; 2],
     pub kind: RoadVehicle,
     /// 배달 오토바이. `kind`를 쓰지 않는다.
     pub bike: bool,
@@ -745,22 +791,29 @@ impl RoadFlow {
             let there = turn.shifted(d);
             Some((turn.waits(d.half), path.fits(turn, d, to) && to.room(&there, d.half)))
         }).collect();
-        // 건널목은 한 대씩 건너므로 붐비면 옆 차로의 줄에 틈이 나지 않는다. 합칠 차가 5초를 서면 한 대 앞을 비운다.
+        // 붐비면 옆 차로의 줄에 틈이 나지 않는다. 합칠 차가 5초를 서면 한 대 앞을 비운다. 교차로 안에서 자리를 기다리는
+        // 차에게는 바로 비운다.
         self.paths.iter_mut().for_each(|p| p.hold = f64::INFINITY);
         for i in 0..self.paths.len() {
             let path = &self.paths[i];
-            let ask = path.merge().copied().zip(path.drivers.front().copied()).filter(|(t, d)| path.seen[1] && d.v < 0.1 && d.s >= t.at - 0.05);
+            let front = path.drivers.front().copied();
+            let boxed = front.is_some_and(|d| path.gates.iter().any(|g| g.junction.is_some() && g.stop < d.s + d.half - 0.5 && d.s - d.half < g.clear));
+            let last = path.turns.iter().find(|t| t.end).filter(|_| boxed);
+            let soon = if last.is_some() { 0.5 } else { 5. };
+            let ask = last.or(path.merge()).copied().zip(front).filter(|(t, d)| path.seen[1] && d.v < 0.1 && d.s >= t.waits(d.half) - 0.05);
             let asks = if ask.is_some() { path.asks + dt } else { 0. };
             self.paths[i].asks = asks;
-            if let Some((t, d)) = ask.filter(|_| asks > 5.) {
+            if let Some((t, d)) = ask.filter(|_| asks > soon) {
                 let other = &mut self.paths[t.path];
-                other.hold = js::min(other.hold, t.to + js::max(0., d.s - t.at) - t.arc - d.half - 1.);
+                let hold = t.radius.map_or(t.to + js::max(0., d.s - t.at) - t.arc - d.half - 1., |r| t.to - r - 1.75);
+                other.hold = js::min(other.hold, hold);
             }
         }
         let mut next = vec![Busy::default(); self.boxes.len()];
         for (i, path) in self.paths.iter_mut().enumerate().filter(|(i, _)| chosen(*i)) {
             let field = eye.map(|_| (&mut self.field, i));
-            advance(path, time, dt, shut, &self.boxes, &mut next, &mut self.born, leaves[i], field, eye);
+            let closed_off = path.closed_off(self.eye);
+            advance(path, time, dt, shut, &self.boxes, &mut next, &mut self.born, leaves[i], field, eye, closed_off);
         }
         self.boxes = next;
         if eye.is_some() {
@@ -781,7 +834,9 @@ impl RoadFlow {
                     let there = there && path.fits(t, &d, to);
                     // 빨간불에 선 차는 정지선을 넘은 뒤에 돈다.
                     let held = path.gates.iter().any(|g| g.stop >= d.s + d.half - 0.01 && g.stop < t.at + 12.);
-                    there && !(t.radius.is_some() && held) && t.takes(&d, path.seen[1]) && to.room(&t.shifted(&d), d.half)
+                    let there = there && !(t.radius.is_some() && held) && t.takes(&d, path.seen[1]) && to.room(&t.shifted(&d), d.half);
+                    // 옆 차로에 합칠 때가 아니면 가로지르는 차의 앞으로 나서지 않는다.
+                    there && (t.side || d.idle >= BOLD || self.field.swept(path, i, &d, t.path, &to.bend(path.spot(d.s), t)))
                 };
                 let Some(turn) = path.turns.iter().find(due).map(|t| t.shifted(&d)).filter(|_| d.bend.is_none()) else {
                     k += 1;
@@ -807,8 +862,8 @@ impl RoadFlow {
         self.boxes = vec![Busy::default(); places.len()];
         if self.eye.is_some() {
             let found = turns(&self.paths);
-            for (path, list) in self.paths.iter_mut().zip(found) {
-                path.turns = list;
+            for (path, (list, dead)) in self.paths.iter_mut().zip(found) {
+                (path.turns, path.dead) = (list, dead);
                 // 건널목을 벗어나자마자 끝나면 기다리는 차의 꼬리가 선로에 남는다. `turns`가 물러나 합치게 하는 거리와 같다.
                 let on_track = rails(path).iter().any(|(_, [a, b])| path.end > *a && path.end < b + 9.);
                 path.on_track = on_track;
@@ -835,8 +890,9 @@ impl RoadFlow {
                 let path = &mut self.paths[*i];
                 let by = start - link.start;
                 let bend = driver.bend.map(|b| Bend { to: b.to + by, ..b });
-                let s = driver.s + by;
-                if (s >= path.start || bend.is_some()) && s <= path.end {
+                // 이음이 바뀌어 길의 시작이 건널목 뒤로 물러나거나 뒤의 토막이 없어져도, 토막 위의 차는 남는다.
+                let s = if bend.is_some() { driver.s + by } else { js::min(driver.s + by, path.end) };
+                if (s >= path.links[0].start || bend.is_some()) && s <= path.end {
                     path.drivers.push_back(Driver { s, bend, skip: driver.skip + by, ..*driver });
                 }
             }
@@ -850,6 +906,9 @@ impl RoadFlow {
             }
             if *old {
                 js::sort_by(path.drivers.make_contiguous(), |a, b| b.s - a.s);
+                continue;
+            }
+            if path.closed_off(self.eye) {
                 continue;
             }
             let warm = if path.gates.is_empty() { 0. } else { WARM };
@@ -899,12 +958,12 @@ impl RoadFlow {
                     i -= 1;
                 }
                 let Link { lane, start, .. } = &path.links[i];
-                let t = js::max(0., js::min(1., (car.s - start) / lane.length));
+                let t = js::max(0., js::min(1. + OVER / lane.length, (car.s - start) / lane.length));
                 Visit {
                     name: car.name,
                     lane,
                     t: if lane.sign > 0. { t } else { 1. - t },
-                    aside: path.aside(car.s) * lane.sign,
+                    aside: path.aside(car.s),
                     kind: car.kind,
                     bike: car.bike,
                     seed: car.seed,
@@ -1036,6 +1095,37 @@ mod tests {
         }
         println!("정지선 {stop} m, 양방향 {both}: 나간 차 {out}, 들어온 차 {back}, 겹친 차 {over} / {cars}");
         assert!(out > 10 && (back > 5 || !both) && over * 200 < cars, "{stop} {both}: {out} {back} {over} {cars}");
+    }
+    /// 폭이 바뀌거나 토막의 끝이 겹치고 벌어져도 차는 빠르기만큼만 움직인다.
+    #[test]
+    fn cars_do_not_leap_where_the_width_changes() {
+        use crate::scene::road_traffic::vehicle_pose;
+        // 한 도로 안에서 폭만 바뀌는 곳, 다른 도로와 1.2 m 겹치는 곳과 1.2 m 벌어진 곳.
+        for (x, salt, offset) in [(200., 5., 1100.), (198.8, 6., 0.), (201.2, 6., 0.)] {
+            let near = one_way(-900., 1100., 2., 5.);
+            let far = lanes(&RoadSpan { x, z: 0., dx: 1., dz: 0., length: 1100., a: 0., b: 0., width: 10.02, forward: 2., back: 0., freeway: false, salt, offset, entry: 0., exit: 0. });
+            let road: Vec<Lane> = near.into_iter().chain(far).map(Arc::new).collect();
+            let mut flow = RoadFlow::default();
+            let mut last: HashMap<u64, ([f64; 2], f64)> = HashMap::new();
+            let mut crossed = 0;
+            for step in 0..900 {
+                flow.look([200., 10.], &[]);
+                flow.update(&road, 100. + f64::from(step) * 0.1, step == 0, &[]);
+                let mut now = HashMap::new();
+                for v in flow.vehicles() {
+                    let (p, ..) = vehicle_pose(&v);
+                    let far = last.get(&v.name).map_or(2.5, |(q, before)| {
+                        let far = js::hypot(&[p.x - q[0], p.z - q[1]]);
+                        assert!(far < before + 0.3, "{x} {step}: {q:?}에서 {far} m를 뜀");
+                        crossed += usize::from(q[0] < x && p.x >= x);
+                        far
+                    });
+                    now.insert(v.name, ([p.x, p.z], far));
+                }
+                last = now;
+            }
+            assert!(crossed > 5, "{x}: {crossed}");
+        }
     }
     /// 한쪽으로 가는 길: 시작의 x, 길이, 차로 수.
     fn one_way(x: f64, length: f64, count: f64, salt: f64) -> Vec<TrafficLane> {

@@ -177,7 +177,9 @@ pub fn vehicle_pose(v: &Visit) -> (Vector3, f64, f64) {
     }
     let (lane, t) = (v.lane, v.t);
     let mut point = lane_position(lane, t);
-    (point.x, point.z) = (point.x - lane.dz * v.aside, point.z + lane.dx * v.aside);
+    (point.x, point.z) = (point.x + v.aside[0], point.z + v.aside[1]);
+    // 이음의 틈을 메우느라 토막을 조금 넘어간 차도 토막 끝의 방향을 본다.
+    let t = js::max(0., js::min(1., t));
     let &TrafficLane { dx, dz, sign, entry, exit, length, a, b, .. } = lane;
     let turn = entry * js::max(0., 0.5 - t * length / 10.) - exit * js::max(0., 0.5 - (1. - t) * length / 10.);
     (point, -js::atan2((b - a) * sign, length), js::atan2(dx * sign, dz * sign) + turn)
