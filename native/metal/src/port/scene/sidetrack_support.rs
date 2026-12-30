@@ -225,7 +225,8 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
                 let height = low_mains(c, x, z).map_or(height, |rail| js::min(height, rail));
                 // A deep road cutting below the railway must not make one endpoint
                 // fall to the street. Conversely, never pull a surface yard underground.
-                y = mix(js::max(level, height - 0.58), level, smoothstep(23., 58., distance));
+                let from = if !WEB_LOOK && c.line.code.starts_with("K1") && js::hypot(&[x - SEONGJEONG[0], z - SEONGJEONG[1]]) < SEONGJEONG[2] { 48. } else { 23. };
+                y = mix(js::max(level, height - 0.58), level, smoothstep(from, 58., distance));
             }
             if let Some((rail, part)) = main {
                 // The Gyeongbu line keeps its own level where Line 4 goes under and over it.
@@ -304,6 +305,9 @@ fn carry(nodes: &mut [Node], mut queue: Vec<usize>) {
 const EVEN_YARDS: [[f64; 3]; 3] = [[-1120., 3900., 600.], [-6365., 5637., 900.], [-8535., 7029., 1000.]];
 /// 그 구내에서 측선의 가장 급한 비탈. 추정이다.
 const GENTLE: f64 = 0.025;
+/// 천안역 북쪽의 성정지하도 둘레. 지도의 측선이 여덟 남짓 나란히 굴 위의 다리를 건너는데, 본선에서 가장 먼 하나(40 m쯤)만 땅으로
+/// 1.6 m 내려가 도로를 3 m 가까이 눌렀다. 이 안에서는 거기까지 본선의 높이로 편다. 반지름과 폭은 추정이다.
+const SEONGJEONG: [f64; 3] = [15045., 83280., 100.];
 /// 이 점에서 측선의 가장 급한 비탈. 두 끝이 모두 고른 구내에 든 칸만 완만하다.
 fn steepest(c: &Course, x: f64, z: f64) -> f64 {
     let even = !WEB_LOOK && c.line.code.starts_with("K1") && EVEN_YARDS.iter().any(|[a, b, r]| js::hypot(&[x - a, z - b]) <= *r);

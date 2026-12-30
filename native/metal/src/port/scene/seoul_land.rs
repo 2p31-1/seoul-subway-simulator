@@ -2479,7 +2479,6 @@ impl SeoulLand {
         if lead && !group.long(span.way) {
             return None;
         }
-        let beside_main = if lead { siding_leads::BESIDE } else { 2.3 };
         // 다리 끝이 이 장면의 본선에 붙기도 한다.
         let high = group.high(span.way);
         let ground = |[x, z]: [f64; 2]| {
@@ -2487,8 +2486,7 @@ impl SeoulLand {
             if high {
                 return Some(asan_viaduct::RAIL);
             }
-            let room = if siding_leads::aside_end([x, z]) { siding_leads::ASIDE_ROOM } else { beside_main };
-            let main = || Some(self.envelope.adjacent(x, z)).filter(|p| p.distance < room).map(|p| p.height);
+            let main = || Some(self.envelope.adjacent(x, z)).filter(|p| p.distance < group.room([x, z])).map(|p| p.height);
             self.siding_level(x, z).or_else(main)
         };
         let seen = self.course.memo.peek(BridgeLevels::default);
@@ -2510,16 +2508,11 @@ impl SeoulLand {
         }
         let row = span.row;
         let [x, z, u, v] = row;
-        let [y, h] = [(x, z, span.part[0]), (u, v, span.part[1])].map(|(x, z, t)| {
-            if let Some((stretch, crest)) = over {
-                return siding_leads::climb(t * long, long, stretch, [first, last], crest) - 0.593;
-            }
-            let rail = mix(first, last, t);
-            let inside = js::min(t, 1. - t) * long;
-            let rail = if lead { siding_leads::level(rail, self.envelope.adjacent(x, z), inside) } else { rail };
-            let rail = if group.aside(span.way) == Some(true) { siding_leads::aside_level(rail, self.envelope.adjacent(x, z), inside) } else { rail };
-            rail - 0.593
-        });
+        let rails = match over {
+            Some((stretch, crest)) => span.part.map(|t| siding_leads::climb(t * long, long, stretch, [first, last], crest)),
+            None => group.rails(span, [first, last], |x, z| self.envelope.adjacent(x, z)),
+        };
+        let [y, h] = rails.map(|rail| rail - 0.593);
         let near = self.envelope.adjacent((x + u) / 2., (z + v) / 2.);
         let beside = near.distance > 20. || js::abs(near.height - y - 0.593) < 5.;
         let drawn = self.on_junction((x + u) / 2., (y + h) / 2. + 0.593, (z + v) / 2., true);
@@ -2801,11 +2794,25 @@ impl SeoulLand {
         if !group.long(span.way) || !siding_leads::stands(group.length(span.way), span.part) {
             return;
         }
+        /// 기둥의 밑이 땅속으로 내려가는 깊이(`siding_leads::draw_pier`)와, 폭 1.5 m인 기둥의 가운데에서 모서리까지.
+        const FOOT: f64 = 0.8;
+        const CORNER: f64 = 1.06;
         let [a, c, x, z] = row;
-        let clear = |r: &Road| buried(r) || off_lane([r.x, r.z, r.u, r.v], x, z, r.width * 0.5 + 1.3);
-        let free = !self.envelope.road_below(x, z, y + 0.593)
+        // 옹벽 사이의 지하차도는 지붕 위에만 설 수 있다. 땅 위에 둔 것은 여느 길처럼 비킨다. 가능의 교외선 고가의 기둥이 흥선지하차도
+        // 한가운데에 서 있었다.
+        let clear = |id: RoadId| {
+            let r = &self.roads[id];
+            buried(r) && self.grade.trenches.contains_key(&id) || off_lane([r.x, r.z, r.u, r.v], x, z, r.width * 0.5 + 1.3)
+        };
+        let foot = self.surface.ground(x, z) - FOOT;
+        let bored = self.bores.iter().any(|bore| {
+            let (gap, roof) = bore.near(x, z);
+            gap < CORNER && roof.is_none_or(|roof| foot < roof)
+        });
+        let free = !bored
+            && !self.envelope.road_below(x, z, y + 0.593)
             && sidetrack_clear(&self.data.yards, x, z, 2.6)
-            && cells(x, z, 50.).all(|cell| self.roads.cell(cell).all(|id| clear(&self.roads[id])));
+            && cells(x, z, 50.).all(|cell| self.roads.cell(cell).all(clear));
         if free {
             let long = js::hypot(&[x - a, z - c]);
             siding_leads::draw_pier(b, &PAVING, [x, z], [(x - a) / long, (z - c) / long], y, self.surface.ground(x, z));

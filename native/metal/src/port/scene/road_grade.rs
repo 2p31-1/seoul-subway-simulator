@@ -267,7 +267,7 @@ pub struct RoadGrade {
     cuts: KeyMap<Cell, OnceLock<Cuts>>,
     /// 지하차도와 그리로 내려가는 토막. 땅을 넓게 깎는 대신 옹벽 사이만 판다.
     pub trenches: HashMap<RoadId, Trench>,
-    /// 건널목을 지나는 측선의 마디와 그 노반.
+    /// 건널목과 굴 위를 지나는 측선의 마디와 그 노반.
     crossings: HashMap<Node, f64>,
 }
 impl RoadGrade {
@@ -532,6 +532,9 @@ impl RoadGrade {
     fn beneath_rails(&self, r: &Road, roof: f64) -> Edge {
         // 천장과 그 위의 흙에 더 내줄 깊이. 어림이다.
         const MORE: f64 = 0.55;
+        // 구목포지하차도에서 서동탄 상행은 하행보다 0.21 m 낮다. `lower_track`이 보는 0.4 m가 안 되어 도로가 0.07 m 모자랐다.
+        // 여유 5 cm를 더한 셈이다.
+        const GUMOKPO: (&str, f64, f64) = ("K1D", 900046., 0.12);
         // 버스가 지나지 못하는 낮은 굴은 그만큼 얕다.
         let more = MORE - (LOW - headroom(r));
         let length = r.length();
@@ -542,10 +545,14 @@ impl RoadGrade {
             // 두 선로의 높이가 다르면 낮은 쪽에 맞춘다. 높은 쪽에 맞추면 지붕이 낮은 선로의 자갈까지 올라온다.
             let low = self.tracks.lower(x, z, r.width, length, turn).unwrap_or(roof);
             cap = js::min(roof, low) - under(&self.course) - more;
+            if self.course.line.code == GUMOKPO.0 && r.salt == GUMOKPO.1 {
+                cap -= GUMOKPO.2;
+            }
         }
         if bed != f64::NEG_INFINITY {
             cap = js::min(cap, bed - DOWN - more);
         }
+        cap = js::min(cap, self.tracks.over_bore(r, headroom(r), bed));
         let level = |x: f64, z: f64| mouth_level(&*self.ground, r, x, z).unwrap_or(0.);
         let (a, b) = (level(r.x, r.z), level(r.u, r.v));
         let ends = [a, b].map(|y| Point { local: false, base: y, cap, ..Point::default() });
@@ -597,7 +604,8 @@ impl RoadGrade {
         let ids = self.nearby();
         let mut edges: Vec<Edge> = ids.par_iter().map(|id| self.edge(&self.roads[*id])).collect();
         let crossed = ids.par_iter().zip(&edges).filter(|(_, edge)| edge.crossing);
-        self.crossings = crossed.flat_map_iter(|(id, _)| self.tracks.held(&self.roads[*id])).map(|([x, z], y)| (node(x, z), y)).collect();
+        let over = ids.par_iter().filter(|id| buried(&self.roads[**id])).flat_map_iter(|id| self.tracks.held_over(&self.roads[*id]));
+        self.crossings = crossed.flat_map_iter(|(id, _)| self.tracks.held(&self.roads[*id])).chain(over).map(|([x, z], y)| (node(x, z), y)).collect();
         let mut loose = unjoined(&self.roads, &ids);
         for (edge, drop) in edges.iter_mut().zip(level_junctions(&self.roads, &ids, &loose)) {
             edge.drop = js::min(edge.drop, js::max(drop, edge.drop - LOSS));

@@ -1,8 +1,10 @@
 //! 지도의 측선 가운데 `seoul-yards.bin`의 토막이 담지 못한 것: 다리, 막힌 끝, 전차선이 없는 선로.
 //! `scripts/seoul/sidings.py`가 OpenStreetMap에서 뽑는다. Map data © OpenStreetMap contributors, ODbL.
 use super::asan_viaduct;
-use super::siding_leads::{around, aside, crossing, is_lead, near_aside};
+use super::clearance::Adjacent;
+use super::siding_leads::{self, around, aside, crossing, is_lead, near_aside};
 use crate::js;
+use crate::lines::mix;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -229,6 +231,27 @@ impl Bridges {
     pub fn high(&self, way: usize) -> bool {
         let line = self.line(way);
         asan_viaduct::high([line[0], line[line.len() - 1]])
+    }
+    /// 다리의 끝이 측선에 닿지 않을 때, 본선의 높이에 놓이는 것으로 볼 거리.
+    pub fn room(&self, p: P2) -> f64 {
+        if siding_leads::aside_end(p) {
+            siding_leads::ASIDE_ROOM
+        } else if self.lead() {
+            siding_leads::BESIDE
+        } else {
+            2.3
+        }
+    }
+    /// 본선들을 넘지 않는 토막의 두 끝의 레일 높이. `ends`는 다리의 두 끝의 높이, `near`는 가까운 본선이다.
+    pub fn rails(&self, span: &Span, [first, last]: [f64; 2], near: impl Fn(f64, f64) -> Adjacent) -> [f64; 2] {
+        let long = self.length(span.way);
+        let [x, z, u, v] = span.row;
+        [(x, z, span.part[0]), (u, v, span.part[1])].map(|(x, z, t)| {
+            let rail = mix(first, last, t);
+            let inside = js::min(t, 1. - t) * long;
+            let rail = if self.lead() { siding_leads::level(rail, near(x, z), inside) } else { rail };
+            if self.aside(span.way) == Some(true) { siding_leads::aside_level(rail, near(x, z), inside) } else { rail }
+        })
     }
     /// 본선들의 위를 넘는 다리이면 넘는 동안의 거리.
     pub fn crossing(&self, way: usize) -> Option<[f64; 2]> {

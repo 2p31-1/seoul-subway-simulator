@@ -513,6 +513,68 @@ fn nothing_stands_across_the_roads_in_the_bores() {
     assert!(failed.is_empty(), "{}곳, 보지 않은 선분 {left_out}\n{}", failed.len(), failed.join("\n"));
 }
 
+/// 굴 위를 지나는 측선과 짧은 다리는 도로를 낸 뒤에도 차가 지날 만큼 위에 놓인다. 측선은 옆길이 깎은 땅을 따라 내려앉았고, 다리는
+/// 도로의 깊이를 정할 때 세지 않았다.
+#[test]
+fn sidings_and_their_bridges_stay_above_the_bores() {
+    use seoul_port::scene::underpass::headroom;
+    /// 노선, 굴의 줄기, 다리가 건너는가.
+    const PLACES: [(&str, f64, bool); 9] = [
+        ("K2", 900050., false),
+        ("K6", 900203., false),
+        ("K6", 900204., false),
+        ("K1S", 900090., true),
+        ("K1D", 900076., true),
+        ("K1D", 900139., true),
+        ("Kj", 900076., true),
+        ("Kj", 900164., true),
+        ("Kj", 900219., true),
+    ];
+    /// 다리의 노반에서 보의 밑면까지(road_over.rs의 `over_bore`).
+    const BEAM: f64 = 0.9;
+    /// 놓인 자리와 셈한 자리가 어긋나도 되는 높이. 어림이다.
+    const SPARE: f64 = 0.15;
+    let mut failed = vec![];
+    for (key, salt, bridged) in PLACES {
+        if !lines(&["K1S", "K1D", "K2", "K6", "Kj"]).iter().any(|k| k == key) {
+            continue;
+        }
+        let (_, land) = land(key, 1.);
+        let all = land.roads.cells().flat_map(|c| land.roads.corrected(c).collect::<Vec<_>>());
+        let mut ids: Vec<RoadId> = all.filter(|id| land.roads[*id].salt == salt).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        // 굴의 도로에서 가장 낮은 노반까지. 다리는 보의 밑면으로 잰다.
+        let mut least = f64::INFINITY;
+        let mut need = 0.;
+        for id in ids {
+            let (r, Some(g)) = (&land.roads[id], land.grade.known(id)) else { continue };
+            let l = r.length().max(1e-9);
+            let (dx, dz) = ((r.u - r.x) / l, (r.v - r.z) / l);
+            let cell = |v: f64| (v / 250.).floor() as i32;
+            let (i, j) = (cell((r.x + r.u) / 2.), cell((r.z + r.v) / 2.));
+            let cells = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
+            let tracks: Vec<SideTrack> = cells.flat_map(|c| if bridged { land.siding_bridges(c) } else { land.background_tracks(c) }).collect();
+            need = headroom(r) - SPARE;
+            for p in &tracks {
+                for t in (0..=20).map(|i| f64::from(i) / 20.) {
+                    let (x, z) = (p.x + (p.u - p.x) * t - r.x, p.z + (p.v - p.z) * t - r.z);
+                    let (along, across) = (x * dx + z * dz, z * dx - x * dz);
+                    if (0. ..=l).contains(&along) && across.abs() < r.width / 2. {
+                        let bed = p.y + (p.h - p.y) * t - if bridged { BEAM } else { 0. };
+                        least = least.min(bed - g.a - (g.b - g.a) * along / l);
+                    }
+                }
+            }
+        }
+        println!("{key} {salt}: 도로에서 {least:.2} m, 있어야 할 것 {need:.2} m");
+        if !least.is_finite() || least < need {
+            failed.push(format!("{key} {salt}: 도로에서 {least:.2} m"));
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
 /// `c`와, 그 토막을 대신 짓는 기준 선형과 줄기의 땅에서 굴을 지운다. 나머지는 그대로다.
 fn forget_bores(c: &Course) {
     use seoul_port::scene::verge::{VergeLand, set_verge_land, verge_land};

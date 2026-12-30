@@ -9,7 +9,9 @@ use super::land::Surface;
 use super::oksu_bank::oksu_rail_level;
 use super::road_network::Road;
 use super::seoul_land::LandData;
-use super::sidetrack_support::SidetrackLevels;
+use super::sidetrack_support::{RAIL_TOP, SidetrackLevels};
+use super::siding_leads;
+use super::siding_map::{self, Span};
 use super::way::proportions;
 use crate::course::Course;
 use crate::js;
@@ -116,6 +118,85 @@ impl SideTracks {
         let rows = self.rows((r.x + r.u) / 2., (r.z + r.v) / 2., r.length() * 0.5, |row| crosses(r, row));
         rows.into_iter().flat_map(|[a, b, u, v]| [[a, b], [u, v]]).map(|[x, z]| ([x, z], natural(x, z))).collect()
     }
+    /// 굴 위를 지나는 측선의 마디와, 길을 내느라 땅을 깎기 전의 노반. 굴로 내려가는 길과 둘레의 옆길이 땅을 깎으면 측선도 따라
+    /// 내려앉아, 도로를 아무리 내려도 레일이 차의 높이를 지났다(양원역 남쪽의 900203, 행당지하보차도). 위를 건너는 짧은 다리의
+    /// 두 끝도 붙든다. 굴에서 `AROUND`까지 붙드는 것은 어림이다.
+    pub fn held_over(&self, r: &Road) -> Vec<([f64; 2], f64)> {
+        const AROUND: f64 = 40.;
+        let Some(Tracks { natural, .. }) = self.0.as_ref().filter(|_| !WEB_LOOK) else { return vec![] };
+        let (x, z) = ((r.x + r.u) / 2., (r.z + r.v) / 2.);
+        let bed = self.below(x, z, r.width, r.length(), -js::atan2(r.u - r.x, r.v - r.z));
+        if bed == f64::NEG_INFINITY && self.decks(r).is_empty() {
+            return vec![];
+        }
+        let room = r.width * 0.5 + AROUND;
+        let near = |x: f64, z: f64| off([r.x, r.z, r.u, r.v], x, z).0 < room;
+        let rows = self.rows(x, z, r.length() * 0.5 + room, |[a, b, u, v]| near(a, b) || near(u, v));
+        rows.into_iter().flat_map(|[a, b, u, v]| [[a, b], [u, v]]).map(|[x, z]| ([x, z], natural(x, z))).collect()
+    }
+    /// 굴의 도로가 넘지 못할 높이. 위를 건너는 짧은 다리의 보와, 지나는 측선 가운데 가장 낮은 것의 밑에 `headroom`을 비운다.
+    /// 걸리는 것이 없으면 ∞이다. `bed`는 가장 높은 측선의 노반(`below`)이다.
+    pub fn over_bore(&self, r: &Road, headroom: f64, bed: f64) -> f64 {
+        /// 다리의 노반에서 양옆 보의 밑면까지(seoul_land.rs의 다리 보).
+        const BEAM: f64 = 0.9;
+        /// 천장에서 그 위의 노반이나 보까지의 틈(underpass.rs의 `LID`).
+        const LID: f64 = 0.1;
+        /// 가장 높은 측선보다 이만큼 넘게 낮은 것은 보지 않는다. 거기에 맞추면 높은 쪽의 선로가 고가로 보여 지붕이 없어진다. 어림이다.
+        const APART: f64 = 1.5;
+        /// 용산의 새창로 두 굴. 낮은 측선에 맞추면 0.6~0.8 m 내려가 앞길의 옹벽이 땅에서 1.5 m 낮은 데서 끊긴다(셈). 침목은
+        /// 지금도 도로에서 2.7 m 위라(셈) 그대로 둔다.
+        const KEPT: [f64; 2] = [900013., 900044.];
+        let Some(Tracks { level, .. }) = self.0.as_ref().filter(|_| !WEB_LOOK) else { return f64::INFINITY };
+        let deck = self.decks(r).into_iter().flat_map(|(row, [y, h])| inside(r, row).map(move |t| mix(y, h, t)).collect::<Vec<_>>());
+        let deck = deck.fold(f64::INFINITY, js::min);
+        let rows = self.rows((r.x + r.u) / 2., (r.z + r.v) / 2., (r.length() + r.width) * 0.5 + TIE, |row| inside(r, row).next().is_some());
+        let side = rows.into_iter().flat_map(|row| {
+            let [y, h] = [level(row[0], row[1]), level(row[2], row[3])];
+            inside(r, row).map(move |t| mix(y, h, t)).collect::<Vec<_>>()
+        });
+        let side = side.fold(f64::INFINITY, js::min);
+        let side = if bed - side <= APART && !KEPT.contains(&r.salt) { side } else { f64::INFINITY };
+        js::min(deck - BEAM, side) - headroom - LID
+    }
+    /// 길 위를 건너는 짧은 다리의 토막과 두 끝의 노반.
+    fn decks(&self, r: &Road) -> Vec<([f64; 4], [f64; 2])> {
+        // 토막은 한 칸이 18 m까지이고 가운데 점의 칸에 들어 있다.
+        let reach = (r.length() + r.width) * 0.5 + TIE + 9.1;
+        let cells = |q: f64| ((q - reach) / 250.).floor() as i32..=((q + reach) / 250.).floor() as i32;
+        let (x, z) = ((r.x + r.u) / 2., (r.z + r.v) / 2.);
+        let spans = cells(x).flat_map(|i| cells(z).flat_map(move |j| siding_map::spans((i, j))));
+        spans.filter(|span| inside(r, span.row).next().is_some()).filter_map(|span| Some((span.row, self.deck(span)?))).collect()
+    }
+    /// 땅을 깎기 전의 짧은 다리(`SeoulLand::siding_bridges`)의 노반. 본선을 넘는 인입선과 고속선의 고가, 그리지 않는 건넘선은 뺀다.
+    fn deck(&self, span: &Span) -> Option<[f64; 2]> {
+        /// 이 안쪽의 본선에 걸리는 토막은 그려지지 않는다. 어림이다.
+        const FOUL: f64 = 4.6;
+        let Tracks { running, .. } = self.0.as_ref()?;
+        let group = siding_map::bridges(span.group);
+        if group.high(span.way) || group.crossing(span.way).is_some() || group.lead() && !group.long(span.way) {
+            return None;
+        }
+        let ground = |[x, z]: [f64; 2]| {
+            let main = || Some(running.adjacent(x, z)).filter(|p| p.distance < group.room([x, z])).map(|p| p.height);
+            self.rail(x, z).or_else(main)
+        };
+        let [first, last] = group.levels(ground)[span.way]?;
+        let long = group.length(span.way);
+        if long < 0.4 || js::abs(last - first) > 0.4 + 0.03 * long {
+            return None;
+        }
+        let [x, z, u, v] = span.row;
+        let own = if group.lead() { siding_leads::SAME } else { FOUL };
+        let drawn = !running.on_track((x + u) / 2., (z + v) / 2., own);
+        drawn.then(|| group.rails(span, [first, last], |x, z| running.adjacent(x, z)).map(|rail| rail - RAIL_TOP))
+    }
+    /// 이 자리를 지나는 측선의 레일.
+    fn rail(&self, x: f64, z: f64) -> Option<f64> {
+        let Tracks { level, .. } = self.0.as_ref()?;
+        let rows = self.rows(x, z, 0.7, |row| off(row, x, z).0 < 0.7).into_iter();
+        let ([a, b, u, v], (_, t)) = rows.map(|row| (row, off(row, x, z))).min_by(|p, q| p.1.0.total_cmp(&q.1.0))?;
+        Some(mix(level(a, b), level(u, v), t) + RAIL_TOP)
+    }
     fn highest(&self, x: f64, z: f64, reach: f64, under: impl Fn([f64; 4]) -> bool) -> f64 {
         let Some(Tracks { level, .. }) = &self.0 else { return f64::NEG_INFINITY };
         let rows = self.rows(x, z, reach, under).into_iter();
@@ -139,6 +220,23 @@ impl SideTracks {
         }
         out
     }
+}
+/// 침목의 반너비.
+const TIE: f64 = 1.3;
+/// 길의 바닥 자리에 드는 토막의 점들(토막의 길이에 대한 몫). 침목의 반너비까지 넓혀 본다.
+fn inside(r: &Road, [a, b, u, v]: [f64; 4]) -> impl Iterator<Item = f64> {
+    let length = js::max(r.length(), 1e-9);
+    let (x, z, half, dx, dz) = (r.x, r.z, r.width * 0.5 + TIE, (r.u - r.x) / length, (r.v - r.z) / length);
+    (0..=12).map(|i| f64::from(i) / 12.).filter(move |t| {
+        let (p, q) = (mix(a, u, *t) - x, mix(b, v, *t) - z);
+        (-TIE..=length + TIE).contains(&(p * dx + q * dz)) && js::abs(q * dx - p * dz) < half
+    })
+}
+/// 토막에서 떨어진 거리와, 가장 가까운 점이 놓인 몫.
+fn off([a, b, u, v]: [f64; 4], x: f64, z: f64) -> (f64, f64) {
+    let (dx, dz) = (u - a, v - b);
+    let t = js::max(0., js::min(1., ((x - a) * dx + (z - b) * dz) / js::or(dx * dx + dz * dz, 1.)));
+    (js::hypot(&[x - a - dx * t, z - b - dz * t]), t)
 }
 /// 도로와 측선의 토막이 서로를 가로지르는가.
 fn crosses(r: &Road, row: [f64; 4]) -> bool {
