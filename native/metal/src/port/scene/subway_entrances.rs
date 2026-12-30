@@ -23,7 +23,7 @@ use super::stations::exit_form::{
     PANE, RISER, Site, barrel_roof, cap_roof, escalator_heads, exit_form, facility_plate, exit_pole, flare_roof, front_flight, front_steps, front_visor, guide_blocks, iron_rail, lanes,
     pier_roof, pier_signs, roof_head, round_walls, sand_bin, sloped_roof, plated_posts, truss_roof, lean_side, steps_reach, studs,
 };
-use crate::canvas::{Align, Baseline, Font, canvas_map, hex};
+use crate::canvas::{Align, Baseline, Font, canvas_map, css, hex};
 use super::campus::TRIANGLE;
 use super::street_finish::{SIDEWALK, street_materials};
 use crate::geom::{Matrix4, Vector3, v3};
@@ -751,6 +751,61 @@ fn sindaebang_four(e: &Entry) -> bool {
     !crate::material::WEB_LOOK && e.node == "3404818453"
 }
 
+/// 신대방 4번(#20702, #23756). 기존 문턱 앞 부채꼴 바닥만 녹색이다.
+/// 횡단 점자판 바깥 중앙의 망은 사진 비례로 추정했다. 유도띠가 이어지면 그 자리를 비운다.
+fn sindaebang_finish(e: &Entry, floor: &ExitFloor<'_>, shut: &dyn Fn(f64, f64) -> bool) -> Option<bool> {
+    let a = &floor.apron;
+    if !sindaebang_four(e)
+        || (e.station, e.exit, e.above) != ("신대방", "4", true)
+        || a.out != [0.35, 2.4, 4.5, 0.8]
+        || a.court || a.raised || a.to_street.is_some() || a.beside.is_some()
+        || a.brink != -e.length / 2. || a.sill.is_none() || !floor.flights.is_empty()
+    {
+        return None;
+    }
+    // A 4.5 m approach has 15 guide blocks. The grate spans 0.68 to 1.24 m.
+    Some([0.75, 1.05, 1.35].into_iter().all(|d| {
+        let [x, z] = floor.at(0., a.brink - d);
+        shut(x, z)
+    }))
+}
+
+fn sindaebang_uv(front: f64, grate: bool, corners: [[f64; 3]; 4]) -> Option<[[f64; 2]; 4]> {
+    let [a, b, c, d] = corners;
+    if a[0] >= b[0] || a[2] != b[2] || c[2] != d[2] || a[2] > front || c[2] >= a[2] {
+        return None;
+    }
+    Some(corners.map(|[u, _, v]| {
+        let t = if grate { 0.5 + (front - 0.96 - v) / 8. } else { 0.625 + (front - v) / 16. };
+        [0.5 + u / 8., t]
+    }))
+}
+
+fn sindaebang_surface(b: &Batch, corners: [Vector3; 4], uv: [[f64; 2]; 4]) {
+    const NAME: &str = "Sindaebang exit 4 apron";
+    let key = mat(NAME);
+    if !b.kit.has(key) {
+        let map = canvas_map(256., 256., |p, w, h| {
+            p.set_fill_style(css("#508069"));
+            p.fill_rect(0., 0., w, h);
+            // Flush cover, about 0.50 x 0.56 m. No second plane or change to walking height.
+            p.set_fill_style(css("#86918a"));
+            p.fill_rect(120., 119., 16., 18.);
+            p.set_fill_style(css("#4e5854"));
+            p.fill_rect(121., 120., 14., 16.);
+            p.set_fill_style(css("#1b2322"));
+            for x in [122., 126.5, 131.] {
+                for y in [121., 124., 127., 130., 133.] {
+                    p.fill_rect(x, y, 3., 1.8);
+                }
+            }
+        });
+        b.kit.set(NAME, crate::material::Material { map: Some(Arc::new(map)), roughness: 0.87, ..crate::material::Material::standard() });
+    }
+    b.own_sign(key);
+    b.quad_uv(key, [0, 1, 2, 3].map(|i| (corners[i], uv[i])), 0xffffff);
+}
+
 /// 신대방 4번(20702, 23756)은 짧은 평지붕 밑에서 바로 위로 오른다.
 /// 계단 수와 치수는 추정. Passages::down이 역 안으로 넘기는 1.9 m까지는
 /// 보행자 반경(0.22 m)을 더해도 바닥이 평평하도록 첫 단을 더 안에 둔다.
@@ -1050,13 +1105,19 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             let under = |u: f64, v: f64, base: f64| floor.under_steps(u, v, base + y) - y;
             exit_court(b, e, &site, &paving, &under, front - steps_reach(e, floor.steps), stepped, lean_side(e));
         }
+        let shut = |x: f64, z: f64| b.on_street(x, z, 0.) && !land.paving(x, z).is_finite();
+        let finish = sindaebang_finish(e, &floor, &shut);
         for piece in if court { vec![] } else { floor.pieces() } {
             let corners = floor.world(piece.corners);
             // 둥근 모퉁이의 차도까지 나오지 않는다. 그 안쪽은 모퉁이의 보도가 덮는다(청구 3번).
             if corners.iter().any(|p| land.rounded_off(p.x, p.z)) {
                 continue;
             }
-            pave(b, tone, corners);
+            if let Some(uv) = finish.and_then(|grate| sindaebang_uv(front, grate, piece.corners)) {
+                sindaebang_surface(b, corners, uv);
+            } else {
+                pave(b, tone, corners);
+            }
             // Where it stands above the land there is a side to it.
             let [.., near, far] = corners;
             if piece.outer && landing.is_none() && [near, far].iter().any(|p| p.y > land.ground(p.x, p.z) + 0.12) {
@@ -1064,7 +1125,6 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             }
         }
         // The guide blocks end at a carriageway.
-        let shut = |x: f64, z: f64| b.on_street(x, z, 0.) && !land.paving(x, z).is_finite();
         if stepped {
             let out = brink - front;
             let below = Site {
@@ -1541,6 +1601,42 @@ mod tests {
             assert!(center + span / 2. < 375. - 140. / 2.);
             assert!(375. + 140. / 2. < 476. - 58. / 2. && 476. + 58. / 2. < plate.size[0]);
         }
+    }
+
+    #[test]
+    fn sindaebang_four_colours_only_the_approach_and_keeps_guides_clear() {
+        struct Flat;
+        impl Surface for Flat {
+            fn ground(&self, _: f64, _: f64) -> f64 {
+                8.
+            }
+        }
+        impl Land for Flat {
+            fn on_track(&self, _: f64, _: f64, _: f64, _: f64, _: f64) -> bool {
+                false
+            }
+        }
+        let e = entrances().find(|e| sindaebang_four(e)).unwrap();
+        let front = -e.length / 2.;
+        let floor = exit_floor(&Flat, e).unwrap();
+        assert_eq!(sindaebang_finish(e, &floor, &|_, _| true), Some(true));
+        assert_eq!(sindaebang_finish(e, &floor, &|_, _| false), Some(false));
+        assert_eq!(sindaebang_finish(&Entry { exit: "1", ..*e }, &floor, &|_, _| true), None);
+        let mut painted = 0;
+        for piece in floor.pieces() {
+            let Some(uv) = sindaebang_uv(front, true, piece.corners) else { continue };
+            let plain = sindaebang_uv(front, false, piece.corners).unwrap();
+            let [p, q, _, s] = floor.world(piece.corners);
+            assert!((q.z - p.z) * (s.x - p.x) > (q.x - p.x) * (s.z - p.z));
+            for (i, [u, _, v]) in piece.corners.into_iter().enumerate() {
+                assert!(v <= front && v >= front - 4.5);
+                assert!(((uv[i][0] - 0.5) * 8. - u).abs() < 1e-6);
+                assert!(((uv[i][1] - 0.5) * 8. + v - front + 0.96).abs() < 1e-6);
+                assert!((0.55..1.0).contains(&plain[i][1]));
+            }
+            painted += 1;
+        }
+        assert_eq!(painted, 30);
     }
 
     #[test]
