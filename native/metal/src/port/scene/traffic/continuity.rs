@@ -302,6 +302,39 @@ fn seoul_surface_terminal_and_subway_departure_are_distinct() {
             let bound = surface_speed * DT + 0.5 * MAX_ACCEL * DT * DT + EPS;
             let actual = [Call::new(bay.d, arrival, 0.)];
             let observer = bay.berth - (2. * surface.half_train + 32.);
+            if key == "K1" && dir > 0. {
+                eprintln!("VANISH_LOCAL_STOP line=K1 dir=1 station=서울역 d={:.6} berth={:.6} meets={:.6} d_minus_berth={:.6} half={:.3} player={:.6}",
+                    stop.d, stop.berth, stop.meets, stop.d - stop.berth, c.half_train, stop.d - 2. * c.half_train - 32.);
+            }
+            if key == "K1S" && dir < 0. {
+                let ydp = surface.stations.iter().find(|s| s.stop.name == "영등포").unwrap();
+                for tick in -2..=2 {
+                    let now = arrival + f64::from(tick) * DT;
+                    let sample = roads.sample(&c, i, &rows[i].calls, now, reverse);
+                    let (source, point, reference_speed) = if tick <= 0 {
+                        let (t, route) = sample.unwrap();
+                        ("surface_path", route.unwrap().position(t.at), t.v)
+                    } else {
+                        assert!(sample.is_none());
+                        let held = continuation::at_berth(&surface, &actual, now, false, observer, true).unwrap();
+                        let q = surface.frame(held.at);
+                        ("berth_hold", [q.x, q.y, q.z], held.v)
+                    };
+                    // Project the actual displayed rail point onto the
+                    // passenger's booked course, checking the residual.
+                    let mut at = bay.berth;
+                    for _ in 0..3 {
+                        let p = surface.frame(at);
+                        at = surface.shift(at, p.dx * (point[0] - p.x) + p.dz * (point[2] - p.z));
+                    }
+                    let p = surface.frame(at);
+                    let residual = separation(point, [p.x, p.y, p.z]);
+                    let speed = if tick < 0 { surface_speed } else { 0. };
+                    eprintln!("VANISH_BAY line=K1S dir=-1 run=K1904 time={now:.1} source={source} bay={:.6} yeongdeungpo_d={:.6} yeongdeungpo_berth={:.6} at={at:.6} delta={:.6} xyz={point:.4?} path_mps={speed:.6} reference_mps={reference_speed:.6} residual={residual:.6}",
+                        bay.berth, ydp.d, ydp.berth, at - bay.berth);
+                    assert!(residual <= EPS);
+                }
+            }
             let mut max_move = 0_f64;
             let mut max_hold = 0_f64;
             for car in 0..surface.line.train.count as usize {
@@ -348,6 +381,27 @@ fn seoul_surface_terminal_and_subway_departure_are_distinct() {
                     assert_eq!(traffic.scene_runs().filter(|(id, _, _, _, _)| *id == Some("K1904")).count(), 0);
                     let body = Body::sample(&traffic, d, reverse, "S28").expect("subway departure remains in view");
                     assert_eq!(body.id, "S28");
+                    // Prove slot ownership independently of matching the
+                    // scalar distance in Body::sample. Compare each placed
+                    // carriage with the corresponding surface-terminal car.
+                    if reverse {
+                        let selected = traffic.visible_other.unwrap();
+                        let visible = &traffic.timetable.as_ref().unwrap()[selected % 2].against[selected / 2];
+                        assert_eq!(visible.number, body.id);
+                        assert_eq!(traffic.other.cars, body.cars);
+                    } else {
+                        let mut shown = traffic.same.iter().filter(|(id, s)| {
+                            !s.cars.is_empty() && traffic.free_train(*id).is_some_and(|t| t.number == body.id)
+                        });
+                        assert_eq!(shown.next().unwrap().1.cars, body.cars);
+                        assert!(shown.next().is_none());
+                    }
+                    assert_eq!(body.cars.len(), body.cars.iter().map(|p| p.car).collect::<BTreeSet<_>>().len());
+                    for placed in &body.cars {
+                        let express = rail.car(terminal.at, placed.car);
+                        assert!(placed.position[1] < express.position[1], "{key} {dir} station 133 car={} S28={:?} K1904={:?}",
+                            placed.car, placed.position, express.position);
+                    }
                     if (-1..=1).contains(&tick) {
                         let head = body.cars.first().unwrap();
                         let tail = body.cars.last().unwrap();
@@ -433,8 +487,8 @@ fn gwangmyeong_rear_views_at_the_two_real_berths() {
     assert_eq!(observed, BTreeSet::from(["K7004", "K7005"]), "missing rear coverage");
 }
 
-/// Additional evidence for a physical handover. The raw service-number
-/// comparison is intentionally independent of this check.
+/// Proof for the sweep and the independent handover regression. Record
+/// the raw service-number change even when every car passes this check.
 fn seongsu_continuation(
     from: &crate::seoul::service::Run, to: &crate::seoul::service::Run, stop: usize, pass: f64,
     old: &Body, new: &Body, active: [usize; 2],

@@ -8,6 +8,7 @@ use crate::scene::{
 };
 use crate::seoul::{branches::branch_options, turnouts::turnouts_between};
 use std::collections::BTreeMap;
+use crate::seoul::service::{Run, Runs};
 
 const MORNING: f64 = 8. * 3600.;
 const TUESDAY: f64 = MONDAY + 86400.;
@@ -118,6 +119,11 @@ fn crossing(c: &Course, train: &SignalTrain, d: f64) -> Option<f64> {
 struct Audit {
     front: Counts,
     rear: Counts,
+    // The counters above retain the original service-number comparison.
+    handed: usize,
+    verified_views: BTreeSet<(bool, bool)>,
+    unaccounted: usize,
+    physical_failures: BTreeSet<usize>,
     candidates: usize,
     skipped: usize,
     overlap: usize,
@@ -128,6 +134,65 @@ struct Audit {
     projected: usize,
     switched: usize,
     runs: BTreeSet<String>,
+}
+
+/// Capture proof from the very same two frames as the number comparison.
+/// Absence of any one field keeps this an unexplained loss.
+struct Transfer<'a> {
+    from: &'a Run,
+    to: &'a Run,
+    stop: usize,
+    active: [usize; 2],
+    successor: Option<Body>,
+}
+
+impl<'a> Transfer<'a> {
+    fn at(c: &Course, net: &Network, runs: &'a Runs, site: &Site, target: &str, reverse: bool, pass: f64) -> Option<Self> {
+        if c.line.code != "K2" || !site.tags.contains("handover") || c.nearest(site.d).stop.code != "211" {
+            return None;
+        }
+        let stop = net.iter().find(|line| line.code == "K2")?.stops.iter().position(|s| s.code == "211")?;
+        let direction = if reverse { -c.dir } else { c.dir };
+        let mut source = runs.iter().filter(|r| r.key == "K2" && r.dir == direction && r.number == target);
+        let from = source.next()?;
+        let next = from.next.as_ref()?;
+        let mut successors = runs.iter().filter(|r| r.key == from.key && r.dir == direction && &r.number == next);
+        let to = successors.next()?;
+        if source.next().is_some() || successors.next().is_some() || to.calls.first()?.dep != pass {
+            return None;
+        }
+        Some(Self { from, to, stop, active: [0; 2], successor: None })
+    }
+
+    fn observe(&mut self, traffic: &Traffic, d: f64, reverse: bool, tick: i32) {
+        if !matches!(tick, -1 | 0) { return; }
+        let which = usize::from(tick == 0);
+        let expected = if tick == 0 { &self.to.number } else { &self.from.number };
+        let involved = |n: &str| n == self.from.number || n == self.to.number;
+        let mut active = traffic.scene_runs().filter(|(number, back, ..)| *back == reverse && number.is_some_and(|n| involved(n)));
+        let Some((Some(current), ..)) = active.next() else { return };
+        if current != expected.as_str() || active.next().is_some() { return; }
+        // Confirm the actual selected slot as well as the timetable row.
+        let shown = if reverse {
+            traffic.visible_other.and_then(|i| traffic.timetable.as_ref()?[i % 2].against.get(i / 2))
+                .is_some_and(|t| t.number == *expected && traffic.other.updated && !traffic.other.cars.is_empty())
+        } else {
+            let mut cars = traffic.same.iter().filter_map(|(id, s)| {
+                let row = traffic.free_train(*id)?;
+                (involved(&row.number) && s.updated && !s.cars.is_empty()).then_some(&row.number)
+            });
+            cars.next() == Some(expected) && cars.next().is_none()
+        };
+        if !shown { return; }
+        self.active[which] = 1;
+        if tick == 0 {
+            self.successor = Body::sample(traffic, d, reverse, expected);
+        }
+    }
+
+    fn verified(&self, pass: f64, old: &Body) -> bool {
+        self.successor.as_ref().is_some_and(|new| seongsu_continuation(self.from, self.to, self.stop, pass, old, new, self.active))
+    }
 }
 
 impl Audit {
@@ -172,7 +237,7 @@ impl Audit {
         self.car_spacing += usize::from(gap);
     }
 
-    fn pairs(&mut self, c: &Course, site: &Site, index: usize, d: f64, side: f64, reverse: bool, now: f64, frames: &[Option<Body>], target: &str, cut: bool) {
+    fn pairs(&mut self, c: &Course, site: &Site, index: usize, d: f64, side: f64, reverse: bool, now: f64, frames: &[Option<Body>], target: &str, cut: bool, transfer: Option<&Transfer<'_>>) {
         let eye = Eye::on(c, d, side);
         let label = format!("{:.2}:{:?}", site.d, site.tags);
         let mut any = false;
@@ -185,6 +250,8 @@ impl Audit {
             let row = if side > 0. { &mut self.front } else { &mut self.rear };
             let pairs = row.pairs;
             let loss = row.loss;
+            let jumps = row.jump;
+            let lost_cars = row.missing_cars;
             compare(
                 row,
                 c,
@@ -200,7 +267,22 @@ impl Audit {
             if row.pairs == pairs {
                 continue;
             }
+            if row.jump > jumps {
+                self.physical_failures.insert(index);
+            }
             if row.loss > loss {
+                let proof = transfer.filter(|proof| {
+                    cut && i == 1 && row.jump == jumps && proof.verified(now, old)
+                });
+                if let Some(proof) = proof {
+                    self.handed += 1;
+                    self.verified_views.insert((reverse, side > 0.));
+                    eprintln!("VANISH_TRANSFER line={} dir={} reverse={reverse} side={side} station={} time={now:.1} old={} new={} raw_loss=1 near_lost={} confirmed=1 checked_cars=10 active={:?}",
+                        c.line.code, c.dir, c.nearest(site.d).stop.name, old.id, proof.to.number, row.missing_cars - lost_cars, proof.active);
+                } else {
+                    self.unaccounted += 1;
+                    self.physical_failures.insert(index);
+                }
                 if cut && (site.tags.contains("projection") || site.tags.contains("handover")) {
                     self.projected += 1;
                 } else if cut {
@@ -254,12 +336,16 @@ fn scheduled(c: &Course, net: &Network, plan: &Journey, origin: usize, sites: &m
                     let tables = traffic.timetable.take();
                     traffic = Traffic::new(c, d, 0., tables);
                     let mut frames = vec![];
+                    let mut transfer = if edge { Transfer::at(c, net, &runs, site, target, reverse, now) } else { None };
                     for tick in -2..=2 {
                         let time = MONDAY + now + f64::from(tick) * DT;
                         traffic.update(c, None, d, f64::from(tick + 2) * DT, Some(time), None);
                         frames.push(Body::sample(&traffic, d, reverse, target));
+                        if let Some(proof) = &mut transfer {
+                            proof.observe(&traffic, d, reverse, tick);
+                        }
                     }
-                    report.pairs(c, site, index, d, side, reverse, now, &frames, target, edge);
+                    report.pairs(c, site, index, d, side, reverse, now, &frames, target, edge, transfer.as_ref());
                 }
             }
         }
@@ -300,7 +386,7 @@ fn interval(c: &Course, sites: &Sites, report: &mut Audit) {
                 scene.update(c, None, d, t, Some(TUESDAY + start + t), None);
                 frames.push(Body::sample(&scene, d, true, &target));
             }
-            report.pairs(c, site, index, d, side, true, start + sec, &frames, &target, false);
+            report.pairs(c, site, index, d, side, true, start + sec, &frames, &target, false, None);
         }
     }
 }
@@ -311,6 +397,8 @@ fn run_group(group: &[&str]) {
     assert_eq!(net.len(), 38);
     let start = std::time::Instant::now();
     let (mut tested, mut pairs, mut failures, mut loss, mut jump, mut cut) = (0, 0, 0, 0, 0, 0);
+    let (mut handed, mut unexplained, mut physical) = (0, 0, 0);
+    let mut views = BTreeSet::new();
     for key in group {
         let line = net.iter().find(|l| l.code == *key).unwrap();
         for dir in [1., -1.] {
@@ -364,6 +452,12 @@ fn run_group(group: &[&str]) {
             );
             tested += all;
             failures += bad;
+            handed += report.handed;
+            for &(reverse, front) in &report.verified_views {
+                views.insert((dir > 0., reverse, front));
+            }
+            unexplained += report.unaccounted;
+            physical += report.physical_failures.len();
             for v in [&report.front, &report.rear] {
                 pairs += v.pairs;
                 loss += v.loss;
@@ -378,8 +472,19 @@ fn run_group(group: &[&str]) {
         2 * group.len(),
         start.elapsed().as_secs_f64()
     );
+    eprintln!("VANISH_CLASSIFIED routes={} directions={} raw_failed={failures} raw_loss={loss} confirmed={handed} unexplained={unexplained} physical_failed={physical} jump={jump}", group.len(), 2 * group.len());
     assert!(pairs > 0, "no scene samples for {group:?}");
-    assert_eq!((loss, jump), (0, 0), "nearby trains disappeared or jumped in {group:?}");
+    assert_eq!(loss, handed + unexplained, "unclassified service number change");
+    if group.contains(&"K2") {
+        for down in [false, true] {
+            for reverse in [false, true] {
+                for front in [false, true] {
+                    assert!(views.contains(&(down, reverse, front)), "no verified Seongsu transfer down={down} reverse={reverse} front={front}");
+                }
+            }
+        }
+    }
+    assert_eq!((unexplained, jump, physical), (0, 0, 0), "nearby trains disappeared or jumped in {group:?}");
 }
 
 // Individual groups can be run successively by the official runner. Never
