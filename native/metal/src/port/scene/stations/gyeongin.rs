@@ -1503,9 +1503,9 @@ fn changdong_trusses(b: &Batch, a: f64, z: f64, pitch: f64, n: f64, aprons: &[Ap
 /// Closed box following the tracks. `axis` is the middle of the four.
 #[allow(clippy::too_many_arguments)]
 pub fn shell(b: &Batch, a: f64, z: f64, l: f64, r: f64, low: f64, high: f64, color: u32, axis: &dyn Fn(f64) -> f64, key: Mat) {
-    shell_with(b, a, z, l, r, low, high, color, axis, key, &[a, z]);
+    shell_with(b, a, z, l, r, low, high, color, axis, key, &[a, z], true);
 }
-/// `shell` with only some of its end walls.
+/// `shell` with only some of its end walls. `bottom`이 거짓이면 밑면도 없다.
 #[allow(clippy::too_many_arguments)]
 fn shell_with(
     b: &Batch,
@@ -1519,9 +1519,11 @@ fn shell_with(
     axis: &dyn Fn(f64) -> f64,
     key: Mat,
     ends: &[f64],
+    bottom: bool,
 ) {
     let around = [P3(l, low, 0.8), P(l, high), P3(r, high, 1.05), P3(r, low, 0.8), P3(l, low, 0.42)];
-    b.sweep_with(key, a, z, &around, color, 2.4, 8., Sweep { shift: Some(axis), ..Default::default() });
+    let around = &around[..if bottom { 5 } else { 4 }];
+    b.sweep_with(key, a, z, around, color, 2.4, 8., Sweep { shift: Some(axis), ..Default::default() });
     for &d in ends {
         let x = axis(d);
         b.quad(key, b.coord(d, x + l, low), b.coord(d, x + r, low), b.coord(d, x + r, high), b.coord(d, x + l, high), color, 2.4);
@@ -1745,7 +1747,8 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
     };
     let mut ends = vec![a + 0.15, z - 0.15];
     ends.retain(|&d| door.is_none_or(|door| js::abs(d - door) > 0.01) && !at_cut(d) && far_gaps.is_empty());
-    shell_with(b, a + 0.15, z - 0.15, l + 0.15, r - 0.15, top, hall.top, hall.wall, &axis, FRONT_PANEL, &ends);
+    // 벽 상자의 밑면은 바닥판의 윗면에 겹쳐 보이지 않지만, 계단이 지나는 구멍이 있으면 그 구멍을 뚜껑처럼 덮는다.
+    shell_with(b, a + 0.15, z - 0.15, l + 0.15, r - 0.15, top, hall.top, hall.wall, &axis, FRONT_PANEL, &ends, well.is_none());
     if let Some(cut) = cut {
         // The ticket hall runs on below; the block shows above the curved roof.
         let (x, e) = (axis(cut), cut - c.dir * 0.15);
@@ -3407,6 +3410,76 @@ mod tests {
                 assert!(holes[0][0] - hall.left > 1.2 && holes[1][0] - holes[0][1] > 1.2 && hall.right - holes[1][1] > 1.2, "{code} {dir}: {holes:?}");
             }
         }
+    }
+
+    /// 그 둘째 계단의 디딤 위 2 m 안을 아무것도 가로막지 않는다. 승강장과 건물, 대합실을 실제로 지어 삼각형으로 본다. 대합실이 보일
+    /// 때와, 멀리서 대합실 대신 구멍의 안벽만 보일 때를 두 방향, 두 승강장에서 저마다 잰다.
+    #[test]
+    fn nothing_covers_the_flights_beneath_oryudong_and_seonghwan() {
+        use crate::material::{Material, Surfaces};
+        use crate::scene::concourse::station_hall;
+        use crate::scene::solids::{Solids, shells};
+        use crate::scene::station::Station;
+        use crate::seoul::network::{Database, departure, seoul_network};
+        use std::sync::Arc;
+        /// 디딤에서 잰 여유.
+        const CLEAR: f64 = 2.;
+        const STEP: f64 = 0.28;
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        let mut wrong = vec![];
+        for (line, code) in [("K1", "144"), ("K1S", "P166")] {
+            for dir in [1., -1.] {
+                let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&db, line, start, dir, None, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let kit = Surfaces::open();
+                // 이 재질은 도시가 만든다.
+                kit.set("Seoul foliage", Material::standard());
+                let st = c.stations.iter().find(|st| st.stop.code == code).unwrap();
+                let station = Station::new(&c, &kit, st, &net);
+                let hall = station_hall(&c, st).expect("대합실이 없다");
+                let [top, end] = hall.opposite().expect("둘째 계단의 구멍이 없다");
+                // 바닥판의 구멍은 건물의 축을 따라 휘고 계단은 곧다. 구멍의 옆과 계단의 옆판 사이는 0.13 m다.
+                let bend = js::abs(middle(&c, hall.track_d(top)) - middle(&c, hall.track_d(end))) / 2.;
+                assert!(bend < 0.1, "{code} {dir}: 구멍의 옆이 {bend:.2} m 밀린다");
+                let upstairs = station.upstairs.as_ref().expect("대합실이 없다").build(&c, &kit, &|_, _| 0.);
+                let lining = station.shaft.as_ref().expect("구멍의 안벽이 없다");
+                let f = c.line.train.floor - 0.026;
+                for (state, over) in [("대합실이 보일 때", &upstairs), ("안벽만 보일 때", lining)] {
+                    let shown: Vec<_> = shells(&station.model).into_iter().chain(shells(over)).collect();
+                    for (i, flight) in hall.flights.iter().enumerate() {
+                        let mut solids = Solids::default();
+                        let mut found = vec![];
+                        for k in 0..50 {
+                            // 꼭대기에서 내려간 거리와, 거기서 디딤들의 모서리를 이은 선의 높이.
+                            let u = 0.2 + f64::from(k) * STEP;
+                            let y = hall.y - (hall.y - f) * u / FLIGHT;
+                            for o in [-0.8, 0., 0.8] {
+                                let p = hall.place(&c, top + u, flight.x + o, y);
+                                if k % 8 == 0 && o < 0. {
+                                    solids.clear(p.x, p.y, p.z, 0);
+                                    shown.iter().for_each(|shell| solids.add(shell));
+                                }
+                                // 디딤은 그 선에서 한 단 높이 안에 있다. 더 높으면 디딤을 덮은 판이다.
+                                let tread = solids.floor(p.x, p.z, p.y + 0.3) - p.y;
+                                let room = solids.ceiling(p.x, p.z, p.y + tread + 0.3) - p.y - tread;
+                                if !(-0.05..RISER + 0.03).contains(&tread) || room < CLEAR {
+                                    found.push(format!("{u:.2} m 내려가 옆으로 {o:+.1}: 디딤 {tread:+.2}, 여유 {room:.2}"));
+                                }
+                            }
+                        }
+                        if let (Some(first), Some(last)) = (found.first(), found.last()) {
+                            wrong.push(format!("{code} {dir} 승강장 {i}, {state}, {}곳: {first} ~ {last}", found.len()));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "가로막힌 계단: {wrong:#?}");
     }
 
     /// 오산의 서쪽 벽과 문 칸이 두 방향에서 지도의 2번 출구 앞, 같은 땅 위에 선다.
