@@ -154,6 +154,7 @@ mod tests {
             return;
         }
         let kit = Surfaces::open();
+        crate::scene::seoul_facades::load_seoul_trees(&kit);
         let mut wrong = vec![];
         let mut total = 0;
         for line in lines {
