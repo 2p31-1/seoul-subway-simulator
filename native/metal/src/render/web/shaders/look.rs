@@ -381,6 +381,10 @@ pub fn own(kind: &str, name: &str) -> Option<Source> {
 /// 이렇게 무르게 하면 가까운 바닥의 굴곡도 옅어진다. 노멀 맵이 옆으로 기운 몫은 평균이 0이므로, 그것만 곧은 빛에 더해
 /// 평균 밝기를 바꾸지 않고 되돌린다. 멀어지면 밉맵에서 저절로 사라진다. 돌을 끄고 볼 때의 입체감이 여기서 온다.
 ///
+/// 틈의 그늘(`glsl/occlusion.frag`)은 울퉁불퉁한 돌에만 지고 납작한 바닥에는 지지 않는다. 그 평균을 같은 거리에서 바닥에도
+/// 넣는다. 화질 낮음에는 그 그늘과 해의 그림자가 함께 없다. 곧은 빛의 세기는 곡산 +700 m의 낮, 흐린 날, 밤, 반대 방향의
+/// 화면에서 두 선로 사이의 자갈을 재어 고쳤다. 저녁은 재지 않았다.
+///
 /// 새 그림은 읽지 않는다. `across`는 선로 가운데에서의 거리, `share`는 가운데와 어깨의 밝기다.
 fn stone_light(source: Source, across: &str, share: &str) -> Source {
     let swaps = [
@@ -393,6 +397,9 @@ fn stone_light(source: Source, across: &str, share: &str) -> Source {
     float outer=smoothstep(1.,1.28,{across});
     float skim=exp2(-20.*max(dot(normalize(vViewPosition),(viewMatrix*vec4(0.,1.,0.,0.)).xyz),0.));
     diffuseColor.rgb*={share}*(1.+mix(.131,.245,outer)*skim);
+    #if NUM_DIR_LIGHT_SHADOWS > 0
+    diffuseColor.rgb*=1.-.065*(1.-smoothstep(20.,46.,vViewPosition.z));
+    #endif
   }}"
             ),
         ),
@@ -402,7 +409,7 @@ fn stone_light(source: Source, across: &str, share: &str) -> Source {
     Source { fragment: fragment.into(), ..source }
 }
 /// 본선과 옆 선로의 바닥. 넓은 바닥은 이 몫이 `ballast/section.rs`의 `FLOOR`에 이미 들어 있다.
-const BED_SHARE: &str = "mix(.888,.818,outer)";
+const BED_SHARE: &str = "mix(.91,.86,outer)";
 /// 비와 눈이 덮는 몫은 눕히기 앞의 노멀로 이미 셈했다.
 const FACING: &str = "{
     vec3 skyward=(viewMatrix*vec4(0.,1.,0.,0.)).xyz;
@@ -417,12 +424,14 @@ void RE_Direct_Stones( const in IncidentLight directLight, const in vec3 geometr
   vec3 before=reflectedLight.directDiffuse;
   RE_Direct_Physical( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
   float facing=dot(geometryNormal,directLight.direction);
-  float loose=.508*(1.+1.5*max(dot(directLight.direction,(viewMatrix*vec4(0.,1.,0.,0.)).xyz),0.));
+  float high=max(dot(directLight.direction,(viewMatrix*vec4(0.,1.,0.,0.)).xyz),0.);
+  float loose=.508*(1.+.85*high);
   float lit=.5*(facing+sqrt(facing*facing+loose*loose));
-  float taken=max(.63*lit+.45*dot(stoneRelief,directLight.direction),0.);
+  float taken=max(.75*(1.-.46*high)*lit+.45*dot(stoneRelief,directLight.direction),0.);
   float edge=1.-saturate(dot(geometryViewDir,normalize(directLight.direction*1.0001+geometryViewDir)));
-  reflectedLight.directDiffuse=before+taken*directLight.color*BRDF_Lambert(material.diffuseContribution);
-  reflectedLight.directSpecular+=.076*(.04+.96*edge*edge*edge*edge*edge)*lit*directLight.color;
+  float turned=.04+.96*edge*edge*edge*edge*edge;
+  reflectedLight.directDiffuse=before+taken*(1.-turned)*directLight.color*BRDF_Lambert(material.diffuseContribution);
+  reflectedLight.directSpecular+=.095*turned*lit*directLight.color;
 }";
 
 /// 구내와 발치의 돌 틈. 지면 무늬를 40장마다 다시 세고 자갈은 3/8배라 15회마다 이어져야 한다.
@@ -1580,7 +1589,7 @@ mod tests {
         for name in ["seoul-ballast", "seoul-yard-ballast", "seoul-floor-ballast", "seoul-shoulder-ballast"] {
             let source = patched("MeshStandardMaterial", name).unwrap();
             let text = &source.fragment;
-            for part in ["#define RE_Direct RE_Direct_Stones", "stoneRelief=normal-", "normal=normalize(normal+.728*", "float skim="] {
+            for part in ["#define RE_Direct RE_Direct_Stones", "stoneRelief=normal-", "normal=normalize(normal+.728*", "float skim=", "#if NUM_DIR_LIGHT_SHADOWS > 0\n    diffuseColor.rgb*=1.-.065*"] {
                 assert_eq!(text.matches(part).count(), 1, "{name}: {part}");
             }
             // 눕히는 것은 비와 눈을 덮은 뒤, 빛을 받기 앞이다.
@@ -1599,10 +1608,22 @@ mod tests {
                 lights: Lights { directional: 1, spot: 2, point: 5, hemisphere: 1, directional_shadows: 1, spot_shadows: 1 },
                 ..Params::default()
             };
+            // 화질 낮음에는 해의 그림자가 없다.
+            let low = Params { lights: Lights { directional: 1, spot: 2, point: 5, hemisphere: 1, ..Lights::default() }, ..p.clone() };
             for source in [super::super::program::COVER.patch(&source, 0.8), source] {
-                translate(&p, name, &source).unwrap_or_else(|e| panic!("{name}: {e}"));
+                for p in [&p, &low] {
+                    translate(p, name, &source).unwrap_or_else(|e| panic!("{name}: {e}"));
+                }
             }
         }
+    }
+
+    /// 바닥에 넣은 그늘이 화면의 그늘과 같은 거리에서 옅어진다.
+    #[test]
+    fn the_floor_loses_its_shade_where_the_stones_do() {
+        assert!(include_str!("glsl/occlusion.frag").contains("smoothstep(20.,46.,a)"));
+        let floor = patched("MeshStandardMaterial", "seoul-ballast").unwrap();
+        assert!(floor.fragment.contains("(1.-smoothstep(20.,46.,vViewPosition.z))"));
     }
 
     #[test]

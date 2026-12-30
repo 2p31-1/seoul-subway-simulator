@@ -41,7 +41,7 @@ pub(super) const DARK_GREY: u32 = 0x9d9a95;
 pub(super) const WHITISH: u32 = 0xc0bfba;
 /// 넓은 자갈 바닥을 부르는 쪽이 주는 흔한 색과, 돌 모형이 덮인 본선에 견준 밝기.
 pub(super) const FLOOR_ASKED: u32 = 0xb9b2a4;
-pub(super) const FLOOR: f64 = 0.85;
+pub(super) const FLOOR: f64 = 0.89;
 /// 본선 노반의 색. 자갈 사진에 곱한다.
 pub const BED_TONE: u32 = 0xa99f92;
 /// 자갈 사진의 평균색(선형 0.421, 0.404, 0.344)에서 색조만 옮긴 값. 붉은 돌이 섞인 만큼 붉어진 모형을 바닥의 색조로

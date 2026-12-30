@@ -221,6 +221,14 @@ mod matching;
 mod tests {
     use super::*;
 
+    /// 렌더러가 이 이름으로 돌을 가려 해의 그림자에서 뺀다(`render/web/material.rs`의 `GRAVEL`).
+    #[test]
+    fn the_stones_keep_the_name_the_renderer_looks_for() {
+        let kit = crate::material::Surfaces::open();
+        let key = super::super::heap_stone(&kit);
+        assert_eq!(kit.vertex_material(key).name, "ballast-heap");
+    }
+
     /// 돌은 레일의 밑과 차량 한계에 닿지 않고, 침목 사이의 돌은 침목 위로 올라오지 않는다.
     #[test]
     fn stones_stay_below_the_rails_and_between_the_sleepers() {
