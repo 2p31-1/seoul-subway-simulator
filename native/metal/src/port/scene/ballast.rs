@@ -1,5 +1,6 @@
 //! `src/scene/ballast.ts`.
 use super::guro_junction::{mate_bed, own_bed};
+use super::rail_ground::{before_stairs, stairs_along};
 use super::geometry::{Batch, P3, PI, ProfilePoint, Sweep, WHITE, random, tint};
 use super::turnout::{Axis, rail_centre};
 use crate::course::{Course, Frame};
@@ -735,6 +736,8 @@ fn turn_about(part: &mut Instance, cos: f64, sin: f64) {
 /// The loose parts beside one road.
 struct Road {
     player: bool,
+    /// 덮개 계단의 가까이를 지나는가.
+    by_stairs: bool,
     rail: f64,
     layer: Layer,
     /// 침목 사이의 무더기, 왼쪽과 오른쪽 어깨의 무더기.
@@ -756,6 +759,7 @@ impl Road {
         let rail = rail_centre(b.course.line.train.gauge);
         Self {
             player,
+            by_stairs: ground.by_stairs,
             rail,
             layer,
             cribs: vec![],
@@ -792,6 +796,9 @@ impl Road {
         for side in 0..2 {
             // 벽이나 낮은 옆 선로 앞에서 잘리는 어깨에는 돌을 놓지 않는다.
             let room = self.reach.is_none_or(|r| r[side] > 2.05);
+            // 계단 앞의 담에서 잘리는 어깨도 그렇다.
+            let out = [-1., 1.][side];
+            let room = room && !(self.by_stairs && before_stairs(&b.course, h.spot.d, out, position + out * SLOPE_TOP) < 2.12 - SLOPE_TOP);
             if room && self.shoulders[side].at(h.spot.d) > 0.9 {
                 self.sides[side].push((beside, position));
             }
@@ -879,6 +886,8 @@ impl Road {
 }
 /// 한 선로의 바닥을 깐 결과. 그 위에 놓을 돌이 쓴다.
 struct Ground {
+    /// 덮개 계단의 가까이를 지나는가.
+    by_stairs: bool,
     /// 돌 모형의 바탕색.
     stone: Color,
     shoulders: [Shoulder; 2],
@@ -953,6 +962,16 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
     // 단면은 열차의 선로에 직각이라 비스듬한 선로의 자갈은 그만큼 넓혀야 제 너비다. 레일 밑의 녹도 넓힌 레일(`leaning_rail`) 밑에 온다.
     let wide = |d: f64| lean.map_or(1., |lean| super::askew::widening(lean(d)));
     let stretch: Option<Axis> = if lean.is_some() { Some(&wide) } else { None };
+    // 월계 3번의 계단 앞에서는 노반을 받치는 담(rail_ground.rs) 속에서 끝난다.
+    let by_stairs = stairs_along(&b.course, a, z);
+    let ends = |d: f64, x: f64| {
+        if x.abs() <= SLOPE_TOP {
+            return x;
+        }
+        let side = x.signum();
+        side * js::min(x.abs(), SLOPE_TOP + INTO_WALL + before_stairs(&b.course, d, side, axis(d) + side * SLOPE_TOP))
+    };
+    let cut: Option<&dyn Fn(f64, f64) -> f64> = if by_stairs { Some(&ends) } else { None };
     b.sweep_with(
         track_stone(&b.kit),
         a,
@@ -972,6 +991,7 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
             u_start: ACROSS - run_to_middle(&profile),
             stretch,
             skew: lean,
+            cut,
             ..Sweep::default()
         },
     );
@@ -985,8 +1005,11 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
         b.beds.borrow_mut().push(bed);
     }
     let stone = *tone.clone().multiply_scalar(dim * (1. + 0.30 * pale));
-    Ground { stone, shoulders, reach, under }
+    Ground { stone, shoulders, reach, under, by_stairs }
 }
+/// 노반의 비탈이 시작되는 자리(`rail_ground::SHOULDER`)와, 계단 앞의 담 속으로 자갈이 들어가는 깊이.
+const SLOPE_TOP: f64 = 1.72;
+const INTO_WALL: f64 = 0.04;
 /// 셰이더가 선로의 가운데로 보는 무늬의 자리(m).
 const ACROSS: f64 = 1.96815;
 /// 단면의 왼쪽 끝에서 가운데까지 단면을 따라 잰 길이.

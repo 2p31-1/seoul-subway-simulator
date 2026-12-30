@@ -735,6 +735,11 @@ pub(crate) fn before_stairs(c: &Course, d: f64, side: f64, x: f64) -> f64 {
     };
     slope_room(at(x), at(x + side))
 }
+/// `a`와 `z` 사이의 노반이 그런 계단의 가까이를 지나는가. `before_stairs`를 거리마다 묻기 전에 본다.
+pub(crate) fn stairs_along(c: &Course, a: f64, z: f64) -> bool {
+    let p = c.place((a + z) / 2., 0., 0.);
+    !WEB_LOOK && stairs_near(p.x, p.z, (z - a) / 2. + 20.)
+}
 /// `a`와 `z` 사이에서 바깥 선로로부터 `x`까지 놓는 것이 그 계단에 닿지 않는가.
 pub(crate) fn clear_of_stairs(c: &Course, a: f64, z: f64, side: f64, outer: Axis, x: f64) -> bool {
     let top = SHOULDER[0][0];
@@ -898,6 +903,8 @@ fn behind_stairs(b: &Batch, a: f64, z: f64, side: f64, edge: Axis) {
     const NARROW: f64 = 0.8;
     const STEP: f64 = 0.5;
     const THICK: f64 = 0.09;
+    /// 담에서 잘리는 자갈(`ballast::bed_surface`)보다 조금 높다.
+    const TOP: f64 = -0.16;
     let c = &*b.course;
     let room = |d: f64| before_stairs(c, d, side, edge(d));
     let here = |d: f64| {
@@ -905,7 +912,7 @@ fn behind_stairs(b: &Batch, a: f64, z: f64, side: f64, edge: Axis) {
         room(d) < NARROW && needs_wall(p.x, p.z)
     };
     let foot = |d: f64| edge(d) + side * js::min(NARROW, room(d));
-    let face = sided(side, &[P(0., -3.4), P(0., -0.28), P(THICK, -0.28), P(THICK, -3.4)]);
+    let face = sided(side, &[P(0., -3.4), P(0., TOP), P(THICK, TOP), P(THICK, -3.4)]);
     let n = js::max(1., js::ceil((z - a) / STEP));
     let at = |i: f64| a + (z - a) * i / n;
     let mut from = None;
