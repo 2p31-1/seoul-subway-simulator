@@ -1,6 +1,7 @@
 //! src/scene/yard-joins.ts
 use super::ballast::{ballast, shoulder_stone};
 use super::catenary::{aerial_down, strung};
+use super::derailment::elevated;
 use super::geometry::{BESIDE, Batch, Sweep, P};
 use super::guro_yard::guro_layout;
 use super::han::han_layout;
@@ -173,8 +174,8 @@ fn from_mangu(c: &Course, map: &YardMap, row: Row, near: f64, roads: &dyn Fn(f64
     Some((node, found))
 }
 /// 두 본선을 잇는 지도의 건넘선을 그리는 자리: 노선과, 지도에서 그 건넘선의 가운데. 두 본선이 11.6 m보다 가까우면 그 사이의 조각은 모두
-/// 어느 한쪽의 여유(5.8 m)에 걸려 숨고, 이음은 그려진 조각에서 시작하므로 거기에는 아무것도 놓이지 않는다. 다른 역의 것은 침목, 전주와
-/// 다른 모형을 살펴보지 않아 넣지 않았다. 지금은 상봉의 서쪽에서 경춘선의 상행과 하행을 잇는 것 하나다.
+/// 어느 한쪽의 여유(5.8 m)에 걸려 숨고, 이음은 그려진 조각에서 시작하므로 거기에는 아무것도 놓이지 않는다. 여기에는
+/// `lone_crossover`의 조건에 들지 않지만 따로 살펴본 것만 적는다. 상봉의 서쪽에서 경춘선의 상행과 하행을 잇는 것 하나다.
 const CROSSED: [(&str, [f64; 2]); 1] = [("Kf", [9397.5, -3414.2])];
 /// `d`가 그런 자리인가. 상봉의 건넘선은 두 끝이 가운데에서 57 m다. 그 서쪽에서 망우선이 하행에 붙는 분기기(OSM 404546098, 87 m)까지
 /// 들어가면 망우선을 건넘선으로 안다.
@@ -203,9 +204,11 @@ fn across_mains(c: &Course, map: &YardMap, row: Row, near: f64) -> Option<([f64;
     const PARTS: f64 = 0.3;
     /// 분기기에서는 곧은 쪽으로 간다.
     const STRAIGHT: f64 = 0.97;
-    if !crossed_at(c, near) {
+    let marked = crossed_at(c, near);
+    if !marked && !plain_line(c, near) {
         return None;
     }
+    let hidden = |r: Row| (map.shown)(r).is_none() && (marked || (map.fouls)(r));
     let side = js::sign(gap_at(c, near));
     let spot = |[x, z]: [f64; 2], near: f64| {
         let p = project(c, x, z, near);
@@ -216,11 +219,15 @@ fn across_mains(c: &Course, map: &YardMap, row: Row, near: f64) -> Option<([f64;
         let (p, q) = (spot(*p, near), spot(*q, near));
         js::abs(p[1]) < ON && (q[1] - p[1]) * side > PARTS
     })?;
+    if !marked && !(forks(map, start) && hidden(row)) {
+        return None;
+    }
     let (mut from, mut before) = (row, start);
     let mut nodes = vec![spot(start, near), spot(at, near)];
+    let mut legs_taken = vec![row];
     loop {
         let [d, x] = nodes[nodes.len() - 1];
-        if !crossed_at(c, d) || nodes.len() > 24 {
+        if marked && !crossed_at(c, d) || nodes.len() > 24 {
             return None;
         }
         if js::abs(x - gap_at(c, d)) < ON {
@@ -231,7 +238,7 @@ fn across_mains(c: &Course, map: &YardMap, row: Row, near: f64) -> Option<([f64;
             [(q[0] - p[0]) / long, (q[1] - p[1]) / long]
         };
         let ahead = way(before, at);
-        let legs = except(around(map, at[0], at[1]), from).into_iter().filter(|r| (map.shown)(*r).is_none()).map(|r| {
+        let legs = except(around(map, at[0], at[1]), from).into_iter().filter(|r| hidden(*r)).map(|r| {
             let to = if [r[0], r[1]] == at { [r[2], r[3]] } else { [r[0], r[1]] };
             let [u, v] = way(at, to);
             (u * ahead[0] + v * ahead[1], r, to)
@@ -239,9 +246,120 @@ fn across_mains(c: &Course, map: &YardMap, row: Row, near: f64) -> Option<([f64;
         let (_, next, to) = legs.filter(|leg| leg.0 > STRAIGHT).reduce(|a, b| if b.0 > a.0 { b } else { a })?;
         (from, before, at) = (next, at, to);
         nodes.push(spot(at, d));
+        legs_taken.push(next);
+    }
+    if !marked && !(forks(map, at) && lone_crossover(c, map, &nodes, &legs_taken)) {
+        return None;
     }
     let points = eased(&nodes, &|_| Some(0.), &|d| Some(gap_at(c, d)))?;
     Some((start, Ok(Join { points, rise: [0.; 2], side, between: true, merges: true, meets: [false; 2], wired: false, decks: vec![] })))
+}
+/// 지도에서 선로가 갈라지는 마디인가. 본선을 그은 점들의 흔들림을 분기기로 알지 않게 한다.
+fn forks(map: &YardMap, [x, z]: [f64; 2]) -> bool {
+    let mut legs: Vec<Row> = vec![];
+    for r in around(map, x, z) {
+        if !legs.contains(&r) {
+            legs.push(r);
+        }
+    }
+    legs.len() > 2
+}
+/// 표에 없는 건넘선도 `lone_crossover`가 저절로 고르는 데인가. 1호선은 창동까지의 경원선만이다. 월계부터는 광운대의 구내와 망우선이
+/// 가깝고, 서울역부터는 구내의 모형이 많다. 줄기를 함께 달리는 다른 계통은 줄기가 그리므로 적지 않는다.
+fn plain_line(c: &Course, d: f64) -> bool {
+    /// 살펴보지 않았거나 확신이 없는 역. 다른 노선과 구내를 나누어 쓰는 데, 따로 만든 모형이 있는 데, 지도와 중심선이 0.35 m 넘게
+    /// 어긋난 데다.
+    const NOT_YET: [&str; 32] = [
+        "K329", "K326", "K318", "K317", "K316", "K315", "K110", "K111", "K112", "K113", "K114", "K115", "K116", "K117", "K118", "K119",
+        "K120", "K121", "K124", "K209", "K210", "K251", "K252", "K253", "K254", "K255", "K256", "K257", "K258", "K267", "K412", "K420",
+    ];
+    if WEB_LOOK || !c.line.shared {
+        return false;
+    }
+    let code = &*c.nearest(d).stop.code;
+    match &*c.line.code {
+        "K1" => code.get(..3).and_then(|n| n.parse::<u32>().ok()).is_some_and(|n| n < 117),
+        "Kc" | "Kf" | "Kd" | "Ke" | "Kh" => !NOT_YET.contains(&code),
+        _ => false,
+    }
+}
+/// `nodes`가 땅 위의 두 본선만 있는 데서 홀로 건너는 건넘선인가. `legs`는 그 조각들이다. 하나라도 어긋나면 그리지 않는다.
+fn lone_crossover(c: &Course, map: &YardMap, nodes: &[[f64; 2]], legs: &[Row]) -> bool {
+    /// 두 본선의 사이. 좁으면 두 크로싱이 겹치고, 넓으면 그 사이에 기둥이나 배수로가 놓일 수 있다. 위의 값은 추정이다.
+    const GAP: [f64; 2] = [3.9, 6.6];
+    /// 가장 급한 분기기는 8번이다. 지도의 점이 0.1 m로 적힌 몫을 더했다.
+    const STEEP: f64 = 1. / 7.3;
+    /// 두 분기기의 텅레일 앞까지 잰 길이.
+    const LONG: [f64; 2] = [45., 130.];
+    const FLAT: f64 = 0.02;
+    /// 승강장의 끝에서 떨어지는 거리. 추정이다.
+    const PLATFORM: f64 = 5.;
+    /// 본선 위의 다음 분기기까지. 이음은 마디에서 10 m 앞부터 벌어지므로, 이보다 가까우면 두 텅레일이 겹친다.
+    const TOES: f64 = 21.;
+    /// 이만큼 가까우면 그 본선이고, `ROOM`보다 멀면 건넘선과 상관없는 선로다.
+    const SAME: f64 = 0.6;
+    const ROOM: f64 = 3.2;
+    /// 갈라진 레일이 본선의 레일을 벗어나는 거리(loop_rows.rs `NEAR`)보다 조금 넓다. 이 안의 조각은 "대피선 위"로도 숨는다.
+    const RIDES: f64 = 1.7;
+    let last = nodes.len() - 1;
+    let way = js::sign(nodes[last][0] - nodes[0][0]);
+    let across = |i: usize| if i == 0 { 0. } else if i == last { gap_at(c, nodes[last][0]) } else { nodes[i][1] };
+    let gentle = |i: usize| {
+        let run = (nodes[i][0] - nodes[i - 1][0]) * way;
+        run > 0.5 && js::abs(across(i) - across(i - 1)) <= STEEP * run
+    };
+    let [first, end] = [js::min(nodes[0][0], nodes[last][0]), js::max(nodes[0][0], nodes[last][0])];
+    let (from, to) = (first - 10., end + 10.);
+    if !(LONG[0]..=LONG[1]).contains(&(to - from)) || from < 0. || to > c.length || !(1..=last).all(gentle) {
+        return false;
+    }
+    // 두 본선의 사이나 바로 옆에 있는 선로인가.
+    let beside = |x: f64, gap: f64| {
+        let off = js::min(js::abs(x), js::abs(x - gap));
+        off > SAME && (off < ROOM || x * gap > 0. && js::abs(x) < js::abs(gap))
+    };
+    let clear = |d: f64| {
+        let (gap, st) = (gap_at(c, d), c.nearest(d));
+        (GAP[0]..=GAP[1]).contains(&js::abs(gap))
+            && js::abs(c.beside(d)) < FLAT
+            && !c.tunnel(d)
+            && !elevated(c, d)
+            && !modelled(c, d)
+            && (st.absent || js::abs(d - st.d) > super::turnout::platform_reach(c, st, d - st.d) + PLATFORM)
+            && !road_axes(c, d, false).into_iter().any(|x| beside(x, gap))
+    };
+    if !js::through(from, to, 2.).chain([to]).all(clear) {
+        return false;
+    }
+    // 두 본선에서 벌어진 조각은 본선의 여유에만 걸려 숨은 것이어야 한다. 다른 모형이 그려서 숨었으면 두 벌이 된다.
+    let rides = |x: f64, z: f64| {
+        let at = project(c, x, z, (from + to) / 2.);
+        js::min(js::abs(at.x), js::abs(at.x - gap_at(c, at.d))) < RIDES
+    };
+    let mut apart = legs.iter().filter(|r| !rides(r[0], r[1]) || !rides(r[2], r[3])).peekable();
+    if apart.peek().is_none() || !apart.all(|r| (map.barred)(*r)) {
+        return false;
+    }
+    // 앱이 그리든 숨기든, 지도에 다른 선로가 끼어들면 가위 모양이거나 구내의 목이다.
+    let middle = c.frame((from + to) / 2.);
+    let reach = to - from;
+    let cells = |q: f64| ((q - reach) / 250.).floor() as i32..=((q + reach) / 250.).floor() as i32;
+    let mut others = cells(middle.x).flat_map(|i| cells(middle.z).map(move |j| (i, j))).flat_map(|cell| map.rows(cell)).filter(|r| !legs.contains(r));
+    !others.any(|[x, z, u, v]| {
+        [[x, z], [(x + u) / 2., (z + v) / 2.], [u, v]].into_iter().enumerate().any(|(k, p)| {
+            if js::hypot(&[p[0] - middle.x, p[1] - middle.z]) > reach {
+                return false;
+            }
+            let at = project(c, p[0], p[1], (from + to) / 2.);
+            let gap = gap_at(c, at.d);
+            // 두 본선에 난 다른 분기기. 건넘선 자신의 두 끝은 뺀다.
+            let toe = || {
+                let own = [nodes[0], nodes[last]].iter().any(|n| js::abs(n[0] - at.d) < 0.5 && js::abs(n[1] - at.x) < 0.5);
+                k != 1 && !own && js::min(js::abs(at.x), js::abs(at.x - gap)) < 2. * SAME && (first - TOES..end + TOES).contains(&at.d) && forks(map, p)
+            };
+            (from..to).contains(&at.d) && beside(at.x, gap) || toe()
+        })
+    })
 }
 /// 이음이 붙는 선로. 수원의 두 이음은 바깥 선로가 아니라 급행의 선로에서 갈라진다.
 fn own_road(c: &Course, j: &Join, d: f64) -> f64 {

@@ -432,6 +432,72 @@ fn nothing_stands_across_the_roads_in_the_bores() {
     assert!(failed.is_empty(), "{}곳\n{}", failed.len(), failed.join("\n"));
 }
 
+/// 굴의 벽이 이웃한 굴의 차도에 서지 않는다. 나란한 두 굴이 저마다의 벽이 설 자리보다 가까운 데서, 한 굴의 바깥 면이 다른 굴의
+/// 차도 안에 비스듬히 섰다(도감로). 차도를 가로지른 선분이 굴의 벽을 만나는지 본다.
+#[test]
+fn walls_of_a_bore_stay_out_of_the_next_one() {
+    use seoul_port::scene::underpass::{Walls, headroom};
+    /// 도로면에서 재는 높이. 턱(0.2 m)보다 높다.
+    const HEIGHTS: [f64; 3] = [0.3, 1., 2.];
+    /// 차도의 가장자리에서 안쪽으로.
+    const EDGE: f64 = 0.3;
+    /// 토막의 끝에서 이만큼은 보지 않는다. 굽은 데서는 다음 토막의 벽이 가로지른 선분에 닿는다.
+    const END: f64 = 2.;
+    /// 벽이 차도에 서 있던 도감로의 두 굴.
+    const DOGAM: [f64; 2] = [900198., 900199.];
+    let kit = Surfaces::open();
+    load_seoul_trees(&kit);
+    let (mut failed, mut count) = (vec![], 0);
+    for key in lines(ALL) {
+        let (c, land) = land(&key, 1.);
+        let grade = &land.grade;
+        let rooms: Vec<_> = land.rooms().collect();
+        let mut ids: Vec<RoadId> = grade.trenches.keys().copied().collect();
+        ids.sort_unstable();
+        let (mut walls, b) = (Walls::default(), Batch::new(&c, &kit, ""));
+        for id in &ids {
+            walls.add(grade, *id, &|x, z| land.ground(x, z), &|_, _| true, &mut Default::default());
+        }
+        walls.place(&b);
+        let mut bins = Bins(HashMap::new());
+        for t in Built::new(&b.finish()).0 {
+            bins.add("벽", t.map(|p| p.map(f64::from)));
+        }
+        let mut seen = BTreeMap::<i64, usize>::new();
+        let mut found = BTreeMap::<i64, ([f64; 3], usize)>::new();
+        for id in ids {
+            let (r, Some(g)) = (&land.roads[id], grade.known(id)) else { continue };
+            let l = r.length();
+            if headroom(r) <= 2.2 || l <= 2. * END {
+                continue;
+            }
+            let (dx, dz, w) = ((r.u - r.x) / l, (r.v - r.z) / l, r.width / 2. - EDGE);
+            let n = (l - 2. * END).ceil();
+            for t in (0..=n as usize).map(|i| END + (l - 2. * END) * i as f64 / n) {
+                let at = |q: f64, h: f64| [r.x + dx * t - dz * q, g.a + (g.b - g.a) * t / l + h, r.z + dz * t + dx * q];
+                if !rooms.iter().any(|room| room.holds(at(0., 1.))) {
+                    continue;
+                }
+                *seen.entry(r.salt as i64).or_default() += 1;
+                for h in HEIGHTS {
+                    // 32 m 칸을 건너뛰지 않게 반씩 본다.
+                    if !bins.met(at(-w, h), at(0., h)).is_empty() || !bins.met(at(0., h), at(w, h)).is_empty() {
+                        found.entry(r.salt as i64).or_insert((at(0., h), 0)).1 += 1;
+                    }
+                }
+            }
+        }
+        println!("{key}: 지하차도 {}, 가로지른 줄 {}", seen.len(), seen.values().sum::<usize>());
+        count += seen.len();
+        if key == "Kc" {
+            failed.extend(DOGAM.iter().filter(|s| !seen.contains_key(&(**s as i64))).map(|s| format!("Kc {s}: 살필 자리가 없음")));
+        }
+        failed.extend(found.into_iter().map(|(salt, ([x, y, z], n))| format!("{key} {salt} ({x:.1}, {y:.1}, {z:.1}): {n}번")));
+    }
+    assert!(count > 0 || std::env::var_os("PLACES").is_some(), "살핀 지하차도가 없음");
+    assert!(failed.is_empty(), "{}곳\n{}", failed.len(), failed.join("\n"));
+}
+
 /// 달리는 선로를 받친 벽이 그 밑의 굴을 가로막지 않고, 굴의 지붕까지는 내려온다. 구로 남쪽의 비탈은 레일 밑 30 m까지 이어진
 /// 콘크리트로 가마산로의 굴을 막았고, 병점 남쪽에서 올라오는 상행의 옹벽은 뿌리가 구목포지하차도의 천장을 뚫었다.
 /// 구내의 넓은 노반과 측선을 잇는 노반의 옆면도 굴 안으로 내려오지 않는다. 도감로와 행당지하보차도에서는 자갈의 둑이 굴을 막았다.

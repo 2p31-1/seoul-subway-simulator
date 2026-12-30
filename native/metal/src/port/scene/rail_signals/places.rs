@@ -24,7 +24,7 @@ use crate::scene::verge::{VergeLand, same_land, verge_land};
 use crate::scene::way::{gap_at, outer_axis, siding_at};
 use crate::scene::wayside::{cross_section, drawn_beside, lens_count, post_position, road_axes};
 use crate::scene::wayside_plan::{Control, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
-use crate::scene::yard_joins::joins_beside;
+use crate::scene::yard_joins::{crosses_mains, join_offset, joins_beside, joins_between};
 use crate::scene::yongsan_north_yard::yongsan_north_axes;
 use crate::seoul::map::l1::shuttle_axes;
 use crate::seoul::trunk::{Home, beside_view};
@@ -243,7 +243,10 @@ fn fan(map: &Arc<Course>, h: &Signal) -> Option<Fan> {
     let st = &c.stations[if h.reverse { c.stations.len() - 1 - h.station } else { h.station }];
     let from = own(h.d);
     let to = if h.role == SignalRole::Home { st.d - st.half } else { from + js::min(700., (h.end - h.d).abs()) };
-    let points: Vec<_> = turnouts_between(c, from, to).into_iter().filter(|t| t.toe > from && t.toe < to && t.frog > t.toe).collect();
+    // 두 본선을 잇는 건넘선으로 가는 열차는 없다. 그 분기기는 진로로 세지 않는다. 크로싱은 두 선로가 1.5 m 벌어진 데다.
+    let unused = |frog: f64, side: f64| joins_between(c, frog - 1., frog + 1.).iter().any(|j| crosses_mains(j) && (1.2..1.8).contains(&(join_offset(j, frog) * side)));
+    let points = turnouts_between(c, from, to).into_iter().filter(|t| t.toe > from && t.toe < to && t.frog > t.toe);
+    let points: Vec<_> = points.filter(|t| !unused(t.frog, t.side)).collect();
     // Up to the last point of a way, the trains of this line pass the same ones.
     let way = |leaves: Option<usize>| -> Vec<Passed> {
         let last = leaves.unwrap_or(points.len().saturating_sub(1));
