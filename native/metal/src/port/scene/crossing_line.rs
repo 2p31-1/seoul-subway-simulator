@@ -1,6 +1,8 @@
-//! 다른 계통이 이 선로의 위를 건너는 자리. 그 계통의 기준 선형으로 레일과 상판, 기둥을 놓으므로 어느 쪽 장면에서도
-//! 같은 곳에 있다. 검암의 독정 쪽에서 인천2호선이 공항철도의 위를 지나는 곳에만 있다(OSM layer 2, 사진 46867).
-//! 그 노선의 검암역은 이 노선의 검암역에 함께 붙는다(`station_beside`). 열차는 그리지 않는다.
+//! 다른 계통이 이 선로의 위나 밑을 엇갈려 지나는 자리. 그 계통의 기준 선형으로 레일과 상판, 기둥을 놓으므로 어느 쪽 장면에서도
+//! 같은 곳에 있다. 두 곳에 있다. 검암의 독정 쪽에서는 인천2호선이 공항철도의 위를 지난다(OSM layer 2, 사진 46867).
+//! 그 노선의 검암역은 이 노선의 검암역에 함께 붙는다(`station_beside`). 의정부 북쪽에서는 1호선의 고가가 경전철의 밑을 지난다.
+//! 배경 선로에는 1호선의 고가가 없어(지도의 본선은 의정부 북쪽 455 m의 다리 앞에서 끝난다) 경전철의 장면에서는 옆의 교외선만
+//! 허공을 건넜다. 열차는 그리지 않는다.
 use super::airport_beside::airport;
 use super::other_lines::settle;
 use super::pits::platforms;
@@ -18,7 +20,14 @@ const REACH: f64 = 420.;
 /// 승강장의 반대쪽 끝에서 검바위 쪽으로 그리는 길이. 추정이다.
 const BEYOND: f64 = 300.;
 
-/// 위를 건너는 계통들의 기준 선형.
+/// 경전철과 1호선의 두 하행 선로가 만나는 땅 위의 자리(x, z)와, 흥선에서 의정부중앙 쪽으로 거기까지의 거리.
+const UIJEONGBU: ([f64; 2], f64) = ([5964.75, -19705.5], 713.);
+/// 의정부 북쪽에서 1호선 하행의 배경 선로가 끝나는 지도의 마디. 고가는 여기서 이어받는다.
+const HANDOVER: [f64; 2] = [5997.6, -19390.5];
+/// 가능의 승강장 끝에서 이만큼 앞까지 그린다. 승강장 옆에서는 바닥판을 역의 모형이 놓으므로 역에 닿지 않게 한다.
+const BEFORE: f64 = 10.;
+
+/// 위나 밑을 엇갈려 지나는 계통들의 기준 선형.
 pub fn courses(c: &Course) -> &[Arc<Course>] {
     c.track.crossed.as_ref().map_or(&[], |crossed| crossed.courses())
 }
@@ -39,6 +48,20 @@ pub fn station_beside<'a>(c: &'a Course, code: &str) -> Option<(&'a Arc<Course>,
 /// 레일만 놓고, 바닥판은 역의 모형에 있다.
 struct Place(Option<(f64, [f64; 2])>);
 fn place(c: &Course, o: &Course) -> Place {
+    // 의정부와 가능 사이에서 배경 선로가 비는 곳. 1호선의 고가는 지도의 마디에서 가능의 승강장 앞까지다.
+    let north_of_uijeongbu = || {
+        let ([x, z], ahead) = UIJEONGBU;
+        let own = c.stations.iter().find(|s| s.stop.code == "U115")?;
+        let [south, north] = ["110", "109"].map(|code| o.stations.iter().find(|s| s.stop.code == code));
+        let (south, north) = (south?, north?);
+        let at = settle(c, own.d + c.dir * ahead, x, z);
+        let from = settle(o, south.d - o.dir * 400., HANDOVER[0], HANDOVER[1]);
+        let to = platform_end(o, north, o.dir) + o.dir * BEFORE;
+        Some((at, [js::min(from, to), js::max(from, to)]))
+    };
+    if c.line.code.starts_with("Kj") {
+        return Place(north_of_uijeongbu());
+    }
     let find = || {
         let own = c.stations.iter().find(|s| s.stop.code == "A07")?;
         let st = o.stations.iter().find(|s| s.stop.code == "I207")?;
@@ -50,7 +73,7 @@ fn place(c: &Course, o: &Course) -> Place {
     };
     Place(find())
 }
-/// `a`~`z`에서 위를 건너는 계통과 그리는 구간. 건너는 자리가 든 토막 하나만 받는다.
+/// `a`~`z`에서 위나 밑을 지나는 계통과 그리는 구간. 건너는 자리가 든 토막 하나만 받는다.
 pub fn over(c: &Course, a: f64, z: f64) -> Option<(Arc<Course>, [f64; 2])> {
     if WEB_LOOK {
         return None;
@@ -59,27 +82,39 @@ pub fn over(c: &Course, a: f64, z: f64) -> Option<(Arc<Course>, [f64; 2])> {
     let (at, span) = c.memo.peek(|| place(c, o)).0?;
     (a <= at && at < z).then(|| (o.clone(), span))
 }
-/// 위를 건너는 상판이나 그 노선의 역이 덮는 땅인가. 나무의 우듬지가 뚫지 않게 거기에는 심지 않는다. `room`은 우듬지의 반지름.
+/// 엇갈려 지나는 상판이나 그 노선의 역이 덮는 땅인가. 나무의 우듬지가 뚫지 않게 거기에는 심지 않는다. `room`은 우듬지의 반지름.
 pub fn under(c: &Course, x: f64, z: f64, room: f64) -> bool {
+    trail(c).iter().any(|p| js::hypot(&[p[0] - x, p[1] - z]) < p[2] + room)
+}
+/// `level`에 놓인 상판의 기둥이 `x`, `z`에 서면 그 밑을 지나는 계통의 상판을 뚫는가. 3 m 넘게 낮은 것만 본다(`other_lines::blocks`).
+pub fn below(c: &Course, x: f64, z: f64, level: f64) -> bool {
+    /// 경전철 기둥의 반지름(`uline_deck::pier`)에 조금 더한 값.
+    const PIER: f64 = 1.;
+    trail(c).iter().any(|p| p[3] < level - 3. && js::hypot(&[p[0] - x, p[1] - z]) < p[2] + PIER)
+}
+/// 상판의 자취: 가운데의 x와 z, 거기서의 반너비, 레일의 높이. 8 m마다 하나라 그 사이에서도 0.4 m 안이다.
+fn trail(c: &Course) -> &[[f64; 4]] {
     /// 두 선로를 싣는 상판의 가운데에서 난간 밖까지보다 조금 넓다(추정).
     const HALF: f64 = 6.;
     /// 승강장의 바깥 끝에서 역의 벽과 처마까지(추정).
     const EAVES: f64 = 1.5;
-    /// 상판의 자취와 거기서의 반너비. 8 m마다 하나라 그 사이에서도 0.4 m 안이다.
-    struct Trail(Vec<[f64; 3]>);
-    let Some(o) = courses(c).first().filter(|_| !WEB_LOOK) else { return false };
+    struct Trail(Vec<[f64; 4]>);
+    let Some(o) = courses(c).first().filter(|_| !WEB_LOOK) else { return &[] };
     let trail = || {
         let Some((_, [from, to])) = place(c, o).0 else { return Trail(vec![]) };
-        let Some(st) = o.stations.iter().find(|s| s.stop.code == "I207") else { return Trail(vec![]) };
-        let wide = js::max_of(platforms(o, st).iter().map(|p| p[1])) - gap_at(o, st.d) / 2. + EAVES;
-        let ends = [platform_end(o, st, -1.) - 8., platform_end(o, st, 1.) + 8.];
+        // 1호선의 고가에는 역이 없다.
+        let hall = o.stations.iter().find(|s| s.stop.code == "I207").map(|st| {
+            let wide = js::max_of(platforms(o, st).iter().map(|p| p[1])) - gap_at(o, st.d) / 2. + EAVES;
+            (platform_end(o, st, -1.) - 8., platform_end(o, st, 1.) + 8., js::max(HALF, wide))
+        });
         let spot = |d: f64| {
             let p = o.place(d, gap_at(o, d) / 2. * o.layout_sign(d), 0.);
-            [p.x, p.z, if (ends[0]..ends[1]).contains(&d) { js::max(HALF, wide) } else { HALF }]
+            let wide = hall.filter(|(from, to, _)| (*from..*to).contains(&d)).map_or(HALF, |h| h.2);
+            [p.x, p.z, wide, p.y]
         };
         Trail(js::through(from, to, 8.).map(spot).collect())
     };
-    c.memo.peek(trail).0.iter().any(|p| js::hypot(&[p[0] - x, p[1] - z]) < p[2] + room)
+    &c.memo.peek(trail).0
 }
 
 #[cfg(test)]
@@ -111,6 +146,39 @@ mod tests {
         assert!(js::abs(back - REACH) < 0.01 && js::abs(on - BEYOND) < 0.01, "{back} {on}");
         // 인천2호선의 장면에는 건너는 계통이 없다.
         assert!(courses(o).is_empty());
+    }
+    /// 경전철의 장면에서 1호선의 고가는 배경 선로가 끝나는 자리에서 가능의 승강장 앞까지, 경전철의 밑을 지난다. 경전철의 토막
+    /// 하나가 통째로 짓는다. 웹판의 모습에는 없다.
+    #[test]
+    fn line_one_passes_under_the_light_rail() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for key in ["Kj", "KjD"] {
+            let c = &db.trunk(key)[0];
+            let found: Vec<_> = js::upto(0., c.length, 60.).filter_map(|a| Some((a, over(c, a, a + 60.)?))).collect();
+            if WEB_LOOK {
+                assert!(found.is_empty() && courses(c).is_empty(), "{key}");
+                continue;
+            }
+            assert_eq!(found.len(), 1, "{key}");
+            let (a, (o, [from, to])) = &found[0];
+            assert_eq!(&*o.line.code, "K1");
+            let meets = js::through(*from, *to, 1.).any(|u| {
+                let p = o.frame(u);
+                js::through(*a, a + 60., 1.).any(|d| {
+                    let q = c.frame(d);
+                    js::hypot(&[p.x - q.x, p.z - q.z]) < 1.5 && q.y - p.y > 6.
+                })
+            });
+            assert!(meets, "{key}: {from} {to}");
+            // 두 역 사이에 들고, 승강장에는 닿지 않는다.
+            let [south, north] = ["110", "109"].map(|code| o.stations.iter().find(|s| s.stop.code == code).unwrap());
+            let [low, high] = if o.dir > 0. { [north, south] } else { [south, north] };
+            assert!(*from > platform_end(o, low, 1.) && *to < platform_end(o, high, -1.), "{key}: {from} {to}");
+            assert!((650. ..950.).contains(&(to - from)), "{key}: 길이 {:.0}", to - from);
+            // 경전철의 기둥은 그 상판을 비키고, 1호선의 기둥은 제자리에 선다.
+            let p = o.frame((from + to) / 2.);
+            assert!(below(c, p.x, p.z, p.y + 7.) && !below(c, p.x, p.z, p.y), "{key}");
+        }
     }
     /// 두 노선의 검암역은 서로에게만 붙고, 높이와 자리는 저마다 제 선형의 것이다.
     #[test]

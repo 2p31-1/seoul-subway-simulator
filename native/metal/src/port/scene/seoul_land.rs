@@ -1895,7 +1895,7 @@ impl SeoulLand {
             self.attach_roads(&row.course);
             self.attach_one(&row.course);
         }
-        // 위를 건너는 노선의 기둥도 이 땅에 서고, 이 땅의 길과 선로를 비킨다.
+        // 위나 밑을 엇갈려 지나는 노선의 기둥도 이 땅에 서고, 이 땅의 길과 선로를 비킨다.
         for o in super::crossing_line::courses(course) {
             self.attach_roads(o);
             self.attach_one(o);
@@ -1916,7 +1916,7 @@ impl SeoulLand {
             planting_clear: Box::new(move |x, z, w| planting.upgrade().is_none_or(|l| l.planting_clear(x, z, w))),
             ground: Some(Box::new(move |x, z| ground.upgrade().map_or(0., |l| l.ground(x, z)))),
             rail_pier_clear: Some(Box::new(move |x, z, r| pier.upgrade().is_none_or(|l| l.rail_pier_clear(x, z, r, false)))),
-            under: Some(Box::new(move |x, z, level| under.upgrade().is_some_and(|l| l.envelope.road_below(x, z, level) || dujeong_flyover::blocked(&l.course, x, z)))),
+            under: Some(Box::new(move |x, z, level| under.upgrade().is_some_and(|l| l.envelope.road_below(x, z, level) || super::crossing_line::below(&l.course, x, z, level) || dujeong_flyover::blocked(&l.course, x, z)))),
             water: Some(Box::new(move |x, z| water.upgrade().is_some_and(|l| l.water(x, z)))),
             roof_at: Some(Box::new(move |x, z| {
                 let land = roof.upgrade();

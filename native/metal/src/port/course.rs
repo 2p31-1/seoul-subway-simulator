@@ -127,7 +127,7 @@ pub struct Track {
     pub others: Option<Arc<crate::scene::other_lines::Others>>,
     /// K1에만 있다. 구로에서 갈라져 나가는 경부선 완행과 서울 급행의 기준 선형(scene/guro_junction.rs).
     pub fork: Option<Arc<crate::scene::other_lines::Others>>,
-    /// 이 기준 선형의 위를 건너는 계통(scene/crossing_line.rs). 나란한 선로가 아니므로 `others`에 넣지 않는다.
+    /// 이 기준 선형의 위나 밑을 엇갈려 지나고 여기서도 선로를 짓는 계통(scene/crossing_line.rs). 나란한 선로가 아니므로 `others`에 넣지 않는다.
     pub crossed: Option<Arc<crate::scene::other_lines::Others>>,
     /// 이 기준 선형의 밑을 지나는 계통(scene/airport_beside.rs). 배경 선로의 높이와 자리만 여기서 읽는다.
     pub beneath: Option<Arc<crate::scene::other_lines::Others>>,

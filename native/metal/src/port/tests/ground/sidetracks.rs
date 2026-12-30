@@ -1,6 +1,6 @@
 //! 지도의 측선이 땅에서 뜨지 않고 서로 이어지는지 본다. 자리와 모양은 그려지는
 //! 그대로 읽는다. 측선은 배경이고 열차가 다니지 않는다.
-use super::{Built, FILES, land, lines};
+use super::{Built, FILES, db, land, lines};
 use seoul_port::course::Course;
 use seoul_port::material::{Mat, Material, Surfaces, mat};
 use seoul_port::model::{Model, Shape};
@@ -2806,6 +2806,106 @@ fn line_one_keeps_its_level_west_of_sindorim() {
             // 배경 선로에 허용하는 8 %를 넘지 않는다.
             if on && long > 0.5 && (t.h - t.y).abs() > 0.081 * long {
                 failed.push(format!("{key} {dir:+} 비탈 {:.1} {:.1}: {:.3}", t.x, t.z, (t.h - t.y) / long));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{} {:#?}", failed.len(), &failed[..failed.len().min(40)]);
+}
+
+/// 1호선의 두 선로에 레일과 침목이 다 있는지 `from`부터 `to`까지 `step`마다 보고, 없는 자리를 적는다. `model`은 지은 토막이다.
+fn bare_mains(o: &Course, model: &Model, [from, to]: [f64; 2], step: f64, tag: &str) -> Vec<String> {
+    /// 침목과 침목 사이를 건너 찾는 길이.
+    const TIE: f64 = 0.75;
+    let half = (o.line.train.gauge + 0.067) / 2.;
+    let heads = Built::of(model, |m| m == Mat::CHROME);
+    let beds = Built::of(model, |m| m == Mat::SLEEPER || m == Mat::CEMENT);
+    let mut out = vec![];
+    for u in (0..=((to - from) / step) as i32).map(|k| from + f64::from(k) * step) {
+        for (road, rise) in [(0., 0.), (gap_at(o, u), o.beside(u))] {
+            let covers = |cuts: &[super::Slice], x: f64, low: f64, high: f64| {
+                cuts.iter().any(|[a, b]| a[0] - 0.05 < x && b[0] + 0.05 > x && (low..high).contains(&(a[1].max(b[1]) - rise)))
+            };
+            let rails = heads.at(o, u);
+            let rail = [-half, half].iter().all(|x| covers(&rails, road + x, -0.17, 0.17));
+            let tie = (0..=6).any(|i| {
+                let cuts = beds.at(o, u - TIE / 2. + f64::from(i) * TIE / 6.);
+                [-half, half].iter().all(|x| covers(&cuts, road + x, -0.6, -0.05))
+            });
+            if !(rail && tie) {
+                out.push(format!("{tag} {u:.0} 선로 {road:.1}: 레일 {rail}, 침목 {tie}"));
+            }
+        }
+    }
+    out
+}
+
+/// 서동탄행은 의정부에서 시작하지만, 그 북쪽에서도 1호선의 본선이 줄기에서 지어져 가능 쪽으로 이어진다.
+#[test]
+fn the_mains_run_on_north_of_uijeongbu_for_seodongtan() {
+    use seoul_port::scene::way::track_section;
+    const SECTION: f64 = 60.;
+    let kit = Surfaces::open();
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, _land) = land("K1D", dir);
+        let o = db().trunk("K1")[0].clone();
+        let stop = |c: &Course| c.stations.iter().find(|s| s.stop.code == "110").unwrap().d;
+        // 의정부에서 북쪽으로. 배경 선로는 455 m에서 끝나고 그 너머는 고가다.
+        for t in [270., 390., 510., 630., 690.] {
+            let (d, u) = (stop(&c) - c.dir * t, stop(&o) - o.dir * t);
+            let a = (d / SECTION).floor() * SECTION;
+            let model = track_section(&c, &kit, a, a + SECTION).model;
+            failed.extend(bare_mains(&o, &model, [u, u], 1., &format!("K1D {dir:+} {t:.0} m")));
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// 경전철의 장면에서 의정부 북쪽의 1호선은 배경 선로가 끝나는 자리에서 고가로 이어지고, 거기서 자리와 높이가 맞으며, 한 벌만 놓인다.
+/// 배경 선로에는 이 고가가 없어 455 m에서 레일이 끊겼다.
+#[test]
+fn line_one_runs_on_under_the_light_rail() {
+    use seoul_port::scene::crossing_line::over;
+    use seoul_port::scene::way::track_section;
+    use seoul_port::seoul::trunk::scenery;
+    const SECTION: f64 = 60.;
+    /// 1호선과 만나는 자리.
+    const MEETS: [f64; 2] = [5964.75, -19705.5];
+    let kit = Surfaces::open();
+    let mut failed = vec![];
+    for (key, dir) in ["Kj", "KjD"].into_iter().flat_map(|key| [1., -1.].map(|dir| (key, dir))) {
+        let (c, land) = land(key, dir);
+        let map = scenery(&c).course;
+        let (o, [from, to]) = over(&map, 0., map.length).expect("1호선의 선형이 없다");
+        let away = |d: &f64| {
+            let p = c.frame(*d);
+            (p.x - MEETS[0]).hypot(p.z - MEETS[1])
+        };
+        let d = (0..c.length as i32).map(f64::from).min_by(|a, b| away(a).total_cmp(&away(b))).unwrap();
+        let a = (d / SECTION).floor() * SECTION;
+        let model = track_section(&c, &kit, a, a + SECTION).model;
+        failed.extend(bare_mains(&o, &model, [from + 1., to - 1.], 20., &format!("{key} {dir:+}")));
+        // 의정부 쪽의 끝에서 배경 선로와 만난다.
+        let end = o.frame(if o.dir > 0. { to } else { from });
+        let cells = (22..=24).flat_map(|i| (-82..=-77).map(move |j| (i, j)));
+        let tracks: Vec<SideTrack> = cells.flat_map(|cell| land.background_tracks(cell)).collect();
+        let tips = tracks.iter().flat_map(|t| [[t.x, t.z, t.y], [t.u, t.v, t.h]]);
+        let near = tips.min_by(|p, q| (p[0] - end.x).hypot(p[1] - end.z).total_cmp(&(q[0] - end.x).hypot(q[1] - end.z))).expect("배경 선로가 없다");
+        let (off, step) = ((near[0] - end.x).hypot(near[1] - end.z), near[2] + RAIL_TOP - end.y);
+        println!("{key} {dir:+}: 고가 {:.0} m, 배경 선로와 이음 {off:.2} m, 턱 {step:+.2} m", to - from);
+        if off > 1. || step.abs() > 0.3 {
+            failed.push(format!("{key} {dir:+} 이음: 옆 {off:.2}, 턱 {step:+.2}"));
+        }
+        // 그 북쪽에서 1호선 위에 놓인 배경 선로는 없다.
+        let mains: Vec<[f64; 2]> = (0..=(to - from - 10.) as i32)
+            .map(|k| from + 5. + f64::from(k))
+            .flat_map(|u| [0., gap_at(&o, u)].map(|x| o.place(u, x * o.layout_sign(u), 0.)))
+            .map(|p| [p.x, p.z])
+            .collect();
+        for t in &tracks {
+            let on = |[x, z]: [f64; 2]| mains.iter().any(|p| (p[0] - x).hypot(p[1] - z) < 1.);
+            if [[t.x, t.z], [(t.x + t.u) / 2., (t.z + t.v) / 2.], [t.u, t.v]].into_iter().all(on) {
+                failed.push(format!("{key} {dir:+} 두 벌 {:.1} {:.1}", t.x, t.z));
             }
         }
     }
