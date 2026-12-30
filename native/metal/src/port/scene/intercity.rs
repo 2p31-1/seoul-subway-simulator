@@ -216,7 +216,10 @@ fn mains_at_guro(c: &Course, d: f64) -> Option<[[f64; 2]; 2]> {
             let road = |id: usize| if j.player == id as f64 { Some([0.; 2]) } else { roads.iter().find(|r| r.0 == id as f64).map(|r| r.1) };
             Some([road(GURO_MAINS[0])?, road(GURO_MAINS[1])?])
         };
-        Fork((0..=((j.b - j.a) / STEP).ceil() as usize).map(row).collect())
+        // 구내와 맞닿은 끝에서는 마디가 단면에 못 미치기도 한다. 거기는 구내의 표가 안다.
+        let end = j.start + 145. * c.dir;
+        let yard = |i: usize| guro_layout(c, end).filter(|_| js::abs(at(i) - end) < 1.).map(|yard| GURO_MAINS.map(|id| [yard.positions[id], 0.]));
+        Fork((0..=((j.b - j.a) / STEP).ceil() as usize).map(|i| row(i).or_else(|| yard(i))).collect())
     }).0;
     let u = (d - j.a) / STEP;
     let i = u as usize;
@@ -1140,8 +1143,12 @@ impl IntercityTraffic {
                 let Some([b, high]) = spot(front) else { continue };
                 // 거기서는 한 차의 두 끝도 이보다 멀다. 용산의 12·13번이 본선 상행으로 모이는 남쪽 목에서도 5 m까지 벌어진다.
                 let fan = || path.berth.is_some_and(|number| yongsan_berth(c, center, number).is_some());
-                // 노량진과 대방 사이의 본선은 완행과 17도까지 비껴 지난다. 가운데가 두 끝의 가운데에 있으면 다른 선로로 튄 것이 아니다.
-                let slants = || c.line.code.starts_with("K1") && axis(center).is_some_and(|x| js::abs(x - (a + b) / 2.) < 0.5);
+                // 노량진과 대방 사이의 본선은 완행과 17도까지 비껴 지난다. 1 m쯤마다 보아 이어져 있으면 다른 선로로 튄 것이 아니다.
+                let slants = || {
+                    let n = js::max(js::ceil(js::abs(front - rear)), 1.);
+                    let steps: Option<Vec<f64>> = js::through(0., n, 1.).map(|i| axis(mix(rear, front, i / n))).collect();
+                    c.line.code.starts_with("K1") && steps.is_some_and(|xs| xs.windows(2).all(|w| js::abs(w[1] - w[0]) < 0.6))
+                };
                 if (a - b).abs() > 3.5 && mains.into_iter().flatten().all(|main| main.axis(center).is_none()) && !fan() && !slants() {
                     continue;
                 }
