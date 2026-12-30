@@ -437,6 +437,7 @@ fn street_lamp(plain: Source) -> Source {
 /// 옆 선로의 노반. 상자를 선로 길이로 늘여 깔므로 무늬 자리를 지도의 미터로 다시 잡고,
 /// 레일 옆의 녹은 본선의 자갈(`seoul-ballast`)과 같게 물들인다.
 /// 레일의 녹은 평평한 윗면에만 진다. 막힌 끝의 비탈까지 녹 두 줄이 흘러내렸다.
+/// 끝면의 무늬는 선로를 가로질러 잰다. 옆면처럼 선로를 따라 재면 가로로 값이 같아, 자갈 사진이 검은 줄로 늘어난다(신내와 청량리의 측선 끝).
 fn yard_ballast(plain: Source) -> Source {
     let vertex = format!("varying float vYardAcross;\n{}", plain.vertex);
     let vertex = swap(
@@ -447,7 +448,8 @@ fn yard_ballast(plain: Source) -> Source {
   #ifdef USE_INSTANCING
   vYardAcross=normal.y>.99?position.x*length(instanceMatrix[0].xyz):9.;
   vec3 yardAt=mat3(instanceMatrix)*position+mod(instanceMatrix[3].xyz,4.15);
-  vec2 yardLay=abs(normal.y)>.5?yardAt.xz:vec2(dot(yardAt.xz,normalize(instanceMatrix[2].xz)),yardAt.y);
+  vec2 yardAlong=abs(normal.z)>.7?instanceMatrix[0].xz:instanceMatrix[2].xz;
+  vec2 yardLay=abs(normal.y)>.5?yardAt.xz:vec2(dot(yardAt.xz,normalize(yardAlong)),yardAt.y);
   vMapUv=yardLay/4.15;
   vNormalMapUv=vMapUv;
   #endif",
