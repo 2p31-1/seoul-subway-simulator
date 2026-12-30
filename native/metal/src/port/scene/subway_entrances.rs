@@ -636,6 +636,10 @@ impl Cell {
 fn landing_treads(drop: f64) -> f64 {
     js::ceil(drop / 0.18) - 1.
 }
+/// 석계 3번. 올린 앞바닥은 화랑로의 보도와 나란하고, 사진 42059에서는 입구의 다른 쪽이 방음벽이다.
+fn seokgye_three(e: &Entry) -> bool {
+    !crate::material::WEB_LOOK && e.node == "3401296539"
+}
 /// The edge of a landing at `high`, piece by piece. Rails stand where it ends in a drop, none where
 /// it meets the pavement or the slope.
 fn landing_cells(land: &(impl Land + ?Sized), e: &Entry, high: f64, [left, right, ahead, rear]: [f64; 4]) -> Vec<Cell> {
@@ -680,13 +684,16 @@ fn landing_cells(land: &(impl Land + ?Sized), e: &Entry, high: f64, [left, right
             let mouth = before_mouth && (drop < STEPS || reached());
             // Not where they would end on the roadway beside a narrow pavement.
             let paved = [0.5, 0.5 + landing_treads(drop) * 0.3].map(|d| paving(u + out[0] * d, v + out[1] * d).is_finite());
+            // 석계 3번의 보도는 앞뒤 가장자리에 걸친다. 보도 밖의 낮은 땅으로 계단을 내면 그 옆이 오르막의 보도에
+            // 묻힌다. 사람은 옆의 보도로 나가므로 그런 칸은 난간으로 막는다. 난간의 모양은 추정이다.
+            let shut = seokgye_three(e) && drop > 0.22 && !paved[0];
             cells.push(Cell {
                 at: [u, v],
                 ends: [at(i), at(i + 1.)],
                 out,
                 size: [wide / n, deep / n],
                 drop,
-                open: mouth || [0.1, 0.5, 0.9].into_iter().any(|k| open(at(i + k), out)),
+                open: !shut && (mouth || [0.1, 0.5, 0.9].into_iter().any(|k| open(at(i + k), out))),
                 room: paved[0] == paved[1],
             });
         }
@@ -1506,6 +1513,48 @@ mod tests {
     use crate::material::Surfaces;
     use crate::scene::land::Surface;
     use crate::seoul::network::{Database, departure};
+
+    /// 석계 3번의 앞바닥에서 오르막 보도에 묻히는 계단이 나오지 않고, 옆의 보도로는 그대로 나간다.
+    #[test]
+    fn seokgye_three_has_no_steps_under_the_rising_pavement() {
+        /// 출구 옆의 화랑로 한 토막. 두 끝의 도로면과 둘레의 땅은 셈한 값이다.
+        struct Hwarangno;
+        impl Surface for Hwarangno {
+            fn ground(&self, _: f64, _: f64) -> f64 {
+                21.8
+            }
+        }
+        impl Land for Hwarangno {
+            fn on_track(&self, _: f64, _: f64, _: f64, _: f64, _: f64) -> bool {
+                false
+            }
+            fn paving(&self, x: f64, z: f64) -> f64 {
+                let (dx, dz) = (-38., 9.);
+                let long = js::hypot(&[dx, dz]);
+                let (x, z) = (x - 7933., z + 5489.);
+                let (t, q) = ((x * dx + z * dz) / long, (z * dx - x * dz) / long);
+                if (3.5..=5.24).contains(&q) { mix(23.63, 21.88, t / long) + 0.135 } else { f64::NEG_INFINITY }
+            }
+        }
+        let e = entrances().find(|e| seokgye_three(e)).unwrap();
+        assert_eq!((e.station, e.exit), ("석계", "3"));
+        let floor = exit_floor(&Hwarangno, e).unwrap();
+        let high = floor.apron.flat.unwrap();
+        let treads = exit_treads(&Hwarangno, e);
+        assert!(!treads.is_empty());
+        for p in treads {
+            assert!(Hwarangno.paving(p.x, p.z) - p.y < 0.03, "{p:?}");
+        }
+        // 둘레의 땅으로 떨어지는 칸은 모두 난간이다.
+        let cells = landing_cells(&Hwarangno, e, high, floor.apron.out);
+        assert!(cells.iter().any(|c| c.out[1] < 0. && c.drop > 1.));
+        assert!(cells.iter().all(|c| c.drop < 1. || !c.open));
+        // 입구 옆의 보도는 앞바닥과 한 걸음 안의 높이로 이어진다.
+        let beside = e.width / 2. + floor.apron.out[1] + 0.1;
+        for d in [0.5, 1.5, 2.5] {
+            assert!(js::abs(floor.paving(beside, -e.length / 2. - d).unwrap() - high - 0.05) < 0.25);
+        }
+    }
 
     #[test]
     fn suseo_four_blends_the_forecourt_only_when_one_riser_fits() {
