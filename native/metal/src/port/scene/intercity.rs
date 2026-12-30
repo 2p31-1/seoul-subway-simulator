@@ -209,6 +209,22 @@ fn mains_at_guro(c: &Course, d: f64) -> Option<[[f64; 2]; 2]> {
         }
     }
     let j = guro_bounds(c).filter(|j| d > j.a && d < j.b)?;
+    // 경인선 상행의 맨 끝 5 m는 갈림의 한쪽 마디가 단면에 못 미친다. 145 m의 구내와
+    // 150 m의 실선형이 모두 있는 구간에서만 같은 번호의 본선을 땅 위의 좌우 거리와 높이로 잇는다.
+    if c.line.code == "K1" && c.dir < 0. {
+        let [_, edge] = guro_stretch(c, &j);
+        if d > edge && let (Some(yard), Some(roads)) = (guro_layout(c, j.b), guro_mains(c)) {
+            let (a, b, here) = (c.frame(j.b), c.frame(edge), c.frame(d));
+            let t = (j.b - d) / (j.b - edge);
+            let join = |i: usize| {
+                let x = a.onto(yard.positions[GURO_MAINS[i]] * c.layout_sign(j.b));
+                let z = b.onto(roads[i].axis(edge)? * c.layout_sign(edge));
+                let y = mix(a.y, roads[i].level(edge)?, t);
+                Some([here.flat(mix(x, z, t)) * c.layout_sign(d), y - here.y])
+            };
+            return Some([join(0)?, join(1)?]);
+        }
+    }
     let rows = &c.memo.peek(|| {
         // 끝점은 갈림의 바깥이라, 조금 안쪽에서 읽는다.
         let at = |i: usize| js::min(js::max(j.a + i as f64 * STEP, j.a + 0.01), j.b - 0.01);
@@ -1166,7 +1182,15 @@ impl IntercityTraffic {
                 // 노량진과 대방 사이의 본선은 완행과 17도까지 비껴 지난다. 1 m쯤마다 보아 이어져 있으면 다른 선로로 튄 것이 아니다.
                 let slants = || {
                     let n = js::max(js::ceil(js::abs(front - rear)), 1.);
-                    let steps: Option<Vec<f64>> = js::through(0., n, 1.).map(|i| axis(mix(rear, front, i / n))).collect();
+                    // 대방은 완행·급행만 배치 변환표에 있다. 본선은 레일을 실제로 놓는 거리로 되돌려 비교한다.
+                    let below = crate::seoul::map::l1::mains_unlisted(c, center);
+                    let steps: Option<Vec<f64>> = js::through(0., n, 1.)
+                        .map(|i| {
+                            let d = mix(rear, front, i / n);
+                            let x = axis(d)?;
+                            Some(if below { c.frame(d).onto(x * c.layout_sign(d)) } else { x })
+                        })
+                        .collect();
                     c.line.code.starts_with("K1") && steps.is_some_and(|xs| xs.windows(2).all(|w| js::abs(w[1] - w[0]) < 0.6))
                 };
                 if (a - b).abs() > 3.5 && mains.into_iter().flatten().all(|main| main.axis(center).is_none()) && !fan() && !slants() {
@@ -2094,6 +2118,51 @@ mod tests {
         }
         assert!(wrong.is_empty(), "{}곳 {:#?}", wrong.len(), &wrong[..wrong.len().min(20)]);
     }
+    #[test]
+    fn guro_inbound_seam_and_daebang_crossing_follow_the_drawn_mains() {
+        use crate::seoul::network::{Database, departure};
+        let data = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (local, tracks) = departure(&data, "K1", data.route("K1").stops.len() - 1, -1., None, None);
+        let c = Course::new(&local.line, -1., &tracks);
+        let j = guro_bounds(&c).unwrap();
+        let yard = guro_layout(&c, j.start - 145.).unwrap();
+        let roads = guro_mains(&c).unwrap();
+        for i in 0..2 {
+            let ground = |t, x| {
+                let d = j.start - t;
+                c.place(d, x * c.layout_sign(d), 0.)
+            };
+            let a = ground(145., yard.positions[GURO_MAINS[i]]);
+            let b = ground(150., roads[i].axis(j.start - 150.).unwrap());
+            let mut previous = a;
+            for t in js::through(145.25, 150., 0.25) {
+                let [x, y] = mains_at_guro(&c, j.start - t).unwrap()[i];
+                let p = ground(t, x);
+                let f = (t - 145.) / 5.;
+                let error = js::hypot(&[p.x - mix(a.x, b.x, f), p.z - mix(a.z, b.z, f)]);
+                assert!(error < 0.3 && js::hypot(&[p.x - previous.x, p.z - previous.z]) < 0.5, "{i} {t} {error}");
+                assert!((p.y + y - mix(a.y, roads[i].level(j.start - 150.).unwrap(), f)).abs() < 0.01);
+                previous = p;
+            }
+        }
+        let station = c.stations.iter().find(|s| s.stop.name == "대방").unwrap().d;
+        for i in [2, 3] {
+            let (mut last, mut raw, mut physical) = (None::<[f64; 2]>, 0f64, 0f64);
+            for t in js::through(100., 600., 1.) {
+                let d = station + t;
+                let x = open_roads(&c, d).unwrap()[i][0];
+                let (a, b) = (c.frame(d), c.place(d, x * c.layout_sign(d), 0.));
+                let ground = (b.z - a.z) * a.dx - (b.x - a.x) * a.dz;
+                if let Some([z, g]) = last.replace([x, ground]) {
+                    raw = raw.max((x - z).abs());
+                    physical = physical.max((ground - g).abs());
+                }
+            }
+            println!("대방 북쪽 K1 상행 {i}번 축, 1 m마다 배치 {raw:.3} m, 땅 {physical:.3} m");
+            assert!(physical < 0.6);
+        }
+    }
+
     /// 경부 본선은 대방의 북쪽에서 완행의 7 m 밑을 비껴 지난다. 간선열차는 거기서 끊기지 않고 차도 빠지지 않는다. 높이가 비슷한데 완행과
     /// 겹치는 자리에서는 그대로 숨는다.
     #[test]
