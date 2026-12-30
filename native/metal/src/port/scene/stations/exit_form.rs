@@ -721,7 +721,7 @@ fn terminal_lattice(e: &Entrance, mut bar: impl FnMut(f64, [f64; 2], [f64; 2], f
     if (e.node, e.station, e.exit, e.roof, e.wall) != ("3146849639", "고속터미널", "5", "arch", "glass") {
         return;
     }
-    let u = e.width / 2. - 0.13 - 0.084;
+    let u = across(Hand::Right) * (e.width / 2. - 0.13 - 0.084);
     let start = -e.length / 2. + 0.43;
     let end = e.length / 2. - 0.11;
     let (low, top) = (1.084, 1.438);
@@ -1531,10 +1531,25 @@ mod tests {
         let kind = exit_shape(e);
         assert!(kind.stone && !kind.iron && matches!(kind.shape, Shape::Plain));
         let edge = e.width / 2. - 0.13;
+        // Looking in from the pavement, sight is along +v. In world XZ,
+        // sight crossed with up gives (-cos yaw, sin yaw), independently of Hand.
+        let (s, c) = js::sin_cos(e.yaw);
+        let right = |u: f64, v: f64| {
+            let (dx, dz) = (c * u + s * v, -s * u + c * v);
+            -c * dx + s * dz
+        };
+        // The number 5 pillar and the accessibility plate flank the same side.
+        assert!(matches!(pole_side(e), Some(Stand::Right)));
+        let plate = exit_form(e).plate.unwrap() * (e.width / 2. - 0.17);
+        assert!(right(plate, -e.length / 2. - 0.046) > 0.);
         let mut bars = 0;
         terminal_lattice(e, |u, [v, h], [w, k], r| {
             // Inboard of the posts and panes, outboard of the handrail.
-            assert!(u + r < edge - 0.056 && u - r > edge - 0.14 + 0.037);
+            assert!(u * plate > 0.);
+            for along in [v, w] {
+                let offset = right(u, along);
+                assert!(offset + r < edge - 0.056 && offset - r > edge - 0.14 + 0.037);
+            }
             assert!(v >= -e.length / 2. + 0.43 && w <= e.length / 2. - 0.109);
             assert!(h.min(k) - r > 1.06 && h.max(k) + r < 1.47);
             bars += 1;
