@@ -1,6 +1,6 @@
 //! 장면 패스. 정렬, 제외, 그림자, 유니폼 값을 three.js r187의 `WebGLRenderer`에 맞춘다.
 use super::{
-    blur::{Blur, Held},
+    blur::{self, Blur, Held},
     canvas::Canvases,
     environment::{Filtered, Filters, Sifting},
     between::Between,
@@ -2279,7 +2279,8 @@ impl Renderer {
     /// 움직임 흐림에서 붙잡아 둘 글자판이나 신호기면 그 표시를 그릴 자료.
     fn held(&self, item: &Item) -> Option<Held> {
         let draw = self.draws.get(&item.draw)?;
-        let m = self.materials.get(&(item.keys[1] as u32)).filter(|m| m.steady > 0.)?;
+        let m = self.materials.get(&(item.keys[1] as u32))?;
+        let steady = blur::holds(m.steady, self.between.is_some())?;
         let geometry = self.geometry.get(&item.geometry)?;
         if draw.kind != Kind::Mesh || m.kind == "ShaderMaterial" || geometry.morph.is_some() {
             return None;
@@ -2292,7 +2293,7 @@ impl Renderer {
             index: geometry.index.as_ref().map(|i| (i.buffer.clone(), i.format, i.first)),
             placed: instances.map(|i| (i.buffer.clone(), u64::from(i.first) * size_of::<Placed>() as u64)),
             world: draw.world,
-            steady: m.steady,
+            steady,
             runs: item.runs.clone(),
         })
     }
@@ -2964,6 +2965,9 @@ impl Renderer {
         {
             self.between = Between::new(&self.gpu.device, &self.gpu.gate, film.size, &film.output, deepen);
             self.interpolate = self.between.is_some();
+        }
+        if let Some(blur) = &mut self.smear {
+            blur.between = self.between.is_some();
         }
         let follows = self.motion || blurs || gathering || self.between.is_some();
         if follows != self.moves.is_some() {

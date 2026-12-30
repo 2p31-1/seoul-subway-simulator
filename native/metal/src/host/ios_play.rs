@@ -370,7 +370,7 @@ impl Engine for Play<'_> {
         if doubles || self.beat.held() {
             match self.beat.tick(time * 1e3) {
                 Turn::Step => (),
-                Turn::Show => return self.screen.present(self.game.scene()),
+                Turn::Show => return self.screen.present_late(self.game.scene(), self.beat.least()),
                 Turn::Rest => return,
             }
         }
@@ -391,7 +391,8 @@ impl Engine for Play<'_> {
         self.spare();
         let start = Instant::now();
         let patches = self.game.frame(self.clock, wall_clock());
-        keep(&mut lock(&self.shared.public).page, start.elapsed().as_secs_f64() * 1e3);
+        self.beat.cpu = start.elapsed().as_secs_f64() * 1e3;
+        keep(&mut lock(&self.shared.public).page, self.beat.cpu);
         self.screen.hdr(self.game.peak().is_some());
         for patch in &patches {
             self.screen.apply(patch);

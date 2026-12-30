@@ -3,7 +3,7 @@ use crate::{
     render::SurfaceSource,
     ui::pass::Pass,
 };
-use seoul_render::{profile::Clock, scene};
+use seoul_render::{drawable::Drawable, profile::Clock, scene};
 use seoul_ui::core::Patch;
 use std::{path::Path, time::Instant};
 use wgpu as g;
@@ -150,6 +150,21 @@ impl Screen {
         };
         self.compose(scene, &frame.texture.create_view(&Default::default()));
         self.queue.present(frame);
+    }
+
+    /// Like [`Self::present`], but the picture before is seen for at least
+    /// `least` seconds. The GPU gets the work at once all the same.
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+    pub fn present_late(&mut self, scene: Option<&g::Texture>, least: Option<f64>) {
+        let Some(least) = least else { return self.present(scene) };
+        let Some((surface, config)) = &self.surface else { return };
+        let asked = Instant::now();
+        let Some(next) = Drawable::next(surface, &self.device, config) else { return self.present(scene) };
+        if let Some(waits) = &mut self.waits {
+            waits.push((asked, asked.elapsed().as_secs_f64() * 1e3));
+        }
+        self.compose(scene, &next.texture.create_view(&Default::default()));
+        self.queue.submit([next.show(&self.device, least)]);
     }
 
     /// Composite off screen and read it back, top row first.

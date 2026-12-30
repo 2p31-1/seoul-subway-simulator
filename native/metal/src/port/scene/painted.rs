@@ -17,7 +17,7 @@ pub fn paint(map: Arc<Texture>, light: f64) -> Material {
 }
 /// `Surfaces::sign` for a painted board.
 pub fn painted(kit: &Surfaces, name: &str, map: Texture, light: f64) -> Mat {
-    kit.set(name, paint(Arc::new(map), light))
+    kit.set(name, Material { steady: crate::steady::painted(name), ..paint(Arc::new(map), light) })
 }
 
 #[cfg(test)]
