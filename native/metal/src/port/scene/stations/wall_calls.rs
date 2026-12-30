@@ -49,7 +49,7 @@ pub fn notice(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
         }
     });
     b.box_(Mat::PAINT, d, x + s * 0.012, f + 1.5, 0.024, 0.8, 0.55, 0x4d3a30);
-    b.face(sheet, d, x + s * 0.027, f + 1.5, 0.5, 0.75, s * HALF, WHITE, 0.);
+    b.face(sheet, d, x + s * (0.027 + b.print_gap(d)), f + 1.5, 0.5, 0.75, s * HALF, WHITE, 0.);
 }
 
 /// White hydrant case set in the wall, with its call point and red lamp.

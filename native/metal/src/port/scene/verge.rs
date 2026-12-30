@@ -8,7 +8,7 @@ use super::geometry::{Batch, P, P3, ProfilePoint, Random, Sweep, random, tint};
 use super::ground_walls::{self, LAND, ONE_WALL};
 use super::hapjeong_hood::hapjeong_hood;
 use super::open_concrete::cement;
-use super::off_tracks::on_siding;
+use super::off_tracks::{ROOM, on_siding};
 use super::other_lines::pair_beyond;
 use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
 use super::gyeongwon_yard::gyeongwon_extra;
@@ -16,7 +16,7 @@ use super::props::placing::{POSTS, THIN, grass_in_cases, off_bush, thinned, two_
 use super::rail_ground::{AIR, rail_decks, shoulder_level};
 use super::seoul_facades::tree;
 use super::stations::bank_scrub::cut_at;
-use super::stations::neighbour::{bush_beside, neighbour_roads, on_neighbour, wall_parts};
+use super::stations::neighbour::{BESIDE_ROAD, bush_beside, neighbour_roads, on_neighbour, wall_parts};
 use super::turnout::Axis;
 use super::wall_wear::{Bays, PLINTH, dirt, laid};
 use super::way::{gap_at, outer_axis};
@@ -28,7 +28,7 @@ use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::model::{Draw, Model, Range, Shape};
 use crate::seoul::noise_w5::scrub_leg;
 use crate::seoul::seongsu::yard_cell;
-use crate::seoul::noise::{ABSORBER, ACRYLIC, CREEPER, DANGSAN_LENGTH, NoiseRun, Run, SECTIONS, SMOKE, Section, centre, dangsan, noise_runs};
+use crate::seoul::noise::{ABSORBER, ACRYLIC, CREEPER, DANGSAN_LENGTH, Face, NoiseRun, Run, SECTIONS, SMOKE, Section, centre, dangsan, noise_runs};
 use crate::texture::{Filter, Format, Texture};
 use std::sync::{Arc, LazyLock, RwLock};
 
@@ -65,6 +65,30 @@ pub fn verge_land(c: &Course) -> Option<Arc<VergeLand>> {
 /// `vergeLand.set(c, land)`.
 pub fn set_verge_land(c: &Course, land: VergeLand) {
     *c.memo.get(Slot::default).0.write().unwrap() = Some(Arc::new(land));
+}
+/// 같은 장면의 땅인가. 줄기의 선형은 장면이 바뀌어도 그대로이므로, 땅을 보고 셈한 기억은 그 땅을 함께 들고 이것으로 견준다.
+pub(crate) fn same_land(a: &Option<Arc<VergeLand>>, b: &Option<Arc<VergeLand>>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+        (None, None) => true,
+        _ => false,
+    }
+}
+/// 이음만 아는 땅.
+#[cfg(test)]
+pub(crate) fn land_of_joins(joins: impl Fn(&Course, i32, i32, f64) -> Vec<Join> + Send + Sync + 'static) -> VergeLand {
+    VergeLand {
+        planting_clear: Box::new(|_, _, _| true),
+        ground: None,
+        rail_pier_clear: None,
+        under: None,
+        water: None,
+        roof_at: None,
+        street: None,
+        yard: None,
+        joins: Some(Box::new(joins)),
+        bores: None,
+    }
 }
 
 // Distances are estimated fractions of each station interval. Side is relative to a
@@ -119,11 +143,14 @@ pub(crate) fn walls(from: &str, to: &str) -> &'static [Run] {
         ("온수", "오류동") if !WEB_LOOK => &[(0., 0.07, -1., "sand"), (0.07, 0.35, -1., "lowSlate"), (0.35, 0.65, -1., "sand"), (0.06, 0.54, 1., "greyRibs")],
         ("온수", "오류동") => &[(0., 0.65, -1., "sand"), (0.13, 0.54, 1., "glass")],
         // A tall white wall on the north from the end of the park over the tracks (1085, 1067). Its ends are estimates.
-        // 남쪽: 추정, 확인하지 못함.
-        ("오류동", "개봉") if !WEB_LOOK => &[(0.14, 0.72, 1., "grey"), (0.25, 0.8, -1., "tallWhite")],
+        // 오류동 구내(0.416까지)의 바깥에 서는 부분은 far_walls.rs에 있다. 여기의 흰 벽은 그 너머이고 사진에서 확인하지 못함.
+        // 남쪽: 구내의 옆은 사진(1085)에서 낮은 담과 주차장, 도로이고 회색 벽은 보이지 않는다. 그 너머는 추정, 확인하지 못함.
+        ("오류동", "개봉") if !WEB_LOOK => &[(0.42, 0.72, 1., "grey"), (0.42, 0.8, -1., "tallWhite")],
         ("오류동", "개봉") => &[(0.14, 0.72, 1., "grey"), (0.54, 0.94, -1., "grey")],
         // Tall slotted beige boards beside the platform (4829). The rest is an estimate.
-        ("개봉", "구일") if !WEB_LOOK => &[(0., 0.1, -1., "beigeHead"), (0.1, 0.36, -1., "grey")],
+        // 구일의 고가(`guil_track`, 구일에서 855 m까지)에는 난간만 있으므로 그 앞에서 멈춘다. 고가 위의 벽은
+        // 받아 둔 사진에서 확인하지 못함.
+        ("개봉", "구일") if !WEB_LOOK => &[(0., 0.1, -1., "beigeHead"), (0.1, 0.15, -1., "grey")],
         ("개봉", "구일") => &[(0., 0.36, -1., "grey")],
         // 동쪽에 벽이 있는 것은 항공 사진(1258)으로 확인, 꼴과 끝, 서쪽은 추정.
         ("회기", "외대앞") => &[(0.52, 0.86, 0., "charcoal")],
@@ -617,6 +644,21 @@ pub(super) fn open_fence(style: &str) -> bool {
     )
 }
 
+/// 표의 벽이 다른 선로에 자리를 내주는 거리. 벽의 가운데가 아니라 바깥 면에서 열차의 자리를 잰다. 담쟁이는
+/// 가운데에서 0.16 m, 콘크리트 받침은 0.17 m 나온다. 레일 위 0.4 m보다 낮은 것과 전차선보다 높은 처마는 열차에 닿지 않는다.
+pub(super) fn room_beyond(style: &str) -> f64 {
+    if WEB_LOOK {
+        return BESIDE_ROAD;
+    }
+    /// 열차와 전차선이 차지하는 높이의 아래와 위.
+    const REACH: [f64; 2] = [0.4, 6.7];
+    /// 받침의 반너비.
+    const FOOTING: f64 = 0.17;
+    let Section { strips, foot, .. } = &SECTIONS.iter().find(|s| s.0 == style).unwrap().1;
+    let footing = if *foot > REACH[0] { FOOTING } else { 0. };
+    let out = strips.iter().flat_map(|s| &s.points).filter(|p| p[1] > REACH[0] && p[1] <= REACH[1]).map(|p| p[0]).fold(footing, js::max);
+    js::max(BESIDE_ROAD, ROOM + out)
+}
 /// A wall with its own line and level, instead of one beside the outer rail.
 pub(super) struct Place<'a> {
     pub x: &'a dyn Fn(f64) -> f64,
@@ -742,9 +784,14 @@ fn mounted_lift(c: &Course, d: f64, sill: f64) -> f64 {
 /// and highest point above the rail.
 #[cfg(test)]
 pub(super) fn stands_at(c: &Course, run: &Barrier, side: f64, d: f64) -> (f64, [f64; 2]) {
+    stands_beside(c, run, side, d, outer_axis(c, d, side))
+}
+/// The same beside the road at `axis`, for a yard that gives `barrier` a line of its own.
+#[cfg(test)]
+pub(super) fn stands_beside(c: &Course, run: &Barrier, side: f64, d: f64, axis: f64) -> (f64, [f64; 2]) {
     let section = &SECTIONS.iter().find(|s| s.0 == run.style).unwrap().1;
     let Stand { offset, mounted, holds, .. } = stand(c, run);
-    let x = foot_line(c, run.style, d, side, outer_axis(c, d, side), offset);
+    let x = foot_line(c, run.style, d, side, axis, offset);
     if mounted {
         let lift = mounted_lift(c, d, sill_of(run.style, section.foot));
         return (x, [lift + section.foot, lift + section.top]);
@@ -793,6 +840,56 @@ pub(crate) fn foot_face(c: &Course, run: &Barrier, side: f64, d: f64, level: f64
     let above = foot > level || look_of(run.style).is_some();
     (!mounted && above).then(|| foot_line(c, run.style, d, side, outer_axis(c, d, side), offset) - side * KERB)
 }
+/// 표에서 바로 이어지는 두 벽이 서로 다른 선에 서면 이음이 옆으로 벌어져 그 사이로 뒤의 땅이 보인다(도원 뒤
+/// 1.24 m, 온수 뒤 2.44 m). 그 틈을 막을 벽이면 `run`의 끝 `at`에서 이웃 벽의 가운데까지의 자리를 준다. 둘 가운데
+/// 낮은 벽이 막는다. 실제 이음을 가까이서 본 사진은 없어 막은 꼴은 추정이다.
+fn step_at(c: &Course, run: &Barrier, side: f64, at: f64, axis: Axis) -> Option<f64> {
+    /// 이보다 좁으면 두 벽의 받침과 기둥이 거의 맞닿고, 이보다 넓으면 한 벽의 이음이 아니다. 추정.
+    const STEP: std::ops::Range<f64> = 0.3..3.;
+    let section = |r: &Barrier| &SECTIONS.iter().find(|s| s.0 == r.style).unwrap().1;
+    let plain = |r: &Barrier| !open_fence(r.style) && !on_land(r.style) && section(r).parapet.is_none() && !stand(c, r).mounted;
+    if WEB_LOOK || c.tunnel(at) || !plain(run) {
+        return None;
+    }
+    let on = at == run.last;
+    let meets = |r: &Barrier| js::abs(if on { r.first } else { r.last } - at) < 0.05 && (r.side == 0. || r.side == side);
+    let other = barriers(c, at - 0.1, at + 0.1).into_iter().find(|r| meets(r) && plain(r))?;
+    // 어느 쪽으로 달려도 같은 벽이 막는다.
+    let (own, next) = (section(run).top, section(&other).top);
+    if own > next || own == next && run.style >= other.style {
+        return None;
+    }
+    let offset = stand(c, &other).offset;
+    let line = |d: f64| foot_line(c, other.style, d, side, axis(d), offset);
+    // 옆 선로에 자리를 내주고 끊긴 벽에는 잇지 않는다.
+    let (u, v) = if on { (at, at + 1.) } else { (at - 1., at) };
+    let there = wall_parts(c, [other.first, other.last], u, v, room_beyond(other.style), line);
+    if there.iter().map(|(u, v)| v - u).sum::<f64>() < 0.99 {
+        return None;
+    }
+    let gap = js::abs(line(at) - foot_line(c, run.style, at, side, axis(at), stand(c, run).offset));
+    STEP.contains(&gap).then(|| line(at))
+}
+/// 그 틈을 선로에 직각인 벽으로 막는다. 받침과 판의 높이와 색은 낮은 벽의 것이고, 유리 대신 기둥 색의 판을 쓴다.
+fn close_step(b: &Batch, section: &Section, at: f64, [from, to]: [f64; 2], base: f64, lift: f64) {
+    /// 윗면이 벽의 갓이나 받침과 한 면에 겹치지 않게 낮추는 만큼.
+    const UNDER: f64 = 0.01;
+    let (x, wide) = ((from + to) / 2., js::abs(to - from));
+    let mut low = section.foot + lift - UNDER;
+    if low > base {
+        b.box_(cement(b), at, x, (base + low) / 2., wide, low - base, 0.2, 0xa49c8f);
+    }
+    for (top, color, face) in section.panels.iter().copied() {
+        let high = top + lift - UNDER;
+        let (key, color) = match face {
+            Face::Slab | Face::Cast | Face::Concrete => (cement(b), color),
+            Face::Glass | Face::Smoke => (Mat::PAINT, section.post),
+            _ => (Mat::PAINT, color),
+        };
+        b.box_(key, at, x, (low + high) / 2., wide, high - low, 0.1, color);
+        low = high;
+    }
+}
 pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Option<Place>) {
     let Barrier { a, z, style, .. } = *run;
     let Section { strips, ribs, cast, top, knee, foot, bend, pitch, post, parapet, .. } = &SECTIONS.iter().find(|s| s.0 == style).unwrap().1;
@@ -814,7 +911,7 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
     // through it.
     let cut = place.is_none();
     if cut {
-        let parts = wall_parts(c, [run.first, run.last], a, z, x);
+        let parts = wall_parts(c, [run.first, run.last], a, z, room_beyond(style), x);
         if parts.iter().map(|(u, v)| v - u).sum::<f64>() < z - a - 0.01 {
             for (a, z) in parts {
                 barrier(b, &Barrier { a, z, ..*run }, side, axis, None);
@@ -831,6 +928,14 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
         None if holds => held_lift(c, d, foot),
         None => 0.,
     };
+    if cut {
+        for at in [(run.first, a <= run.first), (run.last, z >= run.last)].into_iter().filter(|e| e.1).map(|e| e.0) {
+            if let Some(to) = step_at(c, run, side, at, axis) {
+                let section = &SECTIONS.iter().find(|s| s.0 == style).unwrap().1;
+                close_step(b, section, at, [x(at), to], plinth_base(c, (a + z) / 2., side, offset, style), lift(at));
+            }
+        }
+    }
     // Concrete of the wall itself. The web counts it from the start of the track.
     let own = Sweep { shift: Some(&x), uv_origin: if WEB_LOOK { 0. } else { origin }, back, ..Sweep::default() };
     let free = || Reach { first: run.first, last: run.last, step: place.as_ref().map_or_else(|| free_ends(c, run, side), |p| p.free) };
@@ -1245,9 +1350,18 @@ fn wild(b: &Batch, p: Vector3, width: f64) {
 
 /// Stretches of [a, z] without a surveyed wall, where the plain parapet stands.
 pub fn bare_edges(c: &Course, a: f64, z: f64, side: f64) -> Vec<[f64; 2]> {
+    edges_without(c, a, z, side, |_| true)
+}
+/// The same for the parapet of Incheon Line 2, which ends where a wall with a plinth of its own
+/// begins. It goes on below a fence on the wall of a cutting, and before the grey wire, which
+/// stands behind it (D0nF5q4J4-s 2925 s).
+pub(super) fn slab_edges(c: &Course, a: f64, z: f64, side: f64) -> Vec<[f64; 2]> {
+    if WEB_LOOK { vec![[a, z]] } else { edges_without(c, a, z, side, |r| r.style != "barbFence" && !stand(c, r).mounted) }
+}
+fn edges_without(c: &Course, a: f64, z: f64, side: f64, counts: impl Fn(&Barrier) -> bool) -> Vec<[f64; 2]> {
     let mut gaps = vec![];
     let mut from = a;
-    let mut runs: Vec<Barrier> = barriers(c, a, z).into_iter().filter(|r| !js::truthy(r.side) || r.side == side).collect();
+    let mut runs: Vec<Barrier> = barriers(c, a, z).into_iter().filter(|r| (!js::truthy(r.side) || r.side == side) && counts(r)).collect();
     js::sort_by(&mut runs, |p, q| p.first - q.first);
     for r in runs {
         if r.first - from > 0.05 {

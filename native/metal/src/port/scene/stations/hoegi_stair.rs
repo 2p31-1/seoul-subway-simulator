@@ -5,12 +5,14 @@
 //! folded sheets on a glazed side, and end below an arched hood. Lengths are
 //! estimates from the photographs.
 use crate::js::{self, PI};
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::geometry::{Batch, P, Sweep, WHITE};
 
 const OUTER: f64 = 4.5;
 const INNER: f64 = 0.25;
 const LOW: f64 = -1.7;
+/// 둥근 덮개는 계단 발치보다 이만큼 앞에서 시작한다.
+const HOOD: f64 = 2.6;
 const BROWN: u32 = 0x8d857b;
 const PALE: u32 = 0xd3d5d1;
 const GLASS: u32 = 0x587d88;
@@ -51,13 +53,17 @@ pub fn hoegi_stair(b: &Batch, top: f64, x: f64, s: f64, high: f64, axis: &dyn Fn
         let [q, g] = nodes[k];
         let n = js::max(1., js::round((q - p) / 1.45));
         let last = k == nodes.len() - 1;
+        // 계단 지붕과 유리는 둥근 덮개가 시작하는 데서 끝나고, 덮개 밑은 트여 있다(28508, 19864).
+        let (e, m) = if last && !WEB_LOOK { (q - HOOD, h + (g - h) * (q - HOOD - p) / (q - p)) } else { (q, g) };
         // Panels run from the street up to the sill of the glazed side.
         b.quad(mat("front-panel"), at(p, OUTER, LOW), at(q, OUTER, LOW), at(q, OUTER, g + 0.8), at(p, OUTER, h + 0.8), PALE, 2.4);
-        b.quad(Mat::STEEL, at(p, OUTER, h + 0.8), at(q, OUTER, g + 0.8), at(q, OUTER, g + 2.5), at(p, OUTER, h + 2.5), GLASS, 1.);
+        b.quad(Mat::STEEL, at(p, OUTER, h + 0.8), at(e, OUTER, m + 0.8), at(e, OUTER, m + 2.5), at(p, OUTER, h + 2.5), GLASS, 1.);
         for j in js::range_to(0., n) {
             let t = p + (q - p) * j / n;
             let y = h + (g - h) * j / n;
-            b.rod(Mat::STEEL, at(t, OUTER + 0.03, y + 0.8), at(t, OUTER + 0.03, y + 2.5), 0.045, 0xcfd4d3, 0.);
+            // 덮개 밑에서는 손잡이까지만 선다.
+            let tall = if t > e + 0.01 { 1.35 } else { 2.5 };
+            b.rod(Mat::STEEL, at(t, OUTER + 0.03, y + 0.8), at(t, OUTER + 0.03, y + tall), 0.045, 0xcfd4d3, 0.);
         }
         b.rod(Mat::STEEL, at(p, OUTER + 0.03, h + 1.35), at(q, OUTER + 0.03, g + 1.35), 0.04, 0xcfd4d3, 0.);
         if q - p < 2. {
@@ -65,9 +71,9 @@ pub fn hoegi_stair(b: &Batch, top: f64, x: f64, s: f64, high: f64, axis: &dyn Fn
         }
         // Folded roof with a deep edge towards the street.
         let u = OUTER + 0.55;
-        b.quad(Mat::BASE, at(p, INNER - 0.2, h + 2.95), at(q, INNER - 0.2, g + 2.95), at(q, u, g + 2.95), at(p, u, h + 2.95), BROWN, 1.);
-        b.quad(Mat::BASE, at(p, INNER - 0.2, h + 2.5), at(q, INNER - 0.2, g + 2.5), at(q, u, g + 2.5), at(p, u, h + 2.5), 0xc9c8c2, 1.);
-        b.quad(Mat::BASE, at(p, u, h + 2.45), at(q, u, g + 2.45), at(q, u, g + 2.98), at(p, u, h + 2.98), 0x7c746b, 1.);
+        b.quad(Mat::BASE, at(p, INNER - 0.2, h + 2.95), at(e, INNER - 0.2, m + 2.95), at(e, u, m + 2.95), at(p, u, h + 2.95), BROWN, 1.);
+        b.quad(Mat::BASE, at(p, INNER - 0.2, h + 2.5), at(e, INNER - 0.2, m + 2.5), at(e, u, m + 2.5), at(p, u, h + 2.5), 0xc9c8c2, 1.);
+        b.quad(Mat::BASE, at(p, u, h + 2.45), at(e, u, m + 2.45), at(e, u, m + 2.98), at(p, u, h + 2.98), 0x7c746b, 1.);
         if !last && q - p > 2. {
             b.box_(
                 Mat::LAMP,
@@ -86,11 +92,17 @@ pub fn hoegi_stair(b: &Batch, top: f64, x: f64, s: f64, high: f64, axis: &dyn Fn
     b.quad(mat("front-panel"), at(e, INNER, LOW), at(e, OUTER, LOW), at(e, OUTER, y + 2.95), at(e, INNER, y + 2.95), PALE, 2.4);
     // Arched hood, whose curve faces the street.
     let foot = nodes[nodes.len() - 1][0];
-    let a = foot - 2.6;
+    let a = foot - HOOD;
     let z = foot + 4.8;
     let n = 10.;
     let far = OUTER + 1.3;
-    let arc = |i: f64| [a + (z - a) * i / n, LOW + 2.75 + 1.35 * js::sin(PI * (0.12 + 0.88 * i / n))];
+    // 계단 지붕의 밑면보다 낮추지 않는다. 내려오는 사람의 머리에 걸리지 않고, 지붕이 내려와 만난 데서 덮개가
+    // 다시 둥글게 솟는 모양이 된다(28508, 19864).
+    let soffit = |t: f64| if WEB_LOOK { f64::NEG_INFINITY } else { LOW + js::max(0., foot - t) / go * rise + 2.5 };
+    let arc = |i: f64| {
+        let t = a + (z - a) * i / n;
+        [t, js::max(LOW + 2.75 + 1.35 * js::sin(PI * (0.12 + 0.88 * i / n)), soffit(t))]
+    };
     for i in js::range(0., n) {
         let [p, h] = arc(i);
         let [q, g] = arc(i + 1.);

@@ -348,8 +348,12 @@ fn build() -> Vec<(&'static str, Section)> {
         ("parapetRib", on_parapet(&[(3.05, 0x7c8987, Fluted)], 0x8b9795, 0., 1.15)),
         // Fence on the ground beside a low kerb, its tips bent away from the track.
         ("fieldFence", on_parapet(&[(1.71, 0x94c97c, Mesh), (2.11, 0x94c97c, Mesh)], 0x9bc988, -0.42, 0.12)),
-        // Grey fence below the cut slope before Chodang, bent in at the top.
-        ("slopeFence", on_parapet(&[(2.35, 0x82938a, Mesh), (2.85, 0x82938a, Mesh)], 0x8d9b95, 0.34, 0.42)),
+        // Grey fence below the cut slope before Chodang, bent in at the top. Its top rail reaches
+        // 0.44 m in from its foot, so the foot stands back to keep that 2.35 m from the track (est.).
+        ("slopeFence", {
+            let fence = on_parapet(&[(2.35, 0x82938a, Mesh), (2.85, 0x82938a, Mesh)], 0x8d9b95, 0.34, 0.42);
+            if WEB_LOOK { fence } else { Section { setback: 2.82, ..fence } }
+        }),
         // Pale pickets on a low kerb beside the road at Gangnam University.
         ("picketFence", on_parapet(&[(1.32, 0xc6cbca, Pickets)], 0xbcc2c1, 0., 0.34)),
         ("parapetMesh", on_parapet(&[(2.4, 0x7fae68, Mesh)], 0x84b56c, 0., 1.15)),

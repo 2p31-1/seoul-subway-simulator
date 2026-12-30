@@ -8,14 +8,15 @@ use seoul_port::course::Course;
 use seoul_port::geom::{Matrix4, Vector3, v3};
 use seoul_port::material::{Mat, Surfaces};
 use seoul_port::model::{Model, Shape, Topology};
-use seoul_port::scene::underpass::buried;
+use seoul_port::scene::underpass::{buried, headroom};
 use seoul_port::scene::bridges::spans;
 use seoul_port::scene::geometry::Batch;
+use seoul_port::scene::guil::{guil_limits, gyeongin_axes};
 use seoul_port::scene::land::{Cell, Land, Surface};
 use seoul_port::scene::magok::magok_bridge;
 use seoul_port::scene::road_flow::{RoadFlow, vehicle_half};
 use seoul_port::scene::road_grade::{Clear, RoadGrade};
-use seoul_port::scene::road_network::{Edit, RoadNetwork};
+use seoul_port::scene::road_network::{Edit, Road, RoadNetwork};
 use seoul_port::scene::road_rail::{on_crossing, rail_crossing};
 use seoul_port::scene::road_traffic::{TrafficLane, lane_position};
 use seoul_port::scene::seoul_bridges::seoul_bridge;
@@ -224,6 +225,17 @@ pub(super) fn around(c: &Course) -> (Vec<f64>, Vec<Cell>) {
     cells.dedup();
     (open, cells)
 }
+/// 옆 거리 `q`에 놓인 선로의 레일이 이 열차의 레일보다 얼마나 높은가. 구일에서는 인천 방면 완행만 고가를 달리고
+/// 나머지 세 선로는 8.8 m 낮다. 맞은편 선로와 구일의 네 선로만 안다. 다른 옆 선로는 이 열차의 높이로 본다.
+fn rise(c: &Course, d: f64, q: f64) -> f64 {
+    let near = |x: f64| (x - q).abs() < 0.3;
+    if near(0.) {
+        return 0.;
+    }
+    let guil = guil_limits(c).filter(|g| d >= g.a && d <= g.b).and_then(|_| gyeongin_axes(c, d));
+    let road = guil.into_iter().flatten().find(|road| near(road.x)).map(|road| road.y);
+    road.unwrap_or_else(|| if near(gap_at(c, d)) { c.beside(d) } else { 0. })
+}
 /// 열차 자리: 달리는 선로와 지도의 측선.
 fn trains(c: &Course, land: &SeoulLand, open: &[f64], cells: &[Cell]) -> (Solids, Vec<Rail>) {
     let (mut ways, mut rails) = (Solids::default(), vec![]);
@@ -234,10 +246,11 @@ fn trains(c: &Course, land: &SeoulLand, open: &[f64], cells: &[Cell]) -> (Solids
         across.sort_by(f64::total_cmp);
         across.dedup_by(|a, b| (*a - *b).abs() < 0.3);
         for q in across {
+            let rail = p.y + rise(c, d, q);
             let q = p.onto(q * c.layout_sign(d));
-            rails.push(Rail { d: Some(d), y: p.y });
+            rails.push(Rail { d: Some(d), y: rail });
             let (x, z) = (p.x - p.dz * q, p.z + p.dx * q);
-            ways.push(Solid { x, z, dx: p.dx, dz: p.dz, half: [TRAIN, STEP / 2.], y: WAY.map(|h| p.y + h), owner: rails.len() - 1 });
+            ways.push(Solid { x, z, dx: p.dx, dz: p.dz, half: [TRAIN, STEP / 2.], y: WAY.map(|h| rail + h), owner: rails.len() - 1 });
         }
     }
     for t in cells.iter().flat_map(|cell| land.background_tracks(*cell)) {
@@ -554,7 +567,8 @@ fn roads_stay_out_of_the_way_of_trains() {
                     let t = (i as f64 + 0.5) / n;
                     let (x, z, y) = (r.x + (r.u - r.x) * t, r.z + (r.v - r.z) * t, g.a + (g.b - g.a) * t);
                     let half = [r.width / 2. - 0.3, r.length() / n / 2.];
-                    let car = Solid { x, z, dx, dz, half, y: [y + 0.25, y + BUS], owner: 0 };
+                    // 제한 높이가 낮은 지하차도에는 버스가 들지 않는다.
+                    let car = Solid { x, z, dx, dz, half, y: [y + 0.25, y + BUS.min(headroom(r))], owner: 0 };
                     let met = meets(&ways, &car);
                     if met.is_empty() {
                         continue;
@@ -604,6 +618,53 @@ fn roads_stay_out_of_the_way_of_trains() {
     assert!(failed.is_empty(), "열차 자리에 든 길: {failed:?}");
 }
 
+/// 1호선의 선로에 막혀 그려지지 않던 길들이 이어졌는가. 월계로53길은 승강장과 나란한 두 토막이다.
+#[test]
+fn streets_across_line_one_are_drawn() {
+    type Place = (&'static str, [f64; 4]);
+    const K1: &[Place] = &[
+        ("구일 안양천로", [-9695.1, 7859., -9704.8, 7820.9]),
+        ("구일 안양천로", [-9716., 7823., -9706.7, 7860.9]),
+        ("소요산 승전로", [7147., -44581., 7187., -44579.]),
+        ("석계 화랑로", [7781., -5389., 7757., -5381.]),
+        ("석계 화랑로", [7802., -5402., 7781., -5389.]),
+        ("석계 화랑로", [7776., -5374., 7793., -5382.]),
+        ("월계 월계로53길", [7131.5, -7307., 7131.5, -7345.]),
+        ("월계 월계로53길", [7131.5, -7345., 7131.5, -7384.]),
+        ("오류동 경인로", [-12481.2, 8123.3, -12453., 8105.]),
+        ("신길 경인로", [-5418., 5407., -5423.9, 5397.]),
+        ("도원 샛골로", [-29720., 10781., -29720., 10776.]),
+        ("동인천 운교로", [-30954., 9653., -30947., 9642.]),
+    ];
+    const K1S: &[Place] = &[
+        ("병점 북쪽", [4252., 38422., 4278., 38382.]),
+        ("천안 백석로", [15051.9, 82959.1, 15091., 82959.]),
+        ("천안 백석로", [15091., 82949., 15053., 82948.9]),
+        ("명학 시민대로", [-3692., 20282., -3664., 20285.]),
+        ("관악 안양로", [-6454., 15715., -6435., 15702.]),
+    ];
+    let mut wrong = vec![];
+    for (key, places) in [("K1", K1), ("K1S", K1S)] {
+        let (_, land) = land(key, 1.);
+        let grade = &land.grade;
+        for (name, [x, z, u, v]) in places {
+            let [i, j] = [(x + u) / 2., (z + v) / 2.].map(|q| (q / 250.).floor() as i32);
+            let cells = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
+            let same = |r: &Road| (r.x - x).hypot(r.z - z) < 0.2 && (r.u - u).hypot(r.v - v) < 0.2 && r.width >= 6.;
+            let Some(id) = cells.flat_map(|cell| grade.roads.corrected(cell)).find(|id| same(&grade.roads[*id])) else {
+                wrong.push(format!("{key} {name} ({x}, {z}): 길이 없음"));
+                continue;
+            };
+            let (r, g) = (&grade.roads[id], grade.profile(id));
+            let slope = (g.a - g.b).abs() / r.length();
+            println!("{key} {name} ({x}, {z}): 도로 {:.2} {:.2}, 꼭대기 {:.2}, 비탈 {:.1}%", g.a, g.b, g.roof, slope * 100.);
+            if g.blocked() || slope > 0.12 {
+                wrong.push(format!("{key} {name} ({x}, {z}): {g:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "끊긴 길 {wrong:#?}");
+}
 /// 건널목마다 차로가 선로 위에서 끊기지 않고, 닫힌 지 12초 뒤에는 열차 자리에 차가 없어야 한다.
 #[test]
 fn cars_wait_at_level_crossings_and_then_cross() {

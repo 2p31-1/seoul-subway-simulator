@@ -319,7 +319,7 @@ fn yard(section: &Section) {
         for s in [-1., 1.] {
             b.box_(Mat::STEEL, d, c + s * 0.29, f + 1.62, 0.03, 1.02, 0.52, 0x7f8a80);
             let key = if s == st.side { section.labels.pole } else { section.labels.far_pole };
-            b.face(key, d, c + s * 0.31, f + 1.62, 0.5, 1., s * HALF, WHITE, 0.);
+            b.face(key, d, c + s * (0.31 + b.print_gap(d)), f + 1.62, 0.5, 1., s * HALF, WHITE, 0.);
         }
     }
     house(b, st, lo, hi, c, wall, f, hall.as_deref());
@@ -559,7 +559,7 @@ fn guide(b: &Batch, st: &Platform, s: f64, d: f64, x: f64, y: f64, top: f64) {
     // The track lies to the left of somebody who looks ahead from the platform on the right.
     for j in [-1., 1.] {
         let key = print(s * b.course.layout_sign(d) * j < 0.);
-        b.face(key, d + j * 0.066, x, y, w, h, if j > 0. { PI } else { 0. }, WHITE, 0.);
+        b.face(key, d + j * (0.066 + b.print_gap(d)), x, y, w, h, if j > 0. { PI } else { 0. }, WHITE, 0.);
     }
 }
 

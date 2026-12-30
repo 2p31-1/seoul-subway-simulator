@@ -133,18 +133,9 @@ fn joins(c: &Course) -> Joins {
 pub(super) fn wire_joins(c: &Course) -> &[f64] {
     &c.memo.peek(|| joins(c)).0
 }
-fn run_in(c: &Course, d: f64) -> f64 {
-    let joins = c.memo.get(|| joins(c));
-    let points = &joins.0;
-    let (mut lo, mut hi) = (0, points.len());
-    while lo < hi {
-        let mid = (lo + hi) >> 1;
-        if points[mid] < d {
-            lo = mid + 1;
-        } else {
-            hi = mid;
-        }
-    }
+pub(super) fn run_in(c: &Course, d: f64) -> f64 {
+    let points = wire_joins(c);
+    let lo = points.partition_point(|p| *p < d);
     let after = points.get(lo).copied().unwrap_or(f64::INFINITY);
     let before = if lo > 0 { points[lo - 1] } else { f64::NEG_INFINITY };
     js::min_of([1., (after - d) / 12., (d - before) / 12.])
@@ -1353,7 +1344,7 @@ fn frame_kind(c: &Course, d: f64) -> parts::Frame {
     }
 }
 /// 역의 구내에서만 세 발 틀을 본 곳. 같은 역의 바깥은 모른다.
-fn three_legs(c: &Course, d: f64) -> bool {
+pub(super) fn three_legs(c: &Course, d: f64) -> bool {
     let st = c.nearest(d);
     match &*st.stop.code {
         // 역 바로 바깥은 위로 길이 지나 빔이 낮으므로, 그 너머까지 같다고 두었다(추정).
@@ -1764,16 +1755,23 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
             (left, right) = (off(left, -1.), off(right, 1.));
         }
         // 남영 북쪽의 건넘선과 그 옆에 배경으로 놓인 선로 위에도 서지 않는다. 열차 너비의 반과 받침의 반에 여유를 더한 거리다.
-        let bay = crate::seoul::map::l1::bay_roads(&c, d);
+        let mut bay = crate::seoul::map::l1::bay_roads(&c, d);
+        // 건넘선을 비킨 자리가 완행 상행 위일 수 있다. 측선을 피해 다시 옮길 때도 같은 높이의 선로를 함께 본다.
+        if !bay.is_empty() {
+            bay.extend(level_roads(&c, d));
+        }
+        let beside_bay = |x: f64| bay.iter().copied().find(|r| js::abs(r - x) < 2.2);
         for (x, side) in [(&mut left, -1.), (&mut right, 1.)] {
-            while let Some(road) = bay.iter().find(|r| js::abs(*r - *x) < 2.2) {
+            while let Some(road) = beside_bay(*x) {
                 *x = road + side * 2.41;
             }
         }
         // 서울역 구내의 배경 선로 위에도 서지 않는다. 비킬 자리가 없으면 그대로 둔다.
         let p = c.frame(d);
         if c.line.code.starts_with("K1") && (1450. ..2825.).contains(&p.z) && js::abs(p.x + 595.) < 60. {
-            let clear = |x: f64, side: f64| (0..60).map(|k| x + side * 0.25 * f64::from(k)).find(|x| !on_siding(&c, d, *x)).unwrap_or(x);
+            let clear = |x: f64, side: f64| {
+                (0..60).map(|k| x + side * 0.25 * f64::from(k)).find(|x| beside_bay(*x).is_none() && !on_siding(&c, d, *x)).unwrap_or(x)
+            };
             (left, right) = (clear(left, -1.), clear(right, 1.));
         }
         // Nor on the spurs of the yard at Wangsimni beyond the Bundang mains.

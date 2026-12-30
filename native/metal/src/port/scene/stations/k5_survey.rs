@@ -133,8 +133,8 @@ pub fn boarding(b: &Batch, st: &Platform, [d, x, h]: [f64; 3], ceiling: f64, s: 
     b.box_(Mat::RUBBER, d, x, h, WIDE + 0.07, high + 0.07, 0.13, 0x25282b);
     // The train is on the left of the near face where the platform is on the right.
     let to = if s * b.layout_sign(d) > 0. { -1. } else { 1. };
-    b.plate(print(to), d, x, h, WIDE, high, 0., 0.071, WHITE);
-    b.plate(print(-to), d, x, h, WIDE, high, PI, 0.071, WHITE);
+    b.plate(print(to), d, x, h, WIDE, high, 0., 0.071 + b.print_gap(d), WHITE);
+    b.plate(print(-to), d, x, h, WIDE, high, PI, 0.071 + b.print_gap(d), WHITE);
     let head = h + high / 2.;
     for off in [-0.8, 0.8] {
         b.box_(Mat::STEEL, d, x + off, (ceiling + head) / 2., 0.024, ceiling - head, 0.024, 0x2c2f32);

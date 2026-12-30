@@ -12,7 +12,7 @@ use super::way::{gap_at, proportions};
 use crate::course::{Course, Platform};
 use crate::geom::{Extrude, ExtrudeGeometry, Geometry, Shape};
 use crate::js::{self, PI};
-use crate::material::{Blending, Mat, Material, mat};
+use crate::material::{Blending, Mat, Material, WEB_LOOK, mat};
 use std::sync::{Arc, OnceLock};
 
 const SPRING: f64 = 2.35;
@@ -31,6 +31,21 @@ const SPILL: Mat = mat("goldline-spill");
 
 pub fn goldline_slab(c: &Course) -> bool {
     c.line.code == "Km"
+}
+/// 양촌에서 콘크리트 판이 끝나고 차량기지 쪽 자갈이 시작하는 자리와, 거기서 구래 쪽을 가리키는 부호. 승강장 끝을
+/// 조금 지난 데서 바뀌는 것은 사진 45545와 46774에서 보았고, 5 m는 추정이다.
+fn slab_end(c: &Course) -> Option<[f64; 2]> {
+    if WEB_LOOK || c.line.code != "Km" {
+        return None;
+    }
+    let st = c.stations.iter().find(|s| &*s.stop.code == "G100")?;
+    let way = js::sign(place(c, "G101")? - st.d);
+    Some([st.d - way * (st.half + 5.), way])
+}
+/// 양촌의 바깥에서 두 선로가 자갈 없이 콘크리트 판에 놓인 곳인가. 굴 어귀부터 승강장 끝까지 그렇다
+/// (사진 45541~45546, 46768, 46774).
+pub fn goldline_open_slab(c: &Course, d: f64) -> bool {
+    slab_end(c).is_some_and(|[end, way]| (d - end) * way > 0.)
 }
 /// Gurae has a longer box on the Yangchon side and another over its turnouts
 /// on the Masan side.
@@ -69,6 +84,7 @@ pub fn goldline_splits(c: &Course) -> Vec<f64> {
     let mut out = goldline_cuts(c);
     if c.line.code == "Km" {
         out.extend(crossovers(c).flatten());
+        out.extend(slab_end(c).map(|[end, _]| end));
     }
     out
 }

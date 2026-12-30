@@ -66,6 +66,122 @@ fn shows(ui: &Interface, act: Act) -> bool {
 }
 
 #[test]
+fn paused_train_map_keeps_the_departure_and_uses_one_selection_across_tabs() {
+    use crate::train_map::{Tab, data::{Call as Visit, Role, Train}};
+    let calls = vec![
+        Visit { stop: 0, dep: Some(43160.), ..Default::default() },
+        Visit { stop: 1, d: 1000., dep: Some(43220.), pass: true, ..Default::default() },
+        Visit { stop: 2, d: 2000., arr: Some(43280.), ..Default::default() },
+    ];
+    let player = Train { number: "T1".into(), kind: "급행".into(), role: Role::Player, dir: 1, next: Some(1), pos: Some([680., 0.]), d: 680., calls, ..Default::default() };
+    let other = Train { number: "T2".into(), role: Role::Ahead, pos: Some([1500., 0.]), d: 1500., ..player.clone() };
+    let data = Snapshot { routes: vec![0, 1], trains: vec![player, other], now: 43200., ..Default::default() };
+    for (w, h, touch, insets) in [
+        (320., 568., true, [20., 0., 0., 0.]), (568., 320., true, [0.; 4]),
+        (430., 932., true, [59., 0., 34., 0.]), (932., 430., true, [0., 59., 21., 59.]),
+        (744., 1133., true, [24., 0., 20., 0.]), (1440., 900., false, [0.; 4]),
+    ] {
+        let mut ui = interface();
+        ui.resize(Window { width: w, height: h, scale: 2. }, touch, insets);
+        ui.trip();
+        let before = (ui.pick(), ui.map_look());
+        ui.train_map(data.clone());
+        frame(&mut ui);
+        assert_eq!(ui.sheet_name(), "열차 위치");
+        let action = Act::Traffic;
+        let tab = |t| action(Traffic::Tab(t));
+        for act in [Act::CloseSheet, tab(Tab::Map), tab(Tab::Plan), tab(Tab::Graph), action(Traffic::Language)] {
+            let [x, y, width, height] = ui.tree.nodes[ui.place(act).unwrap()].area();
+            assert!(x >= insets[3] && x + width <= w - insets[1] + 0.5, "{w}×{h} {act:?} {x} {width}");
+            assert!(y >= insets[0] && y + height <= h - insets[2] + 0.5, "{w}×{h} {act:?} {y} {height}");
+            assert!(height >= 43.5 && width >= 43.5);
+        }
+        let (x, y) = middle(&ui, action(Traffic::Canvas));
+        assert!(ui.event(Event::Wheel { x, y, dx: 0., dy: -12. }));
+        frame(&mut ui);
+        click(&mut ui, action(Traffic::List));
+        click(&mut ui, action(Traffic::Select(1)));
+        let contains = |ui: &Interface, s: &str| ui.all_elements().iter().any(|e| e.label.contains(s));
+        assert!(contains(&ui, "T2") && contains(&ui, "▷ 통과"));
+        click(&mut ui, action(Traffic::Branch));
+        assert!(shows(&ui, action(Traffic::Route(1))));
+        ui.event(Event::Key(Key::Escape));
+        frame(&mut ui);
+        assert!(contains(&ui, "T2") && contains(&ui, "▷ 통과"));
+        click(&mut ui, action(Traffic::Branch));
+        click(&mut ui, action(Traffic::Route(1)));
+        assert!(contains(&ui, "비교할 운행 계획이 없습니다"));
+        click(&mut ui, action(Traffic::Kinds));
+        assert!(contains(&ui, "T2") && contains(&ui, "▷ 통과"));
+        click(&mut ui, action(Traffic::Stops));
+        assert!(!contains(&ui, "▷ 통과"));
+        click(&mut ui, action(Traffic::Language));
+        click(&mut ui, tab(Tab::Graph));
+        assert!(contains(&ui, "T2") && contains(&ui, "Train graph"));
+        click(&mut ui, action(Traffic::Day));
+        click(&mut ui, action(Traffic::Mine));
+        assert!(contains(&ui, "T1"));
+        ui.event(Event::Key(Key::Escape));
+        assert!(!ui.takes_keys());
+        assert_eq!(ui.ring, Some(Act::TrainMap));
+        assert_eq!((ui.pick(), ui.map_look()), before);
+        assert!(ui.booking.is_none());
+        assert!(!ui.requests.iter().any(|r| matches!(r, Request::Depart { .. } | Request::Return | Request::Tap(Act::Resume))));
+    }
+}
+
+#[test]
+fn train_map_long_heading_leaves_space_for_the_plan_in_both_languages() {
+    use crate::train_map::{Tab, data::{Call as Visit, Role, Train}};
+    let long_name = "인천공항2터미널";
+    for (width, height, safe) in [(320., 568., [20., 0., 0., 0.]), (568., 320., [0.; 4])] {
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 2. }, true, safe);
+        ui.trip();
+        let t = Train {
+            role: Role::Player, number: "K123456".into(), kind: "특급".into(), dest: long_name.into(),
+            calls: vec![Visit { stop: 1, arr: Some(86_540.), dep: Some(86_570.), ..Default::default() }],
+            ..Default::default()
+        };
+        ui.train_map(Snapshot {
+            routes: vec![0, 1], trains: vec![t], now: 86_420., timetable_missing: true,
+            partial_history: true, ..Default::default()
+        });
+        frame(&mut ui);
+        assert!(ui.elements().iter().any(|e| e.kind == "image" && e.label.contains("열차 위치 지도")));
+        click(&mut ui, Act::Traffic(Traffic::Tab(Tab::Plan)));
+        for en in [false, true] {
+            if en { click(&mut ui, Act::Traffic(Traffic::Language)); }
+            let all = ui.elements();
+            let find = |s: &str| all.iter().find(|e| e.label.contains(s)).unwrap_or_else(|| panic!("{s} {all:#?}")).rect;
+            let [_, top, _, h] = find("K123456");
+            let [_, note, _, n] = find(if en { "Only part" } else { "주행 기록은 일부" });
+            let [_, list, _, space] = ui.tree.nodes[ui.place(Act::Traffic(Traffic::Rows)).unwrap()].area();
+            assert!(top + h <= note + 0.5 && note + n <= list + 0.5, "{width} {en}");
+            assert!(space > 44. && list + space <= height + 0.5, "{width} {en} {list} {space}");
+            assert!(all.iter().any(|e| e.label.contains(if en { "Line timetable" } else { "전체 시간표" })));
+        }
+    }
+}
+
+#[test]
+fn train_map_graph_selection_opens_the_plan_for_the_tapped_train() {
+    use crate::train_map::{Tab, data::{Call as Visit, Role, Train}};
+    let mut ui = interface();
+    ui.trip();
+    // A dwell at half the route distance crosses the centre of the chart.
+    let calls = vec![Visit { stop: 2, d: 2000., arr: Some(42_600.), dep: Some(43_800.), ..Default::default() }];
+    let player = Train { role: Role::Player, number: "T1".into(), ..Default::default() };
+    let service = Train { number: "T2".into(), dir: 1, calls, ..Default::default() };
+    ui.train_map(Snapshot { routes: vec![0], trains: vec![player, service], now: 43_200., ..Default::default() });
+    frame(&mut ui);
+    click(&mut ui, Act::Traffic(Traffic::Tab(Tab::Graph)));
+    click(&mut ui, Act::Traffic(Traffic::Canvas));
+    assert!(shows(&ui, Act::Traffic(Traffic::Stops)));
+    assert!(ui.all_elements().iter().any(|e| e.label.contains("T2")));
+}
+
+#[test]
 fn a_trip_is_chosen_and_started() {
     let mut ui = interface();
     let (x, y) = middle(&ui, Act::Group(0));
@@ -1522,6 +1638,39 @@ fn a_way_to_enlarge_pictures_is_closed_where_it_is_missing() {
     }
 }
 
+#[test]
+fn nearby_detail_switches_are_independent_even_at_low_quality() {
+    for (width, height, touch, quality) in [(320., 568., true, "low"), (667., 375., true, "auto"), (1200., 800., false, "high")] {
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 2. }, touch, [0.; 4]);
+        ui.prefs.quality = quality.into();
+        ui.settings();
+        frame(&mut ui);
+        for (t, label) in [(Toggle::Ballast3d, "자갈 입체"), (Toggle::DetailedTrains, "주변 열차 자세히")] {
+            let act = Act::Toggle(t);
+            ui.bring_control(act, 0);
+            frame(&mut ui);
+            let element = |ui: &Interface| ui.elements().into_iter().find(|e| e.id == act.id()).unwrap();
+            let before = element(&ui);
+            assert_eq!((before.kind, before.label.as_str()), ("toggle", label));
+            assert!(!before.disabled && !before.hidden);
+            assert!(act.tip(false).is_some());
+            let mut expected = ui.prefs.clone();
+            expected.toggle(t, true);
+            ui.requests.clear();
+            if touch {
+                assert!(ui.activate(act.id()));
+                frame(&mut ui);
+            } else {
+                click(&mut ui, act);
+            }
+            assert!(matches!(ui.requests[..], [Request::Prefs]));
+            assert_eq!(ui.prefs, expected);
+            assert_eq!(element(&ui).on, !before.on);
+        }
+    }
+}
+
 /// Where the system or the GPU has no way to make them, the switch does nothing.
 #[test]
 fn pictures_between_are_closed_where_they_are_missing() {
@@ -1883,19 +2032,8 @@ fn long_names_leave_the_figures_of_the_pause() {
     }
 }
 
-/// Pictures of the lever over a plain scene: LEVER_OUTPUT=<folder>. The name
-/// tells the window, the size and the place in percent, and the hand.
-#[test]
-#[ignore = "그림"]
-fn pictures_of_the_lever() {
-    use crate::touch::trip::{Journey, Mode, Phase as Stage, Scene, Timing, Trip, View as Seen};
-    let folder = PathBuf::from(std::env::var_os("LEVER_OUTPUT").expect("LEVER_OUTPUT"));
-    let all: serde_json::Value = serde_json::from_str(include_str!("../../touch/gestures.json")).unwrap();
-    let journey: Journey = serde_json::from_value(all["journey"].clone()).unwrap();
-    let mut trip: Trip = serde_json::from_value(all["trip"].clone()).unwrap();
-    let mut scene: Scene = serde_json::from_value(all["show"].clone()).unwrap();
-    (trip.phase, trip.notch, scene.view) = (Stage::Driving, -5, Seen::Cab);
-    let save = |ui: &mut Interface, view: Option<&View>, name: String| {
+fn plain_scene(folder: PathBuf) -> impl Fn(&mut Interface, Option<&View>, String) {
+    move |ui: &mut Interface, view: Option<&View>, name: String| {
         let (w, h) = (ui.surface.width, ui.surface.height);
         // The whole picture anew, as the host puts it together.
         ui.painter.reset();
@@ -1920,7 +2058,21 @@ fn pictures_of_the_lever() {
         let mut png = png::Encoder::new(file, w as u32, h as u32);
         png.set_color(png::ColorType::Rgb);
         png.write_header().unwrap().write_image_data(&rgb).unwrap();
-    };
+    }
+}
+
+/// Pictures of the lever over a plain scene: LEVER_OUTPUT=<folder>. The name
+/// tells the window, the size and the place in percent, and the hand.
+#[test]
+#[ignore = "그림"]
+fn pictures_of_the_lever() {
+    use crate::touch::trip::{Journey, Mode, Phase as Stage, Scene, Timing, Trip, View as Seen};
+    let save = plain_scene(PathBuf::from(std::env::var_os("LEVER_OUTPUT").expect("LEVER_OUTPUT")));
+    let all: serde_json::Value = serde_json::from_str(include_str!("../../touch/gestures.json")).unwrap();
+    let journey: Journey = serde_json::from_value(all["journey"].clone()).unwrap();
+    let mut trip: Trip = serde_json::from_value(all["trip"].clone()).unwrap();
+    let mut scene: Scene = serde_json::from_value(all["show"].clone()).unwrap();
+    (trip.phase, trip.notch, scene.view) = (Stage::Driving, -5, Seen::Cab);
     for (width, height, insets) in [(393., 852., [59., 0., 34., 0.]), (852., 393., [0., 59., 21., 59.]), (320., 568., [20., 0., 0., 0.]), (667., 375., [0.; 4])] {
         for (size, place, lefty) in [(80., 0., false), (100., 0., false), (140., 0., false), (220., 0., false), (140., 1., false), (220., 0., true)] {
             let mut ui = interface();
@@ -2057,4 +2209,71 @@ fn line_three() -> Vec<Place> {
         _ => stations::By::Same,
     };
     names.into_iter().enumerate().map(|(index, name)| Place { index, name: name.into(), code: format!("{}", 309 + index), here: index == 6, by: by(index) }).collect()
+}
+
+/// The radio rang over the last row of the menu at Oksu. Check the very
+/// first layout on opening, rotating each way and closing, for either hand.
+#[test]
+fn the_menu_leaves_the_radio_and_the_lever_clear() {
+    use crate::touch::{Part as Key, Sheet as Panel, trip::{Mode, Phase as Stage, Radio, View as Seen}};
+    let all: serde_json::Value = serde_json::from_str(include_str!("../../touch/gestures.json")).unwrap();
+    let journey: Journey = serde_json::from_value(all["journey"].clone()).unwrap();
+    let mut trip: Trip = serde_json::from_value(all["trip"].clone()).unwrap();
+    let mut scene: Scene = serde_json::from_value(all["show"].clone()).unwrap();
+    let call = "옥수역 무선 감도 점검입니다. 감도 어떻습니까? 이상.";
+    trip.radio = Some(Radio { text: call.into(), driver: false, since: 0., open: true, count: 1, score: None });
+    (trip.mode, trip.phase, scene.view) = (Mode::Drive, Stage::Driving, Seen::Cab);
+    let picture = std::env::var_os("LEVER_OUTPUT").filter(|p| !p.is_empty()).map(|p| plain_scene(PathBuf::from(p)));
+    let toggle = Key::Toggle(Panel::Menu);
+    for (width, height, insets) in [(402., 874., [62., 0., 34., 0.]), (320., 568., [20., 0., 0., 0.])] {
+        for lefty in [false, true] {
+            let mut ui = interface();
+            ui.prefs.radio_captions = true;
+            (ui.prefs.lefty, scene.lefty) = (lefty, lefty);
+            (scene.fullscreen, scene.turns) = (true, lefty);
+            let view = View { journey: &journey, trip: &trip, scene: &scene, layer: None };
+            let portrait = Window { width, height, scale: 2. };
+            ui.resize(portrait, true, insets);
+            ui.trip();
+            let frame = |ui: &mut Interface, open: bool| {
+                ui.frame(ui.now + 16., 43200., Some(&view));
+                let hud = ui.fingers().unwrap();
+                assert_eq!(hud.sheet(), open.then_some(Panel::Menu));
+                let text = |n: &&crate::core::layout::Node<Act>| matches!(&n.content, Content::Text(items) if items.iter().flat_map(|i| &i.chars).collect::<String>().contains(call));
+                let [x, y, w, h] = ui.tree.nodes.iter().rfind(text).expect("관제 자막").area();
+                let tag = format!("{:?} left={lefty} open={open}: {x} {y} {w} {h}", (ui.window.width, ui.window.height));
+                assert!(w > 0. && h > 0. && x >= 0. && y >= 0. && x + w <= ui.window.width && y + h <= ui.window.height, "{tag}");
+                for s in hud.spots().iter().filter(|s| s.sheet || matches!(s.part, Key::Lever | Key::Answer | Key::Handle(_))) {
+                    let a = s.area;
+                    assert!(x + w <= a.x || x >= a.right() || y + h <= a.y || y >= a.bottom(), "{tag} {:?}", s.part);
+                }
+                let can_tap = |part| {
+                    let a = hud.spots().iter().find(|s| s.part == part && s.enabled).unwrap_or_else(|| panic!("{tag} {part:?}")).area;
+                    assert_eq!(hud.at(a.x + a.w / 2., a.y + a.h / 2.).map(|s| s.part), Some(part), "{tag}");
+                };
+                can_tap(Key::Answer);
+                can_tap(toggle);
+                can_tap(Key::Handle(touch::Press::Brake));
+                if open {
+                    for part in [Key::Settings, Key::Help, Key::Fullscreen, Key::HideInstruments] {
+                        can_tap(part);
+                    }
+                }
+                y
+            };
+            ui.frame(ui.now + 16., 43200., Some(&view));
+            let closed = frame(&mut ui, false);
+            ui.small.as_mut().unwrap().hud.tap(toggle, ui.now);
+            assert!(frame(&mut ui, true) > closed);
+            if let Some(save) = &picture {
+                save(&mut ui, Some(&view), format!("menu-61-{width}x{height}-{}", if lefty { "left" } else { "right" }));
+            }
+            ui.resize(Window { width: height, height: width, scale: 2. }, true, [0., insets[0], 0., insets[0]]);
+            frame(&mut ui, true);
+            ui.resize(portrait, true, insets);
+            assert!(frame(&mut ui, true) > closed);
+            ui.small.as_mut().unwrap().hud.tap(toggle, ui.now);
+            assert_eq!(frame(&mut ui, false), closed);
+        }
+    }
 }

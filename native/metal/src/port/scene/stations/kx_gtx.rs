@@ -192,7 +192,7 @@ pub fn refuge(b: &Batch, id: &str, [d, x, f, roof]: [f64; 4], s: f64) {
             }
             arrow(p, at(1080.), 90., 60., if right { PI / 2. } else { -PI / 2. }, "#ffffff");
         });
-        b.face(key, d + o * 0.049, x, y, 1.82, 0.273, yaw, WHITE, 0.);
+        b.face(key, d + o * (0.049 + b.print_gap(d)), x, y, 1.82, 0.273, yaw, WHITE, 0.);
     }
     for o in [-0.7, 0.7] {
         b.box_(Mat::RUBBER, d, x + o, (roof + y + 0.15) / 2., 0.03, roof - y - 0.1, 0.03, 0x26282b);

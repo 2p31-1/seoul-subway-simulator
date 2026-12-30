@@ -1,5 +1,6 @@
 //! `src/scene/stations/under-station.ts`.
 use super::banghak_doors::banghak_doors;
+use super::ganeung_front::{self, ganeung_front};
 use super::gyeongin_halls::middle;
 use super::mangwolsa_front::mangwolsa_front;
 use super::street_face::StreetFace;
@@ -92,6 +93,8 @@ fn front_of(code: &str) -> Option<Front> {
             ..front([-104., 104.], 1., 0., 60., 8., [0xc9c7c1, 0xa9a39b, 0x5c93b4, 0x9ea3a4], Slab)
         },
         // Ganeung (#20629, #31609, #34334): pale panels on thick round piers.
+        // 1번 출구(남쪽으로 6 m)의 북쪽에도 기둥 줄이 이어진다(#31609). 북쪽 끝까지 이어진다는 것은 추정이다. 모양은 ganeung_front.rs에 있다.
+        "109" if !WEB_LOOK => front([-104., 102.], 1., -31., 146., 5., [0xd2d0c7, 0x37726c, 0x3f7d78, 0x5d7580], Piers),
         "109" => front([-104., 102.], 1., 0., 84., 6., [0xd2d0c7, 0x37726c, 0x3f7d78, 0x5d7580], Piers),
         // Mangwolsa (#24937, #2182): orange panels which rise in a quarter arc.
         // They face west at the Seoul end, see `mangwolsa_front`.
@@ -156,13 +159,29 @@ pub fn under_station(b: &Batch, st: &Platform, aprons: &[Apron], pillar: Mat, na
     let at = st.d + c.dir * v.at;
     let half = v.width / 2.;
     let face = v.side * flip;
+    // 가능의 벽과 정면은 승강장 옆에 따로 선 교외선 고가와 지도의 길 사이에 선다. 그쪽에서는 벽의 자리를 본선의 가운데에서 바로 잰다.
+    let ganeung = code == "109" && !WEB_LOOK;
+    let (l, r) = match ganeung {
+        true if face < 0. => (0., r),
+        true => (l, 0.),
+        false => (l, r),
+    };
+    let side_axis = |d: f64, s: f64| if ganeung && s == face { axis(d) + s * ganeung_front::wall(c.dir * (d - st.d)) } else { axis(d) };
+    let whole = [a, z];
     for s in [-1., 1.] {
+        let axis = |d: f64| side_axis(d, s);
+        // 가능의 정면 뒤는 고가 밑의 기둥 칸이라 벽이 없다.
+        let [from, to] = match ganeung && s == face {
+            true if c.dir > 0. => [at + half, z],
+            true => [a, at - half],
+            false => whole,
+        };
         let x = if s < 0. { l } else { r } + s * 0.22;
         let open = |d: f64, w: f64| s == face && js::abs(d - at) < half + w;
         let along = || Sweep { shift: Some(&axis), ..Default::default() };
-        b.sweep_with(FRONT_PANEL, a, z, &[P(x - s * 0.3, head), P(x, head), P(x, foot)], v.lower, 2.4, 8., along());
+        b.sweep_with(FRONT_PANEL, from, to, &[P(x - s * 0.3, head), P(x, head), P(x, foot)], v.lower, 2.4, 8., along());
         let coping = [P(x - s * 0.05, head - 0.55), P(x + s * 0.16, head - 0.55), P(x + s * 0.16, head), P(x - s * 0.05, head)];
-        b.sweep_with(Mat::CEMENT, a, z, &coping, 0xb3b1aa, 2.4, 8., along());
+        b.sweep_with(Mat::CEMENT, from, to, &coping, 0xb3b1aa, 2.4, 8., along());
         for i in js::through(0., bays, 1.) {
             let d = a + i * pitch;
             if open(d, 0.) {
@@ -182,9 +201,8 @@ pub fn under_station(b: &Batch, st: &Platform, aprons: &[Apron], pillar: Mat, na
     }
     // Cross walls close both ends below the deck.
     for (d, o) in [(a, -1.), (z, 1.)] {
-        let m = axis(d);
-        let p = |x: f64, y: f64| b.coord(d + o * 0.02, m + x, y);
-        for [t, u] in [[l - 0.22, r + 0.22], [r + 0.22, l - 0.22]] {
+        let p = |s: f64, y: f64| b.coord(d + o * 0.02, side_axis(d, s) + if s < 0. { l - 0.22 } else { r + 0.22 }, y);
+        for [t, u] in [[-1., 1.], [1., -1.]] {
             b.quad(FRONT_PANEL, p(t, foot), p(u, foot), p(u, -0.9), p(t, -0.9), v.lower, 2.4);
         }
     }
@@ -197,6 +215,11 @@ pub fn under_station(b: &Batch, st: &Platform, aprons: &[Apron], pillar: Mat, na
     }
     // The front stands clear of the platform edge.
     let s = face;
+    if ganeung {
+        let axis = |d: f64| side_axis(d, s);
+        let front = StreetFace::new(b, st.d, 0., s, &axis);
+        return ganeung_front(&front, &axis, s, [v.at - half, v.at + half], pillar);
+    }
     let edge = if s < 0. { l } else { r } + s * 0.24;
     if code == "112" && !WEB_LOOK {
         let front = StreetFace::new(b, at, edge, s, &axis);

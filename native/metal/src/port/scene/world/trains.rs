@@ -14,13 +14,14 @@ use crate::scene::intercity::{IntercityKind, IntercityTraffic, TrainId, intercit
 use crate::scene::passengers::Carriage;
 use crate::scene::passengers::others::{Sight, Strangers};
 use crate::scene::road_rail::{Cars, car};
-use crate::scene::traffic::{CarPose, Shown, Traffic};
+use crate::scene::traffic::{CarPose, FreeDay, Shown, Traffic};
 use crate::scene::train_contact::{Bounds, Coach, Contact, Formation, Player, train_contact};
 use crate::seoul::calendar::service_clock;
 use crate::seoul::drive_state::DriveState;
-use crate::seoul::service::{Call, Service};
+use crate::seoul::intercity_schedule::position_on_day;
+use crate::seoul::service::Service;
 use crate::train::index::{Train, make_train, train_spec};
-use crate::train::express::{Detail, Level, guide, make_detail};
+use crate::train::express::{Detail, Level, guide, make_detail, pickup, signs};
 use crate::train::seated_load::seat_density;
 use crate::train::intercity::{self, make_intercity};
 use crate::train::printing::{RunLabels, StopLabel};
@@ -31,6 +32,30 @@ pub(super) fn matrix(position: [f64; 3], rotation: [f64; 3]) -> Matrix4 {
     let ([x, y, z], [a, b, c]) = (position, rotation);
     let turn = *Quaternion::default().set_from_euler(Euler::ordered(a, b, c, Order::YXZ));
     *Matrix4::new().compose(v3(x, y, z), turn, v3(1., 1., 1.))
+}
+
+/// 배치·접촉과 무관하게, 현재 화면의 눈에서 보이는 각 차량의 끝까지 잰다.
+#[derive(Clone, Copy)]
+struct TrainView {
+    eye: Vector3,
+    detailed: bool,
+}
+impl TrainView {
+    fn distance(self, [x, y, z]: [f64; 3], length: f64) -> f64 {
+        v3(x, y + 1.8, z).distance_to(self.eye) - length / 2.
+    }
+    /// 중경에는 움직이는 문과 행선판이 있다. 꺼진 동안과 근경을 준비하는 동안에도 그대로 보인다.
+    fn level(self, position: [f64; 3], length: f64, current: Level, full: bool) -> Level {
+        if self.detailed && full { Level::other(self.distance(position, length), current) } else { Level::Middle }
+    }
+    /// 첫 화면처럼 미리 만들 시간이 없었을 때는 기본 차체를 그대로 둔다.
+    fn available(self, position: [f64; 3], length: f64, current: Level, ready: Option<bool>) -> Level {
+        ready.map_or(Level::Far, |full| self.level(position, length, current, full))
+    }
+}
+
+fn needs_detail(ready: Option<bool>, full: bool, pending: bool) -> bool {
+    !pending && ready.is_none_or(|built| full && !built)
 }
 
 /// A background train whose cars are all in the scene, mostly hidden.
@@ -74,7 +99,7 @@ impl Consist {
         }
         Self { train, cars, turns, people: None }
     }
-    fn update(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, shown: &Shown, elapsed: f64) {
+    fn update(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, shown: &Shown, elapsed: f64, view: TrainView) {
         for i in 0..self.cars.len() {
             let pose = shown.cars.iter().find(|p| p.car == i);
             let car = &mut self.cars[i];
@@ -82,10 +107,13 @@ impl Consist {
                 car.visible = pose.is_some();
                 self.train.set_car_visible(sink, i, car.visible);
             }
-            if let Some(CarPose { position, rotation, .. }) = pose {
+            if let Some(CarPose { position, rotation, wire, .. }) = pose {
+                let distance = view.distance(*position, self.train.spec.length);
+                self.train.set_other_detail(sink, i, distance, view.detailed);
                 car.anchor = matrix(*position, *rotation);
                 car.body = *Matrix4::new().multiply_matrices(car.anchor, self.turns[i]);
                 self.train.place(sink, i, car.anchor);
+                self.train.touch(sink, i, *wire);
             }
         }
         // It may run on while none of its cars is in range.
@@ -117,26 +145,34 @@ impl Consist {
 
 struct Guest {
     id: ModelId,
+    high: bool,
     cars: Vec<Coach>,
     /// The two closer levels, added when the train first comes near.
     detail: Option<ModelId>,
+    /// 근경도 들어 있는 주형인지. 간편형에서 바꿀 때 문과 차체 단계가 같아도 새로 표시한다.
+    full: bool,
     /// What the displays of the saloon say.
     screen: Option<guide::Live>,
+    /// 문 옆 표시기의 번호와 행선.
+    sign: Option<signs::Live>,
     levels: Vec<Level>,
     doors: [f64; 2],
 }
 /// Everything ready to be shown of one kind of intercity train.
 struct Stand {
     model: Model,
+    /// 별도 원경은 고속선을 함께 쓰는 두 계통에서만 보관한다.
+    high: Option<Model>,
     shells: Arc<[Shell]>,
-    /// The two closer levels of one set are 25 to 60 MB, so they are made when a train of the
-    /// kind turns up, half a kilometre away, and go some time after the last one has.
-    detail: Option<Detail>,
+    /// 차종마다 약 25~60 MB. 현재 보이는 편성 외에는 한 차종만 미리 준비한다.
+    detail: Option<(bool, Detail)>,
     /// When one was last about.
     seen: f64,
 }
 /// Seconds for which the closer levels outlast the trains that show them.
 const LINGER: f64 = 15.;
+/// 차체가 가시권에 들기 전의 선행 준비 한계. 실제 열차 표시 범위는 바꾸지 않는다.
+const PREFETCH: f64 = 1800.;
 pub(in crate::scene) struct Shell {
     pub turn: Matrix4,
     pub bounds: Option<Bounds>,
@@ -160,13 +196,10 @@ enum Stock {
     /// On a road of `Across`.
     Across(usize),
     Intercity(IntercityKind),
-    /// The closer levels of one.
-    Closer(IntercityKind),
 }
 enum Made {
     Train(Box<Train>),
     Intercity(Box<Stand>),
-    Closer(Box<Detail>),
 }
 pub struct OtherTrains {
     pub traffic: Traffic,
@@ -182,10 +215,14 @@ pub struct OtherTrains {
     /// The trains of both lines at Gimpo Airport on the roads that are not the player's.
     pub across: Option<Across>,
     beyond: HashMap<usize, Consist>,
+    across_ids: HashMap<usize, String>,
     guests: HashMap<TrainId, Guest>,
     /// One set of each kind that can turn up, and its bodies.
     stock: HashMap<IntercityKind, Stand>,
     works: Builder<Stock, Option<Labels>, Made>,
+    /// 기본 차체가 기다리는 대기열에 근경 작업을 넣지 않는다. 간선이 있는 노선마다 한 작업자만 둔다.
+    closer: Option<Builder<(IntercityKind, bool), (), Detail>>,
+    prefetched: Option<i64>,
 }
 impl OtherTrains {
     /// The train from the other direction. May run on any thread.
@@ -200,24 +237,39 @@ impl OtherTrains {
         kit: &Arc<Surfaces>,
         sink: &mut dyn SceneSink,
         [start, elapsed]: [f64; 2],
-        timetable: Option<[Vec<Vec<Call>>; 2]>,
+        timetable: Option<[FreeDay; 2]>,
     ) -> Self {
         let shared = kit.clone();
+        let shared_fast_line = crate::train::collector::variable(&c.line.code);
         let mut works = Builder::new(1, move |key, order: Option<Labels>| match key {
             Stock::Passing | Stock::Same(_) | Stock::Across(_) => Made::Train(Box::new(assemble(&shared, order.expect("the labels of the train")))),
             Stock::Intercity(kind) => {
-                let (model, lengths) = make_intercity(&shared, stock(kind));
+                let kind = stock(kind);
+                let (mut model, lengths) = make_intercity(&shared, kind);
+                // 이음·청룡은 정지 자세의 습판이 기존선 높이와도 조금 달라 함께 맞춘다.
+                if matches!(kind, intercity::IntercityKind::Eum | intercity::IntercityKind::Cheongryong) {
+                    model = pickup::far(&model, kind, pickup::NORMAL).expect("an EMU with a collector");
+                }
+                let high = if shared_fast_line {
+                    pickup::far(&model, kind, crate::scene::gwangmyeong_yard::WIRE)
+                } else {
+                    None
+                };
                 let shells = shells(&model, &lengths);
                 shared.draw_maps(&model);
-                Made::Intercity(Box::new(Stand { model, shells, detail: None, seen: 0. }))
-            }
-            Stock::Closer(kind) => {
-                let detail = make_detail(&shared, stock(kind)).expect("closer levels of every kind");
-                shared.draw_maps(&detail.model);
-                Made::Closer(Box::new(detail))
+                Made::Intercity(Box::new(Stand { model, high, shells, detail: None, seen: 0. }))
             }
         });
         let intercity = IntercityTraffic::new(c);
+        let closer = intercity.as_ref().map(|_| {
+            let shared = kit.clone();
+            Builder::new(1, move |(kind, full), ()| {
+                let detail = make_detail(&shared, stock(kind)).expect("closer levels of every kind").for_traffic();
+                let detail = if full { detail } else { detail.middle_only() };
+                shared.draw_maps(&detail.model);
+                detail
+            })
+        });
         if let Some(list) = &intercity {
             list.kinds().for_each(|kind| works.request(Stock::Intercity(kind), 1, None));
         }
@@ -232,9 +284,12 @@ impl OtherTrains {
             lap: 0,
             across: None,
             beyond: HashMap::new(),
+            across_ids: HashMap::new(),
             guests: HashMap::new(),
             stock: HashMap::new(),
             works,
+            closer,
+            prefetched: None,
         }
     }
     /// The train that overtakes at `station`, if one does. The web makes it
@@ -255,7 +310,6 @@ impl OtherTrains {
             (Stock::Same(id), Made::Train(train)) => drop(self.same.insert(id, Consist::new(*train, sink))),
             (Stock::Across(i), Made::Train(train)) => drop(self.beyond.insert(i, Consist::new(*train, sink))),
             (Stock::Intercity(kind), Made::Intercity(stand)) => drop(self.stock.insert(kind, *stand)),
-            (Stock::Closer(kind), Made::Closer(detail)) => self.stock.get_mut(&kind).expect("the kind itself comes first").detail = Some(*detail),
             _ => unreachable!("stock of another kind"),
         }
     }
@@ -275,17 +329,24 @@ impl OtherTrains {
         sim: &DriveState,
         signals: Option<&Signals>,
         eye: Vector3,
+        detailed: bool,
     ) {
         let (c, elapsed) = (sim.course, sim.elapsed);
+        let view = TrainView { eye, detailed };
         while let Some(made) = self.works.poll() {
             self.receive(made, sink);
+        }
+        for made in self.works.take_discarded() {
+            if let Made::Train(mut train) = made {
+                train.dispose(kit, sink);
+            }
         }
         // A free run keeps to the environment clock.
         let clock = sim.service().is_none().then(|| sim.environment_start / 1000. + elapsed);
         self.traffic.update(c, sim.service(), sim.position, elapsed, clock, signals);
-        self.follow(c, sim.service(), kit, sink, elapsed);
-        self.meet(sim, clock, kit, sink, eye);
-        self.other.update(kit, sink, &self.traffic.other, elapsed);
+        self.follow(c, sim.service(), kit, sink, elapsed, view);
+        self.meet(sim, clock, kit, sink, view);
+        self.other.update(kit, sink, &self.traffic.other, elapsed, view);
         if self.passing.is_none() && signals.is_none() {
             let needed = self.traffic.passing.updated;
             // Under way to a station where one is due, or already there.
@@ -297,45 +358,77 @@ impl OtherTrains {
             }
         }
         if let Some(passing) = &mut self.passing {
-            passing.update(kit, sink, &self.traffic.passing, elapsed);
+            passing.update(kit, sink, &self.traffic.passing, elapsed, view);
         }
         let Some(intercity) = &mut self.intercity else { return };
         let opposing: Vec<[f64; 2]> = self.traffic.other.cars.iter().map(|p| [p.position[0], p.position[2]]).collect();
         intercity.update(sim, &opposing, signals);
-        let kinds: Vec<IntercityKind> = intercity.trains().iter().map(|t| t.kind).collect();
-        for kind in kinds {
+        let mut kinds = Vec::new();
+        // 문이 열린 열차를 먼저 준비한다. 같은 차종의 여러 편성은 한 주형을 쓴다.
+        for open in [true, false] {
+            for t in intercity.trains().iter().filter(|t| t.doors.iter().any(|d| *d > 0.) == open) {
+                if !kinds.iter().any(|&(kind, _)| kind == t.kind) {
+                    kinds.push((t.kind, u8::from(!open)));
+                }
+            }
+        }
+        self.poll_detail();
+        for &(kind, rank) in &kinds {
             while !self.stock.contains_key(&kind) && let Some(made) = self.works.wait() {
                 self.receive(made, sink);
             }
-            let stand = self.stock.get_mut(&kind).expect("a set of every kind");
-            stand.seen = elapsed;
-            if stand.detail.is_none() {
-                self.works.request(Stock::Closer(kind), 0, None);
+            self.order_detail(kind, detailed, elapsed, rank);
+        }
+        // 가시권을 벗어난 차종은 가장 최근 것 하나만, 최대 LINGER초 보관한다.
+        let spare = self.stock.iter()
+            .filter(|(k, s)| s.detail.is_some() && (elapsed - s.seen).abs() <= LINGER && !kinds.iter().any(|(kind, _)| kind == *k))
+            .max_by(|a, b| a.1.seen.total_cmp(&b.1.seen))
+            .map(|(&k, _)| k);
+        for (&kind, stand) in &mut self.stock {
+            if spare != Some(kind) && !kinds.iter().any(|&(k, _)| k == kind) {
+                stand.detail = None;
             }
         }
-        for stand in self.stock.values_mut().filter(|s| (elapsed - s.seen).abs() > LINGER) {
-            stand.detail = None;
-        }
-        self.close_up(sink, eye);
-        let trains = self.intercity.as_ref().map_or(&[][..], |list| list.trains());
+        self.prepare_next(sim, signals, detailed, &kinds);
+        let Some(list) = &self.intercity else { return };
+        let trains = list.trains();
+        // 수서 쪽은 합류한 뒤에만, 광명 쪽은 구내에서만 배경 고속열차가 보인다.
+        // 같은 열번이 기존선에서 사라진 뒤 광명에서 다시 나타나도 그 구간의 원경을 고른다.
+        let high = |id| match c.line.code.as_str() {
+            "KoS" => true,
+            "K1G" => list.run(id).is_some_and(|(path, d)| path.via_gm && c.nearest(d).stop.code == "P144-1"),
+            _ => false,
+        };
         self.guests.retain(|id, guest| {
-            let stays = trains.iter().any(|t| t.id == *id);
+            let stays = trains.iter().any(|t| t.id == *id) && guest.high == high(*id);
             if !stays {
                 sink.remove(guest.id);
                 guest.detail.into_iter().for_each(|id| sink.remove(id));
                 guest.screen.take().into_iter().for_each(|s| s.remove(kit));
+                guest.sign.take().into_iter().for_each(|s| s.remove(kit));
             }
             stays
         });
         for t in trains {
-            let Stand { model, shells, detail, .. } = &self.stock[&t.kind];
+            let Stand { model, high: fast, shells, detail, .. } = &self.stock[&t.kind];
+            let high = high(t.id);
             let guest = self.guests.entry(t.id).or_insert_with(|| {
                 let hidden = |s: &Shell| Coach { visible: false, anchor: Matrix4::new(), body: s.turn, shell: s.bounds };
                 let cars: Vec<Coach> = shells.iter().map(hidden).collect();
+                let model = if high { fast.as_ref().unwrap_or(model) } else { model };
                 let id = sink.insert(model.clone().under_roof());
                 (0..cars.len()).for_each(|i| sink.set_node_visible(id, i + 1, false));
-                Guest { id, levels: vec![Level::Far; cars.len()], cars, detail: None, screen: None, doors: [0.; 2] }
+                Guest { id, high, levels: vec![Level::Far; cars.len()], cars, detail: None, full: false, screen: None, sign: None, doors: [0.; 2] }
             });
+            let ready = detail.as_ref().map(|(full, _)| *full);
+            let full = ready == Some(true);
+            let detail = detail.as_ref().map(|(_, set)| set);
+            let replaced = guest.detail.is_some() && detail.is_some() && guest.full != full;
+            if replaced {
+                guest.detail.take().into_iter().for_each(|id| sink.remove(id));
+                guest.screen.take().into_iter().for_each(|s| s.remove(kit));
+                guest.sign.take().into_iter().for_each(|s| s.remove(kit));
+            }
             let moved = guest.doors != t.doors;
             guest.doors = t.doors;
             for (i, car) in guest.cars.iter_mut().enumerate() {
@@ -347,33 +440,40 @@ impl OtherTrains {
                     car.body = *Matrix4::new().multiply_matrices(car.anchor, shells[i].turn);
                     sink.set_transform(guest.id, i + 1, &car.anchor);
                 }
-                let (now, mut level) = (guest.levels[i], Level::Far);
-                if let (Some(p), Some(detail)) = (pose, detail) {
-                    let [x, y, z] = p.position;
-                    level = Level::at(v3(x, y + 1.8, z).distance_to(eye) - t.kind.lengths()[i] / 2., now);
+                let now = guest.levels[i];
+                let level = pose.map_or(Level::Far, |p| view.available(p.position, t.kind.lengths()[i], now, ready));
+                if let Some(detail) = detail {
                     if level != Level::Far && guest.detail.is_none() {
+                        guest.full = full;
                         let mut model = detail.model.clone();
-                        guest.screen = guide::Live::new(kit, &format!("{:?}", t.id), &mut model);
+                        let wire = if high { crate::scene::gwangmyeong_yard::WIRE } else { pickup::NORMAL };
+                        pickup::align(&mut model, &detail.cars, stock(t.kind), wire);
+                        let name = format!("{:?}", t.id);
+                        if full {
+                            guest.screen = guide::Live::new(kit, &name, &mut model);
+                        }
+                        let service = self.intercity.as_ref().and_then(|list| list.service(t.id));
+                        guest.sign = signs::Live::for_service(kit, &name, &mut model, stock(t.kind), service);
                         guest.detail = Some(sink.insert(model.under_roof()));
                     }
                 }
-                if shown != car.visible || now != level {
+                if replaced || shown != car.visible || now != level {
                     sink.set_node_visible(guest.id, i + 1, car.visible && level == Level::Far);
                 }
+                guest.levels[i] = level;
                 let (Some(id), Some(detail)) = (guest.detail, detail) else { continue };
                 if level != Level::Far {
                     sink.set_transform(id, i + 1, &car.anchor);
                 }
-                if now != level || moved {
+                if replaced || now != level || moved {
                     let parts = &detail.cars[i];
                     parts.show(sink, id, level, t.doors.iter().any(|d| *d > 0.));
                     for (node, local) in parts.opened(t.doors) {
                         sink.set_transform(id, node, &local);
                     }
                 }
-                guest.levels[i] = level;
             }
-            let run = self.intercity.as_ref().and_then(|list| list.run(t.id));
+            let run = list.run(t.id);
             if let (Some(screen), Some((path, at))) = (&mut guest.screen, run)
                 && guest.levels.contains(&Level::Near)
             {
@@ -405,47 +505,94 @@ impl OtherTrains {
     /// Drop the closer levels of the trains that are not about.
     pub fn spare(&mut self) {
         let about: Vec<IntercityKind> = self.guests().iter().map(|t| t.kind).collect();
-        self.stock.iter_mut().filter(|(kind, _)| !about.contains(kind)).for_each(|(_, stand)| stand.detail = None);
-    }
-    /// The closer levels are here before a train is near enough for them.
-    fn close_up(&mut self, sink: &mut dyn SceneSink, eye: Vector3) {
-        let trains = self.intercity.as_ref().map_or(&[][..], |list| list.trains());
-        let near = |t: &crate::scene::intercity::Train| {
-            let gap = |p: &crate::scene::intercity::CarPose| v3(p.position[0], p.position[1] + 1.8, p.position[2]).distance_to(eye) - t.kind.lengths()[p.car] / 2.;
-            t.cars.iter().any(|p| Level::at(gap(p), Level::Middle) != Level::Far)
-        };
-        let kinds: Vec<IntercityKind> = trains.iter().filter(|t| near(t)).map(|t| t.kind).collect();
-        for kind in kinds {
-            while self.stock[&kind].detail.is_none() && let Some(made) = self.works.wait() {
-                self.receive(made, sink);
+        for (kind, stand) in self.stock.iter_mut().filter(|(kind, _)| !about.contains(kind)) {
+            stand.detail = None;
+            if let Some(closer) = &mut self.closer {
+                closer.cancel((*kind, false));
+                closer.cancel((*kind, true));
             }
         }
     }
+    /// 준비된 주형이 실제 화면의 편성에 쓰일 때만 정지 화면도 한 번 더 그린다.
+    /// 기본 차체나 이미 보이던 가동문 중경을 먼저 지우지 않으며, 완료를 기다리지 않는다.
+    pub fn poll_detail(&mut self) -> bool {
+        let Some(closer) = &mut self.closer else { return false };
+        let mut redraw = false;
+        while let Some(((kind, full), detail)) = closer.poll() {
+            let Some(stand) = self.stock.get_mut(&kind) else { continue };
+            stand.detail = Some((full, detail));
+            redraw |= self.intercity.as_ref().is_some_and(|list| list.trains().iter().any(|t| t.kind == kind && !t.cars.is_empty()));
+        }
+        drop(closer.take_discarded());
+        redraw
+    }
+    fn order_detail(&mut self, kind: IntercityKind, full: bool, elapsed: f64, rank: u8) {
+        let (Some(stand), Some(closer)) = (self.stock.get_mut(&kind), &mut self.closer) else { return };
+        stand.seen = elapsed;
+        // 연달아 설정을 바꿔도 차종별로 진행 중인 한 건을 버리지 않고 쓴다.
+        // 간편형 한 번, 켰을 때 필요하면 근경 한 번. 근경에도 간편형이 있어 그 반대 주문은 없다.
+        let pending = closer.waits_for((kind, false)) || closer.waits_for((kind, true));
+        if needs_detail(stand.detail.as_ref().map(|(ready, _)| *ready), full, pending) {
+            closer.request((kind, full), rank, ());
+        }
+    }
+    fn prepare_next(&mut self, sim: &DriveState, signals: Option<&Signals>, detailed: bool, visible: &[(IntercityKind, u8)]) {
+        let tick = sim.elapsed.floor() as i64;
+        if self.prefetched.replace(tick) == Some(tick) || self.closer.as_ref().is_none_or(|q| q.pending() != 0) {
+            return;
+        }
+        let Some(list) = &self.intercity else { return };
+        let showing = |kind| visible.iter().any(|&(k, _)| k == kind);
+        // 직전에 지나간 차종을 보관 중이면 그 자리를 먼저 쓴다.
+        let cached = self.stock.iter().any(|(&k, s)| !showing(k) && s.detail.is_some());
+        let clock = intercity_clock(sim);
+        let next = list.paths().iter().enumerate().filter_map(|(i, p)| {
+            if showing(p.kind) || self.stock.get(&p.kind).is_none_or(|s| cached && s.detail.is_none()) {
+                return None;
+            }
+            let held = signals.filter(|_| p.forward > 0.).and_then(|s| s.guest(i, sim.service_time())).map(|g| g.0);
+            let at = held.or_else(|| position_on_day(&p.calls, p.forward, p.days, clock))?;
+            let gap = (at - sim.position).abs();
+            (gap <= PREFETCH).then_some((p.kind, gap))
+        }).min_by(|a, b| a.1.total_cmp(&b.1));
+        if let Some((kind, _)) = next {
+            self.order_detail(kind, detailed, sim.elapsed, 2);
+        }
+    }
     /// The trains at the shared platforms of Gimpo Airport.
-    fn meet(&mut self, sim: &DriveState, clock: Option<f64>, kit: &Surfaces, sink: &mut dyn SceneSink, eye: Vector3) {
+    fn meet(&mut self, sim: &DriveState, clock: Option<f64>, kit: &Surfaces, sink: &mut dyn SceneSink, view: TrainView) {
         let (c, elapsed) = (sim.course, sim.elapsed);
         let Some(mut across) = self.across.take() else { return };
         let service = c.track.service.as_ref().map(|s| (s.day.unwrap_or(0.) as usize, s.start + elapsed));
         let free = || clock.map(|at| (service_clock(at), at)).map(|(day, at)| (day.day, day.now + at - at.floor()));
         if let Some((day, time)) = service.or_else(free) {
-            across.update(c, sim.position, day, time, eye);
-            let near = across.near(sim.position);
+            across.update(c, sim.position, day, time, view.eye);
             for (i, road) in across.roads.iter().enumerate() {
                 let key = Stock::Across(i);
-                if near && !self.beyond.contains_key(&i) && !self.works.waits_for(key) {
+                let current = road.current();
+                if self.across_ids.get(&i) != current.map(|r| &r.number) {
+                    self.works.cancel(key);
+                    self.across_ids.remove(&i);
+                    if let Some(mut old) = self.beyond.remove(&i) {
+                        old.dispose(kit, sink);
+                    }
+                }
+                let Some(active) = current else { continue };
+                if !self.beyond.contains_key(&i) && !self.works.waits_for(key) {
                     let line = &road.line;
-                    let stops = line.stops.iter().cloned();
-                    let run = if road.dir > 0. { calls(stops, "일반") } else { calls(stops.rev(), "일반") };
-                    let last = if road.dir > 0. { line.stops.last() } else { line.stops.first() };
+                    let stops = active.calls.iter().enumerate().filter(|(j, row)| *j == 0 || row.arr > 0.);
+                    let run = calls(stops.filter_map(|(_, row)| line.stops.get(row.station as usize).cloned()), &active.type_);
+                    let last = active.calls.last().and_then(|row| line.stops.get(row.station as usize));
                     let destination = last.map_or_else(String::new, |s| s.name.clone());
                     let id = format!("across{i}");
-                    self.works.request(key, 1, Some(Labels { id, line: line.clone(), destination, service: "34".into(), run }));
+                    self.across_ids.insert(i, active.number.clone());
+                    self.works.request(key, 1, Some(Labels { id, line: line.clone(), destination, service: active.number.clone(), run }));
                 }
                 while !road.shown.cars.is_empty() && !self.beyond.contains_key(&i) && let Some(made) = self.works.wait() {
                     self.receive(made, sink);
                 }
                 if let Some(train) = self.beyond.get_mut(&i) {
-                    train.update(kit, sink, &road.shown, elapsed);
+                    train.update(kit, sink, &road.shown, elapsed, view);
                 }
             }
         }
@@ -489,7 +636,7 @@ impl OtherTrains {
         self.across.as_ref().map_or(vec![], |a| a.doors(c))
     }
     /// The trains ahead and behind on the same road.
-    fn follow(&mut self, c: &Course, service: Option<&Service>, kit: &Surfaces, sink: &mut dyn SceneSink, elapsed: f64) {
+    fn follow(&mut self, c: &Course, service: Option<&Service>, kit: &Surfaces, sink: &mut dyn SceneSink, elapsed: f64, view: TrainView) {
         let same = std::mem::take(&mut self.traffic.same);
         // On the next lap of Line 2 they have other places in the timetable.
         let lap = service.map_or(0, |s| std::ptr::from_ref(s) as usize);
@@ -516,13 +663,13 @@ impl OtherTrains {
                 self.receive(made, sink);
             }
             if let Some(consist) = self.same.get_mut(id) {
-                consist.update(kit, sink, shown, elapsed);
+                consist.update(kit, sink, shown, elapsed, view);
             }
         }
         self.traffic.same = same;
     }
     fn order(&mut self, c: &Course, service: Option<&Service>, id: usize) {
-        let Some(train) = service.and_then(|s| s.signal_trains.as_ref()?.get(id)) else { return };
+        let Some(train) = service.and_then(|s| s.signal_trains.as_ref()?.get(id)).or_else(|| self.traffic.free_train(id)) else { return };
         let end = train.calls.last().map_or(c.length, |c| c.station);
         let run = calls(c.stations.iter().map(|s| s.stop.clone()), if train.express || train.calls.iter().skip(1).any(|c| c.arr == 0.) { "급행" } else { "일반" });
         let labels = Labels {
@@ -533,7 +680,10 @@ impl OtherTrains {
             run,
         };
         self.works.request(Stock::Same(id), 0, Some(labels));
-        self.ordered.push(id);
+        // 자유 운전은 영업일과 열번에 고유한 id를 쓰며 회차 때 재사용할 주문이 없다.
+        if service.is_some() {
+            self.ordered.push(id);
+        }
     }
     /// Where the cars of the trains on this line stand that can be seen.
     pub fn places(&self) -> impl Iterator<Item = Vector3> {
@@ -553,6 +703,9 @@ impl OtherTrains {
     /// The intercity trains on the other tracks.
     pub fn guests(&self) -> &[crate::scene::intercity::Train] {
         self.intercity.as_ref().map_or(&[], |list| list.trains())
+    }
+    pub fn intercity(&self) -> Option<&IntercityTraffic> {
+        self.intercity.as_ref()
     }
     /// The models of the train from the other direction.
     pub fn opposing(&self) -> impl Iterator<Item = ModelId> {
@@ -583,6 +736,7 @@ impl OtherTrains {
             sink.remove(g.id);
             g.detail.into_iter().for_each(|id| sink.remove(id));
             g.screen.into_iter().for_each(|s| s.remove(kit));
+            g.sign.into_iter().for_each(|s| s.remove(kit));
         });
     }
 }
@@ -598,5 +752,93 @@ fn stock(kind: IntercityKind) -> intercity::IntercityKind {
         IntercityKind::Srt => To::Srt,
         IntercityKind::Cheongchun => To::Cheongchun,
         IntercityKind::Maeum => To::Maeum,
+    }
+}
+
+#[cfg(test)]
+mod visibility;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 정지 화면에서 완성 전 여러 번 설정을 뒤집어도 같은 작업은 겹치지 않는다.
+    /// 기본형과 중경을 비우지 않고 완성된 단계로 한 번씩만 옮긴다.
+    #[test]
+    fn traffic_detail_does_not_hide_or_requeue_a_pending_train() {
+        let position = [0., 0., 40.];
+        let eye = v3(0., 1.8, 0.);
+        let mut ready = None;
+        let mut pending = None;
+        let (mut orders, mut changes) = (0, 0);
+        let mut old = Level::Far;
+        for frame in 0..60 {
+            if matches!(frame, 20 | 40) {
+                ready = pending.take();
+            }
+            let detailed = frame >= 20 || frame % 2 == 1;
+            let view = TrainView { eye, detailed };
+            if needs_detail(ready, detailed, pending.is_some()) {
+                pending = Some(detailed);
+                orders += 1;
+            }
+            let level = view.available(position, 20., old, ready);
+            let expected = if frame < 20 { Level::Far } else if frame < 40 { Level::Middle } else { Level::Near };
+            assert_eq!(level, expected);
+            changes += usize::from(level != old);
+            old = level;
+        }
+        assert_eq!((orders, changes), (2, 2));
+        assert!(!needs_detail(ready, false, false));
+    }
+
+    /// 정차 중 설정을 바꿔도 시점·차체가 움직일 필요가 없다. 근경이 아직 없으면 같은 가동문 중경을 유지한다.
+    #[test]
+    fn switching_traffic_detail_keeps_a_body_at_every_distance() {
+        let on = TrainView { eye: v3(0., 1.8, 0.), detailed: true };
+        let off = TrainView { detailed: false, ..on };
+        for d in [0., 99., 100., 104., 109., 170., 184., 480., 700., 900.] {
+            let position = [0., 0., d + 10.];
+            assert_eq!(on.distance(position, 20.), d);
+            for was in [Level::Far, Level::Middle, Level::Near] {
+                assert_eq!(off.level(position, 20., was, false), Level::Middle);
+                assert_eq!(off.level(position, 20., was, true), Level::Middle);
+                assert_eq!(on.level(position, 20., was, false), Level::Middle);
+                let expected = if d <= 100. || was == Level::Near && d < 108. { Level::Near } else { Level::Middle };
+                assert_eq!(on.level(position, 20., was, true), expected);
+            }
+        }
+    }
+
+    /// 0.1초 간격의 접근과 이탈에 사용되는 거리 판정만 검증한다. 색·조명과 프레임 시간은 그림과 기기로 따로 잰다.
+    #[test]
+    fn all_intercity_cars_keep_their_moving_door_body_on_approach() {
+        use IntercityKind::*;
+        let on = TrainView { eye: v3(0., 1.8, 0.), detailed: true };
+        let off = TrainView { detailed: false, ..on };
+        for kind in [Ktx, Sancheon, Srt, Eum, Cheongryong, Itx, Maeum, Cheongchun, Mugunghwa] {
+            for &length in kind.lengths() {
+                for speed in [60., 100.] {
+                    let mut level = Level::Middle;
+                    let mut changes = 0;
+                    for frame in -550..=550 {
+                        let z = f64::from(frame) * speed / 36.;
+                        let p = [0., 0., z];
+                        let gap = z.abs() - length / 2.;
+                        let next = on.level(p, length, level, true);
+                        assert_eq!(off.level(p, length, level, true), Level::Middle);
+                        assert_ne!(next, Level::Far);
+                        if gap <= 100. {
+                            assert_eq!(next, Level::Near);
+                        } else if gap >= 108. {
+                            assert_eq!(next, Level::Middle);
+                        }
+                        changes += usize::from(next != level);
+                        level = next;
+                    }
+                    assert_eq!(changes, 2, "{kind:?} {speed} km/h");
+                }
+            }
+        }
     }
 }

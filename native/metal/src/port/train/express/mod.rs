@@ -12,8 +12,10 @@ mod ktx_cab;
 mod maeum;
 mod mugunghwa;
 mod parts;
+pub(crate) mod pickup;
 pub mod rig;
 mod sancheon;
+pub mod signs;
 mod srt;
 pub use sancheon::{Lights, guide, switch};
 #[cfg(test)]
@@ -67,20 +69,14 @@ impl Style {
     fn print(&self, name: &str) -> Rect {
         match name {
             "set" => Self::rect(256., 256., 256., 122.),
-            "seats" => Self::rect(512., 256., 256., 128.),
-            "train" => Self::rect(686., 384., 332., 103.),
-            _ => Self::rect(256., 384., 412., 128.),
+            _ => Self::rect(512., 256., 256., 128.),
         }
     }
 }
-/// `lit`이면 스스로 빛나는 표시기의 글자만 남긴다.
-fn prints(lit: bool) -> crate::texture::Texture {
+/// 차체에 인쇄된 글자. 문 옆 표시기는 열차마다 달라 `signs`가 따로 그린다.
+fn prints() -> crate::texture::Texture {
     canvas_map_later(SHEET[0], SHEET[1], move |c, w, h| {
         c.clear_rect(0., 0., w, h);
-        if lit {
-            c.set_fill_style(hex(0x000000));
-            c.fill_rect(0., 0., w, h);
-        }
         c.set_text_align(Align::Center);
         c.set_text_baseline(Baseline::Middle);
         let write = |s: &str, x: f64, y: f64, size: f64, weight: u16, color: u32| {
@@ -88,8 +84,7 @@ fn prints(lit: bool) -> crate::texture::Texture {
             c.set_font(Font::new(LETTERS, weight, size));
             c.fill_text(s, x, y, None);
         };
-        let numbers: usize = if lit { 0 } else { 18 };
-        for n in 1..=numbers {
+        for n in 1..=18usize {
             let i = (n - 1) as f64;
             let (x, y) = ((i % 8.) * 128., js::floor(i / 8.) * 128.);
             c.set_stroke_style(hex(0x15181c));
@@ -105,39 +100,14 @@ fn prints(lit: bool) -> crate::texture::Texture {
             write(&n.to_string(), x + 64., y + 65., 54., 700, 0x101215);
             write("호차", x + 64., y + 108., 20., 500, 0x15181c);
         }
-        if !lit {
-            write("033", 384., 317., 104., 600, 0x2c2e31);
-            write("좌석번호", 640., 292., 40., 500, 0xf4f4f0);
-            write("14D ← 1A", 640., 344., 50., 500, 0xf4f4f0);
-        }
-        // 붉은 점 표시기. 실차는 행선과 열번을 번갈아 보인다(서울역 사진의 BUSAN, 00133).
-        for (x, k, s) in [(256., 1., "BUSAN"), (686., 332. / 412., "00133")] {
-            let (y, w, h) = (384., 412. * k, 128. * k);
-            if !lit {
-                c.set_fill_style(hex(0x15161a));
-                c.begin_path();
-                c.round_rect(x, y, w, h, 26. * k);
-                c.fill();
-                c.set_fill_style(hex(0x2c2728));
-                c.begin_path();
-                c.round_rect(x + 14. * k, y + 14. * k, w - 28. * k, h - 28. * k, 16. * k);
-                c.fill();
-            }
-            c.set_fill_style(hex(if lit { 0xff3a52 } else { 0xff4038 }));
-            c.set_font(Font::new(LETTERS, 600, 78. * k));
-            c.fill_text(s, x + w / 2., y + h / 2. + 2., None);
-            c.set_fill_style(hex(0x201c1e));
-            for i in 0..64 {
-                c.fill_rect(x + (14. + 6. * i as f64) * k, y + 14. * k, 1.6 * k, 100. * k);
-            }
-            for i in 0..17 {
-                c.fill_rect(x + 14. * k, y + (14. + 6. * i as f64) * k, 384. * k, 1.6 * k);
-            }
-        }
+        write("033", 384., 317., 104., 600, 0x2c2e31);
+        write("좌석번호", 640., 292., 40., 500, 0xf4f4f0);
+        write("14D ← 1A", 640., 344., 50., 500, 0xf4f4f0);
     })
 }
 fn furnish(kit: &Surfaces) {
     guide::furnish(kit);
+    signs::furnish(kit);
     if kit.has(PRINT) {
         return;
     }
@@ -148,10 +118,14 @@ fn furnish(kit: &Surfaces) {
         kit.set(["express glass", "express glass tail"][i], glass.with_program(Program("express-glass"), vec![("tailLamps", tail.into())]));
     }
     let print = Material {
-        map: Some(Arc::new(prints(false))),
+        map: Some(Arc::new(prints())),
         emissive: color(0xffffff),
         emissive_intensity: 1.6,
-        emissive_map: Some(Arc::new(prints(true))),
+        // 인쇄된 글자는 빛나지 않는다. 셰이더의 갈래를 늘리지 않으려고 작은 검은 그림을 둔다.
+        emissive_map: Some(Arc::new(canvas_map(8., 8., |c, w, h| {
+            c.set_fill_style(hex(0x000000));
+            c.fill_rect(0., 0., w, h);
+        }))),
         transparent: true,
         depth_write: false,
         roughness: 0.4,
@@ -189,6 +163,12 @@ pub enum Level {
     Far,
 }
 impl Level {
+    /// 주변 열차는 멀리 있어도 문이 움직이는 간편형을 남긴다.
+    /// 눈에서 차량 중심까지의 거리에서 차장 절반을 뺀 값이다.
+    pub fn other(distance: f64, now: Self) -> Self {
+        if distance <= 100. || (now == Self::Near && distance < 108.) { Self::Near } else { Self::Middle }
+    }
+
     /// 단계가 바뀌는 자리에서 깜박이지 않게 지금 단계에 조금 더 머문다.
     pub fn at(distance: f64, now: Self) -> Self {
         let slack = |edge: f64, inside: bool| if inside { edge * 1.08 } else { edge };
@@ -205,6 +185,87 @@ impl Level {
 pub struct Detail {
     pub model: Model,
     pub cars: Vec<Car>,
+}
+
+impl Detail {
+    /// 운행별 번호와 행선이 거리나 상세 설정에 따라 사라지지 않게 한다.
+    /// 두 단계가 같은 정점을 쓰되 각자 따로 켜고 끈다. 이음·청룡은 이미 둘 다 있다.
+    pub fn for_traffic(mut self) -> Self {
+        for car in &mut self.cars {
+            for &i in &car.near {
+                let board = &self.model.draws[i];
+                if board.material != signs::SIGN && board.material != signs::MAEUM {
+                    continue;
+                }
+                let same = |&j: &usize| {
+                    let other = &self.model.draws[j];
+                    other.node == board.node && other.material == board.material
+                };
+                if !car.middle.iter().any(same) {
+                    let copy = board.clone();
+                    car.middle.push(self.model.push(copy));
+                }
+            }
+        }
+        self
+    }
+
+    /// 간편형만 새로 준비한 경우 무거운 근경 버퍼는 화면에 보내기 전에 놓는다.
+    /// 마디 번호와 순서는 유지한다. 문과 집전장치의 관절은 그 번호로 움직인다.
+    pub fn middle_only(mut self) -> Self {
+        let mut index = vec![usize::MAX; self.model.draws.len()];
+        for car in &self.cars {
+            for &i in &car.middle {
+                index[i] = 0;
+            }
+        }
+        let mut next = 0;
+        self.model.draws = self
+            .model
+            .draws
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, draw)| {
+                if index[i] == usize::MAX {
+                    return None;
+                }
+                index[i] = next;
+                next += 1;
+                Some(draw)
+            })
+            .collect();
+        for car in &mut self.cars {
+            car.near = vec![];
+            car.driver = vec![];
+            car.steps = vec![];
+            for i in &mut car.middle {
+                *i = index[*i];
+            }
+        }
+        self
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn nearby_trains_keep_a_single_level_through_the_hysteresis_band() {
+    use Level::*;
+    let mut level = Far;
+    for (distance, expected) in [
+        (600., Middle),
+        (170., Middle),
+        (100.01, Middle),
+        (100., Near),
+        (100.01, Near),
+        (107.99, Near),
+        (108., Middle),
+        (107.99, Middle),
+        (-12., Near),
+    ] {
+        level = Level::other(distance, level);
+        assert_eq!(level, expected, "{distance}");
+    }
+    assert_eq!(Level::at(100., Near), Middle);
 }
 
 // 먼저 설주를 벗어나고 양 끝에서 감속한다. 첫 문과 둘째 문은 종방향 부호만 다르다.
@@ -530,6 +591,7 @@ fn ktx_with_controls(lights: Circuits) -> (Detail, Vec<Control>) {
             ktx::bogies(kind, i == 9, |z, shared| truck(&mut model, &mut car, z, shared));
             let text = Shapes::pack(CoachMesh::new(false, false, false), CoachMesh::new(false, false, false), ktx::labels(kind, i, &style));
             car.near.extend(put(&mut model, &text, node));
+            signs::fit(&mut model, [&mut car.near], ktx::boards(kind, i), node, lights.board);
             ktx::guide(kind, |list, wall| guide::fit(&mut model, &mut car, node, list, wall));
             let home = posed(v3(0., 0., kind.door() - Kind::Middle.door()), Euler::new(0., 0., 0.));
             let nodes = [0, 1].map(|k| {

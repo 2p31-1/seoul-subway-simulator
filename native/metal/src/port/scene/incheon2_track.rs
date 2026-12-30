@@ -40,19 +40,33 @@ fn crisp(points: &[ProfilePoint]) -> Vec<ProfilePoint> {
 fn along(x0: Axis) -> Sweep {
     Sweep { shift: Some(x0), ..Default::default() }
 }
+/// 도상이 레일과 함께 기우는 각. 함께 기우는 것은 추정이다.
+fn tip(b: &Batch, d: f64) -> f64 {
+    if WEB_LOOK { 0. } else { b.frame(d).roll * b.layout_sign(d) }
+}
+/// 그만큼 기운 면이 옆으로 1 m에 오르는 높이.
+fn lean(b: &Batch, d: f64) -> f64 {
+    js::sin(tip(b, d))
+}
+/// 레일을 받치는 깔판 한 쌍.
+fn pads(b: &Batch, d: f64, x: f64, rail: f64, tone: Color) {
+    let k = lean(b, d);
+    for s in [-1., 1.] {
+        b.box_r(Mat::STEEL, d, x + s * rail, s * rail * k - 0.15, 0.38, 0.034, 0.17, tone, 0., 0., tip(b, d));
+    }
+}
 
 pub fn slab_track(b: &Batch, a: f64, z: f64, x0: Axis, second: bool, rail: f64, light: f64) {
     let c = &b.course;
     let concrete = tint(SLAB, light * 1.12);
     b.sweep_with(Mat::CEMENT, a, z, &[P(-1.86, -0.41), P(1.86, -0.41)], tint(0xb5aea1, light), 2.4, 3., along(x0));
     let plinth = [P3(-1.13, -0.41, 0.55), P3(-1.1, -0.17, 0.92), P(-0.5, -0.165), P(0.5, -0.165), P3(1.1, -0.17, 0.92), P3(1.13, -0.41, 0.55)];
-    b.sweep_with(Mat::CEMENT, a, z, &crisp(&plinth), concrete, 2.4, 2.5, along(x0));
-    every(a, z, 5.2, |d| b.box_(Mat::RUBBER, d, x0(d), -0.166, 2.2, 0.012, 0.05, 0x4b463d));
-    every(a, z, 0.65, |d| {
-        for s in [-1., 1.] {
-            b.box_(Mat::STEEL, d, x0(d) + s * rail, -0.15, 0.38, 0.034, 0.17, tint(0x5b4030, light));
-        }
-    });
+    // 받침의 윗면과 제3궤조는 레일과 함께 기울고, 받침의 밑은 평평한 바닥에 남는다.
+    let tilted = |d: f64, x: f64, y: f64| if y > -0.3 { y + x * lean(b, d) } else { y };
+    let leaning = Sweep { height: Some(&tilted), ..along(x0) };
+    b.sweep_with(Mat::CEMENT, a, z, &crisp(&plinth), concrete, 2.4, 2.5, leaning);
+    every(a, z, 5.2, |d| b.box_r(Mat::RUBBER, d, x0(d), -0.166, 2.2, 0.012, 0.05, 0x4b463d, 0., 0., tip(b, d)));
+    every(a, z, 0.65, |d| pads(b, d, x0(d), rail, tint(0x5b4030, light)));
     // Between stations the conductor lies on the parapet side. Along the
     // platforms it changes to the side away from the doors.
     let st = c.nearest((a + z) / 2.);
@@ -65,10 +79,14 @@ pub fn slab_track(b: &Batch, a: f64, z: f64, x0: Axis, second: bool, rail: f64, 
         }
         let x = s * 1.36;
         let bar = [P(x - 0.045, -0.06), P(x - 0.045, 0.03), P(x + 0.045, 0.03), P(x + 0.045, -0.06)];
-        b.sweep_with(Mat::STEEL, u, v, &bar, 0x7d7468, 1., 2.5, along(x0));
+        b.sweep_with(Mat::STEEL, u, v, &bar, 0x7d7468, 1., 2.5, leaning);
         let hood = [P(x - 0.075, -0.02), P(x - 0.085, 0.1), P(x - 0.05, 0.135), P(x + 0.05, 0.135), P(x + 0.085, 0.1), P(x + 0.075, -0.02)];
-        b.sweep_with(Mat::BASE, u, v, &hood, tint(COVER, light), 1., 2.5, along(x0));
-        every(u, v, 3.9, |d| b.box_(Mat::BASE, d, x0(d) + x, -0.23, 0.16, 0.36, 0.12, 0xb9b4a8));
+        b.sweep_with(Mat::BASE, u, v, &hood, tint(COVER, light), 1., 2.5, leaning);
+        every(u, v, 3.9, |d| {
+            // 바닥(-0.41 m)에서 제3궤조의 밑까지.
+            let high = 0.36 + x * lean(b, d);
+            b.box_(Mat::BASE, d, x0(d) + x, high / 2. - 0.41, 0.16, high, 0.12, 0xb9b4a8);
+        });
     }
 }
 
@@ -214,12 +232,10 @@ pub fn link_bed(b: &Batch, a: f64, z: f64, axis: Axis) {
         return;
     }
     let plinth = [P3(-1.13, -0.41, 0.55), P3(-1.1, -0.172, 0.92), P(1.1, -0.172), P3(1.13, -0.41, 0.55)];
-    b.sweep_with(Mat::CEMENT, a, z, &crisp(&plinth), tint(SLAB, 1.12), 2.4, 1., along(axis));
-    every(a, z, 0.65, |d| {
-        for s in [-1., 1.] {
-            b.box_(Mat::STEEL, d, axis(d) + s * 0.75, -0.15, 0.38, 0.034, 0.17, 0x5b4030);
-        }
-    });
+    let tilted = |d: f64, x: f64, y: f64| if y > -0.3 { y + x * lean(b, d) } else { y };
+    let leaning = Sweep { height: Some(&tilted), ..along(axis) };
+    b.sweep_with(Mat::CEMENT, a, z, &crisp(&plinth), tint(SLAB, 1.12), 2.4, 1., leaning);
+    every(a, z, 0.65, |d| pads(b, d, axis(d), 0.75, Color::of(0x5b4030)));
 }
 /// A railing of three bars on the parapet beside the crossovers: on the side of the road for
 /// Wanggil from the roof of Geomdan Oryu to past the points (D0nF5q4J4-s 93-99 s, gone by 102 s),
@@ -325,6 +341,12 @@ pub fn slab_parapet(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) {
     }
     if let Some(u) = from {
         parapet(b, u, z, side, x0);
+    }
+}
+/// Closes its hollow where a wall takes its place.
+pub fn parapet_end(b: &Batch, d: f64, side: f64, x0: Axis) {
+    if !in_cut(&b.course, d) {
+        b.box_(Mat::CEMENT, d, x0(d) + side * 2.6, -0.3, 0.24, 1.8, 0.04, tint(0xece9e5, 1.12));
     }
 }
 fn parapet(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) {

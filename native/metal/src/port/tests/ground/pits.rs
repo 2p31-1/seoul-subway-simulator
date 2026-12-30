@@ -1,15 +1,19 @@
 //! 승강장 밑 계단과 대합실을 위해 땅에 낸 구멍이 하늘에서 보이지 않는지 본다. 계단의
 //! 구멍은 선로의 노반이나 승강장 밑에만 있고, 대합실 위에는 지붕 높이로 땅이 덮여 있어야 한다.
-use super::{FILES, land, lines};
+use super::wells::height;
+use super::{Built, FILES, land, lines};
 use seoul_port::course::{Course, Platform};
 use seoul_port::material::{Material, Surfaces};
 use seoul_port::scene::land::Surface;
+use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::lane_station::on_map;
+use seoul_port::scene::other_lines::partners;
 use seoul_port::scene::pits::{pits, platforms};
+use seoul_port::scene::platform_access::{PlatformExit, platform_exits};
 use seoul_port::scene::station::Station;
 use seoul_port::scene::stations::bridge_hall::under_hall;
 use seoul_port::scene::turnout::platform_access;
-use seoul_port::scene::way::outer_axis;
+use seoul_port::scene::way::{outer_axis, track_section};
 use seoul_port::geom::Geometry;
 use std::collections::{BTreeMap, HashMap};
 
@@ -32,6 +36,18 @@ fn top(mesh: &Geometry, x: f64, z: f64) -> Option<f64> {
 /// `d`에서 `across`만큼 옆이 이 역의 승강장 밑인가.
 fn under(c: &Course, st: &Platform, d: f64, across: f64) -> bool {
     platforms(c, st).iter().any(|[l, r]| (d - st.d).abs() < st.half + 0.5 && across > l - 0.5 && across < r + 0.5)
+}
+/// 함께 지은 옆 노선의 승강장 밑인가. 옆 노선의 선형에서 잰다.
+fn under_partner(c: &Course, st: &Platform, x: f64, z: f64) -> bool {
+    partners(c, &st.stop.name).into_iter().any(|(beside, at)| {
+        let mut d = at.d;
+        for _ in 0..12 {
+            let f = beside.frame(d);
+            d += (x - f.x) * f.dx + (z - f.z) * f.dz;
+        }
+        let f = beside.frame(d);
+        under(beside, at, d, f.flat((z - f.z) * f.dx - (x - f.x) * f.dz) * beside.layout_sign(d))
+    })
 }
 /// 바깥 선로의 가운데에서 노반이 덮는 폭.
 const BED: f64 = 2.;
@@ -72,7 +88,7 @@ fn holes_stay_below_the_tracks_and_platforms() {
                     let (left, right) = (outer_axis(&c, d, -1.) - BED, outer_axis(&c, d, 1.) + BED);
                     // 승강장은 모형을 지은 선형에 있고, 타는 열차의 선형과 길이나 너비가 다를 수 있다.
                     let below = match stands.entry(st.index).or_insert_with(|| on_map(&c, st)) {
-                        None => under(&c, st, d, across),
+                        None => under(&c, st, d, across) || &*st.stop.code == "119" && under_partner(&c, st, x, z),
                         Some(stand) => {
                             let home = &stand.home.course;
                             let mut d = stand.home.reference(d);
@@ -81,7 +97,8 @@ fn holes_stay_below_the_tracks_and_platforms() {
                                 d += (x - f.x) * f.dx + (z - f.z) * f.dz;
                             }
                             let f = home.frame(d);
-                            under(home, &stand.st, d, f.flat((z - f.z) * f.dx - (x - f.x) * f.dz) * home.layout_sign(d))
+                            let own = under(home, &stand.st, d, f.flat((z - f.z) * f.dx - (x - f.x) * f.dz) * home.layout_sign(d));
+                            own || &*st.stop.code == "119" && under_partner(home, &stand.st, x, z)
                         }
                     };
                     all.insert(format!("{key} {dir} {}", st.stop.name));
@@ -213,4 +230,131 @@ fn sizes() {
             }
         }
     }
+}
+
+/// 광운대 계단의 디딤판 위, 승강장 바닥 밑에 땅이나 자갈이 없고, 계단 속에 전철주가 서지 않아야 한다. 구멍의
+/// 자리(`pits`)가 아니라 역 모형에 놓인 디딤판(`platform_exits`)의 세계 좌표에서 본다. 1호선과 망우선은 어느 장면에서나 두 모형을 함께 지으므로, 한 노선에서
+/// 찾은 계단을 모든 계통의 두 방향 장면에서 확인한다.
+#[test]
+fn nothing_covers_the_stairs_of_gwangun() {
+    use seoul_port::scene::seoul_facades::load_seoul_trees;
+    const NAME: &str = "광운대";
+    /// 토막 하나의 길이. 앱이 선로를 짓는 단위다.
+    const SECTION: f64 = 60.;
+    /// 정차점에서 살피는 거리. 두 노선의 정차점은 약 73 m 떨어져 있어, 60 m로는 상대 노선의 계단을 보지 못했다.
+    const AROUND: f64 = 160.;
+    /// 가운데 참 때문에 디딤판이 두 끝을 이은 선에서 벗어나는 높이.
+    const LANDING: f64 = 0.35;
+    /// 발치 너머 통로의 길이와, 거기서 비어 있어야 하는 높이.
+    const PASSAGE: [f64; 2] = [2.4, 2.];
+    /// 승강장 바닥 밑에서 이만큼 위까지 한 면으로 뻗은 것은 기둥이다. 난간과 디딤판, 계단의 벽은 이보다 낮다.
+    const POST: f64 = 2.5;
+    /// 디딤판의 한 점에서 기둥의 면까지. 점의 간격은 좌우 0.4 m 남짓이고 전철주의 굵기는 0.3 m쯤이다.
+    const NEAR: f64 = 0.2;
+    let kit = Surfaces::open();
+    load_seoul_trees(&kit);
+    // 장면마다 계단이 놓인 자리 둘레의 땅과 선로. 줄기에 붙인 땅은 마지막 것만 남으므로 한 장면씩 짓는다.
+    let mut scenes: Vec<(String, Vec<(&str, Vec<[[f64; 3]; 3]>)>)> = vec![];
+    // 디딤판마다 자리와, 비어 있어야 하는 가장 낮은 높이와 가장 높은 높이.
+    let mut flights: Vec<(String, [f64; 2], Vec<[f64; 4]>)> = vec![];
+    for (key, dir) in ["K1", "K1S", "K1D", "KfG"].into_iter().flat_map(|key| [(key, 1.), (key, -1.)]) {
+        let (c, land) = land(key, dir);
+        let st = c.stations.iter().find(|s| s.stop.name == NAME).unwrap();
+        // 전철주는 역의 모형에 들어 있고, 함께 짓는 상대 노선의 모형도 여기에 붙는다.
+        let station = Station::new(&c, &kit, st, &FILES.net);
+        let down: Vec<PlatformExit> = platform_exits(&c, st).iter().copied().filter(|e| e.end_y < e.y - 4.).collect();
+        assert!(!down.is_empty(), "{key} {dir:+}: 내려가는 계단을 찾지 못함");
+        for PlatformExit { d, x, y, end_d, end_x, end_y, width, .. } in down {
+            let (run, way) = ((end_d - d).abs(), (end_d - d).signum());
+            let mut points = vec![];
+            for i in 0..=((run + PASSAGE[0]) / 0.2) as usize {
+                let u = i as f64 * 0.2;
+                let t = (u / run).min(1.);
+                let at = d + way * u;
+                for side in [-0.8, -0.4, 0., 0.4, 0.8] {
+                    let p = c.place(at, x + (end_x - x) * t + side * width / 2., 0.);
+                    let foot = p.y + y + (end_y - y) * t;
+                    let top = if u > run { foot + PASSAGE[1] } else { p.y + y - 0.05 };
+                    points.push([p.x, p.z, foot + LANDING, top]);
+                }
+            }
+            let head = [points[2][0], points[2][1]];
+            // 여러 계통이 같은 계단을 쓴다.
+            if flights.iter().all(|(_, [x, z], _)| (x - head[0]).hypot(z - head[1]) > 1.) {
+                flights.push((format!("{key} {dir:+}"), head, points));
+            }
+        }
+        let here = c.frame(st.d);
+        let near = |t: &[[f64; 3]; 3]| {
+            let apart = |k: usize, m: f64| t.iter().all(|p| p[k] < m - AROUND) || t.iter().all(|p| p[k] > m + AROUND);
+            !apart(0, here.x) && !apart(2, here.z)
+        };
+        let mut parts: Vec<(&str, Vec<[[f64; 3]; 3]>)> = vec![];
+        let mut put = |what: &'static str, list: Vec<[[f64; 3]; 3]>| parts.push((what, list.into_iter().filter(|t| near(t)).collect()));
+        let tiles: std::collections::BTreeSet<_> =
+            [-AROUND, AROUND].iter().flat_map(|a| [-AROUND, AROUND].map(|b| (((here.x + a) / SIZE).floor() as i32, ((here.z + b) / SIZE).floor() as i32))).collect();
+        for tile in tiles {
+            let (mesh, middle) = (land.surface.mesh(tile), [tile.0, tile.1].map(|k| (f64::from(k) + 0.5) * SIZE));
+            let corner = |i: u32| {
+                let p = mesh.vertices[i as usize].p();
+                [p.x + middle[0], p.y, p.z + middle[1]]
+            };
+            put("땅", mesh.indices.as_chunks::<3>().0.iter().map(|t| t.map(corner)).collect());
+        }
+        let whole = |built: Built| built.0.into_iter().map(|t| t.map(|p| p.map(f64::from))).collect::<Vec<_>>();
+        let first = ((st.d - AROUND).max(0.) / SECTION).floor() as usize;
+        for i in (first..).take_while(|i| *i as f64 * SECTION < (st.d + AROUND).min(c.length)) {
+            let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
+            put("선로", whole(Built::new(&track_section(&c, &kit, a, z).model)));
+        }
+        // 역의 모형에는 디딤판과 벽, 난간도 들어 있어 기둥만 견준다.
+        let tall = |t: &[[f64; 3]; 3]| t.iter().map(|p| p[1]).fold(f64::NEG_INFINITY, f64::max) - t.iter().map(|p| p[1]).fold(f64::INFINITY, f64::min) > POST;
+        put("역의 기둥", whole(Built::new(&station.model)).into_iter().filter(tall).collect());
+        let (u, v) = ((here.x / 250.).floor() as i32, (here.z / 250.).floor() as i32);
+        for cell in (u - 1..=u + 1).flat_map(|i| (v - 1..=v + 1).map(move |j| (i, j))) {
+            let b = Batch::new(&c, &kit, "");
+            land.sidetracks(&b, cell);
+            put("옆 선로", whole(Built::new(&b.finish())));
+        }
+        for what in ["땅", "선로", "역의 기둥"] {
+            assert!(parts.iter().any(|(kind, list)| *kind == what && !list.is_empty()), "{key} {dir:+}: 견줄 {what}이 없음");
+        }
+        scenes.push((format!("{key} {dir:+}"), parts));
+    }
+    let found: Vec<_> = flights.iter().map(|(from, [x, z], _)| format!("{from} ({x:.1}, {z:.1})")).collect();
+    println!("계단 {}곳: {}", flights.len(), found.join(", "));
+    // 1호선의 섬과 상행 승강장, 망우선의 승강장.
+    assert!(flights.iter().filter(|f| f.0.starts_with("K1")).count() >= 2 && flights.iter().any(|f| f.0.starts_with("KfG")), "빠진 승강장이 있음");
+    let (mut covered, mut seen) = (BTreeMap::new(), 0);
+    for (scene, parts) in &scenes {
+        for (from, _, points) in &flights {
+            let floor = points[0][3];
+            for &[x, z, low, high] in points {
+                seen += 1;
+                // 발치 너머의 통로는 승강장 밑이라 그 위에 기둥이 서도 된다.
+                let flight = high > floor - 0.5;
+                for (what, list) in parts {
+                    // 기둥은 곧게 서서 `height`에 걸리지 않으므로, 바닥 밑에서 바닥 위로 뻗은 면이 가까운지 본다.
+                    let posts = list.iter().filter(|t| flight && t.iter().any(|p| p[1] < high) && t.iter().any(|p| p[1] > high + POST));
+                    let near = posts.filter(|t| t.iter().any(|p| (p[0] - x).hypot(p[2] - z) < NEAR)).count();
+                    if near > 0 {
+                        let e = covered.entry(format!("{scene} 장면, {from}의 계단: {what}에 선 기둥")).or_insert((0, 0f64));
+                        *e = (e.0 + 1, e.1.max(high + POST - low + LANDING));
+                    }
+                    if *what == "역의 기둥" {
+                        continue;
+                    }
+                    for y in list.iter().filter_map(|t| height(t, x, z)).filter(|y| *y > low && *y < high) {
+                        let e = covered.entry(format!("{scene} 장면, {from}의 계단: {what}")).or_insert((0, 0f64));
+                        *e = (e.0 + 1, e.1.max(y - low + LANDING));
+                    }
+                }
+            }
+        }
+    }
+    println!("장면 {}개에서 {seen}점을 봄", scenes.len());
+    for (at, (count, deep)) in &covered {
+        println!("  덮임 {at} {count}점, 디딤판 위 {deep:.2} m까지");
+    }
+    assert!(covered.is_empty(), "광운대의 계단을 덮는 곳 {}", covered.len());
 }

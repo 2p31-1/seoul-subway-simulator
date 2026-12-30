@@ -4,7 +4,7 @@
 //! 굴 안의 지도는 어림으로 그린 선이라 쓰지 않는다. 앱의 자료와 지도의 판이 달라 멀리 떨어진 곳도 그대로 둔다.
 use super::centre::{Beside, across, find, sections};
 use super::l1::reference;
-use super::south::bends;
+use super::south::{bends, straight_main};
 use crate::course::{Course, MARGIN, STEP};
 use crate::js;
 use crate::lines::{Line, mix, smoothstep};
@@ -72,10 +72,13 @@ pub fn hold(line: &Line, tunnels: &[u8], x: &mut [f64], z: &mut [f64]) {
         z[i] += ways[i][0] * by;
     }
 }
-/// 옆 선로가 본선에서 이만큼 떨어질 때까지는 본선과 함께 옮기고, 이만큼 떨어지면 제 중심선에 놓는다.
-const PART: [f64; 2] = [0.5, 2.5];
+/// 옆 선로가 본선에서 이만큼 떨어질 때까지는 본선과 함께 옮기고, 이만큼 떨어지면 제 중심선에 놓는다. 두 선로의 레일이 서로
+/// 비킨 뒤(1.6 m)부터 옮긴다. 더 일찍 옮기면 지도의 분기기가 배치보다 앞에 있는 국수와 평내호평에서 대피선이 본선에 다가갔다가
+/// 되돌아 나오고, 본선의 레일까지 민다.
+const PART: [f64; 2] = [1.6, 4.1];
 /// 지도의 점이 실제 분기기에는 없는 굽이로 꺾여 중심선을 쓰지 않는 옆 선로. 죽전의 하행은 반지름이 42 m, 상행은 131 m, 안산의
 /// 상행은 114 m까지 급해지고, 검암의 바깥 본선은 갈라지는 곳에서 487 m로 휜다. 배치가 정한 굽이를 그쪽 본선과 함께 옮긴다.
+/// 검암의 하행 본선은 거기에 `straight_main`을 더한다.
 pub const BENT: [(&str, &str); 5] = [("Kd", "죽전-down"), ("Kd", "죽전-up"), ("Kd", "안산-up"), ("Ke", "검암-down"), ("Ke", "검암-up")];
 /// 역마다 옆 선로(대피선, 통과선)의 중심선에서 잰 거리: 하행 쪽, 상행 쪽. 선로가 없는 역은 비어 있다.
 struct Loops(Vec<[Option<Beside>; 2]>);
@@ -95,6 +98,11 @@ pub fn loops(c: &Course, d: f64) -> [Option<f64>; 2] {
     let roads = &c.shape.peek(|| Loops::of(c)).0[c.nearest(d).index];
     [0, 1].map(|side| roads[side].as_ref().and_then(|road| road.at(d)))
 }
+/// 그 두 중심선이 끝나는 데까지의 거리. 중심선이 없는 곳에서는 0이다.
+pub fn loop_room(c: &Course, d: f64) -> [f64; 2] {
+    let roads = &c.shape.peek(|| Loops::of(c)).0[c.nearest(d).index];
+    [0, 1].map(|side| roads[side].as_ref().map_or(0., |road| road.room(d)))
+}
 /// 옆 선로의 중심선이 반대쪽 본선에 합쳐지는 역(의정부의 북쪽, 천안의 남쪽)이 있다. 배치는 옆 선로를 제 쪽 본선에 붙이므로,
 /// 그 자리에서는 반대쪽 본선에서 이만큼 떨어진 곳까지만 중심선을 따른다. 그러지 않으면 본선이 옆 선로에 밀려 휜다.
 const ROOM: f64 = 3.3;
@@ -108,6 +116,31 @@ pub fn clear(own: f64, x: f64, other: [f64; 2]) -> f64 {
 pub fn aside(x: f64, [main, by]: [f64; 2], own: Option<f64>) -> f64 {
     let Some(own) = own.filter(|own| js::abs(own - x) < FAR) else { return by };
     mix(by, own - x, smoothstep(PART[0], PART[1], js::abs(x - main)))
+}
+/// 중심선이 배치보다 본선에 가까울 때 배치의 간격에서 이만큼은 남긴다. 다 다가가면 목에서 두 선로의 레일이 겹친다. 추정.
+const HELD: f64 = 0.5;
+/// `aside`와 같지만 지도의 분기기가 배치보다 승강장에 가까운 곳(천안~신창)에서는 목에서부터 중심선을 따른다. 본선과 함께
+/// 옮기다가 `PART`의 20 m 남짓에서 한꺼번에 중심선으로 가면, 벌어지던 대피선이 되돌아왔다가 다시 벌어지는 S자가 된다.
+pub fn aside_early(x: f64, [main, by]: [f64; 2], own: Option<f64>) -> f64 {
+    let Some(own) = own.filter(|own| js::abs(own - x) < FAR) else { return by };
+    let (side, apart) = (js::sign(x - main), js::abs(x - main));
+    let there = (own - main - by) * side;
+    if there >= apart {
+        return aside(x, [main, by], Some(own));
+    }
+    main + by + side * js::max(there, HELD * apart) - x
+}
+/// 중심선의 거리가 배치의 간격의 이만큼 안에서 경계에 다가오면 둥글린다. 승강장 옆에서는 경계에서 이보다 멀다.
+const ROUND: f64 = 0.2;
+/// `aside_early`와 같은 자리이되, 중심선에서 `HELD`나 배치의 자리로 바뀌는 두 경계를 둥글린다. 꺾인 채로 두면 배치까지 이 자리에
+/// 놓는 배방~신창에서 대피선의 반지름이 거기서만 100 m 안팎이 된다.
+pub fn aside_rounded(x: f64, [main, by]: [f64; 2], own: Option<f64>) -> f64 {
+    let (side, apart) = (js::sign(x - main), js::abs(x - main));
+    let Some(own) = own.filter(|own| js::abs(own - x) < FAR && apart > 1e-6) else { return by };
+    let larger = |a: f64, b: f64| js::max(a, b) + js::max(0., ROUND - js::abs(a - b)).powi(2) / (4. * ROUND);
+    let there = larger((own - main - by) * side / apart, HELD);
+    let inside = -larger(-there, -1.);
+    main + by + side * apart * mix(inside, there, smoothstep(PART[0], PART[1], apart)) - x
 }
 /// 지도의 꺾인 점을 피해 굽이를 정해 둔 대피선(south.rs의 `BENDS`)은 승강장 옆에서만 중심선을 따른다. 승강장 끝에서 옮긴 거리를
 /// 이만큼 나가는 동안 그쪽 본선이 옮긴 거리로 바꾸어, 정해 둔 굽이를 그대로 지난다.
@@ -160,7 +193,8 @@ pub fn places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
             return Some([x, x + by]);
         }
         let own = loops[side].as_ref().and_then(|road| road.at(d)).map(|own| clear(x + (own - x) * weight, x, [[gap, gap + by], [0.; 2]][side]));
-        Some([x, x + aside(x, mains[side], own)])
+        let straight = if side == 0 { straight_main(c, d) } else { 0. };
+        Some([x, x + aside(x, mains[side], own) + straight])
     });
     Some([Some([0.; 2]), (gap > 0.5).then_some([gap, gap + by])].into_iter().flatten().chain(loops).collect())
 }
@@ -218,7 +252,7 @@ mod tests {
                     for d in [-0.7, 0., 0.7].map(|x| st.d + x * st.half) {
                         let (x, main) = if up { (far_siding_at(&c, d), gap_at(&c, d)) } else { (siding_at(&c, d), 0.) };
                         let near = js::through(d - 220., d + 220., 20.).any(|d| c.tunnel(d));
-                        if near || js::abs(x - main) < PART[1] {
+                        if near || js::abs(x - main) < 2.5 {
                             continue;
                         }
                         // 다른 노선의 줄기를 타는 역은 그 줄기의 옮김을 따른다.

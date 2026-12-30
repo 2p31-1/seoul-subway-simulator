@@ -41,8 +41,10 @@ impl Desk<'_, '_> {
         let tall = if layer == Layer::Stops { (self.w.height * 0.72).min(720.) } else { self.w.height * 0.9 };
         // Reports fit on a phone held sideways.
         let flat = layer == Layer::Incident && self.w.height <= 440.;
-        // The lowest windows show the name of the pause beside its figures.
-        let wide = matches!(layer, Layer::Pause | Layer::Finish) && self.wide();
+        // On a phone held sideways keep the map guide and its controls in
+        // view together. The arrival card keeps its existing breakpoint.
+        let wide = self.pairs() && self.w.width >= 540.
+            && (layer == Layer::Pause || layer == Layer::Finish && self.w.height <= 360.);
         let width = if wide { (self.w.width - 32.).min(560.) } else if flat { (self.w.width - 32.).min(430.) } else { width };
         let tall = if flat || wide { 0.96 * self.w.height } else if low { 0.72 * self.w.height } else { tall };
         let board = Style {
@@ -65,7 +67,7 @@ impl Desk<'_, '_> {
                 None
             }
             _ => {
-                self.paused(layer == Layer::Finish);
+                self.paused(layer == Layer::Finish, wide);
                 None
             }
         };
@@ -82,15 +84,12 @@ impl Desk<'_, '_> {
     fn pairs(&self) -> bool {
         self.w.height <= 440. && self.t.fault.is_none()
     }
-    /// Too low for the figures of the pause below its name.
-    fn wide(&self) -> bool {
-        self.pairs() && self.w.height <= 360. && self.w.width >= 540.
-    }
     fn choice(&mut self, act: Act, gap: f32, icon: Icon, size: f32, name: &str) {
         let amber = matches!(act, Act::Resume | Act::Turn | Act::Rewind);
         let h = self.ui.over(act);
         let style = Style { min: [Auto, Px(42.)], ..MIDDLE.height(46.).gaps(8.).pad(sides(0., 13.)).round(10.).margin(gap, 0., 0., 0.) };
-        let style = if self.pairs() { Style { grow: 1., basis: Px(0.), ..style.pad(sides(0., 6.)) } } else { style };
+        let pair = self.pairs() || matches!(act, Act::Resume | Act::TrainMap) && self.w.height <= 720.;
+        let style = if pair { Style { grow: 1., basis: Px(0.), ..style.pad(sides(0., 6.)) } } else { style };
         let style = if amber {
             let rim = Shadow { inset: true, y: 1., color: css("#ffde9b3b"), ..Shadow::NONE };
             let glow = Shadow::drop(0., 18., css("#ffaa2729").alpha(h));
@@ -107,11 +106,10 @@ impl Desk<'_, '_> {
         });
     }
 
-    fn paused(&mut self, end: bool) {
+    fn paused(&mut self, end: bool, wide: bool) {
         let (j, t) = (self.j, self.t);
         let last = &j.stations[j.last()].name;
         let tight = self.pairs();
-        let wide = self.wide();
         let head = wide.then(|| self.ui.tree.enter(ROW.gaps(16.).fixed()));
         let title = self.ui.tree.enter(if wide { ROW.gaps(12.).flexible(1.) } else { ROW.gaps(14.).fixed() });
         self.badge(43., false);
@@ -174,13 +172,25 @@ impl Desk<'_, '_> {
         if end {
             self.choice(Act::Turn, 10., icons::ARROW_UP_DOWN, 18., "반대 방향으로 출발");
         } else {
+            let compact = (!tight && self.w.height <= 720.).then(|| self.ui.tree.enter(row));
             self.choice(Act::Resume, 10., icons::PLAY, 18., "계속 운행");
+            self.choice(Act::TrainMap, 10., icons::LOCATE_FIXED, 17., "열차 위치");
+            if let Some(compact) = compact { self.ui.tree.leave(compact); }
         }
         if self.s.moves {
-            self.choice(Act::Stations, 10., icons::MAP_PIN, 17., "다른 역으로 이동");
+            let label = if !end && tight { "역 이동" } else { "다른 역으로 이동" };
+            self.choice(Act::Stations, 10., icons::MAP_PIN, 17., label);
         }
         let second = first.map(|first| {
             self.ui.tree.leave(first);
+            if wide && !end {
+                let note = Type::new(13., 500., css("#c8d7e6")).line(1.25);
+                let style = Style { text_align: Align::Center, ..BLOCK.text(note).margin(6., 0., 0., 0.).fixed() };
+                self.ui.rich(style, &[
+                    Span("열차 위치", note.weight(700.).color(css("#ffce84"))),
+                    Span("를 누르면 정차·통과 계획표와 다이어그램을 볼 수 있습니다.", note),
+                ]);
+            }
             self.ui.tree.enter(row)
         });
         self.choice(Act::Restart, 10., icons::ROTATE_CCW, 17., "다시 시작");

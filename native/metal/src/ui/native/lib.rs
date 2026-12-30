@@ -15,6 +15,7 @@ pub mod prefs;
 pub mod report;
 pub mod sheet;
 pub mod start;
+pub mod train_map;
 pub mod trains;
 #[path = "../touch/mod.rs"]
 pub mod touch;

@@ -16,6 +16,9 @@ pub enum Act {
     /// Hide or show the instruments.
     Hide,
     Map,
+    /// Read the paused trip without changing the selected departure.
+    TrainMap,
+    Traffic(crate::train_map::Control),
     PreviousCar,
     NextCar,
     Seat,
@@ -238,6 +241,10 @@ pub enum Toggle {
     Times,
     /// Readings for developers and reports, apart from the frame counter.
     Debug,
+    /// Model individual ballast stones, independently of terrain.
+    Ballast3d,
+    /// Detail of surrounding trains, independently of traffic and signals.
+    DetailedTrains,
 }
 
 /// What a slider sets.

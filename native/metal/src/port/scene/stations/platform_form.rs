@@ -258,6 +258,8 @@ pub struct Form {
     pub dado_height: f64,
     /// Stone of the wall base.
     pub dado_stone: Wall,
+    /// 돌 위에 은색 줄 대신 얹힌 어두운 띠의 색.
+    pub dado_band: Option<u32>,
     pub lamps: Option<Lamps>,
     pub coffer: Coffer,
     /// The ceiling curves down to the screen-door heads outside the row of
@@ -569,6 +571,7 @@ impl Default for Form {
             dado: None,
             dado_height: 1.1,
             dado_stone: Wall::Granite,
+            dado_band: None,
             lamps: None,
             coffer: Coffer::None,
             eave: false,
@@ -739,6 +742,7 @@ struct Row<'a> {
     dado: Option<&'a str>,
     dado_height: Option<f64>,
     dado_stone: Option<Wall>,
+    dado_band: Option<&'a str>,
     lamps: Option<Lamps>,
     coffer: Option<Coffer>,
     eave: Option<bool>,
@@ -905,6 +909,7 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
             p.dado = hex(r.dado).or(p.dado);
             p.dado_height = r.dado_height.unwrap_or(p.dado_height);
             p.dado_stone = r.dado_stone.unwrap_or(p.dado_stone);
+            p.dado_band = hex(r.dado_band).or(p.dado_band);
             p.lamps = r.lamps.or(p.lamps);
             p.coffer = r.coffer.unwrap_or(p.coffer);
             p.eave = r.eave.unwrap_or(p.eave);
@@ -1631,6 +1636,12 @@ pub struct Room<'a> {
     /// Foot of the stairs along the platform, their axis and their width.
     pub stairs: [f64; 3],
     pub openings: Option<Openings>,
+    /// 천장을 나누어 그릴 때 온 승강장의 두 끝.
+    pub whole: Option<[f64; 2]>,
+}
+/// 등의 줄이 두 끝에서 물러나는 길이. 벽에서는 1 m이고, 천장을 나눈 사이에서는 줄이 그대로 이어진다.
+fn lamp_insets(a: f64, z: f64, whole: Option<[f64; 2]>) -> [f64; 2] {
+    [a, z].map(|d| if whole.is_some_and(|[from, to]| d > from && d < to) { 0. } else { 1. })
 }
 /// Holes where flights go on through the slab, instead of the one above the
 /// stairs: their reach along the track and the sides of each.
@@ -1877,8 +1888,9 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
         panel => bright(panel.unwrap_or(r.ceiling)),
     };
     let inner = form.inner.map_or(panel, bright);
+    let [near, far] = lamp_insets(a, z, r.whole);
     let lamps = |step: f64, lamp: &dyn Fn(f64)| {
-        for d in js::upto(r.d - js::floor((r.d - a - 1.) / step) * step, z - 1., step) {
+        for d in js::upto(r.d - js::floor((r.d - a - near) / step) * step, z - far, step) {
             lamp(d);
         }
     };
@@ -2190,7 +2202,9 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                     None if s > 0. => z,
                     None => a,
                 };
-                let [from, to] = if s > 0. { [a + 3., turn] } else { [turn, z - 3.] };
+                // 방이 승강장의 한 부분이면 그 사이의 끝에서는 띠를 물리지 않는다.
+                let [first, last] = [if js::abs(a - r.d) < 6. { a } else { a + 3. }, if js::abs(z - r.d) < 6. { z } else { z - 3. }];
+                let [from, to] = if s > 0. { [first, js::min(turn, z)] } else { [js::max(turn, a), last] };
                 let near = edge - s * rim;
                 let deep = h + lift((u + v) / 2.);
                 let sort = |mut p: [ProfilePoint; 2]| {
@@ -2213,6 +2227,10 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                 let joint = top.map(|[x, y, k, ..]| P3(x, y - 0.006, k));
                 for [p, q] in if blocked { vec![[from, well[0] - 0.2], [well[1] + 0.2, to]] } else { vec![[from, to]] } {
                     if q - p < 2. {
+                        // 띠를 낼 자리가 없는 짧은 토막은 평평하게 막는다.
+                        if q > p {
+                            b.sweep(Mat::BASE, p, q, &cap, panel, 1., 4.2);
+                        }
                         continue;
                     }
                     b.sweep(Mat::BASE, p + 0.35, q - 0.35, &top, panel, 1., 4.2);
@@ -2773,7 +2791,7 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                 let post = if !centre { form.row.unwrap_or(2.35) } else if r.row { w / 2. } else { 2.5 };
                 let aisles = if centre { vec![(left, mid, -1.), (right, mid, 1.)] } else { vec![(edge, back, s)] };
                 for (edge, back, s) in aisles {
-                    let row = Aisle { a, z, centre: r.d, edge, back, s, rim, post, lamps: &rows, pitch: if line { 0.1 } else { form.lamp_pitch }, vented: form.vents.is_some(), spots: form.spots, eye };
+                    let row = Aisle { a, z, centre: r.d, edge, back, s, rim, post, lamps: &rows, pitch: if line { 0.1 } else { form.lamp_pitch }, vented: form.vents.is_some(), spots: form.spots, eye, whole: r.whole };
                     ceiling_props(b, &row, |x| h + lift(x), in_well);
                 }
             }
@@ -3373,10 +3391,15 @@ fn from_station(centre: f64, pitch: f64) -> Sweep<'static> {
     Sweep { uv_origin: js::round(centre / pitch) * pitch, ..Default::default() }
 }
 
+/// 벽 아래의 돌이 시작하는 높이와, 그 위에 얹힌 어두운 띠의 높이. 띠의 높이는 47899와 47902에서 어림했다.
+pub const DADO_FOOT: f64 = 0.1;
+pub const DADO_BAND: f64 = 0.06;
 /// Stone base along the wall, up to a handrail. Name boards sit above it.
 #[allow(clippy::too_many_arguments)]
 pub fn form_dado(b: &Batch, form: &Form, a: f64, z: f64, x: f64, s: f64, f: f64, tile: u32, centre: f64) {
-    if form.bow {
+    // 경찰병원의 휜 판은 승강장이 좁은 곳에만 있고(18762) 계단 둘레의 깊은 곳은 벽이 곧다(28548).
+    let deep = |[from, _]: [f64; 2]| if s > 0. { a < centre + from - 0.01 } else { z > centre - from + 0.01 };
+    if form.bow && !form.jut.is_some_and(deep) {
         // The panels stand forward at the floor, lean back to the wall at the
         // height of the lettering and close over the aisle below hidden tubes.
         let bow = [[0.12, 0.34], [0.4, 0.16], [0.8, 0.06], [1.35, 0.03], [1.95, 0.06], [2.25, 0.17], [2.55, 0.33], [2.9, 0.6]];
@@ -3387,6 +3410,15 @@ pub fn form_dado(b: &Batch, form: &Form, a: f64, z: f64, x: f64, s: f64, f: f64,
         b.sweep_with(wall.material(), a, z, &line(0.), tile, wall.pitch(), 1.6, from_station(centre, wall.pitch()));
         b.sweep(Mat::RUBBER, a, z, &[P(x + s * 0.36, f), P(x + s * 0.36, f + 0.12), P(x + s * 0.3, f + 0.13)], 0x2b2c2e, 1., 3.2);
         b.sweep(Mat::STRIP, a, z, &[P(x + s * 0.58, f + 2.91), P(x + s * 0.3, f + form.height - 0.04)], 0xf4f7ff, 1., 3.2);
+        if form.jut.is_some() {
+            // 벽이 앞으로 나온 자리에서는 판의 옆이 보인다. 판과 벽 사이를 막는다.
+            let d = if s > 0. { a } else { z };
+            let side: Vec<[f64; 2]> = [[0., 0.36]].into_iter().chain(bow).chain([[form.height - 0.04, 0.3]]).collect();
+            for p in side.windows(2) {
+                let [[lo, u], [hi, v]] = [p[0], p[1]];
+                b.quad(wall.material(), b.coord(d, x, f + hi), b.coord(d, x, f + lo), b.coord(d, x + s * u, f + lo), b.coord(d, x + s * v, f + hi), tint(tile, 0.9), wall.pitch());
+            }
+        }
         // A ring of dark marble closes every fourth bay.
         for d in js::upto(centre - js::floor((centre - a - 9.4) / 18.8) * 18.8 - 9.4, z - 0.3, 18.8) {
             if d > a + 0.3 {
@@ -3405,12 +3437,21 @@ pub fn form_dado(b: &Batch, form: &Form, a: f64, z: f64, x: f64, s: f64, f: f64,
     }
     let Some(dado) = form.dado else { return };
     let h = f + form.dado_height;
-    b.sweep(form.dado_stone.material(), a, z, &[P(x + s * 0.016, f + 0.1), P(x + s * 0.016, h)], dado, form.dado_stone.pitch(), 3.2);
+    b.sweep(form.dado_stone.material(), a, z, &[P(x + s * 0.016, f + DADO_FOOT), P(x + s * 0.016, h)], dado, form.dado_stone.pitch(), 3.2);
+    if let Some(band) = form.dado_band.filter(|_| !WEB_LOOK) {
+        b.sweep(Mat::PAINT, a, z, &[P(x + s * 0.018, h), P(x + s * 0.018, h + DADO_BAND)], band, 1., 3.2);
+        return;
+    }
     b.sweep(Mat::STEEL, a, z, &[P(x + s * 0.012, h), P(x + s * 0.045, h + 0.012), P(x + s * 0.012, h + 0.03)], 0x8d9091, 1., 3.2);
 }
 
 /// Usual balustrades of an escalator.
 pub const GREEN_SIDE: Side = Side::Tint(0x4f8f72);
+/// 계단 대신 놓인 이동계단의 옆판. 하남시청(18783, 42814, 44441), 경찰병원(32076, 41438, 41439), 오금(41628, 46962)에서는
+/// 유리다. 가락시장(20115), 진접(29575, 31453), 별내별가람(32443)은 사진이 흐려 가리지 못했다.
+pub fn belt_side(line: &str, stop: &str) -> Side {
+    if !WEB_LOOK && matches!((line, stop), ("K3", "351" | "352") | ("K5", "557")) { Side::Glass(0xa3babc) } else { BRUSHED }
+}
 /// Lane of one escalator with its balustrades.
 pub const LIFT_WIDTH: f64 = 1.3;
 /// A stopped escalator on the slope of the stairs beside it. The treads are
@@ -3429,9 +3470,9 @@ pub fn escalator(b: &Batch, d: f64, x: f64, f: f64, count: usize, side: Side) {
     }
     climb.notice(x + LIFT_WIDTH / 2. - 0.09);
 }
-/// What closes the sides of a flight in place of the tiled shaft.
+/// What closes the sides of a flight in place of the tiled shaft. `side` is that of escalators.
 #[allow(clippy::too_many_arguments)]
-pub fn flight_sides(b: &Batch, kind: Flight, d: f64, x: f64, f: f64, count: usize, width: f64) {
+pub fn flight_sides(b: &Batch, kind: Flight, d: f64, x: f64, f: f64, count: usize, width: f64, side: Side) {
     let steps = count as f64;
     let (run, rise) = (0.292, 0.157);
     let length = js::hypot(&[run, rise]) * steps;
@@ -3441,7 +3482,7 @@ pub fn flight_sides(b: &Batch, kind: Flight, d: f64, x: f64, f: f64, count: usiz
     if matches!(kind, Flight::Lift | Flight::Pair) {
         let (broad, lanes) = if kind == Flight::Pair { (LIFT_WIDTH * 2. - 0.1, &[-0.5, 0.5][..]) } else { (1.2, &[0.][..]) };
         for o in lanes {
-            escalator(b, d, x + o * LIFT_WIDTH, f, count, BRUSHED);
+            escalator(b, d, x + o * LIFT_WIDTH, f, count, side);
         }
         let lanes: Vec<f64> = lanes.iter().map(|o| x + o * LIFT_WIDTH).collect();
         super::escalator_gates::usual(b, d - run / 2., f, &lanes, LIFT_WIDTH / 2. - 0.09);
@@ -3528,6 +3569,28 @@ pub fn form_step(b: &Batch, form: &Form, d: f64, x: f64, s: f64, f: f64, top: f6
     b.box_(Mat::BASE, at - s * 0.006, (x + face) / 2., f + 0.06, js::abs(face - x), 0.12, 0.012, 0x2a2829);
 }
 
+/// 계단의 가운데에서 나와 문 쪽으로 꺾는 짧은 유도로. `s`는 승강장에서 문이 있는 쪽의 부호다.
+pub fn foot_path(b: &Batch, form: &Form, [left, right]: [f64; 2], f: f64, [foot, axis, span]: [f64; 3], s: f64) {
+    let (Some(lane), Some(run)) = (form.lane, form.lane_foot) else { return };
+    // A short path leaves the middle of the stairs and turns to the doors.
+    let turn = foot - 0.75 - run;
+    let door = if s < 0. { right } else { left } + s * 1.02;
+    let dirt = *color(lane).multiply_scalar(0.52);
+    let bars = [-0.108, -0.036, 0.036, 0.108];
+    let strip = |u: f64, v: f64, from: f64, to: f64| b.sweep(Mat::BASE, u, v, &[P(from, f + 0.009), P(to, f + 0.009)], dirt, 1., 4.2);
+    let across = |d: f64, from: f64, to: f64| {
+        strip(d - 0.15, d + 0.15, from, to);
+        for o in bars {
+            b.sweep(Mat::BASE, d + o - 0.022, d + o + 0.022, &[P(from, f + 0.014), P(to, f + 0.014)], lane, 1., 4.2);
+        }
+    };
+    across(foot - 0.6, axis - span / 2. + 0.1, axis + span / 2. - 0.1);
+    strip(turn + 0.15, foot - 0.75, axis - 0.15, axis + 0.15);
+    for o in bars {
+        b.sweep(Mat::BASE, turn + 0.15, foot - 0.75, &[P(axis + o - 0.022, f + 0.014), P(axis + o + 0.022, f + 0.014)], lane, 1., 4.2);
+    }
+    across(turn, js::min(door, axis - 0.15), js::max(door, axis + 0.15));
+}
 /// Patterned stones or two bands of coloured stone, laid over the paving.
 /// `stairs` holds the distance of the foot, the lateral position and the width.
 #[allow(clippy::too_many_arguments)]
@@ -3601,25 +3664,8 @@ pub fn form_floor(b: &Batch, form: &Form, a: f64, z: f64, [left, right]: [f64; 2
     }
     // Pale studs guide along the platform, down the middle of an island or
     // between the doors and the row of columns.
-    if let (Some(lane), Some(run), Some([foot, axis, span]), Some([_, s])) = (form.lane, form.lane_foot, stairs, posts) {
-        // A short path leaves the middle of the stairs and turns to the doors.
-        let turn = foot - 0.75 - run;
-        let door = if s < 0. { right } else { left } + s * 1.02;
-        let dirt = *color(lane).multiply_scalar(0.52);
-        let bars = [-0.108, -0.036, 0.036, 0.108];
-        let strip = |u: f64, v: f64, from: f64, to: f64| b.sweep(Mat::BASE, u, v, &[P(from, f + 0.009), P(to, f + 0.009)], dirt, 1., 4.2);
-        let across = |d: f64, from: f64, to: f64| {
-            strip(d - 0.15, d + 0.15, from, to);
-            for o in bars {
-                b.sweep(Mat::BASE, d + o - 0.022, d + o + 0.022, &[P(from, f + 0.014), P(to, f + 0.014)], lane, 1., 4.2);
-            }
-        };
-        across(foot - 0.6, axis - span / 2. + 0.1, axis + span / 2. - 0.1);
-        strip(turn + 0.15, foot - 0.75, axis - 0.15, axis + 0.15);
-        for o in bars {
-            b.sweep(Mat::BASE, turn + 0.15, foot - 0.75, &[P(axis + o - 0.022, f + 0.014), P(axis + o + 0.022, f + 0.014)], lane, 1., 4.2);
-        }
-        across(turn, js::min(door, axis - 0.15), js::max(door, axis + 0.15));
+    if let (Some(_), Some(_), Some(stairs), Some([_, s])) = (form.lane, form.lane_foot, stairs, posts) {
+        foot_path(b, form, [left, right], f, stairs, s);
     } else if let Some(lane) = form.lane {
         let paths = match (posts, form.lane_sides) {
             (Some([x, s]), _) => vec![x - s * form.lane_gap],
@@ -4075,5 +4121,109 @@ mod pier_tests {
             assert!((0.34..=0.6).contains(&thick) && pitch - long > 4.);
         }
         assert_eq!(pier_size("K3", false, 4.3), [0.34, 0.66, 5.6]);
+    }
+}
+
+#[cfg(test)]
+mod lamp_tests {
+    use super::*;
+
+    /// 마주 보는 두 계단 사이에서 천장을 나누어도 등의 줄은 나누지 않은 줄과 같다.
+    #[test]
+    fn a_parted_ceiling_keeps_its_row_of_lamps() {
+        let row = |a: f64, z: f64, whole: Option<[f64; 2]>, step: f64| -> Vec<i64> {
+            let [near, far] = lamp_insets(a, z, whole);
+            js::upto(-js::floor((-a - near) / step) * step, z - far, step).map(|d| (d * 1000.).round() as i64).collect()
+        };
+        for middle in [2.2, 3.] {
+            for step in [1.4, 2.8, 5.6] {
+                let whole = Some([-82., 82.]);
+                let parted = [row(-82., middle, whole, step), row(middle, 82., whole, step)].concat();
+                assert_eq!(parted, row(-82., 82., None, step), "{middle} {step}");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod lift_tests {
+    use super::*;
+
+    /// 계단 대신 이동계단이 놓인 역 가운데 사진으로 확인한 세 역만 옆판이 유리다(41438, 46962, 18783).
+    #[test]
+    fn belts_have_glass_sides_where_photographs_show_them() {
+        if WEB_LOOK {
+            return;
+        }
+        let belts = FORMS.iter().filter(|(_, form)| matches!(form.flight_kind, Some(Flight::Lift | Flight::Pair)));
+        let mut glass: Vec<_> = belts.filter(|((line, stop), _)| matches!(belt_side(line, stop), Side::Glass(_))).map(|(key, _)| *key).collect();
+        glass.sort_unstable();
+        assert_eq!(glass, [("K3", "351"), ("K3", "352"), ("K5", "557")]);
+    }
+
+    /// 경찰병원의 두 승강장에는 디딤계단 없이 이동계단 두 줄이 있다(41439는 오금행, 41438은 대화행). 계단 둘레의 깊이
+    /// 7 m는 28548에서 어림했고, 오금 쪽의 휜 벽 앞은 5.3 m로 좁다(18762). 좁아지는 자리는 추정이다.
+    /// 벽에서 0.44 m 떨어진 두 줄과 네모 기둥 사이로 한 사람이 지나갈 수 있어야 한다.
+    #[test]
+    fn the_belts_of_police_hospital_stand_in_pairs_behind_the_posts() {
+        // 네모 기둥의 반폭.
+        const POST: f64 = 0.48 * 0.8;
+        let form = platform_form("K3", "351").unwrap();
+        assert!(matches!(form.flight_kind, Some(Flight::Pair)), "두 줄이 아니다");
+        let (depth, stairs) = (form.width.unwrap(), form.flight_width.unwrap());
+        assert!(stairs > 2. * LIFT_WIDTH - 0.01, "두 줄의 폭 {stairs:.2} m");
+        let free = depth - form.flight_gap.unwrap_or(0.44) - stairs - form.row.unwrap_or(2.35) - POST;
+        assert!(free >= 0.9, "기둥과 이동계단 사이 {free:.2} m");
+        // 두 벽 모두 발치(-9.5 m)부터 계단이 천장을 지나는 데까지는 깊고, 자기 열차의 앞쪽 끝에서 좁아진다.
+        for s in [1., -1.] {
+            let runs = wall_runs(Some(&form), -98., 98., 0., 0., s, Some(1.));
+            let deep = runs.iter().find(|run| run.x == 0.).unwrap();
+            assert!(deep.a <= -10. && deep.z >= 10., "{s}: 깊은 벽 {:.1}~{:.1} m", deep.a, deep.z);
+            let narrow = runs.iter().find(|run| run.x != 0.).expect("좁아지는 벽");
+            assert!((depth - (narrow.x * s) - 5.3).abs() < 1e-9 && (narrow.a + narrow.z) * s > 0., "{s}: 좁은 벽 {narrow:?}");
+        }
+    }
+
+    /// 천장이 있는 7·8호선의 옆 승강장에서는 이동계단이 계단의 폭을 나눠 쓴다(station.rs의 `stair_width`).
+    /// 기둥 줄 뒤가 좁으면 계단의 폭이 0보다 작아지고 이동계단이 벽 속에 선다.
+    /// 다른 역에서는 나눠 쓰지 않으므로 표에 적은 폭만 본다.
+    #[test]
+    fn escalators_leave_room_for_the_steps() {
+        const LEAST: f64 = 1.2;
+        for ((route, id), form) in FORMS.iter() {
+            for width in form.flight_width.into_iter().chain(form.flight.map(|f| f.0)) {
+                assert!(width >= LEAST, "{route} {id}: 표의 계단 폭 {width:.2} m");
+            }
+        }
+        let db: serde_json::Value = serde_json::from_slice(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut seen = 0;
+        for route in ["K7", "K8"] {
+            let line = &db[route];
+            let (stops, sections) = (line["stops"].as_array().unwrap(), line["sections"].as_array().unwrap());
+            assert_eq!(stops.len(), sections.len());
+            for (stop, section) in stops.iter().zip(sections) {
+                let id = stop[0].as_str().unwrap();
+                // 섬에서는 이동계단이 계단의 폭을 덜지 않는다.
+                if matches!(section.as_str().unwrap(), "RPR" | "RPRPR") {
+                    continue;
+                }
+                let Some(form) = platform_form(route, id).filter(|form| form.ceiling.is_some() && form.flight_width.is_none()) else { continue };
+                let (lanes, most) = match form.lift {
+                    Lifts::None | Lifts::Only => continue,
+                    Lifts::Pair => (2., 4.4),
+                    Lifts::Beside | Lifts::One => (1., 3.5),
+                };
+                // 폭이 적히지 않은 승강장은 가장 좁은 계단으로 셈한다.
+                let room = form.width.map_or(1.64, |width| (width - form.row.unwrap_or(2.35) - 1.06).clamp(1.64, most));
+                let lean = if form.tilt { super::super::lean_wall::LEAN_DEPTH } else { 0. };
+                let steps = room + 0.44 + lean - lanes * LIFT_WIDTH;
+                assert!(steps >= LEAST, "{route} {id}: 계단 폭 {steps:.2} m");
+                seen += 1;
+            }
+        }
+        assert!(seen > 0);
+        // 대림의 승강장 가운데 계단은 이동계단이 없는 보통 계단이다(83, 52094). 이동계단 두 줄은 승강장 끝의
+        // 다른 계단 옆에 있다(47902).
+        assert_eq!(platform_form("K7", "744").unwrap().lift, Lifts::None);
     }
 }

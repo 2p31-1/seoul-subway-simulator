@@ -15,11 +15,12 @@ use crate::scene::guro_junction::guro_beside;
 use crate::scene::hanyang_yard::hanyang_side;
 use crate::scene::lane_station::drawn_reach;
 use crate::scene::nine_loop::loop_roads;
+use crate::scene::off_tracks::{aside, touches, tracks_across};
 use crate::scene::oryu_yard::oryu_axes;
 use crate::scene::signal_traffic::gyeongin_road;
 use crate::scene::stations::neighbour::neighbour_roads;
 use crate::scene::turnout::turnouts;
-use crate::scene::verge::verge_land;
+use crate::scene::verge::{VergeLand, same_land, verge_land};
 use crate::scene::way::{gap_at, outer_axis, siding_at};
 use crate::scene::wayside::{cross_section, drawn_beside, lens_count, post_position, road_axes};
 use crate::scene::wayside_plan::{Control, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
@@ -111,8 +112,9 @@ pub(super) fn level(c: &Course, d: f64, road: f64) -> f64 {
     if (road - gap_at(c, d)).abs() < 0.5 && road != 0. { c.beside(d) } else { 0. }
 }
 /// The place of a post left of a road, clear of the trains on all of them. The same
-/// room as in `post_position`, for a head `half` to either side and `height` up.
-pub(super) fn fit(c: &Course, d: f64, axis: f64, dir: f64, half: f64, height: f64, rails: &[f64]) -> Option<f64> {
+/// room as in `post_position`, for a head `half` to either side and `height` up. Between the road and
+/// a side track that the land draws it moves as `aside` has it.
+pub(crate) fn fit(c: &Course, d: f64, axis: f64, dir: f64, half: f64, height: f64, rails: &[f64]) -> Option<f64> {
     let s = -dir;
     let train = &c.line.train;
     let lean = -height * js::sin(c.frame(d).roll) * c.layout_sign(d);
@@ -125,7 +127,8 @@ pub(super) fn fit(c: &Course, d: f64, axis: f64, dir: f64, half: f64, height: f6
     if min > max || c.tunnel(d) && min + half > 2.8 {
         return None;
     }
-    Some(axis + s * js::min(max, js::max(2.168, min)))
+    let known: Vec<f64> = rails.iter().copied().chain([axis]).collect();
+    Some(aside(c, d, axis + s * js::min(max, js::max(2.168, min)), &known, half, height))
 }
 /// Whether a row of masts is close, on the grid of the course that draws them.
 pub(crate) fn mast(c: &Course, d: f64) -> bool {
@@ -172,21 +175,41 @@ fn mains(c: &Course) -> Vec<(Signal, f64)> {
 }
 /// 한 선로의 것을 장면, 구내, 빌려 쓰는 신호기가 저마다 묻는다.
 fn plan_posts(c: &Course) -> Arc<Posts> {
-    let known = verge_land(c).is_some() as u8 + land(c);
-    keep(&c.memo.get(Planted::default).0, known, || plant(c))
+    keep(&c.memo.get(Planted::default).0, [verge_land(c), None], || plant(c))
 }
-fn plant(c: &Course) -> Posts {
+/// 계획에 든 신호기의 기둥. 표지는 들지 않는다.
+fn plan_heads(c: &Course) -> Posts {
     let mut out: Posts = mains(c).iter().map(|(h, x)| [h.d, *x]).collect();
     // The second heads where the Gyeongin Line has four roads.
     let four = |d: f64| siding_at(c, d).abs() >= 4.14 && [false, true].iter().all(|express| gyeongin_road(c, d, *express).is_some());
     for h in planned(c).iter().filter(|h| plan_head::applies(c, h) && four(h.d)) {
         out.extend(plan_head::place(c, h, true).map(|p| [h.d, p.x]));
     }
+    out
+}
+fn plant(c: &Course) -> Posts {
+    let mut out = plan_heads(c);
     for site in &WaysidePlan::of(c).sites {
         let WaysideSite::Marker(m) = site else { continue };
         let d = m.post.unwrap_or(m.d);
         let margin = if matches!(m.kind, MarkerKind::Metres { .. }) { 0.124 } else { 0.345 };
         out.extend(post_position(c, d, false, margin, 2.12, false).map(|x| [d, x]));
+    }
+    out
+}
+/// 상행의 거리와 옆 거리로 적은 자리를 기준 선형의 것으로.
+fn turned<'a>(map: &'a Course, up: &'a Course, list: &'a [[f64; 2]]) -> impl Iterator<Item = [f64; 2]> + 'a {
+    list.iter().map(move |&[d, x]| {
+        let p = up.place(d, x * up.layout_sign(d), 0.);
+        let (d, x) = cross_section(map, p.x, p.z, map.length - d);
+        [d, x]
+    })
+}
+/// 두 방향의 계획에 든 신호기만 기준 선형에서. 표지는 들지 않는다.
+fn all_heads(map: &Course) -> Posts {
+    let mut out = plan_heads(map);
+    if let Some(up) = map.track.facing.as_ref().map(|facing| &*facing.0) {
+        out.extend(turned(map, up, &plan_heads(up)));
     }
     out
 }
@@ -197,11 +220,7 @@ fn all_posts(map: &Course) -> Posts {
     let both = crate::spread::long(roads.len(), |k| plan_posts(roads[k]));
     let mut out = Posts::clone(&both[0]);
     if let (Some(up), Some(back)) = (up, both.get(1)) {
-        out.extend(back.iter().copied().map(|[d, x]| {
-            let p = up.place(d, x * up.layout_sign(d), 0.);
-            let (d, x) = cross_section(map, p.x, p.z, map.length - d);
-            [d, x]
-        }));
+        out.extend(turned(map, up, back));
     }
     out
 }
@@ -246,7 +265,14 @@ fn hung(c: &Course, h: &Signal, kind: Kind, low: f64) -> Option<f64> {
     let all = if h.reverse { plan_head::roads(c, h.d, up) } else { rails(c, h.d) };
     // On the side of the head, which is right of its road where another leaves no room on the left.
     let room = fit(c, h.d, axis, -js::sign(own.x - axis), width(kind, Mount::Shared), top(kind, Mount::Shared, low), &all)?;
-    ((room - own.x).abs() < 0.12).then_some(room)
+    if (room - own.x).abs() < 0.12 {
+        return Some(room);
+    }
+    // 측선에 밀려 옮겨 선 기둥에서는 더 넓은 판도 그 기둥을 따른다. 어느 선로의 열차에든 닿으면 달지 않는다.
+    let half = width(kind, Mount::Shared);
+    let free = |x: &f64| (x - own.x).abs() >= c.line.train.width * 0.5 + 0.02 + half;
+    let pushed = !tracks_across(c, h.d, own.x, 3.).is_empty();
+    (pushed && all.iter().all(free) && !touches(c, h.d, own.x, half)).then_some(own.x)
 }
 /// What photographs show on the post of the signal.
 pub(super) fn known(map: &Course, h: &Signal) -> Option<&'static table::Post> {
@@ -528,19 +554,19 @@ fn beyond(c: &Course, p: &Placed) -> Option<[f64; 3]> {
     best
 }
 
-type Kept<T> = Mutex<Option<(u8, Arc<T>)>>;
-/// Kept with a course until the land is there. The mapped sidings are only known then.
-fn keep<T>(slot: &Kept<T>, land: u8, make: impl FnOnce() -> T) -> Arc<T> {
+/// The land of a course and that of its `Course::map`.
+type Lands = [Option<Arc<VergeLand>>; 2];
+type Kept<T> = Mutex<Option<(Lands, Arc<T>)>>;
+/// Kept with a course until other land is there. The mapped sidings are only known with the
+/// land, and those that are hidden differ from scene to scene.
+fn keep<T>(slot: &Kept<T>, land: Lands, make: impl FnOnce() -> T) -> Arc<T> {
     let mut slot = slot.lock().unwrap();
-    if let Some((_, known)) = slot.as_ref().filter(|(known, _)| *known == land) {
+    if let Some((_, known)) = slot.as_ref().filter(|(known, _)| known.iter().zip(&land).all(|(a, b)| same_land(a, b))) {
         return known.clone();
     }
     let made = Arc::new(make());
     *slot = Some((land, made.clone()));
     made
-}
-fn land(c: &Course) -> u8 {
-    verge_land(c).is_some_and(|l| l.joins.is_some()) as u8
 }
 #[derive(Default)]
 struct Planted(Kept<Posts>);
@@ -554,8 +580,10 @@ struct Straight(RwLock<Vec<(f64, f64, u8)>>);
 
 /// Whether the signals of the station are in the table and for this line to place.
 fn places_at(map: &Arc<Course>, st: &Platform) -> bool {
-    // The line whose rails it uses places them.
-    !st.absent && !map.tunnel(st.d) && table::row(&map.line.code, &st.stop.name).is_some() && Home::own(map).on_trunk(st.d).is_none()
+    // The line whose rails it uses places them. 한 역에서만 선로를 옮긴 열차의 줄기는 같은 계통이라 `lines`에 따로 들지 않으므로,
+    // 그 역의 것은 이 선형에서 놓는다. 그러지 않으면 수원의 옆 선로에 출발신호기가 하나도 없다.
+    let shifted = || map.track.trunks.iter().any(|on| on.one_stop() && on.course.line.code == map.line.code && (on.start()..=on.end()).contains(&st.d));
+    !st.absent && !map.tunnel(st.d) && table::row(&map.line.code, &st.stop.name).is_some() && (Home::own(map).on_trunk(st.d).is_none() || shifted())
 }
 /// `build`가 노선마다 처음 묻는 분기기를 미리 찾는다. 그 노선의 옆 노선이 모두 지어져야 하므로 오래 걸린다. 분기기는
 /// 땅을 묻지 않으므로 땅보다 먼저 찾아도 같다. 땅을 묻는 자리(`plan_posts`)는 여기서 셈하지 않는다.
@@ -586,7 +614,7 @@ pub(crate) fn warm(map: &Arc<Course>) {
 }
 /// The signals of the stations in the table whose roads belong to this line.
 fn yards(map: &Arc<Course>) -> Arc<Vec<(String, Placed)>> {
-    keep(&map.memo.get(Yard::default).0, land(map), || {
+    keep(&map.memo.get(Yard::default).0, [verge_land(map), None], || {
         let mut out = vec![];
         let mut posts: Option<Posts> = None;
         for st in &map.stations {
@@ -665,7 +693,9 @@ fn build(c: &Arc<Course>) -> Vec<Placed> {
     };
     for p in accompany(&map, &around) {
         let Some(p) = (if lane { carry(&map, c, &p, c.length - p.site.d) } else { Some(p) }) else { continue };
-        if clear(&p) && (p.site.mount == Mount::Shared || free(c, p.site.d, p.site.x, &posts)) {
+        // `accompany`가 기준 선형에서 두 방향의 기둥과 전주를 이미 피했다. 상행에서 다시 재면 두 선로의 방향이 조금 다른 곳에서
+        // 몇 cm 차이로 한쪽에서만 빠진다.
+        if clear(&p) {
             out.push(p);
         }
     }
@@ -748,8 +778,7 @@ fn build(c: &Arc<Course>) -> Vec<Placed> {
 }
 /// 이 선로의 신호기 모두. 처음 물을 때 한 번 셈하고, 그동안 묻는 다른 스레드는 기다린다.
 pub(crate) fn placed(c: &Arc<Course>) -> Arc<Vec<Placed>> {
-    let known = land(c) + 2 * land(&c.map());
-    keep(&c.memo.get(Sites::default).0, known, || {
+    keep(&c.memo.get(Sites::default).0, [verge_land(c), verge_land(&c.map())], || {
         let all = build(c);
         let ways = all.iter().filter_map(|p| p.straight.map(|way| (p.site.d, p.site.dir, way)));
         *c.memo.get(Straight::default).0.write().unwrap() = ways.collect();

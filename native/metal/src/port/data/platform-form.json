@@ -87,7 +87,7 @@
  {"route":"K7","ids":["711","712","713","714","717","718","719","722","723","724","725","726","727","729","730","731","732","733","734","735","736","737","738","739","740","741","742","743","744","745","747","748","749","750"],"ceiling":"flat"},
  {"route":"K8","ids":["810","811","812","813","815","816","817","818","819","820","823","824","825","826","827"],"ceiling":"flat"},
  {"route":"K7","ids":["730","732","734"],"floor":"marble"},
- {"route":"K7","ids":["744"],"dado":"#c8cccf","dadoStone":"marble"},
+ {"route":"K7","ids":["744"],"dado":"#c8cccf","dadoStone":"marble","dadoBand":"#48474a"},
  {"route":"K8","ids":["813"],"floor":"grid","girder":"#c2bcae","girderWide":0.36,"girderDrop":0.2,"girderAt":2.2,"girderPitch":4.2,"lampPitch":4.2,"spineLamps":true},
  {"route":"K7","ids":["711"],"floor":"clay","stripe":"#e9e5da"},
  {"route":"K8","ids":["820"],"floor":"spot"},
@@ -255,7 +255,7 @@
  {"route":"K8","ids":["823"],"width":7.4,"row":3.5,"lampAt":3.2},
  {"route":"K8","ids":["826"],"width":7.8,"row":4.2,"lampAt":2.85},
  {"route":"K8","ids":["827"],"width":7.8,"row":4.2},
- {"route":"K5","ids":["557"],"ceiling":"cove","reach":1.25},
+ {"route":"K5","ids":["557"],"ceiling":"cove","reach":1.25,"flightKind":"pair","flightWidth":2.6},
  {"route":"K5","ids":["520"],"grille":"#9a835c","grilleAt":"patch"},
  {"route":"K5","ids":["542"],"grille":"#4c4844","grilleAt":"all","grilleRim":[1,0.6]},
  {"route":"K5","ids":["546"],"grille":"#7a5f47","grilleAt":"all"},
@@ -382,7 +382,7 @@
 {"route":"K3","ids":["326"],"lift":"one","flightWidth":1.9},
 {"route":"K3","ids":["345"],"lift":"one","flightWidth":1.9},
 {"route":"K3","ids":["346"],"lift":"one","flightWidth":1.7},
-{"route":"K3","ids":["351"],"flightKind":"lift"},
+{"route":"K3","ids":["351"],"width":7,"row":2.35,"jut":[16.45,5.3],"narrowAt":[2.01],"flightKind":"pair","flightWidth":2.6},
 {"route":"K4","ids":["405"],"flightKind":"pair","flightWidth":2.6},
 {"route":"K4","ids":["421"],"lift":"one","flightWidth":2.4},
 {"route":"K4","ids":["424"],"lift":"one","flightWidth":2},
@@ -416,6 +416,5 @@
 {"route":"K3","ids":["328"],"lift":"one","flightWidth":1.9},
 {"route":"K7","ids":["735"],"lift":true},
 {"route":"K6","ids":["610"],"lift":true},
-{"route":"K6","ids":["630","635","636"],"lift":"one"},
-{"route":"K7","ids":["744"],"lift":"pair"}
+{"route":"K6","ids":["630","635","636"],"lift":"one"}
 ]

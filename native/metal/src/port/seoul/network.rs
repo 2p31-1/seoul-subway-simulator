@@ -172,11 +172,16 @@ fn gyeongwon_level(code: &str) -> Option<f64> {
 /// The U Line passes over Line 1 at Hoeryong, where its platforms span the
 /// tracks, and again between Heungseon and Uijeongbu Jungang. Extra height of
 /// the viaduct leaves 7.5 m between the rails, an estimate for wires and deck.
+/// Incheon Line 2 crosses over the airport line 83 m before Geomam (OSM layer 2,
+/// photo 46867). The frames of the feeders there reach 8.25 m above the rails and
+/// the deck reaches 1.56 m below its own, over four tracks that it crosses while it
+/// still climbs. An estimate too. The platforms then lie 14.6 m over the street;
+/// in photo 27909 they look 15 to 17 m high.
 fn viaduct(key: &str, code: &str) -> f64 {
     match code {
-        _ if !key.starts_with("Kj") => 0.,
-        "U111" => 5.5,
-        "U117" => 6.,
+        "I207" if key == "Kb" => 7.,
+        "U111" if key.starts_with("Kj") => 5.5,
+        "U117" if key.starts_with("Kj") => 6.,
         _ => 0.,
     }
 }
@@ -528,13 +533,15 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     // lie 4.1 and 0.3 m apart. At Cheonan platforms 5 and 8 (OSM 624352464 and
     // 624352475) are centred 63 m south of the nodes. Trains of ten cars fit the mapped
     // platforms of Hwaseo (494331226, 494331224) only 16 to 29 m south of them, and those of
-    // Byeongjeom (476267020, 624413028) 28 to 37 m: both stop at the middle of that. The map is
-    // the only evidence for the three, so they are estimates.
+    // Byeongjeom (476267020, 624413028) 28 to 37 m: both stop at the middle of that. At Osan
+    // College (624401434, 624401433) the platforms are 205 m long and centred 10.3 m south of
+    // the nodes. The map is the only evidence for the four, so they are estimates.
     const HWASEO: XY = [1040.8, 31308.5];
     const BYEONGJEOM: XY = [4895.1, 39871.3];
+    const OSAN_COLLEGE: XY = [7522.4, 44023.2];
     let abreast: &[(&str, XY)] = match key {
         "KcS" if on => &[("K316", [-6871.06, -1273.2]), ("K318", [-9690.92, -4080.])],
-        "K1S" => &[("P154", HWASEO), ("P157", BYEONGJEOM), ("P169", [14891.9, 83867.1])],
+        "K1S" => &[("P154", HWASEO), ("P157", BYEONGJEOM), ("P159", OSAN_COLLEGE), ("P169", [14891.9, 83867.1])],
         "K1D" => &[("P154", HWASEO), ("P157", BYEONGJEOM)],
         _ => &[],
     };
@@ -554,6 +561,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     if on && key == "K7" && labels[if down { 0 } else { labels.len() - 1 }].code == "709" {
         super::map::jangam::extend(&mut path, down);
     }
+    if on && key == "K6" && labels[if down { labels.len() - 1 } else { 0 }].code == "648" {
+        super::map::sinnae::extend(&mut path, down);
+    }
     if key == "K1G"
         && let Some(sindorim) = find("140")
         && sindorim > 0
@@ -567,7 +577,16 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         distances[guro] += super::map::SHUTTLE_STOP;
     }
     // Heights and water along a leg were read as fractions between the mapped stops.
-    let surveyed = distances.clone();
+    let mut surveyed = distances.clone();
+    // 종점을 승강장의 가운데로 옮긴 만큼 되돌린다. 그대로 두면 신창 앞의 땅 높이가 굴 어귀에서 62 m 밀려, 옹벽이 땅보다 높이 선다.
+    if on {
+        if let Some(m) = terminal_centre(key, &labels[0].name) {
+            surveyed[0] += m;
+        }
+        if let Some(m) = terminal_centre(key, &labels[labels.len() - 1].name) {
+            *surveyed.last_mut().expect("no stops") += m;
+        }
+    }
     if on {
         for i in (0..labels.len()).filter(|&i| !(down && fixed[i])) {
             distances[i] += recentred(key, &labels[i].code).map_or(0., |m| m * dir);
@@ -1974,6 +1993,16 @@ fn depart(
             let db = db.clone();
             pair[0].fork = Some(Others::new(move || vec![db.trunk("K5M")[0].clone()]));
         }
+        // 검암에서 공항철도의 위를 건너는 인천2호선.
+        if key == "Ke" {
+            let db = db.clone();
+            pair[0].crossed = Some(Others::new(move || vec![db.trunk("Kb")[0].clone()]));
+        }
+        // 거꾸로, 검암에서 인천2호선의 밑을 지나는 공항철도.
+        if key == "Kb" {
+            let db = db.clone();
+            pair[0].beneath = Some(Others::new(move || vec![db.trunk("Ke")[0].clone()]));
+        }
         if key == "K1" {
             let db = db.clone();
             pair[0].fork = Some(Others::new(move || {
@@ -2134,6 +2163,57 @@ mod tests {
             }
         }
     }
+    /// 오산대의 승강장은 205 m라 열 량의 앞뒤에 2.5 m씩만 남는다. 정차점은 지도의 두 승강장(OSM 624401434, 624401433)의 가운데이고,
+    /// 선로 위 역사와 동쪽 정면은 땅의 제자리(역사의 가운데, 1번 출구)에 있다.
+    #[test]
+    fn ten_cars_fit_the_platforms_of_osan_college_and_its_hall_stays_in_place() {
+        use crate::scene::stations::{gyeongin_halls::form_of, osandae_front::MIDDLE};
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
+        let (plan, tracks) = departure(&db, "K1S", 0, 1., None, None);
+        let hall = form_of("P159").unwrap().hall.as_ref().unwrap();
+        for dir in [1., -1.] {
+            let c = Course::new(&plan.line, dir, &tracks);
+            let st = c.stations.iter().find(|s| s.stop.code == "P159").unwrap();
+            // 정차점에서 신창 쪽으로 잰 거리.
+            let p = c.frame(st.d);
+            let along = |[x, z]: [f64; 2]| ((x - p.x) * p.dx + (z - p.z) * p.dz) * dir;
+            for middle in [[7533.8, 44020.9], [7510.9, 44025.6]] {
+                let past = along(middle);
+                assert!(past.abs() < 2., "{dir}: {past:.1} m from the middle of a platform");
+            }
+            let off = along([7519., 44027.]) - (hall.from + hall.to) / 2.;
+            assert!(off.abs() < 1.5, "{dir}: the hall stands {off:.1} m off");
+            let off = along([7535.23, 44012.45]) - MIDDLE;
+            assert!(off.abs() < 2.5, "{dir}: exit 1 is {off:.1} m from the middle of the front");
+        }
+    }
+    /// 가능의 정차점은 두 방향의 정차 마디(169 m 떨어져 있다)의 가운데이고, 지도의 두 승강장(OSM 624679791, 624679793)의
+    /// 가운데다. 정면의 1번 출구는 지도의 출구 앞에 있다. 하행의 마디에서 재면 둘 다 84 m 어긋난다.
+    #[test]
+    fn ten_cars_fit_the_platforms_of_ganeung_and_its_front_faces_exit_one() {
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
+        for key in ["K1", "K1S"] {
+            let (plan, tracks) = departure(&db, key, 0, 1., None, None);
+            for dir in [1., -1.] {
+                let c = Course::new(&plan.line, dir, &tracks);
+                let st = c.stations.iter().find(|s| s.stop.code == "109").unwrap();
+                // 정차점에서 서울 쪽으로 잰 거리.
+                let along = |[x, z]: [f64; 2]| {
+                    let mut d = st.d;
+                    for _ in 0..8 {
+                        let p = c.frame(d);
+                        d += (x - p.x) * p.dx + (z - p.z) * p.dz;
+                    }
+                    (d - st.d) * dir
+                };
+                let past = along([5873.2, -20245.8]);
+                assert!(past.abs() < 4.3, "{key} {dir}: {past:.1} m from the middle");
+                let exit = along([5848.99, -20229.95]);
+                let drawn = crate::scene::stations::ganeung_front::EXIT;
+                assert!((exit - drawn).abs() < 1.5, "{key} {dir}: exit 1 at {exit:.1} m, drawn at {drawn}");
+            }
+        }
+    }
     /// 천안의 정차점은 1호선 승강장(5·8번)의 가운데다. 두 방향에서 선로를 따라 잰다.
     #[test]
     fn line_one_stops_at_the_middle_of_the_platforms_at_cheonan() {
@@ -2146,8 +2226,8 @@ mod tests {
             let p = c.frame(st.d);
             let past = (x - p.x) * p.dx + (z - p.z) * p.dz;
             assert!(past.abs() < 6., "{dir}: {past:.1} m from the middle");
-            // 짧은 쪽인 8번 승강장(197 m, OSM 624352475)에도 열 량이 다 들어온다.
-            assert!(past.abs() + c.half_train <= 98.5, "{dir}: {past:.1} + {} m past the platform", c.half_train);
+            // 짧은 쪽인 8번 승강장은 197 m라 200 m인 열 량의 차체는 다 들 수 없다. 모든 문이 그 안에서 열리는지는
+            // `every_door_of_line_one_opens_within_the_platform`이 잰다.
         }
     }
     /// The Gyeongin expresses have platforms 1 and 2 at Daebang and Singil, the locals 3 and 4.

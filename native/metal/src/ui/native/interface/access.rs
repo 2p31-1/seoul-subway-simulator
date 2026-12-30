@@ -1,5 +1,6 @@
 //! What assistive technology and tests of the application see.
 use crate::touch::Fly;
+use crate::train_map::Control as Traffic;
 use super::{Interface, Open, Phase, Screen};
 use crate::{
     act::{Act, Bar, Choice, Toggle, Word},
@@ -40,6 +41,7 @@ impl Act {
         matches!(
             self,
             Self::Plan | Self::Aside | Self::Shade | Self::Board | Self::Around | Self::Foot | Self::NameOf(_) | Self::Brakes | Self::Cars | Self::Sheet | Self::Results | Self::Trains | Self::Stops | Self::Options | Self::Chart
+                | Self::Traffic(Traffic::Canvas | Traffic::Rows | Traffic::Picker | Traffic::Info)
         )
     }
     /// Explained after a moment, with the key which does the same.
@@ -61,7 +63,7 @@ impl Act {
             Self::View(View::Window) => "창가 (4)",
             Self::View(View::Exterior) => "외부 (5)",
             Self::View(View::Front) => "전방 (6)",
-            Self::Dispatch => "열차 위치·시각표 (7)",
+            Self::Dispatch => "관제 시점 (7)",
             Self::View(View::Drone) => "드론 시점 (8)",
             Self::View(View::Free) => "걷기 (9)",
             Self::View(View::Glide) => "날기 (0)",
@@ -101,6 +103,8 @@ impl Act {
             Self::Toggle(Toggle::SoftShadows) => "물체에서 멀어질수록 해의 그림자 가장자리가 흐려집니다. 느려질 수 있습니다",
             Self::Toggle(Toggle::Skin) => "살갗의 명암 경계가 붉고 부드럽게 넘어가고, 귀와 콧방울에 뒷빛이 조금 비칩니다",
             Self::Toggle(Toggle::FloorMirror) => "승강장과 대합실의 바닥에 화면 밖의 천장, 기둥, 열차까지 비칩니다. 장면을 한 번 더 그려 느려질 수 있습니다",
+            Self::Toggle(Toggle::Ballast3d) => "선로의 자갈을 입체로 그립니다. 끄면 모든 거리에서 바닥 무늬로만 보입니다",
+            Self::Toggle(Toggle::DetailedTrains) => "주변 열차를 자세히 그립니다. 끄면 가까워져도 간단한 모형으로 보이며 운행과 신호는 그대로입니다",
             Self::Toggle(Toggle::Hdr) => "전조등, 신호등, 해처럼 빛나는 것을 흰색보다 밝게 보여 줍니다. 글자와 버튼의 밝기는 그대로입니다",
             Self::Toggle(Toggle::Rays) => "구석의 그늘과 열차 옆면, 안전문 유리의 반사를 GPU의 광선으로 더 정확하게 그립니다. 느려지고 메모리를 더 씁니다",
             Self::Toggle(Toggle::Shafts) => "터널과 밤, 안개와 비에서 전조등의 빛이 공기에 비쳐 보입니다. 느려질 수 있습니다",
@@ -129,6 +133,7 @@ impl Act {
             Self::Sound => "소리 전환",
             Self::Hide => "계기판 전환",
             Self::Map => "노선도에서 위치 보기",
+            Self::Stations => "다른 역으로 이동",
             Self::PreviousCar => "앞 차량",
             Self::NextCar => "뒤 차량",
             Self::Neutral => "타행",
@@ -209,6 +214,22 @@ impl Interface {
         n.children.iter().for_each(|&c| self.words(c, out));
     }
     pub(super) fn label(&self, act: Act, index: usize) -> String {
+        if let Some(Open::TrainMap(board)) = &self.open {
+            let en = board.english();
+            match act {
+                Act::CloseSheet if en => return "Close".into(),
+                Act::Traffic(Traffic::Zoom(true)) => return if en { "Zoom in" } else { "확대" }.into(),
+                Act::Traffic(Traffic::Zoom(false)) => return if en { "Zoom out" } else { "축소" }.into(),
+                Act::Traffic(Traffic::Language) => return if en { "한국어" } else { "English" }.into(),
+                Act::Traffic(Traffic::Branch) => {
+                    let mut words = Vec::new();
+                    self.words(index, &mut words);
+                    let label = if en { "Choose branch" } else { "갈래 선택" };
+                    return format!("{label} · {}", words.join(" ").trim_end_matches(" ▾"));
+                }
+                _ => (),
+            }
+        }
         if let Act::Group(i) = act {
             return self.catalog.routes[usize::from(i)].name.clone();
         }
@@ -269,6 +290,15 @@ impl Interface {
             let act = n.action.filter(|a| !a.silent());
             let Some(act) = act else {
                 // The Tab key does not stop at the map.
+                if !tab && n.action == Some(Act::Traffic(Traffic::Canvas))
+                    && let Some(Open::TrainMap(board)) = &self.open
+                {
+                    out.push((None, Element {
+                        id: Act::Traffic(Traffic::Canvas).id(), kind: "image", label: board.description().into(),
+                        value: String::new(), rect, disabled: false, on: false, hidden: !seen,
+                    }));
+                    continue;
+                }
                 if n.action == Some(Act::Plan) && !tab {
                     out.push((None, Element { id: Act::Plan.id(), kind: "image", label: "수도권 전철 지도".into(), value: String::new(), rect, disabled: false, on: false, hidden: !seen }));
                     continue;

@@ -1,5 +1,5 @@
 //! src/scene/stations/arex-halls.ts
-use super::arex_hall_cheongna::cheongna_hall;
+use super::arex_hall_cheongna::{ANCHOR, cheongna_hall};
 use super::arex_hall_geomam::geomam_hall;
 use super::arex_hall_gyeyang::gyeyang_hall;
 use super::arex_hall_unseo::unseo_hall;
@@ -16,7 +16,7 @@ pub fn hall(s: &Shed, lo: f64, hi: f64) {
     match &*s.st.stop.code {
         "A06" => gyeyang_hall(s),
         "A07" => geomam_hall(s),
-        "A071" => cheongna_hall(&Shed { anchor: Some(13.6), ..*s }, lo),
+        "A071" => cheongna_hall(&Shed { anchor: Some(ANCHOR), ..*s }, lo),
         "A08" => {
             unseo_hall(s, hi);
             unseo_plaza(s);

@@ -66,6 +66,31 @@ const OWN: &[&str] = &["Kf 광운대"];
 /// The third road is only drawn on the shared map.
 const SHARED: &[&str] = &["K1 광운대"];
 
+/// The signals are looked for once on each land: not again while a scene lasts, and again when
+/// the next one brings its own. The indicators keep their ways meanwhile.
+#[test]
+fn signals_are_placed_anew_on_other_land() {
+    use crate::scene::verge::{land_of_joins, set_verge_land};
+    let made = courses(&["K1"]);
+    let c = &made[0][0];
+    let map = c.map();
+    let attach = || {
+        for c in [c, &map] {
+            set_verge_land(c, land_of_joins(|_, _, _, _| vec![]));
+        }
+    };
+    attach();
+    let (all, old) = (placed(c), yards(&map));
+    assert!(Arc::ptr_eq(&all, &placed(c)) && Arc::ptr_eq(&old, &yards(&map)), "again on the same land");
+    let ways = || all.iter().filter_map(|p| p.straight.map(|way| (p, way))).all(|(p, way)| straight(c, p.site.d, p.site.dir) == Some(way));
+    assert!(ways());
+    attach();
+    assert!(ways(), "lost before they were placed anew");
+    assert!(!Arc::ptr_eq(&all, &placed(c)), "the signals of the scene before");
+    assert!(!Arc::ptr_eq(&old, &yards(&map)), "the yards of the scene before");
+    assert!(ways());
+}
+
 /// Prints how many heads each station got. A road without room gets none.
 #[test]
 fn every_station_of_the_table_has_signals() {

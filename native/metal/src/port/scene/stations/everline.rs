@@ -500,7 +500,7 @@ fn terminus(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64) {
         let x = mid + s * 2.1;
         b.box_(Mat::RUBBER, d, x, f + 2.62, 2.5, 0.42, 0.2, 0x262b2f);
         for k in [-1., 1.] {
-            b.face(led(b, st, labels, x), d + k * 0.105, x, f + 2.62, 1.42, 0.36, if k > 0. { PI } else { 0. }, WHITE, 0.);
+            b.face(led(b, st, labels, x), d + k * (0.105 + b.print_gap(d)), x, f + 2.62, 1.42, 0.36, if k > 0. { PI } else { 0. }, WHITE, 0.);
             b.pole(Mat::STEEL, d, x + k * 0.6, (top(x) + f + 2.8) / 2., 0.018, top(x) - f - 2.8, 0x8b8d8b);
         }
         // Name boards stand on the outer platforms and face the island.
@@ -508,7 +508,7 @@ fn terminus(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64) {
         for off in [-9., 8.] {
             let at = st.d + dir * off;
             b.box_(Mat::RUBBER, at, q, f + 2.36, 0.09, 0.58, 2.9, 0x30333f);
-            b.face(labels.name_for(-s == st.side), at, q - s * 0.05, f + 2.36, 2.84, 0.54, -s * HALF, WHITE, 0.);
+            b.face(labels.name_for(-s == st.side), at, q - s * (0.05 + b.print_gap(at)), f + 2.36, 2.84, 0.54, -s * HALF, WHITE, 0.);
             for k in [-1., 1.] {
                 b.pole(Mat::STEEL, at + k * 0.95, q, (f + 2.1 + f) / 2., 0.03, 2.1, 0x4c4f52);
             }
@@ -813,8 +813,8 @@ fn twin_opening(b: &Batch, st: &Platform, mid: f64, f: f64, labels: &Signs, roof
 fn exit_board(b: &Batch, at: f64, x: f64, f: f64, labels: &Signs, roof: f64) {
     let h = f + 2.95;
     b.box_(Mat::RUBBER, at, x, h, 2.35, 0.5, 0.14, 0x222b30);
-    b.face(labels.exit, at - 0.075, x, h, 2.28, 0.46, 0., WHITE, 0.);
-    b.face(labels.exit, at + 0.075, x, h, 2.28, 0.46, PI, WHITE, 0.);
+    b.face(labels.exit, at - (0.075 + b.print_gap(at)), x, h, 2.28, 0.46, 0., WHITE, 0.);
+    b.face(labels.exit, at + (0.075 + b.print_gap(at)), x, h, 2.28, 0.46, PI, WHITE, 0.);
     for s in [-1., 1.] {
         b.pole(Mat::STEEL, at, x + s * 0.8, (roof + h) / 2., 0.022, roof - h, 0x8b8d8b);
     }
@@ -871,7 +871,7 @@ fn furniture(
         let h = top(d) - 0.35;
         b.box_(Mat::RUBBER, d, q, y, 0.09, 0.58, 2.9, 0x30333f);
         // The far face of the board is behind the glass.
-        b.face(labels.name_for(-s == st.side), d, q - s * 0.05, y, 2.84, 0.54, -s * HALF, WHITE, 0.);
+        b.face(labels.name_for(-s == st.side), d, q - s * (0.05 + b.print_gap(d)), y, 2.84, 0.54, -s * HALF, WHITE, 0.);
         for k in [-1., 1.] {
             b.pole(Mat::STEEL, d + k * 0.95, q, (h + y) / 2., 0.018, h - y, 0x8b8d8b);
         }
@@ -898,7 +898,7 @@ fn furniture(
     let roof = top(d);
     b.box_(Mat::RUBBER, d, near, h, 1.5, 0.42, 0.2, 0x262b2f);
     for k in [-1., 1.] {
-        b.face(led(b, st, labels, wall), d + k * 0.105, near, h, 1.42, 0.36, if k > 0. { PI } else { 0. }, WHITE, 0.);
+        b.face(led(b, st, labels, wall), d + k * (0.105 + b.print_gap(d)), near, h, 1.42, 0.36, if k > 0. { PI } else { 0. }, WHITE, 0.);
         b.pole(Mat::STEEL, d, near + k * 0.5, (roof + h) / 2. + 0.6, 0.018, js::max(0.1, roof - h + 1.2), 0x8b8d8b);
     }
 }

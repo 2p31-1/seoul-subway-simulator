@@ -160,6 +160,9 @@ impl Settings<'_> {
         self.switch(ui, space, Toggle::Hdr, None, "HDR");
         self.switch(ui, space, Toggle::Fps, Some(icons::ACTIVITY), "FPS 표시 · F3");
         self.switch(ui, space, Toggle::Times, None, "운행 시각 표시");
+        // Both switches stay available at every quality.
+        self.switch(ui, space, Toggle::Ballast3d, None, "자갈 입체");
+        self.switch(ui, space, Toggle::DetailedTrains, None, "주변 열차 자세히");
         if self.quality != "낮음" {
             self.switch(ui, space, Toggle::Skin, None, "살갗의 빛 번짐");
             self.switch(ui, space, Toggle::FloorMirror, None, "바닥 반사");
@@ -334,6 +337,11 @@ impl Settings<'_> {
             || toggle == Toggle::Interpolate && !self.no_interpolation.is_empty()
             || toggle == Toggle::Rays && !self.rayless().is_empty();
         let style = Style { opacity: if idle { 0.44 } else { 1. }, ..row.round(10.).fill(css("#1b2635")).line(1., css("#334150")) };
+        let style = if space.width <= 410. && matches!(toggle, Toggle::Ballast3d | Toggle::DetailedTrains) {
+            Style { at_column: [Place::Line(1), Place::Line(-1)], ..style }
+        } else {
+            style
+        };
         ui.on(on).control(Act::Toggle(toggle), !idle, style, |ui| {
             if let Some(icon) = icon.filter(|_| space.width > 410.) {
                 ui.icon(icon, 18., ink);

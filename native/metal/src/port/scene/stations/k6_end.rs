@@ -46,7 +46,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
             s.phone(0.);
         }
         // 36170.
-        if let Some(s) = room.slot(Left, -8.5, 1.5) {
+        if let Some(s) = room.hang(Left, -8.5, 1.5) {
             bulletin(&s);
         }
         // 36177.

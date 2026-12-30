@@ -30,6 +30,7 @@ use crate::scene::concourse::{Flight, Hall};
 use crate::scene::geometry::*;
 use crate::scene::nine_signs::SignKey;
 use crate::scene::open_station::Apron;
+use crate::scene::person::HEIGHT;
 use crate::scene::platform_details::{forest_bay, platform_details};
 use crate::scene::platform_finish::{GLOSS_PAVING, PAVING_PITCH, ROOF_DECK, WALL_GRAIN, Wall, floor_finish};
 use crate::scene::signs::Signs;
@@ -556,6 +557,17 @@ const GOING: f64 = 0.3;
 const RISE: f64 = 0.163;
 /// Treads of the flight that leads on to a ticket hall.
 const CLIMB: f64 = 32.;
+/// 대합실로 이어지지 않고 천장 위에서 끝나는 계단의 단 수.
+const SHORT: f64 = 20.;
+/// 그 계단 위를 덮는 판의 높이. 마지막 단에 선 사람의 머리보다 높아야 끝까지 오른다. 낮으면 여섯 단을
+/// 남기고 머리가 걸려 거리로 옮겨진다.
+fn short_lid(f: f64, y: f64, roof: f64) -> f64 {
+    js::max(js::min(y - 0.1, roof + 1.5), f + SHORT * RISE + HEIGHT + 0.17)
+}
+/// 대합실 없이 `CLIMB`단을 다 오르는 계단 위의 판.
+fn long_lid(f: f64) -> f64 {
+    f + CLIMB * RISE + HEIGHT + 0.17
+}
 /// From the middle of a Goldline platform to its only flight, where that leads
 /// on to a hall and still ends on the platform.
 fn gold_well(half: f64) -> f64 {
@@ -694,14 +706,29 @@ pub fn fit_station(
                 }
             }
             js::sort_by(&mut holes, |p, q| p[0] - q[0]);
-            slab(a, u, wall, far_wall);
-            slab(v, z, wall, far_wall);
-            let mut from = wall;
-            for [l, r] in holes.into_iter().chain([[far_wall, far_wall]]) {
-                if l > from + 0.01 {
-                    slab(u, v, from, l);
+            let mut wells = vec![[u, v]];
+            if room.lid() > y {
+                // 짧은 계단의 판은 이 바닥보다 높다. 그 밑의 바닥도 비운다.
+                for &[q, e, l] in room.flights.iter().filter(|flight| !rises(Some(upper), flight[1])) {
+                    let (p, q) = (q + e * 1.35, q + e * l);
+                    wells.push([js::min(p, q), js::max(p, q)]);
                 }
-                from = r;
+                wells.sort_by(|p, q| p[0].total_cmp(&q[0]));
+            }
+            let mut start = a;
+            for &[u, v] in &wells {
+                slab(start, u, wall, far_wall);
+                start = v;
+            }
+            slab(start, z, wall, far_wall);
+            for &[u, v] in &wells {
+                let mut from = wall;
+                for &[l, r] in holes.iter().chain([&[far_wall, far_wall]]) {
+                    if l > from + 0.01 {
+                        slab(u, v, from, l);
+                    }
+                    from = r;
+                }
             }
         } else {
             slab(a, z, wall, far_wall);
@@ -761,6 +788,18 @@ fn rises(upper: Option<&Hall>, e: f64) -> bool {
     upper.is_some_and(|hall| (e > 0.) == hall.turn.is_none())
 }
 impl Room<'_> {
+    /// 대합실로 이어지지 않는 계단 위의 판. 역에 대합실이 없으면 땅이 얕을 수 있어 바닥판 밑에 둔다.
+    fn lid(&self) -> f64 {
+        if self.hall && !WEB_LOOK {
+            // 1터미널의 계단은 32단을 다 오른다. 위에 다른 층이 없으므로 마지막 단에 선 사람의 머리 위까지 올린다.
+            return long_lid(self.f);
+        }
+        if WEB_LOOK || self.fit.wells.is_none() || self.upper.is_none() {
+            js::min(self.y - 0.1, self.roof + 1.5)
+        } else {
+            short_lid(self.f, self.y, self.roof)
+        }
+    }
     fn in_well(&self, d: f64, margin: f64) -> bool {
         self.flights.iter().any(|&[q, e, l]| (d - q) * e > -margin && (d - q) * e < l + margin)
     }
@@ -1450,6 +1489,7 @@ impl Room<'_> {
             vented: !gold_line,
             spots: false,
             eye: eye_of(&b.course.line.code, &st.stop.code),
+            whole: None,
         };
         ceiling_props(b, &aisle, level, |d, x, m| {
             let u = (x - edge) * s;
@@ -1510,7 +1550,7 @@ impl Room<'_> {
         let &Self { b, f, st, labels, .. } = self;
         b.box_(Mat::STEEL, d, x + s * 0.025, f + 1.62, 0.05, 1.26, 0.94, 0xb4b8ba);
         let plate = if s == -st.side { labels.pole } else { labels.far_pole };
-        b.face(plate, d, x + s * 0.056, f + 1.62, 0.88, 1.2, s * HALF, WHITE, 0.);
+        b.face(plate, d, x + s * (0.056 + b.print_gap(d)), f + 1.62, 0.88, 1.2, s * HALF, WHITE, 0.);
     }
 
     fn fittings(&self, at: At, width: f64) {
@@ -1880,7 +1920,7 @@ impl Room<'_> {
                 }
             }
             b.box_(Mat::PAINT, d, x + s * 0.09, h, 0.07, 0.74, 1.42, 0x55472d);
-            b.face(labels.name_for(s < 0.), d, x + s * 0.13, h, 1.34, 0.66, s * HALF, WHITE, 0.);
+            b.face(labels.name_for(s < 0.), d, x + s * (0.13 + b.print_gap(d)), h, 1.34, 0.66, s * HALF, WHITE, 0.);
         }
         if width < 3. {
             return;
@@ -2188,7 +2228,7 @@ impl Room<'_> {
         let along = |t: f64| start + e * t;
         let lane = |u: f64| at(width - u);
         let up = rises(self.upper, e);
-        let top = if up { y } else { js::min(y - 0.1, roof + 1.5) };
+        let top = if up { y } else { self.lid() };
         for u in [0.02, 2.72] {
             if u > 1. {
                 self.clad(along((shaft + 1.35) / 2.), lane(u), (roof + top) / 2., [0.06, top - roof, shaft - 1.35], fit.wall, 1.98);
@@ -2215,7 +2255,7 @@ impl Room<'_> {
         let split = self.hall && !WEB_LOOK;
         let flight = if split { 1.37 } else { 2.08 };
         let belts = if split { [0.415, 2.325] } else { [0.415, 1.085] };
-        let steps = js::min(if self.hall || up { CLIMB } else { 20. }, js::floor(shaft / run));
+        let steps = js::min(if self.hall || up { CLIMB } else { SHORT }, js::floor(shaft / run));
         for i in js::range(0., steps) {
             let h = rise * (i + 1.);
             let t = (i + 0.5) * run;
@@ -2454,8 +2494,9 @@ impl Room<'_> {
                 }
             }
         };
-        b.face(front, d - 0.069, x, level, w, h, 0., WHITE, 0.);
-        b.face(back, d + 0.069, x, level, w, h, PI, WHITE, 0.);
+        let out = 0.069 + b.print_gap(d);
+        b.face(front, d - out, x, level, w, h, 0., WHITE, 0.);
+        b.face(back, d + out, x, level, w, h, PI, WHITE, 0.);
         for o in [-1., 1.] {
             b.box_(Mat::RUBBER, d, x + o * w * 0.36, (lid + level + h / 2.) / 2., 0.045, lid - level - h / 2. + 0.05, 0.045, 0x26282b);
         }
@@ -3346,4 +3387,15 @@ impl Room<'_> {
         }
         self.inlay(&|u| centre + u, width, -half + 2., half - 2.);
     }
+}
+
+/// 짧은 계단의 마지막 단에 선 사람의 머리가 판에 닿지 않는다. 땅속 역의 천장 높이마다 본다. 판의 두께는 0.04 m다.
+#[test]
+fn a_person_fits_on_the_last_tread_of_a_short_flight() {
+    let (f, y) = (1.124, 6.04);
+    for roof in [3.24, 3.3, 3.35, 3.4] {
+        let head = f + SHORT * RISE + 0.008 + HEIGHT;
+        assert!(short_lid(f, y, f + roof) - 0.02 > head + 0.1, "{roof}");
+    }
+    assert!(long_lid(f) - 0.02 > f + CLIMB * RISE + 0.008 + HEIGHT + 0.1);
 }

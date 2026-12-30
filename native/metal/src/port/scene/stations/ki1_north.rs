@@ -56,7 +56,10 @@ pub fn machine(b: &Batch, id: &str, [d, beside]: [f64; 2], x: f64, s: f64, f: f6
         "I117" => 0x2f7d4b,
         _ => return false,
     };
-    vendors(b, (d + beside) / 2., x, f, s, &[NAVY, color], true);
+    // 갈산은 이름판 왼쪽에 키 큰 보관함(33372, `under_c.rs`)이 있어 그 너머 의자와 안내도
+    // 사이로 옮긴다. 거리는 추정.
+    let along = if id == "I117" { 4.47 } else { 0. };
+    vendors(b, (d + beside) / 2. + along * b.course.dir, x, f, s, &[NAVY, color], true);
     true
 }
 

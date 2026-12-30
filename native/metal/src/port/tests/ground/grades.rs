@@ -57,3 +57,38 @@ fn roads_near_the_line_join_without_steps_and_stay_on_the_land() {
     }
     assert!(failed.is_empty(), "{failed:?}");
 }
+
+/// 굴 위의 마두역 앞에서 강석로로 나오는 골목이 땅에 덮이지 않고, 어귀가 큰길 밑으로 꺼지지 않는다.
+#[test]
+fn a_lane_over_the_tunnel_at_madu_comes_out_on_the_street() {
+    /// 강석로의 두 토막이 만나고 골목이 갈라지는 마디와, 골목의 그다음 마디들.
+    const LANE: [[f64; 2]; 4] = [[-17612., -9607.], [-17609., -9608.], [-17575., -9624.], [-17541., -9639.]];
+    for dir in [1., -1.] {
+        let (_, land) = land("K3", dir);
+        let ids: Vec<_> = (-72..=-69).flat_map(|i| (-40..=-37).map(move |j| (i, j))).flat_map(|cell| land.roads.corrected(cell)).collect();
+        let ends = |id: u32| (&land.roads[id], land.grade.drawn(id));
+        let street = ids.iter().map(|id| ends(*id)).find(|(r, _)| r.width >= 6. && [r.u, r.v] == LANE[0]).expect("강석로").1.b;
+        let mut seen = 0;
+        for (r, g) in ids.iter().map(|id| ends(*id)) {
+            let Some(n) = LANE.windows(2).position(|w| [r.x, r.z] == w[0] && [r.u, r.v] == w[1]) else { continue };
+            seen += 1;
+            let length = r.length();
+            let (dx, dz) = ((r.u - r.x) / length, (r.v - r.z) / length);
+            for (i, q) in (0..=40).flat_map(|i| [-2.5, 0., 2.5].map(|q| (i, q))) {
+                let t = length * f64::from(i) / 40.;
+                let (x, z) = (r.x + dx * t - dz * q, r.z + dz * t + dx * q);
+                let over = g.a + (g.b - g.a) * t / length - land.ground(x, z);
+                assert!(over > 0., "{dir}: ({x:.1}, {z:.1})에서 골목이 땅보다 {:.2} m 낮음", -over);
+            }
+            for ([x, z], y) in [([r.x, r.z], g.a), ([r.u, r.v], g.b)] {
+                let over = y - (land.grade.ground)(x, z);
+                assert!(over < 0.501, "{dir}: ({x}, {z})에서 표고보다 {over:.2} m 뜸");
+            }
+            if n == 1 {
+                // 큰길의 가장자리는 이 토막의 어귀에서 1 m 안이다.
+                assert!(street - g.a < 0.3, "{dir}: 어귀가 큰길보다 {:.2} m 낮음", street - g.a);
+            }
+        }
+        assert_eq!(seen, 3, "{dir}");
+    }
+}

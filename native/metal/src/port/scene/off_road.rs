@@ -141,7 +141,7 @@ mod tests {
     use crate::scene::seoul_land::{LandData, line_roads};
     use crate::scene::stations::bank_scrub::{cut_banks, slope_top};
     use crate::scene::stations::neighbour::{beside_neighbours, wall_parts};
-    use crate::scene::verge::{barriers, stands_at};
+    use crate::scene::verge::{barriers, room_beyond, stands_at};
     use crate::scene::way::{FENCE, FENCE_REACH, track_beside, track_section};
     use crate::scene::wayside::cross_section;
     use crate::scene::yard_joins::join_openings;
@@ -163,10 +163,13 @@ mod tests {
     }
     /// The course as the trains run now and, while the line is not yet on the shared map, there.
     fn courses(line: &str, dir: f64) -> Vec<Arc<Course>> {
-        let start = if dir > 0. { 0 } else { DATA.route(line).stops.len() - 1 };
+        courses_of(&DATA, line, dir)
+    }
+    fn courses_of(data: &Arc<Database>, line: &str, dir: f64) -> Vec<Arc<Course>> {
+        let start = if dir > 0. { 0 } else { data.route(line).stops.len() - 1 };
         let maps: &[bool] = if on(line) { &[true] } else { &[false, true] };
         let course = |shared: &bool| {
-            let (plan, tracks) = make_departure(&DATA, line, start, dir, None, None, *shared);
+            let (plan, tracks) = make_departure(data, line, start, dir, None, None, *shared);
             Arc::new(Course::new(&plan.line, dir, &tracks))
         };
         maps.iter().map(course).collect()
@@ -184,7 +187,7 @@ mod tests {
         for run in barriers(c, a, z) {
             let sides = if run.side == 0. { vec![-1., 1.] } else { vec![run.side] };
             for side in sides {
-                for (u, v) in wall_parts(c, [run.first, run.last], run.a, run.z, |d| stands_at(c, &run, side, d).0) {
+                for (u, v) in wall_parts(c, [run.first, run.last], run.a, run.z, room_beyond(run.style), |d| stands_at(c, &run, side, d).0) {
                     for d in js::through(u, v, 2.) {
                         let (x, reach) = stands_at(c, &run, side, d);
                         out.push((run.style, d, x, reach));
@@ -208,6 +211,19 @@ mod tests {
             out.extend(far_walls::feet(c, d).into_iter().map(|(x, reach)| ("far wall", d, x, reach)));
         }
         out
+    }
+    /// 벽이 옆 선로에 내주는 자리에는 콘크리트 받침까지 들고, 전차선보다 높은 처마는 들지 않는다.
+    #[test]
+    fn walls_leave_room_for_their_footing_and_not_for_the_eaves() {
+        use crate::scene::off_tracks::ROOM;
+        if WEB_LOOK {
+            return;
+        }
+        for style in ["hanyang", "rainbow", "skyGlass"] {
+            assert!(room_beyond(style) >= ROOM + 0.17 - 1e-9, "{style}: {}", room_beyond(style));
+        }
+        let eaves = room_beyond("stained");
+        assert!((ROOM + 1.1..ROOM + 1.3).contains(&eaves), "{eaves}");
     }
     /// The map knows the width of a road by its kind only, so a foot this little inside passes.
     const SLACK: f64 = 0.35;
@@ -414,10 +430,13 @@ mod tests {
         }
         let kit = Surfaces::open();
         load_seoul_trees(&kit);
+        // 계통들이 함께 타는 줄기는 자료 하나에 한 벌이고 땅은 거기에 약하게 붙는다. 함께 도는 다른 시험이 제 땅을 붙였다가
+        // 버리면 심을 때 길을 묻지 못하므로, 자료를 따로 읽는다.
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
         let mut wrong: Vec<String> = vec![];
         let (mut opened, mut seen) = (0_usize, 0_usize);
         for line in lines {
-            for c in [1., -1.].into_iter().flat_map(|dir| courses(line, dir)) {
+            for c in [1., -1.].into_iter().flat_map(|dir| courses_of(&data, line, dir)) {
                 let name = format!("{line} {:+} shared {}", c.dir, c.line.shared);
                 let open: Vec<f64> = js::through(0., c.length - 60., 60.).filter(|a| !c.tunnel(*a) || !c.tunnel(a + 60.)).collect();
                 if open.is_empty() {

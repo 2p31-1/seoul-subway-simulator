@@ -381,11 +381,11 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
                 let key = if plaque.tall { Mat::STEEL } else { Mat::PAINT };
                 b.box_(key, at(t), face + s * 0.03, f + plaque.y, 0.06, plaque.h + 0.06, plaque.w + 0.06, back);
             }
-            b.face(labels.name_for(!near), at(t), face + s * 0.066, f + plaque.y, plaque.w, plaque.h, yaw, WHITE, 0.);
+            b.face(labels.name_for(!near), at(t), face + s * (0.066 + b.print_gap(at(t))), f + plaque.y, plaque.w, plaque.h, yaw, WHITE, 0.);
         }
         for &t in style.maps {
             b.box_(Mat::RUBBER, at(t), face + s * 0.05, f + 1.62, 0.1, 1.32, 2.7, CHARCOAL);
-            b.face(labels.map, at(t), face + s * 0.103, f + 1.52, 2.6, 0.65, yaw, WHITE, 0.);
+            b.face(labels.map, at(t), face + s * (0.103 + b.print_gap(at(t))), f + 1.52, 2.6, 0.65, yaw, WHITE, 0.);
             b.box_(Mat::STRIP, at(t), face + s * 0.1, f + 2.18, 0.012, 0.12, 2.6, 0xd9e6e8);
         }
         if plan.atlas {
@@ -408,7 +408,7 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
         // Lit posters, without a trade name.
         for (i, &t) in style.ads.iter().enumerate() {
             b.box_(Mat::STEEL, at(t), face + s * 0.05, f + 1.55, 0.1, 1.5, 1.5, 0x60656a);
-            b.face(labels.ads[(i + index * 2) % 4], at(t), face + s * 0.104, f + 1.55, 1.4, 1.4, yaw, tint(0xffffff, 0.8), 0.);
+            b.face(labels.ads[(i + index * 2) % 4], at(t), face + s * (0.104 + b.print_gap(at(t))), f + 1.55, 1.4, 1.4, yaw, tint(0xffffff, 0.8), 0.);
         }
         for &t in style.fire {
             let d = at(t);
@@ -522,7 +522,7 @@ pub fn phone_flag(b: &Batch, d: f64, x: f64, s: f64, h: f64, red: bool) {
     b.own_sign(key);
     b.box_(Mat::PAINT, d, x + s * 0.25, h, 0.44, 0.36, 0.05, 0xe9e9e4);
     for k in [-1., 1.] {
-        b.face(key, d + k * 0.027, x + s * 0.25, h, 0.42, 0.34, if k > 0. { PI } else { 0. }, WHITE, 0.);
+        b.face(key, d + k * (0.027 + b.print_gap(d)), x + s * 0.25, h, 0.42, 0.34, if k > 0. { PI } else { 0. }, WHITE, 0.);
     }
 }
 

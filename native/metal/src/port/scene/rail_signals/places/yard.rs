@@ -3,9 +3,10 @@
 //! A road without trains has a shunting signal there. Where the road parts, a route
 //! indicator hangs under the starting signal. It stays dark like the signal.
 use super::table::{Road, SAME, Use, roads};
-use super::{Placed, fit, free, level, plan_head, rails, top, width};
+use super::{Placed, all_heads, fit, free, level, plan_head, rails, top, width};
 use crate::course::{Course, Platform};
 use crate::js;
+use crate::scene::off_tracks::touches;
 use crate::scene::oryu_yard::oryu_axes;
 use crate::scene::rail_signals::models::layout::ROUND;
 use crate::scene::rail_signals::{Kind, Mount, Plate, Site, Watch};
@@ -131,16 +132,18 @@ pub(super) fn station(c: &Course, st: &Platform, posts: &[[f64; 2]]) -> Vec<Plac
             } else {
                 continue;
             };
-            let mut tries = forms.iter().flat_map(|form| order.iter().map(move |i| (*form, *i)));
-            let place = tries.find_map(|((kind, mount, low, ways), i)| {
+            let tries = || forms.iter().flat_map(|form| order.iter().map(move |i| (*form, *i)));
+            // 그려지는 측선의 열차에 닿지 않는 자리를 모두 본 뒤에야 닿는 자리를 본다.
+            let find = |strict: bool| tries().find_map(|((kind, mount, low, ways), i)| {
                 let (s, axis) = (&sections[i], trace.x[i]);
                 // Room for a sign of 0.50 m, as in the specification of `plate`.
                 let half = js::max(width(kind, mount), if starts && number.is_some() { 0.255 } else { 0. });
                 let half = if ways { js::max(half, ROUND + 0.005) } else { half };
                 let x = fit(c, s.d, axis, side, half, top(kind, mount, low), &s.all)?;
                 let clear = free(c, s.d, x, posts) && !out.iter().any(|p| (p.site.d - s.d).abs() < 1.2 && (p.site.x - x).abs() < 0.9);
-                clear.then_some((kind, mount, low, ways, i, x))
+                (clear && !(strict && touches(c, s.d, x, half))).then_some((kind, mount, low, ways, i, x))
             });
+            let place = find(true).or_else(|| find(false));
             let Some((kind, mount, low, ways, i, x)) = place else { continue };
             let (d, axis) = (sections[i].d, trace.x[i]);
             let up = level(c, d, axis);
@@ -158,14 +161,16 @@ pub(super) fn station(c: &Course, st: &Platform, posts: &[[f64; 2]]) -> Vec<Plac
             });
             // By itself a few metres before the post, on the same side. Est.
             let before = low_one.and_then(|_| {
+                let heads = all_heads(c);
                 let (kind, mount, low) = (Kind::Shunt { low: true, route: false }, Mount::Ground, 0.725);
                 (1..=6).filter_map(|k| i.checked_sub(k)).find_map(|j| {
                     let (s, axis) = (&sections[j], trace.x[j]);
                     let x = fit(c, s.d, axis, side, width(kind, mount), top(kind, mount, low), &s.all)?;
                     let up = level(c, s.d, axis);
                     let site = Site { d: s.d, x, kind, mount, base: up - 0.27, low: up + low, plate: None, ..site.clone() };
-                    // Not beyond the post that the block plan has on the road.
-                    let after = posts.iter().any(|p| (p[1] - x).abs() < 0.6 && (-13. ..0.).contains(&((p[0] - s.d) * side)));
+                    // Not beyond the post that the block plan has on the road. 거리표나 곡선표는 그 앞이든 뒤든 상관없고,
+                    // 기둥이 겹치는지만 `free`가 본다.
+                    let after = heads.iter().any(|p| (p[1] - x).abs() < 0.6 && (-13. ..0.).contains(&((p[0] - s.d) * side)));
                     (!after && free(c, s.d, x, posts)).then_some(Placed { site, road: axis, straight: None })
                 })
             });

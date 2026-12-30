@@ -41,8 +41,9 @@ fn section(d: f64, s: f64, inset: f64) -> Vec<V> {
 }
 
 // 근·중경과 같은 세 관절각으로 원경의 습판 높이를 정한다.
-fn collector(m: &CoachMesh, raised: bool) {
-    let [base, elbow, head] = hinges(MAST, 1.);
+fn collector(m: &CoachMesh, raised: bool, wire: f64) {
+    let rest = hinges(MAST, 1.);
+    let [base, elbow, head] = if raised { crate::train::collector::raised(rest, wire - 0.10) } else { rest };
     let advance = |p: V, a: V, b: V, angle: f64| {
         let [_, dy, dz] = minus(b, a);
         let (s, c) = angle.sin_cos();
@@ -76,7 +77,7 @@ fn collector(m: &CoachMesh, raised: bool) {
     m.rod(STEEL, steel, base, knee, 0.055, 6., 0.045, true);
 }
 
-fn power_body(raised: bool) -> CoachGeometry {
+pub(in crate::train::express) fn power_body(raised: bool, wire: f64) -> CoachGeometry {
     let m = CoachMesh::new(false, false, false);
     for s in SIDES {
         let rows = |ds: &[f64], inset| ds.iter().map(|&d| section(d, s, inset)).collect::<Vec<_>>();
@@ -96,7 +97,7 @@ fn power_body(raised: bool) -> CoachGeometry {
         plain_bogie(&m, z);
     }
     m.box_(IRON, rgb(0x2b2c2d), [0., 0.72, 1.4], [2.3, 0.76, 9.6]);
-    collector(&m, raised);
+    collector(&m, raised, wire);
     m.take().body
 }
 
@@ -153,7 +154,7 @@ pub(in crate::train::express) fn make(_kit: &Surfaces) -> Model {
     for (i, car) in cars.iter().enumerate() {
         let rear = car.reverse as usize;
         let mesh = if let CarModel::Power { .. } = car.model {
-            Arc::new(power_body(car.reverse))
+            Arc::new(power_body(car.reverse, super::super::pickup::NORMAL))
         } else {
             let (kind, centre) = match car.model {
                 CarModel::Trailer { end: true, .. } => (Kind::End, false),

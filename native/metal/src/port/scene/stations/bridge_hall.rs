@@ -6,7 +6,7 @@ use super::undercroft::undercroft;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
-use crate::scene::concourse::{Dress, Flight, Hall, ROOM, keep_hall};
+use crate::scene::concourse::{BEHIND, Dress, Flight, Hall, MOUTH_WIDTH, ROOM, keep_hall};
 use crate::scene::geometry::{Batch, P};
 use crate::scene::nine_station::NINE_FINISH;
 use crate::scene::open_station::{Apron, stair_wells, well_centre};
@@ -167,6 +167,23 @@ pub fn end_hall(at: f64, s: f64, length: f64, left: f64, right: f64, stairs: &[f
     };
     Some(if under.is_some() { hall } else { hall.above() })
 }
+/// `end_hall`의 대합실을 건물의 반대쪽 끝 벽까지 늘린다. 그 끝으로 오르는 계단 앞에도 개찰구가 한 줄 서고, 두 줄
+/// 사이가 표를 내지 않는 바닥이다. 나가는 두 어귀는 그 바닥의 끝에 남되 양옆으로 벌어져, 사이로 반대쪽 개찰구가
+/// 보인다. `at`과 `length`는 `end_hall`에 준 것과 같다. 개찰구 안쪽의 깊이와 어귀의 자리는 추정이다.
+/// `lane`은 넓은 개찰구의 가운데다. 점자블록이 어귀 사이로 곧게 지나도록, 긴 줄에서는 어귀를 더 벌린다(송내).
+/// 바닥이 모자라면 짓지 않는다.
+pub fn gates_at_both_ends(hall: &Hall, at: f64, length: f64, lane: f64) -> Option<Hall> {
+    // 반대쪽 개찰구에서 끝 벽까지, 그리고 그 앞에서 어귀 뒤의 벽까지.
+    const INSIDE: f64 = 5.5;
+    const BEFORE: f64 = 1.6;
+    // 끝 벽은 `end_hall`의 `a`와 같은 두께만큼 안에 선다.
+    let end = at + length - 0.32;
+    let gate = end - INSIDE;
+    let z = gate - BEFORE - hall.mouth_run() - BEHIND;
+    let (mid, half) = ((hall.left + hall.right) / 2., (hall.right - hall.left) / 2.);
+    let off = js::min(js::max(5.2, js::abs(lane - mid) + MOUTH_WIDTH / 2. + 0.8), half - MOUTH_WIDTH / 2. - 0.3);
+    (hall.doors && z - hall.gate > 9. && off > 4.4).then(|| Hall { z, mouths: [mid - off, mid + off], back: Some([gate, end]), ..hall.clone() })
+}
 /// The hall below the broad island of Sangbong, at the foot of the fixed
 /// flight. It runs towards the escalators, which come down the other way.
 pub fn plan_island_hall(c: &Course, st: &Platform, apron: &Apron, [d, dir]: [f64; 2], f: f64) -> Option<Arc<Hall>> {
@@ -216,7 +233,8 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
     let way = stairs_way(c, st);
     let length = if stairs_back(st) { BACK_HALL } else { 27. };
     let door = super::arex_belts::belts(c, st).map_or(if wells.is_some() || (code.starts_with("K1") || code == "K4") && super::arex_belts::by_windows(c, st).is_some() { 2.1 } else { 2.3 }, |belts| 2. * belts.half + 0.14);
-    let mut hall = end_hall(access + way * 6.82, way, length, left, right, &stairs, 13.82, Some(f - UNDERPASS_DROP), door)?;
+    let run = super::arex_belts::descent(c, st, 6.82);
+    let mut hall = end_hall(access + way * 6.82, way, length, left, right, &stairs, run, Some(f - UNDERPASS_DROP), door)?;
     // The storey around it has a row of windows along the street.
     if (closed || two && id != "212") && hall.right - hall.left > 17. && !super::k4_dongjak::walled(code, id) {
         hall.windows = Some([[hall.a + 1.2, hall.z - 1.2]; 2]);
@@ -433,5 +451,39 @@ fn walls_and_roof(b: &Batch, st: &Platform, lo: f64, hi: f64, hall: &Hall, look:
     for d in js::upto(js::max(plain[1], WELL[1]) + 2.2, to - 1., 4.4) {
         b.box_(Mat::BASE, o + d, x, 6.4, span, 0.13, 0.184, 0x5f6662);
         b.box_(Mat::STEEL, o + d, x, 6.32, span, 0.05, 0.33, 0x848e90);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 짧은 건물과 중동만 한 건물에서, 양 끝의 계단이 저마다 개찰구 안쪽에 닿고 두 줄 사이에 나가는 어귀가 있다.
+    #[test]
+    fn stairs_at_both_ends_come_up_inside_the_gates() {
+        const RUN: f64 = 14.4;
+        for (s, long) in [(1., 28.), (-1., 28.), (1., 59.2), (-1., 59.2)] {
+            let plain = end_hall(100., s, long, -16., 41., &[2.7], RUN, None, 2.3).unwrap();
+            assert!(plain.back.is_none() && plain.end() == plain.z && plain.feet().count() == 1);
+            let hall = gates_at_both_ends(&plain, 100., long, (plain.left + plain.right) / 2.).unwrap();
+            // 줄이 길어 넓은 개찰구가 옆으로 치우치면 어귀가 그만큼 비킨다.
+            let aside = (hall.left + hall.right) / 2. + 4.;
+            let wide = gates_at_both_ends(&plain, 100., long, aside).unwrap();
+            assert!(wide.mouths[1] - MOUTH_WIDTH / 2. > aside + 0.45 && wide.mouths[1] > hall.mouths[1]);
+            let [gate, end] = hall.back.unwrap();
+            assert!(hall.a < hall.gate && hall.gate < hall.z && hall.behind() < gate - 0.7 && gate < end - 4.5);
+            // 두 계단의 발치는 건물의 양 끝에서 같은 거리에 있다.
+            let feet: Vec<f64> = hall.feet().map(|d| hall.track_d(d)).collect();
+            for (found, wanted) in feet.iter().zip([100. - s * RUN, 100. + s * (long + RUN)]) {
+                assert!(js::abs(found - wanted) < 1e-9, "{s}: {found} {wanted}");
+            }
+            assert_eq!(feet.len(), 2);
+            // 어귀는 벽 안에 있고, 그 사이가 계단의 문보다 넓다.
+            let [p, q] = hall.mouths;
+            assert!(p - MOUTH_WIDTH / 2. > hall.left && q + MOUTH_WIDTH / 2. < hall.right && q - p - MOUTH_WIDTH > 6.);
+        }
+        // 짧은 건물에는 두 줄이 들어가지 않는다.
+        let short = end_hall(100., 1., 23., -16., 41., &[2.7], RUN, None, 2.3).unwrap();
+        assert!(gates_at_both_ends(&short, 100., 23., 2.7).is_none());
     }
 }

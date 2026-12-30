@@ -115,7 +115,8 @@ pub fn incheon2_station(b: &Batch, st: &Platform, kind: Kind, aprons: &[Apron], 
     // As wide as the way down, which lies by the windows.
     let door = if WEB_LOOK { 2.3 } else { arex_belts::belts(&b.course, st).map_or(2.1, |belts| 2. * belts.half + 0.14) };
     let at = st.d + 6.82;
-    if let Some(mut room) = end_hall(at, 1., z + 2.1 - at, c - r + 0.5, c + r - 0.5, &wells, 13.82, Some(f - UNDERPASS_DROP), door) {
+    let run = arex_belts::descent(&b.course, st, 6.82);
+    if let Some(mut room) = end_hall(at, 1., z + 2.1 - at, c - r + 0.5, c + r - 0.5, &wells, run, Some(f - UNDERPASS_DROP), door) {
         if kind == Kind::Hall {
             // The link to the footbridge of Incheon Grand Park starts beside one door.
             room.mouths = [c - 3.1, c + 3.1];

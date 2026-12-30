@@ -404,7 +404,7 @@ impl GlassMarks<'_> {
         to.own_sign(key);
         // One sheet on the platform side. Two would show side by side through the
         // glass; the driver sees the back of this one, as in life.
-        to.face(key, at, q + self.s * 0.018, self.f + LOW + TALL / 2., l, TALL, self.s * HALF, WHITE, 0.);
+        to.face(key, at, q + self.s * (0.018 + to.print_gap(at)), self.f + LOW + TALL / 2., l, TALL, self.s * HALF, WHITE, 0.);
     }
     /// The emergency pane number `j` of `count`, `l` metres long.
     pub fn pane(&self, at: f64, q: f64, l: f64, j: f64, count: f64, extra: bool) {
@@ -443,7 +443,7 @@ impl GlassMarks<'_> {
             kit.edit(key, false, |m| m.alpha_test = 0.48);
         }
         self.b.own_sign(key);
-        self.b.face(key, at, q + self.s * 0.018, self.f + PLATE_AT, PLATE[0], PLATE[1], self.s * HALF, WHITE, 0.);
+        self.b.face(key, at, q + self.s * (0.018 + self.b.print_gap(at)), self.f + PLATE_AT, PLATE[0], PLATE[1], self.s * HALF, WHITE, 0.);
     }
     /// The sliding leaf on side `o` of a doorway.
     pub fn leaf(&self, to: &Batch, at: f64, q: f64, l: f64, o: f64) {

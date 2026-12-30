@@ -40,19 +40,19 @@ fn naebang(room: &mut Room) {
     if let Some(s) = room.slot(Right, -8.5, 2.3) {
         library_house(&s);
     }
-    if let Some(s) = room.slot(Right, -10.3, 1.) {
+    if let Some(s) = room.slot(Right, -7.4, 1.) {
         snack_machine(&s);
     }
     // 37701.
-    if let Some(s) = room.slot(Left, -8.5, 1.5) {
+    if let Some(s) = room.hang(Left, -8.5, 1.5) {
         bulletin(&s);
     }
     // 37700.
     if let Some(s) = room.slot(Left, -10., 0.9) {
         cash_machine(&s);
     }
-    // 37699.
-    if let Some(s) = room.slot(Left, -11.2, 1.4) {
+    // 37699. 개찰구 안쪽의 벽은 계단이라 개찰구 곁에 둔다. 자리는 추정이다.
+    if let Some(s) = room.slot(Left, -1.65, 1.4) {
         certificates(&s);
     }
 }

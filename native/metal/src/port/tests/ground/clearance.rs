@@ -9,6 +9,9 @@
 //! 제 선로는 레일이 없는 곳에서도 열차가 지나는 자리를 본다. 끊긴 레일과 빈 노반은
 //! KNOWN에 적힌 만큼까지만 모든 계통에서 봐준다.
 //! seam, span, bearing은 structures.rs에 있다.
+//!
+//! 한 계통의 전 구간은 두 시간까지 걸린다. 고친 역의 둘레만 잴 때는 `around`를 쓴다. 전 구간의 통과를 대신하지 않는다.
+//! `PLACES=K1S AROUND=두정,천안 cargo test --release -p seoul-port --test ground -- clearance::around::places --nocapture`
 use super::structures::Structures;
 use super::{land, land_of, lines, Runs, FILES, db};
 use seoul_port::course::{Course, Platform};
@@ -22,7 +25,7 @@ use seoul_port::scene::gyeongin_station::get_gaebong;
 use seoul_port::scene::gwangmyeong::gwangmyeong_layout;
 use seoul_port::scene::han::on_han;
 use seoul_port::scene::props::parked_wagons;
-use seoul_port::scene::intercity::{IntercityKind, Path, ROWS, Roads, intercity_paths};
+use seoul_port::scene::intercity::{IntercityKind, Path, ROWS, Roads, intercity_paths, to_janghang};
 use seoul_port::scene::lane_station::on_map;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::Surface;
@@ -50,6 +53,8 @@ use std::sync::{Arc, LazyLock};
 const SECTION: f64 = 60.;
 /// The train's space is looked through in slices this long.
 const SLAB: f64 = 2.;
+/// 간선열차가 그 길이를 가는 동안 옆으로 옮겨 가는 거리의 한도.
+const ASLANT: f64 = 1.;
 /// How far cant lifts or lowers a rail on a bend.
 const CANT: f64 = 0.17;
 /// The widest intercity coach (Mugunghwa).
@@ -84,23 +89,18 @@ impl Stretch {
     }
     /// 옆으로 `reach`까지 읽는다. 그보다 먼 선로는 그려져 있어도 이 토막에 없다.
     pub(super) fn within(model: &Model, around: &[&Model], c: &Course, from: f64, to: f64, reach: f64) -> Self {
-        let frames: Vec<_> = (0..=((to - from) * 2.) as usize + 40).map(|i| c.frame(from - 10. + i as f64 / 2.)).collect();
-        let (middle, sign) = (c.frame((from + to) / 2.), c.layout_sign((from + to) / 2.));
+        Self::read(model, around, c, from, to, reach, true)
+    }
+    /// 옆 거리를 배치의 좌표로 바꾸지 않고 땅에서 잰 그대로 읽는다. 옆 선로들을 옮긴 몫이 크게 다른 사이에서는 배치의 좌표가 땅의
+    /// 네 배 넘게 늘어난다(대방의 섬 밑을 비껴 지나는 경부 본선). 거기서는 레일 머리가 0.3 m쯤으로 읽혀 `rails`가 분기기로 보고 뺀다.
+    pub(super) fn on_land(model: &Model, c: &Course, from: f64, to: f64) -> Self {
+        Self::read(model, &[], c, from, to, 40., false)
+    }
+    fn read(model: &Model, around: &[&Model], c: &Course, from: f64, to: f64, reach: f64, laid: bool) -> Self {
+        let middle = c.frame((from + to) / 2.);
         // The opposite road goes farther away in places.
         let wide = (0..=4).map(|i| gap_at(c, from + (to - from) * f64::from(i) / 4.).abs() + 5.).fold(reach, f64::max);
-        let local = |[x, y, z]: [f64; 3]| {
-            let mut d = (from + to) / 2. + (x - middle.x) * middle.dx + (z - middle.z) * middle.dz;
-            // Far from the surveyed road a metre of it is only 0.7 m of rail in a tight bend.
-            for _ in 0..10 {
-                let i = ((d - from + 10.) * 2.).round().clamp(0., frames.len() as f64 - 1.);
-                let p = &frames[i as usize];
-                d = from - 10. + i / 2. + (x - p.x) * p.dx + (z - p.z) * p.dz;
-            }
-            let i = ((d - from + 10.) * 2.).round().clamp(0., frames.len() as f64 - 1.);
-            let p = &frames[i as usize];
-            let along = d - (from - 10. + i / 2.);
-            [d, p.flat((z - p.z) * p.dx - (x - p.x) * p.dz) * sign, y - p.y - along * c.grade(d)]
-        };
+        let local = Self::local(c, from, to, laid);
         let (mut pieces, mut screens) = (vec![], vec![]);
         let blade = |d: &&Draw| matches!(d.material, Mat::CHROME | Mat::RAIL_WEB) && !d.instances.is_empty();
         let blades = around.iter().flat_map(|m| m.draws.iter().filter(blade).map(|d| (*m, d)));
@@ -146,8 +146,39 @@ impl Stretch {
         }
         Self { from, pieces, screens, slabs }
     }
+    /// 세상의 점을 이 토막의 거리와 옆 거리, 레일에서 잰 높이로 바꾼다. 옆 거리는 `laid`이면 배치의 좌표이고, 아니면 땅에서 잰 것이다.
+    fn local(c: &Course, from: f64, to: f64, laid: bool) -> impl Fn([f64; 3]) -> [f64; 3] {
+        let frames: Vec<_> = (0..=((to - from) * 2.) as usize + 40).map(|i| c.frame(from - 10. + i as f64 / 2.)).collect();
+        let (middle, sign) = (c.frame((from + to) / 2.), c.layout_sign((from + to) / 2.));
+        move |[x, y, z]| {
+            let mut d = (from + to) / 2. + (x - middle.x) * middle.dx + (z - middle.z) * middle.dz;
+            // Far from the surveyed road a metre of it is only 0.7 m of rail in a tight bend.
+            for _ in 0..10 {
+                let i = ((d - from + 10.) * 2.).round().clamp(0., frames.len() as f64 - 1.);
+                let p = &frames[i as usize];
+                d = from - 10. + i / 2. + (x - p.x) * p.dx + (z - p.z) * p.dz;
+            }
+            let i = ((d - from + 10.) * 2.).round().clamp(0., frames.len() as f64 - 1.);
+            let p = &frames[i as usize];
+            let along = d - (from - 10. + i / 2.);
+            // 줄기의 옆 선로를 달리는 열차의 단면은 줄기에 직각이라, 제 선로가 단면 사이에서도 옆으로 간다(노량진 남쪽의 서울
+            // 급행은 1 m에 0.3 m). 가까운 단면에서 바로 재면 0.07 m까지 틀리므로 이웃 단면과의 사이에서 잰다.
+            let next = (i + if along < 0. { -1. } else { 1. }).clamp(0., frames.len() as f64 - 1.);
+            let (q, t) = (&frames[next as usize], (along.abs() * 2.).min(1.));
+            let (px, pz) = (p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t);
+            let aside = (z - pz) * p.dx - (x - px) * p.dz;
+            let across = if laid { p.flat(aside) } else { aside };
+            [d, across * sign, y - p.y - along * c.grade(d)]
+        }
+    }
+    /// 단면에서 `wanted`인 것만 읽는다.
+    pub(super) fn only(mut self, wanted: impl Fn(&Piece) -> bool) -> Self {
+        let pieces = &self.pieces;
+        self.slabs.values_mut().for_each(|list| list.retain(|i| wanted(&pieces[*i as usize])));
+        self
+    }
     /// `other`가 그린 것까지 더한다. 같은 토막의 좌표로 만든 것이어야 한다.
-    fn with(mut self, other: Self) -> Self {
+    pub(super) fn with(mut self, other: Self) -> Self {
         assert_eq!(self.from, other.from);
         let first = self.pieces.len() as u32;
         for (k, list) in other.slabs {
@@ -288,7 +319,8 @@ impl<'a> Ride<'a> {
         let hall = c.stations.iter().find(|s| s.stop.name == "광명" && c.line.code == "K1G");
         let center = hall.map(|s| gwangmyeong_layout(s.d, c.dir).center);
         for path in intercity_paths(c, &ROWS, center) {
-            let way = |p: &Path| (p.forward > 0., p.via_gm, p.stop_gm, p.kind == IntercityKind::Cheongchun, p.beside);
+            // 천안에서는 장항선의 열차만 1호선의 두 선로 사이에 선다. 용산에서는 선로마다 따로 잰다.
+            let way = |p: &Path| (p.forward > 0., p.via_gm, p.stop_gm, p.kind == IntercityKind::Cheongchun, p.beside, p.berth, to_janghang(c, p));
             let at = path.calls.iter().map(|call| call.at);
             let (from, to) = (at.clone().fold(f64::INFINITY, f64::min), at.fold(f64::NEG_INFINITY, f64::max));
             match paths.iter_mut().find(|p| way(&p.0) == way(&path)) {
@@ -500,7 +532,9 @@ impl<'a> Ride<'a> {
             land.sidetracks(&b, cell);
             let model = b.finish();
             let heads = model.draws.iter().filter(|o| o.material == Mat::CHROME).flat_map(|o| &o.instances);
-            let ends = heads.map(|i| i.columns.map(|c| c.map(f64::from))).filter(|m| (m[1][1].abs() - 0.018).abs() < 2e-3);
+            // 옆 선로의 레일은 길이만 늘인 모형이다.
+            let whole = |v: [f64; 3]| (v.iter().map(|x| x * x).sum::<f64>().sqrt() - 1.).abs() < 1e-4;
+            let ends = heads.map(|i| i.columns.map(|c| c.map(f64::from))).filter(|m| whole(m[0]) && whole(m[1]));
             let list = ends.map(|m| {
                 let ([u, _, v], [x, _, z]) = (m[2], m[3]);
                 [x - u / 2., z - v / 2., x + u / 2., z + v / 2.]
@@ -528,16 +562,24 @@ impl<'a> Ride<'a> {
     fn intercity(&mut self, track: &Stretch, things: &Stretch, a: f64, z: f64, rails: bool) {
         for i in 0..((z - a) / SLAB).floor() as usize {
             let (from, to) = (a + i as f64 * SLAB, a + (i + 1) as f64 * SLAB);
-            let mut lanes: Vec<[f64; 2]> = vec![];
+            let mut lanes: Vec<[[f64; 2]; 2]> = vec![];
             for (path, _) in self.paths.iter().filter(|(_, reach)| from >= reach[0] && to <= reach[1]) {
                 let (x, y) = (self.express.axis(self.c, path, from), self.express.axis(self.c, path, to));
-                let Some((x, y)) = x.zip(y).filter(|(x, y)| (x - y).abs() < 0.4) else { continue };
+                let Some((x, y)) = x.zip(y) else { continue };
+                // 두정 남쪽의 본선은 완행과 비스듬해 2 m에 0.8 m까지 옮겨 간다. 그보다 크면 다른 선로로 건너뛴 것이다.
+                if (x - y).abs() > ASLANT {
+                    self.runs.note("intercity train not followed", from, (x - y).abs(), 12.);
+                    continue;
+                }
                 // 옆의 둥근 굴에 든 차량은 그리지 않는다.
                 if self.express.walled_off(self.c, (from + to) / 2., (x + y) / 2.) {
                     continue;
                 }
-                if !lanes.iter().any(|l| (l[0] - x).abs() < 0.02 && (l[1] - y).abs() < 0.02) {
-                    lanes.push([x, y]);
+                // 광명으로 가는 연결선은 본선과 높이가 다르다.
+                let [low, high] = [from, to].map(|d| self.express.level(self.c, path, d));
+                let same = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).abs() < 0.02 && (p[1] - q[1]).abs() < 0.02;
+                if !lanes.iter().any(|[l, h]| same(*l, [x, low]) && same(*h, [y, high])) {
+                    lanes.push([[x, low], [y, high]]);
                 }
             }
             if lanes.is_empty() {
@@ -546,9 +588,10 @@ impl<'a> Ride<'a> {
             let bend = self.c.curvature((from + to) / 2.).abs();
             let w = COACH / 2. + 0.02 + 24.5 * 24.5 / 16. * bend;
             let roads = if rails { self.roads(track, from + 0.02) } else { vec![] };
-            let [low, high] = [from, to].map(|d| self.express.level(self.c, d));
-            for [x, y] in lanes {
-                let found = self.sweep(things, from, w, [x, low], [y, high]);
+            for [[x, low], to] in lanes {
+                // 단면은 달리는 선로에 직각이라, 비스듬한 열차는 그만큼 넓게 지난다.
+                let w = w * 1f64.hypot((to[0] - x) / SLAB);
+                let found = self.sweep(things, from, w, [x, low], to);
                 let depth = self.tell(found, from, [x, low], "intercity train");
                 self.guest_hit = self.guest_hit.max(depth);
                 // Farther out the sections do not reach.
@@ -606,7 +649,8 @@ impl<'a> Ride<'a> {
         }
         found
     }
-    fn track(&mut self) {
+    /// `first`에서 `past` 앞까지의 토막을 잰다.
+    fn track(&mut self, [first, past]: [usize; 2]) {
         let c = self.c;
         let count = (c.length / SECTION).ceil() as usize;
         let mut structures = Structures::new(c);
@@ -617,8 +661,8 @@ impl<'a> Ride<'a> {
         let mut missing = [[[0f64; 2]; 2]; 2];
         let kit = self.kit.clone();
         let model = |i: usize| (i < count).then(|| track_section(c, &kit, i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION)).model);
-        let (mut last, mut next) = (None, model(0));
-        for i in 0..count {
+        let (mut last, mut next) = (first.checked_sub(1).and_then(&model), model(first));
+        for i in first..past {
             let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
             let now = next.expect("no section");
             next = model(i + 1);
@@ -733,17 +777,24 @@ impl<'a> Ride<'a> {
                 }
             }
         }
-        structures.close();
-        (self.out.seam, self.out.span, self.out.bearing) = (structures.seam, structures.span, structures.bearing);
+        // 다리는 끝까지 보아야 틈을 셀 수 있다.
+        if [first, past] == [0, count] {
+            structures.close();
+        }
+        self.out.seam += structures.seam;
+        self.out.span += structures.span;
+        self.out.bearing += structures.bearing;
         self.runs.0.append(&mut structures.runs.0);
         // A rail that never comes back is the end of the road, but not before
         // the train has got there.
+        let end = c.length.min(past as f64 * SECTION);
+        let reach = self.reach[1].min(end);
         for [length, left] in if self.special { [[0.; 2]; 2] } else { missing[0] } {
-            let from = c.length - length;
-            if self.reach[1] - from > left / 0.9 + 0.5 {
-                self.out.gap += self.reach[1] - from;
-                self.own_gap += self.reach[1] - from;
-                self.runs.note("gap on its own road", from, self.reach[1] - from, 0.);
+            let from = end - length;
+            if reach - from > left / 0.9 + 0.5 {
+                self.out.gap += reach - from;
+                self.own_gap += reach - from;
+                self.runs.note("gap on its own road", from, reach - from, 0.);
             }
         }
         for o in close.iter().filter(|o| o[1] - o[0] >= 90.) {
@@ -753,8 +804,9 @@ impl<'a> Ride<'a> {
         // 강동을 지나 상행 마천지선은 끝벽의 어귀로 들고(+104 m), 하행은 5호선에서 갈라진다(+240 m). 거기서
         // 옆 선로는 제 굴로 들어가 보이지 않는다(그림 dive-gangdong-*, nose-gangdong-*).
         let mouths: Vec<f64> = c.stations.iter().filter_map(|st| third_end(c, st)).chain(part_ends(c).into_iter().take(2)).collect();
-        let mut x = siding_at(c, 0.);
-        for d in (1..).map(f64::from).take_while(|d| *d < c.length) {
+        let start = first as f64 * SECTION;
+        let mut x = siding_at(c, start);
+        for d in (1..).map(|i| start + f64::from(i)).take_while(|d| *d < end) {
             let next = siding_at(c, d);
             // 신도림의 4번 선로는 방의 벽에 난 어귀에서 끝나고, 그 너머의 기지로 가는 굴은 짓지 않는다.
             let walled = outer_end(c, c.nearest(d)).is_some_and(|end| end > d - 1.01 && end < d + 0.01) && c.dir < 0.;
@@ -766,9 +818,10 @@ impl<'a> Ride<'a> {
             x = next;
         }
     }
-    fn stations(&mut self) {
+    /// `from`에서 `to`까지에 있는 역을 잰다.
+    fn stations(&mut self, [from, to]: [f64; 2]) {
         let c = self.c;
-        for st in &c.stations {
+        for st in c.stations.iter().filter(|st| (from..=to).contains(&st.d)) {
             let model = Station::new(c, &self.kit, st, &FILES.net).model;
             // The model may be that of longer trains, about another middle.
             let mut ends = [st.d - st.half, st.d + st.half];
@@ -984,6 +1037,27 @@ pub(super) fn line_one_train(kind: &str, dir: f64) -> Arc<Course> {
     let (plan, tracks) = departure(&db(), "K1S", run.calls[0].station as usize, dir, Some(&booking), None);
     Arc::new(Course::new(&plan.line, dir, &tracks))
 }
+/// 노량진 남쪽에서 완행과 비스듬히 갈라지는 서울 급행의 자리는 단면 사이의 어디에서 읽어도 제 선로의 한가운데다. 0.5 m마다의
+/// 단면에서 바로 재던 때는 0.07 m까지 벗어나, 이어진 레일이 한쪽씩 빈 것으로 세였다.
+#[test]
+fn a_road_that_leans_off_the_trunk_is_read_where_it_lies() {
+    for c in seoul_expresses() {
+        let st = c.stations.iter().find(|s| s.stop.name == "노량진").unwrap();
+        let (mut worst, mut leans) = (0f64, 0f64);
+        for i in 0..100 {
+            let d = st.d + (465. + f64::from(i) * 0.47) * c.dir;
+            let from = (d / SECTION).floor() * SECTION;
+            let (p, q) = (c.frame(d), c.frame(d + 1.));
+            leans = leans.max(((q.z - p.z) * p.dx - (q.x - p.x) * p.dz).abs());
+            let [at, across, _] = Stretch::local(&c, from, from + SECTION, true)([p.x, p.y, p.z]);
+            assert!((at - d).abs() < 0.05, "{:+}: {d:.2} m를 {at:.2} m로 읽음", c.dir);
+            worst = worst.max(across.abs());
+        }
+        println!("서울 급행 {:+}: 1 m에 옆으로 {leans:.2} m, 가장 큰 어긋남 {worst:.3} m", c.dir);
+        assert!(leans > 0.2, "{:+}: 비스듬하지 않은 자리를 봄", c.dir);
+        assert!(worst < 0.01, "{:+}: {worst:.3} m", c.dir);
+    }
+}
 /// 선로가 끝나는 데(서울역)에서 남영을 지난 데까지.
 fn from_the_bay(c: &Course) -> [f64; 2] {
     let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
@@ -1112,6 +1186,119 @@ fn no_scene_covers_the_road_of_the_express_north_of_namyeong() {
     assert!(rows.is_empty(), "{rows:#?}");
 }
 
+/// 오류동 구내 온수 쪽에서 상행 급행(K1002)의 오른쪽에 전주가 걸렸다.
+/// 양방향 장면에서 네 선로를 모두 훑고, 상행 두 선로 사이의 지지도 확인한다.
+#[test]
+fn the_oryu_portal_clears_both_express_and_local_roads() {
+    use seoul_port::scene::oryu_yard::oryu_limits;
+    use seoul_port::scene::way::far_siding_at;
+    use seoul_port::seoul::network::departure;
+
+    let last = db().route("K1").stops.len() - 1;
+    for dir in [1., -1.] {
+        let (plan, tracks) = departure(&db(), "K1", if dir > 0. { 0 } else { last }, dir, None, None);
+        let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+        let ride = Ride::new(&c);
+        let end = oryu_limits(&c)[1];
+        let start = end - dir * 2. * SECTION;
+        let (lo, hi) = (start.min(end), start.max(end));
+        let axes = |d: f64| [0., siding_at(&c, d), far_siding_at(&c, d), gap_at(&c, d)];
+        let parts = [Mat::CEMENT, Mat::BASE, mat("kr-mast-plates")];
+        let mut seen = [false; 3];
+        let mut rails = [false; 4];
+        for i in (lo / SECTION).floor() as i64..(hi / SECTION).ceil() as i64 {
+            let a = i as f64 * SECTION;
+            let z = a + SECTION;
+            let built = Stretch::new(&track_section(&c, &ride.kit, a, z).model, &c, a, z);
+            // 기둥을 빼서 통과하지 않도록 상행 완행과 급행 사이에서 세 부품을 찾는다.
+            for piece in &built.pieces {
+                let Some(k) = parts.iter().position(|m| *m == piece.material) else { continue };
+                if seen[k] {
+                    continue;
+                }
+                for [d, x, y] in piece.at {
+                    if (lo..hi).contains(&d) && (LOW..HIGH).contains(&y) {
+                        let [own, near, far, other] = axes(d);
+                        seen[k] |= if dir > 0. { far < x && x < other } else { own < x && x < near };
+                    }
+                }
+            }
+            for j in 0..(SECTION / SLAB) as usize {
+                let from = a + j as f64 * SLAB;
+                let to = from + SLAB;
+                if to <= lo || from >= hi {
+                    continue;
+                }
+                let d = (from + to) / 2.;
+                let drawn = ride.roads(&built, d);
+                let (p, q, half) = (axes(from), axes(to), ride.half(d));
+                for (k, x) in axes(d).into_iter().enumerate() {
+                    rails[k] |= drawn.iter().any(|r| (r[0] - x).abs() < 0.05 && r[1].abs() < CANT);
+                    let width = half + ride.wider(d, x);
+                    let hit = ride.sweep(&built, from, width, [p[k], 0.], [q[k], 0.]);
+                    assert!(hit.is_empty(), "오류동 {dir:+} {d:.1} m 선로 {x:.2} m {hit:.2?}");
+                }
+            }
+        }
+        assert!(rails.into_iter().all(|r| r), "오류동 {dir:+} 본선 레일 {rails:?}");
+        assert!(seen.into_iter().all(|p| p), "오류동 {dir:+} 상행 문형 기초·받침·표찰 {seen:?}");
+    }
+}
+
+/// 기본 상행에서 옆에 보이는 급행선을 평일 K1002로 직접 달린다. 온수와 오류동은 모두 통과한다.
+#[test]
+fn k1002_clears_the_oryu_portal_on_its_own_road() {
+    use seoul_port::seoul::map::l1::trunk_pair;
+    use seoul_port::seoul::network::departure;
+    use seoul_port::seoul::service::{Booking, read_runs, runs_file};
+
+    let db = db();
+    let day = 0.;
+    let file = seoul_port::seoul::city::read(&format!("data/{}", runs_file("K1", day))).unwrap();
+    let runs = read_runs(&file, "K1").unwrap();
+    let run = runs.iter().find(|r| r.key == "K1" && r.number == "K1002" && r.type_ == "급행" && r.dir == -1.).unwrap();
+    let stops = &db.route("K1").stops;
+    let first = run.calls[0].station as usize;
+    let last = run.calls.last().unwrap().station as usize;
+    assert_eq!((stops[first].name.as_str(), stops[last].name.as_str()), ("부천", "용산"));
+    let passes = run.calls.windows(2).find(|w| stops[w[0].station as usize].name == "온수" && stops[w[1].station as usize].name == "오류동").unwrap();
+    assert!(passes.iter().all(|call| call.arr == 0. && call.dep > 0.));
+    let booking = Booking { run: run.clone(), day, at: 0, runs: runs.clone() };
+    let (plan, tracks) = departure(&db, "K1", first, run.dir, Some(&booking), None);
+    let c = Arc::new(Course::new(&plan.line, run.dir, &tracks));
+    let booked = c.track.service.as_ref().and_then(|s| s.booking.as_ref()).unwrap();
+    assert_eq!(booked.run.number, "K1002");
+    let at = |i: usize| c.stations.iter().find(|s| s.track.i as usize == i).unwrap().d;
+    let center = at(passes[0].station as usize) + 1513.;
+    let (lo, hi) = (center - SECTION, center + SECTION);
+    assert!(at(first) < lo && hi < at(passes[1].station as usize) && hi < at(last));
+    let wanted: Vec<bool> = (0..(c.length / SECTION).ceil() as usize).map(|i| {
+        let a = i as f64 * SECTION;
+        a < hi && a + SECTION > lo
+    }).collect();
+    let i = (center / SECTION).floor() as usize;
+    assert!(wanted[i]);
+    let _land = land_of(&c);
+    let mut ride = Ride::new(&c);
+    let gaps = ride.own_road(&wanted, [lo, hi]);
+    assert!(gaps.is_empty(), "K1002 온수~오류동 레일 끊김 {gaps:?}");
+    assert_eq!(ride.own_hit, 0., "K1002 온수~오류동 자기 선로 침범");
+
+    // 급행의 제 축은 두 레일의 가운데다. 문제가 된 문형의 기초와 받침,
+    // 표찰은 상행 완행과 제 축 사이에 남아 있어야 한다.
+    let a = i as f64 * SECTION;
+    let built = Stretch::new(&track_section(&c, &ride.kit, a, a + SECTION).model, &c, a, a + SECTION);
+    assert!(ride.roads(&built, center).iter().any(|r| r[0].abs() < 0.05 && r[1].abs() < CANT));
+    let [_, [local, _]] = trunk_pair(&c, center);
+    assert!(local < 0., "K1002 상행 완행의 위치 {local}");
+    for part in [Mat::CEMENT, Mat::BASE, mat("kr-mast-plates")] {
+        let visible = built.pieces.iter().filter(|p| p.material == part).any(|p| {
+            p.at.iter().any(|&[d, x, y]| (d - center).abs() <= SLAB && (LOW..HIGH).contains(&y) && local < x && x < 0.)
+        });
+        assert!(visible, "K1002 온수 +1513 m 상행 문형 {part:?}");
+    }
+}
+
 // 다른 높이로 넘어가는 선로를 제 선로와 잇지 않는지 본다. 구로와 가산디지털단지 사이에서는 고가 선로가
 // 광명셔틀과 비스듬히 엇갈린다. 둘을 이으면 제 선로의 침목이 앞을 막은 것으로 나온다. 어디서 건너는지는
 // 선형에 따라 달라지므로 찾아서 본다. 셔틀의 하행은 경부 본선 위를 10~14도로 건너므로, 제 선로에 직각으로
@@ -1183,15 +1370,57 @@ const HELD: &[&str] = &[
     "Ko", "KoS",
 ];
 
-/// 두 방향의 선로와 역을 끝까지 잰다.
+/// 구간만 잴 때 역의 앞뒤로 보는 길이.
+const AROUND: f64 = 1500.;
+/// 그 역들의 앞뒤 `AROUND`에 드는 토막들. 겹치면 하나로 잇는다.
+fn sections_around(c: &Course, names: &[&str]) -> Vec<[usize; 2]> {
+    let count = (c.length / SECTION).ceil() as usize;
+    let mut out: Vec<[usize; 2]> = vec![];
+    for st in c.stations.iter().filter(|st| names.contains(&&*st.stop.name)) {
+        let (first, past) = (((st.d - AROUND) / SECTION).floor().max(0.) as usize, (((st.d + AROUND) / SECTION).ceil() as usize).min(count));
+        match out.last_mut() {
+            Some(last) if first <= last[1] => last[1] = last[1].max(past),
+            _ => out.push([first, past]),
+        }
+    }
+    out
+}
+
+/// 두 방향의 선로와 역을 끝까지 잰다. `AROUND`가 있으면 재지 않고 실패한다. 구간만 재고 전 구간의 이름으로 통과하면 안 된다.
 fn measure(key: &str) {
+    assert!(std::env::var_os("AROUND").is_none(), "AROUND는 clearance::around::places에서만 쓴다. 이 시험은 전 구간을 잰다");
+    measure_at(key, None);
+}
+/// `names`가 있으면 그 역들의 둘레만 잰다. 출력의 계통 이름에 구간만이라고 적는다. 한도는 전 구간과 같다.
+fn measure_at(key: &str, names: Option<&[&str]>) {
     let (mut failed, mut blocked) = (vec![], vec![]);
     for dir in [1., -1.] {
         let (c, ground) = land(key, dir);
         let mut ride = Ride::new(&c);
         ride.land = Some(ground);
-        ride.track();
-        ride.stations();
+        let label = if names.is_some() { format!("[구간만] {key}") } else { key.to_string() };
+        let mut parts = vec![[0, (c.length / SECTION).ceil() as usize]];
+        if let Some(names) = names {
+            let missing: Vec<_> = names.iter().filter(|name| !c.stations.iter().any(|st| &*st.stop.name == **name)).collect();
+            assert!(!names.is_empty() && missing.is_empty(), "{key}에 없는 역 {missing:?}");
+            parts = sections_around(&c, names);
+            let ends = |[first, past]: &[usize; 2]| [*first as f64 * SECTION, c.length.min(*past as f64 * SECTION)];
+            let long: f64 = parts.iter().map(ends).map(|[a, z]| z - a).sum();
+            let row = format!(
+                "[구간만] {key} {dir}: {} 앞뒤 {AROUND:.0} m, 전 구간 {:.1} km 가운데 {:.1} km만 잼. 다리의 틈(span)은 보지 않음. 전 구간의 통과가 아님",
+                names.join(", "),
+                c.length / 1000.,
+                long / 1000.
+            );
+            println!("{row}");
+            let _ = writeln!(std::io::stderr(), "{row}");
+        }
+        for [first, past] in parts {
+            ride.track([first, past]);
+            ride.stations([first as f64 * SECTION, past as f64 * SECTION]);
+        }
+        let known_as = key;
+        let key = &*label;
         println!("{key} {dir} {:.2?}", ride.out);
         // 묶음이 끝나기 전에도 볼 수 있게, 시험이 붙잡아 두는 출력과 따로 바로 적는다.
         let runs: Vec<String> = ride.runs.0.iter().filter(|r| r.kind.contains("hit") || r.kind.contains("gap") || r.kind == "bare").map(|r| {
@@ -1206,7 +1435,7 @@ fn measure(key: &str) {
         if ride.own_hit > OWN {
             blocked.push(format!("{key} {dir}: {:.2} m on its own road", ride.own_hit));
         }
-        let known = KNOWN.iter().find(|k| k.0 == key && k.1 == dir).map_or((0., 0.), |k| (k.2, k.3));
+        let known = KNOWN.iter().find(|k| k.0 == known_as && k.1 == dir).map_or((0., 0.), |k| (k.2, k.3));
         for (what, found, known) in [("rail", ride.out.gap, known.0), ("bed", ride.out.bare, known.1)] {
             if found > known + 0.6 {
                 blocked.push(format!("{key} {dir}: {found:.1} m without {what}, {known:.1} m known"));
@@ -1218,6 +1447,50 @@ fn measure(key: &str) {
     }
     assert!(blocked.is_empty(), "{blocked:#?}");
     assert!(failed.is_empty() || !HELD.contains(&key), "{failed:#?}");
+}
+
+/// 고친 역의 둘레만 재는 시험. 이름으로 부르는 것과, `PLACES`와 `AROUND`로 계통과 역을 정하는 `places`가 있다.
+/// 여기의 통과는 그 역들의 앞뒤 1.5 km뿐이고, 전 구간은 `line`이 잰다.
+mod around {
+    use super::{lines, measure_at};
+    #[test]
+    fn places() {
+        let Ok(names) = std::env::var("AROUND") else {
+            println!("AROUND가 없어 아무 데도 재지 않음");
+            return;
+        };
+        let names: Vec<&str> = names.split(',').map(str::trim).filter(|name| !name.is_empty()).collect();
+        let keys = lines(&[]);
+        assert!(!keys.is_empty(), "PLACES에 계통을 적어야 한다");
+        for key in keys {
+            measure_at(&key, Some(&names));
+        }
+    }
+    #[test]
+    fn cheonan_and_dujeong() {
+        measure_at("K1S", Some(&["두정", "천안"]));
+    }
+    #[test]
+    fn asan() {
+        measure_at("K1S", Some(&["아산"]));
+    }
+    /// 배치를 옮긴 대피선이 승강장 밖에서 최대 0.43 m 움직인 세 역.
+    #[test]
+    fn baebang_to_sinchang() {
+        measure_at("K1S", Some(&["배방", "온양온천", "신창"]));
+    }
+    #[test]
+    fn geumjeong() {
+        measure_at("K1S", Some(&["금정"]));
+    }
+    #[test]
+    fn dobongsan() {
+        measure_at("K1S", Some(&["도봉산"]));
+    }
+    #[test]
+    fn gasan() {
+        measure_at("K1S", Some(&["가산디지털단지"]));
+    }
 }
 
 /// 계통마다 시험 하나. `clearance::line::Kc`처럼 골라서 돌린다.

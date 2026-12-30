@@ -2,6 +2,10 @@
 use crate::{act::{Bar, Toggle}, touch::{Fit, pad}};
 use serde::{Deserialize, Serialize};
 
+// Keep these defaults in step with seoul_port::seoul::environment.
+const BALLAST_3D: bool = false;
+const DETAILED_TRAINS: bool = false;
+
 /// How the view of the cab was left, and in what kind of train.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -62,6 +66,10 @@ pub struct Prefs {
     pub skin: bool,
     /// The scene is drawn once more for its image in the floor of a station.
     pub floor_mirror: bool,
+    /// Individual stones on top of the ballast texture.
+    pub ballast_3d: bool,
+    /// How to draw the other trains. Their services still run either way.
+    pub detailed_trains: bool,
     /// Lights are brighter than white on displays which can show it.
     pub hdr: bool,
     /// The beam of the headlight shows in the air of tunnels, in fog and in rain.
@@ -141,6 +149,8 @@ impl Default for Prefs {
             soft_shadows: None,
             skin: false,
             floor_mirror: false,
+            ballast_3d: BALLAST_3D,
+            detailed_trains: DETAILED_TRAINS,
             hdr: false,
             shafts: false,
             motion_blur: false,
@@ -320,6 +330,8 @@ impl Prefs {
             Toggle::SoftShadows => self.soft_shadows.get_or_insert(self.quality != "medium"),
             Toggle::Skin => &mut self.skin,
             Toggle::FloorMirror => &mut self.floor_mirror,
+            Toggle::Ballast3d => &mut self.ballast_3d,
+            Toggle::DetailedTrains => &mut self.detailed_trains,
             Toggle::Hdr => &mut self.hdr,
             Toggle::Rays => &mut self.rays,
             Toggle::Shafts => &mut self.shafts,
@@ -354,6 +366,8 @@ impl Prefs {
             (Toggle::SoftShadows, self.soft_shadows.unwrap_or(self.quality != "medium")),
             (Toggle::Skin, self.skin),
             (Toggle::FloorMirror, self.floor_mirror),
+            (Toggle::Ballast3d, self.ballast_3d),
+            (Toggle::DetailedTrains, self.detailed_trains),
             (Toggle::Hdr, self.hdr),
             (Toggle::Rays, self.rays),
             (Toggle::Shafts, self.shafts),
@@ -388,6 +402,32 @@ impl Prefs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nearby_detail_survives_settings_from_before_the_two_switches() {
+        let old = Prefs::read(r#"{"quality":"low","trains":false,"terrain":false,"hdr":true}"#);
+        assert_eq!((old.ballast_3d, old.detailed_trains), (BALLAST_3D, DETAILED_TRAINS));
+        assert_eq!(old.quality, "low");
+        assert!(!old.trains && !old.terrain && old.hdr);
+        for stones in [false, true] {
+            for trains in [false, true] {
+                let p = Prefs { ballast_3d: stones, detailed_trains: trains, ..old.clone() };
+                let saved = p.write();
+                let json: serde_json::Value = serde_json::from_str(&saved).unwrap();
+                assert_eq!(json["ballast3d"], stones);
+                assert_eq!(json["detailedTrains"], trains);
+                let mut read = Prefs::read(&saved);
+                assert_eq!(read, p);
+                for (key, on) in [(Toggle::Ballast3d, stones), (Toggle::DetailedTrains, trains)] {
+                    assert_eq!(read.on(true).contains(&key), on);
+                    read.toggle(key, true);
+                    assert_eq!(read.on(false).contains(&key), !on);
+                    read.toggle(key, false);
+                    assert_eq!(read, p);
+                }
+            }
+        }
+    }
 
     #[test]
     fn nothing_is_smeared_until_it_is_chosen() {

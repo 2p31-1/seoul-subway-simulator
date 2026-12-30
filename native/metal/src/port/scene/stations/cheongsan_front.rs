@@ -7,11 +7,13 @@
 //! doors. The plan is the long side of OSM 1082920058 with way in 2 (node
 //! 13065763302) in the middle. The sun in 28672 shows that this is the side in
 //! the south-east. Heights are scaled by the doors.
+use super::landing::{Block, carve};
 use super::street_face::{StreetFace, banner, chord, cut_letters, entrance_board, panels};
-use crate::course::Frame;
+use crate::course::{Frame, Platform};
 use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
+use crate::scene::open_station::{Apron, stair_wells, well_centre};
 
 const PANEL: Mat = mat("front-panel");
 const PLATE: u32 = 0xc9c3b2;
@@ -26,15 +28,35 @@ fn axis(t: f64) -> Frame {
     chord([8497.6, -47578.2], [8545.9, -47651.3], t)
 }
 /// `rail` is the level of the rails at the platforms.
-pub fn cheongsan_front(b: &Batch, rail: f64) {
+pub fn cheongsan_front(b: &Batch, st: &Platform, aprons: &[Apron], rail: f64) {
+    let wells = wells(b, st, aprons);
     b.on_axis(axis, || {
         if let Some(f) = StreetFace::on_map(b) {
-            front(&f, js::max(4.6, rail - f.level - 0.2));
+            front(&f, js::max(4.6, rail - f.level - 0.2), &wells);
         }
     });
 }
+/// 승강장에서 내려가는 우물이 앞면의 좌표에서 차지하는 자리. 높이는 가리지 않는다.
+fn wells(b: &Batch, st: &Platform, aprons: &[Apron]) -> Vec<Block> {
+    let c = &b.course;
+    let o = axis(0.);
+    let mut out = vec![];
+    for well in stair_wells(c, st) {
+        for p in aprons {
+            let x = well.x.unwrap_or_else(|| well_centre(c, st, p.left, p.right));
+            let at = [(-1., -1.), (-1., 1.), (1., -1.), (1., 1.)].map(|(i, j)| {
+                let q = b.coord(well.d + i * well.run, x + j * well.half, 0.);
+                let (u, w) = (q.x - o.x, q.z - o.z);
+                [u * o.dx + w * o.dz, w * o.dx - u * o.dz]
+            });
+            let span = |k: usize| [js::min_of(at.iter().map(|p| p[k])), js::max_of(at.iter().map(|p| p[k]))];
+            out.push([span(0), span(1), [f64::NEG_INFINITY, f64::INFINITY]]);
+        }
+    }
+    out
+}
 /// `top` is the upper edge of the wall, at the platforms.
-fn front(f: &StreetFace, top: f64) {
+fn front(f: &StreetFace, top: f64, wells: &[Block]) {
     let b = f.b;
     let low = -1.5;
     let end = HALF - 11.;
@@ -63,7 +85,10 @@ fn front(f: &StreetFace, top: f64) {
     }
     f.slab(PANEL, [end - 0.3, end], [-9., 0.], [low, top], STONE);
     f.slab(PANEL, [-HALF, -HALF + 0.3], [-9., 0.], [low, top], PLATE);
-    f.slab(PANEL, [-HALF, end], [-9., 0.1], [top - 0.1, top], 0x9b9e9e);
+    // 벽 위를 승강장 밑까지 덮는다. 에스컬레이터의 우물 위까지 덮으면 내려가던 사람이 그 위에 올라선다.
+    for [along, across, up] in carve([[-HALF, end], [-9., 0.1], [top - 0.1, top]], wells) {
+        f.slab(PANEL, along, across, up, 0x9b9e9e);
+    }
     for [a, y] in [[-40.5, 3.2], [-36., 1.7], [-20., 4.6], [-15.5, 5.], [-17.6, 3.3], [-2.6, 3.9], [3., 5.9]] {
         if y < top - 0.8 {
             f.slab(f.glass(), [a - 0.42, a + 0.42], [0.12, 0.15], [y - 0.42, y + 0.42], 0x46606c);

@@ -121,6 +121,8 @@ pub struct Sweep<'a> {
     /// Brightness at (d, x, y).
     pub lum: Option<&'a dyn Fn(f64, f64, f64) -> f64>,
     pub banked: bool,
+    /// 단면을 `shift`의 자리에서 제 모양대로 놓는다. 다른 높이로 비껴 지나는 선로의 옮김에 끌려가지 않는다.
+    pub rigid: bool,
     /// Width factor at a distance.
     pub stretch: Option<&'a dyn Fn(f64) -> f64>,
     pub uv_origin: f64,
@@ -130,6 +132,8 @@ pub struct Sweep<'a> {
     pub u_start: f64,
     /// Height at (d, x, y), in place of the profile's.
     pub height: Option<&'a dyn Fn(f64, f64, f64) -> f64>,
+    /// 열차의 선로와 비스듬한 선로가 1 m에 옆으로 가는 거리(askew.rs). 무늬의 가로줄을 단면이 아니라 그 선로에 직각으로 놓는다.
+    pub skew: Option<&'a dyn Fn(f64) -> f64>,
 }
 /// A road and how far its rails lie above the player's at a distance.
 pub type Lift = (usize, fn(&Course, usize, f64) -> f64);
@@ -190,6 +194,13 @@ pub struct Batch {
     pub fittings: RefCell<Option<Vec<[f64; 4]>>>,
     /// Ballast laid so far, to find where two roads share it.
     pub(super) beds: RefCell<Vec<super::ballast::Bed>>,
+    /// The ties of the roads of Line 1, by the bits of the distance: the roads of a section lay theirs at the
+    /// same ones. See `way::known_ties`.
+    pub(super) ties: RefCell<std::collections::HashMap<u64, Arc<super::way::TieGroups>>>,
+    /// `tie_tops`의 답. 한 토막의 선로마다 같은 침목을 본다.
+    pub(super) tie_tops: RefCell<std::collections::HashMap<u64, Arc<[super::way::TieTop]>>>,
+    /// `way::buried_roads`의 답. 침목마다 앞뒤의 침목들을 본다.
+    pub(super) buried: RefCell<std::collections::HashMap<u64, Arc<[super::way::Buried]>>>,
     /// Trees of solid models, drawn together at the end.
     pub(super) stands: RefCell<Vec<super::avenue_trees::Stand>>,
     /// Where the stop displays of the trains on the other roads stand: distance,
@@ -243,6 +254,17 @@ pub fn heard(key: Mat, face: [f64; 6]) {
         }
     });
 }
+/// `Batch::grid_gap` at a place `far` metres from the origin along either axis.
+fn grid_gap_at(far: f64) -> f64 {
+    match far {
+        // Seonghwan to Sinchang, and Namchuncheon.
+        _ if far >= 65536. && !crate::material::WEB_LOOK => 0.03,
+        _ if far >= 32768. => 0.015,
+        _ if far >= 16384. && !crate::material::WEB_LOOK => 0.008,
+        _ => 0.,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 impl Batch {
     pub fn new(course: &Arc<Course>, kit: &Arc<Surfaces>, name: &'static str) -> Self {
@@ -267,6 +289,9 @@ impl Batch {
             lamps: RefCell::default(),
             fittings: RefCell::default(),
             beds: RefCell::default(),
+            ties: RefCell::default(),
+            tie_tops: RefCell::default(),
+            buried: RefCell::default(),
             stands: RefCell::default(),
             streets: None,
             part: false,
@@ -554,10 +579,15 @@ impl Batch {
     /// What a picture needs beyond its gap of some millimetres to stay before its
     /// board. From 2^15 m the f32 grid of the places is 3.9 mm, and 7.8 mm from
     /// 2^16 m, so either may land behind the other, as at Asin, Yongmun, Cheonan,
-    /// Namchuncheon or Dongducheon.
+    /// Namchuncheon or Dongducheon. From 2^14 m it is 2 mm, and moving the corners to the eye
+    /// rounds several times over: the board of Singiloncheon hid a tenth of its picture.
     pub fn grid_gap(&self, d: f64) -> f64 {
         let p = self.frame(d);
-        if js::max(js::abs(p.x), js::abs(p.z)) >= 32768. { 0.015 } else { 0. }
+        grid_gap_at(js::max(js::abs(p.x), js::abs(p.z)))
+    }
+    /// 판에서 몇 mm만 띄운 글자 면에 더할 `grid_gap`. 웹의 모습은 그대로 둔다.
+    pub fn print_gap(&self, d: f64) -> f64 {
+        if crate::material::WEB_LOOK { 0. } else { self.grid_gap(d) }
     }
     /// Face mounted on an object at `d`, raised along its own normal by `out`.
     /// Offsetting `d` instead sinks the face into its board on the inside of
@@ -712,15 +742,19 @@ impl Batch {
             let offset = o.shift.map_or(0., |f| f(d));
             let width = o.stretch.map_or(1., |f| f(d));
             let (sine, cosine) = if o.banked { js::sin_cos(p.roll) } else { (0., 1.) };
+            let lean = o.skew.map_or(0., |f| f(d));
+            let middle = if lean == 0. { 0. } else { p.onto(offset * sign) };
             for j in 0..span {
                 let [xx, h, k] = points[j];
                 let y = o.height.map_or(h, |f| f(d, xx, h));
                 let x = (xx * width * cosine + offset) * sign - y * sine;
                 let brightness = k * o.lum.map_or(1., |f| f(d, x, y));
-                let right = p.onto(x);
+                let right = if o.rigid { p.onto(offset * sign) + x - offset * sign } else { p.onto(x) };
                 let at = [p.x - p.dz * right, p.y + y * cosine + xx * sign * sine, p.z + p.dx * right];
                 let u = if spread { points[0][0] * width + offset + run[j] * width.abs() } else { diffs[j] + o.u_start };
-                let uv = [u / tile, way * (d - origin) / tile];
+                // 이 점에서 그 선로에 내린 수선이 닿는 거리의 무늬를 읽는다.
+                let foot = if lean == 0. { d } else { d + (right - middle) * sign * lean / (1. + lean * lean) };
+                let uv = [u / tile, way * (foot - origin) / tile];
                 out.push(Vertex::at(at, uv).with_color([rgb.r * brightness, rgb.g * brightness, rgb.b * brightness]));
             }
         }
@@ -1051,6 +1085,20 @@ mod tests {
     use super::*;
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure};
+
+    /// A corner is rounded to the grid of its place, then twice more on its way to the eye. A board and its picture, 4 mm
+    /// apart at the least, are both off by that much.
+    #[test]
+    fn pictures_stay_before_their_boards_far_from_the_origin() {
+        if crate::material::WEB_LOOK {
+            return;
+        }
+        for far in [16384., 25000., 32767., 32768., 65535., 65536., 100000.] {
+            let grid = f64::from((far as f32).next_up() - far as f32);
+            assert!(0.004 + grid_gap_at(far) > 4. * grid, "{far}: {grid}");
+        }
+        assert_eq!(grid_gap_at(9000.), 0.);
+    }
 
     fn slow(b: &Batch, d: f64, x: f64, s: f64, half: f64, [near, far]: [f64; 2], [low, high]: [f64; 2]) -> bool {
         let p = b.frame(d);

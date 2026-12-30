@@ -62,6 +62,9 @@ const DOORS: [(&str, [f64; 3]); 49] = [
     ("+평내호평", [23559.84, -9720.25, 0.0573]), // 27067, 32904
     ("+청라국제도시", [-31224.36, 1237.78, -2.8986]), // 27300, 40836
 ];
+/// 지붕 모형은 그대로 두고 자리만 옮기는 출구. 평택지제 2번은 지도의 자리가 측선에 붙어 선로 위로 치이고, 앱의
+/// 서쪽 벽보다도 안쪽이다. 벽의 바깥 면에서 동쪽으로 들어가게 둔다(서쪽의 땅 높이 출입구 52903). 앞뒤 자리는 추정이다.
+const MOVED: [(&str, [f64; 3]); 1] = [("3406450399", [8089.00, 60727.29, 1.6597])];
 /// No deeper than the doorway, so that it stays off the tracks behind.
 const DEPTH: f64 = 4.;
 
@@ -77,6 +80,9 @@ pub fn settle(all: &mut [Entrance<'static>]) {
         if let Some([x, z, yaw]) = door(e) {
             (e.x, e.z, e.yaw, e.length) = (x, z, yaw, DEPTH);
         }
+        if let Some((_, [x, z, yaw])) = MOVED.iter().find(|(node, _)| !WEB_LOOK && *node == e.node) {
+            (e.x, e.z, e.yaw) = (*x, *z, *yaw);
+        }
     }
 }
 
@@ -91,6 +97,15 @@ mod tests {
             let mine: Vec<_> = entrances().filter(|e| e.node == *node).collect();
             assert!(mine.len() == 1 && (mine[0].x, mine[0].z) == (*x, *z), "{node}");
             assert!(own(mine[0]) && mine[0].above, "{node}");
+        }
+    }
+    /// 옮긴 출구는 하나씩이고 제 모형을 그대로 쓴다.
+    #[test]
+    fn every_moved_exit_keeps_its_model() {
+        for (node, [x, z, yaw]) in MOVED.iter().filter(|_| !WEB_LOOK) {
+            let mine: Vec<_> = entrances().filter(|e| e.node == *node).collect();
+            assert!(mine.len() == 1 && (mine[0].x, mine[0].z, mine[0].yaw) == (*x, *z, *yaw), "{node}");
+            assert!(!own(mine[0]) && mine[0].above, "{node}");
         }
     }
 }

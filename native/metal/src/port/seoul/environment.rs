@@ -40,6 +40,10 @@ impl Quality {
     }
 }
 
+// Keep these defaults in step with seoul_ui::prefs.
+const BALLAST_3D: bool = false;
+const DETAILED_TRAINS: bool = false;
+
 /// `Preferences` of src/ui.ts.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Preferences {
@@ -53,6 +57,10 @@ pub struct Preferences {
     /// The scene is drawn once more, upside down, for its image in the floor
     /// of a station.
     pub floor_mirror: bool,
+    /// Draw individual stones on top of the ballast bed.
+    pub ballast_3d: bool,
+    /// Use detailed nearby train models without changing traffic or signals.
+    pub detailed_trains: bool,
     /// `None` follows the clock.
     pub light: Option<LightMode>,
     pub assist: bool,
@@ -113,6 +121,8 @@ impl Default for Preferences {
             shade: None,
             soft_shadows: None,
             floor_mirror: false,
+            ballast_3d: BALLAST_3D,
+            detailed_trains: DETAILED_TRAINS,
             light: None,
             assist: false,
             shake: true,
@@ -195,7 +205,7 @@ pub fn environmental_start(p: &Preferences, elapsed: f64, now: f64, service: Opt
 pub fn environment_key(p: &Preferences) -> String {
     let fall = if matches!(p.weather, Weather::Rain | Weather::Snow) { format!("/{}", p.fall) } else { String::new() };
     format!(
-        "{}/{}/{}/{}/{}/{}/{}/{}{fall}",
+        "{}/{}/{}/{}/{}/{}/{}/{}/{}/{}{fall}",
         match p.light {
             None => "real",
             Some(LightMode::Day) => "day",
@@ -208,6 +218,8 @@ pub fn environment_key(p: &Preferences) -> String {
         p.roads,
         p.cars,
         p.passengers,
+        p.ballast_3d,
+        p.detailed_trains,
         p.quality.key()
     )
 }

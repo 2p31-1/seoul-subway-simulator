@@ -1,6 +1,6 @@
 //! `src/scene/line1-lineside.ts`.
 use super::geometry::{Batch, P, ProfilePoint, Sweep, random};
-use super::guro_junction::guro_beside;
+use super::guro_junction::{guro_beside, guro_beyond};
 use super::guro_yard::guro_layout;
 use super::off_tracks::on_siding;
 use super::pine::pine;
@@ -409,10 +409,12 @@ pub(crate) fn draw_wall(b: &Batch, walls: &[Wall], wall: &Wall, a: f64, z: f64) 
 }
 
 /// Does the crown of this tree reach into a train on one of the roads beside it? `planting_clear`
-/// looks round the trunk only, and does not know the raised roads south of Guro.
+/// looks round the trunk only, and does not know the raised roads south of Guro, nor those which run on
+/// past the end of the fork.
 fn in_a_train(c: &Course, t: &Stand, ground: f64, crown: f64) -> bool {
     const TRAIN: [f64; 2] = [1.8, 4.1];
-    let roads = [[0., 0.], [gap_at(c, t.d), c.beside(t.d)]].into_iter().chain(open_roads(c, t.d).into_iter().flatten()).chain(guro_beside(c, t.d));
+    let roads = [[0., 0.], [gap_at(c, t.d), c.beside(t.d)]].into_iter().chain(open_roads(c, t.d).into_iter().flatten());
+    let roads = roads.chain(guro_beside(c, t.d)).chain(guro_beyond(c, t.d));
     let rail = c.frame(t.d).y;
     let mut level = roads.filter(|[_, rise]| (ground - TRAIN[1]..ground + t.height).contains(&(rail + rise)));
     level.any(|[x, _]| {

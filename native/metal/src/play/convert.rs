@@ -167,6 +167,8 @@ pub fn preferences(p: &Prefs) -> Preferences {
         shade: p.shade,
         soft_shadows: p.soft_shadows,
         floor_mirror: p.floor_mirror,
+        ballast_3d: p.ballast_3d,
+        detailed_trains: p.detailed_trains,
         light: match &*p.light {
             "day" => Some(LightMode::Day),
             "dusk" => Some(LightMode::Dusk),
@@ -243,5 +245,27 @@ pub fn run(r: &service::Run) -> Run {
         way: if r.dir > 0. { 1 } else { -1 },
         calls: r.calls.iter().map(|c| Call { stop: c.station as usize, arrive: c.arr, depart: c.dep, other: c.other.clone() }).collect(),
         round: r.next.is_some(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use seoul_port::seoul::environment::environment_key;
+
+    #[test]
+    fn changing_either_detail_switch_refreshes_the_scene_without_changing_traffic() {
+        let plain = Preferences::default();
+        let old = preferences(&Prefs::read("{}"));
+        assert_eq!((old.ballast_3d, old.detailed_trains), (plain.ballast_3d, plain.detailed_trains));
+        let mut keys = std::collections::HashSet::new();
+        for ballast_3d in [false, true] {
+            for detailed_trains in [false, true] {
+                let value = preferences(&Prefs { ballast_3d, detailed_trains, ..Prefs::default() });
+                assert_eq!(value, Preferences { ballast_3d, detailed_trains, ..old.clone() });
+                // A new key makes Game::apply_settings refresh even a paused scene.
+                assert!(keys.insert(environment_key(&value)));
+            }
+        }
     }
 }

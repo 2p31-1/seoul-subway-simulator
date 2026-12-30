@@ -4,7 +4,8 @@ use std::cell::RefCell;
 use super::wayside_plan::{Control, Signal, SignalRole, number};
 use crate::course::Course;
 use crate::drive::signals::Signals;
-use crate::seoul::service::{Service, counterpart};
+use crate::js;
+use crate::seoul::service::{Service, SignalTrain, booked_counterpart};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Road {
@@ -52,6 +53,24 @@ pub struct SignalState<'a> {
     pub signals: Option<&'a Signals>,
 }
 
+/// 이보다 오래 서야 대피선에서 다른 열차를 먼저 보내는 것으로 본다. `drive/signals.rs`의 앞지르기와 같은 값이다.
+const WAITS: f64 = 120.;
+/// 시각표에서 그 열차가 `at`에 닿거나 지나는 때와 떠나는 때. 적히지 않은 역은 앞뒤에서 고르게 나눈다.
+fn passes(t: &SignalTrain, at: f64) -> Option<[f64; 2]> {
+    if let Some(c) = t.calls.iter().find(|c| js::abs(c.station - at) < 1.) {
+        return Some([js::or(c.arr, c.dep), js::or(c.dep, c.arr)]);
+    }
+    let pair = t.calls.windows(2).find(|w| (w[0].station - at) * (w[1].station - at) < 0.)?;
+    let from = js::or(pair[0].dep, pair[0].arr);
+    let time = from + (js::or(pair[1].arr, pair[1].dep) - from) * (at - pair[0].station) / (pair[1].station - pair[0].station);
+    Some([time; 2])
+}
+/// 지금 대피선에 서서 뒤의 열차를 먼저 보내는 열차이면 그 자리. 본선의 신호는 이 열차를 세지 않는다.
+fn gives_way(list: &[SignalTrain], t: &SignalTrain, now: f64) -> Option<f64> {
+    let stand = t.calls.iter().find(|c| c.arr > 0. && now >= c.arr && now <= c.dep && c.dep - c.arr > WAITS)?;
+    let first = |o: &SignalTrain| passes(o, stand.station).is_some_and(|[arr, dep]| arr > stand.arr && dep < stand.dep);
+    list.iter().any(|o| o.reverse == t.reverse && !o.limited && first(o)).then_some(stand.station)
+}
 /// Sample once per simulated quarter-second across all visible heads.
 /// A booking carries directional chainages, independently of the cab display.
 fn traffic<R>(sim: &SignalState, read: impl FnOnce(&[Traffic]) -> R) -> R {
@@ -69,7 +88,11 @@ fn traffic<R>(sim: &SignalState, read: impl FnOnce(&[Traffic]) -> R) -> R {
                 }));
             }
             for t in list.iter().filter(|t| t.reverse || sim.signals.is_none()) {
-                if let Some(train) = counterpart(&t.calls, sim.service_time, t.reverse) {
+                // 경인선에서는 앞지르는 급행이 옆의 제 선로를 달리고, 완행은 본선에 그대로 선다.
+                if gives_way(list, t, sim.service_time).is_some_and(|at| gyeongin_road(sim.course, at, false).is_none()) {
+                    continue;
+                }
+                if let Some(train) = booked_counterpart(&sim.course.line.code, &t.calls, sim.service_time, t.reverse) {
                     trains.push(Traffic {
                         at: sim.course.on_the_way(train.at, t.reverse),
                         reverse: t.reverse,
@@ -79,7 +102,7 @@ fn traffic<R>(sim: &SignalState, read: impl FnOnce(&[Traffic]) -> R) -> R {
             }
         } else {
             for calls in &service.opposing {
-                if let Some(train) = counterpart(calls, sim.service_time, true) {
+                if let Some(train) = booked_counterpart(&sim.course.line.code, calls, sim.service_time, true) {
                     trains.push(Traffic {
                         at: sim.course.on_the_way(train.at, true),
                         reverse: true,
@@ -194,4 +217,34 @@ pub fn aspect_on(h: &Signal, sim: &SignalState, adjacent: bool, road: Option<Roa
         return Aspect::YG;
     }
     Aspect::G
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::seoul::service::Call;
+
+    fn train(number: &str, limited: bool, calls: &[[f64; 3]]) -> SignalTrain {
+        let calls = calls.iter().map(|&[at, arr, dep]| Call::new(at, arr, dep)).collect();
+        SignalTrain { number: number.into(), calls, reverse: true, express: false, limited, onward: false }
+    }
+    /// 맞은편 대피선에 선 완행은 급행을 보내는 동안만 본선의 신호에서 빠진다.
+    #[test]
+    fn a_train_that_lets_another_pass_leaves_the_main_line_clear() {
+        let local = train("완행", false, &[[9000., 900., 930.], [5000., 1100., 1500.], [1000., 1700., 1730.]]);
+        // 5000에 서지 않아 적히지 않은 급행. 거기는 1250초에 지난다.
+        let rapid = train("급행", false, &[[9000., 1120., 1150.], [1000., 1350., 1380.]]);
+        let held = [local.clone(), rapid.clone()];
+        for (now, want) in [(1000., None), (1101., Some(5000.)), (1300., Some(5000.)), (1499., Some(5000.)), (1501., None)] {
+            assert_eq!(gives_way(&held, &held[0], now), want, "{now}");
+        }
+        assert_eq!(gives_way(&held, &held[1], 1250.), None);
+        // 앞지르는 열차가 없거나, 뒤에 떠나거나, 제 선로를 달리면 본선에 서 있다.
+        let late = train("뒤차", false, &[[9000., 1120., 1150.], [5000., 1300., 1600.], [1000., 1800., 1830.]]);
+        let aside = SignalTrain { limited: true, ..rapid };
+        for other in [late, aside] {
+            let list = [local.clone(), other];
+            assert_eq!(gives_way(&list, &list[0], 1300.), None, "{}", list[1].number);
+        }
+    }
 }

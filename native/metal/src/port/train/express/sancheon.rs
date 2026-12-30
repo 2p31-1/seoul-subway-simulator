@@ -6,7 +6,7 @@
 use super::finishes::{Stock as Decor, Surface as Skin};
 use super::parts::{COATED, FRONT, IRON, RUBBERY, STEEL, TAIL, ellipsoid, far_pane, finish, indoor, passenger, skin};
 use super::rig::{Cab, CarPlan, Curve, Floor, Joint, Motion, Part, Proof, Rig, Room, Screen, Signal, Spec, guess, source};
-use super::{Align, Arc, Baseline, Car, Detail, Draw, Euler, Font, LETTERS, Mat, Material, Matrix4, Model, Program, Shape, Shapes, Side, Surfaces, canvas_map_later, color, hex, mat, posed, v3};
+use super::{Align, Arc, Baseline, Car, Detail, Draw, Euler, Font, LETTERS, Mat, Material, Matrix4, Model, Program, Shape, Shapes, Side, Surfaces, canvas_map_later, color, hex, mat, posed, signs, v3};
 use crate::js;
 use crate::material::Param;
 use crate::operators::{Operator, Slot, paint};
@@ -65,7 +65,7 @@ pub fn switch(kit: &Surfaces, rear: bool, lights: Lights) {
         kit.edit(key, false, |m| lights.params().into_iter().for_each(|(name, value)| m.set_param(name, value)));
     }
     if !rear {
-        for key in [mat("sancheon print"), mat("srt print"), guide::SCREEN].into_iter().filter(|k| kit.has(*k)) {
+        for key in [mat("sancheon print"), mat("srt print"), signs::SIGN, guide::SCREEN].into_iter().filter(|k| kit.has(*k)) {
             kit.edit(key, false, |m| m.emissive_intensity = if !lights.sign { 0. } else if key == guide::SCREEN { guide::GLOW } else { SIGN_GLOW });
         }
     }
@@ -337,11 +337,14 @@ pub fn power_mid(look: &Look) -> Shapes {
     power_lod(look, false)
 }
 fn power_lod(look: &Look, far: bool) -> Shapes {
+    power_at(look, far.then_some(super::pickup::NORMAL))
+}
+pub(super) fn power_at(look: &Look, wire: Option<f64>) -> Shapes {
     let m = mesh();
     power_shell(&m, look, false);
     shell(&m, finish(0.08, 0., 0., 93.), WHITE, [0.45, 6.], 0.014, false);
     TRUCKS.iter().for_each(|z| plain_bogie(&m, *z));
-    shell::distant_fittings(&m, far, look.srt);
+    shell::distant_fittings(&m, wire, look.srt);
     Shapes::pack(m, mesh(), mesh())
 }
 fn plain_bogie(m: &CoachMesh, z: f64) {
@@ -1843,6 +1846,8 @@ fn seat_range(coach: usize) -> Rect {
 }
 const CHAIR: Rect = spot(512., 256., 128., 128.);
 const NOTES: Rect = spot(640., 256., 256., 128.);
+/// 표시기의 너비와 높이(m).
+const BOARD: UV = [0.51, 0.225];
 fn board(car: usize) -> Rect {
     let i = (car - 1) as f64;
     spot((i % 4.) * 256., js::floor(i / 4.) * 128., 256., 112.)
@@ -1869,13 +1874,12 @@ fn prints(look: &'static Look, lit: bool) -> crate::texture::Texture {
                 c.set_fill_style(hex(0x1d1d18));
                 c.fill_rect(x + 12., y + 10., 232., 92.);
             }
-            // 윗줄은 네모 안의 호차 번호, 아랫줄은 붉은 글이다. 열차마다 다른 열번과 행선 대신 호차와 객실만 적는다.
+            // 윗줄 왼쪽은 네모 안의 호차 번호다. 열차마다 다른 번호와 행선의 칸은 signs.rs가 그린다.
             c.set_stroke_style(hex(0x7ee04a));
             c.set_line_width(3.);
             c.stroke_rect(x + 18., y + 15., 52., 36.);
             write(&format!("{}", i + 1), x + 44., y + 34., 38., 700, 0xff8a2a);
             write("호차", x + 112., y + 34., 38., 700, 0x7ee04a);
-            write(if CARS[i + 1].name == "특실" { "특    실" } else { "일 반 실" }, x + 128., y + 79., 40., 700, 0xff3a34);
             // 점으로 된 화면
             c.set_fill_style(hex(if lit { 0x000000 } else { 0x12120f }));
             for k in 0..58 {
@@ -1923,6 +1927,7 @@ fn prints(look: &'static Look, lit: bool) -> crate::texture::Texture {
 }
 fn furnish(kit: &Surfaces, look: &'static Look) {
     guide::furnish(kit);
+    signs::furnish(kit);
     if !kit.has(SKIN[0]) {
         for i in 0..2 {
             let params = || Lights::running(i == 1).params();
@@ -1947,13 +1952,15 @@ fn furnish(kit: &Surfaces, look: &'static Look) {
         kit.set(if look.srt { "srt print" } else { "sancheon print" }, print);
     }
 }
-/// 차마다 다른 글자: 표시기, 좌석 범위, 휠체어 표시.
+/// 차마다 다른 글자: 표시기의 호차, 좌석 범위, 휠체어 표시.
 fn labels(kind: Kind, number: usize) -> Shapes {
     let (m, text) = (mesh(), mesh());
     let z = kind.door() - 1.275;
     for s in SIDES {
         let at = |z: f64, y: f64| [s * (width(y) + 0.007), y, z];
-        label(&text, board(number), &at, s, z, 2.375, 0.51, 0.225);
+        let lead = signs::Face::Sancheon.lead();
+        let [along, up, w, h] = signs::place(lead, BOARD);
+        label(&text, signs::within(board(number), lead), &at, s, z - s * along, 2.375 + up, w, h);
         label(&text, seat_range(number), &at, s, z, 2.105, 0.36, 0.18);
         if number == 1 {
             label(&text, CHAIR, &at, s, z, 1.62, 0.38, 0.38);
@@ -1965,6 +1972,19 @@ fn labels(kind: Kind, number: usize) -> Shapes {
         m.ring_with(RUBBERY, DARK, &frame(0.012), z, 2.375, 0.524, 0.239, 0.005, 0.010, &frame(0.004), 0.002, 3.);
     }
     Shapes::pack(m, mesh(), text)
+}
+/// 표시기에서 열차마다 다른 칸.
+fn boards(kind: Kind) -> CoachMesh {
+    let text = mesh();
+    let z = kind.door() - 1.275;
+    for s in SIDES {
+        let at = |z: f64, y: f64| [s * (width(y) + 0.007), y, z];
+        for cell in signs::Face::Sancheon.cells() {
+            let [along, up, w, h] = signs::place(cell, BOARD);
+            label(&text, cell, &at, s, z - s * along, 2.375 + up, w, h);
+        }
+    }
+    text
 }
 
 // ---------------------------------------------------------------- 편성
@@ -2123,6 +2143,7 @@ pub(super) fn with_controls(look: &Look) -> (Detail, Vec<super::Control>) {
             let middle = if i == 4 { &fourth } else { mid };
             attach(&mut model, &mut car.middle, middle, node, tail, look);
             attach(&mut model, &mut car.near, &labels(kind, i), node, tail, look);
+            signs::fit(&mut model, [&mut car.near], boards(kind), node, true);
             guide::install(&mut model, &mut car, node, kind, i, SKIN[tail as usize], look.srt);
             let [z0, z1] = kind.saloon();
             let place = posed(v3(0., 0., (z0 + z1) / 2.), Euler::new(0., if turned { js::PI } else { 0. }, 0.));

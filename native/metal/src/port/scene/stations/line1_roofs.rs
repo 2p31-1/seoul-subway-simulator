@@ -278,9 +278,11 @@ pub fn clear_of_beams(gate: f64, rows: [f64; 2], pitch: f64, d: f64, x: f64) -> 
 }
 
 /// White tubes in two layers under a pale deck, glass along the eaves.
-pub fn space_frame(b: &Batch, room: &Room) {
+/// `end`는 지붕이 끝나는 벽이다. 반대쪽 개찰구까지 이어지는 대합실에서는 어귀의 벽 `z`보다 멀다.
+pub fn space_frame(b: &Batch, room: &Room, end: f64) {
     const WHITE: u32 = 0xe2e3df;
-    let &Room { left, right, a, z, y, top, lane, .. } = room;
+    let &Room { left, right, a, z: mouths, y, top, lane, .. } = room;
+    let z = end;
     daylight(b);
     b.sweep(Mat::BASE, a, z, &[P(left, top), P(right, top)], 0xaeb1af, 1., 3.2);
     for d in js::upto(a + 0.6, z, 0.6) {
@@ -303,8 +305,10 @@ pub fn space_frame(b: &Batch, room: &Room) {
         b.rod(Mat::PAINT, b.coord(d_at(j + 0.5), x_at(0.5), low), b.coord(d_at(j + 0.5), x_at(n - 0.5), low), 0.05, WHITE, 0.);
         for i in js::range(0., n) {
             let node = b.coord(d_at(j + 0.5), x_at(i + 0.5), low);
+            // 길게 이은 쪽의 가는 살은 네모로 깎아 점을 줄인다. 굵기 6 cm이고 바닥에서 6 m 위다.
+            let square = if d_at(j) > room.gate + 17.5 { 0.056 } else { 0. };
             for (p, q) in [(0., 0.), (1., 0.), (0., 1.), (1., 1.)] {
-                b.rod(Mat::PAINT, node, b.coord(d_at(j + p), x_at(i + q), high), 0.032, WHITE, 0.);
+                b.rod(Mat::PAINT, node, b.coord(d_at(j + p), x_at(i + q), high), 0.032, WHITE, square);
             }
             // Few lamps hang from the lower layer.
             if i % 2. == 1. && j % 2. == 1. {
@@ -346,7 +350,7 @@ pub fn space_frame(b: &Batch, room: &Room) {
     // Steel posts with pairs of round lamps, clear of the way through.
     let x = right - 2.1;
     if x - lane > 1.2 {
-        for d in js::upto(room.gate + 4.6, z - 4.4, 7.) {
+        for d in js::upto(room.gate + 4.6, mouths - 4.4, 7.) {
             b.pole(Mat::STEEL, d, x, y + 0.06, 0.16, 0.12, 0xa4a8a9);
             b.pole(Mat::STEEL, d, x, y + 2.6, 0.06, 5.2, 0xb4b8b9);
             for s in [-1., 1.] {

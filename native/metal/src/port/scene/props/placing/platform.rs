@@ -1087,7 +1087,7 @@ fn no_entry(b: &Batch, d: f64, way: f64, x: f64, y: f64, wide: f64) {
     b.box_(Mat::PAINT, d, x, y, wide, high, 0.012, 0xf1f1ee);
     if !WEB_LOOK {
         let yaw = if way > 0. { 0. } else { js::PI };
-        b.face(mat("no-entry"), d - way * 0.009, x, y, wide, high, yaw, 0xffffff, 0.);
+        b.face(mat("no-entry"), d - way * (0.009 + b.print_gap(d)), x, y, wide, high, yaw, 0xffffff, 0.);
     }
 }
 /// Yangsu (#427) has a low wall of concrete across the end, with the white

@@ -124,8 +124,10 @@ fn display(&Shed { b, f, labels, .. }: &Shed, d: f64, x: f64, roof: f64) {
     let blue = 0x2c5fa8;
     b.box_(Mat::PAINT, d, x, y, 2.36, 0.6, 0.16, blue);
     for o in [-1., 1.] {
-        b.face(labels.led, d + o * 0.086, x, y, 2.16, 0.45, if o > 0. { PI } else { 0. }, WHITE, 0.);
-        b.box_(Mat::PAINT, d + o * 0.088, x, y, 0.07, 0.46, 0.01, blue);
+        // 두 화면을 가르는 띠도 화면과 함께 나와야 화면에 묻히지 않는다.
+        let out = 0.086 + b.print_gap(d);
+        b.face(labels.led, d + o * out, x, y, 2.16, 0.45, if o > 0. { PI } else { 0. }, WHITE, 0.);
+        b.box_(Mat::PAINT, d + o * (out + 0.002), x, y, 0.07, 0.46, 0.01, blue);
         b.box_(Mat::PAINT, d, x + o * 0.42, (roof + y) / 2., 0.05, roof - y, 0.05, 0x3a78c4);
     }
 }

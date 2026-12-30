@@ -107,7 +107,7 @@ pub fn name_panel(b: &Batch, d: f64, x: f64, s: f64, f: f64) -> bool {
     });
     let y = f + 1.01 + HIGH / 2.;
     b.box_(Mat::STEEL, d, x - s * 0.112, y, 0.012, HIGH + 0.04, WIDE + 0.04, 0xc3c7c8);
-    b.face(key, d, x - s * 0.122, y, WIDE, HIGH, -s * HALF, WHITE, 0.);
+    b.face(key, d, x - s * (0.122 + b.print_gap(d)), y, WIDE, HIGH, -s * HALF, WHITE, 0.);
     true
 }
 
@@ -169,17 +169,59 @@ pub fn gwanggyo_rib(b: &Batch, d: f64, lo: f64, hi: f64, side: f64, f: f64, tray
     }
 }
 
-/// White panelled ticket hall over both tracks, with a row of small windows.
-pub fn gwanggyo_house(b: &Batch, d: f64, lo: f64, hi: f64, labels: &Signs) {
+/// 역사 바닥에서 계단 위를 비운 자리. 역사 가운데에서 마지막 단의 끝까지와, 오르는 사람의 머리가 바닥판 밑면에
+/// 닿기 전까지다.
+const WELL: [f64; 2] = [-1.42, 6.2];
+/// 비운 폭의 절반. 난간은 계단 가운데에서 1.07 m에 있다.
+const WELL_HALF: f64 = 1.3;
+/// 역사 안의 바닥. 마지막 단은 7.62 m에 있다.
+const UPPER: f64 = 7.6;
+/// White panelled ticket hall over both tracks, with a row of small windows. `stairs`: 그 안으로 오르는 계단들의 가운데.
+pub fn gwanggyo_house(b: &Batch, d: f64, lo: f64, hi: f64, stairs: &[f64], labels: &Signs) {
     let (l, r) = (lo - 1.6, hi + 6.4);
     let (x, w) = ((l + r) / 2., r - l);
     let (bottom, top, long) = (6.46, 13.4, 14.);
     let (wall, seam) = (0xe9e8e3, 0xbfbeb9);
-    b.box_(Mat::CEMENT, d, x, bottom + 0.29, w, 0.58, long, 0x6f6e6b);
-    b.box_(Mat::BASE, d, x, (bottom + 0.58 + top) / 2., w - 0.1, top - bottom - 0.58, long - 0.1, wall);
+    // 선로를 가로질러 `from`에서 `to`까지, 계단 위를 뺀 토막들.
+    let beside = |from: f64, to: f64| {
+        let mut parts = vec![];
+        let mut at = from;
+        for q in stairs {
+            parts.push([at, q - WELL_HALF]);
+            at = q + WELL_HALF;
+        }
+        parts.push([at, to]);
+        parts
+    };
+    if WEB_LOOK {
+        b.box_(Mat::CEMENT, d, x, bottom + 0.29, w, 0.58, long, 0x6f6e6b);
+        b.box_(Mat::BASE, d, x, (bottom + 0.58 + top) / 2., w - 0.1, top - bottom - 0.58, long - 0.1, wall);
+    } else {
+        // 속이 찬 상자였을 때는 계단을 오르는 사람의 머리가 바닥판에 걸렸다. 안은 사진이 없어 흰 벽과 바닥만 둔다.
+        let floor = |key: Mat, low: f64, high: f64, inset: f64, color: u32| {
+            let (from, to, end) = (l + inset, r - inset, long / 2. - inset);
+            for ([u, v], parts) in [([-end, WELL[0]], vec![[from, to]]), (WELL, beside(from, to)), ([WELL[1], end], vec![[from, to]])] {
+                for [p, q] in parts {
+                    b.box_(key, d + (u + v) / 2., (p + q) / 2., (low + high) / 2., q - p, high - low, v - u, color);
+                }
+            }
+        };
+        let base = bottom + 0.58;
+        floor(Mat::CEMENT, bottom, base, 0., 0x6f6e6b);
+        floor(Mat::BASE, base, UPPER, 0.15, 0xb4b6b3);
+        let (mid, high) = ((base + top) / 2., top - base);
+        for s in [-1., 1.] {
+            b.box_(Mat::BASE, d + s * (long / 2. - 0.1), x, mid, w - 0.1, high, 0.1, wall);
+            b.box_(Mat::BASE, d, x + s * (w / 2. - 0.1), mid, 0.1, high, long - 0.3, wall);
+        }
+    }
     b.box_(Mat::BASE, d, x, top + 0.12, w + 0.3, 0.24, long + 0.3, 0xc9c8c3);
     for j in js::range_to(-3., 3.) {
-        b.box_(Mat::BASE, d + j * 2.1, x, bottom - 0.1, w, 0.24, 0.2, 0x5f6062);
+        // 계단 위에서는 보를 끊는다.
+        let over = !WEB_LOOK && j * 2.1 > WELL[0];
+        for [p, q] in if over { beside(l, r) } else { vec![[l, r]] } {
+            b.box_(Mat::BASE, d + j * 2.1, (p + q) / 2., bottom - 0.1, q - p, 0.24, 0.2, 0x5f6062);
+        }
     }
     for s in [-1., 1.] {
         let face = d + s * long / 2.;

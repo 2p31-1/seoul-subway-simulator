@@ -173,6 +173,11 @@ static SITES: [(&str, &str, &[Island]); 7] = [
     ("양평", "Yangpyeong", &YANGPYEONG),
     ("용문", "Yongmun", &YONGMUN),
 ];
+/// 열차가 서지 않아 막아 둔 면. 안양의 낮은 섬은 완행 쪽 가장자리에 노란 띠가 없고 울타리 기둥이 서 있다
+/// (31694, 31695). 사진에는 한 섬만 보이고, 다른 섬도 같다고 본 것은 추정이다. 다른 역의 0은 모르는 면이라 그대로 둔다.
+fn closed(english: &str, i: &Island) -> [bool; 2] {
+    i.roads.map(|n| english == "Anyang" && n == 0)
+}
 /// 레일 위의 높이.
 const FLOOR: f64 = 0.55;
 /// 1호선 급행이 서는 서울역 1번과 2번의 높이.
@@ -383,7 +388,23 @@ impl Draw<'_> {
     }
 }
 
-fn slab(d: &Draw, i: &Island, [p, q]: [f64; 2], blocks: bool, tone: u32) {
+/// 막아 둔 면의 울타리: 가는 기둥과 두 줄. 기둥 사이와 높이, 줄의 수는 사진에서 어림했다.
+fn edge_fence(d: &Draw, i: &Island, [p, q]: [f64; 2], side: usize) {
+    const TALL: f64 = 1.25;
+    let ([a, b], [f, g]) = ([p, q].map(|z| i.edges(z)[side]), [p, q].map(|z| d.floor(i, z)));
+    let inside = if side == 0 { 0.2 } else { -0.2 };
+    let at = |t: f64, h: f64| d.at(mix(a, b, t) + inside, mix(f, g, t) + h, mix(p, q, t));
+    let n = js::ceil((q - p) / 2.6);
+    for k in js::range(0., n) {
+        let t = (k + 0.5) / n;
+        d.bar(Mat::STEEL, at(t, 0.), at(t, TALL), 0.05, 0.05, 0xb4b9bb);
+    }
+    for h in [0.65, TALL - 0.05] {
+        d.bar(Mat::STEEL, at(0., h), at(1., h), 0.016, 0.016, 0xb4b9bb);
+    }
+}
+/// `shut`는 막아 둔 면이다. 거기에는 노란 띠를 놓지 않는다.
+fn slab(d: &Draw, i: &Island, [p, q]: [f64; 2], blocks: bool, tone: u32, shut: [bool; 2]) {
     let ([l, r], [m, n]) = (i.edges(p), i.edges(q));
     let (f, g) = (d.floor(i, p), d.floor(i, q));
     // 가장자리에서 안쪽으로 `t`만큼, 바닥에서 `h`만큼.
@@ -401,8 +422,12 @@ fn slab(d: &Draw, i: &Island, [p, q]: [f64; 2], blocks: bool, tone: u32) {
     lay(Mat::CEMENT, east(0.5, 0.), east(0., 0.), 0xb3b0a8, 2.);
     // 양평에서는 점자 띠가 갓돌에 바로 붙는다(53659).
     let (near, paint) = if blocks { (0.5, 0xd9a05c) } else { (0.8, 0xf0c060) };
-    lay(Mat::BUMPS, west(near, 0.012), west(near + 0.3, 0.012), paint, 0.3);
-    lay(Mat::BUMPS, east(near + 0.3, 0.012), east(near, 0.012), paint, 0.3);
+    if !shut[0] {
+        lay(Mat::BUMPS, west(near, 0.012), west(near + 0.3, 0.012), paint, 0.3);
+    }
+    if !shut[1] {
+        lay(Mat::BUMPS, east(near + 0.3, 0.012), east(near, 0.012), paint, 0.3);
+    }
     // 옆면: 갓돌과 그 밑의 어두운 벽.
     for (a, s) in [(l, m), (r, n)].into_iter().zip([1., -1.]) {
         let at = |o: f64, h: f64| [d.at(a.0 + s * o, f + h, p), d.at(a.1 + s * o, g + h, q)];
@@ -854,7 +879,11 @@ fn island(
         if !d.mine(i.middle(m), m) {
             continue;
         }
-        slab(d, i, [p, q], vaulted, if high_speed { 0xb4b5b3 } else { 0x8b8d8c });
+        let shut = closed(name.1, i);
+        slab(d, i, [p, q], vaulted, if high_speed { 0xb4b5b3 } else { 0x8b8d8c }, shut);
+        for side in [0, 1].into_iter().filter(|s| shut[*s]) {
+            edge_fence(d, i, [p, q], side);
+        }
         if vaulted {
             let [a, z] = i.ends();
             let (p, q) = (js::max(p, a + BARE), js::min(q, z - BARE));
@@ -1118,11 +1147,214 @@ mod tests {
         assert_eq!([as_read([4, 3], 1.), as_read([4, 3], -1.)], [[4, 3], [3, 4]]);
         assert_eq!([as_read([2, 2], 1.), as_read([2, 2], -1.)], [[2, 0]; 2]);
     }
+    /// 간선열차는 어느 방향의 장면에서나 제 승강장 옆에 통째로 멈추고 그쪽으로 문을 연다. 승강장의 두 끝은 지도의 것이고, 앱이
+    /// 그린 낮은 섬이 있으면 그 두 끝도 본다. `left`에 까닭이 적힌 역은 고치지 않은 곳이라 값만 찍는다.
+    /// 여기 없는 역: 서울역은 1호선의 정차점이 굴 안이라 간선열차가 보이지 않고, 판교는 지도에 승강장이 없다.
+    #[test]
+    fn trains_stand_beside_their_platforms() {
+        use crate::course::Course;
+        use crate::scene::intercity::{Roads, to_janghang};
+        use crate::scene::wide_yards::low_island;
+        use crate::seoul::intercity_schedule::{IntercityKind, ROWS, intercity_paths};
+        use crate::seoul::network::{Database, departure};
+        use std::collections::BTreeSet;
+        /// 하행과 상행이 서는 승강장 가운데 줄의 두 끝. `janghang`은 장항선의 열차만 서는 곳이다.
+        struct Stand {
+            line: &'static str,
+            name: &'static str,
+            janghang: bool,
+            down: [[f64; 2]; 2],
+            up: [[f64; 2]; 2],
+            left: Option<&'static str>,
+        }
+        /// 용산의 저상 선로와 그 섬: 7·8번 OSM 458500959, 9번 458500958, 12·13번 428895606. 마지막 섬은 폭이 12.8 m라 가운데
+        /// 줄이 두 선로에서 8.1 m로 아래의 허용값을 넘는다. 그래서 면마다 선로에서 4.7 m 안쪽의 줄을 적는다. 그 두 줄은 지도에서
+        /// 읽은 것이 아니라 9·10번 섬의 두 끝과 선로의 표(scene/han.rs)로 셈한 자리다.
+        #[rustfmt::skip]
+        const BERTHS: [(&[u8], [[f64; 2]; 2]); 4] = [
+            (&[7, 8], [[-1373.5, 4166.7], [-1063.0, 3883.3]]),
+            (&[9], [[-1356.9, 4129.8], [-1046.1, 3844.1]]),
+            (&[12], [[-1376.1, 4118.8], [-1059.0, 3829.8]]),
+            (&[13], [[-1380.8, 4113.8], [-1063.5, 3824.7]]),
+        ];
+        #[rustfmt::skip]
+        let stands = [
+            // 용산은 선로마다 섬이 달라 아래의 `BERTHS`를 본다.
+            Stand { line: "K1S", name: "용산", janghang: false, down: BERTHS[0].1, up: BERTHS[2].1, left: None },
+            // OSM 315166255, 315166253
+            Stand { line: "K1S", name: "영등포", janghang: false, down: [[-6155.4, 5594.5], [-6551.4, 5801.5]], up: [[-6163.8, 5579.0], [-6571.4, 5794.3]], left: Some("맡지 않은 역: 섬이 신도림 쪽으로 치우쳐 KTX는 약 118 m, 무궁화호는 약 4 m 나간다") },
+            // OSM 624436707, 624436706
+            Stand { line: "K1S", name: "안양", janghang: false, down: [[-4912.5, 18167.2], [-5031.0, 17984.4]], up: [[-4925.7, 18171.8], [-5036.5, 17998.2]], left: None },
+            // OSM 624413020, 624413022
+            Stand { line: "K1S", name: "수원", janghang: false, down: [[1870.5, 33156.9], [2050.5, 33539.4]], up: [[1854.8, 33164.2], [2025.9, 33522.2]], left: None },
+            // OSM 624401448, 624401444
+            Stand { line: "K1S", name: "오산", janghang: false, down: [[7830.3, 46881.1], [7854.8, 46629.2]], up: [[7818.0, 46880.1], [7844.2, 46627.6]], left: None },
+            // OSM 528933603, 624401469
+            Stand { line: "K1S", name: "서정리", janghang: false, down: [[6640.1, 56388.1], [6613.5, 56684.7]], up: [[6602.2, 56683.3], [6628.3, 56387.6]], left: None },
+            // OSM 624370796, 624370794
+            Stand { line: "K1S", name: "평택", janghang: false, down: [[9436.0, 63761.8], [9656.5, 64049.0]], up: [[9425.2, 63770.3], [9643.5, 64057.3]], left: None },
+            // OSM 624352365, 624352355
+            Stand { line: "K1S", name: "성환", janghang: false, down: [[13174.1, 72249.5], [13160.1, 72009.7]], up: [[13160.1, 72250.5], [13146.1, 72010.7]], left: None },
+            // OSM 624352454, 624352457의 두 끝에서, 섬을 끼고 달리는 두 선로(985750771과 985750774, 985750772와 985750773)의 가운데. 지도의
+            // 섬은 선로보다 1.0~1.4 m 서쪽으로 치우쳐, 상행의 섬은 가장자리가 본선의 가운데에서 0.4 m인 곳도 있다. 앱은 섬을 두 선로 사이에 놓는다.
+            Stand { line: "K1S", name: "천안", janghang: false, down: [[14912.1, 84190.9], [14976.1, 83796.1]], up: [[14897.8, 84189.2], [14960.7, 83793.7]], left: None },
+            // OSM 624352468, 624352471
+            Stand { line: "K1S", name: "천안", janghang: true, down: [[14922.5, 83708.2], [14883.7, 83967.2]], up: [[14869.1, 83963.4], [14910.3, 83701.6]], left: None },
+            // OSM 113360957, 112552722
+            Stand { line: "K1S", name: "아산", janghang: true, down: [[11059.4, 85927.1], [11300.3, 85877.7]], up: [[11057.9, 85912.7], [11298.1, 85864.9]], left: None },
+            // OSM 624231898, 624231901
+            Stand { line: "K1S", name: "온양온천", janghang: true, down: [[2123.4, 87173.4], [2317.6, 87212.9]], up: [[2324.4, 87181.4], [2130.4, 87140.4]], left: None },
+            // OSM 623814221
+            Stand { line: "Kc", name: "청량리", janghang: false, down: [[6149.9, -1480.0], [6286.9, -1706.8]], up: [[6149.9, -1480.0], [6286.9, -1706.8]], left: Some("경의중앙선: 다른 이의 몫") },
+            // OSM 634884001
+            Stand { line: "Kc", name: "상봉", janghang: false, down: [[9948.9, -3637.8], [9630.6, -3485.0]], up: [[9948.9, -3637.8], [9630.6, -3485.0]], left: Some("경의중앙선: KTX 섬이 정차점의 동쪽 171 m에서 시작하는데 전철 승강장에 선다") },
+            // OSM 623814254, 623814251
+            Stand { line: "Kc", name: "덕소", janghang: false, down: [[20307.4, -2398.2], [20542.0, -2236.8]], up: [[20280.9, -2394.3], [20528.8, -2224.3]], left: Some("경의중앙선: 다른 이의 몫") },
+            // OSM 623678612, 623678610
+            Stand { line: "Kc", name: "양평", janghang: false, down: [[45387.9, 8036.8], [45472.8, 8174.3]], up: [[45376.3, 8044.5], [45461.2, 8181.9]], left: Some("경의중앙선: 동쪽으로 16~21 m 나간다. 그린 섬은 지도에서 서쪽으로 98 m 어긋나 있다") },
+            // OSM 623678710, 623678707
+            Stand { line: "Kc", name: "용문", janghang: false, down: [[54320.4, 9398.7], [54580.2, 9251.1]], up: [[54328.2, 9411.7], [54587.9, 9264.1]], left: Some("경의중앙선: 다른 이의 몫") },
+            // OSM 623678732, 623678725
+            Stand { line: "Kc", name: "지평", janghang: false, down: [[57638.4, 9955.1], [57419.9, 9786.7]], up: [[57630.8, 9964.9], [57413.0, 9795.4]], left: Some("경의중앙선: 다른 이의 몫") },
+            // OSM 623814233
+            Stand { line: "KfG", name: "상봉", janghang: false, down: [[9461.4, -3437.2], [9616.1, -3502.4]], up: [[9461.4, -3437.2], [9616.1, -3502.4]], left: Some("경춘선: 전철과 같은 승강장이라 고치지 않았다") },
+            // OSM 623035257, 611533453
+            Stand { line: "KfG", name: "퇴계원", janghang: false, down: [[14556.6, -9106.4], [14705.2, -9163.6]], up: [[14560.2, -9096.2], [14708.9, -9153.4]], left: Some("경춘선: 전철과 같은 승강장이라 고치지 않았다") },
+            // OSM 456603938, 623035261
+            Stand { line: "KfG", name: "사릉", janghang: false, down: [[17655.0, -9399.0], [17516.9, -9500.6]], up: [[17646.8, -9390.5], [17510.4, -9490.9]], left: Some("경춘선: 전철과 같은 승강장이라 고치지 않았다") },
+            // OSM 622737856, 622737853
+            Stand { line: "KfG", name: "평내호평", janghang: false, down: [[23455.3, -9679.0], [23659.5, -9692.3]], up: [[23456.2, -9667.5], [23660.3, -9680.7]], left: Some("경춘선: 전철과 같은 승강장이라 고치지 않았다") },
+            // OSM 622737869, 622737866
+            Stand { line: "KfG", name: "마석", janghang: false, down: [[29401.7, -9643.7], [29592.4, -9629.6]], up: [[29401.0, -9632.7], [29591.7, -9618.6]], left: Some("경춘선: 전철과 같은 승강장이라 고치지 않았다") },
+            // OSM 622737883, 622737881
+            Stand { line: "KfG", name: "청평", janghang: false, down: [[39566.8, -18765.5], [39746.0, -18873.3]], up: [[39573.3, -18754.9], [39752.5, -18862.7]], left: Some("경춘선: 전철과 같은 승강장이라 고치지 않았다") },
+            // OSM 622722795, 622722788
+            Stand { line: "KfG", name: "가평", janghang: false, down: [[47008.1, -27522.5], [47172.4, -27652.6]], up: [[47182.9, -27644.1], [47015.2, -27513.1]], left: Some("경춘선: 전철과 같은 승강장이라 고치지 않았다") },
+            // OSM 622722808, 622722807
+            Stand { line: "KfG", name: "강촌", janghang: false, down: [[57914.8, -26608.9], [58091.5, -26616.9]], up: [[58092.7, -26605.0], [57916.1, -26597.7]], left: Some("경춘선: 전철과 같은 승강장이라 고치지 않았다") },
+            // OSM 622722815, 622722816
+            Stand { line: "KfG", name: "남춘천", janghang: false, down: [[65857.3, -33125.0], [66017.4, -33015.8]], up: [[65866.0, -33137.2], [66026.0, -33028.0]], left: Some("경춘선: 전철과 같은 승강장이라 고치지 않았다") },
+            // OSM 622722817, 293637114
+            Stand { line: "KfG", name: "춘천", janghang: false, down: [[65254.1, -35279.2], [65325.9, -35431.5]], up: [[65270.7, -35271.7], [65342.5, -35424.0]], left: Some("경춘선: 전철과 같은 승강장이라 고치지 않았다") },
+            // OSM 1017529394, 1017529395
+            Stand { line: "Kh", name: "부발", janghang: false, down: [[45192.0, 33962.9], [45361.0, 33902.1]], up: [[45185.6, 33946.3], [45354.6, 33883.9]], left: Some("경강선: 동쪽 끝이 약 3 m 나가지만 문은 승강장 안이라 고치지 않았다") },
+        ];
+        let data = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong = vec![];
+        for line in ["K1S", "Kc", "KfG", "Kh"] {
+            for dir in [1.0_f64, -1.0] {
+                let start = if dir > 0. { 0 } else { data.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&data, line, start, dir, None, None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                let (roads, paths) = (Roads::new(&c), intercity_paths(&c, &ROWS, None));
+                for stand in stands.iter().filter(|s| s.line == line) {
+                    let st = c.stations.iter().find(|s| s.stop.name == stand.name).unwrap();
+                    // 선로를 따라 잰 거리.
+                    let place = |[x, z]: [f64; 2]| {
+                        let mut d = st.d;
+                        for _ in 0..30 {
+                            let p = c.frame(d);
+                            d += (x - p.x) * p.dx + (z - p.z) * p.dz;
+                        }
+                        d
+                    };
+                    let mut said = BTreeSet::new();
+                    let mut seen = [0; 2];
+                    for path in &paths {
+                        let Some(call) = path.calls.iter().find(|q| !q.pass && js::abs(q.at - st.d) < 1000.) else { continue };
+                        if line == "K1S" && stand.name == "천안" && to_janghang(&c, path) != stand.janghang {
+                            continue;
+                        }
+                        let down = path.forward * dir > 0.;
+                        seen[usize::from(down)] += 1;
+                        let half = path.kind.lengths().iter().sum::<f64>() / 2.;
+                        let berth = path.berth.filter(|_| stand.name == "용산");
+                        let island = berth.map(|n| BERTHS.iter().find(|b| b.0.contains(&n)).unwrap().1);
+                        let row = island.unwrap_or(if down { stand.down } else { stand.up });
+                        let [p, q] = row.map(place);
+                        let (a, z) = (js::min(p, q), js::max(p, q));
+                        // 승강장 밖으로 나간 길이. 안이면 음수다.
+                        let out = |a: f64, z: f64| js::max(a - (call.at - half), call.at + half - z);
+                        let mut faults = vec![];
+                        if out(a, z) > 0. {
+                            faults.push(format!("지도의 승강장 밖으로 {:.1} m", out(a, z)));
+                        }
+                        let drawn = if stand.janghang { None } else { low_island(&c, st, down) };
+                        if let Some([from, to]) = drawn.filter(|[a, z]| out(*a, *z) > 0.) {
+                            faults.push(format!("그린 섬 {:.0}~{:.0} 밖으로 {:.1} m", from - st.d, to - st.d, out(from, to)));
+                        }
+                        // 문은 승강장이 있는 쪽으로 연다. 선로의 가운데에서 승강장의 가운데까지는 넓은 섬에서도 8 m 안이다.
+                        // 승강장과 선로를 땅의 자리로 옮겨, 열차의 가운데에서 이 열차의 선로에 수직인 한 줄 위에서 잰다. 두 끝의 옆 거리를
+                        // 그 사이에서 고르게 나누면, 이 열차의 선로가 승강장 옆에서 굽는 만큼(상행 장면의 천안 7.9 m, 하행 장면의 아산 4.6 m) 틀린다.
+                        let f = c.frame(call.at);
+                        let across = |[x, z]: [f64; 2]| [(x - f.x) * f.dx + (z - f.z) * f.dz, (z - f.z) * f.dx - (x - f.x) * f.dz];
+                        let [[s, u], [t, v]] = row.map(across);
+                        let middle = u + (v - u) * s / (s - t);
+                        let reach = |x: f64, side: f64| {
+                            let road = c.place(call.at, x * c.layout_sign(call.at), 0.);
+                            (middle - across([road.x, road.z])[1]) * side * path.forward
+                        };
+                        let near = |m: f64| m > 1. && m < 8.;
+                        let door = roads.axis(&c, path, call.at).zip(roads.platform_side(&c, path, call.at));
+                        let beside = door.map(|(x, side)| reach(x, side));
+                        if !beside.is_some_and(near) {
+                            faults.push(format!("문 쪽의 승강장까지 {beside:.1?}"));
+                        }
+                        // 용산에서 제 번호가 아니라 옆의 본선에 섰다면 여기서 걸려야 한다.
+                        if let Some((_, side)) = door.filter(|_| berth.is_some()) {
+                            let mut passing = path.clone();
+                            passing.berth = None;
+                            let there = roads.axis(&c, &passing, call.at).map(|x| reach(x, side));
+                            if there.is_none_or(near) {
+                                faults.push(format!("본선에 서도 가려내지 못함: {there:.1?}"));
+                            }
+                        }
+                        let what = format!(
+                            "{line} {dir:+} {} {}{} {:?}: 열차 {:+.0}±{half:.0}, 승강장 {:+.0}~{:+.0} {faults:?} {}",
+                            stand.name,
+                            if down { "하행" } else { "상행" },
+                            berth.map_or(String::new(), |n| format!(" {n}번")),
+                            path.kind,
+                            call.at - st.d,
+                            a - st.d,
+                            z - st.d,
+                            stand.left.unwrap_or("")
+                        );
+                        if !faults.is_empty() && stand.left.is_none() {
+                            wrong.push(format!("{} {what}", path.number));
+                        }
+                        said.insert(what);
+                    }
+                    said.iter().for_each(|s| println!("{s}"));
+                    if stand.left.is_none() && seen.contains(&0) {
+                        wrong.push(format!("{line} {dir:+} {}: 서는 열차 {seen:?}", stand.name));
+                    }
+                }
+                // 수원의 KTX는 다른 열차와 다른 자리에 선다.
+                if line == "K1S" {
+                    let suwon = c.stations.iter().find(|s| s.stop.name == "수원").unwrap().d;
+                    let long = |p: &&crate::seoul::intercity_schedule::Path| p.kind == IntercityKind::Ktx && !p.via_gm;
+                    let count = paths.iter().filter(long).filter(|p| p.calls.iter().any(|q| js::abs((q.at - suwon) * dir - 62.) < 0.01)).count();
+                    assert_eq!(count, 16, "{dir:+}");
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
+    }
+    /// 막아 둔 면은 안양의 완행 쪽뿐이다.
+    #[test]
+    fn only_the_local_faces_at_anyang_are_closed() {
+        assert_eq!(ANYANG.each_ref().map(|i| closed("Anyang", i)), [[false, true], [true, false]]);
+        for (_, english, islands) in SITES.iter().filter(|s| s.1 != "Anyang") {
+            assert!(islands.iter().all(|i| closed(english, i) == [false; 2]), "{english}");
+        }
+    }
     /// 상봉 간선 섬의 두 면 앞에는 어느 노선, 어느 방향에서 보아도 선로가 본선의 높이로 끊김 없이 놓인다.
     #[test]
     fn both_faces_of_the_island_at_sangbong_have_a_track() {
         use crate::course::Course;
         use crate::scene::clearance::Clearance;
+        use crate::scene::other_lines::{axis, other_roads, rise};
         use crate::scene::seoul_land::{LandData, SeoulLand};
         use crate::seoul::network::{Database, departure};
         use std::sync::Arc;
@@ -1132,6 +1364,7 @@ mod tests {
         let data = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let maps = LandData::load().unwrap();
         let i = &SANGBONG[0];
+        let [mx, mz] = i.map(0., 170.);
         let mut bare = vec![];
         for line in ["Kc", "Kf"] {
             for dir in [1.0_f64, -1.0_f64] {
@@ -1139,12 +1372,31 @@ mod tests {
                 let (plan, tracks) = departure(&data, line, start, dir, None, None);
                 let c = Arc::new(Course::new(&plan.line, dir, &tracks));
                 let land = SeoulLand::new(&c, &maps, &Arc::new(Clearance::new(&c)));
+                // 3번 승강장의 대피선은 지도의 조각 대신 옆 선로의 표로 그린다.
+                let mut drawn: Vec<[[f64; 3]; 2]> = vec![];
+                for (k, [a, z]) in other_roads(&c) {
+                    let points: Vec<[f64; 3]> = js::through(a, z, 3.)
+                        .map(|d| {
+                            let p = c.place(d, axis(&c, k, d) * c.layout_sign(d), rise(&c, k, d));
+                            [p.x, p.y, p.z]
+                        })
+                        .collect();
+                    let near = |w: &&[[f64; 3]]| js::hypot(&[w[0][0] - mx, w[0][2] - mz]) < 400.;
+                    drawn.extend(points.windows(2).filter(near).map(|w| [w[0], w[1]]));
+                }
+                let beside = |x: f64, z: f64, rail: f64| {
+                    drawn.iter().any(|[[a, y, b], [u, h, v]]| {
+                        let (dx, dz) = (u - a, v - b);
+                        let t = (((x - a) * dx + (z - b) * dz) / js::or(dx * dx + dz * dz, 1.)).clamp(0., 1.);
+                        js::hypot(&[a + t * dx - x, b + t * dz - z]) < 0.8 && js::abs(y + (h - y) * t - rail) < 0.7
+                    })
+                };
                 for s in js::upto(5., 335., 5.) {
                     let [l, r] = i.edges(s);
                     for (face, x) in [("북쪽", l - RIM), ("남쪽", r + RIM)] {
                         let [x, z] = i.map(x, s);
                         let rail = land.envelope.adjacent(x, z).height;
-                        if !land.siding_drawn([x, z], [rail - 0.7, rail + 0.7], 0.8) {
+                        if !land.siding_drawn([x, z], [rail - 0.7, rail + 0.7], 0.8) && !beside(x, z, rail) {
                             bare.push(format!("{line} {dir:+} {face} {s:.0} m"));
                         }
                     }

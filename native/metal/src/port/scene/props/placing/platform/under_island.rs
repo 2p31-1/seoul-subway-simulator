@@ -272,9 +272,13 @@ impl Room<'_> {
                 self.isles.core.map_or(vec![], |half| js::range(-far, far + 1.).flat_map(|o| faces(half, o)).collect())
             }
             By::Beside(_) => {
+                // 등은 기둥 줄의 가운데보다 문 쪽으로, 가장자리를 따라 걷는 길만 남기고 물린다. 하계는 승강장 끝에서
+                // 벌어지는 선로 탓에 섬이 8.52 m로 좁아, 기둥 줄에 맞추면 앞이 유도로에 3 cm 걸려 놓을 곳이 없었다.
                 let past = |&[d, x, r]: &[f64; 3]| {
                     let way = js::sign(middle - x);
-                    [-1., 1.].map(|to| Site { d: d + to * (r + 0.05 + thing.half()), x: x - way * thing.out(), way, at: None })
+                    let (row, walk) = (x - way * thing.out(), PASS + 0.01);
+                    let back = if way > 0. { js::min(row, left + walk) } else { js::max(row, right - walk) };
+                    [-1., 1.].map(|to| Site { d: d + to * (r + 0.05 + thing.half()), x: back, way, at: None })
                 };
                 self.isles.posts.iter().filter(|p| on(p[1]) && js::abs(p[1] - middle) > 0.5).flat_map(past).collect()
             }

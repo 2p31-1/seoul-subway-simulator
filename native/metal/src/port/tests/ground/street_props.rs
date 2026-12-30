@@ -9,11 +9,13 @@ use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::{Cell, Land};
 use seoul_port::scene::props::{Lod, street_kr::{Street, mesh, other_bags}};
 use seoul_port::scene::road_grade::Clear;
+use seoul_port::scene::road_network::Road;
 use seoul_port::scene::seoul_facades::load_seoul_trees;
 use seoul_port::scene::seoul_roads::{RoadTile, StreetSource};
 use seoul_port::scene::street_finish::Streets;
 use seoul_port::scene::subway_entrances::{at_entrance, entrances};
 use seoul_port::scene::town::Town;
+use seoul_port::scene::underpass::buried;
 use seoul_port::scene::powerlines::{self, Site};
 use seoul_port::seoul::{city, pack::Power};
 use std::collections::BTreeSet;
@@ -22,6 +24,28 @@ use std::sync::Arc;
 /// 사진 두 장 이상에서 보도에 둥근 맨홀이 있는 역. 놓는 쪽의 `ROUND`와 같다.
 const PAVED_LIDS: [&str; 3] = ["신당", "석계", "마장"];
 const NAMES: [&str; 8] = ["가로등 봉투", "전주 봉투", "음식물 통", "의류 수거함", "자전거", "하수 맨홀", "통신 맨홀", "밸브"];
+
+/// 두 끝의 높이가 `a`와 `b`인 길의 도로면에 하수 맨홀이 통째로 놓였는가. 지하차도는 위로 다른 땅이 지나므로
+/// 높이까지 본다.
+fn lid_lies_on(r: &Road, [a, b]: [f64; 2], [x, y, z]: [f64; 3]) -> bool {
+    /// 뚜껑의 반지름, 놓는 쪽이 도로면 위로 띄운 높이, 그 높이의 오차.
+    const LID: [f64; 3] = [0.38, 0.012, 0.01];
+    let l = r.length();
+    if l < 1. {
+        return false;
+    }
+    let (dx, dz) = ((r.u - r.x) / l, (r.v - r.z) / l);
+    let (t, q) = ((x - r.x) * dx + (z - r.z) * dz, (z - r.z) * dx - (x - r.x) * dz);
+    (LID[0]..=l - LID[0]).contains(&t) && q.abs() + LID[0] <= r.width / 2. && (y - a - (b - a) * t / l - LID[1]).abs() < LID[2]
+}
+#[test]
+fn a_lid_belongs_to_the_underpass_only_on_its_asphalt() {
+    let r = Road { u: 30., width: 14., ..Road::default() };
+    let on = |p| lid_lies_on(&r, [10., 7.], p);
+    assert!(on([10., 9.012, 5.1]) && on([10., 9.012, -5.1]));
+    // 위의 땅, 도로면 밑, 벽 쪽 턱, 어귀 밖.
+    assert!(!on([10., 13.5, 5.1]) && !on([10., 8.95, 5.1]) && !on([10., 9.012, 6.8]) && !on([-0.5, 10.062, 5.1]));
+}
 
 /// 어긋난 것을 모두 모아 돌려준다. 같은 것이 여러 모형에 있으면 한 번만 적는다.
 fn heaps_around(key: &str, stations: &[&str]) -> BTreeSet<String> {
@@ -49,6 +73,15 @@ fn heaps_around(key: &str, stations: &[&str]) -> BTreeSet<String> {
             .collect();
         let streets = Streets { roads: land.roads.clone(), tiles: Arc::new(cells.iter().copied().collect()) };
         let mut found: [BTreeSet<[i64; 3]>; NAMES.len()] = Default::default();
+        // `Streets`는 땅 위의 길만 안다. 지하차도의 토막은 높이와 함께 따로 모은다.
+        let under: Vec<(&Road, [f64; 2])> = cells
+            .iter()
+            .flat_map(|cell| land.roads.corrected(*cell))
+            .filter(|id| buried(&land.roads[*id]))
+            .map(|id| (&land.roads[id], land.grade.profile(id)))
+            .filter(|(_, g)| !g.blocked())
+            .map(|(r, g)| (r, [g.a, g.b]))
+            .collect();
         for cell in cells {
             let mut grove = Batch::new(&c, &kit, "");
             grove.streets = Some(streets.check());
@@ -66,7 +99,7 @@ fn heaps_around(key: &str, stations: &[&str]) -> BTreeSet<String> {
                             if paved && !streets.contains(x, z, 0.38) && streets.contains(x, z, 2.3) {
                                 continue;
                             }
-                            if !streets.contains(x, z, 0.) {
+                            if !streets.contains(x, z, 0.) && !under.iter().any(|(r, ends)| lid_lies_on(r, *ends, [x, y, z])) {
                                 wrong.insert(format!("{station}: 차도 밖의 맨홀 {x:.1},{z:.1}"));
                             }
                             found[1 + k].insert([x, y, z].map(|v| (v * 10.).round() as i64));

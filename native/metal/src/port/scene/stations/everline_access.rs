@@ -200,7 +200,7 @@ pub fn name_pylon(b: &Batch, key: Option<Mat>, d: f64, x: f64, tone: u32) {
     b.box_(Mat::PAINT, d, x, y + 3.95, 0.72, 4.7, 0.2, tone);
     for o in [-1., 1.] {
         if let Some(key) = key {
-            b.face(key, d + o * 0.106, x, y + 3.95, 0.7, 4.67, if o > 0. { PI } else { 0. }, WHITE, 0.);
+            b.face(key, d + o * (0.106 + b.print_gap(d)), x, y + 3.95, 0.7, 4.67, if o > 0. { PI } else { 0. }, WHITE, 0.);
         }
     }
 }

@@ -8,7 +8,7 @@ use super::nine_loop::{LoopPlan, loop_plan, loop_road};
 use super::gayang::{gayang_aprons, gayang_doors, gayang_station};
 use super::yeongdeungpo::yeongdeungpo_faces;
 use super::gates::{Edge, Gates, Row as GateRow, Sliding, stroke};
-use super::geometry::{OnStreet, random, tint, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE, WRAP_ANGLE};
+use super::geometry::{OnStreet, random, tint, Batch, BoxCall, Lamp, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE, WRAP_ANGLE};
 use super::daebang_platforms::daebang_aprons;
 use super::geumjeong::geumjeong_aprons;
 use super::gimpo_transfer::gimpo_transfer;
@@ -90,7 +90,7 @@ use super::stations::seohae::{bar_edge, bar_fence};
 use super::stations::platform_charts::{hanging_displays, wall_cabinet, wall_chart, wall_phone, wire_basket};
 use super::stations::platform_form::{tile_head, 
     LEAN_STEP, bent_plate, wall_lean,
-    AGED_YELLOW, GREEN_SIDE, apart_runs, edge_ceiling, escalator, flight_sides, form_between, form_ceiling, form_dado, form_floor, form_materials, form_outer, form_piers, form_spine, form_step,
+    AGED_YELLOW, GREEN_SIDE, apart_runs, belt_side, edge_ceiling, escalator, flight_sides, form_between, form_ceiling, form_dado, form_floor, foot_path, form_materials, form_outer, form_piers, form_spine, form_step,
     grille_materials, platform_form, wall_runs, Form, Openings, Room, Spine, SpineBoard, WallRun, Ceiling, Flight as FlightKind, Lifts, LIFT_WIDTH,
 };
 use super::stations::moving_stairs::BRUSHED;
@@ -277,6 +277,8 @@ struct Core {
     others: Vec<Head>,
     /// Every train that calls here, in the same order whichever the player drives.
     callers: Vec<Caller>,
+    /// 돌려 그린 둘째 계단. 거기에 거는 표지까지 그린 뒤에 끝낸다.
+    second: RefCell<Vec<Batch>>,
     /// The signs of the line at the far face of a shared island, with the way its trains go.
     island: Vec<(f64, Signs)>,
     /// Columns of the platforms, by distance, lateral place and radius, and the
@@ -634,16 +636,20 @@ impl Station {
         } else {
             set_platform_exits(c, st, exits);
         }
+        let second = core.second.take();
         // `finish` looks the materials up. At Gayang those of the station are in use already.
         let unpainted: Vec<_> = if core.gayang { core.sheets.extract_if(.., |s| !kit.has(s.key)).collect() } else { vec![] };
         {
             let parts = [&core.batch, &core.slide_a, &core.slide_b, &core.steps];
             let gates = core.batch.gates.borrow();
             let across = core.others.iter().map(|h| &h.batch).chain(core.callers.iter().map(|h| &h.batch));
-            paint_shown(kit, if core.gayang { &unpainted } else { &core.sheets }, &parts.into_iter().chain(&head).chain(across).chain(gates.iter().flat_map(|g| &g.leaves)).collect::<Vec<_>>());
+            paint_shown(kit, if core.gayang { &unpainted } else { &core.sheets }, &parts.into_iter().chain(&head).chain(&second).chain(across).chain(gates.iter().flat_map(|g| &g.leaves)).collect::<Vec<_>>());
         }
         if let Some(head) = head {
             core.batch.append(head.finish());
+        }
+        for part in second {
+            core.batch.append(part.finish());
         }
         for other in std::mem::take(&mut core.others) {
             core.batch.append(other.batch.finish());
@@ -657,7 +663,8 @@ impl Station {
         };
         // The platforms of the lines beside this one, the same from either.
         if !part {
-            for (c, st) in partners(c, &st.stop.name) {
+            let crossing = super::crossing_line::station_beside(c, &st.stop.code);
+            for (c, st) in partners(c, &st.stop.name).into_iter().chain(crossing) {
                 let other = Self::build(c, kit, st, net, None, true);
                 let rows = other.rows.into_iter().flat_map(|r| r.leaves).map(|l| l.model);
                 if let Some(all) = &mut *core.batch.fittings.borrow_mut() {
@@ -811,6 +818,34 @@ fn gap_at(c: &Course, d: f64) -> f64 {
 fn siding_at(c: &Course, d: f64) -> f64 {
     if between_islands(c.nearest(d)) { way::gap_at(c, d) } else { way::siding_at(c, d) }
 }
+/// 승강장마다 서로 반대로 오르는 계단이 둘인 상대식 역에서, 두 계단의 가운데가 역의 가운데보다 앞선 거리.
+/// 하남시청(18783과 42814), 산곡(6659와 44409), 삼산체육관(5838과 53899). 마두는 대화행의 정발산 쪽 계단(18750),
+/// 오금행의 백석 쪽 계단(31106), 개찰구에서 본 두 옆벽(42037, 42038). 거리는 추정이다. 실제의 두 계단은 더 멀지만
+/// 여기서는 의자(18.8 m) 앞에 발치를 두고, 삼산체육관은 16.45 m에서 좁아지는 승강장 앞에 둔다.
+fn two_flights(code: &str, stop: &str) -> Option<f64> {
+    match (code, stop) {
+        _ if WEB_LOOK => None,
+        ("K3", "312") | ("K5", "557") | ("K7", "760") => Some(3.),
+        ("K7", "757") => Some(2.2),
+        _ => None,
+    }
+}
+/// 대합실로 오르는 계단의 발치가 보통 자리(역의 가운데에서 9.5 m)보다 더 먼 거리. 상봉은 두 승강장 모두 약 22 m다.
+/// 석남행은 3-4번 문을 2.8 m 지난 곳(29254, 33188)이고 2-2번 문에서도 앞에 보인다(28644). 장암행은 7-2번 문에서
+/// 문 네댓 칸 앞이다(20166). 문의 간격으로 셈하면 20 m와 25 m라 그 사이를 쓴다.
+pub(super) fn stair_shift(code: &str, stop: &str) -> f64 {
+    if !WEB_LOOK && (code, stop) == ("K7", "720") { 12.5 } else { 0. }
+}
+/// `a`에서 `z`까지에서 차례로 놓인 구멍을 뺀 나머지.
+fn between_wells(a: f64, z: f64, wells: &[[f64; 2]]) -> Vec<[f64; 2]> {
+    let (mut out, mut from) = (vec![], a);
+    for &[u, v] in wells {
+        out.push([from, u]);
+        from = v;
+    }
+    out.push([from, z]);
+    out
+}
 impl Core {
     fn new(c: &Arc<Course>, kit: &Arc<Surfaces>, st: &Platform, net: &Network, part: bool) -> Self {
         let mut st = st.clone();
@@ -952,7 +987,11 @@ impl Core {
             } else {
                 -edge - form.as_ref().and_then(|form| form.width).unwrap_or(clamp(js::or(st.width.unwrap_or(0.), 5.3), 4.1, 7.7))
             };
-        let mut far_wall = if mixed {
+        // 병점의 3번 뒤에는 벽이 아니라 4번이 있다.
+        let fourth = crate::seoul::map::l1::fourth_at_byeongjeom(c, st);
+        let mut far_wall = if let Some(road) = fourth {
+            here + road - edge
+        } else if mixed {
             here + edge + form.as_ref().and_then(|form| form.width).unwrap_or(5.8)
         } else if !stacked {
             here - wall
@@ -1075,6 +1114,7 @@ impl Core {
             turned: false,
             others: vec![],
             callers: vec![],
+            second: RefCell::default(),
             island: vec![],
             posts: RefCell::default(),
             seats: RefCell::default(),
@@ -1192,14 +1232,49 @@ impl Core {
             // The opening takes in the escalators beside the stairs.
             let [low, width] = self.stair_well();
             let axes = if island && !twins || self.single || self.isle { vec![low] } else { vec![low, wall + far_wall - low] };
-            let mut flights: Vec<_> = axes.into_iter().map(|x| flight(st.d - 9.5, x, width, y - floor)).collect();
+            let foot = st.d - 9.5 - stair_shift(code, &st.stop.code);
+            let mut flights: Vec<_> = axes.into_iter().map(|x| flight(foot, x, width, y - floor)).collect();
             if self.mixed {
                 let [low, width] = self.flanked(|| self.stair_well());
                 flights.push(flight(st.d - 9.5, wall + far_wall - low, width, y - floor));
             }
             (flights, None)
         };
+        if let Some(ahead) = two_flights(code, &st.stop.code) {
+            let hall = concourse::hall_over(c, st, floor, y, wall, far_wall, flights, bank, tall);
+            return Some(keep_hall(c, st, hall.heads_together(st.d + ahead)));
+        }
+        let shift = stair_shift(code, &st.stop.code);
+        if shift > 0. {
+            // 발치만 옮기고 개찰구와 그 바깥은 보통 자리에 둔다. 함께 옮기면 개찰구가 역의 가운데를 넘어 계단의 발치
+            // 쪽에 선다. 상봉은 장암행 7-2번 문에서 75 m 앞(20166)의 승강기까지 개찰구 안쪽이다. 셈하면 가운데에서
+            // 중화 쪽 27 m쯤이라 실제 개찰구는 더 멀 것이다. 여기서 개찰구의 자리는 추정이다.
+            let mut hall = concourse::hall_over(c, st, floor, y, wall, far_wall, flights, bank, tall);
+            hall.gate += shift;
+            hall.z += shift;
+            return Some(keep_hall(c, st, hall));
+        }
         Some(plan_hall(c, st, floor, y, wall, far_wall, flights, bank, tall))
+    }
+    /// 마주 보는 두 계단의 가운데를 두고 반 바퀴 돌려 보는 배치. 첫 계단처럼 그리면 둘째 계단이 된다.
+    fn turned_part(&self) -> Option<(Batch, f64)> {
+        let middle = self.hall.get()?.middle()?;
+        let part = Batch::new(&self.c, &self.batch.kit, "Second stairs").turned(Some([middle, self.wall + self.far_wall]));
+        Some((part, middle))
+    }
+    /// `stair_shift`로 옮긴 계단의 발치와 꼭대기. 벽에 거는 것은 이 자리를 비킨다.
+    fn moved_flight(&self) -> Option<[f64; 2]> {
+        let shift = stair_shift(&self.c.line.code, &self.st.stop.code);
+        self.hall.get().filter(|_| shift > 0.).map(|hall| [self.st.d - 9.5 - shift, hall.well[1]])
+    }
+    /// 대합실의 안쪽 승강기가 사진대로 서는 역에서 그 승강기가 내려오는 자리.
+    fn hall_lift(&self) -> Option<f64> {
+        let at = super::stations::k4_gwacheon::inner_lift(&self.c.line.code, &self.st.stop.code)?;
+        self.hall.get().map(|hall| hall.track_d(hall.gate + at))
+    }
+    /// 둘째 계단의 꼭대기와 발치.
+    fn second_flight(&self) -> Option<[f64; 2]> {
+        self.hall.get()?.opposite_flight()
     }
     fn mirror_floor(&self) {
         let lamps = self.batch.lamps.take().unwrap_or_default();
@@ -1565,12 +1640,17 @@ impl Core {
                 } else {
                     axis
                 };
-                let stairs = [st.d - 9.5, axis, width];
+                let stairs = [st.d - 9.5 - stair_shift(&self.c.line.code, &st.stop.code), axis, width];
                 let row = form.row.unwrap_or(2.35);
                 let posts = (side < 0.).then(|| if left == wall { [right - row, -1.] } else { [left + row, 1.] });
                 let pieces = down.map_or_else(|| vec![[a, z]], |p| vec![[a, p.from], [p.to, z]]);
                 for [a, z] in pieces {
                     form_floor(b, form, a, z, [left, right], f, inset, Some(stairs), posts, st.d);
+                }
+                // 둘째 계단의 발치에도 같은 길을 놓는다.
+                if let (Some([_, s]), Some((part, _))) = (posts, form.lane_foot.and_then(|_| self.turned_part())) {
+                    foot_path(&part, form, [left, right], f, stairs, s);
+                    b.append(part.finish());
                 }
                 if let Some(Pit { from, to, half, x, .. }) = down {
                     let form = Form { lane: None, ..*form };
@@ -1770,7 +1850,8 @@ impl Core {
             apron(gap + e, far_wall, Some(1.));
         } else if self.mixed {
             apron(e, gap - e, None);
-            apron(gap_at(&self.c, st.d) + e, far_wall, Some(1.));
+            let fourth = crate::seoul::map::l1::fourth_at_byeongjeom(&self.c, st);
+            apron(gap_at(&self.c, st.d) + e, far_wall, Some(if fourth.is_some() { 0. } else { 1. }));
         } else if matches!(st.siding.as_deref(), Some("outer" | "middle")) {
             let right = gap_at(&self.c, st.d);
             let bars = bar_edge(&self.c, st);
@@ -1934,7 +2015,7 @@ impl Core {
             let Some(open) = open else { continue };
             let WallRun { x, .. } = runs.remove(if s > 0. { 0 } else { runs.len() - 1 });
             runs.extend([WallRun { x, s, a, z: open[0] }, WallRun { x, s, a: open[1], z }]);
-            ui_gates(b, open, x, s, f, y, &self.dress(), &self.labels, st.stop.code == "S111");
+            ui_gates(b, open, x, s, f, y, &self.dress(), &self.labels, &st.stop.code);
             super::stations::kw_ui::gate_room(b, &st.stop.code, open, x, s, f);
         }
         let inner = self.middle_walls();
@@ -1963,6 +2044,9 @@ impl Core {
             if beside && (self.single || !self.stacked) && (self.finish.is_some() || detail.bench.is_some() || detail.bench_seat_count.is_some()) {
                 let bays: &[f64] = if st.half <= 20.8 { &[-14.1, 14.1] } else { &[-37.6, -18.8, 18.8, 37.6] };
                 for &off in bays {
+                    if self.moved_flight().is_some_and(|[foot, head]| st.d + off > foot - 2.5 && st.d + off < head + 1.3) {
+                        continue;
+                    }
                     if js::abs(off) + 2. < st.half && st.d + off > a && st.d + off < z {
                         self.bench(st.d + off, x + sign * 0.51, -sign);
                         if second && self.labels.charts.is_some() {
@@ -2247,6 +2331,17 @@ impl Core {
                     continue;
                 }
                 if ui_opening(&self.c, st, sign).is_some_and(|gates| d > gates[0] - 2.2 && d < gates[1] + 2.2) {
+                    continue;
+                }
+                // 둘째 계단이 벽을 가린다. 판이 걸치면 그 옆으로 반만 보인다.
+                if self.second_flight().is_some_and(|[head, foot]| d + 2. > head && d < foot + 2.) {
+                    continue;
+                }
+                if self.moved_flight().is_some_and(|[foot, head]| d + 2. > foot && d - 2. < head) {
+                    continue;
+                }
+                // 대합실에서 내려온 승강기가 이 칸에 선다.
+                if self.hall_lift().is_some_and(|at| js::abs(d - at) < 3.3) {
                     continue;
                 }
                 let index = index as f64;
@@ -3181,7 +3276,7 @@ impl Core {
         let height = y - f;
         let divider = self.form.and_then(|p| p.divider).filter(|_| s > 0.);
         let start = st.d - count * 6.2;
-        let stairs = st.d - 9.5;
+        let stairs = st.d - 9.5 - stair_shift(&self.c.line.code, &st.stop.code);
         if let Some((form, core)) = self.form.as_ref().filter(|_| s > 0.).and_then(|form| Some((form, form.core?))) {
             let hall = Hall { a: self.a, z: self.z, d: st.d, x: center, f, stairs };
             let sign = match &self.labels.plaque {
@@ -3946,14 +4041,15 @@ impl Core {
             ui_hydrant(b, st.d + 2.15, self.wall, self.floor);
         } else {
             let top = self.form.as_ref().filter(|form| form.ceiling.is_some()).map_or(y, |form| js::min(y, f + form.height + 0.03));
-            let climb = |x: f64, turn: f64| {
-                self.stairs(stairs, x, turn);
+            let climb_in = |b: &Batch, x: f64, turn: f64| {
+                self.stairs_in(b, stairs, x, turn);
                 if self.form.is_none_or(|form| form.flight_kind.is_none()) {
                     let [own, span] = self.stair_well();
                     let x = if self.lifts() == [0., 0.] { x } else if turn > 0. { own } else { self.wall + self.far_wall - own };
                     stair_sides(b, &self.c.line.code, &st.stop.code, stairs, x, f, y, top, span, turn);
                 }
             };
+            let climb = |x: f64, turn: f64| climb_in(b, x, turn);
             let near = self.stair_axis();
             climb(near, 1.);
             if self.mixed {
@@ -3962,6 +4058,22 @@ impl Core {
                 }
             } else if self.hall.get().is_some_and(|hall| hall.flights.len() == 2) {
                 climb(self.wall + self.far_wall - near, -1.);
+            }
+            if let Some((part, middle)) = self.turned_part() {
+                let side = self.wall + self.far_wall;
+                // 디딤판과 등의 목록은 배치의 자리로 적히므로 역의 자리로 옮긴다.
+                *part.boxes.borrow_mut() = Some(vec![]);
+                *part.lamps.borrow_mut() = Some(vec![]);
+                climb_in(&part, near, 1.);
+                climb_in(&part, side - near, -1.);
+                let (boxes, lamps) = (part.boxes.take(), part.lamps.take());
+                if let Some(list) = &mut *b.boxes.borrow_mut() {
+                    list.extend(boxes.into_iter().flatten().map(|call| BoxCall { d: 2. * middle - call.d, x: side - call.x, ..call }));
+                }
+                if let Some(list) = &mut *b.lamps.borrow_mut() {
+                    list.extend(lamps.into_iter().flatten().map(|lamp| Lamp { d: 2. * middle - lamp.d, x: side - lamp.x, ..lamp }));
+                }
+                self.second.borrow_mut().push(part);
             }
         }
         if let Some(down) = &down {
@@ -4169,10 +4281,10 @@ impl Core {
         b.box_(Mat::RUBBER, d, x, f + 0.05, w + 0.01, 0.1, l + 0.01, 0x23272b);
         let label = mat("locker");
         for o in [-1., 1.] {
-            b.face(label, d + o * (l / 2. + 0.006), x, f + 1.3, 0.38, 1.235, if o < 0. { 0. } else { PI }, WHITE, 0.);
+            b.face(label, d + o * (l / 2. + 0.006 + b.print_gap(d)), x, f + 1.3, 0.38, 1.235, if o < 0. { 0. } else { PI }, WHITE, 0.);
         }
         if s != 0. {
-            b.face(label, d, x + s * (w / 2. + 0.006), f + 1.3, 0.38, 1.235, s * HALF, WHITE, 0.);
+            b.face(label, d, x + s * (w / 2. + 0.006 + b.print_gap(d)), f + 1.3, 0.38, 1.235, s * HALF, WHITE, 0.);
         }
     }
     /// Lines 7 and 8 have a glazed case beside one blue end panel. The
@@ -4189,7 +4301,7 @@ impl Core {
         let at = d - 0.62;
         b.box_(Mat::PAINT, at, q, f + 1.04, 0.62, 2.08, 0.26, 0x1c4f9c);
         for o in [-1., 1.] {
-            b.plate(mat("locker"), at, q, f + 1.3, 0.38, 1.235, if o < 0. { 0. } else { PI }, 0.136, WHITE);
+            b.plate(mat("locker"), at, q, f + 1.3, 0.38, 1.235, if o < 0. { 0. } else { PI }, 0.136 + b.print_gap(at), WHITE);
         }
         let mid = d + 0.17;
         b.box_(Mat::STEEL, mid, q, f + 0.96, 0.52, 1.86, 1.3, 0xb9bdbd);
@@ -4406,9 +4518,12 @@ impl Core {
     }
     /// `turn` is -1 for the flight along the far wall, a mirror image.
     fn stairs(&self, d: f64, x: f64, turn: f64) {
-        let &Core {
-            batch: ref b, floor: f, y, ..
-        } = self;
+        self.stairs_in(&self.batch, d, x, turn);
+    }
+    fn stairs_in(&self, b: &Batch, d: f64, x: f64, turn: f64) {
+        let &Core { floor: f, y, .. } = self;
+        // 돌려 보는 배치의 가까운 벽은 역의 먼 벽이다. 색은 역의 벽을 따른다.
+        let second = !std::ptr::eq(b, &self.batch);
         let low = js::ceil((y - f) / 0.157);
         let count = self.hall.get().map_or(low, |hall| hall.flights[0].count);
         let head = if self.hall.get().is_some() { f + count * 0.157 } else { y };
@@ -4418,7 +4533,7 @@ impl Core {
         // The board hangs under the ceiling at the foot of the stairs.
         let top = self.form.filter(|p| p.ceiling.is_some()).map_or(y, |p| js::min(y, f + p.height + 0.33));
         if let Some(kind) = kind {
-            flight_sides(b, kind, d, x, f, count as usize, width);
+            flight_sides(b, kind, d, x, f, count as usize, width, belt_side(&self.c.line.code, &self.st.stop.code));
         }
         let moving = matches!(kind, Some(FlightKind::Lift | FlightKind::Pair));
         let steps = if moving || self.moving_only() { 0. } else { count };
@@ -4491,7 +4606,7 @@ impl Core {
                 }
             } else if let Some(finish) = self.finish.as_ref().filter(|_| !self.outdoor) {
                 // The outside of the stair well carries the tiles of the platform wall.
-                let detail = self.details[(x > self.platform_axis) as usize];
+                let detail = self.details[((x > self.platform_axis) != second) as usize];
                 let tile = detail.tile.or(self.survey.tile).unwrap_or(self.palette[0]);
                 let two = super::stations::k6_centre::standing(&self.c.line.code, &self.st.stop.code);
                 let tile = two.map_or(tile, |t| t[0]);
@@ -4545,7 +4660,7 @@ impl Core {
             }
         }
         if open {
-            let (detail, pattern, kind) = self.wall_look(turn);
+            let (detail, pattern, kind) = self.wall_look(if second { -turn } else { turn });
             let wall = kind.map_or_else(|| self.wall_finish(), Wall::material);
             let tile = tile_pitch(kind, wall);
             let island = self.on_island();
@@ -4595,7 +4710,7 @@ impl Core {
         let [drop, shift] = bent.unwrap_or([0., 0.]);
         let (x, h) = (x + turn * shift, top - 0.7 - drop);
         b.box_(Mat::RUBBER, d - 0.48, x, h, board + 0.29, 0.56, 0.14, 0x22252a);
-        b.plate(self.labels.exit, d - 0.48, x, h, board + 0.19, 0.51, 0., 0.076, WHITE);
+        b.plate(self.labels.exit, d - 0.48, x, h, board + 0.19, 0.51, 0., 0.076 + b.print_gap(d), WHITE);
         // The lamp would be inside the leaning wall.
         if !WEB_LOOK && bent.is_none() && self.c.line.code.starts_with('K') && !self.outdoor {
             exit_lamp(b, d - 0.48, x - turn * (board / 2. + 0.44), top - 0.6, top);
@@ -4835,12 +4950,11 @@ impl Core {
                 far_wall + 0.24
             };
             // The stairs to the ticket hall go through the ceiling.
-            let well = self.hall.get().map(|hall| hall.well);
+            let wells: Vec<_> = self.hall.get().map_or_else(Vec::new, |hall| hall.overhead().collect());
             let holes = &*self.hall.get().map_or_else(Vec::new, |hall| hall.holes());
             // Stretches along the platform clear of the opening.
-            let lengths = |l: f64, r: f64| match well {
-                Some([from, to]) if holes.iter().any(|h| l < h[1] && r > h[0]) => vec![[a, from], [to, z]],
-                _ => vec![[a, z]],
+            let lengths = |l: f64, r: f64| {
+                if holes.iter().any(|h| l < h[1] && r > h[0]) { between_wells(a, z, &wells) } else { vec![[a, z]] }
             };
             // What is left of a width between the flights.
             let around = |l: f64, r: f64| {
@@ -4856,12 +4970,12 @@ impl Core {
                 }
                 out
             };
-            let across = |d: f64, l: f64, r: f64| if well.is_some_and(|w| d > w[0] && d < w[1]) { around(l, r) } else { vec![[l, r]] };
+            let across = |d: f64, l: f64, r: f64| if wells.iter().any(|w| d > w[0] && d < w[1]) { around(l, r) } else { vec![[l, r]] };
             let sheet = |draw: &dyn Fn(f64, f64, f64, f64)| {
-                let Some([from, to]) = well else { return draw(a, z, roof_min, roof_max) };
-                draw(a, from, roof_min, roof_max);
-                draw(to, z, roof_min, roof_max);
-                around(roof_min, roof_max).into_iter().for_each(|[l, r]| draw(from, to, l, r));
+                between_wells(a, z, &wells).into_iter().for_each(|[from, to]| draw(from, to, roof_min, roof_max));
+                for &[from, to] in &wells {
+                    around(roof_min, roof_max).into_iter().for_each(|[l, r]| draw(from, to, l, r));
+                }
             };
             sheet(&|u, v, l, r| {
                 let top = y + 0.24;
@@ -4869,8 +4983,14 @@ impl Core {
             });
             if let Some(form) = &self.form {
                 let [axis, width] = self.stair_well();
-                let stairs = [st.d - 9.5, axis, width];
-                let openings = well.map(|w| Openings { well: [st.d - 9.8, w[1]], spans: holes.to_vec() });
+                let shift = stair_shift(&self.c.line.code, &st.stop.code);
+                let stairs = [st.d - 9.5 - shift, axis, width];
+                let first = self.hall.get().map(|hall| [st.d - 9.8 - shift, hall.well[1]]);
+                // 마주 보는 두 계단이 있으면 그 가운데에서 천장을 둘로 나누어 구멍을 하나씩 낸다.
+                let parts = match (self.hall.get().and_then(|hall| hall.middle()), first) {
+                    (Some(middle), Some([u, v])) => vec![([a, middle], first), ([middle, z], Some([2. * middle - v, 2. * middle - u]))],
+                    _ => vec![([a, z], first)],
+                };
                 let aprons = &self.aprons.borrow();
                 let lights = survey.lights;
                 let glow = self.finish.map_or(1., |p| p.ceiling);
@@ -4881,7 +5001,13 @@ impl Core {
                     pattern.and_then(|p| p.tile).or(self.details[i].tile).or(survey.tile).unwrap_or(self.palette[0])
                 });
                 let doors = if form.door_lamps { self.door_centres() } else { vec![] };
-                form_ceiling(b, form, &Room { a, z, f: self.floor, y, d: st.d, wall, far_wall, gap, aprons, side: s, single: self.single, mixed: self.mixed, dir, doors: &doors, row: self.finish.is_some_and(|p| p.row == Some(Row::Single)), ceiling, walls, glow, lights, columns, stairs, openings });
+                let split = parts.len() > 1;
+                let whole = split.then_some([a, z]);
+                for ([a, z], well) in parts {
+                    let openings = well.map(|well| Openings { well, spans: holes.to_vec() });
+                    let doors: Vec<f64> = doors.iter().copied().filter(|d| !split || (a..z).contains(d)).collect();
+                    form_ceiling(b, form, &Room { a, z, f: self.floor, y, d: st.d, wall, far_wall, gap, aprons, side: s, single: self.single, mixed: self.mixed, dir, doors: &doors, row: self.finish.is_some_and(|p| p.row == Some(Row::Single)), ceiling, walls, glow, lights, columns, stairs, openings, whole });
+                }
             }
             let mesh = survey.mesh == Some(true);
             let pitch = if mesh { 0.42 } else { 0.21 };
@@ -5062,7 +5188,7 @@ impl Core {
         let well_at = |d: f64, x: f64| {
             hall.is_some_and(|hall| {
                 let over = |[l, r]: [f64; 2]| x > l - 0.09 && x < r + 0.09;
-                d > hall.well[0] - 1.3 && d < hall.well[1] + 1.3 && hall.holes().into_iter().any(over)
+                hall.overhead().any(|[u, v]| d > u - 1.3 && d < v + 1.3) && hall.holes().into_iter().any(over)
             })
         };
         for x in xs {
@@ -5123,8 +5249,8 @@ impl Core {
                 P(x + 0.145, light_y + 0.091),
                 P(x + 0.145, light_y - 0.035),
             ];
-            let lengths = match hall.map(|hall| hall.well) {
-                Some([from, to]) if well_at(from, x) => vec![[a, from], [to, z]],
+            let lengths = match hall {
+                Some(hall) if well_at(hall.well[0], x) => between_wells(a, z, &hall.overhead().collect::<Vec<_>>()),
                 _ => vec![[a, z]],
             };
             for [u, v] in lengths {
@@ -5258,9 +5384,16 @@ impl Core {
             let x = s * (e + (if self.korea { 1.67 } else { 1.49 }));
             let h = js::min(3.96, self.floor + 2.57);
             let korea = self.korea;
-            if korea && d >= st.d - 11.8 && d < st.d + 1. {
+            let shift = stair_shift(&self.c.line.code, &st.stop.code);
+            if korea && d >= st.d - 11.8 - shift && d < st.d + 1. - shift {
                 continue;
             }
+            // 둘째 계단 둘레도 비운다. 두 꼭대기 사이에는 전광판까지 걸 자리가 없어 그 발치 앞에 건다.
+            let second = self.second_flight();
+            if second.is_some_and(|[_, foot]| d > foot - 10.5 && d <= foot + 2.3) {
+                continue;
+            }
+            let led = second.filter(|&[head, foot]| d < foot && d + 5. > head).map_or(d + 2.15, |[_, foot]| foot + 2.9);
             if self.gangnam && js::abs((d - st.d) * self.c.dir + 46.5) < 25. {
                 continue;
             }
@@ -5303,14 +5436,15 @@ impl Core {
                         Some([left, right]) => [right, left],
                         None => [key; 2],
                     };
-                    b.plate(guide.unwrap_or(front), d, x, h, width - 0.097, 0.494, 0., 0.076, WHITE);
-                    b.plate(back, d, x, h, width - 0.097, 0.494, PI, 0.076, WHITE);
+                    let out = 0.076 + b.print_gap(d);
+                    b.plate(guide.unwrap_or(front), d, x, h, width - 0.097, 0.494, 0., out, WHITE);
+                    b.plate(back, d, x, h, width - 0.097, 0.494, PI, out, WHITE);
                     for off in [-0.76, 0.76] {
                         b.box_(Mat::STEEL, d, x + off, (y + h) / 2., 0.035, y - h, 0.035, 0x7f888b);
                     }
                 }
                 if guide.is_none() && j % 3. == 0. {
-                    hang_board(b, st, self.labels.led_at(near), d + 2.15, x, self.floor, y, 0.);
+                    hang_board(b, st, self.labels.led_at(near), led, x, self.floor, y, 0.);
                 }
             }
             if self.historic {
@@ -5403,6 +5537,13 @@ impl Core {
             }
             let runs = wall_runs(form.as_ref(), self.a, self.z, st.d, wall, s, Some(self.c.dir));
             let room = |d: f64| {
+                // 둘째 계단의 발치 앞에는 세우지 않는다.
+                if self.second_flight().is_some_and(|[_, foot]| js::abs(d - foot) < 4.) {
+                    return None;
+                }
+                if self.moved_flight().is_some_and(|[foot, head]| d > foot - 4. && d < head + 1.5) {
+                    return None;
+                }
                 let run = runs.iter().find(|run| d - 1.4 >= run.a && d + 1.4 <= run.z)?;
                 let free = [0.3, -0.9, 0.9, -0.3].into_iter().all(|o| b.clear(d + o, run.x, s, 0.32, [0.02, deep + 0.9], [f + 0.2, f + 2.35]));
                 free.then_some((d, run.x))
@@ -5410,7 +5551,9 @@ impl Core {
             // Away from the stairs in the middle, first the way the platform's
             // own train runs.
             let far = js::min(14., js::floor((st.half - 24.) / 2.4));
-            let spot = js::upto(0., far, 1.).flat_map(|i| [s, -s].map(|way| st.d + way * (18. + i * 2.4))).find_map(room);
+            let usual = js::upto(0., far, 1.).flat_map(|i| [s, -s].map(|way| st.d + way * (18. + i * 2.4)));
+            // 대합실의 승강기가 있으면 먼저 그 바로 아래를 본다.
+            let spot = self.hall_lift().into_iter().chain(usual).find_map(room);
             if let Some((d, x)) = spot {
                 lift(b, d, x, s, f, [deep, js::min(high, 3.4)]);
             }
@@ -5478,7 +5621,25 @@ impl Core {
             // Loops run past outside the platform of an express. Close off the
             // platforms only. So are the high-speed roads between those of Dongtan.
             let split = super::split_side::split_side(&c.line.code, &st.stop.code).is_some();
-            if !self.elevated && (siding_at(c, st.d) < 0. || self.mixed || split || st.siding.as_deref() == Some("middle") || self.looped.is_some()) {
+            if super::stations::daerim_ends::way(c, st) == Some(-dir) {
+                let end = super::stations::daerim_ends::End {
+                    d,
+                    out: -dir,
+                    wall,
+                    edge,
+                    gap,
+                    floor,
+                    top: y,
+                    ceiling: self.form.map_or(y - floor, |form| js::min(form.height, y - floor)),
+                    count: self.hall.get().map_or_else(|| js::ceil((y - floor) / 0.157), |hall| hall.flights[0].count),
+                    yellow: self.yellow(),
+                    exit: self.labels.exit,
+                    ad: self.labels.ads[0],
+                };
+                for far in [false, true] {
+                    super::stations::daerim_ends::build(b, &end, far);
+                }
+            } else if !self.elevated && (siding_at(c, st.d) < 0. || self.mixed || split || st.siding.as_deref() == Some("middle") || self.looped.is_some()) {
                 for (i, p) in self.aprons.borrow().iter().enumerate() {
                     let (middle, width) = ((p.left + p.right) / 2., p.right - p.left);
                     if i == 0 {

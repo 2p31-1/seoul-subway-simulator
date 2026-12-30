@@ -8,28 +8,20 @@ pub(super) const TIE_PITCH: f64 = 0.625;
 pub(super) const RAIL: f64 = 0.751;
 /// 침목의 가운데에서 자갈이 침목 옆면에 닿는 데까지. 침목은 너비가 0.26 m이고 위로 좁아진다.
 pub(super) const TIE_SIDE: f64 = 0.118;
-/// 돌을 놓는 간격. 가까운 꼴과 먼 꼴. KR C-14060의 22.4~63 mm를 따르고, 먼 돌은 드물어서 크다.
-pub(super) const GRAIN: f64 = 0.045;
-pub(super) const GRAIN_AWAY: f64 = 0.078;
-/// 간격에 곱하는 돌의 반지름: 가장 작은 것과 더해지는 폭.
-pub(super) const SIZE: [f64; 2] = [0.46, 0.3];
-pub(super) const SIZE_AWAY: [f64; 2] = [0.40, 0.18];
+/// 그림 위로 따로 솟은 돌의 간격(추정). 틈은 바닥의 자갈 무늬와 법선으로 채운다.
+pub(super) const GRAIN: f64 = 0.12;
+/// KR C-14060의 22.4~63 mm를 지름으로 본 반지름의 범위. 거리에 따라 돌을 키우지 않는다.
+pub(super) const SIZE: [f64; 2] = [0.0112, 0.0315];
 /// 색이 갈리는 돌의 몫과 바탕색에 곱하는 값: 붉은 갈색, 어두운 회색, 흰 돌. 나머지는 바탕색이다.
 pub(super) static MIXED: [(f64, [f64; 3]); 3] = [(0.2, [1.16, 0.95, 0.80]), (0.14, [0.70, 0.71, 0.74]), (0.08, [1.30, 1.30, 1.27])];
-/// 레일 옆의 쇳가루가 빛깔마다 줄이는 몫.
-pub(super) const RUST: [f64; 3] = [0.10, 0.36, 0.54];
-/// 침목 폭 안의 돌은 쇳가루와 먼지로 갈색이고, 어깨의 돌은 깨끗해 밝다(구로 27484, 세류 27563, 여주 27565).
-/// 바탕색에 곱한다. `look.rs`의 `seoul-ballast`와 `seoul-yard-ballast`도 같은 값을 쓴다.
-pub(super) const INNER: [f64; 3] = [0.93, 0.84, 0.74];
-pub(super) const OUTER: [f64; 3] = [1.10, 1.10, 1.09];
-/// 비탈의 발치 밖에 흩어진 돌이 나가는 거리와, 침목 한 칸에 드는 수(가까운 꼴, 먼 꼴). 추정이다.
+/// 비탈의 발치 밖에 흩어진 돌이 나가는 거리와, 침목 한 칸에 드는 수. 추정이다.
 pub(super) const STRAY: [f64; 2] = [1.98, 2.36];
-pub(super) const STRAYS: [usize; 2] = [16, 4];
-/// 침목 끝의 윗면을 덮은 돌: 덮는 안쪽 끝, 침목 윗면의 높이, 한쪽 끝에 드는 수(가까운 꼴, 먼 꼴).
+pub(super) const STRAYS: usize = 3;
+/// 침목 끝의 윗면을 덮은 돌: 덮는 안쪽 끝, 침목 윗면의 높이, 한쪽 끝에 드는 수.
 /// 도원(25512)과 백마(52876)에서 침목의 끝은 어깨에서 흘러든 돌에 반쯤 묻힌다. 수는 추정이다.
 pub(super) const BURIED: f64 = 1.03;
 pub(super) const TIE_END: f64 = -0.181;
-pub(super) const BURYING: [usize; 2] = [15, 6];
+pub(super) const BURYING: usize = 2;
 /// 이보다 높이 떠 있는 노반은 다리나 고가로 보고 발치 밖에 흩어진 돌을 놓지 않는다. 추정이다.
 pub(super) const HIGH: f64 = 1.5;
 /// 1호선과 3호선, 경춘선과 경의중앙선, 경강선의 바탕색. 경강선은 여주(27565)의 돌이 희어 더 밝다. 밝기는 추정이다.
@@ -44,17 +36,11 @@ pub(super) const FLOOR_ASKED: u32 = 0xb9b2a4;
 pub(super) const FLOOR: f64 = 0.85;
 /// 본선 노반의 색. 자갈 사진에 곱한다.
 pub const BED_TONE: u32 = 0xa99f92;
-/// 자갈 사진의 평균색. 돌의 모형이 멀리서 바닥과 같은 색이 되게 한다.
-pub(super) const PICTURE: [f64; 3] = [0.424, 0.402, 0.347];
-
-/// 침목 사이의 무더기를 한 묶음으로 놓는 칸의 수. 묶음마다 거리를 재어 가까운 꼴과 먼 꼴을 바꾼다.
-pub(super) const BUNCH: i64 = 10;
-/// 가까운 꼴과 먼 꼴이 바뀌는 거리와, 바닥의 그림만 남는 거리.
-pub(super) const CLOSE: f64 = 9.;
-pub(super) const AWAY_FAR: f64 = 32.;
-/// 옆 선로는 먼 꼴만 쓴다. 거리는 묶음의 가운데에서 잰다.
-pub(super) const BESIDE_BUNCH: i64 = 20;
-pub(super) const BESIDE_FAR: f64 = 32.;
+/// 본선과 옆 선로에서 한 번에 그리는 침목 칸 수. 표시는 이 묶음이 아닌 낱돌마다 결정한다.
+pub(super) const BUNCH: i64 = 20;
+/// 카메라부터 100 m까지 제 크기이고, 16 m 더 멀어질 때까지 서서히 작아진다.
+/// `shaders/look/ballast.rs`의 마지막 거리 밖에서만 묶음을 통째로 뺀다.
+pub(super) const GRAIN_END: f64 = 116.;
 
 /// 옆 선로의 침목이 어깨에 드는 거리와, 둔덕이 다 서는 거리.
 pub(super) const BESIDE_TIES: [f64; 2] = [3., 3.4];
@@ -103,6 +89,16 @@ pub(super) const HEAP_PROFILE: [[f64; 4]; 7] = [
 ];
 /// 옆 선로까지 이어진 자갈이 닿는 거리. 두 선로의 것이 가운데에서 엇갈려 겹친다.
 pub(super) const JOINED: f64 = 2.56;
+/// 침목 끝을 고정하고 그 밖의 비탈만 넓히거나 좁힌다.
+pub(super) const TOE_START: f64 = HEAP_PROFILE[0][0];
+
+/// 곡산 393·백마 52876. 선간을 메운 자갈은 얕은 두 어깨가 낮은 골로 이어진다.
+/// 비탈 끝의 진한 그늘을 채움면 중간에 그리지 않는다. 밝기는 추정이다.
+pub(super) fn joined_light(x: f64) -> f64 {
+    let x = x.abs();
+    1. + 0.075 * super::smoothstep(x, TOE_START, 1.63)
+        - 0.125 * super::smoothstep(x, 1.63, JOINED)
+}
 
 /// 구로 27484·세류 27563. 침목 끝의 골에서 밝은 마루를 지나 바깥 비탈이 어두워지고,
 /// 흩돌이 닿는 발치에서는 넓은 자갈 바닥에 가까워진다. 반사율의 상대값은 추정이다.

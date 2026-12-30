@@ -29,6 +29,7 @@ use crate::{
         trip::{Journey, Scene, Trip},
     },
     trains::{Booking, Day, Kind, Trains},
+    train_map::{Board, Control as Traffic, data::Snapshot},
 };
 use std::{
     collections::HashMap,
@@ -131,6 +132,7 @@ enum Open {
     Names(Box<names::Sheet>),
     Help,
     Trains(Box<Trains>),
+    TrainMap(Box<Board>),
 }
 /// Where a passenger can go, and what the sheet for it shows.
 struct Move {
@@ -661,6 +663,20 @@ impl Interface {
     pub fn help(&mut self) {
         self.sheet(Open::Help);
     }
+    /// Inspect a frozen simulation. The departure, camera and booking on the
+    /// start screen have their own state and must not follow this selection.
+    pub fn train_map(&mut self, snapshot: Snapshot) {
+        if snapshot.player >= snapshot.trains.len() || snapshot.routes.is_empty() {
+            self.toast("열차 위치를 불러오지 못했습니다.", 3000.);
+            return;
+        }
+        self.release();
+        self.pan = None;
+        self.scrolls.retain(|a, _| !matches!(a, Act::Traffic(_)));
+        self.sheet(Open::TrainMap(Box::new(Board::new(snapshot))));
+        self.opener = (Some(Act::TrainMap), 0, None);
+    }
+
     /// Open a sheet. Its first control takes the keyboard.
     fn sheet(&mut self, sheet: Open) {
         if self.open.is_none() {
@@ -680,6 +696,11 @@ impl Interface {
     }
     /// Close it. The control which had opened it has the keyboard again.
     fn shut(&mut self) {
+        if matches!(self.open, Some(Open::TrainMap(_))) {
+            self.release();
+            self.pan = None;
+            self.scrolls.retain(|a, _| !matches!(a, Act::Traffic(_)));
+        }
         if matches!(self.open, Some(Open::Names(_))) {
             self.requests.push(Request::Names(Ask::Close));
         }
@@ -874,6 +895,15 @@ impl Interface {
             list.into_iter().map(|n| n.1).collect()
         });
         self.forget_letters();
+        // Subtitles need the menu as it is *now*, even on the first frame
+        // after opening, turning or closing it. Update the touch layout once.
+        let menu = !self.layered && self.open.is_none() && self.screen == Screen::Trip
+            && self.small.as_ref().is_some_and(|s| s.hud.sheet() == Some(touch::Sheet::Menu)
+                || s.hud.spots().iter().any(|p| p.part == touch::Part::Toggle(touch::Sheet::Menu) && p.on == Some(true)));
+        if menu && let Some(v) = view.filter(|v| v.trip.fault.is_none()) && let Some(small) = &mut self.small {
+            small.hud.fit(self.prefs.lever(), self.prefs.pad_size / 100.);
+            small.hud.update(v.journey, v.trip, v.scene, now);
+        }
         self.build(clock, view);
         let bare = view.is_some_and(|v| v.scene.hidden);
         if std::mem::replace(&mut self.bare, bare) != bare
@@ -936,11 +966,13 @@ impl Interface {
         if let Some(small) = &mut self.small {
             match view.filter(|v| self.screen == Screen::Trip && v.trip.fault.is_none()) {
                 Some(v) => {
-                    small.hud.fit(self.prefs.lever(), self.prefs.pad_size / 100.);
-                    if self.layered || self.open.is_some() {
-                        small.hud.halt();
+                    if !menu {
+                        small.hud.fit(self.prefs.lever(), self.prefs.pad_size / 100.);
+                        if self.layered || self.open.is_some() {
+                            small.hud.halt();
+                        }
+                        small.hud.update(v.journey, v.trip, v.scene, now);
                     }
-                    small.hud.update(v.journey, v.trip, v.scene, now);
                     self.requests.extend(std::mem::take(&mut small.hud.commands).into_iter().map(Request::Touch));
                     small.trip = Some(v.trip.clone());
                     small.shown = true;
@@ -1078,6 +1110,13 @@ impl Interface {
             tree.nodes.last().map_or(0., |n| n.area()[1] + n.area()[3])
         });
 
+        // An upright menu can have three or four rows. The last panel is
+        // the sheet itself, after any groups of controls underneath.
+        let menu_bottom = self.small.as_ref()
+            .filter(|s| height >= width && width < 700. && !self.layered && self.open.is_none() && s.hud.sheet() == Some(touch::Sheet::Menu))
+            .and_then(|s| s.hud.spots().iter().rfind(|p| p.part == touch::Part::Panel))
+            .map_or(0., |p| p.area.bottom());
+        let message = message.max(menu_bottom);
         let (lever, pad) = self.thumbs().unzip();
         let mut ui = Ui::new(BLOCK.width(width).height(height), &mut self.hands, scale);
         if self.space.touch {
@@ -1087,7 +1126,17 @@ impl Interface {
         match (&self.screen, view) {
             (Screen::Trip, Some(v)) => {
                 let bare = self.small.is_some();
-                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied(), board: offset(Act::Board), touch: self.space.touch, insets: self.space.insets, message, mute_radio: !self.prefs.radio_captions, sample: self.now < self.sample, talk: self.talk, lever: lever.map(|l| l.area) };
+                // Below the menu the text can reach the lever. Reserve its
+                // column for captions only, without moving the control.
+                let beside = lever.map(|l| {
+                    let mut area = l.area;
+                    if menu_bottom > 0. {
+                        area.h = area.bottom();
+                        area.y = 0.;
+                    }
+                    area
+                });
+                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied(), board: offset(Act::Board), touch: self.space.touch, insets: self.space.insets, message, mute_radio: !self.prefs.radio_captions, sample: self.now < self.sample, talk: self.talk, lever: beside };
                 let (next, list, said) = desk::build(ui, self.window, &show);
                 (ui, center, spoken) = (next, list.filter(|_| show.scroll.is_none()), said);
             }
@@ -1127,7 +1176,10 @@ impl Interface {
             let turn = (self.now / 1150. % 2.) as f32;
             sheet::loading(&mut ui, title, note, if turn > 1. { 2. - turn } else { turn });
         }
-        if let Some(open) = &self.open {
+        if let Some(Open::TrainMap(board)) = &mut self.open {
+            let rows = if board.picking() { Traffic::Picker } else { Traffic::Rows };
+            center = board.show(&mut ui, &self.catalog, &self.map, &self.space, offset(Act::Traffic(rows)), offset(Act::Traffic(Traffic::Info)));
+        } else if let Some(open) = &self.open {
             let lit = (self.now - self.blink) % 1000. < 500.;
             let focus = self.focus == Some(Focus::Query);
             let (on, route);
@@ -1138,6 +1190,7 @@ impl Interface {
             };
             let train_time;
             let sheet = match open {
+                Open::TrainMap(_) => unreachable!(),
                 Open::Search { line, found } => Sheet::Search(Search {
                     catalog: &self.catalog,
                     text: &query,
@@ -1484,7 +1537,7 @@ impl Interface {
     }
     /// Whether the map of the start screen is under a point.
     pub fn map_at(&self, x: f32, y: f32) -> bool {
-        self.at(x, y).is_some_and(|u| u.0 == Act::Plan)
+        self.at(x, y).is_some_and(|u| matches!(u.0, Act::Plan | Act::Traffic(Traffic::Canvas)))
     }
     /// Lists under a point, the nearest first.
     fn lists(&self, x: f32, y: f32) -> Vec<Act> {
@@ -1572,7 +1625,14 @@ impl Interface {
         (y * self.window.scale).round() / self.window.scale
     }
     fn wheel(&mut self, x: f32, y: f32, dx: f32, dy: f32) -> bool {
-        let Some((act, ..)) = self.at(x, y) else { return false };
+        let Some((act, _, i)) = self.at(x, y) else { return false };
+        if act == Act::Traffic(Traffic::Canvas) {
+            let [l, t, ..] = self.tree.nodes[i].area();
+            if let Some(Open::TrainMap(board)) = &mut self.open {
+                board.zoom(f64::from(-dy * 0.002).exp(), [(x - l).into(), (y - t).into()]);
+            }
+            return true;
+        }
         if act == Act::Plan {
             let [l, t, ..] = self.place;
             // A browser tells the place of the wheel in whole points.
@@ -1647,10 +1707,10 @@ impl Interface {
                 let Some((any, ..)) = under else { return false };
                 // Two fingers on the map never pick a station, even if one
                 // is let go at once. It does not know a third one.
-                let others = self.held.iter_mut().filter(|f| f.act == Some(Act::Plan)).map(|f| f.way = f32::INFINITY).count();
+                let others = self.held.iter_mut().filter(|f| matches!(f.act, Some(Act::Plan | Act::Traffic(Traffic::Canvas)))).map(|f| f.way = f32::INFINITY).count();
                 let (act, way) = match act {
-                    Some(Act::Plan) if others > 1 => (None, 0.),
-                    Some(Act::Plan) if others == 1 => (act, f32::INFINITY),
+                    Some(Act::Plan | Act::Traffic(Traffic::Canvas)) if others > 1 => (None, 0.),
+                    Some(Act::Plan | Act::Traffic(Traffic::Canvas)) if others == 1 => (act, f32::INFINITY),
                     _ => (act, 0.),
                 };
                 // Touching a list which moves stops it and presses nothing.
@@ -1703,7 +1763,7 @@ impl Interface {
                 match f.act {
                     Some(Act::Slide(b)) if f.slides => self.slide(b, x),
                     Some(line @ (Act::Query | Act::Word(_))) if !f.touch && self.clicks.1 < 2 => self.focus_on(line, [x, y], true),
-                    Some(Act::Plan) => self.drag_map(i, dx, dy),
+                    Some(Act::Plan | Act::Traffic(Traffic::Canvas)) => self.drag_map(i, dx, dy),
                     _ if f.touch && f.pulls => self.pan(|pan, room| {
                         pan.drag(-dy, room);
                         true
@@ -1764,6 +1824,10 @@ impl Interface {
                     }
                     if f.act == Some(Act::Plan) {
                         self.press_map(&f, x, y);
+                    } else if f.act == Some(Act::Traffic(Traffic::Canvas)) {
+                        if act == f.act && f.way < if touch { 10. } else { 6. } {
+                            self.tap(Act::Traffic(Traffic::Canvas), x, y);
+                        }
                     } else if let Some(a) = f.act.filter(|_| f.act == act) {
                         if trip && self.list.is_none() {
                             // The page takes the keyboard from a button which
@@ -1808,19 +1872,32 @@ impl Interface {
     }
     fn drag_map(&mut self, i: usize, dx: f32, dy: f32) {
         self.map_moved = self.now;
-        let [l, t, ..] = self.place;
+        let traffic = self.held[i].act == Some(Act::Traffic(Traffic::Canvas));
+        let [l, t, ..] = if traffic {
+            let Some(at) = self.place(Act::Traffic(Traffic::Canvas)) else { return };
+            self.tree.nodes[at].area()
+        } else { self.place };
         let f = (self.held[i].x, self.held[i].y);
-        let other = self.held.iter().enumerate().find(|(k, o)| *k != i && o.act == Some(Act::Plan)).map(|(_, o)| (o.x, o.y));
+        let other = self.held.iter().enumerate().find(|(k, o)| *k != i && o.act == self.held[i].act).map(|(_, o)| (o.x, o.y));
         let share = if other.is_some() { 2. } else { 1. };
         // Pan by the movement of the midpoint, then scale around its new
         // position.
-        self.map.pan(f64::from(dx / share), f64::from(dy / share));
+        let (u, v) = (f64::from(dx / share), f64::from(dy / share));
+        if let Some(Open::TrainMap(board)) = &mut self.open {
+            board.pan(u, v);
+        } else {
+            self.map.pan(u, v);
+        }
         if let Some(o) = other {
             let before = (f.0 - dx - o.0).hypot(f.1 - dy - o.1);
             let after = (f.0 - o.0).hypot(f.1 - o.1);
             if before > 0. && after > 0. {
                 let middle = ((f.0 + o.0) / 2. - l, (f.1 + o.1) / 2. - t);
-                self.map.scale_at(f64::from(after / before), middle.0.into(), middle.1.into());
+                if let Some(Open::TrainMap(board)) = &mut self.open {
+                    board.zoom(f64::from(after / before), [middle.0.into(), middle.1.into()]);
+                } else {
+                    self.map.scale_at(f64::from(after / before), middle.0.into(), middle.1.into());
+                }
             }
             // Two fingers never pick a station.
             self.held.iter_mut().for_each(|f| f.way = f32::INFINITY);
@@ -1928,6 +2005,11 @@ impl Interface {
     }
 
     fn key(&mut self, key: Key) -> bool {
+        if key == Key::Escape && let Some(Open::TrainMap(board)) = &mut self.open && board.back() {
+            self.scrolls.remove(&Act::Traffic(Traffic::Picker));
+            self.pan = None;
+            return true;
+        }
         if let Some(l) = &mut self.list {
             match key {
                 Key::Escape | Key::Tab | Key::BackTab => self.list = None,
@@ -2165,6 +2247,7 @@ impl Interface {
             Some(Open::Names(_)) => "이름과 마크",
             Some(Open::Help) => "조작 방법",
             Some(Open::Trains(_)) => "열차 시간표",
+            Some(Open::TrainMap(_)) => "열차 위치",
         }
     }
 
@@ -2406,6 +2489,26 @@ impl Interface {
             Key::Space => matches!(act, Act::Slide(_) | Act::Sources | Act::Privacy | Act::Report(_) | Act::Credit | Act::Sheet | Act::Aside),
             _ => false,
         };
+        if takes && matches!(self.open, Some(Open::TrainMap(_))) {
+            let rows = Act::Traffic(Traffic::Rows);
+            let picker = Act::Traffic(Traffic::Picker);
+            let info = Act::Traffic(Traffic::Info);
+            if let Some(i) = self.place(picker).or_else(|| self.place(rows)).or_else(|| self.place(info)) {
+                let node = &self.tree.nodes[i];
+                let by = match key {
+                    Key::Home => -node.scroll,
+                    Key::End => node.scroll_range(self.tree.grid),
+                    Key::PageUp => -node.size().1 * 0.85,
+                    Key::PageDown => node.size().1 * 0.85,
+                    Key::Up => -44.,
+                    _ => 44.,
+                };
+                if let Some(list) = node.action {
+                    self.scroll(list, by);
+                    return true;
+                }
+            }
+        }
         let rows = || self.place(Act::Trains).or(self.place(Act::Results));
         let Some(mut at) = self.place(act).or_else(rows).filter(|_| takes) else { return false };
         let on = matches!(key, Key::Down | Key::PageDown | Key::End | Key::Space);
@@ -2432,6 +2535,18 @@ impl Interface {
     }
     fn tap(&mut self, act: Act, x: f32, y: f32) {
         match act {
+            Act::Traffic(control) => {
+                let origin = self.place(act).map_or([0.; 4], |i| self.tree.nodes[i].area());
+                if let Some(Open::TrainMap(board)) = &mut self.open {
+                    self.pan = None;
+                    board.choose(control, [(x - origin[0]).into(), (y - origin[1]).into()]);
+                    if matches!(control, Traffic::List | Traffic::Branch) || board.picking() && control == Traffic::Canvas {
+                        self.scrolls.remove(&Act::Traffic(Traffic::Picker));
+                    } else if !matches!(control, Traffic::Language | Traffic::Zoom(_)) {
+                        self.scrolls.retain(|a, _| !matches!(a, Act::Traffic(_)));
+                    }
+                }
+            }
             Act::Group(i) => self.choose(self.catalog.choose(i.into(), None, 1), true),
             Act::Way(w) => {
                 self.choose(self.catalog.choose(self.pick.route, Some(self.pick.stop), w), false);

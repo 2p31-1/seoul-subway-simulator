@@ -164,6 +164,7 @@ pub fn hold_board(b: &Batch, st: &Platform, led: Mat, d: f64, x: f64, f: f64, ro
 fn board(b: &Batch, st: &Platform, led: Mat, d: f64, x: f64, f: f64, roof: f64, lift: f64) -> (f64, f64) {
     #[cfg(test)]
     HUNG.lock().unwrap().push((st.stop.code.clone(), d - st.d, x));
+    let lift = if WEB_LOOK { lift } else { js::max(lift, b.grid_gap(d)) };
     let size = board_at(&b.course, st);
     let BoardSize { kind, width, height, depth, face, low, color } = size;
     let y = js::min(f + low, roof - height - 0.1) + height / 2.;

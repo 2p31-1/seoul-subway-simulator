@@ -76,5 +76,5 @@ pub fn map_board(b: &Batch, d: f64, x: f64, s: f64, f: f64, w: f64) {
     let map = print(b, "metro-map", 512., 384., |p, _, _| network(p));
     let h = w * 0.75;
     b.box_(Mat::PAINT, d, x, f + 1.12 + h / 2., 0.02, h + 0.03, w + 0.03, 0xd9dcdb);
-    b.face(map, d, x + s * 0.0115, f + 1.12 + h / 2., w, h, s * HALF, WHITE, 0.);
+    b.face(map, d, x + s * (0.0115 + b.print_gap(d)), f + 1.12 + h / 2., w, h, s * HALF, WHITE, 0.);
 }

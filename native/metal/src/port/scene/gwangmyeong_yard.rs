@@ -8,7 +8,6 @@
 //! commons.wikimedia.org/wiki/File:Busan-bound_KTX_emerging_from_Gwangmyeong_Station's_northern_tunnel.JPG,
 //! the bores in the north the section of the 광명터널 in 지하구조물 순례 (한국터널공학회지 9-4).
 //! Levels and the length of the open boxes are estimates.
-use crate::scene::wire_height::wire_height;
 use super::geometry::{Batch, P, P3, PI, Sweep};
 use super::season::turf;
 use super::seoul_tunnel::{Dress, dress_wall};
@@ -43,7 +42,7 @@ const PARENT: [Option<usize>; 8] = [None, Some(0), Some(3), Some(0), Some(7), So
 const PITCH: f64 = 4.;
 const ROOF: f64 = 5.86;
 const LINTEL: f64 = 6.05;
-/// Height of the contact wire over the intercity roads.
+/// 광명 연결선의 높이 전환을 마친 뒤 분기하는 여덟 선로의 공통 접촉선 높이.
 pub const WIRE: f64 = 5.08;
 /// Metres behind the headwall before the wide side boxes divide.
 const HALLWAY: f64 = 12.;
@@ -398,16 +397,16 @@ impl Span {
         self.at(t)[1] + MESSENGER - 4. * u * (1. - u) * 0.27 * js::pow((z - a) / SPAN, 2.)
     }
 }
-/// `t`를 지나는 `i`번 선로의 전선. `low`는 셔틀의 전선 높이.
-fn span_at(i: usize, t: f64, low: f64) -> Span {
+/// `t`를 지나는 `i`번 선로의 전선. 거리는 열차의 주행 거리가 아닌 구내 축 기준이다.
+fn span_at(i: usize, t: f64) -> Span {
     let mut ends = [js::floor((t - CENTRE) / SPAN), js::floor((t - CENTRE) / SPAN) + 1.].map(|k| {
         let s = CENTRE + k * SPAN;
-        [s, road(i, s) + zigzag(k), contact(low, i, s)]
+        [s, road(i, s) + zigzag(k), WIRE]
     });
     // 어귀에서는 홀의 전선과 가운데에서 만난다.
     for m in MOUTHS {
         if ends[0][0] < m && m < ends[1][0] {
-            ends[if m <= t { 0 } else { 1 }] = [m, road(i, m), contact(low, i, m)];
+            ends[if m <= t { 0 } else { 1 }] = [m, PLACES[i], WIRE];
         }
     }
     let Some(parent) = PARENT[i] else { return Span(ends) };
@@ -421,22 +420,15 @@ fn span_at(i: usize, t: f64, low: f64) -> Span {
             let m = (on + off) / 2.;
             if apart(i, m) { off = m } else { on = m }
         }
-        let [x, h] = span_at(parent, off, low).at(off);
+        let [x, h] = span_at(parent, off).at(off);
         ends[k] = [off, x, h];
     }
     Span(ends)
 }
-/// Contact wire over a road. The intercity pantographs reach higher than those
-/// of the shuttle, and the wire comes down where a road joins the shuttle's.
-fn contact(low: f64, i: usize, t: f64) -> f64 {
-    let lead = if i < 4 { 0 } else { 7 };
-    mix(low, WIRE, smoothstep(0.5, 4., (road(i, t) - road(lead, t)).abs()))
-}
 fn wires(b: &Batch, i: usize, a: f64, z: f64) {
-    let low = wire_height(&b.course, (a + z) / 2.);
     let mut from = a;
     while from < z - 1e-6 {
-        let span = span_at(i, js::min((from + z) / 2., from + 1e-3), low);
+        let span = span_at(i, js::min((from + z) / 2., from + 1e-3));
         let to = js::max(js::min(z, span.0[1][0]), from + 1e-3);
         let x = |t: f64| span.at(t)[0];
         let shoe = |t: f64, _: f64, y: f64| span.at(t)[1] + y;
@@ -452,7 +444,7 @@ fn wires(b: &Batch, i: usize, a: f64, z: f64) {
     }
     // 천장에서 내려온 관이 조가선과 곡선당김쇠를 든다. 치수는 추정.
     for t in js::upto(js::ceil((a - CENTRE) / SPAN) * SPAN + CENTRE, z, SPAN) {
-        let span = span_at(i, t, low);
+        let span = span_at(i, t);
         let ([x, h], top) = (span.at(t), span.messenger(t));
         let foot = x - js::sign(x - road(i, t)) * 1.1;
         b.box_(Mat::STEEL, t, foot, ROOF - 0.03, 0.34, 0.06, 0.34, 0x89908f);
@@ -766,8 +758,9 @@ mod tests {
                     last = None;
                     continue;
                 }
-                let span = span_at(i, t, 5.);
+                let span = span_at(i, t);
                 let [x, h] = span.at(t);
+                assert!((h - WIRE).abs() < 1e-8);
                 worst = js::max(worst, (x - road(i, t)).abs());
                 if let Some([at, y, k]) = last {
                     assert!((x - y).abs() < 0.05 && (h - k).abs() < 0.02, "road {} breaks between {at} and {t}", ROADS[i]);
@@ -778,10 +771,12 @@ mod tests {
             println!("{}: {worst:.2}", ROADS[i]);
             assert!(worst < 0.55, "road {}: {worst:.2} m", ROADS[i]);
         }
-        for i in [2, 3, 4, 5] {
+        for i in 0..8 {
             for m in MOUTHS {
                 let t = if m < CENTRE { m - 1e-3 } else { m + 1e-3 };
-                assert!((span_at(i, t, 5.).at(t)[0] - PLACES[i]).abs() < 0.03, "road {} at the mouth", ROADS[i]);
+                let span = span_at(i, t);
+                assert!((span.at(t)[0] - PLACES[i]).abs() < 0.03, "road {} at the mouth", ROADS[i]);
+                assert!((span.messenger(m) - WIRE - MESSENGER).abs() < 1e-8);
             }
         }
     }

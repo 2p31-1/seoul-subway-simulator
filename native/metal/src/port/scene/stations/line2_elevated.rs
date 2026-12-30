@@ -581,7 +581,6 @@ mod tests {
     use crate::scene::props::BARE;
     use crate::scene::props::placing::platform::clear::{Drawn, drawn};
     use crate::scene::station::Station;
-    use crate::scene::way::gap_at;
     use crate::seoul::network::{Database, departure, seoul_network};
     use std::sync::Arc;
 
@@ -645,7 +644,7 @@ mod tests {
         let kit = Surfaces::open();
         let mut wrong: Vec<String> = vec![];
         for (code, machines) in [("210", 2), ("213", 2), ("214", 2), ("215", 2), ("231", 0), ("232", 0), ("233", 2)] {
-            let mut seen: Vec<Vec<(&str, [f64; 2])>> = vec![];
+            let mut seen: Vec<Vec<(&str, f64, [f64; 2])>> = vec![];
             for dir in [1_f64, -1_f64] {
                 let start = if dir > 0. { 0 } else { db.route("K2").stops.len() - 1 };
                 let (plan, tracks) = departure(&db, "K2", start, dir, None, None);
@@ -657,8 +656,9 @@ mod tests {
                 drop(Station::new(&c, &kit, st, &net));
                 BARE.set(false);
                 let Drawn { c, st, boxes, .. } = drawn().unwrap();
-                let axis = gap_at(&c, st.d) / 2.;
-                let list: Vec<(&str, [f64; 2])> = boxes
+                // 두 장면이 한 선형의 모형을 함께 쓸 수 있으므로 열차의 방향으로 부호를 정하지 않는다. 모형이 선
+                // 선형에서 땅 위의 자리를 얻어 견준다.
+                let list: Vec<(&str, f64, [f64; 2])> = boxes
                     .iter()
                     .filter_map(|b| {
                         let size = |w: f64, h: f64, l: f64| js::abs(b.w - w) + js::abs(b.h - h) + js::abs(b.l - l) < 1e-6;
@@ -675,7 +675,8 @@ mod tests {
                         } else {
                             return None;
                         };
-                        Some((name, [(b.d - st.d) * dir, (b.x - axis) * dir]))
+                        let p = c.place(b.d, b.x * c.layout_sign(b.d), 0.);
+                        Some((name, (b.d - st.d) * c.dir, [p.x, p.z]))
                     })
                     .collect();
                 for (name, least) in [("hydrant", 8), ("board", 16), ("sash", 100), ("machine", machines), ("machine front", machines)] {
@@ -687,9 +688,9 @@ mod tests {
                 seen.push(list);
             }
             for (here, there, from) in [(&seen[0], &seen[1], 1_i32), (&seen[1], &seen[0], -1_i32)] {
-                for (name, p) in here {
-                    if !there.iter().any(|(own, q)| own == name && js::abs(p[0] - q[0]) < 0.3 && js::abs(p[1] - q[1]) < 0.3) {
-                        wrong.push(format!("{code} {name} at {:.1} is seen from {from:+} only", p[0]));
+                for (name, at, p) in here {
+                    if !there.iter().any(|(own, _, q)| own == name && (p[0] - q[0]).hypot(p[1] - q[1]) < 0.3) {
+                        wrong.push(format!("{code} {name} at {at:.1} is seen from {from:+} only"));
                     }
                 }
             }

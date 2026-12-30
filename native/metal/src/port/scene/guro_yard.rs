@@ -190,6 +190,17 @@ const MAPPED_POINTS: [[f64; 3]; 5] = [[-395., 4., 6.], [-335., 4., 5.], [-280., 
 fn points(c: &Course) -> &'static [[f64; 3]; 5] {
     if trunk_of(c).is_some() { &MAPPED_POINTS } else { &POINTS }
 }
+/// 신도림에서 구로로 드는 하행이 만나는 분기기의 첨단. 완행의 두 선로와 급행·광명셔틀의 두 선로가 저마다 갈라진다. 경부
+/// 본선에는 없다.
+pub fn guro_entry(c: &Course) -> Option<f64> {
+    let centre = guro_station(c)?;
+    let main = match guro_player(c) as usize {
+        0..=3 => 3.,
+        4..=8 => 7.,
+        _ => return None,
+    };
+    points(c).iter().find(|p| p[1] == main).map(|p| centre + p[0] * c.dir)
+}
 /// 그 표로 본 열한 선로. 갈라지기 전의 선로는 값이 똑같아서 한 번만 그린다.
 fn mapped_section(c: &Course, d: f64, t: f64) -> Row {
     if t >= -105. {
@@ -350,6 +361,17 @@ fn yard_office(b: &Batch, d: f64, outer: f64) {
     b.box_(Mat::BASE, d, x, 5.39, 5.56, 0.1, 9.26, 0xcbd0c7);
 }
 
+/// 구내에서 표의 벽이 따라 서는 선로. 갈라져 나간 선로까지 가운데 그 쪽의 맨 바깥이다.
+fn wall_road(c: &Course, d: f64, side: f64, roads: Row) -> f64 {
+    let own = outer_axis(c, d, side);
+    if side < 0. { js::min(js::min_of(roads), own) } else { js::max(js::max_of(roads), own) }
+}
+/// 구내가 벽을 그리는 곳이면 그 선로의 자리.
+#[cfg(test)]
+pub(super) fn wall_road_at(c: &Course, d: f64, side: f64) -> Option<f64> {
+    guro_layout(c, d).map(|l| wall_road(c, d, side, l.positions))
+}
+
 pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
     let c = &b.course;
     let mid = (a + z) * 0.5;
@@ -480,10 +502,7 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
     // shows one on either side from Sindorim to the road bridge of Mullae-dong.
     for run in barriers(c, a, z) {
         for side in [-1., 1.].into_iter().filter(|side| run.side == 0. || run.side == *side) {
-            let edge = |d: f64| {
-                let own = outer_axis(c, d, side);
-                if side < 0. { js::min(lo(d), own) } else { js::max(hi(d), own) }
-            };
+            let edge = |d: f64| wall_road(c, d, side, roads(d));
             for [from, to] in opened(c, side, [run.a, run.z]) {
                 barrier(b, &Barrier { a: from, z: to, ..run }, side, &edge, None);
             }

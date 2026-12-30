@@ -30,7 +30,6 @@ pub(super) const DARK_CUPBOARD: &[u32] = &[GREEN, STORE | 0x3b3e44, SLIM | YELLO
 pub(super) const TWO_CUPBOARDS: &[u32] = &[WHITE, BLUE, BLUE];
 pub(super) const CUPBOARD_FIRST: &[u32] = &[STORE | GREY, GREY, GREY];
 pub(super) const GREY_PAIR: &[u32] = &[GREY, STORE | GREY];
-pub(super) const WHITE_PAIR: &[u32] = &[WHITE, WHITE];
 pub(super) const CREAM_CUPBOARD: &[u32] = &[GREY, STORE | 0xe8dc94];
 pub(super) const SCREEN: &[u32] = &[TOUCH | GREY, STORE | GREY];
 /// Rows and single machines of the islands (`under_island.rs`).

@@ -16,6 +16,9 @@ pub struct Stagehand<'a> {
     pub complete: bool,
 }
 impl Scene for Stagehand<'_> {
+    fn paused_trains(&self) -> Option<&super::trains::OtherTrains> {
+        Some(&self.world.others)
+    }
     fn mode(&self) -> Mode {
         self.world.view.mode
     }

@@ -20,7 +20,7 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::mix;
 use crate::material::WEB_LOOK;
-use crate::seoul::trunk::beside_view;
+use crate::seoul::trunk::{On, beside_view, lays_itself};
 use crate::seoul::changeover::{CHANGEOVER_WARNING, Power, Signal as SignalSystem, changeover_sections};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -361,7 +361,8 @@ fn masts_of(c: &Course, d: f64) -> (&Course, f64, f64) {
 /// the two roads have levels of their own a train back lays its road itself, with masts
 /// counted from its own start. There the posts keep off both rows. They also keep off those
 /// of a train back that lays its road in that section, which the course of the masts does
-/// not know.
+/// not know. 줄기의 옆 노선 표에 든 계통이 줄기를 함께 달리면, 그 상행이 세우는 줄도 모든 계통이 똑같이 피한다.
+/// 줄기에 닿거나 떠나는 토막처럼 계통이 스스로 전주를 세우는 곳에서는 그 계통의 줄도 피한다.
 fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f64 {
     let (line, there, way) = if c.line.shared { masts_of(c, d) } else { (c, d, 1.) };
     // One section of the scenery to either side.
@@ -373,18 +374,18 @@ fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f6
     };
     let in_own_row = |at: f64| {
         let Some((back, turned)) = back.filter(|_| c.line.shared) else { return false };
-        let u = if turned { c.length - at } else { at };
-        // The section of the scenery that the post stands in.
-        let a = js::floor(u / 60.) * 60.;
-        !common(back, a, a + 60.) && !back.tunnel(u) && in_row(back, u)
+        in_back_row(back, if turned { c.length - at } else { at })
     };
+    // 이 계통의 기준 선형. 전주를 세우는 선형과 같으면 `listed`가 이미 본다.
+    let base = c.track.lane.as_ref().map_or(c, |lane| &*lane.course);
+    let in_base_row = |at: f64| c.line.shared && !std::ptr::eq(base, line) && in_fore_row(base, c.track.lane.as_ref().map_or(at, |lane| lane.reference(at)));
     for offset in [0., 1.4, -1.4, 2.8, -2.8, 4.2, -4.2] {
         let at = d + way * offset;
         let mounted = there + offset;
         let tunnel = line.tunnel(mounted);
         let grid = mounted / 24.;
         let listed = if tunnel { (grid - js::round(grid)).abs() * 24. < 1.2 } else { in_row(line, mounted) || apart && in_row(line, line.length - mounted) };
-        if listed || in_own_row(at) {
+        if listed || in_own_row(at) || in_base_row(at) || c.line.shared && in_rider_row(line, mounted) {
             continue;
         }
         let key = js::round(at) as i64;
@@ -397,6 +398,44 @@ fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f6
         return at;
     }
     d
+}
+/// 제 선로를 스스로 놓는 상행이 `u` 둘레에 세우는 전주에 가까운가.
+fn in_back_row(back: &Course, u: f64) -> bool {
+    // The section of the scenery that the post stands in.
+    let a = js::floor(u / 60.) * 60.;
+    !back.tunnel(u) && in_row(back, u) && !common(back, a, a + 60.)
+}
+/// 기준 선형 `c`가 스스로 선로를 놓는 토막에서 세우는 전주에 가까운가. 토막은 달리는 열차의 거리로 나뉘므로, 하행의
+/// 토막과 이 선형에서 짓는 상행의 토막을 모두 본다.
+fn in_fore_row(c: &Course, u: f64) -> bool {
+    if c.tunnel(u) || !in_row(c, u) {
+        return false;
+    }
+    let a = js::floor(u / 60.) * 60.;
+    lays_itself(c, a, a + 60., common)
+        || c.track.facing.as_ref().is_some_and(|back| {
+            let b = js::floor((c.length - u) / 60.) * 60.;
+            common(&back.0, b, b + 60.) && lays_itself(c, c.length - b - 60., c.length - b, common)
+        })
+}
+/// 줄기 `line`의 상행이나, 줄기를 따라 달리는 다른 계통이 스스로 세우는 전주에 가까운가. 두 선로의 높이가 다른 곳에서 그 상행은 제 끝에서
+/// 센 줄을 쓴다. 그 계통만 피하면 구로와 가산디지털단지 사이에서 서동탄행의 신호기가 신창행의 것과 1.4 m 어긋난다.
+/// 신창행 자신이 줄기인 곳에서는 줄기의 상행이 그런 줄을 세운다.
+/// 1호선 줄기(K1)의 표에는 신창행과 서동탄행이 없어 여기서 보지 못한다. 굴에는 전주가 없으므로 옆 노선을 짓지 않는다.
+fn in_rider_row(line: &Course, at: f64) -> bool {
+    if line.tunnel(at) {
+        return false;
+    }
+    if line.track.facing.as_ref().is_some_and(|back| in_back_row(&back.0, line.length - at)) {
+        return true;
+    }
+    let others = line.track.others.as_ref().map_or(&[][..], |others| others.courses());
+    others.iter().any(|rider| {
+        let own = |on: &&On| on.course.line.code == line.line.code && at >= on.at(on.start()) && at <= on.at(on.end());
+        let Some(on) = rider.track.trunks.iter().find(own) else { return false };
+        let u = at - on.at(0.);
+        in_fore_row(rider, u) || rider.track.facing.as_ref().is_some_and(|back| in_back_row(&back.0, rider.length - u))
+    })
 }
 /// Whether a row of masts is close to `d` on the grid of a course that has its own.
 fn in_row(c: &Course, d: f64) -> bool {
@@ -442,7 +481,8 @@ fn station_pair(
     let last = single.filter(|_| !matches!(&*c.line.code, "K6" | "K7")).map(|pair| pair[if reverse { 0 } else { 1 }]);
     // A single road that ends just beyond the station behind is not one of this station.
     let approach = last.filter(|last| (last - end) * dir < 0. && js::abs(last - end) < js::abs(last - start)).map_or(end, |last| last - dir * 54.);
-    let approach = if guards { home_signals::home(c, s, t, reverse, approach) } else { approach };
+    // 2호선의 신호기도 분기기 안쪽에는 서지 않는다. 지하철의 규정은 찾지 못해 같은 거리를 쓴다(추정).
+    let approach = if guards || matches!(&*c.line.code, "K2" | "K2S") { home_signals::home(c, s, t, reverse, approach) } else { approach };
     let span = (approach - start) * dir;
     if span < 32. {
         return;

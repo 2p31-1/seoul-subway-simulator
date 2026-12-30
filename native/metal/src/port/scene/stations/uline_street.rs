@@ -284,7 +284,7 @@ pub fn u_line_street(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64,
         for k in [-1., 1.] {
             b.face(
                 plate(b, st, exit, true),
-                pd + k * 0.105,
+                pd + k * (0.105 + b.print_gap(pd)),
                 px,
                 g + 1.75,
                 0.64,

@@ -10,7 +10,7 @@ use super::k1n_survey::Room;
 use super::line2_halls::Upper;
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
-use crate::scene::concourse::Hall;
+use crate::scene::concourse::{Hall, STEEL_SHAFTS};
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::{Wall, finish_materials};
 use crate::scene::props::placing::platform::vendors_along;
@@ -77,12 +77,12 @@ fn songnae(room: &mut Room) {
     if let Some(s) = room.slot(Right, 4., 1.2) {
         s.doorway(STEEL, "역무실");
     }
-    // Blue round white sheets (35827).
-    if let Some(s) = room.slot(End, -0.4, 2.5) {
+    // Blue round white sheets (35827). 어귀 사이가 트여 있으면 옆벽에 둔다.
+    if let Some(s) = room.slot(End, -0.4, 2.5).or_else(|| room.slot(Right, 16.2, 2.5)) {
         case(room.b, &s, 0x2f8fc4, 5);
     }
     // 35830.
-    if let Some(s) = room.slot(End, 1.3, 0.5) {
+    if let Some(s) = room.slot(End, 1.3, 0.5).or_else(|| room.slot(Right, 18.2, 0.5)) {
         s.phone(0., 0xb1b6b8);
     }
 }
@@ -253,8 +253,8 @@ fn shafts(b: &Batch, upper: &Upper) {
 fn guards(b: &Batch, upper: &Upper) {
     let y = upper.hall.y;
     for &[d, x, r, h] in upper.posts {
-        // The slim steel shafts have none.
-        if r < 0.3 {
+        // The round steel shafts have none.
+        if STEEL_SHAFTS.contains(&r) {
             continue;
         }
         let half = r * 0.8;

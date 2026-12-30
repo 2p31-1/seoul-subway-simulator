@@ -725,14 +725,20 @@ fn spread(code: &str, stop: &TrackStop, side: f64, away: f64) -> f64 {
 /// 앞에서 갈라져 나간다. OSM의 삼전은 급행 두 가닥이 곧고 각역 두 가닥이 양옆으로 벌어진다.
 /// 마곡나루, 가양, 선유도, 샛강, 동작은 OSM에 본선 두 가닥만 있어 같은 모양으로 추정했다.
 pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f64) -> f64 {
-    if line.code == "Ke" {
-        let s = track.stops.iter().find(|s| line.stops[s.i].code == "A07");
-        return s.and_then(|s| geomam(d - s.d, 1)).unwrap_or(0.);
-    }
     let near = track.stops.iter().min_by(|a, b| js::abs(a.d - d).total_cmp(&js::abs(b.d - d)));
     let Some(s) = near.filter(|s| s.siding.is_some()) else { return 0. };
     let code = &line.stops[s.i].code;
     -nine_loop(code, s) * spread(code, s, d - s.d, js::abs(d - s.d) - half(s)) * track.opposite.unwrap_or(1.)
+}
+/// 검암의 하행 본선을 배치의 자리에서 옮기는 거리(배치의 좌표). 그 밖에서는 0이다. 표는 하행 일반열차가 다듬은 선형에서
+/// 이만큼 비켜 달릴 때 본선이 곧도록 잰 것이다. 이제 기준 선형이 일반열차의 중심선에 놓이므로(pairs.rs의 `hold`) 일반열차까지
+/// 비키면 두 번 옮겨져, 상행과의 사이가 3.2 m까지 좁아진다. 일반열차는 중심선에 두고 본선만 옮긴다.
+pub fn straight_main(c: &Course, d: f64) -> f64 {
+    let s = c.nearest(d);
+    if c.line.code != "Ke" || s.stop.code != "A07" {
+        return 0.;
+    }
+    geomam((d - s.d) * c.dir, 1).unwrap_or(0.)
 }
 /// 반대쪽 대피선까지의 거리. 자료가 없으면 좌우 대칭인 `own`이다.
 pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
@@ -889,6 +895,36 @@ mod tests {
                 assert!(most < 1. / least, "{} {name} {spot}: R {:.0}", s.stop.name, 1. / most);
             }
         }
+    }
+    /// 검암의 일반열차 두 선로는 저마다의 중심선에 있고, 상행 열차가 달리는 자리도 같다. 하행이 중심선에서 0.96 m 비켜
+    /// 두 선로의 사이가 3.2 m까지 좁았다.
+    #[test]
+    fn the_local_roads_at_geomam_keep_to_their_own_lines() {
+        use crate::seoul::map::centre::{across, centre};
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
+        let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        let [c, back] = db.trunk("Ke");
+        let s = c.stations.iter().find(|s| s.stop.code == "A07").unwrap();
+        let mut bad = vec![];
+        for t in (-30..=30).map(|k| f64::from(k) * 10.) {
+            let d = s.d + t;
+            let down = c.frame(d);
+            let up = c.place(d, gap_at(&c, d) * c.layout_sign(d), 0.);
+            for (name, p) in [("down", &down), ("up", &up)] {
+                let road = centre("Ke", name);
+                let off = across(road, road.nearest([p.x, p.z]), [p.x, p.z], [down.dx, down.dz]).map_or(f64::INFINITY, |(_, x)| x.abs());
+                if off > 0.1 {
+                    bad.push(format!("{name} {t:+}: 중심선에서 {off:.2} m"));
+                }
+            }
+            let own = back.frame(c.length - d);
+            let (apart, off) = ((up.x - down.x).hypot(up.z - down.z), (own.x - up.x).hypot(own.z - up.z));
+            // 두 차체가 스치지 않을 간격(lanes.rs의 `spreads`).
+            if apart < c.line.train.width + 0.6 || off > 0.05 {
+                bad.push(format!("{t:+}: 사이 {apart:.2} m, 상행 열차의 자리와 {off:.2} m"));
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
     }
     /// 검암의 바깥 본선은 갈라지는 곳에서도 꺾이지 않는다. 지도의 본선도 2도 굽는 계양 쪽 370 m가 가장 급하다.
     #[test]

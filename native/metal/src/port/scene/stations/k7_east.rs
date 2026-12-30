@@ -36,11 +36,13 @@ fn sangbong(room: &mut Room) {
         s.phone(-0.32);
         s.phone(0.32);
     }
-    // Red photograph booth and blue cash machine side by side (36099).
-    if let Some(s) = room.slot(Right, -8.5, 1.7) {
+    // Red photograph booth and blue cash machine (36099). 오른쪽 벽의 개찰구 안쪽은 석남행 계단이라 디딤판 위에
+    // 섰다. 사진에는 옷 가게 옆의 넓은 바닥이라 개찰구 밖으로 옮긴다. 밖의 어느 벽인지는 추정이고, 둘이 나란히
+    // 설 자리는 없어 왼쪽 벽 끝과 오른쪽 벽의 편의점 앞으로 나눈다.
+    if let Some(s) = room.slot(Left, 16., 1.7) {
         s.photo_booth(0xc22a22, "#f3efe8");
     }
-    if let Some(s) = room.slot(Right, -10., 0.9) {
+    if let Some(s) = room.slot(Right, 3.88, 0.9) {
         cash_machine(&s);
     }
     // 36101.
@@ -48,7 +50,7 @@ fn sangbong(room: &mut Room) {
         s.adjuster();
     }
     // 36097, 36102.
-    if let Some(s) = room.slot(Left, -8.5, 1.5) {
+    if let Some(s) = room.hang(Left, -8.5, 1.5) {
         bulletin(&s);
     }
     // 34674.
@@ -57,7 +59,7 @@ fn sangbong(room: &mut Room) {
 /// Myeonmok.
 fn myeonmok(room: &mut Room) {
     // 39730.
-    if let Some(s) = room.slot(Left, -8.5, 1.5) {
+    if let Some(s) = room.hang(Left, -8.5, 1.5) {
         bulletin(&s);
     }
     // 39732.
@@ -65,7 +67,7 @@ fn myeonmok(room: &mut Room) {
         s.phone(0.);
     }
     // 39731.
-    if let Some(s) = room.slot(Right, -8.5, 1.) {
+    if let Some(s) = room.slot(Right, -7.4, 1.) {
         snack_machine(&s);
     }
 }
@@ -76,11 +78,12 @@ fn sagajeong(room: &mut Room) {
         s.phone(-0.32);
         s.phone(0.32);
     }
-    if let Some(s) = room.slot(Right, -8.5, 1.7) {
+    // 개찰구 안쪽의 벽은 계단이라 개찰구 곁에 둔다. 자리는 추정이다.
+    if let Some(s) = room.slot(Left, -1.65, 1.66) {
         s.photo_booth(0xc22a22, "#f3efe8");
     }
     // 39724.
-    if let Some(s) = room.slot(Left, -8.5, 1.5) {
+    if let Some(s) = room.hang(Left, -8.5, 1.5) {
         bulletin(&s);
     }
     // 39725.
@@ -90,6 +93,10 @@ fn sagajeong(room: &mut Room) {
 }
 /// Yongmasan.
 fn yongmasan(room: &mut Room) {
+    // 39715. 구멍 뒤의 두 벽에는 책장과 승강기가 서므로 선반은 출구 쪽 끝 벽에 둔다. 자리는 추정이다.
+    if let Some(s) = room.slot(End, 1., 2.1) {
+        shelves(&s);
+    }
     // 39714.
     if let Some(s) = room.slot(End, 0., 1.2) {
         s.phone(-0.32);
@@ -100,12 +107,8 @@ fn yongmasan(room: &mut Room) {
         library(&s);
     }
     // 35285.
-    if let Some(s) = room.slot(Left, -8.5, 1.5) {
+    if let Some(s) = room.hang(Left, -8.5, 1.5) {
         bulletin(&s);
-    }
-    // 39715.
-    if let Some(s) = room.slot(Left, -11., 2.1) {
-        shelves(&s);
     }
 }
 

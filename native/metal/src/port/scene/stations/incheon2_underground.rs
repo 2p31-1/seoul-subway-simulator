@@ -16,11 +16,12 @@ use super::tower_cooler::tower_cooler;
 use crate::course::{Course, Platform};
 use crate::geom::Color;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::concourse::{Flight, station_hall};
 use crate::scene::geometry::*;
 use crate::scene::nine_signs::SignKey;
 use crate::scene::open_station::Apron;
+use crate::scene::platform_access::PlatformExit;
 use crate::scene::platform_details::platform_details;
 use crate::scene::platform_finish::{GLOSS_PAVING, OWN_GLOW};
 use crate::scene::signs::Signs;
@@ -163,6 +164,16 @@ const SHAFT: f64 = FOOT - 1.9;
 const RISE: f64 = 0.157;
 const RUN: f64 = 0.292;
 const STEPS: f64 = 33.;
+/// 계단의 마지막 단과 마주 보는 에스컬레이터 사이의 계단참.
+pub const LANDING: f64 = 1.9;
+/// `access`가 지은 계단인지. 계단참을 지나면 마주 보는 에스컬레이터가 같은 승강장으로 도로 내려가므로, 위에
+/// 대합실이 없는 쪽에서는 계단참이 길의 끝이다. 역 이름 대신 단의 수와 높이, 길이로 알아본다.
+pub fn turns_back(c: &Course, r: &PlatformExit) -> bool {
+    matches!(&*c.line.code, "Ka" | "Kb" | "Ki")
+        && r.steps == STEPS
+        && js::abs(r.end_y - r.y - STEPS * RISE) < 0.05
+        && js::abs(js::abs(r.end_d - r.d) - STEPS * RUN) < 0.3
+}
 
 /// Offsets from the middle of a station that keep their place on the ground
 /// in both running directions, though local chainage runs the other way on
@@ -300,7 +311,7 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
         hood(b, a, z, &x, f, roof, y, plan.deck, dimmed(white, if plan.deck { 0.8 } else { FACE }), true);
         door_lamps(b, st, &x, s, f, labels.led, if near { labels.header } else { labels.far_header });
         if plan.deck {
-            deck(b, a, z, &x, width, y, f);
+            deck(b, [a, z], st.d, &x, width, y, f);
         } else {
             ceiling(b, plan, &x, width, roof, pale, &line, end);
         }
@@ -336,7 +347,7 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
             let u = depth(t);
             let h = f + PLATE;
             b.box_(Mat::PAINT, at(t), x(u) + s * 0.035, h, 0.07, 0.69, 1.2, 0xe0692a);
-            b.face(labels.name_for(!near), at(t), x(u) + s * 0.074, h, 1.17, 0.66, yaw, WHITE, 0.);
+            b.face(labels.name_for(!near), at(t), x(u) + s * (0.074 + b.print_gap(at(t))), h, 1.17, 0.66, yaw, WHITE, 0.);
             for k in [-1., 1.] {
                 for h in [-1., 1.] {
                     b.box_(Mat::STEEL, at(t + k * 0.42), x(u) + s * 0.08, f + PLATE + h * 0.33, 0.03, 0.06, 0.04, 0xc7c8c6);
@@ -356,7 +367,7 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
         }
         for t in if plan.posts.is_none() { [-19.2, 20.9] } else { [-17.6, 21.7] } {
             b.box_(Mat::RUBBER, at(t), x(AISLE) + s * 0.05, f + 1.62, 0.1, 1.32, 2.7, CHARCOAL);
-            b.face(labels.map, at(t), x(AISLE) + s * 0.103, f + 1.52, 2.6, 0.65, yaw, WHITE, 0.);
+            b.face(labels.map, at(t), x(AISLE) + s * (0.103 + b.print_gap(at(t))), f + 1.52, 2.6, 0.65, yaw, WHITE, 0.);
             b.box_(Mat::STRIP, at(t), x(AISLE) + s * 0.1, f + 2.18, 0.012, 0.12, 2.6, 0xd9e6e8);
         }
         // The purifier stands where a bench does elsewhere, and the bench begins
@@ -592,16 +603,24 @@ pub fn tubes(b: &Batch, d: f64, x: f64, roof: f64, long: f64, cross: bool) {
 }
 
 // Unyeon: corrugated deck on steel beams, cable trays and bare tubes.
-fn deck(b: &Batch, a: f64, z: f64, x: Lateral, width: f64, y: f64, f: f64) {
+/// 계단 위에는 `access`의 벽과 뚜껑이 지붕 위로 솟으므로, 그 자리의 강판과 보와 선반은 비운다.
+/// 막혀 있으면 계단 한가운데에서 머리가 걸린다. `middle`은 계단의 가운데다.
+fn deck(b: &Batch, [a, z]: [f64; 2], middle: f64, x: Lateral, width: f64, y: f64, f: f64) {
     let under = y - 0.5;
-    b.sweep(Mat::BASE, a, z, &[P3(x(-0.2), y, 0.7), P3(x(width), y, 0.7)], 0x9b9fa2, 1., 3.2);
-    for u in js::upto(0.2, width, 0.72) {
-        let rib =
-            [P3(x(u), y - 0.002, 0.55), P3(x(u + 0.1), y - 0.08, 0.8), P3(x(u + 0.34), y - 0.08, 0.8), P3(x(u + 0.44), y - 0.002, 0.55)];
-        b.sweep(Mat::BASE, a, z, &rib, 0xa6aaad, 1., 3.2);
+    let (from, to) = (middle - SHAFT, middle + SHAFT);
+    // 길이 방향의 토막마다 승강장 끝에서 덮는 폭.
+    let parts = if WEB_LOOK { vec![(a, z, width)] } else { vec![(a, from, width), (from, to, AISLE), (to, z, width)] };
+    for &(a, z, reach) in &parts {
+        b.sweep(Mat::BASE, a, z, &[P3(x(-0.2), y, 0.7), P3(x(reach), y, 0.7)], 0x9b9fa2, 1., 3.2);
+        for u in js::upto(0.2, width, 0.72).filter(|u| reach == width || u + 0.44 <= reach) {
+            let rib =
+                [P3(x(u), y - 0.002, 0.55), P3(x(u + 0.1), y - 0.08, 0.8), P3(x(u + 0.34), y - 0.08, 0.8), P3(x(u + 0.44), y - 0.002, 0.55)];
+            b.sweep(Mat::BASE, a, z, &rib, 0xa6aaad, 1., 3.2);
+        }
     }
     for d in js::upto(a + 1.4, z, 4.2) {
-        b.box_(Mat::STEEL, d, x(width / 2.), y - 0.25, width, 0.38, 0.2, 0x73777b);
+        let reach = if !WEB_LOOK && d > from - 0.1 && d < to + 0.1 { AISLE } else { width };
+        b.box_(Mat::STEEL, d, x(reach / 2.), y - 0.25, reach, 0.38, 0.2, 0x73777b);
     }
     for u in [1.15, 3.1] {
         let h = f + 3.5;
@@ -624,7 +643,9 @@ fn deck(b: &Batch, a: f64, z: f64, x: Lateral, width: f64, y: f64, f: f64) {
         b.sweep(Mat::STEEL, a, z, &pipe, 0xb4b7b8, 1., 3.2);
     }
     let tray = [P(x(3.5), under + 0.1), P(x(3.5), under), P(x(4.05), under), P(x(4.05), under + 0.1)];
-    b.sweep(Mat::STEEL, a, z, &tray, 0x8c9092, 1., 3.2);
+    for &(a, z, _) in parts.iter().filter(|part| part.2 == width) {
+        b.sweep(Mat::STEEL, a, z, &tray, 0x8c9092, 1., 3.2);
+    }
 }
 
 /// What the common ticket hall needs to know of a bank of stairs that climbs
@@ -634,7 +655,7 @@ fn deck(b: &Batch, a: f64, z: f64, x: Lateral, width: f64, y: f64, f: f64) {
 pub fn bank_flight(d: f64, x: f64, width: f64) -> (Flight, f64, [f64; 2]) {
     let top = d - FOOT + STEPS * RUN;
     let flight = Flight { d: d - FOOT + RUN / 2., x, width: width - 0.22, low: js::ceil(3.55 / RISE), count: STEPS };
-    (flight, d - SHAFT, [top + 1.9, d + SHAFT])
+    (flight, d - SHAFT, [top + LANDING, d + SHAFT])
 }
 /// Height at which the ticket hall takes over the lining of the stairs.
 pub fn hall_sill(f: f64) -> f64 {
@@ -723,7 +744,7 @@ pub fn access(
     }
     // Escalators, stationary: dark step bands between glass balusters.
     let start = FOOT - 0.4;
-    let finish = top + 1.9;
+    let finish = top + LANDING;
     let moving = |start: f64, finish: f64, lanes: &[f64], wide: f64, rails: &[f64]| {
         let (from, to) = (at(start), at(finish));
         let out = js::sign(start - finish);

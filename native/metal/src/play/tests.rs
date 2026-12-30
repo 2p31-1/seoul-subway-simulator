@@ -202,6 +202,95 @@ impl Player {
     }
 }
 
+/// The dispatch camera and the paused train map are separate actions. Only
+/// the latter offers the call list and the time–distance diagram.
+#[test]
+fn train_map_is_visible_without_scrolling_when_the_phone_is_held_sideways() {
+    for mode in [Mode::Drive, Mode::Ride] {
+        let mut p = Player::new(1440., 900.);
+        let index = p.session.network().iter().find(|line| line.code == "K7").unwrap().home;
+        p.session.set_out(Pick { key: "K7".into(), index, dir: 1., booking: None, vehicle: "312025".into() }, mode);
+        p.frame();
+        p.frame();
+        if mode == Mode::Drive {
+            assert!(p.says("관제 시점") && !p.says("열차 위치"));
+            p.press("Digit7");
+            assert!(p.session.ride.as_ref().unwrap().show.dispatch && p.session.ui.sheet_name().is_empty());
+        }
+        p.press("KeyP");
+        let before = (p.sim().elapsed, p.sim().position, p.session.ui.pick());
+        for (width, height, insets) in [
+            (932., 430., [0., 59., 21., 59.]),
+            (852., 393., [0., 59., 21., 59.]),
+            (667., 375., [0.; 4]),
+            (568., 320., [0.; 4]),
+        ] {
+            p.session.ui.resize(Window { width, height, scale: 2. }, true, insets);
+            p.frame();
+            let visible = p.session.ui.elements();
+            let key = format!("{width}×{height} {mode:?}");
+            let button = |text: &str| visible.iter().find(|e| e.kind == "button" && e.label == text && !e.disabled)
+                .unwrap_or_else(|| panic!("{key} {text}")).rect;
+            let map = button("열차 위치");
+            let guide = visible.iter().find(|e| e.kind == "text" && e.label.contains("열차 위치")
+                && e.label.contains("정차·통과 계획표") && e.label.contains("다이어그램")).expect("map guide").rect;
+            let restart = button("다시 시작");
+            assert!(map[1] + map[3] <= guide[1] + 0.5 && guide[1] + guide[3] <= restart[1] + 0.5, "{key}");
+            for [x, y, w, h] in [button("계속 운행"), map, guide, restart, button("노선도로 돌아가기")] {
+                assert!(x >= insets[3] && y >= insets[0] && x + w <= width - insets[1] + 0.5 && y + h <= height - insets[2] + 0.5, "{key}");
+            }
+            assert!(map[2] >= 44. && map[3] >= 44.);
+            assert!(!p.says("관제 시점"));
+            assert_eq!(p.says("다른 역으로 이동"), mode == Mode::Ride);
+        }
+        // Use the button as seen on the smallest screen, never show/scroll it first.
+        let (x, y) = p.at("열차 위치");
+        p.point(Finger::Down, x, y, true);
+        p.point(Finger::Up, x, y, true);
+        p.frame();
+        assert_eq!(p.session.ui.sheet_name(), "열차 위치");
+        assert!(p.says("정차·통과 계획표") && p.says("다이어그램"));
+        p.click("닫기");
+        assert_eq!(p.session.ui.sheet_name(), "");
+        assert_eq!(p.session.game().unwrap().stage, Stage::Pause);
+        assert_eq!((p.sim().elapsed, p.sim().position, p.session.ui.pick()), before);
+    }
+}
+
+/// An inspection must leave the trip and its saved state alone. The
+/// dispatch view and the route chooser have different shortcuts.
+#[test]
+fn train_map_returns_to_pause_and_keeps_the_trip_frozen() {
+    let mut p = Player::new(932., 430.);
+    let index = p.session.network().iter().find(|l| l.code == "K7").unwrap().home;
+    p.session.set_out(Pick { key: "K7".into(), index, dir: 1., booking: None, vehicle: "312025".into() }, Mode::Drive);
+    p.frame();
+    p.frame();
+    p.press("KeyP");
+    let before = (p.sim().elapsed, p.sim().position, p.sim().speed, p.session.ui.pick());
+    let saved = p.file.clone();
+    p.click("열차 위치");
+    assert_eq!(p.session.ui.sheet_name(), "열차 위치");
+    p.now += 60_000.;
+    p.frame();
+    p.click("정차·통과 계획표");
+    assert!(p.says("운행 계획이 없습니다"));
+    p.click("다이어그램");
+    p.click("하루");
+    for key in ["KeyP", "KeyG", "Digit7", "Escape"] {
+        p.session.press(p.scene.as_mut(), key, true, Held::default());
+        p.session.press(p.scene.as_mut(), key, false, Held::default());
+        p.frame();
+    }
+    assert_eq!(p.session.ui.sheet_name(), "");
+    assert_eq!(p.session.game().unwrap().stage, Stage::Pause);
+    assert_eq!((p.sim().elapsed, p.sim().position, p.sim().speed, p.session.ui.pick()), before);
+    assert_eq!(p.file, saved);
+    p.click("계속 운행");
+    assert_eq!(p.session.game().unwrap().stage, Stage::On);
+    assert!(p.sim().elapsed - before.0 < 0.1);
+}
+
 #[test]
 fn a_trip_without_the_start_screen_is_shown_on_the_map() {
     let mut p = Player::new(1440., 810.);
@@ -1891,6 +1980,93 @@ fn a_passenger_goes_straight_to_a_station() {
     p.run(1.);
     p.press("KeyP");
     assert!(p.says("계속 운행") && !p.says("다른 역으로 이동"));
+}
+
+/// The map is an opaque sheet. Save its UI surface only, with no scene,
+/// rider files, device access or screenshot code linked into the app.
+#[test]
+#[ignore = "열차 위치 평면 그림 · SCREENS_OUTPUT"]
+fn train_map_pictures_of_the_frozen_trip() {
+    use seoul_port::seoul::{city, service};
+    use std::{fs, io::Write, time::Instant};
+
+    let folder = std::path::PathBuf::from(std::env::var_os("SCREENS_OUTPUT").expect("SCREENS_OUTPUT"));
+    fs::create_dir_all(&folder).unwrap();
+    let window = std::env::var("SCREENS").ok();
+    let route = std::env::var("TRAIN_MAP_ROUTE").ok();
+    let mut saved = 0;
+    for (code, index, dir, number, mode) in [
+        ("K1S", 42, -1., "K1904", Mode::Drive),
+        ("K2", 0, -1., "S2093", Mode::Ride),
+        ("KcS", 0, 1., "K2503", Mode::Drive),
+        ("Kj", 0, 1., "", Mode::Drive),
+    ] {
+        if route.as_ref().is_some_and(|r| r != code) { continue; }
+        let booking = if number.is_empty() { None } else {
+            let file = city::read(&format!("data/{}", service::runs_file(code, 0.))).unwrap();
+            let runs = service::read_runs(&file, code).unwrap();
+            Some(service::departures(&runs, code, index, dir, 0.).into_iter()
+                .find(|b| b.run.number == number).unwrap_or_else(|| panic!("Missing {code} {number}")))
+        };
+        for (width, height, touch, insets) in [
+            (320., 568., true, [20., 0., 0., 0.]),
+            (568., 320., true, [0.; 4]),
+            (430., 932., true, [59., 0., 34., 0.]),
+            (932., 430., true, [0., 59., 21., 59.]),
+            (744., 1133., true, [24., 0., 20., 0.]),
+            (1440., 900., false, [0.; 4]),
+        ] {
+            let size = format!("{width}x{height}");
+            if window.as_ref().is_some_and(|s| *s != size) { continue; }
+            let mut p = Player::new(width, height);
+            p.session.ui.resize(Window { width, height, scale: if touch { 2. } else { 1. } }, touch, insets);
+            p.session.ui.prefs.incidents = false;
+            p.session.set_out(Pick { key: code.into(), index, dir, booking: booking.clone(), vehicle: "312025".into() }, mode);
+            p.run(0.1);
+            if code == "KcS" { p.press("Digit0"); }
+            p.press("KeyP");
+            let before = (p.sim().elapsed, p.sim().position, p.sim().speed, p.session.ui.pick());
+            let start = Instant::now();
+            p.click("열차 위치");
+            let opened = start.elapsed();
+            assert_eq!(p.session.ui.sheet_name(), "열차 위치");
+            let mut save = |p: &Player, page: &str| {
+                let top = p.session.ui.surface();
+                let mut f = std::io::BufWriter::new(fs::File::create(folder.join(format!("train-{code}-{size}-{page}.ppm"))).unwrap());
+                writeln!(f, "P6 {} {} 255", top.width, top.height).unwrap();
+                for row in top.pixels().chunks_exact(top.width as usize * 4) {
+                    let rgb: Vec<u8> = row.chunks_exact(4).flat_map(|q| [q[0], q[1], q[2]]).collect();
+                    f.write_all(&rgb).unwrap();
+                }
+                f.flush().unwrap();
+                saved += 1;
+            };
+            save(&p, "ko-map");
+            p.click("정차·통과 계획표");
+            if !number.is_empty() {
+                assert!(p.session.ui.all_elements().iter().any(|e| e.label.contains(number)), "{code} {number}");
+            }
+            save(&p, "ko-plan");
+            p.click("다이어그램");
+            save(&p, "ko-graph");
+            if width == 320. {
+                p.click("English");
+                save(&p, "en-graph");
+                p.click("Stops & passes");
+                save(&p, "en-plan");
+                p.click("Map");
+                save(&p, "en-map");
+            }
+            let closing = Instant::now();
+            assert!(p.session.edit(p.scene.as_mut(), edit::Key::Escape));
+            p.frame();
+            eprintln!("{code} {size} UI open {opened:?}, close {:?}", closing.elapsed());
+            assert_eq!(p.session.ui.sheet_name(), "");
+            assert_eq!(p.session.game().unwrap().stage, Stage::Pause);
+            assert_eq!((p.sim().elapsed, p.sim().position, p.sim().speed, p.session.ui.pick()), before);
+        }
+    }
+    assert!(saved > 0, "No matching TRAIN_MAP_ROUTE or SCREENS");
 }
 
 /// Pictures of the screens with the real lines and timetables, over a plain

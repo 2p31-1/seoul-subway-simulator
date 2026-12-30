@@ -7,6 +7,8 @@ use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
+mod branch_limits;
+
 /// Seconds since midnight of the service day. Zero arrival means a pass
 /// (except the first row). The optional fields record an inferred overtake.
 #[derive(Clone, Debug, PartialEq, Default, Deserialize)]
@@ -338,10 +340,10 @@ pub fn departures(runs: &Runs, key: &str, index: usize, dir: f64, day: f64) -> V
 }
 
 /// A run's calls as distances along the player's track. Not for Line 2.
-fn place_calls(other: &Run, key: &str, dir: f64, track: &Track) -> Vec<Call> {
+fn place_calls(calls: &[Call], key: &str, dir: f64, track: &Track) -> Vec<Call> {
     let shift = if key == "K9X" { 1 } else { 0 };
     let mut result: Vec<Call> = vec![];
-    for c in &other.calls {
+    for c in calls {
         let id = c.station as i64;
         let i = id - shift;
         if key == "K6" && i < 6 || i < 0 {
@@ -363,8 +365,53 @@ pub fn opposing_calls(runs: &[Arc<Run>], key: &str, dir: f64, index: usize, trac
     }
     runs.iter()
         .filter(|other| other.dir != dir)
-        .map(|other| place_calls(other, key, dir, track))
+        .map(|other| place_calls(&other.calls, key, dir, track))
         .filter(|calls| calls.len() > 1)
+        .collect()
+}
+
+/// 자유 운행의 양방향 시각표. 예약과 같은 거리·순환 기준을 쓰고 지도와 차체 표시에 열번을 남긴다.
+pub fn free_trains(runs: &[Arc<Run>], line: &crate::lines::Line, dir: f64, index: usize, track: &Track, reverse: bool) -> Vec<SignalTrain> {
+    if line.code == "K2" {
+        let mut out = vec![];
+        let mut push = |number: &str, calls: Vec<Call>| {
+            let onward = calls.last().is_some_and(|c| c.dep > 0.);
+            out.push(SignalTrain { number: number.into(), calls, reverse, express: false, limited: false, onward });
+        };
+        for round in rounds(runs).into_iter().filter(|r| (r.dir != dir) == reverse) {
+            for (mut from, mut calls) in round.laps(dir, index, track) {
+                // The lap boundary follows the player. Its service number changes
+                // at Seongsu even when that falls in the middle of this lap.
+                for &(at, _) in &round.numbers {
+                    if at <= from || at >= from + calls.len() - 1 {
+                        continue;
+                    }
+                    let mut next = calls.split_off(at - from);
+                    calls.push(next[0].clone());
+                    next[0].arr = 0.;
+                    push(round.number(from), calls);
+                    calls = next;
+                    from = at;
+                }
+                push(round.number(from), calls);
+            }
+        }
+        return out;
+    }
+    runs.iter()
+        .filter(|run| (run.dir != dir) == reverse)
+        .filter_map(|run| {
+            let part = branch_limits::opposing(line, dir, run)?;
+            let calls = place_calls(part, &line.code, dir, track);
+            (calls.len() > 1).then(|| SignalTrain {
+                number: run.number.clone(),
+                calls,
+                reverse,
+                express: rapid(&run.key, &run.type_),
+                limited: run.type_ == "서울 급행",
+                onward: false,
+            })
+        })
         .collect()
 }
 
@@ -445,7 +492,7 @@ pub fn book(plan: &mut Journey, track: &Track, booking: &Booking, index: usize) 
         if own || calls.last().unwrap().arr < t || calls[0].dep > until {
             continue;
         }
-        let result = place_calls(other, &key, dir, track);
+        let result = place_calls(calls, &key, dir, track);
         if result.len() > 1 {
             if reverse {
                 opposing.push(result.clone());
@@ -459,6 +506,27 @@ pub fn book(plan: &mut Journey, track: &Track, booking: &Booking, index: usize) 
                 limited: other.type_ == "서울 급행",
                 onward: false,
             });
+        }
+    }
+    // 기존 열차의 순번은 신호와 지연 계산에도 쓰인다. 빠진 맞은편 편성만 두 목록 끝에 같은 순서로 보탠다.
+    if key == "Kc" && dir < 0. && plan.line.shared {
+        for other in runs.iter().filter(|r| r.key == "KcS" && r.dir > 0. && r.type_ == "급행") {
+            // 공통 시간표를 자른 끝이 통과라서 도착 시각이 없는 편성. 문산부터 능곡을 지날 때까지만
+            // 같은 선로다. 그 너머 서울역행은 안쪽 선로로 갈라진다(seoul/map/east.rs의 seoul_roads).
+            if !other.calls.last().is_some_and(|c| c.arr == 0. && c.dep > 0.) {
+                continue;
+            }
+            let Some(part) = branch_limits::opposing(&plan.line, dir, other) else { continue };
+            if part[0].dep > until || part.last().unwrap().dep <= t
+                || other.number == *number || signal_trains.iter().any(|s| s.number == other.number)
+            {
+                continue;
+            }
+            let calls = place_calls(part, &key, dir, track);
+            if calls.len() == part.len() {
+                opposing.push(calls.clone());
+                signal_trains.push(SignalTrain { number: other.number.clone(), calls, reverse: true, express: true, limited: false, onward: false });
+            }
         }
     }
     let keep = key
@@ -488,6 +556,14 @@ pub struct Counterpart {
     pub dwell: f64,
     pub since: f64,
 }
+/// 예약 운전의 신호와 열차가 같은 순간에 통과 편성을 놓는다. 능곡의 통과 시각 자체를
+/// 마지막 정차처럼 속도 0으로 보이지 않게 한다. 자유 운전의 맞은편에도 같은 경계를 쓴다.
+pub fn booked_counterpart(key: &str, calls: &[Call], time: f64, reverse: bool) -> Option<Counterpart> {
+    if reverse && key == "Kc" && calls.last().is_some_and(|c| c.arr == 0. && time >= c.dep) {
+        return None;
+    }
+    counterpart(calls, time, reverse)
+}
 /// Interpolate a train (opposing by default) at simulated service time.
 /// Position in these rows is chainage in the player's direction of travel.
 pub fn counterpart(calls: &[Call], time: f64, reverse: bool) -> Option<Counterpart> {
@@ -511,6 +587,11 @@ pub fn counterpart(calls: &[Call], time: f64, reverse: bool) -> Option<Counterpa
                 dwell: 0.,
                 since: 0.,
             });
+        }
+        // An intermediate row with no arrival marks passage. At the exact
+        // crossing take the outgoing segment's speed instead of stopping.
+        if arr == 0. && time == dep && i > 0 && i + 1 < calls.len() {
+            continue;
         }
         if time <= js::or(dep, arr) {
             return Some(Counterpart {

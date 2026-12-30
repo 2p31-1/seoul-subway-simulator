@@ -13,6 +13,7 @@ use crate::scene::geometry::{random, Batch, HALF, P, PI, WHITE};
 use crate::scene::open_station::station_doors;
 use crate::scene::signs::Signs;
 use crate::scene::track_boards::hang_boards_of;
+use crate::scene::verge::{Barrier, barriers, foot_face};
 use crate::scene::way::{gap_at, siding_at};
 use crate::seoul::map::l1::{fast, reference};
 use crate::seoul::trunk::beside_view;
@@ -132,6 +133,17 @@ fn beam(b: &Batch, key: Mat, a: Vector3, z: Vector3, width: f64, height: f64, co
     b.add(&BEAM_SHAPE, key, &basis, color);
 }
 
+/// 고가의 끝 `end`에서 `side` 쪽으로 이어지는 표의 벽의 가운데. 없으면 None.
+fn wall_beyond(c: &Course, end: f64, side: f64) -> Option<f64> {
+    /// `foot_face`가 주는 면에서 벽의 가운데까지.
+    const KERB: f64 = 0.17;
+    if WEB_LOOK {
+        return None;
+    }
+    let meets = |r: &Barrier| (r.side == 0. || r.side == side) && js::min(js::abs(r.first - end), js::abs(r.last - end)) < 0.05;
+    let run = barriers(c, end - 0.1, end + 0.1).into_iter().find(meets)?;
+    foot_face(c, &run, side, end, 0.).map(|x| x + side * KERB)
+}
 pub fn guil_track(b: &Batch, a: f64, z: f64, g: &Guil) {
     let c = &b.course;
     let n = js::ceil((z - a) / 5.);
@@ -193,6 +205,19 @@ pub fn guil_track(b: &Batch, a: f64, z: f64, g: &Guil) {
                         let u = p + (r - p) * m / (if upper_wall { 8. } else { 2. });
                         b.box_(Mat::STEEL, u, x(u), y(u) + 0.64, 0.046, 1.11, 0.053, 0x91a197);
                     }
+                }
+            }
+            // 개봉 쪽 끝에서 난간은 선로에서 2.03 m, 이어지는 표의 벽은 3.16 m에 선다. 그 사이로 바닥이
+            // 들여다보이므로 난간과 같은 턱과 판으로 막는다. 이 자리를 찍은 사진이 없어 막은 꼴은 추정이다.
+            let end = g.st.d + c.dir * 855.;
+            let side = if i == 0. { -c.dir } else { c.dir };
+            if let Some(to) = [a, z].into_iter().find(|d| js::abs(d - end) < 1e-6).and_then(|_| wall_beyond(c, end, side)) {
+                let (from, up) = (x(end), y(end));
+                let (mid, wide) = ((from + to) / 2., js::abs(to - from));
+                if (0.2..2.).contains(&wide) {
+                    b.box_(Mat::CEMENT, end, mid, up - 0.7, wide, 1.76, 0.19, 0xb1afa5);
+                    b.box_(Mat::PAINT, end, mid, up + 0.63, wide, 1.01, 0.096, 0x7da29b);
+                    b.box_(Mat::STEEL, end, mid, up + 1.16, wide, 0.066, 0.073, 0xa3b3b1);
                 }
             }
         }
@@ -509,6 +534,12 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
             1.,
             3.2,
         );
+        // 트인 끝으로 벽의 타일과 몸통의 안쪽이 한 면에 겹쳐 비쳤다. 막은 꼴은 추정이다.
+        if !crate::material::WEB_LOOK {
+            for d in [a + 0.06, z - 0.06] {
+                b.box_(Mat::CEMENT, d, centre, (q.y + y - 0.73) / 2., width, y - q.y + 0.47, 0.12, 0xaaa598);
+            }
+        }
         b.sweep(Mat::GRANITE, a, z, &[P(l, y - 0.13), P(l, y), P(r, y), P(r, y - 0.13)], lower.floor.unwrap_or(0xdad8ce), 1., 3.2);
         let own = [-s];
         for &side in if i == 1. { &[-1., 1.][..] } else { &own } {

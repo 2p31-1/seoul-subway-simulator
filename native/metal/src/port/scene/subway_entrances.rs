@@ -512,6 +512,11 @@ pub(crate) fn exit_floor<'a>(land: &'a dyn Land, e: &Entry) -> Option<ExitFloor<
     let steps = exit_form(e).steps;
     if steps > 0. {
         floor.steps = fitted(e, &floor, steps, y);
+        if (e.node, e.station, e.exit) == ("3404838217", "수서", "4")
+            && steps == 1. && floor.steps > 1. && joins && beside.is_none() && to_street.is_none()
+        {
+            suseo_approach(e, &mut floor, y);
+        }
     }
     let mut flights = beside_steps(e, &floor, y);
     if steps > 0. {
@@ -523,6 +528,28 @@ pub(crate) fn exit_floor<'a>(land: &'a dyn Land, e: &Entry) -> Option<ExitFloor<
     floor.flights = flights;
     Some(floor)
 }
+
+/// 수서 4번(#20841, 2018-11-23)은 점자 띠 뒤의 낮은 문턱 하나다. 비탈에 단을 더 쌓기 전에
+/// 앞바닥을 바깥 경계에서 문턱 아래까지 기울여 본다. 10 cm는 디딤판 아래 여유를 따른 추정값이다.
+fn suseo_approach(e: &Entry, floor: &mut ExitFloor, y: f64) {
+    let brink = floor.apron.brink;
+    let reach = steps_reach(e, 1.);
+    let original = floor.apron.sill;
+    floor.apron.sill = Some(y - 0.10);
+    // 가운데뿐 아니라 양끝에서도 지면이 단을 덮지 않고, 첫 발 높이가 fitted의 한계 안이어야 한다.
+    let clear = [-0.5, -0.25, 0., 0.25, 0.5].into_iter().all(|k| {
+        let u = e.width * k;
+        let rise = y - floor.top(u, brink - reach - 0.1);
+        (0.05..=2. * RISER - 0.05).contains(&rise)
+            && [0., 0.5, 1.].into_iter().all(|t| floor.least(u, brink - t * reach) <= y - 0.05)
+    });
+    if clear && fitted(e, floor, 1., y) == 1. {
+        floor.steps = 1.;
+    } else {
+        floor.apron.sill = original;
+    }
+}
+
 /// How many steps lead from the mouth at `y` down to the floor. Nobody climbs a first step higher
 /// than two risers, and none of them lies under the pavement or the ground.
 fn fitted(e: &Entry, floor: &ExitFloor, steps: f64, y: f64) -> f64 {
@@ -718,6 +745,58 @@ pub(super) fn pave(b: &Batch, tone: u32, [p, q, r, s]: [Vector3; 4]) {
 /// (Incheon Line 1).
 fn brow(e: &Entrance) -> bool {
     !crate::material::WEB_LOOK && matches!((e.station, e.exit), ("부평시장", "2") | ("인천시청", "4") | ("지식정보단지", "4"))
+}
+
+fn sindaebang_four(e: &Entry) -> bool {
+    !crate::material::WEB_LOOK && e.node == "3404818453"
+}
+
+/// 신대방 4번(20702, 23756)은 짧은 평지붕 밑에서 바로 위로 오른다.
+/// 계단 수와 치수는 추정. Passages::down이 역 안으로 넘기는 1.9 m까지는
+/// 보행자 반경(0.22 m)을 더해도 바닥이 평평하도록 첫 단을 더 안에 둔다.
+fn sindaebang_steps(e: &Entry, site: &Site, mut rail: impl FnMut(Vector3, Vector3)) {
+    const COUNT: usize = 17;
+    let (block, point) = (site.block, site.point);
+    let (front, back, depth) = (-e.length / 2., e.length / 2., 2.30);
+    let (foot, span) = (front + depth, e.width - 0.48);
+    let run = (back - foot) / COUNT as f64;
+    block(Mat::BASE, 0., 2.885, front + depth / 2., e.width, 0.235, depth, e.tint);
+    for side in [-1., 1.] {
+        let post = side * (e.width / 2. - 0.12);
+        block(Mat::LAMP, side * 0.82, 2.758, front + 1.15, 0.21, 0.022, 0.21, 0xfff9ee);
+        block(Mat::BASE, post, 0.13, front + depth / 2., 0.24, 0.26, depth, 0xa7a49f);
+        for v in [front + 0.15, foot - 0.15] {
+            block(Mat::STEEL, post, 1.51, v, 0.24, 2.52, 0.30, 0x74787a);
+        }
+        // 양옆 손잡이는 입구 쪽 수평 부분에서 마지막 단까지 끊기지 않는다.
+        let u = side * (span / 2. - 0.08);
+        let grip = |i: usize| point(u, 0.86 + (i + 1) as f64 * RISER, foot + i as f64 * run);
+        let end = point(u, 0.86 + COUNT as f64 * RISER, back - 0.10);
+        rail(point(u, 0.86 + RISER, foot - 0.55), grip(0));
+        rail(point(post, 0.86 + RISER, foot - 0.15), point(u, 0.86 + RISER, foot - 0.15));
+        rail(grip(0), grip(COUNT - 1));
+        rail(grip(COUNT - 1), end);
+        rail(end, point(u, COUNT as f64 * RISER, back - 0.10));
+        for i in (0..COUNT).step_by(4) {
+            rail(grip(i), point(u, (i + 1) as f64 * RISER, foot + i as f64 * run));
+        }
+    }
+    for i in 0..COUNT {
+        let v = foot + i as f64 * run;
+        let h = (i + 1) as f64 * RISER;
+        block(Mat::BASE, 0., h / 2., v + run / 2., span, h, run, 0xbab7af);
+        block(Mat::STEEL, 0., h - 0.021, v, span, 0.03, 0.024, 0x686a68);
+        for side in [-1., 1.] {
+            block(Mat::BASE, side * (e.width / 2. - 0.12), (h + 0.23) / 2., v + run / 2., 0.24, h + 0.23, run, 0xcdcbc4);
+        }
+    }
+}
+
+/// Photo 3704. The two discs on the canopy precede the station name.
+/// Use just the line numbers on this small board.
+fn euljiro_seven_lines(e: &Entry) -> Option<[(&'static str, u32, f64); 2]> {
+    ((e.node, e.station, e.exit) == ("3403193491", "을지로4가", "7"))
+        .then_some([("2", 0x258746, 29.), ("5", 0x8751a8, 78.)])
 }
 
 pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
@@ -1009,7 +1088,10 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         super::stations::kn_survey::exit(b, e, &site);
         super::stations::k4_gwacheon::exit(b, e, &site);
         super::stations::kw_gimpo::exit(b, e, &site);
-        if attached || e.above {
+        let sindaebang = sindaebang_four(e);
+        if sindaebang {
+            sindaebang_steps(e, &site, |a, z| b.rod(Mat::STEEL, a, z, 0.033, 0xacb1b3, 0.));
+        } else if attached || e.above {
             block(Mat::GLASS, 0., 1.32, back - 0.12, w - 0.32, 2.64, 0.12, 0x738e94);
             for side in [-1., 1.] {
                 block(Mat::STEEL, side * 0.05, 1.33, back - 0.22, 0.055, 2.66, 0.085, frame)
@@ -1046,7 +1128,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         if form.round {
             round_walls(b, e, &site);
         }
-        for sign in if form.round { &[][..] } else { &[-1., 1.] } {
+        for sign in if form.round || sindaebang { &[][..] } else { &[-1., 1.] } {
             let u = sign * edge;
             block(Mat::BASE, u, 0.155, 0., 0.22, 0.31, l, 0x938f8b);
             let glass = wall == "glass";
@@ -1151,7 +1233,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                     b.rod(Mat::STEEL, hp(i, v), hp(i + 1., v), 0.047, frame, 0.)
                 }
             }
-        } else if canopy && fascia.is_none() {
+        } else if canopy && fascia.is_none() && !sindaebang {
             let glass = roof == "glass";
             let (key, tone) = if glass { site.pane(form.glaze.map(|g| g.roof), tint) } else { (Mat::BASE, tint) };
             block(key, 0., 2.885, 0., w, if glass { 0.065 } else { 0.235 }, l, tone);
@@ -1224,7 +1306,25 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                         title(e.en, 384., 34., 17., 118., white);
                     } else {
                         let (ko, en) = super::stations::kw_gimpo::way_name(e).unwrap_or((e.station, e.en));
-                        title(ko, 170., 33., 40., 250., white);
+                        if let Some(lines) = euljiro_seven_lines(e) {
+                            for (number, tint, x) in lines {
+                                p.save();
+                                p.translate(x, h / 2.);
+                                // The 512 × 64 texture is stretched to a 2.86 × 0.29 m plate.
+                                p.scale(w * height / (h * width), 1.);
+                                for (r, color) in [(24., white), (22., tint)] {
+                                    p.set_fill_style(hex(color));
+                                    p.begin_path();
+                                    p.arc(0., 0., r, 0., js::PI * 2.);
+                                    p.fill();
+                                }
+                                title(number, 0., 1., 35., 36., white);
+                                p.restore();
+                            }
+                            title(ko, 201., 33., 40., 178., white);
+                        } else {
+                            title(ko, 170., 33., 40., 250., white);
+                        }
                         title(en, 375., 35., 20., 140., white);
                         title(e.exit, 476., 33., 42., 58., yellow);
                     }
@@ -1319,6 +1419,102 @@ mod tests {
     use crate::material::Surfaces;
     use crate::scene::land::Surface;
     use crate::seoul::network::{Database, departure};
+
+    #[test]
+    fn suseo_four_blends_the_forecourt_only_when_one_riser_fits() {
+        struct Hill {
+            e: &'static Entry,
+            grade: f64,
+        }
+        impl Surface for Hill {
+            fn ground(&self, x: f64, z: f64) -> f64 {
+                let (s, c) = js::sin_cos(self.e.yaw);
+                let (x, z) = (x - self.e.x, z - self.e.z);
+                let (u, v) = (c * x - s * z, s * x + c * z);
+                20. - self.grade * (-v - self.e.length / 2.).max(0.) - 0.08 * (-u).max(0.)
+            }
+        }
+        impl Land for Hill {
+            fn on_track(&self, _: f64, _: f64, _: f64, _: f64, _: f64) -> bool {
+                false
+            }
+        }
+        let e = entrances().find(|e| e.node == "3404838217").unwrap();
+        assert_eq!((e.station, e.exit, exit_form(e).steps), ("수서", "4", 1.));
+        let hill = Hill { e, grade: 0.18 };
+        let floor = exit_floor(&hill, e).unwrap();
+        let y = threshold(&hill, e).unwrap();
+        assert_eq!(floor.steps, 1.);
+        assert_eq!(floor.flights[0].treads.len(), 1);
+        assert!((floor.flights[0].treads[0][2] - y).abs() < 1e-6);
+        let brink = floor.apron.brink;
+        for k in [-0.5, -0.25, 0., 0.25, 0.5] {
+            let u = k * e.width;
+            let rise = y - floor.top(u, brink - steps_reach(e, 1.) - 0.1);
+            assert!((0.05..=2. * RISER - 0.05).contains(&rise));
+            let edge = brink - floor.apron.out[2];
+            assert!((floor.top(u, edge) - floor.level(u, edge)).abs() < 1e-6);
+        }
+        // 같은 비탈에서 다른 출구의 보정은 유지하고, 더 가파르면 수서도 단 수를 강제하지 않는다.
+        let other = Entry { node: "other", ..*e };
+        let unchanged = exit_floor(&hill, &other).unwrap();
+        assert!(unchanged.steps > 1. && unchanged.apron.sill.is_none());
+        let steep = Hill { e, grade: 0.55 };
+        let fallback = exit_floor(&steep, e).unwrap();
+        assert!(fallback.steps > 1. && fallback.apron.sill.is_none());
+        assert_eq!(fallback.steps, exit_floor(&steep, &other).unwrap().steps);
+    }
+
+    #[test]
+    fn euljiro_seven_has_two_line_numbers_clear_of_the_name() {
+        let mut tagged = entrances().filter_map(|e| euljiro_seven_lines(e).map(|lines| (e, lines)));
+        let (e, [(two, green, left), (five, purple, right)]) = tagged.next().unwrap();
+        assert!(tagged.next().is_none());
+        assert_eq!((e.node, e.station, e.exit), ("3403193491", "을지로4가", "7"));
+        assert_eq!((two, five), ("2", "5"));
+        assert_ne!(green, purple);
+        let shape = exit_shape(e).shape;
+        assert!(shape == Shape::Wedge);
+        let plate = board(e, shape).unwrap();
+        assert!(!plate.blue && !plate.square);
+        assert_eq!(plate.size, [512., 64.]);
+        let radius = 24. * plate.size[0] * plate.height / (plate.size[1] * plate.width);
+        assert!(left > radius && right - left > 2. * radius);
+        assert!(right + radius < 201. - 178. / 2.);
+    }
+
+    #[test]
+    fn sindaebang_four_keeps_the_way_in_before_the_stairs() {
+        let mut selected = entrances().filter(|e| sindaebang_four(e));
+        let e = selected.next().unwrap();
+        assert!(selected.next().is_none());
+        assert_eq!((e.station, e.exit, e.above, e.roof), ("신대방", "4", true, "slab"));
+        let steps = std::cell::RefCell::new(Vec::new());
+        let block = |mat: Mat, u: f64, y: f64, v: f64, w: f64, h: f64, l: f64, _: u32| {
+            let from = v + e.length / 2. - l / 2.;
+            // 전환점까지 보행자 폭과 눈높이를 포함해 진입로를 비운다.
+            assert!(u.abs() - w / 2. > 1. || from > 1.9 + 0.22 || y - h / 2. > 2.);
+            if mat == Mat::BASE && u == 0. && w > 2.4 && y - h / 2. < 0.01 {
+                steps.borrow_mut().push((from, from + l, y + h / 2.));
+            }
+        };
+        let site = Site { point: &v3, block: &block, ground: &|_, _| 0., frame: 0, glaze: None };
+        let mut rails = [false; 2];
+        sindaebang_steps(e, &site, |a, z| {
+            assert!(a.x * z.x > 0. && a.x.abs().min(z.x.abs()) > 1.1);
+            if z.z - a.z > 4.5 && z.y - a.y > 2. {
+                rails[(a.x > 0.) as usize] = true;
+            }
+        });
+        assert_eq!(rails, [true; 2]);
+        let steps = steps.into_inner();
+        assert_eq!(steps.len(), 17);
+        for pair in steps.windows(2) {
+            assert!((pair[1].0 - pair[0].1).abs() < 1e-6);
+            assert!((pair[1].2 - pair[0].2 - RISER).abs() < 1e-6);
+        }
+        assert!((steps.last().unwrap().1 - e.length).abs() < 1e-6);
+    }
 
     /// The things before an exit stand there whoever builds its mouth.
     #[test]

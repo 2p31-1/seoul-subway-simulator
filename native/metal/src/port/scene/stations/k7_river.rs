@@ -26,7 +26,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
     match id {
         "725" => {
             // 24367.
-            if let Some(s) = Room::new(b, upper).slot(Right, -8.5, 1.) {
+            if let Some(s) = Room::new(b, upper).slot(Right, -7.4, 1.) {
                 snack_machine(&s);
             }
         }
@@ -51,7 +51,7 @@ fn cheongdam(room: &mut Room) {
         white_lockers(&s);
     }
     // 37188.
-    if let Some(s) = room.slot(Left, -8.5, 1.5) {
+    if let Some(s) = room.hang(Left, -8.5, 1.5) {
         bulletin(&s);
     }
     // 37193.
@@ -65,16 +65,16 @@ fn hakdong(room: &mut Room) {
     if let Some(s) = room.slot(End, 0., 0.5) {
         s.phone(0.);
     }
-    // 37171.
-    if let Some(s) = room.slot(Right, -8.5, 1.7) {
+    // 37171. 개찰구 안쪽의 벽은 계단이라 개찰구 곁에 둔다. 자리는 추정이다.
+    if let Some(s) = room.slot(Left, -1.65, 1.66) {
         s.photo_booth(0xe9ebec, "#2d3a63");
     }
     // 37175.
-    if let Some(s) = room.slot(Right, -10., 0.9) {
+    if let Some(s) = room.slot(Right, -7.4, 0.9) {
         cash_machine(&s);
     }
     // 37172.
-    if let Some(s) = room.slot(Left, -8.5, 1.5) {
+    if let Some(s) = room.hang(Left, -8.5, 1.5) {
         bulletin(&s);
     }
     // 37178.
@@ -88,16 +88,16 @@ fn nonhyeon(room: &mut Room) {
     if let Some(s) = room.slot(End, 0., 0.5) {
         s.phone(0.);
     }
-    // 37714.
-    if let Some(s) = room.slot(Right, -8.5, 1.7) {
+    // 37714. 개찰구 안쪽의 벽은 계단이라 개찰구 곁에 둔다. 자리는 추정이다.
+    if let Some(s) = room.slot(Left, -1.65, 1.66) {
         s.photo_booth(0xe9ebec, "#2d3a63");
     }
     // 37715.
-    if let Some(s) = room.slot(Right, -10., 0.9) {
+    if let Some(s) = room.slot(Right, -7.4, 0.9) {
         cash_machine(&s);
     }
     // 37716.
-    if let Some(s) = room.slot(Left, -8.5, 1.5) {
+    if let Some(s) = room.hang(Left, -8.5, 1.5) {
         bulletin(&s);
     }
     // 37721.

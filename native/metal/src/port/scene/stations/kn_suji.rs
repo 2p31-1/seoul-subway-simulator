@@ -320,7 +320,7 @@ fn notices(b: &Batch, d: f64, [x, s, f]: [f64; 3]) {
     });
     b.box_(Mat::PAINT, d, x + s * 0.03, f + 1.68, 0.06, 1.42, 2.9, tint(0xb9bbb9, 1.3));
     b.box_(Mat::PAINT, d, x + s * 0.045, f + 2.16, 0.07, 0.05, 2.9, tint(0xb5202c, 1.3));
-    b.face(key, d, x + s * 0.066, f + 1.54, 2.8, 1.05, s * HALF, WHITE, 0.);
+    b.face(key, d, x + s * (0.066 + b.print_gap(d)), f + 1.54, 2.8, 1.05, s * HALF, WHITE, 0.);
 }
 
 /// Grey panel with notices over the hydrant and the case with rescue gear, and
@@ -388,7 +388,7 @@ fn rescue_wall(b: &Batch, d: f64, [x, s, f]: [f64; 3]) {
     });
     let y = f + FOOT + HIGH / 2.;
     b.box_(Mat::PAINT, d, x + s * 0.02, y, 0.04, HIGH, WIDE, tint(0xbdbab6, 1.3));
-    b.face(key, d, x + s * 0.046, y, WIDE - 0.02, HIGH - 0.02, s * HALF, WHITE, 0.);
+    b.face(key, d, x + s * (0.046 + b.print_gap(d)), y, WIDE - 0.02, HIGH - 0.02, s * HALF, WHITE, 0.);
     // The red lamp of the hydrant, to the left of a person who faces the wall.
     b.box_(Mat::RED, d - s * 1.5, x + s * 0.06, f + FOOT + HIGH - 1.295, 0.04, 0.11, 0.11, 0xffffff);
 }

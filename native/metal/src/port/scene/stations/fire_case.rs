@@ -94,6 +94,8 @@ pub fn fire_case(b: &Batch, d: f64, x: f64, s: f64, f: f64, coat: Coat, [wide, h
     let y = f + low + high / 2.;
     let (body, paint) = if steel { (Mat::STEEL, 0x9da09f) } else { (Mat::PAINT, 0xd6d5ce) };
     b.box_(body, d, x + s * deep / 2., y, deep, high, wide, paint);
+    // 종과 등은 그림 위에 붙으므로 그림과 함께 나온다.
+    let deep = deep + b.print_gap(d);
     b.face(key, d, x + s * (deep + 0.003), y, wide - 0.012, high - 0.012, s * HALF, WHITE, 0.);
     // The print starts at the left hand of the viewer.
     let right = s * b.layout_sign(d);

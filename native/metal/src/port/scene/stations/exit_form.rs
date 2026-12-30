@@ -968,10 +968,14 @@ pub fn pier_roof(b: &Batch, e: &Entrance, s: &Site) {
     }
     let mid = (end + l / 2.) / 2. - 0.1;
     block(Mat::BASE, 0., 2.79, mid, w, 0.12, l / 2. - end + 0.2, 0xa5a8a6);
+    // 청구 1번(#20755, 2018-09-15)은 양쪽 감지주가 돌기둥 안쪽에 선다. 전면과 표지 자리는 유지한다.
+    // 기둥과 받침의 뒤를 16 cm 줄여 받침이 문턱에서 50 cm에 끝난다. 밑판까지 35 mm를 남기는 추정치다.
+    let trim = if (e.node, e.station, e.exit) == ("3401297208", "청구", "1") { 0.16 } else { 0. };
+    let center = front + 0.3 - trim / 2.;
     for side in [-1., 1.] {
         let u = side * (w / 2. - 0.19);
-        block(Mat::BASE, u, 0.25, front + 0.3, 0.52, 0.5, 0.72, 0xa3a4a0);
-        block(Mat::BASE, u, 1.65, front + 0.3, 0.46, 2.3, 0.64, 0xbab9b4);
+        block(Mat::BASE, u, 0.25, center, 0.52, 0.5, 0.72 - trim, 0xa3a4a0);
+        block(Mat::BASE, u, 1.65, center, 0.46, 2.3, 0.64 - trim, 0xbab9b4);
         block(Mat::RUBBER, u, 1.38, front - 0.022, 0.47, 0.012, 0.01, 0x6e706d);
         block(Mat::GLASS, side * (w / 2. - 0.13), 1.9, 0.35, 0.029, 1.69, l - 1., PANE);
     }
@@ -1341,6 +1345,51 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> 
 mod tests {
     use super::*;
     use crate::scene::subway_entrances::entrances;
+
+    #[test]
+    fn cheonggu_one_keeps_both_escalators_clear_of_the_piers() {
+        use crate::course::Course;
+        use crate::material::Surfaces;
+        use crate::seoul::network::{Database, departure};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = departure(&db, "K5", 0, 1., None, None);
+        let c = Arc::new(Course::new(&plan.line, 1., &tracks));
+        let b = Batch::new(&c, &Surfaces::open(), "");
+        for (exit, mouth, back) in [("1", "ee", 0.50), ("3", "ss", 0.66)] {
+            let e = entrances().find(|e| (e.station, e.exit) == ("청구", exit)).unwrap();
+            let form = exit_form(e);
+            assert!(form.pier && form.mouth == Some(mouth));
+            let parts = std::cell::RefCell::new(Vec::new());
+            let block = |m: Mat, u: f64, y: f64, v: f64, w: f64, h: f64, d: f64, _: u32| {
+                let z = v + e.length / 2.;
+                parts.borrow_mut().push((m, u.abs() - w / 2., y - h / 2., z - d / 2., z + d / 2.));
+            };
+            let site = Site { point: &v3, block: &block, ground: &|_, _| 0., frame: 0, glaze: None };
+            pier_roof(&b, e, &site);
+            let piers = parts.take();
+            let feet: Vec<_> = piers.iter().filter(|p| p.0 == Mat::BASE && p.2.abs() < 1e-6).collect();
+            assert_eq!(feet.len(), 2);
+            assert!(feet.iter().all(|p| p.1 > 2.2 && (p.3 + 0.06).abs() < 1e-6 && (p.4 - back).abs() < 1e-6));
+            let shafts: Vec<_> = piers.iter().filter(|p| p.0 == Mat::BASE && (p.2 - 0.50).abs() < 1e-6).collect();
+            assert_eq!(shafts.len(), 2);
+            assert!(shafts.iter().all(|p| (p.3 + 0.02).abs() < 1e-6 && (p.4 - back + 0.04).abs() < 1e-6));
+            if exit == "1" {
+                let list = lanes(e.width, form.mouth.unwrap());
+                assert_eq!(list.len(), 2);
+                assert!(list.iter().all(|l| l.lift && l.width - 0.56 > 1.));
+                escalator_heads(&b, e, &site, &list, false);
+                let heads = parts.take();
+                // The four sensor plinths stand on the floor. The black front covers start 20 cm above it.
+                let plinths: Vec<_> = heads.iter().filter(|q| q.0 == Mat::BASE && q.2.abs() < 1e-6).collect();
+                assert_eq!(plinths.len(), 4);
+                assert_eq!(heads.iter().filter(|q| q.0 == Mat::RUBBER && (q.2 - 0.20).abs() < 1e-6).count(), 4);
+                for p in feet {
+                    assert!(plinths.iter().all(|q| (q.3 - p.4 - 0.035).abs() < 1e-6));
+                    assert!(heads.iter().all(|q| q.3 >= p.4 + 0.034));
+                }
+            }
+        }
+    }
 
     /// The plate hangs on a stone post, and only where a photograph shows it. 28665 shows none.
     #[test]

@@ -10,31 +10,54 @@ const PANEL: Mat = mat("front-panel");
 ///  doors under a blue name band in the middle bays. Soyosan (#25122), Deokgye
 ///  (#24936), Seokgye (#28298), Baegun (#25133) and Singil (#24478).
 ///  `x` is the wall and s points to the street.
-pub fn hall_front(b: &Batch, a: f64, z: f64, x: f64, s: f64, hall: &Hall, axis: &dyn Fn(f64) -> f64, band: Option<Mat>) {
+///  `gate`는 지도에 있는 출구의 거리와 뚫린 자리의 반폭이다. 있으면 문 칸을 그 자리에 놓고, 출구의 모형이 문을
+///  대신하도록 비워 둔다. 반폭은 1.9 m까지 칸에 든다.
+#[allow(clippy::too_many_arguments)]
+pub fn hall_front(b: &Batch, a: f64, z: f64, x: f64, s: f64, hall: &Hall, axis: &dyn Fn(f64) -> f64, band: Option<Mat>, gate: Option<[f64; 2]>) {
     let low = -1.7;
     let high = 1.2;
-    let mid = (a + z) / 2.;
-    let n = js::max(1., js::floor((z - a - 3.) / 4.6));
-    b.sweep_with(
-        Mat::CEMENT,
-        a + 0.6,
-        z - 0.6,
-        &[P(x + s * 0.06, low - 0.5), P(x + s * 0.06, low + 0.02)],
-        0x8f8c85,
-        2.4,
-        8.,
-        Sweep { shift: Some(&axis), ..Default::default() },
-    );
+    let (mid, n) = match gate {
+        // 문 칸의 양쪽으로 들어가는 만큼 칸을 놓는다.
+        Some([at, _]) => {
+            let [before, after] = [at - a, z - at].map(|room| js::max(0., js::floor((room - 1.5 - 2.3) / 4.6)));
+            (at + (after - before) * 2.3, before + after + 1.)
+        }
+        None => ((a + z) / 2., js::max(1., js::floor((z - a - 3.) / 4.6))),
+    };
+    let plinth = match gate {
+        Some([at, half]) => vec![[a + 0.6, at - half], [at + half, z - 0.6]],
+        None => vec![[a + 0.6, z - 0.6]],
+    };
+    for [p, q] in plinth {
+        b.sweep_with(
+            Mat::CEMENT,
+            p,
+            q,
+            &[P(x + s * 0.06, low - 0.5), P(x + s * 0.06, low + 0.02)],
+            0x8f8c85,
+            2.4,
+            8.,
+            Sweep { shift: Some(&axis), ..Default::default() },
+        );
+    }
     for i in js::range_to(0., n) {
         let d = mid + (i - n / 2.) * 4.6;
         b.box_(PANEL, d, axis(d) + x + s * 0.06, (low + high) / 2., 0.24, high - low, 0.62, hall.wall);
     }
     // A door bay lies on the centre line of the front.
-    let centre = if n % 2. != 0. { mid } else { mid + 2.3 };
+    let centre = gate.map_or(if n % 2. != 0. { mid } else { mid + 2.3 }, |[at, _]| at);
     for i in js::range(0., n) {
         let d = mid + (i - (n - 1.) / 2.) * 4.6;
         let q = axis(d) + x + s * 0.05;
         let door = js::abs(d - centre) < 0.1;
+        if door && gate.is_some() {
+            // 문틀만 두른다. 문과 손잡이는 출구의 모형에 있다.
+            b.box_(Mat::STEEL, d, q, high - 0.05, 0.09, 0.08, 3.98, 0x9ba1a3);
+            for o in [-1.96, 1.96] {
+                b.box_(Mat::STEEL, d + o, q, (low + high) / 2., 0.09, high - low, 0.07, 0x9ba1a3);
+            }
+            continue;
+        }
         for y in [low + 0.05, high - 0.05, if door { low + 2.2 } else { low + 0.75 }] {
             b.box_(Mat::STEEL, d, q, y, 0.09, 0.08, 3.98, 0x9ba1a3);
         }
@@ -798,7 +821,7 @@ pub fn arch_front(
     }
     let Some(band) = band else { return };
     b.box_(Mat::PAINT, d, face + s * 0.06, head + 0.68, 0.12, 0.9, 7.2, 0xb9bebf);
-    b.face(band, d, face + s * 0.125, head + 0.68, 7.06, 0.82, s * HALF, WHITE, 0.);
+    b.face(band, d, face + s * (0.125 + b.print_gap(d)), head + 0.68, 7.06, 0.82, s * HALF, WHITE, 0.);
 }
 /// Bowed front of pale panels with a raised middle, Jinwi (#24953, #19096):
 /// glazing in three rows and an open bay with a green glass shaft at the
@@ -864,7 +887,7 @@ pub fn bowed_front(b: &Batch, d: f64, x: f64, s: f64, half: f64, hall: &Hall, ax
     }
     let Some(band) = band else { return };
     b.box_(Mat::PAINT, d, q + s * 0.1, low + h * 0.35, 0.16, 1.02, 8.2, 0xb9bebf);
-    b.face(band, d, q + s * 0.185, low + h * 0.35, 8.06, 0.94, s * HALF, WHITE, 0.);
+    b.face(band, d, q + s * (0.185 + b.print_gap(d)), low + h * 0.35, 8.06, 0.94, s * HALF, WHITE, 0.);
 }
 /// Dark roof before Dongducheon (#18960): flat over the doors at one end, it
 /// climbs along the front to a peak above the eaves at the other. `k` points
@@ -935,7 +958,7 @@ pub fn swept_roof(b: &Batch, d: f64, x: f64, s: f64, k: f64, half: f64, hall: &H
     let Some(band) = band else { return };
     let e = d + k * 0.72 * half;
     b.box_(Mat::PAINT, e, axis(e) + x + s * (deep + 0.09), 1.7 + thick / 2., 0.14, 0.78, 6.4, 0xb9bebf);
-    b.face(band, e, axis(e) + x + s * (deep + 0.165), 1.7 + thick / 2., 6.3, 0.735, s * HALF, WHITE, 0.);
+    b.face(band, e, axis(e) + x + s * (deep + 0.165 + b.print_gap(e)), 1.7 + thick / 2., 6.3, 0.735, s * HALF, WHITE, 0.);
 }
 /// Glazed bay standing out from the hall over the square, Juan (#19391,
 /// #25136): rounded ends, a tiled skirt with a salmon edge, a dark slit in the

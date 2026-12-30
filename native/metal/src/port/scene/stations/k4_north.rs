@@ -170,7 +170,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
             beads(b, upper);
         }
         "414" => {
-            if let Some(s) = walls.slot(Face::Left, -9., 3.6) {
+            if let Some(s) = walls.hang(Face::Left, -9., 3.6) {
                 maze(b, &s);
             }
             if let Some(s) = walls.slot(Face::Right, 2.4, 2.6) {
@@ -253,7 +253,7 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
             if let Some(s) = walls.slot(Face::Right, 2.7, 3.7) {
                 gallery(b, &s);
             }
-            if let Some(s) = walls.slot(Face::Left, -9., 2.4) {
+            if let Some(s) = walls.hang(Face::Left, -9., 2.4) {
                 strips(&s);
             }
         }

@@ -1,5 +1,4 @@
 //! src/scene/gwangmyeong.ts
-use crate::scene::wire_height::wire_height;
 use crate::canvas::{canvas_map, css, Font, Pen, Stack};
 use crate::course::Platform;
 use crate::js;
@@ -143,23 +142,21 @@ fn plain_arm(q: f64, a: f64, west_shuttle: bool) -> (f64, [f64; 2], [f64; 2]) {
 pub fn hall_wires(b: &Batch, &Layout { start, end, center, tracks }: &Layout) {
     // Twin cantilevers spring from the island edges and the centre barriers.
     let shuttle = |x: f64| x == tracks[0] || x == tracks[7];
-    let height = |x: f64| if shuttle(x) { wire_height(&b.course, center) } else { WIRE };
+    // center는 구내 축의 거리다. 경사는 북쪽 터널에서 끝나므로 여덟 선로 모두 같은 높이다.
+    let h = WIRE;
     // 고속선의 전선은 기둥마다 좌우로 비켜 걸리고 그 사이를 곧게 지난다. 홀의 두 끝에서는 터널의
     // 전선과 가운데에서 만난다. 셔틀의 전선은 본선의 것을 그대로 잇는다.
     let west = if tracks[0] < tracks[7] { 1. } else { -1. };
     let held = |x: f64, j: f64| if shuttle(x) { x } else { x + west * zigzag(j) };
     for x in tracks {
-        let h = height(x);
-        // The outer commuter roads meet the banked approach wire at both
-        // ends. The six intercity roads retain their higher contact line.
         let mut nodes: Vec<[f64; 2]> = (-7..=7).map(|j| [center + j as f64 * 30., held(x, j as f64)]).collect();
         nodes.insert(0, [start, x]);
         nodes.push([end, x]);
         for w in nodes.windows(2) {
             let [[p, u], [q, v]] = [w[0], w[1]];
             let off = |d: f64| mix(u, v, (d - p) / (q - p));
-            // 조가선은 기둥에서 가장 높고, 고속선에서는 어귀를 지나며 터널의 높이로 내려간다.
-            let low = if shuttle(x) { 0. } else { 6.19 - h - MESSENGER };
+            // 조가선도 홀의 두 어귀에서 터널의 선과 잇는다.
+            let low = 6.19 - h - MESSENGER;
             let ends = [p, q].map(|d| if d == start || d == end { low } else { 0. });
             let sag = |d: f64| 4. * (d - p) * (q - d) / (30. * 30.) * 0.32 + mix(ends[0], ends[1], (d - p) / (q - p));
             b.sweep_with(
@@ -207,7 +204,7 @@ pub fn hall_wires(b: &Batch, &Layout { start, end, center, tracks }: &Layout) {
             let d = center + j * 30.;
             b.pole(Mat::BASE, d, q, 3.25, 0.105, 6.94, 0x919495);
             for a in [x, y] {
-                let (h, a, fast) = (height(a), held(a, j), !shuttle(a));
+                let (a, fast) = (held(a, j), !shuttle(a));
                 let roll = if fast { 0. } else { b.frame(d).roll * b.course.layout_sign(d) };
                 let (at, y) = (a - h * js::sin(roll), h * js::cos(roll));
                 let p = Overhead { axis: a, x: at, y, top: 6.19, feed: a, height: h, return_x: a, return_y: h, paired: false };
@@ -292,7 +289,7 @@ fn platform(b: &Batch, hall: &Layout, l: f64, r: f64, h: f64, numbers: &[f64], l
             b.pole(Mat::STEEL, d, a, h + 1.51, 0.063, 3., 0x606872);
             b.box_(Mat::PAINT, d, a, h + 3., 3.2, 0.554, 0.139, NAVY);
             for k in [-1., 1.] {
-                b.face(sign, d - k * 0.071, a, h + 3., 3.14, 0.512, if k == 1. { 0. } else { PI }, NO_TINT, 0.);
+                b.face(sign, d - k * (0.071 + b.print_gap(d)), a, h + 3., 3.14, 0.512, if k == 1. { 0. } else { PI }, NO_TINT, 0.);
             }
         }
     }
@@ -520,21 +517,21 @@ fn shuttle_platform(b: &Batch, hall: &Layout, [l, r]: [f64; 2], h: f64, number: 
         b.box_(Mat::STEEL, d, post + side * 1.5, low + 2.66, 3., 0.07, 0.09, 0xc4c7c8);
         b.box_(Mat::PAINT, d, post + side * 1.6, low + 2.98, 3.2, 0.554, 0.139, NAVY);
         for k in [-1., 1.] {
-            b.face(sign, d - k * 0.071, post + side * 1.6, low + 2.98, 3.14, 0.512, if k == 1. { 0. } else { PI }, NO_TINT, 0.);
+            b.face(sign, d - k * (0.071 + b.print_gap(d)), post + side * 1.6, low + 2.98, 3.14, 0.512, if k == 1. { 0. } else { PI }, NO_TINT, 0.);
         }
     }
     for j in (-4..=4).map(f64::from) {
         let d = center + j * 36.;
         let post = wall + side * 0.083;
         b.box_(Mat::STEEL, d, post, low + 1.99, 0.135, 0.876, 2.48, 0x545965);
-        b.face(labels.name_for((side < 0.) != up), d, post + side * 0.071, low + 1.99, 2.4, 0.8, side * HALF, NO_TINT, 0.);
+        b.face(labels.name_for((side < 0.) != up), d, post + side * (0.071 + b.print_gap(d)), low + 1.99, 2.4, 0.8, side * HALF, NO_TINT, 0.);
         let map = j % 2. == 0.;
         let w = if map { 2.2 } else { 1.42 };
         b.box_(Mat::PAINT, d + 14., post, low + 1.72, 0.14, 1.45, w + 0.08, 0x555859);
         b.face(
             if map { labels.map } else { labels.ads[(js::abs(j) % 4.) as usize] },
             d + 14.,
-            post + side * 0.073,
+            post + side * (0.073 + b.print_gap(d + 14.)),
             low + 1.72,
             w,
             1.34,

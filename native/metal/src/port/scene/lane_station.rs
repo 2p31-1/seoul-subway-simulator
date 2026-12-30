@@ -8,6 +8,7 @@ use crate::scene::stop_guide::indicator_distance;
 use crate::scene::turnout::{between_islands, lone_road, platform_end, platform_reach};
 use crate::scene::wayside::cross_section;
 use crate::js;
+use crate::material::WEB_LOOK;
 use crate::seoul::eungam::approach;
 use crate::seoul::lanes::Lane;
 use crate::seoul::track_spacing::shared_route;
@@ -90,6 +91,14 @@ fn on_lane(c: &Course, down: &Platform, up: &Platform) -> Option<bool> {
     if between_islands(down) {
         return Some(false);
     }
+    // 역 모형의 계단은 모형이 선 선형의 앞쪽으로 오르고 개찰구도 그쪽에 선다. 대림(7호선)은 두 승강장의 계단이 모두
+    // 신풍 쪽으로 오르고 개찰구도 신풍 쪽이라(83, 45885, 52096~52109) 신풍으로 가는 상행의 선형에 짓는다.
+    // 삼산체육관은 개찰구가 상동 쪽(41895, 31209, 44860), 산곡은 부평구청 쪽(44406, 31913)이라 역시 상행의 선형에 짓는다.
+    // 상봉은 두 승강장 모두 중화 쪽으로 오르는 보통 계단이 하나씩이다(석남행 33187, 29254, 장암행 20166, 24903). 면목
+    // 쪽으로 오르는 계단은 보이지 않는다. 개찰구 하나는 중화 쪽에 있는 5번과 6번 출구로 나간다(26395).
+    if !WEB_LOOK && c.line.code == "K7" && matches!(&*down.stop.code, "720" | "744" | "757" | "760") {
+        return Some(true);
+    }
     // The island beside a third road is modelled by the train that stops there.
     if lone_road(up) == Some(1) {
         return Some(true);
@@ -142,7 +151,9 @@ impl Stand {
         let same = beside || WHOLE.contains(&&*st.stop.code);
         // 수원의 상행은 하행이 제 선로에 있는 동안에도 완행의 안쪽 선로(8번)에 선다.
         let inner = back && road == 0. && self.st.siding.as_deref() == Some("inner") && there.siding.as_deref() == Some("outer");
-        let aside = aside || road != 0. || third || past || inner || st.absent;
+        // 오산과 평택의 상행 완행은 급행을 먼저 보낼 때만 섬 너머의 대피선에, 병점에서는 4번에 선다.
+        let held = back && road == 0. && self.st.siding.as_deref() == Some("outer") && matches!(there.siding.as_deref(), Some("through" | "beside"));
+        let aside = aside || road != 0. || third || past || inner || held || st.absent;
         ((same || st.absent) && !there.absent).then_some(Self { home, st: there, aside, guest: true })
     }
     /// Whether the model is on the lane of the pair this course belongs to.

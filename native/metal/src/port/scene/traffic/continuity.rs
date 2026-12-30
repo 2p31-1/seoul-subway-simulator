@@ -1,0 +1,393 @@
+//! Pose continuity before camera/frustum, model or GPU culling.
+//! Sample the same Traffic::update and car placements as the running game.
+//! An empty Shown is not inferred from a timetable, or counted as a box cull.
+use super::*;
+use crate::seoul::{
+    city,
+    network::{Database, departure_course, seoul_network},
+};
+use std::collections::BTreeSet;
+
+mod sweep;
+
+const MONDAY: f64 = 1_798_383_600.; // 2026-12-28, midnight KST.
+const DT: f64 = 0.1;
+const NEAR: f64 = 120.;
+const EPS: f64 = 0.10;
+const MAX_ACCEL: f64 = 1.6;
+
+fn read(file: &str) -> Option<Vec<u8>> {
+    city::read(&format!("data/{file}")).ok()
+}
+
+fn separation(a: [f64; 3], b: [f64; 3]) -> f64 {
+    (a[0] - b[0]).hypot(a[1] - b[1]).hypot(a[2] - b[2])
+}
+
+struct Eye {
+    at: [f64; 3],
+    along: [f64; 2],
+}
+
+impl Eye {
+    fn on(c: &Course, d: f64, side: f64) -> Self {
+        let p = c.frame(c.shift(d, side * (c.half_train - 1.5)));
+        Self {
+            at: [p.x, p.y + 3.1, p.z],
+            along: [p.dx * side, p.dz * side],
+        }
+    }
+    fn near(&self, p: [f64; 3]) -> bool {
+        let distance = separation(p, self.at);
+        let ahead = (p[0] - self.at[0]) * self.along[0] + (p[2] - self.at[2]) * self.along[1];
+        distance <= NEAR && ahead > distance * (30_f64.to_radians()).cos()
+    }
+}
+
+/// One formation as placed in the scene. Numbers are used when they are
+/// present. The game can hand over a physical consist to a new number.
+struct Body {
+    id: String,
+    at: f64,
+    speed: f64,
+    cars: Vec<CarPose>,
+}
+
+impl Body {
+    fn sample(t: &Traffic, player: f64, reverse: bool, name: &str) -> Option<Self> {
+        if reverse {
+            if t.other.cars.is_empty() {
+                return None;
+            }
+            let (id, _, at, _, interval) = t
+                .scene_runs()
+                .filter(|(_, back, d, _, _)| *back && ((d - player).abs() - t.distance).abs() < 0.001)
+                .min_by(|a, b| ((a.3 * 3.6 - t.other.motion.speed).abs()).total_cmp(&(b.3 * 3.6 - t.other.motion.speed).abs()))?;
+            let id = if interval { format!("#{:?}", t.trajectory?) } else { id?.to_owned() };
+            return Some(Self {
+                id,
+                at,
+                speed: t.other.motion.speed / 3.6,
+                cars: t.other.cars.clone(),
+            });
+        }
+        let shown = t
+            .same
+            .iter()
+            .find_map(|(i, s)| (t.free_train(*i)?.number == name && !s.cars.is_empty()).then_some(s))?;
+        let at = t.scene_runs().find(|(n, b, _, _, _)| !b && *n == Some(name))?.2;
+        Some(Self {
+            id: name.to_owned(),
+            at,
+            speed: shown.motion.speed / 3.6,
+            cars: shown.cars.clone(),
+        })
+    }
+}
+
+#[derive(Default)]
+struct Counts {
+    pairs: usize,
+    cars: usize,
+    loss: usize,
+    jump: usize,
+    cut: usize,
+    hidden: usize,
+    missing_cars: usize,
+    jumped_cars: usize,
+    farther: usize,
+    changed: usize,
+    tested: BTreeSet<usize>,
+    failed: BTreeSet<usize>,
+}
+
+/// Compare in world metres. Keep timing cuts and the modeled wall of a
+/// separate bore distinct. A changed nearest-train slot is not a car ID.
+fn compare(counts: &mut Counts, c: &Course, eye: &Eye, site: usize, label: &str, time: f64, before: &Body, after: Option<&Body>, reverse: bool, cut: bool) {
+    let mut loss = 0;
+    let mut jump = 0;
+    let mut visible = 0;
+    let mut hidden = false;
+    let mut reason = String::new();
+    let same = after.filter(|b| b.id == before.id);
+    let v = before.speed.max(same.map_or(0., |b| b.speed));
+    let permitted = v * DT + 0.5 * MAX_ACCEL * DT * DT + EPS;
+    for car in &before.cars {
+        let next = same.and_then(|b| b.cars.iter().find(|p| p.car == car.car));
+        if !eye.near(car.position) {
+            if next.is_none() {
+                counts.farther += 1;
+            }
+            continue;
+        }
+        visible += 1;
+        if let Some(p) = next {
+            let travel = separation(car.position, p.position);
+            if travel > permitted || !travel.is_finite() {
+                jump += 1;
+                if reason.is_empty() {
+                    reason = format!("car={} travel={travel:.3} bound={permitted:.3}", car.car);
+                }
+            }
+            continue;
+        }
+        if reverse {
+            let d = same.map_or(before.at - before.speed * DT, |s| s.at) - c.half_train + c.length_of_car * (car.car as f64 + 0.5);
+            let station = c.nearest(d);
+            let away = station.layout.as_deref() == Some("stacked") || (d - station.d).abs().min((d - station.meets).abs()) > station.half + 3.;
+            if c.tunnel(d) && is_tube(c, d) && away {
+                hidden = true;
+                continue;
+            }
+        }
+        loss += 1;
+        if reason.is_empty() {
+            reason = format!("car={} xyz={:.2?}", car.car, car.position);
+        }
+    }
+    if visible == 0 {
+        return;
+    }
+    counts.pairs += 1;
+    counts.cars += visible;
+    counts.tested.insert(site);
+    counts.hidden += usize::from(hidden);
+    counts.changed += usize::from(after.is_some_and(|b| b.id != before.id));
+    counts.loss += usize::from(loss != 0);
+    counts.cut += usize::from(loss != 0 && cut);
+    counts.jump += usize::from(jump != 0);
+    counts.missing_cars += loss;
+    counts.jumped_cars += jump;
+    if (loss > 0 || jump > 0) && ((counts.failed.insert(site) && counts.failed.len() <= 8) || jump > 0) {
+        eprintln!(
+            "VANISH kind=metro line={} dir={} site={} station={} at={:.2} time={time:.2} run={} reverse={reverse} loss_cars={loss} jump_cars={jump} cut={cut} replacement={:?} {reason}",
+            c.line.code,
+            c.dir,
+            label,
+            c.nearest(before.at).stop.name,
+            before.at,
+            before.id,
+            after.map(|b| &b.id)
+        );
+    }
+}
+
+impl Counts {
+    fn summary(&self, c: &Course, kind: &str, sites: usize) {
+        eprintln!(
+            "VANISH kind={kind} line={} dir={} sites={sites} sampled={} missing={} failed={} pairs={} cars={} loss={} jump={} cut={} box=na hidden={} lost_cars={} jumped_cars={} changed={} farther_cars={}",
+            c.line.code,
+            c.dir,
+            self.tested.len(),
+            sites - self.tested.len(),
+            self.failed.len(),
+            self.pairs,
+            self.cars,
+            self.loss,
+            self.jump,
+            self.cut,
+            self.hidden,
+            self.missing_cars,
+            self.jumped_cars,
+            self.changed,
+            self.farther
+        );
+    }
+}
+
+/// The through express has a real next call on KcS. Its projected service
+/// on Kc ends at Neunggok. The tail still occupies the common track there.
+#[test]
+fn neunggok_tail_must_clear_the_common_road() {
+    let db = Database::read(&read("seoul.json").unwrap()).unwrap();
+    let net = seoul_network(&db);
+    let (main, branch) = (db.route("Kc"), db.route("KcS"));
+    let end = main.stops.iter().position(|s| s.code == "K321").unwrap();
+    let original = read_runs(&read(&runs_file("Kc", 0.)).unwrap(), "KcS").unwrap();
+    let run = original.iter().find(|r| r.key == "KcS" && r.number == "K2505").unwrap();
+    let at = run.calls.iter().position(|call| call.station == end as f64).unwrap();
+    let pass = run.calls[at].dep;
+    assert!(run.calls[at].arr == 0. && run.calls[at + 1].arr > pass);
+    let a = &main.forward[end];
+    let b = &branch.forward[end];
+    let shared = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+    let shared_metres = a[..shared].windows(2).map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1])).sum::<f64>();
+    let (plan, c) = departure_course(&db, "Kc", end + 1, -1., None, None);
+    assert!(shared_metres > c.half_train && a != b);
+    let st = c.stations.iter().find(|s| s.stop.code == "K321").unwrap();
+    let d = st.meets - 2. * c.half_train - 20.;
+    let eye = Eye::on(&c, d, 1.);
+    let table = free_timetable(&plan, &c, &net, read).unwrap();
+    let mut traffic = Traffic::new(&c, d, 0., Some(table));
+    let mut counts = Counts::default();
+    let mut previous = None;
+    for tick in -2..=2 {
+        let now = pass + f64::from(tick) * DT;
+        traffic.update(&c, None, d, f64::from(tick + 2) * DT, Some(MONDAY + now), None);
+        let sample = Body::sample(&traffic, d, true, "K2505");
+        let visible = traffic.other.cars.iter().filter(|p| eye.near(p.position)).count();
+        eprintln!(
+            "VANISH kind=K321 line=Kc dir=-1 player={d:.3} time={now:.1} shared={shared_metres:.2} id={:?} cars={} near={visible} speed={:.2} box=na",
+            sample.as_ref().map(|s| &s.id),
+            traffic.other.cars.len(),
+            traffic.other.motion.speed / 3.6
+        );
+        if tick == -1 {
+            assert_eq!(sample.as_ref().map(|s| s.id.as_str()), Some("K2505"));
+            assert!(visible > 0, "no near car before the projected cut");
+        }
+        if let Some(old) = &previous {
+            compare(&mut counts, &c, &eye, 0, "K321", now - DT, old, sample.as_ref(), true, tick == 0);
+        }
+        previous = sample;
+    }
+    counts.summary(&c, "K321", 1);
+    assert!(counts.pairs >= 2);
+    assert_eq!(
+        (counts.loss, counts.jump),
+        (0, 0),
+        "K2505 disappeared or jumped before the rear cleared the junction"
+    );
+}
+
+/// The number changes at Seongsu. Keep the strict old-number sweep intact,
+/// and check whether the scheduled successor physically took over each car.
+#[test]
+fn seongsu_follow_the_same_cars_across_service_numbers() {
+    let db = Database::read(&read("seoul.json").unwrap()).unwrap();
+    let net = seoul_network(&db);
+    let runs = read_runs(&read(&runs_file("K2", 0.)).unwrap(), "K2").unwrap();
+    let mut tested = 0;
+    for dir in [1., -1.] {
+        let (plan, c) = departure_course(&db, "K2", 0, dir, None, None);
+        let station = c.stations.iter().find(|s| s.stop.name == "성수").unwrap();
+        for reverse in [false, true] {
+            let direction = if reverse { -dir } else { dir };
+            // Match the sweep's ordering exactly. Two inner-circle runs
+            // are tied at 90 seconds either side of the selected hour.
+            let rows = free_trains(&runs, &c.line, dir, 0, &c.track, reverse);
+            let changes = rows.iter().filter_map(|row| {
+                let last = row.calls.last()?;
+                (row.onward && last.station == station.d).then_some((&row.number, last.dep))
+            });
+            let (number, pass) = changes.min_by(|a, b| (a.1 - 28800.).abs().total_cmp(&(b.1 - 28800.).abs())).unwrap();
+            let from = runs.iter().find(|r| r.key == "K2" && r.dir == direction && &r.number == number).unwrap();
+            let to = runs.iter().find(|n| n.key == from.key && n.dir == from.dir && Some(&n.number) == from.next.as_ref()).unwrap();
+            assert_eq!(to.calls.first().unwrap().dep, pass);
+            assert_eq!(from.calls.last().unwrap().station, to.calls[0].station);
+            for side in [1., -1.] {
+                let d = station.d - side * (2. * c.half_train + 32.);
+                let eye = Eye::on(&c, d, side);
+                let mut traffic = Traffic::new(&c, d, 0., free_timetable(&plan, &c, &net, read));
+                let mut sample = |i: i32, number: &str| {
+                    traffic.update(&c, None, d, f64::from(i + 1) * DT, Some(MONDAY + pass + f64::from(i) * DT), None);
+                    assert_eq!(traffic.scene_runs().filter(|(n, back, _, _, _)| {
+                        *back == reverse && (*n == Some(from.number.as_str()) || *n == Some(to.number.as_str()))
+                    }).count(), 1);
+                    let body = Body::sample(&traffic, d, reverse, number).expect("physical car sample around handover");
+                    assert_eq!(body.id, number);
+                    body
+                };
+                let a = sample(-1, &from.number);
+                let b = sample(0, &to.number);
+                let limit = a.speed.max(b.speed) * DT + 0.5 * MAX_ACCEL * DT * DT + EPS;
+                assert_eq!(a.cars.len(), c.line.train.count as usize);
+                assert_eq!(a.cars.len(), b.cars.len());
+                let mut near = 0;
+                for car in &a.cars {
+                    let other = b.cars.iter().find(|p| p.car == car.car).unwrap();
+                    let distance = separation(car.position, other.position);
+                    assert!(distance <= limit, "{}→{} {} {distance}", from.number, to.number, car.car);
+                    near += usize::from(eye.near(car.position));
+                }
+                assert!(near > 0);
+                eprintln!("VANISH_HANDOVER line=K2 dir={dir} reverse={reverse} side={side} time={pass} old={} new={} cars={} near={near} loss=0 jump=0", from.number, to.number, b.cars.len());
+                tested += 1;
+            }
+        }
+    }
+    assert_eq!(tested, 8);
+}
+
+#[test]
+fn arrival_retains_only_the_observed_train_until_it_leaves_view() {
+    let db = Database::read(&read("seoul.json").unwrap()).unwrap();
+    let net = seoul_network(&db);
+    let runs = read_runs(&read(&runs_file("K1", 0.)).unwrap(), "K1").unwrap();
+    let run = runs.iter().find(|r| r.key == "K1" && r.number == "K31").unwrap();
+    let end = run.calls.last().unwrap();
+    assert_eq!(end.dep, 0.);
+    for reverse in [false, true] {
+        let dir = if reverse { -1. } else { 1. };
+        let (plan, c) = departure_course(&db, "K1", if reverse { end.station as usize } else { 0 }, dir, None, None);
+        let st = c.stations.iter().find(|s| s.stop.name == "인천").unwrap();
+        let at = if reverse { st.meets } else { st.berth };
+        let d = at - dir * (2. * c.half_train + 32.);
+        let mut scene = Traffic::new(&c, d, 0., free_timetable(&plan, &c, &net, read));
+        let mut check = |elapsed: f64, player: f64| {
+            scene.update(&c, None, player, elapsed, Some(MONDAY + end.arr - DT + elapsed), None);
+            let mut found = scene.scene_runs().filter(|t| t.0 == Some("K31") && t.1 == reverse);
+            let out = found.next().map(|t| (t.2, t.3));
+            assert!(found.next().is_none(), "arrival duplicated");
+            out
+        };
+        assert!(check(0., d).is_some());
+        for t in [2. * DT, 1.] {
+            let (point, speed) = check(t, d).expect("observed arrival disappeared");
+            assert!((point - at).abs() < 1e-6 && speed == 0.);
+        }
+        assert_eq!(check(2., at - dir * (SEEN + 600.)), None);
+        assert_eq!(check(3., d), None);
+    }
+}
+
+/// A five-minute turnback is an estimate. The observer can still be at
+/// the same platform at that second. Replay an actual subsequent arrival
+/// and check both that it wins and that the previous body is not duplicated.
+#[test]
+fn stationary_observer_keeps_the_berth_until_the_next_train_takes_it() {
+    use std::sync::Arc;
+    let db = Database::read(&read("seoul.json").unwrap()).unwrap();
+    let runs = read_runs(&read(&runs_file("K1", 0.)).unwrap(), "K1").unwrap();
+    let run = |id: &str| runs.iter().find(|r| r.key == "K1" && r.number == id).unwrap().clone();
+    let rows = Arc::new(vec![run("K31"), run("S33")]);
+    let first = rows[0].calls.last().unwrap();
+    let next = rows[1].calls.last().unwrap();
+    assert_eq!(first.station, next.station);
+    assert!(next.arr > first.arr + TURN);
+    for reverse in [false, true] {
+        let dir = if reverse { -1. } else { 1. };
+        let origin = if reverse { first.station as usize } else { 0 };
+        let (_, c) = departure_course(&db, "K1", origin, dir, None, None);
+        let st = c.stations.iter().find(|s| s.stop.name == "인천").unwrap();
+        let at = if reverse { st.meets } else { st.berth };
+        let d = at - dir * (2. * c.half_train + 32.);
+        let table = [FreeDay::new(&c, &rows, origin), FreeDay::default()];
+        let mut scene = Traffic::new(&c, d, 0., Some(table));
+        let mut check = |s: f64, expected: &str| {
+            scene.update(&c, None, d, DT + s, Some(MONDAY + first.arr + s), None);
+            let occupied: Vec<_> = scene.scene_runs()
+                .filter(|t| t.1 == reverse && (t.2 - at).abs() < c.half_train)
+                .map(|t| t.0.unwrap())
+                .collect();
+            assert_eq!(occupied, [expected], "time={s} rev={reverse}");
+            let body = Body::sample(&scene, d, reverse, expected).unwrap();
+            assert_eq!(body.id, expected);
+            assert!(!body.cars.is_empty());
+            if (0. ..=TURN + DT).contains(&s) {
+                assert_eq!(body.speed, 0.);
+                assert!((body.at - at).abs() < 1e-6);
+            }
+            body
+        };
+        check(-DT, "K31");
+        let arrived = check(DT, "K31");
+        check(STAY, "K31");
+        for time in [TURN - DT, TURN, TURN + DT] {
+            let parked = check(time, "K31");
+            assert_eq!(parked.cars, arrived.cars, "movement at the estimated deadline");
+        }
+        check(next.arr - first.arr - DT, "S33");
+        eprintln!("VANISH_HOLD line=K1 reverse={reverse} deadline_pairs=2 lost=0 moved=0 duplicates=0 successor=S33");
+    }
+}

@@ -680,6 +680,6 @@ pub fn u_line_board(b: &Batch, d: f64, x: f64, f: f64) {
         b.kit.sign("uline display", &Arc::new(map), 0.92);
     }
     b.own_sign(DISPLAY);
-    b.face(DISPLAY, d - 0.085, x, y, 1.5, 0.39, 0., WHITE, 0.);
-    b.face(DISPLAY, d + 0.085, x, y, 1.5, 0.39, js::PI, WHITE, 0.);
+    b.face(DISPLAY, d - (0.085 + b.print_gap(d)), x, y, 1.5, 0.39, 0., WHITE, 0.);
+    b.face(DISPLAY, d + (0.085 + b.print_gap(d)), x, y, 1.5, 0.39, js::PI, WHITE, 0.);
 }

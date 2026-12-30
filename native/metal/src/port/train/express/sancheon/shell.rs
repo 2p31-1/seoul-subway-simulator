@@ -358,7 +358,7 @@ pub(super) fn optics(m: &CoachMesh, near: bool, srt: bool) {
     }
 }
 
-pub(super) fn distant_fittings(m: &CoachMesh, far: bool, srt: bool) {
+pub(super) fn distant_fittings(m: &CoachMesh, wire: Option<f64>, srt: bool) {
     chin(m);
     fittings(m, false);
     optics(m, false, srt);
@@ -380,27 +380,27 @@ pub(super) fn distant_fittings(m: &CoachMesh, far: bool, srt: bool) {
         m.box_(STEEL, FRAME, [s * 0.156, HINGE - 0.025, PANTO - 0.42], [0.058, 0.090, 0.132]);
     }
     m.box_(STEEL, FRAME, [0., HINGE - 0.066, PANTO - 0.42], [0.91, 0.055, 0.108]);
-    if !far {
-        return;
-    }
+    let Some(wire) = wire else { return };
     // 원경의 한 장짜리 동력차에는 정지 자세를 구워 넣어 그리기 횟수를 유지한다.
     let base = [0., HINGE, PANTO - 0.42];
     let knee = [0., HINGE + KNEE, base[2] + js::sqrt(LOW_ARM * LOW_ARM - KNEE * KNEE)];
     let climb = HEAD - knee[1];
     let z = knee[2] - js::sqrt(HIGH_ARM * HIGH_ARM - climb * climb);
+    let head = wire - 0.10;
+    let [_, knee, _] = crate::train::collector::raised([base, knee, [0., HEAD, z]], head);
     let rod = |a, b, r| m.rod(STEEL, FRAME, a, b, r, 5., r, false);
     rod(base, knee, 0.045);
-    for (cy, cz, w, r) in [(HINGE, base[2], 0.20, 0.045), (knee[1], knee[2], 0.09, 0.04), (HEAD, z, 0.32, 0.017)] {
+    for (cy, cz, w, r) in [(HINGE, base[2], 0.20, 0.045), (knee[1], knee[2], 0.09, 0.04), (head, z, 0.32, 0.017)] {
         rod([-w, cy, cz], [w, cy, cz], r);
     }
     for s in SIDES {
-        rod([s * 0.05, knee[1], knee[2]], [s * 0.25, HEAD, z], 0.022);
+        rod([s * 0.05, knee[1], knee[2]], [s * 0.25, head, z], 0.022);
         let cz = z + s * 0.19;
-        m.box_(STEEL, rgb(0x2e2d2c), [0., HEAD + 0.082, cz], [1.04, 0.036, 0.036]);
-        rod([s * 0.30, HEAD + 0.012, z - 0.19], [s * 0.30, HEAD + 0.012, z + 0.19], 0.013);
+        m.box_(STEEL, rgb(0x2e2d2c), [0., head + 0.082, cz], [1.04, 0.036, 0.036]);
+        rod([s * 0.30, head + 0.012, z - 0.19], [s * 0.30, head + 0.012, z + 0.19], 0.013);
         for x in SIDES {
-            rod([x * 0.30, HEAD + 0.012, cz], [x * 0.30, HEAD + 0.08, cz], 0.012);
-            let q = |w, h| [x * w, HEAD + h, cz];
+            rod([x * 0.30, head + 0.012, cz], [x * 0.30, head + 0.08, cz], 0.012);
+            let q = |w, h| [x * w, head + h, cz];
             m.tube(
                 STEEL,
                 GREY,

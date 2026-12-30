@@ -50,10 +50,6 @@ pub struct Notice {
 const AT_STOP: f64 = 30.;
 /// 시각표의 시각 뒤로 문을 닫고 떠나기까지(s). `intercity_position`의 가장 긴 정차와 같다.
 const DWELL: f64 = 15.;
-fn row(path: &Path) -> Option<&'static Row> {
-    let called = |r: &&Row| path.calls.iter().any(|c| !c.pass && r.stops.iter().any(|s| s.1 == c.time));
-    ROWS.iter().filter(|r| r.number == path.number && r.days.0 & path.days.0 != 0).find(called)
-}
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Band {
     /// 노란 '이번역 : ', 초록 '용산'과 '용 산 행'(사진 R0, C15).
@@ -87,7 +83,7 @@ fn bound(row: &'static Row) -> Option<&'static str> {
 impl Notice {
     /// `at`은 노선에서의 자리(m), `speed`는 m/s다.
     pub fn new(path: &Path, clock: IntercityClock, at: f64, speed: f64) -> Self {
-        let Some(row) = row(path) else { return Self::default() };
+        let Some(row) = path.row() else { return Self::default() };
         // 자정을 넘겨 달리는 열차는 전날의 시각표를 따른다.
         let late = path.calls.first().is_some_and(|c| clock.time < c.time - 80.);
         let time = clock.time + if late { 86400. } else { 0. };
@@ -295,13 +291,14 @@ fn screen(notice: &Notice) -> Material {
         ..Material::standard()
     }
 }
-/// 달리는 열차가 없는 개발용 그림에 운행 중의 화면을 띄운다.
+/// 달리는 열차가 없는 개발용 그림에 운행 중의 화면과 문 옆 표시기를 띄운다.
 pub fn preview(kit: &Surfaces, number: &str, time: f64, kmh: i32) {
     let Some(row) = ROWS.iter().find(|r| r.number == number) else { return };
     let i = row.stops.iter().position(|s| time <= s.1).unwrap_or(row.stops.len() - 1);
     let stops = [i.checked_sub(1).map(|k| row.stops[k]), Some(row.stops[i]), row.stops.get(i + 1).copied()];
     let notice = Notice { number: row.number, line: row.line, stops, standing: kmh == 0, arriving: row.stops[i].1 - time <= 120., kmh, minute: (time / 60.) as i32, page: 0, band: Band::of(row), bound: bound(row) };
     kit.set("express guide screen", screen(&notice));
+    crate::train::express::signs::preview(kit, row);
 }
 
 // ---------------------------------------------------------------- 표지의 그림
@@ -601,7 +598,7 @@ mod tests {
     fn suwon_bound() -> (&'static Row, Path) {
         let row = ROWS.iter().find(|r| r.type_ == "KTX-산천" && r.stops.len() >= 3 && r.stops[0].1 > 3600.).unwrap();
         let calls = row.stops.iter().enumerate().map(|(i, s)| Call { at: 20_000. * i as f64, time: s.1, pass: false }).collect();
-        let path = Path { number: row.number, kind: IntercityKind::Sancheon, days: row.days, calls, forward: 1., via_gm: false, stop_gm: false, beside: false };
+        let path = Path { number: row.number, kind: IntercityKind::Sancheon, days: row.days, calls, forward: 1., via_gm: false, stop_gm: false, beside: false, berth: None };
         (row, path)
     }
     #[test]

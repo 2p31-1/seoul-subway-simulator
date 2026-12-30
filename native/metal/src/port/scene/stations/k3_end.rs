@@ -45,9 +45,10 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper, room: &Room) {
     {
         phones.iter().for_each(|&u| s.phone(u));
     }
-    // Photograph booths: 40052, 39504, 36570, 35078.
+    // Photograph booths: 40052, 39504, 36570, 35078. 도곡, 대청, 일원은 개찰구 안쪽의 벽이 계단이라 개찰구 곁에
+    // 둔다. 자리는 추정이다.
     if matches!(id, "344" | "345" | "347" | "348")
-        && let Some(s) = walls.slot(Right, -8.5, 1.7)
+        && let Some(s) = walls.slot(Left, -1.65, 1.66)
     {
         s.photo_booth(0xe9ebec, "#2f7fc0");
     }

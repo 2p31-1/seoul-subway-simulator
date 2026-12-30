@@ -116,6 +116,16 @@ const KORAIL: Wall = Wall {
     plates: &[], cabinet: None,
     rail: None, extinguisher: Some([0.45, 0.48]), call: [-0.49, 1.19], intercom: None, bicycle: None,
 };
+/// The four groups of slots at the foot of the crew door on car 1.
+/// Proportions from 371006, a first-batch 3710xx cab car like 371012.
+/// https://2427junction.com/61a-1gg13.jpg
+const GYEONGGANG: Wall = Wall {
+    vents: &[
+        [0.8, 0.18, 0.094, 0.17], [0.92, 0.18, 0.094, 0.17],
+        [1.04, 0.18, 0.094, 0.17], [1.16, 0.18, 0.094, 0.17],
+    ],
+    ..KORAIL
+};
 /// Seen on 351955, which is of the same design as 312014. The later sets of the
 /// 312000 series, 312025 among them, come from another builder.
 const MODERN: Wall = Wall {
@@ -268,7 +278,8 @@ pub fn wall(f: &TrainSpec) -> Option<Wall> {
         "K1" if f.number == "311047" => SECOND,
         "K1" if f.number == "312025" => WOOJIN,
         "K1" if f.number == "312014" => MODERN,
-        "K1" | "Kd" | "Kh" => KORAIL,
+        "Kh" => GYEONGGANG,
+        "K1" | "Kd" => KORAIL,
         "Ke" => NEW_AIRPORT,
         "KeX" => AIRPORT,
         "Ko" => GTX,
@@ -294,6 +305,8 @@ fn around(m: &CoachMesh, c: f64, s: Surface, outer: UV, x: UV, y: UV, top: f64) 
 
 pub fn cab_wall(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     let Some(wall) = wall(f) else { return };
+    // Only the 3710xx end is documented. Keep the old wall on 3719xx.
+    let wall = if f.code == "Kh" && m.reversed { KORAIL } else { wall };
     let b = f.floor;
     let z = g.cab_back;
     let w = g.half - 0.112;
@@ -339,11 +352,17 @@ pub fn cab_wall(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
         Pane::Dark => m.round(RUBBER, rgb(0x14181a), &glass, door, b + height, pane_width, pane_height, 0.03, 3.),
         Pane::Brown => m.round(LINING, rgb(0x5b4c40), &glass, door, b + height, pane_width, pane_height, 0.03, 3.),
     }
-    // The handle is on the side nearer the middle of the car.
-    let grip = door - k * (wall.width / 2. - 0.07);
+    // Looking towards cab 1 from the saloon, the lever runs from the right
+    // stile towards the left. The other face and the far cab were not seen.
+    // References above include 371006 and 391016 from the corresponding batches.
+    let gyeonggang = f.code == "Kh" && f.number == "371012" && !m.reversed;
+    let inward = gyeonggang
+        || (!m.reversed && matches!((f.code.as_str(), f.number.as_str()), ("Kc", "321017") | ("Kf", "361004") | ("Ki", "391017")));
     for (d, out) in [(-0.012, 0.045), (inside + 0.006, -0.045)] {
+        let direction = if inward && out > 0. { -k } else { k };
+        let grip = door - direction * (wall.width / 2. - 0.07);
         m.box_(RAIL, STEEL, [grip, b + 0.99, z + d + out * 0.2], [0.05, 0.15, 0.012]);
-        m.rod(RAIL, STEEL, [grip, b + 1., z + d + out], [grip + k * 0.11, b + 1., z + d + out], 0.009, 8., 0.009, true);
+        m.rod(RAIL, STEEL, [grip, b + 1., z + d + out], [grip + direction * 0.11, b + 1., z + d + out], 0.009, 8., 0.009, true);
         m.rod(RAIL, STEEL, [grip, b + 1., z + d], [grip, b + 1., z + d + out], 0.009, 8., 0.009, true);
     }
     m.sheet(RAIL, STEEL, &at(0.002), -w, b, left, b + 0.05, None);
@@ -361,17 +380,79 @@ pub fn cab_wall(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     if let Some([x, width, height]) = wall.cabinet {
         m.box_(LINING, wall.paint, [k * x, b + height / 2., z + CABINET / 2.], [width, height, CABINET]);
     }
-    for &[x, y, width, height] in wall.hatches {
+    // A single lock halfway up the lower panel. Only the 321017 and
+    // 361004 ends were seen. https://blog.naver.com/sedongjae33/223887070555
+    // https://blog.naver.com/sedongjae33/223540128991
+    let single_lock = match (f.code.as_str(), f.number.as_str(), m.reversed) {
+        ("Kc", "321017", false) => Some(-1.),
+        ("Kf", "361004", false) => Some(1.),
+        _ => None,
+    };
+    // 391016 and 391911 show both ends of the second batch.
+    // https://blog.naver.com/plmokmijn456/223083662702
+    let seohae = f.code == "Ki" && f.number == "391017";
+    for (i, &[x, y, width, height]) in wall.hatches.iter().enumerate() {
         let x = k * x;
         m.ring(RAIL, SEAM, &flat_at(front + 0.002), x, b + y, width, height, 0.008, 0.005);
+        // On 371006 the tall hatch has two left catches about one fifth
+        // of its height from either end. The hatch beside the extinguisher
+        // has a single right catch. Keep the split upper doors as drawn.
+        let catch = |side: f64, level: f64| {
+            let lock = x + k * side * (width / 2. - 0.045);
+            let y = b + level;
+            m.rod(RUBBER, rgb(0x22272a), [lock, y, front + 0.001], [lock, y, front + 0.006], 0.016, 10., 0.016, true);
+        };
+        if gyeonggang && i == 0 {
+            for v in SIDES {
+                catch(-1., y + v * 0.30 * height);
+            }
+            continue;
+        }
+        if gyeonggang && i == 2 {
+            catch(1., y);
+            continue;
+        }
+        if let Some(side) = single_lock.filter(|_| i == 0) {
+            catch(side, y);
+            continue;
+        }
+        // Two leaves with a recessed pull alongside the centre seam.
+        // Offsets of fasteners and pull are estimates from the photographs.
+        let fittings = if seohae && i == 0 {
+            Some((0.045, 0.095))
+        } else if f.code == "Kh" && !m.reversed && i == 1 {
+            Some((0.07, 0.07))
+        } else {
+            None
+        };
+        let latch = if let Some((lock, pull)) = fittings {
+            let half = height / 2. - 0.005;
+            m.sheet(RAIL, SEAM, &flat_at(front + 0.002), x - 0.003, b + y - half, x + 0.003, b + y + half, None);
+            m.round(RUBBER, rgb(0x22272a), &flat_at(front + 0.003), x + k * pull, b + y, 0.044, 0.1, 0.006, 2.);
+            lock
+        } else {
+            width / 2. - 0.04
+        };
         for v in SIDES {
-            let lock = [x + k * (width / 2. - 0.04), b + y + v * (height / 2. - 0.06)];
+            let lock = [x + k * latch, b + y + v * (height / 2. - 0.06)];
             m.rod(RAIL, STEEL, [lock[0], lock[1], front + 0.001], [lock[0], lock[1], front + 0.006], 0.012, 10., 0.012, true);
         }
     }
     for &[x, y, width, height] in wall.vents {
         // The leaf of the door lies a little behind the wall.
-        let face = if y < 1.9 && (x - wall.door).abs() < wall.width / 2. { z - 0.008 } else { z };
+        let in_door = y < 1.9 && (x - wall.door).abs() < wall.width / 2.;
+        let face = if in_door { z - 0.008 } else { z };
+        // Four groups of eight slots. The bottom of the 361004 picture
+        // cuts them off, so the row count there follows 361001.
+        if in_door && y < 0.29 && (single_lock.is_some() || seohae) {
+            for dx in [-0.18, -0.06, 0.06, 0.18] {
+                for row in 0..8 {
+                    let centre = b + y + (row as f64 - 3.5) * height / 8.;
+                    m.box_(RUBBER, rgb(0x4a4f51), [k * (x + dx), centre, face], [0.078, 0.011, 0.014]);
+                }
+            }
+            continue;
+        }
         let n = js::round(height / 0.03);
         for i in js::range(0., n) {
             m.box_(RUBBER, rgb(0x4a4f51), [k * x, b + y + ((i + 0.5) / n - 0.5) * height, face], [width, 0.011, 0.014]);
@@ -570,6 +651,120 @@ mod tests {
                 for b in &parts[i + 1..] {
                     let apart = (0..2).any(|k| (a[k] - b[k]).abs() >= (a[k + 2] + b[k + 2]) / 2. - 1e-9);
                     assert!(apart, "{code}: {a:?} and {b:?}");
+                }
+            }
+        }
+    }
+    fn wall_probe(f: &TrainSpec, reversed: bool) -> impl Fn(f64, f64, f64) -> bool + '_ {
+        partition_probe(f, reversed, true)
+    }
+    fn partition_probe(f: &TrainSpec, reversed: bool, detailed: bool) -> impl Fn(f64, f64, f64) -> bool + '_ {
+        let g = car_space(f, true);
+        let m = CoachMesh::new(detailed, false, reversed);
+        cab_wall(&m, f, &g);
+        let body = m.take().body;
+        move |x: f64, y: f64, z: f64| body.vertices.iter().any(|v| {
+            let [a, b, c] = v.position.map(f64::from);
+            (a - x).abs() < 0.001 && (b - f.floor - y).abs() < 0.001 && (c - g.cab_back - z).abs() < 0.001
+        })
+    }
+    #[test]
+    fn the_lever_points_left_only_from_the_documented_saloons() {
+        for (code, number, right, left) in
+            [("Kc", "321017", 1.23, 0.83), ("Kf", "361004", 1.23, 0.83), ("Kh", "371012", 1.19, 0.77), ("Ki", "391017", 1.19, 0.77)]
+        {
+            let mut f = get_train_spec(code, None);
+            assert_eq!(f.number, number);
+            let w = wall(&f).unwrap();
+            assert!(right + 0.025 < w.door + w.width / 2.);
+            assert!(1.065 < w.window[0] - w.window[2] / 2. - 0.015);
+            for reversed in [false, true] {
+                for detailed in [false, true] {
+                    let has = partition_probe(&f, reversed, detailed);
+                    for (x, sign, saloon, cab) in [(right, -1., !reversed, false), (left, 1., reversed, true)] {
+                        let tip = x + sign * 0.11;
+                        assert_eq!(has(x, 1., 0.033), saloon, "{code} pivot");
+                        assert_eq!(has(tip, 1., 0.033), saloon, "{code} tip");
+                        assert_eq!(has(x, 1., -0.079), cab, "{code} cab pivot");
+                        assert_eq!(has(tip, 1., -0.079), cab, "{code} cab tip");
+                    }
+                }
+            }
+            // A different unit of the same fleet does not inherit this fitting.
+            f.number = "000000".into();
+            let has = wall_probe(&f, false);
+            assert!(has(left, 1., 0.033) && !has(right, 1., 0.033));
+        }
+    }
+    #[test]
+    fn the_tall_and_lower_hatches_follow_cab_one_of_gyeonggang_only() {
+        for (code, number) in [("Kh", None), ("Kd", None), ("K1", Some("5111"))] {
+            let f = get_train_spec(code, number);
+            for reversed in [false, true] {
+                let observed = code == "Kh" && !reversed;
+                let has = wall_probe(&f, reversed);
+                for (x, y) in [(-1.165, 0.358), (-1.165, 1.042), (0.195, 0.46)] {
+                    assert_eq!(has(x, y, 0.006), observed, "{code} at {x}, {y}");
+                }
+                for (x, y) in [(-0.65, 0.19), (-0.65, 1.21), (0.2, 0.2), (0.2, 0.72)] {
+                    assert_eq!(has(x, y, 0.006), !observed, "{code} at {x}, {y}");
+                }
+            }
+        }
+    }
+    #[test]
+    fn gyeonggang_cab_one_has_a_split_hatch_and_four_banks_of_slots() {
+        let f = get_train_spec("Kh", None);
+        assert_eq!(f.number, "371012");
+        let w = wall(&f).unwrap();
+        assert_eq!(w.vents.len(), 4);
+        let mut edge = w.door - w.width / 2.;
+        for &[x, y, width, height] in w.vents {
+            assert!(x - width / 2. > edge);
+            edge = x + width / 2.;
+            assert!(y - height / 2. > 0.05 && y + height / 2. < 0.29);
+        }
+        assert!(edge < w.door + w.width / 2.);
+        for reversed in [false, true] {
+            let present = wall_probe(&f, reversed);
+            let [x, y, _, h] = w.hatches[1];
+            assert_eq!(present(x - 0.003, y - h / 2. + 0.005, 0.002), !reversed);
+            assert_eq!(present(x + 0.07 + 0.022, y + 0.044, 0.003), !reversed);
+            for &[x, y, width, height] in w.vents {
+                for row in 0..6 {
+                    let base = y + (row as f64 - 2.5) * height / 6. - 0.0055;
+                    assert_eq!(present(x - width / 2., base, -0.001), !reversed);
+                }
+            }
+        }
+        for (code, number) in [("Kd", None), ("K1", Some("5111"))] {
+            let old = wall(&get_train_spec(code, number)).unwrap();
+            assert_eq!(old.vents, KORAIL.vents);
+            assert_eq!(old.hatches, KORAIL.hatches);
+        }
+    }
+    #[test]
+    fn the_inspection_locks_and_slots_follow_the_documented_cab_ends() {
+        for (code, side) in [("Kc", -1.), ("Kf", 1.), ("Ki", 0.)] {
+            let f = get_train_spec(code, None);
+            let wall = wall(&f).unwrap();
+            let [x, y, w, h] = wall.hatches[0];
+            for reversed in [false, true] {
+                let present = wall_probe(&f, reversed);
+                let both = code == "Ki";
+                if both {
+                    assert!(present(x - 0.003, y - h / 2. + 0.005, 0.002));
+                    assert!(present(x + 0.095 + 0.022, y + 0.044, 0.003));
+                    assert!(present(x + 0.045, y + h / 2. - 0.06, 0.006));
+                } else {
+                    assert_eq!(present(x + side * (w / 2. - 0.045), y, 0.006), !reversed);
+                    assert_eq!(present(x + w / 2. - 0.04, y + h / 2. - 0.06, 0.006), reversed);
+                }
+                for dx in [-0.18, -0.06, 0.06, 0.18] {
+                    for row in 0..8 {
+                        let base = 0.185 + (row as f64 - 3.5) * 0.17 / 8. - 0.0055;
+                        assert_eq!(present(wall.door + dx - 0.039, base, -0.001), both || !reversed, "{code} {dx} {row}");
+                    }
                 }
             }
         }

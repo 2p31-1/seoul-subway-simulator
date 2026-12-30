@@ -1,4 +1,5 @@
 use super::*;
+use crate::geom::Vector3;
 use crate::material::Surfaces;
 use crate::scene::open_bank::{RIB_TOP, ribbed_at};
 use crate::scene::pieces::pieces as drawn;
@@ -8,6 +9,7 @@ use crate::scene::wayside::cross_section;
 use crate::seoul::city;
 use crate::seoul::network::{Database, departure};
 use crate::seoul::trunk::Home;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 fn courses(data: &Arc<Database>, line: &str) -> [Arc<Course>; 2] {
@@ -154,13 +156,17 @@ fn only_low_land_on_a_bridge_goes_without() {
     assert_eq!(row(&[-0.7_f64, 0.2_f64, 0.9_f64, 0.7_f64]), [false; 4]);
 }
 /// On the lines: no wall stands on a bridge over low land although one was asked for there, and
-/// the walls go on over an underpass and on the land before and behind.
+/// the walls go on over an underpass and on the land before and behind. The decks of Incheon Line 2
+/// begin where the land lies 0.8 m below the rails, which is where the walls end, so that there is
+/// none to leave out. All lines together must have some.
 #[test]
 fn no_low_wall_stands_on_a_bridge() {
     if WEB_LOOK {
         return;
     }
     let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+    let mut wrong: Vec<String> = vec![];
+    let mut left_out = 0_usize;
     for line in ["Kb", "Kc", "Kd"] {
         for c in courses(&data, line) {
             let (mut gone, mut beside) = (0_usize, 0_usize);
@@ -172,22 +178,149 @@ fn no_low_wall_stands_on_a_bridge() {
                     }
                     if on_bridge(&c, i) {
                         gone += 1;
-                        assert!(rise(&c, d) <= LAND, "{line} {:+} {d:.0}: land over the rails", c.dir);
-                        assert!(!stands(&c, d, 0, side), "{line} {:+} {side} {d:.0}: a wall on a bridge", c.dir);
+                        if rise(&c, d) > LAND {
+                            wrong.push(format!("{line} {:+} {side:+} {d:.0}: land over the rails", c.dir));
+                        }
+                        if stands(&c, d, 0, side) {
+                            wrong.push(format!("{line} {:+} {side:+} {d:.0}: a wall on a bridge", c.dir));
+                        }
                     } else if bridge(&c, i).is_none() {
                         beside += 1;
-                        assert!(held(&c, i, 0, side), "{line} {:+} {side} {d:.0}: no wall on land", c.dir);
+                        if !held(&c, i, 0, side) {
+                            wrong.push(format!("{line} {:+} {side:+} {d:.0}: no wall on land", c.dir));
+                        }
                     }
                 }
             }
             println!("{line} {:+}: {gone} pieces on bridges left out, {beside} asked for on land", c.dir);
-            assert!(gone > 0 && beside > 0, "{line} {:+} {gone} {beside}", c.dir);
+            left_out += gone;
+            if beside == 0 {
+                wrong.push(format!("{line} {:+} both 0: no wall is asked for on land", c.dir));
+            }
         }
+    }
+    tally(&wrong);
+    assert!(wrong.is_empty(), "{} {:#?}", wrong.len(), &wrong[..wrong.len().min(40)]);
+    assert!(left_out > 0, "no line has a wall to leave out on a bridge");
+}
+/// Prints how often each kind of fault was found on each course. The names begin with the line and
+/// the direction.
+fn tally(wrong: &[String]) {
+    let mut kinds: BTreeMap<String, (usize, &str)> = BTreeMap::new();
+    for one in wrong {
+        let (place, kind) = one.split_once(": ").unwrap_or((one.as_str(), ""));
+        let course = place.split(' ').take(2).collect::<Vec<_>>().join(" ");
+        kinds.entry(format!("{course}: {kind}")).or_insert((0, place)).0 += 1;
+    }
+    for (kind, (count, first)) in &kinds {
+        println!("{count} x {kind}, first at {first}");
+    }
+}
+
+/// 강을 건너는 다리의 상판에는 제 난간이 있다. 여기의 벽은 그 위에 없고, 동호대교의 남쪽에서는 상판의 끝에서 바로 시작한다.
+#[test]
+fn walls_begin_where_the_deck_of_a_metro_bridge_ends() {
+    if WEB_LOOK {
+        return;
+    }
+    let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+    for line in ["K2", "K3", "K4", "K7"] {
+        for c in data.trunk(line).into_iter().chain(courses(&data, line)) {
+            let decks: Vec<_> = crate::scene::bridges::spans(&c).iter().filter(|s| metro_deck(&c, s.mid)).copied().collect();
+            assert!(!decks.is_empty(), "{line} {:+}: no bridge", c.dir);
+            for deck in decks {
+                for side in [-1.0_f64, 1.0_f64] {
+                    for (u, v) in pieces(&c, deck.a - 12.0_f64, deck.b + 12.0_f64, 0, side) {
+                        assert!(v <= deck.a + 1e-6_f64 || u >= deck.b - 1e-6_f64, "{line} {:+} {side:+}: {u:.1} to {v:.1}", c.dir);
+                    }
+                    for d in js::through(deck.a + 0.5_f64, deck.b - 0.5_f64, PIECE) {
+                        assert!(!stands(&c, d, 0, side) && !before_fence(&c, d, side, &|d| outer_axis(&c, d, side)), "{line} {:+} {side:+} {d:.1}", c.dir);
+                    }
+                }
+            }
+        }
+    }
+    let [c, _] = data.trunk("K3");
+    let end = crate::scene::bridges::spans(&c)[0].b;
+    for side in [-1.0_f64, 1.0_f64] {
+        let first = pieces(&c, end - 12.0_f64, end + 12.0_f64, 0, side).first().copied();
+        assert!(first.is_some_and(|(u, _)| js::abs(u - end) < 1e-6_f64), "{side:+}: {first:?}, the deck ends at {end:.1}");
+    }
+}
+
+/// Concrete at most this far above and below a point hides it. The deck of a viaduct is 0.38 m thick.
+const COVER: f64 = 0.5;
+/// How far the nearest of the triangles lie straight above and straight below `p`.
+fn plumb(solid: &[[Vector3; 3]], p: Vector3) -> [f64; 2] {
+    let mut near = [f64::INFINITY; 2];
+    for [a, b, c] in solid {
+        let (bx, bz, cx, cz) = (b.x - a.x, b.z - a.z, c.x - a.x, c.z - a.z);
+        let area: f64 = bx * cz - cx * bz;
+        // An upright one has no height of its own at `p`.
+        if js::abs(area) < 1e-6_f64 {
+            continue;
+        }
+        let (px, pz) = (p.x - a.x, p.z - a.z);
+        let (u, v): (f64, f64) = ((px * cz - cx * pz) / area, (bx * pz - px * bz) / area);
+        if u < -1e-9_f64 || v < -1e-9_f64 || u + v > 1.0_f64 + 1e-9_f64 {
+            continue;
+        }
+        let up: f64 = a.y + u * (b.y - a.y) + v * (c.y - a.y) - p.y;
+        let side = usize::from(up < 0.0_f64);
+        near[side] = js::min(near[side], js::abs(up));
+    }
+    near
+}
+/// Whether a box with these corners lies inside of a swept slab and cannot be seen: right above and
+/// right below every corner, the upper ones too, is concrete. The blocks that throw the shadow of
+/// a deck reach a centimetre out of its ends, so the corners are taken 2 % nearer to the middle.
+fn buried(solid: &[[Vector3; 3]], corners: &[Vector3]) -> bool {
+    let n = corners.len() as f64;
+    let mean = |of: fn(&Vector3) -> f64| corners.iter().map(of).sum::<f64>() / n;
+    let (x, y, z): (f64, f64, f64) = (mean(|p| p.x), mean(|p| p.y), mean(|p| p.z));
+    !corners.is_empty()
+        && corners.iter().all(|p| {
+            let mut q = *p;
+            q.x = x + (p.x - x) * 0.98_f64;
+            q.y = y + (p.y - y) * 0.98_f64;
+            q.z = z + (p.z - z) * 0.98_f64;
+            plumb(solid, q).iter().all(|far| *far < COVER)
+        })
+}
+/// The block in a deck is hidden. A wall or a coping made of boxes is not, on the deck, through it,
+/// beside it or on the ground, nor is a block that comes out of its top.
+#[test]
+fn only_what_lies_inside_a_deck_is_buried() {
+    let look = |[x, y]: [f64; 2], [w, h, l]: [f64; 3]| {
+        let b = crate::scene::storefronts::testing::batch();
+        let deck = [[-2.74_f64, -1.56_f64], [-2.74_f64, -1.18_f64], [2.74_f64, -1.18_f64], [2.74_f64, -1.56_f64], [-2.74_f64, -1.56_f64]];
+        b.sweep(Mat::CEMENT, 490.0_f64, 510.0_f64, &deck.map(|[x, y]| [x, y, 1.0_f64]), 0xffffff_u32, 2.0_f64, 2.5_f64);
+        b.box_(Mat::CEMENT, 500.0_f64, x, y, w, h, l, 0xffffff_u32);
+        let model = b.finish();
+        let all = drawn(&model);
+        let solid: Vec<[Vector3; 3]> = all.iter().filter(|p| p.origin.is_none()).flat_map(|p| p.triangles()).collect();
+        let block = all.iter().find(|p| p.origin.is_some()).expect("a box");
+        assert!(!solid.is_empty());
+        buried(&solid, &block.points)
+    };
+    assert!(look([0.0_f64, -1.37_f64], [5.28_f64, 0.3_f64, 6.02_f64]), "the block of a deck");
+    for (name, at, size) in [
+        ("a wall on the ground", [OFF, -0.4_f64], [0.19_f64, 2.4_f64, 4.0_f64]),
+        ("the lowest wall", [OFF, -1.2_f64], [0.19_f64, 0.8_f64, 4.0_f64]),
+        ("a wall through the deck", [2.6_f64, -1.2_f64], [0.19_f64, 0.8_f64, 4.0_f64]),
+        ("a wall on the deck", [2.6_f64, -0.9_f64], [0.19_f64, 0.5_f64, 4.0_f64]),
+        ("a coping", [OFF, 0.45_f64], [0.23_f64, 0.78_f64, 4.0_f64]),
+        ("a block beside the deck", [2.9_f64, -1.37_f64], [0.19_f64, 0.3_f64, 6.02_f64]),
+        ("a block out of the top", [0.0_f64, -1.3_f64], [5.28_f64, 0.3_f64, 6.02_f64]),
+    ] {
+        assert!(!look(at, size), "{name} is seen");
     }
 }
 
 /// In the sections where a wall begins or ends: its coping lies on the ground all along, the end is
-/// closed, no wire fence runs behind it, and a fence that begins there is turned in to it.
+/// closed, no wire fence runs behind it, and a fence that begins there is turned in to it. Blocks
+/// buried in a deck are no wall. Nothing as high as a wall may count as buried, and no coping that
+/// is drawn may lie so.
 #[test]
 fn walls_end_closed_and_the_fence_ends_at_them() {
     const SECTION: f64 = 60.0;
@@ -199,13 +332,13 @@ fn walls_end_closed_and_the_fence_ends_at_them() {
     let mut wrong: Vec<String> = vec![];
     // Fences beside the walls looked at, and fences closed against one.
     let (mut fences, mut closed) = (0_usize, 0_usize);
+    // Blocks inside a deck beside those walls.
+    let mut inside = 0_usize;
     for line in ["K1S", "K1D", "Kc", "Kd", "K3"] {
         for c in courses(&data, line) {
-            let mut ends_seen = 0_usize;
+            let (mut ends_seen, mut built) = (0_usize, 0_usize);
+            let begun = std::time::Instant::now();
             for a in js::through(0.0_f64, c.length - SECTION, SECTION) {
-                if ends_seen >= 4 {
-                    break;
-                }
                 let home = Home::of(&c, a, a + SECTION, common);
                 let ([u, v], host) = (home.span(a, a + SECTION), &home.course);
                 for side in [-1.0_f64, 1.0_f64] {
@@ -224,11 +357,15 @@ fn walls_end_closed_and_the_fence_ends_at_them() {
                         continue;
                     }
                     ends_seen += ends.len();
+                    built += 1;
                     let model = track_section(&c, &kit, a, a + SECTION).model;
                     let name = |d: f64| format!("{line} {:+} {side:+} {d:.1}", c.dir);
-                    let all: Vec<(Mat, bool, Vec<[f64; 3]>)> = drawn(&model)
+                    let parts: Vec<_> = drawn(&model).into_iter().filter(|p| [Mat::CEMENT, Mat::COLUMN, Mat::STEEL].contains(&p.draw.material)).collect();
+                    // What is swept of concrete.
+                    let solid: Vec<[Vector3; 3]> =
+                        parts.iter().filter(|p| p.draw.material != Mat::STEEL && p.origin.is_none()).flat_map(|p| p.triangles()).collect();
+                    let all: Vec<(Mat, bool, Vec<[f64; 3]>)> = parts
                         .iter()
-                        .filter(|p| [Mat::CEMENT, Mat::COLUMN, Mat::STEEL].contains(&p.draw.material))
                         .map(|p| {
                             let local = p.points.iter().map(|q| {
                                 let (d, x) = cross_section(host, q.x, q.z, (u + v) / 2.0_f64);
@@ -252,12 +389,30 @@ fn walls_end_closed_and_the_fence_ends_at_them() {
                             wrong.push(format!("{}: the coping does not lie on the ground", name(d)));
                         }
                     }
+                    // The copings themselves are in the open, or a wall of boxes in their place could pass for buried.
+                    let covered = all.iter().zip(&parts).filter(|(p, _)| concrete(p) && !p.1).flat_map(|(p, part)| p.2.iter().zip(&part.points)).find(|(q, at)| {
+                        let mut over = **at;
+                        over.y += 0.01_f64;
+                        on_line(q) && js::abs(q[2] - crest(q[0])) < 0.03_f64 && plumb(&solid, over)[0] < COVER && own(q[0])
+                    });
+                    if let Some((q, _)) = covered {
+                        wrong.push(format!("{}: concrete lies over the coping", name(q[0])));
+                    }
                     // Boxes as long as a piece would climb in steps.
-                    for p in all.iter().filter(concrete).filter(|p| p.1 && p.2.iter().any(|q| on_line(&q))) {
+                    for (p, part) in all.iter().zip(&parts).filter(|(p, _)| concrete(p) && p.1 && p.2.iter().any(|q| on_line(&q))) {
                         let first = p.2.iter().map(|q| q[0]).fold(f64::INFINITY, js::min);
                         let last = p.2.iter().map(|q| q[0]).fold(f64::NEG_INFINITY, js::max);
                         if last - first > 2.0_f64 && own((first + last) / 2.0_f64) {
-                            wrong.push(format!("{}: a wall of boxes", name(first)));
+                            if !buried(&solid, &part.points) {
+                                wrong.push(format!("{}: a wall of boxes", name(first)));
+                                continue;
+                            }
+                            inside += 1;
+                            // Walls hold land that lies higher than 0.8 m below the rails.
+                            let top = p.2.iter().map(|q| q[2]).fold(f64::NEG_INFINITY, js::max);
+                            if top > -0.8_f64 {
+                                wrong.push(format!("{}: a box as high as a wall counts as buried", name(first)));
+                            }
                         }
                     }
                     for &(end, way) in &ends {
@@ -297,10 +452,11 @@ fn walls_end_closed_and_the_fence_ends_at_them() {
                     }
                 }
             }
-            println!("{line} {:+}: {ends_seen} ends", c.dir);
+            println!("{line} {:+}: {ends_seen} ends, {built} sides built in {:.0} s", c.dir, begun.elapsed().as_secs_f64());
         }
     }
-    println!("{fences} fences begin at a wall, {closed} are closed");
+    println!("{fences} fences begin at a wall, {closed} are closed, {inside} blocks lie in a deck");
+    tally(&wrong);
     assert!(fences > 0 && closed > 0, "{fences} {closed}");
     assert!(wrong.is_empty(), "{} {:#?}", wrong.len(), &wrong[..wrong.len().min(40)]);
 }

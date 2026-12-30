@@ -4,7 +4,9 @@
 use super::drive_state::DriveState;
 use crate::course::Course;
 use crate::js;
+use crate::lines::Dir;
 use serde::{Deserialize, Deserializer};
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -100,6 +102,22 @@ pub static ROWS: LazyLock<Vec<Row>> = LazyLock::new(|| {
     let read = |text: &'static str| -> Vec<Row> { serde_json::from_str(text).expect("intercity timetable") };
     [read(include_str!("../data/intercity-data.json")), read(include_str!("../data/cheongchun-data.json"))].concat()
 });
+/// 수도권에서 떠나는 열차의 종착역. `intercity-data.json`은 수도권 둘레의 역만 담아 끝을 모른다. 2026년 8월의 시각표
+/// (고속열차 08-03, 일반열차 08-06)에서 번호와 차종, 수도권의 시각이 같은 열차의 것을 옮겼다(scripts/seoul/intercity-ends.py).
+/// 11월에도 같은 역까지 간다는 것은 추정이다. 161, 1173, 4045는 맞는 열차가 없다.
+static ENDS: LazyLock<HashMap<u32, &'static str>> = LazyLock::new(|| {
+    let read: HashMap<&'static str, Vec<u32>> = serde_json::from_str(include_str!("../data/intercity-ends.json")).expect("intercity termini");
+    read.into_iter().flat_map(|(name, numbers)| numbers.into_iter().map(move |n| (n, name))).collect()
+});
+impl Row {
+    /// 이 열차가 끝나는 역.
+    pub fn terminus(&self) -> Option<&'static str> {
+        // 서울로 오는 열차와 ITX-청춘은 마지막 역까지 자료에 있다.
+        const LAST: [&str; 7] = ["서울역", "용산", "행신", "청량리", "수서", "판교", "춘천"];
+        let last = self.stops.last()?.0;
+        if LAST.contains(&last) { Some(last) } else { ENDS.get(&self.number.parse().ok()?).copied() }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Call {
@@ -121,6 +139,15 @@ pub struct Path {
     /// Calls at platform 3 or 6 of Cheongnyangni, beside the mains (cheongnyangni_yard.rs). The Jungang
     /// trains from Seoul Station are coupled to one for Gangneung.
     pub beside: bool,
+    /// 용산에서 서는 저상 승강장의 선로 번호(`berths`). 1호선에서만 있다.
+    pub berth: Option<u8>,
+}
+impl Path {
+    /// 시각표에서 이 열차의 줄.
+    pub fn row(&self) -> Option<&'static Row> {
+        let called = |r: &&Row| self.calls.iter().any(|c| !c.pass && r.stops.iter().any(|s| s.1 == c.time));
+        ROWS.iter().filter(|r| r.number == self.number && r.days.0 & self.days.0 != 0).find(called)
+    }
 }
 
 const DAY_SECONDS: f64 = 86400.;
@@ -163,6 +190,15 @@ const OFFSETS: [(&str, f64); 9] = [
     ("천안", 93283.),
     ("광명", 18933.),
 ];
+/// 안양에서 일반열차는 전철 승강장이 아니라 그 북쪽의 낮은 섬 둘(2번과 3번, OSM 624436706, 624436707)에 선다.
+/// 전철 승강장의 안쪽 면은 울타리로 막혀 있었고(27950), 호차 번호판과 안내판은 낮은 섬에 있다(29740, 31694, 31695).
+/// 앱의 정차점(전철 승강장의 가운데)에서 두 섬의 가운데까지는 217 m와 219 m다. 지도의 정차 마디에서 재면 110 m가 더 나온다.
+/// 섬의 가운데에 선다는 것은 추정이다.
+const ANYANG_LOW: f64 = 218.;
+/// 수원에서 KTX(388 m)는 전철의 정차점이 아니라 그 남쪽에 선다. 지도의 낮은 섬(OSM 624413020, 624413022)은 정차점의 북쪽
+/// 137 m에서 남쪽 286 m와 260 m까지라, 편성이 두 섬 안에 다 드는 가운데는 57~66 m뿐이다. 그 사이의 어디인지는 추정이다.
+/// 짧은 열차는 정차점에 서도 섬 안이고, 실제로 어디에 서는지 몰라 그대로 둔다.
+const SUWON_KTX: f64 = 62.;
 pub fn supported(key: &str) -> bool {
     key.starts_with("K1") || matches!(key, "Kc" | "Kf" | "KfG" | "Kh" | "KoS")
 }
@@ -227,6 +263,9 @@ impl<'a> Positions<'a> {
                     at.set(station, origin + offset * c.dir);
                 }
             }
+            if let Some(metro) = at.get("안양") {
+                at.set("안양", metro - ANYANG_LOW * c.dir);
+            }
             if let Some(center) = gwangmyeong {
                 at.set("광명", center);
             }
@@ -284,6 +323,18 @@ fn add_passes(key: &str, row: &Row, positions: &Positions, calls: &mut Vec<Call>
     calls.sort_by(|a, b| a.time.total_cmp(&b.time));
 }
 
+/// 수원에 서는 KTX는 대전까지 경부 본선을 달려 천안을 지난다. 시각표에는 그 시각이 없어, 수원 남쪽에서도 보이도록
+/// 어림해 넣는다. 수원, 천안, 대전에 모두 서는 ITX-새마을 1021과 1102는 수원과 대전 사이
+/// 시간의 41.0%와 41.4%를 수원과 천안 사이에 쓴다. KTX도 그 비율로 달린다는 것은 추정이다.
+fn pass_cheonan(row: &Row, positions: &Positions, calls: &mut Vec<Call>) {
+    const SHARE: f64 = 0.41;
+    let time = |name: &str| row.stops.iter().find(|s| s.0 == name).map(|s| s.1);
+    let (Some(suwon), Some(daejeon), None) = (time("수원"), time("대전"), time("천안")) else { return };
+    let Some(at) = positions.get("천안") else { return };
+    let pass = Call { at, time: suwon + (daejeon - suwon) * SHARE, pass: true };
+    if daejeon > suwon { calls.push(pass) } else { calls.insert(0, pass) }
+}
+
 /// `gwangmyeong` is the centre of the KTX platforms there, on the K1G only.
 pub fn intercity_paths(c: &Course, rows: &[Row], gwangmyeong: Option<f64>) -> Vec<Path> {
     paths(c, rows, gwangmyeong, true)
@@ -326,6 +377,8 @@ fn paths(c: &Course, rows: &[Row], gwangmyeong: Option<f64>, through: bool) -> V
                 continue;
             }
             if let Some(at) = positions.get(name) {
+                let long = one && name == "수원" && kind == IntercityKind::Ktx;
+                let at = if long { at + SUWON_KTX * c.dir } else { at };
                 calls.push(Call { at, time, pass: false });
             }
         }
@@ -353,6 +406,9 @@ fn paths(c: &Course, rows: &[Row], gwangmyeong: Option<f64>, through: bool) -> V
             } else {
                 calls.insert(0, pass);
             }
+        }
+        if one && !via_gm && row.type_.starts_with("KTX") {
+            pass_cheonan(row, &positions, &mut calls);
         }
         if through {
             add_passes(key, row, &positions, &mut calls);
@@ -383,9 +439,32 @@ fn paths(c: &Course, rows: &[Row], gwangmyeong: Option<f64>, through: bool) -> V
             rest(&mut calls, stops, end);
         }
         let beside = kind == IntercityKind::Eum && (row.line == "강릉선" || has("서울역"));
-        paths.push(Path { number: row.number, kind, days, calls, forward, via_gm, stop_gm, beside });
+        paths.push(Path { number: row.number, kind, days, calls, forward, via_gm, stop_gm, beside, berth: None });
+    }
+    if one && let Some(yongsan) = positions.get("용산") {
+        berths(&mut paths, yongsan, c.dir);
     }
     paths
+}
+/// 용산에 서는 열차의 선로를 정한다. 선로의 번호와 자리는 지도의 것이지만, 어느 열차가 어디에 서는지는 추정이다. 9·10번 섬에만
+/// 온 편성이 드는 하행 KTX는 9번, 나머지 하행은 시각 차례로 8·7번, 상행은 12·13번이다. 시각이 같은 두 번호는 이어 달리는
+/// 열차이므로 같은 선로에 선다.
+fn berths(paths: &mut [Path], yongsan: f64, dir: Dir) {
+    let time = |p: &Path| p.calls.iter().find(|q| !q.pass && q.at == yongsan).map(|q| q.time);
+    let down = |p: &Path| p.forward * dir > 0.;
+    let long = |p: &Path| down(p) && p.kind == IntercityKind::Ktx;
+    for (way, roads) in [(true, [8, 7]), (false, [12, 13])] {
+        let turns = |p: &Path| down(p) == way && !long(p);
+        let mut times: Vec<f64> = paths.iter().filter(|p| turns(p)).filter_map(time).collect();
+        times.sort_by(f64::total_cmp);
+        times.dedup();
+        for p in paths.iter_mut().filter(|p| turns(p)) {
+            p.berth = time(p).and_then(|t| times.iter().position(|q| *q == t)).map(|i| roads[i % 2]);
+        }
+    }
+    for p in paths.iter_mut().filter(|p| long(p)) {
+        p.berth = time(p).map(|_| 9);
+    }
 }
 
 /// Trains that begin or end at Cheongnyangni, Chuncheon or Pangyo stand at the platform for a
@@ -489,6 +568,98 @@ pub(crate) mod tests {
     use crate::seoul::service::Service;
     use std::sync::Arc;
 
+    /// 문 옆 표시기에 적을 종착역. 모르는 것은 지어내지 않는다.
+    #[test]
+    fn every_train_knows_where_it_ends() {
+        let unknown: Vec<&str> = ROWS.iter().filter(|r| r.terminus().is_none()).map(|r| r.number).collect();
+        assert_eq!(unknown.len(), 3, "{unknown:?}");
+        assert!(["161", "1173", "4045"].iter().all(|n| unknown.contains(n)), "{unknown:?}");
+        let end = |number: &str| ROWS.iter().find(|r| r.number == number).unwrap().terminus();
+        for (number, name) in [
+            ("31", "부산"), ("79", "부산"), ("429", "광주송정"), ("869", "강릉"), ("703", "부전"), ("719", "안동"),
+            ("810", "서울역"), ("158", "행신"), ("2001", "춘천"),
+        ] {
+            assert_eq!(end(number), Some(name), "{number}");
+        }
+        for row in ROWS.iter().filter(|r| r.number.ends_with(['0', '2', '4', '6', '8'])) {
+            assert_eq!(row.terminus(), row.stops.last().map(|s| s.0), "{}", row.number);
+        }
+        // 표의 번호는 모두 지금 시각표에서 수도권을 떠나는 열차다.
+        for number in ENDS.keys() {
+            assert!(number % 2 == 1 && ROWS.iter().any(|r| r.number == number.to_string()), "{number}");
+        }
+    }
+
+    /// 용산에 서는 열차는 어느 방향에서 보아도 같은 선로에 서고, 시각이 같은 두 번호는 한 선로에 선다.
+    #[test]
+    fn every_train_that_calls_at_yongsan_has_a_berth() {
+        let data = crate::seoul::network::Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for key in ["K1", "K1S"] {
+            for c in data.trunk(key) {
+                let yongsan = c.stations.iter().find(|s| s.stop.name == "용산").unwrap().d;
+                let paths = intercity_paths(&c, &ROWS, None);
+                let mut seen: HashMap<(bool, bool, u64), u8> = HashMap::new();
+                let mut count = HashMap::new();
+                for p in &paths {
+                    let call = p.calls.iter().find(|q| !q.pass && q.at == yongsan);
+                    assert_eq!(call.is_some(), p.berth.is_some(), "{}", p.number);
+                    let (Some(call), Some(berth)) = (call, p.berth) else { continue };
+                    let down = p.forward * c.dir > 0.;
+                    let long = down && p.kind == IntercityKind::Ktx;
+                    assert!(if long { berth == 9 } else if down { [7, 8].contains(&berth) } else { [12, 13].contains(&berth) }, "{} {berth}", p.number);
+                    assert_eq!(*seen.entry((down, long, call.time.to_bits())).or_insert(berth), berth, "{}", p.number);
+                    *count.entry(berth).or_insert(0) += 1;
+                }
+                println!("{key} {:+} 용산: {count:?}", c.dir);
+                assert_eq!(count.values().sum::<i32>(), 173);
+                assert_eq!(paths.iter().find(|p| p.number == "429").unwrap().berth, Some(7));
+            }
+        }
+    }
+
+    #[test]
+    fn itx_maeum_calls_and_passes_across_midnight() {
+        use crate::seoul::network::{Database, departure};
+
+        let data = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1., -1.] {
+            let start = if dir > 0. { 0 } else { data.route("K1S").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "K1S", start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+            let paths = intercity_paths(&c, &ROWS, None);
+            let maeum: Vec<_> = paths.iter().filter(|p| p.kind == IntercityKind::Maeum).collect();
+            assert_eq!(maeum.len(), 3);
+            for (number, way, count, suwon) in [("1007", 1., 5, 33720.), ("1014", -1., 6, 69780.), ("1506", -1., 5, 86430.)] {
+                let p = maeum.iter().find(|p| p.number == number).unwrap();
+                assert_eq!(p.forward, dir * way);
+                assert_eq!(p.days, Days(0xfe));
+                assert!(!p.via_gm && !p.stop_gm);
+                // Jochiwon is a neighbouring time reference outside the playable line.
+                assert_eq!(p.calls.len(), count);
+                assert!(p.calls.iter().all(|q| !q.pass && q.at != at("병점")));
+                assert!(p.calls.iter().any(|q| q.at == at("수원") && q.time == suwon));
+                if number == "1506" {
+                    assert!(p.calls.iter().any(|q| q.at == at("영등포") && q.time == 87750.));
+                    assert!(p.calls.iter().any(|q| q.at == at("용산") && q.time == 88260.));
+                }
+                // Byeongjeom lies between two published stops. Its passage is interpolated.
+                let side = |call: &Call| (call.at - at("병점")) * p.forward;
+                let pair = p.calls.windows(2).find(|q| side(&q[0]) < 0. && side(&q[1]) > 0.).unwrap();
+                for day in [0., 1.] {
+                    let clock = |t| clock_of(Some(Some(day)), t);
+                    let position = |t| position_on_day(&p.calls, p.forward, p.days, clock(t));
+                    assert_eq!(position(suwon), Some(at("수원")));
+                    assert_eq!(standing(&p.calls, p.days, clock(suwon)), Some([15., 15.]));
+                    let mid = (pair[0].time + pair[1].time) / 2.;
+                    assert!(standing(&p.calls, p.days, clock(mid)).is_none());
+                    assert!((position(mid + 1.).unwrap() - position(mid - 1.).unwrap()) * p.forward > 0.);
+                    assert!(position(p.calls.last().unwrap().time + 81.).is_none());
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_train_that_begins_at_cheongnyangni_stands_there_first() {
         let call = |at, time| Call { at, time, pass: false };
@@ -566,4 +737,36 @@ pub(crate) mod tests {
         Journey { service, line: course.line.clone(), start: 0, dir: course.dir, stop_indices: None, train: None }
     }
 
+    /// 수원에 서는 KTX는 수원에서 사라지지 않고 천안까지 경부 본선을 달린다. 광명을 지나는 KTX는 그 남쪽에 없다.
+    #[test]
+    fn the_ktx_that_calls_at_suwon_goes_on_to_cheonan() {
+        let data = crate::seoul::network::Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for c in data.trunk("K1S") {
+            let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).unwrap().d;
+            let (suwon, cheonan) = (at("P155"), at("P169"));
+            let anyang = c.stations.iter().find(|s| s.stop.name == "안양").unwrap().d;
+            let fast = |p: &&Path| matches!(p.kind, IntercityKind::Ktx | IntercityKind::Sancheon);
+            let paths = intercity_paths(&c, &ROWS, None);
+            let mut count = 0;
+            for path in paths.iter().filter(fast).filter(|p| !p.via_gm) {
+                // 수원에서는 긴 편성이 정차점의 남쪽에 선다.
+                let own = |d: f64| path.calls.iter().find(|q| (q.at - d).abs() < SUWON_KTX + 1.).unwrap_or_else(|| panic!("{}", path.number));
+                let (stop, pass) = (own(suwon), own(cheonan));
+                assert!(!stop.pass && pass.pass);
+                let down = path.forward * c.dir > 0.;
+                assert_eq!(down, pass.time > stop.time);
+                // 앞뒤로 줄곧 한쪽으로 달리고, 수원과 천안 사이의 평균은 재래선의 빠르기다.
+                let speed = (cheonan - suwon).abs() / (pass.time - stop.time).abs() * 3.6;
+                assert!((90. ..150.).contains(&speed), "{} {speed:.0} km/h", path.number);
+                let (from, to) = (stop.time.min(pass.time), stop.time.max(pass.time));
+                let places: Vec<_> = js::upto(from, to, 10.).map(|t| intercity_position(&path.calls, path.forward, t).unwrap()).collect();
+                assert!(places.windows(2).all(|q| (q[1] - q[0]) * path.forward >= 0.), "{}", path.number);
+                count += 1;
+            }
+            assert_eq!(count, 17);
+            for path in paths.iter().filter(|p| p.via_gm) {
+                assert!(path.calls.iter().all(|q| (q.at - anyang) * c.dir < 0.), "{}", path.number);
+            }
+        }
+    }
 }

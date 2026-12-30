@@ -3,13 +3,14 @@
 use super::ballast::ballast;
 use super::incheon2_track::slab_line;
 use super::geometry::*;
+use super::goldline_tunnel::goldline_open_slab;
 use super::stations::mainline_islands::beside_low_island;
 use super::stations::neighbour::{Neighbour, neighbour_roads};
 use super::way::{gap_at, side_roads};
 use crate::course::Course;
 use crate::geom::*;
 use crate::js;
-use crate::material::WEB_LOOK;
+use crate::material::{Mat, WEB_LOOK};
 
 /// 이보다 멀면 사이에 승강장이 있을 수 있다(양쪽 한계 1.6 m와 섬식 승강장의 너비).
 const WIDEST: f64 = 6.;
@@ -89,7 +90,10 @@ pub(super) fn lay(b: &Batch, a: f64, z: f64, others: &[Neighbour], [i, j]: [usiz
     };
     let stretch = |d: f64| half(d) / own;
     let form = Sweep { shift: Some(&centre), stretch: Some(&stretch), height: Some(&rise), ..Sweep::default() };
-    b.sweep_with(ballast(&b.kit), a, z, &[P(-own, top), P(own, top)], 0xb9b2a4, 1.48, 2., form);
+    // 양촌은 두 선로 사이도 콘크리트 바닥이다(사진 45541, 45544).
+    let open_slab = goldline_open_slab(c, (a + z) / 2.);
+    let (key, tone) = if open_slab { (Mat::CEMENT, 0x9d9b99) } else { (ballast(&b.kit), 0xb9b2a4) };
+    b.sweep_with(key, a, z, &[P(-own, top), P(own, top)], tone, 1.48, 2., form);
 }
 /// 지상역의 선로가 자갈 위에 놓이는가. 공항철도는 영종 사진 6800·6802·6710, 안산선은 신길온천
 /// 사진 3007에서 보았고 같은 노선의 다른 역은 추정이다. 콘크리트 슬래브에 레일을 붙인 노선은 아니다.

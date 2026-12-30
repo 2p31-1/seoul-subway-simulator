@@ -6,7 +6,7 @@ use super::mapped_roads::mapped_axes;
 use super::other_lines::{CLEAR, along, dug};
 use super::way::{far_siding_at, gap_at, proportions, siding_at};
 use crate::seoul::map::l1::{calling_road, open_roads, yard_links};
-use crate::seoul::map::leads;
+use crate::seoul::map::{leads, terminal_yards};
 use crate::course::Course;
 use crate::js;
 use crate::seoul::seongsu::{seongsu_cell, yard_cell};
@@ -60,6 +60,10 @@ type Floor = dyn Fn(f64, f64, f64, f64, f64) -> f64 + Send + Sync;
 /// 평평하게 이어지므로(사진 19802), 선형을 아는 끝(500 m)까지 맞춘다. 짧으면 그 선로가 언덕을 오른다.
 pub fn past_ends(c: &Course, usual: f64) -> [f64; 2] {
     let end = |s: Option<&crate::course::Platform>| {
+        // 광교 너머에서는 두 본선이 배경의 구내 선로로 넘어가기 앞까지다.
+        if let Some(reach) = s.and_then(|s| terminal_yards::reach(c, s)) {
+            return js::min(usual, reach);
+        }
         if c.line.code == "Kh" && s.is_some_and(|s| s.stop.code == "K420") { 490. } else { usual }
     };
     [-end(c.stations.first()), c.length + end(c.stations.last())]
@@ -245,6 +249,33 @@ impl Clearance {
             samples.into_iter().any(|p| js::abs((p.x - px) * dx + (p.z - pz) * dz) < 1.8 && js::abs((p.z - pz) * dx - (p.x - px) * dz) < NEAR)
         };
         [-BEYOND, 0., length / 2., length, length + BEYOND].into_iter().all(on)
+    }
+    /// 배경 선로 한 칸이 달리는 선로들에서 옆으로 `least`보다 떨어져 있고, 승강장이 서는 자리에도 걸리지 않는가. 승강장의 잣대는
+    /// `floor`에 너비 5 m를 준 것과 같다.
+    pub fn apart(&self, [x, z, u, v]: [f64; 4], least: f64) -> bool {
+        // 표본은 3 m마다 있다.
+        const BESIDE: f64 = 1.8;
+        const REACH: f64 = 7.;
+        let length = js::hypot(&[u - x, v - z]);
+        let (dx, dz) = ((u - x) / length, (v - z) / length);
+        let bins = |a: f64, b: f64| js::floor((js::min(a, b) - REACH) / SIZE) as i64..=js::floor((js::max(a, b) + REACH) / SIZE) as i64;
+        let near = bins(x, u).flat_map(|a| bins(z, v).map(move |b| cell(a as f64, b as f64))).filter_map(|k| self.bins.get(&k)).flatten();
+        !near.into_iter().any(|p| {
+            let (t, q) = ((p.x - x) * dx + (p.z - z) * dz, js::abs((p.z - z) * dx - (p.x - x) * dz));
+            t > -BESIDE && t < length + BESIDE && q < if p.track { least } else { 2.5 + p.r }
+        })
+    }
+    /// 너비가 `wide`인 이 칸이 달리는 선로의 여유에 걸리는가. 잣대는 `floor`와 같고, 승강장이 서는 자리만 세지 않는다.
+    pub fn by_track(&self, [x, z, u, v]: [f64; 4], wide: f64) -> bool {
+        const REACH: f64 = 7.;
+        let length = js::hypot(&[u - x, v - z]);
+        let (dx, dz, cx, cz) = ((u - x) / length, (v - z) / length, (x + u) / 2., (z + v) / 2.);
+        let bins = |a: f64, b: f64| js::floor((js::min(a, b) - REACH) / SIZE) as i64..=js::floor((js::max(a, b) + REACH) / SIZE) as i64;
+        let mut near = bins(x, u).flat_map(|a| bins(z, v).map(move |b| cell(a as f64, b as f64))).filter_map(|k| self.bins.get(&k)).flatten();
+        near.any(|p| {
+            let (t, q) = ((p.x - cx) * dx + (p.z - cz) * dz, (p.z - cz) * dx - (p.x - cx) * dz);
+            p.track && js::abs(t) <= length / 2. + p.r && js::abs(q) <= wide / 2. + p.r
+        })
     }
     pub fn floor(&self, x: f64, z: f64, w: f64, l: f64, rotation: f64) -> f64 {
         #[cfg(test)]

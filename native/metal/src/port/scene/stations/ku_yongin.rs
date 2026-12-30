@@ -133,7 +133,7 @@ pub fn leaf(k: &Batch, at: [f64; 5], i: usize, count: usize, o: f64, own: bool) 
     let left = o * s * k.layout_sign(d) < 0.;
     let number = if own { count - i } else { i + 1 };
     let last = number == count;
-    let q = x + s * 0.021;
+    let q = x + s * (0.021 + k.print_gap(d));
     let wide = span - 0.24;
     k.box_(Mat::PAINT, d, x, f + 0.36, 0.034, 0.18, wide, 0xe9c51f);
     k.face(print(k, "Yongin gap plate", 768., 168., 0.95, gap_plate), d, q, f + 0.36, wide, 0.18, s * HALF, WHITE, 0.);
@@ -183,7 +183,7 @@ pub fn pane(b: &Batch, id: &str, d: f64, l: f64, x: f64, s: f64, f: f64, doors: 
             }
             rect(p, "#9ad877", 18., 184., 124., 54.);
         });
-        b.face(key, dark, x + s * 0.064, f + 1.94, 0.22, 0.35, s * HALF, WHITE, 0.);
+        b.face(key, dark, x + s * (0.064 + b.print_gap(dark)), f + 1.94, 0.22, 0.35, s * HALF, WHITE, 0.);
         b.box_(Mat::BASE, pale, x, f + 1.13, 0.118, 2.262, l / 2., 0xe6e8e6);
         // The outline of the service door and its black lock.
         let (w, t) = (l / 2. - 0.16, x + s * 0.06);
@@ -200,14 +200,14 @@ pub fn pane(b: &Batch, id: &str, d: f64, l: f64, x: f64, s: f64, f: f64, doors: 
     let wide = l - 0.33;
     b.box_(Mat::PAINT, d, x, f + low, 0.031, 0.1, wide, 0xb23238);
     if wide > 0.6 {
-        b.face(print(b, "Yongin emergency band", 1280., 100., 0.95, band), d, x + s * 0.019, f + low, wide, 0.1, s * HALF, WHITE, 0.);
+        b.face(print(b, "Yongin emergency band", 1280., 100., 0.95, band), d, x + s * (0.019 + b.print_gap(d)), f + low, wide, 0.1, s * HALF, WHITE, 0.);
     }
     if place == 2. || place == 3. {
         // The handles meet in the middle of the pair.
         let e = if place == 2. { -way } else { way };
         b.box_(Mat::STEEL, d + e * (l / 2. - 0.055), x + s * 0.06, f + 1.12, 0.012, 0.3, 0.06, 0xc9cdce);
         b.box_(Mat::RUBBER, d + e * (l / 2. - 0.055), x + s * 0.068, f + 1.12, 0.006, 0.2, 0.03, 0x2a2e31);
-        b.face(print(b, "Yongin emergency notice", 240., 250., 0.95, escape), d + e * (l / 2. - 0.34), x + s * 0.02, f + 1.6, 0.3, 0.32, s * HALF, WHITE, 0.);
+        b.face(print(b, "Yongin emergency notice", 240., 250., 0.95, escape), d + e * (l / 2. - 0.34), x + s * (0.02 + b.print_gap(d)), f + 1.6, 0.3, 0.32, s * HALF, WHITE, 0.);
     }
     // Giheung 10964 to 10967 and 50310, Kangnam Univ. 6880 and 6881, Everland 46633.
     if place >= 4. && matches!(id, "Y110" | "Y111" | "Y124") && l > 1.2 {
@@ -215,7 +215,7 @@ pub fn pane(b: &Batch, id: &str, d: f64, l: f64, x: f64, s: f64, f: f64, doors: 
         let name = if right { "Yongin move right" } else { "Yongin move left" };
         let tall = (l - 0.3) * 280. / 1280.;
         b.box_(Mat::PAINT, d, x, f + 2.17 - tall / 2., 0.031, tall, l - 0.3, 0xe2662a);
-        b.face(print(b, name, 1280., 280., 0.95, |p| forward(p, right)), d, x + s * 0.019, f + 2.17 - tall / 2., l - 0.3, tall, s * HALF, WHITE, 0.);
+        b.face(print(b, name, 1280., 280., 0.95, |p| forward(p, right)), d, x + s * (0.019 + b.print_gap(d)), f + 2.17 - tall / 2., l - 0.3, tall, s * HALF, WHITE, 0.);
     }
 }
 
@@ -319,7 +319,7 @@ fn hydrant(p: &Pen) {
 #[allow(clippy::too_many_arguments)]
 pub fn fittings(b: &Batch, st: &Platform, [c, v]: [f64; 2], x: f64, wall: f64, s: f64, f: f64, [a, z]: [f64; 2]) {
     let id = &*st.stop.code;
-    let (q, yaw) = (x - s * 0.186, -s * HALF);
+    let (q, yaw) = (x - s * (0.186 + b.print_gap(c)), -s * HALF);
     b.box_(Mat::STEEL, c - 0.37, x, f + 0.86, 0.36, 1.72, 0.68, 0xa8abaa);
     b.face(print(b, "Yongin hydrant", 330., 860., 0.85, hydrant), c - 0.37, q, f + 0.86, 0.66, 1.7, yaw, WHITE, 0.);
     b.box_(Mat::RED, c - 0.37 - 0.17, q - s * 0.02, f + 1.09, 0.05, 0.075, 0.075, 0xd83a35);
@@ -338,7 +338,7 @@ pub fn fittings(b: &Batch, st: &Platform, [c, v]: [f64; 2], x: f64, wall: f64, s
             }
             let q = wall - s * 0.7;
             b.box_(Mat::PAINT, d, q, f + 1.9, 0.05, 0.5, 3., 0x3b3d3f);
-            b.face(map, d, q - s * 0.029, f + 1.9, 2.98, 0.466, yaw, WHITE, 0.);
+            b.face(map, d, q - s * (0.029 + b.print_gap(d)), f + 1.9, 2.98, 0.466, yaw, WHITE, 0.);
             for k in [-1.2, 1.2] {
                 b.rod(Mat::STEEL, b.coord(d + k, q, f + 1.9), b.coord(d + k, wall - s * 0.05, f + 1.9), 0.018, 0x8b8d8b, 0.);
             }
@@ -412,7 +412,7 @@ pub fn island(b: &Batch, st: &Platform, labels: &Signs, mid: f64, f: f64) {
     b.pole(Mat::PAINT, d, mid, f + 1.25, 0.075, 2.5, 0x202224);
     b.box_(Mat::RUBBER, d, mid, f + 2.72, 0.1, 0.62, 3., 0x30333f);
     for t in [-1., 1.] {
-        b.face(labels.name_for(t == st.side), d, mid + t * 0.056, f + 2.72, 2.94, 0.58, t * HALF, WHITE, 0.);
+        b.face(labels.name_for(t == st.side), d, mid + t * (0.056 + b.print_gap(d)), f + 2.72, 2.94, 0.58, t * HALF, WHITE, 0.);
     }
     for h in [1.5, 1.72] {
         b.pole(Mat::PAINT, st.d + dir * 10.4, mid, f + h, 0.078, 0.09, 0xe8c21d);

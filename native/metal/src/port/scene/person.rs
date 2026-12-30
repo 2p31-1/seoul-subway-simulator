@@ -88,7 +88,7 @@ impl Controls {
 }
 
 const RADIUS: f64 = 0.22;
-const HEIGHT: f64 = 1.8;
+pub const HEIGHT: f64 = 1.8;
 pub const EYES: f64 = 1.62;
 /// Climbed without a jump: two stairs, a kerb, but no railing.
 const STRIDE: f64 = 0.6;

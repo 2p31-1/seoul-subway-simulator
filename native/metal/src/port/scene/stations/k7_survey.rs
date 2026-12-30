@@ -59,7 +59,7 @@ fn junggye(room: &mut Room) {
     if let Some(s) = room.slot(Left, -9., 1.7) {
         s.photo_booth(0xd9dcdd, "#c43b40");
     }
-    if let Some(s) = room.slot(Right, -8.5, 1.9) {
+    if let Some(s) = room.hang(Right, -8.5, 1.9) {
         s.notice([1.8, 1.2]);
     }
     for (face, x, s) in [(Left, room.left, 1.), (Right, room.right, -1.)] {
@@ -117,6 +117,7 @@ pub(super) struct Room<'a> {
     right: f64,
     well: [f64; 2],
     bare: &'a dyn Fn(f64, f64, usize) -> bool,
+    hall: &'a Hall,
     posts: &'a [[f64; 4]],
     /// Ends of each wall, and what has a place on it.
     span: [[f64; 2]; 3],
@@ -142,6 +143,7 @@ impl<'a> Room<'a> {
             right,
             well,
             bare: upper.bare,
+            hall: upper.hall,
             posts: upper.posts,
             span: [[a + 0.12, z - 0.3], [a + 0.12, z - 0.3], [p + edge, q - edge]],
             taken: [near, far, vec![]],
@@ -153,15 +155,23 @@ impl<'a> Room<'a> {
         c - half >= lo && c + half <= hi && self.taken[i].iter().all(|&[u, v]| c + half <= u || c - half >= v) && (face == End || (self.bare)(c, half, i))
     }
     /// The free place next to `near`, which counts from the gates, or on the
-    /// end wall from its middle.
+    /// end wall from its middle. 바닥에 서는 물건의 자리라 계단의 구멍을 비킨다.
     pub(super) fn slot(&mut self, face: Face, near: f64, wide: f64) -> Option<Spot<'a>> {
+        self.find(face, near, wide, true)
+    }
+    /// 벽에 거는 얇은 판의 자리. 계단 위의 벽에도 걸린다.
+    pub(super) fn hang(&mut self, face: Face, near: f64, wide: f64) -> Option<Spot<'a>> {
+        self.find(face, near, wide, false)
+    }
+    fn find(&mut self, face: Face, near: f64, wide: f64, stands: bool) -> Option<Spot<'a>> {
         let i = face as usize;
         let half = wide / 2. + 0.04;
         let [lo, hi] = self.span[i];
         let near = near + if face == End { (lo + hi) / 2. } else { self.gate };
         let mut best: Option<f64> = None;
         for c in js::upto(lo + half, hi - half, 0.05) {
-            if best.is_none_or(|o| js::abs(c - near) < js::abs(o - near)) && self.free(face, c, half) {
+            let over = || stands && face != End && self.hall.over_stairs(c, half, i);
+            if best.is_none_or(|o| js::abs(c - near) < js::abs(o - near)) && self.free(face, c, half) && !over() {
                 best = Some(c);
             }
         }

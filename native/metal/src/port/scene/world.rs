@@ -292,7 +292,7 @@ impl RailWorld {
     /// run on any thread, before the first `render`.
     pub fn open(sim: &Simulation, net: &Arc<Network>, mode: Mode, aspect: f64, sink: &mut dyn SceneSink) -> Result<Self, String> {
         let course = sim.course.clone();
-        let (c, map) = (&*course, course.map());
+        let (c, map) = (&*course, crate::seoul::trunk::scenery(&course).course);
         assert!(c.line.code.starts_with('K'), "only the lines of Seoul are ported");
         let kit = Surfaces::open();
         sink.begin(&kit);
@@ -317,7 +317,7 @@ impl RailWorld {
             let timetable = s.spawn(|| free_timetable(&sim.plan, c, net, |f| read(&format!("data/{f}")).ok()));
             let across = s.spawn(|| Across::open(c, net, |f| read(&format!("data/{f}")).ok()));
             // 옆 노선과 갈라지는 노선의 선형은 간격 검사와 땅이 차례로 찾는다. 기다리지 않게 함께 만들기 시작한다.
-            for beside in [&map.track.others, &map.track.fork].into_iter().flatten() {
+            for beside in [&map.track.others, &map.track.fork, &map.track.crossed, &map.track.beneath].into_iter().flatten() {
                 s.spawn(|| stages::time(Step::Track, || beside.courses().len()));
             }
             // 땅을 깎고, 첫 화면의 신호기를 세우며 차례로 기다리던 것. 땅을 묻지 않는 값이라 옆
@@ -343,6 +343,8 @@ impl RailWorld {
         let ((land, data, hills, power), blocks) = (ground?, blocks?);
         land.attach_verges();
         land.attach_to(&course);
+        // 탈선한 열차를 되돌리지 않고 떠났으면, 함께 쓰는 줄기에 그때 쓰러진 울타리가 적혀 있다.
+        flatten(&course, vec![]);
         // 첫 구간들을 짓는 스레드가 모두 이 값을 기다린다. 땅이 붙은 뒤로는 바뀌지 않으므로 열차를 만드는 동안 셈한다.
         let heads = places::korail(&course).then(|| {
             let (course, land) = (course.clone(), land.clone());
@@ -1002,8 +1004,9 @@ impl RailWorld {
         let above = flight.is_some() && self.view.flight.sky || high.is_some();
         let (x, z) = if above { (eye.x, eye.z) } else { (c.frame(d).x, c.frame(d).z) };
         let active = above || near_daylight(c, d);
-        // The land is built on `course.map()`, so the track that exists is told in its distances.
-        let on_map = |d: f64| c.track.lane.as_ref().map_or(d, |lane| lane.reference(d));
+        // The land is built on the course of `scenery`, so the track that exists is told in its distances.
+        let scenery = crate::seoul::trunk::scenery(&course);
+        let on_map = |d: f64| scenery.reference(d);
         let [p, q] = self.stream.extent().map(on_map);
         let extent = [p.min(q), p.max(q)];
         let ground = GroundView { x, z, active, time: sim.elapsed, mode: self.day, extent, distance: on_map(d) };
@@ -1176,6 +1179,8 @@ impl RailWorld {
             disaster.look_out(c, self.view.mode, self.view.turned(), aspect, elapsed, unloading, &self.air);
             self.view.outlook = disaster.outlook;
         }
+        // Already resident stones and newly streamed track share this material.
+        super::ballast::show_grains(&self.kit, prefs.ballast_3d);
         self.advance(sim, prefs, until, sink);
         evening_lights::light(&self.kit, self.lit, self.turn, self.sky, self.day, daylight_left(self.sun), super::weather::rain(prefs));
         if !std::mem::take(&mut self.strolled) {
@@ -1320,7 +1325,7 @@ impl RailWorld {
 
         // After a derailment the other trains stand still.
         if sim.derailment.is_none() {
-            self.others.update(&self.kit, sink, &sim.state(), sim.signals.as_ref(), self.view.eye.position);
+            self.others.update(&self.kit, sink, &sim.state(), sim.signals.as_ref(), self.view.eye.position, prefs.detailed_trains);
         }
         let eye = &self.view.eye;
         let sight = super::passengers::others::Sight { eye: eye.position, fov: eye.fov, now: sim.elapsed, enabled: prefs.passengers && sim.derailment.is_none() };

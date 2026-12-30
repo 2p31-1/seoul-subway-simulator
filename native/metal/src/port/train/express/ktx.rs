@@ -1367,7 +1367,7 @@ pub fn step(s: f64) -> Shapes {
     }
     Shapes::pack(m, empty(), empty())
 }
-/// 차마다 다른 글자: 호차 번호판, 좌석 범위, 행선 표시기.
+/// 차마다 다른 글자: 호차 번호판, 좌석 범위.
 pub fn labels(kind: Kind, number: usize, style: &Style) -> CoachMesh {
     let m = CoachMesh::new(false, false, false);
     let plate = style.number(number);
@@ -1381,7 +1381,16 @@ pub fn labels(kind: Kind, number: usize, style: &Style) -> CoachMesh {
                 label(&m, style.print("seats"), &at, s, z, 2.05, 0.36, 0.18);
             }
         }
-        label(&m, style.print(if number % 2 == 0 { "board" } else { "train" }), &at, s, door - 1.215, 2.43, 0.45, 0.14);
+    }
+    m
+}
+/// 문 옆 표시기의 판. 홀수 호차는 열차 번호, 짝수 호차는 행선을 보인다.
+pub fn boards(kind: Kind, number: usize) -> CoachMesh {
+    let m = CoachMesh::new(false, false, false);
+    let page = super::signs::PAGES[usize::from(number % 2 == 0)];
+    for s in SIDES {
+        let at = |z: f64, y: f64| [s * (width(y) + 0.005), y, z];
+        label(&m, page, &at, s, kind.door() - 1.215, 2.43, 0.45, 0.14);
     }
     m
 }

@@ -277,7 +277,7 @@ mod tests {
             let all = neighbours.hear(&c, &view, &traffic, &[guest], sim.elapsed + 0.05, None);
             assert!(all[2].is_some_and(|p| p.doors == 0.4));
             // So does the train of the other direction, but not one that runs.
-            let pose = CarPose { car: 0, position: [at.x + 4., at.y, at.z], rotation: [0.; 3] };
+            let pose = CarPose { car: 0, wire: c.line.train.wire, position: [at.x + 4., at.y, at.z], rotation: [0.; 3] };
             traffic.other = Shown { cars: vec![pose], updated: true, ..Shown::default() };
             traffic.other.motion.right = 0.3;
             let hear = |n: &mut Neighbours, t: &Traffic, at| n.hear(&c, &view, t, &[], at, None)[0];

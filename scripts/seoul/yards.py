@@ -27,7 +27,9 @@ for w in stream.with_filter(osmium.filter.EntityFilter(osmium.osm.WAY)).with_fil
             mid=(p+q)/2
             cell=math.floor(mid.real/250),math.floor(mid.imag/250)
             if cell not in tiles:continue
-            rows['%d,%d'%cell].append([round(t,1) for t in [p.real,p.imag,q.real,q.imag]])
+            row=[round(t,1) for t in [p.real,p.imag,q.real,q.imag]]
+            # 수서 기지에서는 지도의 두 way가 8 m를 함께 지난다. 두 번 넣으면 레일이 두 벌이고 분기기도 어긋난다.
+            if row not in rows['%d,%d'%cell] and row[2:]+row[:2] not in rows['%d,%d'%cell]:rows['%d,%d'%cell].append(row)
 data=json.dumps(rows,separators=(',',':')).encode()
 Path('native/assets/data/seoul-yards.bin').write_bytes(gzip.compress(data,mtime=0))
 print(len(rows),sum(map(len,rows.values())))

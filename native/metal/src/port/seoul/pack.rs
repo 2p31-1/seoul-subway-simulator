@@ -297,6 +297,21 @@ mod tests {
         assert_eq!((source.keys().count(), cover.keys().count()), (386, 386));
         assert!(source.keys().all(|k| source.tile(k) == cover.tile(k)));
     }
+    /// 구내의 같은 토막이 두 번 들어 있지 않다. 수서 기지에서 두 way가 함께 지나는 8 m가 두 벌이라, 레일과 그 뒤의 분기기가 겹치고
+    /// 앞의 분기기는 갈래가 셋으로 세어져 놓이지 않았다.
+    #[test]
+    fn no_piece_of_the_yards_is_there_twice() {
+        let mut seen = std::collections::HashSet::new();
+        let mut twice = vec![];
+        for row in mapped_yards().values().flatten() {
+            let [x, z, u, v] = row.map(f64::to_bits);
+            if !seen.insert([x, z, u, v].min([u, v, x, z])) {
+                twice.push(*row);
+            }
+        }
+        assert!(seen.len() > 100_000, "{}", seen.len());
+        assert!(twice.is_empty(), "{twice:?}");
+    }
     /// 64 m 표고에는 고층 건물의 지붕이 땅으로 섞여 있다(역삼에서 58 m). towers.py가 고른 역의 땅은 서울교통공사가
     /// 공표한 높이에 가깝고, 둘레에 봉우리가 없다.
     #[test]
