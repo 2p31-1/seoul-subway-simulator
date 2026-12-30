@@ -633,7 +633,14 @@ impl Roads {
             let x = mains[usize::from(!down)];
             return clear(x, mine(x).min(across(x, gap_at(c, d))));
         }
-        siding?;
+        // 탕정(P173, PTTP)은 장항선 본선 두 가닥을 전철과 함께 쓴다.
+        // 아산·배방의 대피선을 연장하지 않는다. 아래의 선로 간격 검사도 그대로 거친다.
+        let tangjeong = code == "P173" && c.line.code == "K1S" && siding.is_none()
+            && !path.via_gm && to_janghang(c, path)
+            && path.calls.windows(2).any(|w| (w[0].at - station.d) * path.forward < 0. && (w[1].at - station.d) * path.forward > 0.);
+        if !tangjeong {
+            siding?;
+        }
         if one {
             // Never continue a southbound train onto the Incheon or Seodongtan spur.
             let number = code.strip_prefix('P').filter(|n| n.len() == 3).and_then(|n| n.parse::<u32>().ok());
@@ -653,7 +660,12 @@ impl Roads {
             }
         }
         // The inner road of the trains back is not always the mirror image of the one out.
-        let (x, far, gap) = (siding_at(c, d), far_siding_at(c, d), gap_at(c, d));
+        let (x, far, gap) = if tangjeong {
+            let gap = gap_at(c, d);
+            (0., gap, gap)
+        } else {
+            (siding_at(c, d), far_siding_at(c, d), gap_at(c, d))
+        };
         let (own, other) = if path.forward > 0. { (x, far) } else { (far, x) };
         (js::min_of([own.abs(), (gap - own).abs(), (own - other).abs()]) >= self.room).then_some(own)
     }
@@ -2233,6 +2245,77 @@ mod tests {
             assert!(looked > 100, "{key} {dir:+}: {looked}");
         }
         assert!(wrong.is_empty(), "{}곳 {:#?}", wrong.len(), &wrong[..wrong.len().min(20)]);
+    }
+
+    /// 장항선 1271·1272는 아산과 온양온천 사이에서 탕정의 두 본선을 지난다.
+    /// 위치를 아는 것과 전철이 이미 쓰는 선로에 간선열차를 표시하는 것은 따로 본다.
+    #[test]
+    fn janghang_uses_the_two_through_roads_at_tangjeong() {
+        use crate::seoul::network::{Database, departure, seoul_express};
+        use std::sync::Arc;
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let route = db.route("K1S");
+        let index = route.stops.iter().position(|st| st.code == "P173").unwrap();
+        assert_eq!(route.sections.as_ref().unwrap()[index], "PTTP");
+        for (dir, limited) in [(1., false), (-1., false), (1., true), (-1., true)] {
+            let c = if limited {
+                seoul_express(&db, dir)
+            } else {
+                let start = if dir > 0. { 0 } else { route.stops.len() - 1 };
+                let (plan, tracks) = departure(&db, "K1S", start, dir, None, None);
+                Arc::new(Course::new(&plan.line, dir, &tracks))
+            };
+            let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).unwrap().d;
+            let mid = at("P173");
+            let a = (at("P172") + mid) / 2.;
+            let b = (at("P174") + mid) / 2.;
+            let (enter, leave) = (a.min(b), a.max(b));
+            let roads = Roads::new(&c);
+            let bare = Roads { room: f64::NEG_INFINITY, ..roads };
+            let paths = intercity_paths(&c, &ROWS, None);
+            let excluded = paths.iter().find(|p| !p.via_gm && !to_janghang(&c, p)).unwrap();
+            assert!(c.nearest(mid).siding.is_none());
+            for (run, way) in [("1271", 1.), ("1272", -1.)] {
+                let path = paths.iter().find(|p| p.number == run).unwrap();
+                assert_eq!(path.forward * dir, way);
+                let row = path.row().unwrap();
+                assert_eq!(row.line, "장항선");
+                assert!(!row.stops.iter().any(|s| s.0 == "탕정"));
+                for name in ["아산", "온양온천"] {
+                    assert!(row.stops.iter().any(|s| s.0 == name));
+                }
+                let (mut samples, mut hidden) = (0, 0);
+                let (mut peak, mut jump) = (0f64, 0f64);
+                let mut trail = Vec::<[f64; 3]>::new();
+                let point = |d| {
+                    let x = ridden(&bare, &c, path, d).unwrap_or_else(|| panic!("{run} {dir:+} {d}"));
+                    let p = c.place(d, x * c.layout_sign(d), bare.level(&c, path, d));
+                    ([p.x, p.y, p.z], p.dx, p.dz)
+                };
+                // 양쪽 이음 너머까지 기존 전체 검사와 같은 2m 보폭, 0.75m 횡방향 한도.
+                for d in js::upto(enter - 8., leave + 8., 2.) {
+                    if c.nearest(d).stop.code == "P173" {
+                        samples += 1;
+                        let x = if path.forward > 0. { 0. } else { gap_at(&c, d) };
+                        assert_eq!(ridden(&bare, &c, path, d), Some(x));
+                        assert!(ridden(&bare, &c, excluded, d).is_none());
+                        if ridden(&roads, &c, path, d).is_none() { hidden += 1 }
+                    }
+                    let (p, dx, dz) = point(d);
+                    if let [.., r, q] = trail[..] {
+                        let off = (p[0] - 2. * q[0] + r[0]) * dz - (p[2] - 2. * q[2] + r[2]) * dx;
+                        let step = ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt();
+                        assert!(off.abs() < 0.75 && step < 3., "{run} {dir:+} {d} {off} {step}");
+                        (peak, jump) = (peak.max(off.abs()), jump.max(step));
+                    }
+                    trail.push(p);
+                }
+                assert!(samples > 0);
+                assert_eq!(hidden, samples, "기존 전철과 같은 선로에 배경 열차를 놓음");
+                println!("TANGJEONG dir={dir:+} express={limited} run={run} samples={samples} hidden={hidden} off={peak:.6} step={jump:.6} enter={enter:.3} xyz={:.4?} leave={leave:.3} xyz={:.4?}",
+                    [point(enter - 1.).0, point(enter + 1.).0], [point(leave - 1.).0, point(leave + 1.).0]);
+            }
+        }
     }
 
     /// 간선열차가 다니는 모든 노선에서, 열차의 처음과 끝 사이에 `Roads::road`가 답하지 않는 틈과 자리가 튀는 곳이 없다. 표마다 답하는
