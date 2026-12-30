@@ -555,6 +555,7 @@ pub(super) mod tests {
                 }
             }
         };
+        let mut faults = vec![];
         // 노선, 토막의 길이, 있어야 할 기둥과 차도를 피한 기둥의 수.
         for (line, long, least, aside) in [("Kj", 40., 200, 20), ("Kp", 40., 100, 10), ("Ke", 40., 25, 3), ("Kd", 20., 6, 1)] {
             let [down, up] = courses(line);
@@ -578,7 +579,8 @@ pub(super) mod tests {
                     let b = Batch::new(c, &kit, "piers");
                     if line == "Kd" { beside(&b, a, z) } else { own(&b, a, z) }
                     let draws = b.finish().draws;
-                    let key = if line == "Kd" { Mat::CEMENT } else { Mat::COLUMN };
+                    // `Batch::add`는 굵은 `COLUMN`을 `SEOUL_PIER`로 바꾸어 담는다.
+                    let key = if line == "Kd" { Mat::CEMENT } else { Mat::SEOUL_PIER };
                     for i in draws.iter().filter(|r| r.material == key).flat_map(|r| &r.instances) {
                         let [w, h, l] = [0, 1, 2].map(|k| js::hypot(&i.columns[k].map(f64::from)));
                         let shaft = if line == "Kd" { js::abs(w - 2.) < 0.01 && js::abs(l - 1.9) < 0.01 } else { js::min(w, l) > 1.4 };
@@ -595,10 +597,16 @@ pub(super) mod tests {
             let moved = one.iter().filter(|p| lone(p, &plain)).count();
             let wrong: Vec<_> = one.iter().filter(|p| lone(p, &other)).chain(other.iter().filter(|p| lone(p, &one))).collect();
             println!("{line}: 기둥 {}와 {}, 차도를 피한 것 {moved}, 어긋난 것 {wrong:.1?}", one.len(), other.len());
-            assert!(one.len() >= least && other.len() >= least && moved >= aside, "{line} {} {} {moved}", one.len(), other.len());
+            if one.len() < least || other.len() < least || moved < aside {
+                faults.push(format!("{line}: 기둥 {}와 {}, 피한 것 {moved}", one.len(), other.len()));
+            }
             // 꾸민 차도의 가장자리에 몇 cm로 걸린 자리는 갈릴 수 있다. 한 기둥이 갈리면 양쪽에서 하나씩 센다.
-            assert!(wrong.len() <= 2 + one.len() / 25, "{line}: {} of {}: {wrong:.1?}", wrong.len(), one.len());
+            if wrong.len() > 2 + one.len() / 25 {
+                faults.push(format!("{line}: {} of {}: {wrong:.1?}", wrong.len(), one.len()));
+            }
         }
+        // 한 노선이 틀려도 나머지를 마저 본다.
+        assert!(faults.is_empty(), "{faults:#?}");
     }
     /// The row of piers between the platforms of Seongsu and its junction stands under the same
     /// four roads as the first row of the junction, and at one place for the trains either way.

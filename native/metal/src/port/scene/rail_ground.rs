@@ -361,8 +361,9 @@ fn decks_of(c: &Course) -> Vec<Deck> {
     let mut result = vec![];
     let plain = |a: f64, z: f64| Deck { a, z, span: None };
     let key = c.line.code.as_str();
-    // 순환선의 상행은 하행의 다리를 거꾸로 본다. 따로 재면 두 끝이 몇 cm 달라 교각의 간격도 달라진다.
-    if let Some(lane) = c.track.lane.as_ref().filter(|_| key == "K2") {
+    // 2호선과 7호선의 상행은 하행의 다리를 거꾸로 본다. 하행은 지도의 점열에, 상행은 다듬은 선형에 두 끝을 내리므로
+    // 따로 재면 0.2 m쯤(추정) 달라 교각의 자리도 달라진다.
+    if let Some(lane) = c.track.lane.as_ref().filter(|_| matches!(key, "K2" | "K7")) {
         let decks = rail_decks(&lane.course);
         return decks.iter().rev().map(|p| Deck { a: lane.reference(p.z), z: lane.reference(p.a), span: p.span }).collect();
     }
