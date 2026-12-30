@@ -105,6 +105,17 @@ pub fn korail_board(line: &Line, stop: &Stop) -> Option<Panel> {
     }
 }
 
+/// Position of the station number for the two arrow directions, left then right.
+/// At Sindorim both left arrows (#7482 Guro and #3628 Yeongdeungpo) have
+/// the number on the left. On the right arrow to Guro (#33892) it follows.
+fn number_sides(route: &str, code: &str) -> [f64; 2] {
+    match (route, code) {
+        ("K1", "140") => [-1., 1.],
+        ("Kd", "K259") => [1., 1.], // Darwol (#2691).
+        _ => [-1., -1.],
+    }
+}
+
 /// The blue board under the canopies. The neighbour behind the train is dimmed.
 /// The yellow bar folds up into a barb at the end the train leaves by. Proportions
 /// follow the photographs of 443, 446, 451, 453 and 455 on Line 4, 485 Doksan and
@@ -132,8 +143,7 @@ pub fn blue_board(line: &Line, stop: &Stop) -> Option<Panel> {
     let stacked = bare || route == "Kd" && full;
     // A rule under the names (240, 33587, 34058, 33591, 33635, 33446 and 3170).
     let ruled = route == "K1" && matches!(&*stop.code, "101" | "109" | "139" | "141" | "P153" | "P155" | "P162" | "P169");
-    // The number follows the name at Sindorim and Darwol (33892, 2691).
-    let after = matches!((route, &*stop.code), ("K1", "140") | ("Kd", "K259"));
+    let [left, right] = number_sides(route, &stop.code);
     let rim = match route {
         "K1" | "Kd" => RIM,
         // Black on the Gyeonggang line (669, 674, 7501).
@@ -188,7 +198,8 @@ pub fn blue_board(line: &Line, stop: &Stop) -> Option<Panel> {
         };
         let away = if long { 210. } else { 168. };
         let (x, width) = if long { (500., 330.) } else { (486., 236.) };
-        badge(&stop.code, if after { x + away } else { x - away }, y - 2., 38., WHITE, true);
+        let offset = if side < 0. { left } else { right };
+        badge(&stop.code, x + away * offset, y - 2., 38., WHITE, true);
         if let Some([upper, lower]) = halves(&stop.name) {
             text(p, upper, 500., 45., 58., 330., WHITE, 700, true);
             text(p, lower, 500., 107., 58., 330., WHITE, 700, true);
@@ -328,6 +339,17 @@ fn square_board(stop: &Stop, dark: bool) -> Panel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sindorim_140_number_follows_the_arrow_side_not_the_neighbour() {
+        let [left, right] = number_sides("K1", "140");
+        assert_eq!([486. + 168. * left, 486. + 168. * right], [318., 654.]);
+        assert!(168. * left + 38. < -118. && 168. * right - 38. > 118.);
+        assert_eq!(number_sides("Kd", "K259"), [1., 1.]);
+        for (route, code) in [("K1", "139"), ("K1", "141"), ("K1", "P140"), ("Kf", "P140")] {
+            assert_eq!(number_sides(route, code), [-1., -1.]);
+        }
+    }
 
     /// A picture is drawn at the proportions of the board that shows it.
     #[test]
