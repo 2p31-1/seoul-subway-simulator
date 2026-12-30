@@ -883,6 +883,49 @@ mod tests {
         }
     }
 
+    /// 큰길에 부딪쳐 끝나는 길의 차는 보이는 동안 없어지지 않고 큰길로 돌아 나가며, 그 길로는 큰길의 차가 돌아 든다.
+    #[test]
+    fn cars_turn_off_where_their_road_ends() {
+        use crate::scene::road_traffic::{VehicleGrid, vehicle_pose};
+        let span = |x: f64, z: f64, dx: f64, dz: f64, length: f64, salt: f64| RoadSpan { x, z, dx, dz, length, a: 0., b: 0., width: 6.5, forward: 1., back: 1., freeway: false, salt, offset: 0., entry: 0., exit: 0. };
+        let mut side = lanes(&span(-900., 0., 1., 0., 900., 5.));
+        side[0].gates = vec![LaneGate { stop: 892., clear: 903., rule: Rule::Signal, axis: 1, junction: Some(1), site: None }];
+        let mut main = lanes(&span(0., -900., 0., 1., 1800., 6.));
+        for (lane, sign) in main.iter_mut().zip([1., -1.]) {
+            lane.gates = vec![LaneGate { stop: 900. - 9. * sign, clear: 900. + 4. * sign, rule: Rule::Signal, axis: 0, junction: Some(1), site: None }];
+        }
+        let road: Vec<Lane> = side.into_iter().chain(main).map(Arc::new).collect();
+        let mut flow = RoadFlow::default();
+        let mut last: HashMap<u64, ([f64; 2], f64)> = HashMap::new();
+        let (mut out, mut back, mut over, mut cars) = (0, 0, 0, 0);
+        for step in 0..6 * CYCLE as usize * 10 {
+            flow.look([-20., 10.], &[]);
+            flow.update(&road, 100. + step as f64 * 0.1, step == 0, &[]);
+            let mut grid = VehicleGrid::default();
+            let mut now = HashMap::new();
+            for v in flow.vehicles() {
+                let (p, _, yaw) = vehicle_pose(&v);
+                now.insert(v.name, ([p.x, p.z], v.lane.salt));
+                cars += 1;
+                over += usize::from(!v.bike && !grid.claim(p, js::sin(yaw), js::cos(yaw), v.kind));
+            }
+            let far = |p: &[f64; 2]| js::hypot(&[p[0] + 20., p[1] - 10.]) > SIGHT - 5.;
+            for (name, (p, salt)) in &last {
+                match now.get(name) {
+                    Some((q, to)) => {
+                        assert!(js::hypot(&[p[0] - q[0], p[1] - q[1]]) < 2.5, "{step}: {p:?} {q:?}");
+                        out += usize::from(*salt == 5. && *to == 6.);
+                        back += usize::from(*salt == 6. && *to == 5.);
+                    }
+                    None => assert!(far(p), "{step}: {p:?}에서 없어짐"),
+                }
+            }
+            assert!(step == 0 || now.iter().all(|(name, (p, _))| last.contains_key(name) || far(p)), "{step}: 새로 생김");
+            last = now;
+        }
+        println!("나간 차 {out}, 들어온 차 {back}, 겹친 차 {over} / {cars}");
+        assert!(out > 10 && back > 5 && over * 200 < cars, "{out} {back} {over} {cars}");
+    }
     #[test]
     fn nobody_waits_between_two_close_junctions() {
         for (salt, second) in (0..7).flat_map(|i| [113., 114., 118.].map(|at| (f64::from(i), at))) {
