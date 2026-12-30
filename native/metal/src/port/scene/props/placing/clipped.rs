@@ -140,10 +140,13 @@ fn clear(c: &Course, b: &Bush) -> bool {
 }
 /// Clear of the masts, which each direction counts from its own start, of bridges
 /// and of every train.
+/// 한 지도에서는 두 방향 모두 기준 선형의 전주를 본다. 전주는 거기서 세우고, 경간 안에 더하는 받침은 선형마다 제 칸의 굽이로
+/// 정하므로 상행이 제 것을 보면 오이도에서 관목이 1 m 다른 자리에 선다.
 pub(super) fn room(c: &Course, d: f64, x: f64, r: f64) -> bool {
-    let mast = |d: f64| from_mast(c, d);
-    mast(d) > r + 0.5
-        && mast(c.length - d) > r + 0.5
+    let (home, at) = c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d)));
+    let mast = |d: f64| from_mast(home, d);
+    mast(at) > r + 0.5
+        && mast(home.length - at) > r + 0.5
         && !c.tunnel(d)
         && !rail_decks(c).iter().any(|s| d > s.a - 3. && d < s.z + 3.)
         && [-r, 0., r].iter().all(|o| rails(c, d + o).into_iter().all(|q| js::abs(q - x) > CLEAR - 0.05 + r))

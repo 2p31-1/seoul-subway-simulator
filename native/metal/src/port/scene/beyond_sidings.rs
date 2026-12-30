@@ -12,6 +12,7 @@ use super::oido_walls::between;
 use super::wayside::{cross_section, road_axes};
 use crate::course::Course;
 use crate::js;
+use crate::lines::mix;
 use crate::material::WEB_LOOK;
 
 struct Row {
@@ -97,20 +98,47 @@ const ROWS: [Row; 5] = [
     },
 ];
 
-/// Distance along the course and offset, in the order of the course.
-struct Pins([Vec<[f64; 2]>; 5]);
+/// 한 줄을 선형에서 본 것.
+#[derive(Default)]
+struct Line {
+    /// Distance along the course and offset, in the order of the course.
+    pins: Vec<[f64; 2]>,
+    /// 같은 차례로, 지도 위의 그 점들. 역의 배치에서 띄우는 줄(`plan`)은 배치의 좌표만 쓰므로 비어 있다.
+    points: Vec<[f64; 2]>,
+}
+impl Line {
+    /// `d`의 단면이 지도의 점을 이은 선과 만나는 자리. 배치의 좌표로 이으면 안 된다. 배치를 땅으로 옮기는 거리(warp.rs)가 두 점
+    /// 사이에서 고르게 바뀌지 않으면 벽이 그만큼 선로 쪽으로 휜다. 경춘선의 상행이 경의중앙선을 떠나는 자리에서 0.2 m였다.
+    fn at(&self, c: &Course, d: f64) -> Option<f64> {
+        if self.points.is_empty() {
+            return between(&self.pins, d);
+        }
+        if d < self.pins.first()?[0] || d > self.pins.last()?[0] {
+            return None;
+        }
+        let i = self.pins.partition_point(|p| p[0] < d).clamp(1, self.pins.len() - 1);
+        let p = c.frame(d);
+        // 단면에서 앞으로 간 거리와 오른쪽으로 간 거리.
+        let seen = |[x, z]: [f64; 2]| [(x - p.x) * p.dx + (z - p.z) * p.dz, (z - p.z) * p.dx - (x - p.x) * p.dz];
+        let ([a, x], [b, y]) = (seen(self.points[i - 1]), seen(self.points[i]));
+        let t = if js::abs(b - a) > 1e-9 { (-a / (b - a)).clamp(0., 1.) } else { 0. };
+        Some(p.flat(mix(x, y, t)) * c.layout_sign(d))
+    }
+}
+struct Pins([Line; 5]);
 fn pins(c: &Course) -> Pins {
     Pins(ROWS.map(|row| {
-        let [Some(st), Some(_)] = row.leg.map(|name| c.stations.iter().find(|s| !WEB_LOOK && s.stop.name == name)) else { return vec![] };
+        let [Some(st), Some(_)] = row.leg.map(|name| c.stations.iter().find(|s| !WEB_LOOK && s.stop.name == name)) else { return Line::default() };
         let mut near = st.d + c.dir * row.from;
-        let mut out: Vec<[f64; 2]> = vec![];
-        for [x, z] in row.points {
-            let (d, x) = cross_section(c, *x, *z, near);
+        let mut out: Vec<([f64; 2], [f64; 2])> = vec![];
+        for point in row.points {
+            let (d, x) = cross_section(c, point[0], point[1], near);
             near = d;
-            out.push([d, x]);
+            out.push(([d, x], *point));
         }
-        js::sort_by(&mut out, |a, b| a[0] - b[0]);
-        if row.plan { off_roads(c, out) } else { out }
+        js::sort_by(&mut out, |a, b| a.0[0] - b.0[0]);
+        let (pins, points): (Vec<_>, Vec<_>) = out.into_iter().unzip();
+        if row.plan { Line { pins: off_roads(c, pins), points: vec![] } } else { Line { pins, points } }
     }))
 }
 /// The pins of a wall, further out where the roads that the course draws come too near.
@@ -148,7 +176,7 @@ pub(super) fn off_roads(c: &Course, pins: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
 /// Where the foot of a barrier of this style stands at `d`, if a side track lies before it.
 pub(super) fn foot(c: &Course, style: &str, d: f64) -> Option<f64> {
     let all = &c.memo.peek(|| pins(c)).0;
-    ROWS.iter().zip(all).filter(|(row, _)| row.style == style).find_map(|(_, pins)| between(pins, d))
+    ROWS.iter().zip(all).filter(|(row, _)| row.style == style).find_map(|(_, line)| line.at(c, d))
 }
 
 #[cfg(test)]
@@ -213,6 +241,43 @@ mod tests {
                         if !(least..most).contains(&near) {
                             wrong.push(format!("{name} {:+.0} m: {near:.2} m from a track", d - at));
                         }
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// 벽은 점과 점 사이에서도 지도의 점을 이은 선 위에 선다. 배치의 좌표로 이으면 경춘선의 상행이 경의중앙선을 떠나는 자리에서
+    /// 그 선을 0.18 m 벗어난다.
+    #[test]
+    fn walls_keep_to_the_line_between_their_points() {
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong: Vec<String> = vec![];
+        for (line, row) in [("Kc", 0_usize), ("Kf", 0), ("K1", 1), ("Kc", 2), ("Ki", 2), ("K2S", 3)] {
+            for dir in [1.0_f64, -1.0_f64] {
+                let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&data, line, start, dir, None, None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                let Row { style, points, leg, .. } = &ROWS[row];
+                let all = pins(&c);
+                let ends = &all.0[row].pins;
+                assert_eq!(ends.len(), points.len(), "{line} {dir:+} {leg:?}");
+                for d in js::through(ends[0][0] + 1.0_f64, ends[ends.len() - 1][0] - 1.0_f64, 2.0_f64) {
+                    let x: f64 = foot(&c, style, d).unwrap();
+                    let p = c.place(d, x * c.layout_sign(d), 0.0_f64);
+                    let off = |w: &[[f64; 2]]| {
+                        let ([a, b], [u, v]) = (w[0], w[1]);
+                        let (dx, dz) = (u - a, v - b);
+                        let t: f64 = (((p.x - a) * dx + (p.z - b) * dz) / (dx * dx + dz * dz)).clamp(0.0_f64, 1.0_f64);
+                        js::hypot(&[p.x - a - dx * t, p.z - b - dz * t])
+                    };
+                    let far: f64 = points.windows(2).map(off).fold(f64::INFINITY, f64::min);
+                    if far > 0.05_f64 {
+                        wrong.push(format!("{line} {dir:+} {style} {d:.0}: {far:.2} m from its line"));
                     }
                 }
             }
