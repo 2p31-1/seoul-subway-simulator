@@ -149,7 +149,9 @@ fn yongsan_centre(pair: usize) -> f64 {
 // The express roads of Line 1 north of the hall, OSM 405672579 and 507937912,
 // from their buffer stops to the platforms: metres past the station, then
 // each road from the down local one.
-const BAYS: [[f64; 3]; 9] = [
+// -140 m의 상행은 제 중심선(data/centrelines.txt의 main3-up)에서 쟀다. 그 사이에 점이 없던 때에는 승강장의 자리까지 곧게 이어져, 지도보다
+// 0.4 m 바깥을 달렸다. 하행은 이 점이 없을 때의 자리에서 3 cm 안이다.
+const BAYS: [[f64; 3]; 10] = [
     [-469., -13.6, -8.9],
     [-458., -15.6, -10.8],
     [-449., -17., -12.4],
@@ -158,6 +160,7 @@ const BAYS: [[f64; 3]; 9] = [
     [-264., -18., -12.8],
     [-214., -16.8, -12.2],
     [-177., -15.7, -11.9],
+    [-140., -16.02, -11.1],
     [-120., -16.3, -11.4],
 ];
 /// Where the two buffer stops stand.

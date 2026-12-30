@@ -438,6 +438,26 @@ mod tests {
         }
         assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
     }
+    /// 용산의 승강장 북쪽에서 급행 상행의 중심선이 시작하는 자리. 배치에서 중심선으로 옮겨 가는 동안에도 지도의 선로를 벗어나지 않는다.
+    #[test]
+    fn the_up_express_road_before_yongsan_keeps_to_its_own_line() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [c, _] = db.trunk("K1");
+        let yongsan = c.stations.iter().find(|s| s.stop.code == "135").unwrap().d;
+        let road = centre("gyeongbu", "main3-up");
+        let (mut count, mut bad) = (0, vec![]);
+        for t in js::through(-170., -120., 5.) {
+            let d = yongsan + t;
+            let p = c.place(d, fast(&c, d)[1] * c.layout_sign(d), 0.);
+            let Some((_, off)) = across(road, road.nearest([p.x, p.z]), [p.x, p.z], [p.dx, p.dz]) else { continue };
+            count += 1;
+            if js::abs(off) > 0.2 {
+                bad.push(format!("{t:+} m: {off:+.2} m"));
+            }
+        }
+        assert!(count >= 10, "{count}");
+        assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
+    }
     /// 남영의 승강장 옆과 그 북쪽에서도 완행 상행과 두 본선이 제 중심선에 있다. 배치의 간격을 그대로 땅에 놓으면 승강장 북쪽 끝에서
     /// 완행 상행이 본선 하행에 3.5 m까지 붙는다. 지도에서는 4 m가 넘는다.
     #[test]
