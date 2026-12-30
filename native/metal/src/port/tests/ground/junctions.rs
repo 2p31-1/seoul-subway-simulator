@@ -39,7 +39,7 @@ impl Slabs {
         for id in cells.iter().flat_map(|c| land.grade.roads.corrected(*c)) {
             let (r, g) = (&land.grade.roads[id], land.grade.profile(id));
             let length = r.length();
-            if length < 1. || r.width < 6. || !r.chained || g.blocked() {
+            if length < 1. || !r.is_street() || !r.chained || g.blocked() {
                 continue;
             }
             let (dx, dz) = ((r.u - r.x) / length, (r.v - r.z) / length);

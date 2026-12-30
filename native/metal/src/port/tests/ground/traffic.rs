@@ -554,7 +554,7 @@ fn roads_stay_out_of_the_way_of_trains() {
                 }
                 // 열차 자리에 막혀 그리지 않는 길. 차가 그 앞에서 사라진다. 건널목은 스스로 포장한다.
                 if g.blocked() {
-                    if r.width >= 6. && rail_crossing(&c, r).is_none() {
+                    if r.is_street() && rail_crossing(&c, r).is_none() {
                         cut.push((r.length(), r.name.clone(), r.bridge, [r.x, r.z, r.u, r.v], [g.a, g.b, g.roof]));
                     }
                     continue;

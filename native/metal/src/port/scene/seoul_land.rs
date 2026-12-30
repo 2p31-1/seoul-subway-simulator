@@ -1943,7 +1943,7 @@ impl SeoulLand {
         let cells = |q: f64| ((q - 50.) / 250.).floor() as i32..=((q + 50.) / 250.).floor() as i32;
         for id in cells(x).flat_map(|i| cells(z).map(move |j| (i, j))).flat_map(|cell| self.roads.corrected(cell)) {
             let r = &self.roads[id];
-            if r.width < 6. || r.bridge || r.is_campus() || self.grade.trenches.contains_key(&id) {
+            if !r.is_street() || r.bridge || r.is_campus() || self.grade.trenches.contains_key(&id) {
                 continue;
             }
             let (dx, dz) = (r.u - r.x, r.v - r.z);
@@ -1983,7 +1983,7 @@ impl SeoulLand {
     /// 땅에서 걸어 오를 수 있는 보도가 있는 도로인가.
     fn has_walk(&self, id: RoadId, level: &dyn Fn(RoadId) -> Grade) -> bool {
         let r = &self.roads[id];
-        if r.width < 6. || r.bridge || r.freeway || r.is_campus() || r.length() < 1. || self.grade.trenches.contains_key(&id) {
+        if !r.is_street() || r.bridge || r.freeway || r.is_campus() || r.length() < 1. || self.grade.trenches.contains_key(&id) {
             return false;
         }
         let grade = level(id);
