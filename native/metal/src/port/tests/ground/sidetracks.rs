@@ -9,6 +9,7 @@ use seoul_port::scene::daebang::underpass_roof;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::guro_junction::{guro_bounds, guro_junction_layout};
 use seoul_port::scene::land::{Land, SideTrack, Surface};
+use seoul_port::scene::line_one_beside;
 use seoul_port::scene::seoul_land::SeoulLand;
 use seoul_port::scene::sidetrack_support::{RAIL_TOP, forks_level};
 use seoul_port::scene::siding_forks::{Fork, Place, fork_at};
@@ -2749,6 +2750,62 @@ fn the_airport_line_keeps_its_own_level_at_geomam() {
                         failed.push(format!("{dir:+} 중심선 {t:.0}: {name} {off:.2}"));
                     }
                 }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{} {:#?}", failed.len(), &failed[..failed.len().min(40)]);
+}
+
+/// 2호선과 신정지선의 장면에서 신도림과 구로 사이에 배경으로 그리는 1호선은, 1호선의 장면에서 열차가 달리는 레일과 같은 높이에 있고
+/// 둑이 받친다. 두 끝에서는 턱 없이 땅으로 내려온다. 전에는 땅을 따라 4 m쯤 낮아, 그 밑의 공원로가 두 장면에서 다르게 보였다.
+#[test]
+fn line_one_keeps_its_level_west_of_sindorim() {
+    use seoul_port::seoul::trunk::scenery;
+    /// 신도림에서 구로 쪽으로, 높이를 지키는 구간. 그 밖은 땅까지의 비탈이다.
+    const HELD: std::ops::Range<f64> = 295. ..615.;
+    let mut failed = vec![];
+    // 1호선의 장면에서 달리는 선로. 2호선에 붙인 선형이 아니라 1호선의 장면이 쓰는 것이다.
+    let first = scenery(&land("K1", 1.).0).course;
+    let own = first.stations.iter().find(|s| s.stop.name == "신도림").unwrap().d;
+    let frames: Vec<_> = (0..=1000).map(|t| first.frame(own + f64::from(t) * first.dir)).collect();
+    for (key, dir) in ["K2", "K2D"].into_iter().flat_map(|key| [1., -1.].map(|dir| (key, dir))) {
+        let (c, land) = land(key, dir);
+        assert!(line_one_beside::line(&c).is_some(), "{key} {dir:+}: 1호선의 선형이 없다");
+        let cells = (-34..=-31).flat_map(|i| (25..=27).map(move |j| (i, j)));
+        let tracks: Vec<SideTrack> = cells.flat_map(|cell| land.background_tracks(cell)).collect();
+        let ends: Vec<[f64; 3]> = tracks.iter().flat_map(|t| [[t.x, t.z, t.y], [t.u, t.v, t.h]]).collect();
+        let (mut seen, mut worst, mut hung) = (0, 0f64, f64::NEG_INFINITY);
+        for &[x, z, y] in &ends {
+            let Some(p) = line_one_beside::on_line(&c, x, z) else { continue };
+            // 만나는 토막들의 끝은 높이도 같다.
+            if ends.iter().any(|e| (e[0] - x).hypot(e[1] - z) < 0.02 && (e[2] - y).abs() > 0.01) {
+                failed.push(format!("{key} {dir:+} 턱 {:.0}: {x:.1} {z:.1}", p.t));
+            }
+            if !HELD.contains(&p.t) {
+                continue;
+            }
+            seen += 1;
+            let rail = frames.iter().min_by(|a, b| (a.x - x).hypot(a.z - z).total_cmp(&(b.x - x).hypot(b.z - z))).unwrap().y;
+            let off = y + RAIL_TOP - rail;
+            worst = worst.max(off.abs());
+            if off.abs() > 0.1 {
+                failed.push(format!("{key} {dir:+} 높이 {:.0}: 레일 {:.2}, 1호선에서 {rail:.2}", p.t, y + RAIL_TOP));
+            }
+            // 받침 밑의 틈. 둑의 윗면은 받침의 높이보다 0.21 m 낮다.
+            let gap = y - land.under_siding(x, z);
+            hung = hung.max(gap);
+            if gap > 0.4 {
+                failed.push(format!("{key} {dir:+} 뜸 {:.0}: {gap:.2}", p.t));
+            }
+        }
+        println!("{key} {dir:+}: 본 끝 {seen}, 높이 차 {worst:.3} m, 받침 밑의 틈 {hung:.2} m");
+        assert!(seen > 120, "{key} {dir:+}: 본 끝 {seen}");
+        for t in &tracks {
+            let on = line_one_beside::on_line(&c, t.x, t.z).is_some() && line_one_beside::on_line(&c, t.u, t.v).is_some();
+            let long = (t.u - t.x).hypot(t.v - t.z);
+            // 배경 선로에 허용하는 8 %를 넘지 않는다.
+            if on && long > 0.5 && (t.h - t.y).abs() > 0.081 * long {
+                failed.push(format!("{key} {dir:+} 비탈 {:.1} {:.1}: {:.3}", t.x, t.z, (t.h - t.y) / long));
             }
         }
     }

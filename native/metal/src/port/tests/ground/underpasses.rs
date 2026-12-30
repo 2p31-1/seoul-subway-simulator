@@ -33,20 +33,26 @@ fn shallow_bores_through_the_bank_are_roofed() {
         let ids = land.roads.cells().flat_map(|c| land.roads.corrected(c).collect::<Vec<_>>());
         ids.filter(|id| land.roads[*id].salt == salt).collect()
     }
-    for key in lines(&["K1", "K1S", "K1D", "K1G"]) {
+    for key in lines(&["K1", "K1S", "K1D", "K1G", "K2", "K2D"]) {
         for dir in [1., -1.] {
             let (_, land) = land(&key, dir);
             let grade = &land.grade;
+            // 신정지선은 땅 위로 나온 데가 1 km쯤 떨어져 이 길의 높이를 풀지 않는다. 거기서는 나눈 토막만 본다.
+            let solved = key != "K2D";
             let bores = seoul_port::scene::underpass::bores(grade, &|x, z| seoul_port::scene::land::Surface::ground(&land.surface, x, z));
             let mut under = 0;
             for id in all(&land, GONGWON) {
                 let r = &land.roads[id];
                 let bored = matches!(r.kind, RoadKind::Under { .. });
-                assert_eq!(grade.trenches.contains_key(&id), bored, "{key} {dir}: ({:.0}, {:.0})", r.x, r.z);
+                assert_eq!(grade.known(id).is_some(), solved, "{key} {dir}: ({:.0}, {:.0})의 높이", r.x, r.z);
+                assert_eq!(grade.trenches.contains_key(&id), bored && solved, "{key} {dir}: ({:.0}, {:.0})", r.x, r.z);
                 if !bored {
                     continue;
                 }
                 under += 1;
+                if !solved {
+                    continue;
+                }
                 let g = grade.profile(id);
                 for t in [0.05, 0.5, 0.95] {
                     let (x, z, y) = (r.x + (r.u - r.x) * t, r.z + (r.v - r.z) * t, g.a + (g.b - g.a) * t);

@@ -235,6 +235,10 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
             if let Some(bed) = super::airport_beside::bed(c, x, z) {
                 y = js::max(y, bed);
             }
+            // 2호선의 장면에서 신도림과 구로 사이의 1호선도 제 선형의 높이에 있다.
+            if let Some(bed) = super::line_one_beside::bed(c, x, z) {
+                y = js::max(y, bed);
+            }
             // 모형의 레일이 끝나는 높이에서 이어받는다. 여기서 묶어야 그 너머의 측선이 완만한 비탈로 따라온다.
             let joint = depot_rail(c, x, z);
             if let Some(rail) = joint {

@@ -131,6 +131,8 @@ pub struct Track {
     pub crossed: Option<Arc<crate::scene::other_lines::Others>>,
     /// 이 기준 선형의 밑을 지나는 계통(scene/airport_beside.rs). 배경 선로의 높이와 자리만 여기서 읽는다.
     pub beneath: Option<Arc<crate::scene::other_lines::Others>>,
+    /// 2호선과 신정지선에만 있다. 신도림과 구로 사이에서 배경 선로로 그리는 1호선(scene/line_one_beside.rs). 그 높이만 여기서 읽는다.
+    pub line_one: Option<Arc<crate::scene::other_lines::Others>>,
     /// Lines that call at the stations of this reference course (scene/lane_station.rs).
     pub guests: Vec<crate::scene::lane_station::Guests>,
     /// The other roads at Seongsu, on lines K2 and K2S.

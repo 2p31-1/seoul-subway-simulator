@@ -317,7 +317,7 @@ impl RailWorld {
             let timetable = s.spawn(|| free_timetable(&sim.plan, c, net, |f| read(&format!("data/{f}")).ok()));
             let across = s.spawn(|| Across::open(c, net, |f| read(&format!("data/{f}")).ok()));
             // 옆 노선과 갈라지는 노선의 선형은 간격 검사와 땅이 차례로 찾는다. 기다리지 않게 함께 만들기 시작한다.
-            for beside in [&map.track.others, &map.track.fork, &map.track.crossed, &map.track.beneath].into_iter().flatten() {
+            for beside in [&map.track.others, &map.track.fork, &map.track.crossed, &map.track.beneath, &map.track.line_one].into_iter().flatten() {
                 s.spawn(|| stages::time(Step::Track, || beside.courses().len()));
             }
             // 땅을 깎고, 첫 화면의 신호기를 세우며 차례로 기다리던 것. 땅을 묻지 않는 값이라 옆
