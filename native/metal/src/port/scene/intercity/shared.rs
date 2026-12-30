@@ -8,6 +8,7 @@ use crate::scene::wayside::cross_section;
 #[derive(Clone, Copy)]
 pub(super) struct Section {
     ends: [f64; 2],
+    measured: bool,
     sample: fn(&Roads, &Course, &Path, f64) -> Option<[f64; 2]>,
 }
 
@@ -18,10 +19,10 @@ impl Section {
         }
         let near = |[a, b]: &[f64; 2]| *a <= centre + half + BEFORE + BRAKE && centre - half - BEFORE - BRAKE <= *b;
         if let Some(ends) = dujeong::limits(c, path).filter(near) {
-            return Some(Self { ends, sample: dujeong::point });
+            return Some(Self { ends, measured: true, sample: dujeong::point });
         }
         let ends = tangjeong::limits(c, path).filter(near)?;
-        Some(Self { ends, sample: tangjeong::point })
+        Some(Self { ends, measured: false, sample: tangjeong::point })
     }
 
     pub(super) fn touches(&self, centre: f64, reach: f64) -> bool {
@@ -50,16 +51,21 @@ struct Room {
     prev: Option<f64>,
     centre: f64,
     half: f64,
+    initial: Vec<[f64; 2]>,
 }
 
 impl Room {
     fn new(centre: f64, prev: Option<f64>, half: f64) -> Self {
-        Self { from: f64::NEG_INFINITY, to: f64::INFINITY, prev, centre, half }
+        Self { from: f64::NEG_INFINITY, to: f64::INFINITY, prev, centre, half, initial: Vec::new() }
     }
     fn reserve(&mut self, rear: f64, front: f64) {
         let before = rear - self.half - BEFORE;
         let after = front + self.half + BEFORE;
-        if self.prev.map_or(self.centre >= after, |was| was > (front + rear) * 0.5) {
+        let Some(last) = self.prev else {
+            self.initial.push([before, after]);
+            return;
+        };
+        if last > (front + rear) * 0.5 {
             self.from = self.from.max(after);
         } else {
             self.to = self.to.min(before);
@@ -79,9 +85,17 @@ impl Span {
         *end = end.max(point);
     }
 
-    fn apply(self, room: &mut Room) {
+    fn apply(self, room: &mut Room, c: &Course, path: &Path) {
         if let Some([lo, hi]) = self.0 {
-            room.reserve(lo, hi);
+            // 양쪽 차단점에서 실제 레일을 따라 반편성과 안전 간격만큼 물러난다.
+            // 시각표 진도는 공통 축으로 관리하며 기존 축의 간격도 줄이지 않는다.
+            let sign = path.forward;
+            let keep = room.half + BEFORE;
+            let end = |x, delta| {
+                let limit = dujeong::along(c, path, sign * x, sign * delta);
+                sign * dujeong::clock(c, path, limit) - delta
+            };
+            room.reserve(lo.min(end(lo, -keep)), hi.max(end(hi, keep)));
         }
     }
 }
@@ -105,14 +119,17 @@ impl Scene<'_> {
         let sign = path.forward;
         let prev = was.map(|f| f.at * sign);
         let mut room = Room::new(planned * sign, prev, half);
-        let here = prev.unwrap_or(room.centre) * sign;
+        let here = dujeong::rail(c, path, prev.unwrap_or(room.centre) * sign);
         let [l, r] = section.ends;
         let reach = half + BRAKE + BEFORE + 100.;
         let sample = |span: &mut Span, at: f64, length: f64, axis: &dyn Fn(f64) -> [f64; 2]| {
             // Measure on the occupied part only. At a switch the centre can
             // already be clear while a trailing bogie is still foul.
-            let low = (at - length).max(l).max(here - reach);
-            let high = (at + length).min(r).min(here + reach);
+            // 두정의 곡선을 따르는 대차와 곧은 차체의 양 끝은 일치하지 않는다.
+            // 서로 마주 보는 두 차체에 각각 5 cm 여유를 더 잡아 실제 간격을 보수적으로 추정한다.
+            let length = if section.measured { length + 0.1 } else { length };
+            let low = (at - length).min(dujeong::along(c, path, at, -length)).max(l).max(here - reach);
+            let high = (at + length).max(dujeong::along(c, path, at, length)).min(r).min(here + reach);
             if low > high {
                 return;
             }
@@ -134,7 +151,13 @@ impl Scene<'_> {
         let mut train = |at, half, axis: &dyn Fn(f64) -> [f64; 2]| {
             let mut span = Span::default();
             sample(&mut span, at, half, axis);
-            span.apply(&mut room);
+            if section.measured && span.0.is_some() {
+                // 건넘선 안에서 완행과 진로를 공유하면 실제 편성의 양 끝을
+                // 모두 비운다. 두 선로가 떨어져 있으면 점유를 만들지 않는다.
+                span.include((at - half) * sign);
+                span.include((at + half) * sign);
+            }
+            span.apply(&mut room, c, path);
         };
         train(sim.position, c.half_train, &|_| [0., 0.]);
         // The actual signalled centre takes precedence over the nominal time.
@@ -183,7 +206,7 @@ impl Scene<'_> {
                     let height = y - c.frame(d).y;
                     sample(&mut span, d, c.length_of_car / 2., &|_| [side, height]);
                 }
-                span.apply(&mut room);
+                span.apply(&mut room, c, path);
             }
         } else {
             let mut span = Span::default();
@@ -191,7 +214,7 @@ impl Scene<'_> {
                 let (d, side) = cross_section(c, x, z, sim.position);
                 sample(&mut span, d, c.length_of_car / 2., &|s| [side, c.beside(s)]);
             }
-            span.apply(&mut room);
+            span.apply(&mut room, c, path);
         }
         // Only trains placed during this step count. The backing store also
         // contains models retained from the preceding frame.
@@ -203,7 +226,7 @@ impl Scene<'_> {
                 let height = y - c.frame(d).y;
                 sample(&mut span, d, t.kind.lengths()[car.car] / 2., &|_| [side, height]);
             }
-            span.apply(&mut room);
+            span.apply(&mut room, c, path);
         }
         let speed = || {
             let clock = intercity_clock(sim);
@@ -217,8 +240,21 @@ impl Scene<'_> {
 
 impl Room {
     fn follow(self, sign: f64, old: Option<Late>, speed: impl FnOnce() -> f64, dt: f64) -> Option<Fellow> {
-        let room = self;
+        let mut room = self;
         let prev = room.prev;
+        if prev.is_none() {
+            // 처음 화면을 열었을 때 두 전철 사이에 일곱 칸이 들어갈 자리가
+            // 없으면 그보다 앞서지 않는 마지막 빈 구간을 택한다. 이미 보인
+            // 열차는 이 선택을 반복하거나 상대편을 건너뛰지 않는다.
+            room.initial.sort_unstable_by(|a, b| b[1].total_cmp(&a[1]));
+            for &[before, after] in &room.initial {
+                if room.centre.min(room.to) >= after {
+                    room.from = after;
+                    break;
+                }
+                room.to = room.to.min(before);
+            }
+        }
         if room.from > room.to {
             return None;
         }
@@ -273,6 +309,36 @@ impl Room {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_view_uses_the_last_clear_interval_and_never_overtakes_a_stop() {
+        // The first sample can legitimately be behind the interpolated timetable.
+        // Once a train was actually displayed on one side, that choice is fixed.
+        for sign in [1., -1.] {
+            for order in [[0, 1, 2], [2, 0, 1], [1, 2, 0], [2, 1, 0]] {
+                let occupied = [[-100., 100.], [251., 451.], [-451., -251.]];
+                let place = |target, prev, late| {
+                    let mut room = Room::new(target, prev, 80.);
+                    for i in order {
+                        let [a, b] = occupied[i];
+                        room.reserve(a, b);
+                    }
+                    room.follow(sign, late, || 20., 0.1)
+                };
+                let queued = place(212., None, None).unwrap();
+                assert_eq!(queued.at * sign, -551.);
+                let held = place(1000., Some(-551.), queued.late).unwrap();
+                assert_eq!(held.at, queued.at);
+                assert_eq!(held.late.unwrap().v, 0.);
+                assert!(place(212., Some(212.), None).is_none());
+                assert_eq!(place(605., None, None).unwrap().at * sign, 605.);
+                let mut wide = Room::new(215., None, 80.);
+                wide.reserve(-100., 100.);
+                wide.reserve(330., 530.);
+                assert_eq!(wide.follow(sign, None, || 20., 0.1).unwrap().at * sign, 215.);
+            }
+        }
+    }
 
     #[test]
     fn an_empty_road_does_not_move_the_time_sample() {

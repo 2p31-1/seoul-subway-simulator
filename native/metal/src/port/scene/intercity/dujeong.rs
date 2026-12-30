@@ -48,6 +48,108 @@ pub(super) fn point(roads: &Roads, c: &Course, path: &Path, d: f64) -> Option<[f
     }
 }
 
+/// 완행 하행과 상행 사이의 거리는 두정 남쪽에서 101 m까지 벌어진다.
+/// 곡선 안쪽의 관찰차가 간 1 m는 바깥쪽 선로의 1 m와 다르다. 두 선로에 공통인
+/// 세 단면(북쪽 건넘선 뒤 −500 m, 승강장, 두 선로가 다시 붙은 +1250 m)만 고정한다.
+/// 신호와 시각표의 위치는 그대로 두고 배치할 때만 상대 선로의 길이로 옮긴다.
+struct Lengths {
+    first: f64,
+    /// 관찰차 거리 0.5 m마다 맞은편 레일의 길이와 시각표상의 진행량을 누적한다.
+    track: Vec<f64>,
+    time: Vec<f64>,
+}
+
+impl Lengths {
+    const STEP: f64 = 0.5;
+
+    fn measure(c: &Course, station: f64) -> Self {
+        let (north, south) = (500., 1250.);
+        let before = if c.dir > 0. { north } else { south };
+        let first = station - before;
+        let mid = (before / Self::STEP) as usize;
+        let end = ((north + south) / Self::STEP) as usize;
+        let at = |i: usize| {
+            let d = first + i as f64 * Self::STEP;
+            let [x, y] = trunk_pair(c, d)[usize::from(c.dir > 0.)];
+            c.place(d, x * c.layout_sign(d), y)
+        };
+        let mut track = Vec::with_capacity(end + 1);
+        let mut prev = at(0);
+        track.push(0.);
+        for i in 1..=end {
+            let p = at(i);
+            let length = js::hypot(&[p.x - prev.x, p.y - prev.y, p.z - prev.z]);
+            track.push(track[i - 1] + length);
+            prev = p;
+        }
+        // 두 고정점 사이의 길이 차만 분산한다. 고정점 양쪽에서 속도 비율은 1이다.
+        let time = (0..=end).map(|i| {
+            let (a, b) = if i <= mid { (0, mid) } else { (mid, end) };
+            let change = track[b] - track[a] - (b - a) as f64 * Self::STEP;
+            track[a] + (i - a) as f64 * Self::STEP + change * smoothstep(a as f64, b as f64, i as f64)
+        }).collect();
+        Self { first, track, time }
+    }
+
+    fn metres(&self, lengths: &[f64], d: f64) -> f64 {
+        let distance = d - self.first;
+        let end = lengths.len() - 1;
+        if distance <= 0. {
+            return distance;
+        }
+        let f = distance / Self::STEP;
+        let i = f as usize;
+        if i >= end {
+            return lengths[end] + distance - end as f64 * Self::STEP;
+        }
+        mix(lengths[i], lengths[i + 1], f - i as f64)
+    }
+
+    fn position(&self, lengths: &[f64], metres: f64) -> f64 {
+        let i = lengths.partition_point(|&p| p < metres);
+        if i == 0 {
+            return self.first + metres;
+        }
+        if i == lengths.len() {
+            return self.first + (i - 1) as f64 * Self::STEP + (metres - lengths[i - 1]);
+        }
+        let f = (metres - lengths[i - 1]) / (lengths[i] - lengths[i - 1]);
+        self.first + ((i - 1) as f64 + f) * Self::STEP
+    }
+}
+
+fn lengths<'a>(c: &'a Course, path: &Path, d: f64, run: f64) -> Option<&'a Lengths> {
+    if path.forward >= 0. || !d.is_finite() || !run.is_finite() {
+        return None;
+    }
+    let [lo, hi] = limits(c, path)?;
+    let station = if c.dir > 0. { lo + 1100. } else { hi - 1100. };
+    let a = (d - station) * c.dir;
+    let b = a + run * c.dir;
+    if a.max(b) <= -500. || a.min(b) >= 1250. {
+        return None;
+    }
+    Some(c.memo.peek(|| Lengths::measure(c, station)))
+}
+
+/// 시각표의 위치를 맞은편 차체 중심이 놓일 단면으로 바꾼다.
+pub(super) fn rail(c: &Course, path: &Path, d: f64) -> f64 {
+    let Some(q) = lengths(c, path, d, 0.) else { return d };
+    q.position(&q.track, q.metres(&q.time, d))
+}
+
+/// 점유 중인 실제 단면을 시각표의 위치로 되돌린다.
+pub(super) fn clock(c: &Course, path: &Path, d: f64) -> f64 {
+    let Some(q) = lengths(c, path, d, 0.) else { return d };
+    q.position(&q.time, q.metres(&q.track, d))
+}
+
+/// 실제 단면에서 앞뒤 대차까지 차체 길이만큼 기존 레일을 따라간다.
+pub(super) fn along(c: &Course, path: &Path, d: f64, run: f64) -> f64 {
+    let Some(q) = lengths(c, path, d, run) else { return d + run };
+    q.position(&q.track, q.metres(&q.track, d) + run)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -204,7 +306,7 @@ mod tests {
             }
             let positions: Vec<_> = body.cars.iter().map(|p| [p.position[0], p.position[2]]).collect();
             if !opposing {
-                local.same.push((0, body));
+                local.same.push((0, body.clone()));
             }
             let mut previous = None::<f64>;
             let mut stopped = 0;
@@ -237,6 +339,21 @@ mod tests {
                     assert!((-1e-6..=limit).contains(&step), "{number} {t:.3}초 한 번에 {step:.3} m");
                     if busy && step.abs() < 1e-6 {
                         stopped += 1;
+                        if stopped == 1 {
+                            use crate::scene::wayside::cross_section;
+                            // 앞차의 후미와 간선의 선두를 실제 차체의 회전으로 구한다.
+                            let end = |p: [f64; 3], yaw: f64, offset: f64| {
+                                cross_section(&c, p[0] - yaw.sin() * offset, p[2] - yaw.cos() * offset, occupied).0
+                            };
+                            let a = train.cars.first().unwrap();
+                            let b = body.cars.last().unwrap();
+                            let front = end(a.position, a.rotation[1], path.kind.lengths()[0] * 0.5);
+                            let rear = end(b.position, b.rotation[1], -c.length_of_car * 0.5);
+                            let gap = spacing(&c, train, &body);
+                            let track = measured(&c, !opposing, front, rear) * ((rear - front) * path.forward).signum();
+                            println!("두정 {number} 정차 시 차체 최단 {gap:.5} m 선로 여유 {track:.5} m, 앞끝 {:.4} 뒤끝 {:.4}", front - occupied, rear - occupied);
+                            assert!(gap.is_finite() && gap >= BEFORE && track >= BEFORE, "{number} 차체 {gap:.5} 선로 {track:.5}");
+                        }
                     } else if !busy && step > 1e-6 {
                         first_move.get_or_insert(step);
                     }
@@ -438,6 +555,152 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// 좌표 변환표와 별개로, 양 끝 사이의 레일을 25 cm 이하 간격으로 다시 잰다.
+    fn measured(c: &Course, down: bool, first: f64, last: f64) -> f64 {
+        let point = |d: f64| {
+            let [x, y] = trunk_pair(c, d)[usize::from(!down)];
+            c.place(d, x * c.layout_sign(d), y)
+        };
+        let n = ((last - first).abs() * 4.).ceil().max(1.) as usize;
+        let mut prev = point(first);
+        let mut length = 0.;
+        for j in 1..=n {
+            let p = point(first + (last - first) * j as f64 / n as f64);
+            length += js::hypot(&[p.x - prev.x, p.y - prev.y, p.z - prev.z]);
+            prev = p;
+        }
+        length
+    }
+
+    #[test]
+    fn dujeong_distances_return_to_the_clock_and_follow_the_actual_rail() {
+        let data = db();
+        for dir in [1., -1.] {
+            let c = regular(&data, dir);
+            let traffic = IntercityTraffic::new(&c).unwrap();
+            let station = stop(&c, "P168");
+            for number in ["1271", "1272"] {
+                let (_, path) = member(&traffic, number);
+                let down = path.forward * dir > 0.;
+                let (mut round, mut error, mut shift) = (0f64, 0f64, 0f64);
+                for i in -1020..=2520 {
+                    let offset = f64::from(i) / 2.;
+                    let d = station + offset * dir;
+                    let real = rail(&c, &path, d);
+                    round = round.max((clock(&c, &path, real) - d).abs());
+                    shift = shift.max((real - d).abs());
+                    if path.forward > 0. || !(-500. ..1250.).contains(&offset) || i == 0 {
+                        assert!((real - d).abs() < 1e-6);
+                    }
+                    for run in [-100., 100.] {
+                        let end = along(&c, &path, real, run);
+                        round = round.max((along(&c, &path, end, -run) - real).abs());
+                    }
+                }
+                if path.forward < 0. {
+                    assert!(shift > 1., "{dir} {number} 바깥 선로를 거치지 않음");
+                    for mark in [-350., -100., 0., 300., 420., 500., 700., 800., 1100.] {
+                        let d = station + mark * dir;
+                        for run in [-100., -23.5, 19.58, 100.] {
+                            let end = along(&c, &path, d, run);
+                            error = error.max((measured(&c, down, d, end) - run.abs()).abs());
+                        }
+                    }
+                }
+                assert!(round <= 0.01 && error <= 0.01, "{dir} {number} 왕복 {round:.6} m 실측 {error:.6} m");
+                println!("두정 {dir:+} {number} 투영 차이 {shift:.4} m, 왕복 오차 {round:.6} m, 선로 거리 오차 {error:.6} m");
+            }
+        }
+    }
+
+    /// 평일 K1923의 직산 출발과 두정 도착 사이에 1279편을 관찰한다.
+    /// 앞 전철과 관찰차 사이에 일곱 칸이 못 들어가는 순간부터 보는 경우와
+    /// 그 전에 접근한 경우를 구분한다. 관찰차는 전철 출발 뒤에만 출발한다.
+    #[test]
+    fn an_approaching_train_stays_behind_the_observer_when_the_first_gap_is_too_short() {
+        use crate::scene::traffic::{Traffic, free_timetable};
+        use crate::seoul::network::seoul_network;
+        let data = db();
+        let net = seoul_network(&data);
+        let c = regular(&data, 1.);
+        let journey = plan(&c, None);
+        let station = stop(&c, "P168");
+        let eye = station - 760.;
+        for before in [28, 70] {
+            let read = |key: &str| crate::seoul::city::read(&format!("data/{key}")).ok();
+            let table = free_timetable(&journey, &c, &net, read).unwrap();
+            let mut metro = Traffic::new(&c, eye, 0., Some(table));
+            let mut guests = IntercityTraffic::new(&c).unwrap();
+            let (id, path) = member(&guests, "1279");
+            let index = guests.paths().iter().position(|p| p.number == "1279").unwrap();
+            let start = crossing(&path, station) - f64::from(before);
+            let half = path.kind.formation_length() * 0.5;
+            let needed = 2. * (c.half_train + half + BEFORE);
+            let mut last = None::<(f64, f64, Vec<[f64; 3]>)>;
+            let mut closest = f64::INFINITY;
+            let mut first = None;
+            let (mut ticks, mut stopped, mut alongside, mut checked) = (0, 0, 0, false);
+            for i in 0..=(before + 112) * 10 {
+                let elapsed = f64::from(i) * DT;
+                let t = start + elapsed;
+                let sec = (t - 50671.).max(0.);
+                let player = eye + 0.25 * sec * sec;
+                let sim = DriveState { environment_start: (MONDAY + start) * 1000., speed: sec * 0.5,
+                    ..state(&c, &journey, elapsed, player) };
+                metro.update(&c, None, player, elapsed, Some(MONDAY + t), None);
+                guests.update_with_locals(&sim, &metro, None);
+                assert!(!guests.conflicts.contains(&index), "{before}초 전부터 {t:.3}초 점유 충돌");
+                let scheduled = intercity_position(&path.calls, path.forward, t).unwrap();
+                let Some(train) = guests.trains().iter().find(|v| v.id == id) else {
+                    assert!(last.is_none() && scheduled < player - 440., "{before}초 전부터 {t:.3}초 편성 누락");
+                    continue;
+                };
+                ticks += 1;
+                assert_eq!(train.cars.len(), 7);
+                let (_, at) = guests.run(id).unwrap();
+                let gap = player - at - c.half_train - half;
+                closest = closest.min(gap);
+                assert!(gap >= BEFORE - 1e-6, "{t:.3}초 자차 뒤 여유 {gap:.5}");
+                if let Some((_, local)) = metro.same.iter().find(|(index, _)| metro.free_train(*index).is_some_and(|r| r.number == "K1923")) {
+                    if !local.cars.is_empty() {
+                        alongside += 1;
+                        let least = spacing(&c, train, local);
+                        assert!(least >= ABREAST, "{t:.3}초 K1923 {least:.3} m");
+                    }
+                }
+                if i == (before - 28) * 10 {
+                    let (_, _, centre, _, _) = metro.scene_runs().find(|r| r.0 == Some("K1923") && !r.1 && !r.4).unwrap();
+                    let available = centre - player;
+                    println!("두정 K1923/1279 {before}초 전부터 {t:.3}초 전철 간격 {available:.3} m, 필요 {needed:.3} m, 원표 {:.3} m 실제 {:.3} m", scheduled - station, at - station);
+                    assert!(available > 0. && available < needed && scheduled > player && at < player);
+                    checked = true;
+                }
+                let held = guests.fellows.iter().find(|(n, _)| *n == index).unwrap().1;
+                let v = held.late.unwrap().v;
+                if let Some((d, speed, ref old)) = last {
+                    let delta = at - d;
+                    assert!((-0.060001..=0.050001).contains(&(v - speed)), "{t:.3}초 {speed:.5} -> {v:.5}");
+                    assert!((-1e-6..=DT * speed.max(v) + 1e-6).contains(&delta), "{t:.3}초 이동 {delta:.6}");
+                    if sec == 0. && delta.abs() < 1e-7 {
+                        stopped += 1;
+                    } else if sec > 0. && delta > 1e-7 {
+                        first.get_or_insert(delta);
+                    }
+                    for (j, car) in train.cars.iter().enumerate() {
+                        assert_eq!(car.car, j);
+                        let [x, y, z] = car.position;
+                        let step = js::hypot(&[x - old[j][0], y - old[j][1], z - old[j][2]]);
+                        assert!(step < delta + 0.108, "{t:.3}초 {j}칸 {step:.4}m");
+                    }
+                }
+                last = Some((at, v, train.cars.iter().map(|q| q.position).collect()));
+            }
+            println!("두정 K1923/1279 시작 −{before}초 {ticks}틱, 전철과 같이 {alongside}틱, 자차 뒤 최소 {closest:.5} m 정지 {stopped}틱 첫 이동 {first:.6?} m");
+            assert!(checked && ticks >= 1400 && stopped > 100 && alongside >= 281);
+            assert!(first.is_some_and(|s| s > 0. && s <= PULL * DT * DT * 0.5 + 1e-6));
         }
     }
 }

@@ -1389,11 +1389,18 @@ impl IntercityTraffic {
             self.poses.clear();
             let mut hidden = 0;
             let mut remaining = half;
-            let running = six.and_then(|six| six.centre(c, at)).unwrap_or_else(|| continuation::centre(c, path, at));
+            let running = if section.is_some() {
+                dujeong::rail(c, path, at)
+            } else {
+                six.and_then(|six| six.centre(c, at)).unwrap_or_else(|| continuation::centre(c, path, at))
+            };
             for (i, length) in lengths.iter().enumerate() {
                 // 이 열차에서 비껴가는 본선: 두정 남쪽, 구로 남쪽, 서동탄 가지의 옆.
                 let mains = [gyeongbu_main(c, path), guro_mains(c).map(|mains| &mains[usize::from(forward * c.dir < 0.)]), past_byeongjeom(c, path)];
                 let along = |d: f64, run: f64| {
+                    if section.is_some() {
+                        return dujeong::along(c, path, d, run);
+                    }
                     if let Some(q) = six.and_then(|six| six.along(c, d, run)) {
                         return q;
                     }
