@@ -2,6 +2,7 @@
 //! 옹벽이 땅과 만나는 곳에서 끝나는지 본다.
 use super::wells::height;
 use super::{Built, land, lines};
+use seoul_port::course::Course;
 use seoul_port::material::{Mat, Surfaces};
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::{Cell, Land, SideTrack, Surface};
