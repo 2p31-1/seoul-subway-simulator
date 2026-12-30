@@ -107,7 +107,8 @@ const TAILS: [Tail; 7] = [
     },
     // 하행은 315 m까지 제 중심선에 있고(`l1::hold_centre`), 중심선이 끝나는 415 m까지 곧은 연장으로 돌아온다. 그만큼을 되돌려 지도의
     // 두 유치선을 따라가다가, 유치선이 막힌 끝(414 m) 너머에서 장항선의 두 본선이 되는 마디에 넘긴다. 양옆의 대피선은 그 앞에서 본선에
-    // 다 붙는다(data/l1-loops.txt에서 440 m). 상행의 중심선은 300 m까지만 재므로 간격도 거기서부터 표가 잇는다.
+    // 다 붙는다(data/l1-loops.txt에서 440 m). 상행의 중심선은 300 m까지만 재므로 간격도 거기서부터 표가 잇는다. 첫 값은 역의 간격 그대로
+    // 두고 지도의 4.08 m까지 100 m에 걸쳐 옮긴다. 처음부터 지도의 4.05 m를 적었을 때는 200 m에서 상행이 옆으로 0.25 m 튀었다.
     Tail {
         line: "K1S", code: "P177", out: 1., end: 462.1,
         lead: &[
@@ -116,7 +117,7 @@ const TAILS: [Tail; 7] = [
             [475., -2.5], [490., -2.65], [500., -2.75],
         ],
         gaps: &[
-            [200., 4.05], [220., 4.06], [240., 4.08], [260., 4.08], [280., 4.08], [300., 4.07], [320., 4.06], [340., 4.05],
+            [200., 4.3], [220., 4.28], [240., 4.24], [260., 4.18], [280., 4.13], [300., 4.08], [320., 4.06], [340., 4.05],
             [360., 4.04], [380., 3.88], [390., 3.93], [400., 4.1], [410., 4.42], [420., 4.82], [430., 5.14], [440., 5.28],
             [450., 5.29], [462.1, 5.22], [475., 5.22], [490., 5.2], [500., 5.2],
         ],
@@ -407,6 +408,29 @@ mod tests {
                     if run <= st.half && (gap_at(&c, d) - gap_at(&c, st.d)).abs() > 0.05 {
                         bad.push(format!("{tag} {run}: 승강장 옆의 간격 {:.2} m", gap_at(&c, d)));
                     }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+    /// 간격의 표는 역의 간격에서 이어 받아 시작한다. 첫 값이 역의 것과 다르면 상행의 레일이 그 자리에서 옆으로 튄다. 신창은 0.25 m였다.
+    #[test]
+    fn the_gaps_of_the_tails_start_where_the_station_leaves_them() {
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut bad = vec![];
+        for row in TAILS.iter().filter(|row| !row.gaps.is_empty()) {
+            for c in db.trunk(row.line) {
+                let st = c.stations.iter().find(|s| s.stop.code == row.code).unwrap();
+                let [_, out] = end_past(&c, st).unwrap();
+                let from = row.gaps[0][0];
+                let [before, after] = [from - 0.5, from + 0.5].map(|run| gap_at(&c, st.d + out * run));
+                let told = format!("{} {} {:+} {from:.0} m: {before:.2} m에서 {after:.2} m로", row.line, row.code, c.dir);
+                println!("{told}");
+                if js::abs(after - before) > 0.05 {
+                    bad.push(told);
                 }
             }
         }
