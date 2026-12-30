@@ -41,7 +41,9 @@ const INNER: f64 = 1.43;
 const PAINTED: Finish = finish(0.22, 0.36, 0., 0.);
 const GLOSS: Finish = finish(0.10, 0.04, 0., 0.);
 const CLEAR: Finish = finish(0.05, 0.05, 0., 0.);
-const MID_PANE: Finish = far_pane(0.65, 0.05, 0.9, 30.);
+const MID_PANE: Finish = far_pane(0.45, 0.03, 0.9, 30.);
+/// 문의 창. 승강대의 벽이 가까워 객실 창보다 밝다.
+const MID_DOOR_PANE: Finish = far_pane(0.65, 0.09, 0.9, 30.);
 const SEAM: f64 = rgb(0x14161a);
 const RIM: f64 = rgb(0x8b8881);
 const SMOKE: f64 = rgb(0x1a2329);
@@ -1203,7 +1205,7 @@ fn leaf(stock: &Stock, s: f64, reverse: bool, near: bool) -> Shapes {
         let rim: Vec<V> = outline(DOOR_WINDOW, 0., 8.).iter().map(|[z, y]| { let p = at(*z, *y); [p[0] + s * 0.006, p[1], p[2]] }).collect();
         m.tube(STEEL, RIM, &rim, 0.010, 5., false);
     } else {
-        slab(&m, MID_PANE, &|_| SMOKE, DOOR_WINDOW, None, 0., &oval);
+        slab(&m, MID_DOOR_PANE, &|_| SMOKE, DOOR_WINDOW, None, 0., &oval);
     }
     Shapes::pack(m, glass, mesh())
 }

@@ -192,7 +192,8 @@ const CAB_PANE: Mat = mat("maeum windshield");
 const LABEL: Mat = mat("maeum numbers");
 const PAINT: Finish = finish(0.245, 0.164, 0., 0.);
 const GLINT: Finish = finish(0.082, 0.15, 0., 0.);
-const DISTANT: Finish = far_pane(1., 0.11, 0.85, 30.);
+/// 무궁화의 창에서 유리의 투과율만큼 키운 추정이다.
+const DISTANT: Finish = far_pane(0.75, 0.023, 0.85, 30.);
 /// 먼 운전실의 유리. 객실만큼 밝지 않고 어두운 내장만 옅게 비친다.
 const DISTANT_CAB: Finish = finish(0.12, 0., 0.85, 35.);
 const TRIM: Finish = indoor(0.43);

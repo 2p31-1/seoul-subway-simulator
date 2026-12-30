@@ -56,7 +56,7 @@ const FRAME: f64 = rgb(0x494745);
 const PRIMER: f64 = rgb(0x6f5140);
 const ENAMEL: Finish = finish(0.25, 0.13, 0., 0.);
 const GLAZE: Finish = finish(0.11, 0.20, 0., 0.);
-const MID_PANE: Finish = far_pane(1., 0.19, 1., 30.);
+const MID_PANE: Finish = far_pane(1., 0.13, 1., 30.);
 /// 간단한 모형의 운전실 유리. 가까이에서 비치는 어두운 내장만큼만 밝다.
 const MID_CAB: Finish = finish(0.08, 0., 0., 33.);
 // 승강장에서 앞유리 너머로 보이는 무광 벽에는 약한 간접광만 남긴다.

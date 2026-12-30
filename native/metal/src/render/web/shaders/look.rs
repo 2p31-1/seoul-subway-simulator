@@ -707,9 +707,9 @@ const ROOM: &str = "
     float band=smoothstep(2.18,2.44,vSpot.y);
     vec3 pane=mix(vec3(.018,.022,.026),vec3(.10,.095,.080),band);
     float dim=step(56.,vStock.z);
-    float paneSide=mix(.19,.05,dim);
+    float paneSide=mix(.13,.03,dim);
     float skim=min(1.,.1/max(abs(dot(normalize(vNormal),normalize(vViewPosition))),.1));
-    totalEmissiveRadiance=mix(mix(1.,.65,dim)*mix(vec3(.055,.055,.052),vec3(.185,.183,.172),band),paneSide*vec3(1.,.99,.94),skim);
+    totalEmissiveRadiance=mix(mix(1.,.45,dim)*mix(vec3(.055,.055,.052),vec3(.185,.183,.172),band),paneSide*vec3(1.,.99,.94),skim);
     diffuseColor.rgb=mix(pane*.25,vec3(.58*paneSide),skim);
   }else if(vStock.z>60.){
     totalEmissiveRadiance=diffuseColor.rgb*7.5;
@@ -1420,7 +1420,7 @@ mod tests {
         }
         // 산천과 SRT의 창도 같은 식이다.
         let own = include_str!("glsl/sancheon-body.glsl");
-        for value in ["vec3(.055,.055,.052),vec3(.185,.183,.172),band", "float skim=min(1.,.1/max(abs(dot(normalize(vNormal),normalize(vViewPosition))),.1));", "vec3(.58*paneSide),skim)", "vec3(.016,.011,.005)"] {
+        for value in ["vec3(.055,.055,.052),vec3(.185,.183,.172),band", "float skim=min(1.,.1/max(abs(dot(normalize(vNormal),normalize(vViewPosition))),.1));", "vec3(.58*paneSide),skim)", "vec3(.016,.011,.005)", "diffuseColor.rgb=vec3(.10);"] {
             assert!(detailed.contains(value) && own.contains(value), "{value}");
         }
         // 전조등과 후미등의 세기. `express/parts.rs`의 FRONT와 TAIL.
@@ -1428,6 +1428,28 @@ mod tests {
             assert_eq!(patched("MeshStandardMaterial", name).unwrap().fragment.matches(power).count(), 1, "{name}");
         }
         assert!(!patched("MeshStandardMaterial", "intercity-rear").unwrap().fragment.contains(super::TAIL_ONLY));
+    }
+
+    /// 간단한 모형의 운전실 유리는 큰 창으로 든 바깥빛을 받는다. 그린 그림에서 잰 앞유리와 옆창의 화면값과 10 안이다.
+    /// 빛은 곁의 흰 차체에서 잰 낮 .37, 밤 .067이고, 셋째와 넷째 값은 가까운 모형과 바깥빛을 넣기 전의 중간 모형에서 쟀다.
+    #[test]
+    fn the_distant_cab_glass_takes_the_light_outside() {
+        let screen = |x: f64| {
+            let y = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14);
+            255. * if y <= 0.0031308 { 12.92 * y } else { 1.055 * y.powf(1. / 2.4) - 0.055 }
+        };
+        let (day, night) = ((0.57, 0.37), (1.01, 0.067));
+        for (name, (exposure, light), near, mid) in [
+            ("KTX 앞유리 낮", day, 0.107, 0.056),
+            ("KTX 앞유리 밤", night, 0.035, 0.032),
+            ("ITX 앞유리 낮", day, 0.056, 0.027),
+            ("ITX 앞유리 밤", night, 0.022, 0.019),
+            ("ITX 옆창 낮", day, 0.069, 0.021),
+            ("ITX 옆창 밤", night, 0.026, 0.015),
+        ] {
+            let step = screen(exposure * (mid + light * (0.10 - 0.25 * 0.022))) - screen(exposure * near);
+            assert!(step.abs() < 10., "{name}: {step}");
+        }
     }
 
     /// 그늘에 선 열차가 다가올 때 해의 그림자는 1 m에 9%보다 많이 바뀌지 않는다. 눈에서 앞쪽으로는 그늘이 온전하다.

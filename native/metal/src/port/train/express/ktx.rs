@@ -511,7 +511,7 @@ fn fairing(m: &CoachMesh) {
     }
 }
 /// 간단한 모형의 객실 창.
-pub(super) const FAR_PANE: Finish = far_pane(0.75, 0.065, 0.55, 30.);
+pub(super) const FAR_PANE: Finish = far_pane(0.75, 0.04, 0.55, 30.);
 pub fn coach_mid(kind: Kind, centre: bool) -> Shapes {
     let empty = || CoachMesh::new(false, false, false);
     let m = empty();

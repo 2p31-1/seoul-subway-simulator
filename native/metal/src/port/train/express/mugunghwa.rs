@@ -30,8 +30,8 @@ const PAINT: Finish = finish(0.32, 0.09, 0., 0.);
 const WINDOW_NAME: &str = "mugunghwa window";
 const WINDSHIELD: &str = "mugunghwa windshield";
 const LABEL_NAME: &str = "mugunghwa labels";
-/// 간단한 모형의 승강문 창. 승강대는 객실보다 어둡다.
-const DOOR_PANE: Finish = parts::far_pane(0.6, 0.06, 2. / 32., 30.);
+/// 간단한 모형의 승강문 창. 비스듬히 보면 승강대의 흰 벽이 창을 채운다.
+const DOOR_PANE: Finish = parts::far_pane(0.6, 0.18, 2. / 32., 30.);
 /// 간단한 모형의 맨 뒤 문의 창. 가까운 모형에서는 유리 너머가 어두워 낮과 밤 모두 (4, 8, 23)으로 거의 검게 그려진다.
 /// 뒤에서 비추는 전조등이 거울처럼 비치지 않게 거친 면으로 둔다.
 const TAIL_PANE: Finish = finish(0.38, 0.06, 0., 0.);
@@ -1485,7 +1485,7 @@ fn side_window(shell: &Shell, s: f64, z: f64, y: f64, w: f64, h: f64, matte: boo
         m.sheet(PAINT, RED, &face, z - w / 2., y - h / 2., z + w / 2., y + h / 2., None);
         m.round(RUBBERY, DARK, &side_at(1.605 * s), z, y, w - 0.012, h - 0.012, r + 0.022, 2.);
         m.round(
-            if matte { COATED } else { parts::far_pane(0.9, 0.10, 1., 30.) },
+            if matte { COATED } else { parts::far_pane(0.65, 0.02, 1., 30.) },
             if matte { GREY } else { rgb(0x556063) },
             &side_at(1.609 * s),
             z,

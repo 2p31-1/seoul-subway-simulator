@@ -1096,8 +1096,10 @@ fn fairing(m: &CoachMesh, look: &Look) {
 pub fn coach_mid(kind: Kind, look: &Look) -> Shapes {
     coach_lod(kind, look, true)
 }
-/// 간단한 모형의 객실 창과 문의 창.
-const FAR_PANE: Finish = far_pane(0.85, 0.07, 0.55, 90.);
+/// 간단한 모형의 객실 창. 한 장의 띠라서 창 사이의 검은 기둥까지 넣은 평균이다.
+const FAR_PANE: Finish = far_pane(0.40, 0.01, 0.55, 90.);
+/// 문의 창. 승강대의 흰 벽이 바로 뒤에 있어 객실 창보다 밝다.
+const FAR_DOOR_PANE: Finish = far_pane(0.85, 0.19, 0.55, 90.);
 fn coach_lod(kind: Kind, look: &Look, shared: bool) -> Shapes {
     let m = mesh();
     coach_shell(&m, kind, look, false);
@@ -1792,7 +1794,7 @@ fn people(kind: Kind, seed: u32, even: bool, look: &Look) -> Shapes {
 const LEAF: UV = [-6.835, -5.595];
 fn far_leaf(m: &CoachMesh, s: f64, look: &Look) {
     flank(m, finish(0.3, 0.05, 0., look.part(44.)), s, [0.70, 3.215], &LEAF, 0.006);
-    flank(m, FAR_PANE, s, [1.5, 2.65], &[-6.6, -5.83], -0.006);
+    flank(m, FAR_DOOR_PANE, s, [1.5, 2.65], &[-6.6, -5.83], -0.006);
 }
 fn leaf(s: f64, look: &Look, near: bool) -> Shapes {
     let (m, glass) = (mesh(), mesh());
