@@ -1020,9 +1020,13 @@ impl IntercityTraffic {
                     continue;
                 }
             }
-            let at = fellow.map_or(at, |f| f.at);
             let lengths = kind.lengths();
             let half = lengths.iter().fold(0., |a, b| a + b) / 2.;
+            if !same && held.is_none() {
+                fellow = continuation::approach(&self.roads, sim, path, half, planned, was, dt);
+            }
+            let yielding = !same && fellow.is_some();
+            let at = fellow.map_or(at, |f| f.at);
             // Coupled services can appear under two numbers in the published
             // timetable. Also prevent interpolated trains on one road overlapping.
             let close = |p: &&Occupied| p.forward == forward && (p.center - at).abs() < p.half + half + 20.;
@@ -1042,12 +1046,18 @@ impl IntercityTraffic {
             // They come and go behind the platforms too, on the way to Seoul.
             let back = if mainline.is_some_and(|y| at * c.dir < y.stop) || ends::around(c, at) { 340. } else { 90. };
             let tunnel = self.roads.suseo.is_some();
-            let whole = whole || tunnel || kind == IntercityKind::Cheongchun;
+            let whole = whole || tunnel || kind == IntercityKind::Cheongchun || yielding;
+            // A train waiting behind us can have its tail outside the normal
+            // rear window. Keep the whole set and its approach speed together.
+            let back = if yielding { back + half } else { back };
             if whole
                 && (at < position - c.half_train - if tunnel { half } else { back }
                     || at > position + if tunnel { 850. } else { c.half_train + 600. }
                     || held.is_none() && !self.roads.clear_formation(c, path, at, half, position, opposing))
             {
+                if yielding {
+                    self.fellows.extend(fellow.map(|f| (index, f)));
+                }
                 continue;
             }
             self.poses.clear();

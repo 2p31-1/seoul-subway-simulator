@@ -277,3 +277,57 @@ fn trains_cross_mainline_junctions_without_vanishing() {
     assert!(pairs > 0, "no visible intercity car pairs");
     assert_eq!((lost, jumps), (0, 0), "nearby intercity discontinuities");
 }
+
+/// Same two approaches as the front probe. The incoming set at Bubal must
+/// brake *behind* the player. Its absence from a front view proves nothing.
+#[test]
+fn occupied_forks_keep_the_whole_waiting_train_and_let_it_leave() {
+    let data = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    for (key, number) in [("Kf", "1671"), ("Kh", "732")] {
+        let start = data.route(key).stops.len() - 1;
+        let (route, tracks) = departure(&data, key, start, -1., None, None);
+        let c = Course::new(&route.line, -1., &tracks);
+        let journey = plan(&c, None);
+        let mut traffic = IntercityTraffic::new(&c).unwrap();
+        let edge = traffic.roads.jungang.unwrap().east * c.dir;
+        let player = edge - c.half_train - 75.;
+        let index = traffic.paths().iter().position(|p| p.number == number).unwrap();
+        let id = TrainId::Road(index);
+        let t = crossing(&traffic.paths()[index], edge).unwrap();
+        let mut previous = None;
+        let mut stopped = 0;
+        for tick in -140..=140 {
+            let now = t + tick as f64 * DT;
+            let sim = DriveState { environment_start: MONDAY * 1000., ..state(&c, &journey, now, player) };
+            traffic.update(&sim, &[], None);
+            if tick < -30 {
+                continue;
+            }
+            let train = traffic.trains().iter().find(|train| train.id == id)
+                .unwrap_or_else(|| panic!("{key} {number} missing at {now:.1}"));
+            let (path, at) = traffic.run(id).unwrap();
+            assert_eq!(train.cars.len(), path.kind.lengths().len());
+            let nose = at + path.forward * path.kind.formation_length() * 0.5;
+            let room = if key == "Kf" { nose - edge } else { player - c.half_train - nose };
+            assert!(room >= BEFORE - 1e-6, "{key} {number} clearance {room:.3} at {now:.1}");
+            if let Some(last) = previous {
+                let step = (at - last) * path.forward;
+                let limit = DT * speed(path, now - DT).max(speed(path, now)) + 0.108;
+                assert!((0. ..=limit).contains(&step), "{key} {number} step {step:.3} at {now:.1}");
+                stopped += usize::from(step == 0.);
+            }
+            previous = Some(at);
+        }
+        assert!(stopped > 0, "{key} {number} did not wait");
+        // The timetable has moved on. With the branch free the first
+        // movement must be from rest, not a jump to that scheduled place.
+        let clear = DriveState { environment_start: MONDAY * 1000., ..state(&c, &journey, t + 14.1, edge - 700.) };
+        let was = traffic.fellows.iter().find(|f| f.0 == index).unwrap().1;
+        let path = &traffic.paths()[index];
+        let at = planned(path, t + 14.1).unwrap();
+        let next = continuation::approach(&traffic.roads, &clear, path, path.kind.formation_length() / 2., at, Some(was), DT).unwrap();
+        let moved = (next.at - was.at) * path.forward;
+        assert!(moved > 0. && moved <= PULL * DT * DT + 1e-6, "{key} {number} release {moved:.4}");
+        println!("VANISH_WAIT line={key} run={number} time={t:.1} player={player:.1} cars={} pairs=170 stopped={stopped} release={moved:.4}", path.kind.lengths().len());
+    }
+}

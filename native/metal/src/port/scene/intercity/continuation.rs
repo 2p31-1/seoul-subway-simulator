@@ -152,3 +152,76 @@ pub(super) fn branch_point(roads: &Roads, c: &Course, path: &Path, d: f64) -> Op
     let u = smoothstep(0., 60., t);
     Some([mix(x, other[0], u), mix(y, other[1], u)])
 }
+
+/// The two diverging routes cross at Jungnang. At Bubal only the approach
+/// tangent is known past the last switch. Never send a car through the local
+/// on that projection. Reserve the junction *before* clear_formation finds
+/// the first overlapping bogie. This is a placement estimate, not a signal.
+fn stop_before(roads: &Roads, sim: &DriveState, path: &Path, half: f64) -> Option<f64> {
+    let c = sim.course;
+    let edge = roads.jungang?.east * c.dir;
+    let along = (sim.position - edge) * c.dir;
+    let margin = c.half_train + 6.;
+    let from = (along - margin).max(0.);
+    let to = (along + margin).min(ends::PAST);
+    if from > to {
+        return None;
+    }
+    let down = path.forward * c.dir > 0.;
+    let steps = ((to - from) / 2.).ceil().max(1.);
+    for i in 0..=steps as usize {
+        let u = i as f64 / steps;
+        let d = edge + c.dir * if down { mix(from, to, u) } else { mix(to, from, u) };
+        if let Some([x, y]) = branch_point(roads, c, path, d)
+            && x.abs() < ABREAST && y.abs() < 4.5
+        {
+            // An outgoing train waits on the common road, an incoming
+            // train on the approach behind the occupied part of the branch.
+            let limit = if down { edge } else { d };
+            return Some(limit - path.forward * (half + BEFORE));
+        }
+    }
+    None
+}
+
+/// Follow the timetable until braking distance, then yield and accelerate
+/// again from the actual position. Distances are signed in the train's
+/// direction, which may be opposite the player's. Keep the same train ID.
+pub(super) fn approach(
+    roads: &Roads, sim: &DriveState, path: &Path, half: f64, planned: f64, was: Option<Fellow>, dt: f64,
+) -> Option<Fellow> {
+    if !matches!(&*sim.course.line.code, "Kf" | "Kh") || path.kind == IntercityKind::Cheongchun {
+        return None;
+    }
+    let forward = path.forward;
+    let last = was.map_or(planned, |w| w.at);
+    let left = stop_before(roads, sim, path, half).map(|stop| (stop - last) * forward);
+    if was.is_none() && left.is_none() {
+        return None;
+    }
+    let speed = was.and_then(|w| w.late).map_or_else(|| {
+        let clock = intercity_clock(sim);
+        let next = IntercityClock { time: clock.time + 0.1, ..clock };
+        position_on_day(&path.calls, forward, path.days, next).map_or(PACE, |at| (at - last).abs() / 0.1)
+    }, |old| old.v + PULL * dt);
+    if was.is_none() && !left.is_some_and(|d| (0. ..=speed * speed / 1.2 + speed * dt).contains(&d)) {
+        return None;
+    }
+    let room = left.unwrap_or(f64::INFINITY).max(0.);
+    // 0.6 m/s², as on the high-speed link. The step uses the mean
+    // velocity during braking, so a short last step cannot overshoot.
+    let allowed = js::sqrt(1.2 * room);
+    let v = speed.min(allowed);
+    let run = if speed < allowed {
+        v * dt
+    } else if allowed <= 0.6 * dt {
+        room
+    } else {
+        (v - 0.3 * dt) * dt
+    };
+    if was.is_some() && planned.is_finite() && (planned - last) * forward <= run {
+        return None;
+    }
+    let at = if was.is_some() { last + forward * run.min(room) } else { last };
+    Some(Fellow { at, least: None, late: Some(Late { v, waits: left.is_some() }) })
+}
