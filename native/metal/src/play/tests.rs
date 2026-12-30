@@ -2361,3 +2361,121 @@ fn the_view_of_the_cab_is_remembered() {
     p.click("운전실");
     assert_eq!(of(&p), Post::default());
 }
+
+/// The distance is to the train's stopping point, once, even on the way back.
+/// Inspect the touch HUD's actual Draw::Text rows, not a copy of its formatter.
+#[test]
+fn touch_stop_berth_in_both_directions_and_after_turning() {
+    fn row(p: &mut Player, door: &str, enabled: bool) -> String {
+        // Draw this exact state without integrating past the stop in the same frame.
+        p.now += 1000. / 60.;
+        p.session.frame::<Still>(None, p.now, NOON + p.now, None);
+        let r = p.session.ride.as_ref().unwrap();
+        let s = &r.game.sim;
+        let what = format!("{} {:+} {} {:?}", r.pick.key, s.course.dir, s.target_platform().stop.name, s.phase);
+        assert_eq!(s.mode, Mode::Drive, "{what}");
+        assert_eq!(r.trip.remaining(&r.journey), s.remaining(), "{what}");
+        let read = touch::reading::read(&r.journey, &r.trip, &r.show);
+        assert_eq!((read.door, read.door_enabled), (door, enabled), "{what}");
+        let name = &s.target_platform().stop.name;
+        assert_eq!(&read.next, name, "{what}");
+        let when = if s.current == s.last { "종착역" } else { "정차 목표" };
+        let label = format!("{when} {name} {}", read.meters);
+        let hud = p.session.ui.fingers().expect("touch instruments");
+        let screen = hud.screen();
+        let pose = touch::frame::Pose { awake: hud.awake(), ..Default::default() };
+        let mut frame = touch::frame::build(&screen, &r.journey, &r.trip, &r.show, &read, &pose);
+        // texts() normally hides button captions. Expose this row after layout,
+        // without changing any draw commands or the live touch targets.
+        let stop = frame.spots.iter_mut().find(|s| s.part == Part::Stops).unwrap();
+        assert_eq!(stop.area, hud.spots().iter().find(|s| s.part == Part::Stops).unwrap().area);
+        stop.name.clear();
+        let lines = frame.texts();
+        let (_, a) = lines.iter().find(|(text, _)| text == &label).unwrap_or_else(|| panic!("{what}: {label} in {lines:?}"));
+        assert!(a.w > 0. && a.h > 0. && a.x >= 0. && a.y >= 0. && a.x + a.w <= screen.width && a.y + a.h <= screen.height);
+        // Also check that the controls surface has ink in the distance column at 1x.
+        let image = p.session.ui.controls_picture().unwrap();
+        let right = (a.x + a.w) as usize;
+        let ink = image.pixels().chunks_exact(image.width * 4).skip(a.y as usize).take(a.h as usize)
+            .any(|line| line[4 * right.saturating_sub(20)..4 * right].chunks_exact(4).any(|px| px[3] != 0));
+        assert!(ink, "{what}: {label}");
+        read.meters
+    }
+    fn approach(p: &mut Player) {
+        for (left, expected) in [(1., "1.0 m"), (-1., "1.0 m 초과"), (0., "0.0 m")] {
+            p.session.set_up(p.scene.as_mut().unwrap(), |game, _| {
+                let s = &mut game.sim;
+                // Independent samples. Do not run traffic through the skipped track.
+                s.signals = None;
+                s.radio = None;
+                s.auto_doors = false;
+                s.phase = Phase::Driving;
+                s.doors = 0.;
+                s.position = s.target_platform().berth - left;
+            }).unwrap();
+            assert_eq!(row(p, "출입문 잠김", false), expected);
+        }
+    }
+    let mut p = Player::new(932., 430.);
+    p.session.ui.resize(Window { width: 932., height: 430., scale: 1. }, true, [0.; 4]);
+    for (key, name, nominal) in [("K1G", "신도림", 60.), ("Ki", "풍산", 40.), ("Kd", "고잔", 40.), ("K1", "신도림", 0.)] {
+        let line = p.session.railway.line(key).unwrap();
+        let index = line.stops.iter().position(|st| st.name == name).unwrap() - 1;
+        p.session.set_out(Pick { key: key.into(), index, dir: 1., booking: None, vehicle: "312025".into() }, Mode::Drive);
+        p.frame();
+        p.frame();
+        for dir in [1., -1.] {
+            let s = &mut p.session.ride.as_mut().unwrap().game.sim;
+            assert_eq!((&*s.course.line.code, s.course.dir), (key, dir));
+            // On the return trip skip to the same platform from the other side.
+            let i = s.calls.iter().position(|&i| s.course.stations[i].stop.name == name).unwrap();
+            (s.current, s.target) = (s.calls[i - 1], s.calls[i]);
+            let st = s.target_platform();
+            let train = &s.course.line.train;
+            assert_eq!((st.bank.unwrap_or(train.count) - train.count) * train.length / 2., nominal);
+            // Real chainage varies with the track. Ensure we exercised a displaced berth.
+            let shift = st.berth - st.d;
+            assert!((shift - nominal).abs() < 2., "{key} {dir:+} {name}: {shift}");
+            let target = s.target;
+            approach(&mut p);
+
+            // The arrival step advances the target before the doors open.
+            p.session.set_up(p.scene.as_mut().unwrap(), |g, _| g.sim.step(1. / 60.)).unwrap();
+            let s = p.sim();
+            assert_eq!((s.phase, s.current, s.doors), (Phase::Stopped, target, 0.));
+            assert!(s.last_error.abs() < 1e-5 && s.target == s.calls[i + 1] && s.remaining() > 100.);
+            let next = row(&mut p, "문 열기", true);
+            assert_ne!(next, "0.0 m");
+            p.session.set_up(p.scene.as_mut().unwrap(), |g, _| {
+                g.sim.use_door();
+                g.sim.step(2.2);
+            }).unwrap();
+            assert_eq!((p.sim().phase, p.sim().doors), (Phase::Open, 1.));
+            assert_eq!(row(&mut p, "문 닫기", true), next);
+
+            // Skip to the last approach, finish the stop and use the game's Turn action.
+            let s = &mut p.session.ride.as_mut().unwrap().game.sim;
+            (s.current, s.target) = (s.calls[s.calls.len() - 2], s.last);
+            let end = s.target_platform().stop.name.clone();
+            approach(&mut p);
+            p.session.set_up(p.scene.as_mut().unwrap(), |g, _| g.sim.step(1. / 60.)).unwrap();
+            assert_eq!(p.sim().phase, Phase::Stopped);
+            assert_eq!(row(&mut p, "문 열기", true), "도착");
+            let game = &mut p.session.ride.as_mut().unwrap().game;
+            game.sim.use_door();
+            game.sim.step(2.2);
+            assert_eq!(game.sim.phase, Phase::End);
+            p.frame();
+            p.session.ride.as_mut().unwrap().game.act(p.scene.as_mut().unwrap(), seoul_port::game::Action::Turn);
+            p.frame();
+            p.frame();
+            let s = p.sim();
+            assert_eq!((&s.current_platform().stop.name, s.course.dir, s.phase, s.doors), (&end, -dir, Phase::Open, 1.));
+            assert_eq!(s.position, s.current_platform().berth);
+            assert_eq!(s.target, s.calls[1]);
+            let first = row(&mut p, "문 닫기", true);
+            assert_ne!(first, "0.0 m");
+            approach(&mut p);
+        }
+    }
+}
