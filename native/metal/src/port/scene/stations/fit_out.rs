@@ -6,7 +6,7 @@
 use super::globe_lamp::globe;
 use super::incheon1_guide::{incheon1_exit, incheon1_guide, seoul};
 use super::incheon2::{band, seat, stone};
-use super::incheon2_underground::{Access, Along, Flank, Lateral, access, hall_sill, hang, hang_deep, hood, lid, span, tubes};
+use super::incheon2_underground::{Access, Along, Flank, Lateral, above_landing, access, hall_sill, hang, hang_deep, hood, lid, span, tubes};
 use super::incheon_platforms::incheon_platform;
 use super::mosaic_tile::{MOSAIC_PITCH, mosaic};
 use super::seohae_guide::{Way, seohae_exit, seohae_guide};
@@ -299,7 +299,7 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
     let end = js::min(st.d - a, z - st.d);
     let bays = bays(end, bank);
     let roof = f + ROOF;
-    let upper = y + 2.1;
+    let upper = above_landing(f, y);
 
     let shafts = [[aprons[0].left, aprons[0].right - lane], [aprons[1].left + lane, aprons[1].right]];
     lid(b, [a, z], [aprons[0].left, aprons[1].right], y + 0.16, &[at(-bank), at(bank)], &shafts, 0x454749);

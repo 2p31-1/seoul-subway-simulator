@@ -10,7 +10,7 @@ use super::canopies::vendors;
 use super::fit_out::{Hood, MOUTH, SILVER, Plan, Post, ROOF, Side, Style, Wall, bays};
 use super::incheon2::stone;
 use super::incheon1_guide::incheon1_guide;
-use super::incheon2_underground::{AISLE, Access, Along, access, hall_sill, hang, hang_deep, hood, lid};
+use super::incheon2_underground::{AISLE, Access, Along, above_landing, access, hall_sill, hang, hang_deep, hood, lid};
 use crate::course::Platform;
 use crate::js;
 use crate::material::{Mat, mat};
@@ -49,7 +49,7 @@ pub fn islands(
     let at = |t: f64| line.at(t);
     let end = js::min(st.d - a, z - st.d);
     let roof = f + ROOF;
-    let upper = y + 2.1;
+    let upper = above_landing(f, y);
     let white = tint(0xe9e8e4, 3.1);
     let pale = tint(detail.ceiling.or(survey.ceiling).unwrap_or(0xd0cecb), 0.86);
 

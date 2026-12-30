@@ -166,6 +166,11 @@ const RUN: f64 = 0.292;
 const STEPS: f64 = 33.;
 /// 계단의 마지막 단과 마주 보는 에스컬레이터 사이의 계단참.
 pub const LANDING: f64 = 1.9;
+/// 대합실로 이어지지 않는 쪽에서 계단참을 덮는 천장의 높이. 계단참은 승강장에서 5.18 m 위다. 천장이 `y + 2.1`이면 그 밑의
+/// 등까지 1.8 m쯤이라 머리가 닿는다. 2.2 m는 추정이다.
+pub fn above_landing(f: f64, y: f64) -> f64 {
+    if WEB_LOOK { y + 2.1 } else { js::max(y + 2.1, f + STEPS * RISE + 2.2) }
+}
 /// `access`가 지은 계단인지. 계단참을 지나면 마주 보는 에스컬레이터가 같은 승강장으로 도로 내려가므로, 위에
 /// 대합실이 없는 쪽에서는 계단참이 길의 끝이다. 역 이름 대신 단의 수와 높이, 길이로 알아본다.
 pub fn turns_back(c: &Course, r: &PlatformExit) -> bool {
@@ -219,7 +224,7 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
     let at = |t: f64| line.at(t);
     let end = js::min(st.d - a, z - st.d);
     let roof = if plan.deck { y - 0.5 } else { f + 3.55 };
-    let upper = y + 2.1;
+    let upper = above_landing(f, y);
     // Over the tracks the box stays dark above the hood.
     let dark = if plan.deck { 0x8b8e90 } else { 0x454749 };
     let shafts = [[aprons[0].left, aprons[0].right - AISLE], [aprons[1].left + AISLE, aprons[1].right]];
@@ -945,6 +950,16 @@ fn planted(b: &Batch, x: Lateral, line: &Along, [lo, hi]: [f64; 2], [f, roof, ha
         let (q, u) = (from + 0.4 + (to - from - 0.8) * f64::from(i) / 12., front + 0.3 + f64::from(i * 7 % 4) * 0.07);
         b.box_(Mat::PAINT, at(q), x(u), f + 0.55, 0.16, 0.14, 0.2, [0xd8b72e, 0x8f7cc4, 0xb9a58d][i as usize % 3]);
     }
+}
+
+/// 대합실이 없는 쪽의 계단참과 천장의 등 사이가 2 m보다 넓다.
+#[test]
+fn a_person_fits_on_the_landing_without_a_hall() {
+    if WEB_LOOK {
+        return;
+    }
+    let (f, y) = (1.124, 6.04);
+    assert!(above_landing(f, y) - 0.02 > f + STEPS * RISE + 2.);
 }
 
 fn pavement(b: &Batch, plan: &Plan, x: Lateral, width: f64, f: f64, line: &Along, end: f64) {
