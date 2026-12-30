@@ -233,6 +233,23 @@ fn crossing_rails(c: &Course, site: &Crossing) -> Vec<f64> {
     rails.sort_by(f64::total_cmp);
     rails
 }
+/// The middle line of the pavement that `grade_crossing` lays: a joint, the two mouths beside the tracks and the other
+/// joint, in the order of `Crossing::joints`. It bends at the mouths, by 5 m from the straight line below Dongjak bridge.
+pub fn pavement(c: &Course, site: &Crossing) -> [[f64; 2]; 4] {
+    let rails = crossing_rails(c, site);
+    let span = (rails[rails.len() - 1] - rails[0]) / 2.;
+    let centre = rails[0] + span;
+    let yaw = js::atan(site.skew);
+    let (co, si) = (js::cos(yaw), js::sin(yaw));
+    let end = (span + 2.34) / co + site.width / 2. * site.skew.abs() + 0.18;
+    let mouth = |s: f64| {
+        let d = site.d + s * end * si;
+        let p = coord(&c.frame(d), (centre + s * end * co) * c.layout_sign(d), 0.);
+        [p.x, p.z]
+    };
+    let [a, b] = site.joints.map(|j| [j[0], j[1]]);
+    [a, mouth(-c.dir), mouth(c.dir), b]
+}
 
 fn draw_crossing(g: &Pen, w: f64, h: f64, name: &str) {
     g.set_fill_style(css("#1f4581"));

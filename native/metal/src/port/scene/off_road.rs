@@ -1,7 +1,7 @@
 //! Keeps what stands along the line off the carriageways that are drawn on the ground beside
 //! it. The app leaves out or moves a road that comes within 3.27 m of a track, but one that
 //! runs along the line just past that can hold a fence that stands further out.
-use super::gyeongwon_river::gyeongwon_crossings;
+use super::gyeongwon_river::{gyeongwon_crossings, pavement};
 use super::road_network::Road;
 use super::road_rail::level_openings;
 use super::seoul_land::SeoulLand;
@@ -77,10 +77,17 @@ pub fn plant_in_road(c: &Course, [x, y, z]: [f64; 3]) -> bool {
 fn on_crossing(c: &Course, [x, y, z]: [f64; 3], inside: f64) -> bool {
     gyeongwon_crossings(c).0.iter().any(|p| {
         let [[a, b, ..], [u, v, ..]] = p.joints;
-        let long = js::hypot(&[u - a, v - b]);
-        let (dx, dz) = ((u - a) / long, (v - b) / long);
-        let (t, q) = ((x - a) * dx + (z - b) * dz, (z - b) * dx - (x - a) * dz);
-        (0. ..long).contains(&t) && js::abs(q) < p.width / 2. - inside && js::abs(y - c.frame(p.d).y) < ROOTS + 1.
+        // The pavement bends, but not as far out as this.
+        if js::hypot(&[x - (a + u) / 2., z - (b + v) / 2.]) > js::hypot(&[u - a, v - b]) || js::abs(y - c.frame(p.d).y) >= ROOTS + 1. {
+            return false;
+        }
+        pavement(c, p).windows(2).any(|ends| {
+            let ([a, b], [u, v]) = (ends[0], ends[1]);
+            let long = js::hypot(&[u - a, v - b]);
+            let (dx, dz) = ((u - a) / long, (v - b) / long);
+            let (t, q) = ((x - a) * dx + (z - b) * dz, (z - b) * dx - (x - a) * dz);
+            (0. ..long).contains(&t) && js::abs(q) < p.width / 2. - inside
+        })
     })
 }
 /// The same for grass at `d`, `x` to the right of the course and `y` above the rail. Away from
@@ -133,6 +140,7 @@ mod tests {
     use crate::scene::cut_sides::long_boxes;
     use crate::scene::far_walls;
     use crate::scene::gyeongui::{CUT_FACE, gyeongui_margin};
+    use crate::scene::gyeongwon_river::Crossing;
     use crate::scene::line1_lineside::lineside_walls;
     use crate::scene::off_tracks::{BLIND, ROOM};
     use crate::scene::props::placing::{fence_at, strip_at};
@@ -485,8 +493,8 @@ mod tests {
         assert!(wrong.is_empty(), "{} {:#?}", wrong.len(), &wrong[..wrong.len().min(60)]);
     }
 
-    /// The middle line of a road over a crossing and half its width, 14 m longer at both ends.
-    type Way = ([[f64; 2]; 2], f64);
+    /// The middle line of a road over a crossing, half its width and how much longer it is at both ends.
+    type Way = ([[f64; 2]; 2], f64, [f64; 2]);
     fn ways(c: &Course, nodes: &[[f64; 2]]) -> Vec<Way> {
         let roads = line_roads(c, &MAPS);
         let mut out = vec![];
@@ -496,19 +504,69 @@ mod tests {
                 let r = &roads[id];
                 let meets = |u: f64, v: f64| js::hypot(&[u - x, v - z]) < 1.;
                 if !r.bridge && !r.is_campus() && r.length() > 1. && (meets(r.x, r.z) || meets(r.u, r.v)) {
-                    out.push(([[r.x, r.z], [r.u, r.v]], r.width / 2.));
+                    out.push(([[r.x, r.z], [r.u, r.v]], r.width / 2., [14., 14.]));
                 }
             }
         }
         out
     }
     fn on_way(ways: &[Way], [x, z]: [f64; 2]) -> bool {
-        ways.iter().any(|([[a, b], [u, v]], half)| {
+        ways.iter().any(|([[a, b], [u, v]], half, past)| {
             let long = js::hypot(&[u - a, v - b]);
             let (dx, dz) = ((u - a) / long, (v - b) / long);
             let (t, q) = ((x - a) * dx + (z - b) * dz, (z - b) * dx - (x - a) * dz);
-            (-14. ..long + 14.).contains(&t) && js::abs(q) < half - SLACK
+            (-past[0]..long + past[1]).contains(&t) && js::abs(q) < half - SLACK
         })
+    }
+    /// The parts of the pavement that is drawn between Yongsan and Hannam.
+    fn paved(c: &Course, site: &Crossing) -> [Way; 3] {
+        let line = pavement(c, site);
+        let past = [[14., 0.], [0., 0.], [0., 14.]];
+        [0, 1, 2].map(|i| ([line[i], line[i + 1]], site.width / 2., past[i]))
+    }
+    /// The road that plants and fences are kept off is the one that is drawn: between each joint and the tracks the
+    /// middle of `pavement` lies on the asphalt.
+    #[test]
+    fn the_pavement_of_a_crossing_is_where_it_is_drawn() {
+        if WEB_LOOK {
+            return;
+        }
+        let kit = Surfaces::open();
+        let (mut wrong, mut looked) = (vec![], 0_usize);
+        for c in [1., -1.].into_iter().flat_map(|dir| courses("Kc", dir)) {
+            for site in &gyeongwon_crossings(&c).0 {
+                let a = (site.d / 60.).floor() * 60.;
+                let model = track_section(&c, &kit, a, a + 60.).model;
+                let rail = c.frame(site.d).y;
+                let mut faces: Vec<[[f64; 3]; 3]> = vec![];
+                for draw in model.draws.iter().filter(|draw| draw.material == Mat::BASE && draw.instances.is_empty()) {
+                    let Shape::Standard(shape) = &draw.shape else { continue };
+                    faces.extend(shape.indices.chunks_exact(3).map(|f| [0, 1, 2].map(|i| shape.vertices[f[i] as usize].position.map(f64::from))));
+                }
+                let covered = |x: f64, z: f64| {
+                    faces.iter().filter(|f| f.iter().all(|p| (-0.8..0.1).contains(&(p[1] - rail)))).any(|f| {
+                        let turned = [0, 1, 2].map(|i| {
+                            let (p, q) = (f[i], f[(i + 1) % 3]);
+                            (q[0] - p[0]) * (z - p[2]) - (q[2] - p[2]) * (x - p[0])
+                        });
+                        // A face on edge has no room for the point.
+                        js::abs(turned.iter().sum::<f64>()) > 1e-3 && (turned.iter().all(|v| *v >= 0.) || turned.iter().all(|v| *v <= 0.))
+                    })
+                };
+                let line = pavement(&c, site);
+                for (from, to) in [(line[1], line[0]), (line[2], line[3])] {
+                    for t in [0.1, 0.3, 0.5, 0.7, 0.9] {
+                        let [x, z] = [0, 1].map(|k| from[k] + (to[k] - from[k]) * t);
+                        looked += 1;
+                        if !covered(x, z) || !on_crossing(&c, [x, rail - 0.3, z], 0.) {
+                            wrong.push(format!("{:+} {} ({x:.1}, {z:.1})", c.dir, site.name));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(looked >= 80, "{looked}");
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
     /// Points of the swept walls, fences and wires, and of the long concrete boxes, that stand on
     /// the road beside the tracks, 0.4 to 3.5 m above the rail, as the test at Baengma counts them.
@@ -570,8 +628,7 @@ mod tests {
                     }
                 }
                 for site in &gyeongwon_crossings(&c).0 {
-                    let ends = site.joints.map(|j| [j[0], j[1]]);
-                    let found = across(&c, &kit, site.d, &[(ends, site.width / 2.)]);
+                    let found = across(&c, &kit, site.d, &paved(&c, site));
                     println!("{line} {:+} {}: {found:?}", c.dir, site.name);
                     looked += 1;
                     if found != [0, 0] {

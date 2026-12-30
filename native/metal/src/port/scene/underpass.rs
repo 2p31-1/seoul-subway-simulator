@@ -722,6 +722,8 @@ impl<'a> Run<'a> {
     }
 }
 
+/// 가운데에서 나눈 두 자리가 겹치는 반폭(m). 꼭 맞닿게 두면 꼭짓점을 줄여 적을 때의 오차로 그 사이에 0.1 mm쯤의 땅이 줄로 남는다.
+const LAP: f64 = 0.02;
 /// 땅에서 비우는 자리.
 pub fn wells(grade: &RoadGrade, ground: &dyn Fn(f64, f64) -> f64) -> Vec<[[f64; 2]; 4]> {
     let mut out = vec![];
@@ -731,9 +733,8 @@ pub fn wells(grade: &RoadGrade, ground: &dyn Fn(f64, f64) -> f64) -> Vec<[[f64; 
         let w = half(run.row) + THICK - 0.06;
         // 두 옆을 달리 자른 토막은 가운데에서 나눠야 폭의 차이를 막는 벽 뒤까지 비지 않는다.
         let split = run.trench.across.iter().any(|[a, b]| a != b);
-        let sides: &[[f64; 2]] = if split { &[[-w, 0.], [0., w]] } else { &[[-w, w]] };
+        let sides: &[[f64; 2]] = if split { &[[-w, LAP], [-LAP, w]] } else { &[[-w, w]] };
         for (_, step) in run.steps().into_iter().enumerate().filter(|(i, s)| run.cut(run.roofed(*i), *s, ground)) {
-            // `place`는 가운데(0)에서 왼쪽을 고르지만 거기서는 두 쪽이 같은 점이다.
             out.extend(sides.iter().map(|[a, b]| [run.place(step[0], *a), run.place(step[0], *b), run.place(step[1], *b), run.place(step[1], *a)]));
         }
     }
