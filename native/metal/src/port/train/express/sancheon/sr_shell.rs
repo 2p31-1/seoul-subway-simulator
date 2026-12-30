@@ -116,7 +116,7 @@ pub(super) fn nose(m: &CoachMesh, near: bool) {
 pub(super) fn panes(m: &CoachMesh, kind: Kind, s: f64, near: bool) {
     for [a, b] in kind.bays() {
         if !near {
-            flank(m, finish(0.08, 0., 0.55, 90.), s, [1.866, 2.574], &[a - 0.009, b + 0.009], -0.014);
+            flank(m, FAR_PANE, s, [1.866, 2.574], &[a - 0.009, b + 0.009], -0.014);
             continue;
         }
         let at = |z: f64, y: f64, out: f64| [s * (width(y) + out), y, z];

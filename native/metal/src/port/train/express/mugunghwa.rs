@@ -30,6 +30,12 @@ const PAINT: Finish = finish(0.32, 0.09, 0., 0.);
 const WINDOW_NAME: &str = "mugunghwa window";
 const WINDSHIELD: &str = "mugunghwa windshield";
 const LABEL_NAME: &str = "mugunghwa labels";
+/// 간단한 모형의 승강문 창. 승강대는 객실보다 어둡다.
+const DOOR_PANE: Finish = parts::far_pane(0.6, 0.06, 2. / 32., 30.);
+/// 간단한 모형의 맨 뒤 문의 창. 통로와 객실이 유리를 지나 0.07쯤으로 보인다(그린 그림에서 잰 값은 0.05~0.08).
+/// 뒤에서 비추는 전조등이 거울처럼 비치지 않게 거친 면으로 둔다.
+const TAIL_PANE: Finish = finish(0.38, 0.06, 0.9, 1.);
+const AISLE: f64 = rgb(0x4b4d4d);
 const DOOR: f64 = 10.97;
 const END: f64 = 11.515;
 const PITCH: f64 = 1.93;
@@ -190,7 +196,13 @@ pub(super) const RUNNING: Lights = Lights { front: true, tail: true, markers: tr
 
 fn unlit(f: Finish) -> Finish {
     let [rough, metal, _, part] = f.v;
-    if part == 1. || part == 30. { finish(rough, metal, 0., 0.) } else { f }
+    if part == 30. {
+        finish(0.09, 0., 0., 0.)
+    } else if part == 1. {
+        finish(rough, metal, 0., 0.)
+    } else {
+        f
+    }
 }
 
 struct Shell {
@@ -1473,7 +1485,7 @@ fn side_window(shell: &Shell, s: f64, z: f64, y: f64, w: f64, h: f64, matte: boo
         m.sheet(PAINT, RED, &face, z - w / 2., y - h / 2., z + w / 2., y + h / 2., None);
         m.round(RUBBERY, DARK, &side_at(1.605 * s), z, y, w - 0.012, h - 0.012, r + 0.022, 2.);
         m.round(
-            if matte { COATED } else { finish(0.09, 0., 1., 30.) },
+            if matte { COATED } else { parts::far_pane(0.9, 0.10, 1., 30.) },
             if matte { GREY } else { rgb(0x556063) },
             &side_at(1.609 * s),
             z,
@@ -1598,7 +1610,7 @@ fn door(shell: &Shell, s: f64, end: f64) {
     }
     m.ring_with(PAINT, BLUE, &face, z, 2.3405, 0.476, 0.745, 0.003, 0.006, &face, 0.105, 4.);
     m.ring_with(RUBBERY, DARK, &face, z, 2.3405, 0.464, 0.733, 0.105, 0.032, &side_at(s * 1.569), 0.074, 4.);
-    shell.pane().round(COATED, PANE, &side_at(s * 1.569), z, 2.3405, 0.412, 0.68, 0.076, 3.);
+    shell.pane().round(if shell.near { COATED } else { DOOR_PANE }, PANE, &side_at(s * 1.569), z, 2.3405, 0.412, 0.68, 0.076, 3.);
     if !shell.near {
         return;
     }
@@ -2497,6 +2509,60 @@ mod tests {
             assert_eq!(count(Part::Door(0)), 1);
             assert_eq!(count(Part::Door(1)), 1);
         }
+    }
+
+    /// 화면의 톤 곡선과 sRGB. `x`는 장면의 밝기에 노출을 곱한 값이다.
+    fn screen(x: f64) -> f64 {
+        let y = ((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)).clamp(0., 1.);
+        255. * if y <= 0.0031308 { 12.92 * y } else { 1.055 * y.powf(1. / 2.4) - 0.055 }
+    }
+
+    /// 맨 뒤 문의 창은 두 모형에서 같은 밝기다. 가까운 쪽은 잰 값의 가운데 0.065이고, 낮 .57, 밤 1.01, 굴 .94는 노출이다.
+    #[test]
+    fn the_rear_door_window_keeps_its_light_when_the_level_changes() {
+        let g = end_wall(false, true, RUNNING).body;
+        let want = crate::train::geometry::finish_bytes(TAIL_PANE);
+        let panes: Vec<_> = g.vertices.iter().filter(|v| v.finish == want).collect();
+        assert!(!panes.is_empty());
+        let paint = crate::train::geometry::linear(AISLE)[1];
+        let light = paint * f64::from(want[2]) / 32.;
+        for exposure in [0.57, 1.01, 0.94] {
+            let step = (screen(exposure * light) - screen(exposure * 0.065)).abs();
+            assert!(step < 10., "{exposure}: {step}");
+        }
+        for v in panes {
+            let [x, y, _] = v.position.map(f64::from);
+            assert!(x.abs() < 0.2 && (y - 2.465).abs() < 0.36);
+        }
+        // 등을 끄면 창도 꺼진다.
+        let dark = end_wall(false, true, Lights { saloon: false, ..RUNNING }).body;
+        assert!(dark.vertices.iter().all(|v| v.finish[3] != 1));
+    }
+
+    /// 우리 전조등(높이 2.6 m, 눈은 2.5 m)이 맨 뒤 문의 유리에 비치지 않는다. 곧은 유리에서는 창이 통째로 희게 탔다.
+    #[test]
+    fn our_headlight_does_not_glare_in_the_rear_door() {
+        let kit = Surfaces::default();
+        surfaces(&kit);
+        let glass = kit.material(mat(WINDOW_NAME));
+        let alpha = glass.roughness.powi(2);
+        // 정면의 반짝임: GGX의 분포, 가림의 몫 1/4, 정면 반사 0.04, 밤의 전조등 40/거리^1.6.
+        let glare = |tilt: f64, y: f64, d: f64| {
+            let off = (2.55 - y) / d - tilt;
+            let peak = alpha * alpha / (js::PI * (off * off + alpha * alpha).powi(2));
+            peak * 0.25 * 0.04 * glass.opacity * 40. / d.powf(1.6)
+        };
+        let g = end_wall(true, true, RUNNING).glass;
+        assert!(!g.vertices.is_empty());
+        for v in &g.vertices {
+            let n = v.normal.map(|c| f64::from(c) / 32767.);
+            assert!(n[2] > 0.99);
+            for d in 8..100 {
+                let seen = glare(n[1], f64::from(v.position[1]), f64::from(d));
+                assert!(seen < 0.02, "{d} m: {seen}");
+            }
+        }
+        assert!(glare(0., 2.5, 43.) > 1.);
     }
 
     #[test]

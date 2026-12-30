@@ -687,7 +687,7 @@ float cloud(vec2 p){
   return mix(mix(speck(i),speck(i+vec2(1.,0.)),f.x),mix(speck(i+vec2(0.,1.)),speck(i+vec2(1.)),f.x),f.y);
 }";
 /// 간단한 간선열차의 아랫도리의 때와 객실이 비치는 창(`intercity::SALOON`). `express-body.glsl`이 중간 모형의 겉(part 0)과
-/// 창(part 30)에 쓰는 식과 값이라, 같은 빛에서 두 모형의 색이 같다. 낮의 창은 어두운 유리이고, 밤과 굴에서는 객실의 등으로 밝다.
+/// 창(part 30)에 쓰는 식과 값이라, 같은 빛에서 두 모형의 색이 같다. 객실의 등은 낮에도 창에 비친다. 표시가 57이면 유리가 짙은 이음과 청룡이다.
 /// 전조등도 자세한 모형의 세기(`express/parts.rs`의 FRONT)로 빛난다. 전에는 7분의 1이라 모형이 바뀔 때 눈부심이 켜졌다.
 const ROOM: &str = "
   if(vStock.z<40.){
@@ -697,13 +697,11 @@ const ROOM: &str = "
   }else if(vStock.z>51.5&&vStock.z<59.5){
     float band=smoothstep(2.18,2.44,vSpot.y);
     vec3 pane=mix(vec3(.018,.022,.026),vec3(.10,.095,.080),band);
-    float night=0.;
-    #if NUM_HEMI_LIGHTS > 0
-      night=1.-smoothstep(.48,.66,hemisphereLights[0].skyColor.g);
-    #endif
-    totalEmissiveRadiance=pane*.95*.55;
-    totalEmissiveRadiance=mix(totalEmissiveRadiance,mix(vec3(.055,.055,.052),vec3(.185,.183,.172),band),night);
-    diffuseColor.rgb=pane*.25;
+    float dim=step(56.,vStock.z);
+    float paneSide=mix(.19,.05,dim);
+    float skim=min(1.,.1/max(abs(dot(normalize(vNormal),normalize(vViewPosition))),.1));
+    totalEmissiveRadiance=mix(mix(1.,.65,dim)*mix(vec3(.055,.055,.052),vec3(.185,.183,.172),band),paneSide*vec3(1.,.99,.94),skim);
+    diffuseColor.rgb=mix(pane*.25,vec3(.58*paneSide),skim);
   }else if(vStock.z>60.){
     totalEmissiveRadiance=diffuseColor.rgb*7.5;
     diffuseColor.rgb*=.12;
@@ -1361,16 +1359,16 @@ mod tests {
         }
     }
 
-    /// 먼 간선열차의 객실 창은 밤과 굴에서만 밝아진다. 낮의 하늘빛은 지붕 밑에서도 0.70이라 `night`가 꼭 0이다.
+    /// 간선열차의 객실 등은 낮에도 켜져 있다. 창의 밝기를 하늘빛으로 가르면 가까운 모형으로 바뀔 때 낮의 창이 켜진다.
     #[test]
-    fn far_saloons_light_up_only_in_the_dark() {
+    fn saloon_windows_are_lit_by_day_and_by_night() {
         use crate::{program::{Lights, Params}, translate};
         for name in ["intercity", "intercity-rear", "express", "sancheon"] {
             let source = patched("MeshStandardMaterial", name).unwrap();
             let text = &source.fragment;
-            assert_eq!(text.matches("night=1.-smoothstep(.48,.66,hemisphereLights[0].skyColor.g);").count(), 1, "{name}");
-            assert_eq!(text.matches("totalEmissiveRadiance=mix(totalEmissiveRadiance,").count(), 1, "{name}");
-            assert_eq!(text.matches(",night);").count(), if name == "express" { 2 } else { 1 }, "{name}");
+            assert!(!text.contains("smoothstep(.48,.66,"), "{name}");
+            assert_eq!(text.matches("vec3(.055,.055,.052),vec3(.185,.183,.172),band").count(), 1, "{name}");
+            assert_eq!(text.matches("float skim=").count(), 1, "{name}");
             for hemisphere in [0, 1] {
                 let params = Params {
                     kind: "MeshStandardMaterial".into(),
@@ -1405,8 +1403,16 @@ mod tests {
             ".zy*vec2(17.,3.))*.4;",
             ".42*smoothstep(1.4,.2,",
             "(.4+.6*fine)",
+            "float skim=min(1.,.1/max(abs(dot(normalize(vNormal),normalize(vViewPosition))),.1));",
+            "paneSide*vec3(1.,.99,.94),skim)",
+            "vec3(.58*paneSide),skim)",
         ] {
             assert!(detailed.contains(value) && super::ROOM.contains(value), "{value}");
+        }
+        // 산천과 SRT의 창도 같은 식이다.
+        let own = include_str!("glsl/sancheon-body.glsl");
+        for value in ["vec3(.055,.055,.052),vec3(.185,.183,.172),band", "float skim=min(1.,.1/max(abs(dot(normalize(vNormal),normalize(vViewPosition))),.1));", "vec3(.58*paneSide),skim)", "vec3(.016,.011,.005)"] {
+            assert!(detailed.contains(value) && own.contains(value), "{value}");
         }
         // 전조등과 후미등의 세기. `express/parts.rs`의 FRONT와 TAIL.
         for (name, power) in [("intercity", "diffuseColor.rgb*7.5;"), ("intercity-rear", "diffuseColor.rgb*5.;")] {

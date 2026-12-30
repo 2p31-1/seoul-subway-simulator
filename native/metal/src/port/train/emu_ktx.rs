@@ -5,7 +5,7 @@
 use crate::js;
 use crate::operators::{Operator, Slot, paint};
 use crate::train::geometry::*;
-use crate::train::intercity::{CarModel, IntercityCar, SALOON};
+use crate::train::intercity::{CarModel, DIM_SALOON, IntercityCar};
 use crate::train::util::rgb;
 use dimensions::*;
 
@@ -429,12 +429,12 @@ fn doors_and_windows(m: &CoachMesh, nose: &Nose, dragon: bool, cab: bool, turned
         let [cy, cw, ch, cr] = DOOR_WINDOW;
         let mut oval = rounded(z, cy, 2. * cw, 2. * ch, cr, 2.);
         oval.dedup_by(|a, b| (a[0] - b[0]).abs() + (a[1] - b[1]).abs() < 1e-8);
-        m.fill(SALOON, GLAZING, &pane, &oval);
+        m.fill(DIM_SALOON, GLAZING, &pane, &oval);
         let button = z + u(if cab { 0.735 } else { -0.735 });
         m.sheet(RUBBER, SEAL, &face, button - 0.05, 1.77, button + 0.05, 2.11, None);
         for i in 0..count {
             let z = u(first + window_pitch(superior) * i as f64);
-            m.round(SALOON, GLAZING, &face, z, y, 2. * w, 2. * h, r, 1.);
+            m.round(DIM_SALOON, GLAZING, &face, z, y, 2. * w, 2. * h, r, 1.);
         }
     }
 }

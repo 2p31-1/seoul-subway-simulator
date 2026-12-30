@@ -118,7 +118,7 @@ pub(super) fn quarter(sh: &Shell, s: f64) {
     } else {
         let n = if sh.view == View::Mid { 3. } else { 1. };
         m.round(RUBBERY, EDGE, &side(0.006), 0., y, w - 0.018, h - 0.018, 0.093, n);
-        m.round(GLASS, TINT, &side(0.011), 0., y, w - 0.090, h - 0.090, 0.060, n);
+        m.round(LIT_GLASS, TINT, &side(0.011), 0., y, w - 0.090, h - 0.090, 0.060, n);
     }
 }
 

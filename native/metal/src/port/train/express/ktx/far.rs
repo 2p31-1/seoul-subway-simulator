@@ -110,7 +110,7 @@ fn coach_body(kind: Kind, centre: bool) -> CoachGeometry {
         Kind::First => 15.,
         Kind::End => 16.,
     };
-    let pane = finish(0.08, 0., 0.55, 30.);
+    let pane = FAR_PANE;
     for s in SIDES {
         flank(&m, finish(0.3, 0.05, 0., 11. + kind.code()), s, [0.30, 3.485], &[start, stop], 0.);
         flank(&m, finish(0.3, 0.05, 0., leaf), s, [0.80, 3.15], &[door - 0.45, door + 0.45], 0.002);

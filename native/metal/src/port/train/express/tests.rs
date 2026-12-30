@@ -32,6 +32,52 @@ fn ktx_fits_its_place_and_budget() {
     assert!(bytes < 40_000_000, "{bytes}");
 }
 
+/// 모든 차종의 간단한 모형에 불이 켜진 객실 창이 있고, 그 밝기가 가까운 창에서 재거나 셈한 값과 화면에서 10 안이다.
+/// 비스듬히 본 창의 값이다. 낮 .57, 밤 1.01, 굴 .94는 노출이다.
+#[test]
+fn lit_windows_match_the_saloon_seen_through_the_glass() {
+    use IntercityKind::*;
+    let screen = |x: f64| {
+        let y = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14);
+        255. * if y <= 0.0031308 { 12.92 * y } else { 1.055 * y.powf(1. / 2.4) - 0.055 }
+    };
+    let kit = Surfaces::default();
+    // 새마을과 KTX는 그린 그림에서 잰 값, 나머지는 유리의 투과율 x 창틀 안쪽의 색 x 밝기.
+    let near = [
+        (Itx, 0.188),
+        (Ktx, 0.062),
+        (Sancheon, 0.44 * 0.16),
+        (Srt, 0.44 * 0.16),
+        (Eum, 0.30 * 0.15),
+        (Cheongryong, 0.30 * 0.15),
+        (Maeum, 0.507 * 0.22),
+        (Cheongchun, 0.38 * 0.155),
+        (Mugunghwa, 0.44 * 0.22),
+    ];
+    for (kind, light) in near {
+        let set = make_detail(&kit, kind).unwrap();
+        for (i, car) in set.cars.iter().enumerate() {
+            let mut most = 0_f64;
+            for draw in car.middle.iter().map(|d| &set.model.draws[*d]) {
+                let Shape::Coach(g) = &draw.shape else { panic!() };
+                for v in g.vertices.iter().filter(|v| matches!(v.finish[3], 30 | 34 | 90)) {
+                    assert!(v.finish[1] > 100 && v.finish[2] > 0, "{kind:?} {i}: {:?}", v.finish);
+                    most = most.max(f64::from(v.finish[0]) / 255.);
+                }
+            }
+            // 기관차와 동력차에는 객실이 없다.
+            if most == 0. {
+                assert!(i == 0 || i + 1 == set.cars.len(), "{kind:?} {i}");
+                continue;
+            }
+            for exposure in [0.57, 1.01, 0.94] {
+                let step = (screen(exposure * most) - screen(exposure * light)).abs();
+                assert!(step < 10., "{kind:?} {i} {exposure}: {step}");
+            }
+        }
+    }
+}
+
 /// 모든 차종의 두 단계가 하늘 밑의 면을 가지고, 가까운 차체에는 차 안의 면이 따로 남는다.
 #[test]
 fn every_set_shows_its_outside_to_the_sky() {

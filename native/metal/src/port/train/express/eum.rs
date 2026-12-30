@@ -11,7 +11,7 @@
 //! https://railtravelstation.com/korail-ktx-703-cheongnyangni-wonju-superior-class/
 //! https://www.korea.kr/news/reporterView.do?newsId=148928837
 use super::finishes::{Stock as Decor, Surface as FinishSkin};
-use super::parts::{COATED, FRONT, IRON, RUBBERY, STEEL, TAIL, finish, indoor, passenger};
+use super::parts::{COATED, FRONT, IRON, RUBBERY, STEEL, TAIL, far_pane, finish, indoor, passenger};
 use super::rig::{Cab, CarPlan, Curve, Floor, Joint, Motion, Part, Proof, Rig, Room, Screen, Signal, Spec, guess, source};
 use super::{CoachGeometry, Align, BODY, Baseline, Car, Detail, Draw, Euler, Font, LETTERS, Mat, Material, Matrix4, Model, Shape, Shapes, Side, Surfaces, canvas_map_later, color, hex, mat, posed, v3};
 use crate::js;
@@ -41,7 +41,7 @@ const INNER: f64 = 1.43;
 const PAINTED: Finish = finish(0.22, 0.36, 0., 0.);
 const GLOSS: Finish = finish(0.10, 0.04, 0., 0.);
 const CLEAR: Finish = finish(0.05, 0.05, 0., 0.);
-const MID_PANE: Finish = finish(0.08, 0., 0.9, 30.);
+const MID_PANE: Finish = far_pane(0.65, 0.05, 0.9, 30.);
 const SEAM: f64 = rgb(0x14161a);
 const RIM: f64 = rgb(0x8b8881);
 const SMOKE: f64 = rgb(0x1a2329);

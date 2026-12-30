@@ -2,8 +2,11 @@
   vec3 place=vPlace;
   float grime=0.,cabinLit=0.,rough=vPart.x/255.,metal=vPart.y/255.;
   vec3 paint=diffuseColor.rgb;
-  // 밤과 굴에서 유리를 지나 밖으로 보이는 객실의 밝기. 45 m 안의 실제 객실을 그린 그림에서 잰 평균(0.11)에 맞춘다.
+  // 유리를 지나 밖으로 보이는 객실의 밝기. 실제 객실을 그린 그림에서 잰 평균(0.11)에 맞춘다. 객실 등은 낮에도 켜져 있어
+  // 낮과 밤에 같다. 전에는 낮에만 꺼져, 모형이 바뀔 때 창이 켜지는 것처럼 보였다.
+  // paneSide는 비스듬히 본 창의 밝기다. 차종의 값은 거칠기와 금속의 칸에 있다(`express/parts.rs`의 `far_pane`).
   vec3 paneLit=vec3(0.);
+  float paneSide=0.;
   const vec3 IVORY=vec3(.628,.612,.556),BLUE=vec3(.086,.170,.440),TEAL=vec3(.018,.555,.465);
   const vec3 SCARLET=vec3(.46,.020,.030),SKIRT=vec3(.088,.086,.080),ROOF=vec3(.262,.246,.226),INKED=vec3(.012,.013,.016);
   float fine=cloud(place.zy*vec2(2.1,5.))*.6+cloud(place.zy*vec2(17.,3.))*.4;
@@ -214,15 +217,22 @@
   }else if(part>.5&&part<1.5){
     cabinLit=1.;
   }else if(part>29.5&&part<33.5||part>34.5){
-    // 45 m 밖: 속 없이 창만 어둡게 칠하고 객실 불빛을 비친다. 33과 35는 운전실이라 밤에 더 밝히지 않는다.
+    // 간단한 모형: 속 없이 창만 어둡게 칠하고 객실 불빛을 비친다. 33과 35는 운전실이라 어두운 내장만 옅게 비친다.
     float glow=part>32.5&&part<34.5?0.:1.;
     float band=smoothstep(2.18,2.44,place.y);
     paint=mix(vec3(.018,.022,.026),vec3(.10,.095,.080),band*glow);
     cabinLit=.55*glow;rough=.08;metal=.0;
-    if(part<32.5)paneLit=step(.5,vPart.z)*mix(vec3(.055,.055,.052),vec3(.185,.183,.172),band);
+    if(part<32.5){
+      paneLit=step(.5,vPart.z)*vPart.y/255.*mix(vec3(.055,.055,.052),vec3(.185,.183,.172),band);
+      paneSide=step(.5,vPart.z)*vPart.x/255.;
+    }else paneLit=vec3(.016,.011,.005);
   }else{
     // 34는 색을 그대로 둔 먼 창이다. 위아래 두 층에 창이 있어 높이로 나누지 않는다.
-    if(part>33.5)paneLit=step(.5,vPart.z)*vec3(.120,.119,.112);
+    if(part>33.5){
+      paneLit=step(.5,vPart.z)*vPart.y/255.*vec3(.120,.119,.112);
+      paneSide=step(.5,vPart.z)*vPart.x/255.;
+      rough=.12;metal=.1;
+    }
     grime=part<.5||part>33.5?.42*smoothstep(1.4,.2,place.y)*(.4+.6*fine):0.;
   }
   vec3 dust=mix(vec3(.155,.132,.100),vec3(.070,.062,.052),fine);
@@ -234,12 +244,14 @@
     diffuseColor.rgb*=part>22.5&&part<24.5?.85:.25;
   }
   if(paneLit.r>0.){
-    float night=0.;
-    #if NUM_HEMI_LIGHTS > 0
-      night=1.-smoothstep(.48,.66,hemisphereLights[0].skyColor.g);
-    #endif
-    totalEmissiveRadiance=mix(totalEmissiveRadiance,paneLit,night);
-    if(part>33.5)diffuseColor.rgb*=mix(1.,.25,night);
+    totalEmissiveRadiance=paneLit;
+    if(part>33.5&&part<34.5)diffuseColor.rgb*=.25;
+    if(paneSide>0.){
+      // 비스듬히 보면 좌석이 아니라 창틀의 안쪽과 기둥의 옆면이 창을 고르게 채운다. 그 깊이는 창 폭의 10분의 1쯤이다.
+      float skim=min(1.,.1/max(abs(dot(normalize(vNormal),normalize(vViewPosition))),.1));
+      totalEmissiveRadiance=mix(paneLit,paneSide*vec3(1.,.99,.94),skim);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.58*paneSide),skim);
+    }
   }
   // 등: 2 전조등, 3 후미등, 4 늘 켜진 것
   if(part>1.5&&part<4.5){

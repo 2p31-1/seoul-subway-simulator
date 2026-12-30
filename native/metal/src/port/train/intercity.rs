@@ -176,6 +176,8 @@ const INTERIOR_LIGHT: Finish = Finish::new([0.4, 0.03, 1.5, 0.]);
 /// 간단한 모형의 객실 창. 색과 밝기는 셰이더(shaders/look.rs의 `ROOM`)가 자세한 모형의 창과 같은 값으로 정한다.
 /// 셋째 값은 그 창을 가려내는 표시이고, 거칠기와 금속은 자세한 모형의 `MID_PANE`과 같다.
 pub(super) const SALOON: Finish = Finish::new([0.08, 0., 55. / 32., 0.]);
+/// 유리가 더 짙은 이음과 청룡의 창. 셰이더가 표시로 가려 `eum.rs`의 `MID_PANE`과 같은 몫으로 낮춘다.
+pub(super) const DIM_SALOON: Finish = Finish::new([0.08, 0., 57. / 32., 0.]);
 
 // KORAIL consist totals, 388 m and 201 m. The 18.7 m articulated pitch and
 // 22.7 m power car leave 21.7 m for each end trailer (model allocation).
@@ -561,6 +563,7 @@ mod tests {
     fn far_windows_carry_their_level_at_night() {
         let own = |f: Finish| crate::train::geometry::finish_bytes(f);
         assert_eq!(own(SALOON), [20, 0, 55, 0]);
+        assert_eq!(own(DIM_SALOON), [20, 0, 57, 0]);
         assert_eq!(own(INTERIOR_LIGHT)[2], 48);
         for (kind, lit) in [(IntercityKind::Eum, 6), (IntercityKind::Cheongryong, 8), (IntercityKind::Itx, 6)] {
             let (model, _) = make_intercity(&Surfaces::default(), kind);
