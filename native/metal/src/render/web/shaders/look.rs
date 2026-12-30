@@ -1587,7 +1587,7 @@ mod tests {
             let at = |part: &str| text.find(part).unwrap();
             assert!(at("#include <normal_fragment_maps>") < at("vec3 skyward=") && at("vec3 skyward=") < at("#include <lights_fragment_begin>"), "{name}");
             // 넓은 바닥의 몫은 재질의 색에 들어 있다. 두 번 곱하지 않는다.
-            assert_eq!(text.contains(BED_SHARE), ["seoul-ballast", "seoul-yard-ballast"].contains(&name), "{name}");
+            assert_eq!(text.contains(super::BED_SHARE), ["seoul-ballast", "seoul-yard-ballast"].contains(&name), "{name}");
             let p = Params {
                 kind: "MeshStandardMaterial".into(),
                 instancing: name == "seoul-yard-ballast",
