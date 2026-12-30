@@ -903,6 +903,66 @@ fn the_roads_between_the_mains_north_of_namyeong_reach_them() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 용산 북쪽 구내의 서쪽 바깥에서 12·13번으로 가는 선로에 드나드는 배경 선로는 칸마다 한 벌이고, 모형에 닿는 끝은 모형의 레일에
+/// 자리와 높이가 맞는다. 본선 상행 곁이라 가려져 두 선로가 65~90 m 앞에서 끊겼고, 13번으로 가는 선로에는 배경의 레일이 0.3 m
+/// 옆에 한 벌 더 놓였다.
+#[test]
+fn the_western_leads_north_of_yongsan_reach_the_yard() {
+    use seoul_port::scene::yard_joins::project;
+    use seoul_port::scene::yongsan_north_yard::yongsan_north_axes;
+    /// 지도의 마디. 모형에 닿는 마디(`ENDS`)는 모형의 선로로 옮겨진다.
+    const LEADS: [&[[f64; 2]]; 3] = [
+        &[[-875.4, 3665.3], [-885.6, 3677.2], [-893.4, 3684.9], [-901.2, 3692.5], [-912., 3702.3], [-918.9, 3708.5], [-925.8, 3714.8], [-938.4, 3725.8], [-950.9, 3736.8]],
+        &[[-898.1, 3686.7], [-905., 3694.5], [-912., 3702.3]],
+        &[[-998.8, 3775.3], [-1013.8, 3783.8]],
+    ];
+    const ENDS: [[f64; 2]; 2] = [[-950.9, 3736.8], [-998.8, 3775.3]];
+    /// 모형이 그리는 13번으로 가는 선로의 두 칸의 가운데.
+    const TWICE: [[f64; 2]; 2] = [[-983., 3763.2], [-993.5, 3771.3]];
+    let mut scenes: Vec<(String, Arc<Course>, Arc<SeoulLand>)> = vec![];
+    for key in ["K1", "K1S", "K1D"] {
+        for dir in [1., -1.] {
+            let (c, land) = land(key, dir);
+            scenes.push((format!("{key} {dir:+}"), c, land));
+        }
+    }
+    for c in super::clearance::seoul_expresses() {
+        let land = super::land_of(&c);
+        scenes.push((format!("서울 급행 {:+}", c.dir), c, land));
+    }
+    let mut failed = vec![];
+    for (name, c, land) in &scenes {
+        let tracks: Vec<SideTrack> = (-5..=-4).flat_map(|i| (14..=15).map(move |j| (i, j))).flat_map(|cell| land.background_tracks(cell)).collect();
+        let away = |d: &f64, [x, z]: [f64; 2]| (c.frame(*d).x - x).hypot(c.frame(*d).z - z);
+        let near = |p: [f64; 2]| (0..).map(|i| f64::from(i) * 10.).take_while(|d| *d < c.length).min_by(|a, b| away(a, p).total_cmp(&away(b, p))).unwrap();
+        for w in LEADS.iter().flat_map(|lead| lead.windows(2)) {
+            let at = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]) < if ENDS.contains(&q) { 0.6 } else { 0.05 };
+            let same = |t: &&SideTrack| at([t.x, t.z], w[0]) && at([t.u, t.v], w[1]) || at([t.x, t.z], w[1]) && at([t.u, t.v], w[0]);
+            let found: Vec<&SideTrack> = tracks.iter().filter(same).collect();
+            let &[t] = found.as_slice() else {
+                failed.push(format!("{name} {w:?}: {}칸, {:?}", found.len(), land.why_cut(c, w[0][0], w[0][1], near(w[0]))));
+                continue;
+            };
+            let Some(node) = w.iter().find(|p| ENDS.contains(p)) else { continue };
+            let (x, z, y) = if at([t.x, t.z], *node) { (t.x, t.z, t.y) } else { (t.u, t.v, t.h) };
+            let spot = project(c, x, z, near(*node));
+            let off = yongsan_north_axes(c, spot.d).into_iter().flatten().map(|q| (q - spot.x).abs()).fold(f64::INFINITY, f64::min);
+            let rise = y + RAIL_TOP - c.frame(spot.d).y;
+            println!("{name} {node:?}: 모형의 선로에서 {off:.3} m, 높이 차 {rise:+.3} m");
+            if off > 0.1 || rise.abs() > 0.1 {
+                failed.push(format!("{name} {node:?}: 모형의 선로에서 {off:.2} m, 높이 차 {rise:+.2} m"));
+            }
+        }
+        for [x, z] in TWICE {
+            let n = tracks.iter().filter(|t| ((t.x + t.u) / 2. - x).hypot((t.z + t.v) / 2. - z) < 0.6).count();
+            if n != 0 {
+                failed.push(format!("{name} [{x}, {z}]: 모형의 선로에 겹친 배경 선로 {n}칸"));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{}곳 {failed:#?}", failed.len());
+}
+
 /// 두정에서 줄기가 그리지 않는 선로를 배경 선로가 틈 없이 그린다. 남쪽에서 이어받는 경부1선의 상행과 상행 쪽 대피선, 하행 쪽
 /// 대피선에서 갈라지는 두 측선이다. 지도의 마디를 따라 1 m마다 그려진 조각을 찾고, 1 m 넘게 비면 그 자리의 조각을 숨긴 까닭을
 /// 적는다.

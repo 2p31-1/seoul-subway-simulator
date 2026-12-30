@@ -84,7 +84,7 @@ use super::siding_slopes::{Beds, bank_sides, draw_bank, draw_end};
 use super::yard_joins::{Join, Piece, YardMap, beside as from_course, crosses_mains, join_offset, joins_between, leaves_mangu, led_on, loose_ends, on_course, onto_mangu, rise_at, yard_joins, yards_between};
 use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
-use super::yongsan_north_yard::yongsan_north_mapped;
+use super::yongsan_north_yard::{yongsan_north_mapped, yongsan_west_lead};
 use super::yongsan_scissors::straights;
 use super::yongsan_tracks::{YongsanPoint, yongsan_tracks};
 use crate::seoul::map::l1::{FLAT_END, PORTAL, between_mains, flat_north, from_north_end, leaves_the_up_road, north_end, north_end_level, past_bay, seoul_bay};
@@ -2134,8 +2134,8 @@ impl SeoulLand {
             Overlay::Lead { row, y, h } => (row, Some((y, h))),
         };
         let (row, wide) = if code.starts_with("K1") { wide_row(c, beside_island(c, row)).ok_or("1호선의 넓은 구내")? } else { (row, false) };
-        // 남영 북쪽과 두정 남쪽에서 끝나는 경부 본선을 이어받는 칸.
-        let next = if code.starts_with("K1") { from_north_end(c, row).or_else(|| after_passing(c, row)) } else { None };
+        // 남영 북쪽과 두정 남쪽에서 끝나는 경부 본선을 이어받는 칸과, 용산 북쪽의 구내 모형에 드나드는 칸.
+        let next = if code.starts_with("K1") { from_north_end(c, row).or_else(|| after_passing(c, row)).or_else(|| yongsan_west_lead(c, row)) } else { None };
         let row = next.unwrap_or(row);
         let [x, z, u, v] = row;
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
@@ -2145,7 +2145,7 @@ impl SeoulLand {
             ("외톨이 토막", &|| loose(cx, cz)),
             ("사진에 없는 선로", &|| not_in_photos(cx, cz)),
             ("광명역", &|| gwangmyeong_yard::open(cx, cz, 0.)),
-            ("용산 북쪽", &|| yongsan_north_mapped(c, cx, cz)),
+            ("용산 북쪽", &|| next.is_none() && yongsan_north_mapped(c, cx, cz)),
             ("경원 구내", &|| gyeongwon_mapped(c, cx, cz)),
             ("옥수", &|| oksu_mapped(c, cx, cz)),
             ("옆 노선의 역", &|| !(next.is_some() && leaves_the_up_road(row)) && neighbour_mapped(c, row)),

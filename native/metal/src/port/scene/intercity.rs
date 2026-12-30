@@ -19,7 +19,7 @@ use crate::seoul::map::l1::{facing_main, is_limited, on_spur, open_roads, refere
 use crate::seoul::map::walled_mains;
 use super::way::{far_siding_at, gap_at, is_tube, siding_at};
 use super::yeongdeungpo::{yeongdeungpo_axis, yeongdeungpo_layout};
-use super::yongsan_north_yard::{yongsan_berth, yongsan_north_main};
+use super::yongsan_north_yard::{yongsan_berth, yongsan_north_main, yongsan_north_roads};
 use super::yongsan_traffic::{YongsanTraffic, yongsan_cars, yongsan_traffic};
 use crate::course::{Course, Frame};
 use crate::drive::signals::Signals;
@@ -100,6 +100,10 @@ fn suseo(c: &Course) -> Option<Corridor> {
     Some(Corridor { west: a.min(b) + SUSEO_JOIN, east: a.max(b) - SUSEO_CLEAR })
 }
 
+/// 용산 북쪽의 구내에서 경부 본선의 하행과 상행. 상행 열차는 줄기의 하행에서 잰 자리를 제 선로에서 본 것으로 옮겨 읽는다.
+fn mains_north_of_yongsan(c: &Course, d: f64) -> Option<[f64; 2]> {
+    seen(c, d, &mains_north_of_yongsan).or_else(|| yongsan_north_pairs(c, d).map(|pairs| pairs[1]))
+}
 /// 구로의 선로 번호. 본선의 하행이 10번, 상행이 9번이다.
 const GURO_MAINS: [usize; 2] = [10, 9];
 /// 구로 남쪽의 갈림에서 고가로 떠난 열차가 다시 나란해질 때까지 경부 본선의 하행과 상행. 완행의 고가는 본선에서 126 m까지
@@ -445,11 +449,7 @@ impl Roads {
         }
         if let Some(han) = han_layout(c, d) {
             // North of the hall the rails lie as surveyed (yongsan_north_yard.rs).
-            // The way up reads them through the way down of the express, which is beside the trunk itself.
-            fn north(c: &Course, d: f64) -> Option<[f64; 2]> {
-                seen(c, d, &north).or_else(|| yongsan_north_pairs(c, d).map(|pairs| pairs[1]))
-            }
-            let mains = north(c, d).unwrap_or([han.positions[4], han.positions[5]]);
+            let mains = mains_north_of_yongsan(c, d).unwrap_or([han.positions[4], han.positions[5]]);
             let x = mains[usize::from(!down)];
             let pair = if own { f64::INFINITY } else { (mains[0] - mains[1]).abs() };
             return clear(x, mine(x).min(across(x, han.gap)).min(pair));
@@ -571,6 +571,12 @@ impl Roads {
         if limited && under(c, d).is_none() && [-40., 40.].iter().any(|o| facing_main(c, d + o).is_some()) {
             let x = if own { 0. } else { gap_at(c, d) };
             return clear(x, mine(x)).filter(|_| own || path.forward < 0.);
+        }
+        // 용산 북쪽의 구내에서 역의 표(`han_layout`)는 650 m 앞까지, 줄기의 표(`open_roads`)는 1100 m 앞까지만 답한다. 그 사이의 본선은
+        // 구내의 표가 안다. 없으면 용산에 서지 않는 열차가 거기서 사라진다.
+        if one && yongsan_north_roads(c, d).is_some() && let Some(mains) = mains_north_of_yongsan(c, d) {
+            let x = mains[usize::from(!down)];
+            return clear(x, mine(x).min(across(x, gap_at(c, d))));
         }
         siding?;
         if one {
@@ -1650,6 +1656,48 @@ mod tests {
             assert_eq!(done.len(), 5, "{name}");
         }
         assert!(wrong.is_empty(), "{}: {:#?}", wrong.len(), &wrong[..wrong.len().min(20)]);
+    }
+
+    /// 용산에 서지 않고 지나는 열차의 본선도 북쪽의 구내에서 끊기거나 튀지 않는다. 역의 표가 끝나는 -650 m와 줄기의 표가 끝나는
+    /// -1100 m 사이에 자리가 없어, 1호선 완행에서 보던 KTX가 거기서 사라졌다.
+    #[test]
+    fn trains_that_pass_yongsan_keep_their_road_through_the_north_yard() {
+        const STEP: f64 = 2.;
+        /// 위의 시험과 같은 값.
+        const JUMP: f64 = 0.75;
+        let mut wrong = vec![];
+        for (name, c) in views_of_yongsan() {
+            let (roads, at) = (Roads::new(&c), yongsan(&c));
+            let mut done = std::collections::HashSet::new();
+            for path in intercity_paths(&c, &ROWS, None) {
+                let along = |q: Option<&Call>| q.map_or(0., |q| (q.at - at) * c.dir);
+                let (one, two) = (along(path.calls.first()), along(path.calls.last()));
+                if path.berth.is_some() || one.min(two) > -1400. || one.max(two) < 0. || !done.insert(path.forward > 0.) {
+                    continue;
+                }
+                let mut last: Option<f64> = None;
+                let (mut most, mut gone) = (0f64, vec![]);
+                for s in js::through(-1300., -200., STEP) {
+                    let x = ridden(&roads, &c, &path, at + s * c.dir);
+                    if x.is_none() {
+                        gone.push(s);
+                    }
+                    if let Some((x, l)) = x.zip(last) {
+                        most = js::max(most, js::abs(x - l));
+                    }
+                    last = x;
+                }
+                println!("{name} {}: 빈 자리 {}곳, 가장 크게 {most:.2} m", path.number, gone.len());
+                if let (Some(a), Some(z)) = (gone.first(), gone.last()) {
+                    wrong.push(format!("{name} {} {a:+.0}~{z:+.0} m: 선로가 없는 자리 {}곳", path.number, gone.len()));
+                }
+                if most >= JUMP {
+                    wrong.push(format!("{name} {}: {most:.2} m 튐", path.number));
+                }
+            }
+            assert_eq!(done.len(), 2, "{name}");
+        }
+        assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
     }
 
     /// 이틀 동안 용산에 열차가 서 있는 사이에 본선을 지나는 열차는 숨지 않고, 보이는 두 열차의 차체는 겹치지 않는다.
