@@ -2861,6 +2861,97 @@ fn the_mains_run_on_north_of_uijeongbu_for_seodongtan() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 장암, 서동탄, 연천, 지평의 정차점 너머에서 본선은 넘겨주는 자리까지 레일과 침목이 있고, 거기서 지도의 선로가 턱 없이 이어받아
+/// 100 m를 더 간다. 본선이 있는 동안 그 자리에 배경 선로가 없고, 넘겨준 뒤에는 본선의 레일이 없다. 전에는 본선이 498 m까지 곧게
+/// 이어져, 180 m쯤부터 나타나는 지도의 선로와 두 벌이었다.
+#[test]
+fn the_mains_run_on_into_the_map_past_the_terminals() {
+    use seoul_port::material::WEB_LOOK;
+    use seoul_port::scene::way::track_section;
+    use seoul_port::seoul::map::terminal_yards::{end, handover};
+    const SECTION: f64 = 60.;
+    /// 이어진 자리에서 옆과 위로 벗어나도 되는 거리.
+    const STEP: f64 = 0.3;
+    /// 넘겨받은 선로를 따라가 보는 거리.
+    const ON: f64 = 100.;
+    /// 레일이 서로 비킨 두 선로의 사이. 이보다 가까우면 한 선로가 두 벌이다.
+    const APART: f64 = 1.6;
+    if WEB_LOOK {
+        return;
+    }
+    let kit = Surfaces::open();
+    let mut failed = vec![];
+    for (key, code) in [("K7", "709"), ("K1D", "P157-1"), ("K1", "100-3"), ("K1S", "100-3"), ("Kc", "K138")] {
+        for dir in [1., -1.] {
+            let (c, land) = land(key, dir);
+            let tag = format!("{key} {dir:+}");
+            let st = c.stations.iter().find(|s| s.stop.code == code).unwrap();
+            let [face, out] = end(&c).unwrap();
+            let long = (face - st.d) * out;
+            // 본선의 레일과 침목: 승강장 끝부터 넘겨주는 자리의 1 m 앞까지 있고, 1 m 뒤부터는 없다.
+            for run in (0..).map(|i| 110. + f64::from(i) * 6.).take_while(|t| *t < long - 1.).chain([long - 1.]) {
+                let d = st.d + out * run;
+                let a = (d / SECTION).floor() * SECTION;
+                failed.extend(bare_mains(&c, &track_section(&c, &kit, a, a + SECTION).model, [d, d], 1., &tag));
+            }
+            for run in [1., 6., 30., 90., 200.] {
+                let d = face + out * run;
+                let a = (d / SECTION).floor() * SECTION;
+                let heads = Built::of(&track_section(&c, &kit, a, a + SECTION).model, |m| m == Mat::CHROME);
+                let cuts = heads.at(&c, d);
+                let on = |x: f64| cuts.iter().any(|[a, b]| (a[0].min(b[0])..=a[0].max(b[0])).contains(&(x + 0.75)));
+                if on(0.) || on(gap_at(&c, d)) {
+                    failed.push(format!("{tag} {:.0} m: 넘겨준 뒤에도 본선의 레일이 있다", long + run));
+                }
+            }
+            let p = c.frame(face);
+            let (i, j) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
+            let cells = (i - 2..=i + 2).flat_map(|a| (j - 2..=j + 2).map(move |b| (a, b)));
+            let rows: Vec<SideTrack> = cells.flat_map(|cell| land.background_tracks(cell)).collect();
+            // 배경 선로는 넘겨주는 자리의 앞에서 본선과 겹치지 않는다.
+            for s in &rows {
+                let n = ((s.u - s.x).hypot(s.v - s.z) / 2.).ceil().max(1.);
+                for t in (0..=n as i32).map(|k| f64::from(k) / n) {
+                    let (x, z) = (s.x + (s.u - s.x) * t, s.z + (s.v - s.z) * t);
+                    if (x - p.x).hypot(z - p.z) > 220. {
+                        continue;
+                    }
+                    let (d, q) = cross_section(&c, x, z, face);
+                    let run = (d - st.d) * out;
+                    if (0. ..long - 1.).contains(&run) && [0., gap_at(&c, d)].iter().any(|road| (q - road).abs() < APART) {
+                        failed.push(format!("{tag} {run:.0} m: 옆 {q:.2} m에 배경 선로가 겹친다"));
+                    }
+                }
+            }
+            // 두 본선의 끝마다 배경 선로가 이어받아 끊기지 않고 나간다.
+            for (k, [x, rail, z]) in handover(&c).unwrap().into_iter().enumerate() {
+                let ends = rows.iter().flat_map(|s| [([s.x, s.z, s.y], [s.u, s.v]), ([s.u, s.v, s.h], [s.x, s.z])]);
+                let away = |[u, v]: [f64; 2]| ((u - p.x) * p.dx + (v - p.z) * p.dz) * out;
+                let first = ends.filter(|(_, to)| away(*to) > 2.).min_by(|a, b| (a.0[0] - x).hypot(a.0[1] - z).total_cmp(&(b.0[0] - x).hypot(b.0[1] - z)));
+                let Some(([u, v, y], mut at)) = first else {
+                    failed.push(format!("{tag} 선로 {k}: 이어받는 선로가 없다"));
+                    continue;
+                };
+                let (off, step) = ((u - x).hypot(v - z), y + RAIL_TOP - rail);
+                println!("{tag} 선로 {k}: {long:.1} m에서 옆 {off:.2} m, 위 {step:+.2} m");
+                if off > STEP || step.abs() > STEP {
+                    failed.push(format!("{tag} 선로 {k}: 이어지는 자리가 {off:.2} m, 높이가 {step:+.2} m 어긋난다"));
+                }
+                while away(at) < ON {
+                    let next = rows.iter().flat_map(|s| [([s.x, s.z], [s.u, s.v]), ([s.u, s.v], [s.x, s.z])]);
+                    let on = next.filter(|(from, to)| (from[0] - at[0]).hypot(from[1] - at[1]) < 0.05 && away(*to) > away(at) + 0.2);
+                    let Some((_, to)) = on.min_by(|a, b| away(a.1).total_cmp(&away(b.1))) else {
+                        failed.push(format!("{tag} 선로 {k}: 넘겨받은 선로가 {:.0} m에서 끊긴다", long + away(at)));
+                        break;
+                    };
+                    at = to;
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
 /// 경전철의 장면에서 의정부 북쪽의 1호선은 배경 선로가 끝나는 자리에서 고가로 이어지고, 거기서 자리와 높이가 맞으며, 한 벌만 놓인다.
 /// 배경 선로에는 이 고가가 없어 455 m에서 레일이 끊겼다.
 #[test]

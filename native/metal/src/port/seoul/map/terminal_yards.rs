@@ -5,6 +5,7 @@ use super::l1::{Pair, along_table};
 use crate::course::{Course, Platform, Track};
 use crate::js;
 use crate::lines::{Line, mix, smoothstep};
+use crate::material::WEB_LOOK;
 use crate::scene::sidetrack_support::RAIL_TOP;
 
 /// 노선 하나의 끝에 이어진 기지.
@@ -55,6 +56,92 @@ fn yard(line: &str) -> Option<&'static Yard> {
     YARDS.iter().find(|y| y.line == line)
 }
 
+/// 정차점 너머에도 지도의 선로가 이어지는 끝역. 광교, 양촌과 같은 방법으로 넘기지만, 높이는 역과 같게 두고 두 선로의 간격은 지도에서
+/// 잰 표를 따른다. 넘겨받은 배경 선로가 거기서부터 땅으로 내려간다. 웹판의 모습에는 없다.
+struct Tail {
+    line: &'static str,
+    code: &'static str,
+    /// `Yard`의 것과 같다. 두 선로의 마디가 모두 이 자리에 있다.
+    out: f64,
+    end: f64,
+    /// 하행의 제 선형에서 지도의 하행 선로까지. 비어 있으면 옮기지 않는다.
+    lead: &'static [Pair],
+    /// 정차점에서 바깥으로 간 거리와 두 선로의 간격. 첫 값은 승강장의 간격이고, 비어 있으면 역의 간격 그대로다.
+    gaps: &'static [Pair],
+}
+/// 연천의 상행(OSM). 191 m의 마디에서 두 선로가 3.6 m 떨어져 있고 223 m에서 하나가 된다. 105~140 m는 승강장의 간격에서 옮겨 가는
+/// 자리라 지도보다 0.5 m까지 넓다(셈).
+#[rustfmt::skip]
+const YEONCHEON_GAPS: &[Pair] = &[
+    [105., 12.38], [112., 12.32], [119., 11.94], [126., 11.1], [133., 9.94], [140., 8.9], [148., 8.07],
+    [156., 7.3], [164., 6.5], [172., 5.68], [180., 4.84], [188., 3.98], [196., 3.09], [204., 2.16],
+];
+#[rustfmt::skip]
+const TAILS: [Tail; 5] = [
+    // 정차점 너머는 `jangam::extend`가 지도를 따라간다. 단선이라 넘기기만 한다. 앞의 마디(191 m)는 선형에서 0.5 m 벗어나 있다.
+    Tail { line: "K7", code: "709", out: -1., end: 203.7, lead: &[], gaps: &[] },
+    // 두 선로가 193 m의 분기기에서 기지 쪽으로 갈라지고, 그 사이에 X자 건넘선이 있다. 지도의 하행은 107~171 m에서 7.4 m를 옆으로
+    // 간다. 승강장의 끝부터 반지름 240 m의 두 원호로 옮기느라 가운데에서는 지도와 1.7 m까지 다르다(셈).
+    Tail {
+        line: "K1D", code: "P157-1", out: 1., end: 193.,
+        lead: &[
+            [107., 0.], [115., 0.13], [123., 0.53], [131., 1.19], [139., 2.11], [147., 3.3], [155., 4.65],
+            [163., 5.77], [171., 6.63], [179., 7.23], [187., 7.56], [193., 7.63], [205., 7.85], [220., 8.07],
+        ],
+        gaps: &[
+            [107., 14.6], [115., 14.43], [123., 13.89], [131., 13.01], [139., 11.77], [147., 10.18], [155., 8.37],
+            [163., 6.86], [171., 5.71], [179., 4.91], [187., 4.47], [193., 4.37], [205., 4.4], [220., 4.4],
+        ],
+    },
+    // 하행은 제 중심선에 있다(`l1::hold_centre`).
+    Tail { line: "K1", code: "100-3", out: -1., end: 191.4, lead: &[], gaps: YEONCHEON_GAPS },
+    // 160 m 너머에서 K1의 줄기를 떠나 제 선형으로 옮겨 간다. 그 선형도 같은 중심선에 놓는다.
+    Tail {
+        line: "K1S", code: "100-3", out: -1., end: 191.4,
+        lead: &[
+            [-250., 16.73], [-240., 15.85], [-230., 14.96], [-220., 14.07], [-210., 13.17], [-200., 12.27], [-190., 11.35], [-180., 10.43],
+            [-170., 9.49], [-160., 8.55], [-150., 7.6], [-140., 6.64], [-130., 5.67], [-120., 4.73], [-110., 3.84], [-100., 3.],
+            [-90., 2.26], [-80., 1.62], [-70., 1.09], [-60., 0.68], [-45., 0.2], [-30., 0.],
+        ],
+        gaps: YEONCHEON_GAPS,
+    },
+    // 전철이 되돌아가는 4번 선로 하나다. 옆 선로의 표(stations/neighbour.rs)는 `moved`만큼 되돌려 제자리에 둔다.
+    Tail {
+        line: "Kc", code: "K138", out: 1., end: 180.8,
+        lead: &[
+            [107., 0.], [119., 0.04], [131., 0.18], [144., 0.42], [157., 0.66], [169., 0.8], [181., 0.84],
+            [197., 0.8], [214., 0.65], [230., 0.55],
+        ],
+        gaps: &[],
+    },
+];
+/// 이 선형이 그 끝역에서 끝나면 그 역. 도중에 떠나거나 끝나는 열차에는 없다.
+fn tail(c: &Course) -> Option<(&Platform, &'static Tail)> {
+    if WEB_LOOK || !c.line.shared {
+        return None;
+    }
+    let ends = [c.stations.first()?, c.stations.last()?];
+    let row = TAILS.iter().find(|t| t.line == c.line.code)?;
+    ends.into_iter().find(|s| s.stop.code == row.code).map(|s| (s, row))
+}
+/// `Tail`의 하행 선형을 지도의 선로로 옮기는 거리.
+pub fn lead(line: &Line, track: &Track, d: f64) -> f64 {
+    let Some(row) = TAILS.iter().find(|t| t.line == line.code).filter(|t| !WEB_LOOK && !t.lead.is_empty()) else { return 0. };
+    let stop = track.stops.iter().find(|s| line.stops[s.i].code == row.code);
+    stop.map_or(0., |s| along_table(row.lead, d - s.d))
+}
+/// 그렇게 옮긴 거리를 이 선형의 거리로 읽은 것. 하행의 오른쪽이 +다.
+pub fn moved(c: &Course, d: f64) -> f64 {
+    let found = tail(c).filter(|(_, row)| !row.lead.is_empty());
+    found.map_or(0., |(s, row)| along_table(row.lead, (d - s.d) * c.dir))
+}
+/// `Tail`에서 반대 선로까지의 거리. `own`은 역과 구간의 식이 낸 값이다.
+pub fn fit_tail(c: &Course, d: f64, own: f64) -> f64 {
+    let Some((s, row)) = tail(c).filter(|(_, row)| !row.gaps.is_empty()) else { return own };
+    let out = (d - s.d) * c.dir * row.out;
+    if out <= row.gaps[0][0] { own } else { along_table(row.gaps, out) }
+}
+
 /// 하행의 선형을 연장선에서 지도의 선로로 옮기는 거리.
 pub fn aside(line: &Line, track: &Track, d: f64) -> f64 {
     let Some(y) = yard(&line.code) else { return 0. };
@@ -90,13 +177,15 @@ fn at(c: &Course, st: &Platform) -> Option<&'static Yard> {
 }
 /// 본선의 레일이 끝나는 거리와, 거기서 기지를 향한 부호.
 pub fn end(c: &Course) -> Option<[f64; 2]> {
-    let (st, y) = c.stations.iter().find_map(|s| Some((s, at(c, s)?)))?;
-    let out = c.dir * y.out;
-    Some([st.d + out * y.end, out])
+    let own = || c.stations.iter().find_map(|s| at(c, s).map(|y| (s, y.out, y.end)));
+    let (st, out, end) = tail(c).map(|(s, row)| (s, row.out, row.end)).or_else(own)?;
+    let out = c.dir * out;
+    Some([st.d + out * end, out])
 }
 /// 이 역의 너머로 본선의 여유와 땅을 맞추는 거리.
 pub fn reach(c: &Course, st: &Platform) -> Option<f64> {
-    at(c, st).map(|y| y.end - SHORT)
+    let far = tail(c).filter(|(s, _)| s.index == st.index).map(|(_, row)| row.end);
+    far.or_else(|| at(c, st).map(|y| y.end)).map(|end| end - SHORT)
 }
 /// 두 본선이 넘어가는 자리와 레일의 높이.
 pub fn handover(c: &Course) -> Option<[[f64; 3]; 2]> {
@@ -197,6 +286,65 @@ mod tests {
                 assert_eq!(aside(&c.line, &c.track, st.d - y.out * run), 0., "{} {run}", y.name);
             }
         }
+    }
+    /// 장암, 서동탄, 연천, 지평의 두 본선은 넘겨주는 자리에서 지도의 두 마디 위에 있고 방향도 같다. 승강장 옆의 간격은 그대로다.
+    #[test]
+    fn the_tails_end_on_the_nodes_of_the_map() {
+        /// 하행과 상행의 마디(OSM). 단선은 둘이 같다.
+        const NODES: [(&str, [[f64; 2]; 2]); TAILS.len()] = [
+            ("K7", [[6770.1, -15057.9], [6770.1, -15057.9]]),
+            ("K1D", [[6693.8, 41200.], [6691.2, 41203.5]]),
+            ("K1", [[8492.4, -59510.8], [8488.8, -59511.1]]),
+            ("K1S", [[8492.4, -59510.8], [8488.8, -59511.1]]),
+            ("Kc", [[57678.1, 10010.9], [57678.1, 10010.9]]),
+        ];
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let yards = crate::seoul::pack::yards();
+        let mut bad = vec![];
+        for (row, (line, nodes)) in TAILS.iter().zip(NODES) {
+            assert_eq!(row.line, line);
+            for c in db.trunk(line) {
+                let tag = format!("{line} {:+}", c.dir);
+                let st = c.stations.iter().find(|s| s.stop.code == row.code).unwrap();
+                let [face, out] = end(&c).unwrap();
+                assert!(((face - st.d) * out - row.end).abs() < 1e-6, "{tag}");
+                let ahead = |d: f64, k: usize| {
+                    let p = c.place(d, [0., gap_at(&c, d)][k] * c.layout_sign(d), 0.);
+                    [p.x, p.z]
+                };
+                // 반대 방향의 열차에서는 달리는 선로가 상행이다.
+                for (k, own) in [0, 1].map(|k| (k, if c.dir > 0. { k } else { 1 - k })) {
+                    let ([x, z], [a, b]) = (ahead(face, k), nodes[own]);
+                    let [u, v] = ahead(face - out * 4., k);
+                    let run = js::hypot(&[x - u, z - v]);
+                    let way = [(x - u) / run, (z - v) / run];
+                    // 그 마디에서 바깥으로 나가는 지도의 조각 가운데 가장 곧게 이어지는 것.
+                    let cell = |p: f64| (p / 250.).floor() as i32;
+                    let cells = (cell(a) - 1..=cell(a) + 1).flat_map(|i| (cell(b) - 1..=cell(b) + 1).map(move |j| (i, j)));
+                    let rows = cells.filter_map(|k| yards.get(&k)).flatten().flat_map(|&[x, z, u, v]| [[x, z, u, v], [u, v, x, z]]);
+                    let on = rows.filter(|r| js::hypot(&[r[0] - a, r[1] - b]) < 0.15);
+                    let turn = on.map(|[x, z, u, v]| ((u - x) * way[0] + (v - z) * way[1]) / js::hypot(&[u - x, v - z])).fold(-1., js::max);
+                    let off = js::hypot(&[x - a, z - b]);
+                    println!("{tag} 선로 {k}: 마디에서 {off:.2} m, 꺾임 {:.1}°", js::min(1., turn).acos().to_degrees());
+                    if off > 0.3 || turn < 4f64.to_radians().cos() {
+                        bad.push(format!("{tag} 선로 {k}: 마디에서 {off:.2} m, 방향 {turn:.4}"));
+                    }
+                }
+                for run in js::through(0., row.end, 2.) {
+                    let d = st.d + out * run;
+                    if c.curvature(d).abs() > 1. / 150. {
+                        bad.push(format!("{tag} {run}: 반지름 {:.0} m", 1. / c.curvature(d).abs()));
+                    }
+                    if run <= st.half && (gap_at(&c, d) - gap_at(&c, st.d)).abs() > 0.05 {
+                        bad.push(format!("{tag} {run}: 승강장 옆의 간격 {:.2} m", gap_at(&c, d)));
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
     }
     /// 이어받는 선로의 노반은 본선과 만나고, 멀어지며 낮아지고, 옆의 유치선은 올리지 않는다.
     #[test]

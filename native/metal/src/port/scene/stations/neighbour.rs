@@ -374,7 +374,8 @@ impl Neighbour {
         let gap = gap_at(c, d);
         let j = points[1..points.len() - 1].iter().take_while(|p| p[0] < t).count() + 1;
         let ([u, p], [v, q]) = (points[j - 1], points[j]);
-        let x = (p + (q - p) * smoothstep(u, v, t)) * if share { gap } else { 1. };
+        // 지평 너머에서는 달리는 선로가 지도로 옮겨 간 만큼 되돌려, 옆 선로를 제자리에 둔다.
+        let x = (p + (q - p) * smoothstep(u, v, t)) * if share { gap } else { 1. } - crate::seoul::map::terminal_yards::moved(c, d);
         if c.dir > 0. { x } else { gap - x }
     }
 }

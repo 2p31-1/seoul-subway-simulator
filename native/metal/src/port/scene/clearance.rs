@@ -60,13 +60,16 @@ pub struct Clearance {
 }
 #[cfg(test)]
 type Floor = dyn Fn(f64, f64, f64, f64, f64) -> f64 + Send + Sync;
+/// 노선의 양 끝 너머로 달리는 선로의 여유를 두는 거리.
+const ROOM: f64 = 180.;
 /// 노선의 양 끝 너머로 땅과 둘레를 선로에 맞추는 거리. 여주에서는 역 뒤의 옆 선로가 약 570 m까지
 /// 평평하게 이어지므로(사진 19802), 선형을 아는 끝(500 m)까지 맞춘다. 짧으면 그 선로가 언덕을 오른다.
 pub fn past_ends(c: &Course, usual: f64) -> [f64; 2] {
     let end = |s: Option<&crate::course::Platform>| {
-        // 광교 너머에서는 두 본선이 배경의 구내 선로로 넘어가기 앞까지다.
+        // 광교 너머에서는 두 본선이 배경의 구내 선로로 넘어가기 앞까지다. 장암처럼 더 멀리서 넘기면 여유는 거기까지 잇고, 땅은 늘
+        // 맞추던 데서 멈춘다.
         if let Some(reach) = s.and_then(|s| terminal_yards::reach(c, s)) {
-            return js::min(usual, reach);
+            return if usual < ROOM { js::min(usual, reach) } else { reach };
         }
         if c.line.code == "Kh" && s.is_some_and(|s| s.stop.code == "K420") { 490. } else { usual }
     };
@@ -74,8 +77,8 @@ pub fn past_ends(c: &Course, usual: f64) -> [f64; 2] {
 }
 /// 한 선형의 `from`~`to`를 지나는 선로들.
 fn run(c: &Course, [from, to]: [f64; 2], top: f64, push: &mut dyn FnMut(Sample)) {
-    let mut d = -180.;
-    if c.line.code == "Kh" {
+    let mut d = -ROOM;
+    if c.line.code == "Kh" || terminal_yards::end(c).is_some_and(|[face, _]| face < from) {
         d -= 3. * js::ceil(js::max(0., d - from) / 3.);
     }
     while d < to {
@@ -161,7 +164,7 @@ impl Clearance {
                 push(Sample { x, z, rail, roof: rail + 14.2, r: 3., track: false, bored: false });
             }
         }
-        run(c, past_ends(c, 180.), top, &mut push);
+        run(c, past_ends(c, ROOM), top, &mut push);
         // 지축의 기지선. 구내 선로에 잇는 끝에서는 그 선로가 가려지지 않게 멈춘다.
         for (i, lead) in super::jichuk::home(c).map_or(&[][..], leads).iter().enumerate() {
             let c = super::jichuk::home(c).unwrap_or(c);

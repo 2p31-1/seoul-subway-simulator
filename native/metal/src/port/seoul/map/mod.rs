@@ -105,13 +105,14 @@ pub fn guests(key: &str) -> impl Iterator<Item = &'static Shared> {
 /// 줄기 자신의 간격을 OSM에서 잰 값으로 고치는 자리. `own`은 지금의 식이 낸 값이고,
 /// 고칠 것이 없으면 그대로 돌려준다. 계통을 맡은 파일이 답한다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
-    match c.line.code.as_str() {
+    let fitted = match c.line.code.as_str() {
         _ if !c.line.shared => own,
         "K1" | "K1S" | "K1D" => l1::fit_gap(c, d, own),
         "Kc" | "KcS" | "KcD" | "KcN" | "Kf" | "KfG" | "Ki" => east::fit_gap(c, d, own),
         "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::fit_gap(c, d, own),
         _ => solo::fit_gap(c, d, own),
-    }
+    };
+    terminal_yards::fit_tail(c, d, fitted)
 }
 /// 상행이 하행의 정차점보다 얼마나 뒤에(하행의 앞쪽으로) 서는가. 음수는 그만큼 앞이다. 두 승강장이 어긋난 인천과,
 /// 긴 승강장의 저마다 앞머리 쪽에 서는 광명(OSM의 두 stop_position)에만 있다.
@@ -133,6 +134,7 @@ pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f6
         "K9" => south::aside(line, track, half, d),
         "KoS" => solo::aside(line, track, half, d),
         "Kg" | "Km" => terminal_yards::aside(line, track, d),
+        "K1S" | "K1D" | "Kc" => terminal_yards::lead(line, track, d),
         _ => 0.,
     }
 }

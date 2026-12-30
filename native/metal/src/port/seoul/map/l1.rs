@@ -1103,9 +1103,15 @@ pub fn hold_centre(line: &Line, track: &Track, x: &mut [f64], z: &mut [f64]) {
         }
         _ => return,
     };
+    // 연천 너머에서는 그 중심선이 시작하는 자리(223 m)까지 온전히 따라가 지도의 선로에 넘긴다(terminal_yards.rs). 곧은 연장에서
+    // 옮겨 오면 본선이 130 m부터 지도의 선로를 떠났다.
+    let past_yeoncheon = !crate::material::WEB_LOOK && at("100-3").is_some();
     let (xs, zs) = (x.to_vec(), z.to_vec());
     let mut hold = |line: &str, name: &str, weight: &dyn Fn(f64) -> f64| {
         let road = centre(line, name);
+        let whole = past_yeoncheon && line == "gyeongwon";
+        // 중심선에 처음 닿은 표본과 그 자리.
+        let mut first = None;
         let mut last: Option<f64> = None;
         for i in 3..xs.len() - 3 {
             let w = weight(i as f64 * STEP - MARGIN);
@@ -1125,9 +1131,18 @@ pub fn hold_centre(line: &Line, track: &Track, x: &mut [f64], z: &mut [f64]) {
                 break;
             };
             last = Some(s);
-            let w = w * smoothstep(0., END, js::min(s, road.length() - s));
+            first = first.or(Some((i, s)));
+            let w = w * smoothstep(0., END, if whole { road.length() - s } else { js::min(s, road.length() - s) });
             x[i] -= way[1] * off * w;
             z[i] += way[0] * off * w;
+        }
+        // 중심선이 시작하기 전은 그 방향으로 곧게 늘인다.
+        if let Some((n, s)) = first.filter(|_| whole) {
+            let p = road.at(s);
+            for i in 0..n {
+                let run = (n - i) as f64 * STEP;
+                (x[i], z[i]) = (p.x - p.dx * run, p.z - p.dz * run);
+            }
         }
     };
     // 병점에서는 완행이 본선을 떠나 1번에 선다. 갈라지기 전과 다시 만난 뒤의 두 선은 같은 way다.
