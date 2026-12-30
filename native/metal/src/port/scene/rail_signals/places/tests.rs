@@ -464,6 +464,8 @@ fn repeaters_hang_on_the_walls_of_tunnels() {
     for c in all() {
         for site in sites(c, 0., c.length).iter().filter(|s| s.kind == Kind::Repeater) {
             count[(site.mount == Mount::Wall) as usize] += 1;
+            // 어느 방향에서 읽어도 굴 어귀에 걸치지 않는다.
+            assert_eq!(c.tunnel(site.d - 0.9), c.tunnel(site.d + 0.9), "{} {:+} {site:?}", c.line.code, c.dir);
             if site.mount == Mount::Wall {
                 assert!(c.tunnel(site.d) && (0.2..1.4).contains(&site.top), "{} {:+} {site:?}", c.line.code, c.dir);
             }

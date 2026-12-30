@@ -405,6 +405,11 @@ fn accompany(map: &Arc<Course>, posts: &[[f64; 2]]) -> Vec<Placed> {
             if d < 0. || d > map.length || plan_head::other_operator(map, d) {
                 break;
             }
+            // 굴 어귀에 걸치면 벽에 반만 붙고, 2 m마다 읽는 굴의 표본이 두 방향에서 달라 한쪽에서만 보인다(마석과
+            // 대성리 사이). 어귀에서 표본 하나 안쪽에는 세우지 않고 다음 자리를 본다.
+            if map.tunnel(d - 3.) != map.tunnel(d + 3.) {
+                continue;
+            }
             // Low ones of the special kind in tunnels.
             let low = if map.tunnel(d) { 2. } else { 4.2 };
             let Some(x) = fit(map, d, road(d), dir, width(Kind::Repeater, Mount::Post), top(Kind::Repeater, Mount::Post, low), &around(d)) else { continue };
