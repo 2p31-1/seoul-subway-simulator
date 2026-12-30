@@ -171,17 +171,25 @@ fn trains_stop_at_the_islands_of_geumjeong_clear_of_the_opposite_track() {
             // through both leads.
             let axis = |d: f64| c.place(d, gap_at(&c, d), 0.);
             let half = c.line.train.width / 2.;
+            // 한 지도에서는 승강장을 벗어나자마자 지도의 간격으로 옮겨 간다. 승강장 옆에서만 나란하다.
+            let mapped = seoul_port::seoul::map::on(key);
+            let level = if mapped { st.half } else { 135. };
             for run in -465..=465_i32 {
                 let d = st.d + f64::from(run);
                 let g = gap_at(&c, d);
                 if fourth && f64::from(run).abs() <= st.half {
                     assert!((g - gap).abs() < 0.05, "{dir} {run} {g}");
                 }
-                if !fourth && run.abs() <= 135 {
+                if !fourth && f64::from(run).abs() <= level {
                     assert!((g - gap).abs() < NOISE, "{key} {dir} {run} {g}");
                 }
+                if !fourth && mapped {
+                    // 옮겨 가는 동안에도 튀지 않는다. 가장 가파른 곳이 1 m에 3 cm이다.
+                    let next = gap_at(&c, d + 1.);
+                    assert!((next - g).abs() < 0.05, "{key} {dir} {run} {g} {next}");
+                }
                 if !fourth && run.abs() >= 460 {
-                    if seoul_port::seoul::map::on(key) {
+                    if mapped {
                         // On the one map the Gyeongbu mains stay between the local tracks from Myeonghak to
                         // Gunpo. OSM has the two local tracks 12.3 to 17.1 m apart here (data/line1-spread.txt).
                         assert!((12. ..17.4).contains(&g), "{key} {dir} {run} {g}");

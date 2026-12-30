@@ -217,7 +217,7 @@ const PLACED: [Placed; 17] = [
     // stained wall of `PINNED` begins. The film has that some 310 m (276 to 332) from where its
     // train stood. The kerb would lie across a side track nearer to Sindap, so
     // it ends before that track, est. The masonry and the start of the sheets stay as they were.
-    ("K2S", "용답", "curb", 0.07, [[6402.6, 326.2], [6306.2, 103.2]]),
+    ("K2S", "용답", "curb", 0.07, [[6402.6, 326.2], [6316.5, 125.1]]),
     ("K2S", "용답", "greyTall", 0.72, [[6206.7, -198.5], [6146.4, -356.7]]),
     ("K2S", "용답", "masonry", 0.86, [[6146.4, -356.7], [6113.8, -413.0]]),
     ("K1S", "서정리", "grey", 0.28, [[6889.5, 57778.5], [7747.8, 58461.8]]),

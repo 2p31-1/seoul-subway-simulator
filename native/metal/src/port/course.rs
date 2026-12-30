@@ -487,8 +487,14 @@ impl Course {
                     sum += entering - leaving;
                 }
                 // Straight tangents can carry roundoff of either sign after yaw unwrap.
-                let c = cc[i] as f64;
-                if c.abs() < 1e-10 || sum * c >= 0. {
+                let agrees = |k: usize| {
+                    let c = cc[k] as f64;
+                    c.abs() < 1e-10 || sum * c >= 0.
+                };
+                // 굽이가 바뀌는 자리는 표본 사이에 있다. 한쪽 표본만 0이면 그 사이에서 2.5 mm까지 반대쪽 레일이 높고, 표본이
+                // 어긋나 있는 상행이 그것을 읽는다. 한 지도에서는 바뀌는 자리의 두 표본을 모두 눕힌다.
+                let beside = !line.shared || agrees(i.saturating_sub(1)) && agrees((i + 1).min(n - 1));
+                if agrees(i) && beside {
                     bank[i] = (sum / 21.) as f32;
                 }
             }

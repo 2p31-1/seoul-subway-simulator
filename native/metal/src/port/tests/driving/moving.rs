@@ -90,8 +90,9 @@ fn a_train_stands_at_the_chosen_station_and_goes_on() {
                     bad(format!("{}에 섬", st.stop.name));
                     continue;
                 }
-                if s.phase != Phase::Open || s.doors != 1. || s.speed != 0. || (s.position - st.d).abs() > 0.5 {
-                    bad(format!("{:?}, 문 {:.1}, {:.1} m 어긋남", s.phase, s.doors, s.position - st.d));
+                // 긴 열차의 승강장에서 짧은 열차는 앞쪽에 선다. 승강장의 가운데가 아니라 제 정차 위치에서 잰다.
+                if s.phase != Phase::Open || s.doors != 1. || s.speed != 0. || (s.position - st.berth).abs() > 0.5 {
+                    bad(format!("{:?}, 문 {:.1}, {:.1} m 어긋남", s.phase, s.doors, s.position - st.berth));
                 }
                 if !s.events.is_empty() || !s.results.is_empty() {
                     bad("지나친 역의 일이 남음".into());
