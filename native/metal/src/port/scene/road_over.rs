@@ -51,12 +51,15 @@ struct Tracks {
     /// 대방, 금정, 옥수와 서빙고로 건널목의 높이를 얹기 전의 노반.
     natural: Arc<dyn Fn(f64, f64) -> f64 + Send + Sync>,
     level: Box<dyn Fn(f64, f64) -> f64 + Send + Sync>,
+    /// 열차가 달리는 선로.
+    running: Arc<Clearance>,
 }
 impl SideTracks {
     /// `ground`는 도로를 깎기 전의 땅이다. 측선 둘레의 땅은 돋우지 않으므로 그려지는 측선은 대개 여기서 구한 높이
     /// 이하다. 다만 갈래의 두 선로는 높이 차를 나누어 맞추므로, 한쪽 땅이 깎이면 다른 쪽이 조금 오를 수 있다. 1호선에서
     /// 어림한 값은 1 cm 아래이고 도로 밑에서는 1 mm를 넘지 않아, `OVER`에 든 틈 0.3 m로 넉넉하다.
     pub fn new(c: &Arc<Course>, data: &Arc<LandData>, ground: Arc<dyn Surface>, envelope: &Arc<Clearance>) -> Self {
+        let running = envelope.clone();
         let (own, yards, envelope, levels) = (c.clone(), data.clone(), envelope.clone(), SidetrackLevels::default());
         let natural = move |x: f64, z: f64| levels.at(&yards.yards, &*ground, &|x, z| envelope.adjacent(x, z), &own, x, z);
         let natural: Arc<dyn Fn(f64, f64) -> f64 + Send + Sync> = Arc::new(natural);
@@ -65,7 +68,7 @@ impl SideTracks {
             let bed = daebang_rail(&c, x, z).map_or_else(|| super::base_crossing::bed(x, z, &*base), |rail| rail - 0.58);
             geumjeong_level(&c, x, z, oksu_rail_level(&c, x, z, bed))
         };
-        Self(Some(Tracks { data: data.clone(), natural, level: Box::new(level) }))
+        Self(Some(Tracks { data: data.clone(), natural, level: Box::new(level), running }))
     }
     /// 바닥 자리(가운데, 폭, 길이, 회전) 밑에 있는 측선 가운데 가장 높은 노반. 없으면 -∞.
     pub fn below(&self, x: f64, z: f64, w: f64, l: f64, turn: f64) -> f64 {
@@ -77,6 +80,10 @@ impl SideTracks {
                 js::abs(dx * cs + dz * sn) < w * 0.5 + ROOM && js::abs(dz * cs - dx * sn) < l * 0.5 + ROOM
             })
         })
+    }
+    /// 그 자리를 다른 선로보다 낮게 지나는 달리는 선로의 꼭대기(`Clearance::lower_track`).
+    pub fn lower(&self, x: f64, z: f64, w: f64, l: f64, turn: f64) -> Option<f64> {
+        self.0.as_ref().filter(|_| !WEB_LOOK)?.running.lower_track(x, z, w, l, turn)
     }
     /// 측선의 철교 밑을 지나는 도로가 넘지 못할 높이.
     pub fn cap(&self, r: &Road) -> Option<f64> {

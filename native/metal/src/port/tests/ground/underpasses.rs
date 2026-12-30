@@ -226,6 +226,55 @@ fn medians_leave_out_only_the_ways_down() {
     assert!(buried.is_empty(), "내려가는 길이 덮임 {}점", buried.len());
 }
 
+/// 굴의 도로는 그 위를 지나는 선로 가운데 가장 낮은 것에 맞는다. 가장 높은 것에 맞추면 구목포지하차도의 지붕이 1 m쯤 낮은 서동탄
+/// 상행의 자갈까지 올라오고, 구로와 구일 사이의 길은 8.8 m 높은 하행 완행에 맞아 낮은 선로의 바닥판에 차가 닿는다.
+#[test]
+fn roads_in_the_bores_fit_the_lowest_track_above() {
+    use seoul_port::scene::rail_ground::project;
+    use seoul_port::scene::way::gap_at;
+    use seoul_port::seoul::map::l1::open_roads;
+    const UNEVEN: [(&str, f64); 2] = [("K1D", 900046.), ("K1", 900254.)];
+    /// 레일에서 도로면까지는 5.55 m다. 표본이 3 m마다 있어 비탈에서 0.1 m까지 어긋난다.
+    const ROOM: f64 = 5.4;
+    /// 선로의 가운데에서 이 안쪽이면 그 선로의 밑이다.
+    const NEAR: f64 = 1.;
+    for (key, salt) in UNEVEN {
+        if !lines(&["K1", "K1D"]).iter().any(|k| k == key) {
+            continue;
+        }
+        let (c, land) = land(key, 1.);
+        let all = land.roads.cells().flat_map(|c| land.roads.corrected(c).collect::<Vec<_>>());
+        let mut ids: Vec<RoadId> = all.filter(|id| land.roads[*id].salt == salt).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        // 가장 낮은 레일과 가장 높은 레일.
+        let mut rails = [f64::INFINITY, f64::NEG_INFINITY];
+        let mut failed = vec![];
+        for id in ids {
+            let (r, Some(g)) = (&land.roads[id], land.grade.known(id)) else { continue };
+            let n = r.length().ceil().max(1.);
+            for i in 0..=n as usize {
+                let t = i as f64 / n;
+                let (x, z, y) = (r.x + (r.u - r.x) * t, r.z + (r.v - r.z) * t, g.a + (g.b - g.a) * t);
+                let Some(d) = project(&c, x, z) else { continue };
+                let p = c.frame(d);
+                let side = p.flat((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d);
+                let own = [[0., 0.], [gap_at(&c, d), c.beside(d)]];
+                for [_, rise] in own.into_iter().chain(open_roads(&c, d).into_iter().flatten()).filter(|[at, _]| (at - side).abs() < NEAR) {
+                    let rail = p.y + rise;
+                    rails = [rails[0].min(rail), rails[1].max(rail)];
+                    if y > rail - ROOM {
+                        failed.push(format!("{key} {salt} ({x:.1}, {z:.1}): 레일 {rail:.2}, 도로 {y:.2}"));
+                    }
+                }
+            }
+        }
+        println!("{key} {salt}: 레일 {rails:.2?}");
+        assert!(rails[1] - rails[0] > 0.5, "{key} {salt}: 높이가 다른 두 선로를 찾지 못함 {rails:.2?}");
+        assert!(failed.is_empty(), "{}", failed.join("\n"));
+    }
+}
+
 /// 달리는 선로를 받친 벽이 그 밑의 굴을 가로막지 않고, 굴의 지붕까지는 내려온다. 구로 남쪽의 비탈은 레일 밑 30 m까지 이어진
 /// 콘크리트로 가마산로의 굴을 막았고, 병점 남쪽에서 올라오는 상행의 옹벽은 뿌리가 구목포지하차도의 천장을 뚫었다.
 #[test]

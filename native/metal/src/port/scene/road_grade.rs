@@ -528,10 +528,13 @@ impl RoadGrade {
         // 버스가 지나지 못하는 낮은 굴은 그만큼 얕다.
         let more = MORE - (LOW - headroom(r));
         let length = r.length();
-        let bed = self.tracks.below((r.x + r.u) / 2., (r.z + r.v) / 2., r.width, length, -js::atan2(r.u - r.x, r.v - r.z));
+        let (x, z, turn) = ((r.x + r.u) / 2., (r.z + r.v) / 2., -js::atan2(r.u - r.x, r.v - r.z));
+        let bed = self.tracks.below(x, z, r.width, length, turn);
         let mut cap = f64::INFINITY;
         if roof != f64::NEG_INFINITY {
-            cap = roof - under(&self.course) - more;
+            // 두 선로의 높이가 다르면 낮은 쪽에 맞춘다. 높은 쪽에 맞추면 지붕이 낮은 선로의 자갈까지 올라온다.
+            let low = self.tracks.lower(x, z, r.width, length, turn).unwrap_or(roof);
+            cap = js::min(roof, low) - under(&self.course) - more;
         }
         if bed != f64::NEG_INFINITY {
             cap = js::min(cap, bed - DOWN - more);
