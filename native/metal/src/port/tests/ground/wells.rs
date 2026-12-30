@@ -192,7 +192,7 @@ fn measure() -> Found {
                 })
                 .collect();
             let paved = format!("{SIDEWALK:?}");
-            let found: Vec<(&Entry, Option<String>, usize, Option<String>, Option<String>)> = list
+            let found: Vec<(&Entry, Option<String>, [usize; 2], Option<String>, Option<String>)> = list
                 .par_iter()
                 .filter_map(|e| {
                     let (i, j) = ((e.x / 250.).floor() as i32, (e.z / 250.).floor() as i32);
