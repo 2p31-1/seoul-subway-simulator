@@ -248,6 +248,11 @@
     if(part>33.5&&part<34.5)diffuseColor.rgb*=.25;
     // 운전실의 벽은 큰 창으로 든 바깥빛을 받아 낮에 밝다.
     else if(part>32.5)diffuseColor.rgb=vec3(.045);
+    // 옆창으로는 앞유리로 든 빛을 받은 안벽이 바로 보여 더 밝다. 밝기 칸이 1이면 옆창이고, 2면 KTX처럼 한 장이라 가장 가까운 창으로 가른다.
+    if(part>32.5&&part<33.5&&vPart.z>.5){
+      float d=place.z+11.35;
+      if(vPart.z<1.5||cabWindow(place,d)<min(windscreen(place,d),quarter(place,d)))diffuseColor.rgb=vec3(.21);
+    }
     if(paneSide>0.){
       // 비스듬히 보면 좌석이 아니라 창틀의 안쪽과 기둥의 옆면이 창을 고르게 채운다. 그 깊이는 창 폭의 10분의 1쯤이다.
       float skim=min(1.,.1/max(abs(dot(normalize(vNormal),normalize(vViewPosition))),.1));

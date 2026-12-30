@@ -241,10 +241,12 @@ fn power_shell(m: &CoachMesh, coarse: bool) {
         emblem(m, s, 1.386, -5.95, 0.80);
     }
 }
+/// 간단한 모형의 운전실 유리. 앞유리와 옆창이 한 장이라, 밝기 칸의 2로 셰이더가 옆창을 가르게 한다.
+pub(super) const FAR_CAB: Finish = finish(0.08, 0., 2. / 32., 33.);
 pub fn power_mid() -> Shapes {
     let (m, none) = (CoachMesh::new(false, false, false), CoachMesh::new(false, false, false));
     power_shell(&m, true);
-    shell(&m, finish(0.08, 0., 0., 33.), WHITE, 0.72, 6., 0.012, true);
+    shell(&m, FAR_CAB, WHITE, 0.72, 6., 0.012, true);
     shell::lamps_lod(&m);
     for z in [TIP + 5.64, TIP + 19.86] {
         plain_bogie(&m, z);

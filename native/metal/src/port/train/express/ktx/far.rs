@@ -83,7 +83,7 @@ pub(in crate::train::express) fn power_body(raised: bool, wire: f64) -> CoachGeo
         let rows = |ds: &[f64], inset| ds.iter().map(|&d| section(d, s, inset)).collect::<Vec<_>>();
         skin(&m, finish(0.3, 0.05, 0., 10.), WHITE, &rows(&STATIONS, 0.), axis);
         // 등집부터 측창까지 외판과 같은 격자를 써서 안쪽 면이 외판을 뚫지 않게 한다.
-        skin(&m, finish(0.08, 0., 0., 33.), WHITE, &rows(&STATIONS[5..=20], 0.012), axis);
+        skin(&m, FAR_CAB, WHITE, &rows(&STATIONS[5..=20], 0.012), axis);
         emblem(&m, s, 1.386, -5.95, 0.80);
     }
     for d in [0., REAR - TIP] {
