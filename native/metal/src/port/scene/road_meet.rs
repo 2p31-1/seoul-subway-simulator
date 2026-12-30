@@ -135,6 +135,15 @@ pub struct Meeting {
     pub stops: Vec<Stop>,
 }
 
+/// 한 교차로로 묶인 구간들이 함께 쓰는 것.
+#[derive(Clone, Copy)]
+struct Group {
+    id: u64,
+    /// 가장 넓은 길.
+    main: u32,
+    signal: bool,
+}
+
 const BIN: f64 = 64.;
 fn bin(v: f64) -> i32 {
     (v / BIN).floor() as i32
@@ -145,6 +154,7 @@ pub struct Meets {
     bins: KeyMap<(i32, i32), Vec<u32>>,
     index: KeyMap<RoadId, u32>,
     zones: RefCell<KeyMap<u32, Rc<Vec<Zone>>>>,
+    groups: RefCell<KeyMap<(u32, u32), Group>>,
 }
 /// `Meets`가 높이를 묻는 도로인가.
 pub fn counts(r: &Road) -> bool {
@@ -197,7 +207,7 @@ impl Meets {
             bins.entry((bin(x), bin(z))).or_default().push(i as u32);
         }
         let index = ways.iter().enumerate().map(|(i, w)| (w.id, i as u32)).collect();
-        Self { ways, bins, index, zones: RefCell::default() }
+        Self { ways, bins, index, zones: RefCell::default(), groups: RefCell::default() }
     }
     pub fn find(&self, id: RoadId) -> Option<u32> {
         self.index.get(&id).copied()
@@ -299,19 +309,44 @@ impl Meets {
         out.retain(|z| z.sides == [true; 2] || z.others.iter().any(|o| self.ways[*o as usize].width >= 0.6 * r.width));
         out
     }
-    /// 이 구간이 드는 교차로의 이름, 축, 신호가 있는지.
-    fn junction(&self, way: u32, zone: &Zone) -> Junction {
-        let mut todo: Vec<(u32, u32)> = zone.others.iter().map(|o| (*o, way)).collect();
-        let mut members: Vec<u32> = vec![way];
-        members.extend(&zone.others);
-        let mut done: HashSet<(u32, u32)> = HashSet::new();
-        while let Some((i, from)) = todo.pop() {
-            for (n, z) in self.zones(i).iter().enumerate() {
-                if z.others.contains(&from) && done.insert((i, n as u32)) {
-                    members.extend(&z.others);
-                    todo.extend(z.others.iter().map(|o| (*o, i)));
+    /// 앞뒤로 곧게 이어지는 토막에서 `zones(way)[n]`과 겹치는 구간. 두 토막이 서로를 이어지는 길로 볼 때만이다.
+    fn along(&self, way: u32, n: u32) -> Vec<(u32, u32)> {
+        let r = &self.ways[way as usize];
+        let zones = self.zones(way);
+        let zone = &zones[n as usize];
+        let mut out = vec![];
+        for last in [false, true] {
+            let mutual = |i: &u32| [false, true].iter().any(|e| self.next(*i, *e) == Some(way));
+            let Some(i) = self.next(way, last).filter(mutual) else { continue };
+            let o = &self.ways[i as usize];
+            for (m, z) in self.zones(i).iter().enumerate() {
+                let [a, b] = [z.low, z.high].map(|s| r.local(o.at(s, 0.))[0]);
+                if a.min(b) < zone.high && a.max(b) > zone.low {
+                    out.push((i, m as u32));
                 }
             }
+        }
+        out
+    }
+    /// 이 구간이 드는 교차로. 한 교차로가 토막의 이음매에 걸치면 토막마다 만나는 길이 달라, 가로지르는 길만 따라 묶던
+    /// 때에는 이름과 신호가 어긋났다(4호선 옆 x 137, z 7115). 이어지는 토막의 구간까지 묶는다.
+    fn group(&self, way: u32, n: u32) -> Group {
+        if let Some(g) = self.groups.borrow().get(&(way, n)) {
+            return *g;
+        }
+        let mut todo = vec![(way, n)];
+        let mut seen: HashSet<(u32, u32)> = todo.iter().copied().collect();
+        let mut members: Vec<u32> = vec![];
+        while let Some((i, n)) = todo.pop() {
+            let zones = self.zones(i);
+            let others = &zones[n as usize].others;
+            members.push(i);
+            members.extend(others);
+            let mut near = self.along(i, n);
+            for o in others {
+                near.extend(self.zones(*o).iter().enumerate().filter(|(_, z)| z.others.contains(&i)).map(|(m, _)| (*o, m as u32)));
+            }
+            todo.extend(near.into_iter().filter(|z| seen.insert(*z)));
         }
         let rank = |i: &u32| {
             let w = &self.ways[*i as usize];
@@ -319,21 +354,39 @@ impl Meets {
             let wide = w.width * if w.back == 0. { 2. } else { 1. };
             (wide, w.freeway, -w.salt, -w.x, -w.z)
         };
-        let main = members.iter().max_by(|a, b| rank(a).partial_cmp(&rank(b)).unwrap()).unwrap();
-        let main = &self.ways[*main as usize];
-        let turned = |w: &Way| w.sine(main) > std::f64::consts::FRAC_1_SQRT_2;
-        let side = members.iter().map(|i| &self.ways[*i as usize]).filter(|w| turned(w)).map(|w| w.width).fold(0., f64::max);
+        let main = *members.iter().max_by(|a, b| rank(a).partial_cmp(&rank(b)).unwrap()).unwrap();
+        let side = members.iter().filter(|i| self.turned(**i, main)).map(|i| self.ways[*i as usize].width).fold(0., f64::max);
         let mapped = members.iter().any(|i| matches!(self.ways[*i as usize].control, Some(Control::Signal | Control::Junction)));
-        let id = main.x.to_bits().rotate_left(21) ^ main.z.to_bits().rotate_left(43) ^ main.salt.to_bits();
+        // 한 토막에 교차로가 여럿일 수 있어 구간의 차례까지 적는다.
+        let id = seen.iter().map(|(i, n)| (u64::from(self.ways[*i as usize].id) << 8) | u64::from(*n)).min().unwrap();
         // 지도에 신호가 없어도 왕복 3차로 넘는 두 길이 만나면 신호가 있는 것으로 본다(추정).
-        Junction { low: zone.low, high: zone.high, id, axis: usize::from(turned(&self.ways[way as usize])), signal: mapped || side >= 9.5 }
+        let group = Group { id, main, signal: mapped || side >= 9.5 };
+        self.groups.borrow_mut().extend(seen.into_iter().map(|z| (z, group)));
+        group
+    }
+    fn turned(&self, way: u32, main: u32) -> bool {
+        self.ways[way as usize].sine(&self.ways[main as usize]) > std::f64::consts::FRAC_1_SQRT_2
+    }
+    /// 이 구간이 드는 교차로의 이름, 축, 신호가 있는지.
+    fn junction(&self, way: u32, n: u32) -> Junction {
+        let Group { id, main, signal } = self.group(way, n);
+        // 교차로 안에서 굽는 길도 한 축이다. 토막마다 다르면 들어간 신호와 다른 신호에 안에서 걸린다.
+        let mut todo = vec![(way, n)];
+        let mut seen: HashSet<(u32, u32)> = todo.iter().copied().collect();
+        while let Some((i, n)) = todo.pop() {
+            todo.extend(self.along(i, n).into_iter().filter(|z| seen.insert(*z)));
+        }
+        let axis = usize::from(seen.iter().all(|z| z.0 != main) && seen.iter().any(|z| self.turned(z.0, main)));
+        let zones = self.zones(way);
+        let zone = &zones[n as usize];
+        Junction { low: zone.low, high: zone.high, id, axis, signal }
     }
     /// 이 토막에서 본 교차로, 정지선, 횡단보도.
     pub fn meeting(&self, way: u32) -> Meeting {
         let r = &self.ways[way as usize];
         let zones = self.zones(way);
         let [first, last] = self.reach(way);
-        let junctions: Vec<Junction> = zones.iter().map(|z| self.junction(way, z)).collect();
+        let junctions: Vec<Junction> = (0..zones.len() as u32).map(|n| self.junction(way, n)).collect();
         // 지도의 횡단보도. 토막의 끝점에 적혀 있다.
         let end = |i: u32| self.ways[i as usize].crossing == 2.;
         let (before, after) = (self.next(way, false), self.next(way, true));
@@ -565,6 +618,17 @@ pub(crate) mod tests {
         for i in 0..8 {
             assert_eq!(m.meeting(i).junctions[0].axis, usize::from(i < 4), "{i}");
         }
+    }
+    /// 토막의 이음매에 걸친 교차로: 두 옆길이 큰길의 서로 다른 토막에 붙어도 이름, 신호가 같다.
+    #[test]
+    fn a_junction_across_a_joint_is_one() {
+        let mut m = meets(&[[-40., 0., 0., 0., 20., 2., 2.], [0., 0., 40., 0., 20., 2., 2.], [-5., -40., -5., 40., 7., 1., 1.], [7.9, -40., 7.9, 40., 7., 1., 1.]]);
+        // 신호는 한 옆길에만 적혀 있다.
+        m.ways[2].control = Some(Control::Signal);
+        let seen: Vec<Junction> = (0..4).flat_map(|i| m.meeting(i).junctions).collect();
+        assert_eq!(seen.len(), 4, "{seen:?}");
+        assert!(seen.iter().all(|j| j.id == seen[0].id && j.signal), "{seen:?}");
+        assert_eq!(seen.iter().map(|j| j.axis).collect::<Vec<_>>(), [0, 0, 1, 1]);
     }
     #[test]
     fn one_carriageway_answers_for_the_median() {

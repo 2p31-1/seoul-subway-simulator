@@ -9,6 +9,12 @@ use std::collections::{HashMap, HashSet};
 pub(super) const SIGHT: f64 = 500.;
 /// 도는 차의 반지름: 오른쪽, 왼쪽(어림).
 const RADIUS: [f64; 2] = [6., 9.];
+/// 굽은 길에서 차가 도는 가장 큰 빠르기(rad/s)와, 아무리 굽어도 이보다는 느려지지 않는 빠르기(m/s). 어림이다.
+/// 6 m로 우회전하는 차가 0.76 rad/s로 돈다.
+const YAW: f64 = 1.;
+const CRAWL: f64 = 0.4;
+/// 끝에서 옮겨 드는 자리가 이만큼 안이면 같은 틈을 두고 다투는 길이다(m, 어림).
+const NEARBY: f64 = 12.;
 /// 앞의 길이 막혀 이만큼 서 있으면 서로 기다리는 것으로 보고, 잠시 다른 차를 보지 않고 빠져나간다.
 const PATIENCE: f64 = 20.;
 const RELEASE: f64 = -6.;
@@ -79,6 +85,17 @@ impl Bend {
         let (j, [a, b, c, d]) = (1. - k, self.p);
         let w = [j * j * j, 3. * j * j * k, 3. * j * k * k, k * k * k];
         [0, 1].map(|i| a[i] * w[0] + b[i] * w[1] + c[i] * w[2] + d[i] * w[3])
+    }
+    /// 이 자리에서 낼 빠르기. 좁은 두 차로 사이에서 돌아 나가면 굽이가 1 m보다 작아, 한 빠르기로 돌던 때에는 초에
+    /// 5 rad를 돌았다. 굽이에 맞춰 미리 줄인다.
+    pub fn pace(&self, s: f64) -> f64 {
+        let ahead = (0..9).map(|i| i as f64 * 0.5).take_while(|d| !self.along && s + d < self.to);
+        ahead.fold(self.speed, |out, d| {
+            let (a, b) = (self.spot(s + d - 0.25).dir, self.spot(s + d + 0.25).dir);
+            let bent = js::abs(js::atan2(cross(a, b), dot(a, b))) / 0.5;
+            let v = js::max(CRAWL, YAW / js::max(bent, 1e-6));
+            js::min(out, js::sqrt(v * v + 4.4 * d))
+        })
     }
     pub fn from(&self) -> f64 {
         self.to - self.arc
@@ -187,12 +204,48 @@ impl Path {
             behind || d.s - d.half >= from + half + super::GAP
         })
     }
+    /// 이 차가 교차로 안에 있는가.
+    pub(super) fn boxed(&self, d: &Driver) -> bool {
+        self.gates.iter().any(|g| g.junction.is_some() && g.stop < d.s + d.half - 0.5 && d.s - d.half < g.clear)
+    }
+    /// 이 차와 돌 자리 사이에 교차로의 정지선이 남았는가.
+    pub(super) fn outside(&self, turn: &Turn, d: &Driver) -> bool {
+        self.gates.iter().any(|g| g.junction.is_some() && g.stop >= d.s + d.half - 0.01 && g.stop < turn.at)
+    }
+    /// 돌아 든 차가 교차로를 다 비울 자리가 이 길에 있는가. 오를 자리만 보던 때에는 다음 신호의 줄 뒤에서 교차로 안에
+    /// 서서 가로지르는 길을 막았다(4호선 옆 x 630, z 7320).
+    pub(super) fn drains(&self, turn: &Turn, half: f64) -> bool {
+        let inside = self.gates.iter().filter(|g| g.junction.is_some() && g.stop < turn.to && turn.to < g.clear);
+        let need = inside.map(|g| g.clear).fold(f64::NEG_INFINITY, js::max) + 2. * half + 2.;
+        let last = self.drivers.iter().take_while(|d| d.s > turn.to - turn.arc).last();
+        need == f64::NEG_INFINITY || last.is_none_or(|d| (d.s - d.half >= need || d.v >= 3.) && d.rear >= need)
+    }
+    /// 이 자리를 `d`보다 오래 기다린 차가 이 길의 정지선에 없는가. 있으면 틈은 그 차의 것이다.
+    pub(super) fn yields(&self, turn: &Turn, d: &Driver) -> bool {
+        let waited = js::max(js::max(d.idle, d.starved), 1.);
+        !self.drivers.iter().any(|o| o.need.is_finite() && o.starved > waited && o.s < turn.to && o.need > turn.to - turn.arc - d.half)
+    }
+    /// 맨 앞의 차가 자리를 기다리며 틈을 청할 돌기. 교차로 안에 선 차와, 나란히 합치거나 되돌아 드는 차다.
+    pub(super) fn asking(&self, d: &Driver) -> Option<&Turn> {
+        self.turns.iter().find(|t| t.end).filter(|t| t.radius.is_none() || self.boxed(d))
+    }
     /// 차가 `from`에서 굽은 길에 들어선다.
     pub(super) fn bend(&self, from: Spot, turn: &Turn) -> Bend {
         Bend::new(from, self.spot(turn.to), turn.to, turn.speed)
     }
 }
 
+/// `i`의 끝에서 옮겨 갈 자리를 두고 더 오래 틈을 청한 길이 없는가. 없을 때만 들어간다. 세 차로가 한 자리에 합치는 곳에서
+/// 늘 같은 차로가 밀렸다(4호선 옆 x 476, z 7635).
+pub(super) fn first(paths: &[Path], i: usize) -> bool {
+    let end = |p: &Path| p.turns.iter().find(|t| t.end).map(|t| (t.path, t.to - t.arc));
+    let mine = paths[i].asks;
+    let Some((to, at)) = end(&paths[i]) else { return true };
+    !paths.iter().enumerate().any(|(j, p)| {
+        let ahead = p.asks > super::SOON && (p.asks > mine || p.asks == mine && j < i);
+        ahead && j != i && end(p).is_some_and(|(path, from)| path == to && js::abs(from - at) < NEARBY)
+    })
+}
 /// 길의 끝에서 이어 갈 수 있는 자리 하나. 값이 작을수록 먼저 고른다.
 struct Way {
     cost: f64,
