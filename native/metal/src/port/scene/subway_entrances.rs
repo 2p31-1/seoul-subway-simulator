@@ -661,6 +661,17 @@ fn landing_cells(land: &(impl Land + ?Sized), e: &Entry, high: f64, [left, right
         ([from, before], [to, before], [0., -1.], ahead),
         ([from, back + rear], [to, back + rear], [0., 1.], rear),
     ];
+    // 앞바닥에 붙은 보도가 0.5 m 앞에서 끊기고 차도가 되면 `drop`은 차도 밑의 땅까지라, 거기로 내는 단이 보도에 묻힌다
+    // (화계 2, 중화 3, 길음 8). 첫 단의 자리가 거의 다 길 위면 단을 덮는 가장 높은 면까지만 내려간다.
+    let onto_walk = |flight: &Flight| {
+        /// 이보다 깊이 덮인 단을 묻힌 것으로 본다.
+        const HIDDEN: f64 = 0.03;
+        let places = flight.places();
+        let street = |p: &&[f64; 3]| paving(p[0], p[2]).is_finite() || land.rounded_off(e.x + c * p[0] + s * p[2], e.z - s * p[0] + c * p[2]);
+        let beside = places.iter().take(5).filter(street).count() >= 3;
+        let sunk = places.iter().any(|p| around(p[0], p[2]) > p[1] + HIDDEN);
+        (beside && sunk).then(|| high - places.iter().map(|p| around(p[0], p[2])).fold(f64::NEG_INFINITY, js::max))
+    };
     let mut cells = vec![];
     for ([u0, v0], [u1, v1], out, _) in edges.into_iter().filter(|edge| edge.3 > 0.3) {
         let (wide, deep) = (u1 - u0, v1 - v0);
@@ -691,7 +702,7 @@ fn landing_cells(land: &(impl Land + ?Sized), e: &Entry, high: f64, [left, right
             if shut && !js::upto(u + js::max(out[0], 0.) * 0.5, to + 4., 0.2).any(|u| paving(u, v + out[1] * 0.5).is_finite()) {
                 continue;
             }
-            cells.push(Cell {
+            let mut cell = Cell {
                 at: [u, v],
                 ends: [at(i), at(i + 1.)],
                 out,
@@ -699,7 +710,11 @@ fn landing_cells(land: &(impl Land + ?Sized), e: &Entry, high: f64, [left, right
                 drop,
                 open: !shut && (mouth || [0.1, 0.5, 0.9].into_iter().any(|k| open(at(i + k), out))),
                 room: paved[0] == paved[1],
-            });
+            };
+            if let Some(drop) = cell.steps(high).and_then(|flight| onto_walk(&flight)) {
+                cell.drop = drop;
+            }
+            cells.push(cell);
         }
     }
     cells
@@ -1565,6 +1580,48 @@ mod tests {
         let beside = e.width / 2. + floor.apron.out[1] + 0.1;
         for d in [0.5, 1.5, 2.5] {
             assert!(js::abs(floor.paving(beside, -e.length / 2. - d).unwrap() - high - 0.05) < 0.25);
+        }
+    }
+
+    /// 화계 2번처럼 앞바닥에 바로 붙은 보도가 0.3 m 앞에서 차도가 되는 곳에서는, 보도 밑으로 들어가는 계단을 놓지 않고
+    /// 그대로 보도로 나간다. 보도가 없는 쪽의 계단은 남는다. 높이와 폭은 셈하기 쉽게 고른 값이다.
+    #[test]
+    fn a_landing_beside_a_narrow_pavement_has_no_steps_under_it() {
+        struct Kerbside {
+            e: &'static Entry,
+        }
+        impl Surface for Kerbside {
+            fn ground(&self, _: f64, _: f64) -> f64 {
+                19.
+            }
+        }
+        impl Land for Kerbside {
+            fn on_track(&self, _: f64, _: f64, _: f64, _: f64, _: f64) -> bool {
+                false
+            }
+            fn paving(&self, x: f64, z: f64) -> f64 {
+                let (s, c) = js::sin_cos(self.e.yaw);
+                let (x, z) = (x - self.e.x, z - self.e.z);
+                let (u, v) = (c * x - s * z, s * x + c * z);
+                if v > -1.6 && u < 2.8 { 20. - 0.08 * u } else { f64::NEG_INFINITY }
+            }
+        }
+        let e = entrances().find(|e| e.node == "5086939515").unwrap();
+        assert_eq!((e.station, e.exit), ("화계", "2"));
+        let land = Kerbside { e };
+        let floor = exit_floor(&land, e).unwrap();
+        let high = floor.apron.flat.unwrap();
+        let treads = exit_treads(&land, e);
+        assert!(!treads.is_empty());
+        for p in treads {
+            assert!(land.paving(p.x, p.z) - p.y < 0.03, "{p:?}");
+        }
+        // 입구 앞의 칸에는 계단도 난간도 없고, 앞의 보도까지 한 걸음이다.
+        let cells = landing_cells(&land, e, high, floor.apron.out);
+        let front: Vec<&Cell> = cells.iter().filter(|c| c.out[1] < 0. && js::abs(c.at[0]) < 0.6).collect();
+        assert!(!front.is_empty());
+        for cell in front {
+            assert!(cell.open && cell.steps(high).is_none() && cell.drop < 0.22, "{}", cell.drop);
         }
     }
 
