@@ -96,6 +96,16 @@ pub fn stand(b: &Batch, species: Species, p: Vector3, [width, height, depth]: [f
     let light = 0.86 + 0.2 * chance[1];
     b.stands.borrow_mut().push(Stand { plant: Plant::Tree(species as u8, young), species, one, at: p, instance: Instance::new(&m, [light; 3]) });
 }
+/// 따로 만든 굵은 가지의 끝 `p`에 얹는 나무. 모형의 줄기가 가지를 이어받으므로 잎의 높이를 땅에서 재지 않고, 어린 나무로 바꾸지도 않는다.
+pub fn graft(b: &Batch, species: Species, p: Vector3, [width, height]: [f64; 2], chance: [f64; 2]) {
+    let one = flora::spot(p) % flora::trees(species).len();
+    let mut m = Matrix4::new();
+    m.make_rotation_y(chance[0] * 2. * PI);
+    m.scale(v3(width, height, width));
+    m.set_position(p.x, p.y - 0.03, p.z);
+    let light = 0.86 + 0.2 * chance[1];
+    b.stands.borrow_mut().push(Stand { plant: Plant::Tree(species as u8, false), species, one, at: p, instance: Instance::new(&m, [light; 3]) });
+}
 /// 거리 단계를 스스로 고르는 묶음 안에 한 그루를 바로 그린다. `level`은 `flora`의 단계다.
 pub fn alone(b: &Batch, species: Species, level: usize, p: Vector3, [width, height, depth]: [f64; 3], turn: f64, seed: usize) {
     if !b.kit.has(WOOD) {

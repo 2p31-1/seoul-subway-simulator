@@ -190,6 +190,12 @@ fn yangchon_stands_on_a_slab() {
         seen += 1;
     }
     assert!(seen > 10, "{seen}");
+    // 판은 승강장 끝이 아니라 그 너머 건물의 앞까지 간다.
+    let d = st.d - way * (st.half + 7.);
+    let built = section(&c, &kit, d);
+    for road in [0., gap_at(&c, d)] {
+        assert!(poured(&built, d, road), "건물 앞 {road:+.2}: 판이 없음");
+    }
     let d = st.d - way * (st.half + 15.);
     assert!(!poured(&section(&c, &kit, d), d, 0.), "차량기지 쪽까지 판이 있음");
 }
