@@ -953,6 +953,8 @@ fn side(m: &CoachMesh, g: &CoachMesh, i: usize, s: f64, range: Range, lights: Li
                 true,
             );
         }
+    } else if range == Mid {
+        step_frame(m, s, z);
     } else {
         m.box_(PAINT, NAVY, [s * 1.483, 0.73, z], [0.17, 0.461, 1.329]);
         m.box_(IRON, SEAL, [s * 1.564, 0.721, z], [0.021, 0.389, 0.999]);
@@ -964,7 +966,7 @@ const STEPS: [(f64, f64, f64); 2] = [(0.825, 0.363, 0.304), (0.597, 0.59, 0.531)
 const STEP_SLOT: f64 = 0.476;
 const STEP_CLEAR: f64 = 0.038;
 const STEP_WIDTH: f64 = 0.913;
-fn step_case(m: &CoachMesh, s: f64, z: f64) {
+fn step_frame(m: &CoachMesh, s: f64, z: f64) {
     // 출입구의 바깥쪽을 향해 긴 단부, 대차 쪽은 비스듬한 모서리. 발판 앞을 막는 면은 두지 않는다.
     let d = z.signum();
     let at = |x: f64, h, u: f64| [s * x, h, z + d * u];
@@ -991,6 +993,11 @@ fn step_case(m: &CoachMesh, s: f64, z: f64) {
         m.quad(IRON, FRAME, b[3], b[2], b[1], b[0], None, None, None);
         m.loft(PAINT, NAVY, &b, &a, true);
     }
+}
+
+fn step_case(m: &CoachMesh, s: f64, z: f64) {
+    step_frame(m, s, z);
+    let at = |x: f64, h, u: f64| [s * x, h, z + z.signum() * u];
     for (h, _, _) in STEPS {
         m.box_(RUBBERY, SEAL, at(1.575, h + STEP_CLEAR + 0.005, 0.), [0.008, 0.01, 0.98]);
         for t in SIDES {
@@ -1067,7 +1074,7 @@ fn leaf(s: f64, reverse: bool, range: Range, lights: Lights) -> Shapes {
         (-q, q, 2.771, 3.172, RED),
     ] {
         m.sheet(PAINT, c, &at(0.), a, y, b, h, None);
-        if range == Near {
+        if range != Far {
             m.sheet(TRIM, LIP, &at(-0.054), a, y, b, h, None);
         }
     }
@@ -1754,6 +1761,9 @@ fn shell(i: usize, range: Range, lights: Lights, wind: &CoachMesh) -> Shapes {
     m.outdoors();
     if range == Near {
         interior(&m, &g, i, lights);
+    } else if range == Mid {
+        supply(&m, lights.saloon);
+        middle_lobby(&m, i);
     }
     if range == Far {
         for z in SPEC.cars[i].bogies {
@@ -1833,6 +1843,7 @@ fn mechanism(model: &mut Model, car: &mut Car, node: usize, i: usize) {
             tread(&m, s, level);
             let step = Shapes::pack(m, mesh(), mesh());
             attach(model, &mut car.near, &step, child, car.turned, false);
+            attach(model, &mut car.middle, &step, child, car.turned, false);
         }
         if cab(i) {
             let origin = front(s, 0.049, 2.196, 0.058);
@@ -2858,6 +2869,29 @@ fn racks(m: &CoachMesh, s: f64, z: f64) {
     m.box_(TRIM, SEAL, [s * 0.943, 1.651, z], [0.021, 0.031, 0.126]);
 }
 
+// 간편형도 열린 문 앞에서는 반대쪽 외판 대신 승강대 안이 보인다.
+// 근경 옆막이 안쪽 경계(문 중심에서 0.527 m, 통로 중심에서 0.4975 m)를
+// 유지해 좌우 문 사이와 차간 통로를 비운다. 객실 쪽은 첫 창 앞에서 끝낸다.
+fn middle_lobby(m: &CoachMesh, i: usize) {
+    let z = door(i);
+    let endward = z.signum();
+    let (end_run, seat_run) = (1., 1.35);
+    let center = z + endward * (end_run - seat_run) * 0.5;
+    let length = end_run + seat_run;
+    let h = 3.172 - FLOOR;
+    m.box_(TRIM, rgb(0x724747), [0., FLOOR - 0.016, center], [3.148, 0.032, length]);
+    m.box_(TRIM, LIP, [0., 3.2, center], [3.148, 0.056, length]);
+    for s in SIDES {
+        for d in SIDES {
+            let run = if d == endward { end_run } else { seat_run };
+            let y = FLOOR + 0.5 * h;
+            m.box_(TRIM, ALLOY, [s * 1.51, y, z + d * 0.5], [0.124, h, 0.059]);
+            let post = [s * 0.979, y, z + d * (run + 0.527) * 0.5];
+            m.box_(TRIM, LIP, post, [0.963, h, run - 0.527]);
+        }
+    }
+}
+
 fn lobby(m: &CoachMesh, i: usize) {
     let z = door(i);
     let sign = z.signum();
@@ -3414,6 +3448,27 @@ mod tests {
                         (x - s * (HALF + 0.019)).abs() < 1e-5 && (y - BOARD_Y - 0.186).abs() < 1e-5 && (z - board_z(i)).abs() < 0.176
                     })
                 }), "{i} {s} 표시기 바탕 누락");
+
+                let mut steps = car.joints().iter().filter(|j| j.part == Part::Door(k));
+                for (y, _, travel) in STEPS {
+                    let j = steps.next().unwrap();
+                    let mut on_joint = draws().filter(|d| d.node == j.node);
+                    let draw = on_joint.next().unwrap();
+                    let Shape::Coach(step) = &draw.shape else { panic!() };
+                    assert!(on_joint.next().is_none());
+                    let tip = step.vertices.iter().map(|v| s * f64::from(v.position[0])).fold(0., f64::max);
+                    for side in 0..2 {
+                        for t in [0., 0.5, 1.] {
+                            let mut open = [0.; 2];
+                            open[side] = t;
+                            let (_, pose) = car.opened(open).find(|(node, _)| *node == j.node).unwrap();
+                            let amount = open[if car.turned { 1 - k } else { k }];
+                            assert!((pose.elements[12] * s + tip - HALF - amount * travel).abs() < 1e-6);
+                            assert_eq!([pose.elements[13], pose.elements[14]], [y, door(i)]);
+                        }
+                    }
+                }
+                assert!(steps.next().is_none());
             }
         }
     }
@@ -3584,6 +3639,42 @@ mod tests {
     }
     fn ray_hits(g: &crate::model::CoachGeometry, eye: V, dir: V) -> bool {
         first_hit(g, eye, dir).is_some()
+    }
+
+    #[test]
+    fn middle_lobby_keeps_two_passages_and_lined_sliding_doors() {
+        for i in 0..4 {
+            let z = door(i);
+            let m = mesh();
+            middle_lobby(&m, i);
+            let walls = m.take().body;
+            let shape = shell(i, Mid, RUNNING, &mesh()).body;
+            for s in SIDES {
+                for y in [1.22, 1.75, 2.45, 3.06] {
+                    // 통로 중앙에서 길이 방향과 승하차 방향 모두 뚫려 있어야 한다.
+                    assert!(!ray_hits(&walls, [0.423, y, z], [0., 0., s]));
+                    assert!(!ray_hits(&shape, [0., y, z + 0.444 * s], [s, 0., 0.]));
+                    // 옆에서 비스듬히 보면 안쪽 옆막이가 외판보다 먼저 보인다.
+                    for d in SIDES {
+                        let k = first_hit(&shape, [s * 1.7, y, z], [-s, 0., d * 0.4]).unwrap();
+                        assert_eq!(shape.vertices[k].finish[3], 1);
+                    }
+                }
+                let leaf = leaf(s, z > 0., Mid, RUNNING).body;
+                for y in [1.42, 1.62, 1.81, 2.98] {
+                    let y = if z > 0. { 4. - y } else { y };
+                    let k = first_hit(&leaf, [0., y, 0.], [s, 0., 0.]).unwrap();
+                    assert_eq!(leaf.vertices[k].finish[3], 1);
+                    assert!((s * f64::from(leaf.vertices[k].position[0]) - (HALF - 0.048)).abs() < 1e-5);
+                }
+                let frame = mesh();
+                side(&frame, &mesh(), i, s, Mid, RUNNING);
+                let frame = frame.take().body;
+                for (y, _, _) in STEPS {
+                    assert!(!ray_hits(&frame, [s * 1.61, y, z], [-s, 0., 0.]));
+                }
+            }
+        }
     }
 
     #[test]
