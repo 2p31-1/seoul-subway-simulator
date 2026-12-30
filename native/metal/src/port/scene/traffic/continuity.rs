@@ -46,6 +46,7 @@ impl Eye {
 
 /// One formation as placed in the scene. Numbers are used when they are
 /// present. The game can hand over a physical consist to a new number.
+#[derive(Clone)]
 struct Body {
     id: String,
     at: f64,
@@ -332,6 +333,12 @@ fn seoul_surface_terminal_and_subway_departure_are_distinct() {
             for side in [1., -1.] {
                 let d = stop.d - side * (2. * c.half_train + 32.);
                 let eye = Eye::on(&c, d, side);
+                let bore = [-1., 0., 1.].map(|k| c.tunnel(d + k * c.half_train));
+                let levels = [-1., 0., 1.].map(|k| {
+                    let p = c.shift(terminal.at, k * c.half_train);
+                    [c.frame(p).y, rail.position(p)[1]]
+                });
+                eprintln!("VANISH_PORTAL line={key} dir={dir} side={side} d={d:.3} tunnel={bore:?} local_surface_y={levels:.3?}");
                 assert!(rail.separate(&c, d), "{key} {dir} side={side}");
                 let mut traffic = Traffic::new(&c, d, 0., free_timetable(&plan, &c, &net, read));
                 let mut last = None;
@@ -426,6 +433,31 @@ fn gwangmyeong_rear_views_at_the_two_real_berths() {
     assert_eq!(observed, BTreeSet::from(["K7004", "K7005"]), "missing rear coverage");
 }
 
+/// Additional evidence for a physical handover. The raw service-number
+/// comparison is intentionally independent of this check.
+fn seongsu_continuation(
+    from: &crate::seoul::service::Run, to: &crate::seoul::service::Run, stop: usize, pass: f64,
+    old: &Body, new: &Body, active: [usize; 2],
+) -> bool {
+    let Some((arrive, depart)) = from.calls.last().zip(to.calls.first()) else { return false };
+    if from.key != "K2" || to.key != from.key || from.dir != to.dir || from.number == to.number
+        || from.next.as_deref() != Some(to.number.as_str()) || old.id != from.number || new.id != to.number
+        || arrive.station != stop as f64 || depart.station != arrive.station || depart.dep != pass
+        || arrive.arr <= 0. || arrive.arr > pass || arrive.dep != 0. || depart.arr != 0.
+        || active != [1, 1] || old.cars.len() != 10 || new.cars.len() != 10
+        || !old.speed.is_finite() || !new.speed.is_finite()
+    {
+        return false;
+    }
+    let bound = old.speed.max(new.speed) * DT + 0.5 * MAX_ACCEL * DT * DT + EPS;
+    // Ten distinct IDs on both sides, without relying on vector order.
+    (0..10).all(|i| {
+        let a = old.cars.iter().find(|p| p.car == i);
+        let b = new.cars.iter().find(|p| p.car == i);
+        a.zip(b).is_some_and(|(p, q)| separation(p.position, q.position) <= bound)
+    })
+}
+
 /// The number changes at Seongsu. Keep the strict old-number sweep intact,
 /// and check whether the scheduled successor physically took over each car.
 #[test]
@@ -433,6 +465,7 @@ fn seongsu_follow_the_same_cars_across_service_numbers() {
     let db = Database::read(&read("seoul.json").unwrap()).unwrap();
     let net = seoul_network(&db);
     let runs = read_runs(&read(&runs_file("K2", 0.)).unwrap(), "K2").unwrap();
+    let stop = db.route("K2").stops.iter().position(|s| s.name == "성수").unwrap();
     let mut tested = 0;
     let mut physical = Counts::default();
     let mut number_changes = 0;
@@ -459,16 +492,36 @@ fn seongsu_follow_the_same_cars_across_service_numbers() {
                 let mut traffic = Traffic::new(&c, d, 0., free_timetable(&plan, &c, &net, read));
                 let mut sample = |i: i32, number: &str| {
                     traffic.update(&c, None, d, f64::from(i + 1) * DT, Some(MONDAY + pass + f64::from(i) * DT), None);
-                    assert_eq!(traffic.scene_runs().filter(|(n, back, _, _, _)| {
+                    let active = traffic.scene_runs().filter(|(n, back, _, _, _)| {
                         *back == reverse && (*n == Some(from.number.as_str()) || *n == Some(to.number.as_str()))
-                    }).count(), 1);
+                    }).count();
+                    assert_eq!(active, 1);
                     let body = Body::sample(&traffic, d, reverse, number).expect("physical car sample around handover");
                     assert_eq!(body.id, number);
-                    body
+                    (body, active)
                 };
-                let a = sample(-1, &from.number);
-                let b = sample(0, &to.number);
+                let (a, before) = sample(-1, &from.number);
+                let (b, after) = sample(0, &to.number);
+                let observed = [before, after];
+                assert!(seongsu_continuation(from, to, stop, pass, &a, &b, observed));
                 let limit = a.speed.max(b.speed) * DT + 0.5 * MAX_ACCEL * DT * DT + EPS;
+                if tested == 0 {
+                    // Corrupt only copies of the measured records.
+                    let mut wrong = (**from).clone();
+                    wrong.next = Some(from.number.clone());
+                    assert!(!seongsu_continuation(&wrong, to, stop, pass, &a, &b, observed));
+                    let mut short = b.clone();
+                    short.cars.pop();
+                    assert!(!seongsu_continuation(from, to, stop, pass, &a, &short, observed));
+                    let mut duplicate = b.clone();
+                    duplicate.cars[0].car = b.cars[1].car;
+                    assert!(!seongsu_continuation(from, to, stop, pass, &a, &duplicate, observed));
+                    let mut jumped = b.clone();
+                    jumped.cars[0].position[0] += 2. * limit + EPS;
+                    assert!(!seongsu_continuation(from, to, stop, pass, &a, &jumped, observed));
+                    assert!(!seongsu_continuation(from, to, stop, pass, &a, &b, [1, 2]));
+                    eprintln!("VANISH_NEGATIVE site=seongsu rejected=5 cases=wrong_next,missing_car,duplicate_car,displacement,duplicate_train");
+                }
                 assert_eq!(a.cars.len(), c.line.train.count as usize);
                 assert_eq!(a.cars.len(), b.cars.len());
                 let mut near = 0;
@@ -493,7 +546,7 @@ fn seongsu_follow_the_same_cars_across_service_numbers() {
         }
     }
     assert_eq!(tested, 8);
-    eprintln!("VANISH_PHYSICAL site=seongsu number_changes={number_changes} pairs={} cars={} loss={} jump={}", physical.pairs, physical.cars, physical.loss, physical.jump);
+    eprintln!("VANISH_PHYSICAL site=seongsu number_changes={number_changes} pairs={} cars={} total_cars={} loss={} jump={}", physical.pairs, physical.cars, tested * 10, physical.loss, physical.jump);
     assert_eq!((number_changes, physical.pairs, physical.loss, physical.jump), (8, 8, 0, 0));
 }
 

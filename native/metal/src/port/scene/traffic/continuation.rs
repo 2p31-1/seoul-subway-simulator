@@ -131,11 +131,29 @@ pub(super) struct Path {
 
 impl Path {
     /// A surface train cannot take the opposing or following slot inside
-    /// the subway. At the portal, leave both ends on the real rails until
-    /// the observer and the entire projected consist are underground.
+    /// the subway. At Seoul the local cab can straddle the portal while
+    /// the two platforms and their entire trains are on different levels.
     pub(super) fn separate(&self, c: &Course, driver: f64) -> bool {
         let inside = |d: f64| c.tunnel(d) && c.tunnel(d - c.half_train) && c.tunnel(d + c.half_train);
-        seoul_bay(&self.guest).is_some() && !self.guest.tunnel(self.there) && inside(driver) && inside(self.home)
+        let Some(bay) = seoul_bay(&self.guest) else { return false };
+        if self.guest.tunnel(self.there) || !inside(self.home) {
+            return false;
+        }
+        if inside(driver) {
+            return true;
+        }
+        // No depth or distance cut-off. Compare the actual endpoint
+        // sections on both roads, also checking the turnback's direction.
+        let station = c.nearest(self.home);
+        station.stop.code == bay.stop.code
+            && c.nearest(driver).index == station.index
+            && [-1., 0., 1.].into_iter().all(|end| {
+                let local = c.shift(self.home, end * c.half_train);
+                let main = self.guest.shift(self.there, self.sign * end * self.guest.half_train);
+                c.nearest(local).index == station.index && c.tunnel(local)
+                    && self.guest.nearest(main).index == bay.index && !self.guest.tunnel(main)
+                    && self.guest.frame(main).y > c.frame(local).y
+            })
     }
 
     pub(super) fn position(&self, d: f64) -> [f64; 3] {
