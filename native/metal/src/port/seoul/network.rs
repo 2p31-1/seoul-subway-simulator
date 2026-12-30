@@ -177,9 +177,13 @@ fn gyeongwon_level(code: &str) -> Option<f64> {
 /// the deck reaches 1.56 m below its own, over four tracks that it crosses while it
 /// still climbs. An estimate too. The platforms then lie 14.6 m over the street;
 /// in photo 27909 they look 15 to 17 m high.
+/// The hall of Incheon Nonhyeon hangs over two carriageways, level with the
+/// pavements beside them (photo 25256). Measured there against a car, its underside is
+/// some 5.2 m over the street, an estimate. The rails are 5.16 m above that underside.
 fn viaduct(key: &str, code: &str) -> f64 {
     match code {
         "I207" if key == "Kb" => 7.,
+        "K262" if key == "Kd" => 3.,
         "U111" if key.starts_with("Kj") => 5.5,
         "U117" if key.starts_with("Kj") => 6.,
         _ => 0.,

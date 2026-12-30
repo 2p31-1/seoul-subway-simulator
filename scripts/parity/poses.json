@@ -10627,6 +10627,8 @@
 {"id": "l56-halls4-nonhyeon", "route": "Kd", "dir": 1, "station": "인천논현", "view": "free", "world": [-22535.9, 16.5, 18349.6, -22599.4, 15.5, 18363.5], "fov": 60, "time": "12:00", "trains": false, "tags": ["map", "l56"], "note": "인천논현 대합실 밑의 차도. 땅까지 막는 벽이 없어야 한다. 셈한 자리, 그려 보지 않음"},
 {"id": "l56-halls4-seoul-k4", "route": "K4", "dir": 1, "station": "서울역", "view": "free", "world": [-440, 60, 1330, -462, 30, 1150], "fov": 60, "time": "12:00", "trains": false, "tags": ["map", "l56"], "note": "4호선 장면의 서울역 앞. 한강대로가 땅 30 m쯤에 평평하고 출구가 묻히거나 뜨지 않아야 한다. 셈한 자리, 그려 보지 않음"},
 {"id": "l56-halls4-seoul-kcs", "route": "KcS", "dir": 1, "station": "서울역", "view": "free", "world": [-440, 60, 1330, -462, 30, 1150], "fov": 60, "time": "12:00", "trains": false, "tags": ["map", "l56"], "note": "경의선 서울역 지선 장면의 서울역 앞. 4호선 장면과 같아야 한다. 셈한 자리, 그려 보지 않음"},
-{"id": "l56-halls4-seoul-ke", "route": "Ke", "dir": 1, "station": "서울역", "view": "free", "world": [-440, 60, 1330, -462, 30, 1150], "fov": 60, "time": "12:00", "trains": false, "tags": ["map", "l56"], "note": "공항철도 장면의 서울역 앞. 4호선 장면과 같아야 한다. 셈한 자리, 그려 보지 않음"}
+{"id": "l56-halls4-seoul-ke", "route": "Ke", "dir": 1, "station": "서울역", "view": "free", "world": [-440, 60, 1330, -462, 30, 1150], "fov": 60, "time": "12:00", "trains": false, "tags": ["map", "l56"], "note": "공항철도 장면의 서울역 앞. 4호선 장면과 같아야 한다. 셈한 자리, 그려 보지 않음"},
+{"id": "l56-nonhyeon-street", "route": "Kd", "dir": 1, "station": "인천논현", "view": "free", "world": [-22521.3, 15.8, 18346.2, -22599.4, 17.5, 18363.3], "fov": 60, "time": "12:00", "trains": false, "tags": ["map", "l56"], "note": "역사 밑의 왼쪽 차도. 밑면은 길에서 5.2 m쯤 위에 있고 레일은 24.5 m다. 셈한 자리, 그려 보지 않음"},
+{"id": "l56-nonhyeon-stairs", "route": "Kd", "dir": 1, "station": "인천논현", "view": "free", "world": [-22539.1, 19, 18405.2, -22578, 19, 18367.6], "fov": 70, "time": "12:00", "trains": false, "tags": ["map", "l56"], "note": "1번과 2번 출구의 바깥 계단. 계단의 끝과 출구, 자전거 보관대의 자리를 본다. 셈한 자리, 그려 보지 않음"}
 ]
 }

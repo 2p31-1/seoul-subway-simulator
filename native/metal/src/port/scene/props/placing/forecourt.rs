@@ -235,7 +235,7 @@ static SQUARES: &[Square] = &[
     },
     // Beside the steps, along the foot of the slope (#34424), inside the trees
     // of `plaza`.
-    Square { station: "인천논현", exit: "2", spots: &[(Shed(4), 7.5, -9., Look::Left)] },
+    Square { station: "인천논현", exit: "2", spots: &[(Shed(4), 7.5, -14.4, Look::Left)] },
     // On the left, before the trees along the platform (#53699, #46321).
     Square { station: "오이도", exit: "2", spots: &[(Shed(3), -4.8, 17.3, Look::Right)] },
     // Left of the glass roof, at the crossing. The pictures look at the road
@@ -1166,11 +1166,15 @@ mod tests {
 
     /// The boxes of Bugae stand by the noise wall and the roof and the bench of Seoksu by the
     /// street, not by the door. The table of the exits moved the one door by 9 m, which put the
-    /// boxes on the outermost track, and turned the other by 90 degrees.
+    /// boxes on the outermost track, and turned the other by 90 degrees. The shed of Incheon
+    /// Nonhyeon stands along the foot of the slope, and its door went 5.4 m out with the stairs.
     #[test]
     fn rows_by_a_wall_or_a_kerb_stay_when_the_door_moves() {
-        const KEPT: [(&str, &str, [[f64; 2]; 2]); 2] =
-            [("부개", "1", [[-21040., 8621.2], [-21043., 8620.9]]), ("석수", "1", [[-6643.4, 14621.6], [-6646.6, 14616.3]])];
+        const KEPT: [(&str, &str, &[[f64; 2]]); 3] = [
+            ("부개", "1", &[[-21040., 8621.2], [-21043., 8620.9]]),
+            ("석수", "1", &[[-6643.4, 14621.6], [-6646.6, 14616.3]]),
+            ("인천논현", "2", &[[-22576.7, 18375.8]]),
+        ];
         for (station, exit, places) in KEPT {
             let s = SQUARES.iter().find(|s| s.station == station && s.exit == exit).unwrap();
             assert_eq!(s.spots.len(), places.len(), "{station}");

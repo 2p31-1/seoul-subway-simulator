@@ -268,6 +268,42 @@ fn no_wall_closes_the_street_under_the_hall_of_incheon_nonhyeon() {
     }
 }
 
+/// 인천논현의 역사는 두 차도 위에 떠 있어 그 밑으로 버스가 지난다. 건물의 밑면은 대합실의 바닥보다 0.36 m 낮고, 역의 가운데에서 앞뒤로
+/// 34 m 안에 있다. 버스의 높이는 3.5 m 안팎이고, 4.5 m는 도로의 시설 한계다.
+#[test]
+fn buses_pass_under_the_hall_of_incheon_nonhyeon() {
+    const HEADROOM: f64 = 4.5;
+    for dir in [1., -1.] {
+        let (c, land) = land("Kd", dir);
+        let st = c.stations.iter().find(|st| &*st.stop.name == "인천논현").unwrap();
+        let hall = under_hall(&c, st, &platforms(&c, st), c.line.train.floor - 0.026, platform_access(&c, st), None).expect("대합실");
+        let under = c.frame(st.d).y + hall.y - 0.36;
+        // 가장 낮은 곳과, 역의 왼쪽과 오른쪽에서 차도 위에 든 점의 수.
+        let (mut least, mut seen) = ((f64::INFINITY, [0.; 2]), [0; 2]);
+        for (n, m) in (0..=68).flat_map(|n| (0..=40).map(move |m| (f64::from(n) - 34., f64::from(m) / 40.))) {
+            let p = hall.place(&c, st.d + n, hall.left + (hall.right - hall.left) * m, hall.y);
+            let (i, j) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
+            for id in (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))).flat_map(|c| land.roads.corrected(c).collect::<Vec<_>>()) {
+                let r = &land.roads[id];
+                let (dx, dz) = (r.u - r.x, r.v - r.z);
+                let t = (((p.x - r.x) * dx + (p.z - r.z) * dz) / (dx * dx + dz * dz).max(1e-9)).clamp(0., 1.);
+                if (r.x + dx * t - p.x).hypot(r.z + dz * t - p.z) > r.width / 2. {
+                    continue;
+                }
+                let grade = land.grade.profile(id);
+                let room = under - (grade.a + (grade.b - grade.a) * t);
+                seen[usize::from(m > 0.5)] += 1;
+                if room < least.0 {
+                    least = (room, [p.x, p.z]);
+                }
+            }
+        }
+        println!("Kd {dir} 인천논현: 가장 낮은 곳 {:.2} m {:.0?}, 차도의 점 {seen:?}", least.0, least.1);
+        assert!(seen.iter().all(|n| *n > 0), "Kd {dir}: 밑을 지나는 차도가 없음 {seen:?}");
+        assert!(least.0 >= HEADROOM, "Kd {dir}: 역사의 밑이 차도 위 {:.2} m {:.0?}", least.0, least.1);
+    }
+}
+
 /// 대합실 위를 덮은 흙은 대합실의 끝에서 멈춘다. 예전에는 토막 하나가 더 놓여, 굴봉산역 밑을 지나는 길을 흙벽이 막았다.
 #[test]
 fn the_land_over_a_hall_ends_with_it() {

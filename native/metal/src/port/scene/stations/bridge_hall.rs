@@ -233,7 +233,7 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
         || matches!(id, "I110" | "211-1");
     let depth = st.platform_depth?;
     let closed = metro_storey(code, &st.stop.code).is_some_and(|storey| storey.span.is_some());
-    if walled || !line || !below_concourse(st) || depth < -8. && !closed && !two {
+    if walled || !line || !below_concourse(st) || depth < -8. && !closed && !two && !hung(c, st) {
         return None;
     }
     let stairs = wells.map_or_else(|| platforms.iter().map(|&[left, right]| well_centre(c, st, left, right)).collect(), <[f64]>::to_vec);
