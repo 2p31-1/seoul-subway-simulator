@@ -32,6 +32,7 @@ mod spur;
 mod street_props;
 mod twice;
 mod underpasses;
+mod vanishing;
 mod wall_feet;
 mod wells;
 mod structures;

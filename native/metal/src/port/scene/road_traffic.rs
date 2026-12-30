@@ -465,6 +465,15 @@ impl RoadTraffic {
     pub fn blinds(&self) -> impl Iterator<Item = (&'static str, RoadVehicle, &[Instance])> {
         self.routes.iter().map(|(route, b)| (*route, b.kind, &b.pool.list[..]))
     }
+    /// 길 위의 차. 그리지 않은 차도 든다.
+    pub fn driving(&self) -> impl Iterator<Item = Visit<'_>> {
+        self.flow.vehicles()
+    }
+    /// 이번에 그린 차의 이름과 자리.
+    pub fn drawn(&self) -> impl Iterator<Item = (u64, [f64; 2])> {
+        let bodies = self.pools[..CONTACT].iter().chain(&self.pools[BIKES..]).chain(self.routes.values().map(|b| &b.pool));
+        bodies.flat_map(|p| p.names.iter().copied().zip(p.list.iter().map(|i| [f64::from(i.columns[3][0]), f64::from(i.columns[3][2])])))
+    }
     /// One frame: arrange and hand the pools to the renderer.
     pub fn update(
         &mut self,

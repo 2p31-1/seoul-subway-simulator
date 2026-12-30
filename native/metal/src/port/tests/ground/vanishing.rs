@@ -1,0 +1,157 @@
+//! 보이는 거리 안에서 자동차가 한 장 사이에 없어지거나 생기거나 멀리 뛰지 않는지 전 노선에서 센다.
+//! 카메라는 선로를 따라 달리고, 거리의 조각은 앱처럼 지나간 것부터 버리고 새것을 하나씩 받는다.
+//! `PLACES=all SPOTS=8 cargo test --release --test ground -- vanishing --nocapture`
+use super::traffic::around;
+use super::{land, lines};
+use rayon::prelude::*;
+use seoul_port::material::Surfaces;
+use seoul_port::scene::geometry::Batch;
+use seoul_port::scene::land::Cell;
+use seoul_port::scene::road_grade::Clear;
+use seoul_port::scene::road_traffic::{RoadTraffic, TrafficLane, lane_position};
+use seoul_port::scene::seoul_facades::load_seoul_trees;
+use seoul_port::scene::seoul_roads::{RoadTile, StreetSource};
+use seoul_port::scene::street_finish::Streets;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+/// 이보다 먼 차는 화면에서 몇 점이라 나고 들어도 된다. 거리의 조각은 적어도 500 m까지 있다.
+const SEEN: f64 = 480.;
+/// 열차의 빠르기(m/s)와 한 장의 길이(초), 한 자리에서 보는 장의 수.
+const RUN: f64 = 16.;
+const FRAME: f64 = 0.1;
+const FRAMES: usize = 1200;
+/// 한 장에 이보다 멀리 옮겨 가면 뛴 것이다. 가장 빠른 차로가 25 m/s에 조금 못 미친다.
+const STRIDE: f64 = 25. * FRAME + 0.5;
+
+/// 까닭마다 센 수.
+#[derive(Default)]
+struct Count {
+    /// 본 교차로.
+    junctions: HashSet<u64>,
+    /// 그린 차를 장마다 센 수.
+    drawn: usize,
+    /// 까닭과 교차로 안팎마다 센 수, 몇 자리.
+    lost: HashMap<(&'static str, bool), usize>,
+    spots: Vec<String>,
+}
+impl Count {
+    fn note(&mut self, why: &'static str, crossing: bool, at: [f64; 2], time: f64) {
+        let n = self.lost.entry((why, crossing)).or_default();
+        *n += 1;
+        if *n <= 3 {
+            self.spots.push(format!("{why} {:.0},{:.0} {time:.1}초", at[0], at[1]));
+        }
+    }
+}
+fn count(key: &str, spots: usize) -> Count {
+    let (c, land) = land(key, 1.);
+    let kit = Surfaces::open();
+    load_seoul_trees(&kit);
+    let (open, _) = around(&c);
+    let mut out = Count::default();
+    if open.is_empty() {
+        return out;
+    }
+    let envelope = land.envelope.clone();
+    let clearance: Arc<Clear> = Arc::new(move |x: f64, z: f64, w: f64, l: f64, r: f64| envelope.floor(x, z, w, l, r));
+    let source = StreetSource { course: c.clone(), kit: kit.clone(), land: land.clone(), clearance, grade: land.grade.clone() };
+    let build = |cell: Cell| {
+        let near = (-2..=2).flat_map(|i| (-2..=2).map(move |j| (cell.0 + i, cell.1 + j))).collect();
+        let streets = Streets { roads: land.roads.clone(), tiles: Arc::new(near) };
+        let mut grove = Batch::new(&c, &kit, "");
+        grove.streets = Some(streets.check());
+        RoadTile::new(&source, &grove, cell, &streets).traffic
+    };
+    for n in 0..spots {
+        let from = open[(open.len() * (2 * n + 1)) / (2 * spots)];
+        let mut tiles: HashMap<Cell, Vec<Arc<TrafficLane>>> = HashMap::new();
+        // 온 차례대로.
+        let mut have: Vec<Cell> = vec![];
+        let mut traffic = RoadTraffic::new();
+        let mut before: HashMap<u64, [f64; 2]> = HashMap::new();
+        let mut driven: HashSet<u64> = HashSet::new();
+        let mut middles: Vec<([f64; 2], u64)> = vec![];
+        for step in 0..FRAMES {
+            let (time, d) = (500. + step as f64 * FRAME, from + step as f64 * FRAME * RUN);
+            if d > c.length {
+                break;
+            }
+            let p = c.frame(d);
+            let (i, j) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
+            let wanted: Vec<Cell> = (i - 2..=i + 2).flat_map(|a| (j - 2..=j + 2).map(move |b| (a, b))).collect();
+            let old = have.len();
+            have.retain(|c| wanted.contains(c));
+            let mut changed = have.len() != old || step == 0;
+            let missing: Vec<Cell> = wanted.iter().filter(|c| !have.contains(c)).copied().collect();
+            for cell in missing.into_iter().take(if step == 0 { 25 } else { 1 }) {
+                have.push(cell);
+                changed = true;
+            }
+            if changed {
+                for cell in &have {
+                    tiles.entry(*cell).or_insert_with(|| build(*cell));
+                }
+                middles.clear();
+                for lane in have.iter().flat_map(|c| &tiles[c]) {
+                    for (g, id) in lane.gates.iter().filter_map(|g| Some((g, g.junction?))) {
+                        let s = (g.stop + g.clear) / 2.;
+                        middles.push(([lane.x + lane.dx * s, lane.z + lane.dz * s], id));
+                    }
+                }
+            }
+            let lanes = || have.iter().flat_map(|c| tiles[c].iter().cloned()).collect();
+            traffic.arrange(p.x, p.z, time, true, lanes, changed, false);
+            let away = |[x, z]: [f64; 2]| (x - p.x).hypot(z - p.z);
+            let now: HashMap<u64, [f64; 2]> = traffic.drawn().collect();
+            let on: HashSet<u64> = traffic.driving().map(|v| v.name).collect();
+            out.drawn += now.len();
+            out.junctions.extend(middles.iter().filter(|m| away(m.0) < SEEN).map(|m| m.1));
+            let crossing = |at: [f64; 2]| middles.iter().any(|(m, _)| (m[0] - at[0]).hypot(m[1] - at[1]) < 30.);
+            if step > 0 {
+                for (name, at) in before.iter().filter(|(_, at)| away(**at) < SEEN) {
+                    match now.get(name) {
+                        Some(to) if (to[0] - at[0]).hypot(to[1] - at[1]) > STRIDE => out.note("뜀", crossing(*at), *at, time),
+                        Some(_) => {}
+                        None if on.contains(name) => out.note("겹쳐 숨음", crossing(*at), *at, time),
+                        None if changed => out.note("조각이 바뀌며 없어짐", crossing(*at), *at, time),
+                        None => out.note("길이 끝나 없어짐", crossing(*at), *at, time),
+                    }
+                }
+                for (name, at) in now.iter().filter(|(name, at)| !before.contains_key(name) && away(**at) < SEEN) {
+                    let why = match (driven.contains(name), changed) {
+                        (true, _) => "숨었다 나옴",
+                        (_, true) => "조각이 바뀌며 생김",
+                        _ => "길이 시작하며 생김",
+                    };
+                    out.note(why, crossing(*at), *at, time);
+                }
+            }
+            (before, driven) = (now, on);
+        }
+        // 그리지 않은 차의 자리도 셈이 되는지 본다.
+        assert!(traffic.driving().all(|v| lane_position(v.lane, v.t).x.is_finite()));
+    }
+    out
+}
+
+#[test]
+fn cars_in_sight_neither_vanish_nor_jump() {
+    super::road_features();
+    let spots = std::env::var("SPOTS").map_or(2, |n| n.parse().unwrap());
+    let keys = lines(&["K1", "K2", "K4", "Kc", "Kg"]);
+    let found: Vec<(String, Count)> = keys.into_par_iter().filter(|k| k != "K9X").map(|key| (key.clone(), count(&key, spots))).collect();
+    let mut failed = vec![];
+    for (key, c) in &found {
+        println!("{key}: 본 교차로 {}, 그린 차 {:.0}", c.junctions.len(), c.drawn as f64 / (FRAMES * spots) as f64);
+        let mut lost: Vec<_> = c.lost.iter().collect();
+        lost.sort();
+        lost.iter().for_each(|((why, crossing), n)| println!("  {why} ({}) {n}", if *crossing { "교차로" } else { "길" }));
+        c.spots.iter().for_each(|s| println!("    {s}"));
+        // 본 차가 없으면 사라지지 않았다고 할 수 없다.
+        if !c.lost.is_empty() || c.drawn == 0 || c.junctions.is_empty() {
+            failed.push(key);
+        }
+    }
+    assert!(failed.is_empty(), "보이는 차가 사라지거나 뛴 노선: {failed:?}");
+}
