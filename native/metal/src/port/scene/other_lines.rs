@@ -678,6 +678,18 @@ pub fn rails_beside_mangu(c: &Course) -> Option<(Arc<Course>, [f64; 2])> {
     let to = js::upto(from, to, 3.).find(|d| o.tunnel(*d)).unwrap_or(to);
     Some((o.clone(), [from, to]))
 }
+/// 경의중앙선의 장면에서 행당지하보차도의 깊이를 함께 정하는 수인분당선과, 그 노선에서의 구간. 수인분당선의 두 선로는 보차도
+/// 위를 경의중앙선보다 1.5 m쯤 낮게 지나므로, 경의중앙선에만 맞춘 굴은 천장이 그 레일보다 높다. 다른 굴의 깊이는 바꾸지 않는다.
+pub fn rails_over_haengdang(c: &Course) -> Option<(Arc<Course>, [f64; 2])> {
+    /// 왕십리의 정차점에서 잰 두 끝. 두 선로는 299 m쯤에서 보차도를 건넌다.
+    const SPAN: [f64; 2] = [270., 330.];
+    if WEB_LOOK || !c.line.shared || c.line.code != "Kc" {
+        return None;
+    }
+    let o = lines_beside(c).iter().find(|o| o.line.code == "Kd" && o.line.shared)?;
+    let d = o.stations.iter().find(|s| s.stop.name == "왕십리")?.d;
+    Some((o.clone(), SPAN.map(|t| d + t)))
+}
 /// 구로를 지난 경인선은 경부선의 밑으로 내려간다. 경부선과 셔틀의 장면에서도 그만큼 땅이 파여 있어야, 역 앞의
 /// 건물이 어느 열차에서 보아도 같은 높이에 선다.
 fn low_at_guro(c: &Course) -> Option<(Arc<Course>, [f64; 2])> {

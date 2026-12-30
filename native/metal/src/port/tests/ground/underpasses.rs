@@ -230,19 +230,27 @@ fn medians_leave_out_only_the_ways_down() {
 /// 상행의 자갈까지 올라오고, 구로와 구일 사이의 길은 8.8 m 높은 하행 완행에 맞아 낮은 선로의 바닥판에 차가 닿는다.
 #[test]
 fn roads_in_the_bores_fit_the_lowest_track_above() {
+    use seoul_port::scene::other_lines::lines_beside;
     use seoul_port::scene::rail_ground::project;
+    use seoul_port::scene::underpass::headroom;
     use seoul_port::scene::way::gap_at;
     use seoul_port::seoul::map::l1::open_roads;
-    const UNEVEN: [(&str, f64); 2] = [("K1D", 900046.), ("K1", 900254.)];
+    /// 노선, 굴의 줄기, 그 굴 위를 함께 지나는 옆 노선. 행당지하보차도에서는 수인분당선이 경의중앙선보다 낮다.
+    const UNEVEN: [(&str, f64, Option<&str>); 3] = [("K1D", 900046., None), ("K1", 900254., None), ("Kc", 900050., Some("Kd"))];
+    /// 굴의 여유 높이. 버스가 지나지 못하는 낮은 굴의 도로는 여기서 모자라는 만큼 얕다.
+    const TALL: f64 = 4.42;
     /// 레일에서 도로면까지는 5.55 m다. 표본이 3 m마다 있어 비탈에서 0.1 m까지 어긋난다.
     const ROOM: f64 = 5.4;
     /// 선로의 가운데에서 이 안쪽이면 그 선로의 밑이다.
     const NEAR: f64 = 1.;
-    for (key, salt) in UNEVEN {
-        if !lines(&["K1", "K1D"]).iter().any(|k| k == key) {
+    for (key, salt, other) in UNEVEN {
+        if !lines(&["K1", "K1D", "Kc"]).iter().any(|k| k == key) {
             continue;
         }
         let (c, land) = land(key, 1.);
+        let over = other.map(|code| &**lines_beside(&c).iter().find(|o| o.line.code == code).expect("옆 노선"));
+        let courses: Vec<&Course> = std::iter::once(&*c).chain(over).collect();
+        let mut met = vec![0; courses.len()];
         let all = land.roads.cells().flat_map(|c| land.roads.corrected(c).collect::<Vec<_>>());
         let mut ids: Vec<RoadId> = all.filter(|id| land.roads[*id].salt == salt).collect();
         ids.sort_unstable();
@@ -252,24 +260,28 @@ fn roads_in_the_bores_fit_the_lowest_track_above() {
         let mut failed = vec![];
         for id in ids {
             let (r, Some(g)) = (&land.roads[id], land.grade.known(id)) else { continue };
-            let n = r.length().ceil().max(1.);
+            let (n, room) = (r.length().ceil().max(1.), ROOM - (TALL - headroom(r)));
             for i in 0..=n as usize {
                 let t = i as f64 / n;
                 let (x, z, y) = (r.x + (r.u - r.x) * t, r.z + (r.v - r.z) * t, g.a + (g.b - g.a) * t);
-                let Some(d) = project(&c, x, z) else { continue };
-                let p = c.frame(d);
-                let side = p.flat((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d);
-                let own = [[0., 0.], [gap_at(&c, d), c.beside(d)]];
-                for [_, rise] in own.into_iter().chain(open_roads(&c, d).into_iter().flatten()).filter(|[at, _]| (at - side).abs() < NEAR) {
-                    let rail = p.y + rise;
-                    rails = [rails[0].min(rail), rails[1].max(rail)];
-                    if y > rail - ROOM {
-                        failed.push(format!("{key} {salt} ({x:.1}, {z:.1}): 레일 {rail:.2}, 도로 {y:.2}"));
+                for (c, met) in courses.iter().copied().zip(&mut met) {
+                    let Some(d) = project(c, x, z) else { continue };
+                    let p = c.frame(d);
+                    let side = p.flat((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d);
+                    let own = [[0., 0.], [gap_at(c, d), c.beside(d)]];
+                    for [_, rise] in own.into_iter().chain(open_roads(c, d).into_iter().flatten()).filter(|[at, _]| (at - side).abs() < NEAR) {
+                        let rail = p.y + rise;
+                        *met += 1;
+                        rails = [rails[0].min(rail), rails[1].max(rail)];
+                        if y > rail - room {
+                            failed.push(format!("{key} {salt} ({x:.1}, {z:.1}): {} 레일 {rail:.2}, 도로 {y:.2}", c.line.code));
+                        }
                     }
                 }
             }
         }
         println!("{key} {salt}: 레일 {rails:.2?}");
+        assert!(met.iter().all(|n| *n > 0), "{key} {salt}: 굴 위에서 선로를 찾지 못한 노선이 있음 {met:?}");
         assert!(rails[1] - rails[0] > 0.5, "{key} {salt}: 높이가 다른 두 선로를 찾지 못함 {rails:.2?}");
         assert!(failed.is_empty(), "{}", failed.join("\n"));
     }
