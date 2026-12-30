@@ -992,9 +992,10 @@ impl Plan {
         const TRAIN: f64 = 1.99;
         /// 두 고가가 모두 넓은 바닥판을 갖는 가장 좁은 간격.
         const TWIN: f64 = 5.6;
-        /// 턱은 바닥판 위에 있어, 밑으로 지나는 선로와는 바닥판만 닿을 수 있다. 바닥판의 밑면은 레일에서 0.9 m 아래이고 아래 선로의
-        /// 조가선은 레일에서 5.69 m 위라, 6.6 m 넘게 낮은 선로는 옆으로 가까워도 된다. `clear`는 6.64 m 높이까지 본다.
-        const UNDER: f64 = 6.64 - 6.6;
+        /// 턱은 바닥판 위에 있어, 밑으로 지나는 선로와는 바닥판만 닿을 수 있다. 6 m까지 낮은 선로는 `room`이 바닥판의 끝을 정한다. 그보다
+        /// 낮으면 열차에는 닿지 않고 조가선(레일에서 5.69 m 위)만 본다. 바닥판의 밑면은 레일에서 0.9 m 아래라 6.6 m까지다. `clear`는 6.64 m
+        /// 높이까지 본다.
+        const UNDER: [f64; 2] = [6.64 - 6., 6.64 - 6.6];
         if WEB_LOOK {
             return [false; 2];
         }
@@ -1002,11 +1003,12 @@ impl Plan {
         let normal = *v3(u.z - v.z, 0., v.x - u.x).normalize();
         let at = |f: f64, x: f64| *u.clone().lerp(v, f).add_scaled_vector(normal, x);
         [-1., 1.].map(|s| {
-            let clear = |f: f64| self.clear(at(f, s * RAILING), u.y + UNDER, u.y + 1.08, KERB + ROOM - TRAIN, id);
+            let clear = |f: f64| self.clear(at(f, s * RAILING), u.y + UNDER[0], u.y + 1.08, KERB + ROOM - TRAIN, id);
+            let wires = |f: f64| self.clear(at(f, s * DECK[1]), u.y + UNDER[1], u.y + 1.08, 0.5 - TRAIN, id);
             // 레일의 높이가 1.2 m 아래에서 1.4 m 위까지인 선로만 본다.
             let alone = |f: f64| self.clear(at(f, s * DECK[1]), u.y + 5.4, u.y + 1., TWIN - DECK[1] - TRAIN, id);
             let over = |f: f64| shared && self.room(id, at(f, 0.), normal, s) < DECK[1];
-            [0., 0.5, 1.].into_iter().all(|f| clear(f) && alone(f)) && ![-0.2, 0.5, 1.].into_iter().any(over)
+            [0., 0.5, 1.].into_iter().all(|f| clear(f) && wires(f) && alone(f)) && ![-0.2, 0.5, 1.].into_iter().any(over)
         })
     }
     /// 이 열차의 선로가 `d`에서 고가 위인가, 그렇다면 `s` 쪽의 난간이 `RAILING`에 서는가. 그리는 토막과 같은 마디로 잰다.
