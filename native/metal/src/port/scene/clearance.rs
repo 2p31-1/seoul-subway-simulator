@@ -25,6 +25,8 @@ struct Sample {
     rail: f64,
     /// 선로인가. 승강장이 서는 자리를 비우려고 둔 것이면 거짓이다.
     track: bool,
+    /// 굴 안의 선로인가. 땅 위의 길은 그 위를 지난다.
+    bored: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Adjacent {
@@ -80,7 +82,7 @@ fn run(c: &Course, [from, to]: [f64; 2], top: f64, push: &mut dyn FnMut(Sample))
             continue;
         }
         let (p, s) = (c.frame(d), c.nearest(d));
-        let gap = gap_at(c, d);
+        let (gap, bored) = (gap_at(c, d), c.tunnel(d));
         let station = js::abs(s.d - d) < s.half + 3.;
         let wide = c.line.code.starts_with("K1") && matches!(&*s.stop.code, "P155" | "P168");
         let mut offsets = if wide {
@@ -111,18 +113,18 @@ fn run(c: &Course, [from, to]: [f64; 2], top: f64, push: &mut dyn FnMut(Sample))
             let (x, z) = (p.x - p.dz * p.onto(dx), p.z + p.dx * p.onto(dx));
             // 두 선로의 높이가 다르면 옆 땅과 유치선은 가까운 쪽 선로의 높이를 따른다.
             let rail = if local == gap && gap != 0. { p.y + c.beside(d) } else { p.y };
-            push(Sample { x, z, rail, roof: rail + top, r: if station { 3.85 } else { 3.27 }, track: !fillers.contains(&local) });
+            push(Sample { x, z, rail, roof: rail + top, r: if station { 3.85 } else { 3.27 }, track: !fillers.contains(&local), bored });
         }
         for [x, rise] in open_roads(c, d).into_iter().flatten() {
             let p = c.place(d, x * c.layout_sign(d), 0.);
-            push(Sample { x: p.x, z: p.z, rail: p.y + rise, roof: p.y + rise + top, r: 3.27, track: true });
+            push(Sample { x: p.x, z: p.z, rail: p.y + rise, roof: p.y + rise + top, r: 3.27, track: true, bored });
         }
         // It lies on the level of the mains, the last of the roads above.
         if let Some(r) = open_roads(c, d) {
             for x in yard_links(c, d).into_iter().chain([calling_road(c, d)]).flatten() {
                 let p = c.place(d, x * c.layout_sign(d), 0.);
                 let rail = p.y + r[3][1];
-                push(Sample { x: p.x, z: p.z, rail, roof: rail + top, r: 3.27, track: true });
+                push(Sample { x: p.x, z: p.z, rail, roof: rail + top, r: 3.27, track: true, bored });
             }
         }
         d += 3.;
@@ -145,7 +147,7 @@ impl Clearance {
         for rows in junctions.into_iter().flatten() {
             for row in rows {
                 for [x, y, z, _] in row {
-                    push(Sample { x, z, rail: y, roof: y + top, r: 3.85, track: true });
+                    push(Sample { x, z, rail: y, roof: y + top, r: 3.85, track: true, bored: false });
                 }
             }
         }
@@ -154,7 +156,7 @@ impl Clearance {
             // that of the kerb, so that streets nearby keep to the ground.
             let rail = c.frame(c.stations.iter().find(|s| s.stop.code == "P144-1").expect("no Gwangmyeong").d).y;
             for [x, z] in gwangmyeong_yard::strips() {
-                push(Sample { x, z, rail, roof: rail + 14.2, r: 3., track: false });
+                push(Sample { x, z, rail, roof: rail + 14.2, r: 3., track: false, bored: false });
             }
         }
         run(c, past_ends(c, 180.), top, &mut push);
@@ -165,7 +167,7 @@ impl Clearance {
             for d in js::upto(from + 4., to, 3.) {
                 let p = c.place(d, lead.at(d) * c.layout_sign(d), 0.);
                 let rail = p.y - super::jichuk::fall(c, i, d);
-                push(Sample { x: p.x, z: p.z, rail, roof: rail + top, r: 3.27, track: true });
+                push(Sample { x: p.x, z: p.z, rail, roof: rail + top, r: 3.27, track: true, bored: false });
             }
         }
         // 옹벽 사이로 내려가는 옆 노선. 두 노선의 장면에서 같은 땅과 건물이 보이게 한다.
@@ -178,7 +180,7 @@ impl Clearance {
             for d in js::upto(from, to, 3.) {
                 for (x, rise) in [(0., 0.), (gap_at(&o, d), o.beside(d))] {
                     let p = o.place(d, x * o.layout_sign(d), 0.);
-                    push(Sample { x: p.x, z: p.z, rail: p.y + rise, roof: f64::NEG_INFINITY, r: f64::NEG_INFINITY, track: false });
+                    push(Sample { x: p.x, z: p.z, rail: p.y + rise, roof: f64::NEG_INFINITY, r: f64::NEG_INFINITY, track: false, bored: false });
                 }
             }
         }
@@ -286,6 +288,27 @@ impl Clearance {
             let (t, q) = ((p.x - cx) * dx + (p.z - cz) * dz, (p.z - cz) * dx - (p.x - cx) * dz);
             p.track && js::abs(t) <= length / 2. + p.r && js::abs(q) <= wide / 2. + p.r
         })
+    }
+    /// 이 자리의 바로 위를, 곁의 다른 선로보다 뚜렷이 낮게 지나는 선로 가운데 가장 낮은 것의 꼭대기. 없으면 None. `floor`는 가장 높은
+    /// 선로만 알려 준다. 서동탄 상행은 병점 남쪽에서 하행보다 1 m쯤 낮고, 구로와 구일 사이의 하행 완행은 옆의 선로보다 8.8 m 높다.
+    pub fn lower_track(&self, x: f64, z: f64, w: f64, l: f64, rotation: f64) -> Option<f64> {
+        /// 굴의 지붕이 선로의 자갈에 닿기 시작하는 높이 차이(0.44 m)보다 조금 작다.
+        const APART: f64 = 0.4;
+        /// 한 비탈에 나란한 선로는 떨어진 만큼 높이가 달라 보인다. 어느 노선의 비탈보다도 넉넉하다.
+        const SLOPE: f64 = 0.06;
+        /// `floor`가 살피는 가장 넓은 둘레.
+        const REACH: f64 = 4.;
+        let (cs, sn) = (js::cos(rotation), js::sin(rotation));
+        let out = js::hypot(&[w, l]) * 0.5 + REACH;
+        let bins = |q: f64| js::floor((q - out) / SIZE) as i64..=js::floor((q + out) / SIZE) as i64;
+        let cells = bins(x).flat_map(|a| bins(z).map(move |b| cell(a as f64, b as f64)));
+        let inside = |p: &Sample, room: f64| {
+            let (dx, dz) = (p.x - x, p.z - z);
+            js::abs(dx * cs + dz * sn) <= w * 0.5 + room && js::abs(dz * cs - dx * sn) <= l * 0.5 + room
+        };
+        let near: Vec<&Sample> = cells.filter_map(|at| self.bins.get(&at)).flatten().filter(|p| p.track && !p.bored && inside(p, p.r)).collect();
+        let below = |p: &&Sample| near.iter().any(|q| q.roof - p.roof > APART + SLOPE * js::hypot(&[q.x - p.x, q.z - p.z]));
+        near.iter().copied().filter(|p| inside(p, 0.)).filter(below).map(|p| p.roof).reduce(js::min)
     }
     pub fn floor(&self, x: f64, z: f64, w: f64, l: f64, rotation: f64) -> f64 {
         #[cfg(test)]
