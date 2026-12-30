@@ -492,4 +492,229 @@ mod tests {
         assert_eq!(cases, 8);
         assert!(bad.is_empty(), "{bad:?}");
     }
+
+    /// 같은 선로를 공유하는 탕정. 2 m 선형 검사와 달리 시간표 두 벌과 실제
+    /// Traffic, IntercityTraffic을 같은 시각으로 갱신한다. 3D 시야 상자나 GPU 판독은 하지 않는다.
+    #[test]
+    fn tangjeong_replays_the_24_free_run_views_with_their_original_car_transitions() {
+        use crate::scene::traffic::{Traffic, free_timetable};
+        use crate::seoul::network::{departure_course, seoul_network};
+        use crate::seoul::service::{counterpart, free_trains, read_runs, runs_file};
+        use std::collections::BTreeSet;
+
+        const MONDAY: f64 = 1_798_383_600.; // 2026-12-28 00:00 KST
+        let read = |file: &str| crate::seoul::city::read(&format!("data/{file}")).ok();
+        let db = Database::read(&read("seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        let origin = db.route("K1S").stops.iter().position(|st| st.code == "P173").unwrap();
+        // 기존 양일 기록. 방향, 열번(1271, 1272), 역(P172, P173, P174) 순.
+        // 시야·무점유·무점유 시야 표시·표시·전량·일부·소실·등장.
+        const VIEWS: [[usize; 8]; 12] = [
+            [131, 44, 19, 106, 40, 73, 7, 0], [131, 44, 0, 0, 0, 0, 0, 0], [131, 44, 44, 91, 41, 73, 0, 7],
+            [122, 122, 98, 98, 41, 71, 0, 7], [120, 120, 0, 0, 0, 0, 0, 0], [122, 122, 85, 85, 43, 67, 7, 0],
+            [134, 134, 96, 96, 40, 73, 7, 0], [127, 127, 0, 0, 0, 0, 0, 0], [123, 123, 98, 98, 41, 73, 0, 7],
+            [128, 47, 47, 91, 41, 71, 0, 7], [123, 42, 0, 0, 0, 0, 0, 0], [119, 42, 17, 94, 43, 67, 7, 0],
+        ];
+        let mut rows = 0;
+        let mut original = [0_usize; 8];
+        let mut fixed = [0_usize; 2];
+        let mut waits = [0_usize; 2];
+        let mut remaining = [0_usize; 2];
+        let mut mismatch = 0;
+        let mut old_cars = Vec::<CarPose>::new();
+        let ridden = |roads: &Roads, c: &Course, path: &Path, d| {
+            if rides_the_mains(c) && path.forward > 0. { roads.same_road(c, path, d) } else { roads.axis(c, path, d) }
+        };
+        for dir in [1., -1.] {
+            let (journey, c) = departure_course(&db, "K1S", origin, dir, None, None);
+            let station = |code: &str| c.stations.iter().find(|s| s.stop.code == code).unwrap().d;
+            let mut locals = Traffic::new(&c, station("P173"), 0., Some(free_timetable(&journey, &c, &net, read).unwrap()));
+            let mut express = IntercityTraffic::new(&c).unwrap();
+            let roads = Roads::new(&c);
+            let bare = Roads { room: f64::NEG_INFINITY, ..roads };
+            for (day, midnight) in [(0., MONDAY), (1., MONDAY + 6. * 86400.)] {
+                let runs = read_runs(&read(&runs_file("K1S", day)).unwrap(), "K1S").unwrap();
+                for number in ["1271", "1272"] {
+                    let index = express.paths().iter().position(|p| p.number == number).unwrap();
+                    let path = express.paths()[index].clone();
+                    let reverse = path.forward < 0.;
+                    let local = free_trains(&runs, &c.line, dir, origin, &c.track, reverse);
+                    let half = path.kind.formation_length() / 2.;
+                    let at = |t| intercity_position(&path.calls, path.forward, t).unwrap();
+                    // 탕정에서 양쪽으로 처음 표시를 허용하는 단면과 탕정 정차점.
+                    let transition = |code: &str| {
+                        let (mid, out) = (station("P173"), station(code));
+                        js::through(0., (out - mid).abs(), 2.)
+                            .map(|s| mid + s * (out - mid).signum())
+                            .find(|d| ridden(&roads, &c, &path, *d).is_some())
+                    };
+                    for (site, spot) in [("P172", transition("P172")), ("P173", Some(station("P173"))), ("P174", transition("P174"))] {
+                        let spot = spot.unwrap_or_else(|| panic!("{dir:+} {day} {number} {site} no_transition"));
+                        let time = |name: &str| path.row().unwrap().stops.iter().find(|r| r.0 == name).unwrap().1;
+                        let (a, b) = (time("아산"), time("온양온천"));
+                        let (mut lo, mut hi) = (a.min(b), a.max(b));
+                        for _ in 0..36 {
+                            let t = (lo + hi) * 0.5;
+                            if (at(t) - spot) * path.forward < 0. { lo = t } else { hi = t }
+                        }
+                        let player = spot - c.half_train - 75.;
+                        let eye = c.frame(c.shift(player, c.half_train - 1.5));
+                        let in_view = |[x, y, z]: [f64; 3]| {
+                            let dist = js::hypot(&[x - eye.x, y - eye.y - 3.1, z - eye.z]);
+                            dist <= 120. && (x - eye.x) * eye.dx + (z - eye.z) * eye.dz > dist * 30_f64.to_radians().cos()
+                        };
+                        let (mut raw, mut shown, mut zone, mut clear, mut clear_shown) = (0, 0, 0, 0, 0);
+                        let (mut driver, mut book, mut live, mut other) = (0, 0, 0, 0);
+                        let (mut full, mut partial, mut loss, mut gain, mut visible) = (0, 0, 0, 0, 0);
+                        let mut names = BTreeSet::new();
+                        let mut previous: Vec<CarPose> = vec![];
+                        let mut closest = f64::INFINITY;
+                        old_cars.clear();
+                        let (mut old_full, mut old_partial, mut old_visible, mut old_clear) = (0, 0, 0, 0);
+                        let (mut held, mut stopped, mut lost, mut recovered, mut paused) = (false, 0, 0, 0, 0);
+                        let (mut conflict_steps, mut jumps, mut matched) = (0, 0, 0);
+                        let mut events = vec![];
+                        let mut other_visible = 0;
+                        for tick in 0..=160 {
+                            let elapsed = f64::from(tick) * 0.1;
+                            let t = lo - 8. + elapsed;
+                            let sim = DriveState { environment_start: (midnight + lo - 8.) * 1000., ..state(&c, &journey, elapsed, player) };
+                            let clock = intercity_clock(&sim);
+                            let centre = position_on_day(&path.calls, path.forward, path.days, clock).unwrap();
+                            locals.update(&c, None, player, elapsed, Some(midnight + t), None);
+                            express.update_with_locals(&sim, &locals, None);
+                            conflict_steps += usize::from(express.conflicts.contains(&index));
+                            let waiting = express.fellows.iter().find(|f| f.0 == index)
+                                .and_then(|f| f.1.late).is_some_and(|late| late.waits && late.v < 1e-6);
+                            stopped += usize::from(waiting);
+                            let current = express.trains().iter().find(|r| r.id == TrainId::Road(index))
+                                .map_or(&[][..], |r| r.cars.as_slice());
+                            let near = |d: f64| (centre - d).abs() < half + c.half_train + 20.;
+                            let driver_here = !reverse && near(player);
+                            // 같은 방향의 원표 후보도 센다. 플레이어 곁이라는 이유로 장면이 생략한 편성이 있을 수 있다.
+                            let mut booked = false;
+                            for train in &local {
+                                let Some(row) = counterpart(&train.calls, t, reverse) else { continue };
+                                let d = c.on_the_way(row.at, reverse);
+                                closest = closest.min((centre - d).abs());
+                                if near(d) {
+                                    names.insert(train.number.clone());
+                                    booked = true;
+                                }
+                            }
+                            let present = locals.scene_runs().any(|(_, back, d, _, _)| back == reverse && near(d));
+                            let conflict = express.paths().iter().enumerate().any(|(i, p)| {
+                                i != index && p.forward == path.forward && to_janghang(&c, p)
+                                    && position_on_day(&p.calls, p.forward, p.days, clock).is_some_and(|d|
+                                        (d - centre).abs() < half + p.kind.formation_length() / 2. + 20.)
+                            });
+                            driver += usize::from(driver_here);
+                            book += usize::from(booked);
+                            live += usize::from(present);
+                            other += usize::from(conflict);
+                            raw += usize::from(ridden(&bare, &c, &path, centre).is_some());
+                            shown += usize::from(ridden(&roads, &c, &path, centre).is_some());
+                            let mut left = half;
+                            let mut expected = false;
+                            // 비교군은 구형의 양 대차가 모두 정적 간격을 통과한 칸이다.
+                            // 같은 진행의 전철·간선 근접이 없던 24구도에서만 원기록과 대조한다.
+                            let mut old = Vec::with_capacity(7);
+                            for (i, &len) in path.kind.lengths().iter().enumerate() {
+                                let d = centre + path.forward * (left - len / 2.);
+                                left -= len;
+                                let Some(x) = ridden(&bare, &c, &path, d) else { continue };
+                                let p = c.place(d, x * c.layout_sign(d), roads.level(&c, &path, d));
+                                expected |= in_view([p.x, p.y, p.z]);
+                                let pin = |q: f64| {
+                                    let side = ridden(&roads, &c, &path, q)?;
+                                    Some(c.place(q, side * c.layout_sign(q), roads.level(&c, &path, q)))
+                                };
+                                let span = len * 0.35 * path.forward;
+                                if let (Some(a), Some(b)) = (pin(d - span), pin(d + span)) {
+                                    old.push(pose(i, &a, &b, path.forward));
+                                }
+                            }
+                            let seen = current.iter().any(|p| in_view(p.position));
+                            let open = expected && !(driver_here || booked || present || conflict);
+                            let was_seen = old.iter().any(|p| in_view(p.position));
+                            old_full += usize::from(old.len() == 7);
+                            old_partial += usize::from(!old.is_empty() && old.len() < 7);
+                            old_visible += usize::from(was_seen);
+                            old_clear += usize::from(was_seen && open);
+                            zone += usize::from(expected);
+                            clear += usize::from(open);
+                            clear_shown += usize::from(open && seen);
+                            visible += usize::from(seen);
+                            full += usize::from(current.len() == path.kind.lengths().len());
+                            partial += usize::from(!current.is_empty() && current.len() < path.kind.lengths().len());
+                            other_visible += usize::from(!locals.other.cars.is_empty());
+                            if tick != 0 {
+                                let missing = |a: &[CarPose], b: &[CarPose]| a.iter().any(|p| in_view(p.position) && !b.iter().any(|q| p.car == q.car));
+                                loss += usize::from(missing(&previous, current));
+                                gain += usize::from(missing(current, &previous));
+                                let speed = |s: f64| (at(s + 0.1) - at(s - 0.1)).abs() / 0.2;
+                                let bound = 0.1 * speed(t - 0.1).max(speed(t)) + 0.5 * 1.6 * 0.01 + 0.10;
+                                let step = |a: &CarPose, b: &CarPose| {
+                                    let delta: [f64; 3] = std::array::from_fn(|k| b.position[k] - a.position[k]);
+                                    js::hypot(&delta)
+                                };
+                                for a in &previous {
+                                    if let Some(b) = current.iter().find(|q| q.car == a.car) {
+                                        matched += 1;
+                                        if !(step(a, b) <= bound) { jumps += 1 }
+                                    }
+                                }
+                                // 원래 보이던 칸의 전후에 같은 차호가 있어야 한다. 차호가 이어져도
+                                // 정지한 자차 뒤에서 기다리며 보이지 않는 경우는 따로 센다.
+                                for (k, (src, dst)) in [(&old_cars, &old), (&old, &old_cars)].into_iter().enumerate() {
+                                    let Some(car) = src.iter().find(|a| in_view(a.position) && !dst.iter().any(|b| b.car == a.car)) else { continue };
+                                    let key = |a: &&CarPose| a.car == car.car;
+                                    let both = previous.iter().find(key).zip(current.iter().find(key));
+                                    let class = match both {
+                                        Some((a, b)) if step(a, b) <= bound && in_view(if k == 0 { a.position } else { b.position }) => {
+                                            fixed[k] += 1;
+                                            recovered += 1;
+                                            "shown"
+                                        }
+                                        Some((a, b)) if step(a, b) <= bound && held && waiting => {
+                                            waits[k] += 1;
+                                            paused += 1;
+                                            "wait"
+                                        }
+                                        _ => {
+                                            remaining[k] += 1;
+                                            lost += 1;
+                                            "unresolved"
+                                        }
+                                    };
+                                    events.push((tick, k, car.car, class));
+                                }
+                            }
+                            old_cars = old;
+                            held = waiting;
+                            previous.clear();
+                            previous.extend_from_slice(current);
+                        }
+                        let before = [zone, clear, old_clear, old_visible, old_full, old_partial, events.iter().filter(|e| e.1 == 0).count(), events.iter().filter(|e| e.1 == 1).count()];
+                        for (total, n) in original.iter_mut().zip(before) { *total += n; }
+                        println!("TANG_REPLAY dir={dir:+} day={day} run={number} site={site} old={before:?} events={events:?} shown={recovered} held={paused} unresolved={lost} stopped={stopped} conflict={conflict_steps} jumps={jumps} matched={matched}");
+                        let key = usize::from(dir < 0.) * 6 + usize::from(number == "1272") * 3
+                            + match site { "P172" => 0, "P173" => 1, "P174" => 2, _ => unreachable!() };
+                        mismatch += usize::from(before != VIEWS[key] || full != 161 || matched != 1120 || book + live + other + loss + gain + conflict_steps + jumps > 0);
+                        println!("TANG_VIEW dir={dir:+} day={day} run={number} site={site} relative={:.3} at={lo:.3} ticks=161 raw={raw} allow={shown} near={zone} visible={visible} free={clear} free_visible={clear_shown} full={full} partial={partial} loss={loss} gain={gain} driver={driver} booked={book} live={live} guest={other} min_local={closest:.2} trains={names:?} facing_ticks={other_visible}", (spot - station(site)) * dir);
+                        assert_eq!(raw, 161);
+                        if site == "P173" {
+                            assert!(zone > 0);
+                            rows += 1;
+                        }
+                    }
+                }
+            }
+        }
+        println!("TANG_TOTAL old={original:?} shown={fixed:?} wait={waits:?} unresolved={remaining:?} mismatch={mismatch}");
+        assert_eq!(rows, 8);
+        assert_eq!(original, [3022, 2022, 1008, 1518, 660, 1136, 56, 56]);
+        assert_eq!(remaining, [0, 0]);
+        assert_eq!(mismatch, 0);
+    }
 }

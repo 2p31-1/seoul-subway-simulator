@@ -703,4 +703,110 @@ mod tests {
             assert!(first.is_some_and(|s| s > 0. && s <= PULL * DT * DT * 0.5 + 1e-6));
         }
     }
+
+    /// 본차를 각 표본 200 m 뒤에 세우면 시각표 그대로는 330틱에 자차와 겹친다.
+    /// 이 범위에선 전철이 따로 보이지 않았다. 선행·맞은편 전철은 별도 검사한다.
+    #[test]
+    fn dujeong_preserves_the_train_on_all_eight_views_of_the_standing_driver() {
+        use crate::scene::traffic::{Traffic, CarPose as LocalCar, Shown, free_timetable};
+        use crate::seoul::network::seoul_network;
+        let data = db();
+        let net = seoul_network(&data);
+        let mut failures = vec![];
+        let mut exposed = 0;
+        for dir in [1., -1.] {
+            let c = regular(&data, dir);
+            let st = stop(&c, "P168");
+            let journey = plan(&c, None);
+            for number in ["1271", "1272"] {
+                for mark in [-595., 300.] {
+                    let desc = format!("{dir:+} {number} {mark:+} m");
+                    let mut traffic = IntercityTraffic::new(&c).unwrap();
+                    let (id, path) = member(&traffic, number);
+                    let TrainId::Road(index) = id else { unreachable!() };
+                    let target = st + mark * dir;
+                    let player = target - 200.;
+                    let half = path.kind.formation_length() * 0.5;
+                    let start = crossing(&path, target) - 9.;
+                    let read = |key: &str| crate::seoul::city::read(&format!("data/{key}")).ok();
+                    let table = free_timetable(&journey, &c, &net, read).unwrap();
+                    let mut local = Traffic::new(&c, player, 0., Some(table));
+                    let mut own = Shown::default();
+                    let count = (2. * c.half_train / c.length_of_car).round() as usize;
+                    assert_eq!(count, 10);
+                    for car in 0..count {
+                        let f = c.frame(c.car(player, car as f64));
+                        own.cars.push(LocalCar { car, position: [f.x, f.y, f.z], rotation: [f.pitch, f.yaw, f.roll], wire: 0. });
+                    }
+                    let mut last = None::<(f64, f64, Vec<[f64; 3]>)>;
+                    let (mut risk, mut missing, mut blocked, mut apart, mut stopped) = (0, 0, 0, 0, 0);
+                    let (mut jump, mut reverse, mut sudden, mut other, mut pairs) = (0, 0, 0, 0, 0);
+                    let (mut least, mut peak, mut dv) = (f64::INFINITY, 0f64, 0f64);
+                    let mut samples = vec![];
+                    for k in 0..=180 {
+                        let elapsed = DT * f64::from(k);
+                        let t = start + elapsed;
+                        let sim = DriveState { environment_start: (MONDAY + start) * 1000., ..state(&c, &journey, elapsed, player) };
+                        let scheduled = position_on_day(&path.calls, path.forward, path.days, intercity_clock(&sim)).unwrap();
+                        // 보정 전 표본과 같이 원래 중심에서 편성 양끝까지 1 m마다 잰다.
+                        let n = (2. * half).ceil() as usize;
+                        let overlap = (0..=n).any(|j| {
+                            let d = scheduled - half + 2. * half * j as f64 / n as f64;
+                            let end = ((d - player).abs() - c.half_train).max(0.);
+                            if end >= ABREAST { return false; }
+                            let [x, y] = point(&traffic.roads, &c, &path, d).unwrap();
+                            y.abs() < 4.5 && c.frame(d).onto(x * c.layout_sign(d)).hypot(end) < ABREAST
+                        });
+                        risk += usize::from(overlap);
+                        local.update(&c, None, player, elapsed, Some(MONDAY + t), None);
+                        other += usize::from(!local.other.cars.is_empty() || !local.passing.cars.is_empty()
+                            || local.same.iter().any(|(_, t)| !t.cars.is_empty()));
+                        traffic.update_with_locals(&sim, &local, None);
+                        blocked += usize::from(traffic.conflicts.contains(&index));
+                        let Some(train) = traffic.trains().iter().find(|tr| tr.id == id && tr.cars.len() == 7) else {
+                            missing += 1;
+                            last = None;
+                            continue;
+                        };
+                        let gap = spacing(&c, train, &own);
+                        least = least.min(gap);
+                        apart += usize::from(gap < ABREAST);
+                        let (_, at) = traffic.run(id).unwrap();
+                        let held = traffic.fellows.iter().find(|(n, _)| *n == index).and_then(|(_, f)| f.late);
+                        let v = held.map_or_else(|| {
+                            let next = intercity_position(&path.calls, path.forward, t + DT).unwrap();
+                            (next - scheduled).abs() / DT
+                        }, |f| f.v);
+                        if k <= 1 || k == 180 { samples.push((at - player, v)); }
+                        let old = last.replace((at, v, train.cars.iter().map(|car| car.position).collect()));
+                        if let Some((before, speed, cars)) = old {
+                            let delta = (at - before) * path.forward;
+                            reverse += usize::from(delta < -1e-6);
+                            stopped += usize::from(delta.abs() < 1e-6);
+                            dv = dv.max((speed - v).abs());
+                            sudden += usize::from(!(-0.06001..=0.05001).contains(&(v - speed))
+                                || delta > speed.max(v) * DT + 1e-5);
+                            for (j, q) in train.cars.iter().enumerate() {
+                                assert_eq!(q.car, j);
+                                let [x, y, z] = q.position;
+                                let step = js::hypot(&[x - cars[j][0], y - cars[j][1], z - cars[j][2]]);
+                                jump += usize::from(step > speed.max(v) * DT + 0.108);
+                                peak = peak.max(step);
+                                pairs += 1;
+                            }
+                        }
+                    }
+                    exposed += risk;
+                    println!("두정 본차 {desc} {start:.3}초 위험 {risk}틱·다른 전철 {other}틱, 누락 {missing}·충돌 {blocked}·겹침 {apart}·역행 {reverse}·속도급변 {sudden}·비약 {jump}, {pairs}쌍, 정지 {stopped}틱, 거리 {least:.4} m, 최대 {peak:.4} m, 속도차 {dv:.5}, 처음·다음·끝 {samples:.4?}");
+                    let expected = if path.forward < 0. { 0 } else if number == "1271" { 82 } else { 83 };
+                    if missing + blocked + apart + jump + reverse + sudden != 0 || pairs != 1260 || risk != expected
+                        || !least.is_finite() || risk > 0 && (stopped == 0 || least < BEFORE)
+                    {
+                        failures.push(desc);
+                    }
+                }
+            }
+        }
+        assert!(failures.is_empty() && exposed == 330, "{failures:?}, {exposed}틱");
+    }
 }
