@@ -168,7 +168,11 @@ impl<G: Surface + ?Sized> Tile<'_, G> {
             data.ground.uncut(x, z)
         } else {
             let h = match self.detail {
-                Some(detail) => detail[(v >> 1) * 65 + (u >> 1)].into(),
+                Some(detail) => {
+                    let (i, j) = ((u >> 1) as i32, (v >> 1) as i32);
+                    let own = data.ground.leveled(self.key.0 * 64 + i, self.key.1 * 64 + j);
+                    own.unwrap_or_else(|| detail[(v >> 1) * 65 + (u >> 1)].into())
+                }
                 None => {
                     let (col, row) = ((u >> 2).min(31), (v >> 2).min(31));
                     let at = |i: usize| (self.coarse[row * 33 + col + i] & 8191) as f64;

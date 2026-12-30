@@ -696,6 +696,13 @@ const CROSSED_TIES: [(&str, [f64; 2]); 6] =
 /// 레일이 4 cm 묻히고, 옆 침목의 앞에서 멈춘 침목의 받침이 레일에서 0.3 m까지 비켜 있었다.
 #[test]
 fn crossovers_have_a_pad_under_each_rail() {
+    let (seen, bad) = unseated_crossings("K1S", &CROSSED_TIES);
+    println!("건넘선의 레일 {seen}곳");
+    assert!(seen > 1000, "{seen}");
+    assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
+}
+/// `key`의 두 방향의 장면에서 `places`에 있는 건넘선의 레일 가운데 살핀 수와, 침목이나 받침에 바로 놓이지 않은 자리.
+fn unseated_crossings(key: &str, places: &[(&str, [f64; 2])]) -> (usize, Vec<String>) {
     /// 침목의 간격.
     const PITCH: f64 = 0.625;
     /// 레일 머리에서 받침의 윗면까지.
@@ -708,13 +715,13 @@ fn crossovers_have_a_pad_under_each_rail() {
     const SHARED: f64 = 0.1;
     let kit = Surfaces::open();
     seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
-    let last = FILES.net.iter().find(|l| l.code == "K1S").unwrap().stops.len() - 1;
+    let last = FILES.net.iter().find(|l| l.code == key).unwrap().stops.len() - 1;
     let (mut seen, mut bad) = (0, vec![]);
     for (dir, start) in [(1., 0), (-1., last)] {
-        let (plan, tracks) = departure(&db(), "K1S", start, dir, None, None);
+        let (plan, tracks) = departure(&db(), key, start, dir, None, None);
         let c = Arc::new(Course::new(&plan.line, dir, &tracks));
-        for (code, ends) in CROSSED_TIES {
-            let st = c.stations.iter().find(|s| s.stop.code == code).unwrap();
+        for (code, ends) in places {
+            let st = c.stations.iter().find(|s| s.stop.code == *code).unwrap();
             let [p, q] = ends.map(|t| st.d + t * dir);
             let (lo, hi) = (p.min(q), p.max(q));
             for i in (lo / SECTION) as usize..=(hi / SECTION) as usize {
@@ -752,8 +759,66 @@ fn crossovers_have_a_pad_under_each_rail() {
             }
         }
     }
-    println!("건넘선의 레일 {seen}곳");
-    assert!(seen > 1000, "{seen}");
+    (seen, bad)
+}
+/// 신내의 봉화산 쪽 건넘선(OSM 769802931)과 그 앞뒤. 역에서 하행으로 잰 두 끝이다.
+const SINNAE: [(&str, [f64; 2]); 1] = [("648", [-275., -181.])];
+/// 신내의 건넘선은 하행에서 상행까지 끊기지 않는다: 두 끝에서 본선의 레일에 닿고, 그 사이 어디에나 두 레일이 땅에서 잰 궤간에 있다.
+/// 레일마다 침목과 받침이 있고 침목은 겹치지 않는다. 전에는 아무것도 그려지지 않았다.
+#[test]
+fn the_crossover_before_sinnae_is_whole() {
+    /// 텅레일과 겹친 레일은 머리의 가운데가 옮겨 읽히므로, 머리의 단면이 제자리에서 이만큼 안을 덮는지 본다.
+    const SLACK: f64 = 0.03;
+    let kit = Surfaces::open();
+    seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
+    let last = FILES.net.iter().find(|l| l.code == "K6").unwrap().stops.len() - 1;
+    let mut bad = vec![];
+    for (dir, start) in [(1., 0), (-1., last)] {
+        let (plan, tracks) = departure(&db(), "K6", start, dir, None, None);
+        let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+        let (code, ends) = SINNAE[0];
+        let st = c.stations.iter().find(|s| s.stop.code == code).unwrap();
+        let [p, q] = ends.map(|t| st.d + t * dir);
+        let (lo, hi) = (p.min(q), p.max(q));
+        // 건넘선이 있는 거리와 좌우 거리. 0.5 m마다 본다.
+        let at = |d: f64| crossovers(&c, d).into_iter().flatten().next();
+        let row: Vec<[f64; 2]> = (0..=((hi - lo) * 2.) as usize).map(|i| lo + i as f64 / 2.).filter_map(|d| Some([d, at(d)?])).collect();
+        assert!(row.len() > 120, "{dir:+}: 건넘선이 {}곳에만 있음", row.len());
+        assert!(row.windows(2).all(|w| w[1][0] - w[0][0] < 0.6), "{dir:+}: 건넘선이 끊김");
+        let mut joined = [row[0], row[row.len() - 1]].map(|[d, y]| [y.abs(), (y - gap_at(&c, d)).abs()]);
+        if dir < 0. {
+            joined.reverse();
+        }
+        println!("K6 {dir:+}: {:+.1}~{:+.1} m, 두 끝에서 본선까지 {joined:.3?}", (row[0][0] - st.d) * dir, (row[row.len() - 1][0] - st.d) * dir);
+        // 봉화산 쪽 끝은 하행에, 신내 쪽 끝은 상행에 붙는다. 열차의 제 선로가 0이다.
+        let (down, up) = if dir > 0. { (0, 1) } else { (1, 0) };
+        assert!(joined[0][down] < 0.05 && joined[1][up] < 0.05, "{dir:+}: {joined:.3?}");
+        let mut seen = 0;
+        for i in (lo / SECTION) as usize..=(hi / SECTION) as usize {
+            let (a, z) = (i as f64 * SECTION, (i + 1) as f64 * SECTION);
+            let built = Stretch::new(&track_section(&c, &kit, a, z).model, &c, a, z);
+            for &[d, y] in row.iter().filter(|[d, _]| (a + 0.5..z - 0.5).contains(d)) {
+                let (p, side) = (c.frame(d), c.layout_sign(d));
+                let heads = built.across(d, |m| m == Mat::CHROME);
+                // 침목은 0.625 m마다 있다.
+                let ties: Vec<_> = (-4..=4).flat_map(|k| built.across(d + f64::from(k) / 10., |m| m == Mat::SLEEPER)).collect();
+                for x in [-0.751, 0.751].map(|q| p.flat(p.onto(y * side) + q) * side) {
+                    seen += 1;
+                    let head = heads.iter().any(|[a, b]| a[0] - SLACK < x && b[0] + SLACK > x && a[1].abs() < CANT);
+                    let tie = ties.iter().any(|[a, b]| a[0] - 0.05 < x && b[0] + 0.05 > x && (-1. ..0.).contains(&a[1]));
+                    if !head || !tie {
+                        bad.push(format!("{dir:+} {:+.1} m: 레일 {x:+.2}{}{}", (d - st.d) * dir, if head { "" } else { " 없음" }, if tie { "" } else { ", 침목 없음" }));
+                    }
+                }
+            }
+        }
+        assert!(seen > 240, "{dir:+}: {seen}");
+    }
+    let (ties, over) = overlapping_ties("K6", &SINNAE);
+    let (seats, loose) = unseated_crossings("K6", &SINNAE);
+    println!("침목 {ties}개, 받침을 본 레일 {seats}곳");
+    assert!(ties > 300 && seats > 100, "{ties} {seats}");
+    bad.extend(over.into_iter().chain(loose));
     assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
 }
 /// `a`에서 `z`까지의 토막에 침목이 놓인 거리들. 두 끝의 0.5 m는 뺀다. 상행의 장면은 하행의 거리로 짓기 때문에, 침목이 상행의 거리로는
@@ -1043,16 +1108,94 @@ fn overlapping_ties(key: &str, places: &[(&str, [f64; 2])]) -> (usize, Vec<Strin
     (ties, bad)
 }
 
+/// 삼각형을 자르는 셈의 오차.
+const TIE_SLACK: f64 = 0.002;
+/// 침목 하나: 달리는 거리, 옆 거리, 옆으로 잰 길이의 반, 1 m 옆으로 가며 앞으로 나가는 거리.
+type Laid = [f64; 4];
+/// 행렬 `e`로 놓인 침목. `d`는 그 가운데의 거리다.
+fn laid_tie(c: &Course, d: f64, e: &[f64; 16]) -> Laid {
+    let (p, sign) = (c.frame(d), c.layout_sign(d));
+    let across = p.flat((e[14] - p.z) * p.dx - (e[12] - p.x) * p.dz) * sign;
+    let (side, ahead) = ((e[2] * p.dx - e[0] * p.dz) * sign, e[0] * p.dx + e[2] * p.dz);
+    [d, across, side.abs() / 2., if side.abs() > 1e-6 { ahead / side } else { 0. }]
+}
+/// `stone`이 이 침목의 윗면보다 가장 높이 솟은 만큼과 그 자리, 견준 자리의 수.
+///
+/// 비스듬한 침목은 끝으로 갈수록 앞이나 뒤에 있다. 두정의 건넘선에서는 끝이 0.22 m 앞이라, 가운데의 앞뒤 0.1 m만 보면 끝에서 윗면 대신
+/// 낮은 옆면을 읽어 멀쩡한 자갈이 솟은 것으로 나왔다. 자리마다 침목의 중심선에서 0.1 m 안을 본다.
+fn stone_over_tie(built: &Stretch, [d, across, half, lean]: Laid, stone: Mat) -> ([f64; 2], usize) {
+    /// 침목의 윗면을 찾는 앞뒤 거리.
+    const NEAR: f64 = 0.1;
+    /// 다른 높이에 놓인 선로의 것은 견주지 않는다.
+    const APART: f64 = 0.1;
+    let top = |cuts: &[[[f64; 2]; 2]], x: f64| {
+        let here = cuts.iter().filter(|[p, q]| p[0] < x && x < q[0]);
+        here.map(|[p, q]| p[1] + (q[1] - p[1]) * (x - p[0]) / (q[0] - p[0])).fold(f64::NEG_INFINITY, f64::max)
+    };
+    let step = NEAR.max(half * lean.abs()) / 2.;
+    let ties = [-2., -1., 0., 1., 2.].map(|k| (k * step, built.across(d + k * step, |m| m == Mat::SLEEPER)));
+    let stone = built.across(d, |m| m == stone);
+    let (mut worst, mut seen) = ([0., 0.], 0);
+    // 끝의 비스듬한 옆면은 뺀다.
+    let reach = half - 0.03;
+    for x in (0..).map(|k| across - reach + f64::from(k) * 0.05).take_while(|x| *x < across + reach) {
+        let near = ties.iter().filter(|(k, _)| (k - (x - across) * lean).abs() < NEAR + 1e-9);
+        let tie = near.map(|(_, cuts)| top(cuts, x)).fold(f64::NEG_INFINITY, f64::max);
+        let over = top(&stone, x) - tie;
+        if over.abs() < APART {
+            seen += 1;
+            if over > worst[0] {
+                worst = [over, x];
+            }
+        }
+    }
+    (worst, seen)
+}
+
+/// `stone_over_tie`가 곧은 침목과 비스듬한 침목에서 모두, 침목보다 낮은 자갈은 그냥 두고 솟은 자갈은 어느 끝에서나 잡는다.
+#[test]
+fn stones_over_a_leaning_tie_are_still_found() {
+    use seoul_port::geom::Matrix4;
+    use seoul_port::scene::ballast::leaning_sleeper;
+    let kit = Surfaces::open();
+    seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
+    let (plan, tracks) = departure(&db(), "K1S", 0, 1., None, None);
+    let c = Arc::new(Course::new(&plan.line, 1., &tracks));
+    // 캔트가 없고 배치대로 놓인 자리.
+    let plain = |d: &f64| {
+        let p = c.frame(*d);
+        p.roll.abs() < 1e-6 && [-2., 2.].iter().all(|x| (p.onto(*x) - x).abs() < 1e-6)
+    };
+    let d = (100..).map(|i| f64::from(i) * 10.).take_while(|d| *d < c.length).find(plain).expect("곧은 자리가 없다");
+    for lean in [0., 0.18, -0.18] {
+        for side in [-1., 1.] {
+            // 침목의 끝 0.4 m에 놓인 자갈의 윗면. 거기서 침목의 윗면은 -0.161~-0.179 m다.
+            for (level, risen) in [(-0.184, false), (-0.150, true)] {
+                let b = Batch::new(&c, &kit, "");
+                leaning_sleeper(&b, d, 0., 0., 0.751, lean, &|q| q);
+                b.box_(Mat::STONE, d, side * 1.1, level - 0.1, 0.4, 0.2, 1., 0xffffff);
+                let model = b.finish();
+                let sleepers = model.draws.iter().filter(|d| d.material == Mat::SLEEPER);
+                let ties: Vec<Laid> = sleepers
+                    .flat_map(|s| s.instances.iter().map(move |i| (s.node, i)))
+                    .map(|(node, i)| laid_tie(&c, d, &Matrix4::new().multiply_matrices(model.world(node), i.matrix()).elements))
+                    .collect();
+                assert_eq!(ties.len(), 1);
+                assert!((ties[0][3].abs() - f64::abs(lean)).abs() < 1e-3, "{:?}", ties[0]);
+                let ([over, x], seen) = stone_over_tie(&Stretch::new(&model, &c, d - 5., d + 5.), ties[0], Mat::STONE);
+                assert!(seen > 4, "{lean} {side}: {seen}");
+                assert_eq!(over > TIE_SLACK, risen, "기울기 {lean}, 쪽 {side}, 윗면 {level}: {x:.2} m에서 {:.1} mm", over * 1000.);
+            }
+        }
+    }
+}
+
 /// 선로가 갈라지고 건넘선이 지나는 곳에서, 옆 선로의 자갈이 침목 위로 솟지 않는다. 수원 북쪽에서 두 선로가 0.8~1.6 m 벌어지는 동안
 /// 자갈이 침목의 낮은 가운데를 1.1 cm 덮어, 침목을 끊는 밝은 줄이 두 가닥 보였다. 천안과 두정의 건넘선 옆에는 그 뒤에도 남아 있었다.
 #[test]
 fn ballast_stays_below_the_ties_where_roads_part() {
     use seoul_port::geom::Matrix4;
     use seoul_port::material::mat;
-    /// 삼각형을 자르는 셈의 오차.
-    const SLACK: f64 = 0.002;
-    /// 다른 높이에 놓인 선로의 것은 견주지 않는다.
-    const APART: f64 = 0.1;
     let kit = Surfaces::open();
     seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
     let crossed = [("P168", [-985., -805.]), ("P168", [-645., -540.]), ("P157", [-155., -110.]), ("P157", [130., 208.])];
@@ -1068,8 +1211,7 @@ fn ballast_stays_below_the_ties_where_roads_part() {
             for i in (lo / SECTION) as usize..=(hi / SECTION) as usize {
                 let (a, z) = (i as f64 * SECTION, (i + 1) as f64 * SECTION);
                 let model = track_section(&c, &kit, a, z).model;
-                // 침목마다 달리는 거리, 옆 거리, 길이의 반.
-                let mut rows: Vec<[f64; 3]> = vec![];
+                let mut rows: Vec<Laid> = vec![];
                 let sleepers = model.draws.iter().filter(|d| d.material == Mat::SLEEPER);
                 for (node, instance) in sleepers.flat_map(|d| d.instances.iter().map(move |i| (d.node, i))) {
                     let e = Matrix4::new().multiply_matrices(model.world(node), instance.matrix()).elements;
@@ -1078,37 +1220,17 @@ fn ballast_stays_below_the_ties_where_roads_part() {
                         let p = c.frame(d);
                         d += (e[12] - p.x) * p.dx + (e[14] - p.z) * p.dz;
                     }
-                    let p = c.frame(d);
-                    let across = p.flat((e[14] - p.z) * p.dx - (e[12] - p.x) * p.dz) * c.layout_sign(d);
-                    let half = e[0].hypot(e[1]).hypot(e[2]) / 2.;
-                    if (lo..=hi).contains(&d) && (a + 0.5..z - 0.5).contains(&d) && half > 1. && across.abs() < 32. {
-                        rows.push([d, across, half]);
+                    let tie = laid_tie(&c, d, &e);
+                    if (lo..=hi).contains(&d) && (a + 0.5..z - 0.5).contains(&d) && tie[2] > 1. && tie[1].abs() < 32. {
+                        rows.push(tie);
                     }
                 }
                 let built = Stretch::new(&model, &c, a, z);
-                for [d, across, half] in rows {
-                    let top = |cuts: &[[[f64; 2]; 2]], x: f64| {
-                        let here = cuts.iter().filter(|[p, q]| p[0] < x && x < q[0]);
-                        here.map(|[p, q]| p[1] + (q[1] - p[1]) * (x - p[0]) / (q[0] - p[0])).fold(f64::NEG_INFINITY, f64::max)
-                    };
-                    // 비스듬한 침목은 끝으로 갈수록 앞이나 뒤에 있어, 앞뒤 0.1 m에서 가장 높은 데가 윗면이다.
-                    let ties = [-0.1, -0.05, 0., 0.05, 0.1].map(|k| built.across(d + k, |m| m == Mat::SLEEPER));
-                    let stone = built.across(d, |m| m == mat("track-ballast"));
-                    let mut worst = (0., 0.);
-                    // 끝의 비스듬한 옆면은 뺀다.
-                    let reach = half - 0.03;
-                    for x in (0..).map(|k| across - reach + f64::from(k) * 0.05).take_while(|x| *x < across + reach) {
-                        let tie = ties.iter().map(|cuts| top(cuts, x)).fold(f64::NEG_INFINITY, f64::max);
-                        let over = top(&stone, x) - tie;
-                        if over.abs() < APART {
-                            seen += 1;
-                            if over > worst.0 {
-                                worst = (over, x);
-                            }
-                        }
-                    }
-                    if worst.0 > SLACK {
-                        bad.push(format!("{dir:+} {} {:+.1} m: 옆 {:+.1} m에서 {:.1} mm", st.stop.name, (d - st.d) * dir, worst.1, worst.0 * 1000.));
+                for tie in rows {
+                    let ([over, x], compared) = stone_over_tie(&built, tie, mat("track-ballast"));
+                    seen += compared;
+                    if over > TIE_SLACK {
+                        bad.push(format!("{dir:+} {} {:+.1} m: 옆 {x:+.1} m에서 {:.1} mm", st.stop.name, (tie[0] - st.d) * dir, over * 1000.));
                     }
                 }
             }
@@ -1289,7 +1411,7 @@ fn the_ballast_at_suwon_stays_beside_its_own_road() {
 }
 
 /// 검사에 걸렸던 자리만 다시 본다: 계통, 열차의 번호(비면 방향의 기본 열차), 방향, 역, 거기서 잰 두 끝.
-const ONCE_BARE: [(&str, &str, f64, &str, [f64; 2]); 12] = [
+const ONCE_BARE: [(&str, &str, f64, &str, [f64; 2]); 17] = [
     ("K1", "", 1., "구일", [-112., -98.]),
     // 대피선에서 떠나는 완행이다. 본선에 붙는 목에서 제 레일이 8 m 빈 것으로 나왔다.
     ("Kc", "K5015", 1., "국수", [315., 337.]),
@@ -1308,6 +1430,14 @@ const ONCE_BARE: [(&str, &str, f64, &str, [f64; 2]); 12] = [
     ("K1G", "K7001", 1., "영등포", [600., 720.]),
     ("K1G", "K7002", -1., "신도림", [890., 1000.]),
     ("K1S", "K1902", -1., "신도림", [890., 1000.]),
+    // 서울 급행이 완행과 비스듬히 엇갈리는 나머지. 침목이 206 m와 339 m까지 빈 것으로 세던 것은 시험이 완행에 직각으로 읽은 탓으로
+    // 보았으나, 시험을 고친 뒤에 다시 잰 적이 없었다. 수원은 8번의 북쪽 끝이고, 남영은 X자 건넘선의 바로 남쪽이다.
+    ("K1S", "K1902", -1., "대방", [220., 870.]),
+    ("K1S", "K1945", 1., "노량진", [620., 1280.]),
+    ("K1S", "K1902", -1., "수원", [55., 115.]),
+    ("K1S", "K1902", -1., "남영", [870., 930.]),
+    // 강동에서 마천으로 갈라진 뒤.
+    ("K5M", "", 1., "강동", [295., 330.]),
 ];
 /// 달리는 선로의 레일이 `STEP`마다 한 곳도 비지 않아야 하는 역. 5.5~8 m가 비었던 곳이라, `SHORT`까지 봐주면 절반쯤 되돌아가도
 /// 모른다. 뒤의 값은 옆에 나란한 선로의 레일도 보는가이다. 구일의 옆 선로는 8.8 m 아래의 급행이라 보지 않는다.
@@ -1369,8 +1499,8 @@ fn places_once_bare_have_rails_and_ties() {
             gaps.flush(&c, &what, k, &mut bad);
         }
         assert!(whole.is_none() || seen >= 13, "{what}: {seen}곳만 봄");
-        // 경부 본선은 옮김의 목록에 없고 체결구를 땅에서 재어 놓으므로(askew.rs) 여기서 보지 않는다.
-        if matches!(key, "K1S" | "K1G") {
+        // 경부 본선은 옮김의 목록에 없고 체결구를 땅에서 재어 놓으므로(askew.rs) 여기서 보지 않는다. 강동은 침목만 묻는다.
+        if matches!(key, "K1S" | "K1G" | "K5M") {
             eprintln!("{what}: 걸린 곳 {}", bad.len() - before);
             continue;
         }

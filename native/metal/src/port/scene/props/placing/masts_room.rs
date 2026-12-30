@@ -7,7 +7,7 @@ use super::super::trackside_kr::{self, Trackside};
 use super::super::{Batch, Lod};
 use super::shared_ground;
 use crate::course::Course;
-use crate::geom::Vector3;
+use crate::geom::{Vector3, v3};
 use crate::js;
 use crate::material::{Mat, Surfaces, WEB_LOOK};
 use crate::model::{Draw, Shape};
@@ -39,18 +39,41 @@ struct Body {
     mast: bool,
     low: Point,
     high: Point,
+    /// The way its length runs, along the course and to the side, and the ends of it that way
+    /// and across. A trough beside a road that draws away from the course lies askew, and the
+    /// box from `low` to `high` is wider than it.
+    along: [f64; 2],
+    own: [[f64; 2]; 2],
 }
 impl Body {
     fn around(kind: String, mast: bool, points: &[Point]) -> Self {
-        let edge = |of: fn(f64, f64) -> f64, from: f64| [0, 1, 2].map(|k| points.iter().map(|p| p[k]).fold(from, of));
-        Self { kind, mast, low: edge(js::min, f64::INFINITY), high: edge(js::max, f64::NEG_INFINITY) }
+        Self::askew(kind, mast, points, [1.0_f64, 0.0_f64])
     }
-    /// From the box between two corners.
+    /// One whose length runs along `along`, of length 1.
+    fn askew(kind: String, mast: bool, points: &[Point], along: [f64; 2]) -> Self {
+        let edge = |of: fn(f64, f64) -> f64, from: f64| [0, 1, 2].map(|k| points.iter().map(|p| p[k]).fold(from, of));
+        let turned = |of: fn(f64, f64) -> f64, from: f64| [0, 1].map(|k| points.iter().map(|p| turn(*p, along)[k]).fold(from, of));
+        let own = [turned(js::min, f64::INFINITY), turned(js::max, f64::NEG_INFINITY)];
+        Self { kind, mast, low: edge(js::min, f64::INFINITY), high: edge(js::max, f64::NEG_INFINITY), along, own }
+    }
+    /// From a point. The thing lies within both boxes, so the farther of them counts, and a
+    /// point inside the thing is at 0.
+    fn away(&self, at: Point) -> f64 {
+        let (p, [low, high]) = (turn(at, self.along), self.own);
+        let [u, v] = [0, 1].map(|k| js::max(0.0_f64, js::max(low[k] - p[k], p[k] - high[k])));
+        let up: f64 = js::max(0.0_f64, js::max(self.low[2] - at[2], at[2] - self.high[2]));
+        js::max(self.gap(at, at), js::hypot(&[u, v, up]))
+    }
+    /// From the box between two corners, never more than from any point in that box.
     fn gap(&self, low: Point, high: Point) -> f64 {
         js::hypot(&[0, 1, 2].map(|k| js::max(0.0_f64, js::max(self.low[k] - high[k], low[k] - self.high[k]))))
     }
 }
 
+/// How far a point lies along a direction and across it.
+fn turn([d, x, _]: Point, [u, v]: [f64; 2]) -> [f64; 2] {
+    [d * u + x * v, x * u - d * v]
+}
 fn local(c: &Course, p: Vector3, near: f64) -> Point {
     let (d, x) = cross_section(c, p.x, p.z, near);
     [d, x, p.y - c.frame(d).y]
@@ -72,12 +95,13 @@ fn bodies(c: &Arc<Course>, kit: &Arc<Surfaces>, [a, z]: [f64; 2], near: f64) -> 
         for i in &draw.instances {
             let turn = i.matrix();
             let corners: Vec<Vector3> = shape.vertices.iter().map(|v| *v.p().apply_matrix4(turn)).collect();
-            let body = |kind: &str, mast: bool| {
-                let points: Vec<Point> = corners.iter().map(|p| local(c, *p, near)).collect();
-                Body::around(kind.into(), mast, &points)
-            };
+            let points = || corners.iter().map(|p| local(c, *p, near)).collect::<Vec<Point>>();
+            let body = |kind: &str, mast: bool| Body::around(kind.into(), mast, &points());
             if let Some((kind, _)) = case {
-                out.push(body(kind, false));
+                // The length of these models is their X.
+                let [p, q] = [-0.5_f64, 0.5_f64].map(|x| local(c, *v3(x, 0.0_f64, 0.0_f64).apply_matrix4(turn), near));
+                let long: f64 = js::hypot(&[q[0] - p[0], q[1] - p[1]]);
+                out.push(Body::askew(kind.clone(), false, &points(), [(q[0] - p[0]) / long, (q[1] - p[1]) / long]));
                 continue;
             }
             let top: f64 = corners.iter().map(|p| p.y).fold(f64::NEG_INFINITY, js::max);
@@ -141,6 +165,12 @@ fn triangles(b: Batch, near: f64) -> Vec<[Point; 3]> {
     }
     out
 }
+/// Whether a face between two corners is level and all under a body, which then stands on it: the
+/// slab from the foot of the fence before Gulbongsan lies 16 mm under the concrete of the masts.
+fn under(body: &Body, low: Point, high: Point) -> bool {
+    const LEVEL: f64 = 0.001;
+    high[2] - low[2] < LEVEL && high[2] <= body.low[2]
+}
 /// The least gap to one of the bodies, up to a metre.
 fn nearest<'a>(all: &[[Point; 3]], bodies: &'a [Body]) -> Option<(f64, &'a Body)> {
     const STEP: f64 = 0.1;
@@ -149,7 +179,7 @@ fn nearest<'a>(all: &[[Point; 3]], bodies: &'a [Body]) -> Option<(f64, &'a Body)
         let [low, high] = [js::min as fn(f64, f64) -> f64, js::max].map(|of| [0, 1, 2].map(|k| of(p[k], of(q[k], r[k]))));
         for body in bodies {
             let least = |best: &Option<(f64, &Body)>| best.map_or(1.0_f64, |b| b.0);
-            if body.gap(low, high) >= least(&best) {
+            if under(body, low, high) || body.gap(low, high) >= least(&best) {
                 continue;
             }
             let long = [[p, q], [q, r], [r, p]].map(|[p, q]| js::hypot(&[p[0] - q[0], p[1] - q[1], p[2] - q[2]]));
@@ -158,7 +188,7 @@ fn nearest<'a>(all: &[[Point; 3]], bodies: &'a [Body]) -> Option<(f64, &'a Body)
                 for j in 0..=n - i {
                     let (u, v) = (i as f64 / n as f64, j as f64 / n as f64);
                     let at = [0, 1, 2].map(|k| p[k] + (q[k] - p[k]) * u + (r[k] - p[k]) * v);
-                    let gap: f64 = body.gap(at, at);
+                    let gap: f64 = body.away(at);
                     if gap < least(&best) {
                         best = Some((gap, body));
                     }
@@ -365,4 +395,55 @@ fn nothing_beside_the_line_stands_in_a_mast_or_a_case() {
     }
     SEEN.set(None);
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A trough at Geomam, 4.7 degrees askew, lies 23 cm from the kerb of the fence beside it, though the
+/// box along the course around it reaches 1 cm into that. What does stand in it is still found.
+#[test]
+fn a_trough_askew_is_measured_as_it_lies() {
+    /// Half the length and the width of the trough, and its height.
+    const HALF: [f64; 2] = [1.5, 0.205];
+    const TALL: f64 = 0.2;
+    const LEAST: f64 = 0.02;
+    let slope: f64 = js::hypot(&[1.0_f64, 0.0817_f64]);
+    let along = [1.0_f64 / slope, 0.0817_f64 / slope];
+    // From metres along the trough and across it.
+    let at = |u: f64, v: f64, y: f64| -> Point { [u * along[0] - v * along[1], 24.0_f64 + u * along[1] + v * along[0], y] };
+    let corners: Vec<Point> = [-1.0_f64, 1.0_f64]
+        .into_iter()
+        .flat_map(|s| [-1.0_f64, 1.0_f64].map(|t| (s * HALF[0], t * HALF[1])))
+        .flat_map(|(u, v)| [0.0_f64, TALL].map(|y| at(u, v, y)))
+        .collect();
+    // An upright face between two places.
+    let face = |[a, b]: [f64; 2], [u, v]: [f64; 2]| {
+        let [p, q, r, s] = [at(a, b, 0.0_f64), at(u, v, 0.0_f64), at(u, v, 1.0_f64), at(a, b, 1.0_f64)];
+        vec![[p, q, r], [p, r, s]]
+    };
+    let askew = [Body::askew("Trough".into(), false, &corners, along)];
+    let straight = [Body::around("Trough".into(), false, &corners)];
+    let gap = |face: &[[Point; 3]], bodies: &[Body]| nearest(face, bodies).map_or(1.0_f64, |b| b.0);
+    let kerb = HALF[1] + 0.232_f64;
+    let beside = face([-4.0_f64, kerb], [4.0_f64, kerb]);
+    assert!(gap(&beside, &straight) < LEAST);
+    assert!((gap(&beside, &askew) - 0.232_f64).abs() < 0.001_f64, "{}", gap(&beside, &askew));
+    // Along it 3 cm inside, across its end, and only a corner of it.
+    let inside = HALF[1] - 0.03_f64;
+    let cut = face([-4.0_f64, inside], [4.0_f64, inside]);
+    let end = face([HALF[0] - 0.05_f64, -1.0_f64], [HALF[0] - 0.05_f64, 1.0_f64]);
+    let corner = face([HALF[0] - 0.2_f64, HALF[1] + 0.1_f64], [HALF[0] + 0.1_f64, HALF[1] - 0.2_f64]);
+    for (name, face) in [("cut", cut), ("end", end), ("corner", corner)] {
+        assert!(gap(&face, &askew) < LEAST, "{name}: {}", gap(&face, &askew));
+    }
+}
+
+/// The slab that concrete stands on is no gap to it. One that cuts into the concrete still is, and
+/// so is a level face beside it or a slope under it.
+#[test]
+fn a_slab_under_the_concrete_is_what_it_stands_on() {
+    let base = [Body::around("concrete".into(), true, &[[0.0_f64, 2.4_f64, -0.494_f64], [0.66_f64, 3.02_f64, 0.454_f64]])];
+    // From 2.6 to 2.99 m beside the track, at the heights of its two edges.
+    let slab = |y: f64, z: f64| [[[-9.0_f64, 2.6_f64, y], [9.0_f64, 2.6_f64, y], [0.0_f64, 2.99_f64, z]]];
+    assert!(nearest(&slab(-0.51_f64, -0.51_f64), &base).is_none());
+    assert!(nearest(&slab(-0.45_f64, -0.45_f64), &base).is_some_and(|b| b.0 < 0.02_f64));
+    assert!(nearest(&slab(-0.51_f64, -0.5_f64), &base).is_some_and(|b| b.0 < 0.02_f64));
 }

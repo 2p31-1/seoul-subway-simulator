@@ -2,6 +2,7 @@
 //! 뚫고 다리 밑으로는 버스가 지나지 못했다. 위에 있는 다리를 여기서 들어 올린다. 끝점이 어긋난 채
 //! 같은 높이에서 만나는 도로는 높이를 서로 잇는다.
 use super::road_network::{Road, RoadId, RoadNetwork};
+use super::ttukseom::ramp_row;
 use crate::js;
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -84,6 +85,11 @@ pub fn unjoined(roads: &RoadNetwork, ids: &[RoadId]) -> Vec<([(usize, usize); 2]
         for m in (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b))).flat_map(|c| bins.get(&c).into_iter().flatten().copied()) {
             let o = &roads[ids[m]];
             if m <= n || o.salt == r.salt || o.freeway != r.freeway {
+                continue;
+            }
+            // 자양의 램프는 이어지는 길과 끝점을 나눈다. 가까운 다른 길은 위나 밑으로 엇갈려, 묶으면 아래층의 본선이
+            // 위층으로 끌려 올라간다.
+            if ramp_row(r) || ramp_row(o) {
                 continue;
             }
             let (gap, a, b) = nearest(r, o);

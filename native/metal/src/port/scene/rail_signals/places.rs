@@ -142,10 +142,20 @@ pub(crate) fn mast(c: &Course, d: f64) -> bool {
 }
 /// Whether nothing else stands there: masts, platforms, boards and signals.
 fn free(c: &Course, d: f64, x: f64, posts: &[[f64; 2]]) -> bool {
+    !mast(c, d) && open(c, d, x, posts)
+}
+/// `free`에서 전주만 뺀 것.
+fn open(c: &Course, d: f64, x: f64, posts: &[[f64; 2]]) -> bool {
     let st = c.nearest(d);
-    !mast(c, d)
-        && (d - st.d).abs() >= drawn_reach(c, st, d - st.d) + 1.2
+    (d - st.d).abs() >= drawn_reach(c, st, d - st.d) + 1.2
         && !posts.iter().any(|p| (p[0] - d).abs() < 1.4 && (p[1] - x).abs() < 0.9)
+}
+/// 이 노선의 전주가 설 만큼 이 노선의 선로에 가까운가. `mast`는 거리만 보므로, 옆 노선의 먼 선로에 선 신호기는 이것으로 가린다.
+/// 바깥 선로에서 10 m는 추정이다.
+fn by_own_roads(c: &Course, d: f64, x: f64) -> bool {
+    const REACH: f64 = 10.;
+    let roads: Vec<f64> = road_axes(c, d, false).into_iter().filter(|x| x.is_finite()).collect();
+    roads.iter().any(|road| x > road - REACH) && roads.iter().any(|road| x < road + REACH)
 }
 
 /// The signals of the block plan that `wayside.rs` draws.
@@ -765,7 +775,9 @@ fn build(c: &Arc<Course>) -> Vec<Placed> {
                 || out.iter().any(|o| (o.site.d - d).abs() < 1.2 && (o.site.x - p.site.x).abs() < 0.9)
                 || !rails(c, d).iter().any(|x| (x - p.road).abs() < 0.5)
                 || !clear(&p)
-                || !free(c, d, p.site.x, &posts)
+                || !open(c, d, p.site.x, &posts)
+                // 옆 노선의 것은 제 전주를 `yard::station`에서 이미 피했다. 여기서는 이 노선의 전주 줄에 드는 것만 다시 본다.
+                || mast(c, d) && (line.line.code == c.line.code || by_own_roads(c, d, p.site.x))
             {
                 continue;
             }

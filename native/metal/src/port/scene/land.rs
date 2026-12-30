@@ -11,6 +11,10 @@ pub trait Surface: Send + Sync {
     fn uncut(&self, x: f64, z: f64) -> f64 {
         self.ground(x, z)
     }
+    /// 언덕을 고른 자리에 든 64 m 격자점의 높이. 먼 땅도 거기서는 표고 대신 이 높이를 쓴다.
+    fn leveled(&self, _i: i32, _j: i32) -> Option<f64> {
+        None
+    }
 }
 impl<F: Fn(f64, f64) -> f64 + Send + Sync> Surface for F {
     fn ground(&self, x: f64, z: f64) -> f64 {
@@ -114,6 +118,10 @@ pub trait Land: Surface {
     }
     /// Whether the terrain itself has a hole here, over a cutting or a pit.
     fn hollow(&self, _x: f64, _z: f64) -> bool {
+        false
+    }
+    /// 지하차도와 그리로 내려가는 길이 땅을 비운 자리인가. 역의 계단과 굴 어귀, 얕은 굴의 위는 아니다.
+    fn sunken(&self, _x: f64, _z: f64) -> bool {
         false
     }
     /// The outer edges of the pavements that reach into a box from (x, z) to

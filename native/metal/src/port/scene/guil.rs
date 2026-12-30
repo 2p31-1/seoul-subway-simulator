@@ -133,6 +133,23 @@ fn beam(b: &Batch, key: Mat, a: Vector3, z: Vector3, width: f64, height: f64, co
     b.add(&BEAM_SHAPE, key, &basis, color);
 }
 
+/// 첫 교각의 두 기둥이 서는 자리(땅의 좌표, 왼쪽과 오른쪽). `roads`의 첫째가 고가의 완행 하행이고 나머지는 밑의 세 선로다. 기둥은 받치는
+/// 고가의 양쪽에 서고, 밑의 선로에 닿으면 그 선로 너머로 비킨다. 급행 상행과 완행 상행은 여기서 11 m와 16 m 옆이라 보가 넘을 까닭이
+/// 없는데, 네 선로를 모두 넘기면 24 m의 보가 오른쪽 선로들 위에 걸렸다. 이 자리를 찍은 사진이 없어 기둥의 꼴과 자리는 추정이다.
+fn portal(roads: [f64; 4]) -> [f64; 2] {
+    /// 선로에서 기둥의 가운데까지.
+    const NEED: f64 = 3.85;
+    [-1., 1.].map(|way| {
+        let mut x = roads[0] + way * NEED;
+        // 한 선로를 비킨 자리가 다음 선로에 닿을 수 있다.
+        for r in [&roads[1..]; 3].into_iter().flatten() {
+            if js::abs(r - x) < NEED - 1e-6 {
+                x = r + way * NEED;
+            }
+        }
+        x
+    })
+}
 /// 고가의 끝 `end`에서 `side` 쪽으로 이어지는 표의 벽의 가운데. 없으면 None.
 fn wall_beyond(c: &Course, end: f64, side: f64) -> Option<f64> {
     /// `foot_face`가 주는 면에서 벽의 가운데까지.
@@ -288,8 +305,7 @@ pub fn guil_track(b: &Batch, a: f64, z: f64, g: &Guil) {
             // 배치 순서와 실제 좌우가 다른 건넘부다. 네 축을 땅에 한 번만 옮긴 뒤
             // 기둥과 횡보는 월드 좌표로 놓는다.
             let roads = axes.map(|q| p.onto(q.x * b.layout_sign(at)));
-            let lo = js::min_of(roads) - 3.85;
-            let hi = js::max_of(roads) + 3.85;
+            let [lo, hi] = portal(roads);
             let top = p.y + axes[0].y;
             let h = top - 1.92 - 6.2;
             let block = |key, x: f64, y, w, height, depth, color: u32| {
@@ -793,6 +809,27 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                     b.box_(Mat::STEEL, d + k, col - (if island { 0. } else { s * 0.53 }), y + 0.24, 0.26, 0.43, 0.12, 0x777e7e);
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 구일 -108 m에서 완행 하행을 0으로 둔 땅의 자리(셈). 보는 완행과 그 밑의 급행 하행만 넘는다.
+    #[test]
+    fn the_first_portal_spans_only_the_road_it_carries() {
+        let roads = [0., 0.93, 11.35, 15.97];
+        let [lo, hi] = portal(roads);
+        assert!((lo + 3.85).abs() < 1e-9 && (hi - 4.78).abs() < 1e-9, "{lo} {hi}");
+        let [left, right] = portal(roads.map(|x| -x));
+        assert!((left + hi).abs() < 1e-9 && (right + lo).abs() < 1e-9, "{left} {right}");
+        // 비킨 자리가 다음 선로에 닿으면 그 너머로 간다.
+        let close = [0., 0.93, 8., 12.];
+        assert!((portal(close)[1] - 15.85).abs() < 1e-9);
+        for roads in [roads, close] {
+            assert!(portal(roads).iter().all(|x| roads.iter().all(|r| (r - x).abs() > 3.849)));
         }
     }
 }

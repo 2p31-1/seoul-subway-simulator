@@ -7,7 +7,7 @@ use crate::material::{Mat, WEB_LOOK};
 use crate::scene::platform_access::{BACK_ACCESS, stairs_back};
 use crate::scene::points::lay_blades;
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
-use crate::seoul::map::l1::{CROSSOVER, crossed_at, crossing_diamonds, crossing_toes};
+use crate::seoul::map::l1::{CROSSOVER, crossed_at, crossing_diamonds, crossing_toes, sinnae_crossover};
 use crate::seoul::map::{leaving_by, nose, uneven};
 use crate::seoul::rail_map::GYEONGBU_ENDS;
 
@@ -212,7 +212,7 @@ pub fn turnouts(c: &Course) -> &[Turnout] {
         Turnouts(list)
     }).0
 }
-/// 두정 북쪽과 천안, 병점 남쪽의 건넘선에 딸린 분기기. 장면을 짓는 1호선의 기준 선형에만 있다. 신호의 진로와 지상자, 전선이 읽는 `turnouts`에는
+/// 두정 북쪽과 천안, 병점 남쪽의 건넘선과 6호선 신내 앞의 건넘선에 딸린 분기기. 장면을 짓는 기준 선형에만 있다. 신호의 진로와 지상자, 전선이 읽는 `turnouts`에는
 /// 넣지 않는다: 건넘선으로 가는 열차가 없어 진로로 세면 안 된다. 장내신호기의
 /// 자리(home_signals.rs)만 이것도 본다. 서동탄의 장면에는 가지가 떠난 뒤의 병점 건넘선 셋이 들어 있다. 두 끝이 모두 옆 노선의
 /// 선로라 그 신호기의 자리와는 상관없다.
@@ -499,7 +499,12 @@ fn frog(b: &Batch, crossing: f64, s: f64, main: Axis, branch: Axis) {
 /// 안쪽으로 벌어진다.
 fn check_rail(b: &Batch, route: Axis, side: f64, crossing: f64, [from, to]: [f64; 2]) {
     let half = rail_centre(b.course.line.train.gauge);
-    let shift = |d: f64| route(d) + side * (half - 0.125 - 0.087 * js::max(0., (d - crossing).abs() - 2.38));
+    // 신내의 건넘선은 두 본선의 사이가 땅에서 달라지는 데를 지나 레일을 땅의 궤간에 놓는다(way.rs). 가드레일도 거기에 맞춘다.
+    let true_gauge = sinnae_crossover(&b.course, crossing);
+    let shift = |d: f64| {
+        let q = side * (half - 0.125 - 0.087 * js::max(0., (d - crossing).abs() - 2.38));
+        if true_gauge { super::askew::beside_on_ground(b, d, route(d), q) } else { route(d) + q }
+    };
     b.sweep_with(
         Mat::GRIME,
         crossing + from,
@@ -558,13 +563,13 @@ mod tests {
     use super::*;
     use crate::seoul::network::{Database, departure_of};
 
-    /// OSM의 분기 자리: 망우선은 상봉 앞, 상봉 3번 승강장의 대피선은 그 승강장 옆(앱의 상행이 지도와 2 m
-    /// 달라 20 m 동쪽이다), 서울역 계통은 능곡 앞에서 갈라진다. 대곡 서쪽의
+    /// OSM의 분기 자리: 망우선은 상봉 앞, 상봉 3번 승강장의 대피선은 경춘선 상행에서 상봉 앞 139.5 m의 마디에서
+    /// 갈라지고(텅레일은 그보다 호의 절반만큼 앞이다), 서울역 계통은 능곡 앞에서 갈라진다. 대곡 서쪽의
     /// 서해선은 줄기가 제 안쪽 선로로 그려, 다른 노선의 분기기로 나오지 않는다.
     #[test]
     fn lines_part_at_their_turnouts() {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
-        for (key, places) in [("Kf", &[("상봉", -305.), ("상봉", -309.), ("상봉", -165.), ("상봉", -120.)][..]), ("Kc", &[("대곡", 2119.), ("대곡", 2147.)])] {
+        for (key, places) in [("Kf", &[("상봉", -305.), ("상봉", -309.), ("상봉", -165.), ("상봉", -150.)][..]), ("Kc", &[("대곡", 2119.), ("대곡", 2147.)])] {
             let (plan, tracks) = departure_of(&db, key);
             let c = Course::new(&plan.line, 1., &tracks);
             let forks = line_forks(&c);

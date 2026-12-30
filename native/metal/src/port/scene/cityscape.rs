@@ -21,6 +21,7 @@ use super::shop_map::shops_at;
 use super::stations::arex_hall_cheongna::cheongna_site;
 use super::stations::exit_walk::exit_walks;
 use super::stations::guil_house::{guil_house, guil_tile};
+use super::stations::line2_exits::stairs_front;
 use super::stations::line2_sindorim::{garden_front, garden_tile};
 use super::stations::street_lifts::street_lifts;
 use super::stations::line34_town::{has_line34_landmark, line34_landmarks};
@@ -308,6 +309,7 @@ impl City {
         let (roof, road) = (|x: f64, z: f64| self.roof(x, z), self.streets(street_cell(middle(k.0), middle(k.1))));
         street_lifts(&b.batch, land, k, &roof, &road);
         exit_walks(&b.batch, land, k, &roof, &road);
+        stairs_front(&b.batch, land, k, &roof, &road);
         line78_landmarks(&b.batch, land, k, mode);
         line34_landmarks(&b.batch, land, floor, k, mode);
         if guil_tile(k) {

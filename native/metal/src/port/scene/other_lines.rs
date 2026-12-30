@@ -3,7 +3,7 @@
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::{Line, mix, nearest};
-use crate::material::KeyMap;
+use crate::material::{KeyMap, WEB_LOOK};
 use crate::scene::han::{YARD_ROADS, yard_road};
 use crate::scene::turnout::{far_turnout_end, lone_road, platform_end, turnout_end};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
@@ -91,17 +91,21 @@ pub const SHOULDER: f64 = 2.6;
 /// 상봉 3번 승강장의 대피선(OSM 404546100, 634883998, 1574049364). 승강장을 지나면
 /// 망우 기지의 어귀까지 축대 위로 간다. 축대는 135 m에서 유치선의 막힌 끝
 /// (634883972)까지 넓어진다. 축대의 폭과 높이는 추정이다.
+/// 서쪽 끝은 지도의 마디(상봉 앞 67 m)에서 경춘선 상행과 엇갈리고, 승강장 옆은 그 승강장의 가장자리(12.2 m)를 따른다.
+/// 동쪽 끝은 지도의 조각이 351 m에서 이어받는다. 선로는 `STEP`마다 재어 마지막 표본인 352 m에서 끝난다.
 const SPURS: &[Spur] = &[Spur {
     line: "Kc",
     station: "상봉",
     points: &[
-        [-64., -12.85, 0.],
-        [-54., -12.8, 0.],
-        [-44., -12.76, 0.],
-        [-34., -12.71, 0.],
-        [-24., -12.65, 0.],
-        [-15., -12.6, 0.],
-        [0., -12.3, 0.],
+        [-84., -13.8, 0.],
+        [-74., -13.35, 0.],
+        [-64., -12.95, 0.],
+        [-54., -12.65, 0.],
+        [-44., -12.42, 0.],
+        [-34., -12.27, 0.],
+        [-24., -12.2, 0.],
+        [-15., -12.2, 0.],
+        [0., -12.2, 0.],
         [30., -12.1, 0.],
         [60., -12.1, 0.],
         [90., -12.6, 0.],
@@ -114,7 +118,7 @@ const SPURS: &[Spur] = &[Spur {
         [210., -16.2, SHOULDER],
         [240., -16.6, SHOULDER],
         [300., -16.6, SHOULDER],
-        [350., -16.3, SHOULDER],
+        [354., -16.2, SHOULDER],
     ],
     joins: Some("Kf"),
 }, Spur {
@@ -564,6 +568,49 @@ fn parted(c: &Course, o: &Course) -> Option<[[f64; 2]; 2]> {
     let from = foot(at);
     Some(if branch(c) { [[at, at + 500.], [from, from + 800.]] } else { [[from, foot(at + 300.)], [at, at + 300.]] })
 }
+/// 서동탄 가지가 줄기를 떠난 뒤 그 옆에 남는 경부 본선 하나: 레일을 지나는 점들과, 열차가 그 위를 달릴 수 있는 두 끝.
+pub type Beside = (Vec<[f64; 3]>, [f64; 2]);
+/// 그 하행과 상행. 레일(`beside`)과 같은 줄기의 자리에서 적으므로 열차가 그려진 레일 위에 있고, 두 끝은 이 열차의 거리다.
+/// 앞 끝은 갈림보다 조금 앞이고, 뒤 끝은 그린 레일이 끝나기 전이다.
+pub fn mains_past_byeongjeom(c: &Course) -> Option<[Beside; 2]> {
+    /// 갈림 앞에서 함께 적는 거리, 레일의 끝에서 물러나는 거리, 그 너머로 더 적는 거리.
+    const BEFORE: f64 = 30.;
+    const SHORT: f64 = 10.;
+    const MORE: f64 = 40.;
+    const EACH: f64 = 2.;
+    /// 레일은 갈림을 지나 몇 m 안에서 시작한다.
+    const FIRST: f64 = 10.;
+    let map = home(c);
+    let left = leaves_gyeongbu(map)?;
+    let o = map.track.others.as_ref()?.courses().iter().find(|o| o.line.code == "K1S")?;
+    let (at, fork) = (at_byeongjeom(o)?, at_byeongjeom(o)? + left - at_byeongjeom(map)?);
+    let road = |k: usize| -> Option<Beside> {
+        let place = |u: f64| passing_mains(o, u).map(|m| o.place(u, m[k] * o.layout_sign(u), 0.));
+        let drawn = |d: f64, x: f64| {
+            of(map).iter().any(|road| {
+                let [a, z] = road.ends();
+                !road.2 && (a..=z).contains(&d) && js::abs(road.at(d, 1) - x) < 0.1
+            })
+        };
+        let (mut end, mut last) = (left, fork);
+        for u in js::upto(fork + FIRST, at + PARTED + 800., EACH) {
+            let Some(p) = place(u) else { break };
+            let d = settle(map, end, p.x, p.z);
+            let q = map.frame(d);
+            if !drawn(d, q.flat((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * map.layout_sign(d)) {
+                break;
+            }
+            (end, last) = (d, u);
+        }
+        if end - left < 100. {
+            return None;
+        }
+        let points = js::upto(fork - BEFORE - MORE, last + MORE, EACH).map(|u| place(u).map(|p| [p.x, p.y, p.z])).collect::<Option<Vec<_>>>()?;
+        let ends = [left - BEFORE, end - SHORT];
+        Some((points, c.track.lane.as_ref().map_or(ends, |lane| [lane.reference(ends[1]), lane.reference(ends[0])])))
+    };
+    Some([road(0)?, road(1)?])
+}
 /// 비스듬히 갈라지는 옆 노선의 선로를 넘기는 자리들. 선로마다 조금씩 다르다.
 pub fn handovers(c: &Course) -> Vec<f64> {
     let rows = along(c).iter().filter(|row| parting(c, &c.line.code, &row.course.line.code));
@@ -643,6 +690,21 @@ pub fn dug(c: &Course) -> Vec<(Arc<Course>, [f64; 2])> {
         Some((o.clone(), [d + from, d + to]))
     };
     rows.filter_map(find).chain(low_at_guro(home(c))).collect()
+}
+/// 경춘선의 장면에서 상봉과 망우 사이의 구내의 높이를 함께 재는 경의중앙선과, 그 노선에서의 구간. 두 노선은 92 m까지 벌어진다.
+/// 경춘선에서만 재면 간선 승강장과 그 옆 선로가 23 m 밖이라 땅까지 꺼진다. 상봉의 전철 승강장까지는 두 노선이 가까우므로 그
+/// 동쪽 끝에서 시작하고, 뒤의 끝은 양원 쪽 분기기를 지나 두 노선이 다시 가까워진 자리다.
+pub fn rails_beside_mangu(c: &Course) -> Option<(Arc<Course>, [f64; 2])> {
+    /// 상봉과 망우의 정차점에서 잰 두 끝.
+    const SPAN: [f64; 2] = [105., 500.];
+    if WEB_LOOK || !c.line.shared || !matches!(&*c.line.code, "Kf" | "KfG") {
+        return None;
+    }
+    let o = lines_beside(c).iter().find(|o| o.line.code == "Kc" && o.line.shared)?;
+    let at = |name: &str| o.stations.iter().find(|s| s.stop.name == name).map(|s| s.d);
+    let (from, to) = (at("상봉")? + SPAN[0], at("망우")? + SPAN[1]);
+    let to = js::upto(from, to, 3.).find(|d| o.tunnel(*d)).unwrap_or(to);
+    Some((o.clone(), [from, to]))
 }
 /// 구로를 지난 경인선은 경부선의 밑으로 내려간다. 경부선과 셔틀의 장면에서도 그만큼 땅이 파여 있어야, 역 앞의
 /// 건물이 어느 열차에서 보아도 같은 높이에 선다.
@@ -977,9 +1039,10 @@ struct Blade {
     road: Vec<f64>,
 }
 impl Blade {
-    /// 12번 분기기의 반지름과, 상봉에서 두 선로가 엇갈리는 기울기. 번수는 지도의 각에서 어림한 추정이다.
+    /// 12번 분기기의 반지름과, 상봉에서 두 선로가 엇갈리는 기울기. 기울기는 지도의 두 선로가 갈라진 뒤 30 m에서 잰 것이고,
+    /// 번수는 추정이다.
     const CURVE: f64 = 350.;
-    const SLOPE: f64 = 0.08;
+    const SLOPE: f64 = 0.06;
     const LONG: f64 = Self::CURVE * Self::SLOPE;
     fn find(c: &Course, o: &Course, line: &str, spur: &Spur, stop: f64) -> Option<Self> {
         let h = home(c);
@@ -1381,5 +1444,30 @@ mod tests {
             }
         }
         assert!(seen > 300, "{seen}");
+    }
+    /// 경춘선의 장면은 상봉 간선 승강장 옆에서 높이를 경의중앙선의 레일에서 잰다. 그 레일은 높이만 주고 지도의 선로나 건물을
+    /// 가리지 않는다.
+    #[test]
+    fn the_yard_beside_sangbong_is_levelled_by_the_jungang_line() {
+        use crate::scene::clearance::Clearance;
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for key in ["Kf", "KfG"] {
+            let (plan, tracks) = departure_of(&db, key);
+            let c = Course::new(&plan.line, 1., &tracks);
+            let envelope = Clearance::new(&c);
+            let (o, _) = rails_beside_mangu(&c).expect("경의중앙선");
+            let stop = o.stations.iter().find(|s| s.stop.name == "상봉").unwrap().d;
+            // 간선 승강장의 두 끝.
+            for t in js::through(171., 525., 6.) {
+                let p = o.frame(stop + t);
+                let near = envelope.adjacent(p.x, p.z);
+                assert!(near.distance < 2. && js::abs(near.height - p.y) < 0.1, "{key} {t} m: {near:?}, 레일 {:.2}", p.y);
+                assert!(!envelope.on_track(p.x, p.z, 2.), "{key} {t} m: 달리는 선로로 셈");
+                assert_eq!(envelope.floor(p.x, p.z, 1., 1., 0.), f64::NEG_INFINITY, "{key} {t} m: 여유로 셈");
+            }
+        }
     }
 }

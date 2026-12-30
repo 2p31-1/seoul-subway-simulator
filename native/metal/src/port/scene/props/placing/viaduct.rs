@@ -231,21 +231,25 @@ fn under(b: &Batch, d: f64, x: f64, posts: &[f64], ends: [f64; 2], soffit: f64, 
     if seen(c, d).is_none() && !beyond && platform.is_none_or(|p| &*p.stop.code != "237") {
         return;
     }
-    let (p, q) = (b.coord(d, x, soffit), b.coord(d, x + 1., soffit));
-    let across = [q.x - p.x, q.z - p.z];
+    // 배치를 옮기는 곳(warp.rs)에서는 배치의 1 m가 땅 위의 1 m가 아니다. 가운데에서 1 m를 재어 곱하면 차도 건너에 선
+    // 기둥에서 1 m 넘게 밀려, 띠가 기둥을 벗어나거나 차도에서 멀다고 빠진다. 기둥처럼 저마다의 자리를 땅에서 잰다.
+    let (f, side) = (b.frame(d), b.layout_sign(d));
+    let out = |r: f64| (f.onto((x + r) * side) - f.onto(x * side)) * side;
+    let p = b.coord(d, x, soffit);
+    let across = [-f.dz * side, f.dx * side];
     // Below a platform the columns stay square.
     let round = platform.is_none() && round(c, d);
     if platform.is_none() && !beyond {
         let wide = if round { ROUND } else { SQUARE[0] };
         let at = v3(p.x, p.y + 0.02, p.z);
-        let head = Head { at, across, posts: posts.to_vec(), ends, wide, depth: 0.05, drop: 0.92, half: 1.06, run: RUN };
+        let head = Head { at, across, posts: posts.iter().map(|r| out(*r)).collect(), ends: ends.map(out), wide, depth: 0.05, drop: 0.92, half: 1.06, run: RUN };
         if head.roomy(verge_land(c).as_deref()) {
             head.draw(b, 0xbdb9b2);
         }
     }
     // Seongsu has paint of its own, and none was seen below Buramsan.
     if platform.is_none_or(|p| !matches!(&*p.stop.code, "211" | "409")) {
-        for r in posts {
+        for r in posts.iter().map(|r| out(*r)) {
             paint(b, p.x + across[0] * r, p.z + across[1] * r, p.y, across, (!round).then_some(SQUARE));
         }
     }
@@ -332,9 +336,13 @@ pub(crate) fn arch(b: &Batch, d: f64, middle: f64, base: f64) -> bool {
 fn arched(b: &Batch, d: f64, middle: f64, base: f64) -> bool {
     let [reach, wide, deep] = LEG;
     // The crosshead above ends at -3.22 m.
-    let (at, q) = (b.coord(d, middle, -3.2), b.coord(d, middle + 1., -3.2));
-    let across = [q.x - at.x, q.z - at.z];
-    let head = Head { at, across, posts: vec![-reach, reach], ends: [-reach - wide, reach + wide], wide, depth: 0.45, drop: 0.85, half: deep, run: CHAMFER };
+    // `under`처럼 다리와 보의 끝을 저마다 땅에서 잰다. 가운데의 1 m를 곱하면 보의 끝이 다리에서 많게는 0.3~0.4 m 밀린다(셈).
+    let (f, side) = (b.frame(d), b.layout_sign(d));
+    let out = |r: f64| (f.onto((middle + r) * side) - f.onto(middle * side)) * side;
+    let at = b.coord(d, middle, -3.2);
+    let across = [-f.dz * side, f.dx * side];
+    let (posts, ends) = (vec![out(-reach), out(reach)], [-reach - wide, reach + wide].map(out));
+    let head = Head { at, across, posts, ends, wide, depth: 0.45, drop: 0.85, half: deep, run: CHAMFER };
     if !head.roomy(verge_land(&b.course).as_deref()) {
         return false;
     }
@@ -659,6 +667,49 @@ pub(super) mod tests {
             assert_eq!(draws.iter().filter(|d| d.range.as_ref().is_some_and(|r| r.far <= FAR)).count(), painted);
         }
     }
+    /// 두 선로를 저마다의 중심선으로 옮기는 곳에서도 차도 건너 기둥의 띠가 기둥을 감싼다. 예전에는 가운데에서 잰 1 m를
+    /// 곱해, 건대입구 동쪽에서 띠가 옆으로 밀리거나 빠졌다.
+    #[test]
+    fn paint_stays_on_the_far_columns() {
+        use crate::model::Shape;
+        use crate::scene::way::gap_at;
+        if WEB_LOOK || !WITH_STREETS {
+            return;
+        }
+        let mut pushed = 0;
+        for c in courses("K2") {
+            let at = |code: &str| c.stations.iter().find(|s| &*s.stop.code == code).unwrap().d;
+            let way = js::sign(at("213") - at("212"));
+            for i in 0..20 {
+                let d = at("212") + way * (150. + 30. * f64::from(i));
+                set_verge_land(&c, flat(c.frame(d).y - 12., 2.));
+                for x in [-0.5, 0.5].map(|k| k * gap_at(&c, d)) {
+                    let b = Batch::new(&c, &Surfaces::open(), "viaduct");
+                    let (p, q) = (b.coord(d, x, 0.), b.coord(d, x + 1., 0.));
+                    let posts = [-15., 15.];
+                    let places = posts.map(|r| b.coord(d, x + r, 0.));
+                    pushed += usize::from(posts.iter().zip(&places).any(|(r, s)| js::hypot(&[p.x + (q.x - p.x) * r - s.x, p.z + (q.z - p.z) * r - s.z]) > 0.5));
+                    under(&b, d, x, &posts, [-16.7, 16.7], -2.45, None);
+                    let draws = b.finish().draws;
+                    let spots: Vec<[f64; 2]> = draws
+                        .iter()
+                        .filter(|d| d.range.is_some())
+                        .filter_map(|d| if let Shape::Standard(g) = &d.shape { Some(g) } else { None })
+                        .flat_map(|g| g.vertices.iter().map(|v| [f64::from(v.position[0]), f64::from(v.position[2])]))
+                        .collect();
+                    for s in places {
+                        let near: Vec<_> = spots.iter().filter(|p| js::hypot(&[p[0] - s.x, p[1] - s.z]) < 4.).collect();
+                        // 네 면에 꼭짓점이 넷씩이다.
+                        assert_eq!(near.len(), 16, "{} {d} {x}", c.dir);
+                        let middle = [0, 1].map(|k| near.iter().map(|p| p[k]).sum::<f64>() / 16.);
+                        assert!(js::hypot(&[middle[0] - s.x, middle[1] - s.z]) < 0.01, "{} {d} {x}: {middle:?}", c.dir);
+                    }
+                }
+            }
+        }
+        // 예전의 셈이 크게 어긋나는 자리가 이 가운데 있다.
+        assert!(pushed > 0);
+    }
     /// The legs of an arch stand where the round columns did, and its beam
     /// stays between them, below the crosshead. A low deck keeps the columns.
     #[test]
@@ -678,5 +729,46 @@ pub(super) mod tests {
             set_verge_land(&c, flat(c.frame(d).y - height, 9.));
             assert_eq!(arched(&Batch::new(&c, &Surfaces::open(), "arch"), d, 1.93, -12.), stands);
         }
+    }
+    /// 청담대교 북쪽의 문형 교각에서 보의 두 끝이 다리의 바깥 면에 놓인다. 예전에는 가운데에서 잰 1 m를 곱해, 상행을 제
+    /// 중심선으로 옮기는 이 구간에서 보가 옆으로 밀렸다.
+    #[test]
+    fn the_beam_of_an_arch_ends_over_its_legs() {
+        use crate::model::Shape;
+        use crate::scene::bridges::spans;
+        const MIDDLE: f64 = 1.93;
+        let mut pushed = 0;
+        for c in courses("K7") {
+            let d = between(&c, ["728", "729"]);
+            let bridges = spans(&c);
+            let bridge = bridges.iter().min_by(|a, b| js::abs(a.mid - d).total_cmp(&js::abs(b.mid - d))).unwrap();
+            let north = if c.dir > 0. { bridge.a } else { bridge.b };
+            // cheongdam.rs의 `NORTH`.
+            for m in [0., 21., 59.] {
+                let d = north + c.dir * m;
+                set_verge_land(&c, flat(c.frame(d).y - 20., 9.));
+                let b = Batch::new(&c, &Surfaces::open(), "arch");
+                let (p, q) = (b.coord(d, MIDDLE, 0.), b.coord(d, MIDDLE + 1., 0.));
+                let places = [-1., 1.].map(|s| (s * (LEG[0] + LEG[1]), b.coord(d, MIDDLE + s * (LEG[0] + LEG[1]), 0.)));
+                pushed += usize::from(places.iter().any(|(r, s)| js::hypot(&[p.x + (q.x - p.x) * r - s.x, p.z + (q.z - p.z) * r - s.z]) > 0.05));
+                assert!(arched(&b, d, MIDDLE, -12.));
+                let draws = b.finish().draws;
+                let spots: Vec<[f64; 2]> = draws
+                    .iter()
+                    .filter(|d| d.instances.is_empty())
+                    .filter_map(|d| if let Shape::Standard(g) = &d.shape { Some(g) } else { None })
+                    .flat_map(|g| g.vertices.iter().map(|v| [f64::from(v.position[0]), f64::from(v.position[2])]))
+                    .collect();
+                for (_, s) in places {
+                    // 끝의 꼭짓점은 보의 두 옆면에 같은 수로 있고, 다리의 안쪽 면은 1.7 m 넘게 떨어져 있다.
+                    let near: Vec<_> = spots.iter().filter(|p| js::hypot(&[p[0] - s.x, p[1] - s.z]) < 1.4).collect();
+                    assert!(!near.is_empty(), "{} {m}", c.dir);
+                    let middle = [0, 1].map(|k| near.iter().map(|p| p[k]).sum::<f64>() / near.len() as f64);
+                    assert!(js::hypot(&[middle[0] - s.x, middle[1] - s.z]) < 0.01, "{} {m}: {middle:?}", c.dir);
+                }
+            }
+        }
+        // 예전의 셈이 5 cm 넘게 어긋나는 자리가 이 가운데 있다.
+        assert!(pushed > 0);
     }
 }

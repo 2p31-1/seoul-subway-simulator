@@ -364,6 +364,17 @@ fn arrows_hang_at_sangbong() {
     }
 }
 
+/// 상봉에서 경춘선 옆 중앙선 상행의 출발신호기는 경춘선의 전주 줄에서 멀다. 전주의 간격이 바뀌어도 경춘선의 장면에 선다.
+#[test]
+fn the_signal_of_the_line_beside_stands_at_sangbong() {
+    for c in COURSES.iter().flatten().filter(|c| c.line.code == "Kf") {
+        let st = c.stations.iter().find(|s| s.stop.name == "상봉").unwrap();
+        let near = sites(c, st.d - 400., st.d + 400.).into_iter();
+        let far: Vec<Site> = near.filter(|s| s.control == Watch::Rest && matches!(s.kind, Kind::Main { .. }) && !by_own_roads(c, s.d, s.x)).collect();
+        assert_eq!(far.len(), 1, "{:+}: {far:?}", c.dir);
+    }
+}
+
 /// Line 4 leaves Geumjeong for Sanbon at a signal of three lamps with the sign of the
 /// changeover, an indicator and three low lamps next to it, whichever way the course runs.
 #[test]

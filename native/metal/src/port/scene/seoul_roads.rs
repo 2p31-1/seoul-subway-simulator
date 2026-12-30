@@ -663,7 +663,10 @@ impl Builder<'_> {
             }
             for (s, site) in meeting.stops.iter().zip(&sites).filter(|(s, _)| s.junction.is_none()) {
                 let (Some(walk), Some(line)) = (s.walk, if lane.sign > 0. { s.ahead } else { s.oncoming }) else { continue };
-                if control == Some(Control::Uncontrolled) || railway.is_some() {
+                // 횡단보도가 놓인 토막만 적는다. 그 앞 토막에서는 횡단보도 너머의 교차로가 보이지 않아, 교차로에 딸린
+                // 횡단보도를 따로 떨어진 것으로 알고 신호등도 없는 자리에 신호를 하나 더 두었다. 옆길에서 막 나온
+                // 차가 교차로 안에서 거기에 섰다(경의중앙선 옆의 고풍로와 숲속마을1로).
+                if !on(walk) || control == Some(Control::Uncontrolled) || railway.is_some() {
                     continue;
                 }
                 let axis = usize::from(js::abs(dx) < js::abs(dz));
@@ -901,6 +904,13 @@ impl Builder<'_> {
                             let middle = v3((a.x + b.x + c.x + d.x) / 4., (a.y + d.y) / 2., (a.z + b.z + c.z + d.z) / 4.);
                             let gap = js::min(*one, *two);
                             if on_rails(middle, gap, 1.3) || streets.contains(middle.x, middle.z, 0.) || land.on_track(middle.x, middle.z, gap, gap, 0.) {
+                                continue;
+                            }
+                            // 두 차도 사이로 지하차도가 내려가면 그 위를 흙으로 덮지 않는다. 평택지제 남쪽에서 내려가는 길이 흙에 묻혔다.
+                            // 땅이 비었어도 얕은 굴의 위나 굴 어귀라면 흙을 그대로 둔다.
+                            let between = |[p, q, r, s]: [f64; 4], k: f64, w: f64| (p + (q - p) * k) * (1. - w) + (r + (s - r) * k) * w;
+                            let sunk = |k: f64, w: f64| land.sunken(between([a.x, c.x, b.x, d.x], k, w), between([a.z, c.z, b.z, d.z], k, w));
+                            if !crate::material::WEB_LOOK && [0.1, 0.5, 0.9].iter().any(|k| [0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95].iter().any(|w| sunk(*k, *w))) {
                                 continue;
                             }
                             let soil = gap >= 1.2;

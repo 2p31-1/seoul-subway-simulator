@@ -79,6 +79,11 @@ pub fn rail(b: &Batch, axis: Axis, a: f64, z: f64, d: f64, q: f64) -> [f64; 2] {
     let stretch = wide / scale(&p, side, x);
     [x - q * stretch, stretch]
 }
+/// 배치의 `x`에 있는 선로에서, 땅에서 `q`만큼 옆인 배치의 자리. `rail`이 곧은 선로의 레일을 놓는 자리와 같다.
+pub fn beside_on_ground(b: &Batch, d: f64, x: f64, q: f64) -> f64 {
+    let (p, side) = (b.frame(d), b.layout_sign(d));
+    flat(&p, side, onto(&p, side, x) + q)
+}
 /// 단면에서 재는 궤간이 넓어지는 배수.
 pub fn widening(lean: f64) -> f64 {
     js::hypot(&[1., lean])

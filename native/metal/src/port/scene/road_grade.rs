@@ -15,7 +15,7 @@ use super::seoul_bridges::metro_deck_level;
 use super::stations::hall_stands::plain_halls;
 use super::subway_entrances::to_entrance;
 use super::teal_overpass::{TEAL_DEPTH, teal_span};
-use super::underpass::{LOW, Trench, buried, climb, headroom, mouth_level, sinks, trenches, uncovered};
+use super::underpass::{LOW, Trench, buried, climb, headroom, mouth_level, sinks, steep, trenches, uncovered};
 use super::ttukseom::ttukseom_road_level;
 use crate::course::Course;
 use crate::js;
@@ -179,7 +179,7 @@ fn spans_bore(c: &Course, r: &Road) -> bool {
 /// 높이가 다른 선로들을 한꺼번에 넘는 도로의 다리: 줄기 둘과 자리(x와 z의 범위). 가장 높은 선로가 다리보다 많이 높으면
 /// 그 고가의 밑을 지나는 길로 보아 누르는데, 그러면 낮은 선로의 열차를 가로막거나 두 선로 사이에 끼어 길이 끊긴다.
 /// 도로가 모두의 위라는 것은 지도에서 읽었고 사진은 찾지 못했다. 높이는 추정이다.
-const OVER_ALL: [([f64; 2], [f64; 4]); 3] = [
+const OVER_ALL: [([f64; 2], [f64; 4]); 4] = [
     // 두정 남쪽의 동서대로. 천안직결선의 두 선로와 경부 본선을 넘는다. 지도에 layer가 없다. 직결선 상행(OSM 571156274)은
     // 이 길과 만나는 자리에서 다리가 아니고, 두 다리는 선로보다 높은 서쪽 땅에서 280 m 앞부터 이어진다.
     ([3943., 5858.], [15070., 15290., 82230., 82270.]),
@@ -187,6 +187,9 @@ const OVER_ALL: [([f64; 2], [f64; 4]); 3] = [
     ([8058., 1145.], [15040., 15140., 82930., 82970.]),
     // 구일의 안양천로(OSM 71701174, 481311996, layer 4). 경인선의 높은 하행 완행(311725617)은 layer 2다.
     ([6298., 5927.], [-9740., -9680., 7775., 7905.]),
+    // 강매 동쪽의 수원문산고속도로(OSM 1432360209, 1432360210, layer 1). 그 자리의 경의선(405794206)은 다리가 아닌데, 측선이 놓인
+    // 낮은 땅에서 재어 고가의 밑을 지나는 길로 보았다. 레일보다 7.6 m 높은 도로면은 양 끝의 표고 30~32 m와 맞는다.
+    ([2259., 6630.], [-10995., -10958., -5059., -5015.]),
 ];
 fn spans_all(r: &Road) -> bool {
     let &Road { x, z, u, v, bridge, salt, .. } = r;
@@ -277,7 +280,6 @@ impl RoadGrade {
         let once = Arc::new(roads.fresh());
         let mut grade = Self { course, clearance, tracks, roads: once, ground, heights: HashMap::new(), solved: KeyMap::default(), cuts: KeyMap::default(), trenches: HashMap::new(), crossings: HashMap::new() };
         grade.solve();
-        grade.trenches = trenches(&grade, &grade.nearby());
         grade.roads = roads;
         grade
     }
@@ -312,11 +314,13 @@ impl RoadGrade {
         };
         matches!((side(0., -1.), side(length, 1.)), (Some(a), Some(b)) if a * b < 0. && js::min(js::abs(a), js::abs(b)) > 6.)
     }
-    /// 한 번 푼 높이로도 1호선의 열차 자리에 막혀 그려지지 않는 길들을 이을 높이.
+    /// 한 번 푼 높이로도 열차 자리에 막혀 그려지지 않는 길들을 이을 높이. 1호선이 아닌 노선에서는 한 끝이 지하차도에 닿아
+    /// 이미 충분히 낮은 길만 잇는다(왕십리와 청량리 사이의 마장로는 0.23 m가 모자라 끊겼다). 다른 까닭으로 막힌 길은 살펴보지 않았다.
     fn mends(&self, ids: &[RoadId], edges: &[Edge]) -> Vec<Option<Mend>> {
-        if crate::material::WEB_LOOK || !self.course.line.code.starts_with("K1") {
+        if crate::material::WEB_LOOK {
             return vec![None; ids.len()];
         }
+        let first = self.course.line.code.starts_with("K1");
         let ends = |r: &Road| [node(r.x, r.z), node(r.u, r.v)];
         let nodes = |kind: fn(&Road) -> bool| -> HashSet<Node> { ids.iter().map(|id| &self.roads[*id]).filter(|r| kind(r)).flat_map(ends).collect() };
         let (bridges, tunnels) = (nodes(|r| r.bridge), nodes(buried));
@@ -330,7 +334,8 @@ impl RoadGrade {
                     return None;
                 }
                 let at = |set: &HashSet<Node>| ends(r).map(|n| set.contains(&n));
-                mend(g.roof, [g.a, g.b], at(&bridges), at(&tunnels), under(&self.course), || self.reaches_across(r))
+                let bridged = if first { at(&bridges) } else { [false; 2] };
+                mend(g.roof, [g.a, g.b], bridged, at(&tunnels), under(&self.course), || first && self.reaches_across(r))
             })
             .collect()
     }
@@ -510,7 +515,7 @@ impl RoadGrade {
             0.055
         } else if bridge || w >= 12. || crest {
             0.07
-        } else if w >= 6. {
+        } else if w >= 6. && !steep(r) {
             0.085
         } else {
             0.115
@@ -633,15 +638,20 @@ impl RoadGrade {
         self.settle(&ids, &edges, &loose);
         self.uncover(&ids, &mut edges, &loose);
     }
-    /// 1호선에서 지붕이 길 위로 드러난 지하차도를 그만큼 내린다. 한 토막이 내려가면 이웃도 따라 내려가 다른 곳이
-    /// 드러날 수 있어 몇 번 되풀이한다.
+    /// 지붕이 길 위로 드러난 지하차도를 그만큼 내린다. 한 토막이 내려가면 이웃도 따라 내려가 다른 곳이 드러날 수 있어
+    /// 몇 번 되풀이한다. 1호선이 아닌 노선에서 이촌로는 뺀다. 더 내려갈 근거를 찾지 못했다. 끝나면 `trenches`는 마지막에 푼
+    /// 높이에서 찾은 것이다.
     fn uncover(&mut self, ids: &[RoadId], edges: &mut [Edge], loose: &[([(usize, usize); 2], f64)]) {
-        if crate::material::WEB_LOOK || !self.course.line.code.starts_with("K1") {
+        const ICHON: f64 = 900070.;
+        if crate::material::WEB_LOOK {
+            self.trenches = trenches(self, ids);
             return;
         }
+        let first = self.course.line.code.starts_with("K1");
         for _ in 0..4 {
             self.trenches = trenches(self, ids);
-            let deeper = uncovered(self);
+            let mut deeper = uncovered(self);
+            deeper.retain(|id, _| first || self.roads[*id].salt != ICHON);
             if deeper.is_empty() {
                 return;
             }
@@ -654,6 +664,8 @@ impl RoadGrade {
             }
             self.settle(ids, edges, loose);
         }
+        // 마지막으로 내린 높이에서는 아직 찾지 않았다.
+        self.trenches = trenches(self, ids);
     }
     /// How much lower a sloping road under the line has to lie: the roof of a
     /// bus reaches past its axles, so on a slope one end of it stands higher.
@@ -1333,6 +1345,16 @@ mod tests {
             };
             assert!(!grade(a, b, roof).blocked(), "{a} {b} {roof}");
         }
+    }
+
+    /// 강매 동쪽의 고속도로는 선로 위의 두 토막만 넘는 다리로 적혔다. 같은 줄기의 다른 토막은 여느 다리다.
+    #[test]
+    fn the_expressway_at_gangmae_spans_the_line() {
+        use crate::scene::road_network::tests::MAP;
+        let cells = (-45..=-43).flat_map(|i| (-22..=-19).map(move |j| (i, j)));
+        let rows: Vec<&Road> = cells.flat_map(|c| MAP.range(c)).map(|id| &MAP[id]).filter(|r| r.salt == 2259. || r.salt == 6630.).collect();
+        let over: Vec<&&Road> = rows.iter().filter(|r| spans_all(r)).collect();
+        assert!(over.len() == 2 && over[0].salt != over[1].salt && rows.len() > 4, "{over:?}");
     }
 
     /// 내린 길은 위로 지나는 다리에서만 떨어지고, 다리가 끝나 땅의 길과 만나는 곳은 그대로 묶인다.

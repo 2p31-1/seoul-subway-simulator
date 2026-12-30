@@ -286,6 +286,13 @@ const DEPOT: [(f64, Pair); 2] = [(6., [-8815.2, 7573.2]), (11., [-8811.5, 7572.8
 /// Middles of the near half of the scissors between the two, whose far half
 /// is mapped yard as well.
 const DEPOT_SCISSORS: [Pair; 2] = [[-8814.55, 7567.15], [-8812.5, 7567.1]];
+/// 모형의 두 선로 위에 놓이는 지도의 마디: 두 이음(`DEPOT`)과, 그 앞에서 갈라지는 X자 건넘선의 두 끝과 가운데.
+const DEPOT_NODES: [Pair; 5] = [DEPOT[0].1, DEPOT[1].1, [-8815.8, 7559.8], [-8811.7, 7559.7], [-8813.3, 7574.5]];
+/// 이 마디에서 모형의 레일 높이. 두 선로는 440 m부터 기지까지 한 높이로 평평하다. 지도의 측선이 이 높이에서 이어받는다.
+pub fn depot_rail(c: &Course, x: f64, z: f64) -> Option<f64> {
+    let on = !WEB_LOOK && DEPOT_NODES.iter().any(|p| js::hypot(&[p[0] - x, p[1] - z]) < 0.05);
+    (on && guro_station(c).is_some()).then(|| grade(6., DEPOT_END))
+}
 // The two upper roads run on as twin viaducts towards Gasan Digital Complex
 // (OSM 311725666, 311747037), join (625513373, 311725641) and come down to the
 // other tracks on 773670504. Cab window footage 1,016-1,177 m after Gasan
@@ -737,6 +744,15 @@ fn build(c: &Course, j: &Junction) -> Plan {
                 let at = start + t * dir;
                 let mate = c.place(at, gap_at(c, at) * c.layout_sign(at), 0.);
                 place.lerp(v3(mate.x, place.y, mate.z), smoothstep(890., 1100., t));
+            }
+            // 기지로 가는 두 선로의 끝은 지도의 측선이 시작하는 마디에 맞춘다. 표대로 두면 6번이 3 m 못 미쳐 레일이 끊긴다.
+            if !WEB_LOOK
+                && let Some((_, [x, z])) = DEPOT.iter().find(|d| d.0 == id)
+                && let Some(end) = on_shared_map(c, id, DEPOT_END)
+            {
+                let share = smoothstep(560., DEPOT_END, t);
+                place.x += (x - end.x) * share;
+                place.z += (z - end.z) * share;
             }
             return place;
         }

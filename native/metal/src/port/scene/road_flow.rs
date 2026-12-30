@@ -147,6 +147,8 @@ struct Path {
     interval: f64,
     spawn: f64,
     speed: f64,
+    /// 지난 걸음에서 본, 앞차들이 다음 정지선에 모두 멈추면 맨 뒤 범퍼가 놓일 자리.
+    rest: f64,
 }
 impl Path {
     /// 중앙 버스전용차로를 지나는 길. 차로를 바꾸지 않으므로 처음부터 버스만 들어온다.
@@ -163,9 +165,8 @@ fn start(lane: &TrafficLane) -> f64 {
         -lane.offset - lane.length
     }
 }
-/// `born`은 지금까지 길에 들어온 차의 수다.
-fn car(path: &Path, id: f64, s: f64, born: &mut u64) -> Driver {
-    *born += 1;
+/// 차의 종류, 씨앗, 배달 오토바이인지, 반길이.
+fn body(path: &Path, id: f64) -> (RoadVehicle, u32, bool, f64) {
     let (kind, seed) = vehicle_kind(&path.links[0].lane, id);
     let lane = &path.links[0].lane;
     let kind = match path.reserved() {
@@ -176,7 +177,12 @@ fn car(path: &Path, id: f64, s: f64, born: &mut u64) -> Driver {
     };
     // 배달 오토바이. 서울 큰길의 사진에서 스무 대에 하나쯤이다(어림). 자동차 전용 도로에는 들어오지 못한다.
     let bike = !matches!(kind, RoadVehicle::Blue | RoadVehicle::Green) && !lane.freeway && seed / 100 % 100 < 5;
-    let half = if bike { delivery_spec().half } else { vehicle_half(kind) };
+    (kind, seed, bike, if bike { delivery_spec().half } else { vehicle_half(kind) })
+}
+/// `born`은 지금까지 길에 들어온 차의 수다.
+fn car(path: &Path, id: f64, s: f64, born: &mut u64) -> Driver {
+    *born += 1;
+    let (kind, seed, bike, half) = body(path, id);
     let mut vehicle = Driver { name: *born, s, stuck: 0., v: path.speed, half, kind, bike, seed, route: None };
     // Choose from stops near the actual spawn position only once. A change
     // of OSM edge, a stream update or a LOD switch must not repaint the bus.
@@ -293,6 +299,7 @@ fn routes(lanes: &[Lane]) -> Vec<Path> {
                     speed: lane.speed,
                     interval: 0.,
                     spawn: 0.,
+                    rest: f64::INFINITY,
                     source: None,
                 });
             }
@@ -380,18 +387,90 @@ fn join(mut paths: Vec<Path>) -> Vec<Path> {
     }
     out
 }
+/// 정지선으로 다가가는 차 한 대.
+struct Nose {
+    /// 앞 범퍼의 자리.
+    front: f64,
+    v: f64,
+    half: f64,
+    stuck: f64,
+    /// 앞 교차로에 꼬리가 남았는가.
+    held: bool,
+    /// 정지선 앞에 멈출 수 있는가.
+    halt: bool,
+}
+/// 한 걸음 동안 길 위의 차가 함께 보는 것. `now`는 지난 걸음에서 본 교차로들이다.
+struct Sight<'a> {
+    time: f64,
+    speed: f64,
+    shut: &'a [bool],
+    now: &'a [Busy],
+}
+impl Sight<'_> {
+    fn free(&self, g: &Gate) -> bool {
+        g.junction.is_none() || self.now[g.place].inside[1 - g.axis] == 0
+    }
+    /// `gates`의 첫 정지선 앞에 서야 하는가. `ahead`는 앞차의 자리, 빠르기, 반길이다.
+    fn closed(&self, gates: &[Gate], car: &Nose, ahead: Option<(f64, f64, f64)>, rest: f64) -> bool {
+        let &Self { time, speed, shut, now } = self;
+        let &Nose { front, v, half, stuck, held, halt } = car;
+        let next = &gates[0];
+        let d = next.stop - front;
+        // 교차로가 바짝 이어지면 그 사이에 설 자리가 없다. 모두 지나갈 수 있을 때 첫 교차로에 들어간다.
+        let mut end = next.clear;
+        let mut chain = 0;
+        while let Some(g) = gates.get(1 + chain).filter(|g| next.junction.is_some() && chain < 3 && g.stop < end + 2. * half + 0.5) {
+            end = js::max(end, g.clear);
+            chain += 1;
+        }
+        let need = end + 2. * half + 2.;
+        // Clear the whole crosswalk before entering a blocked junction.
+        let blocked = rest < need || ahead.is_some_and(|(s, v, half)| s - half < need && v < 3.);
+        // 두 교차로의 차가 서로 비켜 주기를 기다리면 아무도 못 나간다. 오래 갇히면 한쪽 축부터 빠져나간다.
+        let patient = |g: &Gate| stuck < 10. + 15. * g.axis() as f64;
+        let shuts = |g: &Gate, d: f64, after: f64| {
+            let light = g.aspect(time + after, shut);
+            let crossed = match g.watch {
+                Watch::Road(Rule::Signal) => halt && d < 25. && !self.free(g) && patient(g),
+                // 앞 교차로에 꼬리가 남은 차는 달려오는 차를 기다리느라 그 안에 서지 않는다.
+                Watch::Road(Rule::Yield) => !self.free(g) && patient(g) || !held && now[g.place].coming[0],
+                _ => false,
+            };
+            crossed || light == Aspect::Red || light == Aspect::Amber && halt && !held
+        };
+        // 두 신호의 축이 다르면 함께 초록인 때가 없다. 그때는 첫 신호만 본다.
+        let signal = |g: &Gate| g.watch == Watch::Road(Rule::Signal);
+        let apart = |g: &Gate| signal(g) && signal(next) && g.axis() != next.axis();
+        let beyond = halt && gates[1..][..chain].iter().any(|g| {
+            // 다음 정지선에 닿을 때의 신호로 정한다. 초록의 끝에 들어가면 첫 교차로 안에 서게 된다.
+            let far = js::max(0., g.stop - front);
+            let after = js::max(far / speed, (js::sqrt(v * v + 3. * far) - v) / 1.5);
+            !apart(g) && (shuts(g, d, 0.) || shuts(g, d, after))
+        });
+        blocked || beyond || shuts(next, d, 0.)
+    }
+    /// 길이 교차로 안에서 시작하면 새 차도 그 정지선을 넘는 차와 같은 것을 본다. 전에는 신호만 보고 들어와, 앞차가
+    /// 바로 뒤의 횡단보도에 선 동안 교차로 안에 갇혔다(4호선 화랑로와 동산로의 네거리).
+    fn enters(&self, path: &Path, id: f64) -> bool {
+        let Some(i) = path.source.filter(|i| path.gates[*i].junction.is_some()) else { return true };
+        let half = body(path, id).3;
+        let car = Nose { front: path.start + half, v: path.speed, half, stuck: 0., held: false, halt: true };
+        !self.closed(&path.gates[i..], &car, path.drivers.back().map(|d| (d.s, d.v, d.half)), path.rest)
+    }
+}
 /// `now`는 지난 걸음에서 본 교차로들이고, 이번에 본 것은 `then`에 적는다.
 fn advance(path: &mut Path, time: f64, dt: f64, shut: &[bool], now: &[Busy], then: &mut [Busy], born: &mut u64) {
     let speed = path.speed;
-    let free = |g: &Gate| g.junction.is_none() || now[g.place].inside[1 - g.axis] == 0;
+    let sight = Sight { time, speed, shut, now };
     // Do not admit traffic onto a link that is already full.
     let room = path.drivers.back().is_none_or(|tail| tail.s - path.start > tail.half + 11.);
     let open = path.source.is_none_or(|i| {
         let g = &path.gates[i];
-        g.aspect(time, shut) == Aspect::Green && free(g) && (g.watch != Watch::Road(Rule::Yield) || !now[g.place].coming[0])
+        g.aspect(time, shut) == Aspect::Green && sight.free(g) && (g.watch != Watch::Road(Rule::Yield) || !now[g.place].coming[0])
     });
-    if time >= path.spawn && room && open {
-        let next = car(path, js::floor(time / path.interval), path.start, born);
+    let id = js::floor(time / path.interval);
+    if time >= path.spawn && room && open && sight.enters(path, id) {
+        let next = car(path, id, path.start, born);
         path.drivers.push_back(next);
         path.spawn = time + path.interval;
     }
@@ -419,41 +498,11 @@ fn advance(path: &mut Path, time: f64, dt: f64, shut: &[bool], now: &[Busy], the
         let mut limit = f64::INFINITY;
         if let Some(next) = gates.get(gate) {
             let d = next.stop - front;
-            // 교차로가 바짝 이어지면 그 사이에 설 자리가 없다. 모두 지나갈 수 있을 때 첫 교차로에 들어간다.
-            let mut end = next.clear;
-            let mut chain = 0;
-            while let Some(g) = gates.get(gate + 1 + chain).filter(|g| next.junction.is_some() && chain < 3 && g.stop < end + 2. * driver.half + 0.5) {
-                end = js::max(end, g.clear);
-                chain += 1;
-            }
-            let need = end + 2. * driver.half + 2.;
-            // Clear the whole crosswalk before entering a blocked junction.
-            let blocked = rest < need || ahead.is_some_and(|(s, v, half)| s - half < need && v < 3.);
             // 지나가는 차가 남아 있으면 초록이어도 기다린다. 이미 달려오던 차는 멈출 수 있을 때만.
             // 빠르기는 앞 걸음의 값이라, 줄이던 차가 한 걸음 사이에 못 멈추는 차로 바뀌지 않게 그만큼 여유를 둔다.
             let halt = d + driver.v * 0.12 + 0.05 >= driver.v * driver.v / 7.6;
-            // 두 교차로의 차가 서로 비켜 주기를 기다리면 아무도 못 나간다. 오래 갇히면 한쪽 축부터 빠져나간다.
-            let patient = |g: &Gate| driver.stuck < 10. + 15. * g.axis() as f64;
-            let shuts = |g: &Gate, d: f64, after: f64| {
-                let light = g.aspect(time + after, shut);
-                let crossed = match g.watch {
-                    Watch::Road(Rule::Signal) => halt && d < 25. && !free(g) && patient(g),
-                    // 앞 교차로에 꼬리가 남은 차는 달려오는 차를 기다리느라 그 안에 서지 않는다.
-                    Watch::Road(Rule::Yield) => !free(g) && patient(g) || !held && now[g.place].coming[0],
-                    _ => false,
-                };
-                crossed || light == Aspect::Red || light == Aspect::Amber && halt && !held
-            };
-            // 두 신호의 축이 다르면 함께 초록인 때가 없다. 그때는 첫 신호만 본다.
-            let signal = |g: &Gate| g.watch == Watch::Road(Rule::Signal);
-            let apart = |g: &Gate| signal(g) && signal(next) && g.axis() != next.axis();
-            let beyond = halt && gates[gate + 1..][..chain].iter().any(|g| {
-                // 다음 정지선에 닿을 때의 신호로 정한다. 초록의 끝에 들어가면 첫 교차로 안에 서게 된다.
-                let far = js::max(0., g.stop - front);
-                let after = js::max(far / speed, (js::sqrt(driver.v * driver.v + 3. * far) - driver.v) / 1.5);
-                !apart(g) && (shuts(g, d, 0.) || shuts(g, d, after))
-            });
-            if blocked || beyond || shuts(next, d, 0.) {
+            let car = Nose { front, v: driver.v, half: driver.half, stuck: driver.stuck, held, halt };
+            if sight.closed(&gates[gate..], &car, ahead, rest) {
                 limit = js::max(0., d);
             }
             if next.watch == Watch::Road(Rule::Major) && limit == f64::INFINITY && d < speed * 4.5 + 8. {
@@ -468,6 +517,7 @@ fn advance(path: &mut Path, time: f64, dt: f64, shut: &[bool], now: &[Busy], the
         rest = js::min(rest - GAP, front + limit) - 2. * driver.half;
         ahead = Some((driver.s, driver.v, driver.half));
     }
+    path.rest = rest;
     while drivers.front().is_some_and(|d| d.s >= path.end) {
         drivers.pop_front();
     }
@@ -661,6 +711,30 @@ mod tests {
         }
         // 비지 않되 다른 차로보다 드물다.
         assert!(buses > 600 && buses * 6 < others, "{buses} {others}");
+    }
+
+    /// 교차로 안에서 시작하는 길의 새 차는, 앞차가 바로 뒤의 횡단보도에 선 동안 교차로에 들어오지 않는다.
+    #[test]
+    fn nobody_sets_out_into_a_junction_without_room_behind_it() {
+        for salt in 0..7 {
+            let span = RoadSpan { x: 0., z: 0., dx: 1., dz: 0., length: 260., a: 0., b: 0., width: 3.5, forward: 1., back: 0., freeway: false, salt: f64::from(salt), offset: 0., entry: 0., exit: 0. };
+            let mut road = lanes(&span);
+            // 두 신호의 축이 달라, 교차로를 나온 차는 늘 횡단보도에서 기다린다.
+            road[0].gates = vec![
+                LaneGate { stop: -6., clear: 20., rule: Rule::Signal, axis: 1, junction: Some(1), site: None },
+                LaneGate { stop: 28., clear: 35., rule: Rule::Signal, axis: 0, junction: None, site: None },
+            ];
+            let road: Vec<Lane> = road.into_iter().map(Arc::new).collect();
+            let mut flow = RoadFlow::default();
+            let (mut still, mut longest, mut through) = (0, 0, 0);
+            for step in 0..4 * CYCLE as usize * 10 {
+                flow.update(&road, 100. + step as f64 * 0.1, step == 0, &[]);
+                still = if flow.inside().any(|(_, _, v, _)| v < 0.05) { still + 1 } else { 0 };
+                longest = longest.max(still);
+                through += usize::from(flow.vehicles().any(|v| v.t * 260. > 60.));
+            }
+            assert!(longest < 20 && through > 60, "{salt} {longest} {through}");
+        }
     }
 
     #[test]

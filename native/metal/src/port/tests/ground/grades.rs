@@ -2,7 +2,8 @@
 //! 오르막이 19%를 넘지 않고, 땅 밑으로 들어가지 않아야 한다.
 //! 영등포 남쪽의 한 칸(2호선)은 가운데가 땅보다 조금 낮다.
 use super::{land, lines};
-use seoul_port::scene::land::Surface;
+use seoul_port::scene::land::{Land, Surface};
+use seoul_port::scene::road_network::RoadKind;
 use std::collections::HashMap;
 
 #[test]
@@ -56,6 +57,67 @@ fn roads_near_the_line_join_without_steps_and_stay_on_the_land() {
         }
     }
     assert!(failed.is_empty(), "{failed:?}");
+}
+
+/// 신도림과 구로 사이 공원로 네거리의 길이 언덕에 걸려 다리처럼 뜨거나 묻히지 않는다. 가운데 줄만 보면 풀밭이 길을 덮은 것을
+/// 놓치므로 차도의 너비 전체를 본다. 풀이 덮은 까닭은 같은 자리를 지나는 두 길의 높이가 2 m 어긋난 것이었다.
+#[test]
+fn the_crossing_on_gongwon_ro_lies_on_the_ground() {
+    /// 네거리의 가운데와, 거기서 만나는 길의 줄기.
+    const CROSSING: [f64; 2] = [-8060., 6723.];
+    const SALTS: [f64; 4] = [2052., 4923., 625., GONGWON];
+    /// 남쪽에서 1호선의 둑을 지나 네거리로 올라오는 길.
+    const GONGWON: f64 = 900079.;
+    for key in lines(&["K1", "K1S", "K1D", "K1G"]) {
+        let (_, land) = land(&key, 1.);
+        let level = land.road_base(CROSSING[0], CROSSING[1]);
+        assert!((12. ..18.).contains(&level), "{key}: 네거리의 땅 {level:.1} m");
+        let far = |x: f64, z: f64| (x - CROSSING[0]).hypot(z - CROSSING[1]);
+        let mut seen = 0;
+        let mut rows = vec![];
+        for id in (-34..=-31).flat_map(|i| (25..=28).map(move |j| (i, j))).flat_map(|cell| land.roads.corrected(cell)) {
+            let r = &land.roads[id];
+            let near = far(r.x, r.z).min(far(r.u, r.v));
+            if !SALTS.contains(&r.salt) || r.length() < 1. || near > 75. {
+                continue;
+            }
+            // 네거리에 닿는 공원로의 토막은 모두 땅 위의 길이다. 굴로 남으면 둘레 길의 풀 비탈이 그 차도를 비키지 않는다.
+            if matches!(r.kind, RoadKind::Under { .. }) {
+                assert!(near > 40., "{key}: 네거리에서 {near:.0} m 앞까지 굴");
+                continue;
+            }
+            seen += 1;
+            let g = land.grade.profile(id);
+            let over = (g.a + g.b) / 2. - land.road_base((r.x + r.u) / 2., (r.z + r.v) / 2.);
+            println!("{key} ({:.0}, {:.0})-({:.0}, {:.0}) 땅에서 {over:.2} m", r.x, r.z, r.u, r.v);
+            assert!((-1. ..1.5).contains(&over), "{key} ({:.0}, {:.0}) 땅에서 {over:.2} m", r.x, r.z);
+            rows.push(id);
+        }
+        assert!(seen >= 8, "{key}: {seen}");
+        assert!(rows.iter().any(|id| land.roads[*id].salt == GONGWON), "{key}: 공원로가 네거리에 닿지 않음");
+        for &id in &rows {
+            let (r, g) = (&land.roads[id], land.grade.profile(id));
+            let (l, half) = (r.length(), r.width / 2. - 0.2);
+            let (dx, dz) = ((r.u - r.x) / l, (r.v - r.z) / l);
+            for (i, k) in (0..=20).flat_map(|i| [-1., -0.5, 0., 0.5, 1.].map(|k| (i, k))) {
+                let (t, q) = (l * f64::from(i) / 20., k * half);
+                let (x, z, y) = (r.x + dx * t - dz * q, r.z + dz * t + dx * q, g.a + (g.b - g.a) * t / l);
+                let over = y - land.ground(x, z);
+                assert!(over > 0., "{key}: 줄기 {} ({x:.1}, {z:.1})에서 차도가 땅에 {:.2} m 덮임", r.salt, -over);
+                // 같은 자리를 지나는 다른 줄기의 차도와 높이가 이어진다.
+                for &other in rows.iter().filter(|o| land.roads[**o].salt != r.salt) {
+                    let (o, h) = (&land.roads[other], land.grade.profile(other));
+                    let n = o.length();
+                    let (ex, ez) = ((o.u - o.x) / n, (o.v - o.z) / n);
+                    let (s, w) = ((x - o.x) * ex + (z - o.z) * ez, (z - o.z) * ex - (x - o.x) * ez);
+                    if (0. ..=n).contains(&s) && w.abs() < o.width / 2. {
+                        let step = (y - h.a - (h.b - h.a) * s / n).abs();
+                        assert!(step < 0.3, "{key}: 줄기 {}와 {}의 차도가 ({x:.1}, {z:.1})에서 {step:.2} m 어긋남", r.salt, o.salt);
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// 굴 위의 마두역 앞에서 강석로로 나오는 골목이 땅에 덮이지 않고, 어귀가 큰길 밑으로 꺼지지 않는다.
