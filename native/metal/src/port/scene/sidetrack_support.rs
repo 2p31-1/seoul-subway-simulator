@@ -4,7 +4,7 @@ use super::clearance::Adjacent;
 use super::geometry::Batch;
 use super::geumjeong::gyeongbu_rail;
 use super::guro_junction::{depot_rail, run_level};
-use super::guro_yard::guro_station;
+use super::guro_yard::{guro_player, guro_station};
 use super::land::{Surface, Yards};
 use super::other_lines::partners;
 use super::pits::platforms;
@@ -336,7 +336,28 @@ fn low_mains(c: &Course, x: f64, z: f64) -> Option<f64> {
         let p = c.frame(start + t * c.dir);
         t += ((x - p.x) * p.dx + (z - p.z) * p.dz) * c.dir;
     }
-    if t > 0. && t < LAST { run_level(9., t) } else { None }
+    if t > 0. && t < LAST { run_level(9., t).map(|rail| by_the_leg(c, [x, z], start, t, rail)) } else { None }
+}
+/// 완행 상행은 하행보다 먼저 땅으로 내려와 1148 m부터 20.5 m다. 거기서 상행의 바깥에 붙는 구로삼각선과 그 유치선(OSM 890924390,
+/// 311747053)도 상행과 같은 높이다(guro_junction.rs). 유치선이 경부 본선의 높이를 받으면 1.4 m 낮아져 삼각선의 자갈에 묻힌다.
+/// `t`는 역에서 잰 거리, `low`는 거기서 경부 본선의 레일이다. 더 바깥의 구내는 낮은 채로 둔다. 네 폭은 추정이다.
+fn by_the_leg(c: &Course, [x, z]: [f64; 2], start: f64, t: f64, low: f64) -> f64 {
+    /// 상행이 다 내려온 높이.
+    const LANDED: f64 = 20.5;
+    let Some(up) = run_level(0., t).filter(|up| t > 865. && *up < LANDED + 0.01) else { return low };
+    // 하행의 선형에서만 옆 선로가 상행이다. 땅은 상행 열차에서도 하행의 장면으로 짓는다.
+    if !matches!(guro_player(c), 2. | 8.) {
+        return low;
+    }
+    let d = start + t * c.dir;
+    let (p, q) = (c.frame(d), c.place(d, gap_at(c, d) * c.layout_sign(d), 0.));
+    let gap = js::hypot(&[q.x - p.x, q.z - p.z]);
+    if gap < 1. {
+        return low;
+    }
+    // 상행에서 바깥으로 잰 거리. 안쪽은 음수이고 경부 본선이 거기 있다.
+    let aside = ((x - p.x) * (q.x - p.x) + (z - p.z) * (q.z - p.z)) / gap - gap;
+    mix(low, up, smoothstep(-5., -1., aside) * (1. - smoothstep(12., 20., aside)))
 }
 /// 이 점에서 갈라지는 두 측선의 높이를 크로싱까지 맞추는가. 다른 노선에서는 5 cm 넘게 바뀌는 자리가 있어 1호선에만 듣는다.
 /// 1호선에서는 자리를 가리지 않는다.

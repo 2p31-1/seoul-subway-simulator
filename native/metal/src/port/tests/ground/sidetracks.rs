@@ -535,6 +535,42 @@ fn the_depot_leads_at_guro_meet_the_mapped_tracks() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 구로삼각선이 상행에 붙기 전에 갈라지는 유치선(OSM 311747053)은 땅이 놓고 삼각선은 모형이 놓는다. 두 레일은 갈라지는 마디와 그다음
+/// 마디에서 한 높이다. 유치선이 경부 본선의 높이를 따르던 때에는 1.4 m쯤 낮아 삼각선의 자갈에 묻혔다.
+#[test]
+fn the_stabling_road_at_guro_leaves_the_leg_on_its_level() {
+    /// 두 레일의 높이 차. 갈래의 턱과 같은 한도다.
+    const MOST: f64 = 0.02;
+    /// 유치선의 마디.
+    const NODES: [[f64; 2]; 2] = [[-8699., 8150.2], [-8699.1, 8181.1]];
+    /// 삼각선의 이어지는 토막(guro_junction.rs의 `LEG_ID`에 100을 더한 번호).
+    const LEG: f64 = 112.;
+    let mut failed = vec![];
+    for key in ["K1S", "K1D", "K1G"] {
+        for dir in [1., -1.] {
+            let (c, land) = land(key, dir);
+            let plan = guro_junction_layout(&c, &guro_bounds(&c).unwrap());
+            let leg = &plan.beyond.iter().find(|r| r.id == LEG).unwrap().nodes;
+            for [x, z] in NODES {
+                let far = |p: &seoul_port::geom::Vector3| (p.x - x).hypot(p.z - z);
+                let near = leg.iter().map(|n| n.p).min_by(|p, q| far(p).total_cmp(&far(q))).unwrap();
+                let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+                let cells = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
+                let ends = cells.flat_map(|cell| land.background_tracks(cell)).flat_map(|t| [(t.x, t.z, t.y), (t.u, t.v, t.h)]);
+                let rails: Vec<f64> = ends.filter(|(u, v, _)| (u - x).hypot(v - z) < 0.05).map(|(.., y)| y + RAIL_TOP).collect();
+                assert!(!rails.is_empty(), "{key} {dir:+} [{x}, {z}]: 유치선이 없다");
+                for rail in rails {
+                    println!("{key} {dir:+} [{x}, {z}]: 삼각선 {:.2} m, 유치선 {rail:.2} m", near.y);
+                    if (rail - near.y).abs() > MOST {
+                        failed.push(format!("{key} {dir:+} [{x}, {z}]: 삼각선 {:.2} m, 유치선 {rail:.2} m", near.y));
+                    }
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
 #[test]
 fn side_tracks_lie_on_the_ground_and_join() {
     let kit: Arc<Surfaces> = Surfaces::open();
