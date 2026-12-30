@@ -466,6 +466,76 @@ pub(super) mod tests {
         // 꾸민 차도의 가장자리에 몇 cm로 걸린 자리는 두 방향의 표본 차이로 갈릴 수 있다.
         assert!(wrong.len() * 50 <= seen, "{} of {seen}: {wrong:?}", wrong.len());
     }
+    /// 순환선의 거리는 열차를 탄 역에서 시작하므로 그 역이 다리의 한가운데를 자를 수 있다. 어느 역에서 어느 쪽으로
+    /// 타든 역의 교각은 실제 차도 사이의 한 자리에 선다. 시청은 굴 안이라, 거기서 탄 하행이 잣대다.
+    #[test]
+    fn a_station_keeps_its_piers_wherever_the_train_was_boarded() {
+        use crate::scene::rail_ground::{pier_sites, rail_decks};
+        use crate::scene::seoul_land::{LandData, rail_pier_clear};
+        use crate::scene::way::gap_at;
+        if WEB_LOOK {
+            return;
+        }
+        const NEAR: f64 = 130.;
+        let maps = LandData::load().unwrap();
+        let stops: Vec<String> = DATA.route("K2").stops.iter().map(|s| s.code.to_string()).collect();
+        let ride = |start: usize, dir: f64| {
+            let (plan, tracks) = departure(&DATA, "K2", start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            assert!(dir > 0. || c.track.lane.is_some(), "상행이 하행의 선형을 달리지 않는다");
+            c
+        };
+        // 이 선형에서 보는 역 `code`의 가운데와 교각들.
+        let feet = |code: &str, c: Arc<Course>| {
+            let streets = maps.clone();
+            let clear = move |x: f64, z: f64, r: f64| rail_pier_clear(&streets.streets, &streets.yards, x, z, r, false);
+            set_verge_land(&c, VergeLand { rail_pier_clear: Some(Box::new(clear)), ..flat(0., 9.) });
+            let at = c.stations.iter().find(|s| &*s.stop.code == code).unwrap().d;
+            let centre = |d: f64| gap_at(&c, d) / 2.;
+            let place = |d: f64, x: f64| {
+                let p = c.place(d, (centre(d) + x) * c.layout_sign(d), 0.);
+                [p.x, p.z]
+            };
+            let mut out = vec![];
+            for i in -9..9 {
+                let (a, z) = (at + 20. * f64::from(i), at + 20. * f64::from(i + 1));
+                let Some(deck) = rail_decks(&c).iter().find(|p| (p.a..p.z).contains(&((a + z) / 2.))).copied() else { continue };
+                let sites = pier_sites(&c, Some(deck), [a, z], &centre);
+                for site in sites.iter().filter(|s| s.d >= a && s.d < z && s.d >= deck.a + 2. && s.d < deck.z - 2.) {
+                    out.extend(site.posts.iter().map(|x| place(site.d, *x)));
+                }
+            }
+            (place(at, 0.), out)
+        };
+        let far = |p: &[f64; 2], q: &[f64; 2]| js::hypot(&[p[0] - q[0], p[1] - q[1]]);
+        for code in ["209", "210", "212", "213"] {
+            let at = stops.iter().position(|s| s == code).unwrap();
+            let (middle, base) = feet(code, ride(0, 1.));
+            let count = base.iter().filter(|p| far(p, &middle) < NEAR).count();
+            assert!(count >= 5, "{code}: {count}");
+            // 시청에서 탄 상행, 앞 역과 뒤 역에서 이 역으로 오는 열차, 이 역에서 탄 열차.
+            for (start, dir) in [(0, -1.), (at - 1, 1.), (at + 1, -1.), (at, 1.), (at, -1.)] {
+                let c = ride(start, dir);
+                let (_, other) = feet(code, c.clone());
+                let lone = |a: &[[f64; 2]], b: &[[f64; 2]], reach: f64| -> Vec<[f64; 2]> {
+                    let near = |p: &[f64; 2]| far(p, &middle) < NEAR;
+                    a.iter().filter(|p| near(p) && !b.iter().any(|q| far(p, q) < reach)).copied().collect()
+                };
+                let apart = |b: &[[f64; 2]], reach: f64| [lone(&other, b, reach), lone(b, &other, reach)].concat();
+                // 상행과 그 상행이 달리는 하행의 선형은 표본까지 같다.
+                if dir < 0. {
+                    let (_, down) = feet(code, c.map());
+                    let wrong = apart(&down, 0.3);
+                    assert!(wrong.is_empty(), "{code} {}에서 탄 상행: {wrong:.1?}", stops[start]);
+                }
+                // 탄 역이 다르면 표본이 몇 cm 달라, 차도나 계단에 그만큼으로 걸린 교각은 다음 자리(옆 1 m, 앞뒤 3 m)에 설
+                // 수 있다. 네 역에서 셈한 그런 자리는 많아야 셋이다.
+                let (wrong, lost) = (apart(&base, 0.3), apart(&base, 3.5));
+                println!("{code} {}에서 {dir:+}: 기둥 {count}, 어긋난 것 {wrong:.1?}", stops[start]);
+                assert!(wrong.len() * 2 <= count && lost.is_empty(), "{code} {} {dir}: {wrong:.1?} {lost:.1?}", stops[start]);
+            }
+        }
+    }
     /// 의정부 경전철, 자기부상, 공항철도와 옆 노선의 고가도 그렇다. 그린 기둥을 그대로 견준다.
     #[test]
     fn piers_of_the_other_viaducts_stand_at_one_place_too() {

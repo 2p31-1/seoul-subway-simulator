@@ -19,7 +19,7 @@ use super::open_bank::{grass_edge, grass_edge_at};
 use super::seoul_facades::tree;
 pub use super::turnout::Axis;
 use super::turnout::platform_access;
-use super::verge::{FOLIAGE, grass_clump, verge, verge_land};
+use super::verge::{FOLIAGE, VergeLand, grass_clump, verge, verge_land};
 use super::way::outer_axis;
 use crate::course::{Course, Platform};
 use crate::js;
@@ -361,6 +361,11 @@ fn decks_of(c: &Course) -> Vec<Deck> {
     let mut result = vec![];
     let plain = |a: f64, z: f64| Deck { a, z, span: None };
     let key = c.line.code.as_str();
+    // 순환선의 상행은 하행의 다리를 거꾸로 본다. 따로 재면 두 끝이 몇 cm 달라 교각의 간격도 달라진다.
+    if let Some(lane) = c.track.lane.as_ref().filter(|_| key == "K2") {
+        let decks = rail_decks(&lane.course);
+        return decks.iter().rev().map(|p| Deck { a: lane.reference(p.z), z: lane.reference(p.a), span: p.span }).collect();
+    }
     if key == "Kc" || key == "Kf" {
         for (code, west, east, step) in APPROACHES {
             let Some(st) = c.stations.iter().find(|s| s.stop.code == code) else { continue };
@@ -404,7 +409,10 @@ fn decks_of(c: &Course) -> Vec<Deck> {
             }
             // The chosen departure can split a Line 2 bridge across the loop seam.
             else if key == "K2" && b - a > c.length / 2. {
-                result.extend([plain(0., a + 2.), plain(b - 2., c.length)]);
+                // 이음매는 열차를 탄 역이다. 거기서 자르면 교각의 간격과 자리가 탄 역마다 달라지고, 그 역의 뒤쪽
+                // 절반에는 상판이 없다. 양쪽에 다리를 통째로 적는다.
+                let [from, to] = if WEB_LOOK { [0., c.length] } else { [b - 2. - c.length, a + 2. + c.length] };
+                result.extend([plain(from, a + 2.), plain(b - 2., to)]);
             } else {
                 result.push(plain(a - 2., b + 2.));
             }
@@ -1091,6 +1099,17 @@ pub fn grid_turn(c: &Course) -> f64 {
 /// The nominal post is `[0]` by default.
 pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Option<PierSite> {
     let land = verge_land(c);
+    // 순환선의 상행은 하행의 선형에서 찾아 뒤집는다. 차도의 가장자리에 몇 cm로 걸린 자리도 갈리지 않는다.
+    if let Some(lane) = c.track.lane.as_ref().filter(|_| c.line.code == "K2") {
+        let down = &*lane.course;
+        let turned = |posts: &[f64]| -> Vec<f64> { posts.iter().rev().map(|x| -x).collect() };
+        let middle = |at: f64| gap_at(down, at) - centre(lane.reference(at));
+        let site = pier_site(down, land, lane.reference(d), &middle, &turned(nominal))?;
+        return Some(PierSite { d: lane.reference(site.d), posts: turned(&site.posts) });
+    }
+    pier_site(c, land, d, centre, nominal)
+}
+fn pier_site(c: &Course, land: Option<Arc<VergeLand>>, d: f64, centre: Axis, nominal: &[f64]) -> Option<PierSite> {
     let Some(pier_clear) = land.as_ref().and_then(|l| l.rail_pier_clear.as_ref()) else {
         return Some(PierSite { d, posts: nominal.to_vec() });
     };
@@ -1188,6 +1207,24 @@ pub fn rail_crosshead(b: &Batch, d: f64, x: f64, top: f64, w: f64, mut h: f64, m
     top - h
 }
 
+/// `a`에서 `z`까지와 그 앞뒤에서 고가를 받치는 자리들. 간격은 다리의 시작에서 센다.
+pub fn pier_sites(c: &Course, deck: Option<Deck>, [a, z]: [f64; 2], centre: Axis) -> Vec<PierSite> {
+    let length = deck.map_or(0., |p| p.z - p.a);
+    let pitch = if js::truthy(length) { length / js::max(1., js::round(length / 27.)) } else { 27. };
+    let origin = deck.map_or_else(|| grid_start(c, pitch), |p| p.a + pitch / 2.);
+    let mut sites = vec![];
+    let mut i = ((a - 12. - origin) / pitch).ceil();
+    while origin + i * pitch < z + 12. {
+        let at = origin + i * pitch;
+        i += 1.;
+        if deck.is_some_and(|p| at < p.a || at >= p.z) {
+            continue;
+        }
+        sites.extend(rail_pier_site(c, at, centre, &[0.]));
+    }
+    sites
+}
+
 pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: bool, platform: Option<&Platform>) {
     let c = &*b.course;
     let centre = |d: f64| (left(d) + right(d)) * 0.5;
@@ -1263,7 +1300,8 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         if if d == a { deck.map(|p| p.a) != Some(d) } else { deck.map(|p| p.z) != Some(d) } {
             continue;
         }
-        if d <= 0. || d >= c.length {
+        // 순환선의 두 끝은 선로의 끝이 아니다.
+        if (d <= 0. || d >= c.length) && (WEB_LOOK || !c.closed_circuit()) {
             continue;
         }
         // South of Gangmae the ramp stands between upright walls. Wings for a bank would shut the roads beneath.
@@ -1275,22 +1313,11 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
     if js::truthy(length) && length < 18. {
         return;
     }
-    let pitch = if js::truthy(length) { length / js::max(1., js::round(length / 27.)) } else { 27. };
-    let origin = deck.map_or_else(|| grid_start(c, pitch), |p| p.a + pitch / 2.);
     // Between the platforms of Seongsu and its junction the search for a free place led out from
     // under the deck to the foot of the houses, and elsewhere for the trains back.
     let bay = if crate::material::WEB_LOOK || platform.is_some() { None } else { west_bay(c) };
-    let mut sites = vec![];
-    let mut i = ((a - 12. - origin) / pitch).ceil();
-    while origin + i * pitch < z + 12. {
-        let at = origin + i * pitch;
-        i += 1.;
-        if deck.is_some_and(|p| at < p.a || at >= p.z) {
-            continue;
-        }
-        let site = rail_pier_site(c, at, &centre, &[0.]);
-        sites.extend(site.filter(|site| !bay.as_ref().is_some_and(|bay| bay.span[0] <= site.d && site.d <= bay.span[1])));
-    }
+    let mut sites = pier_sites(c, deck, [a, z], &centre);
+    sites.retain(|site| !bay.as_ref().is_some_and(|bay| bay.span[0] <= site.d && site.d <= bay.span[1]));
     sites.extend(bay.map(|WestBay { row, roads, .. }| PierSite { d: row, posts: roads.map(|x| x - centre(row)).to_vec() }));
     for PierSite { d, posts } in sites {
         if d < a || d >= z || deck.is_some_and(|p| d < p.a + 2. || d >= p.z - 2.) || under_truss(c, d) || crate::seoul::map::lead_below(c, d) {
