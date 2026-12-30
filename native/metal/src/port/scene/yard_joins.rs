@@ -1085,7 +1085,8 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
             for ([from, to], deck) in runs.flat_map(|([u, v], deck)| bores.parts(u, v, &sides).into_iter().map(move |(u, v)| ([u, v], deck))) {
                 // 굴 위에서는 옆면이 지붕에서 멈춘다.
                 let foot = bores.raised((from, to), &sides, [-0.53, 3.32], &foot);
-                let level = |d: f64, x: f64, y: f64| if y == -3.32 { foot(d, x, y) } else { y + drop(d, x) };
+                // 이음이 본선보다 낮으면 윗변도 내려가 있다. 밑이 그 위로 올라가면 옆면이 뒤집힌다.
+                let level = |d: f64, x: f64, y: f64| if y == -3.32 { js::min(foot(d, x, y), -0.53 + drop(d, x)) } else { y + drop(d, x) };
                 // 다리 위에서는 밑의 길을 막지 않게 바닥판만 놓는다. 두께는 추정이다.
                 let low = if deck { -1.1 } else { -3.32 };
                 b.sweep_with(
