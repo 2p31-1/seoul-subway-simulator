@@ -2182,7 +2182,8 @@ impl SeoulLand {
         let (row, wide) = if code.starts_with("K1") { wide_row(c, beside_island(c, row)).ok_or("1호선의 넓은 구내")? } else { (row, false) };
         // 남영 북쪽과 두정 남쪽에서 끝나는 경부 본선을 이어받는 칸과, 용산 북쪽의 구내 모형에 드나드는 칸.
         let next = if code.starts_with("K1") { from_north_end(c, row).or_else(|| after_passing(c, row)).or_else(|| yongsan_west_lead(c, row)) } else { None };
-        let row = next.unwrap_or(row);
+        // 끝역 너머에서 본선이 넘어가는 자리에 걸친 칸은 거기서 시작한다.
+        let row = next.or_else(|| crate::seoul::map::terminal_yards::cut(c, row)).unwrap_or(row);
         let [x, z, u, v] = row;
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
         let length = js::hypot(&[dx, dz]);

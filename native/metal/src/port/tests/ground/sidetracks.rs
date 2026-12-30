@@ -2861,14 +2861,14 @@ fn the_mains_run_on_north_of_uijeongbu_for_seodongtan() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
-/// 장암, 서동탄, 연천, 지평의 정차점 너머에서 본선은 넘겨주는 자리까지 레일과 침목이 있고, 거기서 지도의 선로가 턱 없이 이어받아
+/// 장암, 서동탄, 연천, 신창, 오이도, 지평의 정차점 너머에서 본선은 넘겨주는 자리까지 레일과 침목이 있고, 거기서 지도의 선로가 턱 없이 이어받아
 /// 100 m를 더 간다. 본선이 있는 동안 그 자리에 배경 선로가 없고, 넘겨준 뒤에는 본선의 레일이 없다. 전에는 본선이 498 m까지 곧게
 /// 이어져, 180 m쯤부터 나타나는 지도의 선로와 두 벌이었다.
 #[test]
 fn the_mains_run_on_into_the_map_past_the_terminals() {
     use seoul_port::material::WEB_LOOK;
     use seoul_port::scene::way::track_section;
-    use seoul_port::seoul::map::terminal_yards::{end, handover};
+    use seoul_port::seoul::map::terminal_yards::{end_past, handover_at};
     const SECTION: f64 = 60.;
     /// 이어진 자리에서 옆과 위로 벗어나도 되는 거리.
     const STEP: f64 = 0.3;
@@ -2881,12 +2881,13 @@ fn the_mains_run_on_into_the_map_past_the_terminals() {
     }
     let kit = Surfaces::open();
     let mut failed = vec![];
-    for (key, code) in [("K7", "709"), ("K1D", "P157-1"), ("K1", "100-3"), ("K1S", "100-3"), ("Kc", "K138")] {
+    let list = [("K7", "709"), ("K1D", "P157-1"), ("K1", "100-3"), ("K1S", "100-3"), ("K1S", "P177"), ("K4", "456"), ("Kc", "K138")];
+    for (key, code) in list {
         for dir in [1., -1.] {
             let (c, land) = land(key, dir);
-            let tag = format!("{key} {dir:+}");
+            let tag = format!("{key} {code} {dir:+}");
             let st = c.stations.iter().find(|s| s.stop.code == code).unwrap();
-            let [face, out] = end(&c).unwrap();
+            let [face, out] = end_past(&c, st).unwrap();
             let long = (face - st.d) * out;
             // 본선의 레일과 침목: 승강장 끝부터 넘겨주는 자리의 1 m 앞까지 있고, 1 m 뒤부터는 없다.
             for run in (0..).map(|i| 110. + f64::from(i) * 6.).take_while(|t| *t < long - 1.).chain([long - 1.]) {
@@ -2924,7 +2925,7 @@ fn the_mains_run_on_into_the_map_past_the_terminals() {
                 }
             }
             // 두 본선의 끝마다 배경 선로가 이어받아 끊기지 않고 나간다.
-            for (k, [x, rail, z]) in handover(&c).unwrap().into_iter().enumerate() {
+            for (k, [x, rail, z]) in handover_at(&c, face).into_iter().enumerate() {
                 let ends = rows.iter().flat_map(|s| [([s.x, s.z, s.y], [s.u, s.v]), ([s.u, s.v, s.h], [s.x, s.z])]);
                 let away = |[u, v]: [f64; 2]| ((u - p.x) * p.dx + (v - p.z) * p.dz) * out;
                 let first = ends.filter(|(_, to)| away(*to) > 2.).min_by(|a, b| (a.0[0] - x).hypot(a.0[1] - z).total_cmp(&(b.0[0] - x).hypot(b.0[1] - z)));
@@ -2947,6 +2948,54 @@ fn the_mains_run_on_into_the_map_past_the_terminals() {
                     at = to;
                 }
             }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// 신창 너머의 두 대피선은 승강장에서 본선에 붙는 자리까지 레일이 끊기지 않고, 본선을 지도에 넘기기 전에 다 붙는다. 넘긴 뒤까지
+/// 이어지면 거기서 끊긴다. 본선과 레일이 엇갈리는 목은 궤간의 시험(gauge.rs)이 잰다.
+#[test]
+fn the_loops_of_sinchang_join_the_mains_before_they_are_handed_over() {
+    use seoul_port::material::WEB_LOOK;
+    use seoul_port::scene::way::{far_siding_at, siding_at, track_section};
+    use seoul_port::seoul::map::terminal_yards::end_past;
+    const SECTION: f64 = 60.;
+    /// 이보다 가까우면 두 선로의 레일이 엇갈린다.
+    const PARTED: f64 = 2.;
+    /// 다 붙은 것으로 보는 사이.
+    const JOINED: f64 = 0.01;
+    if WEB_LOOK {
+        return;
+    }
+    let kit = Surfaces::open();
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, _land) = land("K1S", dir);
+        let st = c.stations.iter().find(|s| s.stop.code == "P177").unwrap();
+        let [face, out] = end_past(&c, st).unwrap();
+        let half = (c.line.train.gauge + 0.067) / 2.;
+        let mut seen = [0; 2];
+        for run in (0..).map(|i| 110. + f64::from(i) * 6.).take_while(|t| *t < (face - st.d) * out) {
+            let d = st.d + out * run;
+            let a = (d / SECTION).floor() * SECTION;
+            let heads = Built::of(&track_section(&c, &kit, a, a + SECTION).model, |m| m == Mat::CHROME).at(&c, d);
+            for (k, (road, main)) in [(siding_at(&c, d), 0.), (far_siding_at(&c, d), gap_at(&c, d))].into_iter().enumerate() {
+                if (road - main).abs() < PARTED {
+                    continue;
+                }
+                seen[k] += 1;
+                let on = |x: f64| heads.iter().any(|[a, b]| a[0] - 0.05 < x && b[0] + 0.05 > x);
+                if !(on(road - half) && on(road + half)) {
+                    failed.push(format!("{dir:+} {run:.0} m: 옆 {road:.1} m에 대피선의 레일이 없다"));
+                }
+            }
+        }
+        let left = [siding_at(&c, face), far_siding_at(&c, face) - gap_at(&c, face)];
+        println!("{dir:+}: 대피선을 잰 곳 {seen:?}, 넘기는 자리에 남은 사이 {left:.3?}");
+        // 표의 대피선은 410 m까지 본선에서 3 m 넘게 떨어져 있다.
+        if seen.iter().any(|n| *n < 45) || left.iter().any(|x| x.abs() > JOINED) {
+            failed.push(format!("{dir:+}: 잰 곳 {seen:?}, 남은 사이 {left:?}"));
         }
     }
     assert!(failed.is_empty(), "{failed:#?}");

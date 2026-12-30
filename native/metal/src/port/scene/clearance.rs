@@ -78,7 +78,7 @@ pub fn past_ends(c: &Course, usual: f64) -> [f64; 2] {
 /// 한 선형의 `from`~`to`를 지나는 선로들.
 fn run(c: &Course, [from, to]: [f64; 2], top: f64, push: &mut dyn FnMut(Sample)) {
     let mut d = -ROOM;
-    if c.line.code == "Kh" || terminal_yards::end(c).is_some_and(|[face, _]| face < from) {
+    if c.line.code == "Kh" || terminal_yards::ends(c).any(|[face, _]| face < from) {
         d -= 3. * js::ceil(js::max(0., d - from) / 3.);
     }
     while d < to {

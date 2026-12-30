@@ -3071,7 +3071,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
         }
     }
     // 광교 너머에서는 배경의 구내 선로가 두 본선을 이어받는다.
-    if let Some([face, out]) = crate::seoul::map::terminal_yards::end(c) {
+    for [face, out] in crate::seoul::map::terminal_yards::ends(c) {
         if out > 0. {
             z = js::min(z, face);
         } else {
