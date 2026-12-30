@@ -168,9 +168,10 @@ fn roads(c: &Course, code: &str) -> &'static [Road] {
         "K110" if c.line.code == "Kc" => &[(false, &[[-315., 0.], [-262., 3.2], [-150., 3.5], [165., 3.5], [210., 3.3], [258., 0.]])],
         // Chuncheon: the roads of platforms 5 and 3 (OSM 478408638, 942194598 and 203125338). The
         // first really comes from the up main and crosses the down road at a slip; that crossing is left out.
+        // 3번 선로는 배경의 칸이 본선의 여유에 걸려 숨는 데(OSM의 마디, 173 m)까지 잇는다.
         "P140" if c.line.shared => &[
             (false, &[[-272., 0.], [-150., CHUNCHEON_ROADS[0]], [160., CHUNCHEON_ROADS[0]]]),
-            (false, &[[-314., 4.2], [-270., CHUNCHEON_ROADS[1]], [100., CHUNCHEON_ROADS[1]], [160., 5.2]]),
+            (false, &[[-314., 4.2], [-270., CHUNCHEON_ROADS[1]], [100., CHUNCHEON_ROADS[1]], [160., 5.2], [172.9, 5.48]]),
         ],
         "K118" if c.line.shared => &[],
         "K118" => &[(false, &[[-640., -4.6], [110., -4.6], [175., -9.2]])],
