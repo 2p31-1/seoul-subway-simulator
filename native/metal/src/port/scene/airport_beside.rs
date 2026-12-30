@@ -162,9 +162,39 @@ const WELLS: f64 = 15.;
 const LIP: f64 = 0.6;
 /// 비탈의 끝을 땅속에 묻는 깊이.
 const SUNK: f64 = 0.3;
-/// 무늬를 재는 바탕. 좌표가 커서 무늬가 떨리지 않게 한다.
+/// 검암의 `Stretch::origin`.
 const ORIGIN: [f64; 2] = [-26_762., -358.];
 
+/// 나란한 배경 선로들을 한 둑이 받치는 구간. 신도림 서쪽의 1호선(line_one_beside.rs)도 이 둑을 쓴다.
+pub struct Stretch {
+    /// 배경 선로가 따르는 기준 선형.
+    pub course: Arc<Course>,
+    /// `Spot::t`를 재는 역의 거리와, 거기서 잰 구간.
+    pub middle: f64,
+    pub span: [f64; 2],
+    /// 구간이 다 드는 상자: x와 z의 두 끝.
+    pub around: [[f64; 2]; 2],
+    /// 무늬를 재는 바탕. 좌표가 커서 무늬가 떨리지 않게 한다.
+    pub origin: [f64; 2],
+    /// `middle`의 역에서 대합실과 계단이 둑에 걸리는가.
+    pub station: bool,
+    pub on: for<'a> fn(&'a Course, f64, f64) -> Option<Spot<'a>>,
+    /// 기준 선형의 거리에서 노반의 높이.
+    pub bed: fn(&Course, f64) -> f64,
+}
+impl Stretch {
+    /// 둑이 받치는 선로가 들어 있는 칸들.
+    pub fn cells(&self) -> impl Iterator<Item = Cell> + use<> {
+        let [i, j] = self.around.map(|[a, z]| (a / 250.).floor() as i32..=(z / 250.).floor() as i32);
+        i.flat_map(move |i| j.clone().map(move |j| (i, j)))
+    }
+}
+/// 검암 둘레의 공항철도.
+pub fn stretch(c: &Course) -> Option<Stretch> {
+    let course = airport(c)?.clone();
+    let middle = middle(&course)?;
+    Some(Stretch { course, middle, span: SPAN, around: AROUND, origin: ORIGIN, station: true, on: on_line, bed: |o, d| o.frame(d).y - RAIL_TOP })
+}
 struct Section {
     /// 어깨의 자리, 비탈의 너비, 비탈 밑 옹벽의 발치. 왼쪽과 오른쪽.
     edges: [f64; 2],
@@ -173,11 +203,9 @@ struct Section {
     /// 윗면의 높이.
     level: f64,
 }
-/// 공항철도의 선로들을 함께 받치는 둑. 선로마다 옹벽을 세우면 그 사이가 도랑이 된다.
+/// 배경 선로들을 함께 받치는 둑. 선로마다 옹벽을 세우면 그 사이가 도랑이 된다.
 pub struct Bank {
-    course: Arc<Course>,
-    /// 검암역의 가운데.
-    middle: f64,
+    stretch: Stretch,
     first: f64,
     sections: Vec<Option<Section>>,
 }
@@ -186,22 +214,16 @@ fn point(o: &Course, d: f64, x: f64) -> [f64; 2] {
     [p.x, p.z]
 }
 impl Bank {
-    /// 둑이 받치는 선로가 들어 있는 칸들.
-    pub fn cells() -> impl Iterator<Item = Cell> {
-        let [i, j] = AROUND.map(|[a, z]| (a / 250.).floor() as i32..=(z / 250.).floor() as i32);
-        i.flat_map(move |i| j.clone().map(move |j| (i, j)))
-    }
-    /// `tracks`는 그 칸들에 그려지는 배경 선로다. `clear`는 그 자리에 그 높이의 흙이 있어도 되는가다. 비탈은 길과 물 앞에서
+    /// `tracks`는 `Stretch::cells`의 칸들에 그려지는 배경 선로다. `clear`는 그 자리에 그 높이의 흙이 있어도 되는가다. 비탈은 길과 물 앞에서
     /// 멈추고 거기서부터 옹벽이다.
-    pub fn new(c: &Course, tracks: &[SideTrack], ground: &dyn Fn(f64, f64) -> f64, clear: &dyn Fn(f64, f64, f64) -> bool) -> Option<Self> {
-        let course = airport(c)?.clone();
-        let own = middle(&course)?;
-        let ends = SPAN.map(|t| own + t * course.dir);
+    pub fn new(c: &Course, stretch: Stretch, tracks: &[SideTrack], ground: &dyn Fn(f64, f64) -> f64, clear: &dyn Fn(f64, f64, f64) -> bool) -> Option<Self> {
+        let (course, own, on_line) = (stretch.course.clone(), stretch.middle, stretch.on);
+        let ends = stretch.span.map(|t| own + t * course.dir);
         let (first, last) = (js::min(ends[0], ends[1]), js::max(ends[0], ends[1]));
         let spot = |x: f64, z: f64, y: f64| on_line(c, x, z).map(|p| [p.d, p.x, y]);
         let pieces: Vec<[[f64; 3]; 2]> = tracks.iter().filter_map(|t| Some([spot(t.x, t.z, t.y)?, spot(t.u, t.v, t.h)?])).collect();
         let section = |d: f64| {
-            let bed = course.frame(d).y - RAIL_TOP;
+            let bed = (stretch.bed)(&course, d);
             let on = |[a, z]: &[[f64; 3]; 2]| {
                 if d < js::min(a[0], z[0]) || d >= js::max(a[0], z[0]) {
                     return None;
@@ -229,7 +251,7 @@ impl Bank {
                     return 0.;
                 }
                 // 거리의 왼쪽이 남쪽이다.
-                let widest = if side == 0 && js::abs(d - own) <= HALL[0] + STEP { BEHIND } else { WIDEST };
+                let widest = if stretch.station && side == 0 && js::abs(d - own) <= HALL[0] + STEP { BEHIND } else { WIDEST };
                 let mut run = 0.;
                 while run + REACH <= widest {
                     let next = run + REACH;
@@ -263,11 +285,11 @@ impl Bank {
                 js::min(s.level - s.runs[side] / RUN, ground(x, z)) - SUNK
             });
         }
-        Some(Self { course, middle: own, first, sections })
+        Some(Self { stretch, first, sections })
     }
     /// 이 자리의 둑 윗면. 비탈과 둑 밖에는 없다.
     pub fn top(&self, c: &Course, x: f64, z: f64) -> Option<f64> {
-        let p = on_line(c, x, z)?;
+        let p = (self.stretch.on)(c, x, z)?;
         let at = (p.d - self.first) / STEP;
         let i = usize::try_from(at.floor() as i64).ok()?;
         let (s, t) = (self.sections.get(i)?.as_ref()?, self.sections.get(i + 1)?.as_ref()?);
@@ -277,7 +299,8 @@ impl Bank {
     }
     /// 한 칸에 드는 둑. 토막은 가운데가 놓인 칸이 그린다.
     pub fn draw(&self, b: &Batch, cell: Cell) {
-        let o = &*self.course;
+        let Stretch { course, middle, origin, station, .. } = &self.stretch;
+        let o = &**course;
         for (i, pair) in self.sections.windows(2).enumerate() {
             let [Some(s), Some(t)] = pair else { continue };
             let d = self.first + i as f64 * STEP;
@@ -301,7 +324,7 @@ impl Bank {
             let (from, to) = (outline(s, d), outline(t, d + STEP));
             let (stone, tone) = shoulder_stone(&b.kit, 0x988b75);
             let mut strips: Vec<(usize, [Vector3; 4])> = (0..7).map(|k| (k, [from[k], from[k + 1], to[k + 1], to[k]])).collect();
-            if js::abs(d + STEP / 2. - self.middle) < WELLS {
+            if *station && js::abs(d + STEP / 2. - middle) < WELLS {
                 // 계단이 지나는 데서는 윗면을 두 어깨에만 둔다. 그 사이는 역의 바닥판이 덮는다.
                 let (_, [a, b, c, e]) = strips.remove(3);
                 let inward = |p: Vector3, q: Vector3| {
@@ -331,7 +354,7 @@ impl Bank {
                 let along = [d, d, d + STEP, d + STEP].map(|d| d - self.first);
                 let place = |i: usize| {
                     let p = corners[i];
-                    let uv = if wall { [along[i] / tile, p.y / tile] } else { [(p.x - ORIGIN[0]) / tile, (p.z - ORIGIN[1]) / tile] };
+                    let uv = if wall { [along[i] / tile, p.y / tile] } else { [(p.x - origin[0]) / tile, (p.z - origin[1]) / tile] };
                     (p, uv)
                 };
                 let order = if faces(&corners, toward) { [0, 1, 2, 3] } else { [1, 0, 3, 2] };

@@ -164,7 +164,7 @@ fn nodes(points: &[[f64; 2]]) -> Vec<[f64; 2]> {
 /// 굴은 144.6 m로 네거리 밑까지 이어지지만, 1호선의 레일에서 잰 깊이는 1 m 안팎이라 네거리의 길과 같은 땅에 놓인다. 굴로 두면 3%로밖에
 /// 오르지 못해 네거리의 길보다 2 m 낮고, 그 길의 풀 비탈이 차도를 덮었다. 둑 밑의 43 m만 굴로 두고 나머지는 땅 위의 길로 잇는다. 굴의 두
 /// 끝은 선로의 바깥에서 8~9 m 떨어진 자리로 잡은 추정이다. (-8067.1, 6722.1)은 유턴하는 길의 가운데 줄과 만나는 곳을 셈한 것이다.
-/// 2호선의 장면에서는 굴이 네거리 밑 깊은 곳을 지나므로 지도대로 둔다.
+/// 2호선과 신정지선의 장면에서도 1호선의 배경 선로가 같은 높이에 있으므로(line_one_beside.rs) 똑같이 나눈다.
 const GONGWON: (f64, [[f64; 2]; 7], [usize; 2]) = (
     900079.,
     [[-8142., 6619.], [-8119.6, 6649.9], [-8107., 6667.2], [-8094.4, 6684.5], [-8080.8, 6703.3], [-8067.1, 6722.1], [-8057., 6736.]],
@@ -436,6 +436,9 @@ fn banked(grade: &RoadGrade, ids: &[RoadId]) -> HashSet<RoadId> {
             seen |= !low_tracks(grade, r, step, mix(g.a, g.b, t));
             if (grade.clearance)(x, z, r.width, step[1] - step[0], turn) != f64::NEG_INFINITY {
                 *banks.entry(r.salt as i64).or_insert(true) &= on_bank(&grade.course, x, z);
+            } else if super::line_one_beside::bed(&grade.course, x, z).is_some() {
+                // 2호선의 장면에서는 달리는 선로가 아니라 배경으로 그리는 1호선이 그 둑 위에 있다.
+                banks.entry(r.salt as i64).or_insert(true);
             }
         }
         if seen {

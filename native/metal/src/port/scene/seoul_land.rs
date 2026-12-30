@@ -6,6 +6,7 @@
 //! that is drawn, carved by the roads. What other modules know about a line
 //! comes in through `Rails`.
 use super::airport_beside::{self, Bank, airport};
+use super::line_one_beside;
 use super::arex_west::arex_west_at;
 use super::asan_viaduct;
 use super::bore_room::{Room, clear};
@@ -1578,6 +1579,10 @@ pub fn line_roads(c: &Course, data: &LandData) -> Arc<RoadNetwork> {
         "Ke" => airport_roads(c, &mut roads),
         _ => {}
     }
+    // 1호선을 그 높이의 배경 선로로 그리는 2호선의 장면에서도 그 밑의 굴은 1호선의 장면과 같다.
+    if line_one_beside::line(c).is_some() {
+        split_gongwon(&mut roads);
+    }
     cut_roads(c, &mut roads);
     // The overlays have looked through much of the city.
     roads.fresh().finish()
@@ -1651,8 +1656,8 @@ pub struct SeoulLand {
     passes: Vec<Room>,
     /// 부본선에 붙은 조각이 동강인지. 한 번 본 것을 적어 둔다.
     stubs: Mutex<HashMap<[u64; 4], bool>>,
-    /// 검암에서 인천2호선 밑을 지나는 공항철도의 둑.
-    airport_bank: OnceLock<Option<Bank>>,
+    /// 배경 선로들을 함께 받치는 둑: 검암에서 인천2호선 밑을 지나는 공항철도, 2호선의 장면에서 신도림 서쪽의 1호선.
+    shared_bank: OnceLock<Option<Bank>>,
     /// 지도의 조각을 놓은 모습(`laid`). `LAID`개까지만 적어 둔다.
     pieces: Mutex<HashMap<[u64; 4], Result<SideTrack, &'static str>>>,
     /// 칸마다 깔린 보도.
@@ -1778,7 +1783,7 @@ impl SeoulLand {
             bores: vec![],
             passes: vec![],
             stubs: Mutex::default(),
-            airport_bank: OnceLock::new(),
+            shared_bank: OnceLock::new(),
             pieces: Mutex::default(),
             walks: WalkMap::default(),
         };
@@ -2286,18 +2291,18 @@ impl SeoulLand {
         let SideTrack { y, h, .. } = self.side_track(*row)?;
         Some(y + (h - y) * t + 0.593)
     }
-    fn airport_bank(&self) -> Option<&Bank> {
-        airport(&self.course)?;
-        let bank = self.airport_bank.get_or_init(|| {
-            let tracks: Vec<SideTrack> = Bank::cells().flat_map(|cell| self.background_tracks(cell)).collect();
-            Bank::new(&self.course, &tracks, &|x, z| self.surface.ground(x, z), &|x, z, level| self.open_to_bank(x, z, level))
+    fn shared_bank(&self) -> Option<&Bank> {
+        let bank = self.shared_bank.get_or_init(|| {
+            let stretch = airport_beside::stretch(&self.course).or_else(|| line_one_beside::stretch(&self.course))?;
+            let tracks: Vec<SideTrack> = stretch.cells().flat_map(|cell| self.background_tracks(cell)).collect();
+            Bank::new(&self.course, stretch, &tracks, &|x, z| self.surface.ground(x, z), &|x, z, level| self.open_to_bank(x, z, level))
         });
         bank.as_ref()
     }
-    /// 배경 선로의 받침이 서는 높이: 땅, 또는 공항철도의 둑 윗면.
+    /// 배경 선로의 받침이 서는 높이: 땅, 또는 `shared_bank`의 윗면.
     pub fn under_siding(&self, x: f64, z: f64) -> f64 {
         let ground = self.surface.ground(x, z);
-        self.airport_bank().and_then(|bank| bank.top(&self.course, x, z)).map_or(ground, |top| js::max(ground, top))
+        self.shared_bank().and_then(|bank| bank.top(&self.course, x, z)).map_or(ground, |top| js::max(ground, top))
     }
     /// 측선의 옹벽이 비울 지하차도의 자리: 지붕이 있는 굴과, 땅 위의 길로 둔 것.
     pub fn rooms(&self) -> impl Iterator<Item = &Room> {
@@ -2320,7 +2325,7 @@ impl SeoulLand {
         b.append(model);
     }
     fn draw_sidetracks(&self, b: &Batch, cell: Cell) {
-        if let Some(bank) = self.airport_bank() {
+        if let Some(bank) = self.shared_bank() {
             bank.draw(b, cell);
         }
         for &row in self.data.yards.get(&cell).into_iter().flatten() {

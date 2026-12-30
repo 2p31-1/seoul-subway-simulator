@@ -68,7 +68,7 @@ fn the_crossing_on_gongwon_ro_lies_on_the_ground() {
     const SALTS: [f64; 4] = [2052., 4923., 625., GONGWON];
     /// 남쪽에서 1호선의 둑을 지나 네거리로 올라오는 길.
     const GONGWON: f64 = 900079.;
-    for key in lines(&["K1", "K1S", "K1D", "K1G"]) {
+    for key in lines(&["K1", "K1S", "K1D", "K1G", "K2", "K2D"]) {
         let (_, land) = land(&key, 1.);
         let level = land.road_base(CROSSING[0], CROSSING[1]);
         assert!((12. ..18.).contains(&level), "{key}: 네거리의 땅 {level:.1} m");
