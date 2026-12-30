@@ -5,8 +5,8 @@ use std::sync::{Arc, LazyLock};
 
 use super::geometry::{BESIDE, Batch, HALF, PI};
 use super::arex_west::susaek_rails;
-use super::guil::{guil_axis, guil_limits};
-use super::guro_junction::{guro_beside, guro_bounds, guro_roads};
+use super::guil::{guil_axis, guil_limits, off_masts};
+use super::guro_junction::{guro_beside, guro_bounds, guro_roads, railed};
 use super::guro_yard::guro_layout;
 use super::gyeongin_station::gaebong_at;
 use super::gyeongwon_yard::{gyeongwon_extra, spur_axes, tail_axis};
@@ -23,7 +23,7 @@ use super::red_footbridge::red_footbridge;
 use super::banwol_crossings::banwol_crossings;
 use super::way::{gap_at, is_tube, side_roads, siding_at};
 use super::wayside_boards::{identifier, kilopost, lens, marker};
-use super::wayside_plan::{Beacon, BeaconKind, Control, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
+use super::wayside_plan::{Beacon, BeaconKind, Control, Marker, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
 use super::yard_joins::{join_axes, joins_beside};
 use super::yeongdeungpo::{yeongdeungpo_layout, yeongdeungpo_sidings};
 use super::yongsan_north_yard::yongsan_north_axes;
@@ -416,6 +416,20 @@ fn at_party_wall(c: &Course, d: f64, reverse: bool) -> bool {
         None => (c, d, reverse),
     };
     crate::seoul::map::party(down, at).is_some_and(|(side, _)| (side > 0.) == back)
+}
+/// 구일과 구로 갈림의 고가에서 이 열차의 표지가 서는 거리와 자리: 왼쪽 난간의 바로 뒤, 바닥판의 가장자리다. 가장 넓은 판의 안쪽
+/// 끝이 선로에서 2.38 m로 열차의 자리(`off_tracks::ROOM`) 밖이다. 난간이 없거나 옛 자리에 남은 곳은 None이다. 추정이다.
+pub fn deck_post(c: &Course, d: f64) -> Option<[f64; 2]> {
+    const BEHIND: f64 = 2.73;
+    if WEB_LOOK {
+        return None;
+    }
+    if let Some(g) = guil_limits(c).filter(|g| d > g.a && d < g.b) {
+        // 바깥의 두 선로에만 바깥쪽에 난간이 있다.
+        let left = g.active == 0. && c.dir > 0. || g.active == 3. && c.dir < 0.;
+        return (left && js::abs(d - g.st.d) > g.st.half).then(|| [off_masts(&g, d), -BEHIND]);
+    }
+    railed(c, d, -1.).then_some([d, -BEHIND])
 }
 pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64, adjacent: bool) -> Option<f64> {
     post_beside(c, d, reverse, margin, height, adjacent, &[])
@@ -1116,6 +1130,11 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
                 }
             }
             WaysideSite::Marker(m) => {
+                // 고가에는 둑이 없다.
+                if let Some([at, x]) = deck_post(c, d) {
+                    marker(b, &Marker { post: Some(at), ..*m }, x);
+                    continue;
+                }
                 // Those of the national railway stand on both banks, outside of the masts.
                 let banks = if matches!(m.kind, MarkerKind::Metres { .. }) { super::props::placing::distance_places(b, d) } else { vec![] };
                 for x in &banks {
@@ -1226,6 +1245,43 @@ mod tests {
         println!("{} doors", doors.len());
         assert!(!doors.is_empty());
         assert!(doors.iter().all(|key| WEB_LOOK || *key != Mat::STEEL));
+    }
+
+    /// 구일과 구로 갈림의 고가에서 표지는 난간 뒤에 선다. 어느 부분도 열차의 자리에 들지 않고, 판은 난간의 윗대 위에 있다.
+    #[test]
+    fn boards_on_the_viaducts_stand_behind_the_railings() {
+        use crate::scene::off_tracks::ROOM;
+        use crate::scene::pieces::pieces;
+        use crate::seoul::network::{Database, departure};
+        /// 구일의 난간의 윗대.
+        const TOP: f64 = 1.193;
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
+        for line in ["K1", "K1S"] {
+            for dir in [1., -1.] {
+                let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&db, line, start, dir, None, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let mut seen = 0;
+                for site in &WaysidePlan::of(&c).sites {
+                    let WaysideSite::Marker(m) = site else { continue };
+                    let Some([d, x]) = deck_post(&c, m.post.unwrap_or(m.d)) else { continue };
+                    seen += 1;
+                    let b = Batch::new(&c, &kit, "");
+                    marker(&b, &Marker { post: Some(d), ..*m }, x);
+                    for p in pieces(&b.finish()).iter().flat_map(|p| &p.points) {
+                        let (off, y) = (-cross_section(&c, p.x, p.z, d).1, p.y - c.frame(d).y);
+                        assert!(off >= ROOM, "{line} {dir:+} {d:.0} {:?}: {off:.3}", m.kind);
+                        assert!(off > 2.65 || y > TOP, "{line} {dir:+} {d:.0} {:?}: 난간에 닿음 {off:.2} {y:.2}", m.kind);
+                    }
+                }
+                println!("{line} {dir:+}: 고가의 표지 {seen}개");
+                assert!(seen > 0 || line != "K1", "{line} {dir:+}");
+            }
+        }
     }
 
     fn open_course(key: &str) -> std::sync::Arc<Course> {

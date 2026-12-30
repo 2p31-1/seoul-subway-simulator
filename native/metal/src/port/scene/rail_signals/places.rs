@@ -22,7 +22,7 @@ use crate::scene::stations::neighbour::neighbour_roads;
 use crate::scene::turnout::turnouts;
 use crate::scene::verge::{VergeLand, same_land, verge_land};
 use crate::scene::way::{gap_at, outer_axis, siding_at};
-use crate::scene::wayside::{cross_section, drawn_beside, lens_count, post_position, road_axes};
+use crate::scene::wayside::{cross_section, deck_post, drawn_beside, lens_count, post_position, road_axes};
 use crate::scene::wayside_plan::{Control, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
 use crate::scene::yard_joins::{crosses_mains, join_offset, joins_beside, joins_between};
 use crate::scene::yongsan_north_yard::yongsan_north_axes;
@@ -202,6 +202,10 @@ fn plant(c: &Course) -> Posts {
     for site in &WaysidePlan::of(c).sites {
         let WaysideSite::Marker(m) = site else { continue };
         let d = m.post.unwrap_or(m.d);
+        if let Some(at) = deck_post(c, d) {
+            out.push(at);
+            continue;
+        }
         let margin = if matches!(m.kind, MarkerKind::Metres { .. }) { 0.124 } else { 0.345 };
         out.extend(post_position(c, d, false, margin, 2.12, false).map(|x| [d, x]));
     }

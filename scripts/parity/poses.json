@@ -10575,6 +10575,8 @@
 {"id": "l55-wallsig-maseok", "route": "Kf", "dir": 1, "station": "마석", "offset": 620, "view": "front", "time": "12:00", "trains": false, "tags": ["l55"], "note": "마석에서 대성리 쪽으로 약 672 m의 첫 굴 어귀. 중계 신호기가 어귀에 걸치지 않고 어귀 앞이나 굴 안에 온전히 서야 한다. 셈한 자리, 그려 보지 않음"},
 {"id": "l55-guilrail-up", "route": "K1", "dir": -1, "station": "개봉", "offset": 400, "view": "front", "time": "12:00", "trains": false, "tags": ["l55"], "note": "구일 고가의 완행 상행. 왼쪽 난간이 선로에서 2.58 m에 서고 바닥판이 그 밑까지 닿으며, 전주가 난간 뒤의 턱에 서는가. 셈한 자리, 그려 보지 않음"},
 {"id": "l55-guilrail-down", "route": "K1", "dir": 1, "station": "구일", "offset": 150, "view": "front", "time": "12:00", "trains": false, "tags": ["l55"], "note": "구일 승강장을 나온 하행 완행. 왼쪽 난간과 넓힌 바닥판이 승강장 끝에서 이어지는 모양. 셈한 자리, 그려 보지 않음"},
-{"id": "l55-guilrail-guro", "route": "K1", "dir": 1, "station": "구일", "offset": -330, "view": "front", "time": "12:00", "trains": false, "tags": ["l55"], "note": "구로 갈림의 고가에서 구일의 고가로 넘어가는 곳(역 앞 296 m). 왼쪽 난간의 선이 2.02 m에서 2.58 m로 0.56 m 물러난다. 틈이 거슬리는가. 셈한 자리, 그려 보지 않음"}
+{"id": "l55-guilrail-guro", "route": "K1", "dir": 1, "station": "구일", "offset": -330, "view": "front", "time": "12:00", "trains": false, "tags": ["l55"], "note": "구로 갈림의 고가에서 구일의 고가로 넘어가는 곳(역 앞 296 m). 왼쪽 난간과 바닥판과 전주의 선이 두 고가에서 이어지는가. 난간의 높이는 0.99 m와 1.19 m로 다르다. 셈한 자리, 그려 보지 않음"},
+{"id": "l55-gurorail-local", "route": "K1", "dir": 1, "station": "구로", "offset": 800, "view": "front", "time": "12:00", "trains": false, "tags": ["l55"], "note": "구로 갈림의 고가에 오른 하행 완행. 두 난간이 선로에서 2.58 m에 서고 바닥판이 그 밑까지 닿으며, 전주와 표지가 난간 뒤에 서는가. 셈한 자리, 그려 보지 않음"},
+{"id": "l55-gurorail-shuttle", "route": "K1S", "dir": -1, "station": "구로", "offset": -1040, "view": "front", "time": "12:00", "trains": false, "tags": ["l55"], "note": "경부1 상행이 구로로 오르는 고가(구로에서 925~995 m). 셔틀 상행이 붙는 쪽의 난간만 옛 자리(2.02 m)에 남아 두 끝에서 0.56 m 꺾인다. 거슬리는가. 셈한 자리, 그려 보지 않음"}
 ]
 }

@@ -30,9 +30,9 @@ const APPROACH: [f64; 4] = [0., -7.5, -2.5, 9.4];
 /// (`off_tracks::ROOM`). 구일의 난간을 가까이서 찍은 사진이 없어 거리는 추정이다.
 pub const RAILING: f64 = if WEB_LOOK { 2.03 } else { 2.58 };
 /// 선로마다 놓는 바닥판의 반너비와, 난간이 서는 쪽의 가장자리. 다른 고가의 난간 바깥 면(`chowol_viaduct::RAILING`)과 같다.
-const DECK: [f64; 2] = [2.04, 2.78];
+pub const DECK: [f64; 2] = [2.04, 2.78];
 /// 바깥 선로의 가운데에서 난간 뒤의 전주까지.
-const MAST: f64 = if WEB_LOOK { 2.46 } else { 2.94 };
+pub const MAST: f64 = if WEB_LOOK { 2.46 } else { 2.94 };
 fn index(c: &Course, st: &Platform) -> f64 {
     if st.side == 1. {
         if c.dir == 1. {
@@ -65,6 +65,14 @@ pub fn guil_limits(c: &Course) -> Option<Guil<'_>> {
     let entry = guro.d + c.dir * 1100.;
     let exit = st.d + c.dir * 855.;
     Some(Guil { a: js::min(entry, exit), b: js::max(entry, exit), st, entry, active: index(c, st) })
+}
+
+/// 난간 뒤의 표지가 전주와 그 밑의 턱을 비켜 설 자리. 전주는 역에서 15 m, 그다음부터 30 m마다 선다(`guil_track`).
+pub fn off_masts(g: &Guil, d: f64) -> f64 {
+    const KEEP: f64 = 0.8;
+    let u = d - g.st.d - 15.;
+    let near = u - js::round(u / 30.) * 30.;
+    if js::abs(near) < KEEP { d + (if near < 0. { -1. } else { 1. }) * (KEEP - js::abs(near)) } else { d }
 }
 
 /// Lateral offset and height of a road.
