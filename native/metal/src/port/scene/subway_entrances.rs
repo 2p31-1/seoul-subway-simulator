@@ -687,6 +687,10 @@ fn landing_cells(land: &(impl Land + ?Sized), e: &Entry, high: f64, [left, right
             // 석계 3번의 보도는 앞뒤 가장자리에 걸친다. 보도 밖의 낮은 땅으로 계단을 내면 그 옆이 오르막의 보도에
             // 묻힌다. 사람은 옆의 보도로 나가므로 그런 칸은 난간으로 막는다. 난간의 모양은 추정이다.
             let shut = seokgye_three(e) && drop > 0.22 && !paved[0];
+            // 보도는 앞바닥과 화랑로 사이에 있으므로, 화랑로 쪽에 보도가 더 없는 칸은 차도 위다. 거기에는 아무것도 세우지 않는다.
+            if shut && !js::upto(u + js::max(out[0], 0.) * 0.5, to + 4., 0.2).any(|u| paving(u, v + out[1] * 0.5).is_finite()) {
+                continue;
+            }
             cells.push(Cell {
                 at: [u, v],
                 ends: [at(i), at(i + 1.)],
@@ -1543,6 +1547,14 @@ mod tests {
         let cells = landing_cells(&Hwarangno, e, high, floor.apron.out);
         assert!(cells.iter().any(|c| c.out[1] < 0. && c.drop > 1.));
         assert!(cells.iter().all(|c| c.drop < 1. || !c.open));
+        // 난간은 보도의 바깥쪽에만 서고 차도에는 나오지 않는다. 화랑로의 가운데에서 잰 거리로 본다.
+        let (s, c) = js::sin_cos(e.yaw);
+        let from_road = |[u, v]: [f64; 2]| {
+            let (x, z) = (e.x + c * u + s * v - 7933., e.z - s * u + c * v + 5489.);
+            (z * -38. - x * 9.) / js::hypot(&[-38., 9.])
+        };
+        let shut: Vec<f64> = cells.iter().filter(|c| !c.open).flat_map(|c| c.ends).map(from_road).collect();
+        assert!(!shut.is_empty() && shut.iter().all(|q| *q > 3.5), "{shut:?}");
         // 입구 옆의 보도는 앞바닥과 한 걸음 안의 높이로 이어진다.
         let beside = e.width / 2. + floor.apron.out[1] + 0.1;
         for d in [0.5, 1.5, 2.5] {
