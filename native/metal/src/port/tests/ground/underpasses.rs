@@ -937,6 +937,66 @@ fn the_two_bores_south_of_yangwon_share_one_level() {
     }
 }
 
+/// 차도가 겹친 두 길 사이에 턱이 없다. 두 굴의 마디가 어긋난 채 저마다의 선로와 어귀에 높이를 맞춰, 나누는 벽도 없는 차도의 가운데가
+/// 0.3~0.9 m 어긋났다. 답십리굴다리에서는 굴이 아니라 서쪽 어귀에서 이어지는 두 길이 그랬다.
+#[test]
+fn overlapping_carriageways_share_one_level() {
+    use seoul_port::scene::underpass::facing;
+    /// 노선, 겹친 두 길의 줄기, 보는 자리의 가운데와 반지름.
+    const PAIRS: [(&str, [f64; 2], [f64; 2], f64); 7] = [
+        ("K1S", [900094., 900095.], [-2590., 22856.], 80.),
+        ("K1S", [900075., 900218.], [4585., 39158.], 100.),
+        ("K1S", [900071., 900222.], [5960., -1237.], 40.),
+        ("K1S", [305., 2483.], [5927., -1256.], 12.),
+        ("Kc", [305., 2483.], [5927., -1256.], 12.),
+        ("K2", [900000., 900225.], [-5817., 2378.], 200.),
+        ("Kd", [900087., 900152.], [-6840., 34720.], 160.),
+    ];
+    /// 마주 보는 마디는 1.6 m까지 어긋나고 굴의 비탈은 3%다.
+    const EVEN: f64 = 0.1;
+    let mut failed = vec![];
+    for key in lines(&["K1S", "Kc", "K2", "Kd"]) {
+        let pairs: Vec<_> = PAIRS.iter().filter(|p| p.0 == key).collect();
+        if pairs.is_empty() {
+            continue;
+        }
+        let (_, land) = land(&key, 1.);
+        let mut ids: Vec<RoadId> = land.roads.cells().flat_map(|c| land.roads.corrected(c).collect::<Vec<_>>()).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        for (_, salts, [x, z], far) in pairs {
+            let [own, others] = salts.map(|salt| ids.iter().copied().filter(|id| land.roads[*id].salt == salt).collect::<Vec<_>>());
+            let (mut seen, mut worst) = (0, (0., [0.; 2]));
+            for id in own {
+                let (r, Some(g)) = (&land.roads[id], land.grade.known(id)) else { continue };
+                let steps = r.length().ceil();
+                for i in 0..=steps as usize {
+                    let t = i as f64 / steps;
+                    let p = [r.x + (r.u - r.x) * t, r.z + (r.v - r.z) * t];
+                    if (p[0] - x).hypot(p[1] - z) > *far {
+                        continue;
+                    }
+                    for other in &others {
+                        let (o, Some(h)) = (&land.roads[*other], land.grade.known(*other)) else { continue };
+                        let Some(along) = facing(r, o, p).filter(|s| (0. ..=o.length()).contains(s)) else { continue };
+                        let lip = (g.a + (g.b - g.a) * t - h.a - (h.b - h.a) * along / o.length()).abs();
+                        seen += 1;
+                        if lip > worst.0 {
+                            worst = (lip, p);
+                        }
+                    }
+                }
+            }
+            println!("{key} {salts:?}: {seen}점, 가장 큰 턱 {:.3} m {:.1?}", worst.0, worst.1);
+            assert!(seen > 3, "{key} {salts:?}: 겹친 자리를 찾지 못함");
+            if worst.0 > EVEN {
+                failed.push(format!("{key} {salts:?}: {:.2} m {:.0?}", worst.0, worst.1));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
 /// 굴의 벽이 이웃한 굴의 차도에 서지 않는다. 나란한 두 굴이 저마다의 벽이 설 자리보다 가까운 데서, 한 굴의 바깥 면이 다른 굴의
 /// 차도 안에 비스듬히 섰다(도감로). 차도를 가로지른 선분이 굴의 벽을 만나는지 본다.
 #[test]

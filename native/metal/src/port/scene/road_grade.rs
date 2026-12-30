@@ -15,7 +15,7 @@ use super::seoul_bridges::metro_deck_level;
 use super::stations::hall_stands::plain_halls;
 use super::subway_entrances::to_entrance;
 use super::teal_overpass::{TEAL_DEPTH, teal_span};
-use super::underpass::{LOW, Trench, buried, climb, doubled, headroom, mouth_level, sinks, steep, trenches, uncovered};
+use super::underpass::{FACING, LOW, Trench, buried, climb, doubled, facing, headroom, mouth_level, sinks, steep, trenches, uncovered};
 use super::ttukseom::ttukseom_road_level;
 use crate::course::Course;
 use crate::js;
@@ -614,7 +614,7 @@ impl RoadGrade {
         for n in forked(&self.roads, &ids, &twins) {
             edges[n].drop = 0.;
         }
-        share(&twins, &mut edges);
+        loose.extend(facing_ends(&self.roads, &ids));
         self.settle(&ids, &edges, &loose);
         // Ramps show only now where they lie low over a side track.
         let lifts: Vec<Option<f64>> = ids
@@ -630,7 +630,7 @@ impl RoadGrade {
         let sinks = sinks(self, &ids);
         let mends = self.mends(&ids, &edges);
         if lifts.iter().chain(&sinks).all(Option::is_none) && tilts.iter().all(|y| *y == 0.) && mends.iter().all(Option::is_none) {
-            return self.uncover(&ids, &mut edges, &loose, &twins);
+            return self.uncover(&ids, &mut edges, &loose);
         }
         let lowered = |n: &usize| matches!(mends[*n], Some(Mend::Under(_)));
         let lowered: Vec<&Road> = (0..ids.len()).filter(lowered).map(|n| &self.roads[ids[n]]).collect();
@@ -657,14 +657,13 @@ impl RoadGrade {
                 }
             }
         }
-        share(&twins, &mut edges);
         self.settle(&ids, &edges, &loose);
-        self.uncover(&ids, &mut edges, &loose, &twins);
+        self.uncover(&ids, &mut edges, &loose);
     }
     /// 지붕이 길 위로 드러난 지하차도를 그만큼 내린다. 한 토막이 내려가면 이웃도 따라 내려가 다른 곳이 드러날 수 있어
     /// 몇 번 되풀이한다. 1호선이 아닌 노선에서 이촌로는 뺀다. 더 내려갈 근거를 찾지 못했다. 끝나면 `trenches`는 마지막에 푼
     /// 높이에서 찾은 것이다.
-    fn uncover(&mut self, ids: &[RoadId], edges: &mut [Edge], loose: &[([(usize, usize); 2], f64)], twins: &[([usize; 2], bool)]) {
+    fn uncover(&mut self, ids: &[RoadId], edges: &mut [Edge], loose: &[([(usize, usize); 2], f64)]) {
         const ICHON: f64 = 900070.;
         if crate::material::WEB_LOOK {
             self.trenches = trenches(self, ids);
@@ -685,7 +684,6 @@ impl RoadGrade {
                     p.cap = js::min(p.cap, y - more);
                 }
             }
-            share(twins, edges);
             self.settle(ids, edges, loose);
         }
         // 마지막으로 내린 높이에서는 아직 찾지 않았다.
@@ -1079,25 +1077,77 @@ fn abreast(roads: &RoadNetwork, ids: &[RoadId]) -> Vec<([usize; 2], bool)> {
     }
     out
 }
-/// 겹친 두 굴의 높이의 한도를 낮은 쪽에 맞춘다. 굴마다 제 위의 선로만 보므로, 측선의 높이가 다르면 한 차도 위에서 두 도로면이
-/// 어긋났다(양원역 남쪽 0.22 m). 그보다 많이 다르면 층이 다른 길로 보고 둔다. 한도는 어림이다.
-fn share(twins: &[([usize; 2], bool)], edges: &mut [Edge]) {
-    const MOST: f64 = 0.5;
-    let mut lower = vec![];
-    for &([n, m], along) in twins {
-        for i in 0..2 {
-            let j = if along { i } else { 1 - i };
-            let (a, b) = (edges[n].ends[i].cap, edges[m].ends[j].cap);
-            if js::abs(a - b) <= MOST {
-                lower.push((n, i, js::min(a, b)));
-                lower.push((m, j, js::min(a, b)));
+/// 차도가 겹친 두 굴에서 마주 보는 끝의 짝: (차례, 끝)과 0. 높이를 한 값으로 묶는다. 굴마다 제 위의 선로와 제 어귀에서 잰 높이로 두면
+/// 한 차도 위에 턱이 섰다(양원역 남쪽, 농심로, 강변북로, 숙곡지하차도, 봉영로). 묶인 끝은 낮은 쪽의 한도를 따르므로 어느 굴도 제 위의
+/// 선로에 더 다가가지 않는다. 마디는 `underpass.rs`의 `pair_nodes`가 미리 맞추어 둔다.
+///
+/// 어귀에서 나란히 이어지는 두 길도 끝이 마주 보는 동안은 묶는다. 답십리굴다리의 서쪽에서는 폭 14 m의 길 위에 겹친 폭 7 m의 길이 저마다의
+/// 비탈로 올라 0.4 m 어긋났다(셈).
+fn facing_ends(roads: &RoadNetwork, ids: &[RoadId]) -> Vec<([(usize, usize); 2], f64)> {
+    /// 나눈 마디는 0.1 m로 반올림한다.
+    const NEAR: f64 = FACING + 0.1;
+    /// 이만큼 떨어진 두 끝은 방향이 달라도 한 자리다(답십리 서쪽의 (5920, -1260.1)과 (5920, -1260)).
+    const SAME: f64 = 1.;
+    if crate::material::WEB_LOOK {
+        return vec![];
+    }
+    let road = |n: usize| &roads[ids[n]];
+    let place = |(n, i): (usize, usize)| {
+        let r = road(n);
+        if i == 0 { [r.x, r.z] } else { [r.u, r.v] }
+    };
+    let key = |end: (usize, usize)| {
+        let [x, z] = place(end);
+        node(x, z)
+    };
+    // 한 길의 끝이 다른 길의 끝과 마주 보는가.
+    let faced = |a: (usize, usize), b: (usize, usize)| {
+        let o = road(b.0);
+        let at = if b.1 == 0 { 0. } else { o.length() };
+        facing(road(a.0), o, place(a)).is_some_and(|t| js::abs(t - at) <= NEAR)
+    };
+    let (mut out, mut open, mut seen) = (vec![], vec![], HashSet::new());
+    let mut tie = |a: (usize, usize), b: (usize, usize), open: &mut Vec<[Node; 2]>| {
+        let (p, q) = (key(a), key(b));
+        if p != q && seen.insert([p.min(q), p.max(q)]) {
+            out.push(([a, b], 0.));
+            open.push([p, q]);
+        }
+    };
+    let bores: Vec<usize> = (0..ids.len()).filter(|n| buried(road(*n))).collect();
+    for &n in &bores {
+        for &m in &bores {
+            for (a, b) in [(0, 0), (0, 1), (1, 0), (1, 1)].map(|(i, j)| ((n, i), (m, j))) {
+                if faced(a, b) {
+                    tie(a, b, &mut open);
+                }
             }
         }
     }
-    for (n, i, cap) in lower {
-        let p = &mut edges[n].ends[i];
-        p.cap = js::min(p.cap, cap);
+    if open.is_empty() {
+        return vec![];
     }
+    let mut leads: HashMap<Node, Vec<(usize, usize)>> = HashMap::new();
+    for n in 0..ids.len() {
+        let r = road(n);
+        if !buried(r) && !r.bridge && r.chained && r.width >= 6. && r.length() >= 1. {
+            (0..2).for_each(|i| leads.entry(key((n, i))).or_default().push((n, i)));
+        }
+    }
+    while let Some([p, q]) = open.pop() {
+        let (Some(own), Some(far)) = (leads.get(&p), leads.get(&q)) else { continue };
+        for &(n, i) in own {
+            for &(m, j) in far.iter().filter(|(m, _)| road(*m).salt != road(n).salt) {
+                let (a, b) = ((n, 1 - i), (m, 1 - j));
+                let ([x, z], [u, v], [s, t], [k, l]) = (place((n, i)), place(a), place((m, j)), place(b));
+                let along = (u - x) * (k - s) + (v - z) * (l - t) > 0.;
+                if along && (js::hypot(&[u - k, v - l]) < SAME || faced(a, b) || faced(b, a)) {
+                    tie(a, b, &mut open);
+                }
+            }
+        }
+    }
+    out
 }
 /// 한 마디에서 갈라져 겹친 두 굴의 어귀로 가는 짧은 길들. 저마다 비탈지면 두 길이 겹친 자리에 쐐기 모양의 턱이 서므로 평평하게
 /// 둔다. 비탈은 갈라지기 앞의 길이 맡는다.

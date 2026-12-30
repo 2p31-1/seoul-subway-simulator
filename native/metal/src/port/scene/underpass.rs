@@ -249,6 +249,7 @@ pub fn underpasses(roads: &mut RoadNetwork) {
             *to = *street;
         }
     }
+    let mut placed = Vec::with_capacity(added.len());
     for mut road in added {
         let place = |p: [f64; 2]| moved.get(&at(&road, p)).copied().unwrap_or(p);
         if road.mapped.is_none() {
@@ -262,6 +263,12 @@ pub fn underpasses(roads: &mut RoadNetwork) {
         if road.salt == SHORT.0 && [road.x, road.z] == SHORT.1 {
             lengthen(roads, &mut road);
         }
+        placed.push(road);
+    }
+    if !crate::material::WEB_LOOK {
+        pair_nodes(&mut placed);
+    }
+    for road in placed {
         roads.push(road.cell(), road);
     }
     for (salt, name, mouths) in HIDDEN {
@@ -317,10 +324,58 @@ fn lengthen(roads: &mut RoadNetwork, road: &mut Road) {
     roads.push(first.cell(), first);
 }
 
-/// 차도까지 크게 겹치는 나란한 두 굴의 토막인가. 양원역 남쪽의 두 차도는 폭이 7 m인데 가운데가 4.5 m 떨어져 있어, 저마다 다른
-/// 선로에 맞춘 높이로 두면 한 차도 위에 턱이 선다. `OVER`보다 적게 겹치는 굴은 사이에 벽이 서는 다른 길로 보며, 그 값은 어림이다.
+/// 겹친 두 굴에서 마주 보는 두 마디가 길을 따라 어긋나도 되는 거리(m). 굴의 비탈이 3%라 턱은 5 cm를 넘지 않는다.
+pub const FACING: f64 = 1.5;
+/// 길 `r`의 끝 `p`를 나란히 겹친 다른 길 `o`의 첫 끝에서 길을 따라 잰 것. `o`의 끝을 넘으면 음수이거나 길이보다 크다. 거슬러 달리는
+/// 길도 센다. 두 차도 사이에 나누는 벽이 설 틈(`Walls::add`)이 있거나 30도 넘게 엇갈리면 없다.
+pub fn facing(r: &Road, o: &Road, [x, z]: [f64; 2]) -> Option<f64> {
+    const SLANT: f64 = 0.5;
+    const WALL: f64 = 0.22;
+    let (l, n) = (r.length(), o.length());
+    if r.salt == o.salt || l < 0.01 || n < 0.01 {
+        return None;
+    }
+    let (dx, dz) = ((o.u - o.x) / n, (o.v - o.z) / n);
+    let sine = ((r.u - r.x) * dz - (r.v - r.z) * dx) / l;
+    let (t, q) = ((x - o.x) * dx + (z - o.z) * dz, (z - o.z) * dx - (x - o.x) * dz);
+    (js::abs(sine) < SLANT && js::abs(q) < (r.width + o.width) / 2. + WALL).then_some(t)
+}
+/// 차도가 겹친 두 굴의 토막을 서로의 마디에서 나눈다. 높이는 마디에서만 정해지고 그 사이는 곧은 비탈이므로, 마디가 어긋나 있으면 두 굴의
+/// 높이를 어떻게 맞추어도 그 사이에 턱이 남는다(농심로, 강변북로, 숙곡지하차도, 봉영로). 나눈 마디는 본래의 선 위에 있어 길의 자리는
+/// 그대로다. 높이는 `road_grade.rs`가 묶는다.
+fn pair_nodes(bores: &mut Vec<Road>) {
+    let first: Vec<(Road, [f64; 2])> = bores.iter().flat_map(|r| ends(r).map(|p| (r.clone(), p))).collect();
+    for (r, p) in &first {
+        let mut i = 0;
+        while i < bores.len() {
+            let inner = FACING..=bores[i].length() - FACING;
+            if let Some(t) = facing(r, &bores[i], *p).filter(|t| inner.contains(t)) {
+                let rest = divide(&mut bores[i], t);
+                bores.insert(i + 1, rest);
+                i += 1;
+            }
+            i += 1;
+        }
+    }
+}
+/// 길을 첫 끝에서 `t`만큼 간 자리에서 자르고 나머지를 준다. 지도에 있던 두 끝도 같은 몫에서 나눈다.
+fn divide(road: &mut Road, t: f64) -> Road {
+    let share = t / road.length();
+    let middle = |[x, z, u, v]: [f64; 4]| [mix(x, u, share), mix(z, v, share)].map(|v| js::round(v * 10.) / 10.);
+    let [x, z] = middle([road.x, road.z, road.u, road.v]);
+    let mut rest = Road { x, z, chain: road.chain + js::round(t * 10.), begin: 0., ..road.clone() };
+    (road.u, road.v, road.end) = (x, z, 0.);
+    if let (Some(from), Some(to)) = (road.mapped.as_deref_mut(), rest.mapped.as_deref_mut()) {
+        let [x, z] = middle(from.0);
+        (from.0[2], from.0[3], to.0[0], to.0[1]) = (x, z, x, z);
+    }
+    rest
+}
+
+/// 차도까지 크게 겹치는 나란한 두 굴의 토막인가. 어귀의 윗벽과 그 앞의 짧은 길을 맞출 때 쓰고, 높이는 `facing`인 마디끼리 묶는다.
+/// 양원역 남쪽의 두 차도는 폭이 7 m인데 가운데가 4.5 m 떨어져 있다. `OVER`보다 적게 겹치면 세지 않으며, 그 값은 어림이다.
 /// 가로지르는 굴과, 서로 거슬러 달리는 일방통행의 두 굴은 세지 않는다. 한 어귀에서 들어가 굴 안에서 갈라지는 두 길(농심로)도 뺀다.
-/// 토막의 끝이 어긋나 있어 끝끼리 맞추면 오히려 더 벌어진다(셈).
+/// 어귀가 하나라 윗벽을 나눌 자리가 없다.
 pub fn doubled(r: &Road, o: &Road) -> bool {
     const OVER: f64 = 2.;
     const SPOTS: i32 = 8;
@@ -1508,6 +1563,43 @@ mod tests {
         assert!(!doubled(&one, &bore(2., [11314., -4454.], [11321., -4436.], 0.)), "2 m 넘게 겹치지 않는다");
         assert!(!doubled(&one, &bore(2., [11317., -4442.], [11333., -4452.], 0.)), "가로지른다");
         assert!(!doubled(&one, &bore(2., [11321., -4457.], [11328., -4439.], 0.)), "한 어귀에서 갈라진다");
+    }
+    /// 농심로의 두 굴. 한 어귀에서 들어가 나란히 가는 동안에는 마디마다 마주 보는 마디가 있고, 나눈 뒤에도 길이 이어진다.
+    #[test]
+    fn overlapping_bores_have_facing_nodes() {
+        let chain = |salt, points: &[[f64; 2]]| {
+            let mouths = [points[0], points[points.len() - 1]];
+            let road = |w: &[[f64; 2]]| {
+                let ([x, z], [u, v]) = (w[0], w[1]);
+                Road { x, z, u, v, width: 7., forward: 1., back: 1., salt, kind: RoadKind::Under { mouths }, ..Road::default() }
+            };
+            points.windows(2).map(road).collect::<Vec<_>>()
+        };
+        let south = chain(900094., &[[-2544., 22852.], [-2563.1, 22853.3], [-2593.6, 22855.8], [-2624.2, 22858.4], [-2629.5, 22857.9]]);
+        let north = chain(900095., &[[-2626.8, 22861.], [-2620., 22859.2], [-2613.9, 22858.5], [-2575.9, 22855.9], [-2550.3, 22854.1], [-2544., 22852.]]);
+        let mut bores: Vec<Road> = south.iter().chain(&north).cloned().collect();
+        // 지도에서 옆으로 2 m 옮긴 길로 본다.
+        bores[1].mapped = Some(Box::new(([-2563.1, 22855.3, -2593.6, 22857.8], 9.)));
+        // 겹친 길의 옆에 있지만 마주 보는 마디가 없는 끝의 수.
+        let alone = |bores: &[Road]| {
+            let near = |t: f64, o: &Road| js::min(js::abs(t), js::abs(t - o.length())) <= FACING + 0.1;
+            let met = |r: &Road, p: [f64; 2]| bores.iter().any(|o| facing(r, o, p).is_some_and(|t| near(t, o)));
+            let over = |r: &Road, p: [f64; 2]| bores.iter().any(|o| facing(r, o, p).is_some_and(|t| (0. ..=o.length()).contains(&t)));
+            bores.iter().flat_map(|r| ends(r).map(|p| (r, p))).filter(|(r, p)| over(r, *p) && !met(r, *p)).count()
+        };
+        assert!(alone(&bores) > 5);
+        pair_nodes(&mut bores);
+        assert_eq!(alone(&bores), 0);
+        assert!(bores.iter().all(|r| r.length() > FACING - 0.1));
+        for before in [south, north] {
+            let own: Vec<&Road> = bores.iter().filter(|r| r.salt == before[0].salt).collect();
+            assert!(own.len() > before.len() && own.windows(2).all(|w| [w[0].u, w[0].v] == [w[1].x, w[1].z]));
+            let long = own.iter().map(|r| r.length()).sum::<f64>() - before.iter().map(Road::length).sum::<f64>();
+            assert!(long.abs() < 0.1, "{long}");
+        }
+        // 지도의 자리도 함께 나뉘어, 옮긴 거리가 그대로다.
+        let moved: Vec<f64> = bores.iter().filter(|r| r.mapped.is_some()).map(Road::drawn_in).collect();
+        assert!(moved.len() > 1 && moved.iter().all(|far| (far - 3.).abs() < 0.15), "{moved:?}");
     }
     /// 두 윗벽은 줄이 만나는 자리에서 나뉘고, 어느 쪽에서 재어도 같은 점이다.
     #[test]
