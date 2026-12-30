@@ -12,7 +12,7 @@ use crate::warp::Warp;
 use crate::scene::rail_signals::places::rails;
 pub use section::BED_TONE;
 use section::*;
-use heap::{AWAY, KINDS, NEAR};
+use heap::{HEAPS, KINDS};
 use std::cell::OnceCell;
 use std::sync::{Arc, LazyLock};
 
@@ -252,7 +252,7 @@ fn heaps(b: &Batch, a: f64, z: f64, tone: Color, mut each: impl FnMut(&Heap)) {
     for i in (a / TIE_PITCH - 0.5).ceil() as i64..(z / TIE_PITCH - 0.5).ceil() as i64 {
         let d = (i as f64 + 0.5) * TIE_PITCH;
         let seed = random(js::imul(i as i32, 3176891) as f64);
-        let light = 0.91 + 0.18 * seed.next();
+        let light = 0.98 + 0.04 * seed.next();
         let p = b.frame(d);
         let spot = Spot::new(b, d, &p, p.roll * b.course.layout_sign(d));
         each(&Heap { spot, i, color: *tone.clone().multiply_scalar(light * (1. - 0.16 * stopped(&b.course, d))), flip: seed.next() < 0.5 });
@@ -299,28 +299,41 @@ impl Layer {
         let draw = Draw { instances, sphere: Some(sphere), ..Draw::new(shape.clone(), Mat::BASE) };
         self.model.push(Draw { node: 1, vertex_colors, receive_shadow: true, range: Some(range), ..draw });
     }
-    /// 돌무더기. `near`와 `far`는 이 조각의 가운데에서 잰다.
-    fn heap(&mut self, shape: &Arc<Geometry>, instances: Vec<Instance>, near: f64, far: f64) {
+    /// 발치의 돌까지 포함한 구가 감쇠 끝을 벗어난 뒤에야 묶음을 뺀다.
+    /// 칸이 띄엄띄엄 있거나 선로가 휜 곳에서도 앞쪽 칸이 먼저 사라지지 않는다.
+    fn heap(&mut self, shape: &Arc<Geometry>, instances: Vec<Instance>) {
         if instances.is_empty() {
             return;
         }
-        let range = Range { center: self.center, near, far, hysteresis: 0. };
         let draw = Draw::instanced(shape, HEAP, instances);
+        let sphere = draw.sphere.unwrap();
+        let center = *sphere.center.clone().add(self.center);
+        let range = Range { center, near: 0., far: GRAIN_END + sphere.radius, hysteresis: 0. };
         self.model.push(Draw { node: 1, vertex_colors: true, receive_shadow: true, range: Some(range), ..draw });
     }
 }
 
 /// 돌무더기. 걷는 사람은 이것이 아니라 밑의 바닥을 밟는다.
 pub(super) const HEAP: Mat = mat("ballast-heap");
-/// 돌의 겉. `base`의 셰이더를 쓰고 윤만 없앤다.
+/// 낱돌은 같은 바닥의 무늬와 법선 지도를 공유한다. 정점 색을 쓰는 사본에만 낱돌 프로그램을 붙인다.
 fn heap_stone(kit: &Surfaces) -> Mat {
     if !kit.has(HEAP) {
-        let mut stone = kit.material(Mat::BASE).plain_copy();
-        stone.roughness = 0.95;
-        stone.metalness = 0.;
-        kit.set("ballast-heap", stone);
+        kit.set("ballast-heap", kit.material(track_stone(kit)).plain_copy());
+        kit.edit(HEAP, true, |m| {
+            // 세 면은 모두 윗면이다. 뒤집힌 아랫면에 한 번 더 그늘이 지지 않게 한다.
+            m.side = crate::material::Side::Front;
+            m.program = Some(Program("seoul-ballast-grain"));
+        });
     }
     HEAP
+}
+
+/// 달리는 중에도 다시 만들지 않고 낱돌 전용 재질만 숨긴다. 바닥과 체결구는 손대지 않는다.
+pub(super) fn show_grains(kit: &Surfaces, on: bool) {
+    let key = heap_stone(kit);
+    if kit.vertex_material(key).visible != on {
+        kit.edit(key, true, |m| m.visible = on);
+    }
 }
 
 pub(super) const BALLAST: Mat = mat("ballast");
@@ -335,6 +348,8 @@ pub fn ballast(kit: &Surfaces) -> Mat {
 /// 넓은 자갈 바닥을 그 노선의 돌 색으로 만든다. 장면을 열 때 한 번 부른다.
 pub(super) fn ballast_of(kit: &Surfaces, c: &Course) {
     lay(kit, line_tone(c));
+    // 구간을 만드는 여러 스레드가 나중에 재질을 등록하며 설정을 덮지 않도록 한다.
+    heap_stone(kit);
 }
 fn lay(kit: &Surfaces, tone: Color) {
     let wide = |t: Option<Arc<Texture>>| t.map(|t| Arc::new(Texture { repeat: v2(0.375, 0.375), ..t.copy() }));
@@ -376,7 +391,7 @@ pub fn slope_stone(kit: &Surfaces) -> Mat {
     SLOPE
 }
 /// 비와 눈이 덮는 몫. `weather.rs`의 표와 같은 차례다.
-pub const COVER: [(Mat, bool, f64, [f64; 2]); 3] = [(SHOULDER, true, 0.79, [1., 1.]), (SLOPE, false, 0.8, [1., 1.]), (HEAP, true, 0.8, [1., 1.])];
+pub const COVER: [(Mat, bool, f64, [f64; 2]); 3] = [(SHOULDER, true, 0.79, [1., 1.]), (SLOPE, false, 0.8, [1., 1.]), (HEAP, true, 0.81, [1., 1.])];
 
 /// 옆 선로의 노반. 선로를 따라 늘인 상자다. 본선과 같은 자갈 사진을 지도의 미터로 깔아, 돌의
 /// 크기가 본선과 같고 상자가 맞닿는 곳에서 무늬가 끊기지 않는다.
@@ -518,7 +533,7 @@ fn track_stone(kit: &Surfaces) -> Mat {
     TRACK_BALLAST
 }
 
-// Real stones lie over the swept bed near the eye. All of a streamed batch share a few meshes.
+// A single set of instanced stones follows the swept bed on both tracks.
 pub fn track_bed(b: &Batch, a: f64, z: f64, axis: Axis, player: bool, dim: f64) {
     let ground = bed_surface(b, a, z, axis, dim, if player { own_bed(&b.course, a, z) } else { mate_bed(&b.course, a, z, axis) });
     let detail = b.course.line.train.gauge > 0.;
@@ -674,28 +689,22 @@ impl Road {
             }).collect()
         };
         let mut bunches = vec![];
-        let size = if player { BUNCH } else { BESIDE_BUNCH };
-        for bunch in cribs.chunk_by(|p, q| p.0.i.div_euclid(size) == q.0.i.div_euclid(size)) {
+        for bunch in cribs.chunk_by(|p, q| p.0.i.div_euclid(BUNCH) == q.0.i.div_euclid(BUNCH)) {
             let h = &bunch[bunch.len() / 2].0;
-            let id = h.i.div_euclid(size);
+            let id = h.i.div_euclid(BUNCH);
             let at = h.spot.at;
             let origin = v3(at[0], at[1], at[2]);
             let [x, y, z] = h.spot.seen(origin, bunch[bunch.len() / 2].1, 0.).map(f64::from);
-            let mut part = Layer::new(*v3(x, y, z).add(origin), AWAY_FAR);
-            let near = &NEAR[id.rem_euclid(KINDS as i64) as usize];
-            let own = [(near, 0., CLOSE), (&*AWAY, CLOSE, AWAY_FAR)];
-            let other = [(&*AWAY, 0., BESIDE_FAR)];
-            for &(heaps, from, to) in if player { &own[..] } else { &other[..] } {
-                part.heap(&heaps.crib, place(part.center, bunch, None), from, to);
-                for side in 0..2 {
-                    let own: Vec<_> = sides[side].iter().filter(|p| p.0.i.div_euclid(size) == id).copied().collect();
-                    part.heap(shape(heaps, side), place(part.center, &own, Some(side)), from, to);
-                }
+            let mut part = Layer::new(*v3(x, y, z).add(origin), GRAIN_END);
+            let heaps = &HEAPS[id.rem_euclid(KINDS as i64) as usize];
+            part.heap(&heaps.crib, place(part.center, bunch, None));
+            for side in 0..2 {
+                let own: Vec<_> = sides[side].iter().filter(|p| p.0.i.div_euclid(BUNCH) == id).copied().collect();
+                part.heap(shape(heaps, side), place(part.center, &own, Some(side)));
             }
             bunches.push(part.model);
         }
-        // The thin loops disappear into the cast shoulders at a distance. Keep
-        // them in the same near-field LOD as the loose stones, out of shadow maps.
+        // 체결구와 받침은 낱돌의 표시와 무관하게 기존 거리를 유지한다.
         layer.add(if player { &SHAPES.spring } else { &SHAPES.distant_spring }, clips, spheres[0], false);
         layer.add(&SHAPES.seat, seats, spheres[1], true);
         let mut out = layer.model;
@@ -801,8 +810,7 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
         }
         b.beds.borrow_mut().push(bed);
     }
-    let mut stone = *tone.clone().multiply_scalar(dim * (1. + 0.30 * pale));
-    (stone.r, stone.g, stone.b) = (stone.r * PICTURE[0], stone.g * PICTURE[1], stone.b * PICTURE[2]);
+    let stone = *tone.clone().multiply_scalar(dim * (1. + 0.30 * pale));
     Ground { stone, shoulders, reach }
 }
 /// 셰이더가 선로의 가운데로 보는 무늬의 자리(m).
@@ -897,6 +905,58 @@ impl Bed {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn switching_grains_leaves_the_bed_and_weather_alone() {
+        let kit = Surfaces::default();
+        show_grains(&kit, false);
+        let hidden = kit.vertex_material(HEAP);
+        let bed = kit.vertex_material(TRACK_BALLAST);
+        assert!(!hidden.visible && bed.visible);
+        assert_eq!(crate::material::program_key(&hidden), "seoul-ballast-grain");
+        assert_eq!(hidden.roughness, bed.roughness);
+        assert!(Arc::ptr_eq(hidden.map.as_ref().unwrap(), bed.map.as_ref().unwrap()));
+        assert!(Arc::ptr_eq(hidden.normal_map.as_ref().unwrap(), bed.normal_map.as_ref().unwrap()));
+        let (_, revision) = kit.changed(0);
+        show_grains(&kit, false);
+        assert!(kit.changed(revision).0.is_empty());
+        kit.edit(HEAP, true, |m| m.weather = Some(0.81));
+        heap_stone(&kit);
+        assert!(!kit.vertex_material(HEAP).visible);
+        let (_, revision) = kit.changed(revision);
+        show_grains(&kit, true);
+        assert_eq!(kit.changed(revision).0, vec![(HEAP, crate::material::Change::Structure)]);
+        assert!(!hidden.visible && kit.vertex_material(HEAP).visible);
+        assert_eq!(kit.vertex_material(HEAP).weather, Some(0.81));
+        show_grains(&kit, false);
+        assert!(Arc::ptr_eq(&bed, &kit.vertex_material(TRACK_BALLAST)));
+        assert!(!kit.vertex_material(HEAP).visible);
+    }
+
+    #[test]
+    fn a_whole_bunch_covers_every_grain_past_a_hundred_metres() {
+        let center = v3(173., -1., 240.);
+        let mut layer = Layer::new(center, GRAIN_END);
+        let shape = &HEAPS[0].shoulder;
+        // 휘고 중간이 빈 측선 묶음. 가운데 칸이 한쪽 끝에 치우쳐 있다.
+        let places = [(-3., -27.), (0., 0.), (0.2, 1.25)];
+        let instances = places.map(|(x, z)| Instance::new(Matrix4::new().make_translation(x, 0., z), [1.; 3]));
+        layer.heap(shape, instances.to_vec());
+        assert_eq!(layer.model.draws.len(), 1);
+        let draw = &layer.model.draws[0];
+        assert_eq!(draw.material, HEAP);
+        assert!(draw.vertex_colors && draw.receive_shadow);
+        let range = draw.range.unwrap();
+        assert_eq!((range.near, range.hysteresis), (0., 0.));
+        for (x, z) in places {
+            for v in &shape.vertices {
+                let [u, y, w] = v.position.map(f64::from);
+                let at = v3(center.x + x + u, center.y + y, center.z + z + w);
+                let reach = range.far - at.distance_to_squared(range.center).sqrt();
+                assert!(reach >= 116. - 1e-5, "{reach}");
+            }
+        }
+    }
 
     #[test]
     fn open_shoulders_vary_outwards_from_the_sleeper_ends() {

@@ -1,6 +1,6 @@
 //! 노선을 따라 재지 않고 좌표로 놓는 옆 선로. 지도의 측선과 구로의 선로가 본선과 같은 레일, 침목, 자갈을 쓰게 한다.
 //! 자리는 모두 레일 윗면의 가운데이고, 단면과 색은 `section.rs`를 따른다.
-use super::heap::AWAY;
+use super::heap::HEAPS;
 use super::section::*;
 use super::{ballast, concrete_tie, heap_stone, line_tone, yard_stone, Layer, Shoulder};
 use crate::geom::*;
@@ -137,19 +137,22 @@ const EDGES: [Edge; 4] = [Edge::Mound, Edge::Joined, Edge::Deck, Edge::Held];
 /// 침목 한 칸의 돌. 침목 사이와 두 어깨를 한 모형으로 묶어 그리는 수를 줄인다.
 static STONES: LazyLock<[Arc<Geometry>; 16]> = LazyLock::new(|| {
     std::array::from_fn(|n| {
-        let mut out = (*AWAY.crib).clone();
+        let heap = &HEAPS[0];
+        let mut out = (*heap.crib).clone();
         for (edge, side) in [(EDGES[n / 4], -1.), (EDGES[n % 4], 1.)] {
             let shape = match edge {
-                Edge::Mound => &AWAY.shoulder,
-                Edge::Held => &AWAY.held,
-                Edge::Joined => &AWAY.joined,
-                Edge::Deck => &AWAY.deck,
+                Edge::Mound => &heap.shoulder,
+                Edge::Held => &heap.held,
+                Edge::Joined => &heap.joined,
+                Edge::Deck => &heap.deck,
             };
             for v in &shape.vertices {
                 let turn = |[x, y, z]: [f32; 3]| [x * side, y, z * side];
                 out.vertices.push(Vertex {
                     position: turn(v.position),
                     normal: turn(v.normal),
+                    // x와 z가 함께 반 바퀴 돈다. 둘째 값의 부호로 중심 z의 방향을 전한다.
+                    uv: v.uv.map(|value| value * side),
                     ..*v
                 });
             }
@@ -340,38 +343,48 @@ fn tie_on(b: &Batch, at: Vector3, axes: [Vector3; 3]) {
         shade,
     );
 }
-/// 침목 사이마다 놓는 돌. `places`는 두 침목의 가운데와 나아가는 쪽이다. `BESIDE_FAR` 안에서만 그린다.
+/// 침목 사이마다 놓는 돌. `places`는 두 침목의 가운데와 나아가는 쪽이다. 본선과 같은 거리를 쓴다.
 pub fn stones(b: &Batch, places: &[(Vector3, Vector3)], edges: [Edge; 2]) {
     let places: Vec<_> = places.iter().map(|(at, way)| (*at, axes(*way))).collect();
     loose(b, &places, edges);
 }
 fn loose(b: &Batch, places: &[(Vector3, [Vector3; 3])], edges: [Edge; 2]) {
     places
-        .chunks(BESIDE_BUNCH as usize)
+        .chunks(BUNCH as usize)
         .for_each(|part| bunch(b, part, edges));
 }
 fn bunch(b: &Batch, places: &[(Vector3, [Vector3; 3])], edges: [Edge; 2]) {
     heap_stone(&b.kit);
     let center = places[places.len() / 2].0;
     let tone = line_tone(&b.course);
-    let mut layer = Layer::new(center, BESIDE_FAR);
+    let mut layer = Layer::new(center, GRAIN_END);
     let instances = places.iter().enumerate().map(|(i, (at, way))| {
-        let light = 0.91 + 0.18 * random(i as f64 * 31. + 7.).next();
-        let color = [
-            tone.r * PICTURE[0],
-            tone.g * PICTURE[1],
-            tone.b * PICTURE[2],
-        ]
-        .map(|c| c * light);
+        let light = 0.98 + 0.04 * random(i as f64 * 31. + 7.).next();
+        let color = tone.to_array().map(|c| c * light);
         Instance::new(&placed(*way, [1.; 3], *at.clone().sub(center)), color)
     });
-    layer.heap(&STONES[pick(edges)], instances.collect(), 0., BESIDE_FAR);
+    layer.heap(&STONES[pick(edges)], instances.collect());
     b.append(layer.model);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn both_sides_turn_the_stone_centres_with_their_faces() {
+        for shape in STONES.iter() {
+            let shoulders = &shape.vertices[HEAPS[0].crib.vertices.len()..];
+            assert!(shoulders.iter().any(|v| v.uv[1] < 0.));
+            assert!(shoulders.iter().any(|v| v.uv[1] > 0.));
+            for v in shoulders {
+                let [x, packed] = v.uv;
+                let z = (packed.abs().fract() - 0.5) * packed.signum();
+                assert_eq!(x.signum(), packed.signum());
+                assert!((x - v.position[0]).hypot(z - v.position[2]) <= SIZE[1] as f32 + 0.0002);
+            }
+        }
+    }
 
     /// 자갈의 겉은 레일과 침목 자리의 밑에 있고, 면이 모두 밖을 본다. 돌도 레일 윗면을 넘지 않는다.
     #[test]

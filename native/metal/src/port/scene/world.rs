@@ -1172,6 +1172,8 @@ impl RailWorld {
             disaster.look_out(c, self.view.mode, self.view.turned(), aspect, elapsed, unloading, &self.air);
             self.view.outlook = disaster.outlook;
         }
+        // Already resident stones and newly streamed track share this material.
+        super::ballast::show_grains(&self.kit, prefs.ballast_3d);
         self.advance(sim, prefs, until, sink);
         evening_lights::light(&self.kit, self.lit, self.turn, self.sky, self.day, daylight_left(self.sun), super::weather::rain(prefs));
         if !std::mem::take(&mut self.strolled) {

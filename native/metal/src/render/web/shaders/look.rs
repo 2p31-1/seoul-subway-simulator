@@ -2,6 +2,7 @@
 //! 실행 중에 옮기는 변형이 같다.
 use super::program::Source;
 use std::{collections::BTreeMap, sync::Arc};
+mod ballast;
 
 /// 원문에서 한 번만 나오는 자리를 바꾼다. 원문이 달라지면 조용히 지나가지 않고 멈춘다.
 pub(super) fn swap(text: &str, from: &str, to: &str) -> String {
@@ -324,6 +325,7 @@ pub fn own(kind: &str, name: &str) -> Option<Source> {
         }
         "seoul-floor-ballast" => Some(floor_ballast(plain, false)),
         "seoul-shoulder-ballast" => Some(floor_ballast(plain, true)),
+        "seoul-ballast-grain" => super::program::patched(kind, "seoul-ballast").map(ballast::grains),
         _ => None,
     }
 }
