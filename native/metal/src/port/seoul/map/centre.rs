@@ -492,6 +492,32 @@ mod tests {
         }
         assert!(worst.0 < 0.02, "{worst:?}");
     }
+    /// 신길의 승강장 옆에서 간선열차가 달리는 두 본선이, 어느 계통의 어느 쪽에서 보아도 제 중심선에 있다. 본선을 옮기는 목록에 한
+    /// 표본에서 들이면 줄기와 표본이 어긋난 신창 방면의 두 방향에서만 0.3 m 가까이 벗어나, 열차가 옆으로 튄다.
+    #[test]
+    fn the_mains_at_singil_are_in_the_same_place_from_every_train() {
+        use super::super::l1::open_roads;
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut worst: (f64, String) = (0., String::new());
+        for key in ["K1", "K1S"] {
+            for c in db.trunk(key) {
+                let st = c.stations.iter().find(|s| s.stop.code == "138").unwrap();
+                for t in js::through(-80., 80., 1.) {
+                    let d = st.d + t * c.dir;
+                    let [.., down, up] = open_roads(&c, d).expect("the mains run past Singil");
+                    for (name, [x, _]) in [("main1-down", down), ("main1-up", up)] {
+                        let p = c.place(d, x * c.layout_sign(d), 0.);
+                        let road = centre("gyeongbu", name);
+                        let (_, off) = across(road, road.nearest([p.x, p.z]), [p.x, p.z], [p.dx, p.dz]).expect("beside the road");
+                        if js::abs(off) > worst.0 {
+                            worst = (js::abs(off), format!("{key} {:+} {name} {t:+.0} m", c.dir));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(worst.0 < 0.1, "{worst:?}");
+    }
     /// 수원 북쪽에서 간선열차가 달리는 두 본선이, 어느 쪽에서 보아도 제 중심선에 있다.
     #[test]
     fn the_mains_north_of_suwon_keep_to_their_own_lines() {
