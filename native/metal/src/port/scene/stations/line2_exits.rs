@@ -284,6 +284,10 @@ fn wing(b: &Batch, st: &Platform, lo: f64, hi: f64, hall: f64, k: f64, reach: f6
 
 /// Returns where the way enters the hall.
 fn flight(b: &Batch, st: &Platform, e: &Exit, lo: f64, hi: f64) -> Option<f64> {
+    #[cfg(test)]
+    if guro_glass_rails(e) {
+        tests::GURO_WALLS.with(|p| p.set(Some([lo, hi])));
+    }
     let c = &*b.course;
     let near = |p: [f64; 2]| cross_section(c, p[0], p[1], st.d);
     let ((start, lateral), (end, _)) = (near(e.foot), near(e.landing));
@@ -809,6 +813,160 @@ mod tests {
     use crate::scene::seoul_land::{LandData, SeoulLand, rail_pier_clear};
     use crate::scene::way::gap_at;
     use crate::seoul::network::{Database, departure};
+    // Observe the actual station walls supplied by open_station. A material name
+    // is not evidence of any triangles, and this open stair has no hood board.
+    std::thread_local! {
+        pub(super) static GURO_WALLS: std::cell::Cell<Option<[f64; 2]>> = const { std::cell::Cell::new(None) };
+    }
+
+    #[test]
+    fn guro_one_draws_the_real_front_steps_and_rails() {
+        use crate::material::Surfaces;
+        use crate::model::{Shape, Topology};
+        use crate::scene::station::Station;
+        use crate::seoul::network::{departure_course, seoul_network};
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        let maps = LandData::load().unwrap();
+        let (_, c) = departure_course(&db, "K2", 30, 1., None, None);
+        let st = c.stations.iter().find(|s| s.stop.code == "232" && !s.absent).unwrap();
+        let land = SeoulLand::new(&c, &maps, &Arc::new(Clearance::new(&c)));
+        land.attach_verges();
+        let kit = Surfaces::open();
+        GURO_WALLS.with(|p| p.set(None));
+        let station = Station::new(&c, &kit, st, &net);
+        let [lo, hi] = GURO_WALLS.with(|p| p.take()).expect("232-1 did not enter flight");
+        let e = EXITS.iter().find(|e| guro_glass_rails(e)).unwrap();
+        let (start, lateral) = cross_section(&c, e.foot[0], e.foot[1], st.d);
+        let (end, _) = cross_section(&c, e.landing[0], e.landing[1], st.d);
+        let side = js::sign(lateral - (lo + hi) / 2.);
+        let wall = if side < 0. { lo } else { hi };
+        let batch = Batch::new(&c, &kit, "232-1 checks");
+        let mut way = Way {
+            b: &batch, land: verge_land(&c), start, along: js::sign(end - start), middle: 0., side, street: f64::NAN,
+        };
+        assert!(way.land.as_ref().is_some_and(|l| l.ground.is_some() && l.rail_pier_clear.is_some()));
+        let min = WIDE + 0.3 + 0.3;
+        let mapped = js::max(side * (lateral - wall), min);
+        let floor = c.frame(end).y + FLOOR;
+        eprintln!("B046 station={:.3} lo={lo:.3} hi={hi:.3} start={start:.3} end={end:.3} lateral={lateral:.3} floor={floor:.3}", st.d);
+        let mut selected = None;
+        for k in [0., -0.5, 0.5, -1., 1., -1.5, 1.5, -2., 2., -3.] {
+            let offset = mapped + k;
+            if offset < min {
+                continue;
+            }
+            way.middle = wall + side * offset;
+            let foot = way.at(0., 0., 0.);
+            let heights = [-WIDE, 0., WIDE].map(|u| way.ground(0., u));
+            let base = js::max_of(heights) + 0.34;
+            let mut blocked = vec![];
+            for t in [0., 2., 4., 6.] {
+                for u in [-WIDE, 0., WIDE] {
+                    if !way.free(t, u, 0.2) {
+                        let p = way.at(t, u, 0.);
+                        let raw = rail_pier_clear(&maps.streets, &maps.yards, p.x, p.z, 0.2, false);
+                        let lined = rail_pier_clear(&land.roads, &maps.yards, p.x, p.z, 0.2, false);
+                        blocked.push((t, u, p.x, p.z, raw, lined));
+                    }
+                }
+            }
+            eprintln!("B046 offset={offset:.3} foot={:.3},{:.3} heights={heights:.3?} rise={:.3} blocked={blocked:.3?}", foot.x, foot.z, floor - base);
+            if blocked.is_empty() && selected.is_none() {
+                selected = Some((way.middle, base));
+            }
+        }
+        let (middle, base) = selected.expect("232-1 pavement rejected all lateral positions");
+        way.middle = middle;
+        let rise = floor - base;
+        assert!((1.5..14.5).contains(&rise), "232-1 floor/foot rise={rise}");
+        let run = rise * (1.6_f64).max(1.8_f64.min(((end - start).abs() - 2.4) / rise));
+        let foot = way.at(0., 0., base);
+        let top = way.at(run, 0., floor);
+        eprintln!("B046 selected={middle:.3} base={base:.3} run={run:.3} foot={foot:.3?} top={top:.3?}");
+        // Only indexed, visible triangles in the completed station model count.
+        let model = &station.model;
+        let mut faces = vec![];
+        let mut rods = vec![];
+        for draw in &model.draws {
+            if !draw.visible || draw.topology != Topology::Triangles {
+                continue;
+            }
+            let Shape::Standard(g) = &draw.shape else { continue };
+            let world = model.world(draw.node);
+            if draw.material == Mat::STEEL && Arc::ptr_eq(g, &UNITS.tube) {
+                for i in &draw.instances {
+                    let end = |y| *v3(0., y, 0.).apply_matrix4(i.matrix()).apply_matrix4(world);
+                    let p = end(0.);
+                    if p.distance_to(foot) < run + rise + 4. {
+                        rods.push([end(-0.5), end(0.5)]);
+                    }
+                }
+            }
+            if !draw.instances.is_empty() || ![Mat::GRANITE, Mat::PAINT, mat("dangsan-skylight")].contains(&draw.material) {
+                continue;
+            }
+            for tri in g.indices.chunks_exact(3) {
+                let points = [0, 1, 2].map(|k| {
+                    let [x, y, z] = g.vertices[tri[k] as usize].position.map(f64::from);
+                    *v3(x, y, z).apply_matrix4(world)
+                });
+                if points[0].distance_to(foot) < run + rise + 4. {
+                    faces.push((draw.material, points));
+                }
+            }
+        }
+        // At z=8987 a float32 world coordinate resolves about 1 mm.
+        // Require distinct indexed triangles covering all four corners of a quad.
+        let plate = |mat: Mat, corners: [Vector3; 4]| {
+            let mut seen = 0_u16;
+            for (key, triangle) in &faces {
+                if *key != mat {
+                    continue;
+                }
+                let mut mask = 0_u16;
+                for p in triangle {
+                    if let Some(i) = corners.iter().position(|q| p.distance_to(*q) < 0.002) {
+                        mask |= 1 << i;
+                    }
+                }
+                if mask.count_ones() == 3 {
+                    seen |= 1 << mask;
+                }
+            }
+            seen.count_ones() >= 2
+        };
+        let flat = |mat, w: f64, a: f64, b: f64, y| {
+            plate(mat, [way.at(a, -w, y), way.at(a, w, y), way.at(b, w, y), way.at(b, -w, y)])
+        };
+        let lips = [(1.5, base - 0.17), (1.15, base)].map(|(reach, y)| flat(Mat::GRANITE, WIDE + 0.25, -reach, 0.2, y));
+        let stripe = flat(Mat::PAINT, WIDE - 0.2, -0.75, -0.45, base + 0.01);
+        let n = (rise / 0.168).ceil() as usize;
+        let treads = (0..n).filter(|&i| {
+            let step = run / n as f64;
+            flat(Mat::GRANITE, WIDE, i as f64 * step, (i + 1) as f64 * step, base + rise * (i + 1) as f64 / n as f64)
+        }).count();
+        let m = (run / 1.2).ceil() as usize;
+        let mut glass = 0;
+        let mut rails = 0;
+        for o in [-WIDE, WIDE] {
+            let at = |t: f64, h| way.at(t, o, base + t * rise / run + h);
+            for j in 0..m {
+                let [a, b] = [j, j + 1].map(|k| run * k as f64 / m as f64);
+                let pane = [at(a, 0.24), at(b, 0.24), at(b, 0.55), at(a, 0.55)];
+                glass += usize::from(plate(mat("dangsan-skylight"), pane));
+                for h in [0.55, 0.74, 0.93] {
+                    rails += usize::from(rods.iter().any(|[p, q]| p.distance_to(at(a, h)) < 0.002 && q.distance_to(at(b, h)) < 0.002));
+                }
+            }
+        }
+        eprintln!("B046 lips={lips:?} stripe={stripe} treads={treads}/{n} rails={rails}/{} glass={glass}/{}", 6 * m, 2 * m);
+        assert_eq!((lips, stripe, treads, rails, glass), ([true; 2], true, n, 6 * m, 2 * m));
+    }
+
     #[test]
     fn exits_climb_towards_the_hall() {
         for e in &EXITS {
