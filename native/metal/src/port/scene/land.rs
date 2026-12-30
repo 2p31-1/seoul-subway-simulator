@@ -128,6 +128,10 @@ pub trait Land: Surface {
     fn bores_about(&self, _x: f64, _z: f64, _reach: f64) -> Vec<super::underpass::Bore> {
         vec![]
     }
+    /// 바닥이 `floor`에 놓인 건물이 지하차도의 하늘이 열린 칸을 막고 서는가. `covers`는 건물이 그 점을 덮는가이다.
+    fn across_bore(&self, _floor: f64, _covers: &dyn Fn(f64, f64) -> bool) -> bool {
+        false
+    }
     /// The outer edges of the pavements that reach into a box from (x, z) to
     /// (u, v), each with the level of its top at both ends.
     fn pavement_edges(&self, _box: [f64; 4]) -> Vec<SideTrack> {

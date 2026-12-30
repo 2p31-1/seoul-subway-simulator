@@ -21,7 +21,8 @@ use crate::scene::avenue_trees::bush;
 use crate::scene::geometry::{Batch, OnStreet, random};
 use crate::scene::land::Land;
 use crate::scene::street_finish::{SIDEWALK, street_materials};
-use crate::scene::subway_entrances::{Entry, entrances_near, exit_floor, opens};
+use crate::scene::stair_pit::roof as stair_roof;
+use crate::scene::subway_entrances::{Entry, entrances_near, exit_floor, opens, threshold};
 
 type Tile = (i32, i32);
 
@@ -328,6 +329,11 @@ impl<'a> Walk<'a> {
             js::abs(floor.level(u, v) - high) < STEP_OFF
         };
         let reached = reached(&cells, size, &left);
+        // 낮은 땅을 따라간 길이 출구 뒤로 이어진 계단의 천장 밑으로 내려오지 않게 한다(남부터미널 4). 판 한 장이 천장의 꺾인 곳을
+        // 가로지르면 0.18 m까지 낮아지므로 그만큼 띄운다. 계단을 덮는 콘크리트는 천장에서 0.11 m 위라 그 위에 놓인다.
+        const OVER: f64 = 0.2;
+        let stairs = land.dug_to(e).zip(threshold(land, e));
+        let over = |u: f64, v: f64| stairs.and_then(|(far, level)| Some(level + stair_roof(e, far, u, v)? + OVER)).unwrap_or(f64::NEG_INFINITY);
         let (mut laid, mut drawn) = (vec![false; us.len() * vs.len()], vec![]);
         for i in 0..size[0] {
             for j in 0..size[1] {
@@ -348,7 +354,11 @@ impl<'a> Walk<'a> {
                     court_ground(x, z, 0.)
                 };
                 if !floor.within(cu, cv) && clear && !court {
-                    drawn.push(corners.map(|c| [us[c[0]], tops[n(c)], vs[c[1]]]));
+                    let above = js::abs(cu) < half;
+                    drawn.push(corners.map(|c| {
+                        let (u, v, y) = (us[c[0]], vs[c[1]], tops[n(c)]);
+                        [u, if above { js::max(y, over(u, v)) } else { y }, v]
+                    }));
                 }
             }
         }

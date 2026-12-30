@@ -342,6 +342,35 @@ pub fn beam(e: &Entrance) -> f64 {
     let back = e.length - 0.21;
     -ceiling(&lanes(e.width, exit_form(e).mouth.unwrap_or("s")), back, back)
 }
+/// 출구 뒤로 이어진 계단의 천장 밑면. 문턱에서 잰다. `u`와 `v`는 출구의 자리에서 본 점이고, `far`는 `behind`가 잰 구멍의
+/// 뒤끝이다. 계단의 벽 밖이나 구멍 밖에는 없다.
+pub fn roof(e: &Entrance, far: f64, u: f64, v: f64) -> Option<f64> {
+    let (back, v) = (e.length - 0.21, v + e.length / 2.);
+    (v > back && v < far && js::abs(u) < e.width / 2. + 0.01).then(|| ceiling(&lanes(e.width, exit_form(e).mouth.unwrap_or("s")), back, v))
+}
+/// 출구 앞바닥의 바깥 가장자리를 계단의 벽에서 나눈다. 조각마다 두 끝이 `from`에서 `to`까지의 어디인지와, 거기서 옆면이 내려갈 수
+/// 있는 가장 낮은 높이를 준다. 땅까지 내린 옆면이 계단의 천장 밑으로 늘어져 보였다(동대문 4). 높이는 문턱에서 잰다.
+pub fn edge_over(e: &Entrance, far: Option<f64>, from: [f64; 2], to: [f64; 2]) -> Vec<[[f64; 2]; 2]> {
+    /// 천장의 면과 겹치지 않는 틈.
+    const OVER: f64 = 0.02;
+    let Some(far) = far else { return vec![[[0., f64::NEG_INFINITY], [1., f64::NEG_INFINITY]]] };
+    let at = |t: f64| [0, 1].map(|k| from[k] + (to[k] - from[k]) * t);
+    let wide = to[0] - from[0];
+    let mut cuts = vec![0., 1.];
+    if js::abs(wide) > 1e-6 {
+        cuts.extend([-0.5, 0.5].map(|k| (k * e.width - from[0]) / wide).into_iter().filter(|t| *t > 1e-3 && *t < 1. - 1e-3));
+    }
+    cuts.sort_by(f64::total_cmp);
+    let piece = |ts: &[f64]| {
+        let [u, v] = at((ts[0] + ts[1]) / 2.);
+        let inside = roof(e, far, u, v).is_some();
+        [ts[0], ts[1]].map(|t| {
+            let [u, v] = at(t);
+            [t, roof(e, far, u, v).filter(|_| inside).map_or(f64::NEG_INFINITY, |h| h + OVER)]
+        })
+    };
+    cuts.windows(2).map(piece).collect()
+}
 /// 출구 뒤로 늘린 구멍을 덮는 콘크리트. 윗면은 보도나 땅에 맞추되 천장보다 낮아지지 않는다.
 /// `surface`는 출구의 자리에서 본, 문턱에서 잰 땅이나 보도의 높이다.
 pub fn lid(e: &Entrance, s: &Site, far: f64, surface: &dyn Fn(f64, f64) -> f64, tint: u32) {
@@ -698,6 +727,24 @@ mod tests {
         for e in crate::scene::subway_entrances::entrances().take(200) {
             let far = outline(e, rear(e)).iter().map(|[x, z]| js::hypot(&[x - e.x, z - e.z])).fold(0., js::max);
             assert!(far < js::hypot(&[e.width, e.length]) / 2.);
+        }
+    }
+    /// 뒤의 낮은 땅까지 내린 앞바닥의 옆면은 계단의 폭에서만 천장 위에서 끝나고, 벽 밖에서는 땅까지 간다.
+    #[test]
+    fn the_edge_behind_an_exit_ends_over_the_ceiling() {
+        for e in crate::scene::subway_entrances::entrances().filter(|e| digs(e)).take(200) {
+            let list = lanes(e.width, exit_form(e).mouth.unwrap_or("s"));
+            let far = rear(e) + 2.;
+            let v = e.length / 2. + 0.8;
+            let (from, to) = ([e.width / 2. + 2.4, v], [-e.width / 2. - 0.35, v]);
+            let parts = edge_over(e, Some(far), from, to);
+            assert!(parts.len() == 3 && parts[0][0][0] == 0. && parts[2][1][0] == 1., "{} {}", e.station, e.exit);
+            assert!(parts.windows(2).all(|p| p[0][1][0] == p[1][0][0]));
+            assert!([parts[0], parts[2]].as_flattened().iter().all(|p| p[1] == f64::NEG_INFINITY));
+            let roof = ceiling(&list, e.length - 0.21, e.length + 0.8);
+            assert!(parts[1].iter().all(|p| p[1] > roof && p[1] < roof + 0.05), "{} {}: {parts:?} {roof:.2}", e.station, e.exit);
+            // 땅이 천장보다 높으면 구멍이 출구 안에서 끝나고 옆면은 그대로다.
+            assert!(edge_over(e, Some(rear(e)), from, to).as_flattened().iter().all(|p| p[1] == f64::NEG_INFINITY));
         }
     }
     /// 뒤의 땅이 문턱보다 1.5 m 낮으면 천장이 그 밑으로 내려갈 때까지 구멍이 이어진다.

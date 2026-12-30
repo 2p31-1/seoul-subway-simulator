@@ -1719,6 +1719,8 @@ pub struct SeoulLand {
     bores: Vec<super::underpass::Bore>,
     /// 땅 위의 길로 둔 지하차도에서 측선의 옹벽이 비울 자리.
     passes: Vec<Room>,
+    /// 굴로 적혀 있어도 하늘이 열린 칸의 가운데 줄(`underpass::daylit`).
+    daylit: Vec<[f64; 3]>,
     /// 부본선에 붙은 조각이 동강인지. 한 번 본 것을 적어 둔다.
     stubs: Mutex<HashMap<[u64; 4], bool>>,
     /// 배경 선로들을 함께 받치는 둑: 검암에서 인천2호선 밑을 지나는 공항철도, 2호선의 장면에서 신도림 서쪽의 1호선.
@@ -1849,6 +1851,7 @@ impl SeoulLand {
             dug: HashMap::new(),
             bores: vec![],
             passes: vec![],
+            daylit: vec![],
             stubs: Mutex::default(),
             shared_bank: OnceLock::new(),
             pieces: RwLock::default(),
@@ -1867,6 +1870,7 @@ impl SeoulLand {
         let ramps = super::underpass::wells(&self.grade, &|x, z| self.surface.ground(x, z));
         self.bores = super::underpass::bores(&self.grade, &|x, z| self.surface.ground(x, z));
         self.passes = super::underpass::passes(&self.grade);
+        self.daylit = super::underpass::daylit(&self.grade);
         self.surface.add_ramps(ramps);
         // 노선에서 멀리 있는 출구까지 물으면 온 도시의 도로가 풀린 채로 메모리에 남는다. 그런 출구는 판으로 둔다.
         let c = &*self.course;
@@ -3338,6 +3342,10 @@ impl Land for SeoulLand {
             return vec![];
         }
         self.bores.iter().filter(|b| b.near(x, z).0 < reach).cloned().collect()
+    }
+    fn across_bore(&self, floor: f64, covers: &dyn Fn(f64, f64) -> bool) -> bool {
+        // 도로보다 한 층 넘게 높은 땅에 선 집은 굴의 위에 있다.
+        self.daylit.iter().any(|[x, y, z]| floor < y + super::underpass::LOW && covers(*x, *z))
     }
     fn pavement_edges(&self, area: [f64; 4]) -> Vec<SideTrack> {
         self.edges(area)

@@ -10,9 +10,10 @@ use seoul_port::scene::seoul_facades::load_seoul_trees;
 use seoul_port::scene::seoul_roads::{RoadTile, StreetSource};
 use seoul_port::scene::stair_pit::{last, line, room};
 use seoul_port::scene::stairwell::{ESCALATOR_WELL, STAIRWELL};
+use seoul_port::scene::stations::exit_court::walk;
 use seoul_port::scene::stations::exit_form::{exit_form, lanes};
 use seoul_port::scene::stations::exit_walk::exit_walks;
-use seoul_port::scene::street_finish::Streets;
+use seoul_port::scene::street_finish::{SIDEWALK, Streets};
 use seoul_port::scene::subway_entrances::{Entry, entrances, entrances_near, subway_entrances, threshold};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::{Arc, LazyLock};
@@ -40,6 +41,9 @@ struct Found {
     /// 디딤 위 2 m를 막는 것과, 따로 맞추는 역의 것.
     low: Vec<String>,
     later: Vec<String>,
+    /// 정면 보 안쪽에서 천장 밑으로 내려온 출구의 앞바닥과 길, 그리고 앞바닥을 `exit_court`가 까는 곳의 것.
+    sunk: Vec<String>,
+    courts: Vec<String>,
     /// 디딤을 잰 자리.
     treads: usize,
 }
@@ -65,6 +69,16 @@ fn two_metres_are_free_over_the_stairs_from_the_street() {
     low.iter().for_each(|f| println!("  낮음 {f}"));
     assert!(*treads > 0, "잰 디딤이 없다");
     assert!(low.is_empty(), "디딤 위가 막힌 출구 {}곳", low.len());
+}
+
+/// 출구 뒤의 앞바닥과 길이 낮은 땅을 따라 정면 보와 천장 밑으로 내려오지 않는다. 동대문 4번에서는 보 밑에 보도블록이 비스듬히 보였다.
+#[test]
+fn no_paving_hangs_below_the_ceiling_of_the_stairs() {
+    let Found { made, sunk, courts, .. } = &*FOUND;
+    println!("출구 {made}곳을 봄");
+    courts.iter().for_each(|f| println!("  적기만 함 {f}"));
+    sunk.iter().for_each(|f| println!("  드러남 {f}"));
+    assert!(sunk.is_empty(), "천장 밑으로 보도블록이 드러난 출구 {}곳", sunk.len());
 }
 
 /// 디딤을 끝 벽에서 문턱까지 따라 오르며 그 위 2 m를 막는 것을 칸과 재질마다 모은다. 칸을 다섯 줄로 나누어, 이웃한 두 줄이 같은
@@ -174,7 +188,8 @@ fn measure() -> Found {
                     })
                 })
                 .collect();
-            let found: Vec<(&str, Option<String>, usize, Option<String>)> = list
+            let paved = format!("{SIDEWALK:?}");
+            let found: Vec<(&Entry, Option<String>, usize, Option<String>, Option<String>)> = list
                 .par_iter()
                 .filter_map(|e| {
                     let (i, j) = ((e.x / 250.).floor() as i32, (e.z / 250.).floor() as i32);
@@ -213,15 +228,29 @@ fn measure() -> Found {
                     let built = parts.len();
                     let around: BTreeSet<(i32, i32)> = entrances_near(e.x, e.z).filter(|o| (o.x - e.x).hypot(o.z - e.z) < 30.).map(block).collect();
                     parts.extend(around.iter().filter_map(|at| exits.get(at)).flatten().map(|(what, b)| (format!("출구 {what}"), near(&b.0, e))));
+                    // 출구의 바닥에 깐 보도블록이 보에서 끝 벽까지 천장 밑으로 얼마나 내려왔는지 잰다.
+                    let mut under = 0_f64;
+                    for v in (0..46).map(|i| e.length - 0.15 + f64::from(i) * 0.15).filter(|v| *v < last(e)) {
+                        let Some([low, high]) = room(e, v) else { continue };
+                        for side in [-0.8, -0.4, 0., 0.4, 0.8] {
+                            let (u, w) = (side * (e.width / 2. - 0.3), v - e.length / 2.);
+                            let (x, z) = (e.x + k * u + s * w, e.z - s * u + k * w);
+                            let faces = parts[built..].iter().filter(|(what, _)| what.contains(&paved)).flat_map(|(_, list)| list);
+                            under = faces.filter_map(|t| height(t, x, z)).map(|y| y - level).filter(|y| *y > low && *y < high).fold(under, |most, y| most.max(high - y));
+                        }
+                    }
+                    let sunk = if under > 0. { vec![format!("천장보다 {under:.2} 낮음")] } else { vec![] };
                     let (treads, low) = covered(e, level, &parts, built);
-                    Some((e.station, stray, treads, told(&low)))
+                    Some((*e, stray, treads, told(&low), told(&sunk)))
                 })
                 .collect();
-            for (station, stray, treads, low) in found {
+            for (e, stray, treads, low, sunk) in found {
                 out.stray.extend(stray);
                 out.treads += treads;
-                let to = if apart(&key, station) { &mut out.later } else { &mut out.low };
+                let to = if apart(&key, e.station) { &mut out.later } else { &mut out.low };
                 to.extend(low);
+                let to = if walk(e).is_some() { &mut out.courts } else { &mut out.sunk };
+                to.extend(sunk);
             }
         }
     }

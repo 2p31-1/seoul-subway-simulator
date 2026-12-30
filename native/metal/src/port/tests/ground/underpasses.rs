@@ -490,6 +490,10 @@ fn nothing_stands_across_the_roads_in_the_bores() {
         if key == "K1" {
             failed.extend(BLOCKED.iter().filter(|s| !salts.contains(s)).map(|s| format!("K1 {s}: 살필 자리가 없음")));
         }
+        // 경의중앙선의 장면에서는 함께 짓는 1호선 구내의 노반이 새창로의 서쪽 끝을 막았다.
+        if key == "Kc" {
+            failed.extend(BLOCKED[2..].iter().filter(|s| !salts.contains(s)).map(|s| format!("Kc {s}: 살필 자리가 없음")));
+        }
         // 굴이 있는 자리의 선로와 측선과 땅만 짓는다.
         let (mut spans, mut cells, mut tiles) = (std::collections::BTreeSet::new(), std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
         for (_, [p, _], _) in &runs {
@@ -825,6 +829,112 @@ fn the_running_roads_keep_their_beds_over_the_bores() {
     }
     assert!(count > 0 || std::env::var_os("PLACES").is_some(), "굴 위의 선로를 찾지 못함");
     assert!(failed.is_empty(), "{}곳\n{}", failed.len(), failed.join("\n"));
+}
+
+/// 새창로의 서쪽에서 둑의 밖으로 나온 길을 집이 막지 않는다. 지도의 집 한 채(-1113, 3803)가 두 차도에 걸쳐 섰다. 건물의 외곽을
+/// 도로에서 물릴 때 지하차도는 빼기 때문이다.
+#[test]
+fn no_house_stands_on_the_open_end_of_saechang_ro() {
+    use seoul_port::scene::cityscape::{Blocks, City};
+    use seoul_port::scene::materials::LightMode;
+    use seoul_port::scene::underpass::buried;
+    const SALTS: [f64; 2] = [900013., 900044.];
+    /// 도로면에서 재는 높이.
+    const HEIGHTS: [f64; 2] = [1., 3.];
+    /// 건물의 한 칸.
+    const BLOCK: f64 = 176.;
+    let kit = Surfaces::open();
+    load_seoul_trees(&kit);
+    let mut failed = vec![];
+    for key in lines(&["K1", "Kc"]) {
+        let (c, land) = land(&key, 1.);
+        let envelope = land.envelope.clone();
+        let city = City::new(
+            c.clone(),
+            kit.clone(),
+            land.clone(),
+            Box::new(move |x, z, w, l, r| envelope.floor(x, z, w, l, r)),
+            land.roads.clone(),
+            Blocks::load().unwrap(),
+            Box::new(|_, _, _, _| ()),
+            |_, _, _, _, _, _, _| (),
+        );
+        // 차도의 가운데와 그 두 옆 2 m에서 1 m쯤씩 나눈 선분.
+        let mut runs = vec![];
+        for id in land.grade.bored().into_iter().filter(|id| SALTS.contains(&land.roads[*id].salt)) {
+            let (r, Some(g)) = (&land.roads[id], land.grade.known(id)) else { continue };
+            assert!(buried(r));
+            let l = r.length();
+            let (dx, dz, n) = ((r.u - r.x) / l, (r.v - r.z) / l, l.ceil().max(1.));
+            for q in [-2., 0., 2.] {
+                let at = |t: f64| [r.x + dx * t - dz * q, g.a + (g.b - g.a) * t / l, r.z + dz * t + dx * q];
+                runs.extend((0..n as usize).map(|i| (r.salt, [at(l * i as f64 / n), at(l * (i + 1) as f64 / n)])));
+            }
+        }
+        assert!(!runs.is_empty(), "{key}: 새창로가 없음");
+        let tile = |v: f64| (v / BLOCK).floor() as i32;
+        let tiles: std::collections::BTreeSet<Cell> =
+            runs.iter().flat_map(|r| r.1).flat_map(|p| (-1..=1).flat_map(move |i| (-1..=1).map(move |j| (tile(p[0]) + i, tile(p[2]) + j)))).collect();
+        let mut bins = Bins(HashMap::new());
+        for at in tiles {
+            let street = [at.0, at.1].map(|v| ((f64::from(v) + 0.5) * BLOCK / 250.).floor() as i32);
+            for (name, built) in Built::by_material(&city.tile(at, LightMode::Day, (street[0], street[1]))) {
+                built.0.into_iter().for_each(|t| bins.add(&name, t.map(|p| p.map(f64::from))));
+            }
+        }
+        for (salt, [p, q]) in runs {
+            for h in HEIGHTS {
+                let up = |p: [f64; 3]| [p[0], p[1] + h, p[2]];
+                failed.extend(bins.met(up(p), up(q)).into_iter().map(|what| format!("{key} {salt} ({:.1}, {:.1}): {what}", p[0], p[2])));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{}곳\n{}", failed.len(), failed.join("\n"));
+}
+
+/// 차도까지 겹친 양원역 남쪽의 두 굴은 어디서나 한 높이이고, 한 마디에서 갈라져 거기로 가는 짧은 길들은 평평하다. 굴마다 제 위의
+/// 측선에만 맞춰 0.22 m가 어긋났고, 갈라지는 길의 비탈이 저마다 달라 어귀 앞에 턱이 섰다.
+#[test]
+fn the_two_bores_south_of_yangwon_share_one_level() {
+    /// 두 굴의 줄기와, 두 어귀에서 이어지는 짧은 길의 두 끝.
+    const BORES: [f64; 2] = [900203., 900204.];
+    const LEADS: [[[f64; 2]; 2]; 4] = [
+        [[11317., -4460.], [11321., -4457.]],
+        [[11317., -4460.], [11317., -4455.]],
+        [[11328., -4430.], [11329., -4439.]],
+        [[11328., -4430.], [11324., -4437.]],
+    ];
+    const EVEN: f64 = 0.02;
+    for key in lines(&["K6"]).iter().filter(|k| *k == "K6") {
+        for dir in [1., -1.] {
+            let (_, land) = land(key, dir);
+            let grade = &land.grade;
+            let mut ids: Vec<RoadId> = land.roads.cells().flat_map(|c| land.roads.corrected(c).collect::<Vec<_>>()).collect();
+            ids.sort_unstable();
+            ids.dedup();
+            // 두 굴의 끝의 높이. 어귀 넷이 두 길에서 짝을 이룬다.
+            let mut levels = vec![];
+            for salt in BORES {
+                let own: Vec<_> = ids.iter().filter(|id| land.roads[**id].salt == salt).collect();
+                assert_eq!(own.len(), 1, "{salt}");
+                let g = grade.known(*own[0]).expect("굴의 높이가 없음");
+                levels.push([g.a, g.b]);
+            }
+            println!("{key} {dir}: {levels:.3?}");
+            let [one, two] = [levels[0], levels[1]];
+            assert!((0..2).all(|i| (one[i] - two[i]).abs() < EVEN), "{key} {dir}: {levels:.3?}");
+            for [a, b] in LEADS {
+                let near = |p: [f64; 2], x: f64, z: f64| (p[0] - x).hypot(p[1] - z) < 0.6;
+                let lead = ids.iter().find(|id| {
+                    let r = &land.roads[**id];
+                    near(a, r.x, r.z) && near(b, r.u, r.v) || near(b, r.x, r.z) && near(a, r.u, r.v)
+                });
+                let lead = lead.unwrap_or_else(|| panic!("{a:?}-{b:?}: 길이 없음"));
+                let g = grade.known(*lead).expect("길의 높이가 없음");
+                assert!((g.a - g.b).abs() < EVEN, "{key} {dir}: {a:?}-{b:?}에서 {:.2} m", g.a - g.b);
+            }
+        }
+    }
 }
 
 /// 굴의 벽이 이웃한 굴의 차도에 서지 않는다. 나란한 두 굴이 저마다의 벽이 설 자리보다 가까운 데서, 한 굴의 바깥 면이 다른 굴의

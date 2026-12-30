@@ -283,7 +283,8 @@ impl<'a> ExitFloor<'a> {
             y += js::max(0., self.base(x, z) - y) * past;
         }
         let y = js::min(y, most);
-        if v > self.back + 1e-6 { js::max(y, a.rear) } else { y }
+        // 출구에 닿는 안쪽 가장자리도 함께다. 거기만 낮은 땅까지 내려가, 뒤의 앞바닥이 정면 보 밑으로 비스듬히 보였다(동대문 4).
+        if v > self.back - 1e-6 { js::max(y, a.rear) } else { y }
     }
     /// What the things of an exit stand on, 5 cm below the top of its paving. The slopes beside
     /// the way out to a street end there as well.
@@ -499,6 +500,16 @@ mod tests {
             }
         }
         assert!(f.slab().iter().all(|p| js::abs(p.y - 20.5) < 1e-9));
+    }
+    /// Nor does any corner behind an exit with stairs hang below the beam over them.
+    #[test]
+    fn the_apron_behind_stays_over_the_stairs() {
+        let e = entrances().next().unwrap();
+        let land = Low(e.x + 60.);
+        let mut f = floor(&land, e, Some(21.));
+        f.apron.rear = 20.8;
+        let behind: Vec<f64> = f.pieces().iter().flat_map(|p| p.corners).filter(|p| p[2] > f.back - 1e-6 && js::abs(p[0]) < f.half + 1e-6).map(|p| p[1]).collect();
+        assert!(behind.len() > 4 && behind.iter().all(|y| *y > 20.8 - 1e-9), "{behind:?}");
     }
     #[test]
     fn the_land_does_not_come_through() {

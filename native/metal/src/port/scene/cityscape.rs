@@ -259,9 +259,12 @@ impl City {
     }
     /// Whether a record keeps clear of the railway over a floor at `low`.
     /// Stations have models of their own in place of the boxes of the records.
+    /// 건물의 외곽을 도로에서 물릴 때 지하차도는 빼므로(`fit_building`), 둑의 밖으로 나온 굴의 길을 막고 선 건물은 여기서 뺀다
+    /// (용산 북쪽의 새창로).
     fn stands(&self, row: &SeoulBlock, low: f64) -> bool {
         let SeoulBlock { x, z, w, l, yaw, .. } = *row;
-        low <= self.land.ground(x, z) && !self.land.on_track(x, z, w, l, yaw * 0.001)
+        let floor = self.land.ground(x, z);
+        low <= floor && !self.land.on_track(x, z, w, l, yaw * 0.001) && !self.land.across_bore(floor, &|px, pz| inside_building(row, px, pz))
     }
     /// The same from afar, so that nothing disappears on the way there.
     fn stands_afar(&self, row: &SeoulBlock) -> bool {

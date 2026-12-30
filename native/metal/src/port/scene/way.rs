@@ -44,7 +44,7 @@ use super::open_bank::{CUTTING_CAP, CUTTING_RECESS, CUTTING_WALL, RIB_TOP, grass
 use super::hapjeong_hood::draw_hapjeong_hood;
 use super::oryu_yard::{oryu_limits, oryu_section, oryu_yard};
 use super::rail_ground::{
-    PierSite, WallFoot, grid_start, rail_abutment, rail_bank, rail_crosshead, rail_decks, rail_foot, bank_foot, rail_pier_site, rail_viaduct, sided, suburban_bank,
+    PierSite, WallFoot, YARD, grid_start, rail_abutment, rail_bank, rail_crosshead, rail_decks, rail_foot, bank_foot, rail_pier_site, rail_viaduct, sided, suburban_bank,
     carried,
 };
 use super::rigid_ocs::{rigid_ocs, tunnel_ocs};
@@ -2988,11 +2988,12 @@ fn track_along(
         model.append(0, b.wire.take().unwrap().finish());
     }
     trim_grass(&mut model);
-    // 선로를 받친 벽과 비탈, 방음벽의 받침이 그 밑의 굴을 막지 않는다.
+    // 선로를 받친 벽과 비탈, 방음벽의 받침이 그 밑의 굴을 막지 않는다. 경의중앙선의 장면은 옆으로 132 m까지 벌어진 용산 북쪽의 구내도
+    // 함께 지으므로, 넓은 구내의 끝까지 찾는다. 60 m까지만 찾을 때는 그 노반의 서쪽 옆면이 새창로의 두 굴을 막았다.
     let middle = c.frame((a + z) / 2.);
     let land = verge_land(c);
     if let Some(near) = land.as_ref().and_then(|land| land.bores.as_ref()) {
-        clear_bores(&mut model, &near(middle.x, middle.z, js::abs(z - a) / 2. + 60.));
+        clear_bores(&mut model, &near(middle.x, middle.z, js::abs(z - a) / 2. + YARD));
     }
     if let Some(lamps) = &mut lamps {
         lamps.attach(&model);

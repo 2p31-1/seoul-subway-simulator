@@ -7,7 +7,7 @@ use super::stations::line2_yongdap::yongdap_doors;
 use super::exit_shape::{Shape, board, curved, exit_shape, frame_roof, gate, hood, portal, ramp, wedge};
 use super::geometry::Batch;
 use super::land::Land;
-use super::stair_pit::{beam, lid, rim, stair_pit};
+use super::stair_pit::{beam, edge_over, lid, rim, stair_pit};
 use super::stairwell::{STAIRWELL, stairwell_materials};
 use super::seoul_facades::SeoulBlock;
 use super::stations::chowol_hall::chowol_hall;
@@ -882,10 +882,11 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         let ahead = to_street.map_or(ahead, |m| m[0]);
         let ahead = if beside.is_some() { js::max(1.2, ahead - LANDING) } else { ahead };
         // A slab is closed down to the ground.
-        let hem = |from: Vector3, to: Vector3| {
-            let down = |p: Vector3| v3(p.x, js::min(p.y, land.ground(p.x, p.z)) - 0.1, p.z);
-            b.quad(Mat::BASE, from, to, down(to), down(from), 0x999991, 1.2);
+        let hem_to = |[from, to]: [Vector3; 2], [a, z]: [f64; 2]| {
+            let down = |p: Vector3, low: f64| v3(p.x, js::max(js::min(p.y, land.ground(p.x, p.z)) - 0.1, low), p.z);
+            b.quad(Mat::BASE, from, to, down(to, z), down(from, a), 0x999991, 1.2);
         };
+        let hem = |from: Vector3, to: Vector3| hem_to([from, to], [f64::NEG_INFINITY; 2]);
         if let Some([side, d, top]) = beside {
             let edge = side * w / 2.;
             let out = edge + side * d;
@@ -1012,7 +1013,12 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             // Where it stands above the land there is a side to it.
             let [.., near, far] = corners;
             if piece.outer && landing.is_none() && [near, far].iter().any(|p| p.y > land.ground(p.x, p.z) + 0.12) {
-                hem(far, near);
+                // 계단 위에서는 천장까지만 내려간다.
+                let [.., from, to] = piece.corners.map(|[u, _, v]| [u, v]);
+                for ends in edge_over(e, land.dug_to(e), to, from) {
+                    let at = |t: f64| v3(mix(far.x, near.x, t), mix(far.y, near.y, t), mix(far.z, near.z, t));
+                    hem_to(ends.map(|p| at(p[0])), ends.map(|p| y + p[1]));
+                }
             }
         }
         // The guide blocks end at a carriageway.

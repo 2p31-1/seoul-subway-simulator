@@ -317,6 +317,31 @@ fn lengthen(roads: &mut RoadNetwork, road: &mut Road) {
     roads.push(first.cell(), first);
 }
 
+/// 차도까지 크게 겹치는 나란한 두 굴의 토막인가. 양원역 남쪽의 두 차도는 폭이 7 m인데 가운데가 4.5 m 떨어져 있어, 저마다 다른
+/// 선로에 맞춘 높이로 두면 한 차도 위에 턱이 선다. `OVER`보다 적게 겹치는 굴은 사이에 벽이 서는 다른 길로 보며, 그 값은 어림이다.
+/// 가로지르는 굴과, 서로 거슬러 달리는 일방통행의 두 굴은 세지 않는다. 한 어귀에서 들어가 굴 안에서 갈라지는 두 길(농심로)도 뺀다.
+/// 토막의 끝이 어긋나 있어 끝끼리 맞추면 오히려 더 벌어진다(셈).
+pub fn doubled(r: &Road, o: &Road) -> bool {
+    const OVER: f64 = 2.;
+    const SPOTS: i32 = 8;
+    let (l, n) = (r.length(), o.length());
+    let (RoadKind::Under { mouths }, RoadKind::Under { mouths: others }) = (r.kind, o.kind) else { return false };
+    if r.salt == o.salt || l < 1. || n < 1. || mouths.iter().any(|p| others.contains(p)) {
+        return false;
+    }
+    let (own, way) = ([(r.u - r.x) / l, (r.v - r.z) / l], [(o.u - o.x) / n, (o.v - o.z) / n]);
+    let (cos, sine) = (own[0] * way[0] + own[1] * way[1], own[0] * way[1] - own[1] * way[0]);
+    if js::abs(sine) > 0.1 || cos < 0. && r.back == 0. && o.back == 0. {
+        return false;
+    }
+    let over = |i: &i32| {
+        let t = l * f64::from(*i) / f64::from(SPOTS);
+        let (a, b) = (r.x + own[0] * t - o.x, r.z + own[1] * t - o.z);
+        (0. ..=n).contains(&(a * way[0] + b * way[1])) && js::abs(b * way[0] - a * way[1]) < (r.width + o.width) / 2. - OVER
+    };
+    (0..=SPOTS).filter(over).count() > 1
+}
+
 /// 땅보다 낮게 지나는 토막.
 #[derive(Clone, Debug)]
 pub struct Trench {
@@ -834,6 +859,21 @@ pub fn fronts(bores: &[Bore]) -> Vec<Room> {
     }
     out
 }
+/// 굴로 적혀 있어도 하늘이 열린 칸의 가운데 줄: x, 도로면, z. 칸은 4 m를 넘지 않고, 칸마다 두 끝과 가운데를 준다.
+pub fn daylit(grade: &RoadGrade) -> Vec<[f64; 3]> {
+    let mut ids: Vec<_> = grade.trenches.keys().copied().collect();
+    ids.sort_unstable();
+    let mut out = vec![];
+    for run in ids.into_iter().filter_map(|id| Run::new(grade, id)).filter(|run| run.trench.covered) {
+        for (_, [from, to]) in run.steps().into_iter().enumerate().filter(|(i, _)| !run.roofed(*i)) {
+            out.extend([from, (from + to) / 2., to].map(|t| {
+                let [x, z] = run.place(t, 0.);
+                [x, run.level(t), z]
+            }));
+        }
+    }
+    out
+}
 /// 옹벽과 지붕을 놓지 않고 땅 위의 길로 둔 지하차도에서 비워 둘 자리. 본선은 다리나 고가로 건너도, 지도의 측선은 다리를 모르고
 /// 옹벽을 땅까지 내려 차도를 막는다. 측선이 낮게 깔려 길을 막지 않고는 지날 수 없는 칸은 뺀다.
 pub fn passes(grade: &RoadGrade) -> Vec<Room> {
@@ -1113,7 +1153,8 @@ impl Walls {
         }
         for (i, t) in [0., run.length].into_iter().enumerate() {
             if run.trench.mouth[i] {
-                portal(stone, &run, t, if i == 0 { 1. } else { -1. }, ground, bed_over(grade, &run, t));
+                let (heights, reach) = head(grade, id, &run, i, ground);
+                portal(stone, &run, t, if i == 0 { 1. } else { -1. }, heights, reach);
             }
         }
         // 더 좁은 길로 이어지는 끝에서 폭이 줄어드는 자리를 가로막는 벽. 옆의 옹벽과 같은 꼴이다.
@@ -1148,7 +1189,8 @@ impl Walls {
         }
         for i in 1..steps.len() {
             if run.roofed(i - 1) != run.roofed(i) {
-                portal(stone, &run, steps[i][0], if run.roofed(i) { 1. } else { -1. }, ground, bed_over(grade, &run, steps[i][0]));
+                let (t, sign) = (steps[i][0], if run.roofed(i) { 1. } else { -1. });
+                portal(stone, &run, t, sign, lintel(&run, t, sign, ground, bed_over(grade, &run, t)), [-w - THICK, w + THICK]);
             }
         }
     }
@@ -1242,35 +1284,91 @@ fn bed_over(grade: &RoadGrade, run: &Run, t: f64) -> f64 {
 fn coping(low: f64, bed: f64) -> f64 {
     js::max(low, js::min(low + 0.55, bed))
 }
-/// 굴 어귀의 윗벽. `sign`은 굴 안쪽이 `t`가 커지는 쪽이면 1이고, `bed`는 그 위를 지나는 선로의 노반이다.
-fn portal(sheet: &mut Sheet, run: &Run, t: f64, sign: f64, ground: &dyn Fn(f64, f64) -> f64, bed: f64) {
-    let (r, w, y) = (run.row, half(run.row) + THICK, run.level(t));
-    let deep = t + sign * js::min(0.45, run.length * 0.4);
+/// 어귀의 윗벽의 밑과 위. `sign`은 굴 안쪽이 `t`가 커지는 쪽이면 1이고, `bed`는 그 위를 지나는 선로의 노반이다.
+fn lintel(run: &Run, t: f64, sign: f64, ground: &dyn Fn(f64, f64) -> f64, bed: f64) -> [f64; 2] {
+    let (w, y) = (half(run.row) + THICK, run.level(t));
     let highest = [-1., -0.5, 0., 0.5, 1.].map(|q| {
         let [x, z] = run.place(t + sign * js::min(1.5, run.length * 0.4), q * w);
         ground(x, z)
     });
     let [ceiling, roof] = run.roof(t, ground);
     let foot = y + ceiling;
-    let top = coping(js::max(js::max(foot + 0.42, y + roof), highest.into_iter().fold(f64::NEG_INFINITY, js::max)), bed);
+    [foot, coping(js::max(js::max(foot + 0.42, y + roof), highest.into_iter().fold(f64::NEG_INFINITY, js::max)), bed)]
+}
+/// 두 어귀의 윗벽이 만나는 자리를 `own`의 줄에서 잰 것. `gap`은 어귀에서 이웃한 어귀까지이고, `own`과 `far`는 어귀의 줄이 1 m에 가는
+/// 만큼으로 서로 마주 본다. `w`와 `o`는 두 반너비다. 두 줄이 나란하거나 그 안에서 만나지 않으면 두 어귀의 가운데에서 나눈다.
+fn seam(gap: [f64; 2], own: [f64; 2], far: [f64; 2], w: f64, o: f64) -> f64 {
+    let cross = |a: [f64; 2], b: [f64; 2]| a[0] * b[1] - a[1] * b[0];
+    let det = cross(own, far);
+    let (at, on) = (cross(gap, far) / det, cross(gap, own) / det);
+    if js::abs(det) > 0.02 && at > 0.3 && at < w && on > 0.3 && on < o {
+        return at;
+    }
+    js::min(w, (gap[0] * own[0] + gap[1] * own[1]) / 2. / (own[0] * own[0] + own[1] * own[1]))
+}
+/// 끝 `i`의 어귀에서 윗벽의 밑과 위, 놓을 폭. 겹친 두 굴(`doubled`)의 어귀가 한 높이로 나란하면 만나는 자리에서 나누고 높이를
+/// 맞춘다. 저마다 온 폭으로 놓으면 빗금을 칠한 두 보가 어긋나게 겹쳤다(양원역 남쪽).
+fn head(grade: &RoadGrade, id: RoadId, run: &Run, i: usize, ground: &dyn Fn(f64, f64) -> f64) -> ([f64; 2], [f64; 2]) {
+    /// 이만큼 높이가 다르면 다른 어귀다.
+    const EVEN: f64 = 0.05;
+    let own = |run: &Run, i: usize| {
+        let (t, sign) = if i == 0 { (0., 1.) } else { (run.length, -1.) };
+        lintel(run, t, sign, ground, bed_over(grade, run, t))
+    };
+    let mouth = |run: &Run, i: usize| {
+        let t = if i == 0 { 0. } else { run.length };
+        (run.place(t, 0.), run.level(t), half(run.row) + THICK)
+    };
+    // 어귀의 줄에서 `to`를 보는 쪽과, 그쪽으로 1 m에 가는 만큼.
+    let toward = |run: &Run, i: usize, to: [f64; 2]| {
+        let [_, right] = run.trench.across[i];
+        let side = if right[0] * to[0] + right[1] * to[1] > 0. { 1. } else { -1. };
+        (side, run.trench.across[i][usize::from(side > 0.)].map(|v| v * side))
+    };
+    let (p, y, w) = mouth(run, i);
+    let (mut heights, mut reach) = (own(run, i), [-w, w]);
+    for (k, o, _) in near_roads(grade, id) {
+        if !doubled(run.row, o) && !doubled(o, run.row) {
+            continue;
+        }
+        let Some(twin) = Run::new(grade, k) else { continue };
+        for j in (0..2).filter(|j| twin.trench.mouth[*j]) {
+            let (q, level, far) = mouth(&twin, j);
+            let gap = [q[0] - p[0], q[1] - p[1]];
+            if js::abs(level - y) > EVEN || js::hypot(&gap) > (w + far) / 2. {
+                continue;
+            }
+            let ((side, along), (_, back)) = (toward(run, i, gap), toward(&twin, j, gap.map(|v| -v)));
+            reach[usize::from(side > 0.)] = side * seam(gap, along, back, w, far);
+            let [foot, top] = own(&twin, j);
+            heights = [js::min(heights[0], foot), js::max(heights[1], top)];
+        }
+    }
+    (heights, reach)
+}
+/// 굴 어귀의 윗벽. `sign`은 굴 안쪽이 `t`가 커지는 쪽이면 1이고, `low`에서 `high`까지는 길의 가운데에서 잰 자리다.
+fn portal(sheet: &mut Sheet, run: &Run, t: f64, sign: f64, [foot, top]: [f64; 2], [low, high]: [f64; 2]) {
+    let (r, w) = (run.row, half(run.row) + THICK);
+    let deep = t + sign * js::min(0.45, run.length * 0.4);
     let out = v3(-(r.u - r.x) * sign, 0., -(r.v - r.z) * sign);
     let back = v3(-out.x, 0., -out.z);
     // 벽의 바깥 면은 옹벽의 끝보다 조금 앞에 둔다.
     let front = t - sign * 0.06;
-    let wall = |t: f64, low: f64, high: f64| [run.at(t, -w, low), run.at(t, w, low), run.at(t, w, high), run.at(t, -w, high)];
+    let wall = |t: f64, a: f64, b: f64| [run.at(t, low, a), run.at(t, high, a), run.at(t, high, b), run.at(t, low, b)];
     face(sheet, wall(front, foot + 0.42, top), out, [0.96; 4], CONCRETE);
     face(sheet, wall(deep, foot, top), back, [0.9; 4], CONCRETE);
-    face(sheet, [run.at(front, -w, top), run.at(front, w, top), run.at(deep, w, top), run.at(deep, -w, top)], v3(0., 1., 0.), [1.; 4], COPING);
-    face(sheet, [run.at(front, -w, foot), run.at(front, w, foot), run.at(deep, w, foot), run.at(deep, -w, foot)], v3(0., -1., 0.), [0.6; 4], SOFFIT);
-    // 높이를 조심하라는 노랑과 검정의 빗금.
-    let n = js::ceil(w * 2. / 0.55);
-    for i in js::range(0., n) {
-        let [a, b] = [i, i + 1.].map(|i| -w + w * 2. * i / n);
-        let lean = |q: f64| js::max(-w, js::min(w, q + 0.3));
+    face(sheet, [run.at(front, low, top), run.at(front, high, top), run.at(deep, high, top), run.at(deep, low, top)], v3(0., 1., 0.), [1.; 4], COPING);
+    face(sheet, [run.at(front, low, foot), run.at(front, high, foot), run.at(deep, high, foot), run.at(deep, low, foot)], v3(0., -1., 0.), [0.6; 4], SOFFIT);
+    // 높이를 조심하라는 노랑과 검정의 빗금. 이웃한 어귀와 나눈 끝이 있으면 거기서부터 세어 두 보의 무늬가 이어진다.
+    let step = w * 2. / js::ceil(w * 2. / 0.55);
+    let from = if high < w { high } else { low };
+    for i in js::range(js::floor((low - from) / step + 1e-6), js::ceil((high - from) / step - 1e-6)) {
+        let [a, b] = [i, i + 1.].map(|i| js::max(low, js::min(high, from + step * i)));
+        let lean = |q: f64| js::max(low, js::min(high, q + 0.3));
         let tint = if i % 2. == 0. { 0xe0b323 } else { 0x26272a };
         face(sheet, [run.at(front, a, foot), run.at(front, b, foot), run.at(front, lean(b), foot + 0.42), run.at(front, lean(a), foot + 0.42)], out, [1.; 4], tint);
     }
-    face(sheet, [run.at(front, -w, foot), run.at(front, -w, foot), run.at(front, -w + 0.3, foot + 0.42), run.at(front, -w, foot + 0.42)], out, [1.; 4], 0x26272a);
+    face(sheet, [run.at(front, low, foot), run.at(front, low, foot), run.at(front, low + 0.3, foot + 0.42), run.at(front, low, foot + 0.42)], out, [1.; 4], 0x26272a);
 }
 
 /// 둘레의 도로와 그 두 끝의 높이. 곧게 이어지는 토막과 다리는 뺀다.
@@ -1395,6 +1493,30 @@ mod tests {
         let row = Road { x: 1e6, u: 1e6, v: 20., width: 14., kind, ..Road::default() };
         let trench = Trench { covered: true, across: [[[-1., 0.]; 2]; 2], shoulder: [None; 2], next: [None; 2], mouth: [true; 2], open: vec![] };
         test(&Run { row: &row, trench: &trench, ends: [10.; 2], length: 20. });
+    }
+    /// 양원역 남쪽의 두 굴은 겹친 것으로 보고, 가로지르거나 거슬러 달리거나 떨어진 굴은 보지 않는다.
+    #[test]
+    fn two_bores_over_one_another_are_told_from_neighbours() {
+        let bore = |salt, [x, z]: [f64; 2], [u, v]: [f64; 2], back| {
+            let kind = RoadKind::Under { mouths: [[x, z], [u, v]] };
+            Road { x, z, u, v, width: 7., forward: 2., back, salt, kind, ..Road::default() }
+        };
+        let one = bore(1., [11321., -4457.], [11329., -4439.], 0.);
+        assert!(doubled(&one, &bore(2., [11317., -4455.], [11324., -4437.], 0.)));
+        assert!(!doubled(&one, &bore(1., [11317., -4455.], [11324., -4437.], 0.)), "같은 줄기");
+        assert!(!doubled(&one, &bore(2., [11324., -4437.], [11317., -4455.], 0.)), "거슬러 달리는 일방통행");
+        assert!(!doubled(&one, &bore(2., [11314., -4454.], [11321., -4436.], 0.)), "2 m 넘게 겹치지 않는다");
+        assert!(!doubled(&one, &bore(2., [11317., -4442.], [11333., -4452.], 0.)), "가로지른다");
+        assert!(!doubled(&one, &bore(2., [11321., -4457.], [11328., -4439.], 0.)), "한 어귀에서 갈라진다");
+    }
+    /// 두 윗벽은 줄이 만나는 자리에서 나뉘고, 어느 쪽에서 재어도 같은 점이다.
+    #[test]
+    fn two_lintels_share_one_seam() {
+        let (own, far): ([f64; 2], [f64; 2]) = ([1., 0.05], [-1., 0.05]);
+        let (a, b) = (seam([4.5, 0.], own, far, 4.6, 4.6), seam([-4.5, 0.], far, own, 4.6, 4.6));
+        assert!((a - 2.25).abs() < 1e-9 && (b - 2.25).abs() < 1e-9, "{a} {b}");
+        // 나란한 두 줄은 가운데에서 나눈다.
+        assert!((seam([4., 1.], [1., 0.], [-1., 0.], 4.6, 4.6) - 2.).abs() < 1e-9);
     }
     #[test]
     fn bare_roofs_get_the_soil_around_them() {
