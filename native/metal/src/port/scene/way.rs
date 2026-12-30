@@ -1571,6 +1571,22 @@ fn walled_ramp(b: &Batch, a: f64, z: f64, axis: Axis) {
         );
     }
 }
+/// 역과 함께 그린 덮개 계단이 바닥판의 가장자리보다 안쪽에 있는 구간(월계 3번)에서, 계단 앞까지만 나오는 가장자리를 따로 깔고 나머지
+/// 바닥판의 반폭을 준다. 그런 계단이 없으면 아무것도 하지 않는다. `wide`는 원래의 반폭이다.
+fn slab_at_stairs(b: &Batch, a: f64, z: f64, side: f64, wide: f64) -> Option<f64> {
+    /// 자갈 어깨가 시작되는 1.72 m보다 조금 안쪽.
+    const CORE: f64 = 1.66;
+    let c = &*b.course;
+    let core = |d: f64| if side < 0. { -CORE } else { right_edge(c, d) + CORE };
+    let room = |d: f64| super::rail_ground::before_stairs(c, d, side, core(d));
+    if crate::material::WEB_LOOK || wide <= CORE || js::through(a, z, 0.5).all(|d| room(d) >= wide - CORE) {
+        return None;
+    }
+    let fringe = sided(side, &[P(0., -0.35), P(wide - CORE, -0.35), P(wide - CORE, -1.33)]);
+    let narrow = |d: f64| js::max(0.005, js::min(1., room(d) / (wide - CORE)));
+    b.sweep_with(Mat::CEMENT, a, z, &fringe, 0xacaaa2, 2., 0.5, Sweep { shift: Some(&core), stretch: Some(&narrow), ..Sweep::default() });
+    Some(CORE)
+}
 /// The floor between the slabs of two roads that part. In a cutting the terrain is open from
 /// one retaining wall to the other, so nothing else closes it. On a bank the grass would show
 /// in a ditch between the roads; there it ends at the platforms and where the levels differ.
@@ -2045,7 +2061,10 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         gyeongin_bed(b, a, z, &|d| left_edge(c, d), &|d| right_edge(c, d));
     } else {
         // Beside the ramp of Line 1 the slab ends behind its wall.
-        let [l, r] = [-1., 1.].map(|side| slab_beside(c, a, z, side).map_or(2.72, |x| js::min(2.72, x)));
+        let [l, r] = [-1., 1.].map(|side| {
+            let wide = slab_beside(c, a, z, side).map_or(2.72, |x| js::min(2.72, x));
+            slab_at_stairs(b, a, z, side, wide).unwrap_or(wide)
+        });
         b.sweep(Mat::CEMENT, a, z, &[P(-l, -1.33), P(-l, -0.35), P(0.12 - l, -0.35), P(2.52, -0.35), P(2.52, -1.33)], 0xacaaa2, 2., 3.2);
         let slab = || {
             let line = [P(-2.52, -1.33), P(-2.52, -0.35), P(r, -0.35), P(r, -1.33)];
