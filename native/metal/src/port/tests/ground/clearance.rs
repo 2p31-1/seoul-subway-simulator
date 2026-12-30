@@ -94,7 +94,11 @@ impl Stretch {
     /// 옆 거리를 배치의 좌표로 바꾸지 않고 땅에서 잰 그대로 읽는다. 옆 선로들을 옮긴 몫이 크게 다른 사이에서는 배치의 좌표가 땅의
     /// 네 배 넘게 늘어난다(대방의 섬 밑을 비껴 지나는 경부 본선). 거기서는 레일 머리가 0.3 m쯤으로 읽혀 `rails`가 분기기로 보고 뺀다.
     pub(super) fn on_land(model: &Model, c: &Course, from: f64, to: f64) -> Self {
-        Self::read(model, &[], c, from, to, 40., false)
+        Self::on_land_within(model, c, from, to, 40.)
+    }
+    /// `on_land`를 옆으로 `reach`까지 읽는다.
+    pub(super) fn on_land_within(model: &Model, c: &Course, from: f64, to: f64, reach: f64) -> Self {
+        Self::read(model, &[], c, from, to, reach, false)
     }
     fn read(model: &Model, around: &[&Model], c: &Course, from: f64, to: f64, reach: f64, laid: bool) -> Self {
         let middle = c.frame((from + to) / 2.);

@@ -218,6 +218,13 @@ fn signature(c: &Course, kind: &str, a: f64, z: f64) -> u64 {
     h.finish()
 }
 
+/// `d`에서 1 m 가는 동안 열차의 선로가 제 단면에 대해 옆으로 가는 거리. 줄기의 옆 선로를 달리는 열차의 단면은 줄기에 직각이다.
+fn slant(c: &Course, d: f64) -> f64 {
+    let (p, q, r) = (c.frame(d), c.frame(d - 1.), c.frame(d + 1.));
+    let (u, v) = (r.x - q.x, r.z - q.z);
+    (v * p.dx - u * p.dz) / (u * p.dx + v * p.dz) * c.layout_sign(d)
+}
+
 /// `d`에서 레일, 침목, 전차선이 있는가. 재지 않는 것은 있다고 한다.
 fn there(c: &Course, built: &Stretch, d: f64) -> [bool; 3] {
     let train = &c.line.train;
@@ -227,10 +234,7 @@ fn there(c: &Course, built: &Stretch, d: f64) -> [bool; 3] {
     let covers = |s: &[[f64; 2]; 2], x: f64| s[0][0] - 0.05 < x && s[1][0] + 0.05 > x;
     // 줄기의 옆 선로를 달리는 열차의 단면은 제 선로가 아니라 줄기에 직각이다. 대방의 서울 급행은 완행과 15도로 엇갈려,
     // 제 선로에 직각인 침목의 양 끝이 단면에서 0.4 m 앞뒤에 있다. 레일마다 그만큼 옮겨 본다.
-    let (p, side) = (c.frame(d), c.layout_sign(d));
-    let (q, r) = (c.frame(d - 1.), c.frame(d + 1.));
-    let (u, v) = (r.x - q.x, r.z - q.z);
-    let lean = (v * p.dx - u * p.dz) / (u * p.dx + v * p.dz) * side;
+    let (p, side, lean) = (c.frame(d), c.layout_sign(d), slant(c, d));
     // 두 레일이 땅에 있어야 할 자리를 `Stretch`의 좌표로.
     let roads = [-half, half].map(|x| (x, p.flat(x * side) * side));
     // `x`에서의 높이.
@@ -332,29 +336,40 @@ fn refuges(key: &str, train: &Train) -> Vec<Stance> {
 }
 /// 측선이 그리는 것 가운데 달리는 선로일 수 있는 것: 열차와 나란한 레일과 전선, 그 직각으로 놓인 침목. 비스듬히 건너는 측선의
 /// 레일도 한 점에서는 두 레일의 자리에 놓이므로, 세면 끊긴 자리를 둘로 나누어 짧아 보이게 한다. 침목도 빠진 침목을 가린다.
-fn along_the_road(p: &Piece) -> bool {
+///
+/// `turn`은 열차의 선로에 직각인 침목이 단면에서 1 m 옆으로 가며 앞으로 나가는 거리다(`square_to_the_road`). 단면은 줄기에 직각이라,
+/// 줄기에서 벌어지는 대피선에서는 0이 아니다. 진위의 상행 대피선은 132 m 동안 0.08~0.09라, 0으로 보면 제 침목을 모두 버렸다.
+fn along_the_road(p: &Piece, turn: f64) -> bool {
     /// 열차의 방향에서 이만큼까지 기운다. 4도이고, 분기기에서 갈라지는 각(8번은 7도)보다 작다.
     const LEAN: f64 = 0.07;
     /// 분기기의 긴 침목은 함께 받치는 두 선로 가운데 하나에만 직각이다. 비키는 네 역의 860 m 안에서는 0.17까지 기운다(셈).
     const SHARED: f64 = 0.2;
     /// 긴 침목은 통짜 상자이고 보통 침목은 0.6 m가 안 되는 면으로 나뉘어, 삼각형의 너비로 가린다.
     const WHOLE: f64 = 1.;
-    let sides = [(0, 1), (1, 2), (2, 0)].map(|(i, k)| [0, 1].map(|n| (p.at[i][n] - p.at[k][n]).abs()));
+    let sides = [(0, 1), (1, 2), (2, 0)].map(|(i, k)| [0, 1].map(|n| p.at[i][n] - p.at[k][n]));
     // 가장 긴 변의 길이와 기울기. `n`은 0이면 열차의 방향, 1이면 그 옆이다. 짧은 도막에서는 삼각형의 빗변이 레일이나 침목의
     // 너비만큼 기운다. 길이가 비슷한 두 변 가운데 덜 기운 것이 그 방향이다.
-    let toward = |n: usize| {
-        let most = sides.iter().map(|s| s[n]).fold(0., f64::max);
-        let lean = sides.iter().filter(|s| s[n] > 0.5 * most).map(|s| s[1 - n] / s[n]).fold(f64::INFINITY, f64::min);
+    // `due`는 제 선로의 것이 기우는 만큼이고, 거기서 얼마나 어긋났는지를 낸다.
+    let toward = |n: usize, due: f64| {
+        let most = sides.iter().map(|s| s[n].abs()).fold(0., f64::max);
+        let lean = sides.iter().filter(|s| s[n].abs() > 0.5 * most).map(|s| (s[1 - n] / s[n] - due).abs()).fold(f64::INFINITY, f64::min);
         (most, lean)
     };
     match p.material {
         Mat::SLEEPER => {
-            let (wide, lean) = toward(1);
+            let (wide, lean) = toward(1, turn);
             lean < if wide > WHOLE { SHARED } else { LEAN }
         }
-        Mat::CHROME | Mat::STEEL => toward(0).1 < LEAN,
+        // 제 선로의 자리에서 옆 거리를 재므로, 제 레일은 단면이 비스듬해도 옆으로 가지 않는다.
+        Mat::CHROME | Mat::STEEL => toward(0, 0.).1 < LEAN,
         _ => false,
     }
+}
+/// `d`에서 열차의 선로에 직각인 침목이 `Stretch`의 좌표에서 1 m 옆으로 가며 앞으로 나가는 거리. 배치가 땅보다 늘어난 곳에서는 같은 침목이
+/// 그만큼 덜 기운다.
+fn square_to_the_road(c: &Course, d: f64) -> f64 {
+    let p = c.frame(d);
+    -slant(c, d) / ((p.flat(1.) - p.flat(-1.)) / 2.)
 }
 /// 이 열차가 보는 땅과, 거기 그려지는 측선. 땅이 있으면 선로 토막에는 측선과 본선을 잇는 이음도 들어 있다.
 struct Yard {
@@ -375,13 +390,20 @@ impl Yard {
         let near: HashSet<(i32, i32)> = corners.map(|[i, j]| (i, j)).collect();
         self.cells.retain(|cell, _| near.contains(cell));
         let land = &self.land;
+        // 토막의 앞뒤로 조금 나간 침목도 있다. 1 m마다의 값에서 가장 가까운 것을 쓴다.
+        const BEYOND: f64 = 5.;
+        let turns: Vec<f64> = (0..=(z - a + 2. * BEYOND) as usize).map(|i| square_to_the_road(c, (a - BEYOND + i as f64).clamp(0., c.length))).collect();
+        let own = |p: &Piece| {
+            let d = (p.at[0][0] + p.at[1][0] + p.at[2][0]) / 3.;
+            along_the_road(p, turns[(d - a + BEYOND).round().clamp(0., turns.len() as f64 - 1.) as usize])
+        };
         near.into_iter().fold(track, |built, cell| {
             let model = self.cells.entry(cell).or_insert_with(|| {
                 let b = Batch::new(&land.course, kit, "");
                 land.sidetracks(&b, cell);
                 b.finish()
             });
-            built.with(Stretch::new(model, c, a, z).only(along_the_road))
+            built.with(Stretch::new(model, c, a, z).only(own))
         })
     }
 }
@@ -566,12 +588,12 @@ fn locals_that_wait_have_their_own_road() {
 #[test]
 fn a_siding_across_the_road_is_not_its_rail() {
     let rail = |lean: f64, material: Mat| Piece { at: [[0., 0.72, 0.], [2., 0.72 + 2. * lean, 0.], [2., 0.76 + 2. * lean, 0.]], material };
-    assert!(along_the_road(&rail(0., Mat::CHROME)) && along_the_road(&rail(-0.03, Mat::STEEL)));
-    assert!(!along_the_road(&rail(0.12, Mat::CHROME)) && !along_the_road(&rail(-0.12, Mat::STEEL)));
+    assert!(along_the_road(&rail(0., Mat::CHROME), 0.) && along_the_road(&rail(-0.03, Mat::STEEL), 0.));
+    assert!(!along_the_road(&rail(0.12, Mat::CHROME), 0.) && !along_the_road(&rail(-0.12, Mat::STEEL), 0.));
     let short = Piece { at: [[0., 0.72, 0.], [0.3, 0.72, 0.], [0.3, 0.76, 0.]], material: Mat::CHROME };
-    assert!(along_the_road(&short));
+    assert!(along_the_road(&short, 0.));
     // 침목은 아래의 시험이 본다.
-    assert!(!along_the_road(&rail(0., Mat::CEMENT)));
+    assert!(!along_the_road(&rail(0., Mat::CEMENT), 0.));
 }
 /// 측선의 침목은 열차와 직각일 때만 제 침목으로 센다. 두 선로를 함께 받치는 긴 침목은 분기기의 각만큼 기울 수 있다.
 #[test]
@@ -583,15 +605,21 @@ fn a_sleeper_of_a_siding_across_the_road_is_not_its_own() {
         [[p, q, r], [p, r, s]].map(|at| Piece { at, material: Mat::SLEEPER })
     };
     // 레일이 앉는 면과, 옆 측선까지 받치는 긴 침목.
-    let seat = |lean: f64| top([0.54, 0.99], 0.22, lean).iter().all(along_the_road);
-    let long = |lean: f64| top([-1.235, 2.4], 0.26, lean).iter().all(along_the_road);
+    let seat = |lean: f64| top([0.54, 0.99], 0.22, lean).iter().all(|p| along_the_road(p, 0.));
+    let long = |lean: f64| top([-1.235, 2.4], 0.26, lean).iter().all(|p| along_the_road(p, 0.));
     assert!(seat(0.) && seat(0.05) && seat(-0.05) && long(0.) && long(0.15) && long(-0.15));
-    let none = |pieces: [Piece; 2]| !pieces.iter().any(along_the_road);
+    let none = |pieces: [Piece; 2]| !pieces.iter().any(|p| along_the_road(p, 0.));
     for lean in [0.12, -0.12] {
         assert!(none(top([0.54, 0.99], 0.22, lean)), "{lean}");
     }
     for lean in [0.35, -0.35] {
         assert!(none(top([-1.235, 2.4], 0.26, lean)), "{lean}");
+    }
+    // 줄기에서 벌어지는 대피선. 그 선로에 직각인 침목은 세고, 줄기에 직각이거나 반대로 기운 침목은 세지 않는다.
+    for turn in [0.09, -0.09, 0.13, -0.13] {
+        let seat = |lean: f64| top([0.54, 0.99], 0.22, lean);
+        assert!(seat(turn).iter().all(|p| along_the_road(p, turn)), "{turn}");
+        assert!(!seat(0.).iter().chain(&seat(-turn)).any(|p| along_the_road(p, turn)), "{turn}");
     }
 }
 

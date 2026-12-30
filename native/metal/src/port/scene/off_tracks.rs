@@ -117,15 +117,17 @@ pub fn aside(c: &Course, d: f64, x: f64, roads: &[f64], half: f64, height: f64) 
     const REACH: f64 = 3.;
     /// 이보다 가까우면 이미 아는 선로를 지도가 한 번 더 그린 것이다.
     const SAME: f64 = 1.;
-    let known = |t: &f64| roads.iter().any(|r| js::abs(r - t) < SAME);
-    let tracks: Vec<f64> = tracks_across(c, d, x, REACH).into_iter().filter(|t| !known(t)).collect();
-    if tracks.is_empty() {
-        return x;
-    }
     // `wayside::post_position`과 같은 여유다.
     let lean = -height * js::sin(c.frame(d).roll) * c.layout_sign(d);
     let overhang = js::abs(c.curvature(d)) * js::pow(c.line.train.length, 2.) * 0.066;
     let body = |side: f64| c.line.train.width * 0.5 + js::max(0., lean * side) + overhang + 0.045 + half;
+    // 아는 선로에서 막 갈라지는 측선도 그만큼 가깝다. 거기 선 열차에 닿으면 따로 비킨다. 수원 북쪽에서 상행의 표지가 0.5 m쯤 벌어진
+    // 건넘선의 차체 안에 섰다.
+    let known = |t: &f64| roads.iter().any(|r| js::abs(r - t) < SAME) && js::abs(x - t) >= body(js::sign(x - t));
+    let tracks: Vec<f64> = tracks_across(c, d, x, REACH).into_iter().filter(|t| !known(t)).collect();
+    if tracks.is_empty() {
+        return x;
+    }
     let usual = |side: f64| js::max(1.7 + half, body(side));
     if tracks.iter().all(|t| js::abs(x - t) >= usual(js::sign(x - t)) - 1e-9) {
         return x;
@@ -133,7 +135,9 @@ pub fn aside(c: &Course, d: f64, x: f64, roads: &[f64], half: f64, height: f64) 
     let near = |side: f64| roads.iter().chain(&tracks).map(|r| (r - x) * side).filter(|u| *u > 0.).fold(f64::INFINITY, js::min);
     let (left, right) = (x - near(-1.), x + near(1.));
     let between = |room: &dyn Fn(f64) -> f64| Some([left + room(1.), right - room(-1.)]).filter(|[a, z]| a <= z);
-    match (between(&usual), between(&body)) {
+    // 흔들림의 몫까지는 없어도 선 열차에 닿지 않는 자리. `touches`와 같은 여유다.
+    let bare = |_: f64| c.line.train.width * 0.5 + 0.02 + half;
+    match (between(&usual), between(&body).or_else(|| between(&bare))) {
         (Some([a, z]), _) => js::max(a, js::min(z, x)),
         (None, Some([a, z])) => (a + z) / 2.,
         _ => x,
@@ -214,8 +218,10 @@ mod tests {
             assert!((fit(&c, d, 0., 1., 0.24, 3.8, &[0.]).unwrap() - signal).abs() < 1e-6, "{off} {up}");
             signal
         };
-        // 측선의 자리, 레일의 높이 차, 기둥의 자리. 넉넉한 곳, 조금 옮기는 곳, 가운데에 서는 곳, 자리가 없는 곳, 위로 지나는 측선.
-        for (off, up, at) in [(-5., 0., -2.168), (-4., 0., -2.06), (-3.8, 0., -1.9), (-3.6, 0., -2.168), (-4., 6., -2.168)] {
+        // 측선의 자리, 레일의 높이 차, 기둥의 자리. 넉넉한 곳, 조금 옮기는 곳, 가운데에 서는 곳, 자리가 없는 곳, 위로 지나는 측선, 제 선로를
+        // 한 번 더 그린 것, 제 선로에서 막 갈라지는 측선.
+        let near = [(-0.2, 0., -2.168), (-0.5, 0., -2.44)];
+        for (off, up, at) in [(-5., 0., -2.168), (-4., 0., -2.06), (-3.8, 0., -1.9), (-3.6, 0., -2.168), (-4., 6., -2.168)].into_iter().chain(near) {
             let x = lay(off, up);
             assert!((x - at).abs() < 0.02, "측선 {off}, 높이 {up}: 기둥 {x:.3}, {at}이어야 한다");
         }

@@ -93,7 +93,9 @@ fn along(name: &str, c: &Arc<Course>, kit: &Arc<Surfaces>, want: impl Fn(f64) ->
         if z - a < 1. || !want((a + z) / 2.) {
             continue;
         }
-        let part = |from: f64, to: f64| Stretch::within(&track_section(c, kit, from, to).model, &[], c, a, z, READ);
+        // 땅에서 잰다. 대방에서는 완행과 급행 사이의 배치가 땅의 네 배까지 늘어나, 그 밑을 곧게 지나는 경부 본선이 배치의 좌표로는 1 m에
+        // 1.15 m씩 옆으로 가다 꺾인다. 화면에 놓이는 것은 땅의 자리다.
+        let part = |from: f64, to: f64| Stretch::on_land_within(&track_section(c, kit, from, to).model, c, a, z, READ);
         let built = part(a, z);
         // 비스듬히 멀어지는 선로는 그 선로에 직각으로 잘려, 토막의 끝에서 몇 m 떨어져 끝난다. 앞뒤 두 토막까지 놓고 이어지는지 본다.
         // 비스듬한 레일이 있는 토막에서만 이웃을 짓는다.
@@ -110,7 +112,7 @@ fn along(name: &str, c: &Arc<Course>, kit: &Arc<Surfaces>, want: impl Fn(f64) ->
                 format!("{:.2}/{:.2}/{:.2}/{open:?}", gap_at(c, d + e), siding_at(c, d + e), far_siding_at(c, d + e))
             });
             found.push(format!(
-                "{name}: {} {:+.1} m [{:.1}, {:.1}]에서 {:.1} m 앞으로 가는 동안 옆 {l:+.2}~{r:+.2} m {}",
+                "{name}: {} {:+.1} m [{:.1}, {:.1}]에서 {:.1} m 앞으로 가는 동안 땅에서 옆 {l:+.2}~{r:+.2} m, 배치의 간격 {}",
                 st.stop.name, (d - st.d) * c.dir, p.x, p.z, v - u, near.join(" ")
             ));
         }

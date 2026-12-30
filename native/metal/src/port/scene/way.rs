@@ -998,6 +998,7 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
         b.sweep_with(Mat::CEMENT, a, z, &bed, 0x8d8b85, 3., 2.5, along);
     }
     let borne = nine_bearers(c, a, z);
+    let own_way = |d: f64| askew::on_ground(b, x0, d);
     let rng = random(js::round(a * 112.));
     interval(
         a,
@@ -1085,6 +1086,9 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
                     b.box_r(Mat::CEMENT, d, x + side * g, h - 0.205, 0.7, 0.1, 0.3, 0xa39e90, 0., 0., roll);
                 }
             } else if !poured {
+            // 강동을 지나 마천지선이 5호선의 상자 안에서 갈라진다. 긴 침목을 벗어난 뒤에는 제 선로에 직각으로 놓는다. 5호선에 직각이던
+            // 때에는 레일과 9도쯤 어긋나, 두 레일이 한 침목에 나란히 놓이지 않았다. 갈림 뒤의 침목을 이렇게 놓은 것은 추정이다.
+            let turn = if !WEB_LOOK && axis.is_some() && macheon > 0. { -js::atan(askew::lean(&own_way, a, z, d)) } else { 0. };
             b.box_r(
                 Mat::SLEEPER,
                 d,
@@ -1097,7 +1101,7 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
                     if bridge { 0x553d32 } else { if concrete { 0x9e9488 } else { if ground { 0x716862 } else { 0x544f4a } } },
                     0.61 + rng.next() * 0.42,
                 ),
-                0.,
+                turn,
                 0.,
                 roll,
             );

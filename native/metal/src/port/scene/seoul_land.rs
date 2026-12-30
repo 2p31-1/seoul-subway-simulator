@@ -1878,7 +1878,7 @@ impl SeoulLand {
         let land = Arc::downgrade(self);
         set_carriageways(course, Box::new(move |p, levels, inside| land.upgrade().is_some_and(|l| drawn_at(&l, p, levels, inside))));
         let land = Arc::downgrade(self);
-        set_sidings(course, Box::new(move |p, levels| land.upgrade().is_some_and(|l| l.siding_drawn(p, levels, ROOM))));
+        set_sidings(course, Box::new(move |p, levels| land.upgrade().is_some_and(|l| l.siding_drawn(p, levels, ROOM) || l.deck_drawn(p, levels, ROOM))));
         let land = Arc::downgrade(self);
         set_tracks(course, Box::new(move |p, reach| land.upgrade().map_or_else(Vec::new, |l| l.sidings_about(p, reach))));
     }
@@ -2338,6 +2338,12 @@ impl SeoulLand {
             let (t, off) = near([x, z, u, v]);
             off < room && (low..high).contains(&(y + (h - y) * t + 0.593))
         })
+    }
+    /// 짧은 다리 위에 그려지는 측선이 한 점에서 `room` 안을 지나는가. 그 토막은 구내의 표에 없어 `siding_drawn`이 모른다. 천안 북쪽의
+    /// 성정지하도에서는 본선 문형의 기초가 다리 위 측선의 두 레일 사이에 섰다.
+    fn deck_drawn(&self, [x, z]: [f64; 2], [low, high]: [f64; 2], room: f64) -> bool {
+        let mut near = cells(x, z, 20.).flat_map(super::siding_map::spans).filter(|s| !off_lane(s.row, x, z, room));
+        !WEB_LOOK && near.any(|s| self.siding_bridge(s).is_some_and(|t| (low..high).contains(&((t.y + t.h) / 2. + 0.593))))
     }
     /// Rail level of the drawn side track that passes through a point.
     pub fn siding_level(&self, x: f64, z: f64) -> Option<f64> {
@@ -3000,23 +3006,27 @@ impl SeoulLand {
             let (ex, ez) = if i == 0 { (x, z) } else { (u, v) };
             // Try either shoulder, then the narrower gap in a parallel yard.
             // 구내의 표에는 옆 다리의 선로가 없다. 가능에서 의정부까지 교외선의 두 선로는 3.4 m까지 붙는다.
-            let off_decks = |x: f64, z: f64, room: f64| {
+            // `all`이면 이 표가 그리지 않는 다리도 비킨다. 대피선이나 이음이 거기에 레일을 대신 놓는다. 천안 북쪽의 성정지하도에서는
+            // 전주의 기초가 그런 선로의 두 레일 사이에 섰다.
+            let off_decks = |x: f64, z: f64, room: f64, all: bool| {
                 let mut near = cells(x, z, 20.).flat_map(super::siding_map::spans).filter(|s| !off_lane(s.row, x, z, room));
-                !near.any(|s| self.siding_bridge(s).is_some())
+                !near.any(|s| all || self.siding_bridge(s).is_some())
             };
-            let free = |q: f64, room: f64| {
+            let free = |q: f64, room: f64, all: bool| {
                 let (x, z) = (ex + normal.x * q, ez + normal.z * q);
-                self.mast_room(x, z, room) && (WEB_LOOK || !bridge || off_decks(x, z, room))
+                self.mast_room(x, z, room) && (WEB_LOOK || !bridge || off_decks(x, z, room, all))
             };
             // 끝나는 전차선은 멀리 선 전주의 긴 팔에라도 묶는다. 먼 거리는 추정이다.
             let far = [2.8, -2.8, 3.3, -3.3, 3.8, -3.8, 4.4, -4.4, 5., -5., 5.7, -5.7];
             let far = far.into_iter().filter(|_| last);
-            let usual = |room: f64| SHOULDERS.into_iter().chain(far.clone()).find(|q| free(*q, room));
-            let close = || between_shoulders(if last { 5.7 } else { SHOULDERS[0] }).find(|q| free(*q, CLEAR[0]));
-            let at = usual(CLEAR[0]).or_else(close).or_else(|| usual(CLEAR[1]));
+            let usual = |room: f64, all: bool| SHOULDERS.into_iter().chain(far.clone()).find(|q| free(*q, room, all));
+            let close = |all: bool| between_shoulders(if last { 5.7 } else { SHOULDERS[0] }).find(|q| free(*q, CLEAR[0], all));
+            let place = |all: bool| usual(CLEAR[0], all).or_else(|| close(all)).or_else(|| usual(CLEAR[1], all));
+            // 모두 비킬 자리가 없으면 전선이 떨어지지 않게 그려지는 다리만 비킨다.
+            let at = place(true).or_else(|| if bridge && !WEB_LOOK { place(false) } else { None });
             // 선로가 빽빽하면 가까운 빈자리의 두 기둥이 빔을 받치고, 전차선은 거기 매인다. 꼴은 추정이다.
             if at.is_none() && last {
-                let post = |side: f64| CLEAR.into_iter().find_map(|room| js::through(6.4, 16., 0.6).map(|q| side * q).find(|q| free(*q, room)));
+                let post = |side: f64| CLEAR.into_iter().find_map(|room| js::through(6.4, 16., 0.6).map(|q| side * q).find(|q| free(*q, room, false)));
                 let posts = [post(-1.), post(1.)];
                 let (from, to) = (posts[0].unwrap_or(-0.6), posts[1].unwrap_or(0.6));
                 if to - from > 1.3 {
