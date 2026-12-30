@@ -30,6 +30,9 @@ pub use crate::seoul::intercity_schedule::*;
 use crate::seoul::track_spacing::JUNGNANG_FORK;
 
 mod continuation;
+mod dujeong;
+mod shared;
+mod tangjeong;
 
 /// Two roads at least this far apart carry a train each. At Yangjeong the map has the through
 /// roads 3.52 m from those at the platforms, and the widest cars need 3.2 m.
@@ -1133,6 +1136,10 @@ pub struct IntercityTraffic {
     poses: Vec<CarPose>,
     /// 서울 급행과 같은 방향의 열차: 바로 앞 화면에 보이던 것과, 겹치게 되어 화면에서 멀어질 때까지 그리지 않는 것. `paths`의 번호다.
     fellows: Vec<(usize, Fellow)>,
+    /// Delayed on a shared stretch. Keep the actual position until the timetable catches up.
+    shared: Vec<(usize, shared::Section)>,
+    #[cfg(test)]
+    conflicts: Vec<usize>,
     barred: Vec<usize>,
     /// 바로 앞 화면의 시각과 플레이어의 자리.
     last: Option<[f64; 2]>,
@@ -1149,6 +1156,9 @@ impl IntercityTraffic {
             occupied: vec![],
             poses: vec![],
             fellows: vec![],
+            shared: vec![],
+            #[cfg(test)]
+            conflicts: vec![],
             barred: vec![],
             last: None,
         })
@@ -1195,6 +1205,13 @@ impl IntercityTraffic {
     /// `opposing` holds x and z of every visible car of the opposing subway train.
     /// `signals` moves those on the player's own road.
     pub fn update(&mut self, sim: &DriveState, opposing: &[[f64; 2]], signals: Option<&Signals>) {
+        self.advance(sim, opposing, None, signals);
+    }
+    pub(super) fn update_with_locals(&mut self, sim: &DriveState, traffic: &super::traffic::Traffic, signals: Option<&Signals>) {
+        let opposing: Vec<_> = traffic.other.cars.iter().map(|p| [p.position[0], p.position[2]]).collect();
+        self.advance(sim, &opposing, Some(traffic), signals);
+    }
+    fn advance(&mut self, sim: &DriveState, opposing: &[[f64; 2]], locals: Option<&super::traffic::Traffic>, signals: Option<&Signals>) {
         let c = sim.course;
         let clock = intercity_clock(sim);
         let position = sim.position;
@@ -1205,7 +1222,11 @@ impl IntercityTraffic {
         // 운행을 새로 시작하거나 자리를 건너뛰면 앞 화면과 이어지지 않는다.
         let goes_on = |[t, d]: [f64; 2]| (t..=t + 5.).contains(&sim.elapsed) && js::abs(position - d) < 200.;
         let past = self.last.replace([sim.elapsed, position]).filter(|last| goes_on(*last));
+        #[cfg(test)]
+        self.conflicts.clear();
+        let mut delayed = std::mem::take(&mut self.shared);
         if past.is_none() {
+            delayed.clear();
             before.clear();
             barred.clear();
         }
@@ -1232,7 +1253,15 @@ impl IntercityTraffic {
             let yard = c.line.code == "K1G" && path.via_gm;
             // 기다린 열차는 시각표의 자리가 아니라 있던 자리에서 잰다.
             let there = late.unwrap_or(at);
-            if there < position - if yard { 1000. } else { 440. } || there > position + if yard { 1000. } else { 850. } {
+            let behind = if yard { 1000. } else { 440. };
+            let ahead = if yard { 1000. } else { 850. };
+            let outside = |d: f64| d < position - behind || d > position + ahead;
+            // Start braking before a train becomes visible, without widening
+            // the drawing window or keeping an unrelated service alive.
+            let approach = outside(there) && c.line.code == "K1S" && held.is_none()
+                && (position - behind - BRAKE..=position + ahead + BRAKE).contains(&there)
+                && to_janghang(c, path);
+            if outside(there) && !approach {
                 // 급행이 두고 간 열차의 시각표 자리는 이미 급행의 앞일 수 있다. 거기에 다시 나타나지 않는다.
                 if late.is_some() {
                     self.barred.push(index);
@@ -1240,7 +1269,46 @@ impl IntercityTraffic {
                 continue;
             }
             let (kind, forward) = (path.kind, path.forward);
-            let (same, planned) = (rides && forward > 0., at);
+            let lengths = kind.lengths();
+            let half = lengths.iter().fold(0., |a, b| a + b) / 2.;
+            let mut section = if held.is_none() {
+                shared::Section::at(c, path, there, half)
+                    .or_else(|| delayed.iter().find(|(i, _)| *i == index).map(|(_, road)| *road))
+            } else {
+                None
+            };
+            let mut progress = None;
+            if let Some(road) = section {
+                let scene = shared::Scene { roads: &self.roads, locals, opposing, signals, placed: &self.active, trains: &self.trains };
+                // A timetable may end before a delayed formation clears the view.
+                let planned = if at.is_finite() { at } else { forward * f64::INFINITY };
+                let Some(next) = scene.place(road, sim, path, half, planned, was, dt) else {
+                    // A discontinuous input left no physical room. Never draw two
+                    // bodies in one place or teleport a train to the other side.
+                    #[cfg(test)]
+                    self.conflicts.push(index);
+                    if let Some(f) = was {
+                        self.fellows.push((index, shared::stopped(f)));
+                        self.shared.push((index, road));
+                    }
+                    continue;
+                };
+                if next.late.is_some() {
+                    self.shared.push((index, road));
+                } else if !road.touches(there, half + BEFORE) {
+                    section = None;
+                }
+                if outside(next.at) {
+                    if next.late.is_some() {
+                        self.fellows.push((index, next));
+                    }
+                    continue;
+                }
+                progress = section.map(|_| next);
+            } else if approach {
+                continue;
+            }
+            let (same, planned) = (section.is_none() && rides && forward > 0., at);
             let mut fellow = None;
             // 서울 급행과 같은 방향의 열차는 신호가 맡은 구간이면 신호 안의 자리에 그대로 놓고, 신호를 껐거나 그 구간의 밖이면
             // `keep_apart`가 맡는다. 구간을 벗어난 열차는 있던 자리에서 시각표를 따라간다.
@@ -1260,12 +1328,12 @@ impl IntercityTraffic {
                     continue;
                 }
             }
-            let lengths = kind.lengths();
-            let half = lengths.iter().fold(0., |a, b| a + b) / 2.;
-            if !same && held.is_none() {
+            if progress.is_some() {
+                fellow = progress;
+            } else if !same && held.is_none() {
                 fellow = continuation::approach(&self.roads, sim, path, half, planned, was, dt);
             }
-            let yielding = !same && fellow.is_some();
+            let yielding = section.is_none() && !same && fellow.is_some();
             let at = fellow.map_or(at, |f| f.at);
             // Coupled services can appear under two numbers in the published
             // timetable. Also prevent interpolated trains on one road overlapping.
@@ -1300,6 +1368,9 @@ impl IntercityTraffic {
                 }
                 continue;
             }
+            // The approach already reserved the full span on both sides. Do not let
+            // a car disappear by itself at a switch or at a platform boundary.
+            let whole = whole || section.is_some();
             self.poses.clear();
             let mut hidden = 0;
             let mut remaining = half;
@@ -1326,6 +1397,7 @@ impl IntercityTraffic {
                 }
                 let span = length * 0.35 * forward;
                 let axis = |d: f64| match beside {
+                    _ if section.is_some() => section?.point(&self.roads, c, path, d).map(|p| p[0]),
                     Some([from, to]) if d > from && d < to => Some(siding_at(c, d)),
                     _ if same => self.roads.same_road(c, path, d),
                     _ => self.roads.axis(c, path, d),
@@ -1334,6 +1406,9 @@ impl IntercityTraffic {
                 let level = |d: f64, x: f64| self.roads.level(c, path, d) * if same { smoothstep(1., 3., js::abs(x)) } else { 1. };
                 let [rear, front] = [along(center, -span), along(center, span)];
                 let spot = |d: f64| {
+                    if let Some(road) = section {
+                        return road.point(&self.roads, c, path, d);
+                    }
                     let extra = || continuation::branch_point(&self.roads, c, path, d);
                     let projected = if held.is_none() { extra() } else { None };
                     projected.or_else(|| axis(d).map(|x| [x, level(d, x)])).or_else(|| self.roads.into_the_mouth(c, path, d))

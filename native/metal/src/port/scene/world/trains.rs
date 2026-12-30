@@ -369,8 +369,7 @@ impl OtherTrains {
             passing.update(kit, sink, &self.traffic.passing, elapsed, view);
         }
         let Some(intercity) = &mut self.intercity else { return };
-        let opposing: Vec<[f64; 2]> = self.traffic.other.cars.iter().map(|p| [p.position[0], p.position[2]]).collect();
-        intercity.update(sim, &opposing, signals);
+        intercity.update_with_locals(sim, &self.traffic, signals);
         let mut kinds = Vec::new();
         // 문이 열린 열차를 먼저 준비한다. 같은 차종의 여러 편성은 한 주형을 쓴다.
         for open in [true, false] {
