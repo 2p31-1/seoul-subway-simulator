@@ -141,6 +141,9 @@ const SLACK: f64 = 3.;
 const CELLS: usize = 12;
 const BELOW: f64 = 9.;
 const ABOVE: f64 = 14.;
+/// 이보다 가파른 면(가로 1에 세로)은 디디지 못한다. 위로 가늘어지는 신호 기둥의 옆면은 180:1쯤이라, 바닥으로 세면 살금살금 걷다
+/// 기둥을 스친 사람이 몇 미터를 타고 오른다. 값은 추정으로, 계단과 비탈과 땅보다 훨씬 가파르게 잡았다.
+const STEEP: f64 = 10.;
 
 type Cells = [Vec<u32>; CELLS * CELLS];
 #[derive(Clone, Debug)]
@@ -259,12 +262,20 @@ impl Solids {
         }
         (u * t[1] + v * t[4] + w * t[7]) / area
     }
-    /// The highest surface at a point that is not above `top`.
+    /// 거의 곧게 서서 디딜 수 없는 면인가.
+    fn steep(&self, n: u32) -> bool {
+        let [a, b, c, d, e, f, g, h, i] = self.corners[n as usize];
+        let (u, v) = ([d - a, e - b, f - c], [g - a, h - b, i - c]);
+        let [x, y, z] = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        x * x + z * z > STEEP * STEEP * y * y
+    }
+    /// The highest surface at a point that is not above `top`. The side of a
+    /// post or a wall is none.
     pub fn floor(&self, x: f64, z: f64, top: f64) -> f64 {
         let mut best = f64::NEG_INFINITY;
         for &n in self.cell(x, z) {
             let y = self.rise(n, x, z);
-            if y <= top && y > best {
+            if y <= top && y > best && !self.steep(n) {
                 best = y;
             }
         }

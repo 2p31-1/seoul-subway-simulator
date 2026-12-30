@@ -1,5 +1,5 @@
 //! 걷기와 날기. 네모난 상자로 만든 벽, 계단, 천장 사이를 걷는다.
-use seoul_port::geom::{BoxGeometry, Matrix4, Quaternion, Vector3, v3};
+use seoul_port::geom::{BoxGeometry, CylinderGeometry, Matrix4, Quaternion, Vector3, v3};
 use seoul_port::js::PI;
 use seoul_port::material::mat;
 use seoul_port::model::{Draw, Instance, Model};
@@ -267,6 +267,50 @@ fn land_is_entered_through_a_covered_way_or_a_tunnel_mouth_never_through_its_fac
     mouth.run(2., &[Forward]);
     assert!(mouth.at().z < -6.);
     near(mouth.person.feet, 0., 0.02);
+}
+
+/// 위로 가늘어지는 신호 기둥(반지름 117 mm에서 78 mm, 높이 7.06 m)은 어느 쪽에서 어떻게 스쳐도 타고 오르지 못한다. 예전에는
+/// 살금살금 걸어 다가가면 옆면을 디디고 몇 미터를 올랐다.
+#[test]
+fn nobody_climbs_the_side_of_a_tapered_post() {
+    let mut model = Model::default();
+    let node = model.node(0, *Matrix4::new().make_translation(0., 3.53, 0.));
+    model.push(Draw { node, ..Draw::new(CylinderGeometry(&[0.078, 0.117, 7.06, 20.]), mat("wall")) });
+    let post = shells(&model);
+    let mut close = 0;
+    for turn in 0..48 {
+        for aside in [-0.2, -0.1, 0., 0.1, 0.2] {
+            for keys in [&[Forward, Down][..], &[Forward], &[Forward, Fast]] {
+                let yaw = f64::from(turn) * PI / 24.;
+                let (s, c) = yaw.sin_cos();
+                let land = Yard { shells: post.clone(), ..yard(|_, _| 0., &[]) };
+                let mut w = Walk::new(v3(s + aside * c, 0., c - aside * s), land, yaw, false);
+                for _ in 0..180 {
+                    w.run(1. / 60., keys);
+                    close += i32::from(w.at().x.hypot(w.at().z) < 0.4);
+                    assert!(w.person.feet < 0.01, "{turn} {aside} {:.2} m", w.person.feet);
+                }
+            }
+        }
+    }
+    assert!(close > 1000, "기둥에 닿지 않음 {close}");
+}
+
+/// 가파른 비탈까지는 그대로 디딘다.
+#[test]
+fn a_steep_bank_still_bears() {
+    use seoul_port::scene::solids::Solids;
+    for (rise, bears) in [(1., true), (4., true), (9., true), (11., false), (180., false)] {
+        // 가로 1에 세로 `rise`로 기운 판.
+        let mut model = Model::default();
+        let lean = *Matrix4::new().make_basis(v3(1., 0., 0.), v3(0., rise, 1.), v3(0., 0., 1.));
+        let node = model.node(0, lean);
+        model.push(Draw { node, ..Draw::new(BoxGeometry(&[2., 1., 1e-6]), mat("wall")) });
+        let mut solids = Solids::default();
+        solids.clear(0., 0., 0., 0);
+        shells(&model).iter().for_each(|shell| solids.add(shell));
+        assert_eq!(solids.floor(0.1, 0.02, 9.).is_finite(), bears, "{rise}");
+    }
 }
 
 #[test]
