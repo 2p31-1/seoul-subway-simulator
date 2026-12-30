@@ -1,7 +1,7 @@
 """python3 scripts/seoul/yard-roads.py
 지도의 측선과 나란한 도로를 그 노반에서 떼어 놓는다. 도로 자료에는 중심선과 차로 수만 있어서, 폭을
 입히면 옆의 선로 위로 넘어간다. 폭을 먼저 줄이고(차로마다 2.5 m까지) 모자라면 중심을 옮긴다.
-선로를 가로지르는 도로(다리, 건널목)는 건드리지 않는다.
+선로를 가로지르는 도로(다리, 건널목)와 군용선 건널목 둘레의 서빙고로는 건드리지 않는다.
 native/metal/src/port/data/yard-roads.json: [지도의 양 끝 x, z, u, v, 옮긴 양 끝, 폭, 누적 거리]"""
 import gzip,json,math,sys
 from collections import defaultdict
@@ -28,7 +28,9 @@ def nearest(px,pz,dx,dz,reach):
                 q=(z+ez*t-pz)*dx-(x+ex*t-px)*dz
                 if abs(q)<reach:yield q
 def crosses(r):
-    x,z,u,v=r[:4];side=lambda a,p,q:(a[2]-a[0])*(q-a[1])-(a[3]-a[1])*(p-a[0])
+    x,z,u,v=r[:4]
+    if math.hypot((x+u)/2-783,(z+v)/2-5095)<90:return True   # base_crossing.rs의 near
+    side=lambda a,p,q:(a[2]-a[0])*(q-a[1])-(a[3]-a[1])*(p-a[0])
     n=3;i,j=math.floor((x+u)/2/SIZE),math.floor((z+v)/2/SIZE)
     for a in range(i-n,i+n+1):
         for b in range(j-n,j+n+1):

@@ -3,7 +3,7 @@
 use crate::js;
 use crate::operators::{Operator, Slot, book, paint};
 use crate::train::geometry::*;
-use crate::train::intercity::{CarModel, IntercityCar, Railcar, cross, minus, normalize};
+use crate::train::intercity::{self, CarModel, IntercityCar, Railcar, cross, minus, normalize};
 use crate::train::util::*;
 
 // Representative consists and roof equipment. Korail specifies a 143 m
@@ -225,7 +225,7 @@ fn saloon(m: &CoachMesh, itx: bool, cab: bool, last: bool) {
             m.sheet(WINDOW, GLASS, &at(0.045), z - w / 2. + 0.056, 2.057, z + w / 2. - 0.056, 2.886, None);
             m.sheet(MONITOR, rgb(0xf9e6be), &at(0.054), z - w / 2. + 0.09, 2.776, z + w / 2. - 0.09, 2.842, None);
             m.sheet(
-                MONITOR,
+                intercity::saloon(if j % 4. == 1. { 0.14 } else { 0.16 }),
                 if j % 4. == 1. { rgb(0x454d52) } else { rgb(0x5c615e) },
                 &at(0.054),
                 z - w / 2. + 0.08,

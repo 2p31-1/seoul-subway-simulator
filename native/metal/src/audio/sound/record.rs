@@ -129,7 +129,7 @@ fn ride(key: &str, dir: f64, station: &str, seconds: f64, file: &str, how: &How)
             sound.event(event, &sim, now);
         }
         let course = &sim.course;
-        view.eye_distance = sim.position + course.half_train - course.length_of_car * 0.5;
+        view.eye_distance = course.car(sim.position, 0.);
         let place = around(&sim, &view, fall, hearing.volume, None);
         if place.bridge.round() != bridge {
             bridge = place.bridge.round();

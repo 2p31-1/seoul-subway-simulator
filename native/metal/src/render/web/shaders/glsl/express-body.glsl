@@ -2,6 +2,8 @@
   vec3 place=vPlace;
   float grime=0.,cabinLit=0.,rough=vPart.x/255.,metal=vPart.y/255.;
   vec3 paint=diffuseColor.rgb;
+  // 밤과 굴에서 유리를 지나 밖으로 보이는 객실의 밝기. 45 m 안의 실제 객실을 그린 그림에서 잰 평균(0.11)에 맞춘다.
+  vec3 paneLit=vec3(0.);
   const vec3 IVORY=vec3(.628,.612,.556),BLUE=vec3(.086,.170,.440),TEAL=vec3(.018,.555,.465);
   const vec3 SCARLET=vec3(.46,.020,.030),SKIRT=vec3(.088,.086,.080),ROOF=vec3(.262,.246,.226),INKED=vec3(.012,.013,.016);
   float fine=cloud(place.zy*vec2(2.1,5.))*.6+cloud(place.zy*vec2(17.,3.))*.4;
@@ -211,14 +213,17 @@
     cabinLit=1.;
   }else if(part>.5&&part<1.5){
     cabinLit=1.;
-  }else if(part>29.5&&part<33.5){
-    // 중간 거리: 속 없이 창만 어둡게 칠하고 객실 불빛을 비친다.
-    float glow=part>32.5?0.:1.;
+  }else if(part>29.5&&part<33.5||part>34.5){
+    // 45 m 밖: 속 없이 창만 어둡게 칠하고 객실 불빛을 비친다. 33과 35는 운전실이라 밤에 더 밝히지 않는다.
+    float glow=part>32.5&&part<34.5?0.:1.;
     float band=smoothstep(2.18,2.44,place.y);
     paint=mix(vec3(.018,.022,.026),vec3(.10,.095,.080),band*glow);
     cabinLit=.55*glow;rough=.08;metal=.0;
+    if(part<32.5)paneLit=step(.5,vPart.z)*mix(vec3(.055,.055,.052),vec3(.185,.183,.172),band);
   }else{
-    grime=part<.5?.42*smoothstep(1.4,.2,place.y)*(.4+.6*fine):0.;
+    // 34는 색을 그대로 둔 먼 창이다. 위아래 두 층에 창이 있어 높이로 나누지 않는다.
+    if(part>33.5)paneLit=step(.5,vPart.z)*vec3(.120,.119,.112);
+    grime=part<.5||part>33.5?.42*smoothstep(1.4,.2,place.y)*(.4+.6*fine):0.;
   }
   vec3 dust=mix(vec3(.155,.132,.100),vec3(.070,.062,.052),fine);
   paint=mix(paint,dust,clamp(grime,0.,.85));
@@ -227,6 +232,14 @@
     totalEmissiveRadiance=paint*vPart.z/32.*cabinLit;
     // 운전실은 큰 창으로 바깥빛이 들고, 객실은 거의 등만 받는다.
     diffuseColor.rgb*=part>22.5&&part<24.5?.85:.25;
+  }
+  if(paneLit.r>0.){
+    float night=0.;
+    #if NUM_HEMI_LIGHTS > 0
+      night=1.-smoothstep(.48,.66,hemisphereLights[0].skyColor.g);
+    #endif
+    totalEmissiveRadiance=mix(totalEmissiveRadiance,paneLit,night);
+    if(part>33.5)diffuseColor.rgb*=mix(1.,.25,night);
   }
   // 등: 2 전조등, 3 후미등, 4 늘 켜진 것
   if(part>1.5&&part<4.5){

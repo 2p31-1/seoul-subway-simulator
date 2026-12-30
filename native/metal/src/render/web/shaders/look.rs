@@ -548,6 +548,7 @@ pub fn source(name: &str, source: Source) -> Source {
             .into(),
             ..source
         },
+        "intercity" | "intercity-rear" => Source { fragment: swap(&source.fragment, LAMP, &format!("{LAMP}{ROOM}")).into(), ..source },
         "depot grass" => Source { fragment: super::season::grass(&source.fragment).into(), ..source },
         "seoul-canopy" => Source {
             fragment: super::season::canopy(&source.fragment).into(),
@@ -587,6 +588,20 @@ pub fn source(name: &str, source: Source) -> Source {
     }
 }
 
+/// 배경 열차의 등.
+const LAMP: &str = "if(vStock.z>40.)totalEmissiveRadiance=diffuseColor.rgb*(vStock.z>100.?1.:vStock.z>60.?.5:.3);";
+/// 170 m 밖의 간선열차에서 객실이 비치는 창(`intercity::saloon`). 밤과 굴에서는 창의 칠이 아니라 마감에 적힌
+/// 밝기로 빛난다. 하늘빛이 있는 낮에는 `night`가 0이라 원문의 값이 그대로 나간다.
+const ROOM: &str = "
+  if(vStock.z>51.5&&vStock.z<59.5){
+    float night=0.;
+    #if NUM_HEMI_LIGHTS > 0
+      night=1.-smoothstep(.48,.66,hemisphereLights[0].skyColor.g);
+    #endif
+    totalEmissiveRadiance=mix(totalEmissiveRadiance,vec3(1.,.99,.93)*(vStock.z-51.)*.02,night);
+    diffuseColor.rgb*=mix(1.,.25,night);
+  }";
+
 /// 웹에 없는 재질. 배경 열차의 원문에 고속열차의 겉과 유리를 끼워 만든다.
 pub fn made(name: &str, base: impl Fn() -> Source) -> Option<Source> {
     let (glass, shared, own) = match name {
@@ -600,8 +615,7 @@ pub fn made(name: &str, base: impl Fn() -> Source) -> Option<Source> {
     let vertex = swap(&base.vertex, "varying vec3 vStock;", "varying vec3 vPlace; varying vec4 vPart;");
     let vertex = swap(&vertex, "vStock=railFinish.xyz;", "vPlace=position; vPart=railFinish;");
     let fragment = swap(&base.fragment, "varying vec3 vStock;", shared);
-    let lamp = "if(vStock.z>40.)totalEmissiveRadiance=diffuseColor.rgb*(vStock.z>100.?1.:vStock.z>60.?.5:.3);";
-    let fragment = swap(&fragment, lamp, own);
+    let fragment = swap(&fragment, &format!("{LAMP}{ROOM}"), own);
     let fragment = swap(&fragment, "roughnessFactor=vStock.x/255.;", if glass { "roughnessFactor=.045;" } else { "roughnessFactor=rough;" });
     let fragment = swap(&fragment, "metalnessFactor=vStock.y/255.;", if glass { "metalnessFactor=0.;" } else { "metalnessFactor=metal;" });
     let fragment = if glass {
@@ -685,6 +699,16 @@ fn cab_prints(text: &Arc<str>) -> String {
     )
 }
 
+/// 실내등을 켠 밤에 앞유리에 비치는 운전실. 유리는 앞뒤 두 면에서 4%씩 되비춘다(굴절률 1.52의 셈). 전에는 그 두 배였다.
+const VEIL: f64 = 0.08;
+/// 등은 천장에서 아래를 비추므로 천장은 벽에서 되비친 빛만 받는다. 벽에 견준 밝기이고 추정이다.
+const CEILING: f64 = 0.6;
+/// 비친 등이 천장보다 밝은 만큼. 실제로는 훨씬 밝지만 유리에 흰 막대가 뜨지 않게 낮춘다.
+const TUBE: f64 = 1.0;
+/// 운전실의 옆 유리에 비치는 맞은편 창과, 앞쪽(앞유리, 검은 틀, 운전대, 밝은 기둥)의 밝기. 벽에 견준 값이고 추정이다.
+const DARK_PANE: f64 = 0.15;
+const FRONT: f64 = 0.25;
+
 /// 좌석 끝의 반투명 아크릴(`geometry::FROST`). 점무늬 유리와 달리 고르게 흐리고 정점의 색을 쓴다.
 /// 뒤의 좌석 색이 옅게 비친다. 객실 등이 꺼지면 함께 어두워진다.
 fn frost(text: &Arc<str>) -> String {
@@ -705,26 +729,55 @@ fn frost(text: &Arc<str>) -> String {
     let text = swap(
         &text,
         "  if(windscreen&&outside>.5) {",
-        "  if(!windscreen&&outside<.1&&vCar.z<railCab.y)outgoingLight*=mix(.06,1.0,railCab.x);
-  if(windscreen&&outside<.5&&railCab.z>0.0&&railCab.y>-railSize.z&&r.z>.05){
+        &format!(
+            "  if(!windscreen&&outside<.1&&vCar.z<railCab.y)outgoingLight*=mix(.06,1.0,railCab.x);
+  if(windscreen&&outside<.5&&railCab.z>0.0&&railCab.y>-railSize.z&&r.z>.05){{
     // 밤에 운전실 등을 켜면 안벽과 천장, 등이 앞유리에 비쳐 밖이 잘 보이지 않는다. 세기는 어림이다.
     float back=(railCab.y-vCar.z)/r.z;
     float wall=(railSize.x-.12-sign(r.x)*vCar.x)/max(.01,abs(r.x));
     float roof=(2.12-vHeight)/max(.01,r.y);
     vec3 hit=vec3(vCar.xy,vHeight)+min(back,min(wall,roof))*vec3(r.xy,r.y);
     vec3 room=vec3(.42,.42,.39);
-    if(roof<min(back,wall)){
+    if(roof<min(back,wall)){{
       vec2 tube=abs(vec2(hit.x,vCar.z+roof*r.z-railCab.y+.75))-vec2(.3,.07);
-      room+=vec3(2.2)*(1.0-smoothstep(.0,.05,max(tube.x,tube.y)));
-    }else if(wall<back)room*=.62*mix(.55,1.0,smoothstep(.0,.4,back-wall));
+      room*=mix(.45,1.0,smoothstep(.0,.3,min(back,wall)-roof));
+      room+=vec3({TUBE:?})*(1.0-smoothstep(.0,.05,max(tube.x,tube.y)));
+    }}else if(wall<back)room*=.62*mix(.55,1.0,smoothstep(.0,.4,back-wall));
     else room*=mix(.45,1.0,smoothstep(.0,.3,min(railSize.x-.12-abs(hit.x),2.12-hit.z)));
-    // 천장의 등에 가까울수록 밝다. 고른 회색 막으로 보이지 않게 한다.
-    room*=mix(.35,1.25,smoothstep(.8,2.1,hit.z))*smoothstep(.72,1.0,hit.z);
-    float veil=railCab.z*(.17+.3*graze);
+    // 벽은 등이 비스듬히 닿는 눈높이 위에서 가장 밝고 아래와 천장 쪽으로 어둡다. 고른 회색 막으로 보이지 않게 한다.
+    room*=mix(.35,1.0,smoothstep(.8,1.7,hit.z))*mix(1.0,{CEILING:?},smoothstep(1.7,2.12,hit.z))*smoothstep(.72,1.0,hit.z);
+    float veil=railCab.z*({VEIL:?}+.3*graze);
     outgoingLight=mix(outgoingLight*diffuseColor.a,room,veil)/max(.01,diffuseColor.a+veil*(1.0-diffuseColor.a));
     diffuseColor.a+=veil*(1.0-diffuseColor.a);
-  }
-  if(windscreen&&outside>.5) {",
+  }}
+  if(windscreen&&outside>.5) {{"
+        ),
+    );
+    // 운전실과 객실 사이에는 벽이 있다. 등을 켜면 옆 유리에 객실의 등과 좌석이 아니라 운전실의 벽과 천장, 등이 비친다.
+    // 세기는 앞유리와 같다. 등을 끈 때와 낮에는(railCab.z가 0) 전과 같고, 객실의 창은 railCab.y의 뒤에 있어 그대로다.
+    let text = swap(
+        &text,
+        "    outgoingLight+=room*.55+vec3(.021,.028,.03)*second;",
+        &format!(
+            "    vec3 seen=room*.55+vec3(.021,.028,.03)*second;
+    if(vCar.z<railCab.y&&railCab.z>.02){{
+      float end=(r.z>0.0?railCab.y-vCar.z:vCar.z+railSize.z-.2)/max(.01,abs(r.z));
+      float wall=(railSize.x-.12-sign(r.x)*vCar.x)/max(.01,abs(r.x));
+      float roof=(2.12-vHeight)/max(.01,r.y);
+      vec3 hit=vec3(vCar.x,vHeight,vCar.z)+min(end,min(wall,roof))*r;
+      vec3 cabin=vec3(.42,.42,.39);
+      if(roof<min(end,wall)){{
+        vec2 tube=abs(vec2(hit.x,hit.z-railCab.y+.75))-vec2(.3,.07);
+        cabin+=vec3({TUBE:?})*(1.0-smoothstep(.0,.05,max(tube.x,tube.y)));
+      }}else if(wall<end){{
+        float pane=smoothstep(.78,.84,hit.y)*(1.0-smoothstep(1.66,1.72,hit.y))*(1.0-smoothstep(-.22,-.16,hit.z-railCab.y));
+        cabin*=.62*mix(1.0,{DARK_PANE:?},pane);
+      }}else if(r.z<0.0)cabin*={FRONT:?};
+      cabin*=mix(.35,1.0,smoothstep(.8,1.7,hit.y))*mix(1.0,{CEILING:?},smoothstep(1.7,2.12,hit.y))*smoothstep(.72,1.0,hit.y);
+      seen=mix(seen,cabin*({VEIL:?}+.3*graze)/max(.01,diffuseColor.a),smoothstep(.02,.1,railCab.z));
+    }}
+    outgoingLight+=seen;"
+        ),
     );
     let text = swap(
         &text,
@@ -1197,6 +1250,36 @@ mod tests {
         }
     }
 
+    /// 먼 간선열차의 객실 창은 밤과 굴에서만 밝아진다. 낮의 하늘빛은 지붕 밑에서도 0.70이라 `night`가 꼭 0이다.
+    #[test]
+    fn far_saloons_light_up_only_in_the_dark() {
+        use crate::{program::{Lights, Params}, translate};
+        for name in ["intercity", "intercity-rear", "express", "sancheon"] {
+            let source = patched("MeshStandardMaterial", name).unwrap();
+            let text = &source.fragment;
+            assert_eq!(text.matches("night=1.-smoothstep(.48,.66,hemisphereLights[0].skyColor.g);").count(), 1, "{name}");
+            assert_eq!(text.matches("totalEmissiveRadiance=mix(totalEmissiveRadiance,").count(), 1, "{name}");
+            assert_eq!(text.matches(",night);").count(), if name == "sancheon" { 1 } else { 2 }, "{name}");
+            for hemisphere in [0, 1] {
+                let params = Params {
+                    kind: "MeshStandardMaterial".into(),
+                    colors: true,
+                    normals: true,
+                    fog: true,
+                    opaque: true,
+                    coach: true,
+                    lights: Lights { hemisphere, ..Default::default() },
+                    ..Default::default()
+                };
+                translate(&params, name, &source).unwrap_or_else(|e| panic!("{name}: {e}"));
+            }
+        }
+        // 유리는 고치지 않는다.
+        for name in ["express-glass", "sancheon-glass"] {
+            assert!(!patched("MeshStandardMaterial", name).unwrap().fragment.contains("float night"), "{name}");
+        }
+    }
+
     #[test]
     fn seat_ends_have_frosted_glass() {
         let glass = patched("MeshStandardMaterial", "rail-v3-glass").unwrap();
@@ -1209,6 +1292,71 @@ mod tests {
         let glass = patched("MeshStandardMaterial", "rail-v3-glass").unwrap();
         let ghost = glass.fragment.lines().find(|l| l.contains("float boxEdge=")).unwrap();
         assert!(ghost.contains("vHeight"), "{ghost}");
+    }
+
+    /// 실내등을 켜도 앞유리의 비침은 밖을 가리지 않고, 비친 등도 희지 않다. 등을 끈 때와 낮에는(railCab.z가 0) 없다.
+    #[test]
+    fn the_lit_cab_is_faint_on_the_windscreen() {
+        use super::{CEILING, TUBE, VEIL};
+        use crate::{program::{Lights, Params}, translate};
+        let glass = patched("MeshStandardMaterial", "rail-v3-glass").unwrap();
+        let text = &glass.fragment;
+        let gate = text.find("if(windscreen&&outside<.5&&railCab.z>0.0&&").unwrap();
+        let veil = text.find(&format!("float veil=railCab.z*({VEIL:?}+.3*graze);")).unwrap();
+        assert!(gate < veil);
+        // `composite.frag`의 톤 곡선과 화면의 감마를 지난 값(0~255). 밤의 노출은 1.01이다.
+        let shown = |x: f64| {
+            let c = x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14);
+            255. * (1.055 * c.powf(1. / 2.4) - 0.055)
+        };
+        let wall = 0.42;
+        let [bulb, ceiling, wall] = [(wall + TUBE) * CEILING, wall * CEILING, wall].map(|room| shown(1.01 * VEIL * room));
+        assert!(ceiling < wall && wall < 60., "{ceiling:.0} {wall:.0}");
+        assert!(bulb < 90., "{bulb:.0}");
+        let params = Params {
+            kind: "MeshStandardMaterial".into(),
+            colors: true,
+            normals: true,
+            fog: true,
+            coach: true,
+            lights: Lights { hemisphere: 1, ..Default::default() },
+            ..Default::default()
+        };
+        translate(&params, "rail-v3-glass", &glass).unwrap_or_else(|e| panic!("{e}"));
+    }
+
+    /// 실내등을 켠 운전실의 옆 유리에는 객실의 등이 비치지 않는다. 객실의 창과, 등을 끈 때와 낮의 셈은 그대로다.
+    #[test]
+    fn the_saloon_lamps_are_not_seen_in_the_side_glass_of_the_cab() {
+        use super::{CEILING, DARK_PANE, FRONT, TUBE, VEIL};
+        use crate::{program::{Lights, Params}, translate};
+        let glass = patched("MeshStandardMaterial", "rail-v3-glass").unwrap();
+        let text = &glass.fragment;
+        let at = |part: &str| {
+            assert_eq!(text.matches(part).count(), 1, "{part}");
+            text.find(part).unwrap()
+        };
+        let strip = at("room+=vec3(1.15)*(1.0-smoothstep(.056,.114,abs(abs(x)-.56)));");
+        let saloon = at("vec3 seen=room*.55+vec3(.021,.028,.03)*second;");
+        let gate = at("if(vCar.z<railCab.y&&railCab.z>.02){");
+        let cab = at("seen=mix(seen,cabin*(0.08+.3*graze)/max(.01,diffuseColor.a),smoothstep(.02,.1,railCab.z));");
+        let out = at("outgoingLight+=seen;");
+        assert!(strip < saloon && saloon < gate && gate < cab && cab < out);
+        // 유리에 비쳐 더해지는 빛. 곧게 볼 때 옆 유리의 알파는 0.115다.
+        let [strip, bulb] = [0.115 * 0.55 * (0.48 + 1.15), VEIL * (0.42 + TUBE) * CEILING];
+        assert!(bulb < 0.7 * strip, "{bulb} {strip}");
+        // 운전석에서 앞쪽으로 본 옆 유리에는 앞쪽만 비친다. 옅게라도 보이되 벽보다 어둡다.
+        const { assert!(0. < DARK_PANE && DARK_PANE < FRONT && FRONT < 0.62) };
+        let params = Params {
+            kind: "MeshStandardMaterial".into(),
+            colors: true,
+            normals: true,
+            fog: true,
+            coach: true,
+            lights: Lights { hemisphere: 1, ..Default::default() },
+            ..Default::default()
+        };
+        translate(&params, "rail-v3-glass", &glass).unwrap_or_else(|e| panic!("{e}"));
     }
 
     /// 어두운 운전실의 단추와 눈금은 운전대의 면에서만 밝아진다. 유리는 그 빛을 모르고, 벽은 전처럼 어둡다.

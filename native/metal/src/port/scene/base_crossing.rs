@@ -53,8 +53,10 @@ const OPEN: f64 = 4.3;
 const BARE: f64 = 2.;
 /// 레일 사이의 반.
 const RAIL: f64 = 0.751;
-/// 포장이 차도 밖으로 이어지는 너비. 보도의 너비에 맞춘 추정이다.
-const WALK: f64 = 3.;
+/// 차도 밖으로 보도의 바깥 끝까지.
+const WALK: f64 = 2.66;
+/// 건널목에서 끊긴 연석과 보도의 끝이 포장까지 내려가는 길이. 사진에서는 끝의 모양을 알 수 없어 추정이다.
+pub const FALL: f64 = 1.;
 static UNIT: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
 
 /// 이 둘레의 길인가.
@@ -137,7 +139,11 @@ fn along(from: Vector3, to: Vector3, aside: f64, [wide, thick]: [f64; 2]) -> Mat
     p.add_scaled_vector(across, aside).add_scaled_vector(up, -thick / 2.);
     *Matrix4::new().compose(p, turn, v3(wide, thick, long + 0.02))
 }
-/// 건널목의 포장과 레일. 도로를 모두 놓은 칸에 한 번 놓는다.
+/// 끊긴 연석이나 보도의 끝 `high`에서 포장의 `low`까지 내려가는 조각. 두 점은 윗면의 가운데다.
+pub fn fall(high: Vector3, low: Vector3, size: [f64; 2]) -> Matrix4 {
+    along(high, low, 0., size)
+}
+/// 차도 사이의 포장과 레일. 도로를 모두 놓은 칸에 한 번 놓는다. 끊긴 보도의 자리는 seoul_roads.rs가 길을 따라 포장한다.
 pub fn base_crossing(pavement: &Batch, street: &Batch, grade: &RoadGrade, cell: Cell) {
     if WEB_LOOK || cell != CELL {
         return;
@@ -194,16 +200,17 @@ pub fn base_crossing(pavement: &Batch, street: &Batch, grade: &RoadGrade, cell: 
     };
     let point = |i: usize, up: f64| v3(line[i].0[0], level(i) + up, line[i].0[1]);
     for i in 0..line.len() - 1 {
-        // 맨 바깥 보도까지만 포장한다. 그 밖은 자갈 선로다.
-        let inner = i >= known[0].0 && i < known[known.len() - 1].0 || [i, i + 1].iter().any(|n| walked(line[*n].0));
+        let inner = i >= known[0].0 && i < known[known.len() - 1].0;
         if inner && (line[i].1.is_none() || line[i + 1].1.is_none()) {
-            // 비스듬히 끊긴 보도의 끝까지 닿게 바깥쪽은 넓고 두껍게 깐다.
-            let size = if i < known[0].0 || i >= known[known.len() - 1].0 { [13., 0.9] } else { [OPEN * 2., 0.3] };
-            pavement.add(&UNIT, ASPHALT, &along(point(i, 0.004), point(i + 1, 0.004), 0., size), 0xd8d8d4);
+            pavement.add(&UNIT, ASPHALT, &along(point(i, 0.004), point(i + 1, 0.004), 0., [OPEN * 2., 0.9]), 0xd8d8d4);
         }
+        // 맨 바깥 보도까지만 포장이 있다. 그 밖은 자갈 선로다.
+        let paved = inner || [i, i + 1].iter().any(|n| walked(line[*n].0));
         for side in [-1., 1.] {
             // 레일 안쪽의 플랜지 홈은 포장보다 어두운 띠로 보인다.
-            street.add(&UNIT, Mat::RUBBER, &along(point(i, 0.008), point(i + 1, 0.008), side * (RAIL - 0.068), [0.066, 0.02]), 0x2b2a28);
+            if paved {
+                street.add(&UNIT, Mat::RUBBER, &along(point(i, 0.008), point(i + 1, 0.008), side * (RAIL - 0.068), [0.066, 0.02]), 0x2b2a28);
+            }
             street.add(&UNIT, Mat::CHROME, &along(point(i, 0.014), point(i + 1, 0.014), side * RAIL, [0.069, 0.02]), 0xb09a84);
         }
     }
@@ -225,6 +232,26 @@ mod tests {
             });
             let away = away.fold(f64::INFINITY, js::min);
             assert!(away < 0.12, "{x} {z}: {away:.2} m");
+        }
+    }
+
+    /// 옆 선로에서 떼어 놓는 표가 건널목 둘레의 차도를 옮기지 않는다. 선로를 바로잡기 전의 자리로 만든 줄이 남아
+    /// 동쪽으로 가는 차도가 남쪽으로 8 m 꺾이고, 그 이음매에 세모난 구멍이 나 포장의 옆면이 들린 경계석처럼 보였다.
+    #[test]
+    fn the_roads_of_the_crossing_stay_where_the_map_has_them() {
+        let table: Vec<[f64; 10]> = serde_json::from_str(include_str!("../data/yard-roads.json")).unwrap();
+        let moved: Vec<_> = table.iter().filter(|r| near((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.)).collect();
+        assert!(moved.is_empty(), "{moved:?}");
+    }
+
+    /// 내려가는 조각의 윗면이 두 점을 잇는다.
+    #[test]
+    fn a_kerb_comes_down_to_the_pavement() {
+        let (high, low) = (v3(5., 2.2, -3.), v3(5.8, 2., -2.4));
+        let m = fall(high, low, [0.2, 0.24]);
+        for (z, p) in [(-0.5, high), (0.5, low)] {
+            let top = *v3(0., 0.5, z).apply_matrix4(m);
+            assert!(js::hypot(&[top.x - p.x, top.y - p.y, top.z - p.z]) < 0.02, "{top:?} {p:?}");
         }
     }
 }

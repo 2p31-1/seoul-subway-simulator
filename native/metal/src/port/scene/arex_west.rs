@@ -5,12 +5,12 @@ use crate::lines::{mix, smoothstep};
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::ballast::beside;
 use crate::scene::way::running_rail;
-use crate::scene::catenary::{aerial, support, supports, supports_on};
+use crate::scene::catenary::{ORIGIN, SPAN, aerial, support, supports_on};
 use crate::scene::geometry::*;
-use crate::scene::rail_ground::{PierSite, rail_abutment, rail_crosshead, rail_foot, rail_pier_site};
+use crate::scene::rail_ground::{PierSite, grid_start, grid_turn, rail_abutment, rail_crosshead, rail_foot, rail_pier_site};
 use crate::scene::turnout::rail_centre;
 use crate::scene::yard_joins::join_openings;
-use crate::scene::way::gap_at;
+use crate::scene::way::{gap_at, interval};
 
 // Distances and offsets projected onto the airport-bound OSM alignment from
 // A04. Map the same observations onto the two slightly different running lengths.
@@ -327,7 +327,9 @@ pub fn arex_west(b: &Batch, a: f64, z: f64) -> bool {
             }
         }
     }
-    supports(a - 12., z + 12., |at, _| {
+    // 하행의 전주 간격에 맞춘 자리다. 상행도 같은 자리를 쓴다.
+    let origin = grid_start(c, SPAN) + ORIGIN * grid_turn(c);
+    let mut pier = |at: f64, _: f64| {
         let Some(deck) = deck_at(s.metres(at)) else { return };
         if deck[1] - deck[0] < 30. {
             return;
@@ -344,6 +346,7 @@ pub fn arex_west(b: &Batch, a: f64, z: f64) -> bool {
             let foot = js::min(top - 0.52, rail_foot(c, d, x + offset, -11.865, 2.14, 1.6));
             b.box_(Mat::COLUMN, d, x + offset, (foot + top) / 2., 2.14, top - foot, 1.6, 0x95958c);
         }
-    });
+    };
+    interval(a - 12., z + 12., SPAN, &mut pier, origin);
     true
 }

@@ -167,7 +167,7 @@ const RUNNING: Lights = Lights {
 fn supply(m: &CoachMesh, on: bool) {
     fn unlit(f: Finish) -> Finish {
         let [rough, metal, _, part] = f.v;
-        if part == 1. || part == 30. {
+        if part == 1. || part == 30. || part == 35. {
             finish(rough, metal, 0., 0.)
         } else {
             f
@@ -191,6 +191,8 @@ const LABEL: Mat = mat("maeum numbers");
 const PAINT: Finish = finish(0.245, 0.164, 0., 0.);
 const GLINT: Finish = finish(0.082, 0.15, 0., 0.);
 const DISTANT: Finish = finish(0.12, 0., 0.85, 30.);
+/// 먼 운전실의 유리. 낮에는 `DISTANT`와 같고 밤에 객실만큼 밝아지지 않는다.
+const DISTANT_CAB: Finish = finish(0.12, 0., 0.85, 35.);
 const TRIM: Finish = indoor(0.43);
 // 운전실 창 안으로 보이는 그늘진 칸막이. 전면 유리와 차광막, 계기 조도는 별도로 유지한다.
 const CAB_LINING: Finish = indoor(0.135);
@@ -566,7 +568,7 @@ fn paint_face(m: &CoachMesh, g: &CoachMesh, s: f64, range: Range) {
     if range == Near {
         windscreen(m, g, s);
     } else {
-        band(m, DISTANT, GLASS_TINT, &glass[1..9], |_| 0., |r| r[4] - GASKET, n);
+        band(m, DISTANT_CAB, GLASS_TINT, &glass[1..9], |_| 0., |r| r[4] - GASKET, n);
     }
 }
 
@@ -771,7 +773,7 @@ fn features(m: &CoachMesh, g: &CoachMesh, t: &CoachMesh, s: f64, range: Range, l
             ],
         );
         m.fill(
-            DISTANT,
+            DISTANT_CAB,
             GLASS_TINT,
             &side(1.589),
             &[[-9.307, 2.603], [-8.777, 2.577], [-8.725, 2.623], [-8.725, 3.048], [-9.307, 2.649]],
@@ -814,10 +816,10 @@ fn pane<F: Fn(f64, f64) -> V>(m: &CoachMesh, g: &CoachMesh, at: impl Fn(f64) -> 
         g.round(GLINT, GLASS_TINT, &at(-0.021), z, y, w - 0.092, h - 0.092, r - 0.021, 4.);
     } else if range == Mid {
         m.ring_with(RUBBERY, SEAL, &at(0.), z, y, w, h, 0., 0.036, &at(0.), r, 2.);
-        m.round(DISTANT, GLASS_TINT, &at(0.), z, y, w - 0.072, h - 0.072, r, 2.);
+        m.round(if crew { DISTANT_CAB } else { DISTANT }, GLASS_TINT, &at(0.), z, y, w - 0.072, h - 0.072, r, 2.);
     } else {
         m.sheet(
-            DISTANT,
+            if crew { DISTANT_CAB } else { DISTANT },
             GLASS_TINT,
             &at(0.),
             z - w * 0.5,
@@ -3301,6 +3303,19 @@ mod tests {
             let parts = shell(0, level, dark, &mesh());
             assert!(parts.body.vertices.iter().all(|v| v.finish[2] == 0));
             assert!(leaf(1., true, level, dark).body.vertices.iter().all(|v| v.finish[2] == 0));
+        }
+    }
+
+    /// 먼 운전실의 유리와 객실의 창은 다른 갈래다. 가운데 차에는 운전실의 것이 없다.
+    #[test]
+    fn distant_cab_glass_is_apart_from_the_saloon() {
+        for range in [Mid, Far] {
+            for i in 0..3 {
+                let g = shell(i, range, RUNNING, &mesh()).body;
+                let count = |part: u8| g.vertices.iter().filter(|v| v.finish[3] == part).count();
+                assert!(count(30) > 0);
+                assert_eq!(count(35) > 0, cab(i), "{i}");
+            }
         }
     }
 

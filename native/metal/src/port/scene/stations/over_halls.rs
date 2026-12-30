@@ -136,7 +136,9 @@ fn wing(c: &Course, st: &Platform) -> Option<[f64; 6]> {
         // Trains for Seoul Station keep to another pair of tracks here.
         "K320" if south => [-46., 16., -21.8, 26.2, 11.8, 0.],
         "K319" if south => [47., 120., -56.2, 25.8, 11., 0.],
-        "K317" if south && one_hall(c, &st.stop.name) => [-66.42, 49.58, -13.65, 38.35, 11.6, -1.],
+        // 수색의 상자는 역사(houses_north.rs)의 뒷벽에서 승강장까지 5 m 남짓한 틈뿐이다. 11.6 m 높이로 116 m를
+        // 채우면 역사의 문산 쪽 비낀 유리 끝(19028, 27024)을 가린다. 두 계통의 간격이 0.3 m 달라 한쪽에서만 섰다.
+        "K317" if one_hall(c, &st.stop.name) => return None,
         "K317" if south => [-67., 49., -13.5, 38.5, 11.6, -1.],
         "K335" => [-144., -87., -20., 47., 14.5, 1.],
         "K330" => [-57., 21., -15., 24., 11.6, 0.],
@@ -447,6 +449,29 @@ mod tests {
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure};
 
+    /// 수색의 역사 뒤에는 어느 계통의 열차에서도 옆 건물이 서지 않는다. 승강장 바깥쪽 면을 0.1 m씩 옮겨 본다.
+    #[test]
+    fn no_wing_stands_behind_the_house_at_susaek() {
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for line in ["Kc", "KcS"] {
+            for dir in [1.0_f64, -1.0_f64] {
+                let start = if dir > 0. { 0 } else { data.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&data, line, start, dir, None, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let st = c.stations.iter().find(|s| s.stop.code == "K317").expect("수색");
+                assert!(one_hall(&c, &st.stop.name), "{line} {dir:+}");
+                let gap = gap_at(&c, st.d);
+                for i in js::range(0., 20.) {
+                    let b = Batch::new(&c, &Surfaces::open(), "");
+                    hall_wings(&b, st, js::min(0., gap) - 6.5 - i * 0.1, js::max(0., gap) + 6.5 + i * 0.1);
+                    assert!(b.finish().draws.is_empty(), "{line} {dir:+} {i}");
+                }
+            }
+        }
+    }
     /// 역사의 옆 건물이 그 아래로 지나는 지도의 측선을 막지 않는지 그려진 벽으로 본다.
     #[test]
     fn side_tracks_pass_below_the_wings() {
