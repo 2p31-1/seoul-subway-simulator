@@ -288,6 +288,150 @@ fn roads_in_the_bores_fit_the_lowest_track_above() {
     }
 }
 
+/// 선분이 세모를 지나는가. 벽은 곧게 서 있어 위에서 내려다보는 `height`로는 잡히지 않는다.
+fn hits([a, b, c]: &[[f64; 3]; 3], p: [f64; 3], q: [f64; 3]) -> bool {
+    let less = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let cross = |a: [f64; 3], b: [f64; 3]| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let (e, f, way, from) = (less(*b, *a), less(*c, *a), less(q, p), less(p, *a));
+    let h = cross(way, f);
+    let det = dot(e, h);
+    if det.abs() < 1e-9 {
+        return false;
+    }
+    let k = cross(from, e);
+    let (u, v, t) = (dot(from, h) / det, dot(way, k) / det, dot(f, k) / det);
+    u >= 0. && v >= 0. && u + v <= 1. && (0. ..=1.).contains(&t)
+}
+/// 세모를 지도의 32 m 칸마다 모은 것.
+struct Bins(HashMap<(i32, i32), Vec<(String, [[f64; 3]; 3])>>);
+impl Bins {
+    fn bin(v: f64) -> i32 {
+        (v / 32.).floor() as i32
+    }
+    fn add(&mut self, what: &str, t: [[f64; 3]; 3]) {
+        let span = |k: usize| t.iter().map(|p| p[k]).fold([f64::INFINITY, f64::NEG_INFINITY], |[a, b], v| [a.min(v), b.max(v)]).map(Self::bin);
+        let ([a, b], [c, d]) = (span(0), span(2));
+        (a..=b).flat_map(|i| (c..=d).map(move |j| (i, j))).for_each(|k| self.0.entry(k).or_default().push((what.to_string(), t)));
+    }
+    /// 선분이 지나는 것들.
+    fn met(&self, p: [f64; 3], q: [f64; 3]) -> Vec<&str> {
+        let mut keys: Vec<_> = [p, q].map(|p| (Self::bin(p[0]), Self::bin(p[2]))).into();
+        keys.dedup();
+        let near = keys.iter().filter_map(|k| self.0.get(k)).flatten();
+        near.filter(|(_, t)| hits(t, p, q)).map(|(what, _)| what.as_str()).collect()
+    }
+}
+/// 어느 노선의 장면에서도 지하차도의 차로를 무엇도 가로지르지 않는다. 선로의 토막과 지도의 측선과 땅을 모두 지어, 차로를 따라 간
+/// 선분이 세모를 만나는지 본다. 백범로와 갈월동에서는 측선의 옹벽이, 구목포에서는 방음벽의 받침으로 보이는 벽이 길을 막았다.
+#[test]
+fn nothing_stands_across_the_roads_in_the_bores() {
+    use seoul_port::scene::rail_ground::project;
+    use seoul_port::scene::underpass::{buried, headroom};
+    use seoul_port::scene::way::track_section;
+    /// 도로면에서 재는 높이.
+    const HEIGHTS: [f64; 3] = [0.3, 1., 2.];
+    /// 막혀 있던 갈월동과 공원로. 1호선의 장면에서 빠지면 시험이 자리를 놓친 것이다.
+    const BLOCKED: [i64; 2] = [900117, 900079];
+    /// 한 번에 짓는 선로의 길이.
+    const LONG: f64 = 60.;
+    let kit = Surfaces::open();
+    load_seoul_trees(&kit);
+    let (mut failed, mut count) = (vec![], 0);
+    for key in lines(ALL) {
+        let (c, land) = land(&key, 1.);
+        let grade = &land.grade;
+        let rooms: Vec<_> = land.rooms().collect();
+        // 줄기, 두 끝, 지붕 밑인가. 땅 위의 길로 둔 지하차도에서는 다리의 교대가 아니라 측선만 본다.
+        let mut runs: Vec<(i64, [[f64; 3]; 2], bool)> = vec![];
+        for id in grade.bored() {
+            let (r, Some(g)) = (&land.roads[id], grade.known(id)) else { continue };
+            assert!(buried(r));
+            let l = r.length();
+            let (dx, dz, n) = ((r.u - r.x) / l, (r.v - r.z) / l, l.ceil().max(1.));
+            for q in [0.5 - r.width / 2., 0., r.width / 2. - 0.5] {
+                let at = |t: f64| [r.x + dx * t - dz * q, g.a + (g.b - g.a) * t / l, r.z + dz * t + dx * q];
+                for i in 0..n as usize {
+                    let ends = [at(l * i as f64 / n), at(l * (i + 1) as f64 / n)];
+                    let inside = |p: [f64; 3]| rooms.iter().any(|room| room.holds([p[0], p[1] + 1., p[2]]));
+                    if headroom(r) > 2.2 && ends.into_iter().all(inside) {
+                        runs.push((r.salt as i64, ends, grade.trenches.contains_key(&id)));
+                    }
+                }
+            }
+        }
+        let salts: std::collections::BTreeSet<i64> = runs.iter().map(|r| r.0).collect();
+        println!("{key}: 지하차도 {}, 선분 {}", salts.len(), runs.len());
+        count += salts.len();
+        if key == "K1" {
+            failed.extend(BLOCKED.iter().filter(|s| !salts.contains(s)).map(|s| format!("K1 {s}: 살필 자리가 없음")));
+        }
+        // 굴이 있는 자리의 선로와 측선과 땅만 짓는다.
+        let (mut spans, mut cells, mut tiles) = (std::collections::BTreeSet::new(), std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
+        for (_, [p, _], _) in &runs {
+            spans.extend(project(&c, p[0], p[2]).map(|d| (d / LONG).floor() as i32));
+            // 측선 한 칸은 18 m까지다.
+            let cell = |v: f64| (v / 250.).floor() as i32;
+            cells.extend([-20., 20.].into_iter().flat_map(|u| [-20., 20.].map(|v| (cell(p[0] + u), cell(p[2] + v)))));
+            tiles.insert(((p[0] / TILE).floor() as i32, (p[2] / TILE).floor() as i32));
+        }
+        let mut bins = Bins(HashMap::new());
+        // 살필 칸이 아니면 담지 않는다.
+        let wanted: std::collections::HashSet<(i32, i32)> = runs.iter().flat_map(|r| r.1).map(|p| (Bins::bin(p[0]), Bins::bin(p[2]))).collect();
+        let near = |t: &[[f64; 3]; 3]| {
+            let span = |k: usize| t.iter().map(|p| p[k]).fold([f64::INFINITY, f64::NEG_INFINITY], |[a, b], v| [a.min(v), b.max(v)]).map(Bins::bin);
+            let ([a, b], [c, d]) = (span(0), span(2));
+            (a..=b).any(|i| (c..=d).any(|j| wanted.contains(&(i, j))))
+        };
+        let mut take = |what: &str, model: &seoul_port::model::Model| {
+            for (name, built) in Built::by_material(model) {
+                let faces = built.0.into_iter().map(|t| t.map(|p| p.map(f64::from))).filter(|t| near(t));
+                faces.for_each(|t| bins.add(&format!("{what} {name}"), t));
+            }
+        };
+        for span in spans {
+            let a = f64::from(span) * LONG;
+            let z = (a + LONG).min(c.length);
+            if z > a {
+                take("선로", &track_section(&c, &kit, a, z).model);
+            }
+        }
+        for cell in cells {
+            let b = Batch::new(&c, &kit, "");
+            land.sidetracks(&b, cell);
+            take("측선", &b.finish());
+        }
+        for tile in tiles {
+            let mesh = land.surface.mesh(tile);
+            let middle = [tile.0, tile.1].map(|k| (f64::from(k) + 0.5) * TILE);
+            for t in mesh.indices.as_chunks::<3>().0 {
+                let t = t.map(|i| {
+                    let p = mesh.vertices[i as usize].p();
+                    [p.x + middle[0], p.y, p.z + middle[1]]
+                });
+                if near(&t) {
+                    bins.add("땅", t);
+                }
+            }
+        }
+        // 줄기와 막은 것마다 처음 만난 자리와 만난 횟수.
+        let mut found: BTreeMap<(i64, String), ([f64; 3], usize)> = BTreeMap::new();
+        for (salt, [p, q], roofed) in &runs {
+            for h in HEIGHTS {
+                let up = |p: [f64; 3]| [p[0], p[1] + h, p[2]];
+                for what in bins.met(up(*p), up(*q)).into_iter().filter(|what| *roofed || what.starts_with("측선")) {
+                    found.entry((*salt, what.to_string())).or_insert((up(*p), 0)).1 += 1;
+                }
+            }
+        }
+        for ((salt, what), ([x, y, z], n)) in found {
+            failed.push(format!("{key} {salt} ({x:.1}, {y:.1}, {z:.1}): {what} {n}번"));
+        }
+    }
+    assert!(count > 0 || std::env::var_os("PLACES").is_some(), "살핀 지하차도가 없음");
+    assert!(failed.is_empty(), "{}곳\n{}", failed.len(), failed.join("\n"));
+}
+
 /// 달리는 선로를 받친 벽이 그 밑의 굴을 가로막지 않고, 굴의 지붕까지는 내려온다. 구로 남쪽의 비탈은 레일 밑 30 m까지 이어진
 /// 콘크리트로 가마산로의 굴을 막았고, 병점 남쪽에서 올라오는 상행의 옹벽은 뿌리가 구목포지하차도의 천장을 뚫었다.
 /// 구내의 넓은 노반과 측선을 잇는 노반의 옆면도 굴 안으로 내려오지 않는다. 도감로와 행당지하보차도에서는 자갈의 둑이 굴을 막았다.
@@ -315,21 +459,6 @@ fn walls_of_the_line_stand_on_the_roofs_of_the_bores() {
     ];
     /// 도로면에서 재는 높이. 버스의 지붕은 3.4 m다. 그 위는 천장(4.42 m)까지 선로의 바닥판이 조금 내려오는 데가 있어 보지 않는다.
     const HEIGHTS: [f64; 3] = [0.5, 2., 3.4];
-    /// 선분이 세모를 지나는가. 벽은 곧게 서 있어 위에서 내려다보는 `height`로는 잡히지 않는다.
-    fn hits([a, b, c]: &[[f64; 3]; 3], p: [f64; 3], q: [f64; 3]) -> bool {
-        let less = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-        let cross = |a: [f64; 3], b: [f64; 3]| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-        let (e, f, way, from) = (less(*b, *a), less(*c, *a), less(q, p), less(p, *a));
-        let h = cross(way, f);
-        let det = dot(e, h);
-        if det.abs() < 1e-9 {
-            return false;
-        }
-        let k = cross(from, e);
-        let (u, v, t) = (dot(from, h) / det, dot(way, k) / det, dot(f, k) / det);
-        u >= 0. && v >= 0. && u + v <= 1. && (0. ..=1.).contains(&t)
-    }
     let kit = Surfaces::open();
     load_seoul_trees(&kit);
     let mut failed = vec![];

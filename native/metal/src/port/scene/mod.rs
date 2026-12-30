@@ -18,6 +18,7 @@ pub mod board;
 pub mod board_sizes;
 pub mod boarding;
 pub mod beyond_sidings;
+pub mod bore_room;
 pub mod bores;
 pub mod blue_span;
 pub mod bridges;

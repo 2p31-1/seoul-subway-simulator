@@ -6,6 +6,7 @@
 //!
 //! 벽의 두께와 난간의 높이는 실제로 잰 값이 아니다. 깊이는 버스가 지나는 높이에 맞춘 어림이고, OSM에 더 낮은
 //! 통과 높이가 적힌 굴(`LIMITS`)만 그 값을 따른다.
+use super::bore_room::Room;
 use super::geometry::Batch;
 use super::rail_ground::on_bank;
 use super::road_bank::{Banks, Brink};
@@ -20,6 +21,7 @@ use crate::js;
 use crate::lines::mix;
 use crate::model::Draw;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
 
 /// 도로면에서 천장까지.
 const ROOM: f64 = 4.55;
@@ -64,6 +66,8 @@ const STEP: f64 = 4.;
 /// 굴 위의 땅이 얕으면 천장을 여기까지 낮추고 지붕을 얇게 한다. 그래도 땅이 더 낮으면 지붕이 드러난다.
 pub const LOW: f64 = 4.42;
 const LID: f64 = 0.1;
+/// 비우는 굴의 바닥이 도로면 밑으로 들어가는 깊이. 턱의 밑과 같다.
+const UNDER: f64 = 0.1;
 /// 지붕이 땅 위로 이보다 많이 드러나고 그 위에 아무것도 없으면 지붕을 놓지 않는다.
 const BARE: f64 = 0.5;
 /// 측선까지 닿지 않게 적힌 굴: 줄기, 지도의 어귀, 옮긴 어귀. 어귀 앞의 길이 측선을 가로질러 건널목의 높이로
@@ -675,11 +679,20 @@ impl<'a> Run<'a> {
     fn cut(&self, roofed: bool, [from, to]: [f64; 2], ground: &dyn Fn(f64, f64) -> f64) -> bool {
         let w = half(self.row) + THICK;
         let points = [from, (from + to) / 2., to].into_iter().flat_map(|t| [-1., -0.5, 0., 0.5, 1.].map(|q| (t, q * w)));
-        let mut rise = points.map(|(t, q)| {
+        let rise = points.map(|(t, q)| {
             let [x, z] = self.place(t, q);
             ground(x, z) - self.level(t)
         });
-        if roofed { rise.any(|h| h > -0.3 && h < headroom(self.row) + LID + 0.03) } else { rise.any(|h| h > -0.3) }
+        // 점마다 보면, 도로보다 낮은 땅에서 지붕보다 높은 땅으로 한 칸 안에 뛰어오르는 둑의 옆면을 놓친다. 그 면이 굴을 막는다.
+        let [low, high] = rise.fold([f64::INFINITY, f64::NEG_INFINITY], |[low, high], h| [js::min(low, h), js::max(high, h)]);
+        high > -0.3 && (!roofed || low < headroom(self.row) + LID + 0.03)
+    }
+    /// 굴의 한 칸에서 벽과 천장 사이. 옆은 벽의 두께 속에서, 위는 지붕(두께 `LID` 이상)의 속에서 끝나 자른 모서리가 숨는다.
+    fn room(&self, [from, to]: [f64; 2], ground: &dyn Fn(f64, f64) -> f64) -> Room {
+        let w = half(self.row) + THICK / 2.;
+        let quad = [self.place(from, -w), self.place(from, w), self.place(to, w), self.place(to, -w)];
+        let ends = [from, to];
+        Room::new(quad, ends.map(|t| self.level(t) - UNDER), ends.map(|t| self.level(t) + self.roof(t, ground)[0] + LID / 2.))
     }
 }
 
@@ -702,12 +715,14 @@ pub fn wells(grade: &RoadGrade, ground: &dyn Fn(f64, f64) -> f64) -> Vec<[[f64; 
 }
 
 /// 지하차도나 그리로 내려가는 길의 한 토막이 차지하는 자리. 둑의 비탈이 비켜 간다.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Bore {
     ends: [[f64; 2]; 2],
     half: f64,
     /// 두 끝의 지붕. 하늘이 열린 길이면 없다.
     roof: Option<[f64; 2]>,
+    /// 지붕 밑의 칸마다 비워 둘 자리(bore_room.rs). 하늘이 열린 길이면 없다.
+    pub(super) rooms: Arc<[Room]>,
 }
 impl Bore {
     /// 바깥 벽까지의 거리(안쪽은 음수)와 그 옆의 지붕 높이.
@@ -740,8 +755,35 @@ pub fn bores(grade: &RoadGrade, ground: &dyn Fn(f64, f64) -> f64) -> Vec<Bore> {
             }
             let span = [steps[from][0], steps[i - 1][1]];
             let roof = run.roofed(from).then(|| span.map(|t| run.level(t) + run.roof(t, ground)[1]));
-            out.push(Bore { ends: span.map(|t| run.place(t, 0.)), half: half(run.row) + THICK, roof });
+            let rooms = steps[from..i].iter().filter(|_| roof.is_some()).map(|step| run.room(*step, ground)).collect();
+            out.push(Bore { ends: span.map(|t| run.place(t, 0.)), half: half(run.row) + THICK, roof, rooms });
             from = i;
+        }
+    }
+    out
+}
+/// 옹벽과 지붕을 놓지 않고 땅 위의 길로 둔 지하차도에서 비워 둘 자리. 본선은 다리나 고가로 건너도, 지도의 측선은 다리를 모르고
+/// 옹벽을 땅까지 내려 차도를 막는다(배방역 옆의 한내로). 측선이 낮게 깔려 길을 막지 않고는 지날 수 없는 칸은 뺀다.
+pub fn passes(grade: &RoadGrade) -> Vec<Room> {
+    /// 천장으로 친 높이에서 측선의 노반이 이만큼 내려오기도 한다(`low_tracks`). 노반은 자르지 않는다.
+    const BED: f64 = 0.2;
+    let mut out = vec![];
+    for id in grade.bored().into_iter().filter(|id| !grade.trenches.contains_key(id)) {
+        let (r, Some(g)) = (&grade.roads[id], grade.known(id)) else { continue };
+        let (l, w) = (r.length(), half(r));
+        if l < 0.01 {
+            continue;
+        }
+        let (dx, dz) = ((r.u - r.x) / l, (r.v - r.z) / l);
+        let level = |t: f64| mix(g.a, g.b, t / l);
+        let place = |t: f64, q: f64| [r.x + dx * t - dz * q, r.z + dz * t + dx * q];
+        for step in pieces(l) {
+            if low_tracks(grade, r, step, level((step[0] + step[1]) / 2.)) {
+                continue;
+            }
+            let [from, to] = step;
+            let quad = [place(from, -w), place(from, w), place(to, w), place(to, -w)];
+            out.push(Room::new(quad, step.map(|t| level(t) - UNDER), step.map(|t| level(t) + headroom(r) - BED)));
         }
     }
     out
@@ -1136,9 +1178,20 @@ mod tests {
             }
         });
     }
+    /// 도로보다 낮은 땅에서 지붕보다 높은 둑으로 한 칸 안에 뛰어오르는 자리의 땅도 비운다. 온전히 밑이나 위에 있는 땅은 그대로다.
+    #[test]
+    fn a_bank_that_rises_within_one_step_is_opened() {
+        bored(|run| {
+            let cliff = |_: f64, z: f64| if z < 6.5 { 9. } else { 17. };
+            let cut = |step, ground: &dyn Fn(f64, f64) -> f64| run.cut(true, step, ground);
+            assert!(cut([4., 8.], &cliff));
+            assert!(!cut([0., 4.], &cliff) && !cut([8., 12.], &cliff));
+            assert!(!cut([4., 8.], &|_, _| 9.) && !cut([4., 8.], &|_, _| 17.) && cut([4., 8.], &|_, _| 12.));
+        });
+    }
     #[test]
     fn nothing_grows_on_thin_soil_over_a_bore() {
-        let bore = |roof: Option<[f64; 2]>| [Bore { ends: [[0., 0.], [0., 20.]], half: 8., roof }];
+        let bore = |roof: Option<[f64; 2]>| [Bore { ends: [[0., 0.], [0., 20.]], half: 8., roof, rooms: Arc::new([]) }];
         let tree = |roof, ground: f64, x: f64| rooted(&bore(roof), ground, x, 10., 4.);
         assert!(!tree(Some([14.5; 2]), 14.1, 0.), "지붕이 드러났다");
         assert!(!tree(Some([14.5; 2]), 15.5, 0.), "흙이 얕다");
