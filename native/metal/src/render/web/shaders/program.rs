@@ -678,6 +678,15 @@ mod tests {
         assert!(slot("exposure") && !slot("daylight"));
     }
 
+    /// 틈의 그늘은 끝나는 거리에서 0이 된다. 뚝 끊기면 그 거리를 지나는 것이 모두 한 장 사이에 어두워진다.
+    #[test]
+    fn contact_shade_fades_out_before_its_last_metre() {
+        let text = include_str!("glsl/occlusion.frag");
+        let last = text.split_once("if(a>").and_then(|(_, t)| t.split_once(")return 1.;")).expect("the last metre").0;
+        assert!(text.contains(&format!(",1.,smoothstep(20.,{last},a));")), "{last}");
+        build(&Params::film("occlusion"), &FILM["occlusion"]);
+    }
+
     #[test]
     fn weather_and_wet_ground_translate() {
         let custom = Params {
