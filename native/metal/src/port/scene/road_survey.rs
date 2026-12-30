@@ -178,6 +178,11 @@ pub fn survey(road: &Road) -> Option<Road> {
     if salt == 1884. && forward == 5. && width == 17. && z > 2580. && v > 2580. {
         return Some(Road { width: 7., forward: 2., ..road.clone() });
     }
+    // 4호선 옆에서 서쪽으로 가는 길이 가로지르는 큰길(5488)의 포장 7 m 앞에서 끊겨 있다. 교차로를 찾지 못해 정지선도 신호등도
+    // 없었고, 차가 빨간불에도 줄지어 들었다. 같은 방향으로 큰길의 차도 안까지 늘인다. 늘인 길이는 추정이다.
+    if salt == 2704. && width == 10. && [x, z, u, v] == [205., 7106., 175., 7103.] {
+        return Some(Road { u: 157.2, v: 7101.2, ..road.clone() });
+    }
     // 세평지하차도로 들어가는 길이 덕영대로에서 갈라지는 6 m 토막. 다섯 차로로 적혀 있으나 이어지는 길은 두 차로다. 이 폭이
     // 네거리를 평평하게 눌러 옆 합류에 1 m 턱을 만든다. 두 차로는 이어지는 길에 맞춘 추정이다.
     if salt == 5258. && forward == 5. && width == 17. && x == 2245. && z == 33727. {
@@ -280,6 +285,24 @@ mod tests {
         assert_eq!(near.len(), 1, "{near:?}");
         let turn = survey(near[0]).expect("고친 토막");
         assert!(turn.width == 7. && turn.forward == 2. && [turn.x, turn.z, turn.u, turn.v] == [2245., 33727., 2240., 33730.], "{turn:?}");
+    }
+    /// 4호선 옆의 길은 가로지르는 큰길의 포장 안에서 끝난다.
+    #[test]
+    fn the_road_beside_line_4_reaches_the_avenue() {
+        let map = RoadMap::open();
+        let near: Vec<&Road> = map.range((0, 28)).map(|id| &map[id]).collect();
+        let short: Vec<&&Road> = near.iter().filter(|r| r.salt == 2704. && [r.u, r.v] == [175., 7103.]).collect();
+        assert_eq!(short.len(), 1, "{short:?}");
+        let fixed = survey(short[0]).expect("고친 토막");
+        let paved = |r: &Road| {
+            near.iter().filter(|o| o.salt == 5488.).any(|o| {
+                let (dx, dz) = ((o.u - o.x) / o.length(), (o.v - o.z) / o.length());
+                let (x, z) = (r.u - o.x, r.v - o.z);
+                (0. ..=o.length()).contains(&(x * dx + z * dz)) && (z * dx - x * dz).abs() < o.width / 2.
+            })
+        };
+        assert!(!paved(short[0]) && paved(&fixed), "{fixed:?}");
+        assert!([fixed.x, fixed.z] == [205., 7106.] && fixed.length() < 48.1, "{fixed:?}");
     }
     /// 군포로의 두 토막은 지하차도로 내려가는 길에서 같은 마디로 이어진다.
     #[test]

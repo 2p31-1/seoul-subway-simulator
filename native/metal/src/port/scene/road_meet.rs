@@ -320,8 +320,10 @@ impl Meets {
             let Some(i) = self.next(way, last).filter(mutual) else { continue };
             let o = &self.ways[i as usize];
             for (m, z) in self.zones(i).iter().enumerate() {
+                // 꺾인 이음에서는 한쪽 토막에서만 겹쳐 보인다. 어느 쪽에서 물어도 답이 같게 두 쪽에서 모두 잰다.
                 let [a, b] = [z.low, z.high].map(|s| r.local(o.at(s, 0.))[0]);
-                if a.min(b) < zone.high && a.max(b) > zone.low {
+                let [c, d] = [zone.low, zone.high].map(|s| o.local(r.at(s, 0.))[0]);
+                if a.min(b) < zone.high && a.max(b) > zone.low || c.min(d) < z.high && c.max(d) > z.low {
                     out.push((i, m as u32));
                 }
             }
@@ -629,6 +631,29 @@ pub(crate) mod tests {
         assert_eq!(seen.len(), 4, "{seen:?}");
         assert!(seen.iter().all(|j| j.id == seen[0].id && j.signal), "{seen:?}");
         assert_eq!(seen.iter().map(|j| j.axis).collect::<Vec<_>>(), [0, 0, 1, 1]);
+    }
+    /// 꺾인 이음에서 두 구간이 한쪽 토막에서만 겹쳐 보여도, 어느 토막을 먼저 묻든 한 교차로다.
+    #[test]
+    fn a_bent_joint_answers_the_same_from_both_sides() {
+        let rows = [
+            [-40., 0., 0., 0., 10.35, 2., 2.],
+            [0., 0., 36.25, 16.9, 10.35, 2., 2.],
+            [8.5, -40., 8.5, -4., 7., 1., 1.],
+            [-300., 0., -260., 0., 7., 1., 1.],
+            [12.4, 10.2, -2.8, 42.8, 7., 1., 1.],
+        ];
+        let ask = |order: [u32; 2]| {
+            let mut m = meets(&rows);
+            // 신호는 앞 토막에 붙는 옆길에만 있다.
+            m.ways[2].control = Some(Control::Signal);
+            let mut seen = order.map(|i| (i, m.meeting(i).junctions));
+            seen.sort_by_key(|s| s.0);
+            seen.map(|s| s.1)
+        };
+        let (forward, backward) = (ask([0, 1]), ask([1, 0]));
+        assert!(forward.iter().all(|j| j.len() == 1), "{forward:?}");
+        assert_eq!(forward, backward);
+        assert!(forward[0][0].id == forward[1][0].id && forward[1][0].signal, "{forward:?}");
     }
     #[test]
     fn one_carriageway_answers_for_the_median() {

@@ -25,6 +25,8 @@ pub(super) const LOCKED: [f64; 2] = [1., 3.];
 pub(super) const SLIP: f64 = 6.;
 /// 막은 차가 이만큼 나아가면 이 차에 닿을 때 서로 막은 것으로 본다(m, 어림).
 const NUDGE: f64 = 2.;
+/// 마주 오는 차가 이보다 느리면 그 차를 기다리지 않는다(m/s, 어림). 선 차와 서로 기다리지 않게 한다.
+const ONCOMING: f64 = 1.;
 /// 거울을 접은 만큼. 나란한 차로의 두 버스가 서로를 막지 않는다.
 const MIRROR: f64 = 0.15;
 
@@ -625,13 +627,18 @@ impl Field {
         self.list[self.first[i] as usize + k].at
     }
     /// 길 `i`의 차가 `bend`를 지나는 동안 가로지르는 차가 지금의 빠르기로 와도 부딪치지 않는가. 들어설 길의 차는
-    /// `Path::room`이 본다.
-    pub fn swept(&self, path: &Path, i: usize, d: &Driver, to: usize, bend: &Bend) -> bool {
+    /// `Path::room`이 본다. `facing`이면 마주 달려오는 차만 본다.
+    pub fn swept(&self, path: &Path, i: usize, d: &Driver, to: usize, bend: &Bend, facing: bool) -> bool {
         const STEPS: u32 = 6;
         let me = Body::of(path, i, d);
+        let piece = bend.arc / f64::from(STEPS);
+        // 되돌아 드는 차는 굽이에서 느려져, 폭 6.5 m 길이면 3.4초가 아니라 5초쯤 걸린다.
+        let back = dot(bend.spot(bend.from()).dir, bend.spot(bend.to).dir) < -0.8;
+        let mut time = 0.;
         let spots: [(Spot, f64); STEPS as usize] = std::array::from_fn(|k| {
-            let s = bend.arc * (k + 1) as f64 / f64::from(STEPS);
-            (bend.spot(bend.from() + s), s / bend.speed)
+            let from = bend.from() + piece * k as f64;
+            time += if back { [0.25f64, 0.75].iter().map(|h| piece * 0.5 / bend.pace(from + piece * h)).sum::<f64>() } else { piece / bend.speed };
+            (bend.spot(from + piece), time)
         });
         let (u, v) = Self::cell(me.at);
         (u - 3..=u + 3).flat_map(|a| (v - 3..=v + 3).map(move |b| (a, b))).all(|c| {
@@ -643,6 +650,9 @@ impl Field {
                     continue;
                 }
                 let hit = spots.iter().any(|(spot, time)| {
+                    if facing && (o.v < ONCOMING || dot(spot.dir, o.dir) > -0.7) {
+                        return false;
+                    }
                     let mut there = *o;
                     (there.at.x, there.at.z) = (o.at.x + o.dir[0] * o.v * time, o.at.z + o.dir[1] * o.v * time);
                     Body { at: spot.at, dir: spot.dir, ..me }.covers(&there)
