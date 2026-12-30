@@ -247,7 +247,7 @@
     totalEmissiveRadiance=paneLit;
     if(part>33.5&&part<34.5)diffuseColor.rgb*=.25;
     // 운전실의 벽은 큰 창으로 든 바깥빛을 받아 낮에 밝다.
-    else if(part>32.5)diffuseColor.rgb=vec3(.10);
+    else if(part>32.5)diffuseColor.rgb=vec3(.045);
     if(paneSide>0.){
       // 비스듬히 보면 좌석이 아니라 창틀의 안쪽과 기둥의 옆면이 창을 고르게 채운다. 그 깊이는 창 폭의 10분의 1쯤이다.
       float skim=min(1.,.1/max(abs(dot(normalize(vNormal),normalize(vViewPosition))),.1));

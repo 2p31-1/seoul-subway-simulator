@@ -1359,7 +1359,7 @@ mod tests {
         }
         // 산천과 SRT의 창도 같은 식이다.
         let own = include_str!("glsl/sancheon-body.glsl");
-        for value in ["vec3(.055,.055,.052),vec3(.185,.183,.172),band", "float skim=min(1.,.1/max(abs(dot(normalize(vNormal),normalize(vViewPosition))),.1));", "vec3(.58*paneSide),skim)", "vec3(.016,.011,.005)", "diffuseColor.rgb=vec3(.10);"] {
+        for value in ["vec3(.055,.055,.052),vec3(.185,.183,.172),band", "float skim=min(1.,.1/max(abs(dot(normalize(vNormal),normalize(vViewPosition))),.1));", "vec3(.58*paneSide),skim)", "vec3(.016,.011,.005)", "diffuseColor.rgb=vec3(.045);"] {
             assert!(detailed.contains(value) && own.contains(value), "{value}");
         }
         // 전조등과 후미등의 세기. `express/parts.rs`의 FRONT와 TAIL.

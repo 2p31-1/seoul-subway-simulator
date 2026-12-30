@@ -294,7 +294,7 @@
   if(paneLit.r>0.){
     totalEmissiveRadiance=paneLit;
     // 운전실의 벽은 큰 창으로 든 바깥빛을 받아 낮에 밝다.
-    if(part>92.5)diffuseColor.rgb=vec3(.10);
+    if(part>92.5)diffuseColor.rgb=vec3(.045);
     if(paneSide>0.){
       float skim=min(1.,.1/max(abs(dot(normalize(vNormal),normalize(vViewPosition))),.1));
       totalEmissiveRadiance=mix(paneLit,paneSide*vec3(1.,.99,.94),skim);
