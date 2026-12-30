@@ -50,6 +50,7 @@ pub const FLUSH: f64 = 0.605;
 pub struct SideTracks(Option<Tracks>);
 struct Tracks {
     data: Arc<LandData>,
+    course: Arc<Course>,
     /// 대방, 금정, 옥수와 서빙고로 건널목의 높이를 얹기 전의 노반.
     natural: Arc<dyn Fn(f64, f64) -> f64 + Send + Sync>,
     level: Box<dyn Fn(f64, f64) -> f64 + Send + Sync>,
@@ -61,7 +62,7 @@ impl SideTracks {
     /// 이하다. 다만 갈래의 두 선로는 높이 차를 나누어 맞추므로, 한쪽 땅이 깎이면 다른 쪽이 조금 오를 수 있다. 1호선에서
     /// 어림한 값은 1 cm 아래이고 도로 밑에서는 1 mm를 넘지 않아, `OVER`에 든 틈 0.3 m로 넉넉하다.
     pub fn new(c: &Arc<Course>, data: &Arc<LandData>, ground: Arc<dyn Surface>, envelope: &Arc<Clearance>) -> Self {
-        let running = envelope.clone();
+        let (running, course) = (envelope.clone(), c.clone());
         let (own, yards, envelope, levels) = (c.clone(), data.clone(), envelope.clone(), SidetrackLevels::default());
         let natural = move |x: f64, z: f64| levels.at(&yards.yards, &*ground, &|x, z| envelope.adjacent(x, z), &own, x, z);
         let natural: Arc<dyn Fn(f64, f64) -> f64 + Send + Sync> = Arc::new(natural);
@@ -70,7 +71,7 @@ impl SideTracks {
             let bed = daebang_rail(&c, x, z).map_or_else(|| super::base_crossing::bed(x, z, &*base), |rail| rail - 0.58);
             geumjeong_level(&c, x, z, oksu_rail_level(&c, x, z, bed))
         };
-        Self(Some(Tracks { data: data.clone(), natural, level: Box::new(level), running }))
+        Self(Some(Tracks { data: data.clone(), course, natural, level: Box::new(level), running }))
     }
     /// 바닥 자리(가운데, 폭, 길이, 회전) 밑에 있는 측선 가운데 가장 높은 노반. 없으면 -∞.
     pub fn below(&self, x: f64, z: f64, w: f64, l: f64, turn: f64) -> f64 {
@@ -171,13 +172,14 @@ impl SideTracks {
     fn deck(&self, span: &Span) -> Option<[f64; 2]> {
         /// 이 안쪽의 본선에 걸리는 토막은 그려지지 않는다. 어림이다.
         const FOUL: f64 = 4.6;
-        let Tracks { running, .. } = self.0.as_ref()?;
+        let Tracks { running, course, .. } = self.0.as_ref()?;
         let group = siding_map::bridges(span.group);
         if group.high(span.way) || group.crossing(span.way).is_some() || group.lead() && !group.long(span.way) {
             return None;
         }
         let ground = |[x, z]: [f64; 2]| {
-            let main = || Some(running.adjacent(x, z)).filter(|p| p.distance < group.room([x, z])).map(|p| p.height);
+            let near = || siding_leads::beside_end(course, [x, z], running.adjacent(x, z));
+            let main = || Some(near()).filter(|p| p.distance < group.room([x, z])).map(|p| p.height);
             self.rail(x, z).or_else(main)
         };
         let [first, last] = group.levels(ground)[span.way]?;
@@ -188,7 +190,8 @@ impl SideTracks {
         let [x, z, u, v] = span.row;
         let own = if group.lead() { siding_leads::SAME } else { FOUL };
         let drawn = !running.on_track((x + u) / 2., (z + v) / 2., own);
-        drawn.then(|| group.rails(span, [first, last], |x, z| running.adjacent(x, z)).map(|rail| rail - RAIL_TOP))
+        let near = |x: f64, z: f64| siding_leads::beside_line_one(course, x, z, running.adjacent(x, z));
+        drawn.then(|| group.rails(span, [first, last], near).map(|rail| rail - RAIL_TOP))
     }
     /// 이 자리를 지나는 측선의 레일.
     fn rail(&self, x: f64, z: f64) -> Option<f64> {

@@ -2486,7 +2486,8 @@ impl SeoulLand {
             if high {
                 return Some(asan_viaduct::RAIL);
             }
-            let main = || Some(self.envelope.adjacent(x, z)).filter(|p| p.distance < group.room([x, z])).map(|p| p.height);
+            let near = || siding_leads::beside_end(&self.course, [x, z], self.envelope.adjacent(x, z));
+            let main = || Some(near()).filter(|p| p.distance < group.room([x, z])).map(|p| p.height);
             self.siding_level(x, z).or_else(main)
         };
         let seen = self.course.memo.peek(BridgeLevels::default);
@@ -2510,7 +2511,7 @@ impl SeoulLand {
         let [x, z, u, v] = row;
         let rails = match over {
             Some((stretch, crest)) => span.part.map(|t| siding_leads::climb(t * long, long, stretch, [first, last], crest)),
-            None => group.rails(span, [first, last], |x, z| self.envelope.adjacent(x, z)),
+            None => group.rails(span, [first, last], |x, z| siding_leads::beside_line_one(&self.course, x, z, self.envelope.adjacent(x, z))),
         };
         let [y, h] = rails.map(|rail| rail - 0.593);
         let near = self.envelope.adjacent((x + u) / 2., (z + v) / 2.);

@@ -9,6 +9,7 @@ use super::land::{Surface, Yards};
 use super::other_lines::partners;
 use super::pits::platforms;
 use super::siding_forks::{Place, fork_at};
+use super::siding_leads::{beside_line_one, by_line_one};
 use super::split_side::split_aprons;
 use super::way::{gap_at, side_roads};
 use super::wide_yards::four_aprons;
@@ -220,8 +221,9 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
             let level = ground.ground(x, z);
             let mut y = level;
             let main = gyeongbu_rail(c, x, z);
-            if follow && (main.is_none() || c.line.code != "K4") {
-                let Adjacent { height, distance } = adjacent(x, z);
+            // 1호선의 본선이 없는 장면에서도 가능과 의정부 사이의 측선은 그 높이에 있다.
+            if (follow || by_line_one(c, x, z)) && (main.is_none() || c.line.code != "K4") {
+                let Adjacent { height, distance } = beside_line_one(c, x, z, adjacent(x, z));
                 let height = low_mains(c, x, z).map_or(height, |rail| js::min(height, rail));
                 // A deep road cutting below the railway must not make one endpoint
                 // fall to the street. Conversely, never pull a surface yard underground.

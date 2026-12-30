@@ -575,6 +575,46 @@ fn sidings_and_their_bridges_stay_above_the_bores() {
     assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
 
+/// 호국로는 가능과 의정부 사이에서 교외선 고가의 밑을 지나 평화로와 땅의 높이에서 만난다. 1호선의 본선이 없는 장면에서는 고가가 땅에
+/// 놓여, 그 밑으로 내려간 길이 34 m 앞의 네거리까지 올라오지 못하고 땅보다 2.4 m와 3.2 m 낮은 데서 옹벽이 끊겼다(셈).
+#[test]
+fn hoguk_ro_comes_back_up_to_the_crossing() {
+    /// 네거리의 두 마디와, 길을 내기 전의 땅(64 m 표고를 이은 값).
+    const CROSSING: [([f64; 2], f64); 2] = [([6058., -19704.], 47.70), ([6055., -19715.], 47.68)];
+    /// 도로가 그 땅보다 낮아도 되는 높이.
+    const SINK: f64 = 0.5;
+    /// 고가가 호국로를 건너는 줄과, 거기서 1호선의 레일 높이.
+    const OVER: ([f64; 2], f64) = ([5951., -19707.], 52.9);
+    let mut failed = vec![];
+    for key in lines(&["K1D", "Kj", "KjD"]) {
+        let (_, land) = land(&key, 1.);
+        let cell = |v: f64| (v / 250.).floor() as i32;
+        for ([x, z], ground) in CROSSING {
+            let cells = (cell(x) - 1..=cell(x) + 1).flat_map(|i| (cell(z) - 1..=cell(z) + 1).map(move |j| (i, j)));
+            let mut met = vec![];
+            for id in cells.flat_map(|c| land.roads.corrected(c).collect::<Vec<_>>()) {
+                let r = &land.roads[id];
+                let Some(g) = land.grade.known(id).filter(|_| !r.bridge) else { continue };
+                met.extend([([r.x, r.z], g.a), ([r.u, r.v], g.b)].into_iter().filter(|([a, b], _)| (a - x).hypot(b - z) < 0.5).map(|p| p.1));
+            }
+            let least = met.iter().copied().fold(f64::INFINITY, f64::min);
+            println!("{key} ({x}, {z}): 도로 {least:.2} m, 땅 {ground:.2} m, 만나는 토막 {}", met.len());
+            if met.is_empty() || least < ground - SINK {
+                failed.push(format!("{key} ({x}, {z}): 도로 {least:.2} m, 만나는 토막 {}", met.len()));
+            }
+        }
+        let ([x, z], rail) = OVER;
+        let cells = (cell(x) - 1..=cell(x) + 1).flat_map(|i| (cell(z) - 1..=cell(z) + 1).map(move |j| (i, j)));
+        let decks = cells.flat_map(|c| land.siding_bridges(c)).filter(|t| (t.z - z) * (t.v - z) < 0. && (t.x - x).abs() < 15.);
+        let levels: Vec<f64> = decks.map(|t| t.y + (t.h - t.y) * (z - t.z) / (t.v - t.z) + 0.593).collect();
+        println!("{key}: 고가의 레일 {levels:.2?}");
+        if levels.is_empty() || levels.iter().any(|y| (y - rail).abs() > 0.6) {
+            failed.push(format!("{key}: 고가의 레일 {levels:.2?}, 1호선 {rail} m"));
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
 /// `c`와, 그 토막을 대신 짓는 기준 선형과 줄기의 땅에서 굴을 지운다. 나머지는 그대로다.
 fn forget_bores(c: &Course) {
     use seoul_port::scene::verge::{VergeLand, set_verge_land, verge_land};
