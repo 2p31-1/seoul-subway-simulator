@@ -5,7 +5,7 @@ use super::geometry::{Batch, Sweep, P};
 use super::guro_yard::guro_layout;
 use super::han::han_layout;
 use super::mapped_roads::in_trough;
-use super::rail_ground::bank_foot;
+use super::rail_ground::{WallFoot, bank_foot};
 use super::siding_map::{side_way, span_of, spans};
 use super::suwon_mains;
 use super::sidetrack_support::wire_fed;
@@ -1078,9 +1078,14 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
             let centre = |d: f64| (outer(d) + inner(d)) / 2.;
             let half = |d: f64| js::max(0.02, (outer(d) - inner(d)).abs() / 2.);
             let foot = bank_foot(b, &centre, Some(&half), 3.32);
-            let level = |d: f64, x: f64, y: f64| if y == -3.32 { foot(d, x, y) } else { y + drop(d, x) };
+            let bores = WallFoot::new(b, a, z);
+            let sides = |d: f64| [-1., 1.].map(|x| [d, centre(d) + x * half(d)]);
             let (stone, tone) = shoulder_stone(&b.kit, 0x8b8069);
-            for ([from, to], deck) in beds(&join.decks, from, to) {
+            let runs = beds(&join.decks, from, to).into_iter();
+            for ([from, to], deck) in runs.flat_map(|([u, v], deck)| bores.parts(u, v, &sides).into_iter().map(move |(u, v)| ([u, v], deck))) {
+                // 굴 위에서는 옆면이 지붕에서 멈춘다.
+                let foot = bores.raised((from, to), &sides, [-0.53, 3.32], &foot);
+                let level = |d: f64, x: f64, y: f64| if y == -3.32 { foot(d, x, y) } else { y + drop(d, x) };
                 // 다리 위에서는 밑의 길을 막지 않게 바닥판만 놓는다. 두께는 추정이다.
                 let low = if deck { -1.1 } else { -3.32 };
                 b.sweep_with(

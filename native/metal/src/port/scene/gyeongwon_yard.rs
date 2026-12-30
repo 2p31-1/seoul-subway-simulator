@@ -9,7 +9,7 @@ use crate::scene::geometry::*;
 use crate::scene::ground_walls;
 use crate::scene::land::{TerrainNodes, TunnelNode};
 use crate::scene::other_lines::{apart, partners, rise_of};
-use crate::scene::rail_ground::bank_foot;
+use crate::scene::rail_ground::{WallFoot, bank_foot};
 use crate::scene::turnout::{Axis, junction, rail_centre};
 use crate::scene::verge::grass_clump;
 use crate::scene::way::{gap_at, outer_axis, siding_at};
@@ -777,6 +777,16 @@ fn siding(b: &Batch, yard: &Yard, path: &Branch, a: f64, z: f64) {
     }
 }
 
+/// 노반의 가장자리 `edge`에서 흘러내리는 자갈의 비탈. 굴 위에서는 지붕에서 멈춘다.
+fn toe(b: &Batch, bores: &WallFoot, [a, z]: [f64; 2], edge: Axis, side: f64, (stone, tone): (Mat, u32)) {
+    let line = [P(0., -0.49), P(side * 0.71, -0.54), P(side * 3.76, -3.32)];
+    let slope = |d: f64| [0.71, 2.24, 3.76].map(|out| [d, edge(d) + side * out]);
+    let foot = bank_foot(b, edge, None, 3.32);
+    for (u, v) in bores.parts(a, z, &slope) {
+        let foot = bores.raised((u, v), &slope, [-0.54, 3.32], &foot);
+        b.sweep_with(stone, u, v, &line, tone, 1.8, 1.55, Sweep { shift: Some(edge), height: Some(&foot), ..Sweep::default() });
+    }
+}
 /// The bed beside the Jungang roads on the shared map. While the Bundang mains climb out of their
 /// cutting it ends at the wall above them, and they and their spurs lie on a bed at their own level.
 fn yard_bed(b: &Batch, yard: &Yard, a: f64, z: f64, side: f64, axis: Axis) {
@@ -785,29 +795,34 @@ fn yard_bed(b: &Batch, yard: &Yard, a: f64, z: f64, side: f64, axis: Axis) {
     let near = |d: f64| axis(d);
     let wall = |d: f64| near(d) + bed_wall(side * (axis_of(c, yard, 0, d) - near(d))) * side;
     let last = |d: f64| near(d) + side * (gyeongwon_extra(c, d).iter().map(|x| side * (x - near(d))).fold(0., js::max) + 2.68);
+    // 행당지하보차도가 이 노반의 밑을 지난다. 굴 위에서는 옆면이 지붕에서 멈춘다.
+    let bores = WallFoot::new(b, a, z);
     let bed = |from: Axis, to: Axis, slope: bool| {
         let centre = |d: f64| (from(d) + to(d)) / 2.;
         let width = |d: f64| js::max(0.01, (to(d) - from(d)).abs() / 2.);
         let foot = bank_foot(b, &centre, Some(&width), 3.32);
         let top = [P(-1., -3.32), P(-1., -0.489), P(1., -0.489), P(1., -3.32)];
-        let form = Sweep { shift: Some(&centre), stretch: Some(&width), height: Some(&foot), ..Sweep::default() };
-        if slope {
-            b.sweep_with(ballast(&b.kit), a, z, &top, 0xaba08f, 1.54, 1.6, form);
-        } else {
-            // 내려가는 수인분당선을 내려다보는 옆면은 콘크리트 옹벽이다. 갓돌의 크기는 추정이다.
-            b.sweep_with(ballast(&b.kit), a, z, &top[1..3], 0xaba08f, 1.54, 1.6, form);
-            for face in [&top[..2], &top[2..]] {
-                let form = Sweep { shift: Some(&centre), stretch: Some(&width), height: Some(&foot), ..Sweep::default() };
-                b.sweep_with(Mat::CEMENT, a, z, face, 0xb7b4aa, 2.42, 2.5, form);
+        let sides = |d: f64| [-1., 1.].map(|x| [d, centre(d) + x * width(d)]);
+        for (u, v) in bores.parts(a, z, &sides) {
+            let foot = bores.raised((u, v), &sides, [-0.489, 3.32], &foot);
+            let form = Sweep { shift: Some(&centre), stretch: Some(&width), height: Some(&foot), ..Sweep::default() };
+            if slope {
+                b.sweep_with(ballast(&b.kit), u, v, &top, 0xaba08f, 1.54, 1.6, form);
+                continue;
             }
+            // 내려가는 수인분당선을 내려다보는 옆면은 콘크리트 옹벽이다. 갓돌의 크기는 추정이다.
+            b.sweep_with(ballast(&b.kit), u, v, &top[1..3], 0xaba08f, 1.54, 1.6, form);
+            for face in [&top[..2], &top[2..]] {
+                b.sweep_with(Mat::CEMENT, u, v, face, 0xb7b4aa, 2.42, 2.5, form);
+            }
+        }
+        if !slope {
             let coping = [P(-0.3, -0.5), P(-0.3, -0.33), P(0.06, -0.33), P(0.06, -0.55)].map(|[x, y, l]| [x * side, y, l]);
             let coping: Vec<_> = if side < 0. { coping.into_iter().rev().collect() } else { coping.to_vec() };
             b.sweep_with(Mat::CEMENT, a, z, &coping, 0xc4c1b6, 2.42, 2.5, Sweep { shift: Some(to), ..Sweep::default() });
         }
         if slope {
-            let line = [P(0., -0.49), P(side * 0.71, -0.54), P(side * 3.76, -3.32)];
-            let form = Sweep { shift: Some(to), height: Some(&bank_foot(b, to, None, 3.32)), ..Sweep::default() };
-            b.sweep_with(ballast(&b.kit), a, z, &line, 0xaba08f, 1.8, 1.55, form);
+            toe(b, &bores, [a, z], to, side, (ballast(&b.kit), 0xaba08f));
         }
     };
     if !low {
@@ -875,30 +890,26 @@ pub fn gyeongwon_yard_shoulder(b: &Batch, a: f64, z: f64, side: f64, axis: Axis)
     // The bed at Wangsimni is the ballast of the roads beside it.
     let bed = !section.seob && shared(c);
     let key = if bed { ballast(&b.kit) } else { Mat::STONE };
-    b.sweep_with(
-        key,
-        a,
-        z,
-        &[P(-1., -3.32), P(-1., -0.489), P(1., -0.489), P(1., -3.32)],
-        if bed { 0xaba08f } else { 0x8b8069 },
-        1.54,
-        1.6,
-        Sweep { shift: Some(&centre), stretch: Some(&width), height: Some(&bank_foot(b, &centre, Some(&width), 3.32)), ..Sweep::default() },
-    );
+    let (bores, foot) = (WallFoot::new(b, a, z), bank_foot(b, &centre, Some(&width), 3.32));
+    let sides = |d: f64| [-1., 1.].map(|x| [d, centre(d) + x * width(d)]);
+    for (u, v) in bores.parts(a, z, &sides) {
+        let foot = bores.raised((u, v), &sides, [-0.489, 3.32], &foot);
+        b.sweep_with(
+            key,
+            u,
+            v,
+            &[P(-1., -3.32), P(-1., -0.489), P(1., -0.489), P(1., -3.32)],
+            if bed { 0xaba08f } else { 0x8b8069 },
+            1.54,
+            1.6,
+            Sweep { shift: Some(&centre), stretch: Some(&width), height: Some(&foot), ..Sweep::default() },
+        );
+    }
     // Beside the cutting the shoulder ends at its wall.
     if !section.seob && side == c.dir && section.along(c, mid) < -298. {
         return true;
     }
-    b.sweep_with(
-        key,
-        a,
-        z,
-        &[P(0., -0.49), P(side * 0.71, -0.54), P(side * 3.76, -3.32)],
-        if bed { 0xaba08f } else { 0x887862 },
-        1.8,
-        1.55,
-        Sweep { shift: Some(&limit), height: Some(&bank_foot(b, &limit, None, 3.32)), ..Sweep::default() },
-    );
+    toe(b, &bores, [a, z], &limit, side, (key, if bed { 0xaba08f } else { 0x887862 }));
     true
 }
 

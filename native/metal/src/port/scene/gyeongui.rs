@@ -5,7 +5,7 @@ use crate::geom::Color;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
-use crate::scene::rail_ground::bank_foot;
+use crate::scene::rail_ground::{WallFoot, bank_foot};
 use crate::scene::road_rail::level_openings;
 use crate::scene::turnout::Axis;
 
@@ -393,16 +393,22 @@ pub fn gyeongui_bank(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, margin: &
     let profile = [P3(1.72, -0.31, 0.61), P(2.68, -0.42), P3(3.9, -0.51, 0.87), P3(span, -0.75, 0.68), P3(span + 5., -13., 0.36)]
         .map(|[x, y, k]| [x * side, y, k]);
     let profile = if margin.kind == "parallel" { &profile[..4] } else { &profile[..] };
-    b.sweep_with(
-        Mat::STONE,
-        a,
-        z,
-        profile,
-        if cut { 0x988c7d } else { 0x867969 },
-        2.1,
-        2.5,
-        Sweep { shift: Some(axis), height: Some(&bank_foot(b, axis, None, 13.)), ..Sweep::default() },
-    );
+    // 파주와 월롱 사이에서는 도감로의 두 굴이 이 둑의 밑을 지난다. 굴 위에서는 둑의 끝이 지붕에서 멈춘다.
+    let (bores, foot) = (WallFoot::new(b, a, z), bank_foot(b, axis, None, 13.));
+    let toe = |d: f64| [0., 2.5, 5.].map(|out| [d, axis(d) + side * (span + out)]);
+    for (u, v) in bores.parts(a, z, &toe) {
+        let foot = bores.raised((u, v), &toe, [-0.75, 13.], &foot);
+        b.sweep_with(
+            Mat::STONE,
+            u,
+            v,
+            profile,
+            if cut { 0x988c7d } else { 0x867969 },
+            2.1,
+            2.5,
+            Sweep { shift: Some(axis), height: Some(&foot), ..Sweep::default() },
+        );
+    }
     if margin.kind == "parallel" {
         let stretch = |d: f64| js::max(3., outer_rail(&b.course, d, side) + 5. - axis(d).abs() - span);
         let shoulder = |d: f64| axis(d) + side * span;

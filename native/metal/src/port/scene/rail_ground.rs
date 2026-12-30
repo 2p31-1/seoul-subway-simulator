@@ -773,6 +773,27 @@ impl<'a> WallFoot<'a> {
         }
         out
     }
+    /// `parts`가 나눈 한 토막의 높이. 굴에 걸친 면은 레일 밑 `depth`까지 내려가던 밑을 지붕까지만 내리고, 나머지는 `foot`을 따른다.
+    /// `at`은 `parts`에 준 것이다. 자리가 둘이면 왼쪽과 오른쪽의 곧은 면이고, 셋이면 한 비탈의 위와 가운데와 밑이라 하나만 걸쳐도 올린다.
+    /// 밑은 그 면의 윗변 `top`을 넘지 않는다.
+    pub fn raised<'s, const N: usize>(
+        &'s self,
+        (from, to): (f64, f64),
+        at: &'s dyn Fn(f64) -> [[f64; 2]; N],
+        [top, depth]: [f64; 2],
+        foot: &'s dyn Fn(f64, f64, f64) -> f64,
+    ) -> impl Fn(f64, f64, f64) -> f64 + 's {
+        let over = at((from + to) / 2.).map(|[d, x]| self.over(d, x));
+        move |d, x, y| {
+            let face = if N == 2 { usize::from(x > 0.) } else { N - 1 };
+            let met = if N == 2 { over[face] } else { over.contains(&true) };
+            if y != -depth || !met {
+                return foot(d, x, y);
+            }
+            let [d, x] = at(d)[face];
+            js::min(top, self.level(d, x))
+        }
+    }
 }
 /// The profile of one side: mirrored and reversed for side -1.
 pub fn sided(side: f64, profile: &[ProfilePoint]) -> Vec<ProfilePoint> {

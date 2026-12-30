@@ -277,14 +277,28 @@ fn roads_in_the_bores_fit_the_lowest_track_above() {
 
 /// 달리는 선로를 받친 벽이 그 밑의 굴을 가로막지 않고, 굴의 지붕까지는 내려온다. 구로 남쪽의 비탈은 레일 밑 30 m까지 이어진
 /// 콘크리트로 가마산로의 굴을 막았고, 병점 남쪽에서 올라오는 상행의 옹벽은 뿌리가 구목포지하차도의 천장을 뚫었다.
+/// 구내의 넓은 노반과 측선을 잇는 노반의 옆면도 굴 안으로 내려오지 않는다. 도감로와 행당지하보차도에서는 자갈의 둑이 굴을 막았다.
 #[test]
 fn walls_of_the_line_stand_on_the_roofs_of_the_bores() {
+    use seoul_port::scene::ballast::{ballast, shoulder_stone};
     use seoul_port::scene::rail_ground::project;
+    use seoul_port::scene::underpass::headroom;
     use seoul_port::scene::way::{gap_at, track_section};
-    /// 노선, 굴의 줄기, 상행의 벽인가.
-    const UNDER: [(&str, f64, bool); 4] = [("K1S", 900004., false), ("K1D", 900004., false), ("K1G", 900004., false), ("K1D", 900046., true)];
     /// 선로의 가운데에서 벽의 바깥 면(3.05 m)까지보다 조금 넓다.
     const REACH: f64 = 3.6;
+    /// 노선, 굴의 줄기, 상행에서 재는가, 선로의 가운데에서 살필 거리. `REACH`보다 넓으면 벽이 아니라 노반의 옆면을 본다.
+    const UNDER: [(&str, f64, bool, f64); 9] = [
+        ("K1S", 900004., false, REACH),
+        ("K1D", 900004., false, REACH),
+        ("K1G", 900004., false, REACH),
+        ("K1D", 900046., true, REACH),
+        ("K1S", 900075., false, 13.),
+        ("K1S", 900243., false, 13.),
+        // 경의선 노반의 끝은 14.6~19.6 m, 왕십리의 옹벽은 8.5 m까지다. 그 바깥의 수인분당선은 제 높이로 달린다.
+        ("Kc", 900198., false, 21.),
+        ("Kc", 900199., false, 21.),
+        ("Kc", 900050., false, 9.),
+    ];
     /// 도로면에서 재는 높이. 버스의 지붕은 3.4 m다. 그 위는 천장(4.42 m)까지 선로의 바닥판이 조금 내려오는 데가 있어 보지 않는다.
     const HEIGHTS: [f64; 3] = [0.5, 2., 3.4];
     /// 선분이 세모를 지나는가. 벽은 곧게 서 있어 위에서 내려다보는 `height`로는 잡히지 않는다.
@@ -305,7 +319,7 @@ fn walls_of_the_line_stand_on_the_roofs_of_the_bores() {
     let kit = Surfaces::open();
     load_seoul_trees(&kit);
     let mut failed = vec![];
-    for key in lines(&["K1S", "K1D", "K1G"]) {
+    for key in lines(&["K1S", "K1D", "K1G", "Kc"]) {
         let cases: Vec<_> = UNDER.iter().filter(|u| u.0 == key).collect();
         if cases.is_empty() {
             continue;
@@ -313,7 +327,8 @@ fn walls_of_the_line_stand_on_the_roofs_of_the_bores() {
         let (c, land) = land(&key, 1.);
         let grade = &land.grade;
         let bores = seoul_port::scene::underpass::bores(grade, &|x, z| Surface::ground(&land.surface, x, z));
-        for (_, salt, up) in cases {
+        for (_, salt, up, reach) in cases {
+            let wide = *reach > REACH;
             // 선로를 따라 잰 거리와, 벽이 받친 선로의 가운데에서 옆으로 벗어난 거리.
             let aside = |x: f64, z: f64| {
                 let d = project(&c, x, z)?;
@@ -326,7 +341,7 @@ fn walls_of_the_line_stand_on_the_roofs_of_the_bores() {
             ids.dedup();
             // 굴의 바닥을 차로의 가운데와 두 가장자리에서 1 m쯤씩 나눈 선분: 몇째 줄인가, 두 끝.
             let mut runs = vec![];
-            for id in ids {
+            for &id in &ids {
                 let (r, Some(g)) = (&land.roads[id], grade.known(id)) else { continue };
                 let l = r.length();
                 let (dx, dz, n) = ((r.u - r.x) / l, (r.v - r.z) / l, l.ceil().max(1.));
@@ -339,17 +354,23 @@ fn walls_of_the_line_stand_on_the_roofs_of_the_bores() {
             let below: Vec<_> = runs.iter().filter_map(|(line, run)| {
                 let [x, z] = middle(run);
                 let (d, side) = aside(x, z)?;
-                (side.abs() < REACH).then_some((*line, *run, d))
+                // 넓은 노반은 지붕이 있는 데서만 본다. 어귀의 밖에는 옹벽과 비탈이 있다.
+                let roofed = || bores.iter().any(|b| matches!(b.near(x, z), (gap, Some(_)) if gap < 0.));
+                (side.abs() < *reach && (!wide || roofed())).then_some((*line, *run, d))
             }).collect();
             assert!(!below.is_empty(), "{key} {salt}: 굴이 선로를 건너지 않음");
             let d = below.iter().map(|b| b.2).sum::<f64>() / below.len() as f64;
             let model = track_section(&c, &kit, d - 30., d + 30.).model;
-            let walls: Vec<[[f64; 3]; 3]> = Built::of(&model, |m| m == Mat::CEMENT || m == Mat::BASE).0.into_iter().map(|t| t.map(|p| p.map(f64::from))).collect();
+            let stones = [Mat::STONE, ballast(&kit), shoulder_stone(&kit, 0).0];
+            let solid = |m: Mat| m == Mat::CEMENT || m == Mat::BASE || wide && stones.contains(&m);
+            let walls: Vec<[[f64; 3]; 3]> = Built::of(&model, solid).0.into_iter().map(|t| t.map(|p| p.map(f64::from))).collect();
             let raised = |p: [f64; 3], y: f64| [p[0], p[1] + y, p[2]];
             let mut met = [0; 3];
+            // 행당지하보차도는 천장이 2.35 m로 낮다.
+            let low = headroom(&land.roads[ids[0]]);
             for (line, [p, q], d) in &below {
                 let [x, z] = middle(&[*p, *q]);
-                for h in HEIGHTS {
+                for h in HEIGHTS.into_iter().filter(|h| *h < low) {
                     if walls.iter().any(|t| hits(t, raised(*p, h), raised(*q, h))) {
                         failed.push(format!("{key} {salt} {d:.0} m ({x:.1}, {z:.1}): 도로에서 {h} m 높이가 막힘"));
                     }
@@ -362,7 +383,7 @@ fn walls_of_the_line_stand_on_the_roofs_of_the_bores() {
                 }
             }
             println!("{key} {salt}: 벽 밑의 선분 {}, 지붕 바로 위에서 만난 벽 {met:?}", below.len());
-            if met.iter().any(|n| *n < 2) {
+            if !wide && met.iter().any(|n| *n < 2) {
                 failed.push(format!("{key} {salt}: 지붕 바로 위에서 만난 벽 {met:?}, 두 면이어야 함"));
             }
         }
