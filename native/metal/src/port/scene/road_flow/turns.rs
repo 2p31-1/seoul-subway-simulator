@@ -30,8 +30,8 @@ pub(super) struct Spot {
 /// 다른 길로 옮겨 가는 굽은 길. 새 길의 `to - arc`에서 들어서 `to`에서 차로에 오른다. 그동안의 거리는 굽은 길의 길이다.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Bend {
-    p: [[f64; 2]; 4],
-    y: [f64; 2],
+    pub p: [[f64; 2]; 4],
+    pub y: [f64; 2],
     pub to: f64,
     pub arc: f64,
     pub speed: f64,
