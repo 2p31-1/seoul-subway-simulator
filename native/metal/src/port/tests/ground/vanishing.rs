@@ -51,6 +51,8 @@ const HELP: [usize; 3] = [200, 230, 830];
 struct Look {
     from: f64,
     run: f64,
+    /// 이만큼의 장을 달린 뒤에 선다.
+    drive: usize,
     /// 열차가 카메라의 자리를 지나 건널목이 닫혔다 열린다.
     train: bool,
     /// 달리는 차가 있던 자리에 구급차가 선다.
@@ -101,7 +103,7 @@ fn count(key: &str, looks: impl Fn(&Course, &[f64]) -> Vec<Look>) -> Count {
         grove.streets = Some(streets.check());
         RoadTile::new(&source, &grove, cell, &streets).traffic
     };
-    for Look { from, run, train, help } in looks(&c, &open) {
+    for Look { from, run, drive, train, help } in looks(&c, &open) {
         out.looks += 1;
         // 구급차의 자리와 방향.
         let mut place: Option<(Vector3, f64)> = None;
@@ -115,9 +117,9 @@ fn count(key: &str, looks: impl Fn(&Course, &[f64]) -> Vec<Look>) -> Count {
         let mut driven: HashSet<u64> = HashSet::new();
         let mut middles: Vec<([f64; 2], u64)> = vec![];
         // 구급차가 떠난 뒤에 오래 선 차도 셀 만큼 본다.
-        let frames = if help { HELP[2] + STUCK + 50 } else { FRAMES };
+        let frames = if help { HELP[2] + STUCK + 50 } else { if drive < FRAMES { drive + STUCK + 50 } else { FRAMES } };
         for step in 0..frames {
-            let (time, d) = (500. + step as f64 * FRAME, from + step as f64 * FRAME * run);
+            let (time, d) = (500. + step as f64 * FRAME, from + step.min(drive) as f64 * FRAME * run);
             if d > c.length {
                 break;
             }
@@ -240,8 +242,27 @@ fn cars_in_sight_neither_vanish_nor_jump() {
     super::road_features();
     let spots = std::env::var("SPOTS").map_or(2, |n| n.parse().unwrap());
     let keys = lines(&["K1", "K2", "K4", "Kc", "KcN", "Kg"]);
-    let looks = |_: &Course, open: &[f64]| -> Vec<Look> { (0..spots).map(|n| Look { from: open[(open.len() * (2 * n + 1)) / (2 * spots)], run: RUN, train: false, help: false }).collect() };
+    let looks = |_: &Course, open: &[f64]| -> Vec<Look> { (0..spots).map(|n| Look { from: open[(open.len() * (2 * n + 1)) / (2 * spots)], run: RUN, drive: FRAMES, train: false, help: false }).collect() };
     let found: Vec<(String, Count)> = keys.into_par_iter().filter(|k| k != "K9X").map(|key| (key.clone(), count(&key, looks))).collect();
+    judge(&found, true);
+}
+/// 달려온 뒤에 서서 본다. 합칠 자리를 지나친 차가 끝이 보이는 순간에 서서, 보이는 동안 풀리지 않고 옆 차로까지 막던 자리들이다(셈).
+#[test]
+fn cars_that_missed_their_merge_do_not_stand_in_sight() {
+    super::road_features();
+    const PLACES: [(&str, [f64; 2]); 4] = [("K1", [-11600., 7700.]), ("K1", [-1900., 4500.]), ("K4", [800., 7600.]), ("Kc", [-17000., -10500.])];
+    let looks = |c: &Course, open: &[f64]| -> Vec<Look> {
+        let near = |[x, z]: [f64; 2]| {
+            let far = |d: &f64| (c.frame(*d).x - x).hypot(c.frame(*d).z - z);
+            open.iter().copied().min_by(|a, b| far(a).total_cmp(&far(b))).filter(|d| far(d) < 1500.)
+        };
+        let places = PLACES.iter().filter(|p| p.0 == c.line.code);
+        places.filter_map(|p| near(p.1)).map(|from| Look { from, run: RUN, drive: 450, train: false, help: false }).collect()
+    };
+    let found: Vec<(String, Count)> = lines(&["K1", "K4", "Kc"]).into_par_iter().filter(|key| PLACES.iter().any(|p| p.0 == key)).map(|key| (key.clone(), count(&key, looks))).collect();
+    let looked = found.iter().map(|(_, c)| c.looks).sum::<usize>();
+    let asked = PLACES.iter().filter(|p| found.iter().any(|(key, _)| key == p.0)).count();
+    assert_eq!(looked, asked, "가까운 선로를 찾지 못한 자리가 있다");
     judge(&found, true);
 }
 /// 선로 위에서 차로 수가 바뀌는 문산을 비롯해, 노선이 지나는 건널목마다 열차가 지나가는 동안을 본다.
@@ -254,7 +275,7 @@ fn cars_neither_vanish_nor_stand_on_level_crossings() {
         let mut at: Vec<f64> = level_openings(c).into_iter().map(|[d, _]| d).chain(barriers).filter(|d| !c.tunnel(*d)).collect();
         at.sort_by(f64::total_cmp);
         at.dedup_by(|b, a| *b - *a < 60.);
-        at.into_iter().map(|from| Look { from, run: 0., train: true, help: false }).collect()
+        at.into_iter().map(|from| Look { from, run: 0., drive: FRAMES, train: true, help: false }).collect()
     };
     let found: Vec<(String, Count)> = ["Kc", "KcN"].into_par_iter().map(|key| (key.to_string(), count(key, looks))).collect();
     assert!(found.iter().map(|(_, c)| c.looks).sum::<usize>() >= 5, "본 건널목이 적다");
@@ -264,7 +285,7 @@ fn cars_neither_vanish_nor_stand_on_level_crossings() {
 #[test]
 fn cars_stop_before_an_ambulance() {
     super::road_features();
-    let looks = |_: &Course, open: &[f64]| -> Vec<Look> { (0..2).map(|n| Look { from: open[open.len() * (2 * n + 1) / 4], run: 0., train: false, help: true }).collect() };
+    let looks = |_: &Course, open: &[f64]| -> Vec<Look> { (0..2).map(|n| Look { from: open[open.len() * (2 * n + 1) / 4], run: 0., drive: FRAMES, train: false, help: true }).collect() };
     let found: Vec<(String, Count)> = lines(&["K1", "K2"]).into_par_iter().map(|key| (key.clone(), count(&key, looks))).collect();
     assert!(found.iter().any(|(_, c)| c.stood > 0), "구급차가 선 길이 없다");
     judge(&found, true);
