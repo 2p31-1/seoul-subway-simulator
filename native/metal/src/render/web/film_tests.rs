@@ -133,6 +133,31 @@ fn every_last_pass_tells_the_time_of_the_frame() {
             view_formats: &[],
         })
         .create_view(&Default::default());
+    // 아무것도 그리지 않은 패스에는 끝 눈금이 남지 않는다. 앱의 마지막 패스처럼 화면을 채운다.
+    let module = gpu.device.create_shader_module(g::ShaderModuleDescriptor {
+        label: None,
+        source: g::ShaderSource::Wgsl(
+            "@vertex fn v(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{return vec4f(f32(i&1u)*4.-1.,f32(i>>1u)*4.-1.,0.,1.);}
+             @fragment fn f()->@location(0) vec4f{return vec4f(.5);}"
+                .into(),
+        ),
+    });
+    let fill = gpu.device.create_render_pipeline(&g::RenderPipelineDescriptor {
+        label: None,
+        layout: None,
+        vertex: g::VertexState { module: &module, entry_point: None, compilation_options: Default::default(), buffers: &[] },
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        fragment: Some(g::FragmentState {
+            module: &module,
+            entry_point: None,
+            compilation_options: Default::default(),
+            targets: &[Some(g::TextureFormat::Rgba16Float.into())],
+        }),
+        multiview_mask: None,
+        cache: None,
+    });
     for last in ["composite", "composite-wide", "composite-wide-grown"] {
         gpu.clock = crate::profile::Clock::new(&gpu.device, &gpu.queue);
         let mut took = None;
@@ -143,7 +168,7 @@ fn every_last_pass_tells_the_time_of_the_frame() {
             for name in ["main", last] {
                 let stamp = gpu.clock.stamp(name);
                 assert!(stamp.is_some(), "{last}: {name}");
-                encoder.begin_render_pass(&g::RenderPassDescriptor {
+                let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
                     label: None,
                     color_attachments: &[Some(g::RenderPassColorAttachment {
                         view: &view,
@@ -154,6 +179,8 @@ fn every_last_pass_tells_the_time_of_the_frame() {
                     timestamp_writes: stamp.as_ref().map(|s| s.writes()),
                     ..Default::default()
                 });
+                pass.set_pipeline(&fill);
+                pass.draw(0..3, 0..1);
             }
             gpu.queue.submit([encoder.finish()]);
             gpu.clock.sent();
