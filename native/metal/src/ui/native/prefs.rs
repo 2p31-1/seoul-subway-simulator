@@ -62,6 +62,12 @@ pub struct Prefs {
     pub skin: bool,
     /// The scene is drawn once more for its image in the floor of a station.
     pub floor_mirror: bool,
+    /// Unset switches follow quality, including after a save and restart.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ballast_3d: Option<bool>,
+    /// Model detail only. Traffic and signals still follow `trains`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detailed_trains: Option<bool>,
     /// Lights are brighter than white on displays which can show it.
     pub hdr: bool,
     /// The beam of the headlight shows in the air of tunnels, in fog and in rain.
@@ -141,6 +147,8 @@ impl Default for Prefs {
             soft_shadows: None,
             skin: false,
             floor_mirror: false,
+            ballast_3d: None,
+            detailed_trains: None,
             hdr: false,
             shafts: false,
             motion_blur: false,
@@ -312,14 +320,23 @@ impl Prefs {
     pub fn loud(&self) -> Option<f32> {
         (self.radio && self.radio_voice).then_some(self.radio_volume)
     }
+    /// Individual stones and nearby train detail. Auto adjusts the render
+    /// scale at runtime. It does not change the selected quality to Low.
+    pub fn near_detail(&self) -> [bool; 2] {
+        let default = self.quality != "low";
+        [self.ballast_3d.unwrap_or(default), self.detailed_trains.unwrap_or(default)]
+    }
     /// `voiced` tells whether announcements can be heard.
     pub fn toggle(&mut self, t: Toggle, voiced: bool) {
+        let [stones, trains] = self.near_detail();
         let v = match t {
             Toggle::Captions => self.captions.get_or_insert(!voiced),
             Toggle::Shade => self.shade.get_or_insert(true),
             Toggle::SoftShadows => self.soft_shadows.get_or_insert(self.quality != "medium"),
             Toggle::Skin => &mut self.skin,
             Toggle::FloorMirror => &mut self.floor_mirror,
+            Toggle::Ballast3d => self.ballast_3d.get_or_insert(stones),
+            Toggle::DetailedTrains => self.detailed_trains.get_or_insert(trains),
             Toggle::Hdr => &mut self.hdr,
             Toggle::Rays => &mut self.rays,
             Toggle::Shafts => &mut self.shafts,
@@ -349,11 +366,14 @@ impl Prefs {
         *v = !*v;
     }
     pub fn on(&self, voiced: bool) -> Vec<Toggle> {
+        let [stones, trains] = self.near_detail();
         let all = [
             (Toggle::Shade, self.shade.unwrap_or(true)),
             (Toggle::SoftShadows, self.soft_shadows.unwrap_or(self.quality != "medium")),
             (Toggle::Skin, self.skin),
             (Toggle::FloorMirror, self.floor_mirror),
+            (Toggle::Ballast3d, stones),
+            (Toggle::DetailedTrains, trains),
             (Toggle::Hdr, self.hdr),
             (Toggle::Rays, self.rays),
             (Toggle::Shafts, self.shafts),
@@ -388,6 +408,67 @@ impl Prefs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nearby_detail_survives_settings_from_before_the_two_switches() {
+        let old = Prefs::read(r#"{"quality":"low","trains":false,"terrain":false,"hdr":true}"#);
+        assert_eq!((old.ballast_3d, old.detailed_trains), (None, None));
+        assert_eq!(old.near_detail(), [false; 2]);
+        assert_eq!(old.quality, "low");
+        assert!(!old.trains && !old.terrain && old.hdr);
+        for stones in [false, true] {
+            for trains in [false, true] {
+                let p = Prefs { ballast_3d: Some(stones), detailed_trains: Some(trains), ..old.clone() };
+                let saved = p.write();
+                let json: serde_json::Value = serde_json::from_str(&saved).unwrap();
+                assert_eq!(json["ballast3d"], stones);
+                assert_eq!(json["detailedTrains"], trains);
+                let mut read = Prefs::read(&saved);
+                assert_eq!(read, p);
+                for (key, on) in [(Toggle::Ballast3d, stones), (Toggle::DetailedTrains, trains)] {
+                    assert_eq!(read.on(true).contains(&key), on);
+                    read.toggle(key, true);
+                    assert_eq!(read.on(false).contains(&key), !on);
+                    read.toggle(key, false);
+                    assert_eq!(read, p);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn nearby_detail_only_follows_quality_until_that_switch_is_touched() {
+        let active = |p: &Prefs| [Toggle::Ballast3d, Toggle::DetailedTrains].map(|t| p.on(false).contains(&t));
+        let mut p = Prefs::read("{}");
+        assert_eq!(active(&p), [true; 2]);
+        for q in ["medium", "low", "high", "auto"] {
+            p.quality = q.into();
+            p.volume = 0.25;
+            let saved = p.write();
+            assert!(!saved.contains("ballast3d") && !saved.contains("detailedTrains"));
+            p = Prefs::read(&saved);
+            assert_eq!(active(&p), [q != "low"; 2]);
+        }
+        // Explicit off and missing must stay different, even after switching to Low.
+        p.toggle(Toggle::Ballast3d, true);
+        assert_eq!(active(&p), [false, true]);
+        p.quality = "low".into();
+        p = Prefs::read(&p.write());
+        assert_eq!(active(&p), [false, false]);
+        assert_eq!((p.ballast_3d, p.detailed_trains), (Some(false), None));
+        p.toggle(Toggle::DetailedTrains, false);
+        for q in ["medium", "high", "low", "auto"] {
+            p.quality = q.into();
+            p = Prefs::read(&p.write());
+            assert_eq!(active(&p), [false, true]);
+            assert_eq!(p.volume, 0.25);
+        }
+        let mut other = Prefs::read(r#"{"quality":"high","detailedTrains":false}"#);
+        assert_eq!(active(&other), [true, false]);
+        other.quality = "low".into();
+        other.toggle(Toggle::Ballast3d, false);
+        assert_eq!(active(&Prefs::read(&other.write())), [true, false]);
+    }
 
     #[test]
     fn nothing_is_smeared_until_it_is_chosen() {

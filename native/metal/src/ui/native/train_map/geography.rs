@@ -16,6 +16,9 @@ pub(super) struct Geography {
     follow: Option<Point>,
     whole: bool,
     marks: Vec<(usize, Point)>,
+    // A board owns one frozen snapshot. The ground direction of a train never
+    // changes when panning the map, rotating the screen or changing tabs.
+    headings: Vec<Option<Point>>,
 }
 
 impl Geography {
@@ -118,6 +121,7 @@ impl Geography {
             }
         }
         self.marks.clear();
+        self.headings.resize(data.trains.len(), None);
         for (i, t) in data.trains.iter().enumerate() {
             if let Some(at) = t.pos.map(|pos| self.point(pos)).filter(|&pos| visible(pos)) {
                 self.marks.push((i, at));
@@ -137,7 +141,7 @@ impl Geography {
             let ink = color(t);
             let mine = i == data.player;
             let size = if mine { 9. } else if i == selected { 8. } else { 5.5 };
-            let [a, b] = heading(&catalog.routes[t.route], t);
+            let [a, b] = *self.headings[i].get_or_insert_with(|| heading(&catalog.routes[t.route], t));
             if i == selected {
                 p.begin_path();
                 p.arc(x, y, size + 3., 0., std::f64::consts::TAU);
@@ -163,7 +167,8 @@ impl Geography {
         let mut label = |[x, y]: Point, text: &str, color: Color, important: bool| {
             p.set_font(Font::new(&["sans-serif"], if important { 700 } else { 500 }, if important { 13. } else { 12. }));
             let width = p.measure_text(text).width;
-            let places = [[x + 14., y - 9.], [x - 14. - width, y - 9.], [x - width * 0.5, y - 32.], [x - width * 0.5, y + 13.]];
+            let middle = (x - width * 0.5).clamp(3., (w - width - 3.).max(3.));
+            let places = [[x + 14., y - 9.], [x - 14. - width, y - 9.], [middle, y - 32.], [middle, y + 13.]];
             if let Some([u, v]) = place(&places, width, size, &occupied, &[], false) {
                 occupied.push([u, v, u + width, v + 19.]);
                 p.set_line_width(3.);
@@ -171,6 +176,9 @@ impl Geography {
                 p.stroke_text(text, u, v + 9., None);
                 p.set_fill_style(color);
                 p.fill_text(text, u, v + 9., None);
+                true
+            } else {
+                false
             }
         };
         for &(i, at) in &self.marks {
@@ -183,12 +191,20 @@ impl Geography {
                 Role::Passing => tr(en, "추월", "Overtaking"),
                 _ => "",
             };
+            if matches!(t.role, Role::Ahead | Role::Behind)
+                && let Some(text) = spacing(t, role, en)
+                && label(at, &text, color(t), true)
+            {
+                continue;
+            }
             let text = if self.scale > 0.03 || i == selected {
                 super::title(t, catalog, en)
             } else if role.is_empty() {
                 format!("{} {}", t.number, kind(t, en))
             } else { role.into() };
-            label(at, &text, color(t), rank(i) <= 2);
+            if !label(at, &text, color(t), rank(i) <= 2) && !role.is_empty() && text != role {
+                label(at, role, color(t), true);
+            }
         }
         stops.sort_by_key(|s| s.0);
         let mut names = Vec::new();
@@ -204,6 +220,13 @@ impl Geography {
         p.fill_text("© OpenStreetMap contributors", w - 187., h - 10., 183.);
         p.image()
     }
+}
+
+fn spacing(t: &Train, role: &str, en: bool) -> Option<String> {
+    let distance = t.gap.map(|d| format!(" {d:.0} m"));
+    let time = t.headway.map(|s| format!(" · {} {s:.0}{}", tr(en, "계획", "Sched."), tr(en, "초", "s")));
+    if distance.is_none() && time.is_none() { return None; }
+    Some(format!("{role}{}{}", distance.unwrap_or_default(), time.unwrap_or_default()))
 }
 
 fn color(t: &Train) -> Color {
@@ -252,5 +275,14 @@ mod tests {
         let g = Geography { marks: vec![(4,[20., 30.]), (5,[21., 30.]), (1,[60., 30.])], ..Default::default() };
         assert_eq!(g.hit([20., 30.]), vec![4, 5]);
         assert!(g.hit([90., 30.]).is_empty());
+    }
+    #[test]
+    fn spacing_labels_never_turn_a_distance_into_a_time() {
+        let mut t = Train::default();
+        assert_eq!(spacing(&t, "뒤", false), None);
+        t.gap = Some(476.);
+        assert_eq!(spacing(&t, "뒤", false).as_deref(), Some("뒤 476 m"));
+        t.headway = Some(90.);
+        assert_eq!(spacing(&t, "Ahead", true).as_deref(), Some("Ahead 476 m · Sched. 90s"));
     }
 }

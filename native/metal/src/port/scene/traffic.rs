@@ -21,6 +21,12 @@ use crate::seoul::trunk::{beside_view, refuge};
 use crate::train::fleet::get_train_spec;
 
 mod following;
+mod continuation;
+mod jumps;
+#[cfg(test)]
+mod continuity;
+#[cfg(test)]
+mod live_tests;
 pub use following::FreeDay;
 use following::{Observed, second_road};
 
@@ -117,7 +123,9 @@ impl PathRun {
         let a = clamp((desired - self.v) * 2., -1.04, 0.82);
         self.v = (self.v + a * dt).max(0.);
         self.at -= self.v * dt;
-        if dist < 0.5 {
+        // The last half metre is still part of the approach. Clamp only
+        // when this step actually reaches the stopping point.
+        if self.at <= stop {
             self.at = stop;
             self.v = 0.;
             self.dwell = STAY;
@@ -144,7 +152,15 @@ pub fn free_timetable(plan: &Journey, c: &Course, net: &Network, read: impl Fn(&
     };
     Some([0., 1.].map(|day| {
         let runs = read(&runs_file(&line.code, day)).and_then(|file| read_runs(&file, &line.code).ok());
-        runs.map_or_else(FreeDay::default, |runs| FreeDay::new(c, &runs, index))
+        runs.map_or_else(FreeDay::default, |runs| {
+            let table = FreeDay::on_day(c, &runs, index, day);
+            // 거리로 옮긴 정차표에는 시발 계통과 대피 정보가 없다. 원표를 읽은 자리에서
+            // 공통 구간 필터를 거친 맞은편 열차 순서로만 배정을 남긴다.
+            if down_islands(c) {
+                c.memo.peek(FreeDown::default).0[day as usize].get_or_init(|| down_stops(c, &runs, &table.against));
+            }
+            table
+        })
     }))
 }
 
@@ -158,6 +174,10 @@ struct DownStop {
     across: bool,
 }
 
+/// 같은 선형에서 평일과 휴일의 열번과 열차 순서가 서로 다르다.
+#[derive(Default)]
+struct FreeDown([std::sync::OnceLock<Vec<Vec<DownStop>>>; 2]);
+
 pub struct Traffic {
     trains: Vec<PathRun>,
     /// Where a run without any timetable began, until its trains are set out.
@@ -169,6 +189,7 @@ pub struct Traffic {
     swapped: Vec<bool>,
     /// 1호선 상행에서 보는 하행의 선로와 문 쪽. 시각표의 마주 오는 열차 순서다.
     down: Vec<Vec<DownStop>>,
+    free_down: Option<std::sync::Arc<FreeDown>>,
     /// 본선을 달리는 서울 급행에서만: `signal_trains`의 차례로, 옆의 다른 선로를 달리는 열차가 급행 선로의 것인가.
     /// 서울 급행끼리는 같은 선로를 쓰므로 None이다.
     others: Vec<Option<bool>>,
@@ -193,6 +214,13 @@ pub struct Traffic {
     /// The road at Gwangun, indexed as in signal_trains.
     second: Vec<bool>,
     opposing_numbers: Vec<String>,
+    /// Scene-only paths beyond a signal timetable's shared track.
+    branches: continuation::Branches,
+    booked_surface: continuation::Seoul,
+    same_paths: Vec<(usize, continuation::Path)>,
+    /// Last scheduled train actually placed in the opposing slot.
+    visible_other: Option<usize>,
+    last_clock: Option<f64>,
     observed: Vec<Observed>,
 }
 impl Traffic {
@@ -215,7 +243,11 @@ impl Traffic {
             untimed,
             inner: guil_limits(c).zip(service).map_or(vec![], |(g, s)| inner_pair(c, &g, s)),
             swapped: service.map_or(vec![], |s| swapped(c, s)),
-            down: service.map_or(vec![], |s| down_stops(c, s)),
+            down: service
+                .and_then(|s| s.booking.as_ref())
+                .filter(|_| down_islands(c))
+                .map_or_else(Vec::new, |b| down_stops(c, &b.runs, scheduled)),
+            free_down: (timetable.is_some() && down_islands(c)).then(|| c.memo.get(FreeDown::default)),
             others: list().map(other).collect(),
             against: list().filter(|t| t.reverse).map(other).collect(),
             cars: spec.count as usize,
@@ -230,6 +262,13 @@ impl Traffic {
             timetable,
             second: service.and_then(|s| s.booking.as_ref()).map_or_else(Vec::new, |b| second_road(c, &b.runs, scheduled)),
             opposing_numbers: scheduled.iter().filter(|t| t.reverse).map(|t| t.number.clone()).collect(),
+            branches: service.and_then(|s| s.booking.as_ref()).map_or_else(Default::default, |b| {
+                continuation::Branches::new(c, &b.runs, scheduled, b.day, true)
+            }),
+            booked_surface: continuation::Seoul::new(c, scheduled.iter()),
+            same_paths: Vec::new(),
+            visible_other: None,
+            last_clock: None,
             observed: Vec::new(),
         }
     }
@@ -338,10 +377,19 @@ impl Traffic {
                 None => c.place(p, 0., 0.),
             };
             let mut shown = Shown { updated: true, ..Shown::default() };
+            let branch = self.same_paths.iter().find(|(id, _)| *id == t.id).map(|v| &v.1);
             for car in 0..self.cars {
                 let at = c.car(t.at, car as f64);
                 let at = if circle { at.rem_euclid(c.length) } else { at };
-                if delta(at).abs() > SEEN || at < 0. || at > c.length || road(at) == Some(None) {
+                if let Some(path) = branch {
+                    if delta(at).abs() <= SEEN {
+                        shown.cars.push(path.car(t.at, car));
+                    }
+                    continue;
+                }
+                // Track chainage ends at the stopping point, not at the
+                // platform end. Each half of a berthed train still exists.
+                if delta(at).abs() > SEEN || at < -c.half_train || at > c.length + c.half_train || road(at) == Some(None) {
                     continue;
                 }
                 let (pos, a, b) = (point(at), point(at - 4.), point(at + 4.));
@@ -380,7 +428,15 @@ impl Traffic {
     /// `service` is that of the trip, which changes on every lap of Line 2.
     pub fn update(&mut self, c: &Course, service: Option<&Service>, d: f64, elapsed: f64, clock: Option<f64>, signals: Option<&Signals>) {
         self.observed.clear();
+        self.same_paths.clear();
         let mut dt = (elapsed - self.previous).max(0.);
+        let now = service.map(|s| s.start + elapsed).or(clock);
+        let consecutive = self.last_clock.zip(now).is_some_and(|(before, after)| {
+            after >= before && (after - before - dt).abs() < 0.5 && dt < TURN
+        });
+        self.last_clock = now;
+        let seen = self.visible_other.take().filter(|_| consecutive && !self.other.cars.is_empty());
+        let mut chosen = None;
         self.previous = elapsed;
         while dt > 0.0001 {
             let chunk = dt.min(0.2);
@@ -405,13 +461,21 @@ impl Traffic {
         self.trajectory = near.map(|t| t.id);
         let mut run = near.map(|t| (t.at, t.v, t.dwell, STAY - t.dwell));
         let (mut inner, mut swapped, mut kind) = (false, false, None);
+        let mut branch = None;
+        let mut parked = None;
         let mut down: &[DownStop] = &[];
         let guil = guil_limits(c);
         if let Some(service) = service {
             match signals {
                 Some(signals) => {
                     self.passing = Shown::default();
-                    let near = signals.trains(service.start + elapsed).filter(|t| (t.at - d).abs() < SEEN + 600.).collect();
+                    let near = signals.trains(service.start + elapsed).filter(|t| (t.at - d).abs() < SEEN + 600.).filter(|t| {
+                        if let Some(path) = self.booked_surface.path(t.id, t.at) {
+                            if path.separate(c, d) { return false; }
+                            self.same_paths.push((t.id, path));
+                        }
+                        true
+                    }).collect();
                     self.follow(c, near, d, signals.waits());
                 }
                 None => {
@@ -420,8 +484,14 @@ impl Traffic {
                 }
             }
             for (i, calls) in service.opposing.iter().enumerate() {
-                let Some(mut other) = booked_counterpart(&c.line.code, calls, service.start + elapsed, true) else { continue };
-                other.at = c.on_the_way(other.at, true);
+                let time = service.start + elapsed;
+                let Some((other, route)) = self.branches.sample(c, i, calls, time, true) else {
+                    if seen == Some(i) {
+                        parked = self.branches.retain(c, i, calls, time, true, d).map(|(t, path)| (i, t, path));
+                    }
+                    continue;
+                };
+                if route.as_ref().is_some_and(|p| p.separate(c, d)) { continue; }
                 let its = self.against.get(i).copied().flatten();
                 if its.is_some_and(|rapid| beside_the_limited(c, other.at, rapid, true).is_none()) {
                     continue;
@@ -437,6 +507,8 @@ impl Traffic {
                     swapped = self.swapped.get(i).copied().unwrap_or(false);
                     down = self.down.get(i).map_or(&[], Vec::as_slice);
                     kind = its;
+                    branch = route;
+                    chosen = Some(i);
                 }
             }
         } else if let Some((timetable, clock)) = self.timetable.as_ref().zip(clock) {
@@ -445,23 +517,56 @@ impl Traffic {
             let day = service_clock(clock);
             let time = day.now + (clock - clock.floor());
             let table = &timetable[day.day];
+            let mut nearest = None;
             for (i, train) in table.against.iter().enumerate() {
                 if train.onward && train.calls.last().is_some_and(|a| time >= a.dep) {
                     continue;
                 }
-                let Some(mut other) = booked_counterpart(&c.line.code, &train.calls, time, true) else { continue };
-                other.at = c.on_the_way(other.at, true);
+                let id = i * 2 + day.day;
+                let Some((other, route)) = table.branches.sample(c, i, &train.calls, time, true) else {
+                    if seen == Some(id) {
+                        parked = table.branches.retain(c, i, &train.calls, time, true, d).map(|(t, path)| (id, t, path));
+                    }
+                    continue;
+                };
+                if route.as_ref().is_some_and(|p| p.separate(c, d)) { continue; }
                 if !c.closed_circuit() || (0. ..c.length).contains(&other.at) {
-                    self.observed.push(Observed::new(i * 2 + day.day, true, other));
+                    self.observed.push(Observed::new(id, true, other));
                 }
                 if run.is_none_or(|r| (other.at - d).abs() < (r.0 - d).abs()) {
                     run = Some((other.at, other.v, other.dwell, other.since));
+                    nearest = Some(i);
+                    branch = route;
+                    chosen = Some(id);
                 }
             }
-            let near = table.following(c, day.day, d, time, &mut self.observed);
+            let visible = if consecutive { self.same.as_slice() } else { &[] };
+            let near = table.following(c, day.day, d, time, &mut self.observed, visible, &mut self.same_paths);
             self.follow(c, near, d, false);
+            if let Some((days, i)) = self.free_down.as_ref().zip(nearest) {
+                down = days.0[day.day].get().and_then(|rows| rows.get(i)).map_or(&[], Vec::as_slice);
+            }
         } else {
             self.same.clear();
+        }
+        // Never let a turnback estimate conceal a fresh departure or
+        // reserve the same platform twice.
+        let mut retained = false;
+        if let Some((id, t, path)) = parked
+            && run.is_none_or(|r| (r.0 - t.at).abs() >= 2. * c.half_train + 20. && (r.0 - d).abs() > (t.at - d).abs())
+        {
+            if service.is_some() {
+                inner = self.inner.get(id).copied().unwrap_or(false);
+                swapped = self.swapped.get(id).copied().unwrap_or(false);
+                down = self.down.get(id).map_or(&[], Vec::as_slice);
+                kind = self.against.get(id).copied().flatten();
+            } else {
+                down = self.free_down.as_ref().and_then(|days| days.0[id % 2].get()?.get(id / 2)).map_or(&[], Vec::as_slice);
+            }
+            run = Some((t.at, 0., 0., t.since));
+            branch = path;
+            chosen = Some(id);
+            retained = true;
         }
         self.light = None;
         self.distance = f64::INFINITY;
@@ -481,7 +586,13 @@ impl Traffic {
             let i = c.nearest(p).index;
             down.iter().find(|s| s.station == i)
         };
+        let facing = if branch.is_none() { jumps::facing(c, at) } else { None };
         let ortho = |p: f64| match road(p) {
+            _ if let Some(path) = &branch => path.position(p),
+            _ if let Some(other) = facing => {
+                let f = other.frame(c.length - p);
+                [f.x, f.y, f.z]
+            }
             Some(Some([x, y])) => {
                 let f = c.place(p, x * c.layout_sign(p), y);
                 [f.x, f.y, f.z]
@@ -493,11 +604,22 @@ impl Traffic {
             _ => opposite(c, guil.as_ref(), p, inner, swapped),
         };
         for car in 0..self.cars {
-            let center = at - c.half_train + self.car_length * (car as f64 + 0.5);
+            let center = match facing {
+                Some(other) => c.length - other.car(c.length - at, car as f64),
+                None => at - c.half_train + self.car_length * (car as f64 + 0.5),
+            };
             let station = c.nearest(center);
             let apart = |s: &Platform| s.layout.as_deref() == Some("stacked") || (s.d - center).abs().min((s.meets - center).abs()) > s.half + 3.;
             let separate = c.tunnel(center) && is_tube(c, center) && apart(station);
             if separate || road(center) == Some(None) || center >= d + SIGHT[1] + c.half_train || center <= d - SIGHT[0] {
+                continue;
+            }
+            if let Some(path) = &branch {
+                self.other.cars.push(path.car(at, car));
+                continue;
+            }
+            if let Some(other) = facing {
+                self.other.cars.push(jumps::pose(other, c.length - center, car));
                 continue;
             }
             let (p, a, b) = (ortho(center), ortho(center - 6.), ortho(center + 6.));
@@ -506,9 +628,26 @@ impl Traffic {
             let pitch = if guil.is_some() { js::atan2(b[1] - a[1], js::hypot(&[dx, dz])) } else { frame.pitch };
             self.other.cars.push(CarPose { car, wire: at_shoe(c, center, false), position: p, rotation: [-pitch, js::atan2(dx, dz), -frame.roll] });
         }
+        if retained && self.same.iter().any(|(_, s)| continuation::overlaps(c, &self.other, s)) {
+            self.other.cars.clear();
+        }
         if self.other.cars.is_empty() {
             return;
         }
+        if let Some(id) = chosen.filter(|_| retained) {
+            let t = crate::seoul::service::Counterpart { at, v, dwell, since };
+            self.observed.push(Observed::retained(id, true, t));
+        } else if self.observed.iter().any(|o| o.retained) {
+            self.same.retain(|(id, s)| {
+                let old = |o: &Observed| o.retained && !o.reverse && o.id == *id;
+                if self.observed.iter().any(old) && continuation::overlaps(c, s, &self.other) {
+                    self.observed.retain(|o| !old(o));
+                    return false;
+                }
+                true
+            });
+        }
+        self.visible_other = chosen;
         self.distance = (at - d).abs();
         let nearest = c.nearest(at);
         let turned = crossed(c, at, swapped) && island_between(c, nearest);
@@ -526,12 +665,16 @@ impl Traffic {
             left: if side < 0. { door } else { 0. },
             right: if side > 0. { door } else { 0. },
             station: nearest.index,
-            standing: dwell > 0.,
+            standing: retained || dwell > 0.,
             limit: c.limit(at),
         };
         if self.other.cars[0].car == 0 {
-            let head = at - c.half_train;
-            let ([x, y, z], [u, v, w]) = (ortho(head - 0.4), ortho(head - 35.));
+            let ahead = |m: f64| match facing {
+                Some(other) => c.length - other.shift(c.length - at, c.half_train + m),
+                None => at - c.half_train - m,
+            };
+            let head = ahead(0.);
+            let ([x, y, z], [u, v, w]) = (ortho(ahead(0.4)), ortho(ahead(35.)));
             self.light = Some(Beam {
                 position: [x, y + 2.34, z],
                 target: [u, v + 0.7, w],
@@ -590,13 +733,13 @@ fn swapped(c: &Course, service: &Service) -> Vec<bool> {
     let express = line.code == "K9X" || line.train.code == "KeX";
     service.signal_trains.iter().flatten().filter(|t| t.reverse).map(|t| t.express != express).collect()
 }
+fn down_islands(c: &Course) -> bool {
+    c.dir < 0. && c.line.shared && c.line.code.starts_with("K1") && seoul_bay(c).is_none()
+}
 /// 병점과 광운대의 하행 섬. 기준 선로와 열차가 설 선로는 줄기의 같은 단면에서 비교한다.
 /// 승강장을 바꾸면 문 쪽이 달라지고, 기준과 다른 선로에 설 때만 차체를 옮긴다.
-fn down_stops(c: &Course, service: &Service) -> Vec<Vec<DownStop>> {
-    if c.dir > 0. || !c.line.shared || !c.line.code.starts_with("K1") || seoul_bay(c).is_some() {
-        return vec![];
-    }
-    let (Some(booking), Some(lane)) = (&service.booking, &c.track.lane) else { return vec![] };
+fn down_stops(c: &Course, runs: &crate::seoul::service::Runs, trains: &[SignalTrain]) -> Vec<Vec<DownStop>> {
+    let Some(lane) = &c.track.lane else { return vec![] };
     let islands = c
         .stations
         .iter()
@@ -624,7 +767,7 @@ fn down_stops(c: &Course, service: &Service) -> Vec<Vec<DownStop>> {
         return vec![];
     }
     let names: Vec<&str> = c.line.stops.iter().map(|s| s.name.as_str()).collect();
-    let runs: std::collections::HashMap<_, _> = booking.runs.iter().filter(|r| r.dir > 0.).map(|r| (r.number.as_str(), r.as_ref())).collect();
+    let runs: std::collections::HashMap<_, _> = runs.iter().filter(|r| r.dir > 0.).map(|r| (r.number.as_str(), r.as_ref())).collect();
     let stands = |t: &SignalTrain| {
         let Some(&run) = runs.get(t.number.as_str()) else { return vec![] };
         // 같은 구간만 옮겨 적은 시간표에서 첫 역에 도착 시각이 있으면 시발 열차가 아니다.
@@ -633,13 +776,18 @@ fn down_stops(c: &Course, service: &Service) -> Vec<Vec<DownStop>> {
         islands
             .iter()
             .filter_map(|&(st, basis, shinchang, dongtan)| {
-                let own = starts && stances.iter().any(|s| s.down && s.name == st.stop.name && s.berth.0 < 0.);
-                let second = own || (run.key == "K1S" && shinchang) || (run.key == "K1D" && dongtan);
+                let own = stances.iter().any(|s| s.down && s.name == st.stop.name && s.berth.0 < 0.);
+                // 병점 완행은 직접 운전할 때와 같이 대피하면 1번에 남고 그 밖에는 2번이다.
+                let second = if st.stop.code == "P157" && run.key == "K1S" && run.type_.starts_with("일반") {
+                    own
+                } else {
+                    (starts && own) || (run.key == "K1S" && shinchang) || (run.key == "K1D" && dongtan)
+                };
                 (second || basis).then_some(DownStop { station: st.index, second, across: second != basis })
             })
             .collect()
     };
-    service.signal_trains.iter().flatten().filter(|t| t.reverse).map(stands).collect()
+    trains.iter().filter(|t| t.reverse).map(stands).collect()
 }
 /// Whether the opposing train is not on the counterpart of the player's road. A
 /// player who waits on the loop has the other loop across, not the main.
@@ -735,7 +883,7 @@ mod tests {
     use crate::seoul::network::{Database, departure};
     use crate::seoul::service::departures;
 
-    /// 문산을 떠나는 서울역행 급행의 실제 시간표로, 같은 선로인 동안만 상행에서 보이는지 확인한다.
+    /// 문산에서 온 서울역 급행의 신호 구간은 능곡에서 끝나도 차체는 실제 서울역 방면 선로를 따른다.
     #[test]
     fn booked_gyeongui_express_leaves_the_shared_road_at_neunggok() {
         use crate::seoul::service::{Booking, book};
@@ -806,7 +954,38 @@ mod tests {
             let passing = shown(end, pass - 0.25);
             assert!(passing.updated && passing.motion.speed > 0. && !passing.motion.standing && passing.open() == 0.);
             assert!(at(pass).is_none() && at(pass + 1.).is_none());
-            assert!(shown(end, pass).cars.is_empty());
+            let on_guest = shown(end, pass);
+            assert!(on_guest.updated && on_guest.motion.speed > 0. && !on_guest.motion.standing && on_guest.open() == 0.);
+            assert_eq!(on_guest.cars.len(), c.line.train.count as usize);
+            let guest = &db.trunk("KcS")[0];
+            let at_branch = guest.stations[end].d;
+            let speed = (guest.stations[end + 1].berth - at_branch) / (original.calls[end + 1].arr - pass);
+            let st = c.nearest(calls[end].station);
+            let mut split = false;
+            // As the front switches to the inner pair, check the rear on
+            // the old road too. Neither end may take the outer main.
+            for distance in [0., 260., 300., 320., 350.] {
+                let d = st.meets - distance;
+                let elapsed = pass + distance / speed - s.start;
+                let mut traffic = Traffic::new(&c, d, elapsed, None);
+                traffic.update(&c, Some(s), d, elapsed, None, None);
+                let shown = traffic.other;
+                assert_eq!(shown.cars.len(), c.line.train.count as usize, "{} {distance}", r.number);
+                let mut far = false;
+                let mut shared = false;
+                for pos in &shown.cars {
+                    let d = guest.car(at_branch + distance, pos.car as f64);
+                    let p = guest.coach(d);
+                    let [x, y, z] = pos.position;
+                    assert!((x - p.x).hypot(y - p.y).hypot(z - p.z) < 0.05, "{} {distance} car {}", r.number, pos.car);
+                    let main = opposite(&c, None, st.meets - (d - at_branch), false, false);
+                    let offset = (x - main[0]).hypot(z - main[2]);
+                    shared |= offset < 0.10;
+                    far |= offset > 0.50;
+                }
+                split |= shared && far;
+            }
+            assert!(split, "{} did not span the turnout", r.number);
         }
     }
 
@@ -850,6 +1029,95 @@ mod tests {
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
+    /// 같은 역의 반대 방향 기준점은 다를 수 있다. 직접 탄 하행의 정차 중심에 가장 가까운 차량을 본다.
+    fn check_island_face(traffic: &Traffic, st: &Platform, own: &Course, start: usize, number: &str) {
+        let name = &st.stop.name;
+        let there = own.stations.iter().find(|s| &s.stop.name == name).unwrap();
+        let t = &traffic.other;
+        assert!(t.updated && t.motion.station == st.index && !t.cars.is_empty(), "{name} {number}");
+        let mid = own.frame(there.berth);
+        let near = |p: &[f64; 3]| (p[0] - mid.x).hypot(p[2] - mid.z);
+        let car = t.cars.iter().min_by(|a, b| near(&a.position).total_cmp(&near(&b.position))).unwrap();
+        let [x, _, z] = car.position;
+        let off = ((z - mid.z) * mid.dx - (x - mid.x) * mid.dz).abs();
+        assert!(near(&car.position) < 15. && off < 0.3, "{name} {number}: 옆으로 {off:.3}m");
+        if there.i == start {
+            assert_eq!(t.open(), 0., "{name} {number}");
+            assert!(t.edge.is_none());
+        } else {
+            assert_eq!(t.open(), 1., "{name} {number}");
+            assert_eq!(t.motion.right - t.motion.left, own.door_side(there), "{name} {number}");
+            assert!(t.faces(t.edge.unwrap()), "{name} {number}");
+        }
+    }
+
+    /// 광운대 시발과 도중 정차, 병점 일반과 대피. 열번이 겹치면 관찰 계통의 공통 구간에서 원 계통을 찾는다.
+    #[test]
+    fn free_trains_across_stand_at_their_own_island_face() {
+        use crate::seoul::service::Booking;
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
+        let read = |name: &str| crate::seoul::city::read(&format!("data/{name}")).ok();
+        for (key, name, numbers) in [
+            ("K1", "광운대", &["K641", "K447", "K425", "K103"][..]),
+            ("K1D", "광운대", &["K447", "K103"][..]), // 기준 선로가 이미 2번인 경우
+            ("K1S", "병점", &["K625", "K425", "K655", "K679"][..]),
+        ] {
+            let index = db.route(key).stops.iter().position(|s| s.name == name).unwrap();
+            let (plan, tracks) = departure(&db, key, index, -1., None, None);
+            let c = Course::new(&plan.line, -1., &tracks);
+            let st = c.stations.iter().find(|s| s.i == index).unwrap();
+            let tables = free_timetable(&plan, &c, &Network::default(), read).unwrap();
+            let mut traffic = Traffic::new(&c, st.meets, 0., Some(tables));
+            for day in [0., 1.] {
+                let midnight = 1_798_383_600. - day * 86400.; // 2026-12-28 월요일과 전날 일요일
+                let file = read(&runs_file(key, day)).unwrap();
+                let rows = read_runs(&file, key).unwrap();
+                for &number in numbers {
+                    let r = rows.iter().find(|r| r.dir > 0. && r.number == number).unwrap();
+                    let call = r.calls.iter().find(|a| a.station == index as f64).unwrap();
+                    let held = call.pass_at.is_some_and(js::truthy);
+                    assert_eq!(held, day == 0. && matches!(number, "K655" | "K679"));
+                    // 대피 중 급행이 함께 서기 전에 본다. 시발은 출발 정각에만 문 닫힌 위치를 대조한다.
+                    let time = if call.arr == 0. { call.dep } else if held { call.arr + 10. } else { (call.arr + call.dep) / 2. };
+                    let clock = midnight + time;
+                    if call.arr == 0. {
+                        for (offset, count) in [(-0.25, 0), (0.25, 1)] {
+                            traffic.update(&c, None, st.meets, 0., Some(clock + offset), None);
+                            assert_eq!(traffic.scene_runs().filter(|t| t.1 && t.0 == Some(number)).count(), count, "{day} {number}");
+                        }
+                    }
+                    traffic.update(&c, None, st.meets, 0., Some(clock), None);
+                    let closest = traffic
+                        .scene_runs()
+                        .filter(|t| t.1)
+                        .min_by(|a, b| (a.2 - st.meets).abs().total_cmp(&(b.2 - st.meets).abs()))
+                        .unwrap();
+                    assert_eq!(closest.0, Some(number), "{day} {name}");
+                    let runs = if r.key == key { rows.clone() } else { read_runs(&file, &r.key).unwrap() };
+                    let run = runs.iter().find(|t| t.key == r.key && t.number == number).unwrap().clone();
+                    let start = run.calls[0].station as usize;
+                    let booked = Booking { run, day, at: 0, runs };
+                    let (line, tracks) = departure(&db, &r.key, start, 1., Some(&booked), None);
+                    let own = Course::new(&line.line, 1., &tracks);
+                    check_island_face(&traffic, st, &own, start, number);
+                    if held {
+                        let trips = departures(&rows, key, index, -1., day);
+                        let up = trips.iter().rev().find(|b| b.start() < time && b.run.type_.starts_with("일반")).unwrap();
+                        let (plan, tracks) = departure(&db, key, index, -1., Some(up), None);
+                        let c = Course::new(&plan.line, -1., &tracks);
+                        let st = c.stations.iter().find(|s| s.i == index).unwrap();
+                        let service = plan.service.as_deref().unwrap();
+                        let elapsed = time - service.start;
+                        let mut seen = Traffic::new(&c, st.meets, elapsed, None);
+                        seen.update(&c, Some(service), st.meets, elapsed, None, None);
+                        assert!(seen.scene_runs().any(|t| t.1 && t.0 == Some(number) && t.3 == 0.));
+                        check_island_face(&seen, st, &own, start, number);
+                    }
+                }
+            }
+        }
+    }
+
     /// 기본 하행 선로가 이미 2번인 상행에서, 실제 하행 시간표로 직접 탔을 때의 위치와 문 쪽을 대조한다.
     #[test]
     fn booked_trains_across_stand_at_their_own_island_face() {
@@ -879,24 +1147,10 @@ mod tests {
                 let booked = Booking { run, day: 0., at: 0, runs };
                 let (line, tracks) = departure(&db, other, start, 1., Some(&booked), None);
                 let own = Course::new(&line.line, 1., &tracks);
-                let there = own.stations.iter().find(|s| s.stop.name == name).unwrap();
                 let elapsed = time - service.start;
                 let mut traffic = Traffic::new(&c, st.meets, elapsed, None);
                 traffic.update(&c, Some(service), st.meets, elapsed, None, None);
-                let t = &traffic.other;
-                assert!(t.updated && t.motion.station == st.index && !t.cars.is_empty(), "{ride} {name} {time}");
-                let mid = own.frame(there.berth);
-                let near = |p: &[f64; 3]| (p[0] - mid.x).hypot(p[2] - mid.z);
-                let car = t.cars.iter().min_by(|a, b| near(&a.position).total_cmp(&near(&b.position))).unwrap();
-                let [x, _, z] = car.position;
-                let off = ((z - mid.z) * mid.dx - (x - mid.x) * mid.dz).abs();
-                assert!(near(&car.position) < 15. && off < 0.3, "{ride} {name} {}: 옆으로 {off:.3}m", seen.number);
-                if there.i == start {
-                    assert_eq!(t.open(), 0.);
-                } else {
-                    assert_eq!(t.open(), 1.);
-                    assert_eq!(t.motion.right - t.motion.left, own.door_side(there), "{ride} {name} {}", seen.number);
-                }
+                check_island_face(&traffic, st, &own, start, &seen.number);
             }
         }
     }

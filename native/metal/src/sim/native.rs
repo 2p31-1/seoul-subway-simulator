@@ -148,6 +148,8 @@ pub struct Native {
     wall: f64,
     /// The camera moved while the trip stands still.
     moved: bool,
+    /// Detail of the last picture, even when the camera stands still.
+    drawn_detail: Option<[bool; 2]>,
     /// Draw complete pictures, however long a new shader takes. Otherwise
     /// things appear once their shaders are ready.
     pub patient: bool,
@@ -189,6 +191,17 @@ pub struct Native {
     ahead: f64,
     /// What went wrong, for a replay to report.
     pub errors: Vec<String>,
+}
+
+fn detail_changed(drawn: &mut Option<[bool; 2]>, prefs: &Preferences) -> bool {
+    let current = [prefs.ballast_3d, prefs.detailed_trains];
+    drawn.replace(current) != Some(current)
+}
+
+// A normal world update collects completed work itself. On an idle frame,
+// only a newly available model can wake the picture. Wrecks freeze traffic.
+fn refresh_still(dirty: bool, derailed: bool, poll: impl FnOnce() -> bool) -> bool {
+    dirty || !derailed && poll()
 }
 
 /// `low` tells which shaders are needed first.
@@ -341,6 +354,7 @@ impl Native {
             now: 0.,
             wall: 0.,
             moved: false,
+            drawn_detail: None,
             patient: false,
             quality: Quality::Auto,
             steady: false,
@@ -777,11 +791,13 @@ impl Native {
         if ready {
             self.quality = wanted;
         }
+        let detail = detail_changed(&mut self.drawn_detail, &game.preferences);
         let running = matches!(game.stage, Stage::On | Stage::Finish);
         if !running {
             // Pictures put together from several ones need those also while
             // the trip stands still.
-            if !moved && !changed && !renderer.settling() {
+            let dirty = moved || changed || detail || renderer.settling();
+            if !refresh_still(dirty, game.sim.derailment.is_some(), || world.others.poll_detail()) {
                 return;
             }
             world.render(&game.sim, &game.preferences, self.now, 0., false, renderer);
@@ -1003,6 +1019,7 @@ impl Native {
                     sound.depart(&world.course.line, self.now / 1000.);
                 }
                 self.world = Some(world);
+                self.drawn_detail = None;
                 let (now, window) = (self.now, self.window);
                 let wanted = self.with(|session, scene| {
                     let scene = scene.expect("both are here");
@@ -1031,6 +1048,31 @@ mod tests {
     use super::*;
     use crate::{app::screen::Screen, render::SurfaceSource};
     use std::path::Path;
+
+    #[test]
+    fn idle_trip_only_refreshes_on_receipt_of_a_new_train_model() {
+        assert!(refresh_still(true, false, || panic!("the scene will poll")));
+        assert!(!refresh_still(false, true, || panic!("traffic is frozen")));
+        let mut completed = [false, true, false, false].into_iter();
+        let redraws: [_; 4] = std::array::from_fn(|_| refresh_still(false, false, || completed.next().unwrap()));
+        assert_eq!(redraws, [false, true, false, false]);
+    }
+
+    #[test]
+    fn a_still_trip_redraws_once_for_either_model_setting() {
+        let choices = [[false, false], [true, false], [false, true], [true, true]];
+        for before in choices {
+            for after in choices {
+                let mut drawn = None;
+                let mut prefs = Preferences { ballast_3d: before[0], detailed_trains: before[1], ..Preferences::default() };
+                assert!(detail_changed(&mut drawn, &prefs));
+                assert!(!detail_changed(&mut drawn, &prefs));
+                (prefs.ballast_3d, prefs.detailed_trains) = (after[0], after[1]);
+                assert_eq!(detail_changed(&mut drawn, &prefs), before != after);
+                assert!(!detail_changed(&mut drawn, &prefs));
+            }
+        }
+    }
 
     #[test]
     fn the_fast_picture_is_never_less_than_its_share_of_the_screen() {

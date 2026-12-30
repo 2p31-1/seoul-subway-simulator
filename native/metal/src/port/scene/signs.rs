@@ -1752,6 +1752,7 @@ impl Signs {
                 right: key(&format!("sign-gj-right-{i}")),
                 name: key(&format!("sign-gj-name-{i}")),
                 header: key(&format!("sign-gj-header-{i}")),
+                local_led: key(&format!("sign-gj-local-{i}")),
             })),
             geumjeong_sos: Some(key("sign-geumjeongSos")),
             dangsan_transfer: Some(key("sign-dangsanTransfer")),

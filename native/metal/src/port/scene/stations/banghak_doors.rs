@@ -140,6 +140,11 @@ fn shed(f: &StreetFace, s: f64, exit: &str) {
     f.sign(sign, 0., 0.095, 2.99, 3.26, 3.26 * 176. / 1536.);
     // Granite sill and the ramp in one half of it.
     f.slab(Mat::BASE, [-jamb, jamb], [-0.3, 1.1], [foot, 0.03], 0xa3a19b);
+    if let Some(marks) = banghak_marks(exit) {
+        for (i, corners) in marks.into_iter().enumerate() {
+            f.quad(Mat::BASE, corners, if i < 2 { 0x285596 } else { 0x37373a }, 1.);
+        }
+    }
     // Wall of the embankment beside the way: pale below, bare concrete above.
     let a = s * (HALF_SHED + 0.02);
     let wall = |[u, v]: [f64; 2], [low, high]: [f64; 2], thick: f64, color: u32| {
@@ -156,6 +161,51 @@ fn shed(f: &StreetFace, s: f64, exit: &str) {
     }
     f.slab(Mat::PAINT, [js::min(a, a - s * 0.06), js::max(a, a - s * 0.06)], [0.6, 1.1], [1.25, 1.95], 0x27518f);
 }
+// Exit 2 only (1108, November 2018). Blue glass strips flank the open
+// doorway. Five dark strips across the central path are estimated from the
+// photograph. Keep the original flat sill, not a second walkable surface.
+fn banghak_marks(exit: &str) -> Option<[[[f64; 3]; 4]; 7]> {
+    if exit != "2" || crate::material::WEB_LOOK {
+        return None;
+    }
+    Some(std::array::from_fn(|i| {
+        if i < 2 {
+            // The glass face is at -0.20. Leave 10 mm inside the steel frame.
+            let [l, r] = if i == 0 { [-1.51, -0.77] } else { [0.77, 1.51] };
+            [[l, -0.196, 1.06], [r, -0.196, 1.06], [r, -0.196, 1.10], [l, -0.196, 1.10]]
+        } else {
+            let v = 0.12 + (i - 2) as f64 * 0.20;
+            [[-0.66, v, 0.034], [-0.66, v + 0.03, 0.034], [0.66, v + 0.03, 0.034], [0.66, v, 0.034]]
+        }
+    }))
+}
+
+#[cfg(test)]
+#[test]
+fn banghak_two_strips_clear_the_jambs_and_stay_on_the_sill() {
+    assert!(banghak_marks("1").is_none() && banghak_marks("3").is_none());
+    if crate::material::WEB_LOOK {
+        assert!(banghak_marks("2").is_none());
+        return;
+    }
+    let marks = banghak_marks("2").unwrap();
+    for (i, corners) in marks.into_iter().enumerate() {
+        for [x, v, y] in corners {
+            if i < 2 {
+                let a = if i == 0 { -x } else { x };
+                assert!(a > 0.72 + 0.04 && a < 1.6 - 0.08);
+                assert!(v > -0.20 && v < -0.19 && y > 0.06 && y < 2.07);
+            } else {
+                assert!(x.abs() < 0.72 - 0.04 && v > 0. && v < 1.1);
+                assert!(y > 0.03 && y < 0.04);
+            }
+        }
+    }
+    for pair in marks[2..].windows(2) {
+        assert!(pair[0][1][1] < pair[1][0][1]);
+    }
+}
+
 /// Way in 1: a train painted on the tiles towards the street.
 fn train_picture(f: &StreetFace) {
     let key = board(f.b, "banghak-train", [768., 512.], 0.4, |p, w, h| {

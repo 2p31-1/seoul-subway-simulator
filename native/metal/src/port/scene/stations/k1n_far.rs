@@ -36,6 +36,34 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
     };
     finish_materials(&b.kit);
     build(&mut Room::new(b, upper));
+    if id == "102" {
+        let hall = upper.hall;
+        let st = b.course.nearest(hall.track_d(hall.gate));
+        let lane = crate::scene::concourse::wide_gate(&b.course, st, hall);
+        let [[a, z], [l, r]] = bosan_studs(hall.gate, lane);
+        let y = hall.y + 0.012;
+        b.sweep(Mat::BUMPS, a, z, &[P(l, y), P(r, y)], crate::scene::platform_finish::TACTILE_TINT, 0.3, 3.2);
+    }
+}
+
+// 32210. The short transverse studded pad just before entry. Estimate
+// two tiles across, flush with the existing ribs beginning at gate + 0.9.
+// The separate branch further out is visible only in part.
+fn bosan_studs(gate: f64, lane: f64) -> [[f64; 2]; 2] {
+    [[gate + 0.6, gate + 0.9], [lane - 0.3, lane + 0.3]]
+}
+
+#[cfg(test)]
+#[test]
+fn bosan_studs_join_the_guide_inside_the_wide_gate() {
+    for (gate, lane) in [(243.5, 1.75), (-481.7, -2.3)] {
+        let [[a, z], [l, r]] = bosan_studs(gate, lane);
+        assert_eq!(z, gate + 0.9);
+        assert!((z - a - 0.3).abs() < 1e-8 && (r - l - 0.6).abs() < 1e-8);
+        assert!(l < lane - 0.15 && r > lane + 0.15);
+        // Centres are 1.36 m apart. Reserve 0.20 m for either housing.
+        assert!(l > lane - 0.68 + 0.20 && r < lane + 0.68 - 0.20);
+    }
 }
 
 /// Yangju.

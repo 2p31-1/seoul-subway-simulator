@@ -32,6 +32,100 @@ const FACE: f64 = -10.2;
 /// Far end of the bridge.
 const EAST: f64 = -24.4;
 
+// Keep the shoulder out of both lower flights (20242). Only reserve the
+// first half-flight from the south portal, plus the common 3 m at each
+// end. The upper half climbs over the bank. Include the 50 mm tile return.
+pub(super) const PLOT: super::stair_plots::Plot = super::stair_plots::Plot {
+    left: [7134.7, -7294. - (FOOT - HEAD) / 2.],
+    right: [7134.7, -7294.],
+    deep: 0.05 - DEEP,
+};
+
+#[cfg(test)]
+#[test]
+fn wolgye_three_keeps_both_lower_flights_free_of_the_bank() {
+    use super::stair_plots::{at_stairs, slope_room};
+    if crate::material::WEB_LOOK {
+        assert!(!at_stairs(7139., -7294., 0.05));
+        return;
+    }
+    let mut found = false;
+    for e in crate::scene::subway_entrances::entrances_near(7138.7, -7293.6) {
+        if e.node == "3404991214" {
+            assert!(at_stairs(e.x, e.z, 0.01));
+            found = true;
+        } else {
+            assert!(!at_stairs(e.x, e.z, 3. + 0.5 * e.width.hypot(e.length)));
+        }
+    }
+    assert!(found);
+    // Street, escalator, stair and the nearest rail. Sample the western
+    // shoulder using the two adjacent survey points of the return track.
+    for z in [-7306.5, -7303.6, -7295.8, -7294., -7291.1] {
+        let rail = 7141.8 + 0.6 * (z + 7314.8) / 38.9;
+        let top = rail - 1.72;
+        assert!(!at_stairs(7134.5, z, 0.19));
+        for x in [7134.71, 7136., 7137.45, 7140.05, 7140.14] {
+            assert!(at_stairs(x, z, 0.001));
+        }
+        assert!(!at_stairs(rail, z, 1.72));
+        let here = [top, z];
+        let room = slope_room(here, [top - 1., z]);
+        // Even the minimum stretch of the 4.18 m shoulder stops short.
+        let edge = top - room.max(4.18 * 0.005);
+        let rim = if z == -7294. { 7140.22 } else { 7140.15 };
+        assert!(edge > rim);
+        assert!(slope_room(here, [top + 1., z]) > 25.);
+    }
+    // Leave the upper bridge, the street and the freestanding sign clear.
+    for [x, z] in [[7139., -7315.], [7131.5, -7294.], [7139.1, -7288.6]] {
+        assert!(!at_stairs(x, z, 0.5));
+    }
+}
+
+/// 선로의 바닥판, 자갈, 풀이 아래쪽 계단과 그 입구 안으로 들어오지 않는다. 바닥판의 가장자리는 레일에서 2.72 m라 0.7 m 들어와 있었다.
+#[cfg(test)]
+#[test]
+fn the_bed_stays_out_of_the_lower_flight_of_wolgye_three() {
+    use crate::course::Course;
+    use crate::material::{Surfaces, WEB_LOOK};
+    use crate::scene::pieces::pieces;
+    use crate::scene::way::track_section;
+    use crate::scene::wayside::cross_section;
+    use crate::seoul::city;
+    use crate::seoul::network::{Database, departure};
+    use std::sync::Arc;
+    if WEB_LOOK {
+        return;
+    }
+    let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+    let kit = Surfaces::open();
+    let mut wrong: Vec<String> = vec![];
+    for line in ["K1", "K1S"] {
+        for dir in [1.0_f64, -1.0_f64] {
+            let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
+            let (plan, tracks) = departure(&data, line, start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let st = c.stations.iter().find(|s| s.stop.name == "월계").unwrap();
+            let (at, _) = cross_section(&c, 7139.0_f64, -7297.0_f64, st.d);
+            let rail: f64 = c.frame(at).y;
+            let model = track_section(&c, &kit, at - 20.0_f64, at + 20.0_f64).model;
+            let mut near: usize = 0;
+            for p in pieces(&model) {
+                near += usize::from(p.points.iter().any(|q| (7140.2_f64..7143.0_f64).contains(&q.x) && (-7303.0_f64..-7291.2_f64).contains(&q.z)));
+                let inside = p.points.iter().find(|q| {
+                    (7134.8_f64..7140.1_f64).contains(&q.x) && (-7303.0_f64..-7291.2_f64).contains(&q.z) && (rail - 1.4_f64..rail + 0.2_f64).contains(&q.y)
+                });
+                if let Some(q) = inside {
+                    wrong.push(format!("{line} {dir:+}: {:.2} {:.2} {:.2}, 레일 {rail:.2}", q.x, q.y, q.z));
+                }
+            }
+            assert!(near > 0_usize, "{line} {dir:+}: 계단 옆의 노반을 보지 못함");
+        }
+    }
+    assert!(wrong.is_empty(), "{}곳 {:#?}", wrong.len(), &wrong[..wrong.len().min(12)]);
+}
+
 /// Wall on the street in the west, from north to south.
 fn axis(t: f64) -> Frame {
     chord([7134.7, -7342.4], [7134.7, -7294.], t)

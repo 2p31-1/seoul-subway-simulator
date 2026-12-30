@@ -702,6 +702,51 @@ fn sheet(color: u32) -> Color {
 }
 const SKYLIGHT: Mat = mat("dangsan-skylight");
 const COVER: f64 = 0.035;
+
+// Gojan, behind the arched legs near door 5-2 (#18773, #28004). Low dark
+// opening lights below the sheet. The extent and tilt are estimates. End
+// bays retain the translucent panels (#21026). Stop at existing ribs.
+fn gojan_window_bays(line: &str, shed: &Shed, skin: Skin, bottom: f64, bays: f64) -> Option<[f64; 2]> {
+    if line != "K4" || shed.legs.is_none() || skin != Skin::Milk || bottom != 2.3 || bays < 10. {
+        return None;
+    }
+    let end = js::floor((bays - 8.) / 2.);
+    Some([end, bays - end])
+}
+
+#[test]
+fn gojan_low_windows_keep_the_ends_and_upper_sheet() {
+    if WEB_LOOK {
+        return;
+    }
+    let db = crate::seoul::network::Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let [c, _] = db.trunk("K4");
+    for id in ["450", "451", "452"] {
+        let st = c.stations.iter().find(|st| st.stop.code == id).unwrap();
+        let Some(shed) = line_shed(&c, st) else {
+            assert_ne!(id, "451");
+            continue;
+        };
+        let points = section(shed, 12.);
+        let chosen: Vec<_> = points.windows(2).filter(|p| gojan_window_bays("K4", shed, p[1].2, p[1].1, 48.).is_some()).collect();
+        if id != "451" {
+            assert!(chosen.is_empty());
+            continue;
+        }
+        assert_eq!(chosen.len(), 1);
+        let (top, sill) = (chosen[0][0], chosen[0][1]);
+        assert!((top.1 + (sill.1 - top.1) * GOJAN_HINGE - 2.9).abs() < 1e-8);
+        let bays = |line, n| gojan_window_bays(line, shed, sill.2, sill.1, n);
+        assert_eq!(bays("K4", 48.), Some([20., 28.]));
+        assert_eq!(bays("K4", 49.), Some([20., 29.]));
+        assert_eq!(bays("K4", 9.), None);
+        assert_eq!(bays("Kd", 48.), None);
+    }
+}
+
+const GOJAN_HINGE: f64 = 2. / 3.;
+const GOJAN_TILT: f64 = 0.045;
+
 #[allow(clippy::too_many_arguments)]
 pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f64, a: f64, z: f64, f: f64, ceilings: [Option<u32>; 2], access: f64) {
     let c = (lo + hi) / 2.;
@@ -735,15 +780,28 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
                 }
             } else if skin == Skin::Glass || skin == Skin::Milk {
                 let clear = skin == Skin::Glass && shed.clear;
-                b.sweep(
-                    if clear { Mat::GLASS } else { SKYLIGHT },
-                    a,
-                    z,
-                    &[P(x(u), y), P(x(v), h)],
-                    if clear { Color::of(0xeef4f3) } else { sheet(if skin == Skin::Milk && shed.legs.is_some() { 0xdcefe6 } else if skin == Skin::Milk { 0xf2f3e6 } else { 0xf2f5f3 }) },
-                    1.,
-                    3.2,
-                );
+                let windows = if WEB_LOOK { None } else { gojan_window_bays(&b.course.line.code, shed, skin, h, n) }
+                    .map(|[first, last]| [a + first * pitch, a + last * pitch]);
+                let panels = |from: f64, to: f64, bottom: (f64, f64)| {
+                    b.sweep(
+                        if clear { Mat::GLASS } else { SKYLIGHT },
+                        from,
+                        to,
+                        &[P(x(u), y), P(x(bottom.0), bottom.1)],
+                        if clear { Color::of(0xeef4f3) } else { sheet(if skin == Skin::Milk && shed.legs.is_some() { 0xdcefe6 } else if skin == Skin::Milk { 0xf2f3e6 } else { 0xf2f5f3 }) },
+                        1.,
+                        3.2,
+                    );
+                };
+                if let Some([from, to]) = windows {
+                    panels(a, from, (v, h));
+                    panels(from, to, (at(GOJAN_HINGE), up(GOJAN_HINGE)));
+                    panels(to, z, (v, h));
+                    let sash = [P(x(at(GOJAN_HINGE)), up(GOJAN_HINGE)), P(x(v - GOJAN_TILT), h)];
+                    b.sweep(Mat::GLASS, from, to, &sash, 0x879895, 1., 3.2);
+                } else {
+                    panels(a, z, (v, h));
+                }
                 b.sweep(
                     Mat::IRON,
                     a,
@@ -763,7 +821,13 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
                     }
                     // Uprights between the legs (#28004).
                     for d in js::range(0., n * 4.).map(|i| a + (i + 0.5) * pitch / 4.) {
-                        b.rod(Mat::IRON, b.coord(d, x(u), y), b.coord(d, x(v), h), 0.022, steel, 0.022);
+                        if windows.is_some_and(|[from, to]| d > from && d < to) {
+                            let hinge = || b.coord(d, x(at(GOJAN_HINGE)), up(GOJAN_HINGE));
+                            b.rod(Mat::IRON, b.coord(d, x(u), y), hinge(), 0.022, steel, 0.022);
+                            b.rod(Mat::IRON, hinge(), b.coord(d, x(v - GOJAN_TILT), h), 0.042, 0x394846, 0.042);
+                        } else {
+                            b.rod(Mat::IRON, b.coord(d, x(u), y), b.coord(d, x(v), h), 0.022, steel, 0.022);
+                        }
                     }
                 }
             } else {

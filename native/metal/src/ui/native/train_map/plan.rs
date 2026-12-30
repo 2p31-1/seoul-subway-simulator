@@ -54,7 +54,8 @@ fn visit(route: &Route, call: &Call, next: bool, past: bool, en: bool) -> Row {
     if call.pass {
         lines.push(format!("{} {departure}", tr(en, "통과 계획", "Passing time")));
         if past || call.actual_dep.is_some() {
-            lines.push(format!("{actual} {}", observed(call.actual_dep, call.dep, en)));
+            let note = if call.actual_dep.is_some() { tr(en, " · 주행 기록 보간", " · Between recorded samples") } else { "" };
+            lines.push(format!("{actual} {}{note}", observed(call.actual_dep, call.dep, en)));
         }
     } else {
         let arr = planned(call.arr, false, en);
@@ -162,14 +163,25 @@ impl Board {
     pub(super) fn plan(&mut self, ui: &mut Ui<Act>, catalog: &Catalog, h: f32, scroll: f32) -> Option<(usize, usize)> {
         if self.prepared.is_none() { self.prepared = Some(Prepared::new(self, catalog)); }
         let table = self.prepared.as_ref().unwrap();
-        ui.add(COLUMN.pad(sides(3., 12.)).height(46.).fixed(), |ui| {
+        ui.add(COLUMN.pad(sides(5., 12.)).fixed(), |ui| {
             words(ui, &table.heading, TEXT.weight(650.).color(GOLD));
+            if self.data.partial_history && self.selected == self.data.player && !self.compare {
+                words(ui, tr(self.en, "주행 기록은 일부 구간만 있습니다", "Only part of this trip was recorded"), TEXT.color(MUTED).size(12.));
+            }
         });
-        let list = scrolling(ui, C::Rows, (h - 46.).max(1.), scroll);
+        // Let a long destination wrap before allocating the rest to the table.
+        let list = scrolling(ui, C::Rows, h, scroll);
         if table.rows.is_empty() {
-            let empty = if self.compare { tr(self.en, "이 갈래에 비교할 운행 계획이 없습니다", "No stopping patterns on this branch") }
+            let empty = if self.data.timetable_missing { tr(self.en, "시각표를 읽을 수 없습니다", "Could not read the timetable") }
+                else if self.compare { tr(self.en, "이 갈래에 비교할 운행 계획이 없습니다", "No stopping patterns on this branch") }
                 else { tr(self.en, "이 열차는 운행 계획이 없습니다", "No schedule for this train") };
-            ui.add(COLUMN.pad(all(16.)).fixed(), |ui| words(ui, empty, TEXT.color(MUTED)));
+            ui.add(COLUMN.pad(all(16.)).gaps(8.).fixed(), |ui| {
+                words(ui, empty, TEXT.color(MUTED));
+                if !self.compare {
+                    let train = &self.data.trains[self.selected];
+                    words(ui, &self.reading(train, catalog), TEXT.color(MUTED));
+                }
+            });
         }
         let mut center = None;
         for (i, row) in table.rows.iter().enumerate() {
@@ -199,6 +211,8 @@ mod tests {
         let row = visit(&Route::default(), &call, false, true, false);
         assert!(row.lines[0].contains("00:00:05 +1 추정"));
         assert!(row.lines[1].contains("+6초"));
+        assert!(row.lines[1].contains("주행 기록 보간"));
+        assert!(visit(&Route::default(), &call, false, true, true).lines[1].contains("Between recorded samples"));
         assert!(row.lines[2].contains("90 km/h"));
         assert!(!row.lines.join(" ").contains("정차"));
     }

@@ -27,6 +27,7 @@ pub enum Control {
     Tab(Tab),
     Language,
     Branch,
+    Route(usize),
     All,
     Near,
     Mine,
@@ -38,10 +39,16 @@ pub enum Control {
     Day,
     Canvas,
     Rows,
+    Picker,
     Info,
 }
 
 use Control as C;
+
+enum Chooser {
+    Branches,
+    Trains(Vec<usize>),
+}
 
 pub(crate) struct Board {
     data: Snapshot,
@@ -51,8 +58,8 @@ pub(crate) struct Board {
     en: bool,
     stops: bool,
     compare: bool,
-    /// A list of running trains, or a short list where markers overlap.
-    list: Option<Vec<usize>>,
+    /// Choosing or dismissing a candidate must not move the current selection.
+    list: Option<Chooser>,
     center_next: bool,
     prepared: Option<plan::Prepared>,
     geography: Geography,
@@ -77,7 +84,7 @@ fn name(route: &Route, at: usize, en: bool) -> &str {
 }
 
 fn clock(sec: f64) -> String {
-    let s = sec.round() as i64;
+    let s = sec.floor() as i64;
     format!("{:02}:{:02}:{:02}{}", s.div_euclid(3600).rem_euclid(24), s.div_euclid(60).rem_euclid(60), s.rem_euclid(60), if s >= 86400 { " +1" } else { "" })
 }
 
@@ -130,7 +137,10 @@ fn words(ui: &mut Ui<Act>, text: &str, style: Type) {
 }
 
 fn scrolling(ui: &mut Ui<Act>, control: C, height: f32, scroll: f32) -> usize {
-    let style = Style { overflow: Overflow::Scroll, ..COLUMN.height(height).full_width().fixed() };
+    let frame = if control == C::Rows {
+        Style { min: [Auto, Px(1.)], ..COLUMN.flexible(1.) }
+    } else { COLUMN.height(height).fixed() };
+    let style = Style { overflow: Overflow::Scroll, ..frame.full_width() };
     let list = ui.solid(Act::Traffic(control), style, |_| ());
     ui.tree.nodes[list].scroll = scroll;
     ui.tree.reopen(list);
@@ -149,6 +159,14 @@ impl Board {
     }
 
     pub(crate) fn english(&self) -> bool { self.en }
+
+    pub(crate) fn description(&self) -> &'static str {
+        match self.tab {
+            Tab::Map => tr(self.en, "열차 위치 지도 · 목록에서 열차 선택", "Train positions · select a train from the list"),
+            Tab::Graph => tr(self.en, "열차 다이어그램 · 가로는 시각, 세로는 역 사이 거리", "Train graph · time horizontally, distance vertically"),
+            Tab::Plan => tr(self.en, "정차·통과 계획표", "Stops & passes"),
+        }
+    }
 
     pub(crate) fn zoom(&mut self, factor: f64, point: [f64; 2]) {
         match self.tab {
@@ -172,11 +190,15 @@ impl Board {
         self.list.take().is_some()
     }
 
-    fn select(&mut self, i: usize) {
+    pub(crate) fn picking(&self) -> bool { self.list.is_some() }
+
+    fn select(&mut self, i: usize, open_plan: bool) {
         let Some(t) = self.data.trains.get(i) else { return };
         if self.data.routes.contains(&t.route) {
             self.branch = t.route;
         }
+        if open_plan { self.tab = Tab::Plan; }
+        if self.selected != i { self.stops = false; }
         self.selected = i;
         self.list = None;
         self.compare = false;
@@ -184,39 +206,53 @@ impl Board {
         self.image = None;
     }
 
+    fn pick_mark(&mut self, ids: Vec<usize>) {
+        match ids.as_slice() {
+            [] => (),
+            &[i] => self.select(i, false),
+            _ => self.list = Some(Chooser::Trains(ids)),
+        }
+    }
+
     pub(crate) fn choose(&mut self, c: C, point: [f64; 2]) {
         self.prepared = None;
         match c {
             C::Canvas if self.tab == Tab::Map => {
                 let candidates = self.geography.hit(point);
-                if let Some(&i) = candidates.first() {
-                    self.select(i);
-                    if candidates.len() > 1 {
-                        self.list = Some(candidates);
-                    }
-                }
+                self.pick_mark(candidates);
             }
             C::Canvas if self.tab == Tab::Graph => {
-                if let Some(i) = self.graph.hit(point) { self.select(i) }
+                if let Some(i) = self.graph.hit(point) { self.select(i, true) }
             }
             C::Tab(tab) => {
                 self.tab = tab;
                 self.list = None;
-                if tab == Tab::Plan { self.center_next = true }
+                if tab == Tab::Plan {
+                    self.center_next = true;
+                    let route = self.data.trains[self.selected].route;
+                    if self.branch != route && self.data.routes.contains(&route) {
+                        self.compare = true;
+                    }
+                }
             }
             C::Language => self.en = !self.en,
             C::Branch => {
-                let routes = &self.data.routes;
-                if !routes.is_empty() {
-                    let at = routes.iter().position(|&r| r == self.branch).unwrap_or(0);
-                    self.branch = routes[(at + 1) % routes.len()];
-                }
-                self.list = None;
-                if self.tab == Tab::Plan { self.compare = true; }
+                self.list = if matches!(self.list, Some(Chooser::Branches)) { None }
+                    else { Some(Chooser::Branches) };
             }
-            C::Select(i) => self.select(i),
+            C::Route(route) if self.data.routes.contains(&route) => {
+                let changed = self.branch != route;
+                self.branch = route;
+                self.list = None;
+                if changed {
+                    self.compare = self.data.trains[self.selected].route != route;
+                    self.center_next = true;
+                    self.graph.reset();
+                }
+            }
+            C::Select(i) => self.select(i, true),
             C::Mine => {
-                self.select(self.data.player);
+                self.select(self.data.player, false);
                 if self.tab == Tab::Map { self.geography.near(self.data.trains[self.selected].pos) }
                 if self.tab == Tab::Graph { self.graph.reset() }
             }
@@ -232,17 +268,21 @@ impl Board {
                     ids.sort_by_key(|&i| match self.data.trains[i].role {
                         Role::Player => 0, Role::Ahead => 1, Role::Behind => 2, Role::Meeting | Role::Passing => 3, Role::Other => 4,
                     });
-                    self.list = Some(ids);
+                    self.list = Some(Chooser::Trains(ids));
                 }
             }
             C::Stops => { self.stops = !self.stops; self.center_next = true; }
-            C::Kinds => { self.compare = !self.compare; self.center_next = true; }
+            C::Kinds => {
+                if self.compare { self.select(self.selected, false); }
+                else { self.compare = true; }
+                self.center_next = true;
+            }
             _ => return,
         }
         self.image = None;
     }
 
-    fn branch_name(&self, catalog: &Catalog) -> String {
+    fn branch_name(&self, catalog: &Catalog, compact: bool) -> String {
         let r = &catalog.routes[self.branch];
         let last = name(r, r.stops.len().saturating_sub(1), self.en);
         let branch = match r.code.as_str() {
@@ -251,7 +291,8 @@ impl Board {
             _ => last,
         };
         let line = tr(self.en, &r.name, &r.code);
-        if self.data.routes.len() > 1 { format!("{line} · {branch} ↻") } else { line.into() }
+        if self.data.routes.len() == 1 { return line.into(); }
+        if compact { format!("{branch} ▾") } else { format!("{line} · {branch} ▾") }
     }
 
     fn tabs(&self, ui: &mut Ui<Act>) {
@@ -288,8 +329,27 @@ impl Board {
         }
     }
 
+    fn branches(&self, ui: &mut Ui<Act>, catalog: &Catalog, h: f32, scroll: f32) {
+        let list = scrolling(ui, C::Picker, h, scroll);
+        for &id in &self.data.routes {
+            let r = &catalog.routes[id];
+            let row = Act::Traffic(C::Route(id));
+            let on = id == self.branch;
+            let fill = if on { css("#264536") } else { ui.fade(row, PANEL, css("#273e52")) };
+            let style = Style { min: [Auto, Px(48.)], ..COLUMN.pad(sides(9., 14.)).gaps(4.).fill(fill).line(0.5, css("#2d4359")).fixed() };
+            ui.on(on).control(row, true, style, |ui| {
+                let title = tr(self.en, &r.name, &r.code);
+                let ends = if r.circular() { tr(self.en, "순환선", "Loop").into() }
+                    else { format!("{} ↔ {}", name(r, 0, self.en), name(r, r.stops.len().saturating_sub(1), self.en)) };
+                let mark = if on { "✓ " } else { "" };
+                words(ui, &format!("{mark}{title} · {ends}"), TEXT.color(if on { HI } else { PAPER }));
+            });
+        }
+        ui.tree.leave(list);
+    }
+
     fn train_list(&self, ui: &mut Ui<Act>, catalog: &Catalog, ids: &[usize], h: f32, scroll: f32) {
-        let list = scrolling(ui, C::Rows, h, scroll);
+        let list = scrolling(ui, C::Picker, h, scroll);
         for &i in ids {
             let t = &self.data.trains[i];
             let row = Act::Traffic(C::Select(i));
@@ -308,7 +368,10 @@ impl Board {
         let en = self.en;
         if t.pos.is_none() { return tr(en, "지금은 운행하지 않습니다", "Not running now").into(); }
         let next = t.next.and_then(|i| t.calls.get(i)).map_or("—", |s| name(&catalog.routes[t.route], s.stop, en));
-        let lag = t.delay.map_or_else(|| "—".into(), |s| format!("{:+}{}", s.round() as i64, tr(en, "초", "s")));
+        let lag = t.delay.map_or_else(|| "—".into(), |s| {
+            let qualifier = if t.delay_estimated { tr(en, " 추정", " est.") } else { "" };
+            format!("{:+}{}{qualifier}", s.round() as i64, tr(en, "초", "s"))
+        });
         let speed = t.speed.map_or_else(|| "—".into(), |m| format!("{:.0} km/h", m * 3.6));
         let source = match t.source {
             Source::Player => tr(en, "운행 기록", "Player"),
@@ -337,6 +400,9 @@ impl Board {
             }
             if self.tab == Tab::Graph {
                 words(ui, tr(self.en, "굵은 선은 내 열차 · 흰색은 실제 주행", "Bold · my train   White · recorded"), TEXT.color(MUTED).size(13.));
+            }
+            if self.data.partial_history {
+                words(ui, tr(self.en, "내 열차의 주행 기록은 일부 구간만 있습니다", "Only part of my trip was recorded"), TEXT.color(GOLD).size(13.));
             }
         });
         ui.tree.leave(list);
@@ -378,9 +444,9 @@ impl Board {
         let row = ROW.height(48.).pad(sides(2., 4.)).gaps(4.).fixed();
         ui.add(row, |ui| {
             ui.control(Act::CloseSheet, true, MIDDLE.square(44.).fixed(), |ui| { ui.icon(icons::X, 18., WHITE); });
-            let label = self.branch_name(catalog);
+            let label = self.branch_name(catalog, width < 400. || wide && width < 860.);
             if self.data.routes.len() > 1 {
-                button(ui, C::Branch, &label, false, 1.6);
+                button(ui, C::Branch, &label, matches!(self.list, Some(Chooser::Branches)), 1.6);
             } else {
                 ui.add(MIDDLE.flexible(1.6), |ui| words(ui, &label, TEXT));
             }
@@ -391,16 +457,23 @@ impl Board {
         if !wide { ui.add(row, |ui| self.tabs(ui)); }
         ui.add(row, |ui| self.tools(ui));
         let mut h = height - if wide { 96. } else { 144. };
-        if self.data.estimated {
+        if self.data.timetable_missing || self.data.estimated {
             ui.add(MIDDLE.height(24.).fixed(), |ui| {
-                ui.say(TEXT.size(12.).color(GOLD), tr(self.en, "시간표가 없어 배차 간격으로 위치를 추정합니다", "Positions estimated from service intervals"));
+                let note = if self.data.timetable_missing {
+                    tr(self.en, "노선 전체 시간표를 불러오지 못했습니다", "Line timetable unavailable")
+                } else {
+                    tr(self.en, "시간표가 없어 배차 간격으로 위치를 추정합니다", "Positions estimated from service intervals")
+                };
+                ui.say(TEXT.size(12.).color(GOLD), note);
             });
             h -= 24.;
         }
         let h = h.max(1.);
         let mut center = None;
-        if let Some(ids) = &self.list {
+        if let Some(Chooser::Trains(ids)) = &self.list {
             self.train_list(ui, catalog, ids, h, scroll);
+        } else if matches!(self.list, Some(Chooser::Branches)) {
+            self.branches(ui, catalog, h, scroll);
         } else if self.tab == Tab::Plan {
             center = self.plan(ui, catalog, h, scroll);
         } else {
@@ -420,5 +493,70 @@ impl Board {
         ui.tree.leave(panel);
         ui.tree.leave(root);
         center
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frozen() -> Board {
+        Board::new(Snapshot {
+            routes: vec![0, 1],
+            trains: vec![
+                Train { role: Role::Player, ..Default::default() },
+                Train { route: 1, ..Default::default() },
+                Train::default(),
+            ],
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn overlapping_marks_do_not_commit_a_choice_on_cancel() {
+        let mut b = frozen();
+        b.pick_mark(vec![1, 2]);
+        assert!(b.picking());
+        assert!(b.back());
+        assert_eq!((b.selected, b.branch, b.tab), (0, 0, Tab::Map));
+        b.pick_mark(vec![1, 2]);
+        b.choose(C::Select(1), [0.; 2]);
+        assert_eq!((b.selected, b.branch, b.tab), (1, 1, Tab::Plan));
+        assert!(!b.picking() && !b.compare);
+        b.choose(C::Tab(Tab::Map), [0.; 2]);
+        b.pick_mark(vec![2]);
+        assert_eq!((b.selected, b.branch, b.tab), (2, 0, Tab::Map));
+    }
+
+    #[test]
+    fn comparing_another_branch_keeps_the_train_and_returns_to_its_plan() {
+        let mut b = frozen();
+        b.choose(C::Tab(Tab::Plan), [0.; 2]);
+        b.choose(C::Branch, [0.; 2]);
+        b.choose(C::Route(99), [0.; 2]);
+        assert!(b.picking());
+        assert_eq!(b.branch, 0);
+        b.choose(C::Route(1), [0.; 2]);
+        assert!(!b.picking() && b.compare);
+        assert_eq!((b.selected, b.branch), (0, 1));
+        b.choose(C::Kinds, [0.; 2]);
+        assert!(!b.compare);
+        assert_eq!((b.selected, b.branch), (0, 0));
+    }
+
+    #[test]
+    fn train_clock_waits_for_the_actual_second_across_midnight() {
+        assert_eq!(clock(86_399.9999), "23:59:59");
+        assert_eq!(clock(86_400.0001), "00:00:00 +1");
+    }
+
+    #[test]
+    fn interval_identity_is_private_and_an_inferred_delay_is_marked() {
+        let b = frozen();
+        let t = Train { source: Source::Interval, interval_id: Some(61789), delay: Some(15.), delay_estimated: true,
+            pos: Some([0., 0.]), ..Default::default() };
+        let catalog = Catalog::new(vec![Route::default()]);
+        assert!(!title(&t, &catalog, false).contains("61789"));
+        assert!(b.reading(&t, &catalog).contains("+15초 추정"));
     }
 }

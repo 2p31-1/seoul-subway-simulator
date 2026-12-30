@@ -163,6 +163,12 @@ pub enum Level {
     Far,
 }
 impl Level {
+    /// 주변 열차는 멀리 있어도 문이 움직이는 간편형을 남긴다.
+    /// 눈에서 차량 중심까지의 거리에서 차장 절반을 뺀 값이다.
+    pub fn other(distance: f64, now: Self) -> Self {
+        if distance <= 100. || (now == Self::Near && distance < 108.) { Self::Near } else { Self::Middle }
+    }
+
     /// 단계가 바뀌는 자리에서 깜박이지 않게 지금 단계에 조금 더 머문다.
     pub fn at(distance: f64, now: Self) -> Self {
         let slack = |edge: f64, inside: bool| if inside { edge * 1.08 } else { edge };
@@ -179,6 +185,87 @@ impl Level {
 pub struct Detail {
     pub model: Model,
     pub cars: Vec<Car>,
+}
+
+impl Detail {
+    /// 운행별 번호와 행선이 거리나 상세 설정에 따라 사라지지 않게 한다.
+    /// 두 단계가 같은 정점을 쓰되 각자 따로 켜고 끈다. 이음·청룡은 이미 둘 다 있다.
+    pub fn for_traffic(mut self) -> Self {
+        for car in &mut self.cars {
+            for &i in &car.near {
+                let board = &self.model.draws[i];
+                if board.material != signs::SIGN && board.material != signs::MAEUM {
+                    continue;
+                }
+                let same = |&j: &usize| {
+                    let other = &self.model.draws[j];
+                    other.node == board.node && other.material == board.material
+                };
+                if !car.middle.iter().any(same) {
+                    let copy = board.clone();
+                    car.middle.push(self.model.push(copy));
+                }
+            }
+        }
+        self
+    }
+
+    /// 간편형만 새로 준비한 경우 무거운 근경 버퍼는 화면에 보내기 전에 놓는다.
+    /// 마디 번호와 순서는 유지한다. 문과 집전장치의 관절은 그 번호로 움직인다.
+    pub fn middle_only(mut self) -> Self {
+        let mut index = vec![usize::MAX; self.model.draws.len()];
+        for car in &self.cars {
+            for &i in &car.middle {
+                index[i] = 0;
+            }
+        }
+        let mut next = 0;
+        self.model.draws = self
+            .model
+            .draws
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, draw)| {
+                if index[i] == usize::MAX {
+                    return None;
+                }
+                index[i] = next;
+                next += 1;
+                Some(draw)
+            })
+            .collect();
+        for car in &mut self.cars {
+            car.near = vec![];
+            car.driver = vec![];
+            car.steps = vec![];
+            for i in &mut car.middle {
+                *i = index[*i];
+            }
+        }
+        self
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn nearby_trains_keep_a_single_level_through_the_hysteresis_band() {
+    use Level::*;
+    let mut level = Far;
+    for (distance, expected) in [
+        (600., Middle),
+        (170., Middle),
+        (100.01, Middle),
+        (100., Near),
+        (100.01, Near),
+        (107.99, Near),
+        (108., Middle),
+        (107.99, Middle),
+        (-12., Near),
+    ] {
+        level = Level::other(distance, level);
+        assert_eq!(level, expected, "{distance}");
+    }
+    assert_eq!(Level::at(100., Near), Middle);
 }
 
 // 먼저 설주를 벗어나고 양 끝에서 감속한다. 첫 문과 둘째 문은 종방향 부호만 다르다.

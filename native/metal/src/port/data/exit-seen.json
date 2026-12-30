@@ -691,6 +691,7 @@
  "철산/3": {"side":"right","steps":2},
  "철산/4": {"steps":2,"mouth":"ee"},
  "청계산입구/1": {"side":"right","steps":1,"kit":"form.plain"},
+ "청구/1": {"mouth":"ee"},
  "청구/3": {"steps":2},
  "청담/10": {"side":"right","steps":2},
  "청담/11": {"steps":1},

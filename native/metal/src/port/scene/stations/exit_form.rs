@@ -215,6 +215,10 @@ pub fn exit_form(e: &Entrance) -> ExitForm {
         (form.truss, form.gable, form.fan, form.barrel, form.shell, form.visor, form.round) = Default::default();
         (form.head, form.glaze) = (None, None);
     }
+    if wangsimni_four(e) {
+        form.stone = true;
+        form.iron = true;
+    }
     form
 }
 /// `block(mat, u, h, v, width, height, depth, color)`
@@ -350,6 +354,34 @@ pub fn lanes(width: f64, mouth: &str) -> Vec<Lane> {
 pub fn glazed(e: &Entrance) -> bool {
     matches!(exit_shape(e).shape, Shape::Gate | Shape::Lean(_))
 }
+// Samgakji 2 (20849). Tape on the inside of the window posts behind the
+// entrance. Follow the standard arch supports in subway_entrances. The
+// number of bays and the stripe pitch are estimates, not survey dimensions.
+fn samgakji_tape(e: &Entrance, point: &dyn Fn(f64, f64, f64) -> Vector3, mut draw: impl FnMut([Vector3; 4], u32)) {
+    if (e.node, e.station, e.exit, e.roof, e.wall) != ("2385324666", "삼각지", "2", "arch", "glass") {
+        return;
+    }
+    let bays = (e.length / 1.97).ceil();
+    for side in [-1., 1.] {
+        // 112 mm posts, with the paint 2 mm clear of the inward face.
+        let u = side * (e.width / 2. - 0.13 - 0.058);
+        for i in 1..=bays as usize {
+            let v = -e.length / 2. + 0.11 + i as f64 * (e.length - 0.22) / bays;
+            // Neighbouring stripes share their edges. The two ends are level.
+            let edge = |row: i32, dv: f64| {
+                let slope = if row == 0 || row == 17 { 0. } else { dv * 0.8 };
+                point(u, 1.105 + f64::from(row) * 0.048 + slope, v + side * dv)
+            };
+            for j in 0..17 {
+                draw(
+                    [edge(j, -0.05), edge(j, 0.05), edge(j + 1, 0.05), edge(j + 1, -0.05)],
+                    if j % 2 == 0 { 0xf7c32d } else { 0x232324 },
+                );
+            }
+        }
+    }
+}
+
 /// Heads of the escalators in the mouth, from the plates in the floor to the
 /// handrails that go down out of sight, and rails between flights of stairs.
 /// The slope is that of any escalator, the other sizes are estimates.
@@ -358,6 +390,9 @@ pub fn escalator_heads(b: &Batch, e: &Entrance, s: &Site, list: &[Lane], panel: 
     let (point, block) = (s.point, s.block);
     let front = -e.length / 2.;
     let brink = front + 2.15;
+    samgakji_tape(e, point, |[p, q, r, t], ink| {
+        b.quad(Mat::PAINT, p, q, r, t, ink, 1.);
+    });
     // Glass at the newer exits, dark steel at the others.
     let side = if glazed(e) { Side::Glass(0x9fb4b6) } else { Side::Steel(0x6f7577) };
     let lifts: Vec<&Lane> = list.iter().filter(|l| l.lift).collect();
@@ -678,7 +713,59 @@ pub fn stone_posts(b: &Batch, e: &Entrance, s: &Site) {
 /// letters: 1128, 20856 and 1127 show them on the other one only.
 pub fn plated_posts(b: &Batch, e: &Entrance, s: &Site, form: &ExitForm) {
     engraved_posts(b, e, s, form.plate);
+    terminal_lattice(e, |u, [v, h], [w, k], r| {
+        b.rod(Mat::STEEL, (s.point)(u, h, v), (s.point)(u, k, w), r, 0x282727, 2. * r);
+    });
 }
+
+// Express Bus Terminal 5, November 2018 (28660). Only the right side is
+// clear. The openwork pattern and bay length are estimates. Keep it between
+// the handrail and the panes, directly over the side wall's steel cap.
+fn terminal_lattice(e: &Entrance, mut bar: impl FnMut(f64, [f64; 2], [f64; 2], f64)) {
+    if (e.node, e.station, e.exit, e.roof, e.wall) != ("3146849639", "고속터미널", "5", "arch", "glass") {
+        return;
+    }
+    let u = across(Hand::Right) * (e.width / 2. - 0.13 - 0.084);
+    let start = -e.length / 2. + 0.43;
+    let end = e.length / 2. - 0.11;
+    let (low, top) = (1.084, 1.438);
+    for h in [low, top] {
+        bar(u, [start, h], [end, h], 0.018);
+    }
+    let bays = ((end - start) / 0.54).round().max(1.) as usize;
+    let step = (end - start) / bays as f64;
+    for i in 0..bays {
+        let v = start + i as f64 * step;
+        bar(u, [v, low], [v + step, top], 0.012);
+        bar(u, [v, top], [v + step, low], 0.012);
+        bar(u, [v + step, low], [v + step, top], 0.014);
+    }
+}
+// Wangsimni 4 (#28663, 2018-09-15). A pair of pale, round-topped stones
+// in front of the dark openwork on the sides and back. Dimensions estimated.
+fn wangsimni_four(e: &Entrance) -> bool {
+    !WEB_LOOK && (e.node, e.station, e.exit, e.roof, e.wall) == ("3403004994", "왕십리", "4", "open", "granite")
+}
+
+fn wangsimni_cap(u: f64, v: f64, mut face: impl FnMut([[f64; 3]; 4])) {
+    // Match the full 0.40 by 0.46 m section below, then round both shoulders.
+    let ring = |i: usize| {
+        let (s, c) = js::sin_cos(i as f64 * js::PI / 8.);
+        let (h, d) = (1.44 + 0.16 * s, 0.07 + 0.16 * c);
+        [[u - 0.20, h, v - d], [u + 0.20, h, v - d], [u + 0.20, h, v + d], [u - 0.20, h, v + d]]
+    };
+    let mut a = ring(0);
+    for i in 1..=4 {
+        let z = ring(i);
+        for j in 0..4 {
+            let k = (j + 1) % 4;
+            face([a[j], z[j], z[k], a[k]]);
+        }
+        a = z;
+    }
+    face([a[0], a[3], a[2], a[1]]);
+}
+
 fn engraved_posts(b: &Batch, e: &Entrance, s: &Site, plate: Option<f64>) {
     let key = mat("Seoul exit stone");
     if !b.kit.has(key) {
@@ -699,11 +786,23 @@ fn engraved_posts(b: &Batch, e: &Entrance, s: &Site, plate: Option<f64>) {
         b.kit.set("Seoul exit stone", Material { map: Some(Arc::new(map)), roughness: 0.9, transparent: !WEB_LOOK, depth_write: WEB_LOOK, ..Material::standard() });
     }
     b.own_sign(key);
+    let four = wangsimni_four(e);
     for side in [-1., 1.] {
-        let u = side * (e.width / 2. - 0.17);
+        let u = side * (e.width / 2. - if four { 0. } else { 0.17 });
         let v = -e.length / 2. + 0.2;
-        (s.block)(Mat::BASE, u, 0.72, v, 0.4, 1.44, 0.46, 0xb3b0a9);
-        (s.block)(Mat::BASE, u, 1.47, v, 0.31, 0.07, 0.36, 0xa9a69f);
+        if four {
+            // Keep the inner edge beyond the warning tiles. Return the grip into the stone.
+            (s.block)(Mat::BASE, u, 0.66, v, 0.4, 1.56, 0.46, 0xb3b0a9);
+            wangsimni_cap(u, v, |q| {
+                let [a, p, r, t] = q.map(|[x, y, z]| (s.point)(x, y, z));
+                b.quad(Mat::BASE, a, p, r, t, 0xb3b0a9, 1.2);
+            });
+            let grip = |d: f64| (s.point)(u - side * d, 0.86, v - 0.16);
+            b.rod(Mat::STEEL, grip(0.27), grip(0.18), 0.033, s.frame, 0.);
+        } else {
+            (s.block)(Mat::BASE, u, 0.72, v, 0.4, 1.44, 0.46, 0xb3b0a9);
+            (s.block)(Mat::BASE, u, 1.47, v, 0.31, 0.07, 0.36, 0xa9a69f);
+        }
         if plate != Some(side) {
             // The rear of the sheet lies inside the stone, or its mirrored letters show through.
             let (out, deep) = if WEB_LOOK { (0.235, 0.012) } else { (0.232, 0.008) };
@@ -838,6 +937,20 @@ pub fn round_walls(b: &Batch, e: &Entrance, s: &Site) {
     (s.block)(Mat::BASE, 0., 0.77, back, e.width, 1.54, 0.38, color);
 }
 
+// Two rows of small diamonds rather than the usual single wide X.
+// Opposite diagonals are on opposite faces so that they do not flicker at their crossing.
+fn wangsimni_mesh(length: f64, mut strip: impl FnMut([[f64; 2]; 4], f64)) {
+    let cells = (length / 0.18).round().max(1.);
+    for i in js::range(0., cells) {
+        let (a, z) = (i / cells, (i + 1.) / cells);
+        for y in [1.13, 1.32] {
+            let h = y + 0.19;
+            strip([[a, y - 0.012], [z, h - 0.012], [z, h + 0.012], [a, y + 0.012]], 0.003);
+            strip([[a, h - 0.012], [z, y - 0.012], [z, y + 0.012], [a, h + 0.012]], -0.003);
+        }
+    }
+}
+
 /// Black cast railing over the low side walls and across the far end.
 pub fn iron_rail(b: &Batch, e: &Entrance, s: &Site) {
     let edge = e.width / 2. - 0.13;
@@ -852,6 +965,26 @@ pub fn iron_rail(b: &Batch, e: &Entrance, s: &Site) {
         let n = js::max(2., js::round(length / 0.62));
         for (h, r) in [(1.12, 0.05), (1.53, 0.075)] {
             b.rod(Mat::STEEL, at(0., h), at(1., h), r / 2., black, r);
+        }
+        if wangsimni_four(e) {
+            let ((x0, z0), (x1, z1)) = (p(0.), p(1.));
+            wangsimni_mesh(length, |strip, shift| {
+                let [a, c, d, f] = strip.map(|[t, h]| {
+                    let (x, z) = p(t);
+                    (s.point)(x + shift * (z1 - z0) / length, h, z - shift * (x1 - x0) / length)
+                });
+                b.quad(Mat::STEEL, a, c, d, f, black, 1.);
+                b.quad(Mat::STEEL, f, d, c, a, black, 1.);
+            });
+            let posts = (length / 1.15).round().max(1.);
+            for i in js::through(0., posts, 1.) {
+                // The back rail shares the two side end posts.
+                if x0 != x1 && (i == 0. || i == posts) {
+                    continue;
+                }
+                b.rod(Mat::STEEL, at(i / posts, 0.95), at(i / posts, 1.53), 0.026, black, 0.052);
+            }
+            return;
         }
         for i in js::upto(0., n, 1.) {
             for (from, to) in [(1.13, 1.51), (1.51, 1.13)] {
@@ -968,10 +1101,14 @@ pub fn pier_roof(b: &Batch, e: &Entrance, s: &Site) {
     }
     let mid = (end + l / 2.) / 2. - 0.1;
     block(Mat::BASE, 0., 2.79, mid, w, 0.12, l / 2. - end + 0.2, 0xa5a8a6);
+    // 청구 1번(#20755, 2018-09-15)은 양쪽 감지주가 돌기둥 안쪽에 선다. 전면과 표지 자리는 유지한다.
+    // 기둥과 받침의 뒤를 16 cm 줄여 받침이 문턱에서 50 cm에 끝난다. 밑판까지 35 mm를 남기는 추정치다.
+    let trim = if (e.node, e.station, e.exit) == ("3401297208", "청구", "1") { 0.16 } else { 0. };
+    let center = front + 0.3 - trim / 2.;
     for side in [-1., 1.] {
         let u = side * (w / 2. - 0.19);
-        block(Mat::BASE, u, 0.25, front + 0.3, 0.52, 0.5, 0.72, 0xa3a4a0);
-        block(Mat::BASE, u, 1.65, front + 0.3, 0.46, 2.3, 0.64, 0xbab9b4);
+        block(Mat::BASE, u, 0.25, center, 0.52, 0.5, 0.72 - trim, 0xa3a4a0);
+        block(Mat::BASE, u, 1.65, center, 0.46, 2.3, 0.64 - trim, 0xbab9b4);
         block(Mat::RUBBER, u, 1.38, front - 0.022, 0.47, 0.012, 0.01, 0x6e706d);
         block(Mat::GLASS, side * (w / 2. - 0.13), 1.9, 0.35, 0.029, 1.69, l - 1., PANE);
     }
@@ -1012,6 +1149,17 @@ pub fn flare_roof(b: &Batch, e: &Entrance, s: &Site) {
     }
 }
 
+// Cheonggu 1 (20755). Plain route numbers in the two colours above the name.
+const PIER_ROUTE_RADIUS: f64 = 13.;
+type RouteDot = (&'static str, &'static str, f64);
+fn pier_heading(e: &Entrance) -> (&'static [RouteDot], f64) {
+    if (e.node, e.station, e.exit) == ("3401297208", "청구", "1") {
+        (&[("5", "#8753ae", 17.), ("6", "#b36530", 47.)], 58.)
+    } else {
+        (&[], 18.)
+    }
+}
+
 /// Number panel under the pier roof and upright name plates on both piers.
 pub fn pier_signs(b: &Batch, e: &Entrance, s: &Site) {
     let front = -e.length / 2.;
@@ -1035,11 +1183,21 @@ pub fn pier_signs(b: &Batch, e: &Entrance, s: &Site) {
         c.fill_text(e.exit, 40., 34., 70.);
     });
     let name = write(&format!("Seoul exit {}", e.node), 64., 256., &|c| {
-        let pitch = js::min(42., 196. / e.station.chars().count() as f64);
+        let (routes, top) = pier_heading(e);
+        for &(line, colour, x) in routes {
+            c.set_fill_style(css(colour));
+            c.begin_path();
+            c.arc(x, 30., PIER_ROUTE_RADIUS, 0., js::PI * 2.);
+            c.fill();
+            c.set_fill_style(css("#ffffff"));
+            c.set_font(Font::new(&FACE, 700, 20.));
+            c.fill_text(line, x, 31., 21.);
+        }
+        let pitch = js::min(42., (214. - top) / e.station.chars().count() as f64);
         c.set_fill_style(css("#f5f4ee"));
         c.set_font(Font::new(&FACE, 700, js::round(pitch * 0.86)));
         for (i, t) in e.station.chars().enumerate() {
-            c.fill_text(t.encode_utf8(&mut [0; 4]), 32., 18. + pitch * (i as f64 + 0.5), 56.);
+            c.fill_text(t.encode_utf8(&mut [0; 4]), 32., top + pitch * (i as f64 + 0.5), 56.);
         }
         c.set_font(Font::new(&FACE, 700, 13.));
         c.fill_text(e.en, 32., 238., 58.);
@@ -1342,6 +1500,95 @@ mod tests {
     use super::*;
     use crate::scene::subway_entrances::entrances;
 
+    #[test]
+    fn samgakji_two_tape_stays_on_both_rows_of_window_posts() {
+        let e = entrances().find(|e| e.node == "2385324666").unwrap();
+        let form = exit_form(e);
+        assert!(matches!(exit_shape(e).shape, Shape::Plain) && !form.round);
+        assert_eq!(form.mouth, Some("ee"));
+        let mut black = [[0; 3]; 2];
+        let mut yellow = [[0; 3]; 2];
+        samgakji_tape(e, &v3, |corners, ink| {
+            let side = usize::from(corners[0].x > 0.);
+            let posts: [f64; 3] = [-0.73, 0.73, 2.19];
+            let i = posts.iter().position(|&v| (corners[0].z - v).abs() < 0.056).unwrap();
+            for p in corners {
+                assert!((p.x.abs() - 0.912).abs() < 1e-6);
+                assert!((p.z - posts[i]).abs() < 0.056 && p.y > 1.072 && p.y < 2.);
+            }
+            match ink {
+                0x232324 => black[side][i] += 1,
+                0xf7c32d => yellow[side][i] += 1,
+                _ => panic!(),
+            }
+        });
+        assert_eq!(black, [[8; 3]; 2]);
+        assert_eq!(yellow, [[9; 3]; 2]);
+        let other = entrances().find(|e| e.node == "2385324676").unwrap();
+        samgakji_tape(other, &v3, |_, _| panic!());
+    }
+
+    #[test]
+    fn cheonggu_one_keeps_both_escalators_clear_of_the_piers() {
+        use crate::course::Course;
+        use crate::material::Surfaces;
+        use crate::seoul::network::{Database, departure};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = departure(&db, "K5", 0, 1., None, None);
+        let c = Arc::new(Course::new(&plan.line, 1., &tracks));
+        let b = Batch::new(&c, &Surfaces::open(), "");
+        for (exit, mouth, back) in [("1", "ee", 0.50), ("3", "ss", 0.66)] {
+            let e = entrances().find(|e| (e.station, e.exit) == ("청구", exit)).unwrap();
+            let form = exit_form(e);
+            assert!(form.pier && form.mouth == Some(mouth));
+            let parts = std::cell::RefCell::new(Vec::new());
+            let block = |m: Mat, u: f64, y: f64, v: f64, w: f64, h: f64, d: f64, _: u32| {
+                let z = v + e.length / 2.;
+                parts.borrow_mut().push((m, u.abs() - w / 2., y - h / 2., z - d / 2., z + d / 2.));
+            };
+            let site = Site { point: &v3, block: &block, ground: &|_, _| 0., frame: 0, glaze: None };
+            pier_roof(&b, e, &site);
+            let piers = parts.take();
+            let feet: Vec<_> = piers.iter().filter(|p| p.0 == Mat::BASE && p.2.abs() < 1e-6).collect();
+            assert_eq!(feet.len(), 2);
+            assert!(feet.iter().all(|p| p.1 > 2.2 && (p.3 + 0.06).abs() < 1e-6 && (p.4 - back).abs() < 1e-6));
+            let shafts: Vec<_> = piers.iter().filter(|p| p.0 == Mat::BASE && (p.2 - 0.50).abs() < 1e-6).collect();
+            assert_eq!(shafts.len(), 2);
+            assert!(shafts.iter().all(|p| (p.3 + 0.02).abs() < 1e-6 && (p.4 - back + 0.04).abs() < 1e-6));
+            if exit == "1" {
+                let list = lanes(e.width, form.mouth.unwrap());
+                assert_eq!(list.len(), 2);
+                assert!(list.iter().all(|l| l.lift && l.width - 0.56 > 1.));
+                escalator_heads(&b, e, &site, &list, false);
+                let heads = parts.take();
+                // The four sensor plinths stand on the floor. The black front covers start 20 cm above it.
+                let plinths: Vec<_> = heads.iter().filter(|q| q.0 == Mat::BASE && q.2.abs() < 1e-6).collect();
+                assert_eq!(plinths.len(), 4);
+                assert_eq!(heads.iter().filter(|q| q.0 == Mat::RUBBER && (q.2 - 0.20).abs() < 1e-6).count(), 4);
+                for p in feet {
+                    assert!(plinths.iter().all(|q| (q.3 - p.4 - 0.035).abs() < 1e-6));
+                    assert!(heads.iter().all(|q| q.3 >= p.4 + 0.034));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn cheonggu_one_has_two_routes_above_the_pier_name() {
+        let e = entrances().find(|e| e.node == "3401297208").unwrap();
+        assert!(exit_form(e).pier);
+        let (routes, top) = pier_heading(e);
+        assert_eq!(routes.len(), 2);
+        assert_eq!((routes[0].0, routes[1].0), ("5", "6"));
+        assert!(routes[0].2 > PIER_ROUTE_RADIUS && routes[1].2 + PIER_ROUTE_RADIUS < 64.);
+        assert!(routes[1].2 - routes[0].2 > 2. * PIER_ROUTE_RADIUS);
+        assert!(30. + PIER_ROUTE_RADIUS < top && top + 42. * (e.station.chars().count() as f64) < 231.);
+        assert_eq!(entrances().filter(|e| !pier_heading(e).0.is_empty()).count(), 1);
+        let other = entrances().find(|e| e.node == "3401297210").unwrap();
+        assert!(pier_heading(other).0.is_empty());
+        assert_eq!(pier_heading(other).1, 18.);
+    }
+
     /// The plate hangs on a stone post, and only where a photograph shows it. 28665 shows none.
     #[test]
     fn plates_hang_on_the_posts_of_known_exits() {
@@ -1351,5 +1598,75 @@ mod tests {
             assert!((form.stone || form.truss) && !form.pier, "{id}");
         }
         assert!(entrances().filter(|e| e.station == "김포공항").all(|e| exit_form(e).plate.is_none()));
+    }
+
+    #[test]
+    fn wangsimni_four_keeps_the_studs_and_pole_clear() {
+        let mut selected = entrances().filter(|e| wangsimni_four(e));
+        let e = selected.next().unwrap();
+        assert!(selected.next().is_none());
+        let kind = exit_shape(e);
+        assert!(kind.stone && kind.iron && matches!(kind.shape, Shape::Plain));
+        assert!(!wangsimni_four(&Entrance { exit: "11", ..*e }));
+        assert!(!wangsimni_four(&Entrance { node: "other", ..*e }));
+        let [pole, _] = pole_place(e).unwrap();
+        let half = e.width / 2.;
+        let front = -e.length / 2.;
+        for u in [-half, half] {
+            let mut faces = 0;
+            wangsimni_cap(u, front + 0.2, |q| {
+                for [x, y, z] in q {
+                    assert!(x.abs() > half - 0.215 && x < pole - 0.235);
+                    assert!((1.439..=1.601).contains(&y) && (front - 0.031..=front + 0.431).contains(&z));
+                }
+                faces += 1;
+            });
+            assert_eq!(faces, 17);
+        }
+        for length in [e.length - 0.53, e.width - 0.26] {
+            let mut counts = [0; 2];
+            wangsimni_mesh(length, |strip, shift| {
+                for [t, y] in strip {
+                    assert!((0.0..=1.).contains(&t) && y > 1.072 && y < 1.53);
+                }
+                assert!(shift.abs() < 0.025);
+                counts[usize::from(shift > 0.)] += 1;
+            });
+            assert!(counts[0] > 0 && counts[0] == counts[1]);
+        }
+    }
+
+    #[test]
+    fn terminal_five_lattice_is_inside_the_right_panes_above_the_cap() {
+        let e = entrances().find(|e| e.node == "3146849639").unwrap();
+        let kind = exit_shape(e);
+        assert!(kind.stone && !kind.iron && matches!(kind.shape, Shape::Plain));
+        let edge = e.width / 2. - 0.13;
+        // Looking in from the pavement, sight is along +v. In world XZ,
+        // sight crossed with up gives (-cos yaw, sin yaw), independently of Hand.
+        let (s, c) = js::sin_cos(e.yaw);
+        let right = |u: f64, v: f64| {
+            let (dx, dz) = (c * u + s * v, -s * u + c * v);
+            -c * dx + s * dz
+        };
+        // The number 5 pillar and the accessibility plate flank the same side.
+        assert!(matches!(pole_side(e), Some(Stand::Right)));
+        let plate = exit_form(e).plate.unwrap() * (e.width / 2. - 0.17);
+        assert!(right(plate, -e.length / 2. - 0.046) > 0.);
+        let mut bars = 0;
+        terminal_lattice(e, |u, [v, h], [w, k], r| {
+            // Inboard of the posts and panes, outboard of the handrail.
+            assert!(u * plate > 0.);
+            for along in [v, w] {
+                let offset = right(u, along);
+                assert!(offset + r < edge - 0.056 && offset - r > edge - 0.14 + 0.037);
+            }
+            assert!(v >= -e.length / 2. + 0.43 && w <= e.length / 2. - 0.109);
+            assert!(h.min(k) - r > 1.06 && h.max(k) + r < 1.47);
+            bars += 1;
+        });
+        assert_eq!(bars, 41);
+        let other = entrances().find(|e| (e.station, e.exit) == ("고속터미널", "6")).unwrap();
+        terminal_lattice(other, |_, _, _, _| panic!());
     }
 }

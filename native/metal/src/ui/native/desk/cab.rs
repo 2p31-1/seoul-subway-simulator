@@ -192,7 +192,7 @@ impl Desk<'_, '_> {
             (Act::View(View::Front), icons::ROUTE, "전방"),
         ];
         if self.j.board() {
-            list.push((Act::Dispatch, icons::LOCATE_FIXED, "열차 위치"));
+            list.push((Act::Dispatch, icons::LOCATE_FIXED, "관제 시점"));
         }
         list.extend([
             (Act::View(View::Drone), icons::DRONE, "드론"),
