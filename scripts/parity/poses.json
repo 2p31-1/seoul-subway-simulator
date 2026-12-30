@@ -10562,6 +10562,7 @@
 {"id": "l55-neungsan2-dokseodang", "route": "K3", "dir": 1, "station": "옥수", "view": "free", "world": [3372, 44, 2352, 3408, 32, 2350], "fov": 65, "time": "12:00", "trains": false, "tags": ["map", "l55"], "note": "옥수 북쪽 굴 위의 독서당로. 앞서는 30 m가 비어 있었다. 길이 끊기거나 공중에 뜨지 않아야 한다. 셈한 자리, 그려 보지 않음"},
 {"id": "l55-left-yongsan-leads", "route": "K1", "dir": 1, "station": "용산", "view": "free", "world": [-880, 44, 3650, -925, 22, 3715], "fov": 60, "time": "12:00", "trains": false, "tags": ["map", "l55"], "note": "용산 북쪽 구내의 서쪽 바깥 두 선로가 끊기지 않고 415 m 앞에서 만나 12번으로 가는 선로에 들어야 한다. 문형의 기둥이 그 레일 위에 서지 않아야 한다. 눈의 높이는 어림. 셈한 자리, 그려 보지 않음"},
 {"id": "l55-left-yongsan-thirteen", "route": "K1", "dir": 1, "station": "용산", "view": "free", "world": [-965, 40, 3735, -1005, 22, 3780], "fov": 55, "time": "12:00", "trains": false, "tags": ["map", "l55"], "note": "13번으로 가는 선로의 레일이 한 벌이고, 거기서 갈라지는 선로의 첫 칸이 그 레일에 붙어야 한다. 그 칸은 17 m 뒤에서 끝난다(남은 흠). 눈의 높이는 어림. 셈한 자리, 그려 보지 않음"},
-{"id": "l55-left-yongsan-pass", "route": "K1", "dir": 1, "station": "용산", "offset": -900, "view": "cab", "time": "12:00", "tags": ["map", "l55"], "note": "용산 북쪽 900 m의 완행 운전실. 본선을 지나는 KTX가 650~1100 m 앞에서 사라지지 않아야 한다. 간선열차가 옆에 있는 시각을 골라 그릴 것. 셈한 자리, 그려 보지 않음"}
+{"id": "l55-left-yongsan-pass", "route": "K1", "dir": 1, "station": "용산", "offset": -900, "view": "cab", "time": "12:00", "tags": ["map", "l55"], "note": "용산 북쪽 900 m의 완행 운전실. 본선을 지나는 KTX가 650~1100 m 앞에서 사라지지 않아야 한다. 간선열차가 옆에 있는 시각을 골라 그릴 것. 셈한 자리, 그려 보지 않음"},
+{"id": "l55-gap-guro-gyeongin", "route": "K1", "dir": 1, "station": "구로", "offset": 200, "view": "cab", "time": "12:00", "tags": ["map", "l55"], "note": "구로 남쪽 200 m의 경인선 완행 운전실. 왼쪽으로 멀어지는 경부 본선의 간선열차가 60 m 옆(구로에서 260 m쯤)에서 사라지지 않고 410 m까지 이어져야 한다. 간선열차가 옆에 있는 시각을 골라 그릴 것. 셈한 자리, 그려 보지 않음"}
 ]
 }
