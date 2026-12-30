@@ -51,10 +51,10 @@ pub(super) fn point(roads: &Roads, c: &Course, path: &Path, d: f64) -> Option<[f
 /// 완행 하행과 상행 사이의 거리는 두정 남쪽에서 101 m까지 벌어진다.
 /// 곡선 안쪽의 관찰차가 간 1 m는 바깥쪽 선로의 1 m와 다르다. 두 선로에 공통인
 /// 세 단면(북쪽 건넘선 뒤 −500 m, 승강장, 두 선로가 다시 붙은 +1250 m)만 고정한다.
-/// 신호와 시각표의 위치는 그대로 두고 배치할 때만 상대 선로의 길이로 옮긴다.
+/// 신호와 시각표의 위치는 그대로 두고 배치할 때만 상행 선로의 길이로 옮긴다.
 struct Lengths {
     first: f64,
-    /// 관찰차 거리 0.5 m마다 맞은편 레일의 길이와 시각표상의 진행량을 누적한다.
+    /// 관찰차 거리 0.5 m마다 상행 레일의 길이와 시각표상의 진행량을 누적한다.
     track: Vec<f64>,
     time: Vec<f64>,
 }
@@ -70,7 +70,7 @@ impl Lengths {
         let end = ((north + south) / Self::STEP) as usize;
         let at = |i: usize| {
             let d = first + i as f64 * Self::STEP;
-            let [x, y] = trunk_pair(c, d)[usize::from(c.dir > 0.)];
+            let [x, y] = trunk_pair(c, d)[1];
             c.place(d, x * c.layout_sign(d), y)
         };
         let mut track = Vec::with_capacity(end + 1);
@@ -119,7 +119,9 @@ impl Lengths {
 }
 
 fn lengths<'a>(c: &'a Course, path: &Path, d: f64, run: f64) -> Option<&'a Lengths> {
-    if path.forward >= 0. || !d.is_finite() || !run.is_finite() {
+    // 상행의 d도 하행 기준 거리의 순서를 거꾸로 읽은 값이다(Lane::reference).
+    // 관찰 방향이 바뀌어도 같은 상행에 적용하고 하행은 제 기준 거리를 유지한다.
+    if path.forward * c.dir >= 0. || !d.is_finite() || !run.is_finite() {
         return None;
     }
     let [lo, hi] = limits(c, path)?;
@@ -132,7 +134,7 @@ fn lengths<'a>(c: &'a Course, path: &Path, d: f64, run: f64) -> Option<&'a Lengt
     Some(c.memo.peek(|| Lengths::measure(c, station)))
 }
 
-/// 시각표의 위치를 맞은편 차체 중심이 놓일 단면으로 바꾼다.
+/// 시각표의 위치를 상행 차체 중심이 놓일 단면으로 바꾼다.
 pub(super) fn rail(c: &Course, path: &Path, d: f64) -> f64 {
     let Some(q) = lengths(c, path, d, 0.) else { return d };
     q.position(&q.track, q.metres(&q.time, d))
@@ -592,15 +594,18 @@ mod tests {
                     let real = rail(&c, &path, d);
                     round = round.max((clock(&c, &path, real) - d).abs());
                     shift = shift.max((real - d).abs());
-                    if path.forward > 0. || !(-500. ..1250.).contains(&offset) || i == 0 {
+                    if down || !(-500. ..1250.).contains(&offset) || i == 0 {
                         assert!((real - d).abs() < 1e-6);
                     }
                     for run in [-100., 100.] {
                         let end = along(&c, &path, real, run);
+                        if down {
+                            assert!((end - (d + run)).abs() < 1e-6 && (clock(&c, &path, d) - d).abs() < 1e-6);
+                        }
                         round = round.max((along(&c, &path, end, -run) - real).abs());
                     }
                 }
-                if path.forward < 0. {
+                if !down {
                     assert!(shift > 1., "{dir} {number} 바깥 선로를 거치지 않음");
                     for mark in [-350., -100., 0., 300., 420., 500., 700., 800., 1100.] {
                         let d = station + mark * dir;
