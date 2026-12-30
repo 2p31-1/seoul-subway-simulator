@@ -215,6 +215,10 @@ pub fn exit_form(e: &Entrance) -> ExitForm {
         (form.truss, form.gable, form.fan, form.barrel, form.shell, form.visor, form.round) = Default::default();
         (form.head, form.glaze) = (None, None);
     }
+    if wangsimni_four(e) {
+        form.stone = true;
+        form.iron = true;
+    }
     form
 }
 /// `block(mat, u, h, v, width, height, depth, color)`
@@ -737,6 +741,31 @@ fn terminal_lattice(e: &Entrance, mut bar: impl FnMut(f64, [f64; 2], [f64; 2], f
         bar(u, [v + step, low], [v + step, top], 0.014);
     }
 }
+// Wangsimni 4 (#28663, 2018-09-15). A pair of pale, round-topped stones
+// in front of the dark openwork on the sides and back. Dimensions estimated.
+fn wangsimni_four(e: &Entrance) -> bool {
+    !WEB_LOOK && (e.node, e.station, e.exit, e.roof, e.wall) == ("3403004994", "왕십리", "4", "open", "granite")
+}
+
+fn wangsimni_cap(u: f64, v: f64, mut face: impl FnMut([[f64; 3]; 4])) {
+    // Match the full 0.40 by 0.46 m section below, then round both shoulders.
+    let ring = |i: usize| {
+        let (s, c) = js::sin_cos(i as f64 * js::PI / 8.);
+        let (h, d) = (1.44 + 0.16 * s, 0.07 + 0.16 * c);
+        [[u - 0.20, h, v - d], [u + 0.20, h, v - d], [u + 0.20, h, v + d], [u - 0.20, h, v + d]]
+    };
+    let mut a = ring(0);
+    for i in 1..=4 {
+        let z = ring(i);
+        for j in 0..4 {
+            let k = (j + 1) % 4;
+            face([a[j], z[j], z[k], a[k]]);
+        }
+        a = z;
+    }
+    face([a[0], a[3], a[2], a[1]]);
+}
+
 fn engraved_posts(b: &Batch, e: &Entrance, s: &Site, plate: Option<f64>) {
     let key = mat("Seoul exit stone");
     if !b.kit.has(key) {
@@ -757,11 +786,23 @@ fn engraved_posts(b: &Batch, e: &Entrance, s: &Site, plate: Option<f64>) {
         b.kit.set("Seoul exit stone", Material { map: Some(Arc::new(map)), roughness: 0.9, transparent: !WEB_LOOK, depth_write: WEB_LOOK, ..Material::standard() });
     }
     b.own_sign(key);
+    let four = wangsimni_four(e);
     for side in [-1., 1.] {
-        let u = side * (e.width / 2. - 0.17);
+        let u = side * (e.width / 2. - if four { 0. } else { 0.17 });
         let v = -e.length / 2. + 0.2;
-        (s.block)(Mat::BASE, u, 0.72, v, 0.4, 1.44, 0.46, 0xb3b0a9);
-        (s.block)(Mat::BASE, u, 1.47, v, 0.31, 0.07, 0.36, 0xa9a69f);
+        if four {
+            // Keep the inner edge beyond the warning tiles. Return the grip into the stone.
+            (s.block)(Mat::BASE, u, 0.66, v, 0.4, 1.56, 0.46, 0xb3b0a9);
+            wangsimni_cap(u, v, |q| {
+                let [a, p, r, t] = q.map(|[x, y, z]| (s.point)(x, y, z));
+                b.quad(Mat::BASE, a, p, r, t, 0xb3b0a9, 1.2);
+            });
+            let grip = |d: f64| (s.point)(u - side * d, 0.86, v - 0.16);
+            b.rod(Mat::STEEL, grip(0.27), grip(0.18), 0.033, s.frame, 0.);
+        } else {
+            (s.block)(Mat::BASE, u, 0.72, v, 0.4, 1.44, 0.46, 0xb3b0a9);
+            (s.block)(Mat::BASE, u, 1.47, v, 0.31, 0.07, 0.36, 0xa9a69f);
+        }
         if plate != Some(side) {
             // The rear of the sheet lies inside the stone, or its mirrored letters show through.
             let (out, deep) = if WEB_LOOK { (0.235, 0.012) } else { (0.232, 0.008) };
@@ -896,6 +937,20 @@ pub fn round_walls(b: &Batch, e: &Entrance, s: &Site) {
     (s.block)(Mat::BASE, 0., 0.77, back, e.width, 1.54, 0.38, color);
 }
 
+// Two rows of small diamonds rather than the usual single wide X.
+// Opposite diagonals are on opposite faces so that they do not flicker at their crossing.
+fn wangsimni_mesh(length: f64, mut strip: impl FnMut([[f64; 2]; 4], f64)) {
+    let cells = (length / 0.18).round().max(1.);
+    for i in js::range(0., cells) {
+        let (a, z) = (i / cells, (i + 1.) / cells);
+        for y in [1.13, 1.32] {
+            let h = y + 0.19;
+            strip([[a, y - 0.012], [z, h - 0.012], [z, h + 0.012], [a, y + 0.012]], 0.003);
+            strip([[a, h - 0.012], [z, y - 0.012], [z, y + 0.012], [a, h + 0.012]], -0.003);
+        }
+    }
+}
+
 /// Black cast railing over the low side walls and across the far end.
 pub fn iron_rail(b: &Batch, e: &Entrance, s: &Site) {
     let edge = e.width / 2. - 0.13;
@@ -910,6 +965,26 @@ pub fn iron_rail(b: &Batch, e: &Entrance, s: &Site) {
         let n = js::max(2., js::round(length / 0.62));
         for (h, r) in [(1.12, 0.05), (1.53, 0.075)] {
             b.rod(Mat::STEEL, at(0., h), at(1., h), r / 2., black, r);
+        }
+        if wangsimni_four(e) {
+            let ((x0, z0), (x1, z1)) = (p(0.), p(1.));
+            wangsimni_mesh(length, |strip, shift| {
+                let [a, c, d, f] = strip.map(|[t, h]| {
+                    let (x, z) = p(t);
+                    (s.point)(x + shift * (z1 - z0) / length, h, z - shift * (x1 - x0) / length)
+                });
+                b.quad(Mat::STEEL, a, c, d, f, black, 1.);
+                b.quad(Mat::STEEL, f, d, c, a, black, 1.);
+            });
+            let posts = (length / 1.15).round().max(1.);
+            for i in js::through(0., posts, 1.) {
+                // The back rail shares the two side end posts.
+                if x0 != x1 && (i == 0. || i == posts) {
+                    continue;
+                }
+                b.rod(Mat::STEEL, at(i / posts, 0.95), at(i / posts, 1.53), 0.026, black, 0.052);
+            }
+            return;
         }
         for i in js::upto(0., n, 1.) {
             for (from, to) in [(1.13, 1.51), (1.51, 1.13)] {
@@ -1523,6 +1598,42 @@ mod tests {
             assert!((form.stone || form.truss) && !form.pier, "{id}");
         }
         assert!(entrances().filter(|e| e.station == "김포공항").all(|e| exit_form(e).plate.is_none()));
+    }
+
+    #[test]
+    fn wangsimni_four_keeps_the_studs_and_pole_clear() {
+        let mut selected = entrances().filter(|e| wangsimni_four(e));
+        let e = selected.next().unwrap();
+        assert!(selected.next().is_none());
+        let kind = exit_shape(e);
+        assert!(kind.stone && kind.iron && matches!(kind.shape, Shape::Plain));
+        assert!(!wangsimni_four(&Entrance { exit: "11", ..*e }));
+        assert!(!wangsimni_four(&Entrance { node: "other", ..*e }));
+        let [pole, _] = pole_place(e).unwrap();
+        let half = e.width / 2.;
+        let front = -e.length / 2.;
+        for u in [-half, half] {
+            let mut faces = 0;
+            wangsimni_cap(u, front + 0.2, |q| {
+                for [x, y, z] in q {
+                    assert!(x.abs() > half - 0.215 && x < pole - 0.235);
+                    assert!((1.439..=1.601).contains(&y) && (front - 0.031..=front + 0.431).contains(&z));
+                }
+                faces += 1;
+            });
+            assert_eq!(faces, 17);
+        }
+        for length in [e.length - 0.53, e.width - 0.26] {
+            let mut counts = [0; 2];
+            wangsimni_mesh(length, |strip, shift| {
+                for [t, y] in strip {
+                    assert!((0.0..=1.).contains(&t) && y > 1.072 && y < 1.53);
+                }
+                assert!(shift.abs() < 0.025);
+                counts[usize::from(shift > 0.)] += 1;
+            });
+            assert!(counts[0] > 0 && counts[0] == counts[1]);
+        }
     }
 
     #[test]
