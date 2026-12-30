@@ -292,6 +292,12 @@ const DEPOT_SCISSORS: [Pair; 2] = [[-8814.55, 7567.15], [-8812.5, 7567.1]];
 const DEPOT_NODES: [Pair; 5] = [DEPOT[0].1, DEPOT[1].1, [-8815.8, 7559.8], [-8811.7, 7559.7], [-8813.3, 7574.5]];
 /// 이 마디에서 모형의 레일 높이. 두 선로는 440 m부터 기지까지 한 높이로 평평하다. 지도의 측선이 이 높이에서 이어받는다.
 pub fn depot_rail(c: &Course, x: f64, z: f64) -> Option<f64> {
+    // 삼각선에서 갈라지는 유치선과 그 곁가지(OSM 311747053, 311747041)는 땅에 내려온 삼각선, 상행과 한 높이다. 경부 본선의 높이를
+    // 받으면 1 m쯤 낮아 삼각선의 자갈에 묻힌다. 경인선의 장면에서는 멀어서 땅을 따르게 둔다.
+    let stabled = || near_path(&STABLING, x, z, 0.2) || near_path(&[STABLING[1], [-8695.7, 8225.8]], x, z, 0.2);
+    if !WEB_LOOK && &*c.line.code != "K1" && stabled() && guro_station(c).is_some() && forked(c) {
+        return run_level(0., LANDING);
+    }
     let on = !WEB_LOOK && DEPOT_NODES.iter().any(|p| js::hypot(&[p[0] - x, p[1] - z]) < 0.05);
     (on && guro_station(c).is_some()).then(|| grade(6., DEPOT_END))
 }
