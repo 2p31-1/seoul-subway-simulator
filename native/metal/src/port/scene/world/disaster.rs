@@ -21,6 +21,9 @@ use crate::train::fleet::TrainSpec;
 use crate::train::index::Wardrobe;
 use std::sync::Arc;
 
+/// 구급차가 나타나기 전에 그 자리의 차가 빠져나갈 시간(초), 어림. 탈선은 3.6초보다 짧지 않다.
+const ROOM: f64 = 3.;
+
 /// A damaged car takes the place of the intact one when it is hit.
 struct Body {
     car: usize,
@@ -159,19 +162,26 @@ impl Disaster {
         ended && self.help.is_none()
     }
     /// The report appears in the frame in which the train stops. Work out
-    /// before, one step in a frame, what else comes with it.
-    pub fn expect_help(&mut self, c: &Course, kit: &Surfaces, elapsed: f64, around: &dyn Around) {
-        if self.help.is_some() || elapsed < self.wreck.duration - 0.25 {
-            return;
+    /// before, one step in a frame, what else comes with it. Gives the places
+    /// once, `ROOM` before, so that the cars there can drive off.
+    pub fn expect_help(&mut self, c: &Course, kit: &Surfaces, elapsed: f64, around: &dyn Around) -> Option<Vec<Responder>> {
+        if self.help.is_some() || elapsed < self.wreck.duration - ROOM {
+            return None;
         }
+        let mut found = None;
         self.plan = match self.plan.take() {
-            None => Some(Plan::Places(self.places(c, around))),
+            None => {
+                let places = self.places(c, around);
+                found = Some(places.clone());
+                Some(Plan::Places(places))
+            }
             Some(Plan::Places(places)) => {
                 let (help, model) = Emergency::new(kit, places);
                 Some(Plan::Model(help, model))
             }
             ready => ready,
         };
+        found
     }
     /// Fire engines, ambulances and police cars, once the train has stopped.
     /// Gives their places, which the traffic keeps clear of.

@@ -743,7 +743,7 @@ impl RailWorld {
                 self.player.show_car(sink, car, true);
             }
             disaster.dispose(sink);
-            self.ground.close(&[]);
+            self.ground.close(&[], true);
             self.run_down(vec![]);
         }
     }
@@ -1171,9 +1171,11 @@ impl RailWorld {
         if let (Some(disaster), Some(elapsed)) = (&mut self.disaster, motion.incident) {
             if disaster.needs_help(sim.phase == Phase::End) {
                 let places = disaster.call_help(c, &self.kit, sink, &self.air);
-                self.ground.close(&places);
-            } else if !whole {
-                disaster.expect_help(c, &self.kit, elapsed, &self.air);
+                self.ground.close(&places, true);
+            } else if !whole
+                && let Some(places) = disaster.expect_help(c, &self.kit, elapsed, &self.air)
+            {
+                self.ground.close(&places, false);
             }
             let aspect = self.view.eye.aspect;
             disaster.look_out(c, self.view.mode, self.view.turned(), aspect, elapsed, unloading, &self.air);

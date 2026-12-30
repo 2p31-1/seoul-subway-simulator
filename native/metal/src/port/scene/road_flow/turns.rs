@@ -126,6 +126,18 @@ impl Path {
     fn on_rails(&self, a: f64, b: f64) -> bool {
         self.gates.iter().any(|g| matches!(g.watch, Watch::Rail(_)) && g.stop < b && g.clear > a)
     }
+    /// 이 구간에 건널목의 정지선이 있는가.
+    pub(super) fn crosses(&self, a: f64, b: f64) -> bool {
+        self.gates.iter().any(|g| matches!(g.watch, Watch::Rail(_)) && g.stop >= a && g.stop < b)
+    }
+    /// 건널목 앞으로 물러난 자리에서 옆 차로에 합치는 끝.
+    pub(super) fn merge(&self) -> Option<&Turn> {
+        self.turns.iter().find(|t| t.end && t.radius.is_none() && t.at < self.end - 1.)
+    }
+    /// 이 구간에 걸리는 첫 건널목의 정지선. 없으면 무한대다.
+    fn barred(&self, a: f64, b: f64) -> f64 {
+        self.gates.iter().filter(|g| matches!(g.watch, Watch::Rail(_)) && g.stop < b && g.clear > a).map(|g| g.stop).fold(f64::INFINITY, js::min)
+    }
     /// 이 길의 `turn`으로 들어설 자리가 비었는가.
     pub(super) fn room(&self, turn: &Turn, half: f64) -> bool {
         let from = turn.to - turn.arc;
@@ -216,7 +228,23 @@ pub(super) fn turns(paths: &[Path]) -> Vec<Vec<Turn>> {
                 radius = Some(r);
                 (path.end + js::min(0., t - r), link.start + u + r, 4.5 + left as f64, 10. + js::abs(t) + 8. * left as f64)
             };
-            let to = js::max(to, other.start + 0.1);
+            // 길이 건널목에서 끝나면 두 길의 정지선 앞으로 물러난 자리에서 옆 차로에 합친다.
+            let abeam = link.start + foot;
+            let back = if cos > 0.8 { js::max(0., js::max(at + 1.5 - path.barred(at - 9., at + 1.), to + 9.5 - other.barred(abeam - 1., to + 9.))) } else { 0. };
+            let (mut tail, mut cost) = (tail, cost);
+            if back > 0. {
+                if at - back < path.start + 1. || abeam - back < other.start {
+                    continue;
+                }
+                // 거기서도 나란한가.
+                tail = path.spot(at - back);
+                let q = other.spot(abeam - back);
+                if dot(tail.dir, q.dir) < 0.8 || js::hypot(&[q.at.x - tail.at.x, q.at.z - tail.at.z]) > 9. {
+                    continue;
+                }
+                cost += 20.;
+            }
+            let (at, to) = (at - back, js::max(to - back, other.start + 0.1));
             let short = if other.end - to < 40. { 50. } else { 0. };
             if at < path.start + 1. || to > other.end - 2. || best.as_ref().is_some_and(|b| b.0 <= cost + short) {
                 continue;
@@ -314,7 +342,7 @@ impl Body {
         let (w, l) = super::super::props::road_cars::street::spec(super::RoadVehicle::Blue).claim();
         Self { at, dir: [js::sin(yaw), js::cos(yaw)], w, l, v: 0., path: None, salt: f64::NAN, bends: false, name: 0, next: None }
     }
-    fn of(path: &Path, i: usize, d: &Driver) -> Self {
+    pub fn of(path: &Path, i: usize, d: &Driver) -> Self {
         use super::super::props::road_cars::street::{delivery_spec, spec};
         let (w, l) = if d.bike { delivery_spec().claim() } else { spec(d.kind).claim() };
         let Spot { at, dir } = path.place(d, d.s);
@@ -333,6 +361,10 @@ impl Body {
         };
         inside(self, o) && inside(o, self)
     }
+    /// 다리의 위아래가 아닌 같은 높이에서 겹쳤는가.
+    pub fn covers(&self, o: &Body) -> bool {
+        js::abs(o.at.y - self.at.y) < 3. && self.meets(o)
+    }
 }
 /// 카메라 둘레의 차들. 걸음마다 새로 적고, 차가 옮겨 가면 자리만 고친다.
 #[derive(Default)]
@@ -341,6 +373,8 @@ pub(super) struct Field {
     list: Vec<Body>,
     /// 길마다 첫 차의 자리.
     first: Vec<u32>,
+    /// 서 있는 구급차들의 자리.
+    still: std::ops::Range<usize>,
 }
 impl Field {
     const BIN: f64 = 24.;
@@ -359,6 +393,7 @@ impl Field {
             self.first.push(self.list.len() as u32);
             path.drivers.iter().for_each(|d| self.add(Body::of(path, i, d)));
         }
+        self.still = self.list.len()..self.list.len() + still.len();
         still.iter().for_each(|b| self.add(*b));
     }
     fn around(&self, p: Vector3) -> impl Iterator<Item = &Body> {
@@ -375,7 +410,7 @@ impl Field {
     /// 새로 놓은 차가 이미 있는 차와 겹치지 않으면 자리를 준다.
     pub fn settle(&mut self, path: &Path, i: usize, d: &Driver) -> bool {
         let body = Body::of(path, i, d);
-        let free = !self.around(body.at).any(|o| js::abs(o.at.y - body.at.y) < 3. && body.meets(o));
+        let free = !self.around(body.at).any(|o| body.covers(o));
         if free {
             self.add(body);
         }
@@ -389,13 +424,38 @@ impl Field {
     pub fn at(&self, i: usize, k: usize) -> Vector3 {
         self.list[self.first[i] as usize + k].at
     }
+    /// 서 있는 구급차에 닿기까지 갈 수 있는 거리. 굽은 길에서도 멀리서부터 줄이도록 갈 길을 따라가 본다.
+    pub fn parked(&self, path: &Path, i: usize, k: usize, d: &Driver) -> f64 {
+        let mut limit = f64::INFINITY;
+        if self.still.is_empty() {
+            return limit;
+        }
+        let me = &self.list[self.first[i] as usize + k];
+        let look = d.v * d.v / 6.6 + 3.;
+        for o in &self.list[self.still.clone()] {
+            // 이미 겹쳤으면 빠져나간다.
+            if js::hypot(&[o.at.x - me.at.x, o.at.z - me.at.z]) > look + me.l + o.l + 3. || me.covers(o) {
+                continue;
+            }
+            let mut s = 0.5;
+            while s < js::min(look, limit + 1.) {
+                let Spot { at, dir } = path.place(d, d.s + s);
+                if (Body { at, dir, ..*me }).covers(o) {
+                    limit = js::max(0., s - 1.);
+                    break;
+                }
+                s += 0.5;
+            }
+        }
+        limit
+    }
     /// 다른 길의 차에 닿기까지 갈 수 있는 거리.
     pub fn clear(&self, path: &Path, i: usize, k: usize, d: &Driver) -> f64 {
         let me = &self.list[self.first[i] as usize + k];
         let look = d.v * d.v / 6.6 + 3.;
         let mut limit = f64::INFINITY;
         for o in self.around(me.at) {
-            if o.path == me.path || js::abs(o.at.y - me.at.y) > 3. {
+            if o.path.is_none() || o.path == me.path || js::abs(o.at.y - me.at.y) > 3. {
                 continue;
             }
             let cos = dot(me.dir, o.dir);
@@ -410,9 +470,9 @@ impl Field {
                 continue;
             }
             if me.meets(o) {
-                // 이미 겹쳤으면 뒤의 차가 서고, 서로 앞에 있으면 나중에 온 차가 선다. 서 있는 구급차에서는 빠져나간다.
+                // 이미 겹쳤으면 뒤의 차가 서고, 서로 앞에 있으면 나중에 온 차가 선다.
                 let facing = o.view(me)[0] > 0.;
-                if o.path.is_some() && (!facing || me.name > o.name) {
+                if !facing || me.name > o.name {
                     limit = 0.;
                 }
                 continue;

@@ -88,7 +88,8 @@ pub struct TrafficLane {
     pub rail: Option<(usize, f64)>,
     /// From one stop line of a level crossing to the other, as signed
     /// chainage in the direction of travel. Also set on lanes between them.
-    pub track: Option<[f64; 2]>,
+    /// Which crossing comes first, as in `rail`.
+    pub track: Option<(usize, [f64; 2])>,
     pub gates: Vec<LaneGate>,
 }
 
@@ -334,7 +335,6 @@ pub struct RoadTraffic {
     flow: RoadFlow,
     lanes: Vec<Lane>,
     ready: bool,
-    occupied: VehicleGrid,
     routes: HashMap<&'static str, Blind>,
     visible: bool,
     last_time: f64,
@@ -358,7 +358,6 @@ impl RoadTraffic {
             flow: RoadFlow::default(),
             lanes: vec![],
             ready: false,
-            occupied: VehicleGrid::default(),
             routes: HashMap::new(),
             visible: true,
             last_time: -1.,
@@ -367,10 +366,20 @@ impl RoadTraffic {
             ids: None,
         }
     }
-    /// Keep clear of vehicles at these places, each with its yaw.
-    pub fn close(&mut self, places: impl Iterator<Item = (Vector3, f64)>) {
+    /// Keep clear of vehicles at these places, each with its yaw. They may
+    /// still be on their way: with `here` they stand there from this frame on,
+    /// and a car that has not left by now is taken off the road.
+    pub fn close(&mut self, places: impl Iterator<Item = (Vector3, f64)>, here: bool) {
         self.standing = places.collect();
+        if here {
+            self.flow.make_way(&self.standing);
+        }
         self.last_time = f64::NAN;
+    }
+    /// The viewer is somewhere else at once. The next frame fills the roads
+    /// afresh instead of going on with the cars of the last place.
+    pub fn restart(&mut self) {
+        self.flow.restart();
     }
     /// The draws the pools fill.
     pub fn model(kit: &Surfaces) -> Model {
@@ -419,13 +428,9 @@ impl RoadTraffic {
         self.flow.look([x, z], &self.standing);
         self.flow.update(&self.lanes, time, changed || force, &self.shut);
         self.last_time = time;
-        self.occupied.clear();
-        for (p, yaw) in &self.standing {
-            self.occupied.claim(*p, js::sin(*yaw), js::cos(*yaw), RoadVehicle::Blue);
-        }
         self.pools.iter_mut().for_each(Pool::clear);
         self.routes.values_mut().for_each(|b| b.pool.clear());
-        let Self { flow, occupied, pools, routes, .. } = self;
+        let Self { flow, pools, routes, .. } = self;
         for visit in flow.vehicles() {
             let (point, pitch, heading) = vehicle_pose(&visit);
             let Visit { name, kind, bike, seed, braking, route, .. } = visit;
@@ -447,10 +452,7 @@ impl RoadTraffic {
             }
             let mut matrix = *Matrix4::new().make_rotation_from_euler(Euler::ordered(pitch, heading, 0., Order::YXZ));
             let spec = if bike { delivery_spec() } else { spec(kind) };
-            // 달리는 차끼리는 서로 비키므로 겹쳤다고 숨기지 않는다. 구급차가 선 자리의 차만 그리지 않는다.
-            if !occupied.free(point, matrix.elements[8], matrix.elements[10], spec) {
-                continue;
-            }
+            // 달리는 차끼리는 서로 비키고 구급차 앞에서는 서므로, 겹쳤다고 숨기지 않는다.
             matrix.set_position(point.x, point.y, point.z);
             pool.push_as(name, || Instance::new(&matrix, color(spec.color(seed)).to_array()));
             let vector = |[x, y, z]: [f64; 3]| v3(x, y, z);
