@@ -213,3 +213,71 @@ fn the_rain_is_not_gathered_away() {
     assert!((0.6..1.7).contains(&(open / plain)), "{open} {plain}");
     assert!(hidden < 0.05 * open, "{hidden} {open}");
 }
+
+/// 갑자기 나타났다 사라지는 먼지. 앞 장들과 섞지 않으므로 나타난 그 장에 다 보이고, 사라진 뒤에 남지 않는다.
+#[test]
+#[ignore = "GPU가 필요하다"]
+fn dust_leaves_no_trail() {
+    let mut renderer = Renderer::headless(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../assets").into()).unwrap();
+    renderer.reach = reach(&renderer.gpu.device);
+    assert!(renderer.reach.is_some());
+    let kit = Surfaces::open();
+    renderer.begin(&kit);
+    let wall = kit.set("dust test wall", Material { color: rgb(0.1, 0.1, 0.1), side: Side::Double, ..Material::basic() });
+    let dust = Material { color: rgb(0.6, 0.6, 0.6), transparent: true, depth_write: false, opacity: 0.5, airy: true, ..Material::basic() };
+    let dust = kit.set("dust test puff", dust);
+    let (mut back, mut puff) = (Model::default(), Model::default());
+    let node = back.node(0, *Matrix4::new().make_translation(0., 0., -20.));
+    back.push(Draw { node, culled: false, ..Draw::new(PlaneGeometry(&[90., 90.]), wall) });
+    let node = puff.node(0, *Matrix4::new().make_translation(0., 0., -5.));
+    puff.push(Draw { node, culled: false, order: 7., ..Draw::new(PlaneGeometry(&[2., 2.]), dust) });
+    renderer.insert(back);
+    let puff = renderer.insert(puff);
+    renderer.settle();
+
+    let (size, shown) = ([800u32, 450], [1200u32, 675]);
+    let position = v3(0., 0., 0.);
+    let eye = Eye { position, rotation: Quaternion::default(), fov: 60., aspect: 16. / 9., near: 0.1, far: 1000. };
+    let lighting = Lighting {
+        sun: Sun { position: v3(4., 7., -6.), extent: 24., far: 60., ..Sun::default() },
+        backdrop_color: rgb(0.05, 0.05, 0.05),
+        backdrop_intensity: 1.,
+        exposure: 1.,
+        daylight: 1.,
+        outside: 1.,
+        ..Lighting::default()
+    };
+    let weather = WeatherEffects::default();
+    renderer.upscale = Upscale::Temporal;
+    // `count`장을 그리고 한가운데의 밝기를 읽는다.
+    let mut middle = |seen: bool, count: usize| {
+        renderer.set_node_visible(puff, 0, seen);
+        for _ in 0..count {
+            let frame = Frame {
+                eye: &eye,
+                lighting: &lighting,
+                weather: &weather,
+                glass: None,
+                seconds: 5.,
+                mirror: None,
+                feed: None,
+                probe: position,
+                settings: 0,
+                hidden_from_probe: &[],
+                size,
+                low: false,
+                grade: Default::default(),
+            };
+            let stats = renderer.frame(&frame, shown);
+            renderer.wait();
+            assert!(stats.skipped.is_empty(), "{:?}", stats.skipped);
+        }
+        assert!(renderer.film.as_ref().is_some_and(|f| f.gather.is_some()));
+        f64::from(renderer.pixels()[(shown[1] as usize / 2 * shown[0] as usize + shown[0] as usize / 2) * 4])
+    };
+    let (bare, first, dusty, after) = (middle(false, 24), middle(true, 1), middle(true, 24), middle(false, 1));
+    println!("없을 때 {bare}, 나타난 장 {first}, 오래 있을 때 {dusty}, 사라진 장 {after}");
+    assert!(dusty > bare + 20., "먼지가 보이지 않는다");
+    // 디더와 번짐의 몫만 봐준다.
+    assert!((first - dusty).abs() < 4. && (after - bare).abs() < 4., "{bare} {first} {dusty} {after}");
+}

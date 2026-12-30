@@ -4,6 +4,7 @@ use super::{
     gate::Gate,
     gloss::{Floor, Gloss, Lens},
     gpu::{Fill, Gpu, Shape, Values, firm},
+    mirror::Seen,
     motion::{Moves, first},
     program::{FILM, Params},
     rays::Rays,
@@ -14,7 +15,7 @@ use super::{
     windscreen::Windscreen,
 };
 use seoul_port::scene::{windscreen::Drops, world::cabin::Cabin};
-use std::sync::Arc;
+use std::{sync::Arc, thread::JoinHandle};
 use wgpu as g;
 
 pub const HDR: g::TextureFormat = g::TextureFormat::Rgba16Float;
@@ -43,7 +44,7 @@ pub struct Film {
     /// 다중 표본을 합친 장면.
     pub scene: g::TextureView,
     pub linear_scene: g::Texture,
-    /// 첫 표본만 남긴 깊이. [`Film::deep`]이거나 높은 화질일 때, 또는 앞유리가 젖었을 때 채운다.
+    /// 첫 표본만 남긴 깊이. [`Film::deep`]이나 [`Film::wide`]이거나 높은 화질일 때, 또는 앞유리가 젖었을 때 채운다.
     pub flat_depth: g::TextureView,
     /// 화질과 상관없이 [`Film::flat_depth`]를 채운다.
     pub deep: bool,
@@ -57,10 +58,32 @@ pub struct Film {
     nearest: g::Sampler,
 }
 
+/// 새 필름이 물려받는 것. 파이프라인을 다시 써 화면이 멈추지 않게 한다. 광택만 제 그림을 함께 쥐고 있다.
+pub struct Spare {
+    stretch: g::RenderPipeline,
+    resolve: g::RenderPipeline,
+    gloss: Option<Gloss>,
+    wide: bool,
+    samples: u32,
+}
+
+/// 첫 필름이 물려받을 파이프라인을 앱을 열 때 뒤에서 만든다. 하나씩 차례로 만드는 것이라 첫 화면에서 하면 그 시간이
+/// 그대로 더해진다. 함께 생기는 그림은 한 화소뿐이다.
+pub fn ahead(device: &g::Device, gate: &Arc<Gate>, high: bool) -> std::io::Result<JoinHandle<Spare>> {
+    let (device, gate) = (device.clone(), gate.clone());
+    let work = move || Film::new(&device, &gate, [1; 2], [1; 2], if high { 4 } else { 1 }, high, false, Upscale::Off, None).spare();
+    std::thread::Builder::new().name("film".into()).spawn(work)
+}
+
 impl Film {
-    /// `old`는 크기가 바뀌기 전의 것이다. 거기 있는 파이프라인을 다시 써 화면이 멈추지 않게 한다.
+    /// 그림과 확대기를 놓고, 크기에 묶이지 않은 것만 남긴다.
+    pub fn spare(self) -> Spare {
+        Spare { stretch: self.stretch, resolve: self.resolve, gloss: self.gloss, wide: self.wide, samples: self.samples }
+    }
+
+    /// `old`는 크기가 바뀌기 전의 필름이 남긴 것이다.
     #[expect(clippy::too_many_arguments)]
-    pub fn new(device: &g::Device, gate: &Gate, size: [u32; 2], shown: [u32; 2], samples: u32, high: bool, wide: bool, way: Upscale, old: Option<&Self>) -> Self {
+    pub fn new(device: &g::Device, gate: &Gate, size: [u32; 2], shown: [u32; 2], samples: u32, high: bool, wide: bool, way: Upscale, old: Option<Spare>) -> Self {
         let display = if wide { HDR } else { g::TextureFormat::Rgba8Unorm };
         let made = |w: u32, h: u32, format, samples, extra| {
             device.create_texture(&g::TextureDescriptor {
@@ -175,6 +198,9 @@ impl Film {
                 cache: None,
             }))
         };
+        // 새 광택이 파이프라인을 받으면 옛 광택의 그림을 바로 놓고, 나머지 그림은 그 뒤에 잡는다.
+        let gloss = high.then(|| Gloss::new(device, gate, size, old.as_ref().and_then(|f| f.gloss.as_ref())));
+        let old = old.map(|f| Spare { gloss: None, ..f });
         let depth = view(w, h, super::gpu::DEPTH, samples);
         let gather = (way == Upscale::Temporal).then(|| Gather::new(device, depth.texture(), shown)).flatten();
         let small = (shown != size && gather.is_none()).then(|| texture(w, h, display, 1));
@@ -197,7 +223,7 @@ impl Film {
             scaler,
             gather,
             small,
-            stretch: old.filter(|f| f.wide == wide).map_or_else(stretch, |f| f.stretch.clone()),
+            stretch: old.as_ref().filter(|f| f.wide == wide).map_or_else(stretch, |f| f.stretch.clone()),
             samples,
             high,
             colour: if samples > 1 {
@@ -213,8 +239,8 @@ impl Film {
             glow: std::array::from_fn(|_| view(w >> 2, h >> 2, HDR, 1)),
             occlusion: view(w, h, g::TextureFormat::Rg16Float, 1),
             output,
-            resolve: old.filter(|f| f.samples == samples).map_or_else(resolve, |f| f.resolve.clone()),
-            gloss: high.then(|| Gloss::new(device, gate, size, old.and_then(|f| f.gloss.as_ref()))),
+            resolve: old.as_ref().filter(|f| f.samples == samples).map_or_else(resolve, |f| f.resolve.clone()),
+            gloss,
             linear: sampler(g::FilterMode::Linear),
             nearest: sampler(g::FilterMode::Nearest),
         }
@@ -226,11 +252,11 @@ impl Film {
     /// `air`는 빛줄기를 켰고 보일 때만 있다. `air`의 끝은 전조등의 그림자 지도다.
     #[expect(clippy::too_many_arguments)]
     pub fn light(
-        &self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, shine: Option<(&Lens, Option<&Floor>)>,
+        &self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, shine: Option<(&Lens, Option<&Floor>, Option<&Seen>)>,
         air: Option<(&mut Shafts, &Beam, &g::TextureView)>, blur: Option<(&mut Moves, &mut Blur, &Lens, Option<&Cabin>)>,
         glass: Option<(&mut Windscreen, &Lens, &Drops)>,
     ) -> g::TextureView {
-        if frame.high || glass.is_some() || self.deep {
+        if frame.high || glass.is_some() || self.deep || self.wide {
             let source = gpu.device.create_bind_group(&g::BindGroupDescriptor {
                 label: None,
                 layout: &self.resolve.get_bind_group_layout(0),
@@ -385,6 +411,9 @@ impl Film {
             values.push(("peak", &peak));
         }
         let mut textures = vec![("frame", scene, &self.linear), ("halo", a, &self.linear), ("occlusionMap", &self.occlusion, &self.nearest)];
+        if self.wide {
+            textures.push(("zMap", &self.flat_depth, &self.nearest));
+        }
         let mut name = if self.wide { "composite-wide" } else { "composite" };
         if let Some(gather) = self.gather.as_ref().filter(|_| self.wide) {
             values.push(("nudge", &nudge));

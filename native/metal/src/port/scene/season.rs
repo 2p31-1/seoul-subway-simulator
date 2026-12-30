@@ -46,7 +46,10 @@ pub fn load(kit: &Surfaces) {
         return;
     }
     for (base, key, name) in TURF {
-        kit.set(name, grass(kit.material(base).plain_copy()));
+        // 자갈 사진의 거칠기(평균 0.51)를 그대로 쓰면 굴 어귀의 둔덕에서 해를 되비추는 비탈이 하얗게 뜬다.
+        // 풀은 번들거리지 않으므로 둑의 풀(`rail-bank`)처럼 거칠기를 1로 둔다.
+        let matte = Material { roughness: 1., metalness: 0., roughness_map: None, ..kit.material(base).plain_copy() };
+        kit.set(name, grass(matte));
         // The copy with vertex colours leaves the shader out.
         kit.edit(key, true, |m| *m = grass(m.clone()));
     }
@@ -86,7 +89,24 @@ pub fn dress(kit: &Surfaces, skins: impl Iterator<Item = Mat>, now: Season) {
 
 #[cfg(test)]
 mod tests {
-    use super::season;
+    use super::{TURF, load, season};
+    use crate::material::{Surfaces, WEB_LOOK};
+
+    /// 풀을 칠한 돌과 흙은 햇빛을 되비추지 않는다. 꼭짓점 색을 쓰는 사본도 같다.
+    #[test]
+    fn grass_on_stone_does_not_shine() {
+        if WEB_LOOK {
+            return;
+        }
+        let kit = Surfaces::open();
+        load(&kit);
+        for (base, key, name) in TURF {
+            for m in [kit.material(key), kit.vertex_material(key)] {
+                assert!(m.roughness == 1. && m.metalness == 0. && m.roughness_map.is_none(), "{name}");
+                assert!(m.map.is_some() == kit.material(base).map.is_some(), "{name}");
+            }
+        }
+    }
 
     #[test]
     fn the_year_turns() {

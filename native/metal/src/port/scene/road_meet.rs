@@ -5,9 +5,10 @@
 //!
 //! 이웃 칸까지 같은 순서로 보므로 어느 칸을 먼저 만들어도 답이 같다.
 use super::road_features::{Control, control};
-use super::road_grade::{Cell, RoadGrade, RoadId};
+use super::road_grade::{Cell, Grade, Road, RoadGrade, RoadId};
+use crate::material::KeyMap;
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::rc::Rc;
 
 /// 이 토막에 이어지는 길이 있으면 끝에서 이만큼 더 내다본다. 정지선은 교차로에서 8 m 안에 있다.
@@ -141,20 +142,28 @@ fn bin(v: f64) -> i32 {
 /// 한 칸과 그 둘레의 도로.
 pub struct Meets {
     pub ways: Vec<Way>,
-    bins: HashMap<(i32, i32), Vec<u32>>,
-    index: HashMap<RoadId, u32>,
-    zones: RefCell<HashMap<u32, Rc<Vec<Zone>>>>,
+    bins: KeyMap<(i32, i32), Vec<u32>>,
+    index: KeyMap<RoadId, u32>,
+    zones: RefCell<KeyMap<u32, Rc<Vec<Zone>>>>,
+}
+/// `Meets`가 높이를 묻는 도로인가.
+pub fn counts(r: &Road) -> bool {
+    !(r.length() < 1. || r.is_campus())
 }
 impl Meets {
     pub fn new(grade: &RoadGrade, cell: Cell) -> Self {
+        Self::with(grade, cell, &|id| grade.profile(id))
+    }
+    /// `level`은 `RoadGrade::profile`과 같은 답을 한다.
+    pub fn with(grade: &RoadGrade, cell: Cell, level: &dyn Fn(RoadId) -> Grade) -> Self {
         let mut ways = vec![];
         for id in (-1..=1).flat_map(|i| (-1..=1).map(move |j| (cell.0 + i, cell.1 + j))).flat_map(|c| grade.roads.corrected(c)) {
             let r = &grade.roads[id];
-            let length = r.length();
-            if length < 1. || r.is_campus() {
+            if !counts(r) {
                 continue;
             }
-            let g = grade.profile(id);
+            let length = r.length();
+            let g = level(id);
             if g.blocked() {
                 continue;
             }
@@ -182,7 +191,7 @@ impl Meets {
         Self::of(ways)
     }
     fn of(ways: Vec<Way>) -> Self {
-        let mut bins: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
+        let mut bins: KeyMap<(i32, i32), Vec<u32>> = KeyMap::default();
         for (i, w) in ways.iter().enumerate() {
             let [x, z] = w.at(w.length / 2., 0.);
             bins.entry((bin(x), bin(z))).or_default().push(i as u32);

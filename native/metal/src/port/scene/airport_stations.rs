@@ -18,11 +18,18 @@ const SILVER: u32 = 0xbcc4c8;
 const INK: u32 = 0x262e38;
 
 pub const DAYLIGHT: Mat = mat("arex-skylight");
+/// 정오의 천창.
+const NOON: u32 = 0xc5e7ff;
+/// 등의 재질이던 천창. 정점 색이 낮을 희게 태울 만큼 밝아, 밤에는 그 배수만큼 하늘을 낮춘다.
+const BRIGHT: [(Mat, Mat, &str, f64); 2] = [
+    (Mat::LAMP, mat("lamp-skylight"), "lamp-skylight", 3.75),
+    (Mat::STRIP, mat("strip-skylight"), "strip-skylight", 1.85),
+];
 
 /// 천창에 비친 하늘. `turn`은 하늘이 넘어가는 중(`sky_turn`)이고 `left`는 저녁에 남은 낮의 몫이다. 낮과 밤은 정한 색
 /// 그대로이고, 그 사이는 강물처럼 하늘을 따른다. 사이의 색은 추정이다.
 fn pane_sky(mode: LightMode, turn: Option<Turn>, left: f64, weather: Weather) -> Color {
-    let day = color(0xc5e7ff);
+    let day = color(NOON);
     let tone = |mode| match mode {
         LightMode::Day => day,
         LightMode::Dusk => {
@@ -54,18 +61,38 @@ fn pane_sky(mode: LightMode, turn: Option<Turn>, left: f64, weather: Weather) ->
     from.lerp(rgb(grey, grey, grey), afterglow_lost(t.share)[1]);
     into_night(from, tone(t.to), t.share, 1.)
 }
+/// 등의 재질 `key`에 `own`을 칠해 밝히던 천창과 창을 하늘을 따르게 할 때의 재질과 정점 색. 낮에는 전과 똑같이
+/// 보인다. 밤의 밝기는 다른 천창처럼 낮과의 비율로 정한 추정이다.
+pub fn sky_pane(kit: &Surfaces, key: Mat, own: u32) -> (Mat, Color) {
+    let mut own = color(own);
+    if WEB_LOOK {
+        return (key, own);
+    }
+    let (pane, name) = BRIGHT.iter().find(|b| b.0 == key).map_or((DAYLIGHT, "arex-skylight"), |b| (b.1, b.2));
+    if !kit.has(pane) {
+        kit.set(name, Material { color: color(NOON), ..Material::basic() });
+    }
+    let (lamp, noon) = (kit.material(key).color, color(NOON));
+    own.multiply(rgb(lamp.r / noon.r, lamp.g / noon.g, lamp.b / noon.b));
+    (pane, own)
+}
 pub fn airport_light(kit: &Surfaces, mode: LightMode, turn: Option<Turn>, left: f64, weather: Weather) {
-    if !kit.has(DAYLIGHT) {
-        return;
-    }
-    let sky = pane_sky(mode, turn, left, weather);
-    // Called for every frame. An edit would upload the material again.
-    if kit.material(DAYLIGHT).color != sky {
-        kit.edit(DAYLIGHT, false, |m| m.color = sky);
-    }
-    // 색이 정점에 있는 천창(월곶, 대합실의 둥근 지붕 따위)은 재질의 사본을 쓴다.
-    if !WEB_LOOK && kit.vertex_material(DAYLIGHT).color != sky {
-        kit.edit(DAYLIGHT, true, |m| m.color = sky);
+    let panes = [(DAYLIGHT, 1.)].into_iter().chain(BRIGHT.iter().map(|b| (b.1, b.3)));
+    for (pane, gain) in panes.filter(|p| kit.has(p.0)) {
+        let mut sky = pane_sky(mode, turn, left, weather);
+        if gain != 1. {
+            let light = |c: Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+            let k = 1. / gain + (1. - 1. / gain) * js::min(1., light(sky) / light(color(NOON)));
+            sky.multiply(rgb(k, k, k));
+        }
+        // Called for every frame. An edit would upload the material again.
+        if kit.material(pane).color != sky {
+            kit.edit(pane, false, |m| m.color = sky);
+        }
+        // 색이 정점에 있는 천창(월곶, 대합실의 둥근 지붕 따위)은 재질의 사본을 쓴다.
+        if !WEB_LOOK && kit.vertex_material(pane).color != sky {
+            kit.edit(pane, true, |m| m.color = sky);
+        }
     }
 }
 
@@ -352,6 +379,31 @@ mod tests {
                     last = now;
                 }
                 assert_eq!(last, color(0x27374e));
+            }
+        }
+    }
+    /// 등의 재질을 쓰던 천창은 낮에는 전과 같고, 밤에는 하늘을 따라 어둡다.
+    #[test]
+    fn panes_once_lit_like_lamps_follow_the_sky() {
+        if WEB_LOOK {
+            return;
+        }
+        for (key, own) in [(Mat::LAMP, 0xdcebee), (Mat::STRIP, 0xf4f9ff), (Mat::LIGHT, 0xe3ebee)] {
+            let kit = Surfaces::open();
+            let (pane, tint) = sky_pane(&kit, key, own);
+            assert!((pane == DAYLIGHT) == (key == Mat::LIGHT));
+            let shown = |mode| {
+                airport_light(&kit, mode, None, 0., Weather::Clear);
+                let mut c = kit.vertex_material(pane).color;
+                c.multiply(tint).to_array()
+            };
+            let (day, night) = (shown(LightMode::Day), shown(LightMode::Night));
+            let mut old = color(own);
+            let old = old.multiply(kit.material(key).color).to_array();
+            for k in 0..3 {
+                assert!(js::abs(day[k] - old[k]) < 1e-9, "{own:x}: {day:?} {old:?}");
+                // 밤에는 어느 천창이나 정한 밤하늘의 색에 가깝다.
+                assert!(night[k] < 0.1 * day[k] && night[k] < 1.6 * color(0x27374e).to_array()[k], "{own:x}: {night:?} {day:?}");
             }
         }
     }

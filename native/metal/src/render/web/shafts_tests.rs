@@ -59,31 +59,54 @@ fn cab(intensity: f64, thick: f64) -> Pass {
 fn clear_days_have_none_and_tunnels_nights_and_fog_do() {
     for (what, intensity, thick) in [("맑은 낮", 4.47, 0.00104), ("흐린 낮", 4.47, 0.00144), ("끈 등", 0., 0.0102)] {
         assert_eq!(visible(intensity, thick), 0., "{what}");
-        assert!(Beam::new(&cab(intensity, thick), [1206, 2622]).is_none(), "{what}");
+        assert!(Beam::new(&cab(intensity, thick), [1206, 2622], 0.).is_none(), "{what}");
     }
     for (what, intensity, thick) in [("터널", 73.7, 0.0045), ("맑은 밤", 40., 0.00104), ("안개 낀 낮", 4.47, 0.0102), ("비 오는 밤", 40., 0.00292)] {
         assert_eq!(visible(intensity, thick), 1., "{what}");
-        assert_eq!(drops(intensity, thick) > 1., what == "비 오는 밤", "{what}");
+        assert_eq!(drops(intensity, thick, 1.) > 1., what == "비 오는 밤", "{what}");
+        assert_eq!(drops(intensity, thick, 0.), 1., "{what}");
     }
+}
+
+/// 등의 세기와 공기의 짙기는 굴에서 밖으로 나오는 몫 `out`에 따라 `lighting.rs`처럼 섞인다.
+fn mouth(outdoors: [f64; 2], out: f64) -> [f64; 2] {
+    let mix = |a: f64, b: f64| a + (b - a) * out;
+    [mix(73.7, outdoors[0]), mix(0.0045, outdoors[1])]
+}
+
+/// 마른 지하역(세기 32.4, 짙기 0.0033)과 낮의 굴 어귀에서 빗속처럼 여덟 배로 밝아지지 않는다.
+#[test]
+fn dry_stations_and_mouths_are_no_brighter_than_the_tunnel() {
+    let power = |[intensity, thick]: [f64; 2], wet| intensity * visible(intensity, thick) * drops(intensity, thick, wet);
+    let tunnel = power([73.7, 0.0045], 0.);
+    assert!(power([32.4, 0.0033], 0.) < tunnel);
+    for step in 0..=100 {
+        let out = f64::from(step) / 100.;
+        assert!(power(mouth([4.47, 0.00104], out), 0.) <= tunnel, "맑은 낮 {out}");
+        // 비 오는 낮에도 어귀에서 번쩍이지 않는다.
+        assert!(power(mouth([4.47, 0.00292], out), out) <= tunnel, "비 오는 낮 {out}");
+    }
+    // 빗속의 밤은 전과 같다.
+    assert_eq!(drops(40., 0.00292, 1.), 8.);
 }
 
 #[test]
 fn a_lamp_without_a_shadow_or_air_has_none() {
     let size = [1206, 2622];
-    assert!(Beam::new(&cab(74., 0.0045), size).is_some());
+    assert!(Beam::new(&cab(74., 0.0045), size, 0.).is_some());
     let mut p = cab(74., 0.0045);
     p.lights[0].shadow = None;
-    assert!(Beam::new(&p, size).is_none());
+    assert!(Beam::new(&p, size, 0.).is_none());
     let mut p = cab(74., 0.0045);
     p.fog = None;
-    assert!(Beam::new(&p, size).is_none());
+    assert!(Beam::new(&p, size, 0.).is_none());
 }
 
 /// 시점 좌표의 한 점이 그림자 지도의 제자리에 온다.
 #[test]
 fn the_middle_of_the_beam_falls_on_the_middle_of_its_map() {
     let p = cab(74., 0.0045);
-    let beam = Beam::new(&p, [1206, 2622]).unwrap();
+    let beam = Beam::new(&p, [1206, 2622], 0.).unwrap();
     assert_eq!((beam.map, beam.numbers.len()), (7, NUMBERS));
     let n: Vec<f64> = beam.numbers.iter().map(|v| f64::from(*v)).collect();
     let [lamp, axis] = [8, 12].map(|k| DVec3::new(n[k], n[k + 1], n[k + 2]));
@@ -98,6 +121,26 @@ fn the_middle_of_the_beam_falls_on_the_middle_of_its_map() {
         assert!((s.x - 0.5).abs() < 1e-3 && (s.y - 0.5).abs() < 1e-3, "{far} {s}");
         assert!(s.z > last && s.z < 1., "{far} {s}");
         last = s.z;
+    }
+}
+
+/// 시간 방식이 화소 안에서 밀어 그린 그림에서도 등을 보는 시선은 등이 그려진 화소를 지난다.
+#[test]
+fn a_nudged_picture_keeps_the_beam_in_its_place() {
+    let size = [1206, 2622];
+    for nudge in [[0.; 2], [0.4, -0.3]] {
+        let mut p = cab(74., 0.0045);
+        p.camera.projection = super::super::motion::nudged(&p.camera.projection, nudge, size);
+        let n: Vec<f64> = Beam::new(&p, size, 0.).unwrap().numbers.iter().map(|v| f64::from(*v)).collect();
+        let lamp = DVec3::new(n[8], n[9], n[10]);
+        let clip = p.camera.projection * lamp.extend(1.);
+        for k in 0..2 {
+            assert!((n[6 + k] - nudge[k]).abs() < 1e-3, "{nudge:?} {}", n[6 + k]);
+            let pixel = (clip[k] / clip.w * 0.5 + 0.5) * n[4 + k];
+            // 셰이더의 `sight`.
+            let way = ((pixel - n[6 + k]) / n[4 + k] * 2. - 1.) / n[k];
+            assert!((way * -lamp.z - lamp[k]).abs() < 1e-5, "{nudge:?} {way} {lamp}");
+        }
     }
 }
 
@@ -138,7 +181,7 @@ fn the_cab_stays_dark_beside_the_beam() {
     let layout = g::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(SIDE * 4), rows_per_image: None };
     renderer.gpu.queue.write_texture(depth.as_image_copy(), bytemuck::cast_slice(&row.repeat(SIDE as usize)), layout, depth.size());
     let mut shafts = Shafts::new(&renderer.gpu.device, &renderer.gpu.gate);
-    let beam = Beam::new(&cab(74., 0.0045), [SIDE; 2]).unwrap();
+    let beam = Beam::new(&cab(74., 0.0045), [SIDE; 2], 0.).unwrap();
     let mut shone = |nearest: f32| {
         let [scene_view, depth_view, map_view] = [&scene, &depth, &map].map(|t| t.create_view(&Default::default()));
         let mut encoder = renderer.gpu.device.create_command_encoder(&Default::default());

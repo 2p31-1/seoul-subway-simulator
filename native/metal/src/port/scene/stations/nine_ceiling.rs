@@ -1,7 +1,8 @@
 //! `src/scene/stations/nine-ceiling.ts`.
-use crate::geom::Vector3;
+use crate::geom::{Color, Shade, Vector3};
 use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK, mat};
+use crate::scene::airport_stations::sky_pane;
 use crate::scene::geometry::{Batch, P, ProfilePoint};
 use crate::scene::stations::hall_plants::{Kind::{self, *}, creeper, plant, planted};
 
@@ -28,7 +29,8 @@ pub fn round(b: &Batch, d: f64, x: f64, i: f64, n: f64, r: f64, h: f64) -> Vecto
 }
 /// Flat ring or disc round (d, x) at height h.
 #[allow(clippy::too_many_arguments)]
-pub fn annulus(b: &Batch, key: Mat, d: f64, x: f64, h: f64, inner: f64, outer: f64, color: u32, n: f64) {
+pub fn annulus<'a>(b: &Batch, key: Mat, d: f64, x: f64, h: f64, inner: f64, outer: f64, color: impl Into<Shade<'a>>, n: f64) {
+    let color = Color::of(color);
     let p = |i: f64, r: f64| round(b, d, x, i, n, r, h);
     for i in js::range(0., n) {
         b.quad(key, p(i, inner), p(i, outer), p(i + 1., outer), p(i + 1., inner), color, 1.);
@@ -230,7 +232,8 @@ pub fn nine_ceiling(b: &Batch, id: &str, &Room { left, right, a, z, gate, y, top
             // Sinmokdong: a round skylight between two columns, with a ring of dark
             // stone and scattered strokes on the floor below. Photo 39293.
             let [d, x] = skylit(left, wide, gate);
-            annulus(b, Mat::STRIP, d, x, top - 0.012, 0., 2.7, 0xf4f9ff, 36.);
+            let (pane, sky) = sky_pane(&b.kit, Mat::STRIP, 0xf4f9ff);
+            annulus(b, pane, d, x, top - 0.012, 0., 2.7, sky, 36.);
             hoop(b, Mat::LIGHT, d, x, top - 0.16, top, 2.75, 0xd9dad8, 36.);
             annulus(b, Mat::LIGHT, d, x, top - 0.16, 2.7, 2.95, 0xe4e5e2, 36.);
             hoop(b, Mat::LIGHT, d, x, top - 0.16, top, 2.95, 0xb4b6b5, 36.);
@@ -294,6 +297,7 @@ pub fn nine_ceiling(b: &Batch, id: &str, &Room { left, right, a, z, gate, y, top
             let head = top - 0.3;
             let n = js::max(4., js::round((z - a - 1.) / 3.));
             let step = (z - a - 1.) / n;
+            let (glass, sky) = sky_pane(&b.kit, Mat::LIGHT, 0xe3ebee);
             for (wall, s) in [(left, 1.), (right, -1.)] {
                 for i in js::range(0., n) {
                     let d = a + 0.5 + (i + 0.5) * step;
@@ -302,7 +306,7 @@ pub fn nine_ceiling(b: &Batch, id: &str, &Room { left, right, a, z, gate, y, top
                     let pane =
                         [b.coord(d - half, x, sill), b.coord(d + half, x, sill), b.coord(d + half, x, head), b.coord(d - half, x, head)];
                     let [p0, p1, p2, p3] = pane;
-                    b.quad(Mat::LIGHT, p0, p1, p2, p3, 0xe3ebee, 1.);
+                    b.quad(glass, p0, p1, p2, p3, sky, 1.);
                     for k in [-1., -1. / 3., 1. / 3., 1.] {
                         b.box_(Mat::PAINT, d + k * half, wall + s * 0.03, (sill + head) / 2., 0.06, head - sill, 0.06, 0xc9cbc7);
                     }
@@ -786,7 +790,8 @@ fn exit_bed_span(left: f64, right: f64) -> (f64, f64) {
 
 #[cfg(test)]
 mod tests {
-    use super::exit_bed_span;
+    use super::*;
+    use crate::scene::storefronts::testing::batch;
 
     #[test]
     fn long_beds_leave_the_walk_from_every_gate_clear() {
@@ -798,6 +803,24 @@ mod tests {
             assert!(half >= 1.4);
             assert!(x - half > left + 1.5 + 0.28);
             assert!(x + half < near - 0.28);
+        }
+    }
+
+    /// 신목동의 둥근 천창과 동작의 창은 등이 아니라 하늘의 재질을 쓴다.
+    #[test]
+    fn panes_to_the_open_air_follow_the_sky() {
+        if WEB_LOOK {
+            return;
+        }
+        for (id, lamp) in [("911", Mat::STRIP), ("920", Mat::LIGHT)] {
+            let b = batch();
+            let room = Room { left: -9., right: 9., a: 480., z: 520., gate: 495., y: 5., top: 8., lane: 2. };
+            nine_ceiling(&b, id, &room);
+            let pane = sky_pane(&b.kit, lamp, 0xffffff).0;
+            let model = b.finish();
+            assert!(model.draws.iter().any(|d| d.material == pane), "{id}");
+            // 신목동 천창의 테는 `LIGHT` 그대로다.
+            assert!(model.draws.iter().all(|d| d.material != lamp), "{id}");
         }
     }
 }

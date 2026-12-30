@@ -719,48 +719,109 @@ fn puff(row: f64, a: f64, id: f64) -> f64 {
 /// Height of the seam under the yoke of a quilted coat. Whole rolls fit
 /// between it and the hem.
 const YOKE: f64 = 1.300;
+/// `cloth`에서 높이만으로 정해지는 값. 여러 방향에서 물을 때 한 번만 셈한다.
+struct Level<'a> {
+    c: &'a Cut,
+    id: f64,
+    y: f64,
+    w: f64,
+    d: f64,
+    z: f64,
+    k: f64,
+    fall: f64,
+    slack: f64,
+    /// 팔 아래에서 당기는 주름이 이 높이에 남은 몫.
+    pull: f64,
+    pit: f64,
+    yoke: f64,
+    /// 고무단 위로 나온 높이와 그 위에 모이는 천.
+    over: f64,
+    gather: f64,
+    flank: f64,
+}
+/// 방향만으로 정해지는 값.
+struct Bearing {
+    a: f64,
+    u: f64,
+    v: f64,
+    sway: f64,
+    /// 지퍼에서 떨어진 만큼. 지퍼가 없는 옷은 읽지 않는다.
+    zip: f64,
+    /// 고무단이 있는 옷만 읽는다.
+    ruck: f64,
+}
+impl Bearing {
+    fn new(c: &Cut, id: f64, a: f64) -> Self {
+        let zip = if c.quilt > 0. || c.open > 1.5 { sin(a * 0.5).abs() } else { 0. };
+        let ruck = if c.band > 0. { sin(a * 11. + 1.7 * sin(a * 3. + id)) } else { 0. };
+        Self { a, u: sin(a), v: cos(a), sway: sin(a * 2. + id), zip, ruck }
+    }
+}
+impl<'a> Level<'a> {
+    fn new(c: &'a Cut, id: f64, y: f64) -> Self {
+        let t = TRUNK.windows(2).position(|w| y < w[1][0]).unwrap_or(TRUNK.len() - 2);
+        let t = t as f64 + (y - TRUNK[t][0]) / (TRUNK[t + 1][0] - TRUNK[t][0]);
+        let [_, mut w, mut d, z, k] = along(&TRUNK, t.clamp(0., TRUNK.len() as f64 - 1.));
+        // Room in the cloth, none at the neck.
+        let room = 1. + (c.ease - 1.) * ease((1.43 - y) / 0.10);
+        (w, d) = (w * room, d * room);
+        // A skirt of cloth widens and falls in folds.
+        let fall = (0.90 - y).max(0.);
+        w -= fall * 0.015;
+        d += fall * 0.075;
+        let over = y - c.hem - c.band;
+        Self {
+            c,
+            id,
+            y,
+            w,
+            d,
+            z,
+            k,
+            fall,
+            slack: exp(-pow((y - 1.02) / 0.075, 2.)),
+            pull: ease((1.30 - y) / 0.2),
+            pit: exp(-pow((y - 1.21) / 0.07, 2.)),
+            yoke: ease((y - YOKE) / 0.03),
+            over,
+            gather: if c.band > 0. { ease(over / 0.012) * exp(-pow((over - 0.030) / 0.040, 2.)) } else { 0. },
+            flank: ease((1.36 - y) / 0.1),
+        }
+    }
+    fn at(&self, b: &Bearing, out: f64) -> Sample {
+        let Self { c, id, y, w, d, z, k, fall, slack, yoke, over, .. } = *self;
+        let Bearing { a, u, v, .. } = *b;
+        // Folds: slack over the waist, pulls from the armpits, a lazy drape.
+        // 몫이 0인 주름은 사인을 셈하지 않는다. 0의 부호는 아래에서 모두 사라진다.
+        let mut fold = 0.0042 * slack * sin(y * 118. + 2.1 * b.sway + id)
+            + if self.pull > 0. { 0.0030 * sin(a * 7. + id * 1.7 + y * 9.) * self.pull } else { 0. }
+            + 0.0034 * sin((y - 0.55 * u.abs()) * 74. + id) * self.pit * u * u
+            + if fall > 0. { fall * 0.040 * sin(a * 9. + id) } else { 0. };
+        if c.quilt > 0. {
+            // Sewn to the zip, so the rolls die away towards it.
+            let zip = 0.25 + 0.75 * ease((b.zip - 0.02) / 0.10);
+            // The yoke over the shoulders lies flat, for the sleeves are set in it.
+            fold = 0.15 * fold * (1. - yoke) + 0.018 * puff((y - YOKE) / c.quilt, a, id) * zip * (1. - 0.92 * yoke) - 0.006 * (1. - yoke);
+        }
+        if c.quilt == 0. && c.open > 1.5 {
+            // A zip holds the cloth on both sides of it.
+            fold *= 0.2 + 0.8 * ease((b.zip - 0.03) / 0.12);
+        }
+        if c.band > 0. {
+            // The band is tight, and the cloth above it hangs over it in gathers.
+            fold = mix(-0.0075, fold, ease((over + 0.006) / 0.012)) + self.gather * (0.0065 + 0.0022 * b.ruck);
+        }
+        let shade = k * (1. + 16. * fold.clamp(-0.02, 0.012)) * (1. - 0.20 * u * u * self.flank);
+        let body = 1. + fold / 0.14;
+        let x = (w * body + out) * u;
+        let hang = if c.vented() && v > 0. { hang(x, y) } else { 0. };
+        [x, y, z + (d * body + out) * v - hang, shade]
+    }
+}
 /// A point of the outside of a coat, `a` round from the front, and what it
 /// has of shade.
 fn cloth(c: &Cut, id: f64, y: f64, a: f64, out: f64) -> Sample {
-    let t = TRUNK.windows(2).position(|w| y < w[1][0]).unwrap_or(TRUNK.len() - 2);
-    let t = t as f64 + (y - TRUNK[t][0]) / (TRUNK[t + 1][0] - TRUNK[t][0]);
-    let [_, mut w, mut d, z, k] = along(&TRUNK, t.clamp(0., TRUNK.len() as f64 - 1.));
-    let (u, v) = (sin(a), cos(a));
-    // Room in the cloth, none at the neck.
-    let room = 1. + (c.ease - 1.) * ease((1.43 - y) / 0.10);
-    (w, d) = (w * room, d * room);
-    // A skirt of cloth widens and falls in folds.
-    let fall = (0.90 - y).max(0.);
-    w -= fall * 0.015;
-    d += fall * 0.075;
-    // Folds: slack over the waist, pulls from the armpits, a lazy drape.
-    let slack = exp(-pow((y - 1.02) / 0.075, 2.));
-    let mut fold = 0.0042 * slack * sin(y * 118. + 2.1 * sin(a * 2. + id) + id)
-        + 0.0030 * sin(a * 7. + id * 1.7 + y * 9.) * ease((1.30 - y) / 0.2)
-        + 0.0034 * sin((y - 0.55 * u.abs()) * 74. + id) * exp(-pow((y - 1.21) / 0.07, 2.)) * u * u
-        + fall * 0.040 * sin(a * 9. + id);
-    if c.quilt > 0. {
-        // Sewn to the zip, so the rolls die away towards it.
-        let zip = 0.25 + 0.75 * ease((sin(a * 0.5).abs() - 0.02) / 0.10);
-        // The yoke over the shoulders lies flat, for the sleeves are set in it.
-        let yoke = ease((y - YOKE) / 0.03);
-        fold = 0.15 * fold * (1. - yoke) + 0.018 * puff((y - YOKE) / c.quilt, a, id) * zip * (1. - 0.92 * yoke) - 0.006 * (1. - yoke);
-    }
-    if c.quilt == 0. && c.open > 1.5 {
-        // A zip holds the cloth on both sides of it.
-        fold *= 0.2 + 0.8 * ease((sin(a * 0.5).abs() - 0.03) / 0.12);
-    }
-    if c.band > 0. {
-        // The band is tight, and the cloth above it hangs over it in gathers.
-        let over = y - c.hem - c.band;
-        let slack = ease(over / 0.012) * exp(-pow((over - 0.030) / 0.040, 2.));
-        fold = mix(-0.0075, fold, ease((over + 0.006) / 0.012)) + slack * (0.0065 + 0.0022 * sin(a * 11. + 1.7 * sin(a * 3. + id)));
-    }
-    let shade = k * (1. + 16. * fold.clamp(-0.02, 0.012)) * (1. - 0.20 * u * u * ease((1.36 - y) / 0.1));
-    let body = 1. + fold / 0.14;
-    let x = (w * body + out) * u;
-    let hang = if c.vented() && v > 0. { hang(x, y) } else { 0. };
-    [x, y, z + (d * body + out) * v - hang, shade]
+    Level::new(c, id, y).at(&Bearing::new(c, id, a), out)
 }
 
 /// How far inside the hem of a long coat its lining is sewn on.
@@ -783,7 +844,7 @@ fn top(parts: &mut Figure, id: usize) {
     parts.next(Zone::Outer, Grip::Trunk);
     let rows = if c.quilt > 0. { 72 } else { 44 };
     let height = |r: usize| mix(c.hem, neck, (r as f64 - 1.).max(0.) / (rows - 2) as f64);
-    let hole = Armhole { cut: &c, id: idf };
+    let hole = Armhole::new(&c, idf);
     // From one edge of the opening round to the other. What spans it lies
     // behind the shirt, or closes the front below.
     const ROUND: usize = 40;
@@ -1062,6 +1123,17 @@ impl Cut {
 struct Armhole<'a> {
     cut: &'a Cut,
     id: f64,
+    /// 옆과 앞.
+    side: Bearing,
+    front: Bearing,
+}
+/// 한 높이에서 몸통을 재는 데 쓰는 값.
+struct Ring<'a> {
+    level: Level<'a>,
+    /// 옆까지의 반너비, 그 자리의 앞뒤, 거기서 앞까지.
+    ax: f64,
+    az: f64,
+    front: f64,
 }
 /// A point of either once it lies on the shoulder.
 #[derive(Clone, Copy)]
@@ -1074,14 +1146,27 @@ struct Join {
     face: Point,
     share: f64,
 }
-impl Armhole<'_> {
-    /// How far a point is out of the trunk.
-    fn trunk(&self, [x, y, z]: Point) -> f64 {
-        let y = y.min(1.44);
-        let [ax, _, az, _] = cloth(self.cut, self.id, y, PI / 2., 0.);
-        let front = cloth(self.cut, self.id, y, 0., 0.)[2] - az;
+/// 기울기를 재는 간격.
+const E: f64 = 1e-3;
+impl<'a> Armhole<'a> {
+    fn new(cut: &'a Cut, id: f64) -> Self {
+        Self { cut, id, side: Bearing::new(cut, id, PI / 2.), front: Bearing::new(cut, id, 0.) }
+    }
+    fn ring(&self, y: f64) -> Ring<'a> {
+        let level = Level::new(self.cut, self.id, y.min(1.44));
+        let [ax, _, az, _] = level.at(&self.side, 0.);
+        let front = level.at(&self.front, 0.)[2] - az;
+        Ring { level, ax, az, front }
+    }
+    /// 그 높이와 바로 위, 바로 아래.
+    fn rings(&self, y: f64) -> [Ring<'a>; 3] {
+        [y, y + E, y - E].map(|y| self.ring(y))
+    }
+    /// How far a point is out of the trunk. `ring`은 그 점의 높이의 것이다.
+    fn trunk(&self, ring: &Ring, [x, _, z]: Point) -> f64 {
+        let Ring { level, ax, az, front } = ring;
         let a = atan2(x / ax, (z - az) / front);
-        let [cx, _, cz, _] = cloth(self.cut, self.id, y, a, 0.);
+        let [cx, _, cz, _] = level.at(&Bearing::new(self.cut, self.id, a), 0.);
         let (out, own) = ((x * x + (z - az) * (z - az)).sqrt(), (cx * cx + (cz - az) * (cz - az)).sqrt());
         out - own
     }
@@ -1094,17 +1179,16 @@ impl Armhole<'_> {
         rig::length(rig::sub(p, rig::mix(a, b, t))) - radius * self.cut.room()
     }
     /// How far it is out of both, with the angle between them filled.
-    fn both(&self, side: usize, steep: f64, p: Point) -> f64 {
+    fn both(&self, side: usize, steep: f64, ring: &Ring, p: Point) -> f64 {
         const FILL: f64 = 0.058;
-        let (t, s) = (self.trunk(p) / steep, self.sleeve(side, p));
+        let (t, s) = (self.trunk(ring, p) / steep, self.sleeve(side, p));
         let near = (FILL - (t - s).abs()).max(0.) / FILL;
         t.min(s) - near * near * FILL / 4.
     }
     /// The top of the trunk slopes, and its surface is nearer than it is
     /// across.
-    fn steep(&self, p: Point) -> f64 {
-        const E: f64 = 1e-3;
-        let up = (self.trunk([p[0], p[1] + E, p[2]]) - self.trunk([p[0], p[1] - E, p[2]])) / (2. * E);
+    fn steep(&self, [_, above, below]: &[Ring; 3], p: Point) -> f64 {
+        let up = (self.trunk(above, p) - self.trunk(below, p)) / (2. * E);
         (1. + up * up).sqrt()
     }
     /// Lays a point of the trunk, or of the sleeve of a side, on the shoulder.
@@ -1117,25 +1201,31 @@ impl Armhole<'_> {
         if high == 0. || p[0].abs() < 0.05 {
             return none;
         }
-        let steep = self.steep(p);
-        let deep = if sleeve.is_some() { self.trunk(p) / steep } else { self.sleeve(side, p) };
+        let mut rings = self.rings(p[1]);
+        let steep = self.steep(&rings, p);
+        let deep = if sleeve.is_some() { self.trunk(&rings[0], p) / steep } else { self.sleeve(side, p) };
         // Far within the other it is never seen.
         let share = high * ease((deep + 0.045) / 0.020);
         let mut at = p;
         let mut face = [0.; 3];
-        for _ in 0..4 {
-            const E: f64 = 1e-3;
-            let d = self.both(side, steep, at);
+        for step in 0..4 {
+            if step > 0 {
+                rings = self.rings(at[1]);
+            }
+            let [here, above, below] = &rings;
+            let d = self.both(side, steep, here, at);
             face = rig::unit(std::array::from_fn(|i| {
                 let (mut a, mut b) = (at, at);
                 a[i] += E;
                 b[i] -= E;
-                self.both(side, steep, a) - self.both(side, steep, b)
+                // 옆이나 앞으로 옮겨도 높이는 그대로다.
+                let (up, down) = if i == 1 { (above, below) } else { (here, here) };
+                self.both(side, steep, up, a) - self.both(side, steep, down, b)
             }));
             at = rig::sub(at, rig::scale(face, d.clamp(-0.02, 0.02) * 0.9));
         }
         let at = rig::mix(p, at, share);
-        let part = mix(own, ease(self.trunk(at) / steep / 0.042), high);
+        let part = mix(own, ease(self.trunk(&self.ring(at[1]), at) / steep / 0.042), high);
         Join { at, part, side, face, share }
     }
 }
@@ -1157,7 +1247,7 @@ fn sleeve(parts: &mut Figure, c: &Cut, id: f64, side: usize) {
     // The first rows close the sleeve a little way in from the cuff.
     const INSIDE: usize = 3;
     let rows = if c.quilt > 0. { 64 } else { 40 };
-    let hole = Armhole { cut: c, id };
+    let hole = Armhole::new(c, id);
     let mut joins = Vec::with_capacity(rows * 20);
     let mut tube = parts.surface(WHITE, rows, 20, true, |r, n| {
         // From the cuff up, so that the outside faces out.
@@ -1645,20 +1735,23 @@ impl Band {
             outside(room, a.to_radians(), y)
         };
         let cut = Cut { ease: room, ..PLAIN };
-        let hole = Armhole { cut: &cut, id: 0. };
+        let hole = Armhole::new(&cut, 0.);
         // Across it: how far to the side, how high and how bright. It is flat with
         // a bound edge, so the corners are there twice for the light to break on.
         const ACROSS: [[f64; 3]; 11] = [[-1., -0.020, 0.4], [-1., 0.0045, 0.75], [-1., 0.0045, 0.90], [-0.80, 0.0062, 0.94], [-0.76, 0.0052, 0.62], [0., 0.0064, 1.04], [0.76, 0.0052, 0.62], [0.80, 0.0062, 0.94], [1., 0.0045, 0.90], [1., 0.0045, 0.75], [1., -0.020, 0.4]];
-        let mut joins = Vec::with_capacity(rows * ACROSS.len());
-        let mut strip = parts.surface(color, rows, ACROSS.len(), false, |r, n| {
+        // 가로로 늘어선 점들은 모두 한 자리에서 나온다.
+        let spot = |r: usize| {
             let t = r as f64 / 6.;
             let (p, out) = at(t);
             // Lifted with the cloth where the sleeve fills out the shoulder.
             let join = hole.join(p, None);
-            joins.push(join);
-            let p = join.at;
             let (ahead, behind) = (at((t + 0.1).min(line.len() as f64 - 1.)).0, at((t - 0.1).max(0.)).0);
-            let side = rig::unit(rig::cross(rig::sub(ahead, behind), out));
+            (join, out, rig::unit(rig::cross(rig::sub(ahead, behind), out)))
+        };
+        let spots: Vec<(Join, Point, Point)> = (0..rows).map(spot).collect();
+        let mut strip = parts.surface(color, rows, ACROSS.len(), false, |r, n| {
+            let (join, out, side) = spots[r];
+            let p = join.at;
             let [x, up, shade] = ACROSS[n];
             // Padding gives way under a strap and stands up beside it.
             let beside = rig::add(p, rig::scale(side, x * w * 0.5));
@@ -1668,8 +1761,8 @@ impl Band {
             let q = if r == 0 || r == rows - 1 { rig::add(q, rig::scale(out, -0.020 - lift)) } else { q };
             [q[0], q[1], q[2], k * shade]
         });
-        for (i, join) in joins.iter().enumerate().filter(|(_, j)| j.share > 0.) {
-            strip.grip(i, join.grip());
+        for (r, (join, ..)) in spots.iter().enumerate().filter(|(_, s)| s.0.share > 0.) {
+            (0..ACROSS.len()).for_each(|n| strip.grip(r * ACROSS.len() + n, join.grip()));
         }
     }
 }
@@ -2109,5 +2202,221 @@ mod tests {
         }
         assert_eq!(seen.len(), PIECES);
         println!("triangles of all pieces by distance: {total:?}");
+    }
+
+    /// 나누어 셈하기 전의 `cloth`, `Armhole`, `Band::lay`.
+    fn cloth_before(c: &Cut, id: f64, y: f64, a: f64, out: f64) -> Sample {
+        let t = TRUNK.windows(2).position(|w| y < w[1][0]).unwrap_or(TRUNK.len() - 2);
+        let t = t as f64 + (y - TRUNK[t][0]) / (TRUNK[t + 1][0] - TRUNK[t][0]);
+        let [_, mut w, mut d, z, k] = along(&TRUNK, t.clamp(0., TRUNK.len() as f64 - 1.));
+        let (u, v) = (sin(a), cos(a));
+        // Room in the cloth, none at the neck.
+        let room = 1. + (c.ease - 1.) * ease((1.43 - y) / 0.10);
+        (w, d) = (w * room, d * room);
+        // A skirt of cloth widens and falls in folds.
+        let fall = (0.90 - y).max(0.);
+        w -= fall * 0.015;
+        d += fall * 0.075;
+        // Folds: slack over the waist, pulls from the armpits, a lazy drape.
+        let slack = exp(-pow((y - 1.02) / 0.075, 2.));
+        let mut fold = 0.0042 * slack * sin(y * 118. + 2.1 * sin(a * 2. + id) + id)
+            + 0.0030 * sin(a * 7. + id * 1.7 + y * 9.) * ease((1.30 - y) / 0.2)
+            + 0.0034 * sin((y - 0.55 * u.abs()) * 74. + id) * exp(-pow((y - 1.21) / 0.07, 2.)) * u * u
+            + fall * 0.040 * sin(a * 9. + id);
+        if c.quilt > 0. {
+            // Sewn to the zip, so the rolls die away towards it.
+            let zip = 0.25 + 0.75 * ease((sin(a * 0.5).abs() - 0.02) / 0.10);
+            // The yoke over the shoulders lies flat, for the sleeves are set in it.
+            let yoke = ease((y - YOKE) / 0.03);
+            fold = 0.15 * fold * (1. - yoke) + 0.018 * puff((y - YOKE) / c.quilt, a, id) * zip * (1. - 0.92 * yoke) - 0.006 * (1. - yoke);
+        }
+        if c.quilt == 0. && c.open > 1.5 {
+            // A zip holds the cloth on both sides of it.
+            fold *= 0.2 + 0.8 * ease((sin(a * 0.5).abs() - 0.03) / 0.12);
+        }
+        if c.band > 0. {
+            // The band is tight, and the cloth above it hangs over it in gathers.
+            let over = y - c.hem - c.band;
+            let slack = ease(over / 0.012) * exp(-pow((over - 0.030) / 0.040, 2.));
+            fold = mix(-0.0075, fold, ease((over + 0.006) / 0.012)) + slack * (0.0065 + 0.0022 * sin(a * 11. + 1.7 * sin(a * 3. + id)));
+        }
+        let shade = k * (1. + 16. * fold.clamp(-0.02, 0.012)) * (1. - 0.20 * u * u * ease((1.36 - y) / 0.1));
+        let body = 1. + fold / 0.14;
+        let x = (w * body + out) * u;
+        let hang = if c.vented() && v > 0. { hang(x, y) } else { 0. };
+        [x, y, z + (d * body + out) * v - hang, shade]
+    }
+    struct Before<'a> {
+        cut: &'a Cut,
+        id: f64,
+    }
+    impl Before<'_> {
+        /// How far a point is out of the trunk.
+        fn trunk(&self, [x, y, z]: Point) -> f64 {
+            let y = y.min(1.44);
+            let [ax, _, az, _] = cloth_before(self.cut, self.id, y, PI / 2., 0.);
+            let front = cloth_before(self.cut, self.id, y, 0., 0.)[2] - az;
+            let a = atan2(x / ax, (z - az) / front);
+            let [cx, _, cz, _] = cloth_before(self.cut, self.id, y, a, 0.);
+            let (out, own) = ((x * x + (z - az) * (z - az)).sqrt(), (cx * cx + (cz - az) * (cz - az)).sqrt());
+            out - own
+        }
+        /// How far it is out of the sleeve of a side.
+        fn sleeve(&self, side: usize, p: Point) -> f64 {
+            let (a, b) = (rig::REST[arm(side, rig::UPPER)], rig::REST[arm(side, rig::FORE)]);
+            let along_arm = rig::sub(b, a);
+            let t = (rig::dot(rig::sub(p, a), along_arm) / rig::dot(along_arm, along_arm)).clamp(0., 1.);
+            let radius = mix(0.050, 0.053, ease(t * 0.53 / 0.12)) - 0.0055 * ease((t * 0.53 - 0.12) / 0.18);
+            rig::length(rig::sub(p, rig::mix(a, b, t))) - radius * self.cut.room()
+        }
+        /// How far it is out of both, with the angle between them filled.
+        fn both(&self, side: usize, steep: f64, p: Point) -> f64 {
+            const FILL: f64 = 0.058;
+            let (t, s) = (self.trunk(p) / steep, self.sleeve(side, p));
+            let near = (FILL - (t - s).abs()).max(0.) / FILL;
+            t.min(s) - near * near * FILL / 4.
+        }
+        /// The top of the trunk slopes, and its surface is nearer than it is
+        /// across.
+        fn steep(&self, p: Point) -> f64 {
+            const E: f64 = 1e-3;
+            let up = (self.trunk([p[0], p[1] + E, p[2]]) - self.trunk([p[0], p[1] - E, p[2]])) / (2. * E);
+            (1. + up * up).sqrt()
+        }
+        /// Lays a point of the trunk, or of the sleeve of a side, on the shoulder.
+        fn join(&self, p: Point, sleeve: Option<usize>) -> Join {
+            let side = sleeve.unwrap_or(usize::from(p[0] < 0.));
+            let own = if sleeve.is_some() { 1. } else { 0. };
+            // Under the arm the two go apart again.
+            let high = ease((p[1] - 1.265) / 0.055);
+            let none = Join { at: p, part: own, side, face: [0.; 3], share: 0. };
+            if high == 0. || p[0].abs() < 0.05 {
+                return none;
+            }
+            let steep = self.steep(p);
+            let deep = if sleeve.is_some() { self.trunk(p) / steep } else { self.sleeve(side, p) };
+            // Far within the other it is never seen.
+            let share = high * ease((deep + 0.045) / 0.020);
+            let mut at = p;
+            let mut face = [0.; 3];
+            for _ in 0..4 {
+                const E: f64 = 1e-3;
+                let d = self.both(side, steep, at);
+                face = rig::unit(std::array::from_fn(|i| {
+                    let (mut a, mut b) = (at, at);
+                    a[i] += E;
+                    b[i] -= E;
+                    self.both(side, steep, a) - self.both(side, steep, b)
+                }));
+                at = rig::sub(at, rig::scale(face, d.clamp(-0.02, 0.02) * 0.9));
+            }
+            let at = rig::mix(p, at, share);
+            let part = mix(own, ease(self.trunk(at) / steep / 0.042), high);
+            Join { at, part, side, face, share }
+        }
+    }
+    impl Band {
+        fn lay_before(&self, parts: &mut Figure, line: &[[f64; 2]], room: f64) {
+            let Self { color, w, lift, k } = *self;
+            let rows = (line.len() - 1) * 6 + 1;
+            let at = |t: f64| {
+                let [a, y] = along(line, t);
+                outside(room, a.to_radians(), y)
+            };
+            let cut = Cut { ease: room, ..PLAIN };
+            let hole = Before { cut: &cut, id: 0. };
+            // Across it: how far to the side, how high and how bright. It is flat with
+            // a bound edge, so the corners are there twice for the light to break on.
+            const ACROSS: [[f64; 3]; 11] = [[-1., -0.020, 0.4], [-1., 0.0045, 0.75], [-1., 0.0045, 0.90], [-0.80, 0.0062, 0.94], [-0.76, 0.0052, 0.62], [0., 0.0064, 1.04], [0.76, 0.0052, 0.62], [0.80, 0.0062, 0.94], [1., 0.0045, 0.90], [1., 0.0045, 0.75], [1., -0.020, 0.4]];
+            let mut joins = Vec::with_capacity(rows * ACROSS.len());
+            let mut strip = parts.surface(color, rows, ACROSS.len(), false, |r, n| {
+                let t = r as f64 / 6.;
+                let (p, out) = at(t);
+                // Lifted with the cloth where the sleeve fills out the shoulder.
+                let join = hole.join(p, None);
+                joins.push(join);
+                let p = join.at;
+                let (ahead, behind) = (at((t + 0.1).min(line.len() as f64 - 1.)).0, at((t - 0.1).max(0.)).0);
+                let side = rig::unit(rig::cross(rig::sub(ahead, behind), out));
+                let [x, up, shade] = ACROSS[n];
+                // Padding gives way under a strap and stands up beside it.
+                let beside = rig::add(p, rig::scale(side, x * w * 0.5));
+                let (on, out) = if join.share > 0. { (beside, out) } else { onto(room, beside, out) };
+                let q = rig::add(on, rig::scale(out, up + lift + 0.07 * (room - 1.02)));
+                // Its ends go down into the cloth as its sides do.
+                let q = if r == 0 || r == rows - 1 { rig::add(q, rig::scale(out, -0.020 - lift)) } else { q };
+                [q[0], q[1], q[2], k * shade]
+            });
+            for (i, join) in joins.iter().enumerate().filter(|(_, j)| j.share > 0.) {
+                strip.grip(i, join.grip());
+            }
+        }
+    }
+    /// 모든 윗옷과, 가방 아래에 있는 것으로 치는 옷.
+    fn cuts() -> Vec<(Cut, f64)> {
+        (0..TOPS).map(|i| (cut(i), i as f64)).chain(ROOMS.map(|ease| (Cut { ease, ..PLAIN }, 0.))).collect()
+    }
+    #[test]
+    fn cloth_is_the_same_by_level_and_bearing() {
+        for (n, (c, id)) in cuts().iter().enumerate() {
+            // 밑단에서 목 위까지, 주름의 몫이 0이 되는 높이도 넣는다.
+            let heights = (0..=240).map(|i| 0.52 + f64::from(i) * 0.004).chain([0.90, 1.10, 1.30, 1.36, YOKE, c.hem, c.hem + c.band]);
+            for y in heights {
+                let level = Level::new(c, *id, y);
+                let turns = (-40..=80).map(|i| f64::from(i) * 0.0797).chain([0., -0., PI / 2., PI, TAU]);
+                for (a, out) in turns.flat_map(|a| [(a, 0.), (a, -0.030)]) {
+                    let new = level.at(&Bearing::new(c, *id, a), out);
+                    assert_eq!(new.map(f64::to_bits), cloth_before(c, *id, y, a, out).map(f64::to_bits), "{n}: {y} {a} {out}");
+                }
+            }
+        }
+    }
+    #[test]
+    fn sleeves_are_set_in_as_before() {
+        let mut laid = 0;
+        for (n, (c, id)) in cuts().iter().enumerate() {
+            let (new, old) = (Armhole::new(c, *id), Before { cut: c, id: *id });
+            let mut check = |p: Point, sleeve: Option<usize>| {
+                let bits = |j: Join| (j.at.map(f64::to_bits), j.part.to_bits(), j.side, j.face.map(f64::to_bits), j.share.to_bits());
+                let join = new.join(p, sleeve);
+                laid += usize::from(join.share > 0.);
+                assert_eq!(bits(join), bits(old.join(p, sleeve)), "{n}: {p:?} {sleeve:?}");
+            };
+            for (r, k) in (0..=26).flat_map(|r| (0..36).map(move |k| (r, k))) {
+                let (h, a) = (f64::from(r) / 26., TAU * f64::from(k) / 36.);
+                let [x, y, z, _] = cloth(c, *id, mix(1.24, 1.47, h), a, 0.);
+                check([x, y, z], None);
+                for side in 0..2 {
+                    let (mid, across) = arm_line(side, mix(-0.09, 0.30, h));
+                    let round = rig::add(rig::scale(across, 0.05 * sin(a)), [0., 0., 0.052 * cos(a)]);
+                    check(rig::add(mid, round), Some(side));
+                }
+            }
+        }
+        assert!(laid > 1000, "{laid}");
+    }
+    #[test]
+    fn bands_lie_as_before() {
+        // 어깨를 넘는 끈, 갈비 아래의 좁은 띠, 두 점짜리 버클.
+        let lines: [&[[f64; 2]]; 3] = [
+            &[[168., 1.285], [152., 1.345], [122., 1.385], [90., 1.406], [58., 1.385], [41., 1.330], [37., 1.250], [42., 1.170]],
+            &[[40., 1.205], [45., 1.150], [58., 1.108], [80., 1.070], [110., 1.036], [140., 1.012], [163., 1.000]],
+            &[[42.4, 1.176], [44.6, 1.158]],
+        ];
+        for (room, line, s) in ROOMS.iter().flat_map(|r| lines.iter().flat_map(move |l| [(*r, *l, 1f64), (*r, *l, -1f64)])) {
+            let line: Vec<_> = line.iter().map(|[a, y]| [s * *a, *y]).collect();
+            let band = Band { color: 0x2b2b2e, w: 0.056, lift: 0.0045, k: 0.9 };
+            let [new, old] = [Band::lay, Band::lay_before].map(|lay| {
+                let mut parts = Figure::default();
+                parts.next(Zone::Bag, Grip::Trunk);
+                lay(&band, &mut parts, &line, room);
+                parts.build()
+            });
+            let bits = |g: &Geometry| -> Vec<u8> {
+                let points = g.vertices.iter().flat_map(|v| bytemuck::bytes_of(v).to_vec());
+                points.chain(g.extra.iter().flat_map(|e| e.bytes().to_vec())).collect()
+            };
+            assert!(new.indices == old.indices && bits(&new) == bits(&old), "{room} {line:?}");
+        }
     }
 }

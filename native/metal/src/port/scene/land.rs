@@ -1,6 +1,7 @@
 //! The face `SeoulLand` shows to the other modules, and the plain data of
 //! the terrain they share. Chunks are built on worker threads, so all of it
 //! is `Send + Sync`.
+use crate::material::KeyMap;
 use std::collections::HashMap;
 
 /// `{ground(x, z): number}`. A closure will do.
@@ -20,7 +21,7 @@ impl<F: Fn(f64, f64) -> f64 + Send + Sync> Surface for F {
 /// Index of a 250 m cell, `"i,j"` in the data files.
 pub type Cell = (i32, i32);
 /// Mapped side tracks as `[x, z, u, v]`, at most 18 m long.
-pub type Yards = HashMap<Cell, Box<[[f64; 4]]>>;
+pub type Yards = KeyMap<Cell, Box<[[f64; 4]]>>;
 /// Distant towers as `[x, z, w, l, yaw, h]` by cell, in the order of the
 /// file. Far off, walls in one plane are won by the first one drawn, so the
 /// order shows on screen.

@@ -6,6 +6,7 @@ use super::geometry::{Batch, PI, WHITE as PLAIN};
 use super::line_signs::{self, Face};
 use super::painted::paint;
 use super::props::placing::{LOW_PLATE, distance_post, low_plates};
+use super::props::trackside_kr::CURVE_FACE;
 use super::rail_ground::{AIR, ground_beside};
 use super::rail_signals::places::mast;
 use super::wayside_plan::{Control, Marker, MarkerKind, PowerAction, Signal, SignalRole, WaysidePlan, WaysideSite};
@@ -99,7 +100,7 @@ impl Board {
             Board::Metres(hundreds) | Board::Kilopost(hundreds) => 1. / metres(hundreds).2,
             Board::Curve(_) => 1.57,
             Board::Cant(_, aspect) => aspect,
-            Board::Stone(_) => 0.19 / 0.34,
+            Board::Stone(_) => CURVE_FACE[1] / CURVE_FACE[2],
             Board::Transition(_) => 1.8,
             Board::Lens | Board::Speed(_) | Board::Power(..) | Board::National(_) => 1.,
         }
@@ -238,10 +239,15 @@ impl Board {
                 title(p, "S = 0", w / 2., h * 0.75, h * 0.42, w * 0.9, BLACK);
             }
             Board::Stone(radius) => {
-                p.set_fill_style(css("#d8d5ca"));
+                // Lighter than the stone by what `look` takes away, so that the face has no edge.
+                p.set_fill_style(css("#e6e3d7"));
                 p.fill_rect(0., 0., w, h);
-                title(p, "R", w / 2., h * 0.28, h * 0.32, w * 0.9, BLACK);
-                title(p, &js::string(radius), w / 2., h * 0.7, h * 0.3, w * 0.88, BLACK);
+                title(p, "R", w / 2., h * 0.2, h * 0.3, w * 0.9, BLACK);
+                // The figures take the whole width. Four are lower, or they would be too narrow.
+                // No drawing gives their size: an estimate.
+                let figures = js::string(radius);
+                let high = 0.48 * js::min(1., 3. / figures.len() as f64);
+                title(p, &figures, w / 2., h * 0.64, h * high, w * 0.94, BLACK);
             }
             Board::Transition(to) => {
                 p.set_fill_style(css("#efd630"));
@@ -422,7 +428,8 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
             && super::props::placing::curve_post(b, at, x)
         {
             footing(b, at, x, -0.465, 0.24);
-            b.face(Board::Stone(radius).key(b), at - 0.075 - gap, x, -0.46 + 0.54, 0.19, 0.34, 0., PLAIN, 0.);
+            let [y, w, h] = CURVE_FACE;
+            b.face(Board::Stone(radius).key(b), at - 0.075 - gap, x, -0.46 + y, w, h, 0., PLAIN, 0.);
         }
         return;
     }
@@ -497,6 +504,48 @@ mod tests {
         }
         println!("{behind} behind their boards, {other} elsewhere");
         assert!(behind > 100 && behind > 3 * other && wrong.is_empty(), "{behind} {other} {wrong:#?}");
+    }
+
+    /// The figures of a stone fill its width and stand clear of the R and of the edges. The
+    /// ground of the face has the colour of the stone around it.
+    #[test]
+    fn figures_fill_the_stones_of_the_curves() {
+        use crate::geom::Color;
+        use crate::material::WEB_LOOK;
+        use crate::scene::props::trackside_kr::CURVE_STONE;
+        use crate::texture::Image;
+        for radius in [300_f64, 465_f64, 1000_f64, 2000_f64] {
+            let board = Board::Stone(radius);
+            let picture = board.picture();
+            let Image::Canvas(drawing) = &picture.image else { panic!("not painted") };
+            let (w, h, pixels) = (drawing.width, drawing.height, drawing.pixels().unwrap());
+            let dark = |x: usize, y: usize| pixels[(y * w + x) * 4] < 120_u8;
+            // First and last row of each line of the lettering.
+            let mut lines: Vec<[usize; 2]> = vec![];
+            for y in (0..h).filter(|y| (0..w).any(|x| dark(x, *y))) {
+                match lines.last_mut() {
+                    Some(line) if line[1] + 1 == y => line[1] = y,
+                    _ => lines.push([y, y]),
+                }
+            }
+            assert_eq!(lines.len(), 2, "{radius}: {lines:?}");
+            assert!(lines.iter().all(|[a, z]| *a > h / 20 && *z < h - h / 20), "{radius}: {lines:?} of {h}");
+            let [top, foot] = *lines.iter().max_by_key(|[a, z]| z - a).unwrap();
+            let inked: Vec<usize> = (0..w).filter(|x| (top..=foot).any(|y| dark(*x, y))).collect();
+            let wide = (inked[inked.len() - 1] + 1 - inked[0]) as f64 / w as f64;
+            assert!(wide > 0.84_f64 && wide < 0.96_f64, "{radius}: {wide:.2} of the width");
+            let high = (foot + 1 - top) as f64 / h as f64;
+            assert!(high > 0.24_f64, "{radius}: {high:.2} of the height");
+            if WEB_LOOK {
+                continue;
+            }
+            let ground = u32::from_be_bytes([0, pixels[0], pixels[1], pixels[2]]);
+            let [face, stone] = [ground, CURVE_STONE].map(|c| *Color::default().set_hex(f64::from(c)));
+            let light = board.look(board.picture()).color;
+            for (a, b) in [(face.r * light.r, stone.r), (face.g * light.g, stone.g), (face.b * light.b, stone.b)] {
+                assert!(js::abs(a - b) < 0.01_f64, "{radius}: {a:.3} beside {b:.3}");
+            }
+        }
     }
 
     #[test]

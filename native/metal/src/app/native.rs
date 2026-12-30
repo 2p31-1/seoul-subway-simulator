@@ -30,6 +30,7 @@ use winit::{
     event::{DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::PhysicalKey,
+    monitor::MonitorHandle,
     window::{CursorIcon, Fullscreen, Window, WindowId},
 };
 
@@ -811,7 +812,22 @@ struct Live {
     typing: bool,
     /// The last drawn picture waits, as one made before it is on the screen.
     held: bool,
+    monitor: Option<MonitorHandle>,
     error: Option<String>,
+}
+
+/// Keep in mind where the window is now. True if that is another place than `last`, or if `again` asks for the
+/// same one: its settings may have changed. A window without a place keeps the last one.
+fn settled<M: PartialEq>(last: &mut Option<M>, now: Option<M>, again: bool) -> bool {
+    let new = now.is_some() && (again || now != *last);
+    if new {
+        *last = now;
+    }
+    new
+}
+/// Milliseconds between two pictures of a display, 60 Hz if it does not say.
+fn between_refreshes(millihertz: Option<u32>) -> f64 {
+    millihertz.filter(|hz| *hz > 0).map_or(1000. / 60., |hz| 1e6 / f64::from(hz))
 }
 
 /// What the window and the menu call the game.
@@ -833,6 +849,7 @@ fn window(setup: Setup) -> Result<(), String> {
         pointing: false,
         typing: false,
         held: false,
+        monitor: None,
         error: None,
     };
     event_loop.run_app(&mut live).map_err(|e| e.to_string())?;
@@ -913,14 +930,21 @@ impl Live {
             game.depart(pick, mode);
         }
         game.session.ui.still(less_motion());
-        let refresh = window.current_monitor().and_then(|m| m.refresh_rate_millihertz());
-        super::cadence::keep(refresh.map(|hz| f64::from(hz) / 1e3));
-        if let Some(hz) = refresh.filter(|hz| *hz > 0) {
-            game.refresh = 1e6 / f64::from(hz);
-        }
+        super::cadence::keep(None);
         window.request_redraw();
         (self.game, self.screen, self.window) = (Some(game), Some(screen), Some(window));
+        self.pace(true);
         Ok(())
+    }
+    /// Follow the display that the window is on. Its rate is read only when `again` says so or the display is
+    /// another one, as a window that is dragged asks at every step.
+    fn pace(&mut self, again: bool) {
+        let (Some(game), Some(window)) = (&mut self.game, &self.window) else { return };
+        if settled(&mut self.monitor, window.current_monitor(), again) {
+            let rate = self.monitor.as_ref().and_then(|m| m.refresh_rate_millihertz());
+            super::cadence::keep(rate.map(|hz| f64::from(hz) / 1e3));
+            game.refresh = between_refreshes(rate);
+        }
     }
     /// Hide the pointer during a trip and bring it back for everything else.
     fn point(&mut self) {
@@ -1047,14 +1071,19 @@ impl ApplicationHandler for Live {
                         screen.resize(size.width, size.height);
                     }
                 }
+                self.pace(false);
             }
+            WindowEvent::Moved(_) => self.pace(false),
             WindowEvent::Focused(false) => {
                 self.mouse.forget(game);
                 game.event(Event::Blur);
                 self.point();
             }
             // The setting may have changed elsewhere.
-            WindowEvent::Focused(true) => game.session.ui.still(less_motion()),
+            WindowEvent::Focused(true) => {
+                game.session.ui.still(less_motion());
+                self.pace(true);
+            }
             WindowEvent::Occluded(hidden) => {
                 game.hide(hidden);
                 if !hidden {
@@ -1096,7 +1125,7 @@ impl ApplicationHandler for Live {
 
 #[cfg(test)]
 mod tests {
-    use super::{Element, push_target};
+    use super::{Element, between_refreshes, push_target, settled};
 
     fn control(id: u32, kind: &'static str, label: &str) -> Element {
         Element { id, kind, label: label.into(), value: String::new(), rect: [0.; 4], disabled: false, on: false, hidden: false }
@@ -1128,6 +1157,25 @@ mod tests {
         assert_eq!(push_target(&controls[..3], "노치 방향"), Some(3));
         assert_eq!(push_target(&controls[..3], "노치"), None);
         assert_eq!(push_target(&controls, "노치 방향"), None);
+    }
+
+    #[test]
+    fn the_rate_is_read_again_only_on_another_display() {
+        let mut last = None;
+        assert!(settled(&mut last, Some('a'), false));
+        assert!(!settled(&mut last, Some('a'), false));
+        assert!(settled(&mut last, Some('b'), false));
+        // Its settings may have changed.
+        assert!(settled(&mut last, Some('b'), true));
+        // For a moment on none, as when one is unplugged.
+        assert!(!settled(&mut last, None, true));
+        assert_eq!(last, Some('b'));
+    }
+    #[test]
+    fn a_display_that_names_no_rate_counts_as_60_hz() {
+        assert!((between_refreshes(Some(120_000)) - 1000. / 120.).abs() < 1e-9);
+        assert!((between_refreshes(Some(59_940)) - 1000. / 59.94).abs() < 1e-9);
+        assert_eq!([None, Some(0)].map(between_refreshes), [1000. / 60.; 2]);
     }
 
     /// The class and its answer exist. The answer itself is the user's.

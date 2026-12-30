@@ -69,6 +69,8 @@ struct Board {
     queue: VecDeque<Task>,
     /// 역 반사의 것은 넣지 않는다.
     making: HashSet<Name>,
+    /// 첫 화면을 그리는 중이다.
+    held: usize,
 }
 
 #[derive(Default)]
@@ -76,6 +78,16 @@ pub struct Warmer {
     left: Arc<AtomicUsize>,
     board: Arc<(Mutex<Board>, Condvar)>,
     pub store: Store,
+}
+
+/// [`Warmer::hold`]가 준 것. 놓으면 다른 화질의 것을 이어서 만든다.
+pub struct Hold(Arc<(Mutex<Board>, Condvar)>);
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        self.0.0.lock().unwrap_or_else(|e| e.into_inner()).held -= 1;
+        self.0.1.notify_all();
+    }
 }
 
 /// 장면이 어디서 오는가. 정점 배치가 달라 파이프라인도 다르다.
@@ -177,6 +189,12 @@ impl Warmer {
         self.left.load(Ordering::Relaxed)
     }
 
+    /// 첫 화면을 그리는 동안 다른 화질의 것을 새로 시작하지 않는다. 그 화면을 기다리게 하는 컴파일에 자리를 내준다.
+    pub fn hold(&self) -> Hold {
+        self.board.0.lock().unwrap().held += 1;
+        Hold(self.board.clone())
+    }
+
     /// 줄에 있거나 만드는 중인 것을 먼저 만들어 달라고 하고 다 될 때까지 기다린다. 첫 화면은
     /// 목록 전체가 아니라 이것만 기다린다. 줄에 없는 것은 부르는 쪽이 만든다. 역 반사의 파이프라인도
     /// 기다리지 않는다. 지하역에서 시작하면 그리는 쪽이 만들며, 그때는 같은 셰이더의 소스가 이미
@@ -188,6 +206,8 @@ impl Warmer {
         let Board { queue, making, .. } = &mut *b;
         let raised = raise(queue, names, |name| making.contains(name) || ready(name));
         self.left.fetch_add(raised, Ordering::Relaxed);
+        // 쉬던 일꾼이 급해진 것을 가져가게 한다.
+        changed.notify_all();
         let waiting = |b: &mut Board| b.making.iter().chain(b.queue.iter().filter(|t| t.now && !t.probe).map(|t| &t.name)).any(|n| names.contains(n));
         drop(changed.wait_while(b, waiting).unwrap());
     }
@@ -244,17 +264,7 @@ impl Warmer {
                     (board.clone(), left.clone(), store.clone(), device.clone(), gate.clone(), texts.clone());
                 let work = move || {
                     let mut back = false;
-                    loop {
-                        let task = {
-                            let mut b = board.0.lock().unwrap();
-                            let Some(task) = b.queue.pop_front() else {
-                                return;
-                            };
-                            if !task.probe {
-                                b.making.insert(task.name.clone());
-                            }
-                            task
-                        };
+                    while let Some(task) = take(&board) {
                         // 앞의 것은 로딩 화면이 기다리므로 물리지 않는다.
                         if !task.now && !back {
                             behind();
@@ -294,6 +304,17 @@ fn apart(mut e: Entry) -> (Entry, Option<Entry>) {
     e.states = states;
     let probe = Entry { states: probe, ..e.clone() };
     (e, (!probe.states.is_empty()).then_some(probe))
+}
+
+/// 다음에 만들 것. 첫 화면을 그리는 동안 다른 화질의 것만 남았으면 기다린다.
+fn take((board, changed): &(Mutex<Board>, Condvar)) -> Option<Task> {
+    let rests = |b: &mut Board| b.held > 0 && b.queue.front().is_some_and(|t| !t.now);
+    let mut b = changed.wait_while(board.lock().unwrap(), rests).unwrap();
+    let task = b.queue.pop_front()?;
+    if !task.probe {
+        b.making.insert(task.name.clone());
+    }
+    Some(task)
 }
 
 /// 급한 것은 급하지 않은 것 앞에 둔다. 주행 중에 화질을 바꾸면 뒤에서 기다리던 같은 셰이더를
@@ -338,7 +359,7 @@ fn raise(queue: &mut VecDeque<Task>, names: &HashSet<Name>, made: impl Fn(&Name)
 }
 
 /// 만들다 패닉해도 일꾼이 남아 로딩 화면이 끝나게 한다.
-fn survive<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+pub(super) fn survive<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|_| Err("만들다 멈췄습니다.".into()))
 }
 
@@ -374,7 +395,7 @@ fn once<T: Clone>(twin: &Twin<T>, make: impl FnOnce() -> Result<T, String>) -> R
 }
 
 /// 이 스레드를 화면을 그리는 스레드 뒤로 물린다. iPhone에서는 효율 코어로 간다.
-fn behind() {
+pub(super) fn behind() {
     #[cfg(target_vendor = "apple")]
     {
         unsafe extern "C" {
@@ -534,6 +555,30 @@ mod tests {
         }
     }
 
+    /// 끈 때의 글과 이름에는 치우침이 없고, 켠 때의 짝은 정점 셰이더와 자리가 같다.
+    #[test]
+    fn every_listed_shader_has_a_sharper_twin() {
+        for e in [Origin::Native, Origin::Packets].into_iter().flat_map(|from| order(from, false)).flatten() {
+            assert!(!serde_json::to_string(&e.params).unwrap().contains("sharp"));
+            let (_, source) = named(&e.params, &e.key).unwrap();
+            let make = |sharp| seoul_shaders::translate(&Params { sharp, ..e.params.clone() }, &e.key, &source).unwrap_or_else(|e| panic!("{e}"));
+            let (plain, twin) = (make(false), make(true));
+            for text in [&plain.vertex, &plain.fragment] {
+                assert!(!text.contains(glsl::SHARP) && !text.contains("textureSampleBias"), "{} {}", e.params.kind, e.key);
+            }
+            assert_eq!(plain.vertex, twin.vertex);
+            let places = |p: &glsl::Program| format!("{:?} {:?}", p.attributes, p.textures);
+            assert_eq!(places(&plain), places(&twin));
+            for (old, new) in plain.blocks.iter().zip(&twin.blocks) {
+                assert!(old.slots.iter().all(|(name, slot)| new.slots[name].offset == slot.offset));
+            }
+            let sharper = twin.fragment.contains("textureSampleBias(") || twin.fragment.contains("exp2(");
+            // 이름표가 없는 `ShaderMaterial`은 화면을 거르는 필터라 짝을 부탁하지 않는다.
+            let filter = e.params.kind == "ShaderMaterial" && e.key.is_empty();
+            assert!(sharper || filter || !plain.textures.iter().any(glsl::pictured), "{} {}", e.params.kind, e.key);
+        }
+    }
+
     #[test]
     fn an_urgent_shader_overtakes_and_is_queued_once() {
         let [high, low] = order(Origin::Native, false);
@@ -561,6 +606,52 @@ mod tests {
         let left: Vec<_> = queue.iter().map(|t| (t.name.clone(), t.now)).collect();
         let want = [(0, true), (2, true), (3, true), (0, false), (1, false)];
         assert_eq!(left, want.map(|(k, now)| (task(k, now).name, now)));
+    }
+
+    #[test]
+    fn the_other_quality_waits_while_the_first_picture_is_drawn() {
+        let [high, _] = order(Origin::Native, false);
+        let task = |k: usize, now, probe| Task { name: (high[k].params.clone(), 0), entry: high[k].clone(), twin: None, now, probe, mark: None };
+        let name = |k: usize| task(k, true, false).name;
+        let warmer = Warmer::default();
+        for t in [task(0, false, false), task(1, false, false), task(2, true, true)] {
+            add(&mut warmer.board.0.lock().unwrap().queue, t);
+        }
+        let (send, got) = mpsc::channel();
+        std::thread::scope(|s| {
+            // 안에 두어야 단언이 실패해도 풀려 일꾼이 끝난다.
+            let hold = warmer.hold();
+            let board = &*warmer.board;
+            s.spawn(move || {
+                while let Some(t) = take(board) {
+                    board.0.lock().unwrap().making.remove(&t.name);
+                    board.1.notify_all();
+                    send.send(t.name).unwrap();
+                }
+            });
+            let wait = |ms| got.recv_timeout(std::time::Duration::from_millis(ms));
+            // 역 반사의 것은 지금 화질의 것이라 이어서 만든다.
+            assert_eq!(wait(5000).unwrap(), name(2));
+            assert!(wait(50).is_err());
+            // 그리는 화면이 부른 것은 만들고, 나머지는 그대로 기다린다.
+            warmer.fetch(&[name(1)].into());
+            assert_eq!(wait(5000).unwrap(), name(1));
+            assert!(wait(50).is_err());
+            drop(hold);
+            assert_eq!(wait(5000).unwrap(), name(0));
+        });
+    }
+
+    /// 배경은 하늘 둘을 겹치는 파이프라인도 첫 하늘과 함께 만든다. 목록에 없으면 첫 화면이 그것을 기다린다.
+    #[test]
+    fn a_sky_over_another_is_ready() {
+        for (list, samples) in order(Origin::Native, false).iter().zip([4, 1]) {
+            let sky = list.iter().find(|e| e.params == Params::background()).unwrap();
+            assert!(sky.states.iter().any(|s| s.samples == samples));
+            for s in sky.states.iter().filter(|s| s.blend.is_none()) {
+                assert!(sky.states.contains(&State { blend: Some(super::super::scene::ADDED), ..s.clone() }), "{s:?}");
+            }
+        }
     }
 
     #[test]

@@ -3,7 +3,7 @@
 struct Air {
     // 투영의 대각선과 가까운 면, 먼 면.
     lens: vec4f,
-    // 장면의 가로세로.
+    // 장면의 가로세로와, 그림을 화소 안에서 밀어 그렸으면 그 화소 수.
     size: vec4f,
     // 등의 자리와 감쇠.
     lamp: vec4f,
@@ -38,7 +38,7 @@ fn away(at: vec2i) -> f32 {
 }
 // 화소를 지나는 시선. 깊이 1에서의 자리다.
 fn sight(at: vec2f) -> vec3f {
-    return vec3f((at / c.size.xy * 2. - 1.) / c.lens.xy, -1.);
+    return vec3f(((at - c.size.zw) / c.size.xy * 2. - 1.) / c.lens.xy, -1.);
 }
 // 4×4칸마다 되풀이되는 열여섯 자리. calm이 같은 폭으로 고르면 무늬가 남지 않고, 시간에 따라 떨리지 않는다.
 fn jitter(p: vec2u) -> f32 {

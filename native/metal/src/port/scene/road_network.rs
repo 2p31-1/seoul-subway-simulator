@@ -2,11 +2,11 @@
 //! `Roads` record and its rows in `src/scene/road-grade.ts`.
 use super::road_lanes::relane;
 use super::road_survey::survey;
+use super::underpass::buried;
 use crate::js;
 use crate::material::KeyMap;
 use crate::seoul::pack::{BLOCK, Streets};
 use rayon::prelude::*;
-use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
@@ -175,6 +175,52 @@ impl std::ops::Index<RoadId> for RoadMap {
         &self.blocks[block].get_or_init(open)[n]
     }
 }
+/// The bin of 40 m the web lists roads by.
+fn bin(v: f64) -> f64 {
+    (v / 40.).floor()
+}
+pub(super) fn slot(v: f64) -> i16 {
+    bin(v) as i16
+}
+/// First and last bin that list the road, along x and along z.
+pub(super) fn bins(road: &Road) -> [[f64; 2]; 2] {
+    let r = road.width * 0.5 + 5.;
+    [[road.x, road.u], [road.z, road.v]].map(|[a, b]| [bin(a.min(b) - r), bin(a.max(b) + r)])
+}
+/// 도로와, 그 도로가 적힐 40 m 칸의 처음과 끝. 12바이트다. 먼 도로를 자료를 읽지 않고 거른다.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Near {
+    pub id: RoadId,
+    low: [i16; 2],
+    high: [i16; 2],
+}
+impl Near {
+    fn new(id: RoadId, road: &Road) -> Self {
+        // 넘치는 값은 두 끝에 머물러, 들어야 할 점을 빠뜨리지 않는다.
+        let [[a, u], [b, v]] = bins(road).map(|pair| pair.map(|v| v as i16));
+        Self { id, low: [a, b], high: [u, v] }
+    }
+    /// `at`은 점의 `slot`이다.
+    pub fn holds(&self, at: [i16; 2]) -> bool {
+        self.low[0] <= at[0] && at[0] <= self.high[0] && self.low[1] <= at[1] && at[1] <= self.high[1]
+    }
+}
+/// 물은 칸마다 한 번 셈한 `Near`. 읽을 때는 잠그지 않는다. 값은 칸만으로 정해지므로 어느 스레드가 먼저 물어도 같다.
+#[derive(Debug, Default)]
+struct NearLists(OnceLock<Box<[NearSlot]>>);
+type NearSlot = OnceLock<Box<NearList>>;
+#[derive(Debug)]
+struct NearList {
+    cell: Cell,
+    roads: Box<[Near]>,
+    next: NearSlot,
+}
+/// 베낀 도로망은 고쳐질 수 있어 새로 셈한다.
+impl Clone for NearLists {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
 /// The roads of one line: the shared map and the changes its bridges,
 /// ramps and campuses make. Two roads are the same road when their ids are.
 #[derive(Clone, Debug, Default)]
@@ -183,7 +229,8 @@ pub struct RoadNetwork {
     added: Vec<Road>,
     changed: KeyMap<Cell, Vec<RoadId>>,
     /// Local corrections of the survey, filled by `finish`.
-    surveyed: HashMap<RoadId, RoadId>,
+    surveyed: KeyMap<RoadId, RoadId>,
+    near: NearLists,
 }
 impl std::ops::Index<RoadId> for RoadNetwork {
     type Output = Road;
@@ -215,6 +262,22 @@ impl RoadNetwork {
     pub fn corrected(&self, cell: Cell) -> impl ExactSizeIterator<Item = RoadId> + Clone + '_ {
         self.cell(cell).map(|id| self.correct(id))
     }
+    /// `corrected`에서 땅속의 지하차도를 뺀 도로가 저마다 닿는 40 m 칸.
+    pub(super) fn near(&self, cell: Cell) -> &[Near] {
+        const SLOTS: usize = 512;
+        let slots = self.near.0.get_or_init(|| (0..SLOTS).map(|_| OnceLock::new()).collect());
+        let mut at = &slots[(cell.0.wrapping_mul(31) ^ cell.1) as u32 as usize % SLOTS];
+        loop {
+            let list = at.get_or_init(|| {
+                let roads = self.corrected(cell).map(|id| (id, &self[id])).filter(|(_, r)| !buried(r)).map(|(id, r)| Near::new(id, r)).collect();
+                Box::new(NearList { cell, roads, next: OnceLock::new() })
+            });
+            if list.cell == cell {
+                return &list.roads;
+            }
+            at = &list.next;
+        }
+    }
     pub fn correct(&self, id: RoadId) -> RoadId {
         self.surveyed.get(&id).copied().unwrap_or(id)
     }
@@ -232,9 +295,11 @@ impl RoadNetwork {
     }
     /// A road made by `add`, not one of the shared map.
     pub fn added_mut(&mut self, id: RoadId) -> &mut Road {
+        self.near = NearLists::default();
         &mut self.added[id as usize - self.map.len()]
     }
     pub fn set_cell(&mut self, cell: Cell, roads: Vec<RoadId>) {
+        self.near = NearLists::default();
         self.changed.insert(cell, roads);
     }
     /// Add a road at the end of a cell.
@@ -267,11 +332,12 @@ impl RoadNetwork {
     /// The same roads over a fresh map: for reading the whole city once without
     /// keeping it, or for letting go of what was read.
     pub fn fresh(&self) -> Self {
-        let Self { map, added, changed, surveyed } = self;
-        Self { map: Arc::new(map.fresh()), added: added.clone(), changed: changed.clone(), surveyed: surveyed.clone() }
+        let Self { map, added, changed, surveyed, near } = self;
+        Self { map: Arc::new(map.fresh()), added: added.clone(), changed: changed.clone(), surveyed: surveyed.clone(), near: near.clone() }
     }
     /// Apply the survey. Call once, after the overlays.
     pub fn finish(mut self) -> Arc<Self> {
+        self.near = NearLists::default();
         let n = self.map.len();
         let own = self.added.iter().enumerate().filter_map(|(i, r)| Some(((n + i) as RoadId, survey(r)?)));
         let fixes: Vec<_> = self.map.surveyed.iter().cloned().chain(own).collect();

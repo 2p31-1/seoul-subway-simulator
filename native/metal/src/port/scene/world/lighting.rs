@@ -297,7 +297,9 @@ pub struct Lamps {
 pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: Lamps, floor: f64, day: LightMode, left: f64) -> Lighting {
     let palette = &*PALETTE;
     let seoul = c.line.code.starts_with('K');
-    let head = sim.position + c.half_train;
+    // 첫 차의 앞머리. 굽은 곳에서는 선형의 거리와 레일의 길이가 달라, 거리로 더하면 등이 몇 m 뒤의 차 안에 들어가
+    // 운전실의 창틀을 비춘다.
+    let head = c.shift(sim.position, c.half_train);
     let camd = view.eye_distance;
     let s = c.nearest(camd);
     let pt = c.frame(camd);
@@ -498,18 +500,20 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     // Keeping the number of lights constant avoids a shader rebuild. In the open at
     // night it falls on the track from higher up, or the sleepers, which it only
     // grazes, would be black before the masts beside them are no longer white.
+    // 침목이 받는 빛은 10 m 앞에서 가장 세고 20 m에서 그 4분의 1, 40 m에서 30분의 1이다. 인천 2호선의 같은 영상에서
+    // 가까운 바닥이 121~171로 보이는 데에 셈으로 맞췄다. 12 m 앞을 내려다보므로 30 m 너머의 전철주는 3 m 높이에서 더 밝아지지 않는다. 추정이다.
     let low = if foglight { 0. } else { open };
-    let (position, target) = aimed(head + 0.53, head + mix(12., 20., low), mix(1.37, 4.6, low), mix(0.67, 0., low));
+    let (position, target) = aimed(head + 0.53, head + 12., mix(1.37, 4.6, low), mix(0.67, 0., low));
     let fill = Spot {
         color: if foglight { palette.foglight } else { palette.headlight },
-        intensity: if headlight { mix(63. - 26. * station, if night { mix(20., 50., low) } else { 4. }, outside) } else { 0. }
+        intensity: if headlight { mix(63. - 26. * station, if night { mix(20., 36., low) } else { 4. }, outside) } else { 0. }
             + if foglight { 94. } else { 0. },
         position,
         target,
         distance: if foglight { 37. } else { 78. },
-        angle: if foglight { 1.04 } else { mix(0.72, 0.3, low) },
-        penumbra: mix(0.86, 0.8, low),
-        decay: 1.48,
+        angle: if foglight { 1.04 } else { mix(0.72, 0.37, low) },
+        penumbra: mix(0.86, 0.9, low),
+        decay: mix(1.48, 1., low),
     };
     // Recycle a fitting only where its falloff is zero on BOTH ends.
     let origin = first_lamp(c, camd);
@@ -741,13 +745,42 @@ fn glow_level(from: Reflection) -> f64 {
         _ => 3.42,
     }
 }
-/// 그림을 한 장만 쓸 때. 가운데에서 바꾸되, 세기에 그림의 밝기를 곱한 값은 끊기지 않게 한다.
-/// `from`과 `to`는 세기와 그림의 밝기다. 참이면 `to`의 그림을 쓴다.
-fn carry(from: [f64; 2], to: [f64; 2], share: f64) -> (bool, f64) {
+impl Reflection {
+    /// 비치는 그림에 든 하늘의 몫. 구름은 이만큼만 비친다. 역 안의 그림에는 하늘이 없다. 저녁 하늘에서 역 안으로 넘어가는
+    /// 동안은 `split`이 나눈 몫을 되돌린다. 두 그림의 밝기가 달라 `weight`와는 다르다.
+    pub fn sky(&self) -> f64 {
+        match *self {
+            Self::Day | Self::Dusk | Self::Turning { day: true, .. } => 1.,
+            Self::Turning { day: false, weight } => {
+                let (sky, hall) = ((1. - weight) * glow_level(Self::Dusk), weight * glow_level(Self::Hall));
+                sky / (sky + hall)
+            }
+            Self::Hall | Self::Probe { .. } => 0.,
+        }
+    }
+    /// 하늘의 그림이 위를 보는 면에 주는 빛. 역 안의 그림이면 그 전의 저녁 하늘로 친다.
+    fn sky_glow(&self) -> f64 {
+        let (day, dusk) = (glow_level(Self::Day), glow_level(Self::Dusk));
+        match *self {
+            Self::Day => day,
+            Self::Turning { day: true, weight } => mix(dusk, day, weight),
+            _ => dusk,
+        }
+    }
+}
+/// 구름이 위를 보는 면에 주는 빛을 지평선 쪽 구름의 밝기로 나눈 것. 추정이다.
+const CLOUD_GLOW: f64 = 0.85;
+/// 화질 낮음에서 배경의 그림이 바뀐 몫. 1도 동안의 `share` 가운데 0.09도에서만 바꾸므로 두 장을 그리는 것은 30~40초다.
+/// 한순간에 바꾸면 지평선의 색이 튄다. 셈으로 6도에서 색차 14, -11.5도에서도 14다. 길이는 추정이다.
+fn brief(share: f64) -> f64 {
+    smoothstep(0.43, 0.57, share)
+}
+/// 낮과 저녁의 그림을 잠깐만 겹칠 때의 두 세기. 세기에 그림의 밝기를 곱한 값은 `share`만큼 고르게 옮기고 그림은
+/// `swap`만큼 바꾼다. `from`과 `to`는 세기와 그림의 밝기다.
+fn carry(from: [f64; 2], to: [f64; 2], share: f64, swap: f64) -> [f64; 2] {
     let (a, b) = (from[0] * from[1], to[0] * to[1]);
     let light = if a > 0. && b > 0. { a * js::pow(b / a, share) } else { mix(a, b, share) };
-    let late = share >= 0.5;
-    (late, light / if late { to[1] } else { from[1] })
+    [light * (1. - swap) / from[1], light * swap / to[1]]
 }
 /// 해가 진 뒤 그림을 바꾸는 몫. 밝기는 -12도까지 이어져 옮기고, 그림은 두 장을 겹치는 동안의 메모리와 셈이 늘지 않게
 /// 1도 동안에만 바꾼다. 높이는 추정이다.
@@ -809,17 +842,24 @@ impl Sun {
     }
 }
 impl Lighting {
+    /// 비치는 구름의 세기를 지붕 밑과 트인 곳에서. 맑은 하늘의 그림이 주던 빛을 하늘에 고르게 펴되, 눈에 보이는 구름보다
+    /// 밝지 않다. 거친 면의 밝기는 전과 비슷하고, 저녁에는 보이는 구름을 따라 어두워진다.
+    pub fn cloud_light(&self, horizon: Color) -> [f64; 2] {
+        let seen = (0.2126 * horizon.r + 0.7152 * horizon.g + 0.0722 * horizon.b) * CLOUD_GLOW;
+        let open = self.in_the_open();
+        [(self.reflection_intensity, self.reflection), (open.intensity, open.reflection)].map(|(light, from)| if seen > 0. { js::min(1., light * from.sky_glow() / seen) } else { 0. })
+    }
     /// 지붕 없는 곳의 것이 받는 빛.
     fn in_the_open(&self) -> Open {
         let same = Open { reflection: self.reflection, intensity: self.reflection_intensity, glow: rgb(0., 0., 0.), lit: rgb(0., 0., 0.) };
         self.open.unwrap_or(same)
     }
     /// 두 때의 사이로 옮긴다. `to`는 같은 곳의 뒤의 때이고, 둘 다 날씨와 낮은 해까지 정한 것이다. 같은 값은 그대로
-    /// 남으므로 굴속은 바뀌지 않는다. `glazing`은 재질이라 부르는 쪽이 섞는다. `single`이면 하늘과 반사의 그림을
-    /// 한 장씩만 써서 그리는 일이 늘지 않는다. `swap`은 저녁과 밤 사이에만 있고, 없으면 그림도 `share`만큼 바뀐다.
+    /// 남으므로 굴속은 바뀌지 않는다. `glazing`은 재질이라 부르는 쪽이 섞는다. `single`이면 배경의 하늘을
+    /// 한 장만 쓰고, 바꾸는 30~40초에만 겹친다(`brief`). 반사는 섞어 둔 환경맵 하나를 읽으므로 그때에도 잇는다.
+    /// `swap`은 저녁과 밤 사이에만 있고, 없으면 그림도 `share`만큼 바뀐다.
     pub fn turn_to(&mut self, to: &Self, share: f64, swap: Option<SkySwap>, single: bool) {
-        // 한 장만 쓰면 가운데에서 바꾼다.
-        let swap = swap.map(|s| if single { SkySwap { backdrop: s.backdrop.round(), hall: s.hall.round() } } else { s });
+        let swap = swap.map(|s| if single { SkySwap { backdrop: brief(s.backdrop), ..s } } else { s });
         // 안개는 하늘을 따라 파래진다. 굴속에서는 고르게 섞기만 한다.
         let part = swap.map_or(0., |_| self.outside);
         if swap.is_some() {
@@ -863,10 +903,13 @@ impl Lighting {
                 self.second = (s.backdrop > 0.).then_some((to.backdrop, second));
             }
         } else if single {
-            let (late, light) = carry([a, sky_level(self.backdrop)], [b, sky_level(to.backdrop)], share);
-            self.backdrop_intensity = light;
-            if late {
-                self.backdrop = to.backdrop;
+            let late = brief(share);
+            let [first, second] = carry([a, sky_level(self.backdrop)], [b, sky_level(to.backdrop)], share, late);
+            if late >= 1. {
+                (self.backdrop, self.backdrop_intensity) = (to.backdrop, second);
+            } else {
+                self.backdrop_intensity = first;
+                self.second = (late > 0.).then_some((to.backdrop, second));
             }
         } else {
             self.backdrop_intensity = a * (1. - share);
@@ -883,12 +926,6 @@ impl Lighting {
                 self.reflection = to.reflection;
             } else if s.hall > 0. {
                 self.reflection = Reflection::Turning { day: false, weight: second / self.reflection_intensity };
-            }
-        } else if single {
-            let (late, light) = carry([a, glow_level(self.reflection)], [b, glow_level(to.reflection)], share);
-            self.reflection_intensity = light;
-            if late {
-                self.reflection = to.reflection;
             }
         } else {
             let day = self.reflection == Reflection::Day;
@@ -1067,15 +1104,57 @@ mod tests {
                 }
                 let mut last = at(0.);
                 for second in 1..=302 {
-                    let now = at(smoothstep(0., 302., f64::from(second)));
+                    let share = smoothstep(0., 302., f64::from(second));
+                    let now = at(share);
                     for (a, b) in seen(&now).iter().zip(seen(&last)) {
                         assert!(js::abs(a - b) < 0.02 * js::max(*a, b), "{single} {second}: {b} {a}");
                     }
                     assert!(now.sun.intensity * bright(now.sun.color) < 1e-3 || js::abs(toward(&now)[1] - toward(&last)[1]) < 0.005);
-                    assert_eq!(now.second.is_some(), !single);
+                    assert_eq!(now.second.is_some(), !single || share > 0.43 && share < 0.57);
                     last = now;
                 }
             }
+        }
+    }
+
+    /// 화질 낮음의 하늘은 1초에 20분의 1도 바뀌지 않고, 두 장을 겹치는 것은 40초를 넘지 않는다. 겹치는 하늘의 하나는
+    /// 늘 저녁의 것이라 그리는 쪽이 큐브를 한 장만 든다.
+    #[test]
+    fn the_low_sky_crosses_briefly() {
+        let [day, _, night] = hours();
+        let dusk = |height: f64| Lighting { sun: lowered(height).sun, ambient: lowered(height).ambient, ..hours()[1] };
+        for (edge, late) in [(6., false), (-11.5, true)] {
+            // 해가 1도를 6분에 간다.
+            let at = |second: i32| {
+                let height = edge + 0.5 - f64::from(second) / 360.;
+                let (mut l, to) = if late { (dusk(height), night) } else { (day, dusk(height)) };
+                if late {
+                    l.turn_to(&to, nightfall(height), Some(SkySwap::at(height)), true);
+                } else {
+                    l.turn_to(&to, 1. - smoothstep(edge - 0.5, edge + 0.5, height), None, true);
+                }
+                l
+            };
+            let (from, to) = (at(0).backdrop, at(360).backdrop);
+            assert!(from != to && at(0).second.is_none() && at(360).second.is_none());
+            // 화면의 빛 가운데 뒤의 하늘이 낸 몫.
+            let part = |l: &Lighting| match l.second {
+                Some((sky, light)) => {
+                    assert!(l.backdrop == from && sky == to && (from == Backdrop::Dusk) != (to == Backdrop::Dusk));
+                    let (a, b) = (l.backdrop_intensity * sky_level(from), light * sky_level(to));
+                    b / (a + b)
+                }
+                None => f64::from(l.backdrop == to),
+            };
+            let (mut last, mut both) = (0., 0);
+            for second in 0..=360 {
+                let l = at(second);
+                let now = part(&l);
+                assert!(now >= last && now - last < 0.05, "{edge} {second}: {last} {now}");
+                both += i32::from(l.second.is_some());
+                last = now;
+            }
+            assert!(last >= 1. && both > 25 && both <= 40, "{edge}: {both}");
         }
     }
 
@@ -1132,6 +1211,10 @@ mod tests {
 
     /// 2호선의 `d`에서 `mode`로 본 맑은 때의 빛. 장면과 같은 차례로 정한다.
     fn seen_from(c: &Course, d: f64, mode: Mode, day: LightMode, height: f64, left: f64) -> Lighting {
+        under(Weather::Clear, c, d, mode, day, height, left).0
+    }
+    /// `weather`일 때의 빛과 구름. 비와 눈의 알갱이는 뺀다.
+    fn under(weather: Weather, c: &Course, d: f64, mode: Mode, day: LightMode, height: f64, left: f64) -> (Lighting, WeatherEffects) {
         let body = Body {
             cars: 10,
             length: 20.,
@@ -1149,13 +1232,114 @@ mod tests {
         let motion = Motion { position: d - c.half_train, ..Motion::default() };
         let mut l = lights(c, &portals(c), &view, &motion, Lamps::default(), body.floor, day, left);
         let frame =
-            WeatherFrame { course: c, view: &view, body: &body, speed: 0., doors: 0., weather: Weather::Clear, fall: 40., day };
-        WeatherEffects::default().update(&frame, &mut l);
+            WeatherFrame { course: c, view: &view, body: &body, speed: 0., doors: 0., weather, fall: 0., day };
+        let mut effects = WeatherEffects::default();
+        effects.update(&frame, &mut l);
         if day == LightMode::Dusk {
             l.keep_day();
             l.lower_sun(height);
         }
-        l
+        (l, effects)
+    }
+    /// 밤의 트인 선로에서 전조등은 가까운 침목과 난간을 비추고 먼 전철주는 어둡게 둔다. 굴속, 낮, 안개등과
+    /// 빛줄기를 그리는 위의 등은 그대로다.
+    #[test]
+    fn the_headlights_show_the_near_track() {
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = departure(&db, "K2", 0, 1., None, None);
+        let c = Course::new(&plan.line, 1., &tracks);
+        let all = portals(&c);
+        // 굴 어귀와 역에서 멀고 앞이 곧은 곳.
+        let place = |tunnel: bool| {
+            let clear = |d: &f64| {
+                let straight = [30_f64, 60., 90.].iter().all(|k| js::abs(c.frame(d + k).yaw - c.frame(*d).yaw) < 0.004);
+                straight && c.tunnel(*d) == tunnel && all.iter().all(|p| js::abs(p.at - d) > 300.) && c.nearest(*d).away(*d) > 60.
+            };
+            (50..).map(|k| 10. * f64::from(k)).take_while(|d| *d < c.length - 500.).find(clear).unwrap()
+        };
+        let at = |head: f64, day: LightMode, foglight: bool| {
+            let mut view = View::new(&c, Mode::Front, 1.6);
+            view.coaches = vec![Pose { position: Vector3::default(), rotation: Quaternion::default() }; 10];
+            view.eye_distance = head;
+            let motion = Motion { position: c.shift(head, -c.half_train), ..Motion::default() };
+            lights(&c, &all, &view, &motion, Lamps { headlight: true, foglight }, 1.1, day, 0.)
+        };
+        let (open, deep) = (place(false), place(true));
+        let night = at(open, LightMode::Night, false);
+        // 앞머리에서 `far` 앞, 옆으로 `side`, 레일에서 `up`인 면이 두 등에서 받는 빛. 면은 위나 열차를 본다.
+        let falls = |far: f64, side: f64, up: f64, level: bool| -> f64 {
+            let (p, way) = (c.place(open + far, side, up), c.frame(open + far));
+            [&night.lamp, &night.fill]
+                .into_iter()
+                .map(|s| {
+                    let (a, t) = (s.position, s.target);
+                    let ray = [p.x - a.x, p.y - a.y, p.z - a.z];
+                    let axis = [t.x - a.x, t.y - a.y, t.z - a.z];
+                    let (r, long) = (js::hypot(&ray), js::hypot(&axis));
+                    let along = (ray[0] * axis[0] + ray[1] * axis[1] + ray[2] * axis[2]) / (r * long);
+                    let cone = smoothstep(js::cos(s.angle), js::cos(s.angle * (1. - s.penumbra)), along);
+                    let end = js::max(0., 1. - js::pow(r / s.distance, 4.));
+                    let facing = if level { -ray[1] / r } else { (ray[0] * way.dx + ray[2] * way.dz) / r };
+                    let color = 0.2126 * s.color.r + 0.7152 * s.color.g + 0.0722 * s.color.b;
+                    s.intensity * color * cone * js::pow(r, -s.decay) * end * end * js::max(0., facing)
+                })
+                .sum()
+        };
+        let sleeper = |far: f64| falls(far, 0., -0.16, true);
+        let near = [10., 15., 20., 40., 80.].map(sleeper);
+        // 전에는 10 m에서 0.39, 20 m에서 0.16이었다.
+        assert!(near[0] > 1.1 && near[0] < 1.8 && near[1] > 0.55 && near[2] > 0.3, "{near:?}");
+        assert!(near[3] < 0.1 && near[4] < 0.02, "{near:?}");
+        for side in [-2.6, 2.6] {
+            // 난간은 하얗게 타지 않고, 먼 난간과 전철주는 어둡다.
+            for far in [7., 10., 12., 15., 20., 30.] {
+                let rail = falls(far, side, 1., false);
+                assert!(rail < 2.3, "{side} {far}: {rail}");
+            }
+            assert!(falls(15., side, 1., false) > 1.3);
+            for far in [40., 60., 80.] {
+                let (rail, mast) = (falls(far, side, 1., false), falls(far, 1.15 * side, 3., false));
+                assert!(rail < 0.36 && mast < 0.2, "{side} {far}: {rail} {mast}");
+            }
+        }
+
+        let set = |s: &Spot| [s.intensity, s.angle, s.penumbra, s.decay];
+        let same = |s: &Spot, want: [f64; 4]| assert!(set(s).iter().zip(want).all(|(a, b)| js::abs(a - b) < 1e-9), "{s:?} {want:?}");
+        same(&night.lamp, [40., 0.36, 0.85, 1.6]);
+        same(&at(deep, LightMode::Night, false).fill, [63., 0.72, 0.86, 1.48]);
+        same(&at(open, LightMode::Day, false).fill, [4., 0.72, 0.86, 1.48]);
+        same(&at(open, LightMode::Night, true).fill, [114., 1.04, 0.86, 1.48]);
+    }
+    /// 전조등은 굽은 곳에서도 첫 차의 바로 앞에 있다. 안국을 300 m 지난 곳에서는 두 등이 5 m 넘게 차 안에 들어가,
+    /// 실내등을 끈 운전실의 옆창 창틀에 흰 선이 떴다.
+    #[test]
+    fn the_headlights_stay_ahead_of_the_nose() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1., -1.] {
+            let (plan, tracks) = departure(&db, "K3", 0, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let all = portals(&c);
+            let mut view = View::new(&c, Mode::Cab, 1.6);
+            view.coaches = vec![Pose { position: Vector3::default(), rotation: Quaternion::default() }; 10];
+            let mut slip = 0_f64;
+            for k in 0..(c.length / 20.) as usize {
+                let position = 20. * k as f64;
+                let motion = Motion { position, ..Motion::default() };
+                view.eye_distance = position + c.half_train;
+                let l = lights(&c, &all, &view, &motion, Lamps { headlight: true, foglight: false }, 1.15, LightMode::Night, 0.);
+                let car = c.coach(c.car(position, 0.));
+                for at in [l.lamp.position, l.fill.position] {
+                    let ahead = (at.x - car.x) * car.dx + (at.z - car.z) * car.dz - c.length_of_car / 2.;
+                    assert!(ahead > 0.15 && ahead < 0.9, "{dir:+} {position}: {ahead:.2} m");
+                }
+                slip = slip.max((c.shift(position, c.half_train) - position - c.half_train).abs());
+            }
+            // 거리로 더했으면 어긋났을 만큼 굽은 곳을 지났다.
+            assert!(slip > 1., "{dir:+}: {slip:.2} m");
+        }
     }
     /// 땅과 하늘과 안개의 밝기에 노출을 곱한 값.
     fn shown(l: &Lighting) -> [f64; 3] {
@@ -1217,7 +1401,7 @@ mod tests {
     }
 
     /// 해가 0도에서 -12도로 내려가는 동안 하늘, 트인 땅, 안개는 어두워지기만 하고 튀지 않는다. 지붕 밑도 갑자기 바뀌지
-    /// 않는다. 두 끝은 저녁과 밤 그대로이고, 그림이 겹치는 것은 1도씩뿐이다.
+    /// 않는다. 두 끝은 저녁과 밤 그대로이고, 그림이 겹치는 것은 1도씩, 화질 낮음의 배경은 0.1도 안쪽뿐이다.
     #[test]
     fn the_twilight_fades_with_the_sun() {
         if WEB_LOOK {
@@ -1263,14 +1447,70 @@ mod tests {
                     assert!(js::abs(a - b) < 0.02 * b && (i == 3 || *a < b * 1.0005), "{single} {height} {i}: {b} {a}");
                 }
                 let blend = matches!(l.reflection, Reflection::Turning { .. });
-                assert_eq!(l.second.is_some(), !single && height < -11.001 && height > -11.999, "{height}");
-                assert!(!blend || !single && height < -1.499 && height > -2.501, "{height}");
+                let reach = if single { 0.047 } else { 0.499 };
+                assert_eq!(l.second.is_some(), js::abs(height + 11.5) < reach, "{single} {height}");
+                assert!(!blend || height < -1.499 && height > -2.501, "{height}");
                 last = now;
             }
         }
         // 시민박명이 끝날 때에도 하늘은 밤보다 훨씬 밝다.
         let sky = |height| seen(&at(height, false))[1];
         assert!(sky(-6.) > 3. * sky(-12.) && sky(-6.) < 0.4 * sky(0.));
+    }
+
+    /// 해가 6도에서 -12도로 내려가는 동안 비치는 구름의 몫과 비치는 빛이 튀지 않는다. 지붕 밑의 그림이 역 안으로 다 바뀔
+    /// 때까지는 구름이 맑은 하늘을 가린다. 맑은 날에는 구름이 없다.
+    #[test]
+    fn the_reflected_clouds_darken_without_a_jump() {
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = departure(&db, "K2", 0, 1., None, None);
+        let c = Course::new(&plan.line, 1., &tracks);
+        let all = portals(&c);
+        let clear = |d: &f64| !c.tunnel(*d) && all.iter().all(|p| js::abs(p.at - d) > 300.) && c.nearest(*d).away(*d) > 60.;
+        let open = (50..).map(|k| 10. * f64::from(k)).take_while(|d| *d < c.length - 500.).find(clear).unwrap();
+        let bright = |c: Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+        let of = |weather, day, height| under(weather, &c, open, Mode::Cab, day, height, daylight_left(height));
+        let at = |weather, height: f64, single: bool| {
+            let (mut l, mut w) = of(weather, LightMode::Dusk, height);
+            if height < 0. {
+                let (to, later) = of(weather, LightMode::Night, height);
+                w.turn_to(&later, nightfall(height), l.outside);
+                l.turn_to(&to, nightfall(height), Some(SkySwap::at(height)), single);
+            }
+            (l, w)
+        };
+        for single in [false, true] {
+            assert!((0..=36).all(|k| at(Weather::Clear, 6. - 0.5 * f64::from(k), single).1.clouds.is_none()));
+            for weather in [Weather::Cloudy, Weather::Rain, Weather::Snow, Weather::Fog] {
+                // 지붕 밑에 비치는 하늘의 몫과 빛, 구름의 밝기.
+                let seen = |height: f64| {
+                    let (l, w) = at(weather, height, single);
+                    let clouds = w.clouds.unwrap();
+                    let hall = match l.reflection {
+                        Reflection::Turning { weight, .. } => mix(glow_level(Reflection::Dusk), glow_level(Reflection::Hall), weight),
+                        one => glow_level(one),
+                    };
+                    let (sky, grey) = (l.reflection.sky(), bright(clouds.horizon));
+                    let lit = l.cloud_light(clouds.horizon);
+                    assert!(lit.iter().all(|v| *v > 0. && *v <= 1.), "{weather:?} {height}: {lit:?}");
+                    [sky, mix(l.reflection_intensity * hall, grey * lit[0], sky * clouds.cover), grey]
+                };
+                let mut last = seen(6.);
+                assert_eq!(last[0], 1.);
+                for k in 1..=900 {
+                    let height = 6. - 0.02 * f64::from(k);
+                    let now = seen(height);
+                    assert!(now[0] <= last[0] + 1e-9 && last[0] - now[0] < 0.04, "{weather:?} {height}: {last:?} {now:?}");
+                    assert!(js::abs(now[1] - last[1]) < 0.04 * js::max(now[1], last[1]), "{single} {weather:?} {height}: {last:?} {now:?}");
+                    assert!(now[2] <= last[2] + 1e-9, "{weather:?} {height}: {last:?} {now:?}");
+                    assert!(if height > -1.499 { now[0] == 1. } else { height > -2.501 || now[0] == 0. }, "{height}: {now:?}");
+                    last = now;
+                }
+            }
+        }
     }
 
     /// 굴속에서는 때가 달라도 값이 같고, 넘어가는 동안에도 한 치도 바뀌지 않는다.

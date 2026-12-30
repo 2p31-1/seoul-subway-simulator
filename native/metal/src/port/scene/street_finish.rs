@@ -4,6 +4,7 @@ use super::cheongdam::cheongdam_lighting;
 use super::geometry::{random, Batch, OnStreet};
 use super::korean_stalls::{COUNTERS, counter_glow};
 use super::road_grade::{Cell, Road, RoadNetwork};
+use super::road_network::{bins, slot};
 use super::road_signs::draw_road_sign;
 use super::sign_sizes::{OVERHEAD, SPEED, name_plate};
 use crate::canvas::{canvas_map, css, guarded, Align, Font, Gradient, Pen, Stack};
@@ -647,9 +648,10 @@ impl Streets {
         // the width and one 40 m bin stay well below this reach.
         const REACH: f64 = 110.;
         let cell = |v: f64| (v / 250.).floor() as i32;
+        let at = [slot(x), slot(z)];
         for i in cell(x - REACH)..=cell(x + REACH) {
             for j in cell(z - REACH)..=cell(z + REACH) {
-                if self.tiles.contains(&(i, j)) && self.roads.corrected((i, j)).any(|id| !super::underpass::buried(&self.roads[id]) && covers(&self.roads[id], x, z, gap)) {
+                if self.tiles.contains(&(i, j)) && self.roads.near((i, j)).iter().any(|n| n.holds(at) && covers(&self.roads[n.id], x, z, gap)) {
                     return true;
                 }
             }
@@ -666,15 +668,78 @@ fn covers(road: &Road, x: f64, z: f64, gap: f64) -> bool {
         return false;
     }
     // The web looks only at roads listed in the 40 m bin of the point.
-    let r = w * 0.5 + 5.;
-    let bin = |v: f64| (v / 40.).floor();
-    let inside = |p: f64, a: f64, b: f64| bin(a.min(b) - r) <= bin(p) && bin(p) <= bin(a.max(b) + r);
-    inside(x, a, c) && inside(z, b, d)
+    let inside = |p: f64, [first, last]: [f64; 2]| {
+        let p = (p / 40.).floor();
+        first <= p && p <= last
+    };
+    let [across, along] = bins(road);
+    inside(x, across) && inside(z, along)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scene::road_network::{RoadKind, tests::MAP};
+    use crate::scene::underpass::buried;
+
+    /// 40 m 칸으로 먼저 거른 답이 칸의 도로를 모두 살핀 답과 같다. 도로를 고친 뒤에도 옛 표가 남지 않는다.
+    #[test]
+    fn far_roads_are_passed_over_without_a_change() {
+        let slow = |s: &Streets, x: f64, z: f64, gap: f64| {
+            let cell = |v: f64| (v / 250.).floor() as i32;
+            let mut cells = (cell(x - 110.)..=cell(x + 110.)).flat_map(|i| (cell(z - 110.)..=cell(z + 110.)).map(move |j| (i, j)));
+            let bin = |v: f64| (v / 40.).floor();
+            let covers = |r: &Road| {
+                let (dx, dz) = (r.u - r.x, r.v - r.z);
+                let t = js::max(0., js::min(1., ((x - r.x) * dx + (z - r.z) * dz) / (dx * dx + dz * dz)));
+                let (px, pz) = (x - r.x - t * dx, z - r.z - t * dz);
+                let far = r.width * 0.5 + 5.;
+                let inside = |p: f64, a: f64, b: f64| bin(a.min(b) - far) <= bin(p) && bin(p) <= bin(a.max(b) + far);
+                !(px * px + pz * pz >= (r.width * 0.5 + gap) * (r.width * 0.5 + gap)) && inside(x, r.x, r.u) && inside(z, r.z, r.v)
+            };
+            cells.any(|c| s.tiles.contains(&c) && s.roads.corrected(c).any(|id| !buried(&s.roads[id]) && covers(&s.roads[id])))
+        };
+        // 서울역과 시청 둘레. 한 칸은 비워 둔다.
+        let tiles: HashSet<Cell> = (-5..=2).flat_map(|i| (-1..=7).map(move |j| (i, j))).filter(|c| *c != (-1, 2)).collect();
+        let open = Streets { roads: RoadNetwork::new(MAP.clone()).finish(), tiles: Arc::new(tiles) };
+        let check = |s: &Streets| {
+            let mut seen = [0; 2];
+            let mut same = |x: f64, z: f64, gap: f64| {
+                let on = s.contains(x, z, gap);
+                assert_eq!(on, slow(s, x, z, gap), "{x} {z} {gap}");
+                seen[usize::from(on)] += 1;
+            };
+            for x in js::through(-1400., 900., 23.7) {
+                for z in js::through(-400., 2100., 23.7) {
+                    [-2., 0., 0.9, 6., 40.].into_iter().for_each(|gap| same(x, z, gap));
+                }
+            }
+            // 도로의 가장자리와 40 m 칸의 경계 바로 안팎.
+            for r in s.tiles.iter().flat_map(|c| s.roads.corrected(*c)).map(|id| &s.roads[id]).step_by(7) {
+                let long = js::hypot(&[r.u - r.x, r.v - r.z]);
+                let (dx, dz) = ((r.u - r.x) / long, (r.v - r.z) / long);
+                for q in [0., r.width / 2. - 1e-9, r.width / 2. + 1e-9, r.width / 2. + 4.99, r.width / 2. + 5.01] {
+                    for (x, z) in [(r.x - dz * q, r.z + dx * q), (r.u + dz * q, r.v - dx * q), (r.x - dx * q, r.z - dz * q)] {
+                        [0., 5., 30.].into_iter().for_each(|gap| same(x, z, gap));
+                        same((x / 40.).round() * 40., z, 5.);
+                        same(x, (z / 40.).round() * 40. - 1e-9, 5.);
+                    }
+                }
+            }
+            assert!(seen.iter().all(|n| *n > 1000), "{seen:?}");
+        };
+        check(&open);
+        // 물어본 도로망을 베껴 고친다. 땅속의 길은 세지 않는다.
+        let mut roads = (*open.roads).clone();
+        let new = |z: f64, kind: RoadKind| Road { x: -390., z, u: -350., v: z, width: 14., kind, ..Road::default() };
+        roads.push((-2, 5), new(1300., RoadKind::Mapped));
+        assert!(!roads.near((-2, 5)).is_empty());
+        roads.push((-2, 5), new(1400., RoadKind::Under { mouths: [[-390., 1400.], [-350., 1400.]] }));
+        assert_eq!(roads.near((-2, 5)).len(), roads.corrected((-2, 5)).filter(|id| !buried(&roads[*id])).count());
+        let changed = Streets { roads: Arc::new(roads), tiles: open.tiles.clone() };
+        assert!(changed.contains(-370., 1300., 0.));
+        check(&changed);
+    }
 
     #[test]
     fn asphalt_relief_wraps_and_only_follows_aggregate_and_seals() {

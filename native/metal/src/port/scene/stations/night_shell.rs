@@ -43,6 +43,8 @@ const DECK_LAMPS: f64 = 0.35;
 const BESIDE: f64 = 4.;
 /// 이보다 가는 것은 아래를 가리지 않는다.
 const THIN: f64 = 0.2;
+/// 두 변이 이보다 긴 윗면만 다른 상자에 묻힌 데를 가려 다시 본다.
+const LEDGE: f64 = 1.;
 /// 한 그리기에서 따로 그리는 상자 면의 조합. 나머지는 그 일부만 겉으로 둔다.
 const KINDS: usize = 10;
 /// 비치는 지붕은 차례를 바꿀 수 없으므로, 안팎이 이보다 여러 번 갈리면 통째로 겉이거나 안이다.
@@ -135,6 +137,8 @@ struct Layers {
     deck: Vec<f32>,
     /// 역 가운데의 승강장 높이.
     floor: f64,
+    /// 승강장보다 `ALOFT` 넘게 높은 데까지 솟은, 비치지 않는 상자.
+    solids: Vec<[V; 4]>,
 }
 impl Layers {
     fn new(model: &Model, decks: &LitDecks) -> Option<Self> {
@@ -161,7 +165,8 @@ impl Layers {
         let step = STEP.max((w * h / CELLS).sqrt());
         let size = [w, h].map(|v| (v / step).ceil() as usize);
         let empty = || vec![f32::NEG_INFINITY; size[0] * size[1]];
-        let mut out = Self { from: low, step, size, top: empty(), next: empty(), deck: vec![f32::NAN; size[0] * size[1]], floor: decks.middle[1] };
+        let deck = vec![f32::NAN; size[0] * size[1]];
+        let mut out = Self { from: low, step, size, top: empty(), next: empty(), deck, floor: decks.middle[1], solids: vec![] };
         let mut found = vec![];
         covers(model, |t| out.lay(t, &mut found));
         out.find_decks(decks);
@@ -313,7 +318,7 @@ impl Layers {
                 }
             }
             // 높은 벽은 앞의 낮은 건물에 묻힌 데가 많아도 나머지가 겉이다.
-            if enough(seen, a * b, if foot >= self.floor + ALOFT { 1. } else { n[1] }) {
+            if enough(seen, a * b, if foot >= self.floor + ALOFT { 1. } else { n[1] }) || n[1] >= 0.3 && self.bared(m, axis, way, n, slack) {
                 mask |= 1_u8 << k;
                 area += length(u) * length(v);
             } else {
@@ -325,6 +330,29 @@ impl Layers {
             mask |= below;
         }
         (mask, area)
+    }
+    /// 높은 윗면에서 다른 상자에 묻히지 않은 데가 하늘을 보는가. 묻힌 데는 어디서도 보이지 않으므로 세지 않는다.
+    /// 벽 밑의 턱이나 위층이 물러난 옥상은 가운데가 묻혀 있어, 고르게 놓은 점만으로는 안으로 보인다.
+    fn bared(&self, m: &[V; 4], axis: usize, way: f64, n: V, slack: f64) -> bool {
+        let (u, v) = (m[(axis + 1) % 3], m[(axis + 2) % 3]);
+        let face: V = std::array::from_fn(|c| m[3][c] + m[axis][c] * way * 0.5);
+        if face[1] < self.floor + ALOFT || length(u) < LEDGE || length(v) < LEDGE {
+            return false;
+        }
+        let tilt = (u[1].abs() + v[1].abs()) / 2.;
+        let over: Vec<&[V; 4]> = self.solids.iter().filter(|s| (s[3][1] - face[1]).abs() < half_height(s) + tilt + 0.02).collect();
+        let [a, b] = [u, v].map(|s| (length(s) / 0.4).ceil().clamp(4., 12.) as usize);
+        let (mut seen, mut all) = (0, 0);
+        for (i, j) in (0..a).flat_map(|i| (0..b).map(move |j| (i, j))) {
+            let (s, t) = ((i as f64 + 0.5) / a as f64 - 0.5, (j as f64 + 0.5) / b as f64 - 0.5);
+            let p: V = std::array::from_fn(|c| face[c] + u[c] * s + v[c] * t);
+            if !over.iter().any(|s| within(s, std::array::from_fn(|c| p[c] + n[c] * 0.02))) {
+                all += 1;
+                seen += usize::from(self.sees_up(p, n, slack, HEAD));
+            }
+        }
+        // 다 묻혔으면 점 사이로 드러난 가장자리만 보인다. 그 위에 얹힌 것과 함께 겉이다.
+        enough(seen, all, 1.)
     }
     /// 밑면이 다른 면에 닿아 있는가. 가운데와 네 귀 쪽을 모두 본다.
     fn rests(&self, m: &[V; 4]) -> bool {
@@ -351,6 +379,33 @@ impl Layers {
                 self.top(p) <= low[1] + 0.3 && self.deck(p).is_none_or(|floor| low[1] >= floor + HEAD && self.roofed(p, floor))
             })
     }
+}
+/// 상자의 높이의 반. 기울어도 가장 높은 꼭짓점까지다.
+fn half_height(m: &[V; 4]) -> f64 {
+    (0..3).map(|k| m[k][1].abs() / 2.).sum()
+}
+/// 점이 상자 안에 있는가.
+fn within(m: &[V; 4], p: V) -> bool {
+    let q = minus(p, m[3]);
+    let dot = |a: V, b: V| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    (0..3).all(|k| dot(q, m[k]).abs() <= dot(m[k], m[k]) / 2.)
+}
+/// 높은 윗면을 묻을 수 있는 상자.
+fn solids(model: &Model, kit: &Surfaces, high: f64) -> Vec<[V; 4]> {
+    let mut out = vec![];
+    for d in &model.draws {
+        let near = d.range.is_none_or(|r| r.near == 0.);
+        let Shape::Standard(g) = &d.shape else { continue };
+        if !near || !plain(d) || !Arc::ptr_eq(g, &UNITS.unit_box) || kit.material(d.material).transparent {
+            continue;
+        }
+        out.extend(d.instances.iter().map(columns).filter(|m| {
+            let mut size = [0, 1, 2].map(|k| length(m[k]));
+            size.sort_by(f64::total_cmp);
+            size[1] >= LEDGE && m[3][1] + half_height(m) > high
+        }));
+    }
+    out
 }
 /// 위를 보는 넓은 면은 그 위에 놓인 것들에 얼마쯤 가려진다.
 fn enough(seen: usize, all: usize, up: f64) -> bool {
@@ -598,7 +653,8 @@ pub fn part_night(model: &mut Model, kit: &Surfaces, decks: &LitDecks) {
     if crate::material::WEB_LOOK || !decks.open {
         return;
     }
-    let Some(l) = Layers::new(model, decks) else { return };
+    let Some(mut l) = Layers::new(model, decks) else { return };
+    l.solids = solids(model, kit, l.floor + ALOFT);
     for d in &mut model.draws {
         if !plain(d) || d.group.is_some() || !d.instance_extra.is_empty() || skyward(d.material) {
             continue;
@@ -740,6 +796,29 @@ mod tests {
         let wall = columns(&model.draws[0].instances[0]);
         // 양옆과 앞뒤의 네 면.
         assert_eq!(l.box_faces(&wall, SAME).0 & 0b11_0011, 0b11_0011);
+    }
+
+    /// 벽 밑으로 내민 턱과 위층이 물러난 옥상은 드러난 데가 겉이다. 틈을 두고 지붕에 가린 바닥은 그대로 안이다.
+    #[test]
+    fn a_ledge_under_a_high_wall_is_outside() {
+        let b = batch();
+        // 승강장에서 떨어진 높은 벽과 그 밑의 턱. 턱은 벽 밖으로 0.55 m 나온다.
+        b.box_(Mat::BASE, 500., 40., 26.65, 20., 11.7, 40., 0xffffff_u32);
+        b.box_(Mat::BASE, 500., 49.55, 20.95, 2., 0.54, 40., 0xffffff_u32);
+        // 위층이 물러나 양 끝만 드러난 옥상.
+        b.box_(Mat::BASE, 500., -60., 14.4, 30., 12.5, 100., 0xffffff_u32);
+        b.box_(Mat::BASE, 500., -60., 31.5, 30., 22., 80., 0xffffff_u32);
+        // 지붕 밑으로 3 m 떨어진 바닥.
+        b.box_(Mat::BASE, 500., 90., 12., 6., 0.4, 20., 0xffffff_u32);
+        b.box_(Mat::BASE, 500., 90., 15.4, 12., 0.4, 30., 0xffffff_u32);
+        let (decks, kit) = (decks(&b), b.kit.clone());
+        let model = b.finish();
+        let mut l = Layers::new(&model, &decks).unwrap();
+        let top = |l: &Layers, n: usize| l.box_faces(&columns(&model.draws[0].instances[n]), SAME).0 >> 2 & 1;
+        // 묻힌 데까지 세면 턱도 옥상도 안으로 보인다.
+        assert_eq!([0, 1, 2, 3, 4, 5].map(|n| top(&l, n)), [1, 0, 0, 1, 0, 1]);
+        l.solids = solids(&model, &kit, l.floor + ALOFT);
+        assert_eq!([0, 1, 2, 3, 4, 5].map(|n| top(&l, n)), [1, 1, 1, 1, 0, 1]);
     }
 
     /// 굴속의 역은 손대지 않는다.

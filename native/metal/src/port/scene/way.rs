@@ -3659,13 +3659,15 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
     let least = |d: f64| js::min_of(roads(d).iter().copied());
     let most = |d: f64| js::max_of(roads(d).iter().copied());
     if !deck {
-        // Sloped shoulders and shared fill under the fan of tracks.
+        // Sloped shoulders and shared fill under the fan of tracks. The slope away from the sun has only
+        // the light of the sky, which the shade takes from as well, so the shade is slight. The soil is that
+        // of the yard above. Estimates.
         b.sweep_with(
             ballast(&b.kit),
             a,
             z,
-            &[P3(-11., -14., 0.32), P3(-4., -0.72, 0.59), P(-2., -0.46), P(0., -0.46)],
-            0x9c937c,
+            &[P3(-11., -14., 0.85), P3(-4., -0.72, 0.95), P(-2., -0.46), P(0., -0.46)],
+            0xc8c0ac,
             2.2,
             2.,
             Sweep { shift: Some(&least), ..Sweep::default() },
@@ -3674,8 +3676,8 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
             ballast(&b.kit),
             a,
             z,
-            &[P(0., -0.46), P(2., -0.46), P3(4., -0.72, 0.59), P3(11., -14., 0.32)],
-            0x9c937c,
+            &[P(0., -0.46), P(2., -0.46), P3(4., -0.72, 0.95), P3(11., -14., 0.85)],
+            0xc8c0ac,
             2.2,
             2.,
             Sweep { shift: Some(&most), ..Sweep::default() },

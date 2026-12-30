@@ -2,7 +2,8 @@ struct Lens {
     // 투영의 대각선과 가까운 면, 먼 면.
     lens: vec4f,
     size: vec2f,
-    pad: vec2f,
+    // 그림을 화소 안에서 밀어 그렸으면 그 화소 수. 아니면 0이다.
+    nudge: vec2f,
     // 시점 좌표계에서 본 세계의 세 축.
     east: vec4f,
     up: vec4f,
@@ -32,11 +33,11 @@ fn away(at: vec2i) -> f32 {
 }
 // 화소와 거리로 시점 좌표를 만든다. 텍스처의 0행이 아래쪽이다.
 fn place(at: vec2f, z: f32) -> vec3f {
-    let ndc = at / c.size * 2. - 1.;
+    let ndc = (at - c.nudge) / c.size * 2. - 1.;
     return vec3f(ndc / c.lens.xy, -1.) * z;
 }
 fn project(p: vec3f) -> vec2f {
-    return (p.xy * c.lens.xy / -p.z * .5 + .5) * c.size;
+    return (p.xy * c.lens.xy / -p.z * .5 + .5) * c.size + c.nudge;
 }
 // 이웃 가운데 깊이가 덜 튀는 쪽으로 법선을 구한다.
 fn facing(at: vec2i, p: vec3f) -> vec3f {

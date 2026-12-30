@@ -232,14 +232,17 @@ impl VehicleGrid {
 /// Instances written anew every frame into a buffer of fixed size.
 pub struct Pool {
     pub list: Vec<Instance>,
+    /// Who they are, if they were pushed with a name. The list closes up as cars leave.
+    names: Vec<u64>,
     limit: usize,
 }
 impl Pool {
     pub fn new(limit: usize) -> Self {
-        Self { list: Vec::with_capacity(limit), limit }
+        Self { list: Vec::with_capacity(limit), names: vec![], limit }
     }
     pub fn clear(&mut self) {
         self.list.clear();
+        self.names.clear();
     }
     pub fn room(&self) -> usize {
         self.limit - self.list.len()
@@ -250,8 +253,18 @@ impl Pool {
             self.list.push(make());
         }
     }
+    /// All of a pool or none are named.
+    fn push_as(&mut self, name: u64, make: impl FnOnce() -> Instance) {
+        if self.list.len() < self.limit {
+            self.names.push(name);
+            self.list.push(make());
+        }
+    }
     fn upload(&self, sink: &mut dyn SceneSink, id: ModelId, draw: usize) {
         if !self.list.is_empty() {
+            if !self.names.is_empty() && sink.follows() {
+                sink.name_instances(id, draw, &self.names);
+            }
             sink.write_instances(id, draw, 0, &self.list);
         }
         sink.set_instance_count(id, draw, self.list.len());
@@ -392,7 +405,7 @@ impl RoadTraffic {
         self.pools.iter_mut().for_each(Pool::clear);
         self.routes.values_mut().for_each(|b| b.pool.clear());
         let Self { flow, occupied, pools, routes, .. } = self;
-        for Visit { lane, t, aside, kind, bike, seed, braking, route } in flow.vehicles() {
+        for Visit { name, lane, t, aside, kind, bike, seed, braking, route } in flow.vehicles() {
             let mut point = lane_position(lane, t);
             (point.x, point.z) = (point.x - lane.dz * aside, point.z + lane.dx * aside);
             let distance = (point.x - x) * (point.x - x) + (point.z - z) * (point.z - z);
@@ -419,7 +432,7 @@ impl RoadTraffic {
                 continue;
             }
             matrix.set_position(point.x, point.y, point.z);
-            pool.push(|| Instance::new(&matrix, color(spec.color(seed)).to_array()));
+            pool.push_as(name, || Instance::new(&matrix, color(spec.color(seed)).to_array()));
             let vector = |[x, y, z]: [f64; 3]| v3(x, y, z);
             // A flat or boxy part at a point of the body.
             let part = |p: Patch| {
@@ -428,7 +441,8 @@ impl RoadTraffic {
             };
             let fill = |pool: &mut Pool, patches: &mut dyn ExactSizeIterator<Item = Patch>| {
                 if pool.room() >= patches.len() {
-                    patches.for_each(|p| pool.push(|| part(p)));
+                    // A car has at most three of a kind, always in the same order.
+                    patches.zip(0..).for_each(|(p, k)| pool.push_as(name * 4 + k, || part(p)));
                 }
             };
             if braking && distance < LAST_BRAKE * LAST_BRAKE {
@@ -442,7 +456,7 @@ impl RoadTraffic {
             if near {
                 let Patch { center, size, color } = spec.contact();
                 matrix.set_position(point.x + center[0], point.y + center[1], point.z + center[2]).scale(vector(size));
-                pools[CONTACT].push(|| Instance::new(&matrix, color));
+                pools[CONTACT].push_as(name, || Instance::new(&matrix, color));
             }
         }
         true
@@ -517,5 +531,79 @@ impl RoadTraffic {
         for id in self.ids.take().into_iter().flatten().chain(self.routes.drain().filter_map(|(_, b)| b.model)) {
             sink.remove(id);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Where each named thing of a frame is, by draw and name, and the plain lists.
+    #[derive(Default)]
+    struct Roll {
+        follows: bool,
+        names: Vec<u64>,
+        places: HashMap<(usize, u64), [f32; 2]>,
+        lists: HashMap<usize, Vec<[f32; 2]>>,
+    }
+    impl SceneSink for Roll {
+        fn insert(&mut self, _: Model) -> ModelId {
+            ModelId(0)
+        }
+        fn remove(&mut self, _: ModelId) {}
+        fn set_transform(&mut self, _: ModelId, _: usize, _: &Matrix4) {}
+        fn set_node_visible(&mut self, _: ModelId, _: usize, _: bool) {}
+        fn set_draw_visible(&mut self, _: ModelId, _: usize, _: bool) {}
+        fn follows(&self) -> bool {
+            self.follows
+        }
+        fn name_instances(&mut self, _: ModelId, _: usize, who: &[u64]) {
+            assert!(self.follows, "nobody asked");
+            self.names = who.to_vec();
+        }
+        fn write_instances(&mut self, _: ModelId, draw: usize, _: usize, instances: &[Instance]) {
+            let list: Vec<_> = instances.iter().map(|i| [i.columns[3][0], i.columns[3][2]]).collect();
+            let names = std::mem::take(&mut self.names);
+            assert_eq!(names.len(), if self.follows { list.len() } else { 0 });
+            for (name, place) in names.into_iter().zip(&list) {
+                assert!(self.places.insert((draw, name), *place).is_none(), "two of one name in {draw}");
+            }
+            self.lists.insert(draw, list);
+        }
+        fn set_instance_count(&mut self, _: ModelId, _: usize, _: usize) {}
+        fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
+        fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
+    }
+
+    #[test]
+    fn a_car_keeps_its_name_when_those_ahead_leave() {
+        // One narrow lane to each side: no buses, so no route has to be painted.
+        let span = RoadSpan { x: 0., z: 0., dx: 1., dz: 0., length: 300., a: 0., b: 0., width: 6.5, forward: 1., back: 1., freeway: false, salt: 5., offset: 0., entry: 0., exit: 0. };
+        let road: Vec<Lane> = lanes(&span).into_iter().map(Arc::new).collect();
+        assert_eq!(road.len(), 2);
+        let mut traffic = RoadTraffic::new();
+        let far = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
+        let mut last = Roll::default();
+        let (mut kept, mut shifted) = (0, 0);
+        for step in 0..3600 {
+            assert!(traffic.arrange(150., 0., 500. + f64::from(step) / 60., true, || road.clone(), step == 0, true));
+            let mut now = Roll { follows: true, ..Roll::default() };
+            traffic.pools.iter().enumerate().for_each(|(i, p)| p.upload(&mut now, ModelId(0), i));
+            for (who, place) in &now.places {
+                if let Some(before) = last.places.get(who) {
+                    assert!(far(*place, *before) < 0.5, "{who:?} at step {step}: {before:?} {place:?}");
+                    kept += 1;
+                }
+            }
+            // By its place in the list alone a car would be taken for the one ahead.
+            for (draw, list) in &now.lists {
+                let before = last.lists.get(draw).into_iter().flatten();
+                shifted += list.iter().zip(before).filter(|(a, b)| far(**a, **b) > 3.).count();
+            }
+            last = now;
+        }
+        assert!(kept > 3600 && shifted > 0, "{kept} {shifted}");
+        // Without motion vectors nothing is named.
+        traffic.pools.iter().enumerate().for_each(|(i, p)| p.upload(&mut Roll::default(), ModelId(0), i));
     }
 }

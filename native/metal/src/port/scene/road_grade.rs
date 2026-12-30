@@ -19,6 +19,7 @@ use super::underpass::{LOW, Trench, buried, climb, headroom, mouth_level, sinks,
 use super::ttukseom::ttukseom_road_level;
 use crate::course::Course;
 use crate::js;
+use crate::material::KeyMap;
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, OnceLock};
@@ -259,8 +260,8 @@ pub struct RoadGrade {
     /// Before the roads are cut into it.
     pub ground: Arc<Ground>,
     heights: HashMap<Node, f64>,
-    solved: HashMap<RoadId, Grade>,
-    cuts: HashMap<Cell, OnceLock<Cuts>>,
+    solved: KeyMap<RoadId, Grade>,
+    cuts: KeyMap<Cell, OnceLock<Cuts>>,
     /// 지하차도와 그리로 내려가는 토막. 땅을 넓게 깎는 대신 옹벽 사이만 판다.
     pub trenches: HashMap<RoadId, Trench>,
     /// 건널목을 지나는 측선의 마디와 그 노반.
@@ -274,7 +275,7 @@ impl RoadGrade {
     pub fn over(course: Arc<Course>, ground: Arc<Ground>, clearance: Arc<Clear>, tracks: SideTracks, roads: Arc<RoadNetwork>) -> Self {
         // Solving reads every road near the whole line. A ride looks at few of them again.
         let once = Arc::new(roads.fresh());
-        let mut grade = Self { course, clearance, tracks, roads: once, ground, heights: HashMap::new(), solved: HashMap::new(), cuts: HashMap::new(), trenches: HashMap::new(), crossings: HashMap::new() };
+        let mut grade = Self { course, clearance, tracks, roads: once, ground, heights: HashMap::new(), solved: KeyMap::default(), cuts: KeyMap::default(), trenches: HashMap::new(), crossings: HashMap::new() };
         grade.solve();
         grade.trenches = trenches(&grade, &grade.nearby());
         grade.roads = roads;

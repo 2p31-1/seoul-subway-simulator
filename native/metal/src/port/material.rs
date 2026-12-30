@@ -216,6 +216,8 @@ pub struct Material {
     pub glare: f64,
     /// Whether motion blur leaves the surface sharp, and how much larger it is drawn then. See steady.rs.
     pub steady: f64,
+    /// Dust in the air. It moves without a depth or a vector of its own, so temporal upscaling draws it afterwards.
+    pub airy: bool,
     pub flat_shading: bool,
     /// Of points.
     pub size: f64,
@@ -271,6 +273,7 @@ impl Material {
             grime: [0.; 3],
             glare: 0.,
             steady: 0.,
+            airy: false,
             flat_shading: false,
             size: 1.,
             size_attenuation: true,

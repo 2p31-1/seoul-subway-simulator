@@ -1,5 +1,6 @@
 //! 번역한 프로그램을 wgpu 파이프라인과 바인드 그룹으로 묶는다.
 use super::{
+    bias::{Ask, Maker},
     glsl::{self, Dimension, Scalar, Slot},
     profile::{Clock, Profiler, Stamp},
     program::{Params, Source},
@@ -348,6 +349,18 @@ pub struct State {
 
 pub const DEPTH: g::TextureFormat = g::TextureFormat::Depth32Float;
 
+/// 또렷한 밉을 읽는 짝([`super::bias`])의 사정.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Twin {
+    /// 아직 부탁하지 않았다.
+    New,
+    Asked,
+    /// 읽는 그림이 없거나 만들지 못했다.
+    Never,
+    /// 짝의 셰이더와 파이프라인.
+    Made(usize, usize),
+}
+
 pub struct Gpu {
     pub device: g::Device,
     pub queue: g::Queue,
@@ -369,6 +382,9 @@ pub struct Gpu {
     /// 번호만 정해 두고 아직 만들지 않은 파이프라인.
     pending: Vec<(usize, State)>,
     late: usize,
+    /// 파이프라인마다의 짝. 치우침을 쓴 적이 없으면 비어 있다.
+    twins: Vec<Twin>,
+    maker: Option<Maker>,
     /// 셰이더 번역과 파이프라인 생성에 쓴 시간. 첫 화면을 늦추는 원인을 잰다.
     pub translating: std::time::Duration,
     pub compiling: std::time::Duration,
@@ -453,6 +469,8 @@ impl Gpu {
             inputs: vec![],
             pending: vec![],
             late: 0,
+            twins: vec![],
+            maker: None,
             translating: Default::default(),
             compiling: Default::default(),
             profiler: None,
@@ -595,6 +613,67 @@ impl Gpu {
         self.pipelines[id].is_some()
     }
 
+    /// 이 파이프라인의 짝을 아직 부탁하지 않았다.
+    pub fn lacks_twin(&self, pipeline: usize) -> bool {
+        self.twins.get(pipeline).is_none_or(|t| *t == Twin::New)
+    }
+
+    /// 다 된 짝의 셰이더와 파이프라인.
+    pub fn twin(&self, pipeline: usize) -> Option<(usize, usize)> {
+        match self.twins.get(pipeline) {
+            Some(Twin::Made(shader, twin)) => Some((*shader, *twin)),
+            _ => None,
+        }
+    }
+
+    /// 부탁한 짝이 남아 있다.
+    pub fn makes_twins(&self) -> bool {
+        self.maker.as_ref().is_some_and(|m| m.left() > 0)
+    }
+
+    /// `shader`로 만든 `pipeline`의 짝을 뒤에서 만들어 달라고 한다. 읽는 그림이 없으면 다시 묻지 않는다.
+    pub fn ask_twin(&mut self, pipeline: usize, shader: usize, (params, key, origin, source): (Params, String, u64, Source)) {
+        self.twins.resize(self.twins.len().max(pipeline + 1), Twin::New);
+        let pictured = self.shaders[shader].program.textures.iter().any(glsl::pictured);
+        let state = self.states.iter().find(|(_, id)| **id == pipeline).map(|(state, _)| state.clone());
+        let Some(state) = state.filter(|_| pictured) else {
+            self.twins[pipeline] = Twin::Never;
+            return;
+        };
+        self.twins[pipeline] = Twin::Asked;
+        let maker = self.maker.get_or_insert_with(|| Maker::new(self.device.clone(), self.gate.clone()));
+        maker.ask(Ask { plain: pipeline, params: Params { sharp: true, ..params }, key, origin, source, state });
+    }
+
+    /// 다 된 짝을 받는다. `wait`이면 부탁한 것이 모두 올 때까지 기다린다.
+    pub fn receive_twins(&mut self, wait: bool) {
+        let done = self.maker.as_mut().map_or(vec![], |m| m.collect(wait));
+        for (ask, made) in done {
+            self.twins[ask.plain] = match made {
+                Ok((shader, pipeline)) => {
+                    let known = self.variants.get(&(ask.params.clone(), ask.origin)).copied();
+                    let shader = known.unwrap_or_else(|| self.adopt(shader, &ask.params, &ask.key, ask.origin));
+                    self.inputs.push(ask.state.inputs);
+                    self.pipelines.push(Some(pipeline));
+                    Twin::Made(shader, self.pipelines.len() - 1)
+                }
+                Err(e) => {
+                    eprintln!("또렷한 짝을 만들지 못한 셰이더: {e}");
+                    Twin::Never
+                }
+            };
+        }
+    }
+
+    /// 치우침이 없는 동안에는 짝을 만들지 않는다. 다 된 것은 다시 켤 때 쓴다.
+    pub fn rest_twins(&mut self) {
+        if self.maker.is_some() {
+            self.receive_twins(false);
+            self.maker = None;
+            self.twins.iter_mut().filter(|t| **t == Twin::Asked).for_each(|t| *t = Twin::New);
+        }
+    }
+
     /// 처음 보는 변형들을 나눠 번역해 둔다. 실패는 [`Self::shader`]가 다시 만나 알린다.
     pub fn translate_all(&mut self, mut list: Vec<(Params, &str, u64, Source)>) {
         let start = std::time::Instant::now();
@@ -634,7 +713,8 @@ impl Gpu {
     /// 지금까지 만든 셰이더와 파이프라인 가운데 이름으로 다시 만들 수 있는 것.
     pub fn manifest(&self) -> Vec<Entry> {
         let mut out: Vec<Entry> = vec![];
-        for ((params, from), id) in &self.variants {
+        // 짝은 켠 뒤에만 만들므로 미리 만들 것에 넣지 않는다.
+        for ((params, from), id) in self.variants.iter().filter(|v| !v.0.0.sharp) {
             let key = &self.shaders[*id].variant.1;
             let key = if params.kind == "ShaderMaterial" && !params.name.is_empty() { "" } else { key };
             if seoul_shaders::named(params, key).map(|n| n.0) != Some(*from) {

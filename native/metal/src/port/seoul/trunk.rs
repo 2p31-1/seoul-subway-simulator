@@ -249,6 +249,11 @@ pub fn trunk_roads(c: &Course, d: f64) -> Option<(&Arc<Course>, f64, [f64; 2])> 
     let (on, _) = on(c, d).filter(|(_, w)| *w == 1.)?;
     Some((&on.course, on.at(d), on.roads(d)))
 }
+/// `trunk_roads`에서 줄기가 `code`인 곳만. 다른 줄기의 선로는 재지 않는다.
+pub fn roads_over<'a>(c: &'a Course, d: f64, code: &str) -> Option<(&'a Arc<Course>, f64, [f64; 2])> {
+    let (on, _) = on(c, d).filter(|(on, w)| *w == 1. && on.course.line.code == *code)?;
+    Some((&on.course, on.at(d), on.roads(d)))
+}
 /// `own`은 줄기가 없을 때의 값이다.
 pub fn trunk_gap(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let Some((on, w)) = on(c, d) else { return own() };

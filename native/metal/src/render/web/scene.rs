@@ -4,10 +4,10 @@ use super::{
     canvas::Canvases,
     environment::{Filtered, Filters, Sifting},
     between::Between,
-    film::{Film, HDR},
-    frame::{DAY, FLOOR, Fold, HALL, Memory, SKIES, slant},
+    film::{self, Film, HDR, Spare},
+    frame::{DAY, DUSK, FLOOR, Fold, HALL, Memory, SKIES, slant},
     gloss::{Floor, Lens},
-    glsl::Dimension,
+    glsl::{Dimension, SHARP},
     gpu::{DEPTH, Feed, Gpu, Input, Map, Object, State, Values, floats, write},
     material::{Material, Side},
     motion::{Mover, Moves, Rail, first, nudged},
@@ -42,7 +42,7 @@ use wgpu::{self as g, util::DeviceExt};
 const WOVEN: [(&str, usize, usize); 4] = [("position", 0, 3), ("normal", 3, 3), ("uv", 6, 2), ("color", 8, 3)];
 const WOVEN_STRIDE: usize = 11;
 /// 이미 그린 하늘에 다른 하늘을 더한다. 알파는 그대로 둔다.
-const ADDED: g::BlendState = g::BlendState {
+pub(super) const ADDED: g::BlendState = g::BlendState {
     color: g::BlendComponent { src_factor: g::BlendFactor::One, dst_factor: g::BlendFactor::One, operation: g::BlendOperation::Add },
     alpha: g::BlendComponent { src_factor: g::BlendFactor::Zero, dst_factor: g::BlendFactor::One, operation: g::BlendOperation::Add },
 };
@@ -277,6 +277,8 @@ struct Context {
     environment: Option<u32>,
     reach: Option<(u32, u32)>,
     output: Output,
+    /// 재질의 그림을 또렷한 밉에서 읽는다. 늘릴 본 화면에서만 참이다.
+    sharp: bool,
     blocks: Map<usize, u32>,
     /// 번호로 찾는 `values`. 처음 쓰는 이름만 문자열로 찾아 `numbers`에 옮긴다.
     table: Vec<Option<(usize, usize)>>,
@@ -290,6 +292,10 @@ impl Context {
         values.insert("envMapIntensity".into(), vec![open.intensity]);
         values.insert("envMapRotation".into(), rotation([0.; 3]));
         values.insert("web_envMapMaxLod".into(), vec![reach.0 as f64]);
+        // 트인 곳은 하늘만 비추므로 구름의 몫이 다 든다.
+        if let Some(cover) = self.values.get("web_overcastOpen") {
+            values.insert("web_overcast".into(), cover.clone());
+        }
         // 불빛은 위에서 더 많이 온다. 땅에서 돌아오는 몫은 추정이다.
         for (side, share) in [("skyColor", 1.), ("groundColor", 0.5)] {
             if let Some(v) = values.get_mut(&format!("hemisphereLights[0].{side}")) {
@@ -301,16 +307,31 @@ impl Context {
 
     /// `share`만큼 불 켜진 역에 든 차의 겉이 받는 빛. 다 들면 위를 보는 면이 `self`에서와 같이 밝다.
     /// 차체의 셰이더는 하늘빛의 초록이 `DAWN`을 넘으면 낮으로 치므로, 그 넘는 몫과 역의 몫은 방향 없는 빛으로 준다.
+    /// 비치는 그림은 둘을 섞을 수 없어, 역의 것이 절반까지 옅어져 사라진 뒤에 밤하늘의 것이 짙어진다.
     fn beside_the_lamps(&self, open: &scn::Open, reach: (u32, u32), share: f64) -> Self {
         let room = match open.glow[1] * (1. - share) {
             green if green > 0. => ((DAWN - self.sky_green()) / green).clamp(0., 1.),
             _ => 1.,
         };
         let sky = open.glow.map(|g| g * (1. - share) * room);
-        let mut made = self.in_the_open(&scn::Open { glow: sky, ..*open }, reach);
+        let kept = if self.environment.is_some() && self.reach.is_some() { (2. * share - 1.).max(0.) } else { 0. };
+        let mut made = self.in_the_open(&scn::Open { glow: sky, intensity: open.intensity * (1. - 2. * share).max(0.), ..*open }, reach);
+        made.values.entry("web_overcast".into()).and_modify(|v| v[1] *= (1. - 2. * share).max(0.));
+        if kept > 0. {
+            (made.environment, made.reach) = (self.environment, self.reach);
+            for name in ["envMapIntensity", "envMapRotation", "web_envMapMaxLod", "web_overcast"] {
+                match self.values.get(name) {
+                    Some(v) => made.values.insert(name.into(), v.clone()),
+                    None => made.values.remove(name),
+                };
+            }
+            made.values.entry("envMapIntensity".into()).and_modify(|v| v.iter_mut().for_each(|v| *v *= kept));
+            made.values.entry("web_overcast".into()).and_modify(|v| v[1] *= kept);
+        }
         let around = made.values.entry("ambientLightColor".into()).or_insert_with(|| vec![0.; 3]);
         for (k, v) in around.iter_mut().enumerate().take(3) {
-            *v += open.glow[k] * (1. - share) + open.lit[k] * share - sky[k];
+            // 역의 그림이 남은 만큼은 그 그림이 밝힌다.
+            *v += open.glow[k] * (1. - share) + open.lit[k] * (share - kept) - sky[k];
         }
         made
     }
@@ -571,6 +592,10 @@ pub struct Renderer {
     pub(super) planar: Option<Planar>,
     /// 전조등의 빛줄기를 그린다. 화질 낮음에서는 듣지 않는다.
     pub shafts: bool,
+    /// 비나 눈이 올 때 시점이 바깥에 있는 몫. 마른 날과 굴속에서는 0이다. 빛줄기가 읽는다.
+    pub(super) wet: f64,
+    /// 반사에 비치는 구름(`frame.rs`의 `overcast`). 맑으면 모두 0이다.
+    pub(super) overcast: [f64; 8],
     /// 빛줄기를 켠 동안만 있다.
     air: Option<Shafts>,
     /// 움직임 흐림. 화질 낮음에서는 듣지 않는다.
@@ -597,6 +622,8 @@ pub struct Renderer {
     patient: bool,
     /// 셰이더를 미리 만들기 시작한 화질. 높음, 낮음 순서다.
     warmed: [bool; 2],
+    /// 첫 필름이 물려받을 것을 만드는 스레드.
+    early: Option<std::thread::JoinHandle<Spare>>,
     /// [`Self::live`]을 불렀다.
     streaming: bool,
     /// 지난 프레임에 미룬 그리기가 있었다.
@@ -925,6 +952,8 @@ impl Renderer {
             floor: None,
             planar: None,
             shafts: false,
+            wet: 0.,
+            overcast: [0.; 8],
             air: None,
             blur: false,
             smear: None,
@@ -940,6 +969,7 @@ impl Renderer {
             drawing: [0; 2],
             patient: true,
             warmed: [false; 2],
+            early: None,
             streaming: false,
             late: false,
             retry: vec![],
@@ -1830,6 +1860,7 @@ impl Renderer {
             depth_packing: shadow.then_some(3200),
             srgb_output: false,
             lights: c.lights,
+            sharp: false,
         };
         let (from, mut source) = match custom {
             Some((from, source)) => (*from, source.clone()),
@@ -1984,6 +2015,18 @@ impl Renderer {
         }
     }
 
+    /// 그림을 또렷한 밉에서 읽는 짝. 처음이면 뒤에 부탁하고, 다 될 때까지는 `plain`으로 그린다.
+    fn sharper(&mut self, c: &Context, d: &scn::Draw, slot: Slot, plain: Prepared) -> Prepared {
+        if self.gpu.lacks_twin(plain.pipeline) {
+            let made = self.materials.get(&slot.material).and_then(|m| self.variant(c, d, m, slot).ok());
+            let what = made.map(|(params, key, origin, source)| (params, key.to_string(), origin, source));
+            if let Some(what) = what {
+                self.gpu.ask_twin(plain.pipeline, plain.shader, what);
+            }
+        }
+        self.gpu.twin(plain.pipeline).map_or(plain, |(shader, pipeline)| Prepared { shader, pipeline })
+    }
+
     fn item(&mut self, c: &mut Context, arena: &mut Arena, materials: &mut Map<(usize, u32), u32>, class: u32, d: &scn::Draw, material: u32, side: Side) -> Option<Item> {
         let slot = Slot {
             draw: d.id,
@@ -2018,6 +2061,7 @@ impl Renderer {
                 made
             }
         }?;
+        let ready = if c.sharp { self.sharper(c, d, slot, ready) } else { ready };
         let geometry = &self.geometry[&d.geometry];
         let instances = d.instances.and_then(|i| self.instances.get(&i));
         let copies = match instances {
@@ -2185,7 +2229,8 @@ impl Renderer {
         let slid = rail.map(|now| [now, moves.slid.get(&id).copied().unwrap_or(now)]);
         let old = item.instances.and_then(|i| moves.before(i));
         let world = [draw.world, moves.worlds.get(&item.draw).copied().unwrap_or(draw.world)];
-        if old.is_none() && world[0] == world[1] && slid.is_none_or(|[now, old]| now == old) {
+        let bent = moves.bent(item.geometry).filter(|_| std::ptr::eq(geometry.layout, &COACH));
+        if old.is_none() && bent.is_none() && world[0] == world[1] && slid.is_none_or(|[now, old]| now == old) {
             return None;
         }
         let instances = item.instances.and_then(|i| self.instances.get(&i));
@@ -2204,6 +2249,7 @@ impl Renderer {
         };
         Some(Mover {
             vertices: geometry.woven.clone(),
+            bent: bent.cloned(),
             stride: geometry.layout.stride,
             base: geometry.base,
             index: geometry.index.as_ref().map(|i| (i.buffer.clone(), i.format, i.first)),
@@ -2224,9 +2270,10 @@ impl Renderer {
         Some(nudged(&p.camera.projection, back, film.size))
     }
 
-    /// 비와 눈, 창의 물방울. 빠르게 움직이지만 깊이도 벡터도 남기지 않아, 앞 장들과 섞으면 지워진다.
+    /// 비와 눈, 창의 물방울. 빠르게 움직이지만 깊이도 벡터도 남기지 않아, 앞 장들과 섞으면 지워진다. 먼지는 끌린다.
+    /// HDR에서는 빛나는 것의 표시를 늘리기 전의 그림에서 읽으므로, 먼지 뒤의 등이 비치지 않게 먼지를 거기 둔다.
     fn falls(&self, material: u32) -> bool {
-        self.materials.get(&material).is_some_and(|m| matches!(m.key.as_str(), "shader:weather-field" | "shader:weather-beads"))
+        self.materials.get(&material).is_some_and(|m| m.airy && self.peak.is_none() || matches!(m.key.as_str(), "shader:weather-field" | "shader:weather-beads"))
     }
 
     /// 움직임 흐림에서 붙잡아 둘 글자판이나 신호기면 그 표시를 그릴 자료.
@@ -2558,9 +2605,18 @@ impl Renderer {
         values.insert("web_wide".into(), vec![f64::from(u8::from(wide))]);
         let skin = self.skin && self.frame.high && p.target.is_none();
         values.insert("web_skin".into(), vec![f64::from(u8::from(skin))]);
+        let [clouds @ .., under, open, dim, bright] = self.overcast;
+        values.insert("web_clouds".into(), clouds.to_vec());
+        values.insert("web_overcast".into(), vec![under, dim]);
+        values.insert("web_overcastOpen".into(), vec![open, bright]);
         let reach = p.environment.and_then(|id| self.environment(encoder, id));
         if let Some((lod, _)) = reach {
             values.insert("web_envMapMaxLod".into(), vec![lod as f64]);
+        }
+        // 거울과 감시 화면은 늘리지 않는다.
+        let sharp = self.native.bias != 0. && p.target.is_none();
+        if sharp {
+            values.insert(SHARP.into(), vec![f64::from(self.native.bias)]);
         }
         let floor = self.planar.as_ref().filter(|_| p.name == planar::PASS);
         let least = if floor.is_some() { self.grade.least().max(planar::LEAST) } else { self.grade.least() };
@@ -2577,6 +2633,7 @@ impl Renderer {
             environment: p.environment.filter(|_| reach.is_some()),
             reach,
             output,
+            sharp,
             blocks: Map::default(),
             table: vec![],
             numbers: vec![],
@@ -2613,6 +2670,8 @@ impl Renderer {
             open.iter_mut().for_each(|o| o.shades.clear());
             for c in std::iter::once(&mut c).chain(open.as_mut().map(|o| &mut o.sky)) {
                 c.values.insert("projectionMatrix".into(), straight.to_cols_array().to_vec());
+                // 이미 화면 크기다.
+                c.sharp = false;
                 c.blocks.clear();
                 c.table.clear();
                 c.numbers.clear();
@@ -2640,6 +2699,7 @@ impl Renderer {
                 color: None,
                 samples: 1,
             },
+            sharp: false,
             blocks: Map::default(),
             table: vec![],
             numbers: vec![],
@@ -2689,6 +2749,19 @@ impl Renderer {
             self.fold_rest();
         }
         Some(())
+    }
+
+    /// 그릴 하늘. `lent`면 큐브 대신 저녁의 환경맵에서 가장 또렷한 단계를 빌린다.
+    fn sky_view(&self, id: u32, lent: bool) -> Option<g::TextureView> {
+        if !lent {
+            return self.skies.get(&id).cloned();
+        }
+        let sharp = g::TextureViewDescriptor {
+            dimension: Some(g::TextureViewDimension::Cube),
+            mip_level_count: Some(1),
+            ..Default::default()
+        };
+        Some(self.environments.get(&id)?.texture.create_view(&sharp))
     }
 
     /// 큐브 하나가 50 MB라 보이는 하늘만 큐브로 둔다. 다른 하늘은 다시 푼 평면 텍스처가
@@ -2751,7 +2824,7 @@ impl Renderer {
     }
 
     /// `WebGLBackground`의 상자. 장면보다 먼저, 깊이 없이 그린다. `over`면 이미 그린 하늘에 더한다.
-    fn background(&mut self, pass: &mut g::RenderPass, p: &Pass, (id, intensity, tint, fade): (u32, f64, [f64; 3], [f64; 2]), over: bool, output: Output) {
+    fn background(&mut self, pass: &mut g::RenderPass, p: &Pass, (sky, intensity, tint, fade): (&g::TextureView, f64, [f64; 3], [f64; 2]), over: bool, output: Output) {
         let params = Params::background();
         let source = &LIBRARY.library["BackgroundCubeMaterial"];
         let shader = self.gpu.shader(&params, "", 0, source).unwrap_or_else(|e| panic!("{e}"));
@@ -2782,12 +2855,10 @@ impl Renderer {
             fragment: true,
         };
         let mut pipeline = self.gpu.pipeline(plain.clone());
-        // 달리다가 하늘이 겹치기 시작할 때 만들면 화면이 멈추므로 첫 하늘과 함께 만든다. 화질 낮음은 겹치지 않는다.
-        if self.frame.quality != "low" {
-            let added = self.gpu.pipeline(State { blend: Some(ADDED), ..plain });
-            if over {
-                pipeline = added;
-            }
+        // 달리다가 하늘이 겹치기 시작할 때 만들면 화면이 멈추므로 첫 하늘과 함께 만든다.
+        let added = self.gpu.pipeline(State { blend: Some(ADDED), ..plain });
+        if over {
+            pipeline = added;
         }
         let world = DMat4::from_translation(p.camera.world.w_axis.truncate());
         // 상자는 카메라를 따라다니므로 시점 행렬의 이동이 사라진다.
@@ -2816,7 +2887,7 @@ impl Renderer {
                 contents: &data,
                 usage: g::BufferUsages::UNIFORM,
             });
-            let group = shader.bind(&self.gpu.device, k, &buffer, &|_| (&self.skies[&id], &self.blank.sampler));
+            let group = shader.bind(&self.gpu.device, k, &buffer, &|_| (sky, &self.blank.sampler));
             let used = shader.program.blocks[k].size > 0;
             pass.set_bind_group(k as u32, &group, if used { &[0] } else { &[] });
         }
@@ -2842,13 +2913,26 @@ impl Renderer {
         let gathers = |f: &Option<Film>| f.as_ref().is_some_and(|f| f.gather.is_some());
         let before = self.film.is_some().then(|| gathers(&self.film));
         let (high, wide) = (self.frame.quality != "low", self.peak.is_some());
+        let mut deepen = None;
         loop {
             let way = if self.upscale == Upscale::Temporal && self.reach.is_none() { Upscale::Spatial } else { self.upscale };
             // 시간 방식은 여러 장이 표본을 대신한다.
             self.samples = if high && way != Upscale::Temporal { 4 } else { 1 };
             let stale = |f: &Film| (f.size, f.shown, f.samples, f.high, f.wide, f.way) != (inner, size, self.samples, high, wide, way);
             if self.film.as_ref().is_none_or(stale) {
-                self.film = Some(Film::new(&self.gpu.device, &self.gpu.gate, inner, size, self.samples, high, wide, way, self.film.as_ref()));
+                // 옛 그림과 확대기를 먼저 놓아 새것과 함께 쥐지 않는다. GPU가 앞 장을 끝내야 놓이므로, 화면 크기나 방식이
+                // 바뀌는 드문 때에는 기다린다. 확대도 보간도 하지 않으면 기다리지 않는다.
+                let heavy = self.between.is_some() || self.film.as_ref().is_some_and(|f| f.gather.is_some() || f.scaler.is_some());
+                let turned = self.film.as_ref().is_some_and(|f| (f.shown, f.wide, f.way) != (size, wide, way));
+                if let Some(between) = self.between.take() {
+                    deepen = Some(between.spare());
+                }
+                let early = self.early.take().and_then(|made| made.join().ok());
+                let old = self.film.take().map(Film::spare).or(early);
+                if heavy && turned {
+                    _ = self.gpu.device.poll(g::PollType::wait_indefinitely());
+                }
+                self.film = Some(Film::new(&self.gpu.device, &self.gpu.gate, inner, size, self.samples, high, wide, way, old));
             }
             if way != Upscale::Temporal || gathers(&self.film) {
                 break;
@@ -2878,13 +2962,14 @@ impl Renderer {
         } else if let Some(film) = &self.film
             && self.between.as_ref().is_none_or(|b| !b.fits(film.size, &film.output))
         {
-            self.between = Between::new(&self.gpu.device, &self.gpu.gate, film.size, &film.output, self.between.take());
+            self.between = Between::new(&self.gpu.device, &self.gpu.gate, film.size, &film.output, deepen);
             self.interpolate = self.between.is_some();
         }
         let follows = self.motion || blurs || gathering || self.between.is_some();
         if follows != self.moves.is_some() {
             self.moves = follows.then(Moves::default);
         }
+        self.sharpen(self.patient && !hurry);
         self.sync_surfaces();
         self.receive_photos(false);
         self.pack_next();
@@ -3028,7 +3113,10 @@ impl Renderer {
             let floor = self.planar.as_ref().filter(|f| f.ready && self.has_target(FLOOR));
             let floor = floor.map(|f| Floor { plane: f.plane, image: self.target_view(FLOOR) });
             let mut wet = self.drops.take().map(|drops| (self.windscreen.take().unwrap_or_else(|| Windscreen::new(&self.gpu.device, &self.gpu.gate)), drops));
-            let shine = (self.shiny && self.grade.reflections == 0).then_some((&lens, floor.as_ref()));
+            let sky = main.environment.filter(|_| traced).and_then(|id| self.environments.get(&id)).map(|e| e.view.clone());
+            let seen = tracer.as_deref().zip(sky.as_ref()).map(|(t, sky)| t.seen(sky));
+            let shiny = self.shiny || seen.as_ref().is_some_and(|s| s.beside());
+            let shine = (shiny && self.grade.reflections == 0).then_some((&lens, floor.as_ref(), seen.as_ref()));
             let steady = Lens { projection: straight, ..lens };
             // 시간 방식에서는 방울을 늘린 뒤에 얹는다.
             let mut late = if nudge.is_some() { wet.take() } else { None };
@@ -3039,7 +3127,7 @@ impl Renderer {
             } else {
                 self.air = None;
             }
-            let beam = self.air.as_ref().and_then(|_| Beam::new(main, film.size));
+            let beam = self.air.as_ref().and_then(|_| Beam::new(main, film.size, self.wet));
             let air = match (&mut self.air, &beam) {
                 (Some(air), Some(beam)) => self.shadows.get(&beam.map).map(|(_, map)| (air, beam, map)),
                 _ => None,
@@ -3198,7 +3286,9 @@ impl Renderer {
         let sky = match &p.background {
             Some(Background::Texture { texture, second, tint, fade }) => {
                 let (second, tint, fade) = (*second, *tint, *fade);
-                self.sky(encoder, *texture, second.map(|s| s.0)).map(|_| (*texture, second, tint, fade))
+                let low = self.frame.quality == "low";
+                let (cube, other) = cubes(low, *texture, second.map(|s| s.0));
+                self.sky(encoder, cube, other).map(|_| (*texture, second, tint, fade, low && second.is_some()))
             }
             _ => None,
         };
@@ -3288,10 +3378,14 @@ impl Renderer {
             if let Some(([x, y, w, h], false, ..)) = &place {
                 pass.set_viewport((x % 2) as f32, (y % 2) as f32, *w as f32, *h as f32, 0., 1.);
             }
-            if let Some((id, second, tint, fade)) = sky {
-                self.background(&mut pass, p, (id, p.background_intensity, tint, fade), false, output);
-                if let Some((id, light)) = second.filter(|s| self.skies.contains_key(&s.0)) {
-                    self.background(&mut pass, p, (id, light, [1.; 3], [0.; 2]), true, output);
+            if let Some((id, second, tint, fade, lends)) = sky {
+                if let Some(view) = self.sky_view(id, lends && id == DUSK) {
+                    self.background(&mut pass, p, (&view, p.background_intensity, tint, fade), false, output);
+                }
+                if let Some((id, light)) = second
+                    && let Some(view) = self.sky_view(id, lends && id == DUSK)
+                {
+                    self.background(&mut pass, p, (&view, light, [1.; 3], [0.; 2]), true, output);
                 }
             }
             self.encode(&mut pass, &items);
@@ -3340,6 +3434,11 @@ impl Renderer {
     /// 마지막으로 그린 장과 그 앞 장의 가운데. [`Self::output`]과 같은 형식이다. 두 장이 이어지지 않으면 없다.
     pub fn between(&self) -> Option<&g::Texture> {
         self.between.as_ref()?.picture()
+    }
+
+    /// 보간기와 그 그림을 놓는다. 다음 장을 그리지 않는 동안 끌 때 부른다. 다시 켜면 새로 잇는다.
+    pub fn drop_between(&mut self) {
+        (self.interpolate, self.between) = (false, None);
     }
 
     /// 가운데 장을 만드는 데 GPU가 쓴 ms. 잰 것이 있을 때 한 번만 준다.
@@ -3509,6 +3608,10 @@ impl Renderer {
     pub fn warm_for(&mut self, from: super::warm::Origin, low: bool) {
         self.warmed[usize::from(low)] = true;
         self.gpu.warmer.start(&self.gpu.device, &self.gpu.gate, super::warm::order(from, low));
+        if self.film.is_none() && self.early.is_none() {
+            // 스레드를 띄우지 못하면 첫 필름이 만든다.
+            self.early = film::ahead(&self.gpu.device, &self.gpu.gate, !low).ok();
+        }
     }
 
     /// 주행 중에 화질을 바꾸기 전에 그 화질의 셰이더를 만든다. 다 되어 바꿔도 빠지는 물체가 없으면
@@ -3536,9 +3639,9 @@ impl Renderer {
         self.late || !self.retry.is_empty() || !self.wanted.is_empty() || self.memory.waiting.is_some()
     }
 
-    /// 시간 방식이 아직 한 바퀴를 모으지 못했거나 광선에 담을 것이 남았다. 장면이 멈춰 있어도 더 그려야 고와진다.
+    /// 시간 방식이 아직 한 바퀴를 모으지 못했거나 광선에 담을 것, 또렷한 짝이 남았다. 장면이 멈춰 있어도 더 그려야 고와진다.
     pub fn settling(&self) -> bool {
-        self.tracer.as_ref().is_some_and(|t| !t.settled()) || self.film.as_ref().and_then(|f| f.gather.as_ref()).is_some_and(|g| g.settling() || self.late)
+        self.gpu.makes_twins() || self.tracer.as_ref().is_some_and(|t| !t.settled()) || self.film.as_ref().and_then(|f| f.gather.as_ref()).is_some_and(|g| g.settling() || self.late)
     }
 
     pub fn profile(&mut self, on: bool) {
@@ -3555,6 +3658,16 @@ impl Renderer {
     }
 }
 
+/// 배경에 큐브로 둘 하늘과 그 위에 더할 하늘. 화질 낮음은 겹치는 동안 저녁의 하늘을 늘 들고 있는 환경맵에서 빌려
+/// (`sky_view`) 큐브가 늘지 않는다. 그 환경맵은 한 면이 256이고, 저녁의 그림이 1024×512라 또렷하기가 거의 같다.
+fn cubes(low: bool, id: u32, second: Option<u32>) -> (u32, Option<u32>) {
+    match second {
+        Some(other) if low && id == DUSK => (other, None),
+        Some(DUSK) if low => (id, None),
+        _ => (id, second),
+    }
+}
+
 /// 고친 깊이 재질이 화소를 버리는지. 버리지 않으면 깊이만 쓴다.
 fn custom_discards(source: &Source, kind: &str) -> bool {
     kind == "MeshDepthMaterial" && source.fragment.contains("discard")
@@ -3564,6 +3677,20 @@ fn custom_discards(source: &Source, kind: &str) -> bool {
 mod tests {
     use super::*;
     use seoul_port::model::Rising;
+
+    /// 화질 낮음은 하늘이 겹치는 동안에도 큐브를 한 장만 두고, 높은 화질은 전과 같이 두 장을 둔다.
+    #[test]
+    fn low_quality_keeps_one_sky_cube() {
+        let [day, dusk, dark] = SKIES;
+        assert_eq!(dusk, DUSK);
+        for low in [false, true] {
+            assert!(SKIES.iter().all(|id| cubes(low, *id, None) == (*id, None)));
+        }
+        for (from, to, kept) in [(day, dusk, day), (dusk, dark, dark)] {
+            assert_eq!(cubes(false, from, Some(to)), (from, Some(to)));
+            assert_eq!(cubes(true, from, Some(to)), (kept, None));
+        }
+    }
 
     /// 밤에 지붕 없는 곳의 것은 환경맵과 하늘빛만 다르게 받고, 원래의 값은 그대로다.
     #[test]
@@ -3581,6 +3708,7 @@ mod tests {
             environment: Some(1),
             reach: Some((5, 256)),
             output: Output { color: None, samples: 1 },
+            sharp: false,
             blocks: Map::default(),
             table: vec![],
             numbers: vec![],
@@ -3593,11 +3721,11 @@ mod tests {
         assert_eq!((hall.values["envMapIntensity"][0], hall.values["hemisphereLights[0].skyColor"][0]), (0.0726, 0.1));
     }
 
-    /// 역에 드는 동안 겉이 받는 빛은 밤하늘의 빛에서 역의 빛으로 고르게 옮겨 가고, 하늘빛은 낮으로 보일 만큼 밝아지지 않는다.
+    /// 비치는 구름의 세기는 환경맵의 세기와 늘 같은 비율로 옮겨 간다. 트인 곳에는 구름의 몫이 다 들고, 역의 그림에는 들지 않는다.
     #[test]
-    fn the_lamps_take_over_evenly() {
+    fn the_clouds_fade_with_the_picture_they_cover() {
         let hall = Context {
-            values: Values::from([("hemisphereLights[0].skyColor", vec![0.1; 3]), ("hemisphereLights[0].groundColor", vec![0.02; 3])].map(|(k, v)| (k.to_string(), v))),
+            values: Values::from([("envMapIntensity", vec![0.8]), ("web_overcast", vec![0.25, 1.]), ("web_overcastOpen", vec![0.9, 1.])].map(|(k, v)| (k.to_string(), v))),
             view: DMat4::IDENTITY,
             lights: Lights::default(),
             frustum: Frustum::new(DMat4::IDENTITY),
@@ -3605,6 +3733,35 @@ mod tests {
             environment: Some(1),
             reach: Some((5, 256)),
             output: Output { color: None, samples: 1 },
+            sharp: false,
+            blocks: Map::default(),
+            table: vec![],
+            numbers: vec![],
+        };
+        let light = scn::Open { environment: 9, intensity: 0.12, glow: [0.2, 0.1, 0.], lit: [0.; 3] };
+        assert_eq!(hall.in_the_open(&light, (4, 128)).values["web_overcast"], [0.9, 1.]);
+        for k in 0..=16 {
+            let c = hall.beside_the_lamps(&light, (4, 128), f64::from(k) / 16.);
+            let (cover, whole) = if c.environment == Some(9) { (0.9, 0.12) } else { (0.25, 0.8) };
+            let now = &c.values["web_overcast"];
+            assert_eq!(now[0], cover, "{k}");
+            assert!((now[1] - c.values["envMapIntensity"][0] / whole).abs() < 1e-12, "{k}: {now:?}");
+        }
+    }
+
+    /// 역에 드는 동안 겉이 받는 빛은 밤하늘의 빛에서 역의 빛으로 고르게 옮겨 가고, 하늘빛은 낮으로 보일 만큼 밝아지지 않는다.
+    #[test]
+    fn the_lamps_take_over_evenly() {
+        let hall = Context {
+            values: Values::from([("envMapIntensity", vec![0.8]), ("hemisphereLights[0].skyColor", vec![0.1; 3]), ("hemisphereLights[0].groundColor", vec![0.02; 3])].map(|(k, v)| (k.to_string(), v))),
+            view: DMat4::IDENTITY,
+            lights: Lights::default(),
+            frustum: Frustum::new(DMat4::IDENTITY),
+            fog: true,
+            environment: Some(1),
+            reach: Some((5, 256)),
+            output: Output { color: None, samples: 1 },
+            sharp: false,
             blocks: Map::default(),
             table: vec![],
             numbers: vec![],
@@ -3613,17 +3770,30 @@ mod tests {
         // 트인 곳과 굴 어귀.
         for glow in [[0.174, 0.146, 0.111], [0.744, 0.639, 0.405]] {
             let mut open = Outdoors::new(&hall, scn::Open { environment: 9, intensity: 0.12, glow, lit }, (4, 128));
+            let mut last: Option<[f64; 2]> = None;
             for shade in 0..=scn::SHADES {
                 let share = f64::from(shade) / f64::from(scn::SHADES);
                 let c = open.shaded(&hall, shade);
                 let of = |name: &str, k: usize| c.values.get(name).map_or(0., |v| v[k]);
                 for k in 0..3 {
-                    let up = of("hemisphereLights[0].skyColor", k) + of("ambientLightColor", k);
+                    let up = of("hemisphereLights[0].skyColor", k) + of("ambientLightColor", k) + lit[k] * (2. * share - 1.).max(0.);
                     let want = 0.1 + glow[k] * (1. - share) + lit[k] * share;
                     assert!((up - want).abs() < 1e-9, "{shade} {k}: {up} {want}");
                 }
-                assert!(of("hemisphereLights[0].skyColor", 1) < 0.48 && c.environment == Some(9), "{shade}");
+                assert!(of("hemisphereLights[0].skyColor", 1) < 0.48, "{shade}");
+                // 비치는 그림의 세기: 역의 것과 밤하늘의 것. 한 단계에 끊기지 않는다.
+                let shine = of("envMapIntensity", 0);
+                let now = match (c.environment, c.reach) {
+                    (Some(1), Some((5, 256))) => [shine, 0.],
+                    (Some(9), Some((4, 128))) => [0., shine],
+                    other => panic!("{shade}: {other:?}"),
+                };
+                if let Some(last) = last {
+                    assert!((0..2).all(|k| (now[k] - last[k]).abs() < 0.03), "{shade}: {last:?} {now:?}");
+                }
+                last = Some(now);
             }
+            assert!(last.is_some_and(|l| (l[0] - 0.8).abs() < 1e-9));
         }
         assert!(!hall.values.contains_key("ambientLightColor"));
     }

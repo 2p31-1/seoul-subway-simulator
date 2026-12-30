@@ -96,8 +96,13 @@ pub(super) struct Between {
 }
 
 impl Between {
-    /// `size`는 장면을, `colour`는 다 그린 화면을 담는 크기다. 만들지 못하면 없다.
-    pub fn new(device: &g::Device, gate: &Gate, size: [u32; 2], colour: &g::Texture, old: Option<Self>) -> Option<Self> {
+    /// 그림과 보간기를 놓고 파이프라인만 남긴다.
+    pub fn spare(self) -> g::RenderPipeline {
+        self.deepen
+    }
+
+    /// `size`는 장면을, `colour`는 다 그린 화면을 담는 크기다. `old`는 [`Self::spare`]가 남긴 것이다. 만들지 못하면 없다.
+    pub fn new(device: &g::Device, gate: &Gate, size: [u32; 2], colour: &g::Texture, old: Option<g::RenderPipeline>) -> Option<Self> {
         if lack(device).is_some() {
             return None;
         }
@@ -166,7 +171,7 @@ impl Between {
         Some(Self {
             engine: Arc::new(Engine { raw, colour: colour.clone(), before, middle, depth }),
             size,
-            deepen: old.map_or_else(|| deepen(device, gate), |b| b.deepen),
+            deepen: old.unwrap_or_else(|| deepen(device, gate)),
             begun: false,
             fresh: true,
             last: 0.,

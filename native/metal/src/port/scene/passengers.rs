@@ -43,6 +43,10 @@ pub use gait::{Marks, Spot, walk};
 pub use hall::gate_lines;
 pub use look::{Habit, Look, look};
 pub use wardrobe::Piece;
+/// 머리의 모형을 만들어 둔다. 재질을 정할 때 기다리는 값이다. 한 번 만든 뒤에는 바로 끝난다.
+pub fn warm() {
+    portrait::heads();
+}
 
 use super::boarding::{Alighting, Boarding, Motion, Phase, Pose, Rider, SeatedRider, Walker, platform_lane, terminal_queue};
 use super::concourse::station_hall;
