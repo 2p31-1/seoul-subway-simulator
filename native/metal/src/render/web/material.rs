@@ -70,9 +70,6 @@ pub struct Structure {
     pub textures: BTreeMap<String, u32>,
 }
 
-/// 자갈의 돌 모형. `seoul-port`의 `ballast.rs`가 붙인 이름이다.
-const GRAVEL: &str = "ballast-heap";
-
 #[derive(Clone, Debug)]
 pub struct Material {
     pub structure: Structure,
@@ -84,8 +81,6 @@ pub struct Material {
     pub steady: f64,
     /// 공기에 뜬 먼지. 시간 방식에서는 늘린 뒤에 그린다.
     pub airy: bool,
-    /// 땅에 깔린 잔 돌. 해의 그림자를 던지지 않는다.
-    pub gravel: bool,
 }
 
 impl std::ops::Deref for Material {
@@ -302,7 +297,7 @@ impl From<scn::Material> for Material {
             maps: m.maps,
             textures,
         };
-        Self { structure, rank: m.id as u64, values, steady: 0., airy: false, gravel: false }
+        Self { structure, rank: m.id as u64, values, steady: 0., airy: false }
     }
 }
 
@@ -388,7 +383,7 @@ impl Material {
             maps,
             textures,
         };
-        Self { structure, rank, values, steady: m.steady, airy: m.airy, gravel: m.name == GRAVEL }
+        Self { structure, rank, values, steady: m.steady, airy: m.airy }
     }
 }
 
@@ -420,15 +415,6 @@ mod tests {
         let (a, b) = (Material::from(record), Material::native(&made, 0, None, Default::default(), |_| 0));
         assert_eq!(a.structure, b.structure);
         assert_eq!(a.values, b.values);
-    }
-
-    /// 자갈의 돌만 가려낸다. 정점의 색을 쓰는 사본도 이름을 물려받는다.
-    #[test]
-    fn only_the_stones_of_the_ballast_are_gravel() {
-        for (name, gravel) in [("ballast-heap", true), ("ballast", false), ("roof-open", false), ("", false)] {
-            let made = port::Material { name: name.into(), vertex_colors: true, ..port::Material::standard() };
-            assert_eq!(Material::native(&made, 0, None, Default::default(), |_| 0).gravel, gravel, "{name}");
-        }
     }
 
     #[test]

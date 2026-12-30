@@ -363,9 +363,8 @@ pub fn slope_stone(kit: &Surfaces) -> Mat {
     }
     SLOPE
 }
-/// 비와 눈이 덮는 몫. `weather.rs`의 표와 같은 차례다. 돌은 기운 면이 덜 덮이므로(위를 보는 몫의 평균 0.73~0.86, 바닥은
-/// 1에 가까움) 몫을 키워 바닥의 0.8과 맞춘다.
-pub const COVER: [(Mat, bool, f64, [f64; 2]); 3] = [(SHOULDER, true, 0.79, [1., 1.]), (SLOPE, false, 0.8, [1., 1.]), (HEAP, true, 1., [1., 1.])];
+/// 비와 눈이 덮는 몫. `weather.rs`의 표와 같은 차례다.
+pub const COVER: [(Mat, bool, f64, [f64; 2]); 3] = [(SHOULDER, true, 0.79, [1., 1.]), (SLOPE, false, 0.8, [1., 1.]), (HEAP, true, 0.8, [1., 1.])];
 
 /// 옆 선로의 노반. 선로를 따라 늘인 상자다. 본선과 같은 자갈 사진을 지도의 미터로 깔아, 돌의
 /// 크기가 본선과 같고 상자가 맞닿는 곳에서 무늬가 끊기지 않는다.

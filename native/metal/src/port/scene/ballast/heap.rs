@@ -36,21 +36,19 @@ impl Heaps {
         let half = TIE_PITCH / 2.;
         let heap =
             |x: [f64; 2], z: f64, height: &dyn Fn(f64) -> f64, strays: usize, raised: bool| {
-                let x0 = x[0];
-                let buried = if x0 > 0. {
+                let buried = if x[0] > 0. {
                     BURYING[usize::from(!fine)]
                 } else {
                     0
                 };
                 let surface = |x| (height(x), if raised { mound_light(x) } else { 1. });
-                let top = |x: f64| if x0 < 0. { tie_top(x) + OVER_TIES[usize::from(!fine)] } else { f64::INFINITY };
                 Arc::new(stones(
                     &rolls,
                     pitch,
                     fine,
                     x,
                     z,
-                    (&surface, &top),
+                    &surface,
                     [strays, buried],
                 ))
             };
@@ -88,7 +86,7 @@ fn stones(
     fine: bool,
     [from, to]: [f64; 2],
     half: f64,
-    (surface, top): (&dyn Fn(f64) -> (f64, f64), &dyn Fn(f64) -> f64),
+    surface: &dyn Fn(f64) -> (f64, f64),
     [strays, buried]: [usize; 2],
 ) -> Geometry {
     let shape = block(fine);
@@ -149,24 +147,22 @@ fn stones(
             radius * (0.62 + 0.3 * rolls.next()),
             radius * (0.7 + 0.3 * rolls.next()),
         );
+        let m = *Matrix4::new().compose(v3(x, y, z), q, size);
         let tone = stained(tone(rolls), x).map(|v| v * shade);
         // 같은 꼭짓점은 어느 면에서나 같은 만큼 들고 난다.
         let salt = rolls.next() * 40.;
-        let bump = |p: [f32; 3], y: f64| {
+        let bump = |p: [f32; 3]| {
             let [a, b, c] = p.map(f64::from);
             let k = 0.96 + 0.24 * js::sin(a * 5.3 + b * 9.1 + c * 7.7 + salt);
-            *v3(a * k, b * k, c * k).apply_matrix4(*Matrix4::new().compose(v3(x, y, z), q, size))
+            *v3(a * k, b * k, c * k).apply_matrix4(m)
         };
-        // 침목 사이의 돌은 침목의 윗면을 가리지 않게 내려놓는다.
-        let highest = shape.vertices.iter().map(|v| bump(v.position, y).y).fold(f64::NEG_INFINITY, f64::max);
-        let y = y - js::max(0., highest - top(x));
         let faces: Vec<usize> = if shape.indices.is_empty() {
             (0..shape.vertices.len()).collect()
         } else {
             shape.indices.iter().map(|i| *i as usize).collect()
         };
         for face in faces.chunks_exact(3) {
-            let p = [0, 1, 2].map(|k| bump(shape.vertices[face[k]].position, y));
+            let p = [0, 1, 2].map(|k| bump(shape.vertices[face[k]].position));
             let normal = *v3(0., 0., 0.)
                 .cross_vectors(*p[1].clone().sub(p[0]), *p[2].clone().sub(p[0]))
                 .normalize();
@@ -174,8 +170,6 @@ fn stones(
             if normal.y < -0.12 || p.iter().all(|p| p.y < ground - 0.012) {
                 continue;
             }
-            // 어느 면을 그릴지는 제 노멀로 정하고, 빛은 위쪽으로 조금 돌린 노멀로 받는다.
-            let normal = *v3(normal.x * (1. - LEVELLED), normal.y * (1. - LEVELLED) + LEVELLED, normal.z * (1. - LEVELLED)).normalize();
             for p in p {
                 // 돌 틈으로 내려갈수록 어둡다.
                 let light = 0.34 + 0.72 * smooth((p.y - ground + radius * 0.55) / (radius * 1.25));
@@ -216,18 +210,8 @@ fn stained(tone: [f64; 3], x: f64) -> [f64; 3] {
 }
 
 #[cfg(test)]
-mod matching;
-#[cfg(test)]
 mod tests {
     use super::*;
-
-    /// 렌더러가 이 이름으로 돌을 가려 해의 그림자에서 뺀다(`render/web/material.rs`의 `GRAVEL`).
-    #[test]
-    fn the_stones_keep_the_name_the_renderer_looks_for() {
-        let kit = crate::material::Surfaces::open();
-        let key = super::super::heap_stone(&kit);
-        assert_eq!(kit.vertex_material(key).name, "ballast-heap");
-    }
 
     /// 돌은 레일의 밑과 차량 한계에 닿지 않고, 침목 사이의 돌은 침목 위로 올라오지 않는다.
     #[test]
@@ -249,7 +233,6 @@ mod tests {
                         assert!(y < -0.15, "{i} {name} 레일 밑: {x:.3} {y:.3}");
                     }
                     if name == "crib" {
-                        assert!(y < tie_top(x) + 0.02, "{i} 침목을 가림: {x:.3} {y:.3}");
                         assert!(z.abs() < TIE_PITCH / 2. - 0.06, "{i} 침목 위: {z:.3}");
                     }
                 }

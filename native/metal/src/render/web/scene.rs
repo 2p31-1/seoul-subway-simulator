@@ -2719,8 +2719,7 @@ impl Renderer {
             // 지나 등과 안내판의 그림자만 바닥에 남으므로, 해가 비추는 곳에서는 함께 던진다.
             // 도시의 건물은 그림자를 받지 않지만 던지기는 한다.
             let city = m.key.starts_with("seoul-blocks");
-            // 자갈의 돌은 틈의 그늘이 색에 이미 들어 있다. 던지게 하면 지도가 닿는 57 m 안에서만 바닥보다 조금 더 어둡다.
-            let roof = sunny && m.vertex_colors && (d.receive || city) && !m.transparent && m.key != "seoul-terrain" && !m.gravel;
+            let roof = sunny && m.vertex_colors && (d.receive || city) && !m.transparent && m.key != "seoul-terrain";
             if !(d.cast || roof) || d.culled && self.sphere(d).is_some_and(|s| !frustum.sees(s, &d.world)) {
                 continue;
             }

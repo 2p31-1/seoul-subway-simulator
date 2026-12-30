@@ -41,25 +41,11 @@ pub(super) const DARK_GREY: u32 = 0x9d9a95;
 pub(super) const WHITISH: u32 = 0xc0bfba;
 /// 넓은 자갈 바닥을 부르는 쪽이 주는 흔한 색과, 돌 모형이 덮인 본선에 견준 밝기.
 pub(super) const FLOOR_ASKED: u32 = 0xb9b2a4;
-pub(super) const FLOOR: f64 = 0.89;
+pub(super) const FLOOR: f64 = 0.85;
 /// 본선 노반의 색. 자갈 사진에 곱한다.
 pub const BED_TONE: u32 = 0xa99f92;
-/// 자갈 사진의 평균색(선형 0.421, 0.404, 0.344)에서 색조만 옮긴 값. 붉은 돌이 섞인 만큼 붉어진 모형을 바닥의 색조로
-/// 되돌린다. 바닥이 돌과 같은 밝기로 보이는 몫은 `look.rs`의 `stone_light`에 있고, `heap/matching.rs`가 둘을 견준다.
-pub(super) const PICTURE: [f64; 3] = [0.413, 0.402, 0.357];
-/// 돌의 면이 위쪽으로 돌려 놓은 노멀의 몫. 해를 등진 면이 바닥과 달리 검게 꺼지지 않게 한다. 빛의 셈으로 맞춘 값이다.
-pub(super) const LEVELLED: f64 = 0.3;
-/// 침목 사이의 돌 끝이 옆 침목의 윗면보다 높은 만큼(가까운 꼴, 먼 꼴). 0보다 크면 멀리서 비스듬히 볼 때 돌이 침목을
-/// 가려, 돌이 없는 바닥과 침목이 보이는 몫이 달라진다. 침목의 윗면은 세마(52853)와 의왕(52898)에서 돌에 가리지 않는다.
-pub(super) const OVER_TIES: [f64; 2] = [0., -0.006];
-/// 침목 윗면의 높이. `concrete_mould`의 모서리다.
-pub(super) fn tie_top(x: f64) -> f64 {
-    const TOP: [[f64; 2]; 5] = [[0., -0.1934], [0.296, -0.1934], [0.538, -0.161], [0.993, -0.161], [1.228, -0.179]];
-    let x = x.abs();
-    let i = TOP.iter().position(|p| p[0] >= x).unwrap_or(TOP.len() - 1).max(1);
-    let ([a, y], [b, h]) = (TOP[i - 1], TOP[i]);
-    y + (h - y) * js::min(1., (x - a) / (b - a))
-}
+/// 자갈 사진의 평균색. 돌의 모형이 멀리서 바닥과 같은 색이 되게 한다.
+pub(super) const PICTURE: [f64; 3] = [0.424, 0.402, 0.347];
 
 /// 침목 사이의 무더기를 한 묶음으로 놓는 칸의 수. 묶음마다 거리를 재어 가까운 꼴과 먼 꼴을 바꾼다.
 pub(super) const BUNCH: i64 = 10;
