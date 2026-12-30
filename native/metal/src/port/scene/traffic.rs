@@ -21,6 +21,9 @@ use crate::seoul::trunk::{beside_view, refuge};
 use crate::train::fleet::get_train_spec;
 
 mod following;
+mod continuation;
+#[cfg(test)]
+mod continuity;
 #[cfg(test)]
 mod live_tests;
 pub use following::FreeDay;
@@ -147,7 +150,7 @@ pub fn free_timetable(plan: &Journey, c: &Course, net: &Network, read: impl Fn(&
     Some([0., 1.].map(|day| {
         let runs = read(&runs_file(&line.code, day)).and_then(|file| read_runs(&file, &line.code).ok());
         runs.map_or_else(FreeDay::default, |runs| {
-            let table = FreeDay::new(c, &runs, index);
+            let table = FreeDay::on_day(c, &runs, index, day);
             // 거리로 옮긴 정차표에는 시발 계통과 대피 정보가 없다. 원표를 읽은 자리에서
             // 공통 구간 필터를 거친 맞은편 열차 순서로만 배정을 남긴다.
             if down_islands(c) {
@@ -208,6 +211,8 @@ pub struct Traffic {
     /// The road at Gwangun, indexed as in signal_trains.
     second: Vec<bool>,
     opposing_numbers: Vec<String>,
+    /// Scene-only paths beyond a signal timetable's shared track.
+    branches: continuation::Branches,
     observed: Vec<Observed>,
 }
 impl Traffic {
@@ -249,6 +254,9 @@ impl Traffic {
             timetable,
             second: service.and_then(|s| s.booking.as_ref()).map_or_else(Vec::new, |b| second_road(c, &b.runs, scheduled)),
             opposing_numbers: scheduled.iter().filter(|t| t.reverse).map(|t| t.number.clone()).collect(),
+            branches: service.and_then(|s| s.booking.as_ref()).map_or_else(Default::default, |b| {
+                continuation::Branches::new(c, &b.runs, scheduled, b.day)
+            }),
             observed: Vec::new(),
         }
     }
@@ -424,6 +432,7 @@ impl Traffic {
         self.trajectory = near.map(|t| t.id);
         let mut run = near.map(|t| (t.at, t.v, t.dwell, STAY - t.dwell));
         let (mut inner, mut swapped, mut kind) = (false, false, None);
+        let mut branch = None;
         let mut down: &[DownStop] = &[];
         let guil = guil_limits(c);
         if let Some(service) = service {
@@ -439,8 +448,7 @@ impl Traffic {
                 }
             }
             for (i, calls) in service.opposing.iter().enumerate() {
-                let Some(mut other) = booked_counterpart(&c.line.code, calls, service.start + elapsed, true) else { continue };
-                other.at = c.on_the_way(other.at, true);
+                let Some((other, route)) = self.branches.opposing(c, i, calls, service.start + elapsed) else { continue };
                 let its = self.against.get(i).copied().flatten();
                 if its.is_some_and(|rapid| beside_the_limited(c, other.at, rapid, true).is_none()) {
                     continue;
@@ -456,6 +464,7 @@ impl Traffic {
                     swapped = self.swapped.get(i).copied().unwrap_or(false);
                     down = self.down.get(i).map_or(&[], Vec::as_slice);
                     kind = its;
+                    branch = route;
                 }
             }
         } else if let Some((timetable, clock)) = self.timetable.as_ref().zip(clock) {
@@ -469,14 +478,14 @@ impl Traffic {
                 if train.onward && train.calls.last().is_some_and(|a| time >= a.dep) {
                     continue;
                 }
-                let Some(mut other) = booked_counterpart(&c.line.code, &train.calls, time, true) else { continue };
-                other.at = c.on_the_way(other.at, true);
+                let Some((other, route)) = table.branches.opposing(c, i, &train.calls, time) else { continue };
                 if !c.closed_circuit() || (0. ..c.length).contains(&other.at) {
                     self.observed.push(Observed::new(i * 2 + day.day, true, other));
                 }
                 if run.is_none_or(|r| (other.at - d).abs() < (r.0 - d).abs()) {
                     run = Some((other.at, other.v, other.dwell, other.since));
                     nearest = Some(i);
+                    branch = route;
                 }
             }
             let near = table.following(c, day.day, d, time, &mut self.observed);
@@ -506,6 +515,7 @@ impl Traffic {
             down.iter().find(|s| s.station == i)
         };
         let ortho = |p: f64| match road(p) {
+            _ if let Some(path) = &branch => path.position(p),
             Some(Some([x, y])) => {
                 let f = c.place(p, x * c.layout_sign(p), y);
                 [f.x, f.y, f.z]
@@ -522,6 +532,10 @@ impl Traffic {
             let apart = |s: &Platform| s.layout.as_deref() == Some("stacked") || (s.d - center).abs().min((s.meets - center).abs()) > s.half + 3.;
             let separate = c.tunnel(center) && is_tube(c, center) && apart(station);
             if separate || road(center) == Some(None) || center >= d + SIGHT[1] + c.half_train || center <= d - SIGHT[0] {
+                continue;
+            }
+            if let Some(path) = &branch {
+                self.other.cars.push(path.car(at, car));
                 continue;
             }
             let (p, a, b) = (ortho(center), ortho(center - 6.), ortho(center + 6.));
@@ -764,7 +778,7 @@ mod tests {
     use crate::seoul::network::{Database, departure};
     use crate::seoul::service::departures;
 
-    /// 문산을 떠나는 서울역행 급행의 실제 시간표로, 같은 선로인 동안만 상행에서 보이는지 확인한다.
+    /// 문산에서 온 서울역 급행의 신호 구간은 능곡에서 끝나도 차체는 실제 서울역 방면 선로를 따른다.
     #[test]
     fn booked_gyeongui_express_leaves_the_shared_road_at_neunggok() {
         use crate::seoul::service::{Booking, book};
@@ -835,7 +849,38 @@ mod tests {
             let passing = shown(end, pass - 0.25);
             assert!(passing.updated && passing.motion.speed > 0. && !passing.motion.standing && passing.open() == 0.);
             assert!(at(pass).is_none() && at(pass + 1.).is_none());
-            assert!(shown(end, pass).cars.is_empty());
+            let on_guest = shown(end, pass);
+            assert!(on_guest.updated && on_guest.motion.speed > 0. && !on_guest.motion.standing && on_guest.open() == 0.);
+            assert_eq!(on_guest.cars.len(), c.line.train.count as usize);
+            let guest = &db.trunk("KcS")[0];
+            let at_branch = guest.stations[end].d;
+            let speed = (guest.stations[end + 1].berth - at_branch) / (original.calls[end + 1].arr - pass);
+            let st = c.nearest(calls[end].station);
+            let mut split = false;
+            // As the front switches to the inner pair, check the rear on
+            // the old road too. Neither end may take the outer main.
+            for distance in [0., 260., 300., 320., 350.] {
+                let d = st.meets - distance;
+                let elapsed = pass + distance / speed - s.start;
+                let mut traffic = Traffic::new(&c, d, elapsed, None);
+                traffic.update(&c, Some(s), d, elapsed, None, None);
+                let shown = traffic.other;
+                assert_eq!(shown.cars.len(), c.line.train.count as usize, "{} {distance}", r.number);
+                let mut far = false;
+                let mut shared = false;
+                for pos in &shown.cars {
+                    let d = guest.car(at_branch + distance, pos.car as f64);
+                    let p = guest.frame(d);
+                    let [x, y, z] = pos.position;
+                    assert!((x - p.x).hypot(y - p.y).hypot(z - p.z) < 0.05, "{} {distance} car {}", r.number, pos.car);
+                    let main = opposite(&c, None, st.meets - (d - at_branch), false, false);
+                    let offset = (x - main[0]).hypot(z - main[2]);
+                    shared |= offset < 0.10;
+                    far |= offset > 0.50;
+                }
+                split |= shared && far;
+            }
+            assert!(split, "{} did not span the turnout", r.number);
         }
     }
 

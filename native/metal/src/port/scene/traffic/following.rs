@@ -6,6 +6,7 @@ use std::collections::HashSet;
 #[derive(Default)]
 pub struct FreeDay {
     pub(super) against: Vec<SignalTrain>,
+    pub(super) branches: continuation::Branches,
     same: Vec<SignalTrain>,
     second: Vec<bool>,
 }
@@ -39,10 +40,17 @@ impl Observed {
 }
 
 impl FreeDay {
+    #[cfg(test)]
     pub(super) fn new(c: &Course, runs: &Runs, index: usize) -> Self {
+        Self::on_day(c, runs, index, 0.)
+    }
+
+    pub(super) fn on_day(c: &Course, runs: &Runs, index: usize, day: f64) -> Self {
         let trains = |reverse| free_trains(runs, &c.line, c.dir, index, &c.track, reverse);
         let same = trains(false);
-        Self { against: trains(true), second: second_road(c, runs, &same), same }
+        let against = trains(true);
+        let branches = continuation::Branches::new(c, runs, &against, day);
+        Self { branches, against, second: second_road(c, runs, &same), same }
     }
 
     pub(super) fn following(&self, c: &Course, day: usize, d: f64, time: f64, observed: &mut Vec<Observed>) -> Vec<signals::Shown> {
