@@ -293,13 +293,41 @@ fn seoul_surface_terminal_and_subway_departure_are_distinct() {
             let below = c.frame(terminal.at);
             let above = rail.position(terminal.at);
             assert!(above[1] > below.y);
+            let (before, approach) = roads.sample(&c, i, &rows[i].calls, arrival - DT, reverse).unwrap();
+            let approach = approach.unwrap();
+            let pass = run.calls[run.calls.len() - 2].clone();
+            let previous = &surface.stations[surface.travel_index(pass.station as usize)];
+            let surface_speed = (bay.berth - previous.d) / (arrival - pass.dep);
+            let bound = surface_speed * DT + 0.5 * MAX_ACCEL * DT * DT + EPS;
+            let actual = [Call::new(bay.d, arrival, 0.)];
+            let observer = bay.berth - (2. * surface.half_train + 32.);
+            let mut max_move = 0_f64;
+            let mut max_hold = 0_f64;
             for car in 0..surface.line.train.count as usize {
                 let direct = surface.coach(surface.car(bay.berth, car as f64));
                 let at = rail.car(terminal.at, car);
                 let error = separation(at.position, [direct.x, direct.y, direct.z]);
                 assert!(error <= EPS, "{key} {dir} K1904 car={car} error={error}");
+                let prior = approach.car(before.at, car);
+                let move_by = separation(prior.position, at.position);
+                assert!(move_by <= bound, "{key} {dir} approach car={car} move={move_by} bound={bound}");
+                max_move = max_move.max(move_by);
+                // The underground player cannot see this surface road.
+                // Test the terminal model itself on the limited's actual
+                // course, separately from the underground Traffic sample.
+                for tick in [1., 2.] {
+                    let now = arrival + tick * DT;
+                    let held = continuation::at_berth(&surface, &actual, now, false, observer, true).unwrap();
+                    assert_eq!((held.at, held.v), (bay.berth, 0.));
+                    assert!(continuation::at_berth(&surface, &actual, now, false, observer, false).is_none());
+                    let stationary = surface.coach(surface.car(held.at, car as f64));
+                    let delta = separation(at.position, [stationary.x, stationary.y, stationary.z]);
+                    assert!(delta <= EPS, "{key} {dir} terminal car={car} delta={delta}");
+                    max_hold = max_hold.max(delta);
+                }
                 surface_cars += 1;
             }
+            eprintln!("VANISH_SURFACE line={key} dir={dir} run=K1904 kind=rail_pose_hold time={arrival} approach={max_move:.4} bound={bound:.4} hold={max_hold:.4} berth={above:.3?} cars={}", surface.line.train.count);
             let before = local.pairs;
             for side in [1., -1.] {
                 let d = stop.d - side * (2. * c.half_train + 32.);
@@ -313,6 +341,11 @@ fn seoul_surface_terminal_and_subway_departure_are_distinct() {
                     assert_eq!(traffic.scene_runs().filter(|(id, _, _, _, _)| *id == Some("K1904")).count(), 0);
                     let body = Body::sample(&traffic, d, reverse, "S28").expect("subway departure remains in view");
                     assert_eq!(body.id, "S28");
+                    if (-1..=1).contains(&tick) {
+                        let head = body.cars.first().unwrap();
+                        let tail = body.cars.last().unwrap();
+                        eprintln!("VANISH_SUBWAY line={key} dir={dir} side={side} run=S28 time={now:.1} speed={:.2} first={} xyz={:.3?} last={} xyz={:.3?}", body.speed, head.car, head.position, tail.car, tail.position);
+                    }
                     if let Some(previous) = &last {
                         compare(&mut local, &c, &eye, before, "133-subway", now - DT, previous, Some(&body), reverse, false);
                     }
@@ -325,6 +358,72 @@ fn seoul_surface_terminal_and_subway_departure_are_distinct() {
     }
     eprintln!("VANISH_PHYSICAL site=seoul surface_cars={surface_cars} pairs={} cars={} loss={} jump={}", local.pairs, local.cars, local.loss, local.jump);
     assert_eq!((surface_cars, local.pairs, local.loss, local.jump), (60, 48, 0, 0));
+}
+
+/// The upper end of the line and the two Gwangmyeong stopping centres
+/// are different markers. Probe each rear view independently. The camera
+/// looking diagonally across the islands is supplementary. Its eye, field
+/// of view, range, car IDs and displacement threshold do not change.
+#[test]
+fn gwangmyeong_rear_views_at_the_two_real_berths() {
+    let db = Database::read(&read("seoul.json").unwrap()).unwrap();
+    let net = seoul_network(&db);
+    let key = "K1G";
+    let runs = read_runs(&read(&runs_file(key, 0.)).unwrap(), key).unwrap();
+    let mut observed = BTreeSet::new();
+    for dir in [1., -1.] {
+        let origin = if dir > 0. { 0 } else { db.route(key).stops.len() - 1 };
+        let (plan, c) = departure_course(&db, key, origin, dir, None, None);
+        let stop = c.stations.iter().find(|s| s.stop.code == "P144-1").unwrap();
+        for reverse in [false, true] {
+            let rows = free_trains(&runs, &c.line, dir, origin, &c.track, reverse);
+            let arriving = reverse != (dir > 0.);
+            let target = if arriving { "K7005" } else { "K7004" };
+            let row = rows.iter().find(|t| t.number == target).unwrap();
+            let call = row.calls.iter().find(|q| q.station == stop.d).unwrap();
+            let time = call.arr.max(call.dep);
+            let berth = c.on_the_way(call.station, reverse);
+            let d = berth + 2. * c.half_train + 32.;
+            if !(0. ..=c.length).contains(&d) {
+                eprintln!("VANISH_REAR line={key} dir={dir} reverse={reverse} target={target} mark={:.3} berth={berth:.3} d={d:.3} length={:.3} outside=true", call.station, c.length);
+                continue;
+            }
+            let eye = Eye::on(&c, d, -1.);
+            let mut traffic = Traffic::new(&c, d, 0., free_timetable(&plan, &c, &net, read));
+            let mut frames = vec![];
+            for tick in -2..=2 {
+                let now = time + f64::from(tick) * DT;
+                traffic.update(&c, None, d, f64::from(tick + 2) * DT, Some(MONDAY + now), None);
+                frames.push(Body::sample(&traffic, d, reverse, target).filter(|s| s.id == target));
+            }
+            let Some(at) = &frames[2] else {
+                eprintln!("VANISH_REAR line={key} dir={dir} reverse={reverse} target={target} mark={:.3} berth={berth:.3} d={d:.3} missing=true", call.station);
+                continue;
+            };
+            let first = at.cars.first().unwrap().position;
+            let last = at.cars.last().unwrap().position;
+            let dx = (first[0] + last[0]) / 2. - eye.at[0];
+            let dz = (first[2] + last[2]) / 2. - eye.at[2];
+            let r = dx.hypot(dz);
+            assert!(r > 0.);
+            let slant = Eye { at: eye.at, along: [dx / r, dz / r] };
+            for (view, observer) in [("rear", &eye), ("rear_to_berth", &slant)] {
+                let mut counts = Counts::default();
+                for (i, pair) in frames.windows(2).enumerate() {
+                    if let Some(a) = &pair[0] {
+                        compare(&mut counts, &c, observer, 0, "P144-1", time + (i as f64 - 2.) * DT, a, pair[1].as_ref(), reverse, arriving);
+                    }
+                }
+                eprintln!("VANISH_REAR line={key} dir={dir} reverse={reverse} target={target} time={time} view={view} mark={:.3} berth={berth:.3} d={d:.3} first={first:.2?} last={last:.2?} pairs={} cars={} loss={} jump={} missing={}",
+                    call.station, counts.pairs, counts.cars, counts.loss, counts.jump, counts.pairs == 0);
+                if counts.pairs > 0 {
+                    observed.insert(target);
+                }
+                assert_eq!((counts.loss, counts.jump), (0, 0));
+            }
+        }
+    }
+    assert_eq!(observed, BTreeSet::from(["K7004", "K7005"]), "missing rear coverage");
 }
 
 /// The number changes at Seongsu. Keep the strict old-number sweep intact,
