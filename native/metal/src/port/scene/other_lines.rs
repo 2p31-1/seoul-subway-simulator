@@ -540,6 +540,49 @@ fn parted(c: &Course, o: &Course) -> Option<[[f64; 2]; 2]> {
     let from = foot(at);
     Some(if branch(c) { [[at, at + 500.], [from, from + 800.]] } else { [[from, foot(at + 300.)], [at, at + 300.]] })
 }
+/// 서동탄 가지가 줄기를 떠난 뒤 그 옆에 남는 경부 본선 하나: 레일을 지나는 점들과, 열차가 그 위를 달릴 수 있는 두 끝.
+pub type Beside = (Vec<[f64; 3]>, [f64; 2]);
+/// 그 하행과 상행. 레일(`beside`)과 같은 줄기의 자리에서 적으므로 열차가 그려진 레일 위에 있고, 두 끝은 이 열차의 거리다.
+/// 앞 끝은 갈림보다 조금 앞이고, 뒤 끝은 그린 레일이 끝나기 전이다.
+pub fn mains_past_byeongjeom(c: &Course) -> Option<[Beside; 2]> {
+    /// 갈림 앞에서 함께 적는 거리, 레일의 끝에서 물러나는 거리, 그 너머로 더 적는 거리.
+    const BEFORE: f64 = 30.;
+    const SHORT: f64 = 10.;
+    const MORE: f64 = 40.;
+    const EACH: f64 = 2.;
+    /// 레일은 갈림을 지나 몇 m 안에서 시작한다.
+    const FIRST: f64 = 10.;
+    let map = home(c);
+    let left = leaves_gyeongbu(map)?;
+    let o = map.track.others.as_ref()?.courses().iter().find(|o| o.line.code == "K1S")?;
+    let (at, fork) = (at_byeongjeom(o)?, at_byeongjeom(o)? + left - at_byeongjeom(map)?);
+    let road = |k: usize| -> Option<Beside> {
+        let place = |u: f64| passing_mains(o, u).map(|m| o.place(u, m[k] * o.layout_sign(u), 0.));
+        let drawn = |d: f64, x: f64| {
+            of(map).iter().any(|road| {
+                let [a, z] = road.ends();
+                !road.2 && (a..=z).contains(&d) && js::abs(road.at(d, 1) - x) < 0.1
+            })
+        };
+        let (mut end, mut last) = (left, fork);
+        for u in js::upto(fork + FIRST, at + PARTED + 800., EACH) {
+            let Some(p) = place(u) else { break };
+            let d = settle(map, end, p.x, p.z);
+            let q = map.frame(d);
+            if !drawn(d, q.flat((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * map.layout_sign(d)) {
+                break;
+            }
+            (end, last) = (d, u);
+        }
+        if end - left < 100. {
+            return None;
+        }
+        let points = js::upto(fork - BEFORE - MORE, last + MORE, EACH).map(|u| place(u).map(|p| [p.x, p.y, p.z])).collect::<Option<Vec<_>>>()?;
+        let ends = [left - BEFORE, end - SHORT];
+        Some((points, c.track.lane.as_ref().map_or(ends, |lane| [lane.reference(ends[1]), lane.reference(ends[0])])))
+    };
+    Some([road(0)?, road(1)?])
+}
 /// 비스듬히 갈라지는 옆 노선의 선로를 넘기는 자리들. 선로마다 조금씩 다르다.
 pub fn handovers(c: &Course) -> Vec<f64> {
     let rows = along(c).iter().filter(|row| parting(c, &c.line.code, &row.course.line.code));
