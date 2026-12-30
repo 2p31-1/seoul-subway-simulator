@@ -282,7 +282,14 @@ impl Planting<'_> {
                 let (x, z) = (x + k * cos(yaw), z - k * sin(yaw));
                 self.land.uncut(x, z) - self.land.ground(x, z) > 0.1
             });
-            if stream || b.on_street(x, z, 0.69) || self.envelope.floor(x, z, 4.3, 2., -yaw) != f64::NEG_INFINITY {
+            // `on_street`는 땅속의 길을 세지 않는다. 땅이 비어 하늘이 열린 지하차도에서는 둑이 차도 위에 떠 있었다(봉영로). 가운데가
+            // 비켜도 끝이 옹벽 안으로 나오지 않게 둘레를 본다.
+            let hangs = || {
+                [-2.08, -1.04, 0., 1.04, 2.08].into_iter().any(|k| {
+                    [-0.44, 0.44].into_iter().any(|q| self.land.sunken(x + k * cos(yaw) + q * sin(yaw), z - k * sin(yaw) + q * cos(yaw)))
+                })
+            };
+            if stream || b.on_street(x, z, 0.69) || hangs() || self.envelope.floor(x, z, 4.3, 2., -yaw) != f64::NEG_INFINITY {
                 return;
             }
             let turn = *Quaternion::default().set_from_euler(Euler::ordered(0., yaw, slope, Order::YXZ));

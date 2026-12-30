@@ -3161,6 +3161,73 @@ fn the_floor_of_oido_goes_down_with_its_four_roads() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 춘천의 3번 선로는 본선을 넘기는 자리(162.1 m)의 앞뒤에서 끊기지 않고, 지도의 선로 위에 한 벌만 있으며, 이어지는 데에 턱이 없다. 전에는
+/// 옆 선로의 표가 173 m까지 이어져 배경의 칸을 숨기는데 토막은 162.1 m에서 끝나, 11 m가 비었다(그림, 셈).
+#[test]
+fn road_three_of_chuncheon_runs_on_into_the_map() {
+    use seoul_port::material::WEB_LOOK;
+    use seoul_port::scene::way::track_section;
+    use seoul_port::seoul::map::terminal_yards::end_past;
+    const SECTION: f64 = 60.;
+    /// 지도의 3번 선로(OSM)의 마디.
+    const ROAD: [[f64; 2]; 4] = [[65358., -35476.2], [65365.5, -35491.8], [65372.9, -35507.4], [65380.4, -35523.]];
+    /// 지도의 선로에서 옆으로, 본선의 레일에서 위로 벗어나도 되는 거리.
+    const STEP: f64 = 0.3;
+    /// 이 안의 다른 선로는 같은 선로의 한 벌 더다.
+    const APART: f64 = 1.6;
+    if WEB_LOOK {
+        return;
+    }
+    let kit = Surfaces::open();
+    let mut failed = vec![];
+    for key in ["Kf", "KfG"] {
+        for dir in [1., -1.] {
+            let (c, land) = land(key, dir);
+            let st = c.stations.iter().find(|s| s.stop.code == "P140").unwrap();
+            let [face, out] = end_past(&c, st).unwrap();
+            let long = (face - st.d) * out;
+            let half = (c.line.train.gauge + 0.067) / 2.;
+            let p = c.frame(face);
+            let spot = |x: f64, z: f64| {
+                let (d, q) = cross_section(&c, x, z, face);
+                [(d - st.d) * out, q]
+            };
+            // 두 마디 사이에서 정차점에서 `run`만큼 간 자리의 값.
+            let between = |a: [f64; 2], b: [f64; 2], run: f64| {
+                let t = (run - a[0]) / (b[0] - a[0]);
+                (0. ..=1.).contains(&t).then_some((a[1] + (b[1] - a[1]) * t, t))
+            };
+            let nodes = ROAD.map(|[x, z]| spot(x, z));
+            let (i, j) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
+            let cells = (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b)));
+            let rows = cells.flat_map(|cell| land.background_tracks(cell)).filter(|s| (s.x - p.x).hypot(s.z - p.z) < 100.);
+            let rows: Vec<_> = rows.map(|s| (spot(s.x, s.z), spot(s.u, s.v), [s.y, s.h])).collect();
+            for run in (0..36).map(|k| 150.5 + f64::from(k)) {
+                let d = st.d + out * run;
+                let on_map = nodes.windows(2).find_map(|w| between(w[0], w[1], run)).unwrap().0;
+                let a = (d / SECTION).floor() * SECTION;
+                let heads = Built::of(&track_section(&c, &kit, a, a + SECTION).model, |m| m == Mat::CHROME).at(&c, d);
+                let on = |x: f64| heads.iter().any(|[a, b]| a[0] - 0.05 < x && b[0] + 0.05 > x);
+                let offs = (-32..=32).map(|k| f64::from(k) * 0.05).filter(|e| on(on_map + e - half) && on(on_map + e + half));
+                // 토막에 그린 선로와 배경 선로마다 지도에서 벗어난 거리.
+                let mut found: Vec<f64> = offs.min_by(|a, b| a.abs().total_cmp(&b.abs())).into_iter().collect();
+                for (a, b, [y, h]) in &rows {
+                    let Some((q, t)) = between(*a, *b, run).filter(|(q, _)| (q - on_map).abs() < APART) else { continue };
+                    found.push(q - on_map);
+                    let rise = y + (h - y) * t + RAIL_TOP - p.y;
+                    if run < long + 3. && rise.abs() > STEP {
+                        failed.push(format!("{key} {dir:+} {run:.1} m: 배경 선로가 본선보다 {rise:+.2} m 높다"));
+                    }
+                }
+                if found.len() != 1 || found[0].abs() > STEP {
+                    failed.push(format!("{key} {dir:+} {run:.1} m: 지도에서 벗어난 거리가 {found:.2?}"));
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
 /// 신창 너머의 두 대피선은 승강장에서 본선에 붙는 자리까지 레일이 끊기지 않고, 본선을 지도에 넘기기 전에 다 붙는다. 넘긴 뒤까지
 /// 이어지면 거기서 끊긴다. 본선과 레일이 엇갈리는 목은 궤간의 시험(gauge.rs)이 잰다.
 #[test]

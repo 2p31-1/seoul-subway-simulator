@@ -168,10 +168,11 @@ fn roads(c: &Course, code: &str) -> &'static [Road] {
         "K110" if c.line.code == "Kc" => &[(false, &[[-315., 0.], [-262., 3.2], [-150., 3.5], [165., 3.5], [210., 3.3], [258., 0.]])],
         // Chuncheon: the roads of platforms 5 and 3 (OSM 478408638, 942194598 and 203125338). The
         // first really comes from the up main and crosses the down road at a slip; that crossing is left out.
-        // 3번 선로는 배경의 칸이 본선의 여유에 걸려 숨는 데(OSM의 마디, 173 m)까지 잇는다.
+        // 3번 선로는 본선을 지도에 넘기는 자리(162.1 m)까지이고, 배경의 칸을 거기서 잘라 잇는다(`terminal_yards::cut`). 끝의 값은
+        // 지도에서 잰 하행과의 사이다. 더 길게 적으면 토막은 그 자리에서 끝나는데 배경의 칸은 숨어 레일이 빈다.
         "P140" if c.line.shared => &[
             (false, &[[-272., 0.], [-150., CHUNCHEON_ROADS[0]], [160., CHUNCHEON_ROADS[0]]]),
-            (false, &[[-314., 4.2], [-270., CHUNCHEON_ROADS[1]], [100., CHUNCHEON_ROADS[1]], [160., 5.2], [172.9, 5.48]]),
+            (false, &[[-314., 4.2], [-270., CHUNCHEON_ROADS[1]], [100., CHUNCHEON_ROADS[1]], [162.1, 5.44]]),
         ],
         "K118" if c.line.shared => &[],
         "K118" => &[(false, &[[-640., -4.6], [110., -4.6], [175., -9.2]])],
@@ -385,6 +386,17 @@ impl Neighbour {
 pub fn beside_road(c: &Course, st: &Platform, n: usize, d: f64) -> Option<(f64, f64)> {
     let road = roads(c, &st.stop.code).get(n)?;
     Some((Neighbour { a: d, z: d, kind: Kind::Table(st.d, *road) }.axis(c, d), road.1[road.1.len() - 1][0]))
+}
+/// 표의 선로 가운데 `d`에서 끝나는 것마다 그 끝의 자리.
+pub fn ends_at(c: &Course, d: f64) -> Vec<[f64; 2]> {
+    let st = c.nearest(d);
+    let ended = roads(c, &st.stop.code).iter().filter(|road| js::abs(st.d + road.1[road.1.len() - 1][0] * c.dir - d) < 0.05);
+    let place = |road: &Road| {
+        let x = Neighbour { a: d, z: d, kind: Kind::Table(st.d, *road) }.axis(c, d);
+        let p = c.place(d, x * c.layout_sign(d), 0.);
+        [p.x, p.z]
+    };
+    ended.map(place).collect()
 }
 /// Centre lines of the neighbouring tracks between `a` and `z`.
 pub fn neighbour_roads(c: &Course, a: f64, z: f64) -> Vec<Neighbour> {

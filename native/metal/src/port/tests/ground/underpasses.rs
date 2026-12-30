@@ -624,6 +624,47 @@ fn sidings_and_their_bridges_stay_above_the_bores() {
     assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
 
+/// 밭의 둑은 하늘이 열린 지하차도 위에 놓이지 않는다. 땅속의 길은 `on_street`가 세지 않아, 병점 북쪽의 봉영로에서 둑의 토막들이 차도의
+/// 5 m쯤 위에 한 줄로 떠 있었다(그림). 둘레의 밭에는 둑이 그대로 있다.
+#[test]
+fn no_field_bank_hangs_over_an_open_underpass() {
+    use seoul_port::scene::fields::embankments;
+    use seoul_port::scene::geometry::random;
+    use seoul_port::scene::season::turf;
+    use seoul_port::scene::seoul_land_planting::Planting;
+    use seoul_port::scene::seoul_landmarks::pavement;
+    /// 봉영로의 두 굴이 지나는 칸.
+    const CELL: Cell = (18, 156);
+    for key in lines(&["K1S"]).iter().filter(|k| *k == "K1S") {
+        let (course, land) = land(key, 1.);
+        let kit = Surfaces::open();
+        load_seoul_trees(&kit);
+        let tiles = (CELL.0 - 1..=CELL.0 + 1).flat_map(|i| (CELL.1 - 1..=CELL.1 + 1).map(move |j| (i, j)));
+        let streets = Streets { roads: land.roads.clone(), tiles: Arc::new(tiles.collect()) };
+        let mut b = Batch::new(&course, &kit, "");
+        b.streets = Some(streets.check());
+        // 둑을 놓을 자리 가운데 땅이 빈 데가 있어야 이 시험에 뜻이 있다.
+        let mut over = 0;
+        embankments(&land.cover.cover, CELL, |x, z| pavement(&*land, x, z), |x, _, z, _, _, _| over += usize::from(land.sunken(x, z)));
+        assert!(over > 0, "봉영로 위의 밭둑 자리를 찾지 못함");
+        let planting = Planting {
+            course: &course,
+            land: &*land,
+            cover: &land.cover.cover,
+            envelope: &land.envelope,
+            water: &land.data.water,
+            woodland: &land.data.woodland,
+            hamlet: &[],
+        };
+        planting.bunds(&b, CELL, &random(1.));
+        let earth = turf(&b, Mat::RUBBER);
+        let banks = Built::of(&b.finish(), |m| m == earth).0;
+        assert!(banks.len() > 24 * 10, "둑의 삼각형이 {}개뿐이다", banks.len());
+        let hung: Vec<_> = banks.iter().flatten().filter(|[x, _, z]| land.sunken(f64::from(*x), f64::from(*z))).collect();
+        assert!(hung.is_empty(), "{} {:?}", hung.len(), &hung[..hung.len().min(20)]);
+    }
+}
+
 /// 흥선지하차도의 서쪽 어귀 위를 지나는 골목은 천장과 어귀의 앞으로 내려오지 않는다. 골목을 받친 흙의 상자가 얇은 지붕을 뚫고 0.6 m쯤
 /// 내려와, 어귀의 빗금을 가리고 굴 안에 어두운 판으로 걸렸다(그림에서 잰 값).
 #[test]

@@ -7,6 +7,7 @@ use crate::js;
 use crate::lines::{Line, mix, smoothstep};
 use crate::material::WEB_LOOK;
 use crate::scene::sidetrack_support::RAIL_TOP;
+use crate::scene::stations::neighbour::ends_at;
 
 /// 노선 하나의 끝에 이어진 기지.
 struct Yard {
@@ -286,13 +287,14 @@ pub fn handover_at(c: &Course, d: f64) -> [[f64; 3]; 2] {
     })
 }
 /// 넘기는 자리에 걸친 지도의 조각을 거기서 자르고, 자른 끝을 본선의 끝에 붙인 것. 두 선로의 마디는 서로 엇갈려 있어 한 단면에 모두
-/// 있지는 않다. 자르지 않으면 조각이 본선과 겹치거나, 여유에 걸려 통째로 숨어 레일이 끊긴다. 마디에서 넘기는 조각은 그대로다.
+/// 있지는 않다. 자르지 않으면 조각이 본선과 겹치거나, 여유에 걸려 통째로 숨어 레일이 끊긴다. 마디에서 넘기는 조각은 그대로다. 같은
+/// 자리에서 끝나는 옆 선로(춘천의 3번)도 본선처럼 잇는다.
 pub fn cut(c: &Course, [x, z, u, v]: [f64; 4]) -> Option<[f64; 4]> {
     /// 마디가 이만큼 앞이면 자르지 않아도 이어진다.
     const NODE: f64 = 0.5;
     /// 한 선로로 볼 옆 거리.
     const SAME: f64 = 0.5;
-    /// 두 본선의 끝과 거기서 바깥으로 나가는 방향.
+    /// 두 본선과 옆 선로의 끝, 거기서 바깥으로 나가는 방향.
     struct Faces(Vec<[f64; 4]>);
     if WEB_LOOK {
         return None;
@@ -300,7 +302,8 @@ pub fn cut(c: &Course, [x, z, u, v]: [f64; 4]) -> Option<[f64; 4]> {
     let find = || {
         let faces = ends(c).flat_map(|[d, out]| {
             let f = c.frame(d);
-            handover_at(c, d).map(|[x, _, z]| [x, z, f.dx * out, f.dz * out])
+            let mains = handover_at(c, d).map(|[x, _, z]| [x, z]);
+            mains.into_iter().chain(ends_at(c, d)).map(move |[x, z]| [x, z, f.dx * out, f.dz * out])
         });
         Faces(faces.collect())
     };
