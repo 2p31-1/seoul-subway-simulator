@@ -1274,6 +1274,18 @@ mod tests {
         let sides = [&down as Side, &up, &near, &far, &mains[0], &mains[1]];
         let all = sides.into_iter().map(|side| (side, reach(c, o))).chain(yards.iter().map(|y| (y as Side, YARD_REACH)));
         let mut out: Vec<Road> = all.flat_map(|(side, far)| trace(c, o, &grid, [-LEAD, o.length + LEAD], far, side, &keep)).collect();
+        // 가지가 줄기를 떠난 뒤의 본선과 건넘선은 `beside`에서도 가려 묻는 것이 아니라 그대로 더한다.
+        if let Some((left, at)) = leaves_gyeongbu(c).filter(|_| o.line.code == "K1S").zip(at_byeongjeom(o)) {
+            for k in [0, 1] {
+                let main = |u: f64| passing_mains(o, u).map(|m| [m[k] * o.layout_sign(u), 0., 0.]);
+                out.extend(trace(c, o, &grid, [at, at + PARTED + 800.], reach(c, o), &main, &|p| p[0] > left));
+            }
+            for i in 0..crossovers(o, at).len() {
+                let cross = |u: f64| crossovers(o, u)[i].map(|x| [x * o.layout_sign(u), 0., 0.]);
+                let roads = trace(c, o, &grid, [at, at + PARTED], reach(c, o), &cross, &|p| p[0] > left);
+                out.extend(roads.into_iter().map(|road| Road(road.0, None, true)));
+            }
+        }
         out.iter_mut().for_each(|road| doubled(c, &mut road.0));
         out.retain(|road| road.0.len() > 1);
         if crossing(c, o) {
