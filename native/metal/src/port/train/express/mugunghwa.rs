@@ -1776,7 +1776,19 @@ fn step_guard(m: &CoachMesh, s: f64, z: f64) {
     let top = 3.082;
     let lining = indoor(0.38);
     let paint = rgb(0xbabec3);
-    m.box_(lining, paint, [x, (steel_top + top) * 0.5, z], [0.732, top - steel_top, 0.059]);
+    if z.abs() > DOOR {
+        // 객차 끝벽 쪽은 45.5 mm 뒤에 밝은 판을 한 번 더 그리면 멀리서 흰 점으로 비친다.
+        // 보이는 다섯 면은 box_와 같은 정점·순서로 두고 끝벽이 덮는 뒷면만 생략한다.
+        let ring = |p| [[x - 0.366, steel_top, p], [x + 0.366, steel_top, p], [x + 0.366, top, p], [x - 0.366, top, p]];
+        let [a, b, c, d] = ring(z - 0.0295);
+        let [e, f, g, h] = ring(z + 0.0295);
+        let front = if z > 0. { [a, d, c, b] } else { [e, f, g, h] };
+        for [p, q, r, t] in [front, [a, e, h, d], [b, c, g, f], [a, b, f, e], [d, h, g, c]] {
+            m.quad(lining, paint, p, q, r, t, None, None, None);
+        }
+    } else {
+        m.box_(lining, paint, [x, (steel_top + top) * 0.5, z], [0.732, top - steel_top, 0.059]);
+    }
     // 발판 하부틀 안에는 계단을 향한 내장만 있다. 밝은 뒷면까지 만들면 먼 곳에서
     // 바깥 철판과 깊이가 섞인다. 안에서 보이는 면과 문에서의 거리는 그대로 둔다.
     let face = flat_at(z - outer * 0.0295);
@@ -2388,6 +2400,45 @@ mod tests {
     }
 
     #[test]
+    fn end_lining_keeps_five_faces_and_clears_the_end_wall() {
+        for end in SIDES {
+            for side in SIDES {
+                let z = end * (DOOR + 0.47);
+                let panel = mesh();
+                step_guard(&panel, side, z);
+                let panel = Shapes::pack(panel, mesh(), mesh()).body;
+                let old = mesh();
+                old.box_(indoor(0.38), rgb(0xbabec3), [side * 1.13, 2.073, z], [0.732, 2.018, 0.059]);
+                let old = Shapes::pack(old, mesh(), mesh()).body;
+                // 3계단과 통로에서 보는 다섯 면의 정점·색·법선·삼각 분할을 모두 비교한다.
+                let visible =
+                    old.indices.iter().map(|&i| old.vertices[i as usize]).filter(|v| end * f64::from(v.normal[2]) < 32000.).collect::<Vec<_>>();
+                let kept = panel.indices.iter().map(|&i| panel.vertices[i as usize]).collect::<Vec<_>>();
+                assert_eq!(visible.len(), 30);
+                assert_eq!(kept.len(), 36);
+                assert_eq!(&kept[..30], visible.as_slice());
+                let mut front = 0;
+                for v in kept {
+                    let [x, y, p] = v.position.map(f64::from);
+                    let nz = end * f64::from(v.normal[2]);
+                    assert!(nz <= 0.);
+                    let depth = END - end * p;
+                    if nz < -32000. {
+                        assert!((depth - 0.1045).abs() < 1e-5);
+                        front += 1;
+                    }
+                    if y > 1.06 {
+                        // 끝벽 유효 범위. 좌우 30도, 위아래 5도 사선까지 강판이 내장을 가린다.
+                        assert!(side * x - 0.48 > depth * 0.578 && coach_half(y) - side * x > depth * 0.578);
+                        assert!(y - 1.04 > depth * 0.088 && 3.24 - y > depth * 0.088);
+                    }
+                }
+                assert_eq!(front, 12);
+            }
+        }
+    }
+
+    #[test]
     fn step_guards_keep_their_shape_and_light_at_both_ends() {
         let guards = |shapes: &Shapes| {
             let g = &shapes.body;
@@ -2409,8 +2460,8 @@ mod tests {
             let lights = Lights { saloon, ..RUNNING };
             let a = guards(&coach(true, lights));
             let b = guards(&coach(false, lights));
-            // 윗판은 여섯 면, 아랫판은 안쪽 한 면만 남긴다.
-            assert_eq!(a.len(), 8 * (36 + 6));
+            // 윗판 중 끝벽 쪽 네 곳은 다섯 면, 객실 쪽은 여섯 면이다. 아래는 계단을 향한 한 면이다.
+            assert_eq!(a.len(), 4 * (30 + 36) + 8 * 6);
             assert!(a == b && a.iter().all(|v| (v.finish[2] > 4) == saloon));
             for v in &a {
                 let [x, y, z] = v.position.map(f64::from);
