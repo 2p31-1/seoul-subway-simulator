@@ -314,10 +314,17 @@ fn flight(b: &Batch, st: &Platform, e: &Exit, lo: f64, hi: f64) -> Option<f64> {
     let way = &way;
     let level = |t: f64| base + rise * js::max(0., js::min(1., t / run));
     mouth(way, st, e, base);
-    hood(way, st, e, base);
+    // Keep the original sign if a bridge pier prevents the number totem at this foot.
+    if guui_glass(e) && way.free(-0.9, WIDE + 0.75, 0.25) {
+        guui_hood(way, base, level(GUUI_JOIN));
+    } else {
+        hood(way, st, e, base);
+    }
     // 건대입구 2번은 지붕만 같고, 밑은 폭을 다 쓰는 계단이다. 에스컬레이터가 없다(21306, 32576).
     let on_foot = (e.code, e.number) == ("212", "2");
-    steps(way, if on_foot { Roof::Open } else { e.roof }, rise, run, base);
+    let glass_rails = guro_glass_rails(e);
+    steps(way, if on_foot { Roof::Open } else { e.roof }, rise, run, base, glass_rails);
+    let kerb = if glass_rails { GURO_KERB } else { 0.95 };
     // Stringers, closed down to the pavement where nobody could walk below.
     let low = |t: f64, o: f64| if level(t) - way.ground(t, o) < 2.4 { js::min(way.ground(t, o), base) - 0.4 } else { level(t) - 0.75 };
     let n = js::ceil(run / 1.2);
@@ -325,7 +332,7 @@ fn flight(b: &Batch, st: &Platform, e: &Exit, lo: f64, hi: f64) -> Option<f64> {
         for i in js::range(0., n) {
             let (t0, t1) = (run * i / n, run * (i + 1.) / n);
             let deep = low((t0 + t1) / 2., o) - level((t0 + t1) / 2.);
-            way.strip(Mat::CEMENT, o, [t0, t1], [level(t0) + deep, level(t1) + deep], [level(t0) + 0.95, level(t1) + 0.95], CONCRETE);
+            way.strip(Mat::CEMENT, o, [t0, t1], [level(t0) + deep, level(t1) + deep], [level(t0) + kerb, level(t1) + kerb], CONCRETE);
         }
     }
     way.plate(Mat::CEMENT, [-WIDE, WIDE], [2.4, run], [level(2.4) - 0.75, floor - 0.75], CONCRETE);
@@ -375,7 +382,47 @@ fn mouth(way: &Way, st: &Platform, e: &Exit, base: f64) {
     way.slab(Mat::PAINT, [o - 0.213, o + 0.213], [t - 0.213, t + 0.213], [ground + 3.085, ground + 3.405], 0xe9b83c);
     sign(way, key, t - 0.22, o, ground + 2.35, 0.42, 2.1);
 }
-fn steps(way: &Way, roof: Roof, rise: f64, run: f64, base: f64) {
+// Guro Digital Complex 1 (28528): polished tubes on either edge, glass below.
+const GURO_KERB: f64 = 0.24;
+const GURO_RAILS: [f64; 3] = [0.55, 0.74, 0.93];
+const GURO_RETURN: f64 = -0.28;
+
+fn guro_glass_rails(e: &Exit) -> bool {
+    (e.code, e.number, e.roof) == ("232", "1", Roof::Open)
+}
+
+fn guro_level(t: f64, rise: f64, run: f64, base: f64) -> f64 {
+    base + rise * t.max(0.) / run
+}
+
+fn guro_rails(way: &Way, rise: f64, run: f64, base: f64) {
+    let sheet = mat("dangsan-skylight");
+    let [low, _, high] = GURO_RAILS;
+    // Match the stringer subdivisions on curves.
+    let n = js::ceil(run / 1.2);
+    for o in [-WIDE, WIDE] {
+        let level = |t| guro_level(t, rise, run, base);
+        let at = |t, h| way.at(t, o, level(t) + h);
+        let steel = |a, b, r| way.b.rod(Mat::STEEL, a, b, r, 0xc3cbcf, 0.);
+        let rails = |a, b| {
+            for (i, h) in GURO_RAILS.into_iter().enumerate() {
+                steel(at(a, h), at(b, h), if i == 2 { 0.031 } else { 0.02 });
+            }
+        };
+        rails(GURO_RETURN, 0.);
+        steel(at(GURO_RETURN, low), at(GURO_RETURN, high), 0.026);
+        steel(at(0., GURO_KERB), at(0., high), 0.023);
+        for i in js::range(0., n) {
+            let (a, b) = (run * i / n, run * (i + 1.) / n);
+            let edge = |h| [level(a) + h, level(b) + h];
+            way.strip(sheet, o, [a, b], edge(GURO_KERB), edge(low), 0x8daea6);
+            rails(a, b);
+            steel(at(b, GURO_KERB), at(b, high), 0.023);
+        }
+    }
+}
+
+fn steps(way: &Way, roof: Roof, rise: f64, run: f64, base: f64, glass_rails: bool) {
     let n = js::ceil(rise / 0.168);
     let (tread, riser) = (run / n, rise / n);
     // Lanes across the way from the wall to the street.
@@ -393,6 +440,8 @@ fn steps(way: &Way, roof: Roof, rise: f64, run: f64, base: f64) {
                 way.b.rod(Mat::RUBBER, way.at(-0.8, o, base + 0.9), way.at(0.3, o, base + 0.98), 0.045, 0x1f2224, 0.);
                 way.b.rod(Mat::RUBBER, way.at(0.3, o, base + 0.98), way.at(run, o, base + rise + 0.96), 0.045, 0x1f2224, 0.);
             }
+        } else if glass_rails {
+            guro_rails(way, rise, run, base);
         } else {
             for o in [from + 0.12, (from + to) / 2., to - 0.12] {
                 way.b.rod(Mat::STEEL, way.at(0.2, o, base + 0.9), way.at(run, o, base + rise + 0.9), 0.03, 0x4f9470, 0.);
@@ -462,6 +511,54 @@ fn cover(way: &Way, roof: Roof, level: &dyn Fn(f64) -> f64, run: f64, far: f64, 
 fn arc(way: &Way, t: f64, y: f64, k: f64) -> Vector3 {
     way.at(t, -js::cos(PI * k) * WIDE, y + js::sin(PI * k) * 0.95)
 }
+// Guui 1 (19334, 20697): the end of the glass box leans out over the pavement.
+// The rear edge meets the existing sloping roof and its first pair of posts.
+const GUUI_LIP: f64 = -1.26;
+const GUUI_TOE: f64 = -0.83;
+const GUUI_JOIN: f64 = 1.8;
+const GUUI_CURB: f64 = 0.54;
+const GUUI_INNER: f64 = WIDE - 0.12;
+
+fn guui_glass(e: &Exit) -> bool {
+    (e.code, e.number, e.roof) == ("213", "1", Roof::Glass)
+}
+
+fn guui_top(t: f64, base: f64, join: f64) -> f64 {
+    let front = base + 3.05;
+    front + (join + 2.85 - front) * (t - GUUI_LIP) / (GUUI_JOIN - GUUI_LIP)
+}
+
+fn guui_hood(way: &Way, base: f64, join: f64) {
+    let sheet = mat("dangsan-skylight");
+    let top = |t| guui_top(t, base, join);
+    let frame = |a, b, r| way.b.rod(Mat::STEEL, a, b, r, 0xc2caca, 0.);
+    let span = [GUUI_LIP, GUUI_JOIN];
+    let edge = WIDE + 0.15;
+    way.plate(sheet, [-edge, edge], span, span.map(top), 0x9cc4bf);
+    for s in [-1., 1.] {
+        let o = s * WIDE;
+        let p = |t, y| way.at(t, o, y);
+        let at_roof = |t| p(t, top(t) - 0.05);
+        let curb = if s < 0. { [-edge, -GUUI_INNER] } else { [GUUI_INNER, edge] };
+        way.slab(Mat::GRANITE, curb, [-1.08, 0.], [base - 0.02, base + GUUI_CURB], 0xaaa7a1);
+        // Break the side at the foot of the stairs, where the concrete stringer starts.
+        both(way.b, sheet, [p(GUUI_TOE, base + GUUI_CURB), p(0., base + GUUI_CURB), at_roof(0.), at_roof(GUUI_LIP)], 0x7fb0aa, 1.6);
+        way.strip(sheet, o, [0., GUUI_JOIN], [base + 0.95, join + 0.95], [top(0.) - 0.05, join + 2.8], 0x7fb0aa);
+        for dt in [0., 0.14] {
+            frame(p(GUUI_TOE + dt, base + GUUI_CURB), at_roof(GUUI_LIP + dt), 0.043);
+        }
+        frame(p(0., base + GUUI_CURB), at_roof(0.), 0.035);
+        frame(at_roof(GUUI_LIP), at_roof(GUUI_JOIN), 0.05);
+    }
+    for i in 0..4 {
+        let t = GUUI_LIP + (GUUI_JOIN - GUUI_LIP) * i as f64 / 4.;
+        let y = top(t) - 0.064;
+        frame(way.at(t, -edge, y), way.at(t, edge, y), if i == 0 { 0.06 } else { 0.034 });
+    }
+    let spine = |t| way.at(t, 0., top(t) - 0.09);
+    frame(spine(GUUI_LIP), spine(GUUI_JOIN), 0.031);
+}
+
 /// The hood over the mouth, with the name along its front.
 fn hood(way: &Way, st: &Platform, e: &Exit, base: f64) {
     if e.roof == Roof::Open {
@@ -720,6 +817,48 @@ mod tests {
             assert!(at_viaduct_stairs(e.foot[0], e.foot[1], 0.1) && viaduct_stairs(e.station, e.number));
         }
     }
+    #[test]
+    fn guui_one_leans_over_the_landing_and_meets_the_glazed_roof() {
+        let exits: Vec<_> = EXITS.iter().filter(|e| guui_glass(e)).map(|e| (e.station, e.number)).collect();
+        assert_eq!(exits, [("구의", "1")]);
+        // The outside handrail is at 1.72 m and has a 45 mm radius.
+        assert!(GUUI_INNER - 1.72 - 0.045 > 0.06);
+        assert!(GUUI_LIP < GUUI_TOE && GUUI_TOE >= -1.08 && GUUI_TOE + 0.14 < 0.);
+        for slope in [1. / 1.8, 1. / 1.6] {
+            let base = 22.;
+            let join = base + slope * GUUI_JOIN;
+            assert!((guui_top(GUUI_JOIN, base, join) - join - 2.85).abs() < 1e-8);
+            for i in 0..=32 {
+                let t = GUUI_LIP + (GUUI_JOIN - GUUI_LIP) * i as f64 / 32.;
+                let step = base + t.max(0.) * slope + 0.168;
+                assert!(guui_top(t, base, join) - 0.13 - step > 2.54);
+            }
+        }
+    }
+
+    #[test]
+    fn guro_one_has_two_clear_edges_and_three_tubes_above_the_curb() {
+        let exits: Vec<_> = EXITS.iter().filter(|e| guro_glass_rails(e)).map(|e| (e.station, e.number)).collect();
+        assert_eq!(exits, [("구로디지털단지", "1")]);
+        assert!(GURO_RETURN - 0.031 > -0.45 && GURO_RETURN < 0.);
+        assert!(GURO_KERB > 0.168 && GURO_RAILS[0] - GURO_KERB > 0.3);
+        assert!(GURO_RAILS.windows(2).all(|p| p[1] - p[0] > 0.18));
+        assert!(GURO_RAILS[2] >= 0.9 && GURO_RAILS[2] < 0.95);
+        assert!(2. * (WIDE - 0.031) > 3.8);
+        for (rise, run) in [(1.5, 2.4), (7.2, 12.5), (14.49, 26.082)] {
+            let at = |t| guro_level(t, rise, run, 3.);
+            assert_eq!(at(GURO_RETURN), at(0.));
+            assert!((at(run) - 3. - rise).abs() < 1e-8);
+            let steps = js::ceil(rise / 0.168);
+            for i in js::range(0., steps) {
+                let riser = rise / steps;
+                let nose = 3. + (i + 1.) * riser;
+                let curb = at(i * run / steps) + GURO_KERB;
+                assert!(curb - nose > 0.07);
+            }
+        }
+    }
+
     /// `flight` leaves an exit out where a carriageway covers its foot, and the
     /// entrance of the table is not drawn there either.
     #[test]
