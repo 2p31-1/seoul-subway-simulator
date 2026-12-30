@@ -134,10 +134,8 @@ fn scrub_sites(c: &Course, side: f64, outer: Axis) -> Vec<f64> {
 const MOWN: bool = true;
 /// The middle of every pair in the scrub: along the course and to the right of it.
 struct Pairs(Vec<[f64; 2]>);
-/// Whether a clump of grass of this `width` with its root at `x` would come through the pair.
-pub(crate) fn grass_in_cases(c: &Course, d: f64, x: f64, width: f64) -> bool {
-    /// The longest blade ends 0.822 of the width away from the root (`blades` in `verge.rs`).
-    const BLADES: f64 = 0.83;
+/// Whether a plant with its root at `x`, whose leaves end up to `reach` away from it, would come through the pair.
+pub(crate) fn grass_in_cases(c: &Course, d: f64, x: f64, reach: f64) -> bool {
     if WEB_LOOK || !MOWN || !SCRUB.iter().any(|row| c.line.code == row.0) {
         return false;
     }
@@ -149,7 +147,6 @@ pub(crate) fn grass_in_cases(c: &Course, d: f64, x: f64, width: f64) -> bool {
         };
         Pairs([-1., 1.].into_iter().flat_map(beside).collect())
     });
-    let reach = width * BLADES;
     pairs.0.iter().any(|[at, line]| js::abs(d - at) < HALF[0] + reach && js::abs(x - line) < HALF[1] + reach)
 }
 /// Whether the trains, platforms, bridges, masts, signals, boards and fences
@@ -454,11 +451,12 @@ mod tests {
     }
 
     /// No blade of grass comes through the pair, for the trains of both directions. Where the
-    /// blades do not reach it the grass grows as before.
+    /// blades do not reach it the grass grows as before. 다발의 곁에 나는 잡초도 함께 본다.
     #[test]
     fn no_grass_grows_through_the_pair() {
+        use crate::scene::flora::WEEDS;
         use crate::scene::geometry::random;
-        use crate::scene::verge::grass_clump;
+        use crate::scene::verge::{WEED, grass_clump};
         if crate::material::WEB_LOOK {
             return;
         }
@@ -475,7 +473,7 @@ mod tests {
             let [middle, side] = found[0];
             let x: f64 = outer_axis(&c, middle, side) + side * LINE;
             let kit = Surfaces::open();
-            let (mut grown, mut left_out) = (0_usize, 0_usize);
+            let (mut grown, mut left_out, mut weeds) = (0_usize, 0_usize, 0_usize);
             for i in -30_i32..=30_i32 {
                 for (off, height) in [(0.13_f64, 0.15_f64), (0.3_f64, 0.4_f64), (0.85_f64, 0.7_f64), (-0.7_f64, 0.2_f64)] {
                     let d: f64 = middle + f64::from(i) * 0.1_f64;
@@ -488,13 +486,19 @@ mod tests {
                         continue;
                     }
                     grown += 1;
+                    for weed in tufts.iter().filter(|p| p.draw.material == WEEDS) {
+                        let [u, _, v] = weed.origin.expect("a weed is a model");
+                        let wide: f64 = weed.points.iter().map(|p| (p.x - u).hypot(p.z - v)).fold(0.0_f64, f64::max);
+                        assert!(wide < WEED + 0.005_f64, "a weed is {wide:.3} m wide to one side");
+                        weeds += 1;
+                    }
                     let blades = tufts.iter().flat_map(|p| &p.points).map(|p| local(&c, middle, [p.x, p.y, p.z]));
                     let hit = blades.filter(|p| (p[0] - middle).abs() < HALF[0] && (p[1] - x).abs() < HALF[1]).count();
                     assert_eq!(hit, 0, "{dir}: grass {off} aside at {:+.1} m", d - middle);
                 }
             }
-            println!("{dir:+}: {grown} clumps beside the pair, {left_out} left out");
-            assert!(grown > 60 && left_out > 40, "{dir}: {grown} {left_out}");
+            println!("{dir:+}: {grown} clumps and {weeds} weeds beside the pair, {left_out} clumps left out");
+            assert!(grown > 60 && left_out > 40 && weeds > 0, "{dir}: {grown} {left_out} {weeds}");
         }
     }
 
@@ -630,7 +634,8 @@ mod tests {
     }
     /// A lower line beside the bank makes its shoulder narrower. The trough stops there instead
     /// of standing in the air. The three places have had such a line on one map or another. Where
-    /// it lies on this one is looked for along all banks.
+    /// it lies on this one is looked for along all banks. 토막의 끝에 놓인 트로프는 1.5 m까지 다음 토막의 어깨 위로 나가므로,
+    /// 거기서는 다음 토막이 그리는 어깨에서 잰다.
     #[test]
     fn the_trough_lies_on_the_shoulder_that_is_drawn() {
         const AIR: f64 = 0.1;
@@ -652,7 +657,11 @@ mod tests {
         }
         for (c, name, st, [from, to]) in places {
             let line = &*c.line.code;
-            let models = drive(&c, &Surfaces::open(), &[[st + from, st + to]]);
+            let kit = Surfaces::open();
+            let models = drive(&c, &kit, &[[st + from, st + to]]);
+            // 지은 토막들의 두 끝과, 그 너머의 토막. 너머는 물을 때만 짓는다.
+            let ends: [f64; 2] = [((st + from) / SECTION).floor() * SECTION, ((st + to) / SECTION).floor() * SECTION + SECTION];
+            let mut next: [Option<Vec<Model>>; 2] = [None, None];
             let narrow = narrow(&c, st + from, st + to);
             let (mut troughs, mut most) = (0, f64::NEG_INFINITY);
             for draw in models.iter().flat_map(|m| &m.draws) {
@@ -663,7 +672,21 @@ mod tests {
                     troughs += 1;
                     for (u, v) in [(-1.45, -0.2), (-1.45, 0.2), (0., -0.2), (0., 0.2), (1.45, -0.2), (1.45, 0.2)] {
                         let p = *v3(u, 0., v).apply_matrix4(i.matrix());
-                        let air = p.y - bank_below(&models, [p.x, p.z], p.y + 0.3);
+                        let mut air: f64 = p.y - bank_below(&models, [p.x, p.z], p.y + 0.3);
+                        if air > AIR {
+                            let [d, _] = local(&c, st + (from + to) / 2., [p.x, p.y, p.z]);
+                            let over = if d < ends[0] {
+                                Some((0_usize, ends[0] - SECTION))
+                            } else if d > ends[1] {
+                                Some((1_usize, ends[1]))
+                            } else {
+                                None
+                            };
+                            if let Some((k, a)) = over.filter(|&(_, a)| a >= 0. && a + SECTION <= c.length) {
+                                let beyond = next[k].get_or_insert_with(|| drive(&c, &kit, &[[a + 1., a + SECTION - 1.]]));
+                                air = air.min(p.y - bank_below(beyond, [p.x, p.z], p.y + 0.3));
+                            }
+                        }
                         most = most.max(air);
                         if air > AIR {
                             let [d, x] = local(&c, st + (from + to) / 2., [p.x, p.y, p.z]);

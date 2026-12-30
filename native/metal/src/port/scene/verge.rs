@@ -1321,6 +1321,10 @@ pub fn grass_tuft(b: &Batch, x: f64, y: f64, z: f64, height: f64, tone: f64, tur
     b.add(&TUFT, BLADE, Matrix4::new().compose(v3(x, y - 0.025, z), turn, v3(width, height, width)), shade);
     wild(b, v3(x, y, z), width);
 }
+/// 풀 다발에서 가장 긴 잎이 뿌리에서 나가는 거리. 다발의 너비가 1이고, `blades`에서 0.822다.
+const BLADES: f64 = 0.83;
+/// 가장 넓은 잡초의 잎이 뿌리에서 나가는 거리. 구운 모형이 0.264 m이고 `wild`는 1.3배까지 키운다.
+pub(crate) const WEED: f64 = 0.27 * 1.3;
 pub fn grass_clump(b: &Batch, d: f64, x: f64, y: f64, height: f64, rng: &Random) {
     if !b.kit.has(BLADE) {
         b.kit.set("blade", super::season::grass(Material { vertex_colors: true, roughness: 1., ..Material::standard() }));
@@ -1328,7 +1332,7 @@ pub fn grass_clump(b: &Batch, d: f64, x: f64, y: f64, height: f64, rng: &Random)
     let width = 0.2 + height * 0.81;
     let shade = tint(if rng.next() < 0.21 { 0xad9054 } else { 0x73813b }, 0.62 + 0.49 * rng.next());
     let turn = rng.next() * 6.;
-    if super::off_road::grows_in_road(&b.course, d, x, y) || grass_in_cases(&b.course, d, x, width) {
+    if super::off_road::grows_in_road(&b.course, d, x, y) || grass_in_cases(&b.course, d, x, width * BLADES) {
         return;
     }
     // Nothing grows where the roads of other lines on the shared map converge.
@@ -1343,7 +1347,11 @@ pub fn grass_clump(b: &Batch, d: f64, x: f64, y: f64, height: f64, rng: &Random)
     }
     b.place_r(&TUFT, BLADE, d, x, y - 0.025, width, height, width, shade, turn, 0., 0.);
     if let Some((aside, along)) = [(0.3, 0.2), (-0.25, 0.3), (0.1, -0.35)].get((turn * 1000.) as usize % 3) {
-        wild(b, b.coord(d + along, x + aside * x.signum(), y), width);
+        // 곁의 잡초는 다발의 뿌리에서 0.39 m까지 떨어져 나므로, 다발이 비킨 함 속에 저만 설 수 있다.
+        let (d, x) = (d + along, x + aside * x.signum());
+        if !grass_in_cases(&b.course, d, x, WEED) {
+            wild(b, b.coord(d, x, y), width);
+        }
     }
 }
 /// 풀 다발 여섯에 하나쯤 곁에 민들레나 소리쟁이가 난다. 자리에서 정하므로 다른 것의 난수는 그대로다.
@@ -1402,7 +1410,7 @@ pub fn scrub(c: &Course, d: f64, side: f64) -> bool {
 #[cfg(test)]
 thread_local! {
     /// The roots of the bushes on the banks, and how many were left out because the bank is
-    /// too narrow for them.
+    /// too narrow for them. 울타리만 남기고 버리는 옆 노선의 묶음(`Batch::wire`)은 비탈도 관목도 그리지 않으므로 세지 않는다.
     pub(crate) static BUSHES: std::cell::RefCell<(Vec<[f64; 3]>, usize)> = const { std::cell::RefCell::new((Vec::new(), 0)) };
 }
 /// `verge(b, a, z, side, axis, deck = false)`.
@@ -1497,11 +1505,15 @@ pub fn verge(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, deck: bool) -> bo
                 // It is drawn in pieces of up to 2.5 m, straight in between.
                 if !WEB_LOOK && (shoulder_level(c, d - 2.5, d + 2.5, side, axis, offset) < y - AIR || !clear_of_stairs(c, d - 0.7, d + 0.7, side, axis, offset + width / 2.)) {
                     #[cfg(test)]
-                    BUSHES.with_borrow_mut(|b| b.1 += 1);
+                    if b.wire.is_none() {
+                        BUSHES.with_borrow_mut(|b| b.1 += 1);
+                    }
                     return;
                 }
                 #[cfg(test)]
-                BUSHES.with_borrow_mut(|b| b.0.push([pt.x, pt.y, pt.z]));
+                if b.wire.is_none() {
+                    BUSHES.with_borrow_mut(|b| b.0.push([pt.x, pt.y, pt.z]));
+                }
                 tree(b, pt.x, pt.y, pt.z, height, &random(salt), width, true);
             };
             plant(4.43 + rng.next() * 0.53, 1.6 + rng.next() * 1.92, 1.72 + rng.next() * 1.3);
