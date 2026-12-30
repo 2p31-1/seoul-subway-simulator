@@ -1,6 +1,6 @@
-//! 종점 너머의 차량기지로 드는 두 본선. 광교의 승강장 너머에서 선형을 곧게 늘이지 않고 지도의 입출고선(OSM)을 따라가다가,
+//! 종점 너머의 차량기지로 드는 두 본선. 광교와 양촌의 승강장 너머에서 선형을 곧게 늘이지 않고 지도의 입출고선(OSM)을 따라가다가,
 //! 두 선로의 점이 나란한 `end`에서 배경의 구내 선로(seoul-yards.bin)에 잇는다. 정차점과 승강장의 자리는 그대로다.
-//! 양촌도 같은 꼴이지만, 역의 선로를 땅 높이로 내리는 고침과 함께 `YARDS`에 넣어야 어귀가 둑 위에 서지 않는다.
+//! 두 역의 레일은 땅과 거의 같은 높이다(height.json). 지상역의 공통값(땅 위 6.5 m)이면 어귀가 둑 위에 선다.
 use super::l1::{Pair, along_table};
 use crate::course::{Course, Platform, Track};
 use crate::js;
@@ -29,7 +29,7 @@ struct Yard {
 /// 본선의 여유와 땅은 이만큼 앞에서 멈춘다. 넘겨받는 토막이 본선에 걸려 숨지 않게 한다.
 const SHORT: f64 = 6.;
 #[rustfmt::skip]
-const YARDS: [Yard; 1] = [
+const YARDS: [Yard; 2] = [
     // 지도의 간격은 5.99~6.12 m, 땅의 표고는 78.0 m다. 사진(46511, 53828)에서 역의 선로와 기지의 선로가 한 높이에 있어 역의
     // 레일도 78.6 m에 둔다(height.json, 추정). 그래서 지금은 내려가지 않고 평평하게 넘어간다. `fall`은 역이 더 높을 때의 한도다.
     Yard {
@@ -39,6 +39,16 @@ const YARDS: [Yard; 1] = [
             [150., 3.05], [162., 3.57], [180., 4.45], [200., 5.2], [220., 6.1],
         ],
         apart: 6.08, parting: [78., 142.], level: 78.6, fall: 2.7,
+    },
+    // 지도의 간격은 5.9~6.2 m, 넘기는 자리의 표고는 9.0 m다. 역의 레일은 사진(45544, 45547, 45550)에서 땅과 거의 같아 11.2 m에
+    // 둔다(height.json, 추정). 그래서 1.6 m만 내려간다. `fall`은 평균 비탈 30‰의 한도다.
+    Yard {
+        line: "Km", code: "G100", name: "양촌", out: -1., end: 169.,
+        lead: &[
+            [-230., -4.88], [-212., -4.41], [-187., -3.7], [-169., -3.2], [-150., -2.87], [-130., -2.6],
+            [-110., -2.33], [-90., -1.98], [-75., -1.62], [-60., -1.1], [-45., -0.42], [-30., 0.],
+        ],
+        apart: 6.12, parting: [30., 75.], level: 9.6, fall: 3.75,
     },
 ];
 fn yard(line: &str) -> Option<&'static Yard> {
@@ -125,7 +135,7 @@ mod tests {
     use crate::scene::way::gap_at;
     use crate::seoul::network::Database;
 
-    /// 광교 너머의 두 본선은 지도의 선로를 따라가다 넘겨준다. 승강장 옆은 전처럼 평평하고 곧다.
+    /// 광교와 양촌 너머의 두 본선은 지도의 선로를 따라가다 넘겨준다. 승강장 옆은 전처럼 평평하고 곧다.
     #[test]
     fn the_mains_beyond_the_terminals_follow_the_map() {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
@@ -168,39 +178,45 @@ mod tests {
         }
     }
     /// 선형을 옮기는 표는 승강장에 닿지 않는다. 역의 레일은 지상역의 공통값(땅 위 6.5 m)이 아니라, 사진에서 땅과 거의 같은
-    /// 높이로 보여 구내 선로에 맞춘 땅 위 1.6 m다. 넘겨주는 자리까지 그대로 평평하다.
+    /// 높이로 보여 땅 위 1.6 m(광교)와 1.2 m(양촌)다. 광교는 넘겨주는 자리까지 평평하고, 양촌은 1.6 m 내려간다.
     #[test]
     fn the_platforms_of_the_terminals_stay_where_they_were() {
+        /// 역의 레일이 땅에서 선 높이와, 넘겨주는 자리까지 내려가는 높이.
+        const LEVELS: [(&str, f64, f64); YARDS.len()] = [("광교", 1.6, 0.), ("양촌", 1.2, 1.6)];
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
-        for y in &YARDS {
+        for (y, (name, above, down)) in YARDS.iter().zip(LEVELS) {
+            assert_eq!(y.name, name);
             let [c, _] = db.trunk(y.line);
             let st = if y.out > 0. { c.stations.last() } else { c.stations.first() }.unwrap();
             assert_eq!(st.stop.code, y.code);
             assert!(st.half <= y.parting[0], "{} {}", y.name, st.half);
             let level = c.frame(st.d).y;
-            assert!((level - st.track.ground.unwrap() - 1.6).abs() < 0.01, "{} {level}", y.name);
-            assert!((c.frame(end(&c).unwrap()[0]).y - level).abs() < 0.01, "{}", y.name);
+            assert!((level - st.track.ground.unwrap() - above).abs() < 0.01, "{} {level}", y.name);
+            assert!((level - c.frame(end(&c).unwrap()[0]).y - down).abs() < 0.01, "{}", y.name);
             for run in js::through(-st.half, c.length, 1.) {
                 assert_eq!(aside(&c.line, &c.track, st.d - y.out * run), 0., "{} {run}", y.name);
             }
         }
     }
-    /// 이어받는 선로의 노반은 본선과 만나고, 멀어지며 낮아지고, 옆의 유치선은 올리지 않는다. 양촌에는 듣지 않는다.
+    /// 이어받는 선로의 노반은 본선과 만나고, 멀어지며 낮아지고, 옆의 유치선은 올리지 않는다.
     #[test]
     fn the_bed_of_the_depot_meets_the_mains_and_goes_down() {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
-        for c in db.trunk("Kg") {
-            for [x, y, z] in handover(&c).unwrap() {
-                assert!((bed(&c, x, z).unwrap() + RAIL_TOP - y).abs() < 1e-6);
+        // 지도의 마디: 넘어간 뒤 약 17, 34, 50 m(광교)와 18, 30, 43 m(양촌)의 하행 쪽 선로, 그리고 옆 유치선의 점.
+        let rows = [
+            ("Kg", [[5625.4, 29142.8], [5611.5, 29133.8], [5597.5, 29124.7]], [5634.2, 29176.8]),
+            ("Km", [[-32013.9, -8233.7], [-32007.9, -8222.9], [-32002.1, -8212.3]], [-32005.6, -8262.3]),
+        ];
+        for (line, along, [u, v]) in rows {
+            for c in db.trunk(line) {
+                for [x, y, z] in handover(&c).unwrap() {
+                    assert!((bed(&c, x, z).unwrap() + RAIL_TOP - y).abs() < 1e-6, "{line}");
+                }
+                let levels = along.map(|[x, z]| bed(&c, x, z).unwrap());
+                println!("{line} {} {levels:.2?}", c.dir);
+                assert!(levels.windows(2).all(|p| p[1] < p[0] - 0.3), "{line} {levels:?}");
+                assert_eq!(bed(&c, u, v), None, "{line}");
             }
-            // 지도의 마디: 넘어간 뒤 약 17, 34, 50 m의 하행 쪽 선로.
-            let levels = [[5625.4, 29142.8], [5611.5, 29133.8], [5597.5, 29124.7]].map(|[x, z]| bed(&c, x, z).unwrap());
-            println!("{} {levels:.2?}", c.dir);
-            assert!(levels.windows(2).all(|p| p[1] < p[0] - 0.3), "{levels:?}");
-            assert_eq!(bed(&c, 5634.2, 29176.8), None);
-        }
-        for c in db.trunk("Km") {
-            assert!(end(&c).is_none() && handover(&c).is_none());
         }
     }
 }

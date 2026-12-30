@@ -3,7 +3,7 @@ use super::arex_west::susaek_rails;
 use super::gwangmyeong_yard;
 use super::han::{han_layout, han_siding};
 use super::mapped_roads::mapped_axes;
-use super::other_lines::{CLEAR, along, dug, rails_beside_mangu};
+use super::other_lines::{CLEAR, along, dug, rails_beside_mangu, rails_over_haengdang};
 use super::way::{far_siding_at, gap_at, proportions, siding_at};
 use crate::seoul::map::l1::{calling_road, open_roads, yard_links};
 use crate::seoul::map::{leads, terminal_yards};
@@ -53,6 +53,8 @@ const HEADROOM: f64 = 5.;
 pub struct Clearance {
     // Never iterated, so the order of the keys does not matter.
     bins: KeyMap<u64, Vec<Sample>>,
+    /// 굴의 깊이만 함께 정하는 옆 노선의 선로. `lower_track`만 본다. 땅과 건물, 측선은 이 선로를 모른다.
+    beside: Vec<Sample>,
     #[cfg(test)]
     sampled: Option<Box<Floor>>,
 }
@@ -193,7 +195,11 @@ impl Clearance {
                 }
             }
         }
-        Self { bins, ..Self::default() }
+        let mut beside = vec![];
+        if let Some((o, span)) = rails_over_haengdang(c) {
+            run(&o, span, top, &mut |s| beside.push(s));
+        }
+        Self { bins, beside, ..Self::default() }
     }
     /// 달리는 노선의 선로 가운데가 이 자리에서 `room` 안을 지나는가. 표본은 3 m마다 있다.
     pub fn on_track(&self, x: f64, z: f64, room: f64) -> bool {
@@ -291,6 +297,7 @@ impl Clearance {
     }
     /// 이 자리의 바로 위를, 곁의 다른 선로보다 뚜렷이 낮게 지나는 선로 가운데 가장 낮은 것의 꼭대기. 없으면 None. `floor`는 가장 높은
     /// 선로만 알려 준다. 서동탄 상행은 병점 남쪽에서 하행보다 1 m쯤 낮고, 구로와 구일 사이의 하행 완행은 옆의 선로보다 8.8 m 높다.
+    /// 행당지하보차도에서는 옆 노선의 선로(`beside`)도 센다.
     pub fn lower_track(&self, x: f64, z: f64, w: f64, l: f64, rotation: f64) -> Option<f64> {
         /// 굴의 지붕이 선로의 자갈에 닿기 시작하는 높이 차이(0.44 m)보다 조금 작다.
         const APART: f64 = 0.4;
@@ -306,7 +313,8 @@ impl Clearance {
             let (dx, dz) = (p.x - x, p.z - z);
             js::abs(dx * cs + dz * sn) <= w * 0.5 + room && js::abs(dz * cs - dx * sn) <= l * 0.5 + room
         };
-        let near: Vec<&Sample> = cells.filter_map(|at| self.bins.get(&at)).flatten().filter(|p| p.track && !p.bored && inside(p, p.r)).collect();
+        let samples = cells.filter_map(|at| self.bins.get(&at)).flatten().chain(&self.beside);
+        let near: Vec<&Sample> = samples.filter(|p| p.track && !p.bored && inside(p, p.r)).collect();
         let below = |p: &&Sample| near.iter().any(|q| q.roof - p.roof > APART + SLOPE * js::hypot(&[q.x - p.x, q.z - p.z]));
         near.iter().copied().filter(|p| inside(p, 0.)).filter(below).map(|p| p.roof).reduce(js::min)
     }
