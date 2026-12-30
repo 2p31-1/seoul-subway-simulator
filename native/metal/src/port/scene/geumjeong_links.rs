@@ -51,17 +51,23 @@ fn link(c: &Course, &(far, map): &(usize, &[[f64; 2]])) -> Option<Join> {
         let roads = road_axes(c, d, false);
         if side < 0. { js::min_of(roads) } else { js::max_of(roads) }
     };
+    let points = eased(&nodes, &|d| Some(own(d)), &|d| Some(theirs(d)?[0]))?;
+    Some(Join { points, rise: [0.; 2], side, between: false, merges: true, meets: [false; 2], wired: true, decks: vec![] })
+}
+/// 지도의 마디 `nodes`(노선의 거리와 옆 거리)를 지나 선로 `own`에서 `theirs`로 가는 건넘선의 점들. 노선의 거리가 느는 차례다.
+pub(super) fn eased(nodes: &[[f64; 2]], own: &dyn Fn(f64) -> Option<f64>, theirs: &dyn Fn(f64) -> Option<f64>) -> Option<Vec<[f64; 2]>> {
+    let last = nodes.len() - 1;
     // 두 끝은 앱의 선로에 맞추고, 그 사이는 지도의 점을 곧게 잇는다.
     let way = js::sign(nodes[last][0] - nodes[0][0]);
-    let mut knots = nodes.clone();
-    knots[0][1] = own(nodes[0][0]);
-    knots[last][1] = theirs(nodes[last][0])?[0];
+    let mut knots = nodes.to_vec();
+    knots[0][1] = own(nodes[0][0])?;
+    knots[last][1] = theirs(nodes[last][0])?;
     let raw = |d: f64| {
         if (d - knots[0][0]) * way <= 0. {
-            return Some(own(d));
+            return own(d);
         }
         if (d - knots[last][0]) * way >= 0. {
-            return Some(theirs(d)?[0]);
+            return theirs(d);
         }
         let w = knots.windows(2).find(|w| (d - w[1][0]) * way <= 0.)?;
         Some(mix(w[0][1], w[1][1], (d - w[0][0]) / (w[1][0] - w[0][0])))
@@ -78,9 +84,9 @@ fn link(c: &Course, &(far, map): &(usize, &[[f64; 2]])) -> Option<Join> {
     let end = points.len() - 1;
     for k in [0, end] {
         let near = js::abs(points[k][0] - knots[0][0]) < EASE + 1.;
-        points[k][1] = if near { own(points[k][0]) } else { theirs(points[k][0])?[0] };
+        points[k][1] = if near { own(points[k][0])? } else { theirs(points[k][0])? };
     }
-    Some(Join { points, rise: [0.; 2], side, between: false, merges: true, meets: [false; 2], wired: true, decks: vec![] })
+    Some(points)
 }
 /// 금정에 드는 열차가 제 선로에서 만나는 건넘선의 분기기.
 pub struct Entry {

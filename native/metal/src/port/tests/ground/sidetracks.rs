@@ -1818,6 +1818,110 @@ fn the_crossovers_that_miss_the_mains_are_drawn() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 상봉 앞에서 경춘선의 상행과 하행을 잇는 건넘선이 지도의 자리에 그려진다. 두 본선이 8~13 m 떨어져 그 사이의 조각이 모두 본선의 여유에
+/// 걸려 숨으므로, 자갈만 있고 선로가 없었다. 두 끝은 본선에 올라타고, 그 사이 어디에나 두 레일과 침목이 있으며, 침목은 두 본선의 것과
+/// 겹치지 않는다. 경의중앙선의 장면에서도 같다.
+#[test]
+fn the_crossover_before_sangbong_joins_both_mains() {
+    use super::clearance::Stretch;
+    use seoul_port::geom::Matrix4;
+    use seoul_port::scene::other_lines::lines_beside;
+    use seoul_port::scene::way::track_section;
+    use seoul_port::scene::yard_joins::{crosses_mains, join_offset, joins_between};
+    use seoul_port::seoul::trunk::scenery;
+    /// 지도의 마디. 앞의 것이 하행 위, 뒤의 것이 상행 위다.
+    const NODES: [[f64; 2]; 6] = [[9342.7, -3401.], [9362.7, -3406.1], [9396., -3412.9], [9423., -3419.4], [9442.8, -3424.7], [9452.4, -3427.4]];
+    /// 앱이 선로를 짓는 토막의 길이.
+    const SECTION: f64 = 60.;
+    /// 텅레일과 겹친 레일은 머리의 가운데가 옮겨 읽히므로, 머리의 단면이 제자리에서 이만큼 안을 덮는지 본다.
+    const SLACK: f64 = 0.03;
+    /// 침목의 반길이.
+    const TIE: f64 = 1.235;
+    let kit = Surfaces::open();
+    seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
+    let mut bad = vec![];
+    for (key, dir) in [("Kf", 1.), ("Kf", -1.), ("Kc", 1.), ("Kc", -1.)] {
+        let (c, _land) = land(key, dir);
+        let map = scenery(&c).course;
+        let o = if key == "Kf" { map } else { lines_beside(&map).iter().find(|o| o.line.code == "Kf").expect("경춘선이 없다").clone() };
+        // 건넘선의 가운데에 가장 가까운 거리.
+        let nearest = |c: &Course| {
+            let away = |d: &f64| (c.frame(*d).x - NODES[2][0]).hypot(c.frame(*d).z - NODES[2][1]);
+            (0..).map(|i| f64::from(i) * 10.).take_while(|d| *d < c.length).min_by(|p, q| away(p).total_cmp(&away(q))).unwrap()
+        };
+        let near = nearest(&o);
+        let spots = NODES.map(|[x, z]| cross_section(&o, x, z, near));
+        let middle = spots[2].0;
+        let joins = joins_between(&o, middle - 0.5, middle + 0.5);
+        let Some(join) = joins.iter().find(|j| crosses_mains(j)) else {
+            bad.push(format!("{key} {dir:+}: 건넘선이 없다"));
+            continue;
+        };
+        let [first, last] = [join.points[0], join.points[join.points.len() - 1]];
+        let far = |d: f64| gap_at(&o, d);
+        let (ends, step) = ([first[1].abs(), (last[1] - far(last[0])).abs()], o.beside(first[0]).abs().max(o.beside(last[0]).abs()));
+        let off = spots.iter().map(|(d, q)| (join_offset(join, *d) - q).abs()).fold(0., f64::max);
+        println!("{key} {dir:+}: {:+.1}~{:+.1} m, 두 끝에서 본선까지 {ends:.3?}, 두 본선의 높이 차 {step:.2} m, 지도의 마디에서 {off:.2} m", first[0] - near, last[0] - near);
+        if ends[0] > 0.01 || ends[1] > 0.01 || step > 0.05 || off > 0.5 {
+            bad.push(format!("{key} {dir:+}: 끝 {ends:.3?}, 높이 차 {step:.2}, 지도에서 {off:.2}"));
+        }
+        // 건넘선의 레일을 1 m마다 이 장면의 단면에서 찾는다.
+        let own = nearest(&c);
+        let places = (1..(last[0] - first[0]) as i32).map(|k| first[0] + f64::from(k));
+        let rails: Vec<_> = places
+            .flat_map(|d| [-0.751, 0.751].map(|g| (d, o.place(d, (join_offset(join, d) + g) * o.layout_sign(d), 0.))))
+            .map(|(d, p)| (d, cross_section(&c, p.x, p.z, own)))
+            // 경의중앙선의 장면에서는 두 노선의 레일 높이가 다를 수 있다.
+            .map(|(d, (u, x))| (d, (u, x, o.frame(d).y - c.frame(u).y)))
+            .collect();
+        let (lo, hi) = rails.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (_, (u, ..))| (lo.min(*u), hi.max(*u)));
+        let mut seen = 0;
+        for i in (lo / SECTION) as usize..=(hi / SECTION) as usize {
+            let (a, z) = (i as f64 * SECTION, (i + 1) as f64 * SECTION);
+            let model = track_section(&c, &kit, a, z).model;
+            let built = Stretch::new(&model, &c, a, z);
+            for (d, (u, x, up)) in rails.iter().filter(|(_, (u, ..))| (a + 0.5..z - 0.5).contains(u)) {
+                seen += 1;
+                let level = |y: f64| (y - up).abs() < 0.35;
+                let head = built.across(*u, |m| m == Mat::CHROME).iter().any(|[p, q]| p[0] - SLACK < *x && q[0] + SLACK > *x && level(p[1]));
+                // 침목은 0.625 m마다 있다.
+                let tie = (-4..=4).any(|k| built.across(u + f64::from(k) / 10., |m| m == Mat::SLEEPER).iter().any(|[p, q]| p[0] - 0.15 < *x && q[0] + 0.15 > *x && level(p[1] + 0.2)));
+                if !head || !tie {
+                    bad.push(format!("{key} {dir:+} {:+.1} m: 레일 {x:+.2}{}{}", d - near, if head { "" } else { " 없음" }, if tie { "" } else { ", 침목 없음" }));
+                }
+            }
+            // 건넘선의 침목마다 경춘선의 거리와 옆 자리, 길이의 반.
+            let mut ties: Vec<[f64; 3]> = vec![];
+            for draw in model.draws.iter().filter(|d| d.material == Mat::SLEEPER) {
+                for at in &draw.instances {
+                    let e = Matrix4::new().multiply_matrices(model.world(draw.node), at.matrix()).elements;
+                    let (d, q) = cross_section(&o, e[12], e[14], middle);
+                    if d > first[0] && d < last[0] && (o.frame(d).y - e[13]).abs() < 0.5 {
+                        ties.push([d, q, e[0].hypot(e[1]).hypot(e[2]) / 2.]);
+                    }
+                }
+            }
+            for [d, q, half] in &ties {
+                let on_main = [0., far(*d)].iter().any(|road| (road - q).abs() < 0.3);
+                if on_main || (q - join_offset(join, *d)).abs() > TIE {
+                    continue;
+                }
+                for main in [0., far(*d)] {
+                    let over = half + TIE - (q - main).abs();
+                    if over > 0.02 {
+                        bad.push(format!("{key} {dir:+} {:+.1} m: 침목이 {main:.1} m의 본선에 {over:.2} m 겹침", d - near));
+                    }
+                }
+            }
+        }
+        println!("{key} {dir:+}: 레일 {seen}곳");
+        if seen < 200 {
+            bad.push(format!("{key} {dir:+}: 레일을 {seen}곳만 보았다"));
+        }
+    }
+    assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
+}
+
 /// 의정부 남쪽에서 건넘선(OSM 455657960)이 갈라져 나오는 측선(455657956)의 자갈이 그 건넘선의 침목을 덮지 않는다. 측선의 둔덕이 갈래
 /// 쪽에도 서서, 분기기에서 30 m쯤까지 침목의 안쪽이 묻히고 레일이 한 가닥만 있는 것처럼 보였다.
 #[test]

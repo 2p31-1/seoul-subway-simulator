@@ -92,7 +92,7 @@ use super::points::between_blades;
 use super::twin_bore::{easings, in_twin_bore, twin_bores, vault_rise};
 use super::verge::{bare_edges, barriers, dangsan_wall, grass_clump, mast_behind, scrub, slab_edges, trim_grass, verge, verge_land};
 use super::wayside::{Lamps, road_axes, wayside};
-use super::yard_joins::{draw_joins, join_openings, joins_beside};
+use super::yard_joins::{draw_joins, join_openings, joins_beside, mains_crossed};
 use super::wide_yards::{near_road, wide_spread, wide_yards};
 use super::yard_supplies::yard_supplies;
 use super::yeongdeungpo::yeongdeungpo_yard;
@@ -3513,7 +3513,11 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
                 viaduct(b, start, end);
                 draw_joins(b, start, end);
             }
-        } else if !underground && c.line.shared && matches!((c.line.code.as_str(), st.stop.code.as_str()), ("Kf", "K117") | ("Kd", "K209") | ("K1S", "P149")) {
+        } else if !underground
+            && c.line.shared
+            && (matches!((c.line.code.as_str(), st.stop.code.as_str()), ("Kf", "K117") | ("Kd", "K209") | ("K1S", "P149")) || mains_crossed(c, start, end))
+        {
+            // 상봉 앞 건넘선의 상행 쪽 분기기는 승강장의 끝에 걸친다.
             // 금정의 북쪽 건넘선은 승강장을 막 벗어난 토막에서 4호선에 붙는다.
             // One road at one face of the island: the mapped track on its open side runs on
             // through the station (OSM +5.4 m from the Gyeongchun road at Cheongnyangni).
