@@ -203,6 +203,10 @@ impl Hall {
     pub(super) fn wells(&self) -> impl Iterator<Item = [f64; 2]> {
         [self.well].into_iter().chain(self.moving).chain(self.rear)
     }
+    /// 그 가운데 대합실의 바닥에 실제로 난 구멍. 끝 벽의 문으로 드는 계단의 것은 길이가 없다.
+    fn openings(&self) -> impl Iterator<Item = [f64; 2]> {
+        self.wells().filter(move |[u, v]| !self.doors || v > u)
+    }
     /// 벽 `side`(0 왼쪽, 1 오른쪽)에 기대어 `d`의 앞뒤로 `half`씩 차지하는 깊은 물건이 그 벽을 따라 난 계단의
     /// 구멍이나 바로 그 꼭대기에 서는지. 벽에 거는 얇은 판은 묻지 않는다.
     pub(super) fn over_stairs(&self, d: f64, half: f64, side: usize) -> bool {
@@ -210,7 +214,7 @@ impl Hall {
         const DEEP: f64 = 0.9;
         const BACK: f64 = 0.2;
         const HEAD: f64 = 0.3;
-        if WEB_LOOK || self.doors {
+        if WEB_LOOK {
             return false;
         }
         let beside = self.holes().iter().any(|&[l, r]| if side == 0 { l - self.left < DEEP } else { self.right - r < DEEP });
@@ -2701,7 +2705,7 @@ impl Upstairs {
         let hall = &*self.hall;
         build_hall(&b, &self.st, hall, &self.dress, &self.labels);
         let lamps = b.lamps.take().unwrap_or_default();
-        let wells = hall.wells().filter(|_| !hall.doors);
+        let wells = hall.openings();
         let sides = hall.holes();
         let holes: Vec<_> = wells.flat_map(|[from, to]| sides.iter().map(move |&[left, right]| Hole { from, to, left, right })).collect();
         mirror_lamps(&b, &lamps, &[Floor { left: hall.left, right: hall.right, a: hall.a, z: hall.end() }], hall.y, hall_shine(&c.line.code, &self.st.stop.code), &holes);
@@ -2860,10 +2864,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         None => lay(a, w0, left, right, y),
     }
     lay(landing, z, left, right, y);
-    let mut wells = vec![];
-    if !hall.doors {
-        wells.extend(hall.wells());
-    }
+    let wells: Vec<[f64; 2]> = hall.openings().collect();
     for &[u, v] in &wells {
         let mut from = left;
         for &[l, r] in holes.iter().chain([&[right, right]]) {
@@ -3440,7 +3441,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     for (i, &[u, v]) in wells.iter().enumerate().filter(|_| open.is_none() && !railed) {
         for &[l, r] in &holes {
             // People come out at `way`, where the parapet ends.
-            let (shut, way, out) = if i > 0 { (v, u, 1.) } else { (u, v, -1.) };
+            let (shut, way, out) = if i > 0 || hall.doors { (v, u, 1.) } else { (u, v, -1.) };
             for (x, s) in [(l, -1.), (r, 1.)] {
                 b.sweep(key, u, v, &[P(x, y - 0.55), P(x, y + 1.02), P(x + s * 0.12, y + 1.02), P(x + s * 0.12, y)], wall, pitch, 3.2);
                 let rail = [P(x + s * 0.03, y + 1.02), P(x + s * 0.03, y + 1.07), P(x + s * 0.09, y + 1.07), P(x + s * 0.09, y + 1.02)];
@@ -3902,7 +3903,7 @@ fn inlays(b: &Batch, hall: &Hall, paint: &Paints, stone: Mat, slabs: f64, landin
     );
     if !borderless {
         // It stops at the openings of the stairs, as the floor does.
-        let mut wells: Vec<[f64; 2]> = if hall.doors { vec![] } else { hall.wells().collect() };
+        let mut wells: Vec<[f64; 2]> = hall.openings().collect();
         js::sort_by(&mut wells, |p, q| p[0] - q[0]);
         let holes = hall.holes();
         for [l, r] in [[left, l0], [r0, right]] {
@@ -4688,6 +4689,15 @@ pub fn build_shaft(b: &Batch, hall: &Hall, wall: u32, finish: &Finish, ceiling: 
                 b.box_(Mat::LAMP, at + into * 1.4, (l + r) / 2., high - 0.03, 1.2, 0.03, 0.2, 0xe8f0ff);
             }
         }
+        // 건물 밑에서 되돌아 올라오는 계단의 구멍과 그 꼭대기의 바닥.
+        if let Some([r0, r1]) = hall.opposite() {
+            let from = r0 - 1.1;
+            for flight in &hall.flights {
+                let [l, r] = [-1., 1.].map(|s| flight.x + s * (flight.width / 2. + 0.11));
+                b.sweep(PAVING, from, r0, &[P(l, y + 0.004), P(r, y + 0.004)], 0xc9c8c3, PAVING_PITCH, 3.2);
+                well_lining(b, (key, pitch, wall), [from, r1], flight, [y - 0.52, y + 2.7], ceiling);
+            }
+        }
         return;
     }
     let [w0, w1] = hall.well;
@@ -4721,22 +4731,26 @@ pub fn build_shaft(b: &Batch, hall: &Hall, wall: u32, finish: &Finish, ceiling: 
     }
     let top = hall.y + 2.7;
     let (key, pitch) = (finish.wall.material(), finish.wall.pitch());
-    for &Flight { x, width, .. } in &hall.flights {
-        let l = x - width / 2. - 0.11;
-        let r = x + width / 2. + 0.11;
+    for flight in &hall.flights {
         let low = hall.y - 0.52;
-        for [u, v] in [[w0, end]].into_iter().chain(hall.rear.map(|[r0, r1]| [middle.map_or(r0 - 2.4, |middle| js::max(r0 - 2.4, middle + 0.02)), r1])) {
-            for side in [l, r] {
-                b.sweep(key, u, v, &[P(side, low), P3(side, top, 0.8)], wall, pitch, 3.2);
-            }
-            for d in [u, v] {
-                Sheets(b).draw(key, d, l, r, low, top, wall, pitch);
-            }
-            b.sweep(CEILING, u, v, &[P(l, top), P(r, top)], ceiling, CEILING_PITCH, 3.2);
-            for d in js::upto(u + 1.5, v, 2.6) {
-                b.box_(Mat::LAMP, d, x, top - 0.03, 1.2, 0.03, 0.2, 0xe8f0ff);
-            }
+        for span in [[w0, end]].into_iter().chain(hall.rear.map(|[r0, r1]| [middle.map_or(r0 - 2.4, |middle| js::max(r0 - 2.4, middle + 0.02)), r1])) {
+            well_lining(b, (key, pitch, wall), span, flight, [low, top], ceiling);
         }
+    }
+}
+/// 한 계단의 구멍 둘레를 막는 벽과 천장, 그 등.
+fn well_lining(b: &Batch, (key, pitch, wall): (Mat, f64, u32), [u, v]: [f64; 2], &Flight { x, width, .. }: &Flight, [low, top]: [f64; 2], ceiling: u32) {
+    let l = x - width / 2. - 0.11;
+    let r = x + width / 2. + 0.11;
+    for side in [l, r] {
+        b.sweep(key, u, v, &[P(side, low), P3(side, top, 0.8)], wall, pitch, 3.2);
+    }
+    for d in [u, v] {
+        Sheets(b).draw(key, d, l, r, low, top, wall, pitch);
+    }
+    b.sweep(CEILING, u, v, &[P(l, top), P(r, top)], ceiling, CEILING_PITCH, 3.2);
+    for d in js::upto(u + 1.5, v, 2.6) {
+        b.box_(Mat::LAMP, d, x, top - 0.03, 1.2, 0.03, 0.2, 0xe8f0ff);
     }
 }
 
@@ -4964,7 +4978,7 @@ mod tests {
                 kit.set("Seoul foliage", Material::standard());
                 for st in c.stations.iter().filter(|st| !st.absent) {
                     let station = Station::new(&c, &kit, st, &net);
-                    let Some(up) = station.upstairs.as_ref().filter(|up| !up.hall.doors) else { continue };
+                    let Some(up) = station.upstairs.as_ref().filter(|up| !up.hall.doors || up.hall.rear.is_some()) else { continue };
                     let hall = &*up.hall;
                     let own = hall.lane.as_ref().map_or(&c, |lane| &lane.course);
                     let b = Batch::new(own, &kit, "Ticket hall").turned(hall.turned());

@@ -1957,6 +1957,94 @@ fn the_stairs_at_gasan_end_at_doors() {
     }
     assert!(failed.is_empty(), "끝까지 오르지 못한 계단: {failed:#?}");
 }
+/// 오류동과 성환에서 개찰구 안쪽 바닥의 구멍으로 되돌아 내려가는 둘째 계단(53841, 37406)을 첫 계단과 함께 끝까지 걷고, 두 계단에서
+/// 저마다 개찰구 밖까지 나갔다가 돌아온다. 열차가 서는 승강장의 계단만 목록에 있을 수 있어 두 방향에서 본다.
+#[cfg(feature = "app-look")]
+#[test]
+#[ignore = "앱의 모습으로 지어야 한다. every-place로 돌린다"]
+fn a_second_flight_leads_back_down_inside_the_gates() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+    seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let mut failed = vec![];
+    for (line, code) in [("K1", "144"), ("K1S", "P166")] {
+        for dir in [1., -1.] {
+            let mut sim = local(&db, &net, line, dir);
+            let course = sim.course.clone();
+            let c = &*course;
+            let st = c.stations.iter().find(|st| st.stop.code == code).unwrap();
+            place(&mut sim, st.d.clamp(0., c.length));
+            let (mut world, mut stage) = open(&sim, &net);
+            world.switch_to(&sim, Mode::Free, &mut stage);
+            let mut now = 1e6;
+            draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+            let hall = station_hall(c, st).expect("대합실이 없다");
+            let middle = hall.middle().unwrap_or_else(|| panic!("{code} {dir}: 둘째 계단의 구멍이 없다"));
+            let exits = platform_exits(c, st);
+            let floor = c.line.train.floor - 0.026;
+            let through = way_through_gates(c, st, &hall, middle);
+            let mut found = [0; 2];
+            for (i, flight) in hall.flights.iter().enumerate() {
+                let at = |d: f64, y: f64| hall.place(c, d, flight.x, y);
+                for (k, foot) in [flight.d, 2. * middle - flight.d].into_iter().enumerate() {
+                    let p = at(foot, 0.);
+                    let here = |e: &&PlatformExit| {
+                        let q = c.place(e.d, e.x, 0.);
+                        e.end_d != e.d && (p.x - q.x).hypot(p.z - q.z) < 1.5
+                    };
+                    let Some(e) = exits.iter().find(here) else { continue };
+                    found[k] += 1;
+                    walk_stair(&mut world, &mut stage, &sim, &mut now, e, None, |walk, world, stage| {
+                        if !walk.good() {
+                            println!("{code} {dir} 승강장 {i} 계단 {k} {}: 남은 거리 {:.1} m. {}{}", walk.way, walk.left, walk.by, blockers(world, stage));
+                            failed.push(format!("{code} {dir} 승강장 {i} 계단 {k} {}", walk.way));
+                        }
+                    });
+                    let before = at(foot + if k == 0 { -1.4 } else { 1.4 }, floor);
+                    let out = through.iter().map(|&[d, x]| hall.place(c, d, x, hall.y));
+                    let leave: Vec<Vector3> = [before, at(middle, hall.y)].into_iter().chain(out).collect();
+                    let enter: Vec<Vector3> = leave.iter().rev().copied().collect();
+                    for (how, way) in [("나감", leave), ("들어옴", enter)] {
+                        world.arrive(Arrival { feet: v3(way[0].x, way[0].y + 0.1, way[0].z), yaw: facing(way[0], way[1]), d: st.d, way: None });
+                        for _ in 0..2 {
+                            draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                        }
+                        for (n, &goal) in way.iter().enumerate().skip(1) {
+                            let (mut there, mut left) = (false, f64::INFINITY);
+                            for _ in 0..30 * 40 {
+                                if !world.surrounded() {
+                                    draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                                }
+                                let eye = world.view.flight.person.eye;
+                                left = (eye.x - goal.x).hypot(eye.z - goal.z).max((world.view.flight.person.feet - goal.y).abs());
+                                if left < 0.35 {
+                                    there = true;
+                                    break;
+                                }
+                                world.view.flight.person.yaw = facing(eye, goal);
+                                world.step_flight(&sim, 1. / 30., Controls { forward: true, ..Controls::default() });
+                                let next = world.view.flight.person.eye;
+                                if (next.x - eye.x).hypot(next.z - eye.z) > 3. {
+                                    break;
+                                }
+                            }
+                            if !there {
+                                println!("{code} {dir} 승강장 {i} 계단 {k} {how}: {n}번째 자리 앞 {left:.1} m. {}", blockers(&world, &stage));
+                                failed.push(format!("{code} {dir} 승강장 {i} 계단 {k} {how} {n}번째"));
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if found[0] == 0 || found[0] != found[1] {
+                failed.push(format!("{code} {dir}: 첫 계단과 둘째 계단이 {found:?}곳"));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "이어지지 않은 길: {failed:#?}");
+}
 /// 역곡, 중동, 송내, 전곡, 안양, 병점에서 승강장 두 끝의 계단이 저마다 가까운 개찰구를 지나 두 어귀로 거리에 나가고, 어귀 앞에서 승강장까지
 /// 되돌아온다(53840, 53838, 53837, 53844). 거리로는 어귀에서만 나가야 한다. 열차가 서는 승강장의 계단만 목록에 있을 수 있어 두
 /// 방향에서 본다.
