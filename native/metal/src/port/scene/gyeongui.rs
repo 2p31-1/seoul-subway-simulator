@@ -3,9 +3,10 @@ use super::other_lines::pair_beyond;
 use crate::course::{Course, Platform};
 use crate::geom::Color;
 use crate::js;
+use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
 use crate::scene::geometry::*;
-use crate::scene::rail_ground::{WallFoot, bank_foot};
+use crate::scene::rail_ground::{Brows, WallFoot, bank_foot};
 use crate::scene::road_rail::level_openings;
 use crate::scene::turnout::Axis;
 
@@ -393,21 +394,39 @@ pub fn gyeongui_bank(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, margin: &
     let profile = [P3(1.72, -0.31, 0.61), P(2.68, -0.42), P3(3.9, -0.51, 0.87), P3(span, -0.75, 0.68), P3(span + 5., -13., 0.36)]
         .map(|[x, y, k]| [x * side, y, k]);
     let profile = if margin.kind == "parallel" { &profile[..4] } else { &profile[..] };
-    // 파주와 월롱 사이에서는 도감로의 두 굴이 이 둑의 밑을 지난다. 굴 위에서는 둑의 끝이 지붕에서 멈춘다.
+    // 파주와 월롱 사이에서는 도감로의 두 굴이 이 둑의 밑을 지난다. 굴 위와 두 굴의 사이에서는 비탈을 두지 않고, 둑의 윗면이 어귀의
+    // 윗벽 바로 뒤까지 가서 곧은 벽으로 끝난다. 비탈을 지붕까지만 내렸을 때는 그 판이 어귀의 앞으로 튀어나왔다.
     let (bores, foot) = (WallFoot::new(b, a, z), bank_foot(b, axis, None, 13.));
-    let toe = |d: f64| [0., 2.5, 5.].map(|out| [d, axis(d) + side * (span + out)]);
-    for (u, v) in bores.parts(a, z, &toe) {
-        let foot = bores.raised((u, v), &toe, [-0.75, 13.], &foot);
-        b.sweep_with(
-            Mat::STONE,
-            u,
-            v,
-            profile,
-            if cut { 0x988c7d } else { 0x867969 },
-            2.1,
-            2.5,
-            Sweep { shift: Some(axis), height: Some(&foot), ..Sweep::default() },
-        );
+    let brows = if margin.kind == "parallel" { Brows::default() } else { bores.brows(a, z, &|d, out| axis(d) + side * out, span + 5.) };
+    let tone = if cut { 0x988c7d } else { 0x867969 };
+    for (u, v) in brows.parts(a, z) {
+        let mid = (u + v) / 2.;
+        let Some((_, open)) = brows.edge(mid) else {
+            b.sweep_with(Mat::STONE, u, v, profile, tone, 2.1, 2.5, Sweep { shift: Some(axis), height: Some(&foot), ..Sweep::default() });
+            continue;
+        };
+        /// 선로 곁의 자갈이 끝나는 자리.
+        const SHELF: f64 = 3.9;
+        const STEP: f64 = 0.7;
+        // 윗면과 비탈의 끝. 굴의 옆에서는 어귀의 자리에서 제자리로 돌아간다.
+        let ends = |d: f64| {
+            let (edge, open) = brows.edge(d).unwrap_or((span, 1.));
+            let top = js::max(SHELF + 0.1, mix(edge, span, open));
+            [top, js::max(top, mix(edge, span + 5., open))]
+        };
+        b.sweep_with(Mat::STONE, u, v, &profile[..3], tone, 2.1, STEP, Sweep { shift: Some(axis), ..Sweep::default() });
+        let inner = |d: f64| axis(d) + side * SHELF;
+        let wide = |d: f64| (ends(d)[0] - SHELF) / (span - SHELF);
+        let shelf = [P3(0., -0.51, 0.87), P3(side * (span - SHELF), -0.75, 0.68)];
+        b.sweep_with(Mat::STONE, u, v, &shelf, tone, 2.1, STEP, Sweep { shift: Some(&inner), stretch: Some(&wide), ..Sweep::default() });
+        let brow = |d: f64| axis(d) + side * ends(d)[0];
+        let slope = |d: f64| js::max(0.005, (ends(d)[1] - ends(d)[0]) / 5.);
+        let down = bank_foot(b, &brow, Some(&slope), 13.);
+        let over = brows.over(mid);
+        let low = |d: f64, x: f64, y: f64| if over && y == -13. { js::min(-0.75, bores.level(d, brow(d))) } else { down(d, x, y) };
+        let (stone, tone) = if open == 0. { (Mat::CEMENT, 0xa8a69c) } else { (Mat::STONE, tone) };
+        let face = [P3(0., -0.75, 0.68), P3(side * 5., -13., 0.36)];
+        b.sweep_with(stone, u, v, &face, tone, 2.1, STEP, Sweep { shift: Some(&brow), stretch: Some(&slope), height: Some(&low), ..Sweep::default() });
     }
     if margin.kind == "parallel" {
         let stretch = |d: f64| js::max(3., outer_rail(&b.course, d, side) + 5. - axis(d).abs() - span);

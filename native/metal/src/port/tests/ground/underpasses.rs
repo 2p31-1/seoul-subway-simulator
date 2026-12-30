@@ -88,7 +88,9 @@ fn shallow_roofs_stay_below_the_side_tracks() {
                 let (n, turn) = ((r.length() / 4.).ceil().max(1.) as usize, -(r.u - r.x).atan2(r.v - r.z));
                 for t in (0..n).map(|i| (i as f64 + 0.5) / n as f64) {
                     let (x, z) = (r.x + (r.u - r.x) * t, r.z + (r.v - r.z) * t);
-                    let Some(roof) = bores.iter().map(|b| b.near(x, z)).filter(|(gap, _)| *gap < 0.).find_map(|(_, roof)| roof) else { continue };
+                    // 하늘이 열린 칸에 옆 칸의 둥근 끝이 걸치므로 가장 깊이 든 것을 본다.
+                    let deepest = bores.iter().map(|b| b.near(x, z)).filter(|(gap, _)| *gap < 0.).min_by(|a, b| a.0.total_cmp(&b.0));
+                    let Some(roof) = deepest.and_then(|(_, roof)| roof) else { continue };
                     roofed += 1;
                     let bed = grade.tracks.below(x, z, r.width, 0., turn);
                     if bed != f64::NEG_INFINITY && bed < roof - 0.31 {
@@ -101,6 +103,67 @@ fn shallow_roofs_stay_below_the_side_tracks() {
         }
     }
     assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
+/// 승강장이 위까지 뻗은 배방의 한내로에도 지붕과 어귀가 있다. 땅 위의 길로 두었을 때는 옹벽에 네모난 구멍만 났다.
+#[test]
+fn the_bores_below_the_platforms_of_baebang_are_roofed() {
+    for key in lines(&["K1S"]).iter().filter(|k| *k == "K1S") {
+        let (_, land) = land(key, 1.);
+        let bores = seoul_port::scene::underpass::bores(&land.grade, &|x, z| Surface::ground(&land.surface, x, z));
+        for salt in [900128., 900155.] {
+            let ids = land.roads.cells().flat_map(|c| land.roads.corrected(c).collect::<Vec<_>>());
+            let mut roofed = 0;
+            for r in ids.map(|id| &land.roads[id]).filter(|r| r.salt == salt) {
+                roofed += (1..20).map(|i| f64::from(i) / 20.).filter(|t| bores.iter().any(|b| b.roofs(r.x + (r.u - r.x) * t, r.z + (r.v - r.z) * t))).count();
+            }
+            println!("{key} {salt}: 지붕 밑의 자리 {roofed}");
+            assert!(roofed > 0, "{key} {salt}: 지붕이 없음");
+        }
+    }
+}
+
+/// 월롱 구내의 둑은 도감로의 서쪽 어귀 뒤에서 끝난다. 지붕까지 내린 비탈의 판이 어귀의 앞으로 튀어나왔다.
+#[test]
+fn the_bank_ends_behind_the_mouths_of_dogam() {
+    use seoul_port::scene::ballast::{ballast, shoulder_stone};
+    use seoul_port::scene::rail_ground::project;
+    use seoul_port::scene::way::track_section;
+    /// 굴의 줄기와 지도에서 서쪽 어귀의 자리.
+    const WEST: [(f64, [f64; 2]); 2] = [(900198., [-16344., -25789.]), (900199., [-16347., -25779.])];
+    let kit = Surfaces::open();
+    load_seoul_trees(&kit);
+    for key in lines(&["Kc"]).iter().filter(|k| *k == "Kc") {
+        let (c, land) = land(key, 1.);
+        let stones = [Mat::STONE, Mat::CEMENT, ballast(&kit), shoulder_stone(&kit, 0).0];
+        let mut failed = vec![];
+        for (salt, [x, z]) in WEST {
+            let ids = land.roads.cells().flat_map(|c| land.roads.corrected(c).collect::<Vec<_>>());
+            // 어귀에 닿은 토막과 그 방향.
+            let near = |p: [f64; 2]| (p[0] - x).hypot(p[1] - z) < 3.;
+            let mouth = ids.filter(|id| land.roads[*id].salt == salt).find_map(|id| {
+                let (r, g) = (&land.roads[id], land.grade.known(id)?);
+                let ends = [([r.x, r.z], [r.u, r.v], g.a), ([r.u, r.v], [r.x, r.z], g.b)];
+                ends.into_iter().find(|e| near(e.0))
+            });
+            let ([x, z], [u, v], y) = mouth.unwrap_or_else(|| panic!("{key} {salt}: 어귀를 찾지 못함"));
+            let l = (x - u).hypot(z - v);
+            let (dx, dz) = ((x - u) / l, (z - v) / l);
+            let d = project(&c, x, z).expect("어귀 옆의 선로");
+            let walls: Vec<[[f64; 3]; 3]> = Built::of(&track_section(&c, &kit, d - 20., d + 20.).model, |m| stones.contains(&m)).0.into_iter().map(|t| t.map(|p| p.map(f64::from))).collect();
+            assert!(!walls.is_empty());
+            for out in [0.5, 1., 2., 3., 4., 5.] {
+                for q in [-3., -1.5, 0., 1.5, 3.] {
+                    let (px, pz) = (x + dx * out - dz * q, z + dz * out + dx * q);
+                    // 굴의 앞은 하늘이 열려 있다.
+                    if walls.iter().any(|t| hits(t, [px, y + 0.3, pz], [px, y + 7., pz])) {
+                        failed.push(format!("{key} {salt} 어귀에서 {out} m 앞, 옆 {q} m"));
+                    }
+                }
+            }
+        }
+        assert!(failed.is_empty(), "{}", failed.join("\n"));
+    }
 }
 
 /// 실제의 땅과 같지만 온 땅이 비었다고 답한다. `sunk`가 참이면 그것이 모두 지하차도라고도 답한다.
@@ -227,8 +290,7 @@ fn medians_leave_out_only_the_ways_down() {
     assert!(buried.is_empty(), "내려가는 길이 덮임 {}점", buried.len());
 }
 
-/// 굴의 도로는 그 위를 지나는 선로 가운데 가장 낮은 것에 맞는다. 가장 높은 것에 맞추면 구목포지하차도의 지붕이 1 m쯤 낮은 서동탄
-/// 상행의 자갈까지 올라오고, 구로와 구일 사이의 길은 8.8 m 높은 하행 완행에 맞아 낮은 선로의 바닥판에 차가 닿는다.
+/// 굴의 도로는 그 위를 지나는 선로 가운데 가장 낮은 것에 맞는다. 가장 높은 것에 맞추면 구로와 구일 사이의 길은 8.8 m 높은 하행 완행에 맞아 낮은 선로의 바닥판에 차가 닿는다.
 #[test]
 fn roads_in_the_bores_fit_the_lowest_track_above() {
     use seoul_port::scene::other_lines::lines_beside;
@@ -237,14 +299,17 @@ fn roads_in_the_bores_fit_the_lowest_track_above() {
     use seoul_port::scene::way::gap_at;
     use seoul_port::seoul::map::l1::open_roads;
     /// 노선, 굴의 줄기, 그 굴 위를 함께 지나는 옆 노선. 행당지하보차도에서는 수인분당선이 경의중앙선보다 낮다.
-    const UNEVEN: [(&str, f64, Option<&str>); 3] = [("K1D", 900046., None), ("K1", 900254., None), ("Kc", 900050., Some("Kd"))];
+    const UNEVEN: [(&str, f64, Option<&str>); 2] = [("K1", 900254., None), ("Kc", 900050., Some("Kd"))];
+    /// 두 선로가 거의 한 높이인 굴. 걸림만 같은 값으로 본다. 구목포지하차도는 서동탄 상행이 다 올라오기 30 m쯤 앞이라, 1 m쯤 낮다고
+    /// 셈했던 상행이 장면에서는 하행보다 0.21 m 낮다(레일 25.85 m와 26.06 m).
+    const LEVEL: [(&str, f64, Option<&str>); 1] = [("K1D", 900046., None)];
     /// 굴의 여유 높이. 버스가 지나지 못하는 낮은 굴의 도로는 여기서 모자라는 만큼 얕다.
     const TALL: f64 = 4.42;
     /// 레일에서 도로면까지는 5.55 m다. 표본이 3 m마다 있어 비탈에서 0.1 m까지 어긋난다.
     const ROOM: f64 = 5.4;
     /// 선로의 가운데에서 이 안쪽이면 그 선로의 밑이다.
     const NEAR: f64 = 1.;
-    for (key, salt, other) in UNEVEN {
+    for ((key, salt, other), uneven) in UNEVEN.map(|u| (u, true)).into_iter().chain(LEVEL.map(|u| (u, false))) {
         if !lines(&["K1", "K1D", "Kc"]).iter().any(|k| k == key) {
             continue;
         }
@@ -283,7 +348,7 @@ fn roads_in_the_bores_fit_the_lowest_track_above() {
         }
         println!("{key} {salt}: 레일 {rails:.2?}");
         assert!(met.iter().all(|n| *n > 0), "{key} {salt}: 굴 위에서 선로를 찾지 못한 노선이 있음 {met:?}");
-        assert!(rails[1] - rails[0] > 0.5, "{key} {salt}: 높이가 다른 두 선로를 찾지 못함 {rails:.2?}");
+        assert!(!uneven || rails[1] - rails[0] > 0.5, "{key} {salt}: 높이가 다른 두 선로를 찾지 못함 {rails:.2?}");
         assert!(failed.is_empty(), "{}", failed.join("\n"));
     }
 }

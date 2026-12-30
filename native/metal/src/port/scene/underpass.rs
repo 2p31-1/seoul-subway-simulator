@@ -8,7 +8,7 @@
 //! 통과 높이가 적힌 굴(`LIMITS`)만 그 값을 따른다.
 use super::bore_room::Room;
 use super::geometry::Batch;
-use super::rail_ground::on_bank;
+use super::rail_ground::{on_bank, project};
 use super::road_bank::{Banks, Brink};
 use super::road_corner::footway;
 use super::road_grade::{Ground, RoadGrade};
@@ -20,6 +20,7 @@ use crate::geom::{Color, Vector3, rgb, v3};
 use crate::js;
 use crate::lines::mix;
 use crate::model::Draw;
+use crate::seoul::map::l1::on_viaduct;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
@@ -394,14 +395,23 @@ fn carries(grade: &RoadGrade, r: &Road, [from, to]: [f64; 2], y: f64) -> bool {
     })
 }
 /// 칸 위나 바로 옆에 선로가 있는가. 높은 고가의 선로는 세지 않는다.
+///
+/// 달리는 선로는 레일이 아니라 열차 자리의 꼭대기(레일 위 6.7 m)로 재므로, 레일이 도로보다 7.3 m 넘게 높으면 고가로 보게 된다.
+/// 용산 북쪽의 새창로는 레일이 8.3 m쯤 높아 둑 밑인데도 굴이 되지 못했고, 둑의 비탈이 길을 막았다. 흙둑이면 더 높은 데까지 센다.
 fn railed(grade: &RoadGrade, r: &Road, [from, to]: [f64; 2], y: f64) -> bool {
     let (l, t) = (r.length(), (from + to) / 2.);
     let (x, z) = (mix(r.x, r.u, t / l), mix(r.z, r.v, t / l));
     let turn = -js::atan2(r.u - r.x, r.v - r.z);
     // 노반의 비탈까지 덮는다.
     let (w, long) = (r.width + 4., to - from + 8.);
-    let near = |rail: f64| rail != f64::NEG_INFINITY && rail < y + 14.;
-    near((grade.clearance)(x, z, w, long, turn)) || near(grade.tracks.below(x, z, w, long, turn))
+    /// 도로면에서 잰 한도와, 흙둑에서 더 세는 높이. 어림이다.
+    const HIGH: f64 = 14.;
+    const BANK: f64 = 3.;
+    let near = |top: f64, most: f64| top != f64::NEG_INFINITY && top < y + most;
+    let own = (grade.clearance)(x, z, w, long, turn);
+    let c = &*grade.course;
+    let bank = || on_bank(c, x, z) && !project(c, x, z).is_some_and(|d| on_viaduct(c, d));
+    near(own, HIGH) || near(own, HIGH + BANK) && bank() || near(grade.tracks.below(x, z, w, long, turn), HIGH)
 }
 /// 칸을 건너는 선로 가운데 지붕보다 낮게 깔린 것이 있는가. 굴의 깊이는 토막에서 가장 높은 선로에 맞추는데, 달리는 선로에서 23 m
 /// 넘게 떨어진 측선은 둘레의 땅까지 내려온다. 거기에 지붕을 놓으면 구내의 선로 위로 상자가 솟는다(용산의 새창로).
@@ -427,6 +437,9 @@ fn pieces(length: f64) -> Vec<[f64; 2]> {
 /// 공원로). 달리는 선로가 다리나 고가로 건너는 굴은 한 칸이라도 있으면 통째로 빼서 땅 위의 길로 둔다(대림로). 선로가 위에 없는
 /// 토막과 지붕보다 낮은 측선만 지나는 토막도 땅 위의 길로 남는다.
 fn banked(grade: &RoadGrade, ids: &[RoadId]) -> HashSet<RoadId> {
+    /// 승강장이 바로 위까지 뻗었지만 흙둑과 옹벽을 뚫고 지나는 굴의 줄기. `on_bank`는 승강장 옆을 둑으로 치지 않으므로 어귀의 틀이
+    /// 없이 옹벽에 구멍만 났다. 배방역 옆의 한내로 두 차도다. 둑이라는 것은 장면에서 보았고 사진으로 확인하지는 않았다.
+    const PLATFORMS: [i64; 2] = [900128, 900155];
     // 굴마다 달리는 선로가 건너는 칸이 모두 둑인가.
     let mut banks: HashMap<i64, bool> = HashMap::new();
     let mut under = vec![];
@@ -443,7 +456,7 @@ fn banked(grade: &RoadGrade, ids: &[RoadId]) -> HashSet<RoadId> {
             }
             seen |= !low_tracks(grade, r, step, mix(g.a, g.b, t));
             if (grade.clearance)(x, z, r.width, step[1] - step[0], turn) != f64::NEG_INFINITY {
-                *banks.entry(r.salt as i64).or_insert(true) &= on_bank(&grade.course, x, z);
+                *banks.entry(r.salt as i64).or_insert(true) &= PLATFORMS.contains(&(r.salt as i64)) || on_bank(&grade.course, x, z);
             }
         }
         if seen {
@@ -742,6 +755,14 @@ impl Bore {
         let t = js::max(0., js::min(1., ((x - a) * dx + (z - b) * dz) / js::max(dx * dx + dz * dz, 1e-9)));
         (js::hypot(&[x - a - dx * t, z - b - dz * t]) - self.half, self.roof.map(|[p, q]| mix(p, q, t)))
     }
+    /// 이 자리가 지붕의 밑인가. `near`는 두 끝을 둥글게 재어 어귀의 앞까지 굴로 치지만, 여기서는 어귀에서 끝난다. 옆은 벽의 두께 속까지다.
+    pub fn roofs(&self, x: f64, z: f64) -> bool {
+        let [[a, b], [u, v]] = self.ends;
+        let (dx, dz) = (u - a, v - b);
+        let l = js::max(js::hypot(&[dx, dz]), 1e-9);
+        let (t, q) = (((x - a) * dx + (z - b) * dz) / l, ((z - b) * dx - (x - a) * dz) / l);
+        self.roof.is_some() && (0. ..=l).contains(&t) && js::abs(q) < self.half - THICK / 2.
+    }
 }
 /// 폭이 `width`인 나무나 풀이 지하차도에 걸리지 않는가. 하늘이 열린 길과, 지붕 위의 흙이 뿌리보다 얕은 자리에는 심지
 /// 않는다. 나무보다 좁은 것은 제 폭만큼의 흙이면 된다. `ground`는 그 자리의 땅이다.
@@ -773,7 +794,7 @@ pub fn bores(grade: &RoadGrade, ground: &dyn Fn(f64, f64) -> f64) -> Vec<Bore> {
     out
 }
 /// 옹벽과 지붕을 놓지 않고 땅 위의 길로 둔 지하차도에서 비워 둘 자리. 본선은 다리나 고가로 건너도, 지도의 측선은 다리를 모르고
-/// 옹벽을 땅까지 내려 차도를 막는다(배방역 옆의 한내로). 측선이 낮게 깔려 길을 막지 않고는 지날 수 없는 칸은 뺀다.
+/// 옹벽을 땅까지 내려 차도를 막는다. 측선이 낮게 깔려 길을 막지 않고는 지날 수 없는 칸은 뺀다.
 pub fn passes(grade: &RoadGrade) -> Vec<Room> {
     /// 천장으로 친 높이에서 측선의 노반이 이만큼 내려오기도 한다(`low_tracks`). 노반은 자르지 않는다.
     const BED: f64 = 0.2;

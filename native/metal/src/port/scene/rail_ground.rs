@@ -28,7 +28,7 @@ use crate::js;
 use super::underpass::Bore;
 use super::way::gap_at;
 use crate::seoul::map::l1::open_roads;
-use crate::lines::smoothstep;
+use crate::lines::{mix, smoothstep};
 use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::texture::{Filter, Format, Texture};
 use std::sync::{Arc, LazyLock};
@@ -794,6 +794,98 @@ impl<'a> WallFoot<'a> {
             let [d, x] = at(d)[face];
             js::min(top, self.level(d, x))
         }
+    }
+}
+/// 둑의 바깥쪽이 굴의 어귀를 지나는 자리들: 굴마다 선로를 따라 잰 두 끝과, 거기서 비탈이 끝날 옆 자리.
+#[derive(Default)]
+pub(super) struct Brows(Vec<[f64; 4]>);
+impl Brows {
+    /// 나란한 두 굴의 틈이 이보다 좁으면 비탈을 두지 않는다. 도감로의 틈은 2 m쯤이다. 어림이다.
+    const NARROW: f64 = 4.;
+    /// 굴의 옆에서 비탈이 제 폭으로 펴지는 거리. 어림이다.
+    const BESIDE: f64 = 3.;
+    /// 굴이나 두 굴의 틈까지의 거리와, 거기서 비탈이 끝날 자리. 굴에서 멀면 없다.
+    fn at(&self, d: f64) -> Option<(f64, f64)> {
+        let inside = self.0.iter().find(|[u, v, ..]| (*u..=*v).contains(&d)).map(|[u, v, p, q]| (0., mix(*p, *q, (d - u) / js::max(v - u, 1e-9))));
+        let between = || {
+            let gap = self.0.windows(2).find(|w| d > w[0][1] && d < w[1][0] && w[1][0] - w[0][1] < Self::NARROW)?;
+            Some((0., mix(gap[0][3], gap[1][2], (d - gap[0][1]) / (gap[1][0] - gap[0][1]))))
+        };
+        let beside = || {
+            let ends = self.0.iter().flat_map(|[u, v, p, q]| [(js::abs(d - u), *p), (js::abs(d - v), *q)]);
+            ends.filter(|(off, _)| *off < Self::BESIDE).min_by(|a, b| a.0.total_cmp(&b.0))
+        };
+        inside.or_else(between).or_else(beside)
+    }
+    /// 굴의 지붕 위인가. 두 굴의 틈은 아니다.
+    pub fn over(&self, d: f64) -> bool {
+        self.0.iter().any(|[u, v, ..]| (*u..=*v).contains(&d))
+    }
+    /// 비탈이 끝날 옆 자리와, 비탈이 제 폭으로 펴진 몫(0~1). 굴에서 멀면 없다.
+    pub fn edge(&self, d: f64) -> Option<(f64, f64)> {
+        self.at(d).map(|(off, edge)| (edge, smoothstep(0., Self::BESIDE, off)))
+    }
+    /// `a`~`z`를 비탈의 꼴이 바뀌는 데서 나눈다. 굴이 없으면 통째다.
+    pub fn parts(&self, a: f64, z: f64) -> Vec<(f64, f64)> {
+        let mut cuts: Vec<f64> = self.0.iter().flat_map(|[u, v, ..]| [u - Self::BESIDE, *u, *v, v + Self::BESIDE]).filter(|d| *d > a + 0.001 && *d < z - 0.001).collect();
+        cuts.extend([a, z]);
+        cuts.sort_by(f64::total_cmp);
+        cuts.windows(2).filter(|w| w[1] - w[0] > 0.001).map(|w| (w[0], w[1])).collect()
+    }
+}
+impl WallFoot<'_> {
+    /// `a`~`z`의 둑이 만나는 어귀들. `at`은 거리와, 둑의 축에서 바깥으로 잰 거리에서 옆 자리를 준다. `most`는 비탈의 끝까지다.
+    /// 비탈은 어귀의 윗벽 바로 뒤에서 끝난다. 굴이 비탈의 끝보다 멀리까지 이어지면 `most`에서 끝난다.
+    pub fn brows(&self, a: f64, z: f64, at: &dyn Fn(f64, f64) -> f64, most: f64) -> Brows {
+        const STEP: f64 = 0.25;
+        /// 토막의 밖에 있는 굴도 그 옆의 비탈을 접으므로 굴 하나의 폭보다 넉넉히 살핀다.
+        const AROUND: f64 = 14.;
+        /// 어귀의 윗벽은 두께가 0.45 m다.
+        const BEHIND: f64 = 0.6;
+        let bores = &self.streets.bores;
+        if bores.is_empty() || z <= a {
+            return Brows::default();
+        }
+        let roofed = |d: f64, out: f64| {
+            let (u, v) = self.streets.at(d, at(d, out));
+            bores.iter().any(|b| b.roofs(u, v))
+        };
+        // 바깥에서 들어오며 처음 만나는 지붕의 끝.
+        let edge = |d: f64| {
+            let n = js::ceil((most + BEHIND) / STEP);
+            let first = js::range(0., n + 1.).map(|i| (n - i) * STEP).find(|out| roofed(d, *out))?;
+            let (mut lo, mut hi) = (first, first + STEP);
+            for _ in 0..8 {
+                let mid = (lo + hi) / 2.;
+                if roofed(d, mid) { lo = mid } else { hi = mid }
+            }
+            Some(js::min(most, lo - BEHIND))
+        };
+        let turn = |mut inside: f64, mut outside: f64| {
+            for _ in 0..8 {
+                let mid = (inside + outside) / 2.;
+                if edge(mid).is_some() { inside = mid } else { outside = mid }
+            }
+            inside
+        };
+        let (from, to) = (a - AROUND, z + AROUND);
+        let n = js::ceil((to - from) / STEP);
+        let place = |i: f64| from + (to - from) * i / n;
+        let (mut spans, mut run) = (vec![], None::<[f64; 2]>);
+        for i in js::range(0., n + 1.) {
+            let here = place(i);
+            run = match (edge(here).is_some(), run) {
+                (true, None) => Some([if i > 0. { turn(here, place(i - 1.)) } else { here }, here]),
+                (true, Some([start, _])) => Some([start, here]),
+                (false, Some([start, last])) => {
+                    spans.push([start, turn(last, here)]);
+                    None
+                }
+                (false, None) => None,
+            };
+        }
+        spans.extend(run);
+        Brows(spans.into_iter().filter_map(|[u, v]| Some([u, v, edge(u)?, edge(v)?])).collect())
     }
 }
 /// The profile of one side: mirrored and reversed for side -1.
