@@ -1043,7 +1043,30 @@ mod tests {
     }
     #[test]
     fn traffic_gear_changes_without_replacing_windows_doors_or_lamps() {
-        for code in ["K2", "KoS", "Kb"] {
+        // 다른 차가 모두 시야에 든 경우. 정점·인덱스만 같은 모양을 한 번씩 세고,
+        // 삼각형·그리기는 보이는 차마다 센다. 실제 렌더 패스 수와 기기 메모리는 별도다.
+        fn cost(stage: &Stage, keep: impl Fn(usize, &Draw) -> bool) -> [usize; 3] {
+            let mut seen = std::collections::HashSet::new();
+            let mut out = [0; 3];
+            for (i, draw) in stage.models[0].draws.iter().enumerate() {
+                if !keep(i, draw) {
+                    continue;
+                }
+                let Shape::Coach(g) = &draw.shape else { unreachable!() };
+                out[0] += g.indices.len() / 3 * draw.instances.len().max(1);
+                out[1] += 1;
+                if seen.insert(Arc::as_ptr(g)) {
+                    out[2] += std::mem::size_of_val(g.vertices.as_slice()) + std::mem::size_of_val(g.indices.as_slice());
+                }
+            }
+            out
+        }
+        // 38계통의 기본 편성과 공항철도 직통을 한 편성씩 만든다.
+        let codes = [
+            "K1", "K1S", "K1D", "K1G", "K2", "K2S", "K2D", "K3", "K4", "K5", "K5M", "K6", "K7", "K8", "K9", "K9X", "Ka", "Kb", "Ke", "Kc", "KcS",
+            "KcN", "KcD", "Kd", "Kf", "KfG", "Kg", "Kh", "Ki", "Kj", "KjD", "Kp", "Kk", "Kl", "Km", "Kn", "Ko", "KoS", "KeX",
+        ];
+        for code in codes {
             let (kit, mut stage) = (Surfaces::default(), Stage::default());
             let mut train = make_train(&kit, "gear", code, get_train_spec(code, None), &blank(), true);
             let cars = train.cars();
@@ -1057,8 +1080,10 @@ mod tests {
             train.show(&mut stage);
             train.set_lamps(false, true);
             train.update(&kit, &mut stage, 0., 0., 0.625, 0., 0.);
-            let mut shapes = std::collections::HashSet::new();
-            let (mut extra_bytes, mut extra_triangles) = (0, 0);
+            let common = cost(&stage, |i, _| !train.other_gear.iter().any(|g| g.simple.contains(&i) || g.detailed.contains(&i)));
+            let stored = cost(&stage, |_, _| true)[2];
+            let off = cost(&stage, |_, d| d.visible);
+            let mut extra_triangles = 0;
             let triangles = |stage: &Stage, range: Range<usize>| {
                 stage.models[0].draws[range]
                     .iter()
@@ -1076,18 +1101,11 @@ mod tests {
                 let detailed = triangles(&stage, gear.detailed.clone());
                 assert!(detailed > simple && simple > 0, "{code} {i} {simple} {detailed}");
                 extra_triangles += detailed - simple;
-                for d in &stage.models[0].draws[gear.detailed.clone()] {
-                    let Shape::Coach(g) = &d.shape else { unreachable!() };
-                    if shapes.insert(Arc::as_ptr(g)) {
-                        extra_bytes += std::mem::size_of_val(g.vertices.as_slice()) + std::mem::size_of_val(g.indices.as_slice());
-                    }
-                }
                 for (list, visible) in [(&gear.simple, true), (&gear.detailed, false)] {
                     let parts = &stage.models[0].draws[list.clone()];
                     assert!(parts.iter().all(|d| d.visible == visible && d.node == body[0].node));
                 }
             }
-            println!("{code} {cars}량 대차·지붕 기기 전부 상세일 때 증분 {extra_triangles}삼각형, 편성당 추가 기하 {extra_bytes} B");
             for (distance, enabled, near) in [
                 (600., true, false),
                 (100., true, true),
@@ -1111,6 +1129,20 @@ mod tests {
                 assert_eq!(train.coatings.state.doors, [0.625, 0.]);
                 assert_eq!(train.coatings.state.headlamps, [0., 1.]);
             }
+            assert_eq!(off, cost(&stage, |_, d| d.visible));
+            // 직선에서 같은 높이로 정면 접근. 100 m는 첫 차만, 0 m는 선두에 눈이 닿은 순간이다.
+            let length = train.spec.length;
+            let [at100, at0, all] = [100., 0., -0.5 * length * cars as f64].map(|front| {
+                for i in 0..cars {
+                    let distance = if front >= 0. { front + i as f64 * length } else { (front + (i as f64 + 0.5) * length).abs() - length * 0.5 };
+                    train.set_other_detail(&mut stage, i, distance, true);
+                }
+                cost(&stage, |_, d| d.visible)
+            });
+            assert!(common[0] < off[0] && off[0] < at100[0] && at100[0] <= at0[0] && at0[0] <= all[0], "{code}");
+            assert_eq!(off[0] + extra_triangles, all[0], "{code}");
+            assert!(stored > off[2] && stored > all[2]);
+            println!("traffic-gear {code} {cars} common={common:?} off={off:?} at100={at100:?} at0={at0:?} all={all:?} stored={stored}");
         }
     }
     #[test]
