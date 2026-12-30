@@ -2976,7 +2976,7 @@ fn the_mains_carried_past_the_terminals_are_drawn_once() {
     assert!(failed.is_empty(), "{} {:#?}", failed.len(), &failed[..failed.len().min(40)]);
 }
 
-/// 장암, 서동탄, 연천, 신창, 오이도, 지평, 춘천, 신내의 정차점 너머에서 본선은 넘겨주는 자리까지 레일과 침목이 있고, 거기서 지도의
+/// 장암, 서동탄, 연천, 신창, 오이도, 지평, 춘천, 신내, 청량리, 광운대의 정차점 너머에서 본선은 넘겨주는 자리까지 레일과 침목이 있고, 거기서 지도의
 /// 선로가 턱 없이 이어받아 100 m를 더 간다. 본선이 있는 동안 그 자리에 배경 선로가 없고, 넘겨준 뒤에는 본선의 레일이 없다. 전에는 본선이 498 m까지 곧게
 /// 이어져, 180 m쯤부터 나타나는 지도의 선로와 두 벌이었다.
 #[test]
@@ -3007,6 +3007,8 @@ fn the_mains_run_on_into_the_map_past_the_terminals() {
         ("Kf", "P140"),
         ("KfG", "P140"),
         ("K6", "648"),
+        ("Kf", "K117"),
+        ("KfG", "119"),
     ];
     for (key, code) in list {
         for dir in [1., -1.] {

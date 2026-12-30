@@ -134,7 +134,7 @@ pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f6
         "K9" => south::aside(line, track, half, d),
         "KoS" => solo::aside(line, track, half, d),
         "Kg" | "Km" => terminal_yards::aside(line, track, d),
-        "K1S" | "K1D" | "Kc" | "K6" => terminal_yards::lead(line, track, d),
+        "K1S" | "K1D" | "Kc" | "K6" | "Kf" => terminal_yards::lead(line, track, d),
         _ => 0.,
     }
 }
