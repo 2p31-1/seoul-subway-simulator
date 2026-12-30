@@ -196,13 +196,15 @@ fn unlit(f: Finish) -> Finish {
 struct Shell {
     lights: Lights,
     near: bool,
+    // 예비 원경은 외판 한 장만 쓴다. 중경부터 앞창 너머로 운전실이 보인다.
+    cab_interior: bool,
     body: CoachMesh,
     window: CoachMesh,
     text: CoachMesh,
 }
 impl Shell {
     fn new(near: bool) -> Self {
-        Self { lights: RUNNING, near, body: mesh(), window: mesh(), text: mesh() }
+        Self { lights: RUNNING, near, cab_interior: near, body: mesh(), window: mesh(), text: mesh() }
     }
     fn pack(self) -> Shapes {
         Shapes::pack(self.body, self.window, self.text)
@@ -951,7 +953,7 @@ const WINDSHIELD_TOP: f64 = 3.63;
 const LINING_TOP: f64 = 3.705;
 
 /// 옆벽·뒤벽은 지붕 어깨에 맞춰 꺾는다. 유리 안팎의 창틀은 같은 열린 영역을 공유한다.
-fn cab_lining(m: &CoachMesh, d: f64, trim: f64) {
+fn cab_lining(m: &CoachMesh, d: f64, trim: f64, near: bool) {
     let at = |x: f64, y, l: f64| [-d * x, y, d * l];
     let dim = indoor(0.37);
     let deep = indoor(0.24);
@@ -966,7 +968,7 @@ fn cab_lining(m: &CoachMesh, d: f64, trim: f64) {
         for s in SIDES {
             let wall = |l, y| at(s * (cab_half(y) - 0.054), y, l);
             let corner = |y| wall(cab_edge(y) - 0.086, y);
-            let window = a == 2.65;
+            let window = near && a == 2.65;
             let start = if window { 7.78 } else { 5.96 };
             if window {
                 m.sheet(dim, trim, &wall, 5.96, a, 7.11, b, None);
@@ -988,15 +990,25 @@ fn cab_lining(m: &CoachMesh, d: f64, trim: f64) {
     for (k, s) in SIDES.into_iter().enumerate() {
         let x = s * 0.607;
         m.ring_with(deep, rubber, &front, x, 3.205, 1.146, 0.85, 0.002, 0.041, &glass, 0.018, 3.);
-        m.rod(dim, DARK, front(s * 1.159, 2.781), front(s * 1.159, 3.576), 0.022, 8., 0.022, true);
+        if near {
+            m.rod(dim, DARK, front(s * 1.159, 2.781), front(s * 1.159, 3.576), 0.022, 8., 0.022, true);
+        }
         // 8280호에서 보이는 양쪽 독립 차광막과 아래 고정바. 차양은 앞유리와 같은 경사다.
         let top = 3.552;
         let bottom = top - BLINDS[k];
         let cloth = |u, y| at(u, y, cab_nose(y) - 0.161);
-        m.rod(deep, DARK, cloth(x - 0.546, top), cloth(x + 0.546, top), 0.039, 12., 0.039, true);
+        if near {
+            m.rod(deep, DARK, cloth(x - 0.546, top), cloth(x + 0.546, top), 0.039, 12., 0.039, true);
+        } else {
+            m.box_(deep, DARK, cloth(x, top), [1.092, 0.078, 0.078]);
+        }
         m.sheet(indoor(0.48), rgb(0xe2d3a2), &cloth, x - 0.528, bottom, x + 0.528, top, None);
-        m.housing(dim, rubber, cloth(x, bottom), [1.079, 0.022, 0.023], 0.006, 'x', 2.);
-        m.rod(dim, DARK, front(s * 0.056, 2.793), front(s * 0.056, 3.592), 0.015, 8., 0.015, true);
+        if near {
+            m.housing(dim, rubber, cloth(x, bottom), [1.079, 0.022, 0.023], 0.006, 'x', 2.);
+            m.rod(dim, DARK, front(s * 0.056, 2.793), front(s * 0.056, 3.592), 0.015, 8., 0.015, true);
+        } else {
+            m.box_(dim, rubber, cloth(x, bottom), [1.079, 0.022, 0.023]);
+        }
     }
 }
 
@@ -1008,7 +1020,7 @@ fn driver(shell: &Shell, d: f64) {
     let panel = rgb(0x242b31);
     // 양 운전실의 운전사 쪽과 보조석 쪽을 진행 방향에 맞춘다.
     m.box_(dim, CAST, at(0., CAB.floor - 0.045, 7.321), [2.96, 0.09, 2.812]);
-    cab_lining(m, d, trim);
+    cab_lining(m, d, trim, shell.near);
     m.box_(dim, DARK, at(0., 2.805, 5.987), [0.716, 1.752, 0.053]);
     m.box_(dim, GREY, at(0., 2.805, 6.021), [0.675, 1.709, 0.021]);
     m.box_(dim, PANE, at(0., 3.059, 6.038), [0.365, 0.553, 0.019]);
@@ -1016,6 +1028,16 @@ fn driver(shell: &Shell, d: f64) {
     m.box_(indoor(if d < 0. { 0.82 } else { 0.16 }), IVORY, at(0., 3.694, 6.769), [0.662, 0.028, 0.203]);
     m.box_(dim, trim, at(0., 3.689, 8.272), [2.354, 0.163, 0.178]);
     m.box_(dim, rgb(0xe5d8a8), at(0., 3.673, 8.178), [0.249, 0.087, 0.012]);
+    if !shell.near {
+        // 앞창에 비치는 두 등받이와 머리받침만 남긴다. 가동 의자는 기존 근경 마디에만 있다.
+        let cloth = rgb(0x344761);
+        let [x, y, z] = SEAT;
+        m.box_(dim, cloth, at(x, y + 0.744, -z - 0.238), [0.501, 0.689, 0.129]);
+        m.box_(dim, cloth, at(x, y + 1.128, -z - 0.269), [0.362, 0.177, 0.14]);
+        m.box_(dim, cloth, at(0.83, 2.705, 7.182), [0.501, 0.689, 0.129]);
+        m.box_(dim, cloth, at(0.83, 3.081, 7.155), [0.36, 0.177, 0.14]);
+        return;
+    }
     shell.text.sticker(COATED, label(0., 0., 256., 96.), &|x, y| at(x, y, 8.17), 0., 3.673, 0.217, 0.075);
     for s in SIDES {
         m.box_(dim, DARK, at(1.406 * s, 2.658, 6.496), [0.052, 1.376, 0.758]);
@@ -1162,6 +1184,8 @@ fn cab(shell: &Shell, d: f64) {
     let number = label(0., 0., 256., 96.);
     if shell.near {
         shell.text.sticker(COATED, number, &|x, y| [d * x, y, d * 9.388], 0., 1.642, 0.61, 0.224);
+    }
+    if shell.cab_interior {
         m.outdoors();
         driver(shell, d);
         m.indoors();
@@ -1271,7 +1295,7 @@ fn cab(shell: &Shell, d: f64) {
 }
 
 fn locomotive(near: bool, lights: Lights) -> Shapes {
-    let shell = Shell { lights, ..Shell::new(near) };
+    let shell = Shell { lights, cab_interior: true, ..Shell::new(near) };
     locomotive_shell(&shell);
     shell.body.outdoors();
     shell.pack()
@@ -2542,5 +2566,13 @@ mod tests {
         let bytes: usize = seen.values().sum();
         println!("무궁화호 중복 제외 메시 {bytes} B, 512×256 RGBA 1장");
         assert!(bytes < 40_000_000);
+
+        // 중경만 남겨도 기관차의 앞창은 양끝 모두 한 번, 같은 유리 재질로 그린다.
+        let simple = set.for_traffic().middle_only();
+        let mut panes = simple.cars[0].middle.iter().map(|&i| &simple.model.draws[i]).filter(|draw| draw.material == mat(WINDSHIELD));
+        let glass = panes.next().unwrap();
+        assert_eq!(glass.node, 1);
+        assert!(panes.next().is_none());
+        assert!(kit.material(glass.material).transparent);
     }
 }

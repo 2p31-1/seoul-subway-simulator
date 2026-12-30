@@ -86,10 +86,9 @@ pub(super) fn windshield(shell: &Shell, s: f64, d: f64) {
     let lip = |x, y| [x, y, d * (cab_nose(y) - recess(x) + 0.004)];
     m.ring_with(RUBBERY, DARK, &skin, s * 0.607, 3.205, 1.146, 0.85, 0.002, 0.041, &lip, 0.018, 3.);
     let glazing = |x, y| [x, y, d * (cab_nose(y) - recess(x))];
+    let pane = if shell.cab_interior { &shell.window } else { m };
     for i in 0..PANES {
-        shell
-            .pane()
-            .sheet(COATED, PANE, &glazing, s * border(i), 2.81, s * border(i + 1), 3.60, None);
+        pane.sheet(COATED, PANE, &glazing, s * border(i), 2.81, s * border(i + 1), 3.60, None);
     }
     let pivot = wiper_origin(s, d);
     m.rod(
@@ -291,6 +290,73 @@ pub(super) fn passage(m: &CoachMesh, d: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn both_cabs_keep_the_front_panes_but_the_fallback_stays_opaque() {
+        let near = locomotive(true, RUNNING);
+        let middle = locomotive(false, RUNNING);
+        let shell = Shell::new(false);
+        locomotive_shell(&shell);
+        let far = shell.pack();
+        let front = |g: &CoachGeometry| {
+            g.vertices
+                .iter()
+                .filter(|v| {
+                    let [x, y, z] = v.position.map(f64::from);
+                    (2.809..3.601).contains(&y) && (0.059..1.151).contains(&x.abs()) && (z.abs() - cab_nose(y) + recess(x)).abs() < 1e-5
+                })
+                .copied()
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(middle.glass.indices.len(), 4 * PANES * 6);
+        assert_eq!(middle.glass.vertices.len(), 4 * PANES * 4);
+        assert_eq!(front(&near.glass), middle.glass.vertices);
+        assert!(front(&middle.body).is_empty() && front(&near.body).is_empty());
+        assert!(far.glass.indices.is_empty() && far.text.indices.is_empty());
+        assert!(front(&far.body).iter().map(|v| v.position).eq(middle.glass.vertices.iter().map(|v| v.position)));
+    }
+
+    #[test]
+    fn front_glass_keeps_its_backing_with_the_cab_light_on_and_off() {
+        // 앞창 안쪽을 정면으로 보았을 때 가장 먼저 만나는 면. 원화의 휘도는 따로 확인한다.
+        fn hit(g: &CoachGeometry, d: f64, u: f64, y: f64) -> (f64, [u8; 4], [u8; 4]) {
+            let q = [-d * u, y, 0.];
+            let area = |a: V, b: V, c: V| (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+            let mut best = (0., [0; 4], [0; 4]);
+            for t in g.indices.chunks_exact(3) {
+                let [a, b, c] = [0_usize, 1, 2].map(|i| g.vertices[t[i] as usize].position.map(f64::from));
+                let det = area(a, b, c);
+                if det.abs() < 1e-10 {
+                    continue;
+                }
+                let weights = [area(q, b, c), area(a, q, c), area(a, b, q)].map(|n| n / det);
+                if weights.iter().any(|w| *w < -1e-7) {
+                    continue;
+                }
+                let z = d * (weights[0] * a[2] + weights[1] * b[2] + weights[2] * c[2]);
+                if z > best.0 && z < cab_nose(y) - recess(u) {
+                    let v = &g.vertices[t[0] as usize];
+                    best = (z, v.color, v.finish);
+                }
+            }
+            best
+        }
+        for cab in [true, false] {
+            let lights = Lights { cab, ..RUNNING };
+            let near = locomotive(true, lights);
+            let middle = locomotive(false, lights);
+            for d in SIDES {
+                let shade = cab_nose(3.44) - 0.161;
+                for (u, y, depth) in [(-0.607, 3.44, shade), (0.607, 3.44, shade), (-0.49, 3.23, 5.964), (0.811, 3.082, 7.225)] {
+                    let (z, color, finish) = hit(&near.body, d, u, y);
+                    let (other, paint, surface) = hit(&middle.body, d, u, y);
+                    assert!((z - depth).abs() < 1e-5 && (other - z).abs() < 1e-5, "{d} {u} {y} {z} {other}");
+                    assert_eq!((paint, surface), (color, finish));
+                    assert_eq!(surface[2] > 4, cab);
+                }
+            }
+        }
+    }
 
     #[test]
     fn windscreen_glass_and_cheek_boundaries() {
