@@ -1,7 +1,7 @@
 //! src/scene/yard-joins.ts
 use super::ballast::{ballast, shoulder_stone};
 use super::catenary::{aerial_down, strung};
-use super::geometry::{Batch, Sweep, P};
+use super::geometry::{BESIDE, Batch, Sweep, P};
 use super::guro_yard::guro_layout;
 use super::han::han_layout;
 use super::mapped_roads::in_trough;
@@ -9,10 +9,11 @@ use super::rail_ground::{WallFoot, bank_foot};
 use super::siding_map::{side_way, span_of, spans};
 use super::suwon_mains;
 use super::sidetrack_support::wire_fed;
-use super::geumjeong_links::{far_of, from_line_four, links};
+use super::geumjeong_links::{eased, far_of, from_line_four, links};
 use super::other_lines::mate_roads;
 use super::turnout::{HEAD_WIDTH, junction, rail_centre};
 use super::verge::{VergeLand, verge_land};
+use super::way::gap_at;
 use super::wayside::road_axes;
 use super::wide_yards::onto_refuge_road;
 use super::yongsan_north_yard::yongsan_north_axes;
@@ -172,10 +173,84 @@ fn from_mangu(c: &Course, map: &YardMap, row: Row, near: f64, roads: &dyn Fn(f64
     });
     Some((node, found))
 }
+/// 두 본선을 잇는 지도의 건넘선을 그리는 자리: 노선과, 지도에서 그 건넘선의 가운데. 두 본선이 11.6 m보다 가까우면 그 사이의 조각은 모두
+/// 어느 한쪽의 여유(5.8 m)에 걸려 숨고, 이음은 그려진 조각에서 시작하므로 거기에는 아무것도 놓이지 않는다. 다른 역의 것은 침목, 전주와
+/// 다른 모형을 살펴보지 않아 넣지 않았다. 지금은 상봉의 서쪽에서 경춘선의 상행과 하행을 잇는 것 하나다.
+const CROSSED: [(&str, [f64; 2]); 1] = [("Kf", [9397.5, -3414.2])];
+/// `d`가 그런 자리인가. 상봉의 건넘선은 두 끝이 가운데에서 57 m다. 그 서쪽에서 망우선이 하행에 붙는 분기기(OSM 404546098, 87 m)까지
+/// 들어가면 망우선을 건넘선으로 안다.
+fn crossed_at(c: &Course, d: f64) -> bool {
+    const REACH: f64 = 75.;
+    let near = |[x, z]: [f64; 2]| {
+        let p = c.frame(d);
+        js::hypot(&[p.x - x, p.z - z]) < REACH
+    };
+    !WEB_LOOK && c.line.shared && CROSSED.iter().any(|(line, at)| c.line.code == *line && near(*at))
+}
+/// 두 끝이 모두 본선에 올라타는, `across_mains`의 이음인가. 달리는 선로에서 맞은편 본선으로 간다.
+pub fn crosses_mains(j: &Join) -> bool {
+    j.between && j.merges && j.meets == [false; 2]
+}
+/// `a`에서 `z`까지에 그런 건넘선이 있는가.
+pub(super) fn mains_crossed(c: &Course, a: f64, z: f64) -> bool {
+    (crossed_at(c, a) || crossed_at(c, z)) && joins_between(c, a, z).iter().any(crosses_mains)
+}
+/// `row`가 달리는 선로의 분기기에서 맞은편 본선 쪽으로 떠나는 칸이면, 거기서 맞은편 본선까지 지도를 따라간 이음. 도중의 조각이 하나라도
+/// 그려지면 다른 이음의 몫이므로 놓지 않는다. 전선은 달지 않는다(두정과 신내의 건넘선도 그렇다).
+fn across_mains(c: &Course, map: &YardMap, row: Row, near: f64) -> Option<([f64; 2], Result<Join, &'static str>)> {
+    /// 지도의 마디가 본선 위인 거리. 상봉에서 지도와 중심선은 0.09 m와 0.23 m 어긋난다.
+    const ON: f64 = 0.4;
+    /// 첫 칸이 본선에서 멀어지는 거리. 본선을 따라가는 칸은 0.2 m 안에서 오간다.
+    const PARTS: f64 = 0.3;
+    /// 분기기에서는 곧은 쪽으로 간다.
+    const STRAIGHT: f64 = 0.97;
+    if !crossed_at(c, near) {
+        return None;
+    }
+    let side = js::sign(gap_at(c, near));
+    let spot = |[x, z]: [f64; 2], near: f64| {
+        let p = project(c, x, z, near);
+        [p.d, p.x]
+    };
+    let (first, second) = ([row[0], row[1]], [row[2], row[3]]);
+    let (start, mut at) = [(first, second), (second, first)].into_iter().find(|(p, q)| {
+        let (p, q) = (spot(*p, near), spot(*q, near));
+        js::abs(p[1]) < ON && (q[1] - p[1]) * side > PARTS
+    })?;
+    let (mut from, mut before) = (row, start);
+    let mut nodes = vec![spot(start, near), spot(at, near)];
+    loop {
+        let [d, x] = nodes[nodes.len() - 1];
+        if !crossed_at(c, d) || nodes.len() > 24 {
+            return None;
+        }
+        if js::abs(x - gap_at(c, d)) < ON {
+            break;
+        }
+        let way = |p: [f64; 2], q: [f64; 2]| {
+            let long = js::hypot(&[q[0] - p[0], q[1] - p[1]]);
+            [(q[0] - p[0]) / long, (q[1] - p[1]) / long]
+        };
+        let ahead = way(before, at);
+        let legs = except(around(map, at[0], at[1]), from).into_iter().filter(|r| (map.shown)(*r).is_none()).map(|r| {
+            let to = if [r[0], r[1]] == at { [r[2], r[3]] } else { [r[0], r[1]] };
+            let [u, v] = way(at, to);
+            (u * ahead[0] + v * ahead[1], r, to)
+        });
+        let (_, next, to) = legs.filter(|leg| leg.0 > STRAIGHT).reduce(|a, b| if b.0 > a.0 { b } else { a })?;
+        (from, before, at) = (next, at, to);
+        nodes.push(spot(at, d));
+    }
+    let points = eased(&nodes, &|_| Some(0.), &|d| Some(gap_at(c, d)))?;
+    Some((start, Ok(Join { points, rise: [0.; 2], side, between: true, merges: true, meets: [false; 2], wired: false, decks: vec![] })))
+}
 /// 이음이 붙는 선로. 수원의 두 이음은 바깥 선로가 아니라 급행의 선로에서 갈라진다.
 fn own_road(c: &Course, j: &Join, d: f64) -> f64 {
     if let Some(i) = onto_mangu(c, j) {
         return super::other_lines::axis(c, i, d);
+    }
+    if crosses_mains(j) {
+        return 0.;
     }
     if j.between {
         /// 텅레일에서 곡선이 선로를 이만큼 넘을 수 있다.
@@ -232,6 +307,7 @@ pub fn loose_ends(c: &Course, map: &YardMap, i: i32, j: i32, near: f64, roads: &
         }
         let Some(piece) = (map.shown)(row) else {
             out.extend(from_mangu(c, map, row, mid.d, roads));
+            out.extend(across_mains(c, map, row, mid.d));
             continue;
         };
         for end in [false, true] {
@@ -774,8 +850,11 @@ fn joins_on(home: &Course, c: &Course, a: f64, z: f64) -> Vec<Join> {
     out.extend(links(c).iter().chain(suwon_mains::leads(c)).filter(|j| span(j)[0] < z && span(j)[1] > a).cloned());
     out
 }
-/// 건넘선이 붙는 옆 노선의 선로: 좌우 자리와 높이.
+/// 건넘선이 붙는 옆 노선의 선로나 맞은편 본선: 좌우 자리와 높이.
 fn far_road(c: &Course, j: &Join, d: f64) -> Option<[f64; 2]> {
+    if crosses_mains(j) {
+        return Some([gap_at(c, d), c.beside(d)]);
+    }
     Some(mate_roads(c, d)?[far_of(c, j)?])
 }
 /// Offsets of the joins at d, as far as the blades of the points.
@@ -784,7 +863,9 @@ pub fn join_axes(c: &Course, d: f64) -> Vec<f64> {
 }
 fn axes_on(home: &Course, c: &Course, d: f64) -> Vec<f64> {
     let joins = joins_on(home, c, d, d + 0.01);
-    joins.iter().map(|j| (join_offset(j, d), own_road(c, j, d))).filter(|(x, road)| (x - road).abs() > 0.05).map(|(x, _)| x).collect()
+    // 맞은편 본선에 올라탄 건넘선은 그 본선이다.
+    let landed = |j: &&Join| crosses_mains(j) && js::abs(join_offset(j, d) - gap_at(c, d)) <= 0.05;
+    joins.iter().filter(|j| !landed(j)).map(|j| (join_offset(j, d), own_road(c, j, d))).filter(|(x, road)| (x - road).abs() > 0.05).map(|(x, _)| x).collect()
 }
 /// The same with the joins of the lines that run beside this one on the shared map.
 pub fn joins_beside(c: &Course, d: f64) -> Vec<f64> {
@@ -872,6 +953,10 @@ pub fn with_joins(c: &Course, d: f64, rails: &mut Vec<f64>, left: &mut f64, righ
     }
     for j in joins_between(c, d, d + 0.01) {
         if parted && !under.iter().any(|x| js::abs(x - own_road(c, &j, d)) < 0.1) {
+            continue;
+        }
+        // 두 본선의 사이를 지나는 건넘선은 전선이 없고 바깥 기둥에도 걸리지 않는다.
+        if crosses_mains(&j) {
             continue;
         }
         let x = join_offset(&j, d);
@@ -1171,9 +1256,14 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
             }
         }
         // 같은 높이로 침목이 겹칠 만큼 가까운 옆 선로: 갈라지는 측선, 앞서 그린 이음, 병점의 대피선과 만나는 서동탄 상행, 석계의 망우선.
-        let link = WEB_LOOK || far_of(&c, &join).is_some();
+        let across = crosses_mains(&join);
+        let link = WEB_LOOK || across || far_of(&c, &join).is_some();
         let sidings = if link { vec![] } else { tracks_about(&c, (from + to) / 2., x((from + to) / 2.), (to - from) / 2. + 8.) };
         let laid = |d: f64, q: f64| -> Vec<f64> {
+            if across {
+                // 맞은편 본선의 침목도 비킨다. 두 본선이 4.9 m보다 가까우면 양쪽을 함께 비켜야 한다.
+                return Some(gap_at(&c, d)).filter(|far| js::abs(far - q) < 2. * TIE).into_iter().collect();
+            }
             if link {
                 return vec![];
             }
@@ -1247,6 +1337,12 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
             let far = |d: f64| far_road(&c, &join, d).map_or(f64::NAN, |[x, _]| x);
             if let Some([toe, heel]) = switch_of(&join, &far).filter(|[toe, _]| (a..z).contains(toe)) {
                 b.raised((k, |c, k, d| mate_roads(c, d).map_or(0., |roads| roads[k][1])), || junction(b, toe, heel, &far, &x));
+            }
+        }
+        if across {
+            let far = |d: f64| gap_at(&c, d);
+            if let Some([toe, heel]) = switch_of(&join, &far).filter(|[toe, _]| (a..z).contains(toe)) {
+                b.raised((BESIDE, |c, _, d| c.beside(d)), || junction(b, toe, heel, &far, &x));
             }
         }
         if !join.wired {
@@ -1474,6 +1570,30 @@ mod tests {
         }
     }
 
+    /// 두 본선을 잇는 건넘선은 두 끝에 분기기가 하나씩 있고, 4.4 m 떨어진 두 본선 사이에서도 침목이 어느 쪽과도 겹치지 않는다.
+    #[test]
+    fn a_crossover_has_a_switch_on_either_main_and_spares_their_ties() {
+        for side in [-1., 1.] {
+            let far = 4.4 * side;
+            let points = eased(&[[20., 0.], [80., far]], &|_| Some(0.), &|_| Some(far)).unwrap();
+            let join = Join { points, rise: [0.; 2], side, between: true, merges: true, meets: [false; 2], wired: false, decks: vec![] };
+            assert!(crosses_mains(&join));
+            let ([near, _], [other, _]) = (switch_of(&join, &|_| 0.).unwrap(), switch_of(&join, &|_| far).unwrap());
+            assert_eq!([near, other], [10., 90.]);
+            for d in js::through(10., 90., 0.625) {
+                let q = join_offset(&join, d);
+                let mains: Vec<f64> = [0., far].into_iter().filter(|x| js::abs(x - q) < 2. * TIE).collect();
+                let tie = left_bare(q, &mains);
+                assert!(tie.is_none_or(|[lo, hi]| mains.iter().all(|x| hi <= x - TIE + 1e-9 || lo >= x + TIE - 1e-9)), "{side:+} {d}: {tie:?}");
+                for rail in [q - 0.751, q + 0.751] {
+                    let borne = tie.is_some_and(|[lo, hi]| (lo..=hi).contains(&rail)) || mains.iter().any(|x| js::abs(x - rail) <= TIE + 0.12);
+                    assert!(borne, "{side:+} {d}: {rail:.2}");
+                }
+            }
+        }
+        let siding = Join { points: vec![[0., 5.], [40., 0.]], rise: [0.; 2], side: 1., between: true, merges: true, meets: [true, false], wired: true, decks: vec![] };
+        assert!(!crosses_mains(&siding));
+    }
     /// 분기기에서 갈라진 선로의 침목은 옆 선로들의 침목이 끝난 데서 시작한다. 겹치지도, 레일 밑이 비지도 않는다.
     #[test]
     fn a_tie_fills_what_the_roads_beside_leave_bare() {
