@@ -1946,11 +1946,12 @@ fn the_crossover_before_sangbong_joins_both_mains() {
 const SANGBONG: [[f64; 2]; 6] = [[9342.7, -3401.], [9362.7, -3406.1], [9396., -3412.9], [9423., -3419.4], [9442.8, -3424.7], [9452.4, -3427.4]];
 
 /// 땅 위의 두 본선을 홀로 잇는 건넘선은 규칙이 지도에서 저절로 골라 그린다. 여기 적은 자리가 모두 그려지고, 적지 않은 자리에는 나오지
-/// 않는다. 두 본선은 4~6 m 떨어져 있다. 이름 뒤의 수는 하행의 정차점에서 하행 쪽 끝까지 어림한 거리(m)다.
+/// 않는다. 두 본선은 4~6 m 떨어져 있다. 같은 두 본선을 달리는 다른 계통의 장면에서도 줄기가 똑같이 그린다.
+/// 이름 뒤의 수는 하행의 정차점에서 하행 쪽 끝까지 어림한 거리(m)다.
 #[test]
 fn the_lone_crossovers_join_both_mains() {
     use seoul_port::scene::yard_joins::{crosses_mains, joins_between};
-    use seoul_port::seoul::trunk::scenery;
+    use seoul_port::seoul::trunk::{beside_view, scenery};
     #[rustfmt::skip]
     const SITES: [(&str, &str, &[[f64; 2]]); 22] = [
         ("K1", "양주 -2615", &[[6338.8, -25456.6], [6341.4, -25440.9], [6344., -25425.2], [6346.6, -25409.4], [6349.2, -25393.7]]),
@@ -1976,16 +1977,36 @@ fn the_lone_crossovers_join_both_mains() {
         ("Kh", "부발 +404", &[[45667.4, 33776.5], [45684.3, 33772.], [45701.3, 33767.4], [45718.2, 33762.8]]),
         ("Kh", "부발 -365", &[[44945.6, 34041.6], [44960.5, 34037.6], [44975.3, 34033.6], [44990.1, 34029.6], [45004.9, 34025.5]]),
     ];
+    // 장면의 노선, 건넘선이 놓이는 줄기, 그 가운데 이 열차가 지나는 역.
+    const SCENES: [(&str, &str, &[&str]); 10] = [
+        ("K1", "K1", &["양주", "동두천"]),
+        ("K1S", "K1", &["양주", "동두천"]),
+        ("Kc", "Kc", &["신원", "아신", "팔당", "월롱", "양정", "백마", "대곡"]),
+        ("KcS", "Kc", &["월롱", "백마", "대곡"]),
+        ("Ki", "Kc", &["백마", "대곡"]),
+        ("Kf", "Kf", &["가평", "대성리"]),
+        ("KfG", "Kf", &["가평", "대성리"]),
+        ("Kd", "Kd", &["야목"]),
+        ("Ke", "Ke", &["계양", "검암", "영종", "운서"]),
+        ("Kh", "Kh", &["부발"]),
+    ];
     let kit = Surfaces::open();
     seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
     let mut bad = vec![];
-    // 두 방향이 한 장면을 쓰므로 노선마다 한 방향씩만 본다.
-    for (key, dir) in [("K1", 1.), ("Kc", 1.), ("Kf", -1.), ("Kd", -1.), ("Ke", 1.), ("Kh", -1.)] {
+    // 상행의 토막은 제 선형에서 지어지기도 하므로 두 방향을 모두 본다.
+    for ((key, line, stops), dir) in SCENES.into_iter().flat_map(|scene| [(scene, 1.), (scene, -1.)]) {
         let (c, land) = land(key, dir);
-        let o = scenery(&c).course;
-        let sites: Vec<_> = SITES.iter().filter(|site| site.0 == key).collect();
+        let own = scenery(&c).course;
+        let sites: Vec<_> = SITES.iter().filter(|site| site.0 == line && stops.iter().any(|stop| site.1.split(' ').next() == Some(*stop))).collect();
+        assert!(!sites.is_empty(), "{key}");
         for (_, name, nodes) in &sites {
             let tag = format!("{key} {dir:+} {name}");
+            // 줄기를 함께 달리는 계통에서는 이음이 줄기의 선형에 있다.
+            let mut o = own.clone();
+            while o.line.code != line {
+                let near = passing(&o, nodes[nodes.len() / 2]);
+                o = beside_view(&o, near).unwrap_or_else(|| panic!("{tag}: 줄기 {line}을 따르지 않는다")).0.clone();
+            }
             let (faults, seen) = crossover_faults(&kit, &c, &o, nodes, &tag);
             if !faults.is_empty() {
                 let near = passing(&o, nodes[0]);
@@ -2006,6 +2027,11 @@ fn the_lone_crossovers_join_both_mains() {
                 bad.push(format!("{tag}: 땅이 그 위에 측선 {drawn}칸을 그린다"));
             }
         }
+        // 적지 않은 건넘선은 줄기인 노선의 장면에서 센다.
+        if key != line {
+            continue;
+        }
+        let o = own;
         // 1호선은 창동까지만 저절로 고른다. 그 남쪽에는 이런 이음이 나올 수 없다.
         let end = if key == "K1" { o.stations.iter().find(|s| s.stop.code == "117").unwrap().d } else { o.length };
         let known: Vec<_> = sites.iter().map(|site| site.2[0]).chain((key == "Kf").then_some(SANGBONG[0])).collect();
@@ -2014,7 +2040,7 @@ fn the_lone_crossovers_join_both_mains() {
             // 이음은 지도의 마디보다 10 m 앞에서 시작한다.
             if !known.iter().any(|[x, z]| (p.x - x).hypot(p.z - z).min((q.x - x).hypot(q.z - z)) < 13.) {
                 let st = o.nearest(join.points[0][0]);
-                bad.push(format!("{key}: 적지 않은 건넘선 {} {:+.0} m, [{:.1}, {:.1}]", st.stop.name, (join.points[0][0] - st.d) * o.dir, p.x, p.z));
+                bad.push(format!("{key} {dir:+}: 적지 않은 건넘선 {} {:+.0} m, [{:.1}, {:.1}]", st.stop.name, (join.points[0][0] - st.d) * o.dir, p.x, p.z));
             }
         }
     }

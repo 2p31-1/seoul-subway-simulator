@@ -332,6 +332,14 @@ pub struct Trench {
     /// `Run::steps`의 칸마다, 굴로 적혀 있어도 하늘이 열린 칸인가.
     open: Vec<bool>,
 }
+impl Trench {
+    /// 길이의 `share`만큼(0~1) 간 자리에 천장이 있는가.
+    fn roofed_at(&self, share: f64) -> bool {
+        let last = self.open.len().max(1) - 1;
+        let step = (js::max(0., share) * self.open.len() as f64) as usize;
+        self.covered && !self.open.get(step.min(last)).is_some_and(|open| *open)
+    }
+}
 fn ends(r: &Road) -> [[f64; 2]; 2] {
     [[r.x, r.z], [r.u, r.v]]
 }
@@ -798,6 +806,13 @@ fn shared(apart: f64, w: f64, o: f64) -> Option<f64> {
     let face = w - over / 2.;
     (over > 0. && face >= w - LEDGE + 0.05).then_some(face)
 }
+/// 나란한 굴의 한 자리에서 나누는 벽의 면까지. `roofed`는 두 굴 모두 거기에 천장이 있는가다. 한쪽이라도 하늘이 열렸으면 저마다의
+/// 벽을 세우지만, 그 벽이 이웃한 굴의 차도에 들 만큼 가까우면 거기서도 나눈다. 나누지 않으면 두 굴이 모두 벽을 빼서 옆이 뚫린다.
+fn parted(apart: f64, w: f64, o: f64, roofed: bool) -> Option<f64> {
+    // `Walls::add`가 다른 길이 들어오는 쪽의 벽을 빼는 거리와 같다.
+    let tight = apart < w + o - LEDGE + 0.15;
+    shared(apart, w, o).filter(|_| roofed || tight)
+}
 
 /// 한 타일의 옹벽과 굴.
 #[derive(Default)]
@@ -856,10 +871,10 @@ impl Walls {
             let l = o.length();
             let (ex, ez) = ((o.u - o.x) / l, (o.v - o.z) / l);
             let (s, q) = ((x - o.x) * ex + (z - o.z) * ez, (z - o.z) * ex - (x - o.x) * ez);
-            ((-0.5..=l + 0.5).contains(&s) && js::abs(mix(g[0], g[1], js::min(1., js::max(0., s / l))) - y) < 1.4).then_some(q)
+            ((-0.5..=l + 0.5).contains(&s) && js::abs(mix(g[0], g[1], js::min(1., js::max(0., s / l))) - y) < 1.4).then_some([s / l, q])
         };
         let entered = |p: [f64; 2], y: f64, but: &dyn Fn(RoadId) -> bool| {
-            near.iter().any(|(k, o, g)| !but(*k) && across(o, g, p, y).is_some_and(|q| js::abs(q) < o.width / 2. + 0.3))
+            near.iter().any(|(k, o, g)| !but(*k) && across(o, g, p, y).is_some_and(|[_, q]| js::abs(q) < o.width / 2. + 0.3))
         };
         let met = |p: [f64; 2], y: f64| entered(p, y, &|_| false);
         let vaulted = |k: RoadId| grade.trenches.get(&k).is_some_and(|o| o.covered);
@@ -868,22 +883,36 @@ impl Walls {
             let l = o.length();
             vaulted(k) && o.salt != r.salt && js::abs(dx * (o.v - o.z) / l - dz * (o.u - o.x) / l) < 0.26
         };
-        // `side` 쪽의 가장 가까운 나란한 굴과 나누는 벽의 면까지.
-        let party = |t: f64, side: f64| {
+        // `side` 쪽의 가장 가까운 나란한 굴과 나누는 벽의 면까지. `roofed`는 이 굴의 그 칸에 천장이 있는가다.
+        let party = |t: f64, side: f64, roofed: bool| {
             let p = run.place(t, 0.);
-            let beside = near.iter().filter(|(k, o, _)| twin(*k, o)).filter_map(|(_, o, g)| {
-                let q = across(o, g, p, run.level(t))?;
+            let beside = near.iter().filter(|(k, o, _)| twin(*k, o)).filter_map(|(k, o, g)| {
+                let [share, q] = across(o, g, p, run.level(t))?;
                 // 그 굴이 이쪽에 있는가. 두 굴의 방향은 서로 반대이기도 하다.
                 let along = dx * (o.u - o.x) + dz * (o.v - o.z);
-                (q * along * side < 0.).then_some((js::abs(q), half(o)))
+                (q * along * side < 0.).then(|| (js::abs(q), half(o), grade.trenches[k].roofed_at(share)))
             });
-            beside.min_by(|a, b| a.0.total_cmp(&b.0)).and_then(|(apart, o)| shared(apart, w, o))
+            beside.min_by(|a, b| a.0.total_cmp(&b.0)).and_then(|(apart, o, other)| parted(apart, w, o, roofed && other))
         };
         let steps = run.steps();
+        // 칸마다 왼쪽과 오른쪽에서 이웃한 굴과 나누는 벽의 면까지, 두 끝의 거리. 이웃이 칸의 한쪽 끝에만 있어도 벽은 길과 나란하다.
+        // 없는 끝을 제 벽의 자리로 두면 벽이 비스듬히 이웃한 굴의 어귀로 들어간다.
+        let walls: Vec<[Option<[f64; 2]>; 2]> = steps
+            .iter()
+            .enumerate()
+            .map(|(i, [from, to])| {
+                [-1., 1.].map(|side| {
+                    let at = |t: f64| if run.trench.covered { party(t, side, run.roofed(i)) } else { None };
+                    let ends = [at(*from), at(*to)];
+                    let any = at((from + to) / 2.).or(ends[0]).or(ends[1])?;
+                    Some(ends.map(|q| q.unwrap_or(any)))
+                })
+            })
+            .collect();
         // 바깥 면이 다른 길의 차도나 이웃한 굴 안에 서는가.
         let astray = |t: f64, side: f64| {
             let (p, y) = (run.place(t, side * (w + THICK)), run.level(t));
-            met(p, y) || near.iter().any(|(k, o, g)| vaulted(*k) && across(o, g, p, y).is_some_and(|q| js::abs(q) < half(o)))
+            met(p, y) || near.iter().any(|(k, o, g)| vaulted(*k) && across(o, g, p, y).is_some_and(|[_, q]| js::abs(q) < half(o)))
         };
         // 바깥 면의 밑. 땅이 도로보다 낮은 둑의 굴에서도 벽이 땅에 묻힌다.
         let sill = |y: f64, soil: f64| js::min(y - 0.5, soil - 0.3);
@@ -894,8 +923,8 @@ impl Walls {
             let [[c0, b0], [c1, b1]] = [from, to].map(|t| run.roof(t, ground));
             let middle = (from + to) / 2.;
             // 두 옆의 두 끝에서 벽의 면까지. 이웃한 굴과 벽을 나누는 데서만 `w`보다 좁다.
-            let common = [-1., 1.].map(|side| covered && party(middle, side).is_some());
-            let faces = [(-1., common[0]), (1., common[1])].map(|(side, common)| [from, to].map(|t| if common { party(t, side).unwrap_or(w) } else { w }));
+            let common = walls[i].map(|wall| wall.is_some());
+            let faces = walls[i].map(|wall| wall.unwrap_or([w; 2]));
             for side in [-1., 1.] {
                 let hand = usize::from(side > 0.);
                 // 벽을 나누는 이웃은 들어오는 길이 아니다.
@@ -910,7 +939,6 @@ impl Walls {
                     let [x, z] = run.place(t, side * (w + THICK + 0.3));
                     ground(x, z)
                 });
-                let q = side * w;
                 let (k0, k1) = (light(covered, from, y0 - g0), light(covered, to, y1 - g1));
                 // 점검 통로의 턱.
                 let k = side * r.width / 2.;
@@ -923,12 +951,31 @@ impl Walls {
                     for (low, high, tint) in bands([c0, c1]) {
                         band(stone, low, high, tint);
                     }
-                    // 어귀에서 보이는 나눈 벽의 끝. 나머지 반은 이웃한 굴이 막는다.
-                    let ends = [(i == 0 && run.trench.mouth[0], from, q0, y0, c0, -1.), (i + 1 == steps.len() && run.trench.mouth[1], to, q1, y1, c1, 1.)];
-                    for (_, t, q, y, c, sign) in ends.into_iter().filter(|end| common[hand] && end.0) {
-                        let o = q + side * MIDDLE;
-                        face(stone, [run.at(t, q, y - 0.1), run.at(t, o, y - 0.1), run.at(t, o, y + c), run.at(t, q, y + c)], v3(dx * sign, 0., dz * sign), [0.9; 4], CONCRETE);
+                }
+                // 나눈 벽의 끝. 어귀의 나머지 반은 이웃한 굴이 막는다. 이웃이 먼저 끝난 데서는 다음 칸의 벽이 물러난 만큼을 막는다.
+                for (end, t, q, y, c, sign) in [(0, from, q0, y0, c0, -1.), (1, to, q1, y1, c1, 1.)] {
+                    if !common[hand] {
+                        break;
                     }
+                    let last = if end == 0 { i == 0 } else { i + 1 == steps.len() };
+                    let alone = || party(t, side, covered).is_none();
+                    let next = if !last {
+                        let next = if end == 0 { walls[i - 1] } else { walls[i + 1] };
+                        next[hand].map_or(w, |wall| wall[1 - end])
+                    } else if alone() {
+                        w
+                    } else if covered && run.trench.mouth[end] {
+                        side * q + MIDDLE
+                    } else {
+                        continue;
+                    };
+                    if next < side * q + 0.01 {
+                        continue;
+                    }
+                    let (o, top) = (side * next, if covered { y + c } else { js::max([g0, g1][end], y + KERB) });
+                    face(stone, [run.at(t, q, y - 0.1), run.at(t, o, y - 0.1), run.at(t, o, top), run.at(t, q, top)], v3(dx * sign, 0., dz * sign), [0.9; 4], CONCRETE);
+                }
+                if covered {
                     if side > 0. || r.width >= 6. {
                         let (a, b) = (mix(from, to, 0.3), mix(from, to, 0.68));
                         let y = |t: f64| run.level(t) + mix(c0, c1, (t - from) / (to - from)) - 0.03;
@@ -941,16 +988,18 @@ impl Walls {
                     continue;
                 }
                 let (h0, h1) = (js::max(g0, y0 + KERB), js::max(g1, y1 + KERB));
-                face(stone, [run.at(from, q, y0 + KERB), run.at(to, q, y1 + KERB), run.at(to, q, h1), run.at(from, q, h0)], inward, [k0, k1, 1., 1.], CONCRETE);
+                face(stone, [run.at(from, q0, y0 + KERB), run.at(to, q1, y1 + KERB), run.at(to, q1, h1), run.at(from, q0, h0)], inward, [k0, k1, 1., 1.], CONCRETE);
                 // 얕은 곳에는 난간이 없다.
                 let rail = |g: f64, y: f64| js::min(PARAPET, js::max(0.04, (g - y) * 0.9));
                 let (t0, t1) = (h0 + rail(g0, y0), h1 + rail(g1, y1));
-                let o = side * (w + THICK);
-                face(stone, [run.at(from, q, h0), run.at(to, q, h1), run.at(to, q, t1), run.at(from, q, t0)], inward, [1.; 4], COPING);
-                face(stone, [run.at(from, q, t0), run.at(to, q, t1), run.at(to, o, t1), run.at(from, o, t0)], up, [1.; 4], COPING);
-                face(stone, [run.at(from, o, sill(h0, g0)), run.at(to, o, sill(h1, g1)), run.at(to, o, t1), run.at(from, o, t0)], outward, [0.9, 0.9, 1., 1.], COPING);
+                // 나눈 벽의 두께는 두 굴이 반씩 갖는다.
+                let thick = side * if common[hand] { MIDDLE } else { THICK };
+                let (o0, o1) = (q0 + thick, q1 + thick);
+                face(stone, [run.at(from, q0, h0), run.at(to, q1, h1), run.at(to, q1, t1), run.at(from, q0, t0)], inward, [1.; 4], COPING);
+                face(stone, [run.at(from, q0, t0), run.at(to, q1, t1), run.at(to, o1, t1), run.at(from, o0, t0)], up, [1.; 4], COPING);
+                face(stone, [run.at(from, o0, sill(h0, g0)), run.at(to, o1, sill(h1, g1)), run.at(to, o1, t1), run.at(from, o0, t0)], outward, [0.9, 0.9, 1., 1.], COPING);
                 if js::min(g0 - y0, g1 - y1) > 0.8 {
-                    let m = side * (w + THICK / 2.);
+                    let m = (q0 + q1 + thick) / 2.;
                     beam(stone, &run, [from, to], m, [t0 + 0.42, t1 + 0.42], [0.035, 0.05]);
                     beam(stone, &run, [from, to], m, [t0 + 0.2, t1 + 0.2], [0.025, 0.04]);
                     beam(stone, &run, [from, from + 0.07], m, [t0 + 0.2, t0 + 0.2], [0.035, 0.42]);
@@ -1223,6 +1272,37 @@ mod tests {
         }
         // 도감로의 동쪽 어귀.
         assert!(shared(7.6, half(7.), half(7.)).is_some_and(|q| (q - 3.74).abs() < 0.01));
+    }
+    /// 이웃한 칸의 하늘이 열렸으면 저마다의 벽을 세우고, 그 벽이 이웃의 차도에 들 만큼 가까우면 거기서도 나눈다.
+    #[test]
+    fn a_bore_beside_an_open_cell_keeps_its_own_wall() {
+        let half = |width: f64| half(&Road { width, ..Road::default() });
+        for (a, b) in [(7., 7.), (7., 14.), (17., 10.)] {
+            let (w, o) = (half(a), half(b));
+            let (mut own, mut both) = (0, 0);
+            for apart in (0..300).map(|i| f64::from(i) * 0.1 + 0.03) {
+                let [open, roofed] = [false, true].map(|roofed| parted(apart, w, o, roofed));
+                assert_eq!(roofed, shared(apart, w, o), "{a} {b} {apart}");
+                // 두 굴이 같은 답을 얻는다.
+                assert_eq!(open.is_some(), parted(apart, o, w, false).is_some(), "{a} {b} {apart}");
+                // `Walls::add`가 이 자리의 벽을 다른 길로 알고 빼는가.
+                let dropped = apart - (w - 0.15) < b / 2. + 0.3;
+                if roofed.is_some() {
+                    assert_eq!(open.is_some(), dropped, "{a} {b} {apart}");
+                    own += usize::from(open.is_none());
+                    both += usize::from(open.is_some());
+                }
+            }
+            assert!(own > 3 && both > 3, "{a} {b}: {own} {both}");
+        }
+    }
+    #[test]
+    fn the_roof_beside_a_bore_is_read_cell_by_cell() {
+        let trench = |covered: bool, open: &[bool]| Trench { covered, across: [[[-1., 0.]; 2]; 2], shoulder: [None; 2], next: [None; 2], mouth: [false; 2], open: open.to_vec() };
+        let at = |t: &Trench| [-0.1, 0.1, 0.3, 0.6, 0.9, 1., 1.1].map(|share| t.roofed_at(share));
+        assert_eq!(at(&trench(true, &[true, false, false, true])), [false, false, true, true, false, false, false]);
+        assert_eq!(at(&trench(true, &[])), [true; 7]);
+        assert_eq!(at(&trench(false, &[])), [false; 7]);
     }
     /// 길이 20 m, 폭 14 m인 굴. 도로면은 10 m에 있다. 도시에서 떨어져 출구가 없는 자리다.
     fn bored(test: impl Fn(&Run)) {
