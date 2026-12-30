@@ -1,6 +1,7 @@
 //! 움직임 흐림. 설정에서 켤 때만 만들고, 끄면 메모리도 놓는다.
 //!
-//! [`Moves`]의 벡터만큼 장면을 늘인다. 셔터는 한 장의 절반 동안 열려 있다. 타고 있는 차의 안과 글자판, 신호기는
+//! [`Moves`]의 벡터만큼 장면을 늘인다. 셔터는 보이는 한 장의 절반 동안 열려 있다. 사이에 만든 장을 넣으면 그린 장의
+//! 4분의 1이다. 만든 장은 흐린 두 장을 보간한 것이라 같은 만큼 흐리다. 타고 있는 차의 안과 글자판, 신호기는
 //! 붙잡아 둔다(`held`): 스스로 흐려지지 않고 둘레로 번지지도 않는다. 무엇을 붙잡을지는 재질의 이름으로
 //! 정한다(`port/steady.rs`). 앞유리의 방울과 번짐, 화면의 버튼과 글자는 뒤에 그리므로 이 단계를 거치지 않는다.
 use super::{
@@ -68,11 +69,18 @@ pub(super) struct Blur {
     pictures: Option<Pictures>,
     /// 이번 장에 흐리지 않을 것.
     pub list: Vec<Held>,
+    /// 그린 두 장 사이에 만든 장이 하나 들어간다.
+    pub between: bool,
 }
 
 /// 장면의 깊이와 이만큼까지 달라도 붙잡는다(m).
 fn slack(steady: f64) -> f32 {
     if steady > 1. { HOUSING } else { 0.03 }
+}
+
+/// 재질의 `steady`에서 이번에 붙잡을 배율. 음수는 사이의 장을 만들 때만 붙잡는 글자다(`port/steady.rs`).
+pub(super) fn holds(steady: f64, between: bool) -> Option<f64> {
+    (steady > 0. || between && steady < 0.).then_some(steady.abs())
 }
 
 /// 칸의 수.
@@ -81,15 +89,17 @@ fn tiles(size: [u32; 2]) -> [u32; 2] {
 }
 
 /// 셰이더의 `Blur`.
-fn numbers(lens: &Lens, cabin: Option<&Cabin>, size: [u32; 2]) -> Vec<f32> {
+fn numbers(lens: &Lens, cabin: Option<&Cabin>, size: [u32; 2], between: bool) -> Vec<f32> {
     // 원점에서 먼 좌표는 여기서 덜어 낸다.
     let car = cabin.map_or(DMat4::IDENTITY, |c| DMat4::from_cols_array(&c.car.elements).inverse() * lens.view.inverse());
     let [low, high] = cabin.map_or([[0.; 3]; 2], |c| [c.low, c.high]);
     let mut out: Vec<f64> = [lens.projection, car].iter().flat_map(|m| m.to_cols_array()).collect();
     out.extend([low[0], low[1], low[2], 0., high[0], high[1], high[2], 0.]);
     out.extend([f64::from(size[0]), f64::from(size[1]), lens.near, lens.far]);
+    // 벡터는 그린 장에서 그린 장까지이고, 셔터는 보이는 장을 따른다.
+    let shown = if between { 0.5 } else { 1. };
     // 셔터가 열린 동안의 가운데가 지금의 그림이다.
-    out.extend([SHUTTER / 360. / 2., MOST, 0., 0.]);
+    out.extend([SHUTTER / 360. / 2. * shown, MOST, 0., 0.]);
     debug_assert_eq!(out.len(), NUMBERS);
     out.into_iter().map(|v| v as f32).collect()
 }
@@ -111,7 +121,7 @@ impl Blur {
         let pictures = self.pictures.as_ref().unwrap();
         let device = gpu.device.clone();
         let uniform = |data: &[u8]| device.create_buffer_init(&g::util::BufferInitDescriptor { label: Some("motion blur"), contents: data, usage: g::BufferUsages::UNIFORM });
-        let values = uniform(bytemuck::cast_slice(&numbers(lens, cabin, size)));
+        let values = uniform(bytemuck::cast_slice(&numbers(lens, cabin, size, self.between)));
         let mut data: Vec<u8> = vec![];
         for h in &list {
             data.extend_from_slice(bytemuck::cast_slice(&h.numbers(&lens.view)));

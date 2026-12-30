@@ -37,7 +37,8 @@ typedef struct SeoulMetalApp SeoulMetalApp;
 /* layer: CAMetalLayer* which outlives the app. options_json:
  * {"resources":bundle path,"settings":file for the preferences,
  *  "query":"route=K3&station=..","width":px,"height":px,"scale":px per pt,
- *  "insets":[top,right,bottom,left] in pt,"silent":bool} */
+ *  "insets":[top,right,bottom,left] in pt,"silent":bool,
+ *  "measure":bool, adds "meter" to seoul_metal_app_state_json} */
 SeoulMetalApp *seoul_metal_app_create(void *layer, const char *options_json);
 void seoul_metal_app_destroy(SeoulMetalApp *app);
 void seoul_metal_app_resize(const SeoulMetalApp *app, uint32_t width_px, uint32_t height_px, float scale,
@@ -98,7 +99,9 @@ uint32_t seoul_metal_app_news(const SeoulMetalApp *app);
  *   "links":"goes up","file":"picture|preset to choose, or the path of a
  *   file to hand on, whenever","files":"goes up"},"frames":n,"first_s":[page,trip],
  *  "open_ms":[line read,surroundings built,first picture],
- *  "page_ms":[median,p95,max],"draw_ms":[..],"gpu_ms":[..]} */
+ *  "page_ms":[median,p95,max],"draw_ms":[..],"gpu_ms":[..],
+ *  "meter":what the last 5 s have cost without the waiting, see
+ *  docs/metal-parity/ios-scene.md} */
 size_t seoul_metal_app_state_json(const SeoulMetalApp *app, char *buf, size_t cap);
 /* [{"id":n,"kind":"button|link|field|select|range|toggle|text","label":"..",
  *   "value":"..","rect":[x,y,w,h],"disabled":bool,"on":bool,

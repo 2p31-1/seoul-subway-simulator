@@ -111,12 +111,14 @@ pub(super) fn nose(m: &CoachMesh, near: bool) {
     }
 }
 
+/// 간단한 모형의 창. 기둥이 없는 유리만의 밝기. 산천의 그림에서 검은 기둥을 빼고 잰 값에 맞춘 추정이다.
+const LONE_PANE: Finish = far_pane(0.55, 0.05, 0.55, 90.);
 // 문에서 가장 가까운 창은 열리는 문짝과 95mm 떨어진다.
 // 중·원경에서 창 사이의 불투명 차체 뒤에 유리를 겹치지 않는다.
 pub(super) fn panes(m: &CoachMesh, kind: Kind, s: f64, near: bool) {
     for [a, b] in kind.bays() {
         if !near {
-            flank(m, finish(0.08, 0., 0.55, 90.), s, [1.866, 2.574], &[a - 0.009, b + 0.009], -0.014);
+            flank(m, LONE_PANE, s, [1.866, 2.574], &[a - 0.009, b + 0.009], -0.014);
             continue;
         }
         let at = |z: f64, y: f64, out: f64| [s * (width(y) + out), y, z];

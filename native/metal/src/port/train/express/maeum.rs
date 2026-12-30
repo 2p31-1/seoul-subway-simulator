@@ -167,7 +167,9 @@ const RUNNING: Lights = Lights {
 fn supply(m: &CoachMesh, on: bool) {
     fn unlit(f: Finish) -> Finish {
         let [rough, metal, _, part] = f.v;
-        if part == 1. || part == 30. || part == 35. {
+        if part == 30. {
+            finish(0.12, 0., 0., 0.)
+        } else if part == 1. || part == 35. {
             finish(rough, metal, 0., 0.)
         } else {
             f
@@ -190,8 +192,9 @@ const CAB_PANE: Mat = mat("maeum windshield");
 const LABEL: Mat = mat("maeum numbers");
 const PAINT: Finish = finish(0.245, 0.164, 0., 0.);
 const GLINT: Finish = finish(0.082, 0.15, 0., 0.);
-const DISTANT: Finish = finish(0.12, 0., 0.85, 30.);
-/// 먼 운전실의 유리. 낮에는 `DISTANT`와 같고 밤에 객실만큼 밝아지지 않는다.
+/// 무궁화의 창에서 유리의 투과율만큼 키운 추정이다.
+const DISTANT: Finish = far_pane(0.75, 0.023, 0.85, 30.);
+/// 먼 운전실의 유리. 객실만큼 밝지 않고 어두운 내장만 옅게 비친다.
 const DISTANT_CAB: Finish = finish(0.12, 0., 0.85, 35.);
 const TRIM: Finish = indoor(0.43);
 // 운전실 창 안으로 보이는 그늘진 칸막이. 전면 유리와 차광막, 계기 조도는 별도로 유지한다.

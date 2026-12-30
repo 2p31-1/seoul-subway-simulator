@@ -20,6 +20,15 @@ pub const fn indoor(glow: f64) -> Finish {
     finish(0.6, 0.02, glow, 1.)
 }
 
+/// 간단한 모형의 객실 창. 유리의 거칠기와 금속은 셰이더가 정하므로 그 두 칸에 창의 밝기를 적는다.
+/// `front`는 정면에서 본 객실의 몫(ITX-새마을이 1), `side`는 비스듬히 볼 때 창을 채우는 창틀 안쪽의 밝기다.
+/// 두 값은 옆면과 20도쯤으로 본 두 모형의 그림을 낮과 밤에 재어 창 전체의 평균이 맞게 정했다. 정면의 몫은 따로 재지 않았다.
+/// 마음과 SRT는 그 각도의 그림이 없어 같은 유리의 무궁화와 산천에서 옮긴 추정이다.
+/// `glow`는 등이 켜졌는지만 알린다. 4/32를 넘기면 차체와 따로 그려진다.
+pub const fn far_pane(front: f64, side: f64, glow: f64, part: f64) -> Finish {
+    finish(side, front, glow, part)
+}
+
 const FRAME: f64 = rgb(0x4b4a47);
 const DARK: f64 = rgb(0x1d1e1f);
 const TREAD: f64 = rgb(0x8f8d88);

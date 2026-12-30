@@ -1,4 +1,5 @@
 //! The last pass of a frame: scene, frosted panels, interface.
+use seoul_render::profile::{Clock, LAST, Stamp};
 use seoul_ui::core::{Glass, Patch};
 use wgpu as g;
 
@@ -33,6 +34,8 @@ pub struct Pass {
     device: g::Device,
     /// The page texture has no complete picture yet.
     stale: bool,
+    /// Times [`Self::draw`] on the GPU, for measurements on a device.
+    pub clock: Option<Clock>,
 }
 /// A pipeline, what it reads and its vertices.
 type Step<'a> = (&'a g::RenderPipeline, g::BindGroup, u32);
@@ -157,6 +160,7 @@ impl Pass {
             shades: Vec::new(),
             device: device.clone(),
             stale: true,
+            clock: None,
         }
     }
 
@@ -165,6 +169,7 @@ impl Pass {
         let made = Self::new(&self.device, format);
         let old = std::mem::replace(self, made);
         (self.sized, self.small, self.glass, self.shades, self.stale) = (old.sized, old.small, old.glass, old.shades, old.stale);
+        self.clock = old.clock;
     }
 
     /// Pixels of the target from now on.
@@ -280,8 +285,8 @@ impl Pass {
         let data = [x / across, y / down, u / across, v / down, p.radius / across, p.opacity, w / across, h / down, 0., 0., 0., 0.];
         self.bind(blurred, &self.blank, data)
     }
-    /// The blurred picture below each panel.
-    fn blur(&mut self, encoder: &mut g::CommandEncoder, scene: Option<&g::TextureView>, full: (u32, u32)) -> Vec<g::TextureView> {
+    /// The blurred picture below each panel. The first pass takes `begin`.
+    fn blur(&mut self, encoder: &mut g::CommandEncoder, scene: Option<&g::TextureView>, full: (u32, u32), begin: &mut Option<Stamp>) -> Vec<g::TextureView> {
         let none = [0.; 12];
         let mut blurred: Vec<g::TextureView> = Vec::with_capacity(self.glass.len());
         if self.glass.is_empty() {
@@ -294,7 +299,7 @@ impl Pass {
         let mut next = 0;
         let under = self.small(&mut next, (w, h));
         let steps: Vec<Step> = scene.iter().map(|s| (&self.reduce, self.bind(s, &self.blank, none), 3)).collect();
-        draw(encoder, "Quarter", &under, true, &steps);
+        draw(encoder, "Quarter", &under, true, &steps, begin.take());
         // Blurs of the same picture, by their deviation, and that picture.
         let mut soft: Vec<(f32, g::TextureView)> = Vec::new();
         let mut source = under.clone();
@@ -307,7 +312,7 @@ impl Pass {
                 soft.clear();
                 let steps: Vec<Step> = (drawn..i).map(|j| (&self.frost[1], self.panel(j, &blurred[j], size, by), 4)).collect();
                 if !steps.is_empty() {
-                    draw(encoder, "Panels below", &under, false, &steps);
+                    draw(encoder, "Panels below", &under, false, &steps, None);
                 }
                 drawn = i;
                 source = under.clone();
@@ -317,7 +322,7 @@ impl Pass {
                 let mut data = none;
                 data[..2].copy_from_slice(&[span(size[0], shade.size.0), span(size[1], shade.size.1)]);
                 source = self.small(&mut next, (w, h));
-                draw(encoder, "Seen", &source, true, &[(&self.hide, self.bind(&under, mask, data), 3)]);
+                draw(encoder, "Seen", &source, true, &[(&self.hide, self.bind(&under, mask, data), 3)], None);
             }
             let sigma = self.glass[i].sigma;
             if soft.iter().all(|b| b.0 != sigma) {
@@ -326,7 +331,7 @@ impl Pass {
                     let view = self.small(&mut next, (w, h));
                     let mut data = none;
                     data[8..11].copy_from_slice(&[direction[0], direction[1], (sigma / 4.).max(0.3)]);
-                    draw(encoder, "Blur", &view, true, &[(&self.smear, self.bind(&from, &self.blank, data), 3)]);
+                    draw(encoder, "Blur", &view, true, &[(&self.smear, self.bind(&from, &self.blank, data), 3)], None);
                     from = view;
                 }
                 soft.push((sigma, from));
@@ -341,17 +346,26 @@ impl Pass {
     /// last into `target`.
     pub fn draw(&mut self, encoder: &mut g::CommandEncoder, scene: Option<&g::TextureView>, target: &g::TextureView) {
         let full = self.sized.as_ref().expect("resize() comes first").size;
-        let blurred = self.blur(encoder, scene, full);
+        let mut begin = self.clock.as_mut().and_then(|clock| {
+            clock.begin(encoder, false);
+            clock.stamp("Interface")
+        });
+        let blurred = self.blur(encoder, scene, full, &mut begin);
+        let end = self.clock.as_mut().and_then(|clock| clock.stamp(LAST));
+        let stamp = match begin {
+            Some(begin) => Some(begin.until(end)),
+            None => end,
+        };
         let size = [full.0 as f32, full.1 as f32];
         let page = &self.sized.as_ref().unwrap().page_view;
         let mut steps: Vec<Step> = scene.iter().map(|s| (&self.capture, self.bind(s, &self.blank, [0.; 12]), 3)).collect();
         steps.extend(blurred.iter().enumerate().map(|(i, b)| (&self.frost[0], self.panel(i, b, size, [1.; 2]), 4)));
         steps.push((&self.write, self.bind(page, &self.blank, [0.; 12]), 3));
-        draw(encoder, "Interface", target, true, &steps);
+        draw(encoder, "Interface", target, true, &steps, stamp);
     }
 }
 
-fn draw(encoder: &mut g::CommandEncoder, label: &str, view: &g::TextureView, clear: bool, steps: &[Step]) {
+fn draw(encoder: &mut g::CommandEncoder, label: &str, view: &g::TextureView, clear: bool, steps: &[Step], stamp: Option<Stamp>) {
     let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
         label: Some(label),
         color_attachments: &[Some(g::RenderPassColorAttachment {
@@ -363,6 +377,7 @@ fn draw(encoder: &mut g::CommandEncoder, label: &str, view: &g::TextureView, cle
                 store: g::StoreOp::Store,
             },
         })],
+        timestamp_writes: stamp.as_ref().map(Stamp::writes),
         ..Default::default()
     });
     for (pipeline, group, vertices) in steps {
@@ -493,5 +508,56 @@ mod tests {
         pass.apply(&queue, &veil);
         let seen = show(&mut pass)[(32 * w * 4) as usize];
         assert!(seen.abs_diff(12) < 3, "{seen}");
+    }
+
+    /// With and without a panel, whose blur is then the first pass.
+    #[test]
+    fn a_clock_times_every_pass_and_changes_no_pixel() {
+        let instance = g::Instance::default();
+        let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
+        let wanted = g::DeviceDescriptor { required_features: g::Features::TIMESTAMP_QUERY, ..Default::default() };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wanted)).unwrap();
+        let (w, h) = (256u32, 64u32);
+        let mut pass = Pass::new(&device, PLAIN);
+        let usage = g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::COPY_SRC;
+        let target = texture(&device, "Target", (w, h), PLAIN, usage);
+        let buffer = device.create_buffer(&g::BufferDescriptor {
+            label: None,
+            size: u64::from(w * h * 4),
+            usage: g::BufferUsages::COPY_DST | g::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let layout = g::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: None };
+        let show = |pass: &mut Pass| {
+            let mut encoder = device.create_command_encoder(&Default::default());
+            pass.draw(&mut encoder, None, &target.create_view(&Default::default()));
+            encoder.copy_texture_to_buffer(target.as_image_copy(), g::TexelCopyBufferInfo { buffer: &buffer, layout }, target.size());
+            queue.submit([encoder.finish()]);
+            if let Some(clock) = &mut pass.clock {
+                clock.sent();
+            }
+            buffer.map_async(g::MapMode::Read, .., |r| r.unwrap());
+            device.poll(g::PollType::wait_indefinitely()).unwrap();
+            let data = buffer.slice(..).get_mapped_range().unwrap().to_vec();
+            buffer.unmap();
+            data
+        };
+        for opacity in [None, Some(1.)] {
+            let glass = opacity.map(|opacity| Glass { rect: [64., 0., 128., 32.], radius: 8., sigma: 16., opacity, shade: None });
+            let pixels = (0..w * h * 4).map(|i| (i % 64) as u8).collect();
+            pass.clock = None;
+            pass.resize((w, h));
+            pass.apply(&queue, &Patch { size: (w, h), rect: [0, 0, w as i32, h as i32], pixels, glass: glass.into_iter().collect() });
+            let plain = show(&mut pass);
+            let mut clock = Clock::new(&device, &queue);
+            clock.spans = Some(vec![]);
+            pass.clock = Some(clock);
+            for _ in 0..5 {
+                assert!(show(&mut pass) == plain, "{opacity:?}");
+            }
+            // One comes out two pictures after its own.
+            let spans = pass.clock.take().unwrap().spans.unwrap();
+            assert!(spans.len() >= 2 && spans.iter().all(|[from, to]| from < to), "{spans:?}");
+        }
     }
 }

@@ -2,9 +2,11 @@
 //! 않는지와 끊긴 보도와 연석의 끝에 턱이 없는지 본다.
 use super::{Built, land};
 use seoul_port::material::{Mat, Surfaces};
+use seoul_port::scene::base_crossing::near;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::Cell;
 use seoul_port::scene::road_grade::Clear;
+use seoul_port::scene::road_meet::Meets;
 use seoul_port::scene::seoul_facades::load_seoul_trees;
 use seoul_port::scene::seoul_roads::{RoadTile, StreetSource};
 use seoul_port::scene::street_finish::{ASPHALT, SIDEWALK, Streets};
@@ -36,7 +38,7 @@ const WEST: ([f64; 4], f64) = ([819., 5076., 808., 5077.], 10.);
 const WALK: f64 = 2.61;
 
 /// 길을 따라 `t`, 오른쪽으로 `q`인 점.
-fn at([x, z, u, v]: [f64; 4], t: f64, q: f64) -> [f64; 2] {
+pub(super) fn at([x, z, u, v]: [f64; 4], t: f64, q: f64) -> [f64; 2] {
     let l = (u - x).hypot(v - z);
     let (dx, dz) = ((u - x) / l, (v - z) / l);
     [x + dx * t - dz * q, z + dz * t + dx * q]
@@ -46,7 +48,7 @@ fn aside([x, z, u, v]: [f64; 4], p: [f64; 2]) -> f64 {
     ((p[1] - z) * (u - x) - (p[0] - x) * (v - z)) / (u - x).hypot(v - z)
 }
 /// 이 점의 면 가운데 `most`보다 낮은 것의 가장 높은 데.
-fn top(faces: &[&Built], [x, z]: [f64; 2], most: f64) -> f64 {
+pub(super) fn top(faces: &[&Built], [x, z]: [f64; 2], most: f64) -> f64 {
     let over = faces.iter().flat_map(|b| &b.0).filter_map(|t| {
         let [a, b, c] = t.map(|p| p.map(f64::from));
         let area = (b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]);
@@ -58,6 +60,26 @@ fn top(faces: &[&Built], [x, z]: [f64; 2], most: f64) -> f64 {
         (u >= -1e-4 && v >= -1e-4 && u + v <= 1.0002).then(|| a[1] + (b[1] - a[1]) * u + (c[1] - a[1]) * v)
     });
     over.filter(|y| *y < most).fold(f64::NEG_INFINITY, f64::max)
+}
+
+/// 건널목 둘레의 서빙고로는 차로 수만 바뀌며 이어지는 길이라 교차로가 아니다. yard-roads.json이 동쪽행 차도를 꺾어
+/// 이어지는 두 토막이 가로지르는 길로 보였고, 지도에 없는 신호등과 횡단보도가 섰다.
+#[test]
+fn no_junction_is_made_of_one_road_beside_the_spur() {
+    super::road_features();
+    let (_, land) = land("Kc", 1.);
+    let meets = Meets::new(&land.grade, (3, 20));
+    let mut seen = 0;
+    for (i, way) in meets.ways.iter().enumerate().filter(|(_, w)| w.main) {
+        let [x, z] = way.at(way.length / 2., 0.);
+        if !near(x, z) {
+            continue;
+        }
+        seen += 1;
+        let meeting = meets.meeting(i as u32);
+        assert!(meeting.junctions.is_empty() && meeting.stops.is_empty(), "{x:.0} {z:.0}: {:?} {:?}", meeting.junctions, meeting.stops);
+    }
+    assert!(seen >= 8, "{seen}");
 }
 
 #[test]

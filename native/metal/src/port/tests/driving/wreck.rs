@@ -88,7 +88,7 @@ fn cars_start_where_they_ran_and_stay_coupled() {
             for side in [-1., 1.] {
                 let w = wreck(cause, speed, side);
                 for i in 0..w.cars {
-                    let p = LINE.coach(place() + LINE.half_train - LINE.length_of_car * (i as f64 + 0.5));
+                    let p = LINE.coach(LINE.car(place(), i as f64));
                     let q = pose(&w, i, 0.).position;
                     assert!((q.x - p.x).hypot(q.y - p.y).hypot(q.z - p.z) < 1e-6);
                 }

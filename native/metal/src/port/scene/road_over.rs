@@ -88,6 +88,10 @@ impl SideTracks {
     pub fn lower(&self, x: f64, z: f64, w: f64, l: f64, turn: f64) -> Option<f64> {
         self.0.as_ref().filter(|_| !WEB_LOOK)?.running.lower_track(x, z, w, l, turn)
     }
+    /// 지도의 측선. 땅만 아는 도로망에는 없다.
+    pub fn yards(&self) -> Option<&super::land::Yards> {
+        self.0.as_ref().map(|t| &t.data.yards)
+    }
     /// 측선의 철교 밑을 지나는 도로가 넘지 못할 높이.
     pub fn cap(&self, r: &Road) -> Option<f64> {
         let (x, z) = ((r.x + r.u) / 2., (r.z + r.v) / 2.);

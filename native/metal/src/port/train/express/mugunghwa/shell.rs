@@ -222,7 +222,12 @@ fn end_leaf(shell: &Shell, d: f64, end: f64) {
     frame(&edge(-0.074, 2.465, 0.452, 0.769, 0.094), &inner);
     m.loft(RUBBERY, DARK, &seal, &glass, true);
     m.loft(RUBBERY, DARK, &glass, &edge(-0.074, 2.465, 0.452, 0.769, 0.094), true);
-    shell.window.round(COATED, PANE, &plane(-0.065), 0., 2.465, 0.398, 0.718, 0.085, 4.);
+    // 우리 전조등은 눈높이의 점 하나로 셈하므로, 곧은 유리에서는 되비친 빛이 창을 통째로 희게 채운다. 실제 등은 훨씬 낮아
+    // 되비친 모습이 창 밑의 문짝에 놓인다. 면은 그대로 두고 노멀만 6도 숙여 그 빛이 창을 벗어나게 한다.
+    let bent = [[0., -0.0995, 0.995]; 4];
+    for i in (1..glass.len() - 2).step_by(2) {
+        shell.window.quad(COATED, PANE, glass[0], glass[i], glass[i + 1], glass[i + 2], None, Some(&bent), None);
+    }
     m.box_(STEEL, CAST, [0., 1.943, d * (end - 0.052)], [0.841, 0.027, 0.021]);
     m.box_(STEEL, CAST, [-d * 0.317, 2.064, d * (end - 0.026)], [0.037, 0.187, 0.063]);
 }
@@ -247,9 +252,18 @@ pub(super) fn tail(shell: &Shell, d: f64, end: f64) {
     if shell.near {
         end_leaf(shell, d, end);
     } else {
-        m.round(STEEL, rgb(0xbebebb), &flat_at(d * (end - 0.055)), 0., 2.134, 0.865, 1.823, 0.102, 4.);
-        m.round(RUBBERY, DARK, &flat_at(d * (end - 0.05)), 0., 2.465, 0.452, 0.769, 0.094, 4.);
-        m.round(COATED, PANE, &flat_at(d * (end - 0.045)), 0., 2.465, 0.398, 0.718, 0.085, 4.);
+        let edge = |z: f64, y, w, h, r| -> Vec<V> {
+            crate::train::geometry::rounded(0., y, w, h, r, 4.).into_iter().map(|[x, y]| [x, y, d * (end - z)]).collect()
+        };
+        let pane = if shell.lights.saloon { TAIL_PANE } else { DARK_TAIL_PANE };
+        inlay(
+            m,
+            [
+                (STEEL, rgb(0xbebebb), edge(0.055, 2.134, 0.865, 1.823, 0.102)),
+                (RUBBERY, DARK, edge(0.055, 2.465, 0.452, 0.769, 0.094)),
+                (pane, AISLE, edge(0.055, 2.465, 0.398, 0.718, 0.085)),
+            ],
+        );
     }
 }
 

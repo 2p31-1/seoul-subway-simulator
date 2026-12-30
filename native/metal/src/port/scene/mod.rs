@@ -248,6 +248,7 @@ pub mod shop_hours;
 pub mod shop_map;
 pub mod shopfronts;
 pub mod sidetrack_support;
+pub mod siding_crossing;
 pub mod siding_curve;
 pub mod siding_ends;
 pub mod siding_floor;

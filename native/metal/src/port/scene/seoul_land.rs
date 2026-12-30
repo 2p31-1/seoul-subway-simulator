@@ -3333,6 +3333,9 @@ impl Surface for SeoulLand {
     }
 }
 impl Land for SeoulLand {
+    fn siding_rail(&self, x: f64, z: f64) -> Option<f64> {
+        self.siding_level(x, z)
+    }
     fn road_base(&self, x: f64, z: f64) -> f64 {
         self.surface.heights.road_base(x, z)
     }

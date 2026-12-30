@@ -1,6 +1,6 @@
 //! 장면 패스. 정렬, 제외, 그림자, 유니폼 값을 three.js r187의 `WebGLRenderer`에 맞춘다.
 use super::{
-    blur::{Blur, Held},
+    blur::{self, Blur, Held},
     canvas::Canvases,
     environment::{Filtered, Filters, Sifting},
     between::Between,
@@ -2279,7 +2279,8 @@ impl Renderer {
     /// 움직임 흐림에서 붙잡아 둘 글자판이나 신호기면 그 표시를 그릴 자료.
     fn held(&self, item: &Item) -> Option<Held> {
         let draw = self.draws.get(&item.draw)?;
-        let m = self.materials.get(&(item.keys[1] as u32)).filter(|m| m.steady > 0.)?;
+        let m = self.materials.get(&(item.keys[1] as u32))?;
+        let steady = blur::holds(m.steady, self.between.is_some())?;
         let geometry = self.geometry.get(&item.geometry)?;
         if draw.kind != Kind::Mesh || m.kind == "ShaderMaterial" || geometry.morph.is_some() {
             return None;
@@ -2292,7 +2293,7 @@ impl Renderer {
             index: geometry.index.as_ref().map(|i| (i.buffer.clone(), i.format, i.first)),
             placed: instances.map(|i| (i.buffer.clone(), u64::from(i.first) * size_of::<Placed>() as u64)),
             world: draw.world,
-            steady: m.steady,
+            steady,
             runs: item.runs.clone(),
         })
     }
@@ -2965,6 +2966,9 @@ impl Renderer {
             self.between = Between::new(&self.gpu.device, &self.gpu.gate, film.size, &film.output, deepen);
             self.interpolate = self.between.is_some();
         }
+        if let Some(blur) = &mut self.smear {
+            blur.between = self.between.is_some();
+        }
         let follows = self.motion || blurs || gathering || self.between.is_some();
         if follows != self.moves.is_some() {
             self.moves = follows.then(Moves::default);
@@ -3444,6 +3448,11 @@ impl Renderer {
     /// 가운데 장을 만드는 데 GPU가 쓴 ms. 잰 것이 있을 때 한 번만 준다.
     pub fn between_took(&mut self) -> Option<f64> {
         self.between.as_mut()?.took()
+    }
+
+    /// 공간 방식의 확대에 GPU가 마지막으로 쓴 ms. 확대는 톤 곡선 뒤에 따로 돌아 `Gpu::clock`에 들지 않는다. 늘리지 않으면 0이다.
+    pub fn enlarging(&self) -> f64 {
+        self.film.as_ref().and_then(|f| f.scaler.as_ref()).map_or(0., |s| s.took())
     }
 
     /// 최종 화면을 `view`에 바로 선 방향으로 옮긴다. `format`은 sRGB 형식이어야 한다.
