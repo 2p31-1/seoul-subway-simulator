@@ -1494,7 +1494,7 @@
 {"id": "rails-mast-byeongjeom", "route": "K1S", "dir": 1, "station": "병점", "offset": 0, "view": "free", "spot": [125, 10, 5], "yaw": 9, "pitch": -3, "fov": 60, "time": "12:00", "tags": ["rails"]},
 {"id": "rails-mast-dujeong", "route": "K1S", "dir": 1, "station": "두정", "offset": 0, "view": "free", "spot": [125, 10, 5], "yaw": 9, "pitch": -3, "fov": 60, "time": "12:00", "tags": ["rails"]},
 {"id": "yards-hangang", "route": "Km", "station": "양촌", "dir": 1, "offset": 0, "view": "free", "world": [-31850, 55, -8190, -31950, 8, -8110], "time": "05:10", "tags": ["yards"]},
-{"id": "rails-third-hangang-low", "route": "Km", "station": "양촌", "dir": 1, "offset": 0, "view": "free", "world": [-31905, 24, -8170, -31950, 14, -8110], "time": "12:00", "tags": ["rails"]},
+{"id": "rails-third-hangang-low", "route": "Km", "station": "양촌", "dir": 1, "offset": 0, "view": "free", "world": [-31905, 18.7, -8170, -31950, 8.7, -8110], "time": "12:00", "tags": ["rails"]},
 {"id": "rails-third-uijeongbu", "route": "KjD", "station": "차량기지임시승강장", "dir": 1, "offset": 0, "view": "free", "world": [10230, 85, -18000, 10240, 40, -18130], "time": "12:00", "tags": ["rails"]},
 {"id": "yards-yongin", "route": "Kk", "station": "삼가", "dir": 1, "offset": 0, "view": "free", "world": [16440, 105, 35790, 16370, 60, 35860], "time": "05:10", "tags": ["yards"]},
 {"id": "yards-gwangundae-night", "route": "K1", "station": "광운대", "dir": 1, "offset": 0, "view": "free", "world": [7650, 70, -6050, 7540, 22, -6150], "time": "02:30", "tags": ["yards"]},
@@ -1913,8 +1913,8 @@
 {"id": "map-kl-ui-u", "route": "Kl", "dir": -1, "station": "북한산우이", "offset": -250, "view": "free", "world": [3048.9, 54.7, -10797.9, 3041.0, 53.9, -10816.5], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 상행 열차"},
 {"id": "map-kl-jeongneung-d", "route": "Kl", "dir": 1, "station": "정릉", "offset": 250, "view": "free", "world": [3135.1, 36.7, -4068.9, 3131.5, 35.9, -4089.3], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 하행 열차"},
 {"id": "map-kl-jeongneung-u", "route": "Kl", "dir": -1, "station": "정릉", "offset": 250, "view": "free", "world": [3135.1, 36.7, -4068.9, 3131.5, 35.9, -4089.3], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 상행 열차"},
-{"id": "map-km-yangchon-d", "route": "Km", "dir": 1, "station": "양촌", "offset": 250, "view": "free", "world": [-32119.1, 19.2, -8403.4, -32109.1, 18.4, -8385.7], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 하행 열차"},
-{"id": "map-km-yangchon-u", "route": "Km", "dir": -1, "station": "양촌", "offset": -250, "view": "free", "world": [-32119.1, 19.2, -8403.4, -32109.1, 18.4, -8385.7], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 상행 열차"},
+{"id": "map-km-yangchon-d", "route": "Km", "dir": 1, "station": "양촌", "offset": 250, "view": "free", "world": [-32119.1, 13.9, -8403.4, -32109.1, 13.1, -8385.7], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 하행 열차"},
+{"id": "map-km-yangchon-u", "route": "Km", "dir": -1, "station": "양촌", "offset": -250, "view": "free", "world": [-32119.1, 13.9, -8403.4, -32109.1, 13.1, -8385.7], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 상행 열차"},
 {"id": "map-km-gurae-d", "route": "Km", "dir": 1, "station": "구래", "offset": 250, "view": "free", "world": [-30863.9, 0.7, -8814.8, -30883.4, -0.1, -8809.1], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 하행 열차"},
 {"id": "map-km-gurae-u", "route": "Km", "dir": -1, "station": "구래", "offset": 250, "view": "free", "world": [-30863.9, 0.7, -8814.8, -30883.4, -0.1, -8809.1], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 상행 열차"},
 {"id": "map-km-gimpo-d", "route": "Km", "dir": 1, "station": "김포공항", "offset": -250, "view": "free", "world": [-15580.8, -0.3, 406.4, -15561.0, -1.1, 409.4], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 하행 열차"},
@@ -10481,6 +10481,7 @@
 {"id": "l55-lowbore-bongyeong", "route": "K1S", "dir": 1, "station": "병점", "view": "free", "world": [4597.5, 24.6, 39072.0, 4583.4, 21.5, 39118.5], "fov": 64, "time": "12:00", "trains": false, "tags": ["map", "l55"], "note": "봉영로(900075)의 북쪽 어귀를 길에서. 측선을 본선에 잇는 노반(yard_joins.rs)의 옆면이 천장 밑으로 내려오지 않는지 본다. 땅 높이는 표고에서 얻은 추정. 셈한 자리, 그려 보지 않음"},
 {"id": "l55-tail-wangsimni-join", "route": "Kc", "dir": 1, "station": "왕십리", "view": "free", "world": [5415.6, 34.0, 840.9, 5399.6, 21.0, 769.5], "fov": 56, "time": "12:00", "trains": false, "tags": ["map", "l55"], "note": "왕십리 남쪽의 측선(OSM 1465570749)이 수인분당선 상행에 붙는 자리를 위에서. 레일, 침목, 분기기, 두 노반을 잇는 자갈, 옹벽이 끝나는 자리, 전주가 측선을 비키는지 본다. 셈한 자리, 그려 보지 않음"},
 {"id": "l55-tail-wangsimni-join-kd", "route": "Kd", "dir": 1, "station": "왕십리", "view": "free", "world": [5415.6, 34.0, 840.9, 5399.6, 21.0, 769.5], "fov": 56, "time": "12:00", "trains": false, "tags": ["map", "l55"], "note": "위의 자리를 수인분당선의 장면에서. 같은 모습이어야 한다. 셈한 자리, 그려 보지 않음"},
-{"id": "l55-tail-wangsimni-buffer", "route": "Kc", "dir": 1, "station": "왕십리", "view": "free", "world": [5438.2, 26.0, 1029.5, 5440.8, 20.0, 1063.7], "fov": 56, "time": "12:00", "trains": false, "tags": ["map", "l55"], "note": "그 측선의 막힌 끝(지도의 차막이). 차막이가 이 끝에만 서는지 본다. 셈한 자리, 그려 보지 않음"}
+{"id": "l55-tail-wangsimni-buffer", "route": "Kc", "dir": 1, "station": "왕십리", "view": "free", "world": [5438.2, 26.0, 1029.5, 5440.8, 20.0, 1063.7], "fov": 56, "time": "12:00", "trains": false, "tags": ["map", "l55"], "note": "그 측선의 막힌 끝(지도의 차막이). 차막이가 이 끝에만 서는지 본다. 셈한 자리, 그려 보지 않음"},
+{"id": "l55-threeleft-yangchon-depot", "route": "Km", "dir": -1, "station": "양촌", "offset": 0, "view": "free", "spot": [60, 0, 2.6], "yaw": 0, "pitch": -4, "fov": 60, "time": "12:00", "trains": false, "headlight": false, "tags": ["map", "l55"], "note": "양촌 승강장 너머에서 김포한강기지 쪽. 두 본선이 땅과 거의 같은 높이로 굽어, 역에서 169 m 앞에서 구내 선로에 옆으로도 위아래로도 어긋나지 않고 이어져야 한다. 견줄 사진 45544. 셈한 자리, 그려 보지 않음"}
 ]
 }

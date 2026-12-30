@@ -132,7 +132,7 @@ pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f6
         _ if !line.shared => 0.,
         "K9" => south::aside(line, track, half, d),
         "KoS" => solo::aside(line, track, half, d),
-        "Kg" => terminal_yards::aside(line, track, d),
+        "Kg" | "Km" => terminal_yards::aside(line, track, d),
         _ => 0.,
     }
 }
