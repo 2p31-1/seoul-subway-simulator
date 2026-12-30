@@ -13,7 +13,7 @@ use super::other_lines::pair_beyond;
 use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
 use super::gyeongwon_yard::gyeongwon_extra;
 use super::props::placing::{POSTS, THIN, grass_in_cases, off_bush, thinned, two_forms};
-use super::rail_ground::{AIR, rail_decks, shoulder_level};
+use super::rail_ground::{AIR, clear_of_stairs, rail_decks, shoulder_level};
 use super::seoul_facades::tree;
 use super::stations::bank_scrub::cut_at;
 use super::stations::neighbour::{BESIDE_ROAD, bush_beside, neighbour_roads, on_neighbour, wall_parts};
@@ -1488,7 +1488,7 @@ pub fn verge(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, deck: bool) -> bo
                 let Some(width) = bush_beside(c, d, axis(d) + side * offset, width) else { return };
                 // Above a lower road the bank is narrower and leaves no root its ground.
                 // It is drawn in pieces of up to 2.5 m, straight in between.
-                if !WEB_LOOK && shoulder_level(c, d - 2.5, d + 2.5, side, axis, offset) < y - AIR {
+                if !WEB_LOOK && (shoulder_level(c, d - 2.5, d + 2.5, side, axis, offset) < y - AIR || !clear_of_stairs(c, d - 0.7, d + 0.7, side, axis, offset + width / 2.)) {
                     #[cfg(test)]
                     BUSHES.with_borrow_mut(|b| b.1 += 1);
                     return;
@@ -1511,10 +1511,20 @@ pub fn verge(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, deck: bool) -> bo
             let wall = runs.iter().any(|r| d >= r.a && d <= r.z);
             let u = 2.97 + rng.next() * if wall { 0.13 } else { 0.72 };
             let height = 0.13 + patch * rng.next() * if wall { 0.16 } else { 0.66 };
-            grass_clump(b, d, axis(d) + side * u, -0.48 - js::max(0., u - 3.06) * 0.67, height, &rng);
+            // 계단 때문에 접힌 비탈에는 뿌리 내릴 데가 없다. 난수는 그대로 세어 다른 풀이 옮겨 가지 않게 한다.
+            let clump = |u: f64, y: f64, height: f64| {
+                if clear_of_stairs(c, d - 0.2, d + 0.2, side, axis, u + 0.1) {
+                    grass_clump(b, d, axis(d) + side * u, y, height, &rng);
+                } else {
+                    (0..3).for_each(|_| {
+                        rng.next();
+                    });
+                }
+            };
+            clump(u, -0.48 - js::max(0., u - 3.06) * 0.67, height);
             if rng.next() < 0.44 {
                 let inner = 1.99 + rng.next() * 0.29;
-                grass_clump(b, d, axis(d) + side * inner, -0.31 - (inner - 1.72) * 0.13 / 0.81, 0.09 + rng.next() * 0.18, &rng);
+                clump(inner, -0.31 - (inner - 1.72) * 0.13 / 0.81, 0.09 + rng.next() * 0.18);
             }
         }
         d += (0.27 + rng.next() * 0.8) * if wild { 0.6 } else { 1. };

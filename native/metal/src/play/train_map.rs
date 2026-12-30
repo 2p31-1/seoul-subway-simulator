@@ -7,6 +7,7 @@ use seoul_port::{
     lines::{mix, point_at},
     scene::{
         intercity::{self, IntercityKind, TrainId},
+        traffic::Traffic,
         world::trains::OtherTrains,
     },
     seoul::{
@@ -289,6 +290,7 @@ struct Observation {
 /// consumers never drain the event queue used by the sound and instruments.
 #[derive(Default)]
 pub(super) struct History {
+    partial: bool,
     last: Option<Sample>,
     visits: Vec<Observation>,
     trace: Vec<[f64; 2]>,
@@ -304,6 +306,9 @@ impl History {
             phase: sim.phase,
         };
         let Some(old) = self.last.replace(sample) else {
+            // Saved results keep leg durations, not full arrival and pass
+            // times. The first point we can vouch for is the resumed frame.
+            self.partial = sim.elapsed > sim.begun;
             self.trace.push([sample.now, sample.at]);
             return;
         };
@@ -315,6 +320,7 @@ impl History {
         }
         if dt < 0. || (end - old.at).abs() > 3. + dt * 100. {
             // Seeks, saved starts and corrections must not invent past calls.
+            self.partial = true;
             if dt < 0. {
                 self.visits.clear();
                 self.trace.clear();
@@ -361,6 +367,7 @@ impl History {
         // sandbox run retains the most recent part of its trail.
         if marked || self.trace.last().is_none_or(|p| sample.now - p[0] >= 2.) {
             if self.trace.len() >= 65_536 {
+                self.partial = true;
                 self.trace.drain(..16_384);
             }
             self.trace.push([sample.now, sample.at]);
@@ -413,6 +420,7 @@ impl History {
                 }
                 cursor = i + usize::from(!arr);
                 train.delay = Some(mark.time - planned);
+                train.delay_estimated = train.calls[i].estimated;
             }
         }
     }
@@ -512,7 +520,17 @@ fn put_player(book: &mut Book, ride: &Ride, own: usize, route: &Route, now: f64)
     t.speed = Some(sim.speed);
     player_details(t, sim, route);
     ride.history.apply(t, sim, route, now);
-    t.next = next_call(t, route, now);
+    // A short consist can stand well beyond the platform reference.
+    // While the doors are open the current booked visit is still next.
+    let standing = sim
+        .stopped()
+        .then(|| {
+            let stop = on_route(c, sim.current, route)?;
+            let dep = at(sim.departure_time()?)?;
+            t.calls.iter().position(|v| v.stop == stop && !v.pass && v.dep == Some(dep))
+        })
+        .flatten();
+    t.next = standing.or_else(|| next_call(t, route, now));
     id
 }
 
@@ -590,6 +608,9 @@ impl Pause<'_> {
         t.dir = direction(if obs.reverse { -c.dir } else { c.dir });
         t.speed = obs.speed;
         t.delay = obs.delay;
+        // Signal lead time is a prediction. A train standing when the
+        // simulation started also has a synthetic initial dwell time.
+        t.delay_estimated = obs.source == Source::Signal && obs.delay.is_some();
         t.source = obs.source;
         t.role = obs.role;
         let lap = (sim.plan.service.is_none() && c.closed_circuit()).then_some(c.length);
@@ -598,7 +619,7 @@ impl Pause<'_> {
         Some(i)
     }
 
-    fn signals(&mut self, others: Option<&OtherTrains>) {
+    fn signals(&mut self, traffic: Option<&Traffic>) {
         let sim = self.sim;
         let Some(signals) = &sim.signals else { return };
         let Some(rows) = sim.plan.service.as_ref().and_then(|s| s.signal_trains.as_ref()) else {
@@ -608,7 +629,6 @@ impl Pause<'_> {
         let behind = signals.behind();
         for train in signals.trains(sim.service_time()) {
             let Some(row) = rows.get(train.id) else { continue };
-            let traffic = others.map(|list| &list.traffic);
             let shown = traffic.and_then(|list| list.same.iter().find(|(id, _)| *id == train.id).map(|(_, shown)| shown));
             let passing = shown
                 .zip(traffic)
@@ -643,13 +663,14 @@ impl Pause<'_> {
         }
     }
 
-    fn scene(&mut self, others: &OtherTrains) {
+    fn scene(&mut self, traffic: &Traffic) {
         let sim = self.sim;
         let c = &sim.course;
-        let traffic = &others.traffic;
         let mut ahead: Option<(usize, f64)> = None;
         let mut behind: Option<(usize, f64)> = None;
         let lap = (sim.plan.service.is_none() && c.closed_circuit()).then_some(c.length);
+        // scene_runs appends these same trajectories in the same order.
+        let mut intervals = traffic.interval_runs();
         for (number, reverse, d, speed, interval) in traffic.scene_runs() {
             let delta = relative(d - sim.position, lap);
             let shown = if reverse {
@@ -674,6 +695,9 @@ impl Pause<'_> {
             }) else {
                 continue;
             };
+            if interval {
+                self.book.trains[i].interval_id = intervals.next().map(|r| r.0);
+            }
             if !reverse && sim.plan.service.is_none() {
                 let side = if delta > 0. { &mut ahead } else { &mut behind };
                 if side.is_none_or(|(_, gap)| delta.abs() < gap) {
@@ -706,6 +730,9 @@ impl Pause<'_> {
                 delay: None,
             });
         }
+    }
+
+    fn branches(&mut self, others: &OtherTrains) {
         // Same-line branches in view may be running on a different set of
         // axes. Keep their own catalog positions and record their scene pose.
         for road in others.across.iter().flat_map(|a| &a.roads) {
@@ -912,16 +939,48 @@ fn intercity_calls(path: &intercity::Path, c: &Course, route: &Route) -> Vec<Cal
 }
 
 pub(super) fn snapshot(ride: &Ride, railway: &Railway, catalog: &Catalog, scene: &impl Scene) -> Snapshot {
-    let sim = &ride.game.sim;
-    let (now, holiday) = clock(sim);
-    let Some(own) = catalog.find(&ride.pick.key).or_else(|| catalog.find(&sim.course.line.code)) else {
+    let others = scene.paused_trains();
+    let Some(mut pause) = paused(ride, railway, catalog, others.map(|o| &o.traffic), day_runs) else {
         return Snapshot::default();
     };
+    if let Some(others) = others {
+        pause.branches(others);
+        pause.intercity(others);
+    }
+    pause.finish()
+}
+
+/// Only the last observations and the bundled day plan are needed here.
+/// This is also the path tested without creating a renderer or a 3D world.
+fn paused<'a>(
+    ride: &'a Ride,
+    railway: &Railway,
+    catalog: &'a Catalog,
+    traffic: Option<&Traffic>,
+    load: impl FnOnce(&str, bool) -> Result<Vec<Run>, String>,
+) -> Option<Pause<'a>> {
+    let sim = &ride.game.sim;
+    let (now, holiday) = clock(sim);
+    let own = catalog.find(&ride.pick.key).or_else(|| catalog.find(&sim.course.line.code))?;
     let line = &catalog.routes[own];
     let routes = std::iter::once(own).chain(catalog.related(own).map(|(i, _)| i).filter(|&i| i != own)).collect();
     // An unscheduled branch of a scheduled line still shows the other
     // branches. No daily trains are fabricated when a file is unavailable.
-    let data = service::available(line.group()).then(|| day_runs(&line.code, holiday).ok()).flatten();
+    let published = service::available(line.group());
+    let mut data = published.then(|| load(&line.code, holiday).ok()).flatten();
+    let timetable_missing = published && data.is_none();
+    // If the file has become unavailable since departure, keep the
+    // corridor's already loaded plan. Other branches may be incomplete.
+    if timetable_missing && let Some(booking) = sim.plan.service.as_ref().and_then(|s| s.booking.as_ref()) {
+        data = Some(
+            booking
+                .runs
+                .iter()
+                .filter(|r| r.key == service::corridor(&line.code))
+                .map(|r| (**r).clone())
+                .collect(),
+        );
+    }
     let booked = sim.plan.train.as_ref().filter(|_| sim.plan.service.is_some()).map(|t| t.number.as_str());
     let mut book = Book::timetable(railway, catalog, own, data.as_deref().unwrap_or_default(), now, booked);
     let player = put_player(&mut book, ride, own, line, now);
@@ -930,17 +989,17 @@ pub(super) fn snapshot(ride: &Ride, railway: &Railway, catalog: &Catalog, scene:
         player,
         now,
         holiday,
-        estimated: !service::available(&line.code) || data.is_none(),
+        estimated: !service::available(&line.code),
+        timetable_missing,
+        partial_history: ride.history.partial,
         ..Snapshot::default()
     };
     let mut pause = Pause { sim, catalog, book, map };
-    let others = scene.paused_trains();
-    pause.signals(others);
-    if let Some(others) = others {
-        pause.scene(others);
-        pause.intercity(others);
+    pause.signals(traffic);
+    if let Some(traffic) = traffic {
+        pause.scene(traffic);
     }
-    pause.finish()
+    Some(pause)
 }
 
 #[cfg(test)]
@@ -1012,6 +1071,319 @@ mod tests {
                         }
                     }
                     samples[usize::from(scheduled)] += 1;
+                }
+            }
+        }
+        assert_eq!(samples, [36, 192]);
+    }
+
+    #[test]
+    fn booked_express_preserves_the_plan_and_live_train_positions_across_a_pause() {
+        let (rail, catalog) = lines();
+        let mut ride = express(&rail, true);
+        let mut untouched = ride.game.sim.clone();
+        let sim = &ride.game.sim;
+        let mut traffic = traffic_of(&rail, sim);
+        update(&mut traffic, sim);
+        let before = sim.signals.as_ref().unwrap().trains(sim.service_time()).collect::<Vec<_>>();
+        assert!(!before.is_empty());
+        let pause = paused(&ride, &rail, &catalog, Some(&traffic), day_runs).unwrap();
+        let controls = sim.plan.service.as_ref().unwrap();
+        let signals = sim.signals.as_ref().unwrap();
+        let rows = controls.signal_trains.as_ref().unwrap();
+        for observed in &before {
+            let name = &rows[observed.id].number;
+            let train = &pause.book.trains[pause.book.ids[name]];
+            assert_eq!(train.source, Source::Signal);
+            let rendered = traffic
+                .same
+                .iter()
+                .find(|(id, _)| *id == observed.id)
+                .and_then(|(_, s)| shown_middle(&sim.course, s));
+            let frame = sim.course.frame(observed.at);
+            assert_eq!(train.pos, Some(rendered.unwrap_or([frame.x, frame.z])));
+            assert_eq!(train.speed, Some(observed.v));
+            assert_eq!(train.gap, Some((observed.at - sim.position).abs()));
+            if signals.next_ahead().is_some_and(|n| !n.intercity && n.id == observed.id) {
+                assert_eq!(train.role, Role::Ahead);
+            }
+            if signals.behind() == Some(observed.id) {
+                assert_eq!(train.role, Role::Behind);
+            }
+            if train.delay.is_some() {
+                assert!(train.delay_estimated);
+            }
+        }
+        let opposing = traffic.scene_runs().filter(|r| r.1).collect::<Vec<_>>();
+        assert!(!opposing.is_empty());
+        for (name, _, at, v, interval) in opposing {
+            assert!(!interval);
+            let train = &pause.book.trains[pause.book.ids[name.unwrap()]];
+            assert_eq!(train.source, Source::Scene);
+            assert_eq!(train.gap, Some((at - sim.position).abs()));
+            assert_eq!(train.speed, Some(v));
+        }
+        let map = pause.finish();
+        let t = &map.trains[map.player];
+        let here = sim.course.frame(sim.position);
+        assert_eq!(t.route, catalog.find("K9X").unwrap());
+        assert_eq!(t.pos, Some([here.x, here.z]));
+        assert_eq!(t.speed, Some(sim.speed));
+        assert_eq!(t.number, "E9517");
+        let call = |stop| t.calls.iter().find(|v| v.stop == stop).unwrap();
+        assert_eq!(call(sim.current_platform().i).dep, sim.departure_time());
+        assert_eq!(t.calls[t.next.unwrap()].stop, sim.current_platform().i);
+        assert_eq!(call(sim.target_platform().i).arr, sim.arrival_time());
+        for (&k, &seconds) in controls.pass_times.as_ref().unwrap() {
+            let visit = call(k);
+            assert!(visit.pass && !visit.estimated);
+            assert_eq!(visit.dep, Some(seconds));
+            assert!(visit.limit.is_some());
+        }
+        // A second look while paused cannot consume the current samples.
+        let second = paused(&ride, &rail, &catalog, Some(&traffic), day_runs).unwrap().finish();
+        assert_eq!(map.now, second.now);
+        let positions = |m: &Snapshot| m.trains.iter().map(|t| (t.pos, t.speed, t.role)).collect::<Vec<_>>();
+        assert_eq!(positions(&map), positions(&second));
+        assert_eq!(before, signals.trains(sim.service_time()).collect::<Vec<_>>());
+
+        let mut control_traffic = traffic_of(&rail, &untouched);
+        update(&mut control_traffic, &untouched);
+        let resumed = &mut ride.game.sim;
+        for dt in [1. / 60., 11. / 60., 1.125] {
+            untouched.step(dt);
+            resumed.step(dt);
+            assert_eq!(
+                (resumed.elapsed, resumed.position, resumed.speed),
+                (untouched.elapsed, untouched.position, untouched.speed)
+            );
+            let active = |s: &Simulation| s.signals.as_ref().unwrap().trains(s.service_time()).collect::<Vec<_>>();
+            assert_eq!(active(resumed), active(&untouched));
+            update(&mut traffic, resumed);
+            update(&mut control_traffic, &untouched);
+            assert!(traffic.scene_runs().eq(control_traffic.scene_runs()));
+        }
+    }
+
+    const MONDAY: f64 = 1_798_383_600.; // 2026-12-28 00:00 KST
+
+    fn express(rail: &Railway, trains: bool) -> Ride {
+        use seoul_port::{seoul::environment::Preferences, session::Pick, simulation::Mode};
+        let runs = rail.runs("K9X", 0.).unwrap();
+        let booking = service::departures(&runs, "K9X", 18, -1., 0.)
+            .into_iter()
+            .find(|b| b.run.number == "E9517")
+            .unwrap();
+        let pick = Pick {
+            key: "K9X".into(),
+            index: 18,
+            dir: -1.,
+            booking: Some(booking),
+            vehicle: "312025".into(),
+        };
+        let prefs = Preferences {
+            trains,
+            radio: false,
+            incidents: false,
+            ..Preferences::default()
+        };
+        let game = rail.depart(&pick, Mode::Ride, prefs, MONDAY * 1000., None).unwrap();
+        Ride::new(game, pick, MONDAY * 1000.)
+    }
+
+    fn traffic_of(rail: &Railway, sim: &Simulation) -> Traffic {
+        let table = seoul_port::scene::traffic::free_timetable(&sim.plan, &sim.course, &rail.network, |file| city::read(&format!("data/{file}")).ok());
+        Traffic::new(&sim.course, sim.position, sim.elapsed, table)
+    }
+
+    fn update(traffic: &mut Traffic, sim: &Simulation) {
+        let time = sim.plan.service.is_none().then_some(sim.environment_start / 1000. + sim.elapsed);
+        traffic.update(&sim.course, sim.plan.service.as_deref(), sim.position, sim.elapsed, time, sim.signals.as_ref());
+    }
+
+    #[test]
+    fn an_unreadable_timetable_never_turns_a_booked_express_into_an_interval_train() {
+        let (rail, catalog) = lines();
+        let ride = express(&rail, false);
+        let map = paused(&ride, &rail, &catalog, None, |_, _| Err("no timetable".into())).unwrap().finish();
+        let train = &map.trains[map.player];
+        assert!(map.timetable_missing && !map.estimated);
+        assert_eq!((train.number.as_str(), train.source), ("E9517", Source::Player));
+        assert!(train.calls.iter().any(|v| v.stop == 18 && v.dep == ride.game.sim.departure_time()));
+        assert!(train.calls.iter().any(|v| v.pass && v.dep.is_some() && !v.estimated));
+        assert!(map.trains.iter().all(|t| t.source != Source::Interval));
+    }
+
+    #[test]
+    fn loaded_trip_starts_its_history_at_the_restored_position() {
+        use seoul_port::{
+            game::Game,
+            simulation::saved::{Look, Saved},
+        };
+        let (rail, catalog) = lines();
+        let mut ride = express(&rail, false);
+        // Isolate the automatic drive from traffic. Observe the departure
+        // and first pass, then round trip the usual save entirely in memory.
+        for _ in 0..960 {
+            ride.game.sim.step(0.25);
+            ride.history.observe(&ride.game.sim);
+            if ride.history.visits.iter().any(|v| v.event == Event::Pass) {
+                break;
+            }
+        }
+        let before = paused(&ride, &rail, &catalog, None, day_runs).unwrap().finish();
+        let own = &before.trains[before.player];
+        assert!(!before.partial_history);
+        let frame = ride.game.sim.course.frame(ride.game.sim.position);
+        assert!(ride.game.sim.speed > 0.);
+        assert_eq!(own.pos, Some([frame.x, frame.z]));
+        assert_eq!(own.speed, Some(ride.game.sim.speed));
+        assert!(own.calls.iter().any(|v| !v.pass && v.actual_dep.is_some()));
+        let through = own.calls.iter().find(|v| v.pass && v.actual_dep.is_some()).unwrap();
+        assert_eq!(own.delay, Some(through.actual_dep.unwrap() - through.dep.unwrap()));
+        assert!(!own.delay_estimated);
+        let sim = &ride.game.sim;
+        let look = Look {
+            view: Game::first_view(sim.mode),
+            car: 0,
+            sitting: false,
+            at: None,
+            cab: None,
+        };
+        let saved = Saved::new(sim, &ride.pick, look, "", MONDAY * 1000.).unwrap();
+        let loaded = Saved::read(&saved.write(), &rail.network).unwrap();
+        let (key, day) = loaded.timetable().unwrap();
+        let pick = loaded.pick(Some(rail.runs(key, day).unwrap())).unwrap();
+        let mut game = rail.depart(&pick, loaded.mode(), ride.game.preferences.clone(), MONDAY * 1000., None).unwrap();
+        game.resume_from(&loaded, "", MONDAY * 1000.).unwrap();
+        let resumed = Ride::new(game, pick, MONDAY * 1000.);
+        let after = paused(&resumed, &rail, &catalog, None, day_runs).unwrap().finish();
+        let train = &after.trains[after.player];
+        assert!(after.partial_history);
+        assert!((after.now - before.now).abs() < 0.001);
+        assert!((train.d - own.d).abs() < 0.001);
+        assert!((train.speed.unwrap() - own.speed.unwrap()).abs() < 0.001);
+        assert_eq!(train.history.as_slice(), &[[after.now, train.d]]);
+        assert!(train.calls.iter().all(|c| c.actual_arr.is_none() && c.actual_dep.is_none()));
+        assert_eq!(train.delay, None);
+    }
+
+    fn free(rail: &Railway, key: &str, index: usize, start: f64) -> Ride {
+        use seoul_port::{seoul::environment::Preferences, session::Pick, simulation::Mode};
+        let pick = Pick {
+            key: key.into(),
+            index,
+            dir: 1.,
+            booking: None,
+            vehicle: "312025".into(),
+        };
+        let prefs = Preferences {
+            trains: false,
+            radio: false,
+            incidents: false,
+            ..Preferences::default()
+        };
+        let mut game = rail.depart(&pick, Mode::Drive, prefs, start * 1000., None).unwrap();
+        game.sim.environment_start = start * 1000.;
+        Ride::new(game, pick, start * 1000.)
+    }
+
+    #[test]
+    fn inner_circle_neighbours_are_the_same_trains_on_both_sides_of_guui() {
+        let (rail, catalog) = lines();
+        let index = rail.line("K2").unwrap().stops.iter().position(|s| s.name == "구의").unwrap();
+        for clock in [MONDAY + 18. * 3600. + 17. * 60. + 15., MONDAY - 86400. + 9. * 3600. + 24. * 60. + 15.] {
+            let ride = free(&rail, "K2", index, clock);
+            let sim = &ride.game.sim;
+            let mut traffic = traffic_of(&rail, sim);
+            update(&mut traffic, sim);
+            let pause = paused(&ride, &rail, &catalog, Some(&traffic), day_runs).unwrap();
+            for (role, side) in [(Role::Ahead, 1.), (Role::Behind, -1.)] {
+                let (name, gap, speed) = traffic
+                    .scene_runs()
+                    .filter(|r| !r.1)
+                    .filter_map(|(name, _, at, speed, _)| {
+                        let gap = ((at - sim.position) * side).rem_euclid(sim.course.length);
+                        (gap > 0.).then_some((name?, gap, speed))
+                    })
+                    .min_by(|a, b| a.1.total_cmp(&b.1))
+                    .unwrap();
+                let train = &pause.book.trains[pause.book.ids[name]];
+                assert_eq!((train.role, train.source, train.speed), (role, Source::Scene, Some(speed)));
+                assert!((train.gap.unwrap() - gap).abs() < 0.001);
+                assert!(gap < 900.);
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "Full traffic sweep. Run separately with one test worker."]
+    fn free_traffic_228_snapshots_match_the_observed_trajectories() {
+        let (rail, catalog) = lines();
+        let mut samples = [0; 2];
+        for line in &catalog.routes {
+            let key = &line.code;
+            // One course and one set of traffic tables at a time. No vehicle
+            // geometry, rendered frames, files of saves or device needed.
+            let index = line.stops.iter().take(line.stops.len() - 1).position(|s| s.boardable).unwrap();
+            let mut ride = free(&rail, key, index, MONDAY);
+            let timed = service::available(key);
+            let mut traffic = traffic_of(&rail, &ride.game.sim);
+            for midnight in [MONDAY, MONDAY - 86400.] {
+                for at in [28800., 46800., 84600.] {
+                    let sim = &mut ride.game.sim;
+                    sim.environment_start = (midnight + at) * 1000.;
+                    ride.history = History::default();
+                    ride.history.observe(sim);
+                    // Interval trains are seeded at the beginning of a trip.
+                    // Each time must be a fresh start, not a clock seek.
+                    if !timed {
+                        traffic = traffic_of(&rail, sim);
+                    }
+                    update(&mut traffic, sim);
+                    let sim = &ride.game.sim;
+                    let pause = paused(&ride, &rail, &catalog, Some(&traffic), day_runs).unwrap();
+                    assert_eq!(
+                        (pause.map.now, pause.map.holiday, pause.map.estimated),
+                        (at, midnight < MONDAY, !timed),
+                        "{key} {at}"
+                    );
+                    assert!(!pause.map.timetable_missing);
+                    let own = &pause.book.trains[pause.map.player];
+                    let center = sim.course.frame(sim.position);
+                    assert_eq!(own.pos, Some([center.x, center.z]));
+                    assert!(own.calls.is_empty());
+                    let rows = &pause.book.trains;
+                    let lap = sim.course.closed_circuit().then_some(sim.course.length);
+                    let mut observed = HashSet::new();
+                    for (name, reverse, d, v, interval) in traffic.scene_runs() {
+                        if interval {
+                            continue;
+                        }
+                        let name = name.unwrap();
+                        let id = pause.book.ids[name];
+                        let train = &rows[id];
+                        observed.insert(id);
+                        assert_eq!(train.source, Source::Scene, "{key} {at} {name}");
+                        assert_eq!(train.dir, if reverse { -1 } else { 1 }, "{key} {at} {name}");
+                        assert_eq!(train.speed, Some(v), "{key} {at} {name}");
+                        assert_eq!(train.gap, Some(relative(d - sim.position, lap).abs()), "{key} {at} {name}");
+                        assert!(train.pos.is_some());
+                        if let Some(expected) = route_distance(&sim.course, d, &catalog.routes[train.route]) {
+                            assert!((train.d - expected).abs() < 0.001, "{key} {at} {name}");
+                        }
+                    }
+                    assert_eq!(rows.iter().filter(|t| t.source == Source::Scene).count(), observed.len(), "{key} {at}");
+                    let intervals = rows.iter().filter(|t| t.source == Source::Interval).collect::<Vec<_>>();
+                    assert_eq!(intervals.len(), traffic.interval_runs().count(), "{key} {at}");
+                    for (id, d, v) in traffic.interval_runs() {
+                        let train = intervals.iter().find(|t| t.interval_id == Some(id)).unwrap();
+                        assert!(!timed && train.number.is_empty() && train.calls.is_empty());
+                        assert_eq!(train.speed, Some(v));
+                        assert_eq!(train.gap, Some((d - sim.position).abs()));
+                        assert_eq!(train.d, route_distance(&sim.course, d, line).unwrap());
+                    }
+                    samples[usize::from(timed)] += 1;
                 }
             }
         }

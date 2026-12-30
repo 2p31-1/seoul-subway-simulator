@@ -1368,6 +1368,50 @@ pub(super) fn window_wall(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f
     true
 }
 
+/// At Dongjak the flat blue-edged sheets cover the full width of the
+/// stainless pier casing (#1240, #2512). The seat bays and roof bays
+/// have different pitches. A nominal wall sheet that overlaps a pier
+/// must sit on its front. Keep the rest of the sheets on the wall.
+fn dongjak_sheet([a, z]: [f64; 2], mid: f64, width: f64, roof: Option<&super::stations::line_sheds::Shed>) -> [f64; 3] {
+    // Along the platform, projection of the casing, width of the casing.
+    let wall = [mid, 0.165, 1.02];
+    let Some(shed) = roof else { return wall };
+    let Some((pier, _)) = shed.pier else { return wall };
+    let pitch = (z - a) / js::ceil((z - a) / shed.bay);
+    let i = js::round((mid - a) / pitch);
+    let d = a + i * pitch;
+    if i % shed.pier_every != 0. || js::abs(mid - d) > (wall[2] + pier) / 2. {
+        return wall;
+    }
+    // One centimetre of cladding in front of the structural steel.
+    [d, shed.pier_deep + 0.01, width + 0.02]
+}
+
+#[cfg(test)]
+#[test]
+fn dongjak_upright_sheets_clear_the_wall_piers_from_both_directions() {
+    let db = crate::seoul::network::Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    for c in db.trunk("K4") {
+        let st = c.stations.iter().find(|st| st.stop.code == "431").unwrap();
+        let board = super::stations::line_plaques::line_plaque(&c.line, st).unwrap();
+        let shed = line_shed(&c, st).unwrap();
+        let (pier, _) = shed.pier.unwrap();
+        let (a, z) = (platform_end(&c, st, -1.), platform_end(&c, st, 1.));
+        let pitch = (z - a) / js::ceil((z - a) / shed.bay);
+        let at = a + js::round((st.d - a) / pitch) * pitch;
+        // Either edge of a sheet or the middle can meet the same pier.
+        for mid in [at - board.width / 2., at, at + board.width / 2.] {
+            let [d, front, span] = dongjak_sheet([a, z], mid, board.width, Some(shed));
+            assert!((d - at).abs() < 1e-6);
+            assert!(span >= pier && (span - board.width - 0.02).abs() < 1e-6);
+            assert!(front > shed.pier_deep && front + 0.01 - 0.015 > shed.pier_deep);
+        }
+        let middle = at + pitch / 2.;
+        assert_eq!(dongjak_sheet([a, z], middle, board.width, Some(shed)), [middle, 0.165, 1.02]);
+        assert_eq!(dongjak_sheet([a, z], at, board.width, None), [at, 0.165, 1.02]);
+    }
+}
+
 pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64, gap: f64, bench: Bench) {
     fittings::open_b::furnish(b, st, aprons, gap, f);
     if st.stop.name == "금정" && st.layout.as_deref() == Some("twin") && aprons.len() == 2 {
@@ -2650,7 +2694,13 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         } else if survey.brace.unwrap_or_default() && !stair_bay {
                             let reach = (w / 2. - 0.56).min(1.94);
                             let mid = x + o * reach * 0.55;
-                            b.rod(Mat::IRON, b.coord(d, x, h - 0.96), b.coord(d, x + o * reach, h - 0.17), 0.084, color, 0.153);
+                            let root = b.coord(d, x, h - 0.96);
+                            let tip = b.coord(d, x + o * reach, h - 0.17);
+                            if sindap && !WEB_LOOK {
+                                sindap_brace(b, root, tip, color);
+                            } else {
+                                b.rod(Mat::IRON, root, tip, 0.084, color, 0.153);
+                            }
                             b.rod(Mat::IRON, b.coord(d, mid, h - 0.53), b.coord(d, mid, h - 0.18), 0.046, color, 0.091);
                         } else {
                             b.rod(Mat::STEEL, b.coord(d, x, h - 0.88), b.coord(d, x + o * 1.23, h - 0.18), 0.06, color, 0.118);
@@ -2829,10 +2879,13 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             } else if let (true, Some(board)) = (key == ("K4", "431") && fence != 0., &labels.plaque) {
                 // Dongjak: a bright steel pier in the wall carries the upright sheet.
                 if i % 3. == 0. {
-                    let x = center + fence * (w * 0.5 - 0.14);
-                    b.box_(Mat::STEEL, mid, x, f + 1.5, 0.05, 3., 1.02, 0xc9cbcc);
-                    b.box_(Mat::PAINT, mid, x - fence * 0.035, f + 1.66, 0.03, board.height + 0.02, board.width + 0.02, 0x2c7fbd);
-                    b.face(labels.name_for(fence != st.side), mid, x - fence * 0.054, f + 1.66, board.width, board.height, -fence * HALF, WHITE, 0.);
+                    let [at, front, span] = dongjak_sheet([a, z], mid, board.width, cover.filter(|_| !WEB_LOOK));
+                    let wall = center + fence * w * 0.5;
+                    let depth = front - 0.115;
+                    let x = wall - fence * front;
+                    b.box_(Mat::STEEL, at, x + fence * depth / 2., f + 1.5, depth, 3., span, 0xc9cbcc);
+                    b.box_(Mat::PAINT, at, x - fence * 0.01, f + 1.66, 0.03, board.height + 0.02, board.width + 0.02, 0x2c7fbd);
+                    b.face(labels.name_for(fence != st.side), at, x - fence * 0.029, f + 1.66, board.width, board.height, -fence * HALF, WHITE, 0.);
                 }
             } else if i % 3. == 0. && super::stations::kf_survey::pylon(b, st, mid, center, f, near == (c.dir > 0.)) {
                 // So do those of Pyeongnae-Hopyeong.
@@ -2876,6 +2929,15 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     center + fence * (w * 0.5 - 0.26)
                 } else {
                     center
+                };
+                let x = if !WEB_LOOK && suspended && !mounted && hung.is_some() {
+                    let out = if shut != 0. { shut } else { side };
+                    ansan_exit_board_offset(&c.line.code, &st.stop.code, access - mid, w, fence != 0.)
+                        .map(|off| center + out * off)
+                        .filter(|at| js::abs(*at - well_centre(c, st, left, right)) >= 1.37)
+                        .unwrap_or(x)
+                } else {
+                    x
                 };
                 let y = if framed {
                     f + 2.7
@@ -3262,6 +3324,119 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     super::stations::line2_exits::viaduct_exits(b, st, lo, hi);
     platform_hedge(b, st, lo, hi, f);
 }
+
+// The blue name plaque hangs along the platform, the yellow exit sign across it.
+// Offset only the plaque over the approach to the steps (#556, #19358, #28156,
+// #18774). Insets are estimated. Keep clear of the lights 1.08 m from the edge
+// and leave both faces well inside an island. The exit frame is 2.35 m wide.
+fn ansan_exit_board_offset(line: &str, code: &str, approach: f64, width: f64, wall: bool) -> Option<f64> {
+    if line != "K4" || !matches!(code, "445" | "447" | "453" | "454") || !(6.0..=18.0).contains(&approach) {
+        return None;
+    }
+    let inset = if wall { 0.56 } else { 1.5 };
+    let off = if wall { width / 2. - inset } else { js::min(width / 2. - inset, 1.55) };
+    (off >= 1.37).then_some(off)
+}
+
+#[test]
+fn ansan_approach_clears_exit_frame_and_lights() {
+    for (code, width, wall) in [("445", 5.3, true), ("447", 4.1, true), ("453", 7.2, false), ("454", 6., false)] {
+        let off = ansan_exit_board_offset("K4", code, 10.5, width, wall).unwrap();
+        assert!(off - 0.068 > 2.35 / 2. + 0.1);
+        let inset = width / 2. - off;
+        assert!(inset >= if wall { 0.55 } else { 1.49 });
+        assert!((inset - 1.08).abs() > 0.24 + 0.063 / 2.);
+        assert!((inset - 0.74).abs() > 0.06 + 0.063 / 2.);
+        for d in [-10.5, 0., 21.] {
+            assert_eq!(ansan_exit_board_offset("K4", code, d, width, wall), None);
+        }
+    }
+    for (line, code) in [("K4", "446"), ("K4", "451"), ("K4", "452"), ("K4", "455"), ("Kd", "K255"), ("Kd", "453")] {
+        assert_eq!(ansan_exit_board_offset(line, code, 10.5, 7., false), None);
+    }
+    assert_eq!(ansan_exit_board_offset("K4", "454", 10.5, 5., false), None);
+}
+
+// Four holes in the inclined brace, seen from both ends of Sindap in 4158
+// (2018) and 18864 (2026). Diameter and spacing are estimates. Keep the
+// post and lamp at the foot, the short upright at .55 and the top chord solid.
+const SINDAP_BORES: [f64; 4] = [0.46, 0.64, 0.735, 0.83];
+
+fn sindap_web() -> &'static std::sync::Arc<crate::geom::Geometry> {
+    use crate::geom::{Extrude, ExtrudeGeometry, Geometry, Shape, v2};
+    use std::sync::{Arc, LazyLock};
+
+    // Same local unit box as Batch::rod. One mesh shared by both platforms.
+    static WEB: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
+        let mut shape = Shape::from_points(&[v2(-0.5, -0.5), v2(0.5, -0.5), v2(0.5, 0.5), v2(-0.5, 0.5)]);
+        let length = 1.94_f64.hypot(0.79);
+        for centre in SINDAP_BORES {
+            let ring: [_; 10] = std::array::from_fn(|i| {
+                let (s, c) = (i as f64 * PI / 5.).sin_cos();
+                v2(0.0435 * c / 0.153, centre - 0.5 + 0.0435 * s / length)
+            });
+            shape.holes.push(Shape::from_points(&ring));
+        }
+        let mut web = ExtrudeGeometry(&shape, Extrude { bevel_enabled: false, ..Default::default() });
+        web.groups.clear(); // All faces including the bores share the original iron finish.
+        Arc::new(web.translate(0., 0., -0.5).bound())
+    });
+    &WEB
+}
+
+fn sindap_brace(b: &Batch, a: crate::geom::Vector3, z: crate::geom::Vector3, color: u32) {
+    use crate::geom::{Matrix4, Quaternion, v3};
+
+    // Keep the original rod's frame, endpoints and 153 by 168 mm cross-section.
+    let mut axis = *z.clone().sub(a);
+    let len = axis.length();
+    if len < 0.00001 {
+        return;
+    }
+    let q = *Quaternion::default().set_from_unit_vectors(v3(0., 1., 0.), *axis.normalize());
+    let centre = *a.clone().add(z).multiply_scalar(0.5);
+    let m = *Matrix4::new().compose(centre, q, v3(0.153, len, 0.168));
+    b.add(sindap_web(), Mat::IRON, &m, color);
+}
+
+#[cfg(test)]
+#[test]
+fn sindap_brace_keeps_four_open_bores_inside_the_original_bar() {
+    assert_eq!(station_survey("K2S", "211-2").brace, Some(true));
+    let web = sindap_web();
+    assert!(std::sync::Arc::ptr_eq(web, sindap_web()));
+    assert!(web.indices.is_empty());
+    assert!(web.vertices.len() <= 188 * 3);
+    let mut area = [0.; 2];
+    let mut walls = [0; 4];
+    for tri in web.vertices.chunks_exact(3) {
+        let p = [0, 1, 2].map(|i| tri[i].p());
+        for v in p {
+            assert!(v.x.abs() <= 0.5 && v.y.abs() <= 0.5 && v.z.abs() == 0.5);
+        }
+        if p.iter().all(|v| v.z == p[0].z) {
+            let [a, b, c] = p;
+            let det = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+            area[usize::from(a.z > 0.)] += det.abs() / 2.;
+            for y in SINDAP_BORES {
+                let side = [0, 1, 2].map(|i| {
+                    let (u, v) = (p[i], p[(i + 1) % 3]);
+                    (v.x - u.x) * (y - 0.5 - u.y) + (v.y - u.y) * u.x
+                });
+                assert!(side.iter().any(|&s| s > 0.) && side.iter().any(|&s| s < 0.));
+            }
+        } else if p.iter().all(|v| v.x.abs() < 0.5 && v.y.abs() < 0.5) {
+            let i = SINDAP_BORES.iter().position(|&y| p.iter().all(|v| (v.y + 0.5 - y).abs() < 0.021)).unwrap();
+            walls[i] += 1;
+        }
+    }
+    assert_eq!(walls, [20; 4]);
+    let expected = 1. - 20. * (PI / 5.).sin() * 0.0435_f64.powi(2) / (0.153 * 1.94_f64.hypot(0.79));
+    for face in area {
+        assert!((face - expected).abs() < 1e-6);
+    }
+}
+
 fn sindap_garden(b: &Batch, st: &Platform, x: f64, s: f64, f: f64, house: Option<&Gate>) {
     let rng = random(2112.);
     for k in [-1., 1.] {
@@ -4146,6 +4321,105 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
         b.box_(Mat::CEMENT, d, q, 6.97, 119.4, 0.37, 1.21, 0x888d8d);
     }
 }
+/// 경의중앙선에서 본 용산. 1호선은 역사만 공유하고 1번과 2·3번의 계단은
+/// 경의중앙선이 놓는다. 굽은 디딤판의 자리를 직선인 역사 상자의 좌표로 옮긴다.
+fn yongsan_jungang_wells(c: &Course, st: &Platform, part: bool, frame: &crate::course::Frame) -> Vec<[super::stations::landing::Block; 2]> {
+    if WEB_LOOK || !part || c.line.code != "K1" || st.stop.name != "용산" {
+        return vec![];
+    }
+    let Some((line, stop)) = partners(c, &st.stop.name).into_iter().find(|(o, s)| super::stations::neighbour::yongsan_jungang(&o.line.code, &s.stop.code)) else {
+        return vec![];
+    };
+    let aprons = super::stations::neighbour::yongsan_jungang_aprons(line, stop, gap_at(line, stop.d));
+    let access = platform_access(line, stop);
+    let floor = line.line.train.floor - 0.026;
+    let pitch = 14.4 / js::ceil((8.2 - floor) / 0.163);
+    let last = access - 7.8 + 14.4 - pitch;
+    well_centres(line, stop, &aprons).into_iter().map(|q| {
+        let at = |d: f64| {
+            let p = line.place(d, q * line.layout_sign(d), 8.2);
+            let (x, z) = (p.x - frame.x, p.z - frame.z);
+            [st.d + x * frame.dx + z * frame.dz, z * frame.dx - x * frame.dz, p.y - frame.y]
+        };
+        // 1호선 계단과 같은 머리 여유·폭(양쪽 10 cm)과 한 계단 폭의 참을 둔다.
+        let [start, x, _] = at(access - 1.8);
+        let [end, y, top] = at(last);
+        let mut sides = [x.min(y), x.max(y)];
+        for d in js::upto(access - 1.8, last, pitch) {
+            let across = at(d)[1];
+            sides = [sides[0].min(across), sides[1].max(across)];
+        }
+        let opening = |landing: f64| {
+            let lip = end + (end - start).signum() * (pitch / 2. + landing);
+            [[start.min(lip), start.max(lip)], [sides[0] - 1.17, sides[1] + 1.17], [5.8, top.max(8.22) + HEAD]]
+        };
+        [opening(0.), opening(2.14)]
+    }).collect()
+}
+
+#[cfg(test)]
+#[test]
+fn both_jungang_stairs_clear_the_yongsan_deck() {
+    use super::stations::landing::{Block, carve};
+    if WEB_LOOK {
+        return;
+    }
+    let db = crate::seoul::network::Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let [c, _] = db.trunk("K1");
+    let st = c.stations.iter().find(|st| st.stop.name == "용산").unwrap();
+    let frame = c.frame(st.d);
+    assert!(yongsan_jungang_wells(&c, st, false, &frame).is_empty());
+    let wells = yongsan_jungang_wells(&c, st, true, &frame);
+    assert_eq!(wells.len(), 2);
+    let shafts = wells.iter().map(|w| w[0]).collect::<Vec<_>>();
+    let rooms = wells.iter().map(|w| w[1]).collect::<Vec<_>>();
+    let axis = han_layout(&c, st.d).unwrap().positions[4] + 2. * c.dir;
+    let centre = frame.onto(axis * c.layout_sign(st.d));
+    let slab = |d: f64, l: f64, w: f64, low: f64, high: f64, holes: &[Block]| {
+        carve([[st.d + d - l / 2., st.d + d + l / 2.], [centre - w / 2., centre + w / 2.], [low, high]], holes)
+    };
+    let deck = slab(0., 197., 166., 6.74, 8.22, &shafts);
+    let mut solid = slab(0., 195., 165., 8.115, 20.665, &rooms);
+    solid.extend_from_slice(&deck);
+    for d in [-15., 0., 15.] {
+        solid.extend(slab(d, 1.04, 166., 6.05, 6.79, &shafts));
+        solid.extend(slab(d, 1.26, 166., 5.905, 6.075, &shafts));
+        solid.extend(slab(d + 7.5, 0.54, 166., 6.015, 6.705, &shafts));
+    }
+    let [line, _] = db.trunk("Kc");
+    let stop = line.stations.iter().find(|s| s.stop.code == "K110").unwrap();
+    let aprons = super::stations::neighbour::yongsan_jungang_aprons(&line, stop, gap_at(&line, stop.d));
+    let base = platform_access(&line, stop) - 7.8;
+    let floor = line.line.train.floor - 0.026;
+    let n = js::ceil((8.2 - floor) / 0.163);
+    let pitch = 14.4 / n;
+    for q in well_centres(&line, stop, &aprons) {
+        for lane in [-0.25, 0., 0.25] {
+            let place = |d: f64, h: f64| {
+                let p = line.place(d, (q + lane * 2.14) * line.layout_sign(d), h);
+                let (x, z) = (p.x - frame.x, p.z - frame.z);
+                [st.d + x * frame.dx + z * frame.dz, z * frame.dx - x * frame.dz, p.y - frame.y]
+            };
+            let covers = |b: &Block, d: f64, x: f64| b[0][0] <= d && d <= b[0][1] && b[1][0] <= x && x <= b[1][1];
+            let clear = |[d, x, y]: [f64; 3]| {
+                assert!(!solid.iter().any(|b| covers(b, d, x) && b[2][0] < y + 1.8 && b[2][1] > y + 0.001), "계단 {q} 줄 {lane}: {d} {x} {y}");
+            };
+            for j in js::upto(0., n, 1.) {
+                clear(place(base + j * pitch, floor + (j + 1.) * (8.2 - floor) / n));
+            }
+            // 참에 설 바닥이 남아 있고 마지막 단과의 차이가 한 단 이내인지 본다.
+            let [_, _, top] = place(base + 14.4 - pitch, 8.2);
+            let [d, x, _] = place(base + 14.4 + 0.8, 8.2);
+            let landing = deck.iter().find(|b| covers(b, d, x)).expect("용산 계단참")[2][1];
+            assert!((top - landing).abs() <= 0.163, "계단 {q} 줄 {lane}: 마지막 단 {top}, 참 {landing}");
+            clear([d, x, landing]);
+            if lane == 0. {
+                println!("용산 경의중앙선 계단 {q:.2}, 마지막 단 {top:.3} m, 참 {landing:.3} m");
+            }
+        }
+    }
+}
+
 fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64, aprons: &[Apron]) {
     let c = &*b.course;
     // Left to right on the Namyeong approach: Gyeongui–Jungang,
@@ -4218,14 +4492,20 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64, ap
             })
             .collect::<Vec<_>>()
     };
-    let shafts = holes(0.);
-    let rooms = holes(2.14);
+    let mut shafts = holes(0.);
+    let mut rooms = holes(2.14);
+    let own = shafts.len();
+    for [shaft, room] in yongsan_jungang_wells(c, st, b.part, &frame) {
+        shafts.push(shaft);
+        rooms.push(room);
+    }
     let cut = |key: Mat, d: f64, h: f64, w: f64, height: f64, l: f64, color: u32| {
-        if shafts.is_empty() || d != mid {
+        // 옆 노선의 계단은 역사 중심에서 벗어날 수 있다. 1호선의 구멍은 중앙 보에만 낸다.
+        let openings = if d != mid { &shafts[own..] } else if h > 8.22 { &rooms[..] } else { &shafts[..] };
+        if !openings.iter().any(|o| o[0][0] < d + l / 2. && o[0][1] > d - l / 2.) {
             return shell(key, d, x, h, w, height, l, color);
         }
         let block = [[d - l / 2., d + l / 2.], [across(x) - w / 2., across(x) + w / 2.], [h - height / 2., h + height / 2.]];
-        let openings = if h > 8.22 { &rooms } else { &shafts };
         for [[a, z], [left, right], [low, high]] in super::stations::landing::carve(block, openings) {
             let q = frame.flat((left + right) / 2.) * sign;
             shell(key, (a + z) / 2., q, (low + high) / 2., right - left, high - low, z - a, color);
@@ -4251,7 +4531,7 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64, ap
         let d = mid + n * 15.;
         cut(Mat::BASE, d, 6.42, span, 0.74, 1.04, 0x494a4a);
         cut(Mat::STEEL, d, 5.99, span, 0.17, 1.26, 0x4e5255);
-        shell(Mat::BASE, d + 7.5, x, 6.36, span, 0.69, 0.54, 0x545556);
+        cut(Mat::BASE, d + 7.5, 6.36, span, 0.69, 0.54, 0x545556);
         for k in [-1., 1.] {
             let tray = origin + k * 3.06 + if n == 0. { detour(k) } else { 0. };
             b.box_(Mat::STEEL, d, tray, 5.51, 0.65, 0.103, 0.082, 0x858689);

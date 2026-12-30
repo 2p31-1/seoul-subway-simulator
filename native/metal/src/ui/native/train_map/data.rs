@@ -11,7 +11,12 @@ pub struct Snapshot {
     /// Seconds since the start of the service date (may exceed 86400).
     pub now: f64,
     pub holiday: bool,
+    /// Runs on this branch are estimated from intervals.
     pub estimated: bool,
+    /// A published timetable could not be read. Do not invent headways.
+    pub timetable_missing: bool,
+    /// Only part of this trip has been observed, e.g. after loading a save.
+    pub partial_history: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -50,6 +55,8 @@ pub struct Train {
     pub speed: Option<f64>,
     /// Seconds. An unknown delay is not zero.
     pub delay: Option<f64>,
+    /// The reference time or the signal's arrival prediction was inferred.
+    pub delay_estimated: bool,
     /// Centre-to-centre metres, and planned seconds at a common stop.
     pub gap: Option<f64>,
     pub headway: Option<f64>,
@@ -57,6 +64,8 @@ pub struct Train {
     pub next: Option<usize>,
     pub role: Role,
     pub source: Source,
+    /// Internal trajectory on a line without a timetable. Never a train number.
+    pub interval_id: Option<usize>,
     pub calls: Vec<Call>,
     /// Actual [service second, route distance], separated by NaN at gaps.
     pub history: Vec<[f64; 2]>,

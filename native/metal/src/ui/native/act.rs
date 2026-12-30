@@ -241,6 +241,10 @@ pub enum Toggle {
     Times,
     /// Readings for developers and reports, apart from the frame counter.
     Debug,
+    /// Model individual ballast stones, independently of terrain.
+    Ballast3d,
+    /// Detail of surrounding trains, independently of traffic and signals.
+    DetailedTrains,
 }
 
 /// What a slider sets.

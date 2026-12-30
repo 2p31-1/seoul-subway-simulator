@@ -8,6 +8,7 @@ pub struct GeumjeongSign {
     pub right: SignKey,
     pub name: SignKey,
     pub header: SignKey,
+    pub local_led: SignKey,
 }
 const NAVY: Ink = hex(0x162f64);
 const WHITE: Ink = hex(0xfffef8);
@@ -31,6 +32,25 @@ fn label(p: &Pen, t: &str, x: f64, y: f64, h: f64, w: f64, color: Ink) {
     p.set_text_align(Align::Center);
     p.set_text_baseline(Baseline::Middle);
     p.fill_text(t, x, y, w);
+}
+/// Without train data only the local stop is known (photos 129 and 3800).
+/// An express need not call there. No inferred terminal or departure time.
+fn local_text(i: usize) -> [String; 3] {
+    let line = if matches!(i, 0 | 3) { 4 } else { 1 };
+    [
+        format!("{line}호선  {}번 타는 곳", i + 1),
+        format!("일반열차 다음 역  {}", NEIGHBORS[i].1),
+        "열차 도착 정보 없음".into(),
+    ]
+}
+fn local_led(p: &Pen, i: usize) {
+    let [platform, next, status] = local_text(i);
+    let lime = hex(0xc5ef52);
+    p.set_fill_style(hex(0x1d1b19));
+    p.fill_rect(0., 0., 640., 180.);
+    label(p, &platform, 320., 30., 46., 588., lime);
+    label(p, &next, 320., 90., 48., 588., hex(0xff992e));
+    label(p, &status, 320., 150., 42., 588., lime);
 }
 fn platform(p: &Pen, i: usize, d: f64) {
     let replacement = i == 1;
@@ -141,15 +161,26 @@ fn board(p: &Pen, i: usize) {
 }
 pub(super) fn signs(m: &mut Maker<'_>) -> [GeumjeongSign; 4] {
     let ids = [
-        ["gj-left-0", "gj-right-0", "gj-name-0", "gj-header-0"],
-        ["gj-left-1", "gj-right-1", "gj-name-1", "gj-header-1"],
-        ["gj-left-2", "gj-right-2", "gj-name-2", "gj-header-2"],
-        ["gj-left-3", "gj-right-3", "gj-name-3", "gj-header-3"],
+        ["gj-left-0", "gj-right-0", "gj-name-0", "gj-header-0", "gj-local-0"],
+        ["gj-left-1", "gj-right-1", "gj-name-1", "gj-header-1", "gj-local-1"],
+        ["gj-left-2", "gj-right-2", "gj-name-2", "gj-header-2", "gj-local-2"],
+        ["gj-left-3", "gj-right-3", "gj-name-3", "gj-header-3", "gj-local-3"],
     ];
     std::array::from_fn(|i| GeumjeongSign {
         left: m.make(ids[i][0], (832, 160), PLAIN, move |_, p| platform(p, i, -1.)),
         right: m.make(ids[i][1], (832, 160), PLAIN, move |_, p| platform(p, i, 1.)),
         name: m.make(ids[i][2], (960, 320), PLAIN, move |_, p| board(p, i)),
         header: m.make(ids[i][3], (960, 160), PLAIN, move |_, p| header(p, i)),
+        local_led: m.make(ids[i][4], (640, 180), 1.05, move |_, p| local_led(p, i)),
     })
+}
+
+#[test]
+fn geumjeong_transfer_screens_give_only_the_local_stop_without_arrivals() {
+    for (i, (line, stop)) in [(4, "범계"), (1, "명학"), (1, "군포"), (4, "산본")].into_iter().enumerate() {
+        let [platform, next, status] = local_text(i);
+        assert_eq!(platform, format!("{line}호선  {}번 타는 곳", i + 1));
+        assert_eq!(next, format!("일반열차 다음 역  {stop}"));
+        assert_eq!(status, "열차 도착 정보 없음");
+    }
 }

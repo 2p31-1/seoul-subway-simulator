@@ -10,7 +10,7 @@ use super::stations::line2_finish::{LINE_TWO_HALL, elevated};
 use super::platform_access::{below_concourse, stair_holes, stairs_way};
 use super::stations::neighbour::{Neighbour, bush_beside, neighbour_roads};
 use crate::seoul::seongsu::{WestBay, west_bay};
-use super::stations::stair_plots::{slope_room, stairs_near};
+use super::stations::stair_plots::{needs_wall, slope_room, stairs_near};
 use super::stations::line2_viaduct::{east_girders, hazard_band, shed_girders};
 use super::konkuk::{HALL_BASE, HALL_HALF, konkuk};
 use super::off_tracks::Abreast;
@@ -920,6 +920,24 @@ pub(crate) fn shoulder_level(c: &Course, a: f64, z: f64, side: f64, outer: Axis,
     };
     js::through(a, z, 1.).map(level).fold(f64::INFINITY, js::min)
 }
+/// 노반의 `x`에서 바깥으로, 역과 함께 그린 덮개 계단(stair_plots.rs)까지 남은 폭. 앞에 계단이 없으면 무한대다.
+pub(crate) fn before_stairs(c: &Course, d: f64, side: f64, x: f64) -> f64 {
+    let at = |x: f64| {
+        let p = c.place(d, x * c.layout_sign(d), 0.);
+        [p.x, p.z]
+    };
+    slope_room(at(x), at(x + side))
+}
+/// `a`와 `z` 사이의 노반이 그런 계단의 가까이를 지나는가. `before_stairs`를 거리마다 묻기 전에 본다.
+pub(crate) fn stairs_along(c: &Course, a: f64, z: f64) -> bool {
+    let p = c.place((a + z) / 2., 0., 0.);
+    !WEB_LOOK && stairs_near(p.x, p.z, (z - a) / 2. + 20.)
+}
+/// `a`와 `z` 사이에서 바깥 선로로부터 `x`까지 놓는 것이 그 계단에 닿지 않는가.
+pub(crate) fn clear_of_stairs(c: &Course, a: f64, z: f64, side: f64, outer: Axis, x: f64) -> bool {
+    let top = SHOULDER[0][0];
+    WEB_LOOK || js::through(a, z, 0.5).all(|d| before_stairs(c, d, side, outer(d) + side * top) >= x - top)
+}
 /// More air than this under a thing on the shoulder shows.
 pub(crate) const AIR: f64 = 0.08;
 /// The parts of `a`..`z` where that shoulder reaches under something that runs
@@ -927,7 +945,7 @@ pub(crate) const AIR: f64 = 0.08;
 pub(crate) fn carried(c: &Course, a: f64, z: f64, side: f64, outer: Axis, x: f64, foot: f64) -> Vec<(f64, f64)> {
     // The shoulder is drawn in pieces of about this length.
     const PIECE: f64 = 2.5;
-    let lies = |u: f64, v: f64| shoulder_level(c, u - 0.5, v + 0.5, side, outer, x) > foot - AIR;
+    let lies = |u: f64, v: f64| shoulder_level(c, u - 0.5, v + 0.5, side, outer, x) > foot - AIR && clear_of_stairs(c, u - 0.5, v + 0.5, side, outer, x);
     if lies(a, z) {
         return vec![(a, z)];
     }
@@ -1073,7 +1091,38 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
         Sweep { shift: Some(&axis), lum: Some(&light), stretch: Some(&stretch), height: Some(&foot), ..Sweep::default() },
     );
     beside_the_mouth(b, a, z, side, &|d| outer(d) + side * 1.72);
+    if streets.stairs {
+        behind_stairs(b, a, z, side, &|d| outer(d) + side * 1.72);
+    }
     wall.is_some()
+}
+/// 월계 3번의 계단과 입구 옆에서 접힌 비탈을 받치는 낮은 콘크리트 담(사진 20242, 27044의 회색 담 밑). 높이는 노반에 맞춘 추정이고,
+/// 그 위의 방음벽은 세우지 않는다. `edge`는 자갈 어깨의 윗모서리다.
+fn behind_stairs(b: &Batch, a: f64, z: f64, side: f64, edge: Axis) {
+    /// 비탈이 이보다 넓게 남으면 담이 끝난다.
+    const NARROW: f64 = 0.8;
+    const STEP: f64 = 0.5;
+    const THICK: f64 = 0.09;
+    /// 담에서 잘리는 자갈(`ballast::bed_surface`)보다 조금 높다.
+    const TOP: f64 = -0.16;
+    let c = &*b.course;
+    let room = |d: f64| before_stairs(c, d, side, edge(d));
+    let here = |d: f64| {
+        let p = c.place(d, edge(d) * c.layout_sign(d), 0.);
+        room(d) < NARROW && needs_wall(p.x, p.z)
+    };
+    let foot = |d: f64| edge(d) + side * js::min(NARROW, room(d));
+    let face = sided(side, &[P(0., -3.4), P(0., TOP), P(THICK, TOP), P(THICK, -3.4)]);
+    let n = js::max(1., js::ceil((z - a) / STEP));
+    let at = |i: f64| a + (z - a) * i / n;
+    let mut from = None;
+    for i in js::range(0., n + 1.) {
+        if i < n && here(at(i)) && here(at(i + 1.)) {
+            from = from.or(Some(i));
+        } else if let Some(first) = from.take() {
+            b.sweep_with(Mat::CEMENT, at(first), at(i), &face, 0x8f8d86, 2., STEP, Sweep { shift: Some(&foot), ..Sweep::default() });
+        }
+    }
 }
 /// The last metres before a mouth at Daebang, where the edge of the bank already stands inside of the walls
 /// of the trough: there is no room for a slope between the two roads, so concrete holds the upper one.

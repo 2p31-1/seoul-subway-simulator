@@ -1,6 +1,7 @@
 //! 문 옆 표시기의 열차 번호와 행선. 모형은 차종마다 하나를 나누어 쓰고, 이 판의 재질만 열차마다 다르다.
 //!
-//! 번호는 다섯 자리다(서울역의 제133열차 00133, 부산역의 제158열차 00158, 산천 00810, 이음 00703, 청룡 09017).
+//! 고속열차 번호는 다섯 자리다(서울역의 제133열차 00133, 부산역의 제158열차 00158, 산천 00810, 이음 00703, 청룡 09017).
+//! ITX-마음은 호차 아래에 네 자리 번호와 영문 종착지를 표시한다.
 //! KTX의 한 판은 번호, 한글 행선, 영문 행선을 바꾸어 가며 보인다(서울역 사진 셋: 00133, 부산, BUSAN).
 //! 산천의 한 판도 한글과 영문을 바꾼다(00810 서울, Seoul). 넘기는 차례와 사이는 확인하지 못해 한 장에 멈추어 두었다.
 //! KTX는 홀수 호차에 번호, 짝수 호차에 행선을 적는다(추정). SRT 도장의 판과 ITX-새마을의 글자색도 추정이다.
@@ -8,7 +9,10 @@ use super::*;
 use crate::seoul::intercity_schedule::Row;
 use crate::texture::Texture;
 
+mod maeum_board;
+
 pub(super) const SIGN: Mat = mat("express door sign");
+pub(super) const MAEUM: Mat = mat("maeum door sign");
 const DARK: Mat = mat("express door sign dark");
 /// KTX의 두 장. 앞이 번호, 뒤가 행선이다.
 pub(super) const PAGES: [Rect; 2] = [[0., 0., 1., 79.5 / 160.], [0., 0.5, 1., 79.5 / 160.]];
@@ -30,7 +34,7 @@ impl Face {
             IntercityKind::Eum | IntercityKind::Cheongryong => Some(Self::Emu),
             IntercityKind::Sancheon | IntercityKind::Srt => Some(Self::Sancheon),
             IntercityKind::Itx => Some(Self::Itx),
-            // 무궁화호는 끼우는 행선표이고, 청춘의 판은 호차만 보인다. ITX-마음은 시각표에 없다.
+            // 무궁화호는 끼우는 행선표이고, 청춘의 판은 호차만 보인다. 마음은 세 줄짜리 전용 판이다.
             IntercityKind::Mugunghwa | IntercityKind::Cheongchun | IntercityKind::Maeum => None,
         }
     }
@@ -197,6 +201,7 @@ pub(super) fn furnish(kit: &Surfaces) {
         c.fill_rect(0., 0., w, h);
     }));
     let blank = plate(blank.clone(), blank, 1.25);
+    kit.set("maeum door sign", Material { side: Side::Double, emissive: color(0x000000), ..blank.clone() });
     kit.set("express door sign dark", Material { emissive: color(0x000000), ..blank.clone() });
     kit.set("express door sign", blank);
 }
@@ -216,12 +221,30 @@ pub struct Live {
     pub words: Words,
 }
 impl Live {
+    /// 시각표의 한 운행을 그대로 받는다. 상대 진행 방향이나 지금 지나고 있는 역으로 행선을 정하지 않는다.
+    pub fn for_service(
+        kit: &Surfaces,
+        name: &str,
+        model: &mut Model,
+        kind: IntercityKind,
+        service: Option<(&str, Option<&str>)>,
+    ) -> Option<Self> {
+        if kind == IntercityKind::Maeum {
+            let words = maeum_board::words(service?)?;
+            return Self::bind(kit, name, model, MAEUM, words, maeum_board::written);
+        }
+        let words = service.map_or_else(Words::default, |(number, end)| Words::new(number, end));
+        Self::new(kit, name, model, kind, words)
+    }
     /// 표시기가 있는 차종이면 그 판에 제 재질을 준다. 모양은 다른 열차와 함께 쓴다.
     pub fn new(kit: &Surfaces, name: &str, model: &mut Model, kind: IntercityKind, words: Words) -> Option<Self> {
         let face = Face::of(kind)?;
-        let mut boards = model.draws.iter_mut().filter(|d| d.material == SIGN).peekable();
+        Self::bind(kit, name, model, SIGN, words, |w| written(face, w))
+    }
+    fn bind(kit: &Surfaces, name: &str, model: &mut Model, blank: Mat, words: Words, paint: impl FnOnce(&Words) -> Material) -> Option<Self> {
+        let mut boards = model.draws.iter_mut().filter(|d| d.material == blank).peekable();
         boards.peek()?;
-        let key = kit.set(&format!("express door sign {name}"), written(face, &words));
+        let key = kit.set(&format!("express door sign {name}"), paint(&words));
         kit.own_sign(key);
         boards.for_each(|d| d.material = key);
         Some(Self { key, words })

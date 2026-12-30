@@ -385,4 +385,82 @@ m.rod(CHROME, rgb(0xbebfb9), S(0.009, y), point(0.009, y), 0.012, 7., 0.012, tru
 });
 lamps(m, &layer, rear, modern);
 skirt(m, &layer, z, modern);
+seongsu_carrier(m, f, z);
+}
+
+// 2358 at Yongdap and 2058 at Sindap. The two bent arms reach almost
+// across the opening. Width scaled to the skirt, depth estimated to sit
+// behind the jumpers. Keep the head and its removable cover unchanged.
+// https://2427junction.com/61a-2s01kr.jpg
+// https://2427junction.com/61a-2s02kr.jpg
+fn seongsu_carrier(m: &CoachMesh, f: &TrainSpec, z: f64) {
+    if f.code != "K2" || f.count != 4. || !matches!(f.number.as_str(), "2058" | "2358") {
+        return;
+    }
+    for s in SIDES {
+        // skirt() already includes the mounting eyes on the detailed car.
+        if !m.detailed {
+            m.box_(TRIM, rgb(0x464545), [s * 0.468, 0.767, z + 0.258], [0.124, 0.229, 0.119]);
+        }
+        let section = |x: f64, y: f64| [[-s, -1.], [s, -1.], [s, 1.], [-s, 1.]].map(|[h, d]| [s * x, y + h * 0.024, z + 0.175 + d * 0.039]);
+        let arm = [section(0.184, 0.735), section(0.263, 0.735), section(0.397, 0.662), section(0.513, 0.662)];
+        let steel = rgb(0x858586);
+        for pair in arm.windows(2) {
+            m.loft(TRIM, steel, &pair[0], &pair[1], true);
+        }
+        // Inner end is seated inside the head. Only the outer end is exposed.
+        let [a, b, c, d] = arm[3];
+        m.quad(TRIM, steel, a, b, c, d, None, None, None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::train::fleet::{get_train_spec, rear_number};
+
+    #[test]
+    fn only_the_two_seongsu_cabs_get_carriers() {
+        let mut f = get_train_spec("K2S", None);
+        let z = -f.length / 2.;
+        assert_eq!(f.number, "2058");
+        let tail = rear_number(&f);
+        assert_eq!(tail, "2358");
+        for rear in [false, true] {
+            if rear {
+                f.number.clone_from(&tail);
+            }
+            for (detail, far) in [(true, false), (false, false), (false, true)] {
+                let m = CoachMesh::new(detail, far, rear);
+                seongsu_carrier(&m, &f, z);
+                let body = m.take().body;
+                assert_eq!(body.indices.len() / 3, if detail { 52 } else { 76 });
+                let has = |x: f64, y: f64, depth: f64| {
+                    body.vertices.iter().any(|v| {
+                        let [a, b, c] = v.position.map(f64::from);
+                        (a - x).abs() < 1e-5 && (b - y).abs() < 1e-5 && (c - z - depth).abs() < 1e-5
+                    })
+                };
+                for s in SIDES {
+                    assert!(has(s * 0.184, 0.711, 0.136));
+                    assert!(has(s * 0.263, 0.759, 0.214));
+                    assert!(has(s * 0.397, 0.638, 0.136));
+                    assert!(has(s * 0.513, 0.686, 0.214));
+                    assert_eq!(has(s * 0.530, 0.8815, 0.3175), !detail);
+                }
+            }
+        }
+        let m = CoachMesh::new(true, false, false);
+        for code in ["K2", "K2D"] {
+            seongsu_carrier(&m, &get_train_spec(code, None), z);
+        }
+        for count in [10., 6.] {
+            f.count = count;
+            seongsu_carrier(&m, &f, z);
+        }
+        f.count = 4.;
+        f.number = "2059".into();
+        seongsu_carrier(&m, &f, z);
+        assert!(m.take().body.indices.is_empty());
+    }
 }

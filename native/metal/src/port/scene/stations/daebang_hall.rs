@@ -142,7 +142,13 @@ fn way_in(f: &StreetFace, end: f64, [mid, half]: [f64; 2], number: &str) {
     let b = f.b;
     let (p, q) = (mid - half, mid + half);
     for bay in [[p, mid], [mid, q]] {
-        f.doorway([bay[0] + 0.1, bay[1] - 0.1], 0., 2.45, STEEL);
+        let [l, r] = [bay[0] + 0.1, bay[1] - 0.1];
+        f.doorway([l, r], 0., 2.45, STEEL);
+        // Blue band seen across the glass at entrance 6 (#23767).
+        let leaf = (r - l) / 2.;
+        for x in [l, l + leaf] {
+            f.slab(Mat::PAINT, [x + 0.07, x + leaf - 0.07], [0.074, 0.084], [1.32, 1.4], 0x386d9e);
+        }
         f.glazing(bay, 0., [2.5, HEAD], [1.5, 0.7], PANE, STEEL);
     }
     for a in [p - 0.35, q + 0.35] {
@@ -182,5 +188,34 @@ fn way_in(f: &StreetFace, end: f64, [mid, half]: [f64; 2], number: &str) {
         f.rod([a, deep, 0.9], [a, far + 0.2, foot + 0.9], 0.025, 0xc7cbcc);
         f.pole(Mat::STEEL, a, deep, [0., 0.9], 0.025, 0xc7cbcc);
         f.pole(Mat::STEEL, a, far + 0.2, [foot, foot + 0.9], 0.025, 0xc7cbcc);
+        for (key, [l, r], [u, v]) in landing_tiles(mid, half, deep, a) {
+            let at = |x, z| f.at(x, z, 0.012);
+            b.floor_quad(key, [at(l, u), at(r, u), at(r, v), at(l, v)], 0xffffff, 0.3);
+        }
     }
+}
+
+/// Upper landing only. The right-hand approach and warning strip are
+/// visible in #23767. Allow one tile per 0.3 m, clear of the centre rail.
+fn landing_tiles(mid: f64, half: f64, deep: f64, rail: f64) -> [(Mat, [f64; 2], [f64; 2]); 3] {
+    let warning = [deep - 0.45, deep - 0.15];
+    let lane = mid + 0.1 + (half - 0.2) * 0.75;
+    [
+        (Mat::BUMPS, [mid - half - 0.55, rail - 0.15], warning),
+        (Mat::BUMPS, [rail + 0.15, mid + half + 0.55], warning),
+        (Mat::RIBS, [lane - 0.15, lane + 0.15], [0.14, warning[0]]),
+    ]
+}
+
+#[cfg(test)]
+#[test]
+fn daebang_six_keeps_the_warning_row_clear_of_the_handrail() {
+    let (mid, half, deep) = (-0.4, 2.9, 2.);
+    let rail = mid + 0.3;
+    let [(left, [a, b], row), (right, [c, d], other), (key, [l, r], [u, v])] = landing_tiles(mid, half, deep, rail);
+    assert!(left == Mat::BUMPS && right == left && key == Mat::RIBS);
+    assert!(a > mid - half - 1. && b < rail - 0.025 && c > rail + 0.025 && d < mid + half + 1.);
+    assert!(row == other && v == row[0] && row[1] < deep && u > 0.11);
+    assert!(c < l && r < d && (r - l - 0.3).abs() < 1e-8);
+    assert!(l > mid + half / 2. + 0.045 && r < mid + half - 0.145);
 }

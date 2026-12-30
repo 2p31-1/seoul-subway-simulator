@@ -5,6 +5,7 @@ use super::cab::{cab_position, driver_cab, master_handle, master_position, rotar
 use super::coatings::{Canvases, Coatings, make_coatings};
 use super::collector;
 use super::equipment::{equipment, pantograph, pantograph_parts};
+use super::express::Level;
 use super::fleet::{TrainSpec, get_train_spec};
 use super::geometry::{CoachBuffers, CoachMesh, clamp, finish_bytes};
 use super::handle_layout::{HandleLayout, handle_angle, handle_layout};
@@ -70,7 +71,7 @@ fn twin(model: &Model) -> Model {
 }
 /// One body with its furniture. `detailed` is the car the player is in.
 pub fn build_coach(f: &TrainSpec, role: Role, detailed: bool, distant: bool) -> CoachBuffers {
-    body_of(f, role, detailed, distant, true)
+    body_of(f, role, detailed, distant, true, Gear::Fixed)
 }
 fn all(t: [&CoachVertex; 3], test: impl Fn(&CoachVertex) -> bool) -> bool {
     t.into_iter().all(test)
@@ -87,7 +88,24 @@ fn on_the_side(f: &TrainSpec, g: &CarSpace, t: [&CoachVertex; 3]) -> bool {
     let (wall, leaf) = (g.half - 0.0132, g.half + leaf_face(f) - 0.0025);
     all(t, |v| height(v) < f.floor - 0.02) || all(t, |v| v.position[0].abs() as f64 >= if v.slide == [0; 2] { wall } else { leaf })
 }
-fn body_of(f: &TrainSpec, role: Role, detailed: bool, distant: bool, desk: bool) -> CoachBuffers {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Gear {
+    Fixed,
+    Separate,
+}
+fn running_gear(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, role: Role) {
+    let cab = role != Role::Coach;
+    if f.code == "Kp" {
+        levitation(m, f, g, cab)
+    } else {
+        equipment(m, f, g, cab)
+    }
+    // 이웃 차로 가는 통로의 막은 객실에서 보이므로 뺀다.
+    m.expose(|t| all(t, |v| height(v) < f.floor) || all(t, |v| height(v) > f.height - 0.06) || painted(t[0]));
+    rooftop(m, f, g, role == Role::Rear);
+    m.outdoors();
+}
+fn body_of(f: &TrainSpec, role: Role, detailed: bool, distant: bool, desk: bool, gear: Gear) -> CoachBuffers {
     let rear = role == Role::Rear;
     let m = &CoachMesh::new(detailed, distant, rear);
     let cab = role != Role::Coach;
@@ -98,15 +116,9 @@ fn body_of(f: &TrainSpec, role: Role, detailed: bool, distant: bool, desk: bool)
     m.outdoors();
     passenger_space(m, f, g, cab);
     m.indoors();
-    if f.code == "Kp" {
-        levitation(m, f, g, cab)
-    } else {
-        equipment(m, f, g, cab)
+    if gear == Gear::Fixed {
+        running_gear(m, f, g, role);
     }
-    // 이웃 차로 가는 통로의 막은 객실에서 보이므로 뺀다.
-    m.expose(|t| all(t, |v| height(v) < f.floor) || all(t, |v| height(v) > f.height - 0.06) || painted(t[0]));
-    rooftop(m, f, g, rear);
-    m.outdoors();
     if cab {
         let from = m.mark();
         let draw = || if open_end(&f.code) { automated_end(m, f, g, rear, false) } else { nose(m, f, g, rear) };
@@ -156,6 +168,27 @@ type Parts = Vec<(usize, Arc<CoachGeometry>)>;
 fn parts(buffers: CoachBuffers) -> Parts {
     let list = buffers.parts().into_iter().enumerate();
     list.filter(|(_, g)| !g.indices.is_empty()).map(|(kind, g)| (kind, Arc::new(g))).collect()
+}
+/// 주변 차는 중간 객차가 몇 량이든 앞·중간·뒤 세 벌만 만든다.
+/// 문과 와이퍼, 등화, 운행 표시는 차체에 남기고 대차와 지붕 기기만 바꾼다.
+fn shell(f: &TrainSpec, role: Role, other: bool) -> (Parts, Option<[Parts; 2]>) {
+    if !other {
+        return (parts(build_coach(f, role, false, false)), None);
+    }
+    // 주변 차의 글자 그림에는 객실 LCD가 없다. 두 단계 모두 같은 외부용 창과 문을 쓴다.
+    let body = parts(body_of(f, role, false, true, true, Gear::Separate));
+    let g = car_space(f, role != Role::Coach);
+    let gear = [true, false].map(|simple| {
+        let m = CoachMesh::new(!simple, simple, role == Role::Rear);
+        running_gear(&m, f, &g, role);
+        parts(m.take())
+    });
+    (body, Some(gear))
+}
+struct OtherGear {
+    simple: Range<usize>,
+    detailed: Range<usize>,
+    level: Level,
 }
 fn add(model: &mut Model, node: usize, coatings: &Coatings, parts: &Parts, distant: bool) -> Range<usize> {
     let from = model.draws.len();
@@ -273,6 +306,7 @@ pub struct Train {
     first_card: Option<f64>,
     /// Draws of the plain body of each car, hidden while its interior shows.
     bodies: Vec<Range<usize>>,
+    other_gear: Vec<OtherGear>,
     places: Vec<Matrix4>,
     shells: Stage,
     saloons: [Stage; INTERIORS],
@@ -368,8 +402,8 @@ pub fn make_train(
     let coatings = make_coatings(kit, id, &spec, canvases);
     let f = &spec;
     let cars = f.count as usize;
-    let (model, bodies, pickups, saloon) = std::thread::scope(|s| {
-        let body = |role| s.spawn(move || parts(build_coach(f, role, false, distant)));
+    let (model, bodies, other_gear, pickups, saloon) = std::thread::scope(|s| {
+        let body = |role| s.spawn(move || shell(f, role, distant));
         let [lead, coach, rear] = [Role::Lead, Role::Coach, Role::Rear].map(body);
         let saloon = (!distant).then(|| s.spawn(|| saloon(f, Role::Lead, &coatings)));
         let [lead, coach, rear] = [lead, coach, rear].map(|t| t.join().unwrap());
@@ -387,6 +421,7 @@ pub fn make_train(
         let mut pickups = vec![];
         let mut model = Model::default();
         let mut bodies = vec![];
+        let mut other_gear = vec![];
         for i in 0..cars {
             let node = model.node(0, Matrix4::new());
             debug_assert_eq!(node, i + 1);
@@ -394,12 +429,20 @@ pub fn make_train(
         for i in 0..cars {
             let (car, role) = (i + 1, role(f, i));
             let facing = facing(&mut model, car, role == Role::Rear);
-            let body = match role {
+            let (body, gear) = match role {
                 Role::Lead => &lead,
                 Role::Coach => &coach,
                 Role::Rear => &rear,
             };
             bodies.push(add(&mut model, facing, keys, body, distant));
+            if let Some([simple, detailed]) = gear {
+                let simple = add(&mut model, facing, keys, simple, true);
+                let detailed = add(&mut model, facing, keys, detailed, true);
+                for draw in &mut model.draws[detailed.clone()] {
+                    draw.visible = false;
+                }
+                other_gear.push(OtherGear { simple, detailed, level: Level::Middle });
+            }
             if (f.code == "Ko" || f.code == "K3") && !distant {
                 let bay = CoachMesh::new(true, false, false);
                 individual_end_bay(&bay, f, &car_space(f, role != Role::Coach), i as f64);
@@ -431,7 +474,7 @@ pub fn make_train(
                 pickups.push((i, nodes, f.wire));
             }
         }
-        (model, bodies, pickups, saloon.map(|t| t.join().unwrap()))
+        (model, bodies, other_gear, pickups, saloon.map(|t| t.join().unwrap()))
     });
     let front = Front::new(&model, saloon.as_ref());
     let mut plain: [(Vec<Ajar>, [f64; 2]); 3] = Default::default();
@@ -452,6 +495,7 @@ pub fn make_train(
         desk_open: None,
         first_card,
         bodies,
+        other_gear,
         places: vec![Matrix4::new(); cars],
         shells: Stage::Ready(model),
         saloons: [saloon.map_or(Stage::Missing, Stage::Ready), Stage::Missing, Stage::Missing, Stage::Missing],
@@ -485,7 +529,7 @@ pub fn saloon(f: &TrainSpec, role: Role, coatings: &Coatings) -> Model {
         }
     }
     let facing = facing(&mut model, car, role == Role::Rear);
-    add(&mut model, facing, keys, &parts(body_of(f, role, true, false, !(lead && has_cover(f)))), false);
+    add(&mut model, facing, keys, &parts(body_of(f, role, true, false, !(lead && has_cover(f)), Gear::Fixed)), false);
     if lead {
         // After the body: the body is the first draw of every saloon.
         if has_cover(f) {
@@ -527,16 +571,40 @@ fn lever(f: &TrainSpec, layout: HandleLayout, notch: f64, brake: bool) -> Matrix
 }
 
 impl Train {
+    /// Identity of each opposing car's opaque parts before the stage takes them.
+    /// Middle coaches share shapes, so the caller must also check the car root.
+    #[cfg(test)]
+    pub(crate) fn other_opaque_parts(&self) -> Vec<[Arc<CoachGeometry>; 3]> {
+        let Stage::Ready(model) = &self.shells else { panic!("capture parts before show") };
+        assert!(self.distant && self.bodies.len() == self.other_gear.len());
+        let opaque = |range: &Range<usize>| {
+            let mut parts = model.draws[range.clone()].iter().filter(|d| d.material == self.coatings.keys[0]);
+            let Shape::Coach(g) = &parts.next().expect("missing opaque part").shape else { panic!("unexpected shell") };
+            assert!(parts.next().is_none() && !g.indices.is_empty());
+            g.clone()
+        };
+        self.bodies.iter().zip(&self.other_gear).map(|(body, gear)| [body, &gear.simple, &gear.detailed].map(opaque)).collect()
+    }
+
     /// The corners of the opaque body of each car as a whole, with its place
     /// in the car. Call it before `show`.
     pub fn bodies(&self) -> Vec<(Matrix4, Box3)> {
         let Stage::Ready(model) = &self.shells else { return vec![] };
-        let part = |draws: &Range<usize>| {
+        let part = |(car, draws): (usize, &Range<usize>)| {
             let draw = draws.clone().map(|i| &model.draws[i]).find(|d| d.material == self.coatings.keys[0])?;
             let turn = if draw.node > self.bodies.len() { model.nodes[draw.node].local } else { Matrix4::new() };
-            Some((turn, draw.shape.bounding_box()))
+            // 분리한 대차도 접촉 판정에 넣는다. 거리에 따라 접촉 경계가 바뀌면 안 된다.
+            let mut bounds = draw.shape.bounding_box();
+            if let Some(gear) = self.other_gear.get(car) {
+                for d in &model.draws[gear.simple.clone()] {
+                    if d.material == draw.material {
+                        bounds.union(d.shape.bounding_box());
+                    }
+                }
+            }
+            Some((turn, bounds))
         };
-        self.bodies.iter().filter_map(part).collect()
+        self.bodies.iter().enumerate().filter_map(part).collect()
     }
     /// What the renderer has of this train.
     pub fn models(&self) -> impl Iterator<Item = ModelId> {
@@ -554,6 +622,19 @@ impl Train {
     pub fn set_car_visible(&self, sink: &mut dyn SceneSink, car: usize, visible: bool) {
         if let Stage::Shown(id) = self.shells {
             sink.set_node_visible(id, car + 1, visible);
+        }
+    }
+    pub fn set_other_detail(&mut self, sink: &mut dyn SceneSink, car: usize, distance: f64, enabled: bool) {
+        let Stage::Shown(id) = self.shells else { return };
+        let Some(gear) = self.other_gear.get_mut(car) else { return };
+        let level = if enabled { Level::other(distance, gear.level) } else { Level::Middle };
+        if level != gear.level {
+            for (draws, visible) in [(&gear.simple, level == Level::Middle), (&gear.detailed, level == Level::Near)] {
+                for i in draws.clone() {
+                    sink.set_draw_visible(id, i, visible);
+                }
+            }
+            gear.level = level;
         }
     }
     /// Hand the bodies to the renderer and open the interior of the lead car.
@@ -957,6 +1038,7 @@ mod tests {
             self.models[id.0 as usize].nodes[node].visible = visible
         }
         fn set_draw_visible(&mut self, id: ModelId, draw: usize, visible: bool) {
+            self.models[id.0 as usize].draws[draw].visible = visible;
             self.hidden.retain(|h| *h != (id.0 as usize, draw));
             if !visible {
                 self.hidden.push((id.0 as usize, draw))
@@ -973,6 +1055,110 @@ mod tests {
         fn set_instance_count(&mut self, _: ModelId, _: usize, _: usize) {}
         fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
         fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
+    }
+    #[test]
+    fn traffic_gear_changes_without_replacing_windows_doors_or_lamps() {
+        // 다른 차가 모두 시야에 든 경우. 정점·인덱스만 같은 모양을 한 번씩 세고,
+        // 삼각형·그리기는 보이는 차마다 센다. 실제 렌더 패스 수와 기기 메모리는 별도다.
+        fn cost(stage: &Stage, keep: impl Fn(usize, &Draw) -> bool) -> [usize; 3] {
+            let mut seen = std::collections::HashSet::new();
+            let mut out = [0; 3];
+            for (i, draw) in stage.models[0].draws.iter().enumerate() {
+                if !keep(i, draw) {
+                    continue;
+                }
+                let Shape::Coach(g) = &draw.shape else { unreachable!() };
+                out[0] += g.indices.len() / 3 * draw.instances.len().max(1);
+                out[1] += 1;
+                if seen.insert(Arc::as_ptr(g)) {
+                    out[2] += std::mem::size_of_val(g.vertices.as_slice()) + std::mem::size_of_val(g.indices.as_slice());
+                }
+            }
+            out
+        }
+        // 38계통의 기본 편성과 공항철도 직통을 한 편성씩 만든다.
+        let codes = [
+            "K1", "K1S", "K1D", "K1G", "K2", "K2S", "K2D", "K3", "K4", "K5", "K5M", "K6", "K7", "K8", "K9", "K9X", "Ka", "Kb", "Ke", "Kc", "KcS",
+            "KcN", "KcD", "Kd", "Kf", "KfG", "Kg", "Kh", "Ki", "Kj", "KjD", "Kp", "Kk", "Kl", "Km", "Kn", "Ko", "KoS", "KeX",
+        ];
+        for code in codes {
+            let (kit, mut stage) = (Surfaces::default(), Stage::default());
+            let mut train = make_train(&kit, "gear", code, get_train_spec(code, None), &blank(), true);
+            let cars = train.cars();
+            let bounds = train.bodies();
+            assert_eq!(bounds.len(), cars);
+            assert_eq!(train.other_gear.len(), cars);
+            for i in [0, cars - 1] {
+                let old = build_coach(&train.spec, role(&train.spec, i), false, true);
+                assert_eq!(bounds[i].1, Shape::Coach(Arc::new(old.body)).bounding_box());
+            }
+            train.show(&mut stage);
+            train.set_lamps(false, true);
+            train.update(&kit, &mut stage, 0., 0., 0.625, 0., 0.);
+            let common = cost(&stage, |i, _| !train.other_gear.iter().any(|g| g.simple.contains(&i) || g.detailed.contains(&i)));
+            let stored = cost(&stage, |_, _| true)[2];
+            let off = cost(&stage, |_, d| d.visible);
+            let mut extra_triangles = 0;
+            let triangles = |stage: &Stage, range: Range<usize>| {
+                stage.models[0].draws[range]
+                    .iter()
+                    .map(|d| match &d.shape {
+                        Shape::Coach(g) => g.indices.len() / 3,
+                        _ => unreachable!(),
+                    })
+                    .sum::<usize>()
+            };
+            for (i, gear) in train.other_gear.iter().enumerate() {
+                let body = &stage.models[0].draws[train.bodies[i].clone()];
+                assert!(body.iter().any(|d| d.material == train.coatings.keys[1]));
+                assert!(body.iter().any(|d| matches!(&d.shape, Shape::Coach(g) if g.vertices.iter().any(|v| v.slide != [0; 2]))));
+                let simple = triangles(&stage, gear.simple.clone());
+                let detailed = triangles(&stage, gear.detailed.clone());
+                assert!(detailed > simple && simple > 0, "{code} {i} {simple} {detailed}");
+                extra_triangles += detailed - simple;
+                for (list, visible) in [(&gear.simple, true), (&gear.detailed, false)] {
+                    let parts = &stage.models[0].draws[list.clone()];
+                    assert!(parts.iter().all(|d| d.visible == visible && d.node == body[0].node));
+                }
+            }
+            for (distance, enabled, near) in [
+                (600., true, false),
+                (100., true, true),
+                (107., true, true),
+                (108., true, false),
+                (2., true, true),
+                (2., false, false),
+                (400., false, false),
+                (0., false, false),
+            ] {
+                for i in [0, cars - 1] {
+                    train.set_other_detail(&mut stage, i, distance, enabled);
+                }
+                let draws = &stage.models[0].draws;
+                for (i, gear) in train.other_gear.iter().enumerate() {
+                    let detailed = near && (i == 0 || i == cars - 1);
+                    assert!(draws[train.bodies[i].clone()].iter().all(|d| d.visible));
+                    assert!(draws[gear.simple.clone()].iter().all(|d| d.visible != detailed));
+                    assert!(draws[gear.detailed.clone()].iter().all(|d| d.visible == detailed));
+                }
+                assert_eq!(train.coatings.state.doors, [0.625, 0.]);
+                assert_eq!(train.coatings.state.headlamps, [0., 1.]);
+            }
+            assert_eq!(off, cost(&stage, |_, d| d.visible));
+            // 직선에서 같은 높이로 정면 접근. 100 m는 첫 차만, 0 m는 선두에 눈이 닿은 순간이다.
+            let length = train.spec.length;
+            let [at100, at0, all] = [100., 0., -0.5 * length * cars as f64].map(|front| {
+                for i in 0..cars {
+                    let distance = if front >= 0. { front + i as f64 * length } else { (front + (i as f64 + 0.5) * length).abs() - length * 0.5 };
+                    train.set_other_detail(&mut stage, i, distance, true);
+                }
+                cost(&stage, |_, d| d.visible)
+            });
+            assert!(common[0] < off[0] && off[0] < at100[0] && at100[0] <= at0[0] && at0[0] <= all[0], "{code}");
+            assert_eq!(off[0] + extra_triangles, all[0], "{code}");
+            assert!(stored > off[2] && stored > all[2]);
+            println!("traffic-gear {code} {cars} common={common:?} off={off:?} at100={at100:?} at0={at0:?} all={all:?} stored={stored}");
+        }
     }
     #[test]
     fn both_the_player_and_the_opposing_train_follow_the_height_profile() {

@@ -323,8 +323,11 @@ impl Posed {
         let course = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
         let made = Simulation::new(course.clone(), Arc::new(plan), simulation::Mode::Drive);
         let mut sim = made.map_err(|_| "종점에서 출발할 수 없음")?;
+        let quality = quality(&pose.prefs.quality)?;
         let prefs = Preferences {
-            quality: quality(&pose.prefs.quality)?,
+            quality,
+            ballast_3d: quality.near_detail(),
+            detailed_trains: quality.near_detail(),
             shade: pose.prefs.shade,
             soft_shadows: pose.prefs.soft,
             floor_mirror: pose.prefs.mirror,
@@ -399,6 +402,8 @@ impl Posed {
         }
         if let Some(to) = &to.quality {
             p.quality = quality(to)?;
+            p.ballast_3d = p.quality.near_detail();
+            p.detailed_trains = p.quality.near_detail();
         }
         if let Some(to) = &to.weather {
             p.weather = weather(to)?;

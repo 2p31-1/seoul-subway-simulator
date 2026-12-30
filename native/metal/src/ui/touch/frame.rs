@@ -1741,7 +1741,7 @@ impl Build<'_> {
             view(View::Front, "Route", "전방"),
         ];
         if self.journey.board() {
-            list.push(tile(Part::Dispatch, "LocateFixed", "열차 위치", Some(self.scene.dispatch)));
+            list.push(tile(Part::Dispatch, "LocateFixed", "관제 시점", Some(self.scene.dispatch)));
         }
         list.extend([
             view(View::Drone, "Drone", "드론"),

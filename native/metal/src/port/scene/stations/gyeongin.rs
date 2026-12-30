@@ -1383,6 +1383,12 @@ fn seats_follow(id: &str) -> Option<f64> {
         _ => None,
     }
 }
+/// Onsu (#24532), under the concourse only. Keep the whole 1.8 m seat
+/// inside the hall even after the offset that clears columns and machines.
+fn onsu_dividers(id: &str, covered: &[Span], d: f64) -> bool {
+    id == "145" && covered.iter().any(|&[a, z]| d - 0.9 >= a && d + 0.9 <= z)
+}
+
 /// The seat of the bay `n` of a platform, `dark` as `uneven::seat` has it.
 fn platform_seat(b: &Batch, id: &str, n: f64, [d, x]: [f64; 2], f: f64, wood: u32, dark: u32) {
     // Bupyeong (#794, #24947): broad blocks of stone.
@@ -3000,7 +3006,11 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                         platform_seat(b, id, i, [d, q], f, wood, dark);
                     }
                 } else if follow(i - 2.).is_none() {
-                    platform_seat(b, id, i, [to, q], f, wood, dark);
+                    if !WEB_LOOK && onsu_dividers(id, &covered, to) {
+                        platform_finish::slab_bench(b, to, q, f, uneven::tinted(wood, dark));
+                    } else {
+                        platform_seat(b, id, i, [to, q], f, wood, dark);
+                    }
                 }
             }
             let Some(soffit) = soffit else { continue };
@@ -3307,6 +3317,21 @@ fn standing_name(b: &Batch, st: &Platform, labels: &Signs, d: f64, [x, w, fence]
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn onsu_divided_benches_stay_under_the_hall_in_both_directions() {
+        let hall = form_of("145").unwrap().hall.as_ref().unwrap();
+        for dir in [-1., 1.] {
+            let cover = [span(dir * hall.from, dir * hall.to)];
+            assert!(onsu_dividers("145", &cover, -24. * dir));
+            assert!(!onsu_dividers("145", &cover, 25. * dir));
+            assert!(!onsu_dividers("145", &cover, -48. * dir));
+            assert!(!onsu_dividers("145", &cover, -65. * dir));
+            assert!(!onsu_dividers("P145", &cover, 0.));
+            assert!(!onsu_dividers("146", &cover, 0.));
+        }
+        assert!(!onsu_dividers("145", &[], 0.));
+    }
 
     #[test]
     fn boards_hang_between_the_posts() {

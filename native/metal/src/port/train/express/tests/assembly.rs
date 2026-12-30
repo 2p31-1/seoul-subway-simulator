@@ -80,6 +80,82 @@ fn check_levels(set: &Detail) {
     assert!(bytes < 40_000_000);
 }
 
+// 주변 열차의 상세 표시를 꺼도 중경의 색·차체·문짝을 그대로 쓰는지 본다.
+// 큰 편성은 아래 조립 검사가 만든 원본을 빌려서 메시를 다시 짓지 않는다.
+fn check_middle_only(kind: IntercityKind, full: &Detail) {
+    let set = full.clone().middle_only();
+    assert!(full.model.nodes == set.model.nodes);
+    assert_eq!(full.cars.len(), set.cars.len());
+    let mut sink = Visible(set.model.draws.iter().map(|d| d.visible).collect());
+    assert!(!sink.0.contains(&true));
+    let mut seen = HashSet::new();
+    for (i, (original, car)) in full.cars.iter().zip(&set.cars).enumerate() {
+        assert!(car.near.is_empty() && car.driver.is_empty() && car.steps.is_empty());
+        assert!(!car.middle.is_empty());
+        assert_eq!(car.middle.len(), original.middle.len());
+        assert_eq!((car.turned, car.rear_plug, car.leaves), (original.turned, original.rear_plug, original.leaves));
+        for (&old, &new) in original.middle.iter().zip(&car.middle) {
+            assert!(seen.insert(new), "{kind:?} {i} 중경 중복 {new}");
+            let (a, b) = (&full.model.draws[old], &set.model.draws[new]);
+            let (Shape::Coach(x), Shape::Coach(y)) = (&a.shape, &b.shape) else { panic!() };
+            // 같은 정점 색·재질·인스턴스와 원래의 가동 마디를 함께 보존한다.
+            assert!(Arc::ptr_eq(x, y) && a == b, "{kind:?} {i} 중경 변경 {old} → {new}");
+        }
+        let power = match kind {
+            IntercityKind::Ktx | IntercityKind::Sancheon | IntercityKind::Srt => i == 0 || i + 1 == set.cars.len(),
+            IntercityKind::Mugunghwa => i == 0,
+            _ => false,
+        };
+        assert_eq!(car.leaves.is_none(), power, "{kind:?} {i}");
+        for side in 0..2 {
+            let mut previous = [0.; 2];
+            for t in [0., 0.5, 1.] {
+                let mut open = [0.; 2];
+                open[side] = t;
+                car.show(&mut sink, ModelId(1), Level::Middle, t > 0.);
+                assert!(car.middle.iter().all(|&d| sink.0[d]));
+                let moved: Vec<_> = car.opened(open).collect();
+                assert!(original.opened(open).eq(moved.iter().copied()), "{kind:?} {i} {open:?}");
+                let Some(leaves) = car.leaves else {
+                    assert!(moved.is_empty());
+                    continue;
+                };
+                for (k, first) in leaves.into_iter().enumerate() {
+                    // 청춘·무궁화호의 둘째 문을 다른 차종의 접이식 발판과 구별한다.
+                    let rear = car.rear_plug.then(|| {
+                        let j = car.joints().iter().find(|j| j.part == rig::Part::Door(k)).unwrap();
+                        (j.node, j.home)
+                    });
+                    for (index, (node, home)) in std::iter::once(first).chain(rear).enumerate() {
+                        assert!(car.middle.iter().any(|&d| {
+                            let draw = &set.model.draws[d];
+                            sink.0[d] && draw.node == node && matches!(&draw.shape, Shape::Coach(g) if !g.indices.is_empty())
+                        }), "{kind:?} {i} 문짝 {node} 누락");
+                        let &(_, pose) = moved.iter().find(|(n, _)| *n == node).unwrap();
+                        if t == 0. || k != (if car.turned { 1 - side } else { side }) {
+                            assert_eq!(pose, home, "{kind:?} {i} 닫힌 쪽 {node}");
+                        } else {
+                            let slide = (pose.elements[14] - home.elements[14]).abs();
+                            assert!(slide > previous[index], "{kind:?} {i} {open:?} 문짝 {node}");
+                            previous[index] = slide;
+                        }
+                    }
+                }
+            }
+        }
+        car.show(&mut sink, ModelId(1), Level::Far, false);
+        assert!(!sink.0.contains(&true));
+    }
+    assert_eq!(seen.len(), set.model.draws.len());
+}
+
+#[test]
+fn itx_and_maeum_middle_only_keep_moving_doors_and_colours() {
+    for kind in [IntercityKind::Itx, IntercityKind::Maeum] {
+        check_middle_only(kind, &make_detail(&Surfaces::default(), kind).unwrap());
+    }
+}
+
 #[test]
 fn distance_changes_do_not_toggle_inside_the_margin() {
     use Level::*;
@@ -174,6 +250,7 @@ fn checked_set(kind: IntercityKind, names: &[&str]) -> (Detail, HashSet<usize>) 
             assert!(a.joints().iter().map(parts).eq(b.joints().iter().map(parts)));
         }
     }
+    check_middle_only(kind, &set);
     check_levels(&set);
     assert_eq!(controls.len(), 2 * names.len());
     let mut nodes = HashSet::new();
@@ -926,6 +1003,7 @@ fn mugunghwa_both_desks_stay_on_the_locomotive_and_share_running_gear() {
     let (set, controls) = make_with_controls(&kit, kind).unwrap();
     assert!(set.model == make_detail(&kit, kind).unwrap().model);
     assert_eq!((set.cars.len(), controls.len()), (7, 24));
+    check_middle_only(kind, &set);
     check_levels(&set);
     let keys = [
         "throttle",
