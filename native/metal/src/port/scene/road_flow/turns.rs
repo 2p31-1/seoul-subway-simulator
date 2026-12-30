@@ -39,7 +39,7 @@ pub(super) struct Bend {
     /// 나란한 차로로 옮긴다. 거리의 기준이 새 길과 같다.
     pub along: bool,
     /// 열두 토막으로 나눈 데까지의 길이. 굽은 길 위에서도 빠르기대로 가게 한다.
-    lengths: [f64; 13],
+    pub lengths: [f64; 13],
 }
 impl Bend {
     fn new(p: Spot, q: Spot, to: f64, speed: f64) -> Self {
