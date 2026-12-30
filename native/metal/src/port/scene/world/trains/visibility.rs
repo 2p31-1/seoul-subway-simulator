@@ -168,3 +168,180 @@ fn neunggok_consist_reaches_stage() {
     }
     assert_eq!((lost, blocked, stale), (0, 0, 0), "K2505 placement loss / stage or bounds issue / stale model");
 }
+
+// Compare the actual visible opaque shell draws after Stage::whole merges the
+// models. The furnished player cab replaces the hidden lead exterior, so its
+// new root index is not its car number. The rear cab turns below its anchor.
+fn seoul_shells(
+    run: &str,
+    now: f64,
+    stage: &Stage,
+    key: crate::material::Mat,
+    length: f64,
+    cars: &[crate::scene::train_contact::Coach],
+    positions: &[Vector3],
+) -> [f64; 2] {
+    let model = stage.whole();
+    let bodies: Vec<_> = model.draws.iter().filter(|d| {
+        if d.material != key {
+            return false;
+        }
+        let b = d.shape.bounding_box();
+        Bounds { min: b.min, max: b.max }.is_shell(length)
+    }).collect();
+    eprintln!("V55_SEOUL run={run} t={now:.1} poses={} cars={} opaque_shells={} gpu=na", positions.len(), cars.len(), bodies.len());
+    assert_eq!((positions.len(), cars.len(), bodies.len()), (10, 10, 10), "{run} t={now} missing or duplicate body");
+    let mut used = std::collections::BTreeSet::new();
+    let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
+    let same = |a: crate::geom::Matrix4, b: crate::geom::Matrix4| {
+        a.elements.iter().zip(b.elements).all(|(x, y)| (x - y).abs() < 1e-5)
+    };
+    for (car, (pose, slot)) in positions.iter().zip(cars).enumerate() {
+        assert!(slot.visible && slot.shell.is_some(), "{run} t={now} car={car} hidden");
+        let mut matched = bodies.iter().filter(|d| same(model.world(d.node), slot.body));
+        let draw = matched.next().unwrap_or_else(|| panic!("{run} t={now} car={car} missing"));
+        assert!(matched.next().is_none(), "{run} t={now} car={car} duplicate");
+        let root = owner(&model, draw.node).expect("body has no car node") + 1;
+        assert!(used.insert(root) && same(model.world(root), slot.anchor), "{run} t={now} car={car} stale root");
+        let [x, y, z] = [12, 13, 14].map(|i| model.world(root).elements[i]);
+        let delta = v3(x, y, z).distance_to(*pose);
+        assert!(delta < 1e-5 && positions[..car].iter().all(|p| p.distance_to(*pose) > 0.1));
+        let world = model.world(draw.node);
+        let xyz = [12, 13, 14].map(|i| world.elements[i]);
+        let b = draw.shape.bounding_box();
+        let (mut bottom, mut top) = (f64::INFINITY, f64::NEG_INFINITY);
+        for u in [b.min.x, b.max.x] {
+            for v in [b.min.y, b.max.y] {
+                for w in [b.min.z, b.max.z] {
+                    let height = v3(u, v, w).apply_matrix4(world).y;
+                    bottom = bottom.min(height);
+                    top = top.max(height);
+                }
+            }
+        }
+        low = low.min(bottom);
+        high = high.max(top);
+        eprintln!(
+            "V55_BODY run={run} t={now:.1} car={car} root={root} rail=[{x:.4},{y:.4},{z:.4}] body={xyz:.4?} shell_y=[{bottom:.4},{top:.4}] delta={delta:.6}"
+        );
+    }
+    [low, high]
+}
+
+#[test]
+fn seoul_two_levels_reach_stage() {
+    use crate::scene::world::{player::Player, state, view::{Mode as Camera, View}};
+    use crate::seoul::{map::l1::seoul_bay, service::Booking};
+    use crate::simulation::{Mode, Phase, Simulation};
+    use std::sync::Arc;
+
+    // The fixed front view does not use a walking surface to place coaches.
+    struct Flat;
+    impl crate::scene::person::Terrain for Flat {
+        fn ground(&self, _: f64, _: f64) -> f64 { 0. }
+        fn open(&self, _: f64, _: f64) -> bool { false }
+        fn ready(&self, _: f64, _: f64, _: f64) -> bool { true }
+        fn stamp(&self) -> u64 { 0 }
+        fn shells(&self, _: f64, _: f64, _: f64, _: &mut dyn FnMut(&crate::scene::solids::Shell)) {}
+    }
+
+    let db = Database::read(&data("seoul.json").unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let runs = read_runs(&data(&runs_file("K1S", 0.)).unwrap(), "K1S").unwrap();
+    let run = runs.iter().find(|r| r.key == "K1S" && r.number == "K1904").unwrap();
+    let arrival = run.calls.last().unwrap().arr;
+    assert!(arrival == 29340. && run.next.is_none() && run.dir < 0.);
+    let booking = Booking { run: run.clone(), runs: runs.clone(), day: 0., at: 0 };
+    let (plan, c) = departure_course(&db, "K1S", run.calls[0].station as usize, -1., Some(&booking), None);
+    let bay = seoul_bay(&c).unwrap();
+    assert!(!c.tunnel(bay.berth));
+    let previous = &run.calls[run.calls.len() - 2];
+    let speed = (bay.berth - c.stations[c.travel_index(previous.station as usize)].d) / (arrival - previous.dep);
+    let mut surface = [[0.; 2]; 5];
+    {
+        let mut sim = Simulation::new(c.clone(), Arc::new(plan), Mode::Drive).ok().unwrap();
+        assert_eq!(sim.plan.train.as_ref().unwrap().number, "K1904");
+        assert_eq!(sim.last, bay.index);
+        let kit = Surfaces::open();
+        let mut stage = Stage::default();
+        let mut own = Player::new(Player::assemble(&c, &kit, &sim, &net), &kit, &mut stage, None);
+        let mut view = View::new(&c, Camera::Front, 16. / 9.);
+        let start = sim.service_time() - sim.elapsed;
+        sim.target = bay.index;
+        sim.doors = 0.;
+        for tick in -2..=2 {
+            // Matched input to traffic::continuity, not a simulation of braking.
+            let offset = f64::from(tick) * 0.1;
+            let now = arrival + offset;
+            sim.position = bay.berth + speed * offset.min(0.);
+            sim.elapsed = now - start;
+            sim.speed = if tick < 0 { speed } else { 0. };
+            sim.phase = if tick < 0 { Phase::Driving } else { Phase::Stopped };
+            sim.current = if tick < 0 { sim.calls[sim.calls.len() - 2] } else { sim.last };
+            view.locate(&c, &Flat, &own.body, &state::motion(&sim), false, |_, _| (0., 0.));
+            own.place(&kit, &mut stage, &sim, &view, [1., 0.]);
+            let moving = own.moving();
+            let positions: Vec<_> = (0..10).map(|i| {
+                let d = c.car(sim.position, f64::from(i));
+                assert!(!c.tunnel(d), "surface car={i} t={now} in tunnel");
+                let p = c.coach(d);
+                v3(p.x, p.y, p.z)
+            }).collect();
+            eprintln!("V55_SURFACE run=K1904 t={now:.1} d={:.4} elapsed={:.3} speed={:.3}", sim.position, sim.elapsed, sim.speed);
+            surface[(tick + 2) as usize] = seoul_shells("K1904", now, &stage, own.coatings().keys[0], moving.length, moving.cars, &positions);
+        }
+        own.dispose(&kit, &mut stage);
+    }
+
+    let (plan, c) = departure_course(&db, "K1", 0, 1., None, None);
+    let stop = c.stations.iter().find(|s| s.stop.code == "133").unwrap();
+    assert!(c.tunnel(stop.d) && seoul_bay(&c).is_none());
+    for side in [1., -1.] {
+        let d = stop.d - side * (2. * c.half_train + 32.);
+        let bore = [-1., 0., 1.].map(|k| c.tunnel(d + k * c.half_train));
+        let observer: Vec<_> = (0..10).map(|i| c.tunnel(c.car(d, f64::from(i)))).collect();
+        let point = c.frame(c.shift(d, side * (c.half_train - 1.5)));
+        let view = TrainView { eye: v3(point.x, point.y + 3.1, point.z), detailed: false };
+        eprintln!("V55_OBSERVER side={side} d={d:.4} ends_center={bore:?} car_centers={observer:?} eye={:?}", view.eye);
+        let table = free_timetable(&plan, &c, &net, data).unwrap();
+        let mut traffic = Traffic::new(&c, d, 0., Some(table));
+        let kit = Surfaces::open();
+        let mut stage = Stage::default();
+        let mut other = Consist::new(OtherTrains::assemble(&c, &kit), &mut stage);
+        for tick in -2..=2 {
+            let elapsed = f64::from(tick + 2) * 0.1;
+            let now = arrival + f64::from(tick) * 0.1;
+            traffic.update(&c, None, d, elapsed, Some(MONDAY + now), None);
+            let count = |name| traffic.scene_runs().filter(|r| r.0 == Some(name)).count();
+            assert_eq!((count("K1904"), count("S28")), (0, 1), "underground list at {now}");
+            let (id, _, at, _, interval) = traffic.scene_runs()
+                .filter(|(_, rev, at, ..)| *rev && ((at - d).abs() - traffic.distance).abs() < 0.001)
+                .min_by(|a, b| {
+                    let diff = |v: f64| (v * 3.6 - traffic.other.motion.speed).abs();
+                    diff(a.3).total_cmp(&diff(b.3))
+                }).unwrap();
+            assert!(id == Some("S28") && !interval);
+            other.update(&kit, &mut stage, &traffic.other, elapsed, view);
+            let length = other.train.spec.length;
+            assert_eq!(traffic.other.cars.len(), 10, "S28 placements t={now} side={side}");
+            let positions: Vec<_> = (0..10).map(|i| {
+                let p = traffic.other.cars.iter().find(|p| p.car == i).expect("S28 missing car");
+                let [x, y, z] = p.position;
+                let center = at - c.half_train + length * (i as f64 + 0.5);
+                assert!(c.tunnel(center), "S28 car={i} t={now} outside subway");
+                let extra = traffic.passing.cars.iter().chain(traffic.same.iter().flat_map(|(_, s)| &s.cars));
+                for q in extra {
+                    let [a, b, h] = q.position;
+                    assert!(v3(a, b, h).distance_to(v3(x, y, z)) > 0.1, "S28 duplicate car={i}");
+                }
+                v3(x, y, z)
+            }).collect();
+            let below = seoul_shells("S28", now, &stage, other.train.coatings.keys[0], length, &other.cars, &positions);
+            let above = surface[(tick + 2) as usize];
+            let gap = above[0] - below[1];
+            eprintln!("V55_LEVELS side={side} t={now:.1} surface_y={above:.3?} subway_y={below:.3?} clear_y={gap:.3} K1904=0 S28=1 gpu=na");
+            assert!(gap > 0., "opaque train bodies overlap in height");
+        }
+        other.dispose(&kit, &mut stage);
+    }
+}
