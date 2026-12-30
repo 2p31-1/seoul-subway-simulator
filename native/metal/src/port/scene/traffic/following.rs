@@ -7,6 +7,7 @@ use std::collections::HashSet;
 pub struct FreeDay {
     pub(super) against: Vec<SignalTrain>,
     pub(super) branches: continuation::Branches,
+    same_branches: continuation::Branches,
     same: Vec<SignalTrain>,
     second: Vec<bool>,
 }
@@ -28,14 +29,18 @@ pub(super) fn second_road(c: &Course, runs: &Runs, trains: &[SignalTrain]) -> Ve
 
 /// The last frame, kept in course metres and m/s for the paused map. No new clock read.
 pub(super) struct Observed {
-    id: usize,
-    reverse: bool,
+    pub(super) id: usize,
+    pub(super) reverse: bool,
+    pub(super) retained: bool,
     at: f64,
     speed: f64,
 }
 impl Observed {
     pub(super) fn new(id: usize, reverse: bool, t: Counterpart) -> Self {
-        Self { id, reverse, at: t.at, speed: t.v }
+        Self { id, reverse, at: t.at, speed: t.v, retained: false }
+    }
+    pub(super) fn retained(id: usize, reverse: bool, t: Counterpart) -> Self {
+        Self { retained: true, ..Self::new(id, reverse, t) }
     }
 }
 
@@ -49,20 +54,30 @@ impl FreeDay {
         let trains = |reverse| free_trains(runs, &c.line, c.dir, index, &c.track, reverse);
         let same = trains(false);
         let against = trains(true);
-        let branches = continuation::Branches::new(c, runs, &against, day);
-        Self { branches, against, second: second_road(c, runs, &same), same }
+        let branches = continuation::Branches::new(c, runs, &against, day, true);
+        let same_branches = continuation::Branches::new(c, runs, &same, day, false);
+        Self { branches, same_branches, against, second: second_road(c, runs, &same), same }
     }
 
-    pub(super) fn following(&self, c: &Course, day: usize, d: f64, time: f64, observed: &mut Vec<Observed>) -> Vec<signals::Shown> {
+    pub(super) fn following(
+        &self, c: &Course, day: usize, d: f64, time: f64, observed: &mut Vec<Observed>, visible: &[(usize, Shown)], paths: &mut Vec<(usize, continuation::Path)>,
+    ) -> Vec<signals::Shown> {
         let mut near = vec![];
+        let mut parked = vec![];
         let clearance = 2. * c.half_train + 20.;
         for (i, train) in self.same.iter().enumerate() {
             // A lap that hands over to the next one ends at its departure.
-            if train.calls.last().is_none_or(|a| time >= a.dep.max(a.arr)) {
+            let id = i * 2 + day;
+            let Some(last) = train.calls.last() else { continue };
+            if train.onward && time >= last.dep { continue; }
+            if last.dep == 0. && time >= last.arr {
+                let seen = visible.iter().any(|(old, s)| *old == id && !s.cars.is_empty());
+                if let Some(t) = continuation::at_berth(c, &train.calls, time, false, d, seen) {
+                    parked.push((id, train.express, t));
+                }
                 continue;
             }
-            let Some(mut t) = counterpart(&train.calls, time, false) else { continue };
-            t.at = c.on_the_way(t.at, false);
+            let Some((t, route)) = self.same_branches.sample(c, i, &train.calls, time, false) else { continue };
             // A free driver can occupy any slot. Never put a second consist through
             // the player or let two projections occupy the same stretch of track.
             let distance = |at: f64| {
@@ -72,11 +87,11 @@ impl FreeDay {
             if distance(d) < clearance {
                 continue;
             }
-            let id = i * 2 + day;
             observed.push(Observed::new(id, false, t));
             if distance(d) >= SEEN + 600. || near.iter().any(|q: &signals::Shown| distance(q.at) < clearance) {
                 continue;
             }
+            if let Some(path) = route { paths.push((id, path)); }
             near.push(signals::Shown {
                 id,
                 express: train.express,
@@ -85,6 +100,22 @@ impl FreeDay {
                 station: c.nearest(t.at).index,
                 standing: (t.dwell > 0.).then_some([t.since, t.dwell]),
                 aside: false,
+            });
+        }
+        // A scheduled arrival or departure always takes precedence over a
+        // turnback estimate, independently of timetable iteration order.
+        for (id, express, t) in parked {
+            let close = |other: f64| {
+                let delta = (other - t.at).abs();
+                delta < clearance || c.closed_circuit() && (c.length - delta).abs() < clearance
+            };
+            if close(d) || near.iter().any(|q| close(q.at)) {
+                continue;
+            }
+            observed.push(Observed::retained(id, false, t));
+            near.push(signals::Shown {
+                id, express, at: t.at, v: 0., station: c.nearest(t.at).index,
+                standing: Some([t.since, 0.]), aside: false,
             });
         }
         near

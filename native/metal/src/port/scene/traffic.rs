@@ -22,6 +22,7 @@ use crate::train::fleet::get_train_spec;
 
 mod following;
 mod continuation;
+mod jumps;
 #[cfg(test)]
 mod continuity;
 #[cfg(test)]
@@ -122,7 +123,9 @@ impl PathRun {
         let a = clamp((desired - self.v) * 2., -1.04, 0.82);
         self.v = (self.v + a * dt).max(0.);
         self.at -= self.v * dt;
-        if dist < 0.5 {
+        // The last half metre is still part of the approach. Clamp only
+        // when this step actually reaches the stopping point.
+        if self.at <= stop {
             self.at = stop;
             self.v = 0.;
             self.dwell = STAY;
@@ -213,6 +216,10 @@ pub struct Traffic {
     opposing_numbers: Vec<String>,
     /// Scene-only paths beyond a signal timetable's shared track.
     branches: continuation::Branches,
+    same_paths: Vec<(usize, continuation::Path)>,
+    /// Last scheduled train actually placed in the opposing slot.
+    visible_other: Option<usize>,
+    last_clock: Option<f64>,
     observed: Vec<Observed>,
 }
 impl Traffic {
@@ -255,8 +262,11 @@ impl Traffic {
             second: service.and_then(|s| s.booking.as_ref()).map_or_else(Vec::new, |b| second_road(c, &b.runs, scheduled)),
             opposing_numbers: scheduled.iter().filter(|t| t.reverse).map(|t| t.number.clone()).collect(),
             branches: service.and_then(|s| s.booking.as_ref()).map_or_else(Default::default, |b| {
-                continuation::Branches::new(c, &b.runs, scheduled, b.day)
+                continuation::Branches::new(c, &b.runs, scheduled, b.day, true)
             }),
+            same_paths: Vec::new(),
+            visible_other: None,
+            last_clock: None,
             observed: Vec::new(),
         }
     }
@@ -365,10 +375,19 @@ impl Traffic {
                 None => c.place(p, 0., 0.),
             };
             let mut shown = Shown { updated: true, ..Shown::default() };
+            let branch = self.same_paths.iter().find(|(id, _)| *id == t.id).map(|v| &v.1);
             for car in 0..self.cars {
                 let at = c.car(t.at, car as f64);
                 let at = if circle { at.rem_euclid(c.length) } else { at };
-                if delta(at).abs() > SEEN || at < 0. || at > c.length || road(at) == Some(None) {
+                if let Some(path) = branch {
+                    if delta(at).abs() <= SEEN {
+                        shown.cars.push(path.car(t.at, car));
+                    }
+                    continue;
+                }
+                // Track chainage ends at the stopping point, not at the
+                // platform end. Each half of a berthed train still exists.
+                if delta(at).abs() > SEEN || at < -c.half_train || at > c.length + c.half_train || road(at) == Some(None) {
                     continue;
                 }
                 let (pos, a, b) = (point(at), point(at - 4.), point(at + 4.));
@@ -407,7 +426,15 @@ impl Traffic {
     /// `service` is that of the trip, which changes on every lap of Line 2.
     pub fn update(&mut self, c: &Course, service: Option<&Service>, d: f64, elapsed: f64, clock: Option<f64>, signals: Option<&Signals>) {
         self.observed.clear();
+        self.same_paths.clear();
         let mut dt = (elapsed - self.previous).max(0.);
+        let now = service.map(|s| s.start + elapsed).or(clock);
+        let consecutive = self.last_clock.zip(now).is_some_and(|(before, after)| {
+            after >= before && (after - before - dt).abs() < 0.5 && dt < TURN
+        });
+        self.last_clock = now;
+        let seen = self.visible_other.take().filter(|_| consecutive && !self.other.cars.is_empty());
+        let mut chosen = None;
         self.previous = elapsed;
         while dt > 0.0001 {
             let chunk = dt.min(0.2);
@@ -433,6 +460,7 @@ impl Traffic {
         let mut run = near.map(|t| (t.at, t.v, t.dwell, STAY - t.dwell));
         let (mut inner, mut swapped, mut kind) = (false, false, None);
         let mut branch = None;
+        let mut parked = None;
         let mut down: &[DownStop] = &[];
         let guil = guil_limits(c);
         if let Some(service) = service {
@@ -448,7 +476,13 @@ impl Traffic {
                 }
             }
             for (i, calls) in service.opposing.iter().enumerate() {
-                let Some((other, route)) = self.branches.opposing(c, i, calls, service.start + elapsed) else { continue };
+                let time = service.start + elapsed;
+                let Some((other, route)) = self.branches.sample(c, i, calls, time, true) else {
+                    if seen == Some(i) {
+                        parked = continuation::at_berth(c, calls, time, true, d, true).map(|t| (i, t));
+                    }
+                    continue;
+                };
                 let its = self.against.get(i).copied().flatten();
                 if its.is_some_and(|rapid| beside_the_limited(c, other.at, rapid, true).is_none()) {
                     continue;
@@ -465,6 +499,7 @@ impl Traffic {
                     down = self.down.get(i).map_or(&[], Vec::as_slice);
                     kind = its;
                     branch = route;
+                    chosen = Some(i);
                 }
             }
         } else if let Some((timetable, clock)) = self.timetable.as_ref().zip(clock) {
@@ -478,23 +513,50 @@ impl Traffic {
                 if train.onward && train.calls.last().is_some_and(|a| time >= a.dep) {
                     continue;
                 }
-                let Some((other, route)) = table.branches.opposing(c, i, &train.calls, time) else { continue };
+                let id = i * 2 + day.day;
+                let Some((other, route)) = table.branches.sample(c, i, &train.calls, time, true) else {
+                    if seen == Some(id) {
+                        parked = continuation::at_berth(c, &train.calls, time, true, d, true).map(|t| (id, t));
+                    }
+                    continue;
+                };
                 if !c.closed_circuit() || (0. ..c.length).contains(&other.at) {
-                    self.observed.push(Observed::new(i * 2 + day.day, true, other));
+                    self.observed.push(Observed::new(id, true, other));
                 }
                 if run.is_none_or(|r| (other.at - d).abs() < (r.0 - d).abs()) {
                     run = Some((other.at, other.v, other.dwell, other.since));
                     nearest = Some(i);
                     branch = route;
+                    chosen = Some(id);
                 }
             }
-            let near = table.following(c, day.day, d, time, &mut self.observed);
+            let visible = if consecutive { self.same.as_slice() } else { &[] };
+            let near = table.following(c, day.day, d, time, &mut self.observed, visible, &mut self.same_paths);
             self.follow(c, near, d, false);
             if let Some((days, i)) = self.free_down.as_ref().zip(nearest) {
                 down = days.0[day.day].get().and_then(|rows| rows.get(i)).map_or(&[], Vec::as_slice);
             }
         } else {
             self.same.clear();
+        }
+        // Never let a turnback estimate conceal a fresh departure or
+        // reserve the same platform twice.
+        let mut retained = false;
+        if let Some((id, t)) = parked
+            && run.is_none_or(|r| (r.0 - t.at).abs() >= 2. * c.half_train + 20. && (r.0 - d).abs() > (t.at - d).abs())
+        {
+            if service.is_some() {
+                inner = self.inner.get(id).copied().unwrap_or(false);
+                swapped = self.swapped.get(id).copied().unwrap_or(false);
+                down = self.down.get(id).map_or(&[], Vec::as_slice);
+                kind = self.against.get(id).copied().flatten();
+            } else {
+                down = self.free_down.as_ref().and_then(|days| days.0[id % 2].get()?.get(id / 2)).map_or(&[], Vec::as_slice);
+            }
+            run = Some((t.at, 0., 0., t.since));
+            branch = None;
+            chosen = Some(id);
+            retained = true;
         }
         self.light = None;
         self.distance = f64::INFINITY;
@@ -514,8 +576,13 @@ impl Traffic {
             let i = c.nearest(p).index;
             down.iter().find(|s| s.station == i)
         };
+        let facing = if branch.is_none() { jumps::facing(c, at) } else { None };
         let ortho = |p: f64| match road(p) {
             _ if let Some(path) = &branch => path.position(p),
+            _ if let Some(other) = facing => {
+                let f = other.frame(c.length - p);
+                [f.x, f.y, f.z]
+            }
             Some(Some([x, y])) => {
                 let f = c.place(p, x * c.layout_sign(p), y);
                 [f.x, f.y, f.z]
@@ -527,7 +594,10 @@ impl Traffic {
             _ => opposite(c, guil.as_ref(), p, inner, swapped),
         };
         for car in 0..self.cars {
-            let center = at - c.half_train + self.car_length * (car as f64 + 0.5);
+            let center = match facing {
+                Some(other) => c.length - other.car(c.length - at, car as f64),
+                None => at - c.half_train + self.car_length * (car as f64 + 0.5),
+            };
             let station = c.nearest(center);
             let apart = |s: &Platform| s.layout.as_deref() == Some("stacked") || (s.d - center).abs().min((s.meets - center).abs()) > s.half + 3.;
             let separate = c.tunnel(center) && is_tube(c, center) && apart(station);
@@ -538,15 +608,36 @@ impl Traffic {
                 self.other.cars.push(path.car(at, car));
                 continue;
             }
+            if let Some(other) = facing {
+                self.other.cars.push(jumps::pose(other, c.length - center, car));
+                continue;
+            }
             let (p, a, b) = (ortho(center), ortho(center - 6.), ortho(center + 6.));
             let frame = c.frame(center);
             let (dx, dz) = (b[0] - a[0], b[2] - a[2]);
             let pitch = if guil.is_some() { js::atan2(b[1] - a[1], js::hypot(&[dx, dz])) } else { frame.pitch };
             self.other.cars.push(CarPose { car, wire: at_shoe(c, center, false), position: p, rotation: [-pitch, js::atan2(dx, dz), -frame.roll] });
         }
+        if retained && self.same.iter().any(|(_, s)| continuation::overlaps(c, &self.other, s)) {
+            self.other.cars.clear();
+        }
         if self.other.cars.is_empty() {
             return;
         }
+        if let Some(id) = chosen.filter(|_| retained) {
+            let t = crate::seoul::service::Counterpart { at, v, dwell, since };
+            self.observed.push(Observed::retained(id, true, t));
+        } else if self.observed.iter().any(|o| o.retained) {
+            self.same.retain(|(id, s)| {
+                let old = |o: &Observed| o.retained && !o.reverse && o.id == *id;
+                if self.observed.iter().any(old) && continuation::overlaps(c, s, &self.other) {
+                    self.observed.retain(|o| !old(o));
+                    return false;
+                }
+                true
+            });
+        }
+        self.visible_other = chosen;
         self.distance = (at - d).abs();
         let nearest = c.nearest(at);
         let turned = crossed(c, at, swapped) && island_between(c, nearest);
@@ -564,12 +655,16 @@ impl Traffic {
             left: if side < 0. { door } else { 0. },
             right: if side > 0. { door } else { 0. },
             station: nearest.index,
-            standing: dwell > 0.,
+            standing: retained || dwell > 0.,
             limit: c.limit(at),
         };
         if self.other.cars[0].car == 0 {
-            let head = at - c.half_train;
-            let ([x, y, z], [u, v, w]) = (ortho(head - 0.4), ortho(head - 35.));
+            let ahead = |m: f64| match facing {
+                Some(other) => c.length - other.shift(c.length - at, c.half_train + m),
+                None => at - c.half_train - m,
+            };
+            let head = ahead(0.);
+            let ([x, y, z], [u, v, w]) = (ortho(ahead(0.4)), ortho(ahead(35.)));
             self.light = Some(Beam {
                 position: [x, y + 2.34, z],
                 target: [u, v + 0.7, w],
@@ -870,7 +965,7 @@ mod tests {
                 let mut shared = false;
                 for pos in &shown.cars {
                     let d = guest.car(at_branch + distance, pos.car as f64);
-                    let p = guest.frame(d);
+                    let p = guest.coach(d);
                     let [x, y, z] = pos.position;
                     assert!((x - p.x).hypot(y - p.y).hypot(z - p.z) < 0.05, "{} {distance} car {}", r.number, pos.car);
                     let main = opposite(&c, None, st.meets - (d - at_branch), false, false);

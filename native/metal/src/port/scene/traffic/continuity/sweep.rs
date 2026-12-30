@@ -327,6 +327,15 @@ fn run_group(group: &[&str]) {
             for (index, site) in sites.0.values().enumerate() {
                 let sampled = report.front.tested.contains(&index) || report.rear.tested.contains(&index);
                 let lost = report.front.failed.contains(&index) || report.rear.failed.contains(&index);
+                if !sampled {
+                    let st = c.nearest(site.d);
+                    eprintln!(
+                        "VANISH_UNSEEN line={key} dir={dir} d={:.2} tags={:?} station={} outside={} tube={} block={} camera_forward={} camera_back={}",
+                        site.d, site.tags, st.stop.name, !(0. ..=c.length).contains(&site.d),
+                        c.tunnel(site.d) && is_tube(&c, site.d), shared_route(&c, site.d, c.half_train + 96.),
+                        camera(&c, site.d, 1.).is_some(), camera(&c, site.d, -1.).is_some()
+                    );
+                }
                 for tag in &site.tags {
                     let part = tags.entry(*tag).or_insert([0_usize; 3]);
                     part[0] += 1;
