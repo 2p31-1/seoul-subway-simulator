@@ -3089,6 +3089,78 @@ fn the_mains_run_on_into_the_map_past_the_terminals() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 오이도의 정차점 너머에서 네 선로 사이의 바닥이 넘기는 자리에서 끊기지 않고 선로를 따라 내려간다. 전에는 가운데의 두 선로가 5 m 밑의 땅에
+/// 있고, 바닥은 162 m에서 턱으로 끝났다(그림). 그 두 선로의 레일도 옆 노선의 모형이 끝나는 150 m와 그 자리 사이에서 끊기지 않는다.
+#[test]
+fn the_floor_of_oido_goes_down_with_its_four_roads() {
+    use seoul_port::material::WEB_LOOK;
+    use seoul_port::seoul::map::terminal_yards::{end_past, handover_at};
+    /// 넘기는 자리에서 본선의 비탈(8 m 평지 뒤 30‰)로 잰 레일보다 바닥이 낮아도 되는 폭.
+    const UNDER: f64 = 0.9;
+    if WEB_LOOK {
+        return;
+    }
+    let kit = Surfaces::open();
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, land) = land("K4", dir);
+        let st = c.stations.iter().find(|s| s.stop.code == "456").unwrap();
+        let [face, out] = end_past(&c, st).unwrap();
+        let p = c.frame(face);
+        let (dx, dz) = (p.dx * out, p.dz * out);
+        let across = |x: f64, z: f64| (z - p.z) * dx - (x - p.x) * dz;
+        // 바깥을 볼 때 가장 왼쪽 본선.
+        let ends = handover_at(&c, face);
+        let left = ends.iter().map(|[x, _, z]| across(*x, *z)).fold(f64::INFINITY, f64::min);
+        let (i, j) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
+        let cells: Vec<_> = (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b))).collect();
+        let b = Batch::new(&c, &kit, "");
+        cells.iter().for_each(|cell| land.sidetracks(&b, *cell));
+        let built = Built::new(&b.finish()).0;
+        // 이 자리의 위아래로 놓인 면 가운데 `top`보다 낮은 가장 높은 것.
+        let highest = |x: f64, z: f64, top: f64| {
+            let over = built.iter().filter_map(|t| {
+                let [a, b, c] = t.map(|p| p.map(f64::from));
+                let area = (b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]);
+                if area.abs() < 1e-6 {
+                    return None;
+                }
+                let u = ((x - a[0]) * (c[2] - a[2]) - (z - a[2]) * (c[0] - a[0])) / area;
+                let v = ((b[0] - a[0]) * (z - a[2]) - (b[2] - a[2]) * (x - a[0])) / area;
+                (u >= 0. && v >= 0. && u + v <= 1.).then(|| a[1] + (b[1] - a[1]) * u + (c[1] - a[1]) * v)
+            });
+            over.filter(|y| *y < top).fold(f64::NEG_INFINITY, f64::max)
+        };
+        // 네 선로의 옆 거리는 0, 10.4, 15.2, 25.8 m다. 본선은 178 m부터 안으로 휜다.
+        for run in [1., 6., 12., 25., 40., 55.] {
+            let rail = ends[0][1] - 0.03 * (run - 8.).max(0.);
+            for q in [6., 12.9, 19.5] {
+                let (x, z) = (p.x + dx * run - dz * (left + q), p.z + dz * run + dx * (left + q));
+                let floor = highest(x, z, rail);
+                if floor < rail - UNDER {
+                    failed.push(format!("{dir:+} {run:.0} m, 옆 {q:.1} m: 바닥이 레일에서 {:.2} m 밑", rail - floor));
+                }
+            }
+        }
+        let rows: Vec<SideTrack> = cells.iter().flat_map(|cell| land.background_tracks(*cell)).collect();
+        for run in [-9., -5., -1.] {
+            for q in [10.4, 15.2] {
+                let along = |x: f64, z: f64| (x - p.x) * dx + (z - p.z) * dz;
+                let on = rows.iter().any(|s| {
+                    let (a, b) = (along(s.x, s.z), along(s.u, s.v));
+                    let t = (run - a) / (b - a);
+                    let side = across(s.x, s.z) + (across(s.u, s.v) - across(s.x, s.z)) * t;
+                    (0. ..=1.).contains(&t) && (side - left - q).abs() < 0.5 && (s.y + (s.h - s.y) * t + RAIL_TOP - ends[0][1]).abs() < 0.3
+                });
+                if !on {
+                    failed.push(format!("{dir:+} {run:.0} m, 옆 {q:.1} m: 레일이 끊긴다"));
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
 /// 신창 너머의 두 대피선은 승강장에서 본선에 붙는 자리까지 레일이 끊기지 않고, 본선을 지도에 넘기기 전에 다 붙는다. 넘긴 뒤까지
 /// 이어지면 거기서 끊긴다. 본선과 레일이 엇갈리는 목은 궤간의 시험(gauge.rs)이 잰다.
 #[test]

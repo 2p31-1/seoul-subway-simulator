@@ -2191,7 +2191,7 @@ impl SeoulLand {
         // 남영 북쪽과 두정 남쪽에서 끝나는 경부 본선을 이어받는 칸과, 용산 북쪽의 구내 모형에 드나드는 칸.
         let next = if code.starts_with("K1") { from_north_end(c, row).or_else(|| after_passing(c, row)).or_else(|| yongsan_west_lead(c, row)) } else { None };
         // 끝역 너머에서 본선이 넘어가는 자리에 걸친 칸은 거기서 시작한다.
-        let row = next.or_else(|| crate::seoul::map::terminal_yards::cut(c, row)).unwrap_or(row);
+        let row = next.or_else(|| crate::seoul::map::terminal_yards::cut(c, row)).or_else(|| super::other_lines::cut_past_end(c, row)).unwrap_or(row);
         let [x, z, u, v] = row;
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
         let length = js::hypot(&[dx, dz]);
@@ -2494,6 +2494,7 @@ impl SeoulLand {
             if let Some(track) = self.side_track(row) {
                 self.sidetrack(b, row, track, false);
             }
+            self.floor_past(b, row);
         }
         if !WEB_LOOK {
             asan_viaduct::draw(b, &PAVING, cell, &|x, z| self.high_foot(x, z));
@@ -2946,6 +2947,23 @@ impl SeoulLand {
         let reach = js::hypot(&[u - x, v - z]) / 2. + 2.;
         let near = on_course(&self.course, (x + u) / 2., (z + v) / 2.);
         near.map_or((0., vec![]), |[d, _]| (d, joins_between(&self.course, d - reach, d + reach)))
+    }
+    /// 끝역 너머로 이 칸과 오른쪽의 측선 사이에 이어지는 자갈 바닥.
+    fn floor_past(&self, b: &Batch, row: [f64; 4]) {
+        /// 이보다 먼 칸은 넘기는 자리의 바닥에 닿지 않는다.
+        const FAR: f64 = 160.;
+        /// 옆 칸을 찾는 거리. 한 칸은 18 m쯤이고 두 선로는 12 m까지 떨어져 있다.
+        const BESIDE: f64 = 40.;
+        let Some([d, _]) = crate::seoul::map::terminal_yards::floor_end(&self.course) else { return };
+        let (f, x, z) = (self.course.frame(d), (row[0] + row[2]) / 2., (row[1] + row[3]) / 2.);
+        if js::hypot(&[x - f.x, z - f.z]) > FAR {
+            return;
+        }
+        let lane = |r: [f64; 4]| (r, [self.formation(r[0], r[1]), self.formation(r[2], r[3])]);
+        let near = |r: &[f64; 4]| *r != row && js::hypot(&[(r[0] + r[2]) / 2. - x, (r[1] + r[3]) / 2. - z]) < BESIDE;
+        let others: Vec<_> = cells(x, z, BESIDE).filter_map(|cell| self.data.yards.get(&cell)).flatten().copied().filter(near).map(lane).collect();
+        let ground = |x: f64, z: f64| self.surface.ground(x, z);
+        super::siding_floor::lay(b, super::siding_floor::past_floors(&self.course, lane(row), &others, &ground), &ground);
     }
     /// `at`에서 `way`의 옆으로 이음까지의 거리(`siding_forks::level_beside`의 방향). 레일의 높이가 `rail`과 다르거나 이음이 거기까지
     /// 오지 않으면 없다. `near`는 노선에서 가까운 거리다.

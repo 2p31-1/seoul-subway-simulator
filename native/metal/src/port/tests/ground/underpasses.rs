@@ -678,6 +678,58 @@ fn the_alley_over_heungseon_stays_above_the_ceiling() {
     assert!(failed.is_empty(), "{} {:#?}", failed.len(), &failed[..failed.len().min(40)]);
 }
 
+/// 그 어귀의 앞은 꺾인 길의 온 폭에서 비어 있다. 골목의 포장이 윗벽보다 0.5 m쯤 앞으로 나와 빗금의 왼쪽 끝에 판으로 걸리고, 오른쪽에는
+/// 자르다 남은 흙이 막대로 남았다(그림).
+#[test]
+fn nothing_hangs_before_the_bent_mouth_of_heungseon() {
+    use seoul_port::scene::underpass::headroom;
+    const TUBE: f64 = 900076.;
+    /// 어귀로 내려오는 길의 시작과 어귀, 굴의 다음 마디.
+    const BEFORE: [f64; 2] = [5939., -19418.];
+    const MOUTH: [f64; 2] = [5968., -19412.];
+    const INTO: [f64; 2] = [5989.5, -19405.5];
+    super::road_features();
+    let mut failed = vec![];
+    for key in lines(&["K1", "K1D"]) {
+        let (course, land) = land(&key, 1.);
+        let kit = Surfaces::open();
+        load_seoul_trees(&kit);
+        let envelope = land.envelope.clone();
+        let clearance: Arc<Clear> = Arc::new(move |x: f64, z: f64, w: f64, l: f64, r: f64| envelope.floor(x, z, w, l, r));
+        let cells: Vec<Cell> = (22..=25).flat_map(|i| (-79..=-77).map(move |j| (i, j))).collect();
+        let streets = Streets { roads: land.grade.roads.clone(), tiles: Arc::new(cells.iter().copied().collect()) };
+        let source = StreetSource { course: course.clone(), kit: kit.clone(), land: land.clone(), clearance, grade: land.grade.clone() };
+        let mut paved: Vec<[[f64; 3]; 3]> = vec![];
+        for cell in cells {
+            let mut grove = Batch::new(&course, &kit, "");
+            grove.streets = Some(streets.check());
+            let tile = RoadTile::new(&source, &grove, cell, &streets);
+            paved.extend(Built::of(&tile.pavement, |_| true).0.into_iter().map(|t| t.map(|p| p.map(f64::from))));
+        }
+        let ids = land.roads.cells().flat_map(|c| land.roads.corrected(c).collect::<Vec<_>>());
+        let first = ids.filter(|id| land.roads[*id].salt == TUBE).find(|id| (land.roads[*id].x - MOUTH[0]).hypot(land.roads[*id].z - MOUTH[1]) < 1.);
+        let first = first.expect("서쪽 어귀를 찾지 못함");
+        let (y, room) = (land.grade.profile(first).a, headroom(&land.roads[first]));
+        let way = |a: [f64; 2], b: [f64; 2]| {
+            let l = (b[0] - a[0]).hypot(b[1] - a[1]);
+            [(b[0] - a[0]) / l, (b[1] - a[1]) / l]
+        };
+        let (down, into) = (way(BEFORE, MOUTH), way(MOUTH, INTO));
+        let along = [down[0] + into[0], down[1] + into[1]];
+        let l = along[0].hypot(along[1]);
+        // 어귀의 줄은 두 길의 가운데 방향에 직각이다. 옹벽의 안쪽까지(3.35 m) 본다.
+        for q in (-11..=11).map(|i| f64::from(i) * 0.3) {
+            for back in [0.1, 0.25, 0.4] {
+                let (x, z) = (MOUTH[0] - along[1] / l * q - down[0] * back, MOUTH[1] + along[0] / l * q - down[1] * back);
+                if paved.iter().any(|f| hits(f, [x, y + 1.6, z], [x, y + room + 0.5, z])) {
+                    failed.push(format!("{key} 어귀에서 {back:.2} m 앞, 옆 {q:.1} m"));
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{} {:#?}", failed.len(), &failed[..failed.len().min(40)]);
+}
+
 /// 호국로는 가능과 의정부 사이에서 교외선 고가의 밑을 지나 평화로와 땅의 높이에서 만난다. 1호선의 본선이 없는 장면에서는 고가가 땅에
 /// 놓여, 그 밑으로 내려간 길이 34 m 앞의 네거리까지 올라오지 못하고 땅보다 2.4 m와 3.2 m 낮은 데서 옹벽이 끊겼다(셈).
 #[test]
@@ -1023,7 +1075,7 @@ fn walls_of_a_bore_stay_out_of_the_next_one() {
         ids.sort_unstable();
         let (mut walls, b) = (Walls::default(), Batch::new(&c, &kit, ""));
         for id in &ids {
-            walls.add(grade, *id, &|x, z| land.ground(x, z), &|_, _| true, &mut Default::default());
+            walls.add(grade, *id, &|x, z| land.ground(x, z), &|_, _| true, &mut Default::default(), &Default::default());
         }
         walls.place(&b);
         let mut bins = Bins(HashMap::new());

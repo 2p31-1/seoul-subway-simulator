@@ -757,6 +757,15 @@ impl<'a> Run<'a> {
         let [x, z] = self.place(t, q);
         v3(x, y, z)
     }
+    /// 길을 곧게 잰 구간 `span`이 옆 `q`의 줄에서 차지하는 구간. 두 끝을 비스듬히 자른 토막에서는 옆 줄의 길이가 길과 다르다.
+    fn beside(&self, q: f64, span: [f64; 2]) -> [f64; 2] {
+        let r = self.row;
+        let [a, b] = [0., self.length].map(|t| {
+            let [x, z] = self.place(t, q);
+            ((x - r.x) * (r.u - r.x) + (z - r.z) * (r.v - r.z)) / self.length
+        });
+        span.map(|s| (s - a) / js::max(b - a, 0.01) * self.length)
+    }
     fn steps(&self) -> Vec<[f64; 2]> {
         pieces(self.length)
     }
@@ -803,6 +812,30 @@ impl<'a> Run<'a> {
     }
 }
 
+/// 하늘이 열린 길의 칸을 둥근 모퉁이의 두 끝에서도 나눈다. `rounded`는 왼쪽과 오른쪽 턱의 줄에서 모퉁이가 차지하는 구간이다.
+fn parts(steps: Vec<[f64; 2]>, rounded: &[Vec<[f64; 2]>; 2]) -> Vec<[f64; 2]> {
+    /// 이보다 짧은 칸은 만들지 않는다.
+    const SHORT: f64 = 0.05;
+    let mut out = steps;
+    for t in rounded.iter().flatten().flatten().copied() {
+        out = out.into_iter().flat_map(|[a, b]| if t > a + SHORT && t < b - SHORT { vec![[a, t], [t, b]] } else { vec![[a, b]] }).collect();
+    }
+    out
+}
+/// 굴에 닿는 이음마다, 꺾인 각의 반의 탄젠트. 지도에는 이 이음의 꺾임이 적혀 있지 않다. 다른 이음에서는 0이다.
+pub fn turns(grade: &RoadGrade, id: RoadId) -> [f64; 2] {
+    let (r, Some(trench)) = (&grade.roads[id], grade.trenches.get(&id)) else { return [0.; 2] };
+    [0, 1].map(|i| {
+        let bored = buried(r) || trench.next[i].is_some_and(|o| buried(&grade.roads[o]));
+        if bored { half_turn([r.u - r.x, r.v - r.z], trench.across[i]) } else { 0. }
+    })
+}
+/// `way`로 가는 길의 끝에서 두 옆의 벽이 향하는 줄이 길에 직각인 줄에서 벗어난 만큼.
+fn half_turn(way: [f64; 2], across: [[f64; 2]; 2]) -> f64 {
+    let lean = across.map(|[x, z]| js::abs((x * way[0] + z * way[1]) / js::or(z * way[0] - x * way[1], 1.)));
+    js::max(lean[0], lean[1])
+}
+
 /// 가운데에서 나눈 두 자리가 겹치는 반폭(m). 꼭 맞닿게 두면 꼭짓점을 줄여 적을 때의 오차로 그 사이에 0.1 mm쯤의 땅이 줄로 남는다.
 const LAP: f64 = 0.02;
 /// 땅에서 비우는 자리.
@@ -826,6 +859,8 @@ pub fn wells(grade: &RoadGrade, ground: &dyn Fn(f64, f64) -> f64) -> Vec<[[f64; 
 #[derive(Clone, Debug)]
 pub struct Bore {
     ends: [[f64; 2]; 2],
+    /// 두 끝에서 `rooms`의 옆까지 나간 자리(왼쪽, 오른쪽). 길이 꺾이는 끝에서는 어귀의 벽처럼 비스듬하다.
+    sides: [[[f64; 2]; 2]; 2],
     half: f64,
     /// 두 끝의 지붕. 하늘이 열린 길이면 없다.
     roof: Option<[f64; 2]>,
@@ -877,7 +912,9 @@ pub fn bores(grade: &RoadGrade, ground: &dyn Fn(f64, f64) -> f64) -> Vec<Bore> {
             let roof = run.roofed(from).then(|| span.map(|t| run.level(t) + run.roof(t, ground)[1]));
             let rooms = |low: f64| steps[from..i].iter().filter(|_| roof.is_some()).map(|step| run.room(*step, low, ground)).collect();
             let (rooms, above) = (rooms(-UNDER), rooms(ABOVE));
-            out.push(Bore { ends: span.map(|t| run.place(t, 0.)), half: half(run.row) + THICK, roof, rooms, above, level: span.map(|t| run.level(t)) });
+            let w = half(run.row) + THICK / 2.;
+            let sides = span.map(|t| [run.place(t, -w), run.place(t, w)]);
+            out.push(Bore { ends: span.map(|t| run.place(t, 0.)), sides, half: half(run.row) + THICK, roof, rooms, above, level: span.map(|t| run.level(t)) });
             from = i;
         }
     }
@@ -889,6 +926,39 @@ const ABOVE: f64 = 1.5;
 pub fn soffits(bores: &[Bore]) -> Vec<Room> {
     bores.iter().flat_map(|bore| bore.above.iter().cloned()).collect()
 }
+/// 하늘이 열린 어귀마다 그 굴과 끝, 거기서 앞으로 `out`까지의 네모. 어귀의 줄은 윗벽과 같이 비스듬하고, 앞으로는 내려오는 길을
+/// 따라간다. 굴에 직각으로 두면 꺾인 어귀에서 줄과 네모 사이에 쐐기가 남아, 골목의 흙이 띠로 걸렸다(흥선지하차도).
+fn aprons(bores: &[Bore], out: f64) -> Vec<(&Bore, usize, [[f64; 2]; 4])> {
+    let mut found = vec![];
+    for (i, bore) in bores.iter().enumerate().filter(|(_, bore)| bore.roof.is_some()) {
+        for end in 0..2 {
+            let ([x, z], [u, v]) = (bore.ends[end], bore.ends[1 - end]);
+            // 이 끝에 닿는 다른 토막과, 거기서 그 토막을 따라가는 방향.
+            let met = |o: &Bore| (0..2usize).find(|k| js::hypot(&[o.ends[*k][0] - x, o.ends[*k][1] - z]) < 0.5);
+            let next: Vec<(bool, [f64; 2])> = bores
+                .iter()
+                .enumerate()
+                .filter(|(j, _)| *j != i)
+                .filter_map(|(_, o)| {
+                    let ([a, b], [c, d]) = met(o).map(|k| (o.ends[k], o.ends[1 - k]))?;
+                    Some((o.roof.is_some(), [c - a, d - b]))
+                })
+                .collect();
+            let own = [x - u, z - v];
+            if next.iter().any(|(roofed, _)| *roofed) || js::hypot(&own) < 0.01 {
+                continue;
+            }
+            // 두 길 사이의 각의 코사인.
+            let ahead = |w: &[f64; 2]| (w[0] * own[0] + w[1] * own[1]) / js::max(js::hypot(w) * js::hypot(&own), 1e-9);
+            let way = next.iter().map(|(_, w)| *w).filter(|w| ahead(w) > 0.5).max_by(|a, b| ahead(a).total_cmp(&ahead(b))).unwrap_or(own);
+            let l = js::hypot(&way);
+            let [a, b] = bore.sides[end];
+            let far = |p: [f64; 2]| [p[0] + way[0] / l * out, p[1] + way[1] / l * out];
+            found.push((bore, end, [a, b, far(b), far(a)]));
+        }
+    }
+    found
+}
 /// 굴 위를 지나는 골목의 흙이 내려오면 안 되는 자리 가운데 지붕 밑이 아닌 것: 하늘이 열린 어귀의 앞. `bores`에는 이어지는 토막이 함께
 /// 있어야 한다. 흙의 상자는 밑이 길보다 넓어, 어귀 가까이의 골목에서는 윗벽의 앞까지 나와 빗금을 가렸다(흥선지하차도).
 pub fn fronts(bores: &[Bore]) -> Vec<Room> {
@@ -896,23 +966,40 @@ pub fn fronts(bores: &[Bore]) -> Vec<Room> {
     const OUT: f64 = 6.;
     /// 지붕에서 이만큼 위까지.
     const OVER: f64 = 8.;
-    let mut out = vec![];
-    for (i, bore) in bores.iter().enumerate() {
-        let Some(roof) = bore.roof else { continue };
-        for end in 0..2 {
-            let ([x, z], [u, v]) = (bore.ends[end], bore.ends[1 - end]);
-            let goes_on = bores.iter().enumerate().any(|(j, o)| j != i && o.roof.is_some() && o.ends.iter().any(|p| js::hypot(&[p[0] - x, p[1] - z]) < 0.5));
-            let l = js::hypot(&[x - u, z - v]);
-            if goes_on || l < 0.01 {
-                continue;
+    let room = |(bore, end, quad): (&Bore, usize, [[f64; 2]; 4])| Some(Room::new(quad, [bore.level[end] + ABOVE; 2], [bore.roof?[end] + OVER; 2]));
+    aprons(bores, OUT).into_iter().filter_map(room).collect()
+}
+/// 굴 위를 지나는 길의 포장이 어귀의 앞으로 조금 내민 자리. 흙처럼 넓게 자르면 길에 구멍이 나므로, 그 길이 `OUT`보다 더 나가는
+/// 어귀에서는 자르지 않는다. 흥선지하차도의 서쪽 어귀에서는 골목의 가장자리가 0.5 m쯤 나와 윗벽의 빗금 끝에 판으로 걸렸다(셈).
+pub fn lips(grade: &RoadGrade, bores: &[Bore]) -> Vec<Room> {
+    const OUT: f64 = 0.6;
+    /// 지붕에서 이만큼 위까지. 포장은 지붕에 거의 닿아 있다.
+    const OVER: f64 = 0.5;
+    // 이 자리를 `y`보다 `ABOVE` 넘게 높이 지나는 길이 있는가.
+    let covered = |[x, z]: [f64; 2], y: f64| {
+        let cells = |q: f64| ((q - 60.) / 250.).floor() as i32..=((q + 60.) / 250.).floor() as i32;
+        cells(x).flat_map(|i| cells(z).map(move |j| (i, j))).flat_map(|c| grade.roads.corrected(c)).any(|id| {
+            let o = &grade.roads[id];
+            let l = o.length();
+            if o.bridge || buried(o) || l < 1. {
+                return false;
             }
-            let (dx, dz, w) = ((x - u) / l, (z - v) / l, bore.half - THICK / 2.);
-            let place = |t: f64, q: f64| [x + dx * t - dz * q, z + dz * t + dx * q];
-            let quad = [place(0., -w), place(0., w), place(OUT, w), place(OUT, -w)];
-            out.push(Room::new(quad, [bore.level[end] + ABOVE; 2], [roof[end] + OVER; 2]));
-        }
-    }
-    out
+            let (ex, ez) = ((o.u - o.x) / l, (o.v - o.z) / l);
+            let (s, q) = ((x - o.x) * ex + (z - o.z) * ez, (z - o.z) * ex - (x - o.x) * ez);
+            if !(0. ..=l).contains(&s) || js::abs(q) >= o.width / 2. {
+                return false;
+            }
+            let g = grade.profile(id);
+            mix(g.a, g.b, s / l) > y + ABOVE
+        })
+    };
+    let room = |(bore, end, quad): (&Bore, usize, [[f64; 2]; 4])| {
+        let (y, top) = (bore.level[end], bore.roof?[end]);
+        let [_, _, b, a] = quad;
+        let goes_on = (0..=8).map(|i| f64::from(i) / 8.).any(|k| covered([mix(a[0], b[0], k), mix(a[1], b[1], k)], y));
+        (!goes_on).then(|| Room::new(quad, [y + ABOVE; 2], [top + OVER; 2]))
+    };
+    aprons(bores, OUT).into_iter().filter_map(room).collect()
 }
 /// 새창로에서 굴로 적혀 있어도 하늘이 열린 칸의 가운데 줄: x, 도로면, z. 칸은 4 m를 넘지 않고, 칸마다 두 끝과 가운데를 준다. 여기에
 /// 걸친 건물은 통째로 빠지므로, 길을 막고 선 집을 확인한 길에서만 본다.
@@ -1017,8 +1104,9 @@ fn face(sheet: &mut Sheet, p: [Vector3; 4], toward: Vector3, light: [f64; 4], ti
 }
 
 impl Walls {
-    /// 드러난 지붕을 덮는 흙과 그 옆의 비탈은 `banks`에 놓는다. `taken`은 비탈을 놓을 수 없는 자리다.
-    pub fn add(&mut self, grade: &RoadGrade, id: RoadId, ground: &dyn Fn(f64, f64) -> f64, taken: &dyn Fn(f64, f64) -> bool, banks: &mut Banks) {
+    /// 드러난 지붕을 덮는 흙과 그 옆의 비탈은 `banks`에 놓는다. `taken`은 비탈을 놓을 수 없는 자리다. `rounded`는 둥근 모퉁이가 대신하는
+    /// 연석의 구간(왼쪽, 오른쪽)이다. 거기에는 점검 통로의 턱을 놓지 않는다. 놓으면 곧은 턱의 모서리가 둥근 보도와 차도로 삐져나온다(양원역 남쪽).
+    pub fn add(&mut self, grade: &RoadGrade, id: RoadId, ground: &dyn Fn(f64, f64) -> f64, taken: &dyn Fn(f64, f64) -> bool, banks: &mut Banks, rounded: &[Vec<[f64; 2]>; 2]) {
         let Some(run) = Run::new(grade, id) else { return };
         let stone = self.stone.get_or_insert_with(Sheet::new);
         let lamps = self.lamps.get_or_insert_with(Sheet::new);
@@ -1065,7 +1153,17 @@ impl Walls {
             });
             beside.min_by(|a, b| a.0.total_cmp(&b.0)).and_then(|(apart, o, other)| parted(apart, w, o, roofed && other))
         };
-        let steps = run.steps();
+        let rounded = [0usize, 1].map(|hand| {
+            let q = (hand as f64 * 2. - 1.) * r.width / 2.;
+            let spans = rounded[hand].iter().filter(|_| !run.trench.covered);
+            spans.map(|span| run.beside(q, *span)).collect::<Vec<_>>()
+        });
+        let steps = parts(run.steps(), &rounded);
+        // 이 칸의 그 옆이 둥근 모퉁이인가.
+        let curved = |i: usize, hand: usize| {
+            let middle = (steps[i][0] + steps[i][1]) / 2.;
+            rounded[hand].iter().any(|[a, b]| (*a..=*b).contains(&middle))
+        };
         // 칸마다 왼쪽과 오른쪽에서 이웃한 굴과 나누는 벽의 면까지, 두 끝의 거리. 이웃이 칸의 한쪽 끝에만 있어도 벽은 길과 나란하다.
         // 없는 끝을 제 벽의 자리로 두면 벽이 비스듬히 이웃한 굴의 어귀로 들어간다.
         let walls: Vec<[Option<[f64; 2]>; 2]> = steps
@@ -1111,10 +1209,23 @@ impl Walls {
                     ground(x, z)
                 });
                 let (k0, k1) = (light(covered, from, y0 - g0), light(covered, to, y1 - g1));
+                let bare = curved(i, hand);
+                // 둥근 모퉁이 옆의 땅이 턱보다 낮으면 옹벽이 막을 것도 없다.
+                if bare && g0 < y0 + KERB && g1 < y1 + KERB {
+                    continue;
+                }
                 // 점검 통로의 턱.
                 let k = side * r.width / 2.;
-                face(stone, [run.at(from, k, y0 - 0.1), run.at(to, k, y1 - 0.1), run.at(to, k, y1 + KERB), run.at(from, k, y0 + KERB)], inward, [k0, k1, k1, k0], COPING);
-                face(stone, [run.at(from, k, y0 + KERB), run.at(to, k, y1 + KERB), run.at(to, q1, y1 + KERB), run.at(from, q0, y0 + KERB)], up, [k0, k1, k1, k0], CONCRETE);
+                if !bare {
+                    face(stone, [run.at(from, k, y0 - 0.1), run.at(to, k, y1 - 0.1), run.at(to, k, y1 + KERB), run.at(from, k, y0 + KERB)], inward, [k0, k1, k1, k0], COPING);
+                    face(stone, [run.at(from, k, y0 + KERB), run.at(to, k, y1 + KERB), run.at(to, q1, y1 + KERB), run.at(from, q0, y0 + KERB)], up, [k0, k1, k1, k0], CONCRETE);
+                    // 모퉁이에서 끊긴 턱의 끝. 막지 않으면 속이 비어 보인다.
+                    for (cut, t, q, y, sign) in [(i > 0 && curved(i - 1, hand), from, q0, y0, -1.), (i + 1 < steps.len() && curved(i + 1, hand), to, q1, y1, 1.)] {
+                        if cut {
+                            face(stone, [run.at(t, k, y - 0.1), run.at(t, q, y - 0.1), run.at(t, q, y + KERB), run.at(t, k, y + KERB)], v3(dx * sign, 0., dz * sign), [0.9; 4], COPING);
+                        }
+                    }
+                }
                 if covered {
                     let band = |sheet: &mut Sheet, low: f64, [h0, h1]: [f64; 2], tint: u32| {
                         face(sheet, [run.at(from, q0, y0 + low), run.at(to, q1, y1 + low), run.at(to, q1, y1 + h1), run.at(from, q0, y0 + h0)], inward, [k0, k1, k1, k0], tint);
@@ -1159,7 +1270,8 @@ impl Walls {
                     continue;
                 }
                 let (h0, h1) = (js::max(g0, y0 + KERB), js::max(g1, y1 + KERB));
-                face(stone, [run.at(from, q0, y0 + KERB), run.at(to, q1, y1 + KERB), run.at(to, q1, h1), run.at(from, q0, h0)], inward, [k0, k1, 1., 1.], CONCRETE);
+                let foot = if bare { -0.1 } else { KERB };
+                face(stone, [run.at(from, q0, y0 + foot), run.at(to, q1, y1 + foot), run.at(to, q1, h1), run.at(from, q0, h0)], inward, [k0, k1, 1., 1.], CONCRETE);
                 // 얕은 곳에는 난간이 없다.
                 let rail = |g: f64, y: f64| js::min(PARAPET, js::max(0.04, (g - y) * 0.9));
                 let (t0, t1) = (h0 + rail(g0, y0), h1 + rail(g1, y1));
@@ -1169,6 +1281,14 @@ impl Walls {
                 face(stone, [run.at(from, q0, h0), run.at(to, q1, h1), run.at(to, q1, t1), run.at(from, q0, t0)], inward, [1.; 4], COPING);
                 face(stone, [run.at(from, q0, t0), run.at(to, q1, t1), run.at(to, o1, t1), run.at(from, o0, t0)], up, [1.; 4], COPING);
                 face(stone, [run.at(from, o0, sill(h0, g0)), run.at(to, o1, sill(h1, g1)), run.at(to, o1, t1), run.at(from, o0, t0)], outward, [0.9, 0.9, 1., 1.], COPING);
+                // 둥근 모퉁이에서 끊긴 옹벽의 끝.
+                for (cut, t, q, o, y, top, sign) in
+                    [(i > 0 && curved(i - 1, hand) != bare, from, q0, o0, y0, t0, -1.), (i + 1 < steps.len() && curved(i + 1, hand) != bare, to, q1, o1, y1, t1, 1.)]
+                {
+                    if cut {
+                        face(stone, [run.at(t, q, y - 0.1), run.at(t, o, y - 0.1), run.at(t, o, top), run.at(t, q, top)], v3(dx * sign, 0., dz * sign), [0.9; 4], COPING);
+                    }
+                }
                 if js::min(g0 - y0, g1 - y1) > 0.8 {
                     let m = (q0 + q1 + thick) / 2.;
                     beam(stone, &run, [from, to], m, [t0 + 0.42, t1 + 0.42], [0.035, 0.05]);
@@ -1656,7 +1776,7 @@ mod tests {
     }
     #[test]
     fn nothing_grows_on_thin_soil_over_a_bore() {
-        let bore = |roof: Option<[f64; 2]>| [Bore { ends: [[0., 0.], [0., 20.]], half: 8., roof, rooms: Arc::new([]), above: Arc::new([]), level: [10.; 2] }];
+        let bore = |roof: Option<[f64; 2]>| [Bore { ends: [[0., 0.], [0., 20.]], sides: [[[7.86, 0.], [-7.86, 0.]], [[7.86, 20.], [-7.86, 20.]]], half: 8., roof, rooms: Arc::new([]), above: Arc::new([]), level: [10.; 2] }];
         let tree = |roof, ground: f64, x: f64| rooted(&bore(roof), ground, x, 10., 4.);
         assert!(!tree(Some([14.5; 2]), 14.1, 0.), "지붕이 드러났다");
         assert!(!tree(Some([14.5; 2]), 15.5, 0.), "흙이 얕다");
@@ -1668,7 +1788,8 @@ mod tests {
     /// 굴 위의 골목을 받친 흙은 어귀의 앞에서 빠지고, 토막이 이어지는 데와 굴의 뒤쪽과 도로 가까이에서는 그대로다.
     #[test]
     fn the_front_of_a_mouth_is_kept_open() {
-        let bore = |a: f64, b: f64| Bore { ends: [[0., a], [0., b]], half: 4., roof: Some([14.5; 2]), rooms: Arc::new([]), above: Arc::new([]), level: [10.; 2] };
+        let sides = |z: f64| [[3.86, z], [-3.86, z]];
+        let bore = |a: f64, b: f64| Bore { ends: [[0., a], [0., b]], sides: [sides(a), sides(b)], half: 4., roof: Some([14.5; 2]), rooms: Arc::new([]), above: Arc::new([]), level: [10.; 2] };
         let rooms = fronts(&[bore(0., 20.), bore(20., 40.)]);
         let open = |x: f64, y: f64, z: f64| rooms.iter().any(|room| room.holds([x, y, z]));
         assert_eq!(rooms.len(), 2, "이어지는 자리는 어귀가 아니다");
@@ -1678,6 +1799,52 @@ mod tests {
         }
         assert!([0.1, 19.9, 20.1, 39.9].iter().all(|z| !open(0., 13.5, *z)));
         assert!(soffits(&[bore(0., 20.)]).is_empty());
+    }
+    /// 흥선지하차도의 서쪽 어귀처럼 길이 꺾이는 어귀에서도, 앞의 자리가 비스듬한 어귀의 줄에 틈 없이 닿고 내려오는 길을 따라간다.
+    #[test]
+    fn the_front_of_a_bent_mouth_follows_the_way_down() {
+        let row = |x: f64, z: f64, u: f64, v: f64, kind| Road { x, z, u, v, width: 5., kind, ..Road::default() };
+        let (way, tube) = (row(5939., -19418., 5968., -19412., RoadKind::Mapped), row(5968., -19412., 5989.5, -19405.5, RoadKind::Under { mouths: [[5968., -19412.], [5989.5, -19405.5]] }));
+        let heading = |r: &Road| [(r.u - r.x) / r.length(), (r.v - r.z) / r.length()];
+        let (down, into) = (heading(&way), heading(&tube));
+        let square = |[x, z]: [f64; 2]| [[-z, x]; 2];
+        let seam = bend(into, into.map(|v| -v), down.map(|v| -v), true, None).0;
+        let trench = |covered: bool, across| Trench { covered, across, shoulder: [None; 2], next: [None; 2], mouth: [covered, false], open: vec![] };
+        let (own, before) = (trench(true, [seam, square(into)]), trench(false, [square(down), seam]));
+        let bore = |r: &Road, trench: &Trench| {
+            let run = Run { row: r, trench, ends: [10.; 2], length: r.length() };
+            let w = half(r) + THICK / 2.;
+            let sides = [0., run.length].map(|t| [run.place(t, -w), run.place(t, w)]);
+            Bore { ends: ends(r), sides, half: half(r) + THICK, roof: trench.covered.then_some([14.5; 2]), rooms: Arc::new([]), above: Arc::new([]), level: [10.; 2] }
+        };
+        let rooms = fronts(&[bore(&way, &before), bore(&tube, &own)]);
+        for q in [-3.4, -2., 0., 2., 3.4] {
+            for back in [0.02, 0.5, 3., 5.9] {
+                let across = seam[usize::from(q > 0.)];
+                let [x, z] = [0, 1].map(|k| [5968., -19412.][k] + across[k] * q - down[k] * back);
+                assert!(rooms.iter().any(|room| room.holds([x, 13.5, z])), "옆 {q}, 앞 {back}");
+            }
+        }
+    }
+    /// 양원역 남쪽의 어귀로 내려가는 길. 둥근 모퉁이의 끝에서 칸을 나누고, 비스듬한 끝에서는 턱의 줄이 길보다 짧은 만큼 자리를 옮긴다.
+    #[test]
+    fn the_ledge_stops_where_the_corner_is_rounded() {
+        let row = Road { x: 11317., z: -4460., u: 11321., v: -4457., width: 7., ..Road::default() };
+        let way = [0.8, 0.6];
+        let square = [[-0.6, 0.8]; 2];
+        // 앞 끝의 왼쪽 턱이 1 m 앞에서 시작한다.
+        let across = [[-0.6 - way[0] / 3.5, 0.8 - way[1] / 3.5]; 2];
+        let trench = Trench { covered: false, across: [across, square], shoulder: [None; 2], next: [None; 2], mouth: [false; 2], open: vec![] };
+        let run = Run { row: &row, trench: &trench, ends: [10.; 2], length: 5. };
+        let [a, b] = run.beside(-3.5, [1., 3.]);
+        assert!(js::abs(a) < 1e-9 && js::abs(b - 2.5) < 1e-9, "{a} {b}");
+        assert_eq!(parts(vec![[0., 5.]], &[vec![[a, b]], vec![]]), [[0., b], [b, 5.]]);
+        assert_eq!(parts(vec![[0., 5.]], &[vec![], vec![[-1., 4.98]]]), [[0., 5.]]);
+        // 어귀에서 29도 꺾이는 몫. 바깥 모서리에 0.9 m의 쐐기가 빈다.
+        let (own, into) = (way, [8. / 388f64.sqrt(), 18. / 388f64.sqrt()]);
+        let lean = half_turn(own, bend(own, own, into, false, None).0);
+        assert!((3.5 * lean - 0.9).abs() < 0.03, "{lean}");
+        assert!(half_turn(own, square) < 1e-9);
     }
     /// 폭 14 m인 길이 26.7도 꺾이며 7 m로 줄어드는 자리((3716, 36956)). 넓은 길의 꺾이는 안쪽 모서리가 비운 땅 안에 든다.
     #[test]

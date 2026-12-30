@@ -313,6 +313,11 @@ pub fn cut(c: &Course, [x, z, u, v]: [f64; 4]) -> Option<[f64; 4]> {
         Some(if t < s { [a, b, u, v] } else { [x, z, a, b] })
     })
 }
+/// 넘기는 자리의 너머로도 네 선로가 한 둑에 나란해, 사이의 바닥을 이어 내리는 끝. 오이도뿐이다. 다른 끝역은 넘기는 자리에서 두 본선의
+/// 사이가 좁거나 둑이 낮다.
+pub fn floor_end(c: &Course) -> Option<[f64; 2]> {
+    if WEB_LOOK || c.line.code != "K4" { None } else { end(c) }
+}
 /// 본선을 이어받는 구내 선로의 노반 높이(`SideTrack::y`). 넘어가는 자리에서는 본선과 같고, 거기서 본선의 한도인 30‰로
 /// 내려간다. 부르는 쪽이 땅보다 낮은 값을 버리므로 땅에 닿으면 끝난다. 나란하지만 이어지지 않은 옆 유치선은 땅에 둔다.
 pub fn bed(c: &Course, x: f64, z: f64) -> Option<f64> {
@@ -323,15 +328,15 @@ fn bed_past(c: &Course, [face, out]: [f64; 2], x: f64, z: f64) -> Option<f64> {
     const LEVEL: f64 = 8.;
     const GRADE: f64 = 0.03;
     /// 넘어가는 자리에서 살피는 거리와, 선로를 따라 뒤로, 옆으로 살피는 거리. 옆은 갈라지는 세 선로가 들고 19 m 옆의 유치선은
-    /// 들지 않는다.
+    /// 들지 않는다. 오이도에서는 10.4 m 안쪽의 두 선로도 본선과 한 둑에서 함께 내려간다.
     const REACH: f64 = 70.;
     const BACK: f64 = 20.;
-    const ASIDE: f64 = 9.;
+    let aside = if floor_end(c).is_some() { 11. } else { 9. };
     let f = c.frame(face);
     let [p, q] = handover_at(c, face).map(|[a, y, b]| {
         let (u, v) = (x - a, z - b);
         let (along, across) = ((u * f.dx + v * f.dz) * out, v * f.dx - u * f.dz);
-        (js::hypot(&[u, v]), along > -BACK && js::abs(across) < ASIDE, y)
+        (js::hypot(&[u, v]), along > -BACK && js::abs(across) < aside, y)
     });
     let (far, inside, rail) = if p.0 < q.0 { p } else { q };
     (inside && far < REACH).then(|| rail - RAIL_TOP - GRADE * js::max(0., far - LEVEL))

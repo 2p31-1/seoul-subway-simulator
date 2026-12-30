@@ -206,6 +206,37 @@ pub fn other_roads(c: &Course) -> impl Iterator<Item = (usize, [f64; 2])> + '_ {
         (i, length.map_or([a, z], |length| [length - z, length - a]))
     })
 }
+/// 옆 노선의 선로를 이 노선의 끝 너머에서 그만 그리는 자리에 걸친 지도의 조각을 거기서 자른 것. 자르지 않으면 조각의 가운데가 끝에
+/// 가까울 때 통째로 숨어, 오이도에서는 수인분당선의 한 선로가 11 m쯤 끊긴다(셈). `terminal_yards::cut`과 같은 일을 옆 선로에서 한다. 다른
+/// 노선은 살펴보지 않았다.
+pub fn cut_past_end(c: &Course, [x, z, u, v]: [f64; 4]) -> Option<[f64; 4]> {
+    /// 마디가 이만큼 앞이면 자르지 않아도 이어진다.
+    const NODE: f64 = 0.5;
+    /// 한 선로로 볼 옆 거리.
+    const ON: f64 = 0.5;
+    /// 선로의 끝과 거기서 바깥으로 나가는 방향.
+    struct Faces(Vec<[f64; 4]>);
+    if WEB_LOOK || c.line.code != "K4" {
+        return None;
+    }
+    let find = || {
+        let ends = other_roads(c).flat_map(|(i, [a, z])| [(i, a, -1.), (i, z, 1.)]);
+        let past = ends.filter(|(_, d, out)| if *out < 0. { *d < 0. } else { *d > c.length });
+        let face = |(i, d, out): (usize, f64, f64)| {
+            let (f, p) = (c.frame(d), c.place(d, axis(c, i, d) * c.layout_sign(d), 0.));
+            [p.x, p.z, f.dx * out, f.dz * out]
+        };
+        Faces(past.map(face).collect())
+    };
+    c.memo.peek(find).0.iter().find_map(|&[a, b, dx, dz]| {
+        let to = |p: f64, q: f64| [(p - a) * dx + (q - b) * dz, (q - b) * dx - (p - a) * dz];
+        let ([t, p], [s, q]) = (to(x, z), to(u, v));
+        if js::min(t, s) > -NODE || js::max(t, s) < NODE || js::abs(mix(p, q, t / (t - s))) > ON {
+            return None;
+        }
+        Some(if t < s { [a, b, u, v] } else { [x, z, a, b] })
+    })
+}
 /// 그 선로를 내준 노선.
 pub fn line_code(c: &Course, i: usize) -> Option<&str> {
     of(home(c))[i].1.as_ref().map(|line| &*line.code)

@@ -13,6 +13,7 @@ use crate::geom::{Vector3, v3};
 use crate::js;
 use crate::lines::mix;
 use crate::seoul::map::l1::open_roads;
+use crate::seoul::map::terminal_yards::floor_end;
 
 /// 이보다 좁으면 두 노반이 맞닿는다.
 const CLOSE: f64 = 4.6;
@@ -90,10 +91,64 @@ pub fn floors(c: &Course, [x, z, u, v]: [f64; 4], y: f64, h: f64, clear: &dyn Fn
     out.retain(|run| run.len() > 1);
     out
 }
+/// 지도의 측선 한 칸과 두 끝의 받침 높이.
+pub type Lane = ([f64; 4], [f64; 2]);
+/// 끝역 너머에서 본선이 배경 선로로 넘어간 뒤(`floor_end`), `own`에서 오른쪽의 가장 가까운 측선까지 이어지는 바닥. 역의 바닥은 넘기는
+/// 자리에서 끝나, 둑 위의 네 선로 사이가 거기서 땅으로 뚝 떨어졌다(오이도). 선로를 따라 내려가 땅에 닿으면 끝난다. 달리는 노선의 선로가 그
+/// 너머에 없으므로 `floors`는 여기에 깔지 못한다.
+pub fn past_floors(c: &Course, own: Lane, others: &[Lane], ground: &dyn Fn(f64, f64) -> f64) -> Vec<Vec<Edge>> {
+    /// 넘기는 자리에서 이만큼까지만 깐다. 그 앞에서 바닥이 땅에 닿는다(셈).
+    const LONG: f64 = 110.;
+    /// 바닥이 땅에서 이보다 낮게 떠 있으면 끝낸다.
+    const LOW: f64 = 0.5;
+    /// 두 선로의 높이가 이만큼까지 다르면 바닥이 옆으로 기운다. 지도의 마디가 엇갈려 비탈이 꺾이는 자리에서 0.6 m쯤 다르다(셈).
+    const LEAN: f64 = 1.;
+    let Some([d, out]) = floor_end(c) else { return vec![] };
+    let f = c.frame(d);
+    let (dx, dz) = (f.dx * out, f.dz * out);
+    let to = |x: f64, z: f64| [(x - f.x) * dx + (z - f.z) * dz, (z - f.z) * dx - (x - f.x) * dz];
+    let at = |t: f64, q: f64, y: f64| v3(f.x + dx * t - dz * q, y, f.z + dz * t + dx * q);
+    // 넘기는 자리에서 `t`만큼 나간 단면에서 이 칸의 옆 거리와 받침 높이.
+    let spot = |&([x, z, u, v], [y, h]): &Lane, t: f64| {
+        let ([a, p], [b, q]) = (to(x, z), to(u, v));
+        let k = (t - a) / (b - a);
+        (js::abs(b - a) > 0.05 && (-1e-6..=1. + 1e-6).contains(&k)).then(|| (mix(p, q, k), mix(y, h, k)))
+    };
+    let ([x, z, u, v], _) = own;
+    let (a, b) = (to(x, z)[0], to(u, v)[0]);
+    let (from, till) = (js::max(0., js::min(a, b)), js::min(LONG, js::max(a, b)));
+    if till - from < 0.05 {
+        return vec![];
+    }
+    let edge = |t: f64| {
+        let (q, y) = spot(&own, t)?;
+        let (p, h) = others.iter().filter_map(|o| spot(o, t)).filter(|(p, _)| *p > q + 0.5).min_by(|a, b| a.0.total_cmp(&b.0))?;
+        if !(CLOSE..FAR).contains(&(p - q)) || js::abs(h - y) > LEAN {
+            return None;
+        }
+        let edge = [at(t, q + SIDE, y + RAIL + TOP), at(t, p - SIDE, h + RAIL + TOP)];
+        edge.iter().any(|e| e.y - ground(e.x, e.z) > LOW).then_some(edge)
+    };
+    let count = js::max(1., js::ceil((till - from) / PIECE)) as usize;
+    let (mut out, mut run) = (vec![], vec![]);
+    for i in 0..=count {
+        match edge(mix(from, till, i as f64 / count as f64)) {
+            Some(edge) => run.push(edge),
+            None => out.push(std::mem::take(&mut run)),
+        }
+    }
+    out.push(run);
+    out.retain(|run| run.len() > 1);
+    out
+}
 /// `ground`는 땅의 높이다. 땅이 바닥보다 높은 곳에서는 땅에 가려진다.
 pub fn draw_floors(b: &Batch, row: [f64; 4], y: f64, h: f64, ground: &dyn Fn(f64, f64) -> f64, clear: &dyn Fn(f64, f64, f64) -> bool) {
     let shallow = |x: f64, z: f64, level: f64| level - ground(x, z) < DEEP && clear(x, z, level);
-    for run in floors(&b.course, row, y, h, &shallow) {
+    lay(b, floors(&b.course, row, y, h, &shallow), ground);
+}
+/// 바닥들을 자갈로 깔고 두 끝을 땅까지 막는다.
+pub fn lay(b: &Batch, runs: Vec<Vec<Edge>>, ground: &dyn Fn(f64, f64) -> f64) {
+    for run in runs {
         let (key, color) = shoulder_stone(&b.kit, 0xb9b2a4);
         // 무늬는 지도의 미터로 깔아 이웃한 칸과 이어진다. 값이 커지지 않게 40장마다 새로 센다.
         let corner = js::floor(run[0][0].x / (40. * TILE)) * 40.;

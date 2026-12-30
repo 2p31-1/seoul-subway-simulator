@@ -210,8 +210,6 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
     let mut nodes: Vec<Node> = vec![];
     let mut known: HashMap<Key, usize> = HashMap::new();
     let follow = ["K1", "Kc", "Kd", "Ke", "Kf", "Kh", "Ki"].iter().any(|k| c.line.code.starts_with(k))
-        // Line 4 shares the Ansan line's embankments south of Geumjeong.
-        || c.line.code == "K4" && z > 21000.
         // The leads of the depot at Jangam meet Line 7 on its own bank, 2 m above the field.
         || c.line.code == "K7" && c.line.shared
         // 신내기지의 인입선도 6호선의 둑에서 갈라진다. 사진 45537에서 승강장의 선로와 기지의 선로는 한 높이다.
@@ -221,6 +219,9 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
             let level = ground.ground(x, z);
             let mut y = level;
             let main = gyeongbu_rail(c, x, z);
+            // Line 4 shares the Ansan line's embankments south of Geumjeong. 처음 물은 점이 아니라 점마다 가른다. 시흥 기지는 이 선의
+            // 남북에 걸쳐 있어, 북쪽의 타일이 먼저 물으면 오이도의 측선까지 땅으로 내려앉았다.
+            let follow = follow || c.line.code == "K4" && z > 21000.;
             // 1호선의 본선이 없는 장면에서도 가능과 의정부 사이의 측선은 그 높이에 있다.
             if (follow || by_line_one(c, x, z)) && (main.is_none() || c.line.code != "K4") {
                 let Adjacent { height, distance } = beside_line_one(c, x, z, adjacent(x, z));
@@ -564,6 +565,41 @@ pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surfac
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 한 구내의 높이는 어느 끝을 먼저 물어도 같다. 오이도의 4호선 장면에서 가운데의 두 선로는 넘기는 자리에서 본선과 한 높이다. 전에는
+    /// 시흥 기지의 북쪽 끝(z 21000 위)을 먼저 물으면 5 m 밑의 땅에 놓였다.
+    #[test]
+    fn the_middle_roads_of_oido_keep_the_bank_whichever_end_is_asked_first() {
+        use crate::scene::clearance::Clearance;
+        use crate::seoul::map::terminal_yards::handover;
+        use crate::seoul::network::Database;
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let yards = crate::seoul::pack::yards();
+        let node = |x: f64, z: f64| {
+            let ends = yards.values().flat_map(|rows| rows.iter()).flat_map(|&[a, b, u, v]| [[a, b], [u, v]]);
+            let away = |p: &[f64; 2]| js::hypot(&[p[0] - x, p[1] - z]);
+            ends.min_by(|p, q| away(p).total_cmp(&away(q))).unwrap()
+        };
+        let north = node(-20480.9, 19816.5);
+        for c in db.trunk("K4") {
+            let [[x, rail, z], [u, _, v]] = handover(&c).unwrap();
+            // 두 본선 사이의 5분의 2와 5분의 3은 가운데의 두 선로다.
+            for share in [0.4, 0.6] {
+                let own = node(mix(x, u, share), mix(z, v, share));
+                for first in [north, own] {
+                    let envelope = Clearance::new(&c);
+                    let levels = SidetrackLevels::default();
+                    let ask = |[x, z]: [f64; 2]| levels.at(&yards, &|_: f64, _: f64| 9., &|x, z| envelope.adjacent(x, z), &c, x, z);
+                    ask(first);
+                    let level = ask(own) + RAIL_TOP;
+                    assert!(js::abs(level - rail) < 0.3, "{} {own:?} 먼저 {first:?}: 본선 {rail:.2}, 측선 {level:.2}", c.dir);
+                }
+            }
+        }
+    }
 
     /// 점의 간격이 다른 두 갈래. 처음에는 크로싱에서 15 cm쯤 어긋나고, 풀면 2 cm 안에서 만난다. 8 %와 낮추는
     /// 한도도 지킨다.

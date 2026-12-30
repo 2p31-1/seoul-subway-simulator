@@ -215,7 +215,12 @@ impl RoadTile {
             rails || streets.contains(x, z, 0.1) || land.on_track(x, z, 1., 1., 0.) || land.water(x, z) || at_entrance(x, z, 0.05) || road_bank::stood(x, z)
         };
         for id in roads.corrected(cell) {
-            walls.add(grade, id, &|x, z| land.ground(x, z), &taken, &mut tile.banks);
+            // 지하차도로 내려가는 길의 둥근 모퉁이.
+            let [right, left] = match tile.meets.find(id).filter(|i| grade.trenches.contains_key(&id) && tile.meets.ways[*i as usize].main) {
+                Some(way) => tile.rounded(way),
+                None => Default::default(),
+            };
+            walls.add(grade, id, &|x, z| land.ground(x, z), &taken, &mut tile.banks, &[left, right]);
             tile.segment(id, stops.get(&id).map_or(&[], Vec::as_slice));
         }
         std::mem::take(&mut tile.banks).place(&tile.street);
@@ -225,8 +230,8 @@ impl RoadTile {
         if !verges.draws.is_empty() || !crusts.draws.is_empty() {
             let [x, z] = [cell.0, cell.1].map(|i| (f64::from(i) + 0.5) * 250.);
             let bores = land.bores_about(x, z, 600.);
-            let (soffits, fronts) = (underpass::soffits(&bores), underpass::fronts(&bores));
-            bore_room::clear(&mut crusts, &soffits.iter().collect::<Vec<_>>());
+            let (soffits, fronts, lips) = (underpass::soffits(&bores), underpass::fronts(&bores), underpass::lips(grade, &bores));
+            bore_room::clear(&mut crusts, &soffits.iter().chain(&lips).collect::<Vec<_>>());
             bore_room::clear(&mut verges, &soffits.iter().chain(&fronts).collect::<Vec<_>>());
             tile.pavement.append(verges);
             tile.pavement.append(crusts);
@@ -443,6 +448,11 @@ impl Builder<'_> {
         // 이웃과 겹치는 끝을 비탈 그대로 뻗으면 고갯마루나 건널목에서 이웃의 도로면 위로 턱이 솟는다.
         // 그런 끝은 이웃의 높이로 눕힌다.
         let mut laps = [-overlap, length + overlap];
+        // 굴의 어귀에서 꺾이는 길은 바깥 모서리가 쐐기로 빈다. 지도에 그 꺾임이 없어 `overlap`에도 들어 있지 않다.
+        for (i, turn) in underpass::turns(grade, id).into_iter().enumerate() {
+            let lap = js::max(overlap, 0.21 + js::min(width * 0.22, width * 0.5 * turn));
+            laps[i] = if i == 0 { -lap } else { length + lap };
+        }
         for (i, node) in [0., length].into_iter().enumerate() {
             let (near, tip) = (at(node, 0., 0.), at(laps[i], 0., 0.));
             let under = way.filter(|_| !raised && !boxed).and_then(|w| meets.beside(w, [tip.x, tip.z], near.y));
