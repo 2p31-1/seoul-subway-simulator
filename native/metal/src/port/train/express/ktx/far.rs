@@ -1,7 +1,7 @@
-//! 원경의 동력차도 같은 단면과 등·창 마스크를 쓴다. 객차는 기존 관절 편성 그대로 재사용한다.
+//! 원경의 동력차와 객차도 중경과 같은 단면, 같은 셰이더로 칠한다. 모형이 바뀔 때 띠와 창의 색이 달라지지 않는다.
 use super::*;
 use crate::geom::{Euler, Matrix4, v3};
-use crate::material::{Material, Program, Surfaces, mat};
+use crate::material::Surfaces;
 use crate::model::{CoachGeometry, Draw, Model, Shape};
 use crate::train::index::posed;
 use crate::train::intercity::{CarModel, IntercityKind, emblem, intercity_cars, minus};
@@ -100,18 +100,50 @@ fn power_body(raised: bool) -> CoachGeometry {
     m.take().body
 }
 
-pub(in crate::train::express) fn make(kit: &Surfaces) -> Model {
-    // make_far를 직접 부를 때에도 객차용 재질이 있어야 한다.
-    let trailers = [("intercity", "intercity"), ("intercity rear", "intercity-rear")].map(|(name, program)| {
-        if !kit.has(mat(name)) {
-            let paint = Material {
-                vertex_colors: true,
-                ..Material::standard()
-            };
-            kit.set(name, paint.with_program(Program(program), vec![]));
+/// 객차. 창과 띠는 셰이더가 그린다. 문은 여닫지 않으므로 문짝을 겉에 붙인다.
+fn coach_body(kind: Kind, centre: bool) -> CoachGeometry {
+    let m = CoachMesh::new(false, false, false);
+    let (stop, door) = (kind.stop(), kind.door());
+    let start = if kind == Kind::End { -10.7 } else { -stop };
+    let leaf = match kind {
+        Kind::Middle => 14.,
+        Kind::First => 15.,
+        Kind::End => 16.,
+    };
+    let pane = finish(0.08, 0., 0.55, 30.);
+    for s in SIDES {
+        flank(&m, finish(0.3, 0.05, 0., 11. + kind.code()), s, [0.30, 3.485], &[start, stop], 0.);
+        flank(&m, finish(0.3, 0.05, 0., leaf), s, [0.80, 3.15], &[door - 0.45, door + 0.45], 0.002);
+        flank(&m, pane, s, [1.7, 2.6], &[door - 0.09, door + 0.37], -0.014);
+        flank(&m, pane, s, [1.7, 2.6], &[kind.bays()[0] - 0.08, stop], -0.014);
+    }
+    for (z, d) in [(start, -1.), (stop, 1.)] {
+        let side: Vec<UV> = [[1.10, width(1.10)]].iter().chain(&SECTION[5..]).map(|p| [js::max(0., p[1] - 0.02), p[0]]).collect();
+        let ring: Vec<UV> = side.iter().copied().chain(side.iter().rev().skip(1).map(|p| [-p[0], p[1]])).collect();
+        m.fill(COATED, rgb(0x3f4042), &flat_at(z), &ring);
+        if kind == Kind::End && d < 0. {
+            let gap = 10.85 + z + 11.35 - REAR;
+            for s in SIDES {
+                let curve = half_ring(REAR - TIP, s, 0.085);
+                let boot = |u: f64| -> Vec<V> { curve.iter().step_by(2).map(|&[x, y, _]| [x, y, z - u]).collect() };
+                m.loft(RUBBERY, rgb(0x282829), &boot(-0.01), &boot(gap), false);
+            }
+            continue;
         }
-        mat(name)
-    });
+        m.box_(RUBBERY, rgb(0x141414), [0., 0.96, z - d * 0.185], [2.72, 0.50, 0.37]);
+        // 멀리서는 주름을 세우지 않고 두 색의 가운데로 칠한다.
+        let hoop = |z: f64| -> Vec<V> { ring.iter().map(|p| [p[0] * 0.95, mix(1.12, p[1], 0.975), z]).collect() };
+        m.loft(RUBBERY, rgb(0x2a2928), &hoop(z), &hoop(z + d * 0.28), true);
+    }
+    m.box_(IRON, rgb(0x2b2c2d), [0., 0.66, if kind == Kind::End { 1.1 } else { 0. }], [2.36, 0.66, 13.6]);
+    if kind == Kind::End {
+        fairing(&m);
+    }
+    bogies(kind, centre, |z, _| plain_bogie(&m, z));
+    m.take().body
+}
+
+pub(in crate::train::express) fn make(_kit: &Surfaces) -> Model {
     let mut shared: Vec<(CarModel, Arc<CoachGeometry>)> = Vec::new();
     let mut model = Model::default();
     let cars = intercity_cars(IntercityKind::Ktx);
@@ -120,20 +152,24 @@ pub(in crate::train::express) fn make(kit: &Surfaces) -> Model {
     }
     for (i, car) in cars.iter().enumerate() {
         let rear = car.reverse as usize;
-        let (mesh, material) = if let CarModel::Power { .. } = car.model {
-            (Arc::new(power_body(car.reverse)), super::super::BODY[rear])
+        let mesh = if let CarModel::Power { .. } = car.model {
+            Arc::new(power_body(car.reverse))
         } else {
-            let shape = match shared.iter().find(|(key, _)| *key == car.model) {
+            let (kind, centre) = match car.model {
+                CarModel::Trailer { end: true, .. } => (Kind::End, false),
+                CarModel::Trailer { premium: true, .. } => (Kind::First, false),
+                model => (Kind::Middle, matches!(model, CarModel::Centre { .. })),
+            };
+            match shared.iter().find(|(key, _)| *key == car.model) {
                 Some((_, shape)) => shape.clone(),
                 None => {
-                    let shape = Arc::new(car.model.build());
+                    let shape = Arc::new(coach_body(kind, centre));
                     shared.push((car.model, shape.clone()));
                     shape
                 }
-            };
-            (shape, trailers[rear])
+            }
         };
-        let mut draw = Draw::new(Shape::Coach(mesh), material);
+        let mut draw = Draw::new(Shape::Coach(mesh), super::super::BODY[rear]);
         draw.node = if car.reverse {
             model.node(i + 1, posed(v3(0., 0., 0.), Euler::new(0., js::PI, 0.)))
         } else {
@@ -184,10 +220,25 @@ mod tests {
                 assert!(g.indices.iter().all(|&j| (j as usize) < g.vertices.len()));
                 assert!(g.vertices.iter().all(|v| v.position.iter().all(|x| x.is_finite())));
             }
+            // 스무 량 모두 중경과 같은 재질이고, 객차의 겉과 창도 같은 번호로 칠한다.
+            assert_eq!(draw.material, super::super::super::BODY[usize::from(i > 9)]);
             if i != 0 && i != 19 {
+                let kind = match i {
+                    1 | 18 => Kind::End,
+                    2..=4 => Kind::First,
+                    _ => Kind::Middle,
+                };
+                let mid = coach_mid(kind, i == 9);
+                let outside = 11 + kind.code() as u8;
+                let sizes = [g, &mid.body].map(|g| {
+                    let of = |part: u8| g.vertices.iter().filter(move |v| v.finish[3] == part);
+                    assert!(of(30).count() > 0 && of(30).all(|v| v.finish[2] == 18));
+                    of(outside).map(|v| (v.finish[0], v.finish[1], v.color, v.position.map(f32::to_bits))).collect::<HashSet<_>>()
+                });
+                assert_eq!(sizes[0], sizes[1], "{i}");
+                assert_eq!(g.vertices.iter().any(|v| v.finish[3] == 16), kind == Kind::End);
                 continue;
             }
-            assert_eq!(draw.material, super::super::super::BODY[usize::from(i == 19)]);
             let max_y = g.vertices.iter().map(|v| v.position[1] as f64).fold(0., f64::max);
             let expected = if i == 19 { 4.60 } else { 4.51365 };
             assert!((max_y - expected).abs() < 0.0002, "{i} {max_y}");

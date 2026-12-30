@@ -9,7 +9,7 @@ use super::way::{gap_at, is_tube, far_siding_at, siding_at};
 use crate::course::{Course, Frame, Platform};
 use crate::drive::signals::{self, Signals};
 use crate::js;
-use crate::lines::{clamp, segment};
+use crate::lines::{clamp, mix, segment};
 use crate::seoul::calendar::service_clock;
 use crate::seoul::headways;
 use crate::lines::{Journey, Network};
@@ -79,6 +79,14 @@ pub struct Beam {
     pub position: [f64; 3],
     pub target: [f64; 3],
     pub intensity: f64,
+}
+
+/// The beam is dim in the open and bright in a tunnel. It changes over the 40 m about a portal,
+/// not in one step as the head of the train goes through.
+fn beam_at(c: &Course, head: f64) -> f64 {
+    const REACH: i32 = 10;
+    let inside = (-REACH..=REACH).filter(|i| c.tunnel(head + f64::from(*i) * crate::course::STEP)).count();
+    mix(5., 96., inside as f64 / f64::from(2 * REACH + 1))
 }
 
 /// How far behind and ahead of the train the other one is drawn.
@@ -493,7 +501,7 @@ impl Traffic {
             self.light = Some(Beam {
                 position: [x, y + 2.34, z],
                 target: [u, v + 0.7, w],
-                intensity: if c.tunnel(head) { 96. } else { 5. },
+                intensity: beam_at(c, head),
             });
         }
     }
@@ -692,6 +700,26 @@ mod tests {
     use super::*;
     use crate::seoul::network::{Database, departure};
     use crate::seoul::service::departures;
+
+    /// 맞은편 열차가 굴을 드나들 때 전조등은 1 m에 5보다 많이 바뀌지 않고, 굴 어귀에서 떨어지면 전과 같은 값이다.
+    #[test]
+    fn the_beam_changes_little_by_little_at_a_portal() {
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
+        let (mut low, mut high) = (0, 0);
+        for key in ["K4", "K1", "K3"] {
+            let (plan, tracks) = departure(&db, key, 0, 1., None, None);
+            let c = Course::new(&plan.line, 1., &tracks);
+            let mut last = beam_at(&c, 0.);
+            for d in 1..c.length as i32 {
+                let now = beam_at(&c, f64::from(d));
+                assert!((now - last).abs() < 5., "{key} {d} m: {last} {now}");
+                assert!((5. ..=96.).contains(&now));
+                (low, high) = (low + i32::from(now == 5.), high + i32::from(now == 96.));
+                last = now;
+            }
+        }
+        assert!(low > 1000 && high > 1000, "{low} {high}");
+    }
 
     /// 1호선에서 두 방향의 승강장이 서로 비치지 않는 역에서도, 맞은편에 선 열차는 그 열차를 직접 탈 때와 같은 쪽 문을 연다.
     /// 다른 선로에서 떠나는 시발 열차에서 보아도 같다.

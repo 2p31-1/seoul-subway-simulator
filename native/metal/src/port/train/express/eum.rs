@@ -3320,11 +3320,16 @@ mod tests {
                 }
                 assert!(has(spec.door() + s * DOOR_WINDOW[1], DOOR_WINDOW[0] + DOOR_WINDOW[2] - DOOR_WINDOW[3]));
             }
-            let windows: Vec<_> = g.vertices.iter().filter(|v| (52..60).contains(&v.finish[2])).collect();
+            // 승강문의 창도 같은 마감이다. 객실 창만 센다.
+            let windows: Vec<_> = g
+                .vertices
+                .iter()
+                .filter(|v| (52..60).contains(&v.finish[2]) && (f64::from(v.position[2]) - spec.door()).abs() > DOOR[1])
+                .collect();
             let panes: Vec<_> = spec.windows().into_iter().chain(spec.spare()).collect();
-            assert_eq!(windows.len(), 8 * panes.len());
+            assert_eq!(windows.len(), 2 * 6 * 4 * panes.len());
             for z in panes {
-                assert!(windows.iter().any(|v| (f64::from(v.position[2]) - z + SALOON_PANE[1] - 0.05).abs() < 1e-5));
+                assert!(windows.iter().any(|v| (f64::from(v.position[2]) - z + SALOON_PANE[1]).abs() < 1e-5));
             }
             let emitters: Vec<_> = g.vertices.iter().filter(|v| v.finish[2] == 240).collect();
             assert_eq!(!emitters.is_empty(), spec.cab);
@@ -3343,6 +3348,29 @@ mod tests {
         let bytes = unique.values().sum::<usize>();
         println!("{kind:?} 원경 {triangles}개, {bytes}바이트");
         assert!(triangles < 18_000 && bytes < 1_500_000);
+    }
+
+    /// 간단한 모형의 차체, 띠, 앞머리, 창은 중간 모형과 같은 색과 마감이다.
+    #[test]
+    fn the_simple_model_wears_the_same_paint() {
+        for (set, _, kind) in sets() {
+            let (model, _) = make_intercity(&Surfaces::default(), kind);
+            let stock: &Stock = if kind == IntercityKind::Eum { &EUM } else { &cheongryong::LONG };
+            for (i, car) in set.cars.iter().enumerate() {
+                let paints = |g: &CoachGeometry, color: f64| -> std::collections::HashSet<[u8; 2]> {
+                    let m = CoachMesh::new(false, false, false);
+                    m.box_(PAINTED, color, [0.; 3], [1.; 3]);
+                    let want = m.take().body.vertices[0].color;
+                    g.vertices.iter().filter(|v| v.color == want && v.finish[2] < 5).map(|v| [v.finish[0], v.finish[1]]).collect()
+                };
+                let Shape::Coach(simple) = &model.draws[i].shape else { panic!() };
+                let Shape::Coach(middle) = &set.model.draws[car.middle[0]].shape else { panic!() };
+                for color in [stock.blue, stock.skirt, GOLD, ROOFING] {
+                    let (a, b) = (paints(simple, color), paints(middle, color));
+                    assert!(!a.is_empty() && a.is_subset(&b), "{kind:?} {i} {color}: {a:?} {b:?}");
+                }
+            }
+        }
     }
 
     #[test]

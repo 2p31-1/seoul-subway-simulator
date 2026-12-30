@@ -173,12 +173,9 @@ self.box_(RAIL, TYRE, point(0., wire - 0.019, s * 0.165 - 0.23), [1.588, 0.038, 
 
 const GLAZING: Finish = Finish::new([0.18, 0.24, 0.025, 0.]);
 const INTERIOR_LIGHT: Finish = Finish::new([0.4, 0.03, 1.5, 0.]);
-/// 먼 객실의 창. 낮에는 `INTERIOR_LIGHT`와 똑같이 보이고, 밤과 굴에서는 셰이더(shaders/look.rs의 `ROOM`)가
-/// 0.02 단위의 `level`로 밝힌다. 가까운 두 단계의 창과 평균이 비슷하게 골라, 단계가 바뀔 때 등이 켜지는 것처럼
-/// 보이지 않게 한다. 0.02에서 0.16까지다.
-pub(super) const fn saloon(level: f64) -> Finish {
-Finish::new([0.4, 0.03, (51. + level / 0.02) / 32., 0.])
-}
+/// 간단한 모형의 객실 창. 색과 밝기는 셰이더(shaders/look.rs의 `ROOM`)가 자세한 모형의 창과 같은 값으로 정한다.
+/// 셋째 값은 그 창을 가려내는 표시이고, 거칠기와 금속은 자세한 모형의 `MID_PANE`과 같다.
+pub(super) const SALOON: Finish = Finish::new([0.08, 0., 55. / 32., 0.]);
 
 // KORAIL consist totals, 388 m and 201 m. The 18.7 m articulated pitch and
 // 22.7 m power car leave 21.7 m for each end trailer (model allocation).
@@ -538,8 +535,8 @@ let pitch = (stop - 0.93 - a) / n;
 for j in js::range(0., n) {
 let z = a + (j + 0.5) * pitch;
 let tint = if j % 3. == 1. { rgb(0x626a68) } else { rgb(0x465965) };
-m.round(saloon(if j % 3. == 1. { 0.08 } else { 0.10 }), tint, &at(0.014), z, 2.251, pitch - 0.16, 0.674, 0.06, 2.);
-m.sheet(saloon(0.16), rgb(0x989d90), &at(0.019), z - pitch * 0.43, 2.473, z + pitch * 0.43, 2.503, None);
+m.round(SALOON, tint, &at(0.014), z, 2.251, pitch - 0.16, 0.674, 0.06, 2.);
+m.sheet(SALOON, rgb(0x989d90), &at(0.019), z - pitch * 0.43, 2.473, z + pitch * 0.43, 2.503, None);
 for q in SIDES {
 let x = z + q * pitch * 0.238;
 m.sheet(WINDOW, rgb(0x384a54), &at(0.023), x - 0.111, 1.918, x + 0.111, if j % 4. == 0. { 2.237 } else { 2.121 }, None);
@@ -559,15 +556,13 @@ m.box_(RUBBER, CHASSIS, [s * (w - 0.081), 2.205, stop + 0.085], [0.093, 2.058, 0
 mod tests {
     use super::*;
 
-    /// 먼 객실의 창만 밤에 밝아지는 마감이고, 낮의 셰이더가 읽는 밝기의 칸(40 초과 60 이하)은 전과 같다.
+    /// 간단한 모형의 창은 셰이더의 `ROOM`이 가려내는 표시(51.5 초과 59.5 미만)를 지니고, 유리의 마감은 자세한 모형과 같다.
     #[test]
     fn far_windows_carry_their_level_at_night() {
-        let glow = |level: f64| crate::train::geometry::finish_bytes(saloon(level))[2];
-        assert_eq!([0.02, 0.08, 0.10, 0.12, 0.14, 0.16].map(glow), [52, 55, 56, 57, 58, 59]);
         let own = |f: Finish| crate::train::geometry::finish_bytes(f);
-        assert_eq!(own(saloon(0.1))[..2], own(INTERIOR_LIGHT)[..2]);
+        assert_eq!(own(SALOON), [20, 0, 55, 0]);
         assert_eq!(own(INTERIOR_LIGHT)[2], 48);
-        for (kind, lit) in [(IntercityKind::Ktx, 18), (IntercityKind::Eum, 6), (IntercityKind::Cheongryong, 8), (IntercityKind::Itx, 6)] {
+        for (kind, lit) in [(IntercityKind::Eum, 6), (IntercityKind::Cheongryong, 8), (IntercityKind::Itx, 6)] {
             let (model, _) = make_intercity(&Surfaces::default(), kind);
             let mut cars = 0;
             for draw in &model.draws {

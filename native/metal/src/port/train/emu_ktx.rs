@@ -5,7 +5,7 @@
 use crate::js;
 use crate::operators::{Operator, Slot, paint};
 use crate::train::geometry::*;
-use crate::train::intercity::{CarModel, IntercityCar, saloon};
+use crate::train::intercity::{CarModel, IntercityCar, SALOON};
 use crate::train::util::rgb;
 use dimensions::*;
 
@@ -182,7 +182,11 @@ pub(super) mod dimensions {
     pub const CHIN: Knots = &[[0., 0.62], [0.012, 0.54], [0.04, 0.49], [0.1, 0.455], [0.2, 0.42], [0.38, 0.39], [0.8, 0.35], [2., 0.33]];
 }
 
-const GLAZING: f64 = rgb(0x25343e);
+/// 자세한 모형(express/eum.rs)의 SMOKE, PAINTED, GLOSS와 같은 값. 모형이 바뀔 때 차체의 색이 달라지지 않는다.
+const GLAZING: f64 = rgb(0x1a2329);
+const PAINTED: Finish = Finish::new([0.22, 0.36, 0., 0.]);
+const GLOSS: Finish = Finish::new([0.10, 0.04, 0., 0.]);
+const GILT: Finish = Finish::new([0.23, 0.45, 0., 0.]);
 const SEAL: f64 = rgb(0x252a31);
 const FRAME: f64 = rgb(0x5b6166);
 const TYRE: f64 = rgb(0x484849);
@@ -251,7 +255,7 @@ fn shell(m: &CoachMesh, nose: &Nose, cab: bool, dragon: bool) {
         [[0., floor, z], at(floor), at(base), at(stripe), at(dark), at(edge), at(shoulder),
          roof(0.86), roof(0.62), [0., top, z]]
     };
-    let colors = [FRAME, nose.skirt, nose.blue, GOLD, NIGHT, if dragon { NIGHT } else { GOLD },
+    let colors = [nose.skirt, nose.skirt, nose.blue, GOLD, NIGHT, if dragon { NIGHT } else { GOLD },
                   nose.blue, nose.blue, ROOFING];
     for side in SIDES {
         let mut p = outline(sections[0], side);
@@ -263,17 +267,18 @@ fn shell(m: &CoachMesh, nose: &Nose, cab: bool, dragon: bool) {
                 }
                 let d = span[0] + CAB_HALF;
                 let color = if cab && ((j >= 3 && d < 2.2 - 1e-6) || (j == 8 && d < 6.6)) { nose.blue } else { color };
+                let finish = if color == NIGHT { GLOSS } else if dragon && color == GOLD { GILT } else { PAINTED };
                 let [a, b, c, d] = if side > 0. {
                     [p[j], p[j + 1], q[j + 1], q[j]]
                 } else {
                     [q[j], q[j + 1], p[j + 1], p[j]]
                 };
                 if a == b {
-                    m.tri(PAINT, color, a, c, d);
+                    m.tri(finish, color, a, c, d);
                 } else if c == d {
-                    m.tri(PAINT, color, a, b, c);
+                    m.tri(finish, color, a, b, c);
                 } else {
-                    m.quad(PAINT, color, a, b, c, d, None, None, None);
+                    m.quad(finish, color, a, b, c, d, None, None, None);
                 }
             }
             p = q;
@@ -286,7 +291,7 @@ fn shell(m: &CoachMesh, nose: &Nose, cab: bool, dragon: bool) {
             }
             for edge in end.windows(2) {
                 if edge[0] != edge[1] {
-                    m.tri(PAINT, if start && cab { nose.blue } else { SEAL }, edge[0], edge[1], center);
+                    m.tri(PAINTED, if start && cab { nose.blue } else { SEAL }, edge[0], edge[1], center);
                 }
             }
         }
@@ -302,9 +307,9 @@ fn front(m: &CoachMesh, nose: &Nose, turned: bool) {
             crown(nose, d, t * mix(left, right, u), lift)
         }
     };
-    m.patch(RUBBER, NIGHT, &panel(nose.hood, 6.6, 1.065, 1.01, 0.028, 0.35), 12., 6.);
+    m.patch(GLOSS, NIGHT, &panel(nose.hood, 6.6, 1.065, 1.01, 0.028, 0.35), 12., 6.);
     m.patch(RUBBER, SEAL, &panel(a - 0.05, b + 0.05, 0.91, 0.965, 0.045, 0.22), 5., 4.);
-    m.patch(WINDOW, GLAZING, &panel(a, b, 0.87, 0.94, 0.061, 0.22), 5., 4.);
+    m.patch(GLOSS, GLAZING, &panel(a, b, 0.87, 0.94, 0.061, 0.22), 5., 4.);
     if !turned {
         m.patch(LED, rgb(0xf4f8ff), &panel(nose.brow - 0.095, nose.brow + 0.095, 0.12, 0.155, 0.056, 0.), 1., 2.);
     }
@@ -315,7 +320,7 @@ fn front(m: &CoachMesh, nose: &Nose, turned: bool) {
             let d = nose.hood + 0.19 + 0.78 * u * 0.76 + 0.9 * (x - 0.87);
             crown(nose, d, side * x, lift)
         };
-        m.patch(WINDOW, GLAZING, &|u, v| lens(u, v, 0.049), 3., 1.);
+        m.patch(GLOSS, GLAZING, &|u, v| lens(u, v, 0.049), 3., 1.);
         // 뒤에서는 이마등과 흰 등 네 개를 끄고 등집의 앞쪽만 붉게 비춘다.
         if turned {
             m.patch(LED, rgb(0xff2418), &|u, v| lens(0.08 + 0.40 * u, 0.10 + 0.80 * v, 0.061), 2., 1.);
@@ -344,7 +349,7 @@ fn front(m: &CoachMesh, nose: &Nose, turned: bool) {
             let y = mix(flow(table, d), flow(nose.quarter[1], d), v);
             flank(-side * d, y)
         };
-        m.patch(WINDOW, GLAZING, &quarter, 6., 1.);
+        m.patch(GLOSS, GLAZING, &quarter, 6., 1.);
     }
     // 앞 덮개 중앙 이음과 견인구.
     m.patch(RUBBER, SEAL, &|u, v| crown(nose, 0.51 * u, (v - 0.5) * 0.018, 0.008), 6., 1.);
@@ -372,7 +377,7 @@ fn doors_and_windows(m: &CoachMesh, nose: &Nose, dragon: bool, cab: bool, turned
     let first = first_window(cab, superior, count);
     let [y, w, h, r] = SALOON_PANE;
     for side in SIDES {
-        // 창과 문은 같은 벽에 각기 한 장씩 붙인다. 금색 띠를 가리지 않게 유리 안에 조명을 둔다.
+        // 창과 문은 같은 벽에 각기 한 장씩 붙인다. 유리 전체가 객실의 빛을 비춘다.
         let shoulder = flow(nose.crease, 20.);
         let w_top = side_width(20., shoulder);
         let edge = crown(nose, 20., w_top * 0.86, 0.)[1];
@@ -424,14 +429,12 @@ fn doors_and_windows(m: &CoachMesh, nose: &Nose, dragon: bool, cab: bool, turned
         let [cy, cw, ch, cr] = DOOR_WINDOW;
         let mut oval = rounded(z, cy, 2. * cw, 2. * ch, cr, 2.);
         oval.dedup_by(|a, b| (a[0] - b[0]).abs() + (a[1] - b[1]).abs() < 1e-8);
-        m.fill(WINDOW, GLAZING, &pane, &oval);
+        m.fill(SALOON, GLAZING, &pane, &oval);
         let button = z + u(if cab { 0.735 } else { -0.735 });
         m.sheet(RUBBER, SEAL, &face, button - 0.05, 1.77, button + 0.05, 2.11, None);
         for i in 0..count {
             let z = u(first + window_pitch(superior) * i as f64);
-            m.round(WINDOW, GLAZING, &face, z, y, 2. * w, 2. * h, r, 1.);
-            let (level, glow) = if i % 4 == 1 { (0.10, rgb(0x5a6870)) } else { (0.12, rgb(0x88999f)) };
-            m.sheet(saloon(level), glow, &pane, z - w + 0.05, y - h + 0.06, z + w - 0.05, y + h - 0.06, None);
+            m.round(SALOON, GLAZING, &face, z, y, 2. * w, 2. * h, r, 1.);
         }
     }
 }

@@ -90,9 +90,9 @@
     grime=.10+.72*smoothstep(1.9,.40,y)*(.45+.55*fine)+.34*smoothstep(3.4,4.1,y)*(.5+.5*fine);
     grime+=.25*smoothstep(1.9,.2,d)*step(.975,speck(floor(place.xy*vec2(140.))))*step(1.,y)*(1.-smoothstep(.2,.9,fwidth(y)*140.));
     rough=mix(mix(.24,.55,grime),.95,vented);metal=.05;
-  }else if(part>10.5&&part<15.5){
-    // 객차의 겉과 여닫는 문짝. 11 중간차, 12 끝 객차, 13 특실, 14 문짝, 15 특실 문짝
-    float style=part>11.5&&part<12.5?1.:part>12.5&&part<13.5?2.:0.;
+  }else if(part>10.5&&part<16.5){
+    // 객차의 겉과 여닫는 문짝. 11 중간차, 12 끝 객차, 13 특실, 14 문짝, 15 특실 문짝, 16 먼 끝 객차의 문짝
+    float style=part>11.5&&part<12.5||part>15.5?1.:part>12.5&&part<13.5?2.:0.;
     float leafed=step(13.5,part);
     float y=place.y,z=place.z,stop=style==1.?10.57:9.07,middle=doorMiddle(style);
     float opening=plate(place.zy,vec2(middle-.45,.79),vec2(middle+.45,3.16),.045);
@@ -105,7 +105,7 @@
       if((style!=1.||z>0.)&&plate(vec2(stop-abs(z),y),vec2(-1.,-1.),vec2(.34,1.18),.13)<0.)discard;
     }else if(doorGlass(place,style)<0.)discard;
     // 문 둘레는 청록이고 특실만 붉다.
-    vec3 accent=style==2.||part>14.5?SCARLET:TEAL;
+    vec3 accent=style==2.||part>14.5&&part<15.5?SCARLET:TEAL;
     paint=IVORY;
     paint=mix(paint,BLUE,inside(max(abs(y-2.14)-.38,(style==1.?middle-.85:-20.)-z)));
     // 문 둘레의 청록 면. 뒤쪽 가장자리는 비스듬하다.
