@@ -254,9 +254,9 @@ struct Builder<'a> {
     /// 이 칸에 닿는 중앙 정류장.
     halts: Vec<Halt>,
 }
-/// 고가 밑과 모퉁이에서도 보도 옆에 비탈을 놓는 곳: 2호선 건대입구 동쪽 네거리의 가운데(x, z)와 반지름.
+/// 고가 밑에서도 보도 옆에 비탈을 놓는 곳: 2호선 건대입구 동쪽 네거리의 가운데(x, z)와 반지름.
 ///
-/// 고가 밑의 길과 둥근 모퉁이에는 비탈을 놓지 않아, 2번 출구 앞에서 보도의 옆면이 드러난 단으로 보였다. 사진에서는 보도와
+/// 고가 밑의 길에는 비탈을 놓지 않아, 2번 출구 앞에서 보도의 옆면이 드러난 단으로 보였다. 사진에서는 보도와
 /// 계단 앞이 한 바닥이다. 다른 고가 역은 보지 않아 이 네거리에만 놓는다. 반지름은 추정이다.
 const KONKUK_CROSSROADS: ([f64; 2], f64) = ([8189.5, 2894.6], 45.);
 fn banked(c: &Course, x: f64, z: f64) -> bool {
@@ -291,9 +291,14 @@ impl Builder<'_> {
             for c in self.own_corners(way).iter() {
                 let wells: Vec<_> = entrances_near(c.at[0], c.at[1]).filter_map(|e| Some(stair_pit::outline(e, self.land.dug_to(e)?))).collect();
                 road_corner::place(&self.pavement, &self.street, c, &wells);
-                if banked(&self.grade.course, c.at[0], c.at[1]) {
-                    let (land, streets) = (self.land, self.streets);
-                    let taken = |x: f64, z: f64| streets.contains(x, z, 0.1) || land.on_track(x, z, 1., 1., 0.) || land.water(x, z) || at_entrance(x, z, 0.05) || road_bank::stood(x, z);
+                // 곧은 보도처럼 고가 밑에는 비탈을 놓지 않는다. 비탈이 없으면 둥근 보도의 옆면이 어두운 띠로 드러난다.
+                if self.grade.drawn(id).roof == f64::NEG_INFINITY || banked(&self.grade.course, c.at[0], c.at[1]) {
+                    let (land, streets, grade) = (self.land, self.streets, self.grade);
+                    let taken = |x: f64, z: f64| {
+                        let (y, roof) = (land.ground(x, z), (grade.clearance)(x, z, 0., 0., 0.));
+                        let rails = y < roof && y + 1.3 > roof - TRAINS;
+                        rails || streets.contains(x, z, 0.1) || land.on_track(x, z, 1., 1., 0.) || land.water(x, z) || at_entrance(x, z, 0.05) || road_bank::stood(x, z)
+                    };
                     road_corner::bank(&mut self.banks, c, &|x, z| land.ground(x, z), &taken);
                 }
             }
@@ -1003,7 +1008,11 @@ impl Builder<'_> {
                 if !raised && banked {
                     let taken = |x: f64, z: f64| streets.contains(x, z, 0.02) || land.on_track(x, z, 1., 1., 0.) || rails_below(x, z) || land.water(x, z) || at_entrance(x, z, 0.05) || road_bank::stood(x, z);
                     let outside = Brink { at: &at, edge: edge + sign * 0.02, sign, top: 0., ground: &|x, z| land.ground(x, z), taken: &taken };
-                    for [lo, hi] in rest(0., length, &mut paved.clone()) {
+                    // 둥근 모퉁이에서는 차도 옆이 땅이 아니라 모퉁이의 아스팔트다. 거기는 두 길의 높이를 섞어 차도보다 조금
+                    // 낮을 수 있어, 비탈을 놓으면 차도 가운데에 풀이 가는 줄로 솟는다.
+                    let mut covered = paved.clone();
+                    covered.extend(&rounded[usize::from(sign < 0.)]);
+                    for [lo, hi] in rest(0., length, &mut covered) {
                         banks.add(&outside, lo, hi);
                     }
                 }

@@ -2,15 +2,16 @@
 //! 끝을 이웃과 만나는 데까지 늘이지 않으면 바깥쪽에 세모난 틈이 벌어진다. 땅이 답하는 보도(`Land::paving`)가
 //! 만들어진 보도와 같은 자리인지도 여기서 본다.
 use super::signals::Faces;
+use super::wells::height;
 use super::{Built, land};
-use seoul_port::material::Surfaces;
+use seoul_port::material::{Surfaces, mat};
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::{Cell, Land};
 use seoul_port::scene::road_corner::footway;
 use seoul_port::scene::road_grade::Clear;
 use seoul_port::scene::seoul_facades::load_seoul_trees;
 use seoul_port::scene::seoul_roads::{RoadTile, StreetSource};
-use seoul_port::scene::street_finish::{SIDEWALK, Streets};
+use seoul_port::scene::street_finish::{ASPHALT, SIDEWALK, Streets};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -103,4 +104,70 @@ fn the_land_knows_where_the_walk_is_laid() {
     let corner = [3168.77, 649.42];
     assert!(land.rounded_off(corner[0], corner[1]) && !land.paving(corner[0], corner[1]).is_finite());
     assert!(laid > 1000 && bare * 100 <= laid, "{bare}/{laid}");
+}
+
+/// 둥근 모퉁이의 보도 바깥에는 곧은 보도처럼 비탈이 있고, 모퉁이의 아스팔트 위로는 풀이 나오지 않는다. 예전에는 보도의 옆면이
+/// 어두운 띠로 드러나고(보문, 공원로), 차도의 가장자리를 따라 풀이 가는 초록 줄로 솟았다(공원로).
+#[test]
+fn the_land_meets_the_outside_of_a_round_corner() {
+    super::road_features();
+    // 노선, 모서리, 두 팔의 방향과 길이, 보도의 폭, 비탈을 보는가. 자리는 도로의 자료에서 셈했다. 공원로는 땅이 2.4 m 넘게
+    // 낮으면 비탈을 놓지 않으므로 아스팔트만 본다.
+    let sites = [
+        ("K6", [3427.98, -2032.93], [[-0.707, 0.707], [-0.537, -0.844]], 6., 1.64, true),
+        ("K1", [-8076.35, 6721.29], [[-0.573, 0.819], [-0.589, -0.808]], 8., 2.56, false),
+    ];
+    let mut faults = vec![];
+    for (key, at, arms, size, side, sloped) in sites {
+        let (course, land) = land(key, 1.);
+        let kit = Surfaces::open();
+        load_seoul_trees(&kit);
+        let envelope = land.envelope.clone();
+        let clearance: Arc<Clear> = Arc::new(move |x: f64, z: f64, w: f64, l: f64, r: f64| envelope.floor(x, z, w, l, r));
+        let source = StreetSource { course: course.clone(), kit: kit.clone(), land: land.clone(), clearance, grade: land.grade.clone() };
+        let (i, j) = ((at[0] / 250.).floor() as i32, (at[1] / 250.).floor() as i32);
+        let cells: Vec<Cell> = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))).collect();
+        let streets = Streets { roads: source.grade.roads.clone(), tiles: Arc::new(cells.iter().copied().collect()) };
+        // 비탈은 그 자리의 땅과 같은 재질로 놓인다(road_bank.rs의 `terrain_name`).
+        let (u, v) = ((at[0] / 4096.).floor() as i32, (at[1] / 4096.).floor() as i32);
+        let soils: Vec<_> = (u - 1..=u + 1).flat_map(|i| (v - 1..=v + 1).map(move |j| mat(&format!("Seoul terrain {i},{j}")))).collect();
+        let (mut grass, mut paving, mut walk) = (vec![], vec![], vec![]);
+        for cell in &cells {
+            let mut grove = Batch::new(&course, &kit, "");
+            grove.streets = Some(streets.check());
+            let tile = RoadTile::new(&source, &grove, *cell, &streets);
+            let near = |built: Built| {
+                let whole = built.0.into_iter().map(|t| t.map(|p| p.map(f64::from)));
+                whole.filter(|t| t.iter().any(|p| (p[0] - at[0]).hypot(p[2] - at[1]) < 40.)).collect::<Vec<_>>()
+            };
+            grass.extend(near(Built::of(&tile.street, |m| soils.contains(&m))));
+            walk.extend(near(Built::of(&tile.street, |m| m == SIDEWALK)));
+            paving.extend(near(Built::of(&tile.pavement, |m| m == ASPHALT)));
+        }
+        let top = |faces: &[[[f64; 3]; 3]], [x, z]: [f64; 2]| faces.iter().filter_map(|t| height(t, x, z)).max_by(f64::total_cmp);
+        let spot = |a: f64, b: f64| [0, 1].map(|k| at[k] + arms[0][k] * a + arms[1][k] * b);
+        // 두 가장자리의 바로 바깥, 모퉁이의 아스팔트 위.
+        for (t, q) in [1., 1.5, 2., 2.5, 3.].into_iter().flat_map(|t| [0.05, 0.1, 0.2].map(|q| (t, q))) {
+            for p in [spot(t, q), spot(q, t)] {
+                let Some(road) = top(&paving, p) else { panic!("{key} {p:?}: 모퉁이의 아스팔트가 없음") };
+                if let Some(over) = top(&grass, p).filter(|y| *y > road) {
+                    faults.push(format!("{key} ({:.1}, {:.1}): 풀이 아스팔트보다 {:.3} m 높음", p[0], p[1], over - road));
+                }
+            }
+        }
+        if !sloped {
+            continue;
+        }
+        // 둥근 보도의 바깥 가장자리 안쪽 0.3 m와 바깥쪽 0.3 m. 팔의 길이에서 잰다.
+        for turn in [30f64, 45., 60.] {
+            let (s, c) = turn.to_radians().sin_cos();
+            let rim = |out: f64| spot(size * (1. - s) + s * (side + 0.1 + out), size * (1. - c) + c * (side + 0.1 + out));
+            let (inner, outer) = (rim(-0.3), rim(0.3));
+            let Some(level) = top(&walk, inner) else { panic!("{key} {inner:?}: 둥근 보도가 없음") };
+            if top(&grass, outer).is_none_or(|y| y < level - 0.6) {
+                faults.push(format!("{key} ({:.1}, {:.1}): 보도 바깥에 비탈이 없음", outer[0], outer[1]));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

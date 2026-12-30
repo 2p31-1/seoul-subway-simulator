@@ -169,6 +169,49 @@ fn a_dug_hall_is_shown() {
     assert!(empty.is_empty(), "땅만 파고 대합실이 없는 역 {empty:?}");
 }
 
+/// 대합실 위를 덮은 흙은 대합실의 끝에서 멈춘다. 예전에는 토막 하나가 더 놓여, 굴봉산역 밑을 지나는 길을 흙벽이 막았다.
+#[test]
+fn the_land_over_a_hall_ends_with_it() {
+    /// 굴봉산역 춘천 쪽 끝의 밑을 지나는 서백길의 한 토막.
+    const ROAD: [[f64; 2]; 2] = [[51234., -29515.], [51232., -29537.]];
+    let (mut past, mut seen) = (std::collections::BTreeSet::new(), 0);
+    let keys = lines(&["K1", "K1S", "K1D", "K1G", "K3", "K4", "Kc", "KcS", "Kd", "Kf", "Kh"]);
+    for (key, dir) in keys.iter().flat_map(|key| [(key, 1.), (key, -1.)]) {
+        let (c, land) = land(key, dir);
+        let lids: Vec<_> = pits(&c, |x, z| land.ground(x, z)).into_iter().filter(|pit| pit.roof().is_some()).collect();
+        for st in c.stations.iter().filter(|st| st.outside && !st.absent) {
+            let access = platform_access(&c, st);
+            if access != st.d && c.line.code != "Kh" {
+                continue;
+            }
+            let Some(hall) = under_hall(&c, st, &platforms(&c, st), c.line.train.floor - 0.026, access, None) else { continue };
+            let held = |d: f64| {
+                let p = hall.place(&c, d, (hall.left + hall.right) / 2., hall.y);
+                lids.iter().any(|pit| pit.holds(p.x, p.z))
+            };
+            if !held((hall.a + hall.z) / 2.) {
+                continue;
+            }
+            seen += 1;
+            assert!(held(hall.z + 1.5), "{key} {dir} {}: 문 앞이 덮이지 않음", st.stop.name);
+            if [2.5, 4., 6.].iter().any(|more| held(hall.z + more)) {
+                past.insert(format!("{key} {dir} {}", st.stop.name));
+            }
+        }
+        if key == "Kf" {
+            let [[x, z], [u, v]] = ROAD;
+            let length = (u - x).hypot(v - z);
+            let (dx, dz) = ((u - x) / length, (v - z) / length);
+            for (t, q) in (0..=20).flat_map(|t| [-2.5, 0., 2.5].map(|q| (length * f64::from(t) / 20., q))) {
+                let (x, z) = (x + dx * t - dz * q, z + dz * t + dx * q);
+                assert!(!lids.iter().any(|pit| pit.holds(x, z)), "{dir}: 굴봉산역 밑의 길 {t:.0} m, 옆 {q}에 흙이 덮임");
+            }
+        }
+    }
+    assert!(seen > 0, "땅을 판 대합실이 없습니다");
+    assert!(past.is_empty(), "흙이 대합실보다 더 나간 역 {past:?}");
+}
+
 /// 지하역의 대합실은 모두 땅에 묻혀 있어야 그려진다. 땅의 표고만 낮추고 역의 높이를 그대로 두면
 /// 대합실이 말없이 사라진다. 9호선 여의도가 그랬다.
 #[test]
