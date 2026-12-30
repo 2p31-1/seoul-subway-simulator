@@ -49,6 +49,27 @@ fn trains_of_line_one_see_the_same_ground_at_a_station() {
     assert!(rows.is_empty(), "{}곳", rows.len());
 }
 
+/// 서울역 앞의 한강대로는 어느 계통에서 보아도 서울교통공사가 공표한 1호선 역의 땅 높이에 있다. 표고대로 두면 20 m 높다.
+#[test]
+fn the_road_before_seoul_station_lies_at_the_published_level() {
+    const PUBLISHED: f64 = 29.69;
+    /// 도로의 두께와 가로 비탈을 넘는 차이. 추정.
+    const NEAR: f64 = 3.;
+    let mut rows = vec![];
+    for (key, dir) in ["K1", "K1S", "K1D"].into_iter().flat_map(|key| [1., -1.].map(|dir| (key, dir))) {
+        let (_, ground) = land(key, dir);
+        for x in [-434., -490.] {
+            for z in (0..=6).map(|k| 1100. + f64::from(k) * 20.) {
+                let level = ground.ground(x, z);
+                if (level - PUBLISHED).abs() > NEAR {
+                    rows.push(format!("{key} {dir}: [{x}, {z}]의 땅 {level:.1} m"));
+                }
+            }
+        }
+    }
+    assert!(rows.is_empty(), "{}", rows.join("\n"));
+}
+
 /// 2호선과 신정지선의 장면도 공원로 네거리의 언덕을 1호선처럼 고른 땅으로 본다. 표고로 두면 13 m 높다.
 #[test]
 fn line_two_sees_the_same_ground_at_gongwon_ro() {

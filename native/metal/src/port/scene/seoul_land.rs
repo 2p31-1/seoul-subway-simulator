@@ -310,6 +310,7 @@ impl Heights {
         out.level_gongwon(c);
         out.level_konkuk(c);
         out.level_seoul_yard(c);
+        out.level_seoul_square(c);
         // The local DEM includes the bridge deck and surrounding ramps.
         // Lower the bed under the narrow Anyangcheon channel at Guil only.
         if &*c.line.code == "K1" {
@@ -1004,6 +1005,44 @@ impl Heights {
                 }
                 self.flat.insert((i, j));
                 self.cut.insert((i, j), level);
+            }
+        }
+    }
+    /// 거친 높이 자료는 서울역 앞 한강대로와 그 동쪽을 56~85 m로 재지만, 서울교통공사가 공표한 땅은 1호선 역이 29.69 m, 4호선 역이
+    /// 27.26 m다. 높은 건물의 지붕이 땅으로 섞인 것으로 본다(추정). 그 땅에 얹힌 대로는 옆 골목 한 점의 한도까지 눌려 50~56 m에
+    /// 놓였고, 그 한 점이 조금 다르면 장면마다 대로와 땅이 2 m씩 달랐다. 대로를 두 역의 공표 높이로 고르고 멀어지며 되돌린다.
+    /// 축과 반지름, 2%의 오르막은 추정이다. 높이는 올리지 않고, 굴을 덮은 흙보다 낮추지 않는다. 서쪽의 구내는 그대로 둔다.
+    fn level_seoul_square(&mut self, c: &Course) {
+        /// 대로의 축(x)과 고르는 두 끝(z).
+        const ROAD: f64 = -463.;
+        const ENDS: [f64; 2] = [1030., 1490.];
+        /// 두 역의 자리(z)와 공표한 땅의 높이.
+        const PUBLISHED: [[f64; 2]; 2] = [[1240., 29.69], [1490., 27.26]];
+        const NEAR: f64 = 128.;
+        const FAR: f64 = 352.;
+        /// 굴이 이만큼 가까운 점은 그 위의 흙을 남긴다. `cover_tunnels`와 같다.
+        const OVER: f64 = 160.;
+        let first = c.line.code.starts_with("K1");
+        let Some(st) = c.stations.iter().find(|s| &*s.stop.name == "서울역").filter(|_| !WEB_LOOK && first) else { return };
+        let soil = proportions(c).roof + 0.4 + 1.8;
+        let run = (-60..=60).map(|k| st.d + f64::from(k) * 16.).filter(|d| (0. ..=c.length).contains(d) && c.tunnel(*d));
+        let bore: Vec<[f64; 3]> = run.map(|d| c.frame(d)).map(|p| [p.x, p.z, p.y + soil]).collect();
+        let [[from, high], [to, low]] = PUBLISHED;
+        for i in -8..=-2 {
+            for j in 11..=28 {
+                let (x, z) = (f64::from(i) * 64., f64::from(j) * 64.);
+                let away = js::hypot(&[x - ROAD, z - js::max(ENDS[0], js::min(ENDS[1], z))]);
+                if away >= FAR {
+                    continue;
+                }
+                self.flat.insert((i, j));
+                let base = mix(high, low, js::max(0., js::min(1., (z - from) / (to - from))));
+                let (level, top) = (self.level(i, j), base + 0.02 * js::max(0., away - 64.));
+                let over = bore.iter().filter(|p| js::hypot(&[p[0] - x, p[1] - z]) < OVER).map(|p| p[2]);
+                let cover = js::min(level, over.fold(f64::NEG_INFINITY, f64::max));
+                if level > top {
+                    self.cut.insert((i, j), js::max(cover, mix(top, level, smoothstep(NEAR, FAR, away))));
+                }
             }
         }
     }
@@ -2897,7 +2936,7 @@ impl SeoulLand {
             let rows = ground.chain(cells(cx, cz, 72.).flat_map(super::siding_map::spans).map(|span| span.row));
             let near = |r: &[f64; 4]| js::abs(r[0] + r[2] - 2. * cx) < 144. && js::abs(r[1] + r[3] - 2. * cz) < 144.;
             let rows: Vec<_> = rows.filter(near).collect();
-            siding_forks::around(own.row, &rows).into_iter().filter_map(|r| self.siding_road(r)).collect()
+            siding_forks::apart_from(own.row, siding_forks::around(own.row, &rows).into_iter().filter_map(|r| self.siding_road(r)))
         } else {
             vec![]
         };
