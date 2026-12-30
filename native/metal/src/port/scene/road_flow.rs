@@ -278,6 +278,8 @@ const OVER: f64 = 5.;
 const BEG: [f64; 2] = [15., 27.];
 /// 길의 끝에서 이만큼 기다린 차는 가로지르는 차의 틈을 더 보지 않고 돈다(초, 어림).
 const BOLD: f64 = 20.;
+/// 돌 자리의 이만큼 앞(m)부터 가로지르는 차를 보고, 기다린 시간도 센다.
+const NEAR: f64 = 1.;
 /// 옆 차로에 합치거나 교차로 안에서 자리를 기다리는 차가 이만큼 서면 그 길의 차가 한 대 앞을 비운다(초, 어림). 합치는 데에
 /// 5초를 두었더니 문산의 세 차로가 두 차로가 되는 곳에서 한 대에 20초쯤 걸려 줄이 신호 한 바퀴를 넘겨 섰다.
 const SOON: f64 = 0.5;
@@ -708,8 +710,14 @@ fn advance(path: &mut Path, time: f64, dt: f64, shut: &[bool], now: &[Busy], the
             driver.need = f64::INFINITY;
         }
         let begs = gates.get(gate).filter(|g| g.watch == Watch::Road(Rule::Yield) && g.stop - front < 1.5);
-        let ends = leave.is_some_and(|(at, _)| driver.s >= at - 0.1);
-        driver.idle = if driver.v < 0.1 && (begs.is_some() || ends) { driver.idle + dt } else { 0. };
+        // 정지선이 돌 자리보다 조금 앞이면 차는 거기에 못 미쳐 선다. 0.1 m 안에서만 세던 때에는 0.25 m 앞에 선 버스가 맞은편
+        // 빨간불에 선 차를 끝없이 기다렸다(경의중앙선 옆 x -16306, z -10343). 거기서 돌 자리까지 나가는 동안에도 잊지 않는다.
+        let ends = leave.is_some_and(|(at, _)| driver.s >= at - NEAR);
+        driver.idle = match driver.v < 0.1 {
+            true if begs.is_some() || ends => driver.idle + dt,
+            false if ends => driver.idle,
+            _ => 0.,
+        };
         // 들여보낸 차가 교차로를 비울 때까지 큰길은 기다린다. 정지선을 떠나자마자 다시 달리던 때에는 큰길의 버스가 그 차와
         // 교차로 안에서 맞물렸다(1호선 옆 x -11101, z 7557).
         let inside = gates[..gate].iter().rev().take(3).find(|g| g.watch == Watch::Road(Rule::Yield) && driver.s - driver.half < g.clear);
@@ -872,7 +880,7 @@ impl RoadFlow {
             let open = open && (path.boxed(d) || to.yields(&there, d)) && (!path.outside(turn, d) || to.drains(&there, d.half));
             // 가로지르는 차 때문에 아직 돌지 못하면, 자리가 비었다고 길 끝까지 굴러 나가 교차로 안에 서지 않는다.
             // 옆 차로에 합치는 차는 마주 오는 차로를 넘어야 할 때만 기다린다. 곧게 오는 차가 먼저다.
-            let near = d.idle < BOLD && d.s >= turn.waits(d.half) - 1.;
+            let near = d.idle < BOLD && d.s >= turn.waits(d.half) - NEAR;
             Some((turn.waits(d.half), open && (!near || self.field.swept(path, i, d, turn.path, &to.bend(path.place(d, d.s), &there), turn.side))))
         }).collect();
         // 붐비면 옆 차로의 줄에 틈이 나지 않는다. 합칠 차, 되돌아 들 차, 교차로 안에서 자리를 기다리는 차에게는 곧 한 대
@@ -1463,6 +1471,34 @@ mod tests {
         }
         let waits = |i: usize, name: u64, s: f64| flow.paths[i].drivers.iter().any(|d| d.name == name && d.s <= s);
         assert!(!waits(0, 1001, 110.) && !waits(1, 1002, 131.));
+    }
+    /// 돌 자리보다 0.25 m 앞의 정지선에 선 버스도, 맞은편 빨간불에 선 차를 스무 초만 기다린다.
+    #[test]
+    fn a_bus_short_of_its_turn_does_not_wait_for_ever() {
+        let road = [
+            Arc::new(narrow(0., 0., 1., 0., 103., 5., vec![gate(101.95, 110.95, Rule::Signal, 0, Some(1))])),
+            Arc::new(narrow(105., -60., 0., 1., 200., 6., vec![gate(57., 66., Rule::Signal, 1, Some(1))])),
+            Arc::new(narrow(108.5, 60., 0., -1., 120., 7., vec![])),
+        ];
+        assert_eq!((aspect(180.1, 0.), aspect(204., 0.), aspect(204., 1.)), (Aspect::Green, Aspect::Green, Aspect::Red));
+        let mut flow = RoadFlow::default();
+        flow.look([103., 0.], &[]);
+        flow.update(&road, 180., true, &[]);
+        let still = |path: &Path, name: u64| Driver { name, v: 0., bike: false, ..car(path, 0., 0., &mut 0) };
+        let bus = Driver { kind: RoadVehicle::Blue, half: 5.54, s: 101.95 - 5.54, ..still(&flow.paths[0], 1001) };
+        let other = Driver { kind: RoadVehicle::Sedan, half: 2.46, s: 57. - 2.46, ..still(&flow.paths[1], 1002) };
+        let turn = *flow.paths[0].turns.iter().find(|t| t.end).unwrap();
+        let short = turn.waits(bus.half) - bus.s;
+        assert!(turn.path == 2 && (0.2..0.3).contains(&short), "{turn:?} {short}");
+        flow.paths[0].drivers = [bus].into();
+        flow.paths[1].drivers = [other].into();
+        flow.paths[2].drivers.clear();
+        let waits = |flow: &RoadFlow| flow.paths[0].drivers.iter().any(|d| d.name == 1001);
+        for step in 1..=240 {
+            flow.update(&road, 180. + f64::from(step) * 0.1, false, &[]);
+            assert!(step > 190 || waits(&flow), "{step}");
+        }
+        assert!(!waits(&flow));
     }
     /// 마주 오는 차로를 넘어 합치는 차는 곧게 오는 차를 먼저 보낸다. 선 차는 기다리지 않는다.
     #[test]
