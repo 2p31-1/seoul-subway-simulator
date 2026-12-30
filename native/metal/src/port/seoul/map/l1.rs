@@ -2982,6 +2982,8 @@ fn yard_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     const EASE: f64 = 100.;
     /// 구내 모형이 지도에서 가장 멀리 벗어난 곳은 노량진 남쪽의 8 m다.
     const FAR: f64 = 12.;
+    /// 신길 앞에서 본선을 목록에 들이는 길이. 추정. 배치의 자리가 1.4 m쯤 달라지는 것을 여기에 나눈다.
+    const JOIN: f64 = 40.;
     let namyeong = c.stations.iter().find(|s| s.stop.code == "134")?.d;
     // 남영의 배치는 간격이 한결같아, 그대로 두면 상행이 승강장 북쪽 끝에서 지도보다 0.56 m 본선 쪽에 놓인다. 표가 시작하는 자리는 지도의
     // 간격과 0.1 m 안에서 같으므로 거기서부터 옮긴다.
@@ -2997,7 +2999,13 @@ fn yard_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     let ([a, b], [e, f]) = (fast(c, d), main_line(c, d));
     // 높이가 다른 본선은 완행 밑을 비스듬히 지나므로 함께 옮기지 않는다. 그 자리는 `beside`가 맞춘다.
     // 경계의 앞뒤 표본에서는 두 쪽이 같은 자리를 주도록 조금 더 적는다.
-    let mains = if mains_below(c, d - 2. * STEP) && mains_below(c, d + 2. * STEP) { [None; 2] } else { [Some((MAIN[0], e)), Some((MAIN[1], f))] };
+    // 신길에서는 본선이 아직 옆에 나란하고, 급행을 옮긴 몫이 그 배치의 자리를 민다. 한 표본에서 들이면 그 자리가 1.4 m 튀고, 줄기와
+    // 표본이 어긋난 신창 방면에서는 열차가 제 레일에서 0.3 m 가까이 벗어난다. 그래서 조금씩 들인다.
+    let listed = below_ends(c).filter(|[from, _]| d - 2. * STEP > *from).map_or(1., |[_, to]| {
+        let end = to - 2. * STEP;
+        smoothstep(end - JOIN, end, d)
+    });
+    let mains = if listed == 0. { [None; 2] } else { [Some((MAIN[0], e)), Some((MAIN[1], f))] };
     // 구로 앞에서 경인선 완행이 서쪽으로 갈라진다. 경부2선은 신창 방면의 두 선로다.
     let [down, up] = south(c, d);
     let laid = [(LOCAL_DOWN, down), (LOCAL_UP, up)].into_iter().chain(mains.into_iter().flatten());
@@ -3011,7 +3019,17 @@ fn yard_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     let incheon = incheon.map(|(from, road, x)| [x, mix(x, mix(if apart < 1. { on_centre(c, d, from, x) } else { x }, on_centre(c, d, road, x), apart), near)]);
     // 경부3선의 상행은 구로의 6번으로 들어간다.
     let sixth = guro_layout(c, js::min(d, end)).filter(|_| past_guro(c, d) > -460.).map(|g| g.positions[6]).map(|x| [x, mix(x, on_centre(c, d, FAST[1], x), w)]);
-    Some(std::iter::once([0.; 2]).chain(incheon.into_iter().chain(own).chain(sixth).filter(|[a, b]| js::abs(a - b) < FAR)).collect())
+    let mut roads: Vec<[f64; 2]> = std::iter::once([0.; 2]).chain(incheon.into_iter().chain(own).chain(sixth).filter(|[a, b]| js::abs(a - b) < FAR)).collect();
+    if listed > 0. && listed < 1. {
+        // 목록에 없을 때의 배치의 자리에서 시작한다. 땅의 자리는 내내 중심선이다.
+        let main = |road: &[f64; 2]| road[0] == e || road[0] == f;
+        let mut others: Vec<[f64; 2]> = roads.iter().copied().filter(|road| !main(road)).collect();
+        let without = Warp::new(&mut others);
+        for road in roads.iter_mut().filter(|road| main(road)) {
+            road[0] = mix(without.flat(road[1]), road[0], listed);
+        }
+    }
+    Some(roads)
 }
 /// 구로의 구내를 나온 신창 방면 완행이 줄기에서 제 선형으로 옮겨 가는 동안의 상행. 줄기의 간격과 제 표를 섞지 않고 중심선에서 잰다.
 pub fn past_the_yard(c: &Course, d: f64, gap: f64) -> Option<f64> {
@@ -3032,8 +3050,12 @@ fn after_the_yard(c: &Course, d: f64, own: f64) -> f64 {
 }
 /// 경부 본선이 완행과 다른 높이로 지나는 노량진~신길.
 fn mains_below(c: &Course, d: f64) -> bool {
+    below_ends(c).is_some_and(|[from, to]| d > from && d < to)
+}
+/// 그 구간의 두 끝.
+fn below_ends(c: &Course) -> Option<Pair> {
     let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).map(|s| s.d);
-    at("136").zip(at("138")).is_some_and(|(from, to)| d > from + 460. && d < to)
+    Some([at("136")? + 460., at("138")?])
 }
 /// 여기의 경부 본선이 땅으로 옮기는 목록(`yard_places`)에 없는가. 목록에 있는 선로는 두 레일이 함께 옮겨지지만, 없는 선로는
 /// 옆의 급행과 승강장을 옮긴 몫 때문에 두 레일의 사이가 달라진다.
