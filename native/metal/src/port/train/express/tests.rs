@@ -67,7 +67,8 @@ fn lit_windows_match_the_saloon_seen_through_the_glass() {
             let mut lit = false;
             for draw in car.middle.iter().map(|d| &set.model.draws[*d]) {
                 let Shape::Coach(g) = &draw.shape else { panic!() };
-                for v in g.vertices.iter().filter(|v| matches!(v.finish[3], 30 | 34 | 90)) {
+                // `front`가 1/255인 것은 무궁화호의 맨 뒤 문이고, 따로 시험한다.
+                for v in g.vertices.iter().filter(|v| matches!(v.finish[3], 30 | 34 | 90) && v.finish[1] != 1) {
                     // `side`가 0이면 셰이더가 비스듬한 빛을 넣지 않는다.
                     assert!(v.finish[1] > 100 && v.finish[0] > 0 && v.finish[2] > 0, "{kind:?} {i}: {:?}", v.finish);
                     panes.insert([v.finish[1], v.finish[0]]);

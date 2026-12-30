@@ -252,9 +252,18 @@ pub(super) fn tail(shell: &Shell, d: f64, end: f64) {
     if shell.near {
         end_leaf(shell, d, end);
     } else {
-        m.round(STEEL, rgb(0xbebebb), &flat_at(d * (end - 0.055)), 0., 2.134, 0.865, 1.823, 0.102, 4.);
-        m.round(RUBBERY, DARK, &flat_at(d * (end - 0.05)), 0., 2.465, 0.452, 0.769, 0.094, 4.);
-        m.round(TAIL_PANE, AISLE, &flat_at(d * (end - 0.045)), 0., 2.465, 0.398, 0.718, 0.085, 4.);
+        let edge = |z: f64, y, w, h, r| -> Vec<V> {
+            crate::train::geometry::rounded(0., y, w, h, r, 4.).into_iter().map(|[x, y]| [x, y, d * (end - z)]).collect()
+        };
+        let pane = if shell.lights.saloon { TAIL_PANE } else { DARK_TAIL_PANE };
+        inlay(
+            m,
+            [
+                (STEEL, rgb(0xbebebb), edge(0.055, 2.134, 0.865, 1.823, 0.102)),
+                (RUBBERY, DARK, edge(0.055, 2.465, 0.452, 0.769, 0.094)),
+                (pane, AISLE, edge(0.055, 2.465, 0.398, 0.718, 0.085)),
+            ],
+        );
     }
 }
 

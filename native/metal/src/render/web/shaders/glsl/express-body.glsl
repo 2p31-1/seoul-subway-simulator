@@ -253,6 +253,13 @@
       float skim=min(1.,.1/max(abs(dot(normalize(vNormal),normalize(vViewPosition))),.1));
       totalEmissiveRadiance=mix(paneLit,paneSide*vec3(1.,.99,.94),skim);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.58*paneSide),skim);
+      // front가 1/255이면 무궁화호의 맨 뒤 문이다. 똑바로 보면 어두운 통로뿐이고, 비스듬할수록 안쪽 벽이 창을 채운다(기울기 .04에서 .59까지).
+      // 거친 면으로 두어 뒤따르는 우리 전조등이 되비치지 않는다.
+      if(part<32.5&&vPart.y<1.5){
+        float c=max(abs(dot(normalize(vNormal),normalize(vViewPosition))),.1);
+        totalEmissiveRadiance=paneSide*vec3(1.,.99,.94)*clamp((sqrt(max(1.-c*c,0.))/c-.04)/.55,0.,1.);
+        diffuseColor.rgb=vec3(.0024);rough=.5;
+      }
     }
   }
   // 등: 2 전조등, 3 후미등, 4 늘 켜진 것
