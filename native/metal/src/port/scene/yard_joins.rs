@@ -1684,6 +1684,7 @@ mod tests {
     use crate::scene::verge::set_verge_land;
     use crate::seoul::city;
     use crate::seoul::network::{Database, make_departure};
+    use std::collections::HashMap;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// 줄기의 선형은 장면이 바뀌어도 그대로이고 땅만 새로 붙는다. 새 땅의 이음은 새 땅에서 찾고, 같은 땅에서는 한 번만 찾는다.
@@ -2058,7 +2059,7 @@ mod tests {
                 yards.entry((((r[0] + r[2]) / 500.).floor() as i32, ((r[1] + r[3]) / 500.).floor() as i32)).or_default().push(*r);
             }
             let yards: Yards = yards.into_iter().map(|(cell, rows)| (cell, rows.into_boxed_slice())).collect();
-            let map = YardMap { yards: &yards, shown: &|_| None, fouls: &|_| true, barred: &|_| true };
+            let map = YardMap { yards: &yards, shown: &|_| None, fouls: &|_| true, barred: &|_| true, ridden: &|_| false };
             let walk = walk_across(&c, &map, row, from + LONG / 2., false).expect("건넘선을 따라가지 못한다");
             assert_eq!(walk.legs.len(), 4);
             [scissors(&c, &map, &walk), lone_crossover(&c, &map, &walk, None)]
