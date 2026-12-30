@@ -15,6 +15,8 @@ use crate::seoul::service::{Run, Runs, read_runs, runs_file};
 use std::sync::Arc;
 
 mod branches;
+#[cfg(test)]
+mod continuity;
 
 /// Metres from the station within which the trains are made and moved.
 const NEAR: f64 = 700.;
@@ -236,8 +238,10 @@ impl Road {
         let middle = st.d + self.way * s;
         for car in 0..t.count as usize {
             let at = middle + self.way * (t.count / 2. - 0.5 - car as f64) * t.length;
-            // Behind the dark end of the tunnel nothing is seen of it.
-            if (at - st.d).abs() > st.half + STUB - t.length / 2. {
+            // The opaque cap clips the coach as it enters the tunnel. Keep
+            // its centre another half-car past tail clearance, on both the
+            // approach and departure, including between successive updates.
+            if (at - st.d).abs() > st.half + STUB + t.length {
                 continue;
             }
             let (p, front, back) = (point(at), point(at + self.way * 4.), point(at - self.way * 4.));
@@ -265,6 +269,43 @@ impl Road {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn both_ends_of_each_guest_tunnel_keep_partial_coaches_on_their_own_level() {
+        use crate::seoul::network::{Database, departure, seoul_network};
+        let read = |name: &str| crate::seoul::city::read(&format!("data/{name}")).ok();
+        let db = Database::read(&read("seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        let index = db.route("K9").stops.iter().position(|s| s.code == "902").unwrap();
+        for dir in [1., -1.] {
+            let (plan, tracks) = departure(&db, "K9", index, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let mut across = Across::open(&c, &net, read).unwrap();
+            assert_eq!(across.roads.len(), 3);
+            for road in &mut across.roads {
+                let (count, length) = (road.line.train.count, road.line.train.length);
+                let (d, cap) = (road.station.d, road.station.half + STUB);
+                for sign in [-1., 1.] {
+                    for car in 0..count as usize {
+                        for past in [-0.45, 0., 0.45, 1.5] {
+                            let at = sign * (cap + past * length);
+                            let s = at - (count / 2. - 0.5 - car as f64) * length;
+                            road.shown = Shown::default();
+                            road.pose(&c, s, SPEED, None);
+                            let pose = road.shown.cars.iter().find(|p| p.car == car);
+                            if past > 1. {
+                                assert!(pose.is_none());
+                            } else {
+                                let p = c.place(d + road.way * at, road.x * c.layout_sign(d), road.rise);
+                                let [x, y, z] = pose.unwrap().position;
+                                assert!((x - p.x).hypot(y - p.y).hypot(z - p.z) < 0.001);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn gimpo_directs_keep_their_pass_and_number() {
         use crate::seoul::network::{Database, departure, seoul_network};

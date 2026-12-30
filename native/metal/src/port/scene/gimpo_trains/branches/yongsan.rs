@@ -34,7 +34,6 @@ pub(super) fn through(c: &Course, read: &impl Fn(&str) -> Option<Vec<u8>>) -> Op
     let course = home.track.fork.as_ref()?.courses().iter().find(|x| x.dir == 1. && seoul_bay(x).is_some())?;
     let host = c.stations.iter().find(|s| s.stop.name == "용산")?;
     let stop = course.stations.iter().position(|s| s.stop.code == host.stop.code)?;
-    let st = &course.stations[stop];
     let days = [0., 1.].map(|day| {
         let file = read(&runs_file("K1S", day))?;
         let rows = read_runs(&file, "K1S").ok()?;
@@ -48,9 +47,9 @@ pub(super) fn through(c: &Course, read: &impl Fn(&str) -> Option<Vec<u8>>) -> Op
     if days.iter().all(Option::is_none) {
         return None;
     }
-    // Do not extrapolate the visible train across either station throat.
-    let extent = host.half.min(st.half) + course.half_train;
-    let branch = Branch { course: course.clone(), stop, lap_end: None, extent };
+    // Both adjoining legs have scheduled times and use this surface
+    // express course. Keep the whole formation through the station throat.
+    let branch = Branch { course: course.clone(), stop, lap_end: None, extent: None };
     Some(Road {
         line: course.line.clone(), dir: course.dir, station: host.clone(), visits: days.map(|e| e.into_iter().collect()),
         branch: Some(branch), way: 0., x: 0., rise: 0., side: 0., current: None, shown: Shown::default(),

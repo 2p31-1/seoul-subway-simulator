@@ -13,7 +13,9 @@ pub(super) struct Branch {
     stop: usize,
     // On a lap that starts at the interchange the last station is the same junction.
     lap_end: Option<f64>,
-    extent: f64,
+    // Car-centre limit only where a neighbouring model actually ends.
+    // Through surface roads use the same NEAR window as the visit.
+    extent: Option<f64>,
 }
 
 /// The same reference courses used to build the scenery. Only these faces
@@ -67,15 +69,23 @@ pub(super) fn open(c: &Course, net: &Network, read: impl Fn(&str) -> Option<Vec<
             if entries.iter().all(Vec::is_empty) {
                 continue;
             }
-            // Keep Guro's shuttle and Daegok's Seohae trains inside the station
-            // while the branches are separate. The two Line 2 sites also build
-            // the branch approaches up to the junction and tunnel end.
             let extent = match key {
-                "K2S" => seongsu_bounds(&course).map(|b| (b.end - b.start).abs()),
-                "K2D" => other_lines::third_dark(&course).map(|end| (end - st.d).abs()),
+                "K2S" => {
+                    let Some(bounds) = seongsu_bounds(&course) else { continue };
+                    Some((bounds.end - bounds.start).abs())
+                }
+                "K2D" => {
+                    let Some(end) = other_lines::third_dark(&course) else { continue };
+                    // The third bore is capped before it crosses below the
+                    // main line. Keep one complete coach behind the cap as
+                    // its neighbour clears it, still on the branch course.
+                    Some((end - st.d).abs() + 1.5 * course.length_of_car)
+                }
+                // Guro's shuttle has its own mapped throat on either side.
+                // Each car follows that same reference course throughout.
+                "K1G" => None,
                 _ => Some(st.half.max((st.berth - st.d).abs() + course.half_train) + course.half_train),
             };
-            let Some(extent) = extent else { continue };
             let branch = Branch { stop: st.index, course, lap_end, extent };
             roads.push(Road {
                 line: line.clone(), dir, station: host.clone(), visits: entries, branch: Some(branch),
@@ -97,12 +107,12 @@ impl Branch {
         let st = &c.stations[self.stop];
         let through = c.line.code == "K1S" && st.stop.name == "용산";
         let centre = if through { c.on_the_way(st.d + s, false) } else { c.shift(st.berth, s) };
-        if (centre - st.d).abs() > self.extent + c.half_train {
+        if self.extent.is_some_and(|limit| (centre - st.d).abs() > limit + c.half_train) {
             return;
         }
         for car in 0..c.line.train.count as usize {
             let at = c.car(centre, car as f64);
-            if (at - st.d).abs() > self.extent {
+            if self.extent.is_some_and(|limit| (at - st.d).abs() > limit) {
                 continue;
             }
             let p = c.coach(at);
@@ -140,6 +150,45 @@ mod tests {
 
     fn read(name: &str) -> Option<Vec<u8>> {
         crate::seoul::city::read(&format!("data/{name}")).ok()
+    }
+
+    #[test]
+    fn the_lead_coach_keeps_its_course_as_the_tail_leaves_the_platform() {
+        let db = Database::read(&read("seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        let eye = Vector3 { x: 0., y: 0., z: 0. };
+        // Last frame before the leading car was lost in each case.
+        for (line, from, dir, number, before) in [
+            ("K1", "구로", 1., "K1945", 66935.0),
+            ("K1", "구로", -1., "K7002", 24340.4),
+            ("K2", "성수", 1., "S5502", 19818.2),
+        ] {
+            let index = db.route(line).stops.iter().position(|s| s.name == from).unwrap();
+            let (plan, tracks) = departure(&db, line, index, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let mut across = Across::open(&c, &net, read).unwrap();
+            let i = across.roads.iter().position(|r| r.visits[0].iter().any(|e| e.run.number == number)).unwrap();
+            let d = across.roads[i].station.berth;
+            let visit = across.roads[i].visits[0].iter().find(|e| e.run.number == number).unwrap().visit;
+            for dt in [0., 0.1, if line == "K2" { 0.8 } else { 8. }] {
+                let now = before + dt;
+                across.update(&c, d, 0, now, eye);
+                let road = &across.roads[i];
+                assert_eq!(road.current().unwrap().number, number);
+                assert!(!road.shown.motion.standing && road.shown.open() == 0.);
+                let b = road.branch.as_ref().unwrap();
+                let track = &b.course;
+                let stop = &track.stations[b.stop];
+                let s = visit.at(now).0;
+                let centre = if matches!(visit, Visit::Through { .. }) { track.on_the_way(stop.d + s, false) } else { track.shift(stop.berth, s) };
+                assert_eq!(road.shown.cars.len(), track.line.train.count as usize, "{number} {now}");
+                for (j, car) in road.shown.cars.iter().enumerate() {
+                    let p = track.coach(track.car(centre, j as f64));
+                    assert_eq!(car.car, j);
+                    assert_eq!(car.position, [p.x, p.y, p.z]);
+                }
+            }
+        }
     }
 
     #[test]
