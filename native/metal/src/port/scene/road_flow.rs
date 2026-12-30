@@ -787,13 +787,16 @@ pub struct RoadFlow {
     born: u64,
     /// 카메라의 자리. 모르면 길의 끝에서 차가 나고 든다.
     eye: Option<[f64; 2]>,
+    /// 지난 장의 카메라 자리와, 카메라가 열차보다 빨리 날고 있는가.
+    was: Option<[f64; 2]>,
+    flying: bool,
     /// 길에 세워 둔 구급차들.
     still: Vec<Body>,
     field: Field,
 }
 impl Default for RoadFlow {
     fn default() -> Self {
-        Self { paths: vec![], boxes: vec![], time: f64::NAN, born: 0, eye: None, still: vec![], field: Field::default() }
+        Self { paths: vec![], boxes: vec![], time: f64::NAN, born: 0, eye: None, was: None, flying: false, still: vec![], field: Field::default() }
     }
 }
 impl RoadFlow {
@@ -826,6 +829,10 @@ impl RoadFlow {
             return;
         }
         let then = self.time;
+        // 하늘을 이보다 빨리 날면(m/s) 조각이 늘 눈앞에서 온다. 길도 그때 나타나므로 차를 함께 놓는다. 비워 두면 가는 데마다 길이 빈다.
+        const FAST: f64 = 100.;
+        self.flying = self.eye.zip(self.was).is_some_and(|(e, w)| js::hypot(&[e[0] - w[0], e[1] - w[1]]) > FAST * (time - then));
+        self.was = self.eye;
         // Also true before the first update, when the time is NaN.
         let reset = then.is_nan() || time < then || time - then > 15.;
         if rebuild || reset {
@@ -1063,7 +1070,7 @@ impl RoadFlow {
         // 아직 그리지 않은 새 차 가운데 다른 차와 겹친 것은 두지 않는다.
         if self.eye.is_some() {
             // 조각이 늦게 오면 새 길이 이미 보이는 데에 놓인다. 거기는 비워 두고, 차는 먼 쪽에서 달려 들어온다.
-            let eye = self.eye.filter(|_| !reset);
+            let eye = self.eye.filter(|_| !reset && !self.flying);
             let seen = |at: Vector3| eye.is_some_and(|e| js::hypot(&[at.x - e[0], at.z - e[1]]) < SIGHT);
             let new: Vec<_> = self.paths.iter_mut().zip(&old).map(|(p, old)| if *old { VecDeque::new() } else { std::mem::take(&mut p.drivers) }).collect();
             self.field.fill(&self.paths, &self.still);
@@ -1613,6 +1620,21 @@ mod tests {
             last = now;
         }
         assert!(far > 3 && came > 3, "{far} {came}");
+    }
+    /// 하늘을 빨리 날 때는 조각이 늘 늦으므로, 온 길에 바로 차가 있다. 열차의 빠르기에서는 비워 둔다.
+    #[test]
+    fn a_fast_flight_does_not_see_empty_roads() {
+        let road = [Arc::new(narrow(-300., 0., 1., 0., 600., 5., vec![])), Arc::new(narrow(300., 50., -1., 0., 600., 6., vec![]))];
+        for (speed, filled) in [(250., true), (30., false)] {
+            let mut flow = RoadFlow::default();
+            for step in 0..3 {
+                flow.look([f64::from(step) * 0.1 * speed, 10.], &[]);
+                let lanes = if step < 2 { &road[..1] } else { &road[..] };
+                flow.update(lanes, 100. + f64::from(step) * 0.1, step != 1, &[]);
+            }
+            let there = flow.vehicles().any(|v| crate::scene::road_traffic::vehicle_pose(&v).0.z > 40.);
+            assert_eq!(there, filled, "{speed}");
+        }
     }
     /// 되돌아 드는 차는 굽이에서 느려지는 동안 닿을 차까지 본다.
     #[test]

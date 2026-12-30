@@ -1015,8 +1015,9 @@ impl RailWorld {
         let above = flight.is_some() && self.view.flight.sky || high.is_some();
         let (x, z) = if above { (eye.x, eye.z) } else { (c.frame(d).x, c.frame(d).z) };
         let active = above || near_daylight(c, d);
-        // 어귀에서 50 m 안이면 바깥의 거리가 보이는 것으로 친다(어림).
-        let hidden = !above && [-50f64, 0., 50.].iter().all(|k| c.tunnel(d + k));
+        // 운전실이나 맨 뒤 차가 어귀에서 50 m 안이면 바깥의 거리가 보이는 것으로 친다(어림). `d`는 열차의 가운데다.
+        let end = c.half_train;
+        let hidden = !above && [-end - 50., -end, 0., end, end + 50.].iter().all(|k| c.tunnel(c.shift(d, *k)));
         // The land is built on the course of `scenery`, so the track that exists is told in its distances.
         let scenery = crate::seoul::trunk::scenery(&course);
         let on_map = |d: f64| scenery.reference(d);
