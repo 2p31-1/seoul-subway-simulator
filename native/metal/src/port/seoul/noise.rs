@@ -403,6 +403,8 @@ fn build() -> Vec<(&'static str, Section)> {
         ("curb", section(&[(0.05, 0x8f897d, Slab)], 0x8f897d, 5., 0., -0.45)),
         ("greyTall", section(&[(0.72, 0x8d877c, Slab), (3.75, 0x8f8c8f, Flat)], 0x77757a, 2.5, 0., -0.45)),
         ("masonry", section(&[(1.95, 0x7d6f64, Flat), (3.45, 0xdce1de, Pane)], 0xa9aca6, 2.5, 0., -0.45)),
+        // 월계 3번 출구의 남쪽에서 길을 따라 선 어두운 판과 선로 쪽으로 꺾인 머리(사진 20242, 27044). 치수는 이웃한 "grey"에 맞춘 추정이다.
+        ("streetGrey", Section { setback: 3.16, ..section(&[(2.6, 0x5c595b, Flat), (3.18, 0x747173, Flat)], 0x5f5d5e, 2.5, 0.15, 0.28) }),
         // The stained retaining wall under the depot, 117-123 s: some 0.35 m above the eye of
         // someone who stands in the train. Behind the trough on the shoulder.
         ("yardWall", Section { setback: 3.46, ..section(&[(2.75, 0x857b70, Slab)], 0x6a6259, 12., 0., -0.45) }),

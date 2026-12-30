@@ -197,6 +197,16 @@ static ONSU: Look = Look {
     accent: None,
     dusty: false,
 };
+/// 월계 3번 출구의 남쪽(20242, 27044): 짙은 회색의 가로 판과 어두운 H형 기둥, 선로 쪽으로 꺾인 조금 밝은 머리. 저녁 사진이라 색은 추정이다.
+static STREET_GREY: Look = Look {
+    foot: 0.28,
+    bands: Cow::Borrowed(&[(2.6, 0x5c595b, Louver), (3.18, 0x747173, Louver)]),
+    post: 0x5f5d5e,
+    bay: 2.5,
+    lean: Some((2.6, 0.15)),
+    accent: None,
+    dusty: false,
+};
 /// Between Jungnang and Sangbong, beyond the tracks: a picture of hills in louvred sheets of one
 /// colour each (xd6NO3G6Lh8 2982-2997 s). `mural` has their paint. Heights and bays are estimates.
 static MURAL: Look = Look {
@@ -253,6 +263,9 @@ pub fn sheets_of(style: &str) -> Option<&'static Look> {
     }
     if style == "stoneSlots" {
         return Some(&ONSU);
+    }
+    if style == super::street_wall::STYLE {
+        return Some(&STREET_GREY);
     }
     if style == "mosaic" && !WEB_LOOK {
         return Some(&MURAL);

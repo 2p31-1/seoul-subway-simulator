@@ -16,7 +16,9 @@ const CLEAR: f64 = 6.;
 /// Entrances on the line of a wall: station, and from where to where it is left open. The stair of
 /// exit 3 of Wolgye comes down beside the track (stations/wolgye_exit.rs), so there is no wall from
 /// its head to 6 m before its door.
-const DOORS: [(&str, [[f64; 2]; 2]); 1] = [("월계", [[7138.7, -7318.5], [7138.7, -7287.6]])];
+const DOORS: [(&str, [[f64; 2]; 2]); 1] = [("월계", [[7138.7, -7318.5], WOLGYE_SOUTH])];
+/// 거기서 표의 벽이 다시 시작되는 곳. 문의 기둥까지는 `street_wall.rs`가 잇는다.
+pub(super) const WOLGYE_SOUTH: [f64; 2] = [7138.7, -7287.6];
 
 /// From the middle of a station to the end of its platform, towards the sign of `way`.
 pub(super) fn reach(c: &Course, st: &Platform, way: f64) -> f64 {

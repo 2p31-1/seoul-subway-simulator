@@ -304,7 +304,7 @@ pub fn route_barriers(c: &Course) -> Vec<NoiseRun> {
     if !WEB_LOOK && ONE_WALL {
         runs.retain(|r| r.style != "stepped");
     }
-    super::wall_ends::off_platforms(c, runs)
+    super::street_wall::restyle(c, super::wall_ends::off_platforms(c, runs))
 }
 /// A wall of the tables where `way.rs` would put a plain retaining wall as well.
 struct Front {
@@ -671,6 +671,10 @@ pub(super) struct Place<'a> {
 /// Whether a run of the tables stops in the open at its two ends: no wall
 /// goes on from there on the same side, and no tunnel or platform is near.
 fn free_ends(c: &Course, run: &Barrier, side: f64) -> [bool; 2] {
+    // 한쪽은 입구 옆의 벽, 다른 쪽은 표의 벽이 잇는다.
+    if run.style == super::street_wall::STYLE {
+        return [false; 2];
+    }
     let others: Vec<NoiseRun> = route_barriers(c)
         .into_iter()
         .filter(|r| (r.side == 0. || r.side == side) && !(r.first == run.first && r.last == run.last) && !open_fence(r.style))
@@ -747,6 +751,9 @@ fn foot_line(c: &Course, style: &str, d: f64, side: f64, axis: f64, offset: f64)
 fn plinth_base(c: &Course, mid: f64, side: f64, offset: f64, style: &str) -> f64 {
     if outer_rail(c, mid, side) > 6. || offset > 7.5 {
         -12.
+    } else if style == super::street_wall::STYLE {
+        // 비탈이 없는 자리라 옆길의 밑까지 내려간다.
+        -super::street_wall::DEEP
     } else if style == "hillWall" && !WEB_LOOK {
         // Down into the slope of the bank, which lies 2.5 m below the rail there.
         -4.

@@ -78,7 +78,7 @@ fn wolgye_three_keeps_both_lower_flights_free_of_the_bank() {
         assert!(slope_room(here, [top + 1., z]) > 25.);
     }
     // Leave the upper bridge, the street and the freestanding sign clear.
-    for [x, z] in [[7139., -7315.], [7131.5, -7294.], [7139.1, -7288.6]] {
+    for [x, z] in [[7139., -7315.], [7131.5, -7294.], [7139.1, -7288.6], [7138., -7288.6]] {
         assert!(!at_stairs(x, z, 0.5));
     }
 }
@@ -371,7 +371,8 @@ fn street(f: &StreetFace) {
         }
         f.rod([a - 0.4, 0.4, y + 0.55], [a + 0.4, 0.4, y + 0.55], 0.05, 0x26282a);
     }
-    let (a, v) = (HALF + 5.4, -4.4);
+    // 뒤의 담(street_wall.rs, x 7138.7부터)에 닿지 않고 그 앞에 선다(20242).
+    let (a, v) = (HALF + 5.4, -3.3);
     let y = f.ground(a, v);
     f.box_(PANEL, a, v, y + 1.2, 0.35, 2.6, 0.95, 0x33302f);
     f.box_(PANEL, a, v, y + 4.2, 0.35, 3.4, 0.95, 0x1d4f9e);

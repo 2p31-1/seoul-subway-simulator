@@ -20,6 +20,7 @@ use super::open_bank::{grass_edge, grass_edge_at};
 use super::seoul_facades::tree;
 pub use super::turnout::Axis;
 use super::turnout::platform_access;
+use super::street_wall;
 use super::verge::{FOLIAGE, grass_clump, verge, verge_land};
 use super::way::outer_axis;
 use super::bridges::spans;
@@ -920,13 +921,14 @@ pub(crate) fn shoulder_level(c: &Course, a: f64, z: f64, side: f64, outer: Axis,
     };
     js::through(a, z, 1.).map(level).fold(f64::INFINITY, js::min)
 }
-/// 노반의 `x`에서 바깥으로, 역과 함께 그린 덮개 계단(stair_plots.rs)까지 남은 폭. 앞에 계단이 없으면 무한대다.
+/// 노반의 `x`에서 바깥으로, 역과 함께 그린 덮개 계단(stair_plots.rs)이나 길가의 담(street_wall.rs)까지 남은 폭. 앞에 그런 것이 없으면 무한대다.
 pub(crate) fn before_stairs(c: &Course, d: f64, side: f64, x: f64) -> f64 {
     let at = |x: f64| {
         let p = c.place(d, x * c.layout_sign(d), 0.);
         [p.x, p.z]
     };
-    slope_room(at(x), at(x + side))
+    let room = slope_room(at(x), at(x + side));
+    street_wall::edge(c, d, side).map_or(room, |e| js::min(room, e.room(side * (x - outer_axis(c, d, side)))))
 }
 /// `a`와 `z` 사이의 노반이 그런 계단의 가까이를 지나는가. `before_stairs`를 거리마다 묻기 전에 본다.
 pub(crate) fn stairs_along(c: &Course, a: f64, z: f64) -> bool {
@@ -1017,7 +1019,13 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
     // 대피선의 비탈이 그 옆 측선의 노반 밑을 지나 옹벽 앞으로 나왔다. 벽에 둥근 풀밭이 붙은 것처럼 보였다(동두천 남쪽).
     let yard = Abreast::new(c, a, z, side, outer);
     let beds = |d: f64| js::max(0.02, js::min(1., (yard.room(d) - 1.72) / 4.18));
-    let clear = |d: f64| js::min(js::min(low(d), streets.spread(d, edge(d), side, 4.18)), beds(d));
+    // 길가의 담(street_wall.rs) 앞에서는 비탈을 접지 않고 담 속에서 자른다.
+    let walled = street_wall::beside(c, [a, z], side);
+    let held = |d: f64| if walled { street_wall::edge(c, d, side) } else { None };
+    let clear = |d: f64| {
+        let slope = if held(d).is_some_and(|e| e.whole()) { low(d) } else { js::min(low(d), streets.spread(d, edge(d), side, 4.18)) };
+        js::min(slope, beds(d))
+    };
     let narrow = squeeze.is_none() && ([a, mid, z].iter().any(|d| clear(*d) < 1.) || !streets.bores.is_empty() || streets.stairs || !yard.is_empty());
     let spread = if narrow { Some(&clear as Axis) } else { squeeze.as_ref().map(|f| f as Axis) };
     if wall.is_some() {
@@ -1052,7 +1060,13 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
     let green = c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf");
     let least = on_bore(c, a, z, &edge);
     let down_to = |d: f64, _: f64, y: f64| js::max(y, js::max(least(d), streets.least(d, shift(d) + side * 1.72)));
-    let edge = Sweep { shift: Some(&shift), stretch: spread, height: Some(&down_to), ..Sweep::default() };
+    let cut = |d: f64, x: f64| {
+        let Some(e) = held(d) else { return x };
+        let f = spread.map_or(1., |s| s(d));
+        side * (e.held(1.72 * (1. - f) + x.abs() * f) - 1.72 * (1. - f)) / f
+    };
+    let cut: Option<&dyn Fn(f64, f64) -> f64> = if walled { Some(&cut) } else { None };
+    let edge = Sweep { shift: Some(&shift), stretch: spread, height: Some(&down_to), cut, ..Sweep::default() };
     let gravel = if green { &SHOULDER[..3] } else { &SHOULDER[..] };
     let (stone, tone) = shoulder_stone(&b.kit, 0x988b75);
     b.sweep_with(stone, a, z, &sided(side, gravel), tone, 2.15, step, edge);
@@ -1061,7 +1075,10 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
         let edge = Sweep { shift: Some(&shift), lum: Some(&light), stretch: spread, height: Some(&down_to), ..Sweep::default() };
         b.sweep_with(bank_surface(b), a, z, &sided(side, &grass), 0xffffff, 23., step, edge);
     }
-    let axis = |d: f64| shift(d) + side * 5.9 * spread.map_or(1., |s| s(d));
+    let axis = |d: f64| {
+        let foot = shift(d) + side * 5.9 * spread.map_or(1., |s| s(d));
+        held(d).map_or(foot, |e| outer(d) + side * e.held(side * (foot - outer(d))))
+    };
     let ends: Vec<f64> = rail_decks(c).iter().flat_map(|p| [p.a, p.z]).filter(|d| *d > a - 23. && *d < z + 23.).collect();
     let profile =
         [P(0., -3.32), P(3.2, -8.2), P(6.5, -11.2), P(7.5, -11.27), P(15., -18.4), P(16., -18.47), P(23., -25.), P3(25., -36., 0.64)];
@@ -1075,7 +1092,7 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
         // 풀밭은 바깥 선로에서 이만큼 떨어진 데서 시작한다.
         let from = 1.72 + 4.18 * wide;
         f = js::max(0., js::min(f, (yard.room(d) - from) / (25. * wide)));
-        (0.005 + 0.995 * f) * wide
+        (0.005 + 0.995 * f) * wide * held(d).map_or(1., |e| e.share())
     };
     let foot = bank_foot(b, &axis, Some(&stretch), 36.);
     let least = on_bore(c, a, z, &axis);
@@ -1094,10 +1111,13 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
     if streets.stairs {
         behind_stairs(b, a, z, side, &|d| outer(d) + side * 1.72);
     }
+    if walled {
+        street_wall::gate(b, a, z, side, outer);
+    }
     wall.is_some()
 }
 /// 월계 3번의 계단과 입구 옆에서 접힌 비탈을 받치는 낮은 콘크리트 담(사진 20242, 27044의 회색 담 밑). 높이는 노반에 맞춘 추정이고,
-/// 그 위의 방음벽은 세우지 않는다. `edge`는 자갈 어깨의 윗모서리다.
+/// 그 위의 방음벽은 세우지 않는다. 문의 남쪽에서는 `street_wall.rs`의 담이 이어받는다. `edge`는 자갈 어깨의 윗모서리다.
 fn behind_stairs(b: &Batch, a: f64, z: f64, side: f64, edge: Axis) {
     /// 비탈이 이보다 넓게 남으면 담이 끝난다.
     const NARROW: f64 = 0.8;
@@ -1109,7 +1129,7 @@ fn behind_stairs(b: &Batch, a: f64, z: f64, side: f64, edge: Axis) {
     let room = |d: f64| before_stairs(c, d, side, edge(d));
     let here = |d: f64| {
         let p = c.place(d, edge(d) * c.layout_sign(d), 0.);
-        room(d) < NARROW && needs_wall(p.x, p.z)
+        room(d) < NARROW && needs_wall(p.x, p.z) && !street_wall::takes_over(c, d, side)
     };
     let foot = |d: f64| edge(d) + side * js::min(NARROW, room(d));
     let face = sided(side, &[P(0., -3.4), P(0., TOP), P(THICK, TOP), P(THICK, -3.4)]);

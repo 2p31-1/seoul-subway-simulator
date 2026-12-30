@@ -270,6 +270,7 @@ pub mod stop_guide;
 pub mod storefronts;
 pub mod street_finish;
 pub mod street_signals;
+mod street_wall;
 pub mod stairwell;
 pub mod stair_pit;
 pub mod avenue_trees;
