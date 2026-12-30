@@ -11,7 +11,7 @@ use seoul_port::scene::other_lines::partners;
 use seoul_port::scene::pits::{pits, platforms};
 use seoul_port::scene::platform_access::{PlatformExit, platform_exits};
 use seoul_port::scene::station::Station;
-use seoul_port::scene::stations::bridge_hall::under_hall;
+use seoul_port::scene::stations::bridge_hall::{hall_footing, under_hall};
 use seoul_port::scene::turnout::platform_access;
 use seoul_port::scene::way::{outer_axis, track_section};
 use seoul_port::geom::Geometry;
@@ -214,6 +214,58 @@ fn halls_under_the_platforms_keep_off_the_streets() {
         assert_eq!(seen, if key == "K1" { 3 } else { 1 }, "{key} {dir}: 볼 역");
     }
     assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
+/// 도봉, 대방, 대야미의 대합실은 바닥이 길보다 2 m 안팎만 높아 밑으로 차가 지날 수 없다. 옆의 골목과 앞의 지하차도에 들지 않아야 한다.
+#[test]
+fn low_halls_keep_off_the_roads_beside_and_before_them() {
+    let mut failed = vec![];
+    for (key, dir) in ["K1", "K4"].into_iter().flat_map(|key| [(key, 1.), (key, -1.)]) {
+        let (c, land) = land(key, dir);
+        let mut seen = 0;
+        for st in c.stations.iter().filter(|st| ["도봉", "대방", "대야미"].contains(&&*st.stop.name)) {
+            seen += 1;
+            let hall = under_hall(&c, st, &platforms(&c, st), c.line.train.floor - 0.026, platform_access(&c, st), None).expect("대합실");
+            let mut least = (f64::INFINITY, [0.; 2]);
+            for (n, m) in (0..=60).flat_map(|n| (0..=40).map(move |m| (f64::from(n) / 60., f64::from(m) / 40.))) {
+                let p = hall.place(&c, hall.a - 0.2 + (hall.z - hall.a + 1.9) * n, hall.left + (hall.right - hall.left) * m, hall.y);
+                let (i, j) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
+                for id in (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))).flat_map(|c| land.roads.corrected(c).collect::<Vec<_>>()) {
+                    let r = &land.roads[id];
+                    let (dx, dz) = (r.u - r.x, r.v - r.z);
+                    let t = (((p.x - r.x) * dx + (p.z - r.z) * dz) / (dx * dx + dz * dz).max(1e-9)).clamp(0., 1.);
+                    let gap = (r.x + dx * t - p.x).hypot(r.z + dz * t - p.z) - r.width / 2.;
+                    if !r.bridge && gap < least.0 {
+                        least = (gap, [p.x, p.z]);
+                    }
+                }
+            }
+            println!("{key} {dir} {}: 가장 가까운 차도까지 {:.1} m {:.0?}", st.stop.name, least.0, least.1);
+            if least.0 <= 0. {
+                failed.push(format!("{key} {dir} {}: 차도로 {:.1} m 들어감 {:.0?}", st.stop.name, -least.0, least.1));
+            }
+        }
+        assert_eq!(seen, if key == "K1" { 2 } else { 1 }, "{key} {dir}: 볼 역");
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
+/// 인천논현의 대합실은 두 차도 위에 떠 있으므로 바닥에서 땅까지 벽을 세우지 않는다. 땅에 선 대야미에는 그 벽이 있다.
+#[test]
+fn no_wall_closes_the_street_under_the_hall_of_incheon_nonhyeon() {
+    let kit = Surfaces::open();
+    for (key, name, walled) in [("Kd", "인천논현", false), ("K4", "대야미", true)] {
+        for dir in [1., -1.] {
+            let (c, land) = land(key, dir);
+            let st = c.stations.iter().find(|st| &*st.stop.name == name).unwrap();
+            let hall = under_hall(&c, st, &platforms(&c, st), c.line.train.floor - 0.026, platform_access(&c, st), None).expect("대합실");
+            let b = Batch::new(&c, &kit, "");
+            hall_footing(&b, st, &hall, &|x, z| land.ground(x, z));
+            let low = Built::new(&b.finish()).0.iter().flatten().map(|p| f64::from(p[1])).fold(f64::INFINITY, f64::min);
+            let floor = c.frame(st.d).y + hall.y;
+            assert_eq!(low < floor - 0.5, walled, "{key} {dir} {name}: 가장 낮은 벽 {low:.2}, 바닥 {floor:.2}");
+        }
+    }
 }
 
 /// 대합실 위를 덮은 흙은 대합실의 끝에서 멈춘다. 예전에는 토막 하나가 더 놓여, 굴봉산역 밑을 지나는 길을 흙벽이 막았다.

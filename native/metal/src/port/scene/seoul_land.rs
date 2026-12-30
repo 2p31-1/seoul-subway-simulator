@@ -1012,6 +1012,7 @@ impl Heights {
     /// 27.26 m다. 높은 건물의 지붕이 땅으로 섞인 것으로 본다(추정). 그 땅에 얹힌 대로는 옆 골목 한 점의 한도까지 눌려 50~56 m에
     /// 놓였고, 그 한 점이 조금 다르면 장면마다 대로와 땅이 2 m씩 달랐다. 대로를 두 역의 공표 높이로 고르고 멀어지며 되돌린다.
     /// 축과 반지름, 2%의 오르막은 추정이다. 높이는 올리지 않고, 굴을 덮은 흙보다 낮추지 않는다. 서쪽의 구내는 그대로 둔다.
+    /// 땅 밑으로 서울역을 지나는 노선에서도 하늘이나 출구에서 보면 이 땅이 보이므로, 서울역이 있는 노선은 모두 고른다.
     fn level_seoul_square(&mut self, c: &Course) {
         /// 대로의 축(x)과 고르는 두 끝(z).
         const ROAD: f64 = -463.;
@@ -1022,11 +1023,11 @@ impl Heights {
         const FAR: f64 = 352.;
         /// 굴이 이만큼 가까운 점은 그 위의 흙을 남긴다. `cover_tunnels`와 같다.
         const OVER: f64 = 160.;
-        let first = c.line.code.starts_with("K1");
-        let Some(st) = c.stations.iter().find(|s| &*s.stop.name == "서울역").filter(|_| !WEB_LOOK && first) else { return };
-        let soil = proportions(c).roof + 0.4 + 1.8;
+        let Some(st) = c.stations.iter().find(|s| &*s.stop.name == "서울역").filter(|_| !WEB_LOOK) else { return };
+        let Proportions { roof, tube_r, cy, .. } = proportions(c);
+        let soil = |d: f64| (if is_tube(c, d) { tube_r + cy + 0.3 } else { roof + 0.4 }) + 1.8;
         let run = (-60..=60).map(|k| st.d + f64::from(k) * 16.).filter(|d| (0. ..=c.length).contains(d) && c.tunnel(*d));
-        let bore: Vec<[f64; 3]> = run.map(|d| c.frame(d)).map(|p| [p.x, p.z, p.y + soil]).collect();
+        let bore: Vec<[f64; 3]> = run.map(|d| (c.frame(d), soil(d))).map(|(p, soil)| [p.x, p.z, p.y + soil]).collect();
         let [[from, high], [to, low]] = PUBLISHED;
         for i in -8..=-2 {
             for j in 11..=28 {

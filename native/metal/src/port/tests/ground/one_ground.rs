@@ -89,3 +89,27 @@ fn line_two_sees_the_same_ground_at_gongwon_ro() {
     }
     assert!(rows.is_empty(), "{}", rows.join("\n"));
 }
+
+/// 서울역을 땅 밑으로 지나거나 거기서 떠나는 다른 노선의 장면도 역 앞을 1호선처럼 고른 땅으로 본다. 표고로 두면 20 m 넘게 높다.
+#[test]
+fn every_line_of_seoul_station_sees_the_same_square() {
+    const PUBLISHED: f64 = 29.69;
+    /// 앞의 시험과 같다. 추정.
+    const NEAR: f64 = 3.;
+    /// 9번, 9-1번, 10번, 14번 출구.
+    const EXITS: [[f64; 2]; 4] = [[-419., 1122.], [-462., 1215.], [-378., 1322.], [-490., 1383.]];
+    let (_, first) = land("K1", 1.);
+    let mut rows = vec![];
+    for (key, dir) in ["K4", "KcS", "Ke", "Ko"].into_iter().flat_map(|key| [1., -1.].map(|dir| (key, dir))) {
+        let (_, second) = land(key, dir);
+        let road = [-434., -490.].into_iter().flat_map(|x| (0..=6).map(move |k| [x, 1100. + f64::from(k) * 20.]));
+        for [x, z] in road.chain(EXITS) {
+            let level = second.ground(x, z);
+            let [a, b] = [&first, &second].map(|land| land.road_base(x, z));
+            if (level - PUBLISHED).abs() > NEAR || (a - b).abs() > APART {
+                rows.push(format!("{key} {dir}: [{x}, {z}]의 땅 {level:.1} m, 길을 놓기 전 {b:.1} m, 1호선에서 {a:.1} m"));
+            }
+        }
+    }
+    assert!(rows.is_empty(), "{}", rows.join("\n"));
+}

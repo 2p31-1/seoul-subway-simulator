@@ -244,7 +244,7 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
     let left = js::min_of(platforms.iter().map(|p| p[0])) - more + inset;
     let right = js::max_of(platforms.iter().map(|p| p[1])) + more - inset;
     let way = stairs_way(c, st);
-    let length = if stairs_back(st) { BACK_HALL } else { 27. };
+    let length = if stairs_back(st) { BACK_HALL } else if daeyami(c, st) { DAEYAMI_HALL } else { 27. };
     let door = super::arex_belts::belts(c, st).map_or(if wells.is_some() || (code.starts_with("K1") || code == "K4") && super::arex_belts::by_windows(c, st).is_some() { 2.1 } else { 2.3 }, |belts| 2. * belts.half + 0.14);
     let run = super::arex_belts::descent(c, st, 6.82);
     let mut hall = end_hall(access + way * 6.82, way, length, left, right, &stairs, run, Some(f - UNDERPASS_DROP), door)?;
@@ -267,6 +267,16 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
 /// Length of the hall of Sinnae. A road runs under the platforms 20 m from the foot
 /// of its stairs.
 const BACK_HALL: f64 = 17.;
+/// Length of the hall of Daeyami. Daeya 1-ro passes below the tracks 25.8 m from the middle of
+/// the platforms, right past the end of the hall (#24983, #28697). An estimate.
+const DAEYAMI_HALL: f64 = 19.;
+fn daeyami(c: &Course, st: &Platform) -> bool {
+    !WEB_LOOK && c.line.code.starts_with("K4") && st.stop.code == "446"
+}
+/// Incheon Nonhyeon hangs above two carriageways on piers of its own (suin_front.rs).
+fn hung(c: &Course, st: &Platform) -> bool {
+    !WEB_LOOK && c.line.code.starts_with("Kd") && st.stop.code == "K262"
+}
 /// From end to end of the storey that such a hall takes on Line 1. The way is
 /// drawn before the hall is planned, and the columns of the bridge have to stay
 /// clear of the room.
@@ -335,7 +345,7 @@ pub fn hall_footing(b: &Batch, st: &Platform, hall: &Hall, ground: &dyn Fn(f64, 
     // Over a valley or a sunken road it would be a wall of its own.
     // The hall of Sinnae is the storey above the street.
     let most = if stairs_back(st) { 5. } else { 3.6 };
-    if !(deepest > 0.06 && deepest < most) {
+    if !(deepest > 0.06 && deepest < most) || hung(c, st) {
         return;
     }
     let h = deepest + 0.35;

@@ -46,6 +46,18 @@ const GANAM: [([f64; 4], [f64; 4]); 4] = [
     ([-26732., 7353., -26734., 7397.], [-26733.5, 7353., -26734., 7397.]),
 ];
 
+/// 도봉역의 동쪽 옆을 나란히 지나는 골목. 지도의 가운데가 하행 레일에서 7.2~8.2 m라, 폭 4 m의 골목이 어림한 폭 5.8 m의 승강장 밑 벽과 대합실로
+/// 1.4 m 들어갔다. 레일에서 9.7 m로 옮기고 폭을 3 m로 줄인다. 자리와 폭은 추정이다. 남쪽(z -12467 너머)은 벽과 집 사이에 길이
+/// 들어갈 틈이 없어 지도대로 둔다.
+const DOBONG: [([f64; 4], [f64; 4]); 6] = [
+    ([5999., -12701., 5993., -12658.], [5999., -12701., 5995.4, -12657.7]),
+    ([5993., -12658., 5987., -12615.], [5995.4, -12657.7, 5989.4, -12614.7]),
+    ([5987., -12615., 5982., -12572.], [5989.4, -12614.7, 5983.5, -12571.8]),
+    ([5982., -12572., 5977., -12541.], [5983.5, -12571.8, 5979.2, -12540.7]),
+    ([5977., -12541., 5973., -12509.], [5979.2, -12540.7, 5974.8, -12508.8]),
+    ([5973., -12509., 5967., -12467.], [5974.8, -12508.8, 5967., -12467.]),
+];
+
 /// The widths of the tables come from the map as it was before `relane`. Where that has since narrowed a
 /// carriageway to its real lanes, the narrower one holds.
 pub fn cut_roads(c: &Course, roads: &mut RoadNetwork) {
@@ -55,7 +67,10 @@ pub fn cut_roads(c: &Course, roads: &mut RoadNetwork) {
     for (ends, [x, z, u, v]) in GANAM {
         change(roads, ends, |row| Edit::Replace(Box::new(Road { x, z, u, v, width: 6., forward: 1., turns: 0., mapped: Some(Box::new((ends, row.width))), ..row.clone() })));
     }
-    // 같은 점에서 갈라지는 골목도 따라 옮긴다.
+    for (ends, [x, z, u, v]) in DOBONG {
+        change(roads, ends, |row| Edit::Replace(Box::new(Road { x, z, u, v, width: 3., mapped: Some(Box::new((ends, row.width))), ..row.clone() })));
+    }
+    // 가남로와 같은 점에서 갈라지는 골목도 따라 옮긴다.
     change(roads, [-26732., 7353., -26739., 7366.], |row| Edit::Replace(Box::new(Road { x: -26733.5, ..row.clone() })));
     for &[x, z, u, v, x1, z1, u1, v1, width] in NARROWED.get(&*c.line.code).into_iter().flatten() {
         change(roads, [x, z, u, v], |row| {
@@ -222,5 +237,16 @@ mod tests {
         }
         assert!(GANAM.windows(2).all(|p| p[0].1[2..] == p[1].1[..2]));
         assert_eq!((GANAM[0].1[..2].to_vec(), GANAM[3].1[2..].to_vec()), (GANAM[0].0[..2].to_vec(), GANAM[3].0[2..].to_vec()));
+    }
+
+    /// 도봉역 옆 골목의 여섯 토막은 지도에 있는 그대로 적혔고, 옮긴 뒤에도 끝이 서로 맞는다.
+    #[test]
+    fn the_lane_beside_dobong_stays_joined() {
+        use super::super::road_network::tests::MAP;
+        for (ends, _) in &DOBONG {
+            assert!(MAP.range(middle_cell(*ends)).any(|id| [MAP[id].x, MAP[id].z, MAP[id].u, MAP[id].v] == *ends), "{ends:?}");
+        }
+        assert!(DOBONG.windows(2).all(|p| p[0].1[2..] == p[1].1[..2] && p[0].0[2..] == p[1].0[..2]));
+        assert_eq!((DOBONG[0].1[..2].to_vec(), DOBONG[5].1[2..].to_vec()), (DOBONG[0].0[..2].to_vec(), DOBONG[5].0[2..].to_vec()));
     }
 }

@@ -660,15 +660,17 @@ fn kiosk(side: &'static [f64], at: f64, exit: &'static str, wall: u32, finish: W
 }
 const LEFT: &[f64] = &[-1.];
 const RIGHT: &[f64] = &[1.];
+const DAEYAMI_WAY: f64 = if WEB_LOOK { 24. } else { 17. };
 /// Ways in at the numbered exits of the map. No photograph shows exits 2 to
 /// 5 of Wondang, so they share the plain house. At Daeyami the wall beside the
-/// underpass is brick (#28697).
+/// underpass is brick (#28697). The map has both exits at 24 m, where the houses
+/// would reach into the road, so they stand 7 m before it against the hall.
 fn kiosks(c: &Course, st: &Platform) -> Vec<Front> {
     match station_key(&c.line.code, &st.stop.code) {
         ("K3", "316") => [(RIGHT, 17., "2"), (RIGHT, -35., "3"), (LEFT, -40., "4"), (LEFT, 12., "5")]
             .map(|(side, at, exit)| kiosk(side, at, exit, 0xcfd1cd, Wall::Panel, Paving::Slabs))
             .into(),
-        ("K4", "446") => [(LEFT, 24., "1"), (RIGHT, 24., "2")]
+        ("K4", "446") => [(LEFT, DAEYAMI_WAY, "1"), (RIGHT, DAEYAMI_WAY, "2")]
             .map(|(side, at, exit)| kiosk(side, at, exit, 0x9a5f4c, Wall::Brick, Paving::Brick))
             .into(),
         _ => vec![],
