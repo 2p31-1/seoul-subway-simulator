@@ -5,6 +5,8 @@ use crate::course::{Course, Frame, elevation};
 use crate::js;
 use crate::lines::{clamp, mix, segment, smoothstep};
 use crate::material::WEB_LOOK;
+use crate::seoul::map::centre::{across, centre};
+use crate::seoul::map::pairs;
 use std::sync::{Arc, LazyLock};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -117,6 +119,27 @@ impl YongsanTrack {
             let len = js::hypot(&[b[0] - a[0], b[1] - a[1]]);
             let (dx, dz) = ((b[0] - a[0]) / len, (b[1] - a[1]) / len);
             YongsanPoint { x: moved[i][0], z: moved[i][1], dx, dz, yaw: js::atan2(-dx, -dz), ..*p }
+        });
+        let survey = Survey { start: self.survey.start, end: self.survey.end, points: points.collect() };
+        Self { survey: Arc::new(survey), ..self.clone() }
+    }
+    /// 경의중앙선의 그 본선(`down`이나 `up`)의 중심선에 놓는다. `share`는 시작에서 잰 거리마다 옮기는 몫이다.
+    fn on_centre(&self, road: &str, share: impl Fn(f64) -> f64) -> Self {
+        let road = centre("Kc", road);
+        self.on_lane(|p| {
+            let at = [p.x, p.z];
+            across(road, road.nearest(at), at, [p.dx, p.dz]).map_or(0., |(_, x)| x * share(p.s - self.start))
+        })
+    }
+    /// 옆에 있는 선로 `beside`의 높이로 맞춘다. `profile`은 그 선로의 것이다. 거리는 두 선로가 저마다 잰다.
+    fn level_with(&self, beside: &Self, profile: &[[f64; 3]]) -> Self {
+        let points = self.points().iter().map(|p| {
+            let s = (0..8).fold(p.s, |s, _| {
+                let q = beside.point(s);
+                q.s + (p.x - q.x) * q.dx + (p.z - q.z) * q.dz
+            });
+            let pitch = js::atan((elevation(profile, s + 2.) - elevation(profile, s - 2.)) / 4.);
+            YongsanPoint { y: elevation(profile, s), pitch, ..*p }
         });
         let survey = Survey { start: self.survey.start, end: self.survey.end, points: points.collect() };
         Self { survey: Arc::new(survey), ..self.clone() }
@@ -277,6 +300,15 @@ fn build() -> Junction {
         &commuter(-1483.491),
         -1008., -140., -733.08, -514.98, YARD_TOLERANCE, false,
     );
+    // 마디는 91~136 m까지 떨어져 있어 그 사이의 현은 굽이에서 1 m 가까이 벗어난다. 두 선로를 열차와 같은 중심선에 놓는다.
+    // 하행은 굴 앞에서 열차(pairs.rs의 `hold`)처럼 옮겨 가고, 상행의 높이는 열차처럼 하행을 따른다.
+    let (down, up) = if WEB_LOOK {
+        (down, up)
+    } else {
+        let down = down.on_centre("down", |s| smoothstep(pairs::EASE[0], pairs::EASE[1], s));
+        let up = up.on_centre("up", |_| 1.).level_with(&down, &commuter(-1493.145));
+        (down, up)
+    };
     // OSM 308993740/317153983, Line 1 below the crossing.
     let one_down = alignment(
         -1544.262,

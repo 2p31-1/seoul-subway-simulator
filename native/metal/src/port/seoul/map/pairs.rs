@@ -13,7 +13,7 @@ use crate::scene::way::{far_siding_at, gap_at, siding_at};
 pub const LINES: [&str; 19] =
     ["Kc", "Kd", "Ke", "Kf", "Kh", "Ki", "K2", "K2S", "K3", "K4", "K6", "K7", "K9", "Ka", "Kb", "Kk", "KjD", "Kg", "KfG"];
 /// 쓰지 않는 자리에서 이만큼 떨어진 곳부터 옮기기 시작해, 이만큼 떨어지면 온전히 옮긴다.
-const EASE: [f64; 2] = [20., 220.];
+pub const EASE: [f64; 2] = [20., 220.];
 /// 하행이 이보다 멀리 있으면 자료의 판이 다른 것이다.
 const APART: f64 = 1.5;
 /// 상행의 배치가 이보다 멀리 있으면 다른 선로를 가리키는 것이다.
