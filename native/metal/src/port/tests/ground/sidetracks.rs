@@ -2905,6 +2905,14 @@ fn the_mains_run_on_into_the_map_past_the_terminals() {
                 let d = st.d + out * run;
                 let a = (d / SECTION).floor() * SECTION;
                 failed.extend(bare_mains(&c, &track_section(&c, &kit, a, a + SECTION).model, [d, d], 1., &tag));
+                // 토막에 레일이 있어도 땅이 그보다 높으면 화면에서는 묻힌다.
+                for x in [0., gap_at(&c, d)] {
+                    let p = c.place(d, x * c.layout_sign(d), 0.);
+                    let over = land.ground(p.x, p.z) - (p.y - RAIL_TOP);
+                    if over > 0. {
+                        failed.push(format!("{tag} {run:.0} m: 옆 {x:.1} m의 선로가 땅에 {over:.2} m 묻힌다"));
+                    }
+                }
             }
             for run in [1., 6., 30., 90., 200.] {
                 let d = face + out * run;

@@ -62,14 +62,17 @@ pub struct Clearance {
 type Floor = dyn Fn(f64, f64, f64, f64, f64) -> f64 + Send + Sync;
 /// 노선의 양 끝 너머로 달리는 선로의 여유를 두는 거리.
 const ROOM: f64 = 180.;
+/// 땅의 점 하나가 선로의 단면에서 높이를 받는 거리(`SeoulLand::cut_railway`).
+const SPREAD: f64 = 130.;
 /// 노선의 양 끝 너머로 땅과 둘레를 선로에 맞추는 거리. 여주에서는 역 뒤의 옆 선로가 약 570 m까지
 /// 평평하게 이어지므로(사진 19802), 선형을 아는 끝(500 m)까지 맞춘다. 짧으면 그 선로가 언덕을 오른다.
 pub fn past_ends(c: &Course, usual: f64) -> [f64; 2] {
     let end = |s: Option<&crate::course::Platform>| {
         // 광교 너머에서는 두 본선이 배경의 구내 선로로 넘어가기 앞까지다. 장암처럼 더 멀리서 넘기면 여유는 거기까지 잇고, 땅은 늘
-        // 맞추던 데서 멈춘다.
+        // 맞추던 데서 멈춘다. 땅의 단면은 앞뒤 `SPREAD`까지 듣는다. 그보다도 먼 데서 넘기는 신창에서는 땅도 거기까지 맞춘다. 멈추면
+        // 역에서 370 m쯤부터 선로가 밭에 묻힌다.
         if let Some(reach) = s.and_then(|s| terminal_yards::reach(c, s)) {
-            return if usual < ROOM { js::min(usual, reach) } else { reach };
+            return if usual < ROOM && reach < usual + SPREAD { js::min(usual, reach) } else { reach };
         }
         if c.line.code == "Kh" && s.is_some_and(|s| s.stop.code == "K420") { 490. } else { usual }
     };
