@@ -2908,6 +2908,74 @@ fn the_mains_run_on_north_of_uijeongbu_for_seodongtan() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 서동탄행의 의정부와 서해선의 일산 너머에서는 줄기의 본선이 이어지고, 지도의 같은 본선이 그 위에 한 벌 더 놓이지 않는다. 전에는
+/// 본선의 여유가 끝나는 180 m부터 두 벌이었다. 건넘선과 측선으로 갈라지는 첫 조각은 남고, 숨긴 자리에는 본선의 레일과 침목이 있다.
+#[test]
+fn the_mains_carried_past_the_terminals_are_drawn_once() {
+    use seoul_port::material::WEB_LOOK;
+    use seoul_port::scene::way::track_section;
+    use seoul_port::scene::world::stream::Stream;
+    use seoul_port::seoul::map::terminal_yards::carried;
+    const SECTION: f64 = 60.;
+    if WEB_LOOK {
+        return;
+    }
+    let kit = Surfaces::open();
+    let mut failed = vec![];
+    // 줄기, 역의 이름, 남아야 하는 갈래의 첫 조각들.
+    let list: [(&str, &str, &str, &[[f64; 4]]); 2] = [
+        ("K1D", "K1", "의정부", &[[6000.6, -19352.7, 6002.4, -19342.1], [5998.2, -19341.7, 5997.6, -19357.7]]),
+        ("Ki", "Kc", "일산", &[[-18764.4, -13086.4, -18751.4, -13080.2], [-18771.2, -13075.9, -18758.4, -13067.8]]),
+    ];
+    for (key, trunk, name, branches) in list {
+        let o = db().trunk(trunk)[0].clone();
+        let there = o.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+        for dir in [1., -1.] {
+            let (c, land) = land(key, dir);
+            let tag = format!("{key} {dir:+}");
+            let [at, out, end] = carried(&c).unwrap();
+            let p = c.frame(at);
+            let (i, j) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
+            let cells = (i - 3..=i + 3).flat_map(|a| (j - 3..=j + 3).map(move |b| (a, b)));
+            let rows: Vec<SideTrack> = cells.flat_map(|cell| land.background_tracks(cell)).collect();
+            let same = |s: &SideTrack, [x, z, u, v]: [f64; 4]| (s.x - x).hypot(s.z - z) < 0.05 && (s.u - u).hypot(s.v - v) < 0.05;
+            for row in branches {
+                if !rows.iter().any(|s| same(s, *row)) {
+                    failed.push(format!("{tag} 갈래의 조각 {row:?}이 없다"));
+                }
+            }
+            for s in rows.iter().filter(|s| !branches.iter().any(|row| same(s, *row))) {
+                // 두 끝이 모두 한 본선 위에 있으면 같은 선로가 두 벌이다.
+                let off = [[s.x, s.z], [s.u, s.v]].map(|[x, z]| {
+                    let away = (x - p.x).hypot(z - p.z);
+                    let (d, q) = cross_section(&o, x, z, there - o.dir * away);
+                    let run = (there - d) * o.dir;
+                    let q = if (190. ..end - 10.).contains(&run) { q } else { f64::INFINITY };
+                    [q.abs(), (q - gap_at(&o, d)).abs()]
+                });
+                if (0..2).any(|k| off[0][k] < 0.5 && off[1][k] < 0.5) {
+                    failed.push(format!("{tag} ({:.1}, {:.1})의 배경 선로가 본선에 겹친다: {off:.2?}", s.x, s.z));
+                }
+            }
+            for run in [200., 290., 380., 450.] {
+                let (d, u) = (at + out * run, there - o.dir * run);
+                let a = (d / SECTION).floor() * SECTION;
+                failed.extend(bare_mains(&o, &track_section(&c, &kit, a, a + SECTION).model, [u, u], 1., &format!("{tag} {run:.0} m")));
+            }
+            // 열차가 역에서 500 m를 가도 숨긴 자리의 본선이 지어져 있다.
+            for run in [0., 250., 500.] {
+                let mut stream = Stream::default();
+                stream.update(&c, at - out * run, false);
+                let [a, z] = stream.extent();
+                if !(a..=z).contains(&(at + out * end)) {
+                    failed.push(format!("{tag} 역에서 {run:.0} m: 본선이 {a:.0}~{z:.0}에만 있다"));
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{} {:#?}", failed.len(), &failed[..failed.len().min(40)]);
+}
+
 /// 장암, 서동탄, 연천, 신창, 오이도, 지평의 정차점 너머에서 본선은 넘겨주는 자리까지 레일과 침목이 있고, 거기서 지도의 선로가 턱 없이 이어받아
 /// 100 m를 더 간다. 본선이 있는 동안 그 자리에 배경 선로가 없고, 넘겨준 뒤에는 본선의 레일이 없다. 전에는 본선이 498 m까지 곧게
 /// 이어져, 180 m쯤부터 나타나는 지도의 선로와 두 벌이었다.

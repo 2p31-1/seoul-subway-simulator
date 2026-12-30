@@ -1789,6 +1789,8 @@ struct BridgeLevels(Mutex<HashMap<usize, Arc<Vec<Option<[f64; 2]>>>>>, Mutex<Has
 const BARRED: &str = "본선에 걸림";
 /// 부본선이나 맞은편 본선의 레일 위라 숨긴 조각의 까닭.
 const RIDDEN: &str = "대피선 위";
+/// 끝역 너머에서 줄기의 본선이 그 자리에 있어 숨긴 조각의 까닭. 레일과 전선은 본선의 것이 이어진다.
+const CARRIED: &str = "끝역 너머의 본선";
 /// 신내에서 두 방향이 한 선로를 쓰는 구간의, 승강장 반대쪽에 있는 칸인가. 셋째 인입선(OSM 864037260)이 여기서 본선의 5.2~6.5 m 옆을
 /// 지난다. 두 선로가 갈라져 있는 봉화산 쪽의 칸은 이음이 그리므로 전과 같이 숨긴다. 승강장 쪽에서 갈라지는 유치선은 지도에서 승강장의
 /// 끝을 지나, 열면 맨땅에서 시작한다.
@@ -2173,6 +2175,7 @@ impl SeoulLand {
     }
     fn lay(&self, row: [f64; 4]) -> Result<SideTrack, &'static str> {
         let c = &*self.course;
+        let map = row;
         let code = &*c.line.code;
         let overlay = if matches!(code, "K4" | "Kd") {
             hanyang_overlay(c, row, &|x, z| self.formation(x, z))
@@ -2246,6 +2249,9 @@ impl SeoulLand {
         if next.is_none() && lead.is_none() && !apart && over.is_none() && taken() && !between_mains(c, row) {
             return Err(if loop_row(c, row) { RIDDEN } else { BARRED });
         }
+        if self.on_carried_main(map) {
+            return Err(CARRIED);
+        }
         let level = |x: f64, z: f64| {
             let bed = super::base_crossing::bed(x, z, &|x, z| self.formation(x, z));
             super::geumjeong::geumjeong_level(c, x, z, oksu_rail_level(c, x, z, bed))
@@ -2287,6 +2293,41 @@ impl SeoulLand {
         }
         out.dedup();
         out
+    }
+    /// 끝역 너머로 이어지는 본선(`terminal_yards::carried`)을 지도에서 한 번 더 적은 조각인가. 본선의 여유(`past_ends`, 180 m)를
+    /// 늘려 가리면 갈라지는 측선과 건넘선까지 숨고, 노선의 끝 너머에는 이음도 놓이지 않아 그 자리가 빈다. 그래서 본선 위의 조각만
+    /// 고른다. 갈래의 첫 조각은 본선에서 0.5 m 남짓밖에 떨어지지 않으므로 거리만으로는 가르지 못한다. 같은 마디에서 같은 쪽으로
+    /// 가는 다른 조각이 본선에 더 가까우면 이 조각은 갈래다.
+    fn on_carried_main(&self, row: [f64; 4]) -> bool {
+        /// 본선의 조각은 두 끝이 모두 본선에서 0.5 m 안에 있다(셈).
+        const SAME: f64 = 1.;
+        let c = &*self.course;
+        let Some([stop, out, end]) = crate::seoul::map::terminal_yards::carried(c) else { return false };
+        // 의정부의 2번에서 떠나는 열차의 선형은 역의 둘레에서 본선을 벗어나므로 줄기에서 잰다.
+        let Some((trunk, at, _)) = trunk_roads(c, stop) else { return false };
+        let p = trunk.frame(at);
+        // 가까운 본선까지의 거리.
+        let off = |x: f64, z: f64| {
+            let away = js::hypot(&[x - p.x, z - p.z]);
+            if away > end {
+                return None;
+            }
+            let [d, q] = from_course(trunk, x, z, at + out * away);
+            let run = (d - at) * out;
+            (run > 0. && run < end).then(|| js::min(js::abs(q), js::abs(q - gap_at(trunk, d))))
+        };
+        let [x, z, u, v] = row;
+        let (Some(a), Some(b)) = (off(x, z), off(u, v)) else { return false };
+        if js::max(a, b) > SAME {
+            return false;
+        }
+        let branch = |[x, z]: [f64; 2], [u, v]: [f64; 2], own: f64| {
+            joined(&self.data.yards, x, z).filter(|r| **r != row).any(|r| {
+                let [p, q] = if r[0] == x && r[1] == z { [r[2], r[3]] } else { [r[0], r[1]] };
+                (p - x) * (u - x) + (q - z) * (v - z) > 0. && off(p, q).is_some_and(|near| near < own)
+            })
+        };
+        !branch([x, z], [u, v], b) && !branch([u, v], [x, z], a)
     }
     /// 지도의 조각이 본선의 건축한계에 들어가는가.
     fn in_main_clearance(&self, [x, z, u, v]: [f64; 4]) -> bool {
@@ -2634,7 +2675,9 @@ impl SeoulLand {
                 })
             };
             let next = || joined(&self.data.yards, x, z);
-            if next().any(on) || bridged() {
+            // 끝역 너머의 본선에 맡긴 이웃의 전선은 본선의 것이 잇는다.
+            let carried = |next: &[f64; 4]| *next != row && matches!(self.placed(*next), Err(CARRIED));
+            if next().any(on) || bridged() || next().any(carried) {
                 return false;
             }
             !next().any(blocked) || !led_on(&self.course, &map, row, end, &|d| road_axes(&self.course, d, false))

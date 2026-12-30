@@ -157,6 +157,28 @@ pub fn fit_tail(c: &Course, d: f64, own: f64) -> f64 {
     past.find(|(out, gaps)| *out > gaps[0][0]).map_or(own, |(out, gaps)| along_table(gaps, out))
 }
 
+/// 끝역 너머로도 줄기의 본선이 이어지는데, 지도의 같은 본선이 배경 선로로 한 벌 더 있는 곳. `end`까지는 본선만 그린다. 분기기와
+/// 건넘선, 나란한 다른 선로는 배경에 그대로 있다. 본선을 끊고 넘기는 `Tail`과 달리 본선은 그 너머까지 이어진다.
+struct Carried {
+    line: &'static str,
+    code: &'static str,
+    /// 정차점에서 본선만 그리는 데까지(m). 선형을 아는 끝(500 m)보다 가깝다.
+    end: f64,
+}
+const CARRIED: [Carried; 2] = [
+    // 의정부. 지도의 두 본선은 가능 쪽 고가가 시작하는 455 m에서 끝나고, 그 너머는 전부터 본선뿐이다.
+    Carried { line: "K1D", code: "110", end: 460. },
+    // 일산. 이 장면의 땅은 역에서 멀면 선로에 맞추지 않아, 480 m쯤부터 700 m쯤까지 본선이 땅에 묻힌다(64 m 표고로 셈한 어림). 배경은 땅
+    // 위에 있으므로, 두 벌의 높이가 0.1 m쯤으로 만나는 마디(455 m)에서 배경에 넘긴다.
+    Carried { line: "Ki", code: "S07", end: 460. },
+];
+/// 그런 끝역의 거리, 거기서 바깥을 향한 부호, 본선만 그리는 길이.
+pub fn carried(c: &Course) -> Option<[f64; 3]> {
+    let row = CARRIED.iter().find(|r| !WEB_LOOK && c.line.shared && r.line == c.line.code)?;
+    let ends = [(c.stations.first(), -1.), (c.stations.last(), 1.)];
+    ends.into_iter().find_map(|(st, out)| st.filter(|s| s.stop.code == row.code).map(|s| [s.d, out, row.end]))
+}
+
 /// 하행의 선형을 연장선에서 지도의 선로로 옮기는 거리.
 pub fn aside(line: &Line, track: &Track, d: f64) -> f64 {
     let Some(y) = yard(&line.code) else { return 0. };

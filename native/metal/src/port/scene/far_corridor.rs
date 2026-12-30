@@ -21,6 +21,7 @@ use super::way::{far_siding_at, gap_at, siding_at};
 use super::yeongdeungpo::yeongdeungpo_layout;
 use super::yongsan_north_yard::yongsan_north_axes;
 use crate::seoul::map::l1::open_roads;
+use crate::seoul::map::terminal_yards::carried;
 use crate::course::Course;
 use crate::geom::{Extra, Geometry, Vertex};
 use crate::js;
@@ -386,7 +387,13 @@ impl FarCorridor {
     }
     fn line(&self) -> Extent {
         let (first, last) = (&self.course.stations[0], self.course.stations.last().unwrap());
-        [first.d - first.half, last.d + last.half]
+        let (a, z) = (first.d - first.half, last.d + last.half);
+        // 배경 선로가 본선에 맡긴 끝역 너머도 여기서 잇는다. 자세한 토막이 끝난 뒤에 그릴 배경이 거기 없다.
+        match carried(&self.course) {
+            Some([at, out, end]) if out < 0. => [js::min(a, at - end), z],
+            Some([at, _, end]) => [a, js::max(z, at + end)],
+            None => [a, z],
+        }
     }
     fn support(&self, r: &Crossing, view: &CorridorView) -> Support {
         if view.distance.is_none_or(|d| self.course.within([r.a, r.b], d, 2160.)) {

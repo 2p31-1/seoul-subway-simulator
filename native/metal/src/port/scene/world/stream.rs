@@ -3,6 +3,7 @@
 use crate::course::{Course, Platform};
 use crate::material::WEB_LOOK;
 use crate::scene::gwangmyeong_yard;
+use crate::seoul::map::terminal_yards::carried;
 use std::ops::RangeInclusive;
 
 /// Metres of track in one section.
@@ -14,6 +15,9 @@ const TUNNEL: [f64; 2] = if WEB_LOOK { [105., 330.] } else { [420., 450.] };
 const PASSED: f64 = if WEB_LOOK { 290. } else { 560. };
 /// The same on a phone that has run short of memory: the end of the longest train is still in it.
 const PASSED_SHORT: f64 = 290.;
+/// 끝역 너머에서 배경 선로가 본선에 맡긴 토막(`carried`)을 남겨 두는 거리. 전에는 역에서 180 m 너머의 배경이 자세한 모형으로 가장
+/// 멀리 750 m(250 m 칸 셋)에서까지 보였다. 먼 띠(far_corridor.rs)는 맑을 때만 보이므로 그동안은 토막이 있어야 한다.
+const CARRIED: f64 = 570.;
 
 /// What to build and what to drop after the viewer has moved.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -95,6 +99,10 @@ impl Stream {
             let (a, z) = if c.dir == 1. { (a - 420., z) } else { (a, z + 420.) };
             let (a, z) = ((a / SECTION).floor() as i64, (z / SECTION).floor() as i64);
             next = a.min(*next.start())..=z.max(*next.end());
+        }
+        if let Some([at, out, end]) = carried(c).filter(|[at, out, _]| (at - d) * out < CARRIED) {
+            let far = ((at + out * end) / SECTION).floor() as i64;
+            next = far.min(*next.start())..=far.max(*next.end());
         }
         let mut change = Change {
             drop_sections: self.sections.clone().filter(|i| !next.contains(i)).collect(),
