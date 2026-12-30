@@ -54,6 +54,19 @@ pub fn nokcheon_north(b: &Batch, floor: f64) {
         }
     });
 }
+const GUIDE_HALF: f64 = 0.15;
+const GUIDE: u32 = 0xd8a63a;
+
+/// In photo 2527 the west strip turns right towards the flight. The amount
+/// of the turn is estimated from the existing landing, short of the riser.
+fn west_turn(exit: &str, centre: f64) -> Option<([f64; 2], [f64; 2])> {
+    if exit != "1" {
+        return None;
+    }
+    let inside = -WIDE / 2.;
+    Some(([centre + GUIDE_HALF, -FOOT - GUIDE_HALF], [inside, inside + 2. * GUIDE_HALF]))
+}
+
 /// Stair and landing on the side `s`, seen from the street.
 fn way_in(f: &StreetFace, s: f64, high: f64, exit: &str) {
     let x = |p: f64, q: f64| span(s * p, s * q);
@@ -108,10 +121,26 @@ fn way_in(f: &StreetFace, s: f64, high: f64, exit: &str) {
         let r = half * if y > 3. { 0.87 } else { 1. };
         f.rod([a - r, -WIDE + 0.06, low + y], [a + r, -WIDE + 0.06, low + y], 0.045, DARK);
     }
-    for i in js::range(1., 5.) {
-        let o = half * (2. * i / 5. - 1.);
+    // Six bays in the west return, each with two small lights just above
+    // the sill (2527). Reuse the existing glass, rails and lower panels.
+    let bays = if exit == "1" { 6. } else { 5. };
+    for i in js::range(1., bays) {
+        let o = half * (2. * i / bays - 1.);
         let up = 2.2 + 2.1 * js::sqrt(js::max(0., 1. - (o / half) * (o / half)));
         f.rod([a + o, -WIDE + 0.06, low + 1.05], [a + o, -WIDE + 0.06, low + up], 0.045, DARK);
+    }
+    if exit == "1" {
+        for i in js::range(0., bays) {
+            let left = a - half + 2. * half * i / bays;
+            let mid = left + half / bays;
+            f.rod([mid, -WIDE + 0.06, low + 1.08], [mid, -WIDE + 0.06, low + 1.45], 0.022, DARK);
+            if i > 0. {
+                let v = -WIDE + 0.124;
+                let (l, r) = (left - 0.009, left + 0.009);
+                let (foot, sill) = (low + 0.03, low + 1.04);
+                f.quad(Mat::PAINT, [[l, v, foot], [r, v, foot], [r, v, sill], [l, v, sill]], DARK, 1.);
+            }
+        }
     }
     // Tubes of light below the hoops.
     for v in [-3.6, -0.6] {
@@ -149,8 +178,17 @@ fn way_in(f: &StreetFace, s: f64, high: f64, exit: &str) {
         }
         f.slab(PANEL, x(p, q), [OUT - 0.47, OUT - 0.13], [y + 2.1, y + 2.18], 0xa8a49b);
     }
-    f.slab(Mat::PAINT, x((FOOT + END) / 2. - 0.15, (FOOT + END) / 2. + 0.15), [-WIDE / 2., OUT], [low + 0.02, low + 0.03], 0xd8a63a);
-    f.pave(f.worn(), x(FOOT - 1., END + 1.), [OUT, OUT + 5.], 0xa5a39d, 1.6, 0.01);
+    let strip = [a - GUIDE_HALF, a + GUIDE_HALF];
+    let apron = [OUT, OUT + 5.];
+    f.slab(Mat::PAINT, strip, [-WIDE / 2., OUT], [low + 0.02, low + 0.03], GUIDE);
+    f.pave(f.worn(), x(FOOT - 1., END + 1.), apron, 0xa5a39d, 1.6, 0.01);
+    if let Some(([l, r], [u, v])) = west_turn(exit, a) {
+        // Two painted extensions sharing only an edge with the old strip.
+        // The outer one follows the same terrain and street limit as the apron.
+        f.pave(Mat::PAINT, strip, apron, GUIDE, 1., 0.03);
+        let y = low + 0.03;
+        f.quad(Mat::PAINT, [[l, u, y], [r, u, y], [r, v, y], [l, v, y]], GUIDE, 1.);
+    }
 }
 /// Deck, walls and roof over the tracks, on rooms beside them.
 fn hall(f: &StreetFace, high: f64) {
@@ -187,4 +225,16 @@ fn hall(f: &StreetFace, high: f64) {
             f.slab(PANEL, [a - 0.15, a + 0.15], span(inner, v), [foot, high - 1.], CREAM);
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn nokcheon_north_guide_turns_only_at_the_west_landing() {
+    let a = -(FOOT + END) / 2.;
+    assert!(west_turn("2", -a).is_none());
+    let ([l, r], [u, v]) = west_turn("1", a).unwrap();
+    assert_eq!((l, u), (a + GUIDE_HALF, -WIDE / 2.));
+    assert!(l < r && r < -FOOT);
+    assert!(u > -WIDE && v < 0.);
+    assert!((v - u - 0.30).abs() < 1e-9);
 }

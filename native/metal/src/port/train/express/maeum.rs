@@ -915,6 +915,9 @@ fn side(m: &CoachMesh, g: &CoachMesh, i: usize, s: f64, range: Range, lights: Li
     flat(l, r, 0.951, FLOOR, NAVY);
     flat(l, r, 3.172, COVE, RED);
     if range != Far {
+        if i == 0 && s < 0. {
+            wheelchair_mark(m);
+        }
         m.ring(
             RUBBERY,
             SEAL,
@@ -1233,6 +1236,31 @@ fn service_boards(i: usize, information: bool) -> Option<CoachMesh> {
     }
     Some(text)
 }
+
+// 1호차에서 1A←15A가 보이는 쪽의 흰 접근성 표지. 차체에 인쇄되어 행선기와 독립이다.
+fn wheelchair_mark(m: &CoachMesh) {
+    let white = rgb(0xf5f5f2);
+    let at = |u: f64, v: f64| [-(HALF + 0.003), BOARD_Y + 0.265 + v, board_z(0) + u];
+    // 바퀴의 오른쪽 위는 비워 둔다. 보는 사람의 오른쪽이 차체 국소 +z다.
+    let rim = |k: i32, r: f64| {
+        let a = (116. + 215. * f64::from(k) / 16.).to_radians();
+        at(-0.044 + r * a.cos(), 0.093 + r * a.sin())
+    };
+    for k in 0..16 {
+        m.quad(PAINT, white, rim(k, 0.084), rim(k + 1, 0.084), rim(k + 1, 0.061), rim(k, 0.061), None, None, None);
+    }
+    m.round(PAINT, white, &at, -0.044, 0.237, 0.055, 0.055, 0.026, 3.);
+    m.sheet(PAINT, white, &at, -0.060, 0.096, -0.028, 0.198, None);
+    m.sheet(PAINT, white, &at, -0.028, 0.155, 0.034, 0.178, None);
+    for [a, b, c, d] in [
+        [(-0.028, 0.096), (0.015, 0.096), (0.032, 0.122), (-0.028, 0.122)],
+        [(0.015, 0.096), (0.055, 0.016), (0.079, 0.028), (0.032, 0.122)],
+        [(0.079, 0.028), (0.109, 0.043), (0.098, 0.065), (0.068, 0.050)],
+    ] {
+        m.quad(PAINT, white, at(a.0, a.1), at(b.0, b.1), at(c.0, c.1), at(d.0, d.1), None, None, None);
+    }
+}
+
 fn labels(m: &CoachMesh, t: &CoachMesh, i: usize, s: f64, information: bool) {
     let d = door(i);
     let z = board_z(i);
@@ -1257,7 +1285,21 @@ fn labels(m: &CoachMesh, t: &CoachMesh, i: usize, s: f64, information: bool) {
     // 스티커 가로축 u는 국소 z에 -s 배율로 대응한다. 차 전체가 돌아가도 부호는 유지된다.
     let right = s * (z - d) > 0.;
     sticker(seat_rect(i, right), z, 1.992, 0.298, 0.15);
-    sticker([141., top, 253., 111.], -1.14, 1.32, 0.435, 0.213);
+}
+
+// 차번판과 상단의 세 등은 근경에만 있다. 중경의 행선기는 호차와 좌석 범위까지 붙인다.
+fn near_labels(m: &CoachMesh, t: &CoachMesh, i: usize, s: f64, information: bool) {
+    labels(m, t, i, s, information);
+    let at = side_at(s * (HALF + 0.019));
+    t.sticker(
+        COATED,
+        [141., 112. * i as f64, 253., 111.].map(|v| v / 512.),
+        &|u, h| [s * (HALF + 0.023), h, -1.14 - s * u],
+        0.,
+        1.32,
+        0.435,
+        0.213,
+    );
     m.box_(STEEL, FRAME, at(0., 3.209), [0.058, 0.124, 0.173]);
     for k in 0..3 {
         let z = 0.054 * (k as f64 - 1.);
@@ -1697,8 +1739,10 @@ fn shell(i: usize, range: Range, lights: Lights, wind: &CoachMesh) -> Shapes {
         }
         supply(&m, lights.saloon);
         side(&m, &g, i, s, range, lights);
-        if range == Near {
-            labels(&m, &t, i, s, lights.information);
+        match range {
+            Near => near_labels(&m, &t, i, s, lights.information),
+            Mid => labels(&m, &t, i, s, lights.information),
+            Far => (),
         }
     }
     gangway(&m, i, 1., range);
@@ -3245,6 +3289,42 @@ mod tests {
     use std::{collections::HashMap, sync::Arc};
 
     #[test]
+    fn wheelchair_mark_stays_above_the_first_car_left_board() {
+        let mut reference = Vec::new();
+        for (i, plan) in SPEC.cars.iter().enumerate() {
+            for s in SIDES {
+                for range in [Near, Mid, Far] {
+                    for on in [true, false] {
+                        let m = mesh();
+                        side(&m, &mesh(), i, s, range, Lights { information: on, saloon: on, ..RUNNING });
+                        let body = m.take().body;
+                        let mut mark = Vec::new();
+                        for v in &body.vertices {
+                            let [x, y, z] = v.position.map(f64::from);
+                            if (x.abs() - HALF - 0.003).abs() < 1e-5 && (z - board_z(i)).abs() < 0.15 && (2.55..2.88).contains(&y) {
+                                assert!(x < 0. && !plan.turned);
+                                assert!(y > BOARD_Y + 0.186 && z > door(i) + DOOR / 2. + 0.021 && z < end(i) - GUARD_INSET);
+                                assert_eq!(v.finish[2], 0);
+                                mark.push(v.position);
+                            }
+                        }
+                        if i == 0 && s < 0. && range != Far {
+                            assert!(!mark.is_empty());
+                            if reference.is_empty() {
+                                reference = mark;
+                            } else {
+                                assert_eq!(mark, reference);
+                            }
+                        } else {
+                            assert!(mark.is_empty());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn seat_marks_follow_the_external_door_on_each_side() {
         // 차량 국소 좌표 -x, +x 순서. 안내기를 끈 뒤에도 인쇄된 좌석 범위는 남는다.
         let signs = [
@@ -3257,7 +3337,7 @@ mod tests {
             for (s, expected) in SIDES.into_iter().zip(marks) {
                 for on in [false, true] {
                     let t = mesh();
-                    labels(&mesh(), &t, i, s, on);
+                    near_labels(&mesh(), &t, i, s, on);
                     let printed = t.take().body;
                     assert_eq!(printed.vertices.len(), if on { 12 } else { 8 });
                     let card = printed
@@ -3297,6 +3377,43 @@ mod tests {
                 assert!((lower[0].position[2] - lower[1].position[2]) * s as f32 > 0.);
                 let height = top[0].position[1] - lower[2].position[1];
                 assert!((height - BOARD_SIZE[1] as f32).abs() < 1e-6);
+            }
+        }
+    }
+
+    #[test]
+    fn simple_traffic_keeps_the_frame_car_number_and_seats_with_the_service() {
+        let set = build(false, RUNNING).0.for_traffic().middle_only();
+        for (i, car) in set.cars.iter().enumerate() {
+            let draws = || car.middle.iter().map(|&k| &set.model.draws[k]);
+            let one = |material| {
+                let mut matching = draws().filter(|d| d.material == material);
+                let draw = matching.next().unwrap();
+                assert!(matching.next().is_none());
+                draw
+            };
+            let (labels, service) = (one(LABEL), one(signs::MAEUM));
+            assert_eq!(labels.node, service.node);
+            let (Shape::Coach(cards), Shape::Coach(signs)) = (&labels.shape, &service.shape) else { panic!() };
+            assert_eq!((cards.vertices.len(), signs.vertices.len()), (16, 8));
+            for (k, s) in SIDES.into_iter().enumerate() {
+                let top = &cards.vertices[8 * k..8 * k + 4];
+                let seat = &cards.vertices[8 * k + 4..8 * k + 8];
+                let lower = &signs.vertices[4 * k..4 * k + 4];
+                assert_eq!(top[3].position, lower[0].position);
+                assert_eq!(top[2].position, lower[1].position);
+                let [u, v, _, _] = seat_rect(i, s * (board_z(i) - door(i)) > 0.);
+                assert_eq!(seat[0].uv, [(u / 512.) as f32, (1. - v / 512.) as f32]);
+                assert!(draws().any(|d| {
+                    if d.node != labels.node || d.material != BODY[usize::from(car.turned)] {
+                        return false;
+                    }
+                    let Shape::Coach(g) = &d.shape else { return false };
+                    g.vertices.iter().any(|p| {
+                        let [x, y, z] = p.position.map(f64::from);
+                        (x - s * (HALF + 0.019)).abs() < 1e-5 && (y - BOARD_Y - 0.186).abs() < 1e-5 && (z - board_z(i)).abs() < 0.176
+                    })
+                }), "{i} {s} 표시기 바탕 누락");
             }
         }
     }

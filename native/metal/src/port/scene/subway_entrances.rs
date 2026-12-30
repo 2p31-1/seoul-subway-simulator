@@ -792,6 +792,13 @@ fn sindaebang_steps(e: &Entry, site: &Site, mut rail: impl FnMut(Vector3, Vector
     }
 }
 
+/// Photo 3704. The two discs on the canopy precede the station name.
+/// Use just the line numbers on this small board.
+fn euljiro_seven_lines(e: &Entry) -> Option<[(&'static str, u32, f64); 2]> {
+    ((e.node, e.station, e.exit) == ("3403193491", "을지로4가", "7"))
+        .then_some([("2", 0x258746, 29.), ("5", 0x8751a8, 78.)])
+}
+
 pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
     let Some(entries) = TILES.get(&tile) else { return };
     for &e in entries {
@@ -1299,7 +1306,25 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                         title(e.en, 384., 34., 17., 118., white);
                     } else {
                         let (ko, en) = super::stations::kw_gimpo::way_name(e).unwrap_or((e.station, e.en));
-                        title(ko, 170., 33., 40., 250., white);
+                        if let Some(lines) = euljiro_seven_lines(e) {
+                            for (number, tint, x) in lines {
+                                p.save();
+                                p.translate(x, h / 2.);
+                                // The 512 × 64 texture is stretched to a 2.86 × 0.29 m plate.
+                                p.scale(w * height / (h * width), 1.);
+                                for (r, color) in [(24., white), (22., tint)] {
+                                    p.set_fill_style(hex(color));
+                                    p.begin_path();
+                                    p.arc(0., 0., r, 0., js::PI * 2.);
+                                    p.fill();
+                                }
+                                title(number, 0., 1., 35., 36., white);
+                                p.restore();
+                            }
+                            title(ko, 201., 33., 40., 178., white);
+                        } else {
+                            title(ko, 170., 33., 40., 250., white);
+                        }
                         title(en, 375., 35., 20., 140., white);
                         title(e.exit, 476., 33., 42., 58., yellow);
                     }
@@ -1438,6 +1463,24 @@ mod tests {
         let fallback = exit_floor(&steep, e).unwrap();
         assert!(fallback.steps > 1. && fallback.apron.sill.is_none());
         assert_eq!(fallback.steps, exit_floor(&steep, &other).unwrap().steps);
+    }
+
+    #[test]
+    fn euljiro_seven_has_two_line_numbers_clear_of_the_name() {
+        let mut tagged = entrances().filter_map(|e| euljiro_seven_lines(e).map(|lines| (e, lines)));
+        let (e, [(two, green, left), (five, purple, right)]) = tagged.next().unwrap();
+        assert!(tagged.next().is_none());
+        assert_eq!((e.node, e.station, e.exit), ("3403193491", "을지로4가", "7"));
+        assert_eq!((two, five), ("2", "5"));
+        assert_ne!(green, purple);
+        let shape = exit_shape(e).shape;
+        assert!(shape == Shape::Wedge);
+        let plate = board(e, shape).unwrap();
+        assert!(!plate.blue && !plate.square);
+        assert_eq!(plate.size, [512., 64.]);
+        let radius = 24. * plate.size[0] * plate.height / (plate.size[1] * plate.width);
+        assert!(left > radius && right - left > 2. * radius);
+        assert!(right + radius < 201. - 178. / 2.);
     }
 
     #[test]

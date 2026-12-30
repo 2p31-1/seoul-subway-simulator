@@ -2650,7 +2650,13 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         } else if survey.brace.unwrap_or_default() && !stair_bay {
                             let reach = (w / 2. - 0.56).min(1.94);
                             let mid = x + o * reach * 0.55;
-                            b.rod(Mat::IRON, b.coord(d, x, h - 0.96), b.coord(d, x + o * reach, h - 0.17), 0.084, color, 0.153);
+                            let root = b.coord(d, x, h - 0.96);
+                            let tip = b.coord(d, x + o * reach, h - 0.17);
+                            if sindap && !WEB_LOOK {
+                                sindap_brace(b, root, tip, color);
+                            } else {
+                                b.rod(Mat::IRON, root, tip, 0.084, color, 0.153);
+                            }
                             b.rod(Mat::IRON, b.coord(d, mid, h - 0.53), b.coord(d, mid, h - 0.18), 0.046, color, 0.091);
                         } else {
                             b.rod(Mat::STEEL, b.coord(d, x, h - 0.88), b.coord(d, x + o * 1.23, h - 0.18), 0.06, color, 0.118);
@@ -3262,6 +3268,87 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     super::stations::line2_exits::viaduct_exits(b, st, lo, hi);
     platform_hedge(b, st, lo, hi, f);
 }
+
+// Four holes in the inclined brace, seen from both ends of Sindap in 4158
+// (2018) and 18864 (2026). Diameter and spacing are estimates. Keep the
+// post and lamp at the foot, the short upright at .55 and the top chord solid.
+const SINDAP_BORES: [f64; 4] = [0.46, 0.64, 0.735, 0.83];
+
+fn sindap_web() -> &'static std::sync::Arc<crate::geom::Geometry> {
+    use crate::geom::{Extrude, ExtrudeGeometry, Geometry, Shape, v2};
+    use std::sync::{Arc, LazyLock};
+
+    // Same local unit box as Batch::rod. One mesh shared by both platforms.
+    static WEB: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
+        let mut shape = Shape::from_points(&[v2(-0.5, -0.5), v2(0.5, -0.5), v2(0.5, 0.5), v2(-0.5, 0.5)]);
+        let length = 1.94_f64.hypot(0.79);
+        for centre in SINDAP_BORES {
+            let ring: [_; 10] = std::array::from_fn(|i| {
+                let (s, c) = (i as f64 * PI / 5.).sin_cos();
+                v2(0.0435 * c / 0.153, centre - 0.5 + 0.0435 * s / length)
+            });
+            shape.holes.push(Shape::from_points(&ring));
+        }
+        let mut web = ExtrudeGeometry(&shape, Extrude { bevel_enabled: false, ..Default::default() });
+        web.groups.clear(); // All faces including the bores share the original iron finish.
+        Arc::new(web.translate(0., 0., -0.5).bound())
+    });
+    &WEB
+}
+
+fn sindap_brace(b: &Batch, a: crate::geom::Vector3, z: crate::geom::Vector3, color: u32) {
+    use crate::geom::{Matrix4, Quaternion, v3};
+
+    // Keep the original rod's frame, endpoints and 153 by 168 mm cross-section.
+    let mut axis = *z.clone().sub(a);
+    let len = axis.length();
+    if len < 0.00001 {
+        return;
+    }
+    let q = *Quaternion::default().set_from_unit_vectors(v3(0., 1., 0.), *axis.normalize());
+    let centre = *a.clone().add(z).multiply_scalar(0.5);
+    let m = *Matrix4::new().compose(centre, q, v3(0.153, len, 0.168));
+    b.add(sindap_web(), Mat::IRON, &m, color);
+}
+
+#[cfg(test)]
+#[test]
+fn sindap_brace_keeps_four_open_bores_inside_the_original_bar() {
+    assert_eq!(station_survey("K2S", "211-2").brace, Some(true));
+    let web = sindap_web();
+    assert!(std::sync::Arc::ptr_eq(web, sindap_web()));
+    assert!(web.indices.is_empty());
+    assert!(web.vertices.len() <= 188 * 3);
+    let mut area = [0.; 2];
+    let mut walls = [0; 4];
+    for tri in web.vertices.chunks_exact(3) {
+        let p = [0, 1, 2].map(|i| tri[i].p());
+        for v in p {
+            assert!(v.x.abs() <= 0.5 && v.y.abs() <= 0.5 && v.z.abs() == 0.5);
+        }
+        if p.iter().all(|v| v.z == p[0].z) {
+            let [a, b, c] = p;
+            let det = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+            area[usize::from(a.z > 0.)] += det.abs() / 2.;
+            for y in SINDAP_BORES {
+                let side = [0, 1, 2].map(|i| {
+                    let (u, v) = (p[i], p[(i + 1) % 3]);
+                    (v.x - u.x) * (y - 0.5 - u.y) + (v.y - u.y) * u.x
+                });
+                assert!(side.iter().any(|&s| s > 0.) && side.iter().any(|&s| s < 0.));
+            }
+        } else if p.iter().all(|v| v.x.abs() < 0.5 && v.y.abs() < 0.5) {
+            let i = SINDAP_BORES.iter().position(|&y| p.iter().all(|v| (v.y + 0.5 - y).abs() < 0.021)).unwrap();
+            walls[i] += 1;
+        }
+    }
+    assert_eq!(walls, [20; 4]);
+    let expected = 1. - 20. * (PI / 5.).sin() * 0.0435_f64.powi(2) / (0.153 * 1.94_f64.hypot(0.79));
+    for face in area {
+        assert!((face - expected).abs() < 1e-6);
+    }
+}
+
 fn sindap_garden(b: &Batch, st: &Platform, x: f64, s: f64, f: f64, house: Option<&Gate>) {
     let rng = random(2112.);
     for k in [-1., 1.] {
