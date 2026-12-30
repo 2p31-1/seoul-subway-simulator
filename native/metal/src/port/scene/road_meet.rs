@@ -6,10 +6,13 @@
 //! 이웃 칸까지 같은 순서로 보므로 어느 칸을 먼저 만들어도 답이 같다.
 use super::road_features::{Control, control};
 use super::road_grade::{Cell, Grade, Road, RoadGrade, RoadId};
-use crate::material::KeyMap;
+use super::sidetrack_support::RAIL_TOP;
+use super::siding_crossing::LEVEL;
+use crate::material::{KeyMap, WEB_LOOK};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// 이 토막에 이어지는 길이 있으면 끝에서 이만큼 더 내다본다. 정지선은 교차로에서 8 m 안에 있다.
 const REACH: f64 = 14.;
@@ -155,6 +158,9 @@ pub struct Meets {
     index: KeyMap<RoadId, u32>,
     zones: RefCell<KeyMap<u32, Rc<Vec<Zone>>>>,
     groups: RefCell<KeyMap<(u32, u32), Group>>,
+    /// 지도의 측선과, 그 마디의 노반을 답하는 것.
+    sidings: Vec<[f64; 4]>,
+    bed: Option<Arc<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
 }
 /// `Meets`가 높이를 묻는 도로인가.
 pub fn counts(r: &Road) -> bool {
@@ -167,7 +173,8 @@ impl Meets {
     /// `level`은 `RoadGrade::profile`과 같은 답을 한다.
     pub fn with(grade: &RoadGrade, cell: Cell, level: &dyn Fn(RoadId) -> Grade) -> Self {
         let mut ways = vec![];
-        for id in (-1..=1).flat_map(|i| (-1..=1).map(move |j| (cell.0 + i, cell.1 + j))).flat_map(|c| grade.roads.corrected(c)) {
+        let around = || (-1..=1).flat_map(move |i| (-1..=1).map(move |j| (cell.0 + i, cell.1 + j)));
+        for id in around().flat_map(|c| grade.roads.corrected(c)) {
             let r = &grade.roads[id];
             if !counts(r) {
                 continue;
@@ -198,7 +205,12 @@ impl Meets {
                 control: control(r),
             });
         }
-        Self::of(ways)
+        let mut out = Self::of(ways);
+        if let Some(yards) = grade.tracks.yards().filter(|_| !WEB_LOOK) {
+            out.sidings = around().filter_map(|c| yards.get(&c)).flat_map(|rows| rows.iter().copied()).collect();
+            out.bed = grade.tracks.bed();
+        }
+        out
     }
     fn of(ways: Vec<Way>) -> Self {
         let mut bins: KeyMap<(i32, i32), Vec<u32>> = KeyMap::default();
@@ -207,7 +219,7 @@ impl Meets {
             bins.entry((bin(x), bin(z))).or_default().push(i as u32);
         }
         let index = ways.iter().enumerate().map(|(i, w)| (w.id, i as u32)).collect();
-        Self { ways, bins, index, zones: RefCell::default(), groups: RefCell::default() }
+        Self { ways, bins, index, zones: RefCell::default(), groups: RefCell::default(), sidings: vec![], bed: None }
     }
     pub fn find(&self, id: RoadId) -> Option<u32> {
         self.index.get(&id).copied()
@@ -539,6 +551,25 @@ impl Meets {
                 || self.meeting(i).stops.iter().filter_map(|s| s.walk).any(|t| (s - t).abs() < 1.78 + gap && out < 0.94 + gap || (s - t).abs() < 0.14 + gap && out < 1.58 + gap)
         })
     }
+    /// 이 선분들에서 `gap` 안으로 도로면과 같은 높이의 측선이 지나는가. `level`은 그 점에 가까운 도로면이다.
+    pub fn by_siding(&self, lines: &[[[f64; 2]; 2]], level: &dyn Fn([f64; 2]) -> f64, gap: f64) -> bool {
+        /// 측선을 따라 이만큼마다 본다.
+        const STEP: f64 = 0.5;
+        let Some(bed) = &self.bed else { return false };
+        let low = [0, 1].map(|k| lines.iter().flatten().map(|p| p[k]).fold(f64::INFINITY, f64::min) - gap);
+        let high = [0, 1].map(|k| lines.iter().flatten().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max) + gap);
+        self.sidings.iter().any(|&[a, b, u, v]| {
+            if a.max(u) < low[0] || a.min(u) > high[0] || b.max(v) < low[1] || b.min(v) > high[1] {
+                return false;
+            }
+            let steps = ((u - a).hypot(v - b) / STEP).ceil().max(1.);
+            (0..=steps as usize).map(|i| i as f64 / steps).any(|t| {
+                let at = [a + (u - a) * t, b + (v - b) * t];
+                let rail = || bed(a, b) + (bed(u, v) - bed(a, b)) * t + RAIL_TOP;
+                lines.iter().any(|line| away(*line, at) < gap) && LEVEL.contains(&(level(at) - rail()))
+            })
+        })
+    }
     /// 이 점을 덮는 포장이 있는가.
     pub fn paved(&self, at: [f64; 2], y: f64) -> bool {
         self.near(at, 45.).any(|i| {
@@ -547,6 +578,12 @@ impl Meets {
             (0. ..=w.length).contains(&s) && q.abs() < w.width / 2. && (w.level(s) - y).abs() < 1.6
         })
     }
+}
+/// 점에서 선분까지의 거리.
+fn away([[a, b], [u, v]]: [[f64; 2]; 2], [x, z]: [f64; 2]) -> f64 {
+    let (dx, dz) = (u - a, v - b);
+    let t = (((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz).max(1e-9)).clamp(0., 1.);
+    (x - a - dx * t).hypot(z - b - dz * t)
 }
 /// 구간에서 여러 구간을 뺀 나머지.
 pub fn rest(from: f64, to: f64, cuts: &mut [[f64; 2]]) -> Vec<[f64; 2]> {
@@ -595,6 +632,12 @@ pub(crate) mod tests {
             }
         };
         Meets::of(rows.iter().enumerate().map(way).collect())
+    }
+    /// `meets`의 길 둘레에 노반의 높이가 `bed`인 측선을 놓는다.
+    pub fn with_sidings(mut m: Meets, rows: &[[f64; 4]], bed: f64) -> Meets {
+        m.sidings = rows.to_vec();
+        m.bed = Some(Arc::new(move |_: f64, _: f64| bed));
+        m
     }
     /// 끝점이 어긋난 양방향 도로 둘이 만나는 네거리. 두 토막씩 한 길이고, 차는 오른쪽으로 다닌다.
     pub fn divided() -> Meets {

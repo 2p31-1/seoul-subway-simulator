@@ -4,6 +4,7 @@ use super::campus::TRIANGLE;
 use super::geometry::Batch;
 use super::road_bank::{self, Banks, Brink};
 use super::road_meet::{Meets, Way};
+use super::siding_crossing::OPEN;
 use super::street_finish::{ASPHALT, SIDEWALK};
 use super::subway_entrances::{Entrance, entrances_near};
 use crate::geom::*;
@@ -136,6 +137,11 @@ impl Corner {
         let turn = |[p, q]: [f64; 2], [u, v]: [f64; 2]| (v - q) * (a - p) - (u - p) * (b - q);
         self.wedges().find(|([p, q, r], _)| turn(*p, *q) >= 0. && turn(*q, *r) >= 0. && turn(*r, *p) >= 0.).map(|w| w.1)
     }
+    /// 모퉁이의 둘레: 두 팔과 보도의 바깥 가장자리.
+    fn outline(&self) -> Vec<[[f64; 2]; 2]> {
+        let arms = [[1., 0.], [0., 1.]].map(|end| [self.at, self.spot(end)]);
+        arms.into_iter().chain(self.rim().into_iter().map(|line| line.map(|[x, z, _]| [x, z]))).collect()
+    }
     /// 보도의 바깥 가장자리를 따라가는 선분들. x, z와 도로면이다.
     pub fn rim(&self) -> Vec<[[f64; 3]; 2]> {
         let [one, two] = self.side.map(|w| share(w + 0.1, self.size));
@@ -215,26 +221,33 @@ fn corner(meets: &Meets, r: &Way, o: &Way, u: f64, v: f64) -> Option<Corner> {
     // 지하 출구의 계단과 앞바닥까지 아스팔트가 파고들면 더 작게 돈다(청구 3번).
     let doors: Vec<_> = entrances_near(at[0], at[1]).filter(|e| (e.x - at[0]).hypot(e.z - at[1]) < 30.).flat_map(court).collect();
     let free = |size: f64| !doors.iter().any(|d| inside(at, [p, q], size, *d));
-    let size = SIZES.into_iter().filter(|s| *s <= wanted).find(|s| fits(*s) && free(*s))?;
     let slope = |w: &Way, d: [f64; 2]| (w.b - w.a) / w.length * if w.dx * d[0] + w.dz * d[1] > 0. { 1. } else { -1. };
-    // 두 길의 높이는 모서리에서 조금 다르다. 팔의 끝에서는 그 길의 높이라야 곧은 보도와 턱이 없다.
-    let level = [y, own[0] + slope(r, p) * size, own[1] + slope(o, q) * size];
-    let mut corner = Corner { at, arms: [p, q], size, level, side: [footway(r.width), footway(o.width)], fill: [false; 2] };
-    // 면이 위를 보게 두 팔의 차례를 맞춘다.
-    if p[0] * q[1] - p[1] * q[0] < 0. {
-        corner.arms.swap(0, 1);
-        corner.level.swap(1, 2);
-        corner.side.swap(0, 1);
-    }
-    // 다른 길의 차도가 지나는 자리는 메우지 않는다. 세모의 안쪽 네 점에서 본다.
-    const SPOTS: [[f64; 3]; 4] = [[0.1, 0.45, 0.45], [0.02, 0.94, 0.04], [0.02, 0.04, 0.94], [0.4, 0.3, 0.3]];
-    corner.fill = [0, 1].map(|k| {
-        corner.wedge(k).is_some_and(|w| {
-            let on = |s: &[f64; 3]| corner.spot([0, 1].map(|n| w[0][n] * s[0] + w[1][n] * s[1] + w[2][n] * s[2]));
-            SPOTS.iter().all(|s| !meets.paved(on(s), y))
-        })
-    });
-    Some(corner)
+    let shape = |size: f64| {
+        // 두 길의 높이는 모서리에서 조금 다르다. 팔의 끝에서는 그 길의 높이라야 곧은 보도와 턱이 없다.
+        let level = [y, own[0] + slope(r, p) * size, own[1] + slope(o, q) * size];
+        let mut corner = Corner { at, arms: [p, q], size, level, side: [footway(r.width), footway(o.width)], fill: [false; 2] };
+        // 면이 위를 보게 두 팔의 차례를 맞춘다.
+        if p[0] * q[1] - p[1] * q[0] < 0. {
+            corner.arms.swap(0, 1);
+            corner.level.swap(1, 2);
+            corner.side.swap(0, 1);
+        }
+        // 다른 길의 차도가 지나는 자리는 메우지 않는다. 세모의 안쪽 네 점에서 본다.
+        const SPOTS: [[f64; 3]; 4] = [[0.1, 0.45, 0.45], [0.02, 0.94, 0.04], [0.02, 0.04, 0.94], [0.4, 0.3, 0.3]];
+        corner.fill = [0, 1].map(|k| {
+            corner.wedge(k).is_some_and(|w| {
+                let on = |s: &[f64; 3]| corner.spot([0, 1].map(|n| w[0][n] * s[0] + w[1][n] * s[1] + w[2][n] * s[2]));
+                SPOTS.iter().all(|s| !meets.paved(on(s), y))
+            })
+        });
+        corner
+    };
+    // 측선이 건너는 길에서는 모퉁이의 연석과 보도가 레일을 덮지 않게 더 작게 돌거나 두지 않는다. 모퉁이가 없으면 곧은
+    // 연석과 보도가 `OPEN`에서 끊긴다(siding_crossing.rs). 송탄 남쪽에서 측선 옆의 길이 선로 앞의 길에 붙는 두 자리가 그랬다.
+    let sizes = SIZES.into_iter().filter(|s| *s <= wanted && fits(*s) && free(*s));
+    // 모서리의 높이는 건너는 자리의 도로면보다 비탈만큼 낮을 수 있어, 측선에 가까운 팔의 높이와 견준다.
+    let level = |c: &Corner, at: [f64; 2]| c.ground(c.local(at).map(|v| v.clamp(0., 1.)));
+    sizes.map(shape).find(|c| !meets.by_siding(&c.outline(), &|at| level(c, at), OPEN))
 }
 
 /// 출구의 발자국과 그 앞바닥을 0.8 m 안쪽 간격으로 덮는 점들.
@@ -432,8 +445,32 @@ pub fn bank(banks: &mut Banks, c: &Corner, ground: &dyn Fn(f64, f64) -> f64, tak
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scene::road_meet::tests::{divided, meets};
+    use crate::scene::road_meet::tests::{divided, meets, with_sidings};
 
+    /// 군용선 남쪽 건널목(6630, 53817)의 두 길. 옆길의 서쪽 모퉁이는 6 m로 돌면 레일을 덮어 두지 않고, 선로에서 먼 동쪽
+    /// 모퉁이는 그대로다. 다리 밑이나 고가의 측선은 막지 않는다.
+    #[test]
+    fn a_corner_keeps_off_the_siding() {
+        let roads = || {
+            meets(&[
+                [6616., 53818., 6631., 53817., 7., 1., 1.],
+                [6631., 53817., 6637.6, 53815.8, 7., 1., 1.],
+                [6637.6, 53815.8, 6650., 53817., 7., 1., 1.],
+                [90000., 90000., 90030., 90000., 7., 1., 1.],
+                [6624.4, 53775.9, 6637.6, 53815.8, 6., 1., 1.],
+            ])
+        };
+        let siding = [[6632., 53823.5, 6630.5, 53817.4], [6630.5, 53817.4, 6627.9, 53809.9], [6627.9, 53809.9, 6622.8, 53794.4]];
+        let found = |m: Meets| -> Vec<Corner> { (0..5).flat_map(|i| corners(&m, i, (0..5).filter(move |o| *o != i))).collect() };
+        let before = found(roads());
+        let near = |c: &Corner| siding.iter().any(|[a, b, u, v]| (0..=40).map(|i| f64::from(i) / 40.).any(|t| c.walk([a + (u - a) * t, b + (v - b) * t]).is_some()));
+        assert!(before.len() == 2 && before.iter().filter(|c| near(c)).count() == 1, "{before:?}");
+        let after = found(with_sidings(roads(), &siding, -0.6));
+        assert!(after.len() == 1 && !near(&after[0]) && after[0].size == 6., "{after:?}");
+        for bed in [-8., 6.] {
+            assert_eq!(found(with_sidings(roads(), &siding, bed)).len(), 2, "{bed}");
+        }
+    }
     /// 모퉁이의 비탈이 보도의 바깥에서 시작해 땅에서 끝나고, 보도와 차도 위로 나오지 않는다.
     #[test]
     fn the_bank_of_a_corner_runs_out_to_the_ground() {

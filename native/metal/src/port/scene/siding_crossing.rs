@@ -16,7 +16,9 @@ use crate::material::WEB_LOOK;
 
 type Row = [f64; 4];
 /// 연석과 보도가 끊기는 반너비. 침목의 끝(1.3 m)까지 드러나고 1 m 비탈이 침목에 닿지 않는 가장 작은 값에 가깝다. 추정.
-const OPEN: f64 = 3.;
+pub(super) const OPEN: f64 = 3.;
+/// 레일에서 도로면까지가 이 안이면 같은 높이에서 만난다. 옆길을 내느라 깎인 땅의 측선은 1 m쯤 낮기도 하다.
+pub(super) const LEVEL: std::ops::Range<f64> = -0.3..1.6;
 /// 차선이 끊기는 반너비, 추정.
 const BARE: f64 = 2.;
 /// 건너는 자리에서 선로를 따라 이만큼까지 본다. 비스듬한 측선은 다음 토막의 보도 밑으로도 지난다.
@@ -31,9 +33,9 @@ pub struct Rails(Vec<Row>);
 fn middle([a, b, u, v]: Row) -> [f64; 2] {
     [(a + u) / 2., (b + v) / 2.]
 }
-/// 차가 다니는, 땅 위의 보통 길인가.
+/// 차가 다니는, 땅 위의 보통 길인가. 옆 선로 때문에 6 m보다 좁혀진 길에도 연석과 보도가 있다.
 fn plain(r: &Road) -> bool {
-    !r.bridge && !r.freeway && !r.is_campus() && !buried(r) && r.width >= 6. && !base_crossing::near((r.x + r.u) / 2., (r.z + r.v) / 2.)
+    !r.bridge && !r.freeway && !r.is_campus() && !buried(r) && r.is_street() && !base_crossing::near((r.x + r.u) / 2., (r.z + r.v) / 2.)
 }
 /// 길을 따라 `along`, 옆으로 `aside` 안에 드는 선분의 두 끝: 길을 따라간 거리와 오른쪽으로 잰 거리.
 fn clip(r: &Road, [a, b, u, v]: Row, along: [f64; 2], aside: [f64; 2]) -> Option<[[f64; 2]; 2]> {
@@ -107,9 +109,9 @@ impl Rails {
                 let o = &roads[*id];
                 let Some(t) = meeting(o, row) else { return false };
                 let (g, k) = (grade.profile(*id), t / o.length());
-                // 그려지는 레일이 도로면과 같은 높이인가. 옆길을 내느라 깎인 땅의 측선은 1 m쯤 낮기도 하다.
+                // 그려지는 레일이 도로면과 같은 높이인가.
                 let rail = land.siding_rail(mix(o.x, o.u, k), mix(o.z, o.v, k));
-                rail.is_some_and(|rail| (-0.3..1.6).contains(&(mix(g.a, g.b, k) - rail)))
+                rail.is_some_and(|rail| LEVEL.contains(&(mix(g.a, g.b, k) - rail)))
             })
         };
         rows.retain(|row| {
@@ -192,6 +194,13 @@ mod tests {
         assert!(clip(&r, [16., 0., 16., 20.], [0., 20.], [-5., 5.]).is_none());
         assert!(js::abs(meeting(&r, [0., 0., 20., 20.]).unwrap() - 10.) < 1e-9);
         assert!(meeting(&r, [0., 30., 20., 30.]).is_none() && meeting(&r, [16., 0., 16., 20.]).is_none());
+    }
+
+    /// 옆 선로 때문에 6 m보다 좁혀진 길에도 연석과 보도가 있어 측선에서 끊는다. 처음부터 좁은 골목에는 없다.
+    #[test]
+    fn a_squeezed_street_opens_for_the_track() {
+        let r = Road { x: 90000., z: 90000., u: 90030., v: 90000., width: 5.62, ..Road::default() };
+        assert!(!plain(&r) && plain(&Road { squeezed: true, ..r.clone() }));
     }
 
     /// 송탄역 북쪽에서 측선이 15도로 건너는 길. 옆 선로에서 떼어 놓는 표가 건너는 그 측선을 나란한 선로로 보고 길을
