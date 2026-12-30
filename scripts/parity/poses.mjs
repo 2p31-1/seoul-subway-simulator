@@ -7,7 +7,7 @@ export const views=['cab','front','passenger','window','exterior','drone','free'
 export const screens=['select','help','settings','pause','stops','schedule','search','chart']
 const weathers=['clear','cloudy','rain','snow','fog']
 const keys=new Set(['id','tags','note','route','dir','station','offset','view','yaw','pitch','fov','spot','world','orbit',
-  'time','date','weather','fall','trains','intercity','speed','notch','doors','hud','screen','size','elapsed','metal','headlight','foglight','vehicle','prefs','service','train','then','derail','car','seated','lap'])
+  'time','date','weather','fall','trains','intercity','speed','notch','doors','hud','screen','size','elapsed','metal','headlight','foglight','vehicle','prefs','service','train','holiday','then','derail','car','seated','lap'])
 const settings={quality:['high','medium','low'],terrain:[true,false],roads:[true,false],cars:[true,false],passengers:[true,false]}
 settings.wipers=settings.skin=[true,false]
 settings.shade=settings.soft=settings.mirror=settings.hdr=settings.shafts=settings.rays=[true,false]
@@ -55,6 +55,7 @@ export async function loadPoses(file=process.env.PARITY_POSES||new URL('poses.js
     for(const [key,value] of Object.entries({...p.prefs}).concat(Object.entries(then)))assert.ok(settings[key]?.includes(value),fail('setting '+key))
     assert.match(time??p.time,/^([01]\d|2[0-3]):[0-5]\d$/,fail('then.time'))
     assert.ok(weathers.includes(weather??p.weather),fail('then.weather'))
+    assert.ok(p.holiday===undefined||typeof p.holiday==='boolean'&&(p.train||p.service),fail('holiday needs a train or service'))
     assert.match(p.date,/^\d{4}-\d\d-\d\d$/,fail('date'))
     const stops=net[p.route],last=p.route==='K2'?stops.length-1:stops.length
     const at=stops.findIndex(s=>(s.name===p.station||s.code===p.station)&&boardable(p.route,s.name))
