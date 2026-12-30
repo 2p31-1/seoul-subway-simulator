@@ -929,6 +929,18 @@ pub fn daylit(grade: &RoadGrade) -> Vec<[f64; 3]> {
             }));
         }
     }
+    // 옹벽 없이 땅 위의 길로 둔 토막에는 지붕이 없다. 새창로의 서쪽 끝이 그렇다(그림).
+    for id in grade.bored().into_iter().filter(|id| BLOCKED.contains(&grade.roads[*id].salt) && !grade.trenches.contains_key(id)) {
+        let (r, Some(g)) = (&grade.roads[id], grade.known(id)) else { continue };
+        let l = r.length();
+        if l < 0.01 {
+            continue;
+        }
+        out.extend(pieces(l).into_iter().flat_map(|[a, z]| [a, (a + z) / 2., z]).map(|t| {
+            let share = t / l;
+            [mix(r.x, r.u, share), mix(g.a, g.b, share), mix(r.z, r.v, share)]
+        }));
+    }
     out
 }
 /// 옹벽과 지붕을 놓지 않고 땅 위의 길로 둔 지하차도에서 비워 둘 자리. 본선은 다리나 고가로 건너도, 지도의 측선은 다리를 모르고
