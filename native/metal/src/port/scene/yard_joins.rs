@@ -269,9 +269,9 @@ fn forks(map: &YardMap, [x, z]: [f64; 2]) -> bool {
 fn plain_line(c: &Course, d: f64) -> bool {
     /// 살펴보지 않았거나 확신이 없는 역. 다른 노선과 구내를 나누어 쓰는 데, 따로 만든 모형이 있는 데, 지도와 중심선이 0.35 m 넘게
     /// 어긋난 데다.
-    const NOT_YET: [&str; 32] = [
-        "K329", "K326", "K318", "K317", "K316", "K315", "K110", "K111", "K112", "K113", "K114", "K115", "K116", "K117", "K118", "K119",
-        "K120", "K121", "K124", "K209", "K210", "K251", "K252", "K253", "K254", "K255", "K256", "K257", "K258", "K267", "K412", "K420",
+    const NOT_YET: [&str; 30] = [
+        "K318", "K317", "K316", "K315", "K110", "K111", "K112", "K113", "K114", "K115", "K116", "K117", "K118", "K119", "K120", "K121",
+        "K124", "K209", "K210", "K251", "K252", "K253", "K254", "K255", "K256", "K257", "K258", "K267", "K412", "K420",
     ];
     if WEB_LOOK || !c.line.shared {
         return false;
@@ -296,6 +296,9 @@ fn lone_crossover(c: &Course, map: &YardMap, nodes: &[[f64; 2]], legs: &[Row]) -
     const PLATFORM: f64 = 5.;
     /// 본선 위의 다음 분기기까지. 이음은 마디에서 10 m 앞부터 벌어지므로, 이보다 가까우면 두 텅레일이 겹친다.
     const TOES: f64 = 21.;
+    /// 다음 분기기가 이 건넘선과 등을 맞대고 바깥의 측선으로 갈라질 때(`turns_away`). 역의 대피선은 지도의 마디보다 곡선의 반(loops.rs
+    /// `eased`, 이런 역에서 13 m까지)만큼 앞에서 휘기 시작하지만, 두 텅레일의 끝은 저마다 3 m쯤 안에 있어 겹치지 않는다.
+    const BACKS: f64 = 18.;
     /// 이만큼 가까우면 그 본선이고, `ROOM`보다 멀면 건넘선과 상관없는 선로다.
     const SAME: f64 = 0.6;
     const ROOM: f64 = 3.2;
@@ -355,11 +358,32 @@ fn lone_crossover(c: &Course, map: &YardMap, nodes: &[[f64; 2]], legs: &[Row]) -
             // 두 본선에 난 다른 분기기. 건넘선 자신의 두 끝은 뺀다.
             let toe = || {
                 let own = [nodes[0], nodes[last]].iter().any(|n| js::abs(n[0] - at.d) < 0.5 && js::abs(n[1] - at.x) < 0.5);
-                k != 1 && !own && js::min(js::abs(at.x), js::abs(at.x - gap)) < 2. * SAME && (first - TOES..end + TOES).contains(&at.d) && forks(map, p)
+                let near = |room: f64| (first - room..end + room).contains(&at.d);
+                let on_main = js::min(js::abs(at.x), js::abs(at.x - gap)) < 2. * SAME;
+                if k == 1 || own || !on_main || !near(TOES) || !forks(map, p) {
+                    return false;
+                }
+                near(BACKS) || !turns_away(c, map, p, &at, if at.d < first { -1. } else { 1. })
             };
             (from..to).contains(&at.d) && beside(at.x, gap) || toe()
         })
     })
+}
+/// 본선 위의 마디 `p`에서 갈라지는 선로가 모두 `away` 쪽으로 가면서 두 본선의 바깥으로 벌어지는가. 반대쪽으로 되돌아오거나 두 본선의
+/// 사이로 드는 칸이 하나라도 있으면(다른 건넘선의 끝) 아니다.
+fn turns_away(c: &Course, map: &YardMap, p: [f64; 2], at: &Spot, away: f64) -> bool {
+    /// 본선을 따라가는 칸은 이 안에서 오간다. `across_mains`의 `PARTS`와 같다.
+    const PARTS: f64 = 0.3;
+    let gap = gap_at(c, at.d);
+    let opposite = js::abs(at.x - gap) < js::abs(at.x);
+    let out = if opposite { js::sign(gap) } else { -js::sign(gap) };
+    let legs = around(map, p[0], p[1]).into_iter().map(|r| {
+        let to = if [r[0], r[1]] == p { [r[2], r[3]] } else { [r[0], r[1]] };
+        let q = project(c, to[0], to[1], at.d);
+        [(q.d - at.d) * away, (q.x - if opposite { gap_at(c, q.d) } else { 0. }) * out]
+    });
+    let mut parts = legs.filter(|[_, x]| js::abs(*x) > PARTS).peekable();
+    parts.peek().is_some() && parts.all(|[run, x]| run > 0. && x > 0.)
 }
 /// 이음이 붙는 선로. 수원의 두 이음은 바깥 선로가 아니라 급행의 선로에서 갈라진다.
 fn own_road(c: &Course, j: &Join, d: f64) -> f64 {

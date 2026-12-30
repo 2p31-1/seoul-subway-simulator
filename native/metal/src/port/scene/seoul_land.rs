@@ -47,6 +47,7 @@ use super::oryu_yard::oryu_mapped_yard;
 use super::off_road::{drawn_at, set_carriageways};
 use super::off_tracks::{ROOM, set_sidings, set_tracks};
 use super::riverside::{RiverCover, SeoulWater, water_level};
+use super::road_elbow;
 use super::road_grade::{Grade, RoadGrade};
 use super::road_meet;
 use super::road_network::{Road, RoadId, RoadMap, RoadNetwork};
@@ -1971,7 +1972,11 @@ impl SeoulLand {
     }
     /// `level`은 `RoadGrade::profile`과 같은 답을 한다.
     fn walks_by(&self, cell: Cell, level: &dyn Fn(RoadId) -> Grade) -> Arc<Walks> {
-        self.walks.at(&self.grade, cell, &|id| self.has_walk(id, level), level)
+        self.walks.at(&self.grade, cell, &|id| self.has_walk(id, level), level, &|id| self.turns(id))
+    }
+    /// 꺾인 마디의 모퉁이로 이어지는 도로인가. 그리는 쪽과 같은 조건이다.
+    fn turns(&self, id: RoadId) -> bool {
+        road_elbow::grounded(&self.grade, id, &|x, z| self.ground(x, z), &|x, z| self.water(x, z))
     }
     /// 땅에서 걸어 오를 수 있는 보도가 있는 도로인가.
     fn has_walk(&self, id: RoadId, level: &dyn Fn(RoadId) -> Grade) -> bool {
@@ -3553,8 +3558,8 @@ pub(crate) mod tests {
         for cell in around {
             let slow = |id: RoadId| land.grade.profile(id);
             let quick = |id: RoadId| land.outer_level(&levels, id);
-            let slow = WalkMap::default().at(&land.grade, cell, &|id| land.has_walk(id, &slow), &slow);
-            let quick = WalkMap::default().at(&land.grade, cell, &|id| land.has_walk(id, &quick), &quick);
+            let slow = WalkMap::default().at(&land.grade, cell, &|id| land.has_walk(id, &slow), &slow, &|id| land.turns(id));
+            let quick = WalkMap::default().at(&land.grade, cell, &|id| land.has_walk(id, &quick), &quick, &|id| land.turns(id));
             // 적힌 글은 값이 다르면 다르다.
             assert_eq!(format!("{slow:?}"), format!("{quick:?}"), "{cell:?}");
             found += slow.edges().count();

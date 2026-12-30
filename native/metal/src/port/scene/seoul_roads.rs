@@ -16,6 +16,7 @@ use super::road_grade::{Clear, Grade, RoadGrade};
 use super::rail_ground::project;
 use super::road_bank::{self, Banks, Brink};
 use super::road_corner::{self, corners, footway, miter, walk_past, walk_run, Corner};
+use super::road_elbow::{elbows, grounded, held};
 use super::road_signs::{junction_sign, road_destination};
 use super::road_meet::{rest, Meets, Meeting, LINE_WIDTH, ZEBRA};
 use super::road_network::{Cell, Road, RoadId, RoadNetwork};
@@ -263,7 +264,7 @@ fn banked(c: &Course, x: f64, z: f64) -> bool {
     !crate::material::WEB_LOOK && c.line.code == "K2" && js::hypot(&[x - u, z - v]) < reach
 }
 /// `Clearance`의 지붕에서 레일까지.
-const TRAINS: f64 = 6.7;
+pub(super) const TRAINS: f64 = 6.7;
 /// 눕힌 끝을 이웃의 도로면보다 이만큼 낮게 놓아 두 면이 다투지 않게 한다.
 const LAID: f64 = 0.004;
 /// From the top of a narrow road down to the grass at its edge. More than this
@@ -295,6 +296,22 @@ impl Builder<'_> {
                     let taken = |x: f64, z: f64| streets.contains(x, z, 0.1) || land.on_track(x, z, 1., 1., 0.) || land.water(x, z) || at_entrance(x, z, 0.05) || road_bank::stood(x, z);
                     road_corner::bank(&mut self.banks, c, &|x, z| land.ground(x, z), &taken);
                 }
+            }
+        }
+        // 이웃 길로 꺾이는 두 끝의 바깥 모퉁이.
+        let (land, streets, grade) = (self.land, self.streets, self.grade);
+        let level = |x: f64, z: f64| land.ground(x, z);
+        let joints = way.map_or([None, None], |way| elbows(grade, &self.meets, way, &|id| grounded(grade, id, &level, &|x, z| land.water(x, z))));
+        for e in joints.iter().flatten().filter(|e| e.own) {
+            e.place(&self.pavement, &self.street, &level);
+            // 곧은 보도처럼 고가 밑에는 비탈을 놓지 않는다.
+            if grade.drawn(id).roof == f64::NEG_INFINITY || banked(&grade.course, e.at[0], e.at[1]) {
+                let taken = |x: f64, z: f64| {
+                    let (y, roof) = (land.ground(x, z), (grade.clearance)(x, z, 0., 0., 0.));
+                    let rails = y < roof && y + 1.3 > roof - TRAINS;
+                    rails || streets.contains(x, z, 0.1) || land.on_track(x, z, 1., 1., 0.) || land.water(x, z) || at_entrance(x, z, 0.05) || road_bank::stood(x, z)
+                };
+                e.bank(&mut self.banks, &level, &taken);
             }
         }
         // 신호 기둥이 피할 둥근 모퉁이.
@@ -968,7 +985,9 @@ impl Builder<'_> {
                     barrier(lo, hi);
                 }
             } else {
-                let past = [-walk_past(entry, sign, width, length), length + walk_past(exit, sign, width, length)];
+                let round = held(&joints, sign);
+                let out_by = |turn: f64, held: bool| if held { 0. } else { walk_past(turn, sign, width, length) };
+                let past = [-out_by(entry, round[0]), length + out_by(exit, round[1])];
                 let mut cuts = gone(width * 0.5 + 0.1, width * 0.5 + side);
                 if by_spur {
                     cuts.extend(tracks(edge + sign * side * 0.5));
@@ -988,7 +1007,7 @@ impl Builder<'_> {
                         banks.add(&outside, lo, hi);
                     }
                 }
-                for [lo, hi] in paved.into_iter().filter_map(|run| walk_run(run, length, past)) {
+                for [lo, hi] in paved.into_iter().filter_map(|run| walk_run(run, length, past, round)) {
                     let full: Vec<[f64; 2]> = gaps(lo, hi, |t| !fits(t, whole)).into_iter().map(|(lo, hi)| [lo, hi]).collect();
                     let mut pieces: Vec<([f64; 2], f64)> = full.iter().map(|run| (*run, whole)).collect();
                     for [lo, hi] in rest(lo, hi, &mut full.clone()) {
@@ -1043,7 +1062,8 @@ impl Builder<'_> {
                     }
                 }
                 for [lo, hi] in &kerbs {
-                    let (lo, hi) = joined(edge + sign * 0.17, *lo, *hi);
+                    let (first, last) = joined(edge + sign * 0.17, *lo, *hi);
+                    let (lo, hi) = (if round[0] && *lo <= 0. { 0. } else { first }, if round[1] && *hi >= length { length } else { last });
                     strip(edge + sign * 0.075, 0.07, 0.198, 0.236, 0xc6c4bd, lo, hi);
                     fall(Mat::BASE, edge + sign * 0.1, edge + sign * 0.075, 0.188, [0.198, 0.236], 0xc6c4bd, [lo, hi]);
                 }

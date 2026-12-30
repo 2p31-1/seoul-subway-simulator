@@ -13,6 +13,7 @@ use crate::seoul::seongsu::{WestBay, west_bay};
 use super::stations::stair_plots::{slope_room, stairs_near};
 use super::stations::line2_viaduct::{east_girders, hazard_band, shed_girders};
 use super::konkuk::{HALL_BASE, HALL_HALF, konkuk};
+use super::off_tracks::Abreast;
 use super::oksu_bank::oksu_offset;
 use super::other_lines::{blocks, line_beside};
 use super::open_bank::{grass_edge, grass_edge_at};
@@ -897,8 +898,11 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
     let streets = Streets::new(c, a, z);
     let step = streets.step();
     let low = before_low_roads(c, a, z, side, &edge, &GRAVEL, -0.6);
-    let clear = |d: f64| js::min(low(d), streets.spread(d, edge(d), side, 4.18));
-    let narrow = squeeze.is_none() && ([a, mid, z].iter().any(|d| clear(*d) < 1.) || !streets.bores.is_empty() || streets.stairs);
+    // 대피선의 비탈이 그 옆 측선의 노반 밑을 지나 옹벽 앞으로 나왔다. 벽에 둥근 풀밭이 붙은 것처럼 보였다(동두천 남쪽).
+    let yard = Abreast::new(c, a, z, side, outer);
+    let beds = |d: f64| js::max(0.02, js::min(1., (yard.room(d) - 1.72) / 4.18));
+    let clear = |d: f64| js::min(js::min(low(d), streets.spread(d, edge(d), side, 4.18)), beds(d));
+    let narrow = squeeze.is_none() && ([a, mid, z].iter().any(|d| clear(*d) < 1.) || !streets.bores.is_empty() || streets.stairs || !yard.is_empty());
     let spread = if narrow { Some(&clear as Axis) } else { squeeze.as_ref().map(|f| f as Axis) };
     if wall.is_some() {
         let curb = |d: f64| outer(d) + side * 1.94;
@@ -951,7 +955,11 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
         for end in &ends {
             f = js::min(f, smoothstep(0., 23., (end - d).abs()));
         }
-        (0.005 + 0.995 * f) * spread.map_or(1., |s| s(d))
+        let wide = spread.map_or(1., |s| s(d));
+        // 풀밭은 바깥 선로에서 이만큼 떨어진 데서 시작한다.
+        let from = 1.72 + 4.18 * wide;
+        f = js::max(0., js::min(f, (yard.room(d) - from) / (25. * wide)));
+        (0.005 + 0.995 * f) * wide
     };
     let foot = bank_foot(b, &axis, Some(&stretch), 36.);
     let least = on_bore(c, a, z, &axis);
