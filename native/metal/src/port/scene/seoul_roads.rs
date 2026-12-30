@@ -29,6 +29,7 @@ use super::street_finish::{street_lamp, street_materials, LampSite, StreetSigns,
 use super::street_signals::{SignalSite, fixtures, signal_layout};
 pub use super::street_trees::street_tree_base;
 use super::street_trees::{street_trees, Floor, Verge};
+use super::siding_crossing::Rails;
 use super::stations::hall_stands::plain_halls;
 use super::stair_pit;
 use super::underpass;
@@ -698,22 +699,26 @@ impl Builder<'_> {
         };
         let span = length + width + 8.;
         let by_rails = floor(cx, cz, span, span, 0.) > f64::NEG_INFINITY;
-        let by_spur = !bridge && base_crossing::near(cx, cz);
-        // 군용선 건널목에서 끊기고 남은 이보다 짧은 연석과 띠는 놓지 않는다.
+        let by_base = !bridge && base_crossing::near(cx, cz);
+        // 이 토막의 보도까지에 걸리는, 땅에서 길을 건너는 측선.
+        let sidings = if raised || boxed { Rails::default() } else { Rails::beside(grade, land, row) };
+        let by_spur = by_base || !sidings.is_empty();
+        let over_spur = |x: f64, z: f64, edge: bool| by_base && base_crossing::over(x, z, edge) || sidings.over(x, z, edge);
+        // 측선 건널목에서 끊기고 남은 이보다 짧은 연석과 띠는 놓지 않는다.
         const SCRAP: f64 = 2.5;
-        // 옆자리 `q`가 군용선에 걸리는 구간.
+        // 옆자리 `q`가 그 측선에 걸리는 구간.
         let spur = |q: f64| -> Vec<[f64; 2]> {
             let over = |t: f64| {
                 let p = at(t, q, 0.);
-                base_crossing::over(p.x, p.z, js::abs(q) > width * 0.5 - 0.1)
+                over_spur(p.x, p.z, js::abs(q) > width * 0.5 - 0.1)
             };
             if by_spur { gaps(0., length, |t| !over(t)).into_iter().map(|(lo, hi)| [lo, hi]).collect() } else { vec![] }
         };
-        // 군용선에서 끊긴 띠의 끝을 포장까지 비탈로 내린다. `cut`은 끊을 자리를 잰 옆자리, `top`은 띠의 윗면이다.
+        // 측선에서 끊긴 띠의 끝을 포장까지 비탈로 내린다. `cut`은 끊을 자리를 잰 옆자리, `top`은 띠의 윗면이다.
         let fall = |material: Mat, cut: f64, q: f64, top: f64, size: [f64; 2], color: u32, [lo, hi]: [f64; 2]| {
             for (t, way) in [(lo, -1.), (hi, 1.)] {
                 let p = at(t + way * 0.6, cut, 0.);
-                if by_spur && base_crossing::over(p.x, p.z, true) {
+                if by_spur && over_spur(p.x, p.z, true) {
                     street.add(&UNIT, material, &base_crossing::fall(at(t, q, top), at(t + way * base_crossing::FALL, q, 0.), size), color);
                 }
             }
@@ -833,6 +838,10 @@ impl Builder<'_> {
         let block = |p: Vector3, w: f64, h: f64, d: f64, color: u32| street.block(Mat::BASE, p.x, p.y, p.z, w, h, d, color, yaw);
         let divided = divided || back == 0. && way.is_some_and(|w| parted(meets, w));
         let look = super::props::placing::paving(at(length * 0.5, 0., 0.));
+        if !sidings.is_empty() {
+            let out = width * 0.5 + footway(width) + 0.1;
+            sidings.lay(street, row, [a, b], laps, [if divided { -width * 0.5 } else { -out }, out]);
+        }
         for sign in [1., -1.] {
             let edge = sign * width * 0.5;
             let side = footway(width);
@@ -931,8 +940,8 @@ impl Builder<'_> {
             cuts.extend(tracks(edge + sign * 0.1));
             let mut kerbs = rest(0., length, &mut cuts);
             if by_spur {
-                // 건널목에서 끊기고 남은 짧은 토막은 놓지 않는다.
-                kerbs.retain(|[lo, hi]| hi - lo > SCRAP);
+                // 건널목에서 끊기고 남은 짧은 토막은 놓지 않는다. 이웃 토막의 연석과 이어지는 것을 빼면 거기에 턱이 선다.
+                kerbs.retain(|[lo, hi]| hi - lo > SCRAP || !by_base && (*lo <= 0. || *hi >= length));
             }
             let broken = |d: f64, r: f64| kerbs.iter().all(|[lo, hi]| d < lo + if *lo > 0. { r } else { 0. } || d > hi - if *hi < length { r } else { 0. });
             if bridge || freeway {
@@ -978,7 +987,16 @@ impl Builder<'_> {
                         banks.add(&outside, lo, hi);
                     }
                 }
-                for [lo, hi] in paved.into_iter().filter_map(|run| walk_run(run, length, past)) {
+                // 측선에서 끊기고 남아 이웃 토막의 보도와 이어지는 조각은 짧아도 깐다.
+                let stub = |[lo, hi]: [f64; 2]| {
+                    let cut = |t: f64| {
+                        let p = at(t, edge + sign * side * 0.5, 0.);
+                        sidings.over(p.x, p.z, true)
+                    };
+                    let joins = lo <= 0. && hi < length && cut(hi + 0.6) || hi >= length && lo > 0. && cut(lo - 0.6);
+                    joins.then(|| [if lo <= 0. { past[0] } else { lo }, if hi >= length { past[1] } else { hi }]).filter(|[lo, hi]| hi - lo > 0.03)
+                };
+                for [lo, hi] in paved.into_iter().filter_map(|run| walk_run(run, length, past).or_else(|| stub(run))) {
                     let full: Vec<[f64; 2]> = gaps(lo, hi, |t| !fits(t, whole)).into_iter().map(|(lo, hi)| [lo, hi]).collect();
                     let mut pieces: Vec<([f64; 2], f64)> = full.iter().map(|run| (*run, whole)).collect();
                     for [lo, hi] in rest(lo, hi, &mut full.clone()) {
@@ -1020,14 +1038,16 @@ impl Builder<'_> {
                     }
                 }
                 if by_spur && !raised {
-                    // 군용선이 지나는 보도의 자리는 차도의 높이로 포장한다. 사진에서는 포장이 북쪽 보도의 자리까지 이어지고,
-                    // 남쪽은 나무에 가려 추정이다. 짧아서 놓지 않은 보도의 조각도 함께 메운다.
+                    // 측선이 지나는 보도의 자리는 차도의 높이로 포장한다. 이촌의 사진에서는 포장이 북쪽 보도의 자리까지
+                    // 이어지고, 남쪽은 나무에 가려 추정이다. 다른 측선 건널목은 사진 없이 같은 꼴로 두었다. 짧아서 놓지 않은 보도의 조각도 함께 메운다.
                     let mut cuts = gone(width * 0.5 + 0.1, width * 0.5 + side);
                     cuts.extend(&laid);
                     let over = spur(edge + sign * side * 0.5);
                     let bare = rest(0., length, &mut cuts);
                     for [lo, hi] in bare.into_iter().filter(|b| over.iter().any(|o| b[0] < o[1] && b[1] > o[0])) {
-                        strip_in(pavement, ASPHALT, edge + sign * whole * 0.5, -base * 0.5, whole, base, deck, lo, hi);
+                        // 굽은 이음매의 바깥쪽이 벌어지지 않게 차도와 같이 겹친다.
+                        let lap = |t: f64| if by_base { t } else if t <= 0. { laps[0] } else if t >= length { laps[1] } else { t };
+                        strip_in(pavement, ASPHALT, edge + sign * whole * 0.5, -base * 0.5, whole, base, deck, lap(lo), lap(hi));
                         let taken = |x: f64, z: f64| streets.contains(x, z, 0.02) || land.on_track(x, z, 1., 1., 0.) || rails_below(x, z);
                         banks.add(&Brink { at: &at, edge: edge + sign * whole, sign, top: 0., ground: &|x, z| land.ground(x, z), taken: &taken }, lo, hi);
                     }

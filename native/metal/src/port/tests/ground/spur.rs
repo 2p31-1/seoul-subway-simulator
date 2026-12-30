@@ -38,7 +38,7 @@ const WEST: ([f64; 4], f64) = ([819., 5076., 808., 5077.], 10.);
 const WALK: f64 = 2.61;
 
 /// 길을 따라 `t`, 오른쪽으로 `q`인 점.
-fn at([x, z, u, v]: [f64; 4], t: f64, q: f64) -> [f64; 2] {
+pub(super) fn at([x, z, u, v]: [f64; 4], t: f64, q: f64) -> [f64; 2] {
     let l = (u - x).hypot(v - z);
     let (dx, dz) = ((u - x) / l, (v - z) / l);
     [x + dx * t - dz * q, z + dz * t + dx * q]
@@ -48,7 +48,7 @@ fn aside([x, z, u, v]: [f64; 4], p: [f64; 2]) -> f64 {
     ((p[1] - z) * (u - x) - (p[0] - x) * (v - z)) / (u - x).hypot(v - z)
 }
 /// 이 점의 면 가운데 `most`보다 낮은 것의 가장 높은 데.
-fn top(faces: &[&Built], [x, z]: [f64; 2], most: f64) -> f64 {
+pub(super) fn top(faces: &[&Built], [x, z]: [f64; 2], most: f64) -> f64 {
     let over = faces.iter().flat_map(|b| &b.0).filter_map(|t| {
         let [a, b, c] = t.map(|p| p.map(f64::from));
         let area = (b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]);

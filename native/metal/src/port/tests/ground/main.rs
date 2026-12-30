@@ -24,6 +24,7 @@ mod own_road;
 mod one_ground;
 mod one_scene;
 mod sidetracks;
+mod siding_crossing;
 mod skew;
 mod slabs;
 mod signals;

@@ -53,7 +53,7 @@ const OPEN: f64 = 4.3;
 /// 차선이 끊기는 반너비, 추정.
 const BARE: f64 = 2.;
 /// 레일 사이의 반.
-const RAIL: f64 = 0.751;
+pub(super) const RAIL: f64 = 0.751;
 /// 차도 밖으로 보도의 바깥 끝까지.
 const WALK: f64 = 2.66;
 /// 건널목에서 끊긴 연석과 보도의 끝이 포장까지 내려가는 길이. 사진에서는 끝의 모양을 알 수 없어 추정이다.
@@ -144,6 +144,16 @@ fn along(from: Vector3, to: Vector3, aside: f64, [wide, thick]: [f64; 2]) -> Mat
 pub fn fall(high: Vector3, low: Vector3, size: [f64; 2]) -> Matrix4 {
     along(high, low, 0., size)
 }
+/// 포장에 묻힌 레일 안쪽의 플랜지 홈. 포장보다 어두운 띠로 보인다. 두 점은 도로면에 있다.
+pub(super) fn flange(street: &Batch, ends: [Vector3; 2], aside: f64) {
+    let [from, to] = ends.map(|p| v3(p.x, p.y + 0.008, p.z));
+    street.add(&UNIT, Mat::RUBBER, &along(from, to, aside, [0.066, 0.02]), 0x2b2a28);
+}
+/// 포장 위로 드러나는 레일의 머리.
+pub(super) fn railhead(street: &Batch, ends: [Vector3; 2], aside: f64) {
+    let [from, to] = ends.map(|p| v3(p.x, p.y + 0.014, p.z));
+    street.add(&UNIT, Mat::CHROME, &along(from, to, aside, [0.069, 0.02]), 0xb09a84);
+}
 /// 차도 사이의 포장과 레일. 도로를 모두 놓은 칸에 한 번 놓는다. 끊긴 보도의 자리는 seoul_roads.rs가 길을 따라 포장한다.
 pub fn base_crossing(pavement: &Batch, street: &Batch, grade: &RoadGrade, cell: Cell) {
     if WEB_LOOK || cell != CELL {
@@ -208,11 +218,11 @@ pub fn base_crossing(pavement: &Batch, street: &Batch, grade: &RoadGrade, cell: 
         // 맨 바깥 보도까지만 포장이 있다. 그 밖은 자갈 선로다.
         let paved = inner || [i, i + 1].iter().any(|n| walked(line[*n].0));
         for side in [-1., 1.] {
-            // 레일 안쪽의 플랜지 홈은 포장보다 어두운 띠로 보인다.
+            let ends = [point(i, 0.), point(i + 1, 0.)];
             if paved {
-                street.add(&UNIT, Mat::RUBBER, &along(point(i, 0.008), point(i + 1, 0.008), side * (RAIL - 0.068), [0.066, 0.02]), 0x2b2a28);
+                flange(street, ends, side * (RAIL - 0.068));
             }
-            street.add(&UNIT, Mat::CHROME, &along(point(i, 0.014), point(i + 1, 0.014), side * RAIL, [0.069, 0.02]), 0xb09a84);
+            railhead(street, ends, side * RAIL);
         }
     }
 }
