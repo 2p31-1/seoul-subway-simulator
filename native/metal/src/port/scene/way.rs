@@ -4,6 +4,7 @@ use super::askew;
 use super::byeollae_bore;
 use super::gangdong::{dark_end, macheon_mouth, third_mouth};
 use super::jichuk;
+use super::bore_room::clear_bores;
 use super::bores::{BoreForm, bore_ends, bore_form, ring_wall, slab_track as block_slab};
 use super::ballast::{RailFoot, TrackBeds, ballast, line_one_sleeper, shared_sleeper, shoulder_stone, track_bed};
 use super::bridges::{cheongdam_roof_end, covered_cheongdam, on_truss, spans};
@@ -2963,6 +2964,12 @@ fn track_along(
         model.append(0, b.wire.take().unwrap().finish());
     }
     trim_grass(&mut model);
+    // 선로를 받친 벽과 비탈, 방음벽의 받침이 그 밑의 굴을 막지 않는다.
+    let middle = c.frame((a + z) / 2.);
+    let land = verge_land(c);
+    if let Some(near) = land.as_ref().and_then(|land| land.bores.as_ref()) {
+        clear_bores(&mut model, &near(middle.x, middle.z, js::abs(z - a) / 2. + 60.));
+    }
     if let Some(lamps) = &mut lamps {
         lamps.attach(&model);
     }

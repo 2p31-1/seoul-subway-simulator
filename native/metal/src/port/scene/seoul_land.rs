@@ -8,6 +8,7 @@
 use super::airport_beside::{self, Bank, airport};
 use super::arex_west::arex_west_at;
 use super::asan_viaduct;
+use super::bore_room::{Room, clear};
 use super::bridges::{Span, spans};
 use super::campus::{campus_network, read_ways};
 use super::clearance::{Clearance, past_ends};
@@ -1646,6 +1647,8 @@ pub struct SeoulLand {
     dug: HashMap<[u64; 2], f64>,
     /// 지하차도와 그리로 내려가는 길.
     bores: Vec<super::underpass::Bore>,
+    /// 땅 위의 길로 둔 지하차도에서 측선의 옹벽이 비울 자리.
+    passes: Vec<Room>,
     /// 부본선에 붙은 조각이 동강인지. 한 번 본 것을 적어 둔다.
     stubs: Mutex<HashMap<[u64; 4], bool>>,
     /// 검암에서 인천2호선 밑을 지나는 공항철도의 둑.
@@ -1773,6 +1776,7 @@ impl SeoulLand {
             covers: OnceLock::new(),
             dug: HashMap::new(),
             bores: vec![],
+            passes: vec![],
             stubs: Mutex::default(),
             airport_bank: OnceLock::new(),
             pieces: Mutex::default(),
@@ -1790,6 +1794,7 @@ impl SeoulLand {
         // 지하차도로 내려가는 길.
         let ramps = super::underpass::wells(&self.grade, &|x, z| self.surface.ground(x, z));
         self.bores = super::underpass::bores(&self.grade, &|x, z| self.surface.ground(x, z));
+        self.passes = super::underpass::passes(&self.grade);
         self.surface.add_ramps(ramps);
         // 노선에서 멀리 있는 출구까지 물으면 온 도시의 도로가 풀린 채로 메모리에 남는다. 그런 출구는 판으로 둔다.
         let c = &*self.course;
@@ -1886,7 +1891,7 @@ impl SeoulLand {
             street: Some(Box::new(move |x, z| street.upgrade().is_some_and(|l| l.street(x, z).is_some()))),
             yard: Some(Box::new(move |x, z| yard.upgrade().is_some_and(|l| l.yard(x, z)))),
             bores: Some(Box::new(move |x, z, r| {
-                bores.upgrade().map_or(vec![], |l| l.bores.iter().filter(|b| b.near(x, z).0 < r).copied().collect())
+                bores.upgrade().map_or(vec![], |l| l.bores.iter().filter(|b| b.near(x, z).0 < r).cloned().collect())
             })),
             joins: Some(Box::new(move |c, i, j, near| joins.upgrade().map_or(vec![], |l| l.joins(c, (i, j), near)))),
         });
@@ -2293,8 +2298,27 @@ impl SeoulLand {
         let ground = self.surface.ground(x, z);
         self.airport_bank().and_then(|bank| bank.top(&self.course, x, z)).map_or(ground, |top| js::max(ground, top))
     }
-    /// The mapped side tracks of a 250 m cell.
+    /// 측선의 옹벽이 비울 지하차도의 자리: 지붕이 있는 굴과, 땅 위의 길로 둔 것.
+    pub fn rooms(&self) -> impl Iterator<Item = &Room> {
+        self.bores.iter().flat_map(|bore| bore.rooms.iter()).chain(&self.passes)
+    }
+    /// The mapped side tracks of a 250 m cell. 옹벽과 비탈은 땅까지 내려가므로 그 밑의 지하차도에서는 다 지은 뒤에 잘라 낸다.
     pub fn sidetracks(&self, b: &Batch, cell: Cell) {
+        /// 칸에 적힌 측선이 칸의 밖으로 나가는 거리보다 넉넉하다.
+        const OUT: f64 = 60.;
+        let [low, high] = [0, 1].map(|k| [cell.0, cell.1].map(|v| f64::from(v + k) * 250. + if k == 0 { -OUT } else { OUT }));
+        let rooms: Vec<&Room> = self.rooms().filter(|room| !WEB_LOOK && room.over(low, high)).collect();
+        if rooms.is_empty() {
+            return self.draw_sidetracks(b, cell);
+        }
+        let mut own = Batch::new(&b.course, &b.kit, b.name);
+        own.streets = b.streets.clone();
+        self.draw_sidetracks(&own, cell);
+        let mut model = own.finish();
+        clear(&mut model, &rooms);
+        b.append(model);
+    }
+    fn draw_sidetracks(&self, b: &Batch, cell: Cell) {
         if let Some(bank) = self.airport_bank() {
             bank.draw(b, cell);
         }

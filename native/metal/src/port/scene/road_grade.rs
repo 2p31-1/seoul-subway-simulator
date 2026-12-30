@@ -802,6 +802,12 @@ impl RoadGrade {
     pub fn known(&self, id: RoadId) -> Option<Grade> {
         self.solved.get(&self.roads.correct(id)).copied()
     }
+    /// 높이를 푼 지하차도의 토막. 옹벽을 파지 않고 땅 위에 놓인 것도 든다.
+    pub fn bored(&self) -> Vec<RoadId> {
+        let mut ids: Vec<_> = self.solved.keys().copied().filter(|id| buried(&self.roads[*id])).collect();
+        ids.sort_unstable();
+        ids
+    }
     pub fn known_height(&self, x: f64, z: f64) -> Option<f64> {
         self.heights.get(&node(x, z)).copied()
     }
