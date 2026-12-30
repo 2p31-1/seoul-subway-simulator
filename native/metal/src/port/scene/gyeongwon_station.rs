@@ -453,10 +453,12 @@ const WANG_LID: f64 = 11.8;
 /// Room for the ticket hall of the Bundang line on the shared map, which
 /// deck_hall.rs builds with its floor: along this line and across it. The
 /// stairs over there climb the other way. A test holds these to its plan.
-const WANG_BUNDANG: [[f64; 2]; 2] = [[-31.4, 7.6], [17., 34.]];
+/// 두 노선을 저마다의 중심선에 놓은 뒤로 수인분당선 두 선로의 가운데는 하행에서 24.95 m다. 앞서는 25.5 m에 맞춰 있어,
+/// 동쪽 끝에서 바닥이 없는 틈이 0.17 m 드러났다.
+const WANG_BUNDANG: [[f64; 2]; 2] = [[-31.4, 7.6], [16.45, 33.45]];
 /// The opening over those stairs.
 const WANG_ASCENT: [f64; 2] = [-9.2, 1.9];
-const WANG_ASCENT_SIDES: [f64; 2] = [24., 27.];
+const WANG_ASCENT_SIDES: [f64; 2] = [23.45, 26.45];
 
 /// The ticket hall in the storey over the tracks of Wangsimni. The stairs of
 /// the islands come up through its floor. Its plan is an estimate.

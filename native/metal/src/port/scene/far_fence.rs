@@ -70,7 +70,7 @@ mod tests {
     use crate::model::Model;
     use crate::scene::geometry::Batch;
     use crate::scene::pieces::{pieces, put};
-    use crate::scene::verge::{Barrier, VergeLand, barrier, nearest_face, set_verge_land};
+    use crate::scene::verge::{Barrier, VergeLand, barrier, barriers, nearest_face, set_verge_land};
     use crate::scene::way::outer_axis;
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure};
@@ -91,19 +91,25 @@ mod tests {
                 let (a, z): (f64, f64) = (d - 3.0_f64, d + 3.0_f64);
                 let run = Barrier { first: a, last: z, side, style: "farFence", a, z };
                 let x: f64 = nearest_face(&c, &run, side, d);
-                // South of the station it stands beyond the yard of the map.
-                let off: f64 = if crate::scene::beyond_sidings::foot(&c, "farFence", d).is_some_and(|foot| foot * side > 0.0_f64) {
+                // South of the station it stands beyond the yard of the map, on one side only. The
+                // line of that one is no place for the other side, where the app must have no net.
+                let foot = crate::scene::beyond_sidings::foot(&c, "farFence", d);
+                let there: bool = barriers(&c, a, z).iter().any(|r| r.style == "farFence" && r.side == side);
+                if foot.is_some_and(|foot| there != (foot * side > 0.0_f64)) {
+                    wrong.push(format!("{d:.0} {side}: the net of the app is {there}, its foot at {foot:.1?}"));
+                }
+                let off: Option<f64> = if let Some(foot) = foot {
                     let p = c.place(d, x * c.layout_sign(d), 0.0_f64);
                     let to = |&[a, b, u, v]: &[f64; 4]| {
                         let (dx, dz) = (u - a, v - b);
                         let t: f64 = (((p.x - a) * dx + (p.z - b) * dz) / js::max(dx * dx + dz * dz, 1e-9_f64)).clamp(0.0_f64, 1.0_f64);
                         js::hypot(&[p.x - a - dx * t, p.z - b - dz * t])
                     };
-                    yards.values().flatten().map(to).fold(f64::INFINITY, f64::min)
+                    (foot * side > 0.0_f64).then(|| yards.values().flatten().map(to).fold(f64::INFINITY, f64::min))
                 } else {
-                    (x - outer_axis(&c, d, side)) * side
+                    Some((x - outer_axis(&c, d, side)) * side)
                 };
-                if !(6.0_f64..7.7_f64).contains(&off) {
+                if let Some(off) = off.filter(|off| !(6.0_f64..7.7_f64).contains(off)) {
                     wrong.push(format!("{d:.0} {side}: {off:.2} m from the track"));
                 }
                 for depth in [-3.0_f64, -1.0_f64, 0.5_f64] {

@@ -100,6 +100,7 @@ mod tests {
     use crate::material::Surfaces;
     use crate::scene::clearance::Clearance;
     use crate::scene::off_tracks::{ROOM, set_sidings};
+    use crate::scene::seoul_facades::load_seoul_trees;
     use crate::scene::seoul_land::{LandData, SeoulLand};
     use crate::scene::stations::neighbour::beside_neighbours;
     use crate::scene::way::{FENCE, outer_axis, track_beside};
@@ -154,6 +155,8 @@ mod tests {
             return;
         }
         let kit = Surfaces::open();
+        // 앱은 선로보다 먼저 `Grounds::new`에서 나무의 재질을 올린다. 산속 굴의 어귀(`mountain_portal`)가 그것으로 관목을 심는다.
+        load_seoul_trees(&kit);
         let mut wrong = vec![];
         let mut total = 0;
         for line in lines {

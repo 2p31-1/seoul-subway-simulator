@@ -53,13 +53,21 @@ pub(super) fn grow(b: &Batch, point: &dyn Fn(f64, f64, f64) -> Vector3, [u, y, v
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::material::WEB_LOOK;
     use crate::model::Shape;
+    use crate::scene::props::trees_kr::Species;
     use crate::scene::seoul_facades::{FOLIAGE, load_seoul_trees};
     use crate::scene::storefronts::testing::batch;
+    use std::sync::Arc;
 
     /// Pines keep their leaves in January, and no two beds are cut or grown alike.
     #[test]
     fn the_beds_are_evergreen_and_differ() {
+        // The nearest form of a pine: one draw of needles for each tree, where the web has three crowns.
+        let needles: Vec<_> = flora::trees(Species::Pine).iter().flat_map(|t| [false, true].map(|young| t.shapes(young)[0].leaves.clone())).collect();
+        let stays = |c: [f32; 3]| c[2] > 0.74_f32 * c[0];
+        assert!(needles.iter().all(|g| g.whole().vertices.iter().all(|v| stays(v.color))));
+        let many: usize = if WEB_LOOK { 6 } else { 2 };
         let mut seen: Vec<Vec<f32>> = vec![];
         for u in [-31.0_f64, -15.0_f64, 1.0_f64, 17.0_f64, 33.0_f64] {
             let b = batch();
@@ -73,13 +81,14 @@ mod tests {
                 if hedges().iter().any(|made| made.has(shape)) {
                     tall.extend(draw.instances.iter().map(|i| i.columns[1][1]));
                 }
-                if draw.material == FOLIAGE {
+                let near = draw.range.as_ref().is_none_or(|r| r.near == 0.0_f64);
+                if draw.material == FOLIAGE || near && needles.iter().any(|g| Arc::ptr_eq(g, shape)) {
                     crowns += draw.instances.len();
                     // The shader keeps the leaves on with 0.9 times as much blue as red.
                     assert!(draw.instances.iter().all(|i| i.color[2] > 0.9_f32 * i.color[0]), "{u}");
                 }
             }
-            assert_eq!((tall.len(), crowns), (4_usize, 6_usize), "{u}");
+            assert_eq!((tall.len(), crowns), (4_usize, many), "{u}");
             assert!(tall.iter().all(|h| (1.0_f32 - LOWER as f32 - 0.001_f32..=1.001_f32).contains(h)), "{u}: {tall:?}");
             assert!(!seen.contains(&tall), "{u}: {tall:?}");
             seen.push(tall);

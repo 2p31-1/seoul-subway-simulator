@@ -43,10 +43,30 @@ pub fn build(sort: Sort, green: u32, seed: u64, distant: bool) -> Mesh {
                 let p = add(at, add(mul(side, (u - 0.5) * size), mul(up, (v - foot) * size)));
                 m.corners.push(Corner { at: [p[0] / REAL[0], (p[1] / REAL[1]).max(0.), p[2] / REAL[2]], normal: unit([normal[0] * REAL[0], normal[1] * REAL[1], normal[2] * REAL[2]]), uv: uv(cell, u, 1. - v), tone });
             }
+            keep_in(&mut m.corners[start as usize..]);
             m.faces.extend([[start, start + 1, start + 2], [start, start + 2, start + 3]]);
         }
     }
     m
+}
+/// 다듬은 울타리의 겉에서 판이 가장 멀리 나가는 곳: 가운데에서 옆으로, 그리고 위로. 토막의 너비와 높이가 1이다.
+const REACH: [f32; 2] = [0.88, 1.32];
+/// 솟은 큰 판이 다듬은 윗면 위로 절반이나 나오지 않게, 밑변의 가운데로 줄인다.
+fn keep_in(card: &mut [Corner]) {
+    let foot = mul(add(card[0].at, card[1].at), 0.5);
+    let limit = [REACH[0], REACH[1], REACH[0]];
+    let mut share: f32 = 1.;
+    for c in card.iter() {
+        for k in 0..3 {
+            let (from, to) = (foot[k].abs(), c.at[k].abs());
+            if to > limit[k] {
+                share = share.min((limit[k] - from) / (to - from));
+            }
+        }
+    }
+    for c in card.iter_mut().filter(|_| share < 1.) {
+        c.at = add(foot, mul(sub(c.at, foot), share));
+    }
 }
 /// 하나씩 서는 떨기. 너비와 높이가 1이고, `real`은 판의 크기를 잡는 본의 크기(m)다.
 pub struct Clump {

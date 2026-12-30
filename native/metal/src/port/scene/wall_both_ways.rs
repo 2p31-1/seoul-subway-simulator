@@ -3,6 +3,7 @@
 use super::acoustic_wall::{Reach, bays_of, sheets_of};
 use super::geometry::Batch;
 use super::verge::{Barrier, barrier};
+use super::wayside::cross_section;
 use crate::course::Course;
 use crate::material::{Mat, Surfaces, WEB_LOOK};
 use crate::model::Shape;
@@ -10,7 +11,8 @@ use crate::seoul::city;
 use crate::seoul::network::{Database, departure};
 use std::sync::Arc;
 
-/// A wall past Jeongok. Its length is no whole number of bays, pickets, waves or loops.
+/// A wall past Jeongok, from the stop of a train down the line. Its length is no whole number
+/// of bays, pickets, waves or loops.
 const ENDS: [f64; 2] = [100.3, 161.6];
 
 struct Side {
@@ -19,12 +21,18 @@ struct Side {
     last: f64,
     side: f64,
 }
-fn side(data: &Arc<Database>, dir: f64) -> Side {
+/// `out` is the course down the line, on which the place of the wall is counted. The trains back
+/// stop elsewhere along the line, so theirs is the point across from it.
+fn side(data: &Arc<Database>, dir: f64, out: Option<&Side>) -> Side {
     let start = if dir > 0.0_f64 { 0 } else { data.route("K1").stops.len() - 1 };
     let (plan, tracks) = departure(data, "K1", start, dir, None, None);
     let course = Arc::new(Course::new(&plan.line, dir, &tracks));
     let at: f64 = course.stations.iter().find(|s| s.stop.name == "전곡").unwrap().d;
-    let [p, q] = ENDS.map(|u| at + dir * u);
+    let from: f64 = out.map_or(at + dir * ENDS[0], |out| {
+        let p = out.course.frame(out.first);
+        cross_section(&course, p.x, p.z, at + dir * ENDS[0]).0
+    });
+    let [p, q] = [from, from + dir * (ENDS[1] - ENDS[0])];
     let (first, last): (f64, f64) = (p.min(q), p.max(q));
     // The right of someone who looks down the line.
     let side: f64 = dir * course.layout_sign((first + last) / 2.0_f64);
@@ -67,7 +75,9 @@ fn alone(these: &[Point], those: &[Point], drawn: impl Fn(Mat) -> bool) -> usize
 #[test]
 fn a_wall_is_the_same_both_ways() {
     let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
-    let ways = [1.0_f64, -1.0_f64].map(|dir| side(&data, dir));
+    let out = side(&data, 1.0_f64, None);
+    let back = side(&data, -1.0_f64, Some(&out));
+    let ways = [out, back];
     let mut wrong: Vec<String> = vec![];
     let [here, there] = [ways[0].course.frame(ways[0].first), ways[1].course.frame(ways[1].last)];
     let gap: f64 = (here.x - there.x).hypot(here.z - there.z);

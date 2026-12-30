@@ -113,9 +113,9 @@ mod tests {
     use crate::seoul::network::{Database, departure, seoul_network};
     use std::sync::Arc;
 
-    /// Under a ticket hall the crown stays below the floor, and it has its full
-    /// height long before the next station. At Sosa, Sincheon, Dalmi and Siu the
-    /// vault begins right behind the platforms.
+    /// The crown stays below the floor of a ticket hall, and it has its full height
+    /// long before the next station. At Sosa, Sincheon, Dalmi and Siu the box goes on
+    /// under the hall and the vault begins right past it, so none lies under a hall.
     #[test]
     fn no_vault_comes_up_through_a_ticket_hall() {
         if WEB_LOOK {
@@ -129,7 +129,7 @@ mod tests {
                 let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
                 let (plan, tracks) = departure(&db, line, start, dir, None, None);
                 let c = Arc::new(Course::new(&plan.line, dir, &tracks));
-                let mut met = 0;
+                let (mut met, mut past) = (0, 0);
                 for st in c.stations.iter().filter(|s| !s.absent) {
                     BARE.set(true);
                     drop(Station::new(&c, &kit, st, &net));
@@ -138,10 +138,13 @@ mod tests {
                     let over = (-140..=140).map(|by| st.d + by as f64).filter(|&d| along_hall(&c, st, d) && in_twin_bore(&c, d));
                     let crowns: Vec<f64> = over.map(|d| 2.54 + 4.05 * vault_rise(&c, d)).collect();
                     met += usize::from(!crowns.is_empty());
+                    // Whether a vault begins where the box under this hall ends.
+                    let begins = |end: f64| js::abs(js::abs(end - st.d) - st.half - PAST_HALL) < 0.5;
+                    past += usize::from(twin_bores(&c).iter().flatten().any(|&end| begins(end)));
                     let high = js::max_of(crowns);
                     assert!(high < hall.y - 0.3, "{line} {dir:+} {}: {high:.2}, {:.2}", st.stop.name, hall.y);
                 }
-                assert!(dir < 0. || met == want, "{line}: {met}");
+                assert!(dir < 0. || (met, past) == (0, want), "{line}: {met} under a hall, {past} right past one");
                 for &[a, z] in twin_bores(&c) {
                     assert_eq!(vault_rise(&c, (a + z) / 2.), 1.);
                     // The collars come in two heights and nothing between them.

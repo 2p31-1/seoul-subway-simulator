@@ -5,7 +5,7 @@
 use super::centre::{Beside, across, find, sections};
 use super::l1::reference;
 use super::south::{bends, straight_main};
-use crate::course::{Course, MARGIN, STEP};
+use crate::course::{Course, MARGIN, STEP, Track};
 use crate::js;
 use crate::lines::{Line, mix, smoothstep};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
@@ -33,13 +33,18 @@ pub fn eased(raw: &[Option<f64>], ease: [f64; 2]) -> Vec<f64> {
     }
     raw.iter().zip(away).map(|(x, d)| x.map_or(0., |x| x * smoothstep(ease[0], ease[1], d))).collect()
 }
+/// 청량리에서 경춘선을 배치의 곧은 선 그대로 두는 길이(정차점의 앞뒤). `rail_curves.rs`가 섬 옆의 선로를 곧게 잡는 길이와 같다.
+/// 수인분당선과 한 섬의 두 쪽에 서므로, 0.7 m까지 불룩한 중심선으로 여기서 옮겨 가면 섬이 수인분당선 쪽으로 밀린다.
+const ISLAND: f64 = 85.;
 /// 다듬은 하행을 제 중심선에 놓는다.
-pub fn hold(line: &Line, tunnels: &[u8], x: &mut [f64], z: &mut [f64]) {
+pub fn hold(line: &Line, track: &Track, tunnels: &[u8], x: &mut [f64], z: &mut [f64]) {
     if !line.shared || !LINES.contains(&line.code.as_str()) {
         return;
     }
     let roads = sections(&line.code, "down");
     let n = x.len();
+    let island = track.stops.iter().find(|s| line.code == "Kf" && line.stops[s.i].name == "청량리").map(|s| s.d);
+    let straight = |i: usize| island.is_some_and(|d| js::abs(i as f64 * STEP - MARGIN - d) < ISLAND);
     // 구간마다 앞 표본에서 이어 찾은 거리. 한 구간이 끊기면 다음에 가까워질 때 처음부터 찾는다.
     let mut last = vec![None::<f64>; roads.len()];
     let way = |i: usize| {
@@ -53,7 +58,7 @@ pub fn hold(line: &Line, tunnels: &[u8], x: &mut [f64], z: &mut [f64]) {
         .map(|i| {
             let at = [x[i], z[i]];
             // 굴 안은 쓰지 않으므로 찾지도 않는다.
-            if tunnels[i] != 0 {
+            if tunnels[i] != 0 || straight(i) {
                 last.fill(None);
                 return None;
             }
@@ -237,6 +242,20 @@ mod tests {
             }
         }
         assert!(bad.is_empty(), "{bad:?}");
+    }
+    /// 청량리의 섬 옆에서 경춘선은 곧다. 한 섬의 반대쪽에 서는 수인분당선과 나란해야 한다.
+    #[test]
+    fn the_island_of_cheongnyangni_stands_on_a_straight_road() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [c, _] = db.trunk("Kf");
+        let s = c.stations.iter().find(|s| s.stop.name == "청량리").unwrap().d;
+        let (p, q) = (c.frame(s), c.frame(s + 80.));
+        let run = js::hypot(&[q.x - p.x, q.z - p.z]);
+        for t in js::through(0., 80., 5.) {
+            let r = c.frame(s + t);
+            let off = ((r.z - p.z) * (q.x - p.x) - (r.x - p.x) * (q.z - p.z)) / run;
+            assert!(js::abs(off) < 0.05, "{t:+.0} m: {off:.3} m");
+        }
     }
     /// 승강장 옆에서 옆 선로가 제 중심선에서 0.3 m 안에 있는가. 어긋난 역은 모두 적는다.
     #[test]
