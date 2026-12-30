@@ -124,6 +124,10 @@ pub trait Land: Surface {
     fn sunken(&self, _x: f64, _z: f64) -> bool {
         false
     }
+    /// 바깥 벽이 이 자리에서 `reach` 안에 드는 지하차도의 토막들.
+    fn bores_about(&self, _x: f64, _z: f64, _reach: f64) -> Vec<super::underpass::Bore> {
+        vec![]
+    }
     /// The outer edges of the pavements that reach into a box from (x, z) to
     /// (u, v), each with the level of its top at both ends.
     fn pavement_edges(&self, _box: [f64; 4]) -> Vec<SideTrack> {

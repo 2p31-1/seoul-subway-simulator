@@ -2785,8 +2785,37 @@ pub(super) fn standing(c: &Course, side: f64, a: f64, z: f64) -> Vec<(f64, f64)>
     }
     out
 }
+/// 엇갈려 지나는 다른 노선의 고가도 건너는 자리가 든 토막에 함께 담는다. 장면은 그것을 토막과 따로 짓는다(`crossing_viaduct`).
 pub fn track_section(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64) -> TrackSection {
-    track_beside(c, kit, a, z, c.memo.get(Streets::default).0.read().unwrap().clone())
+    let streets = c.memo.get(Streets::default).0.read().unwrap().clone();
+    let mut out = track_beside(c, kit, a, z, streets.clone());
+    let home = Home::of(c, a, z, common);
+    let [from, to] = home.span(a, z);
+    if let Some((o, span)) = super::crossing_line::over(&home.course, from, to) {
+        out.model.append(0, crossing_viaduct(&home.course, kit, &o, span, streets));
+        if let Some(lamps) = &mut out.lamps {
+            lamps.attach(&out.model);
+        }
+    }
+    out
+}
+/// The viaduct of another line over or under this one, as at Geomam: all of it, from `from` to `to` of its
+/// course `o`. `c` is the reference course.
+pub fn crossing_viaduct(c: &Arc<Course>, kit: &Arc<Surfaces>, o: &Arc<Course>, [from, to]: [f64; 2], streets: Option<OnStreet>) -> Model {
+    let mut b = Batch::new(o, kit, "Track beside");
+    b.section = Some([from, to]);
+    b.part = true;
+    b.streets = streets;
+    track_span(&b, from, to, |_, _, _| None);
+    let mut model = b.finish();
+    trim_grass(&mut model);
+    // 토막과 같이 그 밑의 굴을 막지 않는다. 고가는 토막보다 훨씬 길어 제 길이로 찾는다.
+    let middle = o.frame((from + to) / 2.);
+    let land = verge_land(c);
+    if let Some(near) = land.as_ref().and_then(|land| land.bores.as_ref()) {
+        clear_bores(&mut model, &near(middle.x, middle.z, (to - from) / 2. + 60.));
+    }
+    model
 }
 /// Whether both roads run through one structure here, so that a train of
 /// either direction sees the same scenery. Separate bores and roads at their
@@ -2931,15 +2960,6 @@ fn track_along(
             let (p, q) = (wall * (crate::seoul::map::PARTY_WALL + 0.1), -wall * (side + 0.2));
             b.box_(Mat::RUBBER, d, (p + q) / 2., 2.8, js::abs(p - q), 6.6, 0.1, 0x090b0d);
         }
-        model.append(0, b.finish());
-    }
-    // The viaduct of another line over this one, as at Geomam.
-    if let Some((o, [from, to])) = super::crossing_line::over(c, a, z) {
-        let mut b = Batch::new(&o, kit, "Track beside");
-        b.section = Some([from, to]);
-        b.part = true;
-        b.streets = streets.clone();
-        track_span(&b, from, to, |_, _, _| None);
         model.append(0, b.finish());
     }
     // The bore of the other line past the wall beyond Gangdong.

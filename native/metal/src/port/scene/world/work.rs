@@ -20,7 +20,7 @@ use crate::scene::seoul_facades::MIRROR_LAYER;
 use crate::scene::solids::{Shell, shells};
 use crate::scene::station::Station;
 use crate::scene::stations::night_shell::part_night;
-use crate::scene::way::track_beside;
+use crate::scene::way::{crossing_viaduct, track_beside};
 use crate::scene::wayside::Lamps;
 use std::sync::Arc;
 
@@ -34,6 +34,8 @@ pub enum Key {
     Hall(usize),
     /// Index into `spans(course)`.
     Bridge(usize),
+    /// 위나 밑을 엇갈려 지나는 다른 노선의 고가(scene/crossing_line.rs).
+    Viaduct,
     Plot(Plot),
     Town(cityscape::Job),
 }
@@ -67,6 +69,8 @@ pub enum Piece {
     /// With what there is to stand on.
     Hall(Box<(Model, Vec<Shell>)>),
     Bridge(Model),
+    /// With what there is to stand on.
+    Viaduct(Box<(Model, Vec<Shell>)>),
     Plot(BuiltPlot),
     Town(cityscape::Piece),
 }
@@ -83,7 +87,7 @@ impl Piece {
         match self {
             Self::Section(s) => vec![&s.model],
             Self::Station(s) => s.0.models().collect(),
-            Self::Hall(hall) => vec![&hall.0],
+            Self::Hall(built) | Self::Viaduct(built) => vec![&built.0],
             Self::Bridge(m) | Self::Town(cityscape::Piece::Tile(m)) => vec![m],
             Self::Plot(p) => p.solid(),
             Self::Town(cityscape::Piece::Horizon(_)) => vec![],
@@ -95,7 +99,7 @@ impl Piece {
         match self {
             Self::Section(s) => discard(kit, &s.model),
             Self::Station(s) => s.0.shaft.iter().chain([&s.0.model]).for_each(|m| discard(kit, m)),
-            Self::Hall(hall) => discard(kit, &hall.0),
+            Self::Hall(built) | Self::Viaduct(built) => discard(kit, &built.0),
             Self::Bridge(m) => discard(kit, m),
             Self::Plot(p) => discard_plot(kit, p),
             Self::Town(cityscape::Piece::Tile(m)) => discard(kit, m),
@@ -117,7 +121,7 @@ impl Workshop {
     pub fn open(self: Arc<Self>, threads: usize) -> Queue {
         Builder::new(threads, move |key: Key, job| {
             let step = match key {
-                Key::Section(_) | Key::Bridge(_) => Step::Track,
+                Key::Section(_) | Key::Bridge(_) | Key::Viaduct => Step::Track,
                 Key::Station(_) | Key::Hall(_) => Step::Station,
                 Key::Plot(_) => Step::Terrain,
                 Key::Town(_) => Step::Town,
@@ -131,7 +135,7 @@ impl Workshop {
         match &piece {
             Piece::Section(s) => draw(&s.model),
             Piece::Station(s) => s.0.models().for_each(draw),
-            Piece::Hall(h) => draw(&h.0),
+            Piece::Hall(built) | Piece::Viaduct(built) => draw(&built.0),
             Piece::Bridge(m) => draw(m),
             _ => {}
         }
@@ -176,6 +180,13 @@ impl Workshop {
                 let mut model = if magok { magok_bridge(b, span.a, span.b) } else { seoul_bridge(b, span.a, span.b) };
                 model.draws.iter_mut().for_each(|d| d.layers |= MIRROR_LAYER);
                 Piece::Bridge(model)
+            }
+            (Key::Viaduct, job) => {
+                let map = crate::seoul::trunk::scenery(c).course;
+                let whole = crate::scene::crossing_line::over(&map, f64::NEG_INFINITY, f64::INFINITY);
+                let model = whole.map_or_else(Model::default, |(o, span)| crossing_viaduct(&map, kit, &o, span, job.streets()));
+                let shells = shells(&model);
+                Piece::Viaduct(Box::new((model, shells)))
             }
             (Key::Plot(plot), Job::Plot(order)) => Piece::Plot(self.grounds.build(plot, order)),
             (Key::Town(job), _) => Piece::Town(self.city.make(job)),

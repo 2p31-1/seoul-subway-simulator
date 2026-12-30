@@ -1,6 +1,7 @@
 //! `src/scene/seoul-roads.ts`.
 use super::base_crossing;
 use super::blue_span::{blue_girders, blue_span};
+use super::bore_room;
 use super::bus_routes::{nearby_bus_stops, BusStop};
 use super::bus_shelter::{bus_berth, shelter, Berth};
 use super::campus::{campus_surface, campus_verge};
@@ -202,6 +203,8 @@ impl RoadTile {
             meets: Meets::new(grade, cell),
             corners: HashMap::new(),
             banks: Banks::default(),
+            verges: Batch::new(course, kit, "Verges over bores"),
+            crusts: Batch::new(course, kit, "Asphalt over bores"),
             halts: median_stop::halts(roads, cell),
         };
         let mut walls = underpass::Walls::default();
@@ -217,6 +220,17 @@ impl RoadTile {
         }
         std::mem::take(&mut tile.banks).place(&tile.street);
         walls.place(&tile.street);
+        // 지붕이 얇은 굴에서는 그 위를 지나는 길의 두께가 천장 밑으로 나온다. 어귀인지는 이어지는 토막을 보고 아므로 칸을 넉넉히 넘어 찾는다.
+        let (mut verges, mut crusts) = (tile.verges.finish(), tile.crusts.finish());
+        if !verges.draws.is_empty() || !crusts.draws.is_empty() {
+            let [x, z] = [cell.0, cell.1].map(|i| (f64::from(i) + 0.5) * 250.);
+            let bores = land.bores_about(x, z, 600.);
+            let (soffits, fronts) = (underpass::soffits(&bores), underpass::fronts(&bores));
+            bore_room::clear(&mut crusts, &soffits.iter().collect::<Vec<_>>());
+            bore_room::clear(&mut verges, &soffits.iter().chain(&fronts).collect::<Vec<_>>());
+            tile.pavement.append(verges);
+            tile.pavement.append(crusts);
+        }
         oksu_ramps(&tile.pavement, &**land, cell.0, cell.1);
         base_crossing::base_crossing(&tile.pavement, &tile.street, grade, cell);
         let flat = |batch: Batch| {
@@ -251,6 +265,9 @@ struct Builder<'a> {
     meets: Meets,
     corners: HashMap<u32, Rc<Vec<Corner>>>,
     banks: Banks,
+    /// 지하차도 가까이를 지나는 골목의 흙과 길의 포장. 굴에 드는 데를 잘라 `pavement`에 넣는다.
+    verges: Batch,
+    crusts: Batch,
     /// 이 칸에 닿는 중앙 정류장.
     halts: Vec<Halt>,
 }
@@ -327,7 +344,7 @@ impl Builder<'_> {
             }
             None => vec![],
         };
-        let Self { land, floor, grade, streets, grove, pavement, street, signs, traffic, walkers, placed, meets, banks, halts, .. } = self;
+        let Self { land, floor, grade, streets, grove, pavement, street, signs, traffic, walkers, placed, meets, banks, verges, crusts, halts, .. } = self;
         let (land, floor, grade, grove) = (*land, *floor, *grade, *grove);
         let course = &*grade.course;
         let row = &grade.roads[id];
@@ -411,13 +428,16 @@ impl Builder<'_> {
         } else {
             js::max(0.7, h - ground + 0.9)
         };
+        // 굴로 내려가는 길은 제 자리가 굴이라 자르지 않는다.
+        let over = !boxed && !bridge && !land.bores_about(cx, cz, length * 0.5 + width + 6.).is_empty();
+        let (verge, crust) = if over { (&*verges, &*crusts) } else { (&*pavement, &*pavement) };
         if shoulder {
             // Give the blacktop a thin edge over sloped earth where coarse
             // elevation cells leave daylight underneath a village road.
             let depth = [h - ground + 0.9, a - land.ground(x, z) + 0.4, b - land.ground(u, v) + 0.4].into_iter().fold(0.7, js::max);
             let p = *at(length / 2., 0., 0.).add_scaled_vector(vertical, -depth * 0.5 - VERGE_DROP);
             let size = v3(width + 0.34, depth, js::hypot(&[length, b - a]) + overlap * 2.);
-            pavement.add(&VERGE, Mat::BASE, Matrix4::new().compose(p, rot, size), 0x59634e);
+            verge.add(&VERGE, Mat::BASE, Matrix4::new().compose(p, rot, size), 0x59634e);
         }
         let deck = if bridge { 0xe2e6e8 } else { 0xe6e6e5 };
         // 이웃과 겹치는 끝을 비탈 그대로 뻗으면 고갯마루나 건널목에서 이웃의 도로면 위로 턱이 솟는다.
@@ -438,9 +458,9 @@ impl Builder<'_> {
             let turn = *Quaternion::default().set_from_rotation_matrix(*Matrix4::new().make_basis(across, up, along));
             let middle = *v3((ends[0].x + ends[1].x) / 2., (ends[0].y + ends[1].y) / 2., (ends[0].z + ends[1].z) / 2.).add_scaled_vector(up, -base * 0.5);
             let size = v3(width, base, js::hypot(&[tip.x - near.x, y - near.y, tip.z - near.z]));
-            pavement.add(&UNIT, ASPHALT, Matrix4::new().compose(middle, turn, size), deck);
+            crust.add(&UNIT, ASPHALT, Matrix4::new().compose(middle, turn, size), deck);
         }
-        strip_in(pavement, ASPHALT, 0., -base * 0.5, width, base, deck, laps[0], laps[1]);
+        strip_in(crust, ASPHALT, 0., -base * 0.5, width, base, deck, laps[0], laps[1]);
         // Earth or another road below a ramp leaves no room for beams and piers.
         let ramp = banpo_ramp(row);
         let filled = ramp.is_some_and(|kind| kind != Bearing::Piers);
@@ -1065,7 +1085,7 @@ impl Builder<'_> {
                     let over = spur(edge + sign * side * 0.5);
                     let bare = rest(0., length, &mut cuts);
                     for [lo, hi] in bare.into_iter().filter(|b| over.iter().any(|o| b[0] < o[1] && b[1] > o[0])) {
-                        strip_in(pavement, ASPHALT, edge + sign * whole * 0.5, -base * 0.5, whole, base, deck, lo, hi);
+                        strip_in(crust, ASPHALT, edge + sign * whole * 0.5, -base * 0.5, whole, base, deck, lo, hi);
                         let taken = |x: f64, z: f64| streets.contains(x, z, 0.02) || land.on_track(x, z, 1., 1., 0.) || rails_below(x, z);
                         banks.add(&Brink { at: &at, edge: edge + sign * whole, sign, top: 0., ground: &|x, z| land.ground(x, z), taken: &taken }, lo, hi);
                     }

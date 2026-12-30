@@ -49,6 +49,8 @@ pub struct Footing {
     course: Arc<Course>,
     workshop: Arc<Workshop>,
     sections: HashMap<i64, Shells>,
+    /// 엇갈려 지나는 다른 노선의 고가.
+    viaduct: Shells,
     stations: HashMap<usize, Stop>,
     near: HashMap<Near, Shells>,
     /// Open while there is a person.
@@ -70,6 +72,7 @@ impl Footing {
             course: workshop.course.clone(),
             workshop,
             sections: HashMap::new(),
+            viaduct: vec![],
             stations: HashMap::new(),
             near: HashMap::new(),
             work: None,
@@ -93,6 +96,10 @@ impl Footing {
             Some(shells) => self.sections.insert(i, shells),
             None => self.sections.remove(&i),
         };
+    }
+    pub fn viaduct(&mut self, shells: Shells) {
+        self.stamp += 1;
+        self.viaduct = shells;
     }
     /// The doors of a station are closed when it arrives. Nobody boards, so
     /// they stay so here. `furnished` unless there is a shaft: then a hall may
@@ -187,6 +194,7 @@ impl Footing {
         self.barrier.iter().for_each(&mut *each);
         let track = self.sections.iter().filter(|(i, _)| ((**i as f64 + 0.5) * SECTION - d).abs() < 90.);
         track.for_each(|(_, s)| s.iter().for_each(&mut *each));
+        self.viaduct.iter().for_each(&mut *each);
         for stop in self.stations.values() {
             stop.body.iter().chain(if stop.open { &stop.hall } else { &stop.shaft }).for_each(&mut *each);
         }

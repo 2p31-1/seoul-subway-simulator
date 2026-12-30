@@ -82,6 +82,17 @@ pub fn over(c: &Course, a: f64, z: f64) -> Option<(Arc<Course>, [f64; 2])> {
     let (at, span) = c.memo.peek(|| place(c, o)).0?;
     (a <= at && at < z).then(|| (o.clone(), span))
 }
+/// 이 자리에서 고가가 보일 만한가. 이 노선의 거리가 아니라 땅 위의 거리로 잰다. 경전철은 의정부에서 이 고가의 남쪽 끝을 400 m쯤 옆으로
+/// 지난 뒤 2.2 km를 돌아서야 그 위를 건너고(셈), 건넌 뒤에도 창밖에 고가가 남는다. `c`는 기준 선형이다.
+pub fn in_sight(c: &Course, x: f64, z: f64) -> bool {
+    /// 선로의 토막을 앞쪽으로 짓는 거리(`world/stream.rs`)만큼은 된다.
+    const SIGHT: f64 = 800.;
+    trail(c).iter().any(|p| js::hypot(&[p[0] - x, p[1] - z]) < SIGHT)
+}
+/// 고가의 승강장을 함께 짓는 이 노선의 역. 그 역이 없는 동안 고가를 그리면 승강장 옆의 레일이 허공에 뜬다.
+pub fn hall(c: &Course) -> Option<&'static str> {
+    (c.line.code == "Ke").then_some("A07")
+}
 /// 엇갈려 지나는 상판이나 그 노선의 역이 덮는 땅인가. 나무의 우듬지가 뚫지 않게 거기에는 심지 않는다. `room`은 우듬지의 반지름.
 pub fn under(c: &Course, x: f64, z: f64, room: f64) -> bool {
     trail(c).iter().any(|p| js::hypot(&[p[0] - x, p[1] - z]) < p[2] + room)

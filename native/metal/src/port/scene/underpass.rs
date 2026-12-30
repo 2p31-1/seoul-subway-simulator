@@ -713,12 +713,13 @@ impl<'a> Run<'a> {
         let [low, high] = rise.fold([f64::INFINITY, f64::NEG_INFINITY], |[low, high], h| [js::min(low, h), js::max(high, h)]);
         high > -0.3 && (!roofed || low < headroom(self.row) + LID + 0.03)
     }
-    /// 굴의 한 칸에서 벽과 천장 사이. 옆은 벽의 두께 속에서, 위는 지붕(두께 `LID` 이상)의 속에서 끝나 자른 모서리가 숨는다.
-    fn room(&self, [from, to]: [f64; 2], ground: &dyn Fn(f64, f64) -> f64) -> Room {
+    /// 굴의 한 칸에서 도로면보다 `low` 높은 데부터 천장까지. 옆은 벽의 두께 속에서, 위는 지붕(두께 `LID` 이상)의 속에서 끝나 자른
+    /// 모서리가 숨는다.
+    fn room(&self, [from, to]: [f64; 2], low: f64, ground: &dyn Fn(f64, f64) -> f64) -> Room {
         let w = half(self.row) + THICK / 2.;
         let quad = [self.place(from, -w), self.place(from, w), self.place(to, w), self.place(to, -w)];
         let ends = [from, to];
-        Room::new(quad, ends.map(|t| self.level(t) - UNDER), ends.map(|t| self.level(t) + self.roof(t, ground)[0] + LID / 2.))
+        Room::new(quad, ends.map(|t| self.level(t) + low), ends.map(|t| self.level(t) + self.roof(t, ground)[0] + LID / 2.))
     }
 }
 
@@ -750,6 +751,10 @@ pub struct Bore {
     roof: Option<[f64; 2]>,
     /// 지붕 밑의 칸마다 비워 둘 자리(bore_room.rs). 하늘이 열린 길이면 없다.
     pub(super) rooms: Arc<[Room]>,
+    /// 그 칸마다 도로에서 `ABOVE`만큼 뜬 데부터의 자리.
+    above: Arc<[Room]>,
+    /// 두 끝의 도로면.
+    level: [f64; 2],
 }
 impl Bore {
     /// 바깥 벽까지의 거리(안쪽은 음수)와 그 옆의 지붕 높이.
@@ -790,9 +795,41 @@ pub fn bores(grade: &RoadGrade, ground: &dyn Fn(f64, f64) -> f64) -> Vec<Bore> {
             }
             let span = [steps[from][0], steps[i - 1][1]];
             let roof = run.roofed(from).then(|| span.map(|t| run.level(t) + run.roof(t, ground)[1]));
-            let rooms = steps[from..i].iter().filter(|_| roof.is_some()).map(|step| run.room(*step, ground)).collect();
-            out.push(Bore { ends: span.map(|t| run.place(t, 0.)), half: half(run.row) + THICK, roof, rooms });
+            let rooms = |low: f64| steps[from..i].iter().filter(|_| roof.is_some()).map(|step| run.room(*step, low, ground)).collect();
+            let (rooms, above) = (rooms(-UNDER), rooms(ABOVE));
+            out.push(Bore { ends: span.map(|t| run.place(t, 0.)), half: half(run.row) + THICK, roof, rooms, above, level: span.map(|t| run.level(t)) });
             from = i;
+        }
+    }
+    out
+}
+/// 굴에 같은 높이로 들어오는 길은 남기고 위를 지나는 길만 자르는 높이(m). `Walls::add`에서 들어오는 길로 보는 1.4 m보다 조금 높다.
+const ABOVE: f64 = 1.5;
+/// 굴 위를 지나는 길의 두꺼운 포장이 내려오면 안 되는 자리: 지붕 밑.
+pub fn soffits(bores: &[Bore]) -> Vec<Room> {
+    bores.iter().flat_map(|bore| bore.above.iter().cloned()).collect()
+}
+/// 굴 위를 지나는 골목의 흙이 내려오면 안 되는 자리 가운데 지붕 밑이 아닌 것: 하늘이 열린 어귀의 앞. `bores`에는 이어지는 토막이 함께
+/// 있어야 한다. 흙의 상자는 밑이 길보다 넓어, 어귀 가까이의 골목에서는 윗벽의 앞까지 나와 빗금을 가렸다(흥선지하차도).
+pub fn fronts(bores: &[Bore]) -> Vec<Room> {
+    /// 어귀에서 이만큼 앞까지. 폭 6 m가 안 되는 골목의 흙은 가운데에서 5.3 m까지 퍼진다.
+    const OUT: f64 = 6.;
+    /// 지붕에서 이만큼 위까지.
+    const OVER: f64 = 8.;
+    let mut out = vec![];
+    for (i, bore) in bores.iter().enumerate() {
+        let Some(roof) = bore.roof else { continue };
+        for end in 0..2 {
+            let ([x, z], [u, v]) = (bore.ends[end], bore.ends[1 - end]);
+            let goes_on = bores.iter().enumerate().any(|(j, o)| j != i && o.roof.is_some() && o.ends.iter().any(|p| js::hypot(&[p[0] - x, p[1] - z]) < 0.5));
+            let l = js::hypot(&[x - u, z - v]);
+            if goes_on || l < 0.01 {
+                continue;
+            }
+            let (dx, dz, w) = ((x - u) / l, (z - v) / l, bore.half - THICK / 2.);
+            let place = |t: f64, q: f64| [x + dx * t - dz * q, z + dz * t + dx * q];
+            let quad = [place(0., -w), place(0., w), place(OUT, w), place(OUT, -w)];
+            out.push(Room::new(quad, [bore.level[end] + ABOVE; 2], [roof[end] + OVER; 2]));
         }
     }
     out
@@ -1391,7 +1428,7 @@ mod tests {
     }
     #[test]
     fn nothing_grows_on_thin_soil_over_a_bore() {
-        let bore = |roof: Option<[f64; 2]>| [Bore { ends: [[0., 0.], [0., 20.]], half: 8., roof, rooms: Arc::new([]) }];
+        let bore = |roof: Option<[f64; 2]>| [Bore { ends: [[0., 0.], [0., 20.]], half: 8., roof, rooms: Arc::new([]), above: Arc::new([]), level: [10.; 2] }];
         let tree = |roof, ground: f64, x: f64| rooted(&bore(roof), ground, x, 10., 4.);
         assert!(!tree(Some([14.5; 2]), 14.1, 0.), "지붕이 드러났다");
         assert!(!tree(Some([14.5; 2]), 15.5, 0.), "흙이 얕다");
@@ -1399,6 +1436,20 @@ mod tests {
         assert!(!tree(None, 30., 0.), "하늘이 열렸다");
         assert!(!tree(None, 30., 9.) && tree(None, 30., 9.3), "벽에서 떨어진 자리");
         assert!(rooted(&bore(Some([14.5; 2])), 14.8, 0., 10., 0.2), "작은 것은 얕은 흙에도 선다");
+    }
+    /// 굴 위의 골목을 받친 흙은 어귀의 앞에서 빠지고, 토막이 이어지는 데와 굴의 뒤쪽과 도로 가까이에서는 그대로다.
+    #[test]
+    fn the_front_of_a_mouth_is_kept_open() {
+        let bore = |a: f64, b: f64| Bore { ends: [[0., a], [0., b]], half: 4., roof: Some([14.5; 2]), rooms: Arc::new([]), above: Arc::new([]), level: [10.; 2] };
+        let rooms = fronts(&[bore(0., 20.), bore(20., 40.)]);
+        let open = |x: f64, y: f64, z: f64| rooms.iter().any(|room| room.holds([x, y, z]));
+        assert_eq!(rooms.len(), 2, "이어지는 자리는 어귀가 아니다");
+        for z in [-0.1, -2.4, 40.1, 42.4] {
+            assert!(open(0., 13.5, z) && open(3.5, 15., z) && open(-3.5, 15., z), "{z}");
+            assert!(!open(0., 10.5, z) && !open(4.5, 13.5, z), "{z}");
+        }
+        assert!([0.1, 19.9, 20.1, 39.9].iter().all(|z| !open(0., 13.5, *z)));
+        assert!(soffits(&[bore(0., 20.)]).is_empty());
     }
     /// 폭 14 m인 길이 26.7도 꺾이며 7 m로 줄어드는 자리((3716, 36956)). 넓은 길의 꺾이는 안쪽 모서리가 비운 땅 안에 든다.
     #[test]

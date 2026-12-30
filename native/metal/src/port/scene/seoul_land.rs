@@ -3333,6 +3333,12 @@ impl Land for SeoulLand {
     fn sunken(&self, x: f64, z: f64) -> bool {
         self.surface.on_ramp(x, z)
     }
+    fn bores_about(&self, x: f64, z: f64, reach: f64) -> Vec<super::underpass::Bore> {
+        if WEB_LOOK {
+            return vec![];
+        }
+        self.bores.iter().filter(|b| b.near(x, z).0 < reach).cloned().collect()
+    }
     fn pavement_edges(&self, area: [f64; 4]) -> Vec<SideTrack> {
         self.edges(area)
     }

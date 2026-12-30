@@ -28,6 +28,8 @@ pub mod stroll;
 #[cfg(test)]
 mod tests;
 pub mod trains;
+#[cfg(test)]
+mod viaduct;
 pub mod view;
 pub mod work;
 
@@ -53,6 +55,7 @@ use super::bridges::spans;
 use super::cityscape::{self, Blocks, City, Skyline, near_daylight};
 use super::clearance::Clearance;
 use super::concourse::Upstairs;
+use super::crossing_line;
 use super::cut_sides::own_sides;
 use super::far_bridges::{BridgeLight, FarBridges};
 use super::derailment::Surroundings;
@@ -233,6 +236,8 @@ pub struct RailWorld {
     gaps: Vec<Gap>,
     stations: HashMap<usize, Stop>,
     bridges: HashMap<usize, Option<Shown>>,
+    /// 엇갈려 지나는 다른 노선의 고가. 짓는 동안에는 속이 비어 있다.
+    viaduct: Option<Option<Shown>>,
     ground: GroundStream,
     skyline: Skyline,
     far_bridges: FarBridges,
@@ -415,6 +420,7 @@ impl RailWorld {
             gaps: vec![],
             stations: HashMap::new(),
             bridges: HashMap::new(),
+            viaduct: None,
             ground: GroundStream::new(&grounds),
             skyline: Skyline::new(city, &data.towers),
             far_bridges: FarBridges::new(&kit, c),
@@ -858,6 +864,11 @@ impl RailWorld {
             (Key::Bridge(i), Piece::Bridge(model)) => {
                 self.bridges.insert(i, Some(Shown::new(model, sink)));
             }
+            (Key::Viaduct, Piece::Viaduct(built)) => {
+                let (model, shells) = *built;
+                self.air.2.viaduct(shells);
+                self.viaduct = Some(Some(Shown::new(model, sink)));
+            }
             (Key::Plot(plot), Piece::Plot(built)) => self.ground.accept(plot, built, sink),
             (Key::Town(job), Piece::Town(piece)) => self.skyline.accept(sink, job, piece),
             _ => unreachable!("a piece of another kind"),
@@ -1047,6 +1058,20 @@ impl RailWorld {
                 if let Some(old) = old {
                     old.remove(&self.kit, sink);
                 }
+            }
+        }
+        // 엇갈려 지나는 고가는 선로의 토막에 매지 않는다. 건너는 토막은 열차가 지난 지 얼마 안 되어 사라지고, 노선이 굽어 돌아오는 데서는
+        // 고가가 눈앞에 있어도 아직 지어지지 않는다.
+        let hall = |code: &str| self.stream.stations().iter().any(|&i| c.stations[i].stop.code == code);
+        let shown = active && crossing_line::in_sight(&scenery.course, x, z) && crossing_line::hall(c).is_none_or(hall);
+        if shown && self.viaduct.is_none() {
+            self.viaduct = Some(None);
+            self.work.request(Key::Viaduct, Rank::Terrain as u8, Job::Beside(self.ground.streets_now()));
+        } else if !shown && let Some(old) = self.viaduct.take() {
+            self.work.cancel(Key::Viaduct);
+            self.air.2.viaduct(vec![]);
+            if let Some(old) = old {
+                old.remove(&self.kit, sink);
             }
         }
         for (i, (old, now)) in self.planes.iter_mut().zip(self.rivers.visible(c, d)).enumerate() {
@@ -1510,7 +1535,7 @@ impl RailWorld {
         }
         let kit = &self.kit;
         self.track.drain().for_each(|(_, t)| t.shown.remove(kit, sink));
-        self.bridges.drain().filter_map(|b| b.1).for_each(|b| b.remove(kit, sink));
+        self.bridges.drain().filter_map(|b| b.1).chain(self.viaduct.take().flatten()).for_each(|b| b.remove(kit, sink));
         self.player.dispose(kit, sink);
         self.others.dispose(kit, sink);
         self.parade.dispose(sink);
