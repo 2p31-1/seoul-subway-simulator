@@ -1,9 +1,19 @@
 //! 철길 밑 지하차도: 길과 차의 자리에 땅이 끼지 않는지, 내려가는 비탈이 너무 가파르지 않은지,
 //! 옹벽이 땅과 만나는 곳에서 끝나는지 본다.
 use super::wells::height;
-use super::{land, lines};
+use super::{Built, land, lines};
+use seoul_port::material::{Mat, Surfaces};
+use seoul_port::scene::geometry::Batch;
+use seoul_port::scene::land::{Cell, Land, SideTrack, Surface};
+use seoul_port::scene::road_grade::Clear;
 use seoul_port::scene::road_network::{RoadId, RoadKind};
+use seoul_port::scene::seoul_facades::load_seoul_trees;
+use seoul_port::scene::seoul_land::SeoulLand;
+use seoul_port::scene::seoul_roads::{RoadTile, StreetSource};
+use seoul_port::scene::street_finish::Streets;
+use seoul_port::scene::subway_entrances::Entry;
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 const TILE: f64 = 4096.;
 /// 모든 운행. 양평의 지하차도에서 장면을 만들다 멈춘 것을 놓친 적이 있어 노선을 고르지 않는다.
@@ -90,6 +100,130 @@ fn shallow_roofs_stay_below_the_side_tracks() {
         }
     }
     assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
+/// 실제의 땅과 같지만 온 땅이 비었다고 답한다. `sunk`가 참이면 그것이 모두 지하차도라고도 답한다.
+struct Emptied {
+    land: Arc<SeoulLand>,
+    sunk: bool,
+}
+impl Surface for Emptied {
+    fn ground(&self, x: f64, z: f64) -> f64 {
+        self.land.ground(x, z)
+    }
+    fn uncut(&self, x: f64, z: f64) -> f64 {
+        self.land.uncut(x, z)
+    }
+    fn leveled(&self, i: i32, j: i32) -> Option<f64> {
+        self.land.leveled(i, j)
+    }
+}
+impl Land for Emptied {
+    fn road_base(&self, x: f64, z: f64) -> f64 {
+        self.land.road_base(x, z)
+    }
+    fn water(&self, x: f64, z: f64) -> bool {
+        self.land.water(x, z)
+    }
+    fn on_track(&self, x: f64, z: f64, w: f64, l: f64, angle: f64) -> bool {
+        Land::on_track(&*self.land, x, z, w, l, angle)
+    }
+    fn planting_clear(&self, x: f64, z: f64, width: f64) -> bool {
+        Land::planting_clear(&*self.land, x, z, width)
+    }
+    fn rail_pier_clear(&self, x: f64, z: f64, radius: f64, ignore_paths: bool) -> bool {
+        Land::rail_pier_clear(&*self.land, x, z, radius, ignore_paths)
+    }
+    fn roof_at(&self, x: f64, z: f64) -> f64 {
+        self.land.roof_at(x, z)
+    }
+    fn paving(&self, x: f64, z: f64) -> f64 {
+        self.land.paving(x, z)
+    }
+    fn rounded_off(&self, x: f64, z: f64) -> bool {
+        self.land.rounded_off(x, z)
+    }
+    fn covering(&self, x: f64, z: f64) -> f64 {
+        self.land.covering(x, z)
+    }
+    fn tactile(&self, x: f64, z: f64, radius: f64) -> bool {
+        self.land.tactile(x, z, radius)
+    }
+    fn dug_to(&self, e: &Entry) -> Option<f64> {
+        self.land.dug_to(e)
+    }
+    fn hollow(&self, _: f64, _: f64) -> bool {
+        true
+    }
+    fn sunken(&self, x: f64, z: f64) -> bool {
+        self.sunk || self.land.sunken(x, z)
+    }
+    fn pavement_edges(&self, area: [f64; 4]) -> Vec<SideTrack> {
+        self.land.pavement_edges(area)
+    }
+    fn background_tracks(&self, cell: Cell) -> Vec<SideTrack> {
+        Land::background_tracks(&*self.land, cell)
+    }
+    fn background_towers(&self, cell: Cell) -> &[[f64; 6]] {
+        Land::background_towers(&*self.land, cell)
+    }
+}
+
+/// 두 차도 사이의 흙은 지하차도로 내려가는 길 위에서만 빠진다. 평택지제 남쪽에서는 내려가는 길이 흙에 묻혔고, 땅이 빈 자리를
+/// 모두 거르면 얕은 굴의 위와 굴 어귀에서도 흙이 빠진다.
+#[test]
+fn medians_leave_out_only_the_ways_down() {
+    /// 평택지제 남쪽에서 두 큰길 사이로 내려가는 길.
+    const DOWN: [f64; 2] = [8466., 61640.];
+    super::road_features();
+    let (course, land) = land("K1S", 1.);
+    let kit = Surfaces::open();
+    load_seoul_trees(&kit);
+    let envelope = land.envelope.clone();
+    let clearance: Arc<Clear> = Arc::new(move |x: f64, z: f64, w: f64, l: f64, r: f64| envelope.floor(x, z, w, l, r));
+    let cells: Vec<Cell> = (32..=34).flat_map(|i| (245..=247).map(move |j| (i, j))).collect();
+    let streets = Streets { roads: land.grade.roads.clone(), tiles: Arc::new(cells.iter().copied().collect()) };
+    let cement = |on: Arc<dyn Land>| {
+        let source = StreetSource { course: course.clone(), kit: kit.clone(), land: on, clearance: clearance.clone(), grade: land.grade.clone() };
+        let mut out = vec![];
+        for cell in &cells {
+            let mut grove = Batch::new(&course, &kit, "");
+            grove.streets = Some(streets.check());
+            out.extend(Built::of(&RoadTile::new(&source, &grove, *cell, &streets).street, |m| m == Mat::CEMENT).0);
+        }
+        out
+    };
+    let real = cement(land.clone());
+    let emptied = cement(Arc::new(Emptied { land: land.clone(), sunk: false }));
+    let sunk = cement(Arc::new(Emptied { land: land.clone(), sunk: true }));
+    println!("시멘트의 세모: 실제 {}, 온 땅이 빔 {}, 온 땅이 지하차도 {}", real.len(), emptied.len(), sunk.len());
+    assert!(sunk.len() < real.len(), "둘레에 두 차도 사이의 흙이 없다");
+    assert_eq!(emptied.len(), real.len(), "지하차도가 아닌 빈 땅에서 두 차도 사이의 흙이 빠짐");
+    // 내려가는 길의 차로 위.
+    let (mut seen, mut buried) = (0, vec![]);
+    let real: Vec<[[f64; 3]; 3]> = real.into_iter().map(|t| t.map(|p| p.map(f64::from))).collect();
+    let mut ids: Vec<RoadId> = land.grade.trenches.keys().copied().collect();
+    ids.sort_unstable();
+    for id in ids {
+        let (r, g) = (&land.roads[id], land.grade.profile(id));
+        let l = r.length();
+        let (dx, dz) = ((r.u - r.x) / l, (r.v - r.z) / l);
+        for t in (0..(l / 1.5) as usize).map(|i| 0.75 + i as f64 * 1.5) {
+            for q in [-r.width / 4., 0., r.width / 4.] {
+                let (x, z, y) = (r.x + dx * t - dz * q, r.z + dz * t + dx * q, g.a + (g.b - g.a) * t / l);
+                if (x - DOWN[0]).hypot(z - DOWN[1]) > 40. || !land.sunken(x, z) {
+                    continue;
+                }
+                seen += 1;
+                assert!(land.hollow(x, z), "({x:.1}, {z:.1})");
+                let over = real.iter().filter_map(|t| height(t, x, z)).find(|h| *h > y + 0.05 && *h < y + 4.4);
+                buried.extend(over.map(|h| format!("({x:.1}, {z:.1}) 도로에서 {:.2} m", h - y)));
+            }
+        }
+    }
+    println!("내려가는 길 위의 점 {seen}, 덮인 점 {}: {:?}", buried.len(), &buried[..buried.len().min(8)]);
+    assert!(seen > 20, "내려가는 길을 찾지 못함: {seen}");
+    assert!(buried.is_empty(), "내려가는 길이 덮임 {}점", buried.len());
 }
 
 #[test]
@@ -180,6 +314,8 @@ fn streets_pass_under_the_railway() {
                 let (l, half) = (r.length(), r.width / 2. - 0.2);
                 let (dx, dz) = ((r.u - r.x) / l, (r.v - r.z) / l);
                 let mut hits = 0;
+                // 토막의 시작에서 잰 거리, 옆, 도로에서 흙까지, 그 자리에서 셈한 땅, 구멍 안인가.
+                let mut spots = vec![];
                 let clear = seoul_port::scene::underpass::headroom(r) - 0.02;
                 for i in 0..(l / 1.5) as usize {
                     let t = 0.75 + i as f64 * 1.5;
@@ -187,10 +323,14 @@ fn streets_pass_under_the_railway() {
                     for q in [-half, -half / 2., 0., half / 2., half] {
                         let (x, z) = (r.x + dx * t - dz * q, r.z + dz * t + dx * q);
                         let near = bins.get(&(bin(x), bin(z))).into_iter().flatten();
-                        hits += near.filter_map(|t| height(t, x, z)).filter(|h| *h > y + 0.05 && *h < y + clear).count();
+                        let found: Vec<f64> = near.filter_map(|t| height(t, x, z)).filter(|h| *h > y + 0.05 && *h < y + clear).collect();
+                        hits += found.len();
+                        let soil = seoul_port::scene::land::Surface::ground(&land.surface, x, z) - y;
+                        spots.extend(found.iter().map(|h| format!("t {t:.2}/{l:.2} q {q:.2} 흙 {:+.3} 땅 {soil:+.3} 구멍 {}", h - y, land.sunken(x, z))));
                     }
                 }
                 if hits > 0 {
+                    println!("  {key} ({:.1}, {:.1})-({:.1}, {:.1}) 도로 {:.2}→{:.2}: {spots:?}", r.x, r.z, r.u, r.v, g.a, g.b);
                     failed.push(format!("{key} 땅이 낀 자리 {hits}점 {:?} ({:.0}, {:.0})-({:.0}, {:.0}) {:?}", r.name, r.x, r.z, r.u, r.v, grade.trenches[&id].covered));
                 }
             }

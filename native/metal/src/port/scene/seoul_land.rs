@@ -1276,6 +1276,8 @@ pub struct Ground {
     /// Holes for the stairs down from the street, by the tile of their middle.
     // 파내는 차례에 따라 땅의 삼각형이 달라지므로 칸의 순서대로 훑는다.
     wells: BTreeMap<Key, Vec<Pit>>,
+    /// `wells`의 칸마다 앞에서부터 이만큼은 지하차도와 그리로 내려가는 길의 구멍이다. 나머지는 역의 출구다.
+    ramps: BTreeMap<Key, usize>,
     /// 땅을 오려 내고 따로 놓는 냇물.
     pub streams: Streams,
 }
@@ -1288,7 +1290,7 @@ impl Ground {
     pub fn new(course: &Arc<Course>, heights: &Arc<Heights>, water: &Arc<SeoulWater>, carve: Arc<Carve>) -> Self {
         let around = |&(i, j): &Key| (i * 4 - 1..=i * 4 + 4).flat_map(move |u| (j * 4 - 1..=j * 4 + 4).map(move |v| (u, v)));
         let blocks = heights.raster.keys().flat_map(around).map(|k| (k, OnceLock::new())).collect();
-        let mut out = Self { course: course.clone(), heights: heights.clone(), water: water.clone(), carve, blocks, pits: vec![], wells: BTreeMap::new(), streams: Streams::default() };
+        let mut out = Self { course: course.clone(), heights: heights.clone(), water: water.clone(), carve, blocks, pits: vec![], wells: BTreeMap::new(), ramps: BTreeMap::new(), streams: Streams::default() };
         let mut holes = pits(course, |x, z| out.ground(x, z));
         holes.extend(mouth_pits(course, &portals(course), |x, z| out.ground(x, z)));
         out.pits = holes;
@@ -1298,10 +1300,23 @@ impl Ground {
         let middle = [0, 1].map(|k| (corners.iter().map(|p| p[k]).sum::<f64>() / 4. / WELL_TILE).floor() as i32);
         self.wells.entry((middle[0], middle[1])).or_default().push(Pit::over(corners));
     }
+    /// 지하차도의 구멍을 넣는다. 출구의 구멍보다 먼저 부른다.
+    fn add_ramps(&mut self, ramps: Vec<[[f64; 2]; 4]>) {
+        ramps.into_iter().for_each(|corners| self.add_well(corners));
+        self.ramps = self.wells.iter().map(|(k, l)| (*k, l.len())).collect();
+    }
     fn in_well(&self, x: f64, z: f64) -> bool {
+        self.holds_any(x, z, |_, list| list)
+    }
+    /// 지하차도와 그리로 내려가는 길의 구멍 위인가.
+    fn on_ramp(&self, x: f64, z: f64) -> bool {
+        !self.ramps.is_empty() && self.holds_any(x, z, |k, list| &list[..self.ramps.get(&k).map_or(0, |n| *n)])
+    }
+    /// 둘레의 칸에서 `of`가 고른 구멍 가운데 이 자리를 품는 것이 있는가.
+    fn holds_any<'a>(&'a self, x: f64, z: f64, of: impl Fn(Key, &'a [Pit]) -> &'a [Pit]) -> bool {
         let (i, j) = ((x / WELL_TILE).floor() as i32, (z / WELL_TILE).floor() as i32);
         !self.wells.is_empty()
-            && (i - 1..=i + 1).any(|i| (j - 1..=j + 1).any(|j| self.wells.get(&(i, j)).is_some_and(|l| l.iter().any(|pit| pit.holds(x, z)))))
+            && (i - 1..=i + 1).any(|i| (j - 1..=j + 1).any(|j| self.wells.get(&(i, j)).is_some_and(|l| of((i, j), l).iter().any(|pit| pit.holds(x, z)))))
     }
     fn node(&self, i: i32, j: i32) -> f64 {
         let sample = || {
@@ -1775,9 +1790,7 @@ impl SeoulLand {
         // 지하차도로 내려가는 길.
         let ramps = super::underpass::wells(&self.grade, &|x, z| self.surface.ground(x, z));
         self.bores = super::underpass::bores(&self.grade, &|x, z| self.surface.ground(x, z));
-        for corners in ramps {
-            self.surface.add_well(corners);
-        }
+        self.surface.add_ramps(ramps);
         // 노선에서 멀리 있는 출구까지 물으면 온 도시의 도로가 풀린 채로 메모리에 남는다. 그런 출구는 판으로 둔다.
         let c = &*self.course;
         let line: Vec<_> = (0..=(c.length / 100.) as usize).map(|i| c.frame(i as f64 * 100.)).map(|p| [p.x, p.z]).collect();
@@ -3159,6 +3172,9 @@ impl Land for SeoulLand {
     }
     fn hollow(&self, x: f64, z: f64) -> bool {
         self.surface.open(x, z)
+    }
+    fn sunken(&self, x: f64, z: f64) -> bool {
+        self.surface.on_ramp(x, z)
     }
     fn pavement_edges(&self, area: [f64; 4]) -> Vec<SideTrack> {
         self.edges(area)

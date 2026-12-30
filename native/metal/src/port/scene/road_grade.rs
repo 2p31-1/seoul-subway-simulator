@@ -279,7 +279,6 @@ impl RoadGrade {
         let once = Arc::new(roads.fresh());
         let mut grade = Self { course, clearance, tracks, roads: once, ground, heights: HashMap::new(), solved: HashMap::new(), cuts: HashMap::new(), trenches: HashMap::new(), crossings: HashMap::new() };
         grade.solve();
-        grade.trenches = trenches(&grade, &grade.nearby());
         grade.roads = roads;
         grade
     }
@@ -639,10 +638,12 @@ impl RoadGrade {
         self.uncover(&ids, &mut edges, &loose);
     }
     /// 지붕이 길 위로 드러난 지하차도를 그만큼 내린다. 한 토막이 내려가면 이웃도 따라 내려가 다른 곳이 드러날 수 있어
-    /// 몇 번 되풀이한다. 1호선이 아닌 노선에서 이촌로는 뺀다. 더 내려갈 근거를 찾지 못했다.
+    /// 몇 번 되풀이한다. 1호선이 아닌 노선에서 이촌로는 뺀다. 더 내려갈 근거를 찾지 못했다. 끝나면 `trenches`는 마지막에 푼
+    /// 높이에서 찾은 것이다.
     fn uncover(&mut self, ids: &[RoadId], edges: &mut [Edge], loose: &[([(usize, usize); 2], f64)]) {
         const ICHON: f64 = 900070.;
         if crate::material::WEB_LOOK {
+            self.trenches = trenches(self, ids);
             return;
         }
         let first = self.course.line.code.starts_with("K1");
@@ -662,6 +663,8 @@ impl RoadGrade {
             }
             self.settle(ids, edges, loose);
         }
+        // 마지막으로 내린 높이에서는 아직 찾지 않았다.
+        self.trenches = trenches(self, ids);
     }
     /// How much lower a sloping road under the line has to lie: the roof of a
     /// bus reaches past its axles, so on a slope one end of it stands higher.

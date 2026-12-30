@@ -119,6 +119,10 @@ pub trait Land: Surface {
     fn hollow(&self, _x: f64, _z: f64) -> bool {
         false
     }
+    /// 지하차도와 그리로 내려가는 길이 땅을 비운 자리인가. 역의 계단과 굴 어귀, 얕은 굴의 위는 아니다.
+    fn sunken(&self, _x: f64, _z: f64) -> bool {
+        false
+    }
     /// The outer edges of the pavements that reach into a box from (x, z) to
     /// (u, v), each with the level of its top at both ends.
     fn pavement_edges(&self, _box: [f64; 4]) -> Vec<SideTrack> {
