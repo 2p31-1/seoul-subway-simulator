@@ -663,7 +663,8 @@ impl GroundStream {
             self.changed = true;
             self.traffic.restart();
         }
-        let force = !self.cut && std::mem::take(&mut self.changed);
+        // 차가 없는 동안에도 신호등과 건너는 사람은 온 조각을 따라간다.
+        let force = std::mem::take(&mut self.changed);
         let (kit, streets) = (&self.grounds.kit, &self.streets);
         let lanes = || in_order(streets).flat_map(|t| t.lanes.iter().cloned()).collect();
         self.traffic.update(sink, kit, x, z, time, active && prefs.cars && !self.cut, lanes, force, mode != LightMode::Day, prefs.roads);

@@ -102,6 +102,11 @@ impl Turn {
     pub fn waits(&self, half: f64) -> f64 {
         self.at - self.radius.map_or(0., |_| js::max(0., half - 2.7))
     }
+    /// 나란한 차로로 합칠 자리를 이미 지났으면 지난 만큼 앞에서 합친다.
+    pub fn shifted(&self, d: &Driver) -> Self {
+        let past = if self.end && self.radius.is_none() { js::max(0., d.s - self.at) } else { 0. };
+        Self { to: self.to + past, ..*self }
+    }
     pub fn takes(&self, d: &Driver, live: bool) -> bool {
         if self.end { live } else { (d.name.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 40).wrapping_add(self.path as u64 * 7) % 4 == 0 }
     }
@@ -127,8 +132,17 @@ impl Path {
         self.gates.iter().any(|g| matches!(g.watch, Watch::Rail(_)) && g.stop < b && g.clear > a)
     }
     /// 이 구간에 건널목의 정지선이 있는가.
-    pub(super) fn crosses(&self, a: f64, b: f64) -> bool {
+    fn crosses(&self, a: f64, b: f64) -> bool {
         self.gates.iter().any(|g| matches!(g.watch, Watch::Rail(_)) && g.stop >= a && g.stop < b)
+    }
+    /// 이 길의 끝에 닿은 차가 `to`로 합칠 수 있는 자리에 있는가. 그사이 건널목의 정지선을 넘었거나 새 길이 거기서
+    /// 끝나면 합치지 않는다.
+    pub(super) fn fits(&self, turn: &Turn, d: &Driver, to: &Path) -> bool {
+        let there = turn.shifted(d);
+        let from = there.to - there.arc;
+        !turn.end
+            || d.s <= turn.at + 0.05
+            || there.to < to.end - 2. && !self.crosses(turn.at, d.s + d.half - 0.05) && !to.crosses(from - (d.s - turn.at), from + d.half - 0.05)
     }
     /// 건널목 앞으로 물러난 자리에서 옆 차로에 합치는 끝.
     pub(super) fn merge(&self) -> Option<&Turn> {
@@ -230,7 +244,9 @@ pub(super) fn turns(paths: &[Path]) -> Vec<Vec<Turn>> {
             };
             // 길이 건널목에서 끝나면 두 길의 정지선 앞으로 물러난 자리에서 옆 차로에 합친다.
             let abeam = link.start + foot;
-            let back = if cos > 0.8 { js::max(0., js::max(at + 1.5 - path.barred(at - 9., at + 1.), to + 9.5 - other.barred(abeam - 1., to + 9.))) } else { 0. };
+            let near = js::max(0., at + 1.5 - path.barred(at - 9., at + 1.));
+            // 이 길이 건널목을 지나자마자 끝나면 `abeam`은 이미 옆 길의 건널목 뒤이므로, 물러난 자리부터 본다.
+            let back = if cos > 0.8 { js::max(near, to + 9.5 - other.barred(abeam - near - 1., to + 9.)) } else { 0. };
             let (mut tail, mut cost) = (tail, cost);
             if back > 0. {
                 if at - back < path.start + 1. || abeam - back < other.start {
@@ -424,14 +440,13 @@ impl Field {
     pub fn at(&self, i: usize, k: usize) -> Vector3 {
         self.list[self.first[i] as usize + k].at
     }
-    /// 서 있는 구급차에 닿기까지 갈 수 있는 거리. 굽은 길에서도 멀리서부터 줄이도록 갈 길을 따라가 본다.
-    pub fn parked(&self, path: &Path, i: usize, k: usize, d: &Driver) -> f64 {
+    /// `look` 안에서 서 있는 구급차에 닿기까지 갈 수 있는 거리. 굽은 길에서도 멀리서부터 줄이도록 갈 길을 따라가 본다.
+    pub fn parked(&self, path: &Path, i: usize, k: usize, d: &Driver, look: f64) -> f64 {
         let mut limit = f64::INFINITY;
         if self.still.is_empty() {
             return limit;
         }
         let me = &self.list[self.first[i] as usize + k];
-        let look = d.v * d.v / 6.6 + 3.;
         for o in &self.list[self.still.clone()] {
             // 이미 겹쳤으면 빠져나간다.
             if js::hypot(&[o.at.x - me.at.x, o.at.z - me.at.z]) > look + me.l + o.l + 3. || me.covers(o) {

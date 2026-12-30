@@ -60,6 +60,8 @@ struct Look {
 #[derive(Default)]
 struct Count {
     looks: usize,
+    /// 구급차가 선 횟수.
+    stood: usize,
     /// 본 교차로.
     junctions: HashSet<u64>,
     /// 그린 차를 장마다 센 수.
@@ -112,7 +114,9 @@ fn count(key: &str, looks: impl Fn(&Course, &[f64]) -> Vec<Look>) -> Count {
         let mut moves: HashMap<u64, (f64, usize)> = HashMap::new();
         let mut driven: HashSet<u64> = HashSet::new();
         let mut middles: Vec<([f64; 2], u64)> = vec![];
-        for step in 0..FRAMES {
+        // 구급차가 떠난 뒤에 오래 선 차도 셀 만큼 본다.
+        let frames = if help { HELP[2] + STUCK + 50 } else { FRAMES };
+        for step in 0..frames {
             let (time, d) = (500. + step as f64 * FRAME, from + step as f64 * FRAME * run);
             if d > c.length {
                 break;
@@ -155,6 +159,7 @@ fn count(key: &str, looks: impl Fn(&Course, &[f64]) -> Vec<Look>) -> Count {
                 traffic.close(place.into_iter(), false);
             }
             if place.is_some() && step == HELP[1] {
+                out.stood += 1;
                 traffic.close(place.into_iter(), true);
             }
             if place.is_some() && step == HELP[2] {
@@ -261,6 +266,7 @@ fn cars_stop_before_an_ambulance() {
     super::road_features();
     let looks = |_: &Course, open: &[f64]| -> Vec<Look> { (0..2).map(|n| Look { from: open[open.len() * (2 * n + 1) / 4], run: 0., train: false, help: true }).collect() };
     let found: Vec<(String, Count)> = lines(&["K1", "K2"]).into_par_iter().map(|key| (key.clone(), count(&key, looks))).collect();
+    assert!(found.iter().any(|(_, c)| c.stood > 0), "구급차가 선 길이 없다");
     judge(&found, true);
 }
 /// `junctions`이면 교차로도 하나는 보았어야 한다.
