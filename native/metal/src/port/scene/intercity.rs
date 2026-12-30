@@ -246,27 +246,6 @@ fn mains_at_guro(c: &Course, d: f64) -> Option<[[f64; 2]; 2]> {
     Some(std::array::from_fn(|k| std::array::from_fn(|n| p[k][n] + (q[k][n] - p[k][n]) * f)))
 }
 
-/// 신길의 섬 옆에서 대방 지하도의 표가 끝난다. 상행의 배치 간격을 그대로 빼면
-/// 맞은편 선로에 있는 배치 변환이 빠진다. 하행 줄기에서 실제로 그린 본선의
-/// 중심과 상행의 수직선이 만나는 점을 이 열차의 배치로 되돌린다.
-fn singil_main(c: &Course, d: f64, road: usize) -> Option<f64> {
-    let trunk = crate::seoul::map::l1::trunk_of(c)?;
-    let station = trunk.stations.iter().find(|s| s.stop.code == "138")?;
-    let mut at = station.d + (d - c.nearest(d).d) * c.dir;
-    let p = c.frame(d);
-    for _ in 0..8 {
-        let [x, y] = open_roads(trunk, at)?[road];
-        let q = trunk.place(at, x * trunk.layout_sign(at), y);
-        let along = (q.x - p.x) * p.dx + (q.z - p.z) * p.dz;
-        if along.abs() < 0.001 {
-            let side = (q.z - p.z) * p.dx - (q.x - p.x) * p.dz;
-            return Some(p.flat(side) * c.layout_sign(d));
-        }
-        at -= along * c.dir;
-    }
-    None
-}
-
 /// 금천구청 남쪽의 시흥연결선. 광명을 지나는 고속열차가 경부 본선을 떠나 고속선으로 드는 두 선로다(OSM 310013691과
 /// 310013692, 굴은 167718880과 167714001). 레일은 셔틀의 기준 선형에서 옆 선로로 그려져 있으므로 자리와 높이도 거기서 읽는다.
 #[derive(Clone, Copy, Debug)]
@@ -728,14 +707,7 @@ impl Roads {
         // Beside the local roads the trunk draws the mains themselves.
         if let Some(mains) = open_roads(c, d).filter(|_| one && c.line.shared) {
             let south = code.strip_prefix('P').and_then(|n| n.parse::<u32>().ok()).is_some_and(|n| n > 144);
-            let road = if down { 2 } else { 3 };
-            let [x, y] = mains[road];
-            // 신길 섬을 옮기는 범위는 l1::beside와 같다. 급행과 줄기 자체는 그대로 둔다.
-            let x = if code == "138" && c.line.code == "K1S" && c.dir < 0. && !limited && (d - station.d).abs() < 109. {
-                singil_main(c, d, road).unwrap_or(x)
-            } else {
-                x
-            };
+            let [x, y] = mains[if down { 2 } else { 3 }];
             // 대방 북쪽의 지하도에서는 본선이 완행의 7 m 밑을 지나므로 부딪치지 않는다. 신길에서는 옆 승강장의 옮김이 급행이 달리는
             // 두 본선의 배치를 좁힌다.
             let apart = |other: f64, level: f64| {
@@ -2433,49 +2405,6 @@ mod tests {
             assert!(looked > 1000, "{looked}");
         }
         assert!(wrong.is_empty(), "{}곳 {:#?}", wrong.len(), &wrong[..wrong.len().min(20)]);
-    }
-
-    #[test]
-    fn both_main_roads_stay_on_the_rails_north_of_singil() {
-        use crate::seoul::map::l1::trunk_of;
-        use crate::seoul::network::{Database, departure};
-        let data = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
-        let (plan, tracks) = departure(&data, "K1S", data.route("K1S").stops.len() - 1, -1., None, None);
-        let c = Course::new(&plan.line, -1., &tracks);
-        let station = |c: &Course| c.stations.iter().find(|s| s.stop.code == "138").unwrap().d;
-        let trunk = trunk_of(&c).unwrap();
-        let (roads, traffic) = (Roads::new(&c), IntercityTraffic::new(&c).unwrap());
-        for (number, i) in [("1271", 2), ("1272", 3)] {
-            let path = traffic.paths().iter().find(|p| p.number == number).unwrap();
-            // 줄기 쪽의 실제 배치 표본을 0.25 m마다 먼저 땅에 놓는다.
-            let rail: Vec<_> = js::through(-150., 150., 0.25).map(|t| {
-                let d = station(trunk) + t;
-                let [x, h] = open_roads(trunk, d).unwrap()[i];
-                trunk.place(d, x * trunk.layout_sign(d), h)
-            }).collect();
-            let (mut most, mut bend) = (0f64, 0f64);
-            let mut trail = Vec::<[f64; 2]>::new();
-            for t in js::through(-120., 120., 1.) {
-                let d = station(&c) + t;
-                let x = roads.axis(&c, path, d).unwrap();
-                let p = c.place(d, x * c.layout_sign(d), roads.level(&c, path, d));
-                let nearest = rail.windows(2).map(|w| {
-                    let (a, b) = (&w[0], &w[1]);
-                    let (dx, dz) = (b.x - a.x, b.z - a.z);
-                    let k = (((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
-                    js::hypot(&[p.x - a.x - dx * k, p.z - a.z - dz * k, p.y - a.y - (b.y - a.y) * k])
-                }).fold(f64::INFINITY, f64::min);
-                if t.abs() < 109. {
-                    most = most.max(nearest);
-                }
-                if let [.., a, _, b, _] = trail[..] {
-                    bend = bend.max(((p.x - 2. * b[0] + a[0]) * p.dz - (p.z - 2. * b[1] + a[1]) * p.dx).abs());
-                }
-                trail.push([p.x, p.z]);
-            }
-            println!("신길 상행 {number}: 줄기에서 {most:.3} m, 2 m 꺾임 {bend:.3} m");
-            assert!(most < 0.05 && bend < 0.75, "{number}: 줄기에서 {most:.3} m, 2 m 꺾임 {bend:.3} m");
-        }
     }
 
     /// 서울 급행이 달리는 두 본선은 신도림과 신길에서 배치의 간격이 3.6 m보다 좁지만 땅에서는 더 떨어져 있다. 마주 오는 간선열차는
