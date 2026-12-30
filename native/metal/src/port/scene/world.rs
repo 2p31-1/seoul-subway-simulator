@@ -1015,12 +1015,14 @@ impl RailWorld {
         let above = flight.is_some() && self.view.flight.sky || high.is_some();
         let (x, z) = if above { (eye.x, eye.z) } else { (c.frame(d).x, c.frame(d).z) };
         let active = above || near_daylight(c, d);
+        // 어귀에서 50 m 안이면 바깥의 거리가 보이는 것으로 친다(어림).
+        let hidden = !above && [-50f64, 0., 50.].iter().all(|k| c.tunnel(d + k));
         // The land is built on the course of `scenery`, so the track that exists is told in its distances.
         let scenery = crate::seoul::trunk::scenery(&course);
         let on_map = |d: f64| scenery.reference(d);
         let [p, q] = self.stream.extent().map(on_map);
         let extent = [p.min(q), p.max(q)];
-        let ground = GroundView { x, z, active, time: sim.elapsed, mode: self.day, extent, distance: on_map(d) };
+        let ground = GroundView { x, z, active, hidden, time: sim.elapsed, mode: self.day, extent, distance: on_map(d) };
         self.ground.update(&ground, prefs, &mut self.work, sink);
         super::season::dress(&self.kit, self.ground.skins(), super::season::season(crate::seoul::environment::month_day(sim.environment_start + sim.elapsed * 1000.)));
         let rain = super::weather::rain(prefs);

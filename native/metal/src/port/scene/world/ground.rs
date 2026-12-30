@@ -424,6 +424,8 @@ pub struct GroundView {
     pub z: f64,
     /// False deep inside a tunnel.
     pub active: bool,
+    /// 굴 속에 있고 어귀가 아직 멀어 거리의 차가 보이지 않는다.
+    pub hidden: bool,
     pub time: f64,
     pub mode: LightMode,
     /// Start and end of the detailed track.
@@ -458,6 +460,8 @@ pub struct GroundStream {
     /// The viewer came from elsewhere or out of the ground at once. No cars
     /// until every street around is there: they would turn up with each tile.
     cut: bool,
+    /// `cut`이 굴 속에서 시작했다. 어귀에 닿으면 조각을 더 기다리지 않는다.
+    dark: bool,
 }
 impl GroundStream {
     pub fn new(grounds: &Arc<Grounds>) -> Self {
@@ -485,6 +489,7 @@ impl GroundStream {
             serials: 0,
             changed: true,
             cut: true,
+            dark: false,
         }
     }
     pub fn set_clock(&self, seconds: f64) {
@@ -554,7 +559,9 @@ impl GroundStream {
         let reach = corridor_reach(low || !clear);
         if self.last != Some((here, active, reach)) {
             // A train or a flight moves on by one tile at a time.
-            self.cut |= active && self.last.is_none_or(|((i, j), was, _)| !was || (i - here.0).abs().max((j - here.1).abs()) > 1);
+            if active && self.last.is_none_or(|((i, j), was, _)| !was || (i - here.0).abs().max((j - here.1).abs()) > 1) {
+                (self.cut, self.dark) = (true, view.hidden);
+            }
             self.last = Some((here, active, reach));
             self.stream(x, z, active, here, low || !clear, work, sink);
         }
@@ -658,7 +665,10 @@ impl GroundStream {
     /// fill with cars when the traffic first hears of them.
     pub fn drive(&mut self, view: &GroundView, prefs: &Preferences, sink: &mut dyn SceneSink) {
         let GroundView { x, z, active, time, mode, .. } = *view;
-        if self.cut && self.wanted.iter().all(|p| !matches!(p, Plot::Street(cell) if !self.streets.contains_key(cell))) {
+        // 굴에서 나오는 열차는 보이기 바로 앞에서, 온 조각에만이라도 차를 채운다. 다 온 장에 채우면 그때 이미 굴 밖일 수 있고,
+        // 둘레의 차가 눈앞에 한꺼번에 나타난다. 나머지 조각의 길은 먼 쪽부터 찬다(`RoadFlow::rebuild`).
+        let out = self.dark && !view.hidden;
+        if self.cut && (out || self.wanted.iter().all(|p| !matches!(p, Plot::Street(cell) if !self.streets.contains_key(cell)))) {
             self.cut = false;
             self.changed = true;
             self.traffic.restart();
@@ -902,7 +912,7 @@ mod tests {
         for step in 0..6 {
             let d = 1000. + step as f64 * 2800.;
             let p = c.frame(d);
-            let view = GroundView { x: p.x, z: p.z, active: true, time: 0., mode: LightMode::Day, extent: [d - 300., d + 480.], distance: d };
+            let view = GroundView { x: p.x, z: p.z, active: true, hidden: false, time: 0., mode: LightMode::Day, extent: [d - 300., d + 480.], distance: d };
             let hills: Vec<Cell> = ground.far.keys().copied().collect();
             ground.update(&view, &prefs, &mut work, &mut stage);
             while let Some((key, piece)) = work.wait() {
@@ -953,7 +963,7 @@ mod tests {
             // 조각이 다 온 뒤로도 5초를 본다.
             while full < 50 {
                 time += 0.1;
-                let view = GroundView { x: p.x, z: p.z, active, time, mode: LightMode::Day, extent: [d - 300., d + 480.], distance: d };
+                let view = GroundView { x: p.x, z: p.z, active, hidden: false, time, mode: LightMode::Day, extent: [d - 300., d + 480.], distance: d };
                 ground.update(&view, &prefs, &mut work, &mut stage);
                 if !done {
                     match work.wait() {
@@ -982,6 +992,60 @@ mod tests {
             }
             assert!(!active || partly > 10, "{d} m: 조각이 하나씩 오지 않음 {partly}");
         }
+        ground.dispose(&mut stage);
+        assert!(stage.is_empty());
+    }
+
+    /// 거리의 조각이 다 오기 전에 굴에서 나와도, 나오는 장에 온 조각의 차가 있고 그 뒤로는 보이는 데서 생기거나 없어지지 않는다.
+    #[test]
+    fn cars_are_there_when_the_train_comes_out() {
+        let (data, hills, power) = Grounds::load_files().unwrap();
+        let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = departure(&db, "K1", 0, 1., None, None);
+        let c = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
+        let kit = Surfaces::open();
+        street_materials(&kit);
+        let land = SeoulLand::new(&c, &data, &Arc::new(Clearance::new(&c)));
+        let grounds = Grounds::new(&land, &kit, hills, power);
+        let mut ground = GroundStream::new(&grounds);
+        let builder = grounds.clone();
+        let mut work: Builder<Key, Job, Piece> = Builder::new(2, move |key, job| match (key, job) {
+            (Key::Plot(plot), Job::Plot(order)) => Piece::Plot(builder.build(plot, order)),
+            _ => unreachable!("only the ground asks"),
+        });
+        let (prefs, mut stage) = (Preferences::default(), Stage::default());
+        let d = c.stations.iter().find(|s| s.stop.name == "방학").unwrap().d;
+        let p = c.frame(d);
+        // 스물다섯 가운데 열다섯이 왔을 때 나온다.
+        const HERE: usize = 15;
+        let (mut time, mut late, mut full) = (500., 0, 0);
+        let mut last: Option<HashMap<u64, [f64; 2]>> = None;
+        while full < 50 {
+            time += 0.1;
+            let hidden = ground.streets.len() < HERE;
+            let view = GroundView { x: p.x, z: p.z, active: true, hidden, time, mode: LightMode::Day, extent: [d - 300., d + 480.], distance: d };
+            ground.update(&view, &prefs, &mut work, &mut stage);
+            ground.drive(&view, &prefs, &mut stage);
+            assert_eq!(ground.cut, hidden);
+            if !hidden {
+                let missing = ground.wanted.iter().any(|p| matches!(p, Plot::Street(cell) if !ground.streets.contains_key(cell)));
+                (late, full) = (late + usize::from(missing), full + usize::from(!missing));
+                let now: HashMap<u64, [f64; 2]> = ground.traffic.drawn().collect();
+                assert!(!now.is_empty(), "차가 없음");
+                let far = |[x, z]: &[f64; 2]| (x - p.x).hypot(z - p.z) > 480.;
+                if let Some(last) = &last {
+                    assert!(last.iter().all(|(name, at)| now.contains_key(name) || far(at)), "없어짐");
+                    assert!(now.iter().all(|(name, at)| last.contains_key(name) || far(at)), "생김");
+                }
+                last = Some(now);
+            }
+            match work.wait() {
+                Some((Key::Plot(plot), Piece::Plot(built))) => ground.accept(plot, built, &mut stage),
+                Some(_) => unreachable!(),
+                None => (),
+            }
+        }
+        assert!(late > 5, "조각이 나온 뒤에 오지 않음 {late}");
         ground.dispose(&mut stage);
         assert!(stage.is_empty());
     }

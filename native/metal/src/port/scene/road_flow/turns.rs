@@ -257,10 +257,12 @@ struct Way {
 }
 /// 끝까지 간 차가 갈 데가 없는 길을 가려, 길마다 끝에서 옮겨 갈 자리를 고른다. 자리가 없으면 참을 함께 준다.
 /// 이어 갈 길이 다시 막다른 길이면 차가 거기에 갇히므로 그 길로는 보내지 않는다.
-fn ends(paths: &[Path], ways: &[Vec<Way>], limits: &[(bool, f64)]) -> Vec<(Option<Turn>, bool)> {
+fn ends(paths: &[Path], ways: &[Vec<Way>], limits: &[(bool, f64)], spare: &[super::Lane]) -> Vec<(Option<Turn>, bool)> {
     const TILE: f64 = 250.;
     let cell = |x: f64, z: f64| ((x / TILE).floor() as i32, (z / TILE).floor() as i32);
-    let tiles: HashSet<(i32, i32)> = paths.iter().flat_map(|p| &p.links).map(|l| cell(l.lane.x + l.lane.dx * l.lane.length * 0.5, l.lane.z + l.lane.dz * l.lane.length * 0.5)).collect();
+    // 버린 조각에서 잠시 남겨 둔 토막은 그 조각이 있다는 뜻이 아니다.
+    let own = |l: &&super::Link| !spare.iter().any(|s| std::sync::Arc::ptr_eq(s, &l.lane));
+    let tiles: HashSet<(i32, i32)> = paths.iter().flat_map(|p| &p.links).filter(own).map(|l| cell(l.lane.x + l.lane.dx * l.lane.length * 0.5, l.lane.z + l.lane.dz * l.lane.length * 0.5)).collect();
     // 받아 둔 조각의 가장자리에서 끊긴 길은 막다른 길이 아니다. 그 너머를 아직 모른다.
     let inner = |p: &Path| {
         let Spot { at, dir } = p.spot(p.end);
@@ -333,7 +335,8 @@ fn ends(paths: &[Path], ways: &[Vec<Way>], limits: &[(bool, f64)]) -> Vec<(Optio
 }
 
 /// 길의 끝마다 이어 갈 길을, 길의 첫머리마다 들어올 길을 찾는다. 끝에서 갈 데가 없는 길이면 참을 함께 준다.
-pub(super) fn turns(paths: &[Path]) -> Vec<(Vec<Turn>, bool)> {
+/// `spare`는 버린 조각에서 남겨 둔 토막이다.
+pub(super) fn turns(paths: &[Path], spare: &[super::Lane]) -> Vec<(Vec<Turn>, bool)> {
     const BIN: f64 = 64.;
     let cell = |x: f64, z: f64| ((x / BIN).floor() as i32, (z / BIN).floor() as i32);
     let mut bins: KeyMap<(i32, i32), Vec<(u32, u32)>> = KeyMap::default();
@@ -496,7 +499,7 @@ pub(super) fn turns(paths: &[Path]) -> Vec<(Vec<Turn>, bool)> {
         feeds.sort_by(|a, b| a.0.total_cmp(&b.0));
         entries.extend(feeds.into_iter().take(2).map(|(_, j, turn)| (i, j, turn)));
     }
-    let mut out: Vec<(Vec<Turn>, bool)> = ends(paths, &ways, &limits).into_iter().map(|(turn, dead)| (turn.into_iter().collect(), dead)).collect();
+    let mut out: Vec<(Vec<Turn>, bool)> = ends(paths, &ways, &limits, spare).into_iter().map(|(turn, dead)| (turn.into_iter().collect(), dead)).collect();
     for (i, j, turn) in entries {
         // 막다른 길로는 돌아 들지 않는다.
         if !out[i].1 {

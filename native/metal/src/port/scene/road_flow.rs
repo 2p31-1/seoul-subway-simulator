@@ -5,7 +5,7 @@ use super::road_traffic::{LaneGate, Rule, TrafficLane};
 use super::street_signals::SignalSite;
 use crate::geom::Vector3;
 use crate::js;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 mod turns;
 use turns::{Bend, Body, Field, LOCKED, SIGHT, SLIP, Turn, first, turns, wait};
@@ -153,6 +153,10 @@ struct Busy {
 /// A lane of one street tile. The same lane stays the same `Arc` for as long
 /// as its tile is kept.
 pub type Lane = Arc<TrafficLane>;
+/// 지도에서 같은 차로의 같은 토막이면 같다. 버린 조각을 다시 받으면 `Arc`는 달라진다.
+fn mark(lane: &TrafficLane) -> [u64; 6] {
+    [lane.salt, lane.lane, lane.sign, lane.offset, lane.x, lane.z].map(f64::to_bits)
+}
 struct Link {
     lane: Lane,
     start: f64,
@@ -946,8 +950,36 @@ impl RoadFlow {
             }
         }
     }
+    /// 조각과 함께 버린 토막 가운데 보이는 차가 있거나 곧 오를 것. 토막은 가운데 점으로 조각을 정해 길이(48 m쯤)의 절반까지
+    /// 조각 밖으로 나오고, 굽은 길은 70 m까지 간다. 그래서 버린 조각이 500 m 밖이어도 그 차는 보이는 데서 없어졌다.
+    fn spared(&self, lanes: &[Lane]) -> Vec<Lane> {
+        let Some(e) = self.eye else { return vec![] };
+        let seen = |at: Vector3| js::hypot(&[at.x - e[0], at.z - e[1]]) < SIGHT;
+        let known: HashSet<[u64; 6]> = lanes.iter().map(|lane| mark(lane)).collect();
+        let mut out: Vec<Lane> = vec![];
+        for path in &self.paths {
+            for d in &path.drivers {
+                let on = d.bend.map_or(d.s, |b| b.to);
+                let Some(n) = path.links.iter().rposition(|link| link.start <= on) else { continue };
+                if known.contains(&mark(&path.links[n].lane)) || !seen(path.place(d, d.s).at) {
+                    continue;
+                }
+                // 보이지 않는 데까지 이어 둔다.
+                for link in &path.links[n..] {
+                    if !known.contains(&mark(&link.lane)) && !out.iter().any(|l| Arc::ptr_eq(l, &link.lane)) {
+                        out.push(link.lane.clone());
+                    }
+                    if !seen(path.spot(link.end).at) {
+                        break;
+                    }
+                }
+            }
+        }
+        out
+    }
     fn rebuild(&mut self, lanes: &[Lane], time: f64, reset: bool, shut: &[bool]) {
-        let before = std::mem::replace(&mut self.paths, routes(lanes));
+        let spare = if reset { vec![] } else { self.spared(lanes) };
+        let before = std::mem::replace(&mut self.paths, routes(&[lanes, &spare[..]].concat()));
         let mut places: HashMap<u64, usize> = HashMap::new();
         for gate in self.paths.iter_mut().flat_map(|p| &mut p.gates) {
             if let Some(id) = gate.junction {
@@ -957,7 +989,7 @@ impl RoadFlow {
         }
         self.boxes = vec![Busy::default(); places.len()];
         if self.eye.is_some() {
-            let found = turns(&self.paths);
+            let found = turns(&self.paths, &spare);
             for (path, (list, dead)) in self.paths.iter_mut().zip(found) {
                 (path.turns, path.dead) = (list, dead);
                 // 건널목을 벗어나자마자 끝나면 기다리는 차의 꼬리가 선로에 남는다. `turns`가 물러나 합치게 하는 거리와 같다.
@@ -966,14 +998,14 @@ impl RoadFlow {
             }
         }
         // 남은 토막 위의 차는 그대로 둔다. 길이 이어지거나 끊겨 거리의 기준이 바뀌어도 토막 안의 자리는 같다.
-        let mut kept: HashMap<*const TrafficLane, (usize, f64)> = HashMap::new();
+        let mut kept: HashMap<[u64; 6], (usize, f64)> = HashMap::new();
         for (i, path) in self.paths.iter().enumerate() {
-            kept.extend(path.links.iter().map(|link| (Arc::as_ptr(&link.lane), (i, link.start))));
+            kept.extend(path.links.iter().map(|link| (mark(&link.lane), (i, link.start))));
         }
         let mut old = vec![false; self.paths.len()];
         for section in before.iter().filter(|_| !reset) {
             for link in &section.links {
-                if let Some((i, _)) = kept.get(&Arc::as_ptr(&link.lane)) {
+                if let Some((i, _)) = kept.get(&mark(&link.lane)) {
                     old[*i] = true;
                     self.paths[*i].spawn = js::max(self.paths[*i].spawn, section.spawn);
                 }
@@ -982,7 +1014,7 @@ impl RoadFlow {
                 // 돌아 드는 차는 오를 자리의 토막을 따라간다.
                 let on = driver.bend.map_or(driver.s, |b| b.to);
                 let Some(link) = section.links.iter().rfind(|link| link.start <= on) else { continue };
-                let Some((i, start)) = kept.get(&Arc::as_ptr(&link.lane)) else { continue };
+                let Some((i, start)) = kept.get(&mark(&link.lane)) else { continue };
                 let path = &mut self.paths[*i];
                 let by = start - link.start;
                 let bend = driver.bend.map(|b| Bend { to: b.to + by, ..b });
@@ -1030,6 +1062,9 @@ impl RoadFlow {
         }
         // 아직 그리지 않은 새 차 가운데 다른 차와 겹친 것은 두지 않는다.
         if self.eye.is_some() {
+            // 조각이 늦게 오면 새 길이 이미 보이는 데에 놓인다. 거기는 비워 두고, 차는 먼 쪽에서 달려 들어온다.
+            let eye = self.eye.filter(|_| !reset);
+            let seen = |at: Vector3| eye.is_some_and(|e| js::hypot(&[at.x - e[0], at.z - e[1]]) < SIGHT);
             let new: Vec<_> = self.paths.iter_mut().zip(&old).map(|(p, old)| if *old { VecDeque::new() } else { std::mem::take(&mut p.drivers) }).collect();
             self.field.fill(&self.paths, &self.still);
             for (i, list) in new.into_iter().enumerate() {
@@ -1039,7 +1074,7 @@ impl RoadFlow {
                 let last = if last.is_finite() { last } else { f64::INFINITY };
                 let merge = path.merge().map_or(f64::INFINITY, |t| t.at);
                 for d in list {
-                    if d.s <= merge && d.s + d.half <= last && self.field.settle(&self.paths[i], i, &d) {
+                    if d.s <= merge && d.s + d.half <= last && !seen(self.paths[i].spot(d.s).at) && self.field.settle(&self.paths[i], i, &d) {
                         self.paths[i].drivers.push_back(d);
                     }
                 }
@@ -1500,6 +1535,43 @@ mod tests {
         }
         assert!(!waits(&flow));
     }
+    /// 조각이 버려져도, 거기서 삐져나온 토막 위의 차와 거기로 돌던 차는 보이는 동안 없어지지 않는다. 조각이 다시 와도 같다.
+    #[test]
+    fn a_dropped_tile_does_not_take_the_cars_in_sight() {
+        use crate::scene::road_traffic::vehicle_pose;
+        for bends in [true, false] {
+            let road = [Arc::new(narrow(0., 0., 1., 0., 103., 5., vec![])), Arc::new(narrow(105., -60., 0., 1., 290., 6., vec![]))];
+            let again: Vec<Lane> = road.iter().map(|lane| Arc::new(TrafficLane::clone(lane))).collect();
+            let eye = [-380., 0.];
+            let away = |p: [f64; 2]| js::hypot(&[p[0] - eye[0], p[1] - eye[1]]);
+            let mut flow = RoadFlow::default();
+            flow.look(eye, &[]);
+            flow.update(&road, 100., true, &[]);
+            let turn = *flow.paths[0].turns.iter().find(|t| t.end).unwrap();
+            assert_eq!(turn.path, 1);
+            let bend = flow.paths[1].bend(flow.paths[0].spot(turn.at), &turn);
+            let (s, bend) = if bends { (bend.from() + 1., Some(bend)) } else { (40., None) };
+            let me = Driver { name: 1001, s, bend, kind: RoadVehicle::Sedan, half: 2.46, bike: false, ..car(&flow.paths[1], 0., 0., &mut 0) };
+            flow.paths[0].drivers.clear();
+            flow.paths[1].drivers = [me].into();
+            let mut last: Option<[f64; 2]> = None;
+            for step in 0..300 {
+                // 가로지르는 길의 조각이 없어졌다가 6초 뒤에 3초 동안 다시 있다.
+                let lanes = if step / 30 == 2 { &again[..] } else { &road[..1] };
+                flow.look(eye, &[]);
+                flow.update(lanes, 100.1 + f64::from(step) * 0.1, step % 30 == 0, &[]);
+                let now = flow.vehicles().find(|v| v.name == 1001).map(|v| vehicle_pose(&v).0).map(|p| [p.x, p.z]);
+                match (last, now) {
+                    (Some(p), Some(q)) => assert!(js::hypot(&[p[0] - q[0], p[1] - q[1]]) < 1.5, "{bends} {step}: {p:?} {q:?}"),
+                    (Some(p), None) => assert!(away(p) > SIGHT - 2., "{bends} {step}: {p:?}에서 없어짐"),
+                    (None, Some(_)) => assert_eq!(step, 0, "{bends}: 다시 나옴"),
+                    (None, None) => assert!(step > 0, "{bends}: 조각과 함께 없어짐"),
+                }
+                last = now;
+            }
+            assert!(last.is_none(), "{bends}: {last:?}");
+        }
+    }
     /// 마주 오는 차로를 넘어 합치는 차는 곧게 오는 차를 먼저 보낸다. 선 차는 기다리지 않는다.
     #[test]
     fn a_merging_car_lets_the_oncoming_car_pass_first() {
@@ -1518,6 +1590,29 @@ mod tests {
             flow.update(&road, 100.1, false, &[]);
             assert_eq!(flow.paths[1].drivers.iter().any(|d| d.name == 1001), goes, "{x} {v}");
         }
+    }
+    /// 늦게 온 조각의 길에는 보이는 데에 차가 생기지 않고, 먼 쪽에서 달려 들어온다.
+    #[test]
+    fn a_late_tile_fills_only_out_of_sight() {
+        use crate::scene::road_traffic::vehicle_pose;
+        let road = [Arc::new(narrow(-900., 0., 1., 0., 1100., 5., vec![])), Arc::new(narrow(900., 50., -1., 0., 600., 6., vec![]))];
+        let away = |p: &[f64; 2]| js::hypot(&[p[0], p[1] - 10.]);
+        let mut flow = RoadFlow::default();
+        let mut last: HashMap<u64, [f64; 2]> = HashMap::new();
+        let (mut far, mut came) = (0, 0);
+        for step in 0..600 {
+            flow.look([0., 10.], &[]);
+            let lanes = if step < 10 { &road[..1] } else { &road[..] };
+            flow.update(lanes, 100. + f64::from(step) * 0.1, step == 0 || step == 10, &[]);
+            let now: HashMap<u64, [f64; 2]> = flow.vehicles().map(|v| (v.name, vehicle_pose(&v).0)).map(|(name, p)| (name, [p.x, p.z])).collect();
+            for (name, p) in now.iter().filter(|_| step > 0) {
+                assert!(last.contains_key(name) || away(p) > SIGHT - 2., "{step}: {p:?}에서 생김");
+                far += usize::from(step == 10 && p[1] > 40.);
+                came += usize::from(p[1] > 40. && away(p) < SIGHT && last.get(name).is_some_and(|q| away(q) >= SIGHT));
+            }
+            last = now;
+        }
+        assert!(far > 3 && came > 3, "{far} {came}");
     }
     /// 되돌아 드는 차는 굽이에서 느려지는 동안 닿을 차까지 본다.
     #[test]
