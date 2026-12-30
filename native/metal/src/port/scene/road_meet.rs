@@ -180,7 +180,7 @@ impl Meets {
                 salt: r.salt,
                 forward: r.forward,
                 back: r.back,
-                main: r.chained && r.width >= 6.,
+                main: r.chained && r.is_street(),
                 divided: r.divided,
                 bridge: r.bridge,
                 freeway: r.freeway,

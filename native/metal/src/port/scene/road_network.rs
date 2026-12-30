@@ -51,6 +51,8 @@ pub struct Road {
     pub kind: RoadKind,
     /// 차로를 고치며 옮긴 도로가 지도에 있던 두 끝과 폭.
     pub mapped: Option<Box<([f64; 4], f64)>>,
+    /// 폭이 6 m 이상이던 길을 옆 선로 때문에 그보다 좁혔다. 차로와 보도는 그대로 있다.
+    pub squeezed: bool,
 }
 /// What the overlays of a line or campus know about their own roads.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -71,6 +73,10 @@ pub enum RoadKind {
 impl Road {
     pub fn length(&self) -> f64 {
         js::hypot(&[self.u - self.x, self.v - self.z])
+    }
+    /// 차로와 보도가 있는 길인가. 6 m보다 좁은 길은 골목이지만, 옆 선로 때문에 좁혀진 길은 아니다.
+    pub fn is_street(&self) -> bool {
+        self.width >= 6. || self.squeezed
     }
     /// 지도 자료에 적힌 두 끝. 다른 표가 이 좌표로 도로를 찾는다.
     pub fn map_ends(&self) -> [f64; 4] {
@@ -432,6 +438,7 @@ pub(crate) mod tests {
                         chained: columns >= 12,
                         kind: RoadKind::Mapped,
                         mapped: None,
+                        squeezed: false,
                     })
                 }
             }

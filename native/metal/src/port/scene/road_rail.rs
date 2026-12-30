@@ -195,9 +195,9 @@ pub struct RailCrossing {
     /// 양 끝의 도로면. 포장을 건널목이 스스로 까는 곳에만 쓴다.
     pub level: [f64; 2],
 }
-/// 차가 다니는 폭의 도로만 본다. 나란한 길과 다리는 아니다.
+/// 차가 다니는 도로만 본다. 나란한 길과 다리는 아니다.
 pub fn rail_crossing(c: &Course, r: &Road) -> Option<RailCrossing> {
-    if r.bridge || r.width < 6. {
+    if r.bridge || !r.is_street() {
         return None;
     }
     let length = r.length();

@@ -12,6 +12,13 @@ const RADIUS: [f64; 2] = [6., 9.];
 /// 앞의 길이 막혀 이만큼 서 있으면 서로 기다리는 것으로 보고, 잠시 다른 차를 보지 않고 빠져나간다.
 const PATIENCE: f64 = 20.;
 const RELEASE: f64 = -6.;
+/// 움직이거나 비켜 가려는 차가 곧 지나갈 자리로 치는 가장 짧은 거리(m, 어림).
+const AHEAD: f64 = 8.;
+/// 서로 앞을 막은 두 차 가운데 먼저 난 차와 나중에 난 차가 참는 시간, 그 뒤 상대를 보지 않고 빠져나가는 시간(초, 어림).
+pub(super) const LOCKED: [f64; 2] = [1., 3.];
+pub(super) const SLIP: f64 = 6.;
+/// 막은 차가 이만큼 나아가면 이 차에 닿을 때 서로 막은 것으로 본다(m, 어림).
+const NUDGE: f64 = 2.;
 /// 거울을 접은 만큼. 나란한 차로의 두 버스가 서로를 막지 않는다.
 const MIRROR: f64 = 0.15;
 
@@ -134,7 +141,7 @@ impl Path {
         (at.x, at.z) = (at.x + x, at.z + z);
         Spot { at, dir: [lane.dx * lane.sign, lane.dz * lane.sign] }
     }
-    fn place(&self, d: &Driver, s: f64) -> Spot {
+    pub(super) fn place(&self, d: &Driver, s: f64) -> Spot {
         d.bend.filter(|b| s < b.to).map_or_else(|| self.spot(s), |b| b.spot(s))
     }
     /// 철길 건널목이 이 구간에 걸리는가.
@@ -460,18 +467,33 @@ pub(super) struct Body {
     salt: f64,
     bends: bool,
     name: u64,
+    /// 곧 닿을 자리와, 그리로 가고 있거나 가려고 기다리는가.
+    tip: [f64; 2],
+    going: bool,
     next: Option<u32>,
 }
 impl Body {
     pub fn still(at: Vector3, yaw: f64) -> Self {
         let (w, l) = super::super::props::road_cars::street::spec(super::RoadVehicle::Blue).claim();
-        Self { at, dir: [js::sin(yaw), js::cos(yaw)], w, l, v: 0., path: None, salt: f64::NAN, bends: false, name: 0, next: None }
+        Self { at, dir: [js::sin(yaw), js::cos(yaw)], w, l, v: 0., path: None, salt: f64::NAN, bends: false, name: 0, tip: [at.x, at.z], going: false, next: None }
     }
     pub fn of(path: &Path, i: usize, d: &Driver) -> Self {
         use super::super::props::road_cars::street::{delivery_spec, spec};
         let (w, l) = if d.bike { delivery_spec().claim() } else { spec(d.kind).claim() };
         let Spot { at, dir } = path.place(d, d.s);
-        Self { at, dir, w: w - MIRROR, l, v: d.v, path: Some(i as u32), salt: path.links[0].lane.salt, bends: d.bend.is_some_and(|b| d.s < b.to), name: d.name, next: None }
+        let tip = path.place(d, d.s + js::max(AHEAD, d.v * d.v / 6.6 + 3.)).at;
+        Self { at, dir, w: w - MIRROR, l, v: d.v, path: Some(i as u32), salt: path.links[0].lane.salt, bends: d.bend.is_some_and(|b| d.s < b.to), name: d.name, tip: [tip.x, tip.z], going: d.v > 0.3 || d.wait > 0., next: None }
+    }
+    /// 이 차가 곧 지나갈 자리를 감싼 네모.
+    fn way(&self) -> Body {
+        let gap = [self.tip[0] - self.at.x, self.tip[1] - self.at.z];
+        let far = js::hypot(&gap);
+        let dir = if far > 0.5 { gap.map(|v| v / far) } else { self.dir };
+        Body { at: v3(self.at.x + gap[0] / 2., self.at.y, self.at.z + gap[1] / 2.), dir, l: self.l + far / 2., ..*self }
+    }
+    /// 가는 방향으로 `s`만큼 나아간 자리.
+    fn along(&self, dir: [f64; 2], s: f64) -> Body {
+        Body { at: v3(self.at.x + dir[0] * s, self.at.y, self.at.z + dir[1] * s), dir, ..*self }
     }
     /// 이 차의 방향에서 본 `o`: 앞으로의 거리, 옆으로의 거리, `o`가 차지하는 반길이와 반너비.
     fn view(&self, o: &Body) -> [f64; 4] {
@@ -603,13 +625,40 @@ impl Field {
         }
         limit
     }
-    /// 다른 길의 차에 닿기까지 갈 수 있는 거리.
-    pub fn clear(&self, path: &Path, i: usize, k: usize, d: &Driver) -> f64 {
+    /// 가로지르거나 마주 합치는 차 `o`에게 먼저 가게 하고 설 때까지 갈 수 있는 거리. 이 차가 먼저면 없다.
+    ///
+    /// 전에는 앞이 막힌 뒤에야 서서, 두 차가 서로의 앞에 코를 들이민 채 맞물렸다(영등포역 앞의 그림). 지나갈 자리에 이미 든 차가,
+    /// 아니면 거기에 빨리 닿는 차가 먼저다.
+    fn gives_way(path: &Path, me: &Body, d: &Driver, look: f64, o: &Body) -> Option<f64> {
+        let (mine, theirs) = (me.way(), o.way());
+        if me.meets(&theirs) || !mine.meets(&theirs) {
+            return None;
+        }
+        let first = |far: f64, hit: &dyn Fn(f64) -> bool| (0..).map(|n| f64::from(n) + 0.5).take_while(|s| *s < far).find(|s| hit(*s));
+        let near = first(js::max(AHEAD, look), &|s| {
+            let Spot { at, dir } = path.place(d, d.s + s);
+            Body { at, dir, ..*me }.meets(&theirs)
+        })?;
+        // 못 멈추면 그대로 간다.
+        if d.v * d.v / 7.6 > near {
+            return None;
+        }
+        let ahead = !o.meets(&mine) && {
+            let far = first(js::max(AHEAD, o.v * o.v / 6.6 + 3.), &|s| o.along(theirs.dir, s).meets(&mine));
+            // 막 움직이려는 차는 달려오는 차 앞으로 나서지 않는다.
+            far.is_none_or(|far| !(me.v < 0.3 && o.v > 2.) && (near / js::max(me.v, 2.), me.name) < (far / js::max(o.v, 2.), o.name))
+        };
+        (!ahead).then(|| js::max(0., near - 1.))
+    }
+    /// 다른 길의 차에 닿기까지 갈 수 있는 거리와, 이 차와 서로 앞을 막고 선 차.
+    pub fn clear(&self, path: &Path, i: usize, k: usize, d: &Driver) -> (f64, Option<u64>) {
         let me = &self.list[self.first[i] as usize + k];
         let look = d.v * d.v / 6.6 + 3.;
         let mut limit = f64::INFINITY;
+        // 앞을 막은 차.
+        let mut by: Option<&Body> = None;
         for o in self.around(me.at) {
-            if o.path.is_none() || o.path == me.path || js::abs(o.at.y - me.at.y) > 3. {
+            if o.path.is_none() || o.path == me.path || js::abs(o.at.y - me.at.y) > 3. || d.past.is_some_and(|p| p.0 == o.name) {
                 continue;
             }
             let cos = dot(me.dir, o.dir);
@@ -637,20 +686,32 @@ impl Field {
                 let Spot { at, dir } = path.place(d, d.s + s);
                 Body { at, dir, ..*me }.meets(o)
             };
+            let mut far = f64::INFINITY;
             if me.bends {
                 let mut s = 0.5;
                 while s < look {
                     if touch(s) {
-                        limit = js::min(limit, js::max(0., s - 1.) + run);
+                        far = js::max(0., s - 1.) + run;
                         break;
                     }
                     s += 1.;
                 }
             } else if aside < me.w + w && touch(js::max(reach, 0.) + 1.) {
-                limit = js::min(limit, js::max(0., reach - 0.6) + run);
+                far = js::max(0., reach - 0.6) + run;
+            }
+            if far < limit {
+                (limit, by) = (far, Some(o));
+            }
+            if o.going
+                && cos < 0.7
+                && limit > 0.
+                && let Some(far) = Self::gives_way(path, me, d, look, o)
+            {
+                limit = js::min(limit, far);
             }
         }
-        limit
+        let locked = by.filter(|o| limit < 0.5 && d.v < 0.1 && o.v < 0.1 && o.along(o.dir, NUDGE).meets(me));
+        (limit, locked.map(|o| o.name))
     }
 }
 /// 다른 차를 기다린 시간. 너무 오래면 음수가 되어, 0이 될 때까지 기다리지 않는다.

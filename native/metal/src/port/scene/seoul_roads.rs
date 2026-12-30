@@ -384,7 +384,7 @@ impl Builder<'_> {
         let strip = |q: f64, y: f64, w: f64, d: f64, col: u32, lo: f64, hi: f64| strip_in(street, Mat::BASE, q, y, w, d, col, lo, hi);
         // Small access roads do not carry turn angles. Extend their asphalt
         // across the outside of a bend and sink both ends into the hillside.
-        let narrow = width < 6. && !bridge;
+        let narrow = !row.is_street() && !bridge;
         let overlap = if narrow {
             js::min(0.9, length * 0.35)
         } else {
@@ -506,7 +506,7 @@ impl Builder<'_> {
             }
         }
         // Narrow Seobinggo ramps also need girders and supports.
-        if width < 6. {
+        if !row.is_street() {
             return;
         }
         let first_lane = traffic.len();

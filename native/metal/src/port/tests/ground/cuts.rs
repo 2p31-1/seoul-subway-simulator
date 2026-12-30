@@ -251,8 +251,8 @@ fn streets(c: &Course, land: &SeoulLand, seen: fn(&Course, f64) -> bool, out: &m
             continue;
         }
         let grade = land.grade.profile(id);
-        // 폭이 6 m에 못 미치는 길에는 보도를 깔지 않는다(seoul_roads.rs).
-        let pavement = if r.bridge || r.freeway || r.width < 6. { 0. } else if r.width >= 10. { 2.56 } else { 1.64 };
+        // 골목에는 보도를 깔지 않는다(seoul_roads.rs).
+        let pavement = if r.bridge || r.freeway || !r.is_street() { 0. } else if r.width >= 10. { 2.56 } else { 1.64 };
         let (dx, dz, reach) = ((r.u - r.x) / length, (r.v - r.z) / length, r.width / 2. + pavement);
         let count = (length / 4.).ceil();
         for i in 0..count as usize {

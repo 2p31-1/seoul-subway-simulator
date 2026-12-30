@@ -41,7 +41,7 @@ fn the_walk_goes_on_round_the_outside_of_a_bend() {
     let (mut seen, mut open, mut failed) = (0, 0, vec![]);
     for id in &ids {
         let r = &land.roads[*id];
-        if !r.chained || r.bridge || r.freeway || r.is_campus() || r.width < 6. || r.end.abs() < 5. || land.grade.profile(*id).blocked() {
+        if !r.chained || r.bridge || r.freeway || r.is_campus() || !r.is_street() || r.end.abs() < 5. || land.grade.profile(*id).blocked() {
             continue;
         }
         let Some(o) = starts.get(&key(r.salt, r.u, r.v)).map(|o| &land.roads[*o]).filter(|o| o.width == r.width && !o.bridge) else { continue };

@@ -68,10 +68,14 @@ pub fn cut_roads(c: &Course, roads: &mut RoadNetwork) {
     fit_relaned(roads, NARROWED.get(&*c.line.code).map_or(&[][..], Vec::as_slice));
     // What the ramps of the line moved no longer matches the map and stays.
     for &[x, z, u, v, x1, z1, u1, v1, width, chain] in &*BESIDE_YARDS {
-        change(roads, [x, z, u, v], |row| {
-            Edit::Replace(Box::new(Road { x: x1, z: z1, u: u1, v: v1, width: js::min(width, row.width), chain, ..row.clone() }))
-        });
+        change(roads, [x, z, u, v], |row| Edit::Replace(Box::new(beside_yard(row, [x1, z1, u1, v1], width, chain))));
     }
+}
+/// 옆 선로에서 떼어 놓은 길. 6 m 밑으로 좁아져도 차가 다니던 길은 차로를 잃지 않는다. 문산 통일로의 북행 차도가
+/// 건널목 앞뒤에서 끊겨 차가 한 대도 건너지 않았다.
+fn beside_yard(row: &Road, [x, z, u, v]: [f64; 4], width: f64, chain: f64) -> Road {
+    let width = js::min(width, row.width);
+    Road { x, z, u, v, width, chain, squeezed: row.is_street() && width < 6., ..row.clone() }
 }
 /// `relane`이 끝을 옮긴 도로는 표에 적힌 지도의 끝으로 찾을 수 없어 표가 듣지 않았다(인천 2호선 검바위의 옹벽 옆).
 /// 지도의 끝으로 찾아, 좁아진 차도가 표의 폭 안에 들 만큼만 옮긴다. 그 끝에 이어진 다른 도로도 함께 옮긴다.
@@ -181,6 +185,30 @@ mod tests {
                 let ends = [x, z, u, v];
                 assert!(MAP.range(middle_cell(ends)).any(|id| MAP[id].map_ends() == ends), "{line} {ends:?}");
             }
+        }
+    }
+
+    /// 두 차로 길은 옆 선로 때문에 5.62 m로 좁아져도 차로가 남고, 거울을 접으면 버스 옆으로 다른 차가 지난다. 처음부터
+    /// 좁은 골목은 그대로 골목이다.
+    #[test]
+    fn a_street_squeezed_by_a_side_track_keeps_its_lanes() {
+        use super::super::road_models::RoadVehicle;
+        use super::super::props::road_cars::street::spec;
+        use super::super::road_traffic::{RoadSpan, lanes};
+        let row = |width: f64| Road { u: 30., width, forward: 2., chained: true, ..Road::default() };
+        let street = beside_yard(&row(7.), [0., 1., 30., 1.], 5.62, 0.);
+        assert!(street.is_street() && street.squeezed && street.width == 5.62);
+        assert!(beside_yard(&street, [0., 1., 30., 1.], 5., 0.).is_street());
+        assert!(!beside_yard(&row(5.), [0., 1., 30., 1.], 4., 0.).is_street());
+        let wide = beside_yard(&row(10.), [0., 1., 30., 1.], 8.12, 0.);
+        assert!(wide.is_street() && !wide.squeezed);
+        let lanes = lanes(&RoadSpan { x: 0., z: 1., dx: 1., dz: 0., length: 30., a: 0., b: 0., width: street.width, forward: 2., back: 0., freeway: false, salt: 5., offset: 0., entry: 0., exit: 0. });
+        assert_eq!(lanes.len(), 2);
+        // 거울은 한쪽에 0.15 m로 본다(어림).
+        let half = |kind| spec(kind).claim().0 - 0.15;
+        let apart = js::abs(lanes[0].q - lanes[1].q);
+        for kind in [RoadVehicle::Sedan, RoadVehicle::Suv, RoadVehicle::Van, RoadVehicle::Truck] {
+            assert!(half(kind) + half(RoadVehicle::Blue) < apart, "{kind:?}: {apart}");
         }
     }
 
