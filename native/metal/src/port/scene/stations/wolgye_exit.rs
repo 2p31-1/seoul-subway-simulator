@@ -32,6 +32,57 @@ const FACE: f64 = -10.2;
 /// Far end of the bridge.
 const EAST: f64 = -24.4;
 
+// Keep the shoulder out of both lower flights (20242). Only reserve the
+// first half-flight from the south portal, plus the common 3 m at each
+// end. The upper half climbs over the bank. Include the 50 mm tile return.
+pub(super) const PLOT: super::stair_plots::Plot = super::stair_plots::Plot {
+    left: [7134.7, -7294. - (FOOT - HEAD) / 2.],
+    right: [7134.7, -7294.],
+    deep: 0.05 - DEEP,
+};
+
+#[cfg(test)]
+#[test]
+fn wolgye_three_keeps_both_lower_flights_free_of_the_bank() {
+    use super::stair_plots::{at_stairs, slope_room};
+    if crate::material::WEB_LOOK {
+        assert!(!at_stairs(7139., -7294., 0.05));
+        return;
+    }
+    let mut found = false;
+    for e in crate::scene::subway_entrances::entrances_near(7138.7, -7293.6) {
+        if e.node == "3404991214" {
+            assert!(at_stairs(e.x, e.z, 0.01));
+            found = true;
+        } else {
+            assert!(!at_stairs(e.x, e.z, 3. + 0.5 * e.width.hypot(e.length)));
+        }
+    }
+    assert!(found);
+    // Street, escalator, stair and the nearest rail. Sample the western
+    // shoulder using the two adjacent survey points of the return track.
+    for z in [-7306.5, -7303.6, -7295.8, -7294., -7291.1] {
+        let rail = 7141.8 + 0.6 * (z + 7314.8) / 38.9;
+        let top = rail - 1.72;
+        assert!(!at_stairs(7134.5, z, 0.19));
+        for x in [7134.71, 7136., 7137.45, 7140.05, 7140.14] {
+            assert!(at_stairs(x, z, 0.001));
+        }
+        assert!(!at_stairs(rail, z, 1.72));
+        let here = [top, z];
+        let room = slope_room(here, [top - 1., z]);
+        // Even the minimum stretch of the 4.18 m shoulder stops short.
+        let edge = top - room.max(4.18 * 0.005);
+        let rim = if z == -7294. { 7140.22 } else { 7140.15 };
+        assert!(edge > rim);
+        assert!(slope_room(here, [top + 1., z]) > 25.);
+    }
+    // Leave the upper bridge, the street and the freestanding sign clear.
+    for [x, z] in [[7139., -7315.], [7131.5, -7294.], [7139.1, -7288.6]] {
+        assert!(!at_stairs(x, z, 0.5));
+    }
+}
+
 /// Wall on the street in the west, from north to south.
 fn axis(t: f64) -> Frame {
     chord([7134.7, -7342.4], [7134.7, -7294.], t)

@@ -14,7 +14,7 @@ pub(super) struct Plot {
 }
 /// Room kept free before the mouths.
 const MOUTH: f64 = 3.;
-const PLOTS: [&Plot; 3] = [&super::hwaseo_stairs::PLOT, &super::nokcheon_south::WEST, &super::nokcheon_south::EAST];
+const PLOTS: [&Plot; 4] = [&super::hwaseo_stairs::PLOT, &super::nokcheon_south::WEST, &super::nokcheon_south::EAST, &super::wolgye_exit::PLOT];
 
 // 외대앞 2번은 독립 계단과 달리 출구 자료에 있다. 길과 수목은 이미 그 자리를 비킨다.
 static HUFS: LazyLock<Option<&Entry>> = LazyLock::new(|| entrances().find(|e| e.node == "3404991225"));
