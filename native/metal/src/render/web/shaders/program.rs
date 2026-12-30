@@ -665,6 +665,9 @@ mod tests {
         for (name, wide) in [("composite", false), ("shade", false), ("composite-wide", true), ("composite-wide-grown", true)] {
             assert_eq!(made(name).textures.iter().any(|t| t.name == "zMap"), wide, "{name}");
         }
+        // 그늘 그림의 깊이는 50 m에서 멈춘다. 그것으로 가리면 45 m 너머의 레일과 차창도 하늘이 된다.
+        let text = include_str!("glsl/composite.frag");
+        assert_eq!(text.matches("float sky=step(1.,textureLod(zMap,").count(), text.matches("float sky=").count());
     }
 
     /// 시간 방식으로 늘리는 화면만 따로 읽는 것이 있다. 그늘은 톤 곡선과 디더 앞에서 멈춘다.
@@ -685,6 +688,30 @@ mod tests {
         let last = text.split_once("if(a>").and_then(|(_, t)| t.split_once(")return 1.;")).expect("the last metre").0;
         assert!(text.contains(&format!(",1.,smoothstep(20.,{last},a));")), "{last}");
         build(&Params::film("occlusion"), &FILM["occlusion"]);
+    }
+
+    /// 앞의 기둥 뒤로 보이는 바닥에는 테가 없고, 레일 옆과 구석의 그늘은 그대로다. 길이는 모두 m다.
+    #[test]
+    fn contact_shade_leaves_no_rim_behind_what_stands_in_front() {
+        let text = include_str!("glsl/occlusion.frag");
+        let between = |head: &str, tail: &str| text.split_once(head).and_then(|(_, t)| t.split_once(tail)).unwrap_or_else(|| panic!("{head}")).0;
+        let number = |v: &str| format!("0{v}").parse::<f64>().unwrap();
+        let least = number(between("float front=max(pos,neg)/max(a,", ")"));
+        let (start, end) = between("dist))*(1.-smoothstep(", ",front));").split_once(',').unwrap();
+        let (start, end) = (number(start), number(end));
+        // `front`만큼 앞에 걸린 짝에서, `away`에 있는 자리의 그늘이 남는 몫.
+        let kept = |front: f64, away: f64| {
+            let t = ((front / away.max(least) - start) / (end - start)).clamp(0., 1.);
+            1. - t * t * (3. - 2. * t)
+        };
+        // 3 m 앞의 손잡이와 6 m의 바닥, 2 m 앞의 기둥과 4 m의 벽.
+        assert_eq!((kept(3., 6.), kept(2., 4.)), (0., 0.));
+        for away in [1., 3., 6., 12., 20., 40.] {
+            // 한쪽만 가린 짝은 .48 m에서 이미 그늘이 없으므로 그 안은 전과 같다.
+            assert_eq!(kept(0.48, away), 1., "{away}");
+            // 2.7 m 높이의 눈에 높이 17 cm의 레일이 앞서는 만큼.
+            assert_eq!(kept(0.17 / 2.7 * away, away), 1., "{away}");
+        }
     }
 
     #[test]

@@ -32,7 +32,9 @@ float cavity(vec2 p) {
     float hi=clamp((neg-bias)/(r+.0001),-1.,1.);
     float occ=max(0.,lo+hi);
     float dist=min(pos>0.?pos:1.,neg>0.?neg:1.);
-    result+=occ*(1.-smoothstep(.085,.48,dist));
+    // 한쪽이 훨씬 앞의 기둥이나 손잡이에 걸린 짝은 버린다. 가까운 쪽만 보면 뒤의 바닥에 검은 테가 한쪽으로 생긴다.
+    float front=max(pos,neg)/max(a,6.);
+    result+=occ*(1.-smoothstep(.085,.48,dist))*(1.-smoothstep(.08,.2,front));
     d=turn*d;
   }
   return mix(clamp(1.-result*.084,.35,1.),1.,smoothstep(20.,46.,a));
