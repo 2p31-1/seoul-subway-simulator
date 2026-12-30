@@ -38,11 +38,11 @@ impl Quality {
     pub fn key(self) -> &'static str {
         ["auto", "high", "medium", "low"][self as usize]
     }
+    /// Starting point for scenes without a player profile.
+    pub fn near_detail(self) -> bool {
+        self != Self::Low
+    }
 }
-
-// Keep these defaults in step with seoul_ui::prefs.
-const BALLAST_3D: bool = false;
-const DETAILED_TRAINS: bool = false;
 
 /// `Preferences` of src/ui.ts.
 #[derive(Clone, Debug, PartialEq)]
@@ -121,8 +121,8 @@ impl Default for Preferences {
             shade: None,
             soft_shadows: None,
             floor_mirror: false,
-            ballast_3d: BALLAST_3D,
-            detailed_trains: DETAILED_TRAINS,
+            ballast_3d: Quality::Auto.near_detail(),
+            detailed_trains: Quality::Auto.near_detail(),
             light: None,
             assist: false,
             shake: true,

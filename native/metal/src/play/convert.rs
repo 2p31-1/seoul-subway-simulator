@@ -159,6 +159,7 @@ pub fn place(code: String, s: Station) -> Place {
 /// How fast a person flies whose `Preferences::flight` is 1, in km/h.
 const USUAL: f64 = 10.9 * 3.6;
 pub fn preferences(p: &Prefs) -> Preferences {
+    let [ballast_3d, detailed_trains] = p.near_detail();
     Preferences {
         muted: p.muted,
         // The slider has steps of a hundredth. 0.74 has to stay 0.74.
@@ -167,8 +168,8 @@ pub fn preferences(p: &Prefs) -> Preferences {
         shade: p.shade,
         soft_shadows: p.soft_shadows,
         floor_mirror: p.floor_mirror,
-        ballast_3d: p.ballast_3d,
-        detailed_trains: p.detailed_trains,
+        ballast_3d,
+        detailed_trains,
         light: match &*p.light {
             "day" => Some(LightMode::Day),
             "dusk" => Some(LightMode::Dusk),
@@ -261,11 +262,33 @@ mod tests {
         let mut keys = std::collections::HashSet::new();
         for ballast_3d in [false, true] {
             for detailed_trains in [false, true] {
-                let value = preferences(&Prefs { ballast_3d, detailed_trains, ..Prefs::default() });
+                let value = preferences(&Prefs { ballast_3d: Some(ballast_3d), detailed_trains: Some(detailed_trains), ..Prefs::default() });
                 assert_eq!(value, Preferences { ballast_3d, detailed_trains, ..old.clone() });
                 // A new key makes Game::apply_settings refresh even a paused scene.
                 assert!(keys.insert(environment_key(&value)));
             }
         }
+    }
+
+    #[test]
+    fn detail_agrees_with_unprofiled_scenes_and_survives_reloading() {
+        let mut p = Prefs::default();
+        for q in [Quality::Low, Quality::Medium, Quality::Auto, Quality::High] {
+            p.quality = q.key().into();
+            let scene = preferences(&Prefs::read(&p.write()));
+            assert_eq!([scene.ballast_3d, scene.detailed_trains], [q.near_detail(); 2]);
+            assert_eq!(q.near_detail(), q != Quality::Low);
+        }
+        p.detailed_trains = Some(false);
+        p.quality = "low".into();
+        let a = preferences(&Prefs::read(&p.write()));
+        assert!(!a.ballast_3d && !a.detailed_trains);
+        p.quality = "medium".into();
+        let b = preferences(&Prefs::read(&p.write()));
+        assert!(b.ballast_3d && !b.detailed_trains);
+        p.detailed_trains = Some(true);
+        let c = preferences(&Prefs::read(&p.write()));
+        assert!(c.detailed_trains);
+        assert_ne!(environment_key(&b), environment_key(&c));
     }
 }
