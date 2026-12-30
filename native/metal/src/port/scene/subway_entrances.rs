@@ -799,6 +799,20 @@ fn euljiro_seven_lines(e: &Entry) -> Option<[(&'static str, u32, f64); 2]> {
         .then_some([("2", 0x258746, 29.), ("5", 0x8751a8, 78.)])
 }
 
+// Only the photographed street-facing lintels. At Hongik, the three disc colours
+// are visible, but the two rail names are abbreviated and their order inferred.
+fn west_transfer_lines(e: &Entry) -> &'static [(&'static str, u32, f64)] {
+    match (e.node, e.station, e.exit) {
+        ("3121497029", "합정", "1") => &[("2", 0x258746, 29.), ("6", 0xad6232, 78.)],
+        ("3404932011", "홍대입구", "9") => &[("2", 0x258746, 26.), ("공항", 0x078aba, 70.), ("경의", 0x295baa, 114.)],
+        _ => &[],
+    }
+}
+
+fn transfer_name_slot(count: usize) -> (f64, f64) {
+    if count == 3 { (220., 150.) } else { (201., 178.) }
+}
+
 pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
     let Some(entries) = TILES.get(&tile) else { return };
     for &e in entries {
@@ -1306,8 +1320,13 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                         title(e.en, 384., 34., 17., 118., white);
                     } else {
                         let (ko, en) = super::stations::kw_gimpo::way_name(e).unwrap_or((e.station, e.en));
-                        if let Some(lines) = euljiro_seven_lines(e) {
-                            for (number, tint, x) in lines {
+                        let seven = euljiro_seven_lines(e);
+                        let lines = match &seven {
+                            Some(pair) => &pair[..],
+                            None => west_transfer_lines(e),
+                        };
+                        if !lines.is_empty() {
+                            for &(number, tint, x) in lines {
                                 p.save();
                                 p.translate(x, h / 2.);
                                 // The 512 × 64 texture is stretched to a 2.86 × 0.29 m plate.
@@ -1318,10 +1337,12 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                                     p.arc(0., 0., r, 0., js::PI * 2.);
                                     p.fill();
                                 }
-                                title(number, 0., 1., 35., 36., white);
+                                let size = if number.is_ascii() { 35. } else { 20. };
+                                title(number, 0., 1., size, 36., white);
                                 p.restore();
                             }
-                            title(ko, 201., 33., 40., 178., white);
+                            let (center, span) = transfer_name_slot(lines.len());
+                            title(ko, center, 33., 40., span, white);
                         } else {
                             title(ko, 170., 33., 40., 250., white);
                         }
@@ -1481,6 +1502,45 @@ mod tests {
         let radius = 24. * plate.size[0] * plate.height / (plate.size[1] * plate.width);
         assert!(left > radius && right - left > 2. * radius);
         assert!(right + radius < 201. - 178. / 2.);
+    }
+
+    #[test]
+    fn west_transfer_discs_only_on_two_confirmed_lintels() {
+        assert_eq!(entrances().filter(|e| !west_transfer_lines(e).is_empty()).count(), 2);
+        let pairs = [("3121497029", "합정", "1", &["2", "6"][..]), ("3404932011", "홍대입구", "9", &["2", "공항", "경의"][..])];
+        for (node, station, exit, labels) in pairs {
+            let e = entrances().find(|e| e.node == node).unwrap();
+            assert_eq!((e.station, e.exit), (station, exit));
+            let lines = west_transfer_lines(e);
+            assert!(lines.iter().map(|a| a.0).eq(labels.iter().copied()));
+            assert!(euljiro_seven_lines(e).is_none());
+            assert!(west_transfer_lines(&Entry { node: "other", ..*e }).is_empty());
+            assert!(west_transfer_lines(&Entry { station: "other", ..*e }).is_empty());
+            assert!(west_transfer_lines(&Entry { exit: "8", ..*e }).is_empty());
+        }
+        for node in ["3404932010", "3403193491"] {
+            assert!(west_transfer_lines(entrances().find(|e| e.node == node).unwrap()).is_empty());
+        }
+    }
+
+    #[test]
+    fn west_transfer_discs_clear_both_names_and_exit_number() {
+        assert_eq!(transfer_name_slot(2), (201., 178.));
+        for e in entrances().filter(|e| !west_transfer_lines(e).is_empty()) {
+            let shape = exit_shape(e).shape;
+            assert!(shape == Shape::Wedge);
+            let plate = board(e, shape).unwrap();
+            assert!(!plate.blue && !plate.square);
+            assert_eq!(plate.size, [512., 64.]);
+            let radius = 24. * plate.size[0] * plate.height / (plate.size[1] * plate.width);
+            let lines = west_transfer_lines(e);
+            assert!(lines[0].2 > radius && 24. < plate.size[1] / 2.);
+            assert!(lines.windows(2).all(|w| w[0].1 != w[1].1 && w[0].2 + 2. * radius < w[1].2));
+            let (center, span) = transfer_name_slot(lines.len());
+            assert!(lines.last().unwrap().2 + radius < center - span / 2.);
+            assert!(center + span / 2. < 375. - 140. / 2.);
+            assert!(375. + 140. / 2. < 476. - 58. / 2. && 476. + 58. / 2. < plate.size[0]);
+        }
     }
 
     #[test]
