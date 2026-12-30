@@ -202,11 +202,17 @@ mod tests {
     fn the_table_of_line_one_follows_its_course() {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let c = &db.trunk("K1")[0];
+        // 어긋난 점을 한 번에 모두 적는다.
+        let mut wrong = vec![];
         for [x, z, y] in LINE_ONE {
             let [d, q] = on_course(c, x, z).unwrap_or_else(|| panic!("({x}, {z})에 1호선이 없음"));
             let rail = c.frame(d).y;
-            assert!(js::abs(q) < 3. && js::abs(rail - y) < 0.2, "({x}, {z}): 옆 {q:.2} m, 레일 {rail:.2} m, 표 {y} m");
+            println!("({x}, {z}): 옆 {q:.2} m, 레일 {rail:.2} m, 표 {y} m");
+            if js::abs(q) >= 3. || js::abs(rail - y) >= 0.2 {
+                wrong.push(format!("({x}, {z}): 옆 {q:.2} m, 레일 {rail:.2} m, 표 {y} m"));
+            }
         }
+        assert!(wrong.is_empty(), "{wrong:#?}");
         assert!(LINE_ONE.windows(2).all(|w| w[0][1] < w[1][1]), "북쪽에서 남쪽으로");
     }
     /// 1호선의 본선이 없는 장면에서만 표를 쓴다.
