@@ -251,7 +251,7 @@ pub fn on_crossing(c: &Course, x: f64, z: f64) -> bool {
 pub fn stop_for_trains(lanes: &mut [TrafficLane], crossing: &RailCrossing) {
     for lane in lanes {
         let centre = (lane.offset + crossing.at) * lane.sign;
-        lane.track = Some([centre - crossing.stop, centre + crossing.stop]);
+        lane.track = Some((crossing.site, [centre - crossing.stop, centre + crossing.stop]));
         let at = crossing.at - lane.sign * crossing.stop;
         if (0. ..lane.length).contains(&at) {
             lane.stop = Some(lane.offset + at);
