@@ -32,10 +32,10 @@ const WINDSHIELD: &str = "mugunghwa windshield";
 const LABEL_NAME: &str = "mugunghwa labels";
 /// 간단한 모형의 승강문 창. 승강대는 객실보다 어둡다.
 const DOOR_PANE: Finish = parts::far_pane(0.6, 0.06, 2. / 32., 30.);
-/// 간단한 모형의 맨 뒤 문의 창. 통로와 객실이 유리를 지나 0.07쯤으로 보인다(그린 그림에서 잰 값은 0.05~0.08).
+/// 간단한 모형의 맨 뒤 문의 창. 가까운 모형에서는 유리 너머가 어두워 낮과 밤 모두 (4, 8, 23)으로 거의 검게 그려진다.
 /// 뒤에서 비추는 전조등이 거울처럼 비치지 않게 거친 면으로 둔다.
-const TAIL_PANE: Finish = finish(0.38, 0.06, 0.9, 1.);
-const AISLE: f64 = rgb(0x4b4d4d);
+const TAIL_PANE: Finish = finish(0.38, 0.06, 0., 0.);
+const AISLE: f64 = rgb(0x05080c);
 const DOOR: f64 = 10.97;
 const END: f64 = 11.515;
 const PITCH: f64 = 1.93;
@@ -2517,7 +2517,7 @@ mod tests {
         255. * if y <= 0.0031308 { 12.92 * y } else { 1.055 * y.powf(1. / 2.4) - 0.055 }
     }
 
-    /// 맨 뒤 문의 창은 두 모형에서 같은 밝기다. 가까운 쪽은 잰 값의 가운데 0.065이고, 낮 .57, 밤 1.01, 굴 .94는 노출이다.
+    /// 맨 뒤 문의 창은 두 모형에서 같은 밝기다. 가까운 쪽은 그린 그림에서 잰 0.002이고, 낮 .57, 밤 1.01, 굴 .94는 노출이다.
     #[test]
     fn the_rear_door_window_keeps_its_light_when_the_level_changes() {
         let g = end_wall(false, true, RUNNING).body;
@@ -2525,18 +2525,16 @@ mod tests {
         let panes: Vec<_> = g.vertices.iter().filter(|v| v.finish == want).collect();
         assert!(!panes.is_empty());
         let paint = crate::train::geometry::linear(AISLE)[1];
+        assert!(paint < 0.01);
         let light = paint * f64::from(want[2]) / 32.;
         for exposure in [0.57, 1.01, 0.94] {
-            let step = (screen(exposure * light) - screen(exposure * 0.065)).abs();
+            let step = (screen(exposure * light) - screen(exposure * 0.002)).abs();
             assert!(step < 10., "{exposure}: {step}");
         }
         for v in panes {
             let [x, y, _] = v.position.map(f64::from);
             assert!(x.abs() < 0.2 && (y - 2.465).abs() < 0.36);
         }
-        // 등을 끄면 창도 꺼진다.
-        let dark = end_wall(false, true, Lights { saloon: false, ..RUNNING }).body;
-        assert!(dark.vertices.iter().all(|v| v.finish[3] != 1));
     }
 
     /// 우리 전조등(높이 2.6 m, 눈은 2.5 m)이 맨 뒤 문의 유리에 비치지 않는다. 곧은 유리에서는 창이 통째로 희게 탔다.

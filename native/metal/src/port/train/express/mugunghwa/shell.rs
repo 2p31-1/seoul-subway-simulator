@@ -254,8 +254,7 @@ pub(super) fn tail(shell: &Shell, d: f64, end: f64) {
     } else {
         m.round(STEEL, rgb(0xbebebb), &flat_at(d * (end - 0.055)), 0., 2.134, 0.865, 1.823, 0.102, 4.);
         m.round(RUBBERY, DARK, &flat_at(d * (end - 0.05)), 0., 2.465, 0.452, 0.769, 0.094, 4.);
-        let (glass, color) = if shell.lights.saloon { (TAIL_PANE, AISLE) } else { (COATED, PANE) };
-        m.round(glass, color, &flat_at(d * (end - 0.045)), 0., 2.465, 0.398, 0.718, 0.085, 4.);
+        m.round(TAIL_PANE, AISLE, &flat_at(d * (end - 0.045)), 0., 2.465, 0.398, 0.718, 0.085, 4.);
     }
 }
 
