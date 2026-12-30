@@ -438,6 +438,33 @@ mod tests {
         }
         assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
     }
+    /// 남영의 승강장 옆과 그 북쪽에서도 완행 상행과 두 본선이 제 중심선에 있다. 배치의 간격을 그대로 땅에 놓으면 승강장 북쪽 끝에서
+    /// 완행 상행이 본선 하행에 3.5 m까지 붙는다. 지도에서는 4 m가 넘는다.
+    #[test]
+    fn the_roads_beside_namyeong_keep_to_their_own_lines() {
+        use super::super::l1::{main_line, south};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [c, _] = db.trunk("K1");
+        let namyeong = c.stations.iter().find(|s| s.stop.code == "134").unwrap().d;
+        let mut bad = vec![];
+        for t in js::through(-230., 100., 5.) {
+            let d = namyeong + t;
+            let ([_, up], [down, far]) = (south(&c, d), main_line(&c, d));
+            let [up, down, far] = [up, down, far].map(|x| c.place(d, x * c.layout_sign(d), 0.));
+            for (name, p) in [("main2-up", &up), ("main1-down", &down), ("main1-up", &far)] {
+                let road = centre("gyeongbu", name);
+                let (_, off) = across(road, road.nearest([p.x, p.z]), [p.x, p.z], [p.dx, p.dz]).expect("the line runs past Namyeong");
+                if js::abs(off) > 0.1 {
+                    bad.push(format!("{name} {t:+} m: {off:+.2} m"));
+                }
+            }
+            let apart = js::hypot(&[up.x - down.x, up.z - down.z]);
+            if apart < 3.9 {
+                bad.push(format!("{t:+} m: 완행 상행과 본선 하행의 사이 {apart:.2} m"));
+            }
+        }
+        assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
+    }
     /// 상행 열차가 달리는 자리도 같은 중심선이고, 거기서 본 이웃 선로도 같은 자리다.
     #[test]
     fn both_ways_see_the_same_lines() {
