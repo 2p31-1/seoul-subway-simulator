@@ -571,6 +571,21 @@ fn lever(f: &TrainSpec, layout: HandleLayout, notch: f64, brake: bool) -> Matrix
 }
 
 impl Train {
+    /// Identity of each opposing car's opaque parts before the stage takes them.
+    /// Middle coaches share shapes, so the caller must also check the car root.
+    #[cfg(test)]
+    pub(crate) fn other_opaque_parts(&self) -> Vec<[Arc<CoachGeometry>; 3]> {
+        let Stage::Ready(model) = &self.shells else { panic!("capture parts before show") };
+        assert!(self.distant && self.bodies.len() == self.other_gear.len());
+        let opaque = |range: &Range<usize>| {
+            let mut parts = model.draws[range.clone()].iter().filter(|d| d.material == self.coatings.keys[0]);
+            let Shape::Coach(g) = &parts.next().expect("missing opaque part").shape else { panic!("unexpected shell") };
+            assert!(parts.next().is_none() && !g.indices.is_empty());
+            g.clone()
+        };
+        self.bodies.iter().zip(&self.other_gear).map(|(body, gear)| [body, &gear.simple, &gear.detailed].map(opaque)).collect()
+    }
+
     /// The corners of the opaque body of each car as a whole, with its place
     /// in the car. Call it before `show`.
     pub fn bodies(&self) -> Vec<(Matrix4, Box3)> {

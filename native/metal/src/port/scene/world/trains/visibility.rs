@@ -180,16 +180,60 @@ fn seoul_shells(
     length: f64,
     cars: &[crate::scene::train_contact::Coach],
     positions: &[Vector3],
+    parts: Option<&[[std::sync::Arc<crate::model::CoachGeometry>; 3]]>,
 ) -> [f64; 2] {
     let model = stage.whole();
-    let bodies: Vec<_> = model.draws.iter().filter(|d| {
+    let mut bodies = vec![];
+    let mut counts = vec![[0usize; 3]; cars.len()];
+    let mut large = 0;
+    if let Some(parts) = parts {
+        assert_eq!(parts.len(), cars.len());
+    }
+    for d in &model.draws {
         if d.material != key {
-            return false;
+            continue;
         }
         let b = d.shape.bounding_box();
-        Bounds { min: b.min, max: b.max }.is_shell(length)
-    }).collect();
-    eprintln!("V55_SEOUL run={run} t={now:.1} poses={} cars={} opaque_shells={} gpu=na", positions.len(), cars.len(), bodies.len());
+        let shell_size = Bounds { min: b.min, max: b.max }.is_shell(length);
+        large += usize::from(shell_size);
+        if let Some(parts) = parts {
+            // Stage::whole filters hidden nodes and draws. Gear is a separate
+            // active draw spanning both the bogies and the roof. It can pass
+            // the same size test with exactly the same coating and transform.
+            let car = owner(&model, d.node).expect("no opposing car root");
+            let kind = match &d.shape {
+                Shape::Coach(g) => parts[car].iter().position(|p| std::sync::Arc::ptr_eq(g, p)),
+                Shape::Standard(_) => None,
+            };
+            let Some(kind) = kind else {
+                assert!(!shell_size, "{run} t={now} car={car} unaccounted large opaque draw");
+                continue;
+            };
+            counts[car][kind] += 1;
+            assert!(d.visible && d.layers & 1 != 0 && d.range.is_none() && d.instances.is_empty());
+            assert_eq!(d.topology, crate::model::Topology::Triangles);
+            let aligned = model.world(d.node).elements.iter().zip(cars[car].body.elements).all(|(a, b)| (a - b).abs() < 1e-5);
+            eprintln!(
+                "V55_PART run={run} t={now:.1} car={car} node={} part={} min={:.3?} max={:.3?} large={shell_size} aligned={aligned}",
+                d.node, ["body", "simple", "detailed"][kind], b.min, b.max
+            );
+            assert!(aligned, "{run} t={now} car={car} displaced component");
+            if kind != 0 {
+                continue;
+            }
+            assert!(shell_size, "{run} t={now} car={car} undersized shell");
+        }
+        if shell_size {
+            bodies.push(d);
+        }
+    }
+    if parts.is_some() {
+        for (car, active) in counts.iter().enumerate() {
+            // TrainView::detailed=false requires one middle equipment draw.
+            assert_eq!(*active, [1, 1, 0], "{run} t={now} car={car} body/simple/detailed");
+        }
+    }
+    eprintln!("V55_SEOUL run={run} t={now:.1} poses={} cars={} opaque_shells={} large={large} gpu=na", positions.len(), cars.len(), bodies.len());
     assert_eq!((positions.len(), cars.len(), bodies.len()), (10, 10, 10), "{run} t={now} missing or duplicate body");
     let mut used = std::collections::BTreeSet::new();
     let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
@@ -208,7 +252,12 @@ fn seoul_shells(
         assert!(delta < 1e-5 && positions[..car].iter().all(|p| p.distance_to(*pose) > 0.1));
         let world = model.world(draw.node);
         let xyz = [12, 13, 14].map(|i| world.elements[i]);
-        let b = draw.shape.bounding_box();
+        let mut b = draw.shape.bounding_box();
+        if let Some(parts) = parts {
+            // Count equipment in the occupied height, never as a second car.
+            b.union(Shape::Coach(parts[car][1].clone()).bounding_box());
+            assert_eq!(slot.shell, Some(Bounds { min: b.min, max: b.max }));
+        }
         let (mut bottom, mut top) = (f64::INFINITY, f64::NEG_INFINITY);
         for u in [b.min.x, b.max.x] {
             for v in [b.min.y, b.max.y] {
@@ -288,7 +337,7 @@ fn seoul_two_levels_reach_stage() {
                 v3(p.x, p.y, p.z)
             }).collect();
             eprintln!("V55_SURFACE run=K1904 t={now:.1} d={:.4} elapsed={:.3} speed={:.3}", sim.position, sim.elapsed, sim.speed);
-            surface[(tick + 2) as usize] = seoul_shells("K1904", now, &stage, own.coatings().keys[0], moving.length, moving.cars, &positions);
+            surface[(tick + 2) as usize] = seoul_shells("K1904", now, &stage, own.coatings().keys[0], moving.length, moving.cars, &positions, None);
         }
         own.dispose(&kit, &mut stage);
     }
@@ -307,7 +356,9 @@ fn seoul_two_levels_reach_stage() {
         let mut traffic = Traffic::new(&c, d, 0., Some(table));
         let kit = Surfaces::open();
         let mut stage = Stage::default();
-        let mut other = Consist::new(OtherTrains::assemble(&c, &kit), &mut stage);
+        let train = OtherTrains::assemble(&c, &kit);
+        let parts = train.other_opaque_parts();
+        let mut other = Consist::new(train, &mut stage);
         for tick in -2..=2 {
             let elapsed = f64::from(tick + 2) * 0.1;
             let now = arrival + f64::from(tick) * 0.1;
@@ -336,7 +387,7 @@ fn seoul_two_levels_reach_stage() {
                 }
                 v3(x, y, z)
             }).collect();
-            let below = seoul_shells("S28", now, &stage, other.train.coatings.keys[0], length, &other.cars, &positions);
+            let below = seoul_shells("S28", now, &stage, other.train.coatings.keys[0], length, &other.cars, &positions, Some(&parts));
             let above = surface[(tick + 2) as usize];
             let gap = above[0] - below[1];
             eprintln!("V55_LEVELS side={side} t={now:.1} surface_y={above:.3?} subway_y={below:.3?} clear_y={gap:.3} K1904=0 S28=1 gpu=na");
