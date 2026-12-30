@@ -387,6 +387,7 @@ const SEOUL_UP: [[f64; 2]; 52] = [
 struct SeoulSix {
     rail: Main,
     join: f64,
+    first_scale: f64,
     bay: f64,
     distance: f64,
 }
@@ -438,11 +439,25 @@ impl SeoulSix {
         if js::abs(rows.last()?[1]) < distance + IntercityKind::Ktx.lengths().iter().sum::<f64>() / 2. {
             return None;
         }
+        let first_scale = js::abs(rows[1][1]) / Main::STEP;
         if c.dir > 0. {
             rows.reverse();
         }
         let ends = [join.min(far), join.max(far)];
-        Some(Self { rail: Main::new(ends[0], ends, rows), join, bay, distance })
+        Some(Self { rail: Main::new(ends[0], ends, rows), join, first_scale, bay, distance })
+    }
+    /// 편성 중심과 대차가 경계의 양쪽에 있을 때는 경부 본선에서 달리는 몫만
+    /// 원래 줄기의 길이로 잰다. Main::along의 첫 토막 비율을 줄기 끝까지 늘이지 않는다.
+    fn along(&self, c: &Course, d: f64, run: f64) -> Option<f64> {
+        if (d - self.join) * c.dir >= 0. {
+            let remaining = d + run - self.join;
+            if remaining * c.dir >= 0. {
+                return None;
+            }
+            return self.rail.along(self.join, remaining);
+        }
+        let q = self.rail.along(d, run)?;
+        Some(if (q - self.join) * c.dir > 0. { self.join + (q - self.join) * self.first_scale } else { q })
     }
     fn centre(&self, c: &Course, at: f64) -> Option<f64> {
         let progress = (at - self.join) / (self.bay - self.join);
@@ -1379,9 +1394,7 @@ impl IntercityTraffic {
                 // 이 열차에서 비껴가는 본선: 두정 남쪽, 구로 남쪽, 서동탄 가지의 옆.
                 let mains = [gyeongbu_main(c, path), guro_mains(c).map(|mains| &mains[usize::from(forward * c.dir < 0.)]), past_byeongjeom(c, path)];
                 let along = |d: f64, run: f64| {
-                    if let Some(six) = six && ((d + run - six.join) * c.dir <= 0. || (d - six.join) * c.dir <= 0.)
-                        && let Some(q) = six.rail.along(d, run)
-                    {
+                    if let Some(q) = six.and_then(|six| six.along(c, d, run)) {
                         return q;
                     }
                     mains.into_iter().flatten().find_map(|main| main.along(d, run)).unwrap_or(d + run)
@@ -2149,6 +2162,13 @@ mod tests {
                 let lengths = path.kind.lengths();
                 let half = path.kind.formation_length() / 2.;
                 assert!(!roads.abreast(&c, (&path, bay, half), (&path, bay, half)));
+                // 경계를 사이에 두고 양쪽 끝을 바꿔 재도 정확히 제자리로 돌아온다.
+                for start in [1., half / 2., half - 1.] {
+                    let from = join + start * dir;
+                    let to = six.along(&c, from, -half * dir).unwrap();
+                    let back = six.along(&c, to, half * dir).unwrap();
+                    assert!((back - from).abs() < 1e-6);
+                }
                 // 2번으로 옮겨 가는 건넘선의 남쪽에서는 급행도 본선을 쓴다.
                 let shared = join + dir * 100.;
                 assert!(six.rail.axis(shared).is_none());
