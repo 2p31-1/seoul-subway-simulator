@@ -1379,8 +1379,12 @@ mod tests {
                 assert!(list.iter().all(|l| l.lift && l.width - 0.56 > 1.));
                 escalator_heads(&b, e, &site, &list, false);
                 let heads = parts.take();
-                assert_eq!(heads.iter().filter(|p| p.0 == Mat::RUBBER && p.2.abs() < 1e-6).count(), 4);
+                // The four sensor plinths stand on the floor. The black front covers start 20 cm above it.
+                let plinths: Vec<_> = heads.iter().filter(|q| q.0 == Mat::BASE && q.2.abs() < 1e-6).collect();
+                assert_eq!(plinths.len(), 4);
+                assert_eq!(heads.iter().filter(|q| q.0 == Mat::RUBBER && (q.2 - 0.20).abs() < 1e-6).count(), 4);
                 for p in feet {
+                    assert!(plinths.iter().all(|q| (q.3 - p.4 - 0.035).abs() < 1e-6));
                     assert!(heads.iter().all(|q| q.3 >= p.4 + 0.034));
                 }
             }
