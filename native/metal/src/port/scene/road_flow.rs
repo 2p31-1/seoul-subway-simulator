@@ -188,10 +188,16 @@ struct Path {
     on_track: bool,
     /// 합칠 차가 옆 차로에 틈이 없어 선 시간. 교차로 안에서 자리를 기다린 시간도 여기에 센다.
     asks: f64,
-    /// 그런 차를 들이려고 이 길의 차가 앞을 비우고 기다릴 자리.
-    hold: f64,
+    /// 그런 차를 들이려고 이 길의 차가 앞을 비우고 기다릴 자리들. 두 차가 떨어진 두 자리에서 청하면 둘이다.
+    holds: Vec<f64>,
 }
 impl Path {
+    /// 앞 범퍼가 `front`에 있는 차가 처음 만날, 비울 자리. 없으면 무한대다. 길마다 맨 뒤의 자리 하나만 적던 때에는, 뒤에서
+    /// 다른 차가 청하는 동안 앞자리가 지워졌다. 그사이 줄이 그 자리를 채워 앞의 차가 200초 넘게 서 있었다
+    /// (경원선 옆 서빙고로 x 1067, z 5082).
+    fn hold(&self, front: f64) -> f64 {
+        self.holds.iter().copied().filter(|hold| hold - front > -0.05).fold(f64::INFINITY, js::min)
+    }
     /// 이은 자리에서 앞 토막의 끝에 있던 만큼 벗어났다가 새 토막의 차로로 옮겨 간다. 지도의 X와 Z다.
     fn aside(&self, s: f64) -> [f64; 2] {
         let past = self.shifts.partition_point(|shift| shift.0 <= s);
@@ -400,7 +406,7 @@ fn routes(lanes: &[Lane]) -> Vec<Path> {
                     seen: [false; 2],
                     on_track: false,
                     asks: 0.,
-                    hold: f64::INFINITY,
+                    holds: vec![],
                 });
             }
             let path = paths.last_mut().unwrap();
@@ -609,6 +615,7 @@ fn advance(path: &mut Path, time: f64, dt: f64, shut: &[bool], now: &[Busy], the
     let mut rest = f64::INFINITY;
     for (k, driver) in drivers.iter_mut().enumerate() {
         let front = driver.s + driver.half;
+        let hold = path.hold(front);
         // The gates from here on are in front of the driver. A bend ends beyond the stop lines beside it.
         let past = driver.bend.filter(|b| !b.along).map_or(front, |b| js::max(front, b.to));
         let mut gate = gates.partition_point(|g| g.stop < past - 0.01);
@@ -643,7 +650,7 @@ fn advance(path: &mut Path, time: f64, dt: f64, shut: &[bool], now: &[Busy], the
             let halt = d + driver.v * 0.12 + 0.05 >= driver.v * driver.v / 7.6;
             let car = Nose { front, v: driver.v, half: driver.half, stuck: driver.stuck, held: held || on_rails, nested, halt, leave };
             // 합칠 차에게 비울 자리나 구급차 때문에 교차로나 건널목 바로 뒤에서 서야 하면, 그 앞에서 기다린다.
-            let mut rest = if path.hold - front > -0.05 { js::min(rest, path.hold + 2.) } else { rest };
+            let mut rest = js::min(rest, hold + 2.);
             let rail = matches!(next.watch, Watch::Rail(_));
             if let Some((field, i)) = &field
                 && k < known
@@ -669,8 +676,8 @@ fn advance(path: &mut Path, time: f64, dt: f64, shut: &[bool], now: &[Busy], the
             }
         }
         // 합치려고 오래 기다린 차에게 자리를 낸다. 이미 지났거나, 멈출 수 없거나, 교차로와 건널목을 비우는 차는 그대로 간다.
-        let spare = path.hold - front;
-        if !held && !on_rails && spare > -0.05 && spare + driver.v * 0.12 + 0.05 >= driver.v * driver.v / 7.6 {
+        let spare = hold - front;
+        if !held && !on_rails && spare + driver.v * 0.12 + 0.05 >= driver.v * driver.v / 7.6 {
             limit = js::min(limit, js::max(0., spare));
         }
         let follow =
@@ -896,7 +903,7 @@ impl RoadFlow {
         }).collect();
         // 붐비면 옆 차로의 줄에 틈이 나지 않는다. 합칠 차, 되돌아 들 차, 교차로 안에서 자리를 기다리는 차에게는 곧 한 대
         // 앞을 비운다.
-        self.paths.iter_mut().for_each(|p| p.hold = f64::INFINITY);
+        self.paths.iter_mut().for_each(|p| p.holds.clear());
         for i in 0..self.paths.len() {
             let path = &self.paths[i];
             let front = path.drivers.front().copied();
@@ -906,9 +913,8 @@ impl RoadFlow {
             // 더 오래 기다린 차에게 양보하는 동안에는 틈을 청하지 않는다. 그 차가 이 차의 청에 막혀 둘 다 영영 서 있었다.
             let ask = ask.filter(|(t, d)| asks > SOON && (self.paths[i].boxed(d) || self.paths[t.path].yields(&t.shifted(d), d)));
             if let Some((t, d)) = ask {
-                let other = &mut self.paths[t.path];
                 let hold = t.radius.map_or(t.to + js::max(0., d.s - t.at) - t.arc - d.half - 1., |r| t.to - r - 1.75);
-                other.hold = js::min(other.hold, hold);
+                self.paths[t.path].holds.push(hold);
             }
         }
         let mut next = vec![Busy::default(); self.boxes.len()];
@@ -1541,6 +1547,51 @@ mod tests {
             assert!(step > 190 || waits(&flow), "{step}");
         }
         assert!(!waits(&flow));
+    }
+    /// 한 길의 떨어진 두 자리에 두 차가 합치려고 하면, 줄은 두 자리를 모두 비운다.
+    #[test]
+    fn a_queue_leaves_room_at_both_merges() {
+        let signals = vec![gate(139., 145., Rule::Signal, 0, None), gate(339., 345., Rule::Signal, 0, None)];
+        let road = [Arc::new(narrow(0., 0., 1., 0., 600., 5., signals)), Arc::new(narrow(0., 3.5, 1., 0., 131., 6., vec![])), Arc::new(narrow(200., 3.5, 1., 0., 131., 7., vec![]))];
+        let mut flow = RoadFlow::default();
+        flow.look([231., 0.], &[]);
+        flow.update(&road, 40., true, &[]);
+        assert!(flow.paths[1..].iter().all(|p| p.merge().is_some_and(|t| t.path == 0)));
+        let sedan = |path: &Path, name: u64, s: f64, v: f64| Driver { name, s, v, kind: RoadVehicle::Sedan, half: 2.46, bike: false, ..car(path, 0., 0., &mut 0) };
+        // 두 빨간불에 선 차가 두 자리를 막고, 앞자리로 한 대가 달려온다.
+        let line = [(1003, 336.4, 0.), (1004, 300., 8.), (1005, 136.4, 0.)].map(|(name, s, v)| sedan(&flow.paths[0], name, s, v));
+        let (near, far) = (sedan(&flow.paths[1], 1001, 131., 0.), sedan(&flow.paths[2], 1002, 131., 0.));
+        flow.paths[0].drivers = line.into();
+        flow.paths[1].drivers = [near].into();
+        flow.paths[2].drivers = [far].into();
+        for step in 1..=200 {
+            flow.update(&road, 40. + f64::from(step) * 0.1, false, &[]);
+        }
+        let find = |name: u64| flow.paths[0].drivers.iter().find(|d| d.name == name).map(|d| d.s);
+        // 달려온 차는 앞차 바로 뒤(329.8 m)까지 가지 않고 합칠 차의 뒤가 될 자리에 선다.
+        assert!(find(1004).is_some_and(|s| (320. ..326.).contains(&s)), "{:?}", find(1004));
+        assert!(find(1002).is_none() && flow.paths[2].drivers.iter().any(|d| d.name == 1002));
+        // 초록불이 되면 그 앞으로 든다.
+        for step in 201..=560 {
+            flow.update(&road, 40. + f64::from(step) * 0.1, false, &[]);
+        }
+        let find = |name: u64| flow.paths[0].drivers.iter().find(|d| d.name == name).map(|d| d.s);
+        assert!(find(1002).zip(find(1004)).is_some_and(|(a, b)| a > b), "{:?} {:?}", find(1002), find(1004));
+    }
+    /// 옆 길의 이음이 꺾인 데서 끝나는 차로도, 두 토막 사이의 틈에 빠지지 않고 그 길에 합친다.
+    #[test]
+    fn a_lane_that_ends_beside_a_bent_joint_merges() {
+        let (dz, dx) = 0.13f64.sin_cos();
+        let next = TrafficLane { offset: 200., ..narrow(200., 0., dx, dz, 400., 5., vec![]) };
+        let road = [Arc::new(narrow(0., 0., 1., 0., 200., 5., vec![])), Arc::new(next), Arc::new(narrow(0., -3.5, 1., 0., 200.2, 6., vec![]))];
+        let paths = routes(&road);
+        assert_eq!(paths.iter().map(|p| p.links.len()).collect::<Vec<_>>(), [2, 1]);
+        // 끝점은 앞 토막의 끝을 지났고 다음 토막의 시작에는 못 미친다.
+        let (tail, joint) = (paths[1].spot(paths[1].end), paths[0].spot(200.));
+        let gap = [tail.at.x - joint.at.x, tail.at.z - joint.at.z];
+        assert!(gap[0] > 0. && gap[0] * dx + gap[1] * dz < 0., "{gap:?}");
+        let (list, dead) = &turns(&paths, &[])[1];
+        assert!(!dead && list.iter().any(|t| t.end && t.side && t.path == 0), "{list:?}");
     }
     /// 조각이 버려져도, 거기서 삐져나온 토막 위의 차와 거기로 돌던 차는 보이는 동안 없어지지 않는다. 조각이 다시 와도 같다.
     #[test]

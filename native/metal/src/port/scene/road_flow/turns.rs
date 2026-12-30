@@ -387,7 +387,10 @@ pub(super) fn turns(paths: &[Path], spare: &[super::Lane]) -> Vec<(Vec<Turn>, bo
             let on = |u: f64| u >= -opening && u <= lane.length;
             let mut radius = None;
             let (at, to, speed, cost) = if cos > 0.8 {
-                if !on(foot) || aside > 8.5 {
+                // 이음이 꺾이면 바깥쪽 옆자리는 앞 토막의 끝을 지나고 이 토막의 시작에는 못 미친다. 거기서 끝나는 차로가 곧게 이어
+                // 갈 길을 두고 돌아 나가려고 줄을 섰다(경원선 옆 서빙고로 x 1089, z 5081).
+                let crack = if k == 0 { 0. } else { aside * 0.6 };
+                if !(on(foot) || foot < 0. && foot >= -crack) || aside > 8.5 {
                     continue;
                 }
                 (path.end, link.start + foot + js::max(14., aside * 5.), path.speed, aside)
