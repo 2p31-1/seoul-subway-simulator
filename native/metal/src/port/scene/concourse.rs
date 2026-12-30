@@ -125,6 +125,9 @@ pub struct Hall {
     /// the platform: these come up from its other half.
     pub rear: Option<[f64; 2]>,
     pub mouths: [f64; 2],
+    /// 반대쪽 끝에서도 계단이 올라오는 대합실에서 그 앞의 개찰구와 끝 벽의 자리. 나가는 어귀는 `z`에 그대로 있고,
+    /// 두 어귀 사이가 그 개찰구로 트여 있다.
+    pub back: Option<[f64; 2]>,
     pub open: Option<Open>,
     /// The stairs climb outside the hall and end at doors in its back wall.
     pub doors: bool,
@@ -219,7 +222,7 @@ impl Hall {
     }
     /// Where the flights that lead up into it start.
     pub fn feet(&self) -> impl Iterator<Item = f64> {
-        let back = self.rear.map(|rear| rear[0] + self.well[1]);
+        let back = self.rear.map(|rear| rear[0] + self.well[1]).or(self.back.map(|[_, end]| self.a + end));
         self.flights.iter().flat_map(move |f| [Some(f.d), back.map(|sum| sum - f.d)]).flatten()
     }
     /// The same flights lead up from the other half of the platform round
@@ -321,12 +324,22 @@ impl Hall {
     pub fn mouth_run(&self) -> f64 {
         0.6 + self.climb() * 0.3 + 1.1
     }
+    /// 바닥이 끝나는 자리. 반대쪽 개찰구 안까지 친다.
+    pub fn end(&self) -> f64 {
+        self.back.map_or(self.z, |[_, end]| end)
+    }
+    /// 어귀 뒤에서 반대쪽 개찰구 앞의 바닥이 양옆으로 넓어지는 자리.
+    pub fn behind(&self) -> f64 {
+        self.z + self.mouth_run() + BEHIND
+    }
 }
 /// Clear width and height of the doors at the top of outside stairs.
 pub fn door_span(f: &Flight) -> [f64; 2] {
     [f.x - f.width / 2., f.x + f.width / 2.]
 }
 pub const DOOR_HEAD: f64 = 2.46;
+/// 나가는 어귀의 벽과 그 뒤 바닥 쪽 벽 사이의 두께.
+pub const BEHIND: f64 = 0.06;
 
 /// By platform index: the web keys a `WeakMap` with the platform object.
 #[derive(Default)]
@@ -357,7 +370,7 @@ fn within_plan(c: &Course, st: &Platform, eye: Vector3, at: f64) -> f64 {
     if x < hall.left || x > hall.right || up > 6.4 {
         return 0.;
     }
-    smoothstep(0., 3., js::min(d - hall.a, hall.z - d)) * smoothstep(-0.6, 1., up)
+    smoothstep(0., 3., js::min(d - hall.a, hall.end() - d)) * smoothstep(-0.6, 1., up)
 }
 /// The track beside an eye inside the hall of a station, raised to the floor there.
 pub fn hall_level(c: &Course, st: &Platform, eye: Vector3, at: f64) -> Option<crate::course::Frame> {
@@ -374,7 +387,7 @@ pub fn hall_level(c: &Course, st: &Platform, eye: Vector3, at: f64) -> Option<cr
 pub fn along_hall(c: &Course, st: &Platform, at: f64) -> bool {
     station_hall(c, st).is_some_and(|hall| {
         let d = hall.hall_d(at);
-        d > hall.a && d < hall.z
+        d > hall.a && d < hall.end()
     })
 }
 
@@ -594,6 +607,8 @@ struct Paints {
     gallery: Option<Gallery>,
     /// Number of narrow fare gates at most.
     lanes: Option<f64>,
+    /// 개찰구가 가운데 기둥의 양쪽으로 갈리는 역.
+    split: Option<Split>,
     /// Heights of the coloured collar of the columns.
     reach: Option<[f64; 2]>,
     /// Rise of a vault over the paid side.
@@ -636,6 +651,15 @@ struct Paints {
     /// 개찰구 안쪽과 바로 바깥의 기둥은 가운데에 한 줄로 선다. 하남시청은 안쪽에만 있다(`columns`).
     #[serde(skip)]
     spine: bool,
+}
+/// 가운데 기둥의 양쪽으로 갈린 개찰구. 넓은 칸은 오른쪽 무리의 바깥 끝에 있다.
+#[derive(Clone, Copy, Debug, Deserialize)]
+struct Split {
+    /// 왼쪽과 오른쪽 무리의 좁은 칸.
+    left: f64,
+    right: f64,
+    /// 두 무리 사이의 틈.
+    gap: f64,
 }
 #[derive(Clone, Copy, Default)]
 struct Shades {
@@ -1450,6 +1474,14 @@ pub struct Ways {
     /// itself keep the arrow that points down.
     pub aim: [f64; 2],
 }
+impl Ways {
+    /// 반대쪽 끝의 개찰구 앞에서 본 것. 돌아서서 보니 좌우가 바뀐다.
+    fn behind(self) -> Ways {
+        let flip = |aim: f64| if aim == PI { PI } else { -aim };
+        let [l, r] = self.aim;
+        Ways { own_right: !self.own_right, aim: [flip(r), flip(l)] }
+    }
+}
 /// None where the same stairs serve both directions.
 pub fn hall_ways(c: &Course, st: &Platform, hall: &Hall) -> Option<Ways> {
     if WEB_LOOK || st.layout.as_deref() == Some("island") {
@@ -1495,8 +1527,9 @@ pub fn platform_pair(c: &Course, st: &Platform) -> [Option<u32>; 2] {
     });
     [other.filter(|n| Some(*n) != own), own]
 }
-/// `turn` is set in a hall that lies towards the start of the line.
-fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool, ways: Option<Ways>, facing: bool) -> Prints {
+/// `turn` is set in a hall that lies towards the start of the line. `back`는 반대쪽 끝의 개찰구에 거는 것으로,
+/// 같은 역의 앞쪽 표지와 이름이 겹치지 않게 한다.
+fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool, ways: Option<Ways>, facing: bool, back: bool) -> Prints {
     const INK: &str = "#1c2024";
     let c = &*b.course;
     let line = &c.line;
@@ -1504,7 +1537,7 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool, ways: Optio
     let ink_of = |color: u32| format!("#{color:06x}");
     let (board, over) = (shades.board.map(ink_of), shades.over.map(ink_of));
     let way = ink_of(shades.way.unwrap_or(0xf6c21c));
-    let id = format!("Hall {} {} {}", route, code, js::string(c.dir));
+    let id = format!("Hall {} {} {}{}", route, code, js::string(c.dir), if back { " back" } else { "" });
     let color = &*line.color;
     let number = route.strip_prefix('K').and_then(|n| n.get(..1)).filter(|n| matches!(n.as_bytes()[0], b'1'..=b'9'));
     let short: String = line.name.chars().take(2).collect();
@@ -2008,6 +2041,7 @@ struct Lane {
     turn: bool,
     /// Railings of upright bars and an emergency gate instead of panes.
     bars: bool,
+    split: Option<Split>,
 }
 const GATE_PITCH: f64 = 0.92;
 const GATE_WIDE: f64 = 1.36;
@@ -2021,20 +2055,70 @@ fn gate_row(left: f64, right: f64, most: f64) -> (f64, [f64; 2]) {
     let start = (from + to) / 2. - total / 2.;
     (lanes, [start, start + total])
 }
+/// 개찰구 몸통의 가운데들. 갈린 줄이면 왼쪽 무리의 마지막 몸통이 몇째인지도 준다. 그 다음 몸통까지는 칸이 아니라 틈이다.
+fn gate_posts(left: f64, right: f64, most: f64, split: Option<Split>) -> (Vec<f64>, Option<usize>) {
+    let Some(split) = split else {
+        let (lanes, [x0, end]) = gate_row(left, right, most);
+        let mut posts: Vec<f64> = js::range(0., lanes + 1.).map(|i| x0 + i * GATE_PITCH).collect();
+        posts.push(x0 + (end - x0));
+        return (posts, None);
+    };
+    let middle = (left + right) / 2.;
+    // 벽 쪽에 난간이 설 자리를 남긴다.
+    let half = js::min(split.gap / 2., (right - left) / 2. - split.right * GATE_PITCH - GATE_WIDE - 0.6);
+    let mut posts: Vec<f64> = js::range(0., split.left + 1.).map(|i| middle - half - (split.left - i) * GATE_PITCH).collect();
+    let cut = posts.len() - 1;
+    posts.extend(js::range(0., split.right + 1.).map(|i| middle + half + i * GATE_PITCH));
+    posts.push(middle + half + split.right * GATE_PITCH + GATE_WIDE);
+    (posts, Some(cut))
+}
+/// 웹의 모습에는 갈린 개찰구가 없다.
+fn gate_split(code: &str, id: &str) -> Option<Split> {
+    paint(code, id).and_then(|p| p.split).filter(|_| !WEB_LOOK)
+}
+/// 칸마다 그 가운데. 넓은 칸이 마지막이다.
+pub fn gate_lanes(c: &Course, st: &Platform, hall: &Hall) -> Vec<f64> {
+    let (posts, cut) = gate_posts(hall.left, hall.right, gate_most(c, st), gate_split(&c.line.code, &st.stop.code));
+    posts.windows(2).enumerate().filter(|(i, _)| cut != Some(*i)).map(|(_, p)| (p[0] + p[1]) / 2.).collect()
+}
+/// 갈린 개찰구의 넓은 칸은 계단 구멍의 바로 바깥에 선다. 안쪽에서는 구멍 옆을 `x`로 지나고, 개찰구 앞 `BEND`에서 옆으로 꺾는다.
+const BEND: f64 = 2.;
+fn beside_holes(hall: &Hall, lane: f64) -> f64 {
+    let middle = (hall.left + hall.right) / 2.;
+    let edge = hall.holes().iter().map(|hole| hole[0]).filter(|&l| l > middle).fold(f64::INFINITY, js::min);
+    js::min(lane, edge - 1.)
+}
+/// 안쪽의 `from`에서 넓은 개찰구를 지나 밖까지 걷는 줄. 점자블록과 같은 길이다.
+pub fn way_through_gates(c: &Course, st: &Platform, hall: &Hall, from: f64) -> Vec<[f64; 2]> {
+    let lane = wide_gate(c, st, hall);
+    let out = [hall.gate + 2.5, lane];
+    if gate_split(&c.line.code, &st.stop.code).is_none() {
+        return vec![[from, lane], out];
+    }
+    let (x, turn) = (beside_holes(hall, lane), hall.gate - BEND);
+    vec![[from, x], [turn, x], [turn, lane], out]
+}
 /// 넓은 개찰구의 가운데.
 pub fn wide_gate(c: &Course, st: &Platform, hall: &Hall) -> f64 {
     gate_span(c, st, hall)[1] - GATE_WIDE / 2.
 }
+fn gate_most(c: &Course, st: &Platform) -> f64 {
+    let (code, id) = (&*c.line.code, &*st.stop.code);
+    paint(code, id).and_then(|p| p.lanes).unwrap_or_else(|| hall_lanes(code, id, exit_count(c, st, &exit_numbers(c, st))))
+}
 /// Both ends of the fare gates of a hall of Line 9.
 pub(super) fn gate_span(c: &Course, st: &Platform, hall: &Hall) -> [f64; 2] {
-    let (code, id) = (&*c.line.code, &*st.stop.code);
-    let most = paint(code, id).and_then(|p| p.lanes).unwrap_or_else(|| hall_lanes(code, id, exit_count(c, st, &exit_numbers(c, st))));
-    gate_row(hall.left, hall.right, most).1
+    let split = gate_split(&c.line.code, &st.stop.code);
+    if split.is_some() {
+        let (posts, _) = gate_posts(hall.left, hall.right, 0., split);
+        return [posts[0], posts[posts.len() - 1]];
+    }
+    gate_row(hall.left, hall.right, gate_most(c, st)).1
 }
 /// Fare gates, 1.25 m long. Old lines turn three arms, newer ones have
 /// flaps that stand open. Nobody has to pay, so arms do not block the way.
 /// Returns the ends of the row across the hall.
-fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, kind, rail, ends, most, lid, pane, turn, bars }: Lane) -> [f64; 2] {
+fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, kind, rail, ends, most, lid, pane, turn, bars, split }: Lane) -> [f64; 2] {
     const STEEL: u32 = 0xb4b9ba;
     let c = &*b.course;
     let code = c.line.code.get(..2).unwrap_or(&c.line.code);
@@ -2044,10 +2128,8 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
     let arex = if code == "Ke" { bowed_gate::notes(id) } else { None };
     let &Hall { y, gate: g, left, right, .. } = hall;
     let pitch = GATE_PITCH;
-    let (lanes, [x0, end]) = gate_row(left, right, if code == "Kj" { 4. } else { most });
-    let total = end - x0;
-    let mut posts: Vec<f64> = js::range(0., lanes + 1.).map(|i| x0 + i * pitch).collect();
-    posts.push(x0 + total);
+    let (posts, cut) = gate_posts(left, right, if code == "Kj" { 4. } else { most }, split);
+    let ends_at = [posts[0], posts[posts.len() - 1]];
     for (i, &x) in posts.iter().enumerate() {
         let end = i == posts.len() - 1;
         // Green arrow for the way through, red for the other.
@@ -2104,10 +2186,10 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
             }
             b.box_(Mat::RUBBER, g + 0.3, x, y + 1.031, 0.2, 0.012, 0.3, 0x20262a);
         }
-        if end {
+        if end || cut == Some(i) {
             continue;
         }
-        let last = i as f64 == lanes;
+        let last = i + 2 == posts.len();
         let gap = if last { GATE_WIDE } else { pitch };
         if last || !arms {
             // Low flaps folded back against the housings.
@@ -2123,6 +2205,10 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
         for (dx, dy, dz) in [(0.52, 0.02, 0.), (0.2, -0.36, -0.26), (0.16, -0.3, 0.3)] {
             b.rod(GATE_ARM, hub, b.coord(g + 0.05 + dz, x + 0.15 + dx, y + 0.78 + dy), 0.02, line, 0.);
         }
+    }
+    // 두 무리 사이는 기둥 옆까지 세로살 난간으로 막힌다(42813, 42946, 42038, 36381).
+    if let Some(i) = cut {
+        gate_fence::railing(b, g, [posts[i] + 0.17, posts[i + 1] - 0.17], y);
     }
     if bars {
         let near = [posts[0] - 0.17, posts[posts.len() - 1] + 0.17];
@@ -2140,7 +2226,7 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
         if !closed {
             gate_fence::railing(b, g, [right - 0.72, right - 0.06], y);
         }
-        return [x0, x0 + total];
+        return ends_at;
     }
     // Bent tube barriers with glass close the rest of the line.
     let fence = |u: f64, v: f64| {
@@ -2165,7 +2251,7 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
     if !closed {
         fence(right - 0.72, right - 0.06);
     }
-    [x0, x0 + total]
+    ends_at
 }
 /// New gates of Seoul Metro: slim steel housings with black tops that slope to
 /// both ends, a blue lamp and an arrow on the ends, a dark plate for the cards,
@@ -2226,8 +2312,9 @@ pub fn gate_line(b: &Batch, st: &Platform, labels: &Signs, [gate, out]: [f64; 2]
         pane: 0xa9d3cd,
         turn: false,
         bars: false,
+        split: None,
     });
-    let print = hall_signs(b, st, &Shades::default(), out < 0., None, false);
+    let print = hall_signs(b, st, &Shades::default(), out < 0., None, false, false);
     let middle = (x0 + x1) / 2.;
     // Each side reads its own board: blue to the trains, yellow to the way out.
     for (side, key, w, h) in [(out, print.gates, 6.4, 0.4), (-out, print.out, 4.6, 0.43)] {
@@ -2588,7 +2675,7 @@ impl Upstairs {
         let wells = hall.wells().filter(|_| !hall.doors);
         let sides = hall.holes();
         let holes: Vec<_> = wells.flat_map(|[from, to]| sides.iter().map(move |&[left, right]| Hole { from, to, left, right })).collect();
-        mirror_lamps(&b, &lamps, &[Floor { left: hall.left, right: hall.right, a: hall.a, z: hall.z }], hall.y, hall_shine(&c.line.code, &self.st.stop.code), &holes);
+        mirror_lamps(&b, &lamps, &[Floor { left: hall.left, right: hall.right, a: hall.a, z: hall.end() }], hall.y, hall_shine(&c.line.code, &self.st.stop.code), &holes);
         hall_footing(&b, &self.st, hall, ground);
         for sheet in self.sheets.iter().filter(|s| b.uses(s.key) && !kit.has(s.key)) {
             sheet.paint(kit);
@@ -2679,7 +2766,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let top = y + hall.high.unwrap_or(ROOM);
     let facing = rail.and_then(|r| r.cladding).or(paint.cladding).unwrap_or(finish.wall);
     let (key, pitch) = (facing.material(), facing.pitch());
-    let mut print = hall_signs(b, st, shades, hall.turn.is_some(), hall_ways(&b.course, st, hall), hall.opposite().is_some());
+    let mut print = hall_signs(b, st, shades, hall.turn.is_some(), hall_ways(&b.course, st, hall), hall.opposite().is_some(), false);
     // Whether the stairs of the train's own platform, those nearest its track,
     // lie to the right of the others as seen from outside the gates.
     let track = if hall.turn.is_some() { left + right } else { 0. };
@@ -2784,7 +2871,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let nine = digit == b'9';
     let exits_here = exit_numbers(&b.course, st);
     let exits_known = exit_count(&b.course, st, &exits_here);
-    let [x0, x1] = gates(b, hall, Lane {
+    let split = paint.split.filter(|_| !WEB_LOOK);
+    let row = |at: &Hall| gates(b, at, Lane {
         arms: paint.gates.map_or(!korail && (paint.turn || matches!(digit, b'1'..=b'4')), |g| matches!(g, Gates::Arms | Gates::Bars)),
         line: match paint.gates {
             _ if paint.turn => 0xa8322c,
@@ -2796,7 +2884,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         flap: paint.gates == Some(Gates::Flap),
         // Ganseok has steel ones only (30864).
         wide: korail && matches!(paint.gates, Some(Gates::Bars | Gates::Arms)) && (WEB_LOOK || !code.starts_with("K1") || id != "155"),
-        closed: paint.open && shades.counter.is_none(),
+        // 갈린 개찰구는 안내소의 자리까지 뻗는다. 하남시청의 개찰구 곁에는 안내소가 없다(42813, 44438).
+        closed: split.is_some() || paint.open && shades.counter.is_none(),
         kind: NineGate::of(id),
         rail: paint.gates.map_or(korail, |g| g == Gates::Blue),
         ends: rail.map_or_else(|| line1_halls::gate_ends(code, id), |r| r.ends),
@@ -2806,8 +2895,12 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         turn: paint.turn,
         // Guri has panes of glass (31051).
         bars: korail && matches!(code.get(..2), Some("K1" | "Kc" | "Kf")) && id != "K123",
+        split,
     });
+    let [x0, x1] = row(hall);
     let lane = x1 - 0.68;
+    // 계단에서 개찰구 앞까지 가는 줄. 갈린 개찰구에서만 넓은 칸의 줄과 다르다.
+    let approach = if split.is_some() { beside_holes(hall, lane) } else { lane };
     // 계단 앞에서 옆으로 꺾는 줄의 두 가장자리.
     let [out, past] = opposite.map_or([2.4, 2.7], |[r0, _]| {
         let out = js::min(2.4, (r0 - w1) / 2. - 0.15);
@@ -2844,8 +2937,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
                 continue;
             }
             guide(Mat::RIBS, w1 + 0.6, w1 + out, x - 0.15, x + 0.15);
-            if js::abs(x - lane) > 0.3 {
-                across(w1 + out, w1 + past, x, lane);
+            if js::abs(x - approach) > 0.3 {
+                across(w1 + out, w1 + past, x, approach);
             }
         }
     }
@@ -2878,7 +2971,15 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         guide(Mat::RIBS, r0 - 2.4, w1 + 2.4, aside - 0.15, aside + 0.15);
         across(w1 + 2.4, w1 + 2.7, aside, lane);
     }
-    guide(Mat::RIBS, if moving.is_some() { w1 + 1.1 } else { w1 + past }, gate - 0.9, lane - 0.15, lane + 0.15);
+    let start = if moving.is_some() { w1 + 1.1 } else { w1 + past };
+    if split.is_some() {
+        let turn = gate - BEND;
+        guide(Mat::RIBS, start, turn - 0.15, approach - 0.15, approach + 0.15);
+        across(turn - 0.15, turn + 0.15, approach, lane);
+        guide(Mat::RIBS, turn + 0.15, gate - 0.9, lane - 0.15, lane + 0.15);
+    } else {
+        guide(Mat::RIBS, start, gate - 0.9, lane - 0.15, lane + 0.15);
+    }
     guide(Mat::RIBS, gate + 0.9, z - 3.3, lane - 0.15, lane + 0.15);
     guide(Mat::RIBS, z - 3.3, z - 3., js::min(lane, mouths[0]) - 0.15, js::max(lane, mouths[1]) + 0.15);
     for x in mouths {
@@ -2891,8 +2992,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     // Whether `half` on both sides of `d` is free on the left or right wall.
     // 마주 보는 계단이 있으면 두 구멍과 그 사이의 벽도 비워 둔다.
     let shut = opposite.map(|[_, r1]| [w0 - 0.2, r1 + 0.2]);
+    // 사진대로 세우는 안쪽 승강기의 자리에는 광고와 노선도를 걸지 않는다.
+    let shaft = super::stations::k4_gwacheon::inner_lift(code, id).map(|at| [gate + at - 1.3, gate + at + 1.3]);
     let bare = |d: f64, half: f64, side: usize| {
-        bays[side].iter().all(|bay| d + half < bay.u || d - half > bay.v) && shut.iter().all(|&[u, v]| d + half < u || d - half > v)
+        bays[side].iter().all(|bay| d + half < bay.u || d - half > bay.v) && shut.iter().chain(&shaft).all(|&[u, v]| d + half < u || d - half > v)
     };
     // Walls with a black skirting and a stripe of the line colour.
     for (i, (x, s)) in [(left, 1.), (right, -1.)].into_iter().enumerate() {
@@ -3022,8 +3125,14 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     }
     let mut from = left;
     let head = y + 2.48;
-    for x in mouths.into_iter().chain([right + MOUTH_WIDTH / 2.]) {
+    for (k, x) in mouths.into_iter().chain([right + MOUTH_WIDTH / 2.]).enumerate() {
         let l = x - MOUTH_WIDTH / 2.;
+        // 반대쪽 개찰구로 트인 자리.
+        if k == 1 && hall.back.is_some() {
+            sheets.draw(key, z, l, l + MOUTH_WIDTH, head, top, wall, pitch);
+            from = l + MOUTH_WIDTH;
+            continue;
+        }
         sheets.draw(key, z, from, l, y, top, wall, pitch);
         sheets.draw(Mat::BASE, z - 0.012, from, l, y, y + 0.13, foot_color(b), 1.);
         if let Some(dado) = shades.dado.filter(|_| l - from > 0.01) {
@@ -3057,6 +3166,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let ribbed = line1_roofs::vault_of(over, &room, aisle + paint.stout.unwrap_or(paint.girth.unwrap_or(finish.radius)));
     let roof = |d: f64, x: f64| match &arc {
         Some(arc) if d < edge => arc(x),
+        _ if hall.back.is_some() && d > z => top,
         _ if d > sky => y + dome.unwrap_or(ROOM) - 0.4,
         _ => ribbed.and_then(|v| v.over(d, x)).unwrap_or_else(|| top_at(d)),
     };
@@ -3065,8 +3175,12 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let beam = paint.stout.unwrap_or(girth * 0.95);
     let off = if paint.stout.is_some() {
         js::min(aisle, right - lane - beam - 0.4)
-    } else if own && js::abs(right - aisle - lane) < girth + 0.7 {
+    } else if (own || hall.back.is_some()) && js::abs(right - aisle - lane) < girth + 0.7 {
+        // 송내의 열두 칸 줄에서는 점자블록이 기둥 줄 위로 지났다.
         right - lane + girth + 0.7
+    } else if split.is_some() && js::abs(right - aisle - lane) > beam + 0.9 {
+        // 점자블록이 바깥 기둥 줄과 벽 사이로 간다.
+        aisle
     } else if paint.spine {
         // 기둥을 두른 의자(0.42 m)와 넓은 개찰구에서 나온 점자블록 사이로 지나간다.
         js::min(aisle, right - lane - beam - 0.9)
@@ -3125,7 +3239,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         _ if paint.coffer => coffers(b, [a, z, gate], left, right, top, lid, |u, v, l, r| panels(u, v, l, r, top)),
         _ if slats.is_some() => slat_ceiling(b, &room, aisle),
         _ if over == Some(Roof::Grid) => line1_roofs::grid_ceiling(b, &room),
-        _ if over == Some(Roof::Frame) => line1_roofs::space_frame(b, &room),
+        _ if over == Some(Roof::Frame) => line1_roofs::space_frame(b, &room, hall.end()),
         _ if ribbed.is_some() => {
             let vault = ribbed.unwrap();
             panels(a, vault.u, left, right, top);
@@ -3315,7 +3429,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     if let Some(color) = shades.counter {
         office(b, hall, color, print.office);
     }
-    if !paint.open {
+    if !paint.open && split.is_none() {
         booth(b, hall, shades.booth.unwrap_or(0x8f7e70), print.booth);
     }
     // Suspended signs over the gates. Each side reads its own. A few millimetres
@@ -3383,6 +3497,98 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     }
     for x in mouths {
         hang(z - 1.6, x, y + 2.5, 2.7, 0.253, Some(print.out), None);
+    }
+    // 반대쪽 끝의 계단 앞. 같은 개찰구가 한 줄 더 서고, 그 안쪽 끝 벽에 계단이 닿는다.
+    if let Some([row_at, end]) = hall.back {
+        let foot = hall.behind();
+        let lamp = [w, l];
+        let [l, r] = [mouths[0] + MOUTH_WIDTH / 2. + BEHIND, mouths[1] - MOUTH_WIDTH / 2. - BEHIND];
+        lay(z, foot, l, r, y);
+        lay(foot, end, left, right, y);
+        // 어귀 사이를 지나는 벽과 어귀 뒤의 벽, 양옆의 벽.
+        for (u, v, x, s) in [(z, foot, l, 1.), (z, foot, r, -1.), (foot, end, left, 1.), (foot, end, right, -1.)] {
+            b.sweep(key, u, v, &[P3(x, y, 0.82), P(x, y + 1.2), P3(x, top, 0.92)], wall, pitch, 3.2);
+            b.sweep(Mat::BASE, u, v, &[P(x + s * 0.012, y), P(x + s * 0.012, y + 0.13)], foot_color(b), 1., 3.2);
+        }
+        for [u, v] in [[l - BEHIND, l], [r, r + BEHIND]] {
+            sheets.draw(key, z, u, v, y, top, wall, pitch);
+        }
+        for [u, v] in [[left, l], [r, right]] {
+            sheets.draw(key, foot, u, v, y, top, wall, pitch);
+            sheets.draw(Mat::BASE, foot + 0.012, u, v, y, y + 0.13, foot_color(b), 1.);
+        }
+        let mut doors: Vec<[f64; 2]> = flights.iter().map(door_span).collect();
+        js::sort_by(&mut doors, |p, q| p[0] - q[0]);
+        let mut side = left;
+        for [u, v] in doors.into_iter().chain([[right, right]]) {
+            sheets.draw(key, end, side, u, y, top, wall, pitch);
+            sheets.draw(Mat::BASE, end - 0.012, side, u, y, y + 0.13, foot_color(b), 1.);
+            if v > u {
+                sheets.draw(key, end, u, v, y + DOOR_HEAD, top, wall, pitch);
+                lay(end, end + 0.2, u, v, y);
+                for x in [u, v] {
+                    b.box_(Mat::STEEL, end + 0.08, x, y + DOOR_HEAD / 2., 0.08, DOOR_HEAD, 0.24, 0xb9bdbe);
+                }
+                b.box_(Mat::STEEL, end + 0.08, (u + v) / 2., y + DOOR_HEAD, v - u + 0.08, 0.08, 0.24, 0xb9bdbe);
+            }
+            side = v;
+        }
+        // 천장은 대합실의 것이 이어진다.
+        let beyond = Room { left, right, a: z, z: end, gate: row_at, y, top, lane };
+        match deck {
+            Some(deck) => {
+                hall_decks::fields(deck, &beyond, &|[u, v], [l, r], tint, boss| {
+                    let (key, pitch) = if boss { (CEILING_BOSS, hall_decks::PANEL) } else { (CEILING, CEILING_PITCH) };
+                    b.sweep_with(key, u, v, &[P(l, top), P(r, top)], pale(tint), pitch, 1.5, Sweep { lum: Some(&bright), uv_origin: z, ..Sweep::default() });
+                });
+                hall_decks::below(b, deck, &beyond);
+            }
+            // 안양의 트러스는 앞쪽에서 끝 벽까지 한 번에 지었다.
+            None if over == Some(Roof::Frame) => {}
+            None => panels(z, end, left, right, top),
+        }
+        // 길게 이은 등은 한 줄로 긋는다. 어귀 뒤의 벽을 지나지 않는다.
+        if rows {
+            for i in js::range(0., tubes) {
+                let x = left + (right - left) * (i + 0.5) / tubes;
+                let from = if x < l + 0.5 || x > r - 0.5 { foot + 0.4 } else { z + 0.4 };
+                tray(from, end - 0.4, x, top);
+                b.sweep(Mat::LAMP, from + 0.05, end - 0.45, &[P(x - lamp[0] + 0.05, top - 0.06), P(x + lamp[0] - 0.05, top - 0.06)], 0xe8f0ff, 1., 3.2);
+            }
+        }
+        for d in js::upto(z + 0.9, end - 0.8, 2.5).filter(|_| !rows && over != Some(Roof::Frame)) {
+            for i in js::range(0., tubes) {
+                let x = left + (right - left) * (i + 0.5) / tubes;
+                if d < foot + 0.5 && (x < l + 0.5 || x > r - 0.5) {
+                    continue;
+                }
+                tray(d - lamp[1], d + lamp[1], x, top);
+                b.box_(Mat::LAMP, d, x, top - 0.052, lamp[0] * 2. - trim, 0.02, lamp[1] * 2. - trim, 0xe8f0ff);
+            }
+        }
+        row(&Hall { gate: row_at, ..hall.clone() });
+        // 밖에서는 타는 곳을, 계단에서는 나가는 곳을 읽는다.
+        let facing = hall_signs(b, st, shades, hall.turn.is_none(), hall_ways(&b.course, st, hall).map(Ways::behind), false, true);
+        hang(row_at - 1.1, centre, y + 2.42, span, span / 16., Some(facing.gates), None);
+        // 앞쪽 줄처럼 표지 가운데에 전광판을 단다.
+        let k = js::min(span / 8.8, 0.87);
+        let (head, wide) = (y + 2.44 + 0.36 * k, face_width(&b.course, st, 2.38 * k));
+        b.box_(Mat::RUBBER, row_at - 1.2, centre, y + 2.44, wide + 0.08 * k, 0.75 * k, 0.17, 0x131719);
+        b.face(labels.led, row_at - 1.303, centre, y + 2.44, wide, 0.67 * k, 0., WHITE, 0.);
+        for o in [-0.3, 0.3] {
+            b.box_(Mat::STEEL, row_at - 1.2, centre + o * wide, (head + top) / 2., 0.035, top - head, 0.035, 0x7f888b);
+        }
+        hang(row_at + 1.1, centre, y + 2.42, span * 0.72, span * 0.72 * 96. / 1024., None, Some(print.out));
+        guide(Mat::RIBS, z - 3., row_at - 0.9, lane - 0.15, lane + 0.15);
+        guide(Mat::RIBS, row_at + 0.9, end - 2.7, lane - 0.15, lane + 0.15);
+        for &Flight { x, width, .. } in flights {
+            guide(Mat::BUMPS, end - 0.6, end - 0.3, x - width / 2., x + width / 2.);
+            guide(Mat::RIBS, end - 2.4, end - 0.6, x - 0.15, x + 0.15);
+            across(end - 2.7, end - 2.4, x, lane);
+            hang(end - 0.5, x, y + 2.45, 3.2, 0.3, None, Some(print.out));
+            let board = print.each.map_or(print.tracks, |each| each[usize::from(!leads_across(&b.course, st, hall, x))]);
+            b.face(board, end - 0.578, x, y + 2.45, 3.2, 0.2, 0., WHITE, 0.);
+        }
     }
     if !plain_halls() && rail.is_none() {
         // A longer board half way to the exits reads on from the one at the gates
@@ -4431,17 +4637,22 @@ fn exits(b: &Batch, hall: &Hall, wall: Color, tile: Wall, lining: Option<Mat>, l
 pub fn build_shaft(b: &Batch, hall: &Hall, wall: u32, finish: &Finish, ceiling: u32) {
     if hall.doors {
         // A lobby behind each door hides the empty building.
-        let (a, y) = (hall.a, hall.y);
-        let (z, high) = (a + 3., y + DOOR_HEAD);
+        let y = hall.y;
+        let high = y + DOOR_HEAD;
         let (key, pitch) = (finish.wall.material(), finish.wall.pitch());
-        for [l, r] in hall.flights.iter().map(door_span) {
-            b.sweep(PAVING, a - 0.2, z, &[P(l, y + 0.004), P(r, y + 0.004)], 0xc9c8c3, PAVING_PITCH, 3.2);
-            for x in [l, r] {
-                b.sweep(key, a - 0.2, z, &[P(x, y), P3(x, high, 0.8)], wall, pitch, 3.2);
+        // 끝 벽에서 안쪽으로 잰다. 반대쪽 끝에도 계단이 있으면 거기에도 짓는다.
+        for (at, into) in [(hall.a, 1.)].into_iter().chain(hall.back.map(|[_, end]| (end, -1.))) {
+            let inner = at + into * 3.;
+            let [a, z] = if into > 0. { [at - 0.2, inner] } else { [inner, at + 0.2] };
+            for [l, r] in hall.flights.iter().map(door_span) {
+                b.sweep(PAVING, a, z, &[P(l, y + 0.004), P(r, y + 0.004)], 0xc9c8c3, PAVING_PITCH, 3.2);
+                for x in [l, r] {
+                    b.sweep(key, a, z, &[P(x, y), P3(x, high, 0.8)], wall, pitch, 3.2);
+                }
+                Sheets(b).draw(key, inner, l, r, y, high, wall, pitch);
+                b.sweep(CEILING, a, z, &[P(l, high), P(r, high)], ceiling, CEILING_PITCH, 3.2);
+                b.box_(Mat::LAMP, at + into * 1.4, (l + r) / 2., high - 0.03, 1.2, 0.03, 0.2, 0xe8f0ff);
             }
-            Sheets(b).draw(key, z, l, r, y, high, wall, pitch);
-            b.sweep(CEILING, a - 0.2, z, &[P(l, high), P(r, high)], ceiling, CEILING_PITCH, 3.2);
-            b.box_(Mat::LAMP, a + 1.4, (l + r) / 2., high - 0.03, 1.2, 0.03, 0.2, 0xe8f0ff);
         }
         return;
     }
@@ -4599,6 +4810,77 @@ mod tests {
                 // 몸의 반지름은 0.22 m다. 두 꼭대기 사이를 가로지르는 줄과 넓은 개찰구로 가는 줄.
                 assert!(js::abs(d - middle) > r + 0.22 + 0.35, "{dir}: 건너는 길에서 {:.2}", js::abs(d - middle));
                 assert!(d < middle || js::abs(x - lane) > r + 0.22 + 0.3, "{dir}: 개찰구로 가는 길에서 {:.2}", js::abs(x - lane));
+            }
+        }
+    }
+    /// 갈리지 않은 줄은 붙은 한 줄 그대로이고, 갈린 줄은 두 역에만 있다.
+    #[test]
+    fn only_two_rows_of_gates_part() {
+        let mut parted: Vec<_> = PAINTS.iter().filter(|(_, p)| p.split.is_some()).map(|(key, _)| *key).collect();
+        parted.sort();
+        assert_eq!(parted, [("K3", "312"), ("K5", "557")]);
+        for (left, right, most) in [(-6.9, 11.1, 6.), (-6.9, 11.1, 8.), (-8.85, 12.71, 9.), (-5., 6.3, 14.)] {
+            let (lanes, [x0, end]) = gate_row(left, right, most);
+            let (posts, cut) = gate_posts(left, right, most, None);
+            assert!(cut.is_none() && posts.len() == lanes as usize + 2);
+            assert!(posts[..posts.len() - 1].iter().enumerate().all(|(i, &x)| x == x0 + i as f64 * GATE_PITCH));
+            assert_eq!(posts[posts.len() - 1], x0 + (end - x0));
+        }
+        let split = Split { left: 3., right: 4., gap: 4. };
+        let (posts, cut) = gate_posts(-7., 11., 0., Some(split));
+        assert_eq!((posts.len(), cut), (4 + 6, Some(3)));
+        assert!(js::abs(posts[3]) < 1e-9 && js::abs(posts[4] - 4.) < 1e-9, "{posts:?}");
+        // 좁은 대합실에서는 틈이 준다.
+        let (posts, _) = gate_posts(-5., 7., 0., Some(split));
+        assert!(posts[posts.len() - 1] < 7. - 0.5 && posts[4] > posts[3], "{posts:?}");
+    }
+    /// 하남시청(42813, 44438)과 마두(42042, 36377)의 개찰구는 가운데 기둥의 양쪽으로 갈린다. 넓은 칸으로 가는 길은 계단의
+    /// 구멍과 가운데 기둥을 비킨다. 사람의 반지름은 0.22 m다.
+    #[test]
+    fn the_gates_part_round_the_column_in_the_middle() {
+        use crate::scene::station::Station;
+        use crate::seoul::network::seoul_network;
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        for (code, id, narrow) in [("K5", "557", [3, 3]), ("K3", "312", [4, 4])] {
+            let line = net.iter().find(|l| l.code == code).unwrap();
+            let at = line.stops.iter().position(|s| s.code == id).unwrap();
+            for dir in [1., -1.] {
+                let from = if dir > 0. { at - 1 } else { at + 1 };
+                let (plan, tracks) = departure(&db, code, from, dir, None, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let kit = Surfaces::open();
+                // The city sets this one.
+                kit.set("Seoul foliage", Material::standard());
+                let st = c.stations.iter().find(|st| st.stop.code == id).unwrap();
+                let station = Station::new(&c, &kit, st, &net);
+                let hall = &*station.upstairs.as_ref().unwrap().hall;
+                let (middle, gap) = ((hall.left + hall.right) / 2., gate_split(code, id).unwrap().gap);
+                let lanes = gate_lanes(&c, st, hall);
+                let sides = [lanes.iter().filter(|x| **x < middle).count(), lanes.iter().filter(|x| **x > middle).count() - 1];
+                assert_eq!(sides, narrow, "{id} {dir}: {lanes:?}");
+                for x in &lanes {
+                    assert!(js::abs(x - middle) > gap / 2. + GATE_PITCH / 2. - 1e-6, "{id} {dir}: {x:.2}, 틈 {gap}");
+                }
+                let [start, end] = gate_span(&c, st, hall);
+                assert!(start > hall.left + 0.5 && end < hall.right - 0.5, "{id} {dir}: {start:.2}, {end:.2}");
+                assert!(js::abs(lanes[lanes.len() - 1] - wide_gate(&c, st, hall)) < 1e-6);
+                // 대합실을 지나는 승객의 길은 9호선에만 있다. 두 역에 생기면 그 길도 갈린 칸을 따라야 한다.
+                assert!(crate::scene::hall_places::hall_places(&c, st, hall).is_none());
+                let way = way_through_gates(&c, st, hall, hall.middle().unwrap());
+                for leg in way.windows(2) {
+                    for i in 0..=40 {
+                        let [d, x] = [0, 1].map(|k| leg[0][k] + (leg[1][k] - leg[0][k]) * f64::from(i) / 40.);
+                        // 구멍 둘레의 난간은 0.12 m다.
+                        let near = |[u, v]: [f64; 2], p: f64| p > u - 0.12 - 0.22 && p < v + 0.12 + 0.22;
+                        let falls = hall.wells().any(|well| near(well, d)) && hall.holes().iter().any(|hole| near(*hole, x));
+                        assert!(!falls, "{id} {dir}: 구멍 곁 {:.2}, {x:.2}", d - hall.gate);
+                        assert!(d > hall.gate - 1. || js::abs(x - middle) > 0.7 + 0.42 + 0.22, "{id} {dir}: 기둥 곁 {x:.2}");
+                    }
+                }
             }
         }
     }

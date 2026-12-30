@@ -21,6 +21,8 @@ from relaid import GONE, MOVED, jangam
 
 NO_WIRE, UNKNOWN, BRIDGE, TUNNEL = 1, 2, 4, 8
 KINDS = {None: 0, 'siding': 1, 'yard': 2, 'spur': 3, 'crossover': 4}  # << 4
+# 어느 노선의 열차도 달리지 않는 화물 지선. 종류는 5다. 열차가 달리는 지선(망우선, 병점기지선)은 그 노선이 그린다.
+FREIGHT = {'남부화물기지선', '평택선'}
 START, END = 128, 256  # a buffer stop at the first or last point
 LAYER = 9  # bits 9 to 11: how many levels above the ground
 DEAD = {'disused', 'abandoned', 'construction', 'razed', 'proposed'}
@@ -37,7 +39,7 @@ def roofed(t):
     return t.get('covered') == 'yes' and (layer(t) < -1 or layer(t) < 0 and t.get('service') == 'yard')
 
 def flags(t):
-    f = KINDS.get(t.get('service'), 0) << 4
+    f = (5 if t.get('usage') == 'branch' and t.get('name') in FREIGHT else KINDS.get(t.get('service'), 0)) << 4
     power = t.get('electrified')
     f |= NO_WIRE if power == 'no' else UNKNOWN if power is None else 0
     if t.get('bridge', 'no') != 'no': f |= BRIDGE

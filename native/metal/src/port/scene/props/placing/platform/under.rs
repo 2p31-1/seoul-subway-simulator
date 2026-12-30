@@ -292,7 +292,9 @@ pub(super) fn things(line: &str, stop: &str) -> &'static [(Thing, f64)] {
         ("K2", "206") => &[(Lamps, ANY), (Bottle, NEXT), (Pillar, ANY)],
         // A machine, the relief case and a bottle in a row (780; 40149). The row
         // is parted: the short platform has no such gap.
-        ("K2S", "211-4") => &[(Case(BLUE), ANY), (Bottle, NEXT), (Drinks(0xe9ebec), ANY)],
+        // 두 방향이 한 모형을 보면서 이름판이 한쪽 끝에만 남아 자판기에 이름판 옆자리가 없다.
+        // 그래서 전에 서던 자리를 거리로 적는다. 추정.
+        ("K2S", "211-4") => &[(Case(BLUE), ANY), (Bottle, NEXT), (Drinks(0xe9ebec), -40.45)],
         // Below one end of a name board (5519; 3572; 2625).
         ("K3", "322") | ("K4", "418" | "432") => &[(Lamps, ANY)],
         // Lamps beside a name board, the bottle at the end of a bench (20108).
@@ -431,6 +433,9 @@ pub(super) fn taken(line: &str, stop: &str, half: f64, sides: &Sides) -> Vec<[f6
         ("K2", "206") => joints.iter().map(|&o| (o, 0.65)).collect(),
         // The dark wall with screens at Bangbae fills an open bay.
         ("K2", "225") => (-end..=end).filter(|n| (n + end) % 10 == 7).map(|n| (f64::from(n) * BAY, 1.85)).collect(),
+        // 하남검단산의 푸른 입체 벽 장식(k5_walls.rs의 `relief`, 7144~7146). 37.6 m와 51.7 m의
+        // 이름판 사이 한가운데에 7.5 m로 걸린다. 자리는 추정.
+        ("K5", "558") => vec![(9.5 * BAY, 3.75)],
         // Hydrants, pillars and the case of metro_kit.rs stand in joints.
         _ if metro_kit(line, stop) => {
             [(2., 0.75), (-7., 0.75), (9., 0.75), (5., 0.27), (-4., 0.27), (-6., 0.56)].map(|(n, room)| ((n + 0.5) * BAY, room)).to_vec()

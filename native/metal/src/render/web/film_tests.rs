@@ -57,7 +57,7 @@ fn only_the_temporal_way_gathers_pictures() {
     let (device, gate) = (&renderer.gpu.device, &renderer.gpu.gate);
     let mut old: Option<Film> = None;
     for (way, samples) in [(Upscale::Off, 4), (Upscale::Temporal, 1), (Upscale::Spatial, 4), (Upscale::Off, 4)] {
-        let film = Film::new(device, gate, [400, 300], [600, 450], samples, true, false, way, old.as_ref());
+        let film = Film::new(device, gate, [400, 300], [600, 450], samples, true, false, way, old.take().map(Film::spare));
         assert_eq!((film.gather.is_some(), film.scaler.is_some()), (way == Upscale::Temporal, way == Upscale::Spatial));
         assert_eq!(film.small.is_none(), way == Upscale::Temporal);
         assert!(film.gloss.is_some());
@@ -65,4 +65,50 @@ fn only_the_temporal_way_gathers_pictures() {
         old = Some(film);
     }
     renderer.wait();
+}
+
+/// 앱을 열 때 만든 파이프라인을 첫 필름이 그대로 쓰고, 그림은 제 크기로 새로 잡는다.
+#[test]
+#[ignore = "GPU가 필요하다"]
+fn the_first_film_takes_what_was_made_ahead() {
+    let renderer = Renderer::headless(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../assets").into()).unwrap();
+    let (device, gate) = (&renderer.gpu.device, &renderer.gpu.gate);
+    for (high, samples) in [(true, 4), (false, 1)] {
+        let early = super::ahead(device, gate, high).unwrap().join().unwrap();
+        assert_eq!(early.gloss.is_some(), high);
+        let pipelines = (early.stretch.clone(), early.resolve.clone());
+        let film = Film::new(device, gate, [400, 300], [400, 300], samples, high, false, Upscale::Off, Some(early));
+        assert_eq!([film.output.width(), film.output.height()], [400, 300]);
+        assert_eq!([film.linear_scene.width(), film.linear_scene.height()], [400, 300]);
+        assert!((film.stretch, film.resolve) == pipelines);
+    }
+}
+
+/// 새 필름을 만들기 전에 옛 그림의 메모리가 GPU에서 풀리고, 파이프라인은 그대로 이어 쓴다.
+#[test]
+#[ignore = "GPU가 필요하다"]
+fn the_old_pictures_go_before_the_new_ones_come() {
+    use objc2::{msg_send, runtime::ProtocolObject};
+    use objc2_metal::MTLDevice;
+    let renderer = Renderer::headless(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../assets").into()).unwrap();
+    let (device, gate) = (&renderer.gpu.device, &renderer.gpu.gate);
+    let held = || {
+        // SAFETY: 기기를 빌려 공개된 속성을 읽기만 한다.
+        let metal = unsafe { device.as_hal::<wgpu::hal::api::Metal>() }.unwrap();
+        let raw: &ProtocolObject<dyn MTLDevice> = metal.raw_device();
+        let size: usize = unsafe { msg_send![raw, currentAllocatedSize] };
+        size
+    };
+    // 함께 도는 다른 시험의 텍스처에 묻히지 않게 크게 만든다. 광택을 뺀 그림이 화소마다 20바이트를 넘는다.
+    let size = [4000u32, 3000];
+    let film = Film::new(device, gate, size, size, 1, true, false, Upscale::Off, None);
+    let pipelines = (film.stretch.clone(), film.resolve.clone());
+    let before = held();
+    let old = film.spare();
+    renderer.wait();
+    let after = held();
+    println!("필름 {:.0} MB 가운데 {:.0} MB를 놓음", before as f64 / 1e6, before.saturating_sub(after) as f64 / 1e6);
+    assert!(before.saturating_sub(after) > 150 << 20, "{before} {after}");
+    let film = Film::new(device, gate, [300, 400], [300, 400], 1, true, false, Upscale::Off, Some(old));
+    assert!((film.stretch, film.resolve) == pipelines);
 }

@@ -277,6 +277,8 @@ struct Core {
     others: Vec<Head>,
     /// Every train that calls here, in the same order whichever the player drives.
     callers: Vec<Caller>,
+    /// 돌려 그린 둘째 계단. 거기에 거는 표지까지 그린 뒤에 끝낸다.
+    second: RefCell<Vec<Batch>>,
     /// The signs of the line at the far face of a shared island, with the way its trains go.
     island: Vec<(f64, Signs)>,
     /// Columns of the platforms, by distance, lateral place and radius, and the
@@ -634,16 +636,20 @@ impl Station {
         } else {
             set_platform_exits(c, st, exits);
         }
+        let second = core.second.take();
         // `finish` looks the materials up. At Gayang those of the station are in use already.
         let unpainted: Vec<_> = if core.gayang { core.sheets.extract_if(.., |s| !kit.has(s.key)).collect() } else { vec![] };
         {
             let parts = [&core.batch, &core.slide_a, &core.slide_b, &core.steps];
             let gates = core.batch.gates.borrow();
             let across = core.others.iter().map(|h| &h.batch).chain(core.callers.iter().map(|h| &h.batch));
-            paint_shown(kit, if core.gayang { &unpainted } else { &core.sheets }, &parts.into_iter().chain(&head).chain(across).chain(gates.iter().flat_map(|g| &g.leaves)).collect::<Vec<_>>());
+            paint_shown(kit, if core.gayang { &unpainted } else { &core.sheets }, &parts.into_iter().chain(&head).chain(&second).chain(across).chain(gates.iter().flat_map(|g| &g.leaves)).collect::<Vec<_>>());
         }
         if let Some(head) = head {
             core.batch.append(head.finish());
+        }
+        for part in second {
+            core.batch.append(part.finish());
         }
         for other in std::mem::take(&mut core.others) {
             core.batch.append(other.batch.finish());
@@ -657,7 +663,8 @@ impl Station {
         };
         // The platforms of the lines beside this one, the same from either.
         if !part {
-            for (c, st) in partners(c, &st.stop.name) {
+            let crossing = super::crossing_line::station_beside(c, &st.stop.code);
+            for (c, st) in partners(c, &st.stop.name).into_iter().chain(crossing) {
                 let other = Self::build(c, kit, st, net, None, true);
                 let rows = other.rows.into_iter().flat_map(|r| r.leaves).map(|l| l.model);
                 if let Some(all) = &mut *core.batch.fittings.borrow_mut() {
@@ -1107,6 +1114,7 @@ impl Core {
             turned: false,
             others: vec![],
             callers: vec![],
+            second: RefCell::default(),
             island: vec![],
             posts: RefCell::default(),
             seats: RefCell::default(),
@@ -1236,6 +1244,16 @@ impl Core {
             let hall = concourse::hall_over(c, st, floor, y, wall, far_wall, flights, bank, tall);
             return Some(keep_hall(c, st, hall.heads_together(st.d + ahead)));
         }
+        let shift = stair_shift(code, &st.stop.code);
+        if shift > 0. {
+            // 발치만 옮기고 개찰구와 그 바깥은 보통 자리에 둔다. 함께 옮기면 개찰구가 역의 가운데를 넘어 계단의 발치
+            // 쪽에 선다. 상봉은 장암행 7-2번 문에서 75 m 앞(20166)의 승강기까지 개찰구 안쪽이다. 셈하면 가운데에서
+            // 중화 쪽 27 m쯤이라 실제 개찰구는 더 멀 것이다. 여기서 개찰구의 자리는 추정이다.
+            let mut hall = concourse::hall_over(c, st, floor, y, wall, far_wall, flights, bank, tall);
+            hall.gate += shift;
+            hall.z += shift;
+            return Some(keep_hall(c, st, hall));
+        }
         Some(plan_hall(c, st, floor, y, wall, far_wall, flights, bank, tall))
     }
     /// 마주 보는 두 계단의 가운데를 두고 반 바퀴 돌려 보는 배치. 첫 계단처럼 그리면 둘째 계단이 된다.
@@ -1248,6 +1266,11 @@ impl Core {
     fn moved_flight(&self) -> Option<[f64; 2]> {
         let shift = stair_shift(&self.c.line.code, &self.st.stop.code);
         self.hall.get().filter(|_| shift > 0.).map(|hall| [self.st.d - 9.5 - shift, hall.well[1]])
+    }
+    /// 대합실의 안쪽 승강기가 사진대로 서는 역에서 그 승강기가 내려오는 자리.
+    fn hall_lift(&self) -> Option<f64> {
+        let at = super::stations::k4_gwacheon::inner_lift(&self.c.line.code, &self.st.stop.code)?;
+        self.hall.get().map(|hall| hall.track_d(hall.gate + at))
     }
     /// 둘째 계단의 꼭대기와 발치.
     fn second_flight(&self) -> Option<[f64; 2]> {
@@ -1992,7 +2015,7 @@ impl Core {
             let Some(open) = open else { continue };
             let WallRun { x, .. } = runs.remove(if s > 0. { 0 } else { runs.len() - 1 });
             runs.extend([WallRun { x, s, a, z: open[0] }, WallRun { x, s, a: open[1], z }]);
-            ui_gates(b, open, x, s, f, y, &self.dress(), &self.labels, st.stop.code == "S111");
+            ui_gates(b, open, x, s, f, y, &self.dress(), &self.labels, &st.stop.code);
             super::stations::kw_ui::gate_room(b, &st.stop.code, open, x, s, f);
         }
         let inner = self.middle_walls();
@@ -2315,6 +2338,10 @@ impl Core {
                     continue;
                 }
                 if self.moved_flight().is_some_and(|[foot, head]| d + 2. > foot && d - 2. < head) {
+                    continue;
+                }
+                // 대합실에서 내려온 승강기가 이 칸에 선다.
+                if self.hall_lift().is_some_and(|at| js::abs(d - at) < 3.3) {
                     continue;
                 }
                 let index = index as f64;
@@ -4046,7 +4073,7 @@ impl Core {
                 if let Some(list) = &mut *b.lamps.borrow_mut() {
                     list.extend(lamps.into_iter().flatten().map(|lamp| Lamp { d: 2. * middle - lamp.d, x: side - lamp.x, ..lamp }));
                 }
-                b.append(part.finish());
+                self.second.borrow_mut().push(part);
             }
         }
         if let Some(down) = &down {
@@ -5524,7 +5551,9 @@ impl Core {
             // Away from the stairs in the middle, first the way the platform's
             // own train runs.
             let far = js::min(14., js::floor((st.half - 24.) / 2.4));
-            let spot = js::upto(0., far, 1.).flat_map(|i| [s, -s].map(|way| st.d + way * (18. + i * 2.4))).find_map(room);
+            let usual = js::upto(0., far, 1.).flat_map(|i| [s, -s].map(|way| st.d + way * (18. + i * 2.4)));
+            // 대합실의 승강기가 있으면 먼저 그 바로 아래를 본다.
+            let spot = self.hall_lift().into_iter().chain(usual).find_map(room);
             if let Some((d, x)) = spot {
                 lift(b, d, x, s, f, [deep, js::min(high, 3.4)]);
             }

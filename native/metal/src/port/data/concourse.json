@@ -1,7 +1,7 @@
 [
   {"route": "K3", "ids": ["309"], "gates": "bars", "wall": "#d8cc8c", "pattern": "scatter", "floor": "#a09c98", "inlay": "#4a4847", "post": "#d9cf9a", "stripe": "#b9795c", "lights": "line", "bench": true, "booth": "none", "fields": [[0, 0.3, "#dba99a"], [0.3, 0.7, "#e2ddd2"], [0.7, 1, "#a8c39f"]]},
   {"route": "K3", "ids": ["310"], "gates": "bars", "floor": "#b9b4ad", "inlay": "#a98468", "post": "#a9cfe0", "stripe": "#a8663f", "lights": "line", "booth": "none", "pane": true, "fields": [[0, 0.34, "#9fbcc6"], [0.34, 1, "#d2cb86"]]},
-  {"route": "K3", "ids": ["312"], "gates": "bars", "floor": "#8d8076", "post": "#d8cf98", "stripe": "#a5553c", "lights": "line", "bench": true, "booth": "none", "pane": true, "fields": [[0, 0.62, "#d3bfae"], [0.62, 1, "#d59a8d"]], "pad": "frame"},
+  {"route": "K3", "ids": ["312"], "gates": "bars", "floor": "#8d8076", "post": "#d8cf98", "stripe": "#a5553c", "lights": "line", "bench": true, "booth": "none", "pane": true, "fields": [[0, 0.62, "#d3bfae"], [0.62, 1, "#d59a8d"]], "pad": "frame", "split": {"left": 4, "right": 4, "gap": 3.8}},
   {"route": "K3", "ids": ["315"], "gates": "bars", "wall": "#dcb79c", "floor": "#77716f", "inlay": "#2f2d2d", "post": "#dcb79c", "lights": "line", "booth": "#2350a5", "fields": [[0, 0.2, "#8fb096"], [0.2, 0.5, "#d5a457"], [0.5, 0.64, "#7fb09a"], [0.64, 0.8, "#b9bdb4"], [0.8, 1, "#d5a457"]], "pad": "frame"},
   {"route": "K3", "ids": ["329"], "wall": "#7d4339", "floor": "#b5b3ad", "inlay": "#55585a", "post": "#e9e9e5", "tiled": true},
   {"route": "K3", "ids": ["330"], "floor": "#a5a09b", "inlay": "#b9a78e", "post": "#e9e7df", "shell": "tile"},
@@ -296,7 +296,7 @@
   {"route": "K5", "ids": ["554"], "wall": "#d9dad4", "floor": "#b5b1a8", "post": "#dcdcd6", "column": "round", "girth": 0.7},
   {"route": "K5", "ids": ["555"], "wall": "#e0e0da", "floor": "#c4c1b8", "post": "#e2e1da", "column": "round", "girth": 0.7, "crown": "halo", "crownColor": "#e2e1da", "dado": "#9a968f", "dadoTop": 0.72, "pad": "square"},
   {"route": "K5", "ids": ["556"], "wall": "#dcdcd6", "floor": "#a9a89f", "post": "#dedcd2", "column": "round", "girth": 0.65, "crown": "halo", "crownColor": "#dedcd2"},
-  {"route": "K5", "ids": ["557"], "wall": "#dcdbd5", "floor": "#b9b8b0", "column": "round", "girth": 0.7, "ceiling": "#d9d6cc", "tall": 3, "crown": "well", "crownColor": "#72818c", "lights": "panel", "pad": "round"},
+  {"route": "K5", "ids": ["557"], "wall": "#dcdbd5", "floor": "#b9b8b0", "column": "round", "girth": 0.7, "ceiling": "#d9d6cc", "tall": 3, "crown": "well", "crownColor": "#72818c", "lights": "panel", "pad": "round", "split": {"left": 3, "right": 3, "gap": 5.6}},
   {"route": "K5", "ids": ["558"], "wall": "#e2ddc6", "floor": "#b9b7af", "post": "#dfe0de", "column": "round", "girth": 0.65},
   {"route": "K5", "ids": ["P551"], "wall": "#dddcae", "floor": "#cdbfb1", "post": "#e4e3da", "ceiling": "#d0b48c", "tiled": true},
   {"route": "K5", "ids": ["529"], "floor": "#b0aca5", "inlay": "#454447", "post": "#e2d8c4", "stripe": "#d58a4a"},

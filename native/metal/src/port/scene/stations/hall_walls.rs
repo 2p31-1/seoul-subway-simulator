@@ -226,7 +226,11 @@ fn leaves(p: &Pen) {
 }
 /// Lift at the wall at `d`, its shaft `deep` before it and up to the ceiling at
 /// `high`. A shallow one is a door in the wall.
-pub fn lift(b: &Batch, d: f64, x: f64, s: f64, f: f64, [deep, high]: [f64; 2]) {
+pub fn lift(b: &Batch, d: f64, x: f64, s: f64, f: f64, size: [f64; 2]) {
+    clad_lift(b, d, x, s, f, size, None);
+}
+/// 같은 승강기. `clad`가 있으면 초록 유리 대신 그 색의 판으로 통로를 두른다.
+pub fn clad_lift(b: &Batch, d: f64, x: f64, s: f64, f: f64, [deep, high]: [f64; 2], clad: Option<u32>) {
     const STEEL: u32 = 0xb9bebe;
     let nine = deep < 0.1;
     // The reader's right.
@@ -257,9 +261,18 @@ pub fn lift(b: &Batch, d: f64, x: f64, s: f64, f: f64, [deep, high]: [f64; 2]) {
         b.face(head, d, out + s * 0.012, f + 2.42, 1.56, 0.39, s * HALF, WHITE, 0.);
         b.box_(Mat::PAINT, d, out - s * 0.02, f + 2.42, 0.06, 0.39, 1.56, 0x41454f);
     } else {
+        b.box_(Mat::PAINT, d, x + s * (deep / 2. - 0.02), f + high / 2., deep - 0.04, high, 2.16, clad.unwrap_or(0x213834));
+        if let Some(color) = clad {
+            // 문의 양옆도 같은 판이고, 옆면에는 가로 줄눈이 둘 있다.
+            for o in [-1., 1.] {
+                b.box_(Mat::PAINT, d + o * 0.875, out - s * 0.02, f + high / 2., 0.06, high, 0.41, color);
+            }
+            for h in [0.98, 1.96] {
+                b.box_(Mat::RUBBER, d, x + s * (deep / 2. - 0.02), f + h, deep - 0.05, 0.012, 2.164, 0x8f918c);
+            }
+        }
         // Two posts to a side with green panes between them and the portal.
-        b.box_(Mat::PAINT, d, x + s * (deep / 2. - 0.02), f + high / 2., deep - 0.04, high, 2.16, 0x213834);
-        for o in [-1., 1.] {
+        for o in [-1., 1.].into_iter().filter(|_| clad.is_none()) {
             b.box_(Mat::GLASS, d + o * 0.87, out, f + high / 2., 0.02, high - 0.1, 0.4, 0x3f8a78);
             b.box_(Mat::GLASS, d + o * 1.09, x + s * deep / 2., f + high / 2., deep - 0.06, high - 0.1, 0.02, 0x3f8a78);
             b.box_(Mat::STEEL, d + o * 1.09, out, f + high / 2., 0.06, high, 0.06, STEEL);

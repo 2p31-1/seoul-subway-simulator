@@ -10,15 +10,16 @@ use super::rail_ground::project;
 pub use super::road_network::*;
 use super::road_layers::{STOREY, beneath, storeys, unjoined};
 use super::road_over::{DOWN, FLUSH, OVER, ROOF_END, ROOF_ROOM, SideTracks, under};
-use super::road_rail::{at_crossing, level_node};
+use super::road_rail::{at_crossing, level_node, rail_crossing};
 use super::seoul_bridges::metro_deck_level;
 use super::stations::hall_stands::plain_halls;
 use super::subway_entrances::to_entrance;
 use super::teal_overpass::{TEAL_DEPTH, teal_span};
-use super::underpass::{LOW, Trench, buried, headroom, mouth_level, sinks, trenches};
+use super::underpass::{LOW, Trench, buried, climb, headroom, mouth_level, sinks, trenches, uncovered};
 use super::ttukseom::ttukseom_road_level;
 use crate::course::Course;
 use crate::js;
+use crate::material::KeyMap;
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, OnceLock};
@@ -175,13 +176,65 @@ fn over_bore(c: &Course, r: &Road) -> bool {
 fn spans_bore(c: &Course, r: &Road) -> bool {
     r.bridge && (over_bore(c, r) || dug(c).iter().any(|(o, _)| over_bore(o, r)))
 }
-/// 두정 남쪽에서 천안직결선의 두 선로와 경부 본선을 한꺼번에 넘는 동서대로의 두 다리인지. 지도에 layer가 없고 사진도 찾지
-/// 못해 직결선의 위라는 것은 지도에서 읽은 추정이다. 직결선 상행(OSM 571156274)은 이 길과 만나는 자리에서 다리가 아니고,
-/// 두 다리는 선로보다 높은 서쪽 땅에서 280 m 앞부터 이어진다. 고가 밑으로 누르면 본선의 열차를 가로막는다.
-fn spans_direct_line(r: &Road) -> bool {
+/// 높이가 다른 선로들을 한꺼번에 넘는 도로의 다리: 줄기 둘과 자리(x와 z의 범위). 가장 높은 선로가 다리보다 많이 높으면
+/// 그 고가의 밑을 지나는 길로 보아 누르는데, 그러면 낮은 선로의 열차를 가로막거나 두 선로 사이에 끼어 길이 끊긴다.
+/// 도로가 모두의 위라는 것은 지도에서 읽었고 사진은 찾지 못했다. 높이는 추정이다.
+const OVER_ALL: [([f64; 2], [f64; 4]); 3] = [
+    // 두정 남쪽의 동서대로. 천안직결선의 두 선로와 경부 본선을 넘는다. 지도에 layer가 없다. 직결선 상행(OSM 571156274)은
+    // 이 길과 만나는 자리에서 다리가 아니고, 두 다리는 선로보다 높은 서쪽 땅에서 280 m 앞부터 이어진다.
+    ([3943., 5858.], [15070., 15290., 82230., 82270.]),
+    // 천안 북쪽의 백석로(OSM 186708520은 layer 1, 480549896). 같은 선로들을 넘고, 그 자리의 선로는 모두 다리가 아니다.
+    ([8058., 1145.], [15040., 15140., 82930., 82970.]),
+    // 구일의 안양천로(OSM 71701174, 481311996, layer 4). 경인선의 높은 하행 완행(311725617)은 layer 2다.
+    ([6298., 5927.], [-9740., -9680., 7775., 7905.]),
+];
+fn spans_all(r: &Road) -> bool {
     let &Road { x, z, u, v, bridge, salt, .. } = r;
-    let ours = bridge && [3943., 5858.].contains(&salt);
-    !crate::material::WEB_LOOK && ours && x.min(u) >= 15070. && x.max(u) <= 15290. && z.min(v) >= 82230. && z.max(v) <= 82270.
+    let here = |[x0, x1, z0, z1]: [f64; 4]| x.min(u) >= x0 && x.max(u) <= x1 && z.min(v) >= z0 && z.max(v) <= z1;
+    !crate::material::WEB_LOOK && bridge && OVER_ALL.iter().any(|(salts, place)| salts.contains(&salt) && here(*place))
+}
+/// 철교 밑으로 내린 길 `lowered`가 그 위를 지나는 다리에 매달리지 않게 한다. 마디를 나누지 않고 만나는 길로 센 짝
+/// `loose`에서, 그 자리를 지나 계속되는 다리와 내린 길의 줄기를 묶은 것을 뺀다. 석계의 화랑로는 7.3 m 옆을 지나는
+/// 북부간선도로 램프(도로면 약 29.5 m)에 묶여, 내린 뒤에도 그 비탈만큼 들려 있었다.
+fn part(roads: &RoadNetwork, ids: &[RoadId], lowered: &[&Road], loose: &mut Vec<([(usize, usize); 2], f64)>) {
+    const NEAR: f64 = 150.;
+    if lowered.is_empty() {
+        return;
+    }
+    let ends = |r: &Road| [node(r.x, r.z), node(r.u, r.v)];
+    let apart = |(n, end): (usize, usize), m: usize| {
+        let (deck, street) = (&roads[ids[n]], &roads[ids[m]]);
+        let near = |r: &&Road| r.salt == street.salt && js::hypot(&[r.x - street.x, r.z - street.z]) < NEAR;
+        if !deck.bridge || street.bridge || street.salt == 0. || !lowered.iter().any(near) {
+            return false;
+        }
+        let at = ends(deck)[end];
+        ids.iter().any(|id| *id != ids[n] && roads[*id].bridge && roads[*id].salt == deck.salt && ends(&roads[*id]).contains(&at))
+    };
+    loose.retain(|([a, b], _)| !apart(*a, b.0) && !apart(*b, a.0));
+}
+/// 끊긴 길을 잇는 높이.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Mend {
+    /// 이보다 낮추지 않는다.
+    Over(f64),
+    /// 이보다 높이지 않는다.
+    Under(f64),
+}
+/// 열차 자리의 꼭대기 `roof`에 막힌 길을 이을 높이. `level`은 두 끝의 도로면이고, `bridge`와 `tunnel`은 그 끝이 다리나
+/// 지하차도에 닿는지, `across`는 선로를 가로지르는지다. 한 끝이 이미 선로의 위나 밑으로 비켜 있으면 다른 끝도 그만큼만
+/// 옮긴다. `under`는 꼭대기에서 철교 밑의 도로면까지다. 선로와 나란한 길은 높이로 비킬 수 없어 그대로 둔다.
+fn mend(roof: f64, level: [f64; 2], bridge: [bool; 2], tunnel: [bool; 2], under: f64, across: impl FnOnce() -> bool) -> Option<Mend> {
+    /// 열차 자리의 꼭대기에서 레일까지.
+    const RAIL: f64 = 6.69;
+    let end = |marks: [bool; 2], clear: &dyn Fn(f64) -> bool| marks.iter().zip(level).any(|(mark, y)| *mark && clear(y));
+    if end(bridge, &|y| y >= roof + 0.7) {
+        return Some(Mend::Over(roof + 0.86));
+    }
+    if end(tunnel, &|y| y <= roof - 9.1) {
+        return Some(Mend::Under(roof - 9.11));
+    }
+    (js::min(level[0], level[1]) < roof - RAIL && across()).then_some(Mend::Under(roof - under))
 }
 
 const BLOCK: f64 = 1024.;
@@ -207,8 +260,8 @@ pub struct RoadGrade {
     /// Before the roads are cut into it.
     pub ground: Arc<Ground>,
     heights: HashMap<Node, f64>,
-    solved: HashMap<RoadId, Grade>,
-    cuts: HashMap<Cell, OnceLock<Cuts>>,
+    solved: KeyMap<RoadId, Grade>,
+    cuts: KeyMap<Cell, OnceLock<Cuts>>,
     /// 지하차도와 그리로 내려가는 토막. 땅을 넓게 깎는 대신 옹벽 사이만 판다.
     pub trenches: HashMap<RoadId, Trench>,
     /// 건널목을 지나는 측선의 마디와 그 노반.
@@ -222,7 +275,7 @@ impl RoadGrade {
     pub fn over(course: Arc<Course>, ground: Arc<Ground>, clearance: Arc<Clear>, tracks: SideTracks, roads: Arc<RoadNetwork>) -> Self {
         // Solving reads every road near the whole line. A ride looks at few of them again.
         let once = Arc::new(roads.fresh());
-        let mut grade = Self { course, clearance, tracks, roads: once, ground, heights: HashMap::new(), solved: HashMap::new(), cuts: HashMap::new(), trenches: HashMap::new(), crossings: HashMap::new() };
+        let mut grade = Self { course, clearance, tracks, roads: once, ground, heights: HashMap::new(), solved: KeyMap::default(), cuts: KeyMap::default(), trenches: HashMap::new(), crossings: HashMap::new() };
         grade.solve();
         grade.trenches = trenches(&grade, &grade.nearby());
         grade.roads = roads;
@@ -247,6 +300,39 @@ impl RoadGrade {
         let side = |t: f64| offset(&self.course, r.x + dx * t, r.z + dz * t);
         let half = js::max(0., 80. - length / 2.);
         matches!((side(-half), side(length + half)), (Some(a), Some(b)) if a * b < 0. && js::min(js::abs(a), js::abs(b)) > 6.)
+    }
+    /// 길을 앞뒤로 늘인 두 끝이 선로의 서로 다른 쪽에 있는가. `crosses`는 80 m 앞만 보는데, 선로에 거의 직각인 길은
+    /// 거기서 `offset`이 재는 60 m를 벗어난다. 여기서는 잴 수 있는 데까지 다가가며 찾는다.
+    fn reaches_across(&self, r: &Road) -> bool {
+        let length = r.length();
+        let (dx, dz) = ((r.u - r.x) / length, (r.v - r.z) / length);
+        let far = js::max(0., 80. - length / 2.);
+        let side = |end: f64, way: f64| {
+            (0..=16).map(|i| end + way * js::max(0., far - f64::from(i) * 5.)).find_map(|t| offset(&self.course, r.x + dx * t, r.z + dz * t))
+        };
+        matches!((side(0., -1.), side(length, 1.)), (Some(a), Some(b)) if a * b < 0. && js::min(js::abs(a), js::abs(b)) > 6.)
+    }
+    /// 한 번 푼 높이로도 1호선의 열차 자리에 막혀 그려지지 않는 길들을 이을 높이.
+    fn mends(&self, ids: &[RoadId], edges: &[Edge]) -> Vec<Option<Mend>> {
+        if crate::material::WEB_LOOK || !self.course.line.code.starts_with("K1") {
+            return vec![None; ids.len()];
+        }
+        let ends = |r: &Road| [node(r.x, r.z), node(r.u, r.v)];
+        let nodes = |kind: fn(&Road) -> bool| -> HashSet<Node> { ids.iter().map(|id| &self.roads[*id]).filter(|r| kind(r)).flat_map(ends).collect() };
+        let (bridges, tunnels) = (nodes(|r| r.bridge), nodes(buried));
+        ids.par_iter()
+            .zip(edges)
+            .map(|(id, edge)| {
+                let (r, g) = (&self.roads[*id], self.solved[id]);
+                let street = !r.bridge && !buried(r) && r.width >= 6. && r.length() >= 1.;
+                // 건널목은 스스로 포장한다.
+                if !street || !g.blocked() || edge.ends.iter().any(|p| p.fixed.is_some()) || rail_crossing(&self.course, r).is_some() {
+                    return None;
+                }
+                let at = |set: &HashSet<Node>| ends(r).map(|n| set.contains(&n));
+                mend(g.roof, [g.a, g.b], at(&bridges), at(&tunnels), under(&self.course), || self.reaches_across(r))
+            })
+            .collect()
     }
     /// The levels of one road alone.
     fn edge(&self, r: &Road) -> Edge {
@@ -336,7 +422,7 @@ impl RoadGrade {
                 for p in &mut ends {
                     p.portal = Some(roof + if maseok { 4. } else { 5.65 });
                 }
-            } else if !gw && !teal_span(r) && roof >= js::max(a, b) + headroom && !spans_bore(c, r) && !spans_direct_line(r) {
+            } else if !gw && !teal_span(r) && roof >= js::max(a, b) + headroom && !spans_bore(c, r) && !spans_all(r) {
                 // A road under a viaduct must not be promoted onto the tracks.
                 for p in &mut ends {
                     p.cap = js::min(p.cap, roof - under(c));
@@ -449,7 +535,7 @@ impl RoadGrade {
         let level = |x: f64, z: f64| mouth_level(&*self.ground, r, x, z).unwrap_or(0.);
         let (a, b) = (level(r.x, r.z), level(r.u, r.v));
         let ends = [a, b].map(|y| Point { local: false, base: y, cap, ..Point::default() });
-        Edge { initial: Grade { a: js::min(a, cap), b: js::min(b, cap), upper: false, overpass: false, roof }, ends, drop: length * 0.03, crossing: false }
+        Edge { initial: Grade { a: js::min(a, cap), b: js::min(b, cap), upper: false, overpass: false, roof }, ends, drop: length * climb(r), crossing: false }
     }
     /// The roads near the line, each once, in a fixed order: bridges far
     /// from the track first, then the cells along it.
@@ -498,7 +584,7 @@ impl RoadGrade {
         let mut edges: Vec<Edge> = ids.par_iter().map(|id| self.edge(&self.roads[*id])).collect();
         let crossed = ids.par_iter().zip(&edges).filter(|(_, edge)| edge.crossing);
         self.crossings = crossed.flat_map_iter(|(id, _)| self.tracks.held(&self.roads[*id])).map(|([x, z], y)| (node(x, z), y)).collect();
-        let loose = unjoined(&self.roads, &ids);
+        let mut loose = unjoined(&self.roads, &ids);
         for (edge, drop) in edges.iter_mut().zip(level_junctions(&self.roads, &ids, &loose)) {
             edge.drop = js::min(edge.drop, js::max(drop, edge.drop - LOSS));
         }
@@ -515,8 +601,21 @@ impl RoadGrade {
             .collect();
         let tilts: Vec<f64> = ids.iter().zip(&edges).map(|(id, edge)| self.tilt(&self.roads[*id], edge, self.solved[id])).collect();
         let sinks = sinks(self, &ids);
-        if lifts.iter().chain(&sinks).all(Option::is_none) && tilts.iter().all(|y| *y == 0.) {
-            return;
+        let mends = self.mends(&ids, &edges);
+        if lifts.iter().chain(&sinks).all(Option::is_none) && tilts.iter().all(|y| *y == 0.) && mends.iter().all(Option::is_none) {
+            return self.uncover(&ids, &mut edges, &loose);
+        }
+        let lowered = |n: &usize| matches!(mends[*n], Some(Mend::Under(_)));
+        let lowered: Vec<&Road> = (0..ids.len()).filter(lowered).map(|n| &self.roads[ids[n]]).collect();
+        part(&self.roads, &ids, &lowered, &mut loose);
+        for (edge, mend) in edges.iter_mut().zip(mends) {
+            for p in &mut edge.ends {
+                match mend {
+                    Some(Mend::Over(y)) => (p.floor, p.over) = (js::max(p.floor, y), true),
+                    Some(Mend::Under(y)) => p.cap = js::min(p.cap, y),
+                    None => {}
+                }
+            }
         }
         for (((edge, lift), tilt), sink) in edges.iter_mut().zip(lifts).zip(tilts).zip(sinks) {
             if let Some(y) = sink {
@@ -532,6 +631,29 @@ impl RoadGrade {
             }
         }
         self.settle(&ids, &edges, &loose);
+        self.uncover(&ids, &mut edges, &loose);
+    }
+    /// 1호선에서 지붕이 길 위로 드러난 지하차도를 그만큼 내린다. 한 토막이 내려가면 이웃도 따라 내려가 다른 곳이
+    /// 드러날 수 있어 몇 번 되풀이한다.
+    fn uncover(&mut self, ids: &[RoadId], edges: &mut [Edge], loose: &[([(usize, usize); 2], f64)]) {
+        if crate::material::WEB_LOOK || !self.course.line.code.starts_with("K1") {
+            return;
+        }
+        for _ in 0..4 {
+            self.trenches = trenches(self, ids);
+            let deeper = uncovered(self);
+            if deeper.is_empty() {
+                return;
+            }
+            for (id, edge) in ids.iter().zip(&mut *edges) {
+                let Some(more) = deeper.get(id) else { continue };
+                let g = self.solved[id];
+                for (p, y) in edge.ends.iter_mut().zip([g.a, g.b]) {
+                    p.cap = js::min(p.cap, y - more);
+                }
+            }
+            self.settle(ids, edges, loose);
+        }
     }
     /// How much lower a sloping road under the line has to lie: the roof of a
     /// bus reaches past its axles, so on a slope one end of it stands higher.
@@ -682,6 +804,79 @@ impl RoadGrade {
             Grade { a: self.known_height(r.x, r.z).unwrap_or(g.a), b: self.known_height(r.u, r.v).unwrap_or(g.b), ..g }
         })
     }
+    /// 그릴 높이. 굴 위라 풀이에 들지 않은 골목은 끝마다 `lane_end`까지 올린다. 그 밖의 길은 `profile`과 같다.
+    pub fn drawn(&self, id: RoadId) -> Grade {
+        let g = self.profile(id);
+        if crate::material::WEB_LOOK || plain_halls() || !self.is_lane(id) {
+            return g;
+        }
+        let r = &self.roads[id];
+        Grade { a: js::max(g.a, self.lane_end(r.x, r.z)), b: js::max(g.b, self.lane_end(r.u, r.v)), ..g }
+    }
+    /// 풀이에 들지 않은, 땅에 놓이는 폭 6 m 미만의 길.
+    fn is_lane(&self, id: RoadId) -> bool {
+        let r = &self.roads[id];
+        r.width < 6. && !r.bridge && !r.freeway && r.kind == RoadKind::Mapped && r.lift == [0.; 2] && r.length() >= 1. && self.known(id).is_none()
+    }
+    /// 골목의 끝이 놓일 높이. 올리지 않을 곳은 -∞.
+    ///
+    /// 지하역의 둘레는 도로를 풀지 않아 마디의 높이를 맞추지 않고 땅도 깎지 않는다. 큰길은 둘레의 높은 쪽에, 골목은
+    /// 표고에 7 cm만 얹어 놓이므로 골목의 어귀가 큰길 밑으로 꺼지고, 32 m 삼각형으로 그린 땅이 골목을 덮었다. 마두역 앞
+    /// 강석로의 어귀에서는 횡단보도가 0.7 m 낮고 골목이 세모로만 드러났다(셈).
+    fn lane_end(&self, x: f64, z: f64) -> f64 {
+        /// 표고 위로 올리는 한도와, 출구의 계단 앞이라 그대로 두는 거리. 둘 다 추정이다.
+        const MOST: f64 = 0.5;
+        const EXIT: f64 = 15.;
+        /// 토막의 가운데가 이 안에 든다. 토막은 48 m쯤까지다.
+        const REACH: f64 = 30.;
+        if self.known_height(x, z).is_some() || to_entrance(x, z) < EXIT {
+            return f64::NEG_INFINITY;
+        }
+        let cells = |v: f64| ((v - REACH) / 250.).floor() as i32..=((v + REACH) / 250.).floor() as i32;
+        let (mut street, mut short) = (f64::NEG_INFINITY, 0.);
+        for id in cells(x).flat_map(|i| cells(z).map(move |j| (i, j))).flat_map(|cell| self.roads.corrected(cell)) {
+            let r = &self.roads[id];
+            if self.is_lane(id) {
+                if [node(r.x, r.z), node(r.u, r.v)].contains(&node(x, z)) {
+                    short = js::max(short, self.under_soil(r, self.profile(id)));
+                }
+                continue;
+            }
+            let length = r.length();
+            if r.width < 6. || r.bridge || r.freeway || r.is_campus() || buried(r) || length < 1. {
+                continue;
+            }
+            // 큰길의 가운데에서 갈라진 골목은 첫 토막의 끝도 아직 큰길 안일 수 있다.
+            let (dx, dz) = ((r.u - r.x) / length, (r.v - r.z) / length);
+            let (t, q) = ((x - r.x) * dx + (z - r.z) * dz, (z - r.z) * dx - (x - r.x) * dz);
+            if (-0.5..=length + 0.5).contains(&t) && js::abs(q) < r.width / 2. {
+                let g = self.profile(id);
+                if !g.blocked() {
+                    street = js::max(street, g.a + (g.b - g.a) * js::max(0., js::min(1., t / length)));
+                }
+            }
+        }
+        // 폭 6 m 미만은 모두 같은 높이에 놓인다.
+        let own = road_level(&*self.ground, x, z, 5., &self.course) + short;
+        js::min(js::max(street, own), (self.ground)(x, z) + MOST)
+    }
+    /// 그려진 땅 위로 드러나려면 이 길을 얼마나 올려야 하는가.
+    fn under_soil(&self, r: &Road, g: Grade) -> f64 {
+        /// 땅에서 띄울 틈과, 길 가장자리 밖으로 더 보는 폭. 추정이다.
+        const ABOVE: f64 = 0.02;
+        const BESIDE: f64 = 0.1;
+        let length = r.length();
+        let soil = |k: i32, l: i32| {
+            let (x, z) = (f64::from(k) * 32., f64::from(l) * 32.);
+            self.cut(x, z, (self.ground)(x, z))
+        };
+        let short = footprint(r, length, BESIDE).into_iter().map(|(x, z, corners)| {
+            let t = ((x - r.x) * (r.u - r.x) + (z - r.z) * (r.v - r.z)) / (length * length);
+            let land = corners.iter().filter(|c| c.2 > 0.).map(|&(k, l, part)| part * soil(k, l)).sum::<f64>();
+            land + ABOVE - (g.a + (g.b - g.a) * t)
+        });
+        short.fold(0., js::max)
+    }
     /// A tilted road over the 32 m terrain triangles may intersect the
     /// high side even with both endpoints above the sampled DEM. Lower the
     /// corners of a triangle no further than the road on it asks for, and
@@ -715,7 +910,7 @@ impl RoadGrade {
                 continue;
             }
             let low = !r.bridge && !r.freeway && r.lift == [0.; 2];
-            for (px, pz, corners) in footprint(r, length) {
+            for (px, pz, corners) in footprint(r, length, FOOTWAY) {
                 let t = ((px - r.x) * (r.u - r.x) + (pz - r.z) * (r.v - r.z)) / (length * length);
                 let y = grade.a + (grade.b - grade.a) * t - 0.12;
                 let inside = |k: i32, l: i32| (0..NODES as i32).contains(&(k - left)) && (0..NODES as i32).contains(&(l - top));
@@ -904,10 +1099,11 @@ const FOOTWAY: f64 = 3.;
 /// Where a road over the terrain can stand highest or lowest against it: both
 /// are flat within a triangle, so these are the corners of the pieces that the
 /// triangles cut the road into. Each comes with the corners of a triangle on
-/// it, in steps of 32 m, and their shares of its level.
-fn footprint(r: &Road, length: f64) -> Vec<(f64, f64, [(i32, i32, f64); 3])> {
+/// it, in steps of 32 m, and their shares of its level. `beside` is the ground
+/// taken in along either edge.
+fn footprint(r: &Road, length: f64, beside: f64) -> Vec<(f64, f64, [(i32, i32, f64); 3])> {
     let (dx, dz) = ((r.u - r.x) / length, (r.v - r.z) / length);
-    let half = r.width / 2. + FOOTWAY;
+    let half = r.width / 2. + beside;
     // Reach a little past the ends, where the next piece turns away.
     let past = js::min(half * 0.3, 3.);
     let corner = |t: f64, q: f64| [(r.x + dx * t - dz * q) / 32., (r.z + dz * t + dx * q) / 32.];
@@ -1019,7 +1215,7 @@ mod tests {
         let mut samples = vec![];
         for (r, a, b) in roads {
             let length = r.length();
-            for (x, z, corners) in footprint(&r, length) {
+            for (x, z, corners) in footprint(&r, length, FOOTWAY) {
                 let t = ((x - r.x) * (r.u - r.x) + (z - r.z) * (r.v - r.z)) / (length * length);
                 let y = a + (b - a) * t - 0.12;
                 let ground = corners.map(|(k, l, _)| base(k, l));
@@ -1065,7 +1261,7 @@ mod tests {
             let (a, b) = (hill(r.x, r.z) - 1., hill(r.u, r.v) - 1.4);
             let mut level: HashMap<(i32, i32), f64> = HashMap::new();
             let node = |k: i32, l: i32| hill(k as f64 * 32., l as f64 * 32.);
-            for (x, z, corners) in footprint(&r, 13.) {
+            for (x, z, corners) in footprint(&r, 13., FOOTWAY) {
                 let y = a + (b - a) * ((x - r.x) * dx + (z - r.z) * dz) / 13.;
                 let over = corners.iter().map(|c| node(c.0, c.1) * c.2).sum::<f64>() - y;
                 let square = corners.iter().map(|c| c.2 * c.2).sum::<f64>();
@@ -1117,6 +1313,51 @@ mod tests {
         assert!((drops[2] - 0.6).abs() < 1e-9, "10 m에 0.15 m: {drops:?}");
         assert!(drops[3].is_infinite() && drops[4] < 1.);
         assert!((drops[0], drops[1]) != (f64::INFINITY, f64::INFINITY), "12 m 길도 넓다");
+    }
+
+    /// 막힌 길은 이미 비킨 끝을 따라가고, 이은 뒤에는 막히지 않는다. 나란한 길은 그대로 둔다.
+    #[test]
+    fn a_cut_street_follows_the_end_that_is_clear() {
+        const NO: [bool; 2] = [false; 2];
+        let grade = |a: f64, b: f64, roof: f64| Grade { a, b, upper: false, overpass: false, roof };
+        // 명학의 시민대로, 소요산 북쪽의 승전로, 석계의 화랑로, 월계역 옆의 길(도로면과 꼭대기는 시험 기록의 값).
+        let over = mend(45.57, [46.45, 45.98], [true, false], NO, 11.69, || false);
+        let tunnel = mend(61.29, [52.45, 49.05], NO, [false, true], 11.69, || false);
+        let bridge = mend(31.19, [22.59, 20.44], NO, NO, 11.69, || true);
+        assert_eq!(mend(33.89, [25.32, 25.21], NO, NO, 11.69, || false), None);
+        for (cut, roof, mend) in [([46.45, 45.98], 45.57, over), ([52.45, 49.05], 61.29, tunnel), ([22.59, 20.44], 31.19, bridge)] {
+            assert!(grade(cut[0], cut[1], roof).blocked());
+            let [a, b] = match mend.unwrap() {
+                Mend::Over(y) => cut.map(|v| js::max(v, y)),
+                Mend::Under(y) => cut.map(|v| js::min(v, y)),
+            };
+            assert!(!grade(a, b, roof).blocked(), "{a} {b} {roof}");
+        }
+    }
+
+    /// 내린 길은 위로 지나는 다리에서만 떨어지고, 다리가 끝나 땅의 길과 만나는 곳은 그대로 묶인다.
+    #[test]
+    fn a_lowered_street_lets_go_of_the_bridge_above_it() {
+        let mut roads = RoadNetwork::default();
+        let road = |x: f64, z: f64, u: f64, v: f64, bridge, salt| Road { x, z, u, v, width: 7., bridge, chained: true, salt, ..Road::default() };
+        // 석계의 램프 두 토막, 그 밑의 화랑로와 철교 밑으로 내린 토막.
+        let rows = [
+            road(7860.9, -5465.4, 7824.9, -5456.6, true, 3289.),
+            road(7824.9, -5456.6, 7788.8, -5447.7, true, 3289.),
+            road(7842., -5466., 7828., -5450., false, 6451.),
+            road(7802., -5402., 7781., -5389., false, 6451.),
+        ];
+        let ids: Vec<RoadId> = rows.into_iter().map(|r| roads.push((0, 0), r)).collect();
+        let pair = || vec![([(0, 1), (2, 1)], 7.29)];
+        let kept = |ids: &[RoadId], lowered: &[&Road]| {
+            let mut loose = pair();
+            part(&roads, ids, lowered, &mut loose);
+            loose.len()
+        };
+        assert_eq!(kept(&ids, &[&roads[ids[3]]]), 0);
+        assert_eq!(kept(&ids, &[]), 1);
+        // 램프의 다음 토막이 없으면 다리는 여기서 끝난다.
+        assert_eq!(kept(&[ids[0], ids[3], ids[2]], &[&roads[ids[3]]]), 1);
     }
 
 }

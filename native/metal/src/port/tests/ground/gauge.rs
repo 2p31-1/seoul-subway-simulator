@@ -3,10 +3,11 @@
 //! `cargo test --release -p seoul-port --test ground gauge -- --nocapture`
 use super::clearance::Stretch;
 use super::{land, lines};
-use seoul_port::course::Course;
+use seoul_port::course::{Course, MARGIN};
 use seoul_port::material::{Mat, Surfaces};
+use seoul_port::scene::other_lines::{axis, line_code, other_roads};
 use seoul_port::scene::turnout::{Turnout, crossing_turnouts, turnouts};
-use seoul_port::scene::way::{gap_at, track_section};
+use seoul_port::scene::way::{far_siding_at, gap_at, siding_at, track_section};
 use seoul_port::seoul::map::l1::open_roads;
 
 /// 앱이 선로를 흘려 짓는 토막의 길이.
@@ -109,8 +110,11 @@ fn the_turnouts_south_of_cheonan_keep_their_gauge() {
     let spans: Vec<[f64; 2]> = list.iter().map(|t| [t.start.min(t.end), t.start.max(t.end)]).collect();
     // 분기기마다 잰 곳, 한 가닥이라 넘긴 곳, 짝이 없는 곳, 가장 좁은 궤간과 넓은 궤간, 틀린 곳.
     let mut found = vec![(0, 0, 0, [f64::INFINITY, f64::NEG_INFINITY], 0); list.len()];
-    for i in 0..(c.length / SECTION).ceil() as usize {
-        let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
+    // 앱은 종점 너머의 토막도 똑같이 짓는다(world/stream.rs). 신창 남쪽의 분기기는 역에서 310~450 m라 노선의 길이 밖에 있다.
+    let last = spans.iter().map(|s| s[1]).fold(c.length, f64::max);
+    assert!(last < c.length + MARGIN, "선형을 아는 끝을 넘는 분기기: {:+.0} m", last - c.length);
+    for i in 0..(last / SECTION).ceil() as usize {
+        let (a, z) = (i as f64 * SECTION, (i + 1) as f64 * SECTION);
         if !spans.iter().any(|[u, v]| *u < z && *v > a) {
             continue;
         }
@@ -151,6 +155,68 @@ fn the_turnouts_south_of_cheonan_keep_their_gauge() {
     for code in ["P174", "P176", "P177"] {
         let count = list.iter().filter(|t| c.nearest(t.start).stop.code == code).count();
         assert!(count >= 2, "{code}: 분기기 {count}곳");
+    }
+    assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
+}
+/// `d`에서 옆을 달리는 광명셔틀의 하행과 상행. 배치의 자리다.
+fn shuttle(c: &Course, d: f64) -> [f64; 2] {
+    let here = other_roads(c).filter(|(i, [a, z])| line_code(c, *i) == Some("K1G") && (*a..=*z).contains(&d));
+    here.map(|(i, _)| axis(c, i, d)).fold([f64::INFINITY, f64::NEG_INFINITY], |[l, r], x| [l.min(x), r.max(x)])
+}
+/// 옆 선로에 가까운 자리에서도 달리는 선로와 대피선의 궤간이 그대로인지 0.5 m마다 잰다: 병점 남쪽의 분기기, 배치의 8번이 7번에 다가오는
+/// 수원의 북쪽 끝, 두정의 상행 쪽 대피선, 금천구청 남쪽에서 본선 사이를 지나는 광명셔틀. 두 방향이 한 장면을 달리므로 하행만 본다.
+#[test]
+fn the_roads_beside_a_joining_road_keep_their_gauge() {
+    const BY: f64 = 0.5;
+    /// 레일의 가운데 사이와, 거기서 벗어나도 눈에 띄지 않는 폭.
+    const WIDE: [f64; 2] = [1.502, 0.03];
+    /// 레일 머리 하나의 너비는 0.067 m다. 이보다 넓으면 두 레일이 겹친 것이라 가운데를 재지 못한다.
+    const ONE: f64 = 0.08;
+    type Road = fn(&Course, f64) -> f64;
+    const SPOTS: [(&str, [f64; 2], &str, Road); 7] = [
+        ("P157", [205., 262.], "하행", |_, _| 0.),
+        ("P157", [205., 262.], "하행 대피선", siding_at),
+        ("P155", [-145., -55.], "상행 8번", gap_at),
+        ("P168", [-205., 295.], "상행 쪽 대피선", far_siding_at),
+        ("P144", [185., 255.], "광명셔틀 하행", |c, d| shuttle(c, d)[0]),
+        ("P144", [500., 542.], "광명셔틀 하행", |c, d| shuttle(c, d)[0]),
+        ("P144", [500., 542.], "광명셔틀 상행", |c, d| shuttle(c, d)[1]),
+    ];
+    let kit = Surfaces::open();
+    seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
+    let (c, _land) = land("K1S", 1.);
+    let mut bad = vec![];
+    for (code, [from, to], name, road) in SPOTS {
+        let st = c.stations.iter().find(|s| s.stop.code == code).unwrap();
+        let (mut looked, mut joined, mut wrong, mut worst) = (0, 0, 0, [f64::INFINITY, f64::NEG_INFINITY]);
+        let (u, v) = (st.d + from, st.d + to);
+        for i in (u / SECTION).floor() as usize..(v / SECTION).ceil() as usize {
+            let (a, z) = (i as f64 * SECTION, (i + 1) as f64 * SECTION);
+            let built = Stretch::new(&track_section(&c, &kit, a, z).model, &c, a, z);
+            for d in (0..).map(|j| a + BY / 2. + f64::from(j) * BY).take_while(|d| *d < z).filter(|d| (u..v).contains(d)) {
+                let place = |d: f64| c.frame(d).onto(road(&c, d) * c.layout_sign(d)) * c.layout_sign(d);
+                let (x, square) = (place(d), 1f64.hypot((place(d + 1.) - place(d - 1.)) / 2.).recip());
+                let heads = heads(&built, &c, d);
+                let covers = |q: f64| heads.iter().any(|[l, r]| r - l > ONE && *l < x + q + 0.1 && *r > x + q - 0.1);
+                if covers(-WIDE[0] / 2.) || covers(WIDE[0] / 2.) {
+                    joined += 1;
+                    continue;
+                }
+                looked += 1;
+                // 짝이 없는 것도 레일이 제자리에 없는 것이다.
+                let wide = gauge(&heads, x, square).unwrap_or(0.);
+                worst = [worst[0].min(wide), worst[1].max(wide)];
+                if (wide - WIDE[0]).abs() > WIDE[1] {
+                    wrong += 1;
+                    println!("  {} {:+.1} m {name}: 궤간 {wide:.3} m", st.stop.name, d - st.d);
+                }
+            }
+        }
+        let text = format!("{} {name}: 잰 곳 {looked}, 겹친 곳 {joined}, 궤간 {:.3}~{:.3} m, 틀린 곳 {wrong}", st.stop.name, worst[0], worst[1]);
+        println!("{text}");
+        if wrong > 0 || f64::from(looked) < (to - from) / BY * 0.6 {
+            bad.push(text);
+        }
     }
     assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
 }

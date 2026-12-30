@@ -9,6 +9,7 @@ use super::exit_form::{Site, TINTED, stone_posts};
 use super::globe_lamp::globe;
 use super::hall_crown::{Crown, crown_oval, in_oval};
 use super::hall_fittings::print;
+use super::hall_walls::clad_lift;
 use super::k1n_survey::{Face, Room as Walls, Spot};
 use super::k4_north::notices;
 use super::k4_south::{blue_board, octagons};
@@ -304,6 +305,11 @@ fn passage(b: &Batch, e: &Entrance, s: &Site) {
     blue_board(b, e, s, [2.36, front + 0.3], e.width - 0.75);
 }
 
+/// 정부과천청사의 두 벽에서 개찰구 바로 안쪽에 하나씩 서는 승강기(23399, 46217, 46218, 32104)의 가운데. 개찰구에서
+/// 재며, 거리는 추정이다. 승강장의 승강기도 이 바로 아래에 선다.
+pub fn inner_lift(code: &str, id: &str) -> Option<f64> {
+    (!WEB_LOOK && (code, id) == ("K4", "439")).then_some(-2.4)
+}
 /// Called when the common hall stands.
 pub fn hall(b: &Batch, id: &str, upper: &Upper) {
     if WEB_LOOK || !b.course.line.code.starts_with("K4") {
@@ -369,6 +375,13 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
             }
             // 35089, 46210, 30026.
             octagons(b, upper);
+            // 밝은 판을 두른 상자이고 문은 대합실 가운데를 본다(23399, 46217, 46218, 32104). 깊이는 추정이다.
+            if let Some(at) = inner_lift(&b.course.line.code, id) {
+                let hall = upper.hall;
+                for (x, s) in [(hall.left, 1.), (hall.right, -1.)] {
+                    clad_lift(b, hall.gate + at, x, s, hall.y, [1.4, js::min(top, 3.)], Some(0xd9d6cc));
+                }
+            }
         }
         "440" => {
             // 38668.

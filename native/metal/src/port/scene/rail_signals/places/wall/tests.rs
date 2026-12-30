@@ -30,9 +30,11 @@ fn intrusion(c: &Course, d: f64, points: &[[f64; 2]]) -> f64 {
     let train = &c.line.train;
     let roads = roads(c, d);
     let overhang = c.curvature(d).abs() * js::pow(train.length, 2.) * 0.066;
-    let roll = js::sin(c.frame(d).roll) * c.layout_sign(d);
+    let (f, sign) = (c.frame(d), c.layout_sign(d));
+    let roll = js::sin(f.roll) * sign;
     let inside = |p: &[f64; 2], road: &f64| {
-        let q = p[0] - road;
+        // 점은 땅에서 잰 것이므로 배치의 선로도 땅의 자리로 옮긴다.
+        let q = p[0] - f.onto(road * sign) * sign;
         let lean = js::max(0., -p[1] * roll * js::sign(q));
         train.width / 2. + overhang + lean - q.abs()
     };
@@ -76,7 +78,9 @@ fn signals_on_the_walls_keep_off_the_trains() {
             for (d, wall) in hung {
                 let points = corners(c, &kit, d);
                 let s = js::sign(wall);
-                let out = points.iter().map(|p| p[0] * s).fold(f64::NEG_INFINITY, js::max);
+                // 벽은 배치의 좌표이므로 땅에서 잰 점을 되돌려 견준다.
+                let (f, sign) = (c.frame(d), c.layout_sign(d));
+                let out = points.iter().map(|p| f.flat(p[0] * sign) * sign * s).fold(f64::NEG_INFINITY, js::max);
                 let deep = intrusion(c, d, &points);
                 if deep > 0. || !(-0.01..0.05).contains(&(out - wall.abs())) {
                     wrong.push(format!("{} {:+} {d:.0}: wall {wall:.2}, drawn to {out:.3}, {deep:.3} in the way", c.line.code, c.dir));

@@ -2,6 +2,7 @@
 //! 웹 장면 묶음이나 이식한 Rust 장면에서 온다.
 mod astc;
 pub mod between;
+mod bias;
 mod blur;
 mod canvas;
 mod environment;
@@ -13,6 +14,7 @@ mod gloss;
 pub mod gpu;
 pub mod grade;
 mod material;
+mod mirror;
 mod motion;
 mod msl;
 mod native;

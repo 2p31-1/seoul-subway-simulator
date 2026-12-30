@@ -1167,10 +1167,20 @@ mod tests {
             up: [[f64; 2]; 2],
             left: Option<&'static str>,
         }
+        /// 용산의 저상 선로와 그 섬: 7·8번 OSM 458500959, 9번 458500958, 12·13번 428895606. 마지막 섬은 폭이 12.8 m라 가운데
+        /// 줄이 두 선로에서 8.1 m로 아래의 허용값을 넘는다. 그래서 면마다 선로에서 4.7 m 안쪽의 줄을 적는다. 그 두 줄은 지도에서
+        /// 읽은 것이 아니라 9·10번 섬의 두 끝과 선로의 표(scene/han.rs)로 셈한 자리다.
+        #[rustfmt::skip]
+        const BERTHS: [(&[u8], [[f64; 2]; 2]); 4] = [
+            (&[7, 8], [[-1373.5, 4166.7], [-1063.0, 3883.3]]),
+            (&[9], [[-1356.9, 4129.8], [-1046.1, 3844.1]]),
+            (&[12], [[-1376.1, 4118.8], [-1059.0, 3829.8]]),
+            (&[13], [[-1380.8, 4113.8], [-1063.5, 3824.7]]),
+        ];
         #[rustfmt::skip]
         let stands = [
-            // OSM 458500959, 458500958
-            Stand { line: "K1S", name: "용산", janghang: false, down: [[-1373.5, 4166.7], [-1063.0, 3883.3]], up: [[-1356.9, 4129.8], [-1046.1, 3844.1]], left: Some("맡지 않은 역: KTX는 7·8번에서 북쪽으로 약 16 m 나간다") },
+            // 용산은 선로마다 섬이 달라 아래의 `BERTHS`를 본다.
+            Stand { line: "K1S", name: "용산", janghang: false, down: BERTHS[0].1, up: BERTHS[2].1, left: None },
             // OSM 315166255, 315166253
             Stand { line: "K1S", name: "영등포", janghang: false, down: [[-6155.4, 5594.5], [-6551.4, 5801.5]], up: [[-6163.8, 5579.0], [-6571.4, 5794.3]], left: Some("맡지 않은 역: 섬이 신도림 쪽으로 치우쳐 KTX는 약 118 m, 무궁화호는 약 4 m 나간다") },
             // OSM 624436707, 624436706
@@ -1185,8 +1195,9 @@ mod tests {
             Stand { line: "K1S", name: "평택", janghang: false, down: [[9436.0, 63761.8], [9656.5, 64049.0]], up: [[9425.2, 63770.3], [9643.5, 64057.3]], left: None },
             // OSM 624352365, 624352355
             Stand { line: "K1S", name: "성환", janghang: false, down: [[13174.1, 72249.5], [13160.1, 72009.7]], up: [[13160.1, 72250.5], [13146.1, 72010.7]], left: None },
-            // OSM 624352454, 624352457
-            Stand { line: "K1S", name: "천안", janghang: false, down: [[14910.7, 84190.7], [14975.1, 83795.9]], up: [[14896.6, 84189.0], [14959.4, 83793.5]], left: None },
+            // OSM 624352454, 624352457의 두 끝에서, 섬을 끼고 달리는 두 선로(985750771과 985750774, 985750772와 985750773)의 가운데. 지도의
+            // 섬은 선로보다 1.0~1.4 m 서쪽으로 치우쳐, 상행의 섬은 가장자리가 본선의 가운데에서 0.4 m인 곳도 있다. 앱은 섬을 두 선로 사이에 놓는다.
+            Stand { line: "K1S", name: "천안", janghang: false, down: [[14912.1, 84190.9], [14976.1, 83796.1]], up: [[14897.8, 84189.2], [14960.7, 83793.7]], left: None },
             // OSM 624352468, 624352471
             Stand { line: "K1S", name: "천안", janghang: true, down: [[14922.5, 83708.2], [14883.7, 83967.2]], up: [[14869.1, 83963.4], [14910.3, 83701.6]], left: None },
             // OSM 113360957, 112552722
@@ -1238,15 +1249,14 @@ mod tests {
                 let (roads, paths) = (Roads::new(&c), intercity_paths(&c, &ROWS, None));
                 for stand in stands.iter().filter(|s| s.line == line) {
                     let st = c.stations.iter().find(|s| s.stop.name == stand.name).unwrap();
-                    // 정차점에서 선로를 따라 잰 거리와 오른쪽으로 떨어진 거리. 천안에서는 두 선로가 비스듬하다.
+                    // 선로를 따라 잰 거리.
                     let place = |[x, z]: [f64; 2]| {
                         let mut d = st.d;
                         for _ in 0..30 {
                             let p = c.frame(d);
                             d += (x - p.x) * p.dx + (z - p.z) * p.dz;
                         }
-                        let p = c.frame(d);
-                        [d, (z - p.z) * p.dx - (x - p.x) * p.dz]
+                        d
                     };
                     let mut said = BTreeSet::new();
                     let mut seen = [0; 2];
@@ -1258,8 +1268,11 @@ mod tests {
                         let down = path.forward * dir > 0.;
                         seen[usize::from(down)] += 1;
                         let half = path.kind.lengths().iter().sum::<f64>() / 2.;
-                        let [p, q] = (if down { stand.down } else { stand.up }).map(place);
-                        let (a, z) = (js::min(p[0], q[0]), js::max(p[0], q[0]));
+                        let berth = path.berth.filter(|_| stand.name == "용산");
+                        let island = berth.map(|n| BERTHS.iter().find(|b| b.0.contains(&n)).unwrap().1);
+                        let row = island.unwrap_or(if down { stand.down } else { stand.up });
+                        let [p, q] = row.map(place);
+                        let (a, z) = (js::min(p, q), js::max(p, q));
                         // 승강장 밖으로 나간 길이. 안이면 음수다.
                         let out = |a: f64, z: f64| js::max(a - (call.at - half), call.at + half - z);
                         let mut faults = vec![];
@@ -1271,20 +1284,36 @@ mod tests {
                             faults.push(format!("그린 섬 {:.0}~{:.0} 밖으로 {:.1} m", from - st.d, to - st.d, out(from, to)));
                         }
                         // 문은 승강장이 있는 쪽으로 연다. 선로의 가운데에서 승강장의 가운데까지는 넓은 섬에서도 8 m 안이다.
-                        let middle = p[1] + (q[1] - p[1]) * (call.at - p[0]) / (q[0] - p[0]);
-                        let door = roads.axis(&c, path, call.at).zip(roads.platform_side(&c, path, call.at));
-                        // 두 선로가 비스듬한 곳에서는 배치의 자리와 땅의 옆 거리가 달라, 선로도 땅의 자리로 옮겨 잰다.
-                        let beside = door.map(|(x, side)| {
+                        // 승강장과 선로를 땅의 자리로 옮겨, 열차의 가운데에서 이 열차의 선로에 수직인 한 줄 위에서 잰다. 두 끝의 옆 거리를
+                        // 그 사이에서 고르게 나누면, 이 열차의 선로가 승강장 옆에서 굽는 만큼(상행 장면의 천안 7.9 m, 하행 장면의 아산 4.6 m) 틀린다.
+                        let f = c.frame(call.at);
+                        let across = |[x, z]: [f64; 2]| [(x - f.x) * f.dx + (z - f.z) * f.dz, (z - f.z) * f.dx - (x - f.x) * f.dz];
+                        let [[s, u], [t, v]] = row.map(across);
+                        let middle = u + (v - u) * s / (s - t);
+                        let reach = |x: f64, side: f64| {
                             let road = c.place(call.at, x * c.layout_sign(call.at), 0.);
-                            (middle - place([road.x, road.z])[1]) * side * path.forward
-                        });
-                        if !beside.is_some_and(|m| m > 1. && m < 8.) {
+                            (middle - across([road.x, road.z])[1]) * side * path.forward
+                        };
+                        let near = |m: f64| m > 1. && m < 8.;
+                        let door = roads.axis(&c, path, call.at).zip(roads.platform_side(&c, path, call.at));
+                        let beside = door.map(|(x, side)| reach(x, side));
+                        if !beside.is_some_and(near) {
                             faults.push(format!("문 쪽의 승강장까지 {beside:.1?}"));
                         }
+                        // 용산에서 제 번호가 아니라 옆의 본선에 섰다면 여기서 걸려야 한다.
+                        if let Some((_, side)) = door.filter(|_| berth.is_some()) {
+                            let mut passing = path.clone();
+                            passing.berth = None;
+                            let there = roads.axis(&c, &passing, call.at).map(|x| reach(x, side));
+                            if there.is_none_or(near) {
+                                faults.push(format!("본선에 서도 가려내지 못함: {there:.1?}"));
+                            }
+                        }
                         let what = format!(
-                            "{line} {dir:+} {} {} {:?}: 열차 {:+.0}±{half:.0}, 승강장 {:+.0}~{:+.0} {faults:?} {}",
+                            "{line} {dir:+} {} {}{} {:?}: 열차 {:+.0}±{half:.0}, 승강장 {:+.0}~{:+.0} {faults:?} {}",
                             stand.name,
                             if down { "하행" } else { "상행" },
+                            berth.map_or(String::new(), |n| format!(" {n}번")),
                             path.kind,
                             call.at - st.d,
                             a - st.d,

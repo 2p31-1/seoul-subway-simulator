@@ -5,6 +5,7 @@ use crate::canvas::{Align, Baseline, canvas_map, css};
 use crate::geom::{Color, color};
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
+use crate::scene::airport_stations::sky_pane;
 use crate::scene::geometry::{Batch, HALF, P, WHITE, tint};
 use crate::scene::stations::incheon1_guide::seoul;
 use crate::scene::stations::incheon2::stone;
@@ -238,10 +239,11 @@ fn skylight(b: &Batch, room: &Room, up: &Upper) {
     let at = |k: f64| foot + (head - foot) * k;
     let white = tint(0xe9ecea, 1.35);
     let slope = [-1., -0.78, -0.3, -0.12, 0.12, 0.3, 0.78, 1.].map(|k: f64| [mid + k * half, at(js::min(1., (1. - js::abs(k)) / 0.88))]);
+    let (pane, sky) = sky_pane(&b.kit, Mat::LAMP, 0xdcebee);
     for (i, pair) in slope.windows(2).enumerate() {
         let points = [P(pair[0][0], pair[0][1]), P(pair[1][0], pair[1][1])];
         if i == 1 || i == 5 {
-            b.sweep(Mat::LAMP, u, v, &points, 0xdcebee, 1., 3.2);
+            b.sweep(pane, u, v, &points, sky, 1., 3.2);
         } else {
             b.sweep(Mat::BASE, u, v, &points, white, 1., 3.2);
         }

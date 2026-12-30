@@ -183,6 +183,16 @@ fn home_past(c: &Course, s: &Platform, t: &Platform, reverse: bool, now: f64, lo
             return if loops && leaves(c, t.d, shared) { place(false) } else { shared };
         }
     }
+    // 줄기에 닿기 전의 자리는 위에서 셈하지 못한다. 상행이 제 분기기로 따로 셈하면, 두 선로가 겹친 단선에서
+    // 분기기가 어느 선로의 것인지 방향마다 달리 읽혀 상봉 앞 망우선의 장내신호기가 25 m쯤 갈린다. 기준 선형에서 셈한다.
+    if let Some(lane) = c.track.lane.as_ref().filter(|_| c.line.shared) {
+        let (map, at) = (&*lane.course, lane.reference(t.d));
+        let there = map.nearest(at);
+        let before = there.index.checked_add_signed(dir as isize).and_then(|i| map.stations.get(i));
+        if let Some(before) = before.filter(|_| (there.d - at).abs() < 5.) {
+            return t.d - (home_past(map, before, there, !reverse, at - (now - t.d), loops) - at);
+        }
+    }
     if let Some(place) = before_the_points(c, s, t, reverse, now) {
         return place;
     }
@@ -286,12 +296,12 @@ mod tests {
         const MAST: f64 = 4.2;
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let [map, _] = db.trunk("K1S");
-        let (mut bad, mut seen) = (vec![], 0);
+        let (mut bad, mut seen) = (vec![], vec![]);
         for st in &map.stations {
             for (reverse, dir) in [(false, 1.), (true, -1.)] {
                 let Some(enter) = held_points(&map, st, -dir, dir, reverse) else { continue };
                 let leave = held_points(&map, st, dir, dir, reverse).unwrap();
-                seen += 1;
+                seen.push(format!("{} {dir:+}", st.stop.name));
                 let [home, start] = [SignalRole::Home, SignalRole::Departure].map(|role| heads(&map, st.index, reverse, role));
                 println!("{} {dir:+}: 장내 {:+.1?}, 출발 {:+.1?}", st.stop.name, home.iter().map(|d| d - st.d).collect::<Vec<_>>(), start.iter().map(|d| d - st.d).collect::<Vec<_>>());
                 assert_eq!((home.len(), start.len()), (1, 1), "{} {dir:+}", st.stop.name);
@@ -305,8 +315,9 @@ mod tests {
                 }
             }
         }
-        // 병점과 성환의 상행, 오산과 평택의 두 방향.
-        assert!(seen == 6 && bad.is_empty(), "{seen} {bad:#?}");
+        // 성환의 하행 대피선에는 시각표에서 비키는 열차가 없지만, 지도에 분기기가 있어 신호기는 똑같이 그 바깥에 선다.
+        assert_eq!(seen, ["병점 -1", "오산 +1", "오산 -1", "평택 +1", "평택 -1", "성환 +1", "성환 -1"]);
+        assert!(bad.is_empty(), "{bad:#?}");
     }
     /// 구내가 따로 놓는 분기기도 장내신호기의 안쪽에 있다. 값은 선로의 표와 지도에서 읽은 첨단에 100 m를 더한 것이고, 4호선
     /// 금정은 등진 분기기의 접촉한계에서 60 m다. 신호기가 전철주를 피해 옮겨 서는 4.2 m는 뺀다.

@@ -716,7 +716,10 @@ mod tests {
         let mut rows = load_seoul_buildings().unwrap();
         rows.retain(|b| !shops_at(b.x, b.z).is_empty());
         let city = city(rows);
-        let (upstairs, street): (Vec<Key>, Vec<Key>) = city.blocks.order.iter().partition(|k| !city.trades_below(**k));
+        // 칸에 담은 자리로는 가게를 찾지 못하는 건물뿐인 칸은 앱도 다시 짓지 않는다.
+        let shops: Vec<Key> = city.blocks.order.iter().copied().filter(|k| city.trades(*k)).collect();
+        assert!(shops.len() * 10 > city.blocks.order.len() * 9, "{} {}", shops.len(), city.blocks.order.len());
+        let (upstairs, street): (Vec<Key>, Vec<Key>) = shops.into_iter().partition(|k| !city.trades_below(*k));
         assert!(!upstairs.is_empty() && upstairs.len() * 20 < street.len(), "{} {}", upstairs.len(), street.len());
         for day in [JUNE, DECEMBER] {
             let follow = |hour: f64| upstairs.iter().filter(|k| city.hours_at(**k, Some(at(day, hour))).is_some()).count();

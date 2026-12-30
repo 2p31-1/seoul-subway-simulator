@@ -301,9 +301,18 @@ impl<'a> Room<'a> {
         let at = |d: f64, half: f64| [gate + d - half, gate + d + half];
         // As concourse.rs hangs them: gates, ticket machines, extinguishers, the
         // network map and advertisements, on the right also the staff room.
-        let near = vec![at(0., 0.72), at(4.45, 1.95), at(7.6, 0.2), at(9.6, 2.3), at(-3.4, 0.85), at(-5.5, 0.85), at(-6.6, 0.2)];
-        let far = vec![at(0., 0.72), at(-4.4, 2.3), at(5.6, 0.85), at(7.7, 0.85), at(9.8, 0.85), at(11.9, 0.85), [z - 4.95, z]];
+        let mut near = vec![at(0., 0.72), at(4.45, 1.95), at(7.6, 0.2), at(9.6, 2.3), at(-3.4, 0.85), at(-5.5, 0.85), at(-6.6, 0.2)];
+        let mut far = vec![at(0., 0.72), at(-4.4, 2.3), at(5.6, 0.85), at(7.7, 0.85), at(9.8, 0.85), at(11.9, 0.85), [z - 4.95, z]];
         let edge = MOUTH_WIDTH / 2. + 0.12;
+        // 반대쪽 개찰구까지 이어지는 대합실은 옆벽이 끝까지 가고, 어귀 사이에 벽이 없다.
+        let last = upper.hall.end() - 0.3;
+        let mut between = [p + edge, q - edge];
+        if let Some([row, _]) = upper.hall.back {
+            for wall in [&mut near, &mut far] {
+                wall.extend([[z - 0.3, upper.hall.behind() + 0.1], [row - 0.72, row + 0.72]]);
+            }
+            between[1] = between[0];
+        }
         Room {
             b,
             y,
@@ -315,7 +324,7 @@ impl<'a> Room<'a> {
             right,
             bare: upper.bare,
             hall: upper.hall,
-            span: [[a + 0.12, z - 0.3], [a + 0.12, z - 0.3], [p + edge, q - edge]],
+            span: [[a + 0.12, last], [a + 0.12, last], between],
             taken: [near, far, vec![]],
         }
     }

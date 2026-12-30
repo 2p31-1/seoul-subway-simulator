@@ -373,7 +373,9 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) -> Option<[Arc<Cours
         let spread = spreads(&rough, up, old).into();
         rough = relay(&rough, Track { spread: Some(spread), ..down.clone() });
     }
-    let rise: Samples<f64> = rises(&rough, |d| elevation(&up.profile, old(d))).into();
+    // 광교 너머에서는 두 선로가 함께 내려가 차량기지의 선로에 잇는다.
+    let yard = |d: f64| super::map::terminal_yards::beyond(&rough, d);
+    let rise: Samples<f64> = rises(&rough, |d| if yard(d) { rough.frame(d).y } else { elevation(&up.profile, old(d)) }).into();
     // 두 선로를 지나는 차체가 모두 닿지 않는 승강장 끝선을 두 방향이 함께 쓴다.
     let mut shared = Track { rise: Some(rise.clone()), spread: rough.track.spread.clone(), ..down.clone() };
     // 더 긴 열차가 서는 승강장에서 짧은 열차가 서는 자리. 그 자리에서도 끝선에 닿지 않아야 한다.

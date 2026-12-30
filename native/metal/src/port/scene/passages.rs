@@ -145,7 +145,9 @@ impl Passages {
                     let (u, v) = (dx / run, dz / run);
                     let on = (x - foot.x) * u + (z - foot.z) * v;
                     let off = (x - foot.x) * v - (z - foot.z) * u;
-                    if on < run * 0.6 || on > run + 1. || off.abs() > MOUTH_WIDTH / 2. || wish.0 * u + wish.1 * v < 0.5 {
+                    // 어귀 바로 뒤에도 바닥이 있으면 그 벽 너머에 선 사람은 나가는 것이 아니다.
+                    let wall = if above.back.is_some() { 0.5 } else { 1. };
+                    if on < run * 0.6 || on > run + wall || off.abs() > MOUTH_WIDTH / 2. || wish.0 * u + wish.1 * v < 0.5 {
                         continue;
                     }
                     if feet < foot.y - 0.5 || feet > p.y + 1.5 {

@@ -60,41 +60,57 @@ struct Level {
     y: f64,
     /// 건널목 둘레 선로 한가운데의 자리와 도로면의 높이, 2차로 길의 포장이 레일에 닿는 반폭. 1 m마다.
     bed: Vec<[f64; 4]>,
+    /// 이 건널목이 높이를 정하는 도로의 끝이 모두 드는 네모: 서, 북, 동, 남.
+    around: [f64; 4],
 }
 struct Levels(Vec<Level>);
+/// 건널목의 점과 그 앞의 점은 1 m, 선로의 점은 포장의 반폭 안에서만 답한다. 그 거리에 1 cm를 더해 감싼다.
+fn around(name: &str, nodes: &[[f64; 2]], bed: &[[f64; 4]]) -> [f64; 4] {
+    let r = bed.iter().map(|p| p[3]).fold(1., js::max) + 0.01;
+    let before = APPROACH.iter().filter(|(of, _)| *of == name).map(|(_, p)| *p);
+    let points = bed.iter().map(|p| [p[0], p[1]]).chain(nodes.iter().copied()).chain(before);
+    points.fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |[a, b, u, v], [x, z]| {
+        [js::min(a, x - r), js::min(b, z - r), js::max(u, x + r), js::max(v, z + r)]
+    })
+}
 /// 이 노선이 땅 위에서 지나는 건널목.
 fn levels(c: &Course) -> Arc<Levels> {
-    c.memo.get(|| {
-        let mut found: Vec<(f64, f64)> = vec![(9., 0.); LEVEL.len()];
-        let mut d = 0.;
-        while d < c.length {
-            let p = c.frame(d);
-            // 두 선로의 가운데가 이 선로에서 1 km 가까이 떨어진 곳은 없으므로, 그보다 먼 건널목에는 9 m 안에 들지 못한다.
-            let far = |n: &[f64; 2]| js::abs(n[0] - p.x) > 1000. || js::abs(n[1] - p.z) > 1000.;
-            if LEVEL.iter().all(|(_, nodes)| nodes.iter().all(far)) {
-                d += 1.;
-                continue;
-            }
-            let q = gap_at(c, d) * 0.5 * c.layout_sign(d);
-            let (x, z) = (p.x - p.dz * p.onto(q), p.z + p.dx * p.onto(q));
-            for ((_, nodes), best) in LEVEL.iter().zip(&mut found) {
-                let r = nodes.iter().map(|n| js::hypot(&[n[0] - x, n[1] - z])).fold(f64::INFINITY, js::min);
-                if r < best.0 {
-                    *best = (r, d);
-                }
-            }
+    c.memo.get(|| find_levels(c))
+}
+fn find_levels(c: &Course) -> Levels {
+    let mut found: Vec<(f64, f64)> = vec![(9., 0.); LEVEL.len()];
+    let mut d = 0.;
+    while d < c.length {
+        let p = c.frame(d);
+        // 두 선로의 가운데가 이 선로에서 1 km 가까이 떨어진 곳은 없으므로, 그보다 먼 건널목에는 9 m 안에 들지 못한다.
+        let far = |n: &[f64; 2]| js::abs(n[0] - p.x) > 1000. || js::abs(n[1] - p.z) > 1000.;
+        if LEVEL.iter().all(|(_, nodes)| nodes.iter().all(far)) {
             d += 1.;
+            continue;
         }
-        let near = LEVEL.iter().zip(found).filter(|(_, (r, d))| *r < 9. && !c.tunnel(*d));
-        let bed = |d: f64| {
-            let p = c.frame(d);
-            let gap = gap_at(c, d) * 0.5;
-            let q = gap * c.layout_sign(d);
-            [p.x - p.dz * p.onto(q), p.z + p.dx * p.onto(q), p.y + PAVED, js::abs(gap) + 4.4]
-        };
-        let around = |d: f64| js::upto(js::max(0., d - SPREAD), js::min(c.length, d + SPREAD), 1.).map(bed).collect();
-        Levels(near.map(|((name, nodes), (_, d))| Level { name, nodes, d, y: c.frame(d).y + PAVED, bed: around(d) }).collect())
-    })
+        let q = gap_at(c, d) * 0.5 * c.layout_sign(d);
+        let (x, z) = (p.x - p.dz * p.onto(q), p.z + p.dx * p.onto(q));
+        for ((_, nodes), best) in LEVEL.iter().zip(&mut found) {
+            let r = nodes.iter().map(|n| js::hypot(&[n[0] - x, n[1] - z])).fold(f64::INFINITY, js::min);
+            if r < best.0 {
+                *best = (r, d);
+            }
+        }
+        d += 1.;
+    }
+    let near = LEVEL.iter().zip(found).filter(|(_, (r, d))| *r < 9. && !c.tunnel(*d));
+    let bed = |d: f64| {
+        let p = c.frame(d);
+        let gap = gap_at(c, d) * 0.5;
+        let q = gap * c.layout_sign(d);
+        [p.x - p.dz * p.onto(q), p.z + p.dx * p.onto(q), p.y + PAVED, js::abs(gap) + 4.4]
+    };
+    let level = |d: f64| -> Vec<[f64; 4]> { js::upto(js::max(0., d - SPREAD), js::min(c.length, d + SPREAD), 1.).map(bed).collect() };
+    let made = near.map(|((name, nodes), (_, d))| {
+        let bed = level(d);
+        Level { name, nodes, d, y: c.frame(d).y + PAVED, around: around(name, nodes, &bed), bed }
+    });
+    Levels(made.collect())
 }
 /// 길 가운데에서 울타리와 벽을 비울 거리, 추정. 선로와 거의 나란히 건너는 길은 넓게 비운다.
 fn open_half(name: &str) -> f64 {
@@ -149,7 +165,12 @@ pub(super) fn level_sites(c: &Course) -> Vec<(&'static str, &'static [[f64; 2]],
 }
 /// 건널목 위에 놓인 도로의 끝이면 그 도로면의 높이.
 pub fn level_node(c: &Course, x: f64, z: f64) -> Option<f64> {
-    let levels = levels(c);
+    let levels = c.memo.peek(|| find_levels(c));
+    // 온 도시의 도로 끝을 묻는데 거의 모두 건널목에서 멀다.
+    let away = |l: &Level| x < l.around[0] || z < l.around[1] || x > l.around[2] || z > l.around[3];
+    if levels.0.iter().all(away) {
+        return None;
+    }
     let close = |n: &[f64; 2]| js::abs(n[0] - x) < 1. && js::abs(n[1] - z) < 1. && js::hypot(&[n[0] - x, n[1] - z]) < 1.;
     let before = |l: &&Level| !WEB_LOOK && APPROACH.iter().any(|(name, n)| *name == l.name && close(n));
     let off = |p: &&[f64; 4]| [p[0] - x, p[1] - z];
@@ -400,6 +421,48 @@ mod tests {
                 }
             }
             assert!(seen > 30, "{dir} {seen}");
+        }
+    }
+    /// 네모로 먼저 거른 답이 건널목의 점을 모두 훑은 답과 비트까지 같다.
+    #[test]
+    fn far_road_ends_are_passed_over_without_a_change() {
+        let slow = |levels: &Levels, x: f64, z: f64| {
+            let close = |n: &[f64; 2]| js::abs(n[0] - x) < 1. && js::abs(n[1] - z) < 1. && js::hypot(&[n[0] - x, n[1] - z]) < 1.;
+            let before = |l: &&Level| !WEB_LOOK && APPROACH.iter().any(|(name, n)| *name == l.name && close(n));
+            let off = |p: &&[f64; 4]| [p[0] - x, p[1] - z];
+            let at = levels.0.iter().find(|l| l.nodes.iter().any(close)).map(|l| l.y);
+            let beside = || nearest(levels.0.iter().find(before)?.bed.iter(), off).map(|(_, p)| p[2]);
+            at.or_else(beside).or_else(|| nearest(levels.0.iter().flat_map(|l| &l.bed), off).filter(|(far, p)| *far < p[3]).map(|(_, p)| p[2]))
+        };
+        let db = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for line in ["K1", "Kc", "KcN"] {
+            for dir in [1., -1.] {
+                let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&db, line, start, dir, None, None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                let all = levels(&c);
+                let same = |x: f64, z: f64| {
+                    let (new, old) = (level_node(&c, x, z), slow(&all, x, z));
+                    assert_eq!(new.map(f64::to_bits), old.map(f64::to_bits), "{line} {dir} {x} {z}");
+                    usize::from(new.is_some())
+                };
+                let mut found = 0;
+                for l in &all.0 {
+                    let [a, b, u, v] = l.around;
+                    for x in js::through(a - 9., u + 9., 2.3) {
+                        found += js::through(b - 9., v + 9., 2.3).map(|z| same(x, z)).sum::<usize>();
+                    }
+                    let points = l.nodes.iter().chain(APPROACH.iter().filter(|p| p.0 == l.name).map(|p| &p.1)).copied();
+                    for [x, z] in points.chain(l.bed.iter().map(|p| [p[0], p[1]])) {
+                        for r in [0., 0.999, 1., 1.001, 4.39, 4.41, 6., 7.] {
+                            found += [[r, 0.], [-r, 0.], [0., r], [0., -r]].map(|[p, q]| same(x + p, z + q)).iter().sum::<usize>();
+                        }
+                    }
+                }
+                assert_eq!(found > 0, !all.0.is_empty(), "{line} {dir}");
+                assert!(line == "K1" || found > 100, "{line} {dir} {found}");
+                assert_eq!(same(0., 0.) + same(f64::NAN, 0.) + same(90000., 90000.), 0);
+            }
         }
     }
     /// 전차선 기둥이 곧게 건너는 길에 서지 않고, 길 밖의 기둥은 제자리에 있다.

@@ -1,6 +1,7 @@
 //! 교차로의 모퉁이. 두 도로의 가장자리가 만나는 각진 모서리를 둥근 연석과 보도로 바꾼다. 반지름은 도로
 //! 폭에 따라 정한 추정값이고, 옆 모퉁이까지의 거리가 모자라면 줄인다.
 use super::geometry::Batch;
+use super::road_bank::{self, Banks, Brink};
 use super::road_meet::{Meets, Way};
 use super::street_finish::{ASPHALT, SIDEWALK};
 use super::subway_entrances::{Entrance, entrances_near};
@@ -321,11 +322,43 @@ pub fn place(pavement: &Batch, street: &Batch, c: &Corner, wells: &[[[f64; 2]; 4
     let tone = super::props::placing::paving(v3(c.at[0], 0., c.at[1])).blocks;
     street.add(walk_around(&shapes.walk, c, wells).as_ref().unwrap_or(&shapes.walk), SIDEWALK, &at(0.), tone);
 }
+/// 모퉁이 보도의 바깥 가장자리에서 땅까지 비탈을 놓는다. 곧은 보도의 바깥에 놓는 것과 같다(road_bank.rs).
+pub fn bank(banks: &mut Banks, c: &Corner, ground: &dyn Fn(f64, f64) -> f64, taken: &dyn Fn(f64, f64) -> bool) {
+    for [a, b] in c.rim() {
+        let long = (b[0] - a[0]).hypot(b[1] - a[1]);
+        if long < 0.02 {
+            continue;
+        }
+        let (dx, dz) = ((b[0] - a[0]) / long, (b[1] - a[1]) / long);
+        // 바깥은 두 길이 만나는 모서리의 반대쪽이다.
+        let sign = ((b[1] - c.at[1]) * dx - (b[0] - c.at[0]) * dz).signum();
+        let at = |t: f64, q: f64, y: f64| v3(a[0] + dx * t - dz * q, a[2] + (b[2] - a[2]) * (t / long).clamp(0., 1.) + y, a[1] + dz * t + dx * q);
+        // 선분은 둥근 가장자리보다 조금 바깥을 지난다. 그 틈이 없게 보도 윗면의 바로 밑으로 물린다.
+        banks.add(&Brink { at: &at, edge: -sign * 0.02 * c.size, sign, top: road_bank::TOP - 0.01, ground, taken }, 0., long);
+    }
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::scene::road_meet::tests::divided;
+
+    /// 모퉁이의 비탈이 보도의 바깥에서 시작해 땅에서 끝나고, 보도와 차도 위로 나오지 않는다.
+    #[test]
+    fn the_bank_of_a_corner_runs_out_to_the_ground() {
+        let m = divided();
+        let found: Vec<Corner> = (0..8).flat_map(|i| corners(&m, i, (0..8).filter(move |o| *o != i))).collect();
+        assert_eq!(found.len(), 4);
+        for c in &found {
+            let mut banks = Banks::default();
+            bank(&mut banks, c, &|_, _| -0.3, &|_, _| false);
+            let points = banks.points();
+            let (high, low) = points.iter().fold((f64::NEG_INFINITY, f64::INFINITY), |(h, l), p| (h.max(p.y), l.min(p.y)));
+            assert!((high - road_bank::TOP + 0.01).abs() < 1e-6 && (-0.36..-0.3).contains(&low), "{low} {high}");
+            // 아스팔트를 덮지 않는다.
+            assert!(points.iter().all(|p| !c.covers([p.x, p.z], 0.)), "{c:?}");
+        }
+    }
 
     /// 굽은 이음매의 두 토막에서 늘이거나 줄인 끝이 한 점에서 만난다. 예전에는 부호가 뒤집혀 바깥쪽 보도가
     /// 벌어지고 안쪽 난간이 엇갈렸다(구로 남쪽의 굽은 고가).

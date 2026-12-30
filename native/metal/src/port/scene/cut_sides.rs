@@ -59,6 +59,13 @@ const ROWS: &[Row] = &[
     // 9Ea7jFvnkZQ 93-99 s: grass slopes on both sides of the platforms, as far as the tunnels.
     Row { lines: &["Kd"], from: "야목", to: "사리", metres: [4465., f64::INFINITY], sides: Sides::Open },
     Row { lines: &["Kd"], from: "사리", to: "한대앞", metres: [0., 216.], sides: Sides::Open },
+    // 굴 어귀(1,189 m)까지 다리다. 지도의 다리가 어귀에서 시작하고 고속철대로가 1,245~1,263 m에서 그 밑을 지난다. 사진
+    // 26867에서도 난간이 어귀 쪽으로 이어지고 높은 옹벽이 없다(아산에서 이쪽을 본 것이라는 점은 추정). 땅의 표는 어귀 앞의 산비탈을 레일 위 15 m까지 적어
+    // 땅이 없는 곳에 벽이 섰다. 끝은 그 표가 레일 아래로 1 m 내려가는 곳이다.
+    Row { lines: &["K1S"], from: "쌍용", to: "아산", metres: [1185., 1345.], sides: Sides::Open },
+    // 지도에서는 굴 어귀(3,039 m)까지 다리이고 금강로와 폭 10 m의 두 길이 그 밑을 지난다. 사진은 찾지 못해 벽이 없다는 것은
+    // 추정이다. 표고에는 이곳에 산비탈이 그대로 있다.
+    Row { lines: &["K4"], from: "오남", to: "별내별가람", metres: [2840., 3045.], sides: Sides::Open },
 ];
 /// Half a piece of the walls in `way.rs`, which asks in the middle of it, and a little more.
 const PIECE: f64 = 2.5;

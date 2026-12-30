@@ -31,6 +31,8 @@ use std::sync::Arc;
 pub const OFFSET: f64 = 64.3;
 const THROAT: f64 = -197.;
 const CLEARANCE: f64 = 118.2;
+/// 1번과 2번 선로 사이의 섬이 시작하고 끝나는 자리.
+const ISLAND: [f64; 2] = [-105., 196.3];
 
 const ICE: u32 = 0xe1e5e4;
 const NAVY: u32 = 0x164789;
@@ -44,6 +46,13 @@ fn origin(c: &Course, st: &Platform) -> f64 {
 /// directions. The trains out and back stop 64 m apart.
 pub fn incheon_access(c: &Course, st: &Platform) -> f64 {
     origin(c, st) + c.dir * OFFSET
+}
+
+/// 1번과 2번 선로 사이에 그려지는 섬의 두 끝, 선로를 따라 잰 거리. 두 선로의 열차가 64 m 어긋나 서므로
+/// (`map::set_back`) 섬은 1번 선로의 정차점에서 앞뒤로 같은 길이가 아니다.
+pub fn incheon_island(c: &Course, st: &Platform) -> [f64; 2] {
+    let [a, z] = ISLAND.map(|u| origin(c, st) + c.dir * u);
+    [js::min(a, z), js::max(a, z)]
 }
 
 /// The station at the Incheon end of the course.
@@ -420,7 +429,7 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
         }
     };
     // Island ways 231020827 + 625094674 and side platform 625094675.
-    slab(-105., 196.3, e, gap - e);
+    slab(ISLAND[0], ISLAND[1], e, gap - e);
     slab(-41., 196.3, side, side + 6.41);
     slab(191.7, 196.3, gap - e, side);
     slab(121., 133., -3.49, e);

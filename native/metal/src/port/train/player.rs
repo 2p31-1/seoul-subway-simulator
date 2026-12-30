@@ -274,6 +274,12 @@ pub struct PlayerTrain {
     early: Vec<Write>,
 }
 
+/// How bright the screen of the cameras is with this share of the mains and this much light in
+/// the cab. In the dark it is as bright as the other screens of the desk (`cab_prints` in
+/// look.rs: 1.22 * 0.34), so that seats and people can be told apart. An estimate.
+fn feed_light(mains: f64, cab: f64) -> f64 {
+    mains * (0.4 + 0.6 * cab)
+}
 /// Cameras watch the saloon on the sets of lines 2 to 8, and on the newest
 /// of line 1.
 fn has_feed(spec: &TrainSpec, code: &str) -> bool {
@@ -374,11 +380,11 @@ impl PlayerTrain {
         self.train.light_cab(kit, level);
         self.light_feed(kit);
     }
-    /// The screen of the cameras is turned down in a dark cab. How far is an estimate.
+    /// The screen of the cameras is turned down in a dark cab.
     fn light_feed(&self, kit: &Surfaces) {
         if let Some(feed) = &self.feed {
             let state = &self.train.coatings.state;
-            let light = state.power[0] * (0.2 + 0.8 * state.cab[0]);
+            let light = feed_light(state.power[0], state.cab[0]);
             kit.edit(feed.material, false, |m| m.color = crate::geom::rgb(light, light, light));
         }
     }
@@ -485,6 +491,14 @@ mod tests {
         fn written(&self, kit: &Surfaces, key: Mat) -> usize {
             self.written.get(&kit.material(key).map.as_ref().unwrap().id).copied().unwrap_or(0)
         }
+    }
+
+    #[test]
+    fn the_cameras_are_as_bright_as_the_other_screens_in_the_dark() {
+        assert_eq!(feed_light(1., 1.), 1.);
+        assert!((feed_light(1., 0.) - 1.22 * 0.34).abs() < 0.03);
+        assert!(feed_light(1., 0.2) > feed_light(1., 0.));
+        assert_eq!(feed_light(0., 1.), 0.);
     }
 
     /// The numbers on the desk belong to the frame they are shown in.

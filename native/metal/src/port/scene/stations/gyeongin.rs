@@ -1,7 +1,7 @@
 //! src/scene/stations/gyeongin.ts
 use super::anyang_front::{anyang_front, anyang_store};
 use super::baegun_cutting::baegun_cutting;
-use super::bridge_hall::{deck_shell, plan_deck_hall, plan_wide_hall, plan_under_hall};
+use super::bridge_hall::{deck_shell, gates_at_both_ends, plan_deck_hall, plan_wide_hall, plan_under_hall};
 use super::direction_boards::hang_guide;
 use super::bucheon_front::{bucheon_north, bucheon_south};
 use super::bupyeong_front::{bupyeong_north, bupyeong_south};
@@ -992,11 +992,20 @@ fn flanged(code: &str) -> bool {
 /// At Yeoncheon the window behind the gates
 /// (26096) has the red roofs, the chimney and the ridge of 28753, which looks into the sun along
 /// the tracks and so to the south. The others look up the line, which
-/// 30902, 31893, 31583, 29649, 31563, 30855, 30892, 31556, 31692, 31881 and the plan 53844 show
+/// 30899, 30902, 31893, 31583, 29649, 31563, 30855, 30892, 31556, 31692, 31881 and the plan 53844 show
 /// and the rest is an estimate. It only matters
 /// where stairs reach both ends of the building.
 fn gates_face_down(code: &str) -> bool {
     matches!(code, "100-3" | "101" | "148" | "155" | "P142" | "P151" | "P159")
+}
+/// 역곡(53840), 중동(53838), 송내(53837, 27761)의 안내도와 사진에는 개찰구가 대합실의 양 끝에 선로를 가로질러 한 줄씩 있고, 줄마다 그 안쪽에
+/// 두 승강장의 계단이 있다. 나가는 길은 두 줄 사이의 바닥에서 옆으로 나는데 여기서는 그 바닥의 끝에 둔다.
+/// 전곡(31246, 28690, 28730)과 안양(31693, 31692)은 계단이 개찰구 안쪽의 바닥에 문 없이 닿는다. 사진의 개찰구는 한
+/// 줄인데 여기서는 두 끝의 계단마다 한 줄씩 둔다(추정). 연천은 반대쪽 끝에 계단이 있는지 사진으로 확인하지 못해 넣지 않는다.
+/// 병점의 안내도(53844)에도 개찰구 안쪽 바닥의 양 끝에 두 승강장의 계단이 있고, 계단 끝은 그 바닥으로 트인다. 실제의 개찰구는
+/// 남쪽 계단 곁의 한 줄인데 여기서는 전곡, 안양처럼 끝마다 한 줄을 둔다(추정).
+fn gates_at_ends(code: &str) -> bool {
+    !WEB_LOOK && matches!(code, "100-2" | "146" | "149" | "150" | "P147" | "P157")
 }
 /// Bupyeong (#24557, #4328): the beige band sits over the name plates and has
 /// a narrower navy one on top.
@@ -1720,7 +1729,8 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
             wall(u, v, top, y + SILL);
         }
     }
-    if let Some((at, into, ways)) = &far {
+    // 대합실이 그 끝까지 있으면 문 안은 대합실이다.
+    if let Some((at, into, ways)) = far.as_ref().filter(|_| upper.is_none_or(|h| h.back.is_none())) {
         for &(way, deep) in ways {
             far_lobby(b, *at, *into, deep, way);
         }
@@ -2432,13 +2442,22 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     let chosen = flights.iter().find(|(d, s)| !WEB_LOOK && *s == way && covered[0].contains(d)).or(flights.first());
     let upper = hall.zip(chosen).and_then(|(hall, &(at, s))| {
         let [p, q] = covered[0];
-        let length = js::min(q - p, 30.);
-        let ends = [at, at + s * length].map(|d| middle(c, d));
+        let both = gates_at_ends(id) && flights.len() == 2;
+        let length = if both { q - p } else { js::min(q - p, 30.) };
+        // 끝까지 가는 대합실은 굽은 선로를 따라 가운데가 더 밀린다.
+        let ends = [0., if both { 0.5 } else { 0. }, 1.].map(|k| middle(c, at + s * length * k));
         let [l, r] = if c.dir > 0. { [hall.left, hall.right] } else { [-hall.right, -hall.left] };
         let stairs: Vec<f64> = aprons.iter().map(|p| (p.left + p.right) / 2.).chain(across).collect();
         // As wide as the flights on the narrowest of the platforms.
         let door = js::max(2.3, js::min_of(aprons.iter().map(|p| flight_width(id, p.right - p.left, None))));
         plan_wide_hall(c, st, at, s, length, js::max_of(ends) + l + 0.5, js::min_of(ends) + r - 0.5, &stairs, FLIGHT, None, door)
+            .map(|plain| {
+                if !both {
+                    return plain;
+                }
+                let lane = concourse::gate_span(c, st, &plain)[1] - 0.68;
+                gates_at_both_ends(&plain, at, length, lane).map_or(plain, |wide| concourse::keep_hall(c, st, wide))
+            })
     });
     if id == "144" {
         covered.push(oryu_dong(b, st, aprons, f));

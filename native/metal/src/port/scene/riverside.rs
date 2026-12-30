@@ -12,11 +12,10 @@ use crate::course::Course;
 use crate::geom::{Geometry, Path, Shape, ShapeGeometries, v2};
 use crate::js;
 use crate::lines::smoothstep;
-use crate::material::WEB_LOOK;
+use crate::material::{KeyMap, WEB_LOOK};
 use crate::seoul::city::unzip;
 use crate::seoul::cover::Cover;
 use serde::Deserialize;
-use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
@@ -86,12 +85,12 @@ impl RiverCover {
 /// Segments sorted into buckets, stored back to back.
 #[derive(Default)]
 struct Buckets<K> {
-    ranges: HashMap<K, Range<u32>>,
+    ranges: KeyMap<K, Range<u32>>,
     segments: Vec<Segment>,
 }
 impl<K: std::hash::Hash + Eq + Copy> Buckets<K> {
     fn new(entries: &[(K, Segment)]) -> Self {
-        let mut lists: HashMap<K, Vec<Segment>> = HashMap::new();
+        let mut lists: KeyMap<K, Vec<Segment>> = KeyMap::default();
         for (k, s) in entries {
             lists.entry(*k).or_default().push(*s);
         }

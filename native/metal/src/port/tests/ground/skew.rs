@@ -432,7 +432,8 @@ fn rails_meet_where_the_sections_join() {
 
 /// 서울 급행이 달리는 길의 한가운데에 레일 두 줄이 정말로 그려져 있는가. 어느 선형이 선로를 짓는지는 묻지 않고, 그려진
 /// 삼각형과 열차의 자리만 견준다. 남영 북쪽의 건넘선에서는 5 m마다 두 자리를 적는다. 배치의 좌표는 땅에서 줄거나 늘고 열차의
-/// 단면은 줄기에 직각이므로, 두 레일의 자리는 땅에서, 제 선로에 직각으로 잰다.
+/// 단면은 줄기에 직각이므로, 두 레일의 자리는 땅에서, 제 선로에 직각으로 잰다. 레일도 땅에서 읽는다(`Stretch::on_land`). 배치로
+/// 읽던 때는 완행과 비스듬한 대방의 두 자리에서, 제자리에 그려진 레일의 머리가 넓게 늘어나 없는 것으로 세였다.
 #[test]
 fn the_seoul_express_runs_between_the_rails_that_are_drawn() {
     /// 다른 시험과 같은 한도.
@@ -452,7 +453,7 @@ fn the_seoul_express_runs_between_the_rails_that_are_drawn() {
             let i = (d / SECTION) as usize;
             if parts.as_ref().is_none_or(|(n, _)| *n != i) {
                 let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
-                parts = Some((i, Stretch::new(&track_section(&c, &kit, a, z).model, &c, a, z)));
+                parts = Some((i, Stretch::on_land(&track_section(&c, &kit, a, z).model, &c, a, z)));
             }
             let rails = parts.as_ref().unwrap().1.rails(d);
             let near = |x: f64| rails.iter().filter(|r| r[1].abs() < 0.3).map(|r| r[0]).min_by(|p, q| (p - x).abs().total_cmp(&(q - x).abs()));
@@ -465,9 +466,7 @@ fn the_seoul_express_runs_between_the_rails_that_are_drawn() {
             // 이 선로가 단면과 이루는 기울기 때문에 단면에서 궤간이 넓어지는 배수.
             let (ahead, aside) = ((v.x - u.x) * p.dx + (v.z - u.z) * p.dz, (v.z - u.z) * p.dx - (v.x - u.x) * p.dz);
             let wide = 1f64.hypot(aside / ahead);
-            let laid = |x: f64| p.flat(x * wide * side) * side;
-            let real = |x: f64| p.onto(x * side) * side / wide;
-            let pair = wheel(laid(-half)).zip(wheel(laid(half))).map(|(l, r)| (real(l), real(r)));
+            let pair = wheel(-half * wide).zip(wheel(half * wide)).map(|(l, r)| (l / wide, r / wide));
             // 상행은 거리가 커지는 쪽이 서울역이다.
             let away = if (seoul - namyeong) > 0. { d - namyeong } else { namyeong - d };
             seen += 1;

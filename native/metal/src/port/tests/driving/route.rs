@@ -105,6 +105,47 @@ fn run(key: &str, dir: f64) {
     assert!(s.results.iter().all(|r| !r.corrected && r.error.abs() < 0.15), "{key} {dir}");
 }
 
+/// 검암의 독정 쪽에서 인천2호선은 공항철도의 위를 건넌다. 공항철도에서 가장 높은 것은 급전선을 드는 틀이다.
+#[test]
+fn incheon_two_clears_the_airport_line_at_geomam() {
+    // 레일 윗면에서 고가 바닥판의 아랫면까지와, 공항철도의 레일에서 그 틀의 꼭대기까지.
+    const DECK: f64 = 1.56;
+    const FRAME: f64 = 8.25;
+    let course = |key: &str, dir: f64| {
+        let origin = if dir == 1. { 0 } else { line(key).stops.len() - 1 };
+        let (plan, tracks) = departure(&DB, key, origin, dir, None, None);
+        Course::new(&plan.line, dir, &tracks)
+    };
+    for way in [1., -1.] {
+        let high = course("Kb", way);
+        let st = at(&high, "검암").clone();
+        near(st.ground.unwrap() - st.platform_depth.unwrap(), high.frame(st.d).y, 0.001, "검암");
+        near(high.frame(st.d).y, 23.5, 0.001, "검암");
+        for end in [-1., 1.] {
+            near(high.frame(st.d + end * high.half_train).y, 23.5, 0.001, "검암의 승강장");
+        }
+        // 올린 만큼 앞뒤의 비탈이 급해지지 않는다. 굴에서 나오는 비탈은 여기 들지 않는다.
+        for d in upto(500. + 881., 1.).map(|u| st.d + way * (u - 500.)) {
+            assert!(high.grade(d).abs() < 0.025, "{way} {:+.0} m {}", d - st.d, high.grade(d));
+        }
+        for dir in [1., -1.] {
+            let low = course("Ke", dir);
+            let from = at(&low, "검암").d;
+            let mut best = (f64::INFINITY, 0.);
+            for f in upto(140., 1.).map(|u| high.frame(st.d - way * u)) {
+                for g in upto(250., 1.).map(|u| low.frame(from - dir * u)) {
+                    let away = (f.x - g.x).hypot(f.z - g.z);
+                    if away < best.0 {
+                        best = (away, f.y - g.y);
+                    }
+                }
+            }
+            assert!(best.0 < 1.5, "{way} {dir}: 만나지 않음 {best:?}");
+            assert!(best.1 - DECK > FRAME, "{way} {dir}: 레일의 차 {:.2} m", best.1);
+        }
+    }
+}
+
 #[test]
 fn single_track_in_the_north_is_the_same_in_either_direction() {
     let c = start("K1", 1., None, Mode::Drive).course;

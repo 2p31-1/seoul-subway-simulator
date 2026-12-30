@@ -214,6 +214,9 @@ pub struct Params {
     /// 화면에 바로 쓰는 패스만 sRGB로 내보낸다.
     pub srgb_output: bool,
     pub lights: Lights,
+    /// 재질의 그림을 치우친 밉에서 읽는 짝. 거짓이면 적지 않아, 미리 만든 셰이더의 이름이 달라지지 않는다.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sharp: bool,
 }
 
 impl Params {
@@ -653,6 +656,15 @@ mod tests {
         let peak = |name: &str| made(name).blocks.iter().any(|b| b.slots.contains_key("peak"));
         assert!(peak("composite-wide") && !peak("composite"));
         assert!(made("composite-wide").fragment.contains("beyond") && !made("composite").fragment.contains("beyond"));
+    }
+
+    /// 그늘을 그리지 않아도 하늘을 깊이로 가린다. 가리지 않으면 운전대와 레일에 비친 해도 흰색을 넘는다.
+    #[test]
+    fn only_the_sun_in_the_sky_goes_beyond_white() {
+        let made = |name: &str| build(&Params::film(name), &FILM[name]);
+        for (name, wide) in [("composite", false), ("shade", false), ("composite-wide", true), ("composite-wide-grown", true)] {
+            assert_eq!(made(name).textures.iter().any(|t| t.name == "zMap"), wide, "{name}");
+        }
     }
 
     /// 시간 방식으로 늘리는 화면만 따로 읽는 것이 있다. 그늘은 톤 곡선과 디더 앞에서 멈춘다.

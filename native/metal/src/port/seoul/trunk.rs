@@ -148,6 +148,10 @@ impl On {
         let refuge = self.one_stop && self.course.line.code == c.line.code && map::l1::on_mapped_refuge(self.row);
         refuge && z > self.from && a < self.to
     }
+    /// `a`부터 `z`까지 줄기의 선로를 그대로 달리는가.
+    fn keeps_main(&self, a: f64, z: f64) -> bool {
+        js::through(a, z, 10.).into_iter().chain([z]).all(|d| self.roads(d)[0] == 0.)
+    }
     /// 달리는 선로와 반대 선로. 줄기의 배치 좌표.
     fn roads(&self, d: f64) -> [f64; 2] {
         self.roads_at(self.at(d))
@@ -243,6 +247,11 @@ pub fn shares(c: &Course, d: f64) -> bool {
 /// 줄기와 거기서의 거리, 이 계통의 하행과 상행이 달리는 선로.
 pub fn trunk_roads(c: &Course, d: f64) -> Option<(&Arc<Course>, f64, [f64; 2])> {
     let (on, _) = on(c, d).filter(|(_, w)| *w == 1.)?;
+    Some((&on.course, on.at(d), on.roads(d)))
+}
+/// `trunk_roads`에서 줄기가 `code`인 곳만. 다른 줄기의 선로는 재지 않는다.
+pub fn roads_over<'a>(c: &'a Course, d: f64, code: &str) -> Option<(&'a Arc<Course>, f64, [f64; 2])> {
+    let (on, _) = on(c, d).filter(|(on, w)| *w == 1. && on.course.line.code == *code)?;
     Some((&on.course, on.at(d), on.roads(d)))
 }
 /// `own`은 줄기가 없을 때의 값이다.
@@ -420,10 +429,8 @@ impl Home {
                 home = next;
                 continue;
             }
-            let whole = |on: &&On| on.weight(from) == 1. && on.weight(to) == 1. || on.enters_refuge(&c, from, to);
-            let Some(on) = c.track.trunks.iter().find(whole) else { return home };
-            let own_road = js::through(from, to, 10.).into_iter().chain([to]).all(|d| on.roads(d)[0] == 0.);
-            if !own_road && !common(&c, from, to) {
+            let Some(on) = held_by(&c, from, to) else { return home };
+            if !on.keeps_main(from, to) && !common(&c, from, to) {
                 return home;
             }
             home = Self { course: on.course.clone(), sign: home.sign, shift: home.shift + on.shift };
@@ -439,6 +446,15 @@ impl Home {
         let [a, z] = [a, z].map(|d| (d - self.shift) * self.sign);
         if a <= z { [a, z] } else { [z, a] }
     }
+}
+
+/// `a`부터 `z`까지의 토막을 통째로 줄기에서 지을 수 있으면 그 줄기.
+fn held_by(c: &Course, a: f64, z: f64) -> Option<&On> {
+    c.track.trunks.iter().find(|on| on.weight(a) == 1. && on.weight(z) == 1. || on.enters_refuge(c, a, z))
+}
+/// 기준 선형 `c`가 이 토막의 선로와 전주를 줄기에 맡기지 않고 스스로 놓는가. `Home::of`가 `c`에서 멈추는 조건이다.
+pub fn lays_itself(c: &Course, a: f64, z: f64, common: impl Fn(&Course, f64, f64) -> bool) -> bool {
+    held_by(c, a, z).is_none_or(|on| !on.keeps_main(a, z) && !common(c, a, z))
 }
 
 /// 배경(땅, 건물, 지도의 측선)을 지을 선형. 두 방향이 한 벌을 쓴다. 급행을 먼저 보내는 완행의 기준 선형은 그 역에서 대피선으로

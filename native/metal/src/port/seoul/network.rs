@@ -172,11 +172,16 @@ fn gyeongwon_level(code: &str) -> Option<f64> {
 /// The U Line passes over Line 1 at Hoeryong, where its platforms span the
 /// tracks, and again between Heungseon and Uijeongbu Jungang. Extra height of
 /// the viaduct leaves 7.5 m between the rails, an estimate for wires and deck.
+/// Incheon Line 2 crosses over the airport line 83 m before Geomam (OSM layer 2,
+/// photo 46867). The frames of the feeders there reach 8.25 m above the rails and
+/// the deck reaches 1.56 m below its own, over four tracks that it crosses while it
+/// still climbs. An estimate too. The platforms then lie 14.6 m over the street;
+/// in photo 27909 they look 15 to 17 m high.
 fn viaduct(key: &str, code: &str) -> f64 {
     match code {
-        _ if !key.starts_with("Kj") => 0.,
-        "U111" => 5.5,
-        "U117" => 6.,
+        "I207" if key == "Kb" => 7.,
+        "U111" if key.starts_with("Kj") => 5.5,
+        "U117" if key.starts_with("Kj") => 6.,
         _ => 0.,
     }
 }
@@ -556,6 +561,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     if on && key == "K7" && labels[if down { 0 } else { labels.len() - 1 }].code == "709" {
         super::map::jangam::extend(&mut path, down);
     }
+    if on && key == "K6" && labels[if down { labels.len() - 1 } else { 0 }].code == "648" {
+        super::map::sinnae::extend(&mut path, down);
+    }
     if key == "K1G"
         && let Some(sindorim) = find("140")
         && sindorim > 0
@@ -569,7 +577,16 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         distances[guro] += super::map::SHUTTLE_STOP;
     }
     // Heights and water along a leg were read as fractions between the mapped stops.
-    let surveyed = distances.clone();
+    let mut surveyed = distances.clone();
+    // 종점을 승강장의 가운데로 옮긴 만큼 되돌린다. 그대로 두면 신창 앞의 땅 높이가 굴 어귀에서 62 m 밀려, 옹벽이 땅보다 높이 선다.
+    if on {
+        if let Some(m) = terminal_centre(key, &labels[0].name) {
+            surveyed[0] += m;
+        }
+        if let Some(m) = terminal_centre(key, &labels[labels.len() - 1].name) {
+            *surveyed.last_mut().expect("no stops") += m;
+        }
+    }
     if on {
         for i in (0..labels.len()).filter(|&i| !(down && fixed[i])) {
             distances[i] += recentred(key, &labels[i].code).map_or(0., |m| m * dir);
@@ -1975,6 +1992,16 @@ fn depart(
         if key == "K5" {
             let db = db.clone();
             pair[0].fork = Some(Others::new(move || vec![db.trunk("K5M")[0].clone()]));
+        }
+        // 검암에서 공항철도의 위를 건너는 인천2호선.
+        if key == "Ke" {
+            let db = db.clone();
+            pair[0].crossed = Some(Others::new(move || vec![db.trunk("Kb")[0].clone()]));
+        }
+        // 거꾸로, 검암에서 인천2호선의 밑을 지나는 공항철도.
+        if key == "Kb" {
+            let db = db.clone();
+            pair[0].beneath = Some(Others::new(move || vec![db.trunk("Ke")[0].clone()]));
         }
         if key == "K1" {
             let db = db.clone();

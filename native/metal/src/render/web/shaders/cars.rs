@@ -30,14 +30,14 @@ const COAT: &str = "
 	}
 	";
 
-/// 밤의 시내버스는 실내등이 켜져 안이 들여다보인다. 하늘빛이 어두울 때만 켠다.
+/// 밤의 시내버스는 실내등이 켜져 안이 들여다보인다. 하늘빛이 어두울 때만 켠다. 켜는 때가 날씨로 달라지지 않게 구름은 뺀다.
 /// `lamp`가 -2인 면이 시내버스의 유리이고, 그림판의 아홉째 칸에 의자와 손잡이가 있다.
 /// 위에서부터 등이 달린 천장, 통로 건너편의 어두운 창과 창 기둥, 창턱 밑의 벽이 보인다.
 /// 건너편은 2.2 m 안쪽에 있는 것으로 보고 보는 방향에 따라 옆으로 민다. 밝기와 깊이는 추정이다.
 const CABIN: &str = "
 	if(lamp<-1.5){
 		vec3 zenith=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);
-		float day=dot(getIBLRadiance(zenith,zenith,.9),vec3(.25,.65,.1));
+		float day=dot(clearRadiance(zenith,zenith,.9),vec3(.25,.65,.1));
 		float dusk=1.-smoothstep(.06,.30,day);
 		float down=fract((1.-vMapUv.y)*float(textureSize(map,0).y)/64.);
 		vec3 print=texture2D(map,vMapUv).rgb;

@@ -4,7 +4,7 @@
 //! 굴 안의 지도는 어림으로 그린 선이라 쓰지 않는다. 앱의 자료와 지도의 판이 달라 멀리 떨어진 곳도 그대로 둔다.
 use super::centre::{Beside, across, find, sections};
 use super::l1::reference;
-use super::south::bends;
+use super::south::{bends, straight_main};
 use crate::course::{Course, MARGIN, STEP};
 use crate::js;
 use crate::lines::{Line, mix, smoothstep};
@@ -78,6 +78,7 @@ pub fn hold(line: &Line, tunnels: &[u8], x: &mut [f64], z: &mut [f64]) {
 const PART: [f64; 2] = [1.6, 4.1];
 /// 지도의 점이 실제 분기기에는 없는 굽이로 꺾여 중심선을 쓰지 않는 옆 선로. 죽전의 하행은 반지름이 42 m, 상행은 131 m, 안산의
 /// 상행은 114 m까지 급해지고, 검암의 바깥 본선은 갈라지는 곳에서 487 m로 휜다. 배치가 정한 굽이를 그쪽 본선과 함께 옮긴다.
+/// 검암의 하행 본선은 거기에 `straight_main`을 더한다.
 pub const BENT: [(&str, &str); 5] = [("Kd", "죽전-down"), ("Kd", "죽전-up"), ("Kd", "안산-up"), ("Ke", "검암-down"), ("Ke", "검암-up")];
 /// 역마다 옆 선로(대피선, 통과선)의 중심선에서 잰 거리: 하행 쪽, 상행 쪽. 선로가 없는 역은 비어 있다.
 struct Loops(Vec<[Option<Beside>; 2]>);
@@ -192,7 +193,8 @@ pub fn places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
             return Some([x, x + by]);
         }
         let own = loops[side].as_ref().and_then(|road| road.at(d)).map(|own| clear(x + (own - x) * weight, x, [[gap, gap + by], [0.; 2]][side]));
-        Some([x, x + aside(x, mains[side], own)])
+        let straight = if side == 0 { straight_main(c, d) } else { 0. };
+        Some([x, x + aside(x, mains[side], own) + straight])
     });
     Some([Some([0.; 2]), (gap > 0.5).then_some([gap, gap + by])].into_iter().flatten().chain(loops).collect())
 }

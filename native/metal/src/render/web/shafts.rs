@@ -34,13 +34,14 @@ fn visible(intensity: f64, thick: f64) -> f64 {
 }
 
 /// 빗방울과 눈송이가 빛을 더 흩는 정도. 장면의 짙기는 먼 풍경이 흐려지는 정도라 가까운 빗속의 빛에는 모자란다.
-/// 굴의 등은 더 밝고(73.7) 낮의 등은 어두우며(4.47), 맑은 밤과 안개는 짙기가 이 사이에 들지 않는다. 값은 추정이다.
-fn drops(intensity: f64, thick: f64) -> f64 {
+/// `wet`는 비나 눈이 올 때 시점이 바깥에 있는 몫이고, 마른 날과 굴속에서는 0이다. 마른 역 안과 낮의 굴 어귀도 등의 세기와 짙기가 빗속의
+/// 밤과 겹치므로 그 둘로는 가리지 못한다. 값은 추정이다.
+fn drops(intensity: f64, thick: f64, wet: f64) -> f64 {
     let step = |a: f64, b: f64, v: f64| {
         let x = ((v - a) / (b - a)).clamp(0., 1.);
         x * x * (3. - 2. * x)
     };
-    1. + 7. * step(0.0014, 0.0026, thick) * (1. - step(0.004, 0.008, thick)) * step(10., 30., intensity) * (1. - step(45., 65., intensity))
+    1. + 7. * step(0.6, 1., wet) * step(0.0014, 0.0026, thick) * (1. - step(0.004, 0.008, thick)) * step(10., 30., intensity) * (1. - step(45., 65., intensity))
 }
 
 /// 걷는 그림의 크기.
@@ -56,13 +57,13 @@ pub struct Beam {
 }
 
 impl Beam {
-    /// 그림자가 있는 등은 전조등 하나다. 꺼졌거나 보일 만큼 공기가 짙지 않으면 없다.
-    pub fn new(p: &Pass, size: [u32; 2]) -> Option<Self> {
+    /// 그림자가 있는 등은 전조등 하나다. 꺼졌거나 보일 만큼 공기가 짙지 않으면 없다. `wet`는 [`drops`]에 쓴다.
+    pub fn new(p: &Pass, size: [u32; 2], wet: f64) -> Option<Self> {
         let l = p.lights.iter().find(|l| l.kind == "spot" && l.shadow.is_some())?;
         let s = l.shadow.as_ref()?;
         let thick = p.fog.as_ref()?.density;
         let bright = l.color.max_element();
-        let power = l.intensity * bright * visible(l.intensity, thick) * drops(l.intensity, thick);
+        let power = l.intensity * bright * visible(l.intensity, thick) * drops(l.intensity, thick, wet);
         if power <= 0. {
             return None;
         }
@@ -74,9 +75,10 @@ impl Beam {
         let half = DMat4::from_translation(DVec3::splat(0.5)) * DMat4::from_scale(DVec3::splat(0.5));
         // 원점에서 먼 좌표는 여기서 덜어 낸다.
         let shadow = half * v.projection * v.view * eye.world;
+        let [w, h] = size.map(f64::from);
         let numbers = [
             [eye.projection.x_axis.x, eye.projection.y_axis.y, eye.near, eye.far],
-            [f64::from(size[0]), f64::from(size[1]), 0., 0.],
+            [w, h, -eye.projection.z_axis.x * w / 2., -eye.projection.z_axis.y * h / 2.],
             [at.x, at.y, at.z, l.decay],
             [axis.x, axis.y, axis.z, l.distance],
             [l.angle.cos(), (l.angle * (1. - l.penumbra)).cos(), thick, power],

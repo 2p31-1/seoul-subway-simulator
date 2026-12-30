@@ -500,12 +500,13 @@ impl Guests {
             }
         }
         // Whoever has left the platform first goes first where the roads join.
-        for l in self.plan.loops[self.plan.way[g.path]].iter().chain(g.beside.map(|i| &self.plan.refuges[i])).filter(|l| front <= l[1] && l[1] < self.plan.last - 1.5 * STEP) {
-            if trains.iter().any(|b| b.at > l[2] + 2. && b.at - b.half < l[1]) {
-                end = end.min(l[1] - 20.);
-            }
-        }
-        end
+        self.yields(&g, trains).map_or(end, |l| end.min(l - 20.))
+    }
+    /// 승강장을 먼저 떠난 열차에 차례를 내주는 열차이면 그 앞에서 두 선로가 모이는 자리.
+    fn yields(&self, g: &Guest, trains: &[Body]) -> Option<f64> {
+        let loops = self.plan.loops[self.plan.way[g.path]].iter().chain(g.beside.map(|i| &self.plan.refuges[i]));
+        let ahead = loops.filter(|l| g.at + g.half <= l[1] && l[1] < self.plan.last - 1.5 * STEP);
+        ahead.filter(|l| trains.iter().any(|b| b.at > l[2] + 2. && b.at - b.half < l[1])).map(|l| l[1]).min_by(f64::total_cmp)
     }
     /// The trains by their place in `intercity_paths`, `f` of the way from
     /// the tick before to the last, and from where to where on the side road.
@@ -514,10 +515,12 @@ impl Guests {
         self.on.iter().map(move |g| (self.plan.paths[g.path].0, g.was + (g.at - g.was) * f, side(g)))
     }
     /// Front, rear, how far the signals let it go and whether it takes the
-    /// road beside that of the player between `a` and `z`.
-    pub fn takers(&self, a: f64, z: f64) -> impl Iterator<Item = (f64, f64, f64, bool)> + '_ {
+    /// road beside that of the player between `a` and `z`. 승강장을 먼저 떠난 열차 `first`에 차례를 내주고 선로가 모이는 자리 앞에
+    /// 설 수 있는 열차는 빠진다.
+    pub fn takers(&self, a: f64, z: f64, first: Option<Body>) -> impl Iterator<Item = (f64, f64, f64, bool)> + '_ {
         let over = move |l: &[f64; 3]| l[0] - 30. < z && l[1] + 30. > a;
-        self.on.iter().map(move |g| {
+        let yields = move |g: &Guest| first.and_then(|b| self.yields(g, &[b])).is_some_and(|l| g.at + g.half + g.v * g.v / 2.2 <= l);
+        self.on.iter().filter(move |g| !yields(g)).map(move |g| {
             let side = self.plan.loops[self.plan.way[g.path]].iter().any(over) || g.beside.is_some_and(|i| over(&self.plan.refuges[i]));
             (g.at + g.half, g.at - g.half, g.to, side)
         })

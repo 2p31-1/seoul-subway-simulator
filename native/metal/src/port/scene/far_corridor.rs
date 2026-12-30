@@ -437,7 +437,9 @@ impl FarCorridor {
                 if d < a || d >= b || plan.retold(road.id, t) {
                     continue;
                 }
-                let [p, q] = straight(u.p.x, u.p.z, u.p.y - 0.19, v.p.x, v.p.z, v.p.y - 0.19, 0.04);
+                // 삼각선이 급행과 겹치는 첫머리는 조금 낮춰 두 면이 떨리지 않는다.
+                let low = if plan.on_express(road.id, u.p, v.p) { 0.24 } else { 0.19 };
+                let [p, q] = straight(u.p.x, u.p.z, u.p.y - low, v.p.x, v.p.z, v.p.y - low, 0.04);
                 let deck = guro_upper_road(road.id, (u.own + v.own) * 0.5);
                 out.surface(&p, &q, 1.87, rail(width));
                 out.shoulders(land, &p, &q, 1.87, deck);

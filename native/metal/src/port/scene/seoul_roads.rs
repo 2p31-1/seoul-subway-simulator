@@ -204,8 +204,14 @@ impl RoadTile {
             halts: median_stop::halts(roads, cell),
         };
         let mut walls = underpass::Walls::default();
+        // 지하차도의 지붕 옆에 흙 비탈을 놓을 수 없는 자리. 보도 옆의 비탈과 같다.
+        let taken = |x: f64, z: f64| {
+            let (y, roof) = (land.ground(x, z), clearance(x, z, 0., 0., 0.));
+            let rails = y < roof && y + 1.3 > roof - TRAINS;
+            rails || streets.contains(x, z, 0.1) || land.on_track(x, z, 1., 1., 0.) || land.water(x, z) || at_entrance(x, z, 0.05) || road_bank::stood(x, z)
+        };
         for id in roads.corrected(cell) {
-            walls.add(grade, id, &|x, z| land.ground(x, z));
+            walls.add(grade, id, &|x, z| land.ground(x, z), &taken, &mut tile.banks);
             tile.segment(id, stops.get(&id).map_or(&[], Vec::as_slice));
         }
         std::mem::take(&mut tile.banks).place(&tile.street);
@@ -247,6 +253,17 @@ struct Builder<'a> {
     /// 이 칸에 닿는 중앙 정류장.
     halts: Vec<Halt>,
 }
+/// 고가 밑과 모퉁이에서도 보도 옆에 비탈을 놓는 곳: 2호선 건대입구 동쪽 네거리의 가운데(x, z)와 반지름.
+///
+/// 고가 밑의 길과 둥근 모퉁이에는 비탈을 놓지 않아, 2번 출구 앞에서 보도의 옆면이 드러난 단으로 보였다. 사진에서는 보도와
+/// 계단 앞이 한 바닥이다. 다른 고가 역은 보지 않아 이 네거리에만 놓는다. 반지름은 추정이다.
+const KONKUK_CROSSROADS: ([f64; 2], f64) = ([8189.5, 2894.6], 45.);
+fn banked(c: &Course, x: f64, z: f64) -> bool {
+    let ([u, v], reach) = KONKUK_CROSSROADS;
+    !crate::material::WEB_LOOK && c.line.code == "K2" && js::hypot(&[x - u, z - v]) < reach
+}
+/// `Clearance`의 지붕에서 레일까지.
+const TRAINS: f64 = 6.7;
 /// 눕힌 끝을 이웃의 도로면보다 이만큼 낮게 놓아 두 면이 다투지 않게 한다.
 const LAID: f64 = 0.004;
 /// From the top of a narrow road down to the grass at its edge. More than this
@@ -273,6 +290,11 @@ impl Builder<'_> {
             for c in self.own_corners(way).iter() {
                 let wells: Vec<_> = entrances_near(c.at[0], c.at[1]).filter_map(|e| Some(stair_pit::outline(e, self.land.dug_to(e)?))).collect();
                 road_corner::place(&self.pavement, &self.street, c, &wells);
+                if banked(&self.grade.course, c.at[0], c.at[1]) {
+                    let (land, streets) = (self.land, self.streets);
+                    let taken = |x: f64, z: f64| streets.contains(x, z, 0.1) || land.on_track(x, z, 1., 1., 0.) || land.water(x, z) || at_entrance(x, z, 0.05) || road_bank::stood(x, z);
+                    road_corner::bank(&mut self.banks, c, &|x, z| land.ground(x, z), &taken);
+                }
             }
         }
         // 신호 기둥이 피할 둥근 모퉁이.
@@ -300,7 +322,7 @@ impl Builder<'_> {
             campus_verge(grove, street, walkers, row, land, floor);
             return;
         }
-        let profile = grade.profile(id);
+        let profile = grade.drawn(id);
         let Grade { a, b, upper, overpass, roof } = profile;
         let (h, yaw) = ((a + b) * 0.5, js::atan2(dx, dz));
         if !bridge && !freeway && h < 6.3 && land.water(cx, cz) {
@@ -321,6 +343,7 @@ impl Builder<'_> {
             return;
         }
         let open = roof == f64::NEG_INFINITY;
+        let banked = open || banked(course, cx, cz);
         let (entry, exit) = (begin * 0.01, end * 0.01);
         let left = v3(dz, 0., -dx);
         let dir = *v3(u - x, b - a, v - z).normalize();
@@ -552,11 +575,10 @@ impl Builder<'_> {
             }
         }
         // 길가의 기둥, 난간, 가로등은 열차의 자리에 서지 않는다. 레일보다 한참 낮은 고가 밑의 길과, 지붕보다
-        // 높은 길은 여기에 들지 않는다. `ROOF`는 `Clearance`의 지붕에서 레일까지이고, `height`는 세우는 것의 높이다.
+        // 높은 길은 여기에 들지 않는다. `height`는 세우는 것의 높이다.
         let on_rails = |p: Vector3, size: f64, height: f64| {
-            const ROOF: f64 = 6.7;
             let roof = floor(p.x, p.z, size, size, 0.);
-            p.y < roof && p.y + height > roof - ROOF
+            p.y < roof && p.y + height > roof - TRAINS
         };
         // 신호등은 정지선이 아니라 횡단보도가 있는 토막이 맡는다.
         let sites: Vec<Option<Arc<SignalSite>>> = meeting
@@ -936,7 +958,7 @@ impl Builder<'_> {
                 let fits = |t: f64, reach: f64| !by_rails || !on_rails(at(t, edge + sign * reach, 0.13), 0.3, 1.3);
                 let mut tight: Vec<([f64; 2], f64)> = vec![];
                 // 보도가 끊긴 자리에서는 차도의 옆면이 드러난다. 다른 길이 덮지 않는 곳만 묻는다.
-                if !raised && open {
+                if !raised && banked {
                     let taken = |x: f64, z: f64| streets.contains(x, z, 0.02) || land.on_track(x, z, 1., 1., 0.) || rails_below(x, z) || land.water(x, z) || at_entrance(x, z, 0.05) || road_bank::stood(x, z);
                     let outside = Brink { at: &at, edge: edge + sign * 0.02, sign, top: 0., ground: &|x, z| land.ground(x, z), taken: &taken };
                     for [lo, hi] in rest(0., length, &mut paved.clone()) {
@@ -959,7 +981,7 @@ impl Builder<'_> {
                         for ([lo, hi], [near, far]) in stair_pit::around([lo, hi], [0.1, reach], &wells) {
                             strip_in(street, SIDEWALK, edge + sign * (near + far) * 0.5, -0.19, far - near, 0.65, look.blocks, lo, hi);
                         }
-                        if !raised && open {
+                        if !raised && banked {
                             let taken = |x: f64, z: f64| {
                                 streets.contains(x, z, 0.1) || land.on_track(x, z, 1., 1., 0.) || rails_below(x, z) || land.water(x, z) || at_entrance(x, z, 0.05) || road_bank::stood(x, z)
                             };

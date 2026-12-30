@@ -106,7 +106,9 @@ pub fn machine(b: &Batch, id: &str, [d, beside]: [f64; 2], x: f64, s: f64, f: f6
             }
         }
         // Green and white beside a white cabinet (5577, 37092).
-        "I113" => pair(&[0xe4e6e4, 0x3f8f5c]),
+        // 다른 역의 자리(가운데에서 5.13 m)에서는 의자와 이름판 사이라 5577의 초록 자판기 옆
+        // 보관함(`under_c.rs`)이 설 데가 없다. 승강장 가운데로 옮긴다. 거리는 추정.
+        "I113" => vendors(b, (d + beside) / 2. - 5.13 * b.course.dir, x, f, s, &[0xe4e6e4, 0x3f8f5c], true),
         // White beside a blue cabinet (38402).
         "I114" => pair(&[0x24489a, 0xe9ecee]),
         _ => return false,

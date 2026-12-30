@@ -79,6 +79,8 @@ pub struct Material {
     pub values: Values,
     /// 움직임 흐림에서 붙잡아 두는지와 그때 키우는 배율. 0이면 흐린다.
     pub steady: f64,
+    /// 공기에 뜬 먼지. 시간 방식에서는 늘린 뒤에 그린다.
+    pub airy: bool,
 }
 
 impl std::ops::Deref for Material {
@@ -295,7 +297,7 @@ impl From<scn::Material> for Material {
             maps: m.maps,
             textures,
         };
-        Self { structure, rank: m.id as u64, values, steady: 0. }
+        Self { structure, rank: m.id as u64, values, steady: 0., airy: false }
     }
 }
 
@@ -381,7 +383,7 @@ impl Material {
             maps,
             textures,
         };
-        Self { structure, rank, values, steady: m.steady }
+        Self { structure, rank, values, steady: m.steady, airy: m.airy }
     }
 }
 

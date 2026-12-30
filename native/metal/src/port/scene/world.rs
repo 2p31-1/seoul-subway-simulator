@@ -308,11 +308,16 @@ impl RailWorld {
             let other = s.spawn(|| stages::time(Step::Train, || OtherTrains::assemble(c, &kit)));
             let metro = matches!(c.line.code.as_bytes(), [b'K', b'2'..=b'8', ..]);
             let dispatch = s.spawn(move || metro.then(|| dispatch(sim, net)));
-            let blocks = s.spawn(|| stages::time(Step::Read, Blocks::load));
+            let blocks = s.spawn(|| {
+                let blocks = stages::time(Step::Read, Blocks::load);
+                // 땅을 셈한 뒤에 여는 스레드가 혼자 그리던 것. 그동안 다른 스레드는 모두 이것을 기다렸다.
+                stages::time(Step::Terrain, super::road_models::warm);
+                blocks
+            });
             let timetable = s.spawn(|| free_timetable(&sim.plan, c, net, |f| read(&format!("data/{f}")).ok()));
             let across = s.spawn(|| Across::open(c, net, |f| read(&format!("data/{f}")).ok()));
             // 옆 노선과 갈라지는 노선의 선형은 간격 검사와 땅이 차례로 찾는다. 기다리지 않게 함께 만들기 시작한다.
-            for beside in [&map.track.others, &map.track.fork].into_iter().flatten() {
+            for beside in [&map.track.others, &map.track.fork, &map.track.crossed, &map.track.beneath].into_iter().flatten() {
                 s.spawn(|| stages::time(Step::Track, || beside.courses().len()));
             }
             // 땅을 깎고, 첫 화면의 신호기를 세우며 차례로 기다리던 것. 땅을 묻지 않는 값이라 옆
@@ -321,6 +326,8 @@ impl RailWorld {
                 stages::time(Step::Terrain, || own_sides(&map, 0.));
             });
             early(s, || stages::time(Step::Track, || places::warm(&map)));
+            // 열차를 놓을 때 이 스레드가 혼자 만들며 기다리던 것.
+            early(s, || stages::time(Step::Train, super::passengers::warm));
             let envelope = s.spawn(|| stages::time(Step::Track, || Arc::new(Clearance::new(&map))));
             fn done<T>(thread: std::thread::ScopedJoinHandle<T>) -> T {
                 thread.join().unwrap_or_else(|e| std::panic::resume_unwind(e))

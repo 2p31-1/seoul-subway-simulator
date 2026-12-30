@@ -5,9 +5,8 @@ use super::yard_joins::join_offset;
 use crate::course::Course;
 use crate::js;
 use crate::lines::mix;
-use crate::material::WEB_LOOK;
+use crate::material::{KeyMap, WEB_LOOK};
 use crate::seoul::map::l1::{loops_on_the_map, passing_mains};
-use std::collections::HashMap;
 
 const CELL: f64 = 8.;
 const STEP: f64 = 6.;
@@ -20,15 +19,17 @@ const NEAR: f64 = 1.65;
 const CLOSE: f64 = 2.8;
 
 /// 부본선 위의 점과 거기서 부본선이 가는 방향.
-struct Loops(HashMap<(i32, i32), Vec<[f64; 4]>>);
+struct Loops(KeyMap<(i32, i32), Vec<[f64; 4]>>);
 fn cell(x: f64, z: f64) -> (i32, i32) {
     (js::floor(x / CELL) as i32, js::floor(z / CELL) as i32)
 }
 fn loops(c: &Course) -> Loops {
-    let mut cells: HashMap<_, Vec<_>> = HashMap::new();
-    let [from, to] = [c.stations.first(), c.stations.last()].map(|s| s.map_or(0., |s| s.d));
+    let mut cells: KeyMap<_, Vec<_>> = KeyMap::default();
+    let [from, to] = [(c.stations.first(), -1.), (c.stations.last(), 1.)].map(|(s, side)| {
+        s.map_or(side * REACH, |s| s.d + side * crate::seoul::map::terminal_yards::reach(c, s).unwrap_or(REACH))
+    });
     // 선로는 노선의 두 끝을 지나서도 그려진다.
-    for d in js::upto(from - REACH, to + REACH, STEP).filter(|d| !c.tunnel(*d)) {
+    for d in js::upto(from, to, STEP).filter(|d| !c.tunnel(*d)) {
         // 부본선이 노선과 비스듬한 자리가 있다. 능곡의 안쪽 두 선로는 서해선과 약 14도 어긋난다.
         let [behind, ahead]: [Vec<f64>; 2] = [d - 1., d + 1.].map(|d| side_roads(c, d).collect());
         for (i, x) in side_roads(c, d).enumerate().filter(|(_, x)| js::abs(*x) > 0.02) {
@@ -161,10 +162,17 @@ pub fn loop_row(c: &Course, row: [f64; 4]) -> bool {
 pub fn close_row(c: &Course, row: [f64; 4]) -> bool {
     within(c, row, CLOSE)
 }
-fn within(c: &Course, [x, z, u, v]: [f64; 4], most: f64) -> bool {
+/// 이 조각의 처음, 가운데, 끝 가운데 하나라도 나란한 부본선에서 `most` 안인가.
+pub fn near_loop(c: &Course, row: [f64; 4], most: f64) -> bool {
+    beside(c, row, most).contains(&true)
+}
+fn within(c: &Course, row: [f64; 4], most: f64) -> bool {
+    beside(c, row, most) == [true; 3]
+}
+fn beside(c: &Course, [x, z, u, v]: [f64; 4], most: f64) -> [bool; 3] {
     let length = js::hypot(&[u - x, v - z]);
     if WEB_LOOK || length < 0.1 {
-        return false;
+        return [false; 3];
     }
     let loops = &c.memo.peek(|| loops(c)).0;
     let (dx, dz) = ((u - x) / length, (v - z) / length);
@@ -177,5 +185,5 @@ fn within(c: &Course, [x, z, u, v]: [f64; 4], most: f64) -> bool {
             js::abs(p * dx + q * dz) < STEP && js::abs(q * dx - p * dz) < most && js::abs(s * dz - w * dx) < 0.15
         })
     };
-    [0., 0.5, 1.].into_iter().all(on)
+    [0., 0.5, 1.].map(on)
 }

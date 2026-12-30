@@ -16,7 +16,7 @@ use seoul_port::scene::land::{Cell, Land, Surface};
 use seoul_port::scene::magok::magok_bridge;
 use seoul_port::scene::road_flow::{RoadFlow, vehicle_half};
 use seoul_port::scene::road_grade::{Clear, RoadGrade};
-use seoul_port::scene::road_network::{Edit, RoadNetwork};
+use seoul_port::scene::road_network::{Edit, Road, RoadNetwork};
 use seoul_port::scene::road_rail::{on_crossing, rail_crossing};
 use seoul_port::scene::road_traffic::{TrafficLane, lane_position};
 use seoul_port::scene::seoul_bridges::seoul_bridge;
@@ -618,6 +618,53 @@ fn roads_stay_out_of_the_way_of_trains() {
     assert!(failed.is_empty(), "열차 자리에 든 길: {failed:?}");
 }
 
+/// 1호선의 선로에 막혀 그려지지 않던 길들이 이어졌는가. 월계로53길은 승강장과 나란한 두 토막이다.
+#[test]
+fn streets_across_line_one_are_drawn() {
+    type Place = (&'static str, [f64; 4]);
+    const K1: &[Place] = &[
+        ("구일 안양천로", [-9695.1, 7859., -9704.8, 7820.9]),
+        ("구일 안양천로", [-9716., 7823., -9706.7, 7860.9]),
+        ("소요산 승전로", [7147., -44581., 7187., -44579.]),
+        ("석계 화랑로", [7781., -5389., 7757., -5381.]),
+        ("석계 화랑로", [7802., -5402., 7781., -5389.]),
+        ("석계 화랑로", [7776., -5374., 7793., -5382.]),
+        ("월계 월계로53길", [7131.5, -7307., 7131.5, -7345.]),
+        ("월계 월계로53길", [7131.5, -7345., 7131.5, -7384.]),
+        ("오류동 경인로", [-12481.2, 8123.3, -12453., 8105.]),
+        ("신길 경인로", [-5418., 5407., -5423.9, 5397.]),
+        ("도원 샛골로", [-29720., 10781., -29720., 10776.]),
+        ("동인천 운교로", [-30954., 9653., -30947., 9642.]),
+    ];
+    const K1S: &[Place] = &[
+        ("병점 북쪽", [4252., 38422., 4278., 38382.]),
+        ("천안 백석로", [15051.9, 82959.1, 15091., 82959.]),
+        ("천안 백석로", [15091., 82949., 15053., 82948.9]),
+        ("명학 시민대로", [-3692., 20282., -3664., 20285.]),
+        ("관악 안양로", [-6454., 15715., -6435., 15702.]),
+    ];
+    let mut wrong = vec![];
+    for (key, places) in [("K1", K1), ("K1S", K1S)] {
+        let (_, land) = land(key, 1.);
+        let grade = &land.grade;
+        for (name, [x, z, u, v]) in places {
+            let [i, j] = [(x + u) / 2., (z + v) / 2.].map(|q| (q / 250.).floor() as i32);
+            let cells = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
+            let same = |r: &Road| (r.x - x).hypot(r.z - z) < 0.2 && (r.u - u).hypot(r.v - v) < 0.2 && r.width >= 6.;
+            let Some(id) = cells.flat_map(|cell| grade.roads.corrected(cell)).find(|id| same(&grade.roads[*id])) else {
+                wrong.push(format!("{key} {name} ({x}, {z}): 길이 없음"));
+                continue;
+            };
+            let (r, g) = (&grade.roads[id], grade.profile(id));
+            let slope = (g.a - g.b).abs() / r.length();
+            println!("{key} {name} ({x}, {z}): 도로 {:.2} {:.2}, 꼭대기 {:.2}, 비탈 {:.1}%", g.a, g.b, g.roof, slope * 100.);
+            if g.blocked() || slope > 0.12 {
+                wrong.push(format!("{key} {name} ({x}, {z}): {g:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "끊긴 길 {wrong:#?}");
+}
 /// 건널목마다 차로가 선로 위에서 끊기지 않고, 닫힌 지 12초 뒤에는 열차 자리에 차가 없어야 한다.
 #[test]
 fn cars_wait_at_level_crossings_and_then_cross() {

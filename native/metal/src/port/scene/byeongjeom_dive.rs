@@ -311,11 +311,28 @@ fn overhead(c: &Course, x0: Axis, a: f64, z: f64) -> impl Fn(f64) -> f64 {
         height().unwrap_or(0.)
     }
 }
-/// 옹벽 사이의 길과 굴. 내려간 레일의 높이에 맞춘 `Batch::raised` 안에서 부른다.
+/// 지금 그리는 선로의 레일이 내려가는 상행의 높이인가. 굴 위를 비스듬히 건너는 경부선의 선로도 엇갈리는 4 m쯤에서는 옆 자리가
+/// 상행과 같아 `parts`가 굴로 본다. 거기서 지으면 굴의 상자와 옆의 땅이 경부선의 레일 위에 선다.
+fn down_there(b: &Batch, c: &Course, d: f64, x0: Axis) -> bool {
+    /// 상행 자신은 몇 cm 안이고, 경부선은 6 m 넘게 위다.
+    const NEAR: f64 = 3.;
+    let p = c.place(d, x0(d) * c.layout_sign(d), 0.);
+    let level = || {
+        let (k, stop) = branch(c)?;
+        let (t, _) = foot(k, stop, p.x, p.z)?;
+        let at = stop + t * k.dir;
+        Some(k.frame(at).y + k.beside(at))
+    };
+    level().is_some_and(|y| js::abs(b.frame(d).y - y) < NEAR)
+}
+/// 옹벽 사이의 길과 굴. 내려간 레일의 높이에 맞춘 `Batch::raised` 안에서 부른다. 옆 선로마다 부르므로 굴 위를 건너는 선로는 거른다.
 pub fn way(b: &Batch, a: f64, z: f64, x0: Axis) {
     let c = b.course.clone();
     let Some(list) = parts(&c, a, z, x0) else { return };
     for (u, v, part) in list {
+        if !down_there(b, &c, (u + v) / 2., x0) {
+            continue;
+        }
         match part {
             Part::Level => {}
             Part::Bank => bank(b, u, v, x0),
@@ -484,7 +501,8 @@ fn bore(b: &Batch, c: &Course, a: f64, z: f64, x0: Axis) {
 pub fn wires(b: &Batch, a: f64, z: f64, x0: Axis) -> bool {
     let c = b.course.clone();
     let Some(list) = parts(&c, a, z, x0) else { return false };
-    if list.iter().all(|p| p.2 != Part::Bore) {
+    // 굴 위를 건너는 경부선의 전선은 끊기지 않는다.
+    if !list.iter().any(|&(u, v, part)| part == Part::Bore && down_there(b, &c, (u + v) / 2., x0)) {
         return false;
     }
     let h = wire_height(&c, (a + z) / 2.);

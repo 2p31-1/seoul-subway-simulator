@@ -75,13 +75,16 @@ impl Signals {
             let waits = r != ME && self.others[r].state == State::Standing && self.aside(r) && self.kept(at, to);
             (!waits).then(|| Taker { front, rear: at - self.plan.half, to, side: r != ME && self.sided(r, station) })
         });
+        let me = &self.others[ME];
+        let left = self.plan.d.get(station).is_some_and(|d| me.at > d + 2.) && me.at + self.plan.half <= a;
+        // 옆 선로의 간선열차는 승강장을 먼저 떠난 플레이어를 기다린다. 그 열차에 분기기를 맞추면 서로 기다린다.
+        let first = Some(Body { at: me.at, half: self.plan.half }).filter(|_| left && !self.refuged(ME));
         // 경부 본선의 열차는 완행의 대피선을 지나지 않는다.
-        let guests = self.guests.iter().filter(|g| !g.mains()).flat_map(|g| g.takers(a, z)).map(|(front, rear, to, side)| Taker { front, rear, to, side });
+        let guests = self.guests.iter().filter(|g| !g.mains()).flat_map(|g| g.takers(a, z, first)).map(|(front, rear, to, side)| Taker { front, rear, to, side });
         let all: Vec<Taker> = rows.chain(guests).filter(|x| x.rear < z).collect();
         let on = all.iter().find(|x| x.front > a);
-        let me = &self.others[ME];
         // 옆 선로의 열차는 승강장을 먼저 떠난 플레이어를 기다린다. 분기기도 그 차례를 따른다.
-        if on.is_none() && self.plan.d.get(station).is_some_and(|d| me.at > d + 2.) && me.at + self.plan.half <= a {
+        if on.is_none() && left {
             return Some(Way::Main);
         }
         // 나란히 선 열차 가운데서는 본선의 열차가 먼저다.

@@ -6,8 +6,10 @@
 //! 32961, 26643, 32963 and 32965). Which bay it is, and the depth of the room,
 //! are estimates.
 use crate::course::{Course, Platform};
+use crate::geom::color;
 use crate::js;
-use crate::material::{Mat, WEB_LOOK};
+use crate::material::{Mat, Material, WEB_LOOK};
+use crate::scene::airport_stations::DAYLIGHT;
 use crate::scene::concourse::Dress;
 use crate::scene::geometry::*;
 use super::metro_gates::{Body, Trim, metro_gate_at};
@@ -43,13 +45,22 @@ pub fn ui_pit(c: &Course, st: &Platform) -> Option<[f64; 3]> {
 const RISER: f64 = 0.157;
 const TREAD: f64 = 0.292;
 const STEPS: f64 = 13.;
-/// 계단 끝의 평평한 자리. 끝 벽이 마지막 단에 붙으면 두 단을 남기고 거리로 나간다. 실제로는
-/// 막힌 방이 아니라 몇 걸음 넘게 평평한 위층 대합실로 이어진다(35452, 35454, 35457). 길이를 잰 사진은 없어 추정이다.
+/// 계단 끝의 평평한 자리. 끝 벽이 마지막 단에 붙으면 두 단을 남기고 거리로 나간다. 가오리만 이 길이로 막힌다. 거기는
+/// 계단 끝이 보이는 사진이 없다.
 const LANDING: f64 = if WEB_LOOK { 0. } else { 1.4 };
+/// 솔밭공원, 4.19민주묘지, 화계의 계단은 막힌 참이 아니라 위층의 트인 방에 닿는다(35452, 35454, 35457). 나가는 문은 건물
+/// 1층의 유리문이다(30628, 30631, 30634). 방의 길이와 승강장 쪽으로 더 넓은 폭, 문이 계단과 마주 보는 것은 추정이다.
+const UPPER: [f64; 2] = [7., 4.];
+/// 유리문의 높이. 추정이다.
+const DOOR: f64 = 2.2;
+fn upstairs(id: &str) -> bool {
+    !WEB_LOOK && matches!(id, "S111" | "S112" | "S114")
+}
 const LIME: u32 = 0xa3c62f;
 const DARK: u32 = 0x2a2d2f;
 #[allow(clippy::too_many_arguments)]
-pub fn ui_gates(b: &Batch, opening: [f64; 2], wall: f64, s: f64, f: f64, y: f64, dress: &Dress, labels: &Signs, pillar: bool) {
+pub fn ui_gates(b: &Batch, opening: [f64; 2], wall: f64, s: f64, f: f64, y: f64, dress: &Dress, labels: &Signs, id: &str) {
+    let pillar = id == "S111";
     let dir = b.course.dir;
     let [a, z] = opening;
     let mid = (a + z) / 2.;
@@ -123,7 +134,9 @@ pub fn ui_gates(b: &Batch, opening: [f64; 2], wall: f64, s: f64, f: f64, y: f64,
         1.,
     );
     let back = d(half + STEPS * TREAD + LANDING);
-    if LANDING > 0. {
+    if upstairs(id) {
+        upper_room(b, half + STEPS * TREAD, [near, far], [f + rise, top + rise], &d, &x, dress, labels);
+    } else if LANDING > 0. {
         flat(PAVING, [end, back], [near, far], f + rise, dress.floor, PAVING_PITCH, 1.);
         flat(Mat::BASE, [end, back], [near, far], top + rise, 0xd5d6d5, 1., 1.);
         for u in [near, far] {
@@ -132,7 +145,9 @@ pub fn ui_gates(b: &Batch, opening: [f64; 2], wall: f64, s: f64, f: f64, y: f64,
     }
     // 계단 위의 벽도 옆벽과 같은 흰 판이다(35452, 35454, 35457).
     let (end_key, end_color, end_pitch) = if LANDING > 0. { (key, dress.wall, pitch) } else { (Mat::BASE, 0x9ea3a5, 1.) };
-    sheet(end_key, [back, x(near)], [back, x(far)], f + rise, top + rise, end_color, end_pitch);
+    if !upstairs(id) {
+        sheet(end_key, [back, x(near)], [back, x(far)], f + rise, top + rise, end_color, end_pitch);
+    }
     let tile = |k: Mat, along: [f64; 2], across: [f64; 2]| flat(k, along, across, f + 0.014, 0xf4e2b4, 0.3, 1.);
     tile(Mat::BUMPS, [d(half - 0.75), d(half - 0.15)], [near, far]);
     // Six housings leave five ways, the last one wide. They stand across the
@@ -225,4 +240,71 @@ pub fn ui_gates(b: &Batch, opening: [f64; 2], wall: f64, s: f64, f: f64, y: f64,
         b.box_(Mat::RUBBER, at + dir * 0.386, x(u), f + 0.62, 0.5, 0.34, 0.014, DARK);
     }
     b.face(labels.map, d(0.), rear + s * 0.03, f + 1.55, 3.6, 0.9, s * HALF, WHITE, 0.);
+}
+/// 계단 위의 방. `head`는 마지막 단의 `v`이고, `near`와 `far`는 계단 양옆의 `u`다. 계단과 마주 보는 벽에 거리로 나가는
+/// 유리문이 있고, 점자블록이 계단에서 그리로 곧게 간다. 문에 닿으면 거리로 나간다(`Passages::up`).
+#[allow(clippy::too_many_arguments)]
+fn upper_room(b: &Batch, head: f64, [near, far]: [f64; 2], [low, high]: [f64; 2], d: &dyn Fn(f64) -> f64, x: &dyn Fn(f64) -> f64, dress: &Dress, labels: &Signs) {
+    const FRAME: u32 = 0x4c5054;
+    let dir = b.course.dir;
+    let (key, pitch) = (dress.finish.wall.material(), dress.finish.wall.pitch());
+    let [long, more] = UPPER;
+    let (side, last) = (near - more, head + long);
+    let span = |p: f64, q: f64| [js::min(p, q), js::max(p, q)];
+    let flat = |k: Mat, [v0, v1]: [f64; 2], [u0, u1]: [f64; 2], h: f64, color: u32, tile: f64, lum: f64| {
+        let [p, q] = span(d(v0), d(v1));
+        let [l, r] = span(x(u0), x(u1));
+        b.sweep(k, p, q, &[P3(l, h, lum), P3(r, h, lum)], color, tile, 3.2);
+    };
+    let sheet = |k: Mat, [v0, u0]: [f64; 2], [v1, u1]: [f64; 2], [from, to]: [f64; 2], color: u32, tile: f64| {
+        let ([d0, x0], [d1, x1]) = ([d(v0), x(u0)], [d(v1), x(u1)]);
+        b.quad(k, b.coord(d0, x0, from), b.coord(d0, x0, to), b.coord(d1, x1, to), b.coord(d1, x1, from), color, tile);
+    };
+    flat(PAVING, [head, last], [side, far], low, dress.floor, PAVING_PITCH, 1.);
+    flat(CEILING, [head, last], [side, far], high, dress.ceiling, CEILING_PITCH, dress.finish.ceiling);
+    // 계단 옆의 벽, 양 옆벽, 문 옆의 벽. 저마다 짙은 걸레받이가 방 쪽에 붙는다.
+    for (from, to, [v, u]) in [
+        ([head, side], [head, near], [0.012, 0.]),
+        ([head, side], [last, side], [0., 0.012]),
+        ([head, far], [last, far], [0., -0.012]),
+        ([last, side], [last, near], [-0.012, 0.]),
+    ] {
+        sheet(key, from, to, [low, high], dress.wall, pitch);
+        sheet(Mat::BASE, [from[0] + v, from[1] + u], [to[0] + v, to[1] + u], [low, low + 0.12], DARK, 1.);
+    }
+    // 유리문 두 짝과 그 위의 벽. 유리 너머는 바깥의 빛이다. 비스듬히 보아도 가장자리가 비지 않게 문보다 넓다.
+    sheet(key, [last, near], [last, far], [low + DOOR, high], dress.wall, pitch);
+    if !b.kit.has(DAYLIGHT) {
+        b.kit.set("arex-skylight", Material { color: color(0xc5e7ff), ..Material::basic() });
+    }
+    sheet(DAYLIGHT, [last + 0.12, near - 0.3], [last + 0.12, far + 0.3], [low - 0.1, low + DOOR + 0.2], 0xffffff, 1.);
+    let (middle, wide) = ((near + far) / 2., far - near);
+    b.box_(Mat::GLASS, d(last), x(middle), low + DOOR / 2., wide, DOOR, 0.014, 0xa9d3cd);
+    for u in [near + 0.04, middle, far - 0.04] {
+        b.box_(Mat::PAINT, d(last), x(u), low + DOOR / 2., 0.08, DOOR, 0.1, FRAME);
+    }
+    for h in [0.05, DOOR - 0.05] {
+        b.box_(Mat::PAINT, d(last), x(middle), low + h, wide, 0.1, 0.1, FRAME);
+    }
+    for o in [-0.14, 0.14] {
+        b.box_(Mat::STEEL, d(last - 0.08), x(middle + o), low + 1.05, 0.03, 0.5, 0.03, 0xc3c8c9);
+    }
+    // 아래층의 판과 같은 것을 문 위에 붙인다.
+    b.box_(Mat::RUBBER, d(last - 0.05), x(middle), low + DOOR + 0.28, 2.3, 0.42, 0.1, 0x24282b);
+    b.face(labels.exit, d(last - 0.106), x(middle), low + DOOR + 0.28, 2.2, 0.38, if dir > 0. { 0. } else { PI }, WHITE, 0.);
+    for (k, along, across) in [
+        (Mat::BUMPS, [head + 0.15, head + 0.75], [near, far]),
+        (Mat::RIBS, [head + 0.75, last - 0.75], [middle - 0.15, middle + 0.15]),
+        (Mat::BUMPS, [last - 0.75, last - 0.15], [near, far]),
+    ] {
+        flat(k, along, across, low + 0.014, 0xf4e2b4, 0.3, 1.);
+    }
+    // 네모난 등(35454). 줄의 수와 자리는 추정이다.
+    for u in [middle, side + 1.8] {
+        for v in [head + 1.8, head + long - 1.8] {
+            b.box_(Mat::STEEL, d(v), x(u), high - 0.02, 0.66, 0.045, 0.66, 0xc6c9c8);
+            b.box_(Mat::LAMP, d(v), x(u), high - 0.046, 0.56, 0.02, 0.56, 0xe8f0ff);
+            b.face(GLINT, d(v), x(u), low + 0.02, 1.6, 1.6, 0., 0xe8f0ff, -HALF);
+        }
+    }
 }

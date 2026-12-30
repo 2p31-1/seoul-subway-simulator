@@ -6,7 +6,7 @@
 use super::cut_sides::{land_rise, own_sides};
 use super::geometry::Batch;
 use super::gwangun_verge::gwangun_cover;
-use super::gyeongwon_yard::spur_beside;
+use super::gyeongwon_yard::{spur_beside, yard_wall_beside};
 use super::off_tracks::on_siding;
 use super::geumjeong_links::level_with_line_one;
 use super::other_lines::line_beside;
@@ -64,6 +64,7 @@ pub fn holds(c: &Course, d: f64, side: f64, x: f64) -> bool {
         && !line_beside(c, d, x)
         && !level_with_line_one(c, d, side, x)
         && !spur_beside(c, d, x)
+        && !yard_wall_beside(c, d, x)
         && road_beside(c, d, x).is_none()
         && ![d - PIECE / 2. + 0.01, d, d + PIECE / 2. - 0.01].into_iter().any(mains)
 }
@@ -205,6 +206,25 @@ pub fn clear_of(c: &Course, a: f64, z: f64, side: f64, x0: Axis) -> Vec<(f64, f6
     for i in js::range(number(a), js::ceil(z / PIECE - 1e-9)) {
         let (u, v) = (js::max(a, i * PIECE), js::min(z, (i + 1.) * PIECE));
         if v - u < 1e-4 || before_fence(c, (u + v) / 2., side, x0) {
+            continue;
+        }
+        match out.last_mut() {
+            Some(last) if u - last.1 < 0.01 => last.1 = v,
+            _ => out.push((u, v)),
+        }
+    }
+    out
+}
+/// `clear_of`가 비우는 곳 가운데 땅이 레일보다 낮아 갓돌이 다리의 난간보다 낮은 부분. 표의 벽은 제 높이가 있으므로 뺀다.
+pub fn low_walls(c: &Course, a: f64, z: f64, side: f64, x0: Axis) -> Vec<(f64, f64)> {
+    if WEB_LOOK {
+        return vec![];
+    }
+    let mut out: Vec<(f64, f64)> = vec![];
+    for i in js::range(number(a), js::ceil(z / PIECE - 1e-9)) {
+        let (u, v) = (js::max(a, i * PIECE), js::min(z, (i + 1.) * PIECE));
+        let d = (u + v) / 2.;
+        if v - u < 1e-4 || rise(c, d) >= 0. || !before_fence(c, d, side, x0) || in_tables(c, d, side, x0(d) + side * OFF) {
             continue;
         }
         match out.last_mut() {

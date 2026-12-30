@@ -78,7 +78,15 @@ pub fn machine(b: &Batch, id: &str, [d, beside]: [f64; 2], x: f64, s: f64, f: f6
         "I130" => [0xd2cbb4, PALE],
         _ => return false,
     };
-    vendors(b, (d + beside) / 2., x, f, s, &paint, true);
+    // 가운데에서 5.13 m인 자리를 이름판 옆 물건(`under_c.rs`)이 설 만큼 옮긴다. 거리는 추정.
+    let along = match id {
+        // 이름판과 자판기 줄 사이의 소화기(35624).
+        "I126" => 0.1,
+        // 이름판 양쪽의 청정기와 키 큰 보관함(7566).
+        "I127" => -5.73,
+        _ => 0.,
+    };
+    vendors(b, (d + beside) / 2. + along * b.course.dir, x, f, s, &paint, true);
     true
 }
 

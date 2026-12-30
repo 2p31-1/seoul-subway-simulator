@@ -23,10 +23,6 @@ const TALL: Thing = Thing::Own(&Piece { name: "under tall locker", half: 0.46, o
 const AED: Thing = Thing::Own(&Piece { name: "under aed", half: 0.42, out: 0.12, draw: aed });
 /// Large extinguisher on two wheels.
 pub(super) const CART: Thing = Thing::Own(&Piece { name: "under cart", half: 0.22, out: 0.27, draw: cart });
-/// Two red drinks machines.
-const RED_PAIR: Thing = Thing::Own(&Piece { name: "under red pair", half: 1.24, out: 0.42, draw: red_pair });
-/// Two baskets of red bars side by side.
-const RED_BASKETS: Thing = Thing::Own(&Piece { name: "under red baskets", half: 0.56, out: 0.36, draw: red_baskets });
 /// Round wire bin.
 const CAN: Thing = Thing::Own(&Piece { name: "under can", half: 0.28, out: 0.32, draw: can });
 /// Grey steel bin with a window, alone or two in one.
@@ -56,8 +52,8 @@ pub(super) fn walls(line: &str, stop: &str) -> &'static [(Thing, f64, Way)] {
         // extinguisher stands at the wall between two benches (34650).
         ("Ka", "I109") => &[(AED, 3.1, Both), (RESCUE, 1.2, Both), (BASKET, -0.15, Up), (Bottle, 10.2, Both)],
         // The locker right beside the drinks machine (5577), the tower at the
-        // end of a bench (34850).
-        ("Ka", "I113") => &[(LOCKER, 4.5, Up), (Tower, -2.2, Both)],
+        // end of a bench (34850). 자판기 줄은 `ki1_survey.rs`가 가운데에 놓는다. 거리는 추정.
+        ("Ka", "I113") => &[(LOCKER, 1.7, Up), (Tower, -2.2, Both)],
         // Close to the left side of a name board (5632).
         ("Ka", "I114") => &[(Tower, 2.1, Down)],
         // At the left of a name board, the lamps between the two (7546).
@@ -73,7 +69,8 @@ pub(super) fn walls(line: &str, stop: &str) -> &'static [(Thing, f64, Way)] {
         // The large extinguisher at the left of a name board and lamps at the
         // right (6103). A small one between a name board and the drinks machine
         // (35624). The locker past the machine has no room before the bench.
-        ("Ka", "I126") => &[(CART, -58.6, Down), (Lamps, 59.5, Down), (Bottle, 4.5, Down)],
+        // 소화기는 이름판과 자판기 줄 사이의 0.36 m에 선다. 거리는 추정.
+        ("Ka", "I126") => &[(CART, -58.6, Down), (Lamps, 59.5, Down), (Bottle, 3.86, Down)],
         // The name board between the two (7566).
         ("Ka", "I127") => &[(Tower, 4.2, Up), (TALL, 1.8, Up)],
         // At the end of a bench (34569).
@@ -107,17 +104,12 @@ pub(super) fn walls(line: &str, stop: &str) -> &'static [(Thing, f64, Way)] {
         ("Kd", "K243") => &[(Tower, 4.8, Up)],
         // At the end of a bench, before a name board (6287).
         ("Ko", "X103") => &[(BASKETS, 4.55, Both)],
-        // Past the timetable at the right of a name board (7500).
-        ("Ko", "X106") => &[(BASKET, 53.15, Down)],
+        // X106의 바구니 둘(7500)은 `kx_gtx.rs`의 `bins`가 놓는다.
         // At the end of a bench (6891), right under a name board (6893).
         ("KoS", "X109") => &[(Tower, 4.55, Both), (CALL, 8., Down)],
-        // Two machines and the baskets at their right (407, 38355), on the platform
-        // of the trains for Gwanggyo by its display (407).
-        ("Kg", "D07") => &[(Row(under_row::WHITE_PAIR), 43.5, Up), (RED_BASKETS, 45.45, Up)],
+        // D07과 D08의 자판기와 붉은 바구니(407, 38355, 960, 38340)는 `shinbundang_sites.rs`의 `platform`이 놓는다.
         // One machine past the seats (961, 6430, 6437).
         ("Kg", "D13") => &[(Drinks(0xb3281f), 44., Both)],
-        // Against the wall (960, 38340). What is beside them cannot be read.
-        ("Kg", "D08") => &[(RED_PAIR, 44.65, Up)],
         // At the left of a name board (6782).
         ("Kg", "D15") => &[(STEEL_BIN, -38.4, Down)],
         // At the right of a name board (6791).
@@ -286,16 +278,6 @@ fn cart(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
     b.box_(Mat::PAINT, d, q - s * 0.15, f + 1.14, 0.025, 0.025, 0.285, 0xb3272a);
 }
 
-fn red_pair(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
-    vendors(b, d, x + s * 0.42, f, s, &[0xb3281f; 2], false);
-}
-
-fn red_baskets(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
-    for o in [-0.27, 0.27] {
-        under_low::basket(b, [d + o, x + s * 0.36, f], 0xb3281f);
-    }
-}
-
 fn can(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
     wire_bin(b, d, x + s * 0.32, f);
 }
@@ -345,10 +327,7 @@ pub(super) const ROWS: &[(&str, &str, &[&str])] = &[
     ("Kd", "K238", &["under can"]),
     ("Kd", "K243", &["under tower"]),
     ("Ko", "X103", &["under baskets"]),
-    ("Ko", "X106", &["under basket"]),
     ("KoS", "X109", &["under tower", "under call box"]),
-    ("Kg", "D07", &["under pair", "under red baskets"]),
-    ("Kg", "D08", &["under red pair"]),
     ("Kg", "D13", &["under drinks"]),
     ("Kg", "D15", &["under steel bin"]),
     ("Kg", "D16", &["under steel bins"]),
@@ -374,8 +353,6 @@ pub(super) const SIZES: &[(&str, [f64; 4])] = &[
     ("under aed", [0.41, 0.1, 0.52, 1.]),
     ("under call box", [0.13, 0.07, 0.87, 1.25]),
     ("under cart", [0.2, 0.22, 0., 1.17]),
-    ("under red pair", [1.2, 0.43, 0., 1.87]),
-    ("under red baskets", [0.55, 0.28, 0., 0.8]),
     ("under can", [0.27, 0.27, 0., 0.78]),
     ("under steel bin", [0.24, 0.23, 0., 0.9]),
     ("under steel bins", [0.47, 0.23, 0., 0.9]),
@@ -416,11 +393,7 @@ pub(super) const ONE: &[(&str, &str, &str)] = &[
     ("Kd", "K219", "under phone"),
     ("Kd", "K238", "under can"),
     ("Kd", "K243", "under tower"),
-    ("Ko", "X106", "under basket"),
     ("KoS", "X109", "under call box"),
-    ("Kg", "D07", "under pair"),
-    ("Kg", "D07", "under red baskets"),
-    ("Kg", "D08", "under red pair"),
     ("Kg", "D15", "under steel bin"),
     ("Kg", "D16", "under steel bins"),
     ("K9", "908", "under goods"),

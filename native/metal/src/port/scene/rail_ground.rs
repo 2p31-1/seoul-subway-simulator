@@ -1175,6 +1175,66 @@ pub fn rail_crosshead(b: &Batch, d: f64, x: f64, top: f64, w: f64, mut h: f64, m
     top - h
 }
 
+/// 상판의 폭이 바뀌거나 가장자리가 비스듬한 곳에서, 그림자를 내는 상자가 상판의 밖으로 나오지 않게 짧고 좁게 놓는다.
+/// 곧은 상자 하나로 되는 곳이면 놓지 않고 거짓을 낸다.
+fn shade_askew(b: &Batch, d: f64, l: f64, centre: Axis, width: Axis) -> bool {
+    /// 상자는 상판의 가장자리에서 0.1 m 안에 있다. 이만큼까지는 그 안에서 어긋난다.
+    const SLACK: f64 = 0.05;
+    // `d`의 방위에서 본 `u`의 두 가장자리: 옆 거리와 앞 거리.
+    let edges = |d: f64, u: f64| {
+        let p = b.frame(d);
+        let at = |side: f64| {
+            let q = b.coord(u, centre(u) + side * width(u) / 2., 0.);
+            let (x, z) = (q.x - p.x, q.z - p.z);
+            [z * p.dx - x * p.dz, x * p.dx + z * p.dz]
+        };
+        let (p, q) = (at(-1.), at(1.));
+        if p[0] < q[0] { [p, q] } else { [q, p] }
+    };
+    // 길이 `l`의 상자가 들어가는 옆 자리.
+    let room = |d: f64, l: f64| {
+        let along = [-0.5, -0.25, 0., 0.25, 0.5].map(|k| edges(d, d + k * l));
+        [js::max_of(along.iter().map(|e| e[0][0])), js::min_of(along.iter().map(|e| e[1][0]))]
+    };
+    let [[left, _], [right, _]] = edges(d, d);
+    let [lo, hi] = room(d, l);
+    let lost = js::max(lo - left, right - hi);
+    // 배치를 옮기는 곳에서 상자는 가운데의 비탈만큼 통째로 돈다. 너른 상자는 그때 모서리가 앞뒤로 나간다.
+    let [back, ahead] = [-0.5, 0.5].map(|k| edges(d, d + k * l)).map(|[p, q]| (p[0] + q[0]) / 2.);
+    let turned = js::abs(ahead - back) / l * (right - left) / 2.;
+    if lost < SLACK && turned < SLACK {
+        return false;
+    }
+    let n = js::max(1., js::min(4., js::ceil(lost / 0.3)));
+    for i in js::range(0., n) {
+        let at = d + ((i + 0.5) / n - 0.5) * l;
+        let [lo, hi] = room(at, l / n);
+        let w = hi - lo - 0.2;
+        if w < 0.5 {
+            continue;
+        }
+        let (p, x) = (b.frame(at), (lo + hi) / 2.);
+        b.block(Mat::CEMENT, p.x - p.dz * x, p.y - 1.37, p.z + p.dx * x, w, 0.3, l / n, 0xb7b6af, p.yaw);
+    }
+    true
+}
+
+/// 교각에 얹힌 가로보의 두 끝을 `d`의 가운데에서 잰 거리. 상판이 벌어지거나 좁아지는 곳에서는 앞뒤 모서리까지 상판의 안에 들게
+/// 물린다. 아산의 북쪽에서는 한쪽 모서리가 상판의 밖으로 0.26 m까지 나와 있었다.
+fn head_ends(d: f64, centre: Axis, width: Axis) -> [f64; 2] {
+    /// 상판의 가장자리에서 물린 거리와, 가로보의 앞뒤 길이(2.2 m)의 반.
+    const INSIDE: f64 = 0.18;
+    const ALONG: f64 = 1.1;
+    /// 이보다 적게 어긋나는 곳은 그대로 둔다.
+    const SLACK: f64 = 0.01;
+    let (x, half) = (centre(d), width(d) * 0.5 - INSIDE);
+    let end = |side: f64| {
+        let least = js::min_of([-ALONG, ALONG].map(|s| side * (centre(d + s) - x) + width(d + s) * 0.5 - INSIDE));
+        if WEB_LOOK || half - least < SLACK { half } else { least }
+    };
+    [-end(-1.), end(1.)]
+}
+
 pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: bool, platform: Option<&Platform>) {
     let c = &*b.course;
     let centre = |d: f64| (left(d) + right(d)) * 0.5;
@@ -1234,6 +1294,9 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         let l = (z - a) / n;
         for i in js::range(0., n) {
             let d = a + (i + 0.5) * l;
+            if !WEB_LOOK && shade_askew(b, d, l, &centre, &width) {
+                continue;
+            }
             b.box_(Mat::CEMENT, d, centre(d), -1.37, width(d) - 0.2, 0.3, l + 0.02, 0xb7b6af);
         }
     }
@@ -1295,8 +1358,9 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         // A crosshead beside the steps stops short of their openings.
         let reach = if js::truthy(hall) { 8.2 } else { 11. };
         let room = steps.as_ref().filter(|(at, _)| (d - at).abs() < reach).map_or(f64::INFINITY, |(_, holes)| holes[1][0] - 0.1);
-        let lo = js::max(-room, posts.first().map_or(-half, |at| js::min(-half, at - 1.7)));
-        let hi = js::min(room, posts.last().map_or(half, |at| js::max(half, at + 1.7)));
+        let [left_end, right_end] = if platform.is_none() { head_ends(d, &centre, &width) } else { [-half, half] };
+        let lo = js::max(-room, posts.first().map_or(left_end, |at| js::min(left_end, at - 1.7)));
+        let hi = js::min(room, posts.last().map_or(right_end, |at| js::max(right_end, at + 1.7)));
         let under_hall = platform.is_some_and(|p| js::truthy(hall) && (d - p.d).abs() < hall);
         let ceiling = if under_hall { if suspended && !shed { HALL_BASE } else { -4.90 } } else { -1.53 };
         // South of Gangmae a wide crosshead spans the two roads of the Seoul Station trains. It lies within

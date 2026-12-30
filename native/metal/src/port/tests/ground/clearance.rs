@@ -89,10 +89,18 @@ impl Stretch {
     }
     /// 옆으로 `reach`까지 읽는다. 그보다 먼 선로는 그려져 있어도 이 토막에 없다.
     pub(super) fn within(model: &Model, around: &[&Model], c: &Course, from: f64, to: f64, reach: f64) -> Self {
+        Self::read(model, around, c, from, to, reach, true)
+    }
+    /// 옆 거리를 배치의 좌표로 바꾸지 않고 땅에서 잰 그대로 읽는다. 옆 선로들을 옮긴 몫이 크게 다른 사이에서는 배치의 좌표가 땅의
+    /// 네 배 넘게 늘어난다(대방의 섬 밑을 비껴 지나는 경부 본선). 거기서는 레일 머리가 0.3 m쯤으로 읽혀 `rails`가 분기기로 보고 뺀다.
+    pub(super) fn on_land(model: &Model, c: &Course, from: f64, to: f64) -> Self {
+        Self::read(model, &[], c, from, to, 40., false)
+    }
+    fn read(model: &Model, around: &[&Model], c: &Course, from: f64, to: f64, reach: f64, laid: bool) -> Self {
         let middle = c.frame((from + to) / 2.);
         // The opposite road goes farther away in places.
         let wide = (0..=4).map(|i| gap_at(c, from + (to - from) * f64::from(i) / 4.).abs() + 5.).fold(reach, f64::max);
-        let local = Self::local(c, from, to);
+        let local = Self::local(c, from, to, laid);
         let (mut pieces, mut screens) = (vec![], vec![]);
         let blade = |d: &&Draw| matches!(d.material, Mat::CHROME | Mat::RAIL_WEB) && !d.instances.is_empty();
         let blades = around.iter().flat_map(|m| m.draws.iter().filter(blade).map(|d| (*m, d)));
@@ -138,8 +146,8 @@ impl Stretch {
         }
         Self { from, pieces, screens, slabs }
     }
-    /// 세상의 점을 이 토막의 거리와 옆 거리, 레일에서 잰 높이로 바꾼다.
-    fn local(c: &Course, from: f64, to: f64) -> impl Fn([f64; 3]) -> [f64; 3] {
+    /// 세상의 점을 이 토막의 거리와 옆 거리, 레일에서 잰 높이로 바꾼다. 옆 거리는 `laid`이면 배치의 좌표이고, 아니면 땅에서 잰 것이다.
+    fn local(c: &Course, from: f64, to: f64, laid: bool) -> impl Fn([f64; 3]) -> [f64; 3] {
         let frames: Vec<_> = (0..=((to - from) * 2.) as usize + 40).map(|i| c.frame(from - 10. + i as f64 / 2.)).collect();
         let (middle, sign) = (c.frame((from + to) / 2.), c.layout_sign((from + to) / 2.));
         move |[x, y, z]| {
@@ -158,7 +166,9 @@ impl Stretch {
             let next = (i + if along < 0. { -1. } else { 1. }).clamp(0., frames.len() as f64 - 1.);
             let (q, t) = (&frames[next as usize], (along.abs() * 2.).min(1.));
             let (px, pz) = (p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t);
-            [d, p.flat((z - pz) * p.dx - (x - px) * p.dz) * sign, y - p.y - along * c.grade(d)]
+            let aside = (z - pz) * p.dx - (x - px) * p.dz;
+            let across = if laid { p.flat(aside) } else { aside };
+            [d, across * sign, y - p.y - along * c.grade(d)]
         }
     }
     /// 단면에서 `wanted`인 것만 읽는다.
@@ -309,8 +319,8 @@ impl<'a> Ride<'a> {
         let hall = c.stations.iter().find(|s| s.stop.name == "광명" && c.line.code == "K1G");
         let center = hall.map(|s| gwangmyeong_layout(s.d, c.dir).center);
         for path in intercity_paths(c, &ROWS, center) {
-            // 천안에서는 장항선의 열차만 1호선의 두 선로 사이에 선다.
-            let way = |p: &Path| (p.forward > 0., p.via_gm, p.stop_gm, p.kind == IntercityKind::Cheongchun, p.beside, to_janghang(c, p));
+            // 천안에서는 장항선의 열차만 1호선의 두 선로 사이에 선다. 용산에서는 선로마다 따로 잰다.
+            let way = |p: &Path| (p.forward > 0., p.via_gm, p.stop_gm, p.kind == IntercityKind::Cheongchun, p.beside, p.berth, to_janghang(c, p));
             let at = path.calls.iter().map(|call| call.at);
             let (from, to) = (at.clone().fold(f64::INFINITY, f64::min), at.fold(f64::NEG_INFINITY, f64::max));
             match paths.iter_mut().find(|p| way(&p.0) == way(&path)) {
@@ -1039,7 +1049,7 @@ fn a_road_that_leans_off_the_trunk_is_read_where_it_lies() {
             let from = (d / SECTION).floor() * SECTION;
             let (p, q) = (c.frame(d), c.frame(d + 1.));
             leans = leans.max(((q.z - p.z) * p.dx - (q.x - p.x) * p.dz).abs());
-            let [at, across, _] = Stretch::local(&c, from, from + SECTION)([p.x, p.y, p.z]);
+            let [at, across, _] = Stretch::local(&c, from, from + SECTION, true)([p.x, p.y, p.z]);
             assert!((at - d).abs() < 0.05, "{:+}: {d:.2} m를 {at:.2} m로 읽음", c.dir);
             worst = worst.max(across.abs());
         }

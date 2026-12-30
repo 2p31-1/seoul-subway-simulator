@@ -205,7 +205,7 @@ impl Settings<'_> {
                 ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(2., 0., 0., 0.) }, &format!("시간 방식: {temporal}"));
             }
             let rays = match self.rayless() {
-                "" => "구석의 그늘을 광선으로 더 정확하게 그립니다. 느려지고 메모리를 더 씁니다.",
+                "" => "구석의 그늘과 열차 옆면, 안전문 유리의 반사를 광선으로 더 정확하게 그립니다. 느려지고 메모리를 더 씁니다.",
                 why => why,
             };
             ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(2., 0., 0., 0.) }, &format!("레이트레이싱: {rays}"));

@@ -126,6 +126,19 @@ const NORYANGJIN_WIDE: [(i64, [f64; 2], f64); 10] = [
     (8025, [-2970., -2910.], 4.),
     (8025, [-2378., -2161.], 4.),
 ];
+/// 월계로53길이 월계역 승강장의 서쪽을 나란히 지나는 자리의 가운데(x). 지도(way 712245634)의 가운데는 7131.8인데 자료가 1 m로
+/// 반올림해 7132가 되고, 폭 6 m의 동쪽 끝이 승강장 자리에 0.1 m쯤 걸려 두 토막이 끊겼다. 지도의 자리에서 0.3 m 더 서쪽으로
+/// 둔 것과 폭은 추정이다. 동쪽 끝이 7134.5라 3번 출구의 벽(7134.7)에 닿지 않는다.
+const WOLGYE_LANE: f64 = 7131.5;
+/// 옮기는 토막: 시작하는 z, 두 끝을 옮기는가, 두 끝에서 꺾이는 각(1/100 rad).
+const WOLGYE_BENDS: [(f64, [bool; 2], [f64; 2]); 6] = [
+    (-7253., [false, false], [-1., -2.]),
+    (-7280., [false, true], [-2., 9.]),
+    (-7307., [true, true], [9., 0.]),
+    (-7345., [true, true], [0., 2.]),
+    (-7384., [true, false], [2., 1.]),
+    (-7405., [false, false], [1., -3.]),
+];
 /// The corrected road, or nothing when the original stands.
 pub fn survey(road: &Road) -> Option<Road> {
     let &Road { x, z, u, v, width, bridge, forward, back, freeway, salt, stop, .. } = road;
@@ -164,6 +177,11 @@ pub fn survey(road: &Road) -> Option<Road> {
     // with two. Five lanes would run across the platform, which ends at 7.7 m.
     if salt == 1884. && forward == 5. && width == 17. && z > 2580. && v > 2580. {
         return Some(Road { width: 7., forward: 2., ..road.clone() });
+    }
+    if salt == 3861. && width == 6. && forward == 1. {
+        let &(_, [near, far], [begin, end]) = WOLGYE_BENDS.iter().find(|(start, ..)| *start == z)?;
+        let lane = |moved: bool, x: f64| if moved { WOLGYE_LANE } else { x };
+        return Some(Road { x: lane(near, x), u: lane(far, u), begin, end, ..road.clone() });
     }
     let check = check(salt)?;
     if bridge
@@ -243,5 +261,25 @@ mod tests {
         // 7번 출구 앞의 북쪽 차도 끝에서 상가의 앞면(z 5803.7)까지 보도가 남는다.
         let (_, front) = rows.iter().find(|(r, _)| r.salt == 8025. && r.x == -3341.1).unwrap();
         assert!(front.forward == 4. && front.z - front.width / 2. - 5803.7 > 5., "{front:?}");
+    }
+    /// 월계로53길은 옮긴 뒤에도 토막이 이어지고, 승강장 옆에서 3번 출구의 벽(x 7134.7)에 닿지 않는다.
+    #[test]
+    fn wolgye_lane_stays_joined_beside_the_platform() {
+        let map = RoadMap::open();
+        let cells = (27..=29).flat_map(|i| (-31..=-28).map(move |j| (i, j)));
+        let mut rows: Vec<Road> = cells.flat_map(|c| map.range(c)).map(|id| &map[id]).filter(|r| r.salt == 3861.).map(|r| survey(r).unwrap_or_else(|| r.clone())).collect();
+        rows.sort_by(|a, b| a.chain.total_cmp(&b.chain));
+        rows.dedup_by(|a, b| a.chain == b.chain);
+        assert_eq!(rows.iter().filter(|r| r.x == WOLGYE_LANE).count(), 3);
+        for pair in rows.windows(2) {
+            let (a, b) = (&pair[0], &pair[1]);
+            assert!(a.u == b.x && a.v == b.z && a.end == b.begin, "{a:?} {b:?}");
+            // 꺾이는 각은 두 토막의 방향에서 나온다.
+            let turn = 100. * ((b.u - b.x).atan2(b.z - b.v) - (a.u - a.x).atan2(a.z - a.v));
+            assert!((turn - a.end).abs() < 1.1, "{turn} {a:?}");
+        }
+        for r in rows.iter().filter(|r| r.x == WOLGYE_LANE && r.u == WOLGYE_LANE) {
+            assert!(r.x + r.width / 2. < 7134.7, "{r:?}");
+        }
     }
 }

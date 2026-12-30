@@ -91,6 +91,24 @@ pub fn rail(c: &Course, x: f64, z: f64) -> Option<(f64, f64)> {
 }
 /// 천안의 네 선로 [상행 본선, 상행 쪽 부본선, 하행 쪽 부본선, 하행 본선]. 동쪽으로 가며 센다.
 const ROADS: [&[[f64; 2]]; 4] = [&UP, &UP_LOOP, &DOWN_LOOP, &DOWN];
+/// 지도의 점이 이 네 선로의 마디인가. 간선 열차(`Main`)가 `RAILS`의 높이로 달리므로, 배경 선로의 갈래를 맞출 때(sidetrack_support.rs)
+/// 이 점의 높이는 그대로 둔다.
+pub fn on_road(c: &Course, x: f64, z: f64) -> bool {
+    /// 지도의 좌표는 0.1 m로 반올림되어 있다. 옆 선로는 갈라진 데서도 다음 마디에서 이보다 멀다.
+    const SAME: f64 = 0.3;
+    if crate::material::WEB_LOOK || !c.line.shared || !c.line.code.starts_with("K1") {
+        return false;
+    }
+    if !(14700. ..15300.).contains(&x) || !(81400. ..84750.).contains(&z) {
+        return false;
+    }
+    ROADS.iter().flat_map(|road| road.windows(2)).any(|w| {
+        let ([a, b], [u, v]) = (w[0], w[1]);
+        let (dx, dz) = (u - a, v - b);
+        let t = js::max(0., js::min(1., ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)));
+        js::hypot(&[a + t * dx - x, b + t * dz - z]) < SAME
+    })
+}
 /// `d`의 수직선이 그 선로와 만나는 자리.
 fn meet(c: &Course, road: usize, d: f64) -> Option<Meet> {
     let p = c.frame(d);
@@ -271,6 +289,24 @@ mod tests {
         }
         // 하행이 두 본선의 폭을 비스듬히 지나는 30 m쯤이다.
         assert!(over > 4 && wrong.is_empty(), "{over} {wrong:#?}");
+    }
+    /// 지도에서 반올림한 마디는 제 선로 위에 있고, 3 m 옆은 아니다. 다른 노선에서는 답하지 않는다.
+    #[test]
+    fn the_nodes_of_the_mains_are_found_on_them() {
+        if crate::material::WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let ([c, _], [other, _]) = (db.trunk("K1S"), db.trunk("K6"));
+        for [x, z] in ROADS.into_iter().flatten().map(|p| p.map(|v| (v * 10.).round() / 10.)) {
+            assert!(on_road(&c, x, z), "{x} {z}");
+            assert!(!on_road(&other, x, z), "6호선: {x} {z}");
+        }
+        // 하행 본선의 [15114.2, 82918.9] 둘레는 곧고, 옆 선로는 멀다.
+        let [[a, b], [u, v]] = [DOWN[12], DOWN[13]];
+        let long = js::hypot(&[u - a, v - b]);
+        let (x, z) = ((a + u) / 2., (b + v) / 2.);
+        assert!(on_road(&c, x, z) && !on_road(&c, x - (v - b) / long * 3., z + (u - a) / long * 3.));
     }
     /// 고가에서 내려오는 완행은 천안 북쪽의 측선이 갈라지기 전에 본선과 측선의 높이에 닿는다. 전에는 거기서 2.8 m 높아, 측선이
     /// 28~48 m 안에 54~86‰로 올랐다. 내려오는 비탈은 다른 고가와 같은 22‰쯤이다.

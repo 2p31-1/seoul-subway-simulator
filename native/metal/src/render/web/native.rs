@@ -4,6 +4,7 @@
 //! 모델 하나의 정점, 인덱스, 인스턴스는 버퍼 세 개에 이어 붙인다. 그리기마다 버퍼를 바꿔 걸지
 //! 않고, 모델을 지우면 버퍼도 함께 사라진다.
 use super::{
+    bias,
     frame::{PANORAMAS, RESERVED},
     gpu::Map,
     material::{Material, kind_name, program_key},
@@ -156,6 +157,8 @@ pub struct Native {
     /// 큐브 대신 평면 텍스처로 둘 하늘.
     folding: BTreeSet<u32>,
     pictures: HashMap<(Source, [bool; 4]), Picture>,
+    /// 자리만 잡아 두었다가 뒤늦게 올린 그림의 수. 줄지 않는다.
+    landed: u64,
     /// 쓰는 텍스처는 없지만 원본이 남아 있을 수 있는 그림.
     idle: Vec<(Source, [bool; 4])>,
     /// 웹 묶음에서 새 원문이 왔다. 기다리던 재질을 다시 풀어 본다.
@@ -170,6 +173,10 @@ pub struct Native {
     programs: HashMap<(String, String), (u32, Defines)>,
     /// 화질 낮음. [`DETAILED`]의 줄눈 맵을 빼고 전처럼 그린다.
     plain: bool,
+    /// 지금 재질의 그림을 읽는 밉의 치우침. 늘리지 않으면 0이다.
+    pub(super) bias: f32,
+    /// 앞 장도 셰이더를 기다리며 그렸다.
+    calm: bool,
 }
 
 /// 줄눈과 홈을 노멀맵과 거칠기 맵으로도 나타낸 재질.
@@ -230,6 +237,13 @@ impl Renderer {
         self.native.kit = Some(kit);
         (self.native.seen, self.native.swept) = (0, 0);
         self.prepare_frames();
+    }
+
+    /// 다음 장은 다른 시점에서 본 것이라 앞 장과 잇지 않는다. 가까운 두 시점은 거리만으로 가릴 수 없다.
+    pub fn cut(&mut self) {
+        if let Some(moves) = &mut self.moves {
+            moves.forget();
+        }
     }
 
     /// 웹 묶음의 재질과 바꿔 비교할 때 그 재질이 그려지던 차례를 준다. 깊이가 같은 면에서 드러난다.
@@ -469,6 +483,19 @@ impl Renderer {
         id
     }
 
+    /// 작게 그려 MetalFX로 늘리는 동안 재질의 그림을 그만큼 또렷한 밉에서 읽는다. 배율은 유니폼이라 바뀌어도
+    /// 새로 만드는 것이 없다. `patient`인 장이 이어지는 캡처만 부탁한 짝을 기다리고, 앱의 첫 화면은 기다리지 않는다.
+    pub(super) fn sharpen(&mut self, patient: bool) {
+        let grown = self.film.as_ref().filter(|f| f.scaler.is_some() || f.gather.is_some());
+        self.native.bias = grown.map_or(0., |f| bias::of(f.size, f.shown));
+        let calm = std::mem::replace(&mut self.native.calm, patient);
+        if self.native.bias == 0. {
+            self.gpu.rest_twins();
+        } else {
+            self.gpu.receive_twins(patient && calm);
+        }
+    }
+
     fn upload_native(&mut self, key: &(Source, [bool; 4]), image: &port::Image, look: &Look) -> g::Texture {
         if let port::Image::Baked(b) = image {
             return texture::upload_baked(&self.gpu.device, &self.gpu.queue, b, look.srgb);
@@ -554,6 +581,7 @@ impl Renderer {
                     users.push(t.id);
                 }
                 self.native.pictures.get_mut(&key).unwrap().texture = Some(made);
+                self.native.landed += 1;
             }
             if let Some((id, _)) = PANORAMAS.into_iter().find(|p| p.1 == path)
                 && self.native.folding.remove(&id)
@@ -608,6 +636,18 @@ impl Renderer {
             self.rebind(&users);
             return;
         }
+    }
+
+    /// 벽이나 바닥처럼 되풀이되는 그림인지. 아직 올라오지 않았으면 없다. 반사의 평균색이 묻는다.
+    pub(super) fn pattern(&self, id: u32) -> Option<bool> {
+        let t = self.native.textures.values().find(|t| t.id == id)?;
+        self.native.pictures.get(t.picture.as_ref()?)?.texture.as_ref()?;
+        Some(t.look.wrap == [g::AddressMode::Repeat; 2])
+    }
+
+    /// 이 수가 그대로면 [`Self::pattern`]의 답도 그대로다.
+    pub(super) fn landed(&self) -> u64 {
+        self.native.landed
     }
 
     fn release_texture(&mut self, key: u64) {
@@ -1020,6 +1060,9 @@ impl SceneSink for Renderer {
             if let Some(s) = self.native.shapes.get_mut(&p.shape) {
                 s.users -= 1;
                 if s.users == 0 {
+                    if let Some(moves) = &mut self.moves {
+                        moves.drop_shape(s.id);
+                    }
                     if self.geometry.remove(&s.id).is_some_and(|g| g.morph.is_some()) {
                         morphed.push(s.id);
                     }
@@ -1039,6 +1082,13 @@ impl SceneSink for Renderer {
         }
         self.forget_draws(&gone);
         self.forget_poses(&posed, &morphed);
+        // 구름과 비의 모형은 장면을 비워도 남는다.
+        let weather = self.memory.weather.map(|id| id.0);
+        if self.native.models.keys().all(|id| Some(*id) == weather)
+            && let Some(t) = &mut self.tracer
+        {
+            t.leave(&self.gpu.device);
+        }
     }
 
     fn set_transform(&mut self, id: ModelId, node: usize, local: &Matrix4) {
@@ -1103,7 +1153,11 @@ impl SceneSink for Renderer {
         if let Some(t) = &mut self.tracer {
             t.stir(geometry);
         }
-        self.uploads.push(&shape.woven, (first * size_of::<CoachVertex>()) as u64, bytemuck::cast_slice(vertices));
+        let at = (first * size_of::<CoachVertex>()) as u64;
+        if let Some(moves) = &mut self.moves {
+            moves.bend(&self.gpu.device, &mut self.uploads, geometry, &shape.woven, [at, size_of_val(vertices) as u64]);
+        }
+        self.uploads.push(&shape.woven, at, bytemuck::cast_slice(vertices));
     }
 
     fn write_instances(&mut self, id: ModelId, draw: usize, first: usize, instances: &[Instance]) {

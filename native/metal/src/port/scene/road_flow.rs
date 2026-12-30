@@ -76,6 +76,8 @@ pub use super::props::road_cars::street::vehicle_half;
 use super::props::road_cars::street::delivery_spec;
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Driver {
+    /// 길에 들어온 차례. 사라질 때까지 그대로다.
+    name: u64,
     s: f64,
     /// 교차로 안에 갇혀 선 시간.
     stuck: f64,
@@ -161,7 +163,9 @@ fn start(lane: &TrafficLane) -> f64 {
         -lane.offset - lane.length
     }
 }
-fn car(path: &Path, id: f64, s: f64) -> Driver {
+/// `born`은 지금까지 길에 들어온 차의 수다.
+fn car(path: &Path, id: f64, s: f64, born: &mut u64) -> Driver {
+    *born += 1;
     let (kind, seed) = vehicle_kind(&path.links[0].lane, id);
     let lane = &path.links[0].lane;
     let kind = match path.reserved() {
@@ -173,7 +177,7 @@ fn car(path: &Path, id: f64, s: f64) -> Driver {
     // 배달 오토바이. 서울 큰길의 사진에서 스무 대에 하나쯤이다(어림). 자동차 전용 도로에는 들어오지 못한다.
     let bike = !matches!(kind, RoadVehicle::Blue | RoadVehicle::Green) && !lane.freeway && seed / 100 % 100 < 5;
     let half = if bike { delivery_spec().half } else { vehicle_half(kind) };
-    let mut vehicle = Driver { s, stuck: 0., v: path.speed, half, kind, bike, seed, route: None };
+    let mut vehicle = Driver { name: *born, s, stuck: 0., v: path.speed, half, kind, bike, seed, route: None };
     // Choose from stops near the actual spawn position only once. A change
     // of OSM edge, a stream update or a LOD switch must not repaint the bus.
     if matches!(kind, RoadVehicle::Blue | RoadVehicle::Green) {
@@ -377,7 +381,7 @@ fn join(mut paths: Vec<Path>) -> Vec<Path> {
     out
 }
 /// `now`는 지난 걸음에서 본 교차로들이고, 이번에 본 것은 `then`에 적는다.
-fn advance(path: &mut Path, time: f64, dt: f64, shut: &[bool], now: &[Busy], then: &mut [Busy]) {
+fn advance(path: &mut Path, time: f64, dt: f64, shut: &[bool], now: &[Busy], then: &mut [Busy], born: &mut u64) {
     let speed = path.speed;
     let free = |g: &Gate| g.junction.is_none() || now[g.place].inside[1 - g.axis] == 0;
     // Do not admit traffic onto a link that is already full.
@@ -387,7 +391,7 @@ fn advance(path: &mut Path, time: f64, dt: f64, shut: &[bool], now: &[Busy], the
         g.aspect(time, shut) == Aspect::Green && free(g) && (g.watch != Watch::Road(Rule::Yield) || !now[g.place].coming[0])
     });
     if time >= path.spawn && room && open {
-        let next = car(path, js::floor(time / path.interval), path.start);
+        let next = car(path, js::floor(time / path.interval), path.start, born);
         path.drivers.push_back(next);
         path.spawn = time + path.interval;
     }
@@ -472,6 +476,8 @@ fn advance(path: &mut Path, time: f64, dt: f64, shut: &[bool], now: &[Busy], the
 /// One vehicle on the road.
 #[derive(Clone, Copy)]
 pub struct Visit<'a> {
+    /// 이 차만의 번호. 앞차가 나가도 바뀌지 않는다.
+    pub name: u64,
     pub lane: &'a TrafficLane,
     /// Share of the lane's length, in the direction of the map.
     pub t: f64,
@@ -488,10 +494,11 @@ pub struct RoadFlow {
     paths: Vec<Path>,
     boxes: Vec<Busy>,
     time: f64,
+    born: u64,
 }
 impl Default for RoadFlow {
     fn default() -> Self {
-        Self { paths: vec![], boxes: vec![], time: f64::NAN }
+        Self { paths: vec![], boxes: vec![], time: f64::NAN, born: 0 }
     }
 }
 impl RoadFlow {
@@ -520,7 +527,7 @@ impl RoadFlow {
     fn step(&mut self, time: f64, dt: f64, shut: &[bool], chosen: impl Fn(usize) -> bool) {
         let mut next = vec![Busy::default(); self.boxes.len()];
         for (_, path) in self.paths.iter_mut().enumerate().filter(|(i, _)| chosen(*i)) {
-            advance(path, time, dt, shut, &self.boxes, &mut next);
+            advance(path, time, dt, shut, &self.boxes, &mut next, &mut self.born);
         }
         self.boxes = next;
     }
@@ -573,7 +580,7 @@ impl RoadFlow {
             let offset = ((lane.phase + (time - warm) * path.speed) % spacing + spacing) % spacing;
             let mut s = path.start + offset;
             while s < path.end {
-                let next = car(path, js::round((s - time * path.speed) / spacing), s);
+                let next = car(path, js::round((s - time * path.speed) / spacing), s, &mut self.born);
                 // 교차로 안에서 시작하는 차는 두지 않는다.
                 if !path.gates.iter().any(|g| g.junction.is_some() && s + next.half > g.stop && s - next.half < g.clear) {
                     path.drivers.push_front(next);
@@ -605,6 +612,7 @@ impl RoadFlow {
                     if (0. ..1.).contains(&k) { aside * (1. - k * k * (3. - 2. * k)) } else { 0. }
                 };
                 Visit {
+                    name: car.name,
                     lane,
                     t: if lane.sign > 0. { t } else { 1. - t },
                     aside: path.shifts.iter().map(ease).sum::<f64>() * lane.sign,

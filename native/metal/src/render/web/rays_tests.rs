@@ -3,7 +3,7 @@ use super::{super::scene::COMMON, *};
 use crate::texture::from_half;
 
 fn found(id: u32, away: f64) -> Found {
-    Found { key: (id, 0, 3), away, place: [0.; 12] }
+    Found { key: (id, 0, 3), away, place: [0.; 12], paint: Paint::default() }
 }
 
 #[test]
@@ -175,7 +175,7 @@ fn a_floor_shades_the_foot_of_a_wall() {
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
     let clear = |color| g::RenderPassColorAttachment { view: &view, depth_slice: None, resolve_target: None, ops: g::Operations { load: g::LoadOp::Clear(color), store: g::StoreOp::Store } };
     encoder.begin_render_pass(&g::RenderPassDescriptor { color_attachments: &[Some(clear(g::Color::WHITE))], ..Default::default() });
-    let list = vec![Found { key: (NATIVE, 0, 6), away: 0., place: rows(&DMat4::IDENTITY, DVec3::ZERO) }];
+    let list = vec![Found { key: (NATIVE, 0, 6), away: 0., place: rows(&DMat4::IDENTITY, DVec3::ZERO), paint: Paint::default() }];
     assert_eq!(rays.fill(&gpu, &mut encoder, list, &geometry, [N; 2], true), Ok(true));
     assert!(rays.settled() && rays.bytes([N; 2]) < ALL);
     let lens = Lens { view: DMat4::IDENTITY, projection: DMat4::from_scale(DVec3::new(2., 2., 1.)), near, far };
@@ -195,4 +195,88 @@ fn a_floor_shades_the_foot_of_a_wall() {
     assert!(foot < 0.85, "벽 아래 {foot}");
     assert!(top > 0.98, "벽 위 {top}");
     assert!((at(18, 1) - 1.).abs() < 1e-3, "거리는 그대로 남는다");
+
+    // 장면을 비우면 그리지 않아도 놓고, 다음 장면에서 다시 만든다.
+    rays.leave(&gpu.device);
+    assert!(rays.solids.is_empty() && rays.filled == 0 && rays.due() > 0 && !rays.settled());
+    let mut encoder = gpu.device.create_command_encoder(&Default::default());
+    let list = vec![Found { key: (NATIVE, 0, 6), away: 0., place: rows(&DMat4::IDENTITY, DVec3::ZERO), paint: Paint::default() }];
+    assert_eq!(rays.fill(&gpu, &mut encoder, list, &geometry, [N; 2], true), Ok(true));
+    assert_eq!((rays.solids.len(), rays.due()), (1, 0));
+}
+
+/// 유리가 눈 뒤의 붉은 벽을 비춘다. 벽은 화면에 없으므로 평균색으로 보이고, 광선이 없으면 아무것도 비치지 않는다.
+#[test]
+#[ignore = "GPU가 필요하다"]
+fn a_pane_mirrors_the_wall_behind_the_eye() {
+    use crate::{film::HDR, gloss::Gloss};
+    const N: u32 = 64;
+    let opened = gpu();
+    let assets = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../assets");
+    let mut renderer = Renderer::new(opened.device.clone(), opened.queue.clone(), assets.into());
+    let (device, queue) = (renderer.gpu.device.clone(), renderer.gpu.queue.clone());
+    let buffer = |data: &[u8], usage: g::BufferUsages| device.create_buffer_init(&g::util::BufferInitDescriptor { label: None, contents: data, usage: usage | g::BufferUsages::BLAS_INPUT });
+    let mut vertices = vec![];
+    for [x, y] in [[-9f32, -9.], [9., -9.], [9., 9.], [-9., 9.]] {
+        vertices.extend([x, y, 3., 0., 0., -1., 0., 0., 1., 0., 0.]);
+    }
+    let shape = Geometry {
+        woven: buffer(bytemuck::cast_slice(&vertices), g::BufferUsages::VERTEX),
+        layout: &COMMON,
+        base: 0,
+        attributes: Default::default(),
+        streams: Default::default(),
+        index: Some(crate::scene::Indices { buffer: buffer(bytemuck::cast_slice(&[0u32, 1, 2, 0, 2, 3]), g::BufferUsages::INDEX), format: g::IndexFormat::Uint32, first: 0, count: 6 }),
+        vertices: 4,
+        range: (0, None),
+        instances: None,
+        sphere: None,
+        morph: None,
+    };
+    renderer.geometry.insert(NATIVE, shape);
+    let make = |format, size: [u32; 3], data: &[u8]| {
+        device.create_texture_with_data(
+            &queue,
+            &g::TextureDescriptor {
+                label: None,
+                size: g::Extent3d { width: size[0], height: size[1], depth_or_array_layers: size[2] },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: g::TextureDimension::D2,
+                format,
+                usage: g::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            },
+            Default::default(),
+            data,
+        )
+    };
+    // 2 m 앞에 화면을 가득 채운 검은 유리가 있다. 알파 0은 광택 1이다.
+    let (near, far, z) = (0.1, 100., 2.);
+    let pane = vec![(far * (z - near) / (z * (far - near))) as f32; (N * N) as usize];
+    let depth = make(g::TextureFormat::R32Float, [N, N, 1], bytemuck::cast_slice(&pane)).create_view(&Default::default());
+    let scene = make(HDR, [N, N, 1], &vec![0; (N * N * 8) as usize]).create_view(&Default::default());
+    let white = make(g::TextureFormat::Rgba8Unorm, [1, 1, 6], &[255; 24]);
+    let sky = white.create_view(&g::TextureViewDescriptor { dimension: Some(g::TextureViewDimension::Cube), ..Default::default() });
+
+    let mut rays = Rays::new(&device, &renderer.gpu.gate, Recalled::default());
+    let paint = Paint::known([1.; 3]);
+    let list = vec![Found { key: (NATIVE, 0, 6), away: 0., place: rows(&DMat4::IDENTITY, DVec3::ZERO), paint }];
+    let mut encoder = device.create_command_encoder(&Default::default());
+    assert_eq!(rays.fill(&renderer.gpu, &mut encoder, list, &renderer.geometry, [N; 2], true), Ok(true));
+    let numbers = mirror::numbers(DVec3::ZERO, &[], [1., 0.], &mut vec![]);
+    assert!(!rays.mirror.fill(&renderer, &mut encoder, &rays.painted, &numbers, true));
+    let lens = Lens { view: DMat4::IDENTITY, projection: DMat4::perspective_rh_gl(1., 1., near, far), near, far };
+    let gloss = Gloss::new(&device, &renderer.gpu.gate, [N; 2], None);
+    let mut shot = |mut encoder: g::CommandEncoder, seen: Option<&Seen>| {
+        gloss.draw(&mut renderer.gpu, &mut encoder, &scene, &depth, [N; 2], (&lens, None, seen));
+        renderer.gpu.gate.submit(&renderer.gpu.queue, encoder);
+        let bytes = renderer.read(gloss.scene.texture(), 8);
+        let middle = ((N / 2 * N + N / 2) * 8) as usize;
+        [0, 2].map(|k| from_half(u16::from_le_bytes([bytes[middle + k], bytes[middle + k + 1]])))
+    };
+    let seen = rays.seen(&sky);
+    let [red, green] = shot(encoder, Some(&seen));
+    assert!(red > 0.04 && red < 0.2 && green < 0.005, "{red} {green}");
+    assert_eq!(shot(device.create_command_encoder(&Default::default()), None), [0.; 2]);
 }

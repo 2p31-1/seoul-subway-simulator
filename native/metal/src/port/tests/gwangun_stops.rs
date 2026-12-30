@@ -1,6 +1,7 @@
 //! 광운대에 서는 모든 열차를 맞은편 열차에서 볼 때와 직접 탈 때 같은 자리에 서고 같은 쪽 문을 여는지 본다.
 //! 하행 선로가 둘(2번과 3번 승강장)이라, 시발과 도중 정차, 계통에 따라 옆으로 9.6 m쯤 다른 곳에 선다.
-//! 같은 방향의 앞뒤 열차는 보지 않는다.
+//! 같은 방향의 앞뒤 열차는 보지 않는다(scene/traffic/following.rs의 시험이 본다).
+//! 온 하루를 보는 것은 12분쯤 걸린다. `the_seven_trains`로 시작하는 시험은 어긋났던 일곱 편만 본다.
 //! `cargo test --release -p seoul-port --test gwangun_stops -- --nocapture`
 use seoul_port::course::{Course, Frame};
 use seoul_port::scene::traffic::Traffic;
@@ -44,6 +45,16 @@ struct Berth {
 
 #[test]
 fn every_train_at_gwangun_stands_where_its_passengers_see_it() {
+    compare(None);
+}
+/// 어긋났던 평일 하행 일곱 편만, 상행의 세 계통에서 저마다 본다. 견주는 자리와 허용값은 위와 같다.
+#[test]
+fn the_seven_trains_once_misplaced_at_gwangun_stand_on_their_own_road() {
+    compare(Some(&SEVEN));
+}
+
+/// `only`가 있으면 평일의 상행에서 그 번호의 열차만 본다.
+fn compare(only: Option<&[&str]>) {
     city::set_source_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets"));
     let db = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
     let net = seoul_network(&db);
@@ -56,8 +67,12 @@ fn every_train_at_gwangun_stands_where_its_passengers_see_it() {
         for key in ["K1", "K1S", "K1D"] {
             let station = names(key).iter().position(|n| *n == NAME).unwrap() as f64;
             for dir in [-1., 1.] {
+                if only.is_some() && (day != 0. || dir > 0.) {
+                    continue;
+                }
                 let runs = &books[key];
-                let across: Vec<_> = runs.iter().filter(|r| r.dir != dir && calls_at(r, station)).collect();
+                let wanted = |r: &Run| only.is_none_or(|only| only.contains(&r.number.as_str()));
+                let across: Vec<_> = runs.iter().filter(|r| r.dir != dir && wanted(r) && calls_at(r, station)).collect();
                 let mut left: BTreeSet<String> = across.iter().map(|r| r.number.clone()).collect();
                 let all = left.len();
                 // 하루를 덮을 만큼만 관찰할 열차를 고른다.
