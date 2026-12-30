@@ -70,8 +70,9 @@ pub struct Walks {
     elbows: Vec<Elbow>,
 }
 impl Walks {
-    /// `laid`는 그 도로에 땅에서 걸어 오를 수 있는 보도가 있는지 답한다.
-    fn new(grade: &RoadGrade, cell: Cell, laid: &dyn Fn(RoadId) -> bool) -> Self {
+    /// `laid`는 그 도로에 땅에서 걸어 오를 수 있는 보도가 있는지, `turns`는 꺾인 마디의 모퉁이로 이어지는지
+    /// (`road_elbow::grounded`) 답한다.
+    fn new(grade: &RoadGrade, cell: Cell, laid: &dyn Fn(RoadId) -> bool, turns: &dyn Fn(RoadId) -> bool) -> Self {
         let ids: Vec<RoadId> = grade.roads.corrected(cell).filter(|id| laid(*id)).collect();
         let mut out = Self::default();
         if ids.is_empty() {
@@ -92,7 +93,7 @@ impl Walks {
                 out.corners.extend(&known[&way]);
                 rounded(&meets.ways[way as usize], near.iter().flat_map(|i| &known[i]))
             });
-            let bends = way.map_or([None, None], |way| elbows(grade, &meets, way, laid));
+            let bends = way.map_or([None, None], |way| elbows(grade, &meets, way, turns));
             out.elbows.extend(bends.iter().flatten().filter(|e| e.own).cloned());
             let divided = r.divided || r.back == 0. && way.is_some_and(|i| parted(&meets, i));
             let (half, side) = (r.width * 0.5, footway(r.width));
@@ -135,12 +136,12 @@ impl Walks {
 #[derive(Default)]
 pub struct WalkMap(RwLock<HashMap<Cell, Arc<Walks>>>);
 impl WalkMap {
-    pub fn at(&self, grade: &RoadGrade, cell: Cell, laid: &dyn Fn(RoadId) -> bool) -> Arc<Walks> {
+    pub fn at(&self, grade: &RoadGrade, cell: Cell, laid: &dyn Fn(RoadId) -> bool, turns: &dyn Fn(RoadId) -> bool) -> Arc<Walks> {
         if let Some(found) = self.0.read().unwrap().get(&cell) {
             return found.clone();
         }
         // 셈하는 동안 잠그지 않는다. 두 곳에서 함께 셈해도 답이 같다.
-        let made = Arc::new(Walks::new(grade, cell, laid));
+        let made = Arc::new(Walks::new(grade, cell, laid, turns));
         self.0.write().unwrap().entry(cell).or_insert(made).clone()
     }
 }

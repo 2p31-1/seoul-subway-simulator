@@ -16,7 +16,7 @@ use super::road_grade::{Clear, Grade, RoadGrade};
 use super::rail_ground::project;
 use super::road_bank::{self, Banks, Brink};
 use super::road_corner::{self, corners, footway, miter, walk_past, walk_run, Corner};
-use super::road_elbow::{elbows, held};
+use super::road_elbow::{elbows, grounded, held};
 use super::road_signs::{junction_sign, road_destination};
 use super::road_meet::{rest, Meets, Meeting, LINE_WIDTH, ZEBRA};
 use super::road_network::{Cell, Road, RoadId, RoadNetwork};
@@ -283,15 +283,6 @@ impl Builder<'_> {
         let found: Vec<Corner> = near.into_iter().flat_map(|i| self.own_corners(i).to_vec()).collect();
         road_corner::rounded(&self.meets.ways[way as usize], found.iter())
     }
-    /// 연석과 보도가 땅 위에 깔리는 토막인가. `segment`의 `raised`와 `boxed`가 아닌 것이다.
-    fn on_ground(&self, id: RoadId) -> bool {
-        let r = &self.grade.roads[id];
-        let Grade { a, b, roof, .. } = self.grade.drawn(id);
-        let (h, x, z) = ((a + b) * 0.5, (r.x + r.u) * 0.5, (r.z + r.v) * 0.5);
-        let ground = self.land.ground(x, z);
-        let raised = r.bridge || h - ground > 3.25 || roof != f64::NEG_INFINITY && h > roof && roof > ground;
-        !raised && !in_gallery(r) && !self.grade.trenches.contains_key(&id) && !(h < 6.3 && self.land.water(x, z))
-    }
     fn segment(&mut self, id: RoadId, stops: &[Berth]) {
         let way = self.meets.find(id).filter(|i| self.meets.ways[*i as usize].main);
         let meeting = way.map_or_else(Meeting::default, |i| self.meets.meeting(i));
@@ -308,9 +299,20 @@ impl Builder<'_> {
             }
         }
         // 이웃 길로 꺾이는 두 끝의 바깥 모퉁이.
-        let joints = way.map_or([None, None], |way| elbows(self.grade, &self.meets, way, &|id| self.on_ground(id)));
+        let (land, streets, grade) = (self.land, self.streets, self.grade);
+        let level = |x: f64, z: f64| land.ground(x, z);
+        let joints = way.map_or([None, None], |way| elbows(grade, &self.meets, way, &|id| grounded(grade, id, &level, &|x, z| land.water(x, z))));
         for e in joints.iter().flatten().filter(|e| e.own) {
-            e.place(&self.pavement, &self.street);
+            e.place(&self.pavement, &self.street, &level);
+            // 곧은 보도처럼 고가 밑에는 비탈을 놓지 않는다.
+            if grade.drawn(id).roof == f64::NEG_INFINITY || banked(&grade.course, e.at[0], e.at[1]) {
+                let taken = |x: f64, z: f64| {
+                    let (y, roof) = (land.ground(x, z), (grade.clearance)(x, z, 0., 0., 0.));
+                    let rails = y < roof && y + 1.3 > roof - TRAINS;
+                    rails || streets.contains(x, z, 0.1) || land.on_track(x, z, 1., 1., 0.) || land.water(x, z) || at_entrance(x, z, 0.05) || road_bank::stood(x, z)
+                };
+                e.bank(&mut self.banks, &level, &taken);
+            }
         }
         // 신호 기둥이 피할 둥근 모퉁이.
         let bends: Vec<Corner> = match way.filter(|_| !meeting.stops.is_empty()) {

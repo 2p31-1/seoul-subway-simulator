@@ -47,6 +47,7 @@ use super::oryu_yard::oryu_mapped_yard;
 use super::off_road::{drawn_at, set_carriageways};
 use super::off_tracks::{ROOM, set_sidings, set_tracks};
 use super::riverside::{RiverCover, SeoulWater, water_level};
+use super::road_elbow;
 use super::road_grade::{Grade, RoadGrade};
 use super::road_network::{Road, RoadId, RoadMap, RoadNetwork};
 use super::road_over::SideTracks;
@@ -1952,7 +1953,8 @@ impl SeoulLand {
             let most = if r.lift == [0., 0.] { 3.8 } else { 3.25 };
             !grade.blocked() && h - self.ground((r.x + r.u) * 0.5, (r.z + r.v) * 0.5) <= most
         };
-        self.walks.at(&self.grade, cell, &laid)
+        let turns = |id: RoadId| road_elbow::grounded(&self.grade, id, &|x, z| self.ground(x, z), &|x, z| self.water(x, z));
+        self.walks.at(&self.grade, cell, &laid, &turns)
     }
     /// See `Land::pavement_edges`.
     fn edges(&self, [x0, z0, x1, z1]: [f64; 4]) -> Vec<SideTrack> {

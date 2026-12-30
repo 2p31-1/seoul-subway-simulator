@@ -8,9 +8,10 @@
 //! 실제의 모퉁이 모양을 잰 것은 아니다. 여기서 꺾임으로 보는 각의 두 한도도 어림이다.
 use super::base_crossing;
 use super::geometry::Batch;
-use super::road_bank::TOP;
+use super::oksu_bank::in_gallery;
+use super::road_bank::{Banks, Brink, TOP};
 use super::road_corner::{footway, miter, sheet};
-use super::road_grade::RoadGrade;
+use super::road_grade::{Grade, RoadGrade};
 use super::road_meet::{Meets, Way};
 use super::road_network::RoadId;
 use super::road_walk::parted;
@@ -111,9 +112,42 @@ impl Elbow {
         }
         out
     }
-    pub fn place(&self, pavement: &Batch, street: &Batch) {
+    /// 차도의 가장자리 밑을 땅속까지 막는 옆면. 부채꼴의 아스팔트는 얇은 판이라, 비탈을 놓지 못하는 곳에서는 밑이 비어
+    /// 보인다. 곧은 차도의 상자도 땅까지 내려간다.
+    fn skirt(&self, ground: &dyn Fn(f64, f64) -> f64) -> Vec<Face> {
+        let mut out = vec![];
+        for i in 0..STEPS {
+            let [a, m, b] = [0., 0.5, 1.].map(|k| self.toward((i as f64 + k) / STEPS as f64));
+            let [[p, q], [r, s]] = [a, b].map(|[x, z]| {
+                let (x, z) = (self.at[0] + x * self.half, self.at[1] + z * self.half);
+                let foot = (self.level - 0.7).min(ground(x, z) - 0.3);
+                [[x, self.level - LAID, z], [x, foot, z]]
+            });
+            let toward = [m[0], 0., m[1]];
+            out.extend([facing([p, q, s], toward), facing([p, s, r], toward)]);
+        }
+        out
+    }
+    /// 보도의 바깥 가장자리에서 땅까지 비탈을 놓는다. 곧은 보도의 바깥에 놓는 것과 같고(road_bank.rs), 두 끝에서 그 비탈과
+    /// 만난다.
+    pub fn bank(&self, banks: &mut Banks, ground: &dyn Fn(f64, f64) -> f64, taken: &dyn Fn(f64, f64) -> bool) {
+        // 도는 쪽으로 걸으면 바깥은 오른쪽으로 돌 때 왼쪽이다.
+        let sign = -self.angle.signum();
+        for (i, [a, b]) in self.rim().into_iter().enumerate() {
+            let long = (b[0] - a[0]).hypot(b[1] - a[1]);
+            // 옆으로는 마디에서 멀어지는 쪽으로 재어, 이웃한 두 조각의 비탈이 벌어지지 않는다.
+            let at = |t: f64, q: f64, y: f64| {
+                let k = t / long;
+                let [x, z] = self.toward((i as f64 + k) / STEPS as f64);
+                v3(a[0] + (b[0] - a[0]) * k + x * q * sign, self.level + y, a[1] + (b[1] - a[1]) * k + z * q * sign)
+            };
+            banks.add(&Brink { at: &at, edge: 0., sign, top: TOP - 0.01, ground, taken }, 0., long);
+        }
+    }
+    pub fn place(&self, pavement: &Batch, street: &Batch, ground: &dyn Fn(f64, f64) -> f64) {
         let walk = super::props::placing::paving(v3(self.at[0], 0., self.at[1])).blocks;
-        let [asphalt, kerb, blocks] = self.faces();
+        let [mut asphalt, kerb, blocks] = self.faces();
+        asphalt.extend(self.skirt(ground));
         for (batch, key, faces, tone) in [(pavement, ASPHALT, asphalt, 0xe6e6e5), (street, Mat::BASE, kerb, 0xc6c4bd), (street, SIDEWALK, blocks, walk)] {
             for face in faces {
                 sheet(batch, key, face.map(|[x, y, z]| v3(x, y, z)), tone);
@@ -198,6 +232,16 @@ fn bend(meets: &Meets, way: u32, last: bool) -> Option<Elbow> {
     });
     free.then_some(elbow)
 }
+/// 꺾인 마디로 이어질 연석과 보도가 땅 위에 깔리는 토막인가. 그리는 쪽(seoul_roads.rs)과 땅 쪽(seoul_land.rs)이 함께 쓴다. 둘이
+/// 다르면 그리지 않은 모퉁이를 밟거나, 그린 모퉁이에 보도가 없다고 답한다.
+pub fn grounded(grade: &RoadGrade, id: RoadId, ground: &dyn Fn(f64, f64) -> f64, water: &dyn Fn(f64, f64) -> bool) -> bool {
+    let r = &grade.roads[id];
+    let Grade { a, b, roof, .. } = grade.drawn(id);
+    let (h, x, z) = ((a + b) * 0.5, (r.x + r.u) * 0.5, (r.z + r.v) * 0.5);
+    let ground = ground(x, z);
+    let raised = r.bridge || h - ground > 3.25 || roof != f64::NEG_INFINITY && h > roof && roof > ground;
+    !raised && !in_gallery(r) && !grade.trenches.contains_key(&id) && !(h < 6.3 && water(x, z))
+}
 /// 토막의 두 끝에 놓을 모퉁이. `stands`는 그 토막의 연석과 보도가 땅 위에 깔리는지 답한다. 선로와 지하 출구의 둘레에는
 /// 놓지 않는다.
 pub fn elbows(grade: &RoadGrade, meets: &Meets, way: u32, stands: &dyn Fn(RoadId) -> bool) -> [Option<Elbow>; 2] {
@@ -265,6 +309,26 @@ mod tests {
         // 한 줄기는 늘인 보도가 만나지 못할 때만 놓는다.
         assert!(bend(&meets(&[a, on(0.3, 14.)]), 0, true).is_none());
         assert!(bend(&meets(&[a, on(-0.86, 14.)]), 0, true).is_some_and(|e| e.sign == 1.));
+    }
+    /// 비탈이 보도의 바깥에서 시작해 땅에서 끝나고, 어느 쪽으로 돌아도 위를 본다. 차도의 옆면은 땅속까지 내려간다.
+    #[test]
+    fn an_elbow_is_banked_down_to_the_ground() {
+        for turn in [1.2, -1.2_f64] {
+            let m = meets(&[[O - 30., O, O, O, 14., 2., 2.], FAR, [O, O, O + 30. * turn.cos(), O + 30. * turn.sin(), 14., 2., 2.]]);
+            let e = bend(&m, 0, true).unwrap();
+            let mut banks = Banks::default();
+            e.bank(&mut banks, &|_, _| -0.5, &|_, _| false);
+            let points = banks.points();
+            assert!(!points.is_empty());
+            let (high, low) = points.iter().fold((f64::NEG_INFINITY, f64::INFINITY), |(h, l), p| (h.max(p.y), l.min(p.y)));
+            assert!((high - TOP + 0.01).abs() < 1e-3 && (low + 0.55).abs() < 1e-3, "{low} {high}");
+            assert!(points.iter().all(|p| (p.x - O).hypot(p.z - O) > e.reach() - 1e-2));
+            for [a, b, c] in points.as_chunks::<3>().0 {
+                assert!((b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z) > 0., "{turn}");
+            }
+            let skirt = e.skirt(&|_, _| -2.);
+            assert!(skirt.iter().flatten().any(|p| (p[1] + 2.3).abs() < 1e-9));
+        }
     }
     /// 면이 모두 위나 바깥을 보고, 보도의 윗면이 곧은 보도와 같은 높이다.
     #[test]
