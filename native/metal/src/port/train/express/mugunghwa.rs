@@ -903,17 +903,20 @@ fn coupling(shell: &Shell, d: f64, z: f64, engine: bool) {
 
 /// 액자형 2연 전조등과 그 가운데 위쪽의 단독등. 뒤 운전실은 객차와 맞닿아 소등한다.
 fn lamp(shell: &Shell, p: V, d: f64, r: f64, lit: Option<Finish>, lens: f64) {
+    lamp_mesh(&shell.body, shell.near, p, d, r, lit, lens);
+}
+
+fn lamp_mesh(m: &CoachMesh, detailed: bool, p: V, d: f64, r: f64, lit: Option<Finish>, lens: f64) {
     let [x, y, z] = p;
-    let m = &shell.body;
     let at = |u| [x, y, z + d * u];
-    let n = if shell.near { 20. } else { 8. };
+    let n = if detailed { 20. } else { 8. };
     m.rod(STEEL, GREY, at(0.), at(0.024), r, n, r * 0.95, true);
-    if shell.near {
+    if detailed {
         m.rod(RUBBERY, DARK, at(0.024), at(0.028), r * 0.86, n, r * 0.86, true);
         m.rod(STEEL, IVORY, at(0.028), at(0.032), r * 0.77, n, r * 0.77, true);
     }
     m.rod(lit.unwrap_or(COATED), lens, at(0.024), at(0.041), r * 0.68, n, r * 0.59, true);
-    if shell.near && r > 0.1 {
+    if detailed && r > 0.1 {
         // M10에서 보이는 반사경의 작은 원형 구획. 실제 광원 수나 광도는 추정하지 않는다.
         let cell = |u, v| [x + u, y + v, z + d * 0.042];
         for k in 0..8 {
@@ -1689,6 +1692,10 @@ fn leaf(near: bool, s: f64, end: f64) -> Shapes {
 
 /// 끝벽만 바꿔 객차 여섯 칸이 객실 메시를 공유한다.
 fn gangway(shell: &Shell, d: f64, end: f64, width: f64, exposed: bool) {
+    end_panel(shell, d, end, width, exposed, shell.near);
+}
+
+fn end_panel(shell: &Shell, d: f64, end: f64, width: f64, exposed: bool, detailed_tail: bool) {
     let m = &shell.body;
     let face = |p: f64| flat_at(d * (end + p));
     let wall = face(0.);
@@ -1714,7 +1721,7 @@ fn gangway(shell: &Shell, d: f64, end: f64, width: f64, exposed: bool) {
             }
         }
         if exposed {
-            lamp(shell, [s * (width - 0.132), 3.137, d * end], d, 0.047, shell.lights.tail.then_some(TAIL), rgb(0xef331c));
+            lamp_mesh(m, detailed_tail, [s * (width - 0.132), 3.137, d * end], d, 0.047, shell.lights.tail.then_some(TAIL), rgb(0xef331c));
             if shell.near {
                 for y in [0.87, 1.135, 1.282] {
                     m.box_(STEEL, CAST, [s * (width - 0.181), y, d * (end + 0.006)], [0.073, 0.059, 0.013]);
@@ -1725,7 +1732,7 @@ fn gangway(shell: &Shell, d: f64, end: f64, width: f64, exposed: bool) {
     if exposed {
         m.ring_with(RUBBERY, DARK, &face(0.06), 0., 2.135, 1.098, 2.04, 0.17, 0.121, &face(-0.059), 0.112, 4.);
         m.ring(STEEL, GREY, &face(0.069), 0., 2.135, 1.115, 2.062, 0.197, 0.039);
-        shell::tail(shell, d, end);
+        shell::tail(shell, d, end, detailed_tail);
         m.box_(STEEL, CAST, [0., 1.233, d * (end - 0.019)], [0.694, 0.067, 0.093]);
         if shell.near {
             for s in SIDES {
@@ -1754,9 +1761,26 @@ fn gangway(shell: &Shell, d: f64, end: f64, width: f64, exposed: bool) {
 
 fn end_wall(near: bool, tail: bool, lights: Lights) -> Shapes {
     let shell = Shell { lights, ..Shell::new(near) };
-    gangway(&shell, 1., END, 1.6, tail);
+    // 후미등 지름은 55 mm 남짓이다. 전환 전후에 렌즈와 두 겹의 테가 차지하는 면을 일치시킨다.
+    // 예비 원경과 별도 발전차는 기존 gangway를 쓴다.
+    end_panel(&shell, 1., END, 1.6, tail, true);
     shell.body.outdoors();
     shell.pack()
+}
+
+// 끝벽의 아래쪽은 계단에 맞춰 잘려 있어서 승강대 양 옆판이 바깥에서도 보인다.
+fn step_guard(m: &CoachMesh, s: f64, z: f64) {
+    let x = s * 1.13;
+    let outer = (z - z.signum() * DOOR).signum();
+    let steel_top = 1.064;
+    let top = 3.082;
+    let lining = indoor(0.38);
+    let paint = rgb(0xbabec3);
+    m.box_(lining, paint, [x, (steel_top + top) * 0.5, z], [0.732, top - steel_top, 0.059]);
+    // 발판 하부틀 안에는 계단을 향한 내장만 있다. 밝은 뒷면까지 만들면 먼 곳에서
+    // 바깥 철판과 깊이가 섞인다. 안에서 보이는 면과 문에서의 거리는 그대로 둔다.
+    let face = flat_at(z - outer * 0.0295);
+    m.sheet(lining, paint, &face, x + outer * 0.366, 0.542, x - outer * 0.366, steel_top, None);
 }
 
 fn vestibule(m: &CoachMesh, d: f64) {
@@ -1770,7 +1794,7 @@ fn vestibule(m: &CoachMesh, d: f64) {
             m.box_(STEEL, rgb(0xd6c794), [s * (STEP_EDGES[k] - 0.023), h + 0.216, d * DOOR], [0.045, 0.021, 0.788]);
         }
         for z in [DOOR - 0.47, DOOR + 0.47] {
-            m.box_(indoor(0.38), rgb(0xbabec3), [s * 1.13, 1.812, z * d], [0.732, 2.54, 0.059]);
+            step_guard(m, s, z * d);
             m.tube(
                 STEEL,
                 GREY,
@@ -2047,9 +2071,47 @@ fn riders(lit: bool, variant: usize) -> Shapes {
     Shapes::pack(m, mesh(), mesh())
 }
 
+// 관통문 아래 양옆의 계단은 안쪽 내장과 바깥 철판이 구분된다.
+// 끝면의 호스 뒤와 발판 밑을 잇는 판을 기존 발판 하부틀과 같은 재질로 접는다.
+// 손잡이·설주·발판이나 안쪽 벽의 조명은 건드리지 않는다.
+fn step_well(m: &CoachMesh, s: f64, d: f64) {
+    let tray = |z: f64| {
+        let p = |x: f64, y: f64| [s * x, y, d * (DOOR + z)];
+        [p(0.72, 0.506), p(1.5, 0.506), p(1.5, 1.064), p(0.72, 1.064)]
+    };
+    let fold = |mut p: [V; 4]| {
+        if s * d < 0. {
+            p.reverse();
+        }
+        let [a, b, c, d] = p;
+        m.quad(IRON, DARK, a, b, c, d, None, None, None);
+    };
+    let a = tray(-0.53);
+    let b = tray(0.53);
+    fold([a[3], a[2], a[1], a[0]]);
+    fold(b);
+    fold([a[0], a[1], b[1], b[0]]);
+    fold([a[0], b[0], b[3], a[3]]);
+}
+
 fn coach(near: bool, lights: Lights) -> Shapes {
     let shell = Shell { lights, ..Shell::new(near) };
+    for end in SIDES {
+        for side in SIDES {
+            step_well(&shell.body, side, end);
+        }
+    }
     coach_shell(&shell);
+    if !near {
+        // 객차 여섯 칸이 공유한다. 예비 원경은 기존 외판만, 근경은 vestibule에서 한 번만 그린다.
+        for end in SIDES {
+            for side in SIDES {
+                for z in [DOOR - 0.47, DOOR + 0.47] {
+                    step_guard(&shell.body, side, z * end);
+                }
+            }
+        }
+    }
     shell.pack()
 }
 
@@ -2162,6 +2224,42 @@ mod tests {
     use super::*;
 
     #[test]
+    fn rear_marker_faces_match_in_both_levels_with_the_lights_on_and_off() {
+        use crate::train::geometry::finish_bytes;
+        // 면이 덮는 영역부터 법선·실외 표식·색까지 같은지 본다. 실제 밝기 검사는 별도다.
+        let marker = |shape: &Shapes, s: f64| {
+            let g = &shape.body;
+            g.indices
+                .iter()
+                .map(|&i| g.vertices[i as usize])
+                .filter(|v| {
+                    let [x, y, z] = v.position.map(f64::from);
+                    (x - s * 1.468).abs() < 0.048 && (y - 3.137).abs() < 0.048 && z > END - 0.001
+                })
+                .collect::<Vec<_>>()
+        };
+        let cold = Shell::new(false);
+        gangway(&cold, 1., END, 1.6, true);
+        let cold = cold.pack();
+        for tail in [true, false] {
+            let lights = Lights { tail, ..RUNNING };
+            let near = end_wall(true, true, lights);
+            let middle = end_wall(false, true, lights);
+            let joint = end_wall(false, false, lights);
+            for s in SIDES {
+                let a = marker(&near, s);
+                let b = marker(&middle, s);
+                assert_eq!(a.len(), 4 * 20 * 4 * 3);
+                assert!(a == b, "tail={tail}, side={s}");
+                let lens = a.iter().filter(|v| v.finish == finish_bytes(TAIL)).count();
+                assert_eq!(lens, if tail { 20 * 4 * 3 } else { 0 });
+                assert!(marker(&joint, s).is_empty());
+                assert_eq!(marker(&cold, s).len(), 2 * 8 * 4 * 3);
+            }
+        }
+    }
+
+    #[test]
     fn engine_coupler_clears_pilot_on_both_ends() {
         for d in SIDES {
             let shell = Shell::new(true);
@@ -2190,6 +2288,170 @@ mod tests {
                 }
             }
             assert!(claw && tips == [true, true] && cables == [true, true]);
+        }
+    }
+
+    #[test]
+    fn step_well_shields_the_lining_below_the_end_sill() {
+        use crate::train::geometry::finish_bytes;
+        let cases = |shapes: &Shapes| {
+            shapes
+                .body
+                .vertices
+                .iter()
+                .copied()
+                .filter(|v| {
+                    let [x, y, z] = v.position.map(f64::from).map(f64::abs);
+                    ((x - 1.11).abs() - 0.39).abs() < 1e-5 && ((y - 0.785).abs() - 0.279).abs() < 1e-5 && ((z - DOOR).abs() - 0.53).abs() < 1e-5
+                })
+                .collect::<Vec<_>>()
+        };
+        let cold = Shell::new(false);
+        coach_shell(&cold);
+        assert!(cases(&cold.pack()).is_empty());
+        let near = cases(&coach(true, RUNNING));
+        assert_eq!(near.len(), 4 * 4 * 4);
+        for saloon in [true, false] {
+            assert!(near == cases(&coach(false, Lights { saloon, ..RUNNING })));
+        }
+        for end in SIDES {
+            for side in SIDES {
+                let mut counts = [0; 4];
+                for v in &near {
+                    let [x, y, z] = v.position.map(f64::from);
+                    if end * z < 0. || side * x < 0. {
+                        continue;
+                    }
+                    assert!(v.outside() && v.finish == finish_bytes(IRON));
+                    let [nx, ny, nz, _] = v.normal.map(f64::from);
+                    if side * nx < -32000. {
+                        counts[0] += 1;
+                        assert!(x.abs() < STEP_EDGES[3]);
+                    } else if ny < -32000. {
+                        counts[1] += 1;
+                        assert!(y < 0.517);
+                    } else {
+                        let outer = z.abs() > DOOR;
+                        let sign = if outer { 1. } else { -1. };
+                        counts[2 + outer as usize] += 1;
+                        assert!(end * sign * nz > 32000.);
+                        // 막음판은 문과 계단보다 바깥에 있고 끝벽 아래 열린 구간을 덮는다.
+                        let dz = (z.abs() - DOOR).abs() - 0.47 - 0.059 / 2.;
+                        assert!(dz > 0.03 && z.abs() < END - 0.01);
+                        // 판에서 옆으로 30도, 위아래로 5도까지 보아도 안쪽 벽이 비치지 않는다.
+                        let across = if x.abs() < 1. { 0.764 - x.abs() } else { x.abs() - 1.373 };
+                        let vertical = if y < 0.8 { 0.542 - y } else { y - 1.04 };
+                        assert!(across > 0.578 * dz && vertical > 0.088 * dz);
+                    }
+                }
+                assert_eq!(counts, [4; 4]);
+            }
+        }
+    }
+
+    #[test]
+    fn lower_lining_faces_the_steps_and_has_no_second_backing() {
+        for near in [true, false] {
+            let shapes = coach(near, RUNNING);
+            let g = &shapes.body;
+            for end in SIDES {
+                for side in SIDES {
+                    for lip in SIDES {
+                        let mut count = 0;
+                        for t in g.indices.chunks_exact(3) {
+                            let tri = [0_usize, 1, 2].map(|i| g.vertices[t[i] as usize]);
+                            let on_panel = tri.iter().any(|v| v.position[1] < 1.063)
+                                && tri.iter().all(|v| {
+                                    let [x, y, z] = v.position.map(f64::from);
+                                    (0.763..1.497).contains(&(side * x))
+                                        && (0.541..1.065).contains(&y)
+                                        && (0.44..0.5).contains(&(lip * (end * z - DOOR)))
+                                        && v.finish[2] > 4
+                                });
+                            if !on_panel {
+                                continue;
+                            }
+                            count += 1;
+                            for v in tri {
+                                let [x, _, z] = v.position.map(f64::from);
+                                let dz = lip * (end * z - DOOR);
+                                assert!((dz - 0.4405).abs() < 1e-5 && 0.53 - dz > 0.089);
+                                assert!(f64::from(v.normal[2]) * lip * end < -32000.);
+                                assert!(((side * x - 1.13).abs() - 0.366).abs() < 1e-5);
+                            }
+                        }
+                        assert_eq!(count, 2);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn step_guards_keep_their_shape_and_light_at_both_ends() {
+        let guards = |shapes: &Shapes| {
+            let g = &shapes.body;
+            g.indices
+                .iter()
+                .map(|&i| g.vertices[i as usize])
+                .filter(|v| {
+                    let [x, y, z] = v.position.map(f64::from).map(f64::abs);
+                    ((x - 1.13).abs() - 0.366).abs() < 1e-5
+                        && [0.542, 1.064, 3.082].into_iter().any(|h| (y - h).abs() < 1e-5)
+                        && (((z - DOOR).abs() - 0.47).abs() - 0.0295).abs() < 1e-5
+                })
+                .collect::<Vec<_>>()
+        };
+        let cold = Shell::new(false);
+        coach_shell(&cold);
+        assert!(guards(&cold.pack()).is_empty());
+        for saloon in [true, false] {
+            let lights = Lights { saloon, ..RUNNING };
+            let a = guards(&coach(true, lights));
+            let b = guards(&coach(false, lights));
+            // 윗판은 여섯 면, 아랫판은 안쪽 한 면만 남긴다.
+            assert_eq!(a.len(), 8 * (36 + 6));
+            assert!(a == b && a.iter().all(|v| (v.finish[2] > 4) == saloon));
+            for v in &a {
+                let [x, y, z] = v.position.map(f64::from);
+                assert!(x.abs() + 0.01 < coach_half(y));
+                assert!((z.abs() - DOOR).abs() > 0.43 && z.abs() < END - 0.04);
+            }
+        }
+    }
+
+    #[test]
+    fn rear_gangway_has_one_pane_and_the_same_outer_reveal_at_both_levels() {
+        use crate::train::geometry::finish_bytes;
+        let border = |shapes: &Shapes| {
+            let g = &shapes.body;
+            g.indices
+                .chunks_exact(3)
+                .filter_map(|t| {
+                    let tri = [0_usize, 1, 2].map(|k| g.vertices[t[k] as usize]);
+                    // 문틀에서 유리까지 바깥의 두 고리. 유리는 조명에 따라 재질이 다르므로 따로 확인한다.
+                    let on = |p: f64| tri.iter().any(|v| (f64::from(v.position[2]) - END + p).abs() < 1e-5);
+                    (on(0.054) && (on(0.055) || on(0.065))).then_some(tri)
+                })
+                .collect::<Vec<_>>()
+        };
+        for saloon in [true, false] {
+            let lights = Lights { saloon, ..RUNNING };
+            let near = end_wall(true, true, lights);
+            let middle = end_wall(false, true, lights);
+            let edges = border(&near);
+            assert_eq!(edges.len(), 2 * 2 * 20);
+            assert!(edges == border(&middle));
+            let pane = finish_bytes(if saloon { TAIL_PANE } else { DARK_TAIL_PANE });
+            // 소등 유리와 외판은 거칠기·금속성까지 같으므로 통로 색도 함께 확인한다.
+            let dark = crate::train::geometry::linear(AISLE).map(|c| (c * 255.).round() as u8);
+            let glass = middle.body.vertices.iter().filter(|v| v.finish == pane && v.color[..3] == dark).collect::<Vec<_>>();
+            assert!(middle.glass.indices.is_empty() && !near.glass.indices.is_empty());
+            assert_eq!(glass.len(), 20);
+            for v in glass {
+                assert!((f64::from(v.position[2]) - END + 0.065).abs() < 1e-5);
+                assert!(near.glass.vertices.iter().any(|p| p.position == v.position));
+            }
         }
     }
 

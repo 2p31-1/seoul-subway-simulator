@@ -218,20 +218,28 @@ fn end_leaf(shell: &Shell, d: f64, end: f64) {
     let frame = |a: &[V], b: &[V]| m.loft(STEEL, rgb(0xbebebb), a, b, true);
     frame(&inner, &outer);
     frame(&outer, &seal);
-    frame(&edge(-0.074, 2.465, 0.452, 0.769, 0.094), &inner);
+    if shell.near {
+        frame(&edge(-0.074, 2.465, 0.452, 0.769, 0.094), &inner);
+    }
     m.loft(RUBBERY, DARK, &seal, &glass, true);
-    m.loft(RUBBERY, DARK, &glass, &edge(-0.074, 2.465, 0.452, 0.769, 0.094), true);
-    // 우리 전조등은 눈높이의 점 하나로 셈하므로, 곧은 유리에서는 되비친 빛이 창을 통째로 희게 채운다. 실제 등은 훨씬 낮아
-    // 되비친 모습이 창 밑의 문짝에 놓인다. 면은 그대로 두고 노멀만 6도 숙여 그 빛이 창을 벗어나게 한다.
-    let bent = [[0., -0.0995, 0.995]; 4];
-    for i in (1..glass.len() - 2).step_by(2) {
-        shell.window.quad(COATED, PANE, glass[0], glass[i], glass[i + 1], glass[i + 2], None, Some(&bent), None);
+    if shell.near {
+        m.loft(RUBBERY, DARK, &glass, &edge(-0.074, 2.465, 0.452, 0.769, 0.094), true);
+        // 우리 전조등은 눈높이의 점 하나로 셈하므로, 곧은 유리에서는 되비친 빛이 창을 통째로 희게 채운다. 실제 등은 훨씬 낮아
+        // 되비친 모습이 창 밑의 문짝에 놓인다. 면은 그대로 두고 노멀만 6도 숙여 그 빛이 창을 벗어나게 한다.
+        let bent = [[0., -0.0995, 0.995]; 4];
+        for i in (1..glass.len() - 2).step_by(2) {
+            shell.window.quad(COATED, PANE, glass[0], glass[i], glass[i + 1], glass[i + 2], None, Some(&bent), None);
+        }
+    } else {
+        // 중경에서는 뒷판 없이 근경의 유리와 같은 면에 불투명한 창 하나만 붙인다.
+        let pane = if shell.lights.saloon { TAIL_PANE } else { DARK_TAIL_PANE };
+        inlay(m, [(pane, AISLE, glass)]);
     }
     m.box_(STEEL, CAST, [0., 1.943, d * (end - 0.052)], [0.841, 0.027, 0.021]);
     m.box_(STEEL, CAST, [-d * 0.317, 2.064, d * (end - 0.026)], [0.037, 0.187, 0.063]);
 }
 
-pub(super) fn tail(shell: &Shell, d: f64, end: f64) {
+pub(super) fn tail(shell: &Shell, d: f64, end: f64, detailed: bool) {
     let m = &shell.body;
     // 외부 물끊기 테에서 알루미늄 문틀까지 폭비 약 0.375.
     m.ring_with(
@@ -248,7 +256,7 @@ pub(super) fn tail(shell: &Shell, d: f64, end: f64) {
         0.183,
         4.,
     );
-    if shell.near {
+    if detailed {
         end_leaf(shell, d, end);
     } else {
         let edge = |z: f64, y, w, h, r| -> Vec<V> {
