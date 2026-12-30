@@ -227,9 +227,12 @@ const DIRT: f64 = rgb(0x534c45);
 const RUST: f64 = rgb(0x8b6048);
 const PAINT: Finish = finish(0.28, 0.24, 0., 0.);
 const GLASS: Finish = finish(0.12, 0.1, 0., 0.);
-/// 45 m 밖의 객실 창. 낮에는 `GLASS`와 같고 밤과 굴에서만 객실의 불빛이 비친다(express-body.glsl의 34번).
+/// 간단한 모형의 객실 창. 유리는 `GLASS`와 같고 객실의 불빛이 낮에도 비친다(express-body.glsl의 34번).
 /// 밝기 칸은 켜졌는지만 알린다. 4를 넘기면 차체와 따로 그려져 그리는 횟수가 는다.
-const LIT_GLASS: Finish = finish(0.12, 0.1, 2. / 32., 34.);
+const LIT_GLASS: Finish = far_pane(0.9, 0.03, 2. / 32., 34.);
+/// 한 줄 좌석의 좁은 창과 승강문의 창. 좁은 창은 창틀과 좌석이 많이 가려 더 어둡다.
+const SMALL_GLASS: Finish = far_pane(0.5, 0.06, 2. / 32., 34.);
+const DOOR_GLASS: Finish = far_pane(0.5, 0.12, 2. / 32., 34.);
 const WINDOW: Mat = mat("368 glass");
 const WINDSCREEN: Mat = mat("368 windscreen");
 const INSIDE_GLASS: Mat = mat("368 inner glass");
@@ -260,7 +263,13 @@ fn unlit(f: Finish) -> Finish {
     finish(f.v[0], f.v[1], 0., 0.)
 }
 fn dark_room(f: Finish) -> Finish {
-    if f.v[3] == 1. || f.v[3] == 34. || f.v[3] == saloon::VELOUR { unlit(f) } else { f }
+    if f.v[3] == 34. {
+        GLASS
+    } else if f.v[3] == 1. || f.v[3] == saloon::VELOUR {
+        unlit(f)
+    } else {
+        f
+    }
 }
 fn dark_signs(f: Finish) -> Finish {
     if f == INFORMATION { unlit(f) } else { f }
@@ -680,7 +689,7 @@ fn pane(sh: &Shell, s: f64, x: f64, [z, y, w, h]: Pane) {
     let side = |r: f64| side_at(s * (x + r));
     let radius = (w * 0.23).min(0.128);
     // 운전실 바로 뒤의 좁은 창은 어둡게 둔다.
-    let far = if w > 0.3 { LIT_GLASS } else { GLASS };
+    let far = if w > 1. { LIT_GLASS } else if w > 0.3 { SMALL_GLASS } else { GLASS };
     if sh.near() {
         // 직각 개구에서 둥근 고무 패킹으로, 이어서 32 mm 안쪽의 유리까지 접는다.
         // 둥근 모서리 바깥쪽은 외판과 같은 색·평면. 빛을 받으면 직사각 패치로 드러나는 경사를 없앤다.
@@ -1795,7 +1804,7 @@ mod tests {
             }
         }
     }
-    /// 45 m 밖에서도 객실 창이 불빛을 안다. 등을 끄면 전의 유리와 같고, 그리는 묶음은 갈라지지 않는다.
+    /// 간단한 모형도 객실 창과 승강문 창에 불빛이 비친다. 등을 끄면 어두운 유리와 같고, 그리는 묶음은 갈라지지 않는다.
     #[test]
     fn distant_windows_know_that_the_saloon_is_lit() {
         for car in [Coach(1), Coach(4), Coach(6)] {
@@ -1804,6 +1813,10 @@ mod tests {
                     let mut g = shell(car, view, Lights { saloon, ..RUNNING }).body;
                     let panes = g.vertices.iter().filter(|v| v.finish[3] == 34).count();
                     assert_eq!(panes > 0, saloon && view != View::Near, "{}", car.0);
+                    let glass = |f: Finish| crate::train::geometry::finish_bytes(f);
+                    for lit in [LIT_GLASS, SMALL_GLASS, DOOR_GLASS] {
+                        assert_eq!(glass(dark_room(lit)), glass(GLASS));
+                    }
                     let g = Arc::make_mut(&mut g);
                     g.vertices.iter_mut().for_each(crate::model::CoachVertex::expose);
                     assert!(g.vertices.iter().filter(|v| v.finish[3] == 34).all(|v| v.finish[2] > 0 && v.outside()));

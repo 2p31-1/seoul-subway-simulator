@@ -5,6 +5,7 @@ pub mod between;
 mod bias;
 mod blur;
 mod canvas;
+pub mod drawable;
 mod environment;
 mod filled;
 mod film;

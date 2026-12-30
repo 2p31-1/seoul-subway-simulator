@@ -112,3 +112,82 @@ fn the_old_pictures_go_before_the_new_ones_come() {
     let film = Film::new(device, gate, [300, 400], [300, 400], 1, true, false, Upscale::Off, Some(old));
     assert!((film.stretch, film.resolve) == pipelines);
 }
+
+/// HDR로 끝낸 프레임도 GPU 시간이 나온다. 이름이 달라 시간이 없던 때는 자동 해상도가 아무리 느려도 내려가지 않았다.
+#[test]
+#[ignore = "GPU가 필요하다"]
+fn every_last_pass_tells_the_time_of_the_frame() {
+    use wgpu as g;
+    let mut renderer = Renderer::headless(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../assets").into()).unwrap();
+    let gpu = &mut renderer.gpu;
+    let view = gpu
+        .device
+        .create_texture(&g::TextureDescriptor {
+            label: None,
+            size: g::Extent3d { width: 512, height: 512, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: g::TextureDimension::D2,
+            format: g::TextureFormat::Rgba16Float,
+            usage: g::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        })
+        .create_view(&Default::default());
+    // 아무것도 그리지 않은 패스에는 끝 눈금이 남지 않는다. 앱의 마지막 패스처럼 화면을 채운다.
+    let module = gpu.device.create_shader_module(g::ShaderModuleDescriptor {
+        label: None,
+        source: g::ShaderSource::Wgsl(
+            "@vertex fn v(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{return vec4f(f32(i&1u)*4.-1.,f32(i>>1u)*4.-1.,0.,1.);}
+             @fragment fn f()->@location(0) vec4f{return vec4f(.5);}"
+                .into(),
+        ),
+    });
+    let fill = gpu.device.create_render_pipeline(&g::RenderPipelineDescriptor {
+        label: None,
+        layout: None,
+        vertex: g::VertexState { module: &module, entry_point: None, compilation_options: Default::default(), buffers: &[] },
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        fragment: Some(g::FragmentState {
+            module: &module,
+            entry_point: None,
+            compilation_options: Default::default(),
+            targets: &[Some(g::TextureFormat::Rgba16Float.into())],
+        }),
+        multiview_mask: None,
+        cache: None,
+    });
+    for last in ["composite", "composite-wide", "composite-wide-grown"] {
+        gpu.clock = crate::profile::Clock::new(&gpu.device, &gpu.queue);
+        let mut took = None;
+        // 값은 두세 프레임 뒤에 나온다.
+        for _ in 0..6 {
+            let mut encoder = gpu.device.create_command_encoder(&Default::default());
+            gpu.clock.begin(&mut encoder, false);
+            for name in ["main", last] {
+                let stamp = gpu.clock.stamp(name);
+                assert!(stamp.is_some(), "{last}: {name}");
+                let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
+                    label: None,
+                    color_attachments: &[Some(g::RenderPassColorAttachment {
+                        view: &view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: g::Operations { load: g::LoadOp::Clear(g::Color::BLACK), store: g::StoreOp::Store },
+                    })],
+                    timestamp_writes: stamp.as_ref().map(|s| s.writes()),
+                    ..Default::default()
+                });
+                pass.set_pipeline(&fill);
+                pass.draw(0..3, 0..1);
+            }
+            gpu.queue.submit([encoder.finish()]);
+            gpu.clock.sent();
+            gpu.device.poll(g::PollType::wait_indefinitely()).unwrap();
+            took = took.or(gpu.clock.take());
+        }
+        println!("{last}: {took:?} ms");
+        assert!(took.is_some_and(|ms| ms > 0.), "{last}: {took:?}");
+    }
+}

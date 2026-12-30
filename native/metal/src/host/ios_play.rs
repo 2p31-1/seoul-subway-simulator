@@ -1,6 +1,6 @@
 //! The game behind the iOS view: passes what UIKit sends
 //! to `sim::native` and tells it what changed.
-use super::{ELEMENTS, Engine, GAP, Options, Shared, State, ios_fault, keep, lock, log};
+use super::{ELEMENTS, Engine, GAP, Meter, Options, Shared, State, ios_fault, keep, lock, log};
 use crate::{
     app::screen::Screen,
     audio::Sound,
@@ -71,7 +71,11 @@ fn window(width: u32, height: u32, scale: f64) -> Window {
 impl<'a> Play<'a> {
     pub fn new(shared: &'a Shared, source: SurfaceSource, options: Options, inbox: Receiver<Order>) -> Result<Self, String> {
         let size = (options.width.max(1), options.height.max(1));
-        let screen = Screen::new(source, size)?;
+        let mut screen = Screen::new(source, size)?;
+        if options.measure {
+            screen.measure();
+            lock(&shared.public).meter = Some(Meter::default());
+        }
         ios_fault::watch_device(&screen.device);
         let sound = (!options.silent).then(Sound::new);
         let settings = std::fs::read_to_string(&options.settings).unwrap_or_default();
@@ -334,6 +338,13 @@ impl<'a> Play<'a> {
         for ms in std::mem::take(&mut *lock(&self.timings)) {
             keep(&mut public.gpu, ms);
         }
+        if let Some(meter) = &mut public.meter {
+            let shown = self.screen.interface.clock.as_mut().and_then(|c| c.spans.replace(vec![])).unwrap_or_default();
+            let waits = self.screen.waits.iter_mut().flat_map(std::mem::take);
+            meter.add(self.game.scenes(), shown, waits.map(|(at, ms)| [at.duration_since(self.started).as_secs_f64() * 1e3, ms]));
+            meter.size = self.game.renderer().map_or([0; 2], |r| r.size());
+            (meter.refresh, meter.between) = (self.beat.refresh, self.game.making);
+        }
         public.frames += 1;
         // Only a trip under way draws all the time.
         let moving = self.game.session.game().is_some_and(|g| g.stage == Stage::On) && self.game.scene().is_some();
@@ -359,7 +370,7 @@ impl Engine for Play<'_> {
         if doubles || self.beat.held() {
             match self.beat.tick(time * 1e3) {
                 Turn::Step => (),
-                Turn::Show => return self.screen.present(self.game.scene()),
+                Turn::Show => return self.screen.present_late(self.game.scene(), self.beat.least()),
                 Turn::Rest => return,
             }
         }
@@ -380,7 +391,8 @@ impl Engine for Play<'_> {
         self.spare();
         let start = Instant::now();
         let patches = self.game.frame(self.clock, wall_clock());
-        keep(&mut lock(&self.shared.public).page, start.elapsed().as_secs_f64() * 1e3);
+        self.beat.cpu = start.elapsed().as_secs_f64() * 1e3;
+        keep(&mut lock(&self.shared.public).page, self.beat.cpu);
         self.screen.hdr(self.game.peak().is_some());
         for patch in &patches {
             self.screen.apply(patch);

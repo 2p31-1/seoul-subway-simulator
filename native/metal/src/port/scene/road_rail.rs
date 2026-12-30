@@ -391,6 +391,22 @@ mod tests {
         OPENED.set(None);
     }
 
+    /// 옆 선로에서 떼어 놓는 표가 건널목의 점과 그 앞의 점을 옮기지 않는다. 문산에서는 건너는 그 선로를 나란한 선로로
+    /// 보고 앞뒤 토막을 2 m 밀고 5.6 m로 좁혀, 점이 `APPROACH`와 어긋나고 연석과 보도가 사라졌다.
+    #[test]
+    fn the_table_beside_the_yards_leaves_the_crossings_alone() {
+        let table: Vec<[f64; 10]> = serde_json::from_str(include_str!("../data/yard-roads.json")).unwrap();
+        let nodes: Vec<[f64; 2]> = LEVEL.iter().flat_map(|(_, n)| n.iter().copied()).chain(APPROACH.iter().map(|(_, n)| *n)).collect();
+        for [x, z, u, v, x1, z1, u1, v1, width, _] in table {
+            for ([x, z], [x1, z1]) in [([x, z], [x1, z1]), ([u, v], [u1, v1])] {
+                // 이름이 같은 다른 길의 끝까지 보지 않게 바로 그 점만 고른다.
+                if nodes.iter().any(|n| js::hypot(&[n[0] - x, n[1] - z]) < 0.2) {
+                    assert!(js::hypot(&[x1 - x, z1 - z]) < 0.2 && width >= 6., "({x}, {z}) → ({x1}, {z1}), 폭 {width}");
+                }
+            }
+        }
+    }
+
     /// 백마에서 포장은 두 선로와 그 바깥의 트로프(선로에서 2.9 m)까지 자갈 위에 있다.
     /// 문산의 두 길은 레일 위를 지나는 동안 레일 머리보다 높지 않다.
     #[test]

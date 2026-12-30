@@ -14,9 +14,29 @@ fn cabin(car: DMat4) -> Cabin {
 /// 셔터가 반만 열리므로 한 장의 움직임의 절반만 늘어나고, 그 가운데가 지금의 그림이다.
 #[test]
 fn the_shutter_is_open_for_half_a_frame() {
-    let n = numbers(&lens(DVec3::ZERO, 0.), None, [1206, 2622]);
+    let n = numbers(&lens(DVec3::ZERO, 0.), None, [1206, 2622], false);
     assert_eq!(n.len(), NUMBERS);
     assert_eq!(n[40..48], [1206., 2622., 0.1, 3000., 0.25, 16., 0., 0.]);
+}
+
+/// 만든 장이 사이에 들면 화면의 한 장은 벡터의 절반이다. 셔터만 줄고 다른 수는 그대로다.
+#[test]
+fn a_made_picture_halves_the_shutter() {
+    let l = lens(DVec3::ZERO, 0.);
+    let [alone, paired] = [false, true].map(|between| numbers(&l, None, [1206, 2622], between));
+    assert_eq!([alone[44], paired[44]], [0.25, 0.125]);
+    assert!((0..NUMBERS).all(|k| k == 44 || alone[k] == paired[k]));
+}
+
+/// 만든 장이 없으면 전과 같은 것만 붙잡는다.
+#[test]
+fn letters_of_trains_are_held_only_beside_a_made_picture() {
+    use seoul_port::steady::steady;
+    let both = |name: &str| [false, true].map(|between| holds(steady(name), between));
+    assert_eq!(both("express print"), [None, Some(1.)]);
+    assert_eq!(both("kr-way-lens"), [Some(4.); 2]);
+    assert_eq!(both("Rolling stock K2 / screen"), [Some(1.); 2]);
+    assert_eq!(both("Rolling stock K2 / body"), [None; 2]);
 }
 
 /// 원점에서 60 km 떨어진 곳에서 고개를 돌려도 운전대는 상자의 안에 있다.
@@ -26,7 +46,7 @@ fn the_box_follows_the_car_and_not_the_eye() {
     let eye = car.transform_point3(DVec3::new(-0.6, 2.4, -8.7));
     for yaw in [0.7, 1.5, -2.] {
         let l = lens(eye, yaw);
-        let n = numbers(&l, Some(&cabin(car)), [100, 200]);
+        let n = numbers(&l, Some(&cabin(car)), [100, 200], false);
         let to_car = glam::Mat4::from_cols_slice(&n[16..32]);
         for (p, aboard) in [([-0.6, 1.9, -9.4], true), ([0., 1.1, 9.], true), ([2.2, 3., -11.], false), ([0., 0., -40.], false)] {
             let seen = l.view.transform_point3(car.transform_point3(DVec3::from(p))).as_vec3();
@@ -69,6 +89,26 @@ fn only_lamps_reach_around_themselves() {
 #[test]
 #[ignore = "GPU가 필요하다"]
 fn the_wall_smears_and_the_cab_does_not() {
+    let mean = wall(false);
+    // 24화소의 절반이 앞뒤로 6화소씩 나뉜다.
+    assert!(mean[LINE] < 0.5 && mean[LINE - 4] > 0.01 && mean[LINE + 4] > 0.01);
+    assert!(mean[LINE - 8] == 0. && mean[LINE + 8] == 0.);
+}
+
+/// 만든 장이 사이에 들면 앞뒤로 3화소씩만 번진다.
+#[test]
+#[ignore = "GPU가 필요하다"]
+fn the_wall_smears_half_as_far_beside_a_made_picture() {
+    let mean = wall(true);
+    assert!(mean[LINE] < 0.6 && mean[LINE - 2] > 0.01 && mean[LINE + 2] > 0.01);
+    assert!(mean[LINE - 5] == 0. && mean[LINE + 5] == 0.);
+}
+
+/// 벽의 흰 줄이 있는 세로줄.
+const LINE: usize = 72;
+
+/// 한 장에 24화소 움직인 벽을 흐린다. 돌려주는 것은 세로줄마다의 평균 밝기다.
+fn wall(between: bool) -> Vec<f64> {
     const SIDE: u32 = 96;
     let size = [SIDE; 2];
     let mut renderer = Renderer::headless(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../assets").into()).unwrap();
@@ -85,7 +125,7 @@ fn the_wall_smears_and_the_cab_does_not() {
         })
     };
     // 왼쪽 반은 1 m 앞의 창틀, 오른쪽 반은 20 m 앞의 벽이다. 줄은 저마다 한 화소다.
-    let (frame_line, wall_line) = (20u32, 72u32);
+    let (frame_line, wall_line) = (20u32, LINE as u32);
     let was = lens(DVec3::ZERO, 0.);
     // 벽이 한 장에 24화소 움직이는 거리.
     let far = 20.;
@@ -106,7 +146,7 @@ fn the_wall_smears_and_the_cab_does_not() {
     renderer.gpu.queue.write_texture(scene.as_image_copy(), bytemuck::cast_slice(&bright.repeat(SIDE as usize)), layout(8), scene.size());
     let [depth, image, to] = [&depth, &scene, &out].map(|t| t.create_view(&Default::default()));
     let room = Cabin { car: Matrix4 { elements: now.view.inverse().to_cols_array() }, low: [-3.; 3], high: [3.; 3] };
-    let (mut moves, mut blur) = (Moves::default(), Blur::default());
+    let (mut moves, mut blur) = (Moves::default(), Blur { between, ..Blur::default() });
     let mut encoder = renderer.gpu.device.create_command_encoder(&Default::default());
     let mut step = |renderer: &mut Renderer, encoder: &mut g::CommandEncoder, lens: &Lens| {
         moves.draw(&renderer.gpu.device, &renderer.gpu.gate, None, encoder, &depth, size, lens, [0.; 2]);
@@ -129,9 +169,7 @@ fn the_wall_smears_and_the_cab_does_not() {
     }
     let sum: f64 = (SIDE / 2..SIDE).map(mean).sum();
     println!("번진 줄 {:?}, 합 {sum}", (wall_line - 8..=wall_line + 8).map(mean).collect::<Vec<_>>());
-    // 24화소의 절반이 앞뒤로 6화소씩 나뉜다.
-    assert!(mean(wall_line) < 0.5 && mean(wall_line - 4) > 0.01 && mean(wall_line + 4) > 0.01);
-    assert!(mean(wall_line - 8) == 0. && mean(wall_line + 8) == 0.);
     assert!((sum - 1.).abs() < 0.15, "{sum}");
     assert!((0..SIDE).all(|x| value(x, 5, 3) == 0.5));
+    (0..SIDE).map(mean).collect()
 }

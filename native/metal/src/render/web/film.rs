@@ -11,7 +11,7 @@ use super::{
     scn::Frame,
     shafts::{Beam, Shafts},
     temporal::Gather,
-    upscale::{self, Upscale, Upscaler},
+    upscale::{Upscale, Upscaler},
     windscreen::Windscreen,
 };
 use seoul_port::scene::{windscreen::Drops, world::cabin::Cabin};
@@ -205,8 +205,9 @@ impl Film {
         let gather = (way == Upscale::Temporal).then(|| Gather::new(device, depth.texture(), shown)).flatten();
         let small = (shown != size && gather.is_none()).then(|| texture(w, h, display, 1));
         let grows = way == Upscale::Spatial && small.is_some();
-        let output = made(shown[0], shown[1], display, 1, if grows { upscale::USAGE } else { g::TextureUsages::empty() });
-        let scaler = small.as_ref().filter(|_| grows).and_then(|s| Upscaler::new(device, s, &output)).map(Arc::new);
+        let whole = |more| made(shown[0], shown[1], display, 1, more);
+        let scaler = small.as_ref().filter(|_| grows).and_then(|s| Upscaler::new(device, s, shown, whole)).map(Arc::new);
+        let output = scaler.as_ref().map_or_else(|| whole(g::TextureUsages::empty()), |s| s.output.clone());
         let scene = texture(w, h, HDR, 1);
         let sampler = |filter| {
             device.create_sampler(&g::SamplerDescriptor {

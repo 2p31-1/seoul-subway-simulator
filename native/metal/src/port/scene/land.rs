@@ -116,6 +116,10 @@ pub trait Land: Surface {
     fn dug_to(&self, _e: &super::subway_entrances::Entry) -> Option<f64> {
         None
     }
+    /// 이 자리에 그려지는 측선의 레일 윗면. 측선이 없으면 없다.
+    fn siding_rail(&self, _x: f64, _z: f64) -> Option<f64> {
+        None
+    }
     /// Whether the terrain itself has a hole here, over a cutting or a pit.
     fn hollow(&self, _x: f64, _z: f64) -> bool {
         false

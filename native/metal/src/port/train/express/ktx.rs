@@ -510,6 +510,8 @@ fn fairing(m: &CoachMesh) {
         }
     }
 }
+/// 간단한 모형의 객실 창.
+pub(super) const FAR_PANE: Finish = far_pane(0.75, 0.04, 0.55, 30.);
 pub fn coach_mid(kind: Kind, centre: bool) -> Shapes {
     let empty = || CoachMesh::new(false, false, false);
     let m = empty();
@@ -517,7 +519,7 @@ pub fn coach_mid(kind: Kind, centre: bool) -> Shapes {
     for s in SIDES {
         // 문 유리는 이동하는 문짝에만 붙인다. 고정된 중경용 판이 열린 출입구를 가리지 않는다.
         let [first, _] = kind.bays();
-        flank(&m, finish(0.08, 0., 0.55, 30.), s, [1.7, 2.6], &[first - 0.08, kind.stop()], -0.014);
+        flank(&m, FAR_PANE, s, [1.7, 2.6], &[first - 0.08, kind.stop()], -0.014);
     }
     bogies(kind, centre, |z, _| plain_bogie(&m, z));
     Shapes::pack(m, empty(), empty())

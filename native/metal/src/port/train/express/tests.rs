@@ -32,6 +32,74 @@ fn ktx_fits_its_place_and_budget() {
     assert!(bytes < 40_000_000, "{bytes}");
 }
 
+/// 모든 차종의 간단한 모형에 불이 켜진 창이 있고, 그 밝기가 가까운 모형을 그린 그림에서 잰 값과 화면에서 10 안이다.
+/// 옆면과 20도쯤으로 본 창 전체의 평균(G)이고, 가려지지 않은 창들의 가운데 값이다.
+/// 줄마다 `room`은 창 높이의 객실빛, `skim`은 셰이더의 같은 이름, `rest`는 중간 모형의 그림에서 되짚은 비침의 빛이다.
+#[test]
+fn lit_windows_match_the_saloon_seen_through_the_glass() {
+    use IntercityKind::*;
+    type Row = (IntercityKind, f64, f64, Option<[f64; 2]>, [f64; 2]);
+    let screen = |x: f64| {
+        let y = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14);
+        255. * if y <= 0.0031308 { 12.92 * y } else { 1.055 * y.powf(1. / 2.4) - 0.055 }
+    };
+    let kit = Surfaces::default();
+    // (차종, room, skim, 낮의 [rest, 가까운 값], 밤의 [rest, 가까운 값]). 청룡의 낮은 가려서 재지 못했다.
+    let seen: [Row; 13] = [
+        (Itx, 0.127, 0.40, Some([0.055, 112.]), [-0.005, 109.]),
+        (Ktx, 0.081, 0.36, Some([0.030, 67.]), [0.006, 62.]),
+        (Sancheon, 0.106, 0.30, Some([0.020, 42.]), [0.004, 47.]),
+        (Sancheon, 0.093, 0.35, Some([0.021, 98.]), [-0.002, 105.]),
+        (Eum, 0.133, 0.31, Some([0.041, 58.]), [-0.013, 48.]),
+        (Eum, 0.159, 0.35, Some([0.015, 75.]), [-0.040, 68.]),
+        (Cheongryong, 0.124, 0.34, None, [-0.001, 58.]),
+        (Cheongryong, 0.139, 0.37, None, [-0.028, 71.]),
+        (Cheongchun, 0.119, 0.28, Some([0.019, 74.]), [-0.002, 82.]),
+        (Cheongchun, 0.119, 0.28, Some([0.011, 52.]), [-0.008, 61.]),
+        (Cheongchun, 0.119, 0.29, Some([0.014, 74.]), [-0.006, 71.]),
+        (Mugunghwa, 0.126, 0.29, Some([0.055, 68.]), [0., 79.]),
+        (Mugunghwa, 0.121, 0.25, Some([0.006, 67.]), [-0.005, 103.]),
+    ];
+    for kind in [Itx, Ktx, Sancheon, Srt, Eum, Cheongryong, Maeum, Cheongchun, Mugunghwa] {
+        let set = make_detail(&kit, kind).unwrap();
+        let mut panes = std::collections::BTreeSet::new();
+        for (i, car) in set.cars.iter().enumerate() {
+            let mut lit = false;
+            for draw in car.middle.iter().map(|d| &set.model.draws[*d]) {
+                let Shape::Coach(g) = &draw.shape else { panic!() };
+                // `front`가 1/255인 것은 무궁화호의 맨 뒤 문이고, 따로 시험한다.
+                for v in g.vertices.iter().filter(|v| matches!(v.finish[3], 30 | 34 | 90) && v.finish[1] != 1) {
+                    // `side`가 0이면 셰이더가 비스듬한 빛을 넣지 않는다.
+                    assert!(v.finish[1] > 100 && v.finish[0] > 0 && v.finish[2] > 0, "{kind:?} {i}: {:?}", v.finish);
+                    panes.insert([v.finish[1], v.finish[0]]);
+                    lit = true;
+                }
+            }
+            // 기관차와 동력차에는 객실이 없다.
+            assert!(lit || i == 0 || i + 1 == set.cars.len(), "{kind:?} {i}");
+        }
+        let rows: Vec<&Row> = seen.iter().filter(|r| r.0 == kind).collect();
+        // 마음과 SRT는 옆 창을 잰 그림이 없어 밝기를 견주지 않는다.
+        assert_eq!(rows.is_empty(), matches!(kind, Maeum | Srt));
+        let fits = |pane: &[u8; 2], row: &Row| {
+            let [front, side] = pane.map(|b| f64::from(b) / 255.);
+            let &(_, room, skim, day, night) = row;
+            // 노출과, 창틀의 안쪽이 받는 바깥빛
+            let near = |exposure: f64, light: f64, [rest, want]: [f64; 2]| {
+                let glow = (1. - skim) * front * room + skim * side * (0.99 + 0.58 * light) + rest;
+                (screen(exposure * glow.max(0.)) - want).abs() < 10.
+            };
+            day.is_none_or(|d| near(0.57, 0.37, d)) && near(1.01, 0.067, night)
+        };
+        for row in &rows {
+            assert!(panes.iter().any(|p| fits(p, row)), "{row:?}: {panes:?}");
+        }
+        for pane in &panes {
+            assert!(rows.is_empty() || rows.iter().any(|r| fits(pane, r)), "{kind:?}: {pane:?}");
+        }
+    }
+}
+
 /// 모든 차종의 두 단계가 하늘 밑의 면을 가지고, 가까운 차체에는 차 안의 면이 따로 남는다.
 #[test]
 fn every_set_shows_its_outside_to_the_sky() {

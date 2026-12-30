@@ -145,7 +145,7 @@ fn stones(
             let (a, b) = (rim[k], rim[(k + 1) % 3]);
             let face = *v3(0., 0., 0.).cross_vectors(*a.clone().sub(top), *b.clone().sub(top)).normalize();
             // 모난 돌 위에도 같은 법선 지도를 씌운다. 지도에 든 굴곡을 두 번 세지 않는다.
-            let normal = *up.clone().lerp(face, 0.18).normalize();
+            let normal = *up.clone().lerp(face, LEAN).normalize();
             for (p, light) in [(top, 1.04), (a, 0.98), (b, 0.98)] {
                 out.vertices.push(Vertex {
                     position: [p.x as f32, p.y as f32, p.z as f32],
@@ -158,6 +158,9 @@ fn stones(
     }
     out.bound()
 }
+/// 돌의 옆면이 제 기울기로 빛을 받는 몫. 눕혀 보는 먼 곳일수록 옆면이 많이 보여, 크면 돌이 바닥과 다른 밝기가 된다.
+/// 곡산의 정오에 옆선 60 m에서 .18은 바닥보다 3.0% 어둡고 0은 0.3% 밝았다. 0이면 가까운 돌의 모가 밋밋해진다.
+const LEAN: f64 = 0.06;
 /// 노반의 색에 곱하는 돌마다의 색. 세마(52853)와 지축(55385)에는 회색 돌 사이에 붉은 갈색 돌이 섞여 있다.
 fn tone(rolls: &Random) -> [f64; 3] {
     let light = 0.72 + 0.62 * rolls.next();

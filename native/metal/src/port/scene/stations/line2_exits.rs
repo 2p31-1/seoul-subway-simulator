@@ -697,6 +697,13 @@ pub(crate) fn climbs_near(c: &Course, d: f64) -> Vec<Climb> {
     if WEB_LOOK || c.line.code != "K2" {
         return vec![];
     }
+    // 상행은 하행이 비키는 계단을 뒤집어 본다. 교각도 그렇게 찾는다(rail_pier_site).
+    if let Some(lane) = &c.track.lane {
+        let at = lane.reference(d);
+        let gap = crate::scene::way::gap_at(&lane.course, at);
+        let turn = |k: Climb| Climb { reach: [lane.reference(k.reach[1]), lane.reference(k.reach[0])], middle: gap - k.middle };
+        return climbs_near(&lane.course, at).into_iter().map(turn).collect();
+    }
     let near = c.stations.iter().filter(|s| js::abs(s.d - d) < 200.);
     let all = near.flat_map(|s| EXITS.iter().filter(|e| e.code == s.stop.code).map(move |e| (s.d, e)));
     all.map(|(at, e)| {

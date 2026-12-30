@@ -3,9 +3,9 @@ use crate::{
     render::SurfaceSource,
     ui::pass::Pass,
 };
-use seoul_render::scene;
+use seoul_render::{drawable::Drawable, profile::Clock, scene};
 use seoul_ui::core::Patch;
-use std::path::Path;
+use std::{path::Path, time::Instant};
 use wgpu as g;
 
 const OFFSCREEN: g::TextureFormat = g::TextureFormat::Rgba8Unorm;
@@ -23,6 +23,9 @@ pub struct Screen {
     /// The surface as it is without [`Self::hdr`]. None where it cannot show
     /// more than white.
     plain: Option<g::TextureFormat>,
+    /// When the window was asked for each next picture and the milliseconds
+    /// until it came, since the last look. Absent unless measured.
+    pub waits: Option<Vec<(Instant, f64)>>,
 }
 
 impl Screen {
@@ -69,7 +72,15 @@ impl Screen {
             surface,
             size,
             plain,
+            waits: None,
         })
+    }
+
+    /// Time the window and the GPU from now on.
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+    pub fn measure(&mut self) {
+        self.waits = Some(vec![]);
+        self.interface.clock = Some(Clock::new(&self.device, &self.queue));
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
@@ -114,13 +125,21 @@ impl Screen {
         let scene = scene.map(|s| s.create_view(&Default::default()));
         self.interface.draw(&mut encoder, scene.as_ref(), target);
         self.queue.submit([encoder.finish()]);
+        if let Some(clock) = &mut self.interface.clock {
+            clock.sent();
+        }
     }
 
     pub fn present(&mut self, scene: Option<&g::Texture>) {
         let Some((surface, config)) = &self.surface else {
             return;
         };
-        let frame = match surface.get_current_texture() {
+        let asked = self.waits.is_some().then(Instant::now);
+        let next = surface.get_current_texture();
+        if let (Some(waits), Some(asked)) = (&mut self.waits, asked) {
+            waits.push((asked, asked.elapsed().as_secs_f64() * 1e3));
+        }
+        let frame = match next {
             g::CurrentSurfaceTexture::Success(frame)
             | g::CurrentSurfaceTexture::Suboptimal(frame) => frame,
             g::CurrentSurfaceTexture::Outdated | g::CurrentSurfaceTexture::Lost => {
@@ -131,6 +150,21 @@ impl Screen {
         };
         self.compose(scene, &frame.texture.create_view(&Default::default()));
         self.queue.present(frame);
+    }
+
+    /// Like [`Self::present`], but the picture before is seen for at least
+    /// `least` seconds. The GPU gets the work at once all the same.
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+    pub fn present_late(&mut self, scene: Option<&g::Texture>, least: Option<f64>) {
+        let Some(least) = least else { return self.present(scene) };
+        let Some((surface, config)) = &self.surface else { return };
+        let asked = Instant::now();
+        let Some(next) = Drawable::next(surface, &self.device, config) else { return self.present(scene) };
+        if let Some(waits) = &mut self.waits {
+            waits.push((asked, asked.elapsed().as_secs_f64() * 1e3));
+        }
+        self.compose(scene, &next.texture.create_view(&Default::default()));
+        self.queue.submit([next.show(&self.device, least)]);
     }
 
     /// Composite off screen and read it back, top row first.

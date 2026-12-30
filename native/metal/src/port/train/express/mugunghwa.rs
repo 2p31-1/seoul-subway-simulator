@@ -30,6 +30,14 @@ const PAINT: Finish = finish(0.32, 0.09, 0., 0.);
 const WINDOW_NAME: &str = "mugunghwa window";
 const WINDSHIELD: &str = "mugunghwa windshield";
 const LABEL_NAME: &str = "mugunghwa labels";
+/// 간단한 모형의 승강문 창. 비스듬히 보면 승강대의 흰 벽이 창을 채운다.
+const DOOR_PANE: Finish = parts::far_pane(0.6, 0.18, 2. / 32., 30.);
+/// 간단한 모형의 맨 뒤 문의 창. 똑바로 뒤에서 보면 긴 통로뿐이라 (4, 8, 23)으로 거의 검고, 비스듬히 보면 안쪽 벽이 차올라 밝다.
+/// `front`가 거의 0(바이트로 1)이면 셰이더가 이 창으로 알고 각도로 섞는다. `side`는 27도에서 그린 그림을 낮과 밤에 재어 정했다.
+const TAIL_PANE: Finish = parts::far_pane(0.004, 0.20, 2. / 32., 30.);
+/// 객실의 등을 껐을 때의 같은 창. 뒤에서 비추는 전조등이 거울처럼 비치지 않게 거친 면으로 둔다.
+const DARK_TAIL_PANE: Finish = finish(0.38, 0.06, 0., 0.);
+const AISLE: f64 = rgb(0x05080c);
 const DOOR: f64 = 10.97;
 const END: f64 = 11.515;
 const PITCH: f64 = 1.93;
@@ -190,7 +198,13 @@ pub(super) const RUNNING: Lights = Lights { front: true, tail: true, markers: tr
 
 fn unlit(f: Finish) -> Finish {
     let [rough, metal, _, part] = f.v;
-    if part == 1. || part == 30. { finish(rough, metal, 0., 0.) } else { f }
+    if part == 30. {
+        finish(0.09, 0., 0., 0.)
+    } else if part == 1. {
+        finish(rough, metal, 0., 0.)
+    } else {
+        f
+    }
 }
 
 struct Shell {
@@ -1451,6 +1465,44 @@ fn cooler(shell: &Shell, z: f64, length: f64) {
     }
 }
 
+/// 테와 유리를 바깥부터 차례로 이어 붙인다. 판을 겹치면 4~5 mm 차이가 깊이 버퍼의 눈금보다 작아 60 m부터 뒤판이 비쳐 나온다.
+/// 둘레는 모두 같은 수의 점이고, 마지막 것은 속까지 채운다. 층마다 정점을 나눠 써 겹친 판보다 메모리가 적다.
+fn inlay<const N: usize>(m: &CoachMesh, layers: [(Finish, f64, Vec<V>); N]) {
+    use crate::train::geometry::linear;
+    use crate::train::intercity::{cross, minus, normalize};
+    for (k, (finish, color, outer)) in layers.iter().enumerate() {
+        let n = outer.len();
+        let mut points: Vec<V> = Vec::with_capacity(2 * n);
+        // 네모의 모서리처럼 겹친 점은 하나만 둔다.
+        let mut place = |p: V| {
+            points.iter().position(|q| *q == p).unwrap_or_else(|| {
+                points.push(p);
+                points.len() - 1
+            }) as u32
+        };
+        let a: Vec<u32> = outer.iter().map(|p| place(*p)).collect();
+        let mut faces = Vec::with_capacity(6 * n);
+        if let Some((_, _, inner)) = layers.get(k + 1) {
+            assert_eq!(inner.len(), n);
+            let b: Vec<u32> = inner.iter().map(|p| place(*p)).collect();
+            for i in 0..n {
+                let j = (i + 1) % n;
+                if a[i] != a[j] {
+                    faces.extend([a[i], a[j], b[j]]);
+                }
+                faces.extend([a[i], b[j], b[i]]);
+            }
+        } else {
+            for i in 1..n - 1 {
+                faces.extend([a[0], a[i], a[i + 1]]);
+            }
+        }
+        let normal = normalize(cross(minus(outer[n / 3], outer[0]), minus(outer[2 * n / 3], outer[0])));
+        let light = linear(*color);
+        m.moulded(*finish, points.into_iter().map(|p| [p, normal, light]), &faces);
+    }
+}
+
 /// 유리 자리에는 판을 대지 않고 외판과 내장 사이를 고무 테두리로 잇는다.
 fn side_window(shell: &Shell, s: f64, z: f64, y: f64, w: f64, h: f64, matte: bool) {
     let m = &shell.body;
@@ -1470,19 +1522,11 @@ fn side_window(shell: &Shell, s: f64, z: f64, y: f64, w: f64, h: f64, matte: boo
             shell.window.round(COATED, PANE, &seat, z, y, w - 0.067, h - 0.067, r, 4.);
         }
     } else {
-        m.sheet(PAINT, RED, &face, z - w / 2., y - h / 2., z + w / 2., y + h / 2., None);
-        m.round(RUBBERY, DARK, &side_at(1.605 * s), z, y, w - 0.012, h - 0.012, r + 0.022, 2.);
-        m.round(
-            if matte { COATED } else { finish(0.09, 0., 1., 30.) },
-            if matte { GREY } else { rgb(0x556063) },
-            &side_at(1.609 * s),
-            z,
-            y,
-            w - 0.087,
-            h - 0.087,
-            r,
-            2.,
-        );
+        let edge = |x: f64, less: f64, r: f64| -> Vec<V> {
+            crate::train::geometry::rounded(z, y, w - less, h - less, r, 2.).into_iter().map(|[z, y]| [s * x, y, z]).collect()
+        };
+        let (glass, tone) = if matte { (COATED, GREY) } else { (parts::far_pane(0.65, 0.02, 1., 30.), rgb(0x556063)) };
+        inlay(m, [(PAINT, RED, edge(1.60, 0., 0.)), (RUBBERY, DARK, edge(1.60, 0.012, r + 0.022)), (glass, tone, edge(1.609, 0.087, r))]);
     }
 }
 
@@ -1598,7 +1642,7 @@ fn door(shell: &Shell, s: f64, end: f64) {
     }
     m.ring_with(PAINT, BLUE, &face, z, 2.3405, 0.476, 0.745, 0.003, 0.006, &face, 0.105, 4.);
     m.ring_with(RUBBERY, DARK, &face, z, 2.3405, 0.464, 0.733, 0.105, 0.032, &side_at(s * 1.569), 0.074, 4.);
-    shell.pane().round(COATED, PANE, &side_at(s * 1.569), z, 2.3405, 0.412, 0.68, 0.076, 3.);
+    shell.pane().round(if shell.near { COATED } else { DOOR_PANE }, PANE, &side_at(s * 1.569), z, 2.3405, 0.412, 0.68, 0.076, 3.);
     if !shell.near {
         return;
     }
@@ -2497,6 +2541,99 @@ mod tests {
             assert_eq!(count(Part::Door(0)), 1);
             assert_eq!(count(Part::Door(1)), 1);
         }
+    }
+
+    /// 화면의 톤 곡선과 sRGB. `x`는 장면의 밝기에 노출을 곱한 값이다.
+    fn screen(x: f64) -> f64 {
+        let y = ((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)).clamp(0., 1.);
+        255. * if y <= 0.0031308 { 12.92 * y } else { 1.055 * y.powf(1. / 2.4) - 0.055 }
+    }
+
+    /// 맨 뒤 문의 창은 두 모형에서 같은 밝기다. 가까운 쪽은 그린 그림에서 잰 화면값(G)이다. 똑바로 뒤에서는 낮과 밤 모두 8,
+    /// 27도에서는 낮 98, 밤 143. 낮 .57, 밤 1.01은 노출이다. 우리 전조등은 거친 면에서 정면으로 되비쳐도 검게 남는다.
+    #[test]
+    fn the_rear_door_window_keeps_its_light_when_the_level_changes() {
+        use crate::train::geometry::finish_bytes;
+        let want = finish_bytes(TAIL_PANE);
+        assert!(want[1] == 1 && want[0] > 0 && want[2] > 0 && want[2] <= 4);
+        let glow = |slope: f64| f64::from(want[0]) / 255. * ((slope - 0.04) / 0.55).clamp(0., 1.);
+        // GGX: 45 m 뒤의 전조등이 정면으로 되비칠 때. 거칠기는 셰이더의 .5.
+        let glare = |rough: f64| {
+            let alpha = rough * rough;
+            0.25 * 0.04 / (js::PI * alpha * alpha) * 40. / 45_f64.powf(1.6)
+        };
+        for (slope, exposure, lamp, near) in [(0., 0.57, 0., 8.), (0., 1.01, glare(0.5), 8.), (0.51, 0.57, 0., 98.), (0.51, 1.01, 0., 143.)] {
+            let step = screen(exposure * (glow(slope) + lamp)) - near;
+            assert!(step.abs() < 10., "{slope} {exposure}: {step}");
+        }
+        assert!(screen(1.01 * glare(0.12)) > 200.);
+        for (saloon, finish) in [(true, want), (false, finish_bytes(DARK_TAIL_PANE))] {
+            let g = end_wall(false, true, Lights { saloon, ..RUNNING }).body;
+            let dark = crate::train::geometry::linear(AISLE).map(|c| (c * 255.).round() as u8);
+            let panes: Vec<_> = g.vertices.iter().filter(|v| v.finish == finish && v.color[..3] == dark).collect();
+            assert_eq!(panes.len(), 20);
+            for v in panes {
+                let [x, y, _] = v.position.map(f64::from);
+                assert!(x.abs() < 0.2 && (y - 2.465).abs() < 0.36);
+            }
+        }
+    }
+
+    /// 간단한 모형의 창에는 유리 뒤에 다른 판이 없다. 겹친 판은 멀리서 깊이가 섞여 검은 세모와 줄로 비쳐 나온다.
+    #[test]
+    fn nothing_lies_behind_a_distant_window() {
+        let plates = |shapes: &Shapes, axis: usize, at: &dyn Fn(f64) -> bool, [u, v]: [f64; 2]| {
+            let g = &shapes.body;
+            let other = 2 - axis;
+            let hit = |t: &[u32]| {
+                let p = [0, 1, 2].map(|k| g.vertices[t[k] as usize].position.map(f64::from));
+                let side = |i: usize| {
+                    let (a, b) = (p[i], p[(i + 1) % 3]);
+                    (b[other] - a[other]) * (v - a[1]) - (b[1] - a[1]) * (u - a[other])
+                };
+                let s = [side(0), side(1), side(2)];
+                p.iter().all(|q| at(q[axis])) && (s.iter().all(|k| *k > 0.) || s.iter().all(|k| *k < 0.))
+            };
+            g.indices.chunks_exact(3).filter(|t| hit(t)).count()
+        };
+        let (car, rear) = (coach(false, RUNNING), end_wall(false, true, RUNNING));
+        for s in SIDES {
+            for i in 0..9 {
+                let z = FIRST + i as f64 * PITCH;
+                for (dz, y) in [(0.013, 2.391), (-0.61, 2.17), (0.57, 2.62)] {
+                    assert_eq!(plates(&car, 0, &|x| (1.55..1.65).contains(&(s * x)), [z + dz, y]), 1, "{s} {i}");
+                }
+            }
+        }
+        for (x, y) in [(0.013, 2.471), (-0.11, 2.23), (0.12, 2.69), (0.31, 1.6)] {
+            assert_eq!(plates(&rear, 2, &|z| (11.40..11.51).contains(&z), [x, y]), 1, "{x} {y}");
+        }
+    }
+
+    /// 우리 전조등(높이 2.6 m, 눈은 2.5 m)이 맨 뒤 문의 유리에 비치지 않는다. 곧은 유리에서는 창이 통째로 희게 탔다.
+    #[test]
+    fn our_headlight_does_not_glare_in_the_rear_door() {
+        let kit = Surfaces::default();
+        surfaces(&kit);
+        let glass = kit.material(mat(WINDOW_NAME));
+        let alpha = glass.roughness.powi(2);
+        // 정면의 반짝임: GGX의 분포, 가림의 몫 1/4, 정면 반사 0.04, 밤의 전조등 40/거리^1.6.
+        let glare = |tilt: f64, y: f64, d: f64| {
+            let off = (2.55 - y) / d - tilt;
+            let peak = alpha * alpha / (js::PI * (off * off + alpha * alpha).powi(2));
+            peak * 0.25 * 0.04 * glass.opacity * 40. / d.powf(1.6)
+        };
+        let g = end_wall(true, true, RUNNING).glass;
+        assert!(!g.vertices.is_empty());
+        for v in &g.vertices {
+            let n = v.normal.map(|c| f64::from(c) / 32767.);
+            assert!(n[2] > 0.99);
+            for d in 8..100 {
+                let seen = glare(n[1], f64::from(v.position[1]), f64::from(d));
+                assert!(seen < 0.02, "{d} m: {seen}");
+            }
+        }
+        assert!(glare(0., 2.5, 43.) > 1.);
     }
 
     #[test]
