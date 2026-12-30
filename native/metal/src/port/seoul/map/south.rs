@@ -789,7 +789,8 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     // 한대앞의 상록수 쪽은 네 선로가 약 570 m 나란하다. 역이 그리는 옆 선로는 HANYANG_END까지
     // 곧고, 그 뒤는 구내(hanyang_yard.rs)와 옆 계통의 선로가 잇는다. 오이도의 달월 쪽도 같다.
     if let Some(end) = parallel(c, s, d).filter(|_| d != s.d) {
-        return if js::abs(d - s.d) < end { siding_at(c, s.d) } else { 0. };
+        // 토막의 끝도 옆 선로의 것이다. 거기서 0을 주면 마지막 1 m에서 레일이 본선까지 옆으로 꺾인다.
+        return if js::abs(d - s.d) < end + 1e-6 { siding_at(c, s.d) } else { 0. };
     }
     let side = if s.siding.as_deref() == Some("outer") { 1. } else { -1. };
     // 지하역은 OSM의 자리가 흐려서 섬의 너비를 바꾸지 않는다.
@@ -809,6 +810,25 @@ mod tests {
     use crate::seoul::network::Database;
     use std::collections::HashMap;
     use std::sync::Arc;
+
+    /// 한대앞의 상록수 쪽과 오이도의 달월 쪽에서 옆 선로는 끝나는 자리까지 곧고, 그 너머에는 없다.
+    #[test]
+    fn the_inner_roads_of_oido_stay_straight_to_their_end() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
+        let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        let [down, up] = db.trunk("K4");
+        for c in [down, up] {
+            for (code, end, way) in [("449", HANYANG_END, -1.), ("456", OIDO_END, 1.)] {
+                let s = c.stations.iter().find(|s| s.stop.code == code).unwrap();
+                let side = way * c.dir;
+                let road = |t: f64| siding_at(&c, s.d + side * t);
+                assert!(js::abs(road(end - 1.)) > 3., "{code} {:+}: {:.2}", c.dir, road(end - 1.));
+                assert!(js::abs(road(end) - road(end - 1.)) < 1e-6, "{code} {:+}: {:.2}", c.dir, road(end));
+                assert!(js::abs(fit_turnout(&c, s, side, 0.) - (s.d + side * end)) < 1e-6, "{code} {:+}", c.dir);
+                assert!(js::abs(road(end + 1.)) < 1e-6, "{code} {:+}: {:.2}", c.dir, road(end + 1.));
+            }
+        }
+    }
 
     /// 급행이 달리는 선로는 각역 선로가 갈라지는 곳에서도 다듬은 본선 그대로다.
     #[test]
