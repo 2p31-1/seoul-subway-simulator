@@ -35,6 +35,8 @@ pub(super) struct Bend {
     pub to: f64,
     pub arc: f64,
     pub speed: f64,
+    /// 나란한 차로로 옮긴다. 거리의 기준이 새 길과 같다.
+    pub along: bool,
 }
 impl Bend {
     fn new(p: Spot, q: Spot, to: f64, speed: f64) -> Self {
@@ -51,7 +53,7 @@ impl Bend {
         };
         let c = [a[0] + p.dir[0] * hands[0], a[1] + p.dir[1] * hands[0]];
         let d = [b[0] - q.dir[0] * hands[1], b[1] - q.dir[1] * hands[1]];
-        let mut out = Self { p: [a, c, d, b], y: [p.at.y, q.at.y], to, arc: 1., speed };
+        let mut out = Self { p: [a, c, d, b], y: [p.at.y, q.at.y], to, arc: 1., speed, along: cos > 0.8 };
         let mut length = 0.;
         let mut last = a;
         for i in 1..=12 {
@@ -92,8 +94,14 @@ pub(super) struct Turn {
     pub speed: f64,
     /// 길의 끝이라 모두 옮겨 간다. 아니면 몇 대만 돈다.
     pub end: bool,
+    /// 가로지르는 길로 돌 때 두 차로가 만나는 점에서 물러난 거리. 나란한 길이면 없다.
+    pub radius: Option<f64>,
 }
 impl Turn {
+    /// 자리를 기다리는 곳. 긴 차는 들어갈 차로에 앞을 내밀지 않게 물러선다.
+    pub fn waits(&self, half: f64) -> f64 {
+        self.at - self.radius.map_or(0., |_| js::max(0., half - 2.7))
+    }
     pub fn takes(&self, d: &Driver, live: bool) -> bool {
         if self.end { live } else { (d.name.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 40).wrapping_add(self.path as u64 * 7) % 4 == 0 }
     }
@@ -121,7 +129,13 @@ impl Path {
     /// 이 길의 `turn`으로 들어설 자리가 비었는가.
     pub(super) fn room(&self, turn: &Turn, half: f64) -> bool {
         let from = turn.to - turn.arc;
-        self.drivers.iter().all(|d| if d.s >= from { d.s - d.half >= from + half + super::GAP } else { d.s + d.half + d.v * d.v / 6.6 + 1. <= from })
+        // 정지선에 선 차는 굽은 길의 시작이 아니라 두 차로가 만나는 자리 앞에만 있으면 된다.
+        let still = turn.radius.map_or(from - 1., |r| turn.to - r - 1.7);
+        self.drivers.iter().all(|d| {
+            let front = d.s + d.half;
+            let behind = if d.v < 0.1 { front <= still } else { front + d.v * d.v / 6.6 + 1. <= from };
+            behind || d.s - d.half >= from + half + super::GAP
+        })
     }
     /// 차가 `from`에서 굽은 길에 들어선다.
     pub(super) fn bend(&self, from: Spot, turn: &Turn) -> Bend {
@@ -157,6 +171,8 @@ pub(super) fn turns(paths: &[Path]) -> Vec<Vec<Turn>> {
         out
     };
     let mut out: Vec<Vec<Turn>> = vec![vec![]; paths.len()];
+    // 길마다 버스전용차로인지와 가장 낮은 통과 높이.
+    let limits: Vec<(bool, f64)> = paths.iter().map(|p| (p.reserved(), p.links.iter().map(|l| l.lane.height).fold(f64::INFINITY, js::min))).collect();
     for (i, path) in paths.iter().enumerate() {
         let (first, last) = (&path.links[0].lane, &path.links[path.links.len() - 1].lane);
         let (tail, head) = (path.spot(path.end), path.spot(path.start));
@@ -165,7 +181,7 @@ pub(super) fn turns(paths: &[Path]) -> Vec<Vec<Turn>> {
             let (other, link) = (&paths[j as usize], &paths[j as usize].links[k as usize]);
             let lane = &link.lane;
             // 버스만 다니는 차로와 낮은 굴로는 돌아 들어가지 않는다.
-            if j as usize == i || lane.reserved || lane.height < last.height {
+            if j as usize == i || limits[j as usize].0 || limits[j as usize].1 < limits[i].1 {
                 continue;
             }
             let q = other.spot(link.start + 1e-6);
@@ -175,6 +191,7 @@ pub(super) fn turns(paths: &[Path]) -> Vec<Vec<Turn>> {
             let (foot, aside) = (-dot(gap, q.dir), js::abs(cross(q.dir, gap)));
             let opening = if k == 0 { 12. } else { 0. };
             let on = |u: f64| u >= -opening && u <= lane.length;
+            let mut radius = None;
             let (at, to, speed, cost) = if cos > 0.8 {
                 if !on(foot) || aside > 8.5 {
                     continue;
@@ -186,7 +203,8 @@ pub(super) fn turns(paths: &[Path]) -> Vec<Vec<Turn>> {
                 }
                 (path.end, link.start + foot + 1., 3., 60. + aside)
             } else {
-                if lane.freeway || last.freeway {
+                // 자동차 전용 도로의 끝에서 보통 길로는 나간다.
+                if lane.freeway {
                     continue;
                 }
                 let (t, u) = (cross(gap, q.dir) / sin, cross(gap, tail.dir) / sin);
@@ -195,6 +213,7 @@ pub(super) fn turns(paths: &[Path]) -> Vec<Vec<Turn>> {
                 if !on(u) || !(-25. ..30.).contains(&t) {
                     continue;
                 }
+                radius = Some(r);
                 (path.end + js::min(0., t - r), link.start + u + r, 4.5 + left as f64, 10. + js::abs(t) + 8. * left as f64)
             };
             let to = js::max(to, other.start + 0.1);
@@ -211,23 +230,24 @@ pub(super) fn turns(paths: &[Path]) -> Vec<Vec<Turn>> {
             if arc > 70. || path.on_rails(at - 9., at + 1.) || other.on_rails(to - arc, to + 9.) {
                 continue;
             }
-            best = Some((cost + short, Turn { at, path: j as usize, to, arc, speed, end: true }));
+            best = Some((cost + short, Turn { at, path: j as usize, to, arc, speed, end: true, radius }));
         }
         out[i].extend(best.map(|b| b.1));
         // 첫머리로 들어올 길. 둘까지만 고른다.
-        if first.reserved {
+        if limits[i].0 {
             continue;
         }
         let mut feeds: Vec<(f64, usize, Turn)> = vec![];
         for (j, k) in near(head.at) {
             let (other, link) = (&paths[j as usize], &paths[j as usize].links[k as usize]);
             let lane = &link.lane;
-            if j as usize == i || lane.reserved || first.height < lane.height {
+            if j as usize == i || limits[j as usize].0 || limits[i].1 < limits[j as usize].1 {
                 continue;
             }
             let p = other.spot(link.start + 1e-6);
             let gap = [head.at.x - p.at.x, head.at.z - p.at.z];
             let (cos, sin) = (dot(p.dir, head.dir), cross(p.dir, head.dir));
+            let mut radius = None;
             let (at, to, speed, cost) = if cos > 0.8 {
                 let (foot, aside) = (dot(gap, p.dir), js::abs(cross(p.dir, gap)));
                 if !(0. ..=lane.length).contains(&foot) || aside > 8.5 {
@@ -245,6 +265,7 @@ pub(super) fn turns(paths: &[Path]) -> Vec<Vec<Turn>> {
                 if !(0. ..=lane.length).contains(&u) || !(-25. ..12.).contains(&x) {
                     continue;
                 }
+                radius = (x + r > 0.1).then_some(r);
                 (link.start + u - r, path.start + js::max(x + r, 0.1), 4.5 + left as f64, 10. + js::abs(x) + 8. * left as f64)
             } else {
                 continue;
@@ -260,7 +281,7 @@ pub(super) fn turns(paths: &[Path]) -> Vec<Vec<Turn>> {
             if arc > 70. || other.on_rails(at - 9., at + 1.) || path.on_rails(to - arc, to + 9.) {
                 continue;
             }
-            feeds.push((cost, j as usize, Turn { at, path: i, to, arc, speed, end: false }));
+            feeds.push((cost, j as usize, Turn { at, path: i, to, arc, speed, end: false, radius }));
         }
         feeds.sort_by(|a, b| a.0.total_cmp(&b.0));
         for (_, j, turn) in feeds.into_iter().take(2) {

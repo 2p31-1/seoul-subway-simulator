@@ -20,9 +20,11 @@ const SEEN: f64 = 480.;
 /// 열차의 빠르기(m/s)와 한 장의 길이(초), 한 자리에서 보는 장의 수.
 const RUN: f64 = 16.;
 const FRAME: f64 = 0.1;
-const FRAMES: usize = 1200;
-/// 한 장에 이보다 멀리 옮겨 가면 뛴 것이다. 가장 빠른 차로가 25 m/s에 조금 못 미친다.
-const STRIDE: f64 = 25. * FRAME + 0.5;
+const FRAMES: usize = 1500;
+/// 앞 장에서 옮긴 거리보다 이만큼 더 옮겨 가면 뛴 것이다.
+const LEAP: f64 = 0.6;
+/// 신호 한 바퀴가 90초다. 이보다 오래 한자리에 서면 막힌 것이다.
+const STUCK: usize = 950;
 
 /// 카메라에서 `reach` 안에 있으면서 다른 차와 몸이 겹친 차의 자리. 오토바이는 세지 않는다.
 pub(super) fn overlapping(traffic: &RoadTraffic, [x, z]: [f64; 2], reach: f64) -> Vec<[f64; 2]> {
@@ -85,6 +87,8 @@ fn count(key: &str, spots: usize) -> Count {
         let mut have: Vec<Cell> = vec![];
         let mut traffic = RoadTraffic::new();
         let mut before: HashMap<u64, [f64; 2]> = HashMap::new();
+        // 앞 장에서 옮긴 거리와 한자리에 선 장의 수.
+        let mut moves: HashMap<u64, (f64, usize)> = HashMap::new();
         let mut driven: HashSet<u64> = HashSet::new();
         let mut middles: Vec<([f64; 2], u64)> = vec![];
         for step in 0..FRAMES {
@@ -128,17 +132,28 @@ fn count(key: &str, spots: usize) -> Count {
             }
             out.junctions.extend(middles.iter().filter(|m| away(m.0) < SEEN).map(|m| m.1));
             let crossing = |at: [f64; 2]| middles.iter().any(|(m, _)| (m[0] - at[0]).hypot(m[1] - at[1]) < 30.);
+            let mut moved = HashMap::new();
             if step > 0 {
                 for (name, at) in before.iter().filter(|(_, at)| away(**at) < SEEN) {
                     match now.get(name) {
-                        Some(to) if (to[0] - at[0]).hypot(to[1] - at[1]) > STRIDE => out.note("뜀", crossing(*at), *at, time),
-                        Some(_) => {}
+                        Some(to) => {
+                            let far = (to[0] - at[0]).hypot(to[1] - at[1]);
+                            let last = moves.get(name);
+                            if far > last.map_or(2.5, |m| m.0) + LEAP {
+                                out.note("뜀", crossing(*at), *at, time);
+                            }
+                            let still = if far < 0.01 { last.map_or(0, |m| m.1) + 1 } else { 0 };
+                            if still == STUCK {
+                                out.note("오래 섬", crossing(*at), *at, time);
+                            }
+                            moved.insert(*name, (far, still));
+                        }
                         None if on.contains(name) => out.note("겹쳐 숨음", crossing(*at), *at, time),
                         None if changed => out.note("조각이 바뀌며 없어짐", crossing(*at), *at, time),
                         None => out.note("길이 끝나 없어짐", crossing(*at), *at, time),
                     }
                 }
-                for (name, at) in now.iter().filter(|(name, at)| !before.contains_key(name) && away(**at) < SEEN) {
+                for (name, at) in now.iter().filter(|(name, at)| !before.contains_key(*name) && away(**at) < SEEN) {
                     let why = match (driven.contains(name), changed) {
                         (true, _) => "숨었다 나옴",
                         (_, true) => "조각이 바뀌며 생김",
@@ -147,7 +162,7 @@ fn count(key: &str, spots: usize) -> Count {
                     out.note(why, crossing(*at), *at, time);
                 }
             }
-            (before, driven) = (now, on);
+            (before, driven, moves) = (now, on, moved);
         }
     }
     out
@@ -157,7 +172,7 @@ fn count(key: &str, spots: usize) -> Count {
 fn cars_in_sight_neither_vanish_nor_jump() {
     super::road_features();
     let spots = std::env::var("SPOTS").map_or(2, |n| n.parse().unwrap());
-    let keys = lines(&["K1", "K2", "K4", "Kc", "Kg"]);
+    let keys = lines(&["K1", "K2", "K4", "Kc", "KcN", "Kg"]);
     let found: Vec<(String, Count)> = keys.into_par_iter().filter(|k| k != "K9X").map(|key| (key.clone(), count(&key, spots))).collect();
     let mut failed = vec![];
     for (key, c) in &found {

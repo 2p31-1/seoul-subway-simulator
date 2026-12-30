@@ -160,6 +160,8 @@ struct Path {
     turns: Vec<Turn>,
     /// 첫머리와 끝이 보이는가. 보이는 곳에서는 차가 새로 나거나 없어지지 않는다.
     seen: [bool; 2],
+    /// 건널목의 선로 위에서 끝난다. 차를 들이지 않고, 이미 든 차는 그 위에 세우지 않는다.
+    on_track: bool,
 }
 impl Path {
     /// 이은 자리에서 옛 차로에 있던 만큼 벗어났다가 새 차로로 옮겨 간다. 가는 방향의 오른쪽이 양이다.
@@ -322,6 +324,7 @@ fn routes(lanes: &[Lane]) -> Vec<Path> {
                     source: None,
                     turns: vec![],
                     seen: [false; 2],
+                    on_track: false,
                 });
             }
             let path = paths.last_mut().unwrap();
@@ -449,7 +452,7 @@ impl Sight<'_> {
         let need = end + 2. * half + 2.;
         // Clear the whole crosswalk before entering a blocked junction.
         let full = leave.is_some_and(|(at, open)| !open && at - half < need);
-        let blocked = full || rest < need || ahead.is_some_and(|(s, v, half)| s - half < need && v < 3.);
+        let blocked = full || rest < need || ahead.is_some_and(|(s, v, half)| s - half < need && (v < 3. || matches!(next.watch, Watch::Rail(_))));
         // 두 교차로의 차가 서로 비켜 주기를 기다리면 아무도 못 나간다. 오래 갇히면 한쪽 축부터 빠져나간다.
         let patient = |g: &Gate| stuck < 10. + 15. * g.axis() as f64;
         let shuts = |g: &Gate, d: f64, after: f64| {
@@ -509,7 +512,7 @@ fn advance(path: &mut Path, time: f64, dt: f64, shut: &[bool], now: &[Busy], the
     for (k, driver) in drivers.iter_mut().enumerate() {
         let front = driver.s + driver.half;
         // The gates from here on are in front of the driver. A bend ends beyond the stop lines beside it.
-        let past = driver.bend.map_or(front, |b| js::max(front, b.to));
+        let past = driver.bend.filter(|b| !b.along).map_or(front, |b| js::max(front, b.to));
         let mut gate = gates.partition_point(|g| g.stop < past - 0.01);
         let passes = |g: &Gate| g.junction.is_none() && g.watch == Watch::Road(Rule::Signal) && g.stop < driver.skip;
         while gates.get(gate).is_some_and(passes) {
@@ -542,8 +545,8 @@ fn advance(path: &mut Path, time: f64, dt: f64, shut: &[bool], now: &[Busy], the
         let follow =
             ahead.map_or(f64::INFINITY, |(_, v, _)| js::min(js::max(0., gap) * 0.79, js::sqrt(js::max(0., js::pow(v, 2.) + 6.6 * gap))));
         // 길의 끝에서 자리를 기다리거나, 이어 갈 길이 없으면 선다.
-        if path.seen[1] {
-            let end = leave.map_or(path.end - 0.5 - driver.s, |(at, open)| if open { path.end - driver.s } else { at - driver.s });
+        if let Some((at, open)) = leave.filter(|_| !path.on_track) {
+            let end = if open { path.end - driver.s } else { at - driver.s };
             limit = js::min(limit, js::max(0., end));
         }
         // 돌기 앞에서 줄인다. 이미 빠른 차가 한 걸음에 느려지지 않는다.
@@ -583,7 +586,7 @@ fn advance(path: &mut Path, time: f64, dt: f64, shut: &[bool], now: &[Busy], the
         ahead = Some((driver.s, driver.v, driver.half));
     }
     path.rest = rest;
-    while !path.seen[1] && drivers.front().is_some_and(|d| d.s >= path.end) {
+    while (!path.seen[1] || path.on_track) && drivers.front().is_some_and(|d| d.s >= path.end) {
         drivers.pop_front();
     }
     path.drivers = drivers;
@@ -662,16 +665,19 @@ impl RoadFlow {
                 let at = path.spot(s).at;
                 js::hypot(&[at.x - e[0], at.z - e[1]]) < SIGHT
             });
-            // 건널목 위에서 끝나는 길에서는 기다리지 않는다.
-            let last = &path.links[path.links.len() - 1];
-            path.seen = [seen(path.start), seen(path.end) && last.lane.track.is_none()];
+            path.seen = [seen(path.start), seen(path.end)];
         }
         if eye.is_some() {
             self.field.fill(&self.paths, &self.still);
         }
         let leaves: Vec<Option<(f64, bool)>> = self.paths.iter().map(|path| {
-            let turn = path.turns.iter().find(|t| t.end && path.seen[1])?;
-            Some((turn.at, self.paths[turn.path].room(turn, path.drivers.front().map_or(3., |d| d.half))))
+            if !path.seen[1] {
+                return None;
+            }
+            // 이어 갈 길이 없는 끝에는 차를 들이지 않는다. 교차로 안에서 끝나는 길의 차가 가로지르는 길을 막는다.
+            let Some(turn) = path.turns.iter().find(|t| t.end) else { return Some((path.end - 0.5, false)) };
+            let half = path.drivers.front().map_or(2.7, |d| d.half);
+            Some((turn.waits(half), self.paths[turn.path].room(turn, half)))
         }).collect();
         let mut next = vec![Busy::default(); self.boxes.len()];
         for (i, path) in self.paths.iter_mut().enumerate().filter(|(i, _)| chosen(*i)) {
@@ -680,19 +686,22 @@ impl RoadFlow {
         }
         self.boxes = next;
         if eye.is_some() {
-            self.hand_over(dt);
+            self.hand_over();
         }
     }
     /// 돌 자리에 닿은 차를 다른 길로 옮긴다.
-    fn hand_over(&mut self, dt: f64) {
+    fn hand_over(&mut self) {
         for i in 0..self.paths.len() {
             let mut k = 0;
             while k < self.paths[i].drivers.len() && !self.paths[i].turns.is_empty() {
                 let path = &self.paths[i];
                 let d = path.drivers[k];
                 let due = |t: &&Turn| {
-                    let there = if t.end { k == 0 && d.s >= t.at - 0.05 } else { d.s >= t.at && d.s - d.v * dt < t.at };
-                    there && t.takes(&d, path.seen[1]) && self.paths[t.path].room(t, d.half)
+                    let from = t.waits(d.half);
+                    let there = if t.end { k == 0 && d.s >= from - 0.05 } else { (from..from + 3.).contains(&d.s) };
+                    // 빨간불에 선 차는 정지선을 넘은 뒤에 돈다.
+                    let held = path.gates.iter().any(|g| g.stop >= d.s + d.half - 0.01 && g.stop < t.at + 12.);
+                    there && !(t.radius.is_some() && held) && t.takes(&d, path.seen[1]) && self.paths[t.path].room(t, d.half)
                 };
                 let Some(turn) = path.turns.iter().find(due).copied().filter(|_| d.bend.is_none()) else {
                     k += 1;
@@ -702,7 +711,7 @@ impl RoadFlow {
                 self.paths[i].drivers.remove(k);
                 let to = &mut self.paths[turn.path];
                 let at = to.drivers.partition_point(|o| o.s > bend.from());
-                to.drivers.insert(at, Driver { s: bend.from(), bend: Some(bend), skip: bend.to + 14., stuck: 0., ..d });
+                to.drivers.insert(at, Driver { s: bend.from(), bend: Some(bend), skip: if bend.along { f64::NEG_INFINITY } else { bend.to + 14. }, stuck: 0., ..d });
             }
         }
     }
@@ -720,6 +729,9 @@ impl RoadFlow {
             let found = turns(&self.paths);
             for (path, list) in self.paths.iter_mut().zip(found) {
                 path.turns = list;
+                let last = &path.links[path.links.len() - 1];
+                let end = start(&last.lane) + last.lane.length;
+                path.on_track = last.lane.track.is_some_and(|[a, b]| end > a && end < b);
             }
         }
         // 남은 토막 위의 차는 그대로 둔다. 길이 이어지거나 끊겨 거리의 기준이 바뀌어도 토막 안의 자리는 같다.
@@ -886,18 +898,26 @@ mod tests {
     /// 큰길에 부딪쳐 끝나는 길의 차는 보이는 동안 없어지지 않고 큰길로 돌아 나가며, 그 길로는 큰길의 차가 돌아 든다.
     #[test]
     fn cars_turn_off_where_their_road_ends() {
+        // 횡단보도가 있는 정지선과 없는 정지선, 큰길이 양방향인 곳과 왼쪽으로만 나갈 수 있는 곳.
+        for (stop, both) in [(8., true), (1.6, true), (8., false), (1.6, false)] {
+            turn_off(stop, both);
+        }
+    }
+    fn turn_off(stop: f64, both: bool) {
         use crate::scene::road_traffic::{VehicleGrid, vehicle_pose};
         let span = |x: f64, z: f64, dx: f64, dz: f64, length: f64, salt: f64| RoadSpan { x, z, dx, dz, length, a: 0., b: 0., width: 6.5, forward: 1., back: 1., freeway: false, salt, offset: 0., entry: 0., exit: 0. };
         let mut side = lanes(&span(-900., 0., 1., 0., 900., 5.));
-        side[0].gates = vec![LaneGate { stop: 892., clear: 903., rule: Rule::Signal, axis: 1, junction: Some(1), site: None }];
-        let mut main = lanes(&span(0., -900., 0., 1., 1800., 6.));
-        for (lane, sign) in main.iter_mut().zip([1., -1.]) {
-            lane.gates = vec![LaneGate { stop: 900. - 9. * sign, clear: 900. + 4. * sign, rule: Rule::Signal, axis: 0, junction: Some(1), site: None }];
+        side[0].gates = vec![LaneGate { stop: 896.75 - stop, clear: 903., rule: Rule::Signal, axis: 1, junction: Some(1), site: None }];
+        let mut main = lanes(&RoadSpan { forward: f64::from(u8::from(both)), ..span(0., -900., 0., 1., 1800., 6.) });
+        for lane in &mut main {
+            let sign = lane.sign;
+            lane.gates = vec![LaneGate { stop: 900. - (3.25 + stop) * sign, clear: 900. + 4. * sign, rule: Rule::Signal, axis: 0, junction: Some(1), site: None }];
         }
         let road: Vec<Lane> = side.into_iter().chain(main).map(Arc::new).collect();
         let mut flow = RoadFlow::default();
         let mut last: HashMap<u64, ([f64; 2], f64)> = HashMap::new();
         let (mut out, mut back, mut over, mut cars) = (0, 0, 0, 0);
+        let mut still: HashMap<u64, usize> = HashMap::new();
         for step in 0..6 * CYCLE as usize * 10 {
             flow.look([-20., 10.], &[]);
             flow.update(&road, 100. + step as f64 * 0.1, step == 0, &[]);
@@ -915,6 +935,9 @@ mod tests {
                     Some((q, to)) => {
                         assert!(js::hypot(&[p[0] - q[0], p[1] - q[1]]) < 2.5, "{step}: {p:?} {q:?}");
                         out += usize::from(*salt == 5. && *to == 6.);
+                        let n = still.entry(*name).or_default();
+                        *n = if js::hypot(&[p[0] - q[0], p[1] - q[1]]) < 0.01 { *n + 1 } else { 0 };
+                        assert!(*n < 1000, "{stop} {both} {step}: {p:?}에서 100초를 섬");
                         back += usize::from(*salt == 6. && *to == 5.);
                     }
                     None => assert!(far(p), "{step}: {p:?}에서 없어짐"),
@@ -923,8 +946,8 @@ mod tests {
             assert!(step == 0 || now.iter().all(|(name, (p, _))| last.contains_key(name) || far(p)), "{step}: 새로 생김");
             last = now;
         }
-        println!("나간 차 {out}, 들어온 차 {back}, 겹친 차 {over} / {cars}");
-        assert!(out > 10 && back > 5 && over * 200 < cars, "{out} {back} {over} {cars}");
+        println!("정지선 {stop} m, 양방향 {both}: 나간 차 {out}, 들어온 차 {back}, 겹친 차 {over} / {cars}");
+        assert!(out > 10 && (back > 5 || !both) && over * 200 < cars, "{stop} {both}: {out} {back} {over} {cars}");
     }
     #[test]
     fn nobody_waits_between_two_close_junctions() {

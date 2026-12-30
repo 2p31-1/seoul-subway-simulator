@@ -350,7 +350,7 @@ impl Default for RoadTraffic {
 }
 impl RoadTraffic {
     pub fn new() -> Self {
-        let limits = [180; 8].into_iter().chain([660; 8]).chain([440, 750, 480]).chain(BIKE_ROOM);
+        let limits = [180; 8].into_iter().chain([1000; 8]).chain([440, 750, 480]).chain(BIKE_ROOM);
         Self {
             pools: limits.map(Pool::new).collect(),
             crossings: RoadCrossings::new(),
@@ -380,7 +380,7 @@ impl RoadTraffic {
             out.push(pool_draw(shared(kind, false), fleet, 180));
         }
         for kind in RoadVehicle::ALL {
-            out.push(pool_draw(shared(kind, true), fleet, 660));
+            out.push(pool_draw(shared(kind, true), fleet, 1000));
         }
         out.push(pool_draw(&MARKING, Mat::SHADOW, 440));
         out.push(pool_draw(&MARKING, headlamp_material(kit), 750));
@@ -440,6 +440,8 @@ impl RoadTraffic {
                 None if bike => &mut pools[BIKES + usize::from(distant)],
                 None => &mut pools[kind as usize + if near { 0 } else { FAR }],
             };
+            // 가까운 모형의 자리가 모자라면 먼 모형으로라도 그린다.
+            let pool = if pool.room() == 0 { &mut pools[if bike { BIKES + 1 } else { kind as usize + FAR }] } else { pool };
             if pool.room() == 0 {
                 continue;
             }
