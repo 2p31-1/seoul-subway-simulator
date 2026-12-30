@@ -12,7 +12,7 @@ use super::stairwell::{STAIRWELL, stairwell_materials};
 use super::seoul_facades::SeoulBlock;
 use super::stations::chowol_hall::chowol_hall;
 use super::stations::exit_court::{exit_court, walk};
-use super::stations::exit_floor::{Apron, ExitFloor, Flight};
+use super::stations::exit_floor::{Apron, ExitFloor, Flight, WIDER};
 use super::stations::lean_exits::lean_roof;
 use super::stations::shell_roof::{shell_height, shell_roof, under_shell};
 use super::stations::station_front::front_mouth;
@@ -577,8 +577,8 @@ fn mouth_steps(e: &Entry, steps: f64, brink: f64, y: f64) -> Flight {
     let [tread, landing] = front_flight(ahead, steps);
     let end = |i: f64| landing + tread * i;
     let treads: Vec<_> = js::range(0., steps).map(|i| [if i > 0. { end(i - 1.) } else { 0. }, end(i), y - RISER * i]).collect();
-    let half = e.width / 2. + js::min(0.15 * (steps - 1.), js::min(js::min(left, right), 0.45));
-    Flight { from: [0., brink], way: [0., -1.], long: end(steps - 1.), half, under: [y - RISER * (steps - 1.) - 0.07; 2], treads }
+    let half = e.width / 2. + js::min(WIDER * (steps - 1.), js::min(js::min(left, right), 0.45));
+    Flight { from: [0., brink], way: [0., -1.], long: end(steps - 1.), half, top: e.width / 2., under: [y - RISER * (steps - 1.) - 0.07; 2], treads }
 }
 /// The way out over a landing to one side: a ramp or steps to the pavement there.
 fn beside_steps(e: &Entry, floor: &ExitFloor, y: f64) -> Vec<Flight> {
@@ -588,7 +588,7 @@ fn beside_steps(e: &Entry, floor: &ExitFloor, y: f64) -> Vec<Flight> {
     let (edge, out) = (side * half, side * (half + d));
     let rise = floor.paving(out, middle).unwrap_or(top) + 0.01 - y;
     let part = |from: f64, to: f64, under: [f64; 2], treads: Vec<[f64; 3]>| Flight {
-        from: [from, middle], way: [side, 0.], long: js::max(0., (to - from) * side), half: wide, under, treads,
+        from: [from, middle], way: [side, 0.], long: js::max(0., (to - from) * side), half: wide, top: wide, under, treads,
     };
     let ramp = js::abs(rise) * 6.;
     if ramp <= d + half {
@@ -630,7 +630,7 @@ impl Cell {
         // The last one is the pavement itself.
         let treads = js::range(0., count).map(|k| [0.3 * k, 0.3 * (k + 1.), high - fall * (k + 1.)]).collect();
         let half = js::max(0.3, js::abs(self.size[0] * q) + js::abs(self.size[1] * p)) / 2.;
-        Some(Flight { from: [u + p * 0.12, v + q * 0.12], way: self.out, long: count * 0.3, half, under: [high - fall, high - self.drop], treads })
+        Some(Flight { from: [u + p * 0.12, v + q * 0.12], way: self.out, long: count * 0.3, half, top: half, under: [high - fall, high - self.drop], treads })
     }
 }
 fn landing_treads(drop: f64) -> f64 {
@@ -639,6 +639,11 @@ fn landing_treads(drop: f64) -> f64 {
 /// 석계 3번. 올린 앞바닥은 화랑로의 보도와 나란하고, 사진 42059에서는 입구의 다른 쪽이 방음벽이다.
 fn seokgye_three(e: &Entry) -> bool {
     !crate::material::WEB_LOOK && e.node == "3401296539"
+}
+/// 석계 7번. 옆 보도의 높이로 올린 앞바닥의 둘레는 2 m 낮은 땅이고, 왼쪽 옆은 1 m 낮은 보도의 끝과 차도다. 보도가 없는 칸
+/// 몇이 그리로 열려 사람이 떨어졌다. 그런 칸은 난간으로 막고 보도가 있는 칸으로만 나간다. 난간의 모양은 추정이다.
+fn seokgye_seven(e: &Entry) -> bool {
+    !crate::material::WEB_LOOK && e.node == "3401296542"
 }
 /// The edge of a landing at `high`, piece by piece. Rails stand where it ends in a drop, none where
 /// it meets the pavement or the slope.
@@ -713,6 +718,10 @@ fn landing_cells(land: &(impl Land + ?Sized), e: &Entry, high: f64, [left, right
             };
             if let Some(drop) = cell.steps(high).and_then(|flight| onto_walk(&flight)) {
                 cell.drop = drop;
+            }
+            // 보도가 없는 칸은 낮은 땅으로 열지 않는다. 앞의 규칙이 보도까지로 줄인 칸은 낙차가 작아 그대로 열려 있다.
+            if seokgye_seven(e) && cell.drop > 0.22 && !paved[0] {
+                cell.open = false;
             }
             cells.push(cell);
         }
@@ -1622,6 +1631,57 @@ mod tests {
         assert!(!front.is_empty());
         for cell in front {
             assert!(cell.open && cell.steps(high).is_none() && cell.drop < 0.22, "{}", cell.drop);
+        }
+    }
+
+    /// 석계 7번의 앞바닥에서 보도가 없는 칸은 난간이고, 낮은 땅으로 내려가는 계단도 없다. 보도로 나가는 칸은 열려 있다.
+    #[test]
+    fn seokgye_seven_opens_only_to_the_pavement() {
+        /// 출구 앞의 오른쪽에만 보도가 있고 나머지는 `low`의 낮은 땅이다. 높이와 자리는 셈한 값이다.
+        struct Hollow {
+            e: &'static Entry,
+            low: f64,
+        }
+        impl Surface for Hollow {
+            fn ground(&self, _: f64, _: f64) -> f64 {
+                self.low
+            }
+        }
+        impl Land for Hollow {
+            fn on_track(&self, _: f64, _: f64, _: f64, _: f64, _: f64) -> bool {
+                false
+            }
+            fn paving(&self, x: f64, z: f64) -> f64 {
+                let (s, c) = js::sin_cos(self.e.yaw);
+                let (x, z) = (x - self.e.x, z - self.e.z);
+                let (u, v) = (c * x - s * z, s * x + c * z);
+                if (0.45..2.79).contains(&u) && (-11. ..-9.2).contains(&v) { 24.15 } else { f64::NEG_INFINITY }
+            }
+        }
+        let e = entrances().find(|e| seokgye_seven(e)).unwrap();
+        assert_eq!((e.station, e.exit), ("석계", "7"));
+        // 낙차가 `STEPS`보다 큰 땅과, 계단이 나오던 얕은 땅.
+        for low in [22.35, 22.95] {
+            let cells = landing_cells(&Hollow { e, low }, e, 24.15, [1.6, 2.4, 5.6, 2.4]);
+            let ahead: Vec<&Cell> = cells.iter().filter(|c| c.out[1] < 0.).collect();
+            assert!(ahead.iter().any(|c| c.open && js::abs(c.drop) < 0.01));
+            assert!(cells.iter().filter(|c| c.drop > 0.22).all(|c| !c.open), "{low}");
+            assert!(ahead.iter().all(|c| c.steps(24.15).is_none()), "{low}");
+        }
+    }
+    /// 디딤판을 재는 자리는 그 단의 너비 안에 있다. 맨 아랫단의 너비로 재면 좁은 윗단에서는 허공이었다.
+    #[test]
+    fn the_places_on_the_steps_lie_on_their_own_treads() {
+        for e in entrances() {
+            let [left, right, ..] = e.apron;
+            let side = js::min(js::min(left, right), 0.45);
+            for steps in [1., 4., 7.] {
+                let flight = mouth_steps(e, steps, -e.length / 2., 20.);
+                for (i, tread) in flight.places().chunks(5).enumerate() {
+                    let half = e.width / 2. + js::min(WIDER * i as f64, side);
+                    assert!(tread.iter().all(|[u, ..]| js::abs(*u) <= half * 0.9 + 1e-9), "{} {} {steps} {i}", e.station, e.exit);
+                }
+            }
         }
     }
 

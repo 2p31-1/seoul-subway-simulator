@@ -58,6 +58,9 @@ const CORNER: f64 = 1.;
 /// Length of the pieces of an apron with steps.
 const FINE: f64 = 0.5;
 
+/// 입구 앞의 단은 아래로 갈수록 양옆으로 이만큼씩 넓다.
+pub const WIDER: f64 = 0.15;
+
 /// Steps on the floor, or a level part before them. It lies under all of their treads.
 pub struct Flight {
     /// The middle of the upper or inner end, in `u` and `v`, and the way that it runs from there.
@@ -65,6 +68,8 @@ pub struct Flight {
     pub way: [f64; 2],
     pub long: f64,
     pub half: f64,
+    /// Half the width of the first tread. Each one after it reaches `WIDER` farther, as far as `half`.
+    pub top: f64,
     /// A line under the treads: its height at both ends.
     pub under: [f64; 2],
     /// Where each tread begins and ends along the way, and its top.
@@ -83,13 +88,15 @@ impl Flight {
     }
     /// Places on the treads, in `u`, height and `v`.
     pub fn places(&self) -> Vec<[f64; 3]> {
-        let on = |[a, b, top]: [f64; 3]| {
+        let on = |(i, [a, b, top]): (usize, &[f64; 3])| {
+            let (a, b, top) = (*a, *b, *top);
+            let half = js::min(self.half, self.top + WIDER * i as f64);
             [-0.9, -0.5, 0., 0.5, 0.9].map(|k| {
-                let (t, o) = ((a + b) / 2., self.half * k);
+                let (t, o) = ((a + b) / 2., half * k);
                 [self.from[0] + self.way[0] * t - self.way[1] * o, top, self.from[1] + self.way[1] * t + self.way[0] * o]
             })
         };
-        self.treads.iter().flat_map(|t| on(*t)).collect()
+        self.treads.iter().enumerate().flat_map(on).collect()
     }
 }
 
@@ -116,6 +123,26 @@ impl Kerb {
             }
         })?;
         Some(Self { line, inward })
+    }
+    /// 보도가 끝나는 두 마구리. 보도의 줄은 바깥 가장자리만 있어, 줄의 끝을 넘으면 바닥이 보도까지 오르지 않고 턱으로 남는다.
+    fn ends(&self, land: &dyn Land) -> Vec<Self> {
+        /// 보도의 폭보다 넓게 찾는 한도.
+        const MOST: usize = 30;
+        let l = &self.line;
+        let (dx, dz) = (l.u - l.x, l.v - l.z);
+        let long = js::hypot(&[dx, dz]);
+        let [p, q] = self.inward;
+        [(l.x, l.z, l.y, -1.), (l.u, l.v, l.h, 1.)].into_iter().filter_map(|(x, z, top, way)| {
+            let along = [dx / long * way, dz / long * way];
+            // 안쪽으로 `k`, 줄의 끝을 지나 `past`인 자리.
+            let on = |k: f64, past: f64| land.paving(x + p * k + along[0] * past, z + q * k + along[1] * past).is_finite();
+            if on(0.3, 0.1) || !on(0.3, -0.1) {
+                return None;
+            }
+            let wide = (1..=MOST).map(|i| 0.1 * i as f64).take_while(|k| on(*k, -0.1)).last()?;
+            let line = SideTrack { x, z, u: x + p * wide, v: z + q * wide, y: top, h: top };
+            Some(Self { line, inward: along.map(|v| -v) })
+        }).collect()
     }
     /// How far a point outside lies from it, and the top of the pavement there.
     fn away(&self, x: f64, z: f64) -> Option<[f64; 2]> {
@@ -152,8 +179,14 @@ pub struct Piece {
     pub corners: [[f64; 3]; 4],
     pub outer: bool,
 }
+/// 석계 2번. 화랑로가 낮아져 보도의 끝이 앞바닥의 왼쪽 앞에서 0.3 m 높이로 멈추고, 뒤의 왼쪽에도 보도가 가깝다.
+fn seokgye_two(e: &Entrance) -> bool {
+    !crate::material::WEB_LOOK && e.node == "3401296538"
+}
 pub struct ExitFloor<'a> {
     land: &'a dyn Land,
+    /// 벽에 닿는 안쪽 가장자리도 옆의 보도를 따라 오르는가.
+    climbs: bool,
     middle: [f64; 2],
     turn: [f64; 2],
     half: f64,
@@ -173,10 +206,16 @@ impl<'a> ExitFloor<'a> {
         const FAR: f64 = 22. + RAMP[1];
         let reach = js::hypot(&[e.width / 2. + FAR, e.length / 2. + FAR]);
         let edges = land.pavement_edges([e.x - reach, e.z - reach, e.x + reach, e.z + reach]);
-        let kerbs = edges.into_iter().filter_map(|line| Kerb::new(land, line)).collect();
+        let mut kerbs: Vec<Kerb> = edges.into_iter().filter_map(|line| Kerb::new(land, line)).collect();
+        let climbs = seokgye_two(e);
+        if climbs {
+            let ends: Vec<Kerb> = kerbs.iter().flat_map(|k| k.ends(land)).collect();
+            kerbs.extend(ends);
+        }
         let (s, c) = js::sin_cos(e.yaw);
         Self {
             land,
+            climbs,
             middle: [e.x, e.z],
             turn: [s, c],
             half: e.width / 2.,
@@ -267,7 +306,7 @@ impl<'a> ExitFloor<'a> {
             let base = self.base(x, z);
             let most = self.under_steps(u, v, base);
             let outer = js::min(self.rise(x, z, base), most);
-            (if a.raised { outer } else { base }, outer, most)
+            (if a.raised || self.climbs { outer } else { base }, outer, most)
         };
         // Up to the threshold before the mouth and round its corners only. Along the walls, which go
         // down into the ground, the floor would fold within the narrow strip beside them (Gwanaksan 1).
@@ -463,8 +502,8 @@ mod tests {
             let (half, front) = (e.width / 2., -e.length / 2.);
             let top = 20.5;
             f.flights = vec![
-                Flight { from: [0., front], way: [0., -1.], long: 1.4, half, under: [top - 0.155; 2], treads: vec![[0., 1.1, top], [1.1, 1.4, top - 0.155]] },
-                Flight { from: [-half, front - 0.9], way: [-1., 0.], long: 0.9, half: 0.9, under: [top, top + 0.45], treads: (0..3).map(|i| [0.3 * f64::from(i), 0.3 * f64::from(i + 1), top + 0.15 * f64::from(i + 1)]).collect() },
+                Flight { from: [0., front], way: [0., -1.], long: 1.4, half, top: half, under: [top - 0.155; 2], treads: vec![[0., 1.1, top], [1.1, 1.4, top - 0.155]] },
+                Flight { from: [-half, front - 0.9], way: [-1., 0.], long: 0.9, half: 0.9, top: 0.9, under: [top, top + 0.45], treads: (0..3).map(|i| [0.3 * f64::from(i), 0.3 * f64::from(i + 1), top + 0.15 * f64::from(i + 1)]).collect() },
             ];
             assert!(f.kerbs.len() == 1);
             for [u, y, v] in f.flights.iter().flat_map(Flight::places).collect::<Vec<_>>() {
@@ -525,6 +564,57 @@ mod tests {
                     assert!(y > land.ground(x, z), "{u:.2} {v:.2}: {:.3}", y - land.ground(x, z));
                 }
             }
+        }
+    }
+    /// 석계 2번에서는 끝나는 보도의 마구리로도 바닥이 턱 없이 오르고, 다른 출구는 그대로다.
+    #[test]
+    fn the_floor_climbs_to_the_end_of_a_pavement_at_seokgye_two() {
+        /// `Beside`의 보도가 `z`에서 끝난다.
+        struct Ending {
+            x: f64,
+            z: f64,
+        }
+        impl Surface for Ending {
+            fn ground(&self, _: f64, _: f64) -> f64 {
+                20.4
+            }
+        }
+        impl Land for Ending {
+            fn paving(&self, x: f64, z: f64) -> f64 {
+                if z <= self.z { Beside(self.x).paving(x, z) } else { f64::NEG_INFINITY }
+            }
+            fn pavement_edges(&self, _: [f64; 4]) -> Vec<SideTrack> {
+                vec![SideTrack { x: self.x, z: self.z - 30., u: self.x, v: self.z, y: 20.9, h: 20.9 }]
+            }
+        }
+        for e in entrances().filter(|e| e.station == "석계") {
+            let land = Ending { x: e.x + 3., z: e.z - 5. };
+            let f = floor(&land, e, None);
+            let row: Vec<f64> = js::through(0.01, 6., 0.1).map(|d| f.rise(land.x + 1., land.z + d, 20.465)).collect();
+            if seokgye_two(e) {
+                assert_eq!((e.exit, f.kerbs.len()), ("2", 2));
+                assert!(js::abs(row[0] - 20.87) < 0.01, "{row:?}");
+                assert!(row.windows(2).all(|w| w[1] <= w[0] && w[0] - w[1] < 0.05), "{row:?}");
+            } else {
+                assert_eq!(f.kerbs.len(), 1);
+                assert!(row.iter().all(|y| *y == 20.465), "{row:?}");
+            }
+        }
+        assert_eq!(entrances().filter(|e| seokgye_two(e)).count(), 1);
+    }
+    /// 석계 2번의 앞바닥은 벽에 닿는 쪽에서도 옆의 보도를 따라 올라, 뒤의 왼쪽에 턱이 남지 않는다.
+    #[test]
+    fn the_inner_edge_follows_the_pavement_at_seokgye_two() {
+        let e = entrances().find(|e| seokgye_two(e)).unwrap();
+        let land = Low(e.x + 5.);
+        let f = floor(&land, e, None);
+        let pieces = f.pieces();
+        assert!(pieces.iter().any(|p| p.corners[..2].iter().any(|[u, y, v]| {
+            let [x, z] = f.at(*u, *v);
+            *y > f.base(x, z) + 0.05
+        })));
+        for [u, y, v] in pieces.iter().flat_map(|p| p.corners) {
+            assert!(js::abs(y - f.level(u, v)) < 1e-6, "{u:.2} {v:.2}");
         }
     }
     /// Nor beside or behind an entrance whose threshold lies under the land there.
