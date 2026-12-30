@@ -1885,12 +1885,13 @@ fn passing(c: &Course, [x, z]: [f64; 2]) -> f64 {
 }
 /// 노선 `o`의 두 본선을 잇는 건넘선이 지도의 마디 `nodes`를 지나 그려지는가. 앞의 마디가 하행 위, 뒤의 것이 상행 위다. 두 끝은 본선에
 /// 올라타고, 그 사이 어디에나 두 레일과 침목이 있으며, 침목은 두 본선의 것과 겹치지 않는다. 장면 `c`의 토막 가운데 건넘선이 지나는
-/// 것만 짓는다. 찾은 흠과, 레일을 본 곳의 수를 낸다.
-fn crossover_faults(kit: &Arc<Surfaces>, c: &Arc<Course>, o: &Arc<Course>, nodes: &[[f64; 2]], tag: &str) -> (Vec<String>, usize) {
+/// 것만 짓는다. 찾은 흠과, 레일을 본 곳의 수를 낸다. `paired`면 거기서 X로 엇갈리는 짝이 하나 더 있어야 하고(가위 모양), 두 건넘선의 레일
+/// 머리와 침목도 서로 겹치지 않아야 한다.
+fn crossover_faults(kit: &Arc<Surfaces>, c: &Arc<Course>, o: &Arc<Course>, nodes: &[[f64; 2]], paired: bool, tag: &str) -> (Vec<String>, usize) {
     use super::clearance::Stretch;
     use seoul_port::geom::Matrix4;
     use seoul_port::scene::way::track_section;
-    use seoul_port::scene::yard_joins::{crosses_mains, join_offset, joins_between};
+    use seoul_port::scene::yard_joins::{Join, crosses_mains, join_offset, joins_between};
     /// 앱이 선로를 짓는 토막의 길이.
     const SECTION: f64 = 60.;
     /// 텅레일과 겹친 레일은 머리의 가운데가 옮겨 읽히므로, 머리의 단면이 제자리에서 이만큼 안을 덮는지 본다.
@@ -1899,6 +1900,8 @@ fn crossover_faults(kit: &Arc<Surfaces>, c: &Arc<Course>, o: &Arc<Course>, nodes
     const TIE: f64 = 1.235;
     /// 이보다 벌어진 데에는 분기기의 레일이 겹치지 않는다.
     const APART: f64 = 1.8;
+    /// 뒤에 놓인 건넘선의 레일이 앞의 것과 만나 끊긴 데. 두 레일의 가운데가 0.112 m 안이면 0.25 m의 눈금으로 끊는다.
+    const CUT: f64 = 0.15;
     let mut bad = vec![];
     let centre = nodes[nodes.len() / 2];
     let near = passing(o, centre);
@@ -1906,7 +1909,13 @@ fn crossover_faults(kit: &Arc<Surfaces>, c: &Arc<Course>, o: &Arc<Course>, nodes
     let middle = cross_section(o, centre[0], centre[1], near).0;
     let joins = joins_between(o, middle - 0.5, middle + 0.5);
     let found: Vec<_> = joins.iter().filter(|j| crosses_mains(j)).collect();
-    let [join] = found[..] else { return (vec![format!("{tag}: 건넘선이 {}개다", found.len())], 0) };
+    // 짝에서는 지도의 마디를 모두 지나는 것이 이 건넘선이다.
+    let passes = |j: &Join| spots.iter().all(|(d, q)| (join_offset(j, *d) - q).abs() < 1.);
+    let (own, others): (Vec<&Join>, Vec<&Join>) = found.iter().copied().partition(|j| !paired || passes(j));
+    let ([join], [mate]) = (&own[..], if paired { &others[..] } else { &own[..] }) else {
+        return (vec![format!("{tag}: 건넘선이 {}개다", found.len())], 0);
+    };
+    let mate = paired.then_some(*mate);
     let [first, last] = [join.points[0], join.points[join.points.len() - 1]];
     let far = |d: f64| gap_at(o, d);
     // 어느 본선 위의 끝인지는 노선이 가는 쪽에 따라 다르다.
@@ -1919,11 +1928,14 @@ fn crossover_faults(kit: &Arc<Surfaces>, c: &Arc<Course>, o: &Arc<Course>, nodes
         bad.push(format!("{tag}: 끝 {ends:.3?}, 두 본선을 이음 {joined}, 높이 차 {step:.2}, 지도에서 {off:.2}"));
     }
     // 건넘선의 레일을 1 m마다 이 장면의 단면에서 찾는다.
-    let own = passing(c, centre);
+    let own_near = passing(c, centre);
     let places = (1..(last[0] - first[0]) as i32).map(|k| first[0] + f64::from(k));
+    let cut = |d: f64, x: f64| mate.is_some_and(|m| [-0.751, 0.751].iter().any(|g| (join_offset(m, d) + g - x).abs() < CUT));
     let rails: Vec<_> = places
-        .flat_map(|d| [-0.751, 0.751].map(|g| (d, o.place(d, (join_offset(join, d) + g) * o.layout_sign(d), 0.))))
-        .map(|(d, p)| (d, cross_section(c, p.x, p.z, own)))
+        .flat_map(|d| [-0.751, 0.751].map(|g| (d, join_offset(join, d) + g)))
+        .filter(|(d, x)| !cut(*d, *x))
+        .map(|(d, x)| (d, o.place(d, x * o.layout_sign(d), 0.)))
+        .map(|(d, p)| (d, cross_section(c, p.x, p.z, own_near)))
         // 경의중앙선의 장면에서는 두 노선의 레일 높이가 다를 수 있다.
         .map(|(d, (u, x))| (d, (u, x, o.frame(d).y - c.frame(u).y)))
         .collect();
@@ -1948,6 +1960,26 @@ fn crossover_faults(kit: &Arc<Surfaces>, c: &Arc<Course>, o: &Arc<Course>, nodes
                 bad.push(format!("{tag} {:+.1} m: 레일 {x:+.2}{}{}", d - near, if head { "" } else { " 없음" }, if tie { "" } else { ", 침목 없음" }));
             }
         }
+        // 엇갈리는 데에서는 두 본선 사이의 어느 두 레일도 맞닿지 않는다. 두 본선의 레일 가까이는 분기기라 뺀다.
+        if mate.is_some() {
+            const INSIDE: f64 = 1.2;
+            for d in (0..((last[0] - first[0]) * 4.) as i32).map(|k| first[0] + f64::from(k) / 4.) {
+                let [(u, p), (_, q)] = [0., far(d)].map(|x| {
+                    let at = o.place(d, x * o.layout_sign(d), 0.);
+                    cross_section(c, at.x, at.z, own_near)
+                });
+                if !(a + 0.5..z - 0.5).contains(&u) {
+                    continue;
+                }
+                let up = o.frame(d).y - c.frame(u).y;
+                let between = |x: f64| x > p.min(q) + INSIDE && x < p.max(q) - INSIDE;
+                for [lo, hi, top] in built.rail_heads(u) {
+                    if between((lo + hi) / 2.) && (top - up).abs() < 0.35 && hi - lo > 0.09 {
+                        bad.push(format!("{tag} {:+.2} m: 맞닿은 레일의 너비 {:.3} m", d - near, hi - lo));
+                    }
+                }
+            }
+        }
         // 건넘선의 침목마다 그 노선의 거리와 옆 자리, 길이의 반.
         let mut ties: Vec<[f64; 3]> = vec![];
         for draw in model.draws.iter().filter(|d| d.material == Mat::SLEEPER) {
@@ -1956,6 +1988,16 @@ fn crossover_faults(kit: &Arc<Surfaces>, c: &Arc<Course>, o: &Arc<Course>, nodes
                 let (d, q) = cross_section(o, e[12], e[14], middle);
                 if d > first[0] && d < last[0] && (o.frame(d).y - e[13]).abs() < 0.5 {
                     ties.push([d, q, e[0].hypot(e[1]).hypot(e[2]) / 2.]);
+                }
+            }
+        }
+        // 두 건넘선의 침목은 서로도 겹치지 않는다.
+        if mate.is_some() {
+            let loose: Vec<_> = ties.iter().filter(|[d, q, _]| [0., far(*d)].iter().all(|road| (road - q).abs() >= 0.3) && q * far(*d) > 0. && q.abs() < far(*d).abs()).collect();
+            for (i, [d, q, half]) in loose.iter().enumerate() {
+                let over = loose[..i].iter().filter(|t| (t[0] - d).abs() < 0.1).map(|t| t[2] + half - (t[1] - q).abs()).fold(0., f64::max);
+                if over > 0.02 {
+                    bad.push(format!("{tag} {:+.1} m: 두 건넘선의 침목이 {over:.2} m 겹침", d - near));
                 }
             }
         }
@@ -2009,7 +2051,7 @@ fn the_crossover_before_sangbong_joins_both_mains() {
         }
         let map = scenery(&c).course;
         let o = if key == "Kf" { map } else { lines_beside(&map).iter().find(|o| o.line.code == "Kf").expect("경춘선이 없다").clone() };
-        let (faults, seen) = crossover_faults(&kit, &c, &o, &SANGBONG, &format!("{key} {dir:+}"));
+        let (faults, seen) = crossover_faults(&kit, &c, &o, &SANGBONG, false, &format!("{key} {dir:+}"));
         bad.extend(faults);
         if seen < 200 {
             bad.push(format!("{key} {dir:+}: 레일을 {seen}곳만 보았다"));
@@ -2023,13 +2065,14 @@ const SANGBONG: [[f64; 2]; 6] = [[9342.7, -3401.], [9362.7, -3406.1], [9396., -3
 /// 땅 위의 두 본선을 홀로 잇는 건넘선은 규칙이 지도에서 저절로 골라 그린다. 여기 적은 자리가 모두 그려지고, 적지 않은 자리에는 나오지
 /// 않는다. 두 본선은 4~6 m 떨어져 있다. 같은 두 본선을 달리는 다른 계통의 장면에서도 줄기가 똑같이 그린다.
 /// 공항철도의 계양, 검암, 영종은 따로 만든 모형(tunnel_links.rs)이 그리므로 규칙이 고르지 않는다. 고르면 적지 않은 건넘선으로 드러난다.
+/// 상록수의 둘은 X로 엇갈리는 짝이라(가위 모양) 함께 그려지고, 서로의 레일과 침목도 비킨다.
 /// 이름 뒤의 수는 하행의 정차점에서 하행 쪽 끝까지 어림한 거리(m)다.
 #[test]
 fn the_lone_crossovers_join_both_mains() {
     use seoul_port::scene::yard_joins::{crosses_mains, joins_between};
     use seoul_port::seoul::trunk::{beside_view, scenery};
     #[rustfmt::skip]
-    const SITES: [(&str, &str, &[[f64; 2]]); 27] = [
+    const SITES: [(&str, &str, &[[f64; 2]]); 29] = [
         ("K1", "양주 -2615", &[[6338.8, -25456.6], [6341.4, -25440.9], [6344., -25425.2], [6346.6, -25409.4], [6349.2, -25393.7]]),
         ("K1", "양주 -1673", &[[6444.1, -24530.1], [6445.1, -24546.4], [6446., -24562.7], [6447., -24579.], [6447.9, -24595.4]]),
         ("K1", "동두천 +159", &[[6832., -39875.6], [6833.1, -39860.1], [6834.2, -39844.6], [6835.3, -39829.], [6836.4, -39813.5]]),
@@ -2052,14 +2095,19 @@ fn the_lone_crossovers_join_both_mains() {
         ("Kf", "대성리 -319", &[[35435.1, -12768.1], [35433.2, -12750.9], [35431.3, -12733.6], [35429.4, -12716.4]]),
         ("Kf", "퇴계원 -455", &[[14207.2, -8967.8], [14222.1, -8972.3], [14237.1, -8976.9], [14252., -8981.4], [14267., -8985.9]]),
         ("Kf", "김유정 +383", &[[65364.9, -28287.6], [65357.7, -28279.8], [65350.5, -28272.1], [65344.4, -28264.7], [65338.2, -28257.4], [65329.4, -28248.], [65320.6, -28238.5]]),
+        ("K4", "상록수 -407", &[[-9525.2, 29243.3], [-9537.3, 29240.9], [-9549.5, 29238.6], [-9562.3, 29236.1], [-9575.2, 29233.7]]),
+        ("K4", "상록수 -356", &[[-9575.9, 29238.7], [-9562.7, 29238.7], [-9549.5, 29238.6], [-9537.1, 29238.6], [-9524.7, 29238.5]]),
         ("Kd", "야목 +185", &[[-8509.2, 33664.2], [-8517.3, 33655.8], [-8525.5, 33647.5], [-8534.6, 33638.1], [-8543.6, 33628.8]]),
         ("Kd", "야목 -348", &[[-8099., 34005.3], [-8086.1, 34013.9], [-8073.1, 34022.5], [-8060.1, 34031.1]]),
         ("Ke", "운서 -157", &[[-42726.5, 7988.], [-42734.2, 7998.], [-42742., 8007.9], [-42749.8, 8017.9]]),
         ("Kh", "부발 +404", &[[45667.4, 33776.5], [45684.3, 33772.], [45701.3, 33767.4], [45718.2, 33762.8]]),
         ("Kh", "부발 -365", &[[44945.6, 34041.6], [44960.5, 34037.6], [44975.3, 34033.6], [44990.1, 34029.6], [45004.9, 34025.5]]),
     ];
+    /// 가위 모양을 이루는 것.
+    const PAIRED: [&str; 2] = ["상록수 -407", "상록수 -356"];
     // 장면의 노선, 건넘선이 놓이는 줄기, 그 가운데 이 열차가 지나는 역.
-    const SCENES: [(&str, &str, &[&str]); 10] = [
+    const SCENES: [(&str, &str, &[&str]); 11] = [
+        ("K4", "K4", &["상록수"]),
         ("K1", "K1", &["양주", "동두천"]),
         ("K1S", "K1", &["양주", "동두천"]),
         ("Kc", "Kc", &["신원", "운길산", "아신", "팔당", "월롱", "운정", "일산", "양정", "백마", "대곡"]),
@@ -2088,7 +2136,7 @@ fn the_lone_crossovers_join_both_mains() {
                 let near = passing(&o, nodes[nodes.len() / 2]);
                 o = beside_view(&o, near).unwrap_or_else(|| panic!("{tag}: 줄기 {line}을 따르지 않는다")).0.clone();
             }
-            let (faults, seen) = crossover_faults(&kit, &c, &o, nodes, &tag);
+            let (faults, seen) = crossover_faults(&kit, &c, &o, nodes, PAIRED.contains(name), &tag);
             if !faults.is_empty() {
                 let near = passing(&o, nodes[0]);
                 println!("{tag}: 첫 마디 {:?}, 끝 마디 {:?}", land.why_cut(&o, nodes[0][0], nodes[0][1], near), land.why_cut(&o, nodes[nodes.len() - 1][0], nodes[nodes.len() - 1][1], near));
@@ -2141,7 +2189,7 @@ fn the_lone_crossovers_keep_off_the_next_turnout() {
     /// 크로싱에서 두 선로 사이.
     const CROSSING: f64 = 1.5;
     let mut bad = vec![];
-    for (key, dir) in [("K1", 1.), ("K1", -1.), ("Kc", 1.), ("Kc", -1.), ("Kf", 1.), ("Kf", -1.)] {
+    for (key, dir) in [("K1", 1.), ("K1", -1.), ("K4", 1.), ("K4", -1.), ("Kc", 1.), ("Kc", -1.), ("Kf", 1.), ("Kf", -1.)] {
         let (c, _land) = land(key, dir);
         let o = scenery(&c).course;
         let end = if key == "K1" { o.stations.iter().find(|s| s.stop.code == "117").unwrap().d } else { o.length };
