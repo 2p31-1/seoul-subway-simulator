@@ -840,6 +840,8 @@ fn half_turn(way: [f64; 2], across: [[f64; 2]; 2]) -> f64 {
 const LAP: f64 = 0.02;
 /// 땅에서 비우는 자리.
 pub fn wells(grade: &RoadGrade, ground: &dyn Fn(f64, f64) -> f64) -> Vec<[[f64; 2]; 4]> {
+    /// 가운데에서 나눈 두 쪽이 겹치는 폭의 절반. 꼭 맞대면 땅의 꼭짓점을 f32로 반올림한 만큼(0.1 mm) 가운데 줄에 흙이 실처럼 남는다.
+    const LAP: f64 = 0.02;
     let mut out = vec![];
     let mut ids: Vec<_> = grade.trenches.keys().copied().collect();
     ids.sort_unstable();
