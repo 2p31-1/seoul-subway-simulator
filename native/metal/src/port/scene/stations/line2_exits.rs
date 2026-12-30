@@ -128,10 +128,18 @@ struct Way<'a> {
     middle: f64,
     side: f64,
     street: f64,
+    /// Street end under the elevated hall. Zero except at Guro Digital 1.
+    inset: f64,
 }
 impl Way<'_> {
+    fn axis(&self, t: f64) -> f64 {
+        if self.inset == 0. {
+            return self.middle;
+        }
+        self.middle - self.side * self.inset * (1. - (t / GURO_MERGE).clamp(0., 1.))
+    }
     fn at(&self, t: f64, o: f64, y: f64) -> Vector3 {
-        let p = self.b.coord(self.start + self.along * t, self.middle + self.side * o, 0.);
+        let p = self.b.coord(self.start + self.along * t, self.axis(t) + self.side * o, 0.);
         v3(p.x, y, p.z)
     }
     fn ground(&self, t: f64, o: f64) -> f64 {
@@ -294,13 +302,21 @@ fn flight(b: &Batch, st: &Platform, e: &Exit, lo: f64, hi: f64) -> Option<f64> {
     let side = js::sign(lateral - (lo + hi) / 2.);
     let wall = if side < 0. { lo } else { hi };
     let street = c.frame(st.d).y + st.ground.map_or(-9., |g| g - c.frame(st.d).y);
-    let mut way = Way { b, land: verge_land(c), start, along: js::sign(end - start), middle: 0., side, street };
+    let mut way = Way { b, land: verge_land(c), start, along: js::sign(end - start), middle: 0., side, street, inset: 0. };
     let near_end = js::abs(end - start);
     let wide = WIDE + 0.3;
     let mapped = js::max(side * (lateral - wall), wide + 0.3);
     // The model of the street may leave less room than the pavement has.
     let out = [0., -0.5, 0.5, -1., 1., -1.5, 1.5, -2., 2., -3.].into_iter().map(|k| mapped + k).filter(|o| *o >= wide + 0.3).find(|o| {
         way.middle = wall + side * o;
+        // The wall belongs to the upper hall. Projecting its clearance
+        // down to the pavement pushed exit 1 into the road at t=6 m.
+        // Keep the mapped foot on the pavement and rejoin the same
+        // landing axis above it. The old width and clearance probes follow it.
+        if guro_glass_rails(e) {
+            let inset = side * (way.middle - lateral);
+            way.inset = if (0. ..=1.25).contains(&inset) { inset } else { 0. };
+        }
         [0., 2., 4., 6.].into_iter().all(|t| [-WIDE, 0., WIDE].into_iter().all(|u| way.free(t, u, 0.2)))
     })?;
     way.middle = wall + side * out;
@@ -312,6 +328,23 @@ fn flight(b: &Batch, st: &Platform, e: &Exit, lo: f64, hi: f64) -> Option<f64> {
     let run = rise * js::max(1.6, js::min(1.8, (near_end - 2.4) / rise));
     if !(1.5..14.5).contains(&rise) {
         return None;
+    }
+    if way.inset > 0. {
+        // Keep the wider entrance slabs off the road too. Where the lower
+        // flight reaches under the hall, allow for the fascia and headroom.
+        if run < GURO_MERGE
+            || ![-1.5, -1.15, -0.75, -0.45, 0., 0.2].into_iter().all(|t| {
+                [-WIDE - 0.25, 0., WIDE + 0.25].into_iter().all(|o| way.free(t, o, 0.2))
+            })
+            || !(0..=28).all(|i| {
+                let t = f64::from(i) / 2.;
+                let under = side * (way.axis(t) - wall) < WIDE + 0.25;
+                let soffit = c.frame(start + way.along * t).y + FLOOR - 0.5;
+                !under || soffit - (base + rise * t / run) > 3.2
+            })
+        {
+            return None;
+        }
     }
     let long = js::max(near_end, run + 2.4);
     let end = start + way.along * long;
@@ -387,6 +420,9 @@ fn mouth(way: &Way, st: &Platform, e: &Exit, base: f64) {
     sign(way, key, t - 0.22, o, ground + 2.35, 0.42, 2.1);
 }
 // Guro Digital Complex 1 (28528): polished tubes on either edge, glass below.
+// The street sets the lower alignment. The upper hall fixes the landing.
+// The length over which they meet is an estimate.
+const GURO_MERGE: f64 = 14.;
 const GURO_KERB: f64 = 0.24;
 const GURO_RAILS: [f64; 3] = [0.55, 0.74, 0.93];
 const GURO_RETURN: f64 = -0.28;
@@ -585,7 +621,7 @@ fn hood(way: &Way, st: &Platform, e: &Exit, base: f64) {
 }
 
 /// 고가 옆 계단이 차지하는 띠. 선로를 따라 어디부터 어디까지인지와 가운데의 가로 자리다.
-/// `flight`처럼 발치의 가로 자리를 지키며 선로와 나란히 오른다.
+/// 발치 기준이다. 구로디지털단지 1번은 고가 아래에서 바깥으로 비껴 오른다.
 pub(crate) struct Climb {
     reach: [f64; 2],
     middle: f64,
@@ -643,7 +679,7 @@ fn guro_wall(b: &Batch, st: &Platform, lo: f64, hi: f64) -> f64 {
     let along = js::sign(st.d - start);
     let street = st.ground.unwrap_or(c.frame(st.d).y);
     // `o` grows towards the side of the wide flight.
-    let way = &Way { b, land: verge_land(c), start, along, middle, side: js::sign(q - middle), street };
+    let way = &Way { b, land: verge_land(c), start, along, middle, side: js::sign(q - middle), street, inset: 0. };
     let foot = way.ground(-0.5, 0.);
     let (floor, top) = (c.frame(start).y + FLOOR, c.frame(start).y - 1.7);
     let rise = floor - foot;
@@ -726,7 +762,7 @@ fn hanyang_bridge(b: &Batch, st: &Platform, lo: f64, hi: f64) {
     let wall = if side < 0. { lo } else { hi } + side * 0.26;
     let along = js::sign(end - start);
     let street = st.ground.unwrap_or(c.frame(st.d).y);
-    let way = Way { b, land: verge_land(c), start, along, middle: q, side, street };
+    let way = Way { b, land: verge_land(c), start, along, middle: q, side, street, inset: 0. };
     let floor = c.frame(door).y + 7.42;
     let foot = js::max(way.ground(0., 0.), way.ground(0., 1.));
     let (rise, run) = (floor - foot, js::abs(end - start) - 1.3);
@@ -846,7 +882,7 @@ mod tests {
         let wall = if side < 0. { lo } else { hi };
         let batch = Batch::new(&c, &kit, "232-1 checks");
         let mut way = Way {
-            b: &batch, land: verge_land(&c), start, along: js::sign(end - start), middle: 0., side, street: f64::NAN,
+            b: &batch, land: verge_land(&c), start, along: js::sign(end - start), middle: 0., side, street: f64::NAN, inset: 0.,
         };
         assert!(way.land.as_ref().is_some_and(|l| l.ground.is_some() && l.rail_pier_clear.is_some()));
         let min = WIDE + 0.3 + 0.3;
@@ -860,6 +896,8 @@ mod tests {
                 continue;
             }
             way.middle = wall + side * offset;
+            let inset = side * (way.middle - lateral);
+            way.inset = if (0. ..=1.25).contains(&inset) { inset } else { 0. };
             let foot = way.at(0., 0., 0.);
             let heights = [-WIDE, 0., WIDE].map(|u| way.ground(0., u));
             let base = js::max_of(heights) + 0.34;
@@ -876,17 +914,60 @@ mod tests {
             }
             eprintln!("B046 offset={offset:.3} foot={:.3},{:.3} heights={heights:.3?} rise={:.3} blocked={blocked:.3?}", foot.x, foot.z, floor - base);
             if blocked.is_empty() && selected.is_none() {
-                selected = Some((way.middle, base));
+                selected = Some((way.middle, base, way.inset));
             }
         }
-        let (middle, base) = selected.expect("232-1 pavement rejected all lateral positions");
+        let (middle, base, inset) = selected.expect("232-1 pavement rejected all lateral positions");
         way.middle = middle;
+        way.inset = inset;
         let rise = floor - base;
         assert!((1.5..14.5).contains(&rise), "232-1 floor/foot rise={rise}");
         let run = rise * (1.6_f64).max(1.8_f64.min(((end - start).abs() - 2.4) / rise));
         let foot = way.at(0., 0., base);
         let top = way.at(run, 0., floor);
         eprintln!("B046 selected={middle:.3} base={base:.3} run={run:.3} foot={foot:.3?} top={top:.3?}");
+        // Mapped foot and unchanged upper joining point. Confirm even the
+        // extended stone nosings, not just the nominal width at t=0,2,4,6.
+        let target = v3(e.foot[0], base, e.foot[1]);
+        assert!(foot.distance_to(target) < 0.05, "foot {foot:?} vs {target:?}");
+        assert_eq!(way.axis(run), middle);
+        assert!(side * (middle - wall) + 1e-9 >= WIDE + 0.6);
+        assert!(way.inset > 1.1 && way.inset < 1.25 && run > GURO_MERGE);
+        let mut corridor = f64::INFINITY;
+        for i in -6..=56 {
+            let t = f64::from(i) / 4.;
+            let half = if t <= 0.2 { WIDE + 0.25 } else { WIDE };
+            for u in [-half, 0., half] {
+                let p = way.at(t, u, 0.);
+                if t <= 10. {
+                    assert!(way.free(t, u, 0.2), "road t={t} u={u} {p:?}");
+                    assert!(rail_pier_clear(&maps.streets, &maps.yards, p.x, p.z, 0.2, false));
+                    assert!(rail_pier_clear(&land.roads, &maps.yards, p.x, p.z, 0.2, false));
+                }
+            }
+            if side * (way.axis(t) - wall) < half + 0.25 {
+                let soffit = c.frame(start + way.along * t).y + FLOOR - 0.5;
+                corridor = corridor.min(soffit - (base + rise * t.max(0.) / run));
+            }
+        }
+        assert!(corridor.is_finite() && corridor > 3.2);
+        let centre = |d: f64| gap_at(&c, d) / 2.;
+        let mut checked = 0;
+        for d in js::through(start - 48., start + 48., 1.) {
+            if let Some(site) = rail_pier_site(&c, d, &centre, &[0.]) {
+                let t = (site.d - start) * way.along;
+                if t >= -6.16 && t <= (end - start).abs() + 2.76 {
+                    for offset in &site.posts {
+                        let x = centre(site.d) + *offset;
+                        let clear = (x - way.axis(t)).abs() - WIDE - 0.3 - 1.16;
+                        assert!(clear > 0., "pier t={t} x={x} clearance={clear}");
+                        checked += 1;
+                    }
+                }
+            }
+        }
+        assert!(checked > 0);
+        eprintln!("B046 inset={:.3} soffit={corridor:.3} pier_checks={checked}", way.inset);
         // Only indexed, visible triangles in the completed station model count.
         let model = &station.model;
         let mut faces = vec![];
