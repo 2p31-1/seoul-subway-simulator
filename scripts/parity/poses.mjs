@@ -11,7 +11,7 @@ const keys=new Set(['id','tags','note','route','dir','station','offset','view','
 const settings={quality:['high','medium','low'],terrain:[true,false],roads:[true,false],cars:[true,false],passengers:[true,false]}
 settings.wipers=settings.skin=[true,false]
 settings.shade=settings.soft=settings.mirror=settings.hdr=settings.shafts=settings.rays=[true,false]
-settings.blur=[true,false]
+settings.blur=settings.ballast3d=settings.detailedTrains=[true,false]
 settings.upscale=['off','quality','speed','temporal']
 /** Cars of Line 1 which can be chosen, as in native/metal/src/port/train/fleet.rs. */
 const lineOneCars=['312025','311047','5111','312014']
