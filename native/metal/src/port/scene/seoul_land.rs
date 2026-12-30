@@ -81,7 +81,7 @@ use super::siding_leads;
 use super::siding_forks::{self, Road as SidingRoad, draw_fork};
 use super::{catenary::supports_on, catenary_types::{SupportType, support_type}, gyeongbu_masts::tall_beams, road_rail::off_the_road};
 use super::siding_slopes::{Beds, bank_sides, draw_bank, draw_end};
-use super::yard_joins::{Join, Piece, YardMap, beside as from_course, crosses_mains, join_offset, joins_between, leaves_mangu, led_on, loose_ends, on_course, onto_mangu, rise_at, yard_joins, yards_between};
+use super::yard_joins::{Join, Piece, YardMap, beside as from_course, crossed_beside, crosses_mains, join_offset, joins_between, leaves_mangu, led_on, loose_ends, on_course, onto_mangu, rise_at, yard_joins, yards_between};
 use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::{yongsan_north_mapped, yongsan_west_lead};
@@ -1740,6 +1740,8 @@ struct DepotBeam {
 struct BridgeLevels(Mutex<HashMap<usize, Arc<Vec<Option<[f64; 2]>>>>>, Mutex<HashMap<(usize, usize), Option<f64>>>);
 /// 본선의 여유 안이라 숨긴 조각의 까닭. 이음은 이 까닭으로 빈 가지에서만 새로 시작한다.
 const BARRED: &str = "본선에 걸림";
+/// 부본선이나 맞은편 본선의 레일 위라 숨긴 조각의 까닭.
+const RIDDEN: &str = "대피선 위";
 /// 신내에서 두 방향이 한 선로를 쓰는 구간의, 승강장 반대쪽에 있는 칸인가. 셋째 인입선(OSM 864037260)이 여기서 본선의 5.2~6.5 m 옆을
 /// 지난다. 두 선로가 갈라져 있는 봉화산 쪽의 칸은 이음이 그리므로 전과 같이 숨긴다. 승강장 쪽에서 갈라지는 유치선은 지도에서 승강장의
 /// 끝을 지나, 열면 맨땅에서 시작한다.
@@ -2141,7 +2143,7 @@ impl SeoulLand {
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
         let length = js::hypot(&[dx, dz]);
         let first = code.starts_with("K1");
-        let modelled: [(&'static str, &dyn Fn() -> bool); 16] = [
+        let modelled: [(&'static str, &dyn Fn() -> bool); 17] = [
             ("외톨이 토막", &|| loose(cx, cz)),
             ("사진에 없는 선로", &|| not_in_photos(cx, cz)),
             ("광명역", &|| gwangmyeong_yard::open(cx, cz, 0.)),
@@ -2149,6 +2151,7 @@ impl SeoulLand {
             ("경원 구내", &|| gyeongwon_mapped(c, cx, cz)),
             ("옥수", &|| oksu_mapped(c, cx, cz)),
             ("옆 노선의 역", &|| !(next.is_some() && leaves_the_up_road(row)) && neighbour_mapped(c, row)),
+            ("옆 노선의 건넘선", &|| crossed_beside(c, row)),
             ("갈라진 본선", &|| parted_mapped(c, row)),
             ("한 지도의 선로", &|| mapped_row(c, cx, cz)),
             ("영등포", &|| first && yeongdeungpo_mapped(cx, cz)),
@@ -2191,7 +2194,7 @@ impl SeoulLand {
         // 넓은 구내의 본선도 장면이 부본선으로 그리는 자리에서는 한 번 더 놓지 않는다.
         let taken = || if wide { loop_row(c, row) } else { self.fouls(row) };
         if next.is_none() && lead.is_none() && !apart && over.is_none() && taken() && !between_mains(c, row) {
-            return Err(if loop_row(c, row) { "대피선 위" } else { BARRED });
+            return Err(if loop_row(c, row) { RIDDEN } else { BARRED });
         }
         let level = |x: f64, z: f64| {
             let bed = super::base_crossing::bed(x, z, &|x, z| self.formation(x, z));
@@ -2219,7 +2222,8 @@ impl SeoulLand {
         let shown = |row| self.piece(row);
         let fouls = |row| self.fouls(row);
         let barred = |row| matches!(self.placed(row), Err(BARRED));
-        let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls, barred: &barred };
+        let ridden = |row| matches!(self.placed(row), Err(RIDDEN));
+        let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls, barred: &barred, ridden: &ridden };
         let mut out = vec![];
         for cell in (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))) {
             let rows = self.data.yards.get(&cell).into_iter().flatten().filter(|r| at(r[0], r[1]) || at(r[2], r[3]));
@@ -2288,7 +2292,8 @@ impl SeoulLand {
         let shown = |row| self.piece(row);
         let fouls = |row| self.fouls(row);
         let barred = |row| matches!(self.placed(row), Err(BARRED));
-        let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls, barred: &barred };
+        let ridden = |row| matches!(self.placed(row), Err(RIDDEN));
+        let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls, barred: &barred, ridden: &ridden };
         let mut out = yard_joins(c, &map, i, j, near);
         // 지도의 옆 선로를 따라가다 다른 노선의 본선에 올라타기도 한다(금정). 그 레일은 그 노선이 제 높이에
         // 그린다. 완행이 비키는 대피선은 서동탄에서 오는 상행과 병점 남쪽에서 한 선로를 쓰므로 그 위의 마디는 세지 않는다.
@@ -2548,7 +2553,8 @@ impl SeoulLand {
         let shown = |row| self.piece(row);
         let fouls = |row| self.fouls(row);
         let barred = |row| matches!(self.placed(row), Err(BARRED));
-        let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls, barred: &barred };
+        let ridden = |row| matches!(self.placed(row), Err(RIDDEN));
+        let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls, barred: &barred, ridden: &ridden };
         [false, true].map(|end| {
             let [x, z] = if end { [row[2], row[3]] } else { [row[0], row[1]] };
             // 넓은 구내에 맞추어 옮긴 토막은 그린 자리에서 전철화 여부와 끝의 접촉을 모두 확인한다.
