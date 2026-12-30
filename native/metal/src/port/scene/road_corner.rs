@@ -51,6 +51,14 @@ pub fn walk_run([lo, hi]: [f64; 2], length: f64, [first, last]: [f64; 2], held: 
     let scrap = long < 0.03 || !on && (long < 4. && lo > 0.1 && hi < length - 0.1 || long < 2.5 && long < length * 0.4);
     (!scrap).then_some([lo, hi])
 }
+/// 석계역 7번 출구 앞에서 둥근 모퉁이와 길이 꺾이는 마디 사이에 남는 1.4 m의 보도. 짧다고 버리면 그 자리만 1.6 m 낮은
+/// 땅이 드러나고, 앞바닥과 두 보도와 차도에 둘러싸여 걷던 사람이 떨어진다. `ends`는 토막의 두 끝이다.
+/// 그리는 쪽에서만 쓴다. `Land::paving`에도 알리면 땅보다 1 m 넘게 높은 보도라서 출구 옆의 보행 바닥이 그 앞에서 끊겨
+/// (`exit_walk`의 `way`) 옆에 새 구멍이 난다.
+pub fn seokgye_walk([x, z, u, v]: [f64; 4], sign: f64, [lo, hi]: [f64; 2], length: f64, [_, last]: [f64; 2]) -> Option<[f64; 2]> {
+    let here = (x - 7694.).hypot(z + 5355.) < 0.5 && (u - 7688.).hypot(v + 5373.) < 0.5;
+    (here && sign > 0. && lo > 15. && hi >= length && last - lo > 0.03).then_some([lo, last])
+}
 /// 둥근 모퉁이가 대신하는 연석의 구간: 오른쪽과 왼쪽. 옆길이 덮는 구간(`Meets::openings`)은 옆길을 0.3 m씩 좁혀
 /// 재므로, 모서리에서 옆길 쪽으로도 조금 더 끊어 둘 사이에 연석과 점자 블록의 조각이 남지 않게 한다.
 pub fn rounded<'a>(w: &Way, found: impl Iterator<Item = &'a Corner>) -> [Vec<[f64; 2]>; 2] {
@@ -517,6 +525,17 @@ mod tests {
         assert_eq!(run([true, false]), None);
         assert_eq!(run([false, true]), Some([10.8, 12.2]));
         assert_eq!(walk_run([0., 0.02], 12.2, [0., 12.2], [true, false]), None);
+    }
+    /// 석계역 7번 출구 앞의 짧은 보도는 여느 규칙으로는 버려지지만 남는다. 다른 토막과 길의 건너편은 그대로다.
+    #[test]
+    fn the_short_walk_before_seokgye_seven_stays() {
+        let (ends, length) = ([7694., -5355., 7688., -5373.], 18.97);
+        let (run, past) = ([17.36, length], [0., 18.73]);
+        assert_eq!(walk_run(run, length, past, [false; 2]), None);
+        assert_eq!(seokgye_walk(ends, 1., run, length, past), Some([17.36, 18.73]));
+        assert_eq!(seokgye_walk(ends, -1., run, length, past), None);
+        assert_eq!(seokgye_walk(ends, 1., [0., 4.], length, past), None);
+        assert_eq!(seokgye_walk([7688., -5373., 7685., -5384.], 1., run, length, past), None);
     }
     /// 비스듬히 만나는 두 비탈길의 네 모퉁이에서 둥근 보도와 곧은 보도 사이에 빈 쐐기도 턱도 없다. 예전에는 벌어진 쪽에
     /// 틈이 남고(건대입구 2번 출구 앞), 두 길의 높이 차의 절반이 턱으로 남았다.

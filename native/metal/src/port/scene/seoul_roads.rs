@@ -16,7 +16,7 @@ pub use super::road_grade::han_overpass;
 use super::road_grade::{Clear, Grade, RoadGrade};
 use super::rail_ground::project;
 use super::road_bank::{self, Banks, Brink};
-use super::road_corner::{self, corners, footway, miter, walk_past, walk_run, Corner};
+use super::road_corner::{self, corners, footway, miter, seokgye_walk, walk_past, walk_run, Corner};
 use super::road_elbow::{elbows, grounded, held};
 use super::road_signs::{junction_sign, road_destination};
 use super::road_meet::{rest, Meets, Meeting, LINE_WIDTH, ZEBRA};
@@ -1064,7 +1064,8 @@ impl Builder<'_> {
                     let joins = lo <= 0. && hi < length && cut(hi + 0.6) || hi >= length && lo > 0. && cut(lo - 0.6);
                     joins.then(|| [if lo <= 0. { past[0] } else { lo }, if hi >= length { past[1] } else { hi }]).filter(|[lo, hi]| hi - lo > 0.03)
                 };
-                for [lo, hi] in paved.into_iter().filter_map(|run| walk_run(run, length, past, round).or_else(|| stub(run))) {
+                let short = |run: [f64; 2]| stub(run).or_else(|| seokgye_walk([row.x, row.z, row.u, row.v], sign, run, length, past));
+                for [lo, hi] in paved.into_iter().filter_map(|run| walk_run(run, length, past, round).or_else(|| short(run))) {
                     let full: Vec<[f64; 2]> = gaps(lo, hi, |t| !fits(t, whole)).into_iter().map(|(lo, hi)| [lo, hi]).collect();
                     let mut pieces: Vec<([f64; 2], f64)> = full.iter().map(|run| (*run, whole)).collect();
                     for [lo, hi] in rest(lo, hi, &mut full.clone()) {
