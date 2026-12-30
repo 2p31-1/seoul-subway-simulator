@@ -2930,6 +2930,15 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 } else {
                     center
                 };
+                let x = if !WEB_LOOK && suspended && !mounted && hung.is_some() {
+                    let out = if shut != 0. { shut } else { side };
+                    ansan_exit_board_offset(&c.line.code, &st.stop.code, access - mid, w, fence != 0.)
+                        .map(|off| center + out * off)
+                        .filter(|at| js::abs(*at - well_centre(c, st, left, right)) >= 1.37)
+                        .unwrap_or(x)
+                } else {
+                    x
+                };
                 let y = if framed {
                     f + 2.7
                 } else if mounted {
@@ -3314,6 +3323,38 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     super::stations::line2_yongdap::yongdap_street(b, st, labels, lo, hi);
     super::stations::line2_exits::viaduct_exits(b, st, lo, hi);
     platform_hedge(b, st, lo, hi, f);
+}
+
+// The blue name plaque hangs along the platform, the yellow exit sign across it.
+// Offset only the plaque over the approach to the steps (#556, #19358, #28156,
+// #18774). Insets are estimated. Keep clear of the lights 1.08 m from the edge
+// and leave both faces well inside an island. The exit frame is 2.35 m wide.
+fn ansan_exit_board_offset(line: &str, code: &str, approach: f64, width: f64, wall: bool) -> Option<f64> {
+    if line != "K4" || !matches!(code, "445" | "447" | "453" | "454") || !(6.0..=18.0).contains(&approach) {
+        return None;
+    }
+    let inset = if wall { 0.56 } else { 1.5 };
+    let off = if wall { width / 2. - inset } else { js::min(width / 2. - inset, 1.55) };
+    (off >= 1.37).then_some(off)
+}
+
+#[test]
+fn ansan_approach_clears_exit_frame_and_lights() {
+    for (code, width, wall) in [("445", 5.3, true), ("447", 4.1, true), ("453", 7.2, false), ("454", 6., false)] {
+        let off = ansan_exit_board_offset("K4", code, 10.5, width, wall).unwrap();
+        assert!(off - 0.068 > 2.35 / 2. + 0.1);
+        let inset = width / 2. - off;
+        assert!(inset >= if wall { 0.55 } else { 1.49 });
+        assert!((inset - 1.08).abs() > 0.24 + 0.063 / 2.);
+        assert!((inset - 0.74).abs() > 0.06 + 0.063 / 2.);
+        for d in [-10.5, 0., 21.] {
+            assert_eq!(ansan_exit_board_offset("K4", code, d, width, wall), None);
+        }
+    }
+    for (line, code) in [("K4", "446"), ("K4", "451"), ("K4", "452"), ("K4", "455"), ("Kd", "K255"), ("Kd", "453")] {
+        assert_eq!(ansan_exit_board_offset(line, code, 10.5, 7., false), None);
+    }
+    assert_eq!(ansan_exit_board_offset("K4", "454", 10.5, 5., false), None);
 }
 
 // Four holes in the inclined brace, seen from both ends of Sindap in 4158
