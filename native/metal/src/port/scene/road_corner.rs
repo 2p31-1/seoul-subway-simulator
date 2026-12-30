@@ -1,5 +1,6 @@
 //! 교차로의 모퉁이. 두 도로의 가장자리가 만나는 각진 모서리를 둥근 연석과 보도로 바꾼다. 반지름은 도로
 //! 폭에 따라 정한 추정값이고, 옆 모퉁이까지의 거리가 모자라면 줄인다.
+use super::campus::TRIANGLE;
 use super::geometry::Batch;
 use super::road_bank::{self, Banks, Brink};
 use super::road_meet::{Meets, Way};
@@ -16,6 +17,10 @@ const SIZES: [f64; 7] = [12., 10., 8., 6., 4.5, 3., 2.];
 /// 연석의 폭.
 const KERB: f64 = 0.24;
 const STEPS: usize = 8;
+/// 두 길의 사잇각이 직각보다 좁은 쪽에서는 모퉁이의 보도가 곧은 보도와 겹친다. 두 면이 다투지 않게 이만큼 낮게 깐다.
+const LAID: f64 = 0.004;
+/// 도로면에서 보도 옆면의 밑까지.
+const FOOT: f64 = -0.5;
 
 /// 보도의 폭.
 pub fn footway(width: f64) -> f64 {
@@ -35,12 +40,14 @@ pub fn walk_past(turn: f64, sign: f64, width: f64, length: f64) -> f64 {
     let out = miter(turn, edge + sign * (side + 0.1));
     if out > 0. { out } else { miter(turn, edge + sign * side * 0.5).max(-length * 0.45) }
 }
-/// 옆길과 모퉁이 사이에 남은 구간에 깔 보도. `past`는 이웃과 맞춘 토막의 두 끝이다.
-pub fn walk_run([lo, hi]: [f64; 2], length: f64, [first, last]: [f64; 2]) -> Option<[f64; 2]> {
+/// 옆길과 모퉁이 사이에 남은 구간에 깔 보도. `past`는 이웃과 맞춘 토막의 두 끝이다. `held`인 끝은 꺾인 마디의 보도로
+/// 이어지므로(road_elbow.rs) 짧아도 버리지 않는다.
+pub fn walk_run([lo, hi]: [f64; 2], length: f64, [first, last]: [f64; 2], held: [bool; 2]) -> Option<[f64; 2]> {
+    let on = held[0] && lo <= 0. || held[1] && hi >= length;
     let (lo, hi) = (if lo <= 0. { first } else { lo.max(first) }, if hi >= length { last } else { hi.min(last) });
     let long = hi - lo;
     // 양쪽이 끊긴 짧은 조각은 보도로 보이지 않는다.
-    let scrap = long < 0.03 || long < 4. && lo > 0.1 && hi < length - 0.1 || long < 2.5 && long < length * 0.4;
+    let scrap = long < 0.03 || !on && (long < 4. && lo > 0.1 && hi < length - 0.1 || long < 2.5 && long < length * 0.4);
     (!scrap).then_some([lo, hi])
 }
 /// 둥근 모퉁이가 대신하는 연석의 구간: 오른쪽과 왼쪽. 옆길이 덮는 구간(`Meets::openings`)은 옆길을 0.3 m씩 좁혀
@@ -71,6 +78,8 @@ pub struct Corner {
     pub level: [f64; 3],
     /// 두 도로의 보도 폭.
     pub side: [f64; 2],
+    /// 두 팔의 끝에서 곧은 보도와의 사이를 메우는가(`wedge`).
+    pub fill: [bool; 2],
 }
 impl Corner {
     /// 모퉁이의 아스팔트와 연석에서 `gap` 안쪽인가.
@@ -87,24 +96,58 @@ impl Corner {
     fn ground(&self, [a, b]: [f64; 2]) -> f64 {
         self.level[0] + (self.level[1] - self.level[0]) * a + (self.level[2] - self.level[0]) * b
     }
+    /// `local`의 거꾸로.
+    fn spot(&self, [a, b]: [f64; 2]) -> [f64; 2] {
+        [0, 1].map(|k| self.at[k] + (self.arms[0][k] * a + self.arms[1][k] * b) * self.size)
+    }
+    /// 보도 밑의 도로면. 호를 따라서만 오르내리고 바깥으로는 평평하다. 곧은 보도도 옆으로 평평하므로 두 팔의 끝에서
+    /// 높이가 같다. `ground`를 그대로 쓰면 바깥쪽 끝이 다른 길의 비탈만큼 어긋난다.
+    fn under(&self, [a, b]: [f64; 2]) -> f64 {
+        let (s, c) = (1. - a).max(0.).atan2((1. - b).max(0.)).sin_cos();
+        self.ground([1. - s, 1. - c])
+    }
+    /// 두 길이 직각보다 벌어져 만나면 둥근 보도의 끝은 비스듬하고 곧은 보도의 끝은 직각이라, `k`째 팔의 끝에서 그 사이가
+    /// 쐐기꼴로 빈다. 그 세모: 팔의 끝, 둥근 보도의 바깥 끝, 곧은 보도의 바깥 끝. 위에서 보이는 쪽이 앞이다.
+    fn wedge(&self, k: usize) -> Option<[[f64; 2]; 3]> {
+        let [p, q] = self.arms;
+        let (cos, sin) = (p[0] * q[0] + p[1] * q[1], (p[0] * q[1] - p[1] * q[0]).abs());
+        let wide = self.side[k] + 0.1;
+        let (along, out) = (-cos / sin * wide / self.size, wide / sin / self.size);
+        let on = |x: f64, y: f64| if k == 0 { [1. + x, y] } else { [y, 1. + x] };
+        let [end, near, far] = [on(0., 0.), on(0., share(wide, self.size)), on(along, out)];
+        (cos < -0.002).then(|| if k == 0 { [end, near, far] } else { [end, far, near] })
+    }
+    /// 메우는 쐐기와 그 밑의 도로면.
+    fn wedges(&self) -> impl Iterator<Item = ([[f64; 2]; 3], f64)> + '_ {
+        (0..2).filter(move |k| self.fill[*k]).filter_map(move |k| Some((self.wedge(k)?, self.level[k + 1])))
+    }
     /// 이 점에 모퉁이의 보도가 깔렸으면 그 밑의 도로면. `shapes`의 띠와 같은 자리다.
     pub fn walk(&self, at: [f64; 2]) -> Option<f64> {
         let [a, b] = self.local(at);
+        if a < 0. || b < 0. {
+            return None;
+        }
         let [one, two] = self.side.map(|w| 1. - share(w + 0.1, self.size));
         // 첫 팔 쪽의 폭은 둘째 팔을 따라, 둘째 팔 쪽의 폭은 첫 팔을 따라 잰다.
         let beyond = ((1. - a) / two).hypot((1. - b) / one) >= 1.;
-        ((0. ..=1.).contains(&a) && (0. ..=1.).contains(&b) && beyond && !inside(self.at, self.arms, self.size, at)).then(|| self.ground([a, b]))
+        if a <= 1. && b <= 1. && beyond && !inside(self.at, self.arms, self.size, at) {
+            return Some(self.under([a, b]));
+        }
+        let turn = |[p, q]: [f64; 2], [u, v]: [f64; 2]| (v - q) * (a - p) - (u - p) * (b - q);
+        self.wedges().find(|([p, q, r], _)| turn(*p, *q) >= 0. && turn(*q, *r) >= 0. && turn(*r, *p) >= 0.).map(|w| w.1)
     }
     /// 보도의 바깥 가장자리를 따라가는 선분들. x, z와 도로면이다.
-    pub fn rim(&self) -> [[[f64; 3]; 2]; 4] {
+    pub fn rim(&self) -> Vec<[[f64; 3]; 2]> {
         let [one, two] = self.side.map(|w| share(w + 0.1, self.size));
         let point = |i: usize| {
             let ([a, b], [s, c]) = arc(i * STEPS / 4);
-            let (a, b) = (a + s * two, b + c * one);
-            let on = |k: usize| self.at[k] + (self.arms[0][k] * a + self.arms[1][k] * b) * self.size;
-            [on(0), on(1), self.ground([a, b])]
+            let at = [a + s * two, b + c * one];
+            let [x, z] = self.spot(at);
+            [x, z, self.under(at)]
         };
-        std::array::from_fn(|i| [point(i), point(i + 1)])
+        let round = (0..4).map(|i| [point(i), point(i + 1)]);
+        let ends = self.wedges().map(|([_, p, q], y)| [p, q].map(|p| self.spot(p)).map(|[x, z]| [x, z, y]));
+        round.chain(ends).collect()
     }
 }
 /// 팔 길이가 짧으면 보도의 바깥은 호의 중심에서 멈춘다.
@@ -142,8 +185,8 @@ fn corner(meets: &Meets, r: &Way, o: &Way, u: f64, v: f64) -> Option<Corner> {
     if !(0. ..r.length).contains(&s) || !(0. ..o.length).contains(&t) {
         return None;
     }
-    let y = [r.level(s), o.level(t)];
-    if (y[0] - y[1]).abs() > 0.8 {
+    let own = [r.level(s), o.level(t)];
+    if (own[0] - own[1]).abs() > 0.8 {
         return None;
     }
     let at = r.at(s, u * r.width / 2.);
@@ -153,7 +196,7 @@ fn corner(meets: &Meets, r: &Way, o: &Way, u: f64, v: f64) -> Option<Corner> {
     let (nr, no) = (normal(r, u), normal(o, v));
     let (p, q) = (along(r, no), along(o, nr));
     let point = |p: [f64; 2], k: f64, n: [f64; 2], m: f64| [at[0] + p[0] * k + n[0] * m, at[1] + p[1] * k + n[1] * m];
-    let y = (y[0] + y[1]) / 2.;
+    let y = (own[0] + own[1]) / 2.;
     let least = r.width.min(o.width);
     let wanted = if least >= 14. {
         10.
@@ -174,14 +217,23 @@ fn corner(meets: &Meets, r: &Way, o: &Way, u: f64, v: f64) -> Option<Corner> {
     let free = |size: f64| !doors.iter().any(|d| inside(at, [p, q], size, *d));
     let size = SIZES.into_iter().filter(|s| *s <= wanted).find(|s| fits(*s) && free(*s))?;
     let slope = |w: &Way, d: [f64; 2]| (w.b - w.a) / w.length * if w.dx * d[0] + w.dz * d[1] > 0. { 1. } else { -1. };
-    let level = [y, y + slope(r, p) * size, y + slope(o, q) * size];
-    let mut corner = Corner { at, arms: [p, q], size, level, side: [footway(r.width), footway(o.width)] };
+    // 두 길의 높이는 모서리에서 조금 다르다. 팔의 끝에서는 그 길의 높이라야 곧은 보도와 턱이 없다.
+    let level = [y, own[0] + slope(r, p) * size, own[1] + slope(o, q) * size];
+    let mut corner = Corner { at, arms: [p, q], size, level, side: [footway(r.width), footway(o.width)], fill: [false; 2] };
     // 면이 위를 보게 두 팔의 차례를 맞춘다.
     if p[0] * q[1] - p[1] * q[0] < 0. {
         corner.arms.swap(0, 1);
         corner.level.swap(1, 2);
         corner.side.swap(0, 1);
     }
+    // 다른 길의 차도가 지나는 자리는 메우지 않는다. 세모의 안쪽 네 점에서 본다.
+    const SPOTS: [[f64; 3]; 4] = [[0.1, 0.45, 0.45], [0.02, 0.94, 0.04], [0.02, 0.04, 0.94], [0.4, 0.3, 0.3]];
+    corner.fill = [0, 1].map(|k| {
+        corner.wedge(k).is_some_and(|w| {
+            let on = |s: &[f64; 3]| corner.spot([0, 1].map(|n| w[0][n] * s[0] + w[1][n] * s[1] + w[2][n] * s[2]));
+            SPOTS.iter().all(|s| !meets.paved(on(s), y))
+        })
+    });
     Some(corner)
 }
 
@@ -255,7 +307,7 @@ fn shapes(size: f64, side: [f64; 2]) -> Arc<Shapes> {
     let made = Arc::new(Shapes {
         paving: flat(&fan),
         kerb: ring([0.; 2], kerb, 0.169, -0.25),
-        walk: ring(kerb, side.map(|w| share(w + 0.1, size)), 0.135, -0.5),
+        walk: ring(kerb, side.map(|w| share(w + 0.1, size)), 0.135, FOOT),
     });
     CACHE.write().unwrap().entry(key).or_insert(made).clone()
 }
@@ -291,8 +343,11 @@ fn outside(face: [[f64; 3]; 3], hole: &[[f64; 2]; 4]) -> Vec<[[f64; 3]; 3]> {
     }
     out
 }
-/// 지하 출구의 계단 구멍을 비운 보도. 구멍이 닿지 않으면 없다.
-fn walk_around(walk: &Geometry, c: &Corner, wells: &[[[f64; 2]; 4]]) -> Option<Arc<Geometry>> {
+/// 이 모퉁이에만 있는 보도의 세모들. 높이는 `Corner::ground`에서 잰다. 두 끝을 곧은 보도의 높이에 맞추고, 그 사이의 쐐기를
+/// 메우고, 지하 출구의 계단 구멍을 비운다. 셋 다 필요 없으면 없다.
+fn walk_faces(walk: &Geometry, c: &Corner, wells: &[[[f64; 2]; 4]]) -> Option<Vec<[[f64; 3]; 3]>> {
+    /// 이보다 작은 높이 차는 고치지 않는다.
+    const FLUSH: f64 = 0.003;
     let ([p, q], size) = (c.arms, c.size);
     let area = p[0] * q[1] - p[1] * q[0];
     let holes = wells.iter().map(|well| {
@@ -301,14 +356,39 @@ fn walk_around(walk: &Geometry, c: &Corner, wells: &[[[f64; 2]; 4]]) -> Option<A
             [(x * q[1] - z * q[0]) / area, (z * p[0] - x * p[1]) / area]
         })
     });
-    let near = |hole: &[[f64; 2]; 4]| (0..2).all(|k| hole.iter().any(|p| p[k] < 1.3) && hole.iter().any(|p| p[k] > -0.3));
+    // 쐐기의 바깥 가장자리에는 둥근 보도처럼 옆면을 세운다. 땅이 보도보다 낮은 곳에서 윗면만 떠 보이지 않게 한다.
+    let wedges: Vec<_> = c
+        .wedges()
+        .flat_map(|(w, y)| {
+            let [top, low] = [road_bank::TOP, FOOT].map(|h| w.map(|[a, b]| [a, h + y - c.ground([a, b]), b]));
+            [top, [low[1], low[2], top[2]], [low[1], top[2], top[1]]]
+        })
+        .collect();
+    let far = wedges.iter().flatten().flat_map(|p| [p[0], p[2]]).fold(1., f64::max) + 0.3;
+    let near = |hole: &[[f64; 2]; 4]| (0..2).all(|k| hole.iter().any(|p| p[k] < far) && hole.iter().any(|p| p[k] > -0.3));
     let holes: Vec<_> = holes.filter(near).collect();
-    if holes.is_empty() {
+    let rise = |[a, _, b]: [f64; 3]| c.under([a, b]) - c.ground([a, b]);
+    let ring = || walk.vertices.as_chunks::<3>().0.iter().map(|t| [0, 1, 2].map(|i| t[i].position.map(f64::from)));
+    if holes.is_empty() && wedges.is_empty() && ring().flatten().all(|p| rise(p).abs() < FLUSH) {
         return None;
     }
-    let faces = walk.vertices.as_chunks::<3>().0.iter().map(|t| [0, 1, 2].map(|i| t[i].position.map(f64::from)));
+    // 걸음마다 윗면, 안쪽, 바깥쪽이 두 장씩이다(`ring`). 안쪽 옆면은 연석 속에 묻혀 있어 놓지 않는다.
+    let seen = ring().enumerate().filter(|(i, _)| !matches!(i % 6, 2 | 3)).map(|(_, t)| t);
+    let faces = seen.map(|t| t.map(|p| [p[0], p[1] + rise(p), p[2]])).chain(wedges).collect();
     let cut = |faces: Vec<[[f64; 3]; 3]>, hole| faces.into_iter().flat_map(|f| outside(f, hole)).collect();
-    Some(flat(&holes.iter().fold(faces.collect(), cut)))
+    Some(holes.iter().fold(faces, cut))
+}
+/// 세모 한 장. 모퉁이마다 모양을 따로 만들면 그리는 횟수가 모퉁이 수만큼 늘어나므로, 한 세모를 늘여 놓는다.
+pub(super) fn sheet(batch: &Batch, key: Mat, [a, b, c]: [Vector3; 3], tone: u32) {
+    let (u, v) = (*b.clone().sub(a), *c.clone().sub(a));
+    let mut normal = *Vector3::default().cross_vectors(u, v);
+    if normal.length() < 1e-6 {
+        return;
+    }
+    normal.normalize();
+    // `TRIANGLE`의 꼭짓점은 원점, z축의 1, x축의 1이다.
+    let m = *Matrix4::new().make_basis(v, normal, u).set_position(a.x, a.y, a.z);
+    batch.add(&TRIANGLE, key, &m, tone);
 }
 /// `wells`: 둘레에 있는 지하 출구의 계단 구멍.
 pub fn place(pavement: &Batch, street: &Batch, c: &Corner, wells: &[[[f64; 2]; 4]]) {
@@ -320,7 +400,18 @@ pub fn place(pavement: &Batch, street: &Batch, c: &Corner, wells: &[[[f64; 2]; 4
     pavement.add(&shapes.paving, ASPHALT, &at(0.), 0xe6e6e5);
     street.add(&shapes.kerb, Mat::BASE, &at(0.), 0xc6c4bd);
     let tone = super::props::placing::paving(v3(c.at[0], 0., c.at[1])).blocks;
-    street.add(walk_around(&shapes.walk, c, wells).as_ref().unwrap_or(&shapes.walk), SIDEWALK, &at(0.), tone);
+    match walk_faces(&shapes.walk, c, wells) {
+        Some(faces) => {
+            for face in faces {
+                let place = |[a, y, b]: [f64; 3]| {
+                    let [x, z] = c.spot([a, b]);
+                    v3(x, c.ground([a, b]) + y - LAID, z)
+                };
+                sheet(street, SIDEWALK, face.map(place), tone);
+            }
+        }
+        None => street.add(&shapes.walk, SIDEWALK, &at(-LAID), tone),
+    }
 }
 /// 모퉁이 보도의 바깥 가장자리에서 땅까지 비탈을 놓는다. 곧은 보도의 바깥에 놓는 것과 같다(road_bank.rs).
 pub fn bank(banks: &mut Banks, c: &Corner, ground: &dyn Fn(f64, f64) -> f64, taken: &dyn Fn(f64, f64) -> bool) {
@@ -341,7 +432,7 @@ pub fn bank(banks: &mut Banks, c: &Corner, ground: &dyn Fn(f64, f64) -> f64, tak
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scene::road_meet::tests::divided;
+    use crate::scene::road_meet::tests::{divided, meets};
 
     /// 모퉁이의 비탈이 보도의 바깥에서 시작해 땅에서 끝나고, 보도와 차도 위로 나오지 않는다.
     #[test]
@@ -380,6 +471,67 @@ mod tests {
                 assert!((end[0] - start[0]).hypot(end[1] - start[1]) < 1e-9, "{q} {end:?} {start:?}");
             }
         }
+    }
+    /// 옆길과 마디 사이에 남은 짧은 보도는 마디에서 모퉁이로 이어질 때만 남는다.
+    #[test]
+    fn a_short_walk_stays_where_it_leads_round_the_bend() {
+        let run = |held| walk_run([10.8, 12.2], 12.2, [0., 12.2], held);
+        assert_eq!(run([false; 2]), None);
+        assert_eq!(run([true, false]), None);
+        assert_eq!(run([false, true]), Some([10.8, 12.2]));
+        assert_eq!(walk_run([0., 0.02], 12.2, [0., 12.2], [true, false]), None);
+    }
+    /// 비스듬히 만나는 두 비탈길의 네 모퉁이에서 둥근 보도와 곧은 보도 사이에 빈 쐐기도 턱도 없다. 예전에는 벌어진 쪽에
+    /// 틈이 남고(건대입구 2번 출구 앞), 두 길의 높이 차의 절반이 턱으로 남았다.
+    #[test]
+    fn the_walk_of_a_corner_meets_the_straight_walks() {
+        // 지하철 출구가 없는 먼 자리.
+        const O: f64 = 90000.;
+        let mut m = meets(&[[O - 40., O, O + 40., O, 7., 1., 1.], [O - 20., O - 34.64, O + 20., O + 34.64, 7., 1., 1.]]);
+        (m.ways[0].a, m.ways[0].b, m.ways[1].a, m.ways[1].b) = (0., 2., 1.2, 0.4);
+        let found = corners(&m, 0, 1..2);
+        assert_eq!(found.len(), 4);
+        let mut wedges = 0;
+        for c in &found {
+            for k in 0..2 {
+                let (arm, other) = (c.arms[k], c.arms[1 - k]);
+                let w = m.ways.iter().find(|w| (w.dx * arm[0] + w.dz * arm[1]).abs() > 0.99).unwrap();
+                let cos = arm[0] * other[0] + arm[1] * other[1];
+                let sin = (1. - cos * cos).sqrt();
+                let own = w.level(w.local([0, 1].map(|n| c.at[n] + arm[n] * c.size))[0]);
+                let check = |at: [f64; 2]| {
+                    let y = c.walk(at);
+                    assert!(y.is_some_and(|y| (y - own).abs() < 0.01), "{k} {at:?}: {y:?} {own}");
+                };
+                for q in [0.4, 0.8, 1.2, 1.6] {
+                    // 둥근 보도의 끝을 따라서, 그리고 벌어진 쪽에서는 곧은 보도가 시작하는 선의 2 cm 앞에서.
+                    check([0, 1].map(|n| c.at[n] + arm[n] * (c.size - 0.001) + other[n] * q));
+                    if cos < 0. {
+                        check([0, 1].map(|n| c.at[n] + arm[n] * (c.size - 0.02) + (other[n] - cos * arm[n]) / sin * q));
+                    }
+                }
+                let Some([end, p, q]) = c.wedge(k) else { continue };
+                wedges += 1;
+                assert!(c.fill[k]);
+                let faces = walk_faces(&shapes(c.size, c.side).walk, c, &[]).unwrap();
+                for [a, b] in [p, q] {
+                    let top = c.level[k + 1] + road_bank::TOP - c.ground([a, b]);
+                    assert!(faces.iter().flatten().any(|v| (v[0] - a).hypot(v[2] - b) < 1e-6 && (v[1] - top).abs() < 1e-6), "{k} {a} {b}");
+                }
+                // 바깥 가장자리의 옆면은 두 장이고, 모서리의 반대쪽을 본다.
+                let on = |v: &[f64; 3]| [p, q].iter().any(|[a, b]| (v[0] - a).hypot(v[2] - b) < 1e-6);
+                let side: Vec<_> = faces.iter().filter(|t| t.iter().all(on)).collect();
+                assert_eq!(side.len(), 2, "{k}");
+                for t in side {
+                    let [u, v] = [1, 2].map(|i| [0, 1, 2].map(|n| t[i][n] - t[0][n]));
+                    let out = [u[1] * v[2] - u[2] * v[1], u[0] * v[1] - u[1] * v[0]];
+                    assert!(out[0] * p[0] + out[1] * p[1] > out[0] * end[0] + out[1] * end[1], "{k} {out:?}");
+                    let deep = t.iter().map(|v| v[1]).fold(f64::INFINITY, f64::min);
+                    assert!(deep < -0.3, "{k} {deep}");
+                }
+            }
+        }
+        assert_eq!(wedges, 4);
     }
     /// 모서리와 호 사이만 아스팔트다.
     #[test]

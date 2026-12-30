@@ -188,6 +188,7 @@ pub(crate) fn guideway_things(b: &Batch, a: f64, z: f64) {
     if !c.line.code.starts_with("Kj") && !matches!(&*c.line.code, "Kb" | "Kk" | "Km") {
         return;
     }
+    super::wash_house::wash_house(b, a, z);
     let all = c.memo.get(|| things(c));
     for t in all.0.iter().filter(|t| t.d >= a && t.d < z) {
         let turned = if t.face * c.layout_sign(t.d) < 0. { js::PI } else { 0. };

@@ -5,5 +5,7 @@ pub mod gaps;
 pub mod hid;
 #[cfg(any(target_os = "ios", test))]
 pub(crate) mod low_memory;
+#[cfg(any(target_os = "ios", test))]
+pub(crate) mod meter;
 pub mod pose;
 pub(crate) mod ride_store;

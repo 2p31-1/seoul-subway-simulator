@@ -13,7 +13,7 @@ use crate::scene::han::{BAY_END, bay_shift, han_layout, han_siding, sidings};
 use crate::scene::other_lines::line_one;
 use crate::scene::rail_ground::rail_foot;
 use crate::scene::way::{gap_at, interval, north_yard_portals, running_rail};
-use crate::seoul::map::l1::{along_table, main_line, reference, seen, trunk_pair, under};
+use crate::seoul::map::l1::{along_table, main_line, reference, seen, trunk_of, trunk_pair, under};
 use crate::seoul::trunk::beside_view;
 use crate::scene::yongsan_tracks::{yongsan_tracks, YongsanTrack};
 use std::sync::Arc;
@@ -95,7 +95,46 @@ pub fn yongsan_north_mapped(c: &Course, x: f64, z: f64) -> bool {
     }
     let p = road.point(s);
     let q = (z - p.z) * p.dx - (x - p.x) * p.dz;
-    q > (if s < -505. { -3. } else { -22. }) && q < sample(s, 6) + 6.
+    // 본선 상행에서 6 m보다 멀리 갈라진 뒤에도 모형이 그리는 선로(`FAN`)는 배경에 한 벌 더 놓지 않는다.
+    let fan = || FAN.iter().any(|(table, _)| (table[0][0]..=table[table.len() - 1][0]).contains(&s) && js::abs(along_table(table, s) - q) < 0.5);
+    q > (if s < -505. { -3. } else { -22. }) && q < sample(s, 6) + 6. || fan()
+}
+/// 구내의 서쪽 바깥에서 모형의 선로에 드나드는 배경 선로의 마디(지도의 x, z). 앞의 둘은 용산 북쪽 415 m에서 만나 12번으로 가는
+/// 선로에 든다. 모형도 그리지 않는데 본선 상행 곁이라 가려져, 65~90 m 앞에서 끊긴 동강으로 남았다. 셋째는 13번으로 가는
+/// 선로에서 갈라지는 첫 칸이다. 그 뒤는 13번의 여유에 걸려 그리지 않는다.
+const WEST_LEADS: [&[[f64; 2]]; 3] = [
+    &[[-885.6, 3677.2], [-893.4, 3684.9], [-901.2, 3692.5], [-912., 3702.3], [-918.9, 3708.5], [-925.8, 3714.8], [-938.4, 3725.8], [-950.9, 3736.8]],
+    &[[-905., 3694.5], [-912., 3702.3]],
+    &[[-998.8, 3775.3], [-1013.8, 3783.8]],
+];
+/// 그 갈래가 모형의 선로에 닿는 마디와, `FAN`의 번호, 용산에서 잰 거리. 모형은 마디 사이를 곡선으로 이어 지도의 마디에서
+/// 0.3 m쯤 비켜 있다.
+const WEST_ENDS: [([f64; 2], usize, f64); 2] = [([-950.9, 3736.8], 3, -361.), ([-998.8, 3775.3], 4, -299.)];
+/// 지도의 한 칸이 `WEST_LEADS`의 것이면 그 자리. 모형에 닿는 끝은 모형의 선로 위로 옮긴다. 1호선의 장면에서만 쓴다.
+pub fn yongsan_west_lead(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
+    let same = |p: [f64; 2], q: [f64; 2]| js::abs(p[0] - q[0]) < 0.05 && js::abs(p[1] - q[1]) < 0.05;
+    let ends = [[row[0], row[1]], [row[2], row[3]]];
+    let on = |w: &[[f64; 2]]| same(ends[0], w[0]) && same(ends[1], w[1]) || same(ends[0], w[1]) && same(ends[1], w[0]);
+    if !WEST_LEADS.iter().any(|lead| lead.windows(2).any(on)) {
+        return None;
+    }
+    let trunk = trunk_of(c)?;
+    let yongsan = trunk.track.han.as_ref()?.yongsan;
+    let tracks = roads(trunk);
+    let settle = |p: [f64; 2]| {
+        let Some(&(_, fan, from)) = WEST_ENDS.iter().find(|(node, ..)| same(p, *node)) else { return Some(p) };
+        let road = tracks.lines.iter().filter(|r| matches!(r.route, Route::Path { .. })).nth(fan)?;
+        let mut s = from;
+        for _ in 0..4 {
+            let f = trunk.frame(yongsan + trunk.dir * s);
+            s += ((p[0] - f.x) * f.dx + (p[1] - f.z) * f.dz) * trunk.dir;
+        }
+        let d = yongsan + trunk.dir * s;
+        let at = trunk.place(d, tracks.x(trunk, road, s) * trunk.dir * trunk.layout_sign(d), 0.);
+        Some([at.x, at.z])
+    };
+    let [[x, z], [u, v]] = [settle(ends[0])?, settle(ends[1])?];
+    Some([x, z, u, v])
 }
 
 fn sample(s: f64, column: usize) -> f64 {
@@ -132,14 +171,15 @@ enum Route {
     Bay { road: usize, target: f64 },
 }
 /// 용산 북쪽 구내에서 갈라지는 다섯 선로. 역에서 잰 거리와 완행 하행에서 서쪽으로 잰 거리다. 본선 상행에서
-/// 갈라지는 둘(698048378, 380153980), 구내 선로에서 갈라지는 셋(428889982, 428889984, 428889979)이다.
+/// 갈라지는 둘(698048378, 380153980), 구내 선로에서 갈라지는 셋(428889982, 428889984, 428889979)이다. 마지막 것은 땅에 놓일 때
+/// 본선 상행과 함께 0.3 m쯤 동쪽으로 밀리므로(warp.rs) 가운데를 그만큼 서쪽에 적는다.
 #[rustfmt::skip]
 const FAN: [(&[[f64; 2]], usize); 5] = [
     (&[[-326., 22.5], [-313., 24.2], [-293., 26.3], [-273., 29.], [-260., 30.8]], 4),
     (&[[-386., 22.3], [-373., 23.6], [-353., 25.5], [-333., 27.9], [-313., 30.7], [-293., 33.4], [-273., 36.], [-260., 37.6]], 5),
     (&[[-362., 32.2], [-353., 34.], [-333., 38.7], [-313., 42.5], [-293., 46.5], [-273., 50.1], [-260., 51.9]], 6),
     (&[[-428., 55.8], [-413., 58.1], [-393., 60.4], [-373., 62.4], [-353., 63.6], [-333., 63.9], [-313., 63.6], [-293., 63.4], [-273., 63.3], [-260., 63.2]], 8),
-    (&[[-346., 63.8], [-333., 64.4], [-313., 66.], [-293., 67.8], [-273., 70.5], [-260., 72.]], 9),
+    (&[[-346., 63.8], [-333., 64.4], [-313., 66.3], [-293., 68.2], [-273., 70.8], [-260., 72.]], 9),
 ];
 struct Road {
     from: f64,

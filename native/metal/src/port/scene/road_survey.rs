@@ -178,6 +178,16 @@ pub fn survey(road: &Road) -> Option<Road> {
     if salt == 1884. && forward == 5. && width == 17. && z > 2580. && v > 2580. {
         return Some(Road { width: 7., forward: 2., ..road.clone() });
     }
+    // 세평지하차도로 들어가는 길이 덕영대로에서 갈라지는 6 m 토막. 다섯 차로로 적혀 있으나 이어지는 길은 두 차로다. 이 폭이
+    // 네거리를 평평하게 눌러 옆 합류에 1 m 턱을 만든다. 두 차로는 이어지는 길에 맞춘 추정이다.
+    if salt == 5258. && forward == 5. && width == 17. && x == 2245. && z == 33727. {
+        return Some(Road { width: 7., forward: 2., ..road.clone() });
+    }
+    // 군포로. 차로 표가 다음 토막의 끝만 0.2 m 옮겨 두 길의 마디가 어긋났고, 지하차도로 내려가는 옹벽이 거기서 1.1 m 깊이로
+    // 끊겼다. OSM에서는 두 길(473991411, 1472797182)이 한 마디를 쓴다.
+    if salt == 395. && width == 7. && [x, z, u, v] == [-2639., 22947., -2639., 22935.] {
+        return Some(Road { u: -2638.8, ..road.clone() });
+    }
     if salt == 3861. && width == 6. && forward == 1. {
         let &(_, [near, far], [begin, end]) = WOLGYE_BENDS.iter().find(|(start, ..)| *start == z)?;
         let lane = |moved: bool, x: f64| if moved { WOLGYE_LANE } else { x };
@@ -261,6 +271,27 @@ mod tests {
         // 7번 출구 앞의 북쪽 차도 끝에서 상가의 앞면(z 5803.7)까지 보도가 남는다.
         let (_, front) = rows.iter().find(|(r, _)| r.salt == 8025. && r.x == -3341.1).unwrap();
         assert!(front.forward == 4. && front.z - front.width / 2. - 5803.7 > 5., "{front:?}");
+    }
+    /// 덕영대로에서 세평지하차도로 갈라지는 토막은 이어지는 길과 같은 두 차로다.
+    #[test]
+    fn the_turn_into_sepyeong_underpass_is_as_wide_as_the_road_after_it() {
+        let map = RoadMap::open();
+        let near: Vec<&Road> = map.range((8, 134)).map(|id| &map[id]).filter(|r| [r.x, r.z, r.u, r.v] == [2245., 33727., 2240., 33730.]).collect();
+        assert_eq!(near.len(), 1, "{near:?}");
+        let turn = survey(near[0]).expect("고친 토막");
+        assert!(turn.width == 7. && turn.forward == 2. && [turn.x, turn.z, turn.u, turn.v] == [2245., 33727., 2240., 33730.], "{turn:?}");
+    }
+    /// 군포로의 두 토막은 지하차도로 내려가는 길에서 같은 마디로 이어진다.
+    #[test]
+    fn gunpo_ro_stays_joined_above_its_underpass() {
+        let map = RoadMap::open();
+        let cells = (-11..=-10).flat_map(|i| (91..=92).map(move |j| (i, j)));
+        let near: Vec<&Road> = cells.flat_map(|c| map.range(c)).map(|id| &map[id]).collect();
+        let upper: Vec<&&Road> = near.iter().filter(|r| r.salt == 395. && [r.u, r.v] == [-2639., 22935.]).collect();
+        assert_eq!(upper.len(), 1, "{upper:?}");
+        let fixed = survey(upper[0]).expect("고친 토막");
+        let next = near.iter().filter(|r| r.salt == 309. && [r.x, r.z] == [fixed.u, fixed.v]).count();
+        assert!(next == 1 && [fixed.x, fixed.z] == [-2639., 22947.], "{fixed:?}");
     }
     /// 월계로53길은 옮긴 뒤에도 토막이 이어지고, 승강장 옆에서 3번 출구의 벽(x 7134.7)에 닿지 않는다.
     #[test]

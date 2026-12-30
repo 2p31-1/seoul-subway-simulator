@@ -1,7 +1,7 @@
 //! src/scene/stations/gyeongin.ts
 use super::anyang_front::{anyang_front, anyang_store};
 use super::baegun_cutting::baegun_cutting;
-use super::bridge_hall::{deck_shell, gates_at_both_ends, plan_deck_hall, plan_wide_hall, plan_under_hall};
+use super::bridge_hall::{deck_shell, flight_beneath, gates_at_both_ends, plan_deck_hall, plan_wide_hall, plan_under_hall};
 use super::direction_boards::hang_guide;
 use super::bucheon_front::{bucheon_north, bucheon_south};
 use super::bupyeong_front::{bupyeong_north, bupyeong_south};
@@ -390,9 +390,10 @@ const STEPS: f64 = 2.14;
 const LONE: f64 = 62.;
 // Up to the concourse. The last tread meets the wall of the hall, and the
 // glazed cover begins where the climb would reach the gable.
-/// `start`: where along the climb the cover begins.
+/// `start`: where along the climb the cover begins. `beneath`: 건물 밑에서 바닥의 구멍으로 오르는 계단이라 덮개가 없고, 표지가
+/// 지붕이 아니라 건물의 밑면에 매달린다.
 #[allow(clippy::too_many_arguments)]
-fn hall_stairs(b: &Batch, x: f64, w: f64, f: f64, at: f64, s: f64, start: f64, labels: &Signs, paint: u32) {
+fn hall_stairs(b: &Batch, x: f64, w: f64, f: f64, at: f64, s: f64, start: f64, labels: &Signs, paint: u32, beneath: bool) {
     let top = SLAB + 1.16;
     let n = js::ceil((top - f) / RISER);
     let pitch = FLIGHT / n;
@@ -406,7 +407,7 @@ fn hall_stairs(b: &Batch, x: f64, w: f64, f: f64, at: f64, s: f64, start: f64, l
         b.box_(Mat::STEEL, d - s * pitch * 0.41, x, f + h, w, 0.018, 0.057, 0xcdc9bf);
     }
     let point = |t: f64, q: f64, h: f64| b.coord(foot + s * FLIGHT * t, x + q, f + (top - f) * t + h);
-    let cover = Cover::of(&b.course.nearest(at).stop.code, s * b.course.dir);
+    let cover = if beneath { Cover::None } else { Cover::of(&b.course.nearest(at).stop.code, s * b.course.dir) };
     let lift = if matches!(cover, Cover::Barrel(_)) { SPRING } else { 2.56 };
     for k in [-1., 1.] {
         let q = k * (w / 2. + 0.09);
@@ -447,8 +448,9 @@ fn hall_stairs(b: &Batch, x: f64, w: f64, f: f64, at: f64, s: f64, start: f64, l
     }
     b.box_(Mat::BASE, foot - s * 0.62, x, f + 2.41, 2.35, 0.601, 0.174, 0x162434);
     b.face(labels.exit, foot - s * 0.72, x, f + 2.41, 2.29, 0.55, if s == 1. { 0. } else { PI }, WHITE, 0.);
+    let hung = if beneath { SLAB } else { VALLEY };
     for k in [-1., 1.] {
-        b.box_(Mat::STEEL, foot - s * 0.62, x + k * 0.8, (VALLEY + f + 2.71) / 2., 0.048, VALLEY - f - 2.71, 0.048, 0x899393);
+        b.box_(Mat::STEEL, foot - s * 0.62, x + k * 0.8, (hung + f + 2.71) / 2., 0.048, hung - f - 2.71, 0.048, 0x899393);
     }
     b.box_(Mat::BUMPS, foot - s * 0.55, x, f + 0.0105, w, 0.024, 0.33, WHITE);
 }
@@ -1007,6 +1009,27 @@ fn gates_face_down(code: &str) -> bool {
 fn gates_at_ends(code: &str) -> bool {
     !WEB_LOOK && matches!(code, "100-2" | "146" | "149" | "150" | "P147" | "P157")
 }
+/// 오류동(53841), 간석(53834), 오산대(37508), 성환(37406)의 안내도에는 승강장의 계단이 개찰구 안쪽의 한 끝에만 있고, 건물의 반대쪽
+/// 끝에는 거리로 나가는 계단과 승강기만 있다.
+fn stairs_at_gates_only(code: &str) -> bool {
+    !WEB_LOOK && matches!(code, "144" | "155" | "P159" | "P166")
+}
+/// 그 가운데 오류동(53841, 30902)과 성환(37406)에는 같은 끝의 개찰구 안쪽에서 건물 밑으로 되돌아 내려가는 둘째 디딤계단이 두
+/// 승강장에 하나씩 더 있다. 폭은 안내도에서 첫 계단과 같다. 성환의 것은 안내도에서 역사의 벽 바깥을 따라 내려가지만 여기서는 대합실
+/// 바닥의 구멍으로 내려간다.
+fn turns_back_beneath(code: &str) -> bool {
+    !WEB_LOOK && matches!(code, "144" | "P166")
+}
+/// 승강장에서 `covered`의 건물로 오르는 계단. 끝나는 자리와 오르는 쪽이다. `way`는 개찰구 쪽 끝의 계단이 오르는 쪽이고
+/// `a`와 `z`는 승강장의 두 끝이다.
+fn flights_to(id: &str, way: f64, covered: &[Span], [a, z]: Span) -> Vec<(f64, f64)> {
+    let mut flights: Vec<(f64, f64)> = covered.iter().flat_map(|&[p, q]| [(p, 1.), (q, -1.)]).collect();
+    flights.retain(|(d, s)| d - s * (FLIGHT + 3.) > a && d - s * (FLIGHT + 3.) < z);
+    if stairs_at_gates_only(id) {
+        flights.retain(|(_, s)| *s == way);
+    }
+    flights
+}
 /// Bupyeong (#24557, #4328): the beige band sits over the name plates and has
 /// a narrower navy one on top.
 fn high_band(code: &str) -> Option<(f64, u32)> {
@@ -1486,9 +1509,9 @@ fn changdong_trusses(b: &Batch, a: f64, z: f64, pitch: f64, n: f64, aprons: &[Ap
 /// Closed box following the tracks. `axis` is the middle of the four.
 #[allow(clippy::too_many_arguments)]
 pub fn shell(b: &Batch, a: f64, z: f64, l: f64, r: f64, low: f64, high: f64, color: u32, axis: &dyn Fn(f64) -> f64, key: Mat) {
-    shell_with(b, a, z, l, r, low, high, color, axis, key, &[a, z]);
+    shell_with(b, a, z, l, r, low, high, color, axis, key, &[a, z], true);
 }
-/// `shell` with only some of its end walls.
+/// `shell` with only some of its end walls. `bottom`이 거짓이면 밑면도 없다.
 #[allow(clippy::too_many_arguments)]
 fn shell_with(
     b: &Batch,
@@ -1502,9 +1525,11 @@ fn shell_with(
     axis: &dyn Fn(f64) -> f64,
     key: Mat,
     ends: &[f64],
+    bottom: bool,
 ) {
     let around = [P3(l, low, 0.8), P(l, high), P3(r, high, 1.05), P3(r, low, 0.8), P3(l, low, 0.42)];
-    b.sweep_with(key, a, z, &around, color, 2.4, 8., Sweep { shift: Some(axis), ..Default::default() });
+    let around = &around[..if bottom { 5 } else { 4 }];
+    b.sweep_with(key, a, z, around, color, 2.4, 8., Sweep { shift: Some(axis), ..Default::default() });
     for &d in ends {
         let x = axis(d);
         b.quad(key, b.coord(d, x + l, low), b.coord(d, x + r, low), b.coord(d, x + r, high), b.coord(d, x + l, high), color, 2.4);
@@ -1521,6 +1546,8 @@ struct Over<'a> {
     upper: Option<&'a concourse::Hall>,
     /// 승강장에서 이 건물로 오르는 계단. 끝나는 자리와 오르는 쪽이다.
     flights: &'a [(f64, f64)],
+    /// 이 건물 밑에서 대합실 바닥의 구멍으로 오르는 계단.
+    turned: &'a [(f64, f64)],
 }
 /// 대합실이 없는 쪽 끝 벽의 문 안. 빈 건물이 들여다보이지 않게 벽과 천장으로 막은 방이고, 걷는 사람은 안쪽
 /// 벽에서 거리로 나간다. 방의 크기는 추정이라 `build_shaft`의 방처럼 꾸미고, 벽과 바닥만 `far_finish`를 따른다.
@@ -1592,7 +1619,7 @@ fn west_gate(c: &Course, st: &Platform, [l, r]: [f64; 2]) -> Option<Gate> {
     near.then_some(Gate { d, edge, half: e.width / 2. + 0.1, deep: e.length + 0.45 })
 }
 fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, over: Over) {
-    let Over { name, band, blade, upper, flights } = over;
+    let Over { name, band, blade, upper, flights, turned } = over;
     // The building beside the hall comes without boards. The name on the roof
     // does not tell them apart: Suwon and Anyang have none on the hall either.
     let beside = name.is_none() && band.is_none();
@@ -1641,10 +1668,35 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
     if cut.is_some() {
         slabs.push(if c.dir > 0. { [z, last, -20., 30.] } else { [first, a, -30., 20.] });
     }
+    // 건물 밑에서 오르는 계단이 지나는 구멍: 선로를 따른 구간과, 승강장마다 배치의 두 옆.
+    let well = upper.filter(|h| h.doors).and_then(|h| {
+        const OUT: f64 = 0.03;
+        let [near, far] = h.opposite()?;
+        let [from, to] = span(h.track_d(near), h.track_d(far));
+        let side = |[u, v]: [f64; 2]| if h.turn.is_none() { [u, v] } else { [h.left + h.right - v, h.left + h.right - u] };
+        let mut sides: Vec<[f64; 2]> = h.holes().into_iter().map(side).map(|[u, v]| [u - OUT, v + OUT]).collect();
+        js::sort_by(&mut sides, |p, q| p[0] - q[0]);
+        Some(([from - OUT, to + OUT], sides))
+    });
     for [p, q, u, v] in slabs {
-        shell(b, p, q, u, v, SLAB, top, 0x8b8984, &axis, Mat::CEMENT);
-        let (from, to) = (p + if p == first { 0.3 } else { 0. }, q - if q == last { 0.3 } else { 0. });
-        sweep(Mat::CEMENT, from, to, &[P3(u + 0.3, SLAB - 0.012, 2.9), P3(v - 0.3, SLAB - 0.012, 2.9)], 0x8b8984, 2.4);
+        // 구멍의 앞과 뒤는 온 폭이고, 옆은 띠로 나눈다.
+        let mut parts = vec![[p, q, u, v]];
+        if let Some(([from, to], sides)) = well.as_ref().filter(|([from, to], _)| *from > p && *to < q) {
+            let m = axis((from + to) / 2.);
+            parts = vec![[p, *from, u, v], [*to, q, u, v]];
+            let mut left = u;
+            for [l, r] in sides {
+                parts.push([*from, *to, left, l - m]);
+                left = r - m;
+            }
+            parts.push([*from, *to, left, v]);
+        }
+        for [p, q, l, r] in parts {
+            shell(b, p, q, l, r, SLAB, top, 0x8b8984, &axis, Mat::CEMENT);
+            let (from, to) = (p + if p == first { 0.3 } else { 0. }, q - if q == last { 0.3 } else { 0. });
+            let (l, r) = (l + if l == u { 0.3 } else { 0. }, r - if r == v { 0.3 } else { 0. });
+            sweep(Mat::CEMENT, from, to, &[P3(l, SLAB - 0.012, 2.9), P3(r, SLAB - 0.012, 2.9)], 0x8b8984, 2.4);
+        }
     }
     // The stairs of the platforms end at doors in one of the end walls.
     let door = upper.map(|h| if h.track_d(h.a) < (first + last) / 2. { first + 0.15 } else { last - 0.15 });
@@ -1701,7 +1753,8 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
     };
     let mut ends = vec![a + 0.15, z - 0.15];
     ends.retain(|&d| door.is_none_or(|door| js::abs(d - door) > 0.01) && !at_cut(d) && far_gaps.is_empty());
-    shell_with(b, a + 0.15, z - 0.15, l + 0.15, r - 0.15, top, hall.top, hall.wall, &axis, FRONT_PANEL, &ends);
+    // 벽 상자의 밑면은 바닥판의 윗면에 겹쳐 보이지 않지만, 계단이 지나는 구멍이 있으면 그 구멍을 뚜껑처럼 덮는다.
+    shell_with(b, a + 0.15, z - 0.15, l + 0.15, r - 0.15, top, hall.top, hall.wall, &axis, FRONT_PANEL, &ends, well.is_none());
     if let Some(cut) = cut {
         // The ticket hall runs on below; the block shows above the curved roof.
         let (x, e) = (axis(cut), cut - c.dir * 0.15);
@@ -2199,7 +2252,16 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
         } else {
             [-30., 20.]
         };
-        b.box_(Mat::CEMENT, d, x + (u + v) / 2., SLAB - 0.17, v - u - 0.4, 0.34, 0.6, 0x6f6e6a);
+        if let Some((_, sides)) = well.as_ref().filter(|([from, to], _)| d + 0.3 > *from && d - 0.3 < *to) {
+            // 계단이 오르는 구멍에서 끊긴다.
+            let mut left = x + u + 0.2;
+            for [l, r] in sides.iter().copied().chain([[x + v - 0.2; 2]]) {
+                b.box_(Mat::CEMENT, d, (left + l) / 2., SLAB - 0.17, l - left, 0.34, 0.6, 0x6f6e6a);
+                left = r;
+            }
+        } else {
+            b.box_(Mat::CEMENT, d, x + (u + v) / 2., SLAB - 0.17, v - u - 0.4, 0.34, 0.6, 0x6f6e6a);
+        }
         for s in [u + 0.9, v - 0.9] {
             let near = free(js::sign(s));
             if js::abs(s) > near - 0.6 && js::abs(s) - near < 3. {
@@ -2212,7 +2274,17 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
         for p in aprons {
             let w = p.right - p.left;
             let m = (p.left + p.right) / 2.;
-            if st.stop.code == "116" {
+            // 건물 밑의 계단이나 그 발치 앞에서는 가운데의 기둥이 가는 기둥 한 쌍으로 갈라진다. 굵기와 자리는 추정이다.
+            let split = turned.iter().any(|&(top, s)| {
+                let [from, to] = span(top + s * 0.5, top - s * (FLIGHT + 3.));
+                d > from && d < to
+            });
+            if split {
+                let o = flight_width(&st.stop.code, w, None) / 2. + 0.27;
+                for s in [-1., 1.] {
+                    b.box_(Mat::BASE, d, m + s * o, (SLAB - 0.3 + f) / 2., 0.3, SLAB - 0.3 - f, 0.3, hall.tile);
+                }
+            } else if st.stop.code == "116" {
                 changdong_post(b, d, m, f);
             } else if st.stop.code == "121" {
                 // Sinimun (#26742): the columns stand at the outer wall.
@@ -2432,8 +2504,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     }
     // Bupyeong is reached from below. The building over its tracks has no stairs.
     let above = hall.is_some() && !below_concourse(st);
-    let mut flights: Vec<(f64, f64)> = covered.iter().take(above as usize).flat_map(|&[p, q]| [(p, 1.), (q, -1.)]).collect();
-    flights.retain(|(d, s)| d - s * (FLIGHT + 3.) > a && d - s * (FLIGHT + 3.) < z);
+    // Somebody on foot can go through one end of the building, the same one for the trains both ways.
+    let way = if gates_face_down(id) { -c.dir } else { c.dir };
+    let mut flights = flights_to(id, way, &covered[..usize::from(above)], [a, z]);
     if let Some(hall) = hall.filter(|h| h.bridged) {
         flights.retain(|(d, _)| js::abs(*d - st.d - c.dir * hall.from) > 0.01);
     }
@@ -2443,13 +2516,11 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let [left, right] = slab.at(at - s * FLIGHT / 2.);
         (left + right) / 2.
     });
-    // Somebody on foot can go through one end of the building, the same one for the trains both ways.
-    let way = if gates_face_down(id) { -c.dir } else { c.dir };
     let chosen = flights.iter().find(|(d, s)| !WEB_LOOK && *s == way && covered[0].contains(d)).or(flights.first());
     let upper = hall.zip(chosen).and_then(|(hall, &(at, s))| {
         let [p, q] = covered[0];
         let both = gates_at_ends(id) && flights.len() == 2;
-        let length = if both { q - p } else { js::min(q - p, 30.) };
+        let length = if both { q - p } else { js::min(q - p, if turns_back_beneath(id) { 38. } else { 30. }) };
         // 끝까지 가는 대합실은 굽은 선로를 따라 가운데가 더 밀린다.
         let ends = [0., if both { 0.5 } else { 0. }, 1.].map(|k| middle(c, at + s * length * k));
         let [l, r] = if c.dir > 0. { [hall.left, hall.right] } else { [-hall.right, -hall.left] };
@@ -2458,6 +2529,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let door = js::max(2.3, js::min_of(aprons.iter().map(|p| flight_width(id, p.right - p.left, None))));
         plan_wide_hall(c, st, at, s, length, js::max_of(ends) + l + 0.5, js::min_of(ends) + r - 0.5, &stairs, FLIGHT, None, door)
             .map(|plain| {
+                if turns_back_beneath(id) {
+                    return flight_beneath(&plain, at, length).map_or(plain, |more| concourse::keep_hall(c, st, more));
+                }
                 if !both {
                     return plain;
                 }
@@ -2465,6 +2539,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 gates_at_both_ends(&plain, at, length, lane).map_or(plain, |wide| concourse::keep_hall(c, st, wide))
             })
     });
+    // 그 대합실 바닥의 구멍으로 되돌아 내려가는 계단. `flights`처럼 끝나는 자리와 오르는 쪽이다.
+    let turned: Vec<(f64, f64)> =
+        upper.as_ref().zip(chosen).and_then(|(hall, &(_, s))| hall.opposite().map(|[top, _]| (hall.track_d(top), -s))).into_iter().collect();
     if id == "144" {
         covered.push(oryu_dong(b, st, aprons, f));
     }
@@ -2605,7 +2682,12 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 }
                 continue;
             }
-            hall_stairs(b, x, broad, f, d, s, if long { 1. - OPEN } else { 0.3 }, labels, look.beam.unwrap_or(0x5c7f78));
+            hall_stairs(b, x, broad, f, d, s, if long { 1. - OPEN } else { 0.3 }, labels, look.beam.unwrap_or(0x5c7f78), false);
+        }
+        for &(d, s) in &turned {
+            #[cfg(test)]
+            crate::scene::props::placing::platform::clear::flight([d - s * FLIGHT, d], x, 0.55 + 0.33 / 2.);
+            hall_stairs(b, x, broad, f, d, s, 0., labels, look.beam.unwrap_or(0x5c7f78), true);
         }
         if below {
             let x = if WEB_LOOK { x } else { well_centre(c, st, left, right) };
@@ -2644,7 +2726,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             }
         }
         let busy = |d: f64, m: f64| {
-            flights.iter().any(|&(p, s)| {
+            flights.iter().chain(&turned).any(|&(p, s)| {
                 let [from, to] = span(p, p - s * (FLIGHT + 1.4));
                 d > from - m && d < to + m
             }) || below && js::abs(d - st.d) < if bridge { 11. } else if belts.is_some() { 9.5 } else { 7.6 } + m
@@ -2856,7 +2938,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         // stairs and the machines. A litter basket reaches 0.9 m from its post.
         let full = posts.laden();
         let mut bars: Vec<seats::Bar> = stand.iter().map(|p| [p[0], p[0], if full.contains(&p[0]) { seats::LADEN } else { 2.1 }]).collect();
-        bars.extend(flights.iter().map(|&(p, s)| {
+        bars.extend(flights.iter().chain(&turned).map(|&(p, s)| {
             let [from, to] = span(p, p - s * (FLIGHT + 1.4));
             [from, to, 3.2]
         }));
@@ -2993,7 +3075,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         }
     }
     if let Some(hall) = hall {
-        let over = Over { name: labels.roof_name, band: labels.line1_entrance, blade: labels.pylon, upper: upper.as_deref(), flights: &flights };
+        let over = Over { name: labels.roof_name, band: labels.line1_entrance, blade: labels.pylon, upper: upper.as_deref(), flights: &flights, turned: &turned };
         hall_over(b, st, hall, aprons, f, over);
     } else {
         under_station(b, st, aprons, labels.pole, labels.roof_name, labels.line1_entrance);
@@ -3131,7 +3213,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     let lo = js::min_of(aprons.iter().map(|p| p.left));
     let hi = js::max_of(aprons.iter().map(|p| p.right));
     if let Some((x, &(d, s))) = across.zip(flights.first()) {
-        unlisted(b, || hall_stairs(b, x, STEPS, f, d, s, 0.3, labels, 0x5c7f78));
+        unlisted(b, || hall_stairs(b, x, STEPS, f, d, s, 0.3, labels, 0x5c7f78, false));
         // The roof of that platform is higher than those of Line 1, so its board hangs lower.
         for k in [-0.8, 0.8] {
             b.box_(Mat::STEEL, d - s * (FLIGHT + 0.62), x + k, (VALLEY + 6.2) / 2., 0.048, 6.2 - VALLEY, 0.048, 0x899393);
@@ -3278,6 +3360,151 @@ mod tests {
         }
         // 사진으로 보지 않은 역은 그대로 둔다.
         assert!(far_finish("101").is_none());
+    }
+
+    /// 안내도에 계단이 한 끝에만 있는 역은 두 방향 모두 개찰구 쪽 끝에만 계단을 둔다. 간석과 오산대는 인천·신창 쪽 끝, 오류동과
+    /// 성환은 서울 쪽 끝이다. 안내도를 읽지 못한 도화는 두 끝에 그대로 둔다.
+    #[test]
+    fn stairs_reach_only_the_end_with_the_gates_as_on_the_plans() {
+        use crate::seoul::network::{Database, departure};
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for (line, code, ends) in [("K1", "144", &[-1.][..]), ("K1", "155", &[1.][..]), ("K1", "157", &[-1., 1.][..]), ("K1S", "P159", &[1.][..]), ("K1S", "P166", &[-1.][..])] {
+            for dir in [1., -1.] {
+                let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&db, line, start, dir, None, None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                let st = c.stations.iter().find(|st| st.stop.code == code).unwrap();
+                let hall = form_of(code).unwrap().hall.as_ref().unwrap();
+                let covered = [span(st.d + dir * hall.from, st.d + dir * hall.to)];
+                let way = if gates_face_down(code) { -dir } else { dir };
+                let reach = [platform_end(&c, st, -1.), platform_end(&c, st, 1.)];
+                let middle = (hall.from + hall.to) / 2.;
+                // 건물의 가운데에서 어느 끝인지. 서울 쪽이 -1이다.
+                let mut found: Vec<f64> = flights_to(code, way, &covered, reach).iter().map(|(d, _)| js::sign((d - st.d) * dir - middle)).collect();
+                found.sort_by(f64::total_cmp);
+                assert_eq!(found, ends, "{code} {dir}");
+            }
+        }
+    }
+
+    /// 오류동과 성환의 개찰구 안쪽에는 건물 밑으로 되돌아 내려가는 둘째 계단이 있다. 두 방향에서 구멍이 문과 개찰구 사이에 있고, 계단의
+    /// 발치와 그 앞이 건물 밑의 승강장에 든다. 간석과 오산대에는 없다.
+    #[test]
+    fn a_second_flight_turns_back_beneath_oryudong_and_seonghwan() {
+        use crate::material::{Material, Surfaces};
+        use crate::scene::concourse::station_hall;
+        use crate::scene::station::Station;
+        use crate::seoul::network::{Database, departure, seoul_network};
+        use std::sync::Arc;
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        for (line, code, more) in [("K1", "144", true), ("K1S", "P166", true), ("K1", "155", false), ("K1S", "P159", false)] {
+            for dir in [1., -1.] {
+                let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&db, line, start, dir, None, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let kit = Arc::new(Surfaces::open());
+                // 이 재질은 도시가 만든다.
+                kit.set("Seoul foliage", Material::standard());
+                let st = c.stations.iter().find(|st| st.stop.code == code).unwrap();
+                // 대합실은 역을 지을 때 정해진다.
+                let _station = Station::new(&c, &kit, st, &net);
+                let hall = station_hall(&c, st);
+                let Some((hall, [top, end])) = hall.and_then(|hall| Some((hall.clone(), hall.opposite()?))) else {
+                    assert!(!more, "{code} {dir}: 둘째 계단이 없다");
+                    continue;
+                };
+                assert!(more && top > hall.a + 3. && end < hall.gate - 3., "{code} {dir}: {top:.1} {end:.1} {:.1}", hall.gate);
+                let form = form_of(code).unwrap().hall.as_ref().unwrap();
+                let [first, last] = span(st.d + dir * form.from, st.d + dir * form.to);
+                let way = js::sign(hall.track_d(end) - hall.track_d(top));
+                let foot = hall.track_d(top) + way * FLIGHT;
+                for d in [hall.track_d(top), foot, foot + way * 3., hall.track_d(hall.z)] {
+                    assert!(d > first && d < last, "{code} {dir}: {d:.1} 이 건물 {first:.1}~{last:.1} 밖");
+                }
+                assert!(foot > platform_end(&c, st, -1.) + 3. && foot < platform_end(&c, st, 1.) - 3., "{code} {dir}");
+                // 바닥의 구멍끼리도, 벽과도 사람이 지날 만큼 떨어져 있다.
+                let holes = hall.holes();
+                assert_eq!(holes.len(), 2, "{code} {dir}");
+                assert!(holes[0][0] - hall.left > 1.2 && holes[1][0] - holes[0][1] > 1.2 && hall.right - holes[1][1] > 1.2, "{code} {dir}: {holes:?}");
+            }
+        }
+    }
+
+    /// 그 둘째 계단의 디딤 위 2 m 안을 아무것도 가로막지 않는다. 승강장과 건물, 대합실을 실제로 지어 삼각형으로 본다. 대합실이 보일
+    /// 때와, 멀리서 대합실 대신 구멍의 안벽만 보일 때를 두 방향, 두 승강장에서 저마다 잰다.
+    #[test]
+    fn nothing_covers_the_flights_beneath_oryudong_and_seonghwan() {
+        use crate::material::{Material, Surfaces};
+        use crate::scene::concourse::station_hall;
+        use crate::scene::solids::{Solids, shells};
+        use crate::scene::station::Station;
+        use crate::seoul::network::{Database, departure, seoul_network};
+        use std::sync::Arc;
+        /// 디딤에서 잰 여유.
+        const CLEAR: f64 = 2.;
+        const STEP: f64 = 0.28;
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        let mut wrong = vec![];
+        for (line, code) in [("K1", "144"), ("K1S", "P166")] {
+            for dir in [1., -1.] {
+                let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&db, line, start, dir, None, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let kit = Surfaces::open();
+                // 이 재질은 도시가 만든다.
+                kit.set("Seoul foliage", Material::standard());
+                let st = c.stations.iter().find(|st| st.stop.code == code).unwrap();
+                let station = Station::new(&c, &kit, st, &net);
+                let hall = station_hall(&c, st).expect("대합실이 없다");
+                let [top, end] = hall.opposite().expect("둘째 계단의 구멍이 없다");
+                // 바닥판의 구멍은 건물의 축을 따라 휘고 계단은 곧다. 구멍의 옆과 계단의 옆판 사이는 0.13 m다.
+                let bend = js::abs(middle(&c, hall.track_d(top)) - middle(&c, hall.track_d(end))) / 2.;
+                assert!(bend < 0.1, "{code} {dir}: 구멍의 옆이 {bend:.2} m 밀린다");
+                let upstairs = station.upstairs.as_ref().expect("대합실이 없다").build(&c, &kit, &|_, _| 0.);
+                let lining = station.shaft.as_ref().expect("구멍의 안벽이 없다");
+                let f = c.line.train.floor - 0.026;
+                for (state, over) in [("대합실이 보일 때", &upstairs), ("안벽만 보일 때", lining)] {
+                    let shown: Vec<_> = shells(&station.model).into_iter().chain(shells(over)).collect();
+                    for (i, flight) in hall.flights.iter().enumerate() {
+                        let mut solids = Solids::default();
+                        let mut found = vec![];
+                        for k in 0..50 {
+                            // 꼭대기에서 내려간 거리와, 거기서 디딤들의 모서리를 이은 선의 높이.
+                            let u = 0.2 + f64::from(k) * STEP;
+                            let y = hall.y - (hall.y - f) * u / FLIGHT;
+                            for o in [-0.8, 0., 0.8] {
+                                let p = hall.place(&c, top + u, flight.x + o, y);
+                                if k % 8 == 0 && o < 0. {
+                                    solids.clear(p.x, p.y, p.z, 0);
+                                    shown.iter().for_each(|shell| solids.add(shell));
+                                }
+                                // 디딤은 그 선에서 한 단 높이 안에 있다. 더 높으면 디딤을 덮은 판이다.
+                                let tread = solids.floor(p.x, p.z, p.y + 0.3) - p.y;
+                                let room = solids.ceiling(p.x, p.z, p.y + tread + 0.3) - p.y - tread;
+                                if !(-0.05..RISER + 0.03).contains(&tread) || room < CLEAR {
+                                    found.push(format!("{u:.2} m 내려가 옆으로 {o:+.1}: 디딤 {tread:+.2}, 여유 {room:.2}"));
+                                }
+                            }
+                        }
+                        if let (Some(first), Some(last)) = (found.first(), found.last()) {
+                            wrong.push(format!("{code} {dir} 승강장 {i}, {state}, {}곳: {first} ~ {last}", found.len()));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "가로막힌 계단: {wrong:#?}");
     }
 
     /// 오산의 서쪽 벽과 문 칸이 두 방향에서 지도의 2번 출구 앞, 같은 땅 위에 선다.

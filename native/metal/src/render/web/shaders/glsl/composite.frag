@@ -77,7 +77,7 @@ void main(){
   float sky=step(1.,textureLod(zMap,tc+nudge,0.).x);
   float beyond=max(clamp(texture2D(mark,tc+nudge).a-1.,0.,1.),sky*clamp(daylight,0.,1.)*smoothstep(2.,8.,source));
 #else
-  float sky=fx>.5?step(.92,texture2D(occlusionMap,tc).g):step(1.,textureLod(zMap,tc,0.).x);
+  float sky=step(1.,textureLod(zMap,tc,0.).x);
   float beyond=max(clamp(texture2D(frame,tc).a-1.,0.,1.),sky*clamp(daylight,0.,1.)*smoothstep(2.,8.,source));
 #endif
 #endif

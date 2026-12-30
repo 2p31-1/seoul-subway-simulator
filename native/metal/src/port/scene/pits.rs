@@ -177,9 +177,10 @@ pub fn pits(c: &Arc<Course>, ground: impl Fn(f64, f64) -> f64) -> Vec<Pit> {
         let end = hall.z + 1.9;
         let mut parts = vec![];
         let n = js::ceil((end - hall.a) / 9.);
-        for i in js::range_to(0., n) {
+        // 끝 번호의 조각은 없다. 하나를 더 놓으면 흙이 대합실 너머로 나가 옆의 길을 막는다(굴봉산).
+        for i in js::range(0., n) {
             let mut part = [i, i + 1.].map(|k| hall.track_d(hall.a - 0.4 + (end - hall.a + 0.4) * k / n));
-            let (mut first, mut last) = (i == 0., i == n);
+            let (mut first, mut last) = (i == 0., i + 1. == n);
             // A hall on the other side of the stairs runs back along the course.
             if part[0] > part[1] {
                 part.reverse();

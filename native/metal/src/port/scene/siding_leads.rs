@@ -4,10 +4,11 @@
 //! 넘는 높이, 본선에서 먼 곳의 높이, 기둥의 치수와 간격은 추정이다.
 use super::clearance::Adjacent;
 use super::geometry::Batch;
+use crate::course::Course;
 use crate::geom::{Geometry, Matrix4, Quaternion, v3};
 use crate::js;
 use crate::lines::{mix, smoothstep};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use std::sync::Arc;
 
 type P2 = [f64; 2];
@@ -44,6 +45,70 @@ const ASIDE: [([P2; 2], bool); 9] = [
 ];
 /// 그 고가의 끝이 이보다 가까운 본선의 높이에 놓인다. 가능의 분기기는 본선에서 15.2 m다.
 pub const ASIDE_ROOM: f64 = 17.;
+
+/// 가능과 의정부 사이의 1호선: 하행 선로의 자리와 레일의 높이(x, z, y), 북쪽에서 남쪽으로 100 m쯤마다. 서동탄행은 의정부에서
+/// 시작하고 경전철은 그 위를 넘을 뿐이라, 두 장면에는 옆의 교외선 고가가 따라갈 본선이 없다. 전에는 고가가 땅에 놓여 레일이 5 m쯤
+/// 낮았고, 그 밑으로 내려간 호국로는 평화로와 만나는 데까지 다시 올라오지 못했다. 높이는 1호선의 장면과 같은 추정이다
+/// (seoul/line1_profile.rs).
+#[rustfmt::skip]
+static LINE_ONE: [[f64; 3]; 20] = [
+    [5739.1, -20640.9, 56.21],
+    [5772.4, -20546.7, 56.75],
+    [5804.7, -20452., 57.29],
+    [5817.6, -20414.1, 57.51],
+    [5840.2, -20347.9, 57.7],
+    [5873.4, -20243., 57.7],
+    [5903., -20137.1, 57.7],
+    [5911.3, -20103.1, 57.59],
+    [5919.7, -20069.1, 57.27],
+    [5935.9, -19970.5, 56.09],
+    [5947.6, -19871.2, 54.91],
+    [5957.9, -19771.7, 53.73],
+    [5968.2, -19672.2, 52.55],
+    [5978.4, -19572.8, 51.37],
+    [5988.6, -19473.3, 50.19],
+    [5999.3, -19373.9, 49.01],
+    [6006.3, -19304.2, 48.18],
+    [6013.5, -19239.6, 47.41],
+    [6018.6, -19205., 47.1],
+    [6023.3, -19165.3, 47.],
+];
+/// 이보다 먼 선로는 없는 것과 같다(`Clearance::adjacent`).
+const FAR: f64 = 60.;
+
+/// 1호선의 본선이 없는 장면에서 이 자리에 가까운 1호선. 다른 장면과 다른 자리에는 없다.
+fn line_one(c: &Course, x: f64, z: f64) -> Option<Adjacent> {
+    let code = &*c.line.code;
+    let [[_, north, _], .., [_, south, _]] = LINE_ONE;
+    if WEB_LOOK || !(code == "K1D" || code.starts_with("Kj")) || z < north - FAR || z > south + FAR {
+        return None;
+    }
+    let near = LINE_ONE.windows(2).map(|w| {
+        let ([a, b, y], [u, v, h]) = (w[0], w[1]);
+        let (dx, dz) = (u - a, v - b);
+        let t = js::max(0., js::min(1., ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)));
+        Adjacent { distance: js::hypot(&[a + dx * t - x, b + dz * t - z]), height: mix(y, h, t) }
+    });
+    near.min_by(|p, q| p.distance.total_cmp(&q.distance)).filter(|p| p.distance < FAR)
+}
+/// 그런 1호선이 이 자리 옆에 있는가.
+pub fn by_line_one(c: &Course, x: f64, z: f64) -> bool {
+    line_one(c, x, z).is_some()
+}
+/// 가까운 본선 `near`에, 이 장면에 없는 1호선을 더한 것. 서동탄행에서는 그 본선의 끝에서 1호선의 높이로 이어 간다. 경전철은 1호선의
+/// 위를 넘으므로 그 높이를 따르지 않는다.
+pub fn beside_line_one(c: &Course, x: f64, z: f64, near: Adjacent) -> Adjacent {
+    let Some(line) = line_one(c, x, z) else { return near };
+    if c.line.code != "K1D" || near.distance >= FAR {
+        return line;
+    }
+    let height = mix(near.height, line.height, smoothstep(0., FAR, near.distance));
+    Adjacent { distance: js::min(near.distance, line.distance), height }
+}
+/// 다리의 끝 `p`에서 가까운 본선. 없는 1호선에는 긴 고가의 끝만 댄다. 본선으로 건너가는 짧은 다리까지 대면 허공에서 끊긴다.
+pub fn beside_end(c: &Course, p: P2, near: Adjacent) -> Adjacent {
+    if aside_end(p) { beside_line_one(c, p[0], p[1], near) } else { near }
+}
 
 fn same(p: P2, q: P2) -> bool {
     js::hypot(&[p[0] - q[0], p[1] - q[1]]) < 0.05
@@ -129,6 +194,39 @@ pub fn draw_pier(b: &Batch, shape: &Arc<Geometry>, [x, z]: P2, way: P2, y: f64, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scene::yard_joins::on_course;
+    use crate::seoul::network::Database;
+
+    /// 표에 적은 1호선은 1호선의 선형과 자리도 높이도 같다. 역의 높이를 고치면 이 표도 고쳐야 한다.
+    #[test]
+    fn the_table_of_line_one_follows_its_course() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let c = &db.trunk("K1")[0];
+        for [x, z, y] in LINE_ONE {
+            let [d, q] = on_course(c, x, z).unwrap_or_else(|| panic!("({x}, {z})에 1호선이 없음"));
+            let rail = c.frame(d).y;
+            assert!(js::abs(q) < 3. && js::abs(rail - y) < 0.2, "({x}, {z}): 옆 {q:.2} m, 레일 {rail:.2} m, 표 {y} m");
+        }
+        assert!(LINE_ONE.windows(2).all(|w| w[0][1] < w[1][1]), "북쪽에서 남쪽으로");
+    }
+    /// 1호선의 본선이 없는 장면에서만 표를 쓴다.
+    #[test]
+    fn only_scenes_without_line_one_borrow_it() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        // 호국로 위의 고가. 경전철의 레일(60.5 m)이 바로 위에 있다.
+        let (x, z) = (5951., -19707.);
+        let own = Adjacent { distance: 1., height: 60.5 };
+        let none = Adjacent { distance: 60., height: 0. };
+        for (key, near) in [("Kj", own), ("KjD", own), ("K1D", none)] {
+            let p = beside_line_one(&db.trunk(key)[0], x, z, near);
+            assert!(js::abs(p.height - 52.9) < 0.4 && p.distance < ASIDE_ROOM, "{key}: {p:?}");
+        }
+        for key in ["K1", "K1S"] {
+            assert_eq!(beside_line_one(&db.trunk(key)[0], x, z, own), own, "{key}");
+        }
+        // 덕정의 고가 옆에는 표가 없다.
+        assert_eq!(beside_end(&db.trunk("K1D")[0], [7345.6, -31104.1], none), none);
+    }
 
     /// 끝에서는 닿는 선로의 높이이고, 본선 옆에서는 본선의 높이이며, 멀면 곧게 잇는다.
     #[test]

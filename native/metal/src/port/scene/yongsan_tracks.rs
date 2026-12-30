@@ -4,6 +4,9 @@ use crate::seoul::yongsan_profile::{HYOCHANG_HEIGHT, YONGSAN_CREST, YONGSAN_HEIG
 use crate::course::{Course, Frame, elevation};
 use crate::js;
 use crate::lines::{clamp, mix, segment, smoothstep};
+use crate::material::WEB_LOOK;
+use crate::seoul::map::centre::{across, centre};
+use crate::seoul::map::pairs;
 use std::sync::{Arc, LazyLock};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -120,6 +123,27 @@ impl YongsanTrack {
         let survey = Survey { start: self.survey.start, end: self.survey.end, points: points.collect() };
         Self { survey: Arc::new(survey), ..self.clone() }
     }
+    /// 경의중앙선의 그 본선(`down`이나 `up`)의 중심선에 놓는다. `share`는 시작에서 잰 거리마다 옮기는 몫이다.
+    fn on_centre(&self, road: &str, share: impl Fn(f64) -> f64) -> Self {
+        let road = centre("Kc", road);
+        self.on_lane(|p| {
+            let at = [p.x, p.z];
+            across(road, road.nearest(at), at, [p.dx, p.dz]).map_or(0., |(_, x)| x * share(p.s - self.start))
+        })
+    }
+    /// 옆에 있는 선로 `beside`의 높이로 맞춘다. `profile`은 그 선로의 것이다. 거리는 두 선로가 저마다 잰다.
+    fn level_with(&self, beside: &Self, profile: &[[f64; 3]]) -> Self {
+        let points = self.points().iter().map(|p| {
+            let s = (0..8).fold(p.s, |s, _| {
+                let q = beside.point(s);
+                q.s + (p.x - q.x) * q.dx + (p.z - q.z) * q.dz
+            });
+            let pitch = js::atan((elevation(profile, s + 2.) - elevation(profile, s - 2.)) / 4.);
+            YongsanPoint { y: elevation(profile, s), pitch, ..*p }
+        });
+        let survey = Survey { start: self.survey.start, end: self.survey.end, points: points.collect() };
+        Self { survey: Arc::new(survey), ..self.clone() }
+    }
     /// `end`에서 끝나는 같은 선로.
     pub fn until(&self, end: f64) -> Self {
         Self { end, ..self.clone() }
@@ -157,9 +181,34 @@ struct Plan {
     x: f64,
     z: f64,
 }
+/// 두 마디 사이의 현을 호로 되돌리는 옮김. 두 끝이 같은 쪽으로 굽을 때만 옮긴다. 식은 rail_curves.rs의
+/// `ease_rail_curves`와 같다.
+fn bulge(path: &[Plan], j: usize, f: f64) -> (f64, f64) {
+    // 마디와 그 앞뒤 마디를 지나는 원의 곡률.
+    let bend = |i: usize| {
+        if i == 0 || i + 1 >= path.len() {
+            return 0.;
+        }
+        let (a, b, c) = (path[i - 1], path[i], path[i + 1]);
+        let (dx, dz, ex, ez) = (b.x - a.x, b.z - a.z, c.x - b.x, c.z - b.z);
+        2. * js::atan2(dx * ez - dz * ex, dx * ex + dz * ez) / (c.s - a.s)
+    };
+    let (p, q) = (bend(j), bend(j + 1));
+    if !(0. ..=1.).contains(&f) || p * q <= 0. {
+        return (0., 0.);
+    }
+    let (a, b) = (path[j], path[j + 1]);
+    let long = b.s - a.s;
+    let rise = f * (1. - f) * js::min(long * long, 150f64.powi(4) / (long * long)) / 2.;
+    let steady = js::sign(p) * js::min(1.5, rise * js::min(p.abs(), q.abs()));
+    (steady * (b.z - a.z) / long, -steady * (b.x - a.x) / long)
+}
+/// `arc`이면 마디 사이를 현이 아니라 호로 잇는다. 1호선은 반지름 400 m 안팎으로 굽는데 마디가 30~90 m 떨어져 있어,
+/// 현을 다듬은 선로는 굽이의 안쪽으로 0.4 m까지 치우친다.
 #[allow(clippy::too_many_arguments)]
 fn alignment(
     origin: f64, coords: &[(f64, f64)], profile: &[[f64; 3]], start: f64, end: f64, bridge_start: f64, bridge_end: f64, tolerance: f64,
+    arc: bool,
 ) -> YongsanTrack {
     let mut s = origin;
     let mut path = vec![];
@@ -181,7 +230,8 @@ fn alignment(
             let j = segment(&path, d, |p| p.s);
             let (a, b) = (path[j], path[j + 1]);
             let f = (d - a.s) / (b.s - a.s);
-            (mix(a.x, b.x, f), mix(a.z, b.z, f))
+            let (dx, dz) = if arc && !WEB_LOOK { bulge(&path, j, f) } else { (0., 0.) };
+            (mix(a.x, b.x, f) + dx, mix(a.z, b.z, f) + dz)
         })
         .unzip();
     fair_rails(&mut x, &mut z, &mut vec![tolerance; n], None);
@@ -236,7 +286,7 @@ fn build() -> Junction {
             (-901.1, 3822.1), (-915.7, 3835.), (-942., 3861.7), (-952.8, 3874.1), (-1019.8, 3935.3), (-1157.6, 4059.2),
         ],
         &commuter(-1493.145),
-        -1008., -140., -738.26, -517.47, YARD_TOLERANCE,
+        -1008., -140., -738.26, -517.47, YARD_TOLERANCE, false,
     );
     let up = alignment(
         -1087.626,
@@ -248,8 +298,17 @@ fn build() -> Junction {
             (-1024.5, 3929.7), (-1028.3, 3933.3), (-1286., 4165.7),
         ],
         &commuter(-1483.491),
-        -1008., -140., -733.08, -514.98, YARD_TOLERANCE,
+        -1008., -140., -733.08, -514.98, YARD_TOLERANCE, false,
     );
+    // 마디는 91~136 m까지 떨어져 있어 그 사이의 현은 굽이에서 1 m 가까이 벗어난다. 두 선로를 열차와 같은 중심선에 놓는다.
+    // 하행은 굴 앞에서 열차(pairs.rs의 `hold`)처럼 옮겨 가고, 상행의 높이는 열차처럼 하행을 따른다.
+    let (down, up) = if WEB_LOOK {
+        (down, up)
+    } else {
+        let down = down.on_centre("down", |s| smoothstep(pairs::EASE[0], pairs::EASE[1], s));
+        let up = up.on_centre("up", |_| 1.).level_with(&down, &commuter(-1493.145));
+        (down, up)
+    };
     // OSM 308993740/317153983, Line 1 below the crossing.
     let one_down = alignment(
         -1544.262,
@@ -261,7 +320,7 @@ fn build() -> Junction {
             (-1039.2, 3903.6), (-1044., 3907.9), (-1295., 4136.5),
         ],
         &ground(-1422.62),
-        -1450., -140., -1450., -140., YARD_TOLERANCE,
+        -1450., -140., -1450., -140., YARD_TOLERANCE, true,
     );
     let one_up = alignment(
         -1527.513,
@@ -273,7 +332,7 @@ fn build() -> Junction {
             (-1056.9, 3911.7), (-1309.7, 4144.8),
         ],
         &ground(-1418.36),
-        -1450., -140., -1450., -140., YARD_TOLERANCE,
+        -1450., -140., -1450., -140., YARD_TOLERANCE, true,
     );
     // OSM relation 12239797. The single Gyeongbu III approach splits at
     // (-698.7,3447). Keep the parallel shunting road separate over Line 1.
@@ -291,7 +350,7 @@ fn build() -> Junction {
         ],
         &CONNECTOR,
         // 지도의 배경 선로가 이어받는 마디(z 2345.5)에서 시작한다.
-        -1894., -245., -664.3, -555.18, 0.05,
+        -1894., -245., -664.3, -555.18, 0.05, false,
     );
     let spur = alignment(
         -777.035,
@@ -301,7 +360,7 @@ fn build() -> Junction {
             (-802.6, 3726.6), (-817.7, 3748.1), (-838.7, 3770.1), (-857.2, 3788.1), (-901.1, 3822.1),
         ],
         &CONNECTOR,
-        -777.03, -337.75, -656.34, -549.08, 0.05,
+        -777.03, -337.75, -656.34, -549.08, 0.05, false,
     );
     Junction { ktx, spur, down, up, one_down, one_up, yongsan: 0., from: 0., to: 0. }
 }

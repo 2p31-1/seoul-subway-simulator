@@ -309,7 +309,8 @@ fn run(c: &Course, incident: &Incident, area: &mut dyn FnMut(f64) -> Limits, aro
     let strength = unit(v0 / 31.);
     let blocked = incident.cause != Cause::Overspeed;
     let rng = random(7919. + js::round(incident.position * 10.) + incident.car as f64 * 37.);
-    let front = incident.position + c.half_train;
+    // 첫 차의 앞머리. 거리로 더하면 굽은 곳에서 열차가 탈선하는 순간 몇 m를 미끄러져 옮겨 간다.
+    let front = c.shift(incident.position, c.half_train);
     // The middle of the broken car is one more point.
     let n = count + 1 + split.is_some() as usize;
     let middle = split.map(|(car, _)| car + 1);
@@ -710,7 +711,7 @@ impl Wreck {
             broken,
             breaks,
             strength: s,
-            closed: area(incident.position + c.half_train).closed,
+            closed: area(c.shift(incident.position, c.half_train)).closed,
             loose,
             cars: count,
             width: c.line.train.width,

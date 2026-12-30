@@ -8,7 +8,7 @@
 //! estimates.
 use super::fit_out::{piers, plate};
 use super::incheon2::{seat, stone};
-use super::incheon2_underground::{Access, Along, access, hall_sill, hang, hang_deep, hood, lid_around, span};
+use super::incheon2_underground::{Access, Along, above_landing, access, hall_sill, hang, hang_deep, hood, lid_around, span};
 use super::seohae_guide::ahead;
 use crate::course::Platform;
 use crate::geom::Color;
@@ -47,7 +47,7 @@ pub fn wonjong_interior(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     let over = |t: f64, spare: f64| js::abs(t) > WELL[0] - spare && js::abs(t) < WELL[1] + spare;
     let roof = f + 3.62;
     let low = f + 3.12;
-    let upper = y + 2.1;
+    let upper = above_landing(f, y);
     let white = tint(0xe9e8e4, 3.1);
     let pale = tint(grey, 1.08);
     let dim = tint(grey, 0.6);

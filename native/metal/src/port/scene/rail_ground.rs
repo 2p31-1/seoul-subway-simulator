@@ -10,23 +10,25 @@ use super::stations::line2_finish::{LINE_TWO_HALL, elevated};
 use super::platform_access::{below_concourse, stair_holes, stairs_way};
 use super::stations::neighbour::{Neighbour, bush_beside, neighbour_roads};
 use crate::seoul::seongsu::{WestBay, west_bay};
-use super::stations::stair_plots::{slope_room, stairs_near};
+use super::stations::stair_plots::{needs_wall, slope_room, stairs_near};
 use super::stations::line2_viaduct::{east_girders, hazard_band, shed_girders};
 use super::konkuk::{HALL_BASE, HALL_HALF, konkuk};
+use super::off_tracks::Abreast;
 use super::oksu_bank::oksu_offset;
 use super::other_lines::{blocks, line_beside};
 use super::open_bank::{grass_edge, grass_edge_at};
 use super::seoul_facades::tree;
 pub use super::turnout::Axis;
 use super::turnout::platform_access;
-use super::verge::{FOLIAGE, grass_clump, verge, verge_land};
+use super::verge::{FOLIAGE, VergeLand, grass_clump, verge, verge_land};
 use super::way::outer_axis;
+use super::bridges::spans;
 use crate::course::{Course, Platform};
 use crate::js;
 use super::underpass::Bore;
 use super::way::gap_at;
 use crate::seoul::map::l1::open_roads;
-use crate::lines::smoothstep;
+use crate::lines::{mix, smoothstep};
 use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::texture::{Filter, Format, Texture};
 use std::sync::{Arc, LazyLock};
@@ -296,8 +298,14 @@ fn anchors(line: &str) -> &'static [[f64; 4]] {
 // Project the abutments onto the chosen local or express road. Opposite
 // platform stopping points can differ by more than an entire train length.
 pub fn project(c: &Course, x: f64, z: f64) -> Option<f64> {
+    within(c, x, z, 45.)
+}
+/// 넓은 구내에서 이 노선을 찾는 거리. 용산 북쪽의 새창로 위에서 달리는 선로는 경의중앙선에서 132 m까지 떨어져 있다. 여유는 어림이다.
+pub const YARD: f64 = 140.;
+/// `project`와 같은 것을 `reach`까지 찾는다.
+pub fn within(c: &Course, x: f64, z: f64, reach: f64) -> Option<f64> {
     let path = &c.track.path;
-    let mut best = 45. * 45.;
+    let mut best = reach * reach;
     let mut at = None;
     for i in 1..path.len() {
         let ([a, b, d], [u, v, s]) = (path[i - 1], path[i]);
@@ -311,6 +319,19 @@ pub fn project(c: &Course, x: f64, z: f64) -> Option<f64> {
         }
     }
     at
+}
+
+/// 이 자리를 지나는 선로가 흙둑에 놓였는가. 다리와 고가, 굴, 승강장 옆이면 아니다. 구내의 먼 선로도 가장 가까운 자리의 본선을 따른다.
+pub fn on_bank(c: &Course, x: f64, z: f64) -> bool {
+    /// 승강장 끝에서 이만큼은 역의 구조물이 둑을 대신한다. 어림이다.
+    const PLATFORM: f64 = 12.;
+    // 경전철 넷은 둑을 놓지 않는다.
+    if matches!(&*c.line.code, "Kj" | "KjD" | "Kk" | "Kp") {
+        return false;
+    }
+    let Some(d) = within(c, x, z, YARD) else { return false };
+    let on = |[a, z]: [f64; 2]| d > a && d < z;
+    !c.tunnel(d) && c.nearest(d).away(d) >= PLATFORM && !rail_decks(c).iter().any(|q| on([q.a, q.z])) && !spans(c).iter().any(|s| on([s.a, s.b]))
 }
 
 // OpenStreetMap railway=rail, bridge=yes. Distances are projections
@@ -361,6 +382,12 @@ fn decks_of(c: &Course) -> Vec<Deck> {
     let mut result = vec![];
     let plain = |a: f64, z: f64| Deck { a, z, span: None };
     let key = c.line.code.as_str();
+    // 2호선과 7호선의 상행은 하행의 다리를 거꾸로 본다. 하행은 지도의 점열에, 상행은 다듬은 선형에 두 끝을 내리므로
+    // 따로 재면 0.2 m쯤(추정) 달라 교각의 자리도 달라진다.
+    if let Some(lane) = c.track.lane.as_ref().filter(|_| matches!(key, "K2" | "K7")) {
+        let decks = rail_decks(&lane.course);
+        return decks.iter().rev().map(|p| Deck { a: lane.reference(p.z), z: lane.reference(p.a), span: p.span }).collect();
+    }
     if key == "Kc" || key == "Kf" {
         for (code, west, east, step) in APPROACHES {
             let Some(st) = c.stations.iter().find(|s| s.stop.code == code) else { continue };
@@ -404,7 +431,10 @@ fn decks_of(c: &Course) -> Vec<Deck> {
             }
             // The chosen departure can split a Line 2 bridge across the loop seam.
             else if key == "K2" && b - a > c.length / 2. {
-                result.extend([plain(0., a + 2.), plain(b - 2., c.length)]);
+                // 이음매는 열차를 탄 역이다. 거기서 자르면 교각의 간격과 자리가 탄 역마다 달라지고, 그 역의 뒤쪽
+                // 절반에는 상판이 없다. 양쪽에 다리를 통째로 적는다.
+                let [from, to] = if WEB_LOOK { [0., c.length] } else { [b - 2. - c.length, a + 2. + c.length] };
+                result.extend([plain(from, a + 2.), plain(b - 2., to)]);
             } else {
                 result.push(plain(a - 2., b + 2.));
             }
@@ -701,6 +731,178 @@ impl<'a> Streets<'a> {
         over.map(|(_, roof)| js::min(-0.5, roof.map_or(-0.5, |top| top - y))).fold(f64::NEG_INFINITY, js::max)
     }
 }
+/// 굴 위에 서는 곧은 벽의 밑. 둑의 비탈은 굴 앞에서 접히지만 벽은 접을 수 없으므로, 굴이 지나는 만큼만 밑을 지붕의 윗면까지
+/// 올린다. 굴은 선로와 비스듬히 만나므로 벽의 면마다 드나드는 자리가 다르다.
+pub(super) struct WallFoot<'a> {
+    b: &'a Batch,
+    streets: Streets<'a>,
+}
+impl<'a> WallFoot<'a> {
+    pub fn new(b: &'a Batch, a: f64, z: f64) -> Self {
+        Self { b, streets: Streets::new(&b.course, a, z) }
+    }
+    /// 가장 깊이 든 굴의 바깥 벽까지의 거리(안쪽은 음수)와 그 지붕. 이웃한 토막의 둥근 끝도 이 자리에 걸치므로 하나만 고른다.
+    fn bore(&self, d: f64, x: f64) -> Option<(f64, Option<f64>)> {
+        let (u, v) = self.streets.at(d, x);
+        self.streets.bores.iter().map(|b| b.near(u, v)).min_by(|p, q| p.0.total_cmp(&q.0))
+    }
+    /// 이 자리가 굴 위인가. 벽이 끊기는 모서리는 굴의 벽(두께 0.28 m) 속에 숨는다.
+    pub fn over(&self, d: f64, x: f64) -> bool {
+        const HIDDEN: f64 = 0.14;
+        self.bore(d, x).is_some_and(|(gap, _)| gap < -HIDDEN)
+    }
+    /// 레일에서 잰 벽의 밑. 틈이 보이지 않게 지붕(두께 0.1 m 이상)의 속에서 끝난다. 지붕이 없으면 선로의 바닥판에서 끝난다.
+    pub fn level(&self, d: f64, x: f64) -> f64 {
+        const SUNK: f64 = 0.05;
+        const BED: f64 = -0.5;
+        let roof = self.bore(d, x).and_then(|(_, roof)| roof);
+        roof.map_or(BED, |top| js::min(BED, top - SUNK - self.b.frame(d).y))
+    }
+    /// `from`~`to`를 `at`이 주는 자리(거리와 옆) 가운데 하나라도 굴에 드나드는 데서 나눈다. 굴이 없으면 통째다.
+    pub fn parts<const N: usize>(&self, from: f64, to: f64, at: &dyn Fn(f64) -> [[f64; 2]; N]) -> Vec<(f64, f64)> {
+        const STEP: f64 = 0.25;
+        if self.streets.bores.is_empty() || to <= from {
+            return vec![(from, to)];
+        }
+        let state = |t: f64| at(t).map(|[d, x]| self.over(d, x));
+        let n = js::max(1., js::ceil((to - from) / STEP));
+        let (mut out, mut start, mut now, mut last) = (vec![], from, state(from), from);
+        for i in js::range(1., n + 1.) {
+            let end = if i == n { to } else { from + (to - from) * i / n };
+            // 한 걸음 안에서 두 면이 잇따라 드나들 수도 있다.
+            while state(end) != now {
+                let (mut lo, mut hi) = (last, end);
+                for _ in 0..16 {
+                    let mid = (lo + hi) / 2.;
+                    if state(mid) == now { lo = mid } else { hi = mid }
+                }
+                if hi - start > 0.001 {
+                    out.push((start, hi));
+                    start = hi;
+                }
+                (now, last) = (state(hi), hi);
+            }
+            last = end;
+        }
+        if to - start > 0.001 {
+            out.push((start, to));
+        }
+        out
+    }
+    /// `parts`가 나눈 한 토막의 높이. 굴에 걸친 면은 레일 밑 `depth`까지 내려가던 밑을 지붕까지만 내리고, 나머지는 `foot`을 따른다.
+    /// `at`은 `parts`에 준 것이다. 자리가 둘이면 왼쪽과 오른쪽의 곧은 면이고, 셋이면 한 비탈의 위와 가운데와 밑이라 하나만 걸쳐도 올린다.
+    /// 밑은 그 면의 윗변 `top`을 넘지 않는다.
+    pub fn raised<'s, const N: usize>(
+        &'s self,
+        (from, to): (f64, f64),
+        at: &'s dyn Fn(f64) -> [[f64; 2]; N],
+        [top, depth]: [f64; 2],
+        foot: &'s dyn Fn(f64, f64, f64) -> f64,
+    ) -> impl Fn(f64, f64, f64) -> f64 + 's {
+        let over = at((from + to) / 2.).map(|[d, x]| self.over(d, x));
+        move |d, x, y| {
+            let face = if N == 2 { usize::from(x > 0.) } else { N - 1 };
+            let met = if N == 2 { over[face] } else { over.contains(&true) };
+            if y != -depth || !met {
+                return foot(d, x, y);
+            }
+            let [d, x] = at(d)[face];
+            js::min(top, self.level(d, x))
+        }
+    }
+}
+/// 둑의 바깥쪽이 굴의 어귀를 지나는 자리들: 굴마다 선로를 따라 잰 두 끝과, 거기서 비탈이 끝날 옆 자리.
+#[derive(Default)]
+pub(super) struct Brows(Vec<[f64; 4]>);
+impl Brows {
+    /// 나란한 두 굴의 틈이 이보다 좁으면 비탈을 두지 않는다. 도감로의 틈은 2 m쯤이다. 어림이다.
+    const NARROW: f64 = 4.;
+    /// 굴의 옆에서 비탈이 제 폭으로 펴지는 거리. 어림이다.
+    const BESIDE: f64 = 3.;
+    /// 굴이나 두 굴의 틈까지의 거리와, 거기서 비탈이 끝날 자리. 굴에서 멀면 없다.
+    fn at(&self, d: f64) -> Option<(f64, f64)> {
+        let inside = self.0.iter().find(|[u, v, ..]| (*u..=*v).contains(&d)).map(|[u, v, p, q]| (0., mix(*p, *q, (d - u) / js::max(v - u, 1e-9))));
+        let between = || {
+            let gap = self.0.windows(2).find(|w| d > w[0][1] && d < w[1][0] && w[1][0] - w[0][1] < Self::NARROW)?;
+            Some((0., mix(gap[0][3], gap[1][2], (d - gap[0][1]) / (gap[1][0] - gap[0][1]))))
+        };
+        let beside = || {
+            let ends = self.0.iter().flat_map(|[u, v, p, q]| [(js::abs(d - u), *p), (js::abs(d - v), *q)]);
+            ends.filter(|(off, _)| *off < Self::BESIDE).min_by(|a, b| a.0.total_cmp(&b.0))
+        };
+        inside.or_else(between).or_else(beside)
+    }
+    /// 굴의 지붕 위인가. 두 굴의 틈은 아니다.
+    pub fn over(&self, d: f64) -> bool {
+        self.0.iter().any(|[u, v, ..]| (*u..=*v).contains(&d))
+    }
+    /// 비탈이 끝날 옆 자리와, 비탈이 제 폭으로 펴진 몫(0~1). 굴에서 멀면 없다.
+    pub fn edge(&self, d: f64) -> Option<(f64, f64)> {
+        self.at(d).map(|(off, edge)| (edge, smoothstep(0., Self::BESIDE, off)))
+    }
+    /// `a`~`z`를 비탈의 꼴이 바뀌는 데서 나눈다. 굴이 없으면 통째다.
+    pub fn parts(&self, a: f64, z: f64) -> Vec<(f64, f64)> {
+        let mut cuts: Vec<f64> = self.0.iter().flat_map(|[u, v, ..]| [u - Self::BESIDE, *u, *v, v + Self::BESIDE]).filter(|d| *d > a + 0.001 && *d < z - 0.001).collect();
+        cuts.extend([a, z]);
+        cuts.sort_by(f64::total_cmp);
+        cuts.windows(2).filter(|w| w[1] - w[0] > 0.001).map(|w| (w[0], w[1])).collect()
+    }
+}
+impl WallFoot<'_> {
+    /// `a`~`z`의 둑이 만나는 어귀들. `at`은 거리와, 둑의 축에서 바깥으로 잰 거리에서 옆 자리를 준다. `most`는 비탈의 끝까지다.
+    /// 비탈은 어귀의 윗벽 바로 뒤에서 끝난다. 굴이 비탈의 끝보다 멀리까지 이어지면 `most`에서 끝난다.
+    pub fn brows(&self, a: f64, z: f64, at: &dyn Fn(f64, f64) -> f64, most: f64) -> Brows {
+        const STEP: f64 = 0.25;
+        /// 토막의 밖에 있는 굴도 그 옆의 비탈을 접으므로 굴 하나의 폭보다 넉넉히 살핀다.
+        const AROUND: f64 = 14.;
+        /// 어귀의 윗벽은 두께가 0.45 m다.
+        const BEHIND: f64 = 0.6;
+        let bores = &self.streets.bores;
+        if bores.is_empty() || z <= a {
+            return Brows::default();
+        }
+        let roofed = |d: f64, out: f64| {
+            let (u, v) = self.streets.at(d, at(d, out));
+            bores.iter().any(|b| b.roofs(u, v))
+        };
+        // 바깥에서 들어오며 처음 만나는 지붕의 끝.
+        let edge = |d: f64| {
+            let n = js::ceil((most + BEHIND) / STEP);
+            let first = js::range(0., n + 1.).map(|i| (n - i) * STEP).find(|out| roofed(d, *out))?;
+            let (mut lo, mut hi) = (first, first + STEP);
+            for _ in 0..8 {
+                let mid = (lo + hi) / 2.;
+                if roofed(d, mid) { lo = mid } else { hi = mid }
+            }
+            Some(js::min(most, lo - BEHIND))
+        };
+        let turn = |mut inside: f64, mut outside: f64| {
+            for _ in 0..8 {
+                let mid = (inside + outside) / 2.;
+                if edge(mid).is_some() { inside = mid } else { outside = mid }
+            }
+            inside
+        };
+        let (from, to) = (a - AROUND, z + AROUND);
+        let n = js::ceil((to - from) / STEP);
+        let place = |i: f64| from + (to - from) * i / n;
+        let (mut spans, mut run) = (vec![], None::<[f64; 2]>);
+        for i in js::range(0., n + 1.) {
+            let here = place(i);
+            run = match (edge(here).is_some(), run) {
+                (true, None) => Some([if i > 0. { turn(here, place(i - 1.)) } else { here }, here]),
+                (true, Some([start, _])) => Some([start, here]),
+                (false, Some([start, last])) => {
+                    spans.push([start, turn(last, here)]);
+                    None
+                }
+                (false, None) => None,
+            };
+        }
+        spans.extend(run);
+        Brows(spans.into_iter().filter_map(|[u, v]| Some([u, v, edge(u)?, edge(v)?])).collect())
+    }
+}
 /// The profile of one side: mirrored and reversed for side -1.
 pub fn sided(side: f64, profile: &[ProfilePoint]) -> Vec<ProfilePoint> {
     let mut points: Vec<ProfilePoint> = profile.iter().map(|[x, y, k]| [side * x, *y, *k]).collect();
@@ -727,6 +929,24 @@ pub(crate) fn shoulder_level(c: &Course, a: f64, z: f64, side: f64, outer: Axis,
     };
     js::through(a, z, 1.).map(level).fold(f64::INFINITY, js::min)
 }
+/// 노반의 `x`에서 바깥으로, 역과 함께 그린 덮개 계단(stair_plots.rs)까지 남은 폭. 앞에 계단이 없으면 무한대다.
+pub(crate) fn before_stairs(c: &Course, d: f64, side: f64, x: f64) -> f64 {
+    let at = |x: f64| {
+        let p = c.place(d, x * c.layout_sign(d), 0.);
+        [p.x, p.z]
+    };
+    slope_room(at(x), at(x + side))
+}
+/// `a`와 `z` 사이의 노반이 그런 계단의 가까이를 지나는가. `before_stairs`를 거리마다 묻기 전에 본다.
+pub(crate) fn stairs_along(c: &Course, a: f64, z: f64) -> bool {
+    let p = c.place((a + z) / 2., 0., 0.);
+    !WEB_LOOK && stairs_near(p.x, p.z, (z - a) / 2. + 20.)
+}
+/// `a`와 `z` 사이에서 바깥 선로로부터 `x`까지 놓는 것이 그 계단에 닿지 않는가.
+pub(crate) fn clear_of_stairs(c: &Course, a: f64, z: f64, side: f64, outer: Axis, x: f64) -> bool {
+    let top = SHOULDER[0][0];
+    WEB_LOOK || js::through(a, z, 0.5).all(|d| before_stairs(c, d, side, outer(d) + side * top) >= x - top)
+}
 /// More air than this under a thing on the shoulder shows.
 pub(crate) const AIR: f64 = 0.08;
 /// The parts of `a`..`z` where that shoulder reaches under something that runs
@@ -734,7 +954,7 @@ pub(crate) const AIR: f64 = 0.08;
 pub(crate) fn carried(c: &Course, a: f64, z: f64, side: f64, outer: Axis, x: f64, foot: f64) -> Vec<(f64, f64)> {
     // The shoulder is drawn in pieces of about this length.
     const PIECE: f64 = 2.5;
-    let lies = |u: f64, v: f64| shoulder_level(c, u - 0.5, v + 0.5, side, outer, x) > foot - AIR;
+    let lies = |u: f64, v: f64| shoulder_level(c, u - 0.5, v + 0.5, side, outer, x) > foot - AIR && clear_of_stairs(c, u - 0.5, v + 0.5, side, outer, x);
     if lies(a, z) {
         return vec![(a, z)];
     }
@@ -803,8 +1023,11 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
     let streets = Streets::new(c, a, z);
     let step = streets.step();
     let low = before_low_roads(c, a, z, side, &edge, &GRAVEL, -0.6);
-    let clear = |d: f64| js::min(low(d), streets.spread(d, edge(d), side, 4.18));
-    let narrow = squeeze.is_none() && ([a, mid, z].iter().any(|d| clear(*d) < 1.) || !streets.bores.is_empty() || streets.stairs);
+    // 대피선의 비탈이 그 옆 측선의 노반 밑을 지나 옹벽 앞으로 나왔다. 벽에 둥근 풀밭이 붙은 것처럼 보였다(동두천 남쪽).
+    let yard = Abreast::new(c, a, z, side, outer);
+    let beds = |d: f64| js::max(0.02, js::min(1., (yard.room(d) - 1.72) / 4.18));
+    let clear = |d: f64| js::min(js::min(low(d), streets.spread(d, edge(d), side, 4.18)), beds(d));
+    let narrow = squeeze.is_none() && ([a, mid, z].iter().any(|d| clear(*d) < 1.) || !streets.bores.is_empty() || streets.stairs || !yard.is_empty());
     let spread = if narrow { Some(&clear as Axis) } else { squeeze.as_ref().map(|f| f as Axis) };
     if wall.is_some() {
         let curb = |d: f64| outer(d) + side * 1.94;
@@ -857,7 +1080,11 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
         for end in &ends {
             f = js::min(f, smoothstep(0., 23., (end - d).abs()));
         }
-        (0.005 + 0.995 * f) * spread.map_or(1., |s| s(d))
+        let wide = spread.map_or(1., |s| s(d));
+        // 풀밭은 바깥 선로에서 이만큼 떨어진 데서 시작한다.
+        let from = 1.72 + 4.18 * wide;
+        f = js::max(0., js::min(f, (yard.room(d) - from) / (25. * wide)));
+        (0.005 + 0.995 * f) * wide
     };
     let foot = bank_foot(b, &axis, Some(&stretch), 36.);
     let least = on_bore(c, a, z, &axis);
@@ -873,7 +1100,38 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
         Sweep { shift: Some(&axis), lum: Some(&light), stretch: Some(&stretch), height: Some(&foot), ..Sweep::default() },
     );
     beside_the_mouth(b, a, z, side, &|d| outer(d) + side * 1.72);
+    if streets.stairs {
+        behind_stairs(b, a, z, side, &|d| outer(d) + side * 1.72);
+    }
     wall.is_some()
+}
+/// 월계 3번의 계단과 입구 옆에서 접힌 비탈을 받치는 낮은 콘크리트 담(사진 20242, 27044의 회색 담 밑). 높이는 노반에 맞춘 추정이고,
+/// 그 위의 방음벽은 세우지 않는다. `edge`는 자갈 어깨의 윗모서리다.
+fn behind_stairs(b: &Batch, a: f64, z: f64, side: f64, edge: Axis) {
+    /// 비탈이 이보다 넓게 남으면 담이 끝난다.
+    const NARROW: f64 = 0.8;
+    const STEP: f64 = 0.5;
+    const THICK: f64 = 0.09;
+    /// 담에서 잘리는 자갈(`ballast::bed_surface`)보다 조금 높다.
+    const TOP: f64 = -0.16;
+    let c = &*b.course;
+    let room = |d: f64| before_stairs(c, d, side, edge(d));
+    let here = |d: f64| {
+        let p = c.place(d, edge(d) * c.layout_sign(d), 0.);
+        room(d) < NARROW && needs_wall(p.x, p.z)
+    };
+    let foot = |d: f64| edge(d) + side * js::min(NARROW, room(d));
+    let face = sided(side, &[P(0., -3.4), P(0., TOP), P(THICK, TOP), P(THICK, -3.4)]);
+    let n = js::max(1., js::ceil((z - a) / STEP));
+    let at = |i: f64| a + (z - a) * i / n;
+    let mut from = None;
+    for i in js::range(0., n + 1.) {
+        if i < n && here(at(i)) && here(at(i + 1.)) {
+            from = from.or(Some(i));
+        } else if let Some(first) = from.take() {
+            b.sweep_with(Mat::CEMENT, at(first), at(i), &face, 0x8f8d86, 2., STEP, Sweep { shift: Some(&foot), ..Sweep::default() });
+        }
+    }
 }
 /// The last metres before a mouth at Daebang, where the edge of the bank already stands inside of the walls
 /// of the trough: there is no room for a slope between the two roads, so concrete holds the upper one.
@@ -1078,11 +1336,30 @@ pub struct PierSite {
     pub d: f64,
     pub posts: Vec<f64>,
 }
+/// 상행은 하행의 선형을 거꾸로 달린다. 하행의 거리에서 `pitch`마다 놓은 자리와 만나는 첫 거리.
+pub fn grid_start(c: &Course, pitch: f64) -> f64 {
+    c.track.lane.as_ref().map_or(0., |lane| lane.reference(0.).rem_euclid(pitch))
+}
+/// 하행에서 본 앞뒤와 좌우를 이 방향의 것으로 바꾸는 부호.
+pub fn grid_turn(c: &Course) -> f64 {
+    if c.track.lane.is_some() { -1. } else { 1. }
+}
 // Resolve each station on a route-wide grid, including neighbours whose
 // suggested adjustment could put them in the adjacent streaming section.
 /// The nominal post is `[0]` by default.
 pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Option<PierSite> {
     let land = verge_land(c);
+    // 순환선의 상행은 하행의 선형에서 찾아 뒤집는다. 차도의 가장자리에 몇 cm로 걸린 자리도 갈리지 않는다.
+    if let Some(lane) = c.track.lane.as_ref().filter(|_| c.line.code == "K2") {
+        let down = &*lane.course;
+        let turned = |posts: &[f64]| -> Vec<f64> { posts.iter().rev().map(|x| -x).collect() };
+        let middle = |at: f64| gap_at(down, at) - centre(lane.reference(at));
+        let site = pier_site(down, land, lane.reference(d), &middle, &turned(nominal))?;
+        return Some(PierSite { d: lane.reference(site.d), posts: turned(&site.posts) });
+    }
+    pier_site(c, land, d, centre, nominal)
+}
+fn pier_site(c: &Course, land: Option<Arc<VergeLand>>, d: f64, centre: Axis, nominal: &[f64]) -> Option<PierSite> {
     let Some(pier_clear) = land.as_ref().and_then(|l| l.rail_pier_clear.as_ref()) else {
         return Some(PierSite { d, posts: nominal.to_vec() });
     };
@@ -1096,6 +1373,11 @@ pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Opti
     let mut shifts = vec![0., -3., 3., -6., 6., -9., 9.];
     if c.line.train.code != "Kj" {
         shifts.extend([-12., 12.]);
+    }
+    // 상행은 앞뒤와 좌우가 뒤집혀 있다. 하행과 같은 차례로 찾아야 두 방향이 같은 교각을 본다.
+    let turn = grid_turn(c);
+    for delta in &mut shifts {
+        *delta *= turn;
     }
     // 고가 옆의 계단은 교각이 뚫지 않는다. 문형 교각의 다리는 계단 바깥에 선다.
     let climbs = climbs_near(c, d);
@@ -1113,7 +1395,7 @@ pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Opti
         }
         // A slightly eccentric head at the nominal station avoids bunching
         // several bents against the same edge of a diagonal crossing.
-        for offset in [-1., 1., -2., 2., -3., 3., -4., 4., -5., 5., -6., 6.] {
+        for offset in [-1., 1., -2., 2., -3., 3., -4., 4., -5., 5., -6., 6.].map(|x| x * turn) {
             if available(offset) {
                 return Some(PierSite { d: s, posts: vec![offset] });
             }
@@ -1173,6 +1455,24 @@ pub fn rail_crosshead(b: &Batch, d: f64, x: f64, top: f64, w: f64, mut h: f64, m
     }
     b.box_(Mat::CEMENT, d, x, top - h / 2., w, h, l, paint);
     top - h
+}
+
+/// `a`에서 `z`까지와 그 앞뒤에서 고가를 받치는 자리들. 간격은 다리의 시작에서 센다.
+pub fn pier_sites(c: &Course, deck: Option<Deck>, [a, z]: [f64; 2], centre: Axis) -> Vec<PierSite> {
+    let length = deck.map_or(0., |p| p.z - p.a);
+    let pitch = if js::truthy(length) { length / js::max(1., js::round(length / 27.)) } else { 27. };
+    let origin = deck.map_or_else(|| grid_start(c, pitch), |p| p.a + pitch / 2.);
+    let mut sites = vec![];
+    let mut i = ((a - 12. - origin) / pitch).ceil();
+    while origin + i * pitch < z + 12. {
+        let at = origin + i * pitch;
+        i += 1.;
+        if deck.is_some_and(|p| at < p.a || at >= p.z) {
+            continue;
+        }
+        sites.extend(rail_pier_site(c, at, centre, &[0.]));
+    }
+    sites
 }
 
 /// 상판의 폭이 바뀌거나 가장자리가 비스듬한 곳에서, 그림자를 내는 상자가 상판의 밖으로 나오지 않게 짧고 좁게 놓는다.
@@ -1313,7 +1613,8 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         if if d == a { deck.map(|p| p.a) != Some(d) } else { deck.map(|p| p.z) != Some(d) } {
             continue;
         }
-        if d <= 0. || d >= c.length {
+        // 순환선의 두 끝은 선로의 끝이 아니다.
+        if (d <= 0. || d >= c.length) && (WEB_LOOK || !c.closed_circuit()) {
             continue;
         }
         // South of Gangmae the ramp stands between upright walls. Wings for a bank would shut the roads beneath.
@@ -1325,22 +1626,11 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
     if js::truthy(length) && length < 18. {
         return;
     }
-    let pitch = if js::truthy(length) { length / js::max(1., js::round(length / 27.)) } else { 27. };
-    let origin = deck.map_or(0., |p| p.a + pitch / 2.);
     // Between the platforms of Seongsu and its junction the search for a free place led out from
     // under the deck to the foot of the houses, and elsewhere for the trains back.
     let bay = if crate::material::WEB_LOOK || platform.is_some() { None } else { west_bay(c) };
-    let mut sites = vec![];
-    let mut i = ((a - 12. - origin) / pitch).ceil();
-    while origin + i * pitch < z + 12. {
-        let at = origin + i * pitch;
-        i += 1.;
-        if deck.is_some_and(|p| at < p.a || at >= p.z) {
-            continue;
-        }
-        let site = rail_pier_site(c, at, &centre, &[0.]);
-        sites.extend(site.filter(|site| !bay.as_ref().is_some_and(|bay| bay.span[0] <= site.d && site.d <= bay.span[1])));
-    }
+    let mut sites = pier_sites(c, deck, [a, z], &centre);
+    sites.retain(|site| !bay.as_ref().is_some_and(|bay| bay.span[0] <= site.d && site.d <= bay.span[1]));
     sites.extend(bay.map(|WestBay { row, roads, .. }| PierSite { d: row, posts: roads.map(|x| x - centre(row)).to_vec() }));
     for PierSite { d, posts } in sites {
         if d < a || d >= z || deck.is_some_and(|p| d < p.a + 2. || d >= p.z - 2.) || under_truss(c, d) || crate::seoul::map::lead_below(c, d) {

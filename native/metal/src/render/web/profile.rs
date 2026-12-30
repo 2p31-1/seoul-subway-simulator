@@ -12,8 +12,8 @@ use std::{
 use wgpu as g;
 
 const PASSES: u32 = 128;
-/// 프레임마다 마지막에 도는 패스.
-const LAST: &str = "composite";
+/// 프레임마다 마지막에 도는 패스. HDR의 `composite-wide`와 `composite-wide-grown`도 이 이름으로 시작한다.
+pub const LAST: &str = "composite";
 
 pub struct Profiler {
     set: g::QuerySet,
@@ -35,6 +35,11 @@ impl Stamp {
             beginning_of_pass_write_index: self.1,
             end_of_pass_write_index: self.2,
         }
+    }
+
+    /// 시작은 이것의 자리에, 끝은 `last`의 자리에 적는다.
+    pub fn until(self, last: Option<Self>) -> Self {
+        Self(self.0, self.1, last.and_then(|s| s.2))
     }
 }
 
@@ -143,6 +148,8 @@ pub struct Clock {
     now: Option<u32>,
     begun: bool,
     latest: Option<f64>,
+    /// 있으면 잰 것마다 GPU 시계의 시작과 끝(ms)을 모은다. 기기에서 잴 때만 쓴다.
+    pub spans: Option<Vec<[f64; 2]>>,
 }
 
 impl Clock {
@@ -176,6 +183,7 @@ impl Clock {
             now: None,
             begun: false,
             latest: None,
+            spans: None,
         }
     }
 
@@ -201,6 +209,9 @@ impl Clock {
                         // 앱이 화면을 떠나 버려진 프레임은 눈금이 비어 있다.
                         if tick(0) > 0 && ms > 0. && ms < 1e4 {
                             self.latest = Some(ms);
+                            if let Some(spans) = &mut self.spans {
+                                spans.push([0, 8].map(|k| tick(k) as f64 * self.period));
+                            }
                         }
                     }
                     turn.copy.unmap();
@@ -218,7 +229,7 @@ impl Clock {
     /// 프레임의 첫 패스에 시작을, 마지막 패스에 끝을 적는다.
     pub fn stamp(&mut self, name: &str) -> Option<Stamp> {
         let (set, k) = (&self.parts.as_ref()?.0, self.now?);
-        if name == LAST {
+        if name.starts_with(LAST) {
             return self.begun.then(|| Stamp(set.clone(), None, Some(k * 2 + 1)));
         }
         (!std::mem::replace(&mut self.begun, true)).then(|| Stamp(set.clone(), Some(k * 2), None))

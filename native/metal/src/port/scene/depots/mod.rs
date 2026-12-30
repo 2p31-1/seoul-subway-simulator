@@ -299,6 +299,27 @@ mod tests {
             assert!(level.is_some_and(|y| (y - rail).abs() < 0.3), "{x} {z}: {rail} {level:?}");
         }
     }
+    /// 양촌 너머의 본선도 그렇다. 기지의 편성은 역에 바로 붙은 하나만 빠진다.
+    #[test]
+    fn the_mains_of_yangchon_run_on_into_the_depot() {
+        use crate::scene::clearance::Clearance;
+        use crate::scene::seoul_land::LandData;
+        use crate::seoul::map::terminal_yards::handover;
+        use crate::seoul::network::{Database, departure};
+        let data = LandData::load().unwrap();
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = departure(&db, "Km", 0, 1., None, None);
+        let c = Arc::new(crate::course::Course::new(&plan.line, plan.dir, &tracks));
+        let land = SeoulLand::new(&c, &data, &Arc::new(Clearance::new(&c)));
+        // 넘겨받는 두 토막의 가운데.
+        for ([x, z], [_, rail, _]) in [[-32021.2, -8247.2], [-32024.6, -8240.7]].into_iter().zip(handover(&c).unwrap()) {
+            let level = land.siding_level(x, z);
+            println!("{x} {z}: 본선 {rail:.2} m, 구내 {level:.2?}");
+            assert!(level.is_some_and(|y| (y - rail).abs() < 0.3), "{x} {z}: {rail} {level:?}");
+        }
+        let away: Vec<_> = SETS.iter().filter(|s| s.code == "Km" && standing(&land, s).is_none()).map(|s| s.ends[0]).collect();
+        assert_eq!(away, [[-32082., -8356.7]]);
+    }
     #[test]
     fn cars_keep_their_pitch_and_stay_clear_of_each_other() {
         let cars: Vec<_> = SETS

@@ -7,6 +7,7 @@ use seoul_port::course::Course;
 use seoul_port::scene::land::Surface;
 use seoul_port::material::{Mat, Surfaces, mat};
 use seoul_port::scene::ballast::SHOULDER;
+use seoul_port::scene::byeongjeom_dive::on_roof;
 use seoul_port::scene::other_lines::{axis, line_code, other_roads, rise, settle};
 use seoul_port::scene::rail_ground::rail_decks;
 use seoul_port::scene::way::{common, gap_at, track_section};
@@ -425,6 +426,8 @@ fn the_gravel_on_the_roof_lies_under_the_gyeongbu_roads() {
     const WIDE: f64 = 110.;
     /// 경부선의 레일에서. 선로의 자갈 가장자리보다 조금 위다.
     const HIGH: f64 = -0.38;
+    /// 지붕의 반너비 3.05 m에서 `on_roof`가 이미 보는 굴의 안쪽 2.75 m를 뺀 것.
+    const ROOF: f64 = 0.3;
     let kit = Surfaces::open();
     seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
     let db = db();
@@ -453,6 +456,10 @@ fn the_gravel_on_the_roof_lies_under_the_gyeongbu_roads() {
                 let [a, b] = passing_mains(&trunk, at).unwrap();
                 for (name, road) in [("하행", 0.), ("본선 하행", a), ("본선 상행", b), ("상행", gap_at(&trunk, at))] {
                     let p = trunk.place(at, road * trunk.layout_sign(at), 0.);
+                    // 지붕 밖에서 네 선로의 사이를 메우는 노반(loop_bed.rs)도 재질이 같고 레일의 0.335 m 밑이다. 그것은 지붕이 아니다.
+                    if !on_roof(&trunk, p.x, p.z, ROOF) {
+                        continue;
+                    }
                     let d = settle(&c, near + (at - stop) * c.dir, p.x, p.z);
                     let q = c.frame(d);
                     let x = q.flat((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(d);

@@ -3,12 +3,13 @@ use super::ballast::beside::{self, Edge};
 use super::clearance::Adjacent;
 use super::geometry::Batch;
 use super::geumjeong::gyeongbu_rail;
-use super::guro_junction::run_level;
+use super::guro_junction::{depot_rail, run_level};
 use super::guro_yard::guro_station;
 use super::land::{Surface, Yards};
 use super::other_lines::partners;
 use super::pits::platforms;
 use super::siding_forks::{Place, fork_at};
+use super::siding_leads::{beside_line_one, by_line_one};
 use super::split_side::split_aprons;
 use super::way::{gap_at, side_roads};
 use super::wide_yards::four_aprons;
@@ -30,7 +31,8 @@ struct Node {
     x: f64,
     z: f64,
     y: f64,
-    /// 줄기가 그리는 본선의 높이를 받은 점과, 천안의 경부 본선과 부본선의 점. 갈래를 맞출 때 움직이지 않는다.
+    /// 줄기가 그리는 본선의 높이를 받은 점, 천안의 경부 본선과 부본선의 점, 구로기지로 가는 모형의 선로를 이어받는 점. 갈래를
+    /// 맞출 때 움직이지 않는다.
     held: bool,
     edges: Vec<Link>,
 }
@@ -219,12 +221,14 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
             let level = ground.ground(x, z);
             let mut y = level;
             let main = gyeongbu_rail(c, x, z);
-            if follow && (main.is_none() || c.line.code != "K4") {
-                let Adjacent { height, distance } = adjacent(x, z);
+            // 1호선의 본선이 없는 장면에서도 가능과 의정부 사이의 측선은 그 높이에 있다.
+            if (follow || by_line_one(c, x, z)) && (main.is_none() || c.line.code != "K4") {
+                let Adjacent { height, distance } = beside_line_one(c, x, z, adjacent(x, z));
                 let height = low_mains(c, x, z).map_or(height, |rail| js::min(height, rail));
                 // A deep road cutting below the railway must not make one endpoint
                 // fall to the street. Conversely, never pull a surface yard underground.
-                y = mix(js::max(level, height - 0.58), level, smoothstep(23., 58., distance));
+                let from = if !WEB_LOOK && c.line.code.starts_with("K1") && js::hypot(&[x - SEONGJEONG[0], z - SEONGJEONG[1]]) < SEONGJEONG[2] { 48. } else { 23. };
+                y = mix(js::max(level, height - 0.58), level, smoothstep(from, 58., distance));
             }
             if let Some((rail, part)) = main {
                 // The Gyeongbu line keeps its own level where Line 4 goes under and over it.
@@ -234,7 +238,16 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
             if let Some(bed) = super::airport_beside::bed(c, x, z) {
                 y = js::max(y, bed);
             }
-            nodes.push(Node { x, z, y, held: false, edges: vec![] });
+            // 2호선의 장면에서 신도림과 구로 사이의 1호선도 제 선형의 높이에 있다.
+            if let Some(bed) = super::line_one_beside::bed(c, x, z) {
+                y = js::max(y, bed);
+            }
+            // 모형의 레일이 끝나는 높이에서 이어받는다. 여기서 묶어야 그 너머의 측선이 완만한 비탈로 따라온다.
+            let joint = depot_rail(c, x, z);
+            if let Some(rail) = joint {
+                y = rail - RAIL_TOP;
+            }
+            nodes.push(Node { x, z, y, held: joint.is_some(), edges: vec![] });
             nodes.len() - 1
         })
     };
@@ -289,14 +302,14 @@ fn carry(nodes: &mut [Node], mut queue: Vec<usize>) {
         n += 1;
     }
 }
-/// 갈래의 높이를 크로싱까지 맞추지 않는 구내: 가운데와 반지름. 남영(북쪽의 `meet_mains` 구간까지). 서쪽의 언덕에 놓인 측선이라,
-/// 고르게 하려면 5 m 넘게 돋워야 한다. 반지름은 어림으로 넉넉히 잡았다.
-const FORKS_KEPT: [[f64; 3]; 1] = [[-600., 2400., 1000.]];
 /// 측선의 비탈을 `GENTLE` 안에 두는 구내: 용산, 영등포, 구로. 땅의 높이가 64 m마다 달라, 그대로 두면 갈래의 앞뒤가 50~80‰로
 /// 기운다. 용산은 남쪽의 건널목(-1535, 4548)이 돋워지지 않게 좁게 잡았다. 반지름은 추정이다.
 const EVEN_YARDS: [[f64; 3]; 3] = [[-1120., 3900., 600.], [-6365., 5637., 900.], [-8535., 7029., 1000.]];
 /// 그 구내에서 측선의 가장 급한 비탈. 추정이다.
 const GENTLE: f64 = 0.025;
+/// 천안역 북쪽의 성정지하도 둘레. 지도의 측선이 여덟 남짓 나란히 굴 위의 다리를 건너는데, 본선에서 가장 먼 하나(40 m쯤)만 땅으로
+/// 1.6 m 내려가 도로를 3 m 가까이 눌렀다. 이 안에서는 거기까지 본선의 높이로 편다. 반지름과 폭은 추정이다.
+const SEONGJEONG: [f64; 3] = [15045., 83280., 100.];
 /// 이 점에서 측선의 가장 급한 비탈. 두 끝이 모두 고른 구내에 든 칸만 완만하다.
 fn steepest(c: &Course, x: f64, z: f64) -> f64 {
     let even = !WEB_LOOK && c.line.code.starts_with("K1") && EVEN_YARDS.iter().any(|[a, b, r]| js::hypot(&[x - a, z - b]) <= *r);
@@ -326,8 +339,9 @@ fn low_mains(c: &Course, x: f64, z: f64) -> Option<f64> {
     if t > 0. && t < LAST { run_level(9., t) } else { None }
 }
 /// 이 점에서 갈라지는 두 측선의 높이를 크로싱까지 맞추는가. 다른 노선에서는 5 cm 넘게 바뀌는 자리가 있어 1호선에만 듣는다.
-pub fn forks_level(c: &Course, x: f64, z: f64) -> bool {
-    !WEB_LOOK && c.line.code.starts_with("K1") && FORKS_KEPT.iter().all(|[a, b, r]| js::hypot(&[x - a, z - b]) > *r)
+/// 1호선에서는 자리를 가리지 않는다.
+pub fn forks_level(c: &Course, _x: f64, _z: f64) -> bool {
+    !WEB_LOOK && c.line.code.starts_with("K1")
 }
 /// 한 점에서 갈라진 두 측선은 크로싱까지 같은 침목에 놓인다. 두 갈래의 높이는 저마다 다음 점까지 곧게 변해, 점의
 /// 자리가 다르면 그 사이에서 어긋난다. 어긋난 몫을 두 갈래의 점에 나누어 없애기를 되풀이한다. 점의 좌표 차례로 풀므로
@@ -394,15 +408,18 @@ fn level_forks(nodes: &mut [Node], index: &dyn Fn([f64; 2]) -> Option<usize>, mu
 }
 /// 줄기가 그리는 경부 본선은 남영 북쪽에서 끝나고 배경 선로가 이어받는다. 그 끝에서 두 선로의 높이를 맞추고,
 /// 옆으로 45 m에 걸쳐 배경 선로의 높이로 돌아간다. 서울역 쪽으로는 서울 급행이 달리는 높이를 승강장까지 따른다.
-/// 그래야 1호선에서 보는 선로와 급행이 달리는 선로가 같은 높이에 있다.
+/// 그래야 1호선에서 보는 선로와 급행이 달리는 선로가 같은 높이에 있다. 서울역의 서쪽 유치선도 본선과 한 높이의 구내다.
 fn meet_mains(ground: &dyn Surface, c: &Course, nodes: &mut [Node]) {
+    /// 본선의 가운데에서 그 구내의 서쪽 끝(x -725쯤)까지. 땅은 `level_seoul_yard`가 고른다. 여유를 조금 둔 추정이다.
+    const YARD: f64 = 125.;
+    let west = if WEB_LOOK { 0. } else { YARD };
     let Some(([x, z], [dx, dz], rail)) = north_end(c) else { return };
     for p in nodes {
         let (u, v) = (p.x - x, p.z - z);
         let t = u * dx + v * dz;
         // 급행의 선로는 서울역 쪽에서 동쪽으로 비켜난다. 본선의 연장선과 그 선로 사이는 같은 높이다.
         let (east, bay) = (v * dx - u * dz, js::max(toward_seoul(p.z) - x - t * dx, 0.));
-        let q = js::max(0., js::max(east - bay, -east));
+        let q = js::max(0., js::max(east - bay, -east - west));
         let away = js::max(smoothstep(12., 45., q), js::max(smoothstep(850., 1050., t), smoothstep(20., 80., -t)));
         if away < 1. {
             let rail = north_end_level(c, t).filter(|_| t > 0.).unwrap_or(rail);

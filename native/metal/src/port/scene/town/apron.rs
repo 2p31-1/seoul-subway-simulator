@@ -112,6 +112,9 @@ impl Land for Raised<'_> {
     fn hollow(&self, x: f64, z: f64) -> bool {
         self.land.hollow(x, z)
     }
+    fn sunken(&self, x: f64, z: f64) -> bool {
+        self.land.sunken(x, z)
+    }
 }
 
 #[cfg(test)]

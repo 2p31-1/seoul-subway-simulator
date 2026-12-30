@@ -12,7 +12,7 @@ use crate::model::Range;
 use crate::scene::ground_walls;
 use crate::scene::lane_station::drawn_reach;
 use crate::scene::other_lines::line_beside;
-use crate::scene::rail_ground::{Axis, rail_decks, shoulder_level};
+use crate::scene::rail_ground::{Axis, clear_of_stairs, rail_decks, shoulder_level};
 use crate::scene::rail_signals::places::mast;
 use crate::scene::verge::{Barrier, barriers, nearest_face};
 use crate::scene::stations::neighbour::neighbour_roads;
@@ -87,7 +87,7 @@ fn carried(c: &Course, d: f64, side: f64, outer: Axis, off: f64, foot: f64) -> b
     /// The shoulder is drawn in pieces of this length, straight in between.
     const PIECE: f64 = 2.5;
     let half = TROUGH / 2. + PIECE;
-    shoulder_level(c, d - half, d + half, side, outer, off + WIDE) > foot - AIR
+    shoulder_level(c, d - half, d + half, side, outer, off + WIDE) > foot - AIR && clear_of_stairs(c, d - TROUGH / 2., d + TROUGH / 2., side, outer, off + WIDE)
 }
 
 /// Whether nothing on rails, no platform, bridge, street or wall needs the place

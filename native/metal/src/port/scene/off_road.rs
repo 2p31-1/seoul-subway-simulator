@@ -48,7 +48,7 @@ pub fn drawn_at(land: &SeoulLand, [x, z]: [f64; 2], [low, high]: [f64; 2], insid
 /// How far the asphalt of a road reaches past its ends (`seoul_roads.rs`). The map leaves out
 /// many ways below the tracks, so that a road ends beside the railway.
 fn asphalt_past(r: &Road) -> f64 {
-    if r.width < 6. {
+    if !r.is_street() {
         return js::min(0.9, r.length() * 0.35);
     }
     let turn = js::max(js::abs(js::tan(r.begin * 0.005)), js::abs(js::tan(r.end * 0.005)));

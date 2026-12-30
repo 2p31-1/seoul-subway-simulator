@@ -3,7 +3,7 @@
 use crate::js;
 use crate::operators::{Operator, Slot, book, paint};
 use crate::train::geometry::*;
-use crate::train::intercity::{CarModel, IntercityCar, Railcar, cross, minus, normalize};
+use crate::train::intercity::{self, CarModel, IntercityCar, Railcar, cross, minus, normalize};
 use crate::train::util::*;
 
 // Representative consists and roof equipment. Korail specifies a 143 m
@@ -21,7 +21,16 @@ const STEEL: f64 = rgb(0xa6a8ac);
 const COAL: f64 = rgb(0x272b34);
 const GLASS: f64 = rgb(0x213744);
 
-const ITX_RED: f64 = rgb(0xc8203a);
+/// 자세한 모형(express/itx.rs)과 같은 값. 모형이 바뀔 때 차체의 색이 달라지지 않는다.
+const ITX_RED: f64 = rgb(0xd3253c);
+const MASK: f64 = rgb(0x303440);
+const LIP: f64 = rgb(0xebeae4);
+const SILVER: f64 = rgb(0x9ea8b2);
+const SMOKE: f64 = rgb(0x273844);
+const FLUTE: Finish = Finish::new([0.42, 0.72, 0., 0.]);
+const GLAZE: Finish = Finish::new([0.11, 0.20, 0., 0.]);
+/// 뒤에서만 켜지는 등. 셰이더(shaders/look.rs의 `TAIL_ONLY`)가 앞에서는 끈다.
+const TAIL_ONLY: Finish = Finish::new([0.2, 0., 6., 0.]);
 
 fn chassis(m: &CoachMesh, spacing: f64) {
     for s in SIDES {
@@ -192,18 +201,18 @@ fn saloon(m: &CoachMesh, itx: bool, cab: bool, last: bool) {
     for s in SIDES {
         let at = |extra: f64| side_at(s * (half + extra * 0.49));
         let side = at(0.02);
-        m.sheet(PAINT, if itx { COAL } else { SCARLET }, &at(0.01), start, if itx { 0.96 } else { 1.89 }, z1, if itx { 3.13 } else { 3.04 }, None);
+        m.sheet(PAINT, if itx { MASK } else { SCARLET }, &at(0.01), start, if itx { 0.96 } else { 1.89 }, z1, 3.04, None);
         if itx {
             let z0 = if cab { -5.43 } else { start };
-            m.sheet(ALLOY, STEEL, &side, z0, 0.98, z1, 1.91, None);
-            m.sheet(PAINT, IVORY, &at(0.033), z0, 1.79, z1, 1.92, None);
+            m.sheet(FLUTE, SILVER, &side, z0, 0.90, z1, 1.74, None);
+            m.sheet(PAINT, LIP, &at(0.033), z0, 1.74, z1, 1.89, None);
             for j in js::range(0., 5.) {
-                m.sheet(ALLOY, rgb(0x757d86), &at(0.033), z0, 1.03 + j * 0.145, z1, 1.072 + j * 0.145, None);
+                m.sheet(FLUTE, rgb(0x7b8591), &at(0.033), z0, 0.90 + j * 0.168, z1, 0.981 + j * 0.168, None);
             }
             if cab {
                 paint(m, Operator::Intercity, Slot::WordOnDark, &at(0.05), -7.14, 1.489, -s * 0.66, 0.247);
-                m.quad(PAINT, IVORY, side(z0, 1.92), side(z0 - 1.39, 0.98), side(z0, 0.98), side(z0 + 0.28, 1.92), None, None, None);
-                m.quad(PAINT, ITX_RED, side(start, 1.85), side(start, 3.22), side(-7.18, 3.22), side(-8.54, 1.85), None, None, None);
+                m.quad(PAINT, LIP, side(z0, 1.89), side(z0 - 1.39, 0.90), side(z0, 0.90), side(z0 + 0.28, 1.89), None, None, None);
+                m.quad(PAINT, ITX_RED, side(start, 1.85), side(start, 3.04), side(-7.18, 3.04), side(-8.54, 1.85), None, None, None);
             }
         } else {
             m.sheet(PAINT, BLUE, &side, start, 3.04, z1, 3.24, None);
@@ -221,11 +230,17 @@ fn saloon(m: &CoachMesh, itx: bool, cab: bool, last: bool) {
         for j in js::range(0., n) {
             let z = mix(left, right, j / (n - 1.));
             let w = if itx { 1.59 } else { 1.29 };
+            if itx {
+                // 창틀과 유리 한 장. 자세한 모형의 중간 단계와 같다.
+                m.round(PAINT, MASK, &at(0.034), z, 2.39, w, 0.92, 0.139, 1.);
+                m.round(intercity::SALOON, SMOKE, &at(0.045), z, 2.39, w - 0.076, 0.844, 0.139, 1.);
+                continue;
+            }
             m.round(RUBBER, rgb(0x121921), &at(0.034), z, 2.47, w, 0.944, 0.1, 1.);
             m.sheet(WINDOW, GLASS, &at(0.045), z - w / 2. + 0.056, 2.057, z + w / 2. - 0.056, 2.886, None);
             m.sheet(MONITOR, rgb(0xf9e6be), &at(0.054), z - w / 2. + 0.09, 2.776, z + w / 2. - 0.09, 2.842, None);
             m.sheet(
-                MONITOR,
+                intercity::SALOON,
                 if j % 4. == 1. { rgb(0x454d52) } else { rgb(0x5c615e) },
                 &at(0.054),
                 z - w / 2. + 0.08,
@@ -240,8 +255,16 @@ fn saloon(m: &CoachMesh, itx: bool, cab: bool, last: bool) {
         }
         for end_sign in SIDES {
             let z = if end_sign < 0. && cab { -8.05 } else { end_sign * (end - 0.99) };
+            if itx {
+                // 골판과 흰 띠는 문짝에서도 이어진다. 양옆의 문틀만 검다.
+                for x in SIDES {
+                    m.sheet(RUBBER, rgb(0x12151b), &at(0.056), z + x * 0.494 - 0.024, 0.90, z + x * 0.494 + 0.024, 3.22, None);
+                }
+                m.round(intercity::SALOON, SMOKE, &at(0.073), z, 2.323, 0.328, 0.65, 0.108, 1.);
+                continue;
+            }
             m.sheet(RUBBER, COAL, &at(0.056), z - 0.5, 1., z + 0.5, 3.11, None);
-            m.sheet(PAINT, if itx { rgb(0x373f49) } else { BLUE }, &at(0.065), z - 0.45, 1.06, z + 0.45, 3.09, None);
+            m.sheet(PAINT, BLUE, &at(0.065), z - 0.45, 1.06, z + 0.45, 3.09, None);
             m.round(WINDOW, rgb(0x17232a), &at(0.073), z, 2.445, 0.49, 0.77, 0.1, 1.);
             m.sheet(ALLOY, STEEL, &at(0.075), z - 0.41, 1.13, z + 0.41, 1.19, None);
         }
@@ -333,7 +356,7 @@ pub(super) fn itx_cab(m: &CoachMesh) {
             let red = i <= 3. || j < 2. || j >= 16.;
             m.quad(
                 PAINT,
-                if red { ITX_RED } else { rgb(0x454958) },
+                if red { ITX_RED } else { MASK },
                 a[j as usize],
                 a[(j + 1.) as usize],
                 b[(j + 1.) as usize],
@@ -348,7 +371,7 @@ pub(super) fn itx_cab(m: &CoachMesh) {
         let a = band(y);
         let centre = [0., y, -8.61];
         for i in js::range(0., 18.) {
-            m.tri(PAINT, if y < 1. { COAL } else { rgb(0x484f56) }, a[i as usize], a[(i + 1.) as usize], centre);
+            m.tri(PAINT, if y < 1. { COAL } else { MASK }, a[i as usize], a[(i + 1.) as usize], centre);
         }
     }
     let windshield = |pad: f64| {
@@ -358,7 +381,7 @@ pub(super) fn itx_cab(m: &CoachMesh) {
         }
     };
     m.patch(RUBBER, rgb(0x161a21), &windshield(1.), 10., 4.);
-    m.patch(WINDOW, rgb(0x385061), &windshield(0.), 10., 4.);
+    m.patch(GLAZE, SMOKE, &windshield(0.), 10., 4.);
     let cover = |a: f64, y: f64| section(a, y, 0.031);
     for [a, b] in [[0.59, 0.86], [0.86, 1.26], [1.26, 1.62], [1.62, 1.89], [1.89, 2.17]] {
         m.sheet(RUBBER, COAL, &cover, -0.006, a, 0.006, b, None);
@@ -382,10 +405,11 @@ pub(super) fn itx_cab(m: &CoachMesh) {
             }
         };
         m.patch(RUBBER, rgb(0x171c27), &lens(0.96, 0.04), 9., 3.);
-        for a in [0.78, 1.05] {
+        // 안쪽이 전조등, 바깥쪽이 후미등이다. 지름과 색은 자세한 모형과 같다.
+        for (a, d, lamp) in [(0.78, 0.250, LIGHT), (1.05, 0.152, TAIL_ONLY)] {
             let pane = |offset: f64| move |x: f64, y: f64| section(s * (a + 0.33 * x), 2.12 + (a - 0.925) * 0.79 + y, offset);
-            m.round(ALLOY, rgb(0x747981), &pane(0.067), 0., 0., 0.228, 0.228, 0.113, 2.);
-            m.round(if a > 1. { LED } else { LIGHT }, rgb(0xf7ffe8), &pane(0.081), 0., 0., 0.171, 0.171, 0.085, 2.);
+            m.round(ALLOY, rgb(0x747981), &pane(0.067), 0., 0., d + 0.05, d + 0.05, d * 0.5 + 0.025, 2.);
+            m.round(lamp, rgb(0xfff3d5), &pane(0.081), 0., 0., d, d, d * 0.5, 2.);
         }
         m.round(RUBBER, rgb(0x7c1830), &cover, s * 0.195, 0.9, 0.176, 0.266, 0.088, 2.);
         for j in js::range_to(-3., 3.) {

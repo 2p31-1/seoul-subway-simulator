@@ -208,7 +208,8 @@ impl TongueMotion {
         Some(motion)
     }
     fn at_crossings(c: &Arc<Course>, a: f64, z: f64, model: &Model) -> Option<Self> {
-        if !c.line.code.starts_with("K1") {
+        // 6호선에는 신내 앞의 건넘선이 있다. 다른 토막에서는 아래의 `here`가 없어 전과 같다.
+        if !c.line.code.starts_with("K1") && c.line.code != "K6" {
             return None;
         }
         let home = Home::of(c, a, z, common);

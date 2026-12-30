@@ -455,6 +455,9 @@ pub struct GroundStream {
     serials: u64,
     /// The tiles on screen have changed since the traffic last heard of them.
     changed: bool,
+    /// The viewer came from elsewhere or out of the ground at once. No cars
+    /// until every street around is there: they would turn up with each tile.
+    cut: bool,
 }
 impl GroundStream {
     pub fn new(grounds: &Arc<Grounds>) -> Self {
@@ -481,6 +484,7 @@ impl GroundStream {
             light: None,
             serials: 0,
             changed: true,
+            cut: true,
         }
     }
     pub fn set_clock(&self, seconds: f64) {
@@ -549,6 +553,8 @@ impl GroundStream {
         let clear = prefs.weather == Weather::Clear;
         let reach = corridor_reach(low || !clear);
         if self.last != Some((here, active, reach)) {
+            // A train or a flight moves on by one tile at a time.
+            self.cut |= active && self.last.is_none_or(|((i, j), was, _)| !was || (i - here.0).abs().max((j - here.1).abs()) > 1);
             self.last = Some((here, active, reach));
             self.stream(x, z, active, here, low || !clear, work, sink);
         }
@@ -626,9 +632,10 @@ impl GroundStream {
         }
 
     }
-    /// Keep the traffic clear of the emergency services.
-    pub fn close(&mut self, places: &[crate::scene::emergency::Responder]) {
-        self.traffic.close(places.iter().map(|p| (crate::geom::v3(p.x, p.y, p.z), p.yaw)));
+    /// Keep the traffic clear of the emergency services, which are `here` or
+    /// about to come.
+    pub fn close(&mut self, places: &[crate::scene::emergency::Responder], here: bool) {
+        self.traffic.close(places.iter().map(|p| (crate::geom::v3(p.x, p.y, p.z), p.yaw)), here);
     }
     /// Which level crossings are closed for a train.
     pub fn shut(&mut self, sites: impl Iterator<Item = bool>) {
@@ -651,10 +658,16 @@ impl GroundStream {
     /// fill with cars when the traffic first hears of them.
     pub fn drive(&mut self, view: &GroundView, prefs: &Preferences, sink: &mut dyn SceneSink) {
         let GroundView { x, z, active, time, mode, .. } = *view;
+        if self.cut && self.wanted.iter().all(|p| !matches!(p, Plot::Street(cell) if !self.streets.contains_key(cell))) {
+            self.cut = false;
+            self.changed = true;
+            self.traffic.restart();
+        }
+        // 차가 없는 동안에도 신호등과 건너는 사람은 온 조각을 따라간다.
         let force = std::mem::take(&mut self.changed);
         let (kit, streets) = (&self.grounds.kit, &self.streets);
         let lanes = || in_order(streets).flat_map(|t| t.lanes.iter().cloned()).collect();
-        self.traffic.update(sink, kit, x, z, time, active && prefs.cars, lanes, force, mode != LightMode::Day, prefs.roads);
+        self.traffic.update(sink, kit, x, z, time, active && prefs.cars && !self.cut, lanes, force, mode != LightMode::Day, prefs.roads);
     }
     fn ask_layer(&mut self, i: u8, strips: Vec<Strip>, work: &mut Builder<Key, Job, Piece>) {
         // The old mesh stays until the new one is there.
@@ -820,6 +833,49 @@ mod tests {
     use crate::scene::world::stage::Stage;
     use crate::seoul::network::{Database, departure, seoul_network};
 
+    /// 고른 언덕은 먼 땅에서도 고른 높이다. 표고로 두면 가까운 땅으로 바뀔 때 공원로의 언덕이 27 m 꺼진다. 고른 자리가
+    /// 없는 노선의 먼 땅은 표고를 그대로 쓴다.
+    #[test]
+    fn the_far_land_stands_on_the_levelled_ground() {
+        use crate::scene::land::Surface;
+        fn far<'a, G: Surface + ?Sized>(land: &'a SeoulLand, hills: &'a Hills, ground: &'a G) -> FarLand<'a, G> {
+            let data = &land.data;
+            FarLand { course: &land.course, ground, raster: &data.raster, cover: &land.cover.cover, hills, water: &data.water }
+        }
+        let (data, hills, _) = Grounds::load_files().unwrap();
+        let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+        let lay = |code: &str| {
+            let (plan, tracks) = departure(&db, code, 0, 1., None, None);
+            let c = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
+            SeoulLand::new(&c, &data, &Arc::new(Clearance::new(&c)))
+        };
+        // 공원로 네거리 동쪽 아파트 밑의 두 마디. 표고는 44 m와 29 m다.
+        const HILL: [[f64; 2]; 2] = [[-7936., 6656.], [-7936., 6784.]];
+        const TILE: Cell = (-2, 1);
+        for code in ["K1", "K2"] {
+            let land = lay(code);
+            let tile = far(&land, &hills, &*land).tile(TILE);
+            for [x, z] in HILL {
+                let at = [x - f64::from(TILE.0) * SIZE, z - f64::from(TILE.1) * SIZE].map(|v| v as f32);
+                let node = tile.vertices.iter().find(|v| [v.position[0], v.position[2]] == at).expect("먼 땅의 마디");
+                let (y, near) = (f64::from(node.position[1]), land.road_base(x, z));
+                println!("{code} ({x}, {z}) 먼 땅 {y:.2} m, 가까운 땅 {near:.2} m");
+                assert!((y - near).abs() < 0.01, "{code} ({x}, {z}) 먼 땅 {y:.2} m, 가까운 땅 {near:.2} m");
+            }
+        }
+        let land = lay("K3");
+        // 고른 높이를 모르는 땅. 가장자리만 노선의 땅에서 읽는다.
+        let plain = |x: f64, z: f64| land.uncut(x, z);
+        let (own, raw) = (far(&land, &hills, &*land), far(&land, &hills, &plain));
+        let p = land.course.frame(land.course.length / 2.);
+        let keys = own.wanted(p.x, p.z, |_| false);
+        assert!(keys.contains(&TILE), "{keys:?}");
+        for key in keys {
+            let bits = |g: Geometry| g.vertices.iter().map(|v| v.position.map(f32::to_bits)).collect::<Vec<_>>();
+            assert!(bits(own.tile(key)) == bits(raw.tile(key)), "K3의 먼 땅이 달라짐 {key:?}");
+        }
+    }
+
     /// A hill and the textured tile in its place never share a frame, and
     /// every tile in sight is there as one of the two.
     #[test]
@@ -863,6 +919,69 @@ mod tests {
             assert_eq!(far.len(), ground.far.len(), "{d} m");
         }
         assert!(handed_over > 0, "the trip must cross into a tile that was a hill");
+        ground.dispose(&mut stage);
+        assert!(stage.is_empty());
+    }
+
+    /// 자리를 건너뛰거나 땅 위로 나온 뒤 거리의 조각이 하나씩 오는 동안에는 차가 없고, 다 온 장에 한꺼번에 나온다. 그 뒤에는
+    /// 보이는 차가 생기거나 없어지지 않는다.
+    #[test]
+    fn cars_come_once_after_a_jump() {
+        let (data, hills, power) = Grounds::load_files().unwrap();
+        let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = departure(&db, "K1", 0, 1., None, None);
+        let c = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
+        let kit = Surfaces::open();
+        street_materials(&kit);
+        let land = SeoulLand::new(&c, &data, &Arc::new(Clearance::new(&c)));
+        let grounds = Grounds::new(&land, &kit, hills, power);
+        let mut ground = GroundStream::new(&grounds);
+        let builder = grounds.clone();
+        let mut work: Builder<Key, Job, Piece> = Builder::new(2, move |key, job| match (key, job) {
+            (Key::Plot(plot), Job::Plot(order)) => Piece::Plot(builder.build(plot, order)),
+            _ => unreachable!("only the ground asks"),
+        });
+        let (prefs, mut stage) = (Preferences::default(), Stage::default());
+        let mut time = 500.;
+        // 처음, 몇 km를 건너뜀, 땅속에 들었다 같은 자리로 나옴.
+        let [here, there] = ["의정부", "방학"].map(|name| c.stations.iter().find(|s| s.stop.name == name).unwrap().d);
+        for (d, active) in [(here, true), (there, true), (there, false), (there, true)] {
+            let p = c.frame(d);
+            let (mut partly, mut full) = (0, 0);
+            let mut last: Option<HashMap<u64, [f64; 2]>> = None;
+            let mut done = false;
+            // 조각이 다 온 뒤로도 5초를 본다.
+            while full < 50 {
+                time += 0.1;
+                let view = GroundView { x: p.x, z: p.z, active, time, mode: LightMode::Day, extent: [d - 300., d + 480.], distance: d };
+                ground.update(&view, &prefs, &mut work, &mut stage);
+                if !done {
+                    match work.wait() {
+                        Some((Key::Plot(plot), Piece::Plot(built))) => ground.accept(plot, built, &mut stage),
+                        Some(_) => unreachable!(),
+                        None => done = true,
+                    }
+                }
+                ground.drive(&view, &prefs, &mut stage);
+                let missing = ground.wanted.iter().any(|p| matches!(p, Plot::Street(cell) if !ground.streets.contains_key(cell)));
+                assert_eq!(ground.cut, missing, "{d} m");
+                if !active || missing {
+                    partly += usize::from(missing);
+                    full += usize::from(!missing);
+                    continue;
+                }
+                full += 1;
+                let now: HashMap<u64, [f64; 2]> = ground.traffic.drawn().collect();
+                assert!(!now.is_empty(), "{d} m: 차가 없음");
+                let far = |[x, z]: &[f64; 2]| (x - p.x).hypot(z - p.z) > 480.;
+                if let Some(last) = &last {
+                    assert!(last.iter().all(|(name, at)| now.contains_key(name) || far(at)), "{d} m: 없어짐");
+                    assert!(now.iter().all(|(name, at)| last.contains_key(name) || far(at)), "{d} m: 생김");
+                }
+                last = Some(now);
+            }
+            assert!(!active || partly > 10, "{d} m: 조각이 하나씩 오지 않음 {partly}");
+        }
         ground.dispose(&mut stage);
         assert!(stage.is_empty());
     }

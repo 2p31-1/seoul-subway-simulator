@@ -134,6 +134,8 @@ pub struct Sweep<'a> {
     pub height: Option<&'a dyn Fn(f64, f64, f64) -> f64>,
     /// 열차의 선로와 비스듬한 선로가 1 m에 옆으로 가는 거리(askew.rs). 무늬의 가로줄을 단면이 아니라 그 선로에 직각으로 놓는다.
     pub skew: Option<&'a dyn Fn(f64) -> f64>,
+    /// (d, x)에서 단면의 점을 옮겨 놓을 x. 단면의 한쪽 끝만 자를 때 쓴다.
+    pub cut: Option<&'a dyn Fn(f64, f64) -> f64>,
 }
 /// A road and how far its rails lie above the player's at a distance.
 pub type Lift = (usize, fn(&Course, usize, f64) -> f64);
@@ -746,6 +748,7 @@ impl Batch {
             let middle = if lean == 0. { 0. } else { p.onto(offset * sign) };
             for j in 0..span {
                 let [xx, h, k] = points[j];
+                let xx = o.cut.map_or(xx, |f| f(d, xx));
                 let y = o.height.map_or(h, |f| f(d, xx, h));
                 let x = (xx * width * cosine + offset) * sign - y * sine;
                 let brightness = k * o.lum.map_or(1., |f| f(d, x, y));

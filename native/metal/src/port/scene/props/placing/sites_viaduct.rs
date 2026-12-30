@@ -62,7 +62,7 @@ mod tests {
     use crate::material::{WEB_LOOK, mat};
     use crate::scene::clearance::Clearance;
     use crate::scene::korean_stalls::{below, korean_stalls};
-    use crate::scene::rail_ground::rail_pier_site;
+    use crate::scene::rail_ground::{grid_start, rail_pier_site};
     use crate::scene::seongsu::junction_piers;
     use crate::scene::seoul_land::{LandData, SeoulLand};
     use crate::scene::storefronts::testing::batch;
@@ -86,9 +86,11 @@ mod tests {
                 let piers = |d: f64| {
                     let mut out = junction_piers(&c, d - 400., d + 400.);
                     let centre = |d: f64| gap_at(&c, d) / 2.;
-                    let first = js::floor((d - 400.) / 27.);
+                    // The viaduct counts its piers from here, which is not 0 for the up trains.
+                    let start = grid_start(&c, 27.);
+                    let first = js::floor((d - 400. - start) / 27.);
                     for i in js::range(0., 30.) {
-                        let Some(site) = rail_pier_site(&c, (first + i) * 27., &centre, &[0.]) else { continue };
+                        let Some(site) = rail_pier_site(&c, start + (first + i) * 27., &centre, &[0.]) else { continue };
                         out.extend(site.posts.iter().map(|x| {
                             let (p, at) = (c.frame(site.d), (centre(site.d) + x) * c.layout_sign(site.d));
                             [p.x - p.dz * p.onto(at), p.z + p.dx * p.onto(at)]

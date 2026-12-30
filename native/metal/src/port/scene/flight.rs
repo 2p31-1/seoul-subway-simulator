@@ -161,7 +161,8 @@ impl Flight {
     /// On the platform beside the first car, or by the track ahead of the
     /// train.
     fn alight(&mut self, c: &Course, d: f64) {
-        let front = d + c.half_train;
+        // 첫 차의 앞머리. 거리로 더하면 굽은 굴에서 차 안에 내려선다.
+        let front = c.shift(d, c.half_train);
         let st = c.nearest(front - 14.);
         if (st.d - front + 14.).abs() < st.half - 2. {
             self.distance = front - 14.;
@@ -375,7 +376,7 @@ impl Flight {
         }
         let mut v = self.position;
         if mode == FlightMode::Drone {
-            let nose = d + c.half_train;
+            let nose = c.shift(d, c.half_train);
             if c.tunnel(nose) {
                 // An underground line may have no surface map at all. Use a
                 // forward tether below the contact wire and within the track bore.

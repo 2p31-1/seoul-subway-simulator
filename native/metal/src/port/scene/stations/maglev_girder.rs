@@ -4,7 +4,7 @@ use super::maglev_switch::maglev_switch;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::{Batch, P, Sweep};
-use crate::scene::rail_ground::{rail_decks, rail_foot, rail_pier_site};
+use crate::scene::rail_ground::{grid_start, rail_decks, rail_foot, rail_pier_site};
 use crate::scene::turnout::Axis;
 use crate::scene::way::gap_at;
 
@@ -37,9 +37,10 @@ pub fn maglev_viaduct(b: &Batch, a: f64, z: f64) {
     let centre = |d: f64| gap_at(c, d) / 2.;
     let middle: [Axis; 1] = [&centre];
     let pitch = 25.;
-    let mut i = js::floor((a - 13.) / pitch);
-    while i * pitch < z + 13. {
-        let at = i * pitch;
+    let start = grid_start(c, pitch);
+    let mut i = js::floor((a - 13. - start) / pitch);
+    while i * pitch + start < z + 13. {
+        let at = i * pitch + start;
         i += 1.;
         let wide = gap_at(c, at) > 7.;
         // Where the tracks part, near Terminal 1, each girder has its own pier.

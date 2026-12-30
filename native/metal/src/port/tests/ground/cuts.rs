@@ -2,21 +2,27 @@
 //! - bare: 옹벽이 뒤쪽 땅보다 3 m 넘게 높이 서 있다
 //! - open: 땅이 옆의 구조물보다 1 m 넘게 높다. 벽이 있어야 할 자리다
 //! - ledge: 땅을 비운 곳과 그려진 벽의 안쪽 면 사이에 땅이 0.3 m 넘게 남았다
-//! - hole: 바깥 선로에서 5 m 넘게 떨어진 땅이 비어 있다
+//! - hole: 바깥 선로에서 5 m 넘게 떨어진 땅이, 거기 놓인 것(`Known`) 없이 비어 있다
 //! - buried: 벽 안쪽에서 땅이 레일이나 열차 자리를 덮는다
 //! - roads: 도로나 보도가 열차 자리로 들어온다(도로의 길이)
 use super::{Built, Runs, land, lines};
 use seoul_port::course::Course;
 use seoul_port::material::Surfaces;
 use seoul_port::scene::arex_west::arex_west_at;
+use seoul_port::scene::byeongjeom_dive::trench;
 use seoul_port::scene::cut_sides::{Sides, own_sides};
-use seoul_port::scene::land::Surface;
-use seoul_port::scene::pits::pits;
+use seoul_port::scene::land::{Land, Surface};
+use seoul_port::scene::other_lines::along;
+use seoul_port::scene::pits::{Pit, pits};
 use seoul_port::scene::seoul_facades::load_seoul_trees;
 use seoul_port::scene::seoul_land::{SeoulLand, cut_rise};
+use seoul_port::scene::stair_pit::outline;
 use seoul_port::scene::stations::sindun::walled_cut;
+use seoul_port::scene::subway_entrances::entrances;
+use seoul_port::scene::underpass::wells;
 use seoul_port::scene::way::{gap_at, outer_axis, track_section};
 use seoul_port::scene::yard_joins::join_openings;
+use seoul_port::seoul::map::own_decks;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -40,11 +46,70 @@ fn most(of: impl IntoIterator<Item = f64>) -> f64 {
     of.into_iter().fold(f64::NEG_INFINITY, f64::max)
 }
 
+/// 옹벽 사이로 내려가는 옆 선로의 한 단면. 땅에서 잰다.
+struct Strip {
+    at: [f64; 2],
+    way: [f64; 2],
+    /// 단면에서 앞뒤로 이만큼까지.
+    reach: f64,
+    /// 선로마다, 또는 한 노반마다 두 옹벽의 바깥 면.
+    walls: Vec<[f64; 2]>,
+}
+/// 옆 구조물이 놓이느라 땅을 비운 자리. 지하차도와 출구의 계단은 `seoul_land.rs`가 구멍을 낼 때 쓰는 네모 그대로이고, 옆 선로는 그
+/// 옹벽까지다. 그보다 넓게 빈 땅은 그대로 hole이다.
+#[derive(Default)]
+struct Known {
+    pits: Vec<Pit>,
+    strips: Vec<Strip>,
+}
+impl Known {
+    /// 옹벽의 바깥 면까지(way.rs, byeongjeom_dive.rs)와, 땅의 격자를 옹벽에 맞출 때 벽 뒤로 두는 틈(seoul_land.rs의 `fit_to_walls`).
+    const WALL: f64 = 3.02;
+    const LOOSE: f64 = 0.3;
+    fn new(land: &SeoulLand) -> Self {
+        let c = &land.course;
+        let ramps = wells(&land.grade, &|x, z| land.ground(x, z));
+        let stairs = entrances().filter_map(|e| Some(outline(e, land.dug_to(e)?)));
+        let pits = ramps.into_iter().chain(stairs).map(Pit::over).collect();
+        let out = Self::WALL + Self::LOOSE;
+        // 병점 남쪽에서 경부선 밑을 지나는 서동탄 상행.
+        let mut strips: Vec<Strip> = trench(c).iter().map(|p| Strip { at: [p.x, p.z], way: [p.dx, p.dz], reach: 4.5, walls: vec![[-out, out]] }).collect();
+        // 제 연선을 스스로 짓는 옆 노선. 금정의 범계 쪽에서 4호선의 두 선로는 1호선의 양옆에서 저마다 옹벽 사이로 내려간다.
+        for (o, [u, v]) in along(c).iter().flat_map(|row| row.spans.iter().map(move |[_, there]| (&row.course, *there))) {
+            let platform = |d: f64| o.stations.iter().any(|s| (s.d - d).abs() < s.half + 12.);
+            let walled = |d: f64| d > 0. && d < o.length && !o.tunnel(d) && cut_rise(o, d) > 0.8 && !platform(d) && own_sides(o, d) != Some(Sides::Open);
+            let from = u.min(v) - 48.;
+            for d in (0..).map(|i| from + f64::from(i) * 4.).take_while(|d| *d <= u.max(v) + 48.) {
+                if d <= 0. || d >= o.length || o.tunnel(d) || ![-48., -24., 0., 24., 48.].iter().any(|e| walled(d + e)) {
+                    continue;
+                }
+                let (p, sign) = (o.frame(d), o.layout_sign(d));
+                let beds = if own_decks(o, d) { vec![[0.; 2], [gap_at(o, d); 2]] } else { vec![SIDES.map(|e| outer_axis(o, d, e))] };
+                let wall = |[l, r]: [f64; 2]| {
+                    let [l, r] = [l - out, r + out].map(|x| p.onto(x * sign));
+                    [l.min(r), l.max(r)]
+                };
+                strips.push(Strip { at: [p.x, p.z], way: [p.dx, p.dz], reach: 2.5, walls: beds.into_iter().map(wall).collect() });
+            }
+        }
+        Self { pits, strips }
+    }
+    fn holds(&self, x: f64, z: f64) -> bool {
+        let between = |s: &Strip| {
+            let ([dx, dz], [u, v]) = (s.way, [x - s.at[0], z - s.at[1]]);
+            let across = v * dx - u * dz;
+            (u * dx + v * dz).abs() <= s.reach && s.walls.iter().any(|[l, r]| (*l..=*r).contains(&across))
+        };
+        self.pits.iter().any(|pit| pit.holds(x, z)) || self.strips.iter().any(between)
+    }
+}
+
 fn walls(c: &Arc<Course>, land: &SeoulLand, seen: &mut HashSet<(i64, i64)>, out: &mut Found, runs: &mut Runs) {
     let kit = Surfaces::open();
     load_seoul_trees(&kit);
     // The land also opens over the stairs and halls of stations.
     let stairs = pits(c, |x, z| land.ground(x, z));
+    let known = Known::new(land);
     let mut section: Option<(f64, Built)> = None;
     let mut note = |kind, d, size| runs.note(kind, d, size, STEP * 3.);
     for d in (0..).map(|i| f64::from(i) * STEP).take_while(|d| *d < c.length) {
@@ -64,7 +129,11 @@ fn walls(c: &Arc<Course>, land: &SeoulLand, seen: &mut HashSet<(i64, i64)>, out:
             let (x, z) = at(across);
             land.ground(x, z) - p.y
         };
-        if SIDES.iter().any(|e| [5., 7., 9.].iter().any(|w| open(outer_axis(c, d, *e) + e * w))) {
+        let bare = |across: f64| {
+            let (x, z) = at(across);
+            open(across) && !known.holds(x, z)
+        };
+        if SIDES.iter().any(|e| [5., 7., 9.].iter().any(|w| bare(outer_axis(c, d, *e) + e * w))) {
             out.hole += STEP;
             note("hole", d, 1.);
         }
@@ -182,8 +251,8 @@ fn streets(c: &Course, land: &SeoulLand, seen: fn(&Course, f64) -> bool, out: &m
             continue;
         }
         let grade = land.grade.profile(id);
-        // 폭이 6 m에 못 미치는 길에는 보도를 깔지 않는다(seoul_roads.rs).
-        let pavement = if r.bridge || r.freeway || r.width < 6. { 0. } else if r.width >= 10. { 2.56 } else { 1.64 };
+        // 골목에는 보도를 깔지 않는다(seoul_roads.rs).
+        let pavement = if r.bridge || r.freeway || !r.is_street() { 0. } else if r.width >= 10. { 2.56 } else { 1.64 };
         let (dx, dz, reach) = ((r.u - r.x) / length, (r.v - r.z) / length, r.width / 2. + pavement);
         let count = (length / 4.).ceil();
         for i in 0..count as usize {
@@ -196,6 +265,23 @@ fn streets(c: &Course, land: &SeoulLand, seen: fn(&Course, f64) -> bool, out: &m
             }
         }
     }
+}
+
+/// `Known`은 구조물이 놓인 자리만 뺀다. 그 네모나 옹벽보다 넓게 빈 땅은 여전히 hole이다.
+#[test]
+fn only_the_ground_of_a_known_structure_is_no_hole() {
+    let known = Known {
+        pits: vec![Pit::over([[0., 0.], [4., 0.], [4., 10.], [0., 10.]])],
+        strips: vec![Strip { at: [40., 0.], way: [1., 0.], reach: 2.5, walls: vec![[-3.32, 3.32], [20., 26.64]] }],
+    };
+    for [x, z] in [[2., 5.], [3.9, 9.9], [40., 0.], [42., 3.2], [38., -3.2], [40., 23.]] {
+        assert!(known.holds(x, z), "{x} {z}");
+    }
+    // 네모의 바로 밖, 두 옹벽의 바로 뒤, 두 노반의 사이, 단면의 앞.
+    for [x, z] in [[4.2, 5.], [2., 10.2], [40., 3.6], [40., -3.6], [40., 12.], [40., 27.], [43., 0.]] {
+        assert!(!known.holds(x, z), "{x} {z}");
+    }
+    assert!(!Known::default().holds(2., 5.));
 }
 
 // 남위례와 검바위에서는 옹벽이 땅보다 18 m, 10 m 높게 서 있었다.

@@ -1375,7 +1375,9 @@ mod tests {
                 // 3번 승강장의 대피선은 지도의 조각 대신 옆 선로의 표로 그린다.
                 let mut drawn: Vec<[[f64; 3]; 2]> = vec![];
                 for (k, [a, z]) in other_roads(&c) {
+                    // 3 m로 나누어떨어지지 않는 마지막 토막도 그려진다. 끝을 빠뜨리면 선로가 3 m까지 짧아 보인다.
                     let points: Vec<[f64; 3]> = js::through(a, z, 3.)
+                        .chain([z])
                         .map(|d| {
                             let p = c.place(d, axis(&c, k, d) * c.layout_sign(d), rise(&c, k, d));
                             [p.x, p.y, p.z]

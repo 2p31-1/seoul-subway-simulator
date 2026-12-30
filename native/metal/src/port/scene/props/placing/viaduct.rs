@@ -231,21 +231,25 @@ fn under(b: &Batch, d: f64, x: f64, posts: &[f64], ends: [f64; 2], soffit: f64, 
     if seen(c, d).is_none() && !beyond && platform.is_none_or(|p| &*p.stop.code != "237") {
         return;
     }
-    let (p, q) = (b.coord(d, x, soffit), b.coord(d, x + 1., soffit));
-    let across = [q.x - p.x, q.z - p.z];
+    // 배치를 옮기는 곳(warp.rs)에서는 배치의 1 m가 땅 위의 1 m가 아니다. 가운데에서 1 m를 재어 곱하면 차도 건너에 선
+    // 기둥에서 1 m 넘게 밀려, 띠가 기둥을 벗어나거나 차도에서 멀다고 빠진다. 기둥처럼 저마다의 자리를 땅에서 잰다.
+    let (f, side) = (b.frame(d), b.layout_sign(d));
+    let out = |r: f64| (f.onto((x + r) * side) - f.onto(x * side)) * side;
+    let p = b.coord(d, x, soffit);
+    let across = [-f.dz * side, f.dx * side];
     // Below a platform the columns stay square.
     let round = platform.is_none() && round(c, d);
     if platform.is_none() && !beyond {
         let wide = if round { ROUND } else { SQUARE[0] };
         let at = v3(p.x, p.y + 0.02, p.z);
-        let head = Head { at, across, posts: posts.to_vec(), ends, wide, depth: 0.05, drop: 0.92, half: 1.06, run: RUN };
+        let head = Head { at, across, posts: posts.iter().map(|r| out(*r)).collect(), ends: ends.map(out), wide, depth: 0.05, drop: 0.92, half: 1.06, run: RUN };
         if head.roomy(verge_land(c).as_deref()) {
             head.draw(b, 0xbdb9b2);
         }
     }
     // Seongsu has paint of its own, and none was seen below Buramsan.
     if platform.is_none_or(|p| !matches!(&*p.stop.code, "211" | "409")) {
-        for r in posts {
+        for r in posts.iter().map(|r| out(*r)) {
             paint(b, p.x + across[0] * r, p.z + across[1] * r, p.y, across, (!round).then_some(SQUARE));
         }
     }
@@ -332,9 +336,13 @@ pub(crate) fn arch(b: &Batch, d: f64, middle: f64, base: f64) -> bool {
 fn arched(b: &Batch, d: f64, middle: f64, base: f64) -> bool {
     let [reach, wide, deep] = LEG;
     // The crosshead above ends at -3.22 m.
-    let (at, q) = (b.coord(d, middle, -3.2), b.coord(d, middle + 1., -3.2));
-    let across = [q.x - at.x, q.z - at.z];
-    let head = Head { at, across, posts: vec![-reach, reach], ends: [-reach - wide, reach + wide], wide, depth: 0.45, drop: 0.85, half: deep, run: CHAMFER };
+    // `under`처럼 다리와 보의 끝을 저마다 땅에서 잰다. 가운데의 1 m를 곱하면 보의 끝이 다리에서 많게는 0.3~0.4 m 밀린다(셈).
+    let (f, side) = (b.frame(d), b.layout_sign(d));
+    let out = |r: f64| (f.onto((middle + r) * side) - f.onto(middle * side)) * side;
+    let at = b.coord(d, middle, -3.2);
+    let across = [-f.dz * side, f.dx * side];
+    let (posts, ends) = (vec![out(-reach), out(reach)], [-reach - wide, reach + wide].map(out));
+    let head = Head { at, across, posts, ends, wide, depth: 0.45, drop: 0.85, half: deep, run: CHAMFER };
     if !head.roomy(verge_land(&b.course).as_deref()) {
         return false;
     }
@@ -413,6 +421,200 @@ pub(super) mod tests {
             }
             assert!(portals >= 2, "{} {} {portals}", c.line.code, c.dir);
         }
+    }
+    /// 두 방향의 열차가 고가 밑에서 같은 교각을 본다. 차도의 자리는 땅의 좌표로 꾸민 것이라 두 방향에 같다.
+    #[test]
+    fn piers_stand_at_one_place_for_both_directions() {
+        use crate::scene::rail_ground::{grid_start, rail_decks, rail_pier_site};
+        use crate::scene::way::gap_at;
+        if WEB_LOOK {
+            return;
+        }
+        let (mut seen, mut moved, mut wrong) = (0, 0, vec![]);
+        for line in ["K2", "K7"] {
+            let [down, up] = courses(line);
+            if up.track.lane.is_none() {
+                continue;
+            }
+            // 역마다 앞뒤 `reach`까지의 기둥을 땅의 좌표로.
+            let feet = |c: &Arc<Course>, code: &str, reach: f64| {
+                let street = |x: f64, z: f64, _: f64| js::sin(x / 17.) * js::cos(z / 23.) > -0.3;
+                set_verge_land(c, VergeLand { rail_pier_clear: Some(Box::new(street)), ..flat(0., 9.) });
+                let st = c.stations.iter().find(|s| &*s.stop.code == code)?;
+                let centre = |d: f64| gap_at(c, d) / 2.;
+                let deck = rail_decks(c).iter().find(|p| st.d >= p.a && st.d < p.z).copied();
+                let pitch = deck.map_or(27., |p| (p.z - p.a) / js::max(1., js::round((p.z - p.a) / 27.)));
+                let origin = deck.map_or_else(|| grid_start(c, pitch), |p| p.a + pitch / 2.);
+                let mut out = vec![];
+                let mut i = js::ceil((st.d - reach - origin) / pitch);
+                while origin + i * pitch < st.d + reach {
+                    let at = origin + i * pitch;
+                    i += 1.;
+                    let Some(site) = rail_pier_site(c, at, &centre, &[0.]) else { continue };
+                    for x in &site.posts {
+                        let p = c.place(site.d, (centre(site.d) + x) * c.layout_sign(site.d), 0.);
+                        out.push(([p.x, p.z], js::abs(site.d - at) > 1. || *x != 0.));
+                    }
+                }
+                Some(out)
+            };
+            for st in down.stations.iter().filter(|s| s.outside) {
+                let (Some(one), Some(other)) = (feet(&down, &st.stop.code, 100.), feet(&up, &st.stop.code, 180.)) else { continue };
+                for (p, shifted) in one {
+                    seen += 1;
+                    moved += usize::from(shifted);
+                    if !other.iter().any(|(q, _)| js::hypot(&[p[0] - q[0], p[1] - q[1]]) < 0.3) {
+                        wrong.push(format!("{line} {} {:.1} {:.1}", st.stop.name, p[0], p[1]));
+                    }
+                }
+            }
+        }
+        println!("기둥 {seen}, 차도를 피한 것 {moved}, 어긋난 것 {wrong:?}");
+        assert!(seen > 50 && moved > 10, "{seen} {moved}");
+        // 꾸민 차도의 가장자리에 몇 cm로 걸린 자리는 두 방향의 표본 차이로 갈릴 수 있다.
+        assert!(wrong.len() * 50 <= seen, "{} of {seen}: {wrong:?}", wrong.len());
+    }
+    /// 순환선의 거리는 열차를 탄 역에서 시작하므로 그 역이 다리의 한가운데를 자를 수 있다. 어느 역에서 어느 쪽으로
+    /// 타든 역의 교각은 실제 차도 사이의 한 자리에 선다. 시청은 굴 안이라, 거기서 탄 하행이 잣대다.
+    #[test]
+    fn a_station_keeps_its_piers_wherever_the_train_was_boarded() {
+        use crate::scene::rail_ground::{pier_sites, rail_decks};
+        use crate::scene::seoul_land::{LandData, rail_pier_clear};
+        use crate::scene::way::gap_at;
+        if WEB_LOOK {
+            return;
+        }
+        const NEAR: f64 = 130.;
+        let maps = LandData::load().unwrap();
+        let stops: Vec<String> = DATA.route("K2").stops.iter().map(|s| s.code.to_string()).collect();
+        let ride = |start: usize, dir: f64| {
+            let (plan, tracks) = departure(&DATA, "K2", start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            assert!(dir > 0. || c.track.lane.is_some(), "상행이 하행의 선형을 달리지 않는다");
+            c
+        };
+        // 이 선형에서 보는 역 `code`의 가운데와 교각들.
+        let feet = |code: &str, c: Arc<Course>| {
+            let streets = maps.clone();
+            let clear = move |x: f64, z: f64, r: f64| rail_pier_clear(&streets.streets, &streets.yards, x, z, r, false);
+            set_verge_land(&c, VergeLand { rail_pier_clear: Some(Box::new(clear)), ..flat(0., 9.) });
+            let at = c.stations.iter().find(|s| &*s.stop.code == code).unwrap().d;
+            let centre = |d: f64| gap_at(&c, d) / 2.;
+            let place = |d: f64, x: f64| {
+                let p = c.place(d, (centre(d) + x) * c.layout_sign(d), 0.);
+                [p.x, p.z]
+            };
+            let mut out = vec![];
+            for i in -9..9 {
+                let (a, z) = (at + 20. * f64::from(i), at + 20. * f64::from(i + 1));
+                let Some(deck) = rail_decks(&c).iter().find(|p| (p.a..p.z).contains(&((a + z) / 2.))).copied() else { continue };
+                let sites = pier_sites(&c, Some(deck), [a, z], &centre);
+                for site in sites.iter().filter(|s| s.d >= a && s.d < z && s.d >= deck.a + 2. && s.d < deck.z - 2.) {
+                    out.extend(site.posts.iter().map(|x| place(site.d, *x)));
+                }
+            }
+            (place(at, 0.), out)
+        };
+        let far = |p: &[f64; 2], q: &[f64; 2]| js::hypot(&[p[0] - q[0], p[1] - q[1]]);
+        for code in ["209", "210", "212", "213"] {
+            let at = stops.iter().position(|s| s == code).unwrap();
+            let (middle, base) = feet(code, ride(0, 1.));
+            let count = base.iter().filter(|p| far(p, &middle) < NEAR).count();
+            assert!(count >= 5, "{code}: {count}");
+            // 시청에서 탄 상행, 앞 역과 뒤 역에서 이 역으로 오는 열차, 이 역에서 탄 열차.
+            for (start, dir) in [(0, -1.), (at - 1, 1.), (at + 1, -1.), (at, 1.), (at, -1.)] {
+                let c = ride(start, dir);
+                let (_, other) = feet(code, c.clone());
+                let lone = |a: &[[f64; 2]], b: &[[f64; 2]], reach: f64| -> Vec<[f64; 2]> {
+                    let near = |p: &[f64; 2]| far(p, &middle) < NEAR;
+                    a.iter().filter(|p| near(p) && !b.iter().any(|q| far(p, q) < reach)).copied().collect()
+                };
+                let apart = |b: &[[f64; 2]], reach: f64| [lone(&other, b, reach), lone(b, &other, reach)].concat();
+                // 상행과 그 상행이 달리는 하행의 선형은 표본까지 같다.
+                if dir < 0. {
+                    let (_, down) = feet(code, c.map());
+                    let wrong = apart(&down, 0.3);
+                    assert!(wrong.is_empty(), "{code} {}에서 탄 상행: {wrong:.1?}", stops[start]);
+                }
+                // 탄 역이 다르면 표본이 몇 cm 달라, 차도나 계단에 그만큼으로 걸린 교각은 다음 자리(옆 1 m, 앞뒤 3 m)에 설
+                // 수 있다. 네 역에서 셈한 그런 자리는 많아야 셋이다.
+                let (wrong, lost) = (apart(&base, 0.3), apart(&base, 3.5));
+                println!("{code} {}에서 {dir:+}: 기둥 {count}, 어긋난 것 {wrong:.1?}", stops[start]);
+                assert!(wrong.len() * 2 <= count && lost.is_empty(), "{code} {} {dir}: {wrong:.1?} {lost:.1?}", stops[start]);
+            }
+        }
+    }
+    /// 의정부 경전철, 자기부상, 공항철도와 옆 노선의 고가도 그렇다. 그린 기둥을 그대로 견준다.
+    #[test]
+    fn piers_of_the_other_viaducts_stand_at_one_place_too() {
+        use crate::scene::arex_west::arex_west_at;
+        use crate::scene::other_lines::{line_code, other_roads, rise};
+        use crate::scene::stations::neighbour::neighbour_roads;
+        use crate::scene::way::viaduct;
+        if WEB_LOOK {
+            return;
+        }
+        let kit = Surfaces::open();
+        let own = |b: &Batch, a: f64, z: f64| viaduct(b, a, z);
+        let beside = |b: &Batch, a: f64, z: f64| {
+            for road in neighbour_roads(&b.course, a, z).into_iter().filter(|r| !r.self_drawn(&b.course, (a + z) / 2.)) {
+                if let Some(lift) = road.lift() {
+                    b.raised(lift, || road.bank(b));
+                }
+            }
+        };
+        let mut faults = vec![];
+        // 노선, 토막의 길이, 있어야 할 기둥과 차도를 피한 기둥의 수.
+        for (line, long, least, aside) in [("Kj", 40., 200, 20), ("Kp", 40., 100, 10), ("Ke", 40., 25, 3), ("Kd", 20., 6, 1)] {
+            let [down, up] = courses(line);
+            let lane = up.track.lane.as_ref().expect("the up trains share the course");
+            let high = |d: f64| {
+                let over = |i: usize| line_code(&down, i) == Some("K4") && rise(&down, i, d) > 3.2;
+                other_roads(&down).any(|(i, [a, z])| (a..=z).contains(&d) && over(i))
+            };
+            let here = |mid: f64| match line {
+                "Ke" => arex_west_at(&down, mid) && !down.tunnel(mid),
+                "Kd" => high(mid),
+                _ => true,
+            };
+            // 토막의 끝이 기둥의 자리와 겹치지 않게 어중간한 데서 시작한다.
+            let parts: Vec<[f64; 2]> = js::upto(1.3, down.length - long, long).map(|a| [a, a + long]).filter(|[a, z]| here((a + z) / 2.)).collect();
+            let feet = |c: &Arc<Course>, parts: &[[f64; 2]], open: bool| {
+                let street = move |x: f64, z: f64, _: f64| open || js::sin(x / 17.) * js::cos(z / 23.) > -0.3;
+                set_verge_land(c, VergeLand { rail_pier_clear: Some(Box::new(street)), ..flat(0., 9.) });
+                let mut out: Vec<[f64; 2]> = vec![];
+                for &[a, z] in parts {
+                    let b = Batch::new(c, &kit, "piers");
+                    if line == "Kd" { beside(&b, a, z) } else { own(&b, a, z) }
+                    let draws = b.finish().draws;
+                    // `Batch::add`는 굵은 `COLUMN`을 `SEOUL_PIER`로 바꾸어 담는다.
+                    let key = if line == "Kd" { Mat::CEMENT } else { Mat::SEOUL_PIER };
+                    for i in draws.iter().filter(|r| r.material == key).flat_map(|r| &r.instances) {
+                        let [w, h, l] = [0, 1, 2].map(|k| js::hypot(&i.columns[k].map(f64::from)));
+                        let shaft = if line == "Kd" { js::abs(w - 2.) < 0.01 && js::abs(l - 1.9) < 0.01 } else { js::min(w, l) > 1.4 };
+                        if shaft && h > 0.5 {
+                            out.push([f64::from(i.columns[3][0]), f64::from(i.columns[3][2])]);
+                        }
+                    }
+                }
+                out
+            };
+            let back: Vec<[f64; 2]> = parts.iter().map(|[a, z]| [lane.reference(*z), lane.reference(*a)]).collect();
+            let (one, other, plain) = (feet(&down, &parts, false), feet(&up, &back, false), feet(&down, &parts, true));
+            let lone = |p: &[f64; 2], all: &[[f64; 2]]| !all.iter().any(|q| js::hypot(&[p[0] - q[0], p[1] - q[1]]) < 0.3);
+            let moved = one.iter().filter(|p| lone(p, &plain)).count();
+            let wrong: Vec<_> = one.iter().filter(|p| lone(p, &other)).chain(other.iter().filter(|p| lone(p, &one))).collect();
+            println!("{line}: 기둥 {}와 {}, 차도를 피한 것 {moved}, 어긋난 것 {wrong:.1?}", one.len(), other.len());
+            if one.len() < least || other.len() < least || moved < aside {
+                faults.push(format!("{line}: 기둥 {}와 {}, 피한 것 {moved}", one.len(), other.len()));
+            }
+            // 꾸민 차도의 가장자리에 몇 cm로 걸린 자리는 갈릴 수 있다. 한 기둥이 갈리면 양쪽에서 하나씩 센다.
+            if wrong.len() > 2 + one.len() / 25 {
+                faults.push(format!("{line}: {} of {}: {wrong:.1?}", wrong.len(), one.len()));
+            }
+        }
+        // 한 노선이 틀려도 나머지를 마저 본다.
+        assert!(faults.is_empty(), "{faults:#?}");
     }
     /// The row of piers between the platforms of Seongsu and its junction stands under the same
     /// four roads as the first row of the junction, and at one place for the trains either way.
@@ -543,6 +745,49 @@ pub(super) mod tests {
             assert_eq!(draws.iter().filter(|d| d.range.as_ref().is_some_and(|r| r.far <= FAR)).count(), painted);
         }
     }
+    /// 두 선로를 저마다의 중심선으로 옮기는 곳에서도 차도 건너 기둥의 띠가 기둥을 감싼다. 예전에는 가운데에서 잰 1 m를
+    /// 곱해, 건대입구 동쪽에서 띠가 옆으로 밀리거나 빠졌다.
+    #[test]
+    fn paint_stays_on_the_far_columns() {
+        use crate::model::Shape;
+        use crate::scene::way::gap_at;
+        if WEB_LOOK || !WITH_STREETS {
+            return;
+        }
+        let mut pushed = 0;
+        for c in courses("K2") {
+            let at = |code: &str| c.stations.iter().find(|s| &*s.stop.code == code).unwrap().d;
+            let way = js::sign(at("213") - at("212"));
+            for i in 0..20 {
+                let d = at("212") + way * (150. + 30. * f64::from(i));
+                set_verge_land(&c, flat(c.frame(d).y - 12., 2.));
+                for x in [-0.5, 0.5].map(|k| k * gap_at(&c, d)) {
+                    let b = Batch::new(&c, &Surfaces::open(), "viaduct");
+                    let (p, q) = (b.coord(d, x, 0.), b.coord(d, x + 1., 0.));
+                    let posts = [-15., 15.];
+                    let places = posts.map(|r| b.coord(d, x + r, 0.));
+                    pushed += usize::from(posts.iter().zip(&places).any(|(r, s)| js::hypot(&[p.x + (q.x - p.x) * r - s.x, p.z + (q.z - p.z) * r - s.z]) > 0.5));
+                    under(&b, d, x, &posts, [-16.7, 16.7], -2.45, None);
+                    let draws = b.finish().draws;
+                    let spots: Vec<[f64; 2]> = draws
+                        .iter()
+                        .filter(|d| d.range.is_some())
+                        .filter_map(|d| if let Shape::Standard(g) = &d.shape { Some(g) } else { None })
+                        .flat_map(|g| g.vertices.iter().map(|v| [f64::from(v.position[0]), f64::from(v.position[2])]))
+                        .collect();
+                    for s in places {
+                        let near: Vec<_> = spots.iter().filter(|p| js::hypot(&[p[0] - s.x, p[1] - s.z]) < 4.).collect();
+                        // 네 면에 꼭짓점이 넷씩이다.
+                        assert_eq!(near.len(), 16, "{} {d} {x}", c.dir);
+                        let middle = [0, 1].map(|k| near.iter().map(|p| p[k]).sum::<f64>() / 16.);
+                        assert!(js::hypot(&[middle[0] - s.x, middle[1] - s.z]) < 0.01, "{} {d} {x}: {middle:?}", c.dir);
+                    }
+                }
+            }
+        }
+        // 예전의 셈이 크게 어긋나는 자리가 이 가운데 있다.
+        assert!(pushed > 0);
+    }
     /// The legs of an arch stand where the round columns did, and its beam
     /// stays between them, below the crosshead. A low deck keeps the columns.
     #[test]
@@ -562,5 +807,46 @@ pub(super) mod tests {
             set_verge_land(&c, flat(c.frame(d).y - height, 9.));
             assert_eq!(arched(&Batch::new(&c, &Surfaces::open(), "arch"), d, 1.93, -12.), stands);
         }
+    }
+    /// 청담대교 북쪽의 문형 교각에서 보의 두 끝이 다리의 바깥 면에 놓인다. 예전에는 가운데에서 잰 1 m를 곱해, 상행을 제
+    /// 중심선으로 옮기는 이 구간에서 보가 옆으로 밀렸다.
+    #[test]
+    fn the_beam_of_an_arch_ends_over_its_legs() {
+        use crate::model::Shape;
+        use crate::scene::bridges::spans;
+        const MIDDLE: f64 = 1.93;
+        let mut pushed = 0;
+        for c in courses("K7") {
+            let d = between(&c, ["728", "729"]);
+            let bridges = spans(&c);
+            let bridge = bridges.iter().min_by(|a, b| js::abs(a.mid - d).total_cmp(&js::abs(b.mid - d))).unwrap();
+            let north = if c.dir > 0. { bridge.a } else { bridge.b };
+            // cheongdam.rs의 `NORTH`.
+            for m in [0., 21., 59.] {
+                let d = north + c.dir * m;
+                set_verge_land(&c, flat(c.frame(d).y - 20., 9.));
+                let b = Batch::new(&c, &Surfaces::open(), "arch");
+                let (p, q) = (b.coord(d, MIDDLE, 0.), b.coord(d, MIDDLE + 1., 0.));
+                let places = [-1., 1.].map(|s| (s * (LEG[0] + LEG[1]), b.coord(d, MIDDLE + s * (LEG[0] + LEG[1]), 0.)));
+                pushed += usize::from(places.iter().any(|(r, s)| js::hypot(&[p.x + (q.x - p.x) * r - s.x, p.z + (q.z - p.z) * r - s.z]) > 0.05));
+                assert!(arched(&b, d, MIDDLE, -12.));
+                let draws = b.finish().draws;
+                let spots: Vec<[f64; 2]> = draws
+                    .iter()
+                    .filter(|d| d.instances.is_empty())
+                    .filter_map(|d| if let Shape::Standard(g) = &d.shape { Some(g) } else { None })
+                    .flat_map(|g| g.vertices.iter().map(|v| [f64::from(v.position[0]), f64::from(v.position[2])]))
+                    .collect();
+                for (_, s) in places {
+                    // 끝의 꼭짓점은 보의 두 옆면에 같은 수로 있고, 다리의 안쪽 면은 1.7 m 넘게 떨어져 있다.
+                    let near: Vec<_> = spots.iter().filter(|p| js::hypot(&[p[0] - s.x, p[1] - s.z]) < 1.4).collect();
+                    assert!(!near.is_empty(), "{} {m}", c.dir);
+                    let middle = [0, 1].map(|k| near.iter().map(|p| p[k]).sum::<f64>() / near.len() as f64);
+                    assert!(js::hypot(&[middle[0] - s.x, middle[1] - s.z]) < 0.01, "{} {m}: {middle:?}", c.dir);
+                }
+            }
+        }
+        // 예전의 셈이 5 cm 넘게 어긋나는 자리가 이 가운데 있다.
+        assert!(pushed > 0);
     }
 }

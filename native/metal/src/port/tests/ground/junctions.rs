@@ -1,18 +1,16 @@
 //! 교차로를 전 노선에서 센다. 만든 거리와 그린 차만 보므로 어느 판의 코드에도 쓸 수 있다.
 //! - 교차로 안에 남은 차선: 가로지르는 두 도로가 함께 덮는 곳에 놓인 가는 선의 길이.
 //! - 교차로 안에 5초 넘게 선 차.
-//! - 겹쳐서 그리지 않은 차: 길 위에 있으나 다른 차와 겹쳐 `VehicleGrid`가 뺀 것. 화면에서는 차가 깜박인다.
+//! - 겹친 차: 그린 차 가운데 다른 차와 몸이 겹친 것.
 //! `PLACES=all SPOTS=8 cargo test --release --test ground -- junctions --nocapture`
 use super::traffic::around;
 use super::{land, lines};
 use rayon::prelude::*;
-use seoul_port::geom::v3;
 use seoul_port::material::Surfaces;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::Cell;
-use seoul_port::scene::road_flow::RoadFlow;
 use seoul_port::scene::road_grade::Clear;
-use seoul_port::scene::road_traffic::{RoadTraffic, TrafficLane, lane_position};
+use seoul_port::scene::road_traffic::{RoadTraffic, TrafficLane};
 use seoul_port::scene::seoul_facades::load_seoul_trees;
 use seoul_port::scene::seoul_land::SeoulLand;
 use seoul_port::scene::seoul_roads::{RoadTile, StreetSource};
@@ -41,7 +39,7 @@ impl Slabs {
         for id in cells.iter().flat_map(|c| land.grade.roads.corrected(*c)) {
             let (r, g) = (&land.grade.roads[id], land.grade.profile(id));
             let length = r.length();
-            if length < 1. || r.width < 6. || !r.chained || g.blocked() {
+            if length < 1. || !r.is_street() || !r.chained || g.blocked() {
                 continue;
             }
             let (dx, dz) = ((r.u - r.x) / length, (r.v - r.z) / length);
@@ -129,12 +127,11 @@ fn count(key: &str, spots: usize) -> Count {
             lanes.extend(tile.traffic);
         }
         // 신호 한 바퀴 반. 차는 0.1초마다 움직이고 0.5초마다 본다.
-        let (mut traffic, mut flow) = (RoadTraffic::new(), RoadFlow::default());
+        let mut traffic = RoadTraffic::new();
         let mut still: HashMap<[i64; 2], u32> = HashMap::new();
         for step in 0..270 {
             let time = 500. + f64::from(step) * 0.5;
             traffic.arrange(p.x, p.z, time, true, || lanes.clone(), step == 0, false);
-            flow.update(&lanes, time, step == 0, &[]);
             let mut now = HashMap::new();
             for m in traffic.pools[..16].iter().chain(&traffic.pools[19..]).flat_map(|p| &p.list).chain(traffic.blinds().flat_map(|b| b.2)) {
                 out.drawn += 1;
@@ -149,12 +146,7 @@ fn count(key: &str, spots: usize) -> Count {
                 }
             }
             still = now;
-            let near = flow.vehicles().filter(|v| {
-                let at = lane_position(v.lane, v.t);
-                v3(at.x - p.x, 0., at.z - p.z).length() <= 535.
-            });
-            let drawn = traffic.pools[..16].iter().chain(&traffic.pools[19..]).map(|p| p.list.len()).sum::<usize>() + traffic.blinds().map(|b| b.2.len()).sum::<usize>();
-            out.hidden += near.count().saturating_sub(drawn);
+            out.hidden += super::vanishing::overlapping(&traffic, [p.x, p.z], 535.).len();
         }
     }
     out
@@ -170,7 +162,7 @@ fn junctions_are_bare_and_kept_clear() {
     for (key, c) in &found {
         let share = c.hidden as f64 / (c.drawn + c.hidden).max(1) as f64 * 100.;
         let (stood, cars) = (c.stood.len(), c.drawn / 270);
-        println!("{key}: 교차로 안 차선 {:.0} / {:.0} m, 5초 넘게 선 차 {stood}, 겹쳐 빠진 차 {share:.2}%, 본 차 {cars}", c.paint, c.lanes);
+        println!("{key}: 교차로 안 차선 {:.0} / {:.0} m, 5초 넘게 선 차 {stood}, 겹친 차 {share:.2}%, 본 차 {cars}", c.paint, c.lanes);
         c.spots.iter().for_each(|s| println!("  {s}"));
         // 본 차선이나 차가 없으면 비어 있다고 할 수 없다.
         if c.lanes == 0. || c.drawn == 0 || c.paint > 0. || !c.stood.is_empty() || share > 1. {

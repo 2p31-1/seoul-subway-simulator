@@ -52,9 +52,10 @@ pub fn stairs_back(st: &Platform) -> bool {
 }
 /// Halls under the platforms of Line 1 with the platform for Incheon and Sinchang on the left
 /// of somebody before the gates, so that they lie towards Seoul from their stairs (32210,
-/// 32199, 31351, 30868, 31543, 31539).
+/// 32199, 31351, 30868, 31543, 31539). No photograph tells the side at Daebang. The other
+/// way its hall would stand on the road of the underpass, which has 2 m below the floor.
 fn gates_face_down(code: &str) -> bool {
-    matches!(code, "102" | "105" | "114" | "154" | "P173" | "P174")
+    matches!(code, "102" | "105" | "114" | "137" | "154" | "P173" | "P174")
 }
 /// Which way along the course the stairs down lead. On Line 1 the hall stays in its place for
 /// the trains both ways. Where no photograph tells its side it lies away from Seoul.

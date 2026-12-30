@@ -176,6 +176,11 @@ self.box_(RAIL, TYRE, point(0., wire - 0.019, s * 0.165 - 0.23), [1.588, 0.038, 
 
 const GLAZING: Finish = Finish::new([0.18, 0.24, 0.025, 0.]);
 const INTERIOR_LIGHT: Finish = Finish::new([0.4, 0.03, 1.5, 0.]);
+/// 간단한 모형의 객실 창. 색과 밝기는 셰이더(shaders/look.rs의 `ROOM`)가 자세한 모형의 창과 같은 값으로 정한다.
+/// 셋째 값은 그 창을 가려내는 표시이고, 거칠기와 금속은 자세한 모형의 `MID_PANE`과 같다.
+pub(super) const SALOON: Finish = Finish::new([0.08, 0., 55. / 32., 0.]);
+/// 유리가 더 짙은 이음과 청룡의 창. 셰이더가 표시로 가려 `eum.rs`의 `MID_PANE`과 같은 몫으로 낮춘다.
+pub(super) const DIM_SALOON: Finish = Finish::new([0.08, 0., 57. / 32., 0.]);
 
 // KORAIL consist totals, 388 m and 201 m. The 18.7 m articulated pitch and
 // 22.7 m power car leave 21.7 m for each end trailer (model allocation).
@@ -535,8 +540,8 @@ let pitch = (stop - 0.93 - a) / n;
 for j in js::range(0., n) {
 let z = a + (j + 0.5) * pitch;
 let tint = if j % 3. == 1. { rgb(0x626a68) } else { rgb(0x465965) };
-m.round(MONITOR, tint, &at(0.014), z, 2.251, pitch - 0.16, 0.674, 0.06, 2.);
-m.sheet(MONITOR, rgb(0x989d90), &at(0.019), z - pitch * 0.43, 2.473, z + pitch * 0.43, 2.503, None);
+m.round(SALOON, tint, &at(0.014), z, 2.251, pitch - 0.16, 0.674, 0.06, 2.);
+m.sheet(SALOON, rgb(0x989d90), &at(0.019), z - pitch * 0.43, 2.473, z + pitch * 0.43, 2.503, None);
 for q in SIDES {
 let x = z + q * pitch * 0.238;
 m.sheet(WINDOW, rgb(0x384a54), &at(0.023), x - 0.111, 1.918, x + 0.111, if j % 4. == 0. { 2.237 } else { 2.121 }, None);
@@ -550,4 +555,33 @@ m.sheet(MONITOR, rgb(0xde922b), &at(0.029), door - 0.181, 2.826, door + 0.181, 2
 m.box_(RAIL, GREY, [s * (w - 0.052), 1.087, door], [0.153, 0.064, 1.026]);
 m.box_(RUBBER, CHASSIS, [s * (w - 0.081), 2.205, stop + 0.085], [0.093, 2.058, 0.169]);
 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 간단한 모형의 창은 셰이더의 `ROOM`이 가려내는 표시(51.5 초과 59.5 미만)를 지니고, 유리의 마감은 자세한 모형과 같다.
+    #[test]
+    fn far_windows_carry_their_level_at_night() {
+        let own = |f: Finish| crate::train::geometry::finish_bytes(f);
+        assert_eq!(own(SALOON), [20, 0, 55, 0]);
+        assert_eq!(own(DIM_SALOON), [20, 0, 57, 0]);
+        assert_eq!(own(INTERIOR_LIGHT)[2], 48);
+        for (kind, lit) in [(IntercityKind::Eum, 6), (IntercityKind::Cheongryong, 8), (IntercityKind::Itx, 6)] {
+            let (model, _) = make_intercity(&Surfaces::default(), kind);
+            let mut cars = 0;
+            for draw in &model.draws {
+                let Shape::Coach(g) = &draw.shape else { panic!() };
+                if draw.material != mat("intercity") && draw.material != mat("intercity rear") {
+                    continue;
+                }
+                let panes: Vec<_> = g.vertices.iter().filter(|v| (52..60).contains(&v.finish[2])).collect();
+                // 창은 객실의 높이에만 있다. 붉은 후미등과 행선기는 섞이지 않는다.
+                assert!(panes.iter().all(|v| (1.7..3.).contains(&v.position[1]) && v.finish[3] == 0), "{kind:?}");
+                cars += usize::from(!panes.is_empty());
+            }
+            assert_eq!(cars, lit, "{kind:?}");
+        }
+    }
 }

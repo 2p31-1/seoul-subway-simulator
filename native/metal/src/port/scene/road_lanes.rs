@@ -20,6 +20,21 @@ struct Lanes {
     bends: [i8; 2],
     bus: u8,
 }
+/// 지하차도의 어귀에 닿은 길. 표를 만들 때 끊긴 갈래로 잘못 보고 옆 큰길의 가장자리로 끌어가, 이미 옮긴 굴의
+/// 어귀와 천천지하차도에서 4.4 m, 평택지제 남쪽에서 5.9 m 어긋났다. 끌기 전의 두 끝과 꺾임으로 되돌린다. 값은 표에서 거꾸로 셈했다.
+/// scripts/seoul/road-lanes.py도 고쳤으므로 표를 다시 만들면 앞의 네 줄은 없어도 된다.
+///
+/// 마지막 두 줄은 평촌지하차도 남쪽에서 좁아진 길이 다섯 차로로 돌아오는 토막이다. 다섯 차로의 끝은 옮기지 않은 큰길에
+/// 닿는데 표가 1.6 m 떼어 놓았다. 그 끝만 지도의 자리로 되돌린다. 좁아진 쪽의 끝은 앞 토막과 이어져 있어 그대로 둔다.
+#[rustfmt::skip]
+const MOUTHS: [(Ends, Ends, [i8; 2]); 6] = [
+    ([-30780, 357853, -30349, 357853], [-30780, 357808, -30349, 357809], [0, 0]),
+    ([-30349, 357853, -29919, 357845], [-30349, 357809, -29920, 357810], [0, 0]),
+    ([84894, 616560, 84524, 616310], [84882, 616577, 84512, 616328], [-1, 0]),
+    ([85253, 616811, 84894, 616560], [85243, 616826, 84882, 616577], [1, -1]),
+    ([-4912, 199795, -4938, 200117], [-4885, 199797, -4919, 200119], [2, 6]),
+    ([-4938, 200117, -4973, 200440], [-4919, 200119, -4973, 200440], [6, 0]),
+];
 static TABLE: LazyLock<HashMap<Ends, Lanes>> = LazyLock::new(|| {
     let mut text = vec![];
     flate2::read::GzDecoder::new(&include_bytes!("../data/road-lanes.bin")[..]).read_to_end(&mut text).expect("road lanes");
@@ -27,7 +42,13 @@ static TABLE: LazyLock<HashMap<Ends, Lanes>> = LazyLock::new(|| {
     let row = |(x, z, u, v, a, b, c, d, width, forward, chain, begin, end, bus)| {
         ([x, z, u, v], Lanes { ends: [a, b, c, d], width, forward, chain, bends: [begin, end], bus })
     };
-    rows.into_iter().map(row).collect()
+    let mut table: HashMap<Ends, Lanes> = rows.into_iter().map(row).collect();
+    for (key, ends, bends) in MOUTHS {
+        if let Some(lanes) = table.get_mut(&key) {
+            (lanes.ends, lanes.bends) = (ends, bends);
+        }
+    }
+    table
 });
 fn key(ends: [f64; 4]) -> Ends {
     ends.map(|v| js::round(v * 10.) as i32)
@@ -114,7 +135,7 @@ mod tests {
         }
         assert!(kept > 600 && lost.len() < 8, "{kept} {lost:?}");
     }
-    /// 차로 수가 그대로인 길은 좁아진 이웃과 이어지는 데서만 옮긴다.
+    /// 차로 수가 그대로인 길은 좁아진 이웃과 이어지는 데서만 옮긴다. 폭이 7 m로 같아도 두 차로에서 한 차로로 준 길은 세지 않는다.
     #[test]
     fn streets_that_keep_their_lanes_stay_in_place() {
         let raw = MAP.raw();
@@ -122,12 +143,12 @@ mod tests {
         for id in 0..MAP.len() as RoadId {
             let (r, old) = (&MAP[id], &raw[id as usize]);
             let far = js::max(js::hypot(&[r.x - old.x, r.z - old.z]), js::hypot(&[r.u - old.u, r.v - old.v]));
-            if r.mapped.is_some() && r.back == 0. && r.width == old.width && r.width >= 7. && far > 1.5 {
+            if r.mapped.is_some() && r.back == 0. && r.width == old.width && r.forward == old.forward && r.width >= 7. && far > 1.5 {
                 moved.push((r.length(), far, r.x, r.z));
             }
         }
         let length: f64 = moved.iter().map(|m| m.0).sum();
         moved.sort_by(|a, b| b.1.total_cmp(&a.1));
-        assert!(length < 1800., "{length} {:?}", &moved[..5]);
+        assert!(length < 1500., "{length} {:?}", &moved[..5]);
     }
 }

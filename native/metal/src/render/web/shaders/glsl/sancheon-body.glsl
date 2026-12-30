@@ -3,6 +3,9 @@
   vec3 place=vPlace;
   float grime=0.,cabinLit=0.,supply=1.,rough=vPart.x/255.,metal=vPart.y/255.;
   vec3 paint=diffuseColor.rgb;
+  // 유리를 지나 밖으로 보이는 객실의 밝기. express-body.glsl과 같다.
+  vec3 paneLit=vec3(0.);
+  float paneSide=0.;
   vec3 BASE=mix(vec3(.735,.735,.715),vec3(.735,.695,.580),srt);
   vec3 ACCENT=mix(vec3(.100,.128,.470),vec3(.066,.023,.051),srt);
   vec3 ROOF=mix(vec3(.066,.068,.074),vec3(.042,.041,.046),srt);
@@ -270,11 +273,13 @@
     }
     supply=part<1.5||part>7.5?innerLamps.x:part<5.5?innerLamps.y:part<6.5?outerLamps.w:innerLamps.z;
   }else if(part>89.5&&part<93.5){
-    // 중간 거리: 속 없이 창만 어둡게 칠하고 객실 불빛을 비친다. 93은 운전실이다.
+    // 간단한 모형: 속 없이 창만 어둡게 칠하고 객실 불빛을 비친다. 93은 운전실이라 어두운 내장만 옅게 비친다.
     float glow=part>92.5?0.:1.;
     float band=smoothstep(2.18,2.44,place.y);
     paint=mix(vec3(.018,.022,.026),vec3(.10,.095,.085),band*glow);
     cabinLit=.55*glow;supply=innerLamps.x;rough=.08;metal=.0;
+    paneLit=glow>.5?supply*vPart.y/255.*mix(vec3(.055,.055,.052),vec3(.185,.183,.172),band):vec3(.016,.011,.005);
+    paneSide=glow*supply*vPart.x/255.;
   }else{
     grime=part<.5?.58*smoothstep(1.35,.35,place.y)*(.5+.5*fine):0.;
   }
@@ -285,6 +290,16 @@
     totalEmissiveRadiance=paint*vPart.z/32.*cabinLit*supply;
     // 등을 끄면 창으로 든 바깥 빛만 받는다.
     diffuseColor.rgb*=mix(part>5.5&&part<7.5?.08:part>4.5&&part<5.5||part>44.5&&part<45.5?1.:.6,.25,supply);
+  }
+  if(paneLit.r>0.){
+    totalEmissiveRadiance=paneLit;
+    // 운전실의 벽은 큰 창으로 든 바깥빛을 받아 낮에 밝다.
+    if(part>92.5)diffuseColor.rgb=vec3(.045);
+    if(paneSide>0.){
+      float skim=min(1.,.1/max(abs(dot(normalize(vNormal),normalize(vViewPosition))),.1));
+      totalEmissiveRadiance=mix(paneLit,paneSide*vec3(1.,.99,.94),skim);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.58*paneSide),skim);
+    }
   }
   // 등: 2 전조등, 3 후미등, 4 옆의 표지등
   if(part>1.5&&part<4.5){

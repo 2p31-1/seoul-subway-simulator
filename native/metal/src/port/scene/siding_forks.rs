@@ -206,6 +206,13 @@ pub fn around(own: Row, rows: &[Row]) -> Vec<Row> {
     out
 }
 
+/// `around`의 토막을 그린 `roads`에서 `own` 자신을 뺀다. `around`는 지도의 토막을 주므로, 자르거나 옮겨 그린 토막은 거기에 제 지도의
+/// 토막으로 한 번 더 든다. 제 자신은 물러나지 않는 옆 선로로 보여 긴 침목이 거기서 멈춘다. 남영 북쪽의 하행 본선이 끝나는 z 1874에서
+/// 건넘선의 안쪽 두 레일 밑에 침목이 없었다. 셈의 꼬리가 어느 쪽으로 어긋나는지에 달려 어떤 침목만 그랬다.
+pub fn apart_from(own: Row, roads: impl Iterator<Item = Road>) -> Vec<Road> {
+    roads.filter(|road| road.row != own).collect()
+}
+
 /// 선로의 한 자리: 가운데, 나아가는 방향, 받침 높이.
 #[derive(Clone, Copy, Debug)]
 pub struct Spot {
@@ -594,6 +601,25 @@ mod tests {
                 tie(&straight(*row), (z - row[1]) / (row[3] - row[1]), &others)
             }).collect();
             assert!(kept.len() == 1 && kept[0][1] - kept[0][0] > 4. + 2. * TIE, "{z}: {kept:?}");
+        }
+    }
+    /// 그 두 본선이 z 1875에서 잘려도, 잘린 토막이 제 지도의 토막에 막히지 않고 긴 침목 하나가 넷을 모두 받친다.
+    #[test]
+    fn a_cut_piece_is_not_its_own_neighbour() {
+        const END: f64 = 1875.;
+        let map = [[-603.4, 1866.5, -603.3, 1883.1], [-604.8, 1867.2, -605.4, 1881.4], [-606.3, 1867.3, -605.4, 1881.4], [-607.6, 1870.1, -607.3, 1885.5]];
+        // 본선 둘만 잘린다. 건넘선은 통째로 놓인다.
+        let drawn = |row: Row| if row == map[0] || row == map[3] { [row[0], row[1], mix(row[0], row[2], (END - row[1]) / (row[3] - row[1])), END] } else { row };
+        let straight = |row: Row| Road { row, curve: Curve::new([[row[0], row[1]], [row[2], row[3]]], [out(row, 0), out(row, 1)]), rise: [3.; 2] };
+        for k in 0..=80 {
+            let z = 1870.5 + f64::from(k) * 0.05;
+            let kept: Vec<_> = map.iter().filter_map(|row| {
+                let own = drawn(*row);
+                let others = apart_from(own, around(own, &map).into_iter().map(|r| straight(drawn(r))));
+                assert_eq!(others.len(), 3, "{z}");
+                tie(&straight(own), (z - own[1]) / (own[3] - own[1]), &others)
+            }).collect();
+            assert!(kept.len() == 1 && kept[0][1] - kept[0][0] > 3.5 + 2. * TIE, "{z}: {kept:?}");
         }
     }
     /// 침목이 겹치지 않을 만큼 떨어진 옆 선로는 제 침목을 놓으므로, 긴 침목이 그리로 뻗지 않는다.

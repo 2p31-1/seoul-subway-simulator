@@ -7,7 +7,7 @@ use crate::material::{Mat, WEB_LOOK};
 use crate::scene::platform_access::{BACK_ACCESS, stairs_back};
 use crate::scene::points::lay_blades;
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
-use crate::seoul::map::l1::{CROSSOVER, crossed_at, crossing_diamonds, crossing_toes};
+use crate::seoul::map::l1::{CROSSOVER, crossed_at, crossing_diamonds, crossing_toes, sinnae_crossover};
 use crate::seoul::map::{leaving_by, nose, uneven};
 use crate::seoul::rail_map::GYEONGBU_ENDS;
 
@@ -212,7 +212,7 @@ pub fn turnouts(c: &Course) -> &[Turnout] {
         Turnouts(list)
     }).0
 }
-/// 두정 북쪽과 천안, 병점 남쪽의 건넘선에 딸린 분기기. 장면을 짓는 1호선의 기준 선형에만 있다. 신호의 진로와 지상자, 전선이 읽는 `turnouts`에는
+/// 두정 북쪽과 천안, 병점 남쪽의 건넘선과 6호선 신내 앞의 건넘선에 딸린 분기기. 장면을 짓는 기준 선형에만 있다. 신호의 진로와 지상자, 전선이 읽는 `turnouts`에는
 /// 넣지 않는다: 건넘선으로 가는 열차가 없어 진로로 세면 안 된다. 장내신호기의
 /// 자리(home_signals.rs)만 이것도 본다. 서동탄의 장면에는 가지가 떠난 뒤의 병점 건넘선 셋이 들어 있다. 두 끝이 모두 옆 노선의
 /// 선로라 그 신호기의 자리와는 상관없다.
@@ -389,7 +389,7 @@ pub fn switches(b: &Batch, a: f64, z: f64) {
         }
     }
     for (near, [r, t]) in crossing_diamonds(c).into_iter().filter(|(near, _)| *near >= a && *near < z) {
-        diamond(b, near, &|d| crossed_at(c, d, r), &|d| crossed_at(c, d, t));
+        diamond(b, near, &|d| crossed_at(c, d, r), &|d| crossed_at(c, d, t), None);
     }
     // 텅레일은 레일을 비운 토막마다 제 몫을 놓는다. 시작점과 다른 토막에 걸치기도 한다.
     // 옆 노선의 건넘선이 있는 토막에는 이 노선의 분기기가 없으므로 통째로 그 높이에 놓는다.
@@ -441,7 +441,55 @@ pub fn line_forks(c: &Course) -> Vec<Fork> {
     }
     out
 }
+/// 두 본선 사이에서 X로 엇갈리는 두 건넘선(가위 모양)과 그 두 본선, 두 건넘선이 만나는 자리. 여섯 크로싱이 몇 미터 안에 모여, 저마다
+/// 가드레일을 다 놓으면 옆 크로싱의 레일과 가드레일을 가로지른다.
+#[derive(Clone, Copy)]
+pub struct Scissors<'a> {
+    pub mains: [Axis<'a>; 2],
+    pub links: [Axis<'a>; 2],
+    pub middle: f64,
+}
+impl Scissors<'_> {
+    /// `crossing`에서 잰 `reach` 가운데, 선로 `route`의 `side` 쪽 가드레일이 다른 레일과 다른 건넘선의 가드레일에 닿지 않는 토막들.
+    fn clear(&self, route: Axis, side: f64, crossing: f64, [from, to]: [f64; 2], half: f64) -> Vec<[f64; 2]> {
+        /// 다른 레일의 가운데까지. 레일 머리와 가드레일의 반 너비에 바퀴의 플랜지가 지나는 틈 0.045 m(추정)를 더했다.
+        const RAIL: f64 = 0.11;
+        /// 다른 건넘선의 가드레일이 놓일 자리의 가운데까지. 두 가드레일의 너비 0.064 m에 끝이 벌어지는 몫을 더한 추정이다.
+        const GUARD: f64 = 0.16;
+        /// 이보다 짧은 토막은 놓지 않는다. 추정이다.
+        const LEAST: f64 = 0.8;
+        /// 두 건넘선이 만나는 자리에서 이만큼은 가운데의 무딘 크로싱이 제 가드레일을 놓는다(`blunt_guards`).
+        const BLUNT: f64 = 2.7;
+        const STEP: f64 = 0.05;
+        let free = |u: f64| {
+            let d = crossing + u;
+            let (own, x) = (route(d), route(d) + guard_offset(side, half, u));
+            let apart = |roads: &[Axis], rail: f64, room: f64| {
+                let others = roads.iter().map(|r| r(d)).filter(|r| js::abs(r - own) > 1e-9);
+                others.flat_map(|r| [r - rail, r + rail]).all(|q| js::abs(q - x) >= room)
+            };
+            let linked = self.links.iter().any(|r| js::abs(r(d) - own) <= 1e-9);
+            let theirs = linked && crossing != self.middle && js::abs(d - self.middle) < BLUNT;
+            !theirs && apart(&self.mains, half, RAIL) && apart(&self.links, half, RAIL) && apart(&self.links, half - 0.125, GUARD)
+        };
+        let count = js::ceil((to - from) / STEP);
+        let at = |n: f64| from + (to - from) * n / count;
+        let mut out: Vec<[f64; 2]> = vec![];
+        for n in js::range(0., count).filter(|n| free(at(n + 0.5))) {
+            match out.last_mut() {
+                Some(last) if last[1] == at(n) => last[1] = at(n + 1.),
+                _ => out.push([at(n), at(n + 1.)]),
+            }
+        }
+        out.retain(|[u, v]| v - u >= LEAST);
+        out
+    }
+}
 pub fn junction(b: &Batch, start: f64, end: f64, main: Axis, branch: Axis) {
+    junction_among(b, start, end, main, branch, None);
+}
+/// `junction`과 같고, 가위 모양에 든 분기기면(`among`) 가드레일이 거기의 다른 레일을 비킨다.
+pub(super) fn junction_among(b: &Batch, start: f64, end: f64, main: Axis, branch: Axis, among: Option<&Scissors>) {
     let half = rail_centre(b.course.line.train.gauge);
     let Switch { sign: s, toe, tip, crossing, dir } = switch_geometry(start, end, &|d| branch(d) - main(d), half * 2. - HEAD_WIDTH);
     let h = |d: f64, x: f64| js::sin(b.frame(d).roll) * b.course.layout_sign(d) * x;
@@ -481,25 +529,51 @@ pub fn junction(b: &Batch, start: f64, end: f64, main: Axis, branch: Axis) {
             b.box_(Mat::STEEL, d, x, h(d, x - main(d)) - 0.008, 0.012 + i * 0.004, 0.016, 0.568, 0xababa6);
         }
     }
-    frog(b, crossing, s, main, branch);
+    frog(b, crossing, s, main, branch, among);
+}
+/// 가드레일 하나: 선로와 그 선로의 어느 쪽 레일, 기준이 되는 크로싱의 자리, 거기서 잰 두 끝.
+type Guard<'a> = (Axis<'a>, f64, f64, [f64; 2]);
+/// 뾰족한 크로싱의 맞은편 두 레일에 놓는 가드레일.
+fn frog_guards<'a>(crossing: f64, s: f64, main: Axis<'a>, branch: Axis<'a>) -> [Guard<'a>; 2] {
+    [(main, -s, crossing, [-3.2, 3.2]), (branch, s, crossing, [-3.2, 3.2])]
+}
+/// 두 선로가 엇갈리는 가운데의 무딘 크로싱에 놓는 가드레일. 상대의 레일이 바깥으로 나간 쪽에만 놓을 자리가 있다.
+fn blunt_guards<'a>(middle: f64, sign: f64, r: Axis<'a>, t: Axis<'a>) -> [Guard<'a>; 4] {
+    let reach = |way: f64| if way > 0. { [-0.2, 2.6] } else { [-2.6, 0.2] };
+    [(r, -1., middle, reach(-sign)), (t, -1., middle, reach(sign)), (r, 1., middle, reach(sign)), (t, 1., middle, reach(-sign))]
 }
 /// 뾰족한 크로싱의 받침과, 맞은편 두 레일의 가드레일. `branch`는 `main`의 `s` 쪽에 있다.
-fn frog(b: &Batch, crossing: f64, s: f64, main: Axis, branch: Axis) {
+fn frog(b: &Batch, crossing: f64, s: f64, main: Axis, branch: Axis, among: Option<&Scissors>) {
     let centre = main(crossing) + s * rail_centre(b.course.line.train.gauge);
     // One tie plate on each sleeper, not a single sheet across the ballast.
     for j in -3..=3 {
         b.box_(Mat::STEEL, crossing + j as f64 * 0.625, centre, -0.146, 0.56, 0.022, 0.176, 0x57463a);
     }
-    for side in [-1., 1.] {
-        let route = if side == -1. { main } else { branch };
-        check_rail(b, route, side * s, crossing, [-3.2, 3.2]);
+    for guard in frog_guards(crossing, s, main, branch) {
+        check_rails(b, guard, among);
     }
 }
-/// 선로 `route`의 `side` 쪽 레일 안쪽에 놓는 가드레일과 그 받침. `reach`는 `crossing`에서 잰 두 끝이고, 2.38 m를 넘은 데는
-/// 안쪽으로 벌어진다.
+/// 선로의 가운데에서 `side` 쪽 가드레일의 가운데까지. 크로싱에서 `u`를 간 자리이고, 2.38 m를 넘은 데는 안쪽으로 벌어진다.
+fn guard_offset(side: f64, half: f64, u: f64) -> f64 {
+    side * (half - 0.125 - 0.087 * js::max(0., u.abs() - 2.38))
+}
+/// 가드레일 하나를 놓는다. 가위 모양에서는 다른 레일에 닿지 않는 토막만 놓는다.
+fn check_rails(b: &Batch, (route, side, crossing, reach): Guard, among: Option<&Scissors>) {
+    let half = rail_centre(b.course.line.train.gauge);
+    let parts = among.map_or_else(|| vec![reach], |s| s.clear(route, side, crossing, reach, half));
+    for part in parts {
+        check_rail(b, route, side, crossing, part);
+    }
+}
+/// 선로 `route`의 `side` 쪽 레일 안쪽에 놓는 가드레일과 그 받침. 두 끝은 `crossing`에서 잰다.
 fn check_rail(b: &Batch, route: Axis, side: f64, crossing: f64, [from, to]: [f64; 2]) {
     let half = rail_centre(b.course.line.train.gauge);
-    let shift = |d: f64| route(d) + side * (half - 0.125 - 0.087 * js::max(0., (d - crossing).abs() - 2.38));
+    // 신내의 건넘선은 두 본선의 사이가 땅에서 달라지는 데를 지나 레일을 땅의 궤간에 놓는다(way.rs). 가드레일도 거기에 맞춘다.
+    let true_gauge = sinnae_crossover(&b.course, crossing);
+    let shift = |d: f64| {
+        let q = guard_offset(side, half, d - crossing);
+        if true_gauge { super::askew::beside_on_ground(b, d, route(d), q) } else { route(d) + q }
+    };
     b.sweep_with(
         Mat::GRIME,
         crossing + from,
@@ -541,15 +615,13 @@ fn diamond_places(near: f64, r: Axis, t: Axis, gauge: f64) -> ([f64; 3], f64) {
 }
 /// 두 선로가 평면으로 엇갈리는 자리의 부품. 앞뒤의 뾰족한 크로싱은 분기기의 것이고, 가운데의 무딘 크로싱에는 상대의 레일이
 /// 바깥으로 나간 쪽에만 같은 가드레일을 놓을 자리가 있다. 용산 북쪽의 교차와 같은 배치이고 길이는 추정이다.
-fn diamond(b: &Batch, near: f64, r: Axis, t: Axis) {
+pub(super) fn diamond(b: &Batch, near: f64, r: Axis, t: Axis, among: Option<&Scissors>) {
     let half = rail_centre(b.course.line.train.gauge);
     let ([middle, before, after], sign) = diamond_places(near, r, t, half * 2. - HEAD_WIDTH);
-    frog(b, before, -sign, r, t);
-    frog(b, after, sign, r, t);
-    for side in [-1., 1.] {
-        for (road, way) in [(r, sign * side), (t, -sign * side)] {
-            check_rail(b, road, side, middle, if way > 0. { [-0.2, 2.6] } else { [-2.6, 0.2] });
-        }
+    frog(b, before, -sign, r, t, among);
+    frog(b, after, sign, r, t, among);
+    for guard in blunt_guards(middle, sign, r, t) {
+        check_rails(b, guard, among);
     }
 }
 
@@ -558,13 +630,13 @@ mod tests {
     use super::*;
     use crate::seoul::network::{Database, departure_of};
 
-    /// OSM의 분기 자리: 망우선은 상봉 앞, 상봉 3번 승강장의 대피선은 그 승강장 옆(앱의 상행이 지도와 2 m
-    /// 달라 20 m 동쪽이다), 서울역 계통은 능곡 앞에서 갈라진다. 대곡 서쪽의
+    /// OSM의 분기 자리: 망우선은 상봉 앞, 상봉 3번 승강장의 대피선은 경춘선 상행에서 상봉 앞 139.5 m의 마디에서
+    /// 갈라지고(텅레일은 그보다 호의 절반만큼 앞이다), 서울역 계통은 능곡 앞에서 갈라진다. 대곡 서쪽의
     /// 서해선은 줄기가 제 안쪽 선로로 그려, 다른 노선의 분기기로 나오지 않는다.
     #[test]
     fn lines_part_at_their_turnouts() {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
-        for (key, places) in [("Kf", &[("상봉", -305.), ("상봉", -309.), ("상봉", -165.), ("상봉", -120.)][..]), ("Kc", &[("대곡", 2119.), ("대곡", 2147.)])] {
+        for (key, places) in [("Kf", &[("상봉", -305.), ("상봉", -309.), ("상봉", -165.), ("상봉", -150.)][..]), ("Kc", &[("대곡", 2119.), ("대곡", 2147.)])] {
             let (plan, tracks) = departure_of(&db, key);
             let c = Course::new(&plan.line, 1., &tracks);
             let forks = line_forks(&c);
@@ -670,6 +742,60 @@ mod tests {
             }
         }
         assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    /// 가위 모양의 여섯 크로싱에 놓는 가드레일은 다른 레일을 가로지르지 않고 서로 겹치지도 않는다. 가위 모양이 아닌 곳의 가드레일은
+    /// 자르지 않는다. 두 본선의 사이와 분기기의 번호는 지도의 가위 모양에 나오는 범위다.
+    #[test]
+    fn the_guard_rails_of_a_scissors_crossing_keep_apart() {
+        /// 가드레일의 너비와 레일 머리의 너비.
+        const WIDTH: f64 = 0.064;
+        let half = rail_centre(1.435);
+        let mut bad = vec![];
+        for side in [-1., 1.] {
+            for (gap, number) in [(4., 10.), (4.2, 9.), (4.3, 14.5), (4.3, 16.), (4.6, 12.), (4.9, 9.4), (5.2, 9.), (6.4, 9.)] {
+                let (far, long) = (side * gap, gap * number);
+                // 분기기의 곡선은 20 m에 걸쳐 휜다.
+                let ramp = |d: f64| js::through(-10., 10., 1.).map(|u| (d + u).clamp(0., long)).sum::<f64>() / 21. / long * far;
+                let (own, other): (Axis, Axis) = (&|_| 0., &|_| far);
+                let (a, z): (Axis, Axis) = (&ramp, &|d| far - ramp(d));
+                let ([middle, before, after], sign) = diamond_places(long / 2., a, z, half * 2. - HEAD_WIDTH);
+                let scissors = Scissors { mains: [own, other], links: [a, z], middle };
+                let mut guards: Vec<Guard> = vec![];
+                for (start, main, branch) in [(-10., own, a), (long + 10., other, a), (long + 10., own, z), (-10., other, z)] {
+                    let s = switch_geometry(start, long / 2., &|d| branch(d) - main(d), half * 2. - HEAD_WIDTH);
+                    guards.extend(frog_guards(s.crossing, s.sign, main, branch));
+                }
+                guards.extend(frog_guards(before, -sign, a, z));
+                guards.extend(frog_guards(after, sign, a, z));
+                guards.extend(blunt_guards(middle, sign, a, z));
+                let laid: Vec<(Guard, Vec<[f64; 2]>)> = guards.into_iter().map(|g| (g, scissors.clear(g.0, g.1, g.2, g.3, half))).collect();
+                let name = format!("{side:+} {gap} m 1:{number}");
+                // 두 본선의 가드레일은 바깥쪽 레일에 있어 다 놓인다.
+                for (g, parts) in &laid[..8] {
+                    let main = js::abs(g.0(long / 2.) - far / 2.) > 0.1;
+                    if main && (parts.len() != 1 || js::abs(parts[0][0] + 3.2) > 1e-6 || js::abs(parts[0][1] - 3.2) > 1e-6) {
+                        bad.push(format!("{name}: 본선의 가드레일 {parts:?}"));
+                    }
+                }
+                if laid.iter().filter(|(_, parts)| !parts.is_empty()).count() < 12 {
+                    bad.push(format!("{name}: 가드레일이 놓인 레일이 적다"));
+                }
+                for d in js::through(-10., long + 10., 0.05) {
+                    let there = |(g, parts): &(Guard, Vec<[f64; 2]>)| parts.iter().any(|[u, v]| (*u..=*v).contains(&(d - g.2))).then(|| g.0(d) + guard_offset(g.1, half, d - g.2));
+                    let here: Vec<f64> = laid.iter().filter_map(there).collect();
+                    for (i, x) in here.iter().enumerate() {
+                        let rails = [own, other, a, z].into_iter().flat_map(|r| [r(d) - half, r(d) + half]);
+                        let rail = js::min_of(rails.map(|q| js::abs(q - x)));
+                        let guard = here[..i].iter().map(|q| js::abs(q - x)).fold(f64::INFINITY, js::min);
+                        if rail < (WIDTH + HEAD_WIDTH) / 2. || guard < WIDTH {
+                            bad.push(format!("{name} {:+.2} m: 레일까지 {rail:.3} m, 다른 가드레일까지 {guard:.3} m", d - middle));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
     }
 
     /// 병점 남쪽의 건넘선 셋은 서동탄의 장면에서도 신창 계통의 장면과 땅 위의 같은 자리에 분기기가 하나씩 있다. 텅레일은 가지가

@@ -665,7 +665,6 @@ impl View {
         shake: bool,
         seat: impl Fn(usize, f64) -> (f64, f64),
     ) {
-        let front = sim.position + c.half_train;
         self.place_coaches(c, body, sim, shake);
 
         let length = body.length;
@@ -711,6 +710,8 @@ impl View {
                 let p = c.place(d, x, y);
                 v3(p.x, p.y, p.z)
             };
+            // 첫 차의 앞머리. 거리로 더하면 굽은 곳에서 바깥의 눈이 차 안에 들어간다.
+            let front = c.shift(sim.position, c.half_train);
             let out = exterior(c, front, face, turn, tilt, small);
             let (delta, pd) = (out.x, out.d);
             // It looks back at the train.
@@ -771,7 +772,8 @@ impl View {
             point.z = clamp(point.z + self.offset, -length / 2. + 2.9, length / 2. - rear);
             point.x += self.seat;
         }
-        self.eye_distance = front - (self.listener_car() as f64 + 0.5) * length - point.z;
+        // 차와 같이 레일의 길이로 잰다. 굽은 곳에서는 거리로 더한 값과 몇 m 다르다.
+        self.eye_distance = c.shift(c.car(sim.position, self.listener_car() as f64), -point.z);
         self.eye.position = *point.apply_quaternion(car.rotation).add(car.position);
         let mut rotation = car.rotation;
         spin(&mut rotation, UP, yaw + turn);

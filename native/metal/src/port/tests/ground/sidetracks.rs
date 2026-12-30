@@ -1,6 +1,6 @@
 //! 지도의 측선이 땅에서 뜨지 않고 서로 이어지는지 본다. 자리와 모양은 그려지는
 //! 그대로 읽는다. 측선은 배경이고 열차가 다니지 않는다.
-use super::{Built, FILES, land, lines};
+use super::{Built, FILES, db, land, lines};
 use seoul_port::course::Course;
 use seoul_port::material::{Mat, Material, Surfaces, mat};
 use seoul_port::model::{Model, Shape};
@@ -9,6 +9,7 @@ use seoul_port::scene::daebang::underpass_roof;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::guro_junction::{guro_bounds, guro_junction_layout};
 use seoul_port::scene::land::{Land, SideTrack, Surface};
+use seoul_port::scene::line_one_beside;
 use seoul_port::scene::seoul_land::SeoulLand;
 use seoul_port::scene::sidetrack_support::{RAIL_TOP, forks_level};
 use seoul_port::scene::siding_forks::{Fork, Place, fork_at};
@@ -398,11 +399,13 @@ fn forks_between_dujeong_and_cheonan_are_level() {
 /// 거기서 측선이 고가의 높이를 받아 1.2 m까지 어긋났다. 온 노선은 아래의 시험이 본다.
 #[test]
 fn forks_at_yongsan_yeongdeungpo_and_guro_are_level() {
-    /// 이름, 가운데와 반지름, 전에 어긋났던 갈래.
-    type Yard = (&'static str, [f64; 3], [f64; 2]);
-    let yongsan: Yard = ("용산", [-1120., 3900., 600.], [-937.3, 3701.5]);
-    let yeongdeungpo: Yard = ("영등포", [-6365., 5637., 900.], [-7106.9, 6065.3]);
-    let guro: Yard = ("구로", [-8535., 7029., 1000.], [-8521., 7075.7]);
+    /// 이름, 가운데와 반지름, 전에 어긋났던 갈래. 지도의 마디라도 구로의 모형이 선로를 그리는 곳(`guro_right_of_way`)에서는 배경의
+    /// 측선이 없으므로, 배경으로 그려지는 갈래만 적는다. 구로의 것은 K1에서 0.06 m, K1S에서 1.1 m 어긋났다(셈). 영등포에서 한도를
+    /// 넘던 갈래는 모두 모형이나 본선에 가려 있었고, 그려지는 갈래는 고치기 전에도 0.012 m 안이었다(셈).
+    type Yard = (&'static str, [f64; 3], Option<[f64; 2]>);
+    let yongsan: Yard = ("용산", [-1120., 3900., 600.], Some([-937.3, 3701.5]));
+    let yeongdeungpo: Yard = ("영등포", [-6365., 5637., 900.], None);
+    let guro: Yard = ("구로", [-8535., 7029., 1000.], Some([-8814.5, 7586.6]));
     let mut failed = vec![];
     for (key, yards) in [("K1", vec![yongsan, yeongdeungpo, guro]), ("K1S", vec![guro])] {
         for dir in [1., -1.] {
@@ -423,19 +426,21 @@ fn forks_at_yongsan_yeongdeungpo_and_guro_are_level() {
                         }
                     }
                 }
-                let (mut looked, mut known, mut most) = (0, false, 0_f64);
+                let (mut looked, mut known, mut most) = (0, seen.is_none(), 0_f64);
                 // `forks_level`로 거르지 않는다. 맞추지 않는 구내로 되돌아가면 본 갈래가 없어지는 것이 아니라 턱으로 떨어진다.
                 for node in drawn.keys().map(|k| k.map(f64::from_bits)).filter(inside) {
                     let Some(step) = fork_at(&land.data.yards, node).and_then(|fork| fork_step(&fork, &drawn)) else { continue };
                     looked += 1;
                     most = most.max(step);
-                    known |= (node[0] - seen[0]).hypot(node[1] - seen[1]) < 1.;
+                    known |= seen.is_some_and(|[x, z]| (node[0] - x).hypot(node[1] - z) < 1.);
                     if step > 0.02 {
                         failed.push(format!("{key} {dir:+} {name} {node:.1?}: {step:.3} m"));
                     }
                 }
                 println!("{key} {dir:+} {name}: 분기기 {looked}곳, 턱 최대 {most:.3} m, 가장 급한 칸 {:.1}‰ {:.1?}", steep.0 * 1000., steep.1);
                 assert!(known, "{key} {dir:+} {name}: {seen:?}의 분기기가 없다({looked}곳)");
+                // 1호선 하행의 기록에서 용산이 5곳, 영등포가 7곳이었다.
+                assert!(looked >= 4, "{key} {dir:+} {name}: 분기기를 {looked}곳만 보았다");
                 // 25‰에 셈의 끝자리만 더한다.
                 if steep.0 > 0.02501 {
                     failed.push(format!("{key} {dir:+} {name} {:.1?}: {:.1}‰", steep.1, steep.0 * 1000.));
@@ -446,24 +451,73 @@ fn forks_at_yongsan_yeongdeungpo_and_guro_are_level() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
-/// 구로에서 기지로 가는 두 선로(6번과 11번)는 모형이 지상의 높이(17.5 m)로 끝내고 지도의 측선이 이어받는다. 완행과 광명셔틀이 옆의
-/// 고가를 달리는 장면에서 측선이 그 높이를 받으면 여기서 레일이 위로 끊긴다. 갈래의 턱과 비탈만 보는 위의 시험은 구내가 통째로
-/// 떠올라도 붙는다.
+/// 서울역 지상 구내의 서쪽 유치선과 남영 구내의 측선은 갈래에서 한 높이이다. 유치선은 25‰보다 가파르지도 않다. 표고의 언덕에
+/// 놓여 갈래가 0.22 m 어긋나고 80‰로 기울었다.
+#[test]
+fn forks_between_seoul_and_namyeong_are_level() {
+    let inside = |[x, z]: &[f64; 2]| (x + 600.).hypot(z - 2400.) <= 1000.;
+    let west = |[x, z]: &[f64; 2]| (-725. ..-612.).contains(x) && (1480. ..1960.).contains(z);
+    let mut failed = vec![];
+    for key in ["K1", "K1S", "K1D"] {
+        for dir in [1., -1.] {
+            let (_, land) = land(key, dir);
+            let mut drawn: HashMap<[u64; 2], f64> = HashMap::new();
+            let (mut steep, mut pieces) = ((0., [0.; 2]), 0);
+            for cell in (-7..=1).flat_map(|i| (5..=13).map(move |j| (i, j))) {
+                for t in land.background_tracks(cell) {
+                    drawn.extend([([t.x, t.z], t.y), ([t.u, t.v], t.h)].map(|(at, y)| (at.map(f64::to_bits), y)));
+                    let long = (t.u - t.x).hypot(t.v - t.z);
+                    // 본선에 붙이는 이음은 빼고 지도의 칸만 본다.
+                    let mapped = land.data.yards.get(&cell).is_some_and(|rows| rows.contains(&[t.x, t.z, t.u, t.v]));
+                    if mapped && [[t.x, t.z], [t.u, t.v]].iter().all(west) && long > 1. {
+                        pieces += 1;
+                        if (t.h - t.y).abs() / long > steep.0 {
+                            steep = ((t.h - t.y).abs() / long, [t.x, t.z]);
+                        }
+                    }
+                }
+            }
+            let (mut looked, mut known, mut most) = (0, false, 0_f64);
+            // `forks_level`로 거르지 않는다. 맞추지 않는 구내로 되돌아가면 턱으로 떨어진다.
+            for node in drawn.keys().map(|k| k.map(f64::from_bits)).filter(inside) {
+                let Some(step) = fork_at(&land.data.yards, node).and_then(|fork| fork_step(&fork, &drawn)) else { continue };
+                looked += 1;
+                most = most.max(step);
+                known |= (node[0] + 687.9).hypot(node[1] - 1684.6) < 1.;
+                if step > 0.02 {
+                    failed.push(format!("{key} {dir:+} {node:.1?}: {step:.3} m"));
+                }
+            }
+            println!("{key} {dir:+}: 분기기 {looked}곳, 턱 최대 {most:.3} m, 유치선 {pieces}칸, 가장 급한 칸 {:.1}‰ {:.1?}", steep.0 * 1000., steep.1);
+            assert!(known && pieces > 0, "{key} {dir:+}: [-687.9, 1684.6]의 분기기나 유치선이 없다({looked}곳, {pieces}칸)");
+            // 25‰에 셈의 끝자리만 더한다.
+            if steep.0 > 0.02501 {
+                failed.push(format!("{key} {dir:+} {:.1?}: {:.1}‰", steep.1, steep.0 * 1000.));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// 구로에서 기지로 가는 두 선로(6번과 11번)는 모형이 지상의 높이(17.5 m)로 끝내고 지도의 측선이 이어받는다. 두 레일은 한 자리에서
+/// 한 높이로 만난다. 측선이 땅이나 옆 고가의 높이를 따르면 여기서 레일이 끊긴다. 갈래의 턱과 비탈만 보는 위의 시험은 구내가
+/// 통째로 떠올라도 붙는다.
 #[test]
 fn the_depot_leads_at_guro_meet_the_mapped_tracks() {
-    /// 두 레일의 높이 차. 이음을 맞춘 값이 아니라 고가의 높이가 섞였는지를 가르는 값이고, 셈으로 정한 추정이다. 제대로일 때 가장
-    /// 큰 차는 0.85 m(광명셔틀)이고, 고가의 높이가 섞이면 가장 작은 차가 2.26 m(광명셔틀)라 그 가운데로 잡았다.
-    const MOST: f64 = 1.5;
+    /// 두 레일의 높이 차. 갈래의 턱과 같은 한도다.
+    const MOST: f64 = 0.02;
     // 지도의 측선이 시작하는 마디(OSM 311725619, 311725692).
     let joints: [(f64, [f64; 2]); 2] = [(6., [-8815.2, 7573.2]), (11., [-8811.5, 7572.8])];
     let mut failed = vec![];
-    for key in ["K1S", "K1D", "K1G"] {
+    for key in ["K1", "K1S", "K1D", "K1G"] {
         for dir in [1., -1.] {
             let (c, land) = land(key, dir);
             let plan = guro_junction_layout(&c, &guro_bounds(&c).unwrap());
             for (id, [x, z]) in joints {
                 let lead = plan.roads.iter().find(|r| r.id == id).and_then(|r| r.nodes.last()).unwrap().p;
-                assert!((lead.x - x).hypot(lead.z - z) < 5., "{key} {dir:+} {id}번: 모형이 [{:.1}, {:.1}]에서 끝난다", lead.x, lead.z);
+                if (lead.x - x).hypot(lead.z - z) > 0.05 {
+                    failed.push(format!("{key} {dir:+} {id}번: 모형이 [{:.1}, {:.1}]에서 끝난다", lead.x, lead.z));
+                }
                 let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
                 let cells = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
                 let ends = cells.flat_map(|cell| land.background_tracks(cell)).flat_map(|t| [(t.x, t.z, t.y), (t.u, t.v, t.h)]);
@@ -848,6 +902,69 @@ fn the_roads_between_the_mains_north_of_namyeong_reach_them() {
         }
     }
     assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// 용산 북쪽 구내의 서쪽 바깥에서 12·13번으로 가는 선로에 드나드는 배경 선로는 칸마다 한 벌이고, 모형에 닿는 끝은 모형의 레일에
+/// 자리와 높이가 맞는다. 본선 상행 곁이라 가려져 두 선로가 65~90 m 앞에서 끊겼고, 13번으로 가는 선로에는 배경의 레일이 0.3 m
+/// 옆에 한 벌 더 놓였다.
+#[test]
+fn the_western_leads_north_of_yongsan_reach_the_yard() {
+    use seoul_port::scene::yard_joins::project;
+    use seoul_port::scene::yongsan_north_yard::yongsan_north_axes;
+    /// 지도의 마디. 모형에 닿는 마디(`ENDS`)는 모형의 선로로 옮겨진다.
+    const LEADS: [&[[f64; 2]]; 3] = [
+        &[[-875.4, 3665.3], [-885.6, 3677.2], [-893.4, 3684.9], [-901.2, 3692.5], [-912., 3702.3], [-918.9, 3708.5], [-925.8, 3714.8], [-938.4, 3725.8], [-950.9, 3736.8]],
+        &[[-898.1, 3686.7], [-905., 3694.5], [-912., 3702.3]],
+        &[[-998.8, 3775.3], [-1013.8, 3783.8]],
+    ];
+    const ENDS: [[f64; 2]; 2] = [[-950.9, 3736.8], [-998.8, 3775.3]];
+    /// 모형이 그리는 13번으로 가는 선로의 두 칸의 가운데.
+    const TWICE: [[f64; 2]; 2] = [[-983., 3763.2], [-993.5, 3771.3]];
+    let mut scenes: Vec<(String, Arc<Course>, Arc<SeoulLand>)> = vec![];
+    for key in ["K1", "K1S", "K1D"] {
+        for dir in [1., -1.] {
+            let (c, land) = land(key, dir);
+            scenes.push((format!("{key} {dir:+}"), c, land));
+        }
+    }
+    for c in super::clearance::seoul_expresses() {
+        let land = super::land_of(&c);
+        scenes.push((format!("서울 급행 {:+}", c.dir), c, land));
+    }
+    let mut failed = vec![];
+    for (name, c, land) in &scenes {
+        let tracks: Vec<SideTrack> = (-5..=-4).flat_map(|i| (14..=15).map(move |j| (i, j))).flat_map(|cell| land.background_tracks(cell)).collect();
+        let away = |d: &f64, [x, z]: [f64; 2]| (c.frame(*d).x - x).hypot(c.frame(*d).z - z);
+        let near = |p: [f64; 2]| (0..).map(|i| f64::from(i) * 10.).take_while(|d| *d < c.length).min_by(|a, b| away(a, p).total_cmp(&away(b, p))).unwrap();
+        for w in LEADS.iter().flat_map(|lead| lead.windows(2)) {
+            let at = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]) < if ENDS.contains(&q) { 0.6 } else { 0.05 };
+            let same = |t: &&SideTrack| at([t.x, t.z], w[0]) && at([t.u, t.v], w[1]) || at([t.x, t.z], w[1]) && at([t.u, t.v], w[0]);
+            let found: Vec<&SideTrack> = tracks.iter().filter(same).collect();
+            let &[t] = found.as_slice() else {
+                // 까닭은 같은 점에 닿는 다른 칸의 것일 수 있어, 둘레에 그려진 칸의 두 끝도 적는다.
+                let beside = |p: [f64; 2]| w.iter().any(|q| (p[0] - q[0]).hypot(p[1] - q[1]) < 3.);
+                let drawn: Vec<[f64; 4]> = tracks.iter().filter(|t| beside([t.x, t.z]) || beside([t.u, t.v])).map(|t| [t.x, t.z, t.u, t.v]).collect();
+                failed.push(format!("{name} {w:?}: {}칸, {:?}, 둘레의 칸 {drawn:.2?}", found.len(), land.why_cut(c, w[0][0], w[0][1], near(w[0]))));
+                continue;
+            };
+            let Some(node) = w.iter().find(|p| ENDS.contains(p)) else { continue };
+            let (x, z, y) = if at([t.x, t.z], *node) { (t.x, t.z, t.y) } else { (t.u, t.v, t.h) };
+            let spot = project(c, x, z, near(*node));
+            let off = yongsan_north_axes(c, spot.d).into_iter().flatten().map(|q| (q - spot.x).abs()).fold(f64::INFINITY, f64::min);
+            let rise = y + RAIL_TOP - c.frame(spot.d).y;
+            println!("{name} {node:?}: 모형의 선로에서 {off:.3} m, 높이 차 {rise:+.3} m");
+            if off > 0.1 || rise.abs() > 0.1 {
+                failed.push(format!("{name} {node:?}: 모형의 선로에서 {off:.2} m, 높이 차 {rise:+.2} m"));
+            }
+        }
+        for [x, z] in TWICE {
+            let n = tracks.iter().filter(|t| ((t.x + t.u) / 2. - x).hypot((t.z + t.v) / 2. - z) < 0.6).count();
+            if n != 0 {
+                failed.push(format!("{name} [{x}, {z}]: 모형의 선로에 겹친 배경 선로 {n}칸"));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{}곳 {failed:#?}", failed.len());
 }
 
 /// 두정에서 줄기가 그리지 않는 선로를 배경 선로가 틈 없이 그린다. 남쪽에서 이어받는 경부1선의 상행과 상행 쪽 대피선, 하행 쪽
@@ -1504,6 +1621,57 @@ fn the_third_depot_lead_at_sinnae_passes_the_platform() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 신내의 셋째 인입선의 전선은 승강장 옆에서도 받침 사이가 측선의 간격(50 m)을 넘지 않는다. 전에는 옆의 유치선들이 전주 설 자리를 막아
+/// 정차점의 +5 m에서 +90 m까지 85 m가 비었다.
+#[test]
+fn the_wire_of_the_third_lead_at_sinnae_is_held() {
+    /// 승강장 앞에서 동쪽 끝 너머까지의 마디.
+    const LEAD: [[f64; 2]; 6] =
+        [[11082.1, -5201.1], [11131.5, -5181.8], [11216.8, -5147.6], [11256.3, -5131.5], [11269.4, -5126.1], [11293.1, -5117.7]];
+    const SPAN: f64 = 50.;
+    let kit: Arc<Surfaces> = Surfaces::open();
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, land) = land("K6", dir);
+        let mut grips: Vec<[f64; 3]> = vec![];
+        for cell in (43..=46).flat_map(|i| (-22..=-20).map(move |j| (i, j))) {
+            let b = Batch::new(&c, &kit, "");
+            land.sidetracks(&b, cell);
+            let model = b.finish();
+            let hanger = |m: &Columns| (long(m[0]) - 0.055).abs() < 1e-4 && (long(m[1]) - 0.95).abs() < 1e-4 && (long(m[2]) - 0.055).abs() < 1e-4;
+            grips.extend(placed(&model, Mat::STEEL).into_iter().filter(hanger).map(|m| m[3]));
+            let tubes = |diameter: f64| {
+                let round = move |m: &Columns| (long(m[0]) - diameter).abs() < 1e-4 && (long(m[2]) - diameter).abs() < 1e-4;
+                placed(&model, Mat::BASE).into_iter().filter(round).collect::<Vec<_>>()
+            };
+            let bars = tubes(0.036);
+            grips.extend(tubes(0.028).into_iter().filter_map(|bow| seated_bow(bow, &bars)));
+        }
+        // 인입선 위에 있는 받침까지, 처음 마디에서 잰 거리.
+        let (mut held, mut run) = (vec![], 0.);
+        for w in LEAD.windows(2) {
+            let ([a, b], [u, v]) = (w[0], w[1]);
+            let (dx, dz) = (u - a, v - b);
+            let size = dx.hypot(dz);
+            for [x, _, z] in &grips {
+                let t = ((x - a) * dx + (z - b) * dz) / size;
+                // 그린 선로는 이 마디들을 이은 선에서 조금 벗어난다. 가장 가까운 유치선은 1.4 m 옆이다.
+                if (0. ..=size).contains(&t) && (((x - a) * dz - (z - b) * dx) / size).abs() < 0.6 {
+                    held.push(run + t);
+                }
+            }
+            run += size;
+        }
+        held.sort_by(f64::total_cmp);
+        println!("{dir:+}: 받침 {held:.0?}, 마디 사이 {run:.0} m");
+        let ends = [0.].into_iter().chain(held.iter().copied()).chain([run]).collect::<Vec<_>>();
+        if let Some(w) = ends.windows(2).find(|w| w[1] - w[0] > SPAN) {
+            failed.push(format!("{dir:+}: {:.0}~{:.0} m에 받침이 없다", w[0], w[1]));
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
 /// 신호기와 선로 곁의 표지는 본선 옆에 그려지는 측선의 열차에 닿지 않는다. 두 선로 사이가 좁아 어디에 세워도 닿는 자리는 따로
 /// 적는다. 측선의 자리는 기둥을 비키는 셈(off_tracks.rs)이 아니라 땅이 그리는 칸에서 바로 읽는다.
 #[test]
@@ -1712,6 +1880,376 @@ fn the_crossovers_that_miss_the_mains_are_drawn() {
         }
     }
     assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// 노선의 거리 가운데 땅의 점 `x`, `z`에 가장 가까운 것. 10 m마다 본다.
+fn passing(c: &Course, [x, z]: [f64; 2]) -> f64 {
+    let away = |d: &f64| (c.frame(*d).x - x).hypot(c.frame(*d).z - z);
+    (0..).map(|i| f64::from(i) * 10.).take_while(|d| *d < c.length).min_by(|p, q| away(p).total_cmp(&away(q))).unwrap()
+}
+/// 노선 `o`의 두 본선을 잇는 건넘선이 지도의 마디 `nodes`를 지나 그려지는가. 앞의 마디가 하행 위, 뒤의 것이 상행 위다. 두 끝은 본선에
+/// 올라타고, 그 사이 어디에나 두 레일과 침목이 있으며, 침목은 두 본선의 것과 겹치지 않는다. 장면 `c`의 토막 가운데 건넘선이 지나는
+/// 것만 짓는다. 찾은 흠과, 레일을 본 곳의 수를 낸다. `paired`면 거기서 X로 엇갈리는 짝이 하나 더 있어야 하고(가위 모양), 두 건넘선의 레일
+/// 머리와 침목도 서로 겹치지 않아야 한다.
+fn crossover_faults(kit: &Arc<Surfaces>, c: &Arc<Course>, o: &Arc<Course>, nodes: &[[f64; 2]], paired: bool, tag: &str) -> (Vec<String>, usize) {
+    use super::clearance::Stretch;
+    use seoul_port::geom::Matrix4;
+    use seoul_port::scene::way::track_section;
+    use seoul_port::scene::yard_joins::{Join, crosses_mains, join_offset, joins_between};
+    /// 앱이 선로를 짓는 토막의 길이.
+    const SECTION: f64 = 60.;
+    /// 텅레일과 겹친 레일은 머리의 가운데가 옮겨 읽히므로, 머리의 단면이 제자리에서 이만큼 안을 덮는지 본다.
+    const SLACK: f64 = 0.03;
+    /// 침목의 반길이.
+    const TIE: f64 = 1.235;
+    /// 이보다 벌어진 데에는 분기기의 레일이 겹치지 않는다.
+    const APART: f64 = 1.8;
+    /// 뒤에 놓인 건넘선의 레일이 앞의 것과 만나 끊긴 데. 두 레일의 가운데가 0.112 m 안이면 0.25 m의 눈금으로 끊는다.
+    const CUT: f64 = 0.15;
+    /// 토막의 끝이 두 노선의 거리에서 어긋나는 것보다 넉넉하다.
+    const SKEW: f64 = 5.;
+    let mut bad = vec![];
+    let centre = nodes[nodes.len() / 2];
+    let near = passing(o, centre);
+    let spots: Vec<_> = nodes.iter().map(|[x, z]| cross_section(o, *x, *z, near)).collect();
+    let middle = cross_section(o, centre[0], centre[1], near).0;
+    let joins = joins_between(o, middle - 0.5, middle + 0.5);
+    let found: Vec<_> = joins.iter().filter(|j| crosses_mains(j)).collect();
+    // 짝에서는 지도의 마디를 모두 지나는 것이 이 건넘선이다.
+    let passes = |j: &Join| spots.iter().all(|(d, q)| (join_offset(j, *d) - q).abs() < 1.);
+    let (own, others): (Vec<&Join>, Vec<&Join>) = found.iter().copied().partition(|j| !paired || passes(j));
+    let ([join], [mate]) = (&own[..], if paired { &others[..] } else { &own[..] }) else {
+        return (vec![format!("{tag}: 건넘선이 {}개다", found.len())], 0);
+    };
+    let mate = paired.then_some(*mate);
+    let [first, last] = [join.points[0], join.points[join.points.len() - 1]];
+    let far = |d: f64| gap_at(o, d);
+    // 어느 본선 위의 끝인지는 노선이 가는 쪽에 따라 다르다.
+    let on_main = |[d, x]: [f64; 2]| x.abs().min((x - far(d)).abs());
+    let (ends, step) = ([on_main(first), on_main(last)], o.beside(first[0]).abs().max(o.beside(last[0]).abs()));
+    let joined = (first[1].abs() < 0.01) != (last[1].abs() < 0.01);
+    let off = spots.iter().map(|(d, q)| (join_offset(join, *d) - q).abs()).fold(0., f64::max);
+    println!("{tag}: {:+.1}~{:+.1} m, 두 끝에서 본선까지 {ends:.3?}, 두 본선의 높이 차 {step:.2} m, 지도의 마디에서 {off:.2} m", first[0] - near, last[0] - near);
+    if !joined || ends[0] > 0.01 || ends[1] > 0.01 || step > 0.05 || off > 0.5 {
+        bad.push(format!("{tag}: 끝 {ends:.3?}, 두 본선을 이음 {joined}, 높이 차 {step:.2}, 지도에서 {off:.2}"));
+    }
+    // 건넘선의 레일을 1 m마다 이 장면의 단면에서 찾는다.
+    let own_near = passing(c, centre);
+    let places = (1..(last[0] - first[0]) as i32).map(|k| first[0] + f64::from(k));
+    let cut = |d: f64, x: f64| mate.is_some_and(|m| [-0.751, 0.751].iter().any(|g| (join_offset(m, d) + g - x).abs() < CUT));
+    let rails: Vec<_> = places
+        .flat_map(|d| [-0.751, 0.751].map(|g| (d, join_offset(join, d) + g)))
+        .filter(|(d, x)| !cut(*d, *x))
+        .map(|(d, x)| (d, o.place(d, x * o.layout_sign(d), 0.)))
+        .map(|(d, p)| (d, cross_section(c, p.x, p.z, own_near)))
+        // 경의중앙선의 장면에서는 두 노선의 레일 높이가 다를 수 있다.
+        .map(|(d, (u, x))| (d, (u, x, o.frame(d).y - c.frame(u).y)))
+        .collect();
+    let (lo, hi) = rails.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (_, (u, ..))| (lo.min(*u), hi.max(*u)));
+    let (mut seen, mut twice) = (0, 0);
+    // 옆 노선은 토막의 끝을 제 거리로 옮겨 나눈다. 두 선로가 비스듬하면 `c`의 거리로 고른 토막에는 끝 가까이의 레일이 없다.
+    let edge = |u: f64| {
+        let p = c.frame(u);
+        cross_section(o, p.x, p.z, middle).0
+    };
+    for i in ((lo - SKEW).max(0.) / SECTION) as usize..=((hi + SKEW) / SECTION) as usize {
+        let (a, z) = (i as f64 * SECTION, (i + 1) as f64 * SECTION);
+        let model = track_section(c, kit, a, z).model;
+        let built = Stretch::new(&model, c, a, z);
+        let (from, to) = (edge(a).min(edge(z)), edge(a).max(edge(z)));
+        for (d, (u, x, up)) in rails.iter().filter(|(d, _)| (from + 0.5..to - 0.5).contains(d)) {
+            seen += 1;
+            let level = |y: f64| (y - up).abs() < 0.35;
+            let heads = built.across(*u, |m| m == Mat::CHROME);
+            let head = heads.iter().any(|[p, q]| p[0] - SLACK < *x && q[0] + SLACK > *x && level(p[1]));
+            // 레일의 윗면이 한 자리에 둘이면 두 번 그린 것이다.
+            let tops = heads.iter().filter(|[p, q]| p[0] < *x && q[0] > *x && level(p[1])).count();
+            let q = join_offset(join, *d);
+            twice += usize::from(tops > 1 && q.abs().min((q - far(*d)).abs()) > APART);
+            // 침목은 0.625 m마다 있다.
+            let tie = (-4..=4).any(|k| built.across(u + f64::from(k) / 10., |m| m == Mat::SLEEPER).iter().any(|[p, q]| p[0] - 0.15 < *x && q[0] + 0.15 > *x && level(p[1] + 0.2)));
+            if !head || !tie {
+                bad.push(format!("{tag} {:+.1} m: 레일 {x:+.2}{}{}", d - near, if head { "" } else { " 없음" }, if tie { "" } else { ", 침목 없음" }));
+            }
+        }
+        // 엇갈리는 데에서는 두 본선 사이의 어느 두 레일도 맞닿지 않는다. 두 본선의 레일 가까이는 분기기라 뺀다.
+        if mate.is_some() {
+            const INSIDE: f64 = 1.2;
+            for d in (0..((last[0] - first[0]) * 4.) as i32).map(|k| first[0] + f64::from(k) / 4.) {
+                let [(u, p), (_, q)] = [0., far(d)].map(|x| {
+                    let at = o.place(d, x * o.layout_sign(d), 0.);
+                    cross_section(c, at.x, at.z, own_near)
+                });
+                if !(a + 0.5..z - 0.5).contains(&u) {
+                    continue;
+                }
+                let up = o.frame(d).y - c.frame(u).y;
+                let between = |x: f64| x > p.min(q) + INSIDE && x < p.max(q) - INSIDE;
+                for [lo, hi, top] in built.rail_heads(u) {
+                    if between((lo + hi) / 2.) && (top - up).abs() < 0.35 && hi - lo > 0.09 {
+                        bad.push(format!("{tag} {:+.2} m: 맞닿은 레일의 너비 {:.3} m", d - near, hi - lo));
+                    }
+                }
+            }
+        }
+        // 건넘선의 침목마다 그 노선의 거리와 옆 자리, 길이의 반.
+        let mut ties: Vec<[f64; 3]> = vec![];
+        for draw in model.draws.iter().filter(|d| d.material == Mat::SLEEPER) {
+            for at in &draw.instances {
+                let e = Matrix4::new().multiply_matrices(model.world(draw.node), at.matrix()).elements;
+                let (d, q) = cross_section(o, e[12], e[14], middle);
+                if d > first[0] && d < last[0] && (o.frame(d).y - e[13]).abs() < 0.5 {
+                    ties.push([d, q, e[0].hypot(e[1]).hypot(e[2]) / 2.]);
+                }
+            }
+        }
+        // 두 건넘선의 침목은 서로도 겹치지 않는다.
+        if mate.is_some() {
+            let loose: Vec<_> = ties.iter().filter(|[d, q, _]| [0., far(*d)].iter().all(|road| (road - q).abs() >= 0.3) && q * far(*d) > 0. && q.abs() < far(*d).abs()).collect();
+            for (i, [d, q, half]) in loose.iter().enumerate() {
+                let over = loose[..i].iter().filter(|t| (t[0] - d).abs() < 0.1).map(|t| t[2] + half - (t[1] - q).abs()).fold(0., f64::max);
+                if over > 0.02 {
+                    bad.push(format!("{tag} {:+.1} m: 두 건넘선의 침목이 {over:.2} m 겹침", d - near));
+                }
+            }
+        }
+        for [d, q, half] in &ties {
+            let on_main = [0., far(*d)].iter().any(|road| (road - q).abs() < 0.3);
+            if on_main || (q - join_offset(join, *d)).abs() > TIE {
+                continue;
+            }
+            for main in [0., far(*d)] {
+                let over = half + TIE - (q - main).abs();
+                if over > 0.02 {
+                    bad.push(format!("{tag} {:+.1} m: 침목이 {main:.1} m의 본선에 {over:.2} m 겹침", d - near));
+                }
+            }
+        }
+    }
+    // 단면이 세모꼴의 모서리를 바로 지나면 한 윗면도 둘로 읽힐 수 있다.
+    if twice > 2 {
+        bad.push(format!("{tag}: 레일이 두 벌인 데 {twice}곳"));
+    }
+    println!("{tag}: 레일 {seen}곳");
+    (bad, seen)
+}
+
+/// 상봉 앞에서 경춘선의 상행과 하행을 잇는 건넘선이 지도의 자리에 그려진다. 두 본선이 8~13 m 떨어져 그 사이의 조각이 모두 본선의 여유에
+/// 걸려 숨으므로, 자갈만 있고 선로가 없었다. 두 끝은 본선에 올라타고, 그 사이 어디에나 두 레일과 침목이 있으며, 침목은 두 본선의 것과
+/// 겹치지 않는다. 경의중앙선의 장면에서도 같다.
+#[test]
+fn the_crossover_before_sangbong_joins_both_mains() {
+    use seoul_port::scene::other_lines::lines_beside;
+    use seoul_port::seoul::trunk::scenery;
+    let kit = Surfaces::open();
+    seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
+    let mut bad = vec![];
+    // 두 끝이 모두 건넘선의 마디를 이은 선에서 0.6 m 안인 조각.
+    let on = |x: f64, z: f64| {
+        SANGBONG.windows(2).any(|w| {
+            let ([a, b], [u, v]) = (w[0], w[1]);
+            let (dx, dz) = (u - a, v - b);
+            let k = (((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
+            (a + k * dx - x).hypot(b + k * dz - z) < 0.6
+        })
+    };
+    for (key, dir) in [("Kf", 1.), ("Kf", -1.), ("Kc", 1.), ("Kc", -1.)] {
+        let (c, land) = land(key, dir);
+        // 땅이 그 조각을 배경의 측선으로 남기면 두 본선 사이에 끊긴 동강이 된다.
+        let cells = (36..=38).flat_map(|i| (-15..=-13).map(move |j| (i, j)));
+        let left = cells.flat_map(|cell| land.background_tracks(cell)).filter(|t| on(t.x, t.z) && on(t.u, t.v)).count();
+        if left > 0 {
+            bad.push(format!("{key} {dir:+}: 땅이 그 위에 측선 {left}칸을 그린다"));
+        }
+        let map = scenery(&c).course;
+        let o = if key == "Kf" { map } else { lines_beside(&map).iter().find(|o| o.line.code == "Kf").expect("경춘선이 없다").clone() };
+        let (faults, seen) = crossover_faults(&kit, &c, &o, &SANGBONG, false, &format!("{key} {dir:+}"));
+        bad.extend(faults);
+        if seen < 200 {
+            bad.push(format!("{key} {dir:+}: 레일을 {seen}곳만 보았다"));
+        }
+    }
+    assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
+}
+/// 상봉 앞의 건넘선에서 지도의 마디. 앞의 것이 하행 위, 뒤의 것이 상행 위다.
+const SANGBONG: [[f64; 2]; 6] = [[9342.7, -3401.], [9362.7, -3406.1], [9396., -3412.9], [9423., -3419.4], [9442.8, -3424.7], [9452.4, -3427.4]];
+
+/// 땅 위의 두 본선을 홀로 잇는 건넘선은 규칙이 지도에서 저절로 골라 그린다. 여기 적은 자리가 모두 그려지고, 적지 않은 자리에는 나오지
+/// 않는다. 두 본선은 4~6 m 떨어져 있다. 같은 두 본선을 달리는 다른 계통의 장면에서도 줄기가 똑같이 그린다.
+/// 공항철도의 계양, 검암, 영종은 따로 만든 모형(tunnel_links.rs)이 그리므로 규칙이 고르지 않는다. 고르면 적지 않은 건넘선으로 드러난다.
+/// 상록수의 둘은 X로 엇갈리는 짝이라(가위 모양) 함께 그려지고, 서로의 레일과 침목도 비킨다.
+/// 이름 뒤의 수는 하행의 정차점에서 하행 쪽 끝까지 어림한 거리(m)다.
+#[test]
+fn the_lone_crossovers_join_both_mains() {
+    use seoul_port::scene::yard_joins::{crosses_mains, joins_between};
+    use seoul_port::seoul::trunk::{beside_view, scenery};
+    #[rustfmt::skip]
+    const SITES: [(&str, &str, &[[f64; 2]]); 29] = [
+        ("K1", "양주 -2615", &[[6338.8, -25456.6], [6341.4, -25440.9], [6344., -25425.2], [6346.6, -25409.4], [6349.2, -25393.7]]),
+        ("K1", "양주 -1673", &[[6444.1, -24530.1], [6445.1, -24546.4], [6446., -24562.7], [6447., -24579.], [6447.9, -24595.4]]),
+        ("K1", "동두천 +159", &[[6832., -39875.6], [6833.1, -39860.1], [6834.2, -39844.6], [6835.3, -39829.], [6836.4, -39813.5]]),
+        ("Kc", "신원 -359", &[[34773., 4256.], [34764.3, 4245.6], [34755.7, 4235.2], [34747., 4224.8]]),
+        ("Kc", "운길산 -483", &[[28996.3, 1050.9], [29008.3, 1058.6], [29020.4, 1066.4], [29032.5, 1074.2], [29044.6, 1082.]]),
+        ("Kc", "아신 -472", &[[40773., 5664.6], [40756.6, 5661.5], [40740.2, 5658.4], [40723.8, 5655.3], [40707.4, 5652.2]]),
+        ("Kc", "팔당 +396", &[[23906.8, 2319.7], [23893., 2313.], [23879.2, 2306.3], [23865.5, 2299.7], [23851.7, 2293.], [23837.9, 2286.3]]),
+        ("Kc", "팔당 -845", &[[23110.3, 1415.1], [23116., 1429.3], [23121.8, 1443.5], [23127.6, 1457.8], [23133.4, 1472.], [23139.2, 1486.2]]),
+        ("Kc", "월롱 +566", &[[-16591.2, -24933.9], [-16586.9, -24949.6], [-16582.5, -24965.3], [-16578.1, -24981.], [-16573.7, -24996.7]]),
+        ("Kc", "운정 -564", &[[-18487.1, -18131.6], [-18492.6, -18118.8], [-18495.2, -18113.3], [-18500., -18103.8], [-18504.7, -18094.4], [-18507.2, -18089.3], [-18513.2, -18074.7]]),
+        ("Kc", "운정 +375", &[[-18802.7, -17246.9], [-18799.1, -17258.8], [-18795.5, -17270.7], [-18792., -17286.8], [-18788.2, -17298.6], [-18784.5, -17310.4]]),
+        ("Kc", "일산 +551", &[[-17910.9, -12622.4], [-17897.4, -12614.2], [-17883.9, -12606.], [-17870.5, -12597.8], [-17857., -12589.6], [-17843.5, -12581.4]]),
+        ("Kc", "일산 +726", &[[-17756.8, -12540.4], [-17770.2, -12546.5], [-17783.7, -12552.5], [-17797.2, -12558.5], [-17810.6, -12564.6], [-17824.1, -12570.6]]),
+        ("Kc", "양정 +280", &[[19283.9, -3906.3], [19288.5, -3891.9], [19293.1, -3877.4], [19297.7, -3862.9], [19302.4, -3848.5]]),
+        ("Kc", "양정 -432", &[[18958., -4536.], [18948.4, -4548.6], [18938.9, -4561.3], [18929.4, -4574.], [18919.8, -4586.7]]),
+        ("Kc", "백마 -442", &[[-16371.7, -10566.8], [-16377., -10575.8], [-16382.3, -10584.9], [-16389.6, -10597.7], [-16396.9, -10610.5]]),
+        ("Kc", "백마 +342", &[[-16043.5, -9854.9], [-16037.7, -9840.4], [-16031.9, -9825.9], [-16026.1, -9811.4], [-16020.3, -9796.9], [-16014.4, -9782.4]]),
+        ("Kc", "대곡 -678", &[[-15114.3, -7860.9], [-15121.7, -7874.8], [-15129.1, -7888.7], [-15136.5, -7902.7], [-15143.9, -7916.6], [-15151.4, -7930.5]]),
+        ("Kf", "가평 -422", &[[46764.2, -27323.8], [46777.3, -27333.], [46790.5, -27342.1], [46803.6, -27351.2], [46816.7, -27360.4]]),
+        ("Kf", "대성리 -319", &[[35435.1, -12768.1], [35433.2, -12750.9], [35431.3, -12733.6], [35429.4, -12716.4]]),
+        ("Kf", "퇴계원 -455", &[[14207.2, -8967.8], [14222.1, -8972.3], [14237.1, -8976.9], [14252., -8981.4], [14267., -8985.9]]),
+        ("Kf", "김유정 +383", &[[65364.9, -28287.6], [65357.7, -28279.8], [65350.5, -28272.1], [65344.4, -28264.7], [65338.2, -28257.4], [65329.4, -28248.], [65320.6, -28238.5]]),
+        ("K4", "상록수 -407", &[[-9525.2, 29243.3], [-9537.3, 29240.9], [-9549.5, 29238.6], [-9562.3, 29236.1], [-9575.2, 29233.7]]),
+        ("K4", "상록수 -356", &[[-9575.9, 29238.7], [-9562.7, 29238.7], [-9549.5, 29238.6], [-9537.1, 29238.6], [-9524.7, 29238.5]]),
+        ("Kd", "야목 +185", &[[-8509.2, 33664.2], [-8517.3, 33655.8], [-8525.5, 33647.5], [-8534.6, 33638.1], [-8543.6, 33628.8]]),
+        ("Kd", "야목 -348", &[[-8099., 34005.3], [-8086.1, 34013.9], [-8073.1, 34022.5], [-8060.1, 34031.1]]),
+        ("Ke", "운서 -157", &[[-42726.5, 7988.], [-42734.2, 7998.], [-42742., 8007.9], [-42749.8, 8017.9]]),
+        ("Kh", "부발 +404", &[[45667.4, 33776.5], [45684.3, 33772.], [45701.3, 33767.4], [45718.2, 33762.8]]),
+        ("Kh", "부발 -365", &[[44945.6, 34041.6], [44960.5, 34037.6], [44975.3, 34033.6], [44990.1, 34029.6], [45004.9, 34025.5]]),
+    ];
+    /// 가위 모양을 이루는 것.
+    const PAIRED: [&str; 2] = ["상록수 -407", "상록수 -356"];
+    // 장면의 노선, 건넘선이 놓이는 줄기, 그 가운데 이 열차가 지나는 역.
+    const SCENES: [(&str, &str, &[&str]); 11] = [
+        ("K4", "K4", &["상록수"]),
+        ("K1", "K1", &["양주", "동두천"]),
+        ("K1S", "K1", &["양주", "동두천"]),
+        ("Kc", "Kc", &["신원", "운길산", "아신", "팔당", "월롱", "운정", "일산", "양정", "백마", "대곡"]),
+        ("KcS", "Kc", &["월롱", "운정", "일산", "백마", "대곡"]),
+        ("Ki", "Kc", &["일산", "백마", "대곡"]),
+        ("Kf", "Kf", &["가평", "대성리", "퇴계원", "김유정"]),
+        ("KfG", "Kf", &["가평", "대성리", "퇴계원", "김유정"]),
+        ("Kd", "Kd", &["야목"]),
+        ("Ke", "Ke", &["운서"]),
+        ("Kh", "Kh", &["부발"]),
+    ];
+    let kit = Surfaces::open();
+    seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
+    let mut bad = vec![];
+    // 상행의 토막은 제 선형에서 지어지기도 하므로 두 방향을 모두 본다.
+    for ((key, line, stops), dir) in SCENES.into_iter().flat_map(|scene| [(scene, 1.), (scene, -1.)]) {
+        let (c, land) = land(key, dir);
+        let own = scenery(&c).course;
+        let sites: Vec<_> = SITES.iter().filter(|site| site.0 == line && stops.iter().any(|stop| site.1.split(' ').next() == Some(*stop))).collect();
+        assert!(!sites.is_empty(), "{key}");
+        for (_, name, nodes) in &sites {
+            let tag = format!("{key} {dir:+} {name}");
+            // 줄기를 함께 달리는 계통에서는 이음이 줄기의 선형에 있다.
+            let mut o = own.clone();
+            while o.line.code != line {
+                let near = passing(&o, nodes[nodes.len() / 2]);
+                o = beside_view(&o, near).unwrap_or_else(|| panic!("{tag}: 줄기 {line}을 따르지 않는다")).0.clone();
+            }
+            let (faults, seen) = crossover_faults(&kit, &c, &o, nodes, PAIRED.contains(name), &tag);
+            if !faults.is_empty() {
+                let near = passing(&o, nodes[0]);
+                println!("{tag}: 첫 마디 {:?}, 끝 마디 {:?}", land.why_cut(&o, nodes[0][0], nodes[0][1], near), land.why_cut(&o, nodes[nodes.len() - 1][0], nodes[nodes.len() - 1][1], near));
+            }
+            bad.extend(faults);
+            let long = nodes.windows(2).map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1])).sum::<f64>();
+            // 1 m마다 두 레일을 보고, 토막의 경계에 걸린 데만 빠진다.
+            if (seen as f64) < 2. * long {
+                bad.push(format!("{tag}: 레일을 {seen}곳만 보았다"));
+            }
+            // 땅이 그리는 측선이 건넘선 위에 한 벌 더 놓이지 않는다.
+            let [x, z] = nodes[nodes.len() / 2];
+            let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+            let on = |t: &SideTrack| nodes.windows(2).any(|w| ((w[0][0] + w[1][0] - t.x - t.u) / 2.).hypot((w[0][1] + w[1][1] - t.z - t.v) / 2.) < 1.);
+            let drawn = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))).flat_map(|cell| land.background_tracks(cell)).filter(on).count();
+            if drawn > 0 {
+                bad.push(format!("{tag}: 땅이 그 위에 측선 {drawn}칸을 그린다"));
+            }
+        }
+        // 적지 않은 건넘선은 줄기인 노선의 장면에서 센다.
+        if key != line {
+            continue;
+        }
+        let o = own;
+        // 1호선은 창동까지만 저절로 고른다. 그 남쪽에는 이런 이음이 나올 수 없다.
+        let end = if key == "K1" { o.stations.iter().find(|s| s.stop.code == "117").unwrap().d } else { o.length };
+        let known: Vec<_> = sites.iter().map(|site| site.2[0]).chain((key == "Kf").then_some(SANGBONG[0])).collect();
+        for join in joins_between(&o, 0., end).iter().filter(|j| crosses_mains(j)) {
+            let [p, q] = [join.points[0], join.points[join.points.len() - 1]].map(|[d, x]| o.place(d, x * o.layout_sign(d), 0.));
+            // 이음은 지도의 마디보다 10 m 앞에서 시작한다.
+            if !known.iter().any(|[x, z]| (p.x - x).hypot(p.z - z).min((q.x - x).hypot(q.z - z)) < 13.) {
+                let st = o.nearest(join.points[0][0]);
+                bad.push(format!("{key} {dir:+}: 적지 않은 건넘선 {} {:+.0} m, [{:.1}, {:.1}]", st.stop.name, (join.points[0][0] - st.d) * o.dir, p.x, p.z));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
+}
+
+/// 땅 위의 건넘선의 두 분기기는 같은 본선의 다음 분기기와 겹치지 않는다. 역의 대피선은 지도의 마디보다 앞에서 휘기 시작하므로, 등을
+/// 맞댄 둘(양주, 일산, 퇴계원, 김유정)은 그려지는 텅레일의 끝부터 크로싱까지로 잰다. 가까운 이웃이 없으면 재지 못한 것이다.
+#[test]
+fn the_lone_crossovers_keep_off_the_next_turnout() {
+    use seoul_port::scene::turnout::{TIP, turnout_spans};
+    use seoul_port::scene::yard_joins::{Join, crosses_mains, join_offset, joins_between};
+    use seoul_port::seoul::trunk::scenery;
+    /// 텅레일 끝의 전철기와 간이 놓일 자리. 추정.
+    const LEAST: f64 = 2.;
+    const NEAR: f64 = 30.;
+    /// 크로싱에서 두 선로 사이.
+    const CROSSING: f64 = 1.5;
+    let mut bad = vec![];
+    for (key, dir) in [("K1", 1.), ("K1", -1.), ("K4", 1.), ("K4", -1.), ("Kc", 1.), ("Kc", -1.), ("Kf", 1.), ("Kf", -1.)] {
+        let (c, _land) = land(key, dir);
+        let o = scenery(&c).course;
+        let end = if key == "K1" { o.stations.iter().find(|s| s.stop.code == "117").unwrap().d } else { o.length };
+        let joins = joins_between(&o, 0., end);
+        // 이음의 두 끝 가운데 본선에 붙은 것마다, 반대 선로인지와 텅레일 끝부터 크로싱까지.
+        let spans = |j: &Join| {
+            let mut out: Vec<(bool, [f64; 2])> = vec![];
+            for (k, way) in [(0, 1.), (j.points.len() - 1, -1.)] {
+                let [from, x] = j.points[k];
+                let Some(opposite) = [false, true].into_iter().find(|up| (x - if *up { gap_at(&o, from) } else { 0. }).abs() < 0.05) else { continue };
+                let main = |d: f64| if opposite { gap_at(&o, d) } else { 0. };
+                let parts = |by: f64| (0..240).map(|i| from + way * f64::from(i) / 4.).find(|d| (join_offset(j, *d) - main(*d)).abs() > by);
+                let (Some(tip), Some(crossing)) = (parts(TIP), parts(CROSSING)) else { continue };
+                out.push((opposite, [tip.min(crossing), tip.max(crossing)]));
+            }
+            out
+        };
+        let stations = [false, true].map(|opposite| turnout_spans(&o, opposite));
+        let mut near = 0;
+        for (i, join) in joins.iter().enumerate().filter(|(_, j)| crosses_mains(j)) {
+            let st = o.nearest(join.points[0][0]);
+            // 상봉의 것은 규칙이 고르지 않고 따로 적었다.
+            if st.stop.name == "상봉" {
+                continue;
+            }
+            let tag = format!("{key} {dir:+} {} {:+.0} m", st.stop.name, (join.points[0][0] - st.d) * o.dir);
+            let others: Vec<_> = joins.iter().enumerate().filter(|(k, _)| *k != i).flat_map(|(_, j)| spans(j)).collect();
+            let own = spans(join);
+            if own.len() != 2 {
+                bad.push(format!("{tag}: 본선에 붙은 끝이 {}개다", own.len()));
+            }
+            for (opposite, [a, z]) in own {
+                let there = others.iter().filter(|other| other.0 == opposite).map(|other| other.1).chain(stations[usize::from(opposite)].iter().copied());
+                let least = there.map(|[p, q]| (p - z).max(a - q)).fold(f64::INFINITY, f64::min);
+                if least < NEAR {
+                    near += 1;
+                    println!("{tag} {}: 다음 분기기까지 {least:.1} m", if opposite { "반대 선로" } else { "내 선로" });
+                }
+                if least < LEAST {
+                    bad.push(format!("{tag} {}: 다음 분기기까지 {least:.1} m", if opposite { "반대 선로" } else { "내 선로" }));
+                }
+            }
+        }
+        if near == 0 {
+            bad.push(format!("{key} {dir:+}: 가까운 분기기를 하나도 재지 못했다"));
+        }
+    }
+    assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
 }
 
 /// 의정부 남쪽에서 건넘선(OSM 455657960)이 갈라져 나오는 측선(455657956)의 자갈이 그 건넘선의 침목을 덮지 않는다. 측선의 둔덕이 갈래
@@ -1979,6 +2517,8 @@ fn siding_grips_need_contact_at_both_ends() {
 /// 본선이나 그리로 드는 선로가 넘겨받는 자리는 따로 센다.
 #[test]
 fn every_siding_wire_ends_on_a_mast() {
+    use seoul_port::scene::yard_joins::project;
+    use seoul_port::seoul::map::l1::{from_north_end, meets_north_mains};
     use seoul_port::scene::byeongjeom_yard::under_portals;
     use seoul_port::scene::other_lines::{axis, line_code, other_roads};
     let kit: Arc<Surfaces> = Surfaces::open();
@@ -2079,9 +2619,22 @@ fn every_siding_wire_ends_on_a_mast() {
                 let [p, q, r, s] = onto_refuge_road(&c, [a, b, u, v]);
                 (close([p, q]) || close([r, s])) && land.envelope.floor((a + u) / 2., (b + v) / 2., 5., dx.hypot(dz), -dx.atan2(dz)) != f64::NEG_INFINITY
             };
+            // 남영 북쪽에서 본선에 닿는 갈래(`MIDDLE_ROADS`)는 그 끝을 장면의 본선까지 0.8 m쯤 옮겨 그린다. 그 갈래의 마디만, 옮긴 끝에서 재고,
+            // 끝이 정말 본선 위에 있을 때만 본선에 넘긴 것으로 센다. 0.16 m는 텅레일의 끝이 기본레일에 붙은 것으로 보는 폭이다.
+            let on_main = |[x, z]: [f64; 2]| {
+                let spot = project(&c, x, z, cells[&(i, j)]);
+                road_axes(&c, spot.d, false).iter().any(|q| (q - spot.x).abs() < 0.16)
+            };
+            let moved = |row: [f64; 4]| {
+                let [a, b, u, v] = row;
+                (meets_north_mains(a, b) || meets_north_mains(u, v))
+                    && from_north_end(&c, row).is_some_and(|[p, q, r, s]| {
+                        [([a, b], [p, q]), ([u, v], [r, s])].into_iter().any(|(node, tip)| meets_north_mains(node[0], node[1]) && close(tip) && on_main(tip))
+                    })
+            };
             if arm {
                 held += 1;
-            } else if under_portals(x, z) || rows.copied().any(own) && !links.iter().any(|(p, wired)| !wired && close(*p)) {
+            } else if under_portals(x, z) || rows.clone().copied().any(moved) || rows.copied().any(own) && !links.iter().any(|(p, wired)| !wired && close(*p)) {
                 taken += 1;
             } else {
                 loose.push([x, z].map(f64::round));
@@ -2214,6 +2767,310 @@ fn the_airport_line_keeps_its_own_level_at_geomam() {
     assert!(failed.is_empty(), "{} {:#?}", failed.len(), &failed[..failed.len().min(40)]);
 }
 
+/// 2호선과 신정지선의 장면에서 신도림과 구로 사이에 배경으로 그리는 1호선은, 1호선의 장면에서 열차가 달리는 레일과 같은 높이에 있고
+/// 둑이 받친다. 두 끝에서는 턱 없이 땅으로 내려온다. 전에는 땅을 따라 4 m쯤 낮아, 그 밑의 공원로가 두 장면에서 다르게 보였다.
+#[test]
+fn line_one_keeps_its_level_west_of_sindorim() {
+    use seoul_port::seoul::trunk::scenery;
+    /// 신도림에서 구로 쪽으로, 높이를 지키는 구간. 그 밖은 땅까지의 비탈이다.
+    const HELD: std::ops::Range<f64> = 295. ..615.;
+    let mut failed = vec![];
+    // 1호선의 장면에서 달리는 선로. 2호선에 붙인 선형이 아니라 1호선의 장면이 쓰는 것이다.
+    let first = scenery(&land("K1", 1.).0).course;
+    let own = first.stations.iter().find(|s| s.stop.name == "신도림").unwrap().d;
+    let frames: Vec<_> = (0..=1000).map(|t| first.frame(own + f64::from(t) * first.dir)).collect();
+    for (key, dir) in ["K2", "K2D"].into_iter().flat_map(|key| [1., -1.].map(|dir| (key, dir))) {
+        let (c, land) = land(key, dir);
+        assert!(line_one_beside::line(&c).is_some(), "{key} {dir:+}: 1호선의 선형이 없다");
+        let cells = (-34..=-31).flat_map(|i| (25..=27).map(move |j| (i, j)));
+        let tracks: Vec<SideTrack> = cells.flat_map(|cell| land.background_tracks(cell)).collect();
+        let ends: Vec<[f64; 3]> = tracks.iter().flat_map(|t| [[t.x, t.z, t.y], [t.u, t.v, t.h]]).collect();
+        let (mut seen, mut worst, mut hung) = (0, 0f64, f64::NEG_INFINITY);
+        for &[x, z, y] in &ends {
+            let Some(p) = line_one_beside::on_line(&c, x, z) else { continue };
+            // 만나는 토막들의 끝은 높이도 같다.
+            if ends.iter().any(|e| (e[0] - x).hypot(e[1] - z) < 0.02 && (e[2] - y).abs() > 0.01) {
+                failed.push(format!("{key} {dir:+} 턱 {:.0}: {x:.1} {z:.1}", p.t));
+            }
+            if !HELD.contains(&p.t) {
+                continue;
+            }
+            seen += 1;
+            let rail = frames.iter().min_by(|a, b| (a.x - x).hypot(a.z - z).total_cmp(&(b.x - x).hypot(b.z - z))).unwrap().y;
+            let off = y + RAIL_TOP - rail;
+            worst = worst.max(off.abs());
+            if off.abs() > 0.1 {
+                failed.push(format!("{key} {dir:+} 높이 {:.0}: 레일 {:.2}, 1호선에서 {rail:.2}", p.t, y + RAIL_TOP));
+            }
+            // 받침 밑의 틈. 둑의 윗면은 받침의 높이보다 0.21 m 낮다.
+            let gap = y - land.under_siding(x, z);
+            hung = hung.max(gap);
+            if gap > 0.4 {
+                failed.push(format!("{key} {dir:+} 뜸 {:.0}: {gap:.2}", p.t));
+            }
+        }
+        println!("{key} {dir:+}: 본 끝 {seen}, 높이 차 {worst:.3} m, 받침 밑의 틈 {hung:.2} m");
+        assert!(seen > 120, "{key} {dir:+}: 본 끝 {seen}");
+        for t in &tracks {
+            let on = line_one_beside::on_line(&c, t.x, t.z).is_some() && line_one_beside::on_line(&c, t.u, t.v).is_some();
+            let long = (t.u - t.x).hypot(t.v - t.z);
+            // 배경 선로에 허용하는 8 %를 넘지 않는다.
+            if on && long > 0.5 && (t.h - t.y).abs() > 0.081 * long {
+                failed.push(format!("{key} {dir:+} 비탈 {:.1} {:.1}: {:.3}", t.x, t.z, (t.h - t.y) / long));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{} {:#?}", failed.len(), &failed[..failed.len().min(40)]);
+}
+
+/// 1호선의 두 선로에 레일과 침목이 다 있는지 `from`부터 `to`까지 `step`마다 보고, 없는 자리를 적는다. `model`은 지은 토막이다.
+fn bare_mains(o: &Course, model: &Model, [from, to]: [f64; 2], step: f64, tag: &str) -> Vec<String> {
+    /// 침목과 침목 사이를 건너 찾는 길이.
+    const TIE: f64 = 0.75;
+    let half = (o.line.train.gauge + 0.067) / 2.;
+    let heads = Built::of(model, |m| m == Mat::CHROME);
+    let beds = Built::of(model, |m| m == Mat::SLEEPER || m == Mat::CEMENT);
+    let mut out = vec![];
+    for u in (0..=((to - from) / step) as i32).map(|k| from + f64::from(k) * step) {
+        for (road, rise) in [(0., 0.), (gap_at(o, u), o.beside(u))] {
+            let covers = |cuts: &[super::Slice], x: f64, low: f64, high: f64| {
+                cuts.iter().any(|[a, b]| a[0] - 0.05 < x && b[0] + 0.05 > x && (low..high).contains(&(a[1].max(b[1]) - rise)))
+            };
+            let rails = heads.at(o, u);
+            let rail = [-half, half].iter().all(|x| covers(&rails, road + x, -0.17, 0.17));
+            let tie = (0..=6).any(|i| {
+                let cuts = beds.at(o, u - TIE / 2. + f64::from(i) * TIE / 6.);
+                [-half, half].iter().all(|x| covers(&cuts, road + x, -0.6, -0.05))
+            });
+            if !(rail && tie) {
+                out.push(format!("{tag} {u:.0} 선로 {road:.1}: 레일 {rail}, 침목 {tie}"));
+            }
+        }
+    }
+    out
+}
+
+/// 서동탄행은 의정부에서 시작하지만, 그 북쪽에서도 1호선의 본선이 줄기에서 지어져 가능 쪽으로 이어진다.
+#[test]
+fn the_mains_run_on_north_of_uijeongbu_for_seodongtan() {
+    use seoul_port::scene::way::track_section;
+    const SECTION: f64 = 60.;
+    let kit = Surfaces::open();
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, _land) = land("K1D", dir);
+        let o = db().trunk("K1")[0].clone();
+        let stop = |c: &Course| c.stations.iter().find(|s| s.stop.code == "110").unwrap().d;
+        // 의정부에서 북쪽으로. 배경 선로는 455 m에서 끝나고 그 너머는 고가다.
+        for t in [270., 390., 510., 630., 690.] {
+            let (d, u) = (stop(&c) - c.dir * t, stop(&o) - o.dir * t);
+            let a = (d / SECTION).floor() * SECTION;
+            let model = track_section(&c, &kit, a, a + SECTION).model;
+            failed.extend(bare_mains(&o, &model, [u, u], 1., &format!("K1D {dir:+} {t:.0} m")));
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// 장암, 서동탄, 연천, 신창, 오이도, 지평의 정차점 너머에서 본선은 넘겨주는 자리까지 레일과 침목이 있고, 거기서 지도의 선로가 턱 없이 이어받아
+/// 100 m를 더 간다. 본선이 있는 동안 그 자리에 배경 선로가 없고, 넘겨준 뒤에는 본선의 레일이 없다. 전에는 본선이 498 m까지 곧게
+/// 이어져, 180 m쯤부터 나타나는 지도의 선로와 두 벌이었다.
+#[test]
+fn the_mains_run_on_into_the_map_past_the_terminals() {
+    use seoul_port::material::WEB_LOOK;
+    use seoul_port::scene::way::track_section;
+    use seoul_port::seoul::map::terminal_yards::{end_past, handover_at};
+    const SECTION: f64 = 60.;
+    /// 이어진 자리에서 옆과 위로 벗어나도 되는 거리.
+    const STEP: f64 = 0.3;
+    /// 넘겨받은 선로를 따라가 보는 거리.
+    const ON: f64 = 100.;
+    /// 레일이 서로 비킨 두 선로의 사이. 이보다 가까우면 한 선로가 두 벌이다.
+    const APART: f64 = 1.6;
+    if WEB_LOOK {
+        return;
+    }
+    let kit = Surfaces::open();
+    let mut failed = vec![];
+    let list = [("K7", "709"), ("K1D", "P157-1"), ("K1", "100-3"), ("K1S", "100-3"), ("K1S", "P177"), ("K4", "456"), ("Kc", "K138")];
+    for (key, code) in list {
+        for dir in [1., -1.] {
+            let (c, land) = land(key, dir);
+            let tag = format!("{key} {code} {dir:+}");
+            let st = c.stations.iter().find(|s| s.stop.code == code).unwrap();
+            let [face, out] = end_past(&c, st).unwrap();
+            let long = (face - st.d) * out;
+            // 본선의 레일과 침목: 승강장 끝부터 넘겨주는 자리의 1 m 앞까지 있고, 1 m 뒤부터는 없다.
+            for run in (0..).map(|i| 110. + f64::from(i) * 6.).take_while(|t| *t < long - 1.).chain([long - 1.]) {
+                let d = st.d + out * run;
+                let a = (d / SECTION).floor() * SECTION;
+                failed.extend(bare_mains(&c, &track_section(&c, &kit, a, a + SECTION).model, [d, d], 1., &tag));
+                // 토막에 레일이 있어도 땅이 그보다 높으면 화면에서는 묻힌다.
+                for x in [0., gap_at(&c, d)] {
+                    let p = c.place(d, x * c.layout_sign(d), 0.);
+                    let over = land.ground(p.x, p.z) - (p.y - RAIL_TOP);
+                    if over > 0. {
+                        failed.push(format!("{tag} {run:.0} m: 옆 {x:.1} m의 선로가 땅에 {over:.2} m 묻힌다"));
+                    }
+                }
+            }
+            for run in [1., 6., 30., 90., 200.] {
+                let d = face + out * run;
+                let a = (d / SECTION).floor() * SECTION;
+                let heads = Built::of(&track_section(&c, &kit, a, a + SECTION).model, |m| m == Mat::CHROME);
+                let cuts = heads.at(&c, d);
+                let on = |x: f64| cuts.iter().any(|[a, b]| (a[0].min(b[0])..=a[0].max(b[0])).contains(&(x + 0.75)));
+                if on(0.) || on(gap_at(&c, d)) {
+                    failed.push(format!("{tag} {:.0} m: 넘겨준 뒤에도 본선의 레일이 있다", long + run));
+                }
+            }
+            let p = c.frame(face);
+            let (i, j) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
+            let cells = (i - 2..=i + 2).flat_map(|a| (j - 2..=j + 2).map(move |b| (a, b)));
+            let rows: Vec<SideTrack> = cells.flat_map(|cell| land.background_tracks(cell)).collect();
+            // 배경 선로는 넘겨주는 자리의 앞에서 본선과 겹치지 않는다.
+            for s in &rows {
+                let n = ((s.u - s.x).hypot(s.v - s.z) / 2.).ceil().max(1.);
+                for t in (0..=n as i32).map(|k| f64::from(k) / n) {
+                    let (x, z) = (s.x + (s.u - s.x) * t, s.z + (s.v - s.z) * t);
+                    if (x - p.x).hypot(z - p.z) > 220. {
+                        continue;
+                    }
+                    let (d, q) = cross_section(&c, x, z, face);
+                    let run = (d - st.d) * out;
+                    if (0. ..long - 1.).contains(&run) && [0., gap_at(&c, d)].iter().any(|road| (q - road).abs() < APART) {
+                        failed.push(format!("{tag} {run:.0} m: 옆 {q:.2} m에 배경 선로가 겹친다"));
+                    }
+                }
+            }
+            // 두 본선의 끝마다 배경 선로가 이어받아 끊기지 않고 나간다.
+            for (k, [x, rail, z]) in handover_at(&c, face).into_iter().enumerate() {
+                let ends = rows.iter().flat_map(|s| [([s.x, s.z, s.y], [s.u, s.v]), ([s.u, s.v, s.h], [s.x, s.z])]);
+                let away = |[u, v]: [f64; 2]| ((u - p.x) * p.dx + (v - p.z) * p.dz) * out;
+                let first = ends.filter(|(_, to)| away(*to) > 2.).min_by(|a, b| (a.0[0] - x).hypot(a.0[1] - z).total_cmp(&(b.0[0] - x).hypot(b.0[1] - z)));
+                let Some(([u, v, y], mut at)) = first else {
+                    failed.push(format!("{tag} 선로 {k}: 이어받는 선로가 없다"));
+                    continue;
+                };
+                let (off, step) = ((u - x).hypot(v - z), y + RAIL_TOP - rail);
+                println!("{tag} 선로 {k}: {long:.1} m에서 옆 {off:.2} m, 위 {step:+.2} m");
+                if off > STEP || step.abs() > STEP {
+                    failed.push(format!("{tag} 선로 {k}: 이어지는 자리가 {off:.2} m, 높이가 {step:+.2} m 어긋난다"));
+                }
+                while away(at) < ON {
+                    let next = rows.iter().flat_map(|s| [([s.x, s.z], [s.u, s.v]), ([s.u, s.v], [s.x, s.z])]);
+                    let on = next.filter(|(from, to)| (from[0] - at[0]).hypot(from[1] - at[1]) < 0.05 && away(*to) > away(at) + 0.2);
+                    let Some((_, to)) = on.min_by(|a, b| away(a.1).total_cmp(&away(b.1))) else {
+                        failed.push(format!("{tag} 선로 {k}: 넘겨받은 선로가 {:.0} m에서 끊긴다", long + away(at)));
+                        break;
+                    };
+                    at = to;
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// 신창 너머의 두 대피선은 승강장에서 본선에 붙는 자리까지 레일이 끊기지 않고, 본선을 지도에 넘기기 전에 다 붙는다. 넘긴 뒤까지
+/// 이어지면 거기서 끊긴다. 본선과 레일이 엇갈리는 목은 궤간의 시험(gauge.rs)이 잰다.
+#[test]
+fn the_loops_of_sinchang_join_the_mains_before_they_are_handed_over() {
+    use seoul_port::material::WEB_LOOK;
+    use seoul_port::scene::way::{far_siding_at, siding_at, track_section};
+    use seoul_port::seoul::map::terminal_yards::end_past;
+    const SECTION: f64 = 60.;
+    /// 이보다 가까우면 두 선로의 레일이 엇갈린다.
+    const PARTED: f64 = 2.;
+    /// 다 붙은 것으로 보는 사이.
+    const JOINED: f64 = 0.01;
+    if WEB_LOOK {
+        return;
+    }
+    let kit = Surfaces::open();
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, _land) = land("K1S", dir);
+        let st = c.stations.iter().find(|s| s.stop.code == "P177").unwrap();
+        let [face, out] = end_past(&c, st).unwrap();
+        let half = (c.line.train.gauge + 0.067) / 2.;
+        let mut seen = [0; 2];
+        for run in (0..).map(|i| 110. + f64::from(i) * 6.).take_while(|t| *t < (face - st.d) * out) {
+            let d = st.d + out * run;
+            let a = (d / SECTION).floor() * SECTION;
+            let heads = Built::of(&track_section(&c, &kit, a, a + SECTION).model, |m| m == Mat::CHROME).at(&c, d);
+            for (k, (road, main)) in [(siding_at(&c, d), 0.), (far_siding_at(&c, d), gap_at(&c, d))].into_iter().enumerate() {
+                if (road - main).abs() < PARTED {
+                    continue;
+                }
+                seen[k] += 1;
+                let on = |x: f64| heads.iter().any(|[a, b]| a[0] - 0.05 < x && b[0] + 0.05 > x);
+                if !(on(road - half) && on(road + half)) {
+                    failed.push(format!("{dir:+} {run:.0} m: 옆 {road:.1} m에 대피선의 레일이 없다"));
+                }
+            }
+        }
+        let left = [siding_at(&c, face), far_siding_at(&c, face) - gap_at(&c, face)];
+        println!("{dir:+}: 대피선을 잰 곳 {seen:?}, 넘기는 자리에 남은 사이 {left:.3?}");
+        // 표의 대피선은 410 m까지 본선에서 3 m 넘게 떨어져 있다.
+        if seen.iter().any(|n| *n < 45) || left.iter().any(|x| x.abs() > JOINED) {
+            failed.push(format!("{dir:+}: 잰 곳 {seen:?}, 남은 사이 {left:?}"));
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// 경전철의 장면에서 의정부 북쪽의 1호선은 배경 선로가 끝나는 자리에서 고가로 이어지고, 거기서 자리와 높이가 맞으며, 한 벌만 놓인다.
+/// 배경 선로에는 이 고가가 없어 455 m에서 레일이 끊겼다.
+#[test]
+fn line_one_runs_on_under_the_light_rail() {
+    use seoul_port::scene::crossing_line::over;
+    use seoul_port::scene::way::track_section;
+    use seoul_port::seoul::trunk::scenery;
+    const SECTION: f64 = 60.;
+    /// 1호선과 만나는 자리.
+    const MEETS: [f64; 2] = [5964.75, -19705.5];
+    let kit = Surfaces::open();
+    let mut failed = vec![];
+    for (key, dir) in ["Kj", "KjD"].into_iter().flat_map(|key| [1., -1.].map(|dir| (key, dir))) {
+        let (c, land) = land(key, dir);
+        let map = scenery(&c).course;
+        let (o, [from, to]) = over(&map, 0., map.length).expect("1호선의 선형이 없다");
+        let away = |d: &f64| {
+            let p = c.frame(*d);
+            (p.x - MEETS[0]).hypot(p.z - MEETS[1])
+        };
+        let d = (0..c.length as i32).map(f64::from).min_by(|a, b| away(a).total_cmp(&away(b))).unwrap();
+        let a = (d / SECTION).floor() * SECTION;
+        let model = track_section(&c, &kit, a, a + SECTION).model;
+        failed.extend(bare_mains(&o, &model, [from + 1., to - 1.], 20., &format!("{key} {dir:+}")));
+        // 의정부 쪽의 끝에서 배경 선로와 만난다.
+        let end = o.frame(if o.dir > 0. { to } else { from });
+        let cells = (22..=24).flat_map(|i| (-82..=-77).map(move |j| (i, j)));
+        let tracks: Vec<SideTrack> = cells.flat_map(|cell| land.background_tracks(cell)).collect();
+        let tips = tracks.iter().flat_map(|t| [[t.x, t.z, t.y], [t.u, t.v, t.h]]);
+        let near = tips.min_by(|p, q| (p[0] - end.x).hypot(p[1] - end.z).total_cmp(&(q[0] - end.x).hypot(q[1] - end.z))).expect("배경 선로가 없다");
+        let (off, step) = ((near[0] - end.x).hypot(near[1] - end.z), near[2] + RAIL_TOP - end.y);
+        println!("{key} {dir:+}: 고가 {:.0} m, 배경 선로와 이음 {off:.2} m, 턱 {step:+.2} m", to - from);
+        if off > 1. || step.abs() > 0.3 {
+            failed.push(format!("{key} {dir:+} 이음: 옆 {off:.2}, 턱 {step:+.2}"));
+        }
+        // 그 북쪽에서 1호선 위에 놓인 배경 선로는 없다.
+        let mains: Vec<[f64; 2]> = (0..=(to - from - 10.) as i32)
+            .map(|k| from + 5. + f64::from(k))
+            .flat_map(|u| [0., gap_at(&o, u)].map(|x| o.place(u, x * o.layout_sign(u), 0.)))
+            .map(|p| [p.x, p.z])
+            .collect();
+        for t in &tracks {
+            let on = |[x, z]: [f64; 2]| mains.iter().any(|p| (p[0] - x).hypot(p[1] - z) < 1.);
+            if [[t.x, t.z], [(t.x + t.u) / 2., (t.z + t.v) / 2.], [t.u, t.v]].into_iter().all(on) {
+                failed.push(format!("{key} {dir:+} 두 벌 {:.1} {:.1}", t.x, t.z));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{} {:#?}", failed.len(), &failed[..failed.len().min(40)]);
+}
+
 /// 검암 둘레의 측선 전주는 공항철도의 자리로 옮겨 그린 선로에서도 1.8 m를 비운다. 지도의 자리로 재어 역에서 계양 쪽 155 m쯤의 두 본이
 /// 옮긴 선로의 1.4 m와 1.7 m 옆에 섰다(셈).
 #[test]
@@ -2253,6 +3110,8 @@ fn masts_keep_off_the_moved_airport_line() {
 }
 
 /// 검암에서 승강장의 계단은 고가에 매달린 대합실의 바닥에서 끝나고, 그 대합실은 밑의 길에 닿지 않는다.
+/// 닿지 않는지는 그려진 땅에서 재고, 고가가 지나치게 높지 않은지는 역의 높이를 정한 지표에서 잰다. 그려진 땅은 고가 밑을
+/// 지나는 공항철도의 둑과 도로에 맞추어 깎여 지표보다 1 m 넘게 낮은 곳이 있고, 그것은 고가의 높이와 상관이 없다.
 #[test]
 fn the_stairs_of_geomam_end_in_the_hall_over_the_street() {
     // 레일 윗면에서 대합실 밑면까지(incheon2.rs의 HALL_BOTTOM).
@@ -2272,7 +3131,9 @@ fn the_stairs_of_geomam_end_in_the_hall_over_the_street() {
         for t in [-20., -10., 0., 10., 20.] {
             let f = c.frame(st.d + t);
             let room = f.y - BOTTOM - land.ground(f.x, f.z);
-            assert!((4.7..9.).contains(&room), "{dir} {t:+}: 대합실 밑의 높이 {room:.2}");
+            assert!(room >= 4.7, "{dir} {t:+}: 대합실 밑의 높이 {room:.2}");
+            let rise = f.y - BOTTOM - c.surface_level(st.d + t);
+            assert!(rise < 9., "{dir} {t:+}: 지표에서 대합실 밑까지 {rise:.2}");
         }
     }
 }

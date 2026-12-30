@@ -22,9 +22,9 @@ use crate::scene::stations::neighbour::neighbour_roads;
 use crate::scene::turnout::turnouts;
 use crate::scene::verge::{VergeLand, same_land, verge_land};
 use crate::scene::way::{gap_at, outer_axis, siding_at};
-use crate::scene::wayside::{cross_section, drawn_beside, lens_count, post_position, road_axes};
+use crate::scene::wayside::{cross_section, deck_post, drawn_beside, lens_count, post_position, road_axes};
 use crate::scene::wayside_plan::{Control, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
-use crate::scene::yard_joins::joins_beside;
+use crate::scene::yard_joins::{crosses_mains, join_offset, joins_beside, joins_between};
 use crate::scene::yongsan_north_yard::yongsan_north_axes;
 use crate::seoul::map::l1::shuttle_axes;
 use crate::seoul::trunk::{Home, beside_view};
@@ -142,10 +142,20 @@ pub(crate) fn mast(c: &Course, d: f64) -> bool {
 }
 /// Whether nothing else stands there: masts, platforms, boards and signals.
 fn free(c: &Course, d: f64, x: f64, posts: &[[f64; 2]]) -> bool {
+    !mast(c, d) && open(c, d, x, posts)
+}
+/// `free`에서 전주만 뺀 것.
+fn open(c: &Course, d: f64, x: f64, posts: &[[f64; 2]]) -> bool {
     let st = c.nearest(d);
-    !mast(c, d)
-        && (d - st.d).abs() >= drawn_reach(c, st, d - st.d) + 1.2
+    (d - st.d).abs() >= drawn_reach(c, st, d - st.d) + 1.2
         && !posts.iter().any(|p| (p[0] - d).abs() < 1.4 && (p[1] - x).abs() < 0.9)
+}
+/// 이 노선의 전주가 설 만큼 이 노선의 선로에 가까운가. `mast`는 거리만 보므로, 옆 노선의 먼 선로에 선 신호기는 이것으로 가린다.
+/// 바깥 선로에서 10 m는 추정이다.
+fn by_own_roads(c: &Course, d: f64, x: f64) -> bool {
+    const REACH: f64 = 10.;
+    let roads: Vec<f64> = road_axes(c, d, false).into_iter().filter(|x| x.is_finite()).collect();
+    roads.iter().any(|road| x > road - REACH) && roads.iter().any(|road| x < road + REACH)
 }
 
 /// The signals of the block plan that `wayside.rs` draws.
@@ -192,6 +202,10 @@ fn plant(c: &Course) -> Posts {
     for site in &WaysidePlan::of(c).sites {
         let WaysideSite::Marker(m) = site else { continue };
         let d = m.post.unwrap_or(m.d);
+        if let Some(at) = deck_post(c, d) {
+            out.push(at);
+            continue;
+        }
         let margin = if matches!(m.kind, MarkerKind::Metres { .. }) { 0.124 } else { 0.345 };
         out.extend(post_position(c, d, false, margin, 2.12, false).map(|x| [d, x]));
     }
@@ -233,7 +247,10 @@ fn fan(map: &Arc<Course>, h: &Signal) -> Option<Fan> {
     let st = &c.stations[if h.reverse { c.stations.len() - 1 - h.station } else { h.station }];
     let from = own(h.d);
     let to = if h.role == SignalRole::Home { st.d - st.half } else { from + js::min(700., (h.end - h.d).abs()) };
-    let points: Vec<_> = turnouts_between(c, from, to).into_iter().filter(|t| t.toe > from && t.toe < to && t.frog > t.toe).collect();
+    // 두 본선을 잇는 건넘선으로 가는 열차는 없다. 그 분기기는 진로로 세지 않는다. 크로싱은 두 선로가 1.5 m 벌어진 데다.
+    let unused = |frog: f64, side: f64| joins_between(c, frog - 1., frog + 1.).iter().any(|j| crosses_mains(j) && (1.2..1.8).contains(&(join_offset(j, frog) * side)));
+    let points = turnouts_between(c, from, to).into_iter().filter(|t| t.toe > from && t.toe < to && t.frog > t.toe);
+    let points: Vec<_> = points.filter(|t| !unused(t.frog, t.side)).collect();
     // Up to the last point of a way, the trains of this line pass the same ones.
     let way = |leaves: Option<usize>| -> Vec<Passed> {
         let last = leaves.unwrap_or(points.len().saturating_sub(1));
@@ -391,6 +408,11 @@ fn accompany(map: &Arc<Course>, posts: &[[f64; 2]]) -> Vec<Placed> {
             let d = h.d - dir * run;
             if d < 0. || d > map.length || plan_head::other_operator(map, d) {
                 break;
+            }
+            // 굴 어귀에 걸치면 벽에 반만 붙고, 2 m마다 읽는 굴의 표본이 두 방향에서 달라 한쪽에서만 보인다(마석과
+            // 대성리 사이). 어귀에서 표본 하나 안쪽에는 세우지 않고 다음 자리를 본다.
+            if map.tunnel(d - 3.) != map.tunnel(d + 3.) {
+                continue;
             }
             // Low ones of the special kind in tunnels.
             let low = if map.tunnel(d) { 2. } else { 4.2 };
@@ -765,7 +787,9 @@ fn build(c: &Arc<Course>) -> Vec<Placed> {
                 || out.iter().any(|o| (o.site.d - d).abs() < 1.2 && (o.site.x - p.site.x).abs() < 0.9)
                 || !rails(c, d).iter().any(|x| (x - p.road).abs() < 0.5)
                 || !clear(&p)
-                || !free(c, d, p.site.x, &posts)
+                || !open(c, d, p.site.x, &posts)
+                // 옆 노선의 것은 제 전주를 `yard::station`에서 이미 피했다. 여기서는 이 노선의 전주 줄에 드는 것만 다시 본다.
+                || mast(c, d) && (line.line.code == c.line.code || by_own_roads(c, d, p.site.x))
             {
                 continue;
             }

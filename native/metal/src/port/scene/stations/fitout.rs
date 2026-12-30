@@ -559,14 +559,16 @@ const RISE: f64 = 0.163;
 const CLIMB: f64 = 32.;
 /// 대합실로 이어지지 않고 천장 위에서 끝나는 계단의 단 수.
 const SHORT: f64 = 20.;
+/// 사람의 키에 더해 디딤과 판 사이를 2 m로 만드는 높이. 판의 반 두께와 디딤 끝의 띠를 넣은 값이다.
+const SPARE: f64 = 0.25;
 /// 그 계단 위를 덮는 판의 높이. 마지막 단에 선 사람의 머리보다 높아야 끝까지 오른다. 낮으면 여섯 단을
 /// 남기고 머리가 걸려 거리로 옮겨진다.
 fn short_lid(f: f64, y: f64, roof: f64) -> f64 {
-    js::max(js::min(y - 0.1, roof + 1.5), f + SHORT * RISE + HEIGHT + 0.17)
+    js::max(js::min(y - 0.1, roof + 1.5), f + SHORT * RISE + HEIGHT + SPARE)
 }
 /// 대합실 없이 `CLIMB`단을 다 오르는 계단 위의 판.
 fn long_lid(f: f64) -> f64 {
-    f + CLIMB * RISE + HEIGHT + 0.17
+    f + CLIMB * RISE + HEIGHT + SPARE
 }
 /// From the middle of a Goldline platform to its only flight, where that leads
 /// on to a hall and still ends on the platform.
@@ -3389,13 +3391,13 @@ impl Room<'_> {
     }
 }
 
-/// 짧은 계단의 마지막 단에 선 사람의 머리가 판에 닿지 않는다. 땅속 역의 천장 높이마다 본다. 판의 두께는 0.04 m다.
+/// 짧은 계단의 마지막 단과 판 사이가 2 m보다 넓다. 땅속 역의 천장 높이마다 본다. 판의 두께는 0.04 m다.
 #[test]
 fn a_person_fits_on_the_last_tread_of_a_short_flight() {
     let (f, y) = (1.124, 6.04);
     for roof in [3.24, 3.3, 3.35, 3.4] {
-        let head = f + SHORT * RISE + 0.008 + HEIGHT;
-        assert!(short_lid(f, y, f + roof) - 0.02 > head + 0.1, "{roof}");
+        let tread = f + SHORT * RISE + 0.008;
+        assert!(short_lid(f, y, f + roof) - 0.02 > tread + 2., "{roof}");
     }
-    assert!(long_lid(f) - 0.02 > f + CLIMB * RISE + 0.008 + HEIGHT + 0.1);
+    assert!(long_lid(f) - 0.02 > f + CLIMB * RISE + 0.008 + 2.);
 }

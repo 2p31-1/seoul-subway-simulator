@@ -72,6 +72,10 @@ pub fn at_stairs(x: f64, z: f64, radius: f64) -> bool {
 pub fn stairs_near(x: f64, z: f64, reach: f64) -> bool {
     at_stairs(x, z, reach) || !WEB_LOOK && HUFS.is_some_and(|e| js::hypot(&[x - e.x, z - e.z]) < reach + e.width)
 }
+/// 접힌 비탈을 따로 받칠 담이 있어야 하는 계단의 옆인가. 다른 역의 계단에는 제 벽이 있다.
+pub fn needs_wall(x: f64, z: f64) -> bool {
+    !WEB_LOOK && super::wolgye_exit::PLOT.gap(x, z) < 5.
+}
 /// How far a slope may go from its upper edge towards `ahead`, a point 1 m
 /// further down. The stairs behind it do not matter.
 pub fn slope_room([x, z]: [f64; 2], ahead: [f64; 2]) -> f64 {

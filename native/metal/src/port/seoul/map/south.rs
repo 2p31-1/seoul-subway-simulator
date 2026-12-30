@@ -329,7 +329,7 @@ const ONE_VAULT: [f64; 2] = [336., -9.65];
 /// 수인분당선은 왕십리의 서울숲 쪽에서 두 선로를 잇는 건널선(OSM 1465570747, 1465570748)과 구내로 가는
 /// 갈림(1465570749), 행당지하보차도(379944883)의 위를 땅 가까이에서 지난 뒤에 굴로 내려간다(405479645,
 /// 역에서 625 m). 내려가기 시작하는 자리(역에서 잰 거리)와 레일 높이는 중랑천 밑까지 `STEEPEST`로 닿게
-/// 정한 추정이다.
+/// 정한 추정이다. 이 값에서 레일은 갈림의 마디에서 경의중앙선보다 0.2 m, 지하보차도 위에서 1.4 m쯤 낮다.
 const WANGSIMNI_BRINK: [f64; 2] = [205., 22.1];
 /// 그 비탈의 한도. 본선에 허용되는 가장 급한 기울기가 35‰이고, 이 구간의 실제 값은 찾지 못했다.
 const STEEPEST: f64 = 0.03498;
@@ -730,9 +730,9 @@ pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f6
     let code = &line.stops[s.i].code;
     -nine_loop(code, s) * spread(code, s, d - s.d, js::abs(d - s.d) - half(s)) * track.opposite.unwrap_or(1.)
 }
-/// 검암의 하행 본선을 배치의 자리에서 옮기는 거리(배치의 좌표). 그 밖에서는 0이다. 표는 하행 일반열차가 다듬은 선형에서
-/// 이만큼 비켜 달릴 때 본선이 곧도록 잰 것이다. 이제 기준 선형이 일반열차의 중심선에 놓이므로(pairs.rs의 `hold`) 일반열차까지
-/// 비키면 두 번 옮겨져, 상행과의 사이가 3.2 m까지 좁아진다. 일반열차는 중심선에 두고 본선만 옮긴다.
+/// 검암의 하행 본선을 배치의 자리에서 옮기는 거리(배치의 좌표). 그 밖에서는 0이다. 기준 선형은 일반열차의
+/// 중심선에 놓이므로(pairs.rs의 `hold`) 일반열차는 그대로 두고 본선만 옮긴다. 일반열차까지 비키면 상행과의 사이가 3.2 m까지
+/// 좁아진다. 승강장 옆에서는 섬의 폭을 두 쪽의 평균으로 두므로, 지도의 본선까지 남는 거리를 이것이 메운다.
 pub fn straight_main(c: &Course, d: f64) -> f64 {
     let s = c.nearest(d);
     if c.line.code != "Ke" || s.stop.code != "A07" {
@@ -789,7 +789,8 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     // 한대앞의 상록수 쪽은 네 선로가 약 570 m 나란하다. 역이 그리는 옆 선로는 HANYANG_END까지
     // 곧고, 그 뒤는 구내(hanyang_yard.rs)와 옆 계통의 선로가 잇는다. 오이도의 달월 쪽도 같다.
     if let Some(end) = parallel(c, s, d).filter(|_| d != s.d) {
-        return if js::abs(d - s.d) < end { siding_at(c, s.d) } else { 0. };
+        // 토막의 끝도 옆 선로의 것이다. 거기서 0을 주면 마지막 1 m에서 레일이 본선까지 옆으로 꺾인다.
+        return if js::abs(d - s.d) < end + 1e-6 { siding_at(c, s.d) } else { 0. };
     }
     let side = if s.siding.as_deref() == Some("outer") { 1. } else { -1. };
     // 지하역은 OSM의 자리가 흐려서 섬의 너비를 바꾸지 않는다.
@@ -809,6 +810,25 @@ mod tests {
     use crate::seoul::network::Database;
     use std::collections::HashMap;
     use std::sync::Arc;
+
+    /// 한대앞의 상록수 쪽과 오이도의 달월 쪽에서 옆 선로는 끝나는 자리까지 곧고, 그 너머에는 없다.
+    #[test]
+    fn the_inner_roads_of_oido_stay_straight_to_their_end() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
+        let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        let [down, up] = db.trunk("K4");
+        for c in [down, up] {
+            for (code, end, way) in [("449", HANYANG_END, -1.), ("456", OIDO_END, 1.)] {
+                let s = c.stations.iter().find(|s| s.stop.code == code).unwrap();
+                let side = way * c.dir;
+                let road = |t: f64| siding_at(&c, s.d + side * t);
+                assert!(js::abs(road(end - 1.)) > 3., "{code} {:+}: {:.2}", c.dir, road(end - 1.));
+                assert!(js::abs(road(end) - road(end - 1.)) < 1e-6, "{code} {:+}: {:.2}", c.dir, road(end));
+                assert!(js::abs(fit_turnout(&c, s, side, 0.) - (s.d + side * end)) < 1e-6, "{code} {:+}", c.dir);
+                assert!(js::abs(road(end + 1.)) < 1e-6, "{code} {:+}: {:.2}", c.dir, road(end + 1.));
+            }
+        }
+    }
 
     /// 급행이 달리는 선로는 각역 선로가 갈라지는 곳에서도 다듬은 본선 그대로다.
     #[test]
@@ -929,6 +949,7 @@ mod tests {
     /// 검암의 바깥 본선은 갈라지는 곳에서도 꺾이지 않는다. 지도의 본선도 2도 굽는 계양 쪽 370 m가 가장 급하다.
     #[test]
     fn the_main_line_at_geomam_runs_straight() {
+        use crate::seoul::map::centre::{across, centre};
         let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
         let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
         let [c, _] = db.trunk("Ke");
@@ -946,5 +967,17 @@ mod tests {
             println!("검암 {}: 가장 급한 곳 R {:.0} m", if up { "상행 본선" } else { "하행 본선" }, 1. / most);
             assert!(most < 1. / 1000., "{most}");
         }
+        // 곧기만 하고 지도에서 벗어나지 않게, 하행 본선은 제 중심선과도 견준다.
+        let road = centre("Ke", "검암-down");
+        let mut bad = vec![];
+        for t in (-35..=30).map(|k| f64::from(k) * 10.) {
+            let d = s.d + t;
+            let (p, way) = (c.place(d, siding_at(&c, d) * c.layout_sign(d), 0.), c.frame(d));
+            let off = across(road, road.nearest([p.x, p.z]), [p.x, p.z], [way.dx, way.dz]).map_or(f64::INFINITY, |(_, x)| x.abs());
+            if off > 0.4 {
+                bad.push(format!("{t:+}: 중심선에서 {off:.2} m"));
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
     }
 }

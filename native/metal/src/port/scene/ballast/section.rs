@@ -44,6 +44,8 @@ pub(super) const GRAIN_END: f64 = 116.;
 
 /// 옆 선로의 침목이 어깨에 드는 거리와, 둔덕이 다 서는 거리.
 pub(super) const BESIDE_TIES: [f64; 2] = [3., 3.4];
+/// 배치보다 좁게 놓인 두 선로의 사이를 메우기 시작하는 거리와 다 메우는 거리. 더 가까우면 침목이 이미 겹쳐 틈이 없다. 추정이다.
+pub(super) const SEAM: [f64; 2] = [1.8, 2.1];
 /// 한 자갈로 메우는 두 선로의 가운데 사이. KR C-14030은 5 m까지 메우는 것을 원칙으로 한다.
 pub(super) const PAIR: f64 = 5.;
 
@@ -128,13 +130,20 @@ pub(super) fn heap_height(x: f64, share: f64, form: Form) -> f64 {
 }
 
 pub(super) fn surface_height(x: f64) -> f64 {
+    across(x, 1)
+}
+/// 그 자리의 밝기.
+pub(super) fn surface_light(x: f64) -> f64 {
+    across(x, 2)
+}
+fn across(x: f64, column: usize) -> f64 {
     for i in 10..BED_PROFILE.len() {
-        let [right, y, _] = BED_PROFILE[i];
+        let (right, y) = (BED_PROFILE[i][0], BED_PROFILE[i][column]);
         if x > right {
             continue;
         }
-        let [left, h, _] = BED_PROFILE[i - 1];
+        let (left, h) = (BED_PROFILE[i - 1][0], BED_PROFILE[i - 1][column]);
         return h + (y - h) * (x - left) / (right - left);
     }
-    BED_PROFILE[BED_PROFILE.len() - 1][1]
+    BED_PROFILE[BED_PROFILE.len() - 1][column]
 }

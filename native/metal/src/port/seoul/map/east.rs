@@ -4,6 +4,8 @@
 //! 경의중앙선, 서해선, 서울역 계통의 여섯 선로가 나란하고, 세 계통이 모두 경의중앙선
 //! 하행에서 잰 같은 값으로 자리를 찾는다.
 use super::{Shared, jungnang, through};
+use super::centre::{Beside, centre};
+use super::l1::reference;
 use super::loops::Loops;
 use super::roads::Road;
 use super::spread::Spread;
@@ -294,9 +296,36 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         return mix(along, jungnang::gap(u), jungnang::trust(u));
     }
     let plain = measured(c, d, s, own);
-    let plain = if c.line.code == "Kf" { on_jungang_up(c, d, plain) } else { plain };
+    let plain = match c.line.code.as_str() {
+        "Kf" => on_jungang_up(c, d, plain),
+        "Kc" => out_of_hyochang(c, d, plain),
+        _ => plain,
+    };
     // 통과선 표의 끝에서는 표 밖의 값과 섞는다. 굴 안에서는 OSM의 간격이 아니라 식의 값이다.
     through::gap(c, s, d).map_or(plain, |near| through::blend(plain, near))
+}
+/// 효창공원앞의 남쪽 굴 어귀에서 두 선로는 6.6 m 떨어져 있다(OSM 308993311, 308993307). 식의 간격에서 어귀를 지난 뒤에 옮겨 가면
+/// 상행이 제 선로에서 2.6 m까지 벗어나므로, 굴 안에서 미리 벌려 어귀부터 상행의 중심선을 따른다.
+fn out_of_hyochang(c: &Course, d: f64, own: f64) -> f64 {
+    /// 굴 안에서 옮겨 가는 길이. 추정.
+    const BORE: f64 = 160.;
+    /// 어귀에서 이만큼 지나 표의 값으로 돌아온다. 그 앞에서 `pairs`가 상행을 온전히 중심선에 놓기 시작한다.
+    const AFTER: [f64; 2] = [220., 320.];
+    struct Up(Option<f64>, Beside);
+    if !reference(c) {
+        return own;
+    }
+    let find = || {
+        let mouth = c.stations.iter().find(|s| s.stop.code == "K311").and_then(|s| c.track.zones.iter().find(|z| z[0] > s.d && z[1] != 1.));
+        Up(mouth.map(|z| z[0]), Beside::of(c, centre("Kc", "up")))
+    };
+    let Up(Some(mouth), up) = c.shape.peek(find) else { return own };
+    let past = d - mouth;
+    if past <= -BORE || past >= AFTER[1] {
+        return own;
+    }
+    let share = smoothstep(-BORE, 0., past) * (1. - smoothstep(AFTER[0], AFTER[1], past));
+    up.at(d).map_or(own, |x| mix(own, js::max(x, NARROWEST), share))
 }
 /// 경춘선의 상행이 경의중앙선의 상행을 떠나는 자리: 회기 앞과 중랑 뒤로 잰 거리. 하행의 갈림보다 바깥이라, 하행이
 /// 떠난 뒤에도 여기까지는 경의중앙선의 상행 위다(OSM에서 두 상행의 점열이 같다). 다듬은 두 선이 저절로 만나는
@@ -484,6 +513,10 @@ fn over_seoul_roads(gangmae: f64, profile: &mut Vec<[f64; 3]>) {
 /// (OSM) 모두 중앙선의 높이다. 상봉 정차점에서 잰 거리.
 const SANGBONG: &[(f64, f64)] =
     &[(-446., 30.23), (-406., 30.33), (-366., 30.66), (-326., 31.06), (-286., 31.45), (-246., 31.84), (-206., 32.23), (-166., 32.49)];
+/// 경춘선 망우 동쪽의 레일 높이. 갈라지기 전 1.1 km를 경의중앙선과 한 자갈밭에서 나란히 달리므로(전면 주행 영상
+/// xd6NO3G6Lh8의 2751초) 그 높이에 맞춘다. 앞서는 신내의 추정 높이로 곧게 이어져 능산에서 1.5 m 낮았다.
+/// 망우 정차점에서 잰 거리. 높이는 경의중앙선의 높이표에서 셈한 추정이고 잰 값이 아니다.
+const MANGU_EAST: &[(f64, f64)] = &[(1120., 41.2)];
 /// 서해선은 능곡 남쪽 약 830 m에서 굴에 들어가 약 950 m에서 경의선 밑을 지난다(OSM
 /// layer -4). 경의선 레일보다 약 10 m 낮게 두었다. 내려가기 전에는 나란한 경의선과 같은
 /// 높이다. 기울기는 28‰ 아래. 추정.
@@ -505,6 +538,7 @@ pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec
         "Kc" if dir > 0. => find("강매").into_iter().for_each(|d| over_seoul_roads(d, profile)),
         "Kf" | "KfG" => {
             find("상봉").into_iter().for_each(|d| level(d, dir, SANGBONG, profile));
+            find("망우").into_iter().for_each(|d| level(d, dir, MANGU_EAST, profile));
             if let Some(d) = find("광운대").filter(|_| key == "KfG") {
                 let own = elevation(profile, d + dir * 2700.);
                 let points: Vec<_> = super::l1::MANGU.iter().copied().chain([(2700., own)]).collect();
@@ -526,6 +560,25 @@ mod tests {
     use crate::scene::other_lines::nearest_on;
     use crate::seoul::network::Database;
 
+    /// 효창공원앞의 남쪽 굴 어귀부터 상행이 제 중심선에 있고, 굴 안에서 두 선로의 간격이 갑자기 바뀌지 않는다.
+    #[test]
+    fn the_road_up_leaves_the_bore_at_hyochang_on_its_own_line() {
+        use crate::seoul::map::centre::across;
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [c, _] = db.trunk("Kc");
+        let from = c.stations.iter().find(|s| s.stop.code == "K311").unwrap().d;
+        let mouth = js::through(from, from + 1000., 1.).find(|d| !c.tunnel(*d)).unwrap();
+        let road = centre("Kc", "up");
+        for d in js::through(mouth + 2., mouth + 600., 2.) {
+            let p = c.place(d, gap_at(&c, d) * c.layout_sign(d), 0.);
+            let (_, off) = across(road, road.nearest([p.x, p.z]), [p.x, p.z], [p.dx, p.dz]).unwrap();
+            assert!(js::abs(off) < 0.1, "어귀에서 {:.0} m: {off:.2} m", d - mouth);
+        }
+        for d in js::through(from + 100., mouth, 2.) {
+            let turn = (gap_at(&c, d + 2.) - gap_at(&c, d)) / 2.;
+            assert!(js::abs(turn) < 0.06, "어귀에서 {:.0} m: {turn:.3}", d - mouth);
+        }
+    }
     /// 경춘선의 두 선로는 회기 앞과 중랑 뒤에서 경의중앙선의 선로를 그대로 달리다가 분기기답게 갈라진다. 레일이
     /// 겹친 채 어긋나 나란히 가거나 급히 꺾이지 않는다.
     #[test]
@@ -557,6 +610,27 @@ mod tests {
                 println!("  반지름 {:.0} m", 1. / most);
                 assert!(most < 1. / 180., "반지름 {:.0} m", 1. / most);
             }
+        }
+    }
+
+    /// 경춘선은 망우 동쪽에서 갈라질 때까지 경의중앙선과 한 노반을 달린다. 높이가 다르면 한 노선의 장면에 맞춘
+    /// 능산지하차도에 다른 노선의 레일이 걸린다.
+    #[test]
+    fn the_gyeongchun_line_keeps_level_with_the_jungang_line_past_mangu() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [kc, _] = db.trunk("Kc");
+        for key in ["Kf", "KfG"] {
+            let [kf, _] = db.trunk(key);
+            let mangu = kf.stations.iter().find(|s| s.stop.name == "망우").unwrap().d;
+            let mut most: f64 = 0.;
+            for u in (100..=1050).step_by(10) {
+                let d = mangu + f64::from(u);
+                let p = kf.frame(d);
+                let apart = p.y - kc.frame(nearest_on(&kc, p.x, p.z).unwrap()).y;
+                assert!(apart.abs() < 0.3, "{key}: 망우 +{u} m에서 {apart:.2} m");
+                most = most.max(apart.abs());
+            }
+            println!("{key}: 가장 큰 차 {most:.2} m");
         }
     }
 }

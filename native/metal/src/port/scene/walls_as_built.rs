@@ -140,20 +140,20 @@ fn span(p: &Piece) -> f64 {
     };
     wide(|q| q.x).hypot(wide(|q| q.z))
 }
-/// The upright faces of concrete: how far to the right, and the top. The two triangles of a
-/// face are cut apart, so what lies at one place of one piece counts together.
-fn faces(lines: &[Line]) -> Vec<[f64; 2]> {
+/// The upright faces of concrete: how far to the right, the foot and the top. The two triangles
+/// of a face are cut apart, so what lies at one place of one piece counts together.
+fn faces(lines: &[Line]) -> Vec<[f64; 3]> {
     const CONCRETE: [Mat; 3] = [Mat::CEMENT, Mat::COLUMN, OPEN];
     const HIGH: f64 = 0.7;
     let upright = |l: &&Line| l.long && CONCRETE.contains(&l.material) && (l.from[0] - l.to[0]).abs() < 0.02_f64;
     let all: Vec<&Line> = lines.iter().filter(upright).collect();
-    let mut out: Vec<[f64; 2]> = vec![];
+    let mut out: Vec<[f64; 3]> = vec![];
     for l in &all {
         let same = all.iter().filter(|o| o.piece == l.piece && (o.from[0] - l.from[0]).abs() < 0.02_f64);
         let [low, high] =
             same.fold([f64::INFINITY, f64::NEG_INFINITY], |[a, z], o| [a.min(o.from[1]).min(o.to[1]), z.max(o.from[1]).max(o.to[1])]);
         if high - low >= HIGH {
-            out.push([l.from[0], high]);
+            out.push([l.from[0], low, high]);
         }
     }
     out
@@ -338,16 +338,19 @@ fn look_at(c: &Course, run: &Barrier, side: f64, d: f64, Spot { x, reach: [low, 
     // other (`ground_walls.rs`), so it is asked by its middle too, and not by the face on this side.
     let plain: f64 = ground_walls::foot(c, d, 0_usize, own_decks(c, d), side);
     let apart: bool = (plain - x).abs() >= PAIR && ground_walls::stands(c, d, 0_usize, side);
-    let second = |f: &[f64; 2]| {
+    // 위를 건너는 다른 노선의 상판(검암의 인천2호선)은 벽이 아니다. 밑면이 이 벽보다도, 열차보다도 높은 면만 뺀다.
+    let overhead: f64 = high.max(BODY[1]);
+    let second = |f: &[f64; 3]| {
         (OFF + 0.05_f64..PAIR).contains(&(f[0] - x).abs())
-            && f[1] > 0.05_f64
+            && f[2] > 0.05_f64
+            && f[1] < overhead
             && side * (f[0] - outer) > 0.0_f64
-            && !hidden(*f)
+            && !hidden([f[0], f[2]])
             && !(apart && (f[0] - plain).abs() < 0.25_f64)
     };
     let towers = towers(c, d, all);
     let walls: Vec<Line> = lines.iter().filter(|l| !towers[l.piece]).copied().collect();
-    if let Some([p, y]) = faces(&walls).into_iter().filter(second).max_by(|p, q| p[1].total_cmp(&q[1])) {
+    if let Some([p, _, y]) = faces(&walls).into_iter().filter(second).max_by(|p, q| p[2].total_cmp(&q[2])) {
         out.push(("two walls", format!("concrete up to {y:.2} m at {p:.2}, the wall at {x:.2}")));
     }
     out
@@ -639,6 +642,36 @@ fn a_tower_of_the_bridge_is_no_second_wall() {
             assert!(kinds(0.0_f64).is_empty(), "{side:+} {d:.0}: {:?}", kinds(0.0_f64));
             assert_eq!(kinds(0.2_f64), ["two walls"], "{side:+} {d:.0}");
         }
+    }
+}
+
+/// 낮은 울타리 위를 건너는 상판의 옆면은 둘째 벽이 아니고, 같은 상자가 열차의 높이까지 내려오면 둘째 벽이다.
+#[test]
+fn a_deck_overhead_is_no_second_wall() {
+    if WEB_LOOK {
+        return;
+    }
+    let kit = Surfaces::open();
+    load_seoul_trees(&kit);
+    let c = course("Ke", 1.0_f64);
+    let middle = |r: &Barrier| (r.a + r.z) / 2.0_f64;
+    let mut runs = barriers(&c, 0.0_f64, c.length).into_iter().filter(|r| r.style == "lowFence" && r.z - r.a > 8.0_f64);
+    let run = runs.find(|r| meant(&c, r, sides(r)[0], middle(r))).expect("낮은 울타리가 없음");
+    let (side, d): (f64, f64) = (sides(&run)[0], middle(&run));
+    let Spot { x, reach: [_, high], .. } = spot(&c, &run, side, d);
+    // 울타리 자리의 벽과, 0.5 m 바깥에서 밑면이 `foot`에 있는 높이 0.98 m의 상판.
+    let kinds = |foot: f64| -> Vec<&'static str> {
+        let b = Batch::new(&c, &kit, "walls");
+        b.box_(Mat::CEMENT, d, x, (high - 1.0_f64) / 2.0_f64, 0.1_f64, high + 1.0_f64, 6.0_f64, 0xffffff_u32);
+        b.box_(Mat::CEMENT, d, x + side * 0.5_f64, foot + 0.49_f64, 0.1_f64, 0.98_f64, 6.0_f64, 0xffffff_u32);
+        look(&c, &run, side, d, &solid(&b.finish())).into_iter().map(|f| f.0).collect()
+    };
+    let over: f64 = high.max(BODY[1]);
+    for foot in [9.6_f64, over + 0.05_f64] {
+        assert!(kinds(foot).is_empty(), "{foot:.2}: {:?}", kinds(foot));
+    }
+    for foot in [0.1_f64, over - 0.05_f64] {
+        assert_eq!(kinds(foot), ["two walls"], "{foot:.2}");
     }
 }
 

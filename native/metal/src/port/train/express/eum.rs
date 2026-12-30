@@ -11,7 +11,7 @@
 //! https://railtravelstation.com/korail-ktx-703-cheongnyangni-wonju-superior-class/
 //! https://www.korea.kr/news/reporterView.do?newsId=148928837
 use super::finishes::{Stock as Decor, Surface as FinishSkin};
-use super::parts::{COATED, FRONT, IRON, RUBBERY, STEEL, TAIL, finish, indoor, passenger};
+use super::parts::{COATED, FRONT, IRON, RUBBERY, STEEL, TAIL, far_pane, finish, indoor, passenger};
 use super::rig::{Cab, CarPlan, Curve, Floor, Joint, Motion, Part, Proof, Rig, Room, Screen, Signal, Spec, guess, source};
 use super::{CoachGeometry, Align, BODY, Baseline, Car, Detail, Draw, Euler, Font, LETTERS, Mat, Material, Matrix4, Model, Shape, Shapes, Side, Surfaces, canvas_map_later, color, hex, mat, posed, signs, v3};
 use crate::js;
@@ -41,7 +41,9 @@ const INNER: f64 = 1.43;
 const PAINTED: Finish = finish(0.22, 0.36, 0., 0.);
 const GLOSS: Finish = finish(0.10, 0.04, 0., 0.);
 const CLEAR: Finish = finish(0.05, 0.05, 0., 0.);
-const MID_PANE: Finish = finish(0.08, 0., 0.9, 30.);
+const MID_PANE: Finish = far_pane(0.45, 0.03, 0.9, 30.);
+/// 문의 창. 승강대의 벽이 가까워 객실 창보다 밝다.
+const MID_DOOR_PANE: Finish = far_pane(0.65, 0.09, 0.9, 30.);
 const SEAM: f64 = rgb(0x14161a);
 const RIM: f64 = rgb(0x8b8881);
 const SMOKE: f64 = rgb(0x1a2329);
@@ -1203,7 +1205,7 @@ fn leaf(stock: &Stock, s: f64, reverse: bool, near: bool) -> Shapes {
         let rim: Vec<V> = outline(DOOR_WINDOW, 0., 8.).iter().map(|[z, y]| { let p = at(*z, *y); [p[0] + s * 0.006, p[1], p[2]] }).collect();
         m.tube(STEEL, RIM, &rim, 0.010, 5., false);
     } else {
-        slab(&m, MID_PANE, &|_| SMOKE, DOOR_WINDOW, None, 0., &oval);
+        slab(&m, MID_DOOR_PANE, &|_| SMOKE, DOOR_WINDOW, None, 0., &oval);
     }
     Shapes::pack(m, glass, mesh())
 }
@@ -3338,11 +3340,16 @@ mod tests {
                 }
                 assert!(has(spec.door() + s * DOOR_WINDOW[1], DOOR_WINDOW[0] + DOOR_WINDOW[2] - DOOR_WINDOW[3]));
             }
-            let windows: Vec<_> = g.vertices.iter().filter(|v| v.finish[2] == 48).collect();
+            // 승강문의 창도 같은 마감이다. 객실 창만 센다.
+            let windows: Vec<_> = g
+                .vertices
+                .iter()
+                .filter(|v| (52..60).contains(&v.finish[2]) && (f64::from(v.position[2]) - spec.door()).abs() > DOOR[1])
+                .collect();
             let panes: Vec<_> = spec.windows().into_iter().chain(spec.spare()).collect();
-            assert_eq!(windows.len(), 8 * panes.len());
+            assert_eq!(windows.len(), 2 * 6 * 4 * panes.len());
             for z in panes {
-                assert!(windows.iter().any(|v| (f64::from(v.position[2]) - z + SALOON_PANE[1] - 0.05).abs() < 1e-5));
+                assert!(windows.iter().any(|v| (f64::from(v.position[2]) - z + SALOON_PANE[1]).abs() < 1e-5));
             }
             let emitters: Vec<_> = g.vertices.iter().filter(|v| v.finish[2] == 240).collect();
             assert_eq!(!emitters.is_empty(), spec.cab);
@@ -3361,6 +3368,29 @@ mod tests {
         let bytes = unique.values().sum::<usize>();
         println!("{kind:?} 원경 {triangles}개, {bytes}바이트");
         assert!(triangles < 18_000 && bytes < 1_500_000);
+    }
+
+    /// 간단한 모형의 차체, 띠, 앞머리, 창은 중간 모형과 같은 색과 마감이다.
+    #[test]
+    fn the_simple_model_wears_the_same_paint() {
+        for (set, _, kind) in sets() {
+            let (model, _) = make_intercity(&Surfaces::default(), kind);
+            let stock: &Stock = if kind == IntercityKind::Eum { &EUM } else { &cheongryong::LONG };
+            for (i, car) in set.cars.iter().enumerate() {
+                let paints = |g: &CoachGeometry, color: f64| -> std::collections::HashSet<[u8; 2]> {
+                    let m = CoachMesh::new(false, false, false);
+                    m.box_(PAINTED, color, [0.; 3], [1.; 3]);
+                    let want = m.take().body.vertices[0].color;
+                    g.vertices.iter().filter(|v| v.color == want && v.finish[2] < 5).map(|v| [v.finish[0], v.finish[1]]).collect()
+                };
+                let Shape::Coach(simple) = &model.draws[i].shape else { panic!() };
+                let Shape::Coach(middle) = &set.model.draws[car.middle[0]].shape else { panic!() };
+                for color in [stock.blue, stock.skirt, GOLD, ROOFING] {
+                    let (a, b) = (paints(simple, color), paints(middle, color));
+                    assert!(!a.is_empty() && a.is_subset(&b), "{kind:?} {i} {color}: {a:?} {b:?}");
+                }
+            }
+        }
     }
 
     #[test]

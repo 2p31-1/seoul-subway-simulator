@@ -184,6 +184,19 @@ pub fn gates_at_both_ends(hall: &Hall, at: f64, length: f64, lane: f64) -> Optio
     let off = js::min(js::max(5.2, js::abs(lane - mid) + MOUTH_WIDTH / 2. + 0.8), half - MOUTH_WIDTH / 2. - 0.3);
     (hall.doors && z - hall.gate > 9. && off > 4.4).then(|| Hall { z, mouths: [mid - off, mid + off], back: Some([gate, end]), ..hall.clone() })
 }
+/// `end_hall`의 대합실에서 개찰구 안쪽 바닥의 구멍으로 승강장의 둘째 계단이 되돌아 내려간다. 문 앞의 바닥에서 건물의 안쪽으로
+/// 내려가 첫 계단과 같은 승강장에 닿으므로, 개찰구와 그 바깥은 구멍의 길이만큼 물러난다. 문에서 구멍까지, 구멍의 길이, 거기서
+/// 개찰구까지는 추정이다. `at`과 `length`는 `end_hall`에 준 것과 같다. 건물이 모자라면 짓지 않는다.
+pub fn flight_beneath(hall: &Hall, at: f64, length: f64) -> Option<Hall> {
+    // 문 뒤의 바닥, 구멍의 길이, 구멍에서 개찰구까지. 구멍의 끝에서 머리 위로 2.5 m가 남는다.
+    const LANDING: f64 = 4.2;
+    const WELL: f64 = 8.2;
+    const PAST: f64 = 3.4;
+    let top = hall.a + LANDING;
+    let gate = top + WELL + PAST;
+    let z = hall.z + gate - hall.gate;
+    (hall.doors && hall.rear.is_none() && z <= at + length - 2.3).then(|| Hall { gate, z, rear: Some([top, top + WELL]), ..hall.clone() })
+}
 /// The hall below the broad island of Sangbong, at the foot of the fixed
 /// flight. It runs towards the escalators, which come down the other way.
 pub fn plan_island_hall(c: &Course, st: &Platform, apron: &Apron, [d, dir]: [f64; 2], f: f64) -> Option<Arc<Hall>> {
@@ -231,7 +244,7 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
     let left = js::min_of(platforms.iter().map(|p| p[0])) - more + inset;
     let right = js::max_of(platforms.iter().map(|p| p[1])) + more - inset;
     let way = stairs_way(c, st);
-    let length = if stairs_back(st) { BACK_HALL } else { 27. };
+    let length = if stairs_back(st) { BACK_HALL } else if daeyami(c, st) { DAEYAMI_HALL } else { 27. };
     let door = super::arex_belts::belts(c, st).map_or(if wells.is_some() || (code.starts_with("K1") || code == "K4") && super::arex_belts::by_windows(c, st).is_some() { 2.1 } else { 2.3 }, |belts| 2. * belts.half + 0.14);
     let run = super::arex_belts::descent(c, st, 6.82);
     let mut hall = end_hall(access + way * 6.82, way, length, left, right, &stairs, run, Some(f - UNDERPASS_DROP), door)?;
@@ -254,6 +267,16 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
 /// Length of the hall of Sinnae. A road runs under the platforms 20 m from the foot
 /// of its stairs.
 const BACK_HALL: f64 = 17.;
+/// Length of the hall of Daeyami. Daeya 1-ro passes below the tracks 25.8 m from the middle of
+/// the platforms, right past the end of the hall (#24983, #28697). An estimate.
+const DAEYAMI_HALL: f64 = 19.;
+fn daeyami(c: &Course, st: &Platform) -> bool {
+    !WEB_LOOK && c.line.code.starts_with("K4") && st.stop.code == "446"
+}
+/// Incheon Nonhyeon hangs above two carriageways on piers of its own (suin_front.rs).
+fn hung(c: &Course, st: &Platform) -> bool {
+    !WEB_LOOK && c.line.code.starts_with("Kd") && st.stop.code == "K262"
+}
 /// From end to end of the storey that such a hall takes on Line 1. The way is
 /// drawn before the hall is planned, and the columns of the bridge have to stay
 /// clear of the room.
@@ -322,7 +345,7 @@ pub fn hall_footing(b: &Batch, st: &Platform, hall: &Hall, ground: &dyn Fn(f64, 
     // Over a valley or a sunken road it would be a wall of its own.
     // The hall of Sinnae is the storey above the street.
     let most = if stairs_back(st) { 5. } else { 3.6 };
-    if !(deepest > 0.06 && deepest < most) {
+    if !(deepest > 0.06 && deepest < most) || hung(c, st) {
         return;
     }
     let h = deepest + 0.35;
@@ -485,5 +508,27 @@ mod tests {
         // 짧은 건물에는 두 줄이 들어가지 않는다.
         let short = end_hall(100., 1., 23., -16., 41., &[2.7], RUN, None, 2.3).unwrap();
         assert!(gates_at_both_ends(&short, 100., 23., 2.7).is_none());
+    }
+
+    /// 되돌아 내려가는 둘째 계단은 문과 개찰구 사이의 구멍으로 내려가, 건물 밑에서 첫 계단과 반대쪽을 본다.
+    #[test]
+    fn a_second_flight_goes_back_down_beneath_the_hall() {
+        const RUN: f64 = 14.4;
+        for s in [1., -1.] {
+            let plain = end_hall(100., s, 38., -16., 16., &[-5., 5.], RUN, None, 2.3).unwrap();
+            assert!(plain.opposite().is_none() && plain.feet().count() == 2);
+            let hall = flight_beneath(&plain, 100., 38.).unwrap();
+            let [top, end] = hall.opposite().unwrap();
+            assert!(top > hall.a + 3.2 && end < hall.gate - 3.);
+            // 개찰구에서 어귀까지는 그대로이고, 건물의 끝 벽 앞에서 그친다.
+            assert!(js::abs((hall.z - hall.gate) - (plain.z - plain.gate)) < 1e-9 && hall.z + 2.3 <= 138.);
+            // 둘째 계단의 발치는 그 꼭대기에서 건물 안쪽으로 한 계단만큼이다.
+            let feet: Vec<f64> = hall.feet().map(|d| (hall.track_d(d) - 100.) * s).collect();
+            assert!(feet.iter().filter(|d| js::abs(**d + RUN) < 1e-9).count() == 2, "{feet:?}");
+            assert!(feet.iter().filter(|d| js::abs(**d - (top - 100. + RUN)) < 0.5).count() == 2, "{feet:?}");
+        }
+        // 짧은 건물에는 구멍이 들어가지 않는다.
+        let short = end_hall(100., 1., 30., -16., 16., &[-5., 5.], RUN, None, 2.3).unwrap();
+        assert!(flight_beneath(&short, 100., 30.).is_none());
     }
 }

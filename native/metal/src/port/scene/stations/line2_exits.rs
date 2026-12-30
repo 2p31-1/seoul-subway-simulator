@@ -7,6 +7,7 @@
 //! sizes are estimates in metres. Exit 4 of Hanyang University is a footbridge
 //! over the pavement to a door in the wall (25862, 28632, OSM 187161239).
 use super::line2_finish::LINE_TWO_HALL;
+use super::lot::paved;
 use crate::canvas::{Align, Baseline, Font, canvas_map, css};
 use crate::course::{Course, Platform};
 use crate::geom::{Vector3, v3};
@@ -14,6 +15,8 @@ use crate::js;
 use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::scene::geometry::*;
 use crate::scene::konkuk::HALL_HALF;
+use crate::scene::land::{Land, SideTrack};
+use crate::scene::street_finish::{SIDEWALK, street_materials};
 use crate::scene::subway_entrances::Entrance;
 use crate::scene::verge::{VergeLand, verge_land};
 use crate::scene::wayside::cross_section;
@@ -268,6 +271,98 @@ pub fn viaduct_exits(b: &Batch, st: &Platform, lo: f64, hi: f64) {
         if reach > hall + 1. {
             wing(b, st, lo, hi, hall, if k == 0 { -1. } else { 1. }, js::min(reach, st.half + 8.));
         }
+    }
+}
+/// 건대입구 2번 계단 앞의 바닥. 길가에서 계단까지 회색 블록이 한 바닥으로 깔려 있다(53703). 지도의 보도는 땅보다 0.3 m
+/// 높은데 계단은 땅에 서 있어, 그 사이에 맨땅과 보도의 비탈이 얼룩처럼 드러났다. 보도의 가장자리에서 땅까지 천천히
+/// 내려가게 깐다. 까는 넓이와 기울기는 추정이다.
+struct Front<'a> {
+    land: &'a dyn Land,
+    foot: [f64; 2],
+    /// 계단을 오르는 쪽.
+    ahead: [f64; 2],
+    edges: Vec<SideTrack>,
+}
+impl<'a> Front<'a> {
+    /// 땅 위로 띄우는 높이와, 가장자리의 높이를 지키는 폭, 땅까지 내려가는 폭.
+    const RISE: f64 = 0.03;
+    const FLAT: f64 = 0.6;
+    const RAMP: f64 = 4.;
+    /// 첫 단(0.17 m)이 묻히지 않는 높이와, 계단에서 멀어지며 그보다 높아져도 되는 기울기.
+    const STEP: f64 = 0.15;
+    const LEAN: f64 = 0.35;
+    /// 바닥 조각의 크기. 계단을 따라 앞뒤로, 옆으로 까는 범위.
+    const CUT: f64 = 0.6;
+    const ALONG: [f64; 2] = [-12., 4.8];
+    const ACROSS: [f64; 2] = [-4.2, 9.];
+    fn new(land: &'a dyn Land) -> Option<Self> {
+        let e = EXITS.iter().find(|e| (e.code, e.number) == ("212", "2"))?;
+        let (dx, dz) = (e.landing[0] - e.foot[0], e.landing[1] - e.foot[1]);
+        let long = js::hypot(&[dx, dz]);
+        let [x, z] = e.foot;
+        let edges = land.pavement_edges([x - 20., z - 20., x + 20., z + 20.]);
+        Some(Self { land, foot: e.foot, ahead: [dx / long, dz / long], edges })
+    }
+    fn at(&self, t: f64, o: f64) -> [f64; 2] {
+        let ([x, z], [dx, dz]) = (self.foot, self.ahead);
+        [x + dx * t - dz * o, z + dz * t + dx * o]
+    }
+    /// 이 자리의 윗면과, 길가의 보도 위인지.
+    fn level(&self, t: f64, o: f64) -> (f64, bool) {
+        let [x, z] = self.at(t, o);
+        let street = self.land.paving(x, z);
+        if street.is_finite() {
+            // 보도 밑으로 살짝 넣는다.
+            return (street - 0.004, true);
+        }
+        let low = self.land.ground(x, z) + Self::RISE;
+        let slopes = self.edges.iter().map(|e| {
+            let (u, v) = (e.u - e.x, e.v - e.z);
+            let k = js::max(0., js::min(1., ((x - e.x) * u + (z - e.z) * v) / js::max(u * u + v * v, 1e-9)));
+            let away = js::hypot(&[x - e.x - u * k, z - e.z - v * k]);
+            let down = js::max(0., js::min(1., (Self::RAMP - away) / (Self::RAMP - Self::FLAT)));
+            low + (e.y + (e.h - e.y) * k - low) * down
+        });
+        let top = slopes.fold(low, js::max);
+        let from_steps = js::hypot(&[js::max(0., -1.5 - t), js::max(0., js::abs(o) - WIDE - 0.25)]);
+        (js::min(top, low - Self::RISE + Self::STEP + Self::LEAN * from_steps), false)
+    }
+    /// 까는 조각들. `roof`는 그 자리의 건물 지붕, `road`는 차도인지 답한다.
+    fn cells(&self, roof: &dyn Fn(f64, f64) -> f64, road: &dyn Fn(f64, f64) -> bool) -> Vec<[Vector3; 4]> {
+        let cuts = |[a, b]: [f64; 2]| js::range_to(0., js::round((b - a) / Self::CUT)).map(|i| a + Self::CUT * i).collect::<Vec<_>>();
+        let (ts, os) = (cuts(Self::ALONG), cuts(Self::ACROSS));
+        let mut out = vec![];
+        for t in ts.windows(2) {
+            for o in os.windows(2) {
+                let corners = [[t[0], o[0]], [t[1], o[0]], [t[1], o[1]], [t[0], o[1]]];
+                let spots = corners.map(|[t, o]| self.at(t, o));
+                let shut = |x: f64, z: f64| road(x, z) || self.land.rounded_off(x, z) || self.land.water(x, z) || self.land.on_track(x, z, 1., 1., 0.);
+                let steps = corners.iter().all(|[t, o]| *t > -1.5 && js::abs(*o) < WIDE + 0.25);
+                if steps || spots.iter().any(|[x, z]| shut(*x, *z)) || spots.iter().all(|[x, z]| roof(*x, *z) > f64::NEG_INFINITY) {
+                    continue;
+                }
+                let tops = corners.map(|[t, o]| self.level(t, o));
+                if tops.iter().all(|top| top.1) {
+                    continue;
+                }
+                out.push([0, 1, 2, 3].map(|i| v3(spots[i][0], tops[i].0, spots[i][1])));
+            }
+        }
+        out
+    }
+}
+/// `tile`은 `cityscape`의 176 m 칸이다.
+pub fn stairs_front(b: &Batch, land: &dyn Land, tile: (i32, i32), roof: &dyn Fn(f64, f64) -> f64, road: &OnStreet) {
+    if WEB_LOOK || b.course.line.code != "K2" {
+        return;
+    }
+    let Some(front) = Front::new(land).filter(|f| f.foot.map(|v| (v / 176.).floor() as i32) == [tile.0, tile.1]) else { return };
+    street_materials(&b.kit);
+    let [x, z] = front.foot;
+    let tone = crate::scene::props::placing::paving(v3(x, 0., z)).blocks;
+    for [p, q, r, s] in front.cells(roof, &|x, z| road(x, z, 0.)) {
+        paved(b, SIDEWALK, [p, q, r], tone);
+        paved(b, SIDEWALK, [p, r, s], tone);
     }
 }
 /// The hall floor and its walls between the glazed part and the stairs.
@@ -637,6 +732,13 @@ impl Climb {
 pub(crate) fn climbs_near(c: &Course, d: f64) -> Vec<Climb> {
     if WEB_LOOK || c.line.code != "K2" {
         return vec![];
+    }
+    // 상행은 하행이 비키는 계단을 뒤집어 본다. 교각도 그렇게 찾는다(rail_pier_site).
+    if let Some(lane) = &c.track.lane {
+        let at = lane.reference(d);
+        let gap = crate::scene::way::gap_at(&lane.course, at);
+        let turn = |k: Climb| Climb { reach: [lane.reference(k.reach[1]), lane.reference(k.reach[0])], middle: gap - k.middle };
+        return climbs_near(&lane.course, at).into_iter().map(turn).collect();
     }
     let near = c.stations.iter().filter(|s| js::abs(s.d - d) < 200.);
     let all = near.flat_map(|s| EXITS.iter().filter(|e| e.code == s.stop.code).map(move |e| (s.d, e)));
@@ -1184,6 +1286,38 @@ mod tests {
                 }
             }
             assert!(buried.is_empty(), "{dir}: 묻힌 길 {buried:?}");
+        }
+    }
+    /// 건대입구 2번 계단 앞은 보도에서 첫 단까지 맨땅이 없고, 바닥은 보도와 땅 사이에서 천천히 오르내린다.
+    #[test]
+    fn the_floor_before_the_stairs_at_konkuk_is_paved() {
+        let maps = LandData::load().unwrap();
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1., -1.] {
+            let start = if dir > 0. { 0 } else { db.route("K2").stops.len() - 1 };
+            let (plan, tracks) = departure(&db, "K2", start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let land = SeoulLand::new(&c, &maps, &Arc::new(Clearance::new(&c)));
+            let front = Front::new(&*land).unwrap();
+            let cells = front.cells(&|_, _| f64::NEG_INFINITY, &|_, _| false);
+            assert!(cells.len() > 200, "{dir}: {}", cells.len());
+            for cell in &cells {
+                let (low, high) = cell.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| (js::min(l, p.y), js::max(h, p.y)));
+                assert!(high - low < 0.3, "{dir}: {cell:?}");
+                assert!(cell.iter().all(|p| p.y > land.ground(p.x, p.z)), "{dir}: 땅에 묻힌다 {cell:?}");
+            }
+            let covered = |[x, z]: [f64; 2]| {
+                cells.iter().any(|c| {
+                    let turns = [0, 1, 2, 3].map(|i| (c[i], c[(i + 1) % 4])).map(|(p, q)| (q.x - p.x) * (z - p.z) - (q.z - p.z) * (x - p.x));
+                    turns.iter().all(|t| *t > -1e-6) || turns.iter().all(|t| *t < 1e-6)
+                })
+            };
+            let grid = (0..15).flat_map(|i| (-3..=3).map(move |j| (-8.6 + f64::from(i) * 0.5, f64::from(j) * 0.6)));
+            let bare: Vec<_> = grid.filter(|(t, o)| {
+                let at = front.at(*t, *o);
+                !covered(at) && !land.pavement(at[0], at[1]).is_finite() && !land.rounded_off(at[0], at[1])
+            }).collect();
+            assert!(bare.is_empty(), "{dir}: 맨땅 {bare:?}");
         }
     }
     /// 지도의 건물이 고가 옆의 계단과 건대입구 1번 통로를 덮지 않는다. 전에는 1번의 위 계단과 승강기가 19층 건물 속에 있었다.

@@ -4,7 +4,7 @@
 //! 앞머리, 창, 문, 도장의 자리는 옆과 앞에서 찍은 사진의 비율로 읽었다.
 //! 도장의 경계, 이음선, 창 구멍은 shaders/glsl/sancheon*.glsl이 같은 좌표로 그린다.
 use super::finishes::{Stock as Decor, Surface as Skin};
-use super::parts::{COATED, FRONT, IRON, RUBBERY, STEEL, TAIL, ellipsoid, finish, indoor, passenger, skin};
+use super::parts::{COATED, FRONT, IRON, RUBBERY, STEEL, TAIL, ellipsoid, far_pane, finish, indoor, passenger, skin};
 use super::rig::{Cab, CarPlan, Curve, Floor, Joint, Motion, Part, Proof, Rig, Room, Screen, Signal, Spec, guess, source};
 use super::{Align, Arc, Baseline, Car, Detail, Draw, Euler, Font, LETTERS, Mat, Material, Matrix4, Model, Program, Shape, Shapes, Side, Surfaces, canvas_map_later, color, hex, mat, posed, signs, v3};
 use crate::js;
@@ -1099,6 +1099,10 @@ fn fairing(m: &CoachMesh, look: &Look) {
 pub fn coach_mid(kind: Kind, look: &Look) -> Shapes {
     coach_lod(kind, look, true)
 }
+/// 간단한 모형의 객실 창. 한 장의 띠라서 창 사이의 검은 기둥까지 넣은 평균이다.
+const FAR_PANE: Finish = far_pane(0.40, 0.01, 0.55, 90.);
+/// 문의 창. 승강대의 흰 벽이 바로 뒤에 있어 객실 창보다 밝다.
+const FAR_DOOR_PANE: Finish = far_pane(0.85, 0.19, 0.55, 90.);
 fn coach_lod(kind: Kind, look: &Look, shared: bool) -> Shapes {
     let m = mesh();
     coach_shell(&m, kind, look, false);
@@ -1107,7 +1111,7 @@ fn coach_lod(kind: Kind, look: &Look, shared: bool) -> Shapes {
             sr_shell::panes(&m, kind, s, false);
         } else {
             let start = kind.bays()[0][0] - 0.15;
-            flank(&m, finish(0.08, 0., 0.55, 90.), s, [1.8, 2.65], &[start, kind.face() - BOOT], -0.014);
+            flank(&m, FAR_PANE, s, [1.8, 2.65], &[start, kind.face() - BOOT], -0.014);
         }
         let (y, h) = (0.385, 0.17);
         m.box_(COATED, GREY, [s * 1.462, y, kind.door()], [0.06, h, 0.95]);
@@ -1793,7 +1797,7 @@ fn people(kind: Kind, seed: u32, even: bool, look: &Look) -> Shapes {
 const LEAF: UV = [-6.835, -5.595];
 fn far_leaf(m: &CoachMesh, s: f64, look: &Look) {
     flank(m, finish(0.3, 0.05, 0., look.part(44.)), s, [0.70, 3.215], &LEAF, 0.006);
-    flank(m, finish(0.08, 0., 0.45, 90.), s, [1.5, 2.65], &[-6.6, -5.83], -0.006);
+    flank(m, FAR_DOOR_PANE, s, [1.5, 2.65], &[-6.6, -5.83], -0.006);
 }
 fn leaf(s: f64, look: &Look, near: bool) -> Shapes {
     let (m, glass) = (mesh(), mesh());

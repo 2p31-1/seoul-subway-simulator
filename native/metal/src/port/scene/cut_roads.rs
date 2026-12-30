@@ -46,6 +46,18 @@ const GANAM: [([f64; 4], [f64; 4]); 4] = [
     ([-26732., 7353., -26734., 7397.], [-26733.5, 7353., -26734., 7397.]),
 ];
 
+/// 도봉역의 동쪽 옆을 나란히 지나는 골목. 지도의 가운데가 하행 레일에서 7.2~8.2 m라, 폭 4 m의 골목이 어림한 폭 5.8 m의 승강장 밑 벽과 대합실로
+/// 1.4 m 들어갔다. 레일에서 9.7 m로 옮기고 폭을 3 m로 줄인다. 자리와 폭은 추정이다. 남쪽(z -12467 너머)은 벽과 집 사이에 길이
+/// 들어갈 틈이 없어 지도대로 둔다.
+const DOBONG: [([f64; 4], [f64; 4]); 6] = [
+    ([5999., -12701., 5993., -12658.], [5999., -12701., 5995.4, -12657.7]),
+    ([5993., -12658., 5987., -12615.], [5995.4, -12657.7, 5989.4, -12614.7]),
+    ([5987., -12615., 5982., -12572.], [5989.4, -12614.7, 5983.5, -12571.8]),
+    ([5982., -12572., 5977., -12541.], [5983.5, -12571.8, 5979.2, -12540.7]),
+    ([5977., -12541., 5973., -12509.], [5979.2, -12540.7, 5974.8, -12508.8]),
+    ([5973., -12509., 5967., -12467.], [5974.8, -12508.8, 5967., -12467.]),
+];
+
 /// The widths of the tables come from the map as it was before `relane`. Where that has since narrowed a
 /// carriageway to its real lanes, the narrower one holds.
 pub fn cut_roads(c: &Course, roads: &mut RoadNetwork) {
@@ -55,7 +67,10 @@ pub fn cut_roads(c: &Course, roads: &mut RoadNetwork) {
     for (ends, [x, z, u, v]) in GANAM {
         change(roads, ends, |row| Edit::Replace(Box::new(Road { x, z, u, v, width: 6., forward: 1., turns: 0., mapped: Some(Box::new((ends, row.width))), ..row.clone() })));
     }
-    // 같은 점에서 갈라지는 골목도 따라 옮긴다.
+    for (ends, [x, z, u, v]) in DOBONG {
+        change(roads, ends, |row| Edit::Replace(Box::new(Road { x, z, u, v, width: 3., mapped: Some(Box::new((ends, row.width))), ..row.clone() })));
+    }
+    // 가남로와 같은 점에서 갈라지는 골목도 따라 옮긴다.
     change(roads, [-26732., 7353., -26739., 7366.], |row| Edit::Replace(Box::new(Road { x: -26733.5, ..row.clone() })));
     for &[x, z, u, v, x1, z1, u1, v1, width] in NARROWED.get(&*c.line.code).into_iter().flatten() {
         change(roads, [x, z, u, v], |row| {
@@ -68,10 +83,14 @@ pub fn cut_roads(c: &Course, roads: &mut RoadNetwork) {
     fit_relaned(roads, NARROWED.get(&*c.line.code).map_or(&[][..], Vec::as_slice));
     // What the ramps of the line moved no longer matches the map and stays.
     for &[x, z, u, v, x1, z1, u1, v1, width, chain] in &*BESIDE_YARDS {
-        change(roads, [x, z, u, v], |row| {
-            Edit::Replace(Box::new(Road { x: x1, z: z1, u: u1, v: v1, width: js::min(width, row.width), chain, ..row.clone() }))
-        });
+        change(roads, [x, z, u, v], |row| Edit::Replace(Box::new(beside_yard(row, [x1, z1, u1, v1], width, chain))));
     }
+}
+/// 옆 선로에서 떼어 놓은 길. 6 m 밑으로 좁아져도 차가 다니던 길은 차로를 잃지 않는다. 문산 통일로의 북행 차도가
+/// 건널목 앞뒤에서 끊겨 차가 한 대도 건너지 않았다.
+fn beside_yard(row: &Road, [x, z, u, v]: [f64; 4], width: f64, chain: f64) -> Road {
+    let width = js::min(width, row.width);
+    Road { x, z, u, v, width, chain, squeezed: row.is_street() && width < 6., ..row.clone() }
 }
 /// `relane`이 끝을 옮긴 도로는 표에 적힌 지도의 끝으로 찾을 수 없어 표가 듣지 않았다(인천 2호선 검바위의 옹벽 옆).
 /// 지도의 끝으로 찾아, 좁아진 차도가 표의 폭 안에 들 만큼만 옮긴다. 그 끝에 이어진 다른 도로도 함께 옮긴다.
@@ -184,6 +203,30 @@ mod tests {
         }
     }
 
+    /// 두 차로 길은 옆 선로 때문에 5.62 m로 좁아져도 차로가 남고, 거울을 접으면 버스 옆으로 다른 차가 지난다. 처음부터
+    /// 좁은 골목은 그대로 골목이다.
+    #[test]
+    fn a_street_squeezed_by_a_side_track_keeps_its_lanes() {
+        use super::super::road_models::RoadVehicle;
+        use super::super::props::road_cars::street::spec;
+        use super::super::road_traffic::{RoadSpan, lanes};
+        let row = |width: f64| Road { u: 30., width, forward: 2., chained: true, ..Road::default() };
+        let street = beside_yard(&row(7.), [0., 1., 30., 1.], 5.62, 0.);
+        assert!(street.is_street() && street.squeezed && street.width == 5.62);
+        assert!(beside_yard(&street, [0., 1., 30., 1.], 5., 0.).is_street());
+        assert!(!beside_yard(&row(5.), [0., 1., 30., 1.], 4., 0.).is_street());
+        let wide = beside_yard(&row(10.), [0., 1., 30., 1.], 8.12, 0.);
+        assert!(wide.is_street() && !wide.squeezed);
+        let lanes = lanes(&RoadSpan { x: 0., z: 1., dx: 1., dz: 0., length: 30., a: 0., b: 0., width: street.width, forward: 2., back: 0., freeway: false, salt: 5., offset: 0., entry: 0., exit: 0. });
+        assert_eq!(lanes.len(), 2);
+        // 거울은 한쪽에 0.15 m로 본다(어림).
+        let half = |kind| spec(kind).claim().0 - 0.15;
+        let apart = js::abs(lanes[0].q - lanes[1].q);
+        for kind in [RoadVehicle::Sedan, RoadVehicle::Suv, RoadVehicle::Van, RoadVehicle::Truck] {
+            assert!(half(kind) + half(RoadVehicle::Blue) < apart, "{kind:?}: {apart}");
+        }
+    }
+
     /// 가남로의 네 토막은 지도에 있는 그대로 적혔고, 옮긴 뒤에도 끝이 서로 맞는다.
     #[test]
     fn ganam_ro_stays_joined_beside_the_station() {
@@ -194,5 +237,16 @@ mod tests {
         }
         assert!(GANAM.windows(2).all(|p| p[0].1[2..] == p[1].1[..2]));
         assert_eq!((GANAM[0].1[..2].to_vec(), GANAM[3].1[2..].to_vec()), (GANAM[0].0[..2].to_vec(), GANAM[3].0[2..].to_vec()));
+    }
+
+    /// 도봉역 옆 골목의 여섯 토막은 지도에 있는 그대로 적혔고, 옮긴 뒤에도 끝이 서로 맞는다.
+    #[test]
+    fn the_lane_beside_dobong_stays_joined() {
+        use super::super::road_network::tests::MAP;
+        for (ends, _) in &DOBONG {
+            assert!(MAP.range(middle_cell(*ends)).any(|id| [MAP[id].x, MAP[id].z, MAP[id].u, MAP[id].v] == *ends), "{ends:?}");
+        }
+        assert!(DOBONG.windows(2).all(|p| p[0].1[2..] == p[1].1[..2] && p[0].0[2..] == p[1].0[..2]));
+        assert_eq!((DOBONG[0].1[..2].to_vec(), DOBONG[5].1[2..].to_vec()), (DOBONG[0].0[..2].to_vec(), DOBONG[5].0[2..].to_vec()));
     }
 }

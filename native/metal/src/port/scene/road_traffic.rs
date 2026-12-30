@@ -88,7 +88,8 @@ pub struct TrafficLane {
     pub rail: Option<(usize, f64)>,
     /// From one stop line of a level crossing to the other, as signed
     /// chainage in the direction of travel. Also set on lanes between them.
-    pub track: Option<[f64; 2]>,
+    /// Which crossing comes first, as in `rail`.
+    pub track: Option<(usize, [f64; 2])>,
     pub gates: Vec<LaneGate>,
 }
 
@@ -169,6 +170,21 @@ pub fn lane_position(lane: &TrafficLane, t: f64) -> Vector3 {
     v3(x + dx * d - dz * q, a + (b - a) * t, z + dz * d + dx * q)
 }
 
+/// 차의 자리, 앞뒤 기울기, 바라보는 쪽.
+pub fn vehicle_pose(v: &Visit) -> (Vector3, f64, f64) {
+    if let Some((point, [dx, dz], pitch)) = v.bend {
+        return (point, pitch, js::atan2(dx, dz));
+    }
+    let (lane, t) = (v.lane, v.t);
+    let mut point = lane_position(lane, t);
+    (point.x, point.z) = (point.x + v.aside[0], point.z + v.aside[1]);
+    // 이음의 틈을 메우느라 토막을 조금 넘어간 차도 토막 끝의 방향을 본다.
+    let t = js::max(0., js::min(1., t));
+    let &TrafficLane { dx, dz, sign, entry, exit, length, a, b, .. } = lane;
+    let turn = entry * js::max(0., 0.5 - t * length / 10.) - exit * js::max(0., 0.5 - (1. - t) * length / 10.);
+    (point, -js::atan2((b - a) * sign, length), js::atan2(dx * sign, dz * sign) + turn)
+}
+
 #[derive(Clone, Copy)]
 struct Footprint {
     x: f64,
@@ -200,6 +216,15 @@ impl VehicleGrid {
         self.take(p, dx, dz, spec(kind))
     }
     fn take(&mut self, p: Vector3, dx: f64, dz: f64, spec: &Spec) -> bool {
+        if !self.free(p, dx, dz, spec) {
+            return false;
+        }
+        let (at, (w, l)) = (((p.x / 14.).floor() as i32, (p.z / 14.).floor() as i32), spec.claim());
+        let next = self.bins.insert(at, self.items.len() as u32);
+        self.items.push(Footprint { x: p.x, y: p.y, z: p.z, dx, dz, w, l, next });
+        true
+    }
+    fn free(&self, p: Vector3, dx: f64, dz: f64, spec: &Spec) -> bool {
         let (i, j) = ((p.x / 14.).floor() as i32, (p.z / 14.).floor() as i32);
         let (w, l) = spec.claim();
         for u in i - 1..=i + 1 {
@@ -223,8 +248,6 @@ impl VehicleGrid {
                 }
             }
         }
-        let next = self.bins.insert((i, j), self.items.len() as u32);
-        self.items.push(Footprint { x: p.x, y: p.y, z: p.z, dx, dz, w, l, next });
         true
     }
 }
@@ -314,7 +337,6 @@ pub struct RoadTraffic {
     flow: RoadFlow,
     lanes: Vec<Lane>,
     ready: bool,
-    occupied: VehicleGrid,
     routes: HashMap<&'static str, Blind>,
     visible: bool,
     last_time: f64,
@@ -330,7 +352,7 @@ impl Default for RoadTraffic {
 }
 impl RoadTraffic {
     pub fn new() -> Self {
-        let limits = [180; 8].into_iter().chain([660; 8]).chain([440, 750, 480]).chain(BIKE_ROOM);
+        let limits = [180; 8].into_iter().chain([1000; 8]).chain([440, 750, 480]).chain(BIKE_ROOM);
         Self {
             pools: limits.map(Pool::new).collect(),
             crossings: RoadCrossings::new(),
@@ -338,7 +360,6 @@ impl RoadTraffic {
             flow: RoadFlow::default(),
             lanes: vec![],
             ready: false,
-            occupied: VehicleGrid::default(),
             routes: HashMap::new(),
             visible: true,
             last_time: -1.,
@@ -347,10 +368,20 @@ impl RoadTraffic {
             ids: None,
         }
     }
-    /// Keep clear of vehicles at these places, each with its yaw.
-    pub fn close(&mut self, places: impl Iterator<Item = (Vector3, f64)>) {
+    /// Keep clear of vehicles at these places, each with its yaw. They may
+    /// still be on their way: with `here` they stand there from this frame on,
+    /// and a car that has not left by now is taken off the road.
+    pub fn close(&mut self, places: impl Iterator<Item = (Vector3, f64)>, here: bool) {
         self.standing = places.collect();
+        if here {
+            self.flow.make_way(&self.standing);
+        }
         self.last_time = f64::NAN;
+    }
+    /// The viewer is somewhere else at once. The next frame fills the roads
+    /// afresh instead of going on with the cars of the last place.
+    pub fn restart(&mut self) {
+        self.flow.restart();
     }
     /// The draws the pools fill.
     pub fn model(kit: &Surfaces) -> Model {
@@ -360,7 +391,7 @@ impl RoadTraffic {
             out.push(pool_draw(shared(kind, false), fleet, 180));
         }
         for kind in RoadVehicle::ALL {
-            out.push(pool_draw(shared(kind, true), fleet, 660));
+            out.push(pool_draw(shared(kind, true), fleet, 1000));
         }
         out.push(pool_draw(&MARKING, Mat::SHADOW, 440));
         out.push(pool_draw(&MARKING, headlamp_material(kit), 750));
@@ -396,18 +427,15 @@ impl RoadTraffic {
             return false;
         }
         self.lamps_on = lamps_on;
+        self.flow.look([x, z], &self.standing);
         self.flow.update(&self.lanes, time, changed || force, &self.shut);
         self.last_time = time;
-        self.occupied.clear();
-        for (p, yaw) in &self.standing {
-            self.occupied.claim(*p, js::sin(*yaw), js::cos(*yaw), RoadVehicle::Blue);
-        }
         self.pools.iter_mut().for_each(Pool::clear);
         self.routes.values_mut().for_each(|b| b.pool.clear());
-        let Self { flow, occupied, pools, routes, .. } = self;
-        for Visit { name, lane, t, aside, kind, bike, seed, braking, route } in flow.vehicles() {
-            let mut point = lane_position(lane, t);
-            (point.x, point.z) = (point.x - lane.dz * aside, point.z + lane.dx * aside);
+        let Self { flow, pools, routes, .. } = self;
+        for visit in flow.vehicles() {
+            let (point, pitch, heading) = vehicle_pose(&visit);
+            let Visit { name, kind, bike, seed, braking, route, .. } = visit;
             let distance = (point.x - x) * (point.x - x) + (point.z - z) * (point.z - z);
             let Some(distant) = street::distant_at(distance) else { continue };
             let near = !distant;
@@ -419,18 +447,14 @@ impl RoadTraffic {
                 None if bike => &mut pools[BIKES + usize::from(distant)],
                 None => &mut pools[kind as usize + if near { 0 } else { FAR }],
             };
+            // 가까운 모형의 자리가 모자라면 먼 모형으로라도 그린다.
+            let pool = if pool.room() == 0 { &mut pools[if bike { BIKES + 1 } else { kind as usize + FAR }] } else { pool };
             if pool.room() == 0 {
                 continue;
             }
-            let &TrafficLane { dx, dz, sign, entry, exit, length, a, b, .. } = lane;
-            let turn = entry * js::max(0., 0.5 - t * length / 10.) - exit * js::max(0., 0.5 - (1. - t) * length / 10.);
-            let pitch = -js::atan2((b - a) * sign, length);
-            let heading = js::atan2(dx * sign, dz * sign) + turn;
             let mut matrix = *Matrix4::new().make_rotation_from_euler(Euler::ordered(pitch, heading, 0., Order::YXZ));
             let spec = if bike { delivery_spec() } else { spec(kind) };
-            if !occupied.take(point, matrix.elements[8], matrix.elements[10], spec) {
-                continue;
-            }
+            // 달리는 차끼리는 서로 비키고 구급차 앞에서는 서므로, 겹쳤다고 숨기지 않는다.
             matrix.set_position(point.x, point.y, point.z);
             pool.push_as(name, || Instance::new(&matrix, color(spec.color(seed)).to_array()));
             let vector = |[x, y, z]: [f64; 3]| v3(x, y, z);
@@ -464,6 +488,15 @@ impl RoadTraffic {
     /// The routes with a body of their own and their instances.
     pub fn blinds(&self) -> impl Iterator<Item = (&'static str, RoadVehicle, &[Instance])> {
         self.routes.iter().map(|(route, b)| (*route, b.kind, &b.pool.list[..]))
+    }
+    /// 길 위의 차. 그리지 않은 차도 든다.
+    pub fn driving(&self) -> impl Iterator<Item = Visit<'_>> {
+        self.flow.vehicles()
+    }
+    /// 이번에 그린 차의 이름과 자리.
+    pub fn drawn(&self) -> impl Iterator<Item = (u64, [f64; 2])> {
+        let bodies = self.pools[..CONTACT].iter().chain(&self.pools[BIKES..]).chain(self.routes.values().map(|b| &b.pool));
+        bodies.flat_map(|p| p.names.iter().copied().zip(p.list.iter().map(|i| [f64::from(i.columns[3][0]), f64::from(i.columns[3][2])])))
     }
     /// One frame: arrange and hand the pools to the renderer.
     pub fn update(

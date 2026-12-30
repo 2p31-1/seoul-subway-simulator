@@ -15,7 +15,7 @@ use crate::scene::ballast::ballast;
 use crate::scene::split_side::CHUNCHEON_ROADS;
 use crate::scene::other_lines::{self, Beyond, SHOULDER, Track, beyond, one_hall, partners};
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
-use crate::scene::rail_ground::{PierSite, rail_crosshead, rail_foot, rail_pier_site};
+use crate::scene::rail_ground::{PierSite, grid_start, grid_turn, rail_crosshead, rail_foot, rail_pier_site};
 use crate::scene::turnout::{Axis, platform_end};
 use crate::scene::geumjeong_links::around_line_one;
 use crate::scene::yard_joins::{joins_around, joins_beside};
@@ -340,11 +340,12 @@ impl Neighbour {
         // One column carries the slab of both tracks.
         let middle = |d: f64| self.axis(c, d) + partner(d, 1.).map_or(0., |g| g / 2.);
         let clear = |site: &PierSite| site.posts.iter().all(|p| !other_lines::blocks(c, site.d, middle(site.d) + p, up(site.d)));
-        let mut k = ((a - 12.) / 27.).ceil();
-        while k * 27. < z + 12. {
-            let at = k * 27.;
+        let (start, turn) = (grid_start(c, 27.), grid_turn(c));
+        let mut k = ((a - 12. - start) / 27.).ceil();
+        while k * 27. + start < z + 12. {
+            let at = k * 27. + start;
             k += 1.;
-            let sites = [0., -4., 4., -8., 8.].into_iter().filter_map(|t| rail_pier_site(c, at + t, &middle, &[0.]));
+            let sites = [0., -4., 4., -8., 8.].into_iter().filter_map(|t| rail_pier_site(c, at + t * turn, &middle, &[0.]));
             let Some(PierSite { d, posts }) = sites.into_iter().find(clear) else { continue };
             if d < a || d >= z {
                 continue;
@@ -373,7 +374,8 @@ impl Neighbour {
         let gap = gap_at(c, d);
         let j = points[1..points.len() - 1].iter().take_while(|p| p[0] < t).count() + 1;
         let ([u, p], [v, q]) = (points[j - 1], points[j]);
-        let x = (p + (q - p) * smoothstep(u, v, t)) * if share { gap } else { 1. };
+        // 지평 너머에서는 달리는 선로가 지도로 옮겨 간 만큼 되돌려, 옆 선로를 제자리에 둔다.
+        let x = (p + (q - p) * smoothstep(u, v, t)) * if share { gap } else { 1. } - crate::seoul::map::terminal_yards::moved(c, d);
         if c.dir > 0. { x } else { gap - x }
     }
 }

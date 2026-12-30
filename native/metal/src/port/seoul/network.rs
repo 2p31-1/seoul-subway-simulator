@@ -1998,10 +1998,20 @@ fn depart(
             let db = db.clone();
             pair[0].crossed = Some(Others::new(move || vec![db.trunk("Kb")[0].clone()]));
         }
+        // 흥선과 의정부중앙 사이에서 의정부 경전철의 밑을 지나는 1호선의 고가.
+        if !crate::material::WEB_LOOK && matches!(key, "Kj" | "KjD") {
+            let db = db.clone();
+            pair[0].crossed = Some(Others::new(move || vec![db.trunk("K1")[0].clone()]));
+        }
         // 거꾸로, 검암에서 인천2호선의 밑을 지나는 공항철도.
         if key == "Kb" {
             let db = db.clone();
             pair[0].beneath = Some(Others::new(move || vec![db.trunk("Ke")[0].clone()]));
+        }
+        // 신도림의 서쪽에서 2호선의 장면에 배경으로 보이는 1호선.
+        if matches!(key, "K2" | "K2D") {
+            let db = db.clone();
+            pair[0].line_one = Some(Others::new(move || vec![db.trunk("K1")[0].clone()]));
         }
         if key == "K1" {
             let db = db.clone();

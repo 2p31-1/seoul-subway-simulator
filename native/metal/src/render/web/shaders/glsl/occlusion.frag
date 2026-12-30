@@ -13,6 +13,7 @@ float z(vec2 p){
 // Reject discontinuities rather than darkening the far tunnel behind handrails.
 float cavity(vec2 p) {
   float a=z(p);
+  // 그늘은 46 m에서 끝난다. 거기서 뚝 끊기면 다가오는 열차와 바닥이 그 자리에서 갑자기 어두워지므로 서서히 들인다.
   if(a>46.)return 1.;
   float window=clamp(radius/a,3.,57.);
   float result=0.;
@@ -31,10 +32,12 @@ float cavity(vec2 p) {
     float hi=clamp((neg-bias)/(r+.0001),-1.,1.);
     float occ=max(0.,lo+hi);
     float dist=min(pos>0.?pos:1.,neg>0.?neg:1.);
-    result+=occ*(1.-smoothstep(.085,.48,dist));
+    // 한쪽이 훨씬 앞의 기둥이나 손잡이에 걸린 짝은 버린다. 가까운 쪽만 보면 뒤의 바닥에 검은 테가 한쪽으로 생긴다.
+    float front=max(pos,neg)/max(a,6.);
+    result+=occ*(1.-smoothstep(.085,.48,dist))*(1.-smoothstep(.08,.2,front));
     d=turn*d;
   }
-  return clamp(1.-result*.084,.35,1.);
+  return mix(clamp(1.-result*.084,.35,1.),1.,smoothstep(20.,46.,a));
 }
 
 void main(){

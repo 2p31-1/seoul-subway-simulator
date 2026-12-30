@@ -91,7 +91,7 @@ pub fn model(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod, kind: Street)
     }
     if kind == Bags && seed & 1 == 1 {
         // A late bag on the other end, so that two heaps differ.
-        mesh_of("late bag", lod, late_bag).put(b, f.at(if other { -0.62 } else { 0.62 }, 0., 0.42), yaw + seed as f64);
+        mesh_of("late bag", lod, late_bag).put(b, f.at(if other { -LATE[0] } else { LATE[0] }, 0., LATE[1]), yaw + seed as f64);
     }
     let [low, high] = made.bounds();
     v3(2. * js::max(-low[0], high[0]), high[1], 2. * js::max(-low[2], high[2]))
@@ -354,6 +354,9 @@ fn bags(f: &mut Form, near: bool, side: f64) {
         );
     }
 }
+/// 늦게 내놓은 봉투의 가운데: 더미의 가운데에서 옆으로, 앞으로. 봉투까지 더해도 `placing/foot.rs`의 `HALF` 안에
+/// 든다. 자리는 어림이다.
+const LATE: [f64; 2] = [0.77, 0.32];
 fn late_bag(f: &mut Form, near: bool) {
     sack(f, near, [0., 0., 0.], [0.16, 0.37], [0.03, 0.02], 0.9, 0x34373a);
 }
@@ -932,6 +935,17 @@ mod tests {
         assert_eq!(SIZES.map(|s| s.0), Street::ALL);
     }
 
+    /// 봉투는 아무 방향으로나 돌아가 놓이므로 가장 먼 쪽의 반지름으로 잰다.
+    #[test]
+    fn the_late_bag_keeps_to_the_room_of_its_heap() {
+        /// `placing/foot.rs`의 `HALF`.
+        const ROOM: [f64; 2] = [0.95, 0.5];
+        for lod in [Lod::Near, Lod::Mid] {
+            let [low, high] = mesh_of("late bag", lod, late_bag).bounds();
+            let r = [-low[0], high[0], -low[2], high[2]].into_iter().fold(0., f64::max);
+            assert!(r > 0.1 && LATE[0] + r <= ROOM[0] && LATE[1] + r <= ROOM[1], "{lod:?} {r:.3}");
+        }
+    }
     #[test]
     fn the_hooded_lamp_burns_with_the_street_lamps() {
         let f = batch();

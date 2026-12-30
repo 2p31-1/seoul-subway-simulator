@@ -9,6 +9,7 @@ use super::props::placing::{LOW_PLATE, distance_post, low_plates};
 use super::props::trackside_kr::CURVE_FACE;
 use super::rail_ground::{AIR, ground_beside};
 use super::rail_signals::places::mast;
+use super::wayside::deck_post;
 use super::wayside_plan::{Control, Marker, MarkerKind, PowerAction, Signal, SignalRole, WaysidePlan, WaysideSite};
 use crate::canvas::{Align, Baseline, Font, Gradient, Outline, Pen, Stack, canvas_map, css};
 use crate::course::Course;
@@ -402,15 +403,23 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
             _ => 1.31,
         }
     };
+    // 고가의 난간 뒤에 서는 표지는 판이 난간의 윗대(1.19 m)를 넘게 올린다.
+    let deck = deck_post(&b.course, d).is_some_and(|at| at[1] == x);
+    let y = if deck { js::max(y, 1.25 + h / 2.) } else { y };
     let sign = image(b, m);
     let gap = b.grid_gap(d);
-    if matches!(m.kind, MarkerKind::Speed { .. }) && face.is_none() && !tube && super::props::placing::speed_post(b, d, x) {
+    if matches!(m.kind, MarkerKind::Speed { .. }) && face.is_none() && !tube && !deck && super::props::placing::speed_post(b, d, x) {
         footing(b, d, x, -0.44, 0.32);
         b.face(sign, d - 0.052 - gap, x, y, w, h, 0., PLAIN, 0.);
         return;
     }
-    b.box_(Mat::CEMENT, d, x, -0.216, 0.244, 0.446, 0.246, 0x999892);
-    footing(b, d, x, -0.439, 0.244);
+    if deck {
+        // 난간의 턱과 바닥판의 끝 사이가 10 cm다.
+        b.box_(Mat::CEMENT, d, x, -0.216, 0.1, 0.446, 0.246, 0x999892);
+    } else {
+        b.box_(Mat::CEMENT, d, x, -0.216, 0.244, 0.446, 0.246, 0x999892);
+        footing(b, d, x, -0.439, 0.244);
+    }
     if let MarkerKind::Curve { cant, exit, .. } = m.kind {
         b.pole(Mat::STEEL, d, x, (y - h / 2.) * 0.5, 0.036, y - h / 2. + 0.012, 0xacafb2);
         b.box_(Mat::STEEL, d, x, y, w + 0.008, h + 0.008, 0.045, 0x727b80);
@@ -425,6 +434,8 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
         let at = stone_at(&b.course, d);
         if let MarkerKind::Curve { radius, .. } = m.kind
             && !tube
+            // 폭 0.34 m의 돌은 난간 뒤에 설 자리가 없다.
+            && !deck
             && super::props::placing::curve_post(b, at, x)
         {
             footing(b, at, x, -0.465, 0.24);

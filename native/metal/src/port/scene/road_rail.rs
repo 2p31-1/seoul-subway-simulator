@@ -195,9 +195,9 @@ pub struct RailCrossing {
     /// 양 끝의 도로면. 포장을 건널목이 스스로 까는 곳에만 쓴다.
     pub level: [f64; 2],
 }
-/// 차가 다니는 폭의 도로만 본다. 나란한 길과 다리는 아니다.
+/// 차가 다니는 도로만 본다. 나란한 길과 다리는 아니다.
 pub fn rail_crossing(c: &Course, r: &Road) -> Option<RailCrossing> {
-    if r.bridge || r.width < 6. {
+    if r.bridge || !r.is_street() {
         return None;
     }
     let length = r.length();
@@ -251,7 +251,7 @@ pub fn on_crossing(c: &Course, x: f64, z: f64) -> bool {
 pub fn stop_for_trains(lanes: &mut [TrafficLane], crossing: &RailCrossing) {
     for lane in lanes {
         let centre = (lane.offset + crossing.at) * lane.sign;
-        lane.track = Some([centre - crossing.stop, centre + crossing.stop]);
+        lane.track = Some((crossing.site, [centre - crossing.stop, centre + crossing.stop]));
         let at = crossing.at - lane.sign * crossing.stop;
         if (0. ..lane.length).contains(&at) {
             lane.stop = Some(lane.offset + at);
@@ -389,6 +389,22 @@ mod tests {
             }
         }
         OPENED.set(None);
+    }
+
+    /// 옆 선로에서 떼어 놓는 표가 건널목의 점과 그 앞의 점을 옮기지 않는다. 문산에서는 건너는 그 선로를 나란한 선로로
+    /// 보고 앞뒤 토막을 2 m 밀고 5.6 m로 좁혀, 점이 `APPROACH`와 어긋나고 연석과 보도가 사라졌다.
+    #[test]
+    fn the_table_beside_the_yards_leaves_the_crossings_alone() {
+        let table: Vec<[f64; 10]> = serde_json::from_str(include_str!("../data/yard-roads.json")).unwrap();
+        let nodes: Vec<[f64; 2]> = LEVEL.iter().flat_map(|(_, n)| n.iter().copied()).chain(APPROACH.iter().map(|(_, n)| *n)).collect();
+        for [x, z, u, v, x1, z1, u1, v1, width, _] in table {
+            for ([x, z], [x1, z1]) in [([x, z], [x1, z1]), ([u, v], [u1, v1])] {
+                // 이름이 같은 다른 길의 끝까지 보지 않게 바로 그 점만 고른다.
+                if nodes.iter().any(|n| js::hypot(&[n[0] - x, n[1] - z]) < 0.2) {
+                    assert!(js::hypot(&[x1 - x, z1 - z]) < 0.2 && width >= 6., "({x}, {z}) → ({x1}, {z1}), 폭 {width}");
+                }
+            }
+        }
     }
 
     /// 백마에서 포장은 두 선로와 그 바깥의 트로프(선로에서 2.9 m)까지 자갈 위에 있다.
