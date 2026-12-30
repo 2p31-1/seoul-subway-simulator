@@ -40,12 +40,14 @@ pub fn walk_past(turn: f64, sign: f64, width: f64, length: f64) -> f64 {
     let out = miter(turn, edge + sign * (side + 0.1));
     if out > 0. { out } else { miter(turn, edge + sign * side * 0.5).max(-length * 0.45) }
 }
-/// 옆길과 모퉁이 사이에 남은 구간에 깔 보도. `past`는 이웃과 맞춘 토막의 두 끝이다.
-pub fn walk_run([lo, hi]: [f64; 2], length: f64, [first, last]: [f64; 2]) -> Option<[f64; 2]> {
+/// 옆길과 모퉁이 사이에 남은 구간에 깔 보도. `past`는 이웃과 맞춘 토막의 두 끝이다. `held`인 끝은 꺾인 마디의 보도로
+/// 이어지므로(road_elbow.rs) 짧아도 버리지 않는다.
+pub fn walk_run([lo, hi]: [f64; 2], length: f64, [first, last]: [f64; 2], held: [bool; 2]) -> Option<[f64; 2]> {
+    let on = held[0] && lo <= 0. || held[1] && hi >= length;
     let (lo, hi) = (if lo <= 0. { first } else { lo.max(first) }, if hi >= length { last } else { hi.min(last) });
     let long = hi - lo;
     // 양쪽이 끊긴 짧은 조각은 보도로 보이지 않는다.
-    let scrap = long < 0.03 || long < 4. && lo > 0.1 && hi < length - 0.1 || long < 2.5 && long < length * 0.4;
+    let scrap = long < 0.03 || !on && (long < 4. && lo > 0.1 && hi < length - 0.1 || long < 2.5 && long < length * 0.4);
     (!scrap).then_some([lo, hi])
 }
 /// 둥근 모퉁이가 대신하는 연석의 구간: 오른쪽과 왼쪽. 옆길이 덮는 구간(`Meets::openings`)은 옆길을 0.3 m씩 좁혀
@@ -376,8 +378,8 @@ fn walk_faces(walk: &Geometry, c: &Corner, wells: &[[[f64; 2]; 4]]) -> Option<Ve
     let cut = |faces: Vec<[[f64; 3]; 3]>, hole| faces.into_iter().flat_map(|f| outside(f, hole)).collect();
     Some(holes.iter().fold(faces, cut))
 }
-/// 보도의 세모 한 장. 모퉁이마다 모양을 따로 만들면 그리는 횟수가 모퉁이 수만큼 늘어나므로, 한 세모를 늘여 놓는다.
-fn sheet(street: &Batch, [a, b, c]: [Vector3; 3], tone: u32) {
+/// 세모 한 장. 모퉁이마다 모양을 따로 만들면 그리는 횟수가 모퉁이 수만큼 늘어나므로, 한 세모를 늘여 놓는다.
+pub(super) fn sheet(batch: &Batch, key: Mat, [a, b, c]: [Vector3; 3], tone: u32) {
     let (u, v) = (*b.clone().sub(a), *c.clone().sub(a));
     let mut normal = *Vector3::default().cross_vectors(u, v);
     if normal.length() < 1e-6 {
@@ -386,7 +388,7 @@ fn sheet(street: &Batch, [a, b, c]: [Vector3; 3], tone: u32) {
     normal.normalize();
     // `TRIANGLE`의 꼭짓점은 원점, z축의 1, x축의 1이다.
     let m = *Matrix4::new().make_basis(v, normal, u).set_position(a.x, a.y, a.z);
-    street.add(&TRIANGLE, SIDEWALK, &m, tone);
+    batch.add(&TRIANGLE, key, &m, tone);
 }
 /// `wells`: 둘레에 있는 지하 출구의 계단 구멍.
 pub fn place(pavement: &Batch, street: &Batch, c: &Corner, wells: &[[[f64; 2]; 4]]) {
@@ -405,7 +407,7 @@ pub fn place(pavement: &Batch, street: &Batch, c: &Corner, wells: &[[[f64; 2]; 4
                     let [x, z] = c.spot([a, b]);
                     v3(x, c.ground([a, b]) + y - LAID, z)
                 };
-                sheet(street, face.map(place), tone);
+                sheet(street, SIDEWALK, face.map(place), tone);
             }
         }
         None => street.add(&shapes.walk, SIDEWALK, &at(-LAID), tone),
@@ -469,6 +471,15 @@ mod tests {
                 assert!((end[0] - start[0]).hypot(end[1] - start[1]) < 1e-9, "{q} {end:?} {start:?}");
             }
         }
+    }
+    /// 옆길과 마디 사이에 남은 짧은 보도는 마디에서 모퉁이로 이어질 때만 남는다.
+    #[test]
+    fn a_short_walk_stays_where_it_leads_round_the_bend() {
+        let run = |held| walk_run([10.8, 12.2], 12.2, [0., 12.2], held);
+        assert_eq!(run([false; 2]), None);
+        assert_eq!(run([true, false]), None);
+        assert_eq!(run([false, true]), Some([10.8, 12.2]));
+        assert_eq!(walk_run([0., 0.02], 12.2, [0., 12.2], [true, false]), None);
     }
     /// 비스듬히 만나는 두 비탈길의 네 모퉁이에서 둥근 보도와 곧은 보도 사이에 빈 쐐기도 턱도 없다. 예전에는 벌어진 쪽에
     /// 틈이 남고(건대입구 2번 출구 앞), 두 길의 높이 차의 절반이 턱으로 남았다.

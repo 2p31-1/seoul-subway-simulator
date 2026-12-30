@@ -1051,7 +1051,7 @@ impl Walls {
         }
         for (i, t) in [0., run.length].into_iter().enumerate() {
             if run.trench.mouth[i] {
-                portal(stone, &run, t, if i == 0 { 1. } else { -1. }, ground);
+                portal(stone, &run, t, if i == 0 { 1. } else { -1. }, ground, bed_over(grade, &run, t));
             }
         }
         // 더 좁은 길로 이어지는 끝에서 폭이 줄어드는 자리를 가로막는 벽. 옆의 옹벽과 같은 꼴이다.
@@ -1086,7 +1086,7 @@ impl Walls {
         }
         for i in 1..steps.len() {
             if run.roofed(i - 1) != run.roofed(i) {
-                portal(stone, &run, steps[i][0], if run.roofed(i) { 1. } else { -1. }, ground);
+                portal(stone, &run, steps[i][0], if run.roofed(i) { 1. } else { -1. }, ground, bed_over(grade, &run, steps[i][0]));
             }
         }
     }
@@ -1167,8 +1167,21 @@ fn aside(run: &Run, sign: f64) -> Vector3 {
     v3(-(r.v - r.z) * sign, 0., (r.u - r.x) * sign)
 }
 
-/// 굴 어귀의 윗벽. `sign`은 굴 안쪽이 `t`가 커지는 쪽이면 1이다.
-fn portal(sheet: &mut Sheet, run: &Run, t: f64, sign: f64, ground: &dyn Fn(f64, f64) -> f64) {
+/// 어귀의 벽 위를 지나는 달리는 선로와 측선 가운데 낮은 쪽의 노반. 없으면 무한대다. 도로 밑의 지하철은 세지 않는다.
+fn bed_over(grade: &RoadGrade, run: &Run, t: f64) -> f64 {
+    let (r, w, [x, z]) = (run.row, (half(run.row) + THICK) * 2., run.place(t, 0.));
+    let turn = -js::atan2(r.u - r.x, r.v - r.z);
+    // 레일에서 노반까지는 달리는 선로도 측선과 같다(`low_tracks`).
+    let own = (grade.clearance)(x, z, w, 0., turn) - under(&grade.course) + DOWN;
+    [own, grade.tracks.below(x, z, w, 0., turn)].into_iter().filter(|bed| *bed > run.level(t)).fold(f64::INFINITY, js::min)
+}
+/// 어귀의 윗벽이 끝나는 높이. `low`는 지붕과 그 위의 흙을 가리는 데 드는 높이이고, 그 위로 난간만큼 더 올린다. 선로가 바로
+/// 위를 지나면 노반까지만 올린다. 예전에는 갓돌이 자갈 위로 0.4 m 솟아 레일 사이에 흰 막대로 보였다(가평 옆의 달전천벚꽃길).
+fn coping(low: f64, bed: f64) -> f64 {
+    js::max(low, js::min(low + 0.55, bed))
+}
+/// 굴 어귀의 윗벽. `sign`은 굴 안쪽이 `t`가 커지는 쪽이면 1이고, `bed`는 그 위를 지나는 선로의 노반이다.
+fn portal(sheet: &mut Sheet, run: &Run, t: f64, sign: f64, ground: &dyn Fn(f64, f64) -> f64, bed: f64) {
     let (r, w, y) = (run.row, half(run.row) + THICK, run.level(t));
     let deep = t + sign * js::min(0.45, run.length * 0.4);
     let highest = [-1., -0.5, 0., 0.5, 1.].map(|q| {
@@ -1177,7 +1190,7 @@ fn portal(sheet: &mut Sheet, run: &Run, t: f64, sign: f64, ground: &dyn Fn(f64, 
     });
     let [ceiling, roof] = run.roof(t, ground);
     let foot = y + ceiling;
-    let top = js::max(js::max(foot + 0.42, y + roof), highest.into_iter().fold(f64::NEG_INFINITY, js::max)) + 0.55;
+    let top = coping(js::max(js::max(foot + 0.42, y + roof), highest.into_iter().fold(f64::NEG_INFINITY, js::max)), bed);
     let out = v3(-(r.u - r.x) * sign, 0., -(r.v - r.z) * sign);
     let back = v3(-out.x, 0., -out.z);
     // 벽의 바깥 면은 옹벽의 끝보다 조금 앞에 둔다.
@@ -1303,6 +1316,16 @@ mod tests {
         assert_eq!(at(&trench(true, &[true, false, false, true])), [false, false, true, true, false, false, false]);
         assert_eq!(at(&trench(true, &[])), [true; 7]);
         assert_eq!(at(&trench(false, &[])), [false; 7]);
+    }
+    /// 어귀의 윗벽은 그 위를 지나는 선로의 자갈 위로 솟지 않지만, 지붕과 흙은 언제나 가린다.
+    #[test]
+    fn the_coping_of_a_mouth_stays_below_the_track_above() {
+        // 달전천벚꽃길: 도로면에서 천장의 빗금 위까지 4.84 m, 노반까지 4.97 m.
+        let (low, bed) = (LOW + 0.42, 5.55 - 0.58);
+        assert!((coping(low, f64::INFINITY) - low - 0.55).abs() < 1e-9);
+        assert!((coping(low, bed) - bed).abs() < 1e-9);
+        assert_eq!(coping(low, low - 0.3), low);
+        assert!((coping(low, low + 3.) - low - 0.55).abs() < 1e-9);
     }
     /// 길이 20 m, 폭 14 m인 굴. 도로면은 10 m에 있다. 도시에서 떨어져 출구가 없는 자리다.
     fn bored(test: impl Fn(&Run)) {

@@ -16,6 +16,7 @@ use super::road_grade::{Clear, Grade, RoadGrade};
 use super::rail_ground::project;
 use super::road_bank::{self, Banks, Brink};
 use super::road_corner::{self, corners, footway, miter, walk_past, walk_run, Corner};
+use super::road_elbow::{elbows, held};
 use super::road_signs::{junction_sign, road_destination};
 use super::road_meet::{rest, Meets, Meeting, LINE_WIDTH, ZEBRA};
 use super::road_network::{Cell, Road, RoadId, RoadNetwork};
@@ -263,7 +264,7 @@ fn banked(c: &Course, x: f64, z: f64) -> bool {
     !crate::material::WEB_LOOK && c.line.code == "K2" && js::hypot(&[x - u, z - v]) < reach
 }
 /// `Clearance`의 지붕에서 레일까지.
-const TRAINS: f64 = 6.7;
+pub(super) const TRAINS: f64 = 6.7;
 /// 눕힌 끝을 이웃의 도로면보다 이만큼 낮게 놓아 두 면이 다투지 않게 한다.
 const LAID: f64 = 0.004;
 /// From the top of a narrow road down to the grass at its edge. More than this
@@ -282,6 +283,15 @@ impl Builder<'_> {
         let found: Vec<Corner> = near.into_iter().flat_map(|i| self.own_corners(i).to_vec()).collect();
         road_corner::rounded(&self.meets.ways[way as usize], found.iter())
     }
+    /// 연석과 보도가 땅 위에 깔리는 토막인가. `segment`의 `raised`와 `boxed`가 아닌 것이다.
+    fn on_ground(&self, id: RoadId) -> bool {
+        let r = &self.grade.roads[id];
+        let Grade { a, b, roof, .. } = self.grade.drawn(id);
+        let (h, x, z) = ((a + b) * 0.5, (r.x + r.u) * 0.5, (r.z + r.v) * 0.5);
+        let ground = self.land.ground(x, z);
+        let raised = r.bridge || h - ground > 3.25 || roof != f64::NEG_INFINITY && h > roof && roof > ground;
+        !raised && !in_gallery(r) && !self.grade.trenches.contains_key(&id) && !(h < 6.3 && self.land.water(x, z))
+    }
     fn segment(&mut self, id: RoadId, stops: &[Berth]) {
         let way = self.meets.find(id).filter(|i| self.meets.ways[*i as usize].main);
         let meeting = way.map_or_else(Meeting::default, |i| self.meets.meeting(i));
@@ -296,6 +306,11 @@ impl Builder<'_> {
                     road_corner::bank(&mut self.banks, c, &|x, z| land.ground(x, z), &taken);
                 }
             }
+        }
+        // 이웃 길로 꺾이는 두 끝의 바깥 모퉁이.
+        let joints = way.map_or([None, None], |way| elbows(self.grade, &self.meets, way, &|id| self.on_ground(id)));
+        for e in joints.iter().flatten().filter(|e| e.own) {
+            e.place(&self.pavement, &self.street);
         }
         // 신호 기둥이 피할 둥근 모퉁이.
         let bends: Vec<Corner> = match way.filter(|_| !meeting.stops.is_empty()) {
@@ -956,7 +971,9 @@ impl Builder<'_> {
                     barrier(lo, hi);
                 }
             } else {
-                let past = [-walk_past(entry, sign, width, length), length + walk_past(exit, sign, width, length)];
+                let round = held(&joints, sign);
+                let out_by = |turn: f64, held: bool| if held { 0. } else { walk_past(turn, sign, width, length) };
+                let past = [-out_by(entry, round[0]), length + out_by(exit, round[1])];
                 let mut cuts = gone(width * 0.5 + 0.1, width * 0.5 + side);
                 if by_spur {
                     cuts.extend(tracks(edge + sign * side * 0.5));
@@ -975,7 +992,7 @@ impl Builder<'_> {
                         banks.add(&outside, lo, hi);
                     }
                 }
-                for [lo, hi] in paved.into_iter().filter_map(|run| walk_run(run, length, past)) {
+                for [lo, hi] in paved.into_iter().filter_map(|run| walk_run(run, length, past, round)) {
                     let full: Vec<[f64; 2]> = gaps(lo, hi, |t| !fits(t, whole)).into_iter().map(|(lo, hi)| [lo, hi]).collect();
                     let mut pieces: Vec<([f64; 2], f64)> = full.iter().map(|run| (*run, whole)).collect();
                     for [lo, hi] in rest(lo, hi, &mut full.clone()) {
@@ -1015,7 +1032,8 @@ impl Builder<'_> {
                     }
                 }
                 for [lo, hi] in &kerbs {
-                    let (lo, hi) = joined(edge + sign * 0.17, *lo, *hi);
+                    let (first, last) = joined(edge + sign * 0.17, *lo, *hi);
+                    let (lo, hi) = (if round[0] && *lo <= 0. { 0. } else { first }, if round[1] && *hi >= length { length } else { last });
                     strip(edge + sign * 0.075, 0.07, 0.198, 0.236, 0xc6c4bd, lo, hi);
                 }
                 if raised {

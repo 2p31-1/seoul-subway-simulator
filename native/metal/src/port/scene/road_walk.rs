@@ -5,6 +5,7 @@
 //! 없는 보도에 맞춘 바닥이 모퉁이의 차도 위로 나왔다(청구 3번). 두 쪽이 여기 있는 한 규칙을 쓴다.
 use super::land::SideTrack;
 use super::road_corner::{Corner, corners, footway, rounded, walk_past, walk_run};
+use super::road_elbow::{Elbow, elbows, held};
 use super::road_grade::RoadGrade;
 use super::road_meet::{Meets, rest};
 use super::road_network::{Cell, RoadId};
@@ -66,6 +67,7 @@ impl Strip {
 pub struct Walks {
     strips: Vec<Strip>,
     corners: Vec<Corner>,
+    elbows: Vec<Elbow>,
 }
 impl Walks {
     /// `laid`는 그 도로에 땅에서 걸어 오를 수 있는 보도가 있는지 답한다.
@@ -90,6 +92,8 @@ impl Walks {
                 out.corners.extend(&known[&way]);
                 rounded(&meets.ways[way as usize], near.iter().flat_map(|i| &known[i]))
             });
+            let bends = way.map_or([None, None], |way| elbows(grade, &meets, way, laid));
+            out.elbows.extend(bends.iter().flatten().filter(|e| e.own).cloned());
             let divided = r.divided || r.back == 0. && way.is_some_and(|i| parted(&meets, i));
             let (half, side) = (r.width * 0.5, footway(r.width));
             for (sign, round) in [1., -1.].into_iter().zip(round) {
@@ -98,8 +102,10 @@ impl Walks {
                 }
                 let mut cuts = way.map_or_else(Vec::new, |i| meets.openings(i, sign * (half + 0.1), sign * (half + side)));
                 cuts.extend(round);
-                let past = [-walk_past(r.begin * 0.01, sign, r.width, length), length + walk_past(r.end * 0.01, sign, r.width, length)];
-                let runs: Vec<_> = rest(0., length, &mut cuts).into_iter().filter_map(|run| walk_run(run, length, past)).collect();
+                let round = held(&bends, sign);
+                let out_by = |turn: f64, held: bool| if held { 0. } else { walk_past(turn * 0.01, sign, r.width, length) };
+                let past = [-out_by(r.begin, round[0]), length + out_by(r.end, round[1])];
+                let runs: Vec<_> = rest(0., length, &mut cuts).into_iter().filter_map(|run| walk_run(run, length, past, round)).collect();
                 if !runs.is_empty() {
                     let (dx, dz) = ((r.u - r.x) / length, (r.v - r.z) / length);
                     out.strips.push(Strip { x: r.x, z: r.z, dx, dz, length, level: [g.a, g.b], sign, near: half, far: half + side + 0.1, runs });
@@ -111,15 +117,16 @@ impl Walks {
     /// 이 점에 깔린 보도의 윗면. 없으면 -∞.
     pub fn top(&self, x: f64, z: f64) -> f64 {
         let corners = self.corners.iter().filter_map(|c| Some(c.walk([x, z])? + TOP));
-        self.strips.iter().filter_map(|s| s.top(x, z)).chain(corners).fold(f64::NEG_INFINITY, f64::max)
+        let elbows = self.elbows.iter().filter_map(|e| Some(e.walk([x, z])? + TOP));
+        self.strips.iter().filter_map(|s| s.top(x, z)).chain(corners).chain(elbows).fold(f64::NEG_INFINITY, f64::max)
     }
     /// 둥근 모퉁이의 아스팔트나 연석 위인가.
     pub fn round(&self, x: f64, z: f64) -> bool {
-        self.corners.iter().any(|c| c.covers([x, z], 0.))
+        self.corners.iter().any(|c| c.covers([x, z], 0.)) || self.elbows.iter().any(|e| e.covers([x, z]))
     }
     /// 보도의 바깥 가장자리.
     pub fn edges(&self) -> impl Iterator<Item = SideTrack> + '_ {
-        let round = self.corners.iter().flat_map(|c| c.rim()).map(|[a, b]| SideTrack { x: a[0], z: a[1], u: b[0], v: b[1], y: a[2] + TOP, h: b[2] + TOP });
+        let round = self.corners.iter().flat_map(|c| c.rim()).chain(self.elbows.iter().flat_map(|e| e.rim())).map(|[a, b]| SideTrack { x: a[0], z: a[1], u: b[0], v: b[1], y: a[2] + TOP, h: b[2] + TOP });
         self.strips.iter().flat_map(Strip::edges).chain(round)
     }
 }
