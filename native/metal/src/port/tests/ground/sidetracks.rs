@@ -941,7 +941,10 @@ fn the_western_leads_north_of_yongsan_reach_the_yard() {
             let same = |t: &&SideTrack| at([t.x, t.z], w[0]) && at([t.u, t.v], w[1]) || at([t.x, t.z], w[1]) && at([t.u, t.v], w[0]);
             let found: Vec<&SideTrack> = tracks.iter().filter(same).collect();
             let &[t] = found.as_slice() else {
-                failed.push(format!("{name} {w:?}: {}칸, {:?}", found.len(), land.why_cut(c, w[0][0], w[0][1], near(w[0]))));
+                // 까닭은 같은 점에 닿는 다른 칸의 것일 수 있어, 둘레에 그려진 칸의 두 끝도 적는다.
+                let beside = |p: [f64; 2]| w.iter().any(|q| (p[0] - q[0]).hypot(p[1] - q[1]) < 3.);
+                let drawn: Vec<[f64; 4]> = tracks.iter().filter(|t| beside([t.x, t.z]) || beside([t.u, t.v])).map(|t| [t.x, t.z, t.u, t.v]).collect();
+                failed.push(format!("{name} {w:?}: {}칸, {:?}, 둘레의 칸 {drawn:.2?}", found.len(), land.why_cut(c, w[0][0], w[0][1], near(w[0]))));
                 continue;
             };
             let Some(node) = w.iter().find(|p| ENDS.contains(p)) else { continue };
@@ -1903,6 +1906,8 @@ fn crossover_faults(kit: &Arc<Surfaces>, c: &Arc<Course>, o: &Arc<Course>, nodes
     const APART: f64 = 1.8;
     /// 뒤에 놓인 건넘선의 레일이 앞의 것과 만나 끊긴 데. 두 레일의 가운데가 0.112 m 안이면 0.25 m의 눈금으로 끊는다.
     const CUT: f64 = 0.15;
+    /// 토막의 끝이 두 노선의 거리에서 어긋나는 것보다 넉넉하다.
+    const SKEW: f64 = 5.;
     let mut bad = vec![];
     let centre = nodes[nodes.len() / 2];
     let near = passing(o, centre);
@@ -1942,11 +1947,17 @@ fn crossover_faults(kit: &Arc<Surfaces>, c: &Arc<Course>, o: &Arc<Course>, nodes
         .collect();
     let (lo, hi) = rails.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (_, (u, ..))| (lo.min(*u), hi.max(*u)));
     let (mut seen, mut twice) = (0, 0);
-    for i in (lo / SECTION) as usize..=(hi / SECTION) as usize {
+    // 옆 노선은 토막의 끝을 제 거리로 옮겨 나눈다. 두 선로가 비스듬하면 `c`의 거리로 고른 토막에는 끝 가까이의 레일이 없다.
+    let edge = |u: f64| {
+        let p = c.frame(u);
+        cross_section(o, p.x, p.z, middle).0
+    };
+    for i in ((lo - SKEW).max(0.) / SECTION) as usize..=((hi + SKEW) / SECTION) as usize {
         let (a, z) = (i as f64 * SECTION, (i + 1) as f64 * SECTION);
         let model = track_section(c, kit, a, z).model;
         let built = Stretch::new(&model, c, a, z);
-        for (d, (u, x, up)) in rails.iter().filter(|(_, (u, ..))| (a + 0.5..z - 0.5).contains(u)) {
+        let (from, to) = (edge(a).min(edge(z)), edge(a).max(edge(z)));
+        for (d, (u, x, up)) in rails.iter().filter(|(d, _)| (from + 0.5..to - 0.5).contains(d)) {
             seen += 1;
             let level = |y: f64| (y - up).abs() < 0.35;
             let heads = built.across(*u, |m| m == Mat::CHROME);

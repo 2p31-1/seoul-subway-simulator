@@ -111,6 +111,51 @@ fn shallow_roofs_stay_below_the_side_tracks() {
     assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
 
+/// 용산 구내의 둑 밑을 지나는 새창로의 두 굴은 달리는 선로가 건너는 데마다 지붕 밑으로 뚫려 있다. 본선에서 45 m 넘게 떨어진 선로를
+/// 둑으로 보지 않아 굴이 통째로 땅 위의 길로 남았고, 자갈 비탈이 차도를 막았다. 차도를 가로지르는 것은
+/// `nothing_stands_across_the_roads_in_the_bores`가 본다.
+#[test]
+fn saechang_ro_is_open_below_the_yard_of_yongsan() {
+    use seoul_port::scene::underpass::{bores, headroom};
+    const TUBES: [f64; 2] = [900013., 900044.];
+    let mut failed = vec![];
+    for key in lines(&["K1", "K1S", "K1D", "Kc"]) {
+        for dir in [1., -1.] {
+            let (_, land) = land(&key, dir);
+            let grade = &land.grade;
+            let bores = bores(grade, &|x, z| Surface::ground(&land.surface, x, z));
+            for salt in TUBES {
+                let ids = land.roads.cells().flat_map(|c| land.roads.corrected(c).collect::<Vec<_>>());
+                let (mut under, mut shut) = (0, vec![]);
+                for id in ids.filter(|id| land.roads[*id].salt == salt) {
+                    let (r, Some(g)) = (&land.roads[id], grade.known(id)) else { continue };
+                    let (n, turn) = (r.length().ceil().max(1.) as usize, -(r.u - r.x).atan2(r.v - r.z));
+                    for t in (0..n).map(|i| (i as f64 + 0.5) / n as f64) {
+                        let (x, z, y) = (r.x + (r.u - r.x) * t, r.z + (r.v - r.z) * t, g.a + (g.b - g.a) * t);
+                        if (grade.clearance)(x, z, r.width, 0., turn) == f64::NEG_INFINITY {
+                            continue;
+                        }
+                        under += 1;
+                        let deepest = bores.iter().map(|b| b.near(x, z)).filter(|(gap, _)| *gap < 0.).min_by(|a, b| a.0.total_cmp(&b.0));
+                        let roof = deepest.and_then(|(_, roof)| roof);
+                        if roof.is_none_or(|roof| roof - y <= headroom(r)) {
+                            shut.push((x, z, y, roof));
+                        }
+                    }
+                }
+                println!("{key} {dir:+} {salt}: 달리는 선로 밑의 자리 {under}, 막힌 자리 {}", shut.len());
+                if under == 0 {
+                    failed.push(format!("{key} {dir:+} {salt}: 달리는 선로 밑의 자리를 찾지 못함"));
+                }
+                if let Some((x, z, y, roof)) = shut.first() {
+                    failed.push(format!("{key} {dir:+} {salt} ({x:.0}, {z:.0}): 도로 {y:.2}, 지붕 {roof:.2?}, 모두 {}/{under}곳", shut.len()));
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
 /// 승강장이 위까지 뻗은 배방의 한내로에도 지붕과 어귀가 있다. 땅 위의 길로 두었을 때는 옹벽에 네모난 구멍만 났다.
 #[test]
 fn the_bores_below_the_platforms_of_baebang_are_roofed() {
@@ -402,8 +447,8 @@ fn nothing_stands_across_the_roads_in_the_bores() {
     use seoul_port::scene::way::track_section;
     /// 도로면에서 재는 높이.
     const HEIGHTS: [f64; 3] = [0.3, 1., 2.];
-    /// 막혀 있던 갈월동과 공원로. 1호선의 장면에서 빠지면 시험이 자리를 놓친 것이다.
-    const BLOCKED: [i64; 2] = [900117, 900079];
+    /// 막혀 있던 갈월동과 공원로와 새창로. 1호선의 장면에서 빠지면 시험이 자리를 놓친 것이다.
+    const BLOCKED: [i64; 4] = [900117, 900079, 900013, 900044];
     /// 한 번에 짓는 선로의 길이.
     const LONG: f64 = 60.;
     let kit = Surfaces::open();

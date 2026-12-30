@@ -8,7 +8,7 @@
 //! 통과 높이가 적힌 굴(`LIMITS`)만 그 값을 따른다.
 use super::bore_room::Room;
 use super::geometry::Batch;
-use super::rail_ground::{on_bank, project};
+use super::rail_ground::{YARD, on_bank, within};
 use super::road_bank::{Banks, Brink};
 use super::road_corner::footway;
 use super::road_grade::{Ground, RoadGrade};
@@ -410,7 +410,7 @@ fn railed(grade: &RoadGrade, r: &Road, [from, to]: [f64; 2], y: f64) -> bool {
     let near = |top: f64, most: f64| top != f64::NEG_INFINITY && top < y + most;
     let own = (grade.clearance)(x, z, w, long, turn);
     let c = &*grade.course;
-    let bank = || on_bank(c, x, z) && !project(c, x, z).is_some_and(|d| on_viaduct(c, d));
+    let bank = || on_bank(c, x, z) && !within(c, x, z, YARD).is_some_and(|d| on_viaduct(c, d));
     near(own, HIGH) || near(own, HIGH + BANK) && bank() || near(grade.tracks.below(x, z, w, long, turn), HIGH)
 }
 /// 칸을 건너는 선로 가운데 지붕보다 낮게 깔린 것이 있는가. 굴의 깊이는 토막에서 가장 높은 선로에 맞추는데, 달리는 선로에서 23 m

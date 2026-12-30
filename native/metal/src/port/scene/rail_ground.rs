@@ -298,8 +298,14 @@ fn anchors(line: &str) -> &'static [[f64; 4]] {
 // Project the abutments onto the chosen local or express road. Opposite
 // platform stopping points can differ by more than an entire train length.
 pub fn project(c: &Course, x: f64, z: f64) -> Option<f64> {
+    within(c, x, z, 45.)
+}
+/// 넓은 구내에서 이 노선을 찾는 거리. 용산 북쪽의 새창로 위에서 달리는 선로는 경의중앙선에서 132 m까지 떨어져 있다. 여유는 어림이다.
+pub const YARD: f64 = 140.;
+/// `project`와 같은 것을 `reach`까지 찾는다.
+pub fn within(c: &Course, x: f64, z: f64, reach: f64) -> Option<f64> {
     let path = &c.track.path;
-    let mut best = 45. * 45.;
+    let mut best = reach * reach;
     let mut at = None;
     for i in 1..path.len() {
         let ([a, b, d], [u, v, s]) = (path[i - 1], path[i]);
@@ -315,7 +321,7 @@ pub fn project(c: &Course, x: f64, z: f64) -> Option<f64> {
     at
 }
 
-/// 이 자리를 지나는 선로가 흙둑에 놓였는가. 다리와 고가, 굴, 승강장 옆이면 아니다.
+/// 이 자리를 지나는 선로가 흙둑에 놓였는가. 다리와 고가, 굴, 승강장 옆이면 아니다. 구내의 먼 선로도 가장 가까운 자리의 본선을 따른다.
 pub fn on_bank(c: &Course, x: f64, z: f64) -> bool {
     /// 승강장 끝에서 이만큼은 역의 구조물이 둑을 대신한다. 어림이다.
     const PLATFORM: f64 = 12.;
@@ -323,7 +329,7 @@ pub fn on_bank(c: &Course, x: f64, z: f64) -> bool {
     if matches!(&*c.line.code, "Kj" | "KjD" | "Kk" | "Kp") {
         return false;
     }
-    let Some(d) = project(c, x, z) else { return false };
+    let Some(d) = within(c, x, z, YARD) else { return false };
     let on = |[a, z]: [f64; 2]| d > a && d < z;
     !c.tunnel(d) && c.nearest(d).away(d) >= PLATFORM && !rail_decks(c).iter().any(|q| on([q.a, q.z])) && !spans(c).iter().any(|s| on([s.a, s.b]))
 }
