@@ -369,17 +369,17 @@ mod tests {
 
     /// 배치가 끝난 차량 중심선 사이의 거리. 각 차체의 두 끝과 선분 교차를 보고,
     /// 운행기의 점유 구간이나 제한 속도 계산을 다시 쓰지 않는다.
+    /// 긴 경사에서 멀리 떨어진 두 편성도 고도차와 무관하게 모든 쌍을 수평으로 잰다.
     fn spacing(c: &Course, a: &Train, b: &crate::scene::traffic::Shown) -> f64 {
         let mut least = f64::INFINITY;
         for car in &a.cars {
-            let [x, y, z] = car.position;
+            assert!(car.position.iter().all(|q| q.is_finite()) && car.rotation[1].is_finite());
+            let [x, _, z] = car.position;
             let (u, v) = car.rotation[1].sin_cos();
             let half = a.kind.lengths()[car.car] * 0.5;
             for metro in &b.cars {
-                let [i, j, k] = metro.position;
-                if (j - y).abs() >= 4.5 {
-                    continue;
-                }
+                assert!(metro.position.iter().all(|q| q.is_finite()) && metro.rotation[1].is_finite());
+                let [i, _, k] = metro.position;
                 let (m, n) = metro.rotation[1].sin_cos();
                 let length = c.length_of_car * 0.5;
                 let (dx, dz) = (i - x, k - z);
@@ -426,6 +426,8 @@ mod tests {
             let wall = MONDAY - (if day == 1 { 0. } else { 86400. }) + when - 28.;
             let mut least = f64::INFINITY;
             let mut previous = None::<f64>;
+            let mut last_level = None;
+            let mut level_pairs = 0;
             for k in 0..=280 {
                 let elapsed = f64::from(k) * DT;
                 let sim = DriveState { environment_start: wall * 1000., ..state(&c, &journey, elapsed, player) };
@@ -440,6 +442,22 @@ mod tests {
                     .unwrap_or_else(|| panic!("{number} {:.3}초 간선 열차 누락", clock.time));
                 assert_eq!(shown.cars.len(), 7, "{number} {k}틱");
                 let gap = spacing(&c, shown, local);
+                let mut level = 0;
+                let mut dy = [f64::INFINITY, 0f64];
+                for car in &shown.cars {
+                    for metro in &local.cars {
+                        let h = (car.position[1] - metro.position[1]).abs();
+                        dy = [dy[0].min(h), dy[1].max(h)];
+                        if h < 4.5 { level += 1; }
+                    }
+                }
+                level_pairs += level;
+                let changed = last_level.replace(level > 0) != Some(level > 0);
+                if changed || k == 5 || k == 280 {
+                    println!("두정 {number} {other} {:.3}초 수평 70쌍 최단 {gap:.4} m 고도차 {dy:.4?} m 4.5 m 미만 {level}쌍", clock.time);
+                    println!("{number} xyz {:.4?}", shown.cars.iter().map(|q| q.position).collect::<Vec<_>>());
+                    println!("{other} xyz {:.4?}", local.cars.iter().map(|q| q.position).collect::<Vec<_>>());
+                }
                 assert!(gap.is_finite() && gap >= ABREAST, "{number} {other} {:.3}초 {gap:.3} m", clock.time);
                 least = least.min(gap);
                 let (_, at) = traffic.run(id).unwrap();
@@ -459,6 +477,7 @@ mod tests {
                     assert!((empty.run(id).unwrap().1 - station).abs() < 0.01);
                     let without = spacing(&c, control, local);
                     assert!(without.is_finite());
+                    println!("두정 {number} {other} 누적 수평 19670쌍, 고도차 4.5 m 미만 {level_pairs}쌍");
                     if without < ABREAST {
                         assert!(at < station - c.half_train - path.kind.formation_length() / 2.);
                     }
@@ -648,6 +667,10 @@ mod tests {
             let mut closest = f64::INFINITY;
             let mut first = None;
             let (mut ticks, mut stopped, mut alongside, mut checked) = (0, 0, 0, false);
+            let mut approach = None::<(f64, f64, bool)>;
+            let mut crossed = None;
+            let mut delayed_entry = 0;
+            let mut history = vec![];
             for i in 0..=(before + 112) * 10 {
                 let elapsed = f64::from(i) * DT;
                 let t = start + elapsed;
@@ -659,13 +682,55 @@ mod tests {
                 guests.update_with_locals(&sim, &metro, None);
                 assert!(!guests.conflicts.contains(&index), "{before}초 전부터 {t:.3}초 점유 충돌");
                 let scheduled = intercity_position(&path.calls, path.forward, t).unwrap();
-                let Some(train) = guests.trains().iter().find(|v| v.id == id) else {
-                    assert!(last.is_none() && scheduled < player - 440., "{before}초 전부터 {t:.3}초 편성 누락");
+                // 감속은 표시 창 바깥에서 시작된다. 시각표나 선두가 먼저 들어와도
+                // 위치 계산이 한 번이라도 빠지면 아직 접근 중이라고 볼 수 없다.
+                let mut measured = guests.shared_positions.iter().filter(|(n, _)| *n == index);
+                let real = measured.next().unwrap_or_else(|| panic!("{t:.3}초 실위치 없음")).1;
+                assert!(measured.next().is_none());
+                let at = real.at;
+                let v = real.late.map_or_else(|| {
+                    let next = intercity_position(&path.calls, path.forward, t + DT).unwrap();
+                    (next - scheduled) / DT
+                }, |p| p.v);
+                let inside = at >= player - 440.;
+                let train = guests.trains().iter().find(|v| v.id == id);
+                let run = guests.run(id);
+                let sample = (t, scheduled - player, at - player, at - scheduled, v, at + half - player, inside);
+                assert!(at.is_finite() && v.is_finite() && v >= 0. && at < player, "{sample:?}");
+                assert_eq!(inside, train.is_some(), "{sample:?}");
+                assert_eq!(inside, run.is_some(), "{sample:?}");
+                if let Some((old, prior, braking)) = approach {
+                    assert!((-0.060001..=0.050001).contains(&(v - prior)), "{sample:?} {prior}");
+                    let step = at - old;
+                    // 원표의 벽시계 반올림은 최대 한 틱의 1/100000 이내로 대조한다.
+                    let delta = if braking { 1e-6 } else { 1e-5 };
+                    assert!((-delta..=DT * prior.max(v) + delta).contains(&step), "{sample:?} {step}");
+                    if braking && !inside {
+                        assert!((step - DT * (prior + v) * 0.5).abs() < 1e-6);
+                    }
+                }
+                approach = Some((at, v, real.late.is_some()));
+                if real.late.is_some() {
+                    let held = guests.fellows.iter().find(|(n, _)| *n == index).unwrap().1;
+                    assert_eq!((held.at, held.late.unwrap().v), (at, v));
+                } else {
+                    assert!((scheduled - at).abs() < 1e-5);
+                }
+                if !inside && scheduled >= player - 440. {
+                    assert!(real.late.is_some() && at + half >= player - 440.);
+                    delayed_entry += 1;
+                }
+                if inside && crossed.is_none() {
+                    crossed = Some(history.len());
+                }
+                history.push(sample);
+                let Some(train) = train else {
+                    assert!(last.is_none() && at < player - 440., "{before}초 전부터 {t:.3}초 편성 누락");
                     continue;
                 };
                 ticks += 1;
                 assert_eq!(train.cars.len(), 7);
-                let (_, at) = guests.run(id).unwrap();
+                assert_eq!(run.unwrap().1, at);
                 let gap = player - at - c.half_train - half;
                 closest = closest.min(gap);
                 assert!(gap >= BEFORE - 1e-6, "{t:.3}초 자차 뒤 여유 {gap:.5}");
@@ -702,6 +767,17 @@ mod tests {
                     }
                 }
                 last = Some((at, v, train.cars.iter().map(|q| q.position).collect()));
+            }
+            let entry = crossed.unwrap();
+            assert_eq!(entry + ticks, history.len());
+            if before == 70 {
+                let nominal = history.iter().position(|p| p.1 >= -440.).unwrap();
+                assert!(0 < nominal && nominal < entry && delayed_entry == entry - nominal);
+                for &(t, plan, actual, diff, speed, head, visible) in &history[nominal - 1..=entry + 1] {
+                    println!("DUJEONG_ENTRY t={t:.6} plan={plan:.6} actual={actual:.6} diff={diff:.6} speed={speed:.6} head={head:.6} shown={visible}");
+                }
+            } else {
+                assert_eq!((entry, delayed_entry), (0, 0));
             }
             println!("두정 K1923/1279 시작 −{before}초 {ticks}틱, 전철과 같이 {alongside}틱, 자차 뒤 최소 {closest:.5} m 정지 {stopped}틱 첫 이동 {first:.6?} m");
             assert!(checked && ticks >= 1400 && stopped > 100 && alongside >= 281);

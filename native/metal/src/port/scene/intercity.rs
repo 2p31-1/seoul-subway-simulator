@@ -1155,6 +1155,9 @@ pub struct IntercityTraffic {
     shared: Vec<(usize, shared::Section)>,
     #[cfg(test)]
     conflicts: Vec<usize>,
+    /// 제동을 계산한 뒤 표시 경계를 적용하기 전의 위치. 원표부터 실제 대기 위치까지 추적한다.
+    #[cfg(test)]
+    shared_positions: Vec<(usize, Fellow)>,
     barred: Vec<usize>,
     /// 바로 앞 화면의 시각과 플레이어의 자리.
     last: Option<[f64; 2]>,
@@ -1174,6 +1177,8 @@ impl IntercityTraffic {
             shared: vec![],
             #[cfg(test)]
             conflicts: vec![],
+            #[cfg(test)]
+            shared_positions: vec![],
             barred: vec![],
             last: None,
         })
@@ -1239,6 +1244,8 @@ impl IntercityTraffic {
         let past = self.last.replace([sim.elapsed, position]).filter(|last| goes_on(*last));
         #[cfg(test)]
         self.conflicts.clear();
+        #[cfg(test)]
+        self.shared_positions.clear();
         let mut delayed = std::mem::take(&mut self.shared);
         if past.is_none() {
             delayed.clear();
@@ -1308,6 +1315,8 @@ impl IntercityTraffic {
                     }
                     continue;
                 };
+                #[cfg(test)]
+                self.shared_positions.push((index, next));
                 if next.late.is_some() {
                     self.shared.push((index, road));
                 } else if !road.touches(there, half + BEFORE) {
