@@ -26,6 +26,13 @@ const SANS: Stack = &["sans-serif"];
 // The Incheon local crosses over the express pair on the Guro approach.
 pub const CENTRES: [f64; 4] = [0., 5.1, 15.6, 20.4];
 const APPROACH: [f64; 4] = [0., -7.5, -2.5, 9.4];
+/// 바깥 선로의 가운데에서 난간의 가운데까지. 턱의 안쪽 면은 2.485 m로, 다른 고가의 턱(2.48 m)과 같다. 열차의 자리는 2.35 m다
+/// (`off_tracks::ROOM`). 구일의 난간을 가까이서 찍은 사진이 없어 거리는 추정이다.
+pub const RAILING: f64 = if WEB_LOOK { 2.03 } else { 2.58 };
+/// 선로마다 놓는 바닥판의 반너비와, 난간이 서는 쪽의 가장자리. 다른 고가의 난간 바깥 면(`chowol_viaduct::RAILING`)과 같다.
+const DECK: [f64; 2] = [2.04, 2.78];
+/// 바깥 선로의 가운데에서 난간 뒤의 전주까지.
+const MAST: f64 = if WEB_LOOK { 2.46 } else { 2.94 };
 fn index(c: &Course, st: &Platform) -> f64 {
     if st.side == 1. {
         if c.dir == 1. {
@@ -170,11 +177,16 @@ pub fn guil_track(b: &Batch, a: f64, z: f64, g: &Guil) {
             b.coord(d, q.x + x, q.y + y)
         };
         let elevated = i == 0.;
+        // 난간이 서는 쪽. 가운데의 두 선로에는 난간이 없다.
+        let out = if elevated { -c.dir } else { c.dir };
         for j in js::range(0., n) {
             let s = a + (z - a) * j / n;
             let t = a + (z - a) * (j + 1.) / n;
             let slab = |key: Mat, x: f64, y: f64, w: f64, h: f64, color: u32| beam(b, key, at(s, x, y), at(t, x, y), w, h, color);
-            slab(Mat::CEMENT, 0., -0.85, 4.08, 1.02, 0x92918e);
+            // 승강장의 옆에는 난간이 없고, 바닥판이 승강장의 몸통에 닿는다.
+            let railed = !WEB_LOOK && (i == 0. || i == 3.) && js::abs((s + t) / 2. - g.st.d) > g.st.half;
+            let edge = if railed { DECK[1] } else { DECK[0] };
+            slab(Mat::CEMENT, out * (edge - DECK[0]) / 2., -0.85, DECK[0] + edge, 1.02, 0x92918e);
             slab(Mat::PAINT, 0., -1.56, 3.6, 0.47, if elevated { 0x729394 } else { 0x6d7379 });
             if i == g.active {
                 continue;
@@ -199,7 +211,7 @@ pub fn guil_track(b: &Batch, a: f64, z: f64, g: &Guil) {
             }
         }
         if i == 0. || i == 3. {
-            let x = |d: f64| guil_axis(c, g, d, i).x + c.dir * (if i == 0. { -2.03 } else { 2.03 });
+            let x = |d: f64| guil_axis(c, g, d, i).x + out * RAILING;
             let y = |d: f64| guil_axis(c, g, d, i).y;
             for sign in [-1., 1.] {
                 let s = js::max(a, g.st.d + (if sign > 0. { g.st.half } else { f64::NEG_INFINITY }));
@@ -224,11 +236,10 @@ pub fn guil_track(b: &Batch, a: f64, z: f64, g: &Guil) {
                     }
                 }
             }
-            // 개봉 쪽 끝에서 난간은 선로에서 2.03 m, 이어지는 표의 벽은 3.16 m에 선다. 그 사이로 바닥이
+            // 개봉 쪽 끝에서 난간은 선로에서 2.58 m, 이어지는 표의 벽은 3.16 m에 선다. 그 사이로 바닥이
             // 들여다보이므로 난간과 같은 턱과 판으로 막는다. 이 자리를 찍은 사진이 없어 막은 꼴은 추정이다.
             let end = g.st.d + c.dir * 855.;
-            let side = if i == 0. { -c.dir } else { c.dir };
-            if let Some(to) = [a, z].into_iter().find(|d| js::abs(d - end) < 1e-6).and_then(|_| wall_beyond(c, end, side)) {
+            if let Some(to) = [a, z].into_iter().find(|d| js::abs(d - end) < 1e-6).and_then(|_| wall_beyond(c, end, out)) {
                 let (from, up) = (x(end), y(end));
                 let (mid, wide) = ((from + to) / 2., js::abs(to - from));
                 if (0.2..2.).contains(&wide) {
@@ -331,6 +342,9 @@ pub fn guil_track(b: &Batch, a: f64, z: f64, g: &Guil) {
             let i = i as f64;
             let sign = if i == 0. || i == 1. { -c.dir } else { c.dir };
             let near = js::abs(t) <= 105.;
+            // 개봉 쪽 끝의 전주는 난간과 표의 벽 사이를 막은 판에서 1 m 앞에 선다.
+            let moved = !WEB_LOOK && (i == 0. || i == 3.) && js::abs(t - 855.) < 0.5;
+            let (d, q) = if moved { (d - c.dir, guil_axis(c, g, d - c.dir, i)) } else { (d, *q) };
             if i == 1. || i == 2. {
                 let x = (tracks[1].x + tracks[2].x) / 2.;
                 if i == 1. {
@@ -338,7 +352,11 @@ pub fn guil_track(b: &Batch, a: f64, z: f64, g: &Guil) {
                 }
                 b.box_(Mat::STEEL, d, (q.x + x) / 2., lower + 6.33, js::abs(q.x - x) + 0.24, 0.12, 0.17, 0x53646a);
             } else {
-                let x = q.x + sign * (if near { 4.13 } else { 2.46 });
+                let x = q.x + sign * (if near { 4.13 } else { MAST });
+                if !WEB_LOOK && !near {
+                    // 난간 뒤의 전주는 바닥판의 옆에 낸 콘크리트 턱에 선다. 꼴은 추정이다.
+                    b.box_(Mat::CEMENT, d, q.x + sign * (MAST - 0.04), q.y - 0.55, 0.6, 0.9, 0.6, 0x92918e);
+                }
                 b.pole(Mat::STEEL, d, x, q.y + 3.46, 0.14, 7.16, 0x65757a);
                 b.box_(Mat::STEEL, d, (q.x + x) / 2., q.y + 6.4, js::abs(q.x - x) + 0.3, 0.12, 0.15, 0x6c7777);
                 b.rod(Mat::STEEL, b.coord(d, x, q.y + 5.1), b.coord(d, q.x + sign * 0.64, q.y + 6.36), 0.056, 0x6d7c80, 0.);
@@ -816,6 +834,72 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::material::Surfaces;
+    use crate::scene::off_tracks::ROOM;
+    use crate::scene::pieces::pieces;
+    use crate::scene::wayside::cross_section;
+    use crate::seoul::city;
+    use crate::seoul::network::{Database, departure};
+
+    /// 고가의 난간과 판은 바깥 선로에서 열차의 자리 밖에 있고, 바닥판이 난간의 밑을 지나 뻗으며, 전주는 난간의 뒤에 선다.
+    #[test]
+    fn the_railings_of_the_viaduct_stand_clear_of_the_trains() {
+        if WEB_LOOK {
+            return;
+        }
+        /// 역에서 개봉 쪽으로 잰 토막의 시작과 길이. 승강장의 옆에는 난간이 없다.
+        const FROM: [f64; 7] = [-290., -150., 110., 400., 510., 700., 815.];
+        const LONG: f64 = 40.;
+        /// 턱의 반너비.
+        const KERB: f64 = 0.095;
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1., -1.] {
+            let start = if dir > 0. { 0 } else { data.route("K1").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "K1", start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let g = guil_limits(&c).unwrap();
+            let end = g.st.d + dir * 855.;
+            let mut masts = 0;
+            for from in FROM {
+                let ends = [from, from + LONG].map(|t| g.st.d + dir * t);
+                let (a, z) = (js::min(ends[0], ends[1]), js::max(ends[0], ends[1]));
+                let b = Batch::new(&c, &Surfaces::open(), "");
+                guil_track(&b, a, z, &g);
+                let model = b.finish();
+                for (i, out) in [(0., -dir), (3., dir)] {
+                    let (mut near, mut deck) = (f64::INFINITY, f64::INFINITY);
+                    for p in pieces(&model) {
+                        // 선로에서 바깥으로, 그 선로의 레일에서 위로.
+                        let at = p.points.iter().map(|v| {
+                            let (d, x) = cross_section(&c, v.x, v.z, (a + z) / 2.);
+                            let q = guil_axis(&c, &g, d, i);
+                            [d, (x - q.x) * out, v.y - c.frame(d).y - q.y]
+                        });
+                        let at: Vec<[f64; 3]> = at.collect();
+                        let [low, high] = at.iter().fold([f64::INFINITY, f64::NEG_INFINITY], |[l, h], v| [l.min(v[2]), h.max(v[2])]);
+                        let inner = at.iter().map(|v| v[1]).fold(f64::INFINITY, f64::min);
+                        let outer = at.iter().map(|v| v[1]).fold(f64::NEG_INFINITY, f64::max);
+                        for v in at.iter().filter(|v| v[1] > 0.5 && (0.1..3.5).contains(&v[2])) {
+                            near = near.min(v[1]);
+                        }
+                        // 이 선로를 받친 바닥판.
+                        if p.draw.material == Mat::CEMENT && inner < -1.9 && inner > -2.2 && (-0.45..-0.2).contains(&high) && low < -1.2 {
+                            deck = deck.min(outer);
+                        }
+                        if p.draw.material == Mat::STEEL && inner > 2. && outer < 3.5 && low.abs() < 0.3 && high > 6. {
+                            masts += 1;
+                            assert!(inner > RAILING + KERB + 0.05, "{dir:+} {from} {i}: 전주 {inner:.2}");
+                            assert!(at.iter().all(|v| (v[0] - end).abs() > 0.3), "{dir:+} {from} {i}: 전주가 막은 판에 섬");
+                        }
+                    }
+                    println!("{dir:+} {from:+.0} {i}: 난간 {near:.3}, 바닥판 {deck:.3}");
+                    assert!(near.is_finite() && near >= ROOM, "{dir:+} {from} {i}: {near:.3}");
+                    assert!(deck.is_finite() && deck > RAILING + KERB, "{dir:+} {from} {i}: 바닥판 {deck:.3}");
+                }
+            }
+            assert!(masts >= 2 * (FROM.len() - 1), "{dir:+}: 전주 {masts}");
+        }
+    }
 
     /// 구일 -108 m에서 완행 하행을 0으로 둔 땅의 자리(셈). 보는 완행과 그 밑의 급행 하행만 넘는다.
     #[test]

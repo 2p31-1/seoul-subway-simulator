@@ -88,7 +88,7 @@ mod tests {
     use crate::material::Surfaces;
     use crate::model::Model;
     use crate::scene::geometry::Batch;
-    use crate::scene::guil::{guil_axis, guil_track};
+    use crate::scene::guil::{RAILING, guil_axis, guil_track};
     use crate::scene::pieces::pieces;
     use crate::scene::subway_entrances::entrances;
     use crate::scene::verge::{Barrier, barrier, barriers, route_barriers, stands_at};
@@ -216,7 +216,7 @@ mod tests {
             for run in barriers(&c, end - 0.1_f64, end + 0.1_f64) {
                 for (i, side) in [(0.0_f64, -dir), (3.0_f64, dir)].into_iter().filter(|(_, s)| run.side == 0.0_f64 || run.side == *s) {
                     seen += 1;
-                    let rail: f64 = guil_axis(&c, &g, end, i).x + side * 2.03_f64;
+                    let rail: f64 = guil_axis(&c, &g, end, i).x + side * RAILING;
                     let wall: f64 = stands_at(&c, &run, side, end).0;
                     let top: f64 = closed(&c, &model, end, [rail, wall]);
                     println!("{dir:+} {}: {rail:.2} to {wall:.2}, {top:.2} m high", run.style);
