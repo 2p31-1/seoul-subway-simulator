@@ -1,9 +1,10 @@
 //! GTX-A의 시각표와, 수서~동탄에서 만나는 GTX와 고속열차.
 use crate::{board, line, runs};
+use seoul_port::course::{Course, MARGIN, STEP};
 use seoul_port::scene::intercity::{IntercityTraffic, Roads, TrainId};
 use seoul_port::scene::traffic::Traffic;
 use seoul_port::scene::way::gap_at;
-use seoul_port::seoul::service::{counterpart, departures};
+use seoul_port::seoul::service::{Run, counterpart, departures};
 use seoul_port::simulation::{Mode, Phase};
 use std::collections::BTreeSet;
 
@@ -32,6 +33,102 @@ fn the_light_railways_run_as_often_as_published() {
     }
 }
 
+// KoS 하행의 맞은편 열차는 상행선의 실제 길이를 따라간다. 화면의
+// 역산표나 배치 함수를 쓰지 않고, 반대편 선형의 2 m 표본을 직접 잰다.
+// 상행에서 마주치는 하행은 기준 선형을 그대로 쓴다.
+const CM: f64 = 0.01;
+struct Opposite<'a> {
+    course: &'a Course,
+    lengths: Vec<f64>,
+}
+impl<'a> Opposite<'a> {
+    fn new(c: &'a Course) -> Self {
+        let mut lengths = vec![];
+        if c.dir > 0. {
+            let other = &c.track.facing.as_ref().unwrap().0;
+            assert_eq!(other.dir, -1.);
+            let mut prev = other.frame(-MARGIN);
+            let mut sum = 0.;
+            for i in 0..other.samples() {
+                let p = other.frame(i as f64 * STEP - MARGIN);
+                sum += (p.x - prev.x).hypot(p.z - prev.z);
+                lengths.push(sum);
+                prev = p;
+            }
+        }
+        Self { course: c, lengths }
+    }
+
+    // 두 방향 모두 플레이어가 진행하는 방향으로 증가하는 눈금이다.
+    fn metres(&self, at: f64) -> f64 {
+        if self.lengths.is_empty() {
+            return at;
+        }
+        let t = (self.course.length - at + MARGIN) / STEP;
+        let i = t.floor() as usize;
+        -(self.lengths[i] + t.fract() * (self.lengths[i + 1] - self.lengths[i]))
+    }
+
+    fn chainage(&self, metres: f64) -> f64 {
+        if self.lengths.is_empty() {
+            return metres;
+        }
+        let (mut lo, mut hi) = (-MARGIN / 2., self.course.length + MARGIN / 2.);
+        for _ in 0..36 {
+            let mid = (lo + hi) / 2.;
+            if self.metres(mid) < metres { lo = mid; } else { hi = mid; }
+        }
+        (lo + hi) / 2.
+    }
+
+    // 원표의 앞 역 출발·다음 역 도착으로 두 정차점 사이 실거리만 나눈다.
+    fn scheduled(&self, run: &Run, time: f64) -> f64 {
+        let at = |i: usize| {
+            let k = self.course.travel_index(run.calls[i].station as usize);
+            self.metres(self.course.stations[k].meets)
+        };
+        for (i, pair) in run.calls.windows(2).enumerate() {
+            let (start, end) = (pair[0].dep, pair[1].arr);
+            if time <= start {
+                return at(i);
+            }
+            if time < end {
+                return at(i) + (at(i + 1) - at(i)) * ((time - start) / (end - start));
+            }
+        }
+        at(run.calls.len() - 1)
+    }
+
+    fn car_error(&self, metres: f64, car: usize, [x, y, z]: [f64; 3]) -> f64 {
+        let c = self.course;
+        let centre = metres - c.half_train + (car as f64 + 0.5) * c.length_of_car;
+        if c.dir > 0. {
+            // 상행 전용 선로에서는 양쪽 대차가 놓이는 점의 중간이 차체 중심이다.
+            let other = &c.track.facing.as_ref().unwrap().0;
+            let truck = |offset| other.frame(c.length - self.chainage(centre + offset));
+            let span = 0.348 * c.length_of_car;
+            let (p, q) = (truck(-span), truck(span));
+            return (x - (p.x + q.x) / 2.).hypot(y - (p.y + q.y) / 2.).hypot(z - (p.z + q.z) / 2.);
+        }
+        // 반대 방향은 기준 단면의 종·횡·높이 성분을 각각 검산한다.
+        let p = c.frame(centre);
+        let (dx, dz) = (x - p.x, z - p.z);
+        let cross = dz * p.dx - dx * p.dz;
+        let rail = p.onto(gap_at(c, centre) * c.layout_sign(centre));
+        (dx * p.dx + dz * p.dz).hypot(y - p.y).hypot(cross - rail)
+    }
+}
+
+#[derive(Default, Clone)]
+struct Encounter {
+    samples: usize,
+    cars: usize,
+    old_hits: usize,
+    raw_gap: f64,
+    centre_error: f64,
+    car_error: f64,
+}
+
 /// 수서와 동탄 사이를 한 번 가는 동안 만나는 열차. 시각표에서 센 것과 화면에 나온 것이 같아야 한다.
 #[test]
 fn a_trip_to_dongtan_meets_the_trains_of_the_timetable() {
@@ -44,6 +141,19 @@ fn a_trip_to_dongtan_meets_the_trains_of_the_timetable() {
         s.set_signals(true);
         let c = s.course.clone();
         let service = c.track.service.clone().unwrap();
+        let track = Opposite::new(&c);
+        let opposing: Vec<&Run> = service.signal_trains.iter().flatten().filter(|s| s.reverse).enumerate().map(|(i, train)| {
+            assert_eq!(train.calls, service.opposing[i]);
+            let row = day.iter().find(|r| r.key == "KoS" && r.dir == -dir && r.number == train.number).unwrap();
+            assert_eq!(row.calls.len(), train.calls.len());
+            for (src, placed) in row.calls.iter().zip(&train.calls) {
+                let k = c.travel_index(src.station as usize);
+                assert_eq!((c.stations[k].d, src.arr, src.dep), (placed.station, placed.arr, placed.dep));
+            }
+            row.as_ref()
+        }).collect();
+        assert_eq!(opposing.len(), service.opposing.len());
+        let mut encounters = vec![Encounter::default(); opposing.len()];
         let mut traffic = Traffic::new(&c, s.position, 0., None);
         let mut express = IntercityTraffic::new(&c).unwrap();
         let (mut due, mut seen) = (BTreeSet::new(), BTreeSet::new());
@@ -64,9 +174,39 @@ fn a_trip_to_dongtan_meets_the_trains_of_the_timetable() {
             let walled = |at: f64| roads.walled_off(&c, at, gap_at(&c, at));
             for (i, at) in near.filter(|(_, at)| (at - s.position).abs() < 300. && !walled(*at)) {
                 due.insert(i);
-                if !traffic.other.cars.is_empty() && (traffic.distance - (at - s.position).abs()).abs() < 0.01 {
-                    seen.insert(i);
+                if traffic.other.cars.is_empty() {
+                    continue;
                 }
+                let run = opposing[i];
+                let number = run.number.as_str();
+                let mut rows = traffic.scene_runs().filter(|t| t.0 == Some(number) && t.1 && !t.4);
+                let placed = rows.next().expect("missing scheduled GTX").2;
+                assert!(rows.next().is_none(), "duplicate {number} at {time}");
+                let metres = track.scheduled(run, time);
+                let expected = track.chainage(metres);
+                let distance = |p: f64| (traffic.distance - (p - s.position).abs()).abs();
+                let error = (placed - expected).abs().max((track.metres(placed) - metres).abs());
+                assert!(error < CM && distance(expected) < CM, "{number} {time}: raw={at} expected={expected} placed={placed} gap={}", traffic.distance);
+
+                let row = &mut encounters[i];
+                row.samples += 1;
+                row.old_hits += usize::from(distance(at) < CM);
+                row.raw_gap = row.raw_gap.max(distance(at));
+                row.centre_error = row.centre_error.max(error.max(distance(expected)));
+                let mut previous: Option<usize> = None;
+                for car in &traffic.other.cars {
+                    assert!(car.car < c.line.train.count as usize && previous.is_none_or(|k| k < car.car));
+                    let miss = track.car_error(metres, car.car, car.position);
+                    assert!(miss < CM, "{number} {time} car {} error {miss} m", car.car);
+                    // 실제 이웃 칸 번호로 바꾸면 같은 몸체가 통과할 수 없다.
+                    if let Some(k) = previous {
+                        assert!(track.car_error(metres, k, car.position) >= CM);
+                    }
+                    row.car_error = row.car_error.max(miss);
+                    row.cars += 1;
+                    previous = Some(car.car);
+                }
+                seen.insert(i);
             }
             let cars: Vec<[f64; 2]> = traffic.other.cars.iter().map(|p| [p.position[0], p.position[2]]).collect();
             let state = s.state();
@@ -104,6 +244,19 @@ fn a_trip_to_dongtan_meets_the_trains_of_the_timetable() {
             same.len(),
             s.elapsed
         );
+        for &i in &due {
+            let r = &encounters[i];
+            println!(
+                "GTX {} vs {} samples={} cars={} old_hits={} max_raw_gap_m={:.6} max_centre_error_m={:.6} max_car_error_m={:.6}",
+                b.run.number, opposing[i].number, r.samples, r.cars, r.old_hits, r.raw_gap, r.centre_error, r.car_error,
+            );
+            assert!(r.cars > r.samples, "{} must show neighbouring cars", opposing[i].number);
+        }
+        if dir > 0. {
+            assert_eq!(b.run.number, "X31");
+            let numbers: BTreeSet<_> = due.iter().map(|&i| opposing[i].number.as_str()).collect();
+            assert_eq!(numbers, BTreeSet::from(["X32", "X34"]));
+        }
         assert_eq!(s.phase, Phase::End);
         assert_eq!(due, seen);
         assert!((1..=4).contains(&seen.len()), "{}", seen.len());
