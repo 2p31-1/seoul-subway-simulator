@@ -12,6 +12,7 @@
 //!
 //! 한 계통의 전 구간은 두 시간까지 걸린다. 고친 역의 둘레만 잴 때는 `around`를 쓴다. 전 구간의 통과를 대신하지 않는다.
 //! `PLACES=K1S AROUND=두정,천안 cargo test --release -p seoul-port --test ground -- clearance::around::places --nocapture`
+use super::own_road::{Yard, beside_refuges, lend};
 use super::structures::Structures;
 use super::{land, land_of, lines, Runs, FILES, db};
 use seoul_port::course::{Course, Platform};
@@ -616,10 +617,14 @@ impl<'a> Ride<'a> {
     }
     /// 제 선로만 `wanted`인 토막에서 본다. 두 레일 가운데 하나가 1 m 넘게 없는 자리마다 그 길이와 끝을 돌려준다. 들어온
     /// 깊이는 `own_hit`에 남는다. `track`이 건너뛰는 구내에서도 레일을 센다.
+    ///
+    /// 급행을 먼저 보내는 완행의 대피선은 선로 토막이 아니라 땅이 지도의 측선으로 그린다. 그 둘레에서 레일이 빈 토막에서만
+    /// `land`의 측선을 지어, 열차와 나란한 레일이 있는지 본다.
     fn own_road(&mut self, wanted: &[bool], [from, to]: [f64; 2]) -> Vec<[f64; 2]> {
         let (c, kit) = (self.c, self.kit.clone());
         let mut built: HashMap<usize, Model> = HashMap::new();
         let (mut missing, mut found) = ([0f64; 2], vec![]);
+        let (refuges, mut yard) = (beside_refuges(c), self.land.clone().map(Yard::on));
         for i in (0..wanted.len()).filter(|i| wanted[*i]) {
             let (first, last) = (i.saturating_sub(1), (i + 1).min(wanted.len() - 1));
             built.retain(|k, _| (first..=last).contains(k));
@@ -637,12 +642,22 @@ impl<'a> Ride<'a> {
                 self.hits(&here, &here, near, beyond);
             }
             let ends = i == last || !wanted[i + 1];
-            for d in (0..).map(|j| a + 0.25 + f64::from(j) * 0.5).take_while(|d| *d < z) {
-                let heads = here.across(d, |m| m == Mat::CHROME);
-                for (side, missing) in [-1., 1.].iter().zip(&mut missing) {
-                    let x = side * self.gauge / 2.;
-                    let there = heads.iter().any(|[l, r]| l[0] - 0.05 < x && r[0] + 0.05 > x && l[1].max(r[1]).abs() < CANT);
-                    let absent = !there && d >= from && d <= to;
+            let places: Vec<f64> = (0..).map(|j| a + 0.25 + f64::from(j) * 0.5).take_while(|d| *d < z).collect();
+            let gauge = self.gauge;
+            let read = |d: &f64| {
+                let heads = here.across(*d, |m| m == Mat::CHROME);
+                [-gauge / 2., gauge / 2.].map(|x| heads.iter().any(|[l, r]| l[0] - 0.05 < x && r[0] + 0.05 > x && l[1].max(r[1]).abs() < CANT))
+            };
+            let mut rails: Vec<[bool; 2]> = places.iter().map(read).collect();
+            let within = |d: f64| d >= from && d <= to;
+            let bare = places.iter().zip(&rails).any(|(d, there)| within(*d) && *there != [true; 2]);
+            let refuge = refuges.iter().any(|[p, q]| *p < z && *q > a);
+            if let Some(yard) = yard.as_mut().filter(|_| bare && refuge) {
+                lend(c, &yard.beside(here, &kit, c, a, z), &places, &mut rails);
+            }
+            for (d, there) in places.into_iter().zip(rails) {
+                for (there, missing) in there.into_iter().zip(&mut missing) {
+                    let absent = !there && within(d);
                     *missing += if absent { 0.5 } else { 0. };
                     if *missing > 0. && (!absent || ends && d + 0.5 >= z) {
                         found.extend((*missing > 1.).then_some([*missing, d]));
@@ -1556,14 +1571,43 @@ impl Ways {
         })
     }
 }
+/// 분기기의 결선부에서 레일 한쪽이 비는 길이보다 길면 끊긴 것이다. 추정.
+const FROG: f64 = 4.;
+/// 평일의 K630은 병점의 대피선에서 급행을 먼저 보낸다. 선로 토막만 읽으면 거기서 두 레일이 통째로 비고, 측선까지 읽으면 이어진다. 온
+/// 노선을 재는 `kinds`는 한 시간이 넘게 걸려, 대피선의 북쪽 끝만 본다.
+#[test]
+fn k630_has_its_rails_on_the_refuge_at_byeongjeom() {
+    use seoul_port::seoul::network::departure;
+    use seoul_port::seoul::service::{Booking, read_runs, runs_file};
+    let db = db();
+    let file = seoul_port::seoul::city::read(&format!("data/{}", runs_file("K1S", 0.))).unwrap();
+    let runs = read_runs(&file, "K1S").unwrap();
+    let run = runs.iter().find(|r| r.key == "K1S" && r.number == "K630" && r.dir == -1.).unwrap();
+    let booking = Booking { run: run.clone(), day: 0., at: 0, runs: runs.clone() };
+    let (plan, tracks) = departure(&db, "K1S", run.calls[0].station as usize, run.dir, Some(&booking), None);
+    let c = Arc::new(Course::new(&plan.line, run.dir, &tracks));
+    let at = c.stations.iter().find(|s| s.stop.name == "병점").unwrap().d;
+    let [lo, hi] = [at + 300., at + 540.];
+    let wanted: Vec<bool> = (0..(c.length / SECTION).ceil() as usize).map(|i| {
+        let a = i as f64 * SECTION;
+        a < hi && a + SECTION > lo
+    }).collect();
+    // 이음은 땅이 있어야 그려지므로 두 번 다 땅을 먼저 짓는다.
+    let ground = land_of(&c);
+    let mut ride = Ride::new(&c);
+    let longest = |gaps: &[[f64; 2]]| gaps.iter().map(|g| g[0]).fold(0., f64::max);
+    let bare = ride.own_road(&wanted, [lo, hi]);
+    assert!(longest(&bare) > 100., "선로 토막에 대피선의 레일이 있음 {bare:?}");
+    ride.land = Some(ground);
+    let missing = ride.own_road(&wanted, [lo, hi]);
+    assert!(longest(&missing) <= FROG, "{missing:?}");
+}
 /// `measure`는 계통마다 기본 열차 하나만 재고, 구내에서는 끊긴 레일을 세지 않는다. 종별, 떠나고 끝나는 역, 지나는 역과
 /// 기다리는 역에 따라 다른 선로를 달리는 열차가 있으므로, 시각표에서 그런 열차를 하나씩 골라 아직 재지 않은 자리마다
 /// 밑에 레일이 있고 지나는 자리가 비었는지 본다.
 fn measure_kinds(key: &str) {
     use seoul_port::seoul::network::departure;
     use seoul_port::seoul::service::{Booking, corridor, local, read_runs, runs_file};
-    // 분기기의 결선부에서 레일 한쪽이 비는 길이보다 길면 끊긴 것이다. 추정.
-    const FROG: f64 = 4.;
     let mut ways = Ways::default();
     let mut bad = vec![];
     let mut look = |name: &str, c: Course, by_measure: bool, called: Option<[f64; 2]>| {
@@ -1584,7 +1628,7 @@ fn measure_kinds(key: &str) {
         if count == 0 {
             return;
         }
-        let _land = land_of(&c);
+        ride.land = Some(land_of(&c));
         let missing = ride.own_road(&wanted, [a, z]);
         let _ = writeln!(std::io::stderr(), "{key} {name}: {count}토막, 들어온 깊이 {:.2} m, 레일 없는 자리 {}곳", ride.own_hit, missing.len());
         if ride.own_hit > OWN {

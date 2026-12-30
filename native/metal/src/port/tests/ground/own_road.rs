@@ -225,18 +225,38 @@ fn slant(c: &Course, d: f64) -> f64 {
     (v * p.dx - u * p.dz) / (u * p.dx + v * p.dz) * c.layout_sign(d)
 }
 
+/// `x`를 덮는 단면인가.
+fn covers(s: &[[f64; 2]; 2], x: f64) -> bool {
+    s[0][0] - 0.05 < x && s[1][0] + 0.05 > x
+}
+/// 두 레일이 땅에 있어야 할 자리와, 그것을 `Stretch`의 좌표로 옮긴 것.
+fn rail_places(c: &Course, d: f64) -> [(f64, f64); 2] {
+    let (p, side, half) = (c.frame(d), c.layout_sign(d), (c.line.train.gauge + 0.067) / 2.);
+    [-half, half].map(|x| (x, p.flat(x * side) * side))
+}
+/// 그 자리마다 레일의 머리가 있는가.
+fn headed(heads: &[[[f64; 2]; 2]], roads: [(f64, f64); 2]) -> [bool; 2] {
+    roads.map(|(_, x)| heads.iter().any(|s| covers(s, x) && s[0][1].max(s[1][1]).abs() < CANT))
+}
+/// 선로 토막에서 비어 있던 레일만, 측선까지 더한 `built`에서 다시 본다. `rails`는 `places`마다 왼쪽과 오른쪽 레일이 있는가이다.
+pub(super) fn lend(c: &Course, built: &Stretch, places: &[f64], rails: &mut [[bool; 2]]) {
+    for (d, there) in places.iter().zip(rails).filter(|(_, there)| **there != [true; 2]) {
+        let lent = headed(&built.across(*d, |m| m == Mat::CHROME), rail_places(c, *d));
+        for (there, lent) in there.iter_mut().zip(lent) {
+            *there |= lent;
+        }
+    }
+}
+
 /// `d`에서 레일, 침목, 전차선이 있는가. 재지 않는 것은 있다고 한다.
 fn there(c: &Course, built: &Stretch, d: f64) -> [bool; 3] {
     let train = &c.line.train;
     // 고무바퀴와 자기부상에는 레일이 없다.
     let rails = !["Kj", "Kn", "Kp"].contains(&train.code.as_str());
-    let half = (train.gauge + 0.067) / 2.;
-    let covers = |s: &[[f64; 2]; 2], x: f64| s[0][0] - 0.05 < x && s[1][0] + 0.05 > x;
     // 줄기의 옆 선로를 달리는 열차의 단면은 제 선로가 아니라 줄기에 직각이다. 대방의 서울 급행은 완행과 15도로 엇갈려,
     // 제 선로에 직각인 침목의 양 끝이 단면에서 0.4 m 앞뒤에 있다. 레일마다 그만큼 옮겨 본다.
-    let (p, side, lean) = (c.frame(d), c.layout_sign(d), slant(c, d));
-    // 두 레일이 땅에 있어야 할 자리를 `Stretch`의 좌표로.
-    let roads = [-half, half].map(|x| (x, p.flat(x * side) * side));
+    let lean = slant(c, d);
+    let roads = rail_places(c, d);
     // `x`에서의 높이.
     let level = |s: &[[f64; 2]; 2], x: f64| {
         let [[p, y], [q, v]] = *s;
@@ -246,11 +266,7 @@ fn there(c: &Course, built: &Stretch, d: f64) -> [bool; 3] {
     let (mut rail, mut tie) = (true, true);
     if rails {
         let heads = built.across(d, |m| m == Mat::CHROME);
-        rail = roads.iter().all(|&(_, x)| {
-            heads
-                .iter()
-                .any(|s| covers(s, x) && s[0][1].max(s[1][1]).abs() < CANT)
-        });
+        rail = headed(&heads, roads) == [true; 2];
         // 측선의 침목은 제 선로에 직각이다. 줄기가 놓는 것은 `askew::lean`이 고치는 몫만 돌아 있어 완만한 갈래에서는 단면에 나란하고, 여러
         // 선로를 받치는 긴 침목은 언제나 그렇다. 그 사이를 하나로만 보면 영등포 남쪽의 광명셔틀(기울기 0.12)에서 한 레일은 침목을,
         // 다른 레일은 침목 사이를 읽는다.
@@ -329,10 +345,20 @@ impl Gaps {
 
 /// 이 열차가 급행을 먼저 보내려고 드는 대피선 가운데 지도의 측선으로 놓이는 것. 수원의 것은 줄기가 그린다.
 fn refuges(key: &str, train: &Train) -> Vec<Stance> {
-    let Some(booking) = &train.booking else { return vec![] };
+    train.booking.as_ref().map_or_else(Vec::new, |booking| mapped_refuges(key, booking))
+}
+fn mapped_refuges(key: &str, booking: &Booking) -> Vec<Stance> {
     let db = db();
     let stops: Vec<&str> = db.route(key).stops.iter().map(|s| s.name.as_str()).collect();
     held_stances(key, &stops, &booking.run).into_iter().filter(|s| s.name != "수원").collect()
+}
+/// 비키는 역에서 대피선이 끝나는 데까지보다 멀다(가장 긴 평택의 남쪽이 830 m쯤이다).
+const REACH: f64 = 860.;
+/// 이 열차가 그 대피선을 달릴 수 있는 구간들. 비키지 않는 열차에는 없다.
+pub(super) fn beside_refuges(c: &Course) -> Vec<[f64; 2]> {
+    let Some(booking) = c.track.service.as_ref().and_then(|s| s.booking.as_ref()) else { return vec![] };
+    let held = mapped_refuges(&c.line.code, booking);
+    c.stations.iter().filter(|s| held.iter().any(|h| s.stop.name == h.name)).map(|s| [s.d - REACH, s.d + REACH]).collect()
 }
 /// 측선이 그리는 것 가운데 달리는 선로일 수 있는 것: 열차와 나란한 레일과 전선, 그 직각으로 놓인 침목. 비스듬히 건너는 측선의
 /// 레일도 한 점에서는 두 레일의 자리에 놓이므로, 세면 끊긴 자리를 둘로 나누어 짧아 보이게 한다. 침목도 빠진 침목을 가린다.
@@ -371,18 +397,32 @@ fn square_to_the_road(c: &Course, d: f64) -> f64 {
     let p = c.frame(d);
     -slant(c, d) / ((p.flat(1.) - p.flat(-1.)) / 2.)
 }
+/// `a`부터 `z`까지의 토막에 읽은 측선의 삼각형이 이 열차가 달리는 선로의 것일 수 있는가.
+fn of_the_road(c: &Course, a: f64, z: f64) -> impl Fn(&Piece) -> bool {
+    // 토막의 앞뒤로 조금 나간 침목도 있다. 1 m마다의 값에서 가장 가까운 것을 쓴다.
+    const BEYOND: f64 = 5.;
+    let turns: Vec<f64> = (0..=(z - a + 2. * BEYOND) as usize).map(|i| square_to_the_road(c, (a - BEYOND + i as f64).clamp(0., c.length))).collect();
+    move |p| {
+        let d = (p.at[0][0] + p.at[1][0] + p.at[2][0]) / 3.;
+        along_the_road(p, turns[(d - a + BEYOND).round().clamp(0., turns.len() as f64 - 1.) as usize])
+    }
+}
 /// 이 열차가 보는 땅과, 거기 그려지는 측선. 땅이 있으면 선로 토막에는 측선과 본선을 잇는 이음도 들어 있다.
-struct Yard {
+pub(super) struct Yard {
     land: Arc<SeoulLand>,
     /// 250 m 칸마다 지은 측선.
     cells: HashMap<(i32, i32), Model>,
 }
 impl Yard {
     fn new(c: &Arc<Course>) -> Self {
-        Self { land: land_of(c), cells: HashMap::new() }
+        Self::on(land_of(c))
+    }
+    /// 이미 지은 땅을 쓴다.
+    pub(super) fn on(land: Arc<SeoulLand>) -> Self {
+        Self { land, cells: HashMap::new() }
     }
     /// 선로 토막 `track`에 그 옆의 측선을 더한다.
-    fn beside(&mut self, track: Stretch, kit: &Arc<Surfaces>, c: &Course, a: f64, z: f64) -> Stretch {
+    pub(super) fn beside(&mut self, track: Stretch, kit: &Arc<Surfaces>, c: &Course, a: f64, z: f64) -> Stretch {
         let corners = [a, (a + z) / 2., z].into_iter().flat_map(|d| {
             let p = c.frame(d);
             [(-30., -30.), (-30., 30.), (30., -30.), (30., 30.)].map(|(x, z)| [p.x + x, p.z + z].map(|v: f64| (v / 250.).floor() as i32))
@@ -390,20 +430,14 @@ impl Yard {
         let near: HashSet<(i32, i32)> = corners.map(|[i, j]| (i, j)).collect();
         self.cells.retain(|cell, _| near.contains(cell));
         let land = &self.land;
-        // 토막의 앞뒤로 조금 나간 침목도 있다. 1 m마다의 값에서 가장 가까운 것을 쓴다.
-        const BEYOND: f64 = 5.;
-        let turns: Vec<f64> = (0..=(z - a + 2. * BEYOND) as usize).map(|i| square_to_the_road(c, (a - BEYOND + i as f64).clamp(0., c.length))).collect();
-        let own = |p: &Piece| {
-            let d = (p.at[0][0] + p.at[1][0] + p.at[2][0]) / 3.;
-            along_the_road(p, turns[(d - a + BEYOND).round().clamp(0., turns.len() as f64 - 1.) as usize])
-        };
+        let own = of_the_road(c, a, z);
         near.into_iter().fold(track, |built, cell| {
             let model = self.cells.entry(cell).or_insert_with(|| {
                 let b = Batch::new(&land.course, kit, "");
                 land.sidetracks(&b, cell);
                 b.finish()
             });
-            built.with(Stretch::new(model, c, a, z).only(own))
+            built.with(Stretch::new(model, c, a, z).only(&own))
         })
     }
 }
@@ -532,8 +566,6 @@ fn every_train_has_its_own_road() {
 /// 시험은 30분이 넘게 걸려, 비키는 역의 둘레만 같은 간격과 허용값으로 본다.
 #[test]
 fn locals_that_wait_have_their_own_road() {
-    /// 역에서 대피선이 끝나는 데까지보다 멀다(가장 긴 평택의 남쪽이 830 m쯤이다).
-    const REACH: f64 = 860.;
     let kit = Surfaces::open();
     seoul_port::scene::seoul_facades::load_seoul_trees(&kit);
     let (mut seen, mut bad) = (HashSet::new(), vec![]);
@@ -594,6 +626,58 @@ fn a_siding_across_the_road_is_not_its_rail() {
     assert!(along_the_road(&short, 0.));
     // 침목은 아래의 시험이 본다.
     assert!(!along_the_road(&rail(0., Mat::CEMENT), 0.));
+}
+/// 측선은 선로 토막의 빈 레일을 열차와 나란히 놓인 만큼만 채운다. 15 m까지는 선로 토막에, 30 m까지는 측선에 두 레일이 있다. 45 m까지는
+/// 측선이 같은 자리를 비스듬히 건너고, 그 뒤에는 왼쪽 레일뿐이다. 건너는 곳과 오른쪽 레일은 빈 채로 남아야 한다.
+#[test]
+fn sidings_do_not_fill_a_real_gap() {
+    use seoul_port::geom::{BoxGeometry, Matrix4, v3};
+    use seoul_port::model::Draw;
+    let (plan, tracks) = departure(&db(), "K4", 0, 1., None, None);
+    let c = Arc::new(Course::new(&plan.line, 1., &tracks));
+    let bend = |a: f64| (0..=6).map(|i| c.curvature(a + f64::from(i) * 10.).abs()).fold(0., f64::max);
+    let a = (1..(c.length / SECTION) as usize - 1).map(|i| i as f64 * SECTION).min_by(|p, q| bend(*p).total_cmp(&bend(*q))).unwrap();
+    let z = a + SECTION;
+    let half = (c.line.train.gauge + 0.067) / 2.;
+    // `from`에서 `to`까지 1 m마다 놓은 레일의 도막. `lean`은 도막이 저마다 제자리에서 도는 기울기다.
+    let lay = |model: &mut Model, [from, to]: [i32; 2], sides: &[f64], lean: f64| {
+        for (t, side) in (from..to).flat_map(|t| sides.iter().map(move |side| (f64::from(t) + 0.5, *side))) {
+            let p = c.frame(a + t);
+            let q = side * half * c.layout_sign(a + t);
+            let (rx, rz) = (-p.dz, p.dx);
+            let mut at = *Matrix4::new().make_basis(
+                v3(rx - lean * p.dx, 0., rz - lean * p.dz),
+                v3(0., 1., 0.),
+                v3(-p.dx - lean * rx, 0., -p.dz - lean * rz),
+            );
+            at.set_position(p.x + rx * q, p.y - 0.05, p.z + rz * q);
+            let node = model.node(0, at);
+            model.push(Draw { node, ..Draw::new(BoxGeometry(&[0.067, 0.1, 1.]), Mat::CHROME) });
+        }
+    };
+    let (mut track, mut siding) = (Model::default(), Model::default());
+    lay(&mut track, [0, 15], &[-1., 1.], 0.);
+    lay(&mut siding, [15, 30], &[-1., 1.], 0.);
+    lay(&mut siding, [30, 45], &[-1., 1.], 0.25);
+    lay(&mut siding, [45, 60], &[-1.], 0.);
+    let read = |model: &Model| Stretch::new(model, &c, a, z);
+    let places: Vec<f64> = (0..120).map(|j| a + 0.25 + f64::from(j) * 0.5).collect();
+    let mut rails = vec![[false; 2]; places.len()];
+    lend(&c, &read(&track), &places, &mut rails);
+    assert!(rails[..30].iter().all(|r| *r == [true; 2]) && rails[30..].iter().all(|r| *r == [false; 2]), "{rails:?}");
+    // 거르지 않으면 건너는 측선도 두 레일의 자리에 놓인다.
+    let mut loose = rails.clone();
+    lend(&c, &read(&track).with(read(&siding)), &places, &mut loose);
+    assert!(loose[60..90].iter().all(|r| *r == [true; 2]), "{loose:?}");
+    lend(&c, &read(&track).with(read(&siding).only(of_the_road(&c, a, z))), &places, &mut rails);
+    for (j, found) in rails.iter().enumerate() {
+        let wanted = match j {
+            0..=59 => [true; 2],
+            60..=89 => [false; 2],
+            _ => [true, false],
+        };
+        assert_eq!(*found, wanted, "{:.2} m", places[j] - a);
+    }
 }
 /// 측선의 침목은 열차와 직각일 때만 제 침목으로 센다. 두 선로를 함께 받치는 긴 침목은 분기기의 각만큼 기울 수 있다.
 #[test]
