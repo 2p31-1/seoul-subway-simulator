@@ -202,6 +202,61 @@ impl Player {
     }
 }
 
+/// The dispatch camera and the paused train map are separate actions. Only
+/// the latter offers the call list and the time–distance diagram.
+#[test]
+fn train_map_is_visible_without_scrolling_when_the_phone_is_held_sideways() {
+    for mode in [Mode::Drive, Mode::Ride] {
+        let mut p = Player::new(1440., 900.);
+        let index = p.session.network().iter().find(|line| line.code == "K7").unwrap().home;
+        p.session.set_out(Pick { key: "K7".into(), index, dir: 1., booking: None, vehicle: "312025".into() }, mode);
+        p.frame();
+        p.frame();
+        if mode == Mode::Drive {
+            assert!(p.says("관제 시점") && !p.says("열차 위치"));
+            p.press("Digit7");
+            assert!(p.session.ride.as_ref().unwrap().show.dispatch && p.session.ui.sheet_name().is_empty());
+        }
+        p.press("KeyP");
+        let before = (p.sim().elapsed, p.sim().position, p.session.ui.pick());
+        for (width, height, insets) in [
+            (932., 430., [0., 59., 21., 59.]),
+            (852., 393., [0., 59., 21., 59.]),
+            (667., 375., [0.; 4]),
+            (568., 320., [0.; 4]),
+        ] {
+            p.session.ui.resize(Window { width, height, scale: 2. }, true, insets);
+            p.frame();
+            let visible = p.session.ui.elements();
+            let key = format!("{width}×{height} {mode:?}");
+            let button = |text: &str| visible.iter().find(|e| e.kind == "button" && e.label == text && !e.disabled)
+                .unwrap_or_else(|| panic!("{key} {text}")).rect;
+            let map = button("열차 위치");
+            let guide = visible.iter().find(|e| e.kind == "text" && e.label.contains("열차 위치")
+                && e.label.contains("정차·통과 계획표") && e.label.contains("다이어그램")).expect("map guide").rect;
+            let restart = button("다시 시작");
+            assert!(map[1] + map[3] <= guide[1] + 0.5 && guide[1] + guide[3] <= restart[1] + 0.5, "{key}");
+            for [x, y, w, h] in [button("계속 운행"), map, guide, restart, button("노선도로 돌아가기")] {
+                assert!(x >= insets[3] && y >= insets[0] && x + w <= width - insets[1] + 0.5 && y + h <= height - insets[2] + 0.5, "{key}");
+            }
+            assert!(map[2] >= 44. && map[3] >= 44.);
+            assert!(!p.says("관제 시점"));
+            assert_eq!(p.says("다른 역으로 이동"), mode == Mode::Ride);
+        }
+        // Use the button as seen on the smallest screen, never show/scroll it first.
+        let (x, y) = p.at("열차 위치");
+        p.point(Finger::Down, x, y, true);
+        p.point(Finger::Up, x, y, true);
+        p.frame();
+        assert_eq!(p.session.ui.sheet_name(), "열차 위치");
+        assert!(p.says("정차·통과 계획표") && p.says("다이어그램"));
+        p.click("닫기");
+        assert_eq!(p.session.ui.sheet_name(), "");
+        assert_eq!(p.session.game().unwrap().stage, Stage::Pause);
+        assert_eq!((p.sim().elapsed, p.sim().position, p.session.ui.pick()), before);
+    }
+}
+
 /// An inspection must leave the trip and its saved state alone. The
 /// dispatch view and the route chooser have different shortcuts.
 #[test]
@@ -2003,7 +2058,8 @@ fn train_map_pictures_of_the_frozen_trip() {
                 save(&p, "en-map");
             }
             let closing = Instant::now();
-            p.press("Escape");
+            assert!(p.session.edit(p.scene.as_mut(), edit::Key::Escape));
+            p.frame();
             eprintln!("{code} {size} UI open {opened:?}, close {:?}", closing.elapsed());
             assert_eq!(p.session.ui.sheet_name(), "");
             assert_eq!(p.session.game().unwrap().stage, Stage::Pause);

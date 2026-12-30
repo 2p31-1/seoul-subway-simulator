@@ -1638,6 +1638,39 @@ fn a_way_to_enlarge_pictures_is_closed_where_it_is_missing() {
     }
 }
 
+#[test]
+fn nearby_detail_switches_are_independent_even_at_low_quality() {
+    for (width, height, touch, quality) in [(320., 568., true, "low"), (667., 375., true, "auto"), (1200., 800., false, "high")] {
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 2. }, touch, [0.; 4]);
+        ui.prefs.quality = quality.into();
+        ui.settings();
+        frame(&mut ui);
+        for (t, label) in [(Toggle::Ballast3d, "자갈 입체"), (Toggle::DetailedTrains, "주변 열차 자세히")] {
+            let act = Act::Toggle(t);
+            ui.bring_control(act, 0);
+            frame(&mut ui);
+            let element = |ui: &Interface| ui.elements().into_iter().find(|e| e.id == act.id()).unwrap();
+            let before = element(&ui);
+            assert_eq!((before.kind, before.label.as_str()), ("toggle", label));
+            assert!(!before.disabled && !before.hidden);
+            assert!(act.tip(false).is_some());
+            let mut expected = ui.prefs.clone();
+            expected.toggle(t, true);
+            ui.requests.clear();
+            if touch {
+                assert!(ui.activate(act.id()));
+                frame(&mut ui);
+            } else {
+                click(&mut ui, act);
+            }
+            assert!(matches!(ui.requests[..], [Request::Prefs]));
+            assert_eq!(ui.prefs, expected);
+            assert_eq!(element(&ui).on, !before.on);
+        }
+    }
+}
+
 /// Where the system or the GPU has no way to make them, the switch does nothing.
 #[test]
 fn pictures_between_are_closed_where_they_are_missing() {
