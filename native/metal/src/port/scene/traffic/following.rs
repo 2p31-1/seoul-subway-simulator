@@ -72,12 +72,13 @@ impl FreeDay {
             if train.onward && time >= last.dep { continue; }
             if last.dep == 0. && time >= last.arr {
                 let seen = visible.iter().any(|(old, s)| *old == id && !s.cars.is_empty());
-                if let Some(t) = continuation::at_berth(c, &train.calls, time, false, d, seen) {
-                    parked.push((id, train.express, t));
+                if seen && let Some((t, route)) = self.same_branches.retain(c, i, &train.calls, time, false, d) {
+                    parked.push((id, train.express, t, route));
                 }
                 continue;
             }
             let Some((t, route)) = self.same_branches.sample(c, i, &train.calls, time, false) else { continue };
+            if route.as_ref().is_some_and(|p| p.separate(c, d)) { continue; }
             // A free driver can occupy any slot. Never put a second consist through
             // the player or let two projections occupy the same stretch of track.
             let distance = |at: f64| {
@@ -104,7 +105,7 @@ impl FreeDay {
         }
         // A scheduled arrival or departure always takes precedence over a
         // turnback estimate, independently of timetable iteration order.
-        for (id, express, t) in parked {
+        for (id, express, t, route) in parked {
             let close = |other: f64| {
                 let delta = (other - t.at).abs();
                 delta < clearance || c.closed_circuit() && (c.length - delta).abs() < clearance
@@ -113,6 +114,7 @@ impl FreeDay {
                 continue;
             }
             observed.push(Observed::retained(id, false, t));
+            if let Some(path) = route { paths.push((id, path)); }
             near.push(signals::Shown {
                 id, express, at: t.at, v: 0., station: c.nearest(t.at).index,
                 standing: Some([t.since, 0.]), aside: false,

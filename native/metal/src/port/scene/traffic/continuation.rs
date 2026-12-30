@@ -45,7 +45,70 @@ pub(super) fn overlaps(c: &Course, a: &Shown, b: &Shown) -> bool {
 }
 
 #[derive(Default)]
-pub(super) struct Branches(Vec<Option<Branch>>);
+pub(super) struct Branches {
+    turns: Vec<Option<Branch>>,
+    pub(super) seoul: Seoul,
+}
+
+/// Seoul-bound limited trains share timetable stop 133 with the subway.
+/// Only their bodies use the surface bay. Keep the positions supplied by
+/// Signals (including delays), rather than advancing a second clock.
+#[derive(Default)]
+pub(super) struct Seoul(Vec<(usize, Approach)>);
+
+struct Approach {
+    guest: Arc<Course>,
+    sign: f64,
+    // Increasing travel distance on the local alignment and the express.
+    anchors: Vec<(f64, f64)>,
+}
+
+impl Seoul {
+    pub(super) fn new<'a>(c: &Course, rows: impl Iterator<Item = &'a SignalTrain>) -> Self {
+        if !c.line.shared || !matches!(c.line.code.as_str(), "K1" | "K1S" | "K1D") || seoul_bay(c).is_some() {
+            return Self::default();
+        }
+        let mut out = vec![];
+        for (i, row) in rows.enumerate() {
+            if !row.limited || row.reverse != (c.dir > 0.) || row.calls.len() < 2 {
+                continue;
+            }
+            let Some(last) = row.calls.last() else { continue };
+            if last.arr <= 0. || last.dep != 0. || c.nearest(last.station).stop.code != "133" {
+                continue;
+            }
+            // The existing northbound express calls at Yeongdeungpo 5.
+            // Its last approach, turnout and Seoul bay are one course.
+            let home = c.track.lane.as_ref().map_or(c, |l| &*l.course);
+            let trunk = (home.line.code != "K1").then(|| guest(c, "K1", 1.)).flatten();
+            let main = trunk.as_deref().unwrap_or(home);
+            let Some(roads) = main.track.guests.iter().find(|g| g.from == "영등포" && g.to == "영등포") else { continue };
+            let Some(rail) = roads.courses.courses().iter().find(|g| g.dir < 0. && seoul_bay(g).is_some()) else { continue };
+            let sign = if row.reverse { -1. } else { 1. };
+            let anchors = row.calls.iter().map(|call| {
+                let stop = &c.nearest(call.station).stop;
+                let point = rail.stations.iter().find(|s| s.stop.name == stop.name)?;
+                let d = c.on_the_way(call.station, row.reverse);
+                Some((sign * d, if call.arr > 0. { point.berth } else { point.d }))
+            }).collect::<Option<Vec<_>>>();
+            let Some(anchors) = anchors else { continue };
+            if !anchors.windows(2).all(|w| w[0].0 < w[1].0 && w[0].1 < w[1].1) {
+                continue;
+            }
+            out.push((i, Approach { guest: rail.clone(), sign, anchors }));
+        }
+        Self(out)
+    }
+
+    pub(super) fn path(&self, id: usize, at: f64) -> Option<Path> {
+        let (_, rail) = self.0.iter().find(|(i, _)| *i == id)?;
+        let d = rail.sign * at;
+        let i = rail.anchors.partition_point(|a| a.0 < d).clamp(1, rail.anchors.len() - 1);
+        let ((a, x), (b, y)) = (rail.anchors[i - 1], rail.anchors[i]);
+        let there = x + (y - x) * clamp((d - a) / (b - a), 0., 1.);
+        Some(Path { guest: rail.guest.clone(), sign: rail.sign, home: at, there })
+    }
+}
 
 struct Branch {
     // Only the rendered body takes the guest road. Signals and journeys
@@ -67,6 +130,14 @@ pub(super) struct Path {
 }
 
 impl Path {
+    /// A surface train cannot take the opposing or following slot inside
+    /// the subway. At the portal, leave both ends on the real rails until
+    /// the observer and the entire projected consist are underground.
+    pub(super) fn separate(&self, c: &Course, driver: f64) -> bool {
+        let inside = |d: f64| c.tunnel(d) && c.tunnel(d - c.half_train) && c.tunnel(d + c.half_train);
+        seoul_bay(&self.guest).is_some() && !self.guest.tunnel(self.there) && inside(driver) && inside(self.home)
+    }
+
     pub(super) fn position(&self, d: f64) -> [f64; 3] {
         let p = self.guest.frame(self.there + (d - self.home) * self.sign);
         [p.x, p.y, p.z]
@@ -236,11 +307,21 @@ impl Branches {
         if !matches!(c.line.code.as_str(), "K1" | "K1D" | "K1S" | "Kc" | "KcS" | "K5" | "K5M" | "Kf" | "KfG" | "K9X") {
             return Self::default();
         }
-        Self(trains.iter().filter(|t| t.reverse == reverse).map(|t| Branch::new(c, runs, t, day)).collect())
+        let rows = trains.iter().filter(|t| t.reverse == reverse);
+        Self { seoul: Seoul::new(c, rows.clone()), turns: rows.map(|t| Branch::new(c, runs, t, day)).collect() }
+    }
+
+    pub(super) fn retain(&self, c: &Course, i: usize, calls: &[Call], time: f64, reverse: bool, d: f64) -> Option<(Counterpart, Option<Path>)> {
+        let t = at_berth(c, calls, time, reverse, d, true)?;
+        let path = self.seoul.path(i, t.at);
+        if path.as_ref().is_some_and(|p| p.separate(c, d)) {
+            return None;
+        }
+        Some((t, path))
     }
 
     pub(super) fn sample(&self, c: &Course, i: usize, calls: &[Call], time: f64, reverse: bool) -> Option<(Counterpart, Option<Path>)> {
-        if let Some(b) = self.0.get(i).and_then(Option::as_ref).filter(|b| time >= b.start) {
+        if let Some(b) = self.turns.get(i).and_then(Option::as_ref).filter(|b| time >= b.start) {
             return b.sample(c, calls, time, reverse).map(|(t, path)| (t, Some(path)));
         }
         let mut pos = booked_counterpart(&c.line.code, calls, time, reverse)?;
@@ -248,6 +329,7 @@ impl Branches {
         if reverse {
             pos.at = super::jumps::along_rails(c, pos.at);
         }
-        Some((pos, None))
+        let path = self.seoul.path(i, pos.at);
+        Some((pos, path))
     }
 }

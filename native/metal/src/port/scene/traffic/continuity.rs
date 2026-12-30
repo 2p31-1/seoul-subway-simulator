@@ -250,6 +250,83 @@ fn neunggok_tail_must_clear_the_common_road() {
     );
 }
 
+/// A northbound limited terminates upstairs as a different train leaves
+/// below. Keep the projected time and signal distance, then check both
+/// actual carriage alignments independently of nearest-number selection.
+#[test]
+fn seoul_surface_terminal_and_subway_departure_are_distinct() {
+    use crate::seoul::service::Booking;
+    let db = Database::read(&read("seoul.json").unwrap()).unwrap();
+    let net = seoul_network(&db);
+    let file = read(&runs_file("K1S", 0.)).unwrap();
+    let south = read_runs(&file, "K1S").unwrap();
+    let run = south.iter().find(|r| r.key == "K1S" && r.number == "K1904").unwrap();
+    let arrival = run.calls.last().unwrap().arr;
+    assert_eq!(arrival, 29340.);
+    assert!(run.next.is_none() && run.dir < 0. && run.type_ == "서울 급행");
+    let booking = Booking { run: run.clone(), runs: south.clone(), day: 0., at: 0 };
+    let (_, surface) = departure_course(&db, "K1S", run.calls[0].station as usize, -1., Some(&booking), None);
+    let bay = seoul_bay(&surface).expect("ground-level platform");
+    assert!(!surface.tunnel(bay.berth));
+    let mut local = Counts::default();
+    let mut surface_cars = 0;
+    for key in ["K1", "K1S", "K1D"] {
+        let runs = read_runs(&file, key).unwrap();
+        for dir in [1., -1.] {
+            let reverse = dir > 0.;
+            let origin = if reverse { 0 } else { db.route(key).stops.len() - 1 };
+            let (plan, c) = departure_course(&db, key, origin, dir, None, None);
+            let stop = c.stations.iter().find(|s| s.stop.code == "133").unwrap();
+            assert!(c.tunnel(stop.d) && seoul_bay(&c).is_none());
+            let rows = free_trains(&runs, &c.line, dir, origin, &c.track, reverse);
+            let i = rows.iter().position(|t| t.number == "K1904").unwrap();
+            let j = rows.iter().position(|t| t.number == "S28").unwrap();
+            let last = rows[i].calls.last().unwrap();
+            assert_eq!((last.arr, last.dep, last.station), (arrival, 0., stop.d));
+            let departure = rows[j].calls.iter().find(|p| p.station == stop.d).unwrap();
+            assert_eq!((departure.arr, departure.dep), (29310., arrival));
+            let roads = continuation::Branches::new(&c, &runs, &rows, 0., reverse);
+            let (terminal, rail) = roads.sample(&c, i, &rows[i].calls, arrival, reverse).unwrap();
+            let rail = rail.expect("northbound surface alignment");
+            assert_eq!(terminal.at, c.on_the_way(stop.d, reverse));
+            assert!(roads.seoul.path(j, terminal.at).is_none());
+            let below = c.frame(terminal.at);
+            let above = rail.position(terminal.at);
+            assert!(above[1] > below.y);
+            for car in 0..surface.line.train.count as usize {
+                let direct = surface.coach(surface.car(bay.berth, car as f64));
+                let at = rail.car(terminal.at, car);
+                let error = separation(at.position, [direct.x, direct.y, direct.z]);
+                assert!(error <= EPS, "{key} {dir} K1904 car={car} error={error}");
+                surface_cars += 1;
+            }
+            let before = local.pairs;
+            for side in [1., -1.] {
+                let d = stop.d - side * (2. * c.half_train + 32.);
+                let eye = Eye::on(&c, d, side);
+                assert!(rail.separate(&c, d), "{key} {dir} side={side}");
+                let mut traffic = Traffic::new(&c, d, 0., free_timetable(&plan, &c, &net, read));
+                let mut last = None;
+                for tick in -2..=2 {
+                    let now = arrival + f64::from(tick) * DT;
+                    traffic.update(&c, None, d, f64::from(tick + 2) * DT, Some(MONDAY + now), None);
+                    assert_eq!(traffic.scene_runs().filter(|(id, _, _, _, _)| *id == Some("K1904")).count(), 0);
+                    let body = Body::sample(&traffic, d, reverse, "S28").expect("subway departure remains in view");
+                    assert_eq!(body.id, "S28");
+                    if let Some(previous) = &last {
+                        compare(&mut local, &c, &eye, before, "133-subway", now - DT, previous, Some(&body), reverse, false);
+                    }
+                    last = Some(body);
+                }
+            }
+            eprintln!("VANISH_SEOUL line={key} dir={dir} time={arrival} surface=K1904 subway=S28 projected={:.2} bay={above:.2?} subway_y={:.2} pairs={}", terminal.at, below.y, local.pairs - before);
+            assert_eq!(local.pairs - before, 8);
+        }
+    }
+    eprintln!("VANISH_PHYSICAL site=seoul surface_cars={surface_cars} pairs={} cars={} loss={} jump={}", local.pairs, local.cars, local.loss, local.jump);
+    assert_eq!((surface_cars, local.pairs, local.loss, local.jump), (60, 48, 0, 0));
+}
+
 /// The number changes at Seongsu. Keep the strict old-number sweep intact,
 /// and check whether the scheduled successor physically took over each car.
 #[test]
@@ -258,6 +335,8 @@ fn seongsu_follow_the_same_cars_across_service_numbers() {
     let net = seoul_network(&db);
     let runs = read_runs(&read(&runs_file("K2", 0.)).unwrap(), "K2").unwrap();
     let mut tested = 0;
+    let mut physical = Counts::default();
+    let mut number_changes = 0;
     for dir in [1., -1.] {
         let (plan, c) = departure_course(&db, "K2", 0, dir, None, None);
         let station = c.stations.iter().find(|s| s.stop.name == "성수").unwrap();
@@ -295,18 +374,28 @@ fn seongsu_follow_the_same_cars_across_service_numbers() {
                 assert_eq!(a.cars.len(), b.cars.len());
                 let mut near = 0;
                 for car in &a.cars {
-                    let other = b.cars.iter().find(|p| p.car == car.car).unwrap();
+                    let Some(other) = b.cars.iter().find(|p| p.car == car.car) else {
+                        physical.loss += 1;
+                        continue;
+                    };
                     let distance = separation(car.position, other.position);
+                    physical.jump += usize::from(!distance.is_finite() || distance > limit);
                     assert!(distance <= limit, "{}→{} {} {distance}", from.number, to.number, car.car);
                     near += usize::from(eye.near(car.position));
                 }
+                assert_eq!((physical.loss, physical.jump), (0, 0), "{}→{}", from.number, to.number);
                 assert!(near > 0);
                 eprintln!("VANISH_HANDOVER line=K2 dir={dir} reverse={reverse} side={side} time={pass} old={} new={} cars={} near={near} loss=0 jump=0", from.number, to.number, b.cars.len());
+                number_changes += usize::from(a.id != b.id);
+                physical.cars += near;
+                physical.pairs += 1;
                 tested += 1;
             }
         }
     }
     assert_eq!(tested, 8);
+    eprintln!("VANISH_PHYSICAL site=seongsu number_changes={number_changes} pairs={} cars={} loss={} jump={}", physical.pairs, physical.cars, physical.loss, physical.jump);
+    assert_eq!((number_changes, physical.pairs, physical.loss, physical.jump), (8, 8, 0, 0));
 }
 
 #[test]

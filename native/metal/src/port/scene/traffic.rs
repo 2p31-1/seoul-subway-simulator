@@ -216,6 +216,7 @@ pub struct Traffic {
     opposing_numbers: Vec<String>,
     /// Scene-only paths beyond a signal timetable's shared track.
     branches: continuation::Branches,
+    booked_surface: continuation::Seoul,
     same_paths: Vec<(usize, continuation::Path)>,
     /// Last scheduled train actually placed in the opposing slot.
     visible_other: Option<usize>,
@@ -264,6 +265,7 @@ impl Traffic {
             branches: service.and_then(|s| s.booking.as_ref()).map_or_else(Default::default, |b| {
                 continuation::Branches::new(c, &b.runs, scheduled, b.day, true)
             }),
+            booked_surface: continuation::Seoul::new(c, scheduled.iter()),
             same_paths: Vec::new(),
             visible_other: None,
             last_clock: None,
@@ -467,7 +469,13 @@ impl Traffic {
             match signals {
                 Some(signals) => {
                     self.passing = Shown::default();
-                    let near = signals.trains(service.start + elapsed).filter(|t| (t.at - d).abs() < SEEN + 600.).collect();
+                    let near = signals.trains(service.start + elapsed).filter(|t| (t.at - d).abs() < SEEN + 600.).filter(|t| {
+                        if let Some(path) = self.booked_surface.path(t.id, t.at) {
+                            if path.separate(c, d) { return false; }
+                            self.same_paths.push((t.id, path));
+                        }
+                        true
+                    }).collect();
                     self.follow(c, near, d, signals.waits());
                 }
                 None => {
@@ -479,10 +487,11 @@ impl Traffic {
                 let time = service.start + elapsed;
                 let Some((other, route)) = self.branches.sample(c, i, calls, time, true) else {
                     if seen == Some(i) {
-                        parked = continuation::at_berth(c, calls, time, true, d, true).map(|t| (i, t));
+                        parked = self.branches.retain(c, i, calls, time, true, d).map(|(t, path)| (i, t, path));
                     }
                     continue;
                 };
+                if route.as_ref().is_some_and(|p| p.separate(c, d)) { continue; }
                 let its = self.against.get(i).copied().flatten();
                 if its.is_some_and(|rapid| beside_the_limited(c, other.at, rapid, true).is_none()) {
                     continue;
@@ -516,10 +525,11 @@ impl Traffic {
                 let id = i * 2 + day.day;
                 let Some((other, route)) = table.branches.sample(c, i, &train.calls, time, true) else {
                     if seen == Some(id) {
-                        parked = continuation::at_berth(c, &train.calls, time, true, d, true).map(|t| (id, t));
+                        parked = table.branches.retain(c, i, &train.calls, time, true, d).map(|(t, path)| (id, t, path));
                     }
                     continue;
                 };
+                if route.as_ref().is_some_and(|p| p.separate(c, d)) { continue; }
                 if !c.closed_circuit() || (0. ..c.length).contains(&other.at) {
                     self.observed.push(Observed::new(id, true, other));
                 }
@@ -542,7 +552,7 @@ impl Traffic {
         // Never let a turnback estimate conceal a fresh departure or
         // reserve the same platform twice.
         let mut retained = false;
-        if let Some((id, t)) = parked
+        if let Some((id, t, path)) = parked
             && run.is_none_or(|r| (r.0 - t.at).abs() >= 2. * c.half_train + 20. && (r.0 - d).abs() > (t.at - d).abs())
         {
             if service.is_some() {
@@ -554,7 +564,7 @@ impl Traffic {
                 down = self.free_down.as_ref().and_then(|days| days.0[id % 2].get()?.get(id / 2)).map_or(&[], Vec::as_slice);
             }
             run = Some((t.at, 0., 0., t.since));
-            branch = None;
+            branch = path;
             chosen = Some(id);
             retained = true;
         }
