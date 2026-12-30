@@ -38,6 +38,7 @@ fn stands(key: &str, stations: &[&str]) {
     load_road_features(&city::unzip("data/seoul-road-features.bin").unwrap()).unwrap();
     let kit = Surfaces::open();
     load_seoul_trees(&kit);
+    seoul_port::scene::road_models::fleet_material(&kit);
     let envelope = land.envelope.clone();
     let city = City::new(
         c.clone(),
