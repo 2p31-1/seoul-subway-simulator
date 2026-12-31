@@ -117,13 +117,13 @@ impl Driver {
     /// `s`까지 가는 동안 아직 남은 벗어남. 이음을 지날 때처럼 달린 만큼만 차로로 돌아가고, 서 있으면 그대로다.
     fn drift(&self, s: f64) -> [f64; 2] {
         let Some((gap, from)) = self.drift else { return [0.; 2] };
-        let k = js::max(0., s - from) / reach(gap);
+        let k = js::max(0., s - from) / ease_over(gap);
         let left = if k < 1. { 1. - k * k * (3. - 2. * k) } else { 0. };
         gap.map(|g| g * left)
     }
 }
 /// 이만큼 벗어난 차가 차로로 돌아가는 거리.
-fn reach(gap: [f64; 2]) -> f64 {
+fn ease_over(gap: [f64; 2]) -> f64 {
     js::max(EASE[0], js::min(EASE[1], js::hypot(&gap) * 7.))
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -241,7 +241,7 @@ impl Path {
             let (p, q) = (at(&pair[0], s), at(&pair[1], s));
             let gap = [p.x - q.x, p.z - q.z];
             if js::hypot(&gap) > 0.02 {
-                self.shifts.push((s, reach(gap), gap));
+                self.shifts.push((s, ease_over(gap), gap));
             }
         }
     }
