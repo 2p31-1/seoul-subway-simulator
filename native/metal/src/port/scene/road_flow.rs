@@ -213,6 +213,10 @@ impl Path {
     fn hold(&self, front: f64) -> f64 {
         self.holds.iter().copied().filter(|hold| hold - front > -0.05).fold(f64::INFINITY, js::min)
     }
+    /// 이 거리가 드는 토막. 길의 밖이면 가까운 끝이다.
+    fn link(&self, s: f64) -> &Link {
+        &self.links[self.links.partition_point(|l| l.start <= s).max(1) - 1]
+    }
     /// 이은 자리에서 앞 토막의 끝에 있던 만큼 벗어났다가 새 토막의 차로로 옮겨 간다. 지도의 X와 Z다.
     fn aside(&self, s: f64) -> [f64; 2] {
         let past = self.shifts.partition_point(|shift| shift.0 <= s);
@@ -1115,12 +1119,11 @@ impl RoadFlow {
     }
     pub fn vehicles(&self) -> impl Iterator<Item = Visit<'_>> {
         self.paths.iter().flat_map(|path| {
-            let mut i = path.links.len() - 1;
             path.drivers.iter().map(move |car| {
-                while i > 0 && path.links[i].start > car.s {
-                    i -= 1;
-                }
-                let Link { lane, start, .. } = &path.links[i];
+                // 돌아 드는 차는 정지선에 선 차보다 뒤에서 굽은 길에 들어도 줄에서는 그 앞이다(`hand_over`). 앞차의 토막에서부터
+                // 뒤로 찾던 때에는 그사이에 이음이 있으면 선 차를 앞 토막에 그려, 어긋난 만큼 옆으로 뛰었다가 돌아왔다
+                // (1호선 옆 x -12413, z 8071).
+                let Link { lane, start, .. } = path.link(car.s);
                 let t = js::max(0., js::min(1. + OVER / lane.length, (car.s - start) / lane.length));
                 Visit {
                     name: car.name,
@@ -1369,6 +1372,43 @@ mod tests {
         }
         println!("이어질 때 서 있던 차 {joined}, 끊길 때 서 있던 차 {parted}");
         assert!(joined > 5 && parted > 5, "{joined} {parted}");
+    }
+    /// 어긋난 이음의 앞에서 굽은 길에 든 차가 줄의 앞에 끼어도, 이음 바로 뒤의 정지선에 선 차는 그 자리에 있다.
+    #[test]
+    fn a_waiting_car_stays_where_it_is_when_another_turns_in_behind_the_joint() {
+        use crate::scene::road_traffic::vehicle_pose;
+        let span = |x: f64, z: f64, dx: f64, dz: f64, length: f64, salt: f64| RoadSpan { x, z, dx, dz, length, a: 0., b: 0., width: 3.82, forward: 1., back: 0., freeway: false, salt, offset: 0., entry: 0., exit: 0. };
+        let near = lanes(&span(-600., 1.1, 1., 0., 600., 5.));
+        let mut far = lanes(&span(0., 0., 1., 0., 1100., 6.));
+        far[0].gates = vec![LaneGate { stop: 3.5, clear: 9.3, rule: Rule::Signal, axis: 0, junction: Some(1), site: None }];
+        // 옆길에는 버스만 다닌다. 긴 차는 물러선 자리에서 돌므로 굽은 길이 이음의 앞에서 시작한다.
+        let mut side = lanes(&span(5.3, 903., 0., -1., 900., 7.));
+        side[0].gates = vec![LaneGate { stop: 894., clear: 903., rule: Rule::Signal, axis: 1, junction: Some(1), site: None }];
+        side[0].reserved = true;
+        let road: Vec<Lane> = near.into_iter().chain(far).chain(side).map(Arc::new).collect();
+        let mut flow = RoadFlow::default();
+        let mut last: HashMap<u64, ([f64; 2], f64)> = HashMap::new();
+        let mut mixed = 0;
+        for step in 0..6 * CYCLE as usize * 10 {
+            flow.look([-20., 40.], &[]);
+            flow.update(&road, 100. + step as f64 * 0.1, step == 0, &[]);
+            // 줄에서는 앞인 차가 아직 이음의 앞에 있고, 뒤인 차는 이음의 뒤에 있는 장.
+            let pairs = flow.paths.iter().flat_map(|p| p.drivers.iter().zip(p.drivers.iter().skip(1)));
+            mixed += pairs.filter(|(a, b)| a.s < 600. && b.s > 600.).count();
+            let mut now = HashMap::new();
+            for v in flow.vehicles() {
+                let (p, ..) = vehicle_pose(&v);
+                let far = last.get(&v.name).map_or(2.5, |(q, before)| {
+                    let far = js::hypot(&[p.x - q[0], p.z - q[1]]);
+                    assert!(far < before + 0.3, "{step}: {q:?}에서 {far} m를 뜀");
+                    far
+                });
+                now.insert(v.name, ([p.x, p.z], far));
+            }
+            last = now;
+        }
+        println!("줄의 차례가 이음을 사이에 두고 어긋난 장 {mixed}");
+        assert!(mixed > 20, "{mixed}");
     }
     /// 이은 두 길 가운데 뒤의 차로의 z.
     fn far_lane(both: &[Lane]) -> f64 {

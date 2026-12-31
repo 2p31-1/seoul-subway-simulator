@@ -151,8 +151,7 @@ impl Turn {
 impl Path {
     /// 이 거리의 자리. 길의 밖이면 가까운 끝이다.
     pub(super) fn spot(&self, s: f64) -> Spot {
-        let i = self.links.partition_point(|l| l.start <= s).max(1) - 1;
-        let link = &self.links[i];
+        let link = self.link(s);
         let lane = &link.lane;
         let t = js::max(0., js::min(1. + super::OVER / lane.length, (s - link.start) / lane.length));
         let mut at = super::super::road_traffic::lane_position(lane, if lane.sign > 0. { t } else { 1. - t });
