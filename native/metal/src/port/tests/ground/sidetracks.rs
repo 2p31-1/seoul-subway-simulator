@@ -3207,7 +3207,7 @@ fn the_floor_of_oido_goes_down_with_its_four_roads() {
             over.filter(|y| *y < top).fold(f64::NEG_INFINITY, f64::max)
         };
         // 네 선로의 옆 거리는 0, 10.4, 15.2, 25.8 m다. 본선은 178 m부터 안으로 휜다.
-        for run in [1., 6., 12., 25., 40., 55.] {
+        for run in [1_f64, 6., 12., 25., 40., 55.] {
             let rail = ends[0][1] - 0.03 * (run - 8.).max(0.);
             for q in [6., 12.9, 19.5] {
                 let (x, z) = (p.x + dx * run - dz * (left + q), p.z + dz * run + dx * (left + q));
