@@ -22,6 +22,7 @@ use crate::seoul::terminal::terminal_system;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+mod load;
 pub mod saved;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -225,6 +226,8 @@ pub struct Simulation {
     towing: bool,
     reverse_boundary: f64,
     terminal_brake: bool,
+    /// Derived from the formation and last departure, including on resume.
+    load: load::Load,
     /// Only while rain or snow falls.
     pub adhesion: Option<Adhesion>,
     /// What the motors and brakes give, some time after they are told to.
@@ -355,6 +358,7 @@ impl Simulation {
             towing: false,
             reverse_boundary: position,
             terminal_brake: false,
+            load: load::Load::default(),
             adhesion: None,
             effort: Effort::new(response(&plan.line.code), 0.),
             detents: 0,
@@ -406,6 +410,7 @@ impl Simulation {
         let day = crate::seoul::environment::month_day(self.environment_start + self.elapsed * 1000.);
         let leaves = ((10, 25)..=(12, 5)).contains(&day);
         self.adhesion = Adhesion::new(&self.course, fall, self.position, self.elapsed > 0., leaves);
+        self.weigh_wheels();
     }
     /// Trains ahead and behind with their signals. Only with a timetable.
     pub fn set_signals(&mut self, on: bool) {
@@ -618,7 +623,7 @@ impl Simulation {
         let (mut v, mut x, mut t) = (self.speed, 0., 0.);
         while v * v / 1.33 < dist - x {
             let at = self.position + x;
-            v = js::min(v + train.rolling(v, course.grade(at)), course.suggested(at) / 3.6);
+            v = js::min(v + train.rolling(v, self.load.on(course, at, false)), course.suggested(at) / 3.6);
             if v < 8. {
                 return f64::INFINITY;
             }
@@ -647,7 +652,7 @@ impl Simulation {
     }
     /// The share of the tractive effort which the motors give just now.
     pub fn powering(&self) -> f64 {
-        clamp(self.effort.force() / self.course.line.drive.traction(self.speed), 0., 1.)
+        clamp(self.effort.force() / self.load.ratings(self.course.line.drive).traction(self.speed), 0., 1.)
     }
     pub fn traction_ready(&self) -> bool {
         if self.phase == Phase::Closed && self.notch > 0 {
@@ -708,8 +713,9 @@ impl Simulation {
     }
     /// As if the handle had been where it is for a while, as in a picture.
     pub fn settle(&mut self) {
+        self.weigh();
         let line = &self.course.line;
-        let power = line.drive.traction(self.speed);
+        let power = self.load.ratings(line.drive).traction(self.speed);
         let service = line.drive.service();
         let force = match self.notch {
             _ if self.stopped() => -service * clamp(js::max(0.28, -self.notch as f64 / 8.), 0., 1.),
@@ -1224,11 +1230,10 @@ impl Simulation {
     }
     /// Keep speed, brake blending and odometry unsigned. Only the direction
     /// of motion and the gradient change when backing up on the same track.
-    fn reverse_step(&mut self, dt: f64, a: f64, rolling: f64) {
+    fn reverse_step(&mut self, dt: f64, a: f64, rolling: f64, power: f64) {
         let v = self.speed;
         let auto = self.mode == Mode::Ride || self.ato;
         let mut room = js::max(0., self.position - self.reverse_boundary);
-        let power = self.course.line.drive.traction(v);
         let mut limit = js::min(REVERSE_SPEED, (1.6 * room).sqrt());
         let mut force = a - rolling;
         if auto {
@@ -1412,29 +1417,30 @@ impl Simulation {
         }
     }
     fn drive(&mut self, dt: f64, auto: bool) {
+        self.weigh();
         let course = self.course.clone();
         let line = &course.line;
+        let train = self.load.ratings(line.drive);
         let seoul = self.brakes.is_some();
         let v = self.speed;
-        let grade = course.grade(self.position);
         let reversing = self.reverser == Reverser::Reverse;
-        let signed_grade = if reversing { -grade } else { grade };
-        let mut a = line.drive.acceleration(v, signed_grade, self.notch);
+        let signed_grade = self.load.on(&course, self.position, reversing);
+        let mut a = train.acceleration(v, signed_grade, self.notch);
+        let power = train.traction(v);
+        let rolling = train.rolling(v, signed_grade);
         if reversing {
-            return self.reverse_step(dt, a, line.drive.rolling(v, signed_grade));
+            return self.reverse_step(dt, a, rolling, power);
         }
-        let power = line.drive.traction(v);
-        let service = line.drive.service();
-        let drag = line.drive.resistance(v);
-        let rolling = line.drive.rolling(v, signed_grade);
+        let service = train.service();
+        let drag = train.resistance(v);
         let target_stop = &course.stations[self.target];
         let dist = target_stop.berth - self.position;
         let grip = self.grip_to(target_stop.berth);
         // An order given now works only after a while. Whatever drives by
         // itself looks at where the train will be then.
         let helped = auto || self.driver_assist || self.terminal_brake || self.terminal.is_some();
-        let soon = if helped { self.effort.ahead(v, signed_grade, &line.drive) } else { Ahead { speed: v, way: 0., force: self.effort.force() } };
-        let settled = self.effort.settles(&soon, signed_grade, &line.drive);
+        let soon = if helped { self.effort.ahead(v, signed_grade, &train) } else { Ahead { speed: v, way: 0., force: self.effort.force() } };
+        let settled = self.effort.settles(&soon, signed_grade, &train);
         // The brake reaches a usual rate only on the way.
         let build = |rate: f64| soon.speed * self.effort.build(soon.force, js::min(soon.force, -rate)) / 2.;
         let far = dist - soon.way - build(js::min(0.6, grip));
@@ -1520,7 +1526,10 @@ impl Simulation {
                 command = js::min(command, rolling);
             }
             if auto || a > command && (brake || settled >= target - 0.12) {
-                a = clamp(command, -1.29, power);
+                // The controller asks for net acceleration. On a rising
+                // grade or a bend full power leaves less for acceleration.
+                let ceiling = if seoul { power.min(power + rolling) } else { power };
+                a = clamp(command, -1.29, ceiling);
                 self.auto_braking = a < -0.05;
                 if auto {
                     // The step next to what is asked for. The handle itself

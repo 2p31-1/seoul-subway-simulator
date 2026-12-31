@@ -22,8 +22,8 @@ pub struct Ratings {
     /// cant left out.
     pub bend: f64,
 }
-/// The metro and the Korail lines, as in `rail_core`. What is published of them
-/// is in docs/train-performance.md and not used yet.
+/// Baseline for metro and Korail trains, as in `rail_core`. The driver's
+/// train adjusts the power per tonne at each departure.
 const COMMUTER: Ratings =
     Ratings { accel: 3., brake: 3.5, emergency: 1.31 * 3.6, forced: 1.36, base: 11., drag: [0.014, 0., 0.000086], bend: 1.02 };
 /// 16 motors of 390 kW for some 430 t with everybody aboard, or 13.4 W/kg with
@@ -63,6 +63,8 @@ impl Ratings {
             // The least emergency brake of the 1.8 to 3 m/s² given, and eight
             // motors of 65 kW for 44.9 t.
             Some("Kj") => light(4.68, 4.68, 6.48, 10.7),
+            // Gimpo Goldline, two motor cars. Traction power remains an estimate.
+            Some("Km") => light(3.96, 4.32, 4.68, POWER),
             Some("Kn") => light(3.5, 3.5, 4.5, POWER),
             Some("Kp") => light(3.96, 3.96, 4.5, POWER),
             _ => COMMUTER,
@@ -133,7 +135,7 @@ mod tests {
     }
     #[test]
     fn the_other_trains_run_as_before() {
-        for code in ["K1", "K1S", "K2", "K5M", "K9", "K9X", "Ka", "Kc", "Ke", "Kg", "Kk", "Km"] {
+        for code in ["K1", "K1S", "K2", "K5M", "K9", "K9X", "Ka", "Kc", "Ke", "Kg", "Kk"] {
             assert_eq!(Ratings::of(code), Ratings::default(), "{code}");
         }
         let r = Ratings::default();
@@ -159,12 +161,22 @@ mod tests {
     #[test]
     fn light_trains_start_and_stop_harder() {
         let metro = reaches(&Ratings::of("K2"), 60.);
-        for code in ["Kb", "Kj", "KjD", "Kl", "Kn", "Kp"] {
+        for code in ["Kb", "Kj", "KjD", "Kl", "Km", "Kn", "Kp"] {
             let r = Ratings::of(code);
             let t = reaches(&r, 60.);
             println!("{code} to 60 km/h: {t:.1} s, {metro:.1} s for the metro");
             assert!(t < metro && r.rapid() > r.service() && r.forced <= r.rapid(), "{code}");
         }
+    }
+    #[test]
+    fn gimpo_uses_the_published_rates_without_raising_the_power_rating() {
+        let r = Ratings::of("Km");
+        assert!((r.traction(0.) - 1.1).abs() < 1e-12);
+        assert!((r.service() - 1.2).abs() < 1e-12);
+        assert!((r.rapid() - 1.3).abs() < 1e-12);
+        assert!((r.traction(20.) * 20. - POWER).abs() < 1e-12);
+        assert_eq!(Ratings::of("K9X"), Ratings::default());
+        assert_eq!(Ratings::of("Kk"), Ratings::default());
     }
     #[test]
     fn the_gtx_leans_into_bends() {

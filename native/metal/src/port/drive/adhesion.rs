@@ -49,6 +49,8 @@ const FOLLOW: f64 = 1.4;
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Wheels {
     pub motor: bool,
+    /// Equal unit masses until the train's load is available.
+    tonnes: f64,
     /// 0 dry, 1 wet.
     pub wet: f64,
     /// Rim speed over that of the train: spinning above 0, sliding below.
@@ -153,6 +155,7 @@ pub struct Adhesion {
     pub fallen: f64,
     trail: SnowTrail,
     share: f64,
+    total: f64,
     linear: bool,
     leaves: bool,
     /// Seconds for which the air brake spares the motor cars after a slide.
@@ -177,8 +180,9 @@ impl Adhesion {
             return None;
         }
         let cars: Vec<Wheels> =
-            (0..train.count as usize).map(|i| Wheels { motor: is_motor(train, i), ..Default::default() }).collect();
-        let share = cars.iter().filter(|w| w.motor).count() as f64 / cars.len() as f64;
+            (0..train.count as usize).map(|i| Wheels { motor: is_motor(train, i), tonnes: 1., ..Default::default() }).collect();
+        let total = cars.len() as f64;
+        let share = cars.iter().filter(|w| w.motor).count() as f64 / total;
         let hours = if fall.weather == Weather::Snow { 2. } else { 0.5 };
         let fallen = if began { 0. } else { hours * fall.rate() };
         let mut next = f64::INFINITY;
@@ -194,9 +198,26 @@ impl Adhesion {
             .collect();
         open.reverse();
         let trail = SnowTrail::new(fall.weather);
-        let mut out = Self { fall, cars, fallen, trail, share, linear: LINEAR.contains(&&*train.code), leaves, even: 0., seen: f64::NAN, open: open.into() };
+        let mut out = Self { fall, cars, fallen, trail, share, total, linear: LINEAR.contains(&&*train.code), leaves, even: 0., seen: f64::NAN, open: open.into() };
         out.look(c, position, f64::INFINITY);
         Some(out)
+    }
+    /// The controller works per tonne of each car. Only the split of the
+    /// command and the sum at the drawbar need the masses themselves.
+    pub(crate) fn set_load(&mut self, tonnes: &[f64]) {
+        if tonnes.len() != self.cars.len() || tonnes.iter().any(|t| !t.is_finite() || *t <= 0.) {
+            return;
+        }
+        let total: f64 = tonnes.iter().sum();
+        let powered: f64 = self.cars.iter().zip(tonnes).filter(|(w, _)| w.motor).map(|(_, t)| *t).sum();
+        if !total.is_finite() || powered <= 0. {
+            return;
+        }
+        self.share = powered / total;
+        self.total = total;
+        for (w, &mass) in self.cars.iter_mut().zip(tonnes) {
+            w.tonnes = mass;
+        }
     }
     pub fn fall(&self) -> Fall {
         self.fall
@@ -284,7 +305,7 @@ impl Adhesion {
         if self.linear && !emergency {
             return [effort, 0.];
         }
-        let (left, count) = (self.share_left(), self.cars.len() as f64);
+        let left = self.share_left();
         self.even = (self.even - dt).max(0.);
         // As in brake_blend.rs: the motors take a share of the trailers' brake.
         let brake = (-effort).max(0.);
@@ -304,7 +325,7 @@ impl Adhesion {
             let place = 1. + PATCHY * (0.6 * (d / 23.).sin() + 0.4 * (d / 7.3).sin());
             let local = self.trail.grip(d, self.fallen, left);
             let limit = base * mix(DRY, local, w.wet) * place;
-            total += w.contact(asked, limit, v, dt);
+            total += w.contact(asked, limit, v, dt) * w.tonnes;
             if w.creep < -0.15 {
                 self.even = 5.;
             }
@@ -312,7 +333,7 @@ impl Adhesion {
                 dragged = dragged.max(v * dt);
             }
         }
-        [total / count, dragged]
+        [total / self.total, dragged]
     }
 }
 
@@ -403,9 +424,9 @@ mod tests {
     /// Equal-mass 5M5T reference, flat unroofed rail. No timetable, signals,
     /// stops or automatic control. Both the controller and orders are real.
     fn flat(weather: Weather, amount: f64, fallen: f64) -> Adhesion {
-        let cars = b"TMMTMTTMMT".iter().map(|&kind| Wheels { motor: kind == b'M', wet: 1., ..Default::default() }).collect();
+        let cars = b"TMMTMTTMMT".iter().map(|&kind| Wheels { motor: kind == b'M', tonnes: 1., wet: 1., ..Default::default() }).collect();
         Adhesion {
-            fall: Fall { weather, amount }, cars, fallen, share: 0.5, trail: SnowTrail::new(weather),
+            fall: Fall { weather, amount }, cars, fallen, share: 0.5, total: 10., trail: SnowTrail::new(weather),
             linear: false, leaves: false, even: 0., seen: 0., open: Vec::new().into(),
         }
     }
@@ -474,5 +495,56 @@ mod tests {
             assert!(v.is_finite() && v * 3.6 >= 80. && (14.0..by40).contains(&forty) && (36.0..by80).contains(&t));
             assert!(slip < 0.55 * t && jerk < 2.5);
         }
+    }
+
+    #[test]
+    fn powered_mass_and_each_cars_own_contact_limit_set_the_force() {
+        let mut rail = flat(Weather::Rain, 25., 1.5);
+        let tare = [33., 40., 42., 27.5, 42., 32., 27.5, 40., 42., 33.];
+        rail.set_load(&tare);
+        assert_eq!(rail.share, 206. / 359.);
+        assert!((rail.power(15.) - 0.9 * 206. / 359. * rail.least(15.)).abs() < 1e-12);
+        // Only the third car, with 42 tonnes on its powered axles, is wet.
+        for (i, car) in rail.cars.iter_mut().enumerate() {
+            car.wet = if i == 2 { 1. } else { 0. };
+        }
+        let order = 5. / 6.;
+        let limit = planned(15.) * G * 0.645;
+        let expected = order * 164. / 206. + limit * 42. / 359.;
+        let actual = rail.transmit(|_| 0., 15., order, 1., false, DT)[0];
+        assert!((actual - expected).abs() < 1e-12);
+        assert!(rail.cars[2].creep > 0. && rail.cars[1].creep == 0.);
+
+        rail.rest();
+        let mut full = tare;
+        for (i, tonnes) in full.iter_mut().enumerate() {
+            *tonnes += 0.065 * if i == 0 || i == 9 { 148. } else { 160. };
+        }
+        rail.set_load(&full);
+        assert!((rail.share - 258. / 461.44).abs() < 1e-12);
+        assert!((rail.transmit(|_| 0., 15., -0.5, 1., false, DT)[0] + 0.5).abs() < 1e-12);
+        assert_eq!(rail.slipping(), [0., 0.]);
+    }
+
+    #[test]
+    fn a_missing_or_bad_load_cannot_partially_replace_the_last_good_one() {
+        let mut rail = flat(Weather::Snow, 25., 2.);
+        rail.set_load(&[35.; 10]);
+        rail.set_load(&[]);
+        rail.set_load(&[42.; 6]);
+        for bad in [0., -1., f64::INFINITY, f64::NAN, f64::MAX] {
+            let mut wrong = [42.; 10];
+            wrong[0] = bad;
+            wrong[9] = bad;
+            rail.set_load(&wrong);
+            assert!(rail.cars.iter().all(|w| w.tonnes == 35.));
+            assert_eq!((rail.total, rail.share), (350., 0.5));
+        }
+        for car in &mut rail.cars {
+            car.motor = true;
+        }
+        rail.set_load(&[24.; 10]);
+        assert_eq!(rail.share, 1.);
+        assert!((rail.transmit(|_| 0., 5., -0.3, 1., false, DT)[0] + 0.3).abs() < 1e-12);
     }
 }
