@@ -1485,10 +1485,12 @@ mod around {
     }
     #[test]
     fn hanyang_and_oido() {
-        // 4호선과 수인분당선이 옆 선로를 그리다 끝내는 두 역. 두 계통의 장면에서 난간이 서로의 선로를 가로지르지 않는다.
-        for key in ["K4", "Kd"] {
-            super::measure_at(key, Some(&["한대앞", "오이도"]));
-        }
+        // 4호선과 수인분당선이 옆 선로를 그리다 끝내는 두 역. 난간이 서로의 선로를 가로지르지 않는다.
+        measure_at("K4", Some(&["한대앞", "오이도"]));
+    }
+    #[test]
+    fn hanyang_and_oido_of_suin() {
+        measure_at("Kd", Some(&["한대앞", "오이도"]));
     }
     #[test]
     fn geumjeong() {
