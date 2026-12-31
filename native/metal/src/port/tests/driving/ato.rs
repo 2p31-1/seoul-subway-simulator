@@ -134,3 +134,40 @@ fn ato_runs_one_stop_after_the_doors_lock_and_yields_to_the_driver() {
         assert!(!s.ato);
     }
 }
+
+/// The remaining ATO routes have a departure test from the first station.
+/// Start at the other end here. Direction −1 is a forward journey, not backing up.
+#[test]
+fn ato_brakes_and_yields_on_the_other_fourteen_return_legs() {
+    let mut bad = Vec::new();
+    for key in ["K5", "K6", "K7", "K8", "K9", "Ka", "Kb", "Ke", "Kg", "Kj", "Kk", "Kl", "Km", "Kn"] {
+        let mut s = crate::board(key, line(key).stops.len() - 1, -1., None, Mode::Drive);
+        crate::lock(&mut s);
+        if !s.can_dispatch() {
+            bad.push(format!("{key} -1: dispatch disabled"));
+            continue;
+        }
+        let (target, origin) = (s.target, s.position);
+        s.operate_ato();
+        let mut speed = 0.;
+        while s.results.is_empty() && s.elapsed < 360. {
+            speed = s.speed;
+            s.step(1. / 60.);
+        }
+        if s.phase != Phase::Stopped || s.current != target || s.results.len() != 1 {
+            bad.push(format!("{key} -1: {:?}, current={} target={} calls={}", s.phase, s.current, target, s.results.len()));
+            continue;
+        }
+        let reached = s.course.shift(origin, s.distance_travelled);
+        let short = s.current_platform().berth - reached;
+        let error = s.last_error;
+        let automatic = s.results[0].automatic && !s.results[0].corrected;
+        s.step(15.);
+        let yielded = s.phase == Phase::Stopped && !s.ato && !s.auto_braking && s.notch == 0 && s.doors == 0.;
+        println!("ATO {key} -1: speed={speed:.6} error={error:.6} short={short:.6} automatic={automatic} yielded={yielded}");
+        if !(speed < 0.06 && error.abs() < 0.005 && short.abs() < 0.005 && automatic && yielded) {
+            bad.push(format!("{key} -1: speed={speed} error={error} short={short} automatic={automatic} yielded={yielded}"));
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
