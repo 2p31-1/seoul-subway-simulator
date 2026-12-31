@@ -14,7 +14,7 @@ use crate::scene::world::view::{Mode as View, Post};
 use crate::seoul::driving_keys::{NotchAction, NotchHold, next_notch};
 use crate::seoul::environment::{Preferences, environment_key, environmental_start};
 use crate::simulation::saved::{Look, Saved, Unfit};
-use crate::simulation::{AtTerminal, EventName, Mode, Phase, Reverser, Simulation};
+use crate::simulation::{AtTerminal, EventName, Mode, Overrun, Phase, Reverser, Simulation};
 use crate::train::handle_layout::handle_layout;
 use std::borrow::Cow;
 use std::collections::VecDeque;
@@ -712,6 +712,16 @@ impl Game {
     }
     /// Pass on what happened in the simulation.
     fn notify(&mut self, scene: &mut impl Scene) {
+        if let Some(what) = self.sim.overrun.take() {
+            match what {
+                Overrun::Back => self.toast("정차 위치를 지나쳐 잠시 후 후진합니다. 정위치에 멈춘 뒤 문을 엽니다.", 4000.),
+                Overrun::Next(i) => {
+                    let name = &self.sim.course.stations[i].stop.name;
+                    self.toast(format!("후진할 수 없어 이번 역은 통과합니다. 다음 정차역은 {name}입니다."), 4000.);
+                }
+                Overrun::Hold => self.toast("종착역 정차 위치를 지나쳤습니다. 후진할 수 없어 문을 닫고 대기합니다.", 4000.),
+            }
+        }
         for i in 0..self.sim.events.len() {
             let (name, at) = self.sim.events[i];
             match name {
@@ -1022,11 +1032,7 @@ impl Game {
         self.sim.switch_mode();
         self.notify(scene);
         if previous == self.sim.mode {
-            let missed = self.sim.phase == Phase::Missed;
-            return self.toast(
-                if missed { "정차 범위까지 직접 후진하세요." } else { "후진 중에는 정차 후 승객 모드로 전환하세요." },
-                1700.,
-            );
+            return self.toast("후진 중에는 정차 후 승객 모드로 전환하세요.", 1700.);
         }
         self.effects.push(Effect::Mode);
         self.view(scene, Self::first_view(self.sim.mode));

@@ -190,6 +190,22 @@ fn plain(v: f64) -> String {
 /// km/h in reverse
 const REVERSE: f64 = 25.;
 
+fn missed_hint(ato: bool, notch: i32, reverser: i32) -> String {
+    if ato {
+        return "ATO · 후진 가능 여부 확인 중".into();
+    }
+    let coast = if notch > 0 { "노치 N → " } else { "" };
+    let back = if reverser == -1 { "" } else { "역전기 후진 → " };
+    format!("{coast}{back}역행으로 정차 위치까지 이동하세요")
+}
+
+#[test]
+fn overrun_ato_does_not_ask_for_a_manual_reversal() {
+    assert_eq!(missed_hint(true, -9, 1), "ATO · 후진 가능 여부 확인 중");
+    assert_eq!(missed_hint(false, 4, 1), "노치 N → 역전기 후진 → 역행으로 정차 위치까지 이동하세요");
+    assert_eq!(missed_hint(false, 0, -1), "역행으로 정차 위치까지 이동하세요");
+}
+
 fn direction(j: &Journey, t: &Trip) -> Option<String> {
     if t.mode != Mode::Drive {
         return None;
@@ -201,13 +217,11 @@ fn direction(j: &Journey, t: &Trip) -> Option<String> {
     if t.auto_doors && t.phase == Phase::Open {
         return cue("자동문 · 닫힘 대기");
     }
-    if t.auto_doors && t.phase == Phase::Stopped {
+    if (t.auto_doors || t.ato) && t.phase == Phase::Stopped {
         return cue("자동문 · 열림 대기");
     }
     if t.phase == Phase::Missed {
-        let coast = if t.notch > 0 { "노치 N → " } else { "" };
-        let back = if t.reverser == -1 { "" } else { "역전기 후진 → " };
-        return Some(format!("{coast}{back}역행으로 정차 위치까지 이동하세요"));
+        return Some(missed_hint(t.ato, t.notch, t.reverser));
     }
     if !matches!(t.phase, Phase::Closed | Phase::Driving) {
         return None;

@@ -11,6 +11,7 @@ use crate::lines::{Dir, Journey, Vehicle, clamp, dest_index, mix, progress_at};
 use crate::scene::buffer_stop::buffer_stop;
 pub use crate::scene::derailment::Cause;
 use crate::scene::derailment::{Impact, Incident};
+use crate::scene::turnout::{Road, crossing_turnouts, turnouts};
 use crate::seoul::brake_blend::BrakeBlend;
 use crate::seoul::changeover::{ChangeoverState, Notice, Signal, changeover_sections};
 use crate::seoul::drive_state::{DriveState, TerminalSignal, derail_limit_at};
@@ -56,6 +57,13 @@ pub enum EventName {
     Approach,
     Change,
     Derail,
+}
+/// One-shot text for the game. Not a departure, arrival or audio event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Overrun {
+    Back,
+    Next(usize),
+    Hold,
 }
 /// km/h up to which the couplers take the blow of a train that is run into.
 /// An estimate.
@@ -186,6 +194,7 @@ pub struct Simulation {
     pub results: Vec<Arrival>,
     /// What happened and `elapsed` at that moment, until the owner takes it.
     pub events: Vec<(EventName, f64)>,
+    pub overrun: Option<Overrun>,
     /// A single-station command in the driving cab. Ride mode continues to
     /// handle the entire journey, including dispatch and dwell.
     pub ato: bool,
@@ -313,6 +322,7 @@ impl Simulation {
             last,
             results: vec![],
             events: vec![],
+            overrun: None,
             ato: false,
             changeover: None,
             brakes: None,
@@ -763,15 +773,18 @@ impl Simulation {
             if self.phase == Phase::Closed {
                 self.reverse_boundary = self.position;
             }
-            if self.changeover.is_some() {
-                for section in changeover_sections(&self.course) {
-                    if section.end <= self.position {
-                        self.reverse_boundary = js::max(self.reverse_boundary, section.end);
-                    }
+            self.limit_reverse();
+        }
+        true
+    }
+    fn limit_reverse(&mut self) {
+        if self.changeover.is_some() {
+            for section in changeover_sections(&self.course) {
+                if section.end <= self.position {
+                    self.reverse_boundary = js::max(self.reverse_boundary, section.end);
                 }
             }
         }
-        true
     }
     pub fn operate_ato(&mut self) {
         if self.ato {
@@ -847,20 +860,33 @@ impl Simulation {
     }
     pub fn switch_mode(&mut self) {
         let drive = self.mode == Mode::Drive;
-        if self.derailment.is_some()
-            || self.reverser == Reverser::Reverse && self.speed > 0.
-            || self.brakes.is_some() && drive && self.phase == Phase::Missed
-        {
+        let backing = self.reverser == Reverser::Reverse && self.speed > 0.;
+        let handing_back = self.phase == Phase::Driving && self.reverser == Reverser::Reverse && self.remaining() < -ARRIVAL_WINDOW;
+        // A player may hand over a correction under way, not an arbitrary
+        // backwards move on the open line. Never turn a moving train around.
+        if self.derailment.is_some() || backing && (self.brakes.is_none() || self.remaining() > ARRIVAL_WINDOW) {
             return;
         }
-        self.reverser = Reverser::Forward;
+        if !backing {
+            self.reverser = Reverser::Forward;
+        }
         self.ato = false;
         self.auto_braking = false;
         self.derail_risk = 0.;
         self.terminal_brake = false;
         self.mode = if drive { Mode::Ride } else { Mode::Drive };
         self.update_changeover(drive);
-        self.notch = 0;
+        self.notch = if backing { -8 } else { 0 };
+        if self.brakes.is_some() && (backing || handing_back || self.phase == Phase::Missed) {
+            self.corrected = false;
+            self.manual = !drive;
+            if backing {
+                self.effort.lose_power();
+            } else {
+                // Allow the full warning interval even after a long manual stop.
+                self.set_stage(Phase::Missed);
+            }
+        }
         if drive {
             self.manual = false;
             if self.phase == Phase::Open {
@@ -888,6 +914,10 @@ impl Simulation {
         if self.ato {
             self.ato = false;
             self.auto_braking = false;
+            if self.phase == Phase::Missed || self.reverser == Reverser::Reverse {
+                self.corrected = false;
+                self.manual = true;
+            }
         }
         if n <= 0 {
             self.towing = false;
@@ -916,6 +946,7 @@ impl Simulation {
             self.depart();
         }
         if missed && self.notch > 0 {
+            self.corrected = false;
             self.set_stage(Phase::Driving);
         }
         self.update_brakes(0.);
@@ -989,13 +1020,85 @@ impl Simulation {
             self.arrive();
         }
     }
+    /// A cautious limit for the game, using the same overrun distance as the
+    /// other edition. Never override the departure or a change of equipment.
+    fn overrun_limit(&self) -> f64 {
+        js::min(120., self.course.half_train + 20.)
+    }
+    fn rear_blocked(&self) -> bool {
+        self.traction_blocked()
+            || self.towing
+            || self.radio.as_ref().is_some_and(|r| r.no_power(self.elapsed) || r.stay(self.elapsed))
+            || self.signals.as_ref().is_some_and(|s| s.followed() || s.cab.hold != Hold::None)
+    }
+    fn can_back_to(&self, marker: f64) -> bool {
+        if marker < self.reverse_boundary || self.position > marker + self.overrun_limit() || self.rear_blocked() {
+            return false;
+        }
+        // There is no reverse route setting in the game. Do not presume a
+        // route over points, or take either end back across a signal.
+        let half = self.course.half_train;
+        let signal = |d: f64| [d - half, d + half].into_iter().any(|x| x > marker && x <= self.position);
+        if self.signals.as_ref().is_some_and(|s| s.heads().any(signal)) {
+            return false;
+        }
+        !turnouts(&self.course).iter().chain(crossing_turnouts(&self.course)).any(|t| {
+            (t.main == Road::Own || t.branch == Road::Own)
+                && t.start.max(t.end) >= marker - half
+                && t.start.min(t.end) <= self.position + half
+        })
+    }
+    /// Entered at rest and with interlocked doors. The existing saved phase,
+    /// direction, correction flag, target and effort suffice to resume it.
+    fn take_over_miss(&mut self) {
+        self.notch = 0;
+        self.reverser = Reverser::Forward;
+        self.corrected = true;
+        self.manual = false;
+        let marker = self.target_platform().berth;
+        if self.remaining().abs() <= ARRIVAL_WINDOW {
+            return self.arrive();
+        }
+        if self.position < marker {
+            return self.set_stage(Phase::Driving);
+        }
+        self.limit_reverse();
+        if self.can_back_to(marker) {
+            self.overrun = Some(Overrun::Back);
+            self.reverser = Reverser::Reverse;
+            self.set_stage(Phase::Driving);
+            return;
+        }
+        // Keep the last real stop and its departure. Advance the target only
+        // to a scheduled call, without fabricating a stop or a door cycle.
+        let next = self.calls.iter().copied().find(|&i| i > self.target && self.course.stations[i].berth > self.position);
+        if let Some(i) = next {
+            self.target = i;
+        } else if self.goes_round() {
+            self.go_round();
+        } else {
+            // No station ahead. Remain interlocked in Missed, not a successful
+            // terminal arrival. A new handover may check again.
+            self.ato = false;
+            self.notch = -8;
+            self.overrun = Some(Overrun::Hold);
+            return;
+        }
+        self.reverse_boundary = self.position;
+        self.corrected = false;
+        self.announcer = false;
+        self.overrun = Some(Overrun::Next(self.target));
+        self.set_stage(Phase::Driving);
+    }
     fn arrive(&mut self) {
         let ride = self.mode == Mode::Ride;
         if self.brakes.is_none() || ride || self.ato {
             self.notch = 0;
         }
         self.derail_risk = 0.;
-        self.ato = false;
+        // After an ATO correction, release the one-stop command at door
+        // opening. Ordinary ATO arrivals still leave the doors to the player.
+        self.ato = self.ato && self.brakes.is_some() && self.corrected;
         self.terminal_brake = false;
         let marker = self.target_platform();
         let (d, name) = (marker.berth, marker.stop.name.clone());
@@ -1123,12 +1226,36 @@ impl Simulation {
     /// of motion and the gradient change when backing up on the same track.
     fn reverse_step(&mut self, dt: f64, a: f64, rolling: f64) {
         let v = self.speed;
-        let room = js::max(0., self.position - self.reverse_boundary);
+        let auto = self.mode == Mode::Ride || self.ato;
+        let mut room = js::max(0., self.position - self.reverse_boundary);
         let power = self.course.line.drive.traction(v);
-        self.effort.ask(a - rolling, power, self.notch == -9);
+        let mut limit = js::min(REVERSE_SPEED, (1.6 * room).sqrt());
+        let mut force = a - rolling;
+        if auto {
+            // Stop an inherited manual move before making a new decision.
+            // Do the same if a following train has entered during the move.
+            let left = -self.remaining();
+            if !self.corrected || self.notch == -9 || left < 0. || !self.can_back_to(self.target_platform().berth) {
+                self.notch = if self.corrected { -9 } else { -8 };
+                self.effort.lose_power();
+                force = if self.corrected { -self.course.line.drive.rapid() } else { -self.course.line.drive.service() };
+            } else {
+                // Creep under the existing reverse limit. At the marker the
+                // braking envelope tends to zero, travel is still integrated.
+                room = js::min(room, left);
+                limit = limit.min(1.8).min((0.8 * room).sqrt());
+                let demand = if room <= 0.01 || v > 0. && v * v >= 0.8 * room {
+                    -0.4
+                } else {
+                    clamp((limit - v) * 1.4, -0.4, 0.45)
+                };
+                force = clamp(demand - rolling, -self.course.line.drive.service(), power);
+                self.notch = if demand < 0. { -4 } else { 2 };
+            }
+        }
+        self.effort.ask(force, power, self.notch == -9);
         self.accel = self.effort.step(power, dt) + rolling;
         self.on_rail(rolling, dt);
-        let limit = js::min(REVERSE_SPEED, (1.6 * room).sqrt());
         self.speed = dynamics::velocity(v, self.accel, dt, limit);
         if v < 0.005 && self.notch <= 0 {
             self.speed = 0.;
@@ -1141,18 +1268,25 @@ impl Simulation {
         let dx = js::min(room, dynamics::travel(v, self.speed, dt));
         self.position -= dx;
         self.distance_travelled += dx;
-        self.update_changeover(false);
+        self.update_changeover(auto);
         self.maximum = js::max(self.maximum, self.velocity());
-        if self.at_reverse_boundary() {
+        if self.at_reverse_boundary() || auto && dx >= room {
             self.speed = 0.;
             self.accel = 0.;
             self.auto_braking = false;
         }
-        if self.speed == 0. && self.notch <= 0 {
+        if self.speed == 0. && (self.notch <= 0 || auto && dx >= room) {
             let remaining = self.remaining();
+            if auto {
+                self.reverser = Reverser::Forward;
+                self.notch = 0;
+                self.effort.lose_power();
+                self.corrected = true;
+            }
             if remaining.abs() <= ARRIVAL_WINDOW {
                 self.arrive();
             } else if remaining < -ARRIVAL_WINDOW {
+                self.corrected = false;
                 self.set_stage(Phase::Missed);
             }
         }
@@ -1264,8 +1398,14 @@ impl Simulation {
                 }
             }
             Phase::Missed => {
-                if self.brakes.is_none() && auto && t > 1.2 {
-                    self.recover();
+                if auto && t > 1.2 {
+                    if self.brakes.is_none() {
+                        self.recover();
+                    } else if !self.corrected && self.speed == 0. && self.traction_ready() && !stay
+                        && !self.radio.as_ref().is_some_and(|r| r.no_power(self.elapsed))
+                    {
+                        self.take_over_miss();
+                    }
                 }
             }
             Phase::Derailed | Phase::End => (),
@@ -1521,12 +1661,14 @@ impl Simulation {
         }
         let remaining = target_stop.berth - self.position;
         if remaining < -ARRIVAL_WINDOW {
-            let legacy_stop =
-                !seoul && (self.speed <= 0.02 || remaining < -js::min(120., course.half_train + 20.));
+            let legacy_stop = !seoul && (self.speed <= 0.02 || remaining < -self.overrun_limit());
             if self.speed == 0. || legacy_stop {
                 self.speed = 0.;
                 self.accel = 0.;
-                self.ato = false;
+                if !seoul {
+                    self.ato = false;
+                }
+                self.corrected = false;
                 self.auto_braking = false;
                 self.derail_risk = 0.;
                 self.set_stage(Phase::Missed);

@@ -1169,6 +1169,12 @@ impl Signals {
             .max_by(|&a, &b| self.others[a].at.total_cmp(&self.others[b].at))
             .map(|o| self.plan.rows[o].id)
     }
+    /// Include intercity trains on the player's road. The scene's guest list
+    /// omits the Gyeongbu mains even for a Seoul express using those tracks.
+    pub(crate) fn followed(&self) -> bool {
+        self.behind().is_some()
+            || self.guests_of(ME).is_some_and(|g| g.within(f64::NEG_INFINITY, self.others[ME].at))
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shown {
@@ -1312,8 +1318,12 @@ mod tests {
             }
         }
         // 하행에서 나란히 오면 시각표에서 뒤인 급행만 건넘선 앞에서 기다린다. 둘 다 기다리지는 않는다.
+        // 후진을 막는 후속 열차도 수원에서 실제로 한 선로를 쓰는 구간만 센다.
+        assert!(signals(true, [5000., 4700.]).followed());
+        assert!(!signals(true, [4700., 5000.]).followed());
         for off in [-150., -50., 50., 150.] {
             let s = signals(true, [3800., 3800. + off]);
+            assert!(!s.followed());
             let fork = 5000. + shared_at_suwon(true)[0];
             assert!(s.way(0).0 < fork && s.way(1).0 == f64::INFINITY, "{off}: {:?} {:?}", s.way(0), s.way(1));
         }

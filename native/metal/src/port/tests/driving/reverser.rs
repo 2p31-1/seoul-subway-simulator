@@ -1,6 +1,6 @@
 use crate::{locked, names};
 use seoul_port::seoul::changeover::changeover_sections;
-use seoul_port::simulation::{Cause, EventName, Mode, Phase, Reverser, Simulation};
+use seoul_port::simulation::{ARRIVAL_WINDOW, Cause, EventName, Mode, Overrun, Phase, REVERSE_SPEED, Reverser, Simulation};
 
 fn reverse(s: &mut Simulation) {
     s.set_notch(0);
@@ -171,6 +171,218 @@ fn backing_up_after_an_overrun_records_the_place_where_it_stopped() {
     s.set_notch(0);
     forward(&mut s);
     assert!(s.can_dispatch());
+}
+
+/// Exercise the normal missed-stop transition, including an active ATO leg.
+fn miss(s: &mut Simulation, by: f64, ato: bool) {
+    if ato {
+        s.operate_ato();
+        s.step(0.25);
+        assert!(s.ato);
+    } else {
+        s.set_notch(2);
+    }
+    assert_eq!(s.phase, Phase::Driving);
+    s.position = s.target_platform().berth + by;
+    s.speed = 0.;
+    s.notch = -8;
+    s.settle();
+    s.step(0.1);
+    assert_eq!((s.phase, s.ato, s.doors), (Phase::Missed, ato, 0.));
+}
+
+fn finish_correction(s: &mut Simulation) {
+    let (target, at, travelled) = (s.target, s.position, s.distance_travelled);
+    let mut moving = false;
+    for _ in 0..60 * 120 {
+        let before = s.position;
+        s.step(1. / 60.);
+        assert!(s.speed <= REVERSE_SPEED && s.position <= before && before - s.position <= REVERSE_SPEED / 60. + 1e-7);
+        if s.phase == Phase::Stopped {
+            break;
+        }
+        assert_eq!(s.doors, 0.);
+        moving |= s.speed > 0.;
+    }
+    assert!(moving && s.phase == Phase::Stopped);
+    assert_eq!((s.current, s.speed, s.reverser), (target, 0., Reverser::Forward));
+    assert!((s.distance_travelled - travelled - (at - s.position)).abs() < 1e-6);
+    assert!(s.last_error.abs() < 0.05, "stopped off the mark by {}", s.last_error);
+    assert_eq!(s.results.len(), 1);
+    assert!(s.results[0].automatic && s.results[0].corrected);
+    let stopped = s.position;
+    s.step(3.);
+    assert!(matches!(s.phase, Phase::Open | Phase::End) && !s.ato);
+    assert_eq!((s.doors, s.position), (1., stopped));
+    assert_eq!(names(s).iter().filter(|&&e| e == EventName::Arrival).count(), 1);
+}
+
+#[test]
+fn overrun_ride_and_one_leg_ato_back_to_the_berth_before_unlocking() {
+    for dir in [-1., 1.] {
+        for ato in [false, true] {
+            let mut s = locked("K2", dir, Some("강남"));
+            miss(&mut s, if ato { ARRIVAL_WINDOW + 0.01 } else { 8. }, ato);
+            let at = s.position;
+            if !ato {
+                s.step(12.);
+                assert_eq!(s.phase, Phase::Missed);
+                s.switch_mode();
+                assert_eq!(s.mode, Mode::Ride);
+            }
+            s.step(1.);
+            assert_eq!((s.phase, s.position, s.doors, s.overrun), (Phase::Missed, at, 0., None));
+            s.step(0.5);
+            assert_eq!((s.reverser, s.overrun.take()), (Reverser::Reverse, Some(Overrun::Back)));
+            finish_correction(&mut s);
+            if ato {
+                s.step(15.);
+                assert_eq!((s.mode, s.phase, s.doors), (Mode::Drive, Phase::Open, 1.));
+            }
+        }
+    }
+}
+
+#[test]
+fn overrun_handover_while_reversing_and_manual_cancellation() {
+    let mut s = locked("K2", 1., Some("강남"));
+    miss(&mut s, 12., false);
+    reverse(&mut s);
+    s.set_notch(4);
+    crate::until(&mut s, |s| s.speed > 0.4);
+    let state = (s.position, s.speed);
+    s.switch_mode();
+    assert_eq!((s.mode, s.reverser), (Mode::Ride, Reverser::Reverse));
+    assert_eq!((s.position, s.speed), state);
+    crate::until(&mut s, |s| s.phase == Phase::Missed);
+    assert!(s.position < state.0 && s.position > s.target_platform().berth);
+    finish_correction(&mut s);
+
+    let mut s = locked("K2", -1., Some("강남"));
+    miss(&mut s, 10., true);
+    crate::until(&mut s, |s| s.speed > 0.3);
+    s.set_notch(-8);
+    assert!(!s.ato);
+    s.step(12.);
+    assert_eq!((s.phase, s.speed, s.notch, s.doors), (Phase::Missed, 0., -8, 0.));
+    assert!(s.results.is_empty());
+}
+
+#[test]
+fn overrun_after_the_limit_or_with_an_intercity_follower_skips_only_the_missed_call() {
+    let mut far = locked("K2", 1., Some("강남"));
+    let limit = (far.course.half_train + 20.).min(120.);
+    miss(&mut far, limit + 0.01, false);
+    let mut followed = locked("Kc", 1., Some("회기"));
+    let rear = followed.position + followed.course.half_train + 700.;
+    miss(&mut followed, 4., false);
+    followed.set_signals(true);
+    assert!(followed.signals.as_mut().unwrap().park_guest(rear, 1e5));
+    assert!(followed.signals.as_ref().unwrap().guests(followed.service_time()).any(|t| t.at < followed.position));
+    for mut s in [far, followed] {
+        let (here, next, at) = (s.current, s.calls[2], s.position);
+        s.switch_mode();
+        s.step(1.4);
+        assert_eq!((s.phase, s.current, s.target), (Phase::Driving, here, next));
+        assert_eq!(s.overrun, Some(Overrun::Next(next)));
+        assert!(s.position >= at && s.doors == 0. && s.results.is_empty());
+        assert!(!names(&s).contains(&EventName::Arrival));
+    }
+}
+
+#[test]
+fn overrun_limit_is_inclusive_but_a_turnout_in_the_return_path_still_blocks_it() {
+    use seoul_port::scene::turnout::{Road, turnouts};
+
+    // Select by the track data, not by a guessed turnout location.
+    for (key, blocked) in [("K2", false), ("K9", true)] {
+        let mut s = locked(key, 1., None);
+        let half = s.course.half_train;
+        let limit = (half + 20.).min(120.);
+        let pair = s.calls.windows(2).find(|pair| {
+            let marker = s.course.stations[pair[1]].berth;
+            let points = turnouts(&s.course).iter().any(|t| {
+                t.main == Road::Own && t.start.max(t.end) >= marker - half && t.start.min(t.end) <= marker + half + limit
+            });
+            pair[1] < s.last && points == blocked
+        }).expect("ordinary station or approach to a passing loop");
+        (s.current, s.target) = (pair[0], pair[1]);
+        let target = s.target;
+        miss(&mut s, limit, false);
+        s.switch_mode();
+        s.step(1.4);
+        if blocked {
+            assert!(s.target > target);
+            assert_eq!(s.overrun, Some(Overrun::Next(s.target)));
+        } else {
+            assert_eq!((s.target, s.overrun), (target, Some(Overrun::Back)));
+        }
+    }
+}
+
+#[test]
+fn overrun_resume_keeps_the_wait_the_moving_brake_and_the_departure_boundary() {
+    use seoul_port::scene::world::view::Mode as View;
+    use seoul_port::seoul::environment::Preferences;
+    use seoul_port::session::Pick;
+    use seoul_port::simulation::saved::{Look, Saved};
+
+    let pick = Pick { key: "K2".into(), index: crate::stop("K2", "강남"), dir: 1., booking: None, vehicle: "312025".into() };
+    let look = Look { view: View::Passenger, car: 0, sitting: false, at: None, cab: None };
+    let fresh = || locked("K2", 1., Some("강남"));
+    let resume = |s: &Simulation, boundary: Option<f64>| {
+        let mut text = Saved::new(s, &pick, look, "real", 1.76e12).unwrap().write();
+        if let Some(d) = boundary {
+            let mut saved: serde_json::Value = serde_json::from_str(&text).unwrap();
+            saved["sim"]["reverseBoundary"] = d.into();
+            text = saved.to_string();
+        }
+        let saved = Saved::read(&text, &crate::NETWORK).unwrap();
+        let mut next = fresh();
+        next.resume(&saved, "real", &Preferences::default(), 1.76e12).unwrap();
+        assert_eq!((next.phase, next.mode, next.reverser), (s.phase, s.mode, s.reverser));
+        assert!(next.events.is_empty() && next.overrun.is_none());
+        assert!((next.position - s.position).abs() < 1e-7 && (next.speed - s.speed).abs() < 1e-7);
+        next
+    };
+    let mut s = fresh();
+    miss(&mut s, 8., false);
+    s.switch_mode();
+    s.step(0.8);
+    let marker = s.target_platform().berth;
+    let mut blocked = resume(&s, Some(marker + 0.01));
+    blocked.step(0.6);
+    assert_eq!(blocked.overrun, Some(Overrun::Next(s.calls[2])));
+    let mut allowed = resume(&s, Some(marker));
+    allowed.step(0.6);
+    assert_eq!(allowed.overrun, Some(Overrun::Back));
+    crate::until(&mut allowed, |s| s.speed > 0.3);
+    let mut moving = resume(&allowed, None);
+    finish_correction(&mut moving);
+    assert!(moving.overrun.is_none());
+}
+
+#[test]
+fn overrun_at_the_last_stop_ends_only_after_a_real_arrival() {
+    for far in [false, true] {
+        let mut s = locked("K4", 1., Some("정왕"));
+        assert_eq!(s.target, s.last);
+        // Model the stand after braking without driving into a buffer.
+        s.phase = Phase::Missed;
+        s.position = s.target_platform().berth + if far { 121. } else { 3. };
+        let at = s.position;
+        s.switch_mode();
+        if far {
+            s.step(20.);
+            assert_eq!((s.phase, s.position, s.doors), (Phase::Missed, at, 0.));
+            assert_eq!(s.overrun.take(), Some(Overrun::Hold));
+            s.step(3.);
+            assert!(s.overrun.is_none() && s.results.is_empty());
+        } else {
+            finish_correction(&mut s);
+            assert_eq!(s.phase, Phase::End);
+        }
+    }
 }
 
 #[test]
