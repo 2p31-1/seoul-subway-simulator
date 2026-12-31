@@ -1639,6 +1639,27 @@ fn a_way_to_enlarge_pictures_is_closed_where_it_is_missing() {
 }
 
 #[test]
+fn nearby_detail_warning_is_next_to_both_switches() {
+    for (width, height) in [(320., 568.), (667., 375.), (1200., 800.)] {
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 2. }, width < 1000., [0.; 4]);
+        ui.prefs.quality = "high".into();
+        ui.prefs.near_detail_off_by_default = true;
+        ui.settings();
+        frame(&mut ui);
+        let all = ui.all_elements();
+        let warning = all.iter().position(|e| e.kind == "text" && e.label.contains("함께 켜면 화면 표시가 느려질 수 있습니다")).unwrap();
+        for key in [Toggle::Ballast3d, Toggle::DetailedTrains] {
+            let switch = all[..warning].iter().find(|e| e.id == Act::Toggle(key).id()).unwrap();
+            assert!(!switch.on && !switch.disabled);
+        }
+        ui.show(all[warning].id);
+        frame(&mut ui);
+        assert!(ui.elements().iter().any(|e| e.id == all[warning].id));
+    }
+}
+
+#[test]
 fn nearby_detail_switches_are_independent_even_at_low_quality() {
     for (width, height, touch, quality) in [(320., 568., true, "low"), (667., 375., true, "auto"), (1200., 800., false, "high")] {
         let mut ui = interface();

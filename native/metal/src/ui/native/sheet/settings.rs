@@ -160,9 +160,15 @@ impl Settings<'_> {
         self.switch(ui, space, Toggle::Hdr, None, "HDR");
         self.switch(ui, space, Toggle::Fps, Some(icons::ACTIVITY), "FPS 표시 · F3");
         self.switch(ui, space, Toggle::Times, None, "운행 시각 표시");
+        ui.tree.leave(more);
         // Both switches stay available at every quality.
-        self.switch(ui, space, Toggle::Ballast3d, None, "자갈 입체");
-        self.switch(ui, space, Toggle::DetailedTrains, None, "주변 열차 자세히");
+        ui.add(pair.margin(8., 0., 0., 0.), |ui| {
+            self.switch(ui, space, Toggle::Ballast3d, None, "자갈 입체");
+            self.switch(ui, space, Toggle::DetailedTrains, None, "주변 열차 자세히");
+        });
+        ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(5., 0., 0., 0.).fixed() },
+            "‘자갈 입체’와 ‘주변 열차 자세히’를 함께 켜면 화면 표시가 느려질 수 있습니다.");
+        let more = ui.tree.enter(pair.margin(8., 0., 0., 0.));
         if self.quality != "낮음" {
             self.switch(ui, space, Toggle::Skin, None, "살갗의 빛 번짐");
             self.switch(ui, space, Toggle::FloorMirror, None, "바닥 반사");

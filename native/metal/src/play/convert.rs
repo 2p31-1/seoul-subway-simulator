@@ -271,6 +271,24 @@ mod tests {
     }
 
     #[test]
+    fn nearby_switches_and_scene_share_the_device_default() {
+        use seoul_ui::act::Toggle;
+
+        for quality in [Quality::Auto, Quality::Low, Quality::Medium, Quality::High] {
+            let regular = Prefs { quality: quality.key().into(), ..Prefs::default() };
+            for ballast_3d in [None, Some(false), Some(true)] {
+                for detailed_trains in [None, Some(false), Some(true)] {
+                    let p = Prefs { near_detail_off_by_default: true, ballast_3d, detailed_trains, ..regular.clone() };
+                    let expected = [ballast_3d.unwrap_or(false), detailed_trains.unwrap_or(false)];
+                    assert_eq!([Toggle::Ballast3d, Toggle::DetailedTrains].map(|t| p.on(false).contains(&t)), expected);
+                    let scene = preferences(&p);
+                    assert_eq!(scene, Preferences { ballast_3d: expected[0], detailed_trains: expected[1], ..preferences(&regular) });
+                }
+            }
+        }
+    }
+
+    #[test]
     fn detail_agrees_with_unprofiled_scenes_and_survives_reloading() {
         let mut p = Prefs::default();
         for q in [Quality::Low, Quality::Medium, Quality::Auto, Quality::High] {

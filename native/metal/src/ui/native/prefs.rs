@@ -62,7 +62,10 @@ pub struct Prefs {
     pub skin: bool,
     /// The scene is drawn once more for its image in the floor of a station.
     pub floor_mirror: bool,
-    /// Unset switches follow quality, including after a save and restart.
+    /// Supplied by the host at launch. A saved game can move to a different device.
+    #[serde(skip)]
+    pub near_detail_off_by_default: bool,
+    /// Unset switches follow the device and quality, even after a save and restart.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ballast_3d: Option<bool>,
     /// Model detail only. Traffic and signals still follow `trains`.
@@ -147,6 +150,7 @@ impl Default for Prefs {
             soft_shadows: None,
             skin: false,
             floor_mirror: false,
+            near_detail_off_by_default: false,
             ballast_3d: None,
             detailed_trains: None,
             hdr: false,
@@ -323,7 +327,7 @@ impl Prefs {
     /// Individual stones and nearby train detail. Auto adjusts the render
     /// scale at runtime. It does not change the selected quality to Low.
     pub fn near_detail(&self) -> [bool; 2] {
-        let default = self.quality != "low";
+        let default = !self.near_detail_off_by_default && self.quality != "low";
         [self.ballast_3d.unwrap_or(default), self.detailed_trains.unwrap_or(default)]
     }
     /// `voiced` tells whether announcements can be heard.
@@ -433,6 +437,34 @@ mod tests {
                     assert_eq!(read, p);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn device_defaults_do_not_turn_into_saved_choices() {
+        for first in [Toggle::Ballast3d, Toggle::DetailedTrains] {
+            let mut p = Prefs::read(r#"{"quality":"auto","nearDetailOffByDefault":true}"#);
+            assert!(!p.near_detail_off_by_default);
+            p.near_detail_off_by_default = true;
+            assert_eq!(p.near_detail(), [false, false]);
+            let untouched = p.write();
+            assert!(!untouched.contains("nearDetailOffByDefault") && !untouched.contains("ballast3d") && !untouched.contains("detailedTrains"));
+            assert_eq!(Prefs::read(&untouched).near_detail(), [true, true]);
+
+            p.toggle(first, true);
+            let picked = [first == Toggle::Ballast3d, first == Toggle::DetailedTrains];
+            for quality in ["low", "medium", "high", "auto"] {
+                p.quality = quality.into();
+                p = Prefs::read(&p.write());
+                p.near_detail_off_by_default = true;
+                assert_eq!(p.near_detail(), picked);
+                assert_eq!([p.ballast_3d, p.detailed_trains], picked.map(|v| v.then_some(true)));
+                assert_eq!([Toggle::Ballast3d, Toggle::DetailedTrains].map(|t| p.on(true).contains(&t)), picked);
+            }
+            p.toggle(first, true);
+            // The explicit off follows the player to a different device. Only
+            // the untouched switch follows the new device's default.
+            assert_eq!(Prefs::read(&p.write()).near_detail(), picked.map(|v| !v));
         }
     }
 

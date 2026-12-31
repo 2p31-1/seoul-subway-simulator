@@ -317,6 +317,7 @@ impl Native {
     /// what was stored by [`Request::Save`].
     pub fn new(public: &Path, settings: &str, window: Window, device: g::Device, queue: g::Queue, sound: Option<Sound>) -> Result<Self, String> {
         let mut session = Session::new(public, settings, window)?;
+        session.ui.prefs.near_detail_off_by_default = about::default_near_detail_off();
         session.ui.app = about::app();
         if upscale::supported(&device) {
             session.ui.no_upscale = "";
@@ -531,7 +532,8 @@ impl Native {
         self.moved = true;
     }
     /// Change the settings as the dialog does.
-    pub fn set(&mut self, prefs: seoul_ui::prefs::Prefs) {
+    pub fn set(&mut self, mut prefs: seoul_ui::prefs::Prefs) {
+        prefs.near_detail_off_by_default = self.session.ui.prefs.near_detail_off_by_default;
         self.with(|session, scene| session.set(scene, prefs));
     }
     /// The file which [`Request::Choose`] has asked for.
