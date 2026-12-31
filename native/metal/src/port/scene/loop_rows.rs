@@ -6,7 +6,7 @@ use crate::course::Course;
 use crate::js;
 use crate::lines::mix;
 use crate::material::{KeyMap, WEB_LOOK};
-use crate::seoul::map::l1::{loops_on_the_map, passing_mains, past_dujeong_lead};
+use crate::seoul::map::l1::{loops_on_the_map, passing_mains, past_dujeong_lead, under_dujeong_lead};
 
 const CELL: f64 = 8.;
 const STEP: f64 = 6.;
@@ -156,36 +156,42 @@ pub fn after_passing(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
 
 /// 이 조각의 처음, 가운데, 끝이 모두 부본선의 레일 위인가. 부본선에서 갈라져 나가는 조각은 남는다.
 ///
-/// 갈라지는 첫 칸은 끝이 부본선에서 `NEAR`보다 멀어도, `STEP` 앞의 표본에서 재면 그 안에 들기도 한다. 표본의 자리는 선형의 길이에 달려,
-/// 두정 북쪽의 갈래 다음 칸이 서울 급행의 장면에서만 숨고 레일이 15 m 비었다. 그 칸은 줄기의 갈래가 끝나는 마디에서 시작하므로 언제나 남긴다.
+/// 옆 거리는 부본선에 직각으로 잰다. 조각에 직각으로 재면 갈라지는 칸의 끝이 `NEAR`보다 멀어도 앞의 표본에서는 그 안에 들기도 하는데,
+/// 표본의 자리는 선형의 길이에 달렸다. 두정 북쪽의 갈래 다음 칸이 그래서 서울 급행의 장면에서만 숨고 레일이 15 m 비었다.
+/// 그 칸은 줄기의 갈래가 끝나는 마디에서 시작하므로 언제나 남기고, 갈래가 지나는 칸은 언제나 숨긴다.
 pub fn loop_row(c: &Course, row: [f64; 4]) -> bool {
-    !past_dujeong_lead(row) && within(c, row, NEAR)
+    !WEB_LOOK && (under_dujeong_lead(row) || !past_dujeong_lead(row) && beside(c, row, NEAR, true) == [true; 3])
 }
 /// 부본선과 침목이 겹칠 만큼 가까이 나란한 조각인가. 두 선로가 이렇게 가까운 곳은 분기기뿐이다.
 pub fn close_row(c: &Course, row: [f64; 4]) -> bool {
-    within(c, row, CLOSE)
+    beside(c, row, CLOSE, false) == [true; 3]
 }
 /// 이 조각의 처음, 가운데, 끝 가운데 하나라도 나란한 부본선에서 `most` 안인가.
 pub fn near_loop(c: &Course, row: [f64; 4], most: f64) -> bool {
-    beside(c, row, most).contains(&true)
+    beside(c, row, most, false).contains(&true)
 }
-fn within(c: &Course, row: [f64; 4], most: f64) -> bool {
-    beside(c, row, most) == [true; 3]
-}
-fn beside(c: &Course, [x, z, u, v]: [f64; 4], most: f64) -> [bool; 3] {
-    let length = js::hypot(&[u - x, v - z]);
-    if WEB_LOOK || length < 0.1 {
+fn beside(c: &Course, row: [f64; 4], most: f64, square: bool) -> [bool; 3] {
+    if WEB_LOOK {
         return [false; 3];
     }
-    let loops = &c.memo.peek(|| loops(c)).0;
+    beside_loops(&c.memo.peek(|| loops(c)).0, row, most, square)
+}
+/// 이 조각의 처음, 가운데, 끝이 저마다 나란한 부본선에서 `most` 안인가. `square`이면 표본에서 부본선이 가는 방향으로, 아니면 조각의
+/// 방향으로 앞뒤와 옆을 나눈다. 앞의 것은 곧은 선로에서 표본이 어디에 놓여도 같다.
+fn beside_loops(loops: &KeyMap<(i32, i32), Vec<[f64; 4]>>, [x, z, u, v]: [f64; 4], most: f64, square: bool) -> [bool; 3] {
+    let length = js::hypot(&[u - x, v - z]);
+    if length < 0.1 {
+        return [false; 3];
+    }
     let (dx, dz) = ((u - x) / length, (v - z) / length);
     let on = |t: f64| {
         let (px, pz) = (x + (u - x) * t, z + (v - z) * t);
         let (i, j) = cell(px, pz);
         let near = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))).filter_map(|k| loops.get(&k)).flatten();
-        near.into_iter().any(|[a, b, s, w]| {
+        near.into_iter().any(|&[a, b, s, w]| {
             let (p, q) = (a - px, b - pz);
-            js::abs(p * dx + q * dz) < STEP && js::abs(q * dx - p * dz) < most && js::abs(s * dz - w * dx) < 0.15
+            let (e, f) = if square { (s, w) } else { (dx, dz) };
+            js::abs(p * e + q * f) < STEP && js::abs(q * e - p * f) < most && js::abs(s * dz - w * dx) < 0.15
         })
     };
     [0., 0.5, 1.].map(on)
@@ -208,6 +214,51 @@ mod tests {
             let hidden = |[x, z, u, v]: [f64; 4]| [loop_row(&c, [x, z, u, v]), loop_row(&c, [u, v, x, z])];
             let found = [NORTH, SOUTH, COVERED].map(hidden);
             assert_eq!(found, [[false; 2], [false; 2], [true; 2]], "{} {:+}, {:.1} m", c.line.code, c.dir, c.length);
+        }
+    }
+
+    /// 곧은 부본선에서 갈라지는 칸은 표본이 어디에서 시작하든 같은 답을 얻는다. 끝이 2.07 m 떨어진 칸은 남고(두정 북쪽의 칸과 같은
+    /// 거리), 1.4 m 떨어진 칸은 숨는다. 조각에 직각으로 재면 앞의 칸이 표본의 자리에 따라 숨는다.
+    #[test]
+    fn a_leaving_row_does_not_depend_on_where_the_samples_fall() {
+        let leaving = [[0.84, 0., 2.07, 15.1], [2.07, 15.1, 0.84, 0.]];
+        let riding = [[0.17, 0., 1.4, 15.1], [1.4, 15.1, 0.17, 0.]];
+        for phase in js::upto(0., 6., 0.1) {
+            let mut loops: KeyMap<(i32, i32), Vec<[f64; 4]>> = KeyMap::default();
+            for z in js::upto(phase - 30., 45., STEP) {
+                loops.entry(cell(0., z)).or_default().push([0., z, 0., 1.]);
+            }
+            let hidden = |row: [f64; 4]| beside_loops(&loops, row, NEAR, true) == [true; 3];
+            assert_eq!((leaving.map(hidden), riding.map(hidden)), ([false; 2], [true; 2]), "{phase:.1} m");
+        }
+    }
+
+    /// 두정의 두 갈래가 지나는 칸은 어느 선형에서도 숨는다. 남쪽의 것은 끝이 대피선에서 1.71 m라 옆 거리만으로는 남아 레일이 두 벌이 된다.
+    #[test]
+    fn the_rows_under_the_leads_at_dujeong_are_hidden() {
+        const UNDER: [[f64; 4]; 2] = [[15070., 80713.1, 15071.4, 80728.1], [15129.8, 81403.8, 15130.9, 81419.7]];
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for c in db.trunk("K1S").into_iter().chain([1., -1.].map(|dir| seoul_express(&db, dir))) {
+            let hidden = UNDER.map(|[x, z, u, v]| [loop_row(&c, [x, z, u, v]), loop_row(&c, [u, v, x, z])]);
+            assert_eq!(hidden, [[true; 2]; 2], "{} {:+}, {:.1} m", c.line.code, c.dir, c.length);
+        }
+    }
+
+    /// 부본선에서 갈라져 끝이 2 m 넘게 떨어진 칸은 어느 선형에서도 남는다. 두 본선이나 두 선로의 사이로 갈라져 이음도 놓이지
+    /// 않는 자리라, 숨으면 그만큼 레일이 빈다.
+    #[test]
+    fn the_rows_that_leave_between_two_roads_are_kept() {
+        const ROWS: [(&str, [f64; 4]); 3] = [
+            ("노량진", [-2938.3, 5737.2, -2921.5, 5736.]),
+            ("수원", [2304.4, 34096.2, 2299.2, 34080.6]),
+            ("성환", [13199.4, 72837.3, 13201.4, 72851.]),
+        ];
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for c in db.trunk("K1S").into_iter().chain([1., -1.].map(|dir| seoul_express(&db, dir))) {
+            for (name, [x, z, u, v]) in ROWS {
+                let hidden = [loop_row(&c, [x, z, u, v]), loop_row(&c, [u, v, x, z])];
+                assert_eq!(hidden, [false; 2], "{name}, {} {:+}, {:.1} m", c.line.code, c.dir, c.length);
+            }
         }
     }
 }

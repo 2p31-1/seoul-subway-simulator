@@ -1328,6 +1328,16 @@ pub fn past_dujeong_lead([x, z, u, v]: [f64; 4]) -> bool {
         on(x, z) && on(u, v)
     })
 }
+/// 그 갈래가 지나는 배경의 칸인가. 갈래가 끝나는 마디에서 대피선 쪽으로 놓인 칸이고, 그 자리는 줄기가 그린다.
+pub fn under_dujeong_lead([x, z, u, v]: [f64; 4]) -> bool {
+    /// 지도의 점은 0.1 m로 반올림되어 있다.
+    const NEAR: f64 = 0.1;
+    DUJEONG_LEADS.iter().any(|(_, [a, b])| {
+        let at = |x: f64, z: f64| js::hypot(&[x - a[0], z - a[1]]) < NEAR;
+        let behind = |x: f64, z: f64| (x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1]) < 0.;
+        at(x, z) && behind(u, v) || at(u, v) && behind(x, z)
+    })
+}
 /// 줄기가 그 선로들 말고 따로 그리는 건넘선과 갈래의 수.
 const CROSSED_ROADS: usize = CROSSOVERS.len() + DUJEONG_LEADS.len();
 /// 천안의 시저스에서 나머지 세 다리는 줄기의 선로다(북쪽 624334401, 624334398, 624334418, 남쪽 624334428, 624334429, 624334431).
