@@ -1691,6 +1691,42 @@ fn a_box_in_the_way_is_found() {
     }
 }
 
+/// 한대앞의 상록수 쪽에서 4호선의 네 선로 노반이 끝난 뒤에도, 같은 높이로 나란한 수인분당선의 두 선로와 4호선 사이가 비지 않는다.
+/// 옆 선로 밑이 뚫려 자갈만 떠 보였다. 다리가 시작하기 전까지, 한 단면을 0.5 m마다 본다.
+#[test]
+fn the_suin_line_keeps_its_bed_beside_line_4() {
+    let kit = Surfaces::open();
+    kit.set("Seoul foliage", seoul_port::material::Material::standard());
+    let mut bare = vec![];
+    for dir in [1., -1.] {
+        let (c, _ground) = land("K4", dir);
+        let st = c.stations.iter().find(|s| s.stop.code == "449").unwrap().d;
+        let mut seen = 0;
+        // 사이가 뚫린 채로 끝나지 않는지, 노반이 바뀌는 269 m의 바로 뒤부터 본다.
+        for t in [269.5, 275., 290., 310., 330.] {
+            let d = st - c.dir * t;
+            let (a, z) = (d - 4., d + 4.);
+            let track = Stretch::new(&track_section(&c, &kit, a, z).model, &c, a, z);
+            let theirs: Vec<f64> = other_roads(&c).filter(|(i, [p, q])| line_code(&c, *i) == Some("Kd") && (*p..=*q).contains(&d)).map(|(i, _)| axis(&c, i, d)).collect();
+            let (lo, hi) = (theirs.iter().copied().fold(f64::INFINITY, f64::min), theirs.iter().copied().fold(f64::NEG_INFINITY, f64::max));
+            assert!(lo < -5. && hi > gap_at(&c, d) + 5., "{t} m: 수인분당선의 두 선로가 옆에 없음 {theirs:?}");
+            let cuts = track.across(d, |_| true);
+            let mut x = lo - 2.;
+            while x <= hi + 2. {
+                seen += 1;
+                // 레일에서 1 m 안에 위를 보는 면이 있는가. 벽의 옆면은 너비가 없어 세지 않는다.
+                let held = cuts.iter().any(|[p, q]| q[0] - p[0] > 0.05 && p[0] <= x && x <= q[0] && [p, q].iter().all(|e| (-1. ..0.1).contains(&e[1])));
+                if !held {
+                    bare.push(format!("{dir:+} {t} m: 옆 {x:+.1} m"));
+                }
+                x += 0.5;
+            }
+        }
+        println!("K4 {dir:+}: {seen}곳을 봄, 빈 곳은 지금까지 {}", bare.len());
+    }
+    assert!(bare.is_empty(), "{}곳이 빔\n{}", bare.len(), bare.join("\n"));
+}
+
 /// 노반의 가장자리가 한 자리에서 튀는 데마다 앞뒤를 지어, 난간과 옹벽이 이어지는 선로를 가로지르지 않는지 본다. 한대앞에서는 옆 선로가
 /// 끝나는 자리의 여유와 난간을 재는 자리의 여유가 같아, 4호선의 난간이 수인분당선의 두 선로를 가로질렀다.
 /// 시멘트와 쇠만 보고, 양쪽 4 m 안에서 같은 자리와 높이로 이어지는 선로만 본다. 벽돌이나 방음벽은 `line`이 본다.

@@ -310,6 +310,55 @@ pub(super) fn drawn_apart(c: &Course, a: f64, z: f64) -> Vec<(Arc<Course>, [f64;
     out
 }
 
+/// 4호선의 두 선로를 가운데 두고 나란히 나가는 수인분당선의 두 선로와, 둘이 함께 있는 구간.
+fn suin_around(c: &Course, a: f64, z: f64) -> Vec<([usize; 2], [f64; 2])> {
+    if WEB_LOOK || !c.line.shared || c.line.code != "K4" {
+        return vec![];
+    }
+    let theirs: Vec<_> = other_roads(c).filter(|(i, [p, q])| *p < z && *q > a && line_code(c, *i) == Some("Kd")).collect();
+    let mut out = vec![];
+    for (i, [p, q]) in &theirs {
+        for (j, [u, v]) in &theirs {
+            let (from, to) = (js::max(a, js::max(*p, *u)), js::min(z, js::min(*q, *v)));
+            let mid = (from + to) / 2.;
+            // 오이도 너머에서는 거꾸로 수인분당선이 안쪽이고, 4호선의 노반이 넷을 다 받친다.
+            let outside = || axis(c, *i, mid) < outer_axis(c, mid, -1.) - LEAST && axis(c, *j, mid) > outer_axis(c, mid, 1.) + LEAST;
+            if to - from > 0.1 && outside() {
+                out.push(([*i, *j], [from, to]));
+            }
+        }
+    }
+    out
+}
+/// 4호선의 장면에서 수인분당선의 노반과 난간도 지을 구간. 거리는 그 노선의 것이다. 한대앞의 상록수 쪽에서 역의 네 선로가 끝나면
+/// 4호선의 노반은 제 두 선로만큼 좁아지고, 같은 높이로 나란한 수인분당선에는 레일과 자갈만 있어 밑이 비었다. 그 노선의 장면이 짓는
+/// 것을 그대로 지으므로 어느 쪽에서 보아도 같은 노반이다.
+pub(super) fn bedded_apart(c: &Course, a: f64, z: f64) -> Vec<(Arc<Course>, [f64; 2])> {
+    let runs = suin_around(c, a, z);
+    let Some(o) = lines_beside(c).iter().find(|o| o.line.code == "Kd").filter(|_| !runs.is_empty()) else { return vec![] };
+    let there = |d: f64| {
+        let p = c.frame(d);
+        nearest_on(o, p.x, p.z)
+    };
+    let spans = runs.into_iter().filter_map(|(_, [p, q])| {
+        let (u, v) = (there(p)?, there(q)?);
+        let (u, v) = (js::max(0., js::min(u, v)), js::min(o.length, js::max(u, v)));
+        // 굽은 데서는 두 노선의 거리가 조금 다르다.
+        (v - u > 0.1 && v - u < 2. * (q - p) + 1.).then(|| (o.clone(), [u, v]))
+    });
+    spans.collect()
+}
+/// 그 노반의 윗면이 `x`에 있으면 이 열차의 레일에서 잰 높이. 4호선 둑의 풀과 나무가 그 밑에서 뚫고 올라오지 않게 한다.
+pub(super) fn suin_floor(c: &Course, d: f64, x: f64) -> Option<f64> {
+    /// 두 선로 사이에 깔린 자갈(`way::gap_floor`).
+    const TOP: f64 = -0.39;
+    let reference = c.track.lane.is_none();
+    suin_around(c, d - 0.1, d + 0.1).into_iter().filter(|_| reference).find_map(|([i, j], _)| {
+        let inside = x > axis(c, i, d) && x < axis(c, j, d);
+        inside.then(|| js::max(rise(c, i, d), rise(c, j, d)) + TOP)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
