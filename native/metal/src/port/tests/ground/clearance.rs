@@ -41,7 +41,7 @@ use seoul_port::seoul::map::{part_ends, third_end};
 use seoul_port::seoul::network::seoul_network;
 use seoul_port::scene::station::Station;
 use seoul_port::scene::street_finish::street_materials;
-use seoul_port::scene::way::{gap_at, siding_at, track_section};
+use seoul_port::scene::way::{gap_at, outer_axis, siding_at, track_section};
 use seoul_port::scene::world::ground::{BuiltPlot, Grounds, Order, Plot};
 use seoul_port::scene::world::work::{Job, Key, Piece as Made, Workshop};
 use seoul_port::seoul::map::outer_end;
@@ -1499,6 +1499,15 @@ mod around {
         measure_at("K1S", Some(&["배방", "온양온천", "신창"]));
     }
     #[test]
+    fn hanyang_and_oido() {
+        // 4호선과 수인분당선이 옆 선로를 그리다 끝내는 두 역. 난간이 서로의 선로를 가로지르지 않는다.
+        measure_at("K4", Some(&["한대앞", "오이도"]));
+    }
+    #[test]
+    fn hanyang_and_oido_of_suin() {
+        measure_at("Kd", Some(&["한대앞", "오이도"]));
+    }
+    #[test]
     fn geumjeong() {
         measure_at("K1S", Some(&["금정"]));
     }
@@ -1724,4 +1733,111 @@ fn a_box_in_the_way_is_found() {
         ride.hits(&nothing, &Stretch::new(&model, &c, a, z), a, z);
         assert!(ride.own_hit > 1., "{d}: {}", ride.own_hit);
     }
+}
+
+/// 한대앞의 상록수 쪽에서 4호선의 네 선로 노반이 끝난 뒤에도, 같은 높이로 나란한 수인분당선의 두 선로와 4호선 사이가 비지 않는다.
+/// 옆 선로 밑이 뚫려 자갈만 떠 보였다. 다리가 시작하기 전까지, 한 단면을 0.5 m마다 본다.
+#[test]
+fn the_suin_line_keeps_its_bed_beside_line_4() {
+    let kit = Surfaces::open();
+    kit.set("Seoul foliage", seoul_port::material::Material::standard());
+    let mut bare = vec![];
+    for dir in [1., -1.] {
+        let (c, _ground) = land("K4", dir);
+        let st = c.stations.iter().find(|s| s.stop.code == "449").unwrap().d;
+        let mut seen = 0;
+        // 사이가 뚫린 채로 끝나지 않는지, 노반이 바뀌는 269 m의 바로 뒤부터 본다.
+        for t in [269.5, 275., 290., 310., 330.] {
+            let d = st - c.dir * t;
+            let (a, z) = (d - 4., d + 4.);
+            let track = Stretch::new(&track_section(&c, &kit, a, z).model, &c, a, z);
+            let theirs: Vec<f64> = other_roads(&c).filter(|(i, [p, q])| line_code(&c, *i) == Some("Kd") && (*p..=*q).contains(&d)).map(|(i, _)| axis(&c, i, d)).collect();
+            let (lo, hi) = (theirs.iter().copied().fold(f64::INFINITY, f64::min), theirs.iter().copied().fold(f64::NEG_INFINITY, f64::max));
+            assert!(lo < -5. && hi > gap_at(&c, d) + 5., "{t} m: 수인분당선의 두 선로가 옆에 없음 {theirs:?}");
+            let cuts = track.across(d, |_| true);
+            let mut x = lo - 2.;
+            while x <= hi + 2. {
+                seen += 1;
+                // 레일에서 1 m 안에 위를 보는 면이 있는가. 벽의 옆면은 너비가 없어 세지 않는다.
+                let held = cuts.iter().any(|[p, q]| q[0] - p[0] > 0.05 && p[0] <= x && x <= q[0] && [p, q].iter().all(|e| (-1. ..0.1).contains(&e[1])));
+                if !held {
+                    bare.push(format!("{dir:+} {t} m: 옆 {x:+.1} m"));
+                }
+                x += 0.5;
+            }
+        }
+        println!("K4 {dir:+}: {seen}곳을 봄, 빈 곳은 지금까지 {}", bare.len());
+    }
+    assert!(bare.is_empty(), "{}곳이 빔\n{}", bare.len(), bare.join("\n"));
+}
+
+/// 노반의 가장자리가 한 자리에서 튀는 데마다 앞뒤를 지어, 난간과 옹벽이 이어지는 선로를 가로지르지 않는지 본다. 한대앞에서는 옆 선로가
+/// 끝나는 자리의 여유와 난간을 재는 자리의 여유가 같아, 4호선의 난간이 수인분당선의 두 선로를 가로질렀다.
+/// 시멘트와 쇠만 보고, 양쪽 4 m 안에서 같은 자리와 높이로 이어지는 선로만 본다. 벽돌이나 방음벽은 `line`이 본다.
+#[test]
+fn no_railing_crosses_a_road_where_the_edge_steps_aside() {
+    /// 이보다 크게 튀는 가장자리만 본다. 선로 하나가 드나들면 3 m가 넘는다.
+    const STEP: f64 = 1.2;
+    const ROOM: f64 = 4.;
+    let every: Vec<String> = FILES.net.iter().map(|l| l.code.to_string()).collect();
+    let usual: Vec<&str> = every.iter().map(String::as_str).collect();
+    let (mut failed, mut seen) = (vec![], 0);
+    for key in lines(&usual) {
+        let kit = Surfaces::open();
+        kit.set("Seoul foliage", seoul_port::material::Material::standard());
+        let mut steps = 0;
+        for dir in [1., -1.] {
+            let (c, _ground) = land(&key, dir);
+            let mut places: Vec<f64> = vec![];
+            for side in [-1., 1.] {
+                let edge = |d: f64| outer_axis(&c, d, side);
+                for i in 0..c.length.floor() as usize {
+                    let (mut a, mut z) = (i as f64, i as f64 + 1.);
+                    if (edge(a) - edge(z)).abs() < STEP {
+                        continue;
+                    }
+                    // 더 많이 바뀌는 반쪽을 따라간다. 완만하게 벌어지는 데서는 차이가 사라진다.
+                    while z - a > 1e-7 {
+                        let m = (a + z) / 2.;
+                        if (edge(a) - edge(m)).abs() > (edge(m) - edge(z)).abs() { z = m } else { a = m }
+                    }
+                    if (edge(a) - edge(z)).abs() > STEP && places.iter().all(|d| (d - a).abs() > 0.5) {
+                        places.push(a);
+                    }
+                }
+            }
+            for at in places {
+                steps += 1;
+                let (a, z) = ((at - ROOM).max(0.), (at + ROOM).min(c.length));
+                let track = Stretch::new(&track_section(&c, &kit, a, z).model, &c, a, z);
+                let roads = |d: f64| -> Vec<[f64; 2]> {
+                    let rails = track.rails(d);
+                    let pairs = rails.iter().enumerate().flat_map(|(i, l)| rails[i + 1..].iter().map(move |r| (l, r)));
+                    pairs.filter(|(l, r)| (1.4..1.6).contains(&(r[0] - l[0])) && (r[1] - l[1]).abs() < 2. * CANT).map(|(l, r)| [(l[0] + r[0]) / 2., (l[1] + r[1]) / 2.]).collect()
+                };
+                let (before, after) = (roads(a + 0.3), roads(z - 0.3));
+                let same = |p: &[f64; 2], q: &[f64; 2]| (p[0] - q[0]).abs() < 0.8 && (p[1] - q[1]).abs() < LEVEL;
+                for p in before.iter().filter(|p| after.iter().any(|q| same(p, q))) {
+                    let across = track.pieces.iter().filter(|t| t.material == Mat::CEMENT || t.material == Mat::STEEL).filter(|t| {
+                        let [d, x, y] = [0, 1, 2].map(|k| extent(&t.at, k));
+                        d.1 > at - 3. && d.0 < at + 3. && x.0 < p[0] - 0.3 && x.1 > p[0] + 0.3 && y.1 > p[1] + LOW && y.0 < p[1] + HIGH
+                    });
+                    let (mut count, mut high) = (0, [f64::INFINITY, f64::NEG_INFINITY]);
+                    for t in across {
+                        let y = extent(&t.at, 2);
+                        (count, high) = (count + 1, [high[0].min(y.0 - p[1]), high[1].max(y.1 - p[1])]);
+                    }
+                    if count > 0 {
+                        let (st, q) = (c.nearest(at), c.frame(at));
+                        let own = if p[0].abs() < 0.8 { " 달리는 선로" } else { "" };
+                        failed.push(format!("{key} {dir:+}: {} {:+.1} m [{:.0}, {:.0}] 옆 {:+.2} m의 선로{own}, 면 {count}개, 레일에서 {:.2}~{:.2} m", st.stop.name, (at - st.d) * c.dir, q.x, q.z, p[0], high[0], high[1]));
+                    }
+                }
+            }
+        }
+        seen += steps;
+        println!("{key}: 가장자리가 튀는 자리 {steps}곳");
+    }
+    assert!(seen > 0 || std::env::var_os("PLACES").is_some(), "본 자리가 없음");
+    assert!(failed.is_empty(), "{}곳\n{}", failed.len(), failed.join("\n"));
 }

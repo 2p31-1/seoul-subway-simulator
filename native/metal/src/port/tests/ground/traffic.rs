@@ -747,3 +747,197 @@ fn cars_wait_at_level_crossings_and_then_cross() {
     assert!(failed.is_empty(), "차가 건너지 않거나 닫힌 뒤에도 남은 건널목: {failed:?}");
     assert!(seen >= 5, "건널목 {seen}곳");
 }
+
+/// 개방 전후 같은 차가 정지선을 지켜 섰다가 본선을 실제로 비울 때까지 0.1초마다 그린 자리를 잇는다.
+/// 개방 때의 통행량과 폐쇄 중의 빈 선로만으로는 앞에서 기다리던 차의 재출발을 알 수 없다.
+#[test]
+fn stopped_cars_restart_and_cross_after_the_gates_reopen() {
+    use seoul_port::scene::gyeongwon_river::gyeongwon_crossings;
+    use seoul_port::scene::road_rail::{crossing_poses, level_openings};
+    use seoul_port::scene::road_traffic::{RoadTraffic, vehicle_pose};
+
+    #[derive(Clone, Copy)]
+    struct Line {
+        point: [f64; 2],
+        axis: [f64; 2],
+        clear: f64,
+    }
+    impl Line {
+        fn along(self, [x, z]: [f64; 2]) -> f64 {
+            (x - self.point[0]) * self.axis[0] + (z - self.point[1]) * self.axis[1]
+        }
+    }
+    struct Wait {
+        line: Line,
+        at: [f64; 2],
+        side: f64,
+        stopped: usize,
+        restarted: Option<usize>,
+        over: Option<usize>,
+    }
+
+    super::road_features();
+    let kit = Surfaces::open();
+    load_seoul_trees(&kit);
+    let mut failures = vec![];
+    let (mut seen, mut passed) = (0, 0);
+    for key in ["Kc", "KcN"] {
+        let (c, land) = land(key, 1.);
+        let (open, cells) = around(&c);
+        let (ways, rails) = trains(&c, &land, &open, &cells);
+        let envelope = land.envelope.clone();
+        let clearance: Arc<Clear> = Arc::new(move |x, z, w, l, r| envelope.floor(x, z, w, l, r));
+        let source = StreetSource { course: c.clone(), kit: kit.clone(), land: land.clone(), clearance, grade: land.grade.clone() };
+        // crossing_poses와 같은 차례. 차로가 아예 빠져도 검사 대상에서 없어지지 않게 도로 자료로 고른다.
+        let crossings = gyeongwon_crossings(&c);
+        let ds: Vec<f64> = crossings.0.iter().map(|p| p.d).chain(level_openings(&c).into_iter().map(|[d, _]| d)).collect();
+        let mut sites = std::collections::BTreeSet::new();
+        for id in cells.iter().flat_map(|cell| land.grade.roads.corrected(*cell)) {
+            let road = &land.grade.roads[id];
+            if let Some(crossing) = rail_crossing(&c, road).filter(|_| road.chained) {
+                sites.insert(crossing.site);
+            }
+        }
+        assert!(!sites.is_empty(), "{key} 건널목이 없음");
+        for site in sites {
+            seen += 1;
+            let d = ds[site];
+            let p = c.frame(d);
+            let off = p.onto(gap_at(&c, d) * 0.5 * c.layout_sign(d));
+            let side = |[x, z]: [f64; 2]| (z - p.z) * p.dx - (x - p.x) * p.dz - off;
+            let (i, j) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
+            let cells: Vec<Cell> = (i - 2..=i + 2).flat_map(|a| (j - 2..=j + 2).map(move |b| (a, b))).collect();
+            let mut lanes = vec![];
+            for &(i, j) in &cells {
+                let near = (i - 2..=i + 2).flat_map(|a| (j - 2..=j + 2).map(move |b| (a, b))).collect();
+                let streets = Streets { roads: land.roads.clone(), tiles: Arc::new(near) };
+                let mut grove = Batch::new(&c, &kit, "");
+                grove.streets = Some(streets.check());
+                lanes.extend(RoadTile::new(&source, &grove, (i, j), &streets).traffic);
+            }
+            let mut lines = vec![];
+            for lane in &lanes {
+                if let (Some((s, clear)), Some(at)) = (lane.rail, lane.stop) {
+                    if s == site {
+                        let a = lane_position(lane, (at - lane.offset) / lane.length);
+                        lines.push(Line { point: [a.x, a.z], axis: [lane.sign * lane.dx, lane.sign * lane.dz], clear });
+                    }
+                }
+            }
+            let label = format!("{key} 건널목 {site} [{:.1}, {:.1}]", p.x, p.z);
+            if lines.is_empty() {
+                failures.push(format!("{label} 차로의 정지선이 없음"));
+                continue;
+            }
+
+            let mut traffic = RoadTraffic::new();
+            let mut waits = BTreeMap::<u64, Wait>::new();
+            // 이름마다 끊기지 않은 첫 자리, 직전 자리, 직전 이동 거리, 연속 정지 구간 수.
+            let mut previous = HashMap::<u64, ([f64; 2], [f64; 2], f64, usize)>::new();
+            let (mut closed, mut down, mut opened) = (None, None, None);
+            let mut through = 0;
+            // vanishing과 같은 시각, 900 m 앞에서 16 m/s로 들어오는 열차. 신호 한 바퀴 이상 더 본다.
+            for step in 0..=1800 {
+                let time = 500. + step as f64 * 0.1;
+                let poses = crossing_poses(&c, d - 900. + step as f64 * 1.6, time, Vec::new);
+                traffic.shut = poses.iter().map(|pose| pose.blink >= 0.).collect();
+                let shut = traffic.shut[site];
+                if shut {
+                    assert!(step > 0 && opened.is_none(), "{label} 개폐 순서");
+                    closed.get_or_insert(step);
+                    if poses[site].angle.abs() < 0.001 {
+                        down.get_or_insert(step);
+                    }
+                } else if closed.is_some() && opened.is_none() {
+                    assert!(down.is_some() && poses[site].angle > 1.43, "{label} 차단기 개폐각");
+                    opened = Some(step);
+                    if waits.is_empty() {
+                        break;
+                    }
+                }
+                traffic.arrange(p.x, p.z, time, true, || lanes.clone(), step == 0, false);
+                let drawn: HashMap<_, _> = traffic.drawn().collect();
+                let mut now = HashMap::new();
+                for v in traffic.driving().filter(|v| !v.bike) {
+                    let id = v.name;
+                    let Some(&at) = drawn.get(&id) else { continue };
+                    let (start, last, past, still) = previous.get(&id).copied().unwrap_or((at, at, 2.5, 0));
+                    let delta = (at[0] - last[0]).hypot(at[1] - last[1]);
+                    let still = if delta < 0.01 { still + 1 } else { 0 };
+                    let half = vehicle_half(v.kind);
+                    assert!(now.insert(id, (start, at, delta, still)).is_none(), "{label} 차 {id} 중복");
+                    let stopped = shut && v.braking && still >= 10 && closed.is_some_and(|first| step >= first + 10);
+                    if !stopped && !waits.contains_key(&id) {
+                        continue;
+                    }
+                    let (point, _, yaw) = vehicle_pose(&v);
+                    if stopped && !waits.contains_key(&id) {
+                        // 선두가 적어도 1 m 전진한 뒤 정지선 앞에 1초 연속 서야 한다.
+                        // 도중에 차로가 끝나면 합류를 위해 1 m 뒤에서 서는 것이 RoadFlow의 규칙이다.
+                        let line = lines.iter().find(|g| {
+                            let [dx, dz] = g.axis;
+                            let lateral = (at[1] - g.point[1]) * dx - (at[0] - g.point[0]) * dz;
+                            let gap = -g.along(at) - half;
+                            let heading = dx * yaw.sin() + dz * yaw.cos();
+                            lateral.abs() < 1.25 && heading > 0.95 && (-0.05..=1.1).contains(&gap) && g.along(at) - g.along(start) >= 1.
+                        });
+                        if let Some(&line) = line {
+                            waits.insert(id, Wait { line, at, side: side(at).signum(), stopped: step - 10, restarted: None, over: None });
+                        }
+                    }
+                    if let Some(w) = waits.get_mut(&id) {
+                        let distance = w.line.along(at);
+                        let detail = || format!("{label} 차 {id} {time:.1}초 [{:.2}, {:.2}]", at[0], at[1]);
+                        if delta > past + 0.6 {
+                            failures.push(format!("{} 뜀 {past:.2} → {delta:.2} m", detail()));
+                            waits.remove(&id);
+                        } else if shut {
+                            if distance + half > 0.05 {
+                                failures.push(format!("{} 닫힌 동안 정지선 통과", detail()));
+                                waits.remove(&id);
+                            }
+                        } else {
+                            if distance - w.line.along(w.at) > 0.10 {
+                                w.restarted.get_or_insert(step);
+                            }
+                            let car = Solid { x: point.x, z: point.z, dx: yaw.sin(), dz: yaw.cos(), half: [1.25, half], y: [point.y + 0.25, point.y + BUS], owner: 0 };
+                            let on = meets(&ways, &car).iter().any(|i| rails[ways.list[*i as usize].owner].d.is_some_and(|s| (s - d).abs() < w.line.clear + STEP));
+                            if on && w.restarted.is_some() {
+                                w.over.get_or_insert(step);
+                            }
+                            // 같은 이름이 그려진 채 본선과 만나고, 반대쪽으로 넘어가 꼬리까지 통과한다.
+                            if let (Some(restart), Some(over)) = (w.restarted, w.over) {
+                                if !on && side(at) * w.side < 0. && distance - half > w.line.clear {
+                                    let seconds = |i: usize| 500. + i as f64 * 0.1;
+                                    println!(
+                                        "{label} 차 {id} 경보 {:.1} 닫힘 {:.1} 정차 {:.1} 정지선 앞 {:.2} m 열림 {:.1} 재출발 {:.1} 본선 {:.1} 꼬리 통과 {time:.1}초",
+                                        seconds(closed.unwrap()), seconds(down.unwrap()), seconds(w.stopped), -w.line.along(w.at) - half, seconds(opened.unwrap()), seconds(restart), seconds(over)
+                                    );
+                                    through += 1;
+                                    waits.remove(&id);
+                                }
+                            }
+                        }
+                    }
+                }
+                waits.retain(|id, _| {
+                    let here = now.contains_key(id);
+                    if !here {
+                        failures.push(format!("{label} 차 {id} 통과 전 {time:.1}초에 사라짐"));
+                    }
+                    here
+                });
+                previous = now;
+                if opened.is_some_and(|at| waits.is_empty() || step - at >= 950) {
+                    break;
+                }
+            }
+            if through == 0 || !waits.is_empty() {
+                failures.push(format!("{label} 닫힘 {closed:?} 열림 {opened:?} 통과 {through} 미통과 {:?}", waits.keys()));
+            }
+            passed += through;
+        }
+    }
+    println!("본 건널목 {seen}곳, 정차 뒤 다시 건넌 차 {passed}대");
+    assert!(seen >= 5 && failures.is_empty(), "건널목 {seen}곳 {failures:#?}");
+}

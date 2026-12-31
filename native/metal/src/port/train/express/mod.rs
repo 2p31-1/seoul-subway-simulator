@@ -613,3 +613,129 @@ fn ktx_with_controls(lights: Circuits) -> (Detail, Vec<Control>) {
     }
     (Detail { model, cars }, controls)
 }
+
+#[cfg(test)]
+#[test]
+fn ktx_moving_panes_follow_the_saloon_in_full_and_simple_models() {
+    fn leaf<'a>(set: &'a Detail, list: &[usize], node: usize) -> [&'a Draw; 2] {
+        let mut found = list.iter().map(|&i| &set.model.draws[i]).filter(|d| d.node == node);
+        let pair = [found.next().unwrap(), found.next().unwrap()];
+        assert!(found.next().is_none());
+        pair
+    }
+    fn mesh(draw: &Draw) -> &Arc<CoachGeometry> {
+        let Shape::Coach(g) = &draw.shape else { panic!() };
+        g
+    }
+    for lit in [true, false] {
+        // 영업 중 객실 점등과, 운전실을 켠 채 객실만 소등한 경우를 각각 한 편성씩 검사한다.
+        let set =
+            if lit { make_detail(&Surfaces::default(), IntercityKind::Ktx).unwrap() } else { ktx_lit(Circuits { saloon: false, ..Circuits::ON }) }
+                .for_traffic();
+        let simple = set.clone().middle_only();
+        let mut hinges = std::collections::HashSet::new();
+        let mut panes = std::collections::HashSet::new();
+        assert_eq!(set.cars.len(), 20);
+        for (i, car) in set.cars.iter().enumerate() {
+            let compact = &simple.cars[i];
+            if i == 0 || i == 19 {
+                assert!(car.leaves.is_none() && compact.leaves.is_none());
+                continue;
+            }
+            let tail = usize::from(i >= 10);
+            let sign = |model: &Model, list: &[usize]| list.iter().copied().find(|&d| model.draws[d].material == signs::SIGN).unwrap();
+            let original = &set.model.draws[sign(&set.model, &car.near)];
+            assert_eq!(original, &simple.model.draws[sign(&simple.model, &compact.middle)]);
+            let fixed = mesh(&set.model.draws[car.middle[0]]);
+            let mut windows = fixed.vertices.iter().filter(|v| v.finish[3] == 30).peekable();
+            let finish = windows.peek().unwrap().finish;
+            assert_eq!(finish[2], if lit { 18 } else { 0 });
+            // 문간 천장등은 객실 스위치에만 연결된다. 투명 유리 바로 뒤에 고정 판이 없어야 한다.
+            let lamps = fixed.vertices.iter().filter(|v| v.finish[3] == 1 && v.finish[2] == 128).count();
+            assert_eq!(lamps, if lit { 3 * 24 } else { 0 });
+            let door = if i == 1 || i == 18 { -5.95 } else { -6.60 };
+            assert!(windows.all(|v| v.finish == finish && f64::from(v.position[2]) > door + 0.444 + 0.97));
+            for (k, (hinge, home)) in car.leaves.unwrap().into_iter().enumerate() {
+                assert!(hinges.insert(hinge));
+                let [plate, glass] = leaf(&set, &car.near, hinge);
+                let [shell, tint] = leaf(&set, &car.middle, hinge);
+                let [body, window] = leaf(&simple, &compact.middle, hinge);
+                assert_eq!((plate.material, shell.material, glass.material), (BODY[tail], BODY[tail], GLASS[tail]));
+                assert_eq!((glass, shell), (tint, body));
+                assert_eq!(tint, window);
+                assert!(Arc::ptr_eq(mesh(glass), mesh(tint)) && Arc::ptr_eq(mesh(tint), mesh(window)));
+                assert!(Arc::ptr_eq(mesh(shell), mesh(body)));
+                let (a, b, g) = (mesh(plate), mesh(shell), mesh(glass));
+                panes.insert(Arc::as_ptr(b));
+                assert_eq!(plate, shell);
+                assert!(Arc::ptr_eq(a, b));
+                assert!(b.vertices.iter().all(|v| v.finish[3] != 30));
+                assert_eq!((g.vertices.len(), g.indices.len()), (8, 12));
+                assert!(g.vertices.iter().all(|v| v.finish == [13, 0, 0, 14]));
+                for side in 0..2 {
+                    for t in [0., 0.5, 1.] {
+                        let mut open = [0.; 2];
+                        open[side] = t;
+                        let full = car.doors(open).unwrap();
+                        assert_eq!(Some(full), compact.doors(open));
+                        let (node, at) = full[k];
+                        assert_eq!(node, hinge);
+                        if side != (k ^ tail) || t == 0. {
+                            assert_eq!(at, home);
+                        } else {
+                            let slide = at.elements[14] - home.elements[14];
+                            assert!((at.elements[12] - SIDES[k] * 0.075).abs() < 1e-9);
+                            assert!(if t == 1. { (slide - 0.97).abs() < 1e-9 } else { slide > 0. && slide < 0.97 });
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!((hinges.len(), panes.len()), (36, 4));
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn ktx_closed_moving_panes_line_up_with_fixed_distant_doors() {
+    use crate::train::geometry::finish_bytes;
+
+    let far = make_far(&Surfaces::default(), IntercityKind::Ktx).unwrap();
+    let detail = ktx_set();
+    let finish = finish_bytes(ktx::FAR_PANE);
+    assert_eq!(far.draws.len(), 20);
+    let mut count = 0;
+    for (i, car) in detail.cars.iter().enumerate().skip(1).take(18) {
+        let draw = &far.draws[i];
+        assert_eq!(draw.material, BODY[usize::from(i >= 10)]);
+        let Shape::Coach(shell) = &draw.shape else { panic!() };
+        let door = if i == 1 || i == 18 { -5.95 } else { -6.60 };
+        for (k, (hinge, at)) in car.doors([0., 0.]).unwrap().into_iter().enumerate() {
+            let tint = GLASS[usize::from(i >= 10)];
+            let glass = car.middle.iter().map(|&d| &detail.model.draws[d]).find(|d| d.node == hinge && d.material == tint).unwrap();
+            let Shape::Coach(leaf) = &glass.shape else { panic!() };
+            let fixed = shell.vertices.iter().filter(|v| {
+                let [x, _, z] = v.position.map(f64::from);
+                v.finish[3] == 30 && x * SIDES[k] > 0. && (z - door).abs() < 0.45
+            });
+            assert_eq!((leaf.vertices.len(), fixed.clone().count()), (8, 8));
+            let mut edges = [false; 2];
+            for (a, b) in leaf.vertices.iter().zip(fixed) {
+                assert_eq!(a.finish, [13, 0, 0, 14]);
+                assert_eq!(b.finish, finish);
+                assert_eq!(a.normal[..3], b.normal[..3]);
+                let inset = SIDES[k] * f64::from(a.position[0] - b.position[0]);
+                assert!((inset - 0.004).abs() < 1e-6);
+                assert_eq!(a.position[1], b.position[1]);
+                let outer = f64::from(a.position[2]) + at.elements[14] - door;
+                let inner = f64::from(b.position[2]) - door - 0.14;
+                assert!((outer.abs() - 0.444).abs() < 1e-6 && (inner.abs() - 0.23).abs() < 1e-6);
+                assert_eq!(outer.signum(), inner.signum());
+                edges[usize::from(inner > 0.)] = true;
+            }
+            assert_eq!(edges, [true; 2]);
+            count += 1;
+        }
+    }
+    assert_eq!(count, 36);
+}

@@ -789,8 +789,9 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     // 한대앞의 상록수 쪽은 네 선로가 약 570 m 나란하다. 역이 그리는 옆 선로는 HANYANG_END까지
     // 곧고, 그 뒤는 구내(hanyang_yard.rs)와 옆 계통의 선로가 잇는다. 오이도의 달월 쪽도 같다.
     if let Some(end) = parallel(c, s, d).filter(|_| d != s.d) {
-        // 토막의 끝도 옆 선로의 것이다. 거기서 0을 주면 마지막 1 m에서 레일이 본선까지 옆으로 꺾인다.
-        return if js::abs(d - s.d) < end + 1e-6 { siding_at(c, s.d) } else { 0. };
+        // 토막의 끝도 옆 선로의 것이다. 거기서 0을 주면 마지막 1 m에서 레일이 본선까지 옆으로 꺾인다. 바깥 토막의 난간은 끝에서 1e-6 m
+        // 떨어진 데서 재므로(way.rs의 `inside`) 여유는 그보다 작아야 한다. 같으면 반올림에 따라 난간이 옆 선로를 가로지른다.
+        return if js::abs(d - s.d) < end + 1e-7 { siding_at(c, s.d) } else { 0. };
     }
     let side = if s.siding.as_deref() == Some("outer") { 1. } else { -1. };
     // 지하역은 OSM의 자리가 흐려서 섬의 너비를 바꾸지 않는다.
@@ -826,6 +827,9 @@ mod tests {
                 assert!(js::abs(road(end) - road(end - 1.)) < 1e-6, "{code} {:+}: {:.2}", c.dir, road(end));
                 assert!(js::abs(fit_turnout(&c, s, side, 0.) - (s.d + side * end)) < 1e-6, "{code} {:+}", c.dir);
                 assert!(js::abs(road(end + 1.)) < 1e-6, "{code} {:+}: {:.2}", c.dir, road(end + 1.));
+                // 난간이 두 토막에서 재는 자리.
+                assert!(js::abs(road(end - 1e-6) - road(end - 1.)) < 1e-6, "{code} {:+}: {:.2}", c.dir, road(end - 1e-6));
+                assert!(js::abs(road(end + 1e-6)) < 1e-6, "{code} {:+}: 난간이 옆 선로를 가로지름 {:.2}", c.dir, road(end + 1e-6));
             }
         }
     }

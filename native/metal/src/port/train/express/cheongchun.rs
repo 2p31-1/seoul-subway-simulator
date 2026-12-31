@@ -909,8 +909,9 @@ fn wall(sh: &Shell, car: Coach, s: f64) {
         );
     }
 }
-fn leaf(s: f64, view: View, lights: Lights) -> Shapes {
-    let sh = Shell::new(view, lights);
+// 문짝은 두 단계에서 같은 투명 유리와 고무틀을 쓴다. 근경처럼 유리 표면은 외판보다 32 mm 안쪽이다.
+fn leaf(s: f64, lights: Lights) -> Shapes {
+    let sh = Shell::new(View::Near, lights);
     let m = &sh.body;
     let x = 1.573;
     let w = DOOR - 0.012;
@@ -926,16 +927,14 @@ fn leaf(s: f64, view: View, lights: Lights) -> Shapes {
     panel(0.2785, r, 1.9185, 2.7135);
     pane(&sh, s, x, glass);
     m.sheet(PAINT, rgb(0xe36a26), &side_at(s * (x + 0.004)), l, 1.196, r, 1.295, None);
-    if sh.near() {
-        shell::leaf_header(m, s, x, w);
-        m.ring(RUBBERY, EDGE, &side_at(s * (x + 0.002)), 0., 2.164, w, 2.018, 0.029, 0.012);
-        m.box_(STEEL, STEEL_GREY, [s * (x - 0.03), 1.213, 0.], [0.067, 0.097, w]);
-        let frame = side_at(s * (x + 0.005));
-        m.round(STEEL, STEEL_GREY, &frame, -0.36, 1.268, 0.094, 0.118, 0.012, 2.);
-        m.round(IRON, EDGE, &side_at(s * (x + 0.007)), -0.36, 1.268, 0.035, 0.089, 0.012, 2.);
-        for k in SIDES {
-            m.box_(indoor(0.36), SILVER, [s * 1.526, 2.274, k * 0.393], [0.026, 0.635, 0.031]);
-        }
+    shell::leaf_header(m, s, x, w);
+    m.ring(RUBBERY, EDGE, &side_at(s * (x + 0.002)), 0., 2.164, w, 2.018, 0.029, 0.012);
+    m.box_(STEEL, STEEL_GREY, [s * (x - 0.03), 1.213, 0.], [0.067, 0.097, w]);
+    let frame = side_at(s * (x + 0.005));
+    m.round(STEEL, STEEL_GREY, &frame, -0.36, 1.268, 0.094, 0.118, 0.012, 2.);
+    m.round(IRON, EDGE, &side_at(s * (x + 0.007)), -0.36, 1.268, 0.035, 0.089, 0.012, 2.);
+    for k in SIDES {
+        m.box_(indoor(0.36), SILVER, [s * 1.526, 2.274, k * 0.393], [0.026, 0.635, 0.031]);
     }
     sh.pack()
 }
@@ -1425,6 +1424,60 @@ fn wipers(model: &mut Model, car: &mut Car, node: usize) {
     }
 }
 
+// 승강문에서 차 끝을 향해 비스듬히 보이는 접이석의 등받이와 접힌 밑판, 지지대.
+fn folded_seats(m: &CoachMesh, s: f64, z: f64) {
+    for i in -1..=1 {
+        let d = z + i as f64 * 0.493;
+        m.box_(indoor(0.42), CLOTH, [s * 1.409, 1.667, d], [0.131, 0.386, 0.462]);
+        m.box_(indoor(0.49), rgb(0xb1b7c3), [s * 1.326, 1.606, d], [0.137, 0.354, 0.458]);
+        m.box_(STEEL, STEEL_GREY, [s * 1.423, 1.455, d], [0.126, 0.585, 0.071]);
+    }
+}
+
+// 두 단계에서 같은 문창을 통해 맞은편 문까지 보인다. 중경에도 승강대 쪽 내장만 남긴다.
+// 내벽은 문을 비우고, 객실 칸막이는 통로를 비운다. 복층 계단에는 가짜 칸막이를 놓지 않는다.
+fn middle_vestibules(m: &CoachMesh, car: Coach) {
+    let bays = car.bays();
+    let spans = if car.cab() {
+        [[bays[0].ends[1], bays[1].ends[0]], [bays[1].ends[1], car.end()]]
+    } else if car.double() {
+        [[car.start(), -5.68], [5.68, car.end()]]
+    } else {
+        // 3·6호차의 앞 승강대는 좌석보다 먼저 화장실 외벽과 만난다.
+        let front = if matches!(car.0, 3 | 6) { -6.309 } else { bays[0].ends[0] };
+        [[car.start(), front], [bays[0].ends[1], car.end()]]
+    };
+    if car.double() {
+        // 문창을 사선으로 보면 맞은편 외판보다 계단의 단면과 참이 먼저 보인다.
+        stairs(m, false);
+        for end in SIDES {
+            let span = if end < 0. { [-5.68, -DOUBLE_END] } else { [DOUBLE_END, 5.68] };
+            for s in SIDES {
+                saloon::lining(m, car, s, span, [0.946, DOME - 0.27]);
+                if car.folding(end) {
+                    folded_seats(m, s, end * (car.end() - 0.925));
+                }
+            }
+        }
+    }
+    for (z, [a, b]) in car.doors().into_iter().zip(spans) {
+        m.sheet(indoor(0.43), VINYL, &top_at(ENTRY - 0.001), -1.5035, b, 1.5035, a, None);
+        m.sheet(indoor(0.57), LINER, &top_at(3.4455), -1.492, a, 1.492, b, None);
+        for s in SIDES {
+            for span in [[a, z - DOOR / 2.], [z + DOOR / 2., b]] {
+                saloon::lining(m, car, s, span, [ENTRY, 3.4455]);
+            }
+            if !car.double() {
+                for end in [a, b] {
+                    if end != car.start() && end != car.end() {
+                        m.sheet(indoor(0.52), LINER, &flat_at(end), s * 0.453, ENTRY, s * 1.49, 3.41, None);
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn shell(car: Coach, view: View, lights: Lights) -> Shapes {
     let sh = Shell::new(view, lights);
     if car.cab() {
@@ -1439,6 +1492,8 @@ fn shell(car: Coach, view: View, lights: Lights) -> Shapes {
     m.outdoors();
     if sh.near() {
         interior(&sh, car);
+    } else if view == View::Mid {
+        middle_vestibules(m, car);
     }
     if !sh.near() {
         for pivot in car.plan().bogies {
@@ -1513,7 +1568,7 @@ fn consist(lights: Lights) -> (Detail, Vec<Control>) {
     let axle = wheel();
     let chassis = [truck(false), truck(true)];
     let front_glass = windscreen();
-    let leaves = SIDES.map(|s| [leaf(s, View::Near, lights), leaf(s, View::Mid, lights)]);
+    let leaves = SIDES.map(|s| leaf(s, lights));
     for number in 1..=8 {
         let c = Coach(number);
         let spec = c.plan();
@@ -1548,8 +1603,9 @@ fn consist(lights: Lights) -> (Detail, Vec<Control>) {
             let second =
                 movement(&mut model, &mut car, node, Part::Door(side), place([0., 0., rear]), Motion::Slide([SIDES[side] * 0.075, 0., -0.97]));
             for door in [first, second] {
-                attach(&mut model, &mut car.near, &leaves[side][0], door, car.turned, false);
-                attach(&mut model, &mut car.middle, &leaves[side][1], door, car.turned, false);
+                for list in [&mut car.near, &mut car.middle] {
+                    attach(&mut model, list, &leaves[side], door, car.turned, false);
+                }
             }
             (first, home)
         });
@@ -1788,19 +1844,83 @@ mod tests {
     }
 
     #[test]
+    fn double_deck_door_views_keep_the_steps_and_the_opposite_lining() {
+        for car in [Coach(4), Coach(5)] {
+            let mid = Shell::new(View::Mid, RUNNING);
+            middle_vestibules(&mid.body, car);
+            let body = mid.pack().body;
+            let has = |x: f64, y: f64, z: f64| {
+                body.vertices.iter().any(|v| {
+                    let [a, b, c] = v.position.map(f64::from);
+                    (a - x).abs() < 1e-5 && (b - y).abs() < 1e-5 && (c - z).abs() < 1e-5
+                })
+            };
+            // 복층차 양쪽 승강대에서 안감보다 먼저 보이는 세 좌석의 상단 모서리.
+            for end in SIDES {
+                for s in SIDES {
+                    for i in -1..=1 {
+                        let z = end * 8.825 + i as f64 * 0.493;
+                        assert!(has(s * 1.3435, 1.860, z + end * 0.231));
+                        assert!(has(s * 1.2575, 1.783, z + end * 0.229));
+                    }
+                }
+            }
+            // 문창에서 대각선으로 보이는 디딤판과 수직 단차가 실제 보행 높이에 맞아야 한다.
+            for (i, flight) in DECK[8..].chunks_exact(STEPS).enumerate() {
+                let end: f64 = if i < 2 { -1. } else { 1. };
+                let x = 1.487 * if i % 2 == 1 { -end } else { end };
+                for (j, step) in flight.iter().enumerate() {
+                    let z = step.z[usize::from(end > 0.)];
+                    assert!(has(x, step.y[0], z));
+                    assert!(has(x, flight.get(j + 1).map_or(ENTRY, |next| next.y[0]), z));
+                }
+                assert!(has(x.signum() * (HALF - 0.072), 0.946, end * 5.68));
+            }
+        }
+    }
+
+    #[test]
+    fn middle_vestibules_leave_both_doorways_open() {
+        for car in (1..=8).map(Coach) {
+            let sh = Shell::new(View::Mid, RUNNING);
+            middle_vestibules(&sh.body, car);
+            let body = sh.pack().body;
+            for z in car.doors() {
+                let mut floor = false;
+                let mut ceiling = false;
+                for tri in body.indices.chunks_exact(3) {
+                    let p = [0, 1, 2].map(|i| body.vertices[tri[i] as usize].position.map(f64::from));
+                    if p.iter().all(|v| v[2] <= z - DOOR / 2. + 1e-5) || p.iter().all(|v| v[2] >= z + DOOR / 2. - 1e-5) {
+                        continue;
+                    }
+                    let low = p.iter().all(|v| v[1] < ENTRY);
+                    let high = p.iter().all(|v| v[1] > DOOR_TOP);
+                    assert!(low || high, "승강문 안쪽을 가리는 면 {} {z} {p:?}", car.0);
+                    floor |= low;
+                    ceiling |= high;
+                }
+                assert!(floor && ceiling);
+            }
+        }
+    }
+
+    #[test]
     fn single_reading_light_and_riser_fit_their_openings() {
         for side in SIDES {
             let sh = Shell::new(View::Near, RUNNING);
             reading_lamps(&sh.body, side, 1.598, 0., 1);
             let body = sh.pack().body;
             assert_eq!(body.vertices.iter().filter(|p| p.finish[2] > 0).count(), 24);
-            for view in [View::Near, View::Mid] {
-                let door = leaf(side, view, RUNNING);
-                for p in &door.body.vertices {
-                    let [x, y, z] = p.position.map(f64::from);
-                    assert!(y > ENTRY - 0.001 && y < DOOR_TOP + 0.001);
-                    assert!(x * side + 0.075 >= 1.5769 && z.abs() < DOOR * 0.5);
-                }
+            let door = leaf(side, RUNNING);
+            for p in &door.body.vertices {
+                let [x, y, z] = p.position.map(f64::from);
+                assert!(y > ENTRY - 0.001 && y < DOOR_TOP + 0.001);
+                assert!(x * side + 0.075 >= 1.5769 && z.abs() < DOOR * 0.5);
+            }
+            assert!(!door.glass.vertices.is_empty());
+            for p in &door.glass.vertices {
+                let [x, y, z] = p.position.map(f64::from);
+                assert!((x * side - 1.541).abs() < 1e-6 && z.abs() < 0.234 && (y - 2.316).abs() < 0.353);
             }
         }
     }
@@ -1943,7 +2063,7 @@ mod tests {
         };
         check_glass(&windscreen());
         for s in SIDES {
-            check_glass(&leaf(s, View::Near, RUNNING));
+            check_glass(&leaf(s, RUNNING));
         }
         for i in 0..CARS.len() {
             let [x, y, w, h] = seat_rect(i);
@@ -2121,6 +2241,25 @@ mod tests {
                 let rear = |side| car.joints().iter().find(|j| j.part == Part::Door(side)).unwrap();
                 let a = &opened[&first[k].0];
                 let b = &opened[&rear(k).node];
+                // 마디와 도형은 같고 보이기 전환용 그리기 번호만 다르다.
+                for door in [first[k].0, rear(k).node] {
+                    for key in [BODY[car.turned as usize], WINDOW, INSIDE_GLASS] {
+                        let matching = |list: &[usize]| {
+                            let mut found = list.iter().copied().filter(|&j| {
+                                let draw = &set.model.draws[j];
+                                draw.node == door && draw.material == key
+                            });
+                            let i = found.next().unwrap();
+                            assert!(found.next().is_none());
+                            i
+                        };
+                        let [a, b] = [&car.near, &car.middle].map(|ids| matching(ids));
+                        let (Shape::Coach(near), Shape::Coach(mid)) = (&set.model.draws[a].shape, &set.model.draws[b].shape) else {
+                            panic!();
+                        };
+                        assert!(Arc::ptr_eq(near, mid));
+                    }
+                }
                 assert!((a.elements[14] - c.doors()[0] - 0.97).abs() < 1e-6);
                 assert!((b.elements[14] - c.doors()[1] + 0.97).abs() < 1e-6);
                 for door in [a, b] {
@@ -2204,10 +2343,7 @@ fn interior(sh: &Shell, car: Coach) {
     if car.double() {
         base(car.start(), -5.68);
         base(5.68, car.end());
-        for s in SIDES {
-            m.box_(indoor(0.34), VINYL, [0., ENTRY - 0.003, s * 5.455], [2.98, 0.006, 0.45]);
-        }
-        stairs(m);
+        stairs(m, true);
         saloon(car, m, LOW, 2.217);
         saloon(car, m, HIGH, 4.252);
     } else {
@@ -2250,12 +2386,7 @@ fn interior(sh: &Shell, car: Coach) {
                     m.box_(STEEL, STEEL_GREY, [s * 1.242, 1.209, z + offset], [0.448, 0.089, 0.169]);
                 }
             } else {
-                for i in -1..=1 {
-                    let d = z + i as f64 * 0.493;
-                    m.box_(indoor(0.42), CLOTH, [s * 1.409, 1.667, d], [0.131, 0.386, 0.462]);
-                    m.box_(indoor(0.49), rgb(0xb1b7c3), [s * 1.326, 1.606, d], [0.137, 0.354, 0.458]);
-                    m.box_(STEEL, STEEL_GREY, [s * 1.423, 1.455, d], [0.126, 0.585, 0.071]);
-                }
+                folded_seats(m, s, z);
             }
         }
     }
@@ -2287,7 +2418,10 @@ fn interior(sh: &Shell, car: Coach) {
     saloon::draw(sh, car);
     guide::frames(m, car);
 }
-fn stairs(m: &CoachMesh) {
+fn stairs(m: &CoachMesh, detailed: bool) {
+    for s in SIDES {
+        m.box_(indoor(0.34), VINYL, [0., ENTRY - 0.003, s * 5.455], [2.98, 0.006, 0.45]);
+    }
     // 보행표와 같은 높이의 단판을 부채꼴로 벌린다. 난간은 중앙 벽 모서리를 따라 돈다.
     for (f, step) in DECK[8..].chunks_exact(STEPS).enumerate() {
         let end = if f < 2 { -1. } else { 1. };
@@ -2321,8 +2455,10 @@ fn stairs(m: &CoachMesh) {
             rail.push([s * 1.334, h + 0.853, end * (z0 + z1) * 0.5]);
         }
         m.tube(STEEL, SILVER, &rail, 0.023, 7., false);
-        for p in [rail[0], *rail.last().unwrap()] {
-            m.rod(STEEL, SILVER, p, [s * 1.494, p[1], p[2]], 0.019, 6., 0.019, true);
+        if detailed {
+            for p in [rail[0], *rail.last().unwrap()] {
+                m.rod(STEEL, SILVER, p, [s * 1.494, p[1], p[2]], 0.019, 6., 0.019, true);
+            }
         }
         if up {
             // 낮은 객실에서 승강대로 올라가는 경사판 위로 중앙벽 밑단도 들어 올린다.
@@ -2335,7 +2471,9 @@ fn stairs(m: &CoachMesh) {
             m.loft(indoor(0.51), LINER, &a, &b, true);
             m.quad(indoor(0.51), LINER, a[3], a[2], a[1], a[0], None, None, None);
             m.quad(indoor(0.51), LINER, b[0], b[1], b[2], b[3], None, None, None);
-            stair_landing(m, end);
+            if detailed {
+                stair_landing(m, end);
+            }
             let gap = LANDING - STAIR_CORE - 0.914;
             m.box_(indoor(0.34), VINYL, [0., ENTRY - 0.015, end * (LANDING - gap * 0.5)], [0.709, 0.03, gap]);
             let rail = [
@@ -2347,7 +2485,9 @@ fn stairs(m: &CoachMesh) {
                 [0.406, 1.615, 4.41],
             ];
             m.tube(STEEL, SILVER, &rail.map(|[x, y, z]| [x * end, y, z * end]), 0.022, 7., false);
-            m.box_(LIGHT, rgb(0xfff5dd), [0., 4.249, end * 4.501], [1.935, 0.032, 0.154]);
+            if detailed {
+                m.box_(LIGHT, rgb(0xfff5dd), [0., 4.249, end * 4.501], [1.935, 0.032, 0.154]);
+            }
         }
     }
 }

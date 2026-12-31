@@ -224,6 +224,8 @@ pub struct Batch {
     /// Takes the plain wire fence. Where it is set the rest of this batch is thrown away: only
     /// the fences of another line are wanted. See `between_lines::drawn_apart`.
     pub wire: Option<Box<Batch>>,
+    /// 옆 노선의 노반과 난간만 받는다. 있으면 이 배치의 나머지는 버린다. `between_lines::bedded_apart`를 보라.
+    pub under: Option<Box<Batch>>,
     /// Doors for the other trains that call here.
     pub(super) gates: RefCell<Vec<super::gates::Gates>>,
     _building: crate::material::Building,
@@ -301,6 +303,7 @@ impl Batch {
             forms: RefCell::default(),
             train: None,
             wire: None,
+            under: None,
             displays: vec![],
             gates: RefCell::default(),
             _building: kit.build(),

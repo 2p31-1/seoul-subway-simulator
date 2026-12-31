@@ -1268,6 +1268,9 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
                 let w = shoulder(d);
                 if d >= a && d < z && w > 1. && rng.next() < 0.7 {
                     let x = axis(d) - side * w * (0.05 + 0.68 * rng.next());
+                    if super::between_lines::suin_floor(c, d, x).is_some_and(|floor| -0.5 < floor) {
+                        continue;
+                    }
                     let height = 0.14 + rng.next() * 0.3;
                     grass_clump(b, d, x, -0.5, height, &rng);
                 }
@@ -1331,6 +1334,9 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
             let low = rng.next() < 0.4;
             let x = axis(d) + side * if low { 6.53 + 5.47 * t } else { 0.92 + 4.68 * t } * stretch(d);
             let y = if low { -4.63 - 5.77 * t } else { -0.64 - 3.94 * t };
+            if super::between_lines::suin_floor(c, d, x).is_some_and(|floor| y < floor) {
+                continue;
+            }
             let p = b.coord(d, x, y);
             if !(land.planting_clear)(p.x, p.z, 1.9) || land.ground.as_ref().is_some_and(|g| g(p.x, p.z) > p.y) {
                 continue;

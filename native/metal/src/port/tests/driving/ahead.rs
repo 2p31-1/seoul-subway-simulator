@@ -142,7 +142,9 @@ fn the_trains_behind_a_standing_express_wait_and_go_on_after_it() {
     for (number, dir, from, on) in [("K1904", -1., "금천구청", 4000.), ("K1904", -1., "금천구청", 6100.), ("K1904", -1., "안양", 2500.), ("K1945", 1., "서울역", 5000.)] {
         let mut s = express(number, dir, from);
         let c = s.course.clone();
-        let paths = IntercityTraffic::new(&c).unwrap().paths().to_vec();
+        let scene = IntercityTraffic::new(&c).unwrap();
+        let paths = scene.paths().to_vec();
+        let mut audit = guest_clearance::Audit::new(&c, scene);
         let halves: Vec<f64> = paths.iter().map(|p| p.kind.lengths().iter().sum::<f64>() / 2.).collect();
         // 신호 안의 간선열차: 번호, 가운데, 길이의 반. 갈래마다 앞의 것부터.
         let trains = |s: &Simulation, link: bool| {
@@ -151,11 +153,16 @@ fn the_trains_behind_a_standing_express_wait_and_go_on_after_it() {
             all.sort_by(|a, b| b.1.total_cmp(&a.1));
             all
         };
-        let check = |s: &Simulation| {
+        let mut check = |s: &Simulation| {
             assert_eq!(s.signals.as_ref().unwrap().overlap_of(s.position), None, "{number} {from} {on:+} {:.0}초", s.service_time());
             for link in [false, true] {
-                for w in trains(s, link).windows(2) {
+                // Include non-neighbours too: a train on a platform road may
+                // sit between two trains on the same through road in this list.
+                let group = trains(s, link);
+                let pairs = group.iter().enumerate().flat_map(|(i, &a)| group[i + 1..].iter().map(move |&b| [a, b]));
+                for w in pairs {
                     let gap = w[0].1 - w[0].2 - w[1].1 - w[1].2;
+                    if audit.separate(s, number, &paths, w, gap) { continue }
                     assert!(gap > 0., "{number} {:.0}초: {}와 {} 사이 {gap:.0} m", s.service_time(), paths[w[0].0].number, paths[w[1].0].number);
                 }
             }
@@ -185,6 +192,7 @@ fn the_trains_behind_a_standing_express_wait_and_go_on_after_it() {
             let now = s.signals.as_ref().unwrap().guest(i, s.service_time());
             assert!(now.is_none_or(|g| g.0 > at + 300.), "{number} {}: {now:?}", paths[i].number);
         }
+        audit.finish(number, from, on);
     }
 }
 
@@ -271,4 +279,313 @@ fn signals_that_begin_under_way_let_the_express_stop() {
         }
     }
     assert!(tried >= 14, "{tried}");
+}
+
+/// Separate a parallel movement only with the scheduled routes, signal
+/// positions, complete formations and strict clearance of every body.
+mod guest_clearance {
+    use super::*;
+    use seoul_port::course::Course;
+    use seoul_port::geom::{Euler, Matrix4, Order, Quaternion, Vector3, v3};
+    use seoul_port::material::Surfaces;
+    use seoul_port::scene::intercity::{IntercityKind as Kind, Path, Roads, Train};
+    use seoul_port::scene::train_contact::Bounds;
+    use seoul_port::scene::yongsan_north_yard::yongsan_berth;
+    use seoul_port::train::intercity::{IntercityKind as ModelKind, make_intercity};
+    use std::collections::HashMap;
+
+    type Corners = [Vector3; 8];
+    type Models = HashMap<Kind, Vec<Corners>>;
+    type Evidence<T> = Result<T, &'static str>;
+
+    // world::trains::shells uses the first opaque body beneath each car.
+    // Keep the full box, including the ends and roof, with its local turn.
+    // No deductions for contact tolerances, couplers or trim.
+    fn stock(kind: Kind) -> Evidence<Vec<Corners>> {
+        let model_kind = match kind {
+            Kind::Ktx => ModelKind::Ktx,
+            Kind::Sancheon => ModelKind::Sancheon,
+            Kind::Mugunghwa => ModelKind::Mugunghwa,
+            Kind::Itx => ModelKind::Itx,
+            Kind::Srt => ModelKind::Srt,
+            Kind::Cheongchun => ModelKind::Cheongchun,
+            Kind::Maeum => ModelKind::Maeum,
+            // Those two require a wire-height adjustment in world::trains.
+            Kind::Eum | Kind::Cheongryong => return Err("unverified_pickup"),
+        };
+        let (model, lengths) = make_intercity(&Surfaces::default(), model_kind);
+        if lengths.as_slice() != kind.lengths() { return Err("model_pitch") }
+        lengths.iter().enumerate().map(|(i, &length)| {
+            let draw = model.draws.iter().find(|d| d.node == i + 1 || model.nodes[d.node].parent == Some(i + 1)).ok_or("missing_body")?;
+            let bounds = draw.shape.bounding_box();
+            let (lo, hi) = (bounds.min, bounds.max);
+            if !(Bounds { min: lo, max: hi }).is_shell(length) { return Err("invalid_body") }
+            let turn = if draw.node == i + 1 { Matrix4::new() } else { model.nodes[draw.node].local };
+            Ok(std::array::from_fn(|k| {
+                let mut p = v3([lo.x, hi.x][k & 1], [lo.y, hi.y][(k >> 1) & 1], [lo.z, hi.z][k >> 2]);
+                *p.apply_matrix4(turn)
+            }))
+        }).collect()
+    }
+
+    #[derive(Clone, Copy)]
+    struct Shell {
+        corners: Corners,
+        right: Vector3,
+        forward: Vector3,
+        rear: f64,
+        front: f64,
+    }
+    fn shells(c: &Course, t: &Train, center: f64, models: &mut Models) -> Evidence<Vec<Shell>> {
+        if let std::collections::hash_map::Entry::Vacant(e) = models.entry(t.kind) {
+            e.insert(stock(t.kind)?);
+        }
+        let parts = &models[&t.kind];
+        if t.cars.len() != parts.len() { return Err("partial") }
+        let mut pitch = t.kind.lengths().iter().sum::<f64>() / 2.;
+        let mut result = Vec::with_capacity(parts.len());
+        for (i, car) in t.cars.iter().enumerate() {
+            if car.car != i { return Err("duplicate_or_missing_car") }
+            let front = center + pitch;
+            pitch -= t.kind.lengths()[i];
+            let rear = center + pitch;
+            let frame = c.frame((rear + front) / 2.);
+            let [x, y, z] = car.position;
+            let [a, b, r] = car.rotation;
+            let q = *Quaternion::default().set_from_euler(Euler::ordered(a, b, r, Order::YXZ));
+            let anchor = *Matrix4::new().compose(v3(x, y, z), q, v3(1., 1., 1.));
+            let forward = v3(-b.sin(), 0., -b.cos());
+            let right = v3(-forward.z, 0., forward.x);
+            let corners = parts[i].map(|mut p| *p.apply_matrix4(anchor));
+            if !corners.iter().all(|p| p.length_sq().is_finite()) { return Err("invalid_pose") }
+            if forward.dot(v3(frame.dx, 0., frame.dz)) <= 0. { return Err("facing_back") }
+            if i > 0 {
+                let [u, v, w] = t.cars[i - 1].position;
+                if forward.dot(v3(u - x, v - y, w - z)) <= 0. { return Err("order") }
+            }
+            result.push(Shell { corners, right, forward, rear, front });
+        }
+        Ok(result)
+    }
+
+    // A positive projected gap is a separating plane for both full boxes.
+    // The parallel part needs a lateral witness on the assigned side.
+    fn separation(bay: &Shell, main: &Shell, side: f64) -> Evidence<(f64, bool)> {
+        let project = |axis: Vector3, sign: f64| {
+            let left = bay.corners.iter().map(|p| p.dot(axis) * sign).fold(f64::INFINITY, f64::min);
+            let right = main.corners.iter().map(|p| p.dot(axis) * sign).fold(f64::NEG_INFINITY, f64::max);
+            left - right
+        };
+        let overlap = bay.rear <= main.front && main.rear <= bay.front;
+        let mut gap = project(bay.right, side).max(project(main.right, side));
+        if !overlap {
+            let ahead = if bay.front < main.rear { -1. } else { 1. };
+            gap = gap.max(project(bay.forward, ahead)).max(project(main.forward, ahead));
+        }
+        if gap.is_finite() && gap > 0. { Ok((gap, overlap)) } else { Err("shell_touch_or_crossing") }
+    }
+
+    #[derive(Clone, Copy, Debug)]
+    struct Guest {
+        id: usize,
+        at: f64,
+        half: f64,
+    }
+    impl Guest {
+        fn tail(self) -> f64 { self.at - self.half }
+        fn nose(self) -> f64 { self.at + self.half }
+    }
+
+    fn allocation(a: &Path, b: &Path, c: &Course) -> Evidence<u8> {
+        if a.number == b.number || a.forward != 1. || b.forward != 1. || a.via_gm != b.via_gm { return Err("identity_or_direction") }
+        let n = a.berth.ok_or("no_berth")?;
+        if b.berth.is_some() || !matches!((c.dir > 0., n), (true, 7..=9) | (false, 12..=13)) { return Err("not_main_and_bay") }
+        let y = c.stations.iter().find(|st| st.stop.name == "용산").ok_or("no_yongsan")?.d;
+        let call = a.calls.iter().find(|q| q.at == y && !q.pass).ok_or("no_call")?;
+        let scheduled = a.row().ok_or("missing_stop_source")?;
+        let through = b.row().ok_or("missing_through_source")?;
+        if !scheduled.stops.contains(&("용산", call.time)) || through.stops.iter().any(|s| s.0 == "용산")
+            || b.calls.iter().any(|q| q.at == y && !q.pass)
+            || !b.calls.windows(2).any(|w| w[0].at < y && y < w[1].at)
+        {
+            return Err("source_mismatch")
+        }
+        Ok(n)
+    }
+
+    fn every_metre(from: f64, to: f64, mut check: impl FnMut(f64) -> bool) -> bool {
+        if !from.is_finite() || !to.is_finite() || to < from { return false }
+        (0..(to - from).ceil() as usize).map(|i| from + i as f64).chain([to]).all(&mut check)
+    }
+
+    fn complete<'a>(scene: &'a IntercityTraffic, g: Guest, path: &Path) -> Evidence<&'a Train> {
+        let id = TrainId::Road(g.id);
+        if scene.run(id) != Some((path, g.at)) { return Err("display_vs_signal") }
+        let mut shown = scene.trains().iter().filter(|t| scene.service(t.id).is_some_and(|(n, _)| n == path.number));
+        let t = shown.next().ok_or("no_train")?;
+        if t.id != id || t.kind != path.kind || shown.next().is_some() { return Err("wrong_or_duplicate_train") }
+        if t.doors != [0.; 2] { return Err("open_doors_unmeasured") }
+        Ok(t)
+    }
+
+    #[derive(Debug)]
+    struct Proof {
+        berth: u8,
+        checked: usize,
+        lateral: usize,
+        margin: f64,
+        closest: (usize, usize),
+    }
+
+    // Both trains are held by the same signal clock. Only the display
+    // window moves. No arrival times or signal positions are synthesized.
+    fn prove(s: &Simulation, pair: [Guest; 2], paths: &[Path], scene: &mut IntercityTraffic,
+             roads: &Roads, models: &mut Models, negatives: &mut bool) -> Evidence<Proof> {
+        let c = &*s.course;
+        let sig = s.signals.as_ref().ok_or("missing_signals")?;
+        let [bay, main] = if paths[pair[0].id].berth.is_some() { pair } else { [pair[1], pair[0]] };
+        let (a, b) = (&paths[bay.id], &paths[main.id]);
+        let n = allocation(a, b, c)?;
+        let lo = bay.tail().max(main.tail());
+        let hi = bay.nose().min(main.nose());
+        if lo > hi { return Err("not_overlapping") }
+        for g in pair {
+            if sig.guest(g.id, s.service_time()) != Some((g.at, None))
+                || !every_metre(g.tail(), g.nose(), |d| sig.shares(g.id, d))
+            {
+                return Err("unverified_signal_occupation")
+            }
+        }
+        let offset = |d| yongsan_berth(c, d, n).map(|x| x * c.layout_sign(d));
+        let side = offset(lo).ok_or("missing_rail")?.signum();
+        let on_bay = |d| roads.at_berth(c, a, d) && offset(d).is_some_and(|x| x * side > 0.);
+        let on_main = |d| roads.on_own_road(c, b, d) && !roads.at_berth(c, b, d);
+        if !every_metre(bay.tail(), bay.nose(), on_bay)
+            || !every_metre(main.tail(), main.nose(), on_main)
+            || !every_metre(lo - 10., hi + 10., |d| on_bay(d) && on_main(d))
+        {
+            return Err("merge_crossing_or_tail")
+        }
+        let mut state = s.state();
+        state.position = bay.tail().min(main.tail()) + c.half_train;
+        scene.update(&state, &[], Some(sig));
+        let (ta, tb) = (complete(scene, bay, a)?, complete(scene, main, b)?);
+        let one = shells(c, ta, bay.at, models)?;
+        let two = shells(c, tb, main.at, models)?;
+        for car in &one {
+            if !on_bay(car.front) || !on_bay(car.rear) { return Err("car_at_points") }
+        }
+        for car in &two {
+            if !on_main(car.front) || !on_main(car.rear) { return Err("not_through") }
+        }
+        let mut proof = Proof { berth: n, checked: 0, lateral: 0, margin: f64::INFINITY, closest: (0, 0) };
+        for (i, left) in one.iter().enumerate() {
+            for (j, right) in two.iter().enumerate() {
+                let (gap, alongside) = separation(left, right, side)?;
+                proof.checked += 1;
+                if alongside {
+                    proof.lateral += 1;
+                    if gap < proof.margin { proof.margin = gap; proof.closest = (i, j); }
+                }
+            }
+        }
+        if proof.lateral == 0 { return Err("no_lateral_pair") }
+        if !*negatives {
+            let mut wrong = b.clone();
+            wrong.number = a.number;
+            assert!(allocation(a, &wrong, c).is_err());
+            wrong = b.clone();
+            wrong.forward = -1.;
+            assert!(allocation(a, &wrong, c).is_err());
+            wrong = b.clone();
+            wrong.berth = a.berth;
+            assert!(allocation(a, &wrong, c).is_err());
+            let mut bad = ta.clone();
+            bad.cars.pop();
+            assert!(shells(c, &bad, bay.at, models).is_err());
+            let mut bad = ta.clone();
+            bad.cars[1].car = 0;
+            assert!(shells(c, &bad, bay.at, models).is_err());
+            let mut bad = ta.clone();
+            bad.cars[0].rotation[1] += std::f64::consts::PI;
+            assert!(shells(c, &bad, bay.at, models).is_err());
+            // The rear end alone at the points must prevent separation.
+            assert!(!every_metre(bay.tail(), bay.nose(), |d| d != bay.tail() && on_bay(d)));
+            assert!(!every_metre(bay.tail(), bay.nose(), |d| d != bay.nose() && on_bay(d)));
+            assert!(!every_metre(bay.tail(), bay.nose(), |d| d < bay.tail() + 5. || d > bay.nose() - 5.));
+            let (i, j) = proof.closest;
+            let mut crossing = one[i];
+            let [x, _, z] = ta.cars[i].position;
+            for p in &mut crossing.corners {
+                (p.x, p.z) = (x - (p.z - z), z + (p.x - x));
+            }
+            assert!(separation(&crossing, &one[i], side).is_err());
+            assert!(separation(&one[i], &one[i], side).is_err());
+            assert!(separation(&one[i], &two[j], -side).is_err());
+            *negatives = true;
+            eprintln!("AHEAD_NEGATIVE rejected=duplicate_id,opposing,same_road,missing_car,duplicate_car,reversed_car,tail_on_points,nose_on_points,interior_join,crossing,overlap,reversed_side");
+        }
+        Ok(proof)
+    }
+
+    pub(super) struct Audit {
+        scene: IntercityTraffic,
+        roads: Roads,
+        models: Models,
+        pairs: usize,
+        raw: usize,
+        parallel: usize,
+        boxes: usize,
+        lateral: usize,
+        minimum: f64,
+        negatives: bool,
+        witness: bool,
+    }
+    impl Audit {
+        pub(super) fn new(c: &Course, scene: IntercityTraffic) -> Self {
+            Self {
+                scene, roads: Roads::new(c), models: Models::new(),
+                pairs: 0, raw: 0, parallel: 0, boxes: 0, lateral: 0,
+                minimum: f64::INFINITY, negatives: false, witness: false,
+            }
+        }
+        pub(super) fn separate(&mut self, s: &Simulation, number: &str, paths: &[Path], w: [(usize, f64, f64); 2], gap: f64) -> bool {
+            self.pairs += 1;
+            assert!(gap.is_finite(), "{number} invalid longitudinal gap");
+            // A positive gap goes straight to the original assertion.
+            if gap > 0. { return false }
+            self.raw += 1;
+            let pair = w.map(|(id, at, half)| Guest { id, at, half });
+            let now = s.service_time();
+            let (a, b) = (&paths[pair[0].id], &paths[pair[1].id]);
+            let result = prove(s, pair, paths, &mut self.scene, &self.roads, &mut self.models, &mut self.negatives);
+            eprintln!("AHEAD_PROBE train={number} t={now:.3} first={} second={} gap_m={gap:.6} result={result:?}", a.number, b.number);
+            let Ok(p) = result else { return false };
+            if !self.negatives || !p.margin.is_finite() || p.margin <= 0.
+                || p.lateral == 0 || p.checked != a.kind.lengths().len() * b.kind.lengths().len()
+            {
+                return false
+            }
+            self.parallel += 1;
+            self.boxes += p.checked;
+            self.lateral += p.lateral;
+            self.minimum = self.minimum.min(p.margin);
+            // Reproduction required by the regression, never an exemption by ID.
+            if number == "K1945" && a.number == "525" && b.number == "109" && format!("{now:.6}") == "67357.750000" {
+                self.witness = p.berth == 8 && p.checked == 10 * 20;
+                eprintln!("AHEAD_OCCUPATION t={now:.6} raw_gap_m={gap:.6} signal={pair:?} estimated_berths={:?} directions={:?} view=near_pair gpu=na",
+                    [a.berth, b.berth], [a.forward, b.forward]);
+            }
+            true
+        }
+        pub(super) fn finish(&self, number: &str, from: &str, on: f64) {
+            let min = self.minimum.is_finite().then_some(self.minimum);
+            eprintln!("AHEAD_SUM train={number} from={from} on={on} pairs={} raw={} parallel={} unresolved={} boxes={} lateral={} min_lateral_m={min:.6?}",
+                self.pairs, self.raw, self.parallel, self.raw - self.parallel, self.boxes, self.lateral);
+            assert_eq!(self.raw, self.parallel);
+            if number == "K1945" {
+                assert!(self.witness && self.negatives, "original 18:42:37.75 witness and controls are mandatory");
+            }
+        }
+    }
 }

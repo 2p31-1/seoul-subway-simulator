@@ -59,6 +59,8 @@ const GLAZE: Finish = finish(0.11, 0.20, 0., 0.);
 const MID_PANE: Finish = far_pane(1., 0.13, 1., 30.);
 /// 간단한 모형의 운전실 유리. 가까이에서 비치는 어두운 내장만큼만 밝다.
 const MID_CAB: Finish = finish(0.08, 0., 0., 33.);
+/// 그 옆창. 밝은 안벽이 바로 보여 앞유리보다 밝다. 밝기 칸의 1은 옆창이라는 표시다.
+const MID_CAB_SIDE: Finish = finish(0.08, 0., 1. / 32., 33.);
 // 승강장에서 앞유리 너머로 보이는 무광 벽에는 약한 간접광만 남긴다.
 // 계기판과 실내등은 별도의 밝기를 쓰며 운전석에서 보는 유리의 투과율은 유지한다.
 const CAB_LINING: Finish = indoor(0.0625);
@@ -1557,7 +1559,7 @@ fn lamps(m: &CoachMesh, glass: &CoachMesh, s: f64, near: bool, lights: Lights) {
             let (a, b) = quarter_angles(y);
             (0..=2).map(|j| lens(mix(a, b, j as f64 / 2.), y, 0.022)).collect::<Vec<_>>()
         });
-        skin(m, MID_CAB, SMOKE, &side, |p| [0., p[1], JOIN]);
+        skin(m, MID_CAB_SIDE, SMOKE, &side, |p| [0., p[1], JOIN]);
     }
 }
 

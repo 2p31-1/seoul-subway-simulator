@@ -241,10 +241,12 @@ fn power_shell(m: &CoachMesh, coarse: bool) {
         emblem(m, s, 1.386, -5.95, 0.80);
     }
 }
+/// 간단한 모형의 운전실 유리. 앞유리와 옆창이 한 장이라, 밝기 칸의 2로 셰이더가 옆창을 가르게 한다.
+pub(super) const FAR_CAB: Finish = finish(0.08, 0., 2. / 32., 33.);
 pub fn power_mid() -> Shapes {
     let (m, none) = (CoachMesh::new(false, false, false), CoachMesh::new(false, false, false));
     power_shell(&m, true);
-    shell(&m, finish(0.08, 0., 0., 33.), WHITE, 0.72, 6., 0.012, true);
+    shell(&m, FAR_CAB, WHITE, 0.72, 6., 0.012, true);
     shell::lamps_lod(&m);
     for z in [TIP + 5.64, TIP + 19.86] {
         plain_bogie(&m, z);
@@ -521,6 +523,8 @@ pub fn coach_mid(kind: Kind, centre: bool) -> Shapes {
         let [first, _] = kind.bays();
         flank(&m, FAR_PANE, s, [1.7, 2.6], &[first - 0.08, kind.stop()], -0.014);
     }
+    // 승강문 유리의 뒤는 근경과 같은 문간이다. 좌석과 짐은 가까이에서만 만든다.
+    entrance(&m, kind, false);
     bogies(kind, centre, |z, _| plain_bogie(&m, z));
     Shapes::pack(m, empty(), empty())
 }
@@ -1204,11 +1208,15 @@ pub(super) fn guide(kind: Kind, fit: impl FnOnce(&[super::guide::Panel], &super:
     let windows = [0, 7].map(|k| (bays[k][0] + bays[k][1]) / 2.).to_vec();
     fit(&list, &super::guide::Wall { at: &|_| WALL, windows, y: 2.558, hammer: [WALL + 0.024, 2.445], caption: [1.428, 1.84], pale: false });
 }
+fn lining_start(kind: Kind) -> f64 {
+    if kind == Kind::End { -7.0 } else { -kind.stop() + 0.05 }
+}
+
 fn saloon(m: &CoachMesh, kind: Kind, seed: u32, number: usize) {
     let decor = Decor::Ktx(kind == Kind::First);
-    let (stop, door) = (kind.stop(), kind.door());
+    let stop = kind.stop();
     let [z0, z1] = room(kind);
-    let near = if kind == Kind::End { -7.0 } else { -stop + 0.05 };
+    let near = lining_start(kind);
     let wall = WALL;
     let bays = window_bays(kind);
     let mut dice = seed.wrapping_mul(2654435761) | 1;
@@ -1267,6 +1275,32 @@ fn saloon(m: &CoachMesh, kind: Kind, seed: u32, number: usize) {
         let (a, b) = if s > 0. { (z0, stop) } else { (stop, z0) };
         decor.panel(m, Skin::Floor, STUDDED, TEAL, [[0., FLOOR, a], [0., FLOOR, b], [s * wall, FLOOR, b], [s * wall, FLOOR, a]]);
     }
+    entrance(m, kind, true);
+    saloon::end_wall(m, z1);
+    seats(m, number, &mut chance);
+    if kind != Kind::First {
+        saloon::ceiling_grilles(m, &bays);
+    }
+    // 천장 가운데에 매단 앞뒤 두 면의 안내 화면
+    for z in hung(kind) {
+        m.housing(indoor(0.40), rgb(0x9ea3a5), [0., 2.955, z], [0.46, 0.25, 0.07], 0.02, 'z', 3.);
+        for d in SIDES {
+            let face = |x: f64, y: f64| [d * x, y, z + d * 0.0362];
+            m.sheet(indoor(0.20), rgb(0x15191c), &face, -0.215, 2.845, 0.215, 3.062, None);
+        }
+    }
+    // 선반 위의 짐
+    for _ in 0..7 {
+        let (s, z, w) = (if chance() < 0.5 { -1. } else { 1. }, mix(z0 + 0.6, z1 - 0.6, chance()), mix(0.35, 0.6, chance()));
+        let c = [0x23252b, 0x3a4c66, 0x6a3a34, 0x77705f][(chance() * 3.99) as usize];
+        m.housing(indoor(0.3), rgb(c), [s * 1.06, SHELF + 0.125, z], [0.36, 0.25, w], 0.05, 'z', 2.);
+    }
+}
+
+/// 문간 양쪽 칸막이와 승강문 너머로 보이는 바닥, 손잡이, 조명. 객실 반대편 유리문은 근경에만 둔다.
+fn entrance(m: &CoachMesh, kind: Kind, full: bool) {
+    let (door, near) = (kind.door(), lining_start(kind));
+    let [z0, z1] = room(kind);
     // 문간은 노란 등 아래라 바닥이 풀빛, 벽이 누런빛으로 보인다.
     m.quad(STUDDED, rgb(0x566a4c), [-1.16, FLOOR, near], [-1.16, FLOOR, z0], [1.16, FLOOR, z0], [1.16, FLOOR, near], None, None, None);
     for s in SIDES {
@@ -1298,7 +1332,9 @@ fn saloon(m: &CoachMesh, kind: Kind, seed: u32, number: usize) {
         }
     };
     glass_door(z0 + 0.022, 1.);
-    glass_door(z1 + 0.028, -1.);
+    if full {
+        glass_door(z1 + 0.028, -1.);
+    }
     // 그 옆의 난방 상자
     for s in SIDES {
         m.box_(indoor(0.34), rgb(0xa08c62), [s * 0.72, FLOOR + 0.36, z0 - 0.12], [0.50, 0.72, 0.20]);
@@ -1308,25 +1344,6 @@ fn saloon(m: &CoachMesh, kind: Kind, seed: u32, number: usize) {
     cross_wall(door - 0.85, rgb(0xb8653f), 0.40);
     m.box_(indoor(0.22), rgb(0x32383a), [0., 1.96, door - 0.90], [0.80, 1.80, 0.02]);
     vestibule(m, door);
-    saloon::end_wall(m, z1);
-    seats(m, number, &mut chance);
-    if kind != Kind::First {
-        saloon::ceiling_grilles(m, &bays);
-    }
-    // 천장 가운데에 매단 앞뒤 두 면의 안내 화면
-    for z in hung(kind) {
-        m.housing(indoor(0.40), rgb(0x9ea3a5), [0., 2.955, z], [0.46, 0.25, 0.07], 0.02, 'z', 3.);
-        for d in SIDES {
-            let face = |x: f64, y: f64| [d * x, y, z + d * 0.0362];
-            m.sheet(indoor(0.20), rgb(0x15191c), &face, -0.215, 2.845, 0.215, 3.062, None);
-        }
-    }
-    // 선반 위의 짐
-    for _ in 0..7 {
-        let (s, z, w) = (if chance() < 0.5 { -1. } else { 1. }, mix(z0 + 0.6, z1 - 0.6, chance()), mix(0.35, 0.6, chance()));
-        let c = [0x23252b, 0x3a4c66, 0x6a3a34, 0x77705f][(chance() * 3.99) as usize];
-        m.housing(indoor(0.3), rgb(c), [s * 1.06, SHELF + 0.125, z], [0.36, 0.25, w], 0.05, 'z', 2.);
-    }
 }
 /// 문짝 하나. 중간차의 좌표로 만들고 끝 객차는 마디를 옮긴다.
 pub fn leaf(s: f64, first: bool) -> Shapes {
@@ -1476,6 +1493,27 @@ mod saloon_tests {
                 previous = Some(row);
             });
             assert_eq!(tables, if (2..=5).contains(&i) { 0 } else { 1 });
+        }
+    }
+
+    #[test]
+    fn ktx_door_views_reach_the_same_post_and_partition_at_both_levels() {
+        // 창 한가운데에서 안벽의 개구를 지난 광선. 한쪽은 문설주, 반대쪽은 연결 통로의 주황 벽을 본다.
+        for (kind, number) in [(Kind::Middle, 6), (Kind::First, 2), (Kind::End, 1)] {
+            let near = coach_near(kind, 37, number);
+            let mid = coach_mid(kind, false);
+            for s in SIDES {
+                let from = [s * 1.334, 2.145, kind.door() + 0.14];
+                for (slope, wall, glow) in [(0.95, 0.42, 11), (-1.25, -0.83, 13)] {
+                    let ray = [-s, -0.28, slope];
+                    let at = (wall - 0.14) / slope;
+                    for g in [&near.body, &mid.body] {
+                        let first = hit(g, from, ray, None);
+                        assert!((first - at).abs() < 1e-5, "{number} {s} {slope} {first}");
+                        assert_eq!(first, hit(g, from, ray, Some(glow)));
+                    }
+                }
+            }
         }
     }
 

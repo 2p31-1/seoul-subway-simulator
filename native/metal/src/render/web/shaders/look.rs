@@ -1386,6 +1386,31 @@ mod tests {
         }
     }
 
+    /// 운전실 옆창의 바탕은 .022와 .10일 때의 두 그림에서 창이 받는 빛을 풀어 늘인 값이다. 같은 그림의 가까운 모형과 10 안이다.
+    #[test]
+    fn the_distant_cab_side_windows_follow_the_two_measured_pictures() {
+        let screen = |x: f64| {
+            let y = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14);
+            255. * if y <= 0.0031308 { 12.92 * y } else { 1.055 * y.powf(1. / 2.4) - 0.055 }
+        };
+        let light = |v: f64| {
+            let (mut lo, mut hi) = (0., 4.);
+            for _ in 0..60 {
+                let x = (lo + hi) / 2.;
+                if screen(x) < v { lo = x } else { hi = x }
+            }
+            lo
+        };
+        let own = include_str!("glsl/express-body.glsl");
+        let (_, rest) = own.split_once("quarter(place,d)))diffuseColor.rgb=vec3(").unwrap();
+        let base: f64 = format!("0{}", rest.split_once(')').unwrap().0).parse().unwrap();
+        let share = (base - 0.022) / (0.10 - 0.022);
+        for (name, dark, bright, near) in [("KTX 낮", 24.6, 46.6, 80.3), ("KTX 밤", 25.6, 33.1, 33.6), ("ITX 낮", 15.1, 33.0, 48.9), ("ITX 밤", 19.4, 24.3, 33.9)] {
+            let made = screen(light(dark) + share * (light(bright) - light(dark)));
+            assert!((made - near).abs() < 10., "{name}: {made:.0} {near}");
+        }
+    }
+
     /// 그늘에 선 열차가 다가올 때 해의 그림자는 1 m에 9%보다 많이 바뀌지 않는다. 눈에서 앞쪽으로는 그늘이 온전하다.
     #[test]
     fn the_shade_comes_over_a_train_little_by_little() {

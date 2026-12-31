@@ -100,6 +100,24 @@ fn lit_windows_match_the_saloon_seen_through_the_glass() {
     }
 }
 
+/// 간단한 모형의 운전실 옆창은 앞유리와 갈라져 있다. 새마을은 면이 따로라 1, KTX는 한 장이라 2로 표시한다.
+#[test]
+fn distant_cab_side_windows_are_marked() {
+    use IntercityKind::*;
+    let kit = Surfaces::default();
+    for (kind, want) in [(Itx, vec![0, 1]), (Ktx, vec![2])] {
+        let set = make_detail(&kit, kind).unwrap();
+        for i in [0, set.cars.len() - 1] {
+            let mut marks = std::collections::BTreeSet::new();
+            for draw in set.cars[i].middle.iter().map(|d| &set.model.draws[*d]) {
+                let Shape::Coach(g) = &draw.shape else { panic!() };
+                marks.extend(g.vertices.iter().filter(|v| v.finish[3] == 33).map(|v| v.finish[2]));
+            }
+            assert_eq!(marks.into_iter().collect::<Vec<_>>(), want, "{kind:?} {i}");
+        }
+    }
+}
+
 /// 모든 차종의 두 단계가 하늘 밑의 면을 가지고, 가까운 차체에는 차 안의 면이 따로 남는다.
 #[test]
 fn every_set_shows_its_outside_to_the_sky() {

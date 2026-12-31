@@ -3006,6 +3006,20 @@ fn track_along(
         track_span(&b, from, to, |_, _, _| None);
         model.append(0, b.wire.take().unwrap().finish());
     }
+    // 한대앞 너머에서 4호선 옆에 레일만 놓이던 수인분당선의 노반과 난간.
+    for (o, [from, to]) in super::between_lines::bedded_apart(c, a, z) {
+        let part = |name: &'static str| {
+            let mut b = Batch::new(&o, kit, name);
+            b.section = Some([from, to]);
+            b.part = true;
+            b.streets = streets.clone();
+            b
+        };
+        let mut b = part("Track beside");
+        b.under = Some(Box::new(part("Bed beside")));
+        track_span(&b, from, to, |_, _, _| None);
+        model.append(0, b.under.take().unwrap().finish());
+    }
     trim_grass(&mut model);
     // 선로를 받친 벽과 비탈, 방음벽의 받침이 그 밑의 굴을 막지 않는다. 경의중앙선의 장면은 옆으로 132 m까지 벌어진 용산 북쪽의 구내도
     // 함께 지으므로, 넓은 구내의 끝까지 찾는다. 60 m까지만 찾을 때는 그 노반의 서쪽 옆면이 새창로의 두 굴을 막았다.
@@ -3554,7 +3568,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
             } else if let Some(sea) = sea.as_ref().filter(|s| mid >= s.a && mid <= s.b) {
                 yeongjong_bridge(b, start, end, sea);
             } else if !in_trough(c, mid) {
-                viaduct(b, start, end);
+                viaduct(b.under.as_deref().unwrap_or(b), start, end);
                 draw_joins(b, start, end);
             }
         } else if !underground

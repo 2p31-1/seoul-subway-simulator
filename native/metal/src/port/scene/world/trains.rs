@@ -54,6 +54,14 @@ impl TrainView {
     }
 }
 
+/// 거리 전환을 보류한 차종은 상세 끔과 같은 가동문 중경을 쓴다.
+/// 준비 전 기본 차체와 편성별 열번·문 동작은 기존 경로에 맡긴다.
+const MIDDLE_ONLY: &[IntercityKind] = &[IntercityKind::Mugunghwa];
+
+fn full_detail(kind: IntercityKind, requested: bool, middle_only: &[IntercityKind]) -> bool {
+    requested && !middle_only.contains(&kind)
+}
+
 fn needs_detail(ready: Option<bool>, full: bool, pending: bool) -> bool {
     !pending && ready.is_none_or(|built| full && !built)
 }
@@ -361,8 +369,7 @@ impl OtherTrains {
             passing.update(kit, sink, &self.traffic.passing, elapsed, view);
         }
         let Some(intercity) = &mut self.intercity else { return };
-        let opposing: Vec<[f64; 2]> = self.traffic.other.cars.iter().map(|p| [p.position[0], p.position[2]]).collect();
-        intercity.update(sim, &opposing, signals);
+        intercity.update_with_locals(sim, &self.traffic, signals);
         let mut kinds = Vec::new();
         // 문이 열린 열차를 먼저 준비한다. 같은 차종의 여러 편성은 한 주형을 쓴다.
         for open in [true, false] {
@@ -410,6 +417,7 @@ impl OtherTrains {
             stays
         });
         for t in trains {
+            let view = TrainView { detailed: full_detail(t.kind, detailed, MIDDLE_ONLY), ..view };
             let Stand { model, high: fast, shells, detail, .. } = &self.stock[&t.kind];
             let high = high(t.id);
             let guest = self.guests.entry(t.id).or_insert_with(|| {
@@ -527,6 +535,7 @@ impl OtherTrains {
         redraw
     }
     fn order_detail(&mut self, kind: IntercityKind, full: bool, elapsed: f64, rank: u8) {
+        let full = full_detail(kind, full, MIDDLE_ONLY);
         let (Some(stand), Some(closer)) = (self.stock.get_mut(&kind), &mut self.closer) else { return };
         stand.seen = elapsed;
         // 연달아 설정을 바꿔도 차종별로 진행 중인 한 건을 버리지 않고 쓴다.
@@ -761,6 +770,53 @@ mod visibility;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 준비 전에는 기본 차체, 준비 뒤에는 선택된 차종만 상세 끔과 같은 중경을 유지한다.
+    #[test]
+    fn intercity_middle_only_is_local_to_the_selected_kinds() {
+        use IntercityKind::*;
+        let choices = [Mugunghwa, Ktx, Cheongchun];
+        assert!(MIDDLE_ONLY.iter().all(|k| choices.contains(k)));
+        for mask in 0u8..8 {
+            let mut held = Vec::new();
+            for (bit, kind) in choices.into_iter().enumerate() {
+                if mask & (1 << bit) != 0 {
+                    held.push(kind);
+                }
+            }
+            for kind in [Ktx, Sancheon, Srt, Eum, Cheongryong, Itx, Maeum, Cheongchun, Mugunghwa] {
+                let fixed = match kind {
+                    Mugunghwa => mask & 1 != 0,
+                    Ktx => mask & 2 != 0,
+                    Cheongchun => mask & 4 != 0,
+                    _ => false,
+                };
+                for requested in [false, true] {
+                    let detailed = full_detail(kind, requested, &held);
+                    let view = TrainView { eye: v3(0., 1.8, 0.), detailed };
+                    assert_eq!(detailed, requested && !fixed);
+                    assert!(needs_detail(None, detailed, false));
+                    assert!(!needs_detail(None, detailed, true));
+                    assert_eq!(needs_detail(Some(false), detailed, false), requested && !fixed);
+                    assert!(!needs_detail(Some(true), detailed, false));
+                    for distance in [0., 99., 100., 100.1, 104., 107.9, 108., 900.] {
+                        let p = [0., 0., distance + 10.];
+                        for previous in [Level::Far, Level::Middle, Level::Near] {
+                            let level = |ready| view.available(p, 20., previous, ready);
+                            assert_eq!(level(None), Level::Far);
+                            assert_eq!(level(Some(false)), Level::Middle);
+                            let expected = if requested && !fixed {
+                                Level::other(distance, previous)
+                            } else {
+                                Level::Middle
+                            };
+                            assert_eq!(level(Some(true)), expected, "{kind:?} {mask} {distance} {previous:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     /// 정지 화면에서 완성 전 여러 번 설정을 뒤집어도 같은 작업은 겹치지 않는다.
     /// 기본형과 중경을 비우지 않고 완성된 단계로 한 번씩만 옮긴다.
