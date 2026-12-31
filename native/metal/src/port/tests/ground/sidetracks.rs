@@ -2553,11 +2553,15 @@ fn siding_grips_need_contact_at_both_ends() {
 /// 본선이나 그리로 드는 선로가 넘겨받는 자리는 따로 센다.
 #[test]
 fn every_siding_wire_ends_on_a_mast() {
+    use seoul_port::scene::way::track_section;
+    use seoul_port::seoul::map::terminal_yards::{cut, ends as handovers};
     use seoul_port::scene::yard_joins::project;
     use seoul_port::seoul::map::l1::{from_north_end, meets_north_mains};
     use seoul_port::scene::byeongjeom_yard::under_portals;
     use seoul_port::scene::other_lines::{axis, line_code, other_roads};
     let kit: Arc<Surfaces> = Surfaces::open();
+    // 굴의 어귀에 심는 관목의 재질. 본선의 토막을 지을 때 쓴다.
+    kit.set("Seoul foliage", Material::standard());
     let all: Vec<&str> = super::FILES.net.iter().map(|l| &*l.code).collect();
     let mut failed = vec![];
     for key in lines(&all) {
@@ -2641,6 +2645,16 @@ fn every_siding_wire_ends_on_a_mast() {
             }
         }
         let bare = links.iter().filter(|l| !l.1).count();
+        // 본선을 지도의 선로에 넘기는 자리마다, 그 앞 토막에 걸린 접촉선(지름 16 mm)의 두 끝.
+        let mut contacts: Vec<[f64; 3]> = vec![];
+        for [face, out] in handovers(&c) {
+            let (a, z) = if out > 0. { (face - 60., face) } else { (face, face + 60.) };
+            for [across, along, deep, at] in placed(&track_section(&c, &kit, a, z).model, Mat::BASE) {
+                if (long(across) - 0.016).abs() < 1e-4 && (long(deep) - 0.016).abs() < 1e-4 {
+                    contacts.extend([-0.5, 0.5].map(|s| std::array::from_fn::<f64, 3, _>(|k| at[k] + s * along[k])));
+                }
+            }
+        }
         for (n, &([x, z], y, (i, j))) in ends.iter().enumerate() {
             // 비탈에서는 위로 띄운 만큼 끝이 앞뒤로 어긋난다.
             let close = |p: [f64; 2]| (p[0] - x).hypot(p[1] - z) < 0.45;
@@ -2668,9 +2682,17 @@ fn every_siding_wire_ends_on_a_mast() {
                         [([a, b], [p, q]), ([u, v], [r, s])].into_iter().any(|(node, tip)| meets_north_mains(node[0], node[1]) && close(tip) && on_main(tip))
                     })
             };
+            // 끝역 너머에서 본선을 넘기는 자리에 걸친 칸은 거기서 잘라 그린다(`terminal_yards::cut`). 지도의 마디가 아닌 그 끝은, 본선의
+            // 접촉선이 정말 거기서 끝날 때만 본선에 넘긴 것으로 센다. 오이도 상행은 마디가 2.6 m 앞이다.
+            let handed = |row: [f64; 4]| {
+                cut(&c, row).is_some_and(|[p, q, r, s]| {
+                    let node = |tip: [f64; 2]| tip == [row[0], row[1]] || tip == [row[2], row[3]];
+                    [[p, q], [r, s]].into_iter().any(|tip| !node(tip) && close(tip) && contacts.iter().any(|w| (w[0] - x).hypot(w[2] - z) < 0.45 && (w[1] - y).abs() < 0.2))
+                })
+            };
             if arm {
                 held += 1;
-            } else if under_portals(x, z) || rows.clone().copied().any(moved) || rows.copied().any(own) && !links.iter().any(|(p, wired)| !wired && close(*p)) {
+            } else if rows.clone().copied().any(handed) || under_portals(x, z) || rows.clone().copied().any(moved) || rows.copied().any(own) && !links.iter().any(|(p, wired)| !wired && close(*p)) {
                 taken += 1;
             } else {
                 loose.push([x, z].map(f64::round));
