@@ -168,8 +168,15 @@ struct Book {
 
 fn day_runs(code: &str, holiday: bool) -> Result<Vec<Run>, String> {
     let file = service::runs_file(code, if holiday { 1. } else { 0. });
+    #[cfg(test)]
+    let start = std::time::Instant::now();
     let bytes = city::unzip(&format!("data/{file}"))?;
-    serde_json::from_slice(&bytes).map_err(|e| e.to_string())
+    #[cfg(test)]
+    let decoded = std::time::Instant::now();
+    let runs = serde_json::from_slice(&bytes).map_err(|e| e.to_string());
+    #[cfg(test)]
+    crate::tests::opening::loaded(decoded.duration_since(start), decoded.elapsed());
+    runs
 }
 
 impl Book {
@@ -185,6 +192,8 @@ impl Book {
         }
         let linked: HashSet<&str> = runs.iter().filter_map(|r| r.next.as_deref()).collect();
         let mut book = Self::default();
+        #[cfg(test)]
+        let mut adopted = 0;
         // Preserve the ordering of the file, never that of a hash table.
         for first in runs {
             if linked.contains(first.number.as_str()) || book.ids.contains_key(&first.number) {
@@ -221,7 +230,15 @@ impl Book {
                         prev.dep = first.dep;
                     }
                 }
-                train.calls.extend(calls);
+                // The first leg already owns its complete visit buffer.
+                // Only a connecting service needs to append to it.
+                if train.calls.is_empty() {
+                    #[cfg(test)]
+                    { adopted += calls.len() * std::mem::size_of::<Call>(); }
+                    train.calls = calls;
+                } else {
+                    train.calls.extend(calls);
+                }
                 let Some(next) = r.next.as_deref().and_then(|name| by_number.get(name)).copied() else {
                     break;
                 };
@@ -244,6 +261,8 @@ impl Book {
             }
             book.trains.push(train);
         }
+        #[cfg(test)]
+        crate::tests::opening::adopted(adopted);
         book
     }
 
@@ -755,6 +774,10 @@ impl Pause<'_> {
 
     fn intercity(&mut self, others: &OtherTrains) {
         let Some(list) = others.intercity() else { return };
+        self.intercity_runs(list);
+    }
+
+    fn intercity_runs(&mut self, list: &intercity::IntercityTraffic) {
         let sim = self.sim;
         let c = &sim.course;
         let clock = intercity::intercity_clock(&sim.state());
@@ -982,7 +1005,11 @@ fn paused<'a>(
         );
     }
     let booked = sim.plan.train.as_ref().filter(|_| sim.plan.service.is_some()).map(|t| t.number.as_str());
+    #[cfg(test)]
+    let started = std::time::Instant::now();
     let mut book = Book::timetable(railway, catalog, own, data.as_deref().unwrap_or_default(), now, booked);
+    #[cfg(test)]
+    crate::tests::opening::located(started.elapsed(), book.trains.len());
     let player = put_player(&mut book, ride, own, line, now);
     let map = Snapshot {
         routes,
@@ -1003,7 +1030,7 @@ fn paused<'a>(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     fn lines() -> (Railway, Catalog) {
@@ -1199,6 +1226,22 @@ mod tests {
     fn update(traffic: &mut Traffic, sim: &Simulation) {
         let time = sim.plan.service.is_none().then_some(sim.environment_start / 1000. + sim.elapsed);
         traffic.update(&sim.course, sim.plan.service.as_deref(), sim.position, sim.elapsed, time, sim.signals.as_ref());
+    }
+
+    /// Supply actual timetable and traffic data without constructing a world.
+    /// No cross-branch observations or rendered models in this control.
+    pub(crate) fn with_traffic(ride: &Ride, rail: &Railway, catalog: &Catalog) -> (Snapshot, HashSet<String>) {
+        let sim = &ride.game.sim;
+        let mut traffic = traffic_of(rail, sim);
+        update(&mut traffic, sim);
+        let mut list = intercity::IntercityTraffic::new(&sim.course).unwrap();
+        let opposing: Vec<_> = traffic.other.cars.iter().map(|p| [p.position[0], p.position[2]]).collect();
+        list.update(&sim.state(), &opposing, sim.signals.as_ref());
+        let mut pause = paused(ride, rail, catalog, Some(&traffic), day_runs).unwrap();
+        let old = pause.book.trains.len();
+        pause.intercity_runs(&list);
+        let added = pause.book.trains[old..].iter().map(|t| t.number.clone()).collect();
+        (pause.finish(), added)
     }
 
     #[test]

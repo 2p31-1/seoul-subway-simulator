@@ -7,6 +7,17 @@ use crate::{
 
 type Point = [f64; 2];
 
+#[cfg(feature = "map-test")]
+thread_local! {
+    static PAINT: std::cell::Cell<[u64; 10]> = const { std::cell::Cell::new([0; 10]) };
+}
+
+/// Read and reset the current test thread only. No images or identifiers.
+#[cfg(feature = "map-test")]
+pub fn take_first_paint() -> [u64; 10] {
+    PAINT.with(|a| a.take())
+}
+
 #[derive(Default)]
 pub(super) struct Geography {
     size: Point,
@@ -95,11 +106,17 @@ impl Geography {
     }
 
     pub(super) fn draw(&mut self, size: Point, data: &Snapshot, catalog: &Catalog, map: &Map, selected: usize, branch: usize, en: bool) -> Image {
+        #[cfg(feature = "map-test")]
+        let start = std::time::Instant::now();
         self.frame(size, data, catalog);
         let [w, h] = size;
         let p = Pen::screen(w * 2., h * 2., 0.);
         p.scale(2., 2.);
+        #[cfg(feature = "map-test")]
+        let ground = std::time::Instant::now();
         map.train_background(&p, catalog, &data.routes, branch, self.center, self.scale, size);
+        #[cfg(feature = "map-test")]
+        let stations = std::time::Instant::now();
         p.set_text_baseline(Baseline::Middle);
         let visible = |[x, y]: Point| (0. ..=w).contains(&x) && (0. ..=h).contains(&y);
         let mut stops = Vec::new();
@@ -120,6 +137,8 @@ impl Geography {
                 p.stroke();
             }
         }
+        #[cfg(feature = "map-test")]
+        let trains = std::time::Instant::now();
         self.marks.clear();
         self.headings.resize(data.trains.len(), None);
         for (i, t) in data.trains.iter().enumerate() {
@@ -164,6 +183,8 @@ impl Geography {
             p.stroke();
             occupied.push([x - size, y - size, x + size, y + size]);
         }
+        #[cfg(feature = "map-test")]
+        let text = std::time::Instant::now();
         let mut label = |[x, y]: Point, text: &str, color: Color, important: bool| {
             p.set_font(Font::new(&["sans-serif"], if important { 700 } else { 500 }, if important { 13. } else { 12. }));
             let width = p.measure_text(text).width;
@@ -218,7 +239,23 @@ impl Geography {
         p.set_font(Font::new(&["sans-serif"], 500, 11.));
         p.set_fill_style(css("#d6e3ef"));
         p.fill_text("© OpenStreetMap contributors", w - 187., h - 10., 183.);
-        p.image()
+        #[cfg(feature = "map-test")]
+        let finish = std::time::Instant::now();
+        let result = p.image();
+        #[cfg(feature = "map-test")]
+        {
+            let times = [start, ground, stations, trains, text, finish, std::time::Instant::now()];
+            PAINT.with(|a| {
+                let mut values = a.get();
+                values[0] += 1;
+                for (i, two) in times.windows(2).enumerate() {
+                    values[i + 1] += two[1].duration_since(two[0]).as_micros() as u64;
+                }
+                values[7] += self.marks.len() as u64;
+                a.set(values);
+            });
+        }
+        result
     }
 }
 
@@ -238,11 +275,30 @@ fn color(t: &Train) -> Color {
 
 /// Use the local tangent of the actual route, including bends between calls.
 fn heading(r: &Route, t: &Train) -> Point {
+    closest::<true>(r, t)
+}
+
+fn closest<const PRUNE: bool>(r: &Route, t: &Train) -> Point {
     let mut best = f64::INFINITY;
     let mut dir = [1., 0.];
     let Some([x, y]) = t.pos else { return dir; };
+    #[cfg(feature = "map-test")]
+    let mut solved = 0;
     for pair in r.path.windows(2) {
         let [u, v] = pair[0];
+        // If both endpoints lie outside the same edge of the square
+        // enclosing the current best radius, so does the whole segment.
+        // Keep ties and a micrometre of rounding margin in the full search.
+        let reach = best + 1e-6;
+        if PRUNE && ((u > x + reach && pair[1][0] > x + reach)
+            || (u < x - reach && pair[1][0] < x - reach)
+            || (v > y + reach && pair[1][1] > y + reach)
+            || (v < y - reach && pair[1][1] < y - reach))
+        {
+            continue;
+        }
+        #[cfg(feature = "map-test")]
+        { solved += 1; }
         let (a, b) = (pair[1][0] - u, pair[1][1] - v);
         let len = a.hypot(b);
         if len < 1e-6 { continue; }
@@ -253,12 +309,47 @@ fn heading(r: &Route, t: &Train) -> Point {
             dir = [a / len, b / len];
         }
     }
+    #[cfg(feature = "map-test")]
+    if PRUNE {
+        PAINT.with(|a| {
+            let mut values = a.get();
+            values[8] += r.path.len().saturating_sub(1) as u64;
+            values[9] += solved;
+            a.set(values);
+        });
+    }
     if t.dir < 0 { dir.map(|x| -x) } else { dir }
+}
+
+/// Separate from the timed opening. Match the original full search exactly.
+#[cfg(feature = "map-test")]
+pub fn compare_headings(catalog: &Catalog, data: &Snapshot) -> (usize, u128, u128) {
+    let rows = data.trains.iter().filter(|t| t.pos.is_some());
+    let start = std::time::Instant::now();
+    let reference: Vec<_> = rows.clone().map(|t| closest::<false>(&catalog.routes[t.route], t)).collect();
+    let middle = std::time::Instant::now();
+    let current: Vec<_> = rows.map(|t| closest::<true>(&catalog.routes[t.route], t)).collect();
+    let end = std::time::Instant::now();
+    assert_eq!(current, reference);
+    (current.len(), middle.duration_since(start).as_micros(), end.duration_since(middle).as_micros())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tangent_keeps_ties_turns_and_degenerate_sections() {
+        let r = Route { path: vec![
+            [0., 0.], [0., 0.], [20., 0.], [30., 10.],
+            [500., 900.], [1., 1.], [0., 1.], [0., 0.],
+        ], ..Route::default() };
+        for dir in [-1, 1] {
+            for pos in [[0., 0.], [0.5, 0.5], [20., 0.], [130., 213.], [1e-8, 1e-9]] {
+                let train = Train { pos: Some(pos), dir, ..Train::default() };
+                assert_eq!(heading(&r, &train), closest::<false>(&r, &train));
+            }
+        }
+    }
     #[test]
     fn zoom_keeps_the_ground_under_the_finger() {
         let mut g = Geography { center: [100., 200.], size: [320., 400.], scale: 0.01, minimum: 0.001, ..Default::default() };

@@ -662,6 +662,8 @@ impl Session {
         self.request(scene, Request::Prefs);
     }
     fn request<S: Scene>(&mut self, scene: Option<&mut S>, request: Request) {
+        #[cfg(test)]
+        tests::opening::observe(&request);
         match request {
             Request::Depart { ride, pick, car, booking } => {
                 let pick = self.picked(pick, car, booking.as_ref());

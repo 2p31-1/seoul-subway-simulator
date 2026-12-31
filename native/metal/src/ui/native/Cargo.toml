@@ -8,6 +8,10 @@ description = "Instruments, menus and maps of the native application"
 [lib]
 path = "lib.rs"
 
+[features]
+# CPU timings for the play crate's paused-map regression only.
+map-test = []
+
 [dependencies]
 seoul-canvas = { path = "../../canvas" }
 serde = { version = "1", features = ["derive"] }

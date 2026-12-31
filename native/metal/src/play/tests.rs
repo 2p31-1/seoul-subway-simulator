@@ -1,4 +1,5 @@
 use super::*;
+#[path = "train_map/opening.rs"] pub(super) mod opening;
 use seoul_port::{
     drive::wiper::Speed,
     scene::{derailment::Cause, person::Controls, world::view::Post},

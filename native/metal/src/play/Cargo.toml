@@ -12,3 +12,6 @@ path = "lib.rs"
 seoul-port = { path = "../port" }
 seoul-ui = { path = "../ui/native" }
 serde_json = "1"
+
+[dev-dependencies]
+seoul-ui = { path = "../ui/native", features = ["map-test"] }

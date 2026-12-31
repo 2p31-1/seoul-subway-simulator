@@ -2,6 +2,8 @@
 pub mod data;
 mod diagram;
 mod geography;
+#[cfg(feature = "map-test")]
+pub use geography::{compare_headings, take_first_paint};
 mod plan;
 
 use crate::{
