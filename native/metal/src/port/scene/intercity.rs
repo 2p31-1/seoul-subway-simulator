@@ -1349,7 +1349,15 @@ impl IntercityTraffic {
                 } else if !road.touches(there, half + BEFORE) {
                     section = None;
                 }
-                if outside(next.at) {
+                // A delayed southbound consist entering the Dujeong
+                // crossover can fall back relative to a departing driver.
+                // Its centre must still enter the usual window first.
+                // Once drawn, keep every car until the nose also leaves.
+                let in_rear = next.at < position - behind && next.late.is_some()
+                    && past.is_some() && late.is_some()
+                    && self.trains.iter().any(|t| t.id == TrainId::Road(index))
+                    && dujeong::nose_in_window(c, path, next.at, half, position - behind);
+                if outside(next.at) && !in_rear {
                     if next.late.is_some() {
                         self.fellows.push((index, next));
                     }

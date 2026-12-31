@@ -152,6 +152,14 @@ pub(super) fn along(c: &Course, path: &Path, d: f64, run: f64) -> f64 {
     q.position(&q.track, q.metres(&q.track, d) + run)
 }
 
+/// No change to entry or the visibility limit. Use the same rail
+/// coordinate and half-length as the bogies of the leading coach.
+pub(super) fn nose_in_window(c: &Course, path: &Path, at: f64, half: f64, edge: f64) -> bool {
+    c.dir > 0. && path.forward > 0. && limits(c, path).is_some()
+        && c.nearest(at).stop.code == "P168"
+        && along(c, path, rail(c, path, at), half) >= edge
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -688,6 +696,13 @@ mod tests {
             let mut acceleration = None::<f64>;
             let mut jerk = 0_f64;
             let mut seen_merge = false;
+            let mut seen_edge = false;
+            let mut retained = 0;
+            let mut exited = 0;
+            let mut offscreen = 0;
+            let mut reentered = 0;
+            let mut farthest = (0_f64, 0_f64, 0_f64);
+            let mut last_tick = 0.;
             let mut history = vec![];
             for i in 0..=(before + 112) * 10 {
                 let elapsed = f64::from(i) * DT;
@@ -710,7 +725,19 @@ mod tests {
                     let next = intercity_position(&path.calls, path.forward, t + DT).unwrap();
                     (next - scheduled) / DT
                 }, |p| p.v);
-                let inside = at >= player - 440.;
+                let centre_inside = at >= player - 440.;
+                // On this southbound main the longitudinal coordinate
+                // increases with the train. Use the measured formation
+                // length, independently of the product's visibility code.
+                let nose = at + half;
+                let keep = last.is_some() && !centre_inside && nose >= player - 440.;
+                let inside = centre_inside || keep;
+                let gap = player - at - c.half_train - half;
+                assert!(gap >= BEFORE - 1e-6, "{t:.3}초 자차 뒤 여유 {gap:.5}");
+                if crossed.is_some() && player - at > farthest.0 {
+                    farthest = (player - at, player - nose, t);
+                }
+                last_tick = t;
                 let train = guests.trains().iter().find(|v| v.id == id);
                 let run = guests.run(id);
                 let sample = (t, scheduled - player, at - player, at - scheduled, v, at + half - player, inside);
@@ -723,7 +750,7 @@ mod tests {
                     // 원표의 벽시계 반올림은 최대 한 틱의 1/100000 이내로 대조한다.
                     let delta = if braking { 1e-6 } else { 1e-5 };
                     assert!((-delta..=DT * prior.max(v) + delta).contains(&step), "{sample:?} {step}");
-                    if braking && !inside {
+                    if braking && !centre_inside {
                         assert!((step - DT * (prior + v) * 0.5).abs() <= DT.powi(3) / 12. + 1e-6);
                     }
                 }
@@ -739,7 +766,7 @@ mod tests {
                     acceleration = None;
                     assert!((scheduled - at).abs() < 1e-5);
                 }
-                if !inside && scheduled >= player - 440. {
+                if !inside && crossed.is_none() && scheduled >= player - 440. {
                     assert!(real.late.is_some() && at + half >= player - 440.);
                     delayed_entry += 1;
                 }
@@ -748,20 +775,45 @@ mod tests {
                 }
                 history.push(sample);
                 let Some(train) = train else {
-                    assert!(last.is_none() && at < player - 440., "{before}초 전부터 {t:.3}초 편성 누락");
+                    assert!(at < player - 440. && (!keep && (last.is_none() || nose < player - 440.)),
+                        "{before}초 전부터 {t:.3}초 편성 누락");
+                    if crossed.is_some() {
+                        if last.take().is_some() {
+                            exited += 1;
+                            println!("DUJEONG_EXIT t={t:.6} centre={:.6} nose={:.6} v={v:.6}", at - player, nose - player);
+                        }
+                        offscreen += 1;
+                    }
                     continue;
                 };
+                if last.is_none() && exited > reentered {
+                    assert!(centre_inside);
+                    reentered += 1;
+                    println!("DUJEONG_REENTRY t={t:.6} centre={:.6} nose={:.6} v={v:.6}", at - player, nose - player);
+                }
+                retained += usize::from(keep);
                 ticks += 1;
                 assert_eq!(train.cars.len(), 7);
                 assert_eq!(run.unwrap().1, at);
-                let gap = player - at - c.half_train - half;
                 closest = closest.min(gap);
-                assert!(gap >= BEFORE - 1e-6, "{t:.3}초 자차 뒤 여유 {gap:.5}");
                 if let Some((_, local)) = metro.same.iter().find(|(index, _)| metro.free_train(*index).is_some_and(|r| r.number == "K1923")) {
                     if !local.cars.is_empty() {
                         alongside += 1;
                         let least = spacing(&c, train, local);
                         assert!(least >= ABREAST, "{t:.3}초 K1923 {least:.3} m");
+                        if before == 70 && (t - 50685.185).abs() < 0.005 {
+                            use crate::scene::wayside::cross_section;
+                            let lead = &train.cars[0];
+                            let [x, _, z] = lead.position;
+                            let yaw = lead.rotation[1];
+                            let end = path.kind.lengths()[0] * 0.5;
+                            let front = cross_section(&c, x - yaw.sin() * end, z - yaw.cos() * end, at).0;
+                            assert!(keep && at < player - 440. && front >= player - 440.);
+                            assert_eq!(local.cars.len(), 10);
+                            println!("DUJEONG_EDGE t={t:.6} centre={:.6} nose={:.6} front={:.6} v={v:.6} gap={gap:.6} pairs=70 nearest={least:.6}",
+                                at - player, nose - player, front - player);
+                            seen_edge = true;
+                        }
                         if before == 70 && (t - 50681.385).abs() < 0.005 {
                             let (_, _, centre, speed, _) = metro.scene_runs().find(|r| r.0 == Some("K1923") && !r.1 && !r.4).unwrap();
                             let room = centre - c.half_train - at - half;
@@ -820,9 +872,13 @@ mod tests {
                 last = Some((at, v, train.cars.iter().map(|q| q.position).collect()));
             }
             let entry = crossed.unwrap();
-            assert_eq!(entry + ticks, history.len());
+            assert_eq!(entry + ticks + offscreen, history.len());
+            assert_eq!(history.len(), ((before + 112) * 10 + 1) as usize);
+            assert_eq!(exited - reentered, usize::from(last.is_none()));
+            println!("DUJEONG_WINDOW start=-{before} last={last_tick:.6} samples={} drawn={ticks} held={retained} exited={exited} offscreen={offscreen} reentered={reentered} max_behind={:.6} beyond_edge={:.6} nose_behind={:.6} at={:.6} jerk={jerk:.6}",
+                history.len(), farthest.0, (farthest.0 - 440.).max(0.), farthest.1, farthest.2);
             if before == 70 {
-                assert!(seen_merge);
+                assert!(seen_merge && seen_edge && retained > 0);
                 let nominal = history.iter().position(|p| p.1 >= -440.).unwrap();
                 assert!(0 < nominal && nominal < entry && delayed_entry == entry - nominal);
                 for &(t, plan, actual, diff, speed, head, visible) in &history[nominal - 1..=entry + 1] {
