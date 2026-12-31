@@ -598,7 +598,7 @@ mod tests {
     fn suwon_bound() -> (&'static Row, Path) {
         let row = ROWS.iter().find(|r| r.type_ == "KTX-산천" && r.stops.len() >= 3 && r.stops[0].1 > 3600.).unwrap();
         let calls = row.stops.iter().enumerate().map(|(i, s)| Call { at: 20_000. * i as f64, time: s.1, pass: false }).collect();
-        let path = Path { number: row.number, kind: IntercityKind::Sancheon, days: row.days, calls, forward: 1., via_gm: false, stop_gm: false, beside: false, berth: None };
+        let path = Path { number: row.number, kind: IntercityKind::Sancheon, days: row.days, calls: crate::seoul::intercity_schedule::Calls::new(calls, IntercityKind::Sancheon), forward: 1., via_gm: false, stop_gm: false, beside: false, berth: None };
         (row, path)
     }
     #[test]

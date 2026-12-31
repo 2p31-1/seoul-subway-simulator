@@ -16,7 +16,7 @@ use crate::lines::clamp;
 use crate::scene::intercity::{Roads, gwangmyeong, rides_the_mains};
 use crate::scene::intercity_ends;
 use crate::scene::turnout::turnout_end;
-use crate::seoul::intercity_schedule::{IntercityClock, IntercityKind, Path, ROWS, clock_of, intercity_paths, position_on_day};
+use crate::seoul::intercity_schedule::{IntercityClock, IntercityKind, IntercityMotion, Path, ROWS, clock_of, intercity_paths, position_on_day};
 use crate::seoul::service::Service;
 use std::sync::Arc;
 
@@ -93,6 +93,7 @@ struct Guest {
     at: f64,
     was: f64,
     v: f64,
+    a: f64,
     /// The call it makes next, and when it leaves if it stands there.
     call: usize,
     leave: Option<f64>,
@@ -404,31 +405,39 @@ impl Guests {
             let end = self.free(g, trains, &block);
             g.to = end;
             let planned = position_on_day(&path.calls, 1., path.days, clock);
-            let later = IntercityClock { time: clock.time + 1., ..clock };
-            let pace = match planned.zip(position_on_day(&path.calls, 1., path.days, later)) {
-                Some((a, b)) => b - a + 0.06 * (a - g.at),
+            let pace = match planned.zip(path.calls.pace(path.days, clock)) {
+                Some((at, v)) => v + 0.06 * (at - g.at),
                 None => f64::INFINITY,
             };
-            let fastest = c.limit(g.at).max(60.) * FASTER / 3.6;
-            let mut wanted = clamp(pace, 2., fastest).min((1.2 * (end - 3. - g.at - g.half).max(0.)).sqrt());
+            let limits = path.kind.limits();
+            let fastest = (c.limit(g.at).max(60.) * FASTER / 3.6).min(limits.vmax);
+            let mut wanted = clamp(pace, 2., fastest);
             let call = path.calls.get(g.call);
+            let mut room = end - 3. - g.at - g.half;
             if let Some(q) = call.filter(|q| !q.pass) {
-                wanted = wanted.min((1.2 * (q.at - g.at).max(0.)).sqrt());
+                room = room.min(q.at - g.at);
             }
             if g.leave.is_some_and(|t| now < t) || now < g.held {
                 wanted = 0.;
             }
             g.was = g.at;
-            g.v = (g.v + clamp((wanted - g.v) * 2., -1.1, 0.5) * dt).max(0.);
-            g.at += g.v * dt;
+            let motion = IntercityMotion { v: g.v, a: g.a };
+            let (dx, next) = motion.advance(wanted, room.max(0.), None, limits, dt);
+            (g.at, g.v, g.a) = (g.at + dx, next.v.max(0.), next.a);
             if let Some(q) = call {
-                let there = q.at - g.at < 1.5;
-                if there && !q.pass && g.leave.is_none() && g.v < 1.5 {
-                    // The second of two calls at one place is the end of a long stand.
-                    let most = if g.call > 0 && path.calls[g.call - 1].at == q.at { 300. } else { 120. };
-                    (g.v, g.leave) = (0., Some(clamp(now + q.time + 15. - clock.time, now + 25., now + most)));
+                let there = q.at - g.at < 1e-6;
+                if there && !q.pass && g.leave.is_none() && g.v < 1e-6 {
+                    let left = path.calls.until_departure(q.at, path.days, clock).unwrap_or(0.);
+                    // Keep the fitted stand. A train arriving too late to
+                    // use it still needs time for a door cycle.
+                    g.leave = Some(now + left.max(10.));
                 } else if there && (q.pass || g.leave.is_some_and(|t| now >= t)) {
-                    (g.call, g.leave) = (g.call + 1, None);
+                    g.call += 1;
+                    // A second timestamp here describes the same stand.
+                    while path.calls.get(g.call).is_some_and(|next| next.at == q.at) {
+                        g.call += 1;
+                    }
+                    g.leave = None;
                 }
             }
             self.on[i] = g;
@@ -518,14 +527,14 @@ impl Guests {
         let plan = self.plan.clone();
         let path = &plan.paths[i].1;
         let half = path.kind.lengths().iter().sum::<f64>() / 2.;
-        let later = position_on_day(&path.calls, 1., path.days, IntercityClock { time: clock.time + 1., ..clock });
+        let pace = path.calls.pace(path.days, clock).unwrap_or(0.);
         let call = path.calls.iter().position(|q| q.at > at - 1.).unwrap_or(path.calls.len());
-        let v = clamp(later.map_or(0., |b| b - due), 0., c.limit(at).max(60.) * FASTER / 3.6);
+        let v = if at < due { 0. } else { pace.min(c.limit(at).max(60.) * FASTER / 3.6) };
         let beside = plan.refuges.iter().position(|l| waits == Some(l[2]) && at + half > l[0] && at - half < l[1]);
-        let mut g = Guest { path: i, half, at, was: at, v, call, leave: None, held: 0., beside, next: f64::INFINITY, to: at + half, claim: None };
+        let mut g = Guest { path: i, half, at, was: at, v, a: 0., call, leave: None, held: 0., beside, next: f64::INFINITY, to: at + half, claim: None };
         g.claim = self.claims(&g, trains, holds, block);
         let end = self.free(g, trains, block).min(path.calls.get(call).filter(|q| !q.pass).map_or(f64::INFINITY, |q| q.at + half));
-        g.v = v.min((end - at - half).max(0.).sqrt());
+        g.v = IntercityMotion::initial(v, (end - at - half - 3.).max(0.), path.kind.limits()).v;
         self.on.push(g);
     }
     /// Up to where the front may go.
@@ -635,7 +644,7 @@ impl Guests {
             return false;
         }
         self.on.retain(|g| (g.at - at).abs() > g.half + half + 200. && g.path != i);
-        self.on.push(Guest { path: i, half, at, was: at, v: 0., call: path.calls.len(), leave: None, held: until, beside: None, next: f64::INFINITY, to: at + half, claim: None });
+        self.on.push(Guest { path: i, half, at, was: at, v: 0., a: 0., call: path.calls.len(), leave: None, held: until, beside: None, next: f64::INFINITY, to: at + half, claim: None });
         true
     }
     /// One in the place of another train or of another intercity train.
@@ -748,7 +757,7 @@ mod tests {
             let call = plan.paths[path].1.calls.iter().position(|q| !q.pass && (q.at - at).abs() < 1.).unwrap();
             let train = |path: usize, at: f64, call: usize| {
                 let half = plan.paths[path].1.kind.lengths().iter().sum::<f64>() / 2.;
-                Guest { path, half, at, was: at, v: 20., call, leave: None, held: 0., beside: None, next: f64::INFINITY, to: at, claim: None }
+                Guest { path, half, at, was: at, v: 20., a: 0., call, leave: None, held: 0., beside: None, next: f64::INFINITY, to: at, claim: None }
             };
             let block = |d: f64| d - 300.;
             let never = |_: usize, _: f64| false;
@@ -788,7 +797,7 @@ mod tests {
         let short = |p: &Path| p.kind.lengths().iter().sum::<f64>() < 220.;
         let (path, call) = guests.plan.paths.iter().enumerate().find_map(|(i, (_, p))| calls(p).filter(|_| short(p) && !p.via_gm).map(|k| (i, k))).unwrap();
         let half = guests.plan.paths[path].1.kind.lengths().iter().sum::<f64>() / 2.;
-        let train = |at: f64, call: usize| Guest { path, half, at, was: at, v: 20., call, leave: None, held: 0., beside: None, next: f64::INFINITY, to: at, claim: None };
+        let train = |at: f64, call: usize| Guest { path, half, at, was: at, v: 20., a: 0., call, leave: None, held: 0., beside: None, next: f64::INFINITY, to: at, claim: None };
         let block = |d: f64| d - 300.;
         let never = |_: usize, _: f64| false;
         // 섰다가 떠날 때 잡는다.

@@ -269,7 +269,10 @@ mod tests {
                     let step = centre - here;
                     let dv = v - old;
                     assert!((-0.6 * DT - EPS..=PULL * DT + EPS).contains(&dv), "{run} {dt} dv={dv}");
-                    assert!(step >= -EPS && step <= (v + old) * DT / 2. + EPS, "{run} {dt} dx={step} old={old} v={v}");
+                    // 가속도가 감소하면 적분한 거리가 양 끝 속도의 사다리꼴보다
+                    // 길다. 저크 절댓값 1 m/s³에서 두 값의 차는 DT³/12까지다.
+                    let error = (step - (v + old) * DT / 2.).abs();
+                    assert!(step >= -EPS && error <= DT.powi(3) / 12. + EPS, "{run} {dt} dx={step} old={old} v={v}");
                     if dv < -EPS { braked += 1 }
                     if moving == 0. && v < EPS && old < EPS {
                         assert!(step.abs() < EPS);

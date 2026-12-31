@@ -10,7 +10,7 @@ use super::wire_height::at_shoe;
 use crate::course::{Course, Frame, Platform};
 use crate::drive::signals::{self, Signals};
 use crate::js;
-use crate::lines::{clamp, mix, segment};
+use crate::lines::{clamp, mix};
 use crate::seoul::calendar::service_clock;
 use crate::seoul::headways;
 use crate::lines::{Journey, Network};
@@ -21,6 +21,8 @@ use crate::seoul::trunk::{beside_view, refuge};
 use crate::train::fleet::get_train_spec;
 
 mod following;
+mod interval;
+mod passing;
 mod continuation;
 mod jumps;
 #[cfg(test)]
@@ -29,6 +31,7 @@ mod continuity;
 mod live_tests;
 pub use following::FreeDay;
 use following::{Observed, second_road};
+use interval::{PathRun, set_out};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CarPose {
@@ -105,42 +108,8 @@ fn beam_at(c: &Course, head: f64) -> f64 {
 /// How far behind and ahead of the train the other one is drawn.
 const SIGHT: [f64; 2] = if crate::material::WEB_LOOK { [180., 355.] } else { [420., 480.] };
 
-// Snapshot the opposite-direction service spacing once at boarding. Traffic
-// proceeds on the same local simulation clock as the player, including pause
-// and fast-forward. Only the nearest visible consist gets a 3D model.
-#[derive(Clone, Copy, Debug)]
-struct PathRun {
-    at: f64,
-    v: f64,
-    /// Past the first station when none is left.
-    target: Option<usize>,
-    dwell: f64,
-    id: usize,
-}
 /// Seconds at a stop without a timetable.
 const STAY: f64 = 22.;
-impl PathRun {
-    fn step(&mut self, c: &Course, dt: f64) {
-        let Some(target) = self.target.filter(|_| self.dwell <= 0.) else {
-            self.dwell -= dt;
-            return;
-        };
-        let stop = c.stations[target].meets;
-        let dist = self.at - stop;
-        let desired = (dist.max(0.) * 1.47).sqrt().min(c.suggested(self.at) / 3.6);
-        let a = clamp((desired - self.v) * 2., -1.04, 0.82);
-        self.v = (self.v + a * dt).max(0.);
-        self.at -= self.v * dt;
-        // The last half metre is still part of the approach. Clamp only
-        // when this step actually reaches the stopping point.
-        if self.at <= stop {
-            self.at = stop;
-            self.v = 0.;
-            self.dwell = STAY;
-            self.target = target.checked_sub(1);
-        }
-    }
-}
 
 /// `freeTimetable`: both directions of both service days, for a
 /// free run on a line with a timetable. `start` and the stops of Line 2 begin
@@ -286,22 +255,11 @@ impl Traffic {
         self.passing.updated = false;
         self.passing.edge = None;
         let station = c.nearest(d);
-        let time = |t: Option<f64>| t.filter(|t| *t != 0.);
-        let call = service.times.get(&station.i);
-        let Some((arrival, departure)) = call.and_then(|c| time(c.pass_at).zip(time(c.leave))) else { return };
-        let t = service.start + elapsed;
-        if station.siding.is_none() || t < arrival - 26. || t > departure + 26. || (station.d - d).abs() > 240. {
+        if station.siding.is_none() || (station.d - d).abs() > 240. {
             return;
         }
-        let dt = if t < arrival { t - arrival } else { (t - departure).max(0.) };
-        let stop = departure > arrival;
-        let speed = if stop { (dt.abs() * 0.88).min(16.) } else { 18. };
-        let distance = if stop {
-            js::sign(dt) * (speed * speed / 1.76 + 16. * (dt.abs() - 16. / 0.88).max(0.))
-        } else {
-            dt * speed
-        };
-        let center = station.berth + distance;
+        let Some(train) = passing::sample(c, station, service, service.start + elapsed) else { return };
+        let center = train.at;
         let point = |p: f64| match guil.filter(|g| p >= g.a && p <= g.b) {
             Some(g) => {
                 let q = guil_axis(c, g, p, if c.dir > 0. { 1. } else { 2. });
@@ -322,18 +280,20 @@ impl Traffic {
                 rotation: [pos.pitch, js::atan2(a.x - b.x, a.z - b.z), c.frame(at).roll],
             });
         }
-        let door = if station.side > 0. { clamp((t - arrival).min(departure - t) / 2., 0., 1.) } else { 0. };
+        let door = if station.side > 0. && train.v == 0. {
+            clamp((train.since - 1.).min(train.dwell - 3.) / 1.9, 0., 1.)
+        } else { 0. };
         // The other road is at the back of the island where there is one between.
         let side = c.door_side(station) * if island_between(c, station) { -1. } else { 1. };
         let p = point(center);
         self.passing.edge = (door > 0.).then(|| beside(c, center, [p.x, p.y, p.z], side));
         self.passing.updated = true;
         self.passing.motion = Motion {
-            speed: speed * 3.6,
+            speed: train.v * 3.6,
             left: if side < 0. { door } else { 0. },
             right: if side > 0. { door } else { 0. },
             station: station.index,
-            standing: dt == 0.,
+            standing: train.v == 0.,
             limit: c.limit(center),
         };
     }
@@ -437,7 +397,7 @@ impl Traffic {
     pub fn update(&mut self, c: &Course, service: Option<&Service>, d: f64, elapsed: f64, clock: Option<f64>, signals: Option<&Signals>) {
         self.observed.clear();
         self.same_paths.clear();
-        let mut dt = (elapsed - self.previous).max(0.);
+        let dt = (elapsed - self.previous).max(0.);
         let now = service.map(|s| s.start + elapsed).or(clock);
         let consecutive = self.last_clock.zip(now).is_some_and(|(before, after)| {
             after >= before && (after - before - dt).abs() < 0.5 && dt < TURN
@@ -446,11 +406,9 @@ impl Traffic {
         let seen = self.visible_other.take().filter(|_| consecutive && !self.other.cars.is_empty());
         let mut chosen = None;
         self.previous = elapsed;
-        while dt > 0.0001 {
-            let chunk = dt.min(0.2);
-            self.trains.iter_mut().for_each(|t| t.step(c, chunk));
+        if dt > 0. {
+            self.trains.iter_mut().for_each(|t| t.step(c, dt));
             self.trains.retain(|t| t.target.is_some() || t.dwell > 0.);
-            dt -= chunk;
         }
         if let Some((start, clock)) = self.untimed.zip(clock) {
             self.trains = set_out(c, start, clock);
@@ -694,35 +652,6 @@ impl Traffic {
 
 /// How long before it leaves a train stands at the terminus. A guess.
 const TURN: f64 = 300.;
-/// How far ahead departures are set out.
-const AHEAD: f64 = 4. * 3600.;
-/// The opposing trains of a line without a timetable, by the intervals of its operator. One runs
-/// the whole line, and each of the others is where it was as long after leaving the terminus.
-/// `clock` is in epoch seconds.
-fn set_out(c: &Course, start: f64, clock: f64) -> Vec<PathRun> {
-    const STEP: f64 = 0.5;
-    let day = service_clock(clock);
-    // 1970-01-01 was a Thursday. The service day begins at three.
-    let monday = ((clock + 6. * 3600.) / 86400.).floor().rem_euclid(7.) == 4.;
-    let target = Some(segment(&c.stations, c.length, |z| z.d));
-    let mut run = PathRun { at: c.length, v: 0., target, dwell: 0., id: 0 };
-    let mut way = vec![run];
-    while run.target.is_some() && way.len() < (3. * 3600. / STEP) as usize {
-        run.step(c, STEP);
-        way.push(run);
-    }
-    let whole = way.len() as f64 * STEP;
-    let times = headways::departures(&c.line.code, day.day, monday, day.now - whole, day.now + AHEAD);
-    let set = times.into_iter().enumerate().filter_map(|(id, t)| {
-        let ago = day.now - t;
-        if ago < 0. {
-            return Some(PathRun { dwell: -ago, id, ..way[0] });
-        }
-        way.get((ago / STEP) as usize).map(|run| PathRun { id, ..*run })
-    });
-    // None appears beside the player at once.
-    set.filter(|t| t.at >= start + 775. || t.at == c.length).collect()
-}
 
 /// For every opposing train of the timetable, in the same order.
 fn inner_pair(c: &Course, guil: &Guil, service: &Service) -> Vec<bool> {

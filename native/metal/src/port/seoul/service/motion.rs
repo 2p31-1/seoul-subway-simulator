@@ -1,6 +1,8 @@
 //! Distance and speed along one timetable leg, in SI units. Acceleration is
 //! continuous at every join, including pass points and repeated station calls.
 //! See docs/visible-train-motion.md for the assumptions and the limits of the model.
+use crate::seoul::dynamics::Ratings;
+
 const JERK: f64 = 0.90;
 const COAST: f64 = 0.025;
 
@@ -14,6 +16,28 @@ pub(crate) struct Limits {
 }
 
 impl Limits {
+    pub(crate) fn route(code: &str, max_kmh: f64, drive: Ratings) -> Self {
+        let mut limits = match code {
+            // GTX-A has a different motor rating and a 180 km/h service
+            // ceiling. Never use the design speed as a running limit.
+            "Ko" | "KoS" => Self {
+                accel: drive.accel / 3.6,
+                brake: drive.service(),
+                vmax: 180. / 3.6,
+                power_per_tonne: drive.base * drive.accel / 3.6,
+            },
+            _ => Self::metro(),
+        };
+        if max_kmh > 0. {
+            limits.vmax = limits.vmax.min(max_kmh / 3.6);
+        }
+        limits
+    }
+
+    pub(crate) fn line(line: &crate::lines::Line) -> Self {
+        Self::route(&line.code, line.max, line.drive)
+    }
+
     pub fn metro() -> Self {
         Self { accel: 3. / 3.6, brake: 3.5 / 3.6, vmax: 120. / 3.6, power_per_tonne: 9.17 }
     }
@@ -236,10 +260,9 @@ fn scheduled(c: &Call) -> f64 {
     if c.arr > 0. { c.arr } else { c.dep }
 }
 
-fn events(calls: &[Call], cap: impl Fn(usize) -> f64, initial: Option<(f64, f64)>) -> Vec<Event> {
+fn events(calls: &[Call], base: Limits, cap: impl Fn(usize) -> f64, initial: Option<(f64, f64)>) -> Vec<Event> {
     if calls.is_empty() { return Vec::new(); }
     let n = calls.len();
-    let base = Limits::metro();
     let mut speeds = vec![0.; n];
     let mut limits = Vec::with_capacity(n - 1);
     // Choose the *same* speed at each through call for both adjacent legs.
@@ -290,10 +313,9 @@ fn events(calls: &[Call], cap: impl Fn(usize) -> f64, initial: Option<(f64, f64)
     out
 }
 
-pub(crate) fn project(calls: &mut [Call], track: &Track, max_kmh: f64, circle: bool, initial: Option<(f64, f64)>) {
+pub(crate) fn project(calls: &mut [Call], track: &Track, base: Limits, circle: bool, initial: Option<(f64, f64)>) {
     if calls.len() < 2 { return; }
-    let vmax = if max_kmh > 0. { max_kmh / 3.6 } else { Limits::metro().vmax };
-    let schedule = events(calls, |i| limit(track, calls[i].station, calls[i+1].station, vmax, circle), initial);
+    let schedule = events(calls, base, |i| limit(track, calls[i].station, calls[i + 1].station, base.vmax, circle), initial);
     calls[0].projection = Projection(Some(schedule.into()));
 }
 
@@ -309,7 +331,7 @@ pub(super) fn transfer(source: &[Call], at: usize, to: &mut [Call]) {
 pub(crate) fn actual(calls: &[Call], i: usize) -> (f64, f64) {
     let row = match calls[0].projection.0.as_deref() {
         Some(s) => s[i],
-        None => events(calls, |_| Limits::metro().vmax, None)[i],
+        None => events(calls, Limits::metro(), |_| Limits::metro().vmax, None)[i],
     };
     (row.arrive, row.leave)
 }
@@ -323,7 +345,7 @@ pub(super) fn sample(calls: &[Call], time: f64, reverse: bool, cut_pass: bool) -
         s
     } else {
         // Small synthetic and off-network runs have no track projection.
-        raw = events(calls, |_| Limits::metro().vmax, None);
+        raw = events(calls, Limits::metro(), |_| Limits::metro().vmax, None);
         &raw
     };
     let end = clock[calls.len() - 1].leave;
@@ -382,12 +404,43 @@ mod tests {
     }
 
     #[test]
+    fn gtx_a_uses_its_own_drive_on_both_parts_of_the_line() {
+        for code in ["Ko", "KoS"] {
+            let l = Limits::route(code, 198., Ratings::of(code));
+            assert_eq!((l.accel, l.brake, l.vmax), (2.5 / 3.6, 3. / 3.6, 50.));
+            assert!((l.power_per_tonne - 13.4).abs() < 1e-9);
+            let mut calls = [Call::new(0., 0., 600.), Call::new(10000., 0., 790.), Call::new(20000., 975., 0.)];
+            let track = Track { zones: vec![[0., 1., 180.], [14000., 1., 144.]], ..Track::default() };
+            project(&mut calls, &track, l, false, None);
+            let pass = actual(&calls, 1).0;
+            let end = actual(&calls, 2).0;
+            let at = |t| super::sample(&calls, t, false, false).unwrap();
+            assert_eq!((at(pass).at, at(pass).v), (10000., 40.));
+            let mut fastest: f64 = 0.;
+            let mut old = 0.;
+            let mut previous = 0.;
+            for tick in 0..=((end - 600.) * 8.).floor() as usize {
+                let p = at(600. + tick as f64 / 8.);
+                let a = (p.v - old) * 8.;
+                assert!(a >= -l.brake - 1e-7 && a <= l.accel + 1e-7);
+                assert!((a - previous).abs() * 8. <= 1.);
+                assert!(p.v <= if p.at >= 10000. { 40. } else { 50. });
+                fastest = fastest.max(p.v);
+                (old, previous) = (p.v, a);
+            }
+            assert!(fastest > Limits::metro().vmax);
+            assert_eq!((at(end).at, at(end).v), (20000., 0.));
+            assert_eq!(Limits::route(code, 108., Ratings::of(code)).vmax, 30.);
+        }
+    }
+
+    #[test]
     fn a_lower_limit_moves_the_pass_and_last_call_but_not_the_source_timetable() {
         let track = Track { zones: vec![[0., 0., 80.], [600., 0., 36.], [750., 0., 80.]], ..Track::default() };
         for reverse in [false, true] {
             let (a, b) = if reverse { (2000., 0.) } else { (0., 2000.) };
             let mut calls = [Call::new(a, 0., 120.), Call::new(1000., 0., 170.), Call::new(b, 220., 0.)];
-            project(&mut calls, &track, 70., false, None);
+            project(&mut calls, &track, Limits::route("K2", 70., Ratings::default()), false, None);
             let pass = actual(&calls, 1).1;
             let finish = actual(&calls, 2).0;
             assert_eq!((calls[1].dep, calls[2].arr), (170., 220.));

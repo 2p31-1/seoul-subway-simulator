@@ -201,7 +201,7 @@ impl Round {
             let d = track.stops[i.rem_euclid(n) as usize].d + i.div_euclid(n) as f64 * length;
             Call::new(d, c.arr, c.dep)
         }).collect();
-        motion::project(&mut whole, track, max_kmh, true, None);
+        motion::project(&mut whole, track, motion::Limits::route("K2", max_kmh, Default::default()), true, None);
         let ends = [at(0), at(self.calls.len() - 1)];
         let (low, high) = (ends[0].min(ends[1]).div_euclid(n), ends[0].max(ends[1]).div_euclid(n));
         let beyond = i64::from(against);
@@ -361,9 +361,9 @@ pub fn departures(runs: &Runs, key: &str, index: usize, dir: f64, day: f64) -> V
 
 /// A run's calls as distances along the player's track. Not for Line 2.
 fn place_calls(calls: &[Call], key: &str, dir: f64, track: &Track) -> Vec<Call> {
-    place_limited(calls, key, dir, track, 0.)
+    place_limited(calls, key, dir, track, motion::Limits::route(key, 0., super::dynamics::Ratings::of(key)))
 }
-fn place_limited(calls: &[Call], key: &str, dir: f64, track: &Track, max_kmh: f64) -> Vec<Call> {
+fn place_limited(calls: &[Call], key: &str, dir: f64, track: &Track, limits: motion::Limits) -> Vec<Call> {
     let shift = if key == "K9X" { 1 } else { 0 };
     let mut result: Vec<Call> = vec![];
     for c in calls {
@@ -377,7 +377,7 @@ fn place_limited(calls: &[Call], key: &str, dir: f64, track: &Track, max_kmh: f6
             result.push(Call::new(s.d, c.arr, c.dep));
         }
     }
-    motion::project(&mut result, track, max_kmh, false, None);
+    motion::project(&mut result, track, limits, false, None);
     result
 }
 /// `opposingCalls`: every opposite-direction run of a service day, for a run
@@ -428,7 +428,7 @@ pub fn free_trains(runs: &[Arc<Run>], line: &crate::lines::Line, dir: f64, index
         .filter(|run| (run.dir != dir) == reverse)
         .filter_map(|run| {
             let part = branch_limits::opposing(line, dir, run)?;
-            let calls = place_limited(part, &line.code, dir, track, line.max);
+            let calls = place_limited(part, &line.code, dir, track, motion::Limits::line(line));
             (calls.len() > 1).then(|| SignalTrain {
                 number: run.number.clone(),
                 calls,
@@ -518,7 +518,7 @@ pub fn book(plan: &mut Journey, track: &Track, booking: &Booking, index: usize) 
         if own || calls.last().unwrap().arr < t || calls[0].dep > until {
             continue;
         }
-        let result = place_limited(calls, &key, dir, track, plan.line.max);
+        let result = place_limited(calls, &key, dir, track, motion::Limits::line(&plan.line));
         if result.len() > 1 {
             if reverse {
                 opposing.push(result.clone());
@@ -548,7 +548,7 @@ pub fn book(plan: &mut Journey, track: &Track, booking: &Booking, index: usize) 
             {
                 continue;
             }
-            let calls = place_limited(part, &key, dir, track, plan.line.max);
+            let calls = place_limited(part, &key, dir, track, motion::Limits::line(&plan.line));
             if calls.len() == part.len() {
                 opposing.push(calls.clone());
                 signal_trains.push(SignalTrain { number: other.number.clone(), calls, reverse: true, express: true, limited: false, onward: false });

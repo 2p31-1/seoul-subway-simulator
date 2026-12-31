@@ -872,7 +872,7 @@ impl Roads {
             return Some(js::sign(mate - own) * c.layout_sign(at) * path.forward);
         }
         // 천안에서는 어디에 서는 열차인지가 선로를 가른다.
-        let calls = if c.line.code.starts_with("K1") { path.calls.clone() } else { vec![] };
+        let calls = if c.line.code.starts_with("K1") { path.calls.clone() } else { Calls::new(vec![], path.kind) };
         let back = Path { calls, forward: -path.forward, ..path.clone() };
         let mate = self.axis(c, &back, at).or_else(|| facing_main(c, at).filter(|_| c.line.shared).map(|_| 0.));
         let away = self.axis(c, path, at)? - mate?;
@@ -962,9 +962,14 @@ impl Roads {
         // 연결선에서 본선으로 들어올 열차는 급행이 합류점에 있거나 곧 닿으면 그 앞에서 기다린다. 시각표에서 급행이 먼저이기 때문이
         // 아니다. 제시간의 K1904보다 KTX-산천 202의 머리가 합류점에 11초쯤 먼저 닿는다. 여기는 신호를 껐을 때의 규칙이다. 급행을
         // 멈출 신호가 없으므로 이 열차를 세운다. 신호를 켜면 drive/guests.rs가 차례를 정한다. 세우는 것은 추정이다.
+        let limits = approach_limits(path.kind);
+        let pace = || path.calls.pace(path.days, intercity_clock(sim)).unwrap_or(PACE);
         let mut late = match was {
             Some(was) => was.late,
-            None => self.join(c, path).filter(|join| (0. ..=BRAKE + 80.).contains(&(join - at - half)) && yields(c, *join, at + half, sim, 0.)).map(|_| Late { v: PACE, waits: true }),
+            None => self.join(c, path).filter(|join| (0. ..=BRAKE + 80.).contains(&(join - at - half)) && yields(c, *join, at + half, sim, 0.)).map(|join| {
+                let initial = IntercityMotion::initial(pace(), join - BEFORE - half - at, limits);
+                Late { v: initial.v, a: 0., waits: true }
+            }),
         };
         let mut at = at;
         if let Some(late) = &mut late {
@@ -972,8 +977,11 @@ impl Roads {
             // 급행이 멈추거나 느려져 합류점에 한참 뒤에 닿으면 먼저 떠난다. 떠난 열차는 다시 기다리지 않는다.
             let join = self.join(c, path).filter(|join| late.waits && yields(c, *join, last + half, sim, if was.is_some() { START } else { 0. }));
             late.waits = join.is_some();
-            late.v = js::min(PACE, join.map_or(late.v + PULL * dt, |join| js::sqrt(1.2 * js::max(0., join - BEFORE - half - last))));
-            at = js::max(last, js::min(at, last + late.v * dt));
+            let free = join.map_or(f64::INFINITY, |d| (d - BEFORE - half - last).max(0.));
+            let motion = IntercityMotion { v: late.v, a: late.a };
+            let (dx, next) = motion.advance(PACE, free, Some((at - last, pace())), limits, dt);
+            (late.v, late.a) = (next.v, next.a);
+            at = js::max(last, js::min(at, last + dx));
             if late.waits {
                 return Some(Fellow { at, least: None, late: Some(*late) });
             }
@@ -1083,7 +1091,7 @@ impl Train {
     }
 }
 /// The leaves start after the brakes are set and are shut before the train leaves.
-fn opening([since, left]: [f64; 2]) -> f64 {
+pub(crate) fn opening([since, left]: [f64; 2]) -> f64 {
     let part = |t: f64| (t / 2.8).clamp(0., 1.);
     part(since - 1.2).min(part(left - 2.))
 }
@@ -1110,14 +1118,23 @@ struct Fellow {
 #[derive(Clone, Copy, Debug)]
 struct Late {
     v: f64,
+    a: f64,
     waits: bool,
 }
 /// 연결선을 지나는 빠르기. 시각표의 어림(seoul/intercity_schedule.rs)과 같다.
 const PACE: f64 = 25.;
 /// 그 빠르기에서 서는 데 드는 거리. 감속도는 drive/guests.rs와 같다.
 const BRAKE: f64 = PACE * PACE / 1.2;
-/// 기다린 열차가 떠날 때의 가속도와, 온 편성이 합류점을 지나는 데 드는 시간. 추정.
+/// 합류점에서 다시 출발하는 열차의 추가 상한. 급행을 먼저 보내는
+/// 연결선은 기존의 완만한 0.5 / 0.6 m/s² 아래에서 차종 한계도 지킨다.
 const PULL: f64 = 0.5;
+fn approach_limits(kind: IntercityKind) -> crate::seoul::service::motion::Limits {
+    let mut limits = kind.limits();
+    limits.accel = limits.accel.min(PULL);
+    limits.brake = limits.brake.min(0.6);
+    limits
+}
+/// 온 편성이 합류점을 지나는 데 드는 시간. 추정.
 const START: f64 = 30.;
 /// 합류점 앞에 남기는 거리. 추정.
 const BEFORE: f64 = 20.;
@@ -1143,6 +1160,7 @@ struct Occupied {
 pub struct IntercityTraffic {
     paths: Vec<Path>,
     crossing: Option<YongsanTraffic>,
+    bridge_calls: Vec<Calls>,
     roads: Roads,
     /// In the order they appeared.
     trains: Vec<Train>,
@@ -1165,9 +1183,18 @@ pub struct IntercityTraffic {
 impl IntercityTraffic {
     /// `None` on lines that share no corridor with intercity trains.
     pub fn new(c: &Course) -> Option<Self> {
-        supported(&c.line.code).then(|| Self {
+        if !supported(&c.line.code) {
+            return None;
+        }
+        let crossing = yongsan_traffic(c, &ROWS);
+        let bridge_calls = crossing.iter().flat_map(|bridge| &bridge.paths).map(|path| {
+            let calls = path.calls.iter().map(|q| Call { at: q.at, time: q.time, pass: false }).collect();
+            Calls::new(calls, IntercityKind::Eum)
+        }).collect();
+        Some(Self {
             paths: intercity_paths(c, &ROWS, gwangmyeong(c)),
-            crossing: yongsan_traffic(c, &ROWS),
+            crossing,
+            bridge_calls,
             roads: Roads::new(c),
             trains: vec![],
             active: vec![],
@@ -1255,13 +1282,13 @@ impl IntercityTraffic {
         let dt = past.map_or(0., |[t, _]| sim.elapsed - t);
         for index in 0..self.paths.len() {
             let path = &self.paths[index];
-            let planned = position_on_day(&path.calls, path.forward, path.days, clock);
+            let scheduled = position_on_day(&path.calls, path.forward, path.days, clock);
             let held = signals.filter(|_| path.forward > 0.).and_then(|s| s.guest(index, sim.service_time()));
             // It passes the player's own train at a stand.
             let beside = held.and_then(|g| g.1);
             let held = held.map(|g| g.0);
             // On the shared road only those that keep to the signals.
-            let planned = planned.filter(|at| path.forward < 0. || !signals.is_some_and(|s| s.shares(index, *at)));
+            let planned = scheduled.filter(|at| path.forward < 0. || !signals.is_some_and(|s| s.shares(index, *at)));
             let was = before.iter().find(|f| f.0 == index).map(|f| f.1);
             // 기다린 열차는 시각표가 끝나도 있던 자리에서 이어 간다.
             let late = was.filter(|w| held.is_none() && w.late.is_some()).map(|w| w.at);
@@ -1337,7 +1364,7 @@ impl IntercityTraffic {
             // 서울 급행과 같은 방향의 열차는 신호가 맡은 구간이면 신호 안의 자리에 그대로 놓고, 신호를 껐거나 그 구간의 밖이면
             // `keep_apart`가 맡는다. 구간을 벗어난 열차는 있던 자리에서 시각표를 따라간다.
             if same && held.is_some() {
-                fellow = Some(Fellow { at, least: None, late: Some(Late { v: PACE, waits: false }) });
+                fellow = Some(Fellow { at, least: None, late: Some(Late { v: path.calls.pace(path.days, clock).unwrap_or(PACE), a: 0., waits: false }) });
             } else if same {
                 // 이어 달리는 두 번호는 한 열차이므로 늘 앞의 번호로만 보인다.
                 let twin = |p: &Path| p.calls == path.calls && position_on_day(&p.calls, p.forward, p.days, clock).is_some();
@@ -1486,7 +1513,8 @@ impl IntercityTraffic {
                 continue;
             }
             // 플레이어 앞에서 시각표보다 앞서 가는 열차는 역에 서 있지 않다.
-            let open = standing(&path.calls, path.days, clock).filter(|_| js::abs(at - planned) < 1.).map_or(0., opening);
+            let at_rest = scheduled.is_some_and(|d| (at - d).abs() < 1e-6) && was.is_none_or(|f| (at - f.at).abs() < 1e-6);
+            let open = if at_rest { standing(&path.calls, path.days, clock).map_or(0., opening) } else { 0. };
             let side = if open > 0. { self.roads.platform_side(c, path, at) } else { None };
             let doors = side.map_or([0.; 2], |side| if side > 0. { [0., open] } else { [open, 0.] });
             let edge = side.zip(self.roads.axis(c, path, at)).map(|(side, x)| {
@@ -1514,8 +1542,7 @@ impl IntercityTraffic {
         let lengths = IntercityKind::Eum.lengths();
         let half = lengths.iter().fold(0., |a, b| a + b) / 2.;
         for (index, path) in paths.iter().enumerate() {
-            let calls = path.calls.each_ref().map(|q| Call { at: q.at, time: q.time, pass: false });
-            let Some(at) = position_on_day(&calls, path.forward, path.days, clock) else { continue };
+            let Some(at) = position_on_day(&self.bridge_calls[index], path.forward, path.days, clock) else { continue };
             if at < rail.track.start || at > rail.track.end {
                 continue;
             }
@@ -3001,7 +3028,7 @@ mod tests {
         nearest: f64,
         seen: std::collections::BTreeMap<&'static str, usize>,
         /// 보인 열차의 시각표와 번호. 시각표가 같은 두 번호는 한 열차다.
-        known: Vec<(Vec<Call>, &'static str)>,
+        known: Vec<(Calls, &'static str)>,
         wrong: Vec<String>,
     }
     impl Watch {
@@ -3206,7 +3233,7 @@ mod tests {
                 // 화면의 시각은 아침 9시부터다.
                 let clock = intercity_clock(&state(&c, &plan, 0., from));
                 let call = |t: f64| Call { at: from + gap + pace * t, time: clock.time + t, pass: true };
-                traffic.paths = vec![Path { days: Days(0xff), calls: vec![call(-60.), call(400.)], ..sample }];
+                traffic.paths = vec![Path { days: Days(0xff), calls: Calls::new(vec![call(-60.), call(400.)], sample.kind), ..sample }];
                 let mut watch = Watch::new(format!("{dir:+} {label}"));
                 for t in js::upto(0., 100., 0.5) {
                     let sim = DriveState { speed, ..state(&c, &plan, t, from + speed * t) };

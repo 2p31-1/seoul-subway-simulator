@@ -287,7 +287,7 @@ impl Branch {
         let speed = counterpart(&row.calls, depart, row.reverse)?.v;
         // Solve only the part beyond the common railway. Its initial speed
         // and clock come from the very last projected point, even at a pass.
-        motion::project(&mut calls[end..], &guest.track, guest.line.max, false, Some((depart, speed)));
+        motion::project(&mut calls[end..], &guest.track, motion::Limits::line(&guest.line), false, Some((depart, speed)));
         Some(Self { start, depart, home, there, calls, guest })
     }
 

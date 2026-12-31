@@ -199,29 +199,25 @@ pub(super) fn approach(
     if was.is_none() && left.is_none() {
         return None;
     }
-    let speed = was.and_then(|w| w.late).map_or_else(|| {
-        let clock = intercity_clock(sim);
-        let next = IntercityClock { time: clock.time + 0.1, ..clock };
-        position_on_day(&path.calls, forward, path.days, next).map_or(PACE, |at| (at - last).abs() / 0.1)
-    }, |old| old.v + PULL * dt);
-    if was.is_none() && !left.is_some_and(|d| (0. ..=speed * speed / 1.2 + speed * dt).contains(&d)) {
-        return None;
-    }
+    let limits = approach_limits(path.kind);
+    let pace = path.calls.pace(path.days, intercity_clock(sim)).unwrap_or(PACE);
     let room = left.unwrap_or(f64::INFINITY).max(0.);
-    // 0.6 m/s², as on the high-speed link. The step uses the mean
-    // velocity during braking, so a short last step cannot overshoot.
-    let allowed = js::sqrt(1.2 * room);
-    let v = speed.min(allowed);
-    let run = if speed < allowed {
-        v * dt
-    } else if allowed <= 0.6 * dt {
-        room
-    } else {
-        (v - 0.3 * dt) * dt
+    let motion = match was.and_then(|w| w.late) {
+        Some(old) => IntercityMotion { v: old.v, a: old.a },
+        None => IntercityMotion::initial(pace, room, limits),
     };
-    if was.is_some() && planned.is_finite() && (planned - last) * forward <= run {
+    if was.is_none() && !left.is_some_and(|d| (0. ..=motion.stopping(limits) + pace * dt + 1e-6).contains(&d)) {
         return None;
     }
-    let at = if was.is_some() { last + forward * run.min(room) } else { last };
-    Some(Fellow { at, least: None, late: Some(Late { v, waits: left.is_some() }) })
+    let target = (planned - last) * forward;
+    let (run, next) = if was.is_some() {
+        motion.advance(PACE.max(pace), room, Some((target, pace)), limits, dt)
+    } else {
+        (0., motion)
+    };
+    if was.is_some() && target <= run + 1e-7 && (pace - next.v).abs() < 1e-5 {
+        return None;
+    }
+    let at = last + forward * run.min(target.max(0.));
+    Some(Fellow { at, least: None, late: Some(Late { v: next.v, a: next.a, waits: left.is_some() }) })
 }

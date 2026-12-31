@@ -349,7 +349,12 @@ fn survey(c: &Course, runs: &Runs, origin: usize, day: f64, reverse: bool) {
     let mut shortest = f64::INFINITY;
     let mut worst = None;
     let (mut legs, mut short) = (0, 0);
-    let reciprocal = PULL.recip() + BRAKE.recip();
+    // Keep the regression independent of the planner's chosen limits.
+    let (pull, brake) = match c.line.code.as_str() {
+        "Ko" | "KoS" => (2.5 / 3.6, 3. / 3.6),
+        _ => (PULL, BRAKE),
+    };
+    let reciprocal = pull.recip() + brake.recip();
     for (i, row) in rows.iter().enumerate() {
         let mut stops = row.calls.iter().enumerate().filter(|(i, p)| *i == 0 || p.arr > 0.).map(|(_, p)| p);
         let Some(mut from) = stops.next() else { continue };
@@ -413,7 +418,9 @@ fn survey(c: &Course, runs: &Runs, origin: usize, day: f64, reverse: bool) {
                 }
             }
         }
-        gauge.check(&format!("{label} run={} passes={passes} delayed={delayed} peak_delay_s={lag:.3} driver_limit_excess_kmh={excess:.3}", row.number), PULL, BRAKE);
+        let description = format!("{label} run={} passes={passes} delayed={delayed} peak_delay_s={lag:.3} driver_limit_excess_kmh={excess:.3}", row.number);
+        gauge.check(&description, pull, brake);
+        assert!(gauge.speed <= c.line.max / 3.6 + ROUND, "{description} line maximum exceeded");
     }
 }
 
@@ -464,4 +471,233 @@ fn budget_05_suburban() {
 #[ignore = "two days, both directions, projected timetables"]
 fn budget_06_regional() {
     scheduled(&["Kg", "Kh", "Ki", "Kl", "Kn", "Ko", "KoS"]);
+}
+
+fn local_at_gayang() -> (Journey, Arc<Course>) {
+    let db = Database::read(&read("seoul.json").unwrap()).unwrap();
+    let runs = read_runs(&read(&runs_file("K9", 0.)).unwrap(), "K9").unwrap();
+    let runs = Arc::new(runs.iter().filter(|r| matches!(r.number.as_str(), "C9012" | "E9504" | "E9508")).cloned().collect());
+    let ride = departures(&runs, "K9", 6, 1., 0.).into_iter().find(|b| b.run.number == "C9012").unwrap();
+    departure_course(&db, "K9", 6, 1., Some(&ride), None)
+}
+
+#[test]
+#[ignore = "CPU course, line 9 passing loop"]
+fn overtake_calls_at_gayang_and_runs_through_songpanaru() {
+    let (plan, c) = local_at_gayang();
+    let service = plan.service.as_deref().unwrap();
+    let mut scene = Traffic::new(&c, 0., 0., None);
+    for (station, number, stops) in [(6, "E9504", true), (33, "E9508", false)] {
+        let p = &service.times[&station];
+        assert_eq!(p.other.as_deref(), Some(number));
+        let row = service.signal_trains.as_ref().unwrap().iter().find(|t| t.number == number).unwrap();
+        let call = row.calls.iter().position(|q| Some(q.dep) == p.leave).unwrap();
+        let (from, to) = actual(&row.calls, call);
+        assert_eq!(to > from, stops);
+        let player = c.stations.iter().find(|s| s.i == station).unwrap().berth;
+        let mut gauge = Gauge::default();
+        for tick in -32..=(((to - from) / H).ceil() as i32 + 32) {
+            let time = from + f64::from(tick) * H;
+            scene.update(&c, Some(service), player, time - service.start, None, None);
+            gauge.shown(&scene.passing, time);
+            let scheduled = counterpart(&row.calls, time, false).unwrap();
+            assert!((scheduled.v - scene.passing.motion.speed / 3.6).abs() < ROUND);
+            let stopped = stops && (from..=to).contains(&time);
+            if stopped || !stops || time < from - H || time > to + H {
+                assert_eq!(scene.passing.motion.speed.abs() < ROUND, stopped, "{number} {time}");
+            }
+        }
+        assert_eq!(gauge.opened, stops);
+        gauge.check(&format!("source=overtake line=K9 run={number}"), PULL, BRAKE);
+    }
+}
+
+/// In a signalled drive, the real train takes over from the inferred
+/// overtake. Report its independent controller and display cadence apart
+/// from the timetable limits. Retain the car, clock and door checks.
+#[test]
+#[ignore = "diagnostic for the independent Signals controller"]
+fn signal_controller_departure_diagnostic() {
+    let (plan, c) = local_at_gayang();
+    let service = plan.service.as_deref().unwrap();
+    let (id, row) = service.signal_trains.as_ref().unwrap().iter().enumerate().find(|(_, t)| t.number == "E9504").unwrap();
+    let player = c.stations.iter().find(|s| s.i == 6).unwrap().berth;
+    let call = row.calls.iter().position(|p| Some(p.dep) == service.times[&6].leave).unwrap();
+    let start = actual(&row.calls, call).1 - 8.;
+    let mut signals = Signals::new(&c, &plan, c.stations.len() - 1, [player, 0.], start, MONDAY).unwrap();
+    let mut scene = Traffic::new(&c, player, start - service.start, None);
+    let mut gauge = Gauge::default();
+    for tick in 0..=16 * 8 {
+        let now = start + f64::from(tick) * H;
+        signals.step(&c, now, player, 0.);
+        scene.update(&c, Some(service), player, now - service.start, None, Some(&signals));
+        let train = signals.trains(now).find(|t| t.id == id).expect("lost E9504 signal row");
+        let shown = &scene.same.iter().find(|(i, _)| *i == id).expect("lost E9504 car").1;
+        assert!((shown.motion.speed / 3.6 - train.v).abs() < ROUND);
+        gauge.shown(shown, now);
+    }
+    gauge.report("diagnostic=signals line=K9 run=E9504");
+    eprintln!("SIGNALS_EXCESS pull={:.6} jerk={:.6}", (gauge.pull - PULL).max(0.), (gauge.jerk - JERK).max(0.));
+    assert!(gauge.opened);
+}
+
+#[test]
+#[ignore = "CPU course, Yongin headways"]
+fn interval_first_train_stops_and_restarts() {
+    let db = Database::read(&read("seoul.json").unwrap()).unwrap();
+    let (_, c) = departure_course(&db, "Kk", 0, 1., None, None);
+    let player = c.stations[c.stations.len() - 2].meets;
+    let start = MONDAY + 86400. + headways::departures("Kk", 0, false, 0., 30000.)[0] - 4.;
+    let mut scene = Traffic::new(&c, 0., 0., None);
+    let mut trip = Gauge::default();
+    let mut stop = Gauge::default();
+    for tick in 0..=300 * 8 {
+        let t = f64::from(tick) * H;
+        scene.update(&c, None, player, t, Some(start + t), None);
+        let (_, at, v) = scene.interval_runs().find(|(id, ..)| *id == 0).expect("missing first train");
+        trip.measure(v);
+        if (at - player).abs() < 40. {
+            assert_eq!(scene.trajectory, Some(0));
+            assert!((scene.other.motion.speed / 3.6 - v).abs() < ROUND);
+            stop.shown(&scene.other, t);
+            if stop.opened && v > 1. { break; }
+        }
+    }
+    trip.check("source=interval line=Kk", 0.82, 0.82);
+    stop.check("source=interval_visible line=Kk", 0.82, 0.82);
+    assert!(stop.opened && stop.pull > 0. && stop.brake > 0.);
+}
+
+/// Measure the curve from signed displacements. The map's reported
+/// pace is checked separately, including both extensions beyond the data.
+fn intercity_profile(key: &str, path: &crate::seoul::intercity_schedule::Path) {
+    use crate::seoul::intercity_schedule::{IntercityClock, intercity_position, position_on_day, standing};
+    use crate::scene::intercity::opening;
+    let calls = &path.calls;
+    let dir = path.forward;
+    let limits = path.kind.limits();
+    let day = i64::from(path.days.0.trailing_zeros());
+    let mut gauge = Gauge::default();
+    let mut previous: Option<(f64, f64)> = None;
+    let start = calls[0].time - 80.;
+    let finish = calls.last().unwrap().time + 80.;
+    let delay = path.delay();
+    assert!((0. ..86400.).contains(&delay));
+    let mut crossed = BTreeSet::new();
+    for tick in 0..=(((finish + delay - start) / H).ceil() as i32 + 1) {
+        let t = start + f64::from(tick) * H;
+        let clock = IntercityClock { day: day + (t / 86400.).floor() as i64, time: t.rem_euclid(86400.) };
+        let Some(at) = position_on_day(calls, dir, path.days, clock) else {
+            assert!(t >= finish - ROUND, "{} missing at {t}", path.number);
+            break;
+        };
+        assert!((intercity_position(calls, dir, t).unwrap() - at).abs() < ROUND);
+        let v = calls.pace(path.days, clock).unwrap();
+        let door = standing(calls, path.days, clock).map_or(0., opening);
+        if door > 0. || gauge.door > 0. {
+            assert!(v.abs() < ROUND, "{} doors at {t} v={v}", path.number);
+        }
+        gauge.door = door;
+        gauge.opened |= door > 0.;
+        if let Some((x, old)) = previous {
+            let dx = (at - x) * dir;
+            gauge.measure(dx / H);
+            let residual = (dx - (old + v) * H / 2.).abs();
+            assert!(residual <= JERK * H.powi(3) / 12. + ROUND, "{} at {t} residual={residual}", path.number);
+            for (i, p) in calls.iter().enumerate() {
+                if p.pass && (p.at - x) * dir >= 0. && (at - p.at) * dir >= 0. {
+                    assert!(old > 0. && v > 0. && door == 0., "{} pass at {t}", path.number);
+                    crossed.insert(i);
+                }
+            }
+        }
+        previous = Some((at, v));
+    }
+    let label = format!("line={key} run={} kind={:?} dir={dir} passes={} delay_s={delay:.3}",
+        path.number, path.kind, crossed.len());
+    gauge.check(&label, limits.accel, limits.brake);
+    assert!(gauge.speed <= limits.vmax + ROUND, "{label} top speed exceeded");
+    assert_eq!(gauge.opened, calls.iter().any(|p| !p.pass), "{label} doors");
+    assert_eq!(crossed.len(), calls.iter().filter(|p| p.pass).count(), "{label} uncovered pass");
+}
+
+/// Measure one complete path per class and direction. Prefer the path with
+/// the largest time deficit, then the one with the most published calls.
+fn intercity_sample(key: &str, kinds: &[crate::seoul::intercity_schedule::IntercityKind]) {
+    use crate::seoul::intercity_schedule::{ROWS, intercity_paths};
+    let db = Database::read(&read("seoul.json").unwrap()).unwrap();
+    let (_, c) = departure_course(&db, key, 0, 1., None, None);
+    let paths = intercity_paths(&c, &ROWS, None);
+    for &kind in kinds {
+        for dir in [-1., 1.] {
+            let rows = paths.iter().filter(|p| p.kind == kind && p.forward == dir);
+            let total = rows.clone().count();
+            let late = rows.clone().filter(|p| p.delay() > ROUND).count();
+            let path = rows.max_by(|a, b| a.delay().total_cmp(&b.delay()).then(a.calls.len().cmp(&b.calls.len())))
+                .unwrap_or_else(|| panic!("no {key} {kind:?} dir={dir}"));
+            eprintln!("IC_BUDGET line={key} kind={kind:?} dir={dir} total={total} late={late}");
+            intercity_profile(key, path);
+        }
+    }
+}
+
+#[test]
+#[ignore = "CPU course, Gyeongbu timetable"]
+fn intercity_mainline() {
+    use crate::seoul::intercity_schedule::IntercityKind::*;
+    intercity_sample("K1S", &[Ktx, Sancheon, Cheongryong, Mugunghwa, Itx, Maeum]);
+}
+
+#[test]
+#[ignore = "CPU course, Jungang timetable"]
+fn intercity_jungang() {
+    use crate::seoul::intercity_schedule::IntercityKind::*;
+    intercity_sample("Kc", &[Eum, Cheongchun]);
+}
+
+#[test]
+#[ignore = "CPU course, Suseo timetable"]
+fn intercity_suseo() {
+    use crate::seoul::intercity_schedule::IntercityKind;
+    intercity_sample("KoS", &[IntercityKind::Srt]);
+}
+
+#[test]
+#[ignore = "CPU course with actual cars and doors at midnight"]
+fn intercity_suwon_at_midnight() {
+    use crate::scene::intercity::{IntercityTraffic, IntercityKind};
+    use crate::seoul::intercity_schedule::tests::state;
+    let db = Database::read(&read("seoul.json").unwrap()).unwrap();
+    let (plan, c) = departure_course(&db, "K1S", 0, 1., None, None);
+    let suwon = c.stations.iter().find(|s| s.stop.name == "수원").unwrap().d;
+    let mut traffic = IntercityTraffic::new(&c).unwrap();
+    let mut gauge = Gauge::default();
+    let mut previous: Option<f64> = None;
+    for tick in -8..=51 * 8 {
+        let t = 86400. + f64::from(tick) * H;
+        let sim = state(&c, &plan, t - 32400., suwon);
+        traffic.update(&sim, &[], None);
+        let mut candidates = traffic.trains().iter().filter_map(|train| {
+            let (path, at) = traffic.run(train.id)?;
+            (path.number == "1506").then_some((train, path, at))
+        });
+        let (train, path, at) = candidates.next().unwrap_or_else(|| panic!("1506 missing at {t}"));
+        assert!(candidates.next().is_none() && !train.cars.is_empty());
+        assert_eq!(train.kind, IntercityKind::Maeum);
+        let door = train.doors[0].max(train.doors[1]);
+        assert_eq!(train.opened().is_some(), door > 0.);
+        if let Some(x) = previous {
+            let dx = (at - x) * path.forward;
+            if door > 0. || gauge.door > 0. {
+                assert!(dx.abs() < ROUND && (at - suwon).abs() < ROUND, "1506 moved at {t}");
+            }
+            gauge.measure(dx / H);
+        }
+        gauge.opened |= door > 0.;
+        gauge.door = door;
+        previous = Some(at);
+    }
+    let limits = IntercityKind::Maeum.limits();
+    gauge.check("source=visible_intercity line=K1S run=1506", limits.accel, limits.brake);
+    assert!(gauge.opened && gauge.pull > 0. && gauge.brake > 0.);
 }

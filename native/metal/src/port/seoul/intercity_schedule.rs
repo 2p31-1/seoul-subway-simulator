@@ -131,7 +131,7 @@ pub struct Path {
     pub number: &'static str,
     pub kind: IntercityKind,
     pub days: Days,
-    pub calls: Vec<Call>,
+    pub calls: Calls,
     /// 1 along the player's direction of travel, otherwise -1.
     pub forward: f64,
     pub via_gm: bool,
@@ -439,6 +439,7 @@ fn paths(c: &Course, rows: &[Row], gwangmyeong: Option<f64>, through: bool) -> V
             rest(&mut calls, stops, end);
         }
         let beside = kind == IntercityKind::Eum && (row.line == "강릉선" || has("서울역"));
+        let calls = Calls::new(calls, kind);
         paths.push(Path { number: row.number, kind, days, calls, forward, via_gm, stop_gm, beside, berth: None });
     }
     if one && let Some(yongsan) = positions.get("용산") {
@@ -483,83 +484,10 @@ fn rest(calls: &mut Vec<Call>, stops: &[(&str, f64)], end: &str) {
     }
 }
 
-/// The published calls give one timestamp per stop. Approximate a short
-/// dwell around it and join stops with constant acceleration / cruise / brake.
-/// Extend just beyond each end so the tail can clear the platform.
-pub fn intercity_position(calls: &[Call], forward: f64, time: f64) -> Option<f64> {
-    let (first, last) = (calls.first()?, calls.last()?);
-    if time < first.time - 80. || time > last.time + 80. {
-        return None;
-    }
-    if time <= first.time || time >= last.time {
-        let end = if time <= first.time { first } else { last };
-        let dt = time - end.time;
-        let moving = (dt.abs() - 15.).max(0.);
-        return Some(end.at + forward * if end.pass { 25. * dt } else { js::sign(dt) * 0.32 * moving * moving });
-    }
-    let i = calls.partition_point(|call| call.time < time);
-    let (a, b) = (calls[i - 1], calls[i]);
-    let dwell = ((b.time - a.time) / 6.).min(15.);
-    let start = a.time + if a.pass { 0. } else { dwell };
-    let end = b.time - if b.pass { 0. } else { dwell };
-    if time <= start {
-        return Some(a.at);
-    }
-    if time >= end {
-        return Some(b.at);
-    }
-    let ramp = ((end - start) * 0.4).min(40.);
-    let (rise, fall) = (if a.pass { 0. } else { ramp }, if b.pass { 0. } else { ramp });
-    let duration = end - start - (rise + fall) / 2.;
-    let (t, u) = (time - start, end - time);
-    let progress = if t < rise {
-        t * t / (2. * rise)
-    } else if u < fall {
-        duration - u * u / (2. * fall)
-    } else {
-        t - rise / 2.
-    };
-    Some(a.at + (b.at - a.at) * progress / duration)
-}
-
-/// Where a train comes to rest, when it does and when it leaves, by the same estimate as
-/// `intercity_position`.
-fn stands(calls: &[Call]) -> impl Iterator<Item = (f64, [f64; 2])> + '_ {
-    let dwell = |a: &Call, b: &Call| ((b.time - a.time) / 6.).min(15.);
-    // Two calls at one place are the ends of a long stand (`rest`).
-    let first = |(i, call): &(usize, &Call)| !call.pass && (*i == 0 || calls[i - 1].at != call.at);
-    calls.iter().enumerate().filter(first).map(move |(i, call)| {
-        let last = if calls.get(i + 1).is_some_and(|next| next.at == call.at) { i + 1 } else { i };
-        let before = if i == 0 { 15. } else { dwell(&calls[i - 1], call) };
-        let after = calls.get(last + 1).map_or(15., |next| dwell(&calls[last], next));
-        (call.at, [call.time - before, calls[last].time + after])
-    })
-}
-/// Seconds since the train came to rest at a call and until it leaves.
-pub fn standing(calls: &[Call], days: Days, clock: IntercityClock) -> Option<[f64; 2]> {
-    let previous_day = clock.time < calls.first()?.time - 80.;
-    if !days.runs_on(clock.day - previous_day as i64) {
-        return None;
-    }
-    let time = clock.time + if previous_day { DAY_SECONDS } else { 0. };
-    stands(calls).find_map(|(_, [from, to])| (time >= from && time <= to).then_some([time - from, to - time]))
-}
-/// From when to when a train stands at `stop` on the days around `time`, which counts on over
-/// midnight like that of `clock_of`.
-pub fn stands_at(path: &Path, stop: f64, service: Option<Option<f64>>, time: f64) -> Vec<[f64; 2]> {
-    let Some((_, [from, to])) = stands(&path.calls).find(|s| (s.0 - stop).abs() < 1.) else { return vec![] };
-    let today = (time / DAY_SECONDS).floor();
-    let days = [today - 1., today, today + 1.].into_iter().filter(|day| path.days.runs_on(clock_of(service, day * DAY_SECONDS).day));
-    days.map(|day| [from, to].map(|t| t + day * DAY_SECONDS)).collect()
-}
-
-pub fn position_on_day(calls: &[Call], forward: f64, days: Days, clock: IntercityClock) -> Option<f64> {
-    let previous_day = clock.time < calls[0].time - 80.;
-    if !days.runs_on(clock.day - previous_day as i64) {
-        return None;
-    }
-    intercity_position(calls, forward, clock.time + if previous_day { DAY_SECONDS } else { 0. })
-}
+mod following;
+mod timing;
+pub(crate) use following::IntercityMotion;
+pub use timing::{Calls, Timetable, intercity_position, position_on_day, standing, stands_at};
 
 #[cfg(test)]
 pub(crate) mod tests {

@@ -40,7 +40,7 @@ impl Section {
 }
 
 pub(super) fn stopped(last: Fellow) -> Fellow {
-    Fellow { at: last.at, least: None, late: Some(Late { v: 0., waits: true }) }
+    Fellow { at: last.at, least: None, late: Some(Late { v: 0., a: 0., waits: true }) }
 }
 
 /// Allowed interval for the centre, in metres increasing along the guest's
@@ -228,18 +228,13 @@ impl Scene<'_> {
             }
             span.apply(&mut room, c, path);
         }
-        let speed = || {
-            let clock = intercity_clock(sim);
-            let next = IntercityClock { time: clock.time + 0.1, ..clock };
-            position_on_day(&path.calls, sign, path.days, next)
-                .map_or(PACE, |q| ((q - planned) * sign * 10.).max(0.))
-        };
-        room.follow(sign, was.and_then(|f| f.late), speed, dt)
+        let pace = path.calls.pace(path.days, intercity_clock(sim)).unwrap_or(PACE);
+        room.follow(sign, was.and_then(|f| f.late), path.kind, pace, dt)
     }
 }
 
 impl Room {
-    fn follow(self, sign: f64, old: Option<Late>, speed: impl FnOnce() -> f64, dt: f64) -> Option<Fellow> {
+    fn follow(self, sign: f64, old: Option<Late>, kind: IntercityKind, pace: f64, dt: f64) -> Option<Fellow> {
         let mut room = self;
         let prev = room.prev;
         if prev.is_none() {
@@ -259,50 +254,33 @@ impl Room {
             return None;
         }
         let target = room.centre.clamp(room.from, room.to);
-        let pace = speed();
-        let v = old.map_or(pace, |f| f.v);
+        let limits = approach_limits(kind);
         let at = prev.unwrap_or(target);
-        if let Some(last) = prev {
-            // No reverse jumps and no overtaking a newly occupied interval.
-            // A normal step can only advance as far as the acceleration permits.
-            if last > room.to + 1e-6 || last + (v + PULL * dt / 2.) * dt + 1e-6 < room.from {
-                return None;
-            }
-        }
         let free = (room.to - at).max(0.);
-        let braking = free <= v * v / 1.2 + v * dt;
+        let motion = match old {
+            Some(old) => IntercityMotion { v: old.v, a: old.a },
+            None if prev.is_none() => IntercityMotion::initial(pace, free, limits),
+            None => IntercityMotion { v: pace, a: 0. },
+        };
+        if prev.is_some() && (at > room.to + 1e-6 || at + (motion.v + limits.accel * dt / 2.) * dt + 1e-6 < room.from) {
+            return None;
+        }
+        let braking = free <= motion.stopping(limits) + motion.v * dt + 1e-6;
         if old.is_none() && target == room.centre && !braking {
+            return Some(Fellow { at: target * sign, least: None, late: None });
+        }
+        let (dx, next) = if prev.is_none() {
+            (0., motion)
+        } else {
+            motion.advance(PACE.max(pace), free, Some((room.centre - at, pace)), limits, dt)
+        };
+        let moved = (at + dx).min(target.max(at));
+        let now = moved.clamp(room.from, room.to);
+        if !braking && (now - room.centre).abs() < 1e-7 && (next.v - pace).abs() < 1e-5 {
             return Some(Fellow { at: room.centre * sign, least: None, late: None });
         }
-        // For a constant deceleration of 0.6 m/s² the next speed w must
-        // satisfy (v + w) dt / 2 + w² / 1.2 <= free, even on the last step.
-        let slow = 0.3 * dt;
-        let allowed = (1.2 * free - 2. * slow * v + slow * slow).max(0.).sqrt() - slow;
-        let mut approach = (v + PULL * dt).min(PACE.max(v)).min(allowed.max(0.));
-        if old.is_none() {
-            approach = approach.min(v);
-        } else if room.centre >= at && room.centre.is_finite() {
-            // Close up to the timetable smoothly. The speed difference,
-            // not the full speed, must fit in the distance still to catch up.
-            let extra = (1.2 * (room.centre - at - pace * dt).max(0.) - 2. * slow * (v - pace) + slow * slow)
-                .max(0.).sqrt() - slow;
-            approach = approach.min(pace + extra.max(0.));
-        }
-        let run = ((v + approach) * 0.5 * dt).min(free);
-        let moved = if prev.is_some() { (at + run).min(target.max(at)) } else { target };
-        // A following player may advance on the same road. Do not back into
-        // that player when the published train is still behind its shown one.
-        let now = moved.clamp(room.from, room.to);
-        let again = now == room.centre && !braking;
-        let v = if prev.is_none() || now == moved && target > at {
-            approach
-        } else if dt > 0. {
-            ((now - at) / dt).clamp(0., PACE)
-        } else {
-            v
-        };
-        let late = (!again).then_some(Late { v, waits: room.to <= room.centre });
-        Some(Fellow { at: now * sign, least: None, late })
+        let late = Late { v: next.v, a: next.a, waits: room.to <= room.centre };
+        Some(Fellow { at: now * sign, least: None, late: Some(late) })
     }
 }
 
@@ -323,7 +301,7 @@ mod tests {
                         let [a, b] = occupied[i];
                         room.reserve(a, b);
                     }
-                    room.follow(sign, late, || 20., 0.1)
+                    room.follow(sign, late, IntercityKind::Mugunghwa, 20., 0.1)
                 };
                 let queued = place(212., None, None).unwrap();
                 assert_eq!(queued.at * sign, -551.);
@@ -335,7 +313,7 @@ mod tests {
                 let mut wide = Room::new(215., None, 80.);
                 wide.reserve(-100., 100.);
                 wide.reserve(330., 530.);
-                assert_eq!(wide.follow(sign, None, || 20., 0.1).unwrap().at * sign, 215.);
+                assert_eq!(wide.follow(sign, None, IntercityKind::Mugunghwa, 20., 0.1).unwrap().at * sign, 215.);
             }
         }
     }
@@ -345,7 +323,7 @@ mod tests {
         for sign in [-1., 1.] {
             let old = 301.25;
             let room = Room::new(303.25, Some(old), 80.);
-            let f = room.follow(sign, None, || 20., 0.1).unwrap();
+            let f = room.follow(sign, None, IntercityKind::Mugunghwa, 20., 0.1).unwrap();
             assert_eq!(f.at, sign * 303.25);
             assert!(f.late.is_none());
         }
@@ -368,7 +346,7 @@ mod tests {
                     room.reserve(-100., 100.);
                 }
                 let old = prior.and_then(|f| f.late);
-                let f = room.follow(sign, old, || 21., dt).unwrap();
+                let f = room.follow(sign, old, IntercityKind::Mugunghwa, 21., dt).unwrap();
                 let at = f.at * sign;
                 if i < 470 {
                     minimum = minimum.min(-at - 180.);
@@ -378,7 +356,11 @@ mod tests {
                     let dv = v - old.unwrap().v;
                     let step = at - p;
                     assert!((-0.06 - 1e-6..=0.05 + 1e-6).contains(&dv), "{i} dv={dv}");
-                    assert!((-1e-7..=(v + old.unwrap().v) * dt / 2. + 1e-7).contains(&step));
+                    // The trapezoidal distance differs from the integral by
+                    // at most J * dt^3 / 12 during jerk-limited changes.
+                    let mean = (v + old.unwrap().v) * dt / 2.;
+                    assert!(step >= -1e-7 && (step - mean).abs() <= dt.powi(3) / 12. + 1e-7);
+                    assert!((f.late.unwrap().a - old.unwrap().a).abs() <= dt + 1e-7);
                     if i < 470 && step < 1e-7 {
                         stops += 1;
                     } else if i >= 470 && step > 1e-7 {
@@ -388,7 +370,7 @@ mod tests {
                 prior = Some(f);
             }
             assert!(stops > 10 && (minimum - BEFORE).abs() < 1e-6);
-            assert!((first.unwrap() - 0.0025).abs() < 1e-6);
+            assert!((first.unwrap() - 0.90 * dt.powi(3) / 6.).abs() < 1e-6);
         }
     }
 
@@ -398,24 +380,24 @@ mod tests {
             let last = Fellow { at: 400. * sign, least: None, late: None };
             let mut occupied = Room::new(402., Some(400.), 80.);
             occupied.reserve(300., 500.);
-            assert!(occupied.follow(sign, None, || 20., 0.1).is_none());
+            assert!(occupied.follow(sign, None, IntercityKind::Mugunghwa, 20., 0.1).is_none());
             let held = stopped(last);
-            let resumed = Room::new(406., Some(400.), 80.).follow(sign, held.late, || 20., 0.1).unwrap();
-            assert!((resumed.at * sign - 400.0025).abs() < 1e-7);
+            let resumed = Room::new(406., Some(400.), 80.).follow(sign, held.late, IntercityKind::Mugunghwa, 20., 0.1).unwrap();
+            assert!((resumed.at * sign - 400. - 0.90 * 0.1f64.powi(3) / 6.).abs() < 1e-7);
         }
     }
 
     #[test]
     fn a_released_train_recovers_the_clock_without_a_speed_step() {
         for sign in [-1., 1.] {
-            let mut prior = Fellow { at: 0., least: None, late: Some(Late { v: 0., waits: true }) };
+            let mut prior = Fellow { at: 0., least: None, late: Some(Late { v: 0., a: 0., waits: true }) };
             let mut v = 0.;
             let mut caught = false;
             for i in 1..=3200 {
                 let plan = 160. + 2. * i as f64;
                 let prev = prior.at * sign;
                 let room = Room::new(plan, Some(prev), 80.);
-                let f = room.follow(sign, prior.late, || 20., 0.1).unwrap();
+                let f = room.follow(sign, prior.late, IntercityKind::Mugunghwa, 20., 0.1).unwrap();
                 let step = f.at * sign - prev;
                 let next = f.late.map_or(20., |t| t.v);
                 assert!(f.at * sign <= plan && step >= 0.);
