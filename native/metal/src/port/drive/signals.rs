@@ -16,7 +16,9 @@ use crate::course::Course;
 use crate::js;
 use crate::lines::{Journey, clamp};
 use crate::scene::wayside_plan::{Control, SignalRole, WaysidePlan, WaysideSite, number};
+use crate::seoul::intercity_schedule::IntercityMotion;
 use crate::seoul::map::l1::shared_at_suwon;
+use crate::seoul::service::motion::Limits;
 use crate::seoul::service::{Call, Service, counterpart, rapid};
 use std::sync::Arc;
 
@@ -111,6 +113,8 @@ pub struct Other {
     pub v: f64,
     /// Place at the tick before.
     was: f64,
+    acceleration: f64,
+    frame: Option<MotionFrame>,
     /// The station where it stands or calls next.
     pub station: usize,
     /// Time since it stopped and time when it leaves.
@@ -118,6 +122,46 @@ pub struct Other {
     pub leave: f64,
     /// Seconds it still stays longer at its next stop.
     extra: f64,
+}
+
+/// The completed tick displayed by the scene. Keep its initial conditions:
+/// a camera frame between ticks needs the derivative of the same displacement.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct MotionFrame {
+    v: f64,
+    a: f64,
+    wanted: f64,
+    room: f64,
+    limits: Limits,
+}
+
+impl MotionFrame {
+    fn sample(self, dt: f64) -> (f64, IntercityMotion) {
+        IntercityMotion { v: self.v, a: self.a }.advance(self.wanted, self.room, None, self.limits, dt)
+    }
+}
+
+impl Other {
+    fn advance(&mut self, wanted: f64, room: f64, limits: Limits) {
+        let tick = MotionFrame { v: self.v, a: self.acceleration, wanted, room: room.max(0.), limits };
+        let (dx, end) = tick.sample(TICK);
+        self.frame = Some(tick);
+        self.at += dx;
+        self.v = end.v;
+        self.acceleration = end.a;
+    }
+
+    fn displayed(&self, elapsed: f64) -> (f64, f64) {
+        let Some(frame) = self.frame else { return (self.at, self.v) };
+        if elapsed >= TICK {
+            return (self.at, self.v);
+        }
+        if elapsed <= 0. {
+            return (self.was, frame.v);
+        }
+        let (dx, state) = frame.sample(elapsed);
+        (self.was + dx, state.v)
+    }
 }
 
 /// How the equipment in the cab holds the train.
@@ -472,7 +516,7 @@ impl Signals {
             return None;
         }
         let station = plan.section(at);
-        let me = Other { state: State::Running, at, v: 0., was: at, station, since: time, leave: time, extra: 0. };
+        let me = Other { state: State::Running, at, v: 0., was: at, acceleration: 0., frame: None, station, since: time, leave: time, extra: 0. };
         let mut others = vec![me];
         for (r, row) in plan.rows.iter().enumerate().skip(1) {
             let mut o = Other { state: State::Waiting, at: plan.d[row.first], station: row.first, ..me };
@@ -483,6 +527,8 @@ impl Signals {
                     at: t.at,
                     v: t.v,
                     was: t.at,
+                    acceleration: 0.,
+                    frame: None,
                     station,
                     since: time - 20.,
                     leave: if t.dwell > 0. && station == row.last { time - 20. + ENDS } else { time + t.dwell },
@@ -780,6 +826,7 @@ impl Signals {
         let plan = self.plan.clone();
         let row = &plan.rows[r];
         t.was = t.at;
+        t.frame = None;
         match t.state {
             State::Done => return,
             State::Waiting => {
@@ -822,11 +869,13 @@ impl Signals {
                     .min((1.2 * free.max(0.)).sqrt());
                 // On the fast lines a train takes long to get up to speed.
                 let pull = if c.line.max > crate::simulation::FAST { c.line.drive.acceleration(t.v, 0., 5) } else { 0.75 };
-                let a = clamp((wanted - t.v) * 2., -1.1, js::min(0.75, pull));
-                t.v = (t.v + a * TICK).max(0.);
-                t.at += t.v * TICK;
-                if dist < 1.2 && t.v < 1.5 {
-                    (t.at, t.v, t.state, t.since) = (goal, 0., State::Standing, now);
+                let mut limits = Limits::line(&c.line);
+                limits.accel = limits.accel.min(0.75).min(pull.max(1e-6));
+                // Retain the speed request, signal margin and stopping mark.
+                // Integrate the brake to rest instead of snapping the last metre.
+                t.advance(wanted, free.min(dist), limits);
+                if (goal - t.at).abs() <= 1e-6 && t.v.abs() <= 1e-6 && t.acceleration.abs() <= 1e-6 {
+                    (t.at, t.v, t.acceleration, t.state, t.since) = (goal, 0., 0., State::Standing, now);
                     let x = chance(row.id, t.station, row.times[row.first].unwrap().dep);
                     // Most trains leave in time. Now and then the doors take longer.
                     let late = 45. * x.powi(8);
@@ -1111,15 +1160,19 @@ impl Signals {
     /// The other trains for the scene and the signals, by `signal_trains`:
     /// place, speed, station, seconds since the stop, seconds to the start.
     pub fn trains(&self, time: f64) -> impl Iterator<Item = Shown> + '_ {
-        let f = clamp((time - self.clock) / TICK, 0., 1.);
-        self.others.iter().enumerate().skip(1).filter(|(_, t)| matches!(t.state, State::Running | State::Standing)).map(move |(r, t)| Shown {
-            id: self.plan.rows[r].id,
-            express: self.plan.rows[r].express,
-            at: t.was + (t.at - t.was) * f,
-            v: t.v,
-            station: t.station,
-            standing: (t.state == State::Standing).then_some([time - t.since, t.leave - time]),
-            aside: self.aside(r) || self.refuged(r),
+        let elapsed = time - self.clock;
+        self.others.iter().enumerate().skip(1).filter(|(_, t)| matches!(t.state, State::Running | State::Standing)).map(move |(r, t)| {
+            let (at, v) = t.displayed(elapsed);
+            let stopped = t.state == State::Standing && (at - t.at).abs() <= 1e-6 && v.abs() <= 1e-6;
+            Shown {
+                id: self.plan.rows[r].id,
+                express: self.plan.rows[r].express,
+                at,
+                v,
+                station: t.station,
+                standing: stopped.then_some([time - t.since, t.leave - time]),
+                aside: self.aside(r) || self.refuged(r),
+            }
         })
     }
     /// Where the train ahead is late, in seconds, and its speed and place.
@@ -1221,6 +1274,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn signal_train_frames_share_one_jerk_limited_curve_and_do_not_creep_at_rest() {
+        let mut t = Other {
+            state: State::Running, at: 12., was: 12., v: 0., acceleration: 0., frame: None,
+            station: 1, since: 0., leave: 0., extra: 0.,
+        };
+        let mut limits = Limits::metro();
+        limits.accel = 0.75;
+        t.advance(8., 30., limits);
+        let h = 0.125_f64;
+        assert_eq!(t.displayed(-1.), (12., 0.));
+        let (x, v) = t.displayed(h);
+        assert!((x - 12. - 0.90 * h.powi(3) / 6.).abs() < 1e-9);
+        assert!((v - 0.90 * h * h / 2.).abs() < 1e-9);
+        assert_eq!(t.displayed(h), (x, v));
+        assert_eq!(t.displayed(1.), (t.at, t.v));
+        let mut old = t.displayed(TICK);
+        let mut acceleration = (old.1 - v) / h;
+        for _ in 0..100 {
+            t.was = t.at;
+            let room = 42. - t.at;
+            t.advance(8_f64.min((1.2 * room.max(0.)).sqrt()), room, limits);
+            assert_eq!(t.displayed(0.), old);
+            for f in [h, TICK] {
+                let next = t.displayed(f);
+                let a = (next.1 - old.1) / h;
+                assert!((a - acceleration).abs() <= h * 1.0 + 1e-6);
+                assert!(a <= 0.75 + 1e-6 && a >= -limits.brake - 1e-6);
+                assert!(next.0 <= 42. + 1e-6 && next.0 >= old.0 && next.1 >= -1e-6);
+                let residual = next.0 - old.0 - h * (old.1 + next.1) / 2.;
+                assert!(residual.abs() <= h.powi(3) / 12. + 1e-6);
+                old = next;
+                acceleration = a;
+            }
+        }
+        assert!((t.at - 42.).abs() < 1e-6 && t.v.abs() < 1e-6);
+        t.frame = None;
+        t.state = State::Standing;
+        assert_eq!(t.displayed(h), t.displayed(-1.));
+        assert_eq!(t.displayed(h), t.displayed(TICK * 4.));
+    }
+
+    #[test]
     fn a_rapid_under_way_makes_for_a_station_where_it_calls() {
         let time = |stop: bool| Some(Time { arr: 0., dep: 0., stop });
         let times = vec![None, time(true), time(false), time(true), None];
@@ -1286,7 +1381,7 @@ mod tests {
                 refuge: vec![false; 3],
                 joined: Some((1, shared_at_suwon(down))),
             };
-            let others = at.map(|at| Other { state: State::Running, at, v: 10., was: at, station: if at > 5000. { 2 } else { 1 }, since: 0., leave: 0., extra: 0. });
+            let others = at.map(|at| Other { state: State::Running, at, v: 10., was: at, acceleration: 0., frame: None, station: if at > 5000. { 2 } else { 1 }, since: 0., leave: 0., extra: 0. });
             let cab = Cab {
                 control: Control::Ats,
                 limit: f64::INFINITY,

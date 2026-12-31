@@ -195,6 +195,9 @@ pub struct Traffic {
     branches: continuation::Branches,
     booked_surface: continuation::Seoul,
     same_paths: Vec<(usize, continuation::Path)>,
+    /// Only the unscheduled driver can block a following timetable slot here.
+    /// Booked trains have their own signal controller.
+    rear: Option<following::Rear>,
     /// Last scheduled train actually placed in the opposing slot.
     visible_other: Option<usize>,
     last_clock: Option<f64>,
@@ -244,6 +247,7 @@ impl Traffic {
             }),
             booked_surface: continuation::Seoul::new(c, scheduled.iter()),
             same_paths: Vec::new(),
+            rear: None,
             visible_other: None,
             last_clock: None,
             observed: Vec::new(),
@@ -507,7 +511,8 @@ impl Traffic {
                 }
             }
             let visible = if consecutive { self.same.as_slice() } else { &[] };
-            let near = table.following(c, day.day, d, time, &mut self.observed, visible, &mut self.same_paths);
+            if !consecutive { self.rear = None; }
+            let near = table.following(c, day.day, d, time, &mut self.observed, visible, &mut self.same_paths, dt, &mut self.rear);
             self.follow(c, near, d, false);
             if let Some((days, i)) = self.free_down.as_ref().zip(nearest) {
                 down = days.0[day.day].get().and_then(|rows| rows.get(i)).map_or(&[], Vec::as_slice);

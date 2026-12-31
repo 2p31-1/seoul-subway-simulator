@@ -78,34 +78,54 @@ impl IntercityMotion {
         Self { v: low, a: 0. }
     }
 
-    /// Follow the target speed until the instant braking must begin. A
-    /// moving timetable can also be a limit. Its gap is measured at step end.
+    /// Earliest constraint on the supplied trajectory. The gap to the
+    /// target is measured at the end of this step, including its own travel.
+    fn brake_at(self, travel: impl Fn(f64) -> (f64, Self), room: f64, speed: f64, limits: Limits, dt: f64) -> Option<f64> {
+        if !room.is_finite() {
+            return None;
+        }
+        let fits = |t| {
+            let (x, state) = travel(t);
+            x + state.approach(speed, limits) <= room - (dt - t) * speed
+        };
+        if fits(dt) {
+            return None;
+        }
+        let (mut low, mut high) = (0., dt);
+        if self.approach(speed, limits) < room - dt * speed - 1e-8 {
+            for _ in 0..32 {
+                let mid = 0.5 * (low + high);
+                if fits(mid) { low = mid } else { high = mid }
+            }
+        }
+        Some(low)
+    }
+
     pub fn advance(self, wanted: f64, free: f64, catch: Option<(f64, f64)>, limits: Limits, dt: f64) -> (f64, Self) {
         let wanted = wanted.clamp(0., limits.vmax);
         let cruise = |t| self.toward(wanted, limits, t);
-        let mut result = cruise(dt);
-        for (room, speed) in [Some((free, 0.)), catch].into_iter().flatten() {
-            if !room.is_finite() || result.0 + result.1.approach(speed, limits) <= room {
-                continue;
+        let follow = catch.and_then(|(room, speed)| {
+            let start = self.brake_at(cruise, room, speed, limits, dt)?;
+            let (x, state) = cruise(start);
+            Some((start, x, state, speed))
+        });
+        let travel = |t| {
+            if let Some((start, x, state, speed)) = follow && t > start {
+                let (dx, next) = state.toward(speed, limits, t - start);
+                return (x + dx, next);
             }
-            let (mut low, mut high) = (0., dt);
-            if self.approach(speed, limits) < room - dt * speed - 1e-8 {
-                for _ in 0..32 {
-                    let mid = 0.5 * (low + high);
-                    let (x, state) = cruise(mid);
-                    if x + state.approach(speed, limits) <= room - (dt - mid) * speed {
-                        low = mid;
-                    } else {
-                        high = mid;
-                    }
-                }
-            }
-            let (x, state) = cruise(low);
-            let (dx, after) = state.toward(speed, limits, dt - low);
-            if x + dx < result.0 {
-                result = (x + dx, after);
-            }
-        }
+            cruise(t)
+        };
+        // Find the stop on the *same* approach that follows the timetable.
+        // Choosing the shorter of two independently computed displacements
+        // can leave higher acceleration and too little room at the next tick.
+        let result = if let Some(start) = self.brake_at(travel, free, 0., limits, dt) {
+            let (x, state) = travel(start);
+            let (dx, next) = state.toward(0., limits, dt - start);
+            (x + dx, next)
+        } else {
+            travel(dt)
+        };
         // Only an obstruction newly placed inside the stopping distance
         // can need this guard. Never cross an occupied interval.
         if result.0 > free + 1e-7 {
@@ -139,6 +159,31 @@ mod tests {
             assert!(room < 1e-6 && old.v < 1e-6, "{kind:?} {room} {old:?}");
             let (dx, _) = old.advance(25., 100., None, limits, DT);
             assert!((dx - JERK * DT.powi(3) / 6.).abs() < 1e-7);
+        }
+    }
+
+    /// Tangjeong 1271 enters braking just as it catches its schedule.
+    /// Even a fraction of a tick of coast consumes part of the margin.
+    #[test]
+    fn matching_the_timetable_preserves_the_stopping_distance() {
+        const DT: f64 = 0.1;
+        let limits = IntercityKind::Mugunghwa.limits();
+        let pace = 19.;
+        for fraction in [0.1, 0.4, 0.8, 0.9] {
+            let mut old = IntercityMotion { v: pace, a: 0. };
+            let mut room = old.stopping(limits) + pace * fraction * DT;
+            let mut gap = 0.;
+            for i in 0..400 {
+                gap += pace * DT;
+                let (dx, next) = old.advance(25., room, Some((gap, pace)), limits, DT);
+                gap -= dx;
+                room -= dx;
+                assert!(room >= 0. && gap >= -1e-7 && next.stopping(limits) <= room + 1e-6, "{fraction} {i} {room} {next:?}");
+                assert!((next.a - old.a).abs() <= DT + 1e-7);
+                assert!((next.v - old.v).abs() <= DT * limits.brake + 1e-7);
+                old = next;
+            }
+            assert!(room < 1e-6 && old.v < 1e-6);
         }
     }
 

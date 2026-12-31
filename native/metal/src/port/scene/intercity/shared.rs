@@ -461,7 +461,10 @@ mod tests {
         local.same.clear();
         guest.update_with_locals(&sample(0.2, eye), &local, None);
         assert!(!guest.conflicts.contains(&index));
-        assert!((guest.run(id).unwrap().1 - last - 0.0025).abs() < 1e-6);
+        // The brake has just been released: jerk from rest, not an
+        // instantaneous step to full acceleration.
+        let dx = guest.run(id).unwrap().1 - last;
+        assert!(dx > 0. && (dx - 0.90 * 0.1f64.powi(3) / 6.).abs() < 1e-6);
         let moved = sample(0.3, eye - 225.);
         guest.update_with_locals(&moved, &local, None);
         let mut fresh = IntercityTraffic::new(&c).unwrap();
@@ -495,7 +498,7 @@ mod tests {
             }
         }
         let mut first = None::<(f64, f64)>;
-        let mut previous = None::<(f64, f64)>;
+        let mut previous = None::<(f64, f64, f64)>;
         let mut braking = 0;
         for k in 0..=200 {
             let sim = DriveState {
@@ -504,13 +507,16 @@ mod tests {
             };
             guest.update(&sim, &[], None);
             assert!(!guest.conflicts.contains(&index));
-            let slowed = guest.fellows.iter().find(|p| p.0 == index).and_then(|p| Some((p.1.at, p.1.late?.v)));
-            if let Some((at, v)) = slowed {
-                if let Some((last, prior)) = previous {
+            let slowed = guest.fellows.iter().find(|p| p.0 == index).and_then(|p| Some((p.1.at, p.1.late?)));
+            if let Some((at, late)) = slowed {
+                let v = late.v;
+                if let Some((last, prior, accel)) = previous {
                     assert!((-0.060001..=0.050001).contains(&(v - prior)));
-                    assert!(at >= last && at - last <= (v + prior) * 0.05 + 1e-6);
+                    assert!((late.a - accel).abs() <= 0.1 + 1e-6);
+                    let residual = (at - last - (v + prior) * 0.05).abs();
+                    assert!(at >= last && residual <= 0.1f64.powi(3) / 12. + 1e-6, "k={k} dx={} v={v} prior={prior}", at - last);
                 }
-                previous = Some((at, v));
+                previous = Some((at, v, late.a));
                 if at < player - 440. {
                     assert!(guest.run(id).is_none());
                     braking += 1;

@@ -1,7 +1,7 @@
 //! Exercise the same clock, railway and train poses used by the scene.
 use super::*;
 use crate::seoul::network::{Database, departure, seoul_network};
-use crate::seoul::service::departures;
+use crate::seoul::service::{actual, departures};
 
 const MONDAY: f64 = 1_798_383_600.; // 2026-12-28 at midnight KST
 
@@ -57,9 +57,100 @@ fn free_run_has_both_neighbours_on_their_rails_at_guui_and_sanggye() {
             }
         }
         if key == "K2" && day == 0 {
-            assert!(!traffic.other.cars.is_empty() && traffic.distance < 300.);
+            guui_approach(&mut traffic, &c, st, clock);
         }
     }
+}
+
+/// At the original weekday snapshot S2349 has run for 45 s. The published
+/// 60 s leg is shorter than the two traction ranges and braking allow.
+fn guui_approach(traffic: &mut Traffic, c: &Course, guui: &Platform, clock: f64) {
+    const NOW: f64 = 65_835.;
+    const DT: f64 = 0.125;
+    assert_eq!(clock, MONDAY + NOW);
+    let id = traffic.visible_other.expect("S2349 missing at 18:17:15");
+    assert_eq!(id % 2, 0);
+    let row = &traffic.timetable.as_ref().unwrap()[0].against[id / 2];
+    assert!(row.reverse && row.number == "S2349");
+    let gangbyeon = &c.stations[guui.index + 1];
+    assert_eq!((gangbyeon.stop.code.as_str(), guui.stop.code.as_str()), ("214", "213"));
+    let i = row.calls.windows(2).position(|w| w[0].station == gangbyeon.d && w[1].station == guui.d).unwrap();
+    let (a, b) = (&row.calls[i], &row.calls[i + 1]);
+    assert_eq!((a.arr, a.dep, b.arr, b.dep), (65_760., 65_790., 65_850., 65_880.));
+    assert_eq!(actual(&row.calls, i), (a.arr, a.dep), "delay before Gangbyeon");
+    let (arrive, leave) = actual(&row.calls, i + 1);
+    let length = a.station - b.station;
+    let linear = length * (b.arr - NOW) / (b.arr - a.dep);
+    assert!(linear < 300. && !traffic.other.cars.is_empty());
+
+    // Independent of Plan and counterpart. Each symmetric jerk ramp covers
+    // its mean end speed times its duration. The rest is cruise at 80 km/h.
+    let (top, pull, brake, power, jerk) = (80. / 3.6, 3. / 3.6, 3.5 / 3.6, 9.17, 0.90);
+    let (knee, effort) = (power / pull, power / top);
+    let low = knee / pull + pull / jerk;
+    let high = (top - knee) / effort + effort / jerk;
+    let braking = top / brake + brake / jerk;
+    let powered = (knee * low + (knee + top) * high) / 2.;
+    let cruise = (length - powered) / top - braking / 2.;
+    let full_speed = a.dep + low + high;
+    assert!(full_speed < NOW && NOW + 1. < full_speed + cruise);
+    assert!((arrive - (full_speed + cruise + braking)).abs() < 1e-6);
+    assert!(arrive > b.arr && leave == b.dep);
+    let initial = length - powered - (NOW - full_speed) * top;
+    let entry = (initial - 300.) / top;
+    assert!(entry > 0. && entry < 1.);
+    eprintln!("GUUI S2349 id={id} length={length:.6} t={NOW} linear={linear:.6} actual={initial:.6} entry_after={entry:.6} arrive={arrive:.6} leave={leave}");
+
+    // Keep the original frame. Follow the very same train through 300 m,
+    // braking and the shortened dwell, without resetting the visible slot.
+    let mut previous = None;
+    let mut cars = [[0.; 3]; 10];
+    let mut opened = false;
+    for tick in 0..=360 {
+        let dt = f64::from(tick) * DT;
+        if tick > 0 {
+            traffic.update(c, None, guui.berth, dt, Some(clock + dt), None);
+        }
+        assert_eq!(traffic.visible_other, Some(id), "S2349 at +{dt}");
+        let mut found = traffic.scene_runs().filter(|t| t.0 == Some("S2349") && t.1 && !t.4);
+        let (_, _, at, v, _) = found.next().unwrap();
+        assert!(found.next().is_none());
+        let shown = &traffic.other;
+        assert!(shown.updated && (shown.motion.speed / 3.6 - v).abs() < 1e-6);
+        assert_eq!(shown.cars.len(), 10);
+        assert!((traffic.distance - (at - guui.berth)).abs() < 1e-6);
+        if dt <= 1. {
+            assert!((traffic.distance - (initial - top * dt)).abs() < 1e-6);
+            assert!((v - top).abs() < 1e-6);
+        }
+        assert_eq!(traffic.distance < 300., dt > entry, "S2349 at +{dt}");
+        if NOW + dt >= arrive {
+            assert_eq!((at, v), (guui.meets, 0.));
+        } else {
+            assert!(v > 0. && shown.open() == 0.);
+        }
+        opened |= shown.open() > 0.;
+        let (old_at, old_v, old_a) = previous.unwrap_or((at, v, 0.));
+        let accel = (v - old_v) / DT;
+        assert!(accel.abs() <= brake + 1e-6 && (accel - old_a).abs() <= DT + 1e-6);
+        if tick > 0 {
+            assert!((old_at - at - (old_v + v) * DT / 2.).abs() <= DT.powi(3) / 12. + 1e-6);
+        }
+        for (j, car) in shown.cars.iter().enumerate() {
+            assert_eq!(car.car, j);
+            let [x, y, z] = car.position;
+            let distance = |[u, w, r]: [f64; 3]| (x - u).hypot(y - w).hypot(z - r);
+            let centre = at - c.half_train + (j as f64 + 0.5) * c.length_of_car;
+            assert!(distance(opposite(c, None, centre, false, false)) < 0.05);
+            if tick > 0 {
+                let bound = old_v.max(v) * DT + 0.5 * brake * DT * DT + 0.10;
+                assert!(distance(cars[j]) <= bound, "S2349 car {j} at +{dt}");
+            }
+            cars[j] = car.position;
+        }
+        previous = Some((at, v, accel));
+    }
+    assert!(opened && traffic.other.open() == 0.);
 }
 
 #[test]

@@ -520,8 +520,17 @@ mod tests {
             [134, 134, 96, 96, 40, 73, 7, 0], [127, 127, 0, 0, 0, 0, 0, 0], [123, 123, 98, 98, 41, 73, 0, 7],
             [128, 47, 47, 91, 41, 71, 0, 7], [123, 42, 0, 0, 0, 0, 0, 0], [119, 42, 17, 94, 43, 67, 7, 0],
         ];
+        // The same views with the jerk-limited schedule. The train
+        // spends a different number of frames in the camera frustum.
+        const FITTED: [[usize; 8]; 12] = [
+            [130, 44, 19, 105, 40, 73, 7, 0], [131, 44, 0, 0, 0, 0, 0, 0], [131, 44, 44, 91, 41, 73, 0, 7],
+            [127, 127, 101, 101, 40, 75, 0, 7], [120, 120, 0, 0, 0, 0, 0, 0], [120, 120, 84, 84, 43, 67, 7, 0],
+            [133, 133, 95, 95, 40, 73, 7, 0], [127, 127, 0, 0, 0, 0, 0, 0], [123, 123, 98, 98, 41, 73, 0, 7],
+            [135, 46, 46, 94, 40, 75, 0, 7], [123, 42, 0, 0, 0, 0, 0, 0], [119, 42, 17, 94, 43, 67, 7, 0],
+        ];
         let mut rows = 0;
         let mut original = [0_usize; 8];
+        let mut fitted = [0_usize; 8];
         let mut fixed = [0_usize; 2];
         let mut waits = [0_usize; 2];
         let mut remaining = [0_usize; 2];
@@ -557,17 +566,70 @@ mod tests {
                         let spot = spot.unwrap_or_else(|| panic!("{dir:+} {day} {number} {site} no_transition"));
                         let time = |name: &str| path.row().unwrap().stops.iter().find(|r| r.0 == name).unwrap().1;
                         let (a, b) = (time("아산"), time("온양온천"));
-                        let (mut lo, mut hi) = (a.min(b), a.max(b));
-                        for _ in 0..36 {
-                            let t = (lo + hi) * 0.5;
-                            if (at(t) - spot) * path.forward < 0. { lo = t } else { hi = t }
-                        }
+                        let crossing_time = |position: &dyn Fn(f64) -> f64| {
+                            let (mut lo, mut hi) = (a.min(b), a.max(b));
+                            for _ in 0..36 {
+                                let t = (lo + hi) * 0.5;
+                                if (position(t) - spot) * path.forward < 0. { lo = t } else { hi = t }
+                            }
+                            lo
+                        };
+                        let lo = crossing_time(&at);
                         let player = spot - c.half_train - 75.;
                         let eye = c.frame(c.shift(player, c.half_train - 1.5));
                         let in_view = |[x, y, z]: [f64; 3]| {
                             let dist = js::hypot(&[x - eye.x, y - eye.y - 3.1, z - eye.z]);
                             dist <= 120. && (x - eye.x) * eye.dx + (z - eye.z) * eye.dz > dist * 30_f64.to_radians().cos()
                         };
+                        let static_view = |centre: f64| {
+                            let mut left = half;
+                            let mut expected = false;
+                            // 비교군은 구형의 양 대차가 모두 정적 간격을 통과한 칸이다.
+                            // 같은 진행의 전철·간선 근접이 없던 24구도에서만 원기록과 대조한다.
+                            let mut old = Vec::with_capacity(7);
+                            for (i, &len) in path.kind.lengths().iter().enumerate() {
+                                let d = centre + path.forward * (left - len / 2.);
+                                left -= len;
+                                let Some(x) = ridden(&bare, &c, &path, d) else { continue };
+                                let p = c.place(d, x * c.layout_sign(d), roads.level(&c, &path, d));
+                                expected |= in_view([p.x, p.y, p.z]);
+                                let pin = |q: f64| {
+                                    let side = ridden(&roads, &c, &path, q)?;
+                                    Some(c.place(q, side * c.layout_sign(q), roads.level(&c, &path, q)))
+                                };
+                                let span = len * 0.35 * path.forward;
+                                if let (Some(a), Some(b)) = (pin(d - span), pin(d + span)) {
+                                    old.push(pose(i, &a, &b, path.forward));
+                                }
+                            }
+                            (expected, old)
+                        };
+                        // Replay the old static mask independently with the
+                        // original 15 s half-dwell and 40 s ramps on this one
+                        // nonstop leg. No historic position drives the scene.
+                        let pair = path.calls.windows(2).find(|w| w[0].time == a.min(b) && w[1].time == a.max(b)).unwrap();
+                        let historical = |time: f64| {
+                            let t = (time - pair[0].time - 15.).max(0.);
+                            let u = (pair[1].time - 15. - time).max(0.);
+                            let duration = pair[1].time - pair[0].time - 70.;
+                            let progress = if t < 40. { t * t / 80. } else if u < 40. { duration - u * u / 80. } else { t - 20. };
+                            pair[0].at + (pair[1].at - pair[0].at) * progress / duration
+                        };
+                        let base = crossing_time(&historical) - 8.;
+                        let mut reference = [0_usize; 8];
+                        let mut prior = Vec::new();
+                        for tick in 0..=160 {
+                            let centre = historical(base + f64::from(tick) * 0.1);
+                            let (expected, cars) = static_view(centre);
+                            let open = expected && (reverse || (centre - player).abs() >= half + c.half_train + 20.);
+                            let seen = cars.iter().any(|p| in_view(p.position));
+                            let missing = |src: &[CarPose], dst: &[CarPose]| tick != 0 && src.iter().any(|p|
+                                in_view(p.position) && !dst.iter().any(|q| p.car == q.car));
+                            let flags = [expected, open, seen && open, seen, cars.len() == 7,
+                                !cars.is_empty() && cars.len() < 7, missing(&prior, &cars), missing(&cars, &prior)];
+                            for (total, hit) in reference.iter_mut().zip(flags) { *total += usize::from(hit); }
+                            prior = cars;
+                        }
                         let (mut raw, mut shown, mut zone, mut clear, mut clear_shown) = (0, 0, 0, 0, 0);
                         let (mut driver, mut book, mut live, mut other) = (0, 0, 0, 0);
                         let (mut full, mut partial, mut loss, mut gain, mut visible) = (0, 0, 0, 0, 0);
@@ -619,26 +681,7 @@ mod tests {
                             other += usize::from(conflict);
                             raw += usize::from(ridden(&bare, &c, &path, centre).is_some());
                             shown += usize::from(ridden(&roads, &c, &path, centre).is_some());
-                            let mut left = half;
-                            let mut expected = false;
-                            // 비교군은 구형의 양 대차가 모두 정적 간격을 통과한 칸이다.
-                            // 같은 진행의 전철·간선 근접이 없던 24구도에서만 원기록과 대조한다.
-                            let mut old = Vec::with_capacity(7);
-                            for (i, &len) in path.kind.lengths().iter().enumerate() {
-                                let d = centre + path.forward * (left - len / 2.);
-                                left -= len;
-                                let Some(x) = ridden(&bare, &c, &path, d) else { continue };
-                                let p = c.place(d, x * c.layout_sign(d), roads.level(&c, &path, d));
-                                expected |= in_view([p.x, p.y, p.z]);
-                                let pin = |q: f64| {
-                                    let side = ridden(&roads, &c, &path, q)?;
-                                    Some(c.place(q, side * c.layout_sign(q), roads.level(&c, &path, q)))
-                                };
-                                let span = len * 0.35 * path.forward;
-                                if let (Some(a), Some(b)) = (pin(d - span), pin(d + span)) {
-                                    old.push(pose(i, &a, &b, path.forward));
-                                }
-                            }
+                            let (expected, old) = static_view(centre);
                             let seen = current.iter().any(|p| in_view(p.position));
                             let open = expected && !(driver_here || booked || present || conflict);
                             let was_seen = old.iter().any(|p| in_view(p.position));
@@ -701,11 +744,13 @@ mod tests {
                             previous.extend_from_slice(current);
                         }
                         let before = [zone, clear, old_clear, old_visible, old_full, old_partial, events.iter().filter(|e| e.1 == 0).count(), events.iter().filter(|e| e.1 == 1).count()];
-                        for (total, n) in original.iter_mut().zip(before) { *total += n; }
+                        for (total, n) in original.iter_mut().zip(reference) { *total += n; }
+                        for (total, n) in fitted.iter_mut().zip(before) { *total += n; }
                         println!("TANG_REPLAY dir={dir:+} day={day} run={number} site={site} old={before:?} events={events:?} shown={recovered} held={paused} unresolved={lost} stopped={stopped} conflict={conflict_steps} jumps={jumps} matched={matched}");
                         let key = usize::from(dir < 0.) * 6 + usize::from(number == "1272") * 3
                             + match site { "P172" => 0, "P173" => 1, "P174" => 2, _ => unreachable!() };
-                        mismatch += usize::from(before != VIEWS[key] || full != 161 || matched != 1120 || book + live + other + loss + gain + conflict_steps + jumps > 0);
+                        assert_eq!(reference, VIEWS[key], "historic {dir:+} {day} {number} {site}");
+                        mismatch += usize::from(before != FITTED[key] || full != 161 || matched != 1120 || book + live + other + loss + gain + conflict_steps + jumps > 0);
                         println!("TANG_VIEW dir={dir:+} day={day} run={number} site={site} relative={:.3} at={lo:.3} ticks=161 raw={raw} allow={shown} near={zone} visible={visible} free={clear} free_visible={clear_shown} full={full} partial={partial} loss={loss} gain={gain} driver={driver} booked={book} live={live} guest={other} min_local={closest:.2} trains={names:?} facing_ticks={other_visible}", (spot - station(site)) * dir);
                         assert_eq!(raw, 161);
                         if site == "P173" {
@@ -716,9 +761,11 @@ mod tests {
                 }
             }
         }
-        println!("TANG_TOTAL old={original:?} shown={fixed:?} wait={waits:?} unresolved={remaining:?} mismatch={mismatch}");
+        println!("TANG_TOTAL old={original:?} fitted={fitted:?} shown={fixed:?} wait={waits:?} unresolved={remaining:?} mismatch={mismatch}");
         assert_eq!(rows, 8);
         assert_eq!(original, [3022, 2022, 1008, 1518, 660, 1136, 56, 56]);
+        assert_eq!(fitted, [3038, 2024, 1008, 1524, 656, 1152, 56, 56]);
+        assert_eq!((fixed, waits), ([56, 28], [0, 28]));
         assert_eq!(remaining, [0, 0]);
         assert_eq!(mismatch, 0);
     }

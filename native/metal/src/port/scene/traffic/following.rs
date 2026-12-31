@@ -1,6 +1,7 @@
 //! Same-direction trains when the player has no booked slot.
 use super::*;
-use crate::seoul::service::{Counterpart, Runs, actual};
+use crate::seoul::intercity_schedule::IntercityMotion;
+use crate::seoul::service::{Counterpart, Runs, actual, motion::Limits};
 use std::collections::HashSet;
 
 #[derive(Default)]
@@ -44,6 +45,75 @@ impl Observed {
     }
 }
 
+/// The free driver is absent from the timetable. A follower already on
+/// screen must brake *before* reaching the occupied interval. Keep one
+/// driver-facing rear slot and its own delayed timetable, never a second
+/// copy of the unimpeded train on the map.
+#[derive(Clone, Copy)]
+pub(super) struct Rear {
+    id: usize,
+    delay: f64,
+    approach: Option<Approach>,
+}
+
+#[derive(Clone, Copy)]
+struct Approach {
+    at: f64,
+    motion: IntercityMotion,
+    pace: f64,
+    berth: f64,
+    arrival: f64,
+    clock: f64,
+}
+
+impl Approach {
+    fn start(c: &Course, calls: &[Call], t: Counterpart, clock: f64, boundary: f64) -> Option<Self> {
+        let room = boundary - t.at;
+        if t.v <= 0. || room < 0. || room > SEEN + 600. {
+            return None;
+        }
+        let limits = Limits::line(&c.line);
+        // Allow for the train still being under power when the occupied
+        // block first comes within braking distance.
+        let powered = IntercityMotion { v: t.v, a: limits.accel };
+        if room > powered.stopping(limits) + t.v + 1. {
+            return None;
+        }
+        let (i, stop) = calls.iter().enumerate().find(|(i, q)| q.arr > 0. && actual(calls, *i).0 > clock)?;
+        let berth = c.on_the_way(stop.station, false);
+        if berth <= boundary {
+            return None; // the timetable stops short of the obstruction
+        }
+        let arrival = actual(calls, i).0;
+        let motion = IntercityMotion::initial(t.v, room, limits);
+        Some(Self { at: t.at, motion, pace: t.v, berth, arrival, clock })
+    }
+
+    fn position(self) -> Counterpart {
+        // A signal stop is never a passenger stop.
+        Counterpart { at: self.at, v: self.motion.v, dwell: 0., since: 0. }
+    }
+}
+
+impl Rear {
+    fn step(&mut self, c: &Course, time: f64, boundary: f64, dt: f64) {
+        let Some(a) = self.approach.as_mut() else { return };
+        let limits = Limits::line(&c.line);
+        let limit = c.limit(a.at) / 3.6;
+        let wanted = if limit > 0. { limit.min(a.pace) } else { a.pace };
+        let room = (boundary.min(a.berth) - a.at).max(0.);
+        let (dx, state) = a.motion.advance(wanted, room, None, limits, dt);
+        a.at += dx;
+        a.motion = state;
+        if a.berth - a.at < 1e-6 && state.v < 1e-7 && time - self.delay >= a.arrival {
+            // Rejoin at the measured stop, with the entire remaining dwell
+            // and the same delay at every subsequent call.
+            self.delay = time - a.arrival;
+            self.approach = None;
+        }
+    }
+}
+
 impl FreeDay {
     #[cfg(test)]
     pub(super) fn new(c: &Course, runs: &Runs, index: usize) -> Self {
@@ -61,13 +131,24 @@ impl FreeDay {
 
     pub(super) fn following(
         &self, c: &Course, day: usize, d: f64, time: f64, observed: &mut Vec<Observed>, visible: &[(usize, Shown)], paths: &mut Vec<(usize, continuation::Path)>,
+        dt: f64, rear: &mut Option<Rear>,
     ) -> Vec<signals::Shown> {
         let mut near = vec![];
         let mut parked = vec![];
         let clearance = 2. * c.half_train + 20.;
-        for (i, train) in self.same.iter().enumerate() {
+        // Keep a millimetre inside the allowed side of the block. The
+        // ordinary hard exclusion below still applies (including reversal).
+        let boundary = d - clearance - 0.001;
+        let previous = rear.take().filter(|q| q.id % 2 == day && visible.iter().any(|(id, _)| *id == q.id));
+        let priority = previous.map(|q| q.id / 2);
+        let mut closest = f64::NEG_INFINITY;
+        for i in priority.into_iter().chain((0..self.same.len()).filter(|i| Some(*i) != priority)) {
+            let train = &self.same[i];
             // A lap that hands over to the next one ends at its departure.
             let id = i * 2 + day;
+            let mut slot = previous.filter(|q| q.id == id).unwrap_or(Rear { id, delay: 0., approach: None });
+            slot.step(c, time, boundary, dt);
+            let time = slot.approach.map_or(time - slot.delay, |a| a.clock);
             let Some(last) = train.calls.last() else { continue };
             let (arrive, leave) = actual(&train.calls, train.calls.len() - 1);
             if train.onward && time >= leave { continue; }
@@ -78,16 +159,30 @@ impl FreeDay {
                 }
                 continue;
             }
-            let Some((t, route)) = self.same_branches.sample(c, i, &train.calls, time, false) else { continue };
+            let Some((mut t, route)) = self.same_branches.sample(c, i, &train.calls, time, false) else { continue };
             if route.as_ref().is_some_and(|p| p.separate(c, d)) { continue; }
+            if let Some(a) = slot.approach {
+                t = a.position();
+            }
             // A free driver can occupy any slot. Never put a second consist through
             // the player or let two projections occupy the same stretch of track.
+            let centre = t.at;
             let distance = |at: f64| {
-                let delta = (t.at - at).abs();
+                let delta = (centre - at).abs();
                 if c.closed_circuit() { delta.min(c.length - delta) } else { delta }
             };
             if distance(d) < clearance {
                 continue;
+            }
+            if t.at > closest && t.at <= boundary && distance(d) < SEEN + 600. {
+                if slot.approach.is_none() {
+                    slot.approach = Approach::start(c, &train.calls, t, time, boundary);
+                }
+                if let Some(a) = slot.approach {
+                    t = a.position();
+                }
+                closest = t.at;
+                *rear = (slot.approach.is_some() || slot.delay > 0.).then_some(slot);
             }
             observed.push(Observed::new(id, false, t));
             if distance(d) >= SEEN + 600. || near.iter().any(|q: &signals::Shown| distance(q.at) < clearance) {
@@ -170,6 +265,53 @@ mod tests {
     use crate::seoul::network::{Database, departure};
     use crate::seoul::service::Booking;
     use std::sync::Arc;
+
+    #[test]
+    fn free_rear_keeps_the_same_run_brakes_waits_and_restarts() {
+        let db = Database::read(include_bytes!("../../../../../assets/data/seoul.json")).unwrap();
+        let (plan, tracks) = departure(&db, "K9", 0, 1., None, None);
+        let c = Course::new(&plan.line, 1., &tracks);
+        let file = crate::seoul::city::read(&format!("data/{}", runs_file("K9", 0.))).unwrap();
+        let runs = read_runs(&file, "K9").unwrap();
+        let tables = [FreeDay::new(&c, &runs, 0), FreeDay::default()];
+        let clearance = 2. * c.half_train + 20.;
+        // The original Magongnaru switch, looking behind the free driver.
+        let start = 5914.05 + 2. * c.half_train + 32.;
+        let mut traffic = Traffic::new(&c, start, 0., Some(tables));
+        let mut prev: Option<(f64, f64)> = None;
+        let mut old_a: Option<f64> = None;
+        let mut stopped = false;
+        let mut restarted = false;
+        for tick in 0..=140 {
+            let dt = 0.1;
+            let elapsed = tick as f64 * dt;
+            let d = start + (elapsed - 10.).max(0.) * 4.;
+            traffic.update(&c, None, d, elapsed, Some(1_798_383_600. + 28750.64 + elapsed), None);
+            let mut rows = traffic.scene_runs().filter(|r| r.0 == Some("E9540") && !r.1);
+            let (_, _, at, v, _) = rows.next().expect("following train lost at the block");
+            assert!(rows.next().is_none() && d - at >= clearance);
+            let (_, shown) = traffic.same.iter().find(|(id, _)| traffic.free_train(*id).unwrap().number == "E9540").unwrap();
+            assert_eq!(shown.cars.len(), c.line.train.count as usize);
+            assert_eq!(shown.open(), 0.);
+            assert!((shown.motion.speed / 3.6 - v).abs() < 1e-7);
+            if let Some((before, speed)) = prev {
+                let a = (v - speed) / dt;
+                assert!((-3.5 / 3.6 - 1e-6..=3. / 3.6 + 1e-6).contains(&a));
+                assert!(old_a.is_none_or(|p| (a - p).abs() <= dt + 1e-6));
+                assert!((at - before - 0.5 * (v + speed) * dt).abs() <= dt.powi(3) / 12. + 1e-6);
+                old_a = Some(a);
+            } else {
+                assert!(v > 0.);
+            }
+            if elapsed >= 8. && elapsed <= 10. {
+                assert!(v <= 1e-6 && d - at < clearance + 0.01);
+                stopped = true;
+            }
+            restarted |= elapsed > 10. && stopped && v > 0.5;
+            prev = Some((at, v));
+        }
+        assert!(stopped && restarted);
+    }
 
     fn board(db: &Arc<Database>, key: &str, number: &str) -> Course {
         let file = crate::seoul::city::read(&format!("data/{}", runs_file(key, 0.))).unwrap();

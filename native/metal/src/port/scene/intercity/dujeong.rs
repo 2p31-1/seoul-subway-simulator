@@ -461,6 +461,16 @@ mod tests {
                 assert!(gap.is_finite() && gap >= ABREAST, "{number} {other} {:.3}초 {gap:.3} m", clock.time);
                 least = least.min(gap);
                 let (_, at) = traffic.run(id).unwrap();
+                if k == 0 && number == "1279" {
+                    // The new K1923 run has opened enough room by −28 s.
+                    // Check the whole gap on this same first frame.
+                    let centre = metro.scene_runs().find(|r| r.0 == Some("K1923") && !r.1 && !r.4).unwrap().2;
+                    let planned = intercity_position(&path.calls, path.forward, clock.time).unwrap();
+                    let keep = c.half_train + path.kind.formation_length() / 2. + BEFORE;
+                    assert!((at - planned).abs() < 1e-5 && at - player >= keep && centre - at >= keep,
+                        "−28 s: player={player} guest={at} planned={planned} K1923={centre}");
+                    assert!(gap >= BEFORE);
+                }
                 if let Some(old) = previous.replace(at) {
                     let planned = |t| intercity_position(&path.calls, path.forward, t).unwrap();
                     let limit = (planned(clock.time) - planned(clock.time - DT)).abs() + 0.108;
@@ -653,7 +663,12 @@ mod tests {
         let journey = plan(&c, None);
         let station = stop(&c, "P168");
         let eye = station - 760.;
-        for before in [28, 70] {
+        // At −28 s the complete train now fits in front (checked in
+        // dujeong_weekday_and_sunday_calls_keep_their_cars_apart). At
+        // −38 s K1923 has not yet cleared enough road. A train already
+        // held behind us must also stay behind when the gap opens.
+        const SHORT: i32 = 38;
+        for before in [SHORT, 70] {
             let read = |key: &str| crate::seoul::city::read(&format!("data/{key}")).ok();
             let table = free_timetable(&journey, &c, &net, read).unwrap();
             let mut metro = Traffic::new(&c, eye, 0., Some(table));
@@ -706,7 +721,7 @@ mod tests {
                     let delta = if braking { 1e-6 } else { 1e-5 };
                     assert!((-delta..=DT * prior.max(v) + delta).contains(&step), "{sample:?} {step}");
                     if braking && !inside {
-                        assert!((step - DT * (prior + v) * 0.5).abs() < 1e-6);
+                        assert!((step - DT * (prior + v) * 0.5).abs() <= DT.powi(3) / 12. + 1e-6);
                     }
                 }
                 approach = Some((at, v, real.late.is_some()));
@@ -741,12 +756,16 @@ mod tests {
                         assert!(least >= ABREAST, "{t:.3}초 K1923 {least:.3} m");
                     }
                 }
-                if i == (before - 28) * 10 {
+                if i == (before - SHORT) * 10 || i == (before - 28) * 10 {
                     let (_, _, centre, _, _) = metro.scene_runs().find(|r| r.0 == Some("K1923") && !r.1 && !r.4).unwrap();
                     let available = centre - player;
                     println!("두정 K1923/1279 {before}초 전부터 {t:.3}초 전철 간격 {available:.3} m, 필요 {needed:.3} m, 원표 {:.3} m 실제 {:.3} m", scheduled - station, at - station);
-                    assert!(available > 0. && available < needed && scheduled > player && at < player);
-                    checked = true;
+                    if i == (before - SHORT) * 10 {
+                        assert!(available > 0. && available < needed && scheduled > player && at < player);
+                        checked = true;
+                    } else {
+                        assert!(checked && available >= needed && scheduled > player && at < player);
+                    }
                 }
                 let held = guests.fellows.iter().find(|(n, _)| *n == index).unwrap().1;
                 let v = held.late.unwrap().v;

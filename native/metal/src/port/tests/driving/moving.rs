@@ -157,10 +157,11 @@ fn opening(station: &Station, [x, y, z]: [f64; 3], [dx, dz]: [f64; 2]) -> Option
     (l.is_finite() && r.is_finite()).then(|| trim(&station.model, l, r))
 }
 
-/// 서빙고의 섬 뒤쪽은 난간이다(docs/seoul-station-survey.md, station.rs 24572).
+/// 서빙고의 섬 뒤쪽은 난간이다(docs/seoul-station-survey.md, platform-finish.json K112).
 /// 지도와 실제 운행의 면, 열린 문 앞 난간의 양 끝과 그 사이 통로를 따로 확인한다.
 struct RefugeRail {
     posts: Vec<[f64; 4]>,
+    bars: Option<Vec<[f64; 3]>>,
     walls: Vec<Shell>,
     solids: Solids,
 }
@@ -187,33 +188,50 @@ impl RefugeRail {
             && call.is_some_and(|p| p.arr > 0. && p.dep - p.arr >= 120.);
         if !(waits && c.dir == -1. && st.siding.as_deref() == Some("outer") && st.outside
             && home.line.code == "Kc" && there.stop.code == "K112" && there.siding.as_deref() == Some("inner")
-            && rail == Some(Barrier::Rail) && empty && !faces.is_empty() && !own)
+            && empty && !faces.is_empty() && !own)
         {
             return None;
         }
+        let mut bars = match rail? {
+            Barrier::Rail => None,
+            Barrier::Bars => Some(vec![]),
+            _ => return None,
+        };
         // through_rail의 양 끝 강관(중간 기둥은 더 가늘고 길다). 문 간격은 가정하지 않는다.
         let mut posts = vec![];
         for draw in &station.model.draws {
-            if draw.node != 0 || draw.material != Mat::STEEL || !matches!(&draw.shape, Shape::Standard(g) if Arc::ptr_eq(g, &UNITS.tube)) {
+            let Shape::Standard(g) = &draw.shape else { continue };
+            if draw.node != 0 || draw.material != Mat::STEEL {
+                continue;
+            }
+            let tube = Arc::ptr_eq(g, &UNITS.tube);
+            if !tube && !Arc::ptr_eq(g, &UNITS.unit_box) {
                 continue;
             }
             for part in &draw.instances {
                 let [u, v, w, [x, y, z]] = part.columns.map(|column| column.map(f64::from));
                 let len = |[a, b, c]: [f64; 3]| a.hypot(b).hypot(c);
-                let diameter = len(u);
-                if (diameter - 0.046).abs() < 1e-5 && (len(w) - 0.046).abs() < 1e-5 && (v[1].abs() - 1.04).abs() < 1e-5 {
-                    posts.push([x, y, z, diameter / 2.]);
+                if tube {
+                    let diameter = len(u);
+                    if (diameter - 0.046).abs() < 1e-5 && (len(w) - 0.046).abs() < 1e-5 && (v[1].abs() - 1.04).abs() < 1e-5 {
+                        posts.push([x, y, z, diameter / 2.]);
+                    }
+                } else if let Some(bars) = &mut bars
+                    && (len(u) - 0.018).abs() < 1e-5 && (len(w) - 0.018).abs() < 1e-5
+                    && (v[1] - 0.85).abs() < 1e-5 && v[0].hypot(v[2]) < 1e-5
+                {
+                    bars.push([x, y, z]);
                 }
             }
         }
-        println!("K112 {run} 지도 양쪽 대피선 난간 끝기둥 {}개", posts.len());
+        println!("K112 {run} 지도 양쪽 대피선 난간 끝기둥 {}개, 세로살 {}개", posts.len(), bars.as_ref().map_or(0, Vec::len));
         let walls = station.models().flat_map(shells).collect();
-        Some(Self { posts, walls, solids: Solids::default() })
+        Some(Self { posts, bars, walls, solids: Solids::default() })
     }
 
     /// 같은 층, 같은 면의 가장 가까운 두 기둥 안쪽. 그 사이에 가로대가 걸쳐도 실패한다.
-    fn gap(&mut self, [x, y, z]: [f64; 3], [dx, dz]: [f64; 2], side: f64, width: f64) -> Option<([f64; 2], Option<f64>)> {
-        let mut ends: [Option<[f64; 3]>; 2] = [None, None];
+    fn gap(&mut self, [x, y, z]: [f64; 3], [dx, dz]: [f64; 2], side: f64, width: f64) -> Result<([f64; 2], Option<f64>), &'static str> {
+        let mut ends: [Option<[f64; 4]>; 2] = [None, None];
         for &[a, b, c, radius] in &self.posts {
             let along = (a - x) * dx + (c - z) * dz;
             let across = (c - z) * dx - (a - x) * dz;
@@ -221,19 +239,34 @@ impl RefugeRail {
                 continue;
             }
             let end = &mut ends[usize::from(along > 0.)];
-            if end.is_none_or(|[d, _, _]| d.abs() > along.abs()) {
-                *end = Some([along, across, radius]);
+            if end.is_none_or(|[d, ..]| d.abs() > along.abs()) {
+                *end = Some([along, across, radius, b]);
             }
         }
-        let [Some([l, a, r]), Some([h, b, t])] = ends else { return None };
+        let [Some([l, a, r, ly]), Some([h, b, t, hy])] = ends else { return Err("양쪽 기둥 확인 불가") };
         self.solids.clear(x, y, z, 0);
         self.walls.iter().for_each(|wall| self.solids.add(wall));
+        if let Some(bars) = &self.bars {
+            // through_rail의 첫 살은 개구 바깥으로 0.17 m쯤(0.9 m 이상을 반올림해 5등분 이상).
+            // 등분 오차와 차체 축 투영에 3 cm, 같은 선과 중심 높이차(0.595 − 0.52)에는 살 한 폭을 둔다.
+            for (post, across, height, out) in [(l, a, ly, -1.), (h, b, hy, 1.)] {
+                let Some(&[px, py, pz]) = bars.iter().find(|&&[px, py, pz]| {
+                    let du = (px - x) * dx + (pz - z) * dz - post;
+                    let dv = (pz - z) * dx - (px - x) * dz - across;
+                    (du * out - 0.17).abs() < 0.03 && dv.abs() < 0.018 && (py - height - 0.075).abs() < 0.018
+                }) else { return Err("양쪽 기둥 바깥 첫 세로살 확인 불가") };
+                // 가로대를 피한 살 중앙에서는 아래 통로 검사와 같은 충돌망에 반드시 닿는다.
+                if self.solids.touch(px, pz, py - 0.1, py + 0.1, 0.01).is_none() {
+                    return Err("세로살의 충돌면 확인 불가");
+                }
+            }
+        }
         let steps = (width / 0.01).ceil() as usize;
         let hit = (0..=steps).map(|i| width * (i as f64 / steps as f64 - 0.5)).find(|&u| {
             let v = a + (b - a) * (u - l) / (h - l);
             self.solids.touch(x + u * dx - v * dz, z + u * dz + v * dx, y + 0.25, y + 1.85, 0.01).is_some()
         });
-        Some(([l + r, h - t], hit))
+        Ok(([l + r, h - t], hit))
     }
 }
 
@@ -311,10 +344,13 @@ fn check_doors(s: &Simulation, kit: &Arc<Surfaces>, checks: &mut DoorChecks, bad
             let sill = [x, body.y + t.floor, point_z];
             let way = [body.dx, body.dz];
             if let Some(rail) = &mut refuge {
-                let Some(([lo, hi], hit)) = rail.gap(sill, way, c.door_side(st), t.door_width) else {
-                    checks.unknown += 1;
-                    bad(format!("{} 대피선 난간 양쪽 기둥 확인 불가", label()));
-                    continue;
+                let ([lo, hi], hit) = match rail.gap(sill, way, c.door_side(st), t.door_width) {
+                    Ok(gap) => gap,
+                    Err(why) => {
+                        checks.unknown += 1;
+                        bad(format!("{} 대피선 난간 {why}", label()));
+                        continue;
+                    }
                 };
                 let half = t.door_width / 2.;
                 let common = (hi.min(half) - lo.max(-half)).max(0.);

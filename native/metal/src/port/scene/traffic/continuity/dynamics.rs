@@ -76,6 +76,10 @@ impl Gauge {
 
     fn check(&self, label: &str, pull: f64, brake: f64) {
         self.report(label);
+        self.check_limits(label, pull, brake);
+    }
+
+    fn check_limits(&self, label: &str, pull: f64, brake: f64) {
         assert!(self.pull <= pull + ROUND, "{label} pull={} > {pull}", self.pull);
         assert!(self.brake <= brake + ROUND, "{label} brake={} > {brake}", self.brake);
         assert!(self.jerk <= JERK + ROUND, "{label} jerk={} > {JERK}", self.jerk);
@@ -512,9 +516,8 @@ fn overtake_calls_at_gayang_and_runs_through_songpanaru() {
     }
 }
 
-/// In a signalled drive, the real train takes over from the inferred
-/// overtake. Report its independent controller and display cadence apart
-/// from the timetable limits. Retain the car, clock and door checks.
+/// Sample the signal-controlled train at the display cadence. Print both
+/// readings before enforcing the same limits used for a scheduled departure.
 #[test]
 #[ignore = "diagnostic for the independent Signals controller"]
 fn signal_controller_departure_diagnostic() {
@@ -523,7 +526,8 @@ fn signal_controller_departure_diagnostic() {
     let (id, row) = service.signal_trains.as_ref().unwrap().iter().enumerate().find(|(_, t)| t.number == "E9504").unwrap();
     let player = c.stations.iter().find(|s| s.i == 6).unwrap().berth;
     let call = row.calls.iter().position(|p| Some(p.dep) == service.times[&6].leave).unwrap();
-    let start = actual(&row.calls, call).1 - 8.;
+    let departure = actual(&row.calls, call).1;
+    let start = departure - 8.;
     let mut signals = Signals::new(&c, &plan, c.stations.len() - 1, [player, 0.], start, MONDAY).unwrap();
     let mut scene = Traffic::new(&c, player, start - service.start, None);
     let mut gauge = Gauge::default();
@@ -534,11 +538,17 @@ fn signal_controller_departure_diagnostic() {
         let train = signals.trains(now).find(|t| t.id == id).expect("lost E9504 signal row");
         let shown = &scene.same.iter().find(|(i, _)| *i == id).expect("lost E9504 car").1;
         assert!((shown.motion.speed / 3.6 - train.v).abs() < ROUND);
+        if now <= departure {
+            assert!(train.v.abs() < ROUND, "E9504 moved before departure at {now}");
+        }
         gauge.shown(shown, now);
     }
-    gauge.report("diagnostic=signals line=K9 run=E9504");
+    let label = "diagnostic=signals line=K9 run=E9504";
+    gauge.report(label);
     eprintln!("SIGNALS_EXCESS pull={:.6} jerk={:.6}", (gauge.pull - PULL).max(0.), (gauge.jerk - JERK).max(0.));
-    assert!(gauge.opened);
+    gauge.check_limits(label, PULL, BRAKE);
+    assert_eq!(gauge.samples, 129);
+    assert!(gauge.opened && gauge.door == 0. && gauge.previous.is_some_and(|v| v > 0.));
 }
 
 #[test]

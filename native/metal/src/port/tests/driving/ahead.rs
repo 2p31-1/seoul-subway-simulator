@@ -175,6 +175,20 @@ fn the_trains_behind_a_standing_express_wait_and_go_on_after_it() {
         }
         let (place, until) = (s.position, s.elapsed + 900.);
         while s.elapsed < until {
+            // Retain every original 250 ms tick. The time the express
+            // reaches the hold now shifts that grid. Also observe the
+            // original instant from a clone without rephasing the drive.
+            if number == "K1945" {
+                for offset in [-5., 0., 5.] {
+                    let delta = guest_clearance::AT + offset - s.service_time();
+                    if delta > 1e-6 && delta < 0.25 - 1e-6 {
+                        let mut sample = s.clone();
+                        sample.step(delta);
+                        (sample.position, sample.speed) = (place, 0.);
+                        check(&sample);
+                    }
+                }
+            }
             s.step(0.25);
             (s.position, s.speed) = (place, 0.);
             check(&s);
@@ -294,6 +308,7 @@ mod guest_clearance {
     use seoul_port::train::intercity::{IntercityKind as ModelKind, make_intercity};
     use std::collections::HashMap;
 
+    pub(super) const AT: f64 = 67_357.75;
     type Corners = [Vector3; 8];
     type Models = HashMap<Kind, Vec<Corners>>;
     type Evidence<T> = Result<T, &'static str>;
@@ -448,7 +463,9 @@ mod guest_clearance {
         let n = allocation(a, b, c)?;
         let lo = bay.tail().max(main.tail());
         let hi = bay.nose().min(main.nose());
-        if lo > hi { return Err("not_overlapping") }
+        // A positive longitudinal gap at the historical clock still
+        // requires signals, the full train envelopes and both routes.
+        let overlap = lo <= hi;
         for g in pair {
             if sig.guest(g.id, s.service_time()) != Some((g.at, None))
                 || !every_metre(g.tail(), g.nose(), |d| sig.shares(g.id, d))
@@ -462,7 +479,7 @@ mod guest_clearance {
         let on_main = |d| roads.on_own_road(c, b, d) && !roads.at_berth(c, b, d);
         if !every_metre(bay.tail(), bay.nose(), on_bay)
             || !every_metre(main.tail(), main.nose(), on_main)
-            || !every_metre(lo - 10., hi + 10., |d| on_bay(d) && on_main(d))
+            || (overlap && !every_metre(lo - 10., hi + 10., |d| on_bay(d) && on_main(d)))
         {
             return Err("merge_crossing_or_tail")
         }
@@ -483,13 +500,15 @@ mod guest_clearance {
             for (j, right) in two.iter().enumerate() {
                 let (gap, alongside) = separation(left, right, side)?;
                 proof.checked += 1;
-                if alongside {
-                    proof.lateral += 1;
-                    if gap < proof.margin { proof.margin = gap; proof.closest = (i, j); }
+                if alongside { proof.lateral += 1; }
+                if (alongside || !overlap) && gap < proof.margin {
+                    proof.margin = gap;
+                    proof.closest = (i, j);
                 }
             }
         }
-        if proof.lateral == 0 { return Err("no_lateral_pair") }
+        if overlap && proof.lateral == 0 { return Err("no_lateral_pair") }
+        if !overlap { return Ok(proof); }
         if !*negatives {
             let mut wrong = b.clone();
             wrong.number = a.number;
@@ -540,6 +559,10 @@ mod guest_clearance {
         minimum: f64,
         negatives: bool,
         witness: bool,
+        fixed: bool,
+        first: Option<f64>,
+        previous: Option<(f64, [Guest; 2])>,
+        covered: usize,
     }
     impl Audit {
         pub(super) fn new(c: &Course, scene: IntercityTraffic) -> Self {
@@ -547,19 +570,45 @@ mod guest_clearance {
                 scene, roads: Roads::new(c), models: Models::new(),
                 pairs: 0, raw: 0, parallel: 0, boxes: 0, lateral: 0,
                 minimum: f64::INFINITY, negatives: false, witness: false,
+                fixed: false, first: None, previous: None, covered: 0,
             }
         }
         pub(super) fn separate(&mut self, s: &Simulation, number: &str, paths: &[Path], w: [(usize, f64, f64); 2], gap: f64) -> bool {
             self.pairs += 1;
             assert!(gap.is_finite(), "{number} invalid longitudinal gap");
-            // A positive gap goes straight to the original assertion.
-            if gap > 0. { return false }
-            self.raw += 1;
-            let pair = w.map(|(id, at, half)| Guest { id, at, half });
             let now = s.service_time();
-            let (a, b) = (&paths[pair[0].id], &paths[pair[1].id]);
+            let (a, b) = (&paths[w[0].0], &paths[w[1].0]);
+            let window = number == "K1945" && a.number == "525" && b.number == "109"
+                && (now - AT).abs() <= 5. + 1e-6;
+            if gap > 0. && !window { return false }
+            let pair = w.map(|(id, at, half)| Guest { id, at, half });
             let result = prove(s, pair, paths, &mut self.scene, &self.roads, &mut self.models, &mut self.negatives);
             eprintln!("AHEAD_PROBE train={number} t={now:.3} first={} second={} gap_m={gap:.6} result={result:?}", a.number, b.number);
+            if window {
+                let p = result.as_ref().expect("missing 525/109 pair or unverified clearance");
+                assert!(p.berth == 8 && p.checked == 10 * 20 && p.margin.is_finite() && p.margin > 0.);
+                if let Some((last, old)) = self.previous {
+                    assert!(now > last && now - last <= 0.250001, "unobserved 525/109 interval {last}..{now}");
+                    for (before, after) in old.into_iter().zip(pair) {
+                        assert_eq!(before.id, after.id);
+                        assert!(after.at >= before.at - 1e-6);
+                    }
+                }
+                self.first.get_or_insert(now);
+                self.previous = Some((now, pair));
+                self.covered += 1;
+                if (now - AT).abs() <= 1e-6 {
+                    assert!(!self.fixed);
+                    self.fixed = true;
+                    eprintln!("AHEAD_FIXED t={now:.6} raw_gap_m={gap:.6} signal={pair:?} berth={} checked={} lateral={} min_separation_m={:.6}",
+                        p.berth, p.checked, p.lateral, p.margin);
+                }
+            }
+            // Even for the witness pair, positive gaps must go through
+            // the original longitudinal assertion. They never license
+            // a bypass and cannot satisfy the lateral overlap witness.
+            if gap > 0. { return false }
+            self.raw += 1;
             let Ok(p) = result else { return false };
             if !self.negatives || !p.margin.is_finite() || p.margin <= 0.
                 || p.lateral == 0 || p.checked != a.kind.lengths().len() * b.kind.lengths().len()
@@ -571,7 +620,7 @@ mod guest_clearance {
             self.lateral += p.lateral;
             self.minimum = self.minimum.min(p.margin);
             // Reproduction required by the regression, never an exemption by ID.
-            if number == "K1945" && a.number == "525" && b.number == "109" && format!("{now:.6}") == "67357.750000" {
+            if window && gap < 0. && !self.witness {
                 self.witness = p.berth == 8 && p.checked == 10 * 20;
                 eprintln!("AHEAD_OCCUPATION t={now:.6} raw_gap_m={gap:.6} signal={pair:?} estimated_berths={:?} directions={:?} view=near_pair gpu=na",
                     [a.berth, b.berth], [a.forward, b.forward]);
@@ -584,7 +633,11 @@ mod guest_clearance {
                 self.pairs, self.raw, self.parallel, self.raw - self.parallel, self.boxes, self.lateral);
             assert_eq!(self.raw, self.parallel);
             if number == "K1945" {
-                assert!(self.witness && self.negatives, "original 18:42:37.75 witness and controls are mandatory");
+                let first = self.first.expect("missing 525 and 109");
+                let last = self.previous.unwrap().0;
+                assert!(self.fixed && self.witness && self.negatives, "18:42:37.75, actual overlap and controls are mandatory");
+                assert!((first - (AT - 5.)).abs() <= 1e-6 && (last - (AT + 5.)).abs() <= 1e-6 && self.covered >= 41);
+                eprintln!("AHEAD_WINDOW first={first:.6} last={last:.6} samples={} boxes={}", self.covered, 200 * self.covered);
             }
         }
     }

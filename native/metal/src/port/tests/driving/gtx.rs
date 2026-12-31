@@ -37,6 +37,67 @@ fn the_light_railways_run_as_often_as_published() {
 // 역산표나 배치 함수를 쓰지 않고, 반대편 선형의 2 m 표본을 직접 잰다.
 // 상행에서 마주치는 하행은 기준 선형을 그대로 쓴다.
 const CM: f64 = 0.01;
+// An independent integral of the four changes in speed on the three GTX-A
+// legs. The timetable gives both end times; a linear distance fraction would
+// already put X32 some 219 m away from its cars at 10:07:17.750.
+// This reference uses areas and the integral of two rectangular pulses,
+// never the game's profile, projected calls or lane transformation.
+fn gtx_distance(distance: f64, seconds: f64, elapsed: f64) -> f64 {
+    const POWER: f64 = 13.4;
+    const PULL: f64 = 2.5 / 3.6;
+    const BRAKE: f64 = 3. / 3.6;
+    const JERK: f64 = 0.90;
+    const COAST: f64 = 0.025;
+    const KNEE: f64 = POWER / PULL;
+    let pulse = |dv: f64, a: f64| {
+        if dv <= 0. { return (0., 0.); }
+        let rise = (a / JERK).min((dv / JERK).sqrt());
+        (rise, dv / (JERK * rise))
+    };
+    let span = |dv, a| {
+        let (r, h) = pulse(dv, a);
+        r + h
+    };
+    let durations = |peak: f64, drift: f64| [
+        span(KNEE, PULL), span(peak - KNEE, POWER / peak), span(drift, COAST), span(peak - drift, BRAKE),
+    ];
+    let area = |peak: f64, drift| {
+        let [a, b, c, d] = durations(peak, drift);
+        peak * seconds - (peak - KNEE * 0.5) * a - ((peak - KNEE) * b + drift * c + (peak + drift) * d) * 0.5
+    };
+    let solve = |drift| {
+        // Every tested leg reaches the power-limited range but stays under
+        // the 180 km/h ceiling. Fail explicitly if either assumption changes.
+        let (mut lo, mut hi) = (KNEE, 180. / 3.6);
+        assert!(area(lo, drift) < distance && distance < area(hi, drift));
+        for _ in 0..56 {
+            let v = 0.5 * (lo + hi);
+            if area(v, drift) < distance { lo = v; } else { hi = v; }
+        }
+        (lo + hi) * 0.5
+    };
+    let first = solve(0.);
+    let cruise = seconds - durations(first, 0.).into_iter().sum::<f64>();
+    let drift = (0.10 * first).min(0.35 * cruise * COAST);
+    assert!(drift > 0.01);
+    let peak = solve(drift);
+    let [a, b, c, d] = durations(peak, drift);
+    assert!(a + b + c + d < seconds);
+    let integral = |dv: f64, accel: f64, t: f64| {
+        let (r, h) = pulse(dv, accel);
+        let cube = |q: f64| q.max(0.).powi(3);
+        if t >= r + h {
+            dv * (t - 0.5 * (r + h))
+        } else {
+            JERK / 6. * (cube(t) - cube(t - r) - cube(t - h) + cube(t - r - h))
+        }
+    };
+    integral(KNEE, PULL, elapsed)
+        + integral(peak - KNEE, POWER / peak, elapsed - a)
+        - integral(drift, COAST, elapsed - (seconds - c - d))
+        - integral(peak - drift, BRAKE, elapsed - (seconds - d))
+}
+
 struct Opposite<'a> {
     course: &'a Course,
     lengths: Vec<f64>,
@@ -81,22 +142,30 @@ impl<'a> Opposite<'a> {
         (lo + hi) / 2.
     }
 
-    // 원표의 앞 역 출발·다음 역 도착으로 두 정차점 사이 실거리만 나눈다.
-    fn scheduled(&self, run: &Run, time: f64) -> f64 {
+    // 첫 좌표는 기준선, 둘째는 반대 선로를 독립 실측한 호장, 셋째는 옛 등속 가정이다.
+    fn scheduled(&self, run: &Run, time: f64) -> (f64, f64, f64) {
         let at = |i: usize| {
             let k = self.course.travel_index(run.calls[i].station as usize);
-            self.metres(self.course.stations[k].meets)
+            let stop = &self.course.stations[k];
+            (stop.d, self.metres(stop.meets))
         };
         for (i, pair) in run.calls.windows(2).enumerate() {
             let (start, end) = (pair[0].dep, pair[1].arr);
+            let (a, left) = at(i);
             if time <= start {
-                return at(i);
+                return (a, left, left);
             }
             if time < end {
-                return at(i) + (at(i + 1) - at(i)) * ((time - start) / (end - start));
+                let (b, right) = at(i + 1);
+                let distance = (b - a).abs();
+                let x = gtx_distance(distance, end - start, time - start);
+                let progress = x / distance;
+                let linear = (time - start) / (end - start);
+                return (a + (b - a) * progress, left + (right - left) * progress, left + (right - left) * linear);
             }
         }
-        at(run.calls.len() - 1)
+        let (d, length) = at(run.calls.len() - 1);
+        (d, length, length)
     }
 
     fn car_error(&self, metres: f64, car: usize, [x, y, z]: [f64; 3]) -> f64 {
@@ -182,7 +251,13 @@ fn a_trip_to_dongtan_meets_the_trains_of_the_timetable() {
                 let mut rows = traffic.scene_runs().filter(|t| t.0 == Some(number) && t.1 && !t.4);
                 let placed = rows.next().expect("missing scheduled GTX").2;
                 assert!(rows.next().is_none(), "duplicate {number} at {time}");
-                let metres = track.scheduled(run, time);
+                let (reference, metres, uniform) = track.scheduled(run, time);
+                assert!((at - reference).abs() < CM, "{number} {time} raw={at} independent={reference}");
+                if number == "X32" && (time - 36_437.75).abs() < 1e-5 {
+                    let old = track.chainage(uniform);
+                    println!("GTX X32 {time} raw={at} uniform={old} scheduled={} placed={placed}", track.chainage(metres));
+                    assert!((old - placed).abs() > 200.);
+                }
                 let expected = track.chainage(metres);
                 let distance = |p: f64| (traffic.distance - (p - s.position).abs()).abs();
                 let error = (placed - expected).abs().max((track.metres(placed) - metres).abs());
