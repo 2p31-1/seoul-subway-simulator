@@ -193,10 +193,20 @@ fn miss(s: &mut Simulation, by: f64, ato: bool) {
 
 fn finish_correction(s: &mut Simulation) {
     let (target, at, travelled) = (s.target, s.position, s.distance_travelled);
+    // The 60 Hz sample begins here. A moving handover or restore may
+    // already be part way through a correction.
+    let (since, initial, mode, ato) = (s.elapsed, s.speed, s.mode, s.ato);
+    let wait_at = (s.phase == Phase::Missed).then_some(s.elapsed - s.stage);
+    let mut reverse_at = (s.phase == Phase::Driving).then_some(s.elapsed - s.stage);
+    let mut peak = initial;
     let mut moving = false;
     for _ in 0..60 * 120 {
         let before = s.position;
         s.step(1. / 60.);
+        if s.reverser == Reverser::Reverse && s.phase == Phase::Driving {
+            reverse_at.get_or_insert(s.elapsed - s.stage);
+        }
+        peak = peak.max(s.speed);
         assert!(s.speed <= REVERSE_SPEED && s.position <= before && before - s.position <= REVERSE_SPEED / 60. + 1e-7);
         if s.phase == Phase::Stopped {
             break;
@@ -211,7 +221,19 @@ fn finish_correction(s: &mut Simulation) {
     assert_eq!(s.results.len(), 1);
     assert!(s.results[0].automatic && s.results[0].corrected);
     let stopped = s.position;
+    let (arrival, error, shut) = (s.elapsed, s.last_error, s.doors);
     s.step(3.);
+    let open_ms = s.events.iter().rev().find(|(e, _)| *e == EventName::Opened)
+        .map(|(_, t)| ((t - arrival) * 1000.).round() as i64);
+    if let (Some(wait), Some(go)) = (wait_at, reverse_at) {
+        eprintln!("overrun warning {} {:+} warning_s={:.4}", s.course.line.code, s.course.dir, go - wait);
+    }
+    eprintln!(
+        "overrun correct {} {:+} {} {:?} ato={} sampled_m={:.4} initial_kmh={:.3} peak_sample_kmh={:.3} reverse_to_stop_ms={:?} sample_to_stop_s={:.4} mark_error_m={:.6} doors={:.3}->{:.3} open_after_stop_ms={:?} phase={:?}",
+        s.course.line.code, s.course.dir, s.course.stations[target].stop.name, mode, ato,
+        at - stopped, initial * 3.6, peak * 3.6, reverse_at.map(|t| ((arrival - t) * 1000.).round() as i64),
+        arrival - since, error, shut, s.doors, open_ms, s.phase,
+    );
     assert!(matches!(s.phase, Phase::Open | Phase::End) && !s.ato);
     assert_eq!((s.doors, s.position), (1., stopped));
     assert_eq!(names(s).iter().filter(|&&e| e == EventName::Arrival).count(), 1);
@@ -230,9 +252,14 @@ fn overrun_ride_and_one_leg_ato_back_to_the_berth_before_unlocking() {
                 s.switch_mode();
                 assert_eq!(s.mode, Mode::Ride);
             }
+            let warning = s.elapsed - s.stage;
             s.step(1.);
             assert_eq!((s.phase, s.position, s.doors, s.overrun), (Phase::Missed, at, 0., None));
             s.step(0.5);
+            eprintln!(
+                "overrun handoff K2 {dir:+} ato={ato} excess_m={:.4} warning_s={:.4} decision={:?} doors={:.3}",
+                at - s.target_platform().berth, s.elapsed - s.stage - warning, s.overrun, s.doors,
+            );
             assert_eq!((s.reverser, s.overrun.take()), (Reverser::Reverse, Some(Overrun::Back)));
             finish_correction(&mut s);
             if ato {
@@ -251,19 +278,29 @@ fn overrun_handover_while_reversing_and_manual_cancellation() {
     s.set_notch(4);
     crate::until(&mut s, |s| s.speed > 0.4);
     let state = (s.position, s.speed);
+    let handoff = s.elapsed;
     s.switch_mode();
     assert_eq!((s.mode, s.reverser), (Mode::Ride, Reverser::Reverse));
     assert_eq!((s.position, s.speed), state);
     crate::until(&mut s, |s| s.phase == Phase::Missed);
+    eprintln!(
+        "overrun moving_handoff K2 +1 entry_kmh={:.3} coast_m={:.4} brake_s={:.4} excess_left_m={:.4} doors={:.3}",
+        state.1 * 3.6, state.0 - s.position, s.elapsed - s.stage - handoff, s.position - s.target_platform().berth, s.doors,
+    );
     assert!(s.position < state.0 && s.position > s.target_platform().berth);
     finish_correction(&mut s);
 
     let mut s = locked("K2", -1., Some("강남"));
     miss(&mut s, 10., true);
     crate::until(&mut s, |s| s.speed > 0.3);
+    let cancelled = (s.elapsed, s.speed);
     s.set_notch(-8);
     assert!(!s.ato);
     s.step(12.);
+    eprintln!(
+        "overrun manual_cancel K2 -1 entry_kmh={:.3} observed_s={:.3} phase={:?} speed_kmh={:.3} notch={} doors={:.3} arrivals={}",
+        cancelled.1 * 3.6, s.elapsed - cancelled.0, s.phase, s.speed * 3.6, s.notch, s.doors, s.results.len(),
+    );
     assert_eq!((s.phase, s.speed, s.notch, s.doors), (Phase::Missed, 0., -8, 0.));
     assert!(s.results.is_empty());
 }
@@ -281,8 +318,16 @@ fn overrun_after_the_limit_or_with_an_intercity_follower_skips_only_the_missed_c
     assert!(followed.signals.as_ref().unwrap().guests(followed.service_time()).any(|t| t.at < followed.position));
     for mut s in [far, followed] {
         let (here, next, at) = (s.current, s.calls[2], s.position);
+        let excess = at - s.target_platform().berth;
         s.switch_mode();
+        let warning = s.elapsed - s.stage;
         s.step(1.4);
+        eprintln!(
+            "overrun skip {} reason={} excess_m={excess:.4} warning_s={:.4} decision={:?} target={} delta_m={:.4} doors={:.3} arrivals={}",
+            s.course.line.code, if s.course.line.code == "K2" { "limit" } else { "follower" },
+            s.elapsed - s.stage - warning, s.overrun, s.target_platform().stop.name,
+            s.position - at, s.doors, s.results.len(),
+        );
         assert_eq!((s.phase, s.current, s.target), (Phase::Driving, here, next));
         assert_eq!(s.overrun, Some(Overrun::Next(next)));
         assert!(s.position >= at && s.doors == 0. && s.results.is_empty());
@@ -309,8 +354,14 @@ fn overrun_limit_is_inclusive_but_a_turnout_in_the_return_path_still_blocks_it()
         (s.current, s.target) = (pair[0], pair[1]);
         let target = s.target;
         miss(&mut s, limit, false);
+        let excess = s.position - s.target_platform().berth;
         s.switch_mode();
+        let warning = s.elapsed - s.stage;
         s.step(1.4);
+        eprintln!(
+            "overrun boundary {key} turnout={blocked} limit_m={limit:.4} excess_m={excess:.4} warning_s={:.4} decision={:?} target={} doors={:.3}",
+            s.elapsed - s.stage - warning, s.overrun, s.target_platform().stop.name, s.doors,
+        );
         if blocked {
             assert!(s.target > target);
             assert_eq!(s.overrun, Some(Overrun::Next(s.target)));
@@ -351,13 +402,21 @@ fn overrun_resume_keeps_the_wait_the_moving_brake_and_the_departure_boundary() {
     s.step(0.8);
     let marker = s.target_platform().berth;
     let mut blocked = resume(&s, Some(marker + 0.01));
+    let blocked_at = blocked.elapsed;
     blocked.step(0.6);
     assert_eq!(blocked.overrun, Some(Overrun::Next(s.calls[2])));
     let mut allowed = resume(&s, Some(marker));
+    let allowed_at = allowed.elapsed;
     allowed.step(0.6);
+    eprintln!(
+        "overrun restored K2 +1 waited_s={:.4} boundary_plus_1cm={:?} wait_left_s={:.4} doors={:.3} boundary_equal={:?} wait_left_s={:.4} doors={:.3}",
+        s.stage, blocked.overrun, blocked.elapsed - blocked.stage - blocked_at, blocked.doors,
+        allowed.overrun, allowed.elapsed - allowed.stage - allowed_at, allowed.doors,
+    );
     assert_eq!(allowed.overrun, Some(Overrun::Back));
     crate::until(&mut allowed, |s| s.speed > 0.3);
     let mut moving = resume(&allowed, None);
+    eprintln!("overrun restored_moving K2 +1 entry_kmh={:.3} doors={:.3}", moving.speed * 3.6, moving.doors);
     finish_correction(&mut moving);
     assert!(moving.overrun.is_none());
 }
@@ -372,8 +431,14 @@ fn overrun_at_the_last_stop_ends_only_after_a_real_arrival() {
         s.position = s.target_platform().berth + if far { 121. } else { 3. };
         let at = s.position;
         s.switch_mode();
+        let since = s.elapsed;
+        eprintln!("overrun terminal K4 +1 far={far} excess_m={:.4}", at - s.target_platform().berth);
         if far {
             s.step(20.);
+            eprintln!(
+                "overrun terminal_hold observed_s={:.3} decision={:?} delta_m={:.4} doors={:.3} arrivals={} phase={:?}",
+                s.elapsed - since, s.overrun, s.position - at, s.doors, s.results.len(), s.phase,
+            );
             assert_eq!((s.phase, s.position, s.doors), (Phase::Missed, at, 0.));
             assert_eq!(s.overrun.take(), Some(Overrun::Hold));
             s.step(3.);
