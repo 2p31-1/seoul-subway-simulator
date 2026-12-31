@@ -168,7 +168,19 @@ fn a_free_run_meets_the_opposing_trains_of_the_timetable() {
 #[test]
 fn an_opposing_train_moves_with_the_clock_and_waits_at_its_stops() {
     let calls = [Call::new(1000., 0., 10.), Call::new(500., 60., 80.), Call::new(0., 130., 0.)];
-    assert_eq!(counterpart(&calls, 35., true).unwrap().at, 750.);
+    // A 500 m stop-to-stop leg in 50 s is just short of the drawing's
+    // 50.193 s under the power and jerk bounds. Its 25th second is still
+    // under traction. The remaining dwell absorbs the extra 0.193 s.
+    let at = |time| counterpart(&calls, time, true).unwrap();
+    assert_eq!((at(10.).at, at(10.).v), (1000., 0.));
+    assert!((at(35.).at - 774.930).abs() < 0.001);
+    assert!((at(35.).v - 16.235).abs() < 0.001);
+    assert!(at(60.).v > 0. && at(60.).at > 500.);
+    assert!((at(61.).since - 0.807).abs() < 0.001);
+    assert_eq!((at(61.).at, at(61.).v), (500., 0.));
+    assert_eq!((at(79.).dwell, at(79.).v), (1., 0.));
+    assert_eq!((at(80.).dwell, at(80.).v), (0., 0.));
+    assert!((at(80.125).v - 0.00703125).abs() < 1e-8);
     assert_eq!(counterpart(&calls, 61., true).unwrap().dwell, 19.);
     assert_eq!(counterpart(&calls, 131., true), None);
 }

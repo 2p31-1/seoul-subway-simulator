@@ -1,7 +1,7 @@
 //! Timetable projection limits how long a train participates in a block.
 //! A passing train can remain visible on its own rails beyond that point.
 use super::*;
-use crate::seoul::service::{Counterpart, Runs};
+use crate::seoul::service::{Counterpart, Runs, actual, motion};
 use std::sync::{Arc, OnceLock};
 
 /// The last arrival is a stop, not a scheduled departure or a licence to
@@ -14,7 +14,7 @@ pub(super) fn at_berth(c: &Course, calls: &[Call], now: f64, reverse: bool, play
         return None;
     }
     let end = calls.last()?;
-    let since = now - end.arr;
+    let since = now - actual(calls, calls.len() - 1).0;
     if end.arr <= 0. || end.dep != 0. || since < 0. {
         return None;
     }
@@ -273,37 +273,45 @@ impl Branch {
         // Start on the shared approach, before the turnout. On the
         // Gyeongui corridor the inner roads start just after Neunggok.
         let approach = row.calls.len().saturating_sub(2);
-        let start = if pass {
-            last.dep
+        let end = row.calls.len() - 1;
+        let begin = if pass {
+            end
         } else if matches!(c.line.code.as_str(), "Kc" | "KcS") {
-            row.calls
-                .iter()
-                .take(approach + 1)
-                .find(|p| c.nearest(p.station).stop.name == "능곡")
-                .map_or(calls[approach].dep, |p| p.dep)
+            row.calls.iter().take(approach + 1)
+                .position(|p| c.nearest(p.station).stop.name == "능곡").unwrap_or(approach)
         } else {
-            calls[approach].dep
+            approach
         };
-        Some(Self {
-            start,
-            depart: last.dep,
-            home,
-            there,
-            calls,
-            guest,
-        })
+        let start = actual(&row.calls, begin).1;
+        let depart = actual(&row.calls, end).1;
+        let speed = counterpart(&row.calls, depart, row.reverse)?.v;
+        // Solve only the part beyond the common railway. Its initial speed
+        // and clock come from the very last projected point, even at a pass.
+        motion::project(&mut calls[end..], &guest.track, guest.line.max, false, Some((depart, speed)));
+        Some(Self { start, depart, home, there, calls, guest })
     }
 
     fn sample(&self, c: &Course, calls: &[Call], time: f64, reverse: bool) -> Option<(Counterpart, Path)> {
-        let mut pos = counterpart(&self.calls, time, false)?;
-        let there = pos.at;
+        let end = calls.len() - 1;
         let sign = if reverse { -1. } else { 1. };
-        if time <= self.depart {
-            // The map, signals and separation checks remain in course metres.
-            pos.at = c.on_the_way(counterpart(calls, time, reverse)?.at, reverse);
+        let (pos, there) = if time <= self.depart {
+            // Project one position onto the other railway. Integrating the
+            // two differently measured tracks independently loses the train
+            // when only one of their clocks has reached the junction.
+            let mut pos = counterpart(calls, time, reverse)?;
+            let i = calls.partition_point(|p| sign * (p.station - pos.at) <= 0.).clamp(1, end);
+            let (a, b) = (calls[i - 1].station, calls[i].station);
+            let fraction = if a == b { 1. } else { clamp((pos.at - a) / (b - a), 0., 1.) };
+            let here = self.calls[i - 1].station;
+            let there = here + fraction * (self.calls[i].station - here);
+            pos.at = c.on_the_way(pos.at, reverse);
+            (pos, there)
         } else {
+            let mut pos = counterpart(&self.calls[end..], time, false)?;
+            let there = pos.at;
             pos.at = self.home + sign * (there - self.there);
-        }
+            (pos, there)
+        };
         let path = Path {
             guest: self.guest.clone(),
             home: pos.at,

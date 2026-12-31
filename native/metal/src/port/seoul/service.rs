@@ -8,10 +8,12 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 mod branch_limits;
+pub(crate) mod motion;
+pub(crate) use motion::actual;
 
 /// Seconds since midnight of the service day. Zero arrival means a pass
 /// (except the first row). The optional fields record an inferred overtake.
-#[derive(Clone, Debug, PartialEq, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 #[serde(from = "Vec<Value>")]
 pub struct Call {
     /// Station index, or distance along the track in `Service`.
@@ -21,6 +23,14 @@ pub struct Call {
     pub pass_at: Option<f64>,
     pub other: Option<String>,
     pub leave: Option<f64>,
+    pub(crate) projection: motion::Projection,
+}
+// The projected clock is a cache, not part of the timetable row's identity.
+impl PartialEq for Call {
+    fn eq(&self, other: &Self) -> bool {
+        self.station == other.station && self.arr == other.arr && self.dep == other.dep
+            && self.pass_at == other.pass_at && self.other == other.other && self.leave == other.leave
+    }
 }
 impl Call {
     pub fn new(station: f64, arr: f64, dep: f64) -> Self {
@@ -42,6 +52,7 @@ impl From<Vec<Value>> for Call {
             pass_at: n(3),
             other: v.get(4).and_then(Value::as_str).map(String::from),
             leave: n(5),
+            projection: motion::Projection::default(),
         }
     }
 }
@@ -175,7 +186,7 @@ impl Round {
     /// Its laps from the boarding station of the player's course, as calls at
     /// distances along it. A train that comes the other way has a call beyond
     /// each end, for it is seen while it runs across.
-    fn laps(&self, dir: f64, index: usize, track: &Track) -> Vec<(usize, Vec<Call>)> {
+    fn laps(&self, dir: f64, index: usize, track: &Track, max_kmh: f64) -> Vec<(usize, Vec<Call>)> {
         let n = CIRCLE as i64;
         let length = track.stops[CIRCLE].d;
         let against = self.dir != dir;
@@ -183,6 +194,14 @@ impl Round {
         let step = if against { -1 } else { 1 };
         let first = place(&self.calls[0]);
         let at = |j: usize| first + step * j as i64;
+        // Plan the entire physical run once. Overlapping projections on the
+        // two sides of the lap seam must carry exactly the same delay.
+        let mut whole: Vec<_> = self.calls.iter().enumerate().map(|(j, c)| {
+            let i = at(j);
+            let d = track.stops[i.rem_euclid(n) as usize].d + i.div_euclid(n) as f64 * length;
+            Call::new(d, c.arr, c.dep)
+        }).collect();
+        motion::project(&mut whole, track, max_kmh, true, None);
         let ends = [at(0), at(self.calls.len() - 1)];
         let (low, high) = (ends[0].min(ends[1]).div_euclid(n), ends[0].max(ends[1]).div_euclid(n));
         let beyond = i64::from(against);
@@ -204,6 +223,7 @@ impl Round {
                 part.push(Call::new(d, arr, c.dep));
             }
             if part.len() > 1 {
+                motion::transfer(&whole, from, &mut part);
                 out.push((from, part));
             }
         }
@@ -341,6 +361,9 @@ pub fn departures(runs: &Runs, key: &str, index: usize, dir: f64, day: f64) -> V
 
 /// A run's calls as distances along the player's track. Not for Line 2.
 fn place_calls(calls: &[Call], key: &str, dir: f64, track: &Track) -> Vec<Call> {
+    place_limited(calls, key, dir, track, 0.)
+}
+fn place_limited(calls: &[Call], key: &str, dir: f64, track: &Track, max_kmh: f64) -> Vec<Call> {
     let shift = if key == "K9X" { 1 } else { 0 };
     let mut result: Vec<Call> = vec![];
     for c in calls {
@@ -354,6 +377,7 @@ fn place_calls(calls: &[Call], key: &str, dir: f64, track: &Track) -> Vec<Call> 
             result.push(Call::new(s.d, c.arr, c.dep));
         }
     }
+    motion::project(&mut result, track, max_kmh, false, None);
     result
 }
 /// `opposingCalls`: every opposite-direction run of a service day, for a run
@@ -361,7 +385,7 @@ fn place_calls(calls: &[Call], key: &str, dir: f64, track: &Track) -> Vec<Call> 
 pub fn opposing_calls(runs: &[Arc<Run>], key: &str, dir: f64, index: usize, track: &Track) -> Vec<Vec<Call>> {
     if key == "K2" {
         let against = rounds(runs).into_iter().filter(|r| r.dir != dir);
-        return against.flat_map(|r| r.laps(dir, index, track)).map(|part| part.1).collect();
+        return against.flat_map(|r| r.laps(dir, index, track, 0.)).map(|part| part.1).collect();
     }
     runs.iter()
         .filter(|other| other.dir != dir)
@@ -379,7 +403,7 @@ pub fn free_trains(runs: &[Arc<Run>], line: &crate::lines::Line, dir: f64, index
             out.push(SignalTrain { number: number.into(), calls, reverse, express: false, limited: false, onward });
         };
         for round in rounds(runs).into_iter().filter(|r| (r.dir != dir) == reverse) {
-            for (mut from, mut calls) in round.laps(dir, index, track) {
+            for (mut from, mut calls) in round.laps(dir, index, track, line.max) {
                 // The lap boundary follows the player. Its service number changes
                 // at Seongsu even when that falls in the middle of this lap.
                 for &(at, _) in &round.numbers {
@@ -387,8 +411,10 @@ pub fn free_trains(runs: &[Arc<Run>], line: &crate::lines::Line, dir: f64, index
                         continue;
                     }
                     let mut next = calls.split_off(at - from);
-                    calls.push(next[0].clone());
+                    let split = next[0].clone();
                     next[0].arr = 0.;
+                    motion::transfer(&calls, at - from, &mut next);
+                    calls.push(split);
                     push(round.number(from), calls);
                     calls = next;
                     from = at;
@@ -402,7 +428,7 @@ pub fn free_trains(runs: &[Arc<Run>], line: &crate::lines::Line, dir: f64, index
         .filter(|run| (run.dir != dir) == reverse)
         .filter_map(|run| {
             let part = branch_limits::opposing(line, dir, run)?;
-            let calls = place_calls(part, &line.code, dir, track);
+            let calls = place_limited(part, &line.code, dir, track, line.max);
             (calls.len() > 1).then(|| SignalTrain {
                 number: run.number.clone(),
                 calls,
@@ -473,7 +499,7 @@ pub fn book(plan: &mut Journey, track: &Track, booking: &Booking, index: usize) 
             continue;
         }
         let reverse = other.dir != dir;
-        for (from, calls) in other.laps(dir, index, track) {
+        for (from, calls) in other.laps(dir, index, track, plan.line.max) {
             let end = calls.last().unwrap();
             if js::or(end.dep, end.arr) < t || js::or(calls[0].arr, calls[0].dep) > until {
                 continue;
@@ -492,7 +518,7 @@ pub fn book(plan: &mut Journey, track: &Track, booking: &Booking, index: usize) 
         if own || calls.last().unwrap().arr < t || calls[0].dep > until {
             continue;
         }
-        let result = place_calls(calls, &key, dir, track);
+        let result = place_limited(calls, &key, dir, track, plan.line.max);
         if result.len() > 1 {
             if reverse {
                 opposing.push(result.clone());
@@ -522,7 +548,7 @@ pub fn book(plan: &mut Journey, track: &Track, booking: &Booking, index: usize) 
             {
                 continue;
             }
-            let calls = place_calls(part, &key, dir, track);
+            let calls = place_limited(part, &key, dir, track, plan.line.max);
             if calls.len() == part.len() {
                 opposing.push(calls.clone());
                 signal_trains.push(SignalTrain { number: other.number.clone(), calls, reverse: true, express: true, limited: false, onward: false });
@@ -559,49 +585,10 @@ pub struct Counterpart {
 /// 예약 운전의 신호와 열차가 같은 순간에 통과 편성을 놓는다. 능곡의 통과 시각 자체를
 /// 마지막 정차처럼 속도 0으로 보이지 않게 한다. 자유 운전의 맞은편에도 같은 경계를 쓴다.
 pub fn booked_counterpart(key: &str, calls: &[Call], time: f64, reverse: bool) -> Option<Counterpart> {
-    if reverse && key == "Kc" && calls.last().is_some_and(|c| c.arr == 0. && time >= c.dep) {
-        return None;
-    }
-    counterpart(calls, time, reverse)
+    motion::sample(calls, time, reverse, reverse && key == "Kc")
 }
-/// Interpolate a train (opposing by default) at simulated service time.
-/// Position in these rows is chainage in the player's direction of travel.
+/// Authoritative clock for the scene, signals and map. Positions are metres
+/// in the player's direction. The speed is unsigned for either direction.
 pub fn counterpart(calls: &[Call], time: f64, reverse: bool) -> Option<Counterpart> {
-    let (first, last) = (calls.first()?, calls.last()?);
-    if time < js::or(first.arr, first.dep) || time > js::or(last.dep, last.arr) {
-        return None;
-    }
-    for (i, &Call { station: at, arr, dep, .. }) in calls.iter().enumerate() {
-        if time < js::or(arr, dep) && i > 0 {
-            let &Call {
-                station: from, dep: start, ..
-            } = &calls[i - 1];
-            if if reverse { from < at } else { from > at } {
-                return None; // discontinuity at the circular line origin
-            }
-            let dt = js::or(arr, dep) - start;
-            let t = (time - start) / dt;
-            return Some(Counterpart {
-                at: from + (at - from) * t,
-                v: (from - at).abs() / dt,
-                dwell: 0.,
-                since: 0.,
-            });
-        }
-        // An intermediate row with no arrival marks passage. At the exact
-        // crossing take the outgoing segment's speed instead of stopping.
-        if arr == 0. && time == dep && i > 0 && i + 1 < calls.len() {
-            continue;
-        }
-        if time <= js::or(dep, arr) {
-            return Some(Counterpart {
-                at,
-                v: 0.,
-                dwell: js::or(dep, arr) - time,
-                // Where it begins it has stood for a while.
-                since: if arr > 0. { time - arr } else { f64::INFINITY },
-            });
-        }
-    }
-    None
+    motion::sample(calls, time, reverse, false)
 }

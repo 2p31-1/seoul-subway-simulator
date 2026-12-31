@@ -527,7 +527,7 @@ impl Traffic {
             let table = &timetable[day.day];
             let mut nearest = None;
             for (i, train) in table.against.iter().enumerate() {
-                if train.onward && train.calls.last().is_some_and(|a| time >= a.dep) {
+                if train.onward && !train.calls.is_empty() && time >= crate::seoul::service::actual(&train.calls, train.calls.len() - 1).1 {
                     continue;
                 }
                 let id = i * 2 + day.day;
@@ -914,7 +914,7 @@ mod tests {
     /// 문산에서 온 서울역 급행의 신호 구간은 능곡에서 끝나도 차체는 실제 서울역 방면 선로를 따른다.
     #[test]
     fn booked_gyeongui_express_leaves_the_shared_road_at_neunggok() {
-        use crate::seoul::service::{Booking, book};
+        use crate::seoul::service::{Booking, actual, book};
         use std::sync::Arc;
         let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
         let (main, branch) = (db.route("Kc"), db.route("KcS"));
@@ -932,10 +932,10 @@ mod tests {
         for r in &cut {
             let original = source.iter().find(|s| s.key == r.key && s.number == r.number).unwrap();
             assert_eq!(&r.calls[..=end], &original.calls[..=end]);
-            let (start, pass) = (r.calls[0].dep, r.calls[end].dep);
+            let (start, scheduled) = (r.calls[0].dep, r.calls[end].dep);
             let ride = runs.iter().find(|s| {
                 let last = s.calls.last().unwrap();
-                s.key == "Kc" && s.dir < 0. && s.type_ == "일반" && s.calls[0].dep < start && last.station == 0. && last.arr > pass
+                s.key == "Kc" && s.dir < 0. && s.type_ == "일반" && s.calls[0].dep < start && last.station == 0. && last.arr > scheduled
             }).unwrap();
             let from = ride.calls[0].station as usize;
             let b = Booking { run: ride.clone(), at: 0, day: 0., runs: runs.clone() };
@@ -953,6 +953,8 @@ mod tests {
             assert!(signals.iter().filter(|t| t.reverse).map(|t| &t.calls).eq(s.opposing.iter()));
             assert_eq!(signals.iter().filter(|t| t.number == r.number).count(), 1);
             let calls = &signals.iter().find(|t| t.number == r.number).unwrap().calls;
+            let id = signals.iter().filter(|t| t.reverse).position(|t| t.number == r.number).unwrap();
+            assert_eq!(calls, &s.opposing[id]);
             assert_eq!(calls.len(), end + 1);
             for (call, row) in calls.iter().zip(&original.calls) {
                 assert_eq!((call.arr, call.dep), (row.arr, row.dep));
@@ -968,36 +970,83 @@ mod tests {
                 let elapsed = time - s.start;
                 let mut traffic = Traffic::new(&c, d, elapsed, None);
                 traffic.update(&c, Some(s), d, elapsed, None, None);
+                if time >= start {
+                    assert_eq!(traffic.visible_other, Some(id), "{} at {time}", r.number);
+                }
                 traffic.other
             };
             assert!(at(start - 0.25).is_none() && shown(0, start - 0.25).cars.is_empty());
             let first = at(start).unwrap();
+            let mid = at(start + 0.125).unwrap();
             let moving = at(start + 0.25).unwrap();
-            assert_eq!((first.at, first.dwell), (calls[0].station, 0.));
-            assert!(moving.v > 0. && (first.at - moving.at - moving.v * 0.25).abs() < 1e-6);
+            assert_eq!((first.at, first.v, first.dwell), (calls[0].station, 0., 0.));
+            assert!(0. < mid.v && mid.v < moving.v && moving.at < mid.at && mid.at < first.at);
+            // 출발 저크 구간에서 속도는 시간의 이차식이다. 세 시점의 속도로 실제 이동 거리를 적분한다.
+            let mean = (first.v + 4. * mid.v + moving.v) / 6.;
+            let jerk = (moving.v - 2. * mid.v + first.v) / (0.125 * 0.125);
+            assert!((first.at - moving.at - mean * 0.25).abs() < 1e-6);
+            assert!(mid.v <= 0.5 * 0.125 * 0.125 && jerk.abs() <= 1.000001, "{} {jerk}", r.number);
             let leaving = shown(0, start + 0.25);
             assert!(leaving.updated && !leaving.motion.standing && leaving.open() == 0.);
-            let stopped = shown(baengma, (calls[baengma].arr + calls[baengma].dep) / 2.);
+            assert!((leaving.motion.speed / 3.6 - moving.v).abs() < 1e-6);
+            let (arrive, leave) = actual(calls, baengma);
+            let stopped = shown(baengma, (arrive + leave) / 2.);
             assert!(stopped.updated && stopped.motion.standing && stopped.open() == 1.);
+            let pass = actual(calls, end).1;
+            assert!(pass >= scheduled);
             let passing = shown(end, pass - 0.25);
             assert!(passing.updated && passing.motion.speed > 0. && !passing.motion.standing && passing.open() == 0.);
             assert!(at(pass).is_none() && at(pass + 1.).is_none());
             let on_guest = shown(end, pass);
             assert!(on_guest.updated && on_guest.motion.speed > 0. && !on_guest.motion.standing && on_guest.open() == 0.);
             assert_eq!(on_guest.cars.len(), c.line.train.count as usize);
+            let beyond = shown(end, pass + 0.25);
+            assert!(beyond.updated && beyond.motion.speed > 0. && !beyond.motion.standing && beyond.open() == 0.);
+            let speeds = [&passing, &on_guest, &beyond].map(|train| train.motion.speed / 3.6);
+            let join_jerk = (speeds[2] - 2. * speeds[1] + speeds[0]) / (0.25 * 0.25);
+            assert!(join_jerk.abs() <= 1.000001, "{} at {pass}: {speeds:?}", r.number);
+            for (a, b) in [(&passing, &on_guest), (&on_guest, &beyond)] {
+                assert_eq!(a.cars.len(), b.cars.len());
+                let accel = (b.motion.speed - a.motion.speed) / (3.6 * 0.25);
+                assert!((-3.5 / 3.6 - 1e-6..=3. / 3.6 + 1e-6).contains(&accel), "{} {accel}", r.number);
+                let bound = a.motion.speed.max(b.motion.speed) / 3.6 * 0.25 + 0.5 * 0.25 * 0.25 + 0.10;
+                for car in &a.cars {
+                    let [x, y, z] = car.position;
+                    let [u, v, w] = b.cars.iter().find(|p| p.car == car.car).unwrap().position;
+                    let moved = (x - u).hypot(y - v).hypot(z - w);
+                    assert!(moved <= bound, "{} car {}: {moved} > {bound}", r.number, car.car);
+                }
+            }
             let guest = &db.trunk("KcS")[0];
             let at_branch = guest.stations[end].d;
-            let speed = (guest.stations[end + 1].berth - at_branch) / (original.calls[end + 1].arr - pass);
             let st = c.nearest(calls[end].station);
+            // 차량을 대조하는 지점은 고정하고, 이 속도 곡선으로 그 지점을 지나는 시각을 찾는다.
+            let mut traffic = Traffic::new(&c, st.meets, pass - s.start, None);
+            let mut time = pass;
             let mut split = false;
+            let mut max_error = 0_f64;
             // As the front switches to the inner pair, check the rear on
             // the old road too. Neither end may take the outer main.
             for distance in [0., 260., 300., 320., 350.] {
+                let offset = |t| {
+                    let (p, path) = traffic.branches.sample(&c, id, calls, t, true).unwrap();
+                    assert!(path.is_some());
+                    st.meets - p.at
+                };
+                let mut lo = time;
+                while offset(time) < distance {
+                    time += 1.;
+                    assert!(time < pass + 300., "{} {distance}", r.number);
+                }
+                for _ in 0..36 {
+                    let mid = 0.5 * (lo + time);
+                    if offset(mid) < distance { lo = mid; } else { time = mid; }
+                }
+                assert!((offset(time) - distance).abs() < 1e-6);
                 let d = st.meets - distance;
-                let elapsed = pass + distance / speed - s.start;
-                let mut traffic = Traffic::new(&c, d, elapsed, None);
-                traffic.update(&c, Some(s), d, elapsed, None, None);
-                let shown = traffic.other;
+                traffic.update(&c, Some(s), d, time - s.start, None, None);
+                assert_eq!(traffic.visible_other, Some(id), "{} {distance}", r.number);
+                let shown = &traffic.other;
                 assert_eq!(shown.cars.len(), c.line.train.count as usize, "{} {distance}", r.number);
                 let mut far = false;
                 let mut shared = false;
@@ -1005,7 +1054,9 @@ mod tests {
                     let d = guest.car(at_branch + distance, pos.car as f64);
                     let p = guest.coach(d);
                     let [x, y, z] = pos.position;
-                    assert!((x - p.x).hypot(y - p.y).hypot(z - p.z) < 0.05, "{} {distance} car {}", r.number, pos.car);
+                    let error = (x - p.x).hypot(y - p.y).hypot(z - p.z);
+                    assert!(error < 0.05, "{} {distance} car {}: {error}", r.number, pos.car);
+                    max_error = max_error.max(error);
                     let main = opposite(&c, None, st.meets - (d - at_branch), false, false);
                     let offset = (x - main[0]).hypot(z - main[2]);
                     shared |= offset < 0.10;
@@ -1014,6 +1065,9 @@ mod tests {
                 split |= shared && far;
             }
             assert!(split, "{} did not span the turnout", r.number);
+            let old_v = (calls[0].station - calls[1].station) / (js::or(calls[1].arr, calls[1].dep) - start);
+            eprintln!("KcS {} old_linear_mps={old_v:.4} start_mps=[0,{:.6},{:.6}] jerk={jerk:.4} scheduled={scheduled} actual={pass:.4} join_mps={speeds:.4?} join_jerk={join_jerk:.4} max_error_m={max_error:.5}",
+                r.number, mid.v, moving.v);
         }
     }
 

@@ -8,6 +8,7 @@ use crate::seoul::{
 };
 use std::collections::BTreeSet;
 
+mod dynamics;
 mod sweep;
 
 const MONDAY: f64 = 1_798_383_600.; // 2026-12-28, midnight KST.

@@ -29,16 +29,27 @@ fn free_run_has_both_neighbours_on_their_rails_at_guui_and_sanggye() {
         let clock = MONDAY - day as f64 * 86400. + time;
         traffic.update(&c, None, start, 0., Some(clock), None);
         let prev = if c.closed_circuit() { c.stations.len() - 2 } else { st.index - 1 };
-        let front = st.d + fractions[0] * (c.stations[st.index + 1].d - st.d);
-        let back = c.stations[prev + 1].d - fractions[1] * (c.stations[prev + 1].d - c.stations[prev].d);
-        for (number, position) in [(ahead, front), (behind, back)] {
+        for (number, index, fraction) in [(ahead, st.index, fractions[0]), (behind, prev, 1. - fractions[1])] {
             let named = |id| traffic.free_train(id).is_some_and(|t| t.number == number);
             let mut list = traffic.same.iter().filter(|(id, _)| named(*id));
             let (id, shown) = list.next().unwrap_or_else(|| panic!("{key} {name} {number} missing"));
             assert!(list.next().is_none() && *id % 2 == day);
             assert!(shown.updated && shown.motion.speed > 0. && !shown.motion.standing && shown.open() == 0.);
             assert_eq!(shown.cars.len(), c.line.train.count as usize, "{number}");
-            let centre = c.on_the_way(position, false);
+            // Keep the original clock and the scheduled leg as independent
+            // checks. Project all bogies from the physical centre, not the
+            // constant-speed fraction of the station spacing.
+            let train = traffic.free_train(*id).unwrap();
+            let a = c.stations[index].d;
+            let b = c.stations[index + 1].d;
+            let leg = train.calls.windows(2).find(|w| w[0].station == a && w[1].station == b).unwrap();
+            let linear = (time - leg[0].dep) / (leg[1].arr - leg[0].dep);
+            assert!((linear - fraction).abs() < 1e-7, "{number} wrong timetable leg");
+            let p = counterpart(&train.calls, time, false).unwrap();
+            assert!(a < p.at && p.at < b && p.v > 0.);
+            assert!((shown.motion.speed / 3.6 - p.v).abs() < 1e-6);
+            eprintln!("NEIGHBOUR {number} old={} actual={} v={}", a + fraction * (b - a), p.at, p.v);
+            let centre = c.on_the_way(p.at, false);
             for pose in &shown.cars {
                 let spot = c.frame(c.car(centre, pose.car as f64));
                 let off = (spot.x - pose.position[0]).hypot(spot.z - pose.position[2]);

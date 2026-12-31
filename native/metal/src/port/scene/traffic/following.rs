@@ -1,6 +1,6 @@
 //! Same-direction trains when the player has no booked slot.
 use super::*;
-use crate::seoul::service::{Counterpart, Runs};
+use crate::seoul::service::{Counterpart, Runs, actual};
 use std::collections::HashSet;
 
 #[derive(Default)]
@@ -69,8 +69,9 @@ impl FreeDay {
             // A lap that hands over to the next one ends at its departure.
             let id = i * 2 + day;
             let Some(last) = train.calls.last() else { continue };
-            if train.onward && time >= last.dep { continue; }
-            if last.dep == 0. && time >= last.arr {
+            let (arrive, leave) = actual(&train.calls, train.calls.len() - 1);
+            if train.onward && time >= leave { continue; }
+            if last.dep == 0. && time >= arrive {
                 let seen = visible.iter().any(|(old, s)| *old == id && !s.cars.is_empty());
                 if seen && let Some((t, route)) = self.same_branches.retain(c, i, &train.calls, time, false, d) {
                     parked.push((id, train.express, t, route));
@@ -283,6 +284,11 @@ mod tests {
             let calls = [Call::new(600. - d, 0., 10.), Call::new(600., 0., 60.), Call::new(600. + d, 110., 0.)];
             let t = counterpart(&calls, 60., reverse).unwrap();
             assert_eq!((t.at, t.v, t.dwell), (600., 10., 0.));
+            for dt in [-0.125, 0.125] {
+                let near = counterpart(&calls, 60. + dt, reverse).unwrap();
+                assert!((near.v - t.v).abs() <= dt * dt / 2.);
+                assert!((near.at - t.at - dt * d.signum() * t.v).abs() <= dt.abs().powi(3) / 6.);
+            }
         }
     }
 }
