@@ -271,9 +271,11 @@ pub fn reach(c: &Course, st: &Platform) -> Option<f64> {
     far.or_else(|| at(c, st).map(|y| y.end)).map(|end| end - SHORT)
 }
 /// 이 역의 너머에서는 땅도 넘기는 자리까지 맞추는가. 신내는 둘레의 표고(37 m)가 레일(32.5 m)보다 높다. 땅을 128 m에서 멈추면 넘기는
-/// 자리에서 본선이 0.9 m 묻히고, 땅 위에 놓이는 배경 선로와 그만큼 턱이 진다(셈).
+/// 자리에서 본선이 0.9 m 묻히고, 땅 위에 놓이는 배경 선로와 그만큼 턱이 진다(셈). 장암(표고 41 m, 레일 36.5 m)은 0.11 m, 서동탄(30~31 m,
+/// 27.5 m)은 0.25 m 묻혔다(땅의 시험). 훨씬 먼 신창은 `past_ends`가 늘 거기까지 맞추고, 나머지 끝역은 128 m에서 멈추어도 넘기는 자리까지
+/// 땅이 노반의 밑에 있다(셈).
 pub fn sunk(c: &Course, st: &Platform) -> bool {
-    c.line.code == "K6" && st.stop.code == "648"
+    matches!((&*c.line.code, &*st.stop.code), ("K6", "648") | ("K7", "709") | ("K1D", "P157-1"))
 }
 /// 두 본선이 넘어가는 자리와 레일의 높이.
 pub fn handover(c: &Course) -> Option<[[f64; 3]; 2]> {

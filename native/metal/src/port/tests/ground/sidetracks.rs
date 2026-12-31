@@ -3111,6 +3111,59 @@ fn the_mains_run_on_into_the_map_past_the_terminals() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 둘레의 땅이 레일보다 높은 장암, 서동탄, 신내의 너머에서 땅은 본선을 넘기는 자리까지 노반의 밑에 넉넉히 남고, 이어받는 배경 선로와
+/// 턱이 없다. 전에는 땅을 128 m까지만 맞추어 장암은 203 m에서 0.11 m, 서동탄은 192 m에서 0.25 m 묻히고 배경 선로가 0.18~0.30 m 높았다.
+/// 장암은 노선의 앞쪽 끝이라 땅의 단면도 거기까지 늘려야 한다.
+#[test]
+fn the_ground_stays_under_the_mains_to_the_handover() {
+    use seoul_port::material::WEB_LOOK;
+    use seoul_port::seoul::map::terminal_yards::{end_past, handover_at};
+    /// 땅이 노반의 밑으로 남는 높이. 고친 뒤의 셈은 세 역 모두 1.3 m가 넘는다.
+    const UNDER: f64 = 0.5;
+    /// 넘기는 자리에서 배경 선로가 본선과 다른 높이. 셈은 0.01 m다.
+    const STEP: f64 = 0.05;
+    /// 배경 선로의 마디를 찾는 거리. 장암의 마디는 본선의 끝에서 0.19 m다.
+    const NODE: f64 = 0.3;
+    if WEB_LOOK {
+        return;
+    }
+    let mut failed = vec![];
+    for (key, code) in [("K7", "709"), ("K1D", "P157-1"), ("K6", "648")] {
+        for dir in [1., -1.] {
+            let (c, land) = land(key, dir);
+            let tag = format!("{key} {code} {dir:+}");
+            let st = c.stations.iter().find(|s| s.stop.code == code).unwrap();
+            let [face, out] = end_past(&c, st).unwrap();
+            let long = (face - st.d) * out;
+            let mut most = f64::NEG_INFINITY;
+            for run in (0..).map(|i| 110. + f64::from(i) * 2.).take_while(|t| *t < long - 1.).chain([long - 1.]) {
+                let d = st.d + out * run;
+                for x in [0., gap_at(&c, d)] {
+                    let p = c.place(d, x * c.layout_sign(d), 0.);
+                    let over = land.ground(p.x, p.z) - (p.y - RAIL_TOP);
+                    most = most.max(over);
+                    if over > -UNDER {
+                        failed.push(format!("{tag} {run:.0} m: 옆 {x:.1} m의 노반에서 땅까지 {over:+.2} m"));
+                    }
+                }
+            }
+            println!("{tag}: 노반에서 가장 높은 땅까지 {most:+.2} m");
+            let p = c.frame(face);
+            let (i, j) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
+            let cells = (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b)));
+            let rows: Vec<SideTrack> = cells.flat_map(|cell| land.background_tracks(cell)).collect();
+            for (k, [x, rail, z]) in handover_at(&c, face).into_iter().enumerate() {
+                let ends = rows.iter().flat_map(|s| [[s.x, s.z, s.y], [s.u, s.v, s.h]]);
+                let steps: Vec<f64> = ends.filter(|[u, v, _]| (u - x).hypot(v - z) < NODE).map(|[_, _, y]| y + RAIL_TOP - rail).collect();
+                if steps.is_empty() || steps.iter().any(|step| step.abs() > STEP) {
+                    failed.push(format!("{tag} 선로 {k}: 이어받는 선로의 턱 {steps:.2?}"));
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
 /// 오이도의 정차점 너머에서 네 선로 사이의 바닥이 넘기는 자리에서 끊기지 않고 선로를 따라 내려간다. 전에는 가운데의 두 선로가 5 m 밑의 땅에
 /// 있고, 바닥은 162 m에서 턱으로 끝났다(그림). 그 두 선로의 레일도 옆 노선의 모형이 끝나는 150 m와 그 자리 사이에서 끊기지 않는다.
 #[test]

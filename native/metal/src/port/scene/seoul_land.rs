@@ -378,7 +378,9 @@ impl Heights {
     /// 선형의 `from`~`to`에서만 땅을 깎는다.
     fn cut_railway(&mut self, c: &Course, [from, to]: [f64; 2]) {
         let code = &*c.line.code;
-        let start = -128. - if code == "Kh" { 24. * js::floor(js::max(0., -128. - from) / 24.) } else { 0. };
+        // 노선의 앞쪽 끝에서 땅을 더 멀리까지 맞추는 곳. 장암이 그렇다. 단면이 늘 -128 m에서 시작하면 `from`을 늘려도 듣지 않는다.
+        let further = code == "Kh" || crate::seoul::map::terminal_yards::ends(c).any(|[face, _]| face < from);
+        let start = -128. - if further { 24. * js::floor(js::max(0., -128. - from) / 24.) } else { 0. };
         let (cheongdam, central) = (code == "K7", code == "Kc");
         let stop = |code: &str| c.stations.iter().find(|s| s.stop.code == code).filter(|_| central).map(|s| s.d);
         let yongsan = c.stations.iter().find(|s| s.stop.name == "용산").map(|s| s.d);
