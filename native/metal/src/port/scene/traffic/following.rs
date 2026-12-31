@@ -227,6 +227,16 @@ impl FreeDay {
 }
 
 impl Traffic {
+    /// Centre and earliest stopping point of the actual service held
+    /// behind an unbooked driver. A timetable position would put that
+    /// service on the far side of the driver's train.
+    pub(crate) fn braking_rear(&self, c: &Course) -> Option<(f64, f64)> {
+        let rear = self.rear?;
+        let a = rear.approach?;
+        self.same.iter().find(|(id, shown)| *id == rear.id && !shown.cars.is_empty())?;
+        Some((a.at, a.at + a.motion.stopping(Limits::line(&c.line))))
+    }
+
     pub fn free_train(&self, id: usize) -> Option<&SignalTrain> {
         self.timetable.as_ref()?[id % 2].same.get(id / 2)
     }

@@ -208,6 +208,21 @@ impl Scene<'_> {
                 }
                 span.apply(&mut room, c, path);
             }
+            // At Dujeong a southbound Janghang service starts on the main
+            // beside the local. If the driver blocks their common exit and
+            // a local is already braking for that block, leave room for
+            // the local *before* both noses reach the crossover. Waiting
+            // abreast leaves no safe way for both trains to restart.
+            if section.measured && c.dir > 0. && sign > 0.
+                && let Some((at, stop)) = locals.braking_rear(c)
+                && here <= at && stop < sim.position
+                && on_the_locals(c, sim.position, true).is_some()
+                && on_the_locals(c, at - c.half_train, true).is_none()
+            {
+                // This is an additional approach limit. Actual car and
+                // block clearances above remain binding throughout.
+                room.to = room.to.min(stop - c.half_train - 0.1 - half - BEFORE);
+            }
         } else {
             let mut span = Span::default();
             for &[x, z] in self.opposing {

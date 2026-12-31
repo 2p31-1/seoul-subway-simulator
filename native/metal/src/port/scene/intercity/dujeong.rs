@@ -685,6 +685,9 @@ mod tests {
             let mut approach = None::<(f64, f64, bool)>;
             let mut crossed = None;
             let mut delayed_entry = 0;
+            let mut acceleration = None::<f64>;
+            let mut jerk = 0_f64;
+            let mut seen_merge = false;
             let mut history = vec![];
             for i in 0..=(before + 112) * 10 {
                 let elapsed = f64::from(i) * DT;
@@ -728,7 +731,12 @@ mod tests {
                 if real.late.is_some() {
                     let held = guests.fellows.iter().find(|(n, _)| *n == index).unwrap().1;
                     assert_eq!((held.at, held.late.unwrap().v), (at, v));
+                    if let Some(prior) = acceleration.replace(held.late.unwrap().a) {
+                        jerk = jerk.max((held.late.unwrap().a - prior).abs() / DT);
+                        assert!(jerk <= 1. + 1e-6, "{t:.3}초 1279 jerk={jerk}");
+                    }
                 } else {
+                    acceleration = None;
                     assert!((scheduled - at).abs() < 1e-5);
                 }
                 if !inside && scheduled >= player - 440. {
@@ -754,6 +762,14 @@ mod tests {
                         alongside += 1;
                         let least = spacing(&c, train, local);
                         assert!(least >= ABREAST, "{t:.3}초 K1923 {least:.3} m");
+                        if before == 70 && (t - 50681.385).abs() < 0.005 {
+                            let (_, _, centre, speed, _) = metro.scene_runs().find(|r| r.0 == Some("K1923") && !r.1 && !r.4).unwrap();
+                            let room = centre - c.half_train - at - half;
+                            assert_eq!(local.cars.len(), 10);
+                            assert!(speed > 0. && v > 0. && room >= BEFORE && least >= BEFORE);
+                            println!("DUJEONG_MERGE t={t:.6} pairs=70 room={room:.5} nearest={least:.5} local={speed:.6} guest={v:.6} jerk={jerk:.6}");
+                            seen_merge = true;
+                        }
                     }
                 }
                 if i == (before - SHORT) * 10 || i == (before - 28) * 10 {
@@ -806,6 +822,7 @@ mod tests {
             let entry = crossed.unwrap();
             assert_eq!(entry + ticks, history.len());
             if before == 70 {
+                assert!(seen_merge);
                 let nominal = history.iter().position(|p| p.1 >= -440.).unwrap();
                 assert!(0 < nominal && nominal < entry && delayed_entry == entry - nominal);
                 for &(t, plan, actual, diff, speed, head, visible) in &history[nominal - 1..=entry + 1] {
