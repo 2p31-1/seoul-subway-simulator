@@ -2200,7 +2200,9 @@ mod tests {
                 other.forward = -other.forward;
                 assert!(seoul_six(&c, &other).is_none());
                 other = path.clone();
-                other.calls.pop();
+                let mut calls = other.calls.to_vec();
+                calls.pop();
+                other.calls = Calls::new(calls, other.kind);
                 assert!(seoul_six(&c, &other).is_none());
                 let lengths = path.kind.lengths();
                 let half = path.kind.formation_length() / 2.;

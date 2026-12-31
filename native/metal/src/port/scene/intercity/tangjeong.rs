@@ -118,7 +118,9 @@ mod tests {
                 let mut stopping = p.clone();
                 let i = stopping.calls.iter().position(|q| q.at == a).unwrap();
                 let t = stopping.calls[i].time;
-                stopping.calls.insert(i + usize::from(dir * p.forward > 0.), Call { at: at(&c, "P173"), time: t + dir * p.forward, pass: false });
+                let mut calls = stopping.calls.to_vec();
+                calls.insert(i + usize::from(dir * p.forward > 0.), Call { at: at(&c, "P173"), time: t + dir * p.forward, pass: false });
+                stopping.calls = Calls::new(calls, stopping.kind);
                 assert!(limits(&c, &stopping).is_none());
                 // 두 목과 원래 선로의 이음도 같은 2 m 간격으로 대조한다.
                 for d in js::upto(low - 8., high + 8., 2.) {
