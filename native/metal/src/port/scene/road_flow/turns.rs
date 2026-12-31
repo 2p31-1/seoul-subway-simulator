@@ -161,7 +161,12 @@ impl Path {
         Spot { at, dir: [lane.dx * lane.sign, lane.dz * lane.sign] }
     }
     pub(super) fn place(&self, d: &Driver, s: f64) -> Spot {
-        d.bend.filter(|b| s < b.to).map_or_else(|| self.spot(s), |b| b.spot(s))
+        if let Some(b) = d.bend.filter(|b| s < b.to) {
+            return b.spot(s);
+        }
+        let (mut spot, [x, z]) = (self.spot(s), d.drift(s));
+        (spot.at.x, spot.at.z) = (spot.at.x + x, spot.at.z + z);
+        spot
     }
     /// 철길 건널목이 이 구간에 걸리는가.
     fn on_rails(&self, a: f64, b: f64) -> bool {
