@@ -558,6 +558,7 @@ impl Traffic {
             down.iter().find(|s| s.station == i)
         };
         let facing = if branch.is_none() { jumps::facing(c, at) } else { None };
+        let measure = if branch.is_none() && kind.is_none() && !swapped { jumps::measured_fraction(c, at) } else { 0. };
         let ortho = |p: f64| match road(p) {
             _ if let Some(path) = &branch => path.position(p),
             _ if let Some(other) = facing => {
@@ -577,7 +578,7 @@ impl Traffic {
         for car in 0..self.cars {
             let center = match facing {
                 Some(other) => c.length - other.car(c.length - at, car as f64),
-                None => at - c.half_train + self.car_length * (car as f64 + 0.5),
+                None => jumps::coach_centre(c, at, self.car_length, car, measure),
             };
             let station = c.nearest(center);
             let apart = |s: &Platform| s.layout.as_deref() == Some("stacked") || (s.d - center).abs().min((s.meets - center).abs()) > s.half + 3.;

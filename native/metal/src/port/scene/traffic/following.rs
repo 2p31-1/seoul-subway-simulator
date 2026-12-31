@@ -174,7 +174,13 @@ impl FreeDay {
             if distance(d) < clearance {
                 continue;
             }
-            if t.at > closest && t.at <= boundary && distance(d) < SEEN + 600. {
+            // At a merge two rows can project onto the same short stretch.
+            // A row refused the drawn slot must not take its braking history:
+            // otherwise the retained train jumps back to its unimpeded
+            // schedule on alternate ticks, while still showing the same ID.
+            let admitted = distance(d) < SEEN + 600.
+                && !near.iter().any(|q: &signals::Shown| distance(q.at) < clearance);
+            if admitted && t.at > closest && t.at <= boundary {
                 if slot.approach.is_none() {
                     slot.approach = Approach::start(c, &train.calls, t, time, boundary);
                 }
@@ -185,7 +191,7 @@ impl FreeDay {
                 *rear = (slot.approach.is_some() || slot.delay > 0.).then_some(slot);
             }
             observed.push(Observed::new(id, false, t));
-            if distance(d) >= SEEN + 600. || near.iter().any(|q: &signals::Shown| distance(q.at) < clearance) {
+            if !admitted {
                 continue;
             }
             if let Some(path) = route { paths.push((id, path)); }

@@ -757,9 +757,25 @@ mod tests {
                     }
                 }
                 if i == (before - SHORT) * 10 || i == (before - 28) * 10 {
-                    let (_, _, centre, _, _) = metro.scene_runs().find(|r| r.0 == Some("K1923") && !r.1 && !r.4).unwrap();
-                    let available = centre - player;
-                    println!("두정 K1923/1279 {before}초 전부터 {t:.3}초 전철 간격 {available:.3} m, 필요 {needed:.3} m, 원표 {:.3} m 실제 {:.3} m", scheduled - station, at - station);
+                    let (local_id, local) = metro.same.iter().find(|(id, _)| metro.free_train(*id).unwrap().number == "K1923").unwrap();
+                    let row = metro.free_train(*local_id).unwrap();
+                    let due = crate::seoul::service::counterpart(&row.calls, t, false).unwrap();
+                    let available = c.on_the_way(due.at, false) - player;
+                    let (_, _, centre, speed, _) = metro.scene_runs().find(|r| r.0 == Some("K1923") && !r.1 && !r.4).unwrap();
+                    let actual = centre - player;
+                    assert_eq!((train.cars.len(), local.cars.len()), (7, 10));
+                    let least = spacing(&c, train, local);
+                    assert!(least >= ABREAST);
+                    println!("두정 K1923/1279 {before}초 전부터 {t:.3}초 전철 간격 예정 {available:.3} m 실제 {actual:.3} m, 필요 {needed:.3} m, 간선 원표 {:.3} m 실제 {:.3} m, 70쌍 최소 {least:.4} m", scheduled - station, at - station);
+                    // A fresh view at −38 s finds K1923 in front. A continuous
+                    // view from −70 s has already reserved the driver's block:
+                    // K1923 must still be behind it, never jump through the cab.
+                    if before == SHORT {
+                        assert!((actual - available).abs() < 1e-5);
+                    } else {
+                        let gap = -actual - 2. * c.half_train;
+                        assert!((20. ..20.01).contains(&gap) && speed.abs() < 1e-6 && local.open() == 0.);
+                    }
                     if i == (before - SHORT) * 10 {
                         assert!(available > 0. && available < needed && scheduled > player && at < player);
                         checked = true;

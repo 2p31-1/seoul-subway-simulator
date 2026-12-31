@@ -184,18 +184,20 @@ fn a_train_on_its_second_lap_goes_on() {
         choice.booking = all.into_iter().find(|b| b.run.calls[b.at].dep > 36000. && b.follower().is_some_and(|f| f.next.is_some()));
         let first = choice.booking.as_ref().unwrap().run.number.clone();
         let mut sim = begin(&choice, Mode::Ride).sim;
-        let lap = |s: &mut Simulation| {
-            for _ in 0..9000 {
+        let lap = |s: &mut Simulation, observe: &mut dyn FnMut(usize, &Simulation)| {
+            observe(0, s);
+            for tick in 1..=9000 {
                 let position = s.position;
                 s.step(1.);
                 s.events.clear();
+                observe(tick, s);
                 if s.position < position - 1000. {
                     return;
                 }
             }
             panic!("{dir}: 성수에 닿지 못함");
         };
-        lap(&mut sim);
+        lap(&mut sim, &mut |_, _| {});
         for _ in 0..400 {
             sim.step(1.);
         }
@@ -207,9 +209,28 @@ fn a_train_on_its_second_lap_goes_on() {
         assert_eq!((next.service_time(), next.elapsed, next.current), (sim.service_time(), sim.elapsed, sim.current), "{dir}");
         assert_eq!(write(&next, &found), text, "{dir}");
         // 곧바로 다음 바퀴까지 함께 달린다.
-        for s in [&mut sim, &mut next] {
-            lap(s);
-        }
+        // Compare the original one-second steps in the original order.
+        // Report first differences only. No service numbers or save text.
+        let sample = |s: &Simulation| {
+            let signal = s.signals.as_ref().map(|q| (q.cab.cause, q.cab.hold, q.cab.free, q.cab.limit));
+            let leader = s.signals.as_ref().and_then(|q| q.leader()).map(|(late, t)| (late, t.at, t.v, t.station));
+            let train = (s.elapsed, s.position, s.speed, s.current, s.phase, s.current_platform().berth);
+            (train, signal, leader)
+        };
+        let mut reference = Vec::new();
+        lap(&mut sim, &mut |_, s| reference.push(sample(s)));
+        let mut first_seen = [false; 4];
+        lap(&mut next, &mut |tick, s| {
+            let Some(a) = reference.get(tick) else { return };
+            let b = sample(s);
+            let differs = [a.0 != b.0, a.1 != b.1, a.2 != b.2, a.0.3 != b.0.3 || a.0.4 != b.0.4];
+            for (i, label) in ["motion", "signal", "leader", "stop"].into_iter().enumerate() {
+                if differs[i] && !first_seen[i] {
+                    eprintln!("LAP_RESUME dir={dir} first={label} tick_s={tick} continuous={a:?} resumed={b:?}");
+                    first_seen[i] = true;
+                }
+            }
+        });
         assert_eq!((next.elapsed, next.position, next.current), (sim.elapsed, sim.position, sim.current), "{dir}");
         let stations = RAILWAY.stations(&choice, &sim);
         for name in ["시청", "성수", "잠실"] {
