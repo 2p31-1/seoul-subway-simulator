@@ -40,6 +40,11 @@ const DRYING: f64 = 150.;
 /// Rotating mass against the mass of the car, of the same paper.
 const SPIN_MASS: [f64; 2] = [0.06, 0.14];
 
+/// Cut back to regain rolling contact, then stay just below the last peak
+/// before probing again. Only the 0.2 s cut comes from a running test.
+const CUT: f64 = 0.2;
+const FOLLOW: f64 = 1.4;
+
 /// The wheels of one car.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Wheels {
@@ -48,9 +53,96 @@ pub struct Wheels {
     pub wet: f64,
     /// Rim speed over that of the train: spinning above 0, sliding below.
     pub creep: f64,
-    /// Share of the effort that the slip control has taken away.
-    held: f64,
-    releasing: bool,
+    /// Signed effort at incipient slip, estimated here by the contact model.
+    peak: f64,
+    /// Seconds left in the torque cut and the following hold.
+    recovery: f64,
+}
+
+impl Wheels {
+    fn contact(&mut self, asked: f64, limit: f64, v: f64, dt: f64) -> f64 {
+        let mass = SPIN_MASS[usize::from(self.motor)];
+        if self.peak * asked <= 0. {
+            self.recovery = 0.;
+        } else if self.creep == 0. && asked.abs() <= limit {
+            // With a sustainable order, go straight to the final ramp.
+            self.recovery = self.recovery.min(CUT);
+        }
+        let cutting = self.recovery > FOLLOW;
+        let wheel = if self.recovery > 0. {
+            let reserve = if asked < 0. { 0.92 } else { 0.95 };
+            let held = reserve * self.peak.abs().min(limit);
+            // Taper the cut with the excess speed. A release in one step
+            // would jerk the car as the tyre came back into rolling contact.
+            let correction = if cutting { mass * self.creep.abs() / (CUT / 3.) } else { 0. };
+            let ramp = (1. - self.recovery / CUT).max(0.);
+            let cap = (mix(held, limit, ramp) - correction).max(0.);
+            // If still slipping on very poor rail, finish the cut first.
+            let floor = if cutting && self.creep != 0. { FOLLOW + dt } else { 0. };
+            self.recovery = (self.recovery - dt).max(floor);
+            asked.clamp(-cap, cap)
+        } else {
+            asked
+        };
+        if self.creep == 0. && (wheel.abs() <= limit || dt <= 0.) {
+            return wheel.clamp(-limit, limit);
+        }
+
+        let way = if self.creep == 0. { wheel.signum() } else { self.creep.signum() };
+        let sliding = way * limit * (1. - 0.3 * (self.creep.abs() / 4.).min(1.));
+        let next = self.creep + (wheel - sliding) / mass * dt;
+        if next * way <= 0. {
+            // Use sliding friction only up to the instant of re-adhesion.
+            let part = self.creep / (self.creep - next);
+            self.creep = 0.;
+            return mix(wheel.clamp(-limit, limit), sliding, part);
+        }
+        self.creep = next.max(-v);
+        // Intervene sooner under braking to avoid locking a wheel.
+        if !cutting && asked * way > 0. && (self.creep >= 0.56 || self.creep <= -0.15) {
+            self.peak = sliding;
+            self.recovery = CUT + FOLLOW;
+        }
+        sliding
+    }
+}
+
+/// Recent passages of this train only. Remember 1.28 km without growing the
+/// cache during a drive. Tag each slot so reversing or wrapping cannot turn an
+/// unrelated piece of rail into a cleared one.
+const CELL: f64 = 5.;
+const CELLS: usize = 256;
+
+#[derive(Clone, Debug, Default)]
+struct SnowTrail(Vec<(i64, f64)>);
+
+impl SnowTrail {
+    fn new(weather: Weather) -> Self {
+        if weather == Weather::Snow { Self(vec![(i64::MIN, 0.); CELLS]) } else { Self::default() }
+    }
+    fn cell(d: f64) -> i64 {
+        (d / CELL).floor() as i64
+    }
+    fn leave(&mut self, from: f64, to: f64, fallen: f64) {
+        let cell = Self::cell(from);
+        if cell != Self::cell(to) {
+            self.0[cell.rem_euclid(CELLS as i64) as usize] = (cell, fallen);
+        }
+    }
+    fn grip(&self, d: f64, fallen: f64, base: f64) -> f64 {
+        if self.0.is_empty() {
+            return base;
+        }
+        let cell = Self::cell(d);
+        let (here, when) = self.0[cell.rem_euclid(CELLS as i64) as usize];
+        if here != cell {
+            return base;
+        }
+        // One pass displaces only part of the snow. Another 2 mm covers
+        // the rail again. Both the gain and the depth are estimates.
+        let clear = clamp(1. - (fallen - when) / 0.2, 0., 1.);
+        mix(base, 0.60, 0.25 * clear)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -59,6 +151,7 @@ pub struct Adhesion {
     pub cars: Vec<Wheels>,
     /// mm of rain or cm of snow since it began.
     pub fallen: f64,
+    trail: SnowTrail,
     share: f64,
     linear: bool,
     leaves: bool,
@@ -100,7 +193,8 @@ impl Adhesion {
             })
             .collect();
         open.reverse();
-        let mut out = Self { fall, cars, fallen, share, linear: LINEAR.contains(&&*train.code), leaves, even: 0., seen: f64::NAN, open: open.into() };
+        let trail = SnowTrail::new(fall.weather);
+        let mut out = Self { fall, cars, fallen, trail, share, linear: LINEAR.contains(&&*train.code), leaves, even: 0., seen: f64::NAN, open: open.into() };
         out.look(c, position, f64::INFINITY);
         Some(out)
     }
@@ -112,12 +206,14 @@ impl Adhesion {
     }
     /// Wet the wheels in the open and dry them under a roof.
     fn look(&mut self, c: &Course, position: f64, moved: f64) {
-        self.seen = position;
-        let count = self.cars.len() as f64;
         for (i, w) in self.cars.iter_mut().enumerate() {
-            let d = position + (count / 2. - i as f64 - 0.5) * c.length_of_car;
+            let d = c.car(position, i as f64);
+            if !self.trail.0.is_empty() && moved <= CELL && w.wet == 1. {
+                self.trail.leave(c.car(self.seen, i as f64), d, self.fallen);
+            }
             w.wet = if roofed(c, d) { (w.wet - moved / DRYING).max(0.) } else { 1. };
         }
+        self.seen = position;
     }
     /// Grip in the open against the planning formula.
     fn share_left(&self) -> f64 {
@@ -169,7 +265,7 @@ impl Adhesion {
     pub(crate) fn rest(&mut self) {
         self.even = 0.;
         for w in &mut self.cars {
-            (w.creep, w.held, w.releasing) = (0., 0., false);
+            (w.creep, w.peak, w.recovery) = (0., 0., 0.);
         }
     }
     pub(crate) fn pass(&mut self, dt: f64) {
@@ -182,6 +278,9 @@ impl Adhesion {
         if moved >= 2. {
             self.look(c, position, moved);
         }
+        self.transmit(|i| c.car(position, i as f64), v, effort, service, emergency, dt)
+    }
+    fn transmit(&mut self, at: impl Fn(usize) -> f64, v: f64, effort: f64, service: f64, emergency: bool, dt: f64) -> [f64; 2] {
         if self.linear && !emergency {
             return [effort, 0.];
         }
@@ -192,6 +291,7 @@ impl Adhesion {
         let electric = (brake * 0.8 / self.share).min(service) * clamp((v * 3.6 - 4.) / 7., 0., 1.);
         let motor = if emergency || self.even > 0. { brake } else { brake.max(electric) };
         let trailer = if self.share == 1. { 0. } else { ((brake - motor * self.share) / (1. - self.share)).max(0.) };
+        let base = planned(v) * G;
         let (mut total, mut dragged) = (0., 0f64);
         for (i, w) in self.cars.iter_mut().enumerate() {
             let asked = match (effort > 0., w.motor) {
@@ -200,33 +300,179 @@ impl Adhesion {
                 (false, true) => -motor,
                 (false, false) => -trailer,
             };
-            let d = position - i as f64 * c.length_of_car;
+            let d = at(i);
             let place = 1. + PATCHY * (0.6 * (d / 23.).sin() + 0.4 * (d / 7.3).sin());
-            // Sliding rubs less than rolling.
-            let limit = planned(v) * G * mix(DRY, left, w.wet) * place * (1. - 0.3 * (w.creep.abs() / 4.).min(1.));
-            let wheel = asked * (1. - w.held);
-            if w.creep == 0. && wheel.abs() <= limit {
-                w.held = (w.held - 0.35 * dt).max(0.);
-                w.releasing = false;
-                total += wheel;
-                continue;
-            }
-            let way = if w.creep == 0. { wheel.signum() } else { w.creep.signum() };
-            let spun = w.creep + (wheel - way * limit) / SPIN_MASS[usize::from(w.motor)] * dt;
-            // Wheels that come back to the speed of the train roll again.
-            w.creep = if spun * way <= 0. { 0. } else { spun.max(-v) };
-            total += way * limit;
+            let local = self.trail.grip(d, self.fallen, left);
+            let limit = base * mix(DRY, local, w.wet) * place;
+            total += w.contact(asked, limit, v, dt);
             if w.creep < -0.15 {
                 self.even = 5.;
             }
-            // The control lets go of a slip and takes hold again after it.
-            let slip = w.creep.abs();
-            w.releasing = slip > (0.08 * v).max(0.6) || w.releasing && slip > 0.1;
-            w.held = if w.releasing { (w.held + 4. * dt).min(0.8) } else { (w.held - 0.35 * dt).max(0.) };
             if v > 0.5 && -w.creep > 0.7 * v {
                 dragged = dragged.max(v * dt);
             }
         }
         [total / count, dragged]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::drive::effort::{Effort, INVERTER};
+    use crate::seoul::dynamics::Ratings;
+
+    const DT: f64 = 1. / 60.;
+
+    #[test]
+    fn traction_and_slide_protection_use_most_of_the_available_force() {
+        for (motor, order) in [(true, 5. / 3.), (true, -3.5 / 3.6), (false, -1.31)] {
+            for limit in [0.375, 0.5, 0.8] {
+                let mut car = Wheels { motor, ..Default::default() };
+                let (mut sum, mut peak, mut trips) = (0., 0f64, 0);
+                for _ in 0..1800 {
+                    let was = car.recovery;
+                    let actual = car.contact(order, limit, 15., DT);
+                    assert!(actual * order > 0. && actual.abs() <= limit + 1e-12);
+                    sum += actual.abs();
+                    peak = peak.max(car.creep.abs());
+                    trips += usize::from(car.recovery > was);
+                }
+                let use_ratio = sum / (1800. * limit);
+                println!("motor={motor} demand={order:.3} limit={limit:.3} use={use_ratio:.4} peak={peak:.3} trips={trips}");
+                assert!((0.85..=0.95).contains(&use_ratio));
+                assert!(trips > 10 && peak < if order > 0. { 0.8 } else { 0.55 });
+            }
+        }
+    }
+
+    #[test]
+    fn easing_from_p5_to_a_sustainable_notch_stops_spin_and_improves_acceleration() {
+        // Per motor car with half the mass on powered axles. Hold adhesion
+        // fixed so both orders see the very same rail and starting slip.
+        for (notch, limit) in [(4, 1.4), (3, 1.04)] {
+            let mut full = Wheels { motor: true, ..Default::default() };
+            let p5 = Ratings::default().traction(7.) * 2.;
+            for _ in 0..120 {
+                full.contact(p5, limit, 7., DT);
+                if full.recovery > 0. {
+                    break;
+                }
+            }
+            assert!(full.creep >= 0.56);
+            let mut eased = full;
+            let (mut high, mut lower) = (0., 0.);
+            for i in 0..480 {
+                high += full.contact(p5, limit, 7., DT);
+                lower += eased.contact(p5 * f64::from(notch) / 5., limit, 7., DT);
+                if i >= 30 {
+                    assert_eq!(eased.creep, 0.);
+                }
+            }
+            println!("limit={limit} P5={:.4} P{notch}={:.4} m/s²", high / 960., lower / 960.);
+            assert!(lower >= high);
+        }
+    }
+
+    #[test]
+    fn snow_remembers_only_the_rail_crossed_and_refills_in_both_directions() {
+        let mut trail = SnowTrail::new(Weather::Snow);
+        let untouched = ICE;
+        let grip = |t: &SnowTrail, d, snow| t.grip(d, snow, untouched);
+        trail.leave(2., 3., 1.);
+        assert_eq!(grip(&trail, 2., 1.), untouched);
+        trail.leave(3., 5., 1.);
+        let fresh = grip(&trail, 2., 1.);
+        let refilling = grip(&trail, 2., 1.1);
+        assert!(fresh > refilling && refilling > untouched);
+        assert_eq!(grip(&trail, 2., 1.21), untouched);
+        assert_eq!(grip(&trail, 5., 1.), untouched);
+        trail.leave(5., 3., 2.);
+        assert_eq!(grip(&trail, 5., 2.), fresh);
+        let span = CELL * CELLS as f64;
+        assert_eq!(grip(&trail, span + 5., 2.), untouched);
+        for i in 1..=10 * CELLS {
+            trail.leave(i as f64 * CELL, (i + 1) as f64 * CELL, 2.);
+        }
+        assert_eq!(grip(&trail, 5., 2.), untouched);
+        assert_eq!(trail.0.len(), CELLS);
+        assert_eq!(grip(&SnowTrail::new(Weather::Snow), 5., 2.), untouched);
+        assert!(SnowTrail::new(Weather::Rain).0.is_empty());
+    }
+
+    /// Equal-mass 5M5T reference, flat unroofed rail. No timetable, signals,
+    /// stops or automatic control. Both the controller and orders are real.
+    fn flat(weather: Weather, amount: f64, fallen: f64) -> Adhesion {
+        let cars = b"TMMTMTTMMT".iter().map(|&kind| Wheels { motor: kind == b'M', wet: 1., ..Default::default() }).collect();
+        Adhesion {
+            fall: Fall { weather, amount }, cars, fallen, share: 0.5, trail: SnowTrail::new(weather),
+            linear: false, leaves: false, even: 0., seen: 0., open: Vec::new().into(),
+        }
+    }
+
+    #[test]
+    fn gentle_power_and_rest_do_not_leave_a_false_slip() {
+        let mut rail = flat(Weather::Snow, 50., 6.);
+        for _ in 0..120 {
+            rail.transmit(|_| 0., 5., 1. / 6., 1., false, DT);
+            assert_eq!(rail.rim_speed(5.), 5.);
+        }
+        for _ in 0..6 {
+            rail.transmit(|_| 0., 5., 5. / 6., 1., false, DT);
+        }
+        assert!(rail.slipping()[0] > 0.);
+        rail.rest();
+        assert_eq!(rail.rim_speed(0.), 0.);
+        assert!(rail.cars.iter().all(|w| w.creep == 0. && w.recovery == 0.));
+        assert_eq!(rail.transmit(|_| 0., 0., 0., 1., false, DT), [0., 0.]);
+    }
+
+    #[test]
+    fn level_p5_to_forty_and_eighty() {
+        for (weather, amount, fallen, by40, by80) in [
+            (Weather::Clear, 0., 0., 15., 37.),
+            (Weather::Rain, 25., 1.5, 26., 57.),
+            (Weather::Rain, 25., 0., 40., 90.),
+            (Weather::Snow, 25., 2., 31., 69.),
+            (Weather::Snow, 50., 6., 35., 77.),
+            (Weather::Snow, 100., 16., 51., 110.),
+        ] {
+            let mut rail = flat(weather, amount, fallen);
+            let train = Ratings::default();
+            let mut command = Effort::new(INVERTER, 0.);
+            let (mut x, mut v, mut t, mut forty) = (0f64, 0., 0., 0.);
+            let (mut slip, mut last, mut jerk) = (0., 0., 0f64);
+            let at = |pos: f64, i: usize| pos + 90. - i as f64 * 20.;
+            while v * 3.6 < 80. && t < 150. {
+                let power = train.traction(v);
+                let prev = command.force();
+                command.ask(power, power, false);
+                let demand = command.step(power, DT);
+                assert!((demand - prev).abs() <= DT * INVERTER.power.jerk + 1e-10);
+                rail.pass(DT);
+                if weather == Weather::Snow && (x - rail.seen).abs() >= 2. {
+                    for i in 0..10 {
+                        rail.trail.leave(at(rail.seen, i), at(x, i), rail.fallen);
+                    }
+                    rail.seen = x;
+                }
+                let force = if amount == 0. { demand } else { rail.transmit(|i| at(x, i), v, demand, train.service(), false, DT)[0] };
+                if rail.slipping()[0] > 0. {
+                    slip += DT;
+                }
+                jerk = jerk.max((force - last).abs() / DT);
+                last = force;
+                let next = (v + (force - train.resistance(v)) * DT).max(0.);
+                x += (v + next) * 0.5 * DT;
+                v = next;
+                t += DT;
+                if v * 3.6 >= 40. && forty == 0. {
+                    forty = t;
+                }
+            }
+            println!("{weather:?} {amount} initial={fallen} 40={forty:.2}s 80={t:.2}s any_spin={:.1}% contact_jerk={jerk:.3}", 100. * slip / t);
+            assert!(v.is_finite() && v * 3.6 >= 80. && (14.0..by40).contains(&forty) && (36.0..by80).contains(&t));
+            assert!(slip < 0.55 * t && jerk < 2.5);
+        }
     }
 }
