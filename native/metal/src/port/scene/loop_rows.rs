@@ -6,7 +6,7 @@ use crate::course::Course;
 use crate::js;
 use crate::lines::mix;
 use crate::material::{KeyMap, WEB_LOOK};
-use crate::seoul::map::l1::{loops_on_the_map, passing_mains};
+use crate::seoul::map::l1::{loops_on_the_map, passing_mains, past_dujeong_lead};
 
 const CELL: f64 = 8.;
 const STEP: f64 = 6.;
@@ -155,8 +155,11 @@ pub fn after_passing(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
 }
 
 /// 이 조각의 처음, 가운데, 끝이 모두 부본선의 레일 위인가. 부본선에서 갈라져 나가는 조각은 남는다.
+///
+/// 갈라지는 첫 칸은 끝이 부본선에서 `NEAR`보다 멀어도, `STEP` 앞의 표본에서 재면 그 안에 들기도 한다. 표본의 자리는 선형의 길이에 달려,
+/// 두정 북쪽의 갈래 다음 칸이 서울 급행의 장면에서만 숨고 레일이 15 m 비었다. 그 칸은 줄기의 갈래가 끝나는 마디에서 시작하므로 언제나 남긴다.
 pub fn loop_row(c: &Course, row: [f64; 4]) -> bool {
-    within(c, row, NEAR)
+    !past_dujeong_lead(row) && within(c, row, NEAR)
 }
 /// 부본선과 침목이 겹칠 만큼 가까이 나란한 조각인가. 두 선로가 이렇게 가까운 곳은 분기기뿐이다.
 pub fn close_row(c: &Course, row: [f64; 4]) -> bool {
@@ -186,4 +189,25 @@ fn beside(c: &Course, [x, z, u, v]: [f64; 4], most: f64) -> [bool; 3] {
         })
     };
     [0., 0.5, 1.].map(on)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::seoul::network::{Database, seoul_express};
+
+    /// 두정의 두 갈래가 끝나는 마디의 다음 칸은 어느 선형에서도 남고, 그 앞에서 대피선 위에 놓인 칸은 숨는다.
+    #[test]
+    fn the_rows_past_the_leads_at_dujeong_are_kept() {
+        const NORTH: [f64; 4] = [15071.4, 80728.1, 15072.7, 80743.1];
+        const SOUTH: [f64; 4] = [15130.9, 81419.7, 15132.1, 81435.5];
+        /// 북쪽 갈래의 앞 칸. 줄기의 갈래가 그 위를 지난다.
+        const COVERED: [f64; 4] = [15070., 80713.1, 15071.4, 80728.1];
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for c in db.trunk("K1S").into_iter().chain([1., -1.].map(|dir| seoul_express(&db, dir))) {
+            let hidden = |[x, z, u, v]: [f64; 4]| [loop_row(&c, [x, z, u, v]), loop_row(&c, [u, v, x, z])];
+            let found = [NORTH, SOUTH, COVERED].map(hidden);
+            assert_eq!(found, [[false; 2], [false; 2], [true; 2]], "{} {:+}, {:.1} m", c.line.code, c.dir, c.length);
+        }
+    }
 }

@@ -329,29 +329,93 @@ fn the_scissors_north_of_namyeong_rest_on_ties_above_the_ballast() {
     assert!(bad.is_empty(), "{}곳\n{}", bad.len(), bad.join("\n"));
 }
 
+/// 한 단면에서 잘린 면들(`Stretch::across`)을 레일 머리마다 묶은 가운데와 윗면. 한 레일의 면들은 끝점을 나누고, 엇갈리는 두 레일은 겹쳐
+/// 있어도 나누지 않는다. `Stretch::rails`는 겹친 두 머리를 한 레일로 읽어, 크로싱에서는 가운데가 두 레일의 사이로 옮겨 간다.
+fn single_heads(cuts: Vec<[[f64; 2]; 2]>) -> Vec<[f64; 2]> {
+    /// 같은 끝점으로 볼 거리.
+    const SAME: f64 = 1e-5;
+    /// `Stretch::rails`와 같은 폭의 한도.
+    const WIDEST: f64 = 0.12;
+    let touch = |p: &[f64; 2], q: &[f64; 2]| (p[0] - q[0]).abs() < SAME && (p[1] - q[1]).abs() < SAME;
+    let mut heads: Vec<Vec<[f64; 2]>> = vec![];
+    for cut in cuts {
+        let (mine, rest): (Vec<_>, Vec<_>) = heads.into_iter().partition(|head| head.iter().any(|p| cut.iter().any(|q| touch(p, q))));
+        heads = rest;
+        heads.push(mine.into_iter().flatten().chain(cut).collect());
+    }
+    let read = |head: Vec<[f64; 2]>| {
+        let ((l, r), (_, top)) = (extent2(&head, 0), extent2(&head, 1));
+        (r - l < WIDEST).then_some([(l + r) / 2., top])
+    };
+    heads.into_iter().filter_map(read).collect()
+}
+fn extent2(points: &[[f64; 2]], k: usize) -> (f64, f64) {
+    points.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, z), p| (a.min(p[k]), z.max(p[k])))
+}
+/// 이음 `d`에서 `way` 쪽 토막의 레일을 이음까지 곧게 늘린 자리. `heads`는 그 토막의 한 단면에 있는 레일들이다. 크로싱에서는 옆 레일이
+/// 제 레일보다 가까울 수 있어, 세 단면에서 가장 곧게 이어지는 것을 제 레일로 본다.
+fn ends_at(heads: impl Fn(f64) -> Vec<[f64; 2]>, d: f64, way: f64, wide: f64) -> Vec<[f64; 2]> {
+    /// 0.5 m를 가는 동안 레일이 옮겨 갈 수 있는 거리.
+    const NEXT: f64 = 0.15;
+    let [near, far, farther] = [0.3, 0.8, 1.3].map(|u| heads(d + way * u));
+    let gap = |p: &[f64; 2], q: &[f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]);
+    let end = |r: [f64; 2]| {
+        // 셋째 단면에 이어지는 레일이 없으면 가까운 것을 고른다.
+        let bend = |q: &[f64; 2]| {
+            let on = [0, 1].map(|k| 2. * q[k] - r[k]);
+            farther.iter().filter(|s| gap(s, q) < NEXT).map(|s| gap(s, &on)).fold(f64::INFINITY, f64::min)
+        };
+        let next = far.iter().filter(|q| gap(q, &r) < NEXT);
+        let q = next.min_by(|a, b| bend(a).total_cmp(&bend(b)).then(gap(a, &r).total_cmp(&gap(b, &r))))?;
+        Some([0, 1].map(|k| r[k] + (r[k] - q[k]) * 0.6))
+    };
+    near.iter().copied().filter(|r| r[0].abs() < wide).filter_map(end).collect()
+}
+
+/// 이음이 크로싱에 걸려도 곧게 이어지는 두 선로는 어긋난 것으로 세지 않고, 이음에서 3 cm 옮겨 간 선로는 센다. 굽이에서는 선로마다 따로
+/// 기울어 만나는 두 레일의 높이가 다르다. 남영 남쪽의 구내에서 두 머리를 한 레일로 읽던 때는, 이어진 레일이 옆으로 2.3 cm 어긋난 것으로
+/// 적혔다.
+#[test]
+fn a_joint_in_a_crossing_is_read_rail_by_rail() {
+    /// `way::whole_rail`의 레일 머리.
+    static HEAD: [[f64; 2]; 6] = [[-0.0335, -0.013], [-0.032, -0.004], [-0.02, 0.], [0.022, 0.], [0.033, -0.004], [0.0335, -0.013]];
+    let cut = |[x, y]: [f64; 2]| HEAD.windows(2).map(move |w| [w[0], w[1]].map(|p| [x + p[0], y + p[1]]));
+    let apart = |left: &[[f64; 2]], right: &[[f64; 2]]| {
+        let off = |r: &[f64; 2]| right.iter().map(|q| (q[0] - r[0]).abs().max((q[1] - r[1]).abs())).fold(f64::INFINITY, f64::min);
+        left.iter().map(off).fold(0., f64::max)
+    };
+    for cant in [0., 0.03, 0.06, 0.1] {
+        for i in -100..=100 {
+            // 이음에서 두 레일의 사이. 갈라지는 선로는 1 m에 5.8 cm씩 벌어진다.
+            let start = f64::from(i) * 0.001 + 0.0003;
+            let rails = |shift: f64| move |e: f64| [[0., -cant / 2.], [start + 0.058 * e + if e > 0. { shift } else { 0. }, cant / 2.]];
+            let ends = |shift: f64, way: f64| ends_at(|e| single_heads(rails(shift)(e).into_iter().flat_map(cut).collect()), 0., way, 9.);
+            let (left, right) = (ends(0., -1.), ends(0., 1.));
+            assert_eq!((left.len(), right.len()), (2, 2), "{cant} {start}");
+            assert!(apart(&left, &right) < 0.005, "{cant} {start}: {left:?} {right:?}");
+            // 기울지 않은 두 레일이 2 cm 안에 겹치면, 옮겨 간 자리도 옆 레일에서 2 cm 안이라 자리만으로는 가를 수 없다.
+            if cant == 0. && start.abs() <= 0.02 {
+                continue;
+            }
+            let moved = ends(0.03, 1.);
+            assert!(apart(&left, &moved).max(apart(&moved, &left)) > 0.02, "{cant} {start}: {left:?} {moved:?}");
+        }
+    }
+}
+
 /// 토막이 이어지는 자리에서 앞 토막의 레일과 뒤 토막의 레일이 옆이나 위로 어긋난 자리와, 맞은편에 레일이 없는 자리의 수.
 /// 두 토막의 레일을 이음까지 곧게 늘려 견준다. 레일의 면은 짓는 선로에 직각으로 끝나, 이음에서 바로 재면 비어 있다.
 fn joints(name: &str, c: &Arc<Course>, kit: &Arc<Surfaces>, want: impl Fn(f64) -> bool) -> (usize, usize, Vec<String>) {
     /// 레일마다 허용하는 어긋남.
     const APART: f64 = 0.02;
-    /// 같은 레일로 보는 거리. 두 레일의 머리가 겹치는 분기기의 끝은 `rails`가 뺀다.
+    /// 같은 레일로 보는 거리.
     const SAME: f64 = 0.3;
     const WIDE: f64 = 9.;
     let built = |i: usize| {
         let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
         Stretch::new(&track_section(c, kit, a, z).model, c, a, z)
     };
-    // 이음 `d`에서 `way` 쪽 토막의 레일을 이음까지 늘린 자리.
-    let ends = |part: &Stretch, d: f64, way: f64| -> Vec<[f64; 2]> {
-        let far = part.rails(d + way * 0.8);
-        let near = part.rails(d + way * 0.3).into_iter().filter(|r| r[0].abs() < WIDE);
-        near.filter_map(|r| {
-            let gap = |q: &[f64; 2]| (q[0] - r[0]).hypot(q[1] - r[1]);
-            let q = far.iter().min_by(|a, b| gap(a).total_cmp(&gap(b))).filter(|q| gap(q) < 0.15)?;
-            Some([0, 1].map(|k| r[k] + (r[k] - q[k]) * 0.6))
-        })
-        .collect()
-    };
+    let ends = |part: &Stretch, d: f64, way: f64| ends_at(|d| single_heads(part.across(d, |m| m == Mat::CHROME)), d, way, WIDE);
     // 어긋난 레일의 둘레에서 두 토막이 저마다 어느 선로를 그리려 했는지.
     let axes = |d: f64, x: f64| -> Vec<f64> { road_axes(c, d, true).into_iter().filter(|q| (q - x).abs() < 2.5).collect() };
     let (mut seen, mut alone, mut found) = (0, 0, vec![]);
