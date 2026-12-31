@@ -421,6 +421,8 @@ fn rails_meet_where_the_sections_join() {
     let (mut seen, mut found) = (0, vec![]);
     for key in lines(&usual) {
         let kit = Surfaces::open();
+        // 굴의 어귀에 심는 관목의 재질. 없으면 재지 못하고 멈춘다.
+        kit.set("Seoul foliage", Material::standard());
         for dir in [1., -1.] {
             let (c, _ground) = land(&key, dir);
             let (n, _, list) = joints(&format!("{key} {dir}"), &c, &kit, |_| true);
